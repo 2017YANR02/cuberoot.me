@@ -38,6 +38,6 @@ export async function loadScrambleStatistics(compId: string, scramble: string, l
   return {
     steps,
     optimalScramble: match?.optimal_scramble ?? undefined,
-    failed: tables.some(result => result.status === 'rejected' || result.value === null) || (official === null),
+    failed: tables.some((result, i) => result.status === 'rejected' || (result.value === null && variants[i] !== 'half_xcross')) || (official === null),
   };
 }

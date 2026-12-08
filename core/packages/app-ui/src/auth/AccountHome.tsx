@@ -1,15 +1,15 @@
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { Bell, ChevronLeft, ChevronRight, Crown, LogOut, Settings, Shield, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { SupportedLanguage } from '../copy';
+import { COPY, type SupportedLanguage } from '../copy';
 import type { InstalledAppAuth } from '../platform';
 import { GuestCompetitionPreferences } from './GuestCompetitionPreferences';
 import { InstalledSignIn } from './InstalledSignIn';
 import './credential-forms.css';
 import './account-home.css';
 
-type LocalAccountPage = 'home' | 'sign-in' | 'recover-password' | 'competition-announcements';
-export type AccountPage = LocalAccountPage | 'profile' | 'security' | 'membership' | 'notifications';
+type LocalAccountPage = 'home' | 'sign-in' | 'recover-password' | 'guest-competition-announcements';
+export type AccountPage = LocalAccountPage | 'profile' | 'security' | 'membership' | 'notifications' | 'competition-announcements';
 
 export function AccountBack({ language, onBack, label }: { language: SupportedLanguage; label?: string; onBack: () => void }) {
   return <button className="installed-account-back" aria-label={label ?? { zh: '返回「我的」', en: 'Back to My account' }[language]}
@@ -28,19 +28,26 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
   const t = (zh: string, en: string) => ({ zh, en })[language];
   const user = auth.session?.user;
   const avatarUrl = sessionAvatarUrl(user, 'https://cuberoot.me', false);
-  const announcementsTitle = t('比赛公示通知', 'Competition announcements');
+  const settingsAction = <AccountAction icon={<Settings />} label={t('设置', 'Settings')} onClick={onSettings} />;
+  const announcementsAction = <AccountAction icon={<Bell />} label={COPY[language].competitionAnnouncements}
+    onClick={() => onNavigate(user ? 'competition-announcements' : 'guest-competition-announcements')} />;
   if (page !== 'home') {
+    const guestAnnouncements = page === 'guest-competition-announcements';
     const recovering = page === 'recover-password';
-    const title = page === 'competition-announcements' ? announcementsTitle
-      : recovering ? t('找回密码', 'Reset password') : t('登录 / 注册', 'Sign in / up');
+    const title = guestAnnouncements ? COPY[language].competitionAnnouncements
+      : recovering ? t('找回密码', 'Reset password') : t('我的', 'My account');
     return <section className="installed-account" aria-label={title}>
       <div className="installed-account-content">
         <header className="installed-account-header">
-          <AccountBack language={language} label={recovering ? t('返回登录', 'Back to sign-in') : undefined} onBack={() => onNavigate(recovering ? 'sign-in' : 'home')} />
+          {page !== 'sign-in' && <AccountBack language={language} label={recovering ? t('返回登录', 'Back to sign-in') : undefined} onBack={() => onNavigate(recovering ? 'sign-in' : 'home')} />}
           <h1>{title}</h1>
         </header>
-        {page === 'competition-announcements' ? <GuestCompetitionPreferences language={language} />
+        {guestAnnouncements ? <GuestCompetitionPreferences language={language} />
           : <InstalledSignIn recovering={recovering} onRecoveryChange={open => onNavigate(open ? 'recover-password' : 'sign-in')} auth={auth} language={language} onClose={() => onNavigate('home')} openPolicy={openPolicy} />}
+        {page === 'sign-in' && <div className="installed-account-actions">
+          {announcementsAction}
+          {settingsAction}
+        </div>}
       </div>
     </section>;
   }
@@ -69,18 +76,15 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
                 {t('订阅 Pro', 'Subscribe to Pro')}
               </button>
             </div>
-          ) : <button className="auth-primary installed-account-login" type="button" onClick={() => onNavigate('sign-in')}>
-            {t('登录 / 注册', 'Sign in / up')}
-          </button>}
+          ) : null}
         <div className="installed-account-actions">
-          {!user && !auth.loading && !auth.accountReadError &&
-            <AccountAction icon={<Bell />} label={announcementsTitle} onClick={() => onNavigate('competition-announcements')} />}
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />
             <AccountAction icon={<Bell />} label={t('消息', 'Notifications')} onClick={() => onNavigate('notifications')} />
-            <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />
           </>}
-          <AccountAction icon={<Settings />} label={t('设置', 'Settings')} onClick={onSettings} />
+          {(user || (!auth.loading && !auth.accountReadError)) && announcementsAction}
+          {user && <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />}
+          {settingsAction}
           {user && <AccountAction icon={<LogOut />} label={t('退出登录', 'Sign out')} onClick={onLogout} disabled={auth.busy} />}
         </div>
       </div>

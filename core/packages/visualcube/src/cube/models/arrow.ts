@@ -1,4 +1,4 @@
-import { StickerDefinition } from './sticker.js'
+import { StickerDefinition } from './sticker.ts'
 
 export class Arrow {
   s1!: StickerDefinition

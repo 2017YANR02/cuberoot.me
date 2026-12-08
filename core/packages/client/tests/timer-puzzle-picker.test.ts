@@ -73,7 +73,7 @@ describe('shared timer puzzle picker', () => {
       stagesOf: (method: string) => method === 'length' ? [] : ['cross', 'xcross'], onSelect,
     })));
     const trigger = host.querySelector<HTMLButtonElement>('.pp-trigger')!;
-    expect(trigger.textContent).toBe('XCross');
+    expect(trigger.textContent).toBe('XC');
     expect(trigger.querySelector('.pp-trigger-chevron')).toBeNull();
     act(() => trigger.click());
     const parents = host.querySelectorAll<HTMLButtonElement>('.pp-group-items > button');

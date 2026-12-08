@@ -3,6 +3,7 @@ import { execFile, spawn } from 'node:child_process';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
+import { previewTargetId } from './dev-workbench/launch-record.mjs';
 import { promisify } from 'node:util';
 const exec = promisify(execFile);
 const port = 1431;
@@ -43,16 +44,17 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
   const secret = randomBytes(32);
   let devices = new Map();
   let listing;
-  let opening;
-  let lastJob;
+  const opening = new Map();
+  const jobs = new Map();
 
   function startJob(key, target) {
     const job = { id: randomUUID(), key, stage: 'prepare', state: 'opening' };
-    opening = job;
     const child = spawn(process.execPath, [script, ...target.arguments], {
       cwd: core, windowsHide: true, env: { ...process.env, CUBEROOT_PREVIEW_NAME: target.name },
       stdio: ['ignore', 2, 2, 'ipc'],
     });
+    opening.set(key, job);
+    jobs.set(job.id, job);
     child.on('message', message => {
       if (typeof message?.stage === 'string') job.stage = message.stage;
       if (typeof message?.reason === 'string') job.reason = message.reason;
@@ -61,8 +63,9 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
       child.once('error', error => { console.error('[设备预览]', error.message); });
       child.once('close', code => {
         job.state = code === 0 ? 'opened' : 'failed';
-        lastJob = job;
-        opening = undefined;
+        opening.delete(key);
+        // Keep finished jobs addressable while clients poll, including after a retry.
+        setTimeout(() => jobs.delete(job.id), 10 * 60_000).unref();
         resolve();
       });
     });
@@ -77,9 +80,9 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
       next.set(key, target);
       const [mode, id] = target.arguments;
       const platform = { '--android': 'Android', '--harmony': 'HarmonyOS' }[mode] || 'Apple';
-      const kind = mode === '--device' || (mode === '--android' && id.startsWith('phone:')) ? 'physical' : 'simulator';
+      const kind = mode === '--device' || id.startsWith('phone:') ? 'physical' : 'simulator';
       return {
-        key, platform, kind, name: target.name, needsSetup: target.needsSetup === true,
+        key, platform, kind, ...(reuseRunning && { target: previewTargetId(mode, id) }), name: target.name, needsSetup: target.needsSetup === true,
         runtime: kind === 'simulator' && !target.needsSetup ? target.runtime ?? 'unknown' : undefined,
       };
     });
@@ -92,7 +95,7 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
     try {
       const progress = /^\/devices\/progress(?:\?job=([a-f0-9-]+))?$/.exec(req.url);
       if (req.method === 'GET' && progress) {
-        const job = progress[1] ? [opening, lastJob].find(item => item?.id === progress[1]) : opening;
+        const job = progress[1] ? jobs.get(progress[1]) : opening.values().next().value;
         res.writeHead(progress[1] && !job ? 404 : 200, { 'Content-Type': 'application/json' }).end(JSON.stringify(job || {}));
         return;
       }
@@ -106,7 +109,7 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
       if (req.method !== 'POST' || !target) { res.writeHead(404).end(); return; }
       const [mode, id] = target.arguments;
       const focusOnly = match[2] === 'focus';
-      const simulator = mode === '--simulator' || mode === '--harmony' || (mode === '--android' && id.startsWith('avd:'));
+      const simulator = mode === '--simulator' || (mode === '--harmony' && !id.startsWith('phone:')) || (mode === '--android' && id.startsWith('avd:'));
       if (reuseRunning && simulator && !target.needsSetup) {
         try {
           await exec(process.execPath, [script, '--focus-running', mode, id],
@@ -120,7 +123,7 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
         }
       }
       if (focusOnly) { res.writeHead(410).end(); return; }
-      if (opening) { res.writeHead(409).end(); return; }
+      if (opening.has(match[1])) { res.writeHead(409).end(); return; }
       const { job, done } = startJob(match[1], target);
       // First-time downloads can outlast a browser's HTTP timeout.
       if (req.headers.accept === 'application/vnd.cuberoot.preview-job+json') {

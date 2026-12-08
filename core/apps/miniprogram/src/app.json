@@ -1,7 +1,6 @@
 {
   "pages": [
     "pages/timer/index",
-    "pages/assistant/index",
     "pages/smart-cube/index",
     "pages/external-timer/index",
     "pages/tools/index",
@@ -18,6 +17,9 @@
     "pages/membership/index",
     "pages/preferences/index",
     "pages/payouts/index"
+  ],
+  "subPackages": [
+    { "root": "pages/assistant", "pages": ["index"] }
   ],
   "usingComponents": { "site-search": "/components/site-search/index" },
   "lazyCodeLoading": "requiredComponents",

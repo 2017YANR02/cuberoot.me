@@ -44,17 +44,27 @@ struct Sequence<'a> {
     initial_cursor: usize,
     final_cursor: usize,
     previous: Option<Pose>,
+    boundaries: FitBoundaries,
     orientation_reference: Option<jobs::Reference>,
     core_history: Vec<startup::FinalizedCore>,
     has_startup: bool,
 }
 impl Sequence<'_> {
+    fn right_anchor(&self, i: usize) -> Option<Pose> {
+        self.boundaries.after.as_ref()
+            .filter(|(tick, _)| *tick == self.input.frames[i].frame)
+            .map(|(_, p)| p.clone())
+    }
     fn neighbor(&mut self, i: usize) {
-        let neighbors = [i.checked_sub(1), Some(i + 1)]
-            .into_iter()
-            .flatten()
-            .filter_map(|j| self.initial.get(j).and_then(|b| b.first()).map(pose))
-            .collect();
+        let left = match i.checked_sub(1) {
+            Some(j) => self.initial[j].first().map(pose),
+            None => self.boundaries.before.as_ref().map(|(_, p)| p.clone()),
+        };
+        let right = match self.initial.get(i + 1) {
+            Some(bank) => bank.first().map(pose),
+            None => self.right_anchor(i),
+        };
+        let neighbors = left.into_iter().chain(right).collect();
         let frame = &self.input.frames[i];
         self.temporal[i] = timed!(self.times.neighbor, jobs::neighbors(
             self.g,
@@ -85,7 +95,8 @@ impl Sequence<'_> {
             let source = self.startups[i]
                 .clone()
                 .or_else(|| self.previous.clone())
-                .or_else(|| self.startups[i + 1..selected].iter().find_map(Clone::clone));
+                .or_else(|| self.startups[i + 1..selected].iter().find_map(Clone::clone))
+                .or_else(|| self.right_anchor(i));
             if source.is_none()
                 && frame.observations.points.len() >= 3
                 && !frame.observations.stickers.is_empty()
@@ -168,7 +179,7 @@ impl Sequence<'_> {
     }
 }
 
-pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool, mut on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
+pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, boundaries: FitBoundaries, active: &impl Fn() -> bool, mut on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
     opencv::diagnostic("CPU pipeline: finalized_unflagged_core_startup");
     let mut s = Sequence {
         #[cfg(any(feature = "review-profile", all(target_os = "android", feature = "native-review")))]
@@ -187,8 +198,9 @@ pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Fra
         recovered: vec![],
         initial_cursor: 0,
         final_cursor: 0,
-        previous: None,
-        orientation_reference: None,
+        previous: boundaries.before.as_ref().map(|(_, p)| p.clone()),
+        orientation_reference: boundaries.before.as_ref().map(|(frame, p)| jobs::Reference { frame: *frame, rvec: p.rvec }),
+        boundaries,
         core_history: vec![],
         has_startup: false,
     };

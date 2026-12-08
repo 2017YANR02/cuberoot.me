@@ -15,7 +15,7 @@ export { formatStageSolverBytes, STAGE_SOLVER_INFO_TITLE, stageSolverInfoModel, 
 // 'block'(砖)是 UI 聚合方法:把数据层 4 个块变体(123/123x2/222/223)收进一个
 // 方法下拉项,块的具体形状落到阶段下拉(122/123/222/223/F2B)。数据键不变。
 export type ScrambleVariant =
-  | 'std' | 'lbl' | 'daisy' | 'first_layer' | 'second_layer' | 'eo' | 'pair' | 'pseudo' | 'pseudo_pair' | 'f2leo' | 'pseudo_f2leo'
+  | 'std' | 'half_xcross' | 'lbl' | 'daisy' | 'first_layer' | 'second_layer' | 'eo' | 'pair' | 'pseudo' | 'pseudo_pair' | 'f2leo' | 'pseudo_f2leo'
   | 'block' | '123' | '123x2' | '222' | '223' | 'eoline' | 'dr' | 'htr' | 'htr2' | 'fr'
   | '333';
 
@@ -24,6 +24,7 @@ export interface VariantLabel { zh: string; en: string }
 export const VARIANT_LABEL: Record<ScrambleVariant, VariantLabel> = {
   // 整解:整个 3x3 最优解(stats 难度 tab 的一个方法,阶段只有 '333' 自身)。
   '333': { zh: '整体', en: 'Full' },
+  half_xcross: { zh: '半槽', en: 'Half slot' },
   std: { zh: '标准', en: 'Standard' },
   // UI 聚合方法:Daisy / First Face / First Layer / Second Layer 都收进 LBL。
   lbl: { zh: '层先', en: 'LBL' },
@@ -56,7 +57,7 @@ export const VARIANT_LABEL: Record<ScrambleVariant, VariantLabel> = {
 // 块族只出 'block' 一项;EOLine 并入 'eo' 一项(见下)。
 export const VARIANT_ORDER: ScrambleVariant[] = [
   '333',
-  'std', 'lbl', 'pseudo', 'pair', 'pseudo_pair', 'eo', 'f2leo', 'pseudo_f2leo',
+  'std', 'half_xcross', 'lbl', 'pseudo', 'pair', 'pseudo_pair', 'eo', 'f2leo', 'pseudo_f2leo',
   'block', 'dr',
 ];
 
@@ -134,6 +135,10 @@ const STAGE_BASE: Record<string, VariantLabel> = {
   first_layer: { zh: '底层', en: 'First Layer' },
   second_layer: { zh: '第二层', en: 'Second Layer' },
   cross: { zh: '十字', en: 'Cross' },
+  xc0_5: { zh: '0.5XC', en: '0.5XC' },
+  xc1_5: { zh: '1.5XC', en: '1.5XC' },
+  xc2_5: { zh: '2.5XC', en: '2.5XC' },
+  xc3_5: { zh: '3.5XC', en: '3.5XC' },
   xcross: { zh: 'XCross', en: 'XCross' },
   xxcross: { zh: 'XXCross', en: 'XXCross' },
   xxxcross: { zh: 'XXXCross', en: 'XXXCross' },
@@ -180,11 +185,19 @@ export const stageLabel = (key: string, isZh: boolean): string => {
   return m ? (isZh ? m.zh : m.en) : key;
 };
 
+/** In a grouped menu the method already identifies half slots. Each X counts a complete slot. */
+export function stageMenuLabel(key: string, isZh: boolean): string {
+  const halfIndex = VARIANT_STAGES.half_xcross.indexOf(key);
+  const baseStage = halfIndex >= 0 ? VARIANT_STAGES.std[halfIndex] : key;
+  return stageLabel(baseStage, isZh).replace(/^(X*)Cross$/, '$1C');
+}
+
 // 每个变体的规范阶段键序。StageSolver 的 WASM 阶段索引 i ↔ VARIANT_STAGES[v][i];
 // stats 页数据驱动(JSON 自带 stages 数组,是这里的子集),只共享 stageLabel。
 export const VARIANT_STAGES: Record<ScrambleVariant, string[]> = {
   // 整解只有一个「阶段」= 整解本身;在 VARIANT_ORDER(首页+stats 方法下拉),但 gen 手动排除(无求解引擎)。
   '333': ['333'],
+  half_xcross: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'],
   std: ['cross', 'xcross', 'xxcross', 'xxxcross', 'xxxxcross'],
   // 只用于站点的两级菜单；StageSolver 仍按三套独立引擎显示原方法。
   lbl: ['daisy', 'first_face', 'first_layer', 'second_layer'],
@@ -213,7 +226,7 @@ export const VARIANT_STAGES: Record<ScrambleVariant, string[]> = {
 
 /** The engine-backed methods offered by the timer's advanced solution view. */
 export const STAGE_SOLVER_METHODS = [
-  'std', 'daisy', 'first_layer', 'eo', 'pair', 'pseudo', 'pseudo_pair', 'f2leo', 'pseudo_f2leo',
+  'std', 'half_xcross', 'daisy', 'first_layer', 'eo', 'pair', 'pseudo', 'pseudo_pair', 'f2leo', 'pseudo_f2leo',
   'block', 'eoline', 'dr', 'htr', 'htr2', 'fr',
 ] as const;
 
@@ -239,7 +252,6 @@ export const STAGE_SOLVER_DEFAULT_CELLS = STAGE_SOLVER_MOVE_CELLS.map((_, i) => 
 export const STAGE_SOLVER_ALL_FACE_MOVES = (1 << 18) - 1;
 export const STAGE_SOLVER_FULL_CUBE_PREFERENCE = 'timer.solverHints.showFullCube';
 export const STAGE_SOLVER_MASK_LABEL = { zh: '遮罩', en: 'Mask' };
-export const STAGE_SOLVER_SLOT_LABELS = ['BL', 'BR', 'FR', 'FL'] as const;
 
 const ONE_FACE_LIMIT_METHODS: ReadonlySet<StageSolverMethod> = new Set([
   'pair', 'eo', 'pseudo', 'pseudo_pair', 'f2leo', 'pseudo_f2leo',
@@ -286,21 +298,10 @@ export function stageSolverSlotCount(method: StageSolverMethod, stageIndex: numb
 
 export const stageSolverHasBase = (method: StageSolverMethod): boolean => method === 'pair' || method === 'pseudo_pair';
 
-/** F2L slot combinations in the same order as the solver's pair and triplet tables. */
-export function stageSolverSlotCombinations(count: number): number[][] {
-  const result: number[][] = [];
-  const visit = (start: number, slots: number[]) => {
-    if (slots.length === count) { result.push(slots); return; }
-    for (let i = start; i < STAGE_SOLVER_SLOT_LABELS.length; i++) visit(i + 1, [...slots, i]);
-  };
-  visit(0, []);
-  return result;
-}
-
 export const stageSolverComboArity = (combo: string): number => combo ? combo.split(',').length : 0;
 
 const STAGE_SOLVER_ENGINE = {
-  std: 'cross', daisy: 'daisy', first_layer: 'first_layer',
+  std: 'cross', half_xcross: 'cross', daisy: 'daisy', first_layer: 'first_layer',
   eo: 'variant', pair: 'variant', pseudo: 'variant', pseudo_pair: 'variant',
   f2leo: 'f2leo', pseudo_f2leo: 'f2leo', block: 'roux223',
   eoline: 'eodr', dr: 'eodr', htr: 'htr', htr2: 'htr2', fr: 'fr',
@@ -311,13 +312,13 @@ export function stageSolverNeed(method: StageSolverMethod) {
 }
 
 export function stageSolverKind(method: StageSolverMethod, stageKey: string) {
-  if (method === 'std') return 'std';
+  if (method === 'std' || method === 'half_xcross') return 'std';
   if (method === 'block' && stageKey === 'block222') return 'block222';
   return STAGE_SOLVER_ENGINE[method];
 }
 
 export function stageSolverStageIndex(method: StageSolverMethod, index: number): number {
-  return method === 'dr' ? 2 : index;
+  return method === 'half_xcross' ? 5 + index : method === 'dr' ? 2 : index;
 }
 
 export const STAGE_SOLVER_FACES = ['D', 'U', 'L', 'R', 'F', 'B'] as const;
@@ -370,7 +371,7 @@ export const EO_UI_STAGES: string[] = [...VARIANT_STAGES.eoline, ...VARIANT_STAG
 // 否则方法会出现在下拉里,但选中后找不到任何步数桶。
 export const RECENT_METRIC_ORDER: string[] = [
   '333', 'daisy', 'first_face', 'first_layer', 'eo', 'eoline', 'cross', 'xc', 'xxc', 'xxxc', 'xxxxc',
-  'fbsquare', 'rouxs1', 'block222', 'block223', 'f2b', 'dr',
+  ...VARIANT_STAGES.half_xcross, 'fbsquare', 'rouxs1', 'block222', 'block223', 'f2b', 'dr',
 ];
 
 // ── 方法/阶段下拉的 UI 聚合(首页 RecentScrambles 与 /timer 真题难度筛共用)────────
@@ -436,3 +437,5 @@ export const normalizeVariantDataRef = (
   }
   return null;
 };
+
+export * from './stage-solver-slots';

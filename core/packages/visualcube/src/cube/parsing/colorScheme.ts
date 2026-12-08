@@ -1,9 +1,9 @@
-import { ColorCode } from './../../colors.js'
-import { ICubeColorScheme } from '../models/color-scheme.js'
-import { parseColor } from './color.js'
-import { ColorNameToCode, ColorAbbreviationToCode } from '../../constants.js'
-import { AllFaces, DefaultColorScheme } from '../constants.js'
-import { expandRepeats } from './repeatExpand.js'
+import { ColorCode } from './../../colors.ts'
+import { ICubeColorScheme } from '../models/color-scheme.ts'
+import { parseColor } from './color.ts'
+import { ColorNameToCode, ColorAbbreviationToCode } from '../../constants.ts'
+import { AllFaces, DefaultColorScheme } from '../constants.ts'
+import { expandRepeats } from './repeatExpand.ts'
 
 export function parseColorScheme(rawValue: string): ICubeColorScheme {
   if (rawValue.indexOf(',') > -1) {

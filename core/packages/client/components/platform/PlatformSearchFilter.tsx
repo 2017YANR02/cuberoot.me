@@ -89,7 +89,7 @@ export function PlatformSearchFilter({ filters }: { filters: PlatformSearchFilte
     </button>
     {open && <>
       <div className="platform-filter-backdrop" aria-hidden="true" {...backdropProps} />
-      <div ref={panel} id={id} role="dialog" aria-modal={mobile || undefined} aria-label={filters.title} tabIndex={-1} className="platform-filter-panel" data-af-glass-optics={mobile ? 'frosted' : undefined} data-site-surface="popover"
+      <div ref={panel} id={id} role="dialog" aria-modal={mobile || undefined} aria-label={filters.title} tabIndex={-1} className="platform-filter-panel" data-af-glass-optics="frosted" data-site-surface="popover"
         onKeyDown={event => {
           if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); return; }
           // The desktop popover and mobile sheet keep keyboard focus inside

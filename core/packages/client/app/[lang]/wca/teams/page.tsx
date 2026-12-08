@@ -25,9 +25,11 @@ import { formatWcaResult } from '@/lib/wca-format-result';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { PAGE_META } from '@/lib/page-meta';
 import { tr } from '@/i18n/tr';
-import AddTeamMemberForm from './AddTeamMemberForm';
+import dynamic from 'next/dynamic';
 import '../_wca_stats_extra.css';
 import './teams.css';
+
+const AddTeamMemberForm = dynamic(() => import('./AddTeamMemberForm'));
 
 interface Team { id: number; name: string; count: number }
 interface Directory {
@@ -41,6 +43,9 @@ interface Directory {
   total: number;
 }
 
+// Retain only the public first page while moving between member details and filters.
+let recentFirstPage: { data: Directory; at: number } | undefined;
+
 function TeamsDirectory() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
@@ -53,9 +58,15 @@ function TeamsDirectory() {
   const search = query.q ?? '';
   const page = Math.max(1, Number(query.page) || 1);
   const [draft, setDraft] = useState(search);
-  const [data, setData] = useState<Directory | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const requestQuery = new URLSearchParams({ directory: '1', team, q: search, page: String(page), size: '50', v: '5' }).toString();
+  const isFirstPage = !team && !search && page === 1;
+  const [snapshot, setSnapshot] = useState<{ query: string; data: Directory } | null>(null);
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
+  const cached = isFirstPage && recentFirstPage && Date.now() - recentFirstPage.at < 60_000 ? recentFirstPage.data : null;
+  const current = snapshot?.query === requestQuery ? snapshot.data : cached;
+  const data = current ?? snapshot?.data;
+  const failed = !current && failedQuery === requestQuery;
+  const loading = !current && !failed;
   const [revision, retry] = useState(0);
   const [openBrand, setOpenBrand] = useState<string | null>(null);
   const [addingMember, setAddingMember] = useState(false);
@@ -68,17 +79,17 @@ function TeamsDirectory() {
   }, [draft, search, setQuery]);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setFailed(false);
-    const qs = new URLSearchParams({ directory: '1', team, q: search, page: String(page), size: '50', v: '5' });
-    fetch(apiUrl('/v1/wca/teams?' + qs), { signal: controller.signal }).then(async response => {
+    setFailedQuery(null);
+    fetch(apiUrl('/v1/wca/teams?' + requestQuery), { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error(String(response.status));
       const result = await response.json();
       if (!Array.isArray(result.members)) throw new Error('Directory unavailable');
-      if (!controller.signal.aborted) setData(result);
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      if (controller.signal.aborted) return;
+      if (isFirstPage) recentFirstPage = { data: result, at: Date.now() };
+      setSnapshot({ query: requestQuery, data: result });
+    }).catch(() => { if (!controller.signal.aborted) setFailedQuery(requestQuery); });
     return () => controller.abort();
-  }, [team, search, page, revision]);
+  }, [requestQuery, isFirstPage, revision]);
   const chooseTeam = (value: string) => { void setQuery({ team: value || null, page: null }); };
   const groups = new Map<string, Team[]>(WCA_TEAM_BRANDS.map(brand => [brand.name, []]));
   for (const item of data?.teams ?? []) {
@@ -130,6 +141,8 @@ function TeamsDirectory() {
       initialTeam={assignableTeams.some(item => String(item.id) === team) ? team : ''} isZh={isZh}
       onCancel={() => setAddingMember(false)} onSaved={teamId => {
         setAddingMember(false);
+        recentFirstPage = undefined;
+        setSnapshot(null);
         setMemberSaved(true);
         setDraft('');
         void setQuery({ team: teamId, q: null, page: null });

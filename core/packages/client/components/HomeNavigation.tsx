@@ -156,7 +156,11 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
   }, [closeFlyout, navigationKey]);
   useEffect(() => {
     const desktop = window.matchMedia?.(DESKTOP_NAV_QUERY);
-    const syncFloating = () => setFloating(window.scrollY > 12);
+    const syncFloating = () => {
+      const offset = window.scrollY;
+      // Small reversals near the top should not toggle the glass repeatedly.
+      setFloating(current => offset > (current ? 4 : 12));
+    };
     const onDesktopChange = (event: MediaQueryListEvent) => {
       if (event.matches) drawerDialogRef.current?.close();
     };

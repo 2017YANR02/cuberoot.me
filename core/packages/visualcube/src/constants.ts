@@ -1,5 +1,5 @@
-import { ColorCode, ColorName, ColorAbbreviation } from './colors.js'
-import { Face } from './cube/constants.js'
+import { ColorCode, ColorName, ColorAbbreviation } from './colors.ts'
+import { Face } from './cube/constants.ts'
 
 export enum FaceletDefinition {
   Up = 'u',

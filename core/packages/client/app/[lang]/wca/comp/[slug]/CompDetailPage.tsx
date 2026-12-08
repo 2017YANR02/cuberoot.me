@@ -2377,7 +2377,7 @@ function RegistrationNumber({ number, cubingSlug }: { number: number; cubingSlug
     <button ref={triggerRef} type="button" className="comp-registration-number"
       aria-label={`${label}: ${number}`} aria-expanded={open} aria-haspopup="dialog"
       onClick={() => setOpen(value => !value)}>{number}</button>
-    {open && <div ref={panelRef} className="info-tooltip-pop comp-registration-pop" data-site-surface="popover" role="dialog" aria-label={label}>
+    {open && <div ref={panelRef} className="info-tooltip-pop comp-registration-pop" data-site-surface="popover" data-af-glass-optics="frosted" role="dialog" aria-label={label}>
       <div>{label}</div>
       <a ref={linkRef} className="comp-info-link" href={`https://cubing.com/competition/${cubingSlug}/registration`}
         target="_blank" rel="noopener noreferrer">
@@ -2439,7 +2439,7 @@ function CompAddress({ address, isZh, countryIso2 }: { address: string; isZh: bo
           </button>
         )}
       </Tooltip>
-      {open && <div ref={panelRef} className="compact-select-popup comp-address-menu" data-site-surface="popover"
+      {open && <div ref={panelRef} className="compact-select-popup comp-address-menu" data-site-surface="popover" data-af-glass-optics="frosted"
         role="dialog" aria-label={menuLabel}>
           {providers.map((provider, index) => <a key={provider} ref={index === 0 ? firstOptionRef : undefined}
             className="compact-select-option comp-address-option" href={maps[provider].url} target="_blank" rel="noopener noreferrer"

@@ -1,7 +1,7 @@
 // Both desktop entry points ultimately invoke the same mobile CLI. Keep the last
-// device launch per checkout even if the frontend or the workbench is restarted.
+// device launches per checkout even if the frontend or the workbench is restarted.
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -75,6 +75,27 @@ export function latestLaunch(core) {
   try { return db ? latest(db) : null; } finally { db?.close(); }
 }
 
+export function previewTargetId(mode, device) {
+  return createHash('sha256').update(JSON.stringify([mode, device])).digest('hex');
+}
+
+export function deviceLaunchStates(core) {
+  const db = openStore(core, true);
+  try {
+    const rows = db?.prepare(`
+      SELECT data FROM (
+        SELECT data, ROW_NUMBER() OVER (
+          PARTITION BY json_extract(data, '$.target') ORDER BY started DESC, rowid DESC
+        ) AS position FROM launches WHERE json_extract(data, '$.target') IS NOT NULL
+      ) WHERE position = 1
+    `).all() || [];
+    return Object.fromEntries(rows.map(row => {
+      const { target, id, state } = readJob(row);
+      return [target, { id, state }];
+    }));
+  } finally { db?.close(); }
+}
+
 function diagnosticText(value) {
   return value.replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[redacted]@')
     .replace(/(\bBearer\s+)\S+/gi, '$1[redacted]')
@@ -84,11 +105,17 @@ function diagnosticText(value) {
 export async function runRecordedPreview(core, name) {
   const db = openStore(core);
   const job = { id: randomUUID(), pid: process.pid, name, platform: process.argv[2]?.replace(/^--/, ''), started: Date.now(), state: 'opening', stage: 'prepare' };
+  job.target = previewTargetId(process.argv[2], process.argv[3]);
   job.stages = [{ name: 'prepare', at: job.started }];
   const save = () => db.prepare('INSERT OR REPLACE INTO launches VALUES(?, ?, ?)').run(job.id, job.started, JSON.stringify(job));
   try {
     db.exec('BEGIN IMMEDIATE');
-    if (latest(db)?.state === 'opening') throw Error('另一台设备正在启动，请稍后重试。');
+    const existing = db.prepare(`
+      SELECT data FROM launches WHERE json_extract(data, '$.state') = 'opening' AND (
+        json_extract(data, '$.target') = ? OR (json_extract(data, '$.target') IS NULL AND json_extract(data, '$.name') = ?)
+      )
+    `).all(job.target, name);
+    if (existing.some(row => readJob(row).state === 'opening')) throw Object.assign(Error('这台设备正在启动，请稍后重试。'), { code: 'PREVIEW_BUSY' });
     db.prepare('DELETE FROM launches WHERE started < ?').run(Date.now() - 30 * 86400000);
     save();
     db.exec('COMMIT');

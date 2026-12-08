@@ -1,6 +1,7 @@
 interface Target { csv: string; stages: number; outDir: string }
 export const COMP_STEP_TARGETS: Target[] = [
   { csv: 'std.csv', stages: 5, outDir: 'comp_steps' },
+  { csv: 'half_xcross.csv', stages: 4, outDir: 'comp_steps_half_xcross' },
   { csv: 'daisy.csv', stages: 1, outDir: 'comp_steps_daisy' },
   { csv: 'first_layer.csv', stages: 2, outDir: 'comp_steps_first_layer' },
   { csv: 'eo.csv', stages: 5, outDir: 'comp_steps_eo' },

@@ -4,8 +4,9 @@ import { IcpRegistration, PublicSecurityRegistration } from '@app-foundation/reg
 import beianBadge from '@app-foundation/registration-ui/beian-badge.png';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { douyinContentAvailable } from '@cuberoot/shared/douyin-content';
-import { isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
+import { isInstalledWebsiteSurface, isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
+import { rememberInstalledToolsHome } from '@/lib/installed-tools-home';
 import { useRetainedState } from '@/hooks/useRetainedState';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 import { usePageNoticeDismissals } from '@/hooks/usePageNoticeDismissals';
@@ -276,6 +277,14 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     setShowBeian(/(^|\.)cuberoot\.me$/i.test(h) || h === 'localhost' || h === '127.0.0.1');
   }, []);
 
+  // Only warm the two fixed learning directories visible in an installed App.
+  // Detail links and the rest of the catalog stay on demand.
+  const network = mounted ? (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection : undefined;
+  const inInstalledApp = mounted && isInstalledWebsiteSurface();
+  const warmLearningRoutes = inInstalledApp && navigator.onLine
+    && !network?.saveData && !['slow-2g', '2g'].includes(network?.effectiveType ?? '');
   const lang: 'zh' | 'en' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
   const { filled: recentRecords } = useRecentRecords(lang === 'zh');
   const user = useAuthUser();
@@ -377,6 +386,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     }
   };
   const [homeLayout, setHomeLayout] = useState(initialLayout);
+  useEffect(() => {
+    if (homeLayout) rememberInstalledToolsHome(<LandingPage initialLayout={homeLayout} />);
+  }, [homeLayout, user]);
   const cardOrders = homeLayout?.orders ?? {};
   const cardLocks = homeLayout?.locks ?? {};
   const locksLoaded = homeLayout !== null;
@@ -485,7 +497,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       );
     } else if (card.internal) {
       cardElement = (
-        <Link href={card.href} className={className} id={`card-${card.id}`} prefetch={false}
+        <Link href={inInstalledApp && card.href === '/alg' ? '/alg/3x3' : card.href} className={className} id={`card-${card.id}`}
+          prefetch={warmLearningRoutes && (card.href === '/tutorial' || card.href === '/alg') ? null : false}
           data-analytics-entry={card.id}
           aria-label={isCalendar ? t(card.nameKey) : undefined}>
           {content}

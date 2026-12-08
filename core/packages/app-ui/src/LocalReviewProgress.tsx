@@ -22,12 +22,7 @@ export function LocalReviewProgress({ reported, duration, label }: {
     return () => window.clearInterval(timer);
   }, [reported, duration]);
 
-  return <div className="local-review-progress video-recon-progress">
-    <div className="video-recon-progress-heading">
-      <span role="status">{label}</span>
-      <strong aria-hidden="true">{percent.toFixed(1)}%</strong>
-    </div>
-    <progress aria-label={label} max={100} value={percent} />
-    <span aria-hidden="true"><VideoFrameProgressRing label={label} progress={percent} /></span>
-  </div>;
+  return <VideoFrameProgressRing label={label} progress={percent}
+    runner={<img src={new URL('../../client/public/deskpet/rootbeast-run.svg', import.meta.url).href}
+      width="48" height="48" alt="" draggable={false} />} />;
 }

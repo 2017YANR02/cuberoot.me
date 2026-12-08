@@ -119,7 +119,7 @@ export default function DevicePreviewDialog({ onClose }: { onClose: () => void }
         'No devices found. Connect a device or configure a simulator, then refresh.')}
       {opening && (progressText[stage] || (needsSetup ? progressText.prepare : progressText.boot))}
       {state === 'opened' && t('设备预览已打开。', 'Device preview opened.')}
-      {state === 'busy' && t('另一台设备正在启动，请稍后重试。', 'Another device is starting. Try again shortly.')}
+      {state === 'busy' && t('这台设备正在启动，请稍后重试。', 'This device is already starting. Try again shortly.')}
       {state === 'failed' && (errorText[reason] || t('设备未能打开。请检查设备连接和开发环境后重试。', 'Could not open the device. Check the connection and development tools, then retry.'))}
     </div>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

@@ -1429,7 +1429,7 @@ export default function LandingSearch({
           </Link>
         )}
         {plusMenuOpen && (
-          <div ref={plusMenuRef} className="landing-search-plus-menu af-glass-surface" data-af-glass-role="menu" data-site-surface="popover" role="menu">
+          <div ref={plusMenuRef} className="landing-search-plus-menu af-glass-surface" data-af-glass-role="menu" data-site-surface="popover" data-af-glass-optics="frosted" role="menu">
             {!searchOnly && <button type="button" className="landing-search-plus-menu-btn" role="menuitem" aria-label={tr({zh:'图片提问',en:'Ask with images'})} onClick={() => {
               if (workspaceEntry) { ensureAssistantConversation(owner); assistantConversations.setOpen(owner, true); router.push(`${langPrefix}/chat`); }
               else { setAssistantDraft(query); setAssistantDialog(true); }

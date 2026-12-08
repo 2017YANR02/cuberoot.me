@@ -1,7 +1,10 @@
 'use client';
 
 import '@cuberoot/app-ui/embedded-top-row.js';
+import '@cuberoot/app-ui/embedded-page-preview.js';
 import '@cuberoot/app-ui/embedded-search-overlay.js';
+import { isToolsHomePath, restoreInstalledToolsHome } from '@/lib/installed-tools-home';
+import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import {
@@ -64,6 +67,9 @@ function isTimerTraining(search: URLSearchParams): boolean {
  */
 export default function MobileEmbedBridge() {
   const pathname = usePathname();
+  const router = useEntryRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const recordRouteRef = useRef<((href: string) => void) | null>(null);
 
   useEffect(() => {
@@ -78,6 +84,7 @@ export default function MobileEmbedBridge() {
     let hostOwnsSafeTop = false;
     const stack = [window.location.href];
     let index = 0;
+    let returningHome: string | undefined;
     let toolsRequest: MobileEmbedNavigationMessage['sessionRequest'];
     let pendingWebTicket: string | null = null;
     let webSessionGeneration = 0;
@@ -224,6 +231,11 @@ export default function MobileEmbedBridge() {
     };
 
     const recordRoute = (href: string) => {
+      if (returningHome === href) {
+        stack.splice(0, stack.length, href);
+        index = 0;
+        returningHome = undefined;
+      }
       if (href === stack[index]) {
         postNavigation();
         return;
@@ -383,7 +395,21 @@ export default function MobileEmbedBridge() {
       }
       const back = decodeMobileEmbedBack(event.data);
       if (back?.surface === surface) {
+        if (surface === 'tools' && back.homeLanguage) {
+          const home = '/' + back.homeLanguage;
+          returningHome = new URL(home, location.origin).href;
+          if (!restoreInstalledToolsHome(home)) routerRef.current.replace(home);
+          return;
+        }
         if (index === 0) { postNavigation(); return; }
+        const previous = stack[index - 1];
+        if (surface === 'tools' && previous) {
+          const target = new URL(previous);
+          if (target.origin === location.origin && isToolsHomePath(target.pathname + target.search + target.hash)) {
+            if (!restoreInstalledToolsHome(previous)) routerRef.current.replace(target.pathname);
+            return;
+          }
+        }
         index = Math.max(0, index - 1);
         postNavigation();
         window.history.back();
@@ -444,6 +470,9 @@ export default function MobileEmbedBridge() {
     document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('message', onMessage);
+    // No session or page data is sent. The existing trusted-origin init exchange
+    // can start as soon as this document is listening, even before iframe load.
+    window.parent.postMessage({ type: 'cuberoot:mobile:request-init', surface }, '*');
     window.addEventListener(APPEARANCE_CHANGE_EVENT, commitAppearance);
     window.addEventListener('theme-change', commitAppearance);
     window.addEventListener('home-background-change', commitAppearance);

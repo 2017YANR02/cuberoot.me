@@ -4,6 +4,7 @@ import { readDeskPetPreference, restoreDeskPetPreference } from '@/hooks/useDesk
 import { readHomeBackgroundChoice, restoreImage, restoreHomeBackgroundChoices } from '@/hooks/useHomeBackgroundChoice';
 import i18n, { normalizeAppLang, persistLanguagePreference } from '@/i18n/i18n-client';
 import { applyDisplayTimeZone, readDisplayTimeZoneChoice } from './display-time-zone';
+import { getInstalledAccountDetailNavigation } from './installed-shell-navigation';
 import { persistItem } from './safe-storage';
 
 export function readDeviceSettings(): SiteSettings {
@@ -17,16 +18,19 @@ export function readDeviceSettings(): SiteSettings {
 
 export function applyDeviceSettings(settings: SiteSettings, navigate: (path: string) => void, ownerChanged = false) {
   const old = readDeviceSettings();
-  const appearanceChanged = Object.entries(readAppearancePreferences()).some(([key, value]) =>
-    value !== settings[key as keyof SiteSettings]);
-  if (appearanceChanged) {
-    try { persistAppearancePreferences(settings); } catch { /* Still paint this document. */ }
-    applyAppearancePreferences({ ...settings, locale: normalizeAppLang(i18n.language) });
-    window.dispatchEvent(new Event('theme-change'));
-  }
-  if (ownerChanged || old.lightBackground !== settings.lightBackground || old.darkBackground !== settings.darkBackground
-    || old.lastLightBackground !== settings.lastLightBackground || old.lastDarkBackground !== settings.lastDarkBackground) {
-    restoreHomeBackgroundChoices(settings);
+  // Account detail views receive appearance from the trusted installed shell.
+  if (!getInstalledAccountDetailNavigation()) {
+    const appearanceChanged = Object.entries(readAppearancePreferences()).some(([key, value]) =>
+      value !== settings[key as keyof SiteSettings]);
+    if (appearanceChanged) {
+      try { persistAppearancePreferences(settings); } catch { /* Still paint this document. */ }
+      applyAppearancePreferences({ ...settings, locale: normalizeAppLang(i18n.language) });
+      window.dispatchEvent(new Event('theme-change'));
+    }
+    if (ownerChanged || old.lightBackground !== settings.lightBackground || old.darkBackground !== settings.darkBackground
+      || old.lastLightBackground !== settings.lastLightBackground || old.lastDarkBackground !== settings.lastDarkBackground) {
+      restoreHomeBackgroundChoices(settings);
+    }
   }
   if (ownerChanged || old.deskPetVisible !== settings.deskPetVisible) restoreDeskPetPreference(settings.deskPetVisible);
   if (old.timeZone !== settings.timeZone) applyDisplayTimeZone(settings.timeZone);

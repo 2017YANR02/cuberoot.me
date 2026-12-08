@@ -8,6 +8,8 @@
 // `isZh ? '<literal>' : '<literal>'` text ternaries use tr({zh,en}).
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
+import { ContentSkeleton } from '@/components/ContentSkeleton';
+import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { BarChart3, Play, Pause } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
@@ -21,8 +23,8 @@ import { DailyActivityChart } from '@/components/DailyActivityChart';
 import { countryToIso2 } from '@/lib/country-flags';
 import { Flag } from '@/components/Flag';
 import { EVENT_NAME_TO_ID } from '@/lib/event-constants';
-import DistributionChart, { type DistDataset } from '@/components/wca-stats/DistributionChart';
-import WrHistoryChart from '@/components/wca-stats/WrHistoryChart';
+import dynamic from 'next/dynamic';
+import type { DistDataset } from '@/components/wca-stats/DistributionChart';
 import { mixedMetricHistory } from '@/lib/wca-metric-history';
 import { tr } from '@/i18n/tr';
 import type { StatHeader, StatSection, StatPanel, SourcePanel, MetricPanel, MetricGroup, RecordScope } from './WcaStatView.types';
@@ -31,6 +33,9 @@ import {
   extractTextFromMdLink, dedupRows,
   selectRecordSection,
 } from './WcaStatView.cells';
+
+const DistributionChart = dynamic(() => import('./DistributionChart'));
+const WrHistoryChart = dynamic(() => import('./WrHistoryChart'));
 
 export function AnnualParticipationView({ header, sections, event, metric, onChange, isZh }: {
   header: StatHeader[]; sections: StatSection[]; event: string; metric: string;
@@ -135,6 +140,7 @@ export function RecordSectionsView({ header, sections, query, onChange, isZh }: 
 
 // 超过 PAGE_SIZE 行只先渲染前 N 行 + “显示更多/全部”按钮，避免大表（最多 5202 行）
 // 一次性渲染全部 cell（markdown + flag + 本地化）卡死主线程。小分区不受影响。
+const INITIAL_ROWS = 24;
 const PAGE_SIZE = 300;
 
 export function StatsTable({ header, rows, searchTerm, isZh, searchColumnKey, hiddenColumnKeys = [] }: {
@@ -154,8 +160,8 @@ export function StatsTable({ header, rows, searchTerm, isZh, searchColumnKey, hi
     );
   }, [rows, searchTerm, searchColumnKey, header]);
 
-  const [visible, setVisible] = useState(PAGE_SIZE);
-  useEffect(() => { setVisible(PAGE_SIZE); }, [rows, searchTerm]);
+  const [visible, setVisible] = useState(INITIAL_ROWS);
+  useEffect(() => { setVisible(INITIAL_ROWS); }, [rows, searchTerm]);
   const shown = filtered.length > visible ? filtered.slice(0, visible) : filtered;
   const remaining = filtered.length - shown.length;
   const visibleHeaders = header.filter(h => !hiddenColumnKeys.includes(h.key) && !shouldHideCountryCol(h.key, header));
@@ -194,6 +200,9 @@ export function StatsTable({ header, rows, searchTerm, isZh, searchColumnKey, hi
           ))}
         </tbody>
       </table>
+      {remaining > 0 && visible < PAGE_SIZE && (
+        <LoadMoreSentinel onLoadMore={() => setVisible(count => count < PAGE_SIZE ? Math.min(PAGE_SIZE, count + INITIAL_ROWS) : count)} />
+      )}
       {remaining > 0 && (
         <div className="wca-stats-more">
           <button type="button" className="wca-stats-more-btn" onClick={() => setVisible(v => v + PAGE_SIZE * 3)}>
@@ -696,7 +705,8 @@ export function SourcePanelsView({ sourcePanels, searchTerm, isZh, selectedEvent
   );
 }
 
-export function MetricPanelsView({ leadingControls, metricPanels, metricGroups, searchTerm, isZh, selectedEvent, availableMetricIds, hideSelector, activeMetric, onSetActiveMetric, onSetActivePanel, activePanel, belowTabs, sourceId, onSetSource, panelNavigation, historyLayout }: {
+export function MetricPanelsView({ loadingSelection, leadingControls, metricPanels, metricGroups, searchTerm, isZh, selectedEvent, availableMetricIds, hideSelector, activeMetric, onSetActiveMetric, onSetActivePanel, activePanel, belowTabs, sourceId, onSetSource, panelNavigation, historyLayout }: {
+  loadingSelection?: boolean;
   leadingControls?: React.ReactNode;
   metricPanels: MetricPanel[];
   metricGroups?: MetricGroup[];
@@ -781,6 +791,8 @@ export function MetricPanelsView({ leadingControls, metricPanels, metricGroups, 
             zh: '该项目暂无此类型的数据', en: 'No data for this type in the selected event',
           })}</p>
         </>
+      ) : loadingSelection ? (
+        <ContentSkeleton variant="table" />
       ) : metric && metric.sourcePanels ? (
         <SourcePanelsView sourcePanels={metric.sourcePanels} searchTerm={searchTerm} isZh={isZh} selectedEvent={selectedEvent}
           activeSource={Math.max(0, metric.sourcePanels.findIndex(s => s.id === `${metric.id}-${sourceId}` || s.id === sourceId))}

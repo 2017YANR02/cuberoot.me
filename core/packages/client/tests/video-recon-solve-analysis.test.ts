@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { configureAlgFileLoader, type AlgFile } from '@cuberoot/shared/alg';
 import { invertMoveString, toMoveStringStrict } from '@cuberoot/shared/alg-notation';
 import { getCube3 } from '@cuberoot/shared/recon/cube3';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
@@ -13,6 +15,18 @@ import type { MoveStep } from '@/lib/video-recon/engine/move-search-types';
 import type { MeasuredCubeFrame } from '@/lib/video-recon/engine/projected-cube';
 import { singleLayerCross, analyzeVideoSolve, compactVideoScramble, videoOpeningFrame, observeVideoSolve, playerGrip, videoGripOptions, videoNotationTimeline } from '@/lib/video-recon/solve-analysis';
 
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/recon-workbook/libraries.json', import.meta.url), 'utf8')) as Record<string, AlgFile>;
+function useReviewLibrary(enabled: boolean) {
+  configureAlgFileLoader(async (_, set, options) => {
+    // Stage recognition keeps its fixture; test camera-only formatting even
+    // if the optional request for a correction library fails.
+    if (!enabled && options?.signal) throw new Error('No review library');
+    return fixture[set];
+  });
+}
+beforeEach(() => useReviewLibrary(false));
+afterAll(() => configureAlgFileLoader(null));
+
 const fps = 30;
 const identity: Quaternion = [0, 0, 0, 1];
 const state: CubePose['state'] = { colors: [], stickers: [], moves: [] };
@@ -26,7 +40,8 @@ const commit = (frame_index: number, ...state_moves: string[]): MoveStep => ({
 });
 
 describe('video solve reconstruction', () => {
-  it('defaults to the earlier wide turn for the Deqing xcross and preserves the frame ranges', async () => {
+  it.each([false, true])('keeps the Deqing xcross and its frame ranges (library %s)', async enabled => {
+    useReviewLibrary(enabled);
     const scramble = "R2 U' B2 L F2 D F2 D F' D2 B L2 D2 B' U2 B U2 R";
     const cross = "R U' L' R' F R' U R B Rw' D";
     const beforeYaw = `${cross} L U' L' L' U' L U B U2' B' U`;
@@ -74,7 +89,8 @@ describe('video solve reconstruction', () => {
     const knownAuto = await automatic(observation, 'x', false);
     const inferredAuto = await automatic(camera, 'x2 y', true);
     expect(inferredAuto!.result.text).toBe(knownAuto!.result.text);
-    expect(result.lines.map(line => line.label)).toEqual(['Y xcross (RG)', 'BO', 'OG', 'BR/ZBLS', 'ZBLL-U30']);
+    expect(result.lines.map(line => line.label)).toEqual(['Y xcross (RG)', 'BO', 'OG',
+      ...(enabled ? ['BR/ZBLS-Q L', 'ZBLL-UBB'] : ['BR/ZBLS', 'ZBLL-U30'])]);
     expect(result).toBe(alternate);
     expect(original.lines[0].moves.join(' ')).toBe(cross);
     expect(result.text).toContain("R U' r' R' D R' F R U L' D // Y xcross (RG)");

@@ -144,11 +144,12 @@ async function ticketApplicant(c: Context): Promise<{ uid: number } | { response
 // ── 可用登录方式(供前端隐藏未配置的 tab;env 未配 email/sms 时对应值 false)──
 accountAuthRoutes.get('/auth/providers', (c) => {
   c.header('Cache-Control', 'no-store');
+  const localDevelopment = process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_DB === '1';
   // 国内三方(微信/QQ/支付宝):配了凭据才亮 appId(公开值),没配为 null → 前端隐藏入口。
   const social: Record<string, string | null> = {};
   for (const p of SOCIAL_PROVIDERS) social[p] = socialAppId(p);
   return c.json({
-    email: emailConfigured(), phone: smsConfigured(), wca: true, apple: appleConfigured(),
+    email: localDevelopment || emailConfigured(), phone: smsConfigured(), wca: !localDevelopment, apple: appleConfigured(),
     googleClientId: googleClientId(), googleRelayUrl: googleRelayUrl(),
     social,
   });

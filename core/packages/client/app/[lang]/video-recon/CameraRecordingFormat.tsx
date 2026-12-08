@@ -1,19 +1,22 @@
-import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ClearButton } from '@/components/ClearButton';
 import { Zap, ZapOff } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { cameraFormatLabels, fallbackRecordingHeight, recordingHeightLabel, recordingHeights, recordingRates } from '@cuberoot/timer-ui/video/recording-formats';
 import { rememberRecordingFormat } from '@/lib/video-recon/engine/camera-source';
 import { nativeRecordingFormats, type NativeRecordingFormat } from '@/lib/video-recon/engine/native-review-camera';
+import { cameraZoomRange } from '@/lib/video-recon/engine/camera-zoom';
+import { bindTrackpadZoom } from '@/lib/cube-trackpad';
 import './camera-format.css';
 
 type LensSettings = MediaTrackSettings & { zoom?: number; torch?: boolean };
-type LensCapabilities = MediaTrackCapabilities & { zoom?: MediaSettingsRange; torch?: boolean | boolean[] };
+type LensCapabilities = MediaTrackCapabilities & { torch?: boolean | boolean[] };
 
-export function CameraRecordingFormat({ track, disabled, onChanging, nativeFormat, onNativeFormat, changeLens = action => action(), zoomOnly }: {
+export function CameraRecordingFormat({ track, disabled, onChanging, nativeFormat, onNativeFormat, changeLens = action => action(), zoomOnly, preview, digitalZoom, onDigitalZoom }: {
   changeLens?(change: () => Promise<void>): Promise<void>; zoomOnly?: boolean;
   nativeFormat?: NativeRecordingFormat; onNativeFormat?(format?: NativeRecordingFormat): void;
   track: MediaStreamTrack; disabled: boolean; onChanging(value: boolean): void;
+  preview?: RefObject<HTMLVideoElement | null>; digitalZoom?: number; onDigitalZoom?(value: number): void;
 }) {
   const t = useT();
   const labels = cameraFormatLabels(t);
@@ -25,7 +28,7 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
   const [error, setError] = useState('');
   const [rejected, setRejected] = useState<string[]>([]);
   const [settings, setSettings] = useState<LensSettings>(() => track.getSettings());
-  const { width = 0, height = 0, frameRate = 0, zoom = 1, torch = false } = settings;
+  const { width = 0, height = 0, frameRate = 0, zoom = digitalZoom ?? 1, torch = false } = settings;
   const initialHeight = useRef(Math.min(width, height));
   const size = nativeFormat?.height ?? Math.min(width, height);
   const fps = nativeFormat?.rate ?? Math.round(frameRate);
@@ -38,6 +41,44 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
     return () => { active = false; };
   }, [front, onNativeFormat]);
   const caps: LensCapabilities = track.getCapabilities?.() ?? {};
+  const hardwareZoom = cameraZoomRange(track);
+  const range = hardwareZoom ?? (digitalZoom !== undefined ? { min: 1, max: 5, step: undefined } : undefined);
+  const pinch = useRef<{ start: number; target?: number; applying?: Promise<void>; active: boolean }>({ start: 1, active: false });
+  const gestureZoom = useEffectEvent((factor: number, begin: boolean) => {
+    const state = pinch.current;
+    if (disabled || open || nativeFormat || !range || pending.current) { state.target = undefined; return; }
+    if (begin && !state.applying) state.start = hardwareZoom ? (track.getSettings() as LensSettings).zoom ?? zoom : zoom;
+    state.start = Math.min(range.max, Math.max(range.min, state.start * factor));
+    if (!hardwareZoom) { onDigitalZoom?.(state.start); return; }
+    const step = range.step;
+    state.target = step ? Math.min(range.max, range.min + Math.round((state.start - range.min) / step) * step) : state.start;
+    if (state.applying) return;
+    if (Math.abs(((track.getSettings() as LensSettings).zoom ?? 1) - state.target) < 0.001) {
+      state.target = undefined;
+      return;
+    }
+    state.applying = (async () => {
+      try {
+        // Keep only the newest request while the camera applies constraints.
+        while (state.active && state.target !== undefined && track.readyState === 'live' && !pending.current) {
+          const target = state.target;
+          state.target = undefined;
+          if (Math.abs(((track.getSettings() as LensSettings).zoom ?? 1) - target) < 0.001) continue;
+          await track.applyConstraints(lensConstraints(track.getConstraints(), { zoom: target }));
+          if (state.active) setSettings(track.getSettings());
+        }
+      } catch { state.target = undefined; }
+    })().finally(() => { state.applying = undefined; });
+  });
+  const gestureEnabled = !!range && !nativeFormat && !disabled && !open;
+  useEffect(() => {
+    const surface = preview?.current?.parentElement;
+    if (!surface || !gestureEnabled) return;
+    const state = pinch.current;
+    state.active = true;
+    const unbind = bindCameraPinch(surface, (factor, begin) => gestureZoom(factor, begin));
+    return () => { state.active = false; state.target = undefined; unbind(); };
+  }, [gestureEnabled, preview, track]);
   const label = (value: number) => recordingHeightLabel(value, t);
   const close = () => { setOpen(false); trigger.current?.focus(); };
   useEffect(() => {
@@ -88,8 +129,10 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
   async function apply(h: number, rate: number, lens?: { zoom: number } | { torch: boolean }, resolutionChange = false) {
     if (disabled || pending.current) return;
     pending.current = true;
+    pinch.current.target = undefined;
     if (!zoomOnly) onChanging(true);
     setError('');
+    await pinch.current.applying;
     const previous = track.getConstraints();
     try {
       if (!lens && nativePairs.includes(`${h}/${rate}`) &&
@@ -98,9 +141,7 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
         return;
       }
       if (lens) {
-        await track.applyConstraints({ ...previous, advanced: [...(previous.advanced ?? []).map(existing => {
-          const copy = { ...existing }; delete copy[Object.keys(lens)[0] as keyof MediaTrackConstraintSet]; return copy;
-        }), lens as MediaTrackConstraintSet] });
+        await track.applyConstraints(lensConstraints(previous, lens));
       } else {
         const current = track.getSettings();
         const landscapeWidth = h === Math.min(current.width ?? 0, current.height ?? 0) ? Math.max(current.width ?? width, current.height ?? height) : Math.round(h * 16 / 9);
@@ -141,11 +182,11 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
   const visibleHeights = apple && heights.some(h => !fallbackRecordingHeight(h))
     ? heights.filter(h => h === size || !fallbackRecordingHeight(h)) : heights;
   const hasTorch = caps.torch === true || Array.isArray(caps.torch) && caps.torch.includes(true);
-  const range = caps.zoom;
-  const zooms = range?.min !== undefined && range.max !== undefined
-    ? Array.from(new Set([range.min, 1, 2, 3, 5, zoom])).filter(z => z >= range.min! && z <= range.max! &&
-      (!range.step || Math.abs((z - range.min!) / range.step - Math.round((z - range.min!) / range.step)) < 0.001)).sort((a, b) => a - b)
+  const zooms = range
+    ? Array.from(new Set([range.min, 1, 2, 3, 5])).filter(z => z >= range.min && z <= range.max &&
+      (!range.step || Math.abs((z - range.min) / range.step - Math.round((z - range.min) / range.step)) < 0.001)).sort((a, b) => a - b)
     : [];
+  const selectedZoom = zooms.reduce<number | undefined>((closest, value) => closest === undefined || Math.abs(value - zoom) < Math.abs(closest - zoom) ? value : closest, undefined);
   return <>
     {!zoomOnly && <div className="camera-format-trigger" data-apple={apple || undefined} data-tablet={tablet || undefined}>
       {hasTorch && !nativeFormat && <button className="camera-format-control" type="button" disabled={disabled} aria-pressed={torch} aria-label={t('补光灯', 'Torch')}
@@ -153,9 +194,10 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
       <button className="camera-format-control" type="button" ref={trigger} aria-label={labels.title} aria-expanded={open} aria-controls={id} disabled={disabled}
         onClick={() => { setOpen(!open); setError(''); }}><span>{label(size)}</span><small>{fps}</small></button>
     </div>}
-    {zooms.length > 1 && !nativeFormat && <div className="camera-zooms" role="group" aria-label={t('变焦', 'Zoom')}>
-      {zooms.map(z => <button className="camera-format-control" type="button" key={z} aria-label={`${z}×`} aria-pressed={zoom === z} disabled={disabled}
-        onClick={() => void changeLens(() => apply(size, fps, { zoom: z }))}>{z === .5 ? '.5' : z}{zoom === z && '×'}</button>)}
+    {zooms.length > 0 && !nativeFormat && <div className="camera-zooms" role="group" aria-label={t('变焦', 'Zoom')}>
+      {zooms.map(z => <button className="camera-format-control" type="button" key={z} aria-label={`${z}×`} aria-pressed={selectedZoom === z} disabled={disabled}
+        onClick={() => hardwareZoom ? void changeLens(() => apply(size, fps, { zoom: z })) : onDigitalZoom?.(z)}>
+        {selectedZoom === z ? `${Number(zoom.toFixed(1))}×` : z === .5 ? '.5' : z}</button>)}
     </div>}
     <div id={id} ref={sheet} className="camera-format-sheet" data-open={open} inert={!open} aria-hidden={!open} style={{ '--format-columns': Math.max(visibleHeights.length, rates.length, 1) } as CSSProperties} role={open ? "dialog" : undefined} aria-label={labels.title}>
       <header><ClearButton variant="standalone" className="camera-format-control" ariaLabel={labels.close} onClick={close} />
@@ -180,4 +222,50 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
     </div>
     {!open && error && <span className="camera-format-error" role="status">{error}</span>}
   </>;
+}
+
+function lensConstraints(previous: MediaTrackConstraints, lens: { zoom: number } | { torch: boolean }): MediaTrackConstraints {
+  const key = ('zoom' in lens ? 'zoom' : 'torch') as keyof MediaTrackConstraintSet;
+  const next = { ...previous };
+  delete next[key];
+  next.advanced = [...(previous.advanced ?? []).map(existing => {
+    const copy = { ...existing };
+    delete copy[key];
+    return copy;
+  }), lens as MediaTrackConstraintSet];
+  return next;
+}
+
+function bindCameraPinch(surface: HTMLElement, zoom: (factor: number, begin: boolean) => void) {
+  let distance = 0;
+  let trackpadTime = -Infinity;
+  const isPreview = (event: Event) => event.target instanceof HTMLElement && event.target.hasAttribute('data-camera-zoom');
+  const touch = (event: TouchEvent) => {
+    if (!isPreview(event) || event.touches.length !== 2) { distance = 0; return; }
+    const [first, second] = [event.touches[0], event.touches[1]];
+    const span = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+    if (!span) return;
+    event.preventDefault();
+    zoom(distance ? span / distance : 1, !distance);
+    distance = span;
+  };
+  const reset = () => { distance = 0; };
+  surface.addEventListener('touchstart', touch, { passive: false });
+  surface.addEventListener('touchmove', touch, { passive: false });
+  surface.addEventListener('touchend', reset);
+  surface.addEventListener('touchcancel', reset);
+  const unbindTrackpad = Array.from(surface.querySelectorAll<HTMLElement>('[data-camera-zoom]'), preview =>
+    bindTrackpadZoom(preview, factor => {
+      if (distance) return;
+      const now = performance.now();
+      zoom(factor, now - trackpadTime > 180);
+      trackpadTime = now;
+    }, () => {}));
+  return () => {
+    unbindTrackpad.forEach(unbind => unbind());
+    surface.removeEventListener('touchstart', touch);
+    surface.removeEventListener('touchmove', touch);
+    surface.removeEventListener('touchend', reset);
+    surface.removeEventListener('touchcancel', reset);
+  };
 }

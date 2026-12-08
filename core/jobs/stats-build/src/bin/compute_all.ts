@@ -3,7 +3,9 @@
 // 环境变量：
 //   STATS_FILTER — 逗号分隔统计 ID（为空=全部）
 //   NODE_OPTIONS='--expose-gc --max-old-space-size=6144'
-import { writeFileSync, mkdirSync } from 'fs';
+import { mkdirSync } from 'fs';
+import { writeStatistic } from '../core/write-statistic.js';
+import type { StatJson } from '../core/statistic.js';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { fork } from 'child_process';
@@ -150,12 +152,11 @@ async function main() {
       if (!StatClass) throw new Error(`模块 ${statId} 中未找到统计类`);
 
       let stat: InstanceType<typeof StatClass> | null = new StatClass();
-      let json: Record<string, unknown> | null = await stat.toJson() as unknown as Record<string, unknown>;
+      let json: StatJson | null = await stat.toJson();
       stat = null;
       if (global.gc) global.gc();
 
-      const outputPath = resolve(outputDir, `${statId}.json`);
-      writeFileSync(outputPath, JSON.stringify(json, null, 2), 'utf-8');
+      writeStatistic(outputDir, statId, json);
       json = null;
       if (global.gc) global.gc();
 

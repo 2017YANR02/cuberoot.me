@@ -42,10 +42,13 @@ export const THEME_BOOTSTRAP = `(() => {
       }
     }
     var de = document.documentElement;
+    // The Dev window's native appearance drives its WebViews' color scheme.
+    var followsWorkbench = window.name === 'cuberoot-dev-window';
+    if (followsWorkbench) de.setAttribute('data-workbench-appearance', '');
     var nativeTab = sessionStorage.getItem('cuberoot.native-tab');
     if (nativeTab) de.setAttribute('data-miniprogram-tab', nativeTab);
     var schemes = ${PALETTE_SCHEMES};
-    var pal = localStorage.getItem('palette');
+    var pal = followsWorkbench ? null : localStorage.getItem('palette');
     var eff;
     if (pal && schemes[pal]) {
       // 配色主题优先:整套覆盖 light/dark,自带明暗。
@@ -57,7 +60,7 @@ export const THEME_BOOTSTRAP = `(() => {
       eff = schemes[pal];
       de.style.colorScheme = eff;
     } else {
-      var t = localStorage.getItem('theme');
+      var t = followsWorkbench ? 'system' : localStorage.getItem('theme');
       if (t === 'light' || t === 'dark') {
         de.setAttribute('data-theme', t);
         de.style.colorScheme = t;

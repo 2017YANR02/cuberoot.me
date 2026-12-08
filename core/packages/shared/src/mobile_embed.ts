@@ -122,6 +122,7 @@ export interface MobileEmbedNavigationMessage {
   /** Null acknowledges that the current tools document already has the requested identity. */
   sessionRequest?: { uid: number; requestId: string } | null;
   usesChrome?: true;
+  toolsHomeNavigation?: true;
   inlineAccountSettings?: true;
   depth: number;
   href: string;
@@ -130,6 +131,7 @@ export interface MobileEmbedNavigationMessage {
 }
 
 export interface MobileEmbedBackMessage {
+  homeLanguage?: 'en' | 'zh';
   surface: MobileEmbedSurface;
   type: 'cuberoot:mobile:back';
 }
@@ -191,12 +193,13 @@ export function mobileEmbedNavigationMessage(
     surface,
     type: 'cuberoot:mobile:navigation',
     ...(usesChrome ? { usesChrome: true } : {}),
+    ...(surface === 'tools' ? { toolsHomeNavigation: true } : {}),
     ...(surface === 'account' && inlineAccountSettings ? { inlineAccountSettings: true } : {}),
   };
 }
 
-export function mobileEmbedBackMessage(surface: MobileEmbedSurface): MobileEmbedBackMessage {
-  return { surface, type: 'cuberoot:mobile:back' };
+export function mobileEmbedBackMessage(surface: MobileEmbedSurface, homeLanguage?: 'en' | 'zh'): MobileEmbedBackMessage {
+  return { surface, type: 'cuberoot:mobile:back', ...(surface === 'tools' && homeLanguage ? { homeLanguage } : {}) };
 }
 
 export function mobileEmbedInitMessage(
@@ -273,6 +276,7 @@ export function decodeMobileEmbedNavigation(value: unknown): MobileEmbedNavigati
       && (!Number.isSafeInteger(candidate.sessionRequest.uid) || candidate.sessionRequest.uid <= 0
         || !isMobileEmbedRequestId(candidate.sessionRequest.requestId)))))
     || typeof candidate.href !== 'string'
+    || (candidate.toolsHomeNavigation !== undefined && (candidate.surface !== 'tools' || candidate.toolsHomeNavigation !== true))
     || (candidate.usesChrome !== undefined && candidate.usesChrome !== true)
     || (candidate.inlineAccountSettings !== undefined && (candidate.surface !== 'account' || candidate.inlineAccountSettings !== true))
     || !Number.isSafeInteger(candidate.depth)
@@ -286,6 +290,7 @@ export function decodeMobileEmbedBack(value: unknown): MobileEmbedBackMessage | 
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<MobileEmbedBackMessage>;
   if (candidate.type !== 'cuberoot:mobile:back'
+    || (candidate.homeLanguage !== undefined && (candidate.surface !== 'tools' || !['en', 'zh'].includes(candidate.homeLanguage)))
     || (candidate.surface !== 'tools' && candidate.surface !== 'account')) {
     return null;
   }

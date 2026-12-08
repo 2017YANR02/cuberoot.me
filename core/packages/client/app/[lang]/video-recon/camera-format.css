@@ -122,6 +122,12 @@
 
 .camera-format-rate { display: inline-block; translate: -1.5px 0; scale: .92 1.05; }
 
+.video-recon-stage [data-camera-zoom] { touch-action: pan-x pan-y; }
+.video-recon-stage canvas.camera-zoom-preview {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain;
+}
+.video-recon-stage canvas.camera-zoom-preview:not([data-visible]) { opacity: 0; pointer-events: none; }
+
 .video-recon-stage canvas.camera-lens-cover {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
   pointer-events: none; opacity: 0; z-index: 1; filter: blur(0); transition: opacity 160ms, filter 120ms;

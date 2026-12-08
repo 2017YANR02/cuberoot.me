@@ -7,10 +7,12 @@ import { TimerRoomDialog } from '@cuberoot/timer-ui';
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
 type ReviewProps = {
+  shareTransport?: import('@cuberoot/timer-ui/video/share').VideoShareTransport;
   cubeComparison?: ReviewCubeComparison;
   language: 'en' | 'zh'; origin: string; scramble: string; appearance: AppearancePreferences | null; onClose(): void;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onDismissChange(dismiss: (() => boolean) | null): void;
+  onDialogVisibilityChange?(visible: boolean): void;
 };
 export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & { processing?: NativeReviewProcessing }) {
   if (processing) return <LocalVideoReview {...props} processing={processing} />;
@@ -68,7 +70,7 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
       if (event.data?.type === 'cuberoot:video-review:comparison-window') {
         const range = event.data.windowRange;
         setCaptureWindow(range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end >= range.start
-          ? { start: range.start, end: range.end } : undefined);
+          ? { start: range.start, end: range.end, inferredScramble: typeof range.inferredScramble === 'string' ? range.inferredScramble : undefined } : undefined);
         return;
       }
       if (event.data?.type === 'cuberoot:video-review:format' && typeof event.data.open === 'boolean') {

@@ -2183,6 +2183,7 @@ export default function DeskPet() {
     && (routineSessionRef.current?.pendingInitial
       || (!routineSessionRef.current?.initialized && deskPetLocalPeriod(new Date()).instant));
   const showFullPet = visible && !compact && petAvailable;
+  const showRootbeast = showFullPet && character === 'rootbeast';
 
   return (
     <>
@@ -2228,30 +2229,30 @@ export default function DeskPet() {
           </g></g>
         </svg>
         <img ref={imgRef} alt="" />
-        {character === 'rootbeast' && !randomMode && (
+        {showRootbeast && !randomMode && (
           <object ref={rootIdleRef} data={`${ROOTBEAST_BASE}${ROOTBEAST_FILES.idle}?v=${ROOTBEAST_VERSION}`} type="image/svg+xml" aria-hidden tabIndex={-1} style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
-        {character === 'rootbeast' && (
+        {showRootbeast && (
           <object ref={rootDizzyRef} data={ROOTBEAST_DIZZY.loop.src} type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
-        {character === 'rootbeast' && (
+        {showRootbeast && (
           <object ref={rootHangRef} data={ROOTBEAST_HANG.rig.src} type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
-        {character === 'rootbeast' && (
+        {showRootbeast && (
           <object ref={rootMusicRef} data={ROOTBEAST_MUSIC.rig.src} type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
-        {character === 'rootbeast' && (
+        {showRootbeast && (
           <object ref={rootBottomPeekRef} data={ROOTBEAST_BOTTOM_PEEK.src} type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
-          {character === 'rootbeast' && (
+          {showRootbeast && (
             <object ref={rootHuntRef} data={ROOTBEAST_HUNT.src} type="image/svg+xml" aria-hidden tabIndex={-1}
               style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
           )}
-        {character === 'rootbeast' && (
+        {showRootbeast && (
           <object ref={rootSleepRef} data={ROOTBEAST_SLEEP.src} type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}

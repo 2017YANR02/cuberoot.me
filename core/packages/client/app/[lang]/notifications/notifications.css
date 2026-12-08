@@ -5,6 +5,15 @@
 }
 
 .ntf-header { margin-bottom: 20px; }
+.ntf-page[data-app-inbox] { padding-top: 12px; }
+.ntf-app-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ntf-app-controls .ntf-search { margin-bottom: 0; }
 .ntf-settings-title { margin: 0 0 16px; font-size: 18px; font-weight: 600; }
 .ntf-settings-button {
   display: inline-flex;

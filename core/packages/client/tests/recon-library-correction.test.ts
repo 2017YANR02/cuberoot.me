@@ -468,3 +468,12 @@ it('fingerprint reuse respects changed library contents and current case identit
   refreshed[0].algs[0][0].alg = 'R U';
   expect(await identifyLibraryCase({ moves: alg.split(' ') }, refreshed, 'pll')).toBeUndefined();
 });
+
+it('keeps one video interval for both components of a recorded face/slice gesture', async () => {
+  const original = line('RM U F');
+  const corrected = await correctLibraryLine(original, [{alg: 'R M U F'}]);
+  expect(corrected.libraryCorrection?.originalLine).toBe(original);
+  expect(corrected.moves).toEqual(['R', 'M', 'U', 'F']);
+  expect(corrected.moveRanges?.slice(0, 2).map(r => [r.ts, r.endTs, r.startIdx, r.endIdx]))
+    .toEqual([[100, 100, 0, -1], [100, 100, 0, 0]]);
+});

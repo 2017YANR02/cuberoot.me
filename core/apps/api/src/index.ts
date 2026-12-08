@@ -494,7 +494,13 @@ startWechatPayoutRecovery();
 
 const PORT = Number(process.env.PORT) || 3001;
 
-const server = serve({ fetch: app.fetch, port: PORT, hostname: '0.0.0.0' }, () => {
+const localDevelopment = process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_DB === '1';
+if (localDevelopment) {
+  const { generateNetBattleScramble } = await import('./utils/battle_scramble.js');
+  await generateNetBattleScramble('333');
+}
+const hostname = localDevelopment ? '127.0.0.1' : '0.0.0.0';
+const server = serve({ fetch: app.fetch, port: PORT, hostname }, () => {
   console.log(`Trainer API running on port ${PORT}`);
 });
 const stopRuntimeDiagnostics = startRuntimeDiagnostics();

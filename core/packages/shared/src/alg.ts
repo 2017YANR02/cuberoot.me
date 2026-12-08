@@ -141,11 +141,12 @@ function nodeProcessEnv(): string | undefined {
 }
 
 /** Hosts without HTTP (watchOS) supply the same versioned AlgFile data offline. */
-export type AlgFileLoader = (puzzle: AlgPuzzle, set: string, opts?: { fresh?: boolean }) => Promise<AlgFile>;
+interface AlgLoadOptions { fresh?: boolean; signal?: AbortSignal }
+export type AlgFileLoader = (puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions) => Promise<AlgFile>;
 let algFileLoader: AlgFileLoader | null = null;
 export function configureAlgFileLoader(loader: AlgFileLoader | null): void { algFileLoader = loader; }
 
-async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: { fresh?: boolean }): Promise<AlgFile> {
+async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions): Promise<AlgFile> {
   // NOTE: 用 build-time NODE_ENV 而不是 hostname 检查 — 走 LAN IP / 隧道域名(dev.cuberoot.me)
   // 等其它 dev host 时,hostname 检查会错判成 prod 直接打 api.cuberoot.me 跨域,
   // 而 api 的 CORS allowlist 没那些 host → 浏览器拦截。server 端 loadAlg 不被调,
@@ -176,13 +177,13 @@ async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: { fresh?: boo
   const queryString = query.toString();
   const url = `${base}/${encodeURIComponent(puzzle)}/${encodeURIComponent(set)}`
     + (queryString ? `?${queryString}` : '');
-  const init: RequestInit & { cache: 'no-cache' } = { cache: 'no-cache' };
+  const init: RequestInit & { cache: 'no-cache' } = { cache: 'no-cache', signal: opts?.signal };
   const res = await fetch(url, init);
   if (!res.ok) throw new Error(`Failed to load alg ${puzzle}/${set}: HTTP ${res.status}`);
   return await res.json() as AlgFile;
 }
 
-export async function loadAlg(puzzle: AlgPuzzle, set: string, opts?: { fresh?: boolean; loader?: AlgFileLoader }): Promise<AlgFile> {
+export async function loadAlg(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions & { loader?: AlgFileLoader }): Promise<AlgFile> {
   const oneHandedCmll = puzzle === '3x3' && set === 'cmll'
     ? loadAlg('3x3', 'oh-cmll', opts).catch(() => null)
     : null;

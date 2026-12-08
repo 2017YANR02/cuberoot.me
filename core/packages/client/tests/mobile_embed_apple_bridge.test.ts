@@ -7,10 +7,10 @@ import { mobileEmbedInitMessage, mobileEmbedAccountManageResultMessage, mobileEm
 const mocks = vi.hoisted(() => ({
   userListeners: new Set<(user: { uid: number } | null, previous: { uid: number } | null) => void>(),
   logoutListeners: new Set<() => void>(),
-  post: vi.fn(), alert: vi.fn(), token: vi.fn(() => 'iframe-session'),
+  post: vi.fn(), alert: vi.fn(), token: vi.fn(() => 'iframe-session'), router: { replace: vi.fn() },
   applySession: vi.fn((_token: string, _user: unknown, _isCurrent?: () => boolean) => false), logout: vi.fn(), exchange: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/account' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/account', useRouter: () => mocks.router }));
 vi.mock('@/lib/auth-store', () => ({
   clearInstalledFrameSession: mocks.logout, getRolePreview: () => null,
   subscribeAuthUser: (listener: (user: { uid: number } | null, previous: { uid: number } | null) => void) => {

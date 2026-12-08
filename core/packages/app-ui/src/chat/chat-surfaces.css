@@ -1,0 +1,55 @@
+/* Conversation appearance shared by friend chat and the staff workspace. */
+.chat-message-surface {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.chat-message-surface[data-own="true"] { background: var(--accent-soft); }
+
+.chat-message-text {
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-time-group {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.chat-compose-bar {
+  border-block-start: 1px solid var(--border-default);
+  background: var(--muted);
+}
+
+.chat-compose-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.chat-compose-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 42px;
+  max-block-size: 112px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--card);
+  color: var(--foreground);
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .chat-compose-input { font-size: 16px; }
+}

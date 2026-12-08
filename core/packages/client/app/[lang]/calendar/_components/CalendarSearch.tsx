@@ -63,7 +63,7 @@ export default function CalendarSearch(props: Props) {
       {advanced && <>
         <div className="cal-search-backdrop" {...backdrop} />
         {/* allow-manual-search: Commit a draft of combined advanced filters; the main search remains live. */}
-        <form id="cal-search-options" className="cal-search-options" data-site-surface="popover" aria-label={tr({ zh: '搜索选项', en: 'Search options' })} onSubmit={e => { e.preventDefault(); props.onApply(keywords, draft); closeOptions(); }}>
+        <form id="cal-search-options" className="cal-search-options" data-site-surface="popover" data-af-glass-optics="frosted" aria-label={tr({ zh: '搜索选项', en: 'Search options' })} onSubmit={e => { e.preventDefault(); props.onApply(keywords, draft); closeOptions(); }}>
           <div className="cal-search-option"><span>{tr({ zh: '搜索范围', en: 'Search in' })}</span><ListSelect portal ariaLabel={tr({ zh: '搜索范围', en: 'Search in' })} value={draft.calendar} onChange={calendar => setDraft({ ...draft, calendar })} clearable={false} allLabel="" items={[
             { value: 'enabled', label: tr({ zh: '启用的日历', en: 'Enabled calendars' }) },
             { value: 'all', label: tr({ zh: '全部日历', en: 'All calendars' }) },

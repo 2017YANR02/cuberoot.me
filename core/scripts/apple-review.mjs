@@ -1,6 +1,7 @@
 // Run from core/ for both Apple platforms. Store writes require --confirm.
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { appleAscCommand } from './apple-asc.mjs';
 
 const { values } = parseArgs({ options: {
   platform: { type: 'string' }, version: { type: 'string' }, 'build-number': { type: 'string' },
@@ -13,13 +14,15 @@ if (!['IOS', 'MAC_OS'].includes(platform) || !version || !build) {
 }
 
 function asc(args) {
-  return JSON.parse(execFileSync('asc', [
+  const command = appleAscCommand([
     ...(profile ? ['--profile', profile] : []), ...args, '--output', 'json',
-  ], { encoding: 'utf8' }));
+  ]);
+  return JSON.parse(execFileSync('asc', command.args, { encoding: 'utf8', env: command.env }));
 }
 
 const app = '6816632957';
-const versions = asc(['versions', 'list', '--app', app, '--platform', platform, '--version', version]).data;
+const versionQuery = ['versions', 'list', '--app', app, '--platform', platform, '--version', version];
+const versions = asc(versionQuery).data;
 if (versions.length !== 1 || versions[0].attributes.platform !== platform || versions[0].attributes.versionString !== version) {
   throw new Error('Expected one matching CubeRoot store version.');
 }
@@ -31,8 +34,8 @@ if (confirm) {
   if (target.attributes.releaseType !== 'AFTER_APPROVAL') {
     asc(['versions', 'update', '--version-id', target.id, '--release-type', 'AFTER_APPROVAL']);
   }
-  const saved = asc(['versions', 'view', '--version-id', target.id]).data;
-  if (saved.id !== target.id || saved.attributes.releaseType !== 'AFTER_APPROVAL') {
+  const saved = asc(versionQuery).data.find(candidate => candidate.id === target.id);
+  if (saved?.attributes.releaseType !== 'AFTER_APPROVAL') {
     throw new Error('Apple did not confirm automatic release for the selected version. Submission stopped.');
   }
   console.log(JSON.stringify(asc([...review, '--confirm'])));

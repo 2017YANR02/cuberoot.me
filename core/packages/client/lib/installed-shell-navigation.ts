@@ -60,5 +60,9 @@ export function useInlineInstalledAccountSettings(): boolean {
 }
 
 export function useInstalledAccountDetailNavigation(): boolean {
-  return useSyncExternalStore(subscribe, () => accountDetailNavigation, serverSnapshot);
+  return useSyncExternalStore(subscribe, getInstalledAccountDetailNavigation, serverSnapshot);
+}
+
+export function getInstalledAccountDetailNavigation(): boolean {
+  return accountDetailNavigation;
 }

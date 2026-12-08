@@ -1,7 +1,7 @@
 import { competitionAssignedJudge, competitionEntrant } from '../platform/competitions.js';
 import { pooledMatchJudge } from '../platform/competition_supervisor_pool.js';
 import { competitionCheckInWindow } from '../platform/competition_checkin.js';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { COMPETITION_STREAM_MBPS, NET_BATTLE_TOKEN_HEADER } from '@cuberoot/shared/timer';
 import { ParticipantInfo_State, RoomConfiguration } from '@livekit/protocol';
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
@@ -57,6 +57,8 @@ videoRoomsRoutes.onError(platformErrorHandler);
 const LIVEKIT_URL = process.env.LIVEKIT_URL ?? '';
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY ?? '';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET ?? '';
+const lanOrigin = process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_DB === '1'
+  && process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN ? new URL(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN) : undefined;
 
 /**
  * 单路视频码率(Mbps)。1080p30 取 LiveKit h1080 预设的 3 Mbps。
@@ -383,7 +385,7 @@ videoRoomsRoutes.get('/video/config', (c) => {
  * 签发 LiveKit JWT。两个端点的差别全在它们各自的授权那一段,凭证本身是同一套,
  * 所以在这里合流 —— 分成两份写,迟早会一边加了 grant 另一边忘了。
  */
-async function mintToken(room: string, identity: string, name: string, maxParticipants: number, microphoneOnly = false) {
+async function mintToken(c: Context, room: string, identity: string, name: string, maxParticipants: number, microphoneOnly = false) {
   const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: TOKEN_TTL });
   /**
    * 不在 HTTP 路由里 createRoom:只拿 token 却从不连接的请求不应在 LiveKit 停放空房。
@@ -413,7 +415,7 @@ async function mintToken(room: string, identity: string, name: string, maxPartic
   });
 
   return {
-    url: LIVEKIT_URL,
+    url: lanOrigin && c.req.header('Host') === lanOrigin.host ? `wss://${lanOrigin.host}` : LIVEKIT_URL,
     // v2 的 toJwt() 是 async —— 漏 await 会把一个 Promise 当 token 发出去。
     token: await at.toJwt(),
     identity,
@@ -479,7 +481,7 @@ videoRoomsRoutes.post('/video/token', async (c) => {
       if (!cap.ok) return { kind: 'capacity', reason: cap.reason };
       return {
         kind: 'token',
-        token: await mintToken(roomName, pid, current[0].name ?? pid, MAX_VIDEO_PARTICIPANTS),
+        token: await mintToken(c, roomName, pid, current[0].name ?? pid, MAX_VIDEO_PARTICIPANTS),
       };
     });
     if (admission.kind === 'denied') return c.json({ error: 'not in room' }, 403);
@@ -605,7 +607,7 @@ videoRoomsRoutes.post('/video/meet/token', async (c) => {
   return withTransaction(async tx => {
     const [current] = await tx<{ cancelled: boolean }>('SELECT cancelled FROM video_meetings WHERE code = ? FOR SHARE', [code]);
     if (current?.cancelled) return c.json({ error: 'cancelled' }, 403);
-    return c.json(await mintToken(roomName, user.wcaId, user.name || user.wcaId, MAX_MEET_PARTICIPANTS));
+    return c.json(await mintToken(c, roomName, user.wcaId, user.name || user.wcaId, MAX_MEET_PARTICIPANTS));
   });
 });
 
@@ -645,6 +647,6 @@ videoRoomsRoutes.post('/video/competition/token', async (c) => {
     })) return c.json({ error: 'changed' }, 409);
     if (!capacity.ok) return c.json({ error: capacity.reason }, capacity.reason === 'unavailable' ? 503 : 429);
     const supervising = !current.some(row => Number(row.user_id) === actor.userId);
-    return c.json(await mintToken(name, identity, actor.displayName || identity, maxParticipants, supervising));
+    return c.json(await mintToken(c, name, identity, actor.displayName || identity, maxParticipants, supervising));
   });
 });

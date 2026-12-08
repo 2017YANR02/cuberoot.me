@@ -199,6 +199,6 @@ export function observeVideoSolve(scramble: string, steps: readonly MoveStep[], 
 
 export type VideoSolveObservation = ReturnType<typeof observeVideoSolve>;
 
-export function analyzeVideoSolve(observation: VideoSolveObservation, selectedGrip: string | undefined, language: 'zh' | 'en', inferredScramble = false) {
-  return formatObservedSolve(grips, observation, selectedGrip, language, inferredScramble);
+export function analyzeVideoSolve(observation: VideoSolveObservation, selectedGrip: string | undefined, language: 'zh' | 'en', inferredScramble = false, onReplay?: (solved: boolean) => void, onTextRetry?: () => void) {
+  return formatObservedSolve(grips, observation, selectedGrip, language, inferredScramble, onReplay, onTextRetry);
 }

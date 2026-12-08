@@ -16,6 +16,8 @@
  *                                     和账号是两回事(多数复盘的选手根本不是提交者本人)。
  *   别人收件箱里的通知                 保留通知本体(那是别人的历史),但把其中的 actor 换成墓碑。
  */
+import { rm } from 'node:fs/promises';
+import { timerVideoDirectory } from './timer_video_files.js';
 import { sql } from '../db/connection.js';
 import { deletedOwnerKey } from '@cuberoot/shared/account';
 import { removeDriveAccountFiles } from './drive_storage.js';
@@ -468,5 +470,6 @@ export async function deleteAccount(userId: number, key: string): Promise<void> 
   });
 
   // 数据库提交后再清实体文件:事务失败时仍保留可用文件；成功后已没有账号可继续写这些路径。
+  await rm(timerVideoDirectory(userId), { recursive: true, force: true });
   await removeDriveAccountFiles(driveStorageKeys, driveUploads);
 }

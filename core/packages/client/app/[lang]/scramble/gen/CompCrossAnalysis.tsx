@@ -30,6 +30,7 @@ export type Metric = 'cross' | StepMetric | 'bdaisy' | 'bfirst_face' | 'bfirst_l
 // comp_steps [30] 里各阶段的起始下标(每阶段 6 底色)。逐行徽标切片也用它。
 export const METRIC_OFFSET: Record<Metric, number> = {
   cross: 0, xc: 6, xxc: 12, xxxc: 18, xxxxc: 24,
+  xc0_5: 0, xc1_5: 6, xc2_5: 12, xc3_5: 18,
   bdaisy: 0,
   bfirst_face: 0, bfirst_layer: 6,
   b122: 0, b123: 6, b222: 0, b223: 0,

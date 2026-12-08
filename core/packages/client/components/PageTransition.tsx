@@ -1,9 +1,14 @@
 'use client';
 
 import type {} from 'react/canary';
-import { ViewTransition, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore, ViewTransition, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import { installedWebsiteSurface } from '@/lib/installed-content';
+import { isToolsHomePath, leaveRestoredToolsHome, restoredToolsHomePage } from '@/lib/installed-tools-home';
 import './page-transition.css';
+
+const subscribe = () => () => {};
+const toolsFrame = () => installedWebsiteSurface() === 'tools';
 
 export function pageTransitionSection(pathname: string | null): string {
   const path = (pathname ?? '/').replace(/^\/(?:zh|en)(?=\/|$)/, '');
@@ -16,8 +21,22 @@ export function pageTransitionSection(pathname: string | null): string {
 /** Product sections and forum threads share the site's single exit/enter animation.
  * Other same-section detail transitions keep their existing owners. */
 export default function PageTransition({ children }: { children: ReactNode }) {
-  const section = pageTransitionSection(usePathname());
-  return <ViewTransition key={section} default="none" enter="site-page-enter" exit="site-page-exit">
-    {children}
+  const pathname = usePathname();
+  const section = pageTransitionSection(pathname);
+  // The App owns the navigation animation. A constant key keeps the website's
+  // shared layouts mounted during a return and avoids an outgoing page snapshot.
+  const firstSection = useRef(section);
+  const installedTools = useSyncExternalStore(subscribe, toolsFrame, () => false);
+  useLayoutEffect(() => {
+    if (installedTools && pathname && !isToolsHomePath(pathname)) leaveRestoredToolsHome();
+  }, [installedTools, pathname]);
+  const home = installedTools ? restoredToolsHomePage(pathname) : null;
+  return <ViewTransition
+    key={installedTools ? firstSection.current : section}
+    default="none"
+    enter={installedTools ? 'none' : 'site-page-enter'}
+    exit={installedTools ? 'none' : 'site-page-exit'}
+  >
+    {home ?? children}
   </ViewTransition>;
 }

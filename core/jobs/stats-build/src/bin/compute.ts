@@ -1,7 +1,9 @@
 // NOTE: CLI 入口——运行指定统计并输出 JSON
 // 用法：npx tsx src/bin/compute.ts <stat_id>
 // 示例：npx tsx src/bin/compute.ts current_world_records_by_country
-import { writeFileSync, mkdirSync } from 'fs';
+import { mkdirSync } from 'fs';
+import { writeStatistic } from '../core/write-statistic.js';
+import type { StatJson } from '../core/statistic.js';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { closePool } from '../core/database.js';
@@ -150,7 +152,7 @@ async function main() {
     }
 
     let stat: InstanceType<typeof StatClass> | null = new StatClass();
-    let json: Record<string, unknown> | null = await stat.toJson() as unknown as Record<string, unknown>;
+    let json: StatJson | null = await stat.toJson();
 
     // NOTE: 内存管理——释放 stat 实例中的 queryResults 等大型缓存
     stat = null;
@@ -159,8 +161,7 @@ async function main() {
     // NOTE: 输出 JSON 到 stats/ 目录
     const outputDir = resolve(__dirname, '../../../../../stats');
     mkdirSync(outputDir, { recursive: true });
-    const outputPath = resolve(outputDir, `${statId}.json`);
-    writeFileSync(outputPath, JSON.stringify(json, null, 2), 'utf-8');
+    const outputPath = writeStatistic(outputDir, statId, json);
 
     // NOTE: JSON 字符串化完成后释放 json 对象
     json = null;

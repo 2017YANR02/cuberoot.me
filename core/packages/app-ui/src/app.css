@@ -1,6 +1,7 @@
 @import '@cuberoot/timer-ui/typography.css';
 @import './appearance.css';
 @import './loading-brand.css';
+@import './installed-page-loading.css';
 
 /* Installed clients own their backdrop filters independently of the website. */
 @media screen {
@@ -235,6 +236,10 @@ button {
   color: var(--muted-foreground);
   text-align: center;
 }
+
+.web-surface-state--loading { justify-content: flex-start; padding: 0; }
+.web-surface--account .web-surface-state--loading { position: relative; flex: 1; }
+.web-surface--account .web-surface-state--loading ~ iframe { position: absolute; }
 
 .web-surface-state p {
   margin: 0;
@@ -1148,7 +1153,7 @@ button {
   width: 100%;
 }
 .app-shell[data-floating-navigation] > .primary-nav[data-native-navigation],
-.app-shell[data-navigation-covered] > .primary-nav {
+.app-shell[data-navigation-covered] > :is(.primary-nav, .tools-search-toggle) {
   visibility: hidden;
   pointer-events: none;
 }
@@ -1195,7 +1200,7 @@ button {
   .tools-search-toggle > svg { transition: none; }
 }
 
-.app-shell[data-floating-navigation]:not([data-side-navigation], [data-navigation-covered]) {
+.app-shell[data-floating-navigation][data-navigation-layout]:not([data-side-navigation]) {
   --app-nav-clearance: calc(var(--app-nav-height) + var(--app-nav-bottom) + 8px);
 }
 .app-shell[data-floating-navigation] > .view-container {
@@ -1204,7 +1209,7 @@ button {
 .app-shell[data-floating-navigation] :is(.timer-solo-main, .mobile-timer-stage, .timer-workspace-panel-body, .app-appearance-settings-scroll) {
   scroll-padding-bottom: var(--app-nav-clearance, 8px);
 }
-:root[data-ios-standard-tabs] .app-shell[data-floating-navigation]:not([data-side-navigation], [data-navigation-covered]) .timer-solo-main > .timer-stage-footer,
+:root[data-ios-standard-tabs] .app-shell[data-floating-navigation][data-navigation-layout]:not([data-side-navigation]) .timer-solo-main > .timer-stage-footer,
 .app-shell[data-floating-navigation] .timer-stage-footer[data-nav-clearance] {
   margin-block-end: var(--app-nav-clearance, 0px);
 }
@@ -1241,6 +1246,18 @@ button {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+}
+/* Match the shutter height and use the trim workspace's normal button width and safe-area insets. */
+.installed-video-review.is-trimming > .review-stop-slot {
+  position: absolute;
+  inset-inline: 0;
+  padding-inline: inherit;
+  top: calc(var(--review-stop-y) * 100%);
+  transform: translateY(-50%);
+  display: grid;
+}
+.installed-video-review.is-trimming > .timer-video-review:has(+ .review-stop-slot) {
+  margin-bottom: calc((1 - var(--review-stop-y)) * 100dvh + 22px);
 }
 .installed-video-review.is-trimming [data-timer-trimming] > .video-recon-setup {
   padding-top: 0;

@@ -9,9 +9,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { mayUseMiniProgramBridge, openMiniProgramHome } from '@/lib/miniprogram-bridge';
+import { restoreInstalledToolsHome } from '@/lib/installed-tools-home';
+import { installedWebsiteSurface } from '@/lib/installed-content';
 import { navigateVideoToolDocument } from '@/lib/entry-navigation';
 import { useTranslation } from 'react-i18next';
-import type { ReactNode, AnchorHTMLAttributes, ComponentProps } from 'react';
+import { useSyncExternalStore, type ReactNode, type AnchorHTMLAttributes, type ComponentProps } from 'react';
+
+const subscribe = () => () => {};
 
 type Props = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
   children?: ReactNode;
@@ -23,9 +27,12 @@ type Props = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
 export default function HomeLink({ children, prefetch = false, onClick, miniProgramTarget = 'tools', ...rest }: Props) {
   const router = useRouter();
   const { i18n } = useTranslation();
-  const home = (i18n.language.startsWith('zh') ? '/zh' : '/');
-  return <Link href={home} data-entry-navigation="none" data-mini-program-target={miniProgramTarget} {...rest} prefetch={prefetch}
-    onNavigate={event => { if (navigateVideoToolDocument(home)) event.preventDefault(); }} onClick={(event) => {
+  const installed = useSyncExternalStore(subscribe, installedWebsiteSurface, () => null);
+  const home = i18n.language.startsWith('zh') ? '/zh' : installed === 'tools' ? '/en' : '/';
+  return <Link href={home} data-entry-navigation="none" data-mini-program-target={miniProgramTarget} {...rest} prefetch={installed === 'tools' || prefetch} replace={installed === 'tools'}
+    onNavigate={event => {
+      if (restoreInstalledToolsHome(home) || navigateVideoToolDocument(home)) event.preventDefault();
+    }} onClick={(event) => {
     onClick?.(event);
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey
       || event.shiftKey || event.altKey || (rest.target && rest.target !== '_self')

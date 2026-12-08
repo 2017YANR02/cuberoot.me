@@ -1,3 +1,4 @@
+import { vaultDeviceStore } from './vault-device-store';
 import {
   buildVaultBackup, VAULT_BACKUP_FILENAME, VAULT_BACKUP_FORMAT, VAULT_BACKUP_LAYOUT_REVISION, vaultBackupMarker,
   type VaultBackupLocale, type VaultBackupSource,
@@ -55,33 +56,14 @@ export async function locateVaultBackup(file: FileSystemFileHandle): Promise<voi
   await waitForBrowser((window as BackupWindow).showOpenFilePicker!({ startIn: file }), PICKER_TIMEOUT_MS);
 }
 
-async function deviceStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('cuberoot-vault-backup', 1);
-    request.onupgradeneeded = () => { request.result.createObjectStore('devices'); };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const transaction = database.transaction('devices', mode);
-      const request = action(transaction.objectStore('devices'));
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    database.close();
-  }
-}
-
 export const readVaultDeviceBackup = (userId: number): Promise<VaultDeviceBackup | undefined> =>
-  deviceStore('readonly', (store) => store.get(userId));
+  vaultDeviceStore('cuberoot-vault-backup', 'readonly', (store) => store.get(userId));
 
 export const disableVaultDeviceBackup = (userId: number) =>
-  withDeviceLock(() => deviceStore('readwrite', (store) => store.delete(userId)));
+  withDeviceLock(() => vaultDeviceStore('cuberoot-vault-backup', 'readwrite', (store) => store.delete(userId)));
 
 const storeBackup = (userId: number, config: VaultDeviceBackup) =>
-  deviceStore('readwrite', (store) => store.put(config, userId));
+  vaultDeviceStore('cuberoot-vault-backup', 'readwrite', (store) => store.put(config, userId));
 
 type LoadSource = (signal: AbortSignal) => Promise<VaultBackupSource>;
 type CheckRevision = (signal: AbortSignal) => Promise<string | null>;

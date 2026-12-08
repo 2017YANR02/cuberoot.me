@@ -112,6 +112,8 @@ it('renders a sparse public instructor profile on the server', async () => {
     expect(firstPaint).toContain('application/ld+json');
     await act(async () => root.render(tree));
     expect(host.querySelector('h1')?.textContent).toBe('公开讲师');
+    expect(host.querySelector('#identity .identity-name-line h1 + .identity-byline')).not.toBeNull();
+    expect(host.querySelector('#identity .identity-card-frame')?.getAttribute('data-badge')).toBe('icon');
     expect(host.querySelector('.teacher-profile-lead')?.textContent).toBe('真实教学经历');
     expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'about']);
     expect(host.querySelector('.teacher-profile-index')).toBeNull();
@@ -120,7 +122,7 @@ it('renders a sparse public instructor profile on the server', async () => {
   } finally { await act(async () => root.unmount()); }
 });
 
-it('numbers only visible sections and keeps contact values apart from social links', async () => {
+it('shows only populated sections in the default grid and keeps contact values apart from social links', async () => {
   mocks.profile.mockResolvedValue({
     ...entry(1, '公开讲师', { descriptionZh: '公开教学介绍', website: 'https://example.com/teacher',
       contacts: { wechat: 'demo-teacher', email: 'demo@example.test', youtube: 'https://example.com/video', other: '课前预约' } }),
@@ -131,28 +133,42 @@ it('numbers only visible sections and keeps contact values apart from social lin
     scripts: [{ id: 8, teacherEntryId: 1, isVisible: true, titleZh: '直播预备', titleEn: 'Livestream prep' }],
   });
   const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
-  const host = document.createElement('div');
-  host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
-  expect([...host.querySelectorAll('.teacher-profile-index a')].map(node => node.textContent?.slice(0, 2))).toEqual(['01', '02', '03', '04']);
-  expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'about', 'courses', 'scripts', 'contact']);
-  expect(host.querySelector('a[href="mailto:demo@example.test"]')?.textContent).toBe('demo@example.test');
-  expect(host.querySelector('a[href="https://example.com/video"]')?.textContent).toBe('YouTube');
-  expect(host.textContent).toContain('课前预约');
-  expect(host.textContent).not.toMatch(/私密教学经历|私密成果|私密审核联系方式/);
+  const host = document.createElement('div'), root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, page)));
+    expect(host.querySelector('.teacher-profile-index')).toBeNull();
+    expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'about', 'courses', 'scripts', 'contact']);
+    const contact = host.querySelector('#contact')!;
+    expect(contact.querySelector('.bento-read-more')).toBeNull();
+    expect(contact.querySelector('.teacher-contact-methods h3')?.textContent).toBe('咨询方式');
+    expect(contact.querySelector('.teacher-contact-links h3')?.textContent).toBe('关注与主页');
+    expect(contact.querySelector('.teacher-profile-contact-value')?.textContent).toBe('demo-teacher');
+    expect(contact.querySelector('a[href="mailto:demo@example.test"]')?.textContent).toBe('demo@example.test');
+    expect(contact.querySelector('a[href="https://example.com/teacher"]')).not.toBeNull();
+    expect(contact.querySelector('a[href="https://example.com/video"]')?.textContent).toBe('YouTube');
+    expect(contact.querySelector('.teacher-profile-contact-note')?.textContent).toBe('课前预约');
+    expect(host.textContent).not.toMatch(/私密教学经历|私密成果|私密审核联系方式/);
+  } finally { await act(async () => root.unmount()); }
 });
 
-it('renders only the authored blocks, in their stored order and template', async () => {
+it('uses page defaults while preserving borderless mode and authored blocks from an older template', async () => {
   mocks.profile.mockResolvedValue(entry(1, '公开讲师', {
     descriptionZh: '公开教学介绍',
     contacts: { email: 'demo@example.test' },
-    profileLayout: normalizeTeacherProfileLayout({ template: 'portfolio', blocks: [{ kind: 'action', id: 'class', titleZh: '预约课堂', titleEn: '',
+    profileLayout: normalizeTeacherProfileLayout({ template: 'portfolio', pageStyle: { surface: 'seamless', preset: 'glass', density: 'airy', radius: 'round', accent: 'forest' },
+      blocks: [{ kind: 'action', id: 'class', titleZh: '预约课堂', titleEn: '',
       bodyZh: '查看课表再选择时间。', bodyEn: '', labelZh: '查看课表', href: '/platform/courses' }, { kind: 'about' }] }),
   }));
   mocks.resources.mockResolvedValue({ courses: [], scripts: [] });
   const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'] }) });
   const host = document.createElement('div');
   host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
-  expect(host.querySelector('.teacher-profile')?.getAttribute('data-template')).toBe('portfolio');
+  const profilePage = host.querySelector('.teacher-profile');
+  expect(profilePage?.getAttribute('data-template')).toBe('bento');
+  expect(profilePage?.getAttribute('data-surface')).toBe('seamless');
+  for (const option of ['preset', 'density', 'radius', 'accent']) {
+    expect(profilePage?.hasAttribute(`data-${option}`)).toBe(false);
+  }
   expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'profile-block-class', 'about']);
   expect(host.querySelector('#profile-block-class a')?.getAttribute('href')).toBe('/platform/courses');
   expect(host.textContent).not.toContain('demo@example.test');

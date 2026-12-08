@@ -45,7 +45,7 @@ export function VideoContextMenu({ player, position, onClose, className, childre
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [onClose, player]);
 
-  return <div ref={contextPanel} className={className} role="menu" data-site-surface="popover" aria-label={t('视频菜单', 'Video menu')}
+  return <div ref={contextPanel} className={className} role="menu" data-site-surface="popover" data-af-glass-optics="frosted" aria-label={t('视频菜单', 'Video menu')}
       onKeyDown={event => {
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);

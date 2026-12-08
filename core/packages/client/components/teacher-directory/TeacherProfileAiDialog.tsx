@@ -268,7 +268,6 @@ function TeacherProfileTemplates({ draft, busy, onApply, onClose }: {
           <p className="teacher-ai-status teacher-ai-success" role="status">
             <Check size={16} aria-hidden />
             {t(`格式有效 · 共 ${result.draft.profileLayout.blocks.length} 个组件`, `Valid format · ${result.draft.profileLayout.blocks.length} blocks`)}
-            {' · '}{result.draft.profileLayout.pageStyle?.surface === 'seamless' ? t('无边框风格', 'Borderless') : t('卡片风格', 'Cards')}
           </p>
           {result.missingPhotos.length ? <>
             <h4>{t(`待补照片（${result.missingPhotos.length} 处）`, `Photos to add (${result.missingPhotos.length})`)}</h4>

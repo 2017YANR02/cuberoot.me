@@ -7,7 +7,7 @@ import { decode, decodeCube, letterbox, roiTransform, RoiTracker, type Transform
 import manifest from '@/public/vendor/video-recon/models/detector.json';
 import { pipelineFrame } from '@/lib/video-recon/engine/pose-fitter';
 import { buildColorTimeline, centerColorsForScramble } from '@/lib/video-recon/engine/cube-colors';
-import { layerTransition } from '@/lib/video-recon/engine/cube-motion';
+import { packCubeReplay } from './pack-replay';
 import { openingGripView } from '@/lib/video-recon/engine/cube-orientation';
 import { buildCubeReplayTimelines } from '@/lib/video-recon/engine/projected-cube';
 import { observeVideoSolve, analyzeVideoSolve, videoNotationTimeline, videoGripOptions } from '@/lib/video-recon/solve-analysis';
@@ -27,6 +27,10 @@ declare function reviewAlgorithm(name: string): string;
 declare const reviewPresentation: undefined | ((fields: object) => void);
 declare const reviewNotationStage: undefined | ((stage: string) => void);
 const mark = (stage: string) => { if (typeof reviewNotationStage === 'function') reviewNotationStage(stage); };
+declare const reviewDiagnostic: undefined | ((stage: string, reason: string, tick: number) => void);
+function diagnostic(stage: string, reason: string, tick = -1) {
+  if (typeof reviewDiagnostic === 'function') reviewDiagnostic(stage, reason, tick);
+}
 declare function reviewComplete(text: string, error: string): void;
 const tracker = new RoiTracker();
 let captureTracking = false;
@@ -62,19 +66,32 @@ export function frame(width: number, height: number, tick: number) {
 export function restoreTracking(observations: string) {
   tracker.restore(JSON.parse(observations).tracking);
 }
-export function configuration(scramble: string, fps: number, start: number, end: number, preview = false) {
+export function configuration(scramble: string, fps: number, start: number, end: number, preview = false, cachedNeighbors = false) {
   captureTracking = !preview;
   const config = createSearchConfig({scramble, fps, video: true, originSeconds:start, startSeconds:start, endSeconds:end,
     inferScramble: !scramble, bidirectional: !!scramble, diagnostics:false});
-  return JSON.stringify({config, preview, input:{frames:[], fps:config.fps, turning_start_frame:config.turning_start_frame,
+  return JSON.stringify({config, preview, cached_neighbors: cachedNeighbors, input:{frames:[], fps:config.fps, turning_start_frame:config.turning_start_frame,
     expected_center_colors:centerColorsForScramble(scramble)}});
 }
 export async function notation(raw: string, current: string, fps: number, start: number, end: number, language: 'zh'|'en') {
+  let stage = 'decode_result';
   try {
-    const data: {search:MoveSearchResult; poses:FittedPose[]; error?:string} = JSON.parse(raw);
-    if (data.error) throw Error(data.error);
+    const data: {search:MoveSearchResult; poses:FittedPose[]; error?:string; missing_tick?:number; location?:'first'|'last'|'interior'} = JSON.parse(raw);
+    if (data.error) {
+      stage = data.missing_tick !== undefined ? 'cache_merge' : 'native';
+      if (data.missing_tick !== undefined) diagnostic(stage, 'missing_pose_' + data.location, data.missing_tick);
+      throw Error(data.error);
+    }
     const {search} = data;
-    if (!['solved','already_solved'].includes(search.status)) throw Error(search.inference_failure ?? search.status);
+    stage = 'move_search';
+    if (search.bidirectional_fallback || search.inference_failure === 'no_solved_end') diagnostic('end_anchor', 'missing');
+    if (!['solved','already_solved'].includes(search.status)) {
+      if (search.inference_failure) diagnostic(stage, search.inference_failure);
+      diagnostic(stage, search.status);
+      throw Error(search.inference_failure ?? search.status);
+    }
+    diagnostic(stage, search.status);
+    stage = 'notation_setup';
     mark('parse');
     configureAlgFileLoader(async (_, set) => JSON.parse(reviewAlgorithm(set)) as AlgFile);
     const lookup = JSON.parse(reviewAlgorithm('lookup')).lookup;
@@ -83,6 +100,7 @@ export async function notation(raw: string, current: string, fps: number, start:
     if (lookup.zbll) installZbllLabels(lookup.zbll);
     mark('lookup');
     const scramble = search.inferred_scramble ?? current;
+    stage = 'replay';
     const colors = buildColorTimeline(scramble, search.steps);
     const steps = new Map(search.steps.map(step => [step.frame_index,step]));
     const { measured, projected } = buildCubeReplayTimelines(data.poses.map(fittedPose => ({
@@ -91,9 +109,19 @@ export async function notation(raw: string, current: string, fps: number, start:
     mark('replay');
     const observation = observeVideoSolve(scramble, search.steps, measured, fps, start, end, 1000);
     mark('observe');
-    const value = await analyzeVideoSolve(observation, undefined, language, !current);
+    stage = 'verify_moves';
+    const value = await analyzeVideoSolve(observation, undefined, language, !current, solved => {
+      diagnostic('verify_moves', solved ? 'solved' : 'unsolved');
+      stage = 'notation_text';
+    }, () => diagnostic('notation_text', 'retry_verified_moves'));
     mark('formula');
-    if (!value?.solved || !value.result.text) throw Error('unverified');
+    if (value && !value.solved) {
+      // The replay outcome was already recorded before formatting started.
+      reviewComplete('', 'unverified');
+      return;
+    }
+    if (!value?.result.text) throw Error('unverified');
+    stage = 'presentation';
     if (typeof reviewPresentation === 'function') {
       const openingMs = Math.round(((observation.opening?.timestamp ?? start) - start) * 1000);
       const flagged = new Set(search.flagged_frames?.map(row => row.frame));
@@ -112,24 +140,11 @@ export async function notation(raw: string, current: string, fps: number, start:
       const editorQuery = queryKey + '=' + encodeURIComponent(encodeUrlAlg(value.result.scramble))
         + '&alg=' + encodeURIComponent(encodeUrlAlg(value.result.text));
       const { centers, opening, ...observed } = observation;
-      const moves: string[][] = [];
-      const stateIds = new Map<string, number>();
-      function stateId(history: readonly string[]) {
-        const key = history.join(' ');
-        if (!stateIds.has(key)) { stateIds.set(key, moves.length); moves.push([...history]); }
-        return stateIds.get(key)!;
-      }
-      const rows = projected.map(({ frame, pose }, index) => ({
-        frame, pose: { ...pose, state: stateId(pose.state.moves) },
-        phases: index ? layerTransition(projected[index - 1].pose, pose).phases.map(phase => ({
-          ...phase, state: stateId(phase.state.moves),
-        })) : [],
-      }));
       const options = videoGripOptions(centers);
       const views = Object.fromEntries(opening ? options.map(({grip}) =>
         [grip.rotation, openingGripView(opening.pose.rotation, grip.rotation)]) : []);
       mark('presentation rows');
-      reviewPresentation({ cubeReplay: {moves, rows, views}, notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
+      reviewPresentation({ cubeReplay: packCubeReplay(projected, 1000, 0, views), notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
         options, inferred: !current }, rawScramble: scramble, rawMoves: observation.moves, editorQuery,
         captionHeader: buildCaptionHeader(value.result.text, value.result.seconds, '3x3'), wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
         inspectionColors: reconInspectionOrientations(value.result.text).map(row => [row.line, row.colors]),
@@ -137,5 +152,12 @@ export async function notation(raw: string, current: string, fps: number, start:
     }
     mark('bridge');
     reviewComplete(value.result.text, '');
-  } catch (error) { reviewComplete('', error instanceof Error ? error.message : String(error)); }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (stage !== 'move_search' && stage !== 'cache_merge') {
+      diagnostic(stage, stage === 'native' && ['review_memory_budget', 'review_search_limit'].includes(reason)
+        ? reason : 'failed');
+    }
+    reviewComplete('', reason);
+  }
 }

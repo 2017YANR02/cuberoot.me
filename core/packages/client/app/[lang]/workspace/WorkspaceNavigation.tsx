@@ -4,7 +4,7 @@ import { Suspense, cloneElement, isValidElement, type ReactNode, type MouseEvent
 import { usePathname } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
 import { NavigationShell } from '@app-foundation/navigation-ui';
-import { Activity, BookOpen, CalendarDays, ClipboardList, FolderKanban, LayoutDashboard, ShieldCheck, UserRoundPlus, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
+import { Activity, BookOpen, CalendarDays, ClipboardList, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRoundPlus, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
 import '@app-foundation/navigation-ui/navigation.css';
 import '@app-foundation/workspace-ui/workspace.css';
 import AppLink from '@/components/AppLink';
@@ -24,14 +24,19 @@ function Navigation({ children }: { children: ReactNode }) {
   const admin = useIsAdmin();
   const pathname = usePathname().replace(/^\/(?:zh|en)(?=\/|$)/, '').replace(/\/$/, '');
   const [section] = useQueryState('section', parseAsString);
+  const [devApp] = useQueryState('devApp', parseAsString);
   const [view] = useQueryState('view', parseAsString);
   const framed = useDevDashboardFrame();
+  if (pathname === '/admin/team' && section === 'communication' && devApp === '1') {
+    return <div className="staff-workspace workspace-communication-native">{children}</div>;
+  }
   if (framed || !user || isContractReaderPath(pathname)) return <>{children}</>;
 
   const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team');
   const teamSection = section === 'offboarding' ? 'onboarding' : section ?? 'mine';
   const teamItems = [
     { id: 'mine', label: t('我的', 'Mine'), Icon: ClipboardList },
+    { id: 'communication', label: t('交流协助', 'Team Exchange'), Icon: MessagesSquare },
     { id: 'updates', label: t('动态', 'Updates'), Icon: Users },
     { id: 'checklists', label: t('清单', 'Checklists'), Icon: ClipboardList },
     { id: 'schedule', label: t('排期', 'Schedule'), Icon: FolderKanban },

@@ -1,6 +1,6 @@
-import { Axis } from './../math.js'
-import { AllFaces, Face, AlgorithmUnit } from './constants.js'
-import { Turn } from './parsing/algorithm.js'
+import { Axis } from './../math.ts'
+import { AllFaces, Face, AlgorithmUnit } from './constants.ts'
+import { Turn } from './parsing/algorithm.ts'
 
 export enum TurnType {
   Clockwise,

@@ -72,7 +72,8 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
     let current = true;
     setShard(null);
     setFailed(false);
-    loadRecordPlaceDetails(iso2).then((value) => {
+    // Country and city rankings already carry ISO codes. Only individual record rows need the person lookup.
+    Promise.all([loadRecordPlaceDetails(iso2), loadFlagData()]).then(([value]) => {
       if (current) setShard(value);
     }).catch(() => {
       if (current) setFailed(true);
@@ -341,10 +342,6 @@ export function RecordPlaceRankings() {
       .withDefault(DEFAULT_RECORD_PAGE_SIZE)
       .withOptions({ history: 'replace', scroll: false }),
   );
-
-  useEffect(() => {
-    void loadFlagData();
-  }, []);
 
   useEffect(() => {
     let current = true;

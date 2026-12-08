@@ -51,6 +51,8 @@ impl MemoryBudget {
 struct Review {
     #[serde(default)]
     preview: bool,
+    #[serde(default)]
+    cached_neighbors: bool,
     config: move_search::Config,
     input: pipeline::Input,
 }
@@ -159,16 +161,47 @@ impl Preview {
 
 fn fit_frames(review: Review, frames: Receiver<SeededFrame>, preview: &Mutex<Preview>, active: impl Fn() -> bool) -> Result<Vec<move_search::Frame>, String> {
     let memory = MemoryBudget::new();
+    let mut frames = frames.into_iter().peekable();
+    // The host installs the cache clock before it submits the first repair frame.
+    let recording = if review.cached_neighbors && frames.peek().is_some() {
+        preview.lock().unwrap().recording.as_ref().map(|r| (r.rows.clone(), r.ticks.clone()))
+    } else { None };
+    const MAX_NEIGHBOR_MS: u64 = 180; // Same local horizon as depth recovery.
+    let mut fits = Vec::new();
+    if let Some((cached, ticks)) = recording {
+        let cached_at = |tick: u64| cached.binary_search_by_key(&tick, |r| r.frame as u64).ok().map(|i| &cached[i]);
+        let anchor = |tick| cached_at(tick).filter(|row| row.geometry_flagged != Some(true))
+            .and_then(|row| row.bank.first()).map(pipeline::pose);
+        while let Some((first, _)) = frames.peek() {
+            let start = ticks.binary_search(&(first.frame as u64)).map_err(|_| "Unexpected repair timestamp")?;
+            let mut end = start + 1;
+            while end < ticks.len() && ticks[end] - ticks[end - 1] <= MAX_NEIGHBOR_MS && cached_at(ticks[end]).is_none() {
+                end += 1;
+            }
+            let before = start.checked_sub(1).map(|i| ticks[i]).filter(|t| ticks[start] - t <= MAX_NEIGHBOR_MS)
+                .and_then(|t| anchor(t).map(|p| (t as usize, p)));
+            let after = ticks.get(end).filter(|t| **t - ticks[end - 1] <= MAX_NEIGHBOR_MS).and_then(|t| anchor(*t).map(|p| (ticks[end - 1] as usize, p)));
+            let run = std::iter::from_fn(|| frames.next_if(|(f, _)| f.frame as u64 <= ticks[end - 1]));
+            fits.extend(fit_run(&review, run, pipeline::FitBoundaries { before, after }, preview, &memory, &active)?);
+        }
+    } else {
+        fits = fit_run(&review, frames, Default::default(), preview, &memory, &active)?;
+    }
+    preview.lock().unwrap().complete = true;
+    Ok(fits)
+}
+
+fn fit_run(review: &Review, frames: impl Iterator<Item=SeededFrame>, boundaries: pipeline::FitBoundaries,
+    preview: &Mutex<Preview>, memory: &MemoryBudget, active: &impl Fn() -> bool) -> Result<Vec<move_search::Frame>, String> {
     let mut observations = Vec::new();
     let frames = frames.into_iter().inspect(|(f, _)| observations.push((f.observations.points.len(), f.colors.clone())));
     memory.check()?;
-    let fitted = pipeline::run_seeded_stream(geometry(), review.input, frames, &|| active() && memory.check().is_ok(), |frame, bank| {
+    let fitted = pipeline::run_bounded_stream(geometry(), review.input.clone(), frames, boundaries, &|| active() && memory.check().is_ok(), |frame, bank| {
         if !review.preview { return; }
         let flagged = move_search::reliability::reason(bank, Some(frame.observations.points.len()), frame.colors.len()).is_some();
         let row = PreviewSample::new(frame.frame, frame.width, frame.height, bank.first().filter(|_| !flagged));
         preview.lock().unwrap().frames.push_back(row);
     });
-    preview.lock().unwrap().complete = true;
     memory.check()?;
     let fits = fitted?.frames;
     Ok(fits.into_iter().zip(observations).enumerate().map(|(sequence, (fit, observed))| {
@@ -361,6 +394,12 @@ pub extern "C" fn review_capture_seal(session: &Session) -> *mut Capture {
 #[no_mangle]
 pub unsafe extern "C" fn review_capture_free(capture: *mut Capture) { drop(Box::from_raw(capture)); }
 
+// An accepted detector input need not have a row in the sealed fit cache.
+#[no_mangle]
+pub extern "C" fn review_capture_has_fit(capture: &Capture, tick: usize) -> bool {
+    capture.fits.binary_search_by_key(&tick, |row| row.frame).is_ok()
+}
+
 // Owned by the sealed capture for its lifetime. MP4 and camera clocks can differ by one millisecond.
 #[no_mangle]
 pub extern "C" fn review_capture_observation(capture: &Capture, tick: usize) -> *const c_char {
@@ -402,7 +441,10 @@ pub unsafe extern "C" fn review_capture_search(session: &Session, capture: &Capt
         let extra = if repaired { drain(session)? } else { drop(session.frames.lock().unwrap().take()); Vec::new() };
         let rows: std::collections::BTreeMap<_,_> = extra.iter().chain(capture.fits.iter())
             .map(|row| (row.frame as u64,row)).collect();
-        if ticks.iter().any(|t| !rows.contains_key(t)) { return Err("Missing captured pose".into()); }
+        if let Some(index) = ticks.iter().position(|t| !rows.contains_key(t)) {
+            let location = if index == 0 { "first" } else if index + 1 == ticks.len() { "last" } else { "interior" };
+            return Ok(json!({"error":"Missing captured pose", "missing_tick":ticks[index], "location":location}));
+        }
         search_frames(session.config.clone(), ticks.iter().map(|t| rows[t].clone()), || session.active.load(Ordering::Relaxed))
     })();
     response(result)

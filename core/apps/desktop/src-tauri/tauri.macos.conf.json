@@ -1,0 +1,15 @@
+{
+  "build": {
+    "additionalWatchFolders": [
+      "../../../packages/app-ui/src/embedded-layout.css",
+      "../../../packages/app-ui/src/embedded-layout.js",
+      "../../../packages/app-ui/src/embedded-search-overlay.js",
+      "../../../packages/app-ui/src/embedded-top-row.js",
+      "../../../packages/app-ui/apple",
+      "../../../packages/app-ui/src/guest-tour.js",
+      "../../../packages/app-ui/src/artwork/home-toolbar-icons.json",
+      "../../../packages/app-ui/src/timer-navigation.svg",
+      "../../../packages/shared/src/timer/tools-navigation.svg"
+    ]
+  }
+}

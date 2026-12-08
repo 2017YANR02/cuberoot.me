@@ -5,7 +5,7 @@ const BASE = '/tools/solver/rust-cross';
 const TABLES_BASE = STAGE_SOLVER_TABLES_BASE;
 const TV = STAGE_SOLVER_TABLE_QUERY;
 // Worker, glue and WASM must change versions together; table contents are unchanged.
-const V = 'v=20261025a';
+const V = 'v=20261207b';
 export { BASE, TABLES_BASE, TV, V };
 
 let hostTablesBase: string | undefined;

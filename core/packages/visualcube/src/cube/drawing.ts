@@ -1,17 +1,17 @@
-import { ColorCode, ColorName } from './../colors.js'
-import { FaceletToFace, FaceletDefinition, FaceletToColor } from './../constants.js'
-import { CubeGeometry, FaceStickers, FaceRotations, rotateFaces } from './geometry.js'
-import { Vec3, transScale, scale, translate, radians2Degrees } from '../math.js'
-import { Face, AllFaces } from './constants.js'
-import { ResolvedCubeOptions } from './options.js'
+import { ColorCode, ColorName } from './../colors.ts'
+import { FaceletToFace, FaceletDefinition, FaceletToColor } from './../constants.ts'
+import { CubeGeometry, FaceStickers, FaceRotations, rotateFaces } from './geometry.ts'
+import { Vec3, transScale, scale, translate, radians2Degrees } from '../math.ts'
+import { Face, AllFaces } from './constants.ts'
+import { ResolvedCubeOptions } from './options.ts'
 import {
   planSimplifyActive,
   resolvePlanVisibility,
   type PlanSimplifyOptions,
   type PlanVisibility,
-} from './plan-simplify.js'
-import { Arrow } from './models/arrow.js'
-import { parseArrows } from './parsing/arrow.js'
+} from './plan-simplify.ts'
+import { Arrow } from './models/arrow.ts'
+import { parseArrows } from './parsing/arrow.ts'
 
 /**
  * Utility methods for rendering cube geometry as native SVG strings.

@@ -1,5 +1,10 @@
-import { TEACHER_IDENTITY_PRESETS, type IdentityPreset } from '@cuberoot/shared/platform';
+import type { TeacherProfileLayout } from '@cuberoot/shared/platform';
 
 export * from '@cuberoot/shared/platform';
-// Used for the order of the editor’s preset buttons.
-export const identityPresets = Object.keys(TEACHER_IDENTITY_PRESETS) as IdentityPreset[];
+
+/** Keep content, placement and the toolbar's borderless preference. */
+export function applyTeacherPageDefaults(layout: TeacherProfileLayout): TeacherProfileLayout {
+  const { pageStyle, ...contentLayout } = layout;
+  if (layout.template === 'bento' && (!pageStyle || (pageStyle.surface === 'seamless' && Object.keys(pageStyle).length === 1))) return layout;
+  return { ...contentLayout, template: 'bento', ...(pageStyle?.surface === 'seamless' ? { pageStyle: { surface: 'seamless' } } : {}) };
+}

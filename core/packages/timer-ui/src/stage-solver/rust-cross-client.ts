@@ -136,7 +136,7 @@ export interface RustCrossPool {
   isReady(): boolean;
   /** variant 0=cross,1=xc,2=xxc,3=xxxc,4=xxxxc;face 0..5。返回单格步数 + 计算耗时。
    *  mask:18 个 move 的 bitmask(bit m=1 表示允许),省略=不限步法;仅 cross(variant 0)生效。 */
-  solveFace(scramble: string, variant: number, face: number, mask?: number): Promise<FaceResult>;
+  solveFace(scramble: string, variant: number, face: number, mask?: number, combo?: string): Promise<FaceResult>;
   /** 单格多解步骤 + 计算耗时。opts.mask 同 solveFace(省略=不限)。
    *  onPartial:流式回调,每枚举到一条解即触发(算一条出一条);最终 Promise 仍 resolve 完整权威结果。 */
   solveMoves(
@@ -567,9 +567,9 @@ export function createRustCrossPool(maxSize: number, need: 'cross' | 'cross_rest
       return anyReady;
     },
     size,
-    solveFace(scramble, variant, face, mask) {
+    solveFace(scramble, variant, face, mask, combo) {
       return submit({
-        type: 'face', id: nextId++, scramble, variant, face,
+        type: 'face', id: nextId++, scramble, variant, face, combo,
         ...(mask != null ? { mask } : {}),
       }) as Promise<FaceResult>;
     },

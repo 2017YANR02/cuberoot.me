@@ -1,9 +1,9 @@
-import { ColorName, ColorCode } from './../colors.js'
-import { ResolvedCubeOptions } from './options.js'
-import { makeMasking } from './masking.js'
-import { CubeData } from './simulation.js'
-import { parseAlgorithm, parseCase, Turn } from './parsing/algorithm.js'
-import { AllFaces } from './constants.js'
+import { ColorName, ColorCode } from './../colors.ts'
+import { ResolvedCubeOptions } from './options.ts'
+import { makeMasking } from './masking.ts'
+import { CubeData } from './simulation.ts'
+import { parseAlgorithm, parseCase, Turn } from './parsing/algorithm.ts'
+import { AllFaces } from './constants.ts'
 
 export function makeStickerColors(options: ResolvedCubeOptions): string[] {
   let stickerColors = options.stickerColors

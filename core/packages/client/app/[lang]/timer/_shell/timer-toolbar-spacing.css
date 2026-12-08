@@ -13,6 +13,20 @@
   justify-content: space-evenly;
   column-gap: 0;
 }
+/* Space the home link and the controls as one row so both outer gaps match. */
+@media (min-width: 561px) {
+  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]):has(.shell-topbar-home) {
+    display: flex;
+    justify-content: space-evenly;
+    column-gap: 0;
+  }
+  .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]):has(.shell-topbar-home) .shell-topbar-left {
+    display: contents;
+  }
+  .timer-workspace .timer-solo-topbar:not([data-topbar-actions]) .shell-topbar-right:empty {
+    display: none;
+  }
+}
 .shell-topbar.timer-solo-topbar .shell-topbar-left > :not(.shell-topbar-diff),
 .timer-training-workspace .timer-training-workspace__navigation > .timer-practice-control {
   flex: 0 0 auto;

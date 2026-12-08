@@ -1,4 +1,5 @@
 export const EXPECTED_APP_PAGES: readonly string[];
+export const EXPECTED_APP_SUBPACKAGES: readonly { root: string; pages: readonly string[] }[];
 export const EXPECTED_TAB_BAR: readonly Readonly<{
   pagePath: string;
   text: string;

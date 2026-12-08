@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 /** Restore a page position after visiting a child, keyed by its filter state. */
 export function usePageScrollRestoration(ready: boolean, storagePrefix = 'page-scroll', stateKey = '') {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return;
     const path = window.location.pathname;
     const key = `${storagePrefix}:${path}${stateKey}`;
@@ -56,9 +56,11 @@ export function usePageScrollRestoration(ready: boolean, storagePrefix = 'page-s
     if (restoring) {
       observer = new ResizeObserver(scheduleRestore);
       observer.observe(document.body);
-      scheduleRestore();
+      // Use the saved position for the first paint when the content already fits.
+      if (document.documentElement.scrollHeight - window.innerHeight >= saved) restore();
+      else scheduleRestore();
       // Bound retries when the home layout has become shorter since departure.
-      timeout = setTimeout(stopRestoring, 3000);
+      if (restoring) timeout = setTimeout(stopRestoring, 3000);
     }
     window.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('pagehide', remember);

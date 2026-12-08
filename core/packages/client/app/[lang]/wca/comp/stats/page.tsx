@@ -42,6 +42,21 @@ function bucketColor(count: number, max: number): string {
 }
 
 export default function CalendarStatsPage() {
+  useTranslation();
+  return (
+    <div className="cs-page">
+      <header className="cs-header">
+        <div className="cs-header-left">
+          <PageHeading backHref="/wca/comp" titleClassName="cs-title">{tr({ zh: '比赛统计', en: 'Competition stats' })}</PageHeading>
+        </div>
+      </header>
+      <RecordPlaceRankings />
+      <CompetitionDistributions />
+    </div>
+  );
+}
+
+function CompetitionDistributions() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const router = useRouter();
@@ -184,22 +199,10 @@ export default function CalendarStatsPage() {
   const countryByCount = byCountry.length > 0 ? byCountry[0][1] : 1;
   const eventByCount = byEvent.length > 0 ? byEvent[0][1] : 1;
 
-  if (!comps) {
-    return <div className="cs-page"><ContentSkeleton variant="table" /></div>;
-  }
+  if (!comps) return <ContentSkeleton variant="table" />;
 
   return (
-    <div className="cs-page">
-      <header className="cs-header">
-        <div className="cs-header-left">
-
-          <PageHeading backHref="/wca/comp" titleClassName="cs-title">{tr({ zh: '比赛统计', en: 'Competition stats'
-        })}</PageHeading>
-        </div>
-      </header>
-
-      <RecordPlaceRankings />
-
+    <>
       <div className="cs-toolbar">
         <EventSelect
           events={EVENT_LIST}
@@ -382,7 +385,7 @@ export default function CalendarStatsPage() {
       )}
 
       {totalComps > 0 && <GeoExtremesSection comps={filtered} isZh={isZh} />}
-    </div>
+    </>
   );
 }
 

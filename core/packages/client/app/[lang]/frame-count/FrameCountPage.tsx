@@ -1982,7 +1982,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   {!exporting && <ChevronDown size={14} className="fc-export-caret" aria-hidden="true" />}
                 </button>
                 {showExportMenu && !exporting && (
-                  <div className="fc-export-menu" data-site-surface="popover">
+                  <div className="fc-export-menu" data-site-surface="popover" data-af-glass-optics="frosted">
                     <button
                       className="fc-export-menu-item"
                       onClick={() => { setShowExportMenu(false); handleExport(); }}

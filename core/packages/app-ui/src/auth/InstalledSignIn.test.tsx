@@ -65,10 +65,10 @@ async function render(handler: (path: string, body: Record<string, unknown>) => 
 }
 
 describe('bundled Account sign-in', () => {
-  it('keeps inputs unfocused until selected and requests the email keyboard layout', async () => {
+  it('focuses the email input and requests the email keyboard layout', async () => {
     const { request } = await render(() => Response.json({ ok: true }));
     const email = container.querySelector<HTMLInputElement>('input[type=email]')!;
-    expect(document.activeElement).not.toBe(email);
+    expect(document.activeElement).toBe(email);
     expect(email.inputMode).toBe('email');
     expect(container.querySelector('.auth-registration-hint')?.textContent).toContain('create an account');
     for (const provider of ['wca', 'apple']) {
@@ -78,8 +78,6 @@ describe('bundled Account sign-in', () => {
     expect(email.getAttribute('autocorrect')).toBe('off');
     expect(email.getAttribute('spellcheck')).toBe('false');
 
-    await act(async () => { email.focus(); });
-    expect(document.activeElement).toBe(email);
     await act(async () => { enter('input[type=email]', 'test@example.invalid'); });
     await act(async () => {
       email.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
@@ -87,7 +85,7 @@ describe('bundled Account sign-in', () => {
     });
     expect(request).not.toHaveBeenCalled();
     await act(async () => { button('Sign in with a password').click(); });
-    expect(container.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT').toBe(false);
+    expect(document.activeElement).toBe(container.querySelector('input[type=email]'));
   });
 
   it('installs a password session directly and keeps third-party authorization on the host', async () => {

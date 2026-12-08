@@ -3,6 +3,7 @@ const t = (zh, en) => english ? en : zh;
 document.documentElement.lang = t('zh-CN', 'en');
 if (english) for (const label of document.querySelectorAll('[data-en]')) label.textContent = label.dataset.en;
 const byId = id => document.getElementById(id);
+byId('communication-link').href = 'https://cuberoot.me' + t('/zh', '') + '/admin/team?section=communication';
 function setLoading(id, label = '') {
   const indicator = byId(id);
   indicator.hidden = !label;
@@ -21,8 +22,10 @@ const labels = {
   androidLicense: t('请在 Android Studio 确认许可', 'Review the licenses in Android Studio'),
   deveco: t('请完成 DevEco Studio 安装', 'Complete the DevEco Studio installation'),
 };
-let inventory = [], lastName = '', lastLaunchState = '';
-let busy = false, pending = '', openingKey = '', startingSite = false, reading = false, statusUnavailable = false;
+let inventory = [], deviceLaunches = {}, legacyLaunch;
+// A key is pending from the click until its own job finishes.
+const pending = new Map();
+let startingSite = false, reading = false, statusUnavailable = false;
 let hasStatus = false;
 const runtimeLabels = {
   running: t('运行中', 'Running'), starting: t('启动中', 'Starting'),
@@ -30,14 +33,19 @@ const runtimeLabels = {
   unknown: t('状态未知', 'Unknown'), setup: t('待配置', 'Needs setup'),
 };
 
+function launchStateFor(device) {
+  return deviceLaunches[device.target]?.state ?? (legacyLaunch?.name === device.name ? legacyLaunch.state : undefined);
+}
+
 function renderDeviceStates() {
   for (const indicator of list.querySelectorAll('[data-device-key]')) {
     const device = inventory.find(item => item.key === indicator.dataset.deviceKey);
     let state = device.needsSetup ? 'setup' : device.runtime;
-    if (device.key === openingKey || (device.name === lastName && lastLaunchState === 'opening')) {
+    const launchState = launchStateFor(device);
+    if (pending.has(device.key) || launchState === 'opening') {
       if (state !== 'running') state = 'starting';
-    } else if (device.name === lastName && ['failed', 'interrupted'].includes(lastLaunchState)) {
-      state = lastLaunchState;
+    } else if (['failed', 'interrupted'].includes(launchState)) {
+      state = launchState;
     }
     indicator.dataset.runtime = state || '';
     const label = runtimeLabels[state] || labels[state] || '';
@@ -63,15 +71,17 @@ async function request(path, method = 'GET', signal) {
     headers: { 'X-CubeRoot-Device-Preview': '1', Accept: 'application/vnd.cuberoot.preview-job+json' } });
   if (response.status === 410) throw Error(t('模拟器已关闭，请重新点击启动。', 'The simulator has stopped. Select Start to open it.'));
   if (response.status === 422) throw Error(t('无法切换到该模拟器窗口。', 'Could not switch to this simulator window.'));
-  if (response.status === 409) throw Error(t('另一台设备正在启动。', 'Another device is starting.'));
-  if (!response.ok) throw Error((await response.text()).trim() || t('请求失败', 'Request failed') + ' (' + response.status + ')');
+  if (response.status === 409) throw Error(t('这台设备正在启动。', 'This device is already starting.'));
+  if (!response.ok) throw Object.assign(Error((await response.text()).trim()
+    || t('请求失败', 'Request failed') + ' (' + response.status + ')'), { status: response.status });
   if (response.status !== 204) return response.json();
 }
 
 function updateButtons() {
   for (const button of list.querySelectorAll('button')) {
     const device = inventory.find(item => item.key === button.dataset.key);
-    button.disabled = device?.runtime !== 'running' && (busy || !!pending || !!openingKey || ['starting', 'stopping'].includes(device?.runtime));
+    button.disabled = device.runtime !== 'running' && (pending.has(device.key)
+      || launchStateFor(device) === 'opening' || ['starting', 'stopping'].includes(device.runtime));
   }
 }
 
@@ -83,8 +93,10 @@ async function readStatus() {
     setLoading('server-loading', t('正在读取本地服务器状态', 'Reading local server status'));
   }
   try {
-    const { server, launch } = await request('/status', 'GET', AbortSignal.timeout(5000));
-    const revision = launch ? [launch.started, launch.state, launch.finished].join('/') : '';
+    const { server, launch, devices } = await request('/status', 'GET', AbortSignal.timeout(5000));
+    deviceLaunches = devices ?? {};
+    legacyLaunch = launch?.target ? undefined : launch;
+    const revision = JSON.stringify([launch?.id, launch?.state, deviceLaunches]);
     if (hasStatus && revision !== lastHistoryRevision && !byId('overview').hidden) void refreshLaunchHistory();
     lastHistoryRevision = revision;
     statusUnavailable = false;
@@ -93,12 +105,9 @@ async function readStatus() {
     byId('server').dataset.state = server;
     site.textContent = server === 'online' ? t('打开网站', 'Open website') : t('启动服务', 'Start server');
     site.disabled = startingSite || server === 'starting';
-    lastName = launch?.name || '';
-    lastLaunchState = launch?.state || '';
-    busy = launch?.state === 'opening';
     byId('dash-server').textContent = labels[server];
     byId('dash-server').dataset.state = server;
-    byId('dash-result').textContent = !launch ? t('暂无记录','No launches') : busy ? t('启动中','Opening') : labels[launch.state];
+    byId('dash-result').textContent = !launch ? t('暂无记录','No launches') : launch.state === 'opening' ? t('启动中','Opening') : labels[launch.state];
     byId('dash-result').dataset.state = launch?.state || '';
     byId('dash-last').textContent = launch?.name || '';
     byId('dash-server').disabled = server === 'starting' || startingSite;
@@ -115,17 +124,22 @@ async function readStatus() {
   } finally {
     setLoading('server-loading');
   }
-  if (pending && !statusUnavailable) {
+  await Promise.all(Array.from(pending, async ([key, id]) => {
+    if (!id) return;
     try {
-      const job = await request('/devices/progress?job=' + encodeURIComponent(pending), 'GET', AbortSignal.timeout(5000));
-      if (job.state !== 'opening') {
-        pending = '';
-        openingKey = '';
-        void refresh({ quiet: true });
-        if (job.state === 'failed' && launch?.state !== 'failed') notice.textContent = t('启动未完成，请刷新设备后重试。', 'Launch did not finish. Refresh devices and retry.');
+      const job = await request('/devices/progress?job=' + encodeURIComponent(id), 'GET', AbortSignal.timeout(5000));
+      if (job.state === 'opening') return;
+      pending.delete(key);
+      void refresh({ quiet: true });
+      if (job.state === 'failed') {
+        const device = inventory.find(item => item.key === key);
+        notice.textContent = [device?.name, labels.failed].filter(Boolean).join(' · ');
       }
-    } catch (error) { notice.textContent = error.message; }
-  }
+    } catch (error) {
+      if (error.status === 404) pending.delete(key);
+      notice.textContent = error.message;
+    }
+  }));
   reading = false;
   updateButtons();
   renderDeviceStates();
@@ -142,17 +156,26 @@ async function openDevice(device) {
     }
     return;
   }
-  if (busy || pending || openingKey) return;
-  busy = true; openingKey = device.key; updateButtons(); renderDeviceStates(); notice.textContent = '';
+  if (pending.has(device.key) || launchStateFor(device) === 'opening') return;
+  pending.set(device.key, null);
+  updateButtons();
+  renderDeviceStates();
+  notice.textContent = '';
   try {
     const job = await request('/devices/' + device.key + '/open', 'POST');
-    pending = job?.id || '';
-    if (!pending) {
-      openingKey = '';
+    if (job?.id) pending.set(device.key, job.id);
+    else {
+      pending.delete(device.key);
       void refresh({ quiet: true });
     }
-  } catch (error) { openingKey = ''; notice.textContent = error.message; }
-  finally { await readStatus(); }
+  } catch (error) {
+    pending.delete(device.key);
+    notice.textContent = error.message;
+  } finally {
+    updateButtons();
+    renderDeviceStates();
+    await readStatus();
+  }
 }
 
 const search = byId('search'), kind = byId('kind');
@@ -247,7 +270,7 @@ site.onclick = async () => {
 refresh();
 async function poll() {
   try { await readStatus(); }
-  finally { setTimeout(poll, busy || pending ? 650 : 2500); }
+  finally { setTimeout(poll, pending.size ? 650 : 2500); }
 }
 
 import { initInsights } from './insights.js';

@@ -84,11 +84,7 @@ export function TimerTopbar({ brand, controls, actions, className, availableTopB
     const actions = actionsRef.current;
     if (!availableTopBar || brand || !header || !controls || !actions) return;
 
-    const { x, y, width, height } = availableTopBar;
-    header.style.setProperty('--timer-topbar-left', `${x}px`);
-    header.style.setProperty('--timer-topbar-top', `${y}px`);
-    header.style.setProperty('--timer-topbar-width', `${width}px`);
-    header.style.setProperty('--timer-topbar-height', `${height}px`);
+    const { x, width, height } = availableTopBar;
 
     const fit = () => {
       // Measure the same controls in one row, including their labels.

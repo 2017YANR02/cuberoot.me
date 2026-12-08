@@ -1,4 +1,6 @@
+import { watchStageSolverAssets } from '../../scripts/copy-stage-solver-assets.mjs';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import react from '@vitejs/plugin-react';
 import { createElement } from 'react';
@@ -7,17 +9,24 @@ import { timerDeviceMenuIcons, timerDeviceMenuIconSize } from '@cuberoot/timer-u
 import { defineConfig } from 'vite';
 
 const resolve = createRequire(import.meta.url).resolve;
-const startupMark = readFileSync(new URL('../../assets/brand/CubeRoot-mark.svg', import.meta.url), 'utf8')
+const brandPath = fileURLToPath(new URL('../../assets/brand/CubeRoot-mark.svg', import.meta.url));
+const startupMark = () => readFileSync(brandPath, 'utf8')
   .replace('<g>', '<style>@media (prefers-color-scheme: dark) { path { fill: #fff; } }</style><g>');
 const parentOrigins = ['capacitor://localhost', 'https://localhost'];
 if (process.env.CUBEROOT_LIVE_PREVIEW === '1') parentOrigins.push('http://127.0.0.1:1420');
-const embeddedStyles = readFileSync(resolve('@cuberoot/app-ui/embedded-layout.css'), 'utf8');
+const embeddedStyles = ['embedded-layout.css', 'installed-page-loading.css']
+  .map(file => readFileSync(resolve('@cuberoot/app-ui/' + file), 'utf8')).join('\n');
+const embeddedPagePreview = readFileSync(resolve('@cuberoot/app-ui/embedded-page-preview.js'), 'utf8');
 const embeddedTopRow = readFileSync(resolve('@cuberoot/app-ui/embedded-top-row.js'), 'utf8');
 const embeddedSearchOverlay = readFileSync(resolve('@cuberoot/app-ui/embedded-search-overlay.js'), 'utf8');
 const embeddedLayoutScript = readFileSync(resolve('@cuberoot/app-ui/embedded-layout.js'), 'utf8');
 
 export default defineConfig({
-  server: { headers: process.env.CUBEROOT_VITE_PREVIEW_ID ? { 'X-CubeRoot-Preview': process.env.CUBEROOT_VITE_PREVIEW_ID } : undefined },
+  server: {
+    headers: process.env.CUBEROOT_VITE_PREVIEW_ID ? { 'X-CubeRoot-Preview': process.env.CUBEROOT_VITE_PREVIEW_ID } : undefined,
+    // Capacitor copies index.html into both native projects during a rebuild.
+    watch: { ignored: ['**/apps/mobile/android/**', '**/apps/mobile/ios/**'] },
+  },
   resolve: {
     alias: process.env.CUBEROOT_IOS_BUILD === '1'
       ? { '@cuberoot/timer-ui/typography.css': resolve('@cuberoot/timer-ui/typography-system.css') }
@@ -50,10 +59,19 @@ export default defineConfig({
       }];
     },
     configureServer(server) {
+      watchStageSolverAssets(server.config.publicDir, server.watcher);
+      server.watcher.add(brandPath);
       server.middlewares.use('/startup-mark.svg', (_request, response) => {
         response.setHeader('Content-Type', 'image/svg+xml');
-        response.end(startupMark);
+        response.setHeader('Cache-Control', 'no-store');
+        response.end(startupMark());
       });
+    },
+    handleHotUpdate({ file, server }) {
+      if (file === brandPath) {
+        server.ws.send({ type: 'full-reload' });
+        return [];
+      }
     },
     generateBundle() {
       if (process.env.CUBEROOT_IOS_BUILD === '1') {
@@ -68,11 +86,11 @@ export default defineConfig({
         }
         this.emitFile({ type: 'asset', fileName: 'guest-tour.js', source: readFileSync(resolve('@cuberoot/app-ui/guest-tour.js'), 'utf8') });
       }
-      this.emitFile({ type: 'asset', fileName: 'startup-mark.svg', source: startupMark });
+      this.emitFile({ type: 'asset', fileName: 'startup-mark.svg', source: startupMark() });
       this.emitFile({
         type: 'asset',
         fileName: 'embedded-layout.js',
-        source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedLayoutScript}\n})();`,
+        source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedPagePreview}\n${embeddedLayoutScript}\n})();`,
       });
     },
   }],

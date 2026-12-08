@@ -230,7 +230,9 @@ async function handleCrossSolverMessage(msg) {
     } else if (msg.type === 'face') {
       if (!solver) throw new Error('cross solver not initialized');
       const t0 = now();
-      const v = (msg.mask != null)
+      const v = msg.combo && msg.variant >= 5 && msg.variant <= 8
+        ? JSON.parse(solver.solve_moves(msg.scramble, msg.variant, msg.face, 0, 1, msg.combo, () => {})).len
+        : (msg.mask != null)
         ? solver.solve_face_masked(msg.scramble, msg.variant, msg.face, msg.mask >>> 0)
         : solver.solve_face(msg.scramble, msg.variant, msg.face);
       postMessage({ type: 'face', id: msg.id, value: v, ms: now() - t0 });

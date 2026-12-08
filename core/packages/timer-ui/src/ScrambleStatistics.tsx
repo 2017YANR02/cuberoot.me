@@ -12,6 +12,7 @@ import './scramble-statistics.css';
 const CROSS_VARIANTS = VARIANT_ORDER.filter((variant): variant is CompStepsVariant =>
   ['std', 'pseudo', 'pair', 'pseudo_pair', 'eo', 'f2leo', 'pseudo_f2leo'].includes(variant));
 const OTHER_GROUPS: { label: string | null; variants: CompStepsVariant[] }[] = [
+  { label: 'half_xcross', variants: ['half_xcross'] },
   { label: 'lbl', variants: ['daisy', 'first_layer'] },
   { label: 'block', variants: ['123', '222', '223', '123x2'] },
 ];
@@ -62,11 +63,11 @@ function StatisticsBody({ compId, scramble, optimalScramble, solutionScramble = 
   const valueFor = (variant: CompStepsVariant, index: number) =>
     minimumCompSteps(data?.steps[variant], index, subset.selectedColors);
   const missing = hasStages && (Object.keys(COMP_STEP_STAGES) as CompStepsVariant[])
-    .some(variant => COMP_STEP_STAGES[variant].some((_, index) => valueFor(variant, index) === null));
+    .some(variant => variant !== 'half_xcross' && COMP_STEP_STAGES[variant].some((_, index) => valueFor(variant, index) === null));
   const renderValue = (variant: CompStepsVariant | '333', index = 0) => {
     const whole = variant === '333';
     const value = whole ? wholeSteps : valueFor(variant, index);
-    if (value === null) return <span className="scramble-statistics-missing" aria-label={tr({ zh: '暂无统计数据', en: 'Statistics unavailable' })}>—</span>;
+    if (value === null && variant !== 'half_xcross') return <span className="scramble-statistics-missing" aria-label={tr({ zh: '暂无统计数据', en: 'Statistics unavailable' })}>—</span>;
     const stage = whole ? '333' : COMP_STEP_STAGES[variant][index];
     const params = new URLSearchParams({ hints: 'true', scramble: solutionScramble, stage });
     params.set('compId', compId);
@@ -78,7 +79,8 @@ function StatisticsBody({ compId, scramble, optimalScramble, solutionScramble = 
       params.set('subset', subset.subsetKey);
       if (color) params.set('bottom', color);
     }
-    return renderLink(`/timer?${params}`, `${variantLabel(variant, isZh)} · ${stageLabel(stage, isZh)} · ${value}`, <b>{value}</b>);
+    const display = value ?? tr({ zh: '求解', en: 'Solve' });
+    return renderLink(`/timer?${params}`, `${variantLabel(variant, isZh)} · ${stageLabel(stage, isZh)} · ${display}`, <b>{display}</b>);
   };
 
   const header = (

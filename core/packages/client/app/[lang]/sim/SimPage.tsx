@@ -105,8 +105,7 @@ import { reconEventForSim, buildReconSubmitQuery } from '@/lib/sim-recon-link';
 import { DEFAULT_CUSTOM_CUTS, PG_DEF_BY_ID, isPgPuzzleId } from './pgCatalog';
 import { isPgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
 import { isTwistyPuzzle } from './twistyPuzzles';
-import AlgsPanel from './AlgsPanel';
-import PuzzleImageStudio, { type SimBridge } from '@/components/puzzle-image/PuzzleImageStudio';
+import type { SimBridge } from '@/components/puzzle-image/PuzzleImageStudio';
 import { getNativePgSoftwareView } from '@/lib/native-pg-software-view';
 import type { DrawExport } from '@/components/puzzle-draw/types';
 import type { TwistyPlayerLike } from '@/components/puzzle-image/SimCaptureGroup';
@@ -141,6 +140,8 @@ import './sim.css';
 
 import { useT } from "@/hooks/useT";
 
+const AlgsPanel = dynamic(() => import('./AlgsPanel'));
+const PuzzleImageStudio = dynamic(() => import('@/components/puzzle-image/PuzzleImageStudio'));
 const PuzzleDrawWorkspace = dynamic(() => import('./PuzzleDrawWorkspace'), { ssr: false });
 
 export { TWISTY_PUZZLES, isTwistyPuzzle } from './twistyPuzzles';
@@ -2858,25 +2859,27 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             customRest={query.stickeringRest}
             onCustomRestChange={(v) => recordCustomMask({ ...maskHistory.current.history.current, rest: v })}
           />
-          <div className="sim-api-slot" ref={setApiDocHost} hidden={!captureMode} />
-          {/* Keep the live-state studio mounted when switching drawing sources. */}
-          <section className="sim-capture-controls" hidden={!captureMode}>
-          <h2 className="sim-panel-title">{t('图片与导出', 'Image & export')}</h2>
-          <PuzzleImageStudio
-            spec={imgSpec}
-            onSpecChange={setImgSpec}
-            simBridge={simBridge}
-            previewHost={imageHost}
-            apiDocHost={apiDocHost}
-            engineSvg={engineSvg}
-            engineSvgUnavailable={engineSvgUnavailable}
-            // Do not flash the spec renderer while the first engine frame is
-            // still settling. A completed failed export may use its exact fallback.
-            staticFallbackExact={staticFallbackExact && (twisty || srCompanionForced || engineSvgSettled)}
-            engineOnly={pictureImageStudioEngineOnly}
-            compare={imgEngineMode === 'both' && !pictureCubeActive && !roomsActive}
-          />
-          </section>
+          {/* Each drawing keeps its own export state across source changes. */}
+          {!animationMode && <>
+            <div className="sim-api-slot" ref={setApiDocHost} hidden={!captureMode} />
+            <section className="sim-capture-controls" hidden={!captureMode}>
+              <h2 className="sim-panel-title">{t('图片与导出', 'Image & export')}</h2>
+              <PuzzleImageStudio
+                spec={imgSpec}
+                onSpecChange={setImgSpec}
+                simBridge={simBridge}
+                previewHost={imageHost}
+                apiDocHost={apiDocHost}
+                engineSvg={engineSvg}
+                engineSvgUnavailable={engineSvgUnavailable}
+                // Do not flash the spec renderer while the first engine frame is
+                // still settling. A completed failed export may use its exact fallback.
+                staticFallbackExact={staticFallbackExact && (twisty || srCompanionForced || engineSvgSettled)}
+                engineOnly={pictureImageStudioEngineOnly}
+                compare={imgEngineMode === 'both' && !pictureCubeActive && !roomsActive}
+              />
+            </section>
+          </>}
           {animationMode && <CollapsibleSection
             open={openPanel === 'algs'}
             onToggle={() => setOpenPanel(panel => panel === 'algs' ? null : 'algs')}

@@ -18,6 +18,10 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @property(nonatomic, copy) NSArray *items;
 @property(nonatomic, strong) CRHomeMenu *menu;
 @property(nonatomic, strong) NSCache<NSURL *, NSData *> *images;
+@property(nonatomic, copy) NSString *session;
+@property(nonatomic) NSInteger epoch;
+@property(nonatomic) BOOL toolsVisible;
+@property(nonatomic) BOOL canRestoreToolbar;
 #if TARGET_OS_OSX
 @property(nonatomic, copy) NSDictionary<NSString *, NSImage *> *icons;
 @property(nonatomic, strong) NSView *surface;
@@ -211,10 +215,33 @@ API_AVAILABLE(macos(11.0), ios(15.0))
                  replyHandler:(void (^)(id, NSString *))reply {
     WKFrameInfo *frame = message.frameInfo;
     BOOL site = [frame.securityOrigin.protocol isEqualToString:@"https"] && [frame.securityOrigin.host isEqualToString:@"cuberoot.me"];
-    if ((!site || frame.mainFrame) && !(frame.mainFrame && message.body == NSNull.null)) { reply(@NO, nil); return; }
     NSDictionary *state = [message.body isKindOfClass:NSDictionary.class] ? message.body : nil;
+    NSString *session = state[@"session"];
+    NSNumber *epoch = state[@"epoch"];
+    if (![session isKindOfClass:NSString.class] || ![epoch isKindOfClass:NSNumber.class]) { reply(@NO, nil); return; }
+    if (frame.mainFrame) {
+        if (![state[@"visible"] isKindOfClass:NSNumber.class]) { reply(@NO, nil); return; }
+        if ([self.session isEqualToString:session]) {
+            if (epoch.integerValue < self.epoch) { reply(@NO, nil); return; }
+        } else {
+            self.session = session;
+            self.canRestoreToolbar = NO;
+            self.source = nil;
+        }
+        self.epoch = epoch.integerValue;
+        self.toolsVisible = [state[@"visible"] boolValue];
+        if (!self.toolsVisible) {
+            [self.menu dismiss];
+            self.menu = nil;
+        } else if (![state[@"reuse"] boolValue]) self.canRestoreToolbar = NO;
+        self.surface.hidden = self.bar.hidden = !self.toolsVisible || !self.canRestoreToolbar;
+        reply(@YES, nil);
+        return;
+    }
+    if (!site || !self.toolsVisible || ![self.session isEqualToString:session] || epoch.integerValue != self.epoch) { reply(@NO, nil); return; }
     if ([state[@"menu"] isKindOfClass:NSDictionary.class]) {
         self.source = frame;
+        self.canRestoreToolbar = NO;
         self.bar.hidden = self.surface.hidden = YES;
         if (!self.menu) {
             __weak CRHomeToolbar *weakSelf = self;
@@ -229,10 +256,11 @@ API_AVAILABLE(macos(11.0), ios(15.0))
     }
     [self.menu dismiss];
     self.menu = nil;
-    if (message.body == NSNull.null) {
+    if ([state[@"clear"] boolValue]) {
         self.surface.hidden = YES;
         self.bar.hidden = YES;
         self.source = nil;
+        self.canRestoreToolbar = NO;
         reply(@NO, nil);
         return;
     }
@@ -263,6 +291,7 @@ API_AVAILABLE(macos(11.0), ios(15.0))
     } else if (!floating) self.surface.effect = nil;
 #endif
     self.surface.frame = self.bar.frame = rect;
+    self.canRestoreToolbar = YES;
     self.bar.hidden = self.surface.hidden = NO;
     if (![self.items isEqual:state[@"items"]]) {
         self.items = state[@"items"];

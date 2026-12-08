@@ -93,8 +93,9 @@ function waitForShutter(button: HTMLButtonElement) {
   });
 }
 
-export function CameraRecordingAction({ connected, view, workspace, viewfinder = false, changingQuality = false, onRecord }: {
+export function CameraRecordingAction({ connected, view, workspace, viewfinder = false, changingQuality = false, onRecord, nativeRecording }: {
   onRecord?: () => void;
+  nativeRecording?: boolean;
   changingQuality?: boolean;
   connected: boolean;
   viewfinder?: boolean;
@@ -119,7 +120,7 @@ export function CameraRecordingAction({ connected, view, workspace, viewfinder =
       : phase === 'finalizing'
       ? <LoadingIndicator>{t('生成复盘...', 'Generating reconstruction...')}</LoadingIndicator>
       : connected
-      ? <button type="button" className="btn-primary" data-shutter="start" title={t('开始录制', 'Start recording')} disabled={(!onRecord && !view?.timerReady) || working || changingQuality} onClick={onRecord ?? workspace?.recordCamera}>
+      ? <button type="button" className="btn-primary" data-shutter="start" title={t('开始录制', 'Start recording')} disabled={(!nativeRecording && !view?.timerReady) || working || changingQuality} onClick={onRecord ?? (() => workspace?.recordCamera())}>
           <Video size={16} aria-hidden />{t('开始录制', 'Start recording')}
         </button>
       : <button type="button" className="btn-primary" disabled={!workspace || view?.cameraConnecting || working}

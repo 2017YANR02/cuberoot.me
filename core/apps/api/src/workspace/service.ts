@@ -9,6 +9,8 @@ import { workCalendarService } from './work-calendar.js';
 import { contractsService } from './contracts.js';
 import { projectTasksService } from './project-tasks.js';
 import { payrollService } from './payroll.js';
+import { eligibleRecipient } from './project-recipient.js';
+import { communicationService, reportPostId } from './communication.js';
 
 export type Actor = WorkspaceActor & { name: string; memberId?: number; canManageReports?: boolean };
 export type Identity = { uid: number; isAdmin: boolean; name: string };
@@ -165,6 +167,22 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       audit: (action, id) => audit(q, a, action, id),
       fail: (message, status) => { throw new WorkspaceError(message, status); } });
   }
+  async function saveReportComment(q: QueryRunner, a: Actor, input: unknown, companyOnly = false) {
+    const d=commentInput.parse(input);const report=(await detail(q,a,d.reportId)).report;
+    if(companyOnly && report.visibility!=='company')throw new WorkspaceError('记录不存在或无权访问 / Report unavailable',404);
+    if(report.status!=='submitted')throw new WorkspaceError('草稿不能评论 / Drafts cannot receive comments');
+    const [old]=await q<{report_id:string;actor:string;body:string}>('SELECT report_id,actor,body FROM workspace_comments WHERE id=?',[d.id]);
+    if(old){if(old.report_id===d.reportId&&old.actor===key(a)&&old.body===d.body)return{id:d.id};throw new WorkspaceError('评论编号冲突 / Comment conflict',409);}
+    const [count]=await q<{n:number}>('SELECT count(*)::int AS n FROM workspace_comments WHERE report_id=?',[d.reportId]);if(count.n>=500)throw new WorkspaceError('评论已达上限 / Comment limit');
+    await q('INSERT INTO workspace_comments(id,report_id,actor,name,body,created_at) VALUES (?,?,?,?,?,?)',[d.id,d.reportId,key(a),a.name,d.body,now()]);await audit(q,a,'comment.create',d.id);return{id:d.id};
+  }
+  function communication(q: QueryRunner, a: Actor) {
+    return communicationService(q, {
+      memberId: employee(a).id, administrator: a.kind === 'admin', memberSource, now: Date.now,
+      audit: (action, id) => audit(q, a, action, id),
+      fail: (message, status) => { throw new WorkspaceError(message, status); },
+    });
+  }
   return {
     async contractFile(identity: Identity, search: URLSearchParams) {
       return transact(async q => {
@@ -184,8 +202,18 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         case 'contract-draft': return contracts(query, identity).draft(search);
         case 'contract-versions': return contracts(query, identity).versions(search);
         case 'project-tasks': return projectTasks(query, a, identity).list(search);
+        case 'posts': return communication(query, a).list(search);
+        case 'post': return communication(query, a).detail(search);
         case 'payroll': return payroll(query, a, identity).list(search);
         case 'work-calendar': return workCalendar(query, a, identity).list(search);
+        case 'development-urls': return { urls: await query(`
+          SELECT m.name, 'dev-' || r.owner_slug || '-' || r.device_slug || '.cuberoot.me' AS host
+          FROM dev_preview_requests r
+          JOIN ${memberSource} m ON m.user_id=r.user_id
+          JOIN app_users u ON u.id=r.user_id
+          WHERE (m.active OR m.admin_access) AND ${eligibleRecipient}
+            AND r.status IN ('approved','provisioning','ready')
+          ORDER BY m.name, host`) };
         case 'announcement': {
           admin(a);
           const [notice] = await query<{ lines: string[]; version: number; updatedAt: number }>('SELECT lines,version,updated_at AS "updatedAt" FROM workspace_announcement WHERE id=1');
@@ -227,6 +255,15 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
           case 'contract-upload': return contracts(q, identity).upload(input);
           case 'project-task': return projectTasks(q, a, identity).save(input);
           case 'project-task-status': return projectTasks(q, a, identity).changeStatus(input);
+          case 'post': return communication(q, a).publish(input);
+          case 'post-reply': {
+            const reply = input as { id?: unknown; postId?: unknown; body?: unknown } | null;
+            const reportId = reportPostId(reply?.postId);
+            return reportId === null ? communication(q, a).reply(input)
+              : saveReportComment(q, a, { id:reply?.id, reportId, body:reply?.body }, true);
+          }
+          case 'post-resolution': return communication(q, a).setResolution(input);
+          case 'post-pin': return communication(q, a).setPin(input);
           case 'payroll-rate': return payroll(q, a, identity).saveRate(input);
           case 'payroll-attendance': return payroll(q, a, identity).saveAttendance(input);
           case 'payroll-attendance-approve': return payroll(q, a, identity).approveAttendance(input);
@@ -289,14 +326,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
             await q('DELETE FROM workspace_reports WHERE id=?',[d.id]);
             await audit(q,a,'report.delete',d.id);return {id:d.id};
           }
-          case 'comment': {
-            const d=commentInput.parse(input);const report=(await detail(q,a,d.reportId)).report;
-            if(report.status!=='submitted')throw new WorkspaceError('草稿不能评论 / Drafts cannot receive comments');
-            const [old]=await q<{report_id:string;actor:string;body:string}>('SELECT report_id,actor,body FROM workspace_comments WHERE id=?',[d.id]);
-            if(old){if(old.report_id===d.reportId&&old.actor===key(a)&&old.body===d.body)return{id:d.id};throw new WorkspaceError('评论编号冲突 / Comment conflict',409);}
-            const [count]=await q<{n:number}>('SELECT count(*)::int AS n FROM workspace_comments WHERE report_id=?',[d.reportId]);if(count.n>=500)throw new WorkspaceError('评论已达上限 / Comment limit');
-            await q('INSERT INTO workspace_comments(id,report_id,actor,name,body,created_at) VALUES (?,?,?,?,?,?)',[d.id,d.reportId,key(a),a.name,d.body,now()]);await audit(q,a,'comment.create',d.id);return{id:d.id};
-          }
+          case 'comment': return saveReportComment(q,a,input);
           default: throw new WorkspaceError('接口不存在 / Not found',404);
         }
       });

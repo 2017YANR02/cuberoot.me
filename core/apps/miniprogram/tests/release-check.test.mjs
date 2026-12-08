@@ -13,6 +13,7 @@ import {
 } from '../scripts/build-state.mjs';
 import {
   EXPECTED_APP_PAGES,
+  EXPECTED_APP_SUBPACKAGES,
   EXPECTED_TAB_BAR,
   MAX_UPLOAD_FILE_BYTES,
   MAX_UPLOAD_PACKAGE_BYTES,
@@ -36,7 +37,10 @@ const validBuiltFiles = [
   'app.wxss',
   'sitemap.json',
   ...BUILD_ASSETS.map(({ output }) => output),
-  ...EXPECTED_APP_PAGES.flatMap((page) => [
+  ...[
+    ...EXPECTED_APP_PAGES,
+    ...EXPECTED_APP_SUBPACKAGES.flatMap(({ root, pages }) => pages.map((page) => `${root}/${page}`)),
+  ].flatMap((page) => [
     `${page}.js`,
     `${page}.json`,
     `${page}.wxml`,
@@ -60,6 +64,7 @@ const validInput = {
   privateConfig: {},
   appConfig: {
     pages: EXPECTED_APP_PAGES,
+    subPackages: EXPECTED_APP_SUBPACKAGES,
     lazyCodeLoading: 'requiredComponents',
     darkmode: true,
     themeLocation: 'theme.json',

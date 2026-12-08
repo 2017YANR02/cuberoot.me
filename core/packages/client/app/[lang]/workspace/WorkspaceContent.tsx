@@ -20,6 +20,7 @@ import Schedules from './Schedules';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import WorkspaceHost from './WorkspaceHost';
 import { MemberAccessApprovals } from './MemberAccess';
+import { requestDevCommunicationLogin, useDevCommunicationSession } from './DevCommunicationSession';
 
 export { workspaceHref } from './WorkspaceHost';
 
@@ -27,33 +28,47 @@ const Contracts = dynamic(() => import('./Contracts'));
 const WorkCalendar = dynamic(() => import('./WorkCalendar'));
 const ProjectTasks = dynamic(() => import('./ProjectTasks'));
 const Payroll = dynamic(() => import('./Payroll'));
+const Communication = dynamic(() => import('./Communication'));
 
-const sections=['mine','updates','checklists','schedule','work-calendar','members','contracts','detail','onboarding','offboarding','sop'] as const;
+const sections=['mine','communication','updates','checklists','schedule','work-calendar','members','contracts','detail','onboarding','offboarding','sop'] as const;
 function WorkspaceContent() {
   const t=useT();const user=useAuthUser();
-  return user ? <SignedInWorkspace key={user.uid ?? user.wcaId} /> : <WorkspaceLoginFrame brand="CubeRoot"><h1>{t('Workspace','Workspace')}</h1><Button onClick={()=>authActions.login()}>{t('登录 CubeRoot','Sign in to CubeRoot')}</Button></WorkspaceLoginFrame>;
+  const [section] = useQueryState('section', parseAsString);
+  const [devApp] = useQueryState('devApp', parseAsString);
+  const nativeCommunication = section === 'communication' && devApp === '1';
+  useDevCommunicationSession(nativeCommunication, user?.uid);
+  const login = () => {
+    if (!nativeCommunication || !requestDevCommunicationLogin()) authActions.login();
+  };
+  return user ? <SignedInWorkspace key={user.uid ?? user.wcaId} /> : <WorkspaceLoginFrame brand="CubeRoot"><h1>{section === 'communication' ? t('交流协助', 'Team Exchange') : t('Workspace','Workspace')}</h1><Button onClick={login}>{t('登录 CubeRoot','Sign in to CubeRoot')}</Button></WorkspaceLoginFrame>;
 }
 function SignedInWorkspace() {
   const user = useAuthUser();
   const { formatName = name => name } = useWorkspace();
   const t=useT();const [section,setSection]=useQueryState('section',parseAsString.withDefault('mine'));
   const [id]=useQueryState('id',parseAsString.withDefault(''));
+  const [devApp] = useQueryState('devApp', parseAsString);
   const [projectRevision, setProjectRevision] = useState(0);
   const session=useResource<{actor:StaffActor;employee:StaffActor;directory:MemberDirectory}>('session');const actor=session.data?.actor;const employee=session.data?.employee;
   const userId = actor?.kind === 'admin' ? actor.id : user?.uid;
   if (!(sections as readonly string[]).includes(section)) notFound();
-  const items=[{key:'mine',label:t('我的','Mine')},{key:'updates',label:t('动态','Updates')},{key:'checklists',label:t('清单','Checklists')},{key:'contracts',label:t('合同','Contracts')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')},{key:'members',label:t('成员','Members')}]:[])];
+  const items=[{key:'mine',label:t('我的','Mine')},{key:'communication',label:t('交流协助','Team Exchange')},{key:'updates',label:t('动态','Updates')},{key:'checklists',label:t('清单','Checklists')},{key:'contracts',label:t('合同','Contracts')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')},{key:'members',label:t('成员','Members')}]:[])];
   const lifecycle = section === 'onboarding' || section === 'offboarding';
   const handbookItems = [{ key: 'onboarding', label: t('入/离职','Onboarding / Offboarding') }, { key: 'sop', label: t('开发规范','Development standards') }, { key: 'offboarding', label: t('入/离职','Onboarding / Offboarding') }];
   const handbook = handbookItems.some(item => item.key === section);
-  return <main className={handbook ? 'staff-handbook-main' : undefined}>
-    <div className="staff-page-heading page-back-heading"><PageBackLink contextOnly /><h1>{[...items,...handbookItems].find(i=>i.key===section)?.label??t('工作记录','Work report')}</h1></div>
+  return <main className={handbook ? 'staff-handbook-main' : section === 'communication' && devApp === '1' ? 'communication-native-main' : undefined}>
+    <div className="staff-page-heading page-back-heading">
+      {(section !== 'communication' || devApp !== '1') && <PageBackLink contextOnly />}<h1>{[...items,...handbookItems].find(i=>i.key===section)?.label??t('工作记录','Work report')}</h1>
+      {section === 'communication' && devApp === '1' && actor && <Button variant="secondary" onClick={() => authActions.logout()}>
+        {user?.name} · {t('退出登录', 'Sign out')}
+      </Button>}
+    </div>
     {lifecycle&&<div className="staff-actions workspace-toolbar"><select className="staff-input workspace-toolbar-select" aria-label={t('入/离职','Onboarding / Offboarding')} value={section} onChange={event=>void setSection(event.target.value)}><option value="onboarding">{t('入职','Onboarding')}</option><option value="offboarding">{t('离职','Offboarding')}</option></select><AppLink href="/admin/team?section=contracts" prefetch={false}>{t('合同','Contracts')}</AppLink></div>}
     {!handbook&&<ErrorNotice error={session.error} retry={session.reload} />}
     {!handbook&&session.error?.status===403&&<AppLink href="/admin/team?section=onboarding" prefetch={false}>{t('前往入职页','Go to onboarding')}</AppLink>}
-    {session.error?.status===401&&<Button onClick={()=>authActions.login()}>{t('重新登录','Sign in again')}</Button>}
+    {session.error?.status===401&&<Button onClick={() => { if (section !== 'communication' || devApp !== '1' || !requestDevCommunicationLogin()) authActions.login(); }}>{t('重新登录','Sign in again')}</Button>}
     {!handbook&&session.loading&&<p role="status"><LoadingIndicator>{t('正在加载…','Loading…')}</LoadingIndicator></p>}
-    {handbook&&<div className="staff-start staff-workspace-handbook">{section==='offboarding'?<Offboarding />:section==='sop'?<Sop />:<Onboarding />}</div>}
+    {handbook&&<div className="staff-start staff-workspace-handbook">{section==='offboarding'?<Offboarding />:section==='sop'?<Sop canViewTeam={!!actor} />:<Onboarding />}</div>}
     {actor&&<>
       {section==='mine'&&employee&&<div className="workspace-mine">
         <section className="staff-panel workspace-profile" aria-labelledby="staff-profile-name">
@@ -69,6 +84,7 @@ function SignedInWorkspace() {
         <ProjectTasks onAccepted={() => setProjectRevision(revision => revision + 1)} />
       </div>}
       {section==='updates'&&employee&&<WorkReports actor={employee} directory={session.data!.directory} />}
+      {section==='communication'&&employee&&<Communication administrator={actor.kind==='admin'} actor={employee} directory={session.data!.directory} />}
       {section==='contracts'&&<Contracts />}
       {section==='checklists'&&<Checklists />}
       {section==='schedule'&&<Schedules actor={actor} />}

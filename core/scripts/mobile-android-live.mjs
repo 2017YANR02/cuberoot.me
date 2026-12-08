@@ -1,8 +1,9 @@
 import { androidJava, prepareAndroidAvd } from './mobile-android-setup.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
+import { launchedPreviewPid } from './mobile-preview-watch.mjs';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
 import { focusEmulatorWindow } from './mobile-emulator-window.mjs';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -19,6 +20,20 @@ function androidTools() {
   const sdk = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, defaultSdk]
     .find(path => path && existsSync(join(path, 'platform-tools', adb))) || process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || defaultSdk;
   return { sdk, adb: join(sdk, 'platform-tools', adb), emulator: join(sdk, 'emulator', windows ? 'emulator.exe' : 'emulator') };
+}
+
+export function androidSdkVersion() {
+  const { sdk } = androidTools();
+  const versions = [sdk];
+  for (const group of ['platforms', 'build-tools', 'ndk', 'cmake']) {
+    const directory = join(sdk, group);
+    if (!existsSync(directory)) continue;
+    for (const release of readdirSync(directory).sort()) {
+      const metadata = join(directory, release, 'source.properties');
+      if (existsSync(metadata)) versions.push(group, release, readFileSync(metadata, 'utf8'));
+    }
+  }
+  return JSON.stringify(versions);
 }
 
 function androidDevices(adb, run) {
@@ -130,6 +145,10 @@ function installDebugApp(adb, { run, mobile, sdk }) {
   console.log(adb('install', '-r', apk));
 }
 
+export function androidPreviewPid(serial, run) {
+  return run(androidTools().adb, ['-s', serial, 'shell', 'pidof', packageId], { timeout: 5000 });
+}
+
 export async function launchAndroid(target, context) {
   const { run, startServer, port, mobile } = context;
   const tools = androidTools();
@@ -169,4 +188,5 @@ export async function launchAndroid(target, context) {
   const result = adb('shell', 'am', 'start', '-W', '-S', '-a', liveAction, '-n', `${packageId}/${liveActivity}`);
   if (!result.includes('Status: ok')) throw new Error(result);
   console.log(result);
+  return { mode: '--android', platform: 'android', target, serial, pid: await launchedPreviewPid(() => androidPreviewPid(serial, run)) };
 }

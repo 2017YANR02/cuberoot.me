@@ -155,7 +155,9 @@ it('keeps all three Account categories in one panel for the installed shell', as
 it.each(['', '?view=signin', '?mini_program=space'])('lets the native detail screen own account navigation (%s)', async query => {
   if (query !== '?mini_program=space') setInstalledShellNavigation(vi.fn(), 'account', true, true);
   await render(query);
-  expect(host.querySelector('.settings-panel-account-detail')).not.toBeNull();
+  const detail = host.querySelector('.settings-panel-account-detail')!;
+  expect(detail).not.toBeNull();
+  expect(detail.hasAttribute('data-site-surface')).toBe(query === '?mini_program=space');
   expect(host.querySelector('.settings-panel-header, .settings-panel-nav')).toBeNull();
   expect(host.querySelector('.settings-panel-content input')).not.toBeNull();
 });

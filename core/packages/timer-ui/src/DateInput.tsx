@@ -8,7 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type InputHTMLAttributes,
+  type ButtonHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -50,8 +50,8 @@ function clampDate(value: string, min?: string, max?: string): string {
 }
 
 export interface DateInputProps extends Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  'children' | 'className' | 'defaultValue' | 'onChange' | 'size' | 'type' | 'value'
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  'children' | 'className' | 'defaultValue' | 'onChange' | 'type' | 'value'
 > {
   labels: DateInputLabels;
   value?: string;
@@ -64,6 +64,10 @@ export interface DateInputProps extends Omit<
   size?: 'default' | 'compact';
   clearable?: boolean;
   clearAriaLabel?: string;
+  readOnly?: boolean;
+  required?: boolean;
+  min?: string;
+  max?: string;
 }
 
 export function DateInput({
@@ -79,14 +83,17 @@ export function DateInput({
   clearAriaLabel,
   disabled,
   readOnly,
+  required,
+  name,
+  form,
   onClick,
-  onPointerDown,
   onKeyDown,
   min,
   max,
-  ...inputProps
+  ...triggerProps
 }: DateInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const formValueRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const controlled = value !== undefined;
   const [internalValue, setInternalValue] = useState(defaultValue);
@@ -98,6 +105,10 @@ export function DateInput({
   const currentValue = (controlled ? value : internalValue) ?? '';
   const minDate = typeof min === 'string' && isValidIsoDate(min) ? min : undefined;
   const maxDate = typeof max === 'string' && isValidIsoDate(max) ? max : undefined;
+  useLayoutEffect(() => {
+    const invalid = currentValue && (!isValidIsoDate(currentValue) || clampDate(currentValue, minDate, maxDate) !== currentValue);
+    formValueRef.current?.setCustomValidity(invalid ? labels.chooseDate : '');
+  }, [currentValue, minDate, maxDate, labels.chooseDate, name, required]);
   const setValue = (nextValue: string) => {
     if (nextValue && (
       !isValidIsoDate(nextValue)
@@ -109,22 +120,23 @@ export function DateInput({
   };
   const canClear = clearable && Boolean(currentValue) && !disabled && !readOnly;
   const close = () => setOpen(false);
-  usePopoverDismiss(open, close, panelRef, inputRef);
+  usePopoverDismiss(open, close, panelRef, triggerRef);
 
-  const openCalendar = () => {
+  const openCalendar = (nextOpen: boolean) => {
     if (disabled || readOnly) return;
+    if (!nextOpen) { close(); return; }
     const anchor = parseIsoDate(clampDate(
       isValidIsoDate(currentValue) ? currentValue : toLocalIsoDate(),
       minDate,
       maxDate,
     ))!;
     setViewMonth({ year: anchor.year, month: anchor.month });
-    setOpen(current => !current);
+    setOpen(true);
   };
 
   useLayoutEffect(() => {
     if (!open) return;
-    const trigger = inputRef.current;
+    const trigger = triggerRef.current;
     const panel = panelRef.current;
     if (!trigger || !panel) return;
 
@@ -204,46 +216,48 @@ export function DateInput({
       data-disabled={disabled ? '' : undefined}
       data-readonly={readOnly ? '' : undefined}
     >
-      <span className="date-input__display" aria-hidden="true">
-        <Calendar className="date-input__icon" size={15} strokeWidth={1.8} />
-        <span className={currentValue ? 'date-input__value' : 'date-input__placeholder'}>
-          {currentValue ? (displayValue ?? currentValue) : placeholder}
-        </span>
-      </span>
-      <input
-        {...inputProps}
-        ref={inputRef}
-        className="date-input__native"
-        type="date"
-        value={currentValue}
+      <button
+        {...triggerProps}
+        ref={triggerRef}
+        className="date-input__display"
+        type="button"
         disabled={disabled}
-        readOnly={readOnly}
-        min={minDate}
-        max={maxDate}
-        onChange={(event) => setValue(event.target.value)}
-        onPointerDown={(event) => {
-          onPointerDown?.(event);
-          if (event.defaultPrevented || disabled || readOnly) return;
-          event.preventDefault();
-          inputRef.current?.focus({ preventScroll: true });
-          openCalendar();
-        }}
         onClick={(event) => {
           onClick?.(event);
-          if (event.defaultPrevented || disabled || readOnly) return;
-          event.preventDefault();
+          if (!event.defaultPrevented) openCalendar(!open);
         }}
         onKeyDown={(event) => {
           onKeyDown?.(event);
           if (event.defaultPrevented || disabled || readOnly) return;
-          if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
+          if (event.key === 'ArrowDown') {
             event.preventDefault();
-            if (!open) openCalendar();
+            if (!open) openCalendar(true);
           }
         }}
         aria-expanded={open}
+        aria-disabled={readOnly || triggerProps['aria-disabled']}
         aria-haspopup="dialog"
-      />
+      >
+        <Calendar className="date-input__icon" size={15} strokeWidth={1.8} aria-hidden="true" />
+        <span className={currentValue ? 'date-input__value' : 'date-input__placeholder'}>
+          {currentValue ? (displayValue ?? currentValue) : placeholder}
+        </span>
+        {!currentValue && !placeholder && <span className="sr-only">{labels.chooseDate}</span>}
+      </button>
+      {(name || required) && (
+        // Keep form submission and constraint validation without a native date picker.
+        <input ref={formValueRef} type="text" hidden tabIndex={-1} autoComplete="off" name={name} form={form}
+          value={currentValue} onChange={() => {}} disabled={disabled} readOnly={readOnly}
+          required={required} onInvalid={(event) => {
+            event.preventDefault();
+            const input = event.currentTarget;
+            const firstInvalid = Array.from(input.form?.elements ?? []).find(element =>
+              'willValidate' in element && element.willValidate && element.matches(':invalid'));
+            if (firstInvalid && firstInvalid !== input) return;
+            triggerRef.current?.focus({ preventScroll: true });
+            openCalendar(true);
+          }} />
+      )}
       {canClear && (
         <ClearButton
           className="date-input__clear"
@@ -331,7 +345,7 @@ export function DateInput({
                   onClick={() => {
                     setValue(date);
                     close();
-                    inputRef.current?.focus({ preventScroll: true });
+                    triggerRef.current?.focus({ preventScroll: true });
                   }}
                 >
                   {day}
@@ -346,13 +360,13 @@ export function DateInput({
             onClick={() => {
               setValue(today);
               close();
-              inputRef.current?.focus({ preventScroll: true });
+              triggerRef.current?.focus({ preventScroll: true });
             }}
           >
             {labels.today}
           </button>
         </div>,
-        inputRef.current?.closest('dialog[open]') ?? document.body,
+        triggerRef.current?.closest('dialog[open]') ?? document.body,
       )}
     </span>
   );

@@ -4,8 +4,13 @@
 
 import { COMPETITION_WRITE_GATEWAY, isCompetitionWritePath } from '@cuberoot/shared/competition-write';
 
+const lanOrigin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN : undefined;
+const lanBrowserOrigin = lanOrigin && typeof window !== 'undefined' && window.location?.origin === lanOrigin
+  ? lanOrigin : undefined;
+const directOrigin = lanBrowserOrigin || process.env.NEXT_PUBLIC_API_ORIGIN || 'https://api.cuberoot.me';
+
 export const API_ORIGIN = (() => {
-  const override = process.env.NEXT_PUBLIC_API_ORIGIN;
+  const override = lanBrowserOrigin || process.env.NEXT_PUBLIC_API_ORIGIN;
   if (override) return override;
   // Server-side (RSC / route handlers) must ALWAYS use an absolute origin. A
   // relative '/v1/...' has no base in Node, and worse — Next resolves it to the
@@ -43,13 +48,13 @@ export const BROWSER_API_ORIGIN =
 // dev-relative '' or a 127.0.0.1 origin is useless once pasted elsewhere. Same
 // body as streamApiUrl but a distinct name so the intent reads at the call site.
 export function publicApiUrl(path: string): string {
-  return (process.env.NEXT_PUBLIC_API_ORIGIN || 'https://api.cuberoot.me') + path;
+  return directApiUrl(path);
 }
 
 // Large request/response bodies should bypass the Next development proxy. This
 // avoids buffering a file chunk in both Next and the API process at once.
 export function directApiUrl(path: string): string {
-  return (process.env.NEXT_PUBLIC_API_ORIGIN || 'https://api.cuberoot.me') + path;
+  return directOrigin + path;
 }
 
 // For STREAMING (SSE) endpoints, always hit the API origin directly — even in
@@ -65,13 +70,14 @@ export function streamApiUrl(path: string): string {
 
 /** Isolate local assistant work without redirecting auth or other API domains. */
 export function assistantStreamApiUrl(): string {
+  if (lanBrowserOrigin) return `${lanBrowserOrigin}/v1/site-assistant`;
   const localOrigin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN : undefined;
   return localOrigin ? `${localOrigin.replace(/\/$/, '')}/v1/site-assistant` : streamApiUrl('/v1/site-assistant');
 }
 
 /** WebSocket equivalent of streamApiUrl: always connect to the API origin directly. */
 export function websocketApiUrl(path: string): string {
-  const url = new URL(path, process.env.NEXT_PUBLIC_API_ORIGIN || 'https://api.cuberoot.me');
+  const url = new URL(path, directOrigin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.toString();
 }

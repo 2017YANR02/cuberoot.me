@@ -263,7 +263,7 @@ export default function VaultBackup({ userId, revision, checkRevision, load }: {
       <HardDrive aria-hidden="true" />{backupLabel}
       <span className="vault-backup-indicator" aria-hidden="true" />
     </MoreToggle>
-    {panelOpen && <div ref={panel} id={panelId} className="vault-backup-panel" data-site-surface="popover" role="region" aria-label={backupLabel}>
+    {panelOpen && <div ref={panel} id={panelId} className="vault-backup-panel" data-site-surface="popover" data-af-glass-optics="frosted" role="region" aria-label={backupLabel}>
       {statusLabel && <div className="vault-backup-status" role="status">
         <StatusIcon className={status === 'busy' ? 'vault-spin' : undefined} aria-hidden="true" />
         <strong>{statusLabel}</strong>

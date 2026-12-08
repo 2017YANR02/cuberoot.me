@@ -16,8 +16,10 @@ body .landing-page.landing-page--navigation {
   --home-navigation-row-height: 44px;
 }
 :is(.landing-page--navigation, .platform-shell):has(> .home-navigation[data-floating]) {
-  --home-navigation-top: max(10px, var(--sat, 0px));
   --home-mobile-nav-padding: 8px;
+}
+.platform-shell:has(> .home-navigation[data-floating]) {
+  --home-navigation-top: max(10px, var(--sat, 0px));
 }
 .home-navigation {
   position: sticky;

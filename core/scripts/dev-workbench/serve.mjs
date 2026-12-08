@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { devicePreviewHandler } from '../device-preview-server.mjs';
-import { latestLaunch, launchActivity } from './launch-record.mjs';
+import { latestLaunch, launchActivity, deviceLaunchStates } from './launch-record.mjs';
 
 import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot } from './context.mjs';
 import { repositoryActivity, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
@@ -88,7 +88,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); return;
     }
     if (req.url === '/status' && req.method === 'GET') {
-      const state = { server: await siteState(), launch: latestLaunch(core) };
+      const state = { server: await siteState(), launch: latestLaunch(core), devices: deviceLaunchStates(core) };
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(state)); return;
     }
     if (req.url === '/site/open' && req.method === 'POST') {

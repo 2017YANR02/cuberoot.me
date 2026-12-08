@@ -99,10 +99,12 @@ export async function handleStageSolverPayload({ need, command, tables }) {
     }
     const startedAt = Date.now();
     let result;
-    if (command.type === 'stage_masked_grid') {
+    if (command.type === 'stage_masked_grid' || command.type === 'half_grid') {
       const values = [];
       for (let face = 0; face < 6; face++) {
-        const row = await dispatch({ ...command, type: 'face', face });
+        const combo = command.combos?.[face];
+        if (combo === null) { values.push(0xffffffff); continue; }
+        const row = await dispatch({ ...command, type: 'face', face, combo });
         values.push(row.value);
       }
       result = { values };

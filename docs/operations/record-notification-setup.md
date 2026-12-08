@@ -212,6 +212,6 @@ Android 构建 wrapper 和 Gradle Release 任务图拒绝验收标记；iOS 发�
 
 ## 比赛公示与运维通知
 
-绑定 WCA ID 且有国家资料的账号默认接收本国比赛公示。消息设置中已保存的地区、项目和系统通知开关优先。五端游客在「我的 → 比赛公示通知」调整本机订阅，可关闭、使用 IP 地区或多选举办地区。IP 查询失败时等待手动选择或后续刷新。游客设备只接收匹配地区的公开公示。登录、退出和换号会撤销原设备绑定。
+绑定 WCA ID 且有国家资料的账号默认接收本国比赛公示。登录后可通过「我的 → 比赛公示通知」或「消息 → 消息设置」修改同一套地区、项目和系统通知偏好。五端游客也可在「我的 → 比赛公示通知」调整本机订阅，可关闭、使用 IP 地区或多选举办地区。IP 查询失败时等待手动选择或后续刷新。游客设备只接收匹配地区的公开公示。登录、退出和换号会撤销原设备绑定并按当前身份同步。
 
 运维事件进入超级管理员消息箱。服务器的流量保护和封禁同步程序通过 `/usr/local/bin/cuberoot-enqueue-alert` 写入仅运维进程可写的目录 `/var/lib/cuberoot-ops-notices`，API 恢复后继续入箱。Bark 继续独立发送。GitHub Actions 的服务健康、流量、AI 监控和 pnpm 升级告警使用相同入口。部署 enqueue-alert 后，将专用 SSH 公钥限定为 `restrict,command="/usr/local/bin/cuberoot-enqueue-alert"`，在工作流 secrets 配置 ALERT_SSH_KEY、ALERT_SSH_TARGET 和已核验的 ALERT_KNOWN_HOSTS。仅允许该密钥执行入队命令。服务端推送凭据和五端商店签名仍按各平台章节配置。

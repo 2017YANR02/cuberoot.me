@@ -5,12 +5,12 @@
  *
  * Not the full PHP query API (no `arw`/`fd`/...). For those, build `ICubeOptions` directly.
  */
-import { Face, Masking } from './cube/constants.js';
+import { Face, Masking } from './cube/constants.ts';
 import { renderUnfoldedSvg } from '@cuberoot/shared/cube-unfolded-svg';
-import type { ICubeOptions } from './cube/options.js';
-import { renderCubeSVG } from './index.js';
-import { parseColorScheme } from './cube/parsing/colorScheme.js';
-import { parseFaceletColors } from './cube/parsing/faceletColors.js';
+import type { ICubeOptions } from './cube/options.ts';
+import { renderCubeSVG } from './index.ts';
+import { parseColorScheme } from './cube/parsing/colorScheme.ts';
+import { parseFaceletColors } from './cube/parsing/faceletColors.ts';
 
 const DEFAULT_ALG = "R U R' U R U2 R'"; // Sune (OLL 27)
 const DEFAULT_SIZE = 256;

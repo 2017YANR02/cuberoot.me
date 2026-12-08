@@ -1,9 +1,10 @@
 import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
-import { variantLabel, stageLabel } from '@cuberoot/shared/timer/scramble-variants';
+import { variantLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
 import { CubingIcon } from '@cuberoot/event-icon';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
 import { Boxes, ChevronDown, ChevronRight, Star } from 'lucide-react';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { NativeTimerMenu } from './native-timer-menu';
+import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   TIMER_OVERLAY_IDS,
@@ -480,7 +481,7 @@ export function methodStageMenu({ method, stage, methods, stagesOf, stagesDisabl
   const labels = { zh: '方法与阶段', en: 'Method and stage' };
   const stages = stagesOf(method);
   const methodName = variantLabel(method, isZh);
-  const stageName = stages.length ? stageLabel(stage, isZh) : '';
+  const stageName = stages.length ? stageMenuLabel(stage, isZh) : '';
   const label = !stageName ? methodName : method === 'std' || methodName === stageName
     ? stageName : [methodName, stageName].join(' ');
   return {
@@ -488,23 +489,27 @@ export function methodStageMenu({ method, stage, methods, stagesOf, stagesDisabl
     selectedEvent: JSON.stringify([method, stages.length ? stage : '']),
     groups: [{ id: 'methods', label: '', items: methods.map(key => ({
       id: JSON.stringify([key, '']), label: variantLabel(key, isZh),
-      children: stagesOf(key).map(value => ({ id: JSON.stringify([key, value]), label: stageLabel(value, isZh), disabled: stagesDisabled })),
+      children: stagesOf(key).map(value => ({ id: JSON.stringify([key, value]), label: stageMenuLabel(value, isZh), disabled: stagesDisabled })),
     })) }],
   };
 }
+
+export const StageSolverNativeMenuContext = createContext<NativeTimerMenu | undefined>(undefined);
 
 export function MethodStagePicker({ onSelect, disabled, openOnHover = true, ...props }: MethodStageProps & {
   onSelect(method: string, stage: string): void;
   disabled?: boolean;
   openOnHover?: boolean;
 }) {
-  return <MethodMenu {...methodStageMenu(props)} disabled={disabled} openOnHover={openOnHover}
+  const nativeEventMenu = useContext(StageSolverNativeMenuContext);
+  return <MethodMenu nativeEventMenu={nativeEventMenu} {...methodStageMenu(props)} disabled={disabled} openOnHover={openOnHover}
     onSelect={id => { const [nextMethod, nextStage] = JSON.parse(id) as [string, string]; onSelect(nextMethod, nextStage); }}
   />;
 }
 
 
 export function MethodMenu(props: ReturnType<typeof methodStageMenu> & {
+  nativeEventMenu?: NativeTimerMenu;
   onSelect(id: string): void;
   disabled?: boolean;
   openOnHover?: boolean;

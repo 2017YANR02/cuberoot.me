@@ -17,13 +17,14 @@ import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { HelpCircle } from '@app-foundation/icons/lucide';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useQueryStates, parseAsString } from 'nuqs';
+import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { EVENT_NAME_TO_ID, ALL_EVENT_IDS } from '@/lib/event-constants';
 import { loadFlagData, flagDataVersion } from '@/lib/country-flags';
-import { statsUrl } from '@/lib/stats-base';
+import { rollingAveragePath, createStatDataLoader } from './stat-data-loader';
 import { WR_METRICS } from '@/lib/wr-metrics';
-import Top10HistoryPage from '@/components/wca-stats/Top10HistoryPage';
+import dynamic from 'next/dynamic';
 import type { Metric as Top10Metric } from '@/lib/top10-axis';
 import type { StatData, StatSection, StatPanel, MetricPanel } from './WcaStatView.types';
 import { getAllPanelsFromMetric, metricIdsWithDataForEvent } from './WcaStatView.cells';
@@ -34,6 +35,10 @@ import '../../app/[lang]/wca/_wca_stats.css';
 import { tr } from '@/i18n/tr';
 import '@/i18n/i18n-client';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
+
+const Top10HistoryPage = dynamic(() => import('./Top10HistoryPage'), {
+  loading: () => <ContentSkeleton variant="table" />,
+});
 
 interface WcaStatViewProps {
   statId: string;
@@ -62,11 +67,13 @@ interface WcaStatViewProps {
 
 export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metricId = null, eventSelectorPresentation = 'menu', afterEventSelector = null, panelId, panelNavigation, eventId, onEventChange, hideEventSelector = false, historyLayout }: WcaStatViewProps) {
   const { i18n } = useTranslation();
-  const [data, setData] = useState<StatData | null>(null);
+  const [result, setResult] = useState<{ path: string; data: StatData } | null>(null);
+  const data = result?.data;
+  const loadData = useMemo(() => createStatDataLoader(statId), [statId]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const isCompetitionStreak = statId === 'competition_streaks';
-  const [selectedEvent, setSelectedEvent] = useState<string>('');
+  const [selectedEvent, setSelectedEvent] = useState('');
   const [activePanel, setActivePanel] = useState(0);
   const [activeMetric, setActiveMetric] = useState(0);
 
@@ -83,6 +90,12 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     { history: 'replace', scroll: false },
   );
 
+  // Only the committed selection starts a file request. nuqs also exposes optimistic transitions.
+  const searchParams = useSearchParams();
+  const rolling = statId === 'average_of';
+  const rollingMetric = metricId ?? searchParams?.get(k('metric')) ?? 'ao3';
+  const rollingEvent = eventId ?? searchParams?.get(k('event'));
+  const dataPath = rolling ? rollingAveragePath(rollingMetric, rollingEvent) : `/stats/${statId}.json`;
   const crossCityOnly = urlState[k('crossCity')] === 'true';
   const searchTerm = urlState[k('q')] ?? '';
   const streakRows = data?.sections?.find(section => section.title === (crossCityOnly ? 'Cross-city only' : 'All cities'))?.rows ?? [];
@@ -103,13 +116,11 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     setActivePanel(0);
     setActiveMetric(0);
 
-    fetch(statsUrl(`/stats/${statId}.json`))
-      .then(res => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((json: StatData) => {
-        setData(json);
+    let active = true;
+    loadData(dataPath)
+      .then(json => {
+        if (!active) return;
+        setResult({ path: dataPath, data: json });
         setLoading(false);
         // 初始深链:从 ?type= / ?metric=(带前缀)还原面板/指标(挂载读一次,直接读 URL 不入 effect deps)
         const sp = new URLSearchParams(window.location.search);
@@ -130,10 +141,12 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
         }
       })
       .catch(err => {
+        if (!active) return;
         setError(err.message);
         setLoading(false);
       });
-  }, [statId, k]);
+    return () => { active = false; };
+  }, [statId, k, loadData, dataPath]);
 
   // 受控指标:宿主页(/wca/results 顶层「类型」下拉)传 metricId 时,跟随它切换面板,免重挂载/闪烁。
   useEffect(() => {
@@ -142,15 +155,16 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     if (idx !== -1) setActiveMetric(idx);
   }, [metricId, data]);
 
-  const controlledMetric = data?.metricPanels?.find(mp => mp.id === metricId);
+  const selectedMetricId = rolling ? rollingMetric : metricId;
+  const controlledMetric = data?.metricPanels?.find(mp => mp.id === selectedMetricId);
   const effectiveMetric = controlledMetric ? data!.metricPanels!.indexOf(controlledMetric) : activeMetric;
   const note = statId === 'wr_metric'
     ? WR_METRICS.find(metric => metric.id === data?.metricPanels?.[effectiveMetric]?.id)?.definition
     : data?.note ? { zh: data.noteZh ?? data.note, en: data.note } : undefined;
-  const effectivePanel = panelId
-    ? Math.max(0, (controlledMetric ?? data?.metricPanels?.[effectiveMetric])?.panels?.findIndex(p => p.id === panelId) ?? 0)
+  const selectedPanelId = panelId ?? (rolling ? searchParams?.get(k('type')) ?? 'ranking' : null);
+  const effectivePanel = selectedPanelId
+    ? Math.max(0, (controlledMetric ?? data?.metricPanels?.[effectiveMetric])?.panels?.findIndex(p => p.id === selectedPanelId) ?? 0)
     : activePanel;
-  const effectiveEvent = eventId ?? selectedEvent;
 
   const handleSelectEvent = useCallback((ev: string) => {
     if (onEventChange) { onEventChange(ev); return; }
@@ -209,6 +223,10 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     if (data.panels) data.panels.forEach(p => extractFromSections(p.sections));
     if (data.metricPanels) {
       data.metricPanels.forEach(mp => {
+        if (mp.eventIds) {
+          mp.eventIds.forEach(id => ids.add(id));
+          return;
+        }
         const allPanels = getAllPanelsFromMetric(mp);
         allPanels.forEach(p => extractFromSections(p.sections));
       });
@@ -216,30 +234,32 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     return ids;
   }, [data]);
 
+  // Select the requested event before mounting its tables. Rendering every event
+  // once is particularly expensive for rankings with per-person solve charts.
+  const requestedEvent = rolling ? rollingEvent : urlState[k('event')];
+  const initialEvent = requestedEvent && availableEvents.has(requestedEvent)
+    ? requestedEvent
+    : ALL_EVENT_IDS.find(id => availableEvents.has(id)) ?? '';
+  const effectiveEvent = eventId ?? (rolling ? initialEvent : selectedEvent || initialEvent);
+
   const availableMetricIds = useMemo(
     () => metricIdsWithDataForEvent(data?.metricPanels ?? [], effectiveEvent || undefined),
     [data?.metricPanels, effectiveEvent],
   );
 
   useEffect(() => {
-    if (eventId === undefined && renderMode !== 'annual' && availableEvents.size > 0 && !selectedEvent) {
-      const urlEvent = new URLSearchParams(window.location.search).get(k('event'));
-      const initial = (urlEvent && availableEvents.has(urlEvent))
-        ? urlEvent
-        : ALL_EVENT_IDS.find((id: string) => availableEvents.has(id));
-      if (initial) {
-        setSelectedEvent(initial);
-        setUrlState({ [k('event')]: initial });
-      }
+    if (eventId === undefined && renderMode !== 'annual' && !selectedEvent && initialEvent) {
+      setSelectedEvent(initialEvent);
+      if (requestedEvent !== initialEvent) void setUrlState({ [k('event')]: initialEvent });
     }
-  }, [availableEvents, selectedEvent, setUrlState, k, renderMode, eventId]);
+  }, [selectedEvent, requestedEvent, initialEvent, setUrlState, k, renderMode, eventId]);
 
   const showEventSelector = !hideEventSelector && !['annual', 'records', 'rows', 'empty'].includes(renderMode) && availableEvents.size >= 2;
 
   // headerMode='full' = 路由页:.wca-stats-page 自带暗锁 + 页面内边距 + h1。
   // 嵌入页(note/none)宿主已是暗锁的 .wse-page,用轻量壳,免重复暗锁/双层内边距。
   const wrapperClass = headerMode === 'full' ? 'wca-stats-page' : 'wca-stats-embedded';
-  if (loading) {
+  if (loading && (!rolling || data?.id !== statId)) {
     return (
       <div className={wrapperClass}>
         <ContentSkeleton variant="table" />
@@ -347,7 +367,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
           sections={data.sections}
           searchTerm={searchTerm}
           isZh={isZh}
-          selectedEvent={eventId !== undefined ? eventId || undefined : showEventSelector ? selectedEvent : undefined}
+          selectedEvent={eventId !== undefined || showEventSelector ? effectiveEvent || undefined : undefined}
         />
       )}
 
@@ -357,7 +377,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
           panels={data.panels}
           searchTerm={searchTerm}
           isZh={isZh}
-          selectedEvent={eventId !== undefined ? eventId || undefined : showEventSelector ? selectedEvent : undefined}
+          selectedEvent={eventId !== undefined || showEventSelector ? effectiveEvent || undefined : undefined}
           activePanel={activePanel}
           onSetActivePanel={(idx) => handleSetActivePanel(idx, data.panels!)}
         />
@@ -365,12 +385,13 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
 
       {renderMode === 'metricPanels' && data.metricPanels && (
         <MetricPanelsView
+          loadingSelection={rolling && result?.path !== dataPath}
           leadingControls={filterControls}
           metricPanels={data.metricPanels}
           metricGroups={data.metricGroups}
           searchTerm={searchTerm}
           isZh={isZh}
-          selectedEvent={eventId !== undefined ? eventId || undefined : showEventSelector ? selectedEvent : undefined}
+          selectedEvent={eventId !== undefined || showEventSelector ? effectiveEvent || undefined : undefined}
           availableMetricIds={availableMetricIds}
           hideSelector={metricId != null}
           activeMetric={effectiveMetric}

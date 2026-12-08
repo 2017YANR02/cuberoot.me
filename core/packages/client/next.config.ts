@@ -66,7 +66,8 @@ const nextConfig: NextConfig = {
   // Dev-only: allow the frp tunnel host (dev.cuberoot.me → frp → 127.0.0.1:3000)
   // to hit /_next/* dev assets + HMR. Next 16 dev blocks cross-origin requests to
   // internal resources unless the origin is listed here. Ignored in prod/Vercel.
-  allowedDevOrigins: ["dev.cuberoot.me", "*.cuberoot.me","*.huizhi.ink"],
+  allowedDevOrigins: ["dev.cuberoot.me", "*.cuberoot.me", "*.huizhi.ink",
+    ...(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN ? [new URL(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN).hostname] : [])],
 
   // Tree-shake named exports from large libs that ship a barrel index.
   // three / maplibre-gl / katex re-export hundreds of symbols; importing
@@ -274,6 +275,8 @@ const nextConfig: NextConfig = {
   // Keep external proxies limited to /v1. afterFiles runs before dynamic
   // routes, so the local capture catch-all is explicitly excluded below.
   async rewrites() {
+    const localApi = process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_DB === '1'
+      ? process.env.NEXT_PUBLIC_API_ORIGIN : undefined;
     // [lang] makes even named WCA pages dynamic to Next's matcher. Derive their
     // names from the filesystem so a catch-all 404 cannot swallow a sibling page.
     const wcaSiblings = readdirSync(path.join(__dirname, 'app/[lang]/wca'), { withFileTypes: true })
@@ -385,7 +388,7 @@ const nextConfig: NextConfig = {
         // endpoint still hits prod via the rule below — so local pg13 only needs the
         // seeded tables for the chosen domains. Seed + run: server/scripts/README.md.
         ...[...new Set(localAssistantOrigin ? [...localDomains, 'site-assistant'] : localDomains)]
-          .filter(domain => domain !== 'recon-capture-local')
+          .filter(domain => domain !== 'recon-capture-local' && (!localApi || domain === 'site-assistant' && localAssistantOrigin))
           .map(domain => ({
             source: `/v1/${domain}/:path*`,
             destination: `${domain === 'site-assistant' ? localAssistantOrigin : domainOrigin(domain)}/v1/${domain}/:path*`,
@@ -394,7 +397,7 @@ const nextConfig: NextConfig = {
         // In prod, apiUrl() builds absolute https://api.cuberoot.me URLs directly.
         // The capture-only local handler must reach its dynamic route, including
         // in production where it returns 404. Never fall back to the live API.
-        { source: "/v1/:path((?!recon-capture-local(?:/|$)).*)?", destination: "https://api.cuberoot.me/v1/:path*" },
+        { source: "/v1/:path((?!recon-capture-local(?:/|$)).*)?", destination: `${localApi ?? 'https://api.cuberoot.me'}/v1/:path*` },
       ],
       fallback: [],
     };

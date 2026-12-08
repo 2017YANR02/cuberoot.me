@@ -148,6 +148,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                                 choose: @escaping (String) -> Void) -> UIMenuElement? {
         guard let id = item["id"] as? String, let label = item["label"] as? String else { return nil }
         let image = (item["iconClass"] as? String).flatMap { UIImage(named: $0) }
+            ?? (item["colors"] as? [String]).flatMap { $0.isEmpty ? nil : timerColorSwatch($0) }
         let textIcon = image == nil ? item["textLabel"] as? String : nil
         let title = textIcon.map { "\($0)  \(label)" } ?? label
         let disabled = item["disabled"] as? Bool == true
@@ -156,8 +157,10 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 element($0, selection: selection, choose: choose)
             })
         }
-        return UIAction(title: title, image: image, attributes: disabled ? .disabled : [],
+        let action = UIAction(title: title, image: image, attributes: disabled ? .disabled : [],
                         state: selection == id ? .on : .off) { _ in choose(id) }
+        if let name = item["accessibilityLabel"] as? String { action.accessibilityLabel = name }
+        return action
     }
 }
 

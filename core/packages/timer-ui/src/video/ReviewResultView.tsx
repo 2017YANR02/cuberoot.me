@@ -1,31 +1,33 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { renderUnfoldedSvg } from '@cuberoot/shared/cube-unfolded-svg';
-import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
-import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
-import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
-import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
-import CuberReconPlayer from '@cuberoot/timer-ui/CuberReconPlayer';
-import type { ReconPlayerHandle } from '@cuberoot/timer-ui/recon/ReconPlayerBase';
-import { ReconNotationToolbar, ReconSourceText, type NotationView } from '@cuberoot/timer-ui/recon/notation-toolbar';
-import { SolutionView } from '@cuberoot/timer-ui/recon/SolutionView';
-import { exportReconImages } from '@cuberoot/timer-ui/recon/export-image';
-import type { ReviewResult } from '@cuberoot/timer-ui/video/review';
+import type { VideoReviewSnapshot } from '@cuberoot/shared/timer/video-share';
+import { ReviewCubeOrbit } from './ReviewCubeOrbit';
+import { capturedCubeSampler } from './captured-cube-replay';
+import { identity } from './cube-replay-motion';
+import type { VideoCubeEngine } from './timed-cubing-cube';
+import CuberReconPlayer from '../CuberReconPlayer';
+import type { ReconPlayerHandle } from '../recon/ReconPlayerBase';
+import { ReconNotationToolbar, ReconSourceText, type NotationView } from '../recon/ReconNotationToolbar';
+import { SolutionView } from '../recon/SolutionView';
+import { exportReconImages } from '../recon/export-image';
+import type { ReviewResult } from './TimerReview';
 import { orientedFaceColors } from '@cuberoot/shared/timer';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
-import { formatCaptionHeader } from '@cuberoot/timer-ui/recon/caption-time';
+import { formatCaptionHeader } from '../recon/caption-time';
 import { stm } from '@cuberoot/shared/alg-notation';
-import { useReconLineDiagrams } from '@cuberoot/timer-ui/recon/line-diagrams';
-import { VisualCube, type VisualCubeProps } from '@cuberoot/timer-ui/recon/visual-cube';
-import { ReviewCrossControl, ReviewEditorLink, ReviewOpeningControl, type CrossMode } from '@cuberoot/timer-ui/video/notation-controls';
-import { compactVideoScramble, editTimeline, formatObservedSolve, singleLayerCross, videoNotationTimeline } from '@cuberoot/timer-ui/video/solve-notation';
-import '@cuberoot/timer-ui/StageSolver.css';
+import { useReconLineDiagrams } from '../recon/line-diagrams';
+import { VisualCube, type VisualCubeProps } from '../recon/VisualCube';
+import { ReviewCrossControl, ReviewEditorLink, ReviewOpeningControl, type CrossMode } from './ReviewNotationControls';
+import { editTimeline, formatObservedSolve, singleLayerCross, videoNotationTimeline } from './solve-notation';
+import '../StageSolver.css';
 
-const StageSolver = lazy(() => import('@cuberoot/timer-ui/StageSolver'));
+const StageSolver = lazy(() => import('../StageSolver'));
 
-export function InstalledReviewResult({ actions, result, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
-  actions: ReactNode; engine: VideoCubeEngine; onEngineChange(engine: VideoCubeEngine): void;
+export function ReviewResultView({ shareAction, actions, result, inferredScramble, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
+  shareAction?(snapshot: () => Omit<VideoReviewSnapshot, 'start' | 'end'>, identity: string): ReactNode;
+  actions?: ReactNode; engine: VideoCubeEngine; onEngineChange(engine: VideoCubeEngine): void;
   movieTime:number; playing:boolean; readTime():number;
-  result: ReviewResult; language: 'zh' | 'en'; origin: string; timeMs: number; onSeek(ms: number): void;
+  result: ReviewResult; inferredScramble?: string; language: 'zh' | 'en'; origin: string; timeMs: number; onSeek(ms: number): void;
 }) {
   const tr = (labels: { zh: string; en: string }) => labels[language];
   const [view, setView] = useState<NotationView>('recon');
@@ -59,15 +61,7 @@ export function InstalledReviewResult({ actions, result, language, origin, timeM
   const text = manual ?? variant?.text ?? result.text;
   const recorded = useMemo(() => variant ? videoNotationTimeline(variant, result.openingMs) : result.timeline, [variant, result]);
   const timeline = useMemo(() => manual && variant ? editTimeline(variant.text, manual, recorded) : recorded, [manual, variant, recorded]);
-  const [compact, setCompact] = useState<{ original: string; text: string }>();
-  const opening = variant?.scramble ?? result.scramble;
-  useEffect(() => {
-    if (!data?.inferred) return;
-    let active = true;
-    void compactVideoScramble(opening).then(text => { if (active) setCompact({original: opening, text}); }).catch(() => {});
-    return () => { active = false; };
-  }, [opening, data?.inferred]);
-  const scramble = compact?.original === opening ? compact.text : opening;
+  const scramble = inferredScramble ?? variant?.scramble ?? result.scramble;
   const diagram = useMemo(() => 'data:image/svg+xml,' + encodeURIComponent(renderUnfoldedSvg(3, scramble)), [scramble]);
   const diagramHost = useMemo(() => ({
     VisualCube: (props: VisualCubeProps) => <VisualCube {...props} local language={language} apiUrl={path => new URL(path, origin).href} />,
@@ -121,7 +115,11 @@ export function InstalledReviewResult({ actions, result, language, origin, timeM
     </div>}
     <section className="video-recon-result-notation" aria-label={tr({zh: '复盘结果', en: 'Reconstruction'})}>
       <div className="installed-review-tools">
-      <div className="video-recon-actions">{actions}</div>
+      <div className="video-recon-actions">{actions}{shareAction?.(() => ({
+        text, scramble, captionHeader: header ?? '', timeline, openingMs: result.openingMs,
+        rawMoves: result.rawMoves ?? [], rawScramble: result.rawScramble ?? result.scramble,
+        cubeReplay: replay && { ...replay, views: { '': openingView } },
+      }), JSON.stringify([text, scramble, selected?.grip, crossMode]))}</div>
       <ReconNotationToolbar view={view} onChange={setView} tr={tr} canSolve={!!result.scramble} sourceText={source}
         formattedText={formatted} copyKey={view === 'source' ? source : formatted} onEdit={edit === undefined ? () => { setView('recon'); setEdit(text); setError(''); } : undefined}
         downloadImage={async (style, font) => {

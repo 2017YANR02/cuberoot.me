@@ -32,9 +32,9 @@
  * therefore 3x3-only, exactly as in the original. On any other N the class layer is
  * skipped (everything visible) while steps 2-5 still apply.
  */
-import { Face, AllFaces } from './constants.js'
-import { ColorCode } from './../colors.js'
-import { ColorNameToCode, ColorAbbreviationToCode } from './../constants.js'
+import { Face, AllFaces } from './constants.ts'
+import { ColorCode } from './../colors.ts'
+import { ColorNameToCode, ColorAbbreviationToCode } from './../constants.ts'
 
 export type PlanSideRule = 'all' | 'bar' | 'oppline' | 'cece' | 'light' | 'oppbar' | 'ecec'
 export type PlanUpRule = 'all' | 'bar' | 'baroppbar'

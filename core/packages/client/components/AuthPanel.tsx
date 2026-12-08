@@ -40,6 +40,7 @@ import '@cuberoot/app-ui/account-forms.css';
 import './auth-panel.css';
 
 const ICON = 16;
+const localUsernameLogin = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_CUBEROOT_LOCAL_DB === '1';
 /** Login and identity-linking share one cancellable redirect lifecycle. */
 function useSocialRedirect() {
   const [busy, setBusy] = useState<RedirectAuthProvider | null>(null);
@@ -97,7 +98,11 @@ const webCredentialPort: CredentialFormPort = {
       : undefined;
   },
   sendEmailCode, verifyEmailCode, sendPhoneCode, verifyPhoneCode,
-  sendPhonePasswordResetCode, verifyPhonePasswordResetCode, loginPassword, apiSetPassword,
+  sendPhonePasswordResetCode, verifyPhonePasswordResetCode, apiSetPassword,
+  loginPassword(username, password, signal) {
+    const login = localUsernameLogin && /^(?:user|admin|teacher)\d+$/i.test(username) ? `${username}@cuberoot.test` : username;
+    return loginPassword(login, password, signal);
+  },
   applySession: (token, user, signal) => applySession(token, user, () => !signal.aborted),
   async handleChoice(error) {
     if (!(error instanceof AccountChoiceRequired)) return false;
@@ -309,8 +314,7 @@ function LoginFormFields({
   onDone: OnSignedIn;
   existingOnly?: boolean;
 }) {
-  const lang = useLang();
-  const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
+  const t = useT();
   const recoveryId = useId();
   const [recovering, setRecovering] = useState(false);
   useEffect(() => {
@@ -412,15 +416,15 @@ function LoginFormFields({
 
   const activeSocials = SOCIALS.filter((s) => s.key === 'apple' ? avail.apple : !!avail.social[s.key]);
   const hasCred = avail.email || avail.phone;
-  const hasSso = !recovering && !firstPartyOnly && (avail.wca || googleOn || activeSocials.length > 0);
+  const hasSso = !localUsernameLogin && !recovering && !firstPartyOnly && (avail.wca || googleOn || activeSocials.length > 0);
 
   return (
     <>
       <h2 className="auth-title" data-password-recovery={recovering ? recoveryId : undefined}>
-        {recovering ? t('找回密码', 'Reset password') : t('登录 / 注册', 'Sign in / up')}
+        {localUsernameLogin ? t('登录', 'Sign in') : recovering ? t('找回密码', 'Reset password') : t('登录 / 注册', 'Sign in / up')}
       </h2>
 
-      <WebCredentialForms><FirstPartyLogin recovering={recovering} onRecoveryChange={changeRecovery} existingOnly={existingOnly} email={avail.email} phone={avail.phone} onDone={onDone} /></WebCredentialForms>
+      <WebCredentialForms><FirstPartyLogin recovering={recovering} onRecoveryChange={changeRecovery} existingOnly={existingOnly} email={avail.email} phone={avail.phone} onDone={onDone} usernameOnly={localUsernameLogin} /></WebCredentialForms>
 
       {hasCred && hasSso && <OrDivider />}
 

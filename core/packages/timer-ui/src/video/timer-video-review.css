@@ -384,8 +384,10 @@
 
 .timer-video-review [data-live-review] > .video-recon-camera-layout[hidden] { display: none; }
 .installed-video-review.is-viewfinder > .timer-video-review { flex: 1; min-height: 0; }
-.local-review-progress { position: relative; padding: 10px; }
-.local-review-progress > [aria-hidden] { position: absolute; inset: 0; pointer-events: none; }
+.review-result-running { position: relative; margin: 2.5rem auto; }
+.timer-video-review .review-result-running .video-frame-progress-ring { --ring-inset: -1px; }
+.review-result-running .video-analysis-runner { offset-rotate: auto; }
+.review-result-running .video-analysis-runner img { transform: translate(-50%, -87%) scaleX(-1); }
 
 .local-review-frame {
   position: relative;

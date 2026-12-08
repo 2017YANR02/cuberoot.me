@@ -1,5 +1,5 @@
-import { Axis } from '../../math.js'
-import { AxisSymbolToAxis } from '../constants.js'
+import { Axis } from '../../math.ts'
+import { AxisSymbolToAxis } from '../constants.ts'
 
 export function parseRotationSequence(rawSequence: string): [Axis, number][] {
   const rotationRegex = /([xyz]-?[0-9][0-9]?[0-9]?)/g

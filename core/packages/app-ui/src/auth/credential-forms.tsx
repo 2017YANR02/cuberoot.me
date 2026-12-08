@@ -46,13 +46,14 @@ function useCredentialForms() {
 const ICON = 16;
 const CODE_LEN = 6;
 type Channel = 'email' | 'phone';
+type RememberedLogin = Channel | 'username';
 
 // A convenience hint only: never store passwords, codes or authorization here.
-function readRememberedLogin(channel: Channel): string {
+function readRememberedLogin(channel: RememberedLogin): string {
   try { return localStorage.getItem('cuberoot_login_' + channel) ?? ''; }
   catch { return ''; }
 }
-function rememberLogin(channel: Channel, value: string): void {
+function rememberLogin(channel: RememberedLogin, value: string): void {
   try {
     const key = 'cuberoot_login_' + channel;
     if (value.trim()) localStorage.setItem(key, value.trim());
@@ -218,7 +219,7 @@ export function CodeFlow({ channel, mode, onDone, identifier }: {
     <div className="auth-flow">
       {step === 'input' ? (
         <>
-          <label className="auth-label" htmlFor={targetId}>{label}</label>
+          <label className="auth-label auth-identifier-label" htmlFor={targetId}>{label}</label>
           {/* 手机号框挂一个 +86 前缀:只支持中国大陆号,这事该在输入前就说,而不是等人填完
               国外号码再回一句错误。前缀纯装饰,不进 target —— normalizePhone 认裸 11 位。 */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -341,7 +342,7 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
           {t('给你的邮箱发一个验证码,验证后即可设置新密码。', "We'll email you a code — verify it and you can set a new password.")}
         </p>
       )}
-      <label className="auth-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
+      <label className="auth-label auth-identifier-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
       <div className="auth-clearfield">
         <input
           id={emailId}
@@ -379,8 +380,9 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
 
 /** 邮箱 + 密码登录(受控 email;仅登录已设密码的账号,未设密码走验证码 + 账号面板设密码)。 */
 // 密码登录只对「已注册且已设密码」的账号成立 → 永远不是新注册,onDone 不带 info。
-function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
-  email: string; setEmail: (v: string) => void; onDone: OnSignedIn; toCode: () => void; onForgot: () => void;
+function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot, usernameOnly = false }: {
+  email: string; setEmail: (v: string) => void; onDone: OnSignedIn; toCode?: () => void; onForgot?: () => void;
+  usernameOnly?: boolean;
 }) {
   const { t, port, autoFocus } = useCredentialForms();
   const emailId = useId();
@@ -388,6 +390,7 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rememberAs = usernameOnly ? 'username' : 'email';
 
   const verification = useRef<AbortController | null>(null);
   useEffect(() => () => { verification.current?.abort(); }, []);
@@ -405,7 +408,7 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
       const r = await port.loginPassword(email, pw, controller.signal);
       if (controller.signal.aborted) return;
       if (!(await port.applySession(r.token, r.user, controller.signal))) throw new Error('session storage failed');
-      rememberLogin('email', email);
+      rememberLogin(rememberAs, email);
       port.rememberPassword?.(email, pw);
       onDone();
     } catch (e) {
@@ -415,29 +418,29 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
       if (!controller.signal.aborted) setBusy(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onDone, port, t]);
+  }, [onDone, port, rememberAs, t]);
 
   return (
     <form method="post" className="auth-flow" onSubmit={submit}>
-      <label className="auth-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
+      <label className="auth-label auth-identifier-label" htmlFor={emailId}>{usernameOnly ? t('账号', 'Username') : t('邮箱', 'Email')}</label>
       <div className="auth-clearfield">
         <input
           name="username"
           required
           id={emailId}
           className="auth-input"
-          type="email"
+          type={usernameOnly ? 'text' : 'email'}
           style={{ minWidth: 0 }}
           value={email}
           autoFocus={autoFocus}
           autoComplete="username"
-          inputMode="email"
+          inputMode={usernameOnly ? undefined : 'email'}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
           onChange={(e) => setEmail(e.target.value)}
         />
-        {email && !busy && <ClearButton ariaLabel={t('清除并忘记账号', 'Clear and forget account')} onClick={() => { setEmail(''); rememberLogin('email', ''); }} />}
+        {email && !busy && <ClearButton ariaLabel={t('清除并忘记账号', 'Clear and forget account')} onClick={() => { setEmail(''); rememberLogin(rememberAs, ''); }} />}
       </div>
       <label className="auth-label" htmlFor={passwordId}>{t('密码', 'Password')}</label>
       <PasswordInput t={t}
@@ -454,8 +457,8 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
         {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
         {t('登录', 'Sign in')}
       </button>
-      <button type="button" className="auth-textbtn" onClick={toCode}>{t('用邮箱验证码登录', 'Email me a code instead')}</button>
-      <button type="button" className="auth-textbtn" onClick={onForgot}>{t('忘记密码?', 'Forgot your password?')}</button>
+      {toCode && <button type="button" className="auth-textbtn" onClick={toCode}>{t('用邮箱验证码登录', 'Email me a code instead')}</button>}
+      {onForgot && <button type="button" className="auth-textbtn" onClick={onForgot}>{t('忘记密码?', 'Forgot your password?')}</button>}
     </form>
   );
 }
@@ -494,12 +497,13 @@ function PasswordRecovery({ channel, username, onDone, children }: {
   </div>;
 }
 
-function EmailAuth({ onDone, alternatives, existingOnly, recovering, onRecoveryChange }: RecoveryNavigation & {
-  onDone: OnSignedIn; alternatives: ReactNode; existingOnly: boolean;
+function EmailAuth({ onDone, alternatives, existingOnly, recovering, onRecoveryChange, usernameOnly }: RecoveryNavigation & {
+  onDone: OnSignedIn; alternatives: ReactNode; existingOnly: boolean; usernameOnly: boolean;
 }) {
   const [email, setEmail] = useState('');
-  useEffect(() => { setEmail(readRememberedLogin('email')); }, []);
+  useEffect(() => { setEmail(readRememberedLogin(usernameOnly ? 'username' : 'email')); }, [usernameOnly]);
   const [password, setPassword] = useState(false);
+  if (usernameOnly) return <EmailPasswordFlow email={email} setEmail={setEmail} onDone={onDone} usernameOnly />;
   if (recovering) return <PasswordRecovery username={email} channel="email" onDone={onDone}>{onVerified =>
     <EmailCodeFlow reset email={email} setEmail={setEmail} onDone={onVerified} toPassword={() => onRecoveryChange(false)} />
   }</PasswordRecovery>;
@@ -635,8 +639,8 @@ function RegistrationHint() {
   )}</p>;
 }
 
-export function FirstPartyLogin({ email, phone, onDone, existingOnly = false, ...recovery }: RecoveryNavigation & {
-  email: boolean; phone: boolean; onDone: OnSignedIn; existingOnly?: boolean;
+export function FirstPartyLogin({ email, phone, onDone, existingOnly = false, usernameOnly = false, ...recovery }: RecoveryNavigation & {
+  email: boolean; phone: boolean; onDone: OnSignedIn; existingOnly?: boolean; usernameOnly?: boolean;
 }) {
   const { t } = useCredentialForms();
   const [preferred, setPreferred] = useState<Channel>('email');
@@ -647,7 +651,7 @@ export function FirstPartyLogin({ email, phone, onDone, existingOnly = false, ..
       {channel === 'email' ? t('用手机号登录', 'Use phone number') : t('用邮箱登录', 'Use email')}
     </button>
   );
-  if (channel === 'email') return <EmailAuth {...recovery} existingOnly={existingOnly} onDone={onDone} alternatives={switchChannel} />;
+  if (usernameOnly || channel === 'email') return <EmailAuth {...recovery} existingOnly={existingOnly} onDone={onDone} alternatives={switchChannel} usernameOnly={usernameOnly} />;
   if (channel === 'phone') return <>
     {!existingOnly && !recovery.recovering && <RegistrationHint />}
     <PhoneAuth {...recovery} onDone={onDone} />

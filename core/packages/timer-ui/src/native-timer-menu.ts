@@ -3,6 +3,8 @@ export interface TimerMenuChoice {
   label: string;
   iconClass?: string;
   textLabel?: string;
+  colors?: readonly string[];
+  accessibilityLabel?: string;
   disabled?: boolean;
   children?: readonly TimerMenuChoice[];
 }

@@ -48,7 +48,7 @@ pub struct FrameOutput {
     pub bank: Vec<Fit>,
     pub depth_recovery: bool,
 }
-fn pose(f: &Fit) -> Pose {
+pub(crate) fn pose(f: &Fit) -> Pose {
     Pose {
         rvec: [f.params[0], f.params[1], f.params[2]],
         tvec: [f.params[3], f.params[4], f.params[5]],
@@ -401,6 +401,19 @@ pub(crate) fn frame_seeds(g: &Geometry, frame: &Frame) -> Vec<startup::Seed> {
 pub(crate) fn run_seeded_stream(g: &Geometry, input: Input,
     frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool,
     on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
+    run_bounded_stream(g, input, frames, Default::default(), active, on_fit)
+}
+
+#[derive(Default)]
+pub(crate) struct FitBoundaries {
+    pub before: Option<(usize, Pose)>,
+    /// Last missing tick and the pose of the immediately following cached frame.
+    pub after: Option<(usize, Pose)>,
+}
+
+pub(crate) fn run_bounded_stream(g: &Geometry, input: Input,
+    frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, boundaries: FitBoundaries,
+    active: &impl Fn() -> bool, on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
     validate_input(&input)?;
-    sequence::stream(g, input, frames, active, on_fit)
+    sequence::stream(g, input, frames, boundaries, active, on_fit)
 }

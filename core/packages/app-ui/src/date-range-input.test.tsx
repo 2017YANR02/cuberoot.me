@@ -7,12 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dateRangeInputLabels } from './copy';
 
-function setDateValue(input: HTMLInputElement, value: string): void {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
 describe('mobile WCA DateRangeInput integration', () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -48,20 +42,24 @@ describe('mobile WCA DateRangeInput integration', () => {
 
     await act(async () => root.render(createElement(Harness)));
     const group = host.querySelector<HTMLElement>('[role="group"]');
-    const inputs = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="date"]'));
+    const start = host.querySelector<HTMLButtonElement>('button[aria-label="开始日期"]')!;
+    const end = host.querySelector<HTMLButtonElement>('button[aria-label="结束日期"]')!;
+    const calendarDay = (day: number) => {
+      const label = dateRangeInputLabels('zh').dateInput.calendarDate(2025, 1, day);
+      return document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    };
     expect(group?.getAttribute('aria-label')).toBe('日期范围');
     expect(group?.textContent).toContain('~');
-    expect(inputs[0]?.getAttribute('aria-label')).toBe('开始日期');
-    expect(inputs[1]?.getAttribute('aria-label')).toBe('结束日期');
-    expect(inputs[0]?.max).toBe('2025-01-10');
-    expect(inputs[1]?.min).toBe('2025-01-02');
-
-    await act(async () => setDateValue(inputs[0]!, '2025-01-11'));
+    await act(async () => start.click());
+    expect(calendarDay(11).disabled).toBe(true);
+    await act(async () => calendarDay(11).click());
     expect(changes).not.toHaveBeenCalled();
 
-    await act(async () => setDateValue(inputs[0]!, '2025-01-03'));
+    await act(async () => calendarDay(3).click());
     expect(changes).toHaveBeenLastCalledWith('2025-01-03', '2025-01-10');
-    expect(inputs[1]?.min).toBe('2025-01-03');
+    await act(async () => end.click());
+    expect(calendarDay(2).disabled).toBe(true);
+    expect(calendarDay(3).disabled).toBe(false);
 
     const clear = host.querySelector<HTMLButtonElement>('button[aria-label="清除日期范围"]');
     await act(async () => clear?.click());

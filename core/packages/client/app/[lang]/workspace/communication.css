@@ -1,0 +1,374 @@
+.workspace-communication {
+  --communication-action-size: 30px;
+  --communication-message-action-height: var(--communication-action-size);
+  --communication-card-gap: 3px;
+  --communication-card-inset: 14px;
+  max-inline-size: 900px;
+  block-size: min(720px, calc(100dvh - 155px));
+  min-block-size: 380px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-inline-size: 0;
+}
+
+.communication-toolbar,
+.communication-thread-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.communication-thread-actions { gap: 4px; }
+.communication-message[data-own="true"] .communication-thread-actions { justify-content: flex-end; }
+
+.communication-scroller {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+
+.communication-feed {
+  list-style: none;
+  padding: 10px 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.communication-message,
+.communication-reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.communication-message[data-own="true"] { flex-direction: row-reverse; }
+.communication-message[data-own="true"] .communication-message-content { justify-items: end; }
+
+.communication-message-content {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-inline-size: 0;
+  inline-size: min(76%, 540px);
+}
+
+.communication-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  inline-size: 32px;
+  block-size: 32px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
+.communication-avatar img { display: block; object-fit: cover; }
+.communication-meta { color: var(--muted-foreground); font-size: 12px; }
+
+.communication-bubble,
+.communication-card-stack {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  color: var(--foreground);
+}
+
+.communication-card-stack {
+  min-inline-size: min(220px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--communication-card-gap);
+}
+.communication-card,
+.communication-reply-card {
+  display: grid;
+  min-inline-size: 0;
+  gap: 9px;
+  padding: 12px var(--communication-card-inset);
+}
+.chat-message-surface.communication-card {
+  --communication-kind-color: var(--signal-info);
+  background-color: color-mix(in srgb, var(--communication-kind-color) 12%, var(--muted));
+}
+.communication-card[data-kind="announcement"] { --communication-kind-color: var(--article-red); }
+.communication-card[data-kind="update"] { --communication-kind-color: var(--signal-success); }
+.communication-card[data-kind="feedback"] {
+  --communication-kind-color: color-mix(in srgb, var(--article-blue) 60%, var(--article-red));
+}
+.communication-reply-card { gap: 6px; }
+.communication-card-header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.communication-card-type {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  block-size: 26px;
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--communication-kind-color) 68%, var(--foreground));
+  background-color: color-mix(in srgb, var(--communication-kind-color) 24%, var(--muted));
+}
+.communication-card-actions {
+  display: grid;
+  justify-items: end;
+  min-inline-size: 0;
+  padding-inline-end: var(--communication-card-inset);
+}
+.communication-card-actions > .staff-field { justify-self: stretch; }
+.communication-card-actions .communication-thread-actions { justify-content: flex-end; }
+.communication-card-actions:has(+ .communication-reply-card) {
+  position: relative;
+  padding-inline-start: calc(var(--communication-card-inset) + 32px);
+}
+.communication-card-actions:has(+ .communication-reply-card)::before {
+  content: '';
+  position: absolute;
+  inset-block: calc(-1 * var(--communication-card-gap));
+  inset-inline-start: calc(var(--communication-card-inset) + 16px);
+  inline-size: 1px;
+  background: var(--border-default);
+}
+.communication-status {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--communication-action-size);
+  block-size: 20px;
+  margin-inline-start: auto;
+  color: var(--signal-warning);
+}
+.communication-status[data-resolved="true"] { color: var(--signal-success); }
+.communication-status::before {
+  content: '';
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.communication-card-header .communication-card-title {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.communication-link { color: var(--accent); }
+
+.communication-body { margin: 0; }
+
+.staff-workspace .communication-ghost.workspace-action.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  inline-size: var(--communication-action-size);
+  min-inline-size: var(--communication-action-size);
+  block-size: var(--communication-action-size);
+  min-block-size: var(--communication-action-size);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  box-shadow: none;
+  font-size: 12px;
+}
+.staff-workspace .communication-ghost.workspace-action.btn:is(:hover, :active, :focus-visible):not(:disabled) {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+}
+.communication-ghost svg { inline-size: 16px; block-size: 16px; }
+.staff-workspace .communication-reply-count.workspace-action.btn {
+  inline-size: auto;
+  padding-inline: 4px;
+}
+
+.communication-thread {
+  display: grid;
+  gap: var(--communication-card-gap);
+  inline-size: 100%;
+  min-inline-size: min(280px, 100%);
+  padding-block-start: 4px;
+}
+.communication-post-detail h2 { margin: 0; }
+.communication-link { overflow-wrap: anywhere; }
+.communication-reply > div { min-inline-size: 0; }
+.communication-composer {
+  --communication-compose-tool-size: 42px;
+  --communication-compose-gap: 5px;
+  padding-block: 10px;
+  max-block-size: min(48dvh, 380px);
+  overflow: auto;
+}
+.staff-workspace .communication-composer .staff-form { gap: 6px; }
+
+.communication-pinned-bar {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  align-items: center;
+  background: var(--muted);
+  border-radius: 7px;
+}
+.communication-pinned {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  color: var(--foreground);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.communication-pinned > svg { flex: none; color: var(--article-red); }
+.communication-pinned strong { flex: none; }
+.communication-pinned span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.communication-pinned:is(:hover, :focus-visible) strong { color: var(--accent); }
+.communication-pinned-controls { display: flex; align-items: center; flex: none; }
+.communication-pinned-position { font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.communication-reveal { inline-size: 100%; min-inline-size: 0; }
+.communication-reveal[data-open="false"] { margin-block-end: -5px; }
+
+.workspace-communication-native {
+  block-size: 100dvh;
+  color: var(--foreground);
+  background: var(--background);
+  overflow: hidden;
+}
+.workspace-communication-native .communication-native-main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  block-size: 100%;
+  min-inline-size: 0;
+}
+.workspace-communication-native .staff-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 56px;
+  padding: 8px clamp(16px, 4vw, 40px);
+  margin: 0;
+  gap: 12px;
+  background: var(--card);
+  border-block-end: 1px solid var(--border-default);
+}
+.workspace-communication-native .staff-page-heading h1 { margin: 0; font-size: 18px; }
+.workspace-communication-native .staff-page-heading .workspace-action {
+  min-block-size: 32px;
+  padding-block: 4px;
+  font-size: 13px;
+}
+.workspace-communication-native .workspace-communication {
+  block-size: 100%;
+  min-block-size: 0;
+  max-inline-size: none;
+}
+.workspace-communication-native .communication-toolbar,
+.workspace-communication-native .communication-scroller,
+.workspace-communication-native .communication-composer {
+  padding-inline: max(18px, calc((100% - 840px) / 2));
+}
+.workspace-communication-native .communication-toolbar { padding-block: 6px; }
+
+@media (max-width: 620px) {
+  .communication-message-content { inline-size: calc(100% - 42px); }
+}
+
+.communication-entry { min-inline-size: 0; }
+.communication-time-group {
+  display: block;
+  text-align: center;
+  margin-block: 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.communication-author {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.communication-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: var(--communication-message-action-height);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-communication { --communication-message-action-height: 24px; }
+  .staff-workspace :is(.communication-thread-actions, .communication-message-actions) .communication-ghost.workspace-action.btn {
+    block-size: var(--communication-message-action-height);
+    min-block-size: var(--communication-message-action-height);
+  }
+
+  :is(.communication-card-stack, .communication-thread):not(:hover, :has(:focus-visible)) > .communication-card-actions > .communication-thread-actions,
+  .communication-message-content:not(:hover, :has(:focus-visible)) > .communication-message-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.communication-compose-context {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-inline-size: 0;
+  padding-inline: 10px 4px;
+  border-inline-start: 1px solid var(--accent);
+}
+
+.communication-compose-context strong { font-size: 13px; }
+.communication-composer[data-reply="true"] :is(.communication-reply-context, .communication-input-row) {
+  margin-inline-start: calc(var(--communication-compose-tool-size) + var(--communication-compose-gap));
+}
+.communication-reply-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.communication-reply-summary :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-reply-summary strong { flex: none; max-inline-size: 45%; }
+.communication-reply-summary span { color: var(--muted-foreground); font-size: 13px; }
+.communication-cancel-reply { flex: none; }
+
+.chat-compose-row.communication-input-row { column-gap: var(--communication-compose-gap); }
+.communication-input-row > :not(.communication-draft) { flex-shrink: 0; }
+.chat-compose-input.communication-draft {
+  border: 1px solid var(--border-default);
+  field-sizing: content;
+  resize: none;
+}
+.workspace-communication-native .chat-compose-input.communication-draft { background: var(--background); }
+.communication-template-trigger {
+  display: grid;
+  place-items: center;
+  inline-size: var(--communication-compose-tool-size);
+  block-size: var(--communication-compose-tool-size);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.communication-template-trigger:is(:hover, :focus-visible) { color: var(--accent); }
+.communication-template-option { display: flex; align-items: center; gap: 8px; }

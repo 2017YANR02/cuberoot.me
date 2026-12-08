@@ -24,19 +24,25 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   const capture = new ReviewCubeCapture({ model: 'gan', name: 'Test cube' }, '333');
   capture.move("U'", 500, smartCubeTargetFacelets('F')!);
   capture.move("F'", 1500, SOLVED_SMART_CUBE_FACELETS);
+  const solveOpening = vi.fn(async () => 'F U');
+  const reserve = vi.fn(async () => new Response(JSON.stringify({ id: 'v_123456789abc' }), { status: 201 }));
+  const copyLink = vi.fn(async () => {});
+  const upload = vi.fn(async () => 204);
+  const poster = source === 'Record' ? 'data:image/jpeg;base64,Zmlyc3Q=' : undefined;
   const processing: NativeReviewProcessing = {
     pick: vi.fn<NativeReviewProcessing['pick']>(async (_session, entry, _formats, labels, selection) => {
       expect(entry).toBe('camera');
       expect(labels?.library).toBe('Choose video');
       const enabled = source === 'Record';
       selection?.remember(enabled);
-      return { recordingStartedAt: enabled ? performance.timeOrigin : undefined, source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
-    thumbnails: vi.fn(async () => []), reconstruct, release: vi.fn(async () => {}),
+      return { poster, stopAnchor: enabled ? { x: .9, y: .5 } : undefined, recordingStartedAt: enabled ? performance.timeOrigin : undefined, source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
+    thumbnails: vi.fn(async () => []), uploadMovie: upload, reconstruct, release: vi.fn(async () => {}),
   };
   const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
   const open = (key: number) => act(async () => root.render(createElement(InstalledTimerVideoReview, {
-      key, language: 'en', origin: 'https://cuberoot.me', scramble: 'F U', appearance: null,
-      cubeComparison: { capture, render: solve => solve.moves?.map(move => move.m).join(' ') },
+      shareTransport: { origin: 'https://cuberoot.me', apiUrl: path => 'https://api.cuberoot.me' + path, fetcher: reserve, token: () => 'test-token', copy: copyLink },
+      key, language: 'en', origin: 'https://cuberoot.me', scramble: "L L' F U", appearance: null,
+      cubeComparison: { capture, solveOpening, render: solve => [solve.scramble, solve.moves?.map(move => move.m).join(' ')].join(' | ') },
       onClose() {}, onDismissChange() {}, processing,
     })));
   try {
@@ -45,6 +51,12 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 10)); });
     expect(processing.pick).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.timer-video-source-actions')).toBeNull();
+    expect(document.querySelector('video')?.getAttribute('poster')).toBe(poster ?? null);
+    const slot = button('Reconstruct').closest<HTMLElement>('.review-stop-slot');
+    if (source === 'Record') {
+      expect(slot?.style.getPropertyValue('--review-stop-y')).toBe('0.5');
+      expect(button('Reconstruct').classList.contains('primary-action')).toBe(true);
+    } else expect(slot).toBeNull();
     const session = vi.mocked(processing.pick).mock.calls[0][0];
     expect(document.querySelector('.review-workspace-overlay [data-timer-trimming]')).not.toBeNull();
     expect(document.querySelector('input[type=number]')).toBeNull();
@@ -52,32 +64,46 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     const start = document.querySelector('[role=slider][aria-label="Start"]')!;
     await act(async () => { start.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
     await act(async () => button('Reconstruct').click());
-    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: 1 / 30, end: 4.7, crop: undefined, scramble: source === 'Record' ? 'F U' : '', language: 'en' }, expect.any(Function), expect.any(Function));
-    const bar = document.querySelector<HTMLProgressElement>('.local-review-progress progress')!;
-    const number = document.querySelector('.local-review-progress strong')!;
+    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: 1 / 30, end: 4.7, crop: undefined, scramble: source === 'Record' ? "L L' F U" : '', language: 'en' }, expect.any(Function), expect.any(Function));
+    expect(document.querySelector('video')?.hasAttribute('poster')).toBe(false);
+    const ring = document.querySelector('.review-result-running [role=progressbar]')!;
+    const percent = () => Number(ring.getAttribute('aria-valuenow'));
+    expect(ring.querySelector('.video-analysis-runner img')).not.toBeNull();
+    expect(document.querySelector('.review-result-running progress')).toBeNull();
     const advance = async (ms: number) => { await act(async () => vi.advanceTimersByTime(ms)); };
-    expect(bar.value).toBe(0);
+    expect(percent()).toBe(0);
     await advance(2000);
-    expect(bar.value).toBeGreaterThan(0);
-    expect(bar.value).toBeLessThan(60);
-    const before = bar.value;
+    expect(percent()).toBeGreaterThan(0);
+    expect(percent()).toBeLessThan(60);
+    const before = percent();
     const report = reconstruct.mock.calls[0][1];
     report(.94);
-    expect(bar.value).toBe(before);
+    expect(percent()).toBe(before);
     await advance(50);
-    expect(bar.value - before).toBeCloseTo(1);
+    expect(percent() - before).toBeCloseTo(1);
     report(.60);
     await advance(5000);
-    expect(bar.value).toBeGreaterThan(before + 1);
-    expect(number.textContent).toBe(bar.value.toFixed(1) + '%');
+    expect(percent()).toBeGreaterThan(before + 1);
+    expect(ring.textContent).toBe('');
     report(1);
     await advance(60000);
-    expect(bar.value).toBeLessThan(100);
+    expect(percent()).toBeLessThan(100);
     await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
-    expect(document.querySelector('.local-review-progress')).toBeNull();
+    expect(document.querySelector('.review-result-running')).toBeNull();
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
+    expect(upload).not.toHaveBeenCalled();
+    await act(async () => button('Share review and original video').click());
+    expect(upload).toHaveBeenCalledWith(session, 'clip', 'https://api.cuberoot.me/v1/timer/video-shares/v_123456789abc/movie', 'test-token');
+    expect(copyLink).toHaveBeenCalledWith('https://cuberoot.me/timer?video=v_123456789abc');
+    await act(async () => button('Share review and original video').click());
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledTimes(1);
     const bluetooth = document.querySelector('[aria-label="Smart cube reconstruction"]');
-    if (source === 'Record') expect(bluetooth?.textContent).toContain("U' F'");
+    if (source === 'Record') {
+      expect(solveOpening).toHaveBeenCalled();
+      expect(bluetooth?.textContent).toContain("F U | U' F'");
+      expect(bluetooth?.textContent).not.toContain("L L'");
+    }
     else expect(bluetooth).toBeNull();
     const video = document.querySelector('video')!;
     await act(async () => { video.currentTime = 1.6; video.dispatchEvent(new Event('timeupdate')); });

@@ -76,7 +76,7 @@ describe('shared random-difficulty timer UI', () => {
     const white = [...document.querySelectorAll<HTMLButtonElement>('.subset-swatch')]
       .find(button => button.getAttribute('aria-label') === 'White')!;
     await act(async () => white.click());
-    await choose('Standard', 'XCross');
+    await choose('Standard', 'XC');
     expect(document.querySelector('select[aria-label="F2L slot"]')).not.toBeNull();
     expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffColors).toBe('BGORWY');
     await apply();
@@ -142,11 +142,11 @@ describe('shared random-difficulty timer UI', () => {
     await act(async () => root.render(createElement(ConfigHarness)));
     const before = host.querySelector('output')!.textContent;
     await open();
-    await choose('Standard', 'XCross');
+    await choose('Standard', 'XC');
     await act(async () => document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(host.querySelector('output')!.textContent).toBe(before);
     await open();
-    expect(document.querySelector('.pp-trigger')?.textContent).toBe('Cross');
+    expect(document.querySelector('.pp-trigger')?.textContent).toBe('C');
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions button')!.click());
     expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffOn).toBe(false);
   });

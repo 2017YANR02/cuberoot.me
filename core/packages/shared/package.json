@@ -57,6 +57,7 @@
       "./timer/replay-decode": "runtime-neutral",
       "./timer/replay-input": "runtime-neutral",
       "./timer/replay-verified": "runtime-neutral",
+      "./timer/video-share": "runtime-neutral",
       "./timer/replay-client": "runtime-neutral",
       "./timer/live-share": "runtime-neutral",
       "./timer/import-timer": "runtime-neutral",
@@ -487,6 +488,10 @@
     "./timer/replay-verified": {
       "node": "./dist/timer/replay-verified.js",
       "default": "./src/timer/replay-verified.ts"
+    },
+    "./timer/video-share": {
+      "node": "./dist/timer/video-share.js",
+      "default": "./src/timer/video-share.ts"
     },
     "./timer/replay-client": {
       "node": "./dist/timer/replay-client.js",

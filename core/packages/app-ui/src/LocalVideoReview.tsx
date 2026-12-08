@@ -1,29 +1,33 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Replace, RotateCcw } from 'lucide-react';
 import { TimerRoomDialog } from '@cuberoot/timer-ui';
 import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
 import { measuredCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
-import { InstalledReviewResult } from './InstalledReviewResult';
+import { compactVideoScramble } from '@cuberoot/timer-ui/video/solve-notation';
+import { ReviewResultView } from '@cuberoot/timer-ui/video/result';
+import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/video/share';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
-import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, SolveRange, useReviewScramblePreference,
+import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { LocalReviewProgress } from './LocalReviewProgress';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
 import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
 import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
-import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
+import { packWireframe, strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
 import { cameraFormatLabels, recordingPresets } from '@cuberoot/timer-ui/video/recording-formats';
 import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
 
 import { ReviewCubeResult, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
-export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, onSave, onClose, onDismissChange }: {
+export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange }: {
   language: 'en' | 'zh'; scramble: string; origin: string; processing: NativeReviewProcessing;
+  shareTransport?: VideoShareTransport;
   cubeComparison?: ReviewCubeComparison;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onClose(): void; onDismissChange(dismiss: (() => boolean) | null): void;
+  onDialogVisibilityChange?(visible: boolean): void;
 }) {
   const t = useCallback((zh: string, en: string) => language === 'zh' ? zh : en, [language]);
   const [session] = useState(() => crypto.randomUUID());
@@ -41,6 +45,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [picking, setPicking] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [error, setError] = useState('');
+  const dialogVisible = Boolean(clip || error);
+  useLayoutEffect(() => {
+    if (!dialogVisible || !onDialogVisibilityChange) return;
+    onDialogVisibilityChange(true);
+    return () => onDialogVisibilityChange(false);
+  }, [dialogVisible, onDialogVisibilityChange]);
   const reportedProgress = useRef(0);
   const previewRows = useRef<ReviewPreview['frames']>([]);
   const liveCube = useRef<ReturnType<typeof measuredCubeSampler> | null>(null);
@@ -48,6 +58,17 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [cubeView, setCubeView] = useState(identity);
   const [fittedThrough, setFittedThrough] = useState<number>();
   const [result, setResult] = useState<ReviewResult>();
+  const opening = result?.notation?.inferred && result.notation.analysis.solved ? result.scramble : undefined;
+  const [compact, setCompact] = useState<{opening: string; scramble: string}>();
+  useEffect(() => {
+    if (!opening) return;
+    let active = true;
+    void compactVideoScramble(opening).then(scramble => {
+      if (active) setCompact({opening, scramble});
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [opening]);
+  const inferredScramble = compact && compact.opening === opening ? compact.scramble : opening;
   const player = useRef<HTMLVideoElement>(null);
   const readMovieTime = useCallback(() => player.current?.currentTime ?? 0, []);
   const [playing, setPlaying] = useState(false);
@@ -176,7 +197,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
 
   const split = phase !== 'trim';
   const title = t('视频复盘', 'Video review');
-  const movie = clip && <TimerMoviePlayer key={clip.id} controlsOnDemand completed={phase === 'result'} url={clip.url} label={t('复盘视频', 'Review video')} playerRef={player}
+  const movie = clip && <TimerMoviePlayer key={clip.id} controlsOnDemand completed={phase === 'result'} url={clip.url} poster={split ? undefined : clip.poster} label={t('复盘视频', 'Review video')} playerRef={player}
     drawWireframe={split ? (ctx, timestamp) => {
       const rows = phase === 'processing' ? previewRows.current : result?.wireframes;
       if (!rows?.length) return;
@@ -206,30 +227,35 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     <ReviewSourceAction kind="library" busy={picking} onClick={() => void pick('library')} t={t} /></>;
   const replaceVideo = <button type="button" className="btn-secondary timer-video-source-action" disabled={picking}
     onClick={() => void pick('library')}><Replace size={18} aria-hidden /><span>{t('更换', 'Replace')}</span></button>;
-  if (!clip && !error) return null;
+  const stopY = clip?.source === 'camera' && phase === 'trim' ? clip.stopAnchor?.y : undefined;
+  const aligned = stopY !== undefined && stopY > 0 && stopY < 1;
+  const stopStyle = aligned ? { '--review-stop-y': stopY } as CSSProperties : undefined;
+  if (!dialogVisible) return null;
   return <TimerRoomDialog glassOptics="frosted" title={title} language={language} onClose={onClose} canClose={canClose}
     overlayClassName={clip ? 'review-workspace-overlay' : undefined}
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>
     {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
-    <div className="timer-video-review" data-source={clip ? 'detector' : undefined}>
+    <div className="timer-video-review" style={stopStyle} data-source={clip ? 'detector' : undefined}>
       {cubeComparison && !clip && <p role="status">{t('同步记录智能魔方', 'Recording turns from')} · {cubeComparison.capture.device.name}</p>}
       {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
-          {split ? <ReviewResultPanels movie={movie}>
-            {result ? <InstalledReviewResult actions={<>{replaceVideo}
+          {split ? <ReviewResultPanels movie={movie} frameProgress={phase === 'processing' &&
+            <LocalReviewProgress label={t('生成复盘...', 'Generating reconstruction...')}
+              reported={reportedProgress} duration={range.end - range.start} />}
+            movieAspect={clip.width / clip.height}>
+            {result ? <ReviewResultView shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
+              key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}
+              snapshot={() => ({ ...snapshot(), ...range, wireframes: result.width && result.height
+                ? result.wireframes?.map(row => packWireframe(row, result.width!, result.height!, crop)) : undefined })} upload={(url, token) => processing.uploadMovie!(session, clip.id, url, token)} />)}
+              inferredScramble={inferredScramble} actions={<>{replaceVideo}
               <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
                 <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
               </button></>} engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}
-              onSeek={ms => seek(range.start + ms / 1000)} /> : <>
-              <ReviewCubeOrbit live engine={cubeEngine} onEngineChange={setCubeEngine} t={t}
+              onSeek={ms => seek(range.start + ms / 1000)} /> : <ReviewCubeOrbit live engine={cubeEngine} onEngineChange={setCubeEngine} t={t}
                 clockFps={1000} sourceTimestamp={position} pose={liveCube.current?.sample(position * 1000)}
                 reviewPlayback={{ playing, readTime: readMovieTime }} sample={liveCube.current?.sample}
-                orientation={cubeView} setOrientation={setCubeView} openingView={identity} />
-              <aside className="video-recon-result-notation">
-                <LocalReviewProgress label={t('生成复盘...', 'Generating reconstruction...')}
-                  reported={reportedProgress} duration={range.end - range.start} />
-              </aside></>}
+                orientation={cubeView} setOrientation={setCubeView} openingView={identity} />}
           </ReviewResultPanels>
           : <section className="video-recon-source-panel" data-timer-trimming="">
               <div className="video-recon-player-frame local-review-frame" style={{ '--frame-aspect': frameAspect } as CSSProperties}>
@@ -250,7 +276,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
                     crop: cropping ? t('退出裁切', 'Exit Crop') : t('裁切', 'Crop'), reset: t('重置裁切', 'Reset crop') }} />
                 {replaceVideo}
               </div>
-              <SolveRange t={t} onBegin={() => void reconstruct()} startButtonClassName="primary-action" view={{ solveStart: range.start, solveEnd: range.end, position, duration: clip.duration, sourceFps: clip.fps,
+              <SolveRange t={t} onBegin={aligned ? undefined : () => void reconstruct()} startButtonClassName="primary-action" view={{ solveStart: range.start, solveEnd: range.end, position, duration: clip.duration, sourceFps: clip.fps,
                 thumbnails: images, cropPreview: cropping, initialScramble: useSelectedScramble ? selectedScramble : '', status: picking ? 'loading' : 'ready' }}
                 showScramble={false} timerScramble={clip.source === 'library' ? selectedScramble : undefined}
                 workspace={{ previewSelection: seek, changeTrim(edge, value) {
@@ -261,10 +287,13 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
         </section>}
       {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt !== undefined && (split || error) &&
         <ReviewCubeResult comparison={cubeComparison} start={clip.recordingStartedAt + range.start * 1000}
-          end={clip.recordingStartedAt + range.end * 1000} scramble={selectedScramble} t={t} />}
+          end={clip.recordingStartedAt + range.end * 1000} scramble={selectedScramble} inferredScramble={inferredScramble} t={t} />}
       {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt === undefined &&
         <p role="status">{t('相机未提供录像起点，无法对齐蓝牙动作。', 'This camera did not provide a recording start time to align Bluetooth turns.')}</p>}
       {error && <p className="video-recon-error" role="alert">{error}</p>}
     </div>
+    {aligned && <div className="review-stop-slot" style={stopStyle}>
+      <ReviewStartButton onBegin={() => void reconstruct()} disabled={picking || cropping} t={t} className="primary-action" />
+    </div>}
   </TimerRoomDialog>;
 }

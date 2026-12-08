@@ -5,9 +5,11 @@ import type { StackmatMicSource } from '@cuberoot/shared/timer/external/stackmat
 // Real App, timer/controller, repository and reconstruction UI. Only IndexedDB
 // IO, host radio and WebGL are replaced; this is not a physical GAN acceptance.
 import { activeTimerSolves, createTimerStoreData, type TimerPhase, type TimerStoreData } from '@cuberoot/shared/timer';
+import { buildReconText } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { cubeMove, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
 import { setHostViewportLayout, TIMER_WIDE_QUERY } from '@cuberoot/timer-ui';
+import { reconstructionAnalyzer } from '@cuberoot/timer-ui/reconstruct-analysis';
 import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -168,6 +170,60 @@ describe('installed App GAN lifecycle integration', () => {
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
   });
 
+  it('keeps the timer and native navigation layout through camera cancellation and video review', async () => {
+    const renders = vi.fn<NonNullable<InstalledAppHost['primaryNavigation']>['render']>(async () => true);
+    const nativeHost: InstalledAppHost = {
+      ...host,
+      primaryNavigation: { render: renders, addSelectListener: async () => ({ remove: async () => {} }) },
+    };
+    const pendingPicks: ((movie?: Awaited<ReturnType<NonNullable<InstalledAppHost['videoReviewProcessing']>['pick']>>) => void)[] = [];
+    nativeHost.videoReviewProcessing = {
+      pick: () => new Promise(resolve => pendingPicks.push(resolve)),
+      thumbnails: async () => [],
+      reconstruct: async () => { throw new Error('No reconstruction expected'); },
+      release: async () => {},
+    };
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.primary-nav')) return new DOMRect(107, 700, 176, 56);
+      if (this.matches('.tools-search-toggle')) return new DOMRect(291, 700, 56, 56);
+      if (this.matches('.app-shell')) return new DOMRect(0, 0, 390, 768);
+      return measure.call(this);
+    });
+    await act(async () => root.render(<App host={nativeHost} />));
+    const shell = container.querySelector('.app-shell')!;
+    const nav = shell.querySelector('nav.primary-nav')!;
+    const timer = shell.querySelector('.timing-surface')!;
+    const camera = shell.querySelector<HTMLButtonElement>('button[aria-label="Video review"]')!;
+    const frame = renders.mock.lastCall?.[0]?.frame;
+    expect(frame).toBeDefined();
+    renders.mockClear();
+
+    const expectLayout = (presentation: 'inactive' | 'covered' | undefined) => {
+      expect(shell.hasAttribute('data-navigation-layout')).toBe(true);
+      expect(shell.hasAttribute('data-navigation-covered')).toBe(presentation === 'covered');
+      expect(shell.querySelector('nav.primary-nav')).toBe(nav);
+      expect(shell.querySelector('.timing-surface')).toBe(timer);
+      expect(renders.mock.lastCall?.[0]).toMatchObject({ frame, presentation });
+    };
+
+    await act(async () => camera.click());
+    await settle();
+    expectLayout('inactive');
+    await act(async () => pendingPicks[0]());
+    expectLayout(undefined);
+
+    await act(async () => camera.click());
+    await settle();
+    expectLayout('inactive');
+    await act(async () => pendingPicks[1]({ id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4, fps: 30, width: 640, height: 360 }));
+    expect(document.querySelector('.installed-video-review')).not.toBeNull();
+    expectLayout('covered');
+    await act(async () => backListener?.());
+    expectLayout(undefined);
+    expect(renders.mock.calls.some(([state]) => state === null)).toBe(false);
+  });
+
   it.each([false, true])('stops from the visible button and saves one DNF (disconnected: %s)', async (disconnected) => {
     const stopButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')]
       .find(button => button.getAttribute('aria-label') === 'Stop (DNF)');
@@ -242,7 +298,7 @@ describe('installed App GAN lifecycle integration', () => {
     await select('Tools');
     expect(container.querySelector('iframe')).toBe(frame);
     const loading = container.querySelector('.web-surface [role="status"]')!;
-    expect(loading.querySelector('.loading-brand-colours')).not.toBeNull();
+    expect(loading.querySelector('.installed-page-skeleton')).not.toBeNull();
     expect(loading.querySelector('p')).toBeNull();
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
@@ -295,7 +351,6 @@ describe('installed App GAN lifecycle integration', () => {
     };
     await act(async () => root.render(<App host={accountHost} />));
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
-    await act(async () => container.querySelector<HTMLButtonElement>('.installed-account-login')!.click());
     const form = container.querySelector('.installed-account-signin')!;
     expect(form).not.toBeNull();
     expect(form.querySelector('input')).not.toBeNull();
@@ -304,7 +359,7 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => root.render(<App host={accountHost} />));
 
     expect(container.querySelector('.installed-account-signin')).toBe(form);
-    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('.web-surface--account iframe')).toBeNull();
     expect(container.textContent).toContain('Account sign-in is temporarily unavailable. Try again.');
   });
 
@@ -355,7 +410,7 @@ describe('installed App GAN lifecycle integration', () => {
 
     const retryPost = vi.spyOn(retriedFrame.contentWindow!, 'postMessage');
     const retrySource = retriedFrame.contentWindow;
-    const loadingMark = retriedFrame.closest('section')?.querySelector('.loading-brand-mark');
+    const loadingSkeleton = retriedFrame.closest('section')?.querySelector('.installed-page-skeleton');
     const documentStarted = (accountDocumentId: string) => send({
       type: 'cuberoot:mobile:embedded-top-ready', surface: 'account', accountDocumentId,
     }, retrySource);
@@ -382,8 +437,8 @@ describe('installed App GAN lifecycle integration', () => {
       expect(retriedFrame.getAttribute('aria-hidden')).toBe('true');
       await documentStarted(stableDocument);
     }
-    expect(loadingMark).toBeTruthy();
-    expect(retriedFrame.closest('section')?.querySelector('.loading-brand-mark')).toBe(loadingMark);
+    expect(loadingSkeleton).toBeTruthy();
+    expect(retriedFrame.closest('section')?.querySelector('.installed-page-skeleton')).toBe(loadingSkeleton);
     await contentReady(stableDocument);
     expect(retriedFrame.getAttribute('aria-hidden')).toBe('false');
 
@@ -418,10 +473,40 @@ describe('installed App GAN lifecycle integration', () => {
     expect(retriedFrame.closest('section')?.hidden).toBe(true);
   });
 
-  it.each(['account button', 'system notification'])('opens the complete inbox with the native session via %s', async entry => {
+  it('opens device competition announcements from the signed-out account home', async () => {
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+    const openAnnouncements = async () => {
+      const entry = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
+        .find(button => button.textContent?.trim() === 'Competition announcements')!;
+      await act(async () => entry.click());
+    };
+    const notificationSwitch = () => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Receive system notifications"]')!;
+    await openAnnouncements();
+    expect(container.querySelector('.installed-account h1')?.textContent).toBe('Competition announcements');
+    expect(container.querySelector('.web-surface--account iframe')).toBeNull();
+    expect(notificationSwitch().getAttribute('aria-checked')).toBe('true');
+    await act(async () => notificationSwitch().click());
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Back to My account"]')!.click());
+    await openAnnouncements();
+    expect(notificationSwitch().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it.each([
+    { label: 'Notifications', route: '/en/notifications' },
+    { label: 'System notification', route: '/en/notifications' },
+    { label: 'Competition announcements', route: '/en/notifications?settings=competition' },
+    { label: 'My space', route: '/en/account', preview: true },
+    { label: 'Account & security', route: '/en/account?view=signin', preview: true },
+    { label: 'Subscribe to Pro', route: '/en/membership', preview: true },
+    { label: 'Notifications', route: '/en/notifications', preview: true },
+    { label: 'Competition announcements', route: '/en/notifications?settings=competition', preview: true },
+  ])('opens $label with the native session ($route, preview: $preview)', async ({ label, route, preview }) => {
     const issueWebSessionTicket = vi.fn(async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }));
     let tap: Parameters<NonNullable<InstalledAppHost['addNotificationOpenListener']>>[0] | undefined;
+    const siteOrigin = 'https://cuberoot.me';
+    const accountOrigin = preview ? 'http://127.0.0.1:3000' : siteOrigin;
     const accountHost: InstalledAppHost = { ...host, getNetworkStatus: async () => true,
+      accountPreviewOrigin: preview ? accountOrigin : undefined,
       addNotificationOpenListener: async listener => { tap = listener; return { remove: async () => {} }; },
       useAuth: () => ({ ...host.useAuth('en'), issueWebSessionTicket,
         session: { token: 'test-session', user: {
@@ -430,24 +515,31 @@ describe('installed App GAN lifecycle integration', () => {
       }),
     };
     await act(async () => root.render(<App host={accountHost} />));
-    if (entry === 'account button') {
+    if (label !== 'System notification') {
       await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
-      const inbox = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-        .find(button => button.textContent?.trim() === 'Notifications')!;
-      await act(async () => inbox.click());
+      const button = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action, .installed-account-membership')]
+        .find(button => button.textContent?.trim() === label)!;
+      await act(async () => button.click());
+      expect(container.querySelector('.installed-account-detail-header strong')?.textContent).toBe(label);
     } else {
       await act(async () => tap!({ kind: 'inbox', link: '/notifications', notificationId: '42', recipientUid: '7' }));
     }
     const frame = container.querySelector<HTMLIFrameElement>('.web-surface--account iframe')!;
-    expect(new URL(frame.src).pathname).toBe('/en/notifications');
+    expect(frame.src).toBe(accountOrigin + route);
     expect(frame.getAttribute('aria-hidden')).toBe('true');
     const post = vi.spyOn(frame.contentWindow!, 'postMessage');
-    const send = (data: object) => act(async () => window.dispatchEvent(new MessageEvent('message', {
-      origin: 'https://cuberoot.me', source: frame.contentWindow, data,
+    const send = (data: object, origin = accountOrigin) => act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin, source: frame.contentWindow, data,
     })));
-    await send({ type: 'cuberoot:mobile:navigation', surface: 'account', href: frame.src, depth: 0 });
-    const handoff = post.mock.calls.find(([data]) => data.type === 'cuberoot:mobile:web-session')?.[0];
+    const navigation = { type: 'cuberoot:mobile:navigation', surface: 'account', href: frame.src, depth: 0 };
+    if (preview) {
+      await send(navigation, siteOrigin);
+      expect(post.mock.calls.some(([data]) => data.type === 'cuberoot:mobile:web-session')).toBe(false);
+    }
+    await send(navigation);
+    const [handoff, targetOrigin] = post.mock.calls.find(([data]) => data.type === 'cuberoot:mobile:web-session') ?? [];
     expect(handoff?.requestId).toBeDefined();
+    expect(targetOrigin).toBe(accountOrigin);
     await send({ type: 'cuberoot:mobile:web-session-result', surface: 'account', requestId: handoff.requestId, ok: true, keepsDocument: true });
     expect(frame.getAttribute('aria-hidden')).not.toBe('true');
     expect(issueWebSessionTicket).toHaveBeenCalledOnce();
@@ -468,7 +560,7 @@ describe('installed App GAN lifecycle integration', () => {
     const frame = container.querySelector<HTMLIFrameElement>('.web-surface--account iframe')!;
     const source = frame.contentWindow!;
     const post = vi.spyOn(source, 'postMessage');
-    const logo = frame.closest('section')?.querySelector('.loading-brand-mark');
+    const skeleton = frame.closest('section')?.querySelector('.installed-page-skeleton');
     const send = (data: object) => act(async () => window.dispatchEvent(new MessageEvent('message', {
       origin: 'https://cuberoot.me', source, data,
     })));
@@ -483,7 +575,7 @@ describe('installed App GAN lifecycle integration', () => {
     await send({ type: 'cuberoot:mobile:web-session-result', surface: 'account', requestId: handoff.requestId, ok: true });
     await documentStarted(settledDocument);
     expect(frame.getAttribute('aria-hidden')).toBe('true');
-    expect(frame.closest('section')?.querySelector('.loading-brand-mark')).toBe(logo);
+    expect(frame.closest('section')?.querySelector('.installed-page-skeleton')).toBe(skeleton);
 
     const content = { type: 'cuberoot:mobile:embedded-account-content-ready', documentId: settledDocument };
     await send({ ...content, page: 'profile', href: 'https://cuberoot.me/en/account' });
@@ -1021,6 +1113,14 @@ describe('installed App GAN lifecycle integration', () => {
   });
 
   it.each([false, true])('routes the live cube, saved recap and full report (wide=%s)', async (wide) => {
+    // JSDOM has no Worker. Compute the real notation on the test thread.
+    vi.spyOn(reconstructionAnalyzer, 'subscribe').mockImplementation((input, publish) => {
+      let active = true;
+      void buildReconText(input.text).then(text => {
+        if (active) publish({ text, reference: null, slotReference: null, status: 'complete' });
+      });
+      return () => { active = false; };
+    });
     await act(async () => { wideViewport = wide; mediaListeners.forEach(fn => fn()); });
     expect(container.querySelector('[aria-label="Live 3D smart-cube state"]')).not.toBeNull();
     await act(async () => move('R', 1_000));
@@ -1079,6 +1179,10 @@ describe('installed App GAN lifecycle integration', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     await vi.waitFor(() => expect(document.body.textContent).toContain('Move stream (3)'), { timeout: 15_000 });
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('#1');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(document.querySelector('[role="dialog"] .sml-diagram svg')).not.toBeNull();
+    }, { timeout: 5_000 });
     if (wide) {
       await act(async () => document.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.close"]')!.click());
     } else {

@@ -226,7 +226,12 @@ const fillCourseField = async (name: string, value: string) => act(async () => {
   input!.dispatchEvent(new Event('input', { bubbles: true }));
 });
 const advanceCourse = async () => act(async () => host.querySelector('form.platform-course-wizard')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-const advanceApplication = async () => act(async () => host.querySelector('form.platform-admission-wizard, .platform-admission-homepage-step form.directory-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+const advanceApplication = async () => act(async () => {
+  const form = host.querySelector('form.platform-admission-wizard, .platform-admission-homepage-step form.directory-form')!;
+  const canvasNext = form.querySelector<HTMLButtonElement>('.platform-admission-profile-actions button.platform-button-primary[type="button"]');
+  if (canvasNext) canvasNext.click();
+  else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+});
 const currentCourseStep = () => host.querySelector('.platform-wizard-progress [aria-current="step"]')?.getAttribute('aria-label');
 
 it('combines real catalog facets with the masthead and applies or resets them together', async () => {
@@ -821,7 +826,7 @@ it('keeps four application steps private until one final submission and preserve
   expect(currentCourseStep()).toBe('公开主页');
   await act(async () => host.querySelector<HTMLButtonElement>('#about .teacher-bento-hit')!.click());
   await fillCourseField('教学简介','欢迎学习三阶魔方');
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.studio-tool-row button[role=radio]')].find(button => button.textContent === 'EN')!.click());
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.profile-builder-heading button[role=radio]')].find(button => button.textContent === 'EN')!.click());
   await fillCourseField('教学简介','Learn the cube');
   await act(async () => host.querySelector<HTMLButtonElement>('#contact .teacher-bento-hit')!.click());
   await fillCourseField('邮箱','public@example.test');
@@ -953,7 +958,7 @@ it('shares the draft between classic and canvas editors and saves the selected p
   state.myDirectory.mockReset().mockResolvedValue([profile]);
   state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', teacherEntryId: 51 } }] });
   state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft,
-    profileLayout: { template: 'editorial', blocks: [], displayMode: draft.displayMode } }));
+    profileLayout: { template: 'bento', blocks: [], displayMode: draft.displayMode } }));
   const key = 'teacher-profile.editor-mode.u1';
   localStorage.setItem(key, 'classic');
   const switchMode = async (label: string) => act(async () => {
@@ -968,7 +973,7 @@ it('shares the draft between classic and canvas editors and saves the selected p
     expect(host.querySelector('.directory-profile-preview h2')?.textContent).toBe('跨模式草稿');
     await switchMode('画布编辑');
     expect(host.querySelector('.profile-builder-preview h1')?.textContent).toBe('跨模式草稿');
-    expect(host.querySelector('.profile-builder-preview article.teacher-profile')?.getAttribute('data-template')).toBe('editorial');
+    expect(host.querySelector('.profile-builder-preview article.teacher-profile')?.getAttribute('data-template')).toBe('bento');
     await switchMode('经典表单');
     expect(state.updateDirectory).not.toHaveBeenCalled();
     await act(async () => host.querySelector('form.directory-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
@@ -1037,8 +1042,20 @@ it('shows the actual owned teaching profile within the instructor workspace and 
   expect(host.querySelector('#contact .teacher-profile-contact-list')?.textContent).toContain('demo');
   await act(async () => host.querySelector<HTMLButtonElement>('#identity .teacher-bento-hit')!.click());
   state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft }));
-  await fillCourseField('中文名称', '更新讲师');
-  await act(async () => host.querySelector('form.directory-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  const cardName = host.querySelector<HTMLInputElement>('#identity h1 input[aria-label="中文名称"]');
+  expect(cardName).not.toBeNull();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cardName, '更新讲师');
+    cardName!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const form = host.querySelector<HTMLFormElement>('form.directory-form')!;
+  const saveButton = form.querySelector<HTMLButtonElement>('.directory-primary-button')!;
+  expect(saveButton.type).toBe('button');
+  const implicitSubmit = new Event('submit', { bubbles: true, cancelable: true });
+  await act(async () => form.dispatchEvent(implicitSubmit));
+  expect(implicitSubmit.defaultPrevented).toBe(true);
+  expect(state.updateDirectory).not.toHaveBeenCalled();
+  await act(async () => saveButton.click());
   expect(state.updateDirectory).toHaveBeenCalledWith(42, expect.objectContaining({ nameZh: '更新讲师', contacts: { wechat: 'demo' }, images: profile.images }));
   expect(state.createDirectory).not.toHaveBeenCalled();
   expect(host.textContent).toContain('个人主页已保存');

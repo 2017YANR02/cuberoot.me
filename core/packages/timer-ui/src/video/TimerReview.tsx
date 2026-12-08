@@ -118,10 +118,16 @@ export function ReviewWorkspaceLayout({ results, className, hidden, children }: 
   return <div hidden={hidden} className={results ? 'video-recon-columns video-recon-results' : className}>{children}</div>;
 }
 
-export function ReviewResultPanels({ movie, actions, children }: { movie: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function ReviewResultPanels({ movie, frameProgress, movieAspect, actions, children }: {
+  movie: ReactNode; frameProgress?: ReactNode; movieAspect?: number; actions?: ReactNode; children: ReactNode;
+}) {
   return <ReviewWorkspaceLayout results>
     <section className="video-recon-source-panel">
-      <div className="review-result-movie">{movie}</div>
+      <div className={frameProgress ? 'review-result-running' : undefined}
+        style={frameProgress && movieAspect ? { width: `min(calc(100% - 5rem), ${55 * movieAspect}vh)` } : undefined}>
+        <div className="review-result-movie">{movie}</div>
+        {frameProgress}
+      </div>
       {actions && <div className="video-recon-actions">{actions}</div>}
     </section>
     {children}
@@ -129,7 +135,7 @@ export function ReviewResultPanels({ movie, actions, children }: { movie: ReactN
 }
 
 export interface ReviewCrop { x: number; y: number; width: number; height: number }
-export interface ReviewMovie { recordingStartedAt?: number; source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
+export interface ReviewMovie { poster?: string; stopAnchor?: { x: number; y: number }; recordingStartedAt?: number; source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
 export interface ReviewResult {
   cubeReplay?: import('./captured-cube-replay').CapturedCubeReplay;
   text: string;
@@ -158,6 +164,7 @@ export interface ReviewPreview {
   complete: boolean;
 }
 export interface NativeReviewProcessing {
+  uploadMovie?(session: string, id: string, url: string, token: string): Promise<number>;
   prepare?(session: string): Promise<void>;
   pick(session: string, source: 'library' | 'camera', formats?: import('./recording-formats').RecordingPreset[], labels?: ReturnType<typeof import('./recording-formats').cameraFormatLabels>,
     selection?: { available: boolean; enabled: boolean; remember(enabled: boolean): void }): Promise<ReviewMovie | undefined>;

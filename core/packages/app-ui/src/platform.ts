@@ -113,6 +113,7 @@ type PrimaryNavigationFrame = { x: number; y: number; width: number; height: num
 
 interface PrimaryNavigationState {
   accountAvatar?: string;
+  presentation?: 'inactive' | 'covered';
   frame: PrimaryNavigationFrame;
   search?: { frame: PrimaryNavigationFrame; label: string; expanded: boolean };
   items: { id: PrimaryNavigationId; label: string; disabled: boolean }[];
@@ -128,6 +129,8 @@ export interface InstalledAppHost {
   /** Local website used by the simulator live-reload host. */
   videoReviewProcessing?: import('@cuberoot/timer-ui/video/review').NativeReviewProcessing;
   videoReviewOrigin?: string;
+  /** Loopback website origin supplied by the Mobile live preview host. */
+  accountPreviewOrigin?: string;
   addNotificationOpenListener?(listener: (value: import('@cuberoot/shared/notification-push').NotificationOpen) => void): Promise<InstalledAppListener>;
   uuRemote?: import('./uu-remote').UURemoteClient;
   watchTimer?: import('./watch-timer').WatchTimerPort;

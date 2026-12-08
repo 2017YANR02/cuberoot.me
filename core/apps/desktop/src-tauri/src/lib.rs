@@ -155,9 +155,9 @@ pub fn run() {
     let layout_script = format!(
         "(() => {{ const parentOrigins = {}; const styles = {};\n{}\n{}\n(() => {{ {} }})();\n{}\n}})();",
         serde_json::json!(parent_origins),
-        serde_json::json!(include_str!("../../../../packages/app-ui/src/embedded-layout.css")),
+        serde_json::json!(concat!(include_str!("../../../../packages/app-ui/src/embedded-layout.css"), "\n", include_str!("../../../../packages/app-ui/src/installed-page-loading.css"))),
         include_str!("../../../../packages/app-ui/src/embedded-top-row.js"),
-        include_str!("../../../../packages/app-ui/src/embedded-search-overlay.js"),
+        concat!(include_str!("../../../../packages/app-ui/src/embedded-search-overlay.js"), "\n", include_str!("../../../../packages/app-ui/src/embedded-page-preview.js")),
         include_str!("../../../../packages/app-ui/src/embedded-layout.js"),
         include_str!("tools-input.js")
     );

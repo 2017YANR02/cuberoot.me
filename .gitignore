@@ -164,6 +164,7 @@ core/packages/client/public/maplibre/
 /stats/data/
 /stats/top10_history/
 /stats/records/
+/stats/average_of/
 /stats/historical/
 /stats/sor_over_time/
 /stats/record_place_details_v1/

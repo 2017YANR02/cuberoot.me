@@ -263,7 +263,7 @@ export function ListSelect({ portal = false, popupClassName = 'wca-relation-filt
         {showArrow && <ChevronDown size={14} className="list-select-chevron" />}
       </button>
       {open && !disabled && (
-        <div ref={panelRef} className="list-select-popup" data-site-surface="popover">
+        <div ref={panelRef} className="list-select-popup" data-site-surface="popover" data-af-glass-optics="frosted">
           {menuContent}
         </div>
       )}

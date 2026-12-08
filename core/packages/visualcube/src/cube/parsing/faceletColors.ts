@@ -1,6 +1,6 @@
-import { parseColor } from './color.js'
-import { ColorAbbreviationToCode } from '../../constants.js'
-import { expandRepeats } from './repeatExpand.js'
+import { parseColor } from './color.ts'
+import { ColorAbbreviationToCode } from '../../constants.ts'
+import { expandRepeats } from './repeatExpand.ts'
 
 export function parseFaceletColors(rawValue: string): string[] {
   let colors = []

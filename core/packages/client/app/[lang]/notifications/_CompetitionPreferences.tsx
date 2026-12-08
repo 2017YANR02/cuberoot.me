@@ -12,7 +12,7 @@ import { fetchCompetitionNotifySettings, saveCompetitionNotifySettings, type Com
 import { useNotificationPreferences } from './_useNotificationPreferences';
 
 const EVENTS = new Set(RECORD_NOTIFICATION_EVENTS);
-export default function CompetitionPreferences() {
+export default function CompetitionPreferences({ showHeading = true }: { showHeading?: boolean }) {
   const t = useT();
   const isZh = useLang() === 'zh';
   const { settings, draft, error, saving, change, load } = useNotificationPreferences<CompetitionNotificationPreferences, CompetitionNotifySettings>(
@@ -22,7 +22,7 @@ export default function CompetitionPreferences() {
     60: t('提前 1 小时', '1 hour before'), 1440: t('提前 1 天', '1 day before'),
   })[minutes];
   return <section className="ntf-record-prefs">
-    <h3 className="ntf-record-title">{t('比赛通知', 'Competition notifications')}</h3>
+    {showHeading && <h3 className="ntf-record-title">{t('比赛通知', 'Competition notifications')}</h3>}
     {error && <p role="alert" className="ntf-error">{error}</p>}
     {!draft || !settings ? <button type="button" onClick={load} disabled={!error}>
       {error ? t('重试', 'Retry') : <LoadingIndicator>{t('加载中…', 'Loading…')}</LoadingIndicator>}

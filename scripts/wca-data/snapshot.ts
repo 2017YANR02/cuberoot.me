@@ -6,7 +6,7 @@ import { createGunzip } from 'node:zlib';
 import { Writable } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { check, run } from './common.ts';
-export const DIRECTORIES = ['top10_history', 'records', 'historical', 'sor_over_time', 'record_place_details_v1', 'record_place_details_v2', 'prediction', 'comp_city', 'comp_calendar'];
+export const DIRECTORIES = ['average_of', 'top10_history', 'records', 'historical', 'sor_over_time', 'record_place_details_v1', 'record_place_details_v2', 'prediction', 'comp_city', 'comp_calendar'];
 export const SCRAMBLE_DIRECTORIES = ['downloads', 'examples_avg', 'examples_stage', 'wca_cross'];
 export const UPCOMING = ['upcoming_comps.json', 'all_upcoming_comps.json', 'cn_upcoming_registrations.json', 'comp_names_zh.json', 'comp_elevations.json'];
 export const BASELINE = '.stats-release-base.json';

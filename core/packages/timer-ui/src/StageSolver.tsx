@@ -23,9 +23,9 @@ import MoreToggle from './MoreToggle';
 import BoolToggle from './BoolToggle';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleCheck, Info, X, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { Info, X, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { CompactSelect } from './CompactSelect';
-import { MethodStagePicker } from './TimerPuzzlePicker';
+import { MethodStagePicker, StageSolverNativeMenuContext } from './TimerPuzzlePicker';
 import { Spinner } from './Spinner';
 import CuberReconPlayer from './CuberReconPlayer';
 import type { ReconPlayerHandle } from './recon/ReconPlayerBase';
@@ -60,7 +60,8 @@ import {
   stageSolverSlotCombinations as kCombos, stageSolverComboArity as comboArity,
   bestStageSolverY, rotateSolutionY,
   formatStageSolverBytes as fmtBytes, STAGE_SOLVER_INFO_TITLE, stageSolverInfoModel, summarizeStageSolverTables,
-  type StageSolverMethod,
+  HALF_SLOT_AUTO, changeHalfSlot, halfSlotView, halfSlotGoal, halfSlotMenus, halfSlotChipColors, stageSlotColors, STAGE_SOLVER_NO_SOLUTION,
+  type HalfSlotMenu, type HalfSlotSelection, type StageSolverMethod,
 } from '@cuberoot/shared/timer/scramble-variants';
 import './StageSolver.css';
 import './timer-room.css';
@@ -124,54 +125,16 @@ const CR_ROWS: { key: string; cells: number[] }[] = [
   { key: 'wide', cells: [6, 7, 8, 9, 10, 11] },
   { key: 'sliceRot', cells: [12, 13, 14, 15, 16, 17] },
 ];
-// ── 槽位 → 两侧贴纸颜色 ─────────────────────────────────────────────────
-// 槽位标签 BL/BR/FR/FL 是方位(后左/后右/前右/前左);要展示的是该槽两片侧面贴纸的颜色。
-// 颜色随视角变:每个视角(FACES[i].rot 把该底面转到 D)转动后,F/R/B/L 位各落在标准配色的哪一面。
-// 例:白底(视角 U,rot z2)下 BL = 蓝+红,与现场解法一致。
-// 旋转记号 → 面置换(新位 ← 旧位来源;未列出的位不变)。
-const ROT_PERM: Record<string, Partial<Record<CubeFace, CubeFace>>> = {
-  x: { U: 'F', F: 'D', D: 'B', B: 'U' },
-  "x'": { U: 'B', B: 'D', D: 'F', F: 'U' },
-  x2: { U: 'D', D: 'U', F: 'B', B: 'F' },
-  y: { F: 'R', R: 'B', B: 'L', L: 'F' },
-  "y'": { F: 'L', L: 'B', B: 'R', R: 'F' },
-  y2: { F: 'B', B: 'F', L: 'R', R: 'L' },
-  z: { U: 'L', L: 'D', D: 'R', R: 'U' },
-  "z'": { U: 'R', R: 'D', D: 'L', L: 'U' },
-  z2: { U: 'D', D: 'U', L: 'R', R: 'L' },
-};
-const ALL_POS: CubeFace[] = ['U', 'D', 'F', 'B', 'L', 'R'];
-type SidePos = 'F' | 'R' | 'B' | 'L';
-// 视角 i 转动后,读出 F/R/B/L 四个侧位各是标准配色里的哪一面。
-function viewSideFaces(viewIdx: number): Record<SidePos, CubeFace> {
-  let o: Record<CubeFace, CubeFace> = { U: 'U', D: 'D', F: 'F', B: 'B', L: 'L', R: 'R' };
-  for (const tok of (FACES[viewIdx]?.rot ?? '').split(/\s+/).filter(Boolean)) {
-    const perm = ROT_PERM[tok];
-    if (!perm) continue;
-    const next = { ...o };
-    for (const p of ALL_POS) next[p] = o[perm[p] ?? p];
-    o = next;
-  }
-  return { F: o.F, R: o.R, B: o.B, L: o.L };
-}
-// 槽位索引 → 该槽两片侧贴纸的位置,左→右按赤道「向右」环序 F→R→B→L(每片的右邻是下一片)排,
-// 与真实魔方一致(白底:绿右邻橙、橙右邻蓝、蓝右邻红、红右邻绿)。故 BL=蓝|红、BR=橙|蓝、FR=绿|橙、FL=红|绿。
-const SLOT_SIDE_POS: [SidePos, SidePos][] = [['B', 'L'], ['R', 'B'], ['F', 'R'], ['L', 'F']];
-// (视角, 槽位) → 该槽两片侧贴纸的面。viewIdx 为 null(尚未选视角)时无法定色 → null。
-function slotFaces(viewIdx: number | null, slotIdx: number): [CubeFace, CubeFace] | null {
-  if (viewIdx == null) return null;
-  const sides = viewSideFaces(viewIdx);
-  const [a, b] = SLOT_SIDE_POS[slotIdx];
-  return [sides[a], sides[b]];
-}
+// Slot order follows the F/R/B/L side ring used by stageSlotColors.
+const SLOT_SIDE_POS = [['B', 'L'], ['R', 'B'], ['F', 'R'], ['L', 'F']] as const;
 // 无障碍/悬浮标题:槽位方位 + 两侧颜色名(如 "BL Blue Red" / "BL 蓝 红")。
 const SolverLanguage = createContext<'en' | 'zh'>('en');
 
 function slotTitle(viewIdx: number | null, slotIdx: number, language: 'en' | 'zh'): string {
   const label = SLOT_LABELS[slotIdx];
-  const faces = slotFaces(viewIdx, slotIdx);
-  if (!faces) return label;
-  return `${label} ${faces.map((f) => COLOR_NAME[FACE_LETTER[f]][language]).join(' ')}`;
+  const colors = viewIdx === null ? null : stageSlotColors(viewIdx, slotIdx);
+  if (!colors) return label;
+  return `${label} ${[...colors].map(c => COLOR_NAME[c as ColorLetter][language]).join(' ')}`;
 }
 
 // 4 槽里选中 3 槽(xxxc)时,补集恰是那 1 个「未解、留到最后」的槽。返回它;非 3 槽返回 null。
@@ -186,14 +149,14 @@ function complementSlot(slots: number[]): number | null {
 // 色块本身是共用的(components/CubeColorChip);这里只管「哪个槽是哪两片」和标题。
 // 定不了颜色(无视角)时退回方位文字,不留空。struck = 划掉(表示这是留到最后的未解槽)。
 function SlotChip({ viewIdx, slotIdx, struck = false }: { viewIdx: number | null; slotIdx: number; struck?: boolean }) {
-  const faces = slotFaces(viewIdx, slotIdx);
+  const colors = viewIdx === null ? null : stageSlotColors(viewIdx, slotIdx);
   const language = useContext(SolverLanguage);
   const base = slotTitle(viewIdx, slotIdx, language);
   const title = struck ? `${({ zh: '留到最后(未解)', en: 'Left last (unsolved)' })[language]}: ${base}` : base;
-  if (!faces) return <span className={`stsv-slot-fallback${struck ? ' is-struck' : ''}`} title={title}>{SLOT_LABELS[slotIdx]}</span>;
+  if (!colors) return <span className={`stsv-slot-fallback${struck ? ' is-struck' : ''}`} title={title}>{SLOT_LABELS[slotIdx]}</span>;
   return (
     <CubeColorChip
-      colors={faces.map((f) => FACE_LETTER[f])}
+      colors={colors}
       title={title}
       className={`stsv-slot-chip${struck ? ' is-struck' : ''}`}
     />
@@ -310,6 +273,28 @@ function splitYPreRotation(lead: string) {
   return { viewRotation: match ? lead.slice(0, match.index) : lead, yRotation: match?.[1] };
 }
 
+function HalfSlotPicker({ menu, onChange }: { menu: HalfSlotMenu; onChange(value: string): void }) {
+  const nativeMenu = useContext(StageSolverNativeMenuContext);
+  const items = menu.options.map(o => ({
+    value: o.value, ariaLabel: o.ariaLabel ?? o.label,
+    label: <span className="stsv-slot-chips">{o.chips?.map(colors =>
+      <CubeColorChip colors={colors} key={colors} title="" />)}{menu.key === 'piece' && o.chips ? null : o.label}</span>,
+    gridPosition: o.row && o.column ? { row: o.row, column: o.column } : undefined,
+  }));
+  const current = items.find(o => o.value === menu.value) ?? items[0];
+  return <div className="stsv-control" data-no-swipe><span>{menu.label}</span>
+    {nativeMenu ? <button className="stsv-slotsel-btn timer-native-menu-trigger" type="button"
+      aria-label={menu.label + ' · ' + current.ariaLabel} aria-haspopup="menu" onClick={async e => {
+        const id = await nativeMenu(e.currentTarget, { selected: 'option-' + menu.value,
+          groups: [{ label: menu.label, items: menu.options.map(o => ({ id: 'option-' + o.value, label: o.label, accessibilityLabel: o.ariaLabel, colors: halfSlotChipColors(o)?.flat() })) }] });
+        if (id !== undefined) onChange(id.slice(7));
+      }}>{current.label}<ChevronDown size={13} /></button> :
+      <CompactSelect ariaLabel={menu.label} valueText={current.ariaLabel} keyboardListNavigation value={menu.value} label={current.label}
+        items={items} onChange={onChange} dataNoTimer triggerClassName="stsv-slotsel-btn" unstyledTrigger
+        popupClassName={menu.key === 'piece' ? 'stsv-half-slot-menu stsv-half-piece-menu' : 'stsv-half-slot-menu'} />}
+  </div>;
+}
+
 // 受限 xcross「限制过宽未在节点预算内判定」哨兵(worker 把 Rust -2 映射成此值):该视角多半可解,但
 // 含较多 wide/slice/rotation 搬中心 move → no-center 启发式偏松、分支爆炸撞预算,价值低 → 显 '⋯' +
 // 提示缩小,而非卡死或误标无解。纯面 / 面+少量 slice 等常用限制恒在预算内秒出精确解。
@@ -384,7 +369,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
   // 视角格 / 解法头的目标描述(块类方法按 method+stage 给语义,其余 = 该面十字)。
   const faceDesc = (face: string) =>
-    method === 'block' ? (stage === 0
+    method === 'half_xcross' ? t(`${face} 底 ${stage + 0.5}XC`, `${face}-bottom ${stage + 0.5}XC`) : method === 'block' ? (stage === 0
       ? t(`${face} 底 1x2x2 方块`, `${face}-bottom 1x2x2 square`)
       : stage === 1
         ? t(`${face} 底 1x2x3 块`, `${face}-bottom 1x2x3 block`)
@@ -499,6 +484,9 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const previousPlayerRow = useRef<number | null>(null);
   const pendingInlineSelection = useRef<{ index: number; tops: Map<HTMLElement, number> | null } | null>(null);
   const normScramble = useMemo(() => normalizeScramble(scramble) ?? scramble, [scramble]);
+  const halfContext = JSON.stringify([method, stage, normScramble]);
+  const [halfChoice, setHalfChoice] = useState<{ context: string; face: number; selection: HalfSlotSelection } | null>(null);
+  const half = method === 'half_xcross' && halfChoice?.context === halfContext ? halfChoice.selection : HALF_SLOT_AUTO;
   const scrambleRef = useRef(normScramble);
   scrambleRef.current = normScramble;
   const computeReq = useRef(0);
@@ -644,7 +632,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     setTotalMs(null);
     const wall = performance.now();
     const kind = kindOf(method, stages[stage] ?? '');
-    const engineStage = stage;
+    const engineStage = stageSolverStageIndex(method, stage);
     try {
       if (kind === 'std' && useCrRef.current) {
         // cross/xcross/xxcross/xxxcross/F2L 18 格受限(含宽/中层/转体)→ 统一走 XCrossRestrictSolver
@@ -663,10 +651,11 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
         if (computeReq.current !== my) return result;
         await Promise.all(FACES.map(async (_f, f) => {
           try {
-            const r = await pool.solveFace(scr, engineStage, f, activeMaskRef.current);
+            const goal = halfSlotGoal(half, f);
+            const value = goal ? (await pool.solveFace(scr, engineStage, f, activeMaskRef.current, goal.combo)).value : STAGE_SOLVER_NO_SOLUTION;
             if (computeReq.current !== my) return;
-            result[f] = r.value;
-            setCounts((prev) => { const n = prev.slice(); n[f] = r.value; return n; });
+            result[f] = value;
+            setCounts((prev) => { const n = prev.slice(); n[f] = value; return n; });
           } catch { /* skip face */ }
         }));
       } else {
@@ -712,7 +701,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
       }
     }
     return result;
-  }, [method, stage]);
+  }, [method, stage, half]);
 
   const compute = useCallback(async () => {
     ++computeReq.current; // supersede in-flight
@@ -729,7 +718,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   useEffect(() => {
     if (status === 'ready' && poolSize != null) void compute();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, method, stage, poolSize]);
+  }, [status, method, stage, poolSize, half]);
 
   // 打乱变化(WCA 选取 / 粘贴 / 编辑)→ 防抖后自动重算当前阶段。跳过首挂(上面已算)。
   useEffect(() => {
@@ -790,10 +779,12 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     try {
       const scr = scrambleRef.current.trim();
       const kind = kindOf(method, stages[stage] ?? '');
-      const engineStage = stage;
+      const engineStage = stageSolverStageIndex(method, stage);
       // 用户指定槽位:仅当其槽数与当前阶段一致时生效(切阶段后旧选择失配 → 回退自动)。
       const sc = slotCount(method, stage);
-      const combo = sc >= 1 && comboArity(selSlotRef.current) === sc ? selSlotRef.current : '';
+      const halfGoal = halfSlotGoal(half, f);
+      if (!halfGoal) return;
+      const combo = method === 'half_xcross' ? halfGoal.combo : sc >= 1 && comboArity(selSlotRef.current) === sc ? selSlotRef.current : '';
       // 用户指定基态(自由对单槽):仅 pair/pseudo_pair 生效,其余传 -1(引擎忽略)。
       const base = hasBase(method) && selBaseRef.current !== '' ? Number(selBaseRef.current) : -1;
       // 展示条数上限:limit=0(无上限)→ 极大 cap,引擎枚举该深度内全部解。
@@ -846,7 +837,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     } finally {
       if (movesReq.current === my) setMovesLoading(false);
     }
-  }, [method, stage, limit, slack, practicalSolutions]);
+  }, [method, stage, limit, slack, practicalSolutions, half]);
 
   const clickFace = useCallback((f: number) => {
     wantAuto.current = false;
@@ -897,6 +888,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const firstSlotReset = useRef(true);
   useEffect(() => {
     if (firstSlotReset.current) { firstSlotReset.current = false; return; }
+    setHalfChoice(null);
     selSlotRef.current = '';
     setSelSlot('');
     onSlotChange?.('');
@@ -920,7 +912,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
   // 切「底色」后:若当前选中视角被过滤掉,改选可见面里的最优(无可见解则收起解法面板)。
   useEffect(() => {
-    if (selFace === null || faceVisible(selFace)) return;
+    if (selFace === null || faceVisible(selFace) || (method === 'half_xcross' && computingRef.current && wantAuto.current)) return;
     let best = -1, bestV = Infinity;
     counts.forEach((v, i) => { if (faceVisible(i) && v != null && !isSentinel(v) && v < bestV) { bestV = v; best = i; } });
     if (best >= 0) { setSelFace(best); void fetchMoves(best); }
@@ -1021,6 +1013,15 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const bestFaceIdx = useMemo(() => bestStageSolverFace(counts, faceVisible), [counts, faceVisible]);
   // 槽位/基态下拉的定色视角:优先当前选中面,未选时退最优面(总能出色块,不再显字母)。
   const chipViewIdx = selFace ?? bestFaceIdx;
+  const previousHalfFace = halfChoice?.context === halfContext ? halfChoice.face : undefined;
+  const halfMenuFace = halfSlotView(half, subsetSel.subsetKey, chipViewIdx, previousHalfFace).face;
+  function selectBottomColors(key: string) {
+    if (method === 'half_xcross' && halfChoice?.context === halfContext) {
+      const next = halfSlotView(half, key, halfMenuFace);
+      setHalfChoice({ context: halfContext, ...next });
+    }
+    subsetSel.selectByKey(key);
+  }
 
   // 当前 (方法, 阶段) 可选的槽位组合;.length<2 时(纯十字 k=0 / 满 F2L k=4)不显示选择器。
   const slotCombos = useMemo(() => kCombos(slotCount(method, stage)), [method, stage]);
@@ -1149,8 +1150,8 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const selectedCandidate = moves?.sols[selectedSolIndex];
   const stageKey = stages[stage];
   const mask = useMemo(() => inlineSolutions && !showFullCube && selectedCandidate && selFace !== null
-    ? solverStageMask(stageKey, selectedCandidate, normScramble, FACES[selFace].face) : null,
-  [inlineSolutions, showFullCube, selectedCandidate, selFace, stageKey, normScramble]);
+    ? solverStageMask(stageKey, selectedCandidate, normScramble, FACES[selFace].face, half) : null,
+  [inlineSolutions, showFullCube, selectedCandidate, selFace, stageKey, normScramble, half]);
   const playerRow = playerInList && playerAlg != null ? selectedSolIndex : null;
   useLayoutEffect(() => {
     const previousRow = previousPlayerRow.current;
@@ -1230,7 +1231,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
         {/* 底色子集(色中性 cross 选择):只显示选中底色对应的视角格;复用 /scramble/stats 的同款 picker。 */}
         <div className="stsv-method-controls">
         <div className="stsv-control stsv-control-subset">
-          <SubsetColorPicker sel={subsetSel} language={lang} />
+          <SubsetColorPicker sel={{ ...subsetSel, selectByKey: selectBottomColors }} language={lang} />
         </div>
         <div className={`stsv-control${inlineSolutions ? ' stsv-stage-control' : ''}`} data-no-swipe>
           <MethodStagePicker
@@ -1244,6 +1245,10 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
           />
         </div>
         </div>
+        {method === 'half_xcross' && halfSlotMenus(stage, halfMenuFace, half, lang).map(menu =>
+          <HalfSlotPicker key={menu.key} menu={menu} onChange={value => setHalfChoice({
+            context: halfContext, face: halfMenuFace, selection: changeHalfSlot(half, menu.key, value),
+          })} />)}
         {/* 槽位选择器仅在「有得选」时显示:k=4(满 F2L,唯一组合 BL BR FR FL,等于自动)
             和 k=0(纯十字无槽)都只有 ≤1 个组合,不显示。选项用侧贴纸色标(SlotChips)替代方位字母,
             视角(selFace)定色 —— 原生 <select> 无法在 <option> 里画色块,故走自绘下拉。 */}
@@ -1287,15 +1292,17 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
               const loading = counts[i] == null && (computing || (selFace === i && movesLoading));
               // 「最优」只在整格算齐后才标:半格状态下 bestVal 只是「已算出的里最小」,
               // 第一个出数的格子必然暂时顶着最优标,后面来的更小值再把它抢走。
+              const incompatible = method === 'half_xcross' && halfSlotGoal(half, i) === null;
               const isBest = gridComplete && counts[i] != null && counts[i] === bestVal;
               return (
                 <button
                   key={f.face}
                   className={`stsv-angle${selFace === i ? ' is-sel' : ''}${isBest ? ' is-best' : ''}`}
+                  disabled={incompatible}
                   onClick={() => clickFace(i)}
                   data-empty={counts[i] == null}
                   style={{ '--face-bg': CUBE_FILL[f.face], '--face-fg': CUBE_ON_FILL[f.face] } as CSSProperties}
-                  title={`${faceDesc(f.face)}${t(' · 点击求解', ' · click to solve')}`}
+                  title={incompatible ? t('此底色不满足所选半槽条件', 'This bottom cannot satisfy the half-slot filters') : `${faceDesc(f.face)}${t(' · 点击求解', ' · click to solve')}`}
                 >
                   {counts[i] != null ? (
                     <span className="stsv-angle-n">{isTooBroad(counts[i]) ? '⋯' : isSentinel(counts[i]) ? '-' : counts[i]}</span>
@@ -1304,7 +1311,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
                   ) : (
                     <span className="stsv-angle-dot">·</span>
                   )}
-                  {isBest && <CircleCheck className="stsv-angle-best" size="1em" role="img" aria-label={t('最优', 'best')} />}
+                  {isBest && <span className="stsv-angle-best" role="img" aria-label={t('最优', 'best')} />}
                 </button>
               );
             })}

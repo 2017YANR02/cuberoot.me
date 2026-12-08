@@ -91,9 +91,11 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   if (!dist.startsWith(client + sep)) throw Error('Development cache must be inside the client workspace');
   let child: ChildProcess | undefined, stopping = false, restarting = false, pending = false;
   const args = options.args ?? process.argv.slice(2);
+  // Keep Next in the task's process group for the local DB launcher shutdown.
+  const detached = process.platform !== 'win32' && process.env.CUBEROOT_LOCAL_DB !== '1';
   function launch() {
     child = spawn(process.execPath, [nextBin, 'dev', ...(args.length ? args : ['-H', '127.0.0.1', '-p', '3000'])], {
-      cwd: client, stdio: 'inherit', detached: process.platform !== 'win32',
+      cwd: client, stdio: 'inherit', detached,
     });
     child.once('error', fail);
     child.once('exit', code => {
@@ -107,7 +109,8 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
     function signal(force: boolean) {
       try {
         if (process.platform === 'win32') execFileSync('taskkill.exe', ['/PID', String(current!.pid), '/T', ...(force ? ['/F'] : [])], { stdio: 'ignore' });
-        else process.kill(-current!.pid!, force ? 'SIGKILL' : 'SIGTERM');
+        else if (detached) process.kill(-current!.pid!, force ? 'SIGKILL' : 'SIGTERM');
+        else current!.kill(force ? 'SIGKILL' : 'SIGTERM');
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH' && process.platform !== 'win32') throw error; }
     }
     signal(false);

@@ -181,7 +181,7 @@
   .nt-sheet-content.nt-settings-scroll { height: 100%; min-width: 0; }
   .nt-settings-body { padding: 16px 24px env(safe-area-inset-bottom); }
 }
-.nt-settings .nt-settings-body > :last-child { margin-bottom: 0; }
+.nt-settings .nt-settings-body > view:last-child { margin-bottom: 0; }
 .nt-settings-card {
   padding: 8px 16px;
   margin-bottom: 16px;
@@ -418,6 +418,8 @@
 
 /* The host's reported window height can be slightly smaller than its WebView. */
 .native-timer--solo { min-height: 0; height: calc(100vh - 50px - env(safe-area-inset-bottom)); padding: 0; overflow-y: auto; }
+.native-timer--solo .nt-solo-stage,
+.native-timer--solo .nt-solo-footer { box-sizing: border-box; width: 100%; max-width: 960px; margin-inline: auto; }
 .native-timer--solo .nt-toolbar { flex: 0 0 auto; width: calc(100% - 8px); max-width: 420px; min-height: 56px; align-items: center; }
 .native-timer--solo .nt-tool { min-height: 44px; height: 44px; font-size: 13px; font-weight: 400; }
 .native-timer--solo .nt-tool .nt-icon { width: 18px; height: 18px; }
@@ -992,10 +994,10 @@
 .nt-solver-colors view { flex: 1 0 0; }
 .nt-solver-stage-label { display: flex; align-items: center; min-height: 32px; padding-right: 8px; color: var(--cr-accent); font-size: 14px; font-weight: 600; }
 .nt-solver-angles { display: flex; align-items: center; gap: 7px; }
-.nt-solver-angle { position: relative; box-sizing: border-box; width: var(--nt-solver-control-size); height: var(--nt-solver-control-size); border: 1px solid var(--cr-line); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+.nt-solver-angle { position: relative; overflow: visible; box-sizing: border-box; width: var(--nt-solver-control-size); height: var(--nt-solver-control-size); border: 1px solid var(--cr-line); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
 .nt-solver-angle.is-selected { border: 2px solid var(--cr-accent); }
 .nt-solver-angle[disabled] { opacity: .45; }
-.nt-solver-best { position: absolute; top: -5px; right: -4px; border-radius: 5px; padding: 1px 4px; white-space: nowrap; background: var(--cr-accent); color: var(--cr-bg); font-size: 8px; font-weight: 600; }
+.nt-solver-best { position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--classic-signal-success); pointer-events: none; }
 .nt-solver-options .nt-solver-status { min-height: 28px; min-width: 0; padding: 0 5px; font-size: 12px; }
 .nt-solver-figure { position: relative; flex: 1 1 0; min-height: 100px; min-width: 0; margin-inline: 5px; }
 .nt-solver-canvas, .nt-solver-figure-image { position: absolute; width: 100%; height: 100%; inset: 0; }

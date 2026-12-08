@@ -10,6 +10,23 @@ it('fits content into an adjacent free column before shifting any neighbors', ()
     .toEqual([tile('about', 1, 0, 2), base[1], base[2]]);
 });
 
+it.each([2, 4] as const)('widens a contact card into free space to its left on %s columns', cols => {
+  const base = [tile('contact', cols - 1, 0), tile('teaching', 0, 2)];
+  const fitted = fitGridContent(base, cols, new Map([['contact', [2.5, 1, 1, 1]]]));
+  expect(fitted).toEqual([tile('contact', cols - 2, 0, 2), base[1]]);
+  expect(fitGridContent(base, cols, new Map([['contact', [1, 1, 1, 1]]]))).toEqual(base);
+});
+
+it('grows contact downward and pushes only blocking cards if both neighboring columns are occupied', () => {
+  const base = [
+    tile('about', 0, 0), tile('contact', 1, 0), tile('teaching', 2, 0), tile('courses', 1, 1), tile('scripts', 3, 1),
+  ];
+  const fitted = fitGridContent(base, 4, new Map([['contact', [2.5, 1, 1, 1]]]));
+  expect(fitted).toContainEqual(tile('contact', 1, 0, 1, 2.5));
+  expect(fitted).toContainEqual(tile('courses', 1, 2.5));
+  for (const item of [base[0], base[2], base[4]]) expect(fitted).toContainEqual(item);
+});
+
 it('expands one card and shifts only the cards in its way', () => {
   const base = [tile('identity', 0, 0, 2), tile('about', 2, 0, 2), tile('contact', 2, 1, 2), tile('teaching', 0, 2, 2)];
   const fitted = fitGridContent(base, 4, new Map([['about', [2.5, 1.5]]]));

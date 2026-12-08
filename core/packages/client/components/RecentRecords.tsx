@@ -2,7 +2,8 @@
 
 // Landing — WCA Live last-10-days WR/CR/NR list (60s sync).
 // Text rendering reuses the API's Bark formatter (id-cached).
-import { useEffect, useState, useMemo } from 'react';
+import { useRetainedState } from '@/hooks/useRetainedState';
+import { useEffect, useMemo } from 'react';
 import Link from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { apiUrl } from '@/lib/api-base';
@@ -131,7 +132,7 @@ function renderFormatted(text: string): React.ReactNode[] {
 
 // One snapshot serves both the homepage highlights and the full records tab.
 export function useRecentRecords(isZh: boolean) {
-  const [records, setRecords] = useState<RecentRecord[] | null>(null);
+  const [records, setRecords] = useRetainedState<RecentRecord[] | null>('wca:recentRecords', null);
   const [, , defaultCountries] = usePinnedCountries();
 
   useEffect(() => {
@@ -142,7 +143,7 @@ export function useRecentRecords(isZh: boolean) {
       fetch(apiUrl('/v1/wca/recent-records?v=2'))
         .then(r => r.ok ? r.json() as Promise<ApiResponse> : Promise.reject(r.status))
         .then(j => { if (mounted) setRecords(j.records ?? []); })
-        .catch(() => { if (mounted && records === null) setRecords([]); });
+        .catch(() => { if (mounted) setRecords(current => current ?? []); });
     };
 
     const kick = () => {
@@ -168,8 +169,7 @@ export function useRecentRecords(isZh: boolean) {
       if (timeoutId !== null) clearTimeout(timeoutId);
       if (timer) clearInterval(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [setRecords]);
 
   // Keep records that either have server-rendered text or enough structured
   // fields to render a client-side fallback (format_cli timing out → text empty).

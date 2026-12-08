@@ -1,12 +1,12 @@
-import { ColorName } from './colors.js'
-import { makeCubeGeometry } from './cube/geometry.js'
-import { Axis } from './math.js'
-import { renderCubeSVG as renderCubeSVGInternal } from './cube/drawing.js'
-import type { ICubeOptions, ResolvedCubeOptions } from './cube/options.js'
-import { DefaultColorScheme } from './cube/constants.js'
-import { makeStickerColors } from './cube/stickers.js'
-import { parseOptions } from './cube/parsing/options.js'
-import { parseFaceletDefinitions } from './cube/parsing/faceletDefinitions.js'
+import { ColorName } from './colors.ts'
+import { makeCubeGeometry } from './cube/geometry.ts'
+import { Axis } from './math.ts'
+import { renderCubeSVG as renderCubeSVGInternal } from './cube/drawing.ts'
+import type { ICubeOptions, ResolvedCubeOptions } from './cube/options.ts'
+import { DefaultColorScheme } from './cube/constants.ts'
+import { makeStickerColors } from './cube/stickers.ts'
+import { parseOptions } from './cube/parsing/options.ts'
+import { parseFaceletDefinitions } from './cube/parsing/faceletDefinitions.ts'
 
 const defaultOptions: ICubeOptions = {
   cubeSize: 3,

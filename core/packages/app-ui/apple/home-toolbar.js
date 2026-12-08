@@ -25,22 +25,66 @@
   };
 
   if (window === window.top) {
-    let previous, lastWindow;
+    const session = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const loadedFrames = new WeakSet();
+    let previous, lastWindow, epoch = 0, presentedEpoch = 0;
+    let reusableViewport, reusableWindow;
+    function send(child, viewport, epoch) {
+      child?.postMessage({ type: geometry, viewport, epoch, session }, site);
+    }
+    function layoutTop(element) {
+      let top = 0;
+      for (let ancestor = element; ancestor; ancestor = ancestor.offsetParent) top += ancestor.offsetTop;
+      return top;
+    }
     function measure(force = false) {
-      const frame = document.querySelector('.app-shell--tools .web-surface:not([hidden]) iframe[name^="cuberoot-mobile-tools"]');
+      const frame = document.querySelector('.web-surface iframe[name^="cuberoot-mobile-tools"]');
       const rect = frame?.getBoundingClientRect();
-      const visible = rect?.width > 0 && !document.hidden &&
+      const visible = frame?.closest('.app-shell--tools .web-surface:not([hidden])') && rect?.width > 0 && rect.height > 0 && !document.hidden &&
         document.elementFromPoint(rect.x + rect.width / 2, rect.y + Math.min(rect.height / 2, 30)) === frame;
-      const viewport = visible ? { x: rect.x, y: rect.y, width: rect.width, height: innerHeight } : null;
+      // The native toolbar is outside the scroller. Use the iframe's layout
+      // position, which does not follow the web view's elastic scroll offset.
+      const viewport = visible ? { x: rect.x, y: layoutTop(frame), width: rect.width, height: innerHeight } : null;
       const key = JSON.stringify(viewport);
-      if (!force && previous === key && lastWindow === frame?.contentWindow) return;
-      if (lastWindow && lastWindow !== frame?.contentWindow) lastWindow.postMessage({ type: geometry, viewport: null }, site);
-      lastWindow = frame?.contentWindow;
+      const child = frame?.contentWindow;
+      if (!force && previous === key && lastWindow === child) return;
+      if (force && previous === key && lastWindow === child) {
+        if (!viewport || presentedEpoch === epoch) send(child, viewport, epoch);
+        return;
+      }
+      const generation = ++epoch;
+      if (lastWindow && lastWindow !== child) send(lastWindow, null, generation);
+      lastWindow = child;
       previous = key;
-      if (!visible) native.postMessage(null).catch(() => {});
-      lastWindow?.postMessage({ type: geometry, viewport }, site);
+      const reuse = Boolean(visible && key === reusableViewport && child === reusableWindow);
+      if (visible) { reusableViewport = key; reusableWindow = child; }
+      else send(child, null, generation);
+      const presented = native.postMessage({ session, epoch: generation, visible: Boolean(visible), reuse });
+      if (visible) {
+        const notify = () => {
+          if (epoch !== generation) return;
+          presentedEpoch = generation;
+          send(child, viewport, generation);
+        };
+        presented.then(notify, notify);
+      } else presented.catch(() => {});
     }
     observe(measure, ['class', 'hidden', 'style', 'open', 'inert']);
+    // Switch with the shell commit, ahead of the next geometry measurement.
+    new MutationObserver(records => {
+      if (records.some(({ target }) => target.matches?.('.app-shell, .web-surface'))) measure();
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+    document.addEventListener('load', event => {
+      const frame = event.target;
+      if (!frame.matches?.('iframe[name^="cuberoot-mobile-tools"]')) return;
+      if (!loadedFrames.has(frame)) { loadedFrames.add(frame); return; }
+      if (reusableWindow !== frame.contentWindow) return;
+      // A WindowProxy survives a new document. Reuse only within the same page.
+      reusableViewport = undefined;
+      reusableWindow = undefined;
+      previous = undefined;
+      measure();
+    }, true);
     window.addEventListener('message', event => {
       if (event.origin === site && event.data?.type === request &&
           event.source === document.querySelector('iframe[name^="cuberoot-mobile-tools"]')?.contentWindow) measure(true);
@@ -52,7 +96,7 @@
   if (location.origin !== site || !/^cuberoot-mobile-tools(?:-no-generative-ai)?$/.test(window.name)) return;
   const selector = ':scope > .home-navigation-brand, :scope > .home-navigation-desktop button, :scope > .landing-auth :is(a,button), :scope > .home-navigation-toggle';
   const ids = new WeakMap();
-  let serial = 0, revision = 0, previous, header, viewport;
+  let serial = 0, revision = 0, previous, header, viewport, session, epoch = 0;
   let controls = new Map();
   let activeDrawer;
   function describe(el) {
@@ -93,6 +137,8 @@
   const style = document.createElement('style');
   style.textContent = '.home-navigation[data-apple-home-toolbar] > :is(.home-navigation-brand,.home-navigation-desktop,.landing-auth,.home-navigation-toggle,.home-navigation-surface){visibility:hidden;pointer-events:none}.settings-dialog-backdrop[data-apple-home-menu]{visibility:hidden;pointer-events:none}';
   function update() {
+    // A parked Tools page retains its chosen renderer until it is shown again.
+    if (!viewport) return;
     const next = document.querySelector('.landing-page > .home-navigation');
     if (header !== next) { showNative(false); header = next; }
     const home = /^\/(?:en\/?|zh\/?)?$/.test(location.pathname);
@@ -102,6 +148,11 @@
       .some(el => el !== dialog && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
     const blocked = header?.inert || otherModal;
     const rect = header?.getBoundingClientRect();
+    const headerStyle = header && getComputedStyle(header);
+    const pinnedTop = header && Number.parseFloat(getComputedStyle(header.parentElement).paddingTop);
+    // The landing page reserves the bar's safe inset in its top padding.
+    // The header's box and sticky offset can both move during a scroll.
+    const top = Number.isFinite(pinnedTop) ? pinnedTop : rect?.y;
     let state = null;
     controls = new Map();
     activeDrawer = null;
@@ -111,7 +162,7 @@
         activeDrawer = drawer;
         state = { menu, dark: getComputedStyle(drawer).colorScheme.includes('dark') || document.documentElement.dataset.theme === 'dark' };
       }
-    } else if (home && viewport && !document.hidden && !blocked && rect?.width && rect.bottom > 0 && rect.top >= -1) {
+    } else if (home && viewport && !document.hidden && !blocked && rect?.width && rect.height && Number.isFinite(top)) {
       const items = [];
       for (const el of header.querySelectorAll(selector)) {
         const item = describe(el);
@@ -119,8 +170,8 @@
           leading: el.classList.contains('home-navigation-brand') });
       }
       if (items.length) state = { items, floating: header.hasAttribute('data-floating'),
-        dark: getComputedStyle(header).colorScheme.includes('dark') || document.documentElement.dataset.theme === 'dark',
-        x: viewport.x + rect.x, y: viewport.y + rect.y, width: rect.width, height: rect.height, viewportHeight: viewport.height };
+        dark: headerStyle.colorScheme.includes('dark') || document.documentElement.dataset.theme === 'dark',
+        x: viewport.x + rect.x, y: viewport.y + top, width: rect.width, height: rect.height, viewportHeight: viewport.height };
     }
     const key = JSON.stringify(state);
     if (key === previous) return;
@@ -129,7 +180,7 @@
     const closing = drawer && header?.hasAttribute('data-drawer-closing');
     if (!state && !closing) showNative(false);
     if (!style.isConnected && document.head) document.head.append(style);
-    native.postMessage(state && JSON.parse(key)).then(rendered => {
+    native.postMessage({ ...(state ?? { clear: true }), session, epoch }).then(rendered => {
       if (version !== revision) return;
       if (closing) return;
       showNative(Boolean(rendered && state));
@@ -151,10 +202,20 @@
     'aria-label', 'aria-expanded', 'aria-current', 'aria-disabled', 'data-drawer-closing', 'src', 'data-floating', 'data-theme']);
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.data?.type !== geometry) return;
+    if (epoch !== event.data.epoch || session !== event.data.session) {
+      epoch = event.data.epoch;
+      session = event.data.session;
+      revision++;
+      previous = undefined;
+    }
     viewport = event.data.viewport;
     update();
   });
-  window.addEventListener('pagehide', () => { viewport = null; update(); });
+  window.addEventListener('pagehide', () => {
+    viewport = null;
+    revision++;
+    if (session) native.postMessage({ clear: true, session, epoch }).catch(() => {});
+  });
   const measure = () => window.parent.postMessage({ type: request }, '*');
   window.addEventListener('pageshow', measure);
   document.addEventListener('load', schedule, true);

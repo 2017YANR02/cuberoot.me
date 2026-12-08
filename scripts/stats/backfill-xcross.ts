@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { analyzer, appendData, dataRoot, exe, exists, fileSize, ids, lineCount, lines, tableDir } from './common.js';
 
 const analyzers: Record<string, string> = {
+  half_xcross: 'half_xcross_analyzer',
   daisy: 'daisy_analyzer', first_layer: 'first_layer_analyzer', f2leo: 'f2leo_analyzer',
   pseudo_f2leo: 'pseudo_f2leo_analyzer', '222': 'block222_analyzer', roux: 'roux_analyzer',
   '223': 'block223_analyzer', eoline: 'eoline_analyzer', dr: 'dr_analyzer', f2b: 'f2b_analyzer',

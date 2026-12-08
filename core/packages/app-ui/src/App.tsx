@@ -1,3 +1,4 @@
+import { StageSolverNativeMenuContext } from '@cuberoot/timer-ui/puzzle-picker';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
@@ -372,7 +373,6 @@ import {
 import type { InstalledAppHost } from './platform';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
-import { LoadingBrandMark } from './LoadingBrandMark';
 import { installedWebEntryUrl } from './web-surface-url';
 import { useDraggablePrimaryNavigation, usePrimaryNavigation, useTimerNavigationAvoidance } from './use-primary-navigation';
 import { NavigationDragLens } from './NavigationDragLens';
@@ -394,6 +394,7 @@ const SITE_ORIGIN = 'https://cuberoot.me';
 const ReconstructModal = lazy(() => import('@cuberoot/timer-ui/reconstruct-modal'));
 const ReconstructActions = lazy(() => import('@cuberoot/timer-ui/reconstruct-actions'));
 const ReconstructReport = lazy(() => import('@cuberoot/timer-ui/reconstruct-report'));
+const InstalledReconLineDiagrams = lazy(() => import('./InstalledReconLineDiagrams'));
 const StageSolverDialog = lazy(() => import('./StageSolverDialog'));
 const SolveRecap = lazy(() => import('@cuberoot/timer-ui/solve-recap'));
 const MOBILE_EMBED_SURFACES = ['tools', 'account'] as const;
@@ -406,16 +407,19 @@ const MOBILE_EMBED_INIT_RETRY_MS = 400;
 const MOBILE_EMBED_INIT_RETRIES = 25;
 const MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS = 15_000;
 const ACCOUNT_CACHED_ROUTE_TIMEOUT_MS = 1_200;
-const TOOLS_PRELOAD_DELAY_MS = 250;
 const repository = new TimerRepository(new IndexedDbTimerStoreDriver());
 const netRecordingOutbox = new NetRecordingOutbox(({ context, solve }) => repository.saveNetSolve(context.sessionId, solve), createNetOutboxStorage());
 
-type AccountDetailPage = Extract<AccountPage, 'profile' | 'security' | 'membership' | 'notifications'>;
+type AccountDetailPage = Extract<AccountPage, 'profile' | 'security' | 'membership' | 'notifications' | 'competition-announcements'>;
 type AccountDocument = { frame: Window; id: string; contentReady: boolean; page?: AccountDetailPage };
 type ParkedAccountFrame = { page: AccountDetailPage; revision: number; src: string; override: string | null };
 
+function isNotificationsAccountPage(page: AccountPage) {
+  return page === 'notifications' || page === 'competition-announcements';
+}
+
 function isAccountDetailsPage(page: AccountPage): page is AccountDetailPage {
-  return page === 'security' || page === 'membership' || page === 'profile' || page === 'notifications';
+  return page === 'security' || page === 'membership' || page === 'profile' || isNotificationsAccountPage(page);
 }
 
 type AppView = 'timer' | 'tools' | 'account' | 'history' | 'settings' | 'appearance';
@@ -442,6 +446,10 @@ function accountUrl(language: SupportedLanguage, view?: 'delete' | 'signin'): st
 }
 
 export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark?: ReactNode }) {
+  const accountWebOrigin = host.accountPreviewOrigin ?? SITE_ORIGIN;
+  const webSurfaceOrigin = useCallback((surface: MobileEmbedSurface) => (
+    surface === 'account' ? accountWebOrigin : SITE_ORIGIN
+  ), [accountWebOrigin]);
   const communityAvailability = useInstalledCommunityAvailability(host.generativeAiDisabled === true, SITE_ORIGIN);
   const communityAvailable = communityAvailability === true;
   const communityAvailableRef = useRef(communityAvailable);
@@ -616,7 +624,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const showNavigationLabels = labeledCapsule || (wideLayout && !floatingNavigation && !sideNavigation);
   const [webChrome, setWebChrome] = useState({ tools: false, account: false });
   const [nativeTopBars, setNativeTopBars] = useState({ tools: false, account: false });
-  const nativeTopBar = hostViewport?.topBar;
+  const nativeTopBar = hostViewport?.hinge ? undefined : hostViewport?.topBar;
   const embeddedTopBar = floatingNavigation && nativeTopBar && hostViewport && nativeTopBar.width >= 400
     && hostViewport.content.width <= 767
     ? {
@@ -690,7 +698,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     tools: null,
   });
   const webLastHrefRef = useRef<Record<MobileEmbedSurface, string>>({
-    account: SITE_ORIGIN,
+    account: accountWebOrigin,
     tools: SITE_ORIGIN,
   });
   const webHandshakeRetryRef = useRef<Record<MobileEmbedSurface, (() => void) | null>>({
@@ -708,6 +716,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     tools: new Map(), account: new Map(),
   });
   const nextPreviewVisit = useRef(0);
+  const toolsHomeNavigation = useRef(false);
   const [webPreview, setWebPreview] = useState<Record<MobileEmbedSurface, { page: string; parent: string | null } | null>>({
     tools: null, account: null,
   });
@@ -751,7 +760,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     || openOverlay === TIMER_OVERLAY_IDS.practiceMethod
     || openOverlay === TIMER_OVERLAY_IDS.puzzlePicker
     || openOverlay === TIMER_OVERLAY_IDS.scrambleSource;
-  const timerCoversNavigation = timerPanelBlocking || (openOverlay !== null && !topbarPickerOpen);
+  const videoReviewOpen = openOverlay === TIMER_OVERLAY_IDS.videoReview;
+  const [localReviewDialogVisible, setLocalReviewDialogVisible] = useState(false);
+  const videoReviewCoversNavigation = videoReviewOpen && (!host.videoReviewProcessing || localReviewDialogVisible);
+  // The review covers the timer instead of changing its navigation clearance.
+  const timerCoversNavigation = timerPanelBlocking || (openOverlay !== null && !topbarPickerOpen && !videoReviewOpen);
   const openOverlayRef = useRef<TimerOverlayId | null>(openOverlay);
   const [solverOpenRequest, setSolverOpenRequest] = useState(0);
   const changeSolverSheet = useCallback((open: boolean) => {
@@ -783,9 +796,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ? siteRouteUrl(language, toolsEntryRoute)
     : siteUrl(language), language);
   const accountEntryLocale = accountFrameLocale ?? language;
-  const accountEntryUrl = useCallback((page: AccountDetailPage) => installedWebEntryUrl(page === 'membership' || page === 'notifications'
-    ? siteRouteUrl(accountEntryLocale, `/${page}`)
-    : accountUrl(accountEntryLocale, page === 'security' ? 'signin' : undefined), accountEntryLocale), [accountEntryLocale]);
+  const accountEntryUrl = useCallback((page: AccountDetailPage) => {
+    const route = page === 'competition-announcements' ? '/notifications?settings=competition'
+      : page === 'membership' || page === 'notifications' ? `/${page}` : null;
+    const entry = route ?? (page === 'security' ? '/account?view=signin' : '/account');
+    return installedWebEntryUrl(new URL(entry, accountWebOrigin).href, accountEntryLocale);
+  }, [accountEntryLocale, accountWebOrigin]);
   const accountWebUrl = accountEntryUrl(accountFramePage);
   const auth = host.useAuth(language);
   const accountAvatar = useMemo(() => sessionAvatarUrl(auth.session?.user, SITE_ORIGIN, false), [auth.session?.user]);
@@ -2000,15 +2016,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         shellNavigation: surface === 'tools',
         inlineAccountSettings: surface === 'account' ? true : undefined,
         accountDetailNavigation: surface === 'account' ? true : undefined,
-        appearance: surface === 'tools' || accountInlineSettingsRef.current ? appearanceRef.current ?? undefined : undefined,
+        appearance: surface === 'tools' || host.accountPreviewOrigin || accountInlineSettingsRef.current
+          ? appearanceRef.current ?? undefined : undefined,
         appleMembership: Boolean(host.appleMembership),
         googleMembership: Boolean(host.googleMembership),
         webMembership: Boolean(host.webMembership),
         bluetooth: surface === 'tools' && Boolean(host.createBleTransport),
         chrome: embeddedChromeRef.current,
-      }), SITE_ORIGIN,
+      }), webSurfaceOrigin(surface),
     );
-  }, [host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsUid]);
+  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsUid, webSurfaceOrigin]);
 
   useEffect(() => {
     toolsHandoff.current = null;
@@ -2027,14 +2044,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = true;
     if (appearanceRef.current && (surface === 'tools' || accountInlineSettingsRef.current)) webFrameRefs.current[surface]?.contentWindow?.postMessage(
-      mobileEmbedAppearanceMessage(surface, appearanceRef.current), SITE_ORIGIN,
+      mobileEmbedAppearanceMessage(surface, appearanceRef.current), webSurfaceOrigin(surface),
     );
     webSurfaceLoadedRef.current[surface] = true;
     setWebSurfaceStatus((current) => (
       current[surface] === 'ready' || (surface === 'account' && current.account === 'error')
         ? current : { ...current, [surface]: 'ready' }
     ));
-  }, [clearWebSurfaceHandshake]);
+  }, [clearWebSurfaceHandshake, webSurfaceOrigin]);
 
   const clearAccountSyncTimeout = useCallback(() => {
     if (accountSyncTimeoutRef.current !== null) window.clearTimeout(accountSyncTimeoutRef.current);
@@ -2082,7 +2099,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && document.frame === webFrameRefs.current.account?.contentWindow
       && accountEntryUrl(document.page) === webLastHrefRef.current.account;
 
-    if (isAccountDetailsPage(page) && page !== 'notifications' && accountFramePage !== 'notifications' && (page === 'membership') !== (accountFramePage === 'membership')) {
+    if (isAccountDetailsPage(page) && !isNotificationsAccountPage(page) && !isNotificationsAccountPage(accountFramePage) && (page === 'membership') !== (accountFramePage === 'membership')) {
       const parked = parkedAccountSessionRef.current;
       const savedFrame = parkedAccountFrame;
       if (reusable && document && token) {
@@ -2117,7 +2134,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
     }
 
-    if (reusable && document && isAccountDetailsPage(page) && page !== 'notifications' && accountFramePage !== 'notifications') {
+    if (reusable && document && isAccountDetailsPage(page) && !isNotificationsAccountPage(page) && !isNotificationsAccountPage(accountFramePage)) {
       if (document.page === page) {
         accountPageRef.current = page;
         setAccountPage(page);
@@ -2134,7 +2151,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         accountCachedRouteRef.current = { page, timeout };
         document.frame.postMessage({
           type: 'cuberoot:mobile:embedded-account-switch', surface: 'account', documentId: document.id, page,
-        }, SITE_ORIGIN);
+        }, accountWebOrigin);
       }
       return;
     }
@@ -2143,13 +2160,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setAccountPage(page);
     // Keep the trusted account frame available for explicit web-session cleanup on sign-out.
     if (isAccountDetailsPage(page)) loadAccountDetails(page);
-  }, [accountDetailsReady, accountEntryUrl, accountFramePage, accountWebUrl, auth.refreshAccountSession,
+  }, [accountDetailsReady, accountEntryUrl, accountFramePage, accountWebOrigin, accountWebUrl, auth.refreshAccountSession,
     clearAccountCachedRoute, clearAccountSyncTimeout, connection, loadAccountDetails, parkedAccountFrame,
     webSurfaceReloadUrl.account, webSurfaceRevision.account, webSurfaceStatus.account]);
 
   useEffect(() => {
     if (accountDetails && !auth.loading && !auth.session) navigateAccount('home');
   }, [accountDetails, auth.loading, auth.session, navigateAccount]);
+
+  useLayoutEffect(() => {
+    if (view === 'account' && accountPage === 'home' && !auth.loading && !auth.accountReadError && !auth.session) {
+      navigateAccount('sign-in');
+    }
+  }, [view, accountPage, auth.loading, auth.accountReadError, auth.session, navigateAccount]);
 
   const retryWebSurface = useCallback((surface: MobileEmbedSurface, automaticAccountRetry = false) => {
     clearWebSurfaceHandshake(surface);
@@ -2165,14 +2188,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const fallbackUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
     let nextUrl = webLastHrefRef.current[surface] || fallbackUrl;
     try {
-      if (new URL(nextUrl).origin !== SITE_ORIGIN) nextUrl = fallbackUrl;
+      if (new URL(nextUrl).origin !== webSurfaceOrigin(surface)) nextUrl = fallbackUrl;
     } catch {
       nextUrl = fallbackUrl;
     }
     setWebSurfaceStatus((current) => ({ ...current, [surface]: 'loading' }));
     setWebSurfaceReloadUrl((current) => ({ ...current, [surface]: nextUrl }));
     setWebSurfaceRevision((current) => ({ ...current, [surface]: current[surface] + 1 }));
-  }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl]);
+  }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl, webSurfaceOrigin]);
 
   // Retry a transient homepage load once, including failures during background preload.
   const toolsHomeRetryUsed = useRef(false);
@@ -2210,10 +2233,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     if (!storeLoaded || connection !== 'online' || openedWebViews.tools) return;
     // Give the local timer its first paint before starting the online homepage.
-    const timeout = window.setTimeout(() => {
-      setOpenedWebViews((current) => current.tools ? current : { ...current, tools: true });
-    }, TOOLS_PRELOAD_DELAY_MS);
-    return () => window.clearTimeout(timeout);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        setOpenedWebViews(current => current.tools ? current : { ...current, tools: true });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [storeLoaded, connection, openedWebViews.tools]);
 
   useEffect(() => {
@@ -2348,8 +2373,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setWebSurfaceStatus(current => ({ ...current, account: 'error' }));
       announce(copy.authError);
     }, MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS);
-    frame.postMessage(mobileEmbedWebSessionMessage(pending.ticket, requestId), SITE_ORIGIN);
-  }, [announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError]);
+    frame.postMessage(mobileEmbedWebSessionMessage(pending.ticket, requestId), accountWebOrigin);
+  }, [accountWebOrigin, announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError]);
 
   useEffect(() => {
     if (toolsAuthStatus?.status !== 'loading') return;
@@ -2383,12 +2408,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     authSessionRef.current = null;
     webFrameRefs.current.account?.contentWindow?.postMessage(
       mobileEmbedAuthClearMessage(),
-      SITE_ORIGIN,
+      accountWebOrigin,
     );
     webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
     await auth.logout();
     navigateAccount('home');
-  }, [auth.logout, clearAccountCachedRoute, clearAccountSyncTimeout, navigateAccount]);
+  }, [accountWebOrigin, auth.logout, clearAccountCachedRoute, clearAccountSyncTimeout, navigateAccount]);
   logoutEverywhereRef.current = logoutEverywhere;
 
   const selectPrimaryView = useCallback((next: PrimaryView) => {
@@ -2523,18 +2548,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== SITE_ORIGIN) return;
       const accountFrame = webFrameRefs.current.account;
-      const accountSource = Boolean(accountFrame && event.source === accountFrame.contentWindow);
+      const toolsFrame = webFrameRefs.current.tools?.contentWindow;
+      const accountSource = event.origin === accountWebOrigin && Boolean(accountFrame?.contentWindow && event.source === accountFrame.contentWindow);
+      const parkedAccountSource = event.origin === accountWebOrigin && parkedAccountSessionRef.current?.document.frame === event.source;
+      const toolsSource = event.origin === SITE_ORIGIN && Boolean(toolsFrame && event.source === toolsFrame);
+      if (!accountSource && !parkedAccountSource && !toolsSource) return;
+      if (event.data?.type === 'cuberoot:mobile:request-init') {
+        if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit('tools');
+        else if (accountSource && event.data.surface === 'account') postWebSurfaceInit('account');
+        return;
+      }
       const authClear = decodeMobileEmbedAuthClear(event.data);
       const explicitAuthClear = authClear?.reason === 'user-action';
-      const toolsFrame = webFrameRefs.current.tools?.contentWindow;
-      if (authClear?.surface === 'tools' && toolsFrame && event.source === toolsFrame && viewRef.current === 'tools' && explicitAuthClear) {
+      if (authClear?.surface === 'tools' && toolsSource && viewRef.current === 'tools' && explicitAuthClear) {
         if (authSessionRef.current) void logoutEverywhereRef.current();
         return;
       }
       if (authClear && authClear.surface !== 'account') return;
-      if (authClear && parkedAccountSessionRef.current?.document.frame === event.source) {
+      if (authClear && parkedAccountSource) {
         parkedAccountSessionRef.current = null;
         setParkedAccountFrame(null);
         return;
@@ -2545,7 +2577,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         const page = event.data.page;
         if ((accountPageRef.current === 'membership' || page === 'membership')
           && (accountPageRef.current !== 'membership' || page !== 'membership'
-            || event.data.href !== installedWebEntryUrl(siteRouteUrl(accountEntryLocale, '/membership'), accountEntryLocale))) return;
+            || event.data.href !== accountEntryUrl('membership'))) return;
         accountDocument.contentReady = true;
         if (page === 'membership') accountDocument.page = page;
         if (page === 'profile' || page === 'security') {
@@ -2626,7 +2658,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (!frame || event.source !== frame.contentWindow) return;
         const session = authSessionRef.current;
         const reply = (result: object) => frame.contentWindow?.postMessage({ ...result,
-          type: `${purchase.type}-result`, requestId: purchase.requestId }, SITE_ORIGIN);
+          type: `${purchase.type}-result`, requestId: purchase.requestId }, webSurfaceOrigin(purchase.surface));
         if (!session || session.user.uid !== purchase.expectedUid) {
           reply({ status: 'error' }); return;
         }
@@ -2641,7 +2673,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const management = decodeMobileEmbedAccountManage(event.data);
       if (accountSource && management) {
         const reply = (ok: boolean) => accountFrame?.contentWindow?.postMessage(
-          mobileEmbedAccountManageResultMessage(ok, management.requestId), SITE_ORIGIN,
+          mobileEmbedAccountManageResultMessage(ok, management.requestId), accountWebOrigin,
         );
         if (accountManagementRequestRef.current) { reply(false); return; }
         accountManagementRequestRef.current = management.requestId;
@@ -2726,7 +2758,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       let destination: URL;
       try {
         destination = new URL(navigation.href);
-        if (destination.origin !== SITE_ORIGIN) return;
+        if (destination.origin !== webSurfaceOrigin(navigation.surface)) return;
       } catch {
         return;
       }
@@ -2748,6 +2780,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       const previousHref = webLastHrefRef.current[navigation.surface];
       webLastHrefRef.current[navigation.surface] = navigation.href;
+      if (navigation.surface === 'tools') toolsHomeNavigation.current = navigation.toolsHomeNavigation === true;
       if (host.listenDesktopNavigation && navigation.surface === 'tools') {
         const history = desktopToolsHistory.current;
         const index = history.lastIndexOf(navigation.href);
@@ -2795,6 +2828,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     announce,
     accountEntryLocale,
     accountEntryUrl,
+    accountWebOrigin,
     auth.login,
     auth.loading,
     auth.busy,
@@ -2816,6 +2850,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     openAppAppearance,
     host,
     syncAccountWebSession,
+    webSurfaceOrigin,
   ]);
 
   useEffect(() => {
@@ -2841,6 +2876,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [accountDetails, auth.session?.token, clearAccountSyncTimeout, syncAccountWebSession, webSurfaceRevision.account]);
 
   const returnToolsToHome = useCallback(() => {
+    const frame = webFrameRefs.current.tools?.contentWindow;
+    if (frame && webBridgeReadyRef.current.tools && toolsHomeNavigation.current) {
+      desktopToolsHistory.current = [];
+      frame.postMessage(mobileEmbedBackMessage('tools', language), SITE_ORIGIN);
+      return;
+    }
+    // Older website builds only understand a single-step back.
     setToolsEntryRoute(null);
     setWebSurfaceReloadUrl(previous => ({ ...previous, tools: installedWebEntryUrl(siteUrl(language), language) }));
     setWebSurfaceRevision(previous => ({ ...previous, tools: previous.tools + 1 }));
@@ -2848,7 +2890,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const accountPreview = isAccountDetailsPage(accountPage) && webPreview.account
     ? webPreview.account
-    : { page: `account/${accountPage}`, parent: accountPage === 'home' ? null
+    : { page: `account/${accountPage}`, parent: accountPage === 'home' || accountPage === 'sign-in' ? null
       : accountPage === 'recover-password' ? 'account/sign-in' : 'account/home' };
   const toolsPreview = webPreview.tools ?? { page: 'tools/home', parent: null };
   const timerPage = timerMode === 1 ? 'timer' : `timer/${timerMode}`;
@@ -2861,7 +2903,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const previewPage = view === 'appearance' ? 'appearance' : modal ? `${basePreview.page}/${modal}` : basePreview.page;
   const previewParent = view === 'appearance' || modal ? basePreview.page : basePreview.parent;
   const systemPreviewParent = !modal && ((view === 'tools' && webDepthRef.current.tools === 0)
-    || (view === 'account' && accountPage === 'home')) ? 'timer' : previewParent;
+    || (view === 'account' && (accountPage === 'home' || accountPage === 'sign-in'))) ? 'timer' : previewParent;
   const previewScope = String(auth.session?.user.uid ?? 'guest') + '/' + language;
   const cacheable = !(view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password'));
   const previewReady = store !== null;
@@ -2877,7 +2919,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (!active) return;
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
       const current = viewRef.current;
-      if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
+      if (current === 'account' && accountPageRef.current !== 'home' && accountPageRef.current !== 'sign-in' && webDepthRef.current.account === 0) {
         navigateAccount(accountPageRef.current === 'recover-password' ? 'sign-in' : 'home');
         return;
       }
@@ -2959,7 +3001,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (action === 'embedded-back' && (current === 'tools' || current === 'account')) {
         webFrameRefs.current[current]?.contentWindow?.postMessage(
           mobileEmbedBackMessage(current),
-          SITE_ORIGIN,
+          webSurfaceOrigin(current),
         );
         return;
       }
@@ -2984,7 +3026,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return shell.querySelector('.web-surface:not([hidden])');
       }
       if (current === 'account') {
-        if (accountPageRef.current === 'home') return null;
+        if (accountPageRef.current === 'home' || accountPageRef.current === 'sign-in') return null;
         return shell.querySelector('.installed-account, .web-surface--account:not([hidden])');
       }
       if (current === 'appearance') return shell.querySelector('.app-appearance-settings');
@@ -3004,7 +3046,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       active = false;
       void removeListener?.();
     };
-  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount, returnToolsToHome]);
+  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount, returnToolsToHome, webSurfaceOrigin]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -3883,19 +3925,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setAppearance(next);
       for (const surface of MOBILE_EMBED_SURFACES) {
         if (webBridgeReadyRef.current[surface] && (surface === 'tools' || accountInlineSettingsRef.current)) {
-          webFrameRefs.current[surface]?.contentWindow?.postMessage(mobileEmbedAppearanceMessage(surface, next), SITE_ORIGIN);
+          webFrameRefs.current[surface]?.contentWindow?.postMessage(mobileEmbedAppearanceMessage(surface, next), webSurfaceOrigin(surface));
         }
       }
       if (storeRef.current?.settings.theme !== next.theme || storeRef.current?.settings.language !== next.locale) {
         updateSettings({ theme: next.theme, language: next.locale });
       }
     } catch { announce(copy.actionFailed); }
-  }, [announce, copy.actionFailed, updateSettings]);
+  }, [announce, copy.actionFailed, updateSettings, webSurfaceOrigin]);
 
   useEffect(() => {
     const receiveAccountAppearance = (event: MessageEvent) => {
       const accountWindow = webFrameRefs.current.account?.contentWindow;
-      if (event.origin !== SITE_ORIGIN || !accountWindow || event.source !== accountWindow
+      if (event.origin !== accountWebOrigin || !accountWindow || event.source !== accountWindow
         || !accountInlineSettingsRef.current || viewRef.current !== 'account' || !isAccountDetailsPage(accountPageRef.current)) return;
       const change = decodeMobileEmbedAppearance(event.data);
       if (change?.surface !== 'account' || JSON.stringify(change.preferences) === JSON.stringify(appearanceRef.current)) return;
@@ -3903,7 +3945,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
     window.addEventListener('message', receiveAccountAppearance);
     return () => window.removeEventListener('message', receiveAccountAppearance);
-  }, [updateAppAppearance]);
+  }, [accountWebOrigin, updateAppAppearance]);
 
   const updateWcaSourceSettings = useCallback((
     patch: Partial<TimerWcaSourceSettings>,
@@ -4201,6 +4243,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const reconstructionHost = {
     localize: <T,>(text: { en: T; zh: T }) => text[language],
+    LineDiagramProvider: InstalledReconLineDiagrams,
     renderCaseLink: (path: string, label: ReactNode, className: string) => renderToolsLink(path, label, { className }),
     writeClipboardText: host.writeClipboardText,
     replayUrl: communityAvailable ? async (solve: Solve) => {
@@ -4779,7 +4822,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const inlineSearchExpanded = hasInlineToolsSearch && toolsSearchOpen;
   const toolsSearchExpanded = inlineSearchExpanded || (searchOverlayOpen && canShowNavigation);
   const activateSiteSearch = (toggle: boolean) => {
-    if (!canShowNavigation) return;
+    if (!canShowNavigation || videoReviewOpen) return;
     if (toolsSearchExpanded && toggle) {
       setToolsSearchOpen(false);
       setSearchOverlayOpen(false);
@@ -4825,9 +4868,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setAccountInputViewport(null);
     };
   }, [signingIn, host]);
-  const accountKeyboardVisible = signingIn && (dockedKeyboardTop !== null
+  // Native search owns its keyboard even when the underlying page is the sign-in form.
+  const accountKeyboardVisible = signingIn && nativeSearchQuery === null && (dockedKeyboardTop !== null
     || (accountInputViewport !== null && accountInputViewport - viewportHeight > 80));
-  const navVisible = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible;
+  const navigationInLayout = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible;
+  const navigationInteractive = navigationInLayout && !videoReviewOpen;
   useLayoutEffect(() => {
     if (!toolsSearchExpanded || !host.addDockedKeyboardListener) {
       setSearchViewportTop(0);
@@ -4863,9 +4908,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const primaryDestination = selectedView === 'tools' || selectedView === 'account' ? selectedView : 'timer';
   const keepNavigationCentered = host.floatingNavigation === 'draggable';
   const navHorizontalOffset = useTimerNavigationAvoidance(primaryNavRef,
-    floatingNavigation && !sideNavigation && navVisible && view === 'timer' && timerMode === 1, keepNavigationCentered);
+    floatingNavigation && !sideNavigation && navigationInLayout && view === 'timer' && timerMode === 1, keepNavigationCentered);
   const nativeNavigation = usePrimaryNavigation(host.primaryNavigation, primaryNavRef, {
-    visible: navVisible,
+    visible: navigationInLayout,
+    presentation: videoReviewCoversNavigation ? 'covered' : videoReviewOpen ? 'inactive' : undefined,
     accountAvatar,
     selected: primaryDestination,
     vertical: sideNavigation,
@@ -4877,23 +4923,23 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     viewportHeight,
     viewportTop: searchViewportTop,
     searchRef: toolsSearchRef,
-    showSearch: navVisible,
+    showSearch: navigationInLayout,
     searchExpanded: toolsSearchExpanded,
     dark: appearance ? resolveAppearanceScheme(appearance, systemDark) === 'dark' : systemDark,
   }, id => {
-    if (id === 'search') {
-      if (navVisible) activateSiteSearch(true);
-    } else if (navVisible) selectPrimaryView(id);
+    if (!navigationInteractive) return;
+    if (id === 'search') activateSiteSearch(true);
+    else selectPrimaryView(id);
   });
   const glassNavigation = (keepNavigationCentered || labeledCapsule) && !nativeNavigation;
   const draggableNavigation = glassNavigation && !sideNavigation;
-  const navigationDragHandlers = useDraggablePrimaryNavigation(draggableNavigation && navVisible, selectPrimaryView);
+  const navigationDragHandlers = useDraggablePrimaryNavigation(draggableNavigation && navigationInteractive, selectPrimaryView);
 
   const desktopCommand = useRef<(command: string) => void>(() => {});
   useLayoutEffect(() => {
     desktopCommand.current = command => {
       if (command === 'timer' || command === 'tools' || command === 'account') {
-        if (navVisible) selectPrimaryView(command);
+        if (navigationInteractive) selectPrimaryView(command);
         return;
       }
       if (command === 'search') {
@@ -4959,7 +5005,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
   }, [host, language]);
 
-  const embeddedBottom = navVisible && !sideNavigation
+  const embeddedBottom = navigationInLayout && !sideNavigation
     ? Math.max(0, primaryNavBottomInset - (hostViewport
       ? Math.max(0, viewportHeight - hostViewport.content.y - hostViewport.content.height) : 0)) + 8
     : 0;
@@ -5100,13 +5146,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const contentRect = hostViewport?.content;
   const frameUsesTopBar = view === 'account' || (view === 'tools' && (webChrome.tools || nativeTopBars.tools));
   const webTop = embeddedTopBar && frameUsesTopBar ? nativeTopBar?.y : undefined;
+  const hinge = hostViewport?.hinge;
+  const solverAtTop = hasStageSolver && timerVisible && timerMode === 1 && (hinge
+    ? hinge.width > hinge.height && foldSolverOpen
+    : hostViewport?.flatFoldPortrait && portraitSolverOpen);
+  const solverBar = solverAtTop ? hostViewport?.topBar : undefined;
   // The system draws its status capsule over the scrolling surface. Only the first row is inset.
-  const shellTop = webTop !== undefined ? 0 : contentRect?.y ?? 0;
-  const searchButton = navVisible && (
+  const shellTop = webTop !== undefined ? 0 : solverBar?.y ?? contentRect?.y ?? 0;
+  const searchButton = navigationInLayout && (
     <button type="button" className="tools-search-toggle" ref={toolsSearchRef}
       data-site-surface="popover" data-native-navigation={nativeNavigation ? '' : undefined}
-      aria-label={host.primaryNavigation?.findOnPage && !sideNavigation ? copy.searchPrompt : copy.siteSearch} aria-expanded={toolsSearchExpanded} aria-hidden={nativeNavigation || undefined}
-      inert={nativeNavigation} data-no-timer data-timer-hide-while-running
+      aria-label={host.primaryNavigation?.findOnPage && !sideNavigation ? copy.searchPrompt : copy.siteSearch} aria-expanded={toolsSearchExpanded} aria-hidden={nativeNavigation || !navigationInteractive || undefined}
+      inert={nativeNavigation || !navigationInteractive} data-no-timer data-timer-hide-while-running
       style={floatingNavigation && sideNavigation && hostViewport?.bar ? {
         left: hostViewport.bar.x,
         top: Math.max(hostViewport.bar.y, Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 208),
@@ -5123,6 +5174,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
   const solverHintPanel = hasStageSolver ? <Suspense fallback={<Spinner label={{ en: 'Loading', zh: '加载中' }[language]} />}>
+    <StageSolverNativeMenuContext.Provider value={host.nativeTimerEventMenu}>
     <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
@@ -5137,6 +5189,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       onScrambleChange={sourceControlsEnabled && timerCanSwitchScramble(timer.machine.phase) ? value => updateManualScrambles(value, true) : undefined}
       autoCollapseOnReady={timer.machine.phase === 'ready' && smartCube.phase === 'connected'}
       onPrevScramble={previousDisplayedScramble} onNextScramble={nextDisplayedScramble} />
+    </StageSolverNativeMenuContext.Provider>
   </Suspense> : null;
 
   return (
@@ -5148,11 +5201,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       data-side-navigation={sideNavigation ? '' : undefined}
       data-labeled-capsule={labeledCapsule ? '' : undefined}
       data-floating-navigation={floatingNavigation ? '' : undefined}
-      data-navigation-covered={!navVisible ? '' : undefined}
+      data-navigation-covered={!navigationInLayout || videoReviewCoversNavigation ? '' : undefined}
+      data-navigation-layout={navigationInLayout ? '' : undefined}
       data-surface-top-bar={webTop !== undefined ? '' : undefined}
       data-layout-editing={layoutEditing ? '' : undefined}
       style={{ ...shellViewport.style,
         ...(contentRect ? { position: 'fixed', left: contentRect.x, top: shellTop, width: contentRect.width, paddingTop: 0 } : {}),
+        ...(hostViewport?.flatFoldPortrait && solverAtTop ? {
+          '--timer-flat-fold-center': `${hostViewport.bounds.y + hostViewport.bounds.height / 2 - shellTop}px`,
+        } : {}),
         ...(webTop !== undefined && embeddedTopBar && contentRect ? {
           '--surface-bar-left': `${embeddedTopBar.left}px`,
           '--surface-bar-right': `${embeddedTopBar.right}px`,
@@ -5216,8 +5273,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
 
-      {openOverlay === TIMER_OVERLAY_IDS.videoReview && <InstalledTimerVideoReview
-        cubeComparison={reviewCube && { capture: reviewCube, render: solve =>
+      {videoReviewOpen && <InstalledTimerVideoReview shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
+        apiUrl: mobileApiUrl, fetcher: fetch, copy: text => host.writeClipboardText(text), origin: SITE_ORIGIN } : undefined} onDialogVisibilityChange={setLocalReviewDialogVisible}
+        cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solveMobileSmartCubeAnchor, render: solve =>
           <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
         onSave={activeAuthSession && store ? async (review, id, start) => {
           if (authSessionRef.current?.user.uid !== activeAuthSession.user.uid) return;
@@ -5253,6 +5311,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         onClose={() => setOpenOverlay(null)} onDismissChange={registerToolDismiss} />}
       <TimerWorkspace className="view-container" soloLayout={store?.settings.soloLayout} active={timerMode === 1 && timerVisible}
         portraitSolver={Boolean(hostViewport?.flatFoldPortrait && portraitSolverOpen && hasStageSolver && timerVisible && timerMode === 1)}
+        data-solver-top-bar={solverBar ? '' : undefined}
         data-fold-solver={foldPaneVisible && foldSolverOpen ? '' : undefined}
         data-live-reconstruction={liveSolutionPanel ? '' : undefined}
         panelOpen={foldPaneVisible ? showFoldResults : dockHistory && !liveSolutionPanel} recap={visibleRecap}>
@@ -5271,7 +5330,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           onDismissChange: registerToolDismiss
         }} title={copy.timer}
         topbar={{
-          availableTopBar: hostViewport?.flatFoldPortrait && portraitSolverOpen && hasStageSolver ? undefined : hostViewport?.topBar,
+          availableTopBar: solverAtTop ? undefined : nativeTopBar,
           controls: (
                 <>
                   {communityAvailable && <TimerLiveShareStatus controller={liveShare} language={language} />}
@@ -5923,7 +5982,7 @@ children: <>
           const canonicalUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
           const showState = connection !== 'online' || status !== 'ready' || (surface === 'account' && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token));
-          const showLoadingMark = connection !== 'offline' && status !== 'error';
+          const loading = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
             ? copy.offline
             : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : copy.toolsPageUnavailable) : copy.checking;
@@ -5940,15 +5999,18 @@ children: <>
                   <strong>{accountPage === 'security'
                     ? ({ zh: '账号与安全', en: 'Account & security' })[language]
                     : accountPage === 'notifications' ? ({ zh: '消息', en: 'Notifications' })[language]
+                    : accountPage === 'competition-announcements' ? copy.competitionAnnouncements
                     : accountPage === 'membership' ? ({ zh: '订阅 Pro', en: 'Subscribe to Pro' })[language]
                       : ({ zh: '我的空间', en: 'My space' })[language]}</strong>
                 </header>
               )}
               {showState && view === surface && (
-                <div className="web-surface-state" role={status === 'error' ? 'alert' : 'status'}>
-                  {showLoadingMark ? (
+                <div className={`web-surface-state${loading ? ' web-surface-state--loading' : ''}`} role={status === 'error' ? 'alert' : 'status'}>
+                  {loading ? (
                     <>
-                      {loadingMark ?? <LoadingBrandMark />}
+                      <div className="installed-page-skeleton" aria-hidden="true">
+                        {surface === 'tools' && <strong>{title}</strong>}
+                      </div>
                       <span className="sr-only">{surface === 'tools' ? copy.loadingTools : copy.checking}</span>
                     </>
                   ) : <p>{stateLabel}</p>}
@@ -6477,7 +6539,7 @@ children: <>
         data-drag-lens={draggableNavigation ? '' : undefined}
         data-selected={floatingNavigation ? primaryDestination : undefined}
         data-native-navigation={nativeNavigation ? '' : undefined}
-        aria-hidden={nativeNavigation || !navVisible || undefined} inert={nativeNavigation || !navVisible}
+        aria-hidden={nativeNavigation || !navigationInteractive || undefined} inert={nativeNavigation || !navigationInteractive}
         style={sideNavigation && hostViewport?.bar ? { left: hostViewport.bar.x,
           width: hostViewport.bar.width, ...(floatingNavigation
             ? { top: Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 148 }

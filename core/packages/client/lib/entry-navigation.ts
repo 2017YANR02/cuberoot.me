@@ -255,3 +255,11 @@ export function installEntryNavigation(): () => void {
     window.removeEventListener('hashchange', notify);
   };
 }
+
+/** Restore a previously visited route in the current iframe entry. WKWebView
+ * can delegate history traversal to the native main-frame handler. Replay the
+ * browser's original state intact so the router restores its cached page. */
+export function restoreFrameHistoryEntry(path: string, state: object): void {
+  window.history.replaceState(state, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+}

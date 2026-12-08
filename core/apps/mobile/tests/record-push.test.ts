@@ -20,6 +20,20 @@ function setup() {
   return { controller: new RecordPushController(port), port, storage, status };
 }
 describe('native record push lifecycle', () => {
+  it('registers public competition push for a guest and revokes it on sign-in', async () => {
+    const { controller, port, storage } = setup();
+    await controller.sync(null);
+    expect(JSON.parse(storage.get('record_push_device')!)).toMatchObject({ uid: 0, revoke: false });
+    const requests = vi.mocked(port.request);
+    expect(requests.mock.lastCall).toEqual(['PUT', '/notifications/push/device', expect.objectContaining({ guestCountries: null }), undefined]);
+
+    requests.mockClear();
+    await controller.sync(session(1));
+    expect(requests.mock.calls.map(call => call[0])).toEqual(['DELETE', 'GET', 'PUT']);
+    expect(requests.mock.lastCall?.[2]).not.toHaveProperty('guestCountries');
+    expect(requests.mock.lastCall?.[3]).toBe('token1');
+    expect(JSON.parse(storage.get('record_push_device')!)).toMatchObject({ uid: 1, revoke: false });
+  });
   it('does not initialize when server configuration is absent', async () => {
     const { controller, port } = setup();
     vi.mocked(port.request).mockResolvedValue({ enabled: false });

@@ -18,6 +18,9 @@
 //!   - mt_edge6(~3 GB)/ mt_corn2 + pt_cross_C4C5E0E1 / pt_cross_C4C6E0E2
 //!     (各 ~10 GB,XXCross+;均 mmap 载入,solve 期不占常驻 RAM)
 
+mod half;
+pub use half::HalfFilter;
+
 use std::sync::Arc;
 
 use crate::cube_common::{

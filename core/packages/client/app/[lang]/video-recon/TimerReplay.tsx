@@ -235,7 +235,7 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
       {!sourceOnly && <ProjectedCube engine={cubeEngine} onEngineChange={setCubeEngine} pose={pose} sourceTimestamp={current?.timestamp ?? position}
         solidFoundation={solidFoundation} solved={solved} steps={steps} timeline={timeline} sourceFrame={frame} sourceFps={sourceFps} clockFps={clip.clockFps} playbackSpeed={playing ? speed : 1}
         analysis={showAnalysis ? { scramble, steps, measured, fps:sourceFps, clockFps:clip.clockFps,
-          start:solveStart, end:stop, position, onSeek:seek, draftTarget: fullReview ? { scramble: timerReview.scramble, onReady: setDraft, onPreview: setPreview, openEditor: true } : undefined, inferredScramble: !!reconstruction.result?.inferred_scramble } : undefined}>
+          start:solveStart, end:stop, position, onSeek:seek, shareMovie: sourceFile ? { file: sourceFile, origin: fileOrigin, frames: timeline } : undefined, draftTarget: fullReview ? { scramble: timerReview.scramble, onReady: setDraft, onPreview: setPreview, openEditor: true } : undefined, inferredScramble: !!reconstruction.result?.inferred_scramble } : undefined}>
         {fullReview && <div className="video-recon-actions video-recon-caption-actions"><div ref={setSettings} />
           <button type="button" className="btn-secondary" onClick={timerReview.onRetry}>{t('重试', 'Retry')}</button>
         </div>}

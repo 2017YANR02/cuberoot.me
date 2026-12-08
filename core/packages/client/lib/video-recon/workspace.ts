@@ -1,4 +1,4 @@
-import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
+import { packWireframe, strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
 import { FramePresenter } from "./engine/frame-presenter";
 import { compactDetectionCapture } from "./engine/diagnostic-capture";
 import { DetectionRecording } from "./engine/detection-recording";
@@ -501,12 +501,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   // Keep the original recording and pass it to the same file review pipeline.
   const canRecordFileOnly = () => state.activeTab === 'record' && state.sourceKind === 'camera' &&
     !!state.stream?.active && typeof MediaRecorder !== 'undefined' && (!capture || state.status === 'error');
-  function recordCamera() {
+  function recordCamera(zoomCanvas?: HTMLCanvasElement) {
     if (state.activeTab !== 'record' || !state.stream || (!cameraReady() && !canRecordFileOnly()) || recordingBusy()) return;
     let recorder: ReturnType<typeof startCameraRecording>;
     try {
       state.sourceFps = state.stream.getVideoTracks()[0]?.getSettings().frameRate || state.sourceFps;
-      recorder = startCameraRecording(state.stream, state.status !== 'error', recordingSounds?.stop);
+      recorder = startCameraRecording(state.stream, state.status !== 'error', recordingSounds?.stop, zoomCanvas);
     } catch (cause) {
       state.cameraRecordingError = cause instanceof Error ? cause.message : String(cause);
       return;
@@ -1994,6 +1994,20 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
 
 
+  function reviewWireframes() {
+    return derived.reviewRows.map(({ timestamp, result }) => ({ timestamp, width: result.transform.sourceWidth,
+      height: result.transform.sourceHeight, polygons: projectionForFrame(result) }));
+  }
+
+  function shareWireframes(file: File) {
+    if (file === state.uploadedFile && state.sourceKind === 'video') {
+      const rows = cachedReview?.wireframes ?? reviewWireframes();
+      if (rows.length) return rows.map(row => packWireframe(row, row.width, row.height, state.sourceCrop));
+    }
+    const take = recordings.get(file) ?? (state.cameraRecording?.file === file ? liveObservations : undefined);
+    return take?.wireframes.map(row => packWireframe(row, row.width, row.height));
+  }
+
   function drawExportWireframe(ctx: CanvasRenderingContext2D, timestamp: number, exportCrop?: PixelCrop) {
     const size = state.videoSize;
     if (!size || timestamp < state.solveStart || timestamp > state.solveEnd) return false;
@@ -2380,8 +2394,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       pendingReviewSettings = undefined;
       const rows = derived.reviewRows;
       if (rows.length && rows.length <= 900) {
-        const wireframes = rows.map(({ timestamp, result }) => ({ timestamp, width: result.transform.sourceWidth,
-          height: result.transform.sourceHeight, polygons: projectionForFrame(result) }));
+        const wireframes = reviewWireframes();
         saveTimerFileReview(key, { result: view.searchResult, measured: view.measuredCubeTimeline, wireframes });
       }
     }
@@ -2390,7 +2403,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   return {
     selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
-    drawExportWireframe, drawTimerMovieWireframe,
+    drawExportWireframe, drawTimerMovieWireframe, shareWireframes,
     setShowWireframe(value: boolean) {
       state.showWireframe = value;
       redrawOverlay();

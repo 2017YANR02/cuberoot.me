@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRustCrossPool, type RustCrossPool } from '@/lib/rust-cross-client';
 
-export type StepMetric = 'xc' | 'xxc' | 'xxxc' | 'xxxxc';
-const VARIANT: Record<StepMetric, number> = { xc: 1, xxc: 2, xxxc: 3, xxxxc: 4 };
+export type StepMetric = 'xc' | 'xxc' | 'xxxc' | 'xxxxc' | 'xc0_5' | 'xc1_5' | 'xc2_5' | 'xc3_5';
+const VARIANT: Record<StepMetric, number> = { xc: 1, xxc: 2, xxxc: 3, xxxxc: 4, xc0_5: 5, xc1_5: 6, xc2_5: 7, xc3_5: 8 };
 
 // BADGE_ORDER [White,Yellow,Red,Orange,Blue,Green] → Rust 面序号 (D0 U1 L2 R3 F4 B5)。
 // solved 朝向 U=White D=Yellow F=Green B=Blue R=Red L=Orange(见 lib/cross-solver),

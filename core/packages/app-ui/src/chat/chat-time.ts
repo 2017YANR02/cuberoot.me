@@ -1,6 +1,6 @@
 /** Group in the viewer's local calendar, matching the displayed dates. */
-export function startsChatTimeGroup(current: string, previous?: string): boolean {
-  if (!previous) return true;
+export function startsChatTimeGroup(current: string | number, previous?: string | number): boolean {
+  if (previous === undefined || previous === '') return true;
   const now = new Date(current);
   const before = new Date(previous);
   return now.getTime() - before.getTime() >= 5 * 60 * 1000

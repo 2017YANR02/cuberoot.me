@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openOfficialPage, previewStage, setupError, waitForTool } from './mobile-preview-setup.mjs';
+import { launchedPreviewPid } from './mobile-preview-watch.mjs';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
 import { focusEmulatorWindow } from './mobile-emulator-window.mjs';
 
@@ -16,6 +17,10 @@ const emulator = join(studio, windows ? 'tools/emulator/Emulator.exe' : 'tools/e
 const sdk = process.env.DEVECO_SDK_HOME || join(studio, 'sdk');
 const hdc = join(sdk, 'default/openharmony/toolchains', windows ? 'hdc.exe' : 'hdc');
 
+export function harmonySdkVersion() {
+  return sdk + readFileSync(join(sdk, 'default/sdk-pkg.json'), 'utf8');
+}
+
 function phones(run) {
   const output = run(emulator, ['-list', '-details']);
   if (output === '[Empty]') return [];
@@ -23,22 +28,39 @@ function phones(run) {
     && Number(device['os.apiVersion']) >= 22);
 }
 
+function physicalPhones(run) {
+  if (!existsSync(hdc)) return [];
+  const devices = [];
+  let targets;
+  try { targets = run(hdc, ['list', 'targets'], { timeout: 5000 }); }
+  catch { return devices; }
+  for (const serial of targets.split(/\s+/).filter(key => key && key !== '[Empty]' && !key.startsWith('127.0.0.1:'))) {
+    const param = name => run(hdc, ['-t', serial, 'shell', 'param', 'get', name], { timeout: 3000 });
+    try {
+      if (param('const.product.devicetype') !== 'phone') continue;
+      devices.push({ id: 'phone:' + serial, name: (param('const.product.model') || serial) + '（鸿蒙真机）' });
+    } catch { /* A device can disconnect between discovery and the model query. */ }
+  }
+  return devices;
+}
+
 export function listHarmonyTargets(run) {
   const setup = { id: 'setup', name: '鸿蒙手机模拟器（未安装 · 自动配置）', needsSetup: true };
-  if (!existsSync(emulator)) return [setup];
+  const physical = physicalPhones(run);
+  if (!existsSync(emulator)) return [...physical, setup];
   let installed;
   try { installed = phones(run); }
-  catch (error) { console.error(error.message); return [setup]; }
+  catch (error) { console.error(error.message); return [...physical, setup]; }
   const targets = installed.map(device => ({
     id: device.uuid,
     name: `${device.name}（鸿蒙模拟器 · ${device['os.osVersion']}）`,
     runtime: { true: 'running', false: 'stopped' }[String(device.isRunning)],
   }));
-  return targets.length ? targets : [setup];
+  return [...physical, ...(targets.length ? targets : [setup])];
 }
 
 export function focusHarmonySimulator(target, run) {
-  if (target === 'setup') return false;
+  if (target === 'setup' || target.startsWith('phone:')) return false;
   const device = phones(run).find(item => item.uuid === target);
   if (String(device?.isRunning) !== 'true') return false;
   focusEmulatorWindow(Number(device['hw.hdc.port']), run);
@@ -80,6 +102,10 @@ function installedIdentity(command) {
   if (info.name === bundle && info.updateTime) return `${info.versionCode}:${info.updateTime}`;
 }
 
+export function harmonyPreviewPid(serial, run) {
+  return run(hdc, ['-t', serial, 'shell', 'pidof', bundle], { timeout: 5000 }).trim();
+}
+
 export async function launchHarmony(target, context) {
   const { core, cache, run, startServer } = context;
   const directory = resolve(core, 'apps/harmony');
@@ -90,6 +116,7 @@ export async function launchHarmony(target, context) {
       throw setupError('deveco', '请安装 DevEco Studio 并完成首次配置后重试。');
     }
   }
+  const physical = target.startsWith('phone:');
   let device;
   if (target === 'setup') {
     let installed;
@@ -133,10 +160,14 @@ export async function launchHarmony(target, context) {
     }
     if (!device) throw setupError('harmonyImage', '华为工具未能创建手机模拟器。');
     target = device.uuid;
-  } else device = phones(run).find(candidate => candidate.uuid === target);
-  if (!device) throw new Error('所选鸿蒙模拟器已不存在，请重新打开 CubeRoot Dev。');
+  } else if (!physical) device = phones(run).find(candidate => candidate.uuid === target);
+  if (!physical && !device) throw new Error('所选鸿蒙模拟器已不存在，请重新打开 CubeRoot Dev。');
   previewStage('boot');
-  const { serial, command } = await connect(device, context);
+  const connection = physical ? {
+    serial: target.slice(6),
+    command: (...args) => run(hdc, ['-t', target.slice(6), ...args], { timeout: 30_000 }),
+  } : await connect(device, context);
+  const { serial, command } = connection;
   await startServer(directory, port, join(cache, 'harmony-vite.log'));
   const source = `tcp:${devicePort}`;
   const destination = `tcp:${port}`;
@@ -149,6 +180,8 @@ export async function launchHarmony(target, context) {
     if (!hasForward()) throw new Error(`鸿蒙开发端口转发失败。 ${result}`);
   }
 
+  run(join(studio, windows ? 'tools/node/node.exe' : 'tools/node/bin/node'),
+    [join(studio, 'tools/ohpm/bin/pm-cli.js'), 'install', '--all'], { cwd: directory, stdio: 'inherit' });
   ensurePreviewInstalled({ ...context, platform: 'harmony', target,
     installedIdentity: () => installedIdentity(command),
     install: () => {
@@ -160,7 +193,14 @@ export async function launchHarmony(target, context) {
         ...process.env, DEVECO_SDK_HOME: sdk, JAVA_HOME: join(studio, windows ? 'jbr' : 'jbr/Contents/Home'),
         PATH: nodeDir + delimiter + process.env.PATH,
       } });
-      const hap = join(directory, 'entry/build/live/outputs/default/entry-default-unsigned.hap');
+      const hap = join(directory, 'entry/build/live/outputs/default', physical ? 'entry-default-signed.hap' : 'entry-default-unsigned.hap');
+      if (physical) {
+        const signed = statSync(hap, { throwIfNoEntry: false });
+        const unsigned = statSync(join(dirname(hap), 'entry-default-unsigned.hap'), { throwIfNoEntry: false });
+        if (!signed || (unsigned && signed.mtimeMs < unsigned.mtimeMs)) {
+          throw new Error('鸿蒙真机需要为 live 产品配置设备调试签名后再安装。');
+        }
+      }
       const output = command('install', '-r', hap);
       if (!/success/i.test(output)) throw new Error(output || '鸿蒙开发包安装失败。');
     },
@@ -168,4 +208,5 @@ export async function launchHarmony(target, context) {
   previewStage('launch');
   const result = command('shell', 'aa', 'start', '-a', 'EntryAbility', '-b', bundle);
   if (!/success/i.test(result)) throw new Error(result || 'CubeRoot 鸿蒙开发版启动失败。');
+  return { mode: '--harmony', platform: 'harmony', target, serial, pid: await launchedPreviewPid(() => harmonyPreviewPid(serial, run)) };
 }
