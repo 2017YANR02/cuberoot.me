@@ -31,29 +31,31 @@ nav .platform-link:hover {color:var(--accent);}
 .scoreboard [data-state=online],.scoreboard [data-state=opened] {color:var(--classic-signal-success);}
 .scoreboard small {font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 #dash-error:empty {display:none;}
-.plot-grid {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;}
-.plot-panel {padding:8px 0;min-width:0;}
-.plot-panel h2 {font-size:18px;letter-spacing:-.025em;margin:0;}
+.plot-grid {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px clamp(20px,2.5vw,32px);margin-block:18px 22px;}
+.plot-panel {min-width:0;}
+.plot-panel h2 {font-size:18px;letter-spacing:-.025em;margin:0 0 10px;}
 .plot-panel>p,#updated-at,#ci-info {color:var(--muted);font-size:12px;margin:4px 0 12px;}
 .plot-axis {position:relative;padding:0 0 0 23px;}
 #max-tick {position:absolute;top:0;left:0;font-size:10px;}
 #commit-chart {position:relative;display:flex;align-items:stretch;height:107px;gap:1px;border-block:1px solid var(--rule);background:linear-gradient(to bottom,transparent calc(50% - .5px),var(--rule) 50%,transparent calc(50% + .5px));}
 #commit-chart button {display:flex;align-items:flex-end;min-width:0;flex:1;padding:0;background:transparent;border-radius:0;}
-#commit-chart i {display:block;width:100%;max-width:32px;margin:auto auto 0;background:var(--accent);border-radius:2px 2px 0 0;}
-#commit-chart button:is(:hover,[aria-pressed=true]) {background:color-mix(in srgb,var(--accent) 14%,transparent);}
-#commit-chart button[aria-pressed=true] i {background:var(--foreground);}
-.plot-dates {display:flex;justify-content:space-between;margin:4px 0 5px 23px;color:var(--muted);font-size:10px;}
-#selected-day {font-size:11px;padding:3px 6px;}
-.mix-layout {display:flex;align-items:center;justify-content:space-evenly;gap:14px;min-height:137px;}
+#commit-chart i {display:block;width:100%;max-width:32px;margin:auto auto 0;background:color-mix(in srgb,var(--accent) 74%,var(--canvas));border-radius:2px 2px 0 0;}
+#commit-chart button:hover i {background:color-mix(in srgb,var(--accent) 90%,var(--canvas));}
+#commit-chart button[aria-pressed=true] i {position:relative;background:var(--accent);}
+#commit-chart button[aria-pressed=true] i::after {content:"";position:absolute;inset:auto 0 -2px;height:2px;background:inherit;}
+.plot-dates {display:flex;justify-content:space-between;margin:4px 0 8px 23px;color:var(--muted);font-size:10px;}
+#selected-day {font-size:11px;padding:3px 6px;margin-inline-start:23px;}
+.mix-layout {display:flex;align-items:center;justify-content:center;gap:clamp(14px,2vw,24px);min-height:107px;}
 .donut {background:var(--rule);width:clamp(80px,9vw,132px);aspect-ratio:1;flex:none;border-radius:50%;display:grid;place-items:center;}
 .donut b {width:72%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:var(--panel);font:650 clamp(15px,2vw,24px)/1 ui-monospace,monospace;letter-spacing:-.07em;}
-#mix-legend {flex:1;max-width:172px;}
-#mix-legend>div {display:flex;align-items:center;gap:7px;font-size:12px;margin:6px 0;}
+#mix-legend {display:grid;gap:6px;flex:0 1 142px;min-width:0;}
+#mix-legend>div {display:flex;align-items:center;gap:7px;font-size:12px;}
 #mix-legend b {margin-left:auto;font-variant-numeric:tabular-nums;}
 .swatch {display:inline-block;width:8px;height:8px;flex:none;border-radius:2px;}
 .swatch.feature {background:var(--feature);} .swatch.fix {background:var(--fix);} .swatch.docs {background:var(--docs);} .swatch.other {background:var(--other);}
-.commit-row {display:flex;align-items:center;gap:12px;padding:10px 2px;}
-#dashboard .section-head {border-bottom:0;}
+.commit-row {display:flex;align-items:center;gap:12px;padding:8px 2px;}
+#dashboard .section-head {border-bottom:0;padding-bottom:4px;}
+#updated-at {margin:0;}
 .commit-row>div {min-width:0;}
 .commit-row strong {font-size:13px;font-weight:550;overflow-wrap:anywhere;}
 .commit-row small {display:block;font-size:11px;margin-top:3px;}
@@ -81,20 +83,31 @@ nav .platform-link:hover {color:var(--accent);}
 .ci-controls select { font:inherit; }
 #ci-rows a { color:var(--foreground); text-decoration:none; }
 #ci-rows a:hover { text-decoration:underline; }
-@media(max-width:870px) {.plot-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);}.plot-panel{padding:12px 0;}}
+@media(max-width:870px) {.plot-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);}}
 @media(max-width:760px) {aside .brand{float:none;}nav{justify-content:flex-start;flex-wrap:wrap;margin-top:7px;}nav .platform-link{border:none;margin:0;padding:6px;}.scoreboard dd{min-height:30px;}}
 @media(max-width:620px) {.plot-grid{grid-template-columns:1fr;}.scoreboard{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:15px;}.scoreboard>div:nth-child(3){padding-inline-start:0;}.mix-layout{min-height:90px;justify-content:flex-start;}.donut{width:84px;} .dash-tools{gap:5px;} .commit-row code{display:none;}}
 
-.team-development { border-top:1px solid var(--rule); padding:16px 0; margin:16px 0 20px; }
+.team-development { border-top:1px solid var(--rule); padding:16px 0 0; margin:16px 0 0; }
 .team-development h2 { font-size:17px; }
-.team-columns { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
-#team-commits { padding:0; margin:0; list-style:none; }
-#team-commits li, #work-hours tr { font-size:13px; font-variant-numeric:tabular-nums; }
-#team-commits li { display:flex; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:0; }
+.team-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
+.team-ranking { padding:0; margin:8px 0; list-style:none; }
+.team-ranking:empty { margin:0; }
+.team-ranking li { padding:7px 0; border:0; font-size:13px; }
+.team-ranking li:has(progress) {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(2rem,1.4fr) 6ch;
+  gap:12px; align-items:center;
+}
+.team-ranking li > span { overflow-wrap:anywhere; }
+.team-ranking li > strong { text-align:end; font-variant-numeric:tabular-nums; }
+.team-ranking li[aria-current="true"] > :is(span,strong) { color:var(--accent); }
+.team-ranking progress {
+  appearance:none; width:100%; height:6px; border:0;
+  background:color-mix(in srgb,var(--foreground) 50%,var(--canvas));
+}
+.team-ranking progress::-webkit-progress-bar { background:transparent; }
+.team-ranking progress::-webkit-progress-value { background:var(--classic-signal-success); }
+.team-ranking progress::-moz-progress-bar { background:var(--classic-signal-success); }
 #work-hours-status { font-size:13px; color:var(--muted); margin:4px 0 8px; }
 #work-hours-status:empty { display:none; }
-#work-hours table { border-collapse:collapse; width:100%; }
-#work-hours :is(th,td) { padding:4px 0; text-align:left; }
-#work-hours :is(th,td):last-child { text-align:right; }
 #work-hours-link { font-size:13px; }
 @media (max-width:650px) { .team-columns { grid-template-columns:1fr; gap:12px; } }

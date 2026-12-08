@@ -3,13 +3,12 @@ const t = (zh, en) => english ? en : zh;
 document.documentElement.lang = t('zh-CN', 'en');
 if (english) for (const label of document.querySelectorAll('[data-en]')) label.textContent = label.dataset.en;
 const byId = id => document.getElementById(id);
-byId('communication-link').href = 'https://cuberoot.me' + t('/zh', '') + '/admin/team?section=communication';
 function setLoading(id, label = '') {
   const indicator = byId(id);
   indicator.hidden = !label;
   indicator.firstElementChild.textContent = label;
 }
-const list = byId('devices'), notice = byId('notice'), site = byId('open-site');
+const list = byId('devices'), notice = byId('notice'), site = byId('dash-server');
 const labels = {
   online: t('运行中', 'Running'), offline: t('未启动', 'Stopped'), unavailable: t('未就绪', 'Not ready'),
   timeout: t('启动未就绪，请检查本地服务日志', 'Startup timed out. Check the local server log.'),
@@ -93,9 +92,6 @@ let lastHistoryRevision;
 async function readStatus() {
   if (reading) return;
   reading = true;
-  if (!hasStatus || statusUnavailable) {
-    setLoading('server-loading', t('正在读取本地服务器状态', 'Reading local server status'));
-  }
   try {
     const { server, launch, devices } = await request('/status', 'GET', AbortSignal.timeout(5000));
     deviceLaunches = devices ?? {};
@@ -105,28 +101,24 @@ async function readStatus() {
     lastHistoryRevision = revision;
     statusUnavailable = false;
     hasStatus = true;
-    byId('server').textContent = labels[server];
-    byId('server').dataset.state = server;
-    site.textContent = server === 'online' ? t('打开网站', 'Open website') : t('启动服务', 'Start server');
+    const action = server === 'online' ? t('打开网站', 'Open website') : t('启动服务', 'Start server');
+    site.textContent = labels[server];
+    site.dataset.state = server;
+    site.setAttribute('aria-label', labels[server] + ' · ' + action);
     site.disabled = startingSite || server === 'starting';
-    byId('dash-server').textContent = labels[server];
-    byId('dash-server').dataset.state = server;
     byId('dash-result').textContent = !launch ? t('暂无记录','No launches') : launch.state === 'opening' ? t('启动中','Opening') : labels[launch.state];
     byId('dash-result').dataset.state = launch?.state || '';
     byId('dash-last').textContent = launch?.name || '';
-    byId('dash-server').disabled = server === 'starting' || startingSite;
     dashboard.updateServerState(server);
   } catch {
     statusUnavailable = true;
     const unavailable = t('无法读取状态', 'Status unavailable');
-    for (const status of [byId('server'), byId('dash-server'), byId('dash-result')]) {
+    for (const status of [site, byId('dash-result')]) {
       status.textContent = unavailable;
       status.dataset.state = '';
     }
-    site.textContent = t('重试', 'Retry');
+    site.setAttribute('aria-label', t('重试读取本地服务器状态', 'Retry local server status'));
     site.disabled = false;
-  } finally {
-    setLoading('server-loading');
   }
   await Promise.all(Array.from(pending, async ([key, id]) => {
     if (!id) return;
@@ -197,7 +189,6 @@ function renderInventory() {
   const query = search.value.trim().toLocaleLowerCase();
   const matches = inventory.filter(d => (!kind.value || (kind.value === 'setup' ? d.needsSetup : d.kind === kind.value))
     && (d.name + ' ' + d.platform).toLocaleLowerCase().includes(query));
-  byId('count').textContent = matches.length === inventory.length ? String(inventory.length) : matches.length + ' / ' + inventory.length;
   byId('no-match').hidden = !inventory.length || !!matches.length;
   list.replaceChildren(...matches.map(device => {
     const row = document.createElement('li'), name = document.createElement('strong'), meta = document.createElement('small');
@@ -274,7 +265,7 @@ site.onclick = async () => {
   if (statusUnavailable) { await readStatus(); return; }
   startingSite = true; site.disabled = true;
   try { await request('/site/open', 'POST'); }
-  catch (error) { notice.textContent = error.message; }
+  catch (error) { byId('dash-error').textContent = error.message; }
   finally { startingSite = false; await readStatus(); }
 };
 refresh();

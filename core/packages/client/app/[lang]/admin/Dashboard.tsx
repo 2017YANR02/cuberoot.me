@@ -7,7 +7,6 @@ import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { HelpCircle, RefreshCw } from '@app-foundation/icons/lucide';
 import { DashboardChart } from './DashboardChart';
 export { DashboardChart } from './DashboardChart';
-import TeamActivity from './TeamActivity';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { fetchAdminUsers, type AdminUsersResponse } from '@/lib/account-api';
@@ -107,7 +106,6 @@ export default function Dashboard() {
         <details className="admin-overview__disclosure"><MoreToggle as="summary">{t('报表与覆盖范围', 'Report and coverage')}</MoreToggle>{traffic && <>          <p>{traffic.windowStart.replace('T', ' ').slice(0, 16)} — {traffic.windowEnd.replace('T', ' ').slice(0, 16)} UTC</p>          {traffic.sources.filter(s => s.coverage === 'not_connected').map(s => <p key={s.source}>{({ nginx: t('网站服务器', 'Web server'), next: t('网页服务', 'Page server'), api: t('接口服务', 'API server'), vercel: 'Vercel' } as Record<string, string>)[s.source] ?? t('其他来源', 'Other source')} · {t('未接入', 'Not connected')}</p>)}</>}<a href="https://github.com/2017YANR02/cuberoot.me/actions/workflows/traffic_monitor.yml" target="_blank" rel="noreferrer">{t('查看小时报表', 'View hourly reports')}</a></details>
       </section>
     </div>
-    <TeamActivity days={Number(range)} refresh={refresh} />
     <div className="admin-dashboard__grid">
       {(showOrders || showSponsors) && <section className="admin-dashboard__panel" data-site-surface="panel">
         {showOrders && <>

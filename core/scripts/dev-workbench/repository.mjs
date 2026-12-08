@@ -35,16 +35,21 @@ async function configuredIdentityProfiles() {
 }
 
 export async function gitIdentity() {
-  const [profiles, author, globalAuthor] = await Promise.all([
+  const [profiles, { author, canonicalAuthor }, globalAuthor] = await Promise.all([
     configuredIdentityProfiles(),
-    run('git', ['var', 'GIT_AUTHOR_IDENT'], options).then(({ stdout }) => {
-      // Do not include the author's email or Git's timestamp in the workbench response.
-      return /^(.+) <[^<>]*> \d+ [+-]\d{4}\s*$/.exec(stdout)?.[1] || '';
-    }).catch(() => ''),
+    run('git', ['var', 'GIT_AUTHOR_IDENT'], options).then(async ({ stdout }) => {
+      const identity = /^((.+) <[^<>]*>) \d+ [+-]\d{4}\s*$/.exec(stdout);
+      if (!identity) return { author: '', canonicalAuthor: '' };
+      const [, contact, author] = identity;
+      // Match git log's mailmapped author names without exposing email addresses.
+      const { stdout: mapped } = await run('git', ['check-mailmap', '--', contact], options).catch(() => ({ stdout: contact }));
+      const canonicalAuthor = mapped.slice(0, mapped.lastIndexOf(' <')) || author;
+      return { author, canonicalAuthor };
+    }).catch(() => ({ author: '', canonicalAuthor: '' })),
     run('git', ['config', '--global', '--includes', '--get', 'user.name'], options)
       .then(({ stdout }) => stdout.trim()).catch(() => ''),
   ]);
-  return { author, profiles: profiles.filter(p => p !== 'ruimin' || globalAuthor), globalAuthor };
+  return { author, canonicalAuthor, profiles: profiles.filter(p => p !== 'ruimin' || globalAuthor), globalAuthor };
 }
 
 let switchingIdentity = false;

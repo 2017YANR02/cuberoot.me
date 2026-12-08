@@ -14,16 +14,15 @@ header { display:flex; align-items:center; border-bottom:1px solid var(--rule); 
 .brand { font-weight:650; letter-spacing:-.035em; }.brand b { color:var(--accent); }
 h1 { font-size:clamp(27px,4vw,38px); letter-spacing:-.045em; margin:24px 0; }
 h2 { margin:0 0 8px; font-size:15px; }
-.summary h2, code, small {color:var(--muted);}
-.summary strong { font-size:22px; } [data-state="online"], [data-state="opened"] { color:var(--classic-signal-success); }
+code, small {color:var(--muted);}
+[data-state="online"], [data-state="opened"] { color:var(--classic-signal-success); }
 [data-state="failed"], [data-state="interrupted"] { color:var(--accent); }
-.server-action,.section-head,li {display:flex;align-items:center;gap:12px;}
-.server-action {margin-top:8px; flex-wrap:wrap;}
+.section-head,li {display:flex;align-items:center;gap:12px;}
 button {font:inherit; font-size:13px; font-weight:550; color:var(--foreground); border:0; background:color-mix(in srgb,var(--foreground) 8%,transparent); padding:6px 12px; border-radius:7px; cursor:pointer;}
 button:hover:enabled {background:color-mix(in srgb,var(--foreground) 14%,transparent);} button:disabled {opacity:.55;cursor:default;}
 button:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
 pre {white-space:pre-wrap;overflow-wrap:anywhere; font:12px/1.6 ui-monospace, monospace;max-height:200px;overflow:auto;}
-.devices { margin-top:30px; } .section-head {justify-content:space-between; border-bottom:1px solid var(--rule);padding-bottom:10px;}
+.section-head {justify-content:space-between; border-bottom:1px solid var(--rule);padding-bottom:10px;}
 .section-head h2 {font-size:20px; margin:0;} small {font-size:13px;font-weight:500;}
 ul {list-style:none;padding:0;margin:0;} li {justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--rule);} li button {flex:none;}
 #notice {color:var(--muted);} #notice:empty {margin:0;}
@@ -57,15 +56,23 @@ aside h2 {font-size:12px;color:var(--muted);font-weight:500;}
 aside .links {display:grid;gap:9px;} aside .links a {text-decoration:none;font-size:13px;color:var(--muted);} aside .links a:hover {color:var(--accent);}
 main {overflow-y:auto;padding:24px clamp(18px,3vw,38px) 36px;}
 h1 {font-size:30px;margin:0 0 22px;}
-.summary {padding:0 0 19px;border-bottom:1px solid var(--rule);}
-.summary strong {font-size:21px;} .summary h2 {font-size:13px;}
-#server::before {content:"";display:inline-block;width:8px;height:8px;border-radius:100%;background:currentColor;vertical-align:middle;margin-right:7px;}
-.server-action {gap:8px;}
-.devices {margin-top:22px;container-type:inline-size;}
-.devices > .section-head {border-bottom:0;padding-bottom:0;}
-.device-tools {display:flex;gap:10px;align-items:center;margin:12px 0 4px;}
-.device-tools input,.device-tools select {border:1px solid var(--rule);background:var(--background);color:var(--foreground);border-radius:7px;padding:6px 9px;font:inherit;font-size:13px;}
-.device-tools input {flex:1;min-width:0;}
+.devices {container-type:inline-size;}
+.device-tools {display:flex;gap:10px;align-items:center;margin:0 0 4px;}
+.device-tools input {
+  flex:1;min-width:0;border:1px solid var(--rule);background:var(--background);color:var(--foreground);
+  border-radius:7px;padding:6px 9px;font:inherit;font-size:13px;
+}
+.device-tools :is(select,button) {
+  min-height:32px;padding:6px 12px;border:0;border-radius:7px;
+  background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--foreground);
+  font:inherit;font-size:13px;font-weight:550;white-space:nowrap;
+}
+.device-tools :is(select,button):hover:enabled {background:color-mix(in srgb,var(--foreground) 14%,transparent);}
+.device-tools select {appearance:none;cursor:pointer;padding-inline-end:32px;}
+.device-tools select:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+.device-kind {position:relative;}
+.device-kind svg {position:absolute;inset-inline-end:10px;inset-block-start:50%;transform:translateY(-50%);pointer-events:none;}
+#devices-loading {width:10px;height:10px;margin-inline-start:6px;}
 #devices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;}
 #devices li {display:grid;grid-template-columns:8px minmax(0,1fr) 32px;align-items:center;gap:10px;min-height:46px;padding:5px 0;border-bottom:0;}
 @container (max-width:530px) {#devices {grid-template-columns:1fr;}}

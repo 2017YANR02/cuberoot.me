@@ -2,12 +2,9 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CubeRoot Dev</title><link rel="stylesheet" href="/palette.css"><link rel="stylesheet" href="/workbench.css"><link rel="stylesheet" href="/dashboard.css">
 <script type="module" src="/workbench.js"></script></head><body>
-<aside><div class="brand"><img src="/icon.png" alt=""><span>CubeRoot <b>Dev</b></span></div><nav aria-label="Workspace"><button id="dashboard-tab" aria-pressed="true" data-en="Dashboard">仪表盘</button><button id="overview-tab" aria-pressed="false" data-en="Device preview">设备预览</button><button id="ci-tab" aria-pressed="false" data-en="Continuous integration">持续集成</button></nav><section><h2 data-en="Team resources">团队入口</h2><div class="links">
-<a id="communication-link" href="https://cuberoot.me/zh/admin/team?section=communication" data-en="Team Collaboration ↗">交流协作 ↗</a>
-<a href="https://cuberoot.me/zh/admin/product-analytics" data-en="Product analytics ↗">产品使用分析 ↗</a>
-<a href="https://cuberoot.me/zh/admin/releases" data-en="Releases ↗">版本发布 ↗</a>
-<a href="https://cuberoot.me/zh/dev/infrastructure" data-en="Infrastructure ↗">基础设施 ↗</a>
-<a href="https://cuberoot.me/zh/dev/guards" data-en="Repository checks ↗">仓库守卫 ↗</a></div></section></aside>
+<aside><div class="brand"><img src="/icon.png" alt=""><span>CubeRoot <b>Dev</b></span></div><nav aria-label="Workspace"><button id="dashboard-tab" aria-pressed="true" data-en="Dashboard">仪表盘</button><button id="overview-tab" aria-pressed="false" data-en="Devices">设备</button><button id="ci-tab" aria-pressed="false">CI/CD</button></nav><section><h2 data-en="Team resources">团队入口</h2><div class="links">
+<a href="https://cuberoot.me/zh/admin/team?section=schedule" data-en="Schedule ↗">排期 ↗</a>
+<a href="https://cuberoot.me/zh/admin" data-en="Admin dashboard ↗">管理后台 ↗</a></div></section></aside>
 <main>
 <h1><span class="heading-loading-anchor"><span id="page-title" data-en="Dashboard">仪表盘</span><span id="repository-loading" class="heading-loading" role="status" hidden><span></span></span></span></h1>
 <div id="dashboard">
@@ -16,14 +13,14 @@
 <dl class="scoreboard">
 <div><dt data-en="Commits">代码提交</dt><dd id="commit-total">—</dd><small id="authors"></small></div>
 <div><dt data-en="Device targets">设备目标</dt><dd><button id="dash-devices">—</button></dd><small id="device-summary"></small></div>
-<div><dt data-en="Local server">本地服务器</dt><dd><button id="dash-server">—</button></dd><small>localhost:3000</small></div>
+<div><dt data-en="Local server">本地服务器</dt><dd><button id="dash-server" disabled>—</button></dd><small>localhost:3000</small></div>
 <div><dt data-en="Last device launch">最近设备启动</dt><dd><button id="dash-result">—</button></dd><small id="dash-last"></small></div></dl>
 <div class="team-development team-columns">
 <section aria-labelledby="team-heading">
 <h2 id="team-heading" data-en="Team development">团队开发</h2>
-<ol id="team-commits"></ol></section>
-<section aria-labelledby="work-hours-heading"><h2 id="work-hours-heading"><span class="heading-loading-anchor"><span data-en="Work hours">工时</span><span id="hours-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2><p id="work-hours-status" role="status"></p>
-<div id="work-hours"></div><button id="work-hours-login" hidden data-en="View hours">查看工时</button>
+<ol id="team-commits" class="team-ranking" aria-labelledby="team-heading"></ol></section>
+<section aria-labelledby="work-hours-heading"><h2 id="work-hours-heading" data-en="Work hours">工时</h2><p id="work-hours-status" role="status"></p>
+<ol id="work-hours" class="team-ranking" aria-labelledby="work-hours-heading"></ol><button id="work-hours-login" hidden data-en="View hours">查看工时</button>
 <a id="work-hours-link" href="https://cuberoot.me/zh/admin/team?section=communication" data-en="Open team work records">查看团队工作记录</a></section>
 </div>
 <div class="plot-grid"><section class="plot-panel"><h2 data-en="Development activity">开发活跃度</h2><div class="plot-axis"><small id="max-tick"></small><div id="commit-chart" role="group" aria-label="每日提交"></div></div><div class="plot-dates"><span id="first-day"></span><span id="last-day"></span></div><button id="selected-day" aria-expanded="false"></button><div id="day-commits" hidden></div></section>
@@ -36,14 +33,14 @@
 <button id="ci-install-guide" hidden data-en="Open official installation guide ↗">打开官方安装页 ↗</button>
 <div id="ci-rows"></div></div>
 
-<div id="overview" hidden><div class="summary">
-<section><h2><span class="heading-loading-anchor"><span data-en="Local server">本地服务器</span><span id="server-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2><strong id="server" role="status">—</strong>
-<div class="server-action"><code>localhost:3000</code><button id="open-site" disabled data-en="Open website">打开网站</button></div></section>
-</div>
-<section class="devices"><div class="section-head"><h2><span class="heading-loading-anchor"><span data-en="Devices">设备</span> <small id="count"></small><span id="devices-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2>
-<button id="refresh" data-en="Refresh devices">刷新设备</button></div>
+<div id="overview" hidden>
+<section class="devices">
 <div class="device-tools"><input id="search" type="search" aria-label="搜索设备" placeholder="搜索设备">
-<select id="kind" aria-label="设备类型"><option value="" data-en="All devices">全部设备</option><option value="simulator" data-en="Simulators">模拟器</option><option value="physical" data-en="Physical devices">真机</option><option value="setup" data-en="Needs setup">待配置</option></select></div>
+<span class="device-kind">
+<select id="kind" aria-label="设备类型"><option value="" data-en="All devices">全部设备</option><option value="simulator" data-en="Simulators">模拟器</option><option value="physical" data-en="Physical devices">真机</option><option value="setup" data-en="Needs setup">待配置</option></select>
+<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+</span>
+<span class="heading-loading-anchor"><button id="refresh" data-en="Refresh devices">刷新设备</button><span id="devices-loading" class="heading-loading" role="status" hidden><span></span></span></span></div>
 <p id="notice" role="status"></p><p id="no-match" hidden data-en="No matching devices">没有匹配的设备</p><ul id="devices"></ul>
 </section>
 <section id="launch-history" aria-labelledby="launch-history-heading">

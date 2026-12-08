@@ -93,8 +93,11 @@ const server = createServer(async (req, res) => {
     }
     if (req.url === '/site/open' && req.method === 'POST') {
       const state = await siteState();
-      if (state === 'online') await openURL(localSite + '/zh');
-      else if (state !== 'starting') {
+      if (state === 'online') {
+        const browserURL = new URL(localSite);
+        browserURL.hostname = 'localhost';
+        await openURL(browserURL.href);
+      } else if (state !== 'starting') {
         starting = Date.now();
         try { ensureDeskPetServer(); await openURL('cuberoot-dev://switch-to-local'); }
         catch (error) { starting = 0; throw error; }

@@ -10,7 +10,7 @@ import { loginHref, useIsAdmin, useAuthUser } from '@/lib/auth-store';
 import BootDiagnostics from './BootDiagnostics';
 import { reportDevDashboardHeight, useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
 import Dashboard from './Dashboard';
-import { loadTeamWorkHours } from './TeamActivity';
+import { loadTeamWorkHours } from './load-team-work-hours';
 import UsersManagement from './users/UsersManagement';
 import DiskManagement from './disk/DiskManagement';
 import WorkResources from './WorkResources';
@@ -76,7 +76,7 @@ const DESTINATIONS: AdminDestination[] = [
 ];
 
 type WorkbenchHoursBridge = {
-  postMessage: (result: { request: string; state: string; rows?: { name: string; hours: number | null }[] }) => void;
+  postMessage: (result: { request: string; state: string; rows?: Awaited<ReturnType<typeof loadTeamWorkHours>> }) => void;
 };
 
 function workbenchHoursBridge() {
@@ -86,7 +86,9 @@ function workbenchHoursBridge() {
 }
 
 const subscribeBridge = () => () => {};
-function WorkbenchHours({ days, request, access }: { days: number; request: string; access: 'guest' | 'denied' | 'admin' }) {
+function WorkbenchHours({ days, request, access, account }: {
+  days: number; request: string; access: 'guest' | 'denied' | 'admin'; account?: number | string;
+}) {
   useEffect(() => {
     const bridge = workbenchHoursBridge();
     if (!bridge) return;
@@ -97,13 +99,12 @@ function WorkbenchHours({ days, request, access }: { days: number; request: stri
     const controller = new AbortController();
     const { signal } = controller;
     void loadTeamWorkHours(days, signal).then(rows => {
-      if (!signal.aborted) bridge.postMessage({ request, state: 'ready',
-        rows: rows.map(row => ({ name: row.name, hours: row.days ? row.total : null })) });
+      if (!signal.aborted) bridge.postMessage({ request, state: 'ready', rows });
     }).catch(() => {
       if (!signal.aborted) bridge.postMessage({ request, state: 'unavailable' });
     });
     return () => controller.abort();
-  }, [days, request, access]);
+  }, [days, request, access, account]);
   return null;
 }
 
@@ -135,11 +136,11 @@ export default function AdminPage() {
     return () => observer.disconnect();
   }, [framed, mounted, user, isAdmin, section]);
   if (workbenchMode && workbenchDays !== null) {
-    return mounted ? <WorkbenchHours days={workbenchDays} request={workbenchMode}
+    return mounted ? <WorkbenchHours days={workbenchDays} request={workbenchMode} account={user?.uid ?? user?.wcaId}
       access={!user ? 'guest' : isAdmin ? 'admin' : 'denied'} /> : null;
   }
   if (framed && mounted && !user) return <main className="admin-hub dev-frame-guest">
-    <p>{t('登录管理员账号即可查看平台运营、开发活跃度和团队工时。','Sign in as an administrator to see platform metrics, contributions and team work hours.')}</p>
+    <p>{t('登录管理员账号即可查看运营总览。','Sign in as an administrator to view the operations overview.')}</p>
     <a href={loginHref()} onClick={() => reportDevDashboardHeight(650)}>{t('登录 CubeRoot','Sign in to CubeRoot')}</a>
   </main>;
   if (!mounted || !user) return <main className="admin-hub" />;

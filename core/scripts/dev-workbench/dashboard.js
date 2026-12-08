@@ -6,6 +6,21 @@ function element(tag, text, cls) {
   return el;
 }
 
+function renderRanking(list, rows, valueOf, isCurrent) {
+  const max = Math.max(1, ...rows.map(valueOf));
+  list.replaceChildren(...rows.map(entry => {
+    const value = valueOf(entry);
+    const row = element('li');
+    if (isCurrent(entry)) row.setAttribute('aria-current', 'true');
+    const bar = element('progress');
+    bar.max = max;
+    bar.value = value;
+    bar.setAttribute('aria-hidden', 'true');
+    row.append(element('span', entry.name), bar, element('strong', number(value)));
+    return row;
+  }));
+}
+
 export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   let days = 30, generation = 0, selected = 0, repository, ci, loadingCI = false;
   byId('commit-chart').setAttribute('aria-label',t('每日提交','Daily commits'));
@@ -16,9 +31,20 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   const switchLabel = t('切换 Git 署名', 'Switch Git author');
   identitySwitch.setAttribute('aria-label', switchLabel);
   const identityLabels = { yuan: 'cuber_yuan', huizhi: 'huizhiLLL' };
-  let identityRequest = 0, currentIdentity = '';
+  let identityRequest = 0, currentIdentity = '', rankingAuthor = '';
 
-  function showIdentity({ author, profiles, globalAuthor }) {
+  function renderTeamRanking() {
+    if (!repository) return;
+    const team = byId('team-commits');
+    renderRanking(team, repository.authorCounts, row => row.count, row => row.name === rankingAuthor);
+    if (!repository.authorCounts.length) team.append(element('li', t('此时段没有提交。','No commits in this period.')));
+  }
+
+  function showIdentity({ author, profiles, globalAuthor, canonicalAuthor = author }) {
+    if (rankingAuthor !== canonicalAuthor) {
+      rankingAuthor = canonicalAuthor;
+      renderTeamRanking();
+    }
     identityLabels.ruimin = globalAuthor;
     currentIdentity = profiles.find(profile => identityLabels[profile] === author) || '';
     identityName.hidden = !author || !!profiles.length;
@@ -71,6 +97,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   const hoursBridge = window.webkit?.messageHandlers.workbenchHoursRequest;
   let hoursRequest = '', hoursTimeout;
   let hoursState = '';
+  let renderedHours = '', hoursAnimation;
   const hoursStatus = byId('work-hours-status'), hoursLogin = byId('work-hours-login');
   const hours = byId('work-hours');
   byId('work-hours-link').href = 'https://cuberoot.me' + t('/zh','') + '/admin/team?section=communication';
@@ -81,7 +108,6 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     hoursRequest = requestId;
     if (!signIn) {
       hoursState = 'loading';
-      setLoading('hours-loading', t('正在读取工时', 'Loading work hours'));
       hoursLogin.hidden = true;
     }
     clearTimeout(hoursTimeout);
@@ -103,7 +129,6 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   window.cubeRootWorkHours = ({ request, state, rows }) => {
     if (request !== hoursRequest) return;
     clearTimeout(hoursTimeout);
-    setLoading('hours-loading');
     hoursState = state;
     const visibleRows = (rows ?? []).filter(row => row.hours > 0);
     hoursLogin.hidden = state !== 'guest' && state !== 'unavailable';
@@ -115,16 +140,22 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
       ready: visibleRows.length ? '' : t('此时段没有工时记录。','No work hours in this period.'),
     };
     hoursStatus.textContent = messages[state] || '';
-    hours.replaceChildren();
-    if (state !== 'ready' || !visibleRows.length) return;
-    const table = element('table'), body = table.createTBody();
-    table.setAttribute('aria-label', t('成员已填报工时','Reported hours by member'));
-    for (const { name, hours: total } of visibleRows) {
-      const row = body.insertRow();
-      row.insertCell().textContent = name;
-      row.insertCell().textContent = number(total);
+    if (state !== 'ready') {
+      if (state === 'guest' || state === 'denied') {
+        hoursAnimation?.cancel();
+        hours.replaceChildren();
+        renderedHours = '';
+      }
+      return;
     }
-    hours.append(table);
+    const nextHours = JSON.stringify(visibleRows);
+    if (nextHours === renderedHours) return;
+    renderedHours = nextHours;
+    hoursAnimation?.cancel();
+    renderRanking(hours, visibleRows, row => row.hours, row => row.isCurrent);
+    if (visibleRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hoursAnimation = hours.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    }
   };
   hoursLogin.onclick = () => void loadHours({ signIn: hoursState === 'guest' });
   const names = { feature: t('功能','Features'), fix: t('修复','Fixes'), docs: t('文档','Docs'), other: t('其他','Other') };
@@ -150,7 +181,6 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     byId('launch-history-heading').focus();
     byId('launch-history').scrollIntoView({ block: 'start' });
   };
-  byId('dash-server').onclick = () => { open('overview'); byId('open-site').focus(); };
   for (const button of document.querySelectorAll('[data-days]')) {
     button.onclick = () => {
       days = Number(button.dataset.days);
@@ -201,13 +231,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     byId('branch-label').textContent = '⑂  '+(data.status.branch || 'HEAD')+'  ·  '+(data.status.head || '').slice(0,8);
     byId('commit-total').textContent = number(data.total);
     byId('authors').textContent = number(data.authors)+t(' 个提交作者',' commit authors');
-    const team = byId('team-commits');
-    team.replaceChildren(...data.authorCounts.map(author => {
-      const row = element('li');
-      row.append(element('span', author.name), element('strong', number(author.count)));
-      return row;
-    }));
-    if (!data.authorCounts.length) team.append(element('li', t('此时段没有提交。','No commits in this period.')));
+    renderTeamRanking();
     byId('brief').disabled = false;
     byId('brief').textContent = t('复制开发简报','Copy dev brief');
     byId('updated-at').textContent = t('更新于 ','Updated ')+time(data.asOf);

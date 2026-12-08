@@ -53,9 +53,9 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
-        case .communication: localized("交流协作", "Team Collaboration")
-        case .overview: localized("设备预览", "Device Preview")
-        case .ci: localized("持续集成", "Continuous Integration")
+        case .communication: localized("协作", "Collaboration")
+        case .overview: localized("设备", "Devices")
+        case .ci: "CI/CD"
         }
     }
     var icon: String {
