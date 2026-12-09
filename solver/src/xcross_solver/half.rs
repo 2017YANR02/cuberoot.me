@@ -106,13 +106,15 @@ impl Search<'_> {
         false
     }
 
-    fn visit(
+    fn visit<P: Copy>(
         &self,
         slots: &[Slot; 4],
         depth: u8,
         prev: usize,
         path: &mut Vec<u8>,
         emit: &mut impl FnMut(&[u8]) -> bool,
+        pruning: P,
+        advance: &impl Fn(P, u8, u8) -> Option<P>,
     ) -> bool {
         if !self.possible(slots, depth) {
             return false;
@@ -126,6 +128,7 @@ impl Search<'_> {
         }
         let (moves, counts) = valid_moves();
         for &mv in &moves[prev][..counts[prev] as usize] {
+            let Some(next_pruning) = advance(pruning, mv, depth) else { continue };
             let next = std::array::from_fn(|k| {
                 let s = slots[k];
                 let m = conj_moves_flat()[mv as usize][k] as usize;
@@ -136,7 +139,7 @@ impl Search<'_> {
                 }
             });
             path.push(mv);
-            let done = self.visit(&next, depth - 1, mv as usize, path, emit);
+            let done = self.visit(&next, depth - 1, mv as usize, path, emit, next_pruning, advance);
             path.pop();
             if done {
                 return true;
@@ -146,7 +149,14 @@ impl Search<'_> {
     }
 }
 
+#[cfg(all(not(target_arch = "wasm32"), feature = "stage-joint-table"))]
+mod native;
+
 impl XCrossSolver {
+    fn half_projections(&self) -> &'static Projections {
+        static PROJECTIONS: OnceLock<Projections> = OnceLock::new();
+        PROJECTIONS.get_or_init(|| Projections::from_xcross(&self.pt_cross_c4e0))
+    }
     pub fn half_solutions(
         &self,
         alg: &[Move],
@@ -165,17 +175,16 @@ impl XCrossSolver {
     ) -> u32 {
         assert!(full < 4 && cap > 0);
         if !filter.valid(full) { return u32::MAX; }
-        static PROJECTIONS: OnceLock<Projections> = OnceLock::new();
         let search = Search {
             solver: self,
             filter,
             full,
-            projected: PROJECTIONS.get_or_init(|| Projections::from_xcross(&self.pt_cross_c4e0)),
+            projected: self.half_projections(),
         };
         let mut moves: Vec<u8> = alg.iter().map(|m| m.index() as u8).collect();
         alg_rotation(&mut moves, rot);
         let slots = std::array::from_fn(|k| {
-            let s = self.get_virt(&moves, k);
+            let s = self.virt_state(&moves, k, false);
             Slot {
                 cross: s.im as usize,
                 corner: s.ic as usize,
@@ -195,7 +204,7 @@ impl XCrossSolver {
                 emit(moves);
                 count += 1;
                 count >= cap
-            });
+            }, (), &|(), _, _| Some(()));
             if capped {
                 break;
             }
@@ -248,6 +257,57 @@ mod tests {
                     assert!((exact..=exact + 1).contains(&path.len()));
                 });
                 assert_eq!(len as usize, exact, "{text} {full}.5");
+            }
+        }
+    }
+
+    // Exercise the native pair-coordinate search within the light-table budget.
+    // Project a six-edge coordinate to its labelled E0 and keep both corners.
+    // The resulting exact BFS lower bounds use the production move conventions
+    // and ranking stride, with only 24 * 504 entries instead of billions.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "stage-joint-table"))]
+    #[test]
+    #[ignore = "requires the small precomputed XCross tables"]
+    fn native_pair_search_matches_cubies_with_compact_tables() {
+        use crate::prune_tables::{get_prune_nibble, set_prune_nibble, PtStorage};
+        use std::collections::VecDeque;
+        let mut solver = XCrossSolver::new(false);
+        let corners = move_tables::instance().ensure_corn2();
+        let stride = state_space::CORNER2;
+        let make_pair = |root: u32| {
+            let mut data = vec![0xff; 24 * stride / 2];
+            set_prune_nibble(&mut data, u64::from(root), 0);
+            let mut pending = VecDeque::from([(0usize, root as usize)]);
+            while let Some((edge, corner)) = pending.pop_front() {
+                let depth = get_prune_nibble(&data, (edge * stride + corner) as u64);
+                for mv in 0..18 {
+                    let e = solver.mt_edge.as_u32()[edge * 18 + mv] as usize;
+                    let c = corners.as_u32()[corner * 18 + mv] as usize;
+                    let index = (e * stride + c) as u64;
+                    if get_prune_nibble(&data, index) == 15 {
+                        set_prune_nibble(&mut data, index, depth + 1);
+                        pending.push_back((e, c));
+                    }
+                }
+            }
+            Arc::new(PackedPruneTable { data: PtStorage::Owned(data), entry_count: (24 * stride) as u64 })
+        };
+        solver.pt_cross_c4c5e0e1 = Some(make_pair(solver.idx_solved_c2_nb));
+        solver.pt_cross_c4c6e0e2 = Some(make_pair(solver.idx_solved_c2_dg));
+        solver.mt_edge6 = Some(solver.mt_edge.clone());
+        solver.mt_corn2 = Some(corners);
+        solver.idx_solved_e6_nb = 0;
+        solver.idx_solved_e6_dg = 0;
+        for text in ["", "R U R'", "F R U B", "R U2 F' L", "L' B2 R F2"] {
+            let alg = string_to_alg(text);
+            for rot in crate::block222_solver::ROTS6 {
+                let mut rotated: Vec<_> = alg.iter().map(|m| m.index() as u8).collect();
+                alg_rotation(&mut rotated, rot);
+                let state = rotated.iter().fold(State::SOLVED, |s, &m| s.applied(Move::from_index(m as usize)));
+                for full in 2..=3 {
+                    let exact = (0..=alg.len()).find(|&d| brute(&state, full, d)).unwrap();
+                    assert_eq!(solver.half_stats_distance(&alg, rot, full), exact as u32, "{text} {rot} {full}");
+                }
             }
         }
     }

@@ -269,6 +269,10 @@ impl XCrossSolver {
 
     /// 在 slot_k 视角下推 alg。对应 C++ `get_conjugated_indices_all`。
     fn get_virt(&self, alg: &[u8], slot_k: usize) -> VirtState {
+        self.virt_state(alg, slot_k, true)
+    }
+
+    fn virt_state(&self, alg: &[u8], slot_k: usize, with_pairs: bool) -> VirtState {
         let mt_e4 = self.mt_edge4.as_u32();
         let mt_c = self.mt_corn.as_u32();
         let mt_e = self.mt_edge.as_u32();
@@ -279,7 +283,7 @@ impl XCrossSolver {
         let mut cur_e0: u32 = 0;
 
         // huge 阶段才需要 edge6/corn2 的两套(nb/dg)共轭轨迹
-        let huge = self.mt_edge6.as_ref().map(|m6| {
+        let huge = self.mt_edge6.as_ref().filter(|_| with_pairs).map(|m6| {
             let mt_e6 = m6.as_u32();
             let mt_c2 = self.mt_corn2.as_ref().unwrap().as_u32();
             (mt_e6, mt_c2)

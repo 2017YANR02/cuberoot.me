@@ -69,7 +69,7 @@ interface NativeSolver {
 // 原生分析器 (solver/target/release/*_analyzer.exe). rate 实测 (pair 2026-06-03 暖表稳态, 余 2026-05-30).
 const NATIVE: NativeSolver[] = [
   { key: 'std', stages: 5, fbRows: 1_289_663, rate: 115, tier: 'huge', zhWhy: '61.38 GiB DeepSeven 加强 XXXCross / XXXXCross，并投影替代旧对角表。18 线程、1,000 条三轮样本中位耗时 2.08→0.88 秒（约快 2.36 倍），93,000 个距离值一致。倍数不含首次载入与热身。', enWhy: 'The 61.38 GiB DeepSeven table strengthens XXXCross / XXXXCross and projects exact distances for the old diagonal table. With 18 threads, the median of three 1,000-input rounds fell from 2.08 to 0.88 seconds (about 2.36×); all 93,000 distances matched. The ratio excludes initial loading and warmup.' },
-  { key: 'half_xcross', stages: 4, fbRows: 0, rate: null, tier: 'small', zhWhy: '十字加若干完整槽，再加另一槽的角或棱。逐层搜索给出四个半档的最短步数。', enWhy: 'Cross plus full slots and a corner or edge in another slot. Iterative deepening finds the shortest solution for each half stage.' },
+  { key: 'half_xcross', stages: 4, fbRows: 0, rate: null, tier: 'huge', zhWhy: '十字加若干完整槽，再加另一槽的角或棱。逐层搜索给出四个半档的最短步数。', enWhy: 'Cross plus full slots and a corner or edge in another slot. Iterative deepening finds the shortest solution for each half stage.' },
   { key: 'daisy', stages: 1, fbRows: 1_323_255, rate: 45_000, tier: 'small', zhWhy: 'edge4 仅 190,080 态,24 个合法花瓣排列做多源 BFS;上帝之数 7,精确距离直查零搜索', enWhy: 'only 190,080 edge4 states, multi-source BFS from all 24 petal permutations; God\'s number 7, exact lookup with zero search' },
   { key: 'first_layer', stages: 2, fbRows: 0, rate: 250, tier: 'small', zhWhy: '底面 44,906,400 态全图精确 BFS,上帝之数 10；底层 258.66 亿有标号态走 IDA* + 可采纳 max-PDB,逐态严格最优,直径目前只证明 11..20', enWhy: 'First Face uses an exact full BFS over 44,906,400 states (God\'s number 10); First Layer spans 25.866 billion labelled states and uses IDA* with an admissible max-PDB, proving every queried optimum while its diameter remains bounded only to 11..20' },
   { key: 'eo', stages: 5, fbRows: 1_240_119, rate: 0.9, tier: 'huge', zhWhy: 'xxxxcross 全枚举 ~13M 节点每条, 唯一长极', enWhy: 'xxxxcross full enumeration ~13M nodes/case — the long pole' },
@@ -141,12 +141,24 @@ interface SolverTbls { move: Tbl[]; prune: Tbl[]; builtZh?: string; builtEn?: st
 const STD_MOVE_TABLES: Tbl[] = [{ n: 'mt_edge2', b: 38028 }, { n: 'mt_edge', b: 1740 }, { n: 'mt_corn', b: 1740 }, { n: 'mt_edge4', b: 18247692 }, { n: 'mt_edge6', b: 3065610252 }, { n: 'mt_corn2', b: 36300 }];
 const STD_BASE_PRUNE: Tbl[] = [{ n: 'pt_cross', b: 139408 }, { n: 'pt_cross_C4E0', b: 54743056 }, { n: 'pt_cross_C4C5E0E1', b: 10729635856 }, { n: 'pt_cross_C4C6E0E2', b: 10729635856 }];
 
+const HALF_MOVE_TABLES = STD_MOVE_TABLES.filter(table => table.n !== 'mt_edge2');
+const HALF_BASE_PRUNE = STD_BASE_PRUNE.filter(table => table.n !== 'pt_cross');
+const DEEP_SEVEN = { n: 'pt_cross_C4C6E0E1E2', b: 65910624256 };
+
 const TABLES: Record<string, SolverTbls> = {
   half_xcross: {
-    move: STD_MOVE_TABLES.filter(table => ['mt_edge4', 'mt_corn', 'mt_edge'].includes(table.n)),
-    prune: STD_BASE_PRUNE.filter(table => table.n === 'pt_cross_C4E0'),
-    builtZh: '首个半档请求从单槽表投影出十字加角、十字加棱两张距离表，共 9,123,840 字节。',
-    builtEn: 'The first request projects the single-slot table onto cross plus corner and cross plus edge, using 9,123,840 bytes.',
+    move: HALF_MOVE_TABLES,
+    prune: [...HALF_BASE_PRUNE.filter(table => table.n !== 'pt_cross_C4C6E0E2'), DEEP_SEVEN],
+    builtZh: '四档共享 8.70 MiB 角、棱投影。0.5XC 和 1.5XC 用单槽表，2.5XC 和 3.5XC 加用标准多槽剪枝。128 GiB Mac 在资源充足时选 Deep 档，表与投影共 74.31 GiB。',
+    builtEn: 'All four stages share 8.70 MiB of corner and edge projections. The first two use the single-slot table. The last two also use standard multi-slot pruning. On a 128 GiB Mac with sufficient memory, the Deep tables and projections total 74.31 GiB.',
+    plan: {
+      profile: 'Base · 22.92 GiB', generated: true, replacesBase: true,
+      move: HALF_MOVE_TABLES, prune: HALF_BASE_PRUNE,
+      note: {
+        zh: '64 GiB Mac 使用相邻和对角双槽表，总计含投影 22.92 GiB。128 GiB Mac 缺少 Deep 表或启动余量不足时也选择这一档。如果基础档也缺启动内存，四档仍可共用 78.31 MiB 小表求最短解。',
+        en: 'A 64 GiB Mac uses adjacent and diagonal pair tables, totaling 22.92 GiB with projections. A 128 GiB Mac also selects this tier when the Deep table or its startup headroom is unavailable. If the base tier also lacks headroom, all four stages use 78.31 MiB of shared small tables and projections.',
+      },
+    },
   },
   daisy: {
     move: [{ n: 'mt_edge4', b: 18247692 }],
@@ -162,7 +174,7 @@ const TABLES: Record<string, SolverTbls> = {
   },
   std: {
     move: STD_MOVE_TABLES,
-    prune: [...STD_BASE_PRUNE.filter(table => table.n !== 'pt_cross_C4C6E0E2'), { n: 'pt_cross_C4C6E0E1E2', b: 65910624256 }],
+    prune: [...STD_BASE_PRUNE.filter(table => table.n !== 'pt_cross_C4C6E0E2'), DEEP_SEVEN],
     builtZh: 'DeepSeven 已覆盖全部 128,755,722,240 个规范化状态，最远 13 步。投影后省去约 9.99 GiB 旧对角表，当前文件合计 74.30 GiB；RSS 预算 78.30 GiB，启动需 80.80 GiB 可回收内存。1.52 GiB Middle 叠加后未提速，标准阶段不启用。',
     builtEn: 'DeepSeven covers all 128,755,722,240 canonical states, with maximum distance 13. Projection removes the 9.99 GiB old diagonal table: loaded files total 74.30 GiB, the RSS budget is 78.30 GiB, and startup requires 80.80 GiB reclaimable memory. Adding the 1.52 GiB Middle table was slower, so standard stages leave it off.',
     benchmarkTables: [{ n: 'pt_C4C5C6C7E0E1E2E3', b: 1636022656 }],
@@ -352,7 +364,7 @@ const MEM_PARALLEL = {
   zh: '阶段分析器按可用 CPU 并行，本轮验收为 18 线程。变体之间串行执行，共享既有只读表；内存预算、压力和新增换出由资源监控检查。',
   en: 'Stage analyzers use the available CPUs; the latest validation used 18 threads. Variants run sequentially and reuse existing read-only tables, with memory-budget, pressure and swap-out monitoring.',
 };
-const MEM_LIST_HUGE = '333-std / 333-eo / 333-pseudo / 333-pseudo_pair / 333-pair / 333-f2leo / 333-pseudo_f2leo / 333 / sq1';
+const MEM_LIST_HUGE = '333-std / 333-half_xcross / 333-eo / 333-pseudo / 333-pseudo_pair / 333-pair / 333-f2leo / 333-pseudo_f2leo / 333 / sq1';
 const MEM_LIST_SMALL = '333-daisy / 333-first_layer / 333-222 / 333-123 / 333-223 / 333-eoline / 333-dr / 333-htr / 333-htr2 / 333-fr / 222 / pyraminx / skewb';
 
 function fmtBytes(b: number): string {

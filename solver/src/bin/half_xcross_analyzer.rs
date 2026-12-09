@@ -10,7 +10,11 @@ static SOLVER: OnceLock<XCrossSolver> = OnceLock::new();
 
 impl SolverWrapper for HalfXCross {
     fn global_init() {
-        SOLVER.get_or_init(|| XCrossSolver::new(false));
+        let huge = cfg!(all(
+            feature = "stage-joint-table",
+            not(feature = "wasm-small")
+        )) && std::env::var("CUBE_ALLOW_HUGE_TABLES").as_deref() == Ok("1");
+        SOLVER.get_or_init(|| XCrossSolver::new(huge));
     }
 
     fn get_csv_header() -> String {
@@ -28,6 +32,9 @@ impl SolverWrapper for HalfXCross {
         let mut row = id.to_owned();
         for full in 0..4 {
             for rot in ROTS6 {
+                #[cfg(all(feature = "stage-joint-table", not(target_arch = "wasm32")))]
+                let distance = solver.half_stats_distance(alg, rot, full);
+                #[cfg(not(all(feature = "stage-joint-table", not(target_arch = "wasm32"))))]
                 let distance = solver.half_solutions(alg, rot, full, 0, 1, |_| {});
                 row.push_str(&format!(",{distance}"));
             }
