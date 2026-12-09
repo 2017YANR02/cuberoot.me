@@ -1615,6 +1615,7 @@ describe('online competition views', () => {
   });
 
   it('renders move count and TPS with the timer readout during a smart-cube solve', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const competition = fixture('live-metrics', { format: 'average' });
     const start = new Date(Date.now() - 15_000).toISOString();
     const solveAt = new Date(Date.now() - 11_700).toISOString();
@@ -1629,7 +1630,8 @@ describe('online competition views', () => {
     await act(async () => root.render(createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })));
 
     const metrics = () => host.querySelector('.timer-live-move-metrics');
-    await vi.waitFor(() => expect(metrics()).not.toBeNull());
+    await act(async () => { vi.advanceTimersByTime(32); });
+    expect(metrics()).not.toBeNull();
     expect([...metrics()!.children].map(node => node.textContent)).toEqual(['7 步', expect.stringMatching(/^\d+\.\d{2} TPS$/)]);
     expect(metrics()?.textContent).not.toContain('STM');
   });
