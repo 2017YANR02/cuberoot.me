@@ -74,3 +74,28 @@ it('rejects blank input and supports Enter without letting it reach the timer', 
   await input('L U2'); await enter();
   expect(applied).toHaveBeenCalledExactlyOnceWith('L U2');
 });
+
+it('copies the scramble when clicked and shows CopySuccessIcon feedback', async () => {
+  vi.useFakeTimers();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    const button = host.querySelector<HTMLButtonElement>('.solver-scramble-copy')!;
+    expect(button.textContent).toBe('R U F');
+    expect(host.querySelector('.solver-scramble-copied-check')).toBeNull();
+    await act(async () => { button.click(); });
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('R U F');
+    expect(host.querySelector('.solver-scramble-copied-check')).not.toBeNull();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Copied');
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(host.querySelector('.solver-scramble-copied-check')).toBeNull();
+
+    // Editing to a new scramble immediately clears any active copied indicator.
+    await act(async () => { button.click(); });
+    expect(host.querySelector('.solver-scramble-copied-check')).not.toBeNull();
+    await click('Edit scramble'); await input('U2 D2'); await click('Apply scramble');
+    expect(host.querySelector('.solver-scramble-copied-check')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

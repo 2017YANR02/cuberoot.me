@@ -43,9 +43,37 @@
   user-select: text;
 }
 .solver-scramble-row, .solver-scramble-editor { display: flex; align-items: flex-start; gap: 8px; }
-.solver-scramble-row { justify-content: center; text-align: center; }
+.solver-scramble-row { justify-content: center; text-align: center; padding-inline: 1.25em; }
 .solver-scramble-row > span { min-width: 0; }
 .solver-scramble-row > button, .solver-scramble-editor > button { flex-shrink: 0; }
+.solver-scramble-row > .solver-scramble-copy {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+.solver-scramble-copy:hover { opacity: 0.8; }
+.solver-scramble-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.solver-scramble-tail { position: relative; white-space: nowrap; }
+.solver-scramble-copied-check {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0.95em;
+  height: 0.95em;
+  margin-left: 0.3em;
+}
 .solver-scramble-editor > .scramble-src-manual { flex: 1; }
 .solver-scramble-editor .scramble-src-manual-input {
   text-align: center;

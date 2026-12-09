@@ -1,6 +1,8 @@
 import { type ReactNode, lazy, Suspense, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import { normalizeSolverScrambleDraft, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
+import { CopySuccessIcon } from './CopySuccessIcon';
+import { browserClipboardTransport, useClipboardFeedback } from './browser-clipboard';
 import { ManualScrambleQueueEditor } from './ManualScrambleQueueEditor';
 import StageSolver from './StageSolver';
 import CuberReconPlayer from './CuberReconPlayer';
@@ -10,6 +12,12 @@ import { SolverTargetContext } from './solver-trigger-context';
 import './TimerStepSolve.css';
 import './manual-scramble-queue.css';
 const TimerStepSolve = lazy(() => import('./TimerStepSolve'));
+
+function ScrambleCopyText({ scramble, copiedIcon }: { scramble: string; copiedIcon: ReactNode }) {
+  const splitAt = scramble.lastIndexOf(' ');
+  if (splitAt < 0) return <span className="solver-scramble-tail">{scramble}{copiedIcon}</span>;
+  return <>{scramble.slice(0, splitAt + 1)}<span className="solver-scramble-tail">{scramble.slice(splitAt + 1)}{copiedIcon}</span></>;
+}
 
 export default function TimerSolverBody({ solutionsFooter, view = 'solutions', scramble, onScrambleChange, language, compact, playerBesideList, settingsSlot, navigationSlot, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: {
   solutionsFooter?: ReactNode;
@@ -25,6 +33,9 @@ export default function TimerSolverBody({ solutionsFooter, view = 'solutions', s
   const method = target && STAGE_SOLVER_METHODS.find(key => VARIANT_STAGES[key].includes(target.stage));
   const wholeSolution = target?.stage === '333' && target.optimal ? invertAlg(target.optimal) : '';
   const tr = (copy: { zh: string; en: string }) => copy[language];
+  const trimmedScramble = scramble.trim();
+  const { copy: copyScramble, feedback: copyFeedback } = useClipboardFeedback(trimmedScramble, browserClipboardTransport);
+  const scrambleCopied = Boolean(copyFeedback?.copied);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const editorRef = useRef<HTMLFormElement>(null);
@@ -71,8 +82,18 @@ export default function TimerSolverBody({ solutionsFooter, view = 'solutions', s
           aria-label={tr(TIMER_SOLVER_SCRAMBLE_EDITOR_COPY.apply)}><Check size={16} /></button>
         <button type="button" className="solver-layout-action" onClick={dismissEditor}
           aria-label={tr(TIMER_SOLVER_SCRAMBLE_EDITOR_COPY.cancel)}><X size={16} /></button>
-      </form> : (scramble.trim() || onScrambleChange) && <div className="solver-panel-scramble solver-scramble-row">
-        <span>{scramble}</span>
+      </form> : (trimmedScramble || onScrambleChange) && <div className="solver-panel-scramble solver-scramble-row">
+        {trimmedScramble ? <>
+          <button type="button" className="solver-scramble-copy"
+            title={tr({ zh: '点击复制打乱', en: 'Click to copy scramble' })}
+            aria-label={scrambleCopied ? tr({ zh: '已复制', en: 'Copied' }) : `${tr({ zh: '复制打乱', en: 'Copy scramble' })}: ${trimmedScramble}`}
+            onClick={() => { void copyScramble(trimmedScramble); }}>
+            <ScrambleCopyText scramble={scramble} copiedIcon={scrambleCopied
+              ? <CopySuccessIcon className="solver-scramble-copied-check" />
+              : null} />
+          </button>
+          <span className="sr-only" role="status">{scrambleCopied ? tr({ zh: '已复制', en: 'Copied' }) : ''}</span>
+        </> : <span>{scramble}</span>}
       </div>}
       {wholeSolution ? <section>
         <strong>{stageLabel('333', language === 'zh')}</strong>
