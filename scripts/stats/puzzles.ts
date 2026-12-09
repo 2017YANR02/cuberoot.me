@@ -5,7 +5,7 @@ import { analyzer, appendData, exe, exists, fileSize, ids, jobDir, lineCount, li
 import { grindSq1Monsters } from './sq1-grind.js';
 import { runSq1Wca } from './sq1-wca.js';
 import { runSq1Slash } from './sq1-slash.js';
-import { puzzleInputFailures, puzzleScrambleFromTsv, repairPuzzleCorpus } from './puzzle-corpus.js';
+import { normalizePuzzlePrimes, puzzleInputFailures, puzzleScrambleFromTsv, repairPuzzleCorpus } from './puzzle-corpus.js';
 
 type Puzzle = '222' | 'pyraminx' | 'skewb' | 'clock' | 'sq1';
 const defaultPuzzles: Puzzle[] = ['222', 'pyraminx', 'skewb', 'clock', 'sq1'];
@@ -43,6 +43,10 @@ async function ensureTsv(): Promise<string> {
   await rename(`${tsv}.tmp`, tsv);
   return tsv;
 }
+function warnOnPuzzlePrimes(key: Puzzle, id: string, raw: string) {
+  if (normalizePuzzlePrimes(raw) !== raw) console.warn(`[统计警告] [${key}] 打乱 ID ${id} 的弯撇号已改为直撇号，继续统计`);
+}
+
 export async function extractCorpus(selected: Puzzle[], maxNew = 0): Promise<Map<Puzzle, number>> {
   const tsv = await ensureTsv();
   const specs = selected.map(key => ({ key, event: key === 'sq1' ? 'sq1' : registered[key].event, file: join(puzzleDir, key, 'scrambles.txt') }));
@@ -54,12 +58,12 @@ export async function extractCorpus(selected: Puzzle[], maxNew = 0): Promise<Map
     await mkdir(join(puzzleDir, spec.key), { recursive: true });
     known.set(spec.key, await ids(spec.file));
     pending.set(spec.key, []);
-    const escaped = new Map<string, string>();
+    const candidates = new Map<string, string>();
     if (await exists(spec.file)) for await (const row of lines(spec.file)) {
       const comma = row.indexOf(',');
-      if (comma > 0 && row.slice(comma + 1).includes('\\')) escaped.set(row.slice(0, comma), row.slice(comma + 1));
+      if (comma > 0 && /[\\‘’]/.test(row.slice(comma + 1))) candidates.set(row.slice(0, comma), row.slice(comma + 1));
     }
-    legacy.set(spec.key, escaped); repairs.set(spec.key, new Map());
+    legacy.set(spec.key, candidates); repairs.set(spec.key, new Map());
   }
   let columns: Record<string, number> | undefined;
   for await (const row of lines(tsv)) {
@@ -76,11 +80,13 @@ export async function extractCorpus(selected: Puzzle[], maxNew = 0): Promise<Map
       if (!id) continue;
       const raw = cells[columns.scramble] ?? '';
       if (known.get(spec.key)!.has(id)) {
-        // Only repair the old verbatim-TSV importer defect, never replace a
-        // different historical scramble (and reuse its cached solution) by ID.
-        if (legacy.get(spec.key)!.get(id) === raw.trim()) {
+        const previous = legacy.get(spec.key)!.get(id);
+        if (previous !== undefined) {
           const corrected = puzzleScrambleFromTsv(raw);
-          if (corrected !== raw.trim()) repairs.get(spec.key)!.set(id, { before: raw.trim(), after: corrected });
+          if (previous !== corrected && (previous === raw.trim() || normalizePuzzlePrimes(previous) === corrected)) {
+            repairs.get(spec.key)!.set(id, { before: previous, after: corrected });
+            warnOnPuzzlePrimes(spec.key, id, previous);
+          }
         }
         continue;
       }
@@ -88,6 +94,7 @@ export async function extractCorpus(selected: Puzzle[], maxNew = 0): Promise<Map
       let scramble: string;
       try { scramble = puzzleScrambleFromTsv(raw); }
       catch (error) { throw Error(`[${spec.key}] invalid TSV scramble ${id}`, { cause: error }); }
+      warnOnPuzzlePrimes(spec.key, id, raw);
       list.push(`${id},${scramble}`);
       known.get(spec.key)!.add(id);
     }
@@ -95,8 +102,11 @@ export async function extractCorpus(selected: Puzzle[], maxNew = 0): Promise<Map
   const counts = new Map<Puzzle, number>();
   for (const spec of specs) {
     const result = join(puzzleDir, spec.key, spec.key === 'sq1' ? 'sq1_wca_exact.csv' : `${spec.key}.csv`);
-    await repairPuzzleCorpus(spec.file, repairs.get(spec.key)!, [result]);
-    if (repairs.get(spec.key)!.size) console.log(`[${spec.key}] 修复 ${repairs.get(spec.key)!.size} 条 TSV 转义输入；对应解析失败记录已重新列为待算`);
+    const folder = join(puzzleDir, spec.key);
+    const derived = spec.key === '222' ? ['222_metrics.csv', '222_types.csv']
+      : spec.key === 'pyraminx' ? ['pyraminx_metrics.csv'] : [];
+    await repairPuzzleCorpus(spec.file, repairs.get(spec.key)!, [result], derived.map(name => join(folder, name)));
+    if (repairs.get(spec.key)!.size) console.log(`[${spec.key}] 修复 ${repairs.get(spec.key)!.size} 条打乱输入，对应统计已重新列为待算`);
     const rows = pending.get(spec.key)!;
     counts.set(spec.key, rows.length);
     if (rows.length) {

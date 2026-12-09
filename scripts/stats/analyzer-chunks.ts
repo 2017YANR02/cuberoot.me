@@ -74,10 +74,11 @@ export async function syncAnalyzerChunks(options: AnalyzerChunksOptions): Promis
   };
   let session: Awaited<ReturnType<typeof openAnalyzerSession>> | undefined;
   let added = 0;
-  const runInput = async () => {
+  const runInput = async (progressLabel: string) => {
+    console.log(`[进度] ${progressLabel} 开始`);
     session ??= await openAnalyzerSession(binary, log, env, label, options.args ?? []);
     console.log(`[${label}] resident analyzer PID ${session.pid}`);
-    await session.run(input, output);
+    await session.run(input, output, progressLabel);
     await validateAnalyzerOutput(input, output);
     if (await fileSize(target) > 0) {
       const firstLine = async (path: string) => { for await (const row of lines(path)) return row; };
@@ -91,7 +92,7 @@ export async function syncAnalyzerChunks(options: AnalyzerChunksOptions): Promis
   };
   try {
     if (pending) {
-      if ([...previous.keys()].some(id => !have.has(id))) await runInput();
+      if ([...previous.keys()].some(id => !have.has(id))) await runInput(`${label} 恢复上批`);
       else await clearCommitted(); // interrupted after merge, before cleanup
       have = await ids(target, true);
     }
@@ -103,11 +104,12 @@ export async function syncAnalyzerChunks(options: AnalyzerChunksOptions): Promis
     if (!missing.length) { console.log(`[${label}] 已最新 (${have.size} 条)`); return added; }
     console.log(`[${label}] 待补 ${missing.length} 条，chunk=${chunkSize}`);
     let chunks = 0;
+    const totalChunks = Math.ceil(missing.length / chunkSize);
     for (let i = 0; i < missing.length; i += chunkSize) {
       const temporary = `${input}.next`;
       await writeFile(temporary, `${missing.slice(i, i + chunkSize).join('\n')}\n`);
       await rename(temporary, input);
-      await runInput();
+      await runInput(`${label} 第 ${chunks + 1}/${totalChunks} 批`);
       chunks++;
       if (maxChunks && chunks >= maxChunks) break;
     }

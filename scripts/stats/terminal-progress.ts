@@ -38,7 +38,7 @@ export function createTerminalProgressFilter(output: TerminalOutput): { push: (l
   };
   const push = (line: string) => {
     const progress = /^\[(?:进度|取数)\]/u.test(line);
-    const other = /^=== |^下载中断 |^统计完成：|^Run summary:|^\[publish\]|^\[git\]|^(?:Error:|error:)/u.test(line);
+    const other = /^=== |^下载中断 |^统计完成：|^Run summary:|^\[统计警告\]|^\[publish\]|^\[git\]|^(?:Error:|error:)/u.test(line);
     if (!progress && !other) return;
     if (progress) {
       const status = compact(line);

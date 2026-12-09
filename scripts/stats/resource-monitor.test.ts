@@ -4,7 +4,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { once } from 'node:events';
 import { parseProcesses } from '../../core/scripts/mac-system-recorder.mts';
 import { GiB, analyzerTableNames, archiveReviewedStatsStop, inspectCompletion, isTsxService, parseIdentities, resourceLimits, resourceValues, resolveStatsAnalyzerEnv, runWhileMonitored, sameIdentity, selectStatsEoProfile, selectStatsStandardStageMode, startupRequiredBytes, statsAnalyzerStartupDecision, statsResourcePlan, tableBudget, trackedTree, validateResumeReview, validateStatsDeepTableMetadata, type Identity, type ProcessRow, type TableBudget } from './resource-monitor.js';
@@ -245,6 +245,39 @@ test('standard stage read-only plan uses the real full-std flags and exposes opt
   const [explicit] = statsResourcePlan(['std_analyzer'], { ...env, CUBE_STAGE_JOINT_MODE: 'off' }, false,
     { ...context, readHeader: () => { throw Error('Explicit off must not inspect Deep'); } }) as any[];
   assert.equal(explicit.standardStageSelection.requested, 'explicit'); assert.equal(explicit.tableBytes, 1000);
+});
+
+test('half-slot plans share one projection and select the standard deep or base tables', () => {
+  const env = { CUBE_ALLOW_HUGE_TABLES: '1' };
+  const deepName = 'pt_cross_C4C6E0E1E2.bin';
+  const inspect = ((file: string) => file.endsWith(deepName) ? deepMetadata : { ...deepMetadata, size: 100 }) as NonNullable<Parameters<typeof tableBudget>[3]>;
+  function plan(physical: number, available: number) {
+    return statsResourcePlan(['half_xcross_analyzer'], env, false, {
+      physicalBytes: physical * GiB, available: available * GiB, inspect, readHeader: () => deepHeader(),
+    })[0] as TableBudget & { standardStageSelection: { selected: string }; startupRequiredBytes: number };
+  }
+  for (const [physical, available, deep] of [[128, 100, true], [128, 32, false], [64, 60, false]] as const) {
+    const p = plan(physical, available);
+    const names = p.files.map(file => basename(file.path));
+    assert.equal(p.standardStageSelection.selected, deep ? 'deep' : 'base');
+    assert.equal(names.includes(deepName), deep);
+    assert.equal(names.includes('pt_cross_C4C6E0E2.bin'), !deep);
+    assert(names.includes('pt_cross_C4C5E0E1.bin'));
+    assert(!names.includes('mt_edge2.bin') && !names.includes('pt_cross.bin'));
+    assert.equal(p.workingBytes, 9_123_840);
+    assert.equal(p.startupRequiredBytes, p.tableBytes + p.workingBytes + 6.5 * GiB);
+  }
+  // Use the real base-tier table sizes here to exercise the Mini's tight-headroom case.
+  const baseSizes: Record<string, number> = { mt_edge4: 18_247_692, mt_corn: 1740, mt_edge: 1740,
+    pt_cross_C4E0: 54_743_056, mt_edge6: 3_065_610_252, mt_corn2: 36_300,
+    pt_cross_C4C5E0E1: 10_729_635_856, pt_cross_C4C6E0E2: 10_729_635_856 };
+  const [small] = statsResourcePlan(['half_xcross_analyzer'], env, false, {
+    available: 27 * GiB, physicalBytes: 64 * GiB,
+    inspect: ((file: string) => ({ ...deepMetadata, size: baseSizes[basename(file, '.bin')] })) as typeof inspect,
+  }) as ReturnType<typeof plan>[];
+  assert.equal(small.standardStageSelection.selected, 'small');
+  assert.equal(small.files.length, 4);
+  assert.equal(small.tableBytes + small.workingBytes!, 82_118_068);
 });
 
 test('daily SQ1 ladder budgets every rung and skips only optional attempts below the unchanged threshold', () => {

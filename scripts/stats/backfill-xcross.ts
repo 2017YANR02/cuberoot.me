@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzer, appendData, dataRoot, exe, exists, fileSize, ids, lineCount, lines, tableDir } from './common.js';
 
+import { withStatsResourceMonitor } from './resource-monitor.js';
+
 const analyzers: Record<string, string> = {
   half_xcross: 'half_xcross_analyzer',
   daisy: 'daisy_analyzer', first_layer: 'first_layer_analyzer', f2leo: 'f2leo_analyzer',
@@ -13,6 +15,13 @@ const analyzers: Record<string, string> = {
 };
 export type BackfillOptions = { variant?: string; hours?: number; threads?: number; chunkSize?: number; maxChunks?: number; setDir?: string };
 export async function backfillXcross(options: BackfillOptions = {}): Promise<void> {
+  if (options.variant === 'half_xcross') {
+    return withStatsResourceMonitor(() => runBackfill(options));
+  }
+  return runBackfill(options);
+}
+
+async function runBackfill(options: BackfillOptions): Promise<void> {
   const variant = options.variant ?? 'pseudo_f2leo';
   const binary = analyzers[variant];
   if (!binary) throw new Error(`Unsupported xcross variant ${variant}`);

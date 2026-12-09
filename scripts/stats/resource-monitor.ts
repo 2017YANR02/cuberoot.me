@@ -71,6 +71,9 @@ export function trackedTree(root: Identity, known: Map<number, Identity>, rows: 
 
 // File membership follows the corresponding solver constructors, not browser UI.
 const standard = ['mt_edge2', 'mt_edge', 'mt_corn', 'mt_edge4', 'mt_edge6', 'mt_corn2', 'pt_cross', 'pt_cross_C4E0', 'pt_cross_C4C5E0E1', 'pt_cross_C4C6E0E2'];
+const halfSmall = ['mt_edge4', 'mt_corn', 'mt_edge', 'pt_cross_C4E0'];
+const halfStandard = standard.filter(name => name !== 'mt_edge2' && name !== 'pt_cross');
+const standardStageAnalyzer = (name: string) => name === 'std_analyzer' || name === 'half_xcross_analyzer';
 const pseudo = ['mt_edge2', 'mt_edge4', 'mt_corn', 'mt_edge', 'mt_corn2', 'mt_edge3', 'mt_corn3', ...[0, 1, 2, 3].map(i => `pt_pscross_C4E${i}`), 'pt_pscross_E0E1', 'pt_pscross_E0E2', 'pt_pscross_C4C5', 'pt_pscross_C4C6', 'pt_pscross_E0E1E2', 'pt_pscross_C4C5C6'];
 export function analyzerTableNames(binary: string, env: NodeJS.ProcessEnv, physicalBytes: number): { profile: string; names: string[] } {
   const profile = env.CUBE_TABLE_PROFILE?.trim() || 'auto';
@@ -84,7 +87,7 @@ export function analyzerTableNames(binary: string, env: NodeJS.ProcessEnv, physi
       if (env.CUBE_EO_NO_DIAG !== '1') names.push('pt_cross_C4C6E0E2');
       if (high) names.push('mt_ep5_high_memory', ...[0, 1, 2, 3].map(i => `pt_eo_xcross_slot${i}_high_memory`));
       break;
-    case 'half_xcross_analyzer': names = ['mt_edge4', 'mt_corn', 'mt_edge', 'pt_cross_C4E0']; break;
+    case 'half_xcross_analyzer': names = env.CUBE_ALLOW_HUGE_TABLES === '1' ? halfStandard : halfSmall; break;
     case 'std_analyzer': case 'f2leo_analyzer': names = standard; break;
     case 'pair_analyzer': names = ['mt_edge4', 'mt_corn', 'mt_edge', 'mt_edge6', 'mt_corn2', 'pt_cross_ins_C4', 'pt_pair_C4E0', 'pt_cross_C4E0', 'pt_cross_C4C5E0E1', ...(env.CUBE_PAIR_NO_DIAG === '1' ? [] : ['pt_cross_C4C6E0E2'])]; break;
     case 'pseudo_analyzer': names = [...pseudo, 'pt_pscross']; break;
@@ -104,21 +107,22 @@ export function analyzerTableNames(binary: string, env: NodeJS.ProcessEnv, physi
   }
   names = [...names]; // Never mutate the shared base inventories across jobs.
   const analyzer = basename(binary).replace(/\.exe$/, '');
+  const standardTables = analyzer === 'std_analyzer' || (analyzer === 'half_xcross_analyzer' && env.CUBE_ALLOW_HUGE_TABLES === '1');
   if (['first', 'all'].includes(env.CUBE_PAIR_JOINT_MODE ?? (analyzer === 'pair_analyzer' ? 'first' : 'off'))) {
     if (analyzer === 'pair_analyzer') names.push('pt_cross_pair_C4E0');
     if (analyzer === 'pseudo_pair_analyzer') names.push(...[0, 1, 2, 3].map(i => `pt_pscross_pair_C4E${i}`));
   }
   if ((env.CUBE_F2LEO_COMPACT_MODE ?? 'first') === 'first' && ['f2leo_analyzer', 'pseudo_f2leo_analyzer'].includes(analyzer)) names.push('pt_cross_eo_E0E1E2E3');
   if (['middle', 'both'].includes(env.CUBE_STAGE_JOINT_MODE ?? (analyzer === 'f2b_analyzer' ? 'middle' : 'off'))
-    && ['std_analyzer', 'f2b_analyzer'].includes(analyzer) && !(analyzer === 'f2b_analyzer' && env.CUBE_F2B_LIGHT === '1')) {
+    && (standardTables || analyzer === 'f2b_analyzer') && !(analyzer === 'f2b_analyzer' && env.CUBE_F2B_LIGHT === '1')) {
     names.push('pt_C4C5C6C7E0E1E2E3');
     if (analyzer === 'f2b_analyzer') names.push('mt_edge4');
   }
-  if (['deep', 'both'].includes(env.CUBE_STAGE_JOINT_MODE ?? '') && analyzer === 'std_analyzer') names.push('pt_cross_C4C6E0E1E2');
+  if (['deep', 'both'].includes(env.CUBE_STAGE_JOINT_MODE ?? '') && standardTables) names.push('pt_cross_C4C6E0E1E2');
   const noDiagonal = env.CUBE_STAGE_DEEP_NO_DIAG;
   if (noDiagonal !== undefined && !['0', '1'].includes(noDiagonal)) throw Error('Invalid CUBE_STAGE_DEEP_NO_DIAG');
   if (noDiagonal === '1') {
-    if (analyzer !== 'std_analyzer' || !['deep', 'both'].includes(env.CUBE_STAGE_JOINT_MODE ?? ''))
+    if (!standardTables || !['deep', 'both'].includes(env.CUBE_STAGE_JOINT_MODE ?? ''))
       throw Error('CUBE_STAGE_DEEP_NO_DIAG=1 requires the standard Deep solver');
     // Only the explicit projection candidate omits the old diagonal mapping.
     // Frozen full-Deep binaries continue to budget both tables without this flag.
@@ -162,9 +166,10 @@ type StatsResourcePlanContext = { available: number; physicalBytes: number; insp
 export function statsResourcePlan(binaries: string[], env: NodeJS.ProcessEnv, includeOptimal = false, context?: StatsResourcePlanContext): unknown[] {
   const result: unknown[] = binaries.map(binary => {
     try {
-      if (basename(binary).replace(/\.exe$/, '') === 'std_analyzer') {
+      const name = basename(binary).replace(/\.exe$/, '');
+      if (standardStageAnalyzer(name)) {
         // update-local's actual stdSession adds this after stageEnv() removes it.
-        const effective = { ...env, CUBE_RUN_FULL_STD: '1' };
+        const effective = name === 'std_analyzer' ? { ...env, CUBE_RUN_FULL_STD: '1' } : env;
         const preview = standardStageDecision(binary, effective, context ?? {
           available: process.platform === 'darwin' ? observe().available : 0, physicalBytes: totalmem(),
         });
@@ -294,12 +299,12 @@ function readDeepHeader(path: string): Buffer {
 const hasExplicitStandardStage = (env: NodeJS.ProcessEnv) => env.CUBE_STAGE_JOINT_MODE !== undefined || env.CUBE_STAGE_DEEP_NO_DIAG !== undefined;
 
 /** Pure admission: resolve once; the later spawn must keep this explicit choice. */
-export function selectStatsStandardStageMode(env: NodeJS.ProcessEnv, available: number, deepRssLimit: () => number, physicalBytes: number): NodeJS.ProcessEnv {
+export function selectStatsStandardStageMode(env: NodeJS.ProcessEnv, available: number, deepRssLimit: () => number, physicalBytes: number, fullStages = env.CUBE_RUN_FULL_STD === '1'): NodeJS.ProcessEnv {
   if (hasExplicitStandardStage(env)) return env;
   const off = { ...env, CUBE_STAGE_JOINT_MODE: 'off', CUBE_STAGE_DEEP_NO_DIAG: '0' };
   const profile = env.CUBE_TABLE_PROFILE?.trim() || 'auto';
   if (!['auto', 'default', 'high-memory'].includes(profile)) throw Error('Invalid CUBE_TABLE_PROFILE');
-  if (env.CUBE_RUN_FULL_STD !== '1' || env.CUBE_ALLOW_HUGE_TABLES !== '1' || physicalBytes < 128 * GiB || profile === 'default') return off;
+  if (!fullStages || env.CUBE_ALLOW_HUGE_TABLES !== '1' || physicalBytes < 128 * GiB || profile === 'default') return off;
   if (!Number.isSafeInteger(available) || available < 0 || !Number.isSafeInteger(physicalBytes)) throw Error('Invalid standard stage memory observation');
   let limit: number;
   try { limit = deepRssLimit(); }
@@ -310,9 +315,10 @@ export function selectStatsStandardStageMode(env: NodeJS.ProcessEnv, available: 
 
 function standardStageDecision(binary: string, env: NodeJS.ProcessEnv, context: StatsResourcePlanContext) {
   const { available, physicalBytes } = context, inspect = context.inspect ?? statSync;
+  const half = basename(binary).replace(/\.exe$/, '') === 'half_xcross_analyzer';
   let optionalDeep: { budget: TableBudget; startupRequiredBytes: number; metadata: ReturnType<typeof validateStatsDeepTableMetadata> } | null = null;
   let optionalStatus = hasExplicitStandardStage(env) ? 'explicit' : 'ineligible';
-  const resolved = selectStatsStandardStageMode(env, available, () => {
+  let resolved = selectStatsStandardStageMode(env, available, () => {
     const path = join(env.CUBE_TABLE_DIR || tableDir, deepFile);
     optionalStatus = 'inspecting';
     try {
@@ -322,10 +328,17 @@ function standardStageDecision(binary: string, env: NodeJS.ProcessEnv, context: 
       optionalStatus = 'available';
       return budget.rssLimit;
     } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') optionalStatus = 'missing'; throw error; }
-  }, physicalBytes);
-  const budget = tableBudget(binary, resolved, physicalBytes, inspect);
+  }, physicalBytes, half || env.CUBE_RUN_FULL_STD === '1');
+  let budget = tableBudget(binary, resolved, physicalBytes, inspect);
+  if (half && !hasExplicitStandardStage(env) && resolved.CUBE_STAGE_JOINT_MODE === 'off'
+      && resolved.CUBE_ALLOW_HUGE_TABLES === '1' && available < startupRequiredBytes(budget.rssLimit)) {
+    resolved = { ...resolved, CUBE_ALLOW_HUGE_TABLES: '0' };
+    budget = tableBudget(binary, resolved, physicalBytes, inspect);
+  }
+  let selected = resolved.CUBE_STAGE_JOINT_MODE ?? 'off';
+  if (half && selected === 'off') selected = resolved.CUBE_ALLOW_HUGE_TABLES === '1' ? 'base' : 'small';
   return { env: resolved, budget, selection: { requested: hasExplicitStandardStage(env) ? 'explicit' : 'auto',
-    selected: resolved.CUBE_STAGE_JOINT_MODE ?? 'off', noDiagonal: resolved.CUBE_STAGE_DEEP_NO_DIAG ?? '0',
+    selected, noDiagonal: resolved.CUBE_STAGE_DEEP_NO_DIAG ?? '0',
     available, physicalBytes, optionalStatus, optionalDeep } };
 }
 /** Resolve before the checkpoint hash and keep the selected profile explicit.
@@ -343,12 +356,12 @@ export function resolveStatsAnalyzerEnv(binary: string, env: NodeJS.ProcessEnv):
     console.log(`[统计 SQ1] 自动选择 TT ${decision.selection.ttEntries} 条，启动需要 ${required} bytes，当前可用 ${now.available} bytes`);
     return decision.env;
   }
-  if (process.platform === 'darwin' && basename(binary) === 'std_analyzer' && !hasExplicitStandardStage(env)) {
+  if (process.platform === 'darwin' && standardStageAnalyzer(basename(binary)) && !hasExplicitStandardStage(env)) {
     const dir = inheritedRun();
     if (!dir) return env;
     const now = observe();
     const decision = standardStageDecision(binary, env, { available: now.available, physicalBytes: totalmem() });
-    atomic(join(dir, `stage-selection-${process.pid}.json`), { binary, ...decision.selection, frozen: true,
+    atomic(join(dir, `${basename(binary) === 'half_xcross_analyzer' ? 'half-' : ''}stage-selection-${process.pid}.json`), { binary, ...decision.selection, frozen: true,
       budget: decision.budget, sampledAt: now.sampledAt, boot: now.boot, swapouts: now.swapouts });
     console.log(`[统计阶段] ${basename(binary)} auto → ${decision.selection.selected} (no-diag=${decision.selection.noDiagonal}, available=${now.available}, required=${startupRequiredBytes(decision.budget.rssLimit)})`);
     return decision.env;

@@ -1,6 +1,7 @@
 /** Explicit production entry. Local calculations remain in update-local.ts. */
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resumeScramblePublication } from '../wca-data/statistics-run.ts';
 import { CommandExitError, coreDir, jobDir, repoRoot, run, runTs, solverDir, stamp, taskProgress, tsx } from './common.js';
 import { publishScrambleIncremental } from './publish-static.js';
 import { loadMirrorToPg, loadOptimalToPg, loadStepsToPg } from './publish-pg.js';
@@ -47,7 +48,11 @@ async function publishWithBaseline(options: Options, assertHeld: () => void): Pr
     ...(options.jobs.includes('puzzles') ? ['optimal-puzzle'] as const : []),
     'release', 'static',
   ];
-  if (!options.publishOnly) {
+  await resumeScramblePublication(join(repoRoot, 'stats'));
+  assertHeld();
+  if (options.publishOnly) {
+    await restoreSharedBaseline('release', assertHeld);
+  } else {
     taskProgress('publish:baseline-sync', 0, operations.length);
     for (const [index, group] of operations.entries()) {
       await restoreSharedBaseline(group, assertHeld);
@@ -78,7 +83,7 @@ async function publishWithBaseline(options: Options, assertHeld: () => void): Pr
   }
   if (options.jobs.includes('333opt')) await publishStep('optimal-333', () => loadOptimalToPg(join(solverDir, '333opt', 'wca_optimal.csv'), '333'));
   if (options.jobs.includes('puzzles')) await publishStep('optimal-puzzle', () => loadOptimalToPg(join(jobDir, 'wca_optimal_puzzle.csv'), 'puzzle'));
-  await publishStep('release', () => run(process.execPath, [join(repoRoot, 'scripts/wca-data/snapshot-cli.ts'), 'submit', 'scramble', join(repoRoot, 'stats')], repoRoot));
+  await publishStep('release', () => run(process.execPath, [join(repoRoot, 'scripts/wca-data/snapshot-cli.ts'), 'submit', 'scramble', join(repoRoot, 'stats')], repoRoot, { ...process.env, CUBEROOT_DAILY_PUBLICATION: '1' }));
   await publishStep('static', publishScrambleIncremental);
 }
 

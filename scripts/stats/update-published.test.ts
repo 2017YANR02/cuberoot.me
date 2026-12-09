@@ -4,7 +4,38 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parsePublishedArgs, runLocalForPublish } from './update-published.js';
 import { CommandExitError, coreDir, run, tsx } from './common.js';
-import { baselineArtifactAction, baselineArtifactChanges } from './shared-publication-baseline.js';
+import { baselineArtifactAction, baselineArtifactChanges, finalizedInventory, sameExampleData } from './shared-publication-baseline.js';
+import { sha } from '../wca-data/common.ts';
+import { waitForPublication } from '../wca-data/statistics-run.ts';
+
+test('only the generation time may differ when restoring example files', () => {
+  const example = (time: string, length: number) => JSON.stringify({ meta: { generated_at: time }, lengths: [length] });
+  const old = example('2026-12-08', 4);
+  assert.ok(sameExampleData(old, example('2026-12-09', 4)));
+  assert.equal(sameExampleData(old, example('2026-12-09', 5)), false);
+  assert.equal(sameExampleData(old, example('invalid', 4)), false);
+});
+
+test('recovery binds the inventory and archive to the completed publication receipt', () => {
+  const archive = 'a'.repeat(64);
+  const inventory = JSON.stringify({ schema: 1, kind: 'snapshot', sourceCommit: 'a'.repeat(40), generatedAt: '2026-12-09', files: [] });
+  const receipt = JSON.stringify({ schema: 1, archiveSha256: archive, inventoryVersion: sha(Buffer.from('[]')) });
+  assert.deepEqual(finalizedInventory(archive, receipt, inventory).files, []);
+  assert.throws(() => finalizedInventory('b'.repeat(64), receipt, inventory));
+  assert.throws(() => finalizedInventory(archive, receipt.replace(sha(Buffer.from('[]')), 'f'.repeat(64)), inventory));
+});
+
+test('a status read interrupted by EOF retries the original GitHub run', async () => {
+  const receipt = { request: 'stats-1796803872842-85025', runId: '48258528750' };
+  let attempts = 0;
+  const run = await waitForPublication(receipt, pending => {
+    assert.deepEqual(pending, receipt);
+    if (++attempts === 1) throw Error('Get GitHub: EOF');
+    return { displayTitle: receipt.request, status: 'completed', conclusion: 'success', url: 'test' };
+  }, async () => {});
+  assert.equal(run.conclusion, 'success');
+  assert.equal(attempts, 2);
+});
 
 test('daily command publishes through Release; local command remains explicit', () => {
   const packageJson = JSON.parse(readFileSync(fileURLToPath(new URL('../../core/package.json', import.meta.url)), 'utf8'));

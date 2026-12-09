@@ -3,6 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
+import { isDeepStrictEqual } from 'node:util';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { createInterface } from 'node:readline';
 import { managed, owns, validate } from '../wca-data/snapshot.ts';
@@ -152,13 +154,26 @@ async function artifactHashes(group: 'release' | 'static', file: string): Promis
     .filter(([path]) => !path.startsWith('exact-puzzles/') && !managed(`scramble/${path}`)));
 }
 
+const generatedExamples = new Set([
+  'scramble/event_length_examples_opt.json', 'scramble/puzzle_examples.json', 'scramble/puzzle_first_appearance.json',
+]);
+
+export function sameExampleData(local: string, remote: string): boolean {
+  const contents = [JSON.parse(local), JSON.parse(remote)];
+  for (const json of contents) {
+    if (typeof json?.meta?.generated_at !== 'string' || !Number.isFinite(Date.parse(json.meta.generated_at))) return false;
+    delete json.meta.generated_at;
+  }
+  return isDeepStrictEqual(contents[0], contents[1]);
+}
+
 /** Changing the baseline alone would turn older files into apparent updates. */
-async function refreshArtifacts(group: 'release' | 'static', previous: string, shared: string, directory: string, assertHeld: () => void): Promise<void> {
+async function refreshArtifacts(group: 'release' | 'static', previous: string, shared: string, directory: string, assertHeld: () => void, releaseData?: string): Promise<void> {
   const [before, after] = await Promise.all([artifactHashes(group, previous), artifactHashes(group, shared)]);
   const changes = baselineArtifactChanges(before, after);
   if (!changes.length) return;
   const localRoot = join(repoRoot, group === 'release' ? 'stats' : 'stats/scramble');
-  const remote = group === 'release' ? '/www/wwwroot/toolkit/stats/.stats-data/current/data' :
+  const remote = group === 'release' ? (releaseData ?? '/www/wwwroot/toolkit/stats/.stats-data/current/data') :
     posix.join(process.env.CUBEROOT_STATIC_STATS_DIR ?? '/www/wwwroot/toolkit/stats', 'scramble');
   const algorithm = group === 'release' ? 'sha256' : 'sha1';
   const staged = join(directory, 'artifacts');
@@ -167,11 +182,14 @@ async function refreshArtifacts(group: 'release' | 'static', previous: string, s
     const batch = await Promise.all(changes.slice(offset, offset + 48).map(async change => {
       const path = join(localRoot, change.path);
       const local = await localArtifactHash(path, algorithm);
+      if (group === 'release' && generatedExamples.has(change.path) && change.after && local && local !== change.before && local !== change.after) {
+        return { ...change, local, action: 'compare' as const };
+      }
       return { ...change, local, action: baselineArtifactAction(change, local) };
     }));
     plan.push(...batch.filter(entry => entry.action !== 'keep'));
   }
-  const fetch = plan.filter(entry => entry.action === 'fetch');
+  const fetch = plan.filter(entry => entry.action !== 'archive');
   if (fetch.length) {
     const list = join(directory, 'artifacts.txt');
     await writeFile(list, `${fetch.map(entry => entry.path).join('\n')}\n`);
@@ -181,6 +199,8 @@ async function refreshArtifacts(group: 'release' | 'static', previous: string, s
       const path = join(staged, entry.path);
       if (!(await lstat(path)).isFile() || await hashFile(path, algorithm) !== entry.after)
         throw Error(`Online artifact changed during shared baseline refresh: ${entry.path}`);
+      if (entry.action === 'compare' && !sameExampleData(await readFile(join(localRoot, entry.path), 'utf8'), await readFile(path, 'utf8')))
+        throw Error(`Local statistics artifact has unpublished changes: ${entry.path}`);
     }
   }
   const archive = join(repoRoot, '.local-data', 'scramble-published-artifact-archive', randomUUID());
@@ -199,6 +219,44 @@ async function refreshArtifacts(group: 'release' | 'static', previous: string, s
     }
   }
   console.log(`[基线] ${group} 已同步 ${fetch.length} 份线上产物，归档 ${plan.length - fetch.length} 份旧产物`);
+}
+
+const deployedStats = '/www/wwwroot/toolkit/stats/.stats-data';
+
+export function finalizedInventory(archive: string, receipt: string, inventory: string) {
+  const m = validate(JSON.parse(inventory));
+  const r = JSON.parse(receipt);
+  const files = [...m.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  if (m.kind !== 'snapshot' || !isHash(archive) || r.schema !== 1 || r.archiveSha256 !== archive ||
+      r.inventoryVersion !== digest(JSON.stringify(files))) throw Error('Statistics publication receipt does not match the active snapshot');
+  return m;
+}
+
+async function restoreFinalizedRelease(target: string, assertHeld: () => void): Promise<void> {
+  // Read the pointer, receipt and inventory under the same lock as activation/finalization.
+  const inspect = `set -e; if test -e ${deployedStats}/transaction.json; then echo pending; exit; fi; cd -P ${deployedStats}/current; basename "$PWD"; cat publication.json; printf '\\n'; cat _inventory.json`;
+  const readCurrent = () => capture(`flock -s -w 60 /tmp/cuberoot-wca-data.lock sh -c ${quote(inspect)}`);
+  let raw = await readCurrent();
+  for (let attempt = 0; raw.trim() === 'pending' && attempt < 12; attempt++) {
+    assertHeld();
+    await sleep(5000);
+    raw = await readCurrent();
+  }
+  if (raw.trim() === 'pending') throw Error('Statistics activation is still pending; publication baseline retained');
+  const [archive, receipt, ...inventory] = raw.split('\n');
+  const live = finalizedInventory(archive, receipt, inventory.join('\n'));
+  const before = await artifactHashes('release', target);
+  const after = new Map(live.files.filter(f => owns('scramble', f.path)).map(f => [f.path, f.sha256]));
+  if (!baselineArtifactChanges(before, after).length) return;
+  const directory = await scratch();
+  try {
+    const shared = join(directory, 'finalized.json');
+    await writeFile(shared, JSON.stringify(live));
+    await refreshArtifacts('release', target, shared, directory, assertHeld, `${deployedStats}/datasets/${archive}/data`);
+    assertHeld();
+    await install('release', [shared], [target]);
+    console.log('[基线] release 已核对线上发布回执并同步');
+  } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
 async function install(group: BaselineGroup, source: string[], targets: string[]): Promise<void> {
@@ -221,6 +279,7 @@ async function install(group: BaselineGroup, source: string[], targets: string[]
 
 export async function restoreSharedBaseline(group: BaselineGroup, assertHeld: () => void): Promise<void> {
   const files = localFiles(group);
+  if (group === 'release' && await exists(files[0])) return restoreFinalizedRelease(files[0], assertHeld);
   const token = isPg(group) ? await pgToken(group) : undefined;
   if (token && await matchesPg(files, token)) return;
   const saved = await checkpoint(group);
@@ -244,6 +303,7 @@ export async function restoreSharedBaseline(group: BaselineGroup, assertHeld: ()
     assertHeld();
     if (group === 'release' || group === 'static') await refreshArtifacts(group, files[0], extracted[0], directory, assertHeld);
     await install(group, extracted, files);
+    if (group === 'release') await restoreFinalizedRelease(files[0], assertHeld);
     console.log(`[基线] ${group} 已从服务器同步（${saved.exportDate}）`);
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
