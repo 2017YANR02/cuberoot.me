@@ -18,11 +18,8 @@ import { persistItem } from '@/lib/safe-storage';
 import { type DomainFormSpec, type RunAction } from './PlatformActionTypes';
 import { initialValue, payloadValue, validatePayload } from './PlatformFormValues';
 import { usePlatformFormDraft } from './usePlatformFormDraft';
-import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
-import { ALL_EVENT_IDS } from '@/lib/event-constants';
-import { CSTIMER_SOLVABLE_IDS } from '@/lib/cstimer-scramble';
 import { eventDisplayName } from '@/lib/wca-events';
-import { courseCatalogDetails, COURSE_LEVEL_TAGS, COURSE_LEVELS, COURSE_TOPICS, COURSE_TOPIC_IDS } from '@/lib/platform-course-catalog';
+import { courseCatalogDetails, COURSE_LEVEL_TAGS, COURSE_LEVELS, COURSE_TOPICS } from '@/lib/platform-course-catalog';
 
 const COURSE_STEPS = [
   { title: { zh: '基本信息', en: 'Basic information' }, fields: ['titleZh', 'titleEn', 'slug'] },
@@ -33,16 +30,6 @@ const COURSE_STEPS = [
   { title: { zh: '报名与定价', en: 'Enrollment and pricing' }, fields: ['enrollmentMode', 'currency', 'baseAmountMinor', 'memberAmountMinor'] },
   { title: { zh: '确认创建', en: 'Review and create' }, fields: ['status'] },
 ] satisfies readonly { title: PlatformLocaleText; fields: string[]; part?: CoursePresentationPart }[];
-
-const APPLICATION_STEPS = [
-  { title: { zh: '基本资料', en: 'Basic information' }, description: { zh: '填写姓名和授课方式。', en: 'Enter your name and how you teach.' }, fields: ['publicName', 'publicNameEn', 'teachingMode', 'city'] },
-  { title: { zh: '教学能力', en: 'Teaching expertise' }, description: { zh: '介绍你擅长的项目、教学经验及成果。教学经历及作品仅用于审核。', en: 'Describe your expertise, experience and work. Experience and work are for review only.' }, fields: ['specialties', 'experience', 'achievements'] },
-  { title: { zh: '确认提交', en: 'Review and submit' }, description: { zh: '填写审核联系方式并核对申请内容。', en: 'Provide a private review contact and check your application.' }, fields: ['contact'] },
-] satisfies readonly { title: PlatformLocaleText; description: PlatformLocaleText; fields: string[] }[];
-
-const instructorWcaEvents=new Set(ALL_EVENT_IDS);
-const instructorPuzzles=new Set([...ALL_EVENT_IDS,...CSTIMER_SOLVABLE_IDS]);
-const specialtyLines=(value:string|boolean|undefined)=>String(value??'').split(/\r?\n/).map(tag=>tag.trim()).filter(Boolean);
 
 type FormValues = Record<string, string | boolean>;
 type CourseDraft = { step: number; values: FormValues };
@@ -95,17 +82,8 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
 }) {
   const t = useT();
   const courseWizard = definition.id === 'instructor-course-new';
-  const applicationWizard = definition.id === 'teacher-apply-start';
-  const wizardSteps = applicationWizard ? APPLICATION_STEPS : COURSE_STEPS;
   const [storedDraft] = useState(() => readCourseDraft(courseDraftKey));
   const [step, setStep] = useState(storedDraft?.step ?? 0);
-  const [specialtyPuzzle,setSpecialtyPuzzle]=useState('');
-  const applicationHeading=useRef<HTMLHeadingElement>(null);
-  const lastApplicationStep=useRef(step);
-  useEffect(()=>{
-    if(applicationWizard&&lastApplicationStep.current!==step)applicationHeading.current?.focus();
-    lastApplicationStep.current=step;
-  },[applicationWizard,step]);
   const [copyLanguage, setCopyLanguage] = useState<'Zh' | 'En'>(() => t('zh', 'en') === 'zh' ? 'Zh' : 'En');
   const [draftSaved, setDraftSaved] = useState<boolean | null>(null);
   const completed = useRef(false);
@@ -144,22 +122,17 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   const missingTitle = () => !titleFields.some(key => String(values[key] ?? '').trim());
   const titleRequired = () => t('请填写至少一种语言的标题。', 'Enter a title in at least one language.');
 
-  const cityRequired = applicationWizard && values.teachingMode !== 'online';
   const wizardProblem = (index: number) => {
-    const fields = spec.fields.filter(item => wizardSteps[index].fields.includes(item.key));
+    const fields = spec.fields.filter(item => COURSE_STEPS[index].fields.includes(item.key));
     if (flexibleTitles && fields.some(item => titleFields.includes(item.key)) && missingTitle()) return titleRequired();
     for (const item of fields) {
       const value = String(values[item.key] ?? '').trim();
       const label = t(item.label.zh, item.label.en);
-      const required = (item.required && !(flexibleTitles && titleFields.includes(item.key))) || (item.key === 'city' && cityRequired);
+      const required = item.required && !(flexibleTitles && titleFields.includes(item.key));
       if (required && !value) return t(`请填写${item.label.zh}。`, `Enter ${item.label.en}.`);
       if (value && ((item.pattern && !new RegExp(`^(?:${item.pattern})$`).test(value)) || (item.maxLength && value.length > item.maxLength) || (item.minLength && value.length < item.minLength))) {
         return t(`请检查${label}的格式或长度。`, `Check the format or length of ${label}.`);
       }
-    }
-    if (applicationWizard && fields.some(item => item.key === 'specialties')) {
-      const tags = specialtyLines(values.specialties);
-      if (!tags.length || tags.length > 8 || tags.some(tag => tag.length > 50)) return t('请填写 1 至 8 项擅长方向，每项不超过 50 个字符。', 'Enter 1–8 specialties, up to 50 characters each.');
     }
     if (courseWizard && index === 4) {
       const outline = coursePresentation(values.presentation).outline;
@@ -177,9 +150,9 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pendingUploads.size || busy === actionKey) return;
-    if (courseWizard || applicationWizard) {
-      const last = wizardSteps.length - 1;
-      const stepsToCheck = step === last ? wizardSteps.map((_, index) => index) : [step];
+    if (courseWizard) {
+      const last = COURSE_STEPS.length - 1;
+      const stepsToCheck = step === last ? COURSE_STEPS.map((_, index) => index) : [step];
       for (const index of stepsToCheck) {
         const problem = wizardProblem(index);
         if (problem) { setStep(index); setValidation(problem); return; }
@@ -267,18 +240,6 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
           const label = values.currency === 'USD' && item.key === 'baseAmountMinor' ? t('基础价格（美元）', 'Base price (USD)')
             : values.currency === 'USD' && item.key === 'memberAmountMinor' ? t('权益价格（美元）', 'Entitlement price (USD)')
             : t(item.label.zh, item.label.en);
-          if (applicationWizard && item.key === 'specialties'){
-            const tags=specialtyLines(value), isZh=t('zh','en')==='zh';
-            const toggle=(names:string[],name:string)=>setValues(current=>{
-              const existing=specialtyLines(current.specialties);
-              return {...current,specialties:(existing.some(tag=>names.includes(tag))?existing.filter(tag=>!names.includes(tag)):[...existing,name]).join('\n')};
-            });
-            return <div key={item.key} className="platform-form-wide platform-admission-specialties"><span>{t('选择擅长项目及教学方向','Choose a puzzle and teaching specialties')}</span><div className="platform-admission-specialty-options"><PuzzlePicker isZh={isZh} wcaEvents={instructorWcaEvents} availableEvents={instructorPuzzles} selectedEvent={specialtyPuzzle} onSelect={setSpecialtyPuzzle} placeholderLabel={t('选择魔方项目','Choose a puzzle')} showTriggerLabel showArrow triggerVariant="pill"/>{COURSE_TOPIC_IDS.map(id=>{
-              const topic=COURSE_TOPICS[id];
-              const names=specialtyPuzzle?[`${eventDisplayName(specialtyPuzzle,true)}：${topic.zh}`,`${eventDisplayName(specialtyPuzzle,false)}: ${topic.en}`]:[];
-              return <button key={id} type="button" className="platform-filter-option" disabled={!specialtyPuzzle} aria-pressed={names.some(name=>tags.includes(name))} onClick={()=>toggle(names,isZh?names[0]:names[1])}>{t(topic.zh,topic.en)}</button>;
-            })}</div><label><span>{label}</span><textarea className="platform-field-control platform-field-textarea" rows={3} value={String(value)} required onChange={event=>setValues(current=>({...current,specialties:event.target.value}))}/></label><small>{t(`${tags.length}/8 项，先选项目，再选择对应方向，也可手动补充。每项不超过 50 个字符。`,`${tags.length}/8 specialties. Choose a puzzle and its teaching focus, or add your own. Up to 50 characters each.`)}</small></div>;
-          }
           if (item.key === 'instructorId') return <PlatformReferenceField key={item.key} source="instructorId" label={t('讲师','Instructor')} multiple={false} selected={value?[String(value)]:[]} onChange={ids=>setValues(current=>({...current,[item.key]:ids[0]??''}))}/>;
           if (item.kind === 'structured') return <PlatformStructuredField key={`${resourceId ?? entity?.id ?? ''}:${item.key}:${coursePart ?? ''}`} fieldKey={item.key} label={label} routeId={definition.id} value={String(value)} coursePart={coursePart}
             onChange={next => setValues(current=>({...current,[item.key]:next}))} onUploadPending={(key, pending) => setPendingUploads(current => { const next = new Set(current); if (pending) next.add(key); else next.delete(key); return next; })} />;
@@ -332,7 +293,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
                   className="platform-field-control"
                   value={String(value)}
                   type={item.kind === 'money' ? 'number' : item.kind ?? 'text'}
-                  required={item.required || (item.key === 'city' && cityRequired)}
+                  required={item.required}
                   min={item.min}
                   max={item.max}
                   step={item.step}
@@ -346,55 +307,6 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
             </label>
           );
   };
-  if (applicationWizard) {
-    const currentStep = APPLICATION_STEPS[step];
-    const last = step === APPLICATION_STEPS.length - 1;
-    const blocked = Boolean(busy) || pendingUploads.size > 0;
-    const fieldsFor = (keys: string[]) => keys.flatMap(key => spec.fields.filter(item => item.key === key));
-    const displayValue = (field: DomainFormSpec['fields'][number]) => {
-      const value = values[field.key];
-      const option = field.options?.find(item => item.value === value);
-      return option ? t(option.label.zh, option.label.en) : String(value || '—');
-    };
-    return <form className="platform-domain-form platform-admission-wizard" onSubmit={submit}>
-      <ol className="platform-wizard-progress" aria-label={t('申请进度', 'Application progress')}>
-        {APPLICATION_STEPS.map((item, index) => <li key={item.title.en} aria-label={t(item.title.zh, item.title.en)}
-          aria-current={index === step ? 'step' : undefined} data-complete={index < step}>
-          <span className="platform-wizard-step-number">{index < step ? <Check size={16} aria-hidden /> : index + 1}</span>
-          <span className="platform-wizard-step-label">{t(item.title.zh, item.title.en)}</span>
-        </li>)}
-      </ol>
-      <div className="platform-admission-wizard-heading">
-        <span>{t(`第 ${step + 1} 步，共 ${APPLICATION_STEPS.length} 步`, `Step ${step + 1} of ${APPLICATION_STEPS.length}`)}</span>
-        <h2 ref={applicationHeading} tabIndex={-1}>{t(currentStep.title.zh, currentStep.title.en)}</h2>
-        <p>{t(currentStep.description.zh, currentStep.description.en)}</p>
-      </div>
-      <div className="platform-admission-step-content" key={step}>
-        <div className="platform-form-grid" data-step={step}>{fieldsFor(currentStep.fields).map(item => renderField(item))}</div>
-      </div>
-      {last && <div className="platform-admission-review">
-        {APPLICATION_STEPS.slice(0, -1).map((group, index) => <section key={group.title.en}>
-          <div className="platform-admission-review-heading">
-            <h3>{t(group.title.zh, group.title.en)}</h3>
-            <button type="button" className="platform-text-button" disabled={blocked} onClick={() => changeStep(index)}>{t('修改', 'Edit')}</button>
-          </div>
-          <dl>{fieldsFor(group.fields).map(item => <div key={item.key}>
-            <dt>{t(item.label.zh, item.label.en)}</dt><dd>{displayValue(item)}</dd>
-          </div>)}</dl>
-        </section>)}
-      </div>}
-      {last && <p className="platform-admission-private-note">{t('提交后进入管理员审核。审核通过才会开通讲师工作台权限，结果通过站内消息通知。', 'Your application will be reviewed. Workspace access is granted only after approval; the result is sent by in-site notification.')}</p>}
-      {validation && <p role="alert" className="platform-form-error">{validation}</p>}
-      <div className="platform-wizard-footer">
-        <button type="button" className="platform-button" disabled={step === 0 || blocked} onClick={() => changeStep(step - 1)}><ArrowLeft aria-hidden />{t('上一步', 'Previous')}</button>
-        <span />
-        <button type="submit" className="platform-button platform-button-primary" disabled={blocked}>
-          {busy === actionKey ? t('正在提交…', 'Submitting…') : last ? t('提交审核', 'Submit for review') : t('下一步', 'Next')}
-          {!last && <ArrowRight aria-hidden />}
-        </button>
-      </div>
-    </form>;
-  }
   if (courseWizard) {
     const currentStep = COURSE_STEPS[step];
     const last = step === COURSE_STEPS.length - 1;

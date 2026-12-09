@@ -144,7 +144,7 @@ export const INSTRUCTOR_APPLICATION_FIELDS = [
   field('publicNameEn', '英文姓名（选填）', 'English name (optional)', { maxLength: 160 }),
   field('city', '所在城市（线下授课必填）', 'City (required for in-person teaching)', { sectionTitle: text('授课信息', 'Teaching details'), maxLength: 160 }),
   field('teachingMode', '授课方式', 'Teaching mode', { kind: 'select', required: true, defaultValue: 'both', options: [option('online', '线上', 'Online'), option('in_person', '线下', 'In person'), option('both', '线上及线下', 'Both')] }),
-  field('specialties', '擅长方向（每行一项）', 'Specialties (one per line)', { kind: 'lines', rows: 2, required: true }),
+  field('specialties', '擅长方向', 'Specialties', { kind: 'lines', required: true }),
   field('experience', '教学经历（审核专用）', 'Teaching experience (review only)', { sectionTitle: text('私密审核资料', 'Private review details'), kind: 'textarea', rows: 4, required: true, maxLength: 20000 }),
   field('achievements', '教学成果、比赛成绩或作品链接（审核用，选填）', 'Teaching achievements, results or portfolio links (optional, review only)', { kind: 'textarea', rows: 2, maxLength: 5000 }),
   field('contact', '审核联系信息（不公开）', 'Contact for review (private)', { sectionTitle: text('联系方式', 'Contact'), kind: 'textarea', rows: 2, required: true, maxLength: 500 }),

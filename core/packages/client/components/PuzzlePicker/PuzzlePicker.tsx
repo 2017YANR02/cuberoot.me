@@ -80,6 +80,8 @@ interface Props {
   leadingGroups?: readonly PuzzlePickerGroup[];
   /** 自定义 catalog 的收起态名称;省略时保持项目选择器原有名称。 */
   placeholderLabel?: string;
+  /** Keep a fixed trigger label when the surrounding UI already shows the selection. */
+  triggerLabel?: string;
   /** 是否显示收起态图标;纯文本触发器可关闭。 */
   showTriggerIcon?: boolean;
   showTriggerLabel?: boolean;
@@ -103,7 +105,7 @@ const menuLabel = (label: string): string => label.replaceAll('魔方', '').repl
 
 export default function PuzzlePicker({
   isZh = false, selectedEvent, selectedEvents, wcaEvents, availableEvents, onSelect, onToggle, linkFor,
-  discovery, groups: suppliedGroups, additionalGroups, leadingGroups, placeholderLabel, showArrow = false, showTriggerIcon: triggerIcon, showTriggerLabel = false, triggerVariant, openSubmenuOnHover, showItemIcons = true, popupFooter, itemAction, dataNoTimer,
+  discovery, groups: suppliedGroups, additionalGroups, leadingGroups, placeholderLabel, triggerLabel: fixedTriggerLabel, showArrow = false, showTriggerIcon: triggerIcon, showTriggerLabel = false, triggerVariant, openSubmenuOnHover, showItemIcons = true, popupFooter, itemAction, dataNoTimer,
 }: Props) {
   const showTriggerIcon = triggerIcon ?? true;
   const params = useParams();
@@ -156,9 +158,9 @@ export default function PuzzlePicker({
   const showSelectedIcons = showTriggerIcon && showItemIcons && hasSelection && selectedItems.every(item => item.id);
   const placeholder = wcaEvents ? tr({ zh: '项目', en: 'Puzzle' }) : tr({ zh: '更多', en: 'More' });
   const separator = tr({ zh: '、', en: ', ' });
-  const triggerLabel = hasSelection
+  const triggerLabel = fixedTriggerLabel ?? (hasSelection
     ? selectedItems.map(item => menuLabel(item.label)).join(separator)
-    : menuLabel(placeholderLabel ?? (suppliedGroups ? tr({ zh: '项目', en: 'Puzzle' }) : placeholder));
+    : menuLabel(placeholderLabel ?? (suppliedGroups ? tr({ zh: '项目', en: 'Puzzle' }) : placeholder)));
 
   const close = (restoreFocus = false) => {
     setOpen(false);
@@ -215,7 +217,7 @@ export default function PuzzlePicker({
       selectedEvent={selectedEvent ?? ''}
       onSelect={onSelect}
       puzzleLabel={menuLabel(placeholderLabel ?? tr({ zh: '项目', en: 'Puzzle' }))}
-      triggerLabel={showTriggerLabel || !showTriggerIcon || !showItemIcons ? triggerLabel : undefined}
+      triggerLabel={fixedTriggerLabel || showTriggerLabel || !showTriggerIcon || !showItemIcons ? triggerLabel : undefined}
       showItemIcons={showItemIcons}
       dataNoTimer={dataNoTimer}
     />;

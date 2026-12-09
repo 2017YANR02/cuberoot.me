@@ -105,6 +105,7 @@ export function PlatformResourceRouteView({
   const [eventFormat, setEventFormat] = useQueryState('eventFormat', parseAsStringEnum(['all', 'online', 'offline'] as const).withDefault('all'));
   const [owned] = useQueryState('owned', parseAsStringEnum(['0', '1'] as const).withDefault('0'));
   const [stay] = useQueryState('stay', parseAsStringEnum(['0', '1'] as const).withDefault('0'));
+  const [applicationRefreshing, setApplicationRefreshing] = useState(false);
   const [result, setResult] = useState<PlatformResourceResult | null>(null);
   const [courseCatalogLoading, setCourseCatalogLoading] = useState(false);
   const collectionSearchScope = definition.id === 'paths' || definition.id === 'news' || definition.id === 'instructor-courses' ? definition.id : null;
@@ -190,8 +191,8 @@ export function PlatformResourceRouteView({
     const includeCourseAccess = Boolean(courseAccessOwner);
     const controller = new AbortController();
     if (courseCatalog) setCourseCatalogLoading(true);
-    else if (definition.id !== 'course-detail') setResult(null);
-    setError(null);
+    else if (definition.id !== 'course-detail' && definition.id !== 'teacher-apply') setResult(null);
+    if (definition.id !== 'teacher-apply') setError(null);
     const resource = courseClassroom ? 'courses' : definition.resource;
     const load = (withAccess: boolean, nextPage = resourcePage) => loadPlatformResource(resource, {
       routeId: definition.id,
@@ -228,14 +229,17 @@ export function PlatformResourceRouteView({
       }
       if (resourcePage > maxPage) { void setPage(maxPage); return; }
       setResult(value);
+      if (definition.id === 'teacher-apply') setError(null);
       if (courseCatalog) setCourseCatalogLoading(false);
     }).catch((reason: unknown) => {
       if (controller.signal.aborted) return;
       setError(reason instanceof Error ? reason : new Error(String(reason)));
       if (courseCatalog) setCourseCatalogLoading(false);
+    }).finally(() => {
+      if (!controller.signal.aborted && definition.id === 'teacher-apply') setApplicationRefreshing(false);
     });
     return () => controller.abort();
-  }, [allowed, definition.resource, loadsResource, mounted, owned, params, retry, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPending, reviewPage, days, courseAccessOwner, activityManagementHref, courseClassroom]);
+  }, [allowed, definition.id, definition.resource, loadsResource, mounted, owned, params, retry, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPending, reviewPage, days, courseAccessOwner, activityManagementHref, courseClassroom]);
 
   const catalogCourseIds = courseCatalog ? result?.items.map(item => item.id).join(',') : undefined;
   useEffect(() => {
@@ -384,7 +388,8 @@ export function PlatformResourceRouteView({
         window.location.replace(url);
         return response;
       }
-      if (!(instructorCourseNew && action === 'save-instructor-course') && !(instructorLessonNew && action === 'save-course-lesson')) setRetry((value) => value + 1);
+      if (definition.id === 'teacher-apply') setApplicationRefreshing(true);
+      if (!(applicationStart && action === 'apply-instructor') && !(instructorCourseNew && action === 'save-instructor-course') && !(instructorLessonNew && action === 'save-course-lesson')) setRetry((value) => value + 1);
       return response;
     } catch (reason) {
       if (isCurrent()) {
@@ -408,6 +413,7 @@ export function PlatformResourceRouteView({
             ? t('当前账号无法执行此操作，请重新登录或联系管理员。', 'This account cannot perform the action. Sign in again or contact an administrator.')
             : /pending instructor application|already been decided|Only pending applications|already has an instructor record|Only active instructors/.test(message)
               ? t('申请状态已变化，请刷新页面查看最新结果。', 'The application status changed. Refresh to see the latest result.')
+              : applicationStart ? t('提交未完成，已填内容已保留，请稍后重试。', 'Submission failed. Your entries are preserved — please try again.')
               : t('操作未完成，已保留输入内容，请稍后重试。', 'The action did not complete. Your input is preserved; try again shortly.'));
         } else if (action === 'enroll') {
           setActionMessage(t('报名未完成，请重试。', 'Enrollment could not be completed. Try again.'));
@@ -498,8 +504,8 @@ export function PlatformResourceRouteView({
   ] as const;
 
   return (
-    <div className={`platform-route${courseDetail ? ' platform-course-detail' : ''}${courseClassroom ? ' platform-course-classroom' : ''}${inviteManager ? ' platform-invite-page' : ''}${instructorCourseEditor ? ' platform-instructor-course-editor-page' : ''}${definition.id === 'instructor-courses' ? ' platform-instructor-course-list-page' : ''}${applicationStart ? ' platform-instructor-application-page' : ''}`}>
-      {applicationStart ? <header className="platform-route-header platform-wizard-route-header"><PageBackLink fallback="/platform/teachers/apply" label={t('返回讲师入驻','Back to instructor admission')} acceptEntry={href=>platformPathname(href)==='/platform/teachers/apply'} /><h1 className="sr-only">{pageTitle}</h1><LangToggle soft showLabel /></header> : courseClassroom ? <header className="platform-route-header">
+    <div className={`platform-route${definition.id === 'teacher-apply' && sortedItems[0] ? ' platform-instructor-status-route' : ''}${courseDetail ? ' platform-course-detail' : ''}${courseClassroom ? ' platform-course-classroom' : ''}${inviteManager ? ' platform-invite-page' : ''}${instructorCourseEditor ? ' platform-instructor-course-editor-page' : ''}${definition.id === 'instructor-courses' ? ' platform-instructor-course-list-page' : ''}${applicationStart ? ' platform-instructor-application-page' : ''}`}>
+      {applicationStart ? <header className="platform-route-header platform-wizard-route-header"><PageBackLink fallback="/platform/teachers/apply" label={t('返回讲师入驻','Back to instructor admission')} acceptEntry={href=>platformPathname(href)==='/platform/teachers/apply'} /><LangToggle showLabel /></header> : courseClassroom ? <header className="platform-route-header">
         <PageBackLink fallback={`/platform/courses/${encodeURIComponent(params.id)}`} label={t('返回课程详情', 'Back to course details')} acceptEntry={href => platformPathname(href) === `/platform/courses/${encodeURIComponent(params.id)}`} />
         <h1>{sortedItems[0]?.title ?? t('课程学习', 'Course lesson')}</h1>
       </header> : instructorCourseEditor ? <header className={`platform-route-header${instructorCourseNew ? ' platform-wizard-route-header' : instructorLessonNew ? ' platform-lesson-route-header' : ''}`}>
@@ -547,7 +553,7 @@ export function PlatformResourceRouteView({
         <PlatformState kind="loading" />
       ) : !allowed && definition.id === 'teacher-apply' ? <InstructorAdmissionIntro signedIn={false}/> : !allowed && applicationStart ? (
         <section className="platform-application-flow platform-application-guest">
-          <h2>{t('申请成为讲师', 'Apply as an instructor')}</h2><p>{t('分享你的教学经验，审核通过后即可使用讲师工作台。', 'Share your teaching experience and unlock the instructor workspace after approval.')}</p>
+          <h1>{t('申请成为讲师', 'Apply as an instructor')}</h1><p>{t('分享你的教学经验，审核通过后即可使用讲师工作台。', 'Share your teaching experience and unlock the instructor workspace after approval.')}</p>
           <AppLink className="platform-button platform-button-primary" href={`/account${nextQuery(`${lang === 'zh' ? '/zh' : ''}${INSTRUCTOR_APPLICATION_START}`)}`} prefetch={false}>{t('登录后申请', 'Sign in to apply')}</AppLink>
         </section>
       ) : !allowed ? (
@@ -642,6 +648,15 @@ export function PlatformResourceRouteView({
             />
           ) : courseDetail && error?.message === 'Course not found' ? (
             <PlatformState kind="empty" title={t('课程暂不可访问', 'Course unavailable')} message={t('课程可能尚未发布或已下架。', 'The course may be unpublished or no longer available.')} />
+          ) : error && definition.id === 'teacher-apply' ? (
+            <section className="platform-application-status-page platform-application-load-error" aria-busy={applicationRefreshing}>
+              <h2>{t('暂未获取到讲师状态', 'Could not confirm instructor status')}</h2>
+              <p>{t('请刷新重试，如仍异常请联系管理员。', 'Refresh to try again, or contact an administrator.')}</p>
+              <button type="button" className="platform-button" disabled={applicationRefreshing} onClick={() => {
+                setApplicationRefreshing(true);
+                setRetry(value => value + 1);
+              }}>{applicationRefreshing ? t('刷新中…', 'Refreshing…') : t('刷新状态', 'Refresh status')}</button>
+            </section>
           ) : error ? (
             <PlatformState kind="error" message={error.message} onRetry={() => setRetry((value) => value + 1)} />
           ) : courseCatalog && (!result || courseCatalogLoading) ? (
@@ -704,10 +719,19 @@ export function PlatformResourceRouteView({
               reviewMessage={reviewMessage}
               moderationPage={reviewPage}
               onModerationPage={value => { void setModerationPage(value); }}
-              onSaved={() => { setRetry(value => value + 1); if (instructorApplication) refreshInstructorAccess(); }}
+              applicationRefreshing={applicationRefreshing}
+              applicationActionError={instructorApplication ? actionMessage : undefined}
+              onSaved={() => {
+                if (definition.id === 'teacher-apply') {
+                  setActionMessage(null);
+                  setApplicationRefreshing(true);
+                }
+                setRetry(value => value + 1);
+                if (instructorApplication) refreshInstructorAccess();
+              }}
             />
           )}
-          {!courseDetail && actionMessage && (definition.id !== 'order-detail' || sortedItems[0]?.status !== 'pending_payment') ? <p className={instructorApplicationFlow ? 'platform-action-message platform-form-error' : 'platform-action-message'} role={instructorApplicationFlow ? 'alert' : 'status'}>{actionMessage}</p> : null}
+          {!instructorApplication && !courseDetail && actionMessage && (definition.id !== 'order-detail' || sortedItems[0]?.status !== 'pending_payment') ? <p className={instructorApplicationFlow ? 'platform-action-message platform-form-error' : 'platform-action-message'} role={instructorApplicationFlow ? 'alert' : 'status'}>{actionMessage}</p> : null}
           {courseCatalog && !courseCatalogLoading && !error && coursePages > 1 && <Paginator page={page} totalPages={coursePages}
             size={pageSize} pageSizeOptions={pageSizeOptions} isZh={lang === 'zh'} className="platform-pagination"
             onPageChange={value => { void setPage(value); }} onSizeChange={value => { void setPage(null); void setPageSize(value); }} />}

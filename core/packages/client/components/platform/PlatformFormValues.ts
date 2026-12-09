@@ -16,6 +16,10 @@ export function initialValue(spec: FieldSpec, entity?: PlatformEntity): string |
   return String(value ?? '');
 }
 
+export function formLines(value: string): string[] {
+  return value.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+}
+
 export function payloadValue(spec: FieldSpec, value: string | boolean): unknown {
   if (spec.kind === 'boolean') return Boolean(value);
   const string = String(value).trim();
@@ -23,7 +27,7 @@ export function payloadValue(spec: FieldSpec, value: string | boolean): unknown 
   if (spec.kind === 'markdown') return { markdown: String(value) };
   if (spec.kind === 'datetime-local') return string ? new Date(string).toISOString() : null;
   if (spec.kind === 'number' || spec.kind === 'rating') return string === '' ? null : Number(string);
-  if (spec.kind === 'lines') return string ? string.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) : [];
+  if (spec.kind === 'lines') return formLines(string);
   if (spec.kind === 'json' || spec.kind === 'structured') return string ? JSON.parse(string) : null;
   // Empty editable copy must clear the saved value; null means leave unchanged in PATCH.
   if (/^(?:title|name|description|summary|excerpt|bio|category)/.test(spec.key)) return string;
