@@ -129,6 +129,7 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     const routeView = read('components/platform/PlatformResourceRouteView.tsx');
     const styles = read('components/platform/platform.css');
     const home = read('components/platform/PlatformLanding.tsx');
+    const learningState = read('components/platform/home/usePlatformLearningState.ts');
 
     expect(shell).toContain('PLATFORM_PUBLIC_NAV');
     expect(shell).not.toMatch(/\bPLATFORM_NAV\b/);
@@ -140,11 +141,12 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(read('app/[lang]/platform/page.tsx')).toContain('<PlatformLanding');
     expect(routeView).not.toContain("import('./PlatformLanding')");
     expect(home).toContain('useAuthUser()');
+    expect(home).toContain('usePlatformLearningState(user)');
     // Administration lives in the permission-gated account menu, not the homepage body.
     expect(shell).toContain('useIsAdmin()');
     expect(home).not.toContain('href="/platform/admin"');
-    expect(home).toMatch(/loadPlatformResource\(\s*'account-courses'/);
-    expect(home).toMatch(/loadPlatformResource\(\s*'account-progress'/);
+    expect(learningState).toMatch(/loadPlatformResource\(\s*'account-courses'/);
+    expect(learningState).toMatch(/loadPlatformResource\(\s*'account-progress'/);
     expect(shell).toMatch(/loadPlatformResource\(\s*'instructor-application'/);
     expect(home).not.toMatch(/loadPlatformResource\(\s*'instructor-courses'/);
     expect(home).not.toMatch(/listTeachingOrganizations\(/);

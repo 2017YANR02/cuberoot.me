@@ -89,3 +89,9 @@ describe('public practice URL contract', () => {
     expect(decode('content=does-not-exist').get('training')).toBe('/unsupported-practice');
   });
 });
+
+it('canonicalizes stage tests to 3×3 without inheriting an ordinary timer mode', () => {
+  expect(canonical('assess=stage&event=222&source=manual&players=net&return=%2Fzh%2Fplatform').toString())
+    .toBe('event=333&assess=stage&return=%2Fzh%2Fplatform');
+  expect(decode('assess=stage&return=%2F%2Fexample.org').get('return')).toBe('/platform');
+});

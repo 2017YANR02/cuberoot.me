@@ -10,7 +10,7 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import SearchInput from '@/components/SearchInput';
 import { useT } from '@/hooks/useT';
 import { tr, useLang } from '@/i18n/tr';
-import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
+import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, firstPlatformTrialLessonId, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -133,10 +133,11 @@ export function PlatformCourseLabels({ details, limit }: { details: CourseDetail
   </div>;
 }
 
-export function PlatformCourseCards({ courses, definition, ownedCourses }: {
+export function PlatformCourseCards({ courses, definition, ownedCourses, showTrial = false }: {
   courses: { course: PlatformEntity; details: ReturnType<typeof courseCatalogDetails> }[];
   definition: PlatformRouteDefinition;
   ownedCourses: ReadonlyMap<string, PlatformEntity>;
+  showTrial?: boolean;
 }) {
   const t = useT();
   const isZh = useLang() === 'zh';
@@ -184,6 +185,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses }: {
         if (suffix && title.length > suffix.length) title = title.slice(0, -suffix.length);
         labels.push(t(zh, en));
       }
+      if (showTrial && firstPlatformTrialLessonId(course)) labels.push(t('可试听', 'Free preview'));
       const owned = ownedCourses.get(course.id);
       const state = catalogCardState(course, owned);
       const lessonId = owned?.data?.continueLessonId;

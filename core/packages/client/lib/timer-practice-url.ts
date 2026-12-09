@@ -1,3 +1,4 @@
+import { stageAssessmentReturn } from './platform-stage-assessment';
 import { ALG_CATALOG } from '@cuberoot/shared/alg';
 import { TIMER_333_SCRAMBLE_TYPES, isScramble222Type, timerEventIdFromSelector } from '@cuberoot/shared/timer';
 import { PUZZLE_EVENT, resolveAlgPuzzle } from '@/app/[lang]/alg/_trainer/events';
@@ -7,7 +8,7 @@ type Search = string | { toString(): string };
 
 // Public URL vocabulary. Engine routes/session IDs remain private to the adapter:
 // changing a bookmark must not rename saved selections, results or progress.
-const PUBLIC_KEYS = ['content', 'source', 'method', 'view', 'draw', 'group', 'round', 'flippedEdges'];
+const PUBLIC_KEYS = ['content', 'source', 'method', 'view', 'draw', 'group', 'round', 'flippedEdges', 'assess', 'return'];
 const ALIASES = {
   'train.room': 'trainingRoom',
   'train.share': 'trainingShare',
@@ -47,6 +48,7 @@ function formulaRoute(path: string) {
 /** Read both generations of links into the existing engine contract. No data loading. */
 export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
   const params = new URLSearchParams(search.toString());
+  if (params.get('assess') === 'stage') return encodeTimerPracticeSearch(params);
   // Old links are accepted verbatim; canonicalization is a separate write step.
   if (params.has('training')) return params;
   const content = params.get('content');
@@ -95,7 +97,7 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
   }
   for (const key of PUBLIC_KEYS) {
     // Manual/random source is also read by the Solo view, independently of its generator.
-    if (key !== 'source' || hosted) params.delete(key);
+    if ((key !== 'source' || hosted) && key !== 'assess' && key !== 'return') params.delete(key);
   }
   if (!params.has('event')) params.set('event', '333');
   if (!hosted && event === '222' && !content) params.set('scramble222', 'full');
@@ -105,6 +107,9 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
 /** Serialize one canonical address from engine state; defaults never lengthen a link. */
 export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
   const params = new URLSearchParams(search.toString());
+  if (params.get('assess') === 'stage') {
+    return new URLSearchParams({ event: '333', assess: 'stage', return: stageAssessmentReturn(params.get('return')) });
+  }
   const path = params.get('training')?.replace(/^\/(?:en|zh)(?=\/)/, '').replace(/\/+$/, '') ?? '';
   const formula = formulaRoute(path);
   const lsllSelect = /^\/alg\/lsll(?:\/([^/]+))?$/.exec(path);

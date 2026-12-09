@@ -409,8 +409,8 @@ const TABLES: Table[] = [
   ] },
 
   // ── main-site Platform ─────────────────────────────────
-  { name: 'platform_learning_stage_preferences', domain: 'platform', origin: '0350', purpose: { zh: '按账号保存学习推荐阶段，注销账号时级联删除；不影响课程访问权限', en: 'Account-owned learning recommendation stage, deleted with the account; does not grant course access' }, cols: [
-    { name: 'user_id BIGINT (PK, FK app_users), stage TEXT' },
+  { name: 'platform_learning_stage_preferences', domain: 'platform', origin: '0350', evolved: [397], purpose: { zh: '按账号保存学习推荐阶段，注销账号时级联删除；不影响课程访问权限', en: 'Account-owned learning recommendation stage, deleted with the account; does not grant course access' }, cols: [
+    { name: 'user_id BIGINT (PK, FK app_users), stage TEXT, assessment JSONB' },
   ] },
   { name: 'platform_content_reviews', domain: 'platform', origin: '0349', evolved: [362], purpose: { zh: '课程、课时与测验的版本化发布审核，保留提交、撤回与审核记录', en: 'Versioned publication reviews for courses, lessons and quizzes, retaining submissions, withdrawals and decisions' }, cols: [
     { name: 'id UUID (PK), course_id, lesson_id, quiz_id' }, { name: 'base_revision, candidate_revision, target_status, metadata' }, { name: 'status, submitted_by_user_id, decided_by_user_id, decision_note, submitted_at, decided_at' },
@@ -642,6 +642,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 389, slug: 'workspace_communication', desc: { zh: '增加员工交流信息与回复，复用工作台成员权限。', en: 'Add employee posts and replies under the existing workspace member policy.' } },
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
+  { n: 397, slug: 'platform_stage_assessment', desc: { zh: '为账号学习阶段偏好保存最近一次五把定档测试。', en: 'Store the latest five-solve assessment with the account learning stage.' } },
   { n: 396, slug: 'workspace_git_activity', desc: { zh: '工作台成员增加 Git 作者绑定，并保存 Dev App 同步的个人提交汇总。', en: 'Add Git author binding to workspace members and store Dev App commit summaries.' } },
   { n: 395, slug: 'career_application_cubing', desc: { zh: '招聘申请记录 WCA ID 或三阶魔方平均还原时间。', en: 'Store a WCA ID or average 3×3 solve time with career applications.' } },
   { n: 394, slug: 'workspace_daily_goals', desc: { zh: '团队协作新增纯文本今日目标。', en: 'Add plain-text daily goals to team collaboration.' } },

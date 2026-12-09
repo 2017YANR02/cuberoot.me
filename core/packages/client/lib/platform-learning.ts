@@ -17,14 +17,14 @@ export interface LearningAttempt { id: string; quizId: string; quizRevision?: nu
 export interface LessonLearningState { progress: { status: string; progressBps: number; positionSeconds: number } | null; notes: LearningNote[]; lessons: LearningLesson[]; attempts: LearningAttempt[] }
 export const learningTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-type GuestLessonProgress = { positionSeconds: number; completed: boolean };
+type GuestLessonProgress = { positionSeconds: number; completed: boolean; completedAt?: string };
 const guestLessonKey = (id: string) => `platform.lesson.guest-progress.v1.${id}`;
 
 export function readGuestLessonProgress(id: string): GuestLessonProgress | null {
   try {
     const value = JSON.parse(localStorage.getItem(guestLessonKey(id)) ?? 'null');
     return Number.isInteger(value?.positionSeconds) && value.positionSeconds >= 0 && value.positionSeconds <= 86400
-      ? { positionSeconds: value.positionSeconds, completed: value.completed === true }
+      ? { positionSeconds: value.positionSeconds, completed: value.completed === true, ...(typeof value.completedAt === 'string' ? { completedAt: value.completedAt } : {}) }
       : null;
   } catch {
     return null;
@@ -34,8 +34,9 @@ export function readGuestLessonProgress(id: string): GuestLessonProgress | null 
 export function saveGuestLessonProgress(id: string, positionSeconds: number, ended: boolean): boolean {
   const previous = readGuestLessonProgress(id);
   const completed = ended || previous?.completed === true;
-  if (previous?.positionSeconds !== positionSeconds || previous?.completed !== completed) {
-    persistItem(guestLessonKey(id), JSON.stringify({ positionSeconds, completed }));
+  const completedAt = ended ? new Date().toISOString() : previous?.completedAt;
+  if (previous?.positionSeconds !== positionSeconds || previous?.completed !== completed || ended) {
+    persistItem(guestLessonKey(id), JSON.stringify({ positionSeconds, completed, completedAt }));
   }
   return completed;
 }

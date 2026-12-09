@@ -336,32 +336,6 @@ body[data-site-scenery] :is(
   gap: 32px;
 }
 
-.platform-home-hero {
-  text-align: left;
-  padding-block: 0;
-  animation: none;
-}
-
-.platform-home-hero h1 {
-  font-weight: 600;
-  font-size: clamp(1.5rem, 3vw, 2rem);
-  line-height: 1.35;
-  margin: 0 0 12px;
-}
-
-.platform-home-hero h1 span {
-  color: var(--accent);
-}
-.platform-home-hero > p {
-  max-width: 680px;
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-  line-height: 1.7;
-  text-wrap: pretty;
-  margin: 0;
-}
-.platform-home-hero .platform-home-actions { justify-content: flex-start; }
-
 .platform-teacher-feature {
   position: relative;
   display: grid;
@@ -417,7 +391,6 @@ body[data-site-scenery] :is(
   text-wrap: pretty;
 }
 
-.platform-home-carousel { min-width: 0; }
 .platform-teacher-feature.platform-carousel-slide { background: var(--card); touch-action: pan-y; }
 .platform-carousel-placeholder {
   position: absolute;
@@ -585,14 +558,6 @@ body[data-site-scenery] :is(
   text-decoration: underline;
 }
 
-.platform-home-learning,
-.platform-home-discovery {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding-top: 0;
-}
-
 .platform-home-more > span {
   color: var(--faint-foreground);
   font-size: 0.8125rem;
@@ -616,93 +581,10 @@ body[data-site-scenery] :is(
   font-size: 0.875rem;
 }
 
-.platform-home-learning .platform-home-resume {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  padding: 20px 24px;
-  min-height: 104px;
-}
-
-.platform-home-learning .platform-home-resume[data-has-cover='true'] {
-  padding: 12px 20px 12px 12px;
-}
-
-.platform-home-learning-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 20px;
-  flex: 1 1 min(100%, 180px);
-  min-width: 0;
-}
-
-.platform-home-resume[data-has-cover='true'] .platform-home-learning-main {
-  flex-basis: min(100%, 264px);
-  grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) auto;
-}
-
-.platform-home-learning-cover {
-  position: relative;
-  display: grid;
-  place-items: center;
-  /* Clamp the ratio-projected minimum width to the grid track on narrow cards. */
-  width: 100%;
-  min-width: 0;
-  aspect-ratio: 2;
-  min-height: 88px;
-  overflow: hidden;
-  border-radius: 8px;
-  background: var(--muted);
-  color: var(--muted-foreground);
-}
-
-.platform-home-learning-cover img { object-fit: cover; }
-.platform-home-learning-cover > svg { grid-area: 1 / 1; }
-
-.platform-home-learning-copy {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.platform-home-learning-copy small {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  font-weight: 450;
-  line-height: 1.5;
-}
-
-.platform-home-learning-copy strong {
-  font-size: 1.2rem;
-  overflow-wrap: anywhere;
-}
-
-.platform-home-resume:hover strong,
 .platform-home-action-list a:hover strong {
   color: var(--primary);
 }
 
-.platform-home-progress {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--primary);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.platform-home-progress progress {
-  width: min(100%, 180px);
-  min-width: 0;
-  height: 7px;
-  accent-color: var(--accent);
-}
-
-.platform-home-learning-action { justify-self: start; }
-
-.platform-home-learning-action svg,
 .platform-home-quick-links svg,
 .platform-home-tile-copy svg {
   width: 16px;
@@ -2488,23 +2370,10 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 @media (max-width: 760px) {
   .platform-teacher-feature { min-height: 380px; }
   .platform-feature-photo { object-position: 65% center; }
-  .platform-home-hero { padding-block: 0; }
   .platform-course-detail .platform-route-header { padding-block: 16px 24px; }
   .platform-landing {
     gap: 28px;
   }
-
-  .platform-home-learning,
-  .platform-home-discovery {
-    gap: 12px;
-  }
-
-  .platform-home-learning .platform-home-resume {
-    gap: 10px 14px;
-  }
-  .platform-home-learning-main { gap: 10px 14px; }
-  .platform-home-resume[data-has-cover='true'] .platform-home-learning-main { grid-template-columns: minmax(90px, 0.32fr) minmax(0, 1fr); }
-  .platform-home-learning-action { grid-column: 1 / -1; }
 
 }
 
@@ -2536,13 +2405,8 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
     padding-block: 20px 48px;
   }
 
-  .platform-home-hero h1,
   .platform-route-header h1 {
     letter-spacing: normal;
-  }
-
-  .platform-home-hero {
-    padding-block: 10px 6px;
   }
 
   .platform-teacher-feature { min-height: 380px; border-radius: 16px; }
@@ -2551,10 +2415,6 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
   .platform-portrait-link { inset: auto 12px 12px; padding: 14px; border-radius: 20px; }
   .platform-portrait-link small { line-height: 1.5; }
   .platform-portrait-link .platform-play-orb { margin-right: 4px; }
-
-  .platform-home-learning .platform-home-resume { padding: 10px; }
-  .platform-home-learning-copy strong { font-size: 1rem; }
-  .platform-home-learning-action { font-size: 0.8125rem; }
 
   .platform-toolbar,
   .platform-search {
@@ -2735,41 +2595,9 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 .platform-home-account-name { display: block; padding: 8px 12px; overflow-wrap: anywhere; }
 .platform-home-shell .platform-main { padding-top: 28px; }
 .platform-home-shell .platform-landing { gap: clamp(28px, 5vw, 56px); min-width: 0; }
-.platform-home-shell .platform-home-hero { padding: var(--platform-home-space) 0; }
-.platform-home-shell .platform-home-hero h1 { max-width: 760px; font-size: clamp(1.75rem, 4vw, 2.75rem); color: var(--foreground); line-height: 1.25; }
-.platform-home-shell .platform-home-hero > p { font-size: 1rem; color: var(--platform-home-secondary-text); }
 .platform-home-shell .platform-home-actions .platform-button { min-height: 46px; min-width: 184px; justify-content: center; font-size: var(--platform-home-text-size); }
 .platform-home-shell .platform-home-status { min-height: 150px; display: grid; align-content: center; }
-.platform-home-shell .platform-home-redeem { color: var(--platform-home-secondary-text); font-size: .875rem; font-weight: 500; }
-.platform-home-shell .platform-home-learning h1 { font-size: 1.5rem; margin: 0; }
-.platform-home-shell .platform-home-learning .platform-home-resume {
-  box-sizing: border-box;
-  border: 1px solid var(--border-default); border-radius: var(--platform-home-radius); background: var(--card); padding: var(--platform-home-space); align-items: center;
-}
-.platform-home-resume-skeleton .platform-home-learning-cover { min-height: 88px; height: auto; background: var(--muted); }
-.platform-home-resume-skeleton .platform-home-learning-copy .skeleton-block:first-child { width: 65%; height: 22px; }
-.platform-home-resume-skeleton .platform-home-learning-copy .skeleton-block:nth-child(2) { width: 80%; height: 14px; }
-.platform-home-resume-skeleton .platform-home-learning-copy .skeleton-block:nth-child(3) { width: 100%; height: 8px; }
-.platform-home-resume-skeleton .platform-home-skeleton-action { width: 150px; max-width: 100%; height: 44px; }
-.platform-home-shell .platform-home-learning-copy { gap: 8px; }
-.platform-home-shell .platform-home-learning-copy small { color: var(--platform-home-secondary-text); font-size: .875rem; }
 .platform-shell :is(.platform-button-primary, .org-primary-link, .org-primary-button, .org-form-button, .directory-primary-button, .forum-btn-primary, .teaching-primary-link, .teaching-primary-button, .teaching-form-button) { background: var(--platform-home-emphasis); color: var(--platform-home-emphasis-foreground); border-color: var(--platform-home-emphasis); }
-.platform-home-shell .platform-home-progress { display: grid; gap: 5px; font-size: .875rem; color: var(--platform-home-emphasis); }
-.platform-home-shell .platform-home-progress progress { appearance: none; height: 8px; width: min(100%, 300px); border: 0; border-radius: 999px; overflow: hidden; background: var(--platform-home-progress-track); accent-color: var(--platform-home-emphasis); }
-.platform-home-progress progress::-webkit-progress-bar { background: var(--platform-home-progress-track); border-radius: 999px; }
-.platform-home-progress progress::-webkit-progress-value { background: var(--platform-home-emphasis); border-radius: 999px; }
-.platform-home-progress progress::-moz-progress-bar { background: var(--platform-home-emphasis); border-radius: 999px; }
-.platform-home-lesson-time { display: flex; gap: 4px 14px; flex-wrap: wrap; }
-.platform-home-learning-play { grid-area: 1 / 1; position: relative; display: grid; place-items: center; place-self: end; margin: 6px; width: 28px; height: 28px; border-radius: 50%; background: var(--platform-home-emphasis); color: var(--platform-home-emphasis-foreground); }
-.platform-home-learning-play svg { margin-inline-start: 2px; }
-.platform-home-learning-cover img[hidden] { display: none; }
-.platform-home-shell .platform-home-learning-action { min-height: 44px; font-size: .9375rem; }
-.platform-home-trial-note { margin: 0; padding-inline: 2px; color: var(--platform-home-secondary-text); font-size: .875rem; }
-.platform-home-trial-note a { color: inherit; text-underline-offset: 3px; }
-.platform-home-path .platform-home-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.platform-home-path { min-width: 0; }
-.platform-home-milestone-heading { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.platform-home-milestone-number { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: var(--muted); color: var(--platform-home-secondary-text); font-size: var(--platform-home-small-size); font-variant-numeric: tabular-nums; }
 .platform-home-shell .platform-carousel-slide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; min-height: 320px; border: 1px solid var(--border-default); overflow: hidden; border-radius: var(--platform-home-radius); }
 .platform-carousel-media { position: relative; isolation: isolate; min-width: 0; min-height: 220px; background: var(--muted); }
 .platform-carousel-media::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent 65%, color-mix(in srgb, var(--foreground) 18%, transparent)); }

@@ -1,3 +1,4 @@
+import { stageFromAo5, type AssessmentStage } from '@cuberoot/shared/timer/stage-assessment';
 import { createTimerBackupClient } from '@cuberoot/shared/timer/backup-client';
 import { parseTimerDatabaseJson } from '@cuberoot/shared/timer/persistence';
 import { effectiveMs } from '@cuberoot/shared/timer/types';
@@ -5,7 +6,7 @@ import { authHeaders } from './admin-api';
 import { apiUrl } from './api-base';
 import { sessionFetch } from './session-fetch';
 
-export function stageFromTimerBackup(blob: string): string | null {
+export function stageFromTimerBackup(blob: string): AssessmentStage | null {
   const database = parseTimerDatabaseJson(blob, { nowMs: 0, sessionId: 'default' });
   if (!database) return null;
   const latest = Object.values(database.dataBySession)
@@ -17,12 +18,11 @@ export function stageFromTimerBackup(blob: string): string | null {
   const times = latest.map(effectiveMs).sort((a, b) => a - b);
   const middle = Math.floor(times.length / 2);
   const median = (times[middle]! + times[Math.floor((times.length - 1) / 2)]!) / 2;
-  const seconds = [10, 15, 20, 30, 60].find(limit => median <= limit * 1000);
-  return seconds === undefined ? 'first-solve' : 'sub' + seconds;
+  return stageFromAo5(median);
 }
 
 // Reuse only the derived result when this account's snapshot is unchanged.
-let last: { owner: string; updatedAt: number; bytes: number; count: number; stage: string | null } | undefined;
+let last: { owner: string; updatedAt: number; bytes: number; count: number; stage: AssessmentStage | null } | undefined;
 
 export async function readTimerStage(owner: string, signal: AbortSignal) {
   signal.throwIfAborted();
