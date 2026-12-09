@@ -80,9 +80,9 @@ export type ExactStage =
   | 'dr';
 
 /**
- * 每个**数据变体**的阶段序 —— 与 `stats/scramble/distribution.json` 的 `sets.wca.variants`
- * 逐键逐项相同,页面据此把精确集的方法 / 阶段下拉做成和 WCA 那套一模一样。
- * 漏一项、多一项、顺序不同都会被 `tests/scramble_exact_dist.test.ts` 抓住。
+ * 精确集各数据变体的阶段顺序和 WCA 数据的对应变体一致。
+ * 半槽目前只有 WCA 样本分布，精确集尚无对应穷举结果。
+ * 共用阶段的变体键和顺序由 `tests/scramble_exact_dist.test.ts` 逐项核对。
  */
 export const EXACT_VARIANT_STAGES: Record<string, ExactStage[]> = {
   '333': ['333'],
