@@ -302,6 +302,43 @@ async function poll() {
   finally { setTimeout(poll, pending.size ? 650 : 2500); }
 }
 
+const statsLabels = {
+  idle: t('就绪', 'Ready'), running: t('运行中', 'Running'), complete: t('已完成', 'Completed'),
+  failed: t('上次运行失败', 'Last run failed'), ended: t('上次运行已结束', 'Last run ended'),
+};
+let readingStats = false, statsAction = false, statsAvailable = true;
+async function readStats() {
+  if (readingStats || statsAction || !statsAvailable) return;
+  readingStats = true;
+  try {
+    const data = await request('/scramble-stats');
+    if (statsAction) return;
+    statsAvailable = data.available;
+    byId('scramble-stats').hidden = !data.available;
+    if (!data.available) return;
+    byId('stats-start').disabled = data.state === 'running';
+    byId('stats-log').disabled = !data.log;
+    byId('stats-state').textContent = [statsLabels[data.state], data.progress].filter(Boolean).join(' · ');
+    byId('stats-details').hidden = !data.lines;
+    if (byId('stats-output').textContent !== data.lines) byId('stats-output').textContent = data.lines;
+  } catch (error) {
+    byId('stats-start').disabled = true;
+    byId('stats-state').textContent = error.message;
+  } finally { readingStats = false; }
+}
+for (const action of ['start', 'log']) byId('stats-' + action).onclick = async () => {
+  if (statsAction) return;
+  statsAction = true;
+  byId('stats-start').disabled = true;
+  try { await request('/scramble-stats/' + action, 'POST'); }
+  catch (error) { byId('stats-state').textContent = error.message; return; }
+  finally { statsAction = false; }
+  await readStats();
+};
+setInterval(() => {
+  if (!document.hidden && !byId('dashboard').hidden) void readStats();
+}, 3000);
+
 import { initInsights } from './insights.js';
 import { initDashboard } from './dashboard.js';
 import { initLinks } from './links.js';
@@ -312,6 +349,7 @@ const dashboard = initDashboard({
   snapshot: dashboardSnapshot, remember: rememberDashboard,
   onOpen(page) {
     window.webkit?.messageHandlers.workbenchPage?.postMessage(page);
+    if (page === 'dashboard') void readStats();
     if (page === 'links') void loadLinks();
     if (page === 'overview') {
       void refreshLaunchHistory();

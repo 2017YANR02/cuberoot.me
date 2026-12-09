@@ -11,6 +11,7 @@ import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot
 import { repositoryActivity, repositorySyncSnapshot, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
 import { handleLinks } from './links-store.mjs';
+import { openStatsLog, startStats, statsStatus } from './scramble-stats.mjs';
 const devices = devicePreviewHandler(core, { reuseRunning: true });
 const execute = promisify(execFile);
 const files = new Map([
@@ -63,6 +64,15 @@ const server = createServer(async (req, res) => {
     }
     if (req.url === '/links' && ['GET', 'POST'].includes(req.method)) {
       await handleLinks(core, req, res); return;
+    }
+    if (req.url === '/scramble-stats' && req.method === 'GET') {
+      const status = await statsStatus();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(status)); return;
+    }
+    if (req.method === 'POST' && ['/scramble-stats/start', '/scramble-stats/log'].includes(req.url)) {
+      if (req.url.endsWith('/start')) await startStats(core);
+      else await openStatsLog();
+      res.writeHead(204).end(); return;
     }
     const identityProfile = /^\/git-identity\/(yuan|huizhi|ruimin)$/.exec(req.url)?.[1];
     if ((req.method === 'GET' && req.url === '/git-identity') || (req.method === 'POST' && identityProfile)) {

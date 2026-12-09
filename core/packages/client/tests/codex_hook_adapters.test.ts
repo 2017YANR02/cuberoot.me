@@ -288,6 +288,8 @@ describe('unprotected memory computation command guard', () => {
     './solver/target/release/table_generator --help',
     './solver/target/release/f2leo_analyzer input.csv',
     './solver/target/release/eo_cross_analyzer input.csv',
+    './solver/target/release/half_xcross_analyzer input.csv',
+    './core/node_modules/.bin/tsx scripts/stats/backfill-xcross.ts --variant half_xcross',
     './solver/target/release/pseudo_analyzer input.csv',
     'node solver/scripts/benchmark_eo_stages.mts --run',
     'node solver/scripts/benchmark_eo_stages.mts --plan --run',
