@@ -64,7 +64,8 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
 
     const dpr = window.devicePixelRatio || 1;
     const w = wrapper.clientWidth;
-    const h = Math.min(Math.round(w * 0.5), 480);
+    const h = wrapper.closest('.viz-presentation[data-fullscreen]')
+      ? wrapper.clientHeight : Math.min(Math.round(w * 0.5), 480);
 
     const s = useVizStore.getState();
     // NOTE: 既看 store(逻辑尺寸)也看 canvas 元素自身像素尺寸。切走 tab 再回来时 store 的
@@ -182,6 +183,8 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     drawFrame();
 
     const onResize = () => { setupCanvas(); drawFrame(); };
+    const observer = new ResizeObserver(onResize);
+    if (wrapperRef.current) observer.observe(wrapperRef.current);
     window.addEventListener('resize', onResize);
     // 主题切换 → 重设调色板并重绘
     const unwatchTheme = watchVizTheme(() => drawFrame());
@@ -201,6 +204,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     });
 
     return () => {
+      observer.disconnect();
       window.removeEventListener('resize', onResize);
       unwatchTheme();
       unsub();

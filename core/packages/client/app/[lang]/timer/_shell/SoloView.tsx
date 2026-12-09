@@ -1,4 +1,5 @@
 'use client';
+import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
@@ -2834,23 +2835,16 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   // ── Fullscreen ──────────────────────────────────────────────────
   const [fullscreen, setFullscreen] = useState(false);
   const [miniProgramFullscreen, setMiniProgramFullscreen] = useState(false);
-  const toggleFullscreen = useCallback(async () => {
-    try {
-      if (!document.fullscreenElement) {
-        setMiniProgramFullscreen(isMiniProgramWebView());
-        await document.documentElement.requestFullscreen?.();
-        setFullscreen(true);
-      } else {
-        await document.exitFullscreen?.();
-        setFullscreen(false);
-      }
-    } catch { /* needs gesture */ }
-  }, []);
-  useEffect(() => {
-    const onFs = () => setFullscreen(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
-  }, []);
+  const toggleFullscreen = useCallback(() => {
+    const inMiniProgram = isMiniProgramWebView();
+    setMiniProgramFullscreen(inMiniProgram);
+    if (inMiniProgram && !canRequestPageFullscreen(document.documentElement)) {
+      setFullscreen(current => !current);
+      return;
+    }
+    void togglePageFullscreen(document.documentElement, msg => setInfoToast({ msg }));
+  }, [setInfoToast]);
+  useEffect(() => observeFullscreen(() => setFullscreen(Boolean(fullscreenElement()))), []);
 
   // ── Keyboard shortcuts ──────────────────────────────────────────
   // phaseRef is declared up by genScramble (the scramble buffer's safety gate

@@ -9,7 +9,7 @@
 - App 改动若需重新构建才能在设备上看到，交付时主动告知，并说明新版是否已装到目标设备；热加载可见的改动无需提醒。
 - 界面默认用留白、间距和对齐分组，避免多余边框和卡片套卡片。单个按钮、视频或一组相关操作无需单独加框。保留有实际作用的键盘焦点、选区和状态提示。
 - **计时器跨平台一致性**：修改计时器的通用功能、布局或交互时，默认同步到所有提供该功能的平台，即使反馈只附了一端的截图。核对网页、iOS（含 iPadOS）、Android、鸿蒙、Windows、macOS 及微信、抖音小程序的实际入口。优先修改共享实现，逐一检查独立实现和平台覆盖样式，补齐差异。计时器菜单的选项、分组、图标、选中态、尺寸和交互以共享定义为准；涉及网页菜单或其子菜单时，同一改动中核对并同步 iOS/iPadOS 的 UIKit 实现，保留苹果原生呈现。交付时说明源码覆盖范围和实际验证的平台。用户明确限定平台时按当次范围执行。
-- 不创建、使用或切换 Git worktree（维护者要求，2026-11-11）；始终在现有 checkout 工作。遇到未提交修改或同步冲突，先备份、限定范围，在当前目录合并并保留他人修改，不覆盖、丢弃或夹带。
+- 不创建、使用或切换 Git worktree；始终在现有 checkout 工作。遇到未提交修改或同步冲突，先备份、限定范围，在当前目录合并并保留他人修改，不覆盖、丢弃或夹带。
 - 临时文件仅放 `.tmp/{png,scratch,cache}/`；持久数据用 `.local-data/`，源码归所属模块，正式入口不得依赖临时文件。具体存放与清理按下表读取。
 
 ## 维护者设备
@@ -31,6 +31,7 @@
 | commit/push/PR、CI、部署、数据库迁移 | [发布契约](docs/contributing/release.md) |
 | 审批、备案、主体迁移、商店送审与上架 | [合规入口与工作台更新规则](docs/compliance/README.md) |
 | React/CSS、组件/交互、[密码保存与自动填充](docs/contributing/frontend.md#密码保存与自动填充)、[分段选择器](docs/contributing/frontend.md#分段选择器)、身份展示、日期展示、主题、图片、导航 | [前端规范](docs/contributing/frontend.md) |
+| 投屏、外接显示器、iOS 场景与窗口、网页全屏、带叠层的视频播放 | [屏幕镜像与外屏验收](docs/contributing/frontend.md#屏幕镜像与外屏验收) |
 | URL/路由、SSR/SSG、标题/metadata/SEO、API 地址/缓存、nuqs | [网址与渲染](docs/contributing/routing.md) |
 | 中英文文案、魔方术语（双向先查本站 /wiki 词典）、WCA 翻译/规则引用、违禁词 | [多语言与翻译](docs/contributing/localization.md) |
 | 战队导入、WCA 统计、登录同步、指法、Space/Blender、论坛视频 | [业务专项](docs/contributing/domains.md) |

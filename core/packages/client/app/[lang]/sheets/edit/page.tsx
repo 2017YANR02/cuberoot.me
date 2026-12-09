@@ -1,5 +1,6 @@
 'use client';
 
+import { togglePageFullscreen } from '@/lib/page-fullscreen';
 import { copyClipboardText } from '@/lib/clipboard';
 import PageBackLink from '@/components/PageBackLink';
 import { restrictDocumentOutput } from '@/lib/document-output';
@@ -572,7 +573,7 @@ function SpreadsheetGrid({ session, readOnly, canExport, activeSheetId, onActive
     }));
   };
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen();
+    void togglePageFullscreen(document.documentElement, onError);
   };
   const scale = zoom / 100;
   const rowHeight = Math.max(20, Math.round(ROW_HEIGHT * scale));

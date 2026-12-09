@@ -5,6 +5,7 @@
  * 数帧工具 — ReconViewer 风格，支持多 Solve 和 Split Mark。
  * 加载本地视频，逐帧控制，标记帧，计算精确时间差。
  */
+import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { copyClipboardText } from '@/lib/clipboard';
 import {
@@ -2021,7 +2022,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                       preload="auto"
                       playsInline
                       muted
-                      disableRemotePlayback
+                      {...inlineReviewVideoProps}
                       style={{
                         ...getVideoStyle(),
                         ...(useCanvasDisplay ? { visibility: 'hidden' as const } : {}),

@@ -1,5 +1,6 @@
 @reference "../../../../components/glass-utilities.css";
 .doc-workspace { min-height: 100vh; overflow-x: clip; background: var(--muted); padding-bottom: 64px; }
+.doc-workspace:is(:fullscreen, :-webkit-full-screen) { overflow-y: auto; }
 .doc-topbar {
   position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 10px; min-height: 58px;
   padding: 7px max(12px, calc((100vw - 1320px) / 2)); border-bottom: 1px solid var(--border-default);

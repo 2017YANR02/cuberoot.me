@@ -11,7 +11,7 @@ import { tr } from '@/i18n/tr';
 
 type LayerItem = { key: keyof ShowLayers; icon: string; iconStyle?: React.CSSProperties; label: string };
 
-export default function LegendPanel() {
+export default function LegendPanel({ fullscreen, onFullscreen }: { fullscreen: boolean; onFullscreen: () => void }) {
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
   const [visible, setVisible] = useState(false);
@@ -44,6 +44,7 @@ export default function LegendPanel() {
     }) },
   ], [isZh]);
 
+  const fullscreenLabel = fullscreen ? tr({ zh: '退出全屏', en: 'Exit fullscreen' }) : tr({ zh: '全屏', en: 'Fullscreen' });
   return (
     <>
       {/* 视图模式切换 */}
@@ -74,18 +75,10 @@ export default function LegendPanel() {
       {/* 全屏按钮 */}
       <button
         className="fullscreen-btn"
-        title={tr({ zh: '全屏', en: 'Fullscreen' })}
-        onClick={() => {
-          const wrap = document.querySelector('.canvas-wrapper');
-          if (!wrap) return;
-          const doc = document as Document & { webkitFullscreenElement?: Element };
-          const el = wrap as HTMLElement & { webkitRequestFullscreen?: () => void };
-          if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
-            (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
-          } else {
-            (document.exitFullscreen || (document as Document & { webkitExitFullscreen?: () => void }).webkitExitFullscreen)?.call(document);
-          }
-        }}
+        title={fullscreenLabel}
+        aria-label={fullscreenLabel}
+        aria-pressed={fullscreen}
+        onClick={onFullscreen}
       >
         ⛶
       </button>

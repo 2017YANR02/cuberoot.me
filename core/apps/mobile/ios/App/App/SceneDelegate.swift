@@ -331,6 +331,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        // UIKit can restore a session configured by an older build. Attaching a
+        // window to a presentation-only display would replace system mirroring.
+        guard session.role == .windowApplication else {
+            window?.windowScene = nil
+            window = nil
+            return
+        }
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
