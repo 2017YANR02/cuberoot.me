@@ -2,6 +2,8 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
+2026-12-09（洛杉矶时间），iOS 1.0.7（构建 14，含 Apple Watch 伴侣）于 10:30 送审。Xcode 从 `6344285d5` 归档并完成 Apple 云签，App Store Connect 处理结果为 `VALID`，IPA 预检零阻塞。审核单和版本均回读为 `WAITING_FOR_REVIEW`，发布模式为 `AFTER_APPROVAL`。工作台已保存并回读构建 14 的送审里程碑。本次验证了 iOS 场景配置回归，构建 14 未安装到真机。同期核对中国大陆和美国公开商店，两个地区均已上架上一版 1.0.6。[1.0.7 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/9dc17910-af0b-4632-94cb-9ed681879a1c)
+
 2026-12-07 iOS 送审（洛杉矶时间）：1.0.6（构建 13）已于 07:10 提交。App Store Connect 回读为 `WAITING_FOR_REVIEW`，发布方式为 `AFTER_APPROVAL`。以 `3b75da3561` 归档并通过 Xcode 自动分发签名。构建处理结果为 `VALID`，IPA 商店预检零阻塞。iPhone 15 Pro Max 上用同一归档的开发签名包验证了录制、停止和进入裁剪。已在工作台登记提交、审核和公开上架三个节点并回读版本 111。[App Review 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/8ce1e60d-36f5-47e0-a7e4-08d37b309500)
 
 2026-12-06 iOS 发布核验（洛杉矶时间）：1.0.5（构建 12）审核通过后停在手动发布。已按维护者授权发布，App Store Connect 回读为可分发。[中国大陆](https://apps.apple.com/cn/app/id6816632957)与[美国](https://apps.apple.com/us/app/id6816632957)公开商店均已显示 1.0.5。工作台原审核和上架节点已更新并回读为完成。后续送审执行[审核通过后自动发布规则](../../compliance/README.md#正式-app-审核通过后自动发布)。
