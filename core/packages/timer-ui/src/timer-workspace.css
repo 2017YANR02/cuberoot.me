@@ -18,7 +18,7 @@
 }
 .timer-workspace:not([data-fold-axis]) > .timer-solo-topbar:not([data-use-top-bar]) {
   box-sizing: border-box;
-  width: 100%;
+  width: calc(100% - var(--shell-left-inset, 0px));
   max-width: 960px;
   margin-inline: auto;
 }

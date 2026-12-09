@@ -14,8 +14,7 @@
   --solo-stat-label-width: 34px;
   --solo-stat-value-width: 48px;
   --solo-stat-column-gap: 12px;
-  --solo-stat-label-font-size: 12px;
-  --solo-stat-value-font-size: 13px;
+  --solo-stat-font-size: 13px;
 }
 
 /* The Web dialog and the native Mini Program share the same method cards. */

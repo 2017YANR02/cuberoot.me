@@ -416,7 +416,7 @@ body[data-site-scenery] :is(
 /* Timer's legacy dock selector has higher specificity than a surface role.
    Adapt the actual shell so controls and the cube share one reading layer. */
 body[data-site-scenery] .timer-shell:has(.shell-rail .solver-panel[data-open='true']) .shell-rail {
-  background: light-dark(var(--glass-surface-bg), var(--classic-dark-background));
+  background: var(--background);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
