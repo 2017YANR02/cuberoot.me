@@ -145,11 +145,11 @@ const nextConfig: NextConfig = {
         source: "/deskpet/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
-      // /sim 手部 GLB(WebXR generic-hand,第三方内容稳定)→ 30d,换模型时改文件名 bust。
-      {
+      // /sim 手部模型在生产走 static.cuberoot.me；开发期允许本机替换或 307 回退，不加 30d 强缓存。
+      ...(isProd ? [{
         source: "/sim/hands/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }],
-      },
+      }] : []),
       {
         source: "/fonts/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
