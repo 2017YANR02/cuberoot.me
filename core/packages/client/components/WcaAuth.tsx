@@ -14,7 +14,7 @@ import { nextQuery, useAuthUser } from '@/lib/auth-store';
 import './wca_auth.css';
 import { tr } from '@/i18n/tr';
 
-export default function WcaAuth({ onNavigate, showLabel = false, href = '/account', linkClassName, labelClassName = 'toolbar-label' }: { onNavigate?: () => void; showLabel?: boolean; href?: string; linkClassName?: string; labelClassName?: string }) {
+export default function WcaAuth({ onNavigate, showLabel = false, href = '/account', returnTo, linkClassName, labelClassName = 'toolbar-label' }: { onNavigate?: () => void; showLabel?: boolean; href?: string; returnTo?: string; linkClassName?: string; labelClassName?: string }) {
   const { t } = useTranslation();
   const pathname = usePathname();
   const user = useAuthUser();
@@ -26,9 +26,12 @@ export default function WcaAuth({ onNavigate, showLabel = false, href = '/accoun
 
   if (!mounted || !user) {
     const label = t('recon.wcaLogin');
+    const target = mounted
+      ? (returnTo ?? `${window.location.pathname}${window.location.search}${window.location.hash}`)
+      : pathname;
     return (
       <AppLink
-        href={`/account${nextQuery(pathname)}`}
+        href={`/account${nextQuery(target)}`}
         className={linkClassName ?? 'wca-auth-btn'}
         title={label}
         aria-label={label}

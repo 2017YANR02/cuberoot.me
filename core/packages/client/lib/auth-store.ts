@@ -310,6 +310,7 @@ export async function applySession(token: string, _user: WebSessionUser, isCurre
 // 引导,账号页的「绑定 WCA」入口一直在,这一步从来不是必经环节。
 const WCA_PROMPT_KEY = 'wca_link_prompt_at';
 const WCA_PROMPT_TTL_MS = 10 * 60 * 1000; // 注册完先去逛了十分钟,再回账号页就别突然发问了
+const POST_LOGIN_REDIRECT_KEY = 'post_login_redirect_at';
 
 /** 记下「这个账号是刚注册的,还没绑 WCA」。 */
 export function markWcaLinkPrompt(): void {
@@ -323,6 +324,24 @@ export function takeWcaLinkPrompt(): boolean {
   try {
     const raw = sessionStorage.getItem(WCA_PROMPT_KEY);
     sessionStorage.removeItem(WCA_PROMPT_KEY);
+    return !!raw && Date.now() - Number(raw) < WCA_PROMPT_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** 记下「刚从外部 OAuth 登录回调回来」,让 /account?next=... 继续回跳来处。 */
+export function markPostLoginRedirect(): void {
+  if (typeof window === 'undefined') return;
+  try { sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, String(Date.now())); } catch { /* 隐私模式忽略 */ }
+}
+
+/** 读一次并清除:是否刚完成外部登录并应按 ?next= 回跳。 */
+export function takePostLoginRedirect(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
+    sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
     return !!raw && Date.now() - Number(raw) < WCA_PROMPT_TTL_MS;
   } catch {
     return false;

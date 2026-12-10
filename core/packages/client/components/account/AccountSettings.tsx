@@ -63,7 +63,7 @@ import { countryName } from '@/lib/country-name';
 import { localizeCity } from '@/lib/city-localize';
 import { prepareImageUpload, uploadImageBlob } from '@/lib/image-upload';
 import { toLocalIsoDate } from '@/lib/iso-date';
-import { applySession, hasAdminAccess, safeNext, takeWcaLinkPrompt, useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
+import { applySession, hasAdminAccess, safeNext, takePostLoginRedirect, takeWcaLinkPrompt, useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
 import { isMiniProgramCommerceRestricted, notifyMiniProgramLogout } from '@/lib/miniprogram-bridge';
 import { useInstalledAccountDetailNavigation, useInstalledShellSurface } from '@/lib/installed-shell-navigation';
 import { tr, useLang } from '@/i18n/tr';
@@ -853,6 +853,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
     next.current = safeNext(fragmentNext) ?? safeNext(search.get('next'));
     const u = getAuthUser();
     if (!u) { setMode('login'); return; }
+    const postLoginRedirect = takePostLoginRedirect();
     // The system Browser can already hold a canonical website session (for example after
     // returning from WCA/social OAuth). Continue to /auth/mobile immediately so that page
     // can mint the PKCE-bound one-time ticket and deep-link back to the native App.
@@ -866,7 +867,15 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
       takeWcaLinkPrompt();
       leave(); return;
     }
-    setMode(takeWcaLinkPrompt() && !u.wcaId ? 'onboard' : 'me');
+    if (takeWcaLinkPrompt() && !u.wcaId) {
+      setMode('onboard');
+      return;
+    }
+    if (postLoginRedirect && next.current && !getIdentityChoice()) {
+      leave();
+      return;
+    }
+    setMode('me');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

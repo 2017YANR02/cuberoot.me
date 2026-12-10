@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { applySession, getSessionToken, markWcaLinkPrompt } from '@/lib/auth-store';
+import { applySession, getSessionToken, markPostLoginRedirect, markWcaLinkPrompt } from '@/lib/auth-store';
 import { loginSocial, linkSocial, REDIRECT_AUTH_PROVIDERS, type RedirectAuthProvider } from '@/lib/account-api';
 import { consumeAppleState, takeSocialReturnUrl, socialCallbackReturnPath } from '@/lib/social-auth';
 import { tr } from '@/i18n/tr';
@@ -76,6 +76,7 @@ export default function SocialCallbackPage() {
         if (pending?.stage === 'authenticate' && r.user.uid) updateIdentityChoice(pending.ticket, { stage: 'confirm', expectedUid: r.user.uid, otherIdentityRejected: false });
         // 刚注册出来的新账号,回到 /account 时补上「你有 WCA ID 吗」那步(表单那条路是在
         // onDone 里直接切过去的,这条路整页跳走过,只能留个标记)。
+        if (!pending) markPostLoginRedirect();
         if (r.isNew && !r.user.wcaId) markWcaLinkPrompt();
       }
     } catch (e) {

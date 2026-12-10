@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { tr } from '@/i18n/tr';
 import { isWebSessionTicket } from '@cuberoot/shared/auth/web-session';
-import { applySession } from '@/lib/auth-store';
+import { applySession, markPostLoginRedirect } from '@/lib/auth-store';
 import {
   exchangeWechatBrowserLogin,
   startWechatBrowserLogin,
@@ -69,6 +69,7 @@ export default function WechatMobileAuthPage() {
         clearPendingLogin();
         const choice = getIdentityChoice();
         if (choice?.stage === 'authenticate') updateIdentityChoice(choice.ticket, { stage: 'confirm', expectedUid: session.user.uid, otherIdentityRejected: false });
+        if (!choice) markPostLoginRedirect();
         const target = identityReturnPath(takeSocialReturnUrl() || '/');
         window.location.replace(choice ? identityChoiceEntryPath() : target);
       } catch {

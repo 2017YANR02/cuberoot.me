@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Callback from '@/app/auth/callback/page';
 import { AccountChoiceRequired, clearIdentityChoice, getIdentityChoice, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
-const mocks = vi.hoisted(() => ({ loginWca: vi.fn(), linkWca: vi.fn(), getSessionToken: vi.fn(), applySession: vi.fn(), replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ loginWca: vi.fn(), linkWca: vi.fn(), getSessionToken: vi.fn(), applySession: vi.fn(), markPostLoginRedirect: vi.fn(), replace: vi.fn() }));
 vi.mock('@/lib/account-api', () => ({ loginWca: mocks.loginWca, linkWca: mocks.linkWca }));
-vi.mock('@/lib/auth-store', () => ({ applySession: mocks.applySession, getAuthUser: () => ({ uid: 42 }), getRolePreview: () => null, getSessionToken: mocks.getSessionToken }));
+vi.mock('@/lib/auth-store', () => ({ applySession: mocks.applySession, getAuthUser: () => ({ uid: 42 }), getRolePreview: () => null, getSessionToken: mocks.getSessionToken, markPostLoginRedirect: mocks.markPostLoginRedirect }));
 vi.mock('@/components/AppLink', () => ({ default: ({ children }: { children: React.ReactNode }) => createElement('a', { href: '/account' }, children) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));

@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Callback from '@/app/auth/wechat/mobile/page';
 import { AccountChoiceRequired, clearIdentityChoice, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
-const mocks = vi.hoisted(() => ({ exchangeWechatBrowserLogin: vi.fn(), startWechatBrowserLogin: vi.fn(), applySession: vi.fn() }));
+const mocks = vi.hoisted(() => ({ exchangeWechatBrowserLogin: vi.fn(), startWechatBrowserLogin: vi.fn(), applySession: vi.fn(), markPostLoginRedirect: vi.fn() }));
 vi.mock('@/lib/account-api', () => mocks);
-vi.mock('@/lib/auth-store', () => ({ applySession: mocks.applySession, getSessionToken: () => 'canonical' }));
+vi.mock('@/lib/auth-store', () => ({ applySession: mocks.applySession, getSessionToken: () => 'canonical', markPostLoginRedirect: mocks.markPostLoginRedirect }));
 vi.mock('@/lib/social-auth', () => ({ takeSocialReturnUrl: () => '/account' }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
 let root: Root; let host: HTMLDivElement;
