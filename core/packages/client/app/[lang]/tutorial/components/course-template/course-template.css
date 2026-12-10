@@ -225,7 +225,8 @@
   border-radius: 5px;
   background: var(--muted);
 }
-.four-reduction-moves .four-reduction-button:not(:disabled):hover,
+.four-reduction-moves span.four-reduction-button { display: inline-grid; place-items: center; cursor: text; }
+.four-reduction-moves button.four-reduction-button:not(:disabled):hover,
 .four-reduction-moves .four-reduction-button[data-active] { color: var(--accent-foreground); background: var(--accent); }
 .four-reduction-move-group { display: inline-flex; align-items: center; gap: 2px; }
 .four-reduction-steps > li > p,
@@ -326,3 +327,6 @@
     display: none;
   }
 }
+
+.course-fto-overview-state { margin: 0; text-align: center; }
+.course-fto-state-preview { width: 100%; aspect-ratio: 1; }

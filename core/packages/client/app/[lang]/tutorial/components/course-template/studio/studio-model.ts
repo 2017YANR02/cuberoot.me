@@ -1,15 +1,18 @@
+import { canonicalFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
 import { algOf, type Demo, type Phase, type PieceFocus, type StickerPaint, type Text } from '../lesson';
 
-export type StudioCourse = '4x4-beginner' | 'template';
-export type CubeSnapshot = Pick<Demo, 'setup' | 'focus' | 'stickerPaint'>;
+export type StudioCourse = '3x3-cross' | '4x4-beginner' | 'fto-beginner' | 'template';
+export type CubeSnapshot = Pick<Demo, 'setup' | 'focus' | 'stickerPaint' | 'ftoFocusStickers' | 'sceneRot'>;
 export type Scene = Phase & { id: string; name?: Text };
-export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards';
+export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards' | 'reading';
+export type SectionLink = { label: Text; href: string };
 export type OverviewCard = CubeSnapshot & { id: string; chapterId: string; sectionId?: string; title: Text; note: Text };
 export type StudioSection = {
   id: string;
   kind: SectionKind;
   demo: Omit<Demo, 'phases'>;
   navTitle?: Text;
+  links?: SectionLink[];
   scenes: Scene[];
   after: CubeSnapshot;
   cards: OverviewCard[];
@@ -21,6 +24,14 @@ export type StudioDocument = { version: 1; title: Text; chapters: StudioChapter[
 export type StudioSelection = { chapterId?: string; sectionId?: string; sceneId?: string };
 
 export const bilingual = (zh: string, en: string): Text => ({ zh, en });
+
+export function sectionNavigationTitle(section: StudioSection): Text {
+  const fallback = section.kind === 'comparison' ? bilingual('概览', 'Overview') : section.demo.title;
+  return {
+    zh: section.navTitle?.zh.trim() || fallback.zh,
+    en: section.navTitle?.en.trim() || fallback.en,
+  };
+}
 export const allPieces: PieceFocus = { centers: 'all', wings: 'all', corners: 'all' };
 export const makeScene = (): Scene => ({
   id: crypto.randomUUID(), title: bilingual('新镜头', 'New scene'), note: bilingual('', ''), moves: '',
@@ -98,6 +109,14 @@ export function normalizeMoves(value: string): string | undefined {
   return !normalized || normalized.split(' ').every(move => moveToken.test(move)) ? normalized : undefined;
 }
 
+export function normalizeFtoMoves(value: string): string | undefined {
+  return canonicalFtoEifAlgorithm(value.replace(/[’′]/g, "'")) ?? undefined;
+}
+
+export function validSectionHref(value: string) {
+  return /^https?:\/\/[^\s/\\]+[^\s\\]*$/i.test(value) || /^\/(?![\/\\])[^\s\\]*$/.test(value);
+}
+
 type Obj = Record<string, unknown>;
 const object = (value: unknown): value is Obj => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const string = (value: unknown): value is string => typeof value === 'string';
@@ -118,33 +137,43 @@ const cue = (value: unknown) => object(value) && text(value.message)
   && (value.targetStickers !== undefined ? list(value.targetStickers, faces) : list(value.targetPieceSlots, faces));
 const stickerPaint = (value: unknown) => object(value) && Object.entries(value).every(([id, color]) =>
   faces(id) && string(color) && /^(?:[URFDLB]|gray)$/.test(color));
-const snap = (value: unknown) => object(value) && alg(value.setup) && focus(value.focus) && optional(value.stickerPaint, stickerPaint);
-const scene = (value: unknown) => object(value) && string(value.id) && text(value.title) && text(value.note)
+export const ftoStickerPattern = /^[ufrldeib][1-9]$/;
+const ftoFocusStickers = (input: unknown) => list(input, item => string(item) && ftoStickerPattern.test(item));
+const snap = (value: unknown, alg: (input: unknown) => boolean) => object(value) && alg(value.setup) && focus(value.focus) && optional(value.stickerPaint, stickerPaint) && optional(value.ftoFocusStickers, ftoFocusStickers) && optional(value.sceneRot, rotation);
+const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id) && text(value.title) && text(value.note)
   && (alg(value.moves) || list(value.moves, alg)) && optional(value.setup, alg)
+  && optional(value.ftoFocusStickers, ftoFocusStickers)
+  && optional(value.ftoPieceFocus, focus => focus === 'corners' || focus === 'edges' || focus === 'centers')
   && optional(value.stickerPaint, stickerPaint) && optional(value.name, text) && optional(value.focus, focus)
   && optional(value.sceneRotBeforeTurn, rotation) && optional(value.sceneRotAfterTurn, rotation)
   && optional(value.callout, item => object(item) && item.targetStickers !== undefined && cue(item))
   && optional(value.beforeTurnCallouts, item => list(item, cue))
   && optional(value.inspection, item => object(item) && rotation(item.from) && text(item.note))
   && optional(value.stageTitle, item => object(item) && text(item.label) && optional(item.summary, text)
+    && optional(item.showOnCube, value => typeof value === 'boolean')
     && optional(item.colors, pair => Array.isArray(pair) && pair.length === 2 && pair.every(face => string(face) && /^[URFDLB]$/.test(face)))
     && optional(item.revealCenters, keys => list(keys, colors)))
   && optional(value.centerPreview, item => object(item) && colors(item.from) && colors(item.to) && object(item.result)
     && item.result.targetStickers !== undefined && cue(item.result));
-const section = (value: unknown) => object(value) && string(value.id)
-  && ['animation', 'observation', 'comparison', 'cards'].includes(String(value.kind))
+const section = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id)
+  && ['animation', 'observation', 'comparison', 'cards', 'reading'].includes(String(value.kind))
   && ['steps', 'narration'].includes(String(value.captionMode)) && typeof value.showPhaseMarkers === 'boolean'
-  && object(value.demo) && snap(value.demo) && text(value.demo.title) && text(value.demo.intro)
+  && object(value.demo) && snap(value.demo, alg) && text(value.demo.title) && text(value.demo.intro)
   && optional(value.navTitle, text)
+  && optional(value.links, links => list(links, link => object(link) && text(link.label)
+    && string(link.href) && (link.href === '' || validSectionHref(link.href))))
   && optional(value.demo.result, text) && optional(value.demo.sceneRot, rotation) && optional(value.demo.setupCutFadeFocus, focus)
-  && snap(value.after) && unique(value.scenes, scene)
+  && snap(value.after, alg) && unique(value.scenes, item => scene(item, alg))
   && unique(value.cards, card => object(card) && string(card.id) && string(card.chapterId) && optional(card.sectionId, string)
-    && text(card.title) && text(card.note) && snap(card));
+    && text(card.title) && text(card.note) && snap(card, alg));
 function unique(values: unknown, validate: (item: unknown) => boolean) {
   return list(values, validate) && Array.isArray(values) && new Set(values.map(item => item.id)).size === values.length;
 }
 
-export function readStudioDocument(value: unknown): StudioDocument | null {
+export function readStudioDocument(value: unknown, course?: StudioCourse): StudioDocument | null {
+  const validateAlg = course === 'fto-beginner'
+    ? (value: unknown) => string(value) && normalizeFtoMoves(value) !== undefined
+    : alg;
   return object(value) && value.version === 1 && text(value.title) && unique(value.chapters, chapter => object(chapter)
-    && string(chapter.id) && text(chapter.title) && unique(chapter.sections, section)) ? value as StudioDocument : null;
+    && string(chapter.id) && text(chapter.title) && unique(chapter.sections, item => section(item, validateAlg))) ? value as StudioDocument : null;
 }

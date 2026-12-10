@@ -1,3 +1,5 @@
+import type { FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
+import type { FtoPieceFocus } from '@/components/AlgPlayer/player-setup';
 import type { CubeFace } from '@/lib/cube-colors';
 
 export type Text = { zh: string; en: string };
@@ -27,9 +29,11 @@ export type Phase = {
   title: Text;
   note: Text;
   showAlg?: boolean;
+  ftoPieceFocus?: FtoPieceFocus;
+  ftoFocusStickers?: readonly FtoEifStickerKey[];
   callout?: StickerCallout & { afterTurn?: boolean };
   beforeTurnCallouts?: readonly (StickerCallout | PieceSlotCallout)[];
-  stageTitle?: { label: Text; colors?: readonly [CubeFace, CubeFace]; summary?: Text; revealCenters?: readonly string[] };
+  stageTitle?: { label: Text; colors?: readonly [CubeFace, CubeFace]; summary?: Text; revealCenters?: readonly string[]; showOnCube?: boolean };
   centerPreview?: { from: string; to: string; result: StickerCallout };
   sceneRotBeforeTurn?: SceneRotation;
   sceneRotAfterTurn?: SceneRotation;
@@ -43,6 +47,7 @@ export type Demo = {
   setup: string;
   stickerPaint?: StickerPaint;
   focus: PieceFocus;
+  ftoFocusStickers?: readonly FtoEifStickerKey[];
   setupCutFadeFocus?: PieceFocus;
   phases: readonly Phase[];
   sceneRot?: SceneRotation;

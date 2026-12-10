@@ -1,7 +1,7 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { ArrowLeft, ChevronDown, Copy, Download, Eye, FileDiff, FilePlus, MessageSquarePlus, Play, Plus, Redo2, Save, SkipBack, SkipForward, Undo2, Upload } from '@app-foundation/icons/lucide';
+import { memo, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { ArrowLeft, ChevronDown, Copy, Download, Eye, FileDiff, FilePlus, FolderOpen, MessageSquarePlus, Play, Plus, Redo2, Save, SkipBack, SkipForward, Undo2, Upload } from '@app-foundation/icons/lucide';
 import { createPortal } from 'react-dom';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import StudioCallout from './StudioCallout';
@@ -10,43 +10,46 @@ import { VisualCube } from '@/components/VisualCube';
 import { tr } from '@/i18n/tr';
 import { Axis } from '@cuberoot/visualcube';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
-import { CourseCubeProvider } from '../CourseSections';
+import { CourseCubeProvider, FtoDiagram, FtoStatePreview, SceneAlg } from '../CourseSections';
 import { courseDocumentChapters } from '../course-document-view';
 import InteractiveTutorial from '../../InteractiveTutorial';
-import { createPieceFocus, paintOverrides } from '../piece-focus';
+import { paintOverrides } from '../piece-focus';
 import { type CalloutPosition, type StickerPaint, type Demo, type Text } from '../lesson';
 import { allPieces, bilingual as t, blankDocument, makeScene, moveItem, newSection, readStudioDocument,
-  sceneCheckpoint, withStartingState, type StudioCourse, type CubeSnapshot, type Scene, type StudioChapter, type StudioDocument, type StudioSection, type StudioSelection } from './studio-model';
+  sceneCheckpoint, sectionNavigationTitle, withStartingState, type StudioCourse, type CubeSnapshot, type Scene, type StudioChapter, type StudioDocument, type StudioSection, type StudioSelection } from './studio-model';
 import { InlineCopy, StudioIconButton, StudioProperties } from './StudioProperties';
 import { exportStudioChanges } from './studio-changes';
+import { copyClipboardText } from '@/lib/clipboard';
 import { persistItem } from '@/lib/safe-storage';
+import { tutorialCubeConfig } from '../tutorial-cube-config';
 import './studio.css';
 
-const orientation = "z2 y'";
-const scheme = 'ygrwbo';
-const markers = createPieceFocus(4, scheme);
 const legacyFourDraftKey = 'cuberoot:tutorial-template:studio:v1';
 const turns = ['U', "U'", 'U2', 'F', "F'", 'F2', 'R', "R'", 'R2', 'L', "L'", 'L2', 'D', "D'", 'D2', 'B', "B'", 'B2',
-  'Uw', "Uw'", 'Dw', "Dw'", 'Fw', "Fw'", 'Bw', "Bw'", 'Rw', "Rw'", 'Lw', "Lw'", '2R', "2R'", 'x', "x'", 'y', "y'", 'z', "z'"];
+  'Uw', "Uw'", 'Dw', "Dw'", 'Fw', "Fw'", 'Bw', "Bw'", 'Rw', "Rw'", 'Lw', "Lw'", 'x', "x'", 'y', "y'", 'z', "z'"];
+const fourByFourTurns = [...turns.slice(0, -6), '2R', "2R'", ...turns.slice(-6)];
 type Level = 'chapter' | 'section' | 'scene';
 type Capture = { key: string; start: string; rotation: Demo['sceneRot'] };
 type History = { present: StudioDocument; past: StudioDocument[]; future: StudioDocument[] };
 const startHistory = (present: StudioDocument): History => ({ present, past: [], future: [] });
 const degrees = 180 / Math.PI;
 
-const Thumb = memo(function Thumb({ snapshot, rotation }: { snapshot: CubeSnapshot; rotation?: Demo['sceneRot'] }) {
-  return <VisualCube puzzleSize={4} view="iso" scheme={scheme} setup={snapshot.setup}
+const Thumb = memo(function Thumb({ course, snapshot, rotation }: { course: StudioCourse; snapshot: CubeSnapshot; rotation?: Demo['sceneRot'] }) {
+  const { order, scheme, markers } = tutorialCubeConfig(course);
+  if (order === null || !markers) return <FtoDiagram setup={snapshot.setup} alt="" size={96} />;
+  return <VisualCube puzzleSize={order} view="iso" scheme={scheme} setup={snapshot.setup}
     viewportRotations={rotation ? [[Axis.Y, -rotation.y * degrees], [Axis.X, -rotation.x * degrees], [Axis.Z, -rotation.z * degrees]] : undefined}
     stickerColors={markers.lessonStickerColors(snapshot.setup, snapshot.focus, snapshot.stickerPaint)} local size={96} alt="" />;
-}, (previous, next) => previous.snapshot.setup === next.snapshot.setup && previous.snapshot.focus === next.snapshot.focus && previous.snapshot.stickerPaint === next.snapshot.stickerPaint && previous.rotation === next.rotation);
+}, (previous, next) => previous.course === next.course && previous.snapshot.setup === next.snapshot.setup && previous.snapshot.focus === next.snapshot.focus && previous.snapshot.stickerPaint === next.snapshot.stickerPaint && previous.rotation === next.rotation);
 
 function LearnerPreview({ document, selection, start, course, close }: {
   document: StudioDocument; selection: StudioSelection; start: number; course: StudioCourse; close: () => void;
 }) {
+  const { order, puzzle, scheme, orientation } = tutorialCubeConfig(course);
   const [size, setSize] = useState<'desktop' | 'portrait' | 'landscape'>('desktop');
   const [mount, setMount] = useState<HTMLElement | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const chapters = useMemo(() => courseDocumentChapters(document, { ...selection, fromScene: start }), [document, selection, start]);
+  const chapters = useMemo(() => courseDocumentChapters(document, { ...selection, fromScene: start }, course), [document, selection, start, course]);
   const chapterIndex = Math.max(0, chapters.findIndex(chapter => chapter.id === selection.chapterId));
   const initial = chapters[chapterIndex].sections.find(section => section.id === selection.sectionId);
   const [location, setLocation] = useState({ chapterIndex, sectionId: initial?.id ?? chapters[chapterIndex].sections[0].id });
@@ -73,8 +76,8 @@ function LearnerPreview({ document, selection, start, course, close }: {
     </header>
     <div className="studio-preview-frame" data-preview-size={size}>
       <iframe ref={frame} title={tr(t('学员端预览', 'Learner preview'))} className="studio-preview-screen" onLoad={prepareFrame} srcDoc="<!doctype html><html><head></head><body></body></html>" />
-      {mount && createPortal(<CourseCubeProvider order={4} scheme={scheme} orientation={orientation}>
-        <InteractiveTutorial title={document.title} puzzle="4x4" orientation={orientation} chapters={chapters}
+      {mount && createPortal(<CourseCubeProvider order={order} scheme={scheme} orientation={orientation}>
+        <InteractiveTutorial title={document.title} puzzle={puzzle} orientation={orientation} chapters={chapters}
           location={location} onNavigate={setLocation} catalogHref={`/tutorial/${course}`} practiceEnabled={false} compactLandscapeHeader />
       </CourseCubeProvider>, mount)}
     </div>
@@ -84,6 +87,8 @@ function LearnerPreview({ document, selection, start, course, close }: {
 export default function TutorialStudio({ course, source, initialSelection, onExit }: {
   course: StudioCourse; source: StudioDocument; initialSelection: StudioSelection; onExit: () => void;
 }) {
+  const { puzzle, orientation, markers } = tutorialCubeConfig(course);
+  const moveKeys = puzzle === '4x4' ? fourByFourTurns : turns;
   const draftKey = `cuberoot:tutorial-studio:${course}:v1`;
   const isTemplate = course === 'template';
   const [history, setHistory] = useState(() => startHistory(source));
@@ -95,7 +100,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   const [captured, setCaptured] = useState<string[]>([]);
   const [preview, setPreview] = useState<number | null>(null);
   const [status, setStatus] = useState<Text>();
-  const [ready, setReady] = useState(false);
+  const openedDraft = useRef<string | null>(null);
   const player = useRef<AlgPlayerHandle>(null);
   const cubePane = useRef<HTMLDivElement>(null);
   const [readyCanvas, setReadyCanvas] = useState<string>();
@@ -116,21 +121,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   const canvasKey = capture?.key ?? [section?.id, scene?.id, cubeSetup].join('/');
   const cubeFocus = capture ? allPieces : checkpoint?.focus ?? allPieces;
   const paint = useMemo(() => paintOverrides(checkpoint?.stickerPaint), [checkpoint?.stickerPaint]);
-  const stickeringAtStep = useMemo(() => markers.lessonStickering(cubeSetup, cubeFocus), [cubeSetup, cubeFocus]);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(draftKey)
-        ?? (course === '4x4-beginner' ? window.localStorage.getItem(legacyFourDraftKey) : null);
-      const restored = saved && readStudioDocument(JSON.parse(saved));
-      if (restored) {
-        setHistory(startHistory(restored));
-        setStatus(t('已打开本机草稿', 'Local draft restored'));
-      }
-    } catch { /* Keep the page source if storage is unavailable. */ }
-    setReady(true);
-  }, [course, draftKey]);
-
+  const stickeringAtStep = useMemo(() => markers?.lessonStickering(cubeSetup, cubeFocus), [cubeSetup, cubeFocus, markers]);
 
   function change(update: (current: StudioDocument) => StudioDocument) {
     setHistory(current => {
@@ -192,9 +183,32 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     if (level === 'scene') editSection(current => ({ ...current, scenes: current.scenes.filter(item => item.id !== scene?.id) }));
     choose({ chapterId: level === 'chapter' ? undefined : chapter?.id, sectionId: level === 'scene' ? section?.id : undefined });
   }
+  function openLocalDraft() {
+    try {
+      const saved = window.localStorage.getItem(draftKey)
+        ?? (course === '4x4-beginner' ? window.localStorage.getItem(legacyFourDraftKey) : null);
+      if (saved === null) {
+        setStatus(t('此浏览器没有已保存的草稿', 'No draft has been saved in this browser'));
+        return;
+      }
+      const restored = readStudioDocument(JSON.parse(saved), course);
+      if (!restored) throw new Error('Invalid local draft');
+      change(() => restored);
+      choose(selected);
+      openedDraft.current = saved;
+      setStatus(t('已打开本机草稿', 'Local draft restored'));
+    } catch { setStatus(t('无法打开本机草稿', 'Could not open the local draft')); }
+  }
   function save() {
     try {
-      if (!persistItem(draftKey, JSON.stringify(document))) throw new Error('Draft storage unavailable');
+      const next = JSON.stringify(document);
+      const saved = window.localStorage.getItem(draftKey);
+      if (saved !== null && saved !== openedDraft.current && saved !== next
+        && !window.confirm(tr(t('要用当前内容替换此浏览器已保存的草稿吗？', 'Replace the draft saved in this browser with your current work?')))) {
+        return;
+      }
+      if (!persistItem(draftKey, next)) throw new Error('Draft storage unavailable');
+      openedDraft.current = next;
       setStatus(t('草稿已存到此浏览器', 'Draft saved in this browser'));
     } catch { setStatus(t('无法保存本机草稿，请导出草稿', 'Could not save locally. Export the draft instead.')); }
   }
@@ -203,21 +217,27 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     if (!file) return;
     try {
       if (file.size > 1_000_000) throw new Error();
-      const imported = readStudioDocument(JSON.parse(await file.text()));
+      const imported = readStudioDocument(JSON.parse(await file.text()), course);
       if (!imported) throw new Error();
       change(() => imported); choose({});
       setStatus(t('草稿已导入', 'Draft imported'));
     } catch { setStatus(t('无法导入，文件不是有效的教程草稿', 'This file is not a valid tutorial draft')); }
   }
-  function exportFile(changesOnly = false) {
-    const output = changesOnly ? exportStudioChanges(course, source, document) : document;
-    if ('changes' in output && !output.changes.length) {
+  async function copyChanges() {
+    const output = exportStudioChanges(course, source, document);
+    if (!output.changes.length) {
       setStatus(t('当前草稿和源码一致，没有可导出的改动', 'The draft matches the source. There are no changes to export.'));
       return;
     }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' }));
+    const copied = await copyClipboardText(JSON.stringify(output, null, 2));
+    setStatus(copied
+      ? t('改动 JSON 已复制到剪贴板', 'Changes JSON copied to clipboard')
+      : t('无法复制到剪贴板', 'Could not copy to clipboard'));
+  }
+  function exportDraft() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(document, null, 2)], { type: 'application/json' }));
     const link = window.document.createElement('a');
-    link.href = url; link.download = `${course}-${changesOnly ? 'changes' : 'draft'}.json`; link.click();
+    link.href = url; link.download = `${course}-draft.json`; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function startCapture(mode: 'setup' | 'moves') {
@@ -234,7 +254,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     setCapture(null); setCaptured([]);
   }
   function applyStartingState(setup: string, stickerPaint: StickerPaint | undefined) {
-    if (!checkpoint) return;
+    if (!checkpoint || !markers) return;
     const focus = markers.relocateFocus(checkpoint.focus, checkpoint.setup, setup);
     editSection(item => withStartingState(item, scene?.id, setup, stickerPaint, focus));
   }
@@ -243,7 +263,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     if (!view) return;
     if (use === 'inspection') editScene(item => ({ ...item, inspection: { from: view, note: item.inspection?.note ?? t('', '') } }));
     else if (use === 'ending') editScene(item => ({ ...item, sceneRotAfterTurn: view }));
-    else if (scene) editScene(item => ({ ...item, sceneRotBeforeTurn: view }));
+    else if (scene && markers) editScene(item => ({ ...item, sceneRotBeforeTurn: view }));
     else editSection(item => ({ ...item, demo: { ...item.demo, sceneRot: view } }));
   }
 
@@ -266,9 +286,9 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     ...(scene?.callout ? [{ key: 'move', cue: scene.callout, label: tr(t('动作提示气泡', 'Move callout')) }] : []),
     ...(scene?.centerPreview ? [{ key: 'result', cue: scene.centerPreview.result, label: tr(t('切换后的气泡', 'Callout after the change')) }] : []),
   ];
-  const activeBubble = bubbles.find(bubble => bubble.key === bubbleKey) ?? bubbles[0];
+  const activeBubble = markers && (bubbles.find(bubble => bubble.key === bubbleKey) ?? bubbles[0]);
   const targetStickers = activeBubble && ('targetPieceSlots' in activeBubble.cue
-    ? [...markers.focusedStickers(cubeSetup, { at: activeBubble.cue.targetPieceSlots })] : activeBubble.cue.targetStickers);
+    ? [...(markers?.focusedStickers(cubeSetup, { at: activeBubble.cue.targetPieceSlots }) ?? [])] : activeBubble.cue.targetStickers);
   function editCallout(delta: { message?: Text; position?: CalloutPosition }) {
     if (!activeBubble) return;
     const key = activeBubble.key;
@@ -291,13 +311,13 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
       <div className="studio-header-actions">
         {status && <span className="studio-status" role="status">{tr(status)}</span>}
         <button className="studio-button" disabled={!canPreview} onClick={() => setPreview(0)}><Eye size={16} />{tr(t('预览', 'Preview'))}</button>
-        <button className="studio-button studio-primary" disabled={!ready} onClick={save}><Save size={16} />{tr(t('保存草稿', 'Save draft'))}</button>
+        <button className="studio-button studio-primary" onClick={save}><Save size={16} />{tr(t('保存草稿', 'Save draft'))}</button>
       </div>
     </header>
     <div className="studio-toolbar" role="toolbar" aria-label={tr(t('编辑工具', 'Editing tools'))}>
       <button className="studio-button studio-add" onClick={() => addScene()} disabled={section?.kind !== 'animation'}><Plus size={17} />{tr(t('新增镜头', 'Add scene'))}</button>
       <StudioIconButton onClick={() => addScene(true)} disabled={!scene} label={t('复制镜头', 'Duplicate scene')}><Copy size={17} /></StudioIconButton>
-      <StudioIconButton label={t('新增气泡', 'Add callout')} disabled={!scene}
+      <StudioIconButton label={t('新增气泡', 'Add callout')} disabled={!scene || !markers}
         onClick={() => {
           setBubbleKey(String(scene?.beforeTurnCallouts?.length ?? 0));
           editScene(item => ({ ...item, beforeTurnCallouts: [...item.beforeTurnCallouts ?? [], { message: t('新气泡', 'New callout'), targetStickers: [] }] }));
@@ -309,9 +329,10 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
       <span className="studio-divider" />
       <span className="studio-breadcrumb">{[section?.demo.title ?? chapter?.title, stage?.label].flatMap(value => value ? [tr(value)] : []).join(' / ')}</span>
       <div className="studio-draft-actions">
+        <StudioIconButton onClick={openLocalDraft} label={t('打开本机草稿', 'Open local draft')}><FolderOpen size={18} /></StudioIconButton>
         <StudioIconButton onClick={() => { change(blankDocument); choose({}); }} label={t('新建空白草稿', 'New blank draft')}><FilePlus size={18} /></StudioIconButton>
-        <StudioIconButton onClick={() => exportFile()} label={t('导出草稿', 'Export draft')}><Download size={18} /></StudioIconButton>
-        <StudioIconButton onClick={() => exportFile(true)} label={t('导出改动', 'Export changes')}><FileDiff size={18} /></StudioIconButton>
+        <StudioIconButton onClick={exportDraft} label={t('导出草稿', 'Export draft')}><Download size={18} /></StudioIconButton>
+        <StudioIconButton onClick={copyChanges} label={t('导出改动', 'Export changes')}><FileDiff size={18} /></StudioIconButton>
         <StudioIconButton onClick={() => importInput.current?.click()} label={t('导入草稿', 'Import draft')}><Upload size={18} /></StudioIconButton>
         <input ref={importInput} hidden type="file" accept=".json,application/json" onChange={event => void loadFile(event)} />
       </div>
@@ -324,7 +345,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
           {chapter?.id === item.id && item.sections.map((part, partIndex) => <div key={part.id} {...layer('section', part.id, partIndex)}>
             <button className="studio-outline-section" aria-expanded={part.kind === 'animation' ? section?.id === part.id : undefined}
               onClick={() => choose({ chapterId: item.id, sectionId: part.id })}>
-              {part.kind === 'animation' && <ChevronDown size={14} />}{tr(part.navTitle ?? (part.kind === 'comparison' ? t('概览', 'Overview') : part.demo.title))}</button>
+              {part.kind === 'animation' && <ChevronDown size={14} />}{tr(sectionNavigationTitle(part))}</button>
             {section?.id === part.id && part.kind === 'animation' && part.scenes.map((shot, index) => {
               const group = part.scenes.slice(0, index + 1).findLast(candidate => candidate.stageTitle);
               const showScene = group?.id === stageScene?.id;
@@ -337,7 +358,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
                   onClick={() => selectScene(index)}>{tr(stageLabel)}</button>}
                 {showScene && <button className="studio-scene" aria-current={scene?.id === shot.id || undefined}
                 {...layer('scene', shot.id, index)} onClick={() => choose({ chapterId: item.id, sectionId: part.id, sceneId: shot.id })}>
-                  <span className="studio-thumb"><Thumb snapshot={state} rotation={shot.inspection?.from ?? state.rotation} /></span>
+                  <span className="studio-thumb"><Thumb course={course} snapshot={state} rotation={shot.inspection?.from ?? state.rotation} /></span>
                   <span>{tr(shot.name ?? shot.title)}</span>
                 </button>}
               </div>;
@@ -350,7 +371,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
       </nav>
       <section className="studio-workspace" aria-label={tr(t('编辑画布', 'Editing canvas'))}>
         <div className="studio-switch studio-language" aria-label={tr(t('文案语言', 'Copy language'))}>
-          {bubbles.length > 1 && <select className="studio-button studio-bubble-select" aria-label={tr(t('选择画布上的气泡', 'Choose callout on canvas'))}
+          {activeBubble && bubbles.length > 1 && <select className="studio-button studio-bubble-select" aria-label={tr(t('选择画布上的气泡', 'Choose callout on canvas'))}
             value={activeBubble.key} onChange={event => setBubbleKey(event.target.value)}>
             {bubbles.map(bubble => <option key={bubble.key} value={bubble.key}>{bubble.label}</option>)}
           </select>}
@@ -361,23 +382,25 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
           <h2>{tr(chapter ? t('添加第一个小节', 'Add your first section') : t('从一个章节开始', 'Start with a chapter'))}</h2>
           <button className="studio-button studio-primary" onClick={chapter ? addSection : addChapter}><Plus size={16} />
             {tr(chapter ? t('新增小节', 'Add section') : t('新增章节', 'Add chapter'))}</button>
-        </div> : section.kind === 'comparison' || section.kind === 'cards' ? <div className="studio-paper studio-overview-paper">
+        </div> : section.kind === 'comparison' || section.kind === 'cards' || section.kind === 'reading' ? <div className="studio-paper studio-overview-paper">
           <InlineCopy title label={t('小节标题', 'Section title')} value={section.demo.title} language={language}
             onChange={title => editSection(item => ({ ...item, demo: { ...item.demo, title } }))} />
-          <div className="studio-overview-states">
-            {section.kind === 'comparison' ? <><Thumb snapshot={section.demo} /><Thumb snapshot={section.after} /></>
-              : section.cards.map(card => <div className="studio-overview-card" key={card.id}><Thumb snapshot={card} /><span>{tr(card.title)}</span></div>)}
-          </div>
+          {section.kind !== 'reading' && <div className="studio-overview-states">
+            {section.kind === 'comparison' ? puzzle === 'fto'
+              ? <><FtoStatePreview snapshot={section.demo} /><FtoStatePreview snapshot={section.after} /></>
+              : <><Thumb course={course} snapshot={section.demo} /><Thumb course={course} snapshot={section.after} /></>
+              : section.cards.map(card => <div className="studio-overview-card" key={card.id}><Thumb course={course} snapshot={card} /><span>{tr(card.title)}</span></div>)}
+          </div>}
           <InlineCopy multiline label={t('概览说明', 'Overview copy')} value={section.demo.intro} language={language}
             onChange={intro => editSection(item => ({ ...item, demo: { ...item.demo, intro } }))} />
         </div> : <div className="studio-paper">
           <div className="studio-cube" ref={cubePane}>
             <AlgPlayer key={canvasKey}
-              ref={player} puzzle="4x4" set="" orientation={orientation} fillPane
-              setup={cubeSetup} alg="" sceneRot={capture?.rotation ?? rotation}
+              ref={player} puzzle={puzzle} set="" orientation={orientation} fillPane
+              setup={cubeSetup} alg="" sceneRot={capture?.rotation ?? (markers ? rotation : checkpoint?.rotation)}
               controlMode="none" interactionMode={capture ? 'turn' : 'view'} showHands={false}
               onUserMove={move => { if (capture) setCaptured(current => [...current, move]); }}
-              stickeringAtStep={stickeringAtStep} stickerColorOverrides={paint}
+              stickeringAtStep={stickeringAtStep} stickerColorOverrides={paint} ftoPieceFocus={scene?.ftoPieceFocus} ftoFocusStickers={scene?.ftoFocusStickers ?? section.demo.ftoFocusStickers}
               onReady={() => setReadyCanvas(canvasKey)}
               stageOverlay={!capture && readyCanvas === canvasKey && activeBubble && targetStickers && <StudioCallout key={scene?.id + ':' + activeBubble.key}
                 player={player} paneRef={cubePane} targetStickers={targetStickers} message={activeBubble.cue.message} position={activeBubble.cue.position} language={language}
@@ -388,6 +411,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
               onChange={title => scene
                 ? editScene(shot => shot.stageTitle ? { ...shot, stageTitle: { ...shot.stageTitle, label: title } } : { ...shot, title }, stageScene?.id)
                 : editSection(item => ({ ...item, demo: { ...item.demo, title } }))} />}
+            {scene && (section.captionMode !== 'narration' || scene.showAlg) && <SceneAlg moves={scene.moves} />}
             {caption && <InlineCopy multiline label={t('画布说明', 'Canvas copy')} value={caption} language={language}
               onChange={note => scene
                 ? editScene(shot => shot.stageTitle?.summary ? { ...shot, stageTitle: { ...shot.stageTitle, summary: note } } : { ...shot, note }, stage?.summary ? stageScene?.id : scene.id)
@@ -396,7 +420,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
         </div>}
         {capture && <div className="studio-capture">
           <div><strong>{tr(t('录制动作', 'Record moves'))}</strong><code>{captured.join(' ') || '–'}</code></div>
-          <div className="studio-move-keys">{turns.map(move => <button className="studio-button" key={move} onClick={() => player.current?.applyUserMove?.(move)}>{move}</button>)}</div>
+          <div className="studio-move-keys">{moveKeys.map(move => <button className="studio-button" key={move} onClick={() => player.current?.applyUserMove?.(move)}>{move}</button>)}</div>
           <div className="studio-switch">
             <button className="studio-button" onClick={() => { setCapture(null); setCaptured([]); }}>{tr(t('取消', 'Cancel'))}</button>
             <button className="studio-button studio-primary" onClick={finishCapture}>{tr(t('应用', 'Apply'))}</button>
@@ -417,7 +441,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
         </div>}
       </section>
       <aside className="studio-inspector" aria-label={tr(t('镜头属性', 'Scene properties'))}>
-        <StudioProperties chapter={chapter} section={section} scene={scene} language={language}
+        <StudioProperties isFto={puzzle === 'fto'} chapter={chapter} section={section} scene={scene} language={language}
           editChapter={editChapter} editSection={editSection} editScene={editScene}
           arrange={(level, direction) => {
             if (level === 'chapter' && chapter) order(level, chapter.id, document.chapters.indexOf(chapter) + direction);
@@ -428,8 +452,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
           onCapture={startCapture} onSaveView={saveView} captureActive={Boolean(capture)} />
       </aside>
     </div>
-    {showSetupDialog && checkpoint && <StudioSetupDialog setup={checkpoint.setup} focus={checkpoint.focus} paint={checkpoint.stickerPaint}
-      rotation={rotation} orientation={orientation} moves={turns} getStickering={markers.lessonStickering} relocateFocus={markers.relocateFocus}
+    {showSetupDialog && checkpoint && markers && <StudioSetupDialog setup={checkpoint.setup} focus={checkpoint.focus} paint={checkpoint.stickerPaint}
+      rotation={rotation} orientation={orientation} puzzle={puzzle} moves={moveKeys} getStickering={markers.lessonStickering} relocateFocus={markers.relocateFocus}
       onApply={applyStartingState} onClose={() => setShowSetupDialog(false)} />}
   </main>;
 }
