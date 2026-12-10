@@ -17,6 +17,18 @@ function lookup(text: string, ref?: string) {
 }
 
 describe('simulator library variants', () => {
+  it.each(['oll', 'pll'])('retains the linked %s when a workbench mark also matches another library', (set) => {
+    const reference = file(set, 'Reference', 3918, [[{ alg: "F' U F" }]]);
+    reference.cases[0].standard = "F' U F";
+    const alternative = file('1lll', 'Shared moves', 17, [[{ alg: "F' U F", algHtml: "F' <s>U</s> F" }]]);
+    const directory = buildSimFormulaIndex([reference, alternative]);
+    const items = parseNxnItems("F' U F");
+    if (items[1].kind === 'move') items[1].annotation = { finger: 'middle' };
+    expect(matchSimFormula(directory, "F' U F", items, `${set}/3918/standard`)).toMatchObject({
+      selected: { set, kind: 'standard' }, custom: true,
+    });
+    expect(matchSimFormula(directory, "F' U F", items)?.selected?.set).toBe('1lll');
+  });
   it('keeps the complete U+ and its displayed body on the same profile, including appended AUF', () => {
     for (const input of [source, body, source.replaceAll("'", '′')]) {
       const match = lookup(input)!;

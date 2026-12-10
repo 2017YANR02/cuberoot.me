@@ -67,7 +67,7 @@ function signature(items: readonly NxnPlayItem[]): Signature {
   return { moves, marks };
 }
 
-type Indexed = { variant: SimVariant; marks: Signature['marks'] };
+type Indexed = { variant: SimVariant; marks: Signature['marks']; referenceOnly?: boolean };
 type Buckets = Map<string, Indexed[]>;
 export interface SimFormulaIndex { originals: Buckets; aliases: Buckets; longest: number }
 
@@ -93,8 +93,8 @@ export function buildSimFormulaIndex(files: AlgFile[], aligned: AlgFile[] = []):
     if (!key) return;
     longest = Math.max(longest, moves.length);
     const bucket = map.get(key) ?? [];
-    if (variant.kind && bucket.some(row => row.variant.c === variant.c)) return;
-    if (!bucket.some(row => row.variant.ref === variant.ref)) bucket.push({ variant, marks });
+    const referenceOnly = !!variant.kind && bucket.some(row => row.variant.c === variant.c);
+    if (!bucket.some(row => row.variant.ref === variant.ref)) bucket.push({ variant, marks, referenceOnly });
     map.set(key, bucket);
   }
   for (const file of files) for (const c of file.cases) {
@@ -180,6 +180,10 @@ export function loadSimFormulaIndex(key: string): Promise<SimFormulaIndex> {
   return request;
 }
 
+export function isLastLayerLibrary(set: string) {
+  return set === 'oll' || set === 'pll';
+}
+
 export function matchSimFormula(index: SimFormulaIndex, text: string, items: readonly NxnPlayItem[], ref?: string) {
   const source = stripComments(text);
   if (!hasBalancedGrouping(source) || !items.length) return;
@@ -189,15 +193,21 @@ export function matchSimFormula(index: SimFormulaIndex, text: string, items: rea
   if (!moves.slice(limit).every(isAuf)) return;
   for (let n = limit; n > 0; n--) {
     const key = moves.slice(0, n).join(' ');
-    const original = index.originals.get(key) ?? [];
-    const alias = index.aliases.get(key) ?? [];
+    const visible = (row: Indexed) => !row.referenceOnly || row.variant.ref === ref;
+    const original = index.originals.get(key)?.filter(visible) ?? [];
+    const alias = index.aliases.get(key)?.filter(visible) ?? [];
     if (original.length || alias.length) {
       const matchesMarks = (row: Indexed) => [...marks].every(([step, cues]) =>
         (step >= n && n < moves.length) || cues.every(cue => row.marks.get(step)?.includes(cue)));
       const exact = original.filter(matchesMarks);
       const displayed = alias.filter(matchesMarks);
-      const custom = !exact.length && !displayed.length;
-      const pool = custom ? [...original, ...alias] : [...exact, ...displayed];
+      const markedPool = [...exact, ...displayed];
+      // A workbench reference may add its own cues to the published OLL or PLL.
+      // Another library can have exactly those marks on the same moves.
+      const reference = ref && isLastLayerLibrary(ref.split('/', 1)[0])
+        ? [...original, ...alias].find(row => row.variant.ref === ref) : undefined;
+      const custom = !markedPool.length || !!reference && !matchesMarks(reference);
+      const pool = !markedPool.length ? [...original, ...alias] : reference ? [reference, ...markedPool] : markedPool;
       const candidates = [...new Map(pool.map(row => [row.variant.ref, row.variant])).values()];
       const selected = candidates.find(v => v.ref === ref)
         ?? (exact.length === 1 ? exact[0].variant : candidates.length === 1 ? candidates[0] : undefined);

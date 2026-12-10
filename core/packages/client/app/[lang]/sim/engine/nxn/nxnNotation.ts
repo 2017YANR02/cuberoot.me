@@ -29,7 +29,7 @@ export class TwistAction {
   reverse: boolean;
   times: number;
   constructor(exp: string, reverse = false, times = 1) {
-    const values = exp.match(/([\*\#~;.#xyz]|[0123456789-]*[bsfdeulmr][w]*)('?)(\d*)('?)/i);
+    const values = exp.replace(/[′‘＇’]/g, "'").match(/([\*\#~;.#xyz]|[0123456789-]*[bsfdeulmr][w]*)('?)(\d*)('?)/i);
     if (values) {
       exp = values[1];
       reverse = reverse !== ((values[2] + values[4]).length == 1);
@@ -138,7 +138,7 @@ export class TwistNode {
 
   constructor(exp: string, reverse = false, times = 1) {
     this.children = [];
-    exp = exp.replace(/[‘＇’]/g, "'");
+    exp = exp.replace(/[′‘＇’]/g, "'");
     if (exp.match(/^([\*\#~;.#xyz]|[0123456789-]*[bsfdeulmr][w]*)$/gi)) {
       this.twist = new TwistAction(exp, reverse, times);
       return;
