@@ -2346,7 +2346,7 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
         }
       } finally { rig.dispose(); cube.dispose(); }
     });
-  it('keeps the fixed-layer thumb prepared on replay of the OLL 13 U′ to f′ handoff', async () => {
+  it('holds the down-grip support through U′ and seats the fixed thumb before OLL 13 f′ on replay', async () => {
     const cube = new Cube(3), rig = new HandsRig();
     try {
       const { x, y, z } = cube.table.groups;
@@ -2354,6 +2354,13 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
       rig.setEnabled(true);
       rig.warmFollowingPreview();
       await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(f => { if (f.event === 'frame') frame = f; });
+      rig.tick(0);
+      const right = frame.models.R;
+      const skin = new FingerSurfaceSampler(right);
+      const thumb = right.fingers.thumb;
+      const support = [right.group, thumb.root, thumb.mid, thumb.tip];
       const first = move(cube, "U'"), next = { ...move(cube, "f'"), step: 11 };
       for (let pass = 0; pass < 3; pass++) {
         cube.reset();
@@ -2363,16 +2370,31 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
         prepare(rig, first);
         rig.stageFollowing(first, next);
         expect(cube.twister.twist(new TwistAction("U'"), false, false, 60)).toBe(true);
-        let peak = 0;
+        // With the right hand down, all support joints hold through U′.
+        // The thumb can take the back layer once the upper layer has landed.
+        const held = support.map(bone => bone.matrixWorld.clone());
+        let supportFrames = 0;
         while (cube.busy) {
           cube.twister.advancePausedAnimation(1);
           rig.tick(1000 / 60, false, false);
-          const prep = rig.getNextFingerPreparation();
-          if (!prep?.progress) continue;
-          expect(prep).toMatchObject({ hand: 'R', finger: 'thumb', wideBrace: true, step: 11 });
-          peak = Math.max(peak, prep.progress);
+          if (!frame.active) continue;
+          support.forEach((bone, i) => expect(bone.matrixWorld.elements).toEqual(held[i].elements));
+          supportFrames++;
         }
-        expect(peak).toBeGreaterThan(.9);
+        expect(supportFrames).toBeGreaterThan(0);
+        prepare(rig, next);
+        expect(cube.twister.twist(new TwistAction("f'"), false, false, 60)).toBe(true);
+        let braced = false;
+        while (cube.busy) {
+          cube.twister.advancePausedAnimation(1);
+          rig.tick(1000 / 60, false, false);
+          if (!frame.active || braced) continue;
+          const fixed = readDiagnosticPieces(cube).filter(piece => piece.matrix.elements[14] < -32);
+          const contact = measureIndexContact(skin.samplePoints('thumb'), fixed);
+          expect(contact.contacts.length, 'thumb holds the fixed back layer').toBeGreaterThan(0);
+          braced = true;
+        }
+        expect(braced).toBe(true);
       }
     } finally { rig.dispose(); cube.dispose(); }
   });
