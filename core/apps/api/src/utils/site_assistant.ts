@@ -45,6 +45,7 @@ import { eventPracticeAnswer } from './site_assistant_practice.js';
 import { checkedFaceColourAnswer, cubeConceptFacts, asksForBeginnerSolve, beginnerLessonAnswer, pairColourMatch, pairFindingDrill, matchScrambledState, repeatedEdgeColour, repeatedCornerOrientation, lastPairExchange, cubieRepresentation, oddCubeCornerExchange, reductionDefinition, reductionParityGuide, clubDirectoryAnswer, clubDirectoryUrl, brandRosterAnswer } from './site_assistant_cubing_help.js';
 import { interpretPerformanceFollowUp, isPerformanceRequest, performanceAnswer } from './site_assistant_performance.js';
 import { bilingualCardTerm, displayedReply, quotedTableReply, transcribeRanking } from './site_assistant_quoted_table.js';
+import { practiceSeriesAnswer, practiceDialogueAnswer } from './site_assistant_practice_series.js';
 import { scoreSeriesAnswer, scheduleIntervalAnswer, teamNamesakeAnswer, originalListRow, entryFeeDifference, thresholdListAnswer, compareDailyRates, teamCompletionRates } from './site_assistant_score_series.js';
 import { exampleConversation, answerWorkedExample, exampleClarification, formulaFromWorksheet } from './site_assistant_worked_example.js';
 import { clarifyCompetitor, normalizeTimedThreshold, resumeCompetitorSelection, resumePublicIdentity, unresolvedRequest, withClarificationOptions } from './site_assistant_clarification.js';
@@ -492,7 +493,7 @@ export function requestedAssistantEvidence(question: string): 'pages'|'statistic
     .replace(/\bI (?:have )?(?:added|implemented|built) (?:in )?(?:a |my own )?feature\b/gi,'I implemented it');
   const toolOperation=featureContext.split(/[.!?;；\n]/).some(clause=>
     /\b(?:does|can|how (?:to use|does))\b[^.!?;；]{0,40}\b(?:this|the|your|site|online) tool\b|\b(?:this|the|your|site|online) tool\b[^.!?;；]{0,32}\b(?:supports?|defaults? to|can)\b/i.test(clause));
-  const featureBehavior=toolOperation || (/(?:计时器|计时(?!的?(?:练习|活动|步骤|子步骤|检查))|训练器|求解器|公式训练|本站|本网站|站内|网站功能|\btimer\b|\bfeature\b)/i.test(featureContext)
+  const featureBehavior=toolOperation || (/(?:计时器|计时(?!的?(?:练习|活动|步骤|子步骤|检查)|课(?:堂)?(?:训练|记录|成绩)?[（(]秒[）)])|训练器|求解器|公式训练|本站|本网站|站内|网站功能|\btimer\b|\bfeature\b)/i.test(featureContext)
     && /(?:是否|能否|可以|支持|有没有|默认|怎么用|如何使用|操作步骤|如何操作|\b(?:does|can|support|default|how to use|how does)\b)/i.test(pageQuestion))
     || (glossaryReference.test(question) && /怎么用|如何使用|操作步骤|功能|按钮|支持|\b(?:how to use|features?|buttons?|support)\b|\bhow does\b.*\bwork\b/i.test(featureQuestion));
   if(featureBehavior) return 'pages';
@@ -575,7 +576,15 @@ export async function answerSiteQuestion(
   const entryOnlyRequest=!hasImages && instructions.length===1 && /入口|链接|网址|\b(?:entry|link|url)\b/i.test(question.replace(/\b(?:new|menu|scrambler|catalog|translation|database|log) entr(?:y|ies)\b/gi,''))
     && !/怎么|如何|步骤|教程|说明|介绍|解释|讲解|总结|原理|区别|功能|多少|几(?:个|次|场|秒)|是谁|比较|分析|统计|计算|翻译|写|生成|\b(?:how|why|explain|compare|summarize|write|translate|calculate|steps|tutorial|instructions?|features?|results?|records?|count)\b/i.test(entryIntent);
   const evidenceQuestion=statisticsMetadataFollowUp(question,[...history].reverse().find(message=>message.role==='user')?.content ?? '');
-  const requestedEvidence = hasImages ? 'auto' : requestedAssistantEvidence(evidenceQuestion);
+  // A rule set by the visitor is a calculation parameter. Keep independent
+  // references to official rules, pages or evidence in the same question.
+  const sheet = priorContext?.queryScope?.kind;
+  const evidenceInput = sheet === 'practice-pair' || sheet === 'practice-target'
+    ? evidenceQuestion
+      .replace(/(?:按(?:照)?|沿用)(?:新|旧|原|(?:刚刚|刚才|之前|上(?:一)?轮)(?:确定|约定)?的?)(?:等号|含等号|边界取值|跳平|平局处理)(?:的)?规则/g, '沿用计算口径')
+      .replace(/按(?:照)?(?:新|旧|原|(?:刚刚|刚才|之前|上(?:一)?轮)(?:确定|约定)?的|正负号|符号|打平|平局)规则(?=再|重|作答|计算|报|算|给|[，。；！？]|$)/g,'沿用计算口径')
+    : evidenceQuestion;
+  const requestedEvidence = hasImages ? 'auto' : requestedAssistantEvidence(evidenceInput);
   const learning = personalLearningRequest(question);
   const reviewIntent = learning.review;
   const searchProtectedTerms=assistantSearchProtectedTerms([...history.map(message=>message.content),question,...references.map(reference=>reference.selectedText)],viewerWcaId);
@@ -804,7 +813,13 @@ export async function answerSiteQuestion(
       const comp=await clarifiedCompetition(question,timeContext.today,boundedScheduleRead,history).catch(()=>{signal.throwIfAborted();return undefined;});
       if(comp)return withContext(comp);
     }
+    if(lang==='zh' && requestedEvidence==='auto' && !presentation.sentences){
+      const dialogue=practiceDialogueAnswer(question,priorContext?.queryScope,history);
+      if(dialogue)return rememberQueryScope(withContext({answer:dialogue.answer,sources:[]}),dialogue.scope);
+    }
     if(lang==='zh' && !history.length && requestedEvidence==='auto' && !presentation.sentences){
+      const trainingResult=practiceSeriesAnswer(question);
+      if(trainingResult!==undefined)return withContext({answer:trainingResult,sources:[]});
       const plan=timedCrossPlan(question);
       if(plan)return withContext({answer:plan,sources:[]});
     }

@@ -26,6 +26,8 @@ const wcaIdSchema=z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/);
 const watchIds = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).max(160);
 const sheetTime=z.number().int().positive().max(999999);
 const sheetReading=z.object({regular:z.tuple([sheetTime,sheetTime]),oh:z.tuple([sheetTime,sheetTime])}).strict();
+const practiceTime = z.number().int().positive().max(9_999_999);
+const practiceAthlete = z.object({name:z.string().min(1).max(20),times:z.array(practiceTime).min(1).max(500)}).strict();
 const queryScopeSchema=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('formula'), alg:z.string().min(1).max(600), originalAlg:z.string().min(1).max(600).optional(),
     lastMeasurePair:z.array(z.enum(['moved','cycles','period'])).length(2).optional(),
@@ -42,6 +44,12 @@ const queryScopeSchema=z.discriminatedUnion('kind',[
     metric:z.enum(['single','average']).optional()}).strict(),
   z.object({kind:z.literal('results-sheet'), sheets:z.array(sheetReading).min(1).max(2), selected:z.number().int().min(0).max(1).optional(), event:z.enum(['regular','oh'])}).strict(),
   z.object({kind:z.literal('ruling'), unit:z.enum(['seconds','degrees']), value:z.number().nonnegative().max(120)}).strict(),
+  z.object({kind:z.literal('practice-pair'),rows:z.tuple([practiceAthlete,practiceAthlete]),
+    minuend:z.string().max(20),racer:z.string().max(20),metric:z.enum(['net','wins']),skipTies:z.boolean(),plus:z.boolean()}).strict(),
+  z.object({kind:z.literal('practice-target'),times:z.array(practiceTime.nullable()).min(1).max(500),
+    limit:practiceTime,inclusive:z.boolean(),width:z.number().int().min(1).max(500),
+    compactRanges:z.boolean().optional(),metric:z.enum(['both','windows','ranges','groups','range-windows','segment-windows']),
+    combinedMetric:z.enum(['both','range-windows','segment-windows']).optional()}).strict(),
   z.object({kind:z.literal('training-menu'), entries:z.array(z.object({
     menuNumber:z.number().int().nonnegative(),paths:z.array(z.string().startsWith('/').max(160)).min(1).max(12),
   }).strict()).min(1).max(16)}).strict(),
