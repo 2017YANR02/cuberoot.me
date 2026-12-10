@@ -26,6 +26,7 @@ import type { ProsemirrorBinding } from 'y-prosemirror';
 import { CollaborativeComments } from '@/components/collaboration/CollaborativeComments';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
+import { Spinner } from '@/components/Spinner/Spinner';
 import { UserContactLink } from '@/components/UserIdLabel';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { togglePageFullscreen } from '@/lib/page-fullscreen';
@@ -39,12 +40,23 @@ import {
 } from '@/lib/document-collaboration';
 import type { DocumentDetails } from '@/lib/document-api';
 import { exportDocumentDocx, exportDocumentPdf } from '@/lib/document-export';
+import {
+  DocumentImageDialog,
+  extractPastedImageFiles,
+  formatDocumentImageError,
+  uploadDocumentImages,
+  type InsertedImage,
+} from './DocumentImageDialog';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 
 export type DocumentEditorSession = { ydoc: Y.Doc; provider: HocuspocusProvider };
 type SideTab = 'comments' | 'suggestions' | 'activity';
 type MenuName = 'file' | 'edit' | 'view' | 'insert' | 'format' | 'tools' | 'help';
+
+function isImageNodeSelection(selection: Editor['state']['selection']): boolean {
+  return 'node' in selection && (selection as { node?: { type?: { name?: string } } }).node?.type?.name === 'image';
+}
 
 function mappingFor(editor: Editor): ProsemirrorBinding['mapping'] | null {
   const syncPlugin = editor.state.plugins.find((plugin) => (plugin as { key?: string }).key?.startsWith('y-sync$'));
@@ -109,9 +121,15 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
   const [widePage, setWidePage] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [imageDialogOpen, setImageDialogOpen] = useState(false);
+  const [pasteUploadingCount, setPasteUploadingCount] = useState(0);
   const [exporting, setExporting] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const editTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const pasteImageHandlerRef = useRef<(event: ClipboardEvent) => boolean>(() => false);
+  const clickImageHandlerRef = useRef<(nodeName: string, nodePos: number) => boolean>(() => false);
+  const keyDownImageHandlerRef = useRef<(event: KeyboardEvent) => boolean>(() => false);
 
   usePanelClamp(Boolean(openMenu), menuRef);
   usePopoverDismiss(Boolean(openMenu), () => setOpenMenu(null), menuRef);
@@ -129,6 +147,21 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
     editable: canEditContent,
+    editorProps: {
+      handlePaste: (_view, event) => pasteImageHandlerRef.current(event),
+      handleClickOn: (_view, _pos, node, nodePos) => clickImageHandlerRef.current(node.type.name, nodePos),
+      handleKeyDown: (_view, event) => keyDownImageHandlerRef.current(event),
+      handleDOMEvents: {
+        mousedown: (view, event) => {
+          if (!(event.target instanceof HTMLImageElement) || !view.editable) return false;
+          const pos = view.posAtDOM(event.target, 0);
+          if (pos >= 0 && view.state.doc.nodeAt(pos)?.type.name === 'image') {
+            clickImageHandlerRef.current('image', pos);
+          }
+          return false;
+        },
+      },
+    },
     extensions: [
       StarterKit.configure({ undoRedo: false, link: { openOnClick: false, autolink: true } }),
       Highlight, Image.configure({ allowBase64: false }),
@@ -140,7 +173,14 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
     ],
   }, [session, canEditContent, authorName]);
 
-  useEffect(() => { editor?.setEditable(canEditContent && mode === 'edit'); }, [editor, mode, canEditContent]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => {
+    editor?.setEditable(canEditContent && mode === 'edit');
+    if (!(canEditContent && mode === 'edit')) setImageDialogOpen(false);
+  }, [editor, mode, canEditContent]);
   useEffect(() => {
     const refreshComments = () => setComments(sortByCreatedAt(mapValues(commentMap)));
     const refreshSuggestions = () => setSuggestions(sortByCreatedAt(mapValues(suggestionMap)));
@@ -200,9 +240,59 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
     if (href.trim()) editor.chain().focus().extendMarkRange('link').setLink({ href: href.trim() }).run();
     else editor.chain().focus().extendMarkRange('link').unsetLink().run();
   };
-  const insertImage = () => {
-    const src = window.prompt(tr({ zh: '输入图片地址', en: 'Enter image URL' }), 'https://');
-    if (src?.trim()) editor.chain().focus().setImage({ src: src.trim() }).run();
+  const openImageDialog = () => {
+    if (!canEdit) return;
+    setImageDialogOpen(true);
+  };
+  const insertImages = (images: InsertedImage[]) => {
+    if (!canEdit || !images.length || editor.isDestroyed) return;
+    editor.chain().focus().insertContent(
+      images.map(({ src, alt }) => ({ type: 'image', attrs: alt ? { src, alt } : { src } })),
+    ).run();
+  };
+  clickImageHandlerRef.current = (nodeName: string, nodePos: number) => {
+    if (!canEdit || nodeName !== 'image' || editor.isDestroyed) return false;
+    editor.chain().focus().setNodeSelection(nodePos).run();
+    return true;
+  };
+  keyDownImageHandlerRef.current = (event: KeyboardEvent) => {
+    if (
+      !canEdit
+      || editor.isDestroyed
+      || event.isComposing
+      || event.metaKey || event.ctrlKey || event.altKey
+      || (event.key !== 'Backspace' && event.key !== 'Delete')
+    ) return false;
+    if (!isImageNodeSelection(editor.state.selection)) return false;
+    event.preventDefault();
+    editor.chain().focus().deleteSelection().run();
+    return true;
+  };
+  pasteImageHandlerRef.current = (event: ClipboardEvent) => {
+    if (!canEdit || imageDialogOpen) return false;
+    const files = extractPastedImageFiles(event.clipboardData);
+    if (!files.length) return false;
+    event.preventDefault();
+    if (!user) {
+      onError(tr({ zh: '登录后才能粘贴上传本地图片。', en: 'Sign in to paste and upload local images.' }));
+      return true;
+    }
+    onError('');
+    setPasteUploadingCount((count) => count + 1);
+    void uploadDocumentImages(files, { isCancelled: () => !mountedRef.current })
+      .then((uploaded) => {
+        if (!mountedRef.current || !uploaded.length || editor.isDestroyed || !editor.isEditable) return;
+        editor.chain().focus().insertContent(
+          uploaded.map(({ src, alt }) => ({ type: 'image', attrs: alt ? { src, alt } : { src } })),
+        ).run();
+      })
+      .catch((cause) => {
+        if (mountedRef.current) onError(formatDocumentImageError(cause));
+      })
+      .finally(() => {
+        if (mountedRef.current) setPasteUploadingCount((count) => Math.max(0, count - 1));
+      });
+    return true;
   };
   const findNext = () => {
     const ranges = editorRanges(editor, searchText);
@@ -252,7 +342,7 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
     file: <><AppLink href="/docs" prefetch={false} className="doc-menu-item"><span><T zh="打开文档列表" en="Open document list" /></span></AppLink><MenuItem onSelect={closeThen(onShare)}><T zh="共享" en="Share" /></MenuItem><div className="doc-menu-separator" /><MenuItem disabled={exporting || !canExport} onSelect={closeThen(() => void download('docx'))}><T zh="下载 Word 文档" en="Download Word document" /></MenuItem><MenuItem disabled={exporting || !canExport} onSelect={closeThen(() => void download('pdf'))}><T zh="下载 PDF" en="Download PDF" /></MenuItem><MenuItem disabled={!canExport} shortcut="Ctrl+P" onSelect={closeThen(() => window.print())}><T zh="打印" en="Print" /></MenuItem></>,
     edit: <><MenuItem shortcut="Ctrl+Z" disabled={!canEdit || !editor.can().undo()} onSelect={closeThen(() => editor.chain().focus().undo().run())}><T zh="撤销" en="Undo" /></MenuItem><MenuItem shortcut="Ctrl+Y" disabled={!canEdit || !editor.can().redo()} onSelect={closeThen(() => editor.chain().focus().redo().run())}><T zh="重做" en="Redo" /></MenuItem><div className="doc-menu-separator" /><MenuItem shortcut="Ctrl+X" disabled={!canEdit} onSelect={closeThen(() => document.execCommand('cut'))}><T zh="剪切" en="Cut" /></MenuItem><MenuItem disabled={!canExport} shortcut="Ctrl+C" onSelect={closeThen(() => document.execCommand('copy'))}><T zh="复制" en="Copy" /></MenuItem><MenuItem shortcut="Ctrl+A" onSelect={closeThen(() => editor.chain().focus().selectAll().run())}><T zh="全选" en="Select all" /></MenuItem><MenuItem shortcut="Ctrl+H" onSelect={closeThen(() => setSearchOpen(true))}><T zh="查找和替换" en="Find and replace" /></MenuItem></>,
     view: <><MenuItem disabled={!canEditContent} onSelect={closeThen(() => setMode('edit'))}>{mode === 'edit' && <Check size={14} />}<T zh="编辑模式" en="Editing mode" /></MenuItem><MenuItem disabled={readOnly} onSelect={closeThen(() => { setMode('suggest'); openSide('suggestions'); })}>{mode === 'suggest' && <Check size={14} />}<T zh="建议模式" en="Suggesting mode" /></MenuItem><MenuItem onSelect={closeThen(() => setMode('view'))}>{mode === 'view' && <Check size={14} />}<T zh="查看模式" en="Viewing mode" /></MenuItem><div className="doc-menu-separator" /><MenuItem onSelect={closeThen(() => openSide('comments'))}><T zh="批注" en="Comments" /></MenuItem><MenuItem onSelect={closeThen(() => openSide('activity'))}><T zh="修改记录" en="Activity" /></MenuItem><MenuItem onSelect={closeThen(() => setWidePage((value) => !value))}>{widePage && <Check size={14} />}<T zh="宽页面" en="Wide page" /></MenuItem><MenuItem onSelect={closeThen(() => void togglePageFullscreen(document.querySelector<HTMLElement>('.doc-workspace'), onError))}><T zh="全屏" en="Full screen" /></MenuItem></>,
-    insert: <><MenuItem disabled={!canEdit} onSelect={closeThen(setLink)}><T zh="链接" en="Link" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(insertImage)}><T zh="图片" en="Image" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><T zh="3×3 表格" en="3×3 table" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().setHorizontalRule().run())}><T zh="分隔线" en="Horizontal line" /></MenuItem><MenuItem disabled={readOnly} shortcut="Ctrl+Alt+M" onSelect={closeThen(() => openSide('comments'))}><T zh="批注" en="Comment" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().toggleTaskList().run())}><T zh="任务清单" en="Checklist" /></MenuItem></>,
+    insert: <><MenuItem disabled={!canEdit} onSelect={closeThen(setLink)}><T zh="链接" en="Link" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(openImageDialog)}><T zh="图片" en="Image" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><T zh="3×3 表格" en="3×3 table" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().setHorizontalRule().run())}><T zh="分隔线" en="Horizontal line" /></MenuItem><MenuItem disabled={readOnly} shortcut="Ctrl+Alt+M" onSelect={closeThen(() => openSide('comments'))}><T zh="批注" en="Comment" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().toggleTaskList().run())}><T zh="任务清单" en="Checklist" /></MenuItem></>,
     format: <><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().setParagraph().run())}><T zh="普通文本" en="Normal text" /></MenuItem>{([1, 2, 3] as const).map((level) => <MenuItem key={level} disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().toggleHeading({ level }).run())}>{tr({ zh: `标题 ${level}`, en: `Heading ${level}` })}</MenuItem>)}<div className="doc-menu-separator" /><MenuItem disabled={!canEdit} shortcut="Ctrl+B" onSelect={closeThen(() => editor.chain().focus().toggleBold().run())}><T zh="粗体" en="Bold" /></MenuItem><MenuItem disabled={!canEdit} shortcut="Ctrl+I" onSelect={closeThen(() => editor.chain().focus().toggleItalic().run())}><T zh="斜体" en="Italic" /></MenuItem><MenuItem disabled={!canEdit} shortcut="Ctrl+U" onSelect={closeThen(() => editor.chain().focus().toggleUnderline().run())}><T zh="下划线" en="Underline" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().toggleStrike().run())}><T zh="删除线" en="Strikethrough" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().toggleSubscript().run())}><T zh="下标" en="Subscript" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().toggleSuperscript().run())}><T zh="上标" en="Superscript" /></MenuItem><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().toggleHighlight().run())}><T zh="高亮" en="Highlight" /></MenuItem><div className="doc-menu-separator" /><MenuItem disabled={!canEdit} onSelect={closeThen(() => editor.chain().focus().unsetAllMarks().clearNodes().run())}><T zh="清除格式" en="Clear formatting" /></MenuItem></>,
     tools: <><MenuItem shortcut="Ctrl+Shift+C" onSelect={closeThen(() => setStatsOpen(true))}><T zh="字数统计" en="Word count" /></MenuItem><MenuItem disabled={readOnly} onSelect={closeThen(() => { setMode('suggest'); openSide('suggestions'); })}><T zh="提出修改建议" en="Propose a change" /></MenuItem><MenuItem disabled={!user} onSelect={closeThen(() => void onSubscriptionChange(!subscribed))}>{subscribed ? <T zh="取消关注修改" en="Stop following changes" /> : <T zh="关注修改" en="Follow changes" />}</MenuItem></>,
     help: <><MenuItem shortcut="Ctrl+/" onSelect={closeThen(() => setShortcutsOpen(true))}><T zh="键盘快捷键" en="Keyboard shortcuts" /></MenuItem><AppLink href="/docs" prefetch={false} className="doc-menu-item"><span><T zh="文档帮助" en="Documents help" /></span></AppLink></>,
@@ -268,10 +358,11 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
     </div>
     <DocumentFormattingToolbar editor={editor} canEdit={canEdit} zoom={zoom} onZoomChange={setZoom}
       leading={<Tool disabled={!canExport} label={tr({ zh: '打印', en: 'Print' })} onClick={() => window.print()}><Printer size={17} /></Tool>}
-      insert={<><Tool label={tr({ zh: '链接', en: 'Link' })} disabled={!canEdit} active={editor.isActive('link')} onClick={setLink}><Link2 size={17} /></Tool><Tool label={tr({ zh: '批注', en: 'Comment' })} disabled={readOnly} onClick={() => openSide('comments')}><MessageSquarePlus size={17} /></Tool><Tool label={tr({ zh: '图片', en: 'Image' })} disabled={!canEdit} onClick={insertImage}><ImageIcon size={17} /></Tool><Tool label={tr({ zh: '表格', en: 'Table' })} disabled={!canEdit} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 size={17} /></Tool></>}
+      insert={<><Tool label={tr({ zh: '链接', en: 'Link' })} disabled={!canEdit} active={editor.isActive('link')} onClick={setLink}><Link2 size={17} /></Tool><Tool label={tr({ zh: '批注', en: 'Comment' })} disabled={readOnly} onClick={() => openSide('comments')}><MessageSquarePlus size={17} /></Tool><Tool label={tr({ zh: '图片', en: 'Image' })} disabled={!canEdit} onClick={openImageDialog}><ImageIcon size={17} /></Tool><Tool label={tr({ zh: '表格', en: 'Table' })} disabled={!canEdit} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 size={17} /></Tool></>}
       extraList={<Tool label={tr({ zh: '任务清单', en: 'Checklist' })} disabled={!canEdit} active={editor.isActive('taskList')} onClick={() => editor.chain().focus().toggleTaskList().run()}><CheckSquare size={17} /></Tool>}
       trailing={<><Tool label={tr({ zh: '查找和替换', en: 'Find and replace' })} active={searchOpen} onClick={() => setSearchOpen((value) => !value)}><Search size={17} /></Tool><Tool label={tr({ zh: '协作侧栏', en: 'Collaboration sidebar' })} active={sideOpen} onClick={() => setSideOpen((value) => !value)}><PanelRight size={17} /></Tool></>} />
     {searchOpen && <div className="doc-searchbar"><Search size={16} />{/* allow-manual-search: Typing finds the first match; Enter advances to the next match. */}<SearchInput inputClassName="doc-search-input" value={searchText} onChange={setSearchText} onKeyDown={(event) => { if (event.key === 'Enter') findNext(); }} placeholder={tr({ zh: '查找', en: 'Find' })} autoFocus /><input autoComplete="off" className="doc-search-input" value={replaceText} onChange={(event) => setReplaceText(event.target.value)} placeholder={tr({ zh: '替换为', en: 'Replace with' })} /><button className="doc-search-action" type="button" onClick={findNext}><T zh="下一个" en="Next" /></button><button className="doc-search-action" type="button" disabled={!canEdit} onClick={replaceCurrent}><T zh="替换" en="Replace" /></button><button className="doc-search-action" type="button" disabled={!canEdit} onClick={replaceAll}><T zh="全部替换" en="Replace all" /></button><ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭查找', en: 'Close find' })} onClick={() => setSearchOpen(false)} /></div>}
+    {pasteUploadingCount > 0 && <p className="doc-mode-notice" role="status"><Spinner size={15} /><T zh="正在上传粘贴的图片…" en="Uploading pasted image…" /></p>}
     {mode === 'suggest' && !readOnly && <p className="doc-mode-notice"><MessageSquare size={16} /><T zh="建议模式不会直接改正文。选择文字或放置光标后，在建议侧栏提交替换内容。" en="Suggesting mode does not edit directly. Select text or place the cursor, then submit a replacement in the sidebar." /></p>}
     <DocumentCanvas editor={editor} zoom={zoom} wide={widePage}>{sideOpen && <aside className="doc-sidebar">
       <div className="doc-side-head"><LiquidGlassChips ariaLabel={tr({ zh: '侧栏视图', en: 'Sidebar view' })} items={[
@@ -286,6 +377,7 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
       {sideTab === 'suggestions' && <div className="doc-side-content"><h2><T zh="修改建议" en="Suggestions" /></h2>{!readOnly && <div className="doc-side-composer"><p className="doc-composer-hint"><T zh="选择文字可建议替换；只放置光标可建议插入。" en="Select text to suggest a replacement, or place the cursor to suggest an insertion." /></p>{selectedText() && <blockquote>{selectedText().slice(0, 160)}</blockquote>}<textarea autoComplete="off" className="doc-comment-input" value={replacement} onChange={(event) => setReplacement(event.target.value)} placeholder={tr({ zh: '建议的新内容；留空可建议删除所选文字', en: 'Suggested replacement; leave empty to suggest deleting the selection' })} /><button className="doc-comment-submit" type="button" disabled={!replacement.trim() && editor.state.selection.empty} onClick={addSuggestion}><T zh="提交建议" en="Submit suggestion" /></button></div>}{!openSuggestions.length && <p className="doc-side-empty"><T zh="没有待处理的建议。" en="No open suggestions." /></p>}{openSuggestions.map((item) => <article className="doc-suggestion" key={item.id}><UserContactLink userId={item.authorUserId}><strong>{item.authorName}</strong></UserContactLink><time>{stamp(item.createdAt, lang)}</time>{item.beforeText && <p className="doc-suggestion-before">− {item.beforeText}</p>}{item.replacement && <p className="doc-suggestion-after">+ {item.replacement}</p>}{canEditContent && <div className="doc-suggestion-actions"><button className="doc-suggestion-action" type="button" onClick={() => decideSuggestion(item, false)}><T zh="拒绝" en="Reject" /></button><button className="doc-suggestion-action" type="button" onClick={() => decideSuggestion(item, true)}><T zh="接受" en="Accept" /></button></div>}</article>)}</div>}
       {sideTab === 'activity' && <div className="doc-side-content"><h2><T zh="修改记录" en="Activity" /></h2>{!activities.length && <p className="doc-side-empty"><T zh="还没有协作记录。" en="No collaboration activity yet." /></p>}<ol className="doc-activity-list">{activities.slice(0, 100).map((item) => <li key={item.id}><span /><div><UserContactLink userId={item.authorUserId}><strong>{item.authorName}</strong></UserContactLink><p>{item.summary}</p><time>{stamp(item.createdAt, lang)}</time></div></li>)}</ol></div>}
     </aside>}</DocumentCanvas>
+    {imageDialogOpen && canEdit && <DocumentImageDialog canUpload={Boolean(user)} onInsert={insertImages} onClose={() => setImageDialogOpen(false)} />}
     {statsOpen && <div className="doc-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setStatsOpen(false); }}><section className="doc-dialog" data-site-surface="dialog" role="dialog" aria-modal="true"><ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭', en: 'Close' })} onClick={() => setStatsOpen(false)} /><h2><T zh="字数统计" en="Word count" /></h2><dl><div><dt><T zh="字词" en="Words" /></dt><dd>{countDocumentText(editor.getText()).words}</dd></div><div><dt><T zh="字符" en="Characters" /></dt><dd>{countDocumentText(editor.getText()).characters}</dd></div></dl></section></div>}
     {shortcutsOpen && <div className="doc-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShortcutsOpen(false); }}><section className="doc-dialog" data-site-surface="dialog" role="dialog" aria-modal="true"><ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭', en: 'Close' })} onClick={() => setShortcutsOpen(false)} /><h2><T zh="键盘快捷键" en="Keyboard shortcuts" /></h2><dl><div><dt><T zh="查找和替换" en="Find and replace" /></dt><dd>Ctrl+H</dd></div><div><dt><T zh="添加批注" en="Add comment" /></dt><dd>Ctrl+Alt+M</dd></div><div><dt><T zh="字数统计" en="Word count" /></dt><dd>Ctrl+Shift+C</dd></div></dl></section></div>}
   </>;

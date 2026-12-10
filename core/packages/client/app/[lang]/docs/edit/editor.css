@@ -103,7 +103,13 @@
 .doc-editor .tiptap a { color: var(--primary); text-decoration: underline; }
 .doc-editor .tiptap mark { background: color-mix(in srgb, var(--signal-warning) 38%, transparent); color: inherit; }
 .doc-editor .tiptap blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--border-strong); color: var(--muted-foreground); }
-.doc-editor .tiptap img { display: block; max-width: 100%; height: auto; margin: 1em auto; }
+.doc-editor .tiptap img { display: block; max-width: 100%; height: auto; margin: 1em auto; cursor: pointer; }
+.doc-editor .tiptap[contenteditable="false"] img { cursor: default; }
+.doc-editor .tiptap.ProseMirror-focused img.ProseMirror-selectednode {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: calc(var(--radius) - 6px);
+}
 .doc-editor .tiptap table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .doc-editor .tiptap td, .doc-editor .tiptap th { min-width: 45px; padding: 6px 8px; border: 1px solid var(--border-default); vertical-align: top; }
 .doc-editor .tiptap th { background: var(--muted); }
@@ -155,6 +161,38 @@
 .doc-dialog dl { margin: 0; }
 .doc-dialog dl > div { display: flex; gap: 18px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border-default); }
 .doc-dialog dd { margin-left: auto; }
+.doc-image-dialog { width: min(440px, 100%); }
+.doc-image-tabs { margin-bottom: 18px; }
+.doc-image-upload-pane { display: flex; flex-direction: column; }
+.doc-image-dropzone {
+  appearance: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 148px; padding: 24px 16px; border: 1.5px dashed var(--border-strong);
+  border-radius: calc(var(--radius) - 2px); background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  color: var(--foreground); font: inherit; text-align: center; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease;
+}
+.doc-image-dropzone:hover:not(:disabled),
+.doc-image-dropzone.is-drag-over {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.doc-image-dropzone:disabled { opacity: .65; cursor: default; }
+.doc-image-dropzone-title { font-size: .92rem; font-weight: 500; }
+.doc-image-dropzone-hint { color: var(--muted-foreground); font-size: .78rem; }
+.doc-image-note { margin: 0; color: var(--muted-foreground); font-size: .88rem; line-height: 1.6; }
+.doc-image-url-form { display: flex; flex-direction: column; gap: 16px; }
+.doc-image-url-input {
+  width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--input);
+  border-radius: calc(var(--radius) - 4px); background: transparent; color: var(--foreground); font: inherit;
+}
+.doc-image-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.doc-image-cancel, .doc-image-submit {
+  appearance: none; min-height: 36px; padding: 0 16px; border: 0; border-radius: calc(var(--radius) - 4px);
+  font: inherit; cursor: pointer;
+}
+.doc-image-cancel { background: var(--muted); color: var(--foreground); }
+.doc-image-submit { background: var(--primary); color: var(--primary-foreground); }
+.doc-image-submit:disabled { opacity: .45; cursor: default; }
+.doc-image-error { margin: 12px 0 0; color: var(--destructive); font-size: .84rem; line-height: 1.45; }
 .doc-editor-loading, .doc-auth-needed, .doc-page-error { width: min(820px, calc(100% - 24px)); margin: 40px auto; }
 .doc-page-error, .doc-workspace > .docs-error { color: var(--destructive); }
 

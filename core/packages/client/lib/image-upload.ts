@@ -1,5 +1,5 @@
 import { sessionFetch } from '@/lib/session-fetch';
-import { apiUrl } from './api-base';
+import { apiUrl, publicApiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
 
 export interface UploadedImage {
@@ -53,9 +53,16 @@ export async function prepareImageUpload(file: File, maxDimension = 1920): Promi
 }
 
 export async function uploadImageBlob(dataB64: string, mime: string, purpose?: 'gallery'): Promise<UploadedImage> {
-  return handleApi<UploadedImage>(await sessionFetch(apiUrl(purpose === 'gallery' ? '/v1/article/img/gallery' : '/v1/article/img'), {
+  const uploaded = await handleApi<UploadedImage>(await sessionFetch(apiUrl(purpose === 'gallery' ? '/v1/article/img/gallery' : '/v1/article/img'), {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({ dataB64, mime, ...(purpose ? { purpose } : {}) }),
   }));
+  // Next.js dev rewrites forward X-Forwarded-Host: localhost:3000 to the HTTPS API,
+  // causing apiOrigin() to return https://localhost:3000/v1/article/img/:id (invalid SSL
+  // locally and broken if saved into shared content). Always build the public API URL.
+  if (Number.isFinite(uploaded.id)) {
+    return { ...uploaded, url: publicApiUrl(`/v1/article/img/${uploaded.id}`) };
+  }
+  return uploaded;
 }
