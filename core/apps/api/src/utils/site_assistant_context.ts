@@ -26,6 +26,8 @@ const wcaIdSchema=z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/);
 const watchIds = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).max(160);
 const sheetTime=z.number().int().positive().max(999999);
 const sheetReading=z.object({regular:z.tuple([sheetTime,sheetTime]),oh:z.tuple([sheetTime,sheetTime])}).strict();
+const practiceTime = z.number().int().positive().max(9_999_999);
+const practiceAthlete = z.object({name:z.string().min(1).max(20),times:z.array(practiceTime).min(1).max(500)}).strict();
 const queryScopeSchema=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('formula'), alg:z.string().min(1).max(600), originalAlg:z.string().min(1).max(600).optional(),
     lastMeasurePair:z.array(z.enum(['moved','cycles','period'])).length(2).optional(),
@@ -42,6 +44,12 @@ const queryScopeSchema=z.discriminatedUnion('kind',[
     metric:z.enum(['single','average']).optional()}).strict(),
   z.object({kind:z.literal('results-sheet'), sheets:z.array(sheetReading).min(1).max(2), selected:z.number().int().min(0).max(1).optional(), event:z.enum(['regular','oh'])}).strict(),
   z.object({kind:z.literal('ruling'), unit:z.enum(['seconds','degrees']), value:z.number().nonnegative().max(120)}).strict(),
+  z.object({kind:z.literal('practice-pair'),rows:z.tuple([practiceAthlete,practiceAthlete]),
+    minuend:z.string().max(20),racer:z.string().max(20),metric:z.enum(['net','wins']),skipTies:z.boolean(),plus:z.boolean()}).strict(),
+  z.object({kind:z.literal('practice-target'),times:z.array(practiceTime.nullable()).min(1).max(500),
+    limit:practiceTime,inclusive:z.boolean(),width:z.number().int().min(1).max(500),
+    compactRanges:z.boolean().optional(),metric:z.enum(['both','windows','ranges','groups','range-windows','segment-windows']),
+    combinedMetric:z.enum(['both','range-windows','segment-windows']).optional()}).strict(),
   z.object({kind:z.literal('training-menu'), entries:z.array(z.object({
     menuNumber:z.number().int().nonnegative(),paths:z.array(z.string().startsWith('/').max(160)).min(1).max(12),
   }).strict()).min(1).max(16)}).strict(),
@@ -269,10 +277,17 @@ function assistantRankedPersonId(context: AssistantContext | undefined, ordinal:
   }
 }
 
+// A request to refresh the same query keeps its period and filters. A question
+// about who holds a position *now* uses the current ranking below.
+export function assistantRequestsRefresh(question: string) {
+  return /^(?:那?现在呢|最新的?呢|(?:按|用)?(?:同样|原来|刚才|相同)的?(?:条件|口径).{0,5}(?:刷新|再查|重查)(?:一下|一次)?|刷新(?:刚才的?|原来的?)?(?:排名|榜单|表格|词条|资料)|refresh(?: the)? (?:same query|table|ranking|entry|document)|what about now)[？?。.!！\s]*$/i.test(question.trim());
+}
+
 /** Resolve narrow contextual follow-ups only from server-retained ranking rows. */
 export function assistantContextFollowUpCall(question: string, history: AssistantMessage[], context?: AssistantContext): Extract<AssistantToolCall, { tool: 'person' | 'rankings' }> | undefined {
   const ranking = assistantRankObservation(context);
   if (!ranking || ranking.call.tool !== 'rankings') return;
+  if (assistantRequestsRefresh(question) && context?.observations.at(-1) === ranking) return { ...ranking.call };
   const fresh = /现在|当前|目前|最新|\b(?:now|current|currently|latest|today)\b/i.test(question);
   if (fresh) {
     const ordinal = assistantRankOrdinal(question);

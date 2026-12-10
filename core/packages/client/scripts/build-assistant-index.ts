@@ -1,23 +1,10 @@
-import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readdir, readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { parseHTML } from 'linkedom';
-import { SITE_DIRECTORY_GROUPS } from '@cuberoot/shared/site-directory';
-import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH } from '@cuberoot/shared/wca-events';
-import { EVENT_ID } from '../lib/solver-routes';
-import { CSTIMER_EVENTS } from '../lib/cstimer-scramble';
-import { EVENT_NAME_TO_ID } from '../lib/event-constants';
-import { PAGE_META } from '../lib/page-meta';
-import { PLATFORM_ROUTES } from '../lib/platform-routes';
+import { metadataDestinations, platformDestinations, solverDestinations } from '../lib/assistant-destinations';
+export { metadataDestinations, platformDestinations, solverDestinations } from '../lib/assistant-destinations';
 import { TIMER_TRAINING_HELP } from '../lib/timer-training-help';
-const restricted=SITE_DIRECTORY_GROUPS.flatMap(g=>g.entries.filter(e=>('adminOnly' in e && e.adminOnly)||('lockedForNonAdmin' in e && e.lockedForNonAdmin)).map(e=>e.href));
-
-
-function isPublicRoute(route: string) {
-  if (!/^\/(en|zh)\//.test(route) || /\/(?:_|admin|platform|org|learn|courses|tutorial-legacy|account|settings)(?:\/|$)/.test(route)
-    || /^\/(en|zh)\/(auth|login|register)(?:\/|$)/.test(route)) return false;
-  const href=route.replace(/^\/(en|zh)/,'');
-  return !restricted.some(p=>href===p || href.startsWith(p+'/'));
-}
+import { isPublicRoute } from '../lib/assistant-public-route';
 
 export function indexPublicHtml(route: string, html: string) {
   if (!isPublicRoute(route)) return null;
@@ -100,31 +87,6 @@ export function discoverNavigationLinks(route: string, html: string) {
     } catch { /* Invalid or non-HTTP link. */ }
   }
   return destinations;
-}
-
-/** Labels only, never private HTML. SEO noindex does not hide a tool from site navigation. */
-export function metadataDestinations(routes: readonly string[]) {
-  return routes.flatMap(route=>{
-    const meta=PAGE_META[route];
-    if(!meta || /(?:^|\/)(?:_|\[)[^/]*|[?#\\]/.test(route) || route.startsWith('tutorial-legacy')) return [];
-    const access=/(?:^|\/)admin(?:\/|$)/.test(route)?'admin':/^(account|settings|org|learn)(?:\/|$)/.test(route)?'account':'public';
-    return (['en','zh'] as const).map(lang=>({lang,href:`/${route}`,title:meta.title[lang],description:meta.description?.[lang] ?? '',access}));
-  });
-}
-
-/** Platform uses a catch-all page; concrete entry routes come from its own registry. */
-export function platformDestinations() {
-  return PLATFORM_ROUTES.filter(route=>!route.pattern.includes(':') && !route.canonicalHref).flatMap(route=>
-    (['en','zh'] as const).map(lang=>({lang,href:`/platform${route.pattern?'/'+route.pattern:''}`,title:route.title[lang],description:route.description?.[lang] ?? '',access:route.access})));
-}
-
-/** The project picker is closed during SSR, so index its canonical routing data too. */
-export function solverDestinations() {
-  return Object.values(EVENT_ID).flatMap(event=>{
-    const puzzle=CSTIMER_EVENTS.find(p=>p.id===event);
-    const english=Object.entries(EVENT_NAME_TO_ID).find(([,id])=>id===event)?.[0] ?? EVENT_DISPLAY_EN[event];
-    return (['en','zh'] as const).map(lang=>({lang,href:`/scramble/solver?event=${event}`,title:`${puzzle?.[lang] ?? {en:english,zh:EVENT_DISPLAY_ZH[event]}[lang] ?? event} — ${{en:'Solver',zh:'求解器'}[lang]}`}));
-  });
 }
 
 /** Next adapters scope prerenders by source-route hash; standalone keeps app/.
@@ -211,7 +173,11 @@ async function main() {
   await mkdir('public/assistant',{recursive:true});
   const releaseId=process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || undefined;
   const coverage={pages:pages.length,bodyPages:pages.filter(p=>p.text.trim()).length,navigationOnly:pages.filter(p=>!p.text.trim()).length,structuredPages:pages.filter(p=>p.sections.length).length};
-  await writeFile('public/assistant/pages.json',JSON.stringify({version:3,updated:new Date().toISOString(),releaseId,coverage,pages,destinations:[...destinations.values()]}));
+  const pending = `public/assistant/.pages-${process.pid}.tmp`;
+  try {
+    await writeFile(pending,JSON.stringify({version:3,updated:new Date().toISOString(),releaseId,coverage,pages,destinations:[...destinations.values()]}));
+    await rename(pending, 'public/assistant/pages.json');
+  } finally { await rm(pending, {force:true}); }
   console.log(`Assistant content index: ${pages.length} public pages (${discovered.length} read on demand)`);
 }
 if (path.basename(process.argv[1] ?? '')==='build-assistant-index.ts') {

@@ -7,6 +7,11 @@ if (process.env.NODE_ENV === 'production' || process.env.DB_HOST !== '127.0.0.1'
   throw new Error('Requires loopback assistant_dev database and an explicit JWT_SECRET');
 }
 
+// The isolated chat listener has no wiki or rankings routes. These public
+// reads belong to the full local CubeRoot API, which serves the imported data.
+process.env.CUBEROOT_LOCAL_DB = '1';
+process.env.SITE_ASSISTANT_PUBLIC_API_PORT ??= '3001';
+
 const [{ siteAssistantRoutes }, { rolePreviewGuard }, { apiCors }, { requestDiagnostics }, { siteAssistantSharesRoutes }] = await Promise.all([
   import('../src/routes/site_assistant.js'),
   import('../src/routes/auth.js'),

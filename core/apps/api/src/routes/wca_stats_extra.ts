@@ -884,7 +884,7 @@ let rankVersionInflight: Promise<void> | null = null;
 
 /** The importer updates this existing marker in the same transaction as the results. */
 async function refreshRankImportVersion(): Promise<void> {
-  if (Date.now() - rankVersionCheckedAt < 60_000) return;
+  if (Date.now() - rankVersionCheckedAt < 5_000) return;
   if (rankVersionInflight) return rankVersionInflight;
   rankVersionInflight = (async () => {
     try {

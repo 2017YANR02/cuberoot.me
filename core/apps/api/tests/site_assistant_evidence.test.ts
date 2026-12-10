@@ -11,6 +11,8 @@ const decodedEvidence=(request:any)=>wireEvidence(request).map((item:any)=>{
 afterEach(()=>vi.unstubAllEnvs());
 it.each([
   ['请按活动规则说明迟到的处理方式。','pages'],
+  ['计时课训练（秒）：7、8、DNF、9。连续两把合格算一窗，相邻起点可以重叠。','auto'],
+  ['计时课训练（秒）：7、8、9。请根据计时器页面核对功能。','pages'],
   ['根据网页核对各月的场次数量。','pages'],
   ['按照本站教学示例计算分组数量。','pages'],
   ['Based on the site example, explain the counting method.','pages'],

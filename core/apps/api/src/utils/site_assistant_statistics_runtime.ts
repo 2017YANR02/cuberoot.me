@@ -111,7 +111,7 @@ export function statisticsRuntimeFactFallback(question: string, lang: 'zh' | 'en
  * expired success as fresh after an outage. Tests inject a read without sharing cache. */
 async function readObserved(url: string, read: JsonReader, now: () => number) {
   const old = process.env.VITEST ? undefined : cache.get(url);
-  if (old && now() - old.at < ttl) return { ...old, cached: true };
+  if (old && now() - old.at < (url === historicalUrl ? 5_000 : ttl)) return { ...old, cached: true };
   const value = await read(url), at = now();
   if (!process.env.VITEST) {
     if (cache.size >= 40) cache.delete(cache.keys().next().value!);

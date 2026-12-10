@@ -3,7 +3,7 @@ import { startAssistantMonitor } from '../utils/site_assistant_monitor.js';
 import { createCompetitionProof, COMPETITION_SERVICE_HEADER } from '@cuberoot/shared/competition-access';
 import { assistantEmbeddingConfig, embedKnowledge } from '../utils/site_assistant_embedding.js';
 import { readKnowledgeIndex } from '../utils/site_assistant_knowledge.js';
-import { knowledgeDatabase, indexKnowledge, rollbackKnowledge } from '../utils/site_assistant_knowledge_db.js';
+import { knowledgeDatabase, indexKnowledge, knowledgeIndexStatus, rollbackKnowledge } from '../utils/site_assistant_knowledge_db.js';
 
 let phase='configuration';
 async function main() {
@@ -27,11 +27,20 @@ async function main() {
   if (process.platform !== 'linux') throw new Error('Run full knowledge indexing on the remote Linux server; local computer swap restrictions still apply');
   phase='public_artifact';
   const signal = AbortSignal.timeout(15 * 60 * 1000);
-  const headers: Record<string,string> = { Accept: 'application/json' };
+  const headers: Record<string,string> = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
   if (process.env.COMPETITION_ACCESS_SECRET) headers[COMPETITION_SERVICE_HEADER] = await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET, 'service', '/assistant/pages.json');
   const response = await fetch('https://next.cuberoot.me/assistant/pages.json', { headers, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
   const index = await readKnowledgeIndex(response);
   if(index.version !== 2 && index.version !== 3) throw new Error('Deploy a supported version 2 or 3 public content index before enabling knowledge indexing');
+  if (process.argv.includes('--status')) {
+    const db = knowledgeDatabase();
+    try {
+      const [state] = await db`SELECT generation, release_id, chunk_version, chunk_count, published_at FROM site_assistant_knowledge_state WHERE singleton`;
+      console.log(JSON.stringify({event:'assistant_knowledge_status', sourceUpdated:index.updated,
+        indexedAt:state?.published_at, ...knowledgeIndexStatus(index,config.identity,state)}));
+    } finally { await db.end({timeout:0}); }
+    return;
+  }
   let embedded=0;
   const budget=Number(process.env.SITE_ASSISTANT_EMBEDDING_JOB_LIMIT || 2000);
   if(!Number.isSafeInteger(budget) || budget<1 || budget>30000) throw new Error('Invalid embedding job budget');

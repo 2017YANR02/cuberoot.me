@@ -126,7 +126,7 @@ const nextConfig: NextConfig = {
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
       },
-      { source: "/assistant/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=300, s-maxage=3600" }] },
+      { source: "/assistant/:path*", headers: [{ key: "Cache-Control", value: "public, no-cache, must-revalidate" }] },
       { source: "/double-zbll-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       { source: "/data/double-zbll/manifest.json", headers: [{ key: "Cache-Control", value: "public, max-age=300" }] },
       { source: "/data/double-zbll/:file((?:pairs|cases)-[a-f0-9]+\\.(?:bin|json))", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
