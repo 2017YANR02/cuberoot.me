@@ -303,6 +303,11 @@ function TutorialContent() {
             alt={tr({ zh: '复原的三阶魔方', en: 'Solved 3×3 cube' })} />}
           title={<T zh="层先法" en="LBL" />}
           sub={<T zh="从小花到六面复原" en="From daisy to solved cube" />} />
+        <AlgCard href="/tutorial/3x3-cross" prefetch={false}
+          thumb={<VisualCube setup="x2" view="iso" mask="cross" scheme="wrgyob" size={112} local
+            alt={tr({ zh: '白色底十字', en: 'White cross on the bottom' })} />}
+          title={<T zh="进阶十字" en="Advanced Cross" />}
+          sub={<T zh="用更短、更顺手的解法，在观察时想完整个十字" en="Plan a short, smooth cross during inspection" />} />
         <AlgCard href="/tutorial/f2l" prefetch={false}
           thumb={<VisualCube view="iso" faceletColors={F2L_COVER_FACELETS} size={112} local
             alt={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}

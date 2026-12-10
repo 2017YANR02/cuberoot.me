@@ -965,6 +965,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     title: { zh: '三阶魔方 F2L 教程', en: '3×3 F2L Tutorial' },
     description: { zh: '从层先法走向 F2L：认识四种三步基态，理解顶面调整，逐步学习右前槽角棱对的还原。', en: 'Move from LBL to F2L: recognize four three-move cases, understand top-layer alignment and learn front-right pair insertions step by step.' },
   },
+  'tutorial/3x3-cross': {
+    title: { zh: '三阶魔方进阶十字教程', en: 'Advanced 3×3 Cross Tutorial' },
+    description: {
+      zh: '通过比赛复盘学习跷跷板、V 形、藏移回和连带，练习在 15 秒内想好一条短而顺手的底十字解法。',
+      en: 'Learn opposite and adjacent edge setups, protection, and linked moves from competition solves. Practice planning a short, smooth cross in 15 seconds.',
+    },
+  },
   'tutorial/4x4-beginner': {
     title: { zh: '四阶魔方入门教程', en: '4×4 Cube Beginner Tutorial' },
     description: { zh: '跟随动画学习四阶 Yau Method。先拼白黄中心和三条白十字棱，再补齐中心和配棱，最后按三阶复原并处理特殊情况。',
