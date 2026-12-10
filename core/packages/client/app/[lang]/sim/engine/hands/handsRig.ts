@@ -7924,6 +7924,8 @@ export default class HandsRig extends THREE.Group {
         && h.flickLayer === 'low' && !isDouble) {
         if (h.flickDecay > 0 && h.grip.angleTo(HandsRig._qIdent) < .01) {
           seatPocketFinger(h.model.fingers.ring, lowerRingWithdrawal[side], 1 - h.flickDecay, 1);
+          // The unloaded little finger opens as the ring passes its middle joint.
+          h.model.fingers.pinky.root.rotateZ(-sideSign * .19 * Math.sin(Math.PI * h.flickDecay));
         }
         surface.clearSurface({ axis: 'y', layers: h.strokeLayers, angle: this.active?.lastAngle ?? 0 }, order, 'ring');
       } else if (order === 2 && h.flickAxis === 'y' && h.flickLayer === 'low' && h.flickStyle === 'hook'
