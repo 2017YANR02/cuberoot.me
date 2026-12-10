@@ -8,7 +8,7 @@
  */
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, createPrivateKey, randomBytes, X509Certificate } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { homedir } from 'node:os';
@@ -19,15 +19,40 @@ import { pathToFileURL } from 'node:url';
 export const DEFAULT_LOCAL_BLE_PORT = 17654;
 export const DEFAULT_LOCAL_BLE_TLS_PORT = 17655;
 const LAUNCH_AGENT_LABEL = 'me.cuberoot.local-ble-bridge';
+const WINDOWS_RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const WINDOWS_RUN_VALUE = 'CubeRootLocalBleBridge';
 const LOCAL_CA_NAME = 'CubeRoot Local Bluetooth Bridge CA';
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_WS_PAYLOAD_BYTES = 256 * 1024;
 const HELPER_RPC_TIMEOUT_MS = 15_000;
 
+function resolveCacheDir(): string {
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Caches', 'CubeRoot', 'local-ble-bridge');
+  }
+  if (process.platform === 'win32') {
+    return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'CubeRoot', 'local-ble-bridge');
+  }
+  return join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'cuberoot', 'local-ble-bridge');
+}
+
+function resolveTlsDir(): string {
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Application Support', 'CubeRoot', 'local-ble-bridge', 'tls');
+  }
+  if (process.platform === 'win32') {
+    return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'CubeRoot', 'local-ble-bridge', 'tls');
+  }
+  return join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'cuberoot', 'local-ble-bridge', 'tls');
+}
+
 const swiftSourcePath = join(import.meta.dirname, 'local-ble-helper.swift');
-const cacheDir = join(homedir(), 'Library', 'Caches', 'CubeRoot', 'local-ble-bridge');
-const tlsDir = join(homedir(), 'Library', 'Application Support', 'CubeRoot', 'local-ble-bridge', 'tls');
-const helperBinPath = join(cacheDir, 'local-ble-helper');
+const rustCrateDir = join(import.meta.dirname, 'local-ble-helper-rs');
+const rustManifestPath = join(rustCrateDir, 'Cargo.toml');
+const rustMainPath = join(rustCrateDir, 'src', 'main.rs');
+const cacheDir = resolveCacheDir();
+const tlsDir = resolveTlsDir();
+const helperBinPath = join(cacheDir, process.platform === 'win32' ? 'local-ble-helper.exe' : 'local-ble-helper');
 const helperHashPath = join(cacheDir, 'local-ble-helper.sha256');
 const helperPlistPath = join(cacheDir, 'local-ble-helper-Info.plist');
 
@@ -65,30 +90,71 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
 }
 
 function ensureHelperBinary(): string {
-  if (process.platform !== 'darwin') {
-    throw new Error('Local CoreBluetooth bridge is only supported on macOS.');
-  }
-  const source = readFileSync(swiftSourcePath, 'utf8');
-  const hash = createHash('sha256').update(source).update(INFO_PLIST).digest('hex');
-  if (existsSync(helperBinPath) && existsSync(helperHashPath) && readFileSync(helperHashPath, 'utf8').trim() === hash) {
+  if (process.platform === 'darwin') {
+    const source = readFileSync(swiftSourcePath, 'utf8');
+    const hash = createHash('sha256')
+      .update('darwin-swift')
+      .update(source)
+      .update(INFO_PLIST)
+      .digest('hex');
+    if (existsSync(helperBinPath) && existsSync(helperHashPath) && readFileSync(helperHashPath, 'utf8').trim() === hash) {
+      return helperBinPath;
+    }
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(helperPlistPath, INFO_PLIST, 'utf8');
+    execFileSync('/usr/bin/swiftc', [
+      '-O',
+      swiftSourcePath,
+      '-framework', 'CoreBluetooth',
+      '-framework', 'Foundation',
+      '-Xlinker', '-sectcreate',
+      '-Xlinker', '__TEXT',
+      '-Xlinker', '__info_plist',
+      '-Xlinker', helperPlistPath,
+      '-o', helperBinPath,
+    ], { stdio: 'inherit' });
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', helperBinPath], { stdio: 'pipe' });
+    writeFileSync(helperHashPath, `${hash}\n`, 'utf8');
     return helperBinPath;
   }
-  mkdirSync(cacheDir, { recursive: true });
-  writeFileSync(helperPlistPath, INFO_PLIST, 'utf8');
-  execFileSync('/usr/bin/swiftc', [
-    '-O',
-    swiftSourcePath,
-    '-framework', 'CoreBluetooth',
-    '-framework', 'Foundation',
-    '-Xlinker', '-sectcreate',
-    '-Xlinker', '__TEXT',
-    '-Xlinker', '__info_plist',
-    '-Xlinker', helperPlistPath,
-    '-o', helperBinPath,
-  ], { stdio: 'inherit' });
-  execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', helperBinPath], { stdio: 'pipe' });
-  writeFileSync(helperHashPath, `${hash}\n`, 'utf8');
-  return helperBinPath;
+
+  if (process.platform === 'win32' || process.platform === 'linux') {
+    const cargoToml = readFileSync(rustManifestPath, 'utf8');
+    const mainRs = readFileSync(rustMainPath, 'utf8');
+    const hash = createHash('sha256')
+      .update(`${process.platform}-${process.arch}-rust`)
+      .update(cargoToml)
+      .update(mainRs)
+      .digest('hex');
+    if (existsSync(helperBinPath) && existsSync(helperHashPath) && readFileSync(helperHashPath, 'utf8').trim() === hash) {
+      return helperBinPath;
+    }
+    mkdirSync(cacheDir, { recursive: true });
+    const targetDir = join(cacheDir, 'rs-target');
+    const cargoBin = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
+    try {
+      execFileSync(cargoBin, [
+        'build',
+        '--release',
+        '--manifest-path', rustManifestPath,
+        '--target-dir', targetDir,
+      ], { stdio: 'inherit', windowsHide: true });
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        throw new Error('Rust/Cargo is required to build the local BLE helper (install from https://rustup.rs).');
+      }
+      throw error;
+    }
+    const builtName = process.platform === 'win32'
+      ? 'cuberoot-local-ble-helper.exe'
+      : 'cuberoot-local-ble-helper';
+    copyFileSync(join(targetDir, 'release', builtName), helperBinPath);
+    writeFileSync(helperHashPath, `${hash}\n`, 'utf8');
+    return helperBinPath;
+  }
+
+  throw new Error(`Local BLE bridge is not supported on platform: ${process.platform}`);
 }
 
 interface LocalTlsMaterial {
@@ -382,7 +448,7 @@ class HelperProcess {
 
   start(): void {
     if (this.stopped || this.child) return;
-    const child = spawn(this.binaryPath, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(this.binaryPath, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     this.child = child;
     this.stdoutBuffer = '';
 
@@ -798,9 +864,67 @@ function uninstallLaunchAgent(): void {
   console.log(`Removed LaunchAgent: ${plistPath}`);
 }
 
+function escapeVbs(value: string): string {
+  return value.replaceAll('"', '""');
+}
+
+function windowsStartupPaths() {
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+  return {
+    vbsPath: join(cacheDir, 'local-ble-bridge.vbs'),
+    wscriptPath: join(systemRoot, 'System32', 'wscript.exe'),
+    regPath: join(systemRoot, 'System32', 'reg.exe'),
+  };
+}
+
+async function installWindowsStartup(port: number): Promise<void> {
+  ensureHelperBinary();
+  mkdirSync(cacheDir, { recursive: true });
+  const { vbsPath, wscriptPath, regPath } = windowsStartupPaths();
+  const scriptPath = resolve(import.meta.dirname, 'local-ble-bridge.mts');
+  const vbs = [
+    'Option Explicit',
+    'Dim sh, q',
+    'Set sh = CreateObject("WScript.Shell")',
+    'q = Chr(34)',
+    `sh.Environment("PROCESS")("CUBEROOT_LOCAL_BLE_PORT") = "${port}"`,
+    `sh.Run q & "${escapeVbs(process.execPath)}" & q & " " & q & "${escapeVbs(scriptPath)}" & q, 0, False`,
+    '',
+  ].join('\r\n');
+  writeFileSync(vbsPath, vbs, 'utf8');
+  const command = `"${wscriptPath}" //nologo "${vbsPath}"`;
+  execFileSync(
+    regPath,
+    ['add', WINDOWS_RUN_KEY, '/v', WINDOWS_RUN_VALUE, '/t', 'REG_SZ', '/d', command, '/f'],
+    { stdio: 'inherit', windowsHide: true },
+  );
+  if (!(await isBridgeAlreadyHealthy(port))) {
+    const child = spawn(wscriptPath, ['//nologo', vbsPath], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+  }
+  console.log(`Installed Windows startup entry (${WINDOWS_RUN_VALUE}) -> ${vbsPath}`);
+}
+
+function uninstallWindowsStartup(): void {
+  const { vbsPath, regPath } = windowsStartupPaths();
+  try {
+    execFileSync(
+      regPath,
+      ['delete', WINDOWS_RUN_KEY, '/v', WINDOWS_RUN_VALUE, '/f'],
+      { stdio: 'ignore', windowsHide: true },
+    );
+  } catch { /* not registered */ }
+  if (existsSync(vbsPath)) unlinkSync(vbsPath);
+  console.log(`Removed Windows startup entry (${WINDOWS_RUN_VALUE})`);
+}
+
 async function main() {
-  if (process.platform !== 'darwin') {
-    console.error('Local CoreBluetooth bridge is only supported on macOS.');
+  if (process.platform !== 'darwin' && process.platform !== 'win32' && process.platform !== 'linux') {
+    console.error(`Local BLE bridge is not supported on platform: ${process.platform}`);
     process.exitCode = 1;
     return;
   }
@@ -808,11 +932,18 @@ async function main() {
   const port = Number(process.env.CUBEROOT_LOCAL_BLE_PORT || DEFAULT_LOCAL_BLE_PORT);
   const tlsPort = Number(process.env.CUBEROOT_LOCAL_BLE_TLS_PORT || DEFAULT_LOCAL_BLE_TLS_PORT);
   if (args.has('--install')) {
-    installLaunchAgent(port, tlsPort);
+    if (process.platform === 'darwin') installLaunchAgent(port, tlsPort);
+    else if (process.platform === 'win32') await installWindowsStartup(port);
+    else {
+      ensureHelperBinary();
+      console.log('Built local BLE helper. Run `pnpm dev:ble-bridge` to start the bridge.');
+    }
     return;
   }
   if (args.has('--uninstall')) {
-    uninstallLaunchAgent();
+    if (process.platform === 'darwin') uninstallLaunchAgent();
+    else if (process.platform === 'win32') uninstallWindowsStartup();
+    else console.log('No startup service is installed on Linux.');
     return;
   }
   if (await isBridgeAlreadyHealthy(port)) {
@@ -828,7 +959,7 @@ async function main() {
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
-  process.once('SIGHUP', shutdown);
+  if (process.platform !== 'win32') process.once('SIGHUP', shutdown);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

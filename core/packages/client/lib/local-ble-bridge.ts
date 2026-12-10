@@ -1,16 +1,16 @@
 'use client';
 
 /**
- * Local macOS CoreBluetooth bridge client for desktop browsers whose
- * Web Bluetooth chooser is unavailable (e.g. Antigravity built-in browser and
- * macOS Safari).
+ * Local desktop Bluetooth bridge client for browsers whose Web Bluetooth
+ * chooser is unavailable (e.g. Antigravity built-in browser, macOS Safari,
+ * and macOS/Windows Firefox).
  *
  * Production safety:
  * - Never probes localhost passively on page loads.
  * - On Chromium WebViews (Antigravity), probes on demand only after
  *   `navigator.bluetooth.requestDevice()` rejects instantaneously without a chooser.
- * - On macOS desktop Safari (no `navigator.bluetooth`), probes `https://localhost:17655`
- *   on demand only when the user opens a Bluetooth device surface.
+ * - On macOS/Windows desktop browsers without `navigator.bluetooth` (Safari/Firefox),
+ *   probes on demand only when the user opens a Bluetooth device surface.
  */
 
 import { createElement } from 'react';
@@ -90,6 +90,13 @@ function isMacOsDesktopBrowser(): boolean {
   return /Macintosh|Mac OS X/i.test(ua) && !/iPad|iPhone|iPod/i.test(ua) && !isIPadDesktopUA;
 }
 
+function isSupportedDesktopBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (isMacOsDesktopBrowser()) return true;
+  const ua = navigator.userAgent ?? '';
+  return /Windows/i.test(ua) && !/Windows Phone|Android|Mobile/i.test(ua);
+}
+
 function isMacOsSafari(): boolean {
   if (!isMacOsDesktopBrowser()) return false;
   const ua = navigator.userAgent ?? '';
@@ -114,7 +121,7 @@ export function isLocalBleBridgeEnabled(): boolean {
 
 export function shouldAutoProbeLocalBleBridge(): boolean {
   if (!isLocalBleBridgeEnabled()) return false;
-  if (process.env.NODE_ENV === 'development' || isMacOsDesktopBrowser()) return true;
+  if (process.env.NODE_ENV === 'development' || isSupportedDesktopBrowser()) return true;
   try {
     return new URLSearchParams(window.location.search).get('ble') === 'local';
   } catch {
@@ -217,18 +224,18 @@ function adapterStateMessage(state: string): string | null {
       return null;
     case 'poweredOff':
       return tr({
-        zh: '本机蓝牙已关闭，请在 macOS 系统设置中打开蓝牙后重试。',
-        en: 'Bluetooth is turned off. Enable Bluetooth in macOS System Settings and try again.',
+        zh: '本机蓝牙已关闭，请在系统设置中打开蓝牙后重试。',
+        en: 'Bluetooth is turned off. Enable Bluetooth in system settings and try again.',
       });
     case 'unauthorized':
       return tr({
-        zh: '本机终端/应用尚未获得 macOS 蓝牙权限，请在「系统设置 → 隐私与安全性 → 蓝牙」中允许后重试。',
-        en: 'Bluetooth permission was denied. Allow Bluetooth access in macOS System Settings → Privacy & Security → Bluetooth.',
+        zh: '本机应用尚未获得系统蓝牙权限，请在系统隐私设置中允许蓝牙访问后重试。',
+        en: 'Bluetooth permission was denied. Allow Bluetooth access in system privacy settings and try again.',
       });
     case 'unsupported':
       return tr({
         zh: '当前设备不支持低功耗蓝牙（BLE）。',
-        en: 'This Mac does not support Bluetooth Low Energy (BLE).',
+        en: 'This computer does not support Bluetooth Low Energy (BLE).',
       });
     default:
       return null;

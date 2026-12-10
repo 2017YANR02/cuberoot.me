@@ -72,8 +72,8 @@ export default function LocalBleDevicePicker({
       intro={(
         <p className="bt-tip" style={{ margin: '0 0 10px' }}>
           {tr({
-            zh: '当前通过本机 macOS 蓝牙桥接扫描设备，点击下方魔方即可连接。',
-            en: 'Scanning via the local macOS Bluetooth bridge. Select your cube below to connect.',
+            zh: '当前通过本机蓝牙桥接扫描设备，点击下方魔方即可连接。',
+            en: 'Scanning via the local Bluetooth bridge. Select your cube below to connect.',
           })}
         </p>
       )}

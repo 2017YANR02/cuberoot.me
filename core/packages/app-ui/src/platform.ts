@@ -32,6 +32,19 @@ export interface AvailableAppUpdate {
   versionCode?: number;
 }
 
+export interface BrowserBleBridgeStatus {
+  running: boolean;
+  httpPort: number | null;
+  tlsPort: number | null;
+  safariTrusted: boolean;
+}
+
+export interface BrowserBleBridgeHost {
+  getStatus(): Promise<BrowserBleBridgeStatus>;
+  trustSafariCert(): Promise<boolean>;
+  revokeSafariCert(): Promise<boolean>;
+}
+
 export interface InstalledAppAuth {
   busy: boolean;
   error: boolean;
@@ -145,6 +158,8 @@ export interface InstalledAppHost {
     addSelectListener(listener: (id: PrimaryNavigationId | 'search') => void): Promise<InstalledAppListener>;
   };
   createBleTransport?(): BleTransport;
+  /** Optional macOS direct desktop bridge for Safari HTTPS/WSS Bluetooth support. */
+  browserBleBridge?: BrowserBleBridgeHost;
   multipleSmartCubes?: boolean;
   createStackmatSource?(): StackmatMicSource;
   appleMembership?(request: AppleMembershipRequest, session: WebSession): Promise<Omit<AppleMembershipResult, 'type' | 'requestId'>>;

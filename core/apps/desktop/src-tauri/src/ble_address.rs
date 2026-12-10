@@ -15,6 +15,12 @@ fn lookup(identifier: &str) -> Option<String> {
     Some(bytes.iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join(":"))
 }
 
+#[cfg(target_os = "macos")]
+#[cfg_attr(feature = "mac-app-store", allow(dead_code))]
+pub(crate) fn lookup_mac(identifier: &str) -> Option<String> {
+    lookup(identifier)
+}
+
 #[tauri::command]
 pub async fn ble_device_mac(device_id: String) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]

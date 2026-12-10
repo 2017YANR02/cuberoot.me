@@ -11,6 +11,7 @@ use tauri::{Emitter, Manager};
 mod ble_notifications;
 mod ble_transport;
 mod ble_address;
+mod browser_ble_bridge;
 mod file_export;
 mod native_print;
 mod primary_navigation;
@@ -173,6 +174,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
+            browser_ble_bridge::start();
             #[cfg(target_os = "macos")]
             inbox_push::attach(_app.handle());
             #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
@@ -212,9 +214,10 @@ pub fn run() {
         .on_window_event(|_, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 let _ = screen_awake::apply(false);
+                browser_ble_bridge::shutdown();
             }
         })
-        .invoke_handler(tauri::generate_handler![inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_get, secure_set, secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .invoke_handler(tauri::generate_handler![inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_get, secure_set, secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
         .run(context)
         .expect("error while running CubeRoot");
 }

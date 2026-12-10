@@ -136,7 +136,7 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
     finally { restarting = false; }
   }
   let stopBleBridge: (() => void) | undefined;
-  if (process.platform === 'darwin' && !process.env.CI && process.env.CUBEROOT_DISABLE_LOCAL_BLE !== '1') {
+  if ((process.platform === 'darwin' || process.platform === 'win32') && !process.env.CI && process.env.CUBEROOT_DISABLE_LOCAL_BLE !== '1') {
     const blePort = Number(process.env.CUBEROOT_LOCAL_BLE_PORT || DEFAULT_LOCAL_BLE_PORT);
     void (async () => {
       try {
@@ -144,7 +144,7 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
         const bridge = await startLocalBleBridge(blePort);
         if (stopping) { bridge.stop(); return; }
         stopBleBridge = bridge.stop;
-        console.log(`[local-ble] CoreBluetooth bridge ready on http://127.0.0.1:${bridge.port}`);
+        console.log(`[local-ble] Bluetooth bridge ready on http://127.0.0.1:${bridge.port}`);
       } catch (error) {
         console.warn(`[local-ble] Bridge unavailable: ${error instanceof Error ? error.message : String(error)}`);
       }

@@ -11,6 +11,8 @@ export { useInstalledAuth, type InstalledAuthPort } from './auth/use-installed-a
 export { mobileApiUrl } from './data/wca-source-adapter';
 export type { SupportedLanguage } from './copy';
 export type {
+  BrowserBleBridgeHost,
+  BrowserBleBridgeStatus,
   InstalledAppAuth,
   InstalledAppHost,
   InstalledAppListener,

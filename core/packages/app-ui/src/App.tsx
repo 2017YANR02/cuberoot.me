@@ -1,5 +1,6 @@
 import { StageSolverNativeMenuContext } from '@cuberoot/timer-ui/puzzle-picker';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
+import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
 import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
@@ -6277,7 +6278,9 @@ children: <>
                 )}
                 value={store!.settings}
               />
-
+              {host.browserBleBridge && (
+                <BrowserBleBridgeSettings bridge={host.browserBleBridge} language={language} />
+              )}
             </>}
             {settingsCategory === 'scramble' && (
               <section className="settings-section">

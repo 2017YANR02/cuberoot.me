@@ -13,6 +13,7 @@ import {
   useInstalledSmartCube,
   useInstalledAuth,
   useInstalledTimerEffects,
+  type BrowserBleBridgeStatus,
   type InstalledAppHost,
   type InstalledAuthPort,
 } from '@cuberoot/app-ui';
@@ -156,6 +157,17 @@ export async function loadDesktopHost(): Promise<InstalledAppHost> {
     macPrimaryNavigation.render(null).catch(() => false),
   ]);
   const host = nativeNavigation ? { ...desktopHost, primaryNavigation: macPrimaryNavigation } : desktopHost;
-  const configured = withDesktopInboxPush(withDesktopDistribution(host, channel, version), desktopSecureStorage);
+  const isMacDirect = channel !== 'mac-app-store' && /Macintosh|Mac OS X/i.test(navigator.userAgent);
+  const withBridge: InstalledAppHost = isMacDirect
+    ? {
+        ...host,
+        browserBleBridge: {
+          getStatus: () => invoke<BrowserBleBridgeStatus>('ble_bridge_status'),
+          trustSafariCert: () => invoke<boolean>('ble_bridge_trust_safari_cert'),
+          revokeSafariCert: () => invoke<boolean>('ble_bridge_revoke_safari_cert'),
+        },
+      }
+    : host;
+  const configured = withDesktopInboxPush(withDesktopDistribution(withBridge, channel, version), desktopSecureStorage);
   return channel === 'mac-app-store' ? withMacAppleMembership(configured, desktopAuth) : configured;
 }
