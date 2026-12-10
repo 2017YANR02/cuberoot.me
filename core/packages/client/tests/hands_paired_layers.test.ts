@@ -270,7 +270,8 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('coaxial hand p
         const obstacles = cornerDigits.map(name => new FingerObstacle(left.sampleWithNail(name)));
         for (const name of cornerDigits) {
           const surface = right.sampleWithNail(name);
-          for (const other of obstacles) expect(other.intersections(surface)).toBe(0);
+          for (const [j, other] of obstacles.entries()) expect(other.intersections(surface),
+            `${alg} return frame ${checked}: left ${cornerDigits[j]}, right ${name}`).toBe(0);
         }
       }
       expect(checked).toBeGreaterThan(0);

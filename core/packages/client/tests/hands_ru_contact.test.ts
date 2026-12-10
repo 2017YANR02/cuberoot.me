@@ -1701,9 +1701,9 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
   it('lists nail-start methods separately from the four push moves', () => {
     const expected = {
       2: [],
-      3: ['U', "U'", 'F', "F'", 'D', "D'", 'u', "u'", 'f', "f'", 'b', "b'",
+      3: ['U', "U'", 'F', "F'", "B'", 'D', "D'", 'u', "u'", 'f', "f'", 'b', "b'",
         'M', 'E', "E'", 'E2', "E2'", 'S', "S'", 'S2', "S2'"],
-      4: ['M2', "2R2'", '2L2'],
+      4: ["2R2'", '2L2'],
     };
     for (const order of [2, 3, 4] as const) for (const L of gripNames) for (const R of gripNames) {
       const nail = techniqueMoves(order, 'nail', { L, R });
@@ -1954,6 +1954,7 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         expect(rig.gripNames(), label).toEqual(method.pose);
         expected.twister.twist(action, true, false);
         expect(cube.twister.twist(action, false, false, 20), label).toBe(true);
+        expect(group.writtenDirection, label).toBe(Math.sign(twist));
         let gesture: HandGesture | null = null;
         let direction = 0;
         for (let i = 0; i < 90 && cube.busy; i++) {
@@ -1962,7 +1963,9 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
           gesture = rig.activeGesture ?? gesture;
           if (Math.abs(group.angle) > .01) direction = Math.sign(group.angle);
         }
-        expect(direction, label).toBe(Math.sign(twist));
+        // M2 and M2′ share a rearward finger relay. The history retains the written direction.
+        const rearwardRelay = method.move === 'M2' || method.move === "M2'";
+        expect(direction, label).toBe(rearwardRelay ? 1 : Math.sign(twist));
         expect(gesture, label).toMatchObject({ kind: 'flick', hand: method.hand, finger: method.finger });
         expect(gesture?.kind === 'flick' && gesture.finger2, label).toBe(method.second);
         expect(cube.serializePictureFacelets(), label).toEqual(expected.serializePictureFacelets());
@@ -2103,7 +2106,7 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
           let witness = contact.contacts.toSorted((a, b) => a.gapU - b.gapU).at(0);
           if (target) {
             // Follow the same physical face from the start of THIS quarter.
-            const angle = (twist > 0 ? -1 : 1) * THREE.MathUtils.degToRad(phase);
+            const angle = -Math.sign(group.angle) * THREE.MathUtils.degToRad(phase);
             const axisVector = new THREE.Vector3();
             axisVector[group.axis as Axis] = 1;
             const center = target.center.clone().applyAxisAngle(axisVector, angle);
@@ -2139,8 +2142,10 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
           if (Math.abs(twist) === 2) {
             if (/^[ES]/.test(move)) {
               expect(gesture, label).toMatchObject({ finger: 'index', style: 'sliceNailDouble' });
+            } else if (move.startsWith('M')) {
+              expect([gesture.finger, gesture.finger2], label).toEqual(['ring', 'middle']);
             } else {
-              const ringFirst = /^D2/.test(move) || /^B2/.test(move) || move.startsWith('M');
+              const ringFirst = /^D2/.test(move) || /^B2/.test(move);
               const pair = ringFirst ? ['ring', 'pinky'] : /^[BD]/.test(move) ? ['pinky', 'ring'] : ['index', 'middle'];
               expect([gesture.finger, gesture.finger2], label).toEqual(pair);
             }
