@@ -146,7 +146,7 @@ describe('shared random-difficulty timer UI', () => {
     await act(async () => document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(host.querySelector('output')!.textContent).toBe(before);
     await open();
-    expect(document.querySelector('.pp-trigger')?.textContent).toBe('C');
+    expect(document.querySelector('.pp-trigger')?.textContent).toBe('Cross');
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions button')!.click());
     expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffOn).toBe(false);
   });
