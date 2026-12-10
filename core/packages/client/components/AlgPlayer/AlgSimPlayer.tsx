@@ -315,6 +315,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       scene.updateMatrix();
       mount.invalidate();
     },
+    getSceneRotation: () => {
+      const rotation = mountRef.current?.world.scene.rotation;
+      if (rotation) return { x: rotation.x, y: rotation.y, z: rotation.z };
+    },
     getStickerAnchor: (stickers) => {
       const mount = mountRef.current;
       if (!mount || !ready || typeof puzzleKind !== 'number') return null;

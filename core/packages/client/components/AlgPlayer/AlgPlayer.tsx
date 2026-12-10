@@ -42,6 +42,8 @@ export interface AlgPlayerHandle {
   orbitView?: (dx: number, dy: number) => void;
   /** Set the view for a scripted shot without remounting or changing the puzzle state. */
   setSceneRotation?: (angles: { x: number; y: number; z: number }) => void;
+  /** Read the current camera orientation without touching puzzle layers. */
+  getSceneRotation?: () => { x: number; y: number; z: number } | undefined;
   /** Screen coordinates of the most visible target sticker on a simulated NxN. */
   getStickerAnchor?: (stickers: readonly string[]) => { x: number; y: number; sticker: string } | null;
   /** Settled puzzle coordinates for a simulated NxN sticker, independent of the camera. */

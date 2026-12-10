@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type World from '@/app/[lang]/sim/engine/world';
 import type Cube from '@/app/[lang]/sim/engine/nxn/cube';
+import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import Toucher from '@/app/[lang]/sim/Toucher';
 import { TwistAction } from '@/app/[lang]/sim/engine/nxn/twister';
 import { createCornerGestureResolver } from '@/app/[lang]/sim/engine/cornerGestureRegistry';
@@ -19,7 +20,7 @@ import { applyFreeOrbitDelta, ORBIT_K, orbitSceneFree } from '@/app/[lang]/sim/e
 
 export type EmbeddedSimInteractionMode = 'view' | 'turn' | 'none';
 export type EmbeddedWholeCubeDrag = 'rotate' | 'rotate-only';
-export type CubeletTap = { homeIndex: number; positionIndex: number; clientX: number; clientY: number };
+export type CubeletTap = { homeIndex: number; positionIndex: number; stickerId?: string; clientX: number; clientY: number };
 export type BlockedLayerTurnHandler = (move: string, point?: Pick<CubeletTap, 'clientX' | 'clientY'>) => void;
 
 interface EmbeddedSimInteractionOptions {
@@ -98,9 +99,11 @@ export function attachEmbeddedSimInteraction({
     const tap: (typeof controller.taps)[number] = (index, face, { button }) => {
       if (!pick || snappedThisDrag || face === null || button !== 0 || index < 0) return;
       if (pointerAction?.type !== 'mouseup' && pointerAction?.type !== 'touchend') return;
-      const piece = (world.cube as Cube).cubelets.get(index);
+      const cube = world.cube as Cube;
+      const piece = cube.cubelets.get(index);
       if (!piece) return;
-      pick({ homeIndex: piece.initial, positionIndex: index, ...toClientPoint(pointerAction) });
+      pick({ homeIndex: piece.initial, positionIndex: index, stickerId: engineHomeSid(piece.initial, piece.getFace(face), cube.order),
+        ...toClientPoint(pointerAction) });
     };
     const orbitWithSnap = (dx: number, dy: number) => {
       if (snappedThisDrag || snapFrame !== null || lockView) return;
