@@ -4170,6 +4170,12 @@ export default class HandsRig extends THREE.Group {
     }
     if (arrival?.upperFront && held && held.seat.hand === g.hand && held.seat.finger === g.finger)
       h.reachT = Math.max(h.reachT, held.weight);
+    if (arrival && !arrival.release && held?.seat.lowerPush && held.weight >= .999 && push
+      && g.style === 'lowerPush' && g.hand === held.seat.hand && g.finger === held.seat.finger) {
+      const contact = preparedSticker(h.model, g.finger, arrival.next, cube.order, true,
+        held.seat.sticker, this.matrixWorld.clone().invert());
+      if (contact && !contact.hovering) h.reachT = 1;
+    }
     // The native grip already presents the ring pad to the first corner.
     if (frontHandoff || handoff || nailReturn || cube.order === 3 && !this.leftHandedA && !explicit
       && ((g.style === 'bottomCornerPad' || quarters === 2 && hasBottomBackRelay(h)) && grips[g.hand] === 'home'
@@ -4813,6 +4819,14 @@ export default class HandsRig extends THREE.Group {
     }
 
     if (rest && next && stroke?.axis === 'y') this.prepareWideDuringUpper(rest.turn, next);
+    // A column transition explicitly slides the receiving palm during U.
+    // A parked index from an earlier turn must still travel with its wrist.
+    const columnSeat = this.wideSupport, fixedWrist = stroke?.fixedSupport;
+    if (fixedWrist && columnSeat?.pinchColumns && columnSeat.hand !== fixedWrist
+      && (columnSeat.upperApproach === 'preparing' || columnSeat.unloadIntoUpper)
+      && !this.released.some(f => f.hand === fixedWrist && f.untilFormulaEnd && !f.releasing)) {
+      stroke.fixedSupport = undefined;
+    }
     const previousBrace = this.upperThumbBrace;
     const awaitingRingPush = !this.active && this.arriving && !this.arriving.release && this.arriving.overlay.seat.lowerPush;
     if (this.active?.upperEntry || this.lowerPushThumbsSeated || (awaitingRingPush && previousBrace === 1))
