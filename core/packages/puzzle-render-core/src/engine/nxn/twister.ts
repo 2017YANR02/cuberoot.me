@@ -176,7 +176,7 @@ export class TwistAction {
   reverse: boolean;
   times: number;
   constructor(exp: string, reverse = false, times = 1) {
-    const values = matchTwist(exp);
+    const values = matchTwist(exp.replace(/[′‘＇’]/g, "'"));
     if (values) {
       exp = values[1];
       reverse = reverse !== ((values[2] + values[4]).length == 1);
@@ -291,7 +291,7 @@ export class TwistNode {
 
   constructor(exp: string, reverse = false, times = 1) {
     this.children = [];
-    exp = exp.replace(/[‘＇’]/g, "'");
+    exp = exp.replace(/[′‘＇’]/g, "'");
     if (exp.match(/^([\*\#~;.#xyz]|[0123456789-]*[bsfdeulmr][w]*)$/gi)) {
       this.twist = new TwistAction(exp, reverse, times);
       return;
@@ -368,7 +368,7 @@ export class TwistNode {
 export default class Twister {
   /** Both arcs have the same half-turn permutation. An attached hand rig may
    * choose the animated direction while history retains the input notation. */
-  halfTurnDirection?: (axis: string, layer: number) => 1 | -1 | undefined;
+  halfTurnDirection?: (axis: string, layer: number, writtenDirection?: number, move?: string) => 1 | -1 | undefined;
   /** Optional physical stroke timing, shared by all layers of a timed move. */
   strokeEasing?: (axis: string, layers: readonly number[], twist: number) => TweenEasing | undefined;
   private cube: Cube;
@@ -457,6 +457,20 @@ export default class Twister {
     this.pauseTween?.setPaused(paused, atMs);
     for (const groups of Object.values(this.cube.table.groups)) {
       for (const group of groups) group.setAnimationPaused(paused, atMs);
+    }
+  }
+
+  /** Advance the turn and notation pauses only on this cube's manual timeline. */
+  advancePausedAnimation(ticks: number): void {
+    if (!this.animationPaused) return;
+    const pause = this.pauseTween;
+    for (const groups of Object.values(this.cube.table.groups)) {
+      for (const group of groups) group.advancePausedAnimation(ticks);
+    }
+    if (pause) {
+      pause.setPaused(false);
+      if (pause.update(ticks)) tweener.cancel(pause);
+      else pause.setPaused(true);
     }
   }
 
@@ -962,9 +976,11 @@ export default class Twister {
     if (!fast && easing === 'ease-out' && this.strokeEasing) {
       easing = this.strokeEasing(list[0].group.axis, list.map(r => r.group.layer), list[0].twist) ?? easing;
     }
+    // All central slices of a four-layer M half-turn share the hand's chosen arc.
+    const first = list[0];
+    const direction = !fast && (list.length === 1 || action.sign === 'M') && Math.abs(first.twist) === 2
+      ? this.halfTurnDirection?.(first.group.axis, first.group.layer, Math.sign(first.twist), action.sign) : undefined;
     for (const rotate of list) {
-      const direction = !fast && list.length === 1 && Math.abs(rotate.twist) === 2
-        ? this.halfTurnDirection?.(rotate.group.axis, rotate.group.layer) : undefined;
       const angle = (Math.PI / 2) * (direction === undefined ? rotate.twist : 2 * direction);
       success = rotate.group.twist(
         angle,
@@ -973,6 +989,7 @@ export default class Twister {
         formulaDurationTicks,
         easing,
         startedAtMs,
+        rotate.twist > 0 ? 1 : -1,
       );
       // force = instant sync (playback jumpToStep etc.). If the target layer can't lock
       // because a perpendicular layer is stranded holding with no tween (e.g. a drag's

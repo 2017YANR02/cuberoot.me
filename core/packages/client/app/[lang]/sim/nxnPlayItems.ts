@@ -4,15 +4,39 @@ import { cleanReconAlgForPlayer as cleanForPlayer, expandReconGroupRepeats } fro
 import { TwistAction } from './engine/nxn/twister';
 import type { FingerAnnotation } from '@/lib/alg-finger-marks';
 import type { GripName, HandSide, PinSpec } from './engine/hands/handsRig';
+import type { FormulaLesson } from './grips/techniqueLessons';
 import { FTN_TOKEN, parseFtnPin } from './engine/hands/ftn';
 import { PUSH_TOKEN } from './alg-manipulation';
 
-export type NxnPlayItem = { kind: 'move'; action: TwistAction; push?: boolean; pin?: PinSpec; ftn?: string; annotation?: FingerAnnotation } | { kind: 'grip'; grip: GripName; side: HandSide };
+import type { UpperFrontRelay } from './engine/hands/nextFingerPreparation';
+import type { WristStroke } from './engine/hands/frontUpperWideGrip';
+
+export type NxnPlayItem = { kind: 'move'; action: TwistAction; push?: boolean; pin?: PinSpec; ftn?: string; annotation?: FingerAnnotation; lesson?: FormulaLesson; wristStroke?: WristStroke; wristConnection?: 'hold-front-index' | 'land-down'; wideColumnHold?: HandSide; upperFrontRelay?: UpperFrontRelay } | { kind: 'grip'; grip: GripName; side: HandSide };
+
+/** Each hand can name one landing grip. A second mark for the same hand starts a separate regrip. */
+export function landingGripMarks(items: readonly NxnPlayItem[], index: number) {
+  const marks: Extract<NxnPlayItem, { kind: 'grip' }>[] = [];
+  for (let item = items[index]; item?.kind === 'grip'; item = items[++index]) {
+    if (marks.some(mark => mark.side === item.side)) break;
+    marks.push(item);
+  }
+  return marks;
+}
+
+/** A p-marked lower quarter can share a clock with the opposite hand's upper flick or index–middle relay. */
+export function oppositePushDirection(upper: NxnPlayItem, lower?: NxnPlayItem): 1 | -1 | undefined {
+  if (upper.kind !== 'move' || lower?.kind !== 'move' || upper.push || upper.lesson || !lower.push) return;
+  if ([upper, lower].some(item => item.ftn !== undefined || item.pin || item.annotation || item.upperFrontRelay
+    || item.wideColumnHold || item.wristStroke !== undefined || item.wristConnection)) return;
+  if (lower.lesson && (lower.lesson.entry.L !== 'home' || lower.lesson.entry.R !== 'home')) return;
+  if ((upper.action.value === 'U' || upper.action.value === 'U2') && lower.action.value === "D'") return 1;
+  if ((upper.action.value === "U'" || upper.action.value === "U2'") && lower.action.value === 'D') return -1;
+}
 
 /** NxN 解法串 → 播放项(move + 换握记号)。坏 token 由 Alg 抛错,调用方 catch。
  *  注释先剥(cleanForPlayer 在记号切分之后才跑,注释里的 ↑/↓/· 不能算步)。 */
 export function parseNxnItems(text: string): NxnPlayItem[] {
-  const noComments = text.replace(/[′’]/g, "'")
+  const noComments = text.replace(/[′‘＇’]/g, "'")
     .split(/\r?\n/)
     .map((l) => { const i = l.indexOf('//'); return i >= 0 ? l.slice(0, i) : l; })
     .join('\n');

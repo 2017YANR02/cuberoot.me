@@ -75,6 +75,8 @@ export default class CubeGroup extends THREE.Group {
     this.cube.dirty = true;
   }
 
+  /** Original move sign before a half-turn is redirected for playback. */
+  writtenDirection?: 1 | -1;
   /** Present for a timed turn. A free drag acquires its target only on release. */
   get targetAngle(): number | undefined { return this.tween?.end; }
   get isDragging(): boolean { return this.holding && !this.tween; }
@@ -156,6 +158,7 @@ export default class CubeGroup extends THREE.Group {
       let angle = this.tween.end;
       tweener.cancel(this.tween);
       this.tween = undefined;
+      this.writtenDirection = undefined;
       angle = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
       return angle;
     }
@@ -235,6 +238,7 @@ export default class CubeGroup extends THREE.Group {
 
   drop(): void {
     this.holding = false;
+    this.writtenDirection = undefined;
     this.tween = undefined;
     while (true) {
       const cubelet = this.cubelets.pop();
@@ -278,6 +282,7 @@ export default class CubeGroup extends THREE.Group {
     formulaDurationTicks = timing.frames,
     easing: TweenEasing = 'ease-out',
     startedAtMs?: number,
+    writtenDirection?: 1 | -1,
   ): boolean {
     if (!Number.isFinite(angle)) {
       if (this.tween) tweener.cancel(this.tween);
@@ -298,6 +303,7 @@ export default class CubeGroup extends THREE.Group {
       this.angle = 0;
     }
 
+    this.writtenDirection = writtenDirection;
     angle = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
     if (fast) {
       this.angle = angle;
