@@ -1665,6 +1665,7 @@
 .finger-guide-actions:empty { display: none; }
 .finger-guide-moves {
   grid-column: 1 / -1;
+  container: finger-moves / inline-size;
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -1672,15 +1673,20 @@
   padding-block: 6px;
   border-block: 1px solid var(--border-default);
 }
-.finger-guide-move-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  font-size: 13px;
+.finger-guide-move-heading { font-size: 1rem; }
+.finger-guide-move-rows { display: grid; gap: 8px; }
+.finger-guide-move-family { display: grid; gap: 4px; }
+.finger-guide-turn-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 3rem));
+  gap: 4px;
 }
-.finger-guide-move-heading strong { font-size: 1rem; }
-.finger-guide-move-heading .bool-toggle { color: var(--muted-foreground); }
+.finger-guide-moves .finger-guide-move-family .skewb-guide-chip {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 2px;
+}
+.finger-guide-cell-label { display: none; }
 .finger-guide-move-table {
   width: 100%;
   table-layout: fixed;
@@ -1700,7 +1706,26 @@
 }
 .finger-guide-move-table tbody th { padding-top: 8px; }
 .finger-guide-move-table tbody tr + tr { border-top: 1px solid var(--border-default); }
-.finger-guide-move-table .skewb-guide-chip { min-width: 3em; }
+@container finger-moves (max-width: 30rem) {
+  .finger-guide-move-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .finger-guide-move-table tbody { display: block; }
+  .finger-guide-move-table tbody tr { display: grid; gap: 5px; padding-block: 6px; }
+  .finger-guide-move-table tbody :is(th, td) { padding: 0; }
+  .finger-guide-move-table td:not(:empty) {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 24%) 1fr;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .finger-guide-move-table td:empty { display: none; }
+  .finger-guide-cell-label { display: block; font-size: 0.75rem; }
+}
 
 .finger-guide .skewb-guide-grid > .skewb-guide-label {
   align-self: start;
@@ -1717,11 +1742,6 @@
 @media (max-width: 600px) {
   .finger-guide .skewb-guide-label:has(+ .skewb-guide-chips),
   .finger-guide .skewb-guide-grid > .skewb-guide-chips { grid-column: 1 / -1; }
-}
-.finger-guide .bool-toggle {
-  align-self: center;
-  gap: 4px;
-  font-size: 12px;
 }
 .finger-guide-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .finger-guide-meaning { margin: 0; font-size: 13px; }

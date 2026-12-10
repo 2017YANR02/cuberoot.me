@@ -134,7 +134,7 @@ import {
   loadKeymap, saveKeymap, resetKeymap as resetKeymapStorage, type KeyMove,
 } from './keymap';
 import { DRAW_PUZZLES, normalizeDrawPuzzle } from './puzzleOptions';
-import { pocketKeyboardMove, pocketInvalidSpans } from './pocketMoves';
+import { pocketKeyboardMove } from './pocketMoves';
 import { engineHistoryAlgorithm } from './engineHistory';
 import './sim.css';
 
@@ -863,6 +863,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (listeners.signal.aborted) return;
 
     const world = new World();
+    const drawScene = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) =>
+      world.renderScene(renderer, camera, renderSettingsRef.current.roomTheme === 'off');
     cleanups.push(
       () => world.disposeNxnCubes(),
       () => world.disposeSquareFamilyCubes(),
@@ -1094,7 +1096,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       // setSize clears the drawing buffer. ResizeObserver can run after this
       // frame's animation callback, so repaint before the browser presents it.
       renderer.clear();
-      renderer.render(world.scene, world.camera);
+      drawScene(renderer, world.scene, world.camera);
       world.dirty = true;
     };
     resizeMainViewRef.current = resize;
@@ -1491,7 +1493,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       const host = backFrameRef.current;
       if (!host) return;
       if (!backViewRef.current) {
-        backViewRef.current = createBackView(THREE, SIZE, backSizeRef.current);
+        backViewRef.current = createBackView(THREE, SIZE, backSizeRef.current, drawScene);
         host.appendChild(backViewRef.current.domElement);
       }
       backViewRef.current.render(w, (camera) => { activeHints.prepareForCamera(camera); });
@@ -1550,13 +1552,13 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       for (const h of allHints) if (h.tick(dt, h === activeHints ? world.camera : undefined)) hintsAnimating = true;
       if (hintsAnimating) world.dirty = true;
       // 二、三阶的手部指法 rig:轮询转层角度驱动手势,动着就重渲。
-      if (world.hands && world.hands.tick(dt)) world.dirty = true;
+      if (world.tickHands(dt)) world.dirty = true;
       if (world.dirty || world.cube.dirty) {
         // 让 U 面中心 logo 贴片跟住它所贴的实体中心块(转层动画 + 整方旋转都跟手)。
         // 仅 NxN/镜面 Cube 有此方法,duck-type 调用,其它拼图自动跳过。
         (world.cube as { updateLogoTransform?: () => void }).updateLogoTransform?.();
         renderer.clear();
-        renderer.render(world.scene, world.camera);
+        drawScene(renderer, world.scene, world.camera);
         renderBackView(world, activeHints);
         world.dirty = false;
         world.cube.dirty = false;
@@ -1909,7 +1911,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     return setQuery({ alg: alg || null, algHtml: algHtml || null });
   }, [setQuery]);
 
-  const onVariantSelect = useCallback((algRef: string | null) => { void setQuery({ algRef }); }, [setQuery]);
+  const [formulaSelection, setFormulaSelection] = useState(0);
+  const onVariantSelect = useCallback((algRef: string | null) => {
+    if (algRef) setFormulaSelection(n => n + 1);
+    void setQuery({ algRef });
+  }, [setQuery]);
 
   const onSetupChange = useCallback((setup: string) => {
     setQuery({ setup: setup || null });
@@ -1943,10 +1949,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   }, [algParam, puzzleParam, query.stickering, setQuery, setupParam]);
 
   const onAlgPick = useCallback((setup: string, alg: string, _caseName: string, algHtml?: string, algRef?: string) => {
-    const world = worldRef.current;
-    if (!world) return;
-    if (world.puzzleKind !== 2 || (!pocketInvalidSpans(setup) && !pocketInvalidSpans(alg))) world.cube.twister.setup(setup);
-    setQuery({ setup: setup || null, alg: alg || null, algHtml: algHtml || null, algRef: algRef || null });
+    setFormulaSelection(n => n + 1);
+    void setQuery({ setup: setup || null, alg: alg || null, algHtml: algHtml || null, algRef: algRef || null });
   }, [setQuery]);
 
   const getCanvas = useCallback((): HTMLCanvasElement | null => {
@@ -2785,6 +2789,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             alg={algParam}
             algHtml={query.algHtml ?? undefined}
             algRef={query.algRef ?? undefined}
+            formulaSelection={formulaSelection}
             onVariantSelect={onVariantSelect}
             setup={setupParam}
             onAlgChange={onAlgChange}

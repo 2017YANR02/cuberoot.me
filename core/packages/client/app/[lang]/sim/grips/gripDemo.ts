@@ -7,7 +7,7 @@ import { frontQuarterBearing } from '../engine/hands/strokeGeometry';
 import { GestureContactTrace } from '../engine/hands/gestureContactTrace';
 import { mountSimWorld, type SimMountOpts } from '@/components/sim-embed/mountSimWorld';
 import { attachEmbeddedSimInteraction } from '@/components/sim-embed/attachEmbeddedSimInteraction';
-import { elapsedMsToSimTicks } from '@/lib/sim_timing';
+import { elapsedMsToSimTicks, MAX_HAND_FRAME_MS } from '@/lib/sim_timing';
 import { pushRule } from '@/lib/push-notation';
 import { HOME_SCENE_ROT } from '../engine/viewControls';
 import HandsRig, { gestureForLayers, planHomeStroke, simulateGrips, type Axis, type GripName, type HandGesture } from '../engine/hands/handsRig';
@@ -165,7 +165,7 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
       }
     } else if (phase === 'settle') {
       remaining -= dt;
-      if (remaining <= 0 && !rig.isRegripping && !rig.isReachRetreating) {
+      if (remaining <= 0 && !rig.finishingPlayback) {
         enter(twoSingles && startedTurns === 1 ? 'prepare' : 'end');
       }
     }
@@ -197,7 +197,7 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
         return true;
       }
       if (paused) return false;
-      const dirty = tick(world, dt * (options.lessonClock?.rate() ?? 1));
+      const dirty = tick(world, Math.min(dt * (options.lessonClock?.rate() ?? 1), MAX_HAND_FRAME_MS));
       updateProgress();
       return dirty;
     },
@@ -338,7 +338,7 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
       const entryPose = { L: left, R: right }, axis = group.axis as Axis;
       const stroke = !markedHtml && (planHomeStroke(cube.order, entryPose, axis, layers, dir, Math.abs(twist))?.gesture
         ?? gestureForLayers(axis, layers, dir, entryPose, { quarters: Math.abs(twist) }, cube.order));
-      const bearing = stroke && Math.abs(twist) === 1 && frontQuarterBearing(cube.order, axis, layers, stroke);
+      const bearing = stroke && Math.abs(twist) === 1 && frontQuarterBearing(cube.order, axis, layers, stroke, dir);
       if (options.showStrokeView && !contact && bearing) {
         const above = bearing.normal.y > 0;
         const piece = cube.cubelets.get(2 * 9 + (above ? 2 : 0) * 3 + (bearing.center.x > 0 ? 2 : 0));

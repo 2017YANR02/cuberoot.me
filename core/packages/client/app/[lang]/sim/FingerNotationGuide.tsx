@@ -4,7 +4,6 @@ import { Tooltip } from '@/components/Tooltip';
 import { useMemo, useEffect, useId, useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import AppLink from '@/components/AppLink';
-import BoolToggle from '@/components/BoolToggle';
 import FingerAnnotationExample, { pinExampleHref } from './FingerAnnotationExample';
 import type PlaybackBar from '@/components/PlaybackBar';
 import { BookOpen, ExternalLink, Play } from 'lucide-react';
@@ -14,13 +13,14 @@ import { useT } from '@/hooks/useT';
 import { gripMarkNamesZh } from '@/lib/grip-mark-labels';
 import { pushRules, pushRule } from '@/lib/push-notation';
 import type { FingerMark } from '@/lib/alg-finger-marks';
-import { techniqueMoves, homePose, type Technique, type LessonMethod, type Pose } from './grips/techniqueLessons';
-import { nailComparisons, thumbComparisons, type ContactComparison } from './grips/contactComparisons';
-import { atlasCatalog, grips, demoPhases, type AtlasOrder } from './grips/catalog';
+import { lessonContact, lessonSetup, techniqueMoves, homePose, type Technique, type LessonMethod, type Pose } from './grips/techniqueLessons';
+import type { ContactComparison } from './grips/contactComparisons';
+import { atlasCatalog, grips, demoPhases, suffixes, type AtlasOrder } from './grips/catalog';
 import type { DemoPhase, GripDemoMount, mountGripDemo } from './grips/gripDemo';
 import HandsRig, { type GripName } from './engine/hands/handsRig';
 
 type Label = readonly [string, string];
+const turnSuffixRows = [suffixes.filter(suffix => !suffix.startsWith('2')), suffixes.filter(suffix => suffix.startsWith('2'))];
 interface Entry {
   key: string;
   name: Label;
@@ -67,8 +67,8 @@ function methodLabel(method: LessonMethod, t: ReturnType<typeof useT>) {
   if (second) action = t(`${first}起拨，${second}接第二拨`, `${first} first, then ${second}`);
   else if (method.push) action = t(`${first}推`, `${first} push`);
   else if (method.style === 'sliceNailDouble') action = t(`${first}甲连拨两次`, `two flicks with the ${first} nail`);
-  else if (method.nail && !method.rollsToNail) action = t(`${first}甲拨动`, `${first} nail flick`);
-  const surface = second && method.nail && !method.rollsToNail ? t('指甲接力', 'nail relay') : '';
+  else if (method.startsOnNail) action = t(`${first}甲拨动`, `${first} nail flick`);
+  const surface = second && method.startsOnNail ? t('指甲接力', 'nail relay') : '';
   return [hand, action, surface].filter(Boolean).join(' ');
 }
 function setupLabel(method: LessonMethod, t: ReturnType<typeof useT>) {
@@ -78,9 +78,8 @@ function setupLabel(method: LessonMethod, t: ReturnType<typeof useT>) {
   }).join(' ') || t('可直接做', 'Direct');
 }
 
-function Example({ entry, text }: { entry: Entry; text: string }) {
-  const Tag = entry.mark ?? 'span';
-  return <code><Tag>{text}</Tag></code>;
+function MoveNotation({ text, marks = [] }: { text: string; marks?: FingerMark[] }) {
+  return <code>{marks.reduce<ReactNode>((label, Tag) => <Tag>{label}</Tag>, text)}</code>;
 }
 
 type Demo = ReturnType<typeof mountGripDemo>;
@@ -130,11 +129,10 @@ function Preview({ actionSlot, hands, startPose, method, playRequest, order, ent
       return;
     }
     // The even-order thumb comparison was authored against a plain turn from two home grips.
-    // The marked Fw driver owns its temporary down grip, including the return after withdrawal.
-    const frontMiddle = method?.style === 'middle-nail-front-wide' || method?.style === 'middle-pad-front-wide';
+    // The marked wide-turn driver restores its temporary grip after withdrawal.
     const setup = ordinary && contact && method?.marks?.includes('em')
       ? (['L', 'R'] as const).filter(side => startPose[side] !== 'home').map(side => ({ side, grip: 'home' as const }))
-      : frontMiddle && !ordinary ? method.setup.filter(step => step.side !== method.hand) : method?.setup;
+      : method && !ordinary ? lessonSetup(method) : method?.setup;
     demo.play(startPose.L, startPose.R, ordinary ? plain : example, ordinary ? undefined : markedHtml,
       ordinary ? contact?.ordinary : contact?.marked,
       { setup, keepView: ordinary, comparePush: method?.push, relay: indexComparison ? ordinary ? 'two-singles' : 'relay' : undefined });
@@ -250,7 +248,7 @@ function Preview({ actionSlot, hands, startPose, method, playRequest, order, ent
     {createPortal(<div className="finger-guide-stage" ref={host} role="group" aria-label={t('指法演示', 'Finger demonstration')}>
       <div className="finger-guide-stage-caption" role="status" data-phase={paused ? 'paused' : phase}>
         <span className="finger-guide-move" data-compact={captionMove.length > 2 || undefined}>
-          {entry.grip || reference ? <code>{captionMove}</code> : <code>{method?.marks?.reduce<ReactNode>((text, Tag) => <Tag>{text}</Tag>, captionMove) ?? captionMove}</code>}
+          <MoveNotation text={captionMove} marks={entry.grip || reference ? undefined : method?.marks} />
         </span>
         <div className="finger-guide-caption-text">
           <strong>{reference && !entry.grip ? referenceTitle : primaryTitle}{entry.grip && hasChoices && ' ' + exampleLabel(example)}</strong>
@@ -270,23 +268,21 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
   useEffect(() => () => hands?.dispose(), [hands]);
   const [open, setOpen] = useState(false);
   const [technique, setTechnique] = useState<Technique | null>(null);
-  const [nailOnly, setNailOnly] = useState(false);
-  const [directOnly, setDirectOnly] = useState(false);
   const [grip, setGrip] = useState(gripEntries[2]);
   const [side, setSide] = useState('both');
   const [showPose, setShowPose] = useState(false);
-  const [move, setMove] = useState('');
-  const [variant, setVariant] = useState('');
+  const [selection, setSelection] = useState<{ move: string; nailOverlay: boolean; variant?: string } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [playRequest, setPlayRequest] = useState(0);
   const [compare, setCompare] = useState(false);
   const startPose = useMemo(() => ({
     L: side === 'R' ? homePose.L : grip.grip!, R: side === 'L' ? homePose.R : grip.grip!,
   }), [grip, side]);
-  const choices = useMemo(() => technique ? techniqueMoves(order, technique, nailOnly, startPose, directOnly) : [],
-    [order, technique, nailOnly, startPose, directOnly]);
-  const methods = choices.find(choice => choice.move === move)?.methods;
-  const method = methods?.find(m => m.id === variant) ?? methods?.[0];
+  const choices = useMemo(() => technique ? techniqueMoves(order, technique, startPose) : [],
+    [order, technique, startPose]);
+  const selectedChoice = choices.find(choice => choice.move === selection?.move && choice.nailOverlay === selection.nailOverlay);
+  const methods = selectedChoice?.methods;
+  const method = methods?.find(m => m.id === selection?.variant) ?? methods?.[0];
   const selectedLabel = method && methodLabel(method, t);
   const methodOptions = new Map<string, LessonMethod>();
   for (const candidate of methods ?? []) {
@@ -294,52 +290,83 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
     // The catalog orders grip variants by the fewest regrips from the selected pose.
     if (!methodOptions.has(label)) methodOptions.set(label, candidate);
   }
-  const contact = method && order !== 3 ? method.marks?.includes('em') ? thumbComparisons[order][method.move]
-    : method.marks?.includes('u') ? nailComparisons[method.move] : undefined : undefined;
+  const contact = method && lessonContact(order, method);
   const lesson = useMemo(() => {
     if (!technique) return grip;
-    return { ...techniques[technique], compareIndexSingles: order === 4 && method?.marks?.includes('s') && /^2U2/.test(move) };
-  }, [technique, grip, order, method, move]);
+    return { ...techniques[technique], compareIndexSingles: order === 4 && method?.marks?.includes('s') && /^2U2/.test(method.move) };
+  }, [technique, grip, order, method]);
   function stop() { setPlaying(false); setCompare(false); }
   function chooseTechnique(next: Technique) {
-    stop(); setMove(''); setVariant(''); setNailOnly(false); setTechnique(next);
+    stop(); setSelection(null); setTechnique(next);
   }
   function chip(label: ReactNode, selected: boolean, click: () => void, key: string, title?: string) {
     return <Tooltip key={key} content={title ?? ''}>{tip => <button {...tip} type="button" className={'skewb-guide-chip' + (selected ? ' is-active' : '')}
       aria-pressed={selected} onClick={click}>{label}</button>}</Tooltip>;
   }
-  function playMove(nextMove: string, nextVariant: string) {
+  function playMove(choice: typeof choices[number], variant: string) {
     onOpen();
-    setMove(nextMove);
-    setVariant(nextVariant);
+    setSelection({ move: choice.move, nailOverlay: choice.nailOverlay, variant });
     setCompare(false);
     setPlaying(true);
     setPlayRequest(n => n + 1);
   }
   function moveButton(choice: typeof choices[number]) {
-    const selected = choice.move === move;
+    const selected = choice.move === selection?.move && choice.nailOverlay === selection.nailOverlay && choice.methods.some(m => m.id === method?.id);
     const target = selected && method ? method : choice.methods[0];
-    return chip(<code>{choice.move.replace("'", '′')}</code>, selected, () => playMove(choice.move, target.id),
+    // Ordinary strokes can demonstrate a technique without an explicit playback mark.
+    const marks = new Set(target.marks);
+    const techniqueMark = technique && techniques[technique].mark;
+    if (techniqueMark) marks.add(techniqueMark);
+    if (choice.nailOverlay) {
+      marks.add(target.finger === 'thumb' ? 'em' : 's');
+      marks.add('u');
+    }
+    return chip(<MoveNotation text={target.move.replace("'", '′')} marks={[...marks]} />, selected, () => playMove(choice, target.id),
       choice.move, methodLabel(target, t) + ' ' + setupLabel(target, t));
   }
+  function moveChips(items: typeof choices) {
+    if (!items.length) return null;
+    const byMove = new Map(items.map(choice => [choice.move.replace(/p$/, ''), choice]));
+    return <div className="finger-guide-move-rows">
+      {atlasCatalog[order].groups.flatMap(group => group.bases).map(base => {
+        const rows = turnSuffixRows.map(row => row.map(suffix => byMove.get(base + suffix))
+          .filter(choice => choice !== undefined)).filter(row => row.length > 0);
+        return rows.length > 0 && <div key={base} className="finger-guide-move-family">
+          {rows.map(row => <div className="finger-guide-turn-row" key={row[0].move}>{row.map(moveButton)}</div>)}
+        </div>;
+      })}
+    </div>;
+  }
+  // The home-grip F′ and its down-grip thumb lift have different drivers.
+  // Keep the lift selectable beside F even when the direct F′ is available.
+  function movesBySetup(regrip: boolean) {
+    return choices.flatMap(choice => {
+      if (choice.nailOverlay) return [];
+      if (order === 3 && technique === 'thumb' && /^F'?$/.test(choice.move)) {
+        const methods = choice.methods.filter(m => Boolean(m.setup.length) === regrip);
+        return methods.length ? [{ ...choice, methods }] : [];
+      }
+      return Boolean(choice.methods[0].setup.length) === regrip ? [choice] : [];
+    });
+  }
+  const nailChoices = choices.filter(choice => choice.nailOverlay);
   const columns = [
-    { label: t('可直接做', 'Direct'), items: choices.filter(c => !c.methods[0].setup.length) },
-    { label: t('需换握', 'Regrip first'), items: choices.filter(c => c.methods[0].setup.length) },
+    { label: t('可直接做', 'Direct'), items: movesBySetup(false) },
+    { label: t('需换握', 'Regrip first'), items: movesBySetup(true) },
+    { label: t('叠加指甲', 'With fingernail'), items: nailChoices },
   ].filter(column => column.items.length);
   const groupByLayer = choices.length > 8;
   const rows = (groupByLayer ? atlasCatalog[order].groups : [null]).map(group => ({
     label: group && t(group.zh, group.en),
     cells: columns.map(({ items }) => items.filter(c => !group || group.bases.includes(c.move.replace(/p$/, '').replace(/2'?$|'$/, '')))),
   })).filter(row => row.cells.some(cell => cell.length));
-  const halfTurns = choices.filter(c => /2'?$/.test(c.move));
-  const middleRelay = technique === 'middle' && halfTurns.length > 0 && halfTurns.every(c => c.methods.every(m => m.second === 'middle'));
   return <div className="skewb-guide finger-guide">
     <MoreToggle className="skewb-guide-toggle" expanded={open} aria-controls={id} onToggle={() => {
       stop();
       if (!open) {
         if (!hands) setHands(new HandsRig());
         onOpen();
-        if (selectedPush && pushRule(selectedPush)) { chooseTechnique('push'); setMove(selectedPush); }
+        if (selectedPush && pushRule(selectedPush)) { chooseTechnique('push'); setSelection({ move: selectedPush, nailOverlay: false }); }
       }
       setOpen(!open);
     }}><BookOpen size={13} />{t('指法记号', 'Finger notation')}</MoreToggle>
@@ -351,23 +378,16 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
             <div className="skewb-guide-chips" role="group" aria-label={t('指法', 'Technique')}>
               {(Object.keys(techniques) as Technique[]).map(key => {
                 const item = techniques[key];
-                return chip(<><Example entry={item} text={item.mark ? item.examples[0] : 'p'} /> {key === 'push' ? t('推法', 'Push') : t(...item.name)}</>,
+                return chip(<><MoveNotation text={item.mark ? item.examples[0] : 'p'} marks={item.mark ? [item.mark] : undefined} /> {key === 'push' ? t('推法', 'Push') : t(...item.name)}</>,
                   technique === key, () => chooseTechnique(key), key);
               })}
-              {(technique === 'middle' || technique === 'thumb') && <BoolToggle value={nailOnly}
-                label={t('叠加指甲', 'With fingernail')}
-                onChange={value => { stop(); setNailOnly(value); setMove(''); setVariant(''); }} />}
             </div>
             <div className="finger-guide-actions" ref={setActionSlot} />
           </div>
           {technique && <div className="finger-guide-moves" role="group" aria-label={t('可演示转动', 'Available moves')}>
-            <div className="finger-guide-move-heading">
-              <strong>{t('可演示转动', 'Available moves')}</strong>
-              <BoolToggle value={directOnly} label={t('只看当前起手可直接做', 'Only moves available without regripping')}
-                onChange={value => { stop(); setDirectOnly(value); }} />
-            </div>
+            <strong className="finger-guide-move-heading">{t('可演示转动', 'Available moves')}</strong>
             {!choices.length ? <p className="skewb-guide-caption">{t('此条件下暂无可演示转动。', 'No demonstrations match this selection.')}</p>
-              : !groupByLayer && columns.length === 1 ? <div className="skewb-guide-chips">{choices.map(moveButton)}</div>
+              : !groupByLayer && columns.length === 1 && !nailChoices.length ? moveChips(columns[0].items)
               : <table className="finger-guide-move-table" aria-label={t('按握姿排列的转动', 'Moves by grip requirement')}>
                 <thead><tr>
                   {groupByLayer && <th scope="col">{t('转层', 'Layer')}</th>}
@@ -376,11 +396,11 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
                 <tbody>{rows.map(row => <tr key={row.label ?? 'all'}>
                   {row.label && <th scope="row">{row.label}</th>}
                   {row.cells.map((cell, i) => <td key={columns[i].label}>
-                    <div className="skewb-guide-chips">{cell.map(moveButton)}</div>
+                    {cell.length > 0 && <span className="finger-guide-cell-label" aria-hidden="true">{columns[i].label}</span>}
+                    {moveChips(cell)}
                   </td>)}
                 </tr>)}</tbody>
               </table>}
-            {middleRelay && <small className="skewb-guide-caption">{t('第二步转动用中指做第二拨', 'On the second step, use your middle finger for the second flick.')}</small>}
           </div>}
           <span className="skewb-guide-label">{t('起手', 'Starting grips')}</span>
           <div className="skewb-guide-chips" role="group" aria-label={t('起手', 'Starting grips')}>
@@ -390,13 +410,10 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
           </div>
         </div>
         {showPose && !playing && <p className="finger-guide-meaning">{t(...grip.description)}</p>}
-        {method && <>
-          {methodOptions.size > 1 && <div className="skewb-guide-chips" role="group" aria-label={t('具体做法', 'Method')}>
-            {Array.from(methodOptions, ([label, candidate]) =>
-              chip(label, label === selectedLabel, () => playMove(move, candidate.id), candidate.id))}
-          </div>}
-          <p className="finger-guide-meaning"><strong>{method.move.replace("'", '′')} {selectedLabel}</strong></p>
-        </>}
+        {selectedChoice && methodOptions.size > 1 && <div className="skewb-guide-chips" role="group" aria-label={t('具体做法', 'Method')}>
+          {Array.from(methodOptions, ([label, candidate]) =>
+            chip(label, label === selectedLabel, () => playMove(selectedChoice, candidate.id), candidate.id))}
+        </div>}
         {open && hands && (playing && method || showPose) && <Preview {...stageProps} actionSlot={actionSlot} hands={hands} playRequest={playRequest} order={order}
           entry={playing ? lesson : grip} example={playing && method ? method.move : side} method={playing ? method : undefined}
           startPose={startPose} contact={playing ? contact : undefined} compare={compare}
