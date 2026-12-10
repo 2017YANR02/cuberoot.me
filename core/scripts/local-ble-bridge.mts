@@ -7,22 +7,26 @@
  * Strictly bound to 127.0.0.1 and restricted to local / dev preview origins.
  */
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash, createPrivateKey, randomBytes, X509Certificate } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { homedir } from 'node:os';
 import type { Duplex } from 'node:stream';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_LOCAL_BLE_PORT = 17654;
+export const DEFAULT_LOCAL_BLE_TLS_PORT = 17655;
 const LAUNCH_AGENT_LABEL = 'me.cuberoot.local-ble-bridge';
+const LOCAL_CA_NAME = 'CubeRoot Local Bluetooth Bridge CA';
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_WS_PAYLOAD_BYTES = 256 * 1024;
 const HELPER_RPC_TIMEOUT_MS = 15_000;
 
 const swiftSourcePath = join(import.meta.dirname, 'local-ble-helper.swift');
 const cacheDir = join(homedir(), 'Library', 'Caches', 'CubeRoot', 'local-ble-bridge');
+const tlsDir = join(homedir(), 'Library', 'Application Support', 'CubeRoot', 'local-ble-bridge', 'tls');
 const helperBinPath = join(cacheDir, 'local-ble-helper');
 const helperHashPath = join(cacheDir, 'local-ble-helper.sha256');
 const helperPlistPath = join(cacheDir, 'local-ble-helper-Info.plist');
@@ -85,6 +89,117 @@ function ensureHelperBinary(): string {
   execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', helperBinPath], { stdio: 'pipe' });
   writeFileSync(helperHashPath, `${hash}\n`, 'utf8');
   return helperBinPath;
+}
+
+interface LocalTlsMaterial {
+  caPath: string;
+  certPath: string;
+  keyPath: string;
+  cert: Buffer;
+  key: Buffer;
+}
+
+function runOpenssl(args: string[]): void {
+  const bin = existsSync('/usr/bin/openssl') ? '/usr/bin/openssl' : 'openssl';
+  execFileSync(bin, args, { cwd: tlsDir, stdio: ['ignore', 'ignore', 'pipe'], timeout: 30_000 });
+}
+
+function ensureLocalTlsCert(): LocalTlsMaterial | null {
+  if (process.platform !== 'darwin') return null;
+  try {
+    mkdirSync(tlsDir, { recursive: true, mode: 0o700 });
+    const caPath = join(tlsDir, 'ca.pem');
+    const caKeyPath = join(tlsDir, 'ca.key');
+    const certPath = join(tlsDir, 'server.pem');
+    const keyPath = join(tlsDir, 'server.key');
+
+    let validCa = false;
+    if (existsSync(caPath) && existsSync(caKeyPath)) {
+      try {
+        const ca = new X509Certificate(readFileSync(caPath));
+        validCa = ca.ca
+          && ca.checkPrivateKey(createPrivateKey(readFileSync(caKeyPath)))
+          && Date.parse(ca.validTo) - Date.now() > 60 * 86_400_000;
+      } catch { validCa = false; }
+    }
+    if (!validCa) {
+      writeFileSync(
+        join(tlsDir, 'ca.cnf'),
+        `[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ca\n[dn]\nCN=${LOCAL_CA_NAME}\n[ca]\nbasicConstraints=critical,CA:true,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n`,
+        { mode: 0o600 },
+      );
+      runOpenssl([
+        'req', '-new', '-x509', '-newkey', 'rsa:3072', '-nodes', '-sha256', '-days', '3650',
+        '-config', 'ca.cnf', '-keyout', 'ca.key', '-out', 'ca.pem',
+      ]);
+      chmodSync(caKeyPath, 0o600);
+    }
+
+    const root = new X509Certificate(readFileSync(caPath));
+    let validLeaf = false;
+    if (existsSync(certPath) && existsSync(keyPath)) {
+      try {
+        const leaf = new X509Certificate(readFileSync(certPath));
+        validLeaf = Boolean(leaf.checkHost('localhost'))
+          && Boolean(leaf.checkIP('127.0.0.1'))
+          && leaf.verify(root.publicKey)
+          && leaf.checkPrivateKey(createPrivateKey(readFileSync(keyPath)))
+          && Date.parse(leaf.validTo) - Date.now() > 30 * 86_400_000;
+      } catch { validLeaf = false; }
+    }
+    if (!validLeaf) {
+      writeFileSync(
+        join(tlsDir, 'server.cnf'),
+        '[req]\nprompt=no\ndistinguished_name=dn\n[dn]\nCN=localhost\n[tls]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1\n',
+        { mode: 0o600 },
+      );
+      runOpenssl([
+        'req', '-new', '-newkey', 'rsa:2048', '-nodes', '-sha256',
+        '-config', 'server.cnf', '-keyout', 'server.key', '-out', 'server.csr',
+      ]);
+      runOpenssl([
+        'x509', '-req', '-in', 'server.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key',
+        '-set_serial', `0x${randomBytes(16).toString('hex')}`,
+        '-days', '365', '-sha256', '-extfile', 'server.cnf', '-extensions', 'tls', '-out', 'server.pem',
+      ]);
+      chmodSync(keyPath, 0o600);
+    }
+
+    return {
+      caPath,
+      certPath,
+      keyPath,
+      cert: readFileSync(certPath),
+      key: readFileSync(keyPath),
+    };
+  } catch (error) {
+    console.warn(`[local-ble] Failed to prepare local TLS certificate: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
+function isLocalTlsCertTrusted(certPath: string): boolean {
+  try {
+    execFileSync('/usr/bin/security', ['verify-cert', '-c', certPath, '-p', 'ssl', '-n', 'localhost'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensureLocalCaTrusted(tls: LocalTlsMaterial): boolean {
+  if (isLocalTlsCertTrusted(tls.certPath)) return true;
+  const loginKeychain = join(homedir(), 'Library', 'Keychains', 'login.keychain-db');
+  try {
+    execFileSync('/usr/bin/security', ['add-trusted-cert', '-r', 'trustRoot', '-k', loginKeychain, tls.caPath], { stdio: 'inherit' });
+    return isLocalTlsCertTrusted(tls.certPath);
+  } catch {
+    console.warn(
+      `[local-ble] Safari HTTPS bridge needs the local CA trusted once. Run:\n`
+      + `  security add-trusted-cert -r trustRoot -k "${loginKeychain}" "${tls.caPath}"`,
+    );
+    return false;
+  }
 }
 
 function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
@@ -375,8 +490,12 @@ export async function isBridgeAlreadyHealthy(port = DEFAULT_LOCAL_BLE_PORT): Pro
   }
 }
 
-export async function startLocalBleBridge(port = DEFAULT_LOCAL_BLE_PORT) {
+export async function startLocalBleBridge(
+  port = DEFAULT_LOCAL_BLE_PORT,
+  tlsPort = DEFAULT_LOCAL_BLE_TLS_PORT,
+) {
   const binaryPath = ensureHelperBinary();
+  const tlsMaterial = ensureLocalTlsCert();
   const clients = new Set<WsClient>();
 
   const helper = new HelperProcess(binaryPath, (event) => {
@@ -422,7 +541,9 @@ export async function startLocalBleBridge(port = DEFAULT_LOCAL_BLE_PORT) {
     return true;
   };
 
-  const server = createServer((req, res) => {
+  let activeTlsPort: number | null = null;
+
+  const handleHttpRequest = (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
     if (!applyCors(req, res)) return;
     if (req.method === 'OPTIONS') {
@@ -437,14 +558,15 @@ export async function startLocalBleBridge(port = DEFAULT_LOCAL_BLE_PORT) {
         platform: process.platform,
         bluetooth: helper.bluetoothState,
         port,
+        tlsPort: activeTlsPort,
       }));
       return;
     }
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: false, error: 'Not found' }));
-  });
+  };
 
-  server.on('upgrade', (req, socket) => {
+  const handleUpgrade = (req: IncomingMessage, socket: Duplex) => {
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
     const origin = req.headers.origin;
     const key = req.headers['sec-websocket-key'];
@@ -455,7 +577,9 @@ export async function startLocalBleBridge(port = DEFAULT_LOCAL_BLE_PORT) {
       return;
     }
     const accept = createHash('sha1').update(`${key}${WS_MAGIC_GUID}`).digest('base64');
-    socket.setNoDelay(true);
+    if ('setNoDelay' in socket && typeof socket.setNoDelay === 'function') {
+      socket.setNoDelay(true);
+    }
     socket.write(
       'HTTP/1.1 101 Switching Protocols\r\n'
       + 'Upgrade: websocket\r\n'
@@ -551,24 +675,53 @@ export async function startLocalBleBridge(port = DEFAULT_LOCAL_BLE_PORT) {
     );
     clients.add(client);
     client.sendJson({ event: 'state', state: helper.bluetoothState });
-  });
+  };
 
-  await new Promise<void>((resolveListen, rejectListen) => {
-    server.once('error', rejectListen);
-    server.listen(port, '127.0.0.1', () => {
-      server.off('error', rejectListen);
-      resolveListen();
-    });
-  });
+  const servers: Array<{ close(): void }> = [];
+  const listenServer = async (
+    srv: ReturnType<typeof createServer> | ReturnType<typeof createHttpsServer>,
+    listenPort: number,
+    host: string,
+    required: boolean,
+  ): Promise<boolean> => {
+    srv.on('upgrade', handleUpgrade);
+    try {
+      await new Promise<void>((resolveListen, rejectListen) => {
+        srv.once('error', rejectListen);
+        srv.listen(listenPort, host, () => {
+          srv.off('error', rejectListen);
+          resolveListen();
+        });
+      });
+      servers.push(srv);
+      return true;
+    } catch (error) {
+      if (required) throw error;
+      return false;
+    }
+  };
+
+  const server = createServer(handleHttpRequest);
+  await listenServer(server, port, '127.0.0.1', true);
+  await listenServer(createServer(handleHttpRequest), port, '::1', false);
+
+  if (tlsMaterial && tlsPort > 0) {
+    const tlsOptions = { cert: tlsMaterial.cert, key: tlsMaterial.key, minVersion: 'TLSv1.2' as const };
+    const v4Ok = await listenServer(createHttpsServer(tlsOptions, handleHttpRequest), tlsPort, '127.0.0.1', false);
+    const v6Ok = await listenServer(createHttpsServer(tlsOptions, handleHttpRequest), tlsPort, '::1', false);
+    if (v4Ok || v6Ok) activeTlsPort = tlsPort;
+  }
 
   const stop = () => {
     for (const client of [...clients]) client.close(1001);
     clients.clear();
-    server.close();
+    for (const srv of servers) {
+      try { srv.close(); } catch { /* ignore */ }
+    }
     helper.stop();
   };
 
-  return { server, port, stop };
+  return { server, port, tlsPort: activeTlsPort, stop };
 }
 
 function escapeXml(value: string): string {
@@ -591,8 +744,10 @@ function launchAgentPaths() {
   };
 }
 
-function installLaunchAgent(port: number): void {
+function installLaunchAgent(port: number, tlsPort: number): void {
   ensureHelperBinary();
+  const tls = ensureLocalTlsCert();
+  if (tls) ensureLocalCaTrusted(tls);
   const { agentsDir, logsDir, plistPath, logPath } = launchAgentPaths();
   mkdirSync(agentsDir, { recursive: true });
   mkdirSync(logsDir, { recursive: true });
@@ -612,6 +767,8 @@ function installLaunchAgent(port: number): void {
   <dict>
     <key>CUBEROOT_LOCAL_BLE_PORT</key>
     <string>${port}</string>
+    <key>CUBEROOT_LOCAL_BLE_TLS_PORT</key>
+    <string>${tlsPort}</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -649,8 +806,9 @@ async function main() {
   }
   const args = new Set(process.argv.slice(2));
   const port = Number(process.env.CUBEROOT_LOCAL_BLE_PORT || DEFAULT_LOCAL_BLE_PORT);
+  const tlsPort = Number(process.env.CUBEROOT_LOCAL_BLE_TLS_PORT || DEFAULT_LOCAL_BLE_TLS_PORT);
   if (args.has('--install')) {
-    installLaunchAgent(port);
+    installLaunchAgent(port, tlsPort);
     return;
   }
   if (args.has('--uninstall')) {
@@ -661,8 +819,9 @@ async function main() {
     console.log(`CubeRoot local BLE bridge is already running on http://127.0.0.1:${port}`);
     return;
   }
-  const bridge = await startLocalBleBridge(port);
-  console.log(`CubeRoot local BLE bridge listening on http://127.0.0.1:${bridge.port}`);
+  const bridge = await startLocalBleBridge(port, tlsPort);
+  const tlsSuffix = bridge.tlsPort ? ` and https://localhost:${bridge.tlsPort}` : '';
+  console.log(`CubeRoot local BLE bridge listening on http://127.0.0.1:${bridge.port}${tlsSuffix}`);
   const shutdown = () => {
     bridge.stop();
     process.exit(0);

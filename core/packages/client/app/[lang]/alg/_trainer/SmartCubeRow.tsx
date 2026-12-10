@@ -14,13 +14,19 @@
  * clock will stop. "Stops when OLL is done" has to be on screen.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from '@app-foundation/icons/lucide';
 
 import { tr } from '@/i18n/tr';
 import { TimerDeviceCenter } from '@cuberoot/timer-ui';
 import { detectBluetoothEnv, envAdvice } from '@/lib/bluetooth';
+import {
+  localBleBridgeAvailable,
+  probeLocalBleBridge,
+  shouldAutoProbeLocalBleBridge,
+  subscribeLocalBleBridge,
+} from '@/lib/local-ble-bridge';
 import type { CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
 import type { TrainerCubeState } from './useTrainerCube';
 import TrainerCubeViewPicker from './TrainerCubeViewPicker';
@@ -83,6 +89,13 @@ export default function SmartCubeRow({ enabled, onEnabledChange, state, supporte
       setBusy(false);
     }
   };
+
+  useSyncExternalStore(subscribeLocalBleBridge, localBleBridgeAvailable, () => false);
+  useEffect(() => {
+    if (shouldAutoProbeLocalBleBridge() && (typeof navigator === 'undefined' || !navigator.bluetooth)) {
+      void probeLocalBleBridge();
+    }
+  }, []);
 
   const env = detectBluetoothEnv();
   const advice = env === 'available' ? null : envAdvice(env);
