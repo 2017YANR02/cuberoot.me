@@ -5966,7 +5966,7 @@ export default class HandsRig extends THREE.Group {
     const upperBrace = supportedByLower * Math.max(0, Math.sin(wristAngle));
     const homeBrace = supportedByLower * Math.max(0, Math.cos(wristAngle));
     const partnerStyle = partner.flickStyle;
-    const canBreathe = !partnerHoldingBottom && !this.lowerPushThumbsSeated && !this.pocketPushSupport && !isHomePushStyle(partnerStyle) && partnerStyle !== 'frontIndexNail' && partnerStyle !== 'frontThumbPad' && partnerStyle !== 'homeThumbLift' && partnerStyle !== 'backThumbPad' && idle && !this.singleMarkSeat && !this.wideSupport?.homeUpper && !this.wideSupport?.backSeam && !h.weldAxis && !h.flickFinger && h.recoverT >= 1;
+    const canBreathe = !partner.flickFinger && !partnerHoldingBottom && !this.lowerPushThumbsSeated && !this.pocketPushSupport && !isHomePushStyle(partnerStyle) && partnerStyle !== 'frontIndexNail' && partnerStyle !== 'frontThumbPad' && partnerStyle !== 'homeThumbLift' && partnerStyle !== 'backThumbPad' && idle && !this.singleMarkSeat && !this.wideSupport?.homeUpper && !this.wideSupport?.backSeam && !h.weldAxis && !h.flickFinger && h.recoverT >= 1;
     h.idleBlend = canBreathe ? Math.min(1, h.idleBlend + dtMs / 180) : 0;
     if (canBreathe) {
       const blend = THREE.MathUtils.smoothstep(h.idleBlend, 0, 1) * (1 - supportedByLower);
@@ -8082,7 +8082,7 @@ export default class HandsRig extends THREE.Group {
       }
       if (order === 3 && !depthWide && !mark && turn?.axis === 'z' && sameLayers(turn.layers, [2])
         && turn.gesture?.kind === 'flick' && turn.gesture.hand === side && turn.gesture.style === 'topPush'
-        && h.grip.angleTo(GRIP_Q_HOME) < .01) {
+        && h.grip.angleTo(GRIP_Q_HOME) < .01 && opposite.grip.angleTo(GRIP_Q_HOME) < .01) {
         // The same index push on F and f needs the same thumb clearance at the front edge.
         this.layerContact(h.model)?.clearSurface({ axis: 'z', layers: [2], angle: turn.lastAngle }, 3, 'thumb', true, true, true);
       }
