@@ -192,7 +192,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
    */
   const { moves, scenes } = useMemo(() => {
     const moves = resolveSimPreviewMoves(puzzle, alg);
-    return setupCuts?.length ? insertPreviewSetupCuts(moves, setupCuts) : { moves, scenes: [] };
+    return setupCuts?.length ? insertPreviewSetupCuts(moves, setupCuts, '') : { moves, scenes: [] };
   }, [puzzle, alg, setupCuts]);
   const previewTiming = resolvePreviewTiming(
     moveDurationMs,

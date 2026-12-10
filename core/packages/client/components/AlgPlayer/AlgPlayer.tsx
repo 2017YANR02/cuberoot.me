@@ -10,6 +10,7 @@
  *  - case 详情页:用户点击公式行展开后播放
  *  - AlgEditor (admin):编辑时显示当前 focused 行的预览,核对公式
  */
+import type { FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
 import { useEffect, useRef, useImperativeHandle, forwardRef, type CSSProperties, type ReactNode } from 'react';
 import { mountTwistyPlayer, type MountedTwistyPlayer } from '@cuberoot/timer-ui/mount-twisty-player';
 import { normalizeAlgForTwisty } from '@/lib/alg_normalize';
@@ -26,6 +27,7 @@ import {
   resolvePlayerSetup,
   resolveTwistyTempoScale,
   type AlgPlayerPuzzle,
+  type FtoPieceFocus,
 } from './player-setup';
 import './alg-sim-player.css';
 
@@ -149,6 +151,8 @@ interface Props {
   resetAfterPlayback?: boolean;
   /** Sim only: overlay inside the puzzle viewport without adding layout height. */
   stageOverlay?: ReactNode;
+  ftoPieceFocus?: FtoPieceFocus;
+  ftoFocusStickers?: readonly FtoEifStickerKey[];
   /** 完整播放条或仅重播按钮。记号教学使用极简重播模式。 */
   controlMode?: AlgPlayerControlMode;
   /** Sim engine: move counts at teaching stage boundaries on the scrubber. */
@@ -228,6 +232,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         ref={ref}
         alg={props.alg}
         setup={props.setup}
+        setupCuts={props.setupCuts}
         startSolved={props.startSolved}
         autoPlay={props.autoPlay}
         playRequest={props.playRequest}
@@ -235,6 +240,9 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         controlMode={props.controlMode}
         interactionMode={props.interactionMode}
         onUserMove={props.onUserMove}
+        stageOverlay={props.stageOverlay}
+        pieceFocus={props.ftoPieceFocus}
+        focusStickers={props.ftoFocusStickers}
         onStepChange={props.onStepChange}
         onReady={props.onReady}
         stepMarkers={props.stepMarkers}

@@ -12,15 +12,17 @@ import {
 /** Puzzles the shared player can render, including /sim-only teaching previews. */
 export type AlgPlayerPuzzle = AlgPuzzle | 'clock' | 'ivy' | 'baby_fto';
 
+export type FtoPieceFocus = 'corners' | 'edges' | 'centers';
+
 export type PreviewSetupCut = { beforeMove: number; setup?: string };
 
 /** Each cut occupies one scrubber position. With no setup, it only advances the timeline. */
-export function insertPreviewSetupCuts(moves: string[], cuts: readonly PreviewSetupCut[]) {
-  const steps: string[] = [];
+export function insertPreviewSetupCuts<Move>(moves: Move[], cuts: readonly PreviewSetupCut[], cutStep: Move) {
+  const steps: Move[] = [];
   const scenes: { start: number; setup: string }[] = [];
   let from = 0;
   for (const { beforeMove, setup } of cuts) {
-    steps.push(...moves.slice(from, beforeMove), '');
+    steps.push(...moves.slice(from, beforeMove), cutStep);
     if (setup !== undefined) scenes.push({ start: steps.length, setup });
     from = beforeMove;
   }

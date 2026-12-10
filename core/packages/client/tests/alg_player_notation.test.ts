@@ -36,7 +36,7 @@ it('gives setup cuts their own scrubber position and starts each move run after 
     { beforeMove: 0 },
     { beforeMove: 2, setup: "Rw U' Rw'" },
     { beforeMove: 4, setup: '' },
-  ])).toEqual({
+  ], '')).toEqual({
     moves: ['', 'F', "Lw'", '', 'Rw', 'U', '', "Rw'"],
     scenes: [{ start: 4, setup: "Rw U' Rw'" }, { start: 7, setup: '' }],
   });

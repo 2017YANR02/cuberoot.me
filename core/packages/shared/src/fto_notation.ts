@@ -12,10 +12,10 @@ export type FtoEifFaceKey = (typeof FTO_EIF_FACE_KEYS)[number];
 
 export const FTO_EIF_BASE_MOVES = ['R', 'U', 'F', 'L', 'D', 'B', 'Bl', 'Br', 'Rs', 'Ls', 'Us', 'Fs'] as const;
 export type FtoEifBaseMove = (typeof FTO_EIF_BASE_MOVES)[number];
-type StickerKey = `${FtoEifFaceKey}${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
-export type FtoEifStickerState = Record<StickerKey, string>;
+export type FtoEifStickerKey = `${FtoEifFaceKey}${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
+export type FtoEifStickerState = Record<FtoEifStickerKey, string>;
 
-const CYCLES: Record<FtoEifBaseMove, StickerKey[][]> = {
+const CYCLES: Record<FtoEifBaseMove, FtoEifStickerKey[][]> = {
   R: [
     ['f4', 'd7', 'i7'], ['f5', 'd9', 'i9'], ['f8', 'd8', 'i8'],
     ['f7', 'd4', 'i4'], ['f9', 'd5', 'i5'], ['l9', 'b5', 'u9'],
@@ -74,7 +74,7 @@ const CYCLES: Record<FtoEifBaseMove, StickerKey[][]> = {
   ],
 };
 
-const ROTATION_CYCLES: Record<'Rt' | 'Lt' | 'Ft', StickerKey[][]> = {
+const ROTATION_CYCLES: Record<'Rt' | 'Lt' | 'Ft', FtoEifStickerKey[][]> = {
   Rt: [
     ['u1', 'f1', 'r5', 'i9'], ['u2', 'f6', 'r7', 'i6'], ['u3', 'f2', 'r6', 'i7'],
     ['u4', 'f3', 'r2', 'i8'], ['u5', 'f9', 'r9', 'i1'], ['u6', 'f7', 'r8', 'i2'],
@@ -134,7 +134,7 @@ function canonicalRoot(root: string): string {
   return ROOT_ALIASES[root] ?? root;
 }
 
-function cycle(state: FtoEifStickerState, keys: StickerKey[]): void {
+function cycle(state: FtoEifStickerState, keys: FtoEifStickerKey[]): void {
   const first = state[keys[0]];
   for (let index = 0; index < keys.length - 1; index += 1) state[keys[index]] = state[keys[index + 1]];
   state[keys.at(-1)!] = first;
@@ -249,8 +249,32 @@ export function ftoEifStickerState(
 ): FtoEifStickerState {
   const state = {} as FtoEifStickerState;
   for (const face of FTO_EIF_FACE_KEYS) {
-    for (let index = 1; index <= 9; index += 1) state[`${face}${index}` as StickerKey] = faceValues[face];
+    for (let index = 1; index <= 9; index += 1) state[`${face}${index}` as FtoEifStickerKey] = faceValues[face];
   }
+  return applyStickerMoves(algorithm, state);
+}
+
+/** Which solved sticker occupies each slot after the sequence. */
+export function ftoEifStickerPermutation(algorithm: string): Record<FtoEifStickerKey, FtoEifStickerKey> {
+  const state = {} as Record<FtoEifStickerKey, FtoEifStickerKey>;
+  for (const face of FTO_EIF_FACE_KEYS) {
+    for (let index = 1; index <= 9; index += 1) {
+      const key = `${face}${index}` as FtoEifStickerKey;
+      state[key] = key;
+    }
+  }
+  applyStickerMoves(algorithm, state);
+  return state;
+}
+
+/** Stickers on the same physical piece share their enclosing face-turn caps. */
+export function ftoEifPieceMask(sticker: FtoEifStickerKey): number {
+  const capMoves = ['U', 'F', 'R', 'L', 'D', 'Bl', 'Br', 'B'] as const;
+  return capMoves.reduce((mask, move, index) =>
+    CYCLES[move].some(cycle => cycle.includes(sticker)) ? mask | (1 << index) : mask, 0);
+}
+
+function applyStickerMoves(algorithm: string, state: FtoEifStickerState): FtoEifStickerState {
   for (const token of parseFtoEifAlgorithm(algorithm).tokens) {
     const parts = parseFtoEifToken(token)!;
     for (let turn = 0; turn < parts.turns; turn += 1) {
@@ -279,9 +303,9 @@ export function isFtoEifSolved(algorithm: string): boolean {
   if (parsed.invalid.length > 0) return false;
   const state = ftoEifStickerState(parsed.tokens.join(' '));
   return FTO_EIF_FACE_KEYS.every((face) => {
-    const first = state[`${face}1` as StickerKey];
+    const first = state[`${face}1` as FtoEifStickerKey];
     for (let index = 2; index <= 9; index += 1) {
-      if (state[`${face}${index}` as StickerKey] !== first) return false;
+      if (state[`${face}${index}` as FtoEifStickerKey] !== first) return false;
     }
     return true;
   });
