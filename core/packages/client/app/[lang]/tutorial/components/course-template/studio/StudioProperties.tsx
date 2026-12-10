@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Box, Camera, CircleDot, Plus, Trash2 } from '@app-foundation/icons/lucide';
 import AlgInput, { type AlgInputHandle } from '@/components/AlgInput';
+import BoolToggle from '@/components/BoolToggle';
 import { tr } from '@/i18n/tr';
 import { Tooltip } from '@/components/Tooltip';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
@@ -40,7 +41,7 @@ function TextField({ label, value, language, onChange, multiline }: {
   return <Field label={label}><InlineCopy label={label} value={value} language={language} onChange={onChange} multiline={multiline} /></Field>;
 }
 function Toggle({ label, checked, onChange }: { label: Text; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label className="studio-check"><input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />{tr(label)}</label>;
+  return <BoolToggle className="studio-check" label={tr(label)} value={checked} onChange={onChange} />;
 }
 
 function AlgField({ label, value, grouped, onChange }: {
@@ -368,4 +369,3 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
     </details>}
   </>;
 }
-

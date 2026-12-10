@@ -70,4 +70,3 @@ it('commits the starting layout and color, leaving the move sequence in the less
     vi.unstubAllGlobals();
   }
 });
-

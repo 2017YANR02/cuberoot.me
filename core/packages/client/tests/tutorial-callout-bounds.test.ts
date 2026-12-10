@@ -56,4 +56,3 @@ it.each([[474, 416], [320, 210], [410, 128]])('keeps fallback and dragged callou
     vi.unstubAllGlobals();
   }
 });
-

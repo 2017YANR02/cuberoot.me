@@ -85,8 +85,7 @@ textarea.studio-inline { resize: vertical; min-height: 3rem; }
 .studio-details { margin-top: .55rem; }
 .studio-details > summary { cursor: pointer; }
 .studio-axis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
-.studio-check { display: flex; gap: .4rem; align-items: flex-start; margin-block: .6rem; line-height: 1.4; }
-.studio-check input { accent-color: var(--accent); }
+.studio-check { margin-block: .6rem; line-height: 1.4; }
 .studio-cue { margin-block: .65rem; padding: .5rem 0; border-block-start: 1px solid var(--border-default); }
 .studio-delete:hover:not(:disabled, [aria-disabled="true"]) { color: var(--destructive); }
 .studio-preview-toolbar { justify-content: space-between; }

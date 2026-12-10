@@ -18,6 +18,8 @@ import { type CalloutPosition, type StickerPaint, type Demo, type Text } from '.
 import { allPieces, bilingual as t, blankDocument, makeScene, moveItem, newSection, readStudioDocument,
   sceneCheckpoint, withStartingState, type StudioCourse, type CubeSnapshot, type Scene, type StudioChapter, type StudioDocument, type StudioSection, type StudioSelection } from './studio-model';
 import { InlineCopy, StudioIconButton, StudioProperties } from './StudioProperties';
+import { exportStudioChanges } from './studio-changes';
+import { persistItem } from '@/lib/safe-storage';
 import './studio.css';
 
 const orientation = "z2 y'";
@@ -37,6 +39,47 @@ const Thumb = memo(function Thumb({ snapshot, rotation }: { snapshot: CubeSnapsh
     viewportRotations={rotation ? [[Axis.Y, -rotation.y * degrees], [Axis.X, -rotation.x * degrees], [Axis.Z, -rotation.z * degrees]] : undefined}
     stickerColors={markers.lessonStickerColors(snapshot.setup, snapshot.focus, snapshot.stickerPaint)} local size={96} alt="" />;
 }, (previous, next) => previous.snapshot.setup === next.snapshot.setup && previous.snapshot.focus === next.snapshot.focus && previous.snapshot.stickerPaint === next.snapshot.stickerPaint && previous.rotation === next.rotation);
+
+function LearnerPreview({ document, selection, start, course, close }: {
+  document: StudioDocument; selection: StudioSelection; start: number; course: StudioCourse; close: () => void;
+}) {
+  const [size, setSize] = useState<'desktop' | 'portrait' | 'landscape'>('desktop');
+  const [mount, setMount] = useState<HTMLElement | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const chapters = useMemo(() => courseDocumentChapters(document, { ...selection, fromScene: start }), [document, selection, start]);
+  const chapterIndex = Math.max(0, chapters.findIndex(chapter => chapter.id === selection.chapterId));
+  const initial = chapters[chapterIndex].sections.find(section => section.id === selection.sectionId);
+  const [location, setLocation] = useState({ chapterIndex, sectionId: initial?.id ?? chapters[chapterIndex].sections[0].id });
+  function prepareFrame() {
+    const viewport = frame.current?.contentDocument;
+    if (!viewport || viewport.body.dataset.studioReady) return;
+    viewport.body.dataset.studioReady = 'true';
+    viewport.body.style.margin = '0';
+    viewport.documentElement.lang = window.document.documentElement.lang;
+    for (const { name, value } of [...window.document.documentElement.attributes]) {
+      if (name === 'class' || name.startsWith('data-')) viewport.documentElement.setAttribute(name, value);
+    }
+    for (const node of window.document.head.querySelectorAll('style, link[rel="stylesheet"]')) viewport.head.append(node.cloneNode(true));
+    setMount(viewport.body);
+  }
+  return <main className="studio-preview">
+    <header className="studio-preview-toolbar">
+      <button className="studio-button" onClick={close}><ArrowLeft size={16} />{tr(t('返回编辑', 'Back to editor'))}</button>
+      <div className="studio-switch">
+        {([['desktop', '电脑', 'Desktop'], ['portrait', '手机竖屏', 'Portrait'], ['landscape', '手机横屏', 'Landscape']] as const)
+          .map(([value, zh, en]) => <button className="studio-button" key={value} aria-pressed={size === value}
+            onClick={() => setSize(value)}>{tr(t(zh, en))}</button>)}
+      </div>
+    </header>
+    <div className="studio-preview-frame" data-preview-size={size}>
+      <iframe ref={frame} title={tr(t('学员端预览', 'Learner preview'))} className="studio-preview-screen" onLoad={prepareFrame} srcDoc="<!doctype html><html><head></head><body></body></html>" />
+      {mount && createPortal(<CourseCubeProvider order={4} scheme={scheme} orientation={orientation}>
+        <InteractiveTutorial title={document.title} puzzle="4x4" orientation={orientation} chapters={chapters}
+          location={location} onNavigate={setLocation} catalogHref={`/tutorial/${course}`} practiceEnabled={false} compactLandscapeHeader />
+      </CourseCubeProvider>, mount)}
+    </div>
+  </main>;
+}
 
 export default function TutorialStudio({ course, source, initialSelection, onExit }: {
   course: StudioCourse; source: StudioDocument; initialSelection: StudioSelection; onExit: () => void;
@@ -75,7 +118,18 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   const paint = useMemo(() => paintOverrides(checkpoint?.stickerPaint), [checkpoint?.stickerPaint]);
   const stickeringAtStep = useMemo(() => markers.lessonStickering(cubeSetup, cubeFocus), [cubeSetup, cubeFocus]);
 
-
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(draftKey)
+        ?? (course === '4x4-beginner' ? window.localStorage.getItem(legacyFourDraftKey) : null);
+      const restored = saved && readStudioDocument(JSON.parse(saved));
+      if (restored) {
+        setHistory(startHistory(restored));
+        setStatus(t('已打开本机草稿', 'Local draft restored'));
+      }
+    } catch { /* Keep the page source if storage is unavailable. */ }
+    setReady(true);
+  }, [course, draftKey]);
 
 
   function change(update: (current: StudioDocument) => StudioDocument) {
@@ -138,6 +192,34 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     if (level === 'scene') editSection(current => ({ ...current, scenes: current.scenes.filter(item => item.id !== scene?.id) }));
     choose({ chapterId: level === 'chapter' ? undefined : chapter?.id, sectionId: level === 'scene' ? section?.id : undefined });
   }
+  function save() {
+    try {
+      if (!persistItem(draftKey, JSON.stringify(document))) throw new Error('Draft storage unavailable');
+      setStatus(t('草稿已存到此浏览器', 'Draft saved in this browser'));
+    } catch { setStatus(t('无法保存本机草稿，请导出草稿', 'Could not save locally. Export the draft instead.')); }
+  }
+  async function loadFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 1_000_000) throw new Error();
+      const imported = readStudioDocument(JSON.parse(await file.text()));
+      if (!imported) throw new Error();
+      change(() => imported); choose({});
+      setStatus(t('草稿已导入', 'Draft imported'));
+    } catch { setStatus(t('无法导入，文件不是有效的教程草稿', 'This file is not a valid tutorial draft')); }
+  }
+  function exportFile(changesOnly = false) {
+    const output = changesOnly ? exportStudioChanges(course, source, document) : document;
+    if ('changes' in output && !output.changes.length) {
+      setStatus(t('当前草稿和源码一致，没有可导出的改动', 'The draft matches the source. There are no changes to export.'));
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' }));
+    const link = window.document.createElement('a');
+    link.href = url; link.download = `${course}-${changesOnly ? 'changes' : 'draft'}.json`; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   function startCapture(mode: 'setup' | 'moves') {
     if (!checkpoint) return;
     if (mode === 'setup') {
@@ -166,6 +248,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   }
 
   const canPreview = document.chapters.some(item => item.sections.length);
+  if (preview !== null && canPreview) return <LearnerPreview document={document} selection={selected} start={preview} course={course} close={() => setPreview(null)} />;
   const layer = (level: Level, id: string, index: number) => ({
     draggable: true,
     onDragStart: (event: DragEvent) => { event.stopPropagation(); drag.current = { level, id }; event.dataTransfer.setData('text/plain', id); },
@@ -207,6 +290,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
         onChange={title => change(current => ({ ...current, title }))} />
       <div className="studio-header-actions">
         {status && <span className="studio-status" role="status">{tr(status)}</span>}
+        <button className="studio-button" disabled={!canPreview} onClick={() => setPreview(0)}><Eye size={16} />{tr(t('预览', 'Preview'))}</button>
+        <button className="studio-button studio-primary" disabled={!ready} onClick={save}><Save size={16} />{tr(t('保存草稿', 'Save draft'))}</button>
       </div>
     </header>
     <div className="studio-toolbar" role="toolbar" aria-label={tr(t('编辑工具', 'Editing tools'))}>
@@ -223,6 +308,13 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
       <StudioIconButton onClick={() => undo(true)} disabled={!history.future.length} label={t('重做', 'Redo')}><Redo2 size={18} /></StudioIconButton>
       <span className="studio-divider" />
       <span className="studio-breadcrumb">{[section?.demo.title ?? chapter?.title, stage?.label].flatMap(value => value ? [tr(value)] : []).join(' / ')}</span>
+      <div className="studio-draft-actions">
+        <StudioIconButton onClick={() => { change(blankDocument); choose({}); }} label={t('新建空白草稿', 'New blank draft')}><FilePlus size={18} /></StudioIconButton>
+        <StudioIconButton onClick={() => exportFile()} label={t('导出草稿', 'Export draft')}><Download size={18} /></StudioIconButton>
+        <StudioIconButton onClick={() => exportFile(true)} label={t('导出改动', 'Export changes')}><FileDiff size={18} /></StudioIconButton>
+        <StudioIconButton onClick={() => importInput.current?.click()} label={t('导入草稿', 'Import draft')}><Upload size={18} /></StudioIconButton>
+        <input ref={importInput} hidden type="file" accept=".json,application/json" onChange={event => void loadFile(event)} />
+      </div>
     </div>
     <div className="studio-layout">
       <nav className="studio-outline" aria-label={tr(t('章节、小节和镜头', 'Chapters, sections, and scenes'))}>
@@ -341,4 +433,3 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
       onApply={applyStartingState} onClose={() => setShowSetupDialog(false)} />}
   </main>;
 }
-
