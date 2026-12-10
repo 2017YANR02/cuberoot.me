@@ -94,6 +94,15 @@ export function alignUpperIndexRoll(finger: FingerJoints, degrees: number, weigh
   applySwing(finger.root, rx, ry, rz, weight);
   applySwing(finger.mid, px, py, pz, weight);
   applySwing(finger.tip, dx, dy, dz, weight);
+  const seat = weight * (1 - MathUtils.smootherstep(degrees, 0, 22));
+  if (seat > 0) {
+    // Seat the pad off-center on U8 with a shorter reach. Both
+    // interphalangeal joints flex around their own hinge axes.
+    applySwing(finger.meta, 0.0533988, -0.0075393, -0.0125287, seat);
+    applySwing(finger.root, 0.1502948, 0.0366556, 0.0953008, seat);
+    finger.mid.rotateY(-.10928 * seat);
+    finger.tip.rotateY(-.06941 * seat);
+  }
   // Turn the nail toward the moving sticker, then let its distal edge follow
   // the home stroke as the layer passes the supporting thumb.
   const transfer = MathUtils.smootherstep(degrees, 40, 45) * (1 - MathUtils.smootherstep(degrees, 46, 51));

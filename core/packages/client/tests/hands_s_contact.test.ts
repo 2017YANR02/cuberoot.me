@@ -7,10 +7,12 @@ import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { IndexSkinSampler, readDiagnosticPieces, measureIndexContact } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
 import { FingerSurfaceSampler, FingerObstacle, FINGER_NAMES } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { SLICE_INDEX_CONTACT } from '@/app/[lang]/sim/engine/hands/sliceIndexFollow';
-import { sliceIndexPose, SLICE_NAIL_DEGREES, SLICE_PRESS_END_DEGREES } from '@/app/[lang]/sim/engine/hands/sliceIndexMotion';
+import { sliceIndexPose } from '@/app/[lang]/sim/engine/hands/sliceIndexMotion';
 import { GestureContactTrace, nailPoints as sampleNail } from '@/app/[lang]/sim/engine/hands/gestureContactTrace';
 import { homeRight } from '@/app/[lang]/sim/engine/hands/handPoses';
 
+// Check the rule against the rendered hand independently of the motion table.
+const nailAt = 45, unloadAt = 80;
 const asset = (side: number) => new URL(`../public/sim/hands/mano/${side === -1 ? 'right' : 'left'}.mano.json`, import.meta.url);
 vi.mock('@/app/[lang]/sim/engine/hands/handModelMano', async original => ({
   ...await original<typeof import('@/app/[lang]/sim/engine/hands/handModelMano')>(),
@@ -50,6 +52,17 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
     }
     expect(speed).toBeLessThan(.09);
     expect(acceleration).toBeLessThan(.1);
+    // The first part of the reach lifts clear of the edge. Traversing it
+    // at sweep speed used to snap the MCP home on the last few frames.
+    for (const hz of [60, 120, 144]) {
+      const frames = Math.ceil(.38 * hz);
+      let from = sliceIndexPose(90, 1, 1, home, rig.tuning.push);
+      for (let i = 1; i <= frames; i++) {
+        const to = sliceIndexPose(90, 1, 1 - i / frames, home, rig.tuning.push);
+        expect(Math.max(...to.map((channel, j) => Math.abs(channel - from[j]))) * hz).toBeLessThan(8);
+        from = to;
+      }
+    }
     rig.dispose();
   });
   it('retracts before changing a prepared U5 contact to the F-layer U8 contact', async () => {
@@ -169,7 +182,7 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
       if (cancelled) angles.push(...angles.slice(0, -1).reverse());
       else {
         // Include the frame-16 press, the pad-to-nail handoff and the start of withdrawal.
-        for (const at of [12.4, 16.3, 20.2, SLICE_NAIL_DEGREES, SLICE_PRESS_END_DEGREES]) if (!angles.includes(at)) angles.push(at);
+        for (const at of [12.4, 16.3, 20.2, nailAt - 1, nailAt, unloadAt, unloadAt + 1]) if (!angles.includes(at)) angles.push(at);
         angles.sort((a, b) => a - b);
       }
       for (const degrees of angles) {
@@ -179,23 +192,23 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
           pressFrames.push({ tip: finger.tip.localToWorld(finger.tipOffset!.clone()),
             distalBend: finger.tip.quaternion.angleTo(new THREE.Quaternion()) });
         }
-        if (degrees >= SLICE_NAIL_DEGREES - 2 && degrees <= SLICE_NAIL_DEGREES) {
+        if (degrees >= nailAt - 2 && degrees <= nailAt) {
           trace.observe(frame, cube);
-          if (degrees === SLICE_NAIL_DEGREES) {
+          if (degrees === nailAt) {
             const sample = trace.read().at(-1);
             expect(sample?.surface).toBe('nail');
             expect(sample?.contacts).toContain(sid);
           }
         }
-        const skin = check(`S ${degrees}`, degrees < SLICE_NAIL_DEGREES, degrees % 5 === 0, degrees > SLICE_NAIL_DEGREES - 5);
-        if (degrees >= SLICE_NAIL_DEGREES) releaseTwist.push(frame.hands[side].finalPose!.fingers.index.knuckleLine.axialTwist!);
-        if (degrees >= SLICE_NAIL_DEGREES) {
+        const skin = check(`S ${degrees}`, degrees < nailAt, degrees % 5 === 0, degrees > nailAt - 5);
+        if (degrees >= nailAt) releaseTwist.push(frame.hands[side].finalPose!.fingers.index.knuckleLine.axialTwist!);
+        if (degrees >= nailAt) {
           const nail = measureIndexContact(sampleNail(model, 'index', new THREE.Matrix4(), true), readDiagnosticPieces(cube));
           const stickers = nail.contacts.map(c => c.stickerId);
-          if (degrees <= SLICE_PRESS_END_DEGREES) expect(stickers, `nail at ${degrees}`).toContain(sid);
-          if (degrees >= SLICE_PRESS_END_DEGREES + 1) expect(stickers, `nail released at ${degrees}`).not.toContain(sid);
+          if (degrees <= unloadAt) expect(stickers, `nail at ${degrees}`).toContain(sid);
+          if (degrees >= unloadAt + 1) expect(stickers, `nail released at ${degrees}`).not.toContain(sid);
         }
-        if (degrees >= SLICE_PRESS_END_DEGREES + 5) expect(skin.contacts.filter(c => c.stickerId === sid), `released ${degrees}`).toEqual([]);
+        if (degrees >= unloadAt + 5) expect(skin.contacts.filter(c => c.stickerId === sid), `released ${degrees}`).toEqual([]);
       }
       if (!cancelled) {
         const [before, at, after] = pressFrames;

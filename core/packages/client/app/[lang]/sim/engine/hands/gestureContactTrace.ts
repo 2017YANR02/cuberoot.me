@@ -1,3 +1,6 @@
+import { HOME_F_NAIL_DEGREES, HOME_F_RELEASE_DEGREES } from './frontIndexFollow';
+import { HOME_THUMB_LIFT_RELEASE } from './homeThumbLift';
+import { FRONT_THUMB_NAIL_DEGREES, FRONT_THUMB_RELEASE_DEGREES } from './frontThumbPad';
 import { FRONT_INDEX_NAIL_DEGREES } from './distalContact';
 import { D_BACK_PAD_RELEASE, D2_BACK_CORNER_RELEASE, D2_NAIL_DEGREES } from './bottomBackCorner';
 import { BACK_RELAY_RELEASE, BACK_RING_NAIL_DEGREES } from './homeLowerHook';
@@ -10,10 +13,10 @@ import type Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import type { HandDiagnosticFrame, HandGesture, HandSide } from './handsRig';
 import type { FingerName, HandModel } from './handModel';
 import { isSliceNail, SLICE_NAIL_CONTACT_END } from './mixedGripPush';
-import { isMiddleSliceStroke, MARKED_M_RELEASE, M_SINGLE, FOUR_INNER_ROLL } from './middleSliceMotion';
+import { isMiddleSliceStroke, MARKED_M_RELEASE, M_SINGLE, FOUR_INNER_ROLL, M_PRIME_RING_RELEASE, M_PRIME_MIDDLE_NAIL, M_PRIME_MIDDLE_RELEASE } from './middleSliceMotion';
 import { SLICE_NAIL_DEGREES, SLICE_PRESS_END_DEGREES } from './sliceIndexMotion';
-import { LOWER_RING_NAIL_RELEASE } from './homePush';
-import { WIDE_FRONT_NAIL_RELEASE_DEGREES } from './frontIndexNail';
+import { DOWN_FRONT_INDEX_RELEASE, LOWER_RING_NAIL_RELEASE } from './homePush';
+import { FRONT_CORNER_NAIL_RELEASE, WIDE_FRONT_NAIL_RELEASE_DEGREES } from './frontIndexNail';
 import { HOME_U_NAIL_DEGREES, HOME_U_RELEASE_DEGREES } from './homeIndexHook';
 import { isUpperIndexRoll, UPPER_U_NAIL_DEGREES } from './upIndexFollow';
 import { MIDDLE_RELAY_NAIL_DEGREES, MIDDLE_RELAY_RELEASE_DEGREES, OUTER_MIDDLE_CONTACT } from './upperDoubleFollow';
@@ -35,6 +38,13 @@ function isHomeIndexQuarter(active: NonNullable<HandDiagnosticFrame['active']>, 
   const g = active.gesture;
   return order === 3 && active.axis === 'y' && active.layers.length === 1 && active.layers[0] === 2
     && !active.halfTurn && g?.kind === 'flick' && g.style === 'indexHook' && !g.finger2;
+}
+
+function isHomeFront(frame: HandDiagnosticFrame, order: number) {
+  const active = frame.active, g = active?.gesture;
+  return order === 3 && !frame.marked && frame.grips.R === 'home' && active?.axis === 'z'
+    && active.layers.length === 1 && active.layers[0] === 2 && !active.halfTurn
+    && g?.kind === 'flick' && g.style === 'topPush' && g.hand === 'R' && g.finger === 'index' && !g.finger2;
 }
 
 function isSlicePress(active: NonNullable<HandDiagnosticFrame['active']>, order: number) {
@@ -59,6 +69,12 @@ function isRollingMiddleRelay(active: NonNullable<HandDiagnosticFrame['active']>
   const g = active.gesture;
   return active.cls === 'high' && (active.axis === 'y' || active.axis === 'z') && active.layers.length <= 2
     && g?.kind === 'flick' && g.style === 'downPush' && g.finger2 === 'middle';
+}
+
+function isPrimeMiddleRelay(active: NonNullable<HandDiagnosticFrame['active']>, order: number) {
+  const g = active.gesture;
+  return (order === 3 || order === 4 && active.layers.length === 2) && active.axis === 'x' && active.cls === 'mid' && g?.kind === 'flick'
+    && g.hand === 'L' && g.style === 'middleSlicePad' && g.finger === 'ring' && g.finger2 === 'middle';
 }
 
 function isFrontIndexRelay(order: number, active: NonNullable<HandDiagnosticFrame['active']>): boolean {
@@ -86,6 +102,17 @@ function participants(frame: HandDiagnosticFrame, order: number): Participant[] 
     hand: support.hand, finger, surface: 'pad', role: 'support',
   })) : [];
   if (g.kind === 'weld') return stable;
+  if (!frame.marked && isPrimeMiddleRelay(active, order)) {
+    const degrees = THREE.MathUtils.radToDeg(Math.abs(active.angle));
+    const contacts: Participant[] = [...stable,
+      { hand: g.hand, finger: 'thumb', surface: 'pad', role: 'support' },
+      { hand: g.hand, finger: 'index', surface: 'pad', role: 'support' }];
+    if (degrees <= M_PRIME_RING_RELEASE)
+      contacts.push({ hand: g.hand, finger: 'ring', surface: 'pad', role: 'active' });
+    else if (degrees >= 90 - 1e-7 && degrees <= M_PRIME_MIDDLE_RELEASE)
+      contacts.push({ hand: g.hand, finger: 'middle', surface: order === 3 && degrees >= M_PRIME_MIDDLE_NAIL ? 'nail' : 'pad', role: 'active' });
+    return contacts;
+  }
   if (order !== 3) {
     const relay = Math.abs(active.angle) >= Math.PI / 2;
     const finger = relay && g.finger2 ? g.finger2 : g.finger;
@@ -101,12 +128,25 @@ function participants(frame: HandDiagnosticFrame, order: number): Participant[] 
   const marked = frame.marked;
   const hand = g.hand;
   const angle = Math.abs(active.angle);
+  if (g.style === 'homeThumbLift') return THREE.MathUtils.radToDeg(angle) <= HOME_THUMB_LIFT_RELEASE + 1e-7
+    ? [{ hand, finger: 'thumb', surface: 'pad', role: 'active' }, ...stable] : stable;
+  if (g.style === 'frontThumbPad') {
+    const degrees = THREE.MathUtils.radToDeg(angle);
+    if (degrees > FRONT_THUMB_RELEASE_DEGREES + 1e-7) return stable;
+    return [{ hand, finger: 'thumb', surface: degrees >= FRONT_THUMB_NAIL_DEGREES ? 'nail' : 'pad', role: 'active' }, ...stable];
+  }
+  if (g.style === 'frontIndexNail' && active.bearing?.normal.x && THREE.MathUtils.radToDeg(angle) > FRONT_CORNER_NAIL_RELEASE + 1e-7) return stable;
   if (g.style === 'frontIndexNail' && active.layers.length === 2
-    && active.angle > THREE.MathUtils.degToRad(WIDE_FRONT_NAIL_RELEASE_DEGREES) + 1e-7) return stable;
-  const middleRelay = g.style === 'middleSlicePad' && g.finger2 === 'pinky';
+    && angle > THREE.MathUtils.degToRad(WIDE_FRONT_NAIL_RELEASE_DEGREES) + 1e-7) return stable;
+  const middleRelay = g.style === 'middleSlicePad' && !!g.finger2;
   const backRingRelay = isBackRingRelay(active.axis, g);
   const bottomBackCorner = !marked && usesCornerRelayTiming(order, active);
   const secondQuarter = middleRelay || backRingRelay || bottomBackCorner ? angle >= Math.PI / 2 : angle > Math.PI / 2;
+  if (isHomeFront(frame, order)) {
+    const degrees = THREE.MathUtils.radToDeg(angle);
+    if (degrees > HOME_F_RELEASE_DEGREES + 1e-7) return stable;
+    return [{ hand, finger: 'index', surface: degrees + 1e-7 >= HOME_F_NAIL_DEGREES ? 'nail' : 'pad', role: 'active' }, ...stable];
+  }
   if (!marked && isHomeIndexQuarter(active, order)) {
     const degrees = THREE.MathUtils.radToDeg(angle);
     if (degrees > HOME_U_RELEASE_DEGREES + 1e-7) return stable;
@@ -133,6 +173,7 @@ function participants(frame: HandDiagnosticFrame, order: number): Participant[] 
     if (Math.abs(degrees - 90) < 1e-6) return [first, second, ...stable];
     return [degrees < 90 ? first : second, ...stable];
   }
+  if (g.style === 'downFrontIndexNail' && THREE.MathUtils.radToDeg(angle) > DOWN_FRONT_INDEX_RELEASE + 1e-7) return stable;
   if (g.style === 'lowerRingNail' && THREE.MathUtils.radToDeg(angle) > LOWER_RING_NAIL_RELEASE + 1e-7) return stable;
   if (g.style === 'upPush') {
     const degrees = THREE.MathUtils.radToDeg(angle);
@@ -166,7 +207,7 @@ function participants(frame: HandDiagnosticFrame, order: number): Participant[] 
   if (rollingIndex && secondQuarter && !g.finger2) return [];
   const handoff = THREE.MathUtils.degToRad(isUpperIndexRoll(order, active.axis, active.layers, g, active.halfTurn)
     ? UPPER_U_NAIL_DEGREES : isFrontIndexRelay(order, active) ? FRONT_INDEX_NAIL_DEGREES : g.style === 'indexHook' ? 65 : 60);
-  const surface = marked?.contact ?? (g.style === 'lowerRingNail' || g.style === 'frontIndexNail' || g.style === 'frontThumbNail' || g.style === 'backThumbNail' || g.style === 'middleSliceNail' || isSliceNail(g.style) || middleOnNail || rollingIndex && !secondQuarter && angle >= handoff ? 'nail' : 'pad');
+  const surface = marked?.contact ?? (g.style === 'lowerRingNail' || g.style === 'downFrontIndexNail' || g.style === 'frontIndexNail' || g.style === 'middleSliceNail' || isSliceNail(g.style) || middleOnNail || rollingIndex && !secondQuarter && angle >= handoff ? 'nail' : 'pad');
   const rollingRing = !marked && g.style === 'middleSlicePad' && !middleRelay;
   const degrees = THREE.MathUtils.radToDeg(angle);
   const afterRoll = rollingRing && degrees >= FOUR_INNER_ROLL.endDegrees;
@@ -253,14 +294,20 @@ export class GestureContactTrace {
     // Each 90° stroke has its own review window, including 145–160° in a relay.
     const strokeDegrees = absoluteDegrees - (active.halfTurn && degrees >= 90 ? 90 : 0);
     const review = active.gesture.kind === 'flick' && strokeDegrees >= 55 - 1e-7 && strokeDegrees <= 70 + 1e-7;
-    const release = !frame.marked && isHomeIndexQuarter(active, cube.order) ? HOME_U_RELEASE_DEGREES
+    const release = isHomeFront(frame, cube.order) ? HOME_F_RELEASE_DEGREES
+      : !frame.marked && isHomeIndexQuarter(active, cube.order) ? HOME_U_RELEASE_DEGREES
+      : active.gesture.kind === 'flick' && active.gesture.style === 'homeThumbLift' ? HOME_THUMB_LIFT_RELEASE
+      : active.gesture.kind === 'flick' && active.gesture.style === 'frontIndexNail' && active.layers.length === 2 ? WIDE_FRONT_NAIL_RELEASE_DEGREES
+      : active.gesture.kind === 'flick' && active.gesture.style === 'frontIndexNail' && active.bearing?.normal.x ? FRONT_CORNER_NAIL_RELEASE
+      : active.gesture.kind === 'flick' && active.gesture.style === 'downFrontIndexNail' ? DOWN_FRONT_INDEX_RELEASE
+      : active.gesture.kind === 'flick' && active.gesture.style === 'frontThumbPad' ? FRONT_THUMB_RELEASE_DEGREES
       : active.gesture.kind === 'flick' && active.gesture.style === 'bottomCornerPad'
       ? D_BACK_PAD_RELEASE : active.gesture.kind === 'flick' && active.gesture.style === 'backWideSeam'
         ? D2_BACK_CORNER_RELEASE : frame.marked?.releaseDegrees;
     const bottomRelay = !frame.marked && usesCornerRelayTiming(cube.order, active);
     const released = release !== undefined && (active.gesture.kind === 'flick' && active.gesture.style === 'backWideSeam' ? strokeDegrees : absoluteDegrees) > release + 1e-7
       || bottomRelay && strokeDegrees > D2_BACK_CORNER_RELEASE + 1e-7;
-    const sampleEachDegree = bottomRelay || isSlicePress(active, cube.order) || release !== undefined || active.gesture.kind === 'flick' && active.gesture.style === 'markedRingNail';
+    const sampleEachDegree = !frame.marked && isPrimeMiddleRelay(active, cube.order) || bottomRelay || isSlicePress(active, cube.order) || release !== undefined || active.gesture.kind === 'flick' && active.gesture.style === 'markedRingNail';
     // Start a fresh sample when the contact surface changes inside a 15° bucket.
     const relayNailLoad = cube.order === 3 && isRollingMiddleRelay(active) && degrees >= 90 + middleContactTiming(active).nail;
     // Re-enter the contact bucket immediately when a drag reverses across release.
@@ -301,7 +348,7 @@ export class GestureContactTrace {
     const slidingRing = order === 3 && g?.kind === 'flick' && g.style === 'middleSliceNail' && !g.finger2;
     let points;
     if (p.surface === 'nail') {
-      points = nailPoints(model, p.finger, toCube, order !== 3 || slidingRing || isSlicePress(active, order) || frame.marked?.profile === 'middle-nail-front-wide' || g?.kind === 'flick' && (g.style === 'lowerRingNail' || g.style === 'markedRingNail' || g.style === 'lowerHook' || g.style === 'frontIndexNail' || g.style === 'frontThumbNail' || g.style === 'backThumbNail'));
+      points = nailPoints(model, p.finger, toCube, order !== 3 || slidingRing || !frame.marked && isPrimeMiddleRelay(active, order) || isSlicePress(active, order) || frame.marked?.profile === 'middle-nail-front-wide' || g?.kind === 'flick' && (g.style === 'lowerRingNail' || g.style === 'markedRingNail' || g.style === 'lowerHook' || g.style === 'downFrontIndexNail' || g.style === 'frontIndexNail' || g.style === 'frontThumbPad'));
       if (order === 3 && g?.kind === 'flick' && isSliceNail(g.style) && p.role === 'active') {
         // Keep the full plate for penetration. Measure slip at the same loaded tip
         // vertex across the stroke, even as another part of the curved plate comes closer.
@@ -415,7 +462,7 @@ export class GestureContactTrace {
     const cornerRelay = !frame.marked && usesCornerRelayTiming(order, active);
     const backLoaded = cornerRelay || !backRingRelay || (!!witness && (p.finger !== 'ring' || p.surface === ringSurface) && backPhase >= -1e-7 &&
       backPhase <= BACK_RELAY_RELEASE[p.finger === 'pinky' ? 'pinky' : 'ring'] + 1e-7);
-    const driving = p.role === 'active' && backLoaded && (!(cornerRelay || g?.kind === 'flick' && g.style === 'bottomCornerPad') || !!witness) && (order === 3 || !active.halfTurn ||
+    const driving = p.role === 'active' && backLoaded && (!(cornerRelay || !frame.marked && isPrimeMiddleRelay(active, order) || g?.kind === 'flick' && g.style === 'bottomCornerPad') || !!witness) && (order === 3 || !active.halfTurn ||
       quarter === Number(Math.abs(active.angle) >= Math.PI / 2));
     const pose = frame.hands[p.hand].finalPose;
     const direction = driving && pose ? this.measureDrive(p, quarter, active, pose.fingers[p.finger], points, witness, surfaceNormal) : undefined;

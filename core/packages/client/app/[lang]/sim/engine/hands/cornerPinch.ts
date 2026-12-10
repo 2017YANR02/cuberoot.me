@@ -56,6 +56,7 @@ export class CornerPinch {
   private seatProgress: number;
   private seatTarget = 1;
   get seatWeight() { return MathUtils.smoothstep(this.seatProgress, 0, 1); }
+  get returning() { return this.seatTarget === 0 && this.seatProgress > 0; }
   get released() { return this.seatTarget === 0 && this.seatProgress === 0; }
 
   setSeated(seated: boolean) {

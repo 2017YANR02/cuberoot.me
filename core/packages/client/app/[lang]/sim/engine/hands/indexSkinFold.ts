@@ -120,7 +120,7 @@ export class IndexSkinFold {
   }
 
   apply(positions: Float32Array, weight: number, region: 'pip' | 'proximal' | 'knuckle',
-    passes = 16, maxStepRatio = Infinity, creaseRange = .09): void {
+    passes = 16, maxStepRatio = Infinity, creaseRange = .09, tighten = 0): void {
     const hinges = region === 'knuckle' ? this.knuckleHinges : region === 'proximal' ? this.proximalHinges : this.pipHinges;
     for (let pass = 0; pass < passes; pass++) {
       let corrected = false;
@@ -131,7 +131,8 @@ export class IndexSkinFold {
         const areaC = qc.lengthSq(), areaD = qd.lengthSq(), lengthSq = this.edge.lengthSq();
         if (!areaC || !areaD || !lengthSq) continue;
         const cosine = qc.dot(qd) / Math.sqrt(areaC * areaD);
-        if (cosine >= hinge.cosine) continue;
+        const limit = Math.max(0, hinge.limit - tighten);
+        if (cosine >= (tighten ? Math.cos(limit) : hinge.cosine)) continue;
         // Gradients of the signed dihedral angle. Distribute the correction
         // over both faces, weighted by each vertex's available mobility.
         const sign = Math.sign(this.edge.dot(this.cross.crossVectors(qd, qc))) || 1;
@@ -144,7 +145,7 @@ export class IndexSkinFold {
         let denominator = 0;
         for (let i = 0; i < 4; i++) denominator += hinge.mobility[i] * this.gradients[i].lengthSq();
         if (!denominator) continue;
-        let excess = Math.acos(MathUtils.clamp(cosine, -1, 1)) - hinge.limit;
+        let excess = Math.acos(MathUtils.clamp(cosine, -1, 1)) - limit;
         if (Number.isFinite(maxStepRatio)) {
           // Engage the crease correction gradually, then ease into its angular
           // cap. Both joins have continuous slope as the fingers change load.

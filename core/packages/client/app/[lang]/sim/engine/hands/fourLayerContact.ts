@@ -63,7 +63,7 @@ const upperMiddleClearance = [.01304, .0016, -.00132, -.00077, -.00217];
 type StickerTarget = { normalAxis: 'u' | 'v'; normal: number; tangent: number; axial: number };
 type Band = readonly [number, number];
 type Landmark = { p: Vector3; pad: boolean; vertex?: number; nailContact?: boolean };
-type Segment = { joint: Object3D; points: Landmark[]; surface: Landmark[]; deepest?: Landmark; matrix: Matrix4 };
+type Segment = { joint: Object3D; points: Landmark[]; surface: Landmark[]; deepest?: Landmark; closest?: Landmark; matrix: Matrix4 };
 
 /** Skin and nail landmarks in joint-local coordinates. The fitted pose always
  * rotates bones; MANO applies its skinning and pose correctives afterwards. */
@@ -131,9 +131,11 @@ export class TurningSlabs {
   hi = 0;
   sin = 0;
   cos = 1;
+  private independentAngles?: readonly { sin: number; cos: number }[];
   private order = 4;
   private pitch = tile;
-  set(stroke: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, order = 4) {
+  set(stroke: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, order = 4, independentAngles?: readonly { sin: number; cos: number }[]) {
+    this.independentAngles = independentAngles;
     this.order = order;
     this.pitch = 2 * half / order;
     this.axis = stroke.axis;
@@ -172,15 +174,30 @@ export class TurningSlabs {
     return (normal - target.normal) ** 2 + alongFace ** 2 + acrossFace ** 2;
   }
 
+  distanceToPairedStickerSq(p: Vector3, sticker: Vector3) {
+    const rotation = this.independentAngles?.[MathUtils.clamp(Math.floor((sticker[this.axis] + half) / this.pitch), 0, this.order - 1)];
+    const cos = rotation?.cos ?? 1, sin = rotation?.sin ?? 0;
+    const u = p[this.u] * cos - p[this.v] * sin;
+    const v = p[this.u] * sin + p[this.v] * cos;
+    const offset = (coordinate: number, target: number) => Math.abs(Math.abs(target) - half) < 1e-6
+      ? coordinate - target
+      : Math.max(0, Math.abs(coordinate - Math.round(target / this.pitch) * this.pitch) - this.pitch * .43);
+    return offset(p[this.axis], sticker[this.axis]) ** 2 + offset(u, sticker[this.u]) ** 2 + offset(v, sticker[this.v]) ** 2;
+  }
+
   /** Signed depth against the displayed bevels. A pad can bear on a sticker
    * next to a bevel without colliding with the corner of a solid slab. */
   cubeletDepth(p: Vector3) {
     const axial = p[this.axis];
     const onMovingLayer = axial >= this.lo && axial < this.hi;
     const u = p[this.u], v = p[this.v];
+    const layer = MathUtils.clamp(Math.floor((axial + half) / this.pitch), 0, this.order - 1);
+    const rotation = this.independentAngles?.[layer];
+    const sin = rotation?.sin ?? (onMovingLayer ? this.sin : 0);
+    const cos = rotation?.cos ?? (onMovingLayer ? this.cos : 1);
     const x = this.cellOffset(axial);
-    const y = this.cellOffset(onMovingLayer ? u * this.cos - v * this.sin : u);
-    const z = this.cellOffset(onMovingLayer ? u * this.sin + v * this.cos : v);
+    const y = this.cellOffset(u * cos - v * sin);
+    const z = this.cellOffset(u * sin + v * cos);
     const scale = this.pitch / SIZE;
     return Math.min(this.pitch / 2 - Math.max(x, y, z),
       (61 * scale - Math.max(x + y, y + z, x + z)) / Math.SQRT2,
@@ -258,7 +275,7 @@ export class FourLayerContact {
   private base = new Quaternion();
   private inverse = new Matrix4();
 
-  private refresh(segments: Segment[], bevelled = false) {
+  private refresh(segments: Segment[], bevelled = false, sticker?: Vector3, padOnly = false) {
     // A dominant-bone approximation from the home grip drifts on bent
     // fingers. Start each local fit at the current skinned surface instead.
     let deepest = -Infinity;
@@ -267,12 +284,18 @@ export class FourLayerContact {
       segment.matrix.multiplyMatrices(this.toRig, segment.joint.matrixWorld);
       let depth = -Infinity;
       segment.deepest = undefined;
+      segment.closest = undefined;
+      let nearest = Infinity;
       for (const sample of segment.surface) {
         if (sample.vertex !== undefined) {
           sample.p.fromBufferAttribute(this.mesh.geometry.attributes.position, sample.vertex);
           this.mesh.applyBoneTransform(sample.vertex, sample.p).applyMatrix4(this.inverse);
         }
         this.point.copy(sample.p).applyMatrix4(segment.matrix);
+        if (sticker && sample.vertex !== undefined && segment === segments[2] && (!padOnly || sample.p.z >= 0)) {
+          const error = this.slabs.distanceToPairedStickerSq(this.point, sticker);
+          if (error < nearest) { nearest = error; segment.closest = sample; }
+        }
         const penetration = bevelled ? this.slabs.cubeletDepth(this.point) : this.slabs.depth(this.point);
         if (penetration > depth) {
           depth = penetration;
@@ -733,17 +756,25 @@ export class FourLayerContact {
     this.fitLoadedContact('index', { axis: 'y', layers: [2], angle }, 1, degrees <= 73);
   }
 
-  private fitLoadedContact(name: 'index' | 'ring' | 'pinky', slab: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, mirror: number, loaded: boolean) {
+  seatColumnUpperIndex(angle: number, side: HandSide) {
+    this.fitLoadedContact('index', { axis: 'y', layers: [2], angle }, side === 'R' ? -1 : 1, true, 3);
+  }
+
+  private fitLoadedContact(name: 'index' | 'ring' | 'pinky', slab: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, mirror: number, loaded: boolean, order: 3 | 4 = 4) {
     const digit = this.model.fingers[name];
     const { root, meta } = digit;
     if (!meta) return;
     const segments = this.digits.get(name)!;
-    this.slabs.set(slab);
+    this.slabs.set(slab, order);
+    const pitch = 2 * half / order;
+    const columnCenter = half - pitch / 2;
+    const rowCenter = order === 3 ? columnCenter : tile / 2;
+    const margin = order === 3 ? .42 * pitch : 16;
     this.toRig.copy(this.model.group.parent!.matrixWorld).invert();
     const cos = this.slabs.cos, sin = this.slabs.sin;
     const measure = () => {
       meta.updateWorldMatrix(true, true);
-      const depth = this.refresh(segments, true);
+      const depth = this.refresh(segments, order === 4);
       if (!loaded) return [depth, 0] as const;
       let gap = Infinity;
       for (const p of segments[2].surface) {
@@ -753,8 +784,8 @@ export class FourLayerContact {
         const u = z * cos - x * sin, v = z * sin + x * cos;
         const onBottom = name === 'ring';
         const normal = (onBottom ? y : u) + half + .85;
-        const tangent = Math.max(0, Math.abs(v + mirror * 1.5 * tile) - 16);
-        const across = Math.max(0, Math.abs(onBottom ? u + .5 * tile : y - .5 * tile) - 16);
+        const tangent = Math.max(0, Math.abs(v + mirror * columnCenter) - margin);
+        const across = Math.max(0, Math.abs(onBottom ? u + .5 * tile : y - rowCenter) - margin);
         gap = Math.min(gap, normal * normal + tangent * tangent + across * across);
       }
       return [depth, Math.sqrt(gap)] as const;
@@ -892,6 +923,28 @@ export class FourLayerContact {
   }
 
 
+  /** A loaded pad only needs to clear the bevel. Keep the smallest MCP
+   * correction along the solved arc so a grazing edge cannot lift it off its sticker. */
+  clearLoadedPad(stroke: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, order: number, finger: FingerName) {
+    const root = this.model.fingers[finger].root;
+    const authored = root.quaternion.clone();
+    this.clearSurface(stroke, order, finger, true, true, true);
+    if (authored.angleTo(root.quaternion) < 1e-6) return;
+
+    const segments = this.digits.get(finger)!;
+    const cleared = root.quaternion.clone();
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 8; i++) {
+      const t = (lo + hi) / 2;
+      root.quaternion.slerpQuaternions(authored, cleared, t);
+      root.updateWorldMatrix(true, true);
+      if (this.refresh(segments, true) <= -.015) hi = t;
+      else lo = t;
+    }
+    root.quaternion.slerpQuaternions(authored, cleared, hi);
+    root.updateWorldMatrix(true, true);
+  }
+
   clearSeatedQuarter(stroke: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, finger: FingerName, loadingDirection?: number) {
     const root = this.model.fingers[finger].root, authored = root.quaternion.clone();
     this.clearSurface(stroke, 4, finger, true, true, true);
@@ -983,9 +1036,21 @@ export class FourLayerContact {
     root.updateWorldMatrix(true, true);
   }
 
-  clearSurface(stroke: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, order: number, finger: FingerName, loaded = false, bevelled = false, preserveHinges = false) {
+  clearsTurnStart(axis: Axis, layers: readonly number[], dir: number, order: number, finger: FingerName) {
+    const segments = this.digits.get(finger);
+    if (!segments) return false;
+    this.model.group.updateWorldMatrix(true, true);
+    this.toRig.copy(this.model.group.parent!.matrixWorld).invert();
+    for (const degrees of [0, 8, 16]) {
+      this.slabs.set({ axis, layers, angle: dir * degrees * Math.PI / 180 }, order);
+      if (this.refresh(segments, true) > 0) return false;
+    }
+    return true;
+  }
+
+  clearSurface(stroke: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, order: number, finger: FingerName, loaded = false, bevelled = false, preserveHinges = false, independentAngles?: readonly { sin: number; cos: number }[], sticker?: Vector3, padOnly = false) {
     const joints = this.model.fingers[finger], segments = this.digits.get(finger)!;
-    this.slabs.set(stroke, order);
+    this.slabs.set(stroke, order, independentAngles);
     this.toRig.copy(this.model.group.parent!.matrixWorld).invert();
     this.model.group.updateWorldMatrix(true, false);
     this.model.group.updateMatrixWorld(true);
@@ -994,7 +1059,14 @@ export class FourLayerContact {
       this.fit(joints, segments, undefined, undefined, 1, false, true);
       joints.root.updateWorldMatrix(true, true);
     }
-    let depth = this.refresh(segments, bevelled);
+    let depth = this.refresh(segments, bevelled, sticker, padOnly);
+    for (let i = 0; sticker && i < 3; i++) {
+      const tip = segments[2];
+      if (tip.closest && depth < .4 && this.slabs.distanceToPairedStickerSq(this.point.copy(tip.closest.p).applyMatrix4(tip.matrix), sticker) < .64) break;
+      this.fit(joints, segments, undefined, undefined, 1, finger === 'thumb', false, sticker);
+      joints.root.updateWorldMatrix(true, true);
+      depth = this.refresh(segments, bevelled, sticker, padOnly);
+    }
     if (depth <= (loaded ? 0 : -.08)) return;
     // At a moving edge the deepest vertex can switch phalanges. Take a small
     // step along the joint axis that clears the displayed surface most quickly.
@@ -1032,36 +1104,55 @@ export class FourLayerContact {
 
   }
 
-  private fit(f: FingerJoints, segments: Segment[], band: Band | undefined, target: StickerTarget | undefined, weight: number, thumb: boolean, refine = false) {
+  /** Residual of the displayed distal surface on a finite sticker, after
+   * clearSurface has installed this pair's two physical layer angles. */
+  pairedContactError(finger: FingerName, sticker: Vector3, padOnly = false) {
+    const segments = this.digits.get(finger)!;
+    const depth = this.refresh(segments, true, sticker, padOnly);
+    const distal = segments[2];
+    if (!distal.closest) return Infinity;
+    const point = this.point.copy(distal.closest.p).applyMatrix4(distal.matrix);
+    return this.slabs.distanceToPairedStickerSq(point, sticker) + 12 * Math.max(0, depth) ** 2;
+  }
+
+  private fit(f: FingerJoints, segments: Segment[], band: Band | undefined, target: StickerTarget | undefined, weight: number, thumb: boolean, refine = false, sticker?: Vector3) {
     const root = f.root, mid = f.mid;
     this.base.copy(root.quaternion);
     const midY = mid.rotation.y;
-    const vars = [0, 0, 0];
+    const tipY = f.tip.rotation.y;
+    const vars = sticker ? [0, 0, 0, 0, 0] : [0, 0, 0];
     const score = () => {
-      root.quaternion.copy(this.base).multiply(this.q.setFromEuler(this.rot.set(0, vars[0], vars[1], 'YZX')));
+      root.quaternion.copy(this.base).multiply(this.q.setFromEuler(this.rot.set(vars[3] ?? 0, vars[0], vars[1], 'YZX')));
       mid.rotation.y = midY + vars[2];
+      if (sticker) f.tip.rotation.y = tipY + vars[4];
       root.updateWorldMatrix(false, true);
       let worst = 0, distance = Infinity;
       for (const segment of segments) {
         segment.matrix.multiplyMatrices(this.toRig, segment.joint.matrixWorld);
+        if (sticker && segment.closest) {
+          distance = Math.min(distance, this.slabs.distanceToPairedStickerSq(this.point.copy(segment.closest.p).applyMatrix4(segment.matrix), sticker));
+        }
         if (segment.deepest) {
           this.point.copy(segment.deepest.p).applyMatrix4(segment.matrix);
-          worst = Math.max(worst, this.slabs.depth(this.point) + .65);
+          worst = Math.max(worst, (sticker ? this.slabs.cubeletDepth(this.point) : this.slabs.depth(this.point)) + .65);
         }
         for (const { p, pad } of segment.points) {
           this.point.copy(p).applyMatrix4(segment.matrix);
-          worst = Math.max(worst, this.slabs.depth(this.point) + .35);
+          worst = Math.max(worst, (sticker ? this.slabs.cubeletDepth(this.point) : this.slabs.depth(this.point)) + .35);
+          if (sticker && segment.joint === f.tip && pad) {
+            distance = Math.min(distance, this.slabs.distanceToPairedStickerSq(this.point, sticker));
+          }
           if (band && pad && target) {
             distance = Math.min(distance, this.slabs.distanceToStickerSq(this.point, target, band));
           }
         }
       }
       const contact = Number.isFinite(distance) ? distance : 0;
-      return 640 * worst * worst + contact + 24 * (vars[0] ** 2 + vars[1] ** 2 + vars[2] ** 2);
+      return (sticker ? 18 : 640) * worst * worst + contact + 24 * (vars[0] ** 2 + vars[1] ** 2 + vars[2] ** 2);
     };
     let best = score();
     if (best < .16) return;
-    const bounds = refine ? [.08, .08, .08] : [.52, .32, .65];
+    const bounds = sticker ? [.48, .35, .45, .24, .44] : refine ? [.08, .08, .08] : [.52, .32, .65];
     const maxBend = (thumb ? 95 : 130) * Math.PI / 180 - (f.restBend?.[0] ?? 0);
     for (const step of [.16, .08, .04, .02, .01]) {
       for (let i = 0; i < vars.length; i++) {
@@ -1070,6 +1161,7 @@ export class FourLayerContact {
         for (const direction of [-1, 1]) {
           const v = previous + step * direction;
           if (Math.abs(v) > bounds[i] || i === 2 && (midY + v > -.03 || midY + v < -maxBend)) continue;
+          if (i === 4 && (tipY + v > (f.restBend?.[1] ?? 0) + .14 || tipY + v < (f.restBend?.[1] ?? 0) - 1.7)) continue;
           vars[i] = v;
           const cost = score();
           if (cost < best) { best = cost; winner = v; }
@@ -1077,7 +1169,8 @@ export class FourLayerContact {
         vars[i] = winner;
       }
     }
-    root.quaternion.copy(this.base).multiply(this.q.setFromEuler(this.rot.set(0, vars[0] * weight, vars[1] * weight, 'YZX')));
+    root.quaternion.copy(this.base).multiply(this.q.setFromEuler(this.rot.set((vars[3] ?? 0) * weight, vars[0] * weight, vars[1] * weight, 'YZX')));
     mid.rotation.y = midY + vars[2] * weight;
+    if (sticker) f.tip.rotation.y = tipY + vars[4] * weight;
   }
 }

@@ -512,7 +512,7 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
             group.angle = THREE.MathUtils.degToRad(dir * degree);
             rig.tick(0, false, !upper); inspect('turn ' + degree, degree);
           }
-          expect(frame.active?.gesture).toMatchObject({ hand, finger, style: upper ? 'marked' : index ? 'sliceNail' : 'thumbLift' });
+          expect(frame.active?.gesture).toMatchObject({ hand, finger, style: upper ? 'marked' : index ? 'sliceNail' : L === 'home' && R === 'home' ? 'homeThumbLift' : 'thumbLift' });
           group.drop();
           let recoveryTicks = 0;
           do {

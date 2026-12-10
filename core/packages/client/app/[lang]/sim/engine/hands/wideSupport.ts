@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Axis, HandSide, GripName } from './handsRig';
+import type { Axis, HandGesture, HandSide, GripName } from './handsRig';
 import type { FingerJoints, HandModel, FingerName } from './handModel';
 import { FingerSurfaceSampler, FINGER_NAMES } from './fingerCollision';
 import { SIZE } from '../define';
@@ -111,6 +111,16 @@ const columnPinch = {
 export class WideSupport {
   progress = 0;
   returning = false;
+  prepareDuringIndexReturn = false;
+  regripLanding = false;
+  driverColumnTravel?: number;
+  upperApproach?: 'preparing' | 'seated';
+  betweenColumnTurns = false;
+  unloadIntoUpper = false;
+  // The index pad takes the back corner while the palm unloads both columns.
+  // Pace that travel by the turning corner, including at slow playback speeds.
+  private columnWidthAtUpperEntry?: number;
+  frontIndexPose?: THREE.Quaternion[];
   readonly shift = new THREE.Vector3();
   readonly seat?: (typeof WIDE_SUPPORT_SEATS)[ClearanceKey];
   readonly seatThumb: boolean;
@@ -121,9 +131,9 @@ export class WideSupport {
   private readonly timing?: [number, number][];
   private elapsed = 0;
 
-  constructor(readonly axis: Axis, readonly high: boolean, readonly hand: HandSide,
+  constructor(readonly axis: Axis, readonly high: boolean, readonly hand: HandSide, readonly gesture: HandGesture,
     grip: THREE.Quaternion, anchors: FingerName[], travel: number, gripName: GripName | null, order = 3,
-    readonly homeUpper = false, readonly rearRelay = false, readonly upperMiddle?: 'single' | 'relay', readonly pinchColumns = false, private readonly bothHome = false, readonly backSeam = false) {
+    readonly homeUpper = false, readonly rearRelay = false, readonly upperMiddle?: 'single' | 'relay', readonly pinchColumns = false, private readonly bothHome = false, readonly backSeam = false, readonly frontHalf = false, readonly frontUp = false) {
     const local = new THREE.Vector3();
     local[axis] = high ? 1 : -1;
     local.applyQuaternion(grip.clone().invert());
@@ -136,7 +146,7 @@ export class WideSupport {
       // Index and ring already brace the stationary back face. Lift along it
       // while the thumb releases its normal pressure on the rotating front.
       this.shift.y = 2;
-    } else if (!this.fixedUpperRelay && !backSeam && (this.upperRelay || !anchors.length || travel > 0) && a) {
+    } else if (!frontUp && !this.fixedUpperRelay && !backSeam && (this.upperRelay || !anchors.length || travel > 0) && a) {
       this.seat = WIDE_SUPPORT_SEATS[`${a}-${local[a] > 0 ? 'high' : 'low'}`];
       this.shift.fromArray(this.seat.shift);
       if (hand === 'L') this.shift.x *= -1;
@@ -157,6 +167,7 @@ export class WideSupport {
     if (this.fixedUpperRelay) this.anchors = ['thumb', 'ring'];
     else if (homeUpper) this.anchors = ['thumb', 'middle', 'ring'];
     else if (backSeam) this.anchors = [];
+    else if (frontUp) this.anchors = ['thumb', 'index'];
     else if (this.frontHome) this.anchors = ['index', 'ring'];
     else if (this.pinchColumns) this.anchors = ['thumb', 'index', 'ring'];
     else this.anchors = this.seat?.anchors ?? (this.seatThumb ? ['thumb', 'index'] : anchors);
@@ -168,10 +179,17 @@ export class WideSupport {
     return (hand === this.hand || this.homeUpper || this.fixedUpperRelay) && this.anchors.includes(finger);
   }
 
-  seatColumnThumb(model: HandModel, elbow: THREE.Vector3, halfWeight: number, winding: number) {
-    const weight = this.weight, mirror = -model.side;
+  seatColumnThumb(model: HandModel, elbow: THREE.Vector3, halfWeight: number, winding: number, columnAngle: number) {
+    if (this.driverColumnTravel !== undefined) {
+      // Hold this palm through the upper lock, then cross the bevel as
+      // the returning index clears the corner during the wide wrist stroke.
+      this.driverColumnTravel = Math.max(this.driverColumnTravel, THREE.MathUtils.smootherstep(columnAngle, .55, 1.48));
+    }
+    const weight = this.prepareDuringIndexReturn ? THREE.MathUtils.smoothstep(this.progress, this.columnBracePhase, 1) : this.weight;
+    const travel = weight * (this.driverColumnTravel ?? 1);
+    const mirror = -model.side;
     const half = winding < 0 ? columnPinch.halfDown : columnPinch.half;
-    const offset = (i: number) => weight * THREE.MathUtils.lerp(columnPinch.basic[i], half[i], halfWeight);
+    const offset = (i: number) => travel * THREE.MathUtils.lerp(columnPinch.basic[i], half[i], halfWeight);
     const shift = -mirror * offset(0) * SIZE / 64;
     model.group.position.x += shift;
     elbow.x += shift;
@@ -182,12 +200,12 @@ export class WideSupport {
     thumb.mid.quaternion.multiply(this.correction.setFromEuler(this.euler));
     thumb.tip.rotateY(offset(6));
     // Ease the pad off the old column while sliding over the bevel.
-    const crossing = 4 * weight * (1 - weight);
-    thumb.root.rotateY(.008 * crossing + .0025 * halfWeight * weight);
+    const crossing = 4 * travel * (1 - travel);
+    thumb.root.rotateY(.008 * crossing + .0025 * halfWeight * travel);
     // The three pads across the cube slide over the raised sticker edges.
     // Release a little pressure during travel, then clamp at the seated pose.
-    const clearance = .040 * crossing + .004 * halfWeight * weight;
-    model.fingers.index.root.rotateY(clearance);
+    const clearance = .040 * crossing + .004 * halfWeight * travel;
+    if (!this.unloadIntoUpper) model.fingers.index.root.rotateY(clearance);
     model.fingers.middle.root.rotateY(clearance);
     model.fingers.ring.root.rotateY(clearance);
   }
@@ -202,7 +220,12 @@ export class WideSupport {
       : THREE.MathUtils.smoothstep(this.progress, .35, 1);
     return rest.map((v, i) => THREE.MathUtils.lerp(v, widePinchRest[name][i], weight));
   }
-  get moves() { return this.fixedUpperRelay || this.backSeam || this.pinchColumns || !!this.seat || this.seatThumb || this.shift.lengthSq() > 0; }
+  get canSlideAlongFace() {
+    return !this.homeUpper && !this.upperMiddle && !this.frontHalf && !this.rearRelay && !this.backSeam
+      && (this.frontHome || !!this.seat && !this.crossGrip && this.shift.x === 0);
+  }
+
+  get moves() { return this.frontUp || this.frontHalf || this.fixedUpperRelay || this.backSeam || this.pinchColumns || !!this.seat || this.seatThumb || this.shift.lengthSq() > 0; }
   // Carry the grip along the side edge before threading the fingertips
   // around it. Reverse exactly the same path on return or cancelled setup.
   get poseProgress() {
@@ -276,14 +299,49 @@ export class WideSupport {
       }
       return pose;
     }
-    if (this.seatThumb && name === 'thumb') return sampleFingerPose(WIDE_SUPPORT_SEATS['y-high'].fingers.thumb, this.weight);
+    if (this.seatThumb && name === 'thumb') {
+      const weight = this.prepareDuringIndexReturn ? THREE.MathUtils.smoothstep(this.progress, 0, this.columnBracePhase) : this.weight;
+      return sampleFingerPose(WIDE_SUPPORT_SEATS['y-high'].fingers.thumb, weight);
+    }
     return undefined;
   }
   get weight() { return THREE.MathUtils.smoothstep(this.progress, 0, 1); }
-  advance(dt: number) {
+  // Allow the stationary thumb to cross the bevel before moving the driving palm.
+  private get columnTravelMs() { return this.bothHome ? 200 : 440; }
+  private get columnBraceMs() { return this.seatThumb ? 150 : 0; }
+  private get columnBracePhase() { return this.columnBraceMs / (this.columnBraceMs + this.columnTravelMs); }
+  restoreColumnWidth() {
+    this.progress = 1;
+    this.elapsed = this.columnTravelMs;
+    this.betweenColumnTurns = true;
+  }
+  finishUpperApproach(landed: boolean) {
+    this.upperApproach = landed ? 'seated' : undefined;
+    if (!landed) return;
+    // Sparse playback can leave part of the slide for the ordinary time-based gate.
+    if (this.weight > .999) this.progress = 1;
+    if (this.pinchColumns && this.bothHome) this.elapsed = this.progress * this.columnTravelMs;
+  }
+
+  advance(dt: number, upperAngle?: number) {
+    if (this.upperApproach === 'preparing') return;
+    if (this.prepareDuringIndexReturn) {
+      this.progress = THREE.MathUtils.clamp(this.progress + (this.returning ? -dt : dt) / (this.columnBraceMs + this.columnTravelMs), 0, 1);
+      if (this.progress === 1) {
+        this.prepareDuringIndexReturn = false;
+        this.elapsed = this.columnTravelMs;
+      }
+      return;
+    }
     if (this.timing) {
       this.elapsed = THREE.MathUtils.clamp(this.elapsed + (this.returning ? -dt : dt), 0, this.timing[this.timing.length - 1][0]);
       this.progress = timedPosePhase(this.timing, this.elapsed);
+      return;
+    }
+    if (this.frontIndexPose && this.returning) {
+      // With F already prepared, unload the two-column pinch on the same
+      // timescale as the home column slide, carrying the index throughout.
+      this.progress = Math.max(0, this.progress - dt / 200);
       return;
     }
     if (this.pinchColumns && this.bothHome && !this.returning) {
@@ -293,8 +351,13 @@ export class WideSupport {
       this.progress = this.elapsed / 200;
       return;
     }
+    if (this.unloadIntoUpper && upperAngle) {
+      this.columnWidthAtUpperEntry ??= this.progress;
+      this.progress = this.columnWidthAtUpperEntry * (1 - Math.min(1, Math.abs(upperAngle) / THREE.MathUtils.degToRad(25)));
+      return;
+    }
     const longSlide = !this.frontHome && (this.seat || this.shift.lengthSq() > 0 || this.pinchColumns);
-    this.progress = this.moves ? THREE.MathUtils.clamp(this.progress + (this.returning ? -dt : dt) / (this.homeUpper ? 560 : this.fixedUpperRelay ? 260 : longSlide ? 440 : 120), 0, 1)
+    this.progress = this.moves ? THREE.MathUtils.clamp(this.progress + (this.returning ? -dt : dt) / (this.homeUpper ? 560 : this.fixedUpperRelay ? 260 : this.frontUp ? 220 : longSlide ? 440 : 120), 0, 1)
       : this.returning ? 0 : 1;
   }
 }

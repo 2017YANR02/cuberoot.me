@@ -33,13 +33,21 @@ export function strokeTangent(axis: Axis, dir: number, point: THREE.Vector3) {
   return rotation.cross(point).normalize();
 }
 
-/** Down-grip single F strokes start on a front corner. The index presses
- * from U6/U8; the thumb lifts from D0/D2 on the same side as the hand. */
-export function frontQuarterBearing(order: number, axis: Axis, layers: readonly number[], gesture: HandGesture) {
+/** Starting sticker and tangent for the calibrated three-layer F/F′ corner strokes. */
+export function frontQuarterBearing(order: number, axis: Axis, layers: readonly number[], gesture: HandGesture, dir: number) {
   if (order !== 3 || axis !== 'z' || layers.length !== 1 || layers[0] !== 2 || gesture.kind !== 'flick'
-    || gesture.finger2 || (gesture.style !== 'thumbLift' && gesture.style !== 'downPush')) return;
+    || gesture.finger2) return;
   const side = gesture.hand === 'R' ? 1 : -1;
-  const vertical = gesture.style === 'thumbLift' ? -1 : 1;
+  if (gesture.style === 'downFrontIndexNail') {
+    const center = new THREE.Vector3(1.5 * SIZE, 0, SIZE);
+    return { center, normal: new THREE.Vector3(1, 0, 0), tangent: strokeTangent(axis, dir, center) };
+  }
+  if (gesture.style === 'frontIndexNail' && dir === -side) {
+    const center = new THREE.Vector3(side * 1.5 * SIZE, SIZE, SIZE);
+    return { center, normal: new THREE.Vector3(side, 0, 0), tangent: strokeTangent(axis, dir, center) };
+  }
+  if (gesture.style !== 'thumbLift' && gesture.style !== 'homeThumbLift' && gesture.style !== 'downPush' && gesture.style !== 'frontThumbPad') return;
+  const vertical = gesture.style === 'thumbLift' || gesture.style === 'homeThumbLift' ? -1 : 1;
   const center = new THREE.Vector3(side * SIZE, vertical * 1.5 * SIZE, SIZE);
   return { center, normal: new THREE.Vector3(0, vertical, 0), tangent: strokeTangent('z', side * vertical, center) };
 }
@@ -127,6 +135,13 @@ export function calibratedStroke(grips: HandGripNames, axis: Axis, cls: LayerCla
   dir: 1 | -1, quarters: number, leftHandedA = false): CalibratedStroke | undefined {
   if (axis === 'z' && cls === 'low' && layers.length === 1 && (quarters === 1 || quarters === 2) && !leftHandedA)
     return backOuterStroke(3, dir, quarters);
+  if (!leftHandedA && axis === 'y' && cls === 'low' && layers.length === 1
+    && quarters === 1 && (grips.R === 'down' ? dir === 1 : grips.L === 'down' && dir === -1)) {
+    const normal = new THREE.Vector3(-dir, 0, 0);
+    const center = new THREE.Vector3(-dir * 1.5 * SIZE, -SIZE, 0);
+    return { grip: 'home', gesture: { kind: 'flick', hand: dir === 1 ? 'L' : 'R', finger: 'ring', style: 'lowerRingNail' },
+      bearing: { center, normal, tangent: strokeTangent(axis, dir, center) } };
+  }
   if (axis === 'y' && cls === 'low' && !leftHandedA && (quarters === 1 || quarters === 2))
     return bottomBackCornerStroke(dir, quarters, layers.length === 2);
   if (!leftHandedA && axis === 'z' && cls === 'low' && layers.length === 2 && (quarters === 1 || quarters === 2)

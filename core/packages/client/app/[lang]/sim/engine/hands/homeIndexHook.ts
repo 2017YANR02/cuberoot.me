@@ -383,3 +383,5 @@ export function homeIndexHook(degrees: number, release: number, homeUpperQuarter
     return value * (1 - t) + home[i + 1] * t + fraction * (back[i] - fullLinear);
   });
 }
+
+export const waitingIndexPose = homeIndexHook(HOME_U_RELEASE_DEGREES, 0, true, 3);

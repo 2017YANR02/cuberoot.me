@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { expect } from 'vitest';
+import { FingerSurfaceSampler } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { skeletonTipOffset } from '@/app/[lang]/sim/engine/hands/handSkeleton';
 import type { FingerName, HandModel } from '@/app/[lang]/sim/engine/hands/handModel';
+
+import { surfaceContour } from './handSkinContour';
+export { jointSkinContour } from './handSkinContour';
 
 // Measure the same material edges through the stroke, including skin shared
 // with the palm. Rigid bone centers alone cannot detect a pinched knuckle.
@@ -110,20 +114,47 @@ export function indexShaftSpan(model: HandModel) {
   return fingerShaftSpan(model, 'index');
 }
 
-// Check the rendered faces on either side of a crease. A fixed bone length
-// alone still allows one triangle of the skin to fold back over its neighbour.
-export function jointSkinContour(model: HandModel, name: FingerName, joint: 'root' | 'mid' | 'tip') {
-  const mesh = model.meshes.find(m => (m as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh;
-  const geometry = mesh.geometry;
-  const bones = geometry.getAttribute('skinIndex'), weights = geometry.getAttribute('skinWeight');
-  const finger = model.fingers[name], center = finger[joint].getWorldPosition(new THREE.Vector3());
-  const adjacent = joint === 'mid' ? finger.root : finger.mid;
-  const radius = .55 * center.distanceTo(adjacent.getWorldPosition(new THREE.Vector3()));
-  return surfaceContour(mesh, (i, p) => {
-    let owner = 0;
-    for (let k = 1; k < 4; k++) if (weights.getComponent(i, k) > weights.getComponent(i, owner)) owner = k;
-    return mesh.skeleton.bones[bones.getComponent(i, owner)].name.startsWith(name + '-') && p.distanceTo(center) < radius;
+// Follow material rings cut through the rendered starting grip. Project each
+// ring into the current bone frame so rotation or a shift of its center
+// cannot masquerade as a change in thickness.
+export function indexSectionThickness(model: HandModel, skin: FingerSurfaceSampler) {
+  const { root, mid, tip } = model.fingers.index;
+  const faces = skin.sample('index');
+  const sections = [[root, mid, .46], [root, mid, .72], [mid, tip, .5]] as const;
+  const rings = sections.map(([bone, end, fraction]) => {
+    const axis = end.position.clone().normalize(), center = end.position.clone().multiplyScalar(fraction);
+    const u = new THREE.Vector3(0, 0, 1);
+    u.addScaledVector(axis, -u.dot(axis)).normalize();
+    const v = axis.clone().cross(u);
+    const directions = Array.from({ length: 8 }, (_, i) =>
+      u.clone().multiplyScalar(Math.cos(i * Math.PI / 8)).addScaledVector(v, Math.sin(i * Math.PI / 8)));
+    const cuts: { face: number; from: 'a' | 'b' | 'c'; to: 'a' | 'b' | 'c'; t: number }[] = [];
+    const inverse = bone.matrixWorld.clone().invert();
+    for (const [face, { triangle }] of faces.entries()) {
+      for (const [from, to] of [['a', 'b'], ['b', 'c'], ['c', 'a']] as const) {
+        const a = triangle[from].clone().applyMatrix4(inverse), b = triangle[to].clone().applyMatrix4(inverse);
+        const x = a.clone().sub(center).dot(axis), y = b.clone().sub(center).dot(axis);
+        if ((x < 0) === (y < 0)) continue;
+        const t = x / (x - y);
+        if (a.lerp(b, t).distanceTo(center) < end.position.length()) cuts.push({ face, from, to, t });
+      }
+    }
+    expect(cuts.length).toBeGreaterThan(8);
+    return { bone, cuts, directions, inverse };
   });
+  const widths = (surface: typeof faces) => rings.flatMap(({ bone, cuts, directions, inverse }) => {
+    inverse.copy(bone.matrixWorld).invert();
+    const points = cuts.map(({ face, from, to, t }) => {
+      const tri = surface[face].triangle;
+      return tri[from].clone().lerp(tri[to], t).applyMatrix4(inverse);
+    });
+    return directions.map(direction => {
+      const projections = points.map(point => point.dot(direction));
+      return Math.max(...projections) - Math.min(...projections);
+    });
+  });
+  const rest = widths(faces);
+  return () => Math.min(...widths(skin.sample('index')).map((width, i) => width / rest[i]));
 }
 
 // Follow palm-weighted as well as finger-weighted tissue between the thumb
@@ -144,65 +175,6 @@ export function firstWebContour(model: HandModel, region: 'throughKnuckle' | 'sa
       return along > .20 && along < .67 && towardThumb > .33 && towardThumb < .75 && Math.abs(delta.dot(normal)) < .36;
     return along > .16 && along < .98 && towardThumb > .035 && towardThumb < .8 && Math.abs(delta.dot(normal)) < .65;
   });
-}
-
-function surfaceContour(mesh: THREE.SkinnedMesh, include: (vertex: number, point: THREE.Vector3) => boolean) {
-  const geometry = mesh.geometry, position = geometry.getAttribute('position');
-  const points = new Map<number, THREE.Vector3>(), welded = new Map<string, number>();
-  const aliases: number[] = [], near = new Set<number>();
-  const read = (i: number, p: THREE.Vector3) =>
-    mesh.applyBoneTransform(i, p.fromBufferAttribute(position, i)).applyMatrix4(mesh.matrixWorld);
-  for (let i = 0; i < position.count; i++) {
-    const p = read(i, new THREE.Vector3());
-    const key = p.toArray().map(x => x.toFixed(4)).join(',');
-    const id = welded.get(key) ?? i;
-    welded.set(key, id);
-    aliases.push(id);
-    if (id !== i) continue;
-    points.set(i, p);
-    if (include(i, p)) near.add(i);
-  }
-  const edge = new THREE.Vector3(), first = new THREE.Vector3(), second = new THREE.Vector3();
-  const angle = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
-    edge.subVectors(b, a);
-    first.subVectors(c, a).cross(edge);
-    second.subVectors(d, a).cross(edge).negate();
-    return THREE.MathUtils.radToDeg(first.angleTo(second));
-  };
-  const opposite = new Map<number, number>(), used = new Set<number>();
-  const faces: {
-    a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; d: THREE.Vector3;
-    length: number; bend: number; areaC: number; areaD: number;
-  }[] = [];
-  const index = geometry.index!;
-  for (let i = 0; i < index.count; i += 3) for (let k = 0; k < 3; k++) {
-    const u = aliases[index.getX(i + k)], v = aliases[index.getX(i + (k + 1) % 3)];
-    if (!near.has(u) || !near.has(v)) continue;
-    const w = aliases[index.getX(i + (k + 2) % 3)];
-    const key = Math.min(u, v) * position.count + Math.max(u, v), other = opposite.get(key);
-    if (other === undefined) { opposite.set(key, w); continue; }
-    const a = points.get(u)!, b = points.get(v)!, c = points.get(w)!, d = points.get(other)!;
-    const length = a.distanceTo(b);
-    if (length < 1 || w === other) continue;
-    const bend = angle(a, b, c, d);
-    // The unnormalised face normals give double area. Compare only material
-    // triangles with all three vertices inside the sampled joint.
-    faces.push({ a, b, c, d, length, bend, areaC: near.has(w) ? first.length() : 0,
-      areaD: near.has(other) ? second.length() : 0 });
-    for (const vertex of [u, v, w, other]) used.add(vertex);
-  }
-  expect(faces.length).toBeGreaterThan(0);
-  return () => {
-    for (const i of used) read(i, points.get(i)!);
-    let stretch = 1, fold = 0, minAreaRatio = 1;
-    for (const { a, b, c, d, length, bend, areaC, areaD } of faces) {
-      stretch = Math.max(stretch, a.distanceTo(b) / length);
-      fold = Math.max(fold, angle(a, b, c, d) - bend);
-      if (areaC > 1) minAreaRatio = Math.min(minAreaRatio, first.length() / areaC);
-      if (areaD > 1) minAreaRatio = Math.min(minAreaRatio, second.length() / areaD);
-    }
-    return { stretch, fold, minAreaRatio };
-  };
 }
 
 // Check the three full segments against the rendered skin. A joint can sit

@@ -1,9 +1,11 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
+import { SIZE } from '@cuberoot/puzzle-render-core/engine/define';
+import { applyPocketFingerPose } from './pocketFingerContact';
 import { segmentAxialRotation, type HandModel } from './handModel';
 import { sampleFingerPose } from './markedFingerMotion';
 import {
   threePinkyHandoff, markedRingNail, markedRingApproach, downRing, backRing, ringPad, relayRing, relayPinky, downApproach, backApproach, padApproach, relayRingApproach,
-  padReturn, relayPinkyApproach, relayPinkyReturn, relayGrip,
+  middlePrimeRing, middlePrimeMiddle, middlePrimeSupport, padReturn, relayPinkyApproach, relayPinkyReturn, relayGrip,
 } from './middleSlicePoses';
 
 export const M_RELAY_SHIFT = { x: 36, y: 34 };
@@ -29,6 +31,54 @@ export function clearReverseMPinky(model: HandModel, reach: number, recovery: nu
   const weight = MathUtils.smoothstep(reach, 0, 1) * MathUtils.smoothstep(recovery, .1, .45);
   model.fingers.pinky.root.quaternion.premultiply(clearanceRotation.setFromAxisAngle(
     backPinkyClearanceAxis, MathUtils.degToRad(6) * weight));
+}
+
+// Whole-turn degrees. The ring unloads below D before the middle takes over on U1.
+export const M_PRIME_RING_RELEASE = 28;
+export const M_PRIME_MIDDLE_NAIL = 107.5;
+export const M_PRIME_MIDDLE_RELEASE = 110;
+
+const primePalmAxis = new Vector3(-5, -6, 2.5).normalize();
+const primePalmShift = new Vector3(.414, -.311, .026).multiplyScalar(SIZE);
+const primePalmRotation = new Quaternion();
+
+export function seatMiddlePrimePalm(model: HandModel, elbow: Vector3, weight: number) {
+  // Carry wrist and forearm together. The tilt lifts the palm normal while the
+  // wrist settles slightly lower and closer to the working column.
+  const wrist = model.group;
+  primePalmRotation.setFromAxisAngle(primePalmAxis, MathUtils.degToRad(8.2) * weight);
+  elbow.sub(wrist.position).applyQuaternion(primePalmRotation).add(wrist.position);
+  elbow.addScaledVector(primePalmShift, weight);
+  wrist.position.addScaledVector(primePalmShift, weight);
+  wrist.quaternion.premultiply(primePalmRotation);
+}
+
+export function seatMiddlePrimeFingers(model: HandModel, degrees: number, weight: number, order: number) {
+  const { thumb, index, pinky } = model.fingers;
+  const parked = MathUtils.smootherstep(degrees, 32, 47);
+  const spread = order === 4 ? MathUtils.smootherstep(degrees, 17, 30) * (1 - MathUtils.smootherstep(degrees, 40, 53)) : 0;
+  pinky.root.rotateZ(-(.055 * parked + .14 * spread) * weight);
+  applyPocketFingerPose(thumb, middlePrimeSupport.thumb, weight, 1);
+  applyPocketFingerPose(index, middlePrimeSupport.index, weight, 1);
+  for (const name of ['ring', 'middle'] as const) {
+    const pose = sampleFingerPose(name === 'ring' ? middlePrimeRing : middlePrimeMiddle, degrees, 4);
+    // The four-layer middle band is wider. Keep its clearance on the same
+    // continuous curve as the two strokes, including when stepping backwards.
+    if (order === 4) {
+      pose[0] += pose[8];
+      pose[1] += pose[9];
+    }
+    applyPocketFingerPose(model.fingers[name], pose, weight, 1);
+  }
+  if (degrees >= 90 && weight < 1) {
+    // Round the fixed bottom edge on the way home. Blend the two axes
+    // before the closest face changes from D to B.
+    const ring = model.fingers.ring.root;
+    const under = MathUtils.smoothstep(weight, .08, .59);
+    const backEdge = .69 + (order === 3 ? .06 * MathUtils.smoothstep(weight, .55, .65) : 0);
+    ring.rotateZ(-.61 * Math.max(0, backEdge - weight) * under);
+    ring.rotateY(.58 * weight * (1 - under));
+  }
 }
 
 // Local MCP flexion and spread keep the loaded pad inside the rotating U1
@@ -156,30 +206,25 @@ const singleTiming = {
   fourBack: [[0, 0], [.192, 6.25], [.282, 15.5], [.356, 26.25], [.399, 29.5], [.644, 36], [.694, 39], [.788, 49.75], [1, 90]],
 } as const;
 
-// The ring and little finger cover different distances per layer degree.
-// Give the nail roll and the handoff time within the original half-turn beat.
-const relayTiming = [
-  [0.0, 0], [0.01358, 4], [0.02598, 8], [0.04403, 12], [0.07016, 16], [0.11615, 20],
-  [0.16871, 24], [0.19351, 28], [0.2102, 32], [0.22459, 36], [0.23896, 40], [0.26971, 44],
-  [0.32754, 48], [0.37901, 52], [0.41145, 56], [0.43011, 60], [0.44693, 64], [0.46381, 68],
-  [0.48213, 72], [0.49906, 76], [0.51399, 80], [0.53002, 84], [0.54604, 88], [0.58346, 92],
-  [0.65249, 96], [0.693, 100], [0.71805, 104], [0.7416, 108], [0.76044, 112], [0.77505, 116],
-  [0.78833, 120], [0.8011, 124], [0.81362, 128], [0.83292, 132], [0.85545, 136], [0.87617, 140],
-  [0.88737, 144], [0.90131, 148], [0.91414, 152], [0.92462, 156], [0.93631, 160], [0.95022, 164],
-  [0.96689, 168], [0.98123, 172], [0.99145, 176], [1.0, 180],
-] as const;
+// Ease each flick, with enough continuous layer motion for the middle finger
+// to take the load at 90° without a stop or a sudden change of speed.
+function middleHalfTiming(progress: number) {
+  const quarter = progress < .5 ? 0 : 1;
+  const flick = (quarter + smooth(2 * progress - quarter)) / 2;
+  return .4 * smooth(progress) + .6 * flick;
+}
 
 export function middleSliceTiming(order: number, direction: number, stroke: 'single' | 'relay' | 'markedNail' = 'single'): (progress: number) => number {
-  const relay = stroke === 'relay';
-  const curve = stroke === 'markedNail' ? singleTiming.threeMarked : relay ? relayTiming : order === 3 ? direction > 0 ? singleTiming.threeBack : singleTiming.threeDown
+  if (stroke === 'relay') return middleHalfTiming;
+  const curve = stroke === 'markedNail' ? singleTiming.threeMarked : order === 3 ? direction > 0 ? singleTiming.threeBack : singleTiming.threeDown
     : direction > 0 ? singleTiming.fourBack : singleTiming.fourDown;
   return progress => {
-    const t = relay ? progress : smooth(progress);
+    const t = smooth(progress);
     for (let i = 1; i < curve.length; i++) {
       const [end, angle] = curve[i];
       if (t <= end) {
         const [start, previous] = curve[i - 1];
-        return (previous + (angle - previous) * ((t - start) / (end - start))) / (relay ? 180 : 90);
+        return (previous + (angle - previous) * ((t - start) / (end - start))) / 90;
       }
     }
     return 1;

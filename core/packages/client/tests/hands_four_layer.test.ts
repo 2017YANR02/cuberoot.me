@@ -10,6 +10,7 @@ import { FingerObstacle, FingerSurfaceSampler, type SkinTriangle } from '@/app/[
 import { layerInvalidSpans } from '@/app/[lang]/sim/pocketMoves';
 import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
+import { TurningSlabs } from '@/app/[lang]/sim/engine/hands/fourLayerContact';
 import { nailPoints } from '@/app/[lang]/sim/engine/hands/gestureContactTrace';
 import { measureIndexContact, readDiagnosticPieces } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
 
@@ -693,6 +694,64 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
       } finally { rig.dispose(); cube.dispose(); }
     });
 
+  it.each(['M2', 'M2′'])('plays the four-layer %s with a smooth left ring-to-middle handoff', async token => {
+    const cube = new Cube(4), rig = new HandsRig();
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 4, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(value => { frame = value; });
+      for (let i = 0; i < 120 && rig.prepareTwist('x', [1, 2], token === 'M2' ? -1 : 1, 2); i++) rig.tick(4);
+      cube.twister.setAnimationPaused(true);
+      expect(cube.twister.twist(new TwistAction(token), false, false, 60)).toBe(true);
+      const left = frame.models.L, skin = new FingerSurfaceSampler(left);
+      const tip = (name: 'ring' | 'middle') => left.fingers[name].tip.localToWorld(left.fingers[name].tipOffset!.clone());
+      const last = { ring: tip('ring'), middle: tip('middle') };
+      const slabs = new TurningSlabs(), identity = new THREE.Matrix4();
+      const checkClearance = (angle: number) => {
+        slabs.set({ axis: 'x', layers: [1, 2], angle }, 4);
+        for (const name of ['ring', 'middle'] as const) {
+          const surface = skin.samplePoints(name).concat(nailPoints(left, name, identity, true));
+          expect(Math.max(...surface.map(v => slabs.cubeletDepth(v.point))), name + ' against cube').toBeLessThan(.02);
+        }
+        const ring = new FingerObstacle(skin.sampleWithNail('ring'));
+        expect(ring.intersections(skin.sampleWithNail('middle'))).toBe(0);
+        expect(ring.intersections(skin.sampleWithNail('pinky'))).toBe(0);
+      };
+      let previous = 0, sawRing = false, sawMiddle = false;
+      for (let i = 0; cube.busy && i < 600; i++) {
+        for (const group of cube.table.groups.x.slice(1, 3)) group.advancePausedAnimation(.2);
+        rig.tick(4);
+        const angle = THREE.MathUtils.radToDeg(cube.table.groups.x[1].angle);
+        if (angle <= previous) continue;
+        expect(frame.active?.gesture).toMatchObject({ hand: 'L', finger: 'ring', finger2: 'middle' });
+        for (const name of ['ring', 'middle'] as const) {
+          const point = tip(name);
+          expect(point.distanceTo(last[name]) / (angle - previous), name + ' travel per degree').toBeLessThan(name === 'ring' ? 6 : 10);
+          last[name].copy(point);
+        }
+        checkClearance(cube.table.groups.x[1].angle);
+        const name = angle < 28 ? 'ring' : angle >= 90 && angle < 93 ? 'middle' : undefined;
+        if (name) {
+          const points = skin.samplePoints(name);
+          for (const sample of points) sample.point.divideScalar(cube.scale.x);
+          const { contacts } = measureIndexContact(points, readDiagnosticPieces(cube));
+          if (name === 'ring') sawRing ||= contacts.some(c => c.stickerId === 'B14');
+          else sawMiddle ||= contacts.some(c => c.stickerId === 'U1');
+        }
+        previous = angle;
+      }
+      expect(cube.busy).toBe(false);
+      for (let elapsed = 0; elapsed < 350; elapsed += 4) {
+        rig.tick(4);
+        checkClearance(0);
+      }
+      expect({ sawRing, sawMiddle }).toEqual({ sawRing: true, sawMiddle: true });
+    } finally { rig.dispose(); cube.dispose(); }
+  });
+
   it.each([
     { move: '3Bw', firstPiece: 12, anchors: [51, 63] },
     { move: "3Bw'", firstPiece: 15, anchors: [48, 60] },
@@ -702,8 +761,6 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
     { move: "2L2'", firstPiece: 1, secondPiece: 13 },
     { move: "2R2'", firstPiece: 50, secondPiece: 62 },
     { move: '2L2', firstPiece: 49, secondPiece: 61 },
-    { move: 'M2', firstPiece: 49, secondPiece: 61 },
-    { move: "M2'", firstPiece: 1, secondPiece: 13 },
     { move: '2D2', firstPiece: 4, secondPiece: 7 },
     { move: "2D2'", firstPiece: 7, secondPiece: 4 },
     { move: '2U2', firstPiece: 11, secondPiece: 8 },

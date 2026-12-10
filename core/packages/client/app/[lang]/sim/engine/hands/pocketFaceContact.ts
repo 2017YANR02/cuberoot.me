@@ -1,6 +1,6 @@
 import type { FingerJoints, FingerName } from './handModel';
 import { sampleFingerPose, type FingerPoseRows } from './markedFingerMotion';
-import { applyPocketFingerPose } from './pocketFingerContact';
+import { applyPocketFingerPose, lowerRingWithdrawal } from './pocketFingerContact';
 
 interface PocketFaceStroke {
   palm?: FingerPoseRows;
@@ -1064,3 +1064,32 @@ export const pocketBackClearance = {
     },
   },
 } as const;
+
+// Time the existing clearance path by its steepest joint change. Keep fingers
+// and their native wrist motion on the same progress value throughout the return.
+function withdrawalClock(paths: FingerPoseRows[]) {
+  const keys = [...new Set(paths.flatMap(path => path.map(row => row[0])))].sort((a, b) => a - b);
+  const timeAt = [[0, 0]], progressAt = [[0, 0]];
+  let elapsed = 0;
+  let previous = paths.map(path => sampleFingerPose(path, 0));
+  for (let i = 1; i < keys.length; i++) {
+    const poses = paths.map(path => sampleFingerPose(path, keys[i]));
+    const travel = Math.max(...poses.map((pose, j) => Math.hypot(...pose.map((v, k) => v - previous[j][k]))));
+    // At most seven radians of combined correction per second.
+    elapsed += Math.max(300 * (keys[i] - keys[i - 1]), travel * 1000 / 7);
+    timeAt.push([keys[i], elapsed]);
+    progressAt.push([elapsed, keys[i]]);
+    previous = poses;
+  }
+  return (remaining: number, dt: number) => {
+    const [time] = sampleFingerPose(timeAt, 1 - remaining);
+    return 1 - sampleFingerPose(progressAt, time + dt)[0];
+  };
+}
+
+export const pocketWithdrawal = {
+  L: { back: withdrawalClock([pocketBackClearance.L.middle.withdrawal, pocketBackClearance.L.ring.withdrawal]),
+    bottom: withdrawalClock([lowerRingWithdrawal.L]) },
+  R: { back: withdrawalClock([pocketBackClearance.R.middle.withdrawal, pocketBackClearance.R.ring.withdrawal]),
+    bottom: withdrawalClock([lowerRingWithdrawal.R]) },
+};

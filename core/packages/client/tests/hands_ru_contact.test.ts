@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { fingerShaftSpan, fingerSkeletonContained, indexSkeletonContained, indexWebReach, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
+import { indexRootNormalStep, seatedIndexGrooveDepth } from './handSkinContour';
+import { firstWebContour, fingerShaftSpan, fingerSkeletonContained, indexSectionThickness, indexSkeletonContained, indexWebReach, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { TwistAction } from '@cuberoot/puzzle-render-core/engine/nxn/twister';
 import tweener from '@cuberoot/puzzle-render-core/engine/tweener';
-import { techniqueMoves, type LessonMethod } from '@/app/[lang]/sim/grips/techniqueLessons';
+import { formulaLesson, homePose, lessonSetup, techniqueMoves, withFormulaLessons, type LessonMethod } from '@/app/[lang]/sim/grips/techniqueLessons';
 import { fingerAnnotation } from '@/lib/alg-finger-marks';
 import { thumbComparisons } from '@/app/[lang]/sim/grips/contactComparisons';
 import { atlasCatalog, gripNames, moves } from '@/app/[lang]/sim/grips/catalog';
 import HandsRig, { gripQuat, simulateGrips, type Axis, type HandGesture, type HandDiagnosticFrame } from '@/app/[lang]/sim/engine/hands/handsRig';
 import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
+import { WIDE_FRONT_NAIL_RELEASE_DEGREES } from '@/app/[lang]/sim/engine/hands/frontIndexNail';
 import * as bottomCorner from '@/app/[lang]/sim/engine/hands/bottomBackCorner';
 import { fingerBearing, strokeTangent } from '@/app/[lang]/sim/engine/hands/strokeGeometry';
 import { IndexSkinSampler, readDiagnosticPieces, measureIndexContact } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
@@ -24,6 +26,42 @@ import { segmentAxialRotation, WRIST_LOCAL } from '@/app/[lang]/sim/engine/hands
 const asset = (side: number) => new URL(`../public/sim/hands/mano/${side === -1 ? 'right' : 'left'}.mano.json`, import.meta.url);
 const haveBothHands = existsSync(asset(-1)) && existsSync(asset(1));
 const withHands = it.runIf(haveBothHands);
+
+withHands('takes the OLL 34 front-wide wrist turn directly from the preceding R grip', async () => {
+  const cube = new Cube(3), rig = new HandsRig();
+  try {
+    const { x, y, z } = cube.table.groups;
+    rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+    rig.setEnabled(true);
+    await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+    let frame!: HandDiagnosticFrame;
+    rig.subscribeDiagnostics(value => { frame = value; });
+    expect(cube.twister.twist(new TwistAction('R'), false, false, 30)).toBe(true);
+    for (let i = 0; i < 90 && cube.busy; i++) { tweener.update(1); rig.tick(16, false, false); }
+    expect(cube.busy).toBe(false);
+    const palm = frame.models.R.group, index = frame.models.R.fingers.index.root;
+    const position = palm.position.clone(), orientation = palm.quaternion.clone(), root = index.quaternion.clone();
+    expect(rig.prepareFrontUpperGrip(cube, 0)).toBe(false);
+    rig.tick(0, false, false);
+    expect(palm.position.distanceTo(position)).toBeLessThan(.001);
+    expect(palm.quaternion.angleTo(orientation)).toBeLessThan(.001);
+    expect(index.quaternion.angleTo(root)).toBeLessThan(.001);
+    expect(cube.twister.twist(new TwistAction("f'"), false, false, 30)).toBe(true);
+    let lift = 0;
+    for (let i = 0; i < 90 && cube.busy; i++) {
+      tweener.update(1);
+      rig.tick(16, false, false);
+      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1),
+        cube.busy ? Math.abs(z[2].angle) : Math.PI / 2);
+      expect(palm.position.distanceTo(position.clone().applyQuaternion(turn))).toBeLessThan(.001);
+      expect(palm.quaternion.angleTo(turn.multiply(orientation))).toBeLessThan(.001);
+      lift = Math.max(lift, index.quaternion.angleTo(root));
+    }
+    expect(cube.busy).toBe(false);
+    expect(THREE.MathUtils.radToDeg(lift)).toBeGreaterThan(1);
+    expect(THREE.MathUtils.radToDeg(lift)).toBeLessThan(5);
+  } finally { rig.dispose(); cube.dispose(); }
+});
 
 withHands.each([['D', 'L', 'B8'], ["D'", 'R', 'B6'], ['Dw', 'L', 'B8'], ["Dw'", 'R', 'B6']] as const)(
   'loads the back corner pad for ordinary %s', async (move, side, slot) => {
@@ -377,10 +415,12 @@ withHands('keeps the incoming left ring nail on its B2 sticker through the A-per
 });
 
 withHands.each([
-  { move: 'B', finger: 'index', dir: -1, nailMark: false },
-  { move: "B'", finger: 'thumb', dir: 1, nailMark: false },
-  { move: "B'", finger: 'thumb', dir: 1, nailMark: true },
-] as const)('keeps the right up grip through $move (nail mark $nailMark) and follows the starting sticker', async ({ move, finger, dir, nailMark }) => {
+  { move: 'B', finger: 'index', dir: -1, mark: undefined },
+  { move: "B'", finger: 'thumb', dir: 1, mark: undefined },
+  { move: "B'", finger: 'index', dir: 1, mark: 'nail' },
+  { move: "B'", finger: 'thumb', dir: 1, mark: 'thumb' },
+  { move: 'B', finger: 'thumb', dir: -1, mark: 'thumb' },
+] as const)('keeps the driving up grip through $move (mark $mark) and follows the starting sticker', async ({ move, finger, dir, mark }) => {
   const rig = new HandsRig(), cube = new Cube(3);
   try {
     const { x, y, z } = cube.table.groups;
@@ -389,9 +429,12 @@ withHands.each([
     await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
     let frame!: HandDiagnosticFrame;
     rig.subscribeDiagnostics(value => { frame = value; });
-    rig.setGrips(gripQuat('up'), gripQuat('home'));
+    const mirrored = move === 'B' && finger === 'thumb';
+    const hand = mirrored ? 'L' : 'R';
+    const R = mirrored ? 'home' : 'up', L = mirrored ? 'up' : 'home';
+    rig.setGrips(gripQuat(R), gripQuat(L));
     rig.tick(0);
-    if (nailMark) {
+    if (mark === 'nail') {
       // OLL 52 enters B′ directly after a left-index U′. Retain the right
       // fingers' placement from that turn, including the resting index.
       rig.prepareTwist('y', [2], -1);
@@ -404,33 +447,51 @@ withHands.each([
       upper.drop();
       rig.tick(8);
     }
-    const right = frame.models.R;
-    const fixed = finger === 'thumb' ? [right.group, ...FINGER_NAMES.filter(name => name !== 'thumb')
-      .flatMap(name => { const f = right.fingers[name]; return [f.root, f.mid, f.tip]; })] : [];
+    const model = frame.models[hand];
+    const fixed = finger === 'thumb' ? [model.group, ...FINGER_NAMES.filter(name => name !== 'thumb')
+      .flatMap(name => { const f = model.fingers[name]; return [f.root, f.mid, f.tip]; })] : mark === 'nail' ? [model.group] : [];
     const entry = fixed.map(part => part.matrixWorld.clone());
-    const checkFixed = () => fixed.forEach((part, i) => expect(part.matrixWorld.elements).toEqual(entry[i].elements));
-    const annotation = nailMark ? { contact: 'nail' } as const : undefined;
+    const checkFixed = () => fixed.forEach((part, i) => expect(part.matrixWorld.elements, part.name).toEqual(entry[i].elements));
+    const annotation = mark === 'nail' ? { contact: 'nail' } as const : mark === 'thumb' ? { finger: 'thumb' } as const : undefined;
     const prepare = () => rig.prepareTwist('z', [0], dir, 1, false, undefined, false, annotation);
     for (let i = 0; i < 120 && prepare(); i++) { rig.tick(8); checkFixed(); }
     expect(prepare()).toBe(false);
 
-    const model = frame.models.R, surface = new FingerSurfaceSampler(model);
+    const surface = new FingerSurfaceSampler(model);
     const nail = model.nailMeshes!.find(n => n.userData.nail.finger === finger)!;
     const axis = new THREE.Vector3(0, 0, 1), back = z[0];
+    // The thumb starts on U0/U2, the hooking index on D8 and the pushing index on R5.
+    const patchRadius = finger === 'thumb' ? 28 : 30;
     back.drag();
     for (let degree = 1; degree <= 90; degree++) {
       const angle = dir * THREE.MathUtils.degToRad(degree);
       back.angle = angle;
       rig.tick(8);
       checkFixed();
-      expect(frame.grips).toEqual({ R: 'up', L: 'home' });
-      expect(frame.active?.gesture).toMatchObject({ kind: 'flick', hand: 'R', finger });
-      const points = nailVertices(nail);
-      if (finger === 'index') points.push(...surface.samplePoints(finger).filter(p => p.pad).map(p => p.point));
-      // Undo the back turn. The thumbnail starts on U2, the index pad on D8.
-      const patch = points.map(point => point.applyAxisAngle(axis, angle))
-        .filter(point => Math.abs(point.x - 64) <= 30 && Math.abs(point.z + 64) <= 30);
-      const gap = Math.min(...patch.map(p => dir * p.y - 96));
+      expect(frame.grips).toEqual({ R, L });
+      expect(frame.active?.gesture).toMatchObject({ kind: 'flick', hand, finger });
+      if (mark === 'nail') {
+        expect(frame.active?.gesture).toMatchObject({ style: 'upPush' });
+        const pieces = readDiagnosticPieces(cube);
+        const support = measureIndexContact(surface.samplePoints('thumb'), pieces);
+        expect(support.contacts.map(c => c.currentSlot)).toContain('U5');
+        expect(support.penetration.depthU).toBeLessThanOrEqual(.1);
+        const pad = surface.samplePoints(finger).filter(p => p.pad);
+        const plate = nailSurface(nail);
+        const points = degree <= 45 ? plate : degree >= 60 ? pad : [...plate, ...pad];
+        expect(measureIndexContact(points, pieces).contacts.map(c => c.stickerId), 'contact at ' + degree).toContain('R5');
+        const depth = measureIndexContact([...plate, ...surface.samplePoints(finger)], pieces).penetration.depthU;
+        expect(depth, 'index penetration at ' + degree).toBeLessThanOrEqual(.1);
+        continue;
+      }
+      const patchGap = (points: THREE.Vector3[]) => Math.min(...points
+        .map(point => point.applyAxisAngle(axis, angle))
+        .filter(point => Math.abs(point.x - (mirrored ? -64 : 64)) <= patchRadius && Math.abs(point.z + 64) <= patchRadius)
+        .map(point => (finger === 'thumb' ? point.y : -point.y) - 96));
+      const padGap = patchGap(surface.samplePoints(finger).filter(p => p.pad).map(p => p.point));
+      const nailGap = patchGap(nailVertices(nail));
+      const gap = finger === 'thumb' ? padGap : Math.min(padGap, nailGap);
+      if (finger === 'thumb') expect(nailGap, 'unloaded thumbnail at ' + degree).toBeGreaterThan(2.5);
       expect(gap, move + ' at ' + degree).toBeGreaterThanOrEqual(0);
       expect(gap, move + ' at ' + degree).toBeLessThanOrEqual(2.5);
     }
@@ -439,7 +500,7 @@ withHands.each([
       const pieces = readDiagnosticPieces(cube), half = 32 * (1 - cube.instancedRenderer.stickerGap);
       for (let i = 0; i < 90; i++) {
         rig.tick(6);
-        if (frame.hands.R.phase === 'returning') checkFixed();
+        if (frame.hands[hand].phase === 'returning') checkFixed();
         const points = [...surface.samplePoints(finger), ...nailSurface(nail)];
         expect(measureIndexContact(points, pieces, half).penetration.depthU, 'thumb return ' + i).toBeLessThanOrEqual(.1);
       }
@@ -448,9 +509,9 @@ withHands.each([
 });
 
 withHands.each([
-  { move: 'U2', side: 'R', dir: 1, R: 'home', L: 'down' },
-  { move: "U2'", side: 'L', dir: -1, R: 'down', L: 'home' },
-] as const)('hands marked $move from $side index nail to ring nail with the other wrist down', async ({ move, side, dir, R, L }) => {
+  { move: 'U2', side: 'R', dir: 1, R: 'home', L: 'down', receiver: 'ring' },
+  { move: "U2'", side: 'L', dir: -1, R: 'down', L: 'home', receiver: 'middle' },
+] as const)('hands underlined $move from $side index to $receiver with the other wrist down', async ({ move, side, dir, R, L, receiver }) => {
   const rig = new HandsRig(), cube = new Cube(3);
   try {
     const { x, y, z } = cube.table.groups;
@@ -467,14 +528,26 @@ withHands.each([
 
     const [{ group }] = cube.table.convert(new TwistAction(move));
     const model = frame.models[side];
+    const skin = new FingerSurfaceSampler(model);
     const vertical = new THREE.Vector3(0, 1, 0);
     group.drag();
     for (let angle = 0; angle <= 180; angle++) {
       group.angle = dir * THREE.MathUtils.degToRad(Math.max(.001, angle));
       rig.tick(8);
-      expect(frame.active?.gesture).toMatchObject({ kind: 'flick', hand: side, finger: 'index', finger2: 'ring' });
+      expect(frame.active?.gesture).toMatchObject({ kind: 'flick', hand: side, finger: 'index', finger2: receiver });
       expect(frame.grips).toEqual({ R, L });
       model.group.updateWorldMatrix(true, true);
+      if (receiver === 'middle') {
+        const pieces = readDiagnosticPieces(cube);
+        const check = (digit: 'index' | 'middle', onNail: boolean, sticker: string) => {
+          const nail = model.nailMeshes!.find(mesh => mesh.userData.nail.finger === digit)!;
+          const points = onNail ? nailSurface(nail) : skin.samplePoints(digit);
+          expect(measureIndexContact(points, pieces).contacts.map(hit => hit.stickerId), digit + ' at ' + angle).toContain(sticker);
+        };
+        if (angle <= 90) check('index', angle >= 60, 'B2');
+        if (angle >= 90 && angle <= 150) check('middle', angle >= 140, 'R2');
+        continue;
+      }
       const fingers = angle === 90 ? ['index', 'ring'] : [angle < 90 ? 'index' : 'ring'];
       for (const finger of fingers) {
         const nail = model.nailMeshes!.find(mesh => mesh.userData.nail.finger === finger)!;
@@ -492,9 +565,72 @@ withHands.each([
 });
 
 withHands.each([
-  { move: 'F', supportGrip: 'home' }, { move: 'F', supportGrip: 'down' },
-  { move: "F'", supportGrip: 'home' }, { move: "F'", supportGrip: 'down' },
-] as const)('drives underlined $move on the same sticker with the supporting wrist $supportGrip', async ({ move, supportGrip }) => {
+  { move: 'F', dir: 1, hand: 'L', sticker: 'D0' },
+  { move: "F'", dir: -1, hand: 'R', sticker: 'D2' },
+] as const)('lifts $move from $sticker with both wrists in home grip', async ({ dir, hand, sticker }) => {
+  const rig = new HandsRig(), cube = new Cube(3);
+  try {
+    const { x, y, z } = cube.table.groups;
+    rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+    rig.setEnabled(true);
+    await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+    let frame!: HandDiagnosticFrame;
+    rig.subscribeDiagnostics(value => { frame = value; });
+    rig.setGrips(gripQuat('home'), gripQuat('home')); rig.tick(0);
+    const palms = [frame.models.L.group, frame.models.R.group].map(bone => ({ bone, entry: bone.matrixWorld.clone() }));
+    const fixed = () => palms.forEach(({ bone, entry }) => expect(bone.matrixWorld.elements).toEqual(entry.elements));
+    const pad = new FingerSurfaceSampler(frame.models[hand]);
+    const nail = frame.models[hand].nailMeshes!.find(mesh => mesh.userData.nail.finger === 'thumb')!;
+    const check = (phase: string, loaded: boolean) => {
+      fixed();
+      const pieces = readDiagnosticPieces(cube);
+      const skin = pad.samplePoints('thumb');
+      const touching = measureIndexContact(skin.filter(p => p.pad), pieces);
+      if (loaded) expect(touching.contacts.map(c => c.stickerId), phase).toContain(sticker);
+      const surface = [...skin.map(p => p.point), ...nailVertices(nail)];
+      const vertex = new THREE.Vector3();
+      let depth = 0;
+      for (const piece of pieces) {
+        const inverse = piece.matrix.clone().invert();
+        for (const point of surface) {
+          vertex.copy(point).applyMatrix4(inverse);
+          depth = Math.max(depth, beveledPieceDepth(Math.abs(vertex.x), Math.abs(vertex.y), Math.abs(vertex.z)));
+        }
+      }
+      expect(depth, phase).toBeLessThanOrEqual(.1);
+      return touching.contacts.some(hit => hit.stickerId === sticker);
+    };
+    const prepare = () => rig.prepareTwist('z', [2], dir, 1, false, undefined, false, { finger: 'thumb' });
+    for (let i = 0; i < 120 && prepare(); i++) { rig.tick(8, false, false); check('prepare ' + i, false); }
+    expect(prepare()).toBe(false);
+    const layer = cube.table.groups.z[2]; layer.drag();
+    const thumb = frame.models[hand].fingers.thumb;
+    const joints = [thumb.root, thumb.mid, thumb.tip];
+    const previous = joints.map(j => j.quaternion.clone());
+    let leftSticker = false;
+    for (let degree = 0; degree <= 90; degree += .5) {
+      layer.angle = dir * THREE.MathUtils.degToRad(Math.max(.001, degree)); rig.tick(8, false, false);
+      expect(frame.active?.gesture).toMatchObject({ hand, finger: 'thumb', style: 'homeThumbLift' });
+      const touching = check('turn ' + degree, degree <= 45);
+      if (degree > 45) {
+        if (leftSticker) expect(touching, 'thumb recontacts ' + sticker).toBe(false);
+        leftSticker ||= !touching;
+        joints.forEach((joint, i) => {
+          expect(THREE.MathUtils.radToDeg(joint.quaternion.angleTo(previous[i])), 'withdrawal at ' + degree).toBeLessThan(3);
+        });
+      }
+      joints.forEach((joint, i) => previous[i].copy(joint.quaternion));
+    }
+    expect(leftSticker).toBe(true);
+    layer.drop();
+    for (let i = 0; i < 80; i++) { rig.tick(8, false, false); check('return ' + i, false); }
+    expect(frame.grips).toEqual({ L: 'home', R: 'home' });
+  } finally { rig.dispose(); cube.dispose(); }
+});
+
+withHands.each([
+  { move: 'F', supportGrip: 'down' }, { move: "F'", supportGrip: 'down' },
+] as const)('drives $move on the same upper sticker with the supporting wrist $supportGrip', async ({ move, supportGrip }) => {
   const clockwise = move === 'F', dir = clockwise ? 1 : -1;
   const finger = clockwise ? 'index' : 'thumb', hand = clockwise ? 'R' : 'L';
   const other = clockwise ? 'L' : 'R', grips = { [hand]: 'home', [other]: supportGrip };
@@ -509,12 +645,17 @@ withHands.each([
     rig.setGrips(gripQuat(clockwise ? 'home' : supportGrip), gripQuat(clockwise ? supportGrip : 'home'));
     rig.tick(0);
     const prepare = () => rig.prepareTwist('z', [2], dir, 1, false, undefined, false, { contact: 'nail' });
-    const fixed = clockwise ? [frame.models.R.group, ...frame.models.R.nailMeshes!.filter(nail => nail.userData.nail.finger !== 'index')] : [];
+    const driver = frame.models[hand];
+    const liftedIndex = !clockwise && supportGrip === 'down'
+      ? frame.models.R.nailMeshes!.find(n => n.userData.nail.finger === 'index') : undefined;
+    const restingIndex = liftedIndex?.matrixWorld.clone();
+    const fixed = [driver.group, ...driver.nailMeshes!.filter(n => n.userData.nail.finger !== finger)];
+    if (!clockwise) fixed.push(frame.models.R.group, ...frame.models.R.nailMeshes!.filter(n => n.userData.nail.finger !== 'thumb' && n !== liftedIndex));
     const startingPose = fixed.map(part => part.matrixWorld.clone());
-    const checkRightGrip = () => fixed.forEach((part, i) => expect(part.matrixWorld.elements).toEqual(startingPose[i].elements));
+    const checkFixedGrip = () => fixed.forEach((part, i) => expect(part.matrixWorld.elements).toEqual(startingPose[i].elements));
     for (let i = 0; i < 120 && prepare(); i++) {
       rig.tick(8);
-      checkRightGrip();
+      checkFixedGrip();
     }
     expect(prepare()).toBe(false);
 
@@ -524,43 +665,209 @@ withHands.each([
     const support = new FingerSurfaceSampler(frame.models[other]);
     const supportNail = frame.models[other].nailMeshes!.find(mesh => mesh.userData.nail.finger === 'thumb')!;
     const front = new THREE.Vector3(0, 0, 1);
-    const supportPose = clockwise ? frame.models.L.nailMeshes!.map(mesh => mesh.matrixWorld.clone()) : [];
+    if (liftedIndex) expect(liftedIndex.matrixWorld.elements).not.toEqual(restingIndex!.elements);
+    const supportPose = frame.models[other].nailMeshes!.map(mesh => mesh.matrixWorld.clone());
     group.drag();
     for (let degrees = 0; degrees <= 90; degrees++) {
       group.angle = dir * THREE.MathUtils.degToRad(Math.max(.001, degrees));
       rig.tick(8);
-      checkRightGrip();
-      supportPose.forEach((matrix, i) => expect(frame.models.L.nailMeshes![i].matrixWorld.elements).toEqual(matrix.elements));
+      checkFixedGrip();
+      supportPose.forEach((matrix, i) => expect(frame.models[other].nailMeshes![i].matrixWorld.elements).toEqual(matrix.elements));
       expect(frame.grips).toEqual(grips);
-      expect(frame.active?.gesture).toMatchObject({ hand, finger, style: clockwise ? 'frontIndexNail' : 'frontThumbNail' });
+      expect(frame.active?.gesture).toMatchObject({ hand, finger, style: clockwise ? 'frontIndexNail' : 'frontThumbPad' });
       const pad = skin.samplePoints(finger).filter(sample => sample.pad).map(sample => sample.point);
       const gap = (vertices: THREE.Vector3[]) => Math.min(...vertices
         .map(point => point.applyAxisAngle(front, group.angle))
         .filter(point => clockwise
           ? Math.abs(point.x - 64) <= 30 && Math.abs(point.z - 64) <= 30
-          : Math.abs(point.x + 64) <= 30 && Math.abs(point.y) <= 30)
-        .map(point => (clockwise ? point.y : point.z) - 96));
+          : Math.abs(point.x + 64) <= 28 && Math.abs(point.z - 64) <= 28)
+        .map(point => point.y - 96));
       const nailGap = gap(nailVertices(nail));
-      expect(nailGap).toBeGreaterThanOrEqual(0);
-      expect(nailGap).toBeLessThanOrEqual(2.5);
-      expect(nailGap).toBeLessThan(gap(pad));
+      const padGap = gap(pad);
+      const bearing = clockwise ? nailGap : Math.min(nailGap, padGap);
+      if (clockwise || degrees <= 50) {
+        expect(bearing, 'driving surface at ' + degrees).toBeGreaterThanOrEqual(0);
+        expect(bearing, 'driving surface at ' + degrees).toBeLessThanOrEqual(2.5);
+        if (clockwise || degrees >= 43) expect(nailGap).toBeLessThan(padGap);
+        else if (degrees <= 30) expect(padGap, 'pad before roll at ' + degrees).toBeLessThan(nailGap);
+      } else if (degrees >= 55) {
+        expect(bearing, 'thumb has released U6 at ' + degrees).toBeGreaterThan(2.5);
+      }
       const supportThumb = support.samplePoints('thumb').map(sample => sample.point).concat(nailVertices(supportNail));
+      const supportPoints = liftedIndex
+        ? supportThumb.concat(support.samplePoints('index').map(sample => sample.point), nailVertices(liftedIndex))
+        : supportThumb;
       const point = new THREE.Vector3();
       let depth = 0;
       for (const piece of readDiagnosticPieces(cube)) {
         const inverse = piece.matrix.clone().invert();
-        for (const vertex of supportThumb) {
+        for (const vertex of supportPoints) {
           point.copy(vertex).applyMatrix4(inverse);
           depth = Math.max(depth, beveledPieceDepth(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)));
         }
       }
-      expect(depth, 'support thumb at ' + degrees).toBe(0);
+      expect(depth, 'support at ' + degrees).toBe(0);
     }
     group.drop();
-    if (clockwise) {
-      for (let i = 0; i < 35; i++) {
-        rig.tick(8);
-        checkRightGrip();
+    for (let i = 0; i < 65; i++) {
+      rig.tick(8, false, false);
+      checkFixedGrip();
+    }
+    if (liftedIndex) expect(liftedIndex.matrixWorld.elements).toEqual(restingIndex!.elements);
+  } finally { rig.dispose(); cube.dispose(); }
+});
+
+withHands.each([
+  { move: 'F', hand: 'L', support: 'home' }, { move: 'F', hand: 'L', support: 'down' },
+  { move: "F'", hand: 'R', support: 'home' }, { move: "F'", hand: 'R', support: 'down' },
+] as const)('lifts the same front sticker with the $hand index nail for $move, support $support', async ({ move, hand, support }) => {
+  const rig = new HandsRig(), cube = new Cube(3);
+  try {
+    const { x, y, z } = cube.table.groups;
+    rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+    rig.setEnabled(true);
+    await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+    let frame!: HandDiagnosticFrame;
+    rig.subscribeDiagnostics(f => { if (f.event === 'frame') frame = f; });
+    const left = hand === 'L', dir = left ? 1 : -1;
+    rig.setGrips(gripQuat(left ? support : 'home'), gripQuat(left ? 'home' : support));
+    rig.tick(0);
+    const driver = frame.models[hand], finger = driver.fingers.index;
+    const rest = finger.tip.getWorldQuaternion(new THREE.Quaternion());
+    const span = fingerShaftSpan(driver, 'index'), web = indexWebReach(driver);
+    const root = jointSkinContour(driver, 'index', 'root'), pip = jointSkinContour(driver, 'index', 'mid');
+    const firstWeb = firstWebContour(driver);
+    const metacarpal = new THREE.Vector3(), proximal = new THREE.Vector3();
+    const joints = [finger.root, finger.mid, finger.tip];
+    const points = Array.from({ length: 4 }, () => new THREE.Vector3());
+    const lengths = () => {
+      joints.forEach((joint, i) => joint.getWorldPosition(points[i]));
+      finger.tip.localToWorld(points[3].copy(finger.tipOffset!));
+      return joints.map((_, i) => points[i].distanceTo(points[i + 1]));
+    };
+    const skin = new FingerSurfaceSampler(driver);
+    const thickness = indexSectionThickness(driver, skin);
+    const homeLengths = lengths();
+    const checkLength = () => {
+      lengths().forEach((value, i) => expect(value).toBeCloseTo(homeLengths[i], 6));
+      expect(span()).toBeLessThan(1.02);
+      expect(thickness()).toBeGreaterThan(.90);
+      expect(web()).toBeLessThan(1.42);
+      finger.meta!.getWorldPosition(metacarpal);
+      metacarpal.subVectors(points[0], metacarpal);
+      // A level proximal phalanx can still carry the whole knuckle too far forward.
+      expect(metacarpal.z, 'MCP projection toward F').toBeLessThan(.08 * homeLengths[0]);
+      proximal.subVectors(points[1], points[0]);
+      expect(THREE.MathUtils.radToDeg(proximal.angleTo(metacarpal))).toBeLessThan(45);
+      expect(root().fold).toBeLessThan(30);
+      expect(firstWeb().fold).toBeLessThan(32);
+      expect(pip().fold).toBeLessThan(40);
+    };
+    const prepare = () => rig.prepareTwist('z', [2], dir, 1, false, undefined, false, { contact: 'nail' });
+    for (let i = 0; i < 150 && prepare(); i++) {
+      rig.tick(8);
+      checkLength();
+    }
+    expect(prepare()).toBe(false);
+    const nail = driver.nailMeshes!.find(mesh => mesh.userData.nail.finger === 'index')!;
+    const front = new THREE.Vector3(0, 0, 1);
+    const [{ group }] = cube.table.convert(new TwistAction(move));
+    const tip = driver.fingers.index.tip;
+    const seated = tip.getWorldQuaternion(new THREE.Quaternion());
+    const previousJoints = [new THREE.Vector3(), new THREE.Vector3()];
+    const tangent = new THREE.Vector3(), direction = new THREE.Vector3();
+    const orientation = new THREE.Quaternion();
+    const padNormal = new THREE.Vector3();
+    group.drag();
+    for (let degrees = 0; degrees <= 90; degrees++) {
+      group.angle = dir * THREE.MathUtils.degToRad(Math.max(.001, degrees));
+      rig.tick(8);
+      expect(frame.active?.gesture).toMatchObject({ hand, finger: 'index', style: 'frontIndexNail' });
+      checkLength();
+      tip.getWorldQuaternion(orientation);
+      padNormal.set(0, 0, 1).applyQuaternion(orientation);
+      expect(padNormal.y).toBeLessThan(-.73);
+      expect(Math.abs(padNormal.z)).toBeLessThan(.28);
+      expect(orientation.angleTo(seated)).toBeLessThan(THREE.MathUtils.degToRad(2));
+      if (degrees === 0) expect(frame.active?.bearing?.center.toArray()).toEqual([left ? -96 : 96, 64, 64]);
+      const onSticker = (points: THREE.Vector3[]) => points.map(p => p.applyAxisAngle(front, group.angle))
+        .filter(p => Math.abs(p.y - 64) <= 28 && Math.abs(p.z - 64) <= 28);
+      const gap = (p: THREE.Vector3) => (left ? -p.x : p.x) - 96;
+      const closest = onSticker(nailVertices(nail)).sort((a, b) => gap(a) - gap(b))[0];
+      const nailGap = closest ? gap(closest) : Infinity;
+      if (degrees <= 46) {
+        // Segment inclination and joint travel are different when the finger flexes.
+        for (const [i, maxTilt] of [5, 28, 24].entries()) {
+          direction.subVectors(points[i + 1], points[i]).normalize();
+          expect(Math.abs(direction.z)).toBeLessThan(Math.sin(THREE.MathUtils.degToRad(maxTilt)));
+        }
+        tangent.set(dir * 64, 96, 0).normalize().applyAxisAngle(front, -group.angle);
+        for (const [i, previous] of previousJoints.entries()) {
+          if (degrees > 0) {
+            direction.subVectors(points[i + 1], previous);
+            expect(THREE.MathUtils.radToDeg(direction.angleTo(tangent))).toBeLessThan(i === 0 ? 75 : 12);
+          }
+          previous.copy(points[i + 1]);
+        }
+        expect(nailGap, 'corner contact at ' + degrees).toBeGreaterThanOrEqual(0);
+        expect(nailGap, 'corner contact at ' + degrees).toBeLessThanOrEqual(2.5);
+        expect(Math.hypot(closest.y - 64, closest.z - 64)).toBeLessThan(2.5);
+        const pads = onSticker(skin.samplePoints('index').filter(p => p.pad).map(p => p.point));
+        expect(Math.min(...pads.map(gap))).toBeGreaterThan(nailGap);
+      } else if (degrees >= 50) {
+        expect(nailGap, 'released corner at ' + degrees).toBeGreaterThan(2.5);
+      }
+    }
+    group.drop();
+    for (let i = 0; i < 80; i++) {
+      rig.tick(8, false, false);
+      checkLength();
+    }
+    const returned = driver.fingers.index.tip.getWorldQuaternion(new THREE.Quaternion());
+    expect(returned.angleTo(rest)).toBeLessThan(.01);
+  } finally { rig.dispose(); cube.dispose(); }
+});
+
+withHands.each([
+  { move: 'f', hand: 'L', dir: 1 },
+  { move: "f'", hand: 'R', dir: -1 },
+] as const)('leans the $move index toward its middle finger while the nail bears on the seam', async ({ move, hand, dir }) => {
+  const rig = new HandsRig(), cube = new Cube(3);
+  try {
+    const { x, y, z } = cube.table.groups;
+    rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+    rig.setEnabled(true);
+    await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+    let frame!: HandDiagnosticFrame;
+    rig.subscribeDiagnostics(value => { frame = value; });
+    rig.tick(0);
+    const turns = cube.table.convert(new TwistAction(move));
+    const layers = turns.map(turn => turn.group.layer);
+    const prepare = () => rig.prepareTwist('z', layers, dir, 1, false, undefined, false, { contact: 'nail' });
+    for (let i = 0; i < 120 && prepare(); i++) rig.tick(8);
+    expect(prepare()).toBe(false);
+    const model = frame.models[hand];
+    const { index, middle } = model.fingers;
+    const nail = model.nailMeshes!.find(mesh => mesh.userData.nail.finger === 'index')!;
+    const axis = new THREE.Vector3(0, 0, 1);
+    for (const { group } of turns) group.drag();
+    for (let degree = 0; degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES; degree += .25) {
+      const angle = dir * THREE.MathUtils.degToRad(degree);
+      for (const { group } of turns) group.angle = angle;
+      rig.tick(8);
+      const root = index.root.getWorldPosition(new THREE.Vector3());
+      const middleRoot = middle.root.getWorldPosition(new THREE.Vector3());
+      const along = middle.mid.getWorldPosition(new THREE.Vector3()).sub(middleRoot).normalize();
+      // Positive on the middle-finger side on either hand, independent of camera.
+      const inward = middleRoot.sub(root);
+      inward.addScaledVector(along, -inward.dot(along)).normalize();
+      const pip = index.mid.getWorldPosition(new THREE.Vector3());
+      const tip = index.tip.localToWorld(index.tipOffset!.clone());
+      for (const point of [pip, tip]) expect(point.sub(root).dot(inward)).toBeGreaterThan(0);
+      const plate = nailVertices(nail).map(v => v.applyAxisAngle(axis, angle));
+      for (const strip of [25, 39]) {
+        expect(plate.some(v => Math.abs(v.z - strip) <= 5 && Math.abs(v.y - 61) <= 16 &&
+          Math.abs(-dir * v.x - 96) <= 2.5)).toBe(true);
       }
     }
   } finally { rig.dispose(); cube.dispose(); }
@@ -568,7 +875,7 @@ withHands.each([
 
 withHands.each([
   { move: 'f', hand: 'L', other: 'R', dir: 1 },
-  { move: "f'", hand: 'L', other: 'R', dir: -1 },
+  { move: "f'", hand: 'R', other: 'L', dir: -1 },
 ] as const)('drives underlined $move with the home index and braces the stationary back', async ({ move, hand, other, dir }) => {
   const rig = new HandsRig(), cube = new Cube(3);
   try {
@@ -585,52 +892,415 @@ withHands.each([
     const model = frame.models[hand];
     const index = model.fingers.index;
     const nail = model.nailMeshes!.find(n => n.userData.nail.finger === 'index')!;
+    const shaft = index.tipOffset;
+    if (!shaft) throw new Error('Missing index fingertip landmark');
+    const fingertip = () => index.tip.localToWorld(shaft.clone());
+    const homeTipZ = fingertip().z;
+    // Measure elevation toward the back of this hand, independent of handedness and camera.
+    const dorsal = new THREE.Vector3(0, 0, -1).transformDirection(model.group.matrixWorld);
+    const proximal = new THREE.Vector3();
+    const proximalDirection = () => proximal.copy(index.mid.position).transformDirection(index.root.matrixWorld);
+    const proximalElevation = () => Math.asin(THREE.MathUtils.clamp(proximalDirection().dot(dorsal), -1, 1));
+    const homeElevation = proximalElevation();
+    const palmRay = new THREE.Vector3(), metaPosition = new THREE.Vector3();
+    const rootBend = () => proximalDirection().angleTo(index.root.getWorldPosition(palmRay)
+      .sub(index.meta!.getWorldPosition(metaPosition)));
+    const proximalSpan = fingerShaftSpan(model, 'index');
+    const webReach = indexWebReach(model);
+    const knuckle = knuckleStrain(model, 'index');
+    const thumbWeb = firstWebContour(model);
+    const restingRoot = index.root.getWorldPosition(new THREE.Vector3());
+    const rootPosition = new THREE.Vector3();
+    const proximalLength = index.mid.getWorldPosition(rootPosition).distanceTo(restingRoot);
+    const rootSkin = jointSkinContour(model, 'index', 'root');
+    const pipSkin = jointSkinContour(model, 'index', 'mid');
+    const thickness = indexSectionThickness(model, new FingerSurfaceSampler(model));
+    const metacarpalZ = index.meta!.getWorldPosition(new THREE.Vector3()).z;
+    const checkFreeSwing = (minimumBackTilt: number) => {
+      expect(proximalDirection().z).toBeLessThan(-Math.sin(THREE.MathUtils.degToRad(minimumBackTilt)));
+      const { fold, minAreaRatio } = rootSkin();
+      expect(fold).toBeLessThan(35);
+      expect(minAreaRatio).toBeGreaterThan(.50);
+      expect(Math.abs(proximalElevation() - homeElevation)).toBeLessThan(THREE.MathUtils.degToRad(15));
+    };
+    let previousTip = index.tip.getWorldQuaternion(new THREE.Quaternion());
+    let accumulatedRoll = 0;
+    let signedRoll = 0;
+    const sampleTip = () => {
+      // Measure the rendered hinge and the absolute forward reach even on the
+      // first seated frame, before relative travel along the seam begins.
+      expect(index.root.getWorldPosition(rootPosition).z - metacarpalZ).toBeLessThan(45);
+      expect(rootSkin().fold).toBeLessThan(28);
+      expect(pipSkin().fold).toBeLessThan(30);
+      expect(thickness()).toBeGreaterThan(.70);
+      expect(rootBend()).toBeLessThan(THREE.MathUtils.degToRad(44));
+      const { fold, stretch, minAreaRatio } = thumbWeb();
+      expect(fold).toBeLessThan(25);
+      expect(stretch).toBeLessThan(1.9);
+      expect(minAreaRatio).toBeGreaterThan(.45);
+      expect(proximalSpan()).toBeLessThan(1.02);
+      expect(webReach()).toBeLessThan(1.40);
+      expect(knuckle().max).toBeLessThan(1.95);
+      expect(Math.abs(index.tip.rotation.y)).toBeLessThan(THREE.MathUtils.degToRad(66));
+      const tip = index.tip.getWorldQuaternion(new THREE.Quaternion());
+      // Local +Z points out of the distal pad. Measure elevation in the cube frame
+      // independently of both the long-axis roll and the nail-to-sticker gap.
+      const padY = new THREE.Vector3(0, 0, 1).applyQuaternion(tip).y;
+      expect(padY).toBeLessThan(-Math.sin(THREE.MathUtils.degToRad(5)));
+      const delta = previousTip.invert().multiply(tip);
+      const twist = segmentAxialRotation(delta, shaft) ?? Infinity;
+      accumulatedRoll += Math.abs(twist);
+      signedRoll += twist;
+      previousTip = tip;
+    };
+    // Compare the length of the approach to the direct home-to-sticker distance.
+    nail.geometry.computeBoundingBox();
+    const nailCenter = nail.geometry.boundingBox!.getCenter(new THREE.Vector3());
+    const start = nail.localToWorld(nailCenter.clone());
+    const previous = start.clone(), current = new THREE.Vector3();
+    let approachLength = 0;
+    const approachBends = () => {
+      const middleRay = index.tip.position.clone().transformDirection(index.mid.matrixWorld);
+      return [proximalDirection().angleTo(middleRay),
+        middleRay.angleTo(shaft.clone().transformDirection(index.tip.matrixWorld))];
+    };
+    let lastBends = approachBends();
+    const reopening = [0, 0];
+    let lastTipPosition = fingertip(), lastTipStep = new THREE.Vector3();
     let aimed: THREE.Quaternion | undefined;
     for (let i = 0; i < 120 && prepare(); i++) {
       rig.tick(8);
-      if (dir > 0 && !aimed) {
+      sampleTip();
+      // Aim the proximal segment toward the seam as the nail seats.
+      checkFreeSwing(0);
+      const bends = approachBends();
+      for (const [joint, bend] of bends.entries()) reopening[joint] += Math.max(0, lastBends[joint] - bend);
+      lastBends = bends;
+      const tipPosition = fingertip(), tipStep = tipPosition.clone().sub(lastTipPosition);
+      expect(tipStep.distanceTo(lastTipStep)).toBeLessThan(.022 * proximalLength);
+      lastTipPosition = tipPosition;
+      lastTipStep = tipStep;
+      nail.localToWorld(current.copy(nailCenter));
+      approachLength += current.distanceTo(previous);
+      previous.copy(current);
+      if (!aimed) {
         const plate = nailVertices(nail);
-        const clearance = -Math.max(...plate.map(v => v.x)) - 96;
+        const clearance = Math.min(...plate.map(v => -dir * v.x)) - 96;
         if (clearance >= 12 && clearance <= 22 && plate.some(v => Math.abs(v.z - 32) < 8 && Math.abs(v.y - 61) < 16))
           aimed = index.tip.getWorldQuaternion(new THREE.Quaternion());
       }
     }
     expect(prepare()).toBe(false);
-    if (dir > 0) {
-      expect(aimed).toBeDefined();
-      expect(aimed!.angleTo(index.tip.getWorldQuaternion(new THREE.Quaternion()))).toBeLessThan(THREE.MathUtils.degToRad(5));
-    }
+    // An index may relax slightly while aiming, but should not curl and reopen to reach the seam.
+    for (const angle of reopening) expect(THREE.MathUtils.radToDeg(angle)).toBeLessThan(6);
+    expect(approachLength).toBeLessThan(1.30 * start.distanceTo(previous));
+    expect(aimed).toBeDefined();
+    expect(aimed!.angleTo(index.tip.getWorldQuaternion(new THREE.Quaternion()))).toBeLessThan(THREE.MathUtils.degToRad(5));
+    expect(THREE.MathUtils.radToDeg(accumulatedRoll)).toBeLessThan(8);
+    accumulatedRoll = 0;
+    signedRoll = 0;
+    const clock = cube.twister.strokeEasing?.('z', layers, dir);
+    if (typeof clock !== 'function') throw new Error('Missing wide front nail timing');
+    // Keep the nail bearing through the extended push at the existing playback speed.
+    expect(clock(.40) * 90).toBeLessThan(WIDE_FRONT_NAIL_RELEASE_DEGREES);
+    expect(clock(.43) * 90).toBeGreaterThan(WIDE_FRONT_NAIL_RELEASE_DEGREES);
+    expect((clock(.42) - clock(.40)) * 90).toBeLessThan(2.1);
+    const seatedKnuckleZ = index.root.getWorldPosition(rootPosition).z;
     const wrist = model.group.matrixWorld.clone();
     const active = new FingerSurfaceSampler(model);
     const support = new FingerSurfaceSampler(frame.models[other]);
     const front = new THREE.Vector3(0, 0, 1);
+    const releasePoint = new THREE.Vector3();
+    const latePushStart = new THREE.Vector3();
+    let latePushRootZ = 0;
+    const finalPushDirection = new THREE.Vector3();
+    const releaseRoot = new THREE.Vector3();
+    let rearmostKnuckleZ = Infinity;
+    const previousKnuckle = new THREE.Vector3();
+    let releaseTravel = 0;
+    const saddle = firstWebContour(model, 'saddle');
+    let previousSaddleFold = 0;
+    let withdrawalLength = 0;
+    const trackWithdrawal = () => {
+      nail.localToWorld(current.copy(nailCenter));
+      withdrawalLength += current.distanceTo(previous);
+      previous.copy(current);
+    };
     for (const { group } of turns) group.drag();
-    for (let degree = 1; degree <= 90; degree++) {
+    // Equal increments of angle under load and time after drop expose single-frame jolts.
+    const jointDeltas = (positionAtFrame: () => THREE.Vector3, limit: number) => {
+      let lastPosition: THREE.Vector3 | undefined, lastDelta: THREE.Vector3 | undefined;
+      return () => {
+        const position = positionAtFrame();
+        if (lastPosition) {
+          const delta = position.clone().sub(lastPosition);
+          if (lastDelta) expect(delta.distanceTo(lastDelta)).toBeLessThan(limit * proximalLength);
+          lastDelta = delta;
+        }
+        lastPosition = position;
+      };
+    };
+    const pipPosition = () => index.mid.getWorldPosition(new THREE.Vector3());
+    const checkPushPip = jointDeltas(pipPosition, .022);
+    const checkPushTip = jointDeltas(fingertip, .022);
+    const checkSeating = jointDeltas(pipPosition, .006);
+    const tangentAt = (point: THREE.Vector3) => new THREE.Vector3(dir * point.y, -dir * point.x, 0);
+    let previousPushTip = fingertip(), previousPushStep: THREE.Vector3 | undefined;
+    let highestPushTip = fingertip().y;
+    const checkReleaseTip = jointDeltas(fingertip, .0042);
+    const checkReleaseRoot = jointDeltas(() => index.root.getWorldPosition(new THREE.Vector3()), .013);
+    let lowestPipY = Infinity;
+    let rearmostDipZ = Infinity, lowestNailY = Infinity;
+    let previousTipHeight = 0, upwardReturnTravel = 0;
+    let previousPipBend = 0, previousDipBend = 0, extraPipBend = 0, extraDipBend = 0;
+    const bearingPatch = (surface: THREE.Vector3[]) => surface.filter(v =>
+      -dir * v.x - 96 <= 2.5 && Math.abs(v.y - 61) <= 16 &&
+      (Math.abs(v.z - 25) <= 5 || Math.abs(v.z - 39) <= 5));
+    const nailBearing = (angle: number) => {
+      const patch = bearingPatch(nailVertices(nail).map(v => v.applyAxisAngle(front, angle)));
+      expect(patch.length).toBeGreaterThan(0);
+      return patch.reduce((sum, vertex) => sum.add(vertex), new THREE.Vector3())
+        .divideScalar(patch.length).applyAxisAngle(front, -angle);
+    };
+    const seatedBearing = nailBearing(0);
+    let previousBearing = { local: nail.worldToLocal(seatedBearing.clone()), world: seatedBearing };
+    const jointPositions = () => [
+      index.root.getWorldPosition(new THREE.Vector3()), pipPosition(),
+      index.tip.getWorldPosition(new THREE.Vector3()), fingertip(),
+    ];
+    let previousJoints = jointPositions();
+    const sidewaysTravel = [0, 0, 0, 0];
+    const reverseTravel = [0, 0, 0, 0];
+    // Check continuous nail seating into release and the first two degrees of root-led withdrawal.
+    const turnSamples = Array.from({ length: 90 }, (_, i) => i + 1).flatMap(degree =>
+      degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES + 2
+        ? [degree - .75, degree - .5, degree - .25, degree] : [degree]);
+    for (const degree of turnSamples) {
       const angle = dir * THREE.MathUtils.degToRad(degree);
       for (const { group } of turns) group.angle = angle;
       rig.tick(8);
+      if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES) {
+        const bearing = nailBearing(angle);
+        const onset = degree <= 8;
+        const seatedPush = degree <= 4;
+        // Track a material point as the load moves across the nail edge.
+        const moved = nail.localToWorld(previousBearing.local.clone());
+        const tangentAtMidpoint = tangentAt(moved.clone().lerp(previousBearing.world, .5));
+        expect(rootBend()).toBeLessThan(THREE.MathUtils.degToRad(22));
+        const direction = tangentAtMidpoint.clone().normalize();
+        const joints = jointPositions();
+        joints.forEach((position, i) => {
+          const delta = position.clone().sub(previousJoints[i]);
+          const advance = delta.dot(direction);
+          reverseTravel[i] += Math.max(0, -advance);
+          sidewaysTravel[i] += delta.addScaledVector(direction, -advance).length();
+        });
+        previousJoints = joints;
+        const travel = moved.sub(previousBearing.world);
+        expect(travel.angleTo(tangentAtMidpoint)).toBeLessThan(THREE.MathUtils.degToRad(seatedPush ? 10.2 : onset ? 11.5 : 14));
+        previousBearing = { local: nail.worldToLocal(bearing.clone()), world: bearing };
+        const tip = fingertip();
+        const step = tip.clone().sub(previousPushTip);
+        if (onset) {
+          expect(step.angleTo(tangentAtMidpoint)).toBeLessThan(THREE.MathUtils.degToRad(seatedPush ? 8.2 : 15.5));
+          expect(saddle().fold).toBeLessThan(20.5);
+        }
+        if (previousPushStep)
+          expect(step.angleTo(previousPushStep)).toBeLessThan(THREE.MathUtils.degToRad(seatedPush ? 1.65 : onset ? 2.1 : 6));
+        previousPushTip = tip;
+        previousPushStep = step;
+        // The trajectory uses quarter-degree samples. The full skin and axial-roll
+        // regressions below use their original cadence, including the release window.
+        if (!Number.isInteger(degree) && degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES - 2) continue;
+      }
+      if (degree >= 60 && degree <= 80) {
+        const height = fingertip().y;
+        if (degree > 60) upwardReturnTravel += Math.max(0, height - previousTipHeight);
+        previousTipHeight = height;
+      }
       expect(frame.active?.layers).toEqual(expect.arrayContaining(layers));
       expect(frame.active?.gesture).toMatchObject({ kind: 'flick', hand, finger: 'index', style: 'frontIndexNail' });
       expect(model.group.matrixWorld.elements).toEqual(wrist.elements);
-      if (dir > 0 && degree <= 60) {
+      sampleTip();
+      // Keep a rearward lean through release, then reopen the finger toward home.
+      if (degree > WIDE_FRONT_NAIL_RELEASE_DEGREES) {
+        const minRearTilt = degree <= 34 ? 4 + (degree - WIDE_FRONT_NAIL_RELEASE_DEGREES) : degree <= 40 ? 9 : 14;
+        expect(proximalDirection().z).toBeLessThan(-Math.sin(THREE.MathUtils.degToRad(minRearTilt)));
+      }
+      expect(rootBend()).toBeLessThan(THREE.MathUtils.degToRad(37));
+      const middle = model.fingers.middle;
+      const middleDirection = middle.mid.position.clone().transformDirection(middle.root.matrixWorld);
+      const opening = proximalDirection().angleTo(middleDirection);
+      expect(opening).toBeLessThan(THREE.MathUtils.degToRad(29.5));
+      if (degree === 16) expect(opening).toBeLessThan(THREE.MathUtils.degToRad(26.6));
+      if (degree === 48) {
+        const middlePip = middle.mid.getWorldPosition(new THREE.Vector3());
+        expect(pipPosition().distanceTo(middlePip)).toBeLessThan(1.55 * proximalLength);
+      }
+      if (degree >= 77 && degree <= 88) {
+        const brace = new FingerObstacle(active.sampleWithNail('middle'));
+        expect(brace.intersections(active.sampleWithNail('index')), 'return clearance at ' + degree).toBe(0);
+      }
+      if (degree === 28) {
+        nail.localToWorld(latePushStart.copy(nailCenter));
+        latePushRootZ = index.root.getWorldPosition(rootPosition).z;
+      }
+      if (degree === WIDE_FRONT_NAIL_RELEASE_DEGREES - 1)
+        nail.localToWorld(finalPushDirection.copy(nailCenter));
+      if (degree === WIDE_FRONT_NAIL_RELEASE_DEGREES) {
+        nail.localToWorld(releasePoint.copy(nailCenter));
+        finalPushDirection.subVectors(releasePoint, finalPushDirection);
+        // The nail advances around the layer axis while both edges still bear.
+        const advance = Math.atan2(latePushStart.x * releasePoint.y - latePushStart.y * releasePoint.x,
+          latePushStart.x * releasePoint.x + latePushStart.y * releasePoint.y);
+        expect(-dir * THREE.MathUtils.radToDeg(advance)).toBeGreaterThan(1);
+        previous.copy(releasePoint);
+        index.root.getWorldPosition(releaseRoot);
+        expect(releaseRoot.z - latePushRootZ).toBeLessThan(.05 * proximalLength);
+        rearmostKnuckleZ = releaseRoot.z;
+        previousKnuckle.copy(releaseRoot);
+        previousSaddleFold = saddle().fold;
+        expect(previousSaddleFold).toBeLessThan(23);
+      } else if (degree > WIDE_FRONT_NAIL_RELEASE_DEGREES) {
+        trackWithdrawal();
+        if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES + 10) {
+          const z = index.root.getWorldPosition(rootPosition).z;
+          if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES + 2) {
+            releaseTravel += previousKnuckle.distanceTo(rootPosition);
+            previousKnuckle.copy(rootPosition);
+            if (degree === WIDE_FRONT_NAIL_RELEASE_DEGREES + 2)
+              expect(releaseTravel).toBeLessThan(1.05 * releaseRoot.distanceTo(rootPosition));
+          }
+          rearmostKnuckleZ = Math.min(rearmostKnuckleZ, z);
+          expect(z - rearmostKnuckleZ).toBeLessThan(.01 * proximalLength);
+          if (degree === WIDE_FRONT_NAIL_RELEASE_DEGREES + 4)
+            expect(releaseRoot.z - z).toBeGreaterThan(.12 * proximalLength);
+        }
+        if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES + 4) {
+          const fold = saddle().fold;
+          expect(Math.abs(fold - previousSaddleFold)).toBeLessThan(4);
+          previousSaddleFold = fold;
+        }
+        // The MCP eases out of contact before the chain clears the turning corner.
+        if (degree === WIDE_FRONT_NAIL_RELEASE_DEGREES + 1) {
+          expect(index.root.getWorldPosition(rootPosition).distanceTo(releaseRoot)).toBeLessThan(.10 * proximalLength);
+          const departing = current.clone().sub(releasePoint);
+          expect(departing.angleTo(finalPushDirection)).toBeLessThan(THREE.MathUtils.degToRad(45));
+        }
+        if (degree === WIDE_FRONT_NAIL_RELEASE_DEGREES + 12)
+          expect(withdrawalLength).toBeLessThan(1.08 * current.distanceTo(releasePoint));
+      }
+      if (degree >= 50) expect(index.root.getWorldPosition(rootPosition).distanceTo(restingRoot)).toBeLessThan(proximalLength);
+      if (degree >= 80) expect(Math.abs(index.tip.rotation.y)).toBeLessThan(THREE.MathUtils.degToRad(38));
+      expect(Math.abs(THREE.MathUtils.radToDeg(signedRoll))).toBeLessThan(1.5);
+      if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES) {
+        // The seam rises on either hand. A seated nail can mask a dip of the fingertip.
+        const tipHeight = fingertip().y;
+        expect(highestPushTip - tipHeight).toBeLessThan(.008 * proximalLength);
+        highestPushTip = Math.max(highestPushTip, tipHeight);
+        if (Number.isInteger(degree)) {
+          checkPushPip();
+          checkPushTip();
+        }
+      }
+      if (degree > WIDE_FRONT_NAIL_RELEASE_DEGREES - 2 && degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES + 2) {
+        checkReleaseRoot();
+        checkReleaseTip();
+      }
+      if (degree >= 50 && degree <= 80) {
+        // A smooth PIP can hide the last joint reversing toward F during withdrawal.
+        const dipZ = index.tip.getWorldPosition(rootPosition).z;
+        const nailY = nail.localToWorld(nailCenter.clone()).y;
+        rearmostDipZ = Math.min(rearmostDipZ, dipZ);
+        lowestNailY = Math.min(lowestNailY, nailY);
+        expect(dipZ - rearmostDipZ).toBeLessThan(.025 * proximalLength);
+        expect(nailY - lowestNailY).toBeLessThan(.045 * proximalLength);
+      }
+      if (degree >= 55 && degree <= 75) {
+        const y = index.mid.getWorldPosition(new THREE.Vector3()).y;
+        lowestPipY = Math.min(lowestPipY, y);
+        expect(y - lowestPipY).toBeLessThan(.06 * proximalLength);
+      }
+      const middleRay = index.tip.position.clone().transformDirection(index.mid.matrixWorld);
+      const distalRay = shaft.clone().transformDirection(index.tip.matrixWorld);
+      const dipFlexion = middleRay.angleTo(distalRay);
+      if (degree >= 54 && degree <= 82) {
+        const pipFlexion = proximalDirection().angleTo(middleRay);
+        if (degree > 54) {
+          extraPipBend += Math.max(0, pipFlexion - previousPipBend);
+          extraDipBend += Math.max(0, dipFlexion - previousDipBend);
+        }
+        previousPipBend = pipFlexion;
+        previousDipBend = dipFlexion;
+      }
+      // After release the layer coasts while the fingertip opens toward the home grip.
+      if (degree > WIDE_FRONT_NAIL_RELEASE_DEGREES)
+        expect(distalRay.z).toBeLessThan(Math.sin(THREE.MathUtils.degToRad(48)));
+      if (degree >= 57 && degree <= 64)
+        expect(dipFlexion).toBeLessThan(THREE.MathUtils.degToRad(30));
+      if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES) {
+        // In cube space +Z points to F on either hand.
+        expect(distalRay.z).toBeLessThan(0);
+        if (degree >= 28) expect(dipFlexion).toBeLessThan(THREE.MathUtils.degToRad(52));
+        expect(proximalDirection().z).toBeLessThan(0);
+        const pipFlexion = proximalDirection().angleTo(middleRay);
+        expect(Math.abs(pipFlexion - dipFlexion)).toBeLessThan(THREE.MathUtils.degToRad(25));
+        // Allow the proximal segment to follow the descending tangent relative to the hand.
+        const lastPush = THREE.MathUtils.smoothstep(degree, 23, WIDE_FRONT_NAIL_RELEASE_DEGREES - .5);
+        const elevationLimit = 5.5 + 9.5 * Math.max(0, 1 - degree / 16) + 3.3 * lastPush;
+        expect(Math.abs(proximalElevation() - homeElevation)).toBeLessThan(THREE.MathUtils.degToRad(elevationLimit));
         const local = index.rootBase.clone().invert().multiply(index.root.quaternion);
         const roll = segmentAxialRotation(local, index.mid.position);
-        expect(Math.abs(roll ?? Infinity)).toBeLessThan(THREE.MathUtils.degToRad(35));
+        expect(Math.abs(roll ?? Infinity)).toBeLessThan(THREE.MathUtils.degToRad(22));
       }
-      // Measure in the original layer frame, including the two distinct sticker
-      // edges under the nail on f. On f′ the index follows the single U6 patch.
-      const nailSurface = nailVertices(nail).map(v => v.applyAxisAngle(front, angle));
+      if (degree >= 8 && degree <= 12) {
+        // The nail can point toward B while the DIP itself still bows toward F.
+        const pip = index.mid.getWorldPosition(new THREE.Vector3());
+        const dip = index.tip.getWorldPosition(new THREE.Vector3());
+        const plateCenter = nail.localToWorld(nailCenter.clone());
+        const middleLength = pip.distanceTo(dip);
+        const fraction = middleLength / (middleLength + dip.distanceTo(plateCenter));
+        const straightZ = THREE.MathUtils.lerp(pip.z, plateCenter.z, fraction);
+        expect(dip.z - straightZ).toBeLessThan(.05 * middleLength);
+        expect(rootBend()).toBeLessThan(THREE.MathUtils.degToRad(25));
+      }
+      // Both sticker edges must move with the nail in the original layer frame.
+      const plate = nailVertices(nail);
+      if (degree >= 65 && degree <= 82) {
+        // Measure the whole plate against the stationary back layer in cube space.
+        const clearance = Math.min(...plate.map(v =>
+          Math.hypot(Math.max(0, -dir * v.x - 96), Math.max(0, -96 - v.z))));
+        expect(clearance).toBeGreaterThan(.12 * proximalLength);
+      }
+      const nailSurface = plate.map(v => v.applyAxisAngle(front, angle));
       const pads = active.samplePoints('index').filter(v => v.pad).map(v => v.point.applyAxisAngle(front, angle));
-      for (const z of dir > 0 ? [25, 39] : [64]) {
+      if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES) {
+        const bearingEdges = bearingPatch(nailSurface);
+        const y = bearingEdges.reduce((sum, vertex) => sum + vertex.y, 0) / bearingEdges.length;
+        const stickerTangent = tangentAt(new THREE.Vector3(-dir * 96, y, 0).applyAxisAngle(front, -angle));
+        const projected = proximalDirection().clone().setZ(0);
+        expect(projected.angleTo(stickerTangent)).toBeLessThan(THREE.MathUtils.degToRad(7));
+        const forwardTravel = index.root.getWorldPosition(rootPosition).z - seatedKnuckleZ;
+        expect(forwardTravel).toBeLessThan(.07 * proximalLength);
+        if (degree === 16) {
+          // Check the loaded finger's heading at both the knuckle and the distal joint.
+          const rootToDip = index.tip.getWorldPosition(new THREE.Vector3())
+            .sub(index.root.getWorldPosition(rootPosition));
+          expect(rootToDip.angleTo(stickerTangent)).toBeLessThan(THREE.MathUtils.degToRad(32));
+          rootToDip.setZ(0);
+          expect(projected.angleTo(stickerTangent)).toBeLessThan(THREE.MathUtils.degToRad(3));
+          expect(rootToDip.angleTo(stickerTangent)).toBeLessThan(THREE.MathUtils.degToRad(21.5));
+        }
+      }
+      for (const z of [25, 39]) {
         const gap = (points: THREE.Vector3[]) => Math.min(...points
-          .filter(v => dir > 0 ? Math.abs(v.z - z) <= 5 && Math.abs(v.y - 61) <= 16
-            : Math.abs(v.z - z) <= 30 && Math.abs(v.x + 64) <= 30)
-          .map(v => (dir > 0 ? -v.x : v.y) - 96));
-        if (dir < 0 || degree <= 60) {
+          .filter(v => Math.abs(v.z - z) <= 5 && Math.abs(v.y - 61) <= 16)
+          .map(v => -dir * v.x - 96));
+        if (degree <= WIDE_FRONT_NAIL_RELEASE_DEGREES) {
           expect(gap(nailSurface)).toBeGreaterThanOrEqual(0);
           expect(gap(nailSurface)).toBeLessThanOrEqual(2.5);
           expect(gap(pads)).toBeGreaterThan(gap(nailSurface));
-        } else if (degree >= 70) {
+        } else if (degree >= WIDE_FRONT_NAIL_RELEASE_DEGREES + 10) {
           expect(gap(nailSurface)).toBeGreaterThan(2.5);
         }
       }
@@ -642,7 +1312,45 @@ withHands.each([
         expect(backGap).toBeLessThanOrEqual(2.5);
       }
     }
+    // Measure travel perpendicular to the moving sticker in cell widths.
+    // The MCP can pivot in place while the curved distal finger drives the layer.
+    [.82, .96, .59, .245].forEach((limit, i) =>
+      expect(sidewaysTravel[i] / 64).toBeLessThan(limit));
+    [.042, .036, .001, .001].forEach((limit, i) =>
+      expect(reverseTravel[i] / 64).toBeLessThan(limit));
+    // Summing absolute twist detects back-and-forth rolling even if it cancels at 90°.
+    expect(THREE.MathUtils.radToDeg(accumulatedRoll)).toBeLessThan(7);
     for (const { group } of turns) group.drop();
+    accumulatedRoll = 0;
+    const directReturn = releasePoint.distanceTo(start);
+    expect(previous.distanceTo(start)).toBeLessThan(.25 * directReturn);
+    const seatingStart = index.tip.getWorldPosition(new THREE.Vector3());
+    const lastDip = seatingStart.clone();
+    const nailTravelAtLayerStop = withdrawalLength;
+    let seatingTravel = 0;
+    for (let i = 0; i < 80; i++) {
+      rig.tick(8);
+      const dip = index.tip.getWorldPosition(rootPosition);
+      seatingTravel += lastDip.distanceTo(dip);
+      lastDip.copy(dip);
+      sampleTip();
+      checkFreeSwing(20);
+      checkSeating();
+      expect(fingertip().z).toBeGreaterThan(homeTipZ - .002 * proximalLength);
+      trackWithdrawal();
+      const returningWeb = thumbWeb();
+      expect(returningWeb.fold).toBeLessThan(16);
+      expect(returningWeb.minAreaRatio).toBeGreaterThan(.8);
+    }
+    expect(seatingTravel).toBeLessThan(1.15 * seatingStart.distanceTo(lastDip));
+    // The free finger clears the rear corner once and is nearly home when the layer seats.
+    expect(upwardReturnTravel).toBeLessThan(.025 * proximalLength);
+    expect(withdrawalLength - nailTravelAtLayerStop).toBeLessThan(.11 * proximalLength);
+    // Allow room for the arc while limiting repeated flexion around the corner.
+    expect(withdrawalLength).toBeLessThan(2 * directReturn);
+    expect(THREE.MathUtils.radToDeg(extraPipBend)).toBeLessThan(4);
+    expect(THREE.MathUtils.radToDeg(extraDipBend)).toBeLessThan(3);
+    expect(THREE.MathUtils.radToDeg(accumulatedRoll)).toBeLessThan(9);
   } finally { rig.dispose(); cube.dispose(); }
 });
 
@@ -990,6 +1698,224 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
     } finally { rig.dispose(); cube.dispose(); }
   });
 
+  it('lists nail-start methods separately from the four push moves', () => {
+    const expected = {
+      2: [],
+      3: ['U', "U'", 'F', "F'", 'D', "D'", 'u', "u'", 'f', "f'", 'b', "b'",
+        'M', 'E', "E'", 'E2', "E2'", 'S', "S'", 'S2', "S2'"],
+      4: ['M2', "2R2'", '2L2'],
+    };
+    for (const order of [2, 3, 4] as const) for (const L of gripNames) for (const R of gripNames) {
+      const nail = techniqueMoves(order, 'nail', { L, R });
+      expect(new Set(nail.map(c => c.move))).toEqual(new Set(expected[order]));
+      for (const choice of nail) for (const method of choice.methods) {
+        expect(method.startsOnNail && !method.rollsToNail && method.move === choice.move).toBe(true);
+        expect(method.push).toBeFalsy();
+      }
+      if (order === 3) for (const name of ['F', "F'"]) {
+        const methods = nail.find(choice => choice.move === name)!.methods;
+        for (const method of methods) expect(method).toMatchObject({ hand: name === 'F' ? 'L' : 'R', finger: 'index', startSticker: name === 'F' ? 'L2' : 'R0' });
+      }
+      const middle = techniqueMoves(order, 'middle', { L, R });
+      expect(middle.filter(c => c.nailOverlay).map(c => c.move).sort())
+        .toEqual(order === 3 ? ['b', "b'", 'u', "u'"] : []);
+      expect(techniqueMoves(order, 'thumb', { L, R }).some(c => c.nailOverlay)).toBe(false);
+      if (order === 3) for (const move of ['f', "f'"]) {
+        const method = middle.find(c => c.move === move && !c.nailOverlay)?.methods[0];
+        expect(method).toMatchObject({ hand: move === 'f' ? 'R' : 'L', finger: 'middle', marks: ['s'] });
+      }
+    }
+  });
+
+  it('carries only the three middle-grip wrist strokes in the unmarked OLL 34 sequence', () => {
+    const items = ['Fw', 'R', "Fw'", "U'", "Rw'", "U'", 'R', 'U', "M'"].map(token =>
+      ({ kind: 'move', action: new TwistAction(token) } as const));
+    const stages = (list: ReturnType<typeof withFormulaLessons>) =>
+      list.map(it => it.kind === 'move' ? it.wristStroke : undefined);
+    expect(stages(withFormulaLessons(3, items))).toEqual([undefined, undefined, 0, 1, 2, undefined, undefined, undefined, undefined]);
+    const connections = (list: ReturnType<typeof withFormulaLessons>) =>
+      list.flatMap((it, i) => it.kind === 'move' && it.wristConnection ? [[i + 1, it.wristConnection]] : []);
+    expect(connections(withFormulaLessons(3, items))).toEqual([[1, 'hold-front-index'], [6, 'land-down']]);
+    expect(connections(withFormulaLessons(3, items.map((it, i) => i === 0 ? { ...it, ftn: 'U8' } : it)))).toEqual([]);
+    expect(connections(withFormulaLessons(4, items))).toEqual([]);
+    expect(stages(withFormulaLessons(4, items)).every(v => v === undefined)).toBe(true);
+    expect(stages(withFormulaLessons(3, items.map((it, i) => i === 3 ? { ...it, ftn: 'U6' } : it)))
+      .every(v => v === undefined)).toBe(true);
+  });
+
+  it('carries a two-column grip only between compatible wide turns', () => {
+    const move = (token: string) => ({ kind: 'move', action: new TwistAction(token) } as const);
+    const phases = (items: Parameters<typeof withFormulaLessons>[1], order: 3 | 4 = 3) =>
+      withFormulaLessons(order, items).map(it => it.kind === 'move' ? it.wideColumnHold : undefined);
+    expect(phases(['r', "Rw'"].map(move))).toEqual([undefined, 'R']);
+    expect(phases(["r", "U2'", "Rw'"].map(move))).toEqual([undefined, 'R', undefined]);
+    expect(phases(["Lw'", 'U2', "U'", 'l'].map(move))).toEqual([undefined, 'L', 'L', undefined]);
+    expect(phases(['r', 'D', "r'"].map(move))).toEqual([undefined, undefined, undefined]);
+    expect(phases(['r', 'U', "l'"].map(move))).toEqual([undefined, undefined, undefined]);
+    expect(phases([move('r'), { ...move('U'), annotation: { finger: 'middle' } }, move("r'")]))
+      .toEqual([undefined, undefined, undefined]);
+    for (const [first, upper, last, side] of [['r', "U'", "r'", 'R'], ["l'", 'U', 'l', 'L']] as const) {
+      const annotated = { ...move(upper), annotation: { finger: 'middle' as const } };
+      const sequence = [move(first), annotated, move(last)];
+      expect(phases(sequence)).toEqual([undefined, side, undefined]);
+      expect(withFormulaLessons(3, sequence)[1]).toMatchObject({ annotation: annotated.annotation, lesson: { annotation: annotated.annotation } });
+    }
+    expect(phases(['r', 'U', "r'"].map(move), 4)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('retains the unloaded left U′ hook only through the unmarked OLL 46 handoff', () => {
+    const moves = ["R'", "U'", "R'", 'F', 'R', "F'", 'U', 'R'].map(value =>
+      ({ kind: 'move' as const, action: new TwistAction(value) }));
+    const up = { kind: 'grip', side: 'R', grip: 'up' } as const;
+    const phases = (items: Parameters<typeof withFormulaLessons>[1]) =>
+      withFormulaLessons(3, items).flatMap(it => it.kind === 'move' && it.upperFrontRelay ? [it.upperFrontRelay] : []);
+    expect(phases([up, ...moves])).toEqual(['unload', 'hold', 'hold', 'prepare']);
+    expect(phases(moves)).toEqual([]);
+    expect(phases([up, ...moves.map((it, i) => i === 5 ? { ...it, ftn: 'R0' } : it)])).toEqual([]);
+  });
+
+  it('resolves wide aliases from written grips and preserves independent FTN paths', () => {
+    const wide = { kind: 'move', action: new TwistAction("Uw'"), annotation: { finger: 'middle' } } as const;
+    const explicitPath = { ...wide, ftn: 'B5' };
+    const start = { L: 'up', R: 'down' } as const;
+    const method = techniqueMoves(3, 'middle', start).find(m => m.move === "u'" && !m.nailOverlay)!.methods[0];
+    const entry: LessonMethod['pose'] = { ...start };
+    for (const step of lessonSetup(method)) entry[step.side] = step.grip;
+    const result = withFormulaLessons(3, [{ kind: 'grip', side: 'L', grip: start.L },
+      { kind: 'grip', side: 'R', grip: start.R }, { kind: 'move', action: new TwistAction('R') }, wide, explicitPath]);
+    expect(result[3]).toMatchObject({ lesson: { entry, annotation: { finger: 'middle' } } });
+    expect(result[4]).toBe(explicitPath);
+    expect(result[2]).not.toHaveProperty('lesson');
+  });
+
+  it('keeps the right wrist down and the index nail on R3 for the marked F′ after R′', async () => {
+    const cube = new Cube(3), rig = new HandsRig();
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(f => { if (f.event === 'frame') frame = f; });
+      rig.setGrips(gripQuat('home'), gripQuat('home'));
+      rig.tick(0);
+      const action = new TwistAction("F'");
+      const lesson = formulaLesson(3, homePose, { kind: 'move', action, annotation: { contact: 'nail' } })!;
+      const preceding = new TwistAction("R'");
+      const first = cube.table.convert(preceding)[0];
+      const next = cube.table.convert(action)[0];
+      rig.stageFollowing({ axis: 'x', layers: [2], dir: first.twist > 0 ? 1 : -1, quarters: 1 },
+        { axis: 'z', layers: [2], dir: -1, quarters: 1, annotation: lesson.annotation, entry: lesson.entry });
+      const regrips = vi.spyOn(rig, 'regrip');
+      expect(cube.twister.twist(preceding, false, false, 30)).toBe(true);
+      while (cube.busy) { tweener.update(1); rig.tick(16); }
+      expect(rig.gripNames()).toEqual({ R: 'down', L: 'home' });
+      const prepare = () => rig.prepareLessonEntry(lesson.entry) ||
+        rig.prepareTwist('z', [2], -1, 1, false, undefined, false, lesson.annotation);
+      for (let i = 0; i < 120 && prepare(); i++) rig.tick(16);
+      expect(prepare()).toBe(false);
+      const identity = new THREE.Matrix4(), index = new FingerSurfaceSampler(frame.models.R);
+      const support = new FingerSurfaceSampler(frame.models.L);
+      const contact = () => measureIndexContact(nailPoints(frame.models.R, 'index', identity, true), readDiagnosticPieces(cube));
+      const sticker = contact().contacts.find(c => c.currentSlot === 'R3')?.stickerId;
+      expect(sticker).toBeTruthy();
+      next.group.drag();
+      for (let degree = 0; degree <= 90; degree++) {
+        next.group.angle = -THREE.MathUtils.degToRad(Math.max(.001, degree));
+        rig.tick(8);
+        expect(frame.grips).toEqual({ R: 'down', L: 'home' });
+        expect(frame.active?.gesture).toMatchObject({ hand: 'R', finger: 'index', style: 'downFrontIndexNail' });
+        const pieces = readDiagnosticPieces(cube), nail = contact();
+        expect(nail.penetration.depthU).toBeLessThan(.1);
+        expect(measureIndexContact(index.samplePoints('index'), pieces).penetration.depthU).toBeLessThan(.1);
+        const shell = new FingerObstacle(index.sampleWithNail('index'));
+        for (const adjacent of ['thumb', 'middle'] as const) {
+          expect(shell.intersections(index.sampleWithNail(adjacent)), adjacent + ' at ' + degree).toBe(0);
+        }
+        if (degree <= 45) expect(nail.contacts.map(c => c.stickerId)).toContain(sticker);
+        if (degree >= 50) expect(nail.contacts.map(c => c.stickerId)).not.toContain(sticker);
+        expect(measureIndexContact(support.samplePoints('ring'), pieces).contacts.map(c => c.currentSlot)).toContain('B8');
+      }
+      expect(regrips).not.toHaveBeenCalled();
+    } finally { rig.dispose(); cube.dispose(); }
+  });
+
+  it.each([['U', 'L', 'R'], ["U'", 'R', 'L']] as const)(
+    'keeps the carried support wrist through the marked %s nail stroke', async (token, driver, support) => {
+      const rig = new HandsRig(), cube = new Cube(3);
+      try {
+        const { x, y, z } = cube.table.groups;
+        rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+        rig.setEnabled(true);
+        await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+        const action = new TwistAction(token);
+        const lesson = formulaLesson(3, homePose, { kind: 'move', action, annotation: { contact: 'nail' } })!;
+        const start = { ...homePose, [support]: 'up' } as const;
+        rig.setGrips(gripQuat(start.R), gripQuat(start.L));
+        rig.tick(0);
+        const regrips = vi.spyOn(rig, 'regrip');
+        const turns = cube.table.convert(action), dir = turns[0].twist > 0 ? 1 : -1;
+        const prepare = () => rig.prepareLessonEntry(lesson.entry) ||
+          rig.prepareTwist('y', [2], dir, 1, false, undefined, false, lesson.annotation);
+        for (let i = 0; i < 160 && prepare(); i++) rig.tick(16);
+        expect(prepare()).toBe(false);
+        expect(cube.twister.twist(action, false, false, 30, lesson.easing)).toBe(true);
+        let gesture: HandGesture | null = null;
+        while (cube.busy) {
+          tweener.update(1);
+          rig.tick(16);
+          gesture = rig.activeGesture ?? gesture;
+          expect(rig.gripNames()[support]).toBe('up');
+        }
+        expect(gesture).toMatchObject({ kind: 'flick', hand: driver, finger: 'index', style: 'upPush' });
+        expect(regrips).not.toHaveBeenCalled();
+      } finally { rig.dispose(); cube.dispose(); }
+    });
+
+  it.each([2, 3, 4] as const)('plays each order-%i formula lesson after a wrist turn and restores its entry', async order => {
+    const rig = new HandsRig(), cube = new Cube(order);
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      const initial = simulateGrips([{ axis: 'x', layers: [order - 1], quarters: -2 }], order);
+      for (const technique of ['middle', 'thumb', 'nail', 'push'] as const) {
+        for (const choice of techniqueMoves(order, technique, homePose)) {
+          const method = choice.methods[0], action = new TwistAction(choice.move.replace(/p$/, ''));
+          const tags = [technique === 'middle' ? '<s>' : technique === 'thumb' ? '<em>' : '<u>'];
+          if (choice.nailOverlay) tags.push('<u>', method.finger === 'thumb' ? '<em>' : '<s>');
+          const push = technique === 'push';
+          const lesson = formulaLesson(order, homePose, { kind: 'move', action, push, annotation: push ? undefined : fingerAnnotation(tags) });
+          const label = [order, technique, choice.move, method.id].join('/');
+          expect(lesson, label).toBeDefined();
+          if (!lesson) continue;
+          cube.reset();
+          rig.setGrips(initial.R, initial.L, initial.wristAngles);
+          rig.tick(0);
+          const original = rig.gripNames();
+          const turns = cube.table.convert(action), { group, twist } = turns[0];
+          const prepare = () => rig.prepareLessonEntry(lesson.entry) || rig.prepareTwist(group.axis as Axis,
+            turns.map(t => t.group.layer), twist > 0 ? 1 : -1, Math.abs(twist), push, undefined, false, lesson.annotation);
+          for (let i = 0; i < 160 && prepare() && !rig.getMarkedMotionProblem(); i++) rig.tick(32);
+          expect(prepare(), label).toBe(false);
+          expect(cube.twister.twist(action, false, false, 20, lesson.easing), label).toBe(true);
+          let gesture: HandGesture | null = null;
+          for (let i = 0; i < 90 && cube.busy; i++) {
+            tweener.update(1);
+            rig.tick(16);
+            gesture = rig.activeGesture ?? gesture;
+          }
+          expect(gesture, label).toMatchObject({ kind: 'flick', hand: method.hand, finger: method.finger });
+          expect(gesture?.kind === 'flick' && gesture.finger2, label).toBe(method.second);
+          for (let i = 0; i < 160 && (i === 0 || rig.finishingPlayback); i++) rig.tick(32);
+          expect(rig.finishingPlayback, label).toBe(false);
+          expect(rig.gripNames(), label).toEqual(original);
+        }
+      }
+    } finally { rig.dispose(); cube.dispose(); }
+  }, 180000);
+
   it.each([2, 3, 4] as const)('plays every order-%i finger lesson with its advertised driving hand and sequence', async order => {
     const rig = new HandsRig(), cube = new Cube(order), expected = new Cube(order);
     try {
@@ -1000,10 +1926,14 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
       const catalog = new Map<string, LessonMethod>();
       for (const L of gripNames) for (const R of gripNames) {
         for (const technique of ['middle', 'thumb', 'nail', 'push'] as const) {
-          const moves = techniqueMoves(order, technique, false, { L, R }, false);
-          expect(new Set(moves.map(m => m.move)).size).toBe(moves.length);
+          const moves = techniqueMoves(order, technique, { L, R });
+          for (const nailOverlay of [false, true]) {
+            const names = moves.filter(m => m.nailOverlay === nailOverlay).map(m => m.move);
+            expect(new Set(names).size).toBe(names.length);
+          }
           if (technique === 'push') expect(moves.map(m => m.move).sort()).toEqual(["D'p", 'Dp', "U'p", 'Up']);
           for (const { methods } of moves) for (const method of methods) {
+            expect(Boolean(method.push)).toBe(technique === 'push');
             const key = [method.move, method.id, method.marks, method.pose.L, method.pose.R].join('/');
             catalog.set(key, method);
           }
@@ -2008,6 +2938,12 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
             expect(value).toBeCloseTo(wristStarts[i].elements[j], 6));
         });
       };
+      const checkLowerPushTip = order === 3 && !upper && !marked;
+      const distal = model.fingers.ring;
+      const distalBend = () => (distal.restBend?.[1] ?? 0) - distal.tip.rotation.y;
+      let previousBend = Infinity;
+      const beforeTransfer = new THREE.Quaternion();
+      const pushPaths: Record<'knuckle' | 'middle joint' | 'fingertip', THREE.Vector3[]> = { knuckle: [], 'middle joint': [], fingertip: [] };
       let sharedContact = false;
       const checkSideContact = (angle: number) => {
         const degrees = THREE.MathUtils.radToDeg(Math.abs(angle));
@@ -2095,11 +3031,38 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         checkSupportPose();
         checkClearance('turn ' + degree, degree % 5 === 0);
         checkSideContact(group.angle);
+        if (checkLowerPushTip && degree >= 42) {
+          const current = distal.tip.getWorldQuaternion(new THREE.Quaternion());
+          if (degree === 42) beforeTransfer.copy(current).invert();
+          const roll = segmentAxialRotation(current.premultiply(beforeTransfer), distal.tipOffset!);
+          expect(Math.abs(roll ?? Infinity), move + ' nail roll at ' + degree)
+            .toBeLessThan(THREE.MathUtils.degToRad(2));
+        }
+        if (checkLowerPushTip && degree >= 60 && degree <= 80 && degree % 2 === 0) {
+          pushPaths.knuckle.push(distal.root.getWorldPosition(new THREE.Vector3()));
+          pushPaths['middle joint'].push(distal.mid.getWorldPosition(new THREE.Vector3()));
+          pushPaths.fingertip.push(distal.tip.localToWorld(distal.tipOffset!.clone()));
+        }
+        if (checkLowerPushTip && degree >= 66) {
+          const bend = distalBend();
+          expect(bend, move + ' distal rebound at ' + degree).toBeLessThanOrEqual(previousBend + 1e-6);
+          if (degree === 90) expect(Math.abs(bend)).toBeLessThan(THREE.MathUtils.degToRad(3));
+          previousBend = bend;
+        }
+      }
+      // A smooth fingertip can mask a reversal of the knuckle underneath the skin.
+      for (const [joint, path] of Object.entries(pushPaths)) {
+        for (let i = 2; i < path.length; i++) {
+          const velocityChange = path[i].clone().add(path[i - 2]).addScaledVector(path[i - 1], -2);
+          expect(velocityChange.length(), move + ' uneven ' + joint + ' travel at ' + (60 + 2 * i) + '°').toBeLessThan(1.5);
+        }
       }
       if (upper || !marked) expect(sharedContact).toBe(true);
       group.drop();
       for (let i = 0; i < 120; i++) {
         rig.tick(8);
+        if (checkLowerPushTip) expect(Math.abs(distalBend()), move + ' distal curl on return')
+          .toBeLessThan(THREE.MathUtils.degToRad(3));
         if (rig.isReachRetreating) checkSupportPose();
         checkClearance('release ' + i, i % 5 === 0 && i <= 45);
       }
@@ -3323,16 +4286,45 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         expect(measured.contacts, 'nail must stay away from stickers').toEqual([]);
         expect(measured.penetration.depthU, 'nail must stay outside the cube').toBeLessThanOrEqual(.1);
       };
+      const knuckleContour = jointSkinContour(frame.models.R, 'index', 'root');
+      const middleContour = jointSkinContour(frame.models.R, 'index', 'mid');
+      const rootNormalStep = indexRootNormalStep(frame.models.R);
+      const shaftSpan = fingerShaftSpan(frame.models.R, 'index');
+      const finger = frame.models.R.fingers.index;
+      const boneLengths = () => {
+        const chain = [finger.root, finger.mid, finger.tip].map(bone => bone.getWorldPosition(new THREE.Vector3()));
+        chain.push(finger.tip.localToWorld(finger.tipOffset!.clone()));
+        return chain.slice(1).map((point, i) => point.distanceTo(chain[i]));
+      };
+      const originalLengths = boneLengths();
+      const checkLengths = () => boneLengths().forEach((length, i) => expect(length).toBeCloseTo(originalLengths[i], 6));
       let worstPen = 0;
       expect(rig.prepareTwist('x', [2], 1, 1, false, undefined, true)).toBe(true);
-      for (let i = 0; i < 100 && rig.isReachPreparing; i++) { rig.tick(4); worstPen = Math.max(worstPen, measure().penetration.depthU); }
+      for (let i = 0; i < 100 && rig.isReachPreparing; i++) {
+        rig.tick(4);
+        checkLengths();
+        expect(shaftSpan(), 'proximal skin during approach').toBeLessThan(1.003);
+        worstPen = Math.max(worstPen, measure().penetration.depthU);
+      }
       expect(rig.prepareTwist('x', [2], 1, 1, false, undefined, true)).toBe(false);
       const start = measure().contacts.find(c => c.stickerId === 'U8');
       expect(start).toBeDefined();
       checkPad(start!);
+      expect(start!.edgeMarginU).toBeGreaterThan(3);
+      expect(shaftSpan(), 'seated proximal skin length').toBeCloseTo(1, 5);
+      const jointHeight = (part: THREE.Object3D) => cube.worldToLocal(part.getWorldPosition(new THREE.Vector3())).y;
+      expect(jointHeight(finger.mid) - jointHeight(finger.tip), 'arched U8 seat').toBeGreaterThan(8);
+      const seatedRoot = knuckleContour();
+      expect(Math.abs(seatedIndexGrooveDepth(frame.models.R)) / originalLengths[0],
+        'depth of the U8 side crease relative to the proximal phalanx').toBeLessThan(.006);
+      expect(rootNormalStep(), 'surface normal change across the seated MCP').toBeLessThan(32);
+      expect(seatedRoot.fold, 'crease at the seated MCP').toBeLessThan(11.5);
+      expect(seatedRoot.stretch, 'skin stretch at the seated MCP').toBeLessThan(1.84);
+      expect(middleContour().fold, 'crease at the seated PIP').toBeLessThan(10);
       const r = cube.table.groups.x[2]; r.drag();
       for (let degrees = 1; degrees <= 90; degrees++) {
         r.angle = degrees * Math.PI / 180; rig.tick(0);
+        checkLengths();
         const m = measure(), contact = m.contacts.find(c => c.stickerId === 'U8');
         expect(contact, `R ${degrees}: ${JSON.stringify(m.nearest)}`).toBeDefined();
         checkPad(contact!);
@@ -3597,8 +4589,9 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         if (triangles) {
           const obstacles = [...FINGER_NAMES.filter(f => f !== 'index').map(f => ({ name: f, faces: surface.sample(f) })),
             ...FINGER_NAMES.map(f => ({ name: 'opposite ' + f, faces: opposite.sample(f) }))];
-          const moving = [...surface.sample('index'), ...nailFacesFromPoints(nail, points)];
-          for (const { name, faces } of obstacles) expect(new FingerObstacle(faces).intersections(moving), phase + ' / ' + name).toBe(0);
+          // One index surface is shared by all nine pairwise checks in this frame.
+          const moving = new FingerObstacle([...surface.sample('index'), ...nailFacesFromPoints(nail, points)]);
+          for (const { name, faces } of obstacles) expect(moving.intersections(faces), phase + ' / ' + name).toBe(0);
         }
       };
       for (let ms = 0; ms < 1600 && rig.prepareTwist('y', [2], 1, 2); ms += 4) rig.tick(4);
@@ -3627,7 +4620,7 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         expect(bone.quaternion.angleTo(homeIndex[i])).toBeLessThan(1e-6);
       }
     } finally { rig.dispose(); cube.dispose(); }
-  }, 30000);
+  });
 });
 
 describe.runIf(haveBothHands)('single U and U-prime home-index contact', () => {

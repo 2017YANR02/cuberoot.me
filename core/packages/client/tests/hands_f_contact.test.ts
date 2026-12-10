@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { indexSkeletonContained, firstWebContour, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
+import { fingerShaftSpan, indexSkeletonContained, firstWebContour, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
 import HandsRig, { gripQuat, type HandsCubeLike } from '@/app/[lang]/sim/engine/hands/handsRig';
 import { buildManoHand, type ManoHandData } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { IndexSkinSampler, measureIndexContact, type FingerPoint } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
@@ -276,14 +276,18 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     rig.prepareTwist('z', [2], sign, quarters);
     rig.tick(0);
     const strain = moving.map(name => knuckleStrain(models[side], name));
+    const indexSpan = grip === 'home' && quarters === 1 ? fingerShaftSpan(models[side], 'index') : undefined;
     const clearanceShape = quarters === 2 ? {
       root: jointSkinContour(models[side], 'index', 'root'),
       pip: jointSkinContour(models[side], 'index', 'mid'),
       contained: indexSkeletonContained(models[side]),
     } : null;
+    const homeF = side === 'R' && workingGrip === 'home' && quarters === 1;
+    const homeFrontSkin = homeF ? jointSkinContour(models[side], 'index', 'root') : undefined;
     const folds = workingGrip === 'home' && quarters === 1 ? indexFoldAngles(models[side], side) : null;
     const gripFold = folds?.().at(-1) ?? 0;
     const checkFingers = (phase: string, withdrawing = false) => {
+      if (indexSpan) expect(indexSpan(), phase + ' proximal index skin length').toBeLessThanOrEqual(1.001);
       if (folds) {
         const angles = folds();
         for (const angle of angles) expect(angle, phase + ' index skin fold').toBeLessThan(95);
@@ -338,6 +342,11 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     let worst = -Infinity;
     for (let i = 0; i < 100; i++) {
       rig.tick(4);
+      if (homeFrontSkin) {
+        const root = homeFrontSkin();
+        expect(root.fold, 'preparing index MCP crease').toBeLessThan(11);
+        expect(root.stretch, 'preparing index MCP stretch').toBeLessThan(1.58);
+      }
       checkSeatedThumb?.();
       checkMiddle(0, `prepare ${i}`);
       expect(penetration(sampleNail(models[side], 'index'), 0), `prepare nail ${i}`).toBeLessThanOrEqual(.1);
@@ -345,6 +354,20 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
       if (i % 5 === 0) checkFingers(`prepare ${i}`);
     }
     expect(rig.isReachPreparing).toBe(false);
+    if (grip === 'down' && quarters === 1) {
+      const { root, mid, tip } = models[side].fingers.index;
+      const flexion = (joint: THREE.Object3D) =>
+        Math.abs(THREE.MathUtils.radToDeg(new THREE.Euler().setFromQuaternion(joint.quaternion, 'YZX').y));
+      expect(flexion(root), 'prepared index knuckle').toBeLessThan(32);
+      expect(flexion(mid), 'prepared index middle hinge').toBeGreaterThan(36);
+      expect(flexion(tip), 'prepared index distal hinge').toBeGreaterThan(10);
+    }
+    if (homeF) {
+      const { mid, tip } = models.R.fingers.index;
+      const bend = (joint: THREE.Object3D) => THREE.MathUtils.radToDeg(-2 * Math.atan2(joint.quaternion.y, joint.quaternion.w));
+      expect(bend(mid), 'U8 seated PIP flexion').toBeGreaterThan(6);
+      expect(bend(tip), 'U8 seated DIP flexion').toBeLessThan(39);
+    }
     const handSpace = palm.clone().invert();
     const relayPlanes = quarters === 2 ? moving.map(name => {
       const start = fingerBearing(models[side], name, handSpace);
@@ -360,8 +383,8 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     const sid = side === 'R' ? 'U8' : 'U6';
     const depthSamples: number[][] = [[], []];
     const tip = models[side].fingers.index.tip, tipPosition = new THREE.Vector3();
-    const nailHandoff = quarters === 2 ? 40 : 60;
-    const padRelease = quarters === 2 ? 40.3 : 75;
+    const nailHandoff = homeF ? 45 : quarters === 2 ? 40 : 60;
+    const padRelease = homeF ? 49 : quarters === 2 ? 40.3 : 75;
     const firstStroke = Array.from({ length: 721 }, (_, i) => i / 8);
     // Include the two observer frames at the nail roll and the start of unloading.
     if (quarters === 2) {
@@ -376,7 +399,7 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
       if (workingGrip === 'home') {
         const depth = tip.getWorldPosition(tipPosition).z;
         if (degrees >= 18 && degrees <= 42) depthSamples[0].push(depth);
-        if (degrees >= 58 && degrees <= 82) depthSamples[1].push(depth);
+        if (degrees >= 58 && degrees <= (homeF ? 70 : 82)) depthSamples[1].push(depth);
       }
       if (degrees % .25 === 0) {
         checkPadPlanes(degrees);
@@ -404,7 +427,8 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
         }
       }
       const contact = measureIndexContact(degrees < nailHandoff ? points : nailSkin, sticker, 28);
-      expect(contact.contacts.some(c => c.stickerId === sid), `${sid} at ${degrees} degrees: ${JSON.stringify(contact.nearest)}`).toBe(true);
+      if (!homeF || degrees <= 70 || degrees >= 75)
+        expect(contact.contacts.some(c => c.stickerId === sid), `${sid} at ${degrees} degrees: ${JSON.stringify(contact.nearest)}`).toBe(!homeF || degrees <= 70);
       worst = Math.max(worst, penetration(points, angle));
       expect(penetration(points, angle), `index/cube at ${degrees}`).toBeLessThanOrEqual(.1);
       expect(models[side].group.matrixWorld.elements).toEqual(palm.elements);

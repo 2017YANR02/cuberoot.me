@@ -51,6 +51,8 @@ export interface MarkedFingerProfile {
   opposingPinch?: Record<FingerName, FingerChannels>;
   /** Fixed-palm Fw quarter turn. Its joint tracks are already in the front grip. */
   nativeFront?: boolean;
+  /** Which wide turn uses this thumb-pad pull when explicitly marked. */
+  thumbPull?: 'upper' | 'back';
   approach: FingerPoseRows;
   turn: FingerPoseRows;
   support?: Partial<Record<FingerName, FingerChannels>>;
@@ -108,10 +110,17 @@ export function* eligibleMarkedFingerPlans(
   if (!keys.L || !keys.R) return;
   const contact = request.annotation.contact ?? (request.automatic ? undefined : 'pad');
   const frontWide = request.axis === 'z' && request.layers.length === 2 && request.layers.includes(2);
-  const pinchAtHome = !request.automatic && !singleUpper && request.axis === 'y' && request.layers.includes(2)
-    && request.annotation.finger !== 'thumb'
-    && [grips.L, grips.R].every(grip => Math.abs(grip.w) > .99999);
+  const markedUpperWide = !request.automatic && !singleUpper && request.axis === 'y' && request.layers.includes(2);
+  const markedBack = !request.automatic && request.axis === 'z' && request.layers.includes(0);
+  const markedBackPad = markedBack && contact === 'pad';
+  const thumbPull = markedUpperWide ? 'upper' : markedBackPad ? 'back' : undefined;
+  const pinchAtHome = markedUpperWide && [grips.L, grips.R].every(grip => Math.abs(grip.w) > .99999);
   for (const profile of profiles) {
+    const backNail = profile.id === 'middle-nail-back-wide';
+    if (profile.finger === 'middle' && profile.contact === 'nail' && backNail !== (markedBack && contact === 'nail')) continue;
+    const backPad = profile.id === 'middle-pad-back-wide';
+    if (profile.finger === 'middle' && profile.contact === 'pad' && backPad !== markedBackPad) continue;
+    if (profile.finger === 'thumb' && profile.thumbPull !== thumbPull) continue;
     if (profile.opposingPinch && !pinchAtHome || pinchAtHome && (profile.id === 'middle-pad-wide' || profile.id === 'middle-nail-wide')) continue;
     // The pose program must cover the full visual turn, including any release.
     if (profile.finger === 'middle' && frontWide !== !!profile.nativeFront) continue;
@@ -120,7 +129,13 @@ export function* eligibleMarkedFingerPlans(
     for (const mirrored of [false, true]) for (let quarter = 0; quarter < 4; quarter++) {
       // Only the original face/direction family has a calibrated reflected stroke.
       if ((singleUpper || profile.nativeFront || profile.opposingPinch) && quarter !== 0) continue;
-      if (mirrored && (!profile.mirrorSafe || request.automatic || quarter !== 0)) continue;
+      if (backNail && quarter !== 1) continue;
+      if (mirrored) {
+        if (!profile.mirrorSafe || request.automatic) continue;
+        // The thumb pad track seats on the front face for d/d′ after a +90° wrist-frame rotation.
+        const lowerWideThumb = profile.id === 'thumb-pad-wide' && quarter === 1;
+        if (!backNail && !lowerWideThumb && quarter !== (profile.thumbPull === 'back' || backPad ? 3 : 0)) continue;
+      }
       const rotation = new THREE.Quaternion().setFromAxisAngle(unit('x'), quarter * HALF_PI);
       const transform = (v: readonly number[]) => {
         const point = new THREE.Vector3(v[0], v[1], v[2]);
@@ -130,7 +145,8 @@ export function* eligibleMarkedFingerPlans(
       const axis = transform(unit(profile.axis).toArray());
       const targetAxis: Axis = Math.abs(axis.y) > .999 ? 'y' : 'z';
       if (targetAxis !== request.axis) continue;
-      const layers = singleUpper ? [2] : axis[targetAxis] > 0 ? [1, 2] : [0, 1];
+      // The down-grip back nail follows the middle slice with the low outer layer.
+      const layers = singleUpper ? [2] : axis[targetAxis] > 0 && !backNail ? [1, 2] : [0, 1];
       const dir = profile.dir * Math.sign(axis[targetAxis]) * (mirrored ? -1 : 1);
       if (dir !== request.dir || !layers.every(layer => request.layers.includes(layer))) continue;
       const hand = mirrored ? (profile.side === 'R' ? 'L' : 'R') : profile.side;
@@ -195,17 +211,17 @@ export function sampleFingerPose(rows: FingerPoseRows, progress: number, cornerR
 }
 
 export function sampleNailStroke(approach: FingerPoseRows, stroke: FingerPoseRows, withdrawal: FingerPoseRows,
-  degrees: number, reach: number, decay: number) {
-  if (decay === 0) return reach < 1 ? sampleFingerPose(approach, reach) : sampleFingerPose(stroke, degrees);
+  degrees: number, reach: number, decay: number, rounding?: { phaseRadius: number; angleRadius: number }) {
+  if (decay === 0) return reach < 1 ? sampleFingerPose(approach, reach, rounding?.phaseRadius) : sampleFingerPose(stroke, degrees, rounding?.angleRadius);
 
   // A drop snaps the layer to the nearest quarter. Finish the last visible
   // fraction of the stroke before withdrawing around the seated corner.
   const seated = degrees >= 45 ? 90 : 0;
   const remaining = Math.abs(seated - degrees) / 90;
   if (remaining > 0 && 1 - decay < remaining) {
-    return sampleFingerPose(stroke, degrees + (seated - degrees) * (1 - decay) / remaining);
+    return sampleFingerPose(stroke, degrees + (seated - degrees) * (1 - decay) / remaining, rounding?.angleRadius);
   }
-  return sampleFingerPose(seated ? withdrawal : approach, decay / (1 - remaining));
+  return sampleFingerPose(seated ? withdrawal : approach, decay / (1 - remaining), rounding?.phaseRadius);
 }
 
 const smooth = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
@@ -289,6 +305,22 @@ export class MarkedFingerMotion {
   private sampledProgress = NaN;
   private sampledPose: number[] | null = null;
   constructor(readonly plan: MarkedFingerPlan, private home: Record<Side, Record<FingerName, FingerChannels>>, private clearance: ClearancePoses) {}
+  get backMiddleNail(): boolean { return this.plan.profile.id === 'middle-nail-back-wide'; }
+  /** The thumb seats before the middle finger approaches and retraces its arc on release. */
+  get backNailSeat(): number {
+    if (!this.backMiddleNail) return 0;
+    const profile = this.plan.profile;
+    // The first thumb channel follows the six wrist channels (keyframes also carry time).
+    const rest = profile.handApproach![0][7], seated = profile.handTurn[0][7];
+    return THREE.MathUtils.clamp((this.handPose()![6] - rest) / (seated - rest), 0, 1);
+  }
+  get backThumbHomeBrace(): boolean {
+    // For b, only a home wrist sees the rear layers along its local -Z axis.
+    return this.plan.profile.thumbPull === 'back' && this.plan.clearance[this.plan.hand === 'L' ? 'R' : 'L'] === 'z-low';
+  }
+  get backBraceWeight(): number {
+    return THREE.MathUtils.smoothstep(this.preparation, 0, .65) * (1 - THREE.MathUtils.smoothstep(this.returning, 0, .85));
+  }
   get preparingPinch(): boolean { return !this.finished && this.topPinch !== null && this.topPinch < 1; }
   matches(request: MarkedTurnRequest): boolean {
     const planned = this.plan.request;
@@ -418,7 +450,10 @@ export class MarkedFingerMotion {
  * surface normal. This also rejects stale calibration after an asset change.
  */
 export function markedStartContact(model: HandModel, reference: THREE.Object3D, plan: MarkedFingerPlan): { distance: number; facing: number; point: number[] } | null {
-  model.group.updateWorldMatrix(true, true);
+  // A grip reset can precede the next render. Refresh the skinned mesh bind inverse
+  // as well as the bones before measuring contact in the new wrist frame.
+  model.group.updateWorldMatrix(true, false);
+  model.group.updateMatrixWorld(true);
   const profile = plan.profile;
   const startsOnNail = profile.contact === 'nail' && !profile.nailTransfer;
   const mesh = startsOnNail ? model.nailMeshes?.find(mesh => mesh.userData.nail.finger === profile.finger)

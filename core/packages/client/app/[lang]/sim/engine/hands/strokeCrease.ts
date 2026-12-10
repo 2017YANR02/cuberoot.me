@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import type { HandModel } from './handModel';
 import { IndexSkinFold } from './indexSkinFold';
+import { bindWideFrontNailWeb } from './wideFrontNailWeb';
 
 export type CreaseRegion = 'web' | 'ring' | 'index' | 'frontWeb';
 
@@ -19,7 +20,7 @@ export function bindStrokeCrease(model: HandModel, mesh: SkinnedMesh, welded: nu
   const normal = axis.clone().cross(across), delta = new Vector3();
   const indices = mesh.geometry.getAttribute('skinIndex'), weights = mesh.geometry.getAttribute('skinWeight');
   const mask = new Float32Array(welded.length), mobile = new Map<number, number>();
-  const palmAnchors = new Map<number, { grip: Vector3; weight: number }>();
+  const palmAnchors = new Map<number, { grip: Vector3; bind?: Vector3; weight: number }>();
   // Locate the bending skin in the captured grip. A spatial falloff keeps
   // the material between a knuckle and the palm continuous.
   const relayJoints = seatedWeb ? [model.fingers.index, model.fingers.middle].flatMap(f => {
@@ -77,7 +78,7 @@ export function bindStrokeCrease(model: HandModel, mesh: SkinnedMesh, welded: nu
         // direction, including on the back of the hand.
         const saddle = amount * (1 - MathUtils.smoothstep(x - .85 * y, .40, .99));
         const weight = Math.max(MathUtils.smoothstep(thumb, .05, .25), saddle);
-        if (weight > .001) palmAnchors.set(i, { grip: p.clone(), weight });
+        if (weight > .001) palmAnchors.set(i, { grip: p.clone(), bind: thumb > 0 ? new Vector3().fromBufferAttribute(shape, i) : undefined, weight });
       }
     } else {
       const along = delta.subVectors(p, tip).dot(direction);
@@ -126,6 +127,29 @@ export function bindStrokeCrease(model: HandModel, mesh: SkinnedMesh, welded: nu
     if (normals.has(source)) normalOffsets.push(3 * i);
   });
   if (seatedWeb) {
+    // Limit changes to the skin spanning the thumb IP joint. The distal pad
+    // and nail retain their calibrated contact throughout the back-wide turn.
+    const thumb = model.fingers.thumb;
+    const hinge = local(thumb.tip);
+    const tipOffset = thumb.tipOffset?.clone() ?? new Vector3(thumb.segLens[2], 0, 0);
+    const tipDirection = mesh.worldToLocal(thumb.tip.localToWorld(tipOffset)).sub(hinge);
+    const distalLength = tipDirection.length();
+    tipDirection.normalize();
+    const thumbMask = new Float32Array(welded.length);
+    const thumbMobility = new Map<number, number>();
+    for (const [i, anchor] of palmAnchors) {
+      if (!anchor.bind) continue;
+      delta.subVectors(point(3 * i), hinge).divideScalar(distalLength);
+      const weight = (1 - MathUtils.smoothstep(Math.abs(delta.dot(tipDirection)), .30, .57))
+        * (1 - MathUtils.smoothstep(delta.length(), .85, 1.2));
+      if (!weight) continue;
+      thumbMask[i] = weight;
+      thumbMobility.set(3 * i, weight);
+    }
+    const thumbFold = new IndexSkinFold(faces, welded, thumbMask, thumbMask, thumbMobility);
+    thumbFold.capture(point, MathUtils.degToRad(10));
+    thumbFold.captureGripArea(faces, welded, thumbMobility, point, .83);
+
     const knuckle = local(finger.root);
     // Fit the moving side to the index MCP first. Restore the seated thumb
     // and the saddle last so crease correction cannot drag them off the grip.
@@ -146,7 +170,7 @@ export function bindStrokeCrease(model: HandModel, mesh: SkinnedMesh, welded: nu
           maxLength: Math.min(mask[i], mask[j]) > .99 ? rest * 1.001 : Infinity,
           share: mask[i] / (mask[i] + mask[j]) };
       }));
-    return { positions, normals: normalOffsets, apply(posed: Float32Array, load: number, carry = 0, follow = 0) {
+    return { positions, normals: normalOffsets, fold, apply(posed: Float32Array, load: number, carry = 0, follow = 0, seatedThumb = false, backThumbSeat = 0) {
       mesh.worldToLocal(finger.root.getWorldPosition(pivot));
       pivot.lerp(knuckle, 1 - carry);
       if (follow) {
@@ -194,8 +218,15 @@ export function bindStrokeCrease(model: HandModel, mesh: SkinnedMesh, welded: nu
       }
       // Settle any remaining crease at the middle MCP after distributing web tension.
       relayFold?.apply(posed, load, 'proximal', 3, .05);
-      for (const [i, anchor] of palmAnchors)
-        delta.fromArray(posed, 3 * i).lerp(anchor.grip, anchor.weight * load).toArray(posed, 3 * i);
+      for (const [i, anchor] of palmAnchors) {
+        // A rear-row thumb seat moves the pad away from its entry-grip position.
+        const seat = seatedThumb && anchor.bind ? mesh.applyBoneTransform(i, target.copy(anchor.bind)) : anchor.grip;
+        delta.fromArray(posed, 3 * i).lerp(seat, anchor.weight * load).toArray(posed, 3 * i);
+      }
+      if (backThumbSeat > 0) {
+        thumbFold.preserveKnuckleArea(posed, backThumbSeat);
+        thumbFold.apply(posed, backThumbSeat, 'proximal', 8, .07);
+      }
       for (let i = 0; i < duplicates.length; i += 2) {
         const dest = duplicates[i], src = duplicates[i + 1];
         posed.copyWithin(dest, src, src + 3);
@@ -236,7 +267,8 @@ export function bindStrokeCrease(model: HandModel, mesh: SkinnedMesh, welded: nu
     return { offset: r.offset, rest: p.clone(), t, hingeWeight, weight: r.weight * (region === 'web' ? .25 : 1) };
   });
   const center = new Vector3(), target = new Vector3();
-  return { positions, normals: normalOffsets, apply(posed: Float32Array, load: number) {
+  const settleWideNailWeb = region === 'web' ? bindWideFrontNailWeb(mesh, finger.meta!, welded, mobile, neighbors, point) : undefined;
+  return { positions, normals: normalOffsets, fold, settleWideNailWeb, apply(posed: Float32Array, load: number) {
     inverseMesh.copy(mesh.matrixWorld).invert();
     toFirst.copy(inverseMesh).multiply(first.matrixWorld).multiply(firstRest);
     toSecond.copy(inverseMesh).multiply(second.matrixWorld).multiply(secondRest);

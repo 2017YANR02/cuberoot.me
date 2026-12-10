@@ -13,8 +13,8 @@ type SkinEdge = { a: number; b: number; rest: number; gripRest?: number; share: 
 
 const strokeFingers = ['index', 'middle', 'ring'] as const;
 type StrokeFinger = typeof strokeFingers[number];
-export type SkinStroke = Record<StrokeFinger, number> & { middleSlice?: boolean; pinkyRelay?: boolean; backRingReturn?: number; bottomRelayLoad?: number; bottomRingHold?: number; bottomLayerRadians?: number; backCornerFrame?: boolean; upperIndexWeb?: number; frontIndexClearance?: number; relayWebRelease?: number; frontMiddleHinge?: number; frontDistalHinge?: number; crease?: CreaseRegion; creaseLoad?: number; frontKnuckleCarry?: number; upperRelayShape?: number; upperRelayUnload?: number; handoffKnuckles?: number; mixedUpperHandoff?: boolean; homeUpperReturn?: number; homeUpperReturnMs?: number };
-const surfaceRegion = { arch: 1, index: 2, middle: 4, ring: 8, middleSlice: 16, upperIndexWeb: 32, ulnar: 64, frontMiddleHinge: 128, relayJoints: 256, firstWeb: 512, bottomRelay: 8192 } as const;
+export type SkinStroke = Record<StrokeFinger, number> & { middleSlice?: boolean; frontIndexSpan?: boolean; homeFrontKnuckle?: number; frontApproach?: number; upperCornerSeat?: number; upperCornerSpan?: number; upperCornerApproach?: number; preparingRing?: number; pinkyRelay?: boolean; backRingReturn?: number; bottomRelayLoad?: number; bottomRingHold?: number; bottomLayerRadians?: number; backCornerFrame?: boolean; upperIndexWeb?: number; parkedIndexContact?: number; frontIndexClearance?: number; frontIndexNailLoad?: number; wideFrontNail?: boolean; frontIndexKnuckleLoad?: number; relayWebRelease?: number; frontMiddleHinge?: number; frontDistalHinge?: number; crease?: CreaseRegion; creaseLoad?: number; frontKnuckleCarry?: number; frontThumbSeated?: boolean; backThumbSeat?: number; upperRelayShape?: number; upperRelayUnload?: number; handoffKnuckles?: number; mixedUpperHandoff?: boolean; homeUpperReturn?: number; homeUpperReturnMs?: number };
+const surfaceRegion = { arch: 1, index: 2, middle: 4, ring: 8, middleSlice: 16, upperIndexWeb: 32, ulnar: 64, frontMiddleHinge: 128, relayJoints: 256, firstWeb: 512, bottomRelay: 8192, heldFrontIndex: 32768 } as const;
 const creaseBits = { web: 1024, frontWeb: 16384, index: 2048, ring: 4096 } as const;
 const edgeLimits = {
   web: { min: .65, max: 1.5, passes: 4, strength: 1, useGrip: false },
@@ -91,6 +91,13 @@ export class HalfPalmContactSkin {
   private webFold?: IndexSkinFold;
   private readonly welded: number[] = [];
   private readonly firstWebPatch = { positions: [] as number[], normals: [] as number[] };
+  private frontNailRootFold?: IndexSkinFold;
+  private readonly cornerWeb: { offset: number; neighbors: number[]; weight: number }[] = [];
+  private readonly frontNailRootEdges: SkinEdge[] = [];
+  private readonly indexShaftSkin: { bone: THREE.Object3D; axis: THREE.Vector3; samples: { offset: number; local: THREE.Vector3; weight: number; wideWeight: number }[] }[] = [];
+  private wideIndexFold?: IndexSkinFold;
+  private wideIndexMobility?: Float32Array;
+  private readonly indexPipSurface: { offset: number; weight: number; neighbors: number[] }[] = [];
   private readonly frontWebNeighbors = new Map<number, number[]>();
   private settleFrontIndex?: ReturnType<typeof bindFrontIndexClearance>;
   private readonly outgoingKnuckleEdges: SkinEdge[] = [];
@@ -100,7 +107,7 @@ export class HalfPalmContactSkin {
   private readonly proximalIndexOffsets: number[] = [];
   private readonly indexShaftSamples: { offset: number; weight: number }[] = [];
   private indexShaftRestSpan = 0;
-  private readonly relayShaftLimits: { name: 'index' | 'middle'; rest: number; response: number;
+  private readonly relayShaftLimits: { name: 'index' | 'middle'; fixedKnuckle: boolean; rest: number; response: number;
     samples: { offset: number; weight: number }[]; skin: { offset: number; slide: number }[] }[] = [];
   private readonly shaftSlide: Float32Array;
   private readonly shaftSmoothing: Float32Array;
@@ -127,6 +134,8 @@ export class HalfPalmContactSkin {
   }[] = [];
   private readonly knuckleEdges: Record<StrokeFinger, SkinEdge[]> = { index: [], middle: [], ring: [] };
   private readonly knuckleRings: Record<StrokeFinger, KnuckleRing[]> = { index: [], middle: [], ring: [] };
+  private readonly indexSurface: { offset: number; share: number; distalShare: number; blend: number }[] = [];
+  private readonly indexBlends = new Map<number, { vertex: number; joint: THREE.Bone; matrix: THREE.Matrix4 }>();
   private readonly gripEdges: Record<StrokeFinger, SkinEdge[]> = { index: [], middle: [], ring: [] };
   private readonly sliceFaces: number[][] = [];
   private readonly adjacentFaces: number[][] = [];
@@ -220,7 +229,7 @@ export class HalfPalmContactSkin {
         blendVertices.push(index);
       }
       blendOffsets.push(blend * 12);
-      let weight = 0;
+      let weight = 0, indexTipWeight = 0, indexWeight = 0, indexBone = 0, indexBoneWeight = 0, neighborWeight = 0;
       let forearm = 0, proximal = 0, middleIntermediate = 0, middleTip = 0;
       let finger: FingerName | undefined, strongest = -1, dominant = 0;
       for (let k = 0; k < 4; k++) {
@@ -230,6 +239,14 @@ export class HalfPalmContactSkin {
         if (w > weights.getComponent(index, dominant)) dominant = k;
         if (held.has(bone) && w > strongest) { strongest = w; finger = held.get(bone); }
         if (held.has(bone)) weight += w;
+        if (bone.name.startsWith('index-finger')) {
+          indexWeight += w;
+          if (bone.name.endsWith('-distal')) indexTipWeight += w;
+          if (w > indexBoneWeight) {
+            indexBone = this.influenceBones[index * 4 + k];
+            indexBoneWeight = w;
+          }
+        } else neighborWeight = Math.max(neighborWeight, w);
         if (bone.name === 'index-finger-phalanx-proximal') knuckles.index[index] += w;
         if (bone.name === 'index-finger-phalanx-intermediate') indexIntermediate[index] += w;
         if (bone.name === 'middle-finger-phalanx-intermediate') middleIntermediate += w;
@@ -238,6 +255,14 @@ export class HalfPalmContactSkin {
         if (bone.name === 'ring-finger-phalanx-proximal') knuckles.ring[index] += w;
         if (bone === model.forearm?.bone) forearm += w;
         if (/metacarpal|phalanx-proximal|phalanx-intermediate/.test(bone.name)) proximal += w;
+      }
+      // Fully retain index-owned material; fade into skin shared with neighboring digits.
+      const indexShare = THREE.MathUtils.smoothstep(indexWeight / Math.max(neighborWeight, 1e-6), .05, 1);
+      if (indexShare > 0) {
+        const distalShare = THREE.MathUtils.smoothstep(indexIntermediate[index] + indexTipWeight, 0, .9);
+        this.indexSurface.push({ offset: index * 3, share: indexShare, distalShare, blend });
+        if (!this.indexBlends.has(blend))
+          this.indexBlends.set(blend, { vertex: index, joint: mesh.skeleton.bones[indexBone], matrix: new THREE.Matrix4() });
       }
       if (knuckles.index[index] >= .5) this.proximalIndexOffsets.push(3 * index);
       // Share the PIP bend across axial sections of the proximal and middle
@@ -402,6 +427,15 @@ export class HalfPalmContactSkin {
         const mobility = influence * (1 - THREE.MathUtils.smoothstep(along, .18, .48));
         jointMobility[i] = Math.max(jointMobility[i], mobility);
       }
+    }
+    const finger = model.fingers.index;
+    const pipCenter = mesh.worldToLocal(finger.mid.getWorldPosition(new THREE.Vector3()));
+    const pipRadius = pipCenter.distanceTo(mesh.worldToLocal(finger.root.getWorldPosition(new THREE.Vector3())));
+    for (const i of canonical.values()) {
+      const radius = this.current.fromBufferAttribute(this.position, i).distanceTo(pipCenter) / pipRadius;
+      const weight = (1 - THREE.MathUtils.smoothstep(radius, .52, .86))
+        * THREE.MathUtils.smoothstep(knuckles.index[i] + indexIntermediate[i], .2, .75);
+      if (weight && edges[i].size) this.indexPipSurface.push({ offset: i * 3, neighbors: Array.from(edges[i], j => 3 * j), weight });
     }
     const mobileJoints = new Map<number, number>();
     for (const i of canonical.values()) if (jointMobility[i]) mobileJoints.set(i * 3, jointMobility[i]);
@@ -590,6 +624,7 @@ export class HalfPalmContactSkin {
     }
     for (const offset of this.upperIndexPatch.positions) vertices[offset / 3] |= surfaceRegion.upperIndexWeb;
     for (const offset of this.relayJointPatch.positions) vertices[offset / 3] |= surfaceRegion.relayJoints;
+    for (const { offset } of this.indexSurface) vertices[offset / 3] |= surfaceRegion.heldFrontIndex;
     model.surfacePatch = { vertices, active: 0 };
     const offsets = [0], coords: number[] = [], weightsForPass: number[] = [], means: number[] = [];
     const neighbors: number[] = [];
@@ -743,6 +778,8 @@ export class HalfPalmContactSkin {
     this.captureRelayKnuckle(point);
     this.relayJointFold?.capture(point);
     this.captureRelayShafts(point);
+    this.captureIndexShaftSkin(point);
+    this.captureFrontNailRoot(point);
     this.indexFold?.capture(point);
     this.relayFold?.capture(point);
     const index = this.model.fingers.index;
@@ -934,10 +971,71 @@ export class HalfPalmContactSkin {
     }
   }
 
+  /** Bind-to-phalanx transforms for the held patch. Vertices in the web can
+   * share weights with the thumb or middle finger even when the index is still. */
+  private updateIndexBlends(inverse: boolean) {
+    const mesh = this.mesh!;
+    this.model.group.updateWorldMatrix(true, true);
+    const jointInverse = this.meshInverse;
+    for (const [i, bone] of mesh.skeleton.bones.entries()) {
+      this.boneMatrices[i].multiplyMatrices(bone.matrixWorld, mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix);
+    }
+    for (const { vertex, joint, matrix } of this.indexBlends.values()) {
+      const e = matrix.elements;
+      e.fill(0);
+      for (let k = vertex * 4; k < vertex * 4 + 4; k++) {
+        const w = this.influenceWeights[k];
+        if (!w) continue;
+        const m = this.boneMatrices[this.influenceBones[k]].elements;
+        for (let j = 0; j < 16; j++) e[j] += w * m[j];
+      }
+      matrix.premultiply(jointInverse.copy(joint.matrixWorld).invert());
+      if (inverse) matrix.invert();
+    }
+  }
+
+  /** Remember the displayed shape in the index joints' frames. The wrist and
+   * any accepted clearance motion still carry it; adjacent fingers may move. */
+  captureHeldIndexSurface(freeWeb = false) {
+    const positions = this.position, normals = this.normal;
+    if (!positions || !normals || !this.indexSurface.length) return;
+    const shape = new Float32Array(this.indexSurface.length * 6);
+    const v = new THREE.Vector3();
+    this.updateIndexBlends(false);
+    this.indexSurface.forEach(({ offset, blend }, i) => {
+      const matrix = this.indexBlends.get(blend)!.matrix;
+      v.fromArray(positions.array, offset).applyMatrix4(matrix).toArray(shape, 6 * i);
+      v.fromArray(normals.array, offset).transformDirection(matrix).toArray(shape, 6 * i + 3);
+    });
+    return (weight: number) => {
+      if (weight <= 0) return;
+      if (this.restored) {
+        this.savedPosition!.set(positions.array);
+        this.savedNormal!.set(normals.array);
+        this.restored = false;
+      }
+      this.model.surfacePatch!.active |= surfaceRegion.heldFrontIndex;
+      this.updateIndexBlends(true);
+      const base = this.current;
+      this.indexSurface.forEach(({ offset, share, distalShare, blend }, i) => {
+        // A parked down-grip index can be carried through a wrist turn while
+        // the middle crosses the palm. Let their shared web follow both joints.
+        const held = weight * share * (freeWeb ? distalShare : 1);
+        if (!held) return;
+        const matrix = this.indexBlends.get(blend)!.matrix;
+        v.fromArray(shape, 6 * i).applyMatrix4(matrix);
+        base.fromArray(positions.array, offset).lerp(v, held).toArray(positions.array, offset);
+        v.fromArray(shape, 6 * i + 3).transformDirection(matrix);
+        base.fromArray(normals.array, offset).lerp(v, held).normalize().toArray(normals.array, offset);
+      });
+      positions.needsUpdate = normals.needsUpdate = true;
+    };
+  }
+
   /** Restore before evaluating any new pose, including a return to home. This
    * keeps MANO's coefficient cache independent of this render-only layer. */
-  restore(): void {
-    this.active = false;
+  restore(preserveCapture = false): void {
+    if (!preserveCapture) this.active = false;
     if (this.model.surfacePatch) this.model.surfacePatch.active = 0;
     if (this.restored || !this.position || !this.normal) return;
     this.position.array.set(this.savedPosition!);
@@ -1002,8 +1100,10 @@ export class HalfPalmContactSkin {
     const webRelease = stroke?.relayWebRelease ?? 0;
     const crease = stroke?.crease && this.strokeCreases[stroke.crease];
     const creaseLoad = crease ? stroke?.creaseLoad ?? 0 : 0;
+    const frontNail = stroke?.frontIndexNailLoad ?? 0;
+    const corner = this.frontNailRootFold ? stroke?.upperCornerSeat ?? 0 : 0;
     const hasStroke = stroke && (stroke.index || stroke.middle || stroke.ring || stroke.bottomRelayLoad);
-    if ((!this.active && !hasStroke && !creaseLoad && !webRelease && !frontHinge && frontIndex === 0 && frontMiddle === 0 && !arch) || !this.mesh || !this.position || !this.normal) return;
+    if ((!this.active && !hasStroke && !frontNail && !creaseLoad && !webRelease && !frontHinge && frontIndex === 0 && frontMiddle === 0 && !arch) || !this.mesh || !this.position || !this.normal) return;
     const mesh = this.mesh;
     this.model.group.updateMatrixWorld(true);
     this.savedPosition!.set(this.position.array);
@@ -1061,7 +1161,10 @@ export class HalfPalmContactSkin {
       const frontPress = frontBlend !== undefined;
       if (indexRoll && frontIndex) this.rollIndexSkin(posedPositions, indexRoll * frontIndex);
       if (frontPress && frontBlend < 1) buffers.scratch.set(posedPositions);
-      if (frontIndex) this.relaxEdges(posedPositions, this.knuckleEdges.index, frontIndex, frontPress ? 'press' : 'web');
+      // At U8 the MCP and PIP share the bend. Let their coupled correction
+      // below take over without first compressing the knuckle in isolation.
+      const freeIndex = frontIndex * (1 - corner);
+      if (freeIndex) this.relaxEdges(posedPositions, this.knuckleEdges.index, freeIndex, frontPress ? 'press' : 'web');
       if (frontMiddle) this.relaxEdges(posedPositions, this.knuckleEdges.middle, frontMiddle, frontPress ? 'press' : 'web');
       if (frontPress && frontBlend < 1) {
         for (let k = 0; k < posedPositions.length; k++)
@@ -1178,7 +1281,7 @@ export class HalfPalmContactSkin {
       const pivot = mesh.worldToLocal(this.model.fingers.index.mid.getWorldPosition(this.relayWebPivot));
       for (let pass = 0; pass < 14; pass++) {
         this.limitWebReach(posedPositions, pivot, 1.035, relayShape);
-        this.limitRelayShafts(posedPositions, relayShape);
+        this.limitShaftSpan(posedPositions, relayShape);
         this.limitStretch(posedPositions, this.relayJointEdges, 1.13, relayShape, false, true);
         this.relayJointFold?.apply(posedPositions, relayShape, 'proximal', 2);
         for (let sweep = 0; sweep < 3; sweep++) {
@@ -1202,7 +1305,7 @@ export class HalfPalmContactSkin {
           this.limitStretch(posedPositions, this.upperIndexKnuckle, 1.20, relayShape, false, true);
       }
       this.middleKnuckleFold?.apply(posedPositions, relayShape * .7, 'proximal', 1, .08, creaseRange);
-      this.limitRelayShafts(posedPositions, relayShape);
+      this.limitShaftSpan(posedPositions, relayShape);
       if (handoff) {
         // Both fingers still carry load. Distribute the crease correction
         // across the web, then take up tensile strain without moving the pad.
@@ -1335,6 +1438,40 @@ export class HalfPalmContactSkin {
       if (frontIndexLoad) this.restoreKnuckleCurvature(posedPositions, 'index', frontIndexLoad, false, this.knuckleRings.index, 10);
       this.restoreKnuckleCurvature(posedPositions, 'middle', clearance, false, this.knuckleRings.middle, 6);
     }
+    if (frontNail) {
+      this.model.surfacePatch!.active |= surfaceRegion.upperIndexWeb | surfaceRegion.index;
+      const pivot = mesh.worldToLocal(this.model.fingers.index.mid.getWorldPosition(this.relayWebPivot));
+      // Carry the flesh over the moving MCP, then distribute the pull from
+      // the web over its neighbours before limiting the proximal span.
+      this.settleFrontIndex?.apply(posedPositions, frontNail * .65);
+      for (let pass = 0; pass < 12; pass++) {
+        this.limitWebReach(posedPositions, pivot, 1.19, frontNail);
+        this.limitStretch(posedPositions, this.upperIndexEdges, 1.16, frontNail, false, true);
+        this.limitStretch(posedPositions, this.upperIndexKnuckle, 1.12, frontNail, false, true);
+      }
+      this.indexFold?.apply(posedPositions, frontNail, 'knuckle', 3);
+      this.relaxEdges(posedPositions, this.upperIndexKnuckle, frontNail, 'press');
+      // Spread the web's displacement into the proximal surface before
+      // restoring its axial span. Keep the contact end of the finger pinned.
+      for (let pass = 0; pass < 4; pass++) {
+        this.limitWebReach(posedPositions, pivot, 1.20, frontNail * .55);
+        this.relaxEdges(posedPositions, this.upperIndexKnuckle, frontNail, 'grip');
+      }
+      // Smooth short ridges across the proximal web. Offsets at either end
+      // of the shaft taper to zero, so the sticker contact stays seated.
+      for (let pass = 0; pass < 3; pass++) {
+        buffers.scratch.set(posedPositions);
+        for (const { offset, web, palmar } of this.upperIndexShaft) {
+          const ring = this.frontWebNeighbors.get(offset);
+          const weight = frontNail * Math.max(web, palmar) * .48;
+          if (!ring?.length || !weight) continue;
+          const center = this.skinPosition.set(0, 0, 0);
+          for (const j of ring) center.add(this.current.fromArray(buffers.scratch, j));
+          center.divideScalar(ring.length);
+          this.current.fromArray(buffers.scratch, offset).lerp(center, weight).toArray(posedPositions, offset);
+        }
+      }
+    }
     const sliceWeight = stroke?.middleSlice ? stroke.ring : 0;
     if (sliceWeight && this.sliceOriginal) {
       this.sliceOriginal.set(posedPositions);
@@ -1346,16 +1483,151 @@ export class HalfPalmContactSkin {
     if (ulnar) this.model.surfacePatch!.active |= surfaceRegion.ulnar;
     if (stroke?.backRingReturn) this.restoreBackRingGrip(posedPositions, stroke.backRingReturn);
     if (crease && creaseLoad && stroke?.crease) {
-      crease.apply(posedPositions, creaseLoad, stroke.frontKnuckleCarry, .5 * frontIndexLoad);
+      crease.apply(posedPositions, creaseLoad, stroke.frontKnuckleCarry, .5 * frontIndexLoad, stroke.frontThumbSeated, stroke.backThumbSeat);
       this.model.surfacePatch!.active |= creaseBits[stroke.crease];
+    }
+    if (frontNail) {
+      // Let the web and the base of the index share the displacement left by
+      // the saddle correction. Fade the correction before the working pad.
+      const pivot = mesh.worldToLocal(this.model.fingers.index.mid.getWorldPosition(this.relayWebPivot));
+      for (let pass = 0; pass < 18; pass++) {
+        for (const marker of this.upperIndexShaft) {
+          const radial = this.current.fromArray(posedPositions, marker.offset).sub(pivot);
+          const reach = radial.length(), limit = 1.28 * marker.reach;
+          if (reach > limit) radial.multiplyScalar(THREE.MathUtils.lerp(1, limit / reach, frontNail * marker.web))
+            .add(pivot).toArray(posedPositions, marker.offset);
+        }
+        this.limitStretch(posedPositions, this.upperIndexEdges, 1.45, frontNail, false, true);
+        this.limitStretch(posedPositions, this.upperIndexKnuckle, 1.22, frontNail, false, true);
+      }
+      // Restore the MCP contour as it takes the push and again as the web closes.
+      const curvature = .10 + .34 * (stroke?.frontIndexKnuckleLoad ?? 0);
+      this.restoreKnuckleCurvature(posedPositions, 'index', curvature * frontNail, false, this.knuckleRings.index, 2);
+      this.limitShaftSpan(posedPositions, frontNail, 'index', .96);
+      // Limit the pull at the MCP and reopen the adjoining web triangles together.
+      for (let pass = 0; pass < 2; pass++) {
+        this.limitStretch(posedPositions, this.knuckleEdges.index, 1.78, frontNail, false, true);
+        crease?.fold.preserveKnuckleArea(posedPositions, frontNail);
+        crease?.fold.apply(posedPositions, frontNail, 'proximal', 4, .10);
+      }
+      for (const { bone, samples } of this.indexShaftSkin) {
+        const toMesh = this.meshInverse.copy(mesh.matrixWorld).invert().multiply(bone.matrixWorld);
+        for (const { offset, local, weight, wideWeight } of samples) {
+          const target = this.skinPosition.copy(local).applyMatrix4(toMesh);
+          this.current.fromArray(posedPositions, offset).lerp(target, (stroke?.wideFrontNail ? wideWeight : weight) * frontNail).toArray(posedPositions, offset);
+        }
+      }
+      crease?.settleWideNailWeb?.(posedPositions, frontNail, () => {
+        this.limitWebReach(posedPositions, pivot, 1.32, frontNail);
+        this.limitStretch(posedPositions, this.knuckleEdges.index, 1.78, frontNail, false, true);
+      });
+      this.model.surfacePatch!.active |= surfaceRegion.relayJoints;
+      // Redistribute the compressed side of the PIP before limiting adjacent face angles.
+      for (let pass = 0; pass < 4; pass++) {
+        buffers.scratch.set(posedPositions);
+        for (const { offset, neighbors, weight } of this.indexPipSurface) {
+          const mobility = stroke?.wideFrontNail ? (this.wideIndexMobility?.[offset / 3] ?? 0) : 1;
+          if (!mobility) continue;
+          const center = this.skinPosition.set(0, 0, 0);
+          for (const j of neighbors) center.add(this.current.fromArray(buffers.scratch, j));
+          center.divideScalar(neighbors.length);
+          this.current.fromArray(buffers.scratch, offset).lerp(center, weight * mobility * frontNail * .5).toArray(posedPositions, offset);
+        }
+      }
+      // Web and crease settling can narrow a section after its shaft has been
+      // seated. Restore radial thickness without changing its axial span.
+      for (const { bone, axis, samples } of this.indexShaftSkin) {
+        const toMesh = this.meshInverse.copy(mesh.matrixWorld).invert().multiply(bone.matrixWorld);
+        const axisInMesh = this.shaftAxis.copy(axis).transformDirection(toMesh);
+        const center = this.shaftBase.setFromMatrixPosition(toMesh);
+        for (const { offset, local, weight, wideWeight } of samples) {
+          const p = this.current.fromArray(posedPositions, offset);
+          const radial = this.shaftHinge.subVectors(p, center);
+          radial.addScaledVector(axisInMesh, -radial.dot(axisInMesh));
+          const rest = this.skinPosition.copy(local).applyMatrix4(toMesh).sub(center);
+          rest.addScaledVector(axisInMesh, -rest.dot(axisInMesh));
+          const scale = Math.min(1.6, rest.length() / Math.max(radial.length(), 1e-8));
+          if (scale > 1) p.addScaledVector(radial, (scale - 1) * (stroke?.wideFrontNail ? wideWeight : weight) * frontNail).toArray(posedPositions, offset);
+        }
+      }
+      if (stroke?.wideFrontNail) {
+        // The wide brace fixes the web. Settle only the index shaft and PIP
+        // so their volume correction cannot pull the resting thumb along.
+        this.wideIndexFold?.apply(posedPositions, frontNail, 'proximal', 16, .12);
+        // Correct the web-side MCP without moving the loaded end of the finger.
+        // Blend the solved positions back across the knuckle to avoid a seam
+        // where mobile web triangles meet the shaft.
+        if (this.frontNailRootFold) {
+          buffers.scratch.set(posedPositions);
+          this.frontNailRootFold.preserveKnuckleArea(buffers.scratch, frontNail);
+          this.frontNailRootFold.apply(buffers.scratch, frontNail, 'proximal', 4, .12);
+          for (const { offset, weight } of this.cornerWeb) {
+            this.current.fromArray(posedPositions, offset)
+              .lerp(this.skinPosition.fromArray(buffers.scratch, offset), weight * .24)
+              .toArray(posedPositions, offset);
+          }
+        }
+        this.indexFold?.apply(posedPositions, frontNail * .60, 'knuckle', 3, .10);
+        crease?.fold.apply(posedPositions, frontNail, 'proximal', 3, .08, .09, THREE.MathUtils.degToRad(17));
+        this.webFold?.preserveKnuckleArea(posedPositions, .18 * frontNail);
+        this.webFold?.apply(posedPositions, .33 * frontNail, 'proximal', 3, .10);
+      } else {
+        this.relayJointFold?.apply(posedPositions, frontNail, 'proximal', 16, .12);
+        for (let pass = 0; pass < 4; pass++) {
+          this.limitShaftSpan(posedPositions, frontNail, 'index');
+          this.limitWebReach(posedPositions, pivot, 1.35, frontNail);
+          this.limitStretch(posedPositions, this.frontNailRootEdges, 1.7, frontNail, false, false);
+          this.frontNailRootFold?.preserveKnuckleArea(posedPositions, frontNail);
+          this.frontNailRootFold?.apply(posedPositions, frontNail, 'proximal', 4, .12);
+        }
+        this.limitWebReach(posedPositions, pivot, 1.38, frontNail);
+      }
+    }
+    const homeFront = stroke?.homeFrontKnuckle ?? 0;
+    if (homeFront) {
+      // Work only on the index side of the web. The pad, nail and supporting
+      // middle finger keep their independently posed surfaces.
+      this.model.surfacePatch!.active |= surfaceRegion.upperIndexWeb | surfaceRegion.index;
+      for (let pass = 0; pass < 6; pass++) {
+        this.limitStretch(posedPositions, this.upperIndexKnuckle, 1.14, homeFront, false, true);
+        this.indexFold?.preserveKnuckleArea(posedPositions, homeFront);
+        this.indexFold?.apply(posedPositions, homeFront, 'knuckle', 3, Infinity, .09,
+          THREE.MathUtils.degToRad(6) * (stroke?.frontApproach ?? 0));
+      }
     }
     const bottomLoad = stroke?.bottomRelayLoad ?? 0;
     if (bottomLoad && this.bottomRelay) {
       this.bottomRelay.apply(posedPositions, bottomLoad, stroke?.bottomRingHold ?? 0, stroke?.bottomLayerRadians, stroke?.backCornerFrame);
       this.model.surfacePatch!.active |= surfaceRegion.bottomRelay;
     }
+    if (corner && this.frontNailRootFold) {
+      if (corner < 1) buffers.scratch.set(posedPositions);
+      // Preserve the material distance along the proximal phalanx as the web
+      // opens. Couple the length correction to the adjacent skin folds.
+      const approach = stroke?.upperCornerApproach ?? 0;
+      const moving = 4 * approach * (1 - approach);
+      for (let pass = 0; pass < 30; pass++) {
+        // Shape the seated web, then let the last two passes redistribute skin
+        // tension across the palm and phalanx with their length limits active.
+        if (pass === 28) this.settleUpperCornerWeb(posedPositions);
+        this.limitShaftSpan(posedPositions, 1, 'index');
+        this.limitStretch(posedPositions, this.frontNailRootEdges, 1.74, 1);
+        this.frontNailRootFold.preserveKnuckleArea(posedPositions, 1);
+        this.frontNailRootFold.apply(posedPositions, 1, 'proximal', 6, .11, .09, .105);
+      }
+      if (moving) for (let pass = 0; pass < 6; pass++)
+        this.limitStretch(posedPositions, this.knuckleEdges.index, 1.8, moving, false, true);
+      if (corner < 1) for (let i = 0; i < posedPositions.length; i++)
+        posedPositions[i] = THREE.MathUtils.lerp(buffers.scratch[i], posedPositions[i], corner);
+      // The approach blend also contains native MANO skin. Limit its final span.
+      this.limitShaftSpan(posedPositions, stroke?.upperCornerSpan ?? corner, 'index');
+      this.model.surfacePatch!.active |= surfaceRegion.relayJoints;
+    }
+    const frontSpanAdjusted = stroke?.frontIndexSpan && this.limitShaftSpan(posedPositions, 1, 'index', -Infinity, true);
+    if (frontSpanAdjusted) this.model.surfacePatch!.active |= surfaceRegion.upperIndexWeb;
     this.closeWebSeams(posedPositions);
     this.updateNormals!();
+    if (corner) this.smoothUpperCornerNormals(buffers.posedNormals, buffers.scratch, corner);
     kernels!.encode();
     if (this.active) {
       this.position.array.set(buffers.positions);
@@ -1373,17 +1645,18 @@ export class HalfPalmContactSkin {
         for (const i of this.archPatch.normals) for (let k = i; k < i + 3; k++)
           this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], arch);
       }
-      if (relayShape || clearance) {
+      const jointWeight = Math.max(relayShape ?? 0, clearance, frontNail, corner);
+      if (jointWeight) {
         for (const i of this.relayJointPatch.positions)
           for (let k = i; k < i + 3; k++) this.position.array[k] = buffers.positions[k];
         for (const i of this.relayJointPatch.normals) for (let k = i; k < i + 3; k++)
-          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], Math.max(relayShape ?? 0, clearance));
+          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], jointWeight);
       }
-      if (relayShape || upperWeb) {
+      if (relayShape || upperWeb || frontNail || frontSpanAdjusted) {
         for (const i of this.upperIndexPatch.positions)
           for (let k = i; k < i + 3; k++) this.position.array[k] = buffers.positions[k];
         for (const i of this.upperIndexPatch.normals) for (let k = i; k < i + 3; k++)
-          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], Math.max(relayShape ?? 0, upperWeb));
+          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], frontSpanAdjusted ? 1 : Math.max(relayShape ?? 0, upperWeb, frontNail));
       }
       if (webRelease && !clearance) {
         for (const i of this.firstWebPatch.positions)
@@ -1416,12 +1689,19 @@ export class HalfPalmContactSkin {
       // normals on all supporting fingers. Only normals need a one-ring halo.
       for (const name of strokeFingers) {
         const press = name === 'index' ? frontIndex : name === 'middle' ? frontMiddle : 0;
-        const weight = Math.max(press, stroke?.[name] ?? 0);
+        const weight = Math.max(press, stroke?.[name] ?? 0, name === 'index' ? frontNail : 0);
         if (!weight) continue;
         const patch = this.knucklePatch[name];
-        for (const i of patch.positions) for (let k = i; k < i + 3; k++) this.position.array[k] = buffers.positions[k];
+        // The free ring finger only pre-shapes. Fade the knuckle correction
+        // with its reach while preserving the palm side of the web.
+        const contact = name === 'ring' && stroke?.preparingRing ? .4 * stroke.preparingRing
+          : name === 'index' ? stroke?.parkedIndexContact ?? 1 : 1;
+        for (const i of patch.positions) for (let k = i; k < i + 3; k++) {
+          this.position.array[k] = contact === 1 ? buffers.positions[k]
+            : THREE.MathUtils.lerp(this.savedPosition![k], buffers.positions[k], contact);
+        }
         for (const i of patch.normals) for (let k = i; k < i + 3; k++) {
-          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], weight);
+          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], weight * contact);
         }
       }
     }
@@ -1662,6 +1942,151 @@ export class HalfPalmContactSkin {
     this.knuckleEdgesByGripLength = this.unloadedKnuckleEdges.slice().sort((a, b) => b.gripRest! - a.gripRest!);
   }
 
+  // The skin on the thumb side of the MCP compresses into the web when the
+  // index seats on U8. Restore a rounded cross-section around the base of the
+  // phalanx. The correction is transverse, so it cannot lengthen the shaft.
+  private settleUpperCornerWeb(positions: Float32Array): void {
+    const mesh = this.mesh!, { index, middle } = this.model.fingers;
+    const root = mesh.worldToLocal(index.root.getWorldPosition(this.shaftBase));
+    const hinge = mesh.worldToLocal(index.mid.getWorldPosition(this.shaftHinge));
+    const length = root.distanceTo(hinge);
+    const axis = this.shaftAxis.subVectors(hinge, root).normalize();
+    const outward = mesh.worldToLocal(middle.root.getWorldPosition(this.skinPosition));
+    outward.subVectors(root, outward);
+    outward.addScaledVector(axis, -outward.dot(axis)).normalize();
+    // Center the correction on the phalanx side of the web. The free rim
+    // tapers to zero as the index rolls onto the corner sticker.
+    const center = hinge.copy(root).addScaledVector(axis, .14 * length).addScaledVector(outward, .11 * length);
+    for (const { offset, weight } of this.cornerWeb) {
+      const p = this.current.fromArray(positions, offset);
+      const radius = p.distanceTo(center) / length;
+      const influence = 1 - THREE.MathUtils.smootherstep(radius, .04, .28);
+      p.addScaledVector(outward, .085 * length * weight * influence).toArray(positions, offset);
+    }
+  }
+
+  // The inside of the MCP spans both finger- and wrist-weighted triangles.
+  // Average their posed surface normals before encoding back into each bone frame.
+  private smoothUpperCornerNormals(normals: Float32Array, scratch: Float32Array, load: number): void {
+    for (let pass = 0; pass < 40; pass++) {
+      for (const { offset, neighbors, weight } of this.cornerWeb) {
+        const mean = this.current.set(0, 0, 0);
+        for (const n of neighbors) {
+          mean.x += normals[n];
+          mean.y += normals[n + 1];
+          mean.z += normals[n + 2];
+        }
+        this.skinPosition.fromArray(normals, offset)
+          .lerp(mean.normalize(), .72 * weight * load).normalize().toArray(scratch, offset);
+      }
+      for (const { offset } of this.cornerWeb)
+        this.current.fromArray(scratch, offset).toArray(normals, offset);
+    }
+    this.closeWebSeams(normals);
+  }
+
+  // Use the starting grip as the reference for the skin shared by the MCP and web.
+  private captureFrontNailRoot(point: (offset: number) => THREE.Vector3): void {
+    const mesh = this.mesh!, index = this.model.fingers.index;
+    const root = mesh.worldToLocal(index.root.getWorldPosition(new THREE.Vector3()));
+    const pip = mesh.worldToLocal(index.mid.getWorldPosition(new THREE.Vector3()));
+    const length = root.distanceTo(pip), mobility = new Map<number, number>();
+    const mask = new Float32Array(this.welded.length);
+    const web = new Set(this.strokeCreases.web?.positions);
+    for (const offset of [...this.relayJointPatch.positions, ...web]) {
+      const i = offset / 3;
+      if (this.welded[i] !== i) continue;
+      let influence = 0, held = 0;
+      for (let k = i * 4; k < i * 4 + 4; k++) {
+        const name = mesh.skeleton.bones[this.influenceBones[k]].name;
+        if (name.startsWith('index-')) influence += this.influenceWeights[k];
+        if (name.startsWith('middle-') || name.startsWith('thumb-')) held += this.influenceWeights[k];
+      }
+      const distance = Math.min(point(offset).distanceTo(root), point(offset).distanceTo(pip)) / length;
+      const weight = (1 - THREE.MathUtils.smoothstep(distance, .65, 1.04))
+        * (1 - THREE.MathUtils.smoothstep(held, .12, .65))
+        * (web.has(offset) ? 1 : THREE.MathUtils.smoothstep(influence, .06, .55));
+      if (weight > 0) mobility.set(offset, weight);
+    }
+    this.cornerWeb.length = 0;
+    for (const [offset, neighbors] of this.frontWebNeighbors) {
+      const distance = point(offset).distanceTo(root) / length;
+      if (distance >= 1.05 || !neighbors.length) continue;
+      let held = 0;
+      const first = 4 * (offset / 3);
+      for (let k = first; k < first + 4; k++) {
+        const name = mesh.skeleton.bones[this.influenceBones[k]].name;
+        if (name.includes('finger') && !name.startsWith('index-')) held += this.influenceWeights[k];
+      }
+      const weight = (1 - THREE.MathUtils.smootherstep(distance, .45, 1.05))
+        * (1 - THREE.MathUtils.smootherstep(held, .02, .45));
+      if (weight) this.cornerWeb.push({ offset, neighbors, weight });
+    }
+    this.frontNailRootEdges.length = 0;
+    const faces = mesh.geometry.index!;
+    const seen = new Set<number>();
+    for (let i = 0; i < faces.count; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        const u = this.welded[faces.getX(i + k)];
+        const v = this.welded[faces.getX(i + (k + 1) % 3)];
+        const a = 3 * u, b = 3 * v;
+        const wa = mobility.get(a) ?? 0, wb = mobility.get(b) ?? 0;
+        if (wa + wb === 0) continue;
+        const id = Math.min(u, v) * mask.length + Math.max(u, v);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        mask[u] = mask[v] = 1;
+        this.frontNailRootEdges.push({ a, b, rest: point(a).distanceTo(point(b)), share: wa / (wa + wb) });
+      }
+    }
+    this.frontNailRootFold = new IndexSkinFold(faces, this.welded, mask, mask, mobility);
+    this.frontNailRootFold.capture(point, THREE.MathUtils.degToRad(14));
+    this.frontNailRootFold.captureGripArea(faces, this.welded, mobility, point, .52);
+  }
+
+  // Capture the uncompressed cross sections in each phalanx's grip frame.
+  // Taper the correction across the joints, leaving the working pad free.
+  private captureIndexShaftSkin(point: (offset: number) => THREE.Vector3): void {
+    this.indexShaftSkin.length = 0;
+    const mesh = this.mesh!, finger = this.model.fingers.index;
+    const gripRoot = mesh.worldToLocal(finger.root.getWorldPosition(new THREE.Vector3()));
+    const proximalAxis = mesh.worldToLocal(finger.mid.getWorldPosition(new THREE.Vector3())).sub(gripRoot);
+    proximalAxis.divideScalar(proximalAxis.lengthSq());
+    const wideMask = new Float32Array(this.welded.length);
+    this.wideIndexMobility = wideMask;
+    const wideMobility = new Map<number, number>();
+    for (const [bone, next] of [[finger.root, finger.mid], [finger.mid, finger.tip]]) {
+      const toBone = this.meshInverse.copy(bone.matrixWorld).invert().multiply(mesh.matrixWorld);
+      const axis = next.position.clone().divideScalar(next.position.lengthSq());
+      const samples = [];
+      for (const offset of this.relayJointPatch.positions) {
+        const i = offset / 3;
+        if (this.welded[i] !== i) continue;
+        let ownership = 0;
+        for (let k = i * 4; k < i * 4 + 4; k++) {
+          const joint = mesh.skeleton.bones[this.influenceBones[k]];
+          if (joint.name.startsWith('index-finger-')) ownership += this.influenceWeights[k];
+        }
+        const local = point(offset).clone().applyMatrix4(toBone);
+        const along = local.dot(axis);
+        const weight = THREE.MathUtils.smoothstep(ownership, .10, .72)
+          * THREE.MathUtils.smoothstep(along, -.24, .24) * (1 - THREE.MathUtils.smoothstep(along, .78, 1.23));
+        if (weight) {
+          const fromRoot = this.current.copy(point(offset)).sub(gripRoot).dot(proximalAxis);
+          const wideWeight = weight * THREE.MathUtils.smoothstep(fromRoot, .23, .58);
+          samples.push({ offset, local, weight, wideWeight });
+          if (wideWeight) {
+            wideMask[i] = Math.max(wideMask[i], wideWeight);
+            wideMobility.set(offset, wideMask[i]);
+          }
+        }
+      }
+      this.indexShaftSkin.push({ bone, axis: axis.normalize(), samples });
+    }
+    this.wideIndexFold = new IndexSkinFold(mesh.geometry.index!, this.welded, wideMask, wideMask, wideMobility);
+    this.wideIndexFold.capture(point, THREE.MathUtils.degToRad(16));
+  }
+
   // Follow the same two material rings on each proximal phalanx. Only correct
   // longitudinal extension; preserve the cross section, the pad and the nail.
   private captureRelayShafts(point: (offset: number) => THREE.Vector3): void {
@@ -1677,6 +2102,7 @@ export class HalfPalmContactSkin {
       const patch = new Set(this.knucklePatch[name].positions);
       if (name === 'index') for (const offset of this.upperIndexPatch.positions) patch.add(offset);
       const slides = new Map<number, number>();
+      const fixedKnuckleSlides = new Map<number, number>();
       for (let i = 0; i < this.position!.count; i++) {
         let ownership = 0, dominant = 0;
         for (let j = 0; j < 4; j++) {
@@ -1693,16 +2119,20 @@ export class HalfPalmContactSkin {
           if (u > .62 && u < .92) bands[1].push(offset);
         }
         const taper = THREE.MathUtils.smoothstep(u, -.35, .08) * (1 - THREE.MathUtils.smoothstep(u, .92, 1.32));
-        if (patch.has(offset) && taper) slides.set(offset,
-          (name === 'middle' ? THREE.MathUtils.smoothstep(u, .38, .75) : u - .5)
-          * taper * THREE.MathUtils.smoothstep(ownership, .12, .72));
+        if (!patch.has(offset) || !taper) continue;
+        const mobility = taper * THREE.MathUtils.smoothstep(ownership, .12, .72);
+        slides.set(offset, (name === 'middle' ? THREE.MathUtils.smoothstep(u, .38, .75) : u - .5) * mobility);
+        // For a single front flick, leave the seated MCP and web in place.
+        if (name === 'index' && u > .5) fixedKnuckleSlides.set(offset, THREE.MathUtils.smoothstep(u, .5, .85) * mobility);
       }
       if (!bands[0].length || !bands[1].length) continue;
       const samples = bands.flatMap((offsets, i) => offsets.map(offset => ({ offset, weight: (2 * i - 1) / offsets.length })));
       const rest = samples.reduce((sum, s) => sum + s.weight * point(s.offset).dot(axis), 0);
-      const response = samples.reduce((sum, s) => sum + s.weight * (slides.get(s.offset) ?? 0), 0);
-      if (response > 0) this.relayShaftLimits.push({ name, samples, rest, response,
-        skin: Array.from(slides, ([offset, slide]) => ({ offset, slide })) });
+      for (const profile of [slides, fixedKnuckleSlides]) {
+        const response = samples.reduce((sum, s) => sum + s.weight * (profile.get(s.offset) ?? 0), 0);
+        if (response > 0) this.relayShaftLimits.push({ name, samples, rest, response, fixedKnuckle: profile === fixedKnuckleSlides,
+          skin: Array.from(profile, ([offset, slide]) => ({ offset, slide })) });
+      }
     }
   }
 
@@ -1715,19 +2145,26 @@ export class HalfPalmContactSkin {
     }
   }
 
-  private limitRelayShafts(positions: Float32Array, weight: number): void {
+  private limitShaftSpan(positions: Float32Array, weight: number, finger?: 'index' | 'middle', minimumRatio = -Infinity, fixedKnuckle = false): boolean {
+    let adjusted = false;
     this.closeWebSeams(positions);
-    for (const { name, samples, rest, response, skin } of this.relayShaftLimits) {
+    for (const limit of this.relayShaftLimits) {
+      const { name, samples, rest, response, skin } = limit;
+      if (fixedKnuckle !== limit.fixedKnuckle || finger && name !== finger) continue;
       const { root, mid } = this.model.fingers[name];
       this.meshInverse.copy(this.mesh!.matrixWorld).invert().multiply(root.matrixWorld);
       const axis = this.shaftAxis.copy(mid.position).transformDirection(this.meshInverse);
       let span = 0;
       for (const sample of samples) span += this.current.fromArray(positions, sample.offset).dot(axis) * sample.weight;
-      if (span <= rest) continue;
-      const correction = (span - rest) * weight / response;
+      // A single index clearing the front corner can also bunch up on return.
+      const target = THREE.MathUtils.clamp(span, minimumRatio * rest, rest);
+      if (span === target) continue;
+      adjusted = true;
+      const correction = (span - target) * weight / response;
       for (const { offset, slide } of skin)
         this.current.fromArray(positions, offset).addScaledVector(axis, -correction * slide).toArray(positions, offset);
     }
+    return adjusted;
   }
 
   private settleUpperRelay(positions: Float32Array, weight: number): void {

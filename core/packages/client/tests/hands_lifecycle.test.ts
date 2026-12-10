@@ -163,6 +163,30 @@ describe('hand playback and loading lifecycle', () => {
     expect(frame.grips).toEqual({R: 'home', L: 'home'});
     expect(frame.models.L.group.quaternion.clone().normalize().angleTo(homeLeft().quat.clone().normalize())).toBeLessThan(1e-6);
   });
+  it.each([['x', -1, 1, 'down'], ['y', 1, 1, 'up'], ['z', -1, 2, 'halfDown']] as const)(
+    'lands a whole %s turn directly in its written grips', async (axis, dir, quarters, grip) => {
+      const { rig, cube } = createRig();
+      await ready(rig);
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(f => { frame = f; });
+      rig.stageFollowing({ axis, dir, quarters, layers: [0, 1, 2],
+        landingGrips: [{ side: 'R', grip }, { side: 'L', grip: 'home' }] });
+      const groups = cube.table.groups[axis];
+      for (let degree = 1; degree <= 90 * quarters; degree++) {
+        for (const group of groups) group.angle = dir * degree * Math.PI / 180;
+        rig.tick(4);
+      }
+      const wrist = frame.models.R.group.quaternion.clone().normalize();
+      for (const group of groups) group.angle = 0;
+      for (let i = 0; i < 220; i++) {
+        rig.tick(16);
+        if (axis === 'x') expect(frame.models.R.group.quaternion.clone().normalize().angleTo(wrist)).toBeLessThan(.001);
+        if (!rig.isRegripping) break;
+      }
+      expect(rig.isRegripping).toBe(false);
+      expect(frame.grips).toEqual({ R: grip, L: 'home' });
+    });
+
   it.runIf(haveManoHands)('alternates support at each quarter of a whole y2 return and bounds the wrist travel', async () => {
     await useManoHands();
     const { rig } = createRig(), cube = new Cube(3);
@@ -640,7 +664,11 @@ describe('hand playback and loading lifecycle', () => {
     expect(rig.prepareTwist('y', [2], 1)).toBe(true);
     rig.setGrips(gripQuat('down'), gripQuat('home'));
     await ready(rig);
-    // Right-down F uses a down-push, while home F would require a top-push reach.
+    let frame!: HandDiagnosticFrame;
+    rig.subscribeDiagnostics(f => { frame = f; });
+    expect(rig.prepareTwist('z', [2], 1)).toBe(true);
+    for (let i = 0; i < 12; i++) rig.tick(20);
+    expect(frame.grips).toEqual({ R: 'down', L: 'home' });
     expect(rig.prepareTwist('z', [2], 1)).toBe(false);
     expect(rig.isReachPreparing).toBe(false);
   });
@@ -805,7 +833,8 @@ describe('hand playback and loading lifecycle', () => {
     cube.table.groups.x[2].angle = 0;
     rig.setGrips(gripQuat('down'), gripQuat('home'));
     rig.tick(16);
-    expect(rig.prepareTwist('z', [2], 1)).toBe(false);
+    expect(rig.isReachPreparing).toBe(false);
+    expect(rig.prepareTwist('z', [2], 1)).toBe(true);
   });
 
   it('cleans up a partial load failure, allows cube playback, and retries both hands', async () => {

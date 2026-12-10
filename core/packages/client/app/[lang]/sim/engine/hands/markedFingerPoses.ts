@@ -1,8 +1,9 @@
 /** MANO wide-turn contact calibration. See FINGERTRICKS.md §0.3.
  * Finger rows contain progress or degrees, then curl, splay, twist, metacarpal, and mid-joint channels.
  * Hand rows contain progress or degrees, wrist position and XYZ rotation, then thumb through pinky. */
-import { fingerChannels, type ClearancePoses, type MarkedFingerProfile } from './markedFingerMotion';
-import { homeLeft } from './handPoses';
+import { fingerChannels, type ClearanceKey, type ClearancePoses, type MarkedFingerProfile } from './markedFingerMotion';
+import { homeLeft, type FingerCurl } from './handPoses';
+import type { FingerName } from './handModel';
 
 export const MARKED_CLEARANCE: ClearancePoses = {
   "y-high": [
@@ -36,7 +37,7 @@ export const MARKED_CLEARANCE: ClearancePoses = {
 };
 
 // Down-grip thumb pad on D6 (left), mirrored onto D8 (right) behind the moving layers.
-const frontDownThumb = [1.7008222, 0.0302117, 0.1315351, 0.5972287, 2.3059506, 0, 0, 0, -0.3053507, -0.2394084];
+export const frontDownThumb = [1.7008222, 0.0302117, 0.1315351, 0.5972287, 2.3059506, 0, 0, 0, -0.3053507, -0.2394084];
 
 // Fixed-palm front turn. In down grip the thumb seats opposite the ring on
 // the rear strip. In half grip the index needs a little more corner clearance.
@@ -627,23 +628,27 @@ export const seatedRing = [0.79041595, 0.61911199, 0.01651191, 0.27493894, -0.15
 
 // A row carries the same vertical displacement to the wrist and forearm.
 // The index and ring seat only after the whole home grip has finished sliding.
-function middleHandRow(at: number, y: number, index: number[], middle: number[], ring: number[]) {
-  return [at, 0, y, 0, 0, 0, 0, ...fixedSupport.thumb, ...index, ...middle,
+function middleHandRow(at: number, y: number, index: number[], middle: number[], ring: number[], thumb = fixedSupport.thumb) {
+  return [at, 0, y, 0, 0, 0, 0, ...thumb, ...index, ...middle,
     ...ring, ...fixedSupport.pinky, y];
 }
 
-function leftMiddleMotion(parkedIndex: number[], turn: number[][], approach: number[][], recovery: number[][]) {
-  const slide = (progress: number, lift: number) => middleHandRow(progress, lift, homeIndex, homeMiddle, fixedSupport.ring);
-  const seated = (row: number[]) => middleHandRow(row[0], homeWideSlideY, parkedIndex, row.slice(1), seatedRing);
+function wideMiddleRow(at: number, seat: number, index: number[], middle: number[], ring: number[]) {
+  return middleHandRow(at, seat * homeWideSlideY, index, middle, ring);
+}
+
+function leftMiddleMotion(parkedIndex: number[], turn: number[][], approach: number[][], recovery: number[][], slideSteps = 6, makeRow = wideMiddleRow) {
+  const slide = (progress: number, seat: number) => makeRow(progress, seat, homeIndex, homeMiddle, fixedSupport.ring);
+  const seated = (row: number[]) => makeRow(row[0], 1, parkedIndex, row.slice(1), seatedRing);
   const slideRows = (start: number, end: number, rising: boolean) =>
-    Array.from({ length: 7 }, (_, i) => {
-      const t = i / 6;
+    Array.from({ length: slideSteps + 1 }, (_, i) => {
+      const t = i / slideSteps;
       const descent = t * t * (3 - 2 * t);
-      return slide(start + (end - start) * t, homeWideSlideY * (rising ? 1 - descent : descent));
+      return slide(start + (end - start) * t, rising ? 1 - descent : descent);
     });
   const handApproach = [
     ...slideRows(0, .24, false),
-    middleHandRow(.42, homeWideSlideY, parkedIndex, homeMiddle, seatedRing), ...approach.map(seated),
+    makeRow(.42, 1, parkedIndex, homeMiddle, seatedRing), ...approach.map(seated),
   ];
   const handReturn = [
     ...recovery.map(seated), ...slideRows(.76, 1, true),
@@ -1339,6 +1344,16 @@ export const widePinchRest = {
   middle: [0.841628, 0.603858, 0.189678, 0.188618, 0.217015, -0.016435, -0.000919, 8.7e-05, -0.000362, -0.000957],
   pinky: fixedSupport.pinky,
 };
+// Keep the thumb and ring in their resting poses. The three free fingers lift
+// at the root without changing their middle or distal joint angles.
+export function backThumbBracePose(name: FingerName, rest: FingerCurl, weight: number) {
+  if (name === 'thumb' || name === 'ring') return undefined;
+  const channels = fingerChannels(rest);
+  channels[0] -= .012 * weight;
+  channels[3] += .012 * weight;
+  return channels;
+}
+
 function widePinchRow(at: number, weight: number, middle: number[], thumbWeight = weight) {
   const seat = (name: 'thumb' | 'index') => fingerChannels(homeFingers[name])
     .map((angle, i) => angle + (name === 'thumb' ? thumbWeight : weight) * (widePinchRest[name][i] - angle));
@@ -1492,6 +1507,163 @@ const wideNailPinchReturn = [
   widePinchRow(1, 0, homeMiddle),
 ];
 
+const lowerThumbReturn = [
+  [0, -112.7587955893, 112.7726828886, -111.1067737347, 0.7140794367, 0.1718820199, -0.7540241084, -0.3345698116, 0.7267181774, 0.2606921067, -0.4014426039, 0.0140477886, 0, 0, 0, -0.1789056764, 0.7791376836, 1.6856987661, 0.5022460259, 0.3759505371, 0.576728319, 0.58, -0.3006450053, 0.6, -0.3274889665, -0.1503701526, 0.1482790324, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0],
+  [0.28, -112.7587955893, 112.7726828886, -111.1067737347, 0.7140794367, 0.1718820199, -0.7540241084, -0.4, 1.0067181774, 0.5406921067, -0.4014426039, 0.1540477886, 0, 0, 0, -0.0389056764, 0.6391376836, 1.6856987661, 0.3622460259, 0.3759505371, 0.576728319, 0.58, -0.3006450053, 0.6, -0.3274889665, -0.1503701526, 0.1482790324, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0],
+  [0.73, 0, 0, 0, 0, 0, 0, 1.528, 0.301, 0.2994, 0.7563, 2.4803, 0, 0, 0, -0.2678, -0.6477, 0.7377, 0.5779, 0.0266, -0.123, -0.1413, -0.14, 0, -0.14, 0, 0, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0],
+  [1, 0, 0, 0, 0, 0, 0, 1.668, 0.161, 0.0194, 0.6163, 2.3403, 0, 0, 0, -0.2678, -0.3677, 0.7377, 0.5779, 0.0266, -0.123, -0.1413, 0, 0, 0, 0, 0, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0]
+];
+
+// Both palms stay at home. The thumbs move independently of the two rear ring anchors.
+function upperThumbRow(at: number, thumb: readonly number[], lift = 1) {
+  const index = homeIndex.map((v, i) => v + lift * (widePinchRest.index[i] - v));
+  const middle = homeMiddle.map((v, i) => v + lift * (widePinchRest.middle[i] - v));
+  return [at, 0, 0, 0, 0, 0, 0, ...thumb, ...index, ...middle, ...fixedSupport.ring, ...fixedSupport.pinky, 0];
+}
+// The pad drives F3 until 30°. The remaining thumb keys retract around the sweeping corner.
+const leftUpperTurn = [
+  [0, 1.590875, 0.078413, 0.178672, 0.647676, 2.331023, 0, 0, 0, -0.293609, -0.284215],
+  [3, 1.565385, 0.067971, 0.270968, 0.667973, 2.321401, 0, 0, 0, -0.304221, -0.247052],
+  [6, 1.61904, 0.15082, 0.230462, 0.66716, 2.319518, 0, 0, 0, -0.289967, -0.290471],
+  [9, 1.710752, 0.273769, 0.088174, 0.637408, 2.311718, 0, 0, 0, -0.277702, -0.395095],
+  [12, 1.772911, 0.305107, 0.03, 0.569978, 2.312063, 0, 0, 0, -0.301706, -0.526137],
+  [15, 1.816731, 0.266185, 0.03, 0.462405, 2.327257, 0, 0, 0, -0.348344, -0.687701],
+  [18, 1.837949, 0.186116, 0.03, 0.325021, 2.347524, 0, 0, 0, -0.401928, -0.855572],
+  [21, 1.838184, 0.155023, 0.03, 0.254728, 2.360597, 0, 0, 0, -0.427651, -0.9177],
+  [24, 1.836682, 0.171216, 0.03, 0.244756, 2.356683, 0, 0, 0, -0.442027, -0.9177],
+  [27, 1.82757, 0.354745, 0.03, 0.156147, 2.576684, 0, 0, 0, -0.7178, -0.9177],
+  [30, 1.820466, 0.350415, 0.03, 0.129794, 2.588043, 0, 0, 0, -0.7178, -0.9177],
+  [33, 1.838862, 0.358812, 0.040946, 0.166679, 2.553322, 0, 0, 0, -0.647118, -0.888415],
+  [36, 1.865119, 0.37915, 0.051274, 0.250138, 2.483406, 0, 0, 0, -0.530636, -0.830254],
+  [42, 1.893172, 0.434334, 0.044462, 0.44586, 2.32411, 0, 0, 0, -0.30128, -0.706264],
+  [48, 1.914814, 0.50534, 0.039521, 0.596765, 2.237957, 0, 0, 0, -0.174372, -0.637136],
+  [54, 1.950854, 0.552884, 0.075314, 0.689977, 2.258629, 0, 0, 0, -0.148823, -0.606379],
+  [60, 1.986381, 0.552195, 0.14645, 0.74253, 2.329293, 0, 0, 0, -0.157251, -0.586505],
+  [66, 1.997234, 0.508333, 0.212458, 0.775266, 2.379252, 0, 0, 0, -0.154583, -0.564989],
+  [72, 1.974398, 0.446947, 0.240752, 0.793776, 2.391221, 0, 0, 0, -0.150022, -0.534684],
+  [78, 1.911676, 0.379552, 0.223557, 0.787923, 2.379955, 0, 0, 0, -0.167329, -0.487871],
+  [84, 1.814647, 0.299195, 0.150425, 0.734913, 2.360881, 0, 0, 0, -0.208019, -0.435065],
+  [90, 1.670028, 0.16412, 0.03, 0.617923, 2.340082, 0, 0, 0, -0.267269, -0.368342],
+];
+const leftUpperApproach = [upperThumbRow(0, fixedSupport.thumb, 0), upperThumbRow(1, leftUpperTurn[0].slice(1))];
+const leftUpperReturn = [upperThumbRow(0, leftUpperTurn.at(-1)!.slice(1)), upperThumbRow(1, fixedSupport.thumb, 0)];
+
+// b uses the same left-thumb flexion as u, with the wrist seated a quarter turn about X.
+const leftThumbPull = {
+  side: 'L', finger: 'thumb', contact: 'pad',
+  gripAngle: 0, axis: 'y', dir: 1,
+  start: [-91.2, -12, 96], normal: [0, 0, 1], destination: [-1, 0, 0], contactVertex: 1008,
+  releaseDegrees: 30, smoothCorners: true,
+  approach: leftUpperApproach.map(row => [row[0], ...row.slice(7, 17)]), turn: leftUpperTurn,
+  handApproach: leftUpperApproach,
+  handTurn: leftUpperTurn.map(([angle, ...thumb]) => upperThumbRow(angle, thumb)),
+  handReturn: leftUpperReturn,
+} as const;
+
+// In the up grip the back-wide turn follows the pad arc on D. Release
+// before the upper-wide track would roll onto the nail.
+const backPadDrive = leftPadMotion.turn.filter(row => row[0] <= 30);
+const backPadLast = backPadDrive.at(-1)!.slice(1);
+const backPadClear = [...backPadLast];
+backPadClear[0] -= .5;
+const backPadTurn = [...backPadDrive, [55, ...backPadClear], [90, ...backPadClear]];
+const backPadRow = (row: number[]) => middleHandRow(row[0], homeWideSlideY, wideParkedIndex, row.slice(1), seatedRing);
+
+// MCP flexion and splay relative to the support hand's incoming grip.
+export const backNailSupportLift: Record<ClearanceKey, Partial<Record<FingerName, readonly [number, number]>>> = {
+  'z-low': { index: [-.018, .012] },
+  'y-low': { index: [-.018, .012], thumb: [.006, .038], middle: [-.070, -.001], ring: [-.042, .001] },
+  'y-high': { index: [-.066, 0], thumb: [.006, .038], middle: [-.070, -.001] },
+  'z-high': { index: [-.018, .012] },
+};
+
+// Cup the thumb pad upward against D0/D2 with the nail facing away from the cube.
+const backNailThumb = [0.725290, -0.400199, 0.443948, 0.674752, 2.102429, 0, 0, 0, -0.601981, 0.178500];
+const backNailRing = [0.722512, 0.626381, 0.023044, 0.222810, -0.130493, -0.044777, -0.118481, 0.000462, 0.081052, -0.013394];
+function backNailHandRow(at: number, seat: number, index: number[], middle: number[]) {
+  const thumb = fixedSupport.thumb.map((v, i) => v + (backNailThumb[i] - v) * seat);
+  // Open slightly around the bottom corner on the way in and out.
+  thumb[3] += (.34 + 1.8 * seat ** 8) * seat * (1 - seat);
+  const ring = fixedSupport.ring.map((v, i) => v + (backNailRing[i] - v) * seat);
+  return middleHandRow(at, 0, index, middle, ring, thumb);
+}
+
+// The middle nail keeps the same sticker and distal orientation up to release.
+const backNailMotion = leftMiddleMotion(
+  homeIndex,
+  [
+    [0, 1.662652, 0.176753, 0.060626, 0.335126, 0.539833, -0.151656, 0.046115, 0.366857, -0.306226, 0.310772],
+    [2, 1.643883, 0.175855, 0.077517, 0.336081, 0.536231, -0.151066, 0.041339, 0.367012, -0.3077, 0.313439],
+    [4, 1.625114, 0.174957, 0.094407, 0.337039, 0.532629, -0.150474, 0.036563, 0.367173, -0.309173, 0.316106],
+    [6, 1.605455, 0.173303, 0.111525, 0.337873, 0.528582, -0.148591, 0.031935, 0.367273, -0.310919, 0.318612],
+    [8, 1.585797, 0.171649, 0.12864, 0.338709, 0.524534, -0.146705, 0.027307, 0.367378, -0.312664, 0.321119],
+    [10, 1.565323, 0.169275, 0.145913, 0.339396, 0.520048, -0.14355, 0.022845, 0.367407, -0.314681, 0.323436],
+    [12, 1.544849, 0.166901, 0.163184, 0.340084, 0.515562, -0.140393, 0.018383, 0.36744, -0.316698, 0.325753],
+    [14, 1.523628, 0.163849, 0.180555, 0.340595, 0.510653, -0.136, 0.014095, 0.367382, -0.318983, 0.327858],
+    [16, 1.502407, 0.160796, 0.197923, 0.341109, 0.505744, -0.131605, 0.009808, 0.367328, -0.321267, 0.329964],
+    [18, 1.480502, 0.157108, 0.21534, 0.34142, 0.500433, -0.126011, 0.005705, 0.367169, -0.32381, 0.331837],
+    [20, 1.458597, 0.15342, 0.232755, 0.341733, 0.495121, -0.120415, 0.001602, 0.367014, -0.326354, 0.33371],
+    [22, 1.436065, 0.149146, 0.250179, 0.341818, 0.489428, -0.113662, -0.002308, 0.36674, -0.329148, 0.335332],
+    [24, 1.413534, 0.14487, 0.267599, 0.341905, 0.483733, -0.106908, -0.006218, 0.366469, -0.331944, 0.336953],
+    [26, 1.390428, 0.140056, 0.284998, 0.34174, 0.477683, -0.099044, -0.009927, 0.366071, -0.334977, 0.338306],
+    [28, 1.367324, 0.135241, 0.302393, 0.341576, 0.471631, -0.091179, -0.013636, 0.365676, -0.338011, 0.339658],
+    [30, 1.343692, 0.129934, 0.319743, 0.341135, 0.465248, -0.082249, -0.017138, 0.365143, -0.341271, 0.340725],
+    [32, 1.320063, 0.124625, 0.33709, 0.340695, 0.458864, -0.073318, -0.020639, 0.364613, -0.344532, 0.341792],
+    [34, 1.296111, 0.119028, 0.354398, 0.340042, 0.452266, -0.063721, -0.023992, 0.363979, -0.34794, 0.342655],
+    [36, 1.270125, 0.11764, 0.37538, 0.339146, 0.445804, -0.060133, -0.030355, 0.362072, -0.349039, 0.344508],
+    [38, 1.243934, 0.120232, 0.393559, 0.337433, 0.43858, -0.056712, -0.036889, 0.357545, -0.346853, 0.344343],
+    [40, 1.217385, 0.126589, 0.409317, 0.335032, 0.430729, -0.053561, -0.043595, 0.35061, -0.341568, 0.342409],
+    [42, 1.188753, 0.137853, 0.422918, 0.331798, 0.421808, -0.050339, -0.0507, 0.340435, -0.332245, 0.338276],
+    [44, 1.160073, 0.149128, 0.436547, 0.328546, 0.412843, -0.047103, -0.057735, 0.330248, -0.322956, 0.334114],
+    [46, 1.132267, 0.168188, 0.442971, 0.325094, 0.402816, -0.043875, -0.062304, 0.316361, -0.309309, 0.325956],
+    [48, 1.104432, 0.187255, 0.44941, 0.321623, 0.392764, -0.040638, -0.06682, 0.302468, -0.295682, 0.317777],
+    [50, 1.077452, 0.212321, 0.449539, 0.317801, 0.381948, -0.037228, -0.069044, 0.285824, -0.278765, 0.306135],
+    [52, 1.050436, 0.237387, 0.449692, 0.313959, 0.371115, -0.033809, -0.071228, 0.269174, -0.261865, 0.294476],
+    [54, 1.023324, 0.266129, 0.445569, 0.309264, 0.359542, -0.029924, -0.071526, 0.250482, -0.242735, 0.279863],
+    [56, 0.996182, 0.294864, 0.441467, 0.304552, 0.347965, -0.02603, -0.071801, 0.23179, -0.223615, 0.26524],
+    [57, 0.98254, 0.309234, 0.439459, 0.302221, 0.342143, -0.02406, -0.071919, 0.222465, -0.214076, 0.257911],
+    [58, 0.973299, 0.324825, 0.432197, 0.29929, 0.336684, -0.02263, -0.070213, 0.212772, -0.203994, 0.248658],
+    [60, 0.954897, 0.355988, 0.417636, 0.293354, 0.325826, -0.019797, -0.066806, 0.193339, -0.183805, 0.230173],
+    [62, 0.936438, 0.387131, 0.403124, 0.287407, 0.314962, -0.016945, -0.063382, 0.1739, -0.163627, 0.211684],
+    [64, 0.926738, 0.415652, 0.38188, 0.27933, 0.304808, -0.015189, -0.057416, 0.155155, -0.144962, 0.190728],
+    [66, 0.917014, 0.444156, 0.360663, 0.27126, 0.294666, -0.013425, -0.051466, 0.136412, -0.126289, 0.169782],
+    [68, 0.907278, 0.472646, 0.339463, 0.2632, 0.284543, -0.011657, -0.045539, 0.117674, -0.107603, 0.148848],
+    [69, 0.902329, 0.486892, 0.328915, 0.25921, 0.279455, -0.010745, -0.042577, 0.10832, -0.098268, 0.138369],
+    [70, 0.898673, 0.496706, 0.320378, 0.254587, 0.274831, -0.009883, -0.03945, 0.100428, -0.091185, 0.128775],
+    [72, 0.891495, 0.51631, 0.303232, 0.24528, 0.26566, -0.008203, -0.033227, 0.084615, -0.076984, 0.109629],
+    [74, 0.884291, 0.5359, 0.286114, 0.235986, 0.256505, -0.006511, -0.027032, 0.068805, -0.062768, 0.090495],
+    [76, 0.877098, 0.555483, 0.268991, 0.226712, 0.247379, -0.004817, -0.020888, 0.053004, -0.048523, 0.071378],
+    [77, 0.873441, 0.565282, 0.260463, 0.22212, 0.242799, -0.003948, -0.017833, 0.045121, -0.041398, 0.06181],
+    [78, 0.87193, 0.570663, 0.254325, 0.218266, 0.239554, -0.003368, -0.015339, 0.039744, -0.036888, 0.054835],
+    [80, 0.869049, 0.581407, 0.241964, 0.210501, 0.233138, -0.00225, -0.010395, 0.028965, -0.027831, 0.04093],
+    [82, 0.866185, 0.59215, 0.229587, 0.202755, 0.226749, -0.00113, -0.005511, 0.018195, -0.018742, 0.027041],
+    [83, 0.864723, 0.597536, 0.223405, 0.198924, 0.223546, -0.000556, -0.003098, 0.01283, -0.014188, 0.020089],
+    [84, 0.865702, 0.600198, 0.218496, 0.196524, 0.222049, -0.000382, -0.002095, 0.009993, -0.011511, 0.01622],
+    [86, 0.86778, 0.605502, 0.208607, 0.191669, 0.219124, -0.000066, -0.000144, 0.004296, -0.006118, 0.008524],
+    [87, 0.867874, 0.609759, 0.20298, 0.191205, 0.216547, 0.000359, 0.00042, 0.002332, -0.003401, 0.003631],
+    [88, 0.870383, 0.610573, 0.19942, 0.190203, 0.216465, 0.000239, 0.00028, 0.001555, -0.002267, 0.002421],
+    [90, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0],
+  ],
+  [
+    [0.468333, 0.893153, 0.624302, 0.188618, 0.190108, 0.219954, -0.023515, 0.002452, 0.005114, -0.007798, 0.007731],
+    [0.516667, 0.927202, 0.627634, 0.186921, 0.202935, 0.230993, -0.05162, -0.000197, 0.023456, -0.025211, 0.028094],
+    [0.565, 0.973548, 0.619869, 0.190755, 0.22248, 0.250033, -0.083836, -0.006667, 0.051719, -0.049603, 0.060231],
+    [0.613333, 1.059229, 0.605976, 0.17578, 0.245149, 0.276367, -0.128544, -0.008265, 0.088052, -0.08143, 0.095612],
+    [0.661667, 1.174235, 0.579046, 0.147623, 0.269719, 0.310243, -0.175535, -0.004034, 0.13014, -0.117631, 0.131892],
+    [0.71, 1.281641, 0.527458, 0.131832, 0.293113, 0.350392, -0.204582, 0.000104, 0.17556, -0.154506, 0.170984],
+    [0.758333, 1.373547, 0.451885, 0.127343, 0.3108, 0.393435, -0.209349, 0.004433, 0.222145, -0.191467, 0.210069],
+    [0.806667, 1.4728, 0.373626, 0.108294, 0.323081, 0.437753, -0.206049, 0.01512, 0.266754, -0.226745, 0.242804],
+    [0.855, 1.55547, 0.301651, 0.091517, 0.330504, 0.479308, -0.197773, 0.02486, 0.306373, -0.257115, 0.271591],
+    [0.903333, 1.61103, 0.241803, 0.083448, 0.334126, 0.512649, -0.186372, 0.031159, 0.338221, -0.281451, 0.29546],
+    [0.951667, 1.6466, 0.198305, 0.073468, 0.335439, 0.533539, -0.169885, 0.038584, 0.359267, -0.298749, 0.309123],
+    [1, 1.662657, 0.176736, 0.060633, 0.335116, 0.539851, -0.151657, 0.046115, 0.366847, -0.306245, 0.310769],
+  ],
+  [[0, ...homeMiddle], [.58, ...homeMiddle]],
+  16, backNailHandRow,
+);
+
+const mirroredWideMiddleNail = { ...wideMiddleNail, mirroredRoll: mirrorNailRoll, mirroredStart: [97, 15, -35.6] } as const;
+
 export const MARKED_FINGER_PROFILES: readonly MarkedFingerProfile[] = [
   {
     id: 'middle-nail-front-wide', nativeFront: true, side: 'L', finger: 'middle', contact: 'nail',
@@ -1509,6 +1681,12 @@ export const MARKED_FINGER_PROFILES: readonly MarkedFingerProfile[] = [
     start: [-83.99104, 97, 17.11646], normal: [0, 1, 0], destination: [-1, 0, 0],
     handApproach: wideMiddlePad.handApproach!.map(row => frontPadRow(row)),
     turn: frontPadTurn.map(row => [row[0], ...row.slice(27, 37)]), handTurn: frontPadTurn, handReturn: frontPadReturn,
+  },
+  {
+    ...wideMiddlePad, id: 'middle-pad-back-wide', nailTransfer: undefined, releaseDegrees: 30,
+    turn: backPadTurn, handTurn: backPadTurn.map(backPadRow),
+    handReturn: [backPadRow([0, ...backPadClear]), backPadRow([.65, ...homeMiddle]),
+      ...leftPadMotion.handReturn.filter(row => row[0] >= .76)],
   },
   wideMiddlePad,
   {
@@ -1530,7 +1708,11 @@ export const MARKED_FINGER_PROFILES: readonly MarkedFingerProfile[] = [
     handTurn: upperMiddleStroke.map(row => middleHandRow(row[0], 0, upperParkedIndex, row.slice(1), fixedSupport.ring)),
     handReturn: upperMiddleReturn,
   },
-  { ...wideMiddleNail, mirroredRoll: mirrorNailRoll, mirroredStart: [97, 15, -35.6] },
+  mirroredWideMiddleNail,
+  {
+    ...wideMiddleNail, ...backNailMotion, id: 'middle-nail-back-wide', supportContacts: undefined,
+    start: [-97, -8, -38], mirroredStart: [97.99, -11.45, -39.41], releaseDegrees: 34, smoothCorners: true,
+  },
   {
     ...wideMiddleNail, id: 'middle-nail-wide-pinch', releaseDegrees: 30, start: [-97.6, 22, -40], mirroredStart: [98, 18.9, -40.9],
     opposingPinch: widePinchRest, support: widePinchRest,
@@ -1550,6 +1732,11 @@ export const MARKED_FINGER_PROFILES: readonly MarkedFingerProfile[] = [
     handReturn: upperThumbReturn,
   },
   {
+    ...leftThumbPull, id: 'left-thumb-pad-upper-wide', thumbPull: 'upper', mirrorSafe: true,
+    opposingPinch: widePinchRest, supportContacts: { ring: widePinchContacts.ring },
+  },
+  { ...leftThumbPull, id: 'left-thumb-pad-back-wide', thumbPull: 'back', mirrorSafe: true },
+  {
     id: 'thumb-pad-wide-down', side: 'R', finger: 'thumb', contact: 'pad',
     gripAngle: Math.PI / 2, axis: 'z', dir: 1, mirrorSafe: false,
     start: [89.8687853836, 96, -10.2152253653], normal: [0, 1, 0], destination: [1, 0, 0], contactVertex: 992,
@@ -1557,11 +1744,6 @@ export const MARKED_FINGER_PROFILES: readonly MarkedFingerProfile[] = [
     handApproach: lowerThumbApproach, approach: lowerThumbApproach.map(row => [row[0], ...row.slice(7, 17)]),
     turn: lowerThumbTurn,
     handTurn: lowerThumbTurn.map(([angle, ...thumb]) => [angle, ...lowerThumbReady.slice(1, 7), ...thumb, ...lowerThumbReady.slice(17)]),
-    handReturn: [
-      [0, -112.7587955893, 112.7726828886, -111.1067737347, 0.7140794367, 0.1718820199, -0.7540241084, -0.3345698116, 0.7267181774, 0.2606921067, -0.4014426039, 0.0140477886, 0, 0, 0, -0.1789056764, 0.7791376836, 1.6856987661, 0.5022460259, 0.3759505371, 0.576728319, 0.58, -0.3006450053, 0.6, -0.3274889665, -0.1503701526, 0.1482790324, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0],
-      [0.28, -112.7587955893, 112.7726828886, -111.1067737347, 0.7140794367, 0.1718820199, -0.7540241084, -0.4, 1.0067181774, 0.5406921067, -0.4014426039, 0.1540477886, 0, 0, 0, -0.0389056764, 0.6391376836, 1.6856987661, 0.3622460259, 0.3759505371, 0.576728319, 0.58, -0.3006450053, 0.6, -0.3274889665, -0.1503701526, 0.1482790324, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0],
-      [0.73, 0, 0, 0, 0, 0, 0, 1.528, 0.301, 0.2994, 0.7563, 2.4803, 0, 0, 0, -0.2678, -0.6477, 0.7377, 0.5779, 0.0266, -0.123, -0.1413, -0.14, 0, -0.14, 0, 0, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0],
-      [1, 0, 0, 0, 0, 0, 0, 1.668, 0.161, 0.0194, 0.6163, 2.3403, 0, 0, 0, -0.2678, -0.3677, 0.7377, 0.5779, 0.0266, -0.123, -0.1413, 0, 0, 0, 0, 0, 0.8754, 0.6122, 0.1923, 0.1882, 0.2163, 0, 0, 0, 0, 0, 0.8291, 0.5874, 0.0171, 0.2616, -0.1054, 0, 0, 0, 0, 0, 1.1206, 0.2156, -0.0256, 0.3918, 0.2883, 0, 0, 0, 0, 0]
-    ],
+    handReturn: lowerThumbReturn,
   },
 ];
