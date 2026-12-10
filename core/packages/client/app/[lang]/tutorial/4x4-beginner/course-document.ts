@@ -19,6 +19,17 @@ const exampleStart = secondWhite.scenes.findIndex(scene => scene.inspection);
 const sceneNames = [t('观察底面', 'Observe the bottom'), t('错误示范', 'Wrong turn'), t('保护白条', 'Protect the white bar'), t('合成第二条', 'Join the second bar')];
 secondWhite.scenes = secondWhite.scenes.map((scene, index) => ({ ...scene, name: sceneNames[index - exampleStart] }));
 
+const pairEdges = sectionFromDemo(pairEdgesSectionId, pairRemainingEdges);
+// Retain the scene IDs used by existing editor exports when adding replay scenes.
+const pairEdgesReplayIds = ['replay-start', 'replay-pair', 'replay-lift'];
+pairEdges.scenes = pairEdges.scenes.map((scene, index) => {
+  if (index < 6) return scene;
+  if (index === 6) return { ...scene, id: `${pairEdgesSectionId}-replacement-opening` };
+  const replayId = pairEdgesReplayIds[index - 10];
+  const sceneNumber = index < 10 ? index : index - pairEdgesReplayIds.length;
+  return { ...scene, id: `${pairEdgesSectionId}-${replayId ?? `scene-${sceneNumber}`}` };
+});
+
 const overview = (title: ReturnType<typeof t>, note: ReturnType<typeof t>, before: CubeSnapshot, after: CubeSnapshot) =>
   sectionFromDemo('overview', { ...before, title, intro: note, phases: [] }, { kind: 'comparison', after });
 const cards: OverviewCard[] = [
@@ -47,7 +58,7 @@ export const fourDocument: StudioDocument = {
     ] },
     { id: 'pairing', title: t('配其余棱', 'Pair the remaining edges'), sections: [
       overview(t('配其余棱', 'Pair the remaining edges'), pairRemainingEdges.intro, crossReady, paired),
-      sectionFromDemo(pairEdgesSectionId, pairRemainingEdges), sectionFromDemo('same-slice-pair', pairSameSlice),
+      pairEdges, sectionFromDemo('same-slice-pair', pairSameSlice),
     ] },
     { id: 'finish', title: parity, sections: [
       overview(parity, t('中心和棱都配好后，四阶已降阶成三阶。把每组中心和每对翼棱各当成一块，按你熟悉的三阶方法复原。',
