@@ -970,6 +970,10 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     description: { zh: '跟随动画学习四阶 Yau Method。先拼白黄中心和三条白十字棱，再补齐中心和配棱，最后按三阶复原并处理特殊情况。',
       en: 'Learn the 4×4 Yau method with step-by-step animations for opposite centers, the partial cross, edge pairing, and last-layer parity.' },
   },
+  'tutorial/fto-beginner': {
+    title: { zh: '转面八面体（FTO）入门教程', en: 'Face-Turning Octahedron (FTO) Beginner Tutorial' },
+    description: { zh: '从拿法和转动记号开始，用六步 Ben 法复原 FTO。含逐步动画、双语说明和层先法。', en: 'Learn your first FTO solve with six animated Bencisco lessons, then explore a layer-by-layer method.' },
+  },
   'tutorial/template': {
     title: { zh: '教程排版模板', en: 'Tutorial Layout Template' },
   },

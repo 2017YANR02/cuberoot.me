@@ -4,6 +4,7 @@ import MoreToggle from '@/components/MoreToggle';
 import BackHome from '@/components/BackHome';
 import AlgCard from '@/components/AlgCard';
 import { VisualCube } from '@/components/VisualCube';
+import { renderFtoEifSvg } from '@/lib/fto-eif-image';
 import AlgPuzzlePicker, {
   TUTORIAL_PUZZLE_PICKER_IDS,
 } from '@/components/AlgPuzzlePicker';
@@ -307,6 +308,12 @@ function TutorialContent() {
             alt={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
+      </div>}
+      {puzzle === 'fto' && <div className="tutorial-methods">
+        <AlgCard href="/tutorial/fto-beginner" prefetch={false}
+          thumb={<div aria-hidden="true" style={{ width: 112 }} dangerouslySetInnerHTML={{ __html: renderFtoEifSvg('') }} />}
+          title={<T zh="FTO 入门" en="FTO for beginners" />}
+          sub={<T zh="从第一块白棱到顶层收尾，跟着六步 Ben 法复原" en="Follow six Bencisco stages from the first white edge to the last triangles" />} />
       </div>}
       {puzzle === '4x4' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/4x4-beginner" prefetch={false}
