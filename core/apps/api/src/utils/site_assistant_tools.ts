@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ReadAssistantIntent } from './site_assistant_intent_read.js';
 import { glossaryText, glossaryNotationKey, glossaryListParts, glossaryGroupingSubject } from './site_assistant_glossary_aliases.js';
 import { roundAnswer, type RoundRow } from './site_assistant_round.js';
@@ -118,6 +119,7 @@ interface GlossaryEntry {
   id: number; head?: string; body?: string;
   headEn?: string | null; headZh?: string | null; bodyEn?: string | null; bodyZh?: string | null;
   source?: string;
+  updatedAt?: string;
 }
 /** Resolve a bounded, unambiguous one-hop abbreviation from the same public read.
  * Preserve quoted headings; derived expansions carry both source identities. */
@@ -144,11 +146,16 @@ function glossaryExpansions(entries: GlossaryEntry[], selected: GlossaryEntry[])
   }
   return {entries:[...selected,...related.values()],expansions};
 }
+function declaredGlossaryAliases(entry: Omit<GlossaryEntry,'id'>) {
+  return [entry.bodyEn,entry.bodyZh,entry.body].flatMap(body =>
+      typeof body === 'string' ? [...body.matchAll(/^(?:别名|又称|alias(?:es)?|also known as)\s*[:：]\s*([^\n。;；]{1,180})/gim)]
+        .flatMap(match => match[1].split(/[、,，|]/).map(glossaryText)) : []);
+}
 function glossaryMatches(entries: GlossaryEntry[], query: string) {
   const records=entries.filter(entry=>Number.isSafeInteger(entry.id) && entry.id>0).map(entry=>{
     const heads=[entry.headEn,entry.headZh,entry.head].filter((value):value is string=>typeof value==='string' && !!value.trim()).map(glossaryText);
     // Parenthesized expansions belong to their leading term, not every acronym in the definition.
-    const aliases=[...new Set(heads.flatMap(head=>[head,head.split(/[（(]/,1)[0].trim()]).filter(Boolean))];
+    const aliases=[...new Set([...heads.flatMap(head=>[head,head.split(/[（(]/,1)[0].trim()]),...declaredGlossaryAliases(entry)].filter(Boolean))];
     return {entry,heads,aliases,bodies:[entry.bodyEn,entry.bodyZh,entry.body].filter((value):value is string=>typeof value==='string').map(glossaryText)};
   });
   const normalized=glossaryText(query);
@@ -319,7 +326,7 @@ export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'
   if(data?.total!==1 || data.entries?.length!==1 || data.truncated || data.contextIncomplete || data.notEvidence || data.unmatchedTerms?.length)return;
   const row=data.entries[0], subject=glossaryText(term);
   const heads=[row.headEn,row.headZh,row.head].filter((s):s is string=>!!s).map(glossaryText);
-  const names=heads.flatMap(head=>[head,head.split('(',1)[0].trim()]);
+  const names=[...heads.flatMap(head=>[head,head.split('(',1)[0].trim()]),...declaredGlossaryAliases(row)];
   const key=glossaryNotationKey(term);
   if(!names.includes(subject) && !(key && names.includes(key)))return;
   const source=result.sources.find(s=>s.id===row.sourceId && s.read);
@@ -1013,7 +1020,8 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       out.evidence = {...out.evidence as object, progress:out.artifacts.filter(a=>a.kind==='progress').map(a=>({title:a.title,metric:a.metric,recordPoints:a.points.length,improvementsAfterFirst:Math.max(0,a.points.length-1),first:a.points[0],current:a.points.at(-1),recent:a.points.slice(-5)})), progressionBasis:'Strict round-best PR. Dates are competition start dates, not necessarily the date the solve occurred. Same-day competition order is unknown. The first point is the first valid round result, not the final PR at the end of the first competition. PR points alone do not establish consistency or stability.'};
     }
   } else if (call.tool === 'rankings') {
-    const [data,updated] = await Promise.all([read(url(`${api}/wca/historical-ranks`, {event:call.event,type:call.type,country:call.country,year:call.year ?? new Date().getUTCFullYear(),size:call.limit,page:1})),freshness()]);
+    const data = await read(url(`${api}/wca/historical-ranks`, {event:call.event,type:call.type,country:call.country,year:call.year ?? new Date().getUTCFullYear(),size:call.limit,page:1,includeVersion:1}));
+    const updated = 'lastImportedAt' in data ? data.lastImportedAt : await freshness();
     const rows = data.rows.map((r:any)=>[String(r.rank),name(r.name),r.wcaId,formatWcaResult(r.value,call.event,call.type),r.iso2,compName(r.compId,r.compName,r.compDate),r.compDate]);
     const year=call.year ?? new Date().getUTCFullYear();
     out.evidence={updated,...call,year,timeBasis:{kind:'cumulative_snapshot',through:`${year}-12-31`,coverageThrough:updated,
@@ -1113,7 +1121,9 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const term = /^sub[ -]?\d+(?:\.\d+)?(?:秒)?$/i.test(call.query.trim()) ? 'Sub-T' : call.query;
     const matches=glossaryMatches(allEntries,term);
     const resolved=glossaryExpansions(allEntries,matches.entries);
-    out.evidence={entries:resolved.entries.map(entry=>({id:entry.id,sourceId:`wiki:${entry.id}`,head:entry.head,body:entry.body,headEn:entry.headEn,headZh:entry.headZh,bodyEn:entry.bodyEn,bodyZh:entry.bodyZh,source:entry.source,
+    const sourceVersion = createHash('sha256').update(JSON.stringify(resolved.entries.map(entry =>
+      [entry.id,entry.updatedAt,entry.head,entry.headEn,entry.headZh,entry.body,entry.bodyEn,entry.bodyZh]))).digest('hex');
+    out.evidence={sourceVersion,entries:resolved.entries.map(entry=>({id:entry.id,updatedAt:entry.updatedAt,sourceId:`wiki:${entry.id}`,head:entry.head,body:entry.body,headEn:entry.headEn,headZh:entry.headZh,bodyEn:entry.bodyEn,bodyZh:entry.bodyZh,source:entry.source,
       ...resolved.expansions.get(entry.id),
       hasDescription:!![entry.body,entry.bodyEn,entry.bodyZh].some(value=>value?.trim()),
       claimScope:[entry.body,entry.bodyEn,entry.bodyZh].some(value=>value?.trim())?'entry_text':'name_and_translation_only',

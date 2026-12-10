@@ -28,7 +28,7 @@ it('invalidates world, country and continent together when results are imported'
     expect((await before.json()).rank).toBe(3);
     state.version = 'after';
     state.values = [351, 367, 424];
-    now.mockReturnValue(1_800_000_061_000);
+    now.mockReturnValue(1_800_000_005_000);
     const after = await wcaStatsExtraRoutes.request(url);
     const body = await after.json();
     expect(body.rank).toBe(4);

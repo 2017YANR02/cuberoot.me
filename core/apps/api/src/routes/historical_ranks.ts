@@ -35,6 +35,14 @@ const CONTINENT_IDS = new Set([
   '_Africa', '_Asia', '_Europe', '_North America', '_Oceania', '_South America',
 ]);
 
+async function rankingImportStamp() {
+  const rows = await query<{ updated_at: Date | string }>(
+    "SELECT updated_at FROM meta_historical WHERE key = 'last_imported_at'",
+  );
+  const stamp = rows[0]?.updated_at;
+  return stamp instanceof Date ? stamp.toISOString() : stamp ?? null;
+}
+
 // GET /v1/wca/historical-ranks
 historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
   const event = String(c.req.query('event') ?? '333').toLowerCase();
@@ -62,6 +70,9 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
   if (event === '333mbf' && type === 'average') {
     return c.json({ error: 'No average for 333mbf' }, 400);
   }
+
+  const versioned = c.req.query('includeVersion') === '1';
+  const importedAt = versioned ? await rankingImportStamp() : undefined;
 
   // ── 国家归一化:支持 ISO2('CN')、country.id('China')、WCA continent_id('_Asia' 以 _ 开头 = 大洲)
   let countryId = '';
@@ -269,8 +280,13 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     total = totalRow[0] ? parseInt(totalRow[0].n, 10) : 0;
   }
 
-  c.header('Cache-Control', relation.active ? 'no-store' : 'public, max-age=300, s-maxage=86400');
+  if (versioned && importedAt !== await rankingImportStamp()) {
+    c.header('Cache-Control', 'no-store');
+    return c.json({error:'Ranking data changed during this query'}, 503);
+  }
+  c.header('Cache-Control', versioned || relation.active ? 'no-store' : 'public, max-age=300, s-maxage=86400');
   return c.json({
+    ...(versioned ? {lastImportedAt:importedAt} : {}),
     event,
     year,
     country: continentId || countryId,
@@ -322,11 +338,7 @@ historicalRanksRoutes.get('/wca/historical-ranks/countries', async (c) => {
 // GET /v1/wca/historical-ranks/meta
 // 返回最近一次导入时间(前端可显示 "Last updated: ...")
 historicalRanksRoutes.get('/wca/historical-ranks/meta', async (c) => {
-  const rows = await query<{ value: string; updated_at: Date | string }>(
-    `SELECT value, updated_at FROM meta_historical WHERE key = 'last_imported_at'`,
-  );
+  const lastImportedAt = await rankingImportStamp();
   c.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
-  return c.json({
-    lastImportedAt: rows[0]?.updated_at ?? null,
-  });
+  return c.json({lastImportedAt});
 });
