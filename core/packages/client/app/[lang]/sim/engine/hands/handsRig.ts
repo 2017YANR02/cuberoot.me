@@ -1123,6 +1123,9 @@ const F_EVADE: Record<HandSide, { thumb: { c1: number; c2: number; c3: number; s
 /** F_EVADE / S_EVADE 按握姿选指用的基座快照(gripQuat 每帧新建太浪费)。 */
 const GRIP_Q_HOME = gripQuat('home');
 const GRIP_Q_HALF = gripQuat('half');
+// The right hand can bear on these two faces while the left returns home.
+const YAW_HANDOFF = .55;
+const YAW_FRONT_SEAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-HALF_PI, 0, -HALF_PI));
 const GRIP_Q_UP = gripQuat("up");
 const GRIP_Q_DOWN = gripQuat("down");
 
@@ -4900,8 +4903,13 @@ export default class HandsRig extends THREE.Group {
     // On a whole half turn the hands finish on opposite sides. Return
     // one quarter at a time, alternating support before their paths cross.
     const seats = this.wholeRegrip ? this.wholeReturnSeats(hands.R) : 1;
-    const stop = Math.min(seats, Math.floor(hands.L.recoverT * seats + 1e-8) + 1) / seats;
-    const returningHand = hands.R.recoverT < stop ? 'R' : 'L';
+    const staggeredYaw = this.wholeRegrip && this.homeYawQuarter(hands.R);
+    const rightAtSeat = hands.R.recoverT >= YAW_HANDOFF;
+    const stop = staggeredYaw ? (rightAtSeat ? 1 : YAW_HANDOFF)
+      : Math.min(seats, Math.floor(hands.L.recoverT * seats + 1e-8) + 1) / seats;
+    const returningHand = staggeredYaw
+      ? (rightAtSeat && hands.L.recoverT < 1 ? 'L' : 'R')
+      : (hands.R.recoverT < stop ? 'R' : 'L');
     // Hold the visible support pose through the opposite middle finger's
     // temporary regrip, single U stroke and withdrawal.
     const upperMiddleDriver = this.markedMotion?.plan.profile.singleUpper ? this.markedMotion.plan.hand
@@ -4936,7 +4944,7 @@ export default class HandsRig extends THREE.Group {
       if (h.recoverT < 1 && (!this.wholeRegrip || side === returningHand)) {
         // Returning a hand around the cube sweeps a longer arc than a wrist regrip.
         const angle = h.recoverQuat.angleTo(HandsRig._qIdent);
-        const duration = this.wholeRegrip ? Math.max(RECOVER_MS, angle * 390)
+        const duration = staggeredYaw ? (side === 'R' ? 900 : 400) : this.wholeRegrip ? Math.max(RECOVER_MS, angle * 390)
           : this.isHalfBranchSwitch(h) ? 400 : RECOVER_MS;
         h.recoverT = this.wideSupport?.regripLanding && !this.wideSupport.returning
           ? this.wideSupport.progress : Math.min(this.wholeRegrip ? stop : 1, h.recoverT + dt / duration);
@@ -5695,6 +5703,12 @@ export default class HandsRig extends THREE.Group {
     return this.regripFlag ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3;
   }
 
+  private homeYawQuarter(h: HandState): boolean {
+    return this.cube?.order === 3 && Math.abs(h.recoverQuat.y) > .6 && Math.abs(h.recoverQuat.z) < .01
+      && h.recoverQuat.angleTo(HandsRig._qIdent) < HALF_PI + .01 && !!this.hands
+      && this.hands.R.grip.angleTo(GRIP_Q_HOME) < .01 && this.hands.L.grip.angleTo(GRIP_Q_HOME) < .01;
+  }
+
   private wholeReturnSeats(h: HandState): number {
     const halfTurn = h.recoverQuat.angleTo(HandsRig._qIdent) > HALF_PI + .01;
     const yaw = Math.abs(h.recoverQuat.y) > .6 && Math.abs(h.recoverQuat.z) < .01;
@@ -5712,6 +5726,7 @@ export default class HandsRig extends THREE.Group {
   private handRecoveryProgress(h: HandState): number {
     const t = h.recoverT;
     if (this.wholeRegrip) {
+      if (this.homeYawQuarter(h)) return h === this.hands?.R ? THREE.MathUtils.smoothstep(t, 0, YAW_HANDOFF) : THREE.MathUtils.smoothstep(t, 0, 1);
       const seats = this.wholeReturnSeats(h);
       if (seats > 1) {
         const phase = Math.min(seats - 1, Math.floor(t * seats));
@@ -5728,6 +5743,15 @@ export default class HandsRig extends THREE.Group {
 
   private recoverOrientation(q: THREE.Quaternion, h: HandState, neutralHandoff: boolean): void {
     const t = this.handRecoveryProgress(h);
+    if (this.wholeRegrip && h === this.hands?.R && this.homeYawQuarter(h)) {
+      // Land across the top and bottom while the other hand holds the sides.
+      const supportSeat = h.recoverQuat.y < 0 ? YAW_FRONT_SEAT : GRIP_Q_DOWN;
+      if (h.recoverT <= YAW_HANDOFF) {
+        const phase = h.recoverT / YAW_HANDOFF;
+        q.copy(h.recoverQuat).slerp(supportSeat, phase);
+      } else q.copy(supportSeat).slerp(HandsRig._qIdent, (h.recoverT - YAW_HANDOFF) / (1 - YAW_HANDOFF));
+      return;
+    }
     q.copy(h.recoverQuat).slerp(HandsRig._qIdent, t);
     if (neutralHandoff) {
       // The hands use opposite top and bottom strips at the intermediate seat.

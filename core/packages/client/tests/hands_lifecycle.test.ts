@@ -187,7 +187,11 @@ describe('hand playback and loading lifecycle', () => {
       expect(frame.grips).toEqual({ R: grip, L: 'home' });
     });
 
-  it.runIf(haveManoHands)('alternates support at each quarter of a whole y2 return and bounds the wrist travel', async () => {
+  it.runIf(haveManoHands).each([
+    { move: 'y2', handoffs: ['R', 'L', 'R', 'L'] },
+    { move: 'y', handoffs: ['R', 'L', 'R'] },
+    { move: "y'", handoffs: ['R', 'L', 'R'] },
+  ])('alternates support during a whole $move return and bounds the wrist travel', async ({ move, handoffs }) => {
     await useManoHands();
     const { rig } = createRig(), cube = new Cube(3);
     const { x, y, z } = cube.table.groups;
@@ -202,7 +206,7 @@ describe('hand playback and loading lifecycle', () => {
       const wrists = () => sides.map(side => frame.models[side].group.localToWorld(WRIST_LOCAL.clone()));
       let previous = wrists(), peak = 0;
       const sequence: string[] = [];
-      expect(cube.twister.twist(new TwistAction('y2'), false, false, 60)).toBe(true);
+      expect(cube.twister.twist(new TwistAction(move), false, false, 60)).toBe(true);
       for (let i = 0; i < 260 && (cube.busy || rig.isRegripping); i++) {
         tweener.update(.96);
         rig.tick(16);
@@ -221,7 +225,7 @@ describe('hand playback and loading lifecycle', () => {
         previous = next;
       }
       expect(rig.isRegripping || cube.busy).toBe(false);
-      expect(sequence).toEqual(['R', 'L', 'R', 'L']);
+      expect(sequence).toEqual(handoffs);
       expect(peak).toBeLessThan(48);
     } finally { cube.dispose(); }
   });
