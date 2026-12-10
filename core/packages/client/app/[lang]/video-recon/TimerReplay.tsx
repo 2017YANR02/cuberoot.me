@@ -1,3 +1,4 @@
+import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
 import { buildColorTimeline } from '@/lib/video-recon/engine/cube-colors';
@@ -218,7 +219,7 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
           frameAspect={metadata.height ? metadata.width * (crop?.width ?? 1) / (metadata.height * (crop?.height ?? 1)) : undefined}
           playback={{ ...transport, filmstrip: <VideoSourceFilmstrip source={sourceFile} start={start - fileOrigin} end={end - fileOrigin} /> }}>
           <div className="video-recon-source-viewport timer-replay-picture" ref={setOverlay}>
-            <video ref={video} playsInline preload="auto" aria-label={t('回放原录像', 'Original recording')}
+            <video ref={video} {...inlineReviewVideoProps} playsInline preload="auto" aria-label={t('回放原录像', 'Original recording')}
               onLoadedMetadata={({ currentTarget: player }) => setMetadata({ width: player.videoWidth, height: player.videoHeight, duration: Number.isFinite(player.duration) ? player.duration : end - fileOrigin })}
               style={crop ? { width: (100 / crop.width) + '%', height: (100 / crop.height) + '%',
                 left: (-100 * crop.x / crop.width) + '%', top: (-100 * crop.y / crop.height) + '%' } : undefined} />
@@ -226,7 +227,7 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
         </VideoStatsStage>
       </section>}
       {!fullReview && sourceFile && <div className="video-recon-stage">
-        <video ref={video} muted playsInline preload="auto" aria-label={t('回放原录像', 'Original recording')} />
+        <video ref={video} {...(!sourceOnly && inlineReviewVideoProps)} muted playsInline preload="auto" aria-label={t('回放原录像', 'Original recording')} />
       </div>}
       {!sourceFile && hasRecording && <div className="video-recon-stage">
         <canvas ref={canvas} aria-label={t('回放相机画面', 'Replay camera frame')} />

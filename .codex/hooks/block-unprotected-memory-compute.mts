@@ -60,7 +60,7 @@ export function consumeMbpStatsApproval(command: string, cwd: unknown, options: 
     return true;
   } catch { return false; }
 }
-const native = /^(?:table_generator(?:_high_memory)?|(?:pseudo_f2leo|f2leo|pseudo_pair|pseudo|pair|std|eo_cross)_analyzer)(?:\.exe)?$/;
+const native = /^(?:table_generator(?:_high_memory)?|(?:pseudo_f2leo|f2leo|pseudo_pair|pseudo|pair|std|half_xcross|eo_cross)_analyzer)(?:\.exe)?$/;
 const script = /(?:^|\/)(?:double-zbll\.ts|gen-table\.mjs|backfill_xcross_variant\.[cm]?[jt]s)$/;
 const base = (word: string) => word.replaceAll('\\', '/').split('/').pop() ?? '';
 const cubeoptRoot = resolve(repoRoot, 'solver/experiments/cube48opt-rust');
@@ -270,6 +270,7 @@ export function blockedCompute(command: string, depth = 0, cwd = repoRoot): stri
         if (!words.includes('--plan') && !words.includes('--verify-checkpoint') && !words.includes('--watch')) return '双底对称去重长期计算';
         if (words.includes('--run')) return '双底对称去重长期计算';
       }
+      if (name === 'backfill-xcross.ts' && words[words.indexOf('--variant') + 1] === 'half_xcross') return '半槽大表分析器';
       if (native.test(name) || script.test(normalized)
         || /(?:^|\/)double-zbll-1000\/run\.mts$/.test(normalized)) return name;
       if (word === 'double-zbll' && words.some(w => /^(?:pnpm|npm|yarn)(?:\.cmd)?$/.test(base(w)))) return word;

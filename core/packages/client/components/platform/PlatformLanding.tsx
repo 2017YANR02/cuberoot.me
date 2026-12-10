@@ -1,225 +1,181 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
-import { ArrowRight, BookOpen, Play } from '@app-foundation/icons/lucide';
+import { useEffect, useState } from 'react';
+import { useQueryState, parseAsString } from 'nuqs';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import AppLink from '@/components/AppLink';
-import { HomeLearningPath } from './HomeLearningPath';
-import { fetchTeacherDirectory, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 import { useT } from '@/hooks/useT';
-import { getSessionToken, nextQuery, useAuthUser } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
-import { loadPlatformLessonMedia, loadPlatformResource, platformMediaBrowserUrl } from '@/lib/platform-gateway';
-import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
-import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
-import type { PlatformEntity } from '@/lib/platform-types';
-import { SkeletonBlock } from '@/components/ContentSkeleton';
-import { courseCatalogDetails, courseLessonAccess, firstPlatformTrialLessonId } from '@/lib/platform-course-catalog';
+import { nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
+import { firstPlatformTrialLessonId } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
-import { learningTime } from '@/lib/platform-learning';
+import { localizePlatformEntity } from '@/lib/platform-gateway';
+import { learningStage } from '@/lib/platform-learning-path';
+import { learningTime, platformLearningRequest, readGuestLessonProgress } from '@/lib/platform-learning';
 import { platformCourseLessonHref } from '@/lib/platform-routes';
-import { PlatformHomepageCarousel } from './PlatformHomepageCarousel';
-import { PlatformInstructorCard } from './PlatformInstructorCard';
+import { asAssessmentStage, stageAssessmentHref } from '@/lib/platform-stage-assessment';
+import { buildTodayTasks, checkInOnce, readTodayChecks, saveTodayChecks, type TodayTask } from '@/lib/platform-today';
+import type { PlatformEntity } from '@/lib/platform-types';
+import { HomeExplore, StageCourses, StageTeachers, useStageCourses, useStageTrial } from './home/HomeExplore';
+import { StageSummary } from './home/StageSummary';
+import { TodayTraining } from './home/TodayTraining';
+import { useHomeStage } from './home/useHomeStage';
+import { usePlatformLearningState } from './home/usePlatformLearningState';
+import './home/platform-home.css';
 
-function HomeResume({ course, progress, detail, trialOnly }: { course: PlatformEntity; progress?: PlatformEntity; detail?: PlatformEntity; trialOnly: boolean }) {
-  const t = useT();
-  const bps = course.data?.progressBps;
-  const percent = typeof bps === 'number' && Number.isFinite(bps) ? Math.min(10000, Math.max(0, bps)) : null;
-  const lessonId = progress?.data?.lessonId ?? (progress ? progress.id : course.data?.continueLessonId);
-  const [poster, setPoster] = useState<{ lessonId: string; url: string } | null>(null);
-  const [failedPoster, setFailedPoster] = useState<string>();
+type Checkin = { today: string; current: number; checkedToday: boolean };
+
+function useLocalClock() {
+  const [now, setNow] = useState<Date>();
   useEffect(() => {
-    if (typeof lessonId !== 'string') return;
+    const update = () => setNow(new Date());
+    update();
+    const interval = window.setInterval(update, 15_000);
+    window.addEventListener('focus', update);
+    return () => { window.clearInterval(interval); window.removeEventListener('focus', update); };
+  }, []);
+  return now;
+}
+
+function wasCompletedToday(value: unknown, today: string) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) && toLocalIsoDate(new Date(value)) === today;
+}
+
+function useCheckin(owner: string, today: string, signedIn: boolean, complete: boolean, preview: boolean) {
+  const [data, setData] = useState<{ owner: string; value: Checkin }>();
+  const checkin = data?.owner === owner && data.value.today === today ? data.value : undefined;
+  useEffect(() => {
+    if (!signedIn || !today) return;
     const controller = new AbortController();
-    void loadPlatformLessonMedia(lessonId, controller.signal).then(media => { if (!controller.signal.aborted && media.posterUrl) setPoster({ lessonId, url: platformMediaBrowserUrl(media.posterUrl) }); }).catch(() => {});
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    void platformLearningRequest<Checkin>(`/me/checkins?timezone=${encodeURIComponent(timezone)}`, undefined, 'GET', controller.signal)
+      .then(value => { if (!controller.signal.aborted) setData({ owner, value }); }).catch(() => {});
     return () => controller.abort();
-  }, [lessonId]);
-  const lessonPoster = poster?.lessonId === lessonId && poster?.url !== failedPoster ? poster?.url : undefined;
-  const courseCover = (detail && courseCatalogDetails(detail).coverUrl) ?? courseCatalogDetails(course).coverUrl;
-  const cover = lessonPoster ?? courseCover;
-  const lessonRows = detail?.data?.lessons ?? course.data?.lessons;
-  const lesson = Array.isArray(lessonRows) ? lessonRows.map(commerceRecord).find(row => row.id === lessonId) : undefined;
-  const lessonTitle = progress?.title || t(String(lesson?.titleZh || lesson?.titleEn || ''), String(lesson?.titleEn || lesson?.titleZh || ''));
-  const position = progress?.data?.positionSeconds;
-  const duration = lesson?.durationSeconds;
-  const hasPosition = typeof position === 'number' && Number.isFinite(position) && position >= 0;
-  const remaining = hasPosition && typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? Math.max(0, Math.floor(duration) - Math.floor(position)) : null;
-  const completedPreview = progress?.data?.status === 'completed';
-  const href = `/platform/courses/${encodeURIComponent(course.id)}${typeof lessonId === 'string' && !completedPreview ? `/learn/${encodeURIComponent(lessonId)}` : ''}`;
-  const resumes = Boolean(progress && progress.data?.status !== 'completed');
-  return <section className="platform-home-learning" aria-labelledby="platform-home-learning-title">
-    <h1 id="platform-home-learning-title">{resumes ? t('继续学习', 'Continue learning') : t('我的学习', 'My learning')}</h1>
-    <AppLink href={href} className="platform-home-resume platform-entry-link" data-has-cover="true" prefetch={false}>
-      <span className="platform-home-learning-main">
-        <span className="platform-home-learning-cover">
-          <BookOpen size={24} aria-hidden="true" />
-          {cover && <Image key={cover} src={cover} alt="" fill sizes="(max-width: 479px) 112px, 224px" unoptimized onError={event => {
-            event.currentTarget.hidden = true;
-            if (lessonPoster && lessonPoster !== courseCover) setFailedPoster(lessonPoster);
-          }} />}
-          <span className="platform-home-learning-play"><Play aria-hidden size={15} /></span>
-        </span>
-        <span className="platform-home-learning-copy">
-          <strong>{course.title}</strong>
-          {lessonTitle && <small>{t('当前课时', 'Current lesson')}：{lessonTitle}</small>}
-          {percent !== null && <span className="platform-home-progress"><span>{t('课程进度', 'Course progress')} {Math.round(percent / 100)}%</span><progress max={10000} value={percent} aria-label={t('课程进度', 'Course progress')} /></span>}
-          {hasPosition && <small className="platform-home-lesson-time"><span>{t('本课上次观看至', 'Last watched in this lesson')} {learningTime(position)}</span>{remaining !== null && <span>{t('本课剩余', 'Lesson remaining')} {learningTime(remaining)}</span>}</small>}
-        </span>
-        <span className="platform-button platform-button-primary platform-home-learning-action">{resumes ? t('从上次位置继续', 'Resume where you left off') : completedPreview ? t('查看课程', 'View course') : t('开始学习', 'Start learning')}<ArrowRight aria-hidden /></span>
-      </span>
-    </AppLink>
-    {trialOnly && <p className="platform-home-trial-note"><AppLink href="/platform/account/invites" prefetch={false}>{t('试听结束后，可兑换码解锁完整课程', 'After your preview, redeem a code to unlock the full course')}</AppLink></p>}
-  </section>;
+  }, [owner, today, signedIn]);
+  useEffect(() => {
+    if (preview || !signedIn || !complete || checkin?.checkedToday !== false) return;
+    let active = true;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    void checkInOnce(owner, today, () => platformLearningRequest('/me/checkins', { timezone, localDate: today }))
+      .then(() => {
+        if (active) setData({ owner, value: { today, current: checkin.current + 1, checkedToday: true } });
+      }).catch(() => {});
+    return () => { active = false; };
+  }, [owner, today, signedIn, complete, preview, checkin]);
+  return checkin;
 }
 
 export function PlatformLanding() {
   const t = useT();
   const lang = useLang();
   const user = useAuthUser();
-  const [teachers, setTeachers] = useState<TeacherDirectoryEntry[]>([]);
-  const [trial, setTrial] = useState<{ id: string; lessonId: string } | null>(null);
-  const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean } | null>(null);
-  const [learningContexts, setLearningContexts] = useState<TeachingLearningContext[]>([]);
-  const [currentDetail, setCurrentDetail] = useState<PlatformEntity>();
-
+  const owner = useOwnerKey() || 'guest';
+  const personal = usePlatformLearningState(user);
+  const result = useHomeStage(owner, Boolean(user));
+  const now = useLocalClock();
+  const today = now ? toLocalIsoDate(now) : '';
+  const [previewParam, setPreview] = useQueryState('stage', parseAsString.withOptions({ history: 'push' }));
+  const previewStage = asAssessmentStage(previewParam);
+  const preview = previewStage !== result.stage ? previewStage : undefined;
+  const stage = learningStage(preview ?? result.stage);
+  const localizedStage = t(stage.name.zh, stage.name.en);
+  const home = t('/zh/platform', '/platform');
+  const assessmentHref = stageAssessmentHref(home);
+  const [checks, setChecks] = useState<{ key: string; ids: string[] }>();
+  const dayKey = `${owner}:${today}`;
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchTeacherDirectory().then(items => {
-      if (!controller.signal.aborted) setTeachers(items.filter(item => item.kind === 'teacher').slice(0, 3));
-    }).catch(() => {});
-    void loadPlatformResource('courses', { params: {}, trialOnly: true, page: 1, pageSize: 12, signal: controller.signal }).then(result => {
-      if (controller.signal.aborted) return;
-      const candidates = result.items.filter(item => item.status === 'published').toSorted((a, b) =>
-        Number(courseCatalogDetails(b).topics.includes('beginner')) - Number(courseCatalogDetails(a).topics.includes('beginner')));
-      for (const course of candidates) {
-        const lessonId = firstPlatformTrialLessonId(course);
-        if (lessonId) { setTrial({ id: course.id, lessonId }); break; }
-      }
-    }).catch(() => {});
-    return () => controller.abort();
-  }, []);
+    if (today) setChecks({ key: dayKey, ids: readTodayChecks(owner, today) });
+  }, [dayKey, owner, today]);
+  const checked = checks?.key === dayKey ? checks.ids : [];
+  const toggle = (id: string) => {
+    const ids = checked.includes(id) ? checked.filter(item => item !== id) : [...checked, id];
+    setChecks({ key: dayKey, ids });
+    saveTodayChecks(owner, today, ids);
+  };
 
-  useEffect(() => {
-    setPersonal(null); setLearningContexts([]);
-    if (!user) return;
-    const controller = new AbortController();
-    const options = { params: {}, signal: controller.signal };
-    void Promise.allSettled([
-      loadPlatformResource('account-courses', options).then(async result => {
-        const active = result.items.filter(item => item.status == null || item.status === 'active');
-        const unknown = active.some(item => item.data?.courseStatus == null);
-        const publicIds = unknown
-          ? new Set((await loadPlatformResource('courses', { ...options, page: 1, pageSize: 60 })).items.map(item => item.id))
-          : null;
-        return {
-          courses: active.filter(item => item.data?.courseStatus === 'published' || (item.data?.courseStatus == null && publicIds?.has(item.id))),
-          accountCourseIds: new Set(result.items.map(item => item.id)),
-        };
-      }),
-      loadPlatformResource('account-progress', options),
-    ]).then(async ([courses, progress]) => {
-      const owned = courses.status === 'fulfilled' ? courses.value.courses : [];
-      const accountCourseIds = courses.status === 'fulfilled' ? courses.value.accountCourseIds : new Set<string>();
-      const records = progress.status === 'fulfilled' ? progress.value.items : [];
-      // A learner can have saved progress from a free trial before enrollment.
-      // Only include it if the existing public course API confirms both the
-      // course's publication and the lesson's public access scope.
-      const recent = records.find(item => item.data?.status === 'in_progress' && typeof item.data?.courseId === 'string')
-        ?? (owned.length === 0 ? records.find(item => item.data?.status === 'completed' && typeof item.data?.courseId === 'string') : undefined);
-      const recentCourseId = recent?.data?.courseId;
-      if (typeof recentCourseId === 'string' && !owned.some(item => item.id === recentCourseId) && !controller.signal.aborted) {
-        try {
-          const candidate = (await loadPlatformResource('courses', { params: { id: recentCourseId }, signal: controller.signal })).items[0];
-          const lessons = Array.isArray(candidate?.data?.lessons) ? candidate.data.lessons.map(commerceRecord) : [];
-          const lessonId = recent?.data?.lessonId ?? recent?.id;
-          const watched = lessons.find(lesson => lesson.id === lessonId && lesson.accessScope === 'public');
-          const completedPreview = recent?.data?.status === 'completed';
-          if (candidate?.id === recentCourseId && candidate.status === 'published' && watched && (!completedPreview || (watched.accessScope === 'public' && lessons.some(lesson => lesson.accessScope === 'entitled')))) {
-            const recordByLesson = new Map<unknown, unknown>(records.filter(item => item.data?.courseId === candidate.id).map(item => [item.data?.lessonId ?? item.id, item.data?.progressBps]));
-            const totalBps = lessons.reduce((sum, lesson) => { const value = recordByLesson.get(lesson.id); return sum + (typeof value === 'number' && Number.isFinite(value) ? Math.min(10000, Math.max(0, value)) : 0); }, 0);
-            owned.push({ ...candidate, data: { ...candidate.data, progressBps: Math.round(totalBps / lessons.length) } });
-          }
-        } catch { /* A missing or private course is never recommended. */ }
-      }
-      if (!controller.signal.aborted) setPersonal({ owner: user, courses: owned, accountCourseIds, progress: records, failed: courses.status === 'rejected' || progress.status === 'rejected' });
-    });
-    if (getSessionToken()) {
-      void listTeachingLearningContexts().then(items => { if (!controller.signal.aborted) setLearningContexts(items); }).catch(() => {});
-    }
-    return () => controller.abort();
-  }, [user]);
+  const courses = useStageCourses(stage.course.category, stage.course.query, personal.excludedCourseIds, !result.loading && !personal.loading);
+  const trial = useStageTrial(courses, stage.course.category, stage.course.query);
+  const completed = personal.records.find(record => {
+    const courseId = record.data?.courseId;
+    return record.data?.status === 'completed' && wasCompletedToday(record.data.completedAt, today)
+      && (personal.course ? courseId === personal.course.id : personal.accessible.some(course => course.id === courseId));
+  });
+  const resumedCourse = personal.course ?? personal.accessible.find(course => course.id === completed?.data?.courseId);
+  const progress = completed ?? personal.resumeProgress;
+  const course = personal.failed ? undefined : resumedCourse;
+  const rows = personal.detail?.data?.lessons ?? course?.data?.lessons;
+  const lessonRows = Array.isArray(rows) ? rows.map(commerceRecord) : [];
+  const lessonId = progress?.data?.lessonId ?? progress?.id ?? course?.data?.continueLessonId;
+  const lessonIndex = lessonRows.findIndex(lesson => lesson.id === lessonId);
+  const lessonRow = lessonRows[lessonIndex];
+  const lessonTitle = progress?.title || t(String(lessonRow?.titleZh || lessonRow?.titleEn || ''), String(lessonRow?.titleEn || lessonRow?.titleZh || ''));
+  const duration = lessonRow?.durationSeconds;
+  const position = progress?.data?.positionSeconds;
+  const remaining = typeof duration === 'number' && duration > 0 && typeof position === 'number'
+    ? Math.max(0, Math.floor(duration) - Math.floor(position)) : undefined;
+  const lessonOrdinal = typeof lessonRow?.ordinal === 'number' ? lessonRow.ordinal : lessonIndex + 1;
+  const localTitle = (item: PlatformEntity) => localizePlatformEntity(item, lang).title;
+  const lesson: TodayTask | undefined = course ? {
+    id: `lesson:${String(lessonId ?? course.id)}`, kind: 'lesson',
+    title: [localTitle(course), lessonTitle || (lessonOrdinal > 0 ? t(`第 ${lessonOrdinal} 课`, `Lesson ${lessonOrdinal}`) : '')].filter(Boolean).join(' · '),
+    meta: remaining !== undefined && remaining > 0 ? t(`剩 ${learningTime(remaining)}`, `${learningTime(remaining)} left`) : undefined,
+    href: typeof lessonId === 'string' && !(personal.trialOnly && completed)
+      ? platformCourseLessonHref(course.id, lessonId) : `/platform/courses/${encodeURIComponent(course.id)}`,
+    completion: 'auto', done: Boolean(completed),
+    thumbnail: typeof lessonId === 'string' ? { lessonId } : undefined,
+    progressBps: typeof progress?.data?.progressBps === 'number' ? progress.data.progressBps : undefined,
+  } : undefined;
+  const trialId = trial.item && firstPlatformTrialLessonId(trial.item);
+  const trialRecord = trialId ? personal.records.find(item => (item.data?.lessonId ?? item.id) === trialId) : undefined;
+  const trialDone = trialId && (user ? trialRecord?.data?.status === 'completed' && wasCompletedToday(trialRecord?.data?.completedAt, today)
+    : wasCompletedToday(today ? readGuestLessonProgress(trialId)?.completedAt : undefined, today));
+  const fallbackLesson: TodayTask | undefined = trial.item && trialId ? {
+    id: `lesson:${trialId}`, kind: 'lesson', title: localTitle(trial.item), meta: { zh: '第一节试听课', en: 'First trial lesson' },
+    href: platformCourseLessonHref(trial.item.id, trialId), thumbnail: { lessonId: trialId }, done: Boolean(trialDone), completion: 'auto',
+  } : stage.id === 'first-solve' ? {
+    id: 'lesson:lbl', kind: 'lesson', title: { zh: '层先法入门', en: 'Layer-by-layer tutorial' },
+    href: '/tutorial/lbl', completion: 'manual', done: false,
+  } : undefined;
+  const tasks = buildTodayTasks({
+    institutional: personal.institutional, lesson, fallbackLesson,
+    practice: stage.practice.slice(0, 2).map((practice, index) => ({
+      id: `practice:${stage.id}:${index}`, kind: 'practice', title: practice.title, meta: practice.description, href: practice.href, completion: 'manual', done: false,
+    })),
+    assessment: {
+      id: 'assessment', kind: 'assessment', title: { zh: '测 5 把 Ao5', en: 'Time 5 solves' },
+      meta: { zh: '结果自动更新阶段', en: 'Results update your stage' }, href: assessmentHref, completion: 'auto',
+      done: result.source === 'assessed' && wasCompletedToday(result.assessment.measuredAt, today),
+    },
+    checked, preview: Boolean(preview),
+  });
+  const loading = !today || result.loading || personal.loading || (!lesson && !personal.institutional && trial.loading);
+  const allDone = !loading && tasks.every(task => task.done);
+  const checkin = useCheckin(owner, today, Boolean(user), allDone, Boolean(preview));
+  const status = allDone && !user ? t('今日训练完成 · 登录后保留连续打卡', 'Training done · Sign in to keep your streak')
+    : allDone && checkin?.checkedToday ? t('今日训练完成 · 已打卡', 'Training done · Checked in')
+    : checkin ? t(`连续打卡 ${checkin.current} 天`, `${checkin.current}-day streak`) : undefined;
+  const source = !user && result.source === 'untested' && !preview ? t('示例安排', 'Sample plan')
+    : course && !preview && lessonOrdinal > 0 ? t(`来自《${localTitle(course)}》第 ${lessonOrdinal} 课`, `From ${localTitle(course)}, lesson ${lessonOrdinal}`)
+    : t('按你的阶段安排', 'Planned for your stage');
+  const hour = now?.getHours() ?? 12;
+  const greeting = hour < 12 ? t('早上好', 'Good morning') : hour < 18 ? t('下午好', 'Good afternoon') : t('晚上好', 'Good evening');
+  const weekday = now && new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en', { weekday: 'short' }).format(now);
 
-  const current = personal?.owner === user ? personal : null;
-  const excludedCourseIds = useMemo(() => new Set([...(current?.courses.map(item => item.id) ?? []), ...(current?.progress.filter(item => item.data?.status === 'in_progress' || item.data?.status === 'completed').flatMap(item => typeof item.data?.courseId === 'string' ? [item.data.courseId] : []) ?? [])]), [current]);
-  const accessible = current?.courses ?? [];
-  const progress = current?.progress.filter(item => typeof item.data?.courseId === 'string' && accessible.some(course => course.id === item.data?.courseId)) ?? [];
-  const next = progress.find(item => item.data?.status === 'in_progress');
-  const course = accessible.find(item => item.id === next?.data?.courseId) ?? accessible.find(item => item.data?.progressBps !== 10000);
-  const courseId = course?.id;
-  const resumeProgress = next ?? (courseId && current && !current.accountCourseIds.has(courseId) ? progress.find(item => item.data?.courseId === courseId && item.data?.status === 'completed') : undefined);
-  const [trialHint, setTrialHint] = useState<{ personal: NonNullable<typeof personal>; courseId: string } | null>(null);
-  useEffect(() => {
-    setTrialHint(null);
-    if (!current || current.failed || !courseId || !resumeProgress || current.accountCourseIds.has(courseId)) return;
-    const studied = current.progress.filter(item => item.data?.status === 'in_progress' || item.data?.status === 'completed' || Number(item.data?.progressBps) > 0 || Number(item.data?.positionSeconds) > 0);
-    if (!studied.length || studied.some(item => typeof item.data?.courseId !== 'string' || current.accountCourseIds.has(item.data.courseId))) return;
-    const controller = new AbortController();
-    // Confirm every studied course, including courses not visible on the home
-    // page. Public lessons alone do not prove the user lacks full access.
-    const ids = [...new Set(studied.map(item => String(item.data?.courseId)))];
-    void Promise.all(ids.map(async id => {
-      const detail = (await loadPlatformResource('courses', { params: { id }, includeCourseAccess: true, signal: controller.signal })).items[0];
-      const data = detail?.data;
-      if (detail?.id !== id || !Array.isArray(data?.lessons) || !Array.isArray(data.lessonAccess)) return false;
-      const lessons = data.lessons.map(commerceRecord);
-      const { canWatch } = courseLessonAccess(data);
-      const restricted = lessons.filter(lesson => lesson.accessScope === 'entitled');
-      if (!restricted.length || restricted.some(lesson => typeof lesson.id !== 'string' || canWatch(lesson.id, lesson.accessScope))) return false;
-      return studied.filter(item => item.data?.courseId === id).every(item => {
-        const lesson = lessons.find(row => row.id === (item.data?.lessonId ?? item.id));
-        return lesson?.accessScope === 'public';
-      });
-    })).then(results => {
-      if (!controller.signal.aborted && results.every(Boolean)) setTrialHint({ personal: current, courseId });
-    }).catch(() => { /* Unknown entitlement or incomplete history: no redemption prompt. */ });
-    return () => controller.abort();
-  }, [current, courseId, resumeProgress]);
-  const hasLessonRows = Array.isArray(course?.data?.lessons);
-  useEffect(() => {
-    setCurrentDetail(undefined);
-    if (!courseId || hasLessonRows) return;
-    const controller = new AbortController();
-    void loadPlatformResource('courses', { params: { id: courseId }, signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setCurrentDetail(result.items[0]);
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [courseId, hasLessonRows]);
-
-  const trialHref = trial ? platformCourseLessonHref(trial.id, trial.lessonId) : '/platform/courses';
-  const trialLabel = trial ? t('免费试听第一课', 'Try your first lesson for free') : t('浏览课程', 'Browse courses');
-  return <div className="platform-landing">
-    {user && !current ? <section className="platform-home-learning" aria-label={t('正在读取学习进度', 'Loading learning progress')} aria-busy="true"><h1>{t('我的学习', 'My learning')}</h1><div className="platform-home-resume platform-home-resume-skeleton" data-has-cover="true"><span className="platform-home-learning-main"><SkeletonBlock className="platform-home-learning-cover" /><span className="platform-home-learning-copy"><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></span><SkeletonBlock className="platform-home-learning-action platform-home-skeleton-action" /></span></div></section>
-      : course ? <HomeResume course={course} progress={resumeProgress} detail={currentDetail?.id === course.id ? currentDetail : undefined} trialOnly={trialHint?.personal === current && trialHint.courseId === course.id} />
-      : learningContexts[0] ? <section className="platform-home-hero"><h1>{t('我的学习档案', 'My learning record')}</h1><p>{learningContexts[0].student.displayName}</p><div className="platform-home-actions"><AppLink className="platform-button platform-button-primary" href="/learn" prefetch={false}>{t('查看学习档案', 'View learning record')}<ArrowRight aria-hidden /></AppLink></div></section>
-      : current?.failed ? <section className="platform-home-hero"><h1>{t('我的学习', 'My learning')}</h1><p role="status">{t('学习进度暂时无法读取。', 'Your learning progress is temporarily unavailable.')}</p><div className="platform-home-actions"><AppLink className="platform-button platform-button-primary" href="/platform/account/courses" prefetch={false}>{t('查看我的课程', 'View my courses')}<ArrowRight aria-hidden /></AppLink></div></section>
-      : <header className="platform-home-hero">
-        <h1>{t('从第一次复原，到下一次突破。', 'From your first solve to your next breakthrough.')}</h1>
-        <p>{t('跟随讲师系统学习，找到适合自己的训练节奏。', 'Learn with instructors and find your training rhythm.')}</p>
-        <div className="platform-home-actions">
-          <AppLink className="platform-button platform-button-primary" href={trialHref} prefetch={false}><Play aria-hidden />{trialLabel}<ArrowRight aria-hidden /></AppLink>
-          {!user && <AppLink className="platform-home-secondary" href={`/account${nextQuery(lang === 'zh' ? '/zh/platform' : '/platform')}`} prefetch={false}>{t('登录 / 注册', 'Sign in / sign up')}</AppLink>}
-          <AppLink className="platform-home-secondary" href="/timer" prefetch={false}>{t('测一测我的水平', 'Test my level')}</AppLink>
-          <AppLink className="platform-home-secondary platform-home-redeem" href="/platform/account/invites" prefetch={false}>{t('兑换课程', 'Redeem course')}</AppLink>
-        </div>
-      </header>}
-
-    <HomeLearningPath key={user ? String(user.uid ?? user.wcaId) : 'guest'} owner={user ? String(user.uid ?? user.wcaId) : 'guest'} />
-    {(!user || (current && !current.failed)) && <PlatformHomepageCarousel excludedCourseIds={excludedCourseIds} />}
-
-    {teachers.length > 0 && <section className="platform-instructors" aria-labelledby="platform-instructors-title">
-      <div className="platform-instructors-header"><div className="platform-instructors-heading"><h2 id="platform-instructors-title">{t('找到合拍的讲师', 'Find your kind of instructor')}</h2></div>
-        <AppLink className="platform-home-secondary" href="/platform/teachers" prefetch={false}>{t('查看全部讲师', 'View all teachers')}<ArrowRight aria-hidden /></AppLink></div>
-      <div className="platform-instructor-grid">{teachers.map(teacher => <PlatformInstructorCard key={teacher.id} teacher={teacher} />)}</div>
-    </section>}
+  return <div className="platform-landing study-home">
+    <header className="study-greeting">
+      <h1>{user ? `${greeting}${t('，', ', ')}${user.name}` : t('从测 5 把开始', 'Start with 5 solves')}</h1>
+      <div>{today && <time dateTime={today}>{today} · {weekday}</time>}
+        {!user && <AppLink className="platform-home-secondary" href={`/account${nextQuery(home)}`}>{t('登录后同步进度', 'Sign in to sync progress')}</AppLink>}</div>
+    </header>
+    <div className="study-first">
+      <StageSummary result={result} loading={result.loading} promoted={result.promoted} preview={preview} onPreview={id => void setPreview(id)}
+        assessmentHref={assessmentHref} onBeginner={() => { void setPreview(null); }} />
+      <TodayTraining tasks={tasks} loading={loading} preview={preview ? localizedStage : undefined} source={source} minutes={stage.minutes}
+        failed={personal.failed} trialOnly={personal.trialOnly || (Boolean(user) && result.source === 'assessed' && !personal.accessible.length && !personal.failed && !personal.institutional)}
+        status={status} onToggle={toggle} onClearPreview={() => void setPreview(null)} />
+    </div>
+    {!personal.institutional && <StageCourses courses={courses} href={stage.course.href} enrolled={Boolean(course && !preview)} />}
+    <StageTeachers />
+    <HomeExplore now={now} />
   </div>;
 }

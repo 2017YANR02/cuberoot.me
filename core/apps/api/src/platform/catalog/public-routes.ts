@@ -5,7 +5,7 @@ import { publicCache, privateNoStore } from '../http.js';
 import { pagination, resourceId, positiveIntegerParam } from '../validation.js';
 import { platformLessonCoverToken } from '../media_access.js';
 import { courseKey, isCoursePublisher } from './course-access.js';
-import { COURSE_PRESENTATION, COURSE_PROJECTION } from './course-fields.js';
+import { COURSE_PRESENTATION, COURSE_PROJECTION, LESSON_FIRST_PUBLICATION } from './course-fields.js';
 import { type Hono } from 'hono';
 
 const REVIEW_PAGE_SIZE = 10;
@@ -143,13 +143,14 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       SELECT ${COURSE_PROJECTION},
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
           'id', l.id::text, 'slug', l.slug, 'ordinal', l.ordinal, 'lessonType', l.lesson_type,
-          'titleZh', lr.title_zh, 'titleEn', lr.title_en,
+          'titleZh', lr.title_zh, 'titleEn', lr.title_en, 'publishedAt', publication.first_published_at,
           'durationSeconds', lr.duration_seconds, 'accessScope', l.access_scope,
           'hasVideo', lr.media_id IS NOT NULL, 'coverId', cover.id::text, 'revision', lr.revision,
           'hasQuiz', EXISTS (SELECT 1 FROM platform_quizzes q WHERE q.lesson_id = l.id AND q.status = 'published' AND q.current_revision IS NOT NULL)
-        ) ORDER BY l.ordinal)
+        ) ORDER BY publication.first_published_at, l.ordinal)
         FROM platform_lessons l
         JOIN platform_lesson_revisions lr ON lr.lesson_id = l.id AND lr.revision = l.current_revision
+        CROSS JOIN LATERAL (SELECT ${LESSON_FIRST_PUBLICATION} AS first_published_at) publication
         LEFT JOIN platform_media_assets cover ON cover.id = lr.cover_media_id AND cover.status = 'ready' AND cover.access_scope IN ('public', 'entitled')
         WHERE l.course_id = c.id AND l.status = 'published'), '[]'::jsonb) AS lessons,
         ${PUBLIC_COURSE_INSTRUCTORS}, ${PUBLIC_COURSE_LESSON_COUNT}
@@ -252,6 +253,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor')
           AND i.status='active' AND i.user_id IS NOT NULL AND i.teacher_entry_id=$1)
       ORDER BY c.published_at DESC, c.id`,[id]);
-    publicCache(c,rows.length>0);return c.json({items:rows});
+    c.header('Cache-Control', 'no-store');
+    return c.json({ items: rows });
   });
 }

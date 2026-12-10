@@ -1,16 +1,24 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import ChatBubble, { type ChatBubbleProps } from '@/components/ChatBubble';
+import ChatBubble, { type ChatBubbleProps, type ChatBubbleTail } from '@/components/ChatBubble';
 import type { AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
+import type { CalloutPosition, CalloutTail } from './course-template/lesson';
+import { calloutTipOffset } from './tutorial-callout-position';
 import './tutorial-cube-callout.css';
 
-type Placement = 'left' | 'right' | 'above' | 'hidden';
+type Placement = 'left' | 'right' | 'above' | 'below' | 'hidden';
+const tailByPlacement: Record<Placement, ChatBubbleTail> = {
+  left: 'right', right: 'left', above: 'bottom', below: 'top', hidden: 'none',
+};
+
+const placementByTail = { top: 'below', bottom: 'above', left: 'right', right: 'left' } satisfies Record<CalloutTail, Placement>;
 
 const gutter = 8; // Leave room for the bubble's tail at the pane boundary.
 
 export default function TutorialCubeCallout({
-  side = 'right', anchorY = .5, cubeRadiusRatio = .39, player, targetStickers, paneRef, requireAnchor, ...props
+  side = 'right', anchorY = .5, cubeRadiusRatio = .39, player, targetStickers, paneRef, requireAnchor,
+  followRotation = true, preferBelowForLowerTarget = false, keepInsideCanvas = false, fixedPosition, ...props
 }: Omit<ChatBubbleProps, 'tail' | 'ref'> & {
   side?: 'left' | 'right';
   anchorY?: number;
@@ -19,6 +27,10 @@ export default function TutorialCubeCallout({
   targetStickers?: readonly string[];
   paneRef?: RefObject<HTMLElement | null>;
   requireAnchor?: boolean;
+  followRotation?: boolean;
+  preferBelowForLowerTarget?: boolean;
+  keepInsideCanvas?: boolean;
+  fixedPosition?: CalloutPosition;
 }) {
   const overlay = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -32,16 +44,20 @@ export default function TutorialCubeCallout({
     const canvas = layer?.closest('.sim-stage') ?? pane?.querySelector('[data-selected="true"] .sim-stage, .f2l-concept-cube .sim-stage');
     if (!layer || !note || !pane || !canvas) return;
     const caption = pane.querySelector('.f2l-concept-caption, .f2l-case-narration');
-    const viewport = window.visualViewport;
+    const owner = canvas.ownerDocument;
+    const view = owner.defaultView;
+    const viewport = view?.visualViewport;
     let frame = 0;
     const stickers = targetKey ? targetKey.split(',') : [];
     const getPlayer = () => typeof player === 'function' ? player() : player?.current;
+    // Keep the first projection in canvas coordinates so a resize can refit the bubble.
+    let anchor: { x: number; y: number } | null | undefined;
 
     const update = () => {
       frame = 0;
       const origin = layer.offsetParent?.getBoundingClientRect();
-      const bounds = pane.getBoundingClientRect();
       const cube = canvas.getBoundingClientRect();
+      const bounds = keepInsideCanvas ? cube : pane.getBoundingClientRect();
       const copy = caption?.getBoundingClientRect();
       if (!origin || !cube.width || !cube.height) {
         setPlacement('hidden');
@@ -56,8 +72,8 @@ export default function TutorialCubeCallout({
       const vy = viewport?.offsetTop ?? 0;
       const left = Math.max(bounds.left, vx) + gutter;
       const top = Math.max(bounds.top, vy) + gutter;
-      let right = Math.min(bounds.right, vx + (viewport?.width ?? document.documentElement.clientWidth)) - gutter;
-      let bottom = Math.min(bounds.bottom, vy + (viewport?.height ?? document.documentElement.clientHeight)) - gutter;
+      let right = Math.min(bounds.right, vx + (viewport?.width ?? owner.documentElement.clientWidth)) - gutter;
+      let bottom = Math.min(bounds.bottom, vy + (viewport?.height ?? owner.documentElement.clientHeight)) - gutter;
       if (copy?.width && copy.height) {
         if (copy.left > cx) right = Math.min(right, copy.left - gutter);
         else if (copy.top > cy) bottom = Math.min(bottom, copy.top - gutter);
@@ -76,13 +92,46 @@ export default function TutorialCubeCallout({
         setPlacement(next);
       };
 
-      const anchor = stickers.length ? getPlayer()?.getStickerAnchor?.(stickers) : null;
+      const placeInCanvas = (point: CalloutPosition) => {
+        const minX = Math.max(left, cube.left + gutter);
+        const maxX = Math.min(right, cube.right - gutter);
+        const minY = Math.max(top, cube.top + gutter);
+        const maxY = Math.min(bottom, cube.bottom - gutter);
+        const size = measure(maxX - minX);
+        const offset = point.tail ? calloutTipOffset(point.tail, size.width, size.height) : { x: size.width / 2, y: size.height / 2 };
+        const x = Math.max(minX, Math.min(maxX - size.width, cube.left + point.x * cube.width - offset.x));
+        const y = Math.max(minY, Math.min(maxY - size.height, cube.top + point.y * cube.height - offset.y));
+        place(point.tail ? placementByTail[point.tail] : point.y > .63 ? 'below' : 'above', x, y, size.width);
+      };
+
+      if (fixedPosition) {
+        placeInCanvas(fixedPosition);
+        return;
+      }
+
+      if (stickers.length && (followRotation || anchor === undefined)) {
+        const projected = getPlayer()?.getStickerAnchor?.(stickers);
+        anchor = projected
+          ? { x: (projected.x - cube.left) / cube.width, y: (projected.y - cube.top) / cube.height }
+          : null;
+      }
       if (requireAnchor && !anchor) {
         place('hidden', origin.left, origin.top, 0);
         return;
       }
-      const targetX = anchor?.x ?? cx;
-      const targetY = anchor?.y ?? cube.top + cube.height * anchorY;
+      const targetX = anchor ? cube.left + cube.width * anchor.x : cx;
+      const targetY = cube.top + cube.height * (anchor?.y ?? anchorY);
+      const lowerTarget = preferBelowForLowerTarget && anchor && anchor.y > .65;
+      if (lowerTarget) {
+        const size = measure(right - left);
+        const stageBottom = Math.min(bottom, cube.bottom - gutter / 2);
+        const y = Math.min(stageBottom - size.height, Math.max(cy + radius + gutter, targetY + gutter));
+        if (y >= targetY && size.width <= right - left && fitsWidth()) {
+          const x = Math.min(right - size.width, Math.max(left, targetX - size.width / 2));
+          place('below', x, y, size.width);
+          return;
+        }
+      }
       let fallback: { placement: Placement; x: number; y: number; width: number } | undefined;
       const preferredSides = anchor ? [side, side === 'right' ? 'left' : 'right'] as const : [side];
       for (const direction of preferredSides) {
@@ -105,24 +154,30 @@ export default function TutorialCubeCallout({
         }
       }
 
-      const aboveBottom = Math.min(bottom, cy - radius - gutter);
-      const size = measure(right - left);
-      if (size.width <= right - left && size.height <= aboveBottom - top && fitsWidth()) {
-        const centered = targetX - size.width / 2;
-        const x = Math.min(right - size.width, Math.max(left, centered));
-        if (!fallback || Math.abs(centered - x) < 1) {
-          place('above', x, aboveBottom - size.height, size.width);
-          return;
+      if (!lowerTarget) {
+        const aboveBottom = Math.min(bottom, cy - radius - gutter);
+        const size = measure(right - left);
+        if (size.width <= right - left && size.height <= aboveBottom - top && fitsWidth()) {
+          const centered = targetX - size.width / 2;
+          const x = Math.min(right - size.width, Math.max(left, centered));
+          if (!fallback || Math.abs(centered - x) < 1) {
+            place('above', x, aboveBottom - size.height, size.width);
+            return;
+          }
         }
       }
       if (fallback) {
         place(fallback.placement, fallback.x, fallback.y, fallback.width);
         return;
       }
+      if (keepInsideCanvas) {
+        placeInCanvas({ x: anchor?.x ?? .5, y: lowerTarget ? .87 : .13 });
+        return;
+      }
       place('hidden', origin.left, origin.top, 0);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const unsubscribe = stickers.length ? getPlayer()?.subscribeRenderedView?.(schedule) : undefined;
+    const unsubscribe = followRotation && stickers.length ? getPlayer()?.subscribeRenderedView?.(schedule) : undefined;
     const observer = new ResizeObserver(schedule);
     observer.observe(pane);
     observer.observe(canvas);
@@ -130,19 +185,19 @@ export default function TutorialCubeCallout({
     if (caption) observer.observe(caption);
     viewport?.addEventListener('resize', schedule);
     viewport?.addEventListener('scroll', schedule);
-    window.addEventListener('resize', schedule);
+    view?.addEventListener('resize', schedule);
     update();
     return () => {
       unsubscribe?.();
       observer.disconnect();
       viewport?.removeEventListener('resize', schedule);
       viewport?.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
+      view?.removeEventListener('resize', schedule);
       cancelAnimationFrame(frame);
     };
-  }, [side, anchorY, cubeRadiusRatio, player, targetKey, paneRef, requireAnchor]);
+  }, [side, anchorY, cubeRadiusRatio, player, targetKey, paneRef, requireAnchor, followRotation, preferBelowForLowerTarget, keepInsideCanvas, fixedPosition]);
 
   return <div className="tutorial-cube-callout" ref={overlay} data-placement={placement}>
-    <ChatBubble {...props} ref={bubble} tail={placement === 'left' ? 'right' : placement === 'right' ? 'left' : 'bottom'} />
+    <ChatBubble {...props} ref={bubble} tail={fixedPosition?.tail ?? tailByPlacement[placement]} />
   </div>;
 }

@@ -11,7 +11,7 @@ import {
 import { runPuzzles } from './puzzles.js';
 import { sq1GrindResourcePlan } from './sq1-grind.js';
 import { syncAnalyzerChunks, validateAnalyzerOutput } from './analyzer-chunks.js';
-import { preflightStatsEngine, statsEngine } from '../../solver/333opt/stats-engine.mts';
+import { preflightStatsEngine, statsEngine, verifyEggEngine } from '../../solver/333opt/stats-engine.mts';
 import { registerStatsSummary, statsProtectionReason, statsResourcePlan, withStatsResourceMonitor } from './resource-monitor.js';
 
 type Job = 'stages' | '333opt' | 'puzzles';
@@ -270,7 +270,9 @@ async function main(): Promise<void> {
   }
   const runStart = Date.now();
   if (options.jobs.includes('333opt') && !options.skipSolve333) {
-    preflightStatsEngine(repoRoot);
+    // Egg checks live resources after reconciling the corpus, just before starting a worker.
+    if (statsEngine(repoRoot).engine === 'egg') verifyEggEngine(repoRoot);
+    else preflightStatsEngine(repoRoot);
   }
   if (options.jobs.includes('puzzles') && options.puzzles.includes('sq1')) {
     const sq1 = join(tableDir, 'sq1_wca_jsqfull.bin');
@@ -309,10 +311,11 @@ async function main(): Promise<void> {
     });
     if (options.jobs.includes('puzzles')) await step('puzzles', async () => {
       partial.push(...await runPuzzles(options.puzzles, 0, { skipSq1Grind: options.skipSq1Grind }));
+      const exampleEnv = { ...process.env, SCRAMBLE_STATS_STAMP: await stamp() };
       taskProgress('puzzles', 1, 4);
-      await runPnpm(['--filter', '@cuberoot/scramble-stats-build', 'build:puzzle-examples']);
+      await runPnpm(['--filter', '@cuberoot/scramble-stats-build', 'build:puzzle-examples'], coreDir, exampleEnv);
       taskProgress('puzzles', 2, 4);
-      await runTs(join(jobDir, 'src', 'build_puzzle_first_appearance.ts'));
+      await runTs(join(jobDir, 'src', 'build_puzzle_first_appearance.ts'), [], jobDir, exampleEnv);
       taskProgress('puzzles', 3, 4);
       await runNode(join(jobDir, 'export_puzzle_optimal.mjs'));
       taskProgress('puzzles', 4, 4);
@@ -348,7 +351,7 @@ async function main(): Promise<void> {
     // OH/FMC/BLD recent rows join out.0.csv, so refresh after its optimal solves finish.
     await refreshRecentEvents();
     if (nNew > 0 || variantChanged || optChanged) await step('recent-333', () => runPnpm(['--filter', '@cuberoot/scramble-stats-build', 'build:recent-scrambles'], coreDir, buildEnv));
-    if (options.jobs.includes('stages') || options.jobs.includes('puzzles')) await step('length-opt', () => runNode(join(jobDir, 'build_length_opt.mjs')));
+    if (options.jobs.includes('stages') || options.jobs.includes('puzzles')) await step('length-opt', () => runNode(join(jobDir, 'build_length_opt.mjs'), [], jobDir, buildEnv));
     if (options.jobs.includes('stages')) {
       await step('bundle', () => runNode(join(jobDir, 'build_scramble_bundle.mjs')));
       await step('scramble-steps', () => runPnpm(['--filter', '@cuberoot/scramble-stats-build', 'build:scramble-steps'], coreDir, buildEnv));

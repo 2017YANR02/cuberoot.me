@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
@@ -42,14 +42,25 @@ test('real incremental import repairs an already-known TSV escape and is idempot
     await writeFile(join(tsv, 'Scrambles.tsv'), 'id\tevent_id\tscramble\n5899243\tsq1\t(-4,0)\\n\n2\tsq1\t(1,0) /\\t(0,1)\n3\tsq1\t(2,0) /\n4\t333\tR U\n');
     await writeFile(join(sq1, 'scrambles.txt'), '5899243,(-4,0)\\n\n3,(2,0) /\n');
     await writeFile(join(sq1, 'sq1_wca_exact.csv'), 'id,wca\n5899243,-\n3,2\n');
+    const pyraminx = join(dir, 'puzzle/pyraminx');
+    await mkdir(pyraminx);
+    await appendFile(join(tsv, 'Scrambles.tsv'), '5584541\tpyram\tR U’ L\n5\tpyram\tL‘ U\n');
+    await writeFile(join(pyraminx, 'scrambles.txt'), '5584541,R U’ L\n');
+    await writeFile(join(pyraminx, 'pyraminx.csv'), 'id,steps\n5584541,-\n');
+    await writeFile(join(pyraminx, 'pyraminx_metrics.csv'), 'id,v,cube\n5584541,3,6\n');
     const runner = join(dir, 'run.mts');
-    await writeFile(runner, `import { extractCorpus } from ${JSON.stringify(resolve('scripts/stats/puzzles.ts'))}; await extractCorpus(['sq1']);`);
+    await writeFile(runner, `import { extractCorpus } from ${JSON.stringify(resolve('scripts/stats/puzzles.ts'))}; await extractCorpus(['sq1', 'pyraminx']);`);
     const run = () => promisify(execFile)(resolve('core/node_modules/.bin/tsx'), [runner], { env: { ...process.env, CUBEROOT_DATA_ROOT: dir, CUBEROOT_WCA_DATA_DIR: join(dir, 'wca_scramble'), CUBEROOT_PUZZLE_DATA_DIR: join(dir, 'puzzle') } });
-    await run();
+    const { stderr } = await run();
+    assert.match(stderr, /统计警告.*5584541/);
+    assert.match(stderr, /统计警告.*ID 5 /);
+    assert.equal(await readFile(join(pyraminx, 'scrambles.txt'), 'utf8'), "5584541,R U' L\n5,L' U\n");
+    assert.equal(await readFile(join(pyraminx, 'pyraminx.csv'), 'utf8'), 'id,steps\n');
+    assert.equal(await readFile(join(pyraminx, 'pyraminx_metrics.csv'), 'utf8'), 'id,v,cube\n');
     const expected = '5899243,(-4,0)\n3,(2,0) /\n2,(1,0) / (0,1)\n';
     assert.equal(await readFile(join(sq1, 'scrambles.txt'), 'utf8'), expected);
     assert.equal(await readFile(join(sq1, 'sq1_wca_exact.csv'), 'utf8'), 'id,wca\n3,2\n');
-    await run();
+    assert.doesNotMatch((await run()).stderr, /统计警告/);
     assert.equal(await readFile(join(sq1, 'scrambles.txt'), 'utf8'), expected);
     assert.equal((await readFile(join(sq1, 'scrambles.txt.input-repairs.jsonl'), 'utf8')).trim().split('\n').length, 1);
   } finally { await rm(dir, { recursive: true, force: true }); }

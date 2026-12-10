@@ -10,7 +10,7 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import SearchInput from '@/components/SearchInput';
 import { useT } from '@/hooks/useT';
 import { tr, useLang } from '@/i18n/tr';
-import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
+import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, firstPlatformTrialLessonId, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -22,6 +22,7 @@ import { localDetailHref } from './PlatformRouteHelpers';
 
 const mobileCoverSizes = '(max-width: 307px) 80px, (max-width: 430px) 26vw, 112px';
 const courseCoverSizes = '(max-width: 307px) 80px, (max-width: 430px) 26vw, (max-width: 600px) 112px, (max-width: 960px) 50vw, 370px';
+const courseCatalogCoverSizes = '(max-width: 600px) 144px, (max-width: 796px) 50vw, (max-width: 1048px) 33vw, (max-width: 1232px) 25vw, 288px';
 const catalogCoverSizes = '(max-width: 540px) 100vw, (max-width: 796px) 50vw, (max-width: 1048px) 33vw, (max-width: 1232px) 25vw, 288px';
 
 function CourseCatalogSearch({ query, onQuery }: { query: string; onQuery: (value: string) => void }) {
@@ -102,10 +103,10 @@ export function PlatformCourseToolbar({ query, puzzle, topic, sort, puzzles, top
 type CourseDetails = ReturnType<typeof courseCatalogDetails>;
 
 export function PlatformCourseCover({ coverUrl, mobileCoverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes, artwork }: Pick<CourseDetails, 'coverUrl' | 'mobileCoverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string; artwork?: ReactNode }) {
-  const mobile = !catalog && mobileCoverUrl
+  const mobile = mobileCoverUrl
     ? getImageProps({ src: mobileCoverUrl, alt: '', fill: true, sizes: mobileCoverSizes, unoptimized: !mobileCoverUrl.startsWith('/') }).props
     : null;
-  return <div className="platform-course-card-cover" aria-hidden={lessonCountLabel || children ? undefined : true}>
+  return <div className="platform-course-card-cover" data-mobile-cover={mobile ? 'portrait' : undefined} aria-hidden={lessonCountLabel || children ? undefined : true}>
     {artwork ?? <BookOpen size={32} aria-hidden="true" />}
     {coverUrl && <picture>
       {mobile && <source media="(max-width: 600px)" srcSet={mobile.srcSet ?? mobile.src} sizes={mobile.sizes} />}
@@ -132,10 +133,11 @@ export function PlatformCourseLabels({ details, limit }: { details: CourseDetail
   </div>;
 }
 
-export function PlatformCourseCards({ courses, definition, ownedCourses }: {
+export function PlatformCourseCards({ courses, definition, ownedCourses, showTrial = false }: {
   courses: { course: PlatformEntity; details: ReturnType<typeof courseCatalogDetails> }[];
   definition: PlatformRouteDefinition;
   ownedCourses: ReadonlyMap<string, PlatformEntity>;
+  showTrial?: boolean;
 }) {
   const t = useT();
   const isZh = useLang() === 'zh';
@@ -165,7 +167,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses }: {
     return { kind: 'unavailable', label: '' } as const;
   }
 
-  return <div className="platform-course-catalog-grid" aria-label={t('全部课程', 'All courses')}>
+  return <div className="platform-course-catalog-grid platform-course-catalog-courses" aria-label={t('全部课程', 'All courses')}>
     {courses.map(({ course, details }) => {
       const href = course.href?.startsWith('/') ? course.href : localDetailHref(definition, course);
       if (!href) return null;
@@ -183,13 +185,14 @@ export function PlatformCourseCards({ courses, definition, ownedCourses }: {
         if (suffix && title.length > suffix.length) title = title.slice(0, -suffix.length);
         labels.push(t(zh, en));
       }
+      if (showTrial && firstPlatformTrialLessonId(course)) labels.push(t('可试听', 'Free preview'));
       const owned = ownedCourses.get(course.id);
       const state = catalogCardState(course, owned);
       const lessonId = owned?.data?.continueLessonId;
       const continueHref = typeof lessonId === 'string' && lessonId
         ? platformCourseLessonHref(course.id, lessonId) : href;
       return <PlatformCatalogCard key={course.id} href={href} title={title}
-        cover={<PlatformCourseCover {...details} catalog
+        cover={<PlatformCourseCover {...details} catalog sizes={courseCatalogCoverSizes}
           artwork={<span className="platform-catalog-course-art" aria-hidden="true">
             {puzzle && eventIconClass(puzzle) ? <EventIcon event={puzzle} /> : <GraduationCap />}
           </span>}

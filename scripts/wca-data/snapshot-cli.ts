@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { clearDispatch, recordDispatch, waitForPublication } from './statistics-run.ts';
 import { REPO, readReleaseBody, renderReleaseBody, check, run, requirePublisher, outputCandidate, transfer, sha } from './common.ts';
 import { endpoint, gh, api, release, upload, download } from './github.ts';
 import { withLocalLock } from './local-lock.ts';
@@ -41,19 +41,20 @@ async function submit(owner: Owner, target: string, out: string, destination?: s
   }
   upload(release(), join(out, a.name), a.name);
   const request = `stats-${Date.now()}-${process.pid}`;
-  gh(['workflow', 'run', 'wca_data_release.yml', '--repo', REPO, '--ref', 'main', '-f', `candidate=${a.name}`, '-f', `request=${request}`]);
-  const deadline = Date.now() + 60 * 60_000;
-  while (Date.now() < deadline) {
-    const runs = JSON.parse(gh(['run', 'list', '--repo', REPO, '--workflow', 'wca_data_release.yml', '--limit', '50', '--json', 'displayTitle,status,conclusion,url']));
-    const found = runs.find((r: any) => r.displayTitle === `WCA data ${request}`);
-    if (found?.status === 'completed') {
-      check(found.conclusion === 'success', `Statistics publication failed; baseline retained: ${found.url}`);
-      const files = [...base.files.filter(f => !owns(owner, f.path)), ...next.files.filter(f => owns(owner, f.path))].sort((a, b) => a.path.localeCompare(b.path));
-      saveBase(target, { ...base, generatedAt: next.generatedAt, sourceCommit: next.sourceCommit, files }); console.log(found.url); return;
-    }
-    await sleep(15000);
+  const daily = owner === 'scramble' && process.env.CUBEROOT_DAILY_PUBLICATION === '1';
+  if (daily) recordDispatch(target, { request, awaitingAcknowledgment: true });
+  const dispatched = gh(['workflow', 'run', 'wca_data_release.yml', '--repo', REPO, '--ref', 'main', '-f', `candidate=${a.name}`, '-f', `request=${request}`]);
+  const receipt = { request, runId: /\/actions\/runs\/(\d+)/.exec(dispatched)?.[1] };
+  if (daily) recordDispatch(target, receipt, true);
+  const found = await waitForPublication(receipt);
+  if (found.conclusion !== 'success') {
+    if (daily) clearDispatch(target);
+    throw Error(`Statistics publication failed; baseline retained: ${found.url}`);
   }
-  throw new Error('Statistics publication is pending; baseline retained. Inspect Publish WCA data before retrying.');
+  const files = [...base.files.filter(f => !owns(owner, f.path)), ...next.files.filter(f => owns(owner, f.path))].sort((a, b) => a.path.localeCompare(b.path));
+  saveBase(target, { ...base, generatedAt: next.generatedAt, sourceCommit: next.sourceCommit, files });
+  if (daily) clearDispatch(target);
+  console.log(found.url);
 }
 async function publish(candidate: string, out: string) {
   requirePublisher();
@@ -66,7 +67,7 @@ async function publish(candidate: string, out: string) {
   const ssh = (command: string) => transfer('ssh', [...options, host, command], 600000);
   const scp = (args: string[]) => transfer('scp', [...options, ...args], 600000);
   ssh(`mkdir -m 700 -p ${remote}`);
-  scp(['common.ts', 'snapshot.ts', 'snapshot-deploy.ts', 'snapshot-cli.ts', 'github.ts', 'local-lock.ts'].map(n => join(scripts, n)).concat(`${host}:${remote}/`));
+  scp(['common.ts', 'snapshot.ts', 'snapshot-deploy.ts', 'snapshot-cli.ts', 'github.ts', 'local-lock.ts', 'statistics-run.ts'].map(n => join(scripts, n)).concat(`${host}:${remote}/`));
   let r = release(), committed = false, activated = false, uncertain = false;
   const old = descriptor(r);
   const deploy = (action: string, args = '') => ssh(`flock -w 120 /tmp/cuberoot-wca-data.lock node ${remote}/snapshot-deploy.ts ${action} /www/wwwroot/toolkit/stats ${args}`);

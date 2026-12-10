@@ -4,7 +4,19 @@ import {
   decodeTimerStoreData,
   type TimerStoreData,
 } from '@cuberoot/shared/timer/persistence';
+import { normalizeTimerInspectionSec } from '@cuberoot/shared/timer/settings-contract';
 import type { Solve } from '@cuberoot/shared/timer/types';
+
+export const NATIVE_TIMER_STORE_KEY = 'cuberoot:timer';
+export const LEGACY_NATIVE_TIMER_SETTINGS_KEY = 'cuberoot:native-timer:preferences';
+
+export function readNativeTimerInspection(read: (key: string) => unknown): number | undefined {
+  try {
+    const legacy = read(LEGACY_NATIVE_TIMER_SETTINGS_KEY) as { settings?: { inspectionSec?: unknown } } | null;
+    const current = read(NATIVE_TIMER_STORE_KEY) as { settings?: { inspectionSec?: unknown } } | null;
+    return normalizeTimerInspectionSec(legacy?.settings?.inspectionSec ?? current?.settings?.inspectionSec);
+  } catch { return undefined; }
+}
 
 export interface TimerStoreEnvironment {
   nowMs: number;

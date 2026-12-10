@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { teacherWidgetSource, type TeacherProfileCustomBlock } from '@cuberoot/shared/platform';
-import { isPlainTeacherEditorEnter, parseTeacherEmbedInput, replaceTeacherEmbedSource, teacherEmbedPrefill, teacherEmbedReplacementSize, teacherEmbedSize } from '@/lib/teacher-embed-input';
+import { normalizeTeacherProfileLayout, teacherWidgetSource, type TeacherProfileCustomBlock } from '@cuberoot/shared/platform';
+import { isPlainTeacherEditorEnter, parseTeacherEmbedInput, replaceTeacherEmbedSource, teacherEmbedPrefill } from '@/lib/teacher-embed-input';
 import { localEmbedPlaces } from '@/lib/teacher-embed-places';
 
 describe('teacher widget sources', () => {
@@ -81,13 +81,6 @@ describe('smart paste', () => {
     expect(parseTeacherEmbedInput('https://music.163.com/#/song?id=123', 'music')?.source.type).toBe('link');
   });
 
-  it.each([
-    ['31.23 121.47', 2], ['https://youtu.be/dQw4w9WgXcQ', 1.5], ['https://example.test/a.png', 1.5],
-    ['@octocat', 1.5], ['https://open.spotify.com/track/abc', 1], ['cuberoot.me', .5], ['https://example.test/a.mp3', .5],
-  ])('chooses an initial footprint for %s', (value, h) => {
-    expect(teacherEmbedSize(parseTeacherEmbedInput(value)!.source)).toEqual({ w: 2, h });
-  });
-
   it('matches local city centers in both languages', () => {
     expect(localEmbedPlaces('上海市', 'zh', true)).toEqual([{ name: '上海', coordinates: [31.2304, 121.4737] }]);
     expect(localEmbedPlaces('Tokyo', 'zh', true)[0]?.name).toBe('东京');
@@ -116,13 +109,12 @@ describe('replacing an embed', () => {
     expect(replaceTeacherEmbedSource(map, map.source!, 'titleZh', undefined, { titleZh: '上海' }).titles).toEqual({ titleZh: '上海' });
   });
 
-  it('refits unlocked cards on source change and preserves manually chosen sizes', () => {
-    const next = { ...map, source: video };
-    expect(teacherEmbedReplacementSize(map, next, false)).toEqual({ w: 2, h: 1.5 });
-    expect(teacherEmbedReplacementSize(map, next, true)).toBeUndefined();
-    expect(teacherEmbedReplacementSize(next, { ...next, titleZh: 'Edited' }, false)).toBeUndefined();
-    expect(teacherEmbedReplacementSize(next, { ...map, source: 'https://cuberoot.me', titleZh: '', titleEn: '' }, false)).toEqual({ w: 2, h: .5 });
-    expect(teacherEmbedReplacementSize(next, { ...map, source: 'https://cuberoot.me' }, false)).toEqual({ w: 2, h: 1 });
+  it.each(['31.23, 121.47', video, 'https://open.spotify.com/track/example', 'https://example.test/',
+    'wechat:example_cube', 'cuberoot:courses'])('keeps authored desktop and mobile rectangles when changing to %s', source => {
+    const grid = { x: 2, y: 1, w: 1, h: 1 };
+    const mobileGrid = { x: 0, y: 3, w: 2, h: 1.5 };
+    const result = replaceTeacherEmbedSource({ ...map, grid, mobileGrid }, source, 'titleZh', undefined, {});
+    expect(result.block).toMatchObject({ source, grid, mobileGrid });
   });
 });
 
@@ -168,4 +160,33 @@ describe('prefilling an existing embed', () => {
       mode: 'map', input: '', mapLink: saved, mapLinkOpen: true,
     });
   });
+});
+
+it.each([
+  ['WeChat: cube_teacher', 'wechat:cube_teacher'],
+  ['qq:12345678', 'qq:12345678'],
+  ['cube@example.com', 'mailto:cube@example.com'],
+  ['13800138000', 'tel:13800138000'],
+  ['tel:+1 (415) 555-0123', 'tel:+14155550123'],
+])('canonicalizes a single contact from %s', (raw, canonical) => {
+  expect(parseTeacherEmbedInput(raw)).toMatchObject({ value: canonical, source: { type: 'contact' } });
+  const layout = normalizeTeacherProfileLayout({ template: 'bento', blocks: [{
+    kind: 'embed', id: 'contact', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '', source: raw,
+  }] });
+  expect(layout?.blocks[0]).toMatchObject({ source: canonical });
+});
+
+it.each(['wechat:with space', 'qq:023456789', 'mailto:a@example.com?bcc=b@example.com', 'tel:1234', 'tel:1234567;ext=1'])(
+  'rejects the invalid contact %s', value => {
+    expect(parseTeacherEmbedInput(value)).toBeNull();
+    expect(teacherWidgetSource(value)).toBeNull();
+  },
+);
+
+it('accepts manual contact selection and recognizes CubeRoot course links', () => {
+  expect(parseTeacherEmbedInput('1234567890', 'contact', 'qq')?.value).toBe('qq:1234567890');
+  expect(parseTeacherEmbedInput('https://space.bilibili.com/1234', 'contact', 'wechat')?.source.type).toBe('link');
+  expect(parseTeacherEmbedInput('https://cuberoot.me/zh/platform/courses/cube-intro')?.value).toBe('cuberoot:course/cube-intro');
+  expect(parseTeacherEmbedInput('cuberoot:courses')?.source).toMatchObject({ type: 'cuberoot', resource: 'courses' });
+  expect(parseTeacherEmbedInput('cuberoot:scripts')?.source).toMatchObject({ type: 'cuberoot', resource: 'scripts' });
 });

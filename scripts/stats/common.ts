@@ -154,12 +154,13 @@ async function launchAnalyzer(binary: string, logFile: string, env: NodeJS.Proce
   log.on('error', error => { logFailure = error; child.kill('SIGTERM'); });
   let lastStatus = 0;
   let lastPercent = -1;
+  let progressLabel = label;
   const show = (done: number, total: number) => {
     const percent = total > 0 ? Math.min(100, Math.floor(100 * done / total)) : 0;
     if (percent <= lastPercent) return;
     const now = Date.now();
     if (percent < 100 && now - lastStatus < 60_000) return;
-    console.log(`[进度] ${label} ${percent}% (${done}/${total})`);
+    console.log(`[进度] ${progressLabel} ${percent}% (${done}/${total})`);
     lastPercent = percent;
     lastStatus = now;
   };
@@ -202,7 +203,7 @@ async function launchAnalyzer(binary: string, logFile: string, env: NodeJS.Proce
   })();
   // Callers can be preparing the next input while a child exits.
   void finished.catch(() => {});
-  return { child, finished, resetProgress: () => { lastStatus = 0; lastPercent = -1; } };
+  return { child, finished, resetProgress: (name = label) => { progressLabel = name; lastStatus = 0; lastPercent = -1; } };
 }
 
 export async function analyzer(binary: string, inputFiles: string[], logFile: string, env: NodeJS.ProcessEnv, label: string, args: string[] = [], cwd = dirname(inputFiles[0]), terminator = 'exit'): Promise<void> {
@@ -241,10 +242,10 @@ export async function openAnalyzerSession(binary: string, logFile: string, env: 
   return {
     pid: child.pid,
     checkpointId,
-    async run(input: string, output: string) {
+    async run(input: string, output: string, progressLabel = label) {
       if (ended || pending) throw new Error('Analyzer session is closed or already processing a file');
       if (/[\r\n]/.test(input)) throw new Error('Analyzer input path contains a line break');
-      resetProgress();
+      resetProgress(progressLabel);
       await new Promise<void>((done, fail) => {
         pending = { output: resolve(output), resolve: done, reject: fail };
         child.stdin.write(`${input}\n`, error => { if (error) { pending = undefined; fail(error); } });

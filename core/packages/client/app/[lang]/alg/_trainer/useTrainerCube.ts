@@ -94,6 +94,10 @@ export interface TrainerCubeState {
   stopStep: CubeStep | null;
   /** Where the loop stands, for one line of status text. */
   reason: TrainerCubeReason;
+  /** True while an active smart-cube attempt can be abandoned to move to the next case. */
+  canAbandon: boolean;
+  /** Abandon a botched/in-progress attempt (DNF if timed) and advance to the next case. */
+  abandonAttempt(): void;
   /** Prompt the picker. Rejects with a descriptive Error off Web Bluetooth. */
   connect(): Promise<void>;
   /**
@@ -210,6 +214,8 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
   const aimRef = useRef<{ target: string; step: CubeStep } | null>(null);
   /** Turns since the case was presented — the 3D mirror's log. See the field doc. */
   const [moves, setMoves] = useState<string[]>([]);
+  const movesRef = useRef<string[]>([]);
+  movesRef.current = moves;
   /** Orientation samples. A box, not state: 20-50 Hz, read only by a frame loop. */
   const quatRef = useRef<Quat | null>(null);
   const [view, setViewState] = useState<TrainerCubeView>('q2look');
@@ -311,7 +317,11 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
         setMoves([]);
         return;
       }
-      setMoves((prev) => [...prev, move]);
+      setMoves((prev) => {
+        const next = [...prev, move];
+        movesRef.current = next;
+        return next;
+      });
       const st = useTrainerStore.getState();
       // Any turn while the case is up starts the rep. STOPPING is where the
       // store parks after stopping; the newly armed cube can start the next rep.
@@ -414,6 +424,36 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
 
   const connect = useCallback(async () => { await cubeRef.current.connect(); }, []);
 
+  const abandonAttempt = useCallback(() => {
+    if (!enabledRef.current) return;
+    const st = useTrainerStore.getState();
+    const runningTimed = st.timerState === TimerState.RUNNING;
+    const runningManual = manualRunningRef.current;
+    const runningVirtual = practiceRef.current === 'virtual' && armedRef.current && movesRef.current.length > 0;
+    if (!runningTimed && !runningManual && !runningVirtual) return;
+    manualRunningRef.current = false;
+    setManualRunning(false);
+    setAimed(false);
+    movesRef.current = [];
+    setMoves([]);
+    if (runningTimed) {
+      stopTimer(
+        Date.now(),
+        deviceRef.current ? `${practiceRef.current}:${deviceRef.current}` : 'unknown',
+        'DNF',
+      );
+      setTimerState(TimerState.NOT_RUNNING);
+      return;
+    }
+    nextScramble();
+  }, [nextScramble, setAimed, setTimerState, stopTimer]);
+
+  const canAbandon = enabled && connected && (
+    timerState === TimerState.RUNNING
+    || manualRunning
+    || (practiceMode === 'virtual' && armed && moves.length > 0)
+  );
+
   const reason: TrainerCubeReason =
     !enabled ? 'off'
     : !puzzleHasSmartCube(puzzle) ? 'unsupported-puzzle'
@@ -436,6 +476,6 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
     scrambleHint,
     practiceMode, setPracticeMode, physicalMoves: physical.algAnchored ? physical.moves : null,
     cube, armed, moves, quatRef, view, setView, physicalScramble,
-    stopStep, reason, connect, macPrompt, submitMac, cancelMac,
+    stopStep, reason, canAbandon, abandonAttempt, connect, macPrompt, submitMac, cancelMac,
   };
 }

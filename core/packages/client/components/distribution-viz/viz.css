@@ -116,6 +116,16 @@ body[data-site-scenery] .viz-page :is(
   box-shadow: var(--glass-shadow);
 }
 
+.viz-chart { position: relative; }
+.viz-presentation[data-fullscreen] {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--background);
+}
+.viz-presentation[data-fullscreen] > .viz-chart { flex: 1 0 160px; }
+.viz-presentation[data-fullscreen] .viz-chart > .canvas-wrapper { position: absolute; inset: 0; }
+
 .viz-page .canvas-wrapper {
   position: relative;
   width: 100%;

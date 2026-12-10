@@ -19,6 +19,7 @@ const MINIPROGRAM_RUNTIME_ASSET =
   /^core\/apps\/miniprogram\/(?:src\/)?assets\/.+\.(?:png|jpe?g|webp|gif|bmp|avif)$/i;
 const DESKTOP_NATIVE_ICON = /^core\/apps\/desktop\/src-tauri\/icons\/.+\.png$/i;
 const HARMONY_NATIVE_RESOURCE = /^core\/apps\/harmony\/(?:AppScope|entry\/src\/main)\/resources\/base\/media\/.+\.png$/i;
+const DEV_WORKBENCH_LINK_LOGO = /^core\/scripts\/dev-workbench\/link-logos\/[^/]+\.(?:png|jpe?g|webp)$/i;
 
 // 整路径豁免(跨端品牌图标的生成源,由 core/scripts/gen-brand-assets.mjs 统一维护)。
 const ALLOWLIST = new Set<string>([
@@ -73,6 +74,7 @@ describe('No stray raster images under core/ (debug-image guard)', () => {
         !MINIPROGRAM_RUNTIME_ASSET.test(f) &&
         !DESKTOP_NATIVE_ICON.test(f) &&
         !HARMONY_NATIVE_RESOURCE.test(f) &&
+        !DEV_WORKBENCH_LINK_LOGO.test(f) &&
         !WITHHELD_WECHAT_ASSETS.has(f) &&
         !ALLOWLIST.has(f),
     );

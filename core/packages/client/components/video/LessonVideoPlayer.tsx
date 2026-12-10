@@ -1,5 +1,6 @@
 'use client';
 
+import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { Tooltip } from '@/components/Tooltip';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import { Bug, Camera, Captions, Check, ChevronLeft, ChevronRight, CircleHelp, FlipHorizontal2, Gauge, Info, Keyboard, Link, Maximize, Minimize, Moon, Pause, PictureInPicture2, Play, RectangleHorizontal, Repeat2, SkipBack, SkipForward, SlidersHorizontal, Volume1, Volume2, VolumeX } from '@app-foundation/icons/lucide';
@@ -8,6 +9,7 @@ import { ClearButton } from '@/components/ClearButton';
 import BoolToggle from '@/components/BoolToggle';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { platformLessonShareUrl } from '@/lib/platform-routes';
+import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import { persistItem } from '@/lib/safe-storage';
 import { useT } from '@/hooks/useT';
 import { VideoContextMenu } from './VideoContextMenu';
@@ -207,10 +209,9 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
     const leavePip = () => setPip(false);
     element?.addEventListener('enterpictureinpicture', enterPip);
     element?.addEventListener('leavepictureinpicture', leavePip);
-    const changed = () => setFullscreen(document.fullscreenElement === root.current);
-    document.addEventListener('fullscreenchange', changed);
+    const stopObserving = observeFullscreen(() => setFullscreen(fullscreenElement() === root.current));
     return () => {
-      document.removeEventListener('fullscreenchange', changed);
+      stopObserving();
       element?.removeEventListener('enterpictureinpicture', enterPip);
       element?.removeEventListener('leavepictureinpicture', leavePip);
     };
@@ -253,14 +254,17 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
   };
   const toggleMute = () => { if (video.current) video.current.muted = !video.current.muted; };
   const toggleFullscreen = async () => {
+    const player = root.current;
+    if (!player) return;
+    // Video-only fullscreen on older iPhones discards the CSS mirror.
+    if (canRequestPageFullscreen(player) || mirrored) {
+      await togglePageFullscreen(player, setNotice);
+      return;
+    }
+    const element = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (root.current?.requestFullscreen) await root.current.requestFullscreen();
-      else {
-        const element = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
-        if (element?.webkitEnterFullscreen) element.webkitEnterFullscreen();
-        else setNotice(t('此浏览器不支持全屏', 'Fullscreen is unavailable in this browser'));
-      }
+      if (element?.webkitEnterFullscreen) element.webkitEnterFullscreen();
+      else setNotice(t('此浏览器不支持全屏', 'Fullscreen is unavailable in this browser'));
     } catch { setNotice(t('无法进入全屏', 'Could not enter fullscreen')); }
   };
   const togglePip = async () => {
@@ -385,7 +389,7 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
         event.preventDefault(); setMenu(null); setContextMenu({ x: 16, y: 16 }); return;
       }
     }}>
-    <video ref={setVideoRef} style={mirrored ? { transform: 'scaleX(-1)' } : undefined} src={src} poster={poster} playsInline preload="metadata" autoPlay={autoPlay} loop={loop} onError={onError}
+    <video ref={setVideoRef} {...(mirrored && inlineReviewVideoProps)} style={mirrored ? { transform: 'scaleX(-1)' } : undefined} src={src} poster={poster} playsInline preload="metadata" autoPlay={autoPlay} loop={loop} onError={onError}
       onLoadedMetadata={event => {
         const element = event.currentTarget;
         setDuration(Number.isFinite(element.duration) ? element.duration : 0);

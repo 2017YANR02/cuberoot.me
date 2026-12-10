@@ -1,9 +1,11 @@
+import type { AssessmentStage } from '@cuberoot/shared/timer/stage-assessment';
+
 // Editorial drills adapted from CubeSkills' Beginner's Method, Intermediate
 // Cross and F2L, Lookahead Progression Framework and Advanced F2L.
 type Copy = { zh: string; en: string };
 type Entry = { title: Copy; description: Copy; href: string };
 type CourseRecommendation = Entry & { category: 'speed' | 'beginner'; query: string };
-type LearningStage = { id: string; name: Copy; description: Copy; minutes: string; course: CourseRecommendation; practice: readonly Entry[] };
+type LearningStage = { id: AssessmentStage; name: Copy; description: Copy; minutes: string; course: CourseRecommendation; practice: readonly Entry[] };
 
 function exercise(zh: string, en: string, instruction: string, english: string, href: string): Entry {
   return { title: { zh, en }, description: { zh: instruction, en: english }, href };
@@ -48,3 +50,7 @@ export const learningStages: readonly LearningStage[] = [
       exercise('预判十字与首组', 'Plan cross and first pair', '在一条复盘的打乱上预判十字和首组，再对照原解法的衔接。', 'Plan the cross and first pair on a reconstructed scramble, then compare transitions.', '/recon'),
     ] },
 ];
+
+export function learningStage(id: AssessmentStage) {
+  return learningStages.find(stage => stage.id === id)!;
+}

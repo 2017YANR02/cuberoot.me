@@ -1,3 +1,5 @@
+import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
+import { ownerKey } from '../utils/account.js';
 import { requirePlatformActor, requirePlatformAdmin } from '../platform/auth.js';
 import { platformDb, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../platform/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js';
@@ -51,6 +53,12 @@ platformOrganizerApplicationRoutes.post('/platform/organizer-applications',async
     const pending=await platformQuery(db,`SELECT id FROM platform_organizer_applications WHERE status='pending' AND (applicant_user_id=$1 OR organization_id=$2::uuid) LIMIT 1`,[actor.userId,organizationId]);
     if(pending.length)conflict('An organizer application is already awaiting review');
     const rows=await platformQuery<{id:string}>(db,`INSERT INTO platform_organizer_applications(applicant_user_id,organization_id,name,slug,contact,description) VALUES($1,$2::uuid,$3,$4,$5,$6) RETURNING id::text`,[actor.userId,organizationId,orgName,orgSlug,contact,description]);
+    const reviewers = await platformQuery<{ id: number; wca_id: string | null }>(db, `SELECT id,wca_id FROM app_users
+      WHERE merged_into_user_id IS NULL AND id<>$1 AND (is_admin OR wca_id=ANY($2::text[]))`, [actor.userId, ADMIN_WCA_IDS]);
+    const recipients = [...new Set(reviewers.map(user => ownerKey(user.id, user.wca_id)))];
+    await platformQuery(db, `INSERT INTO notifications (user_key,kind,actor_name,title,link)
+      SELECT recipient,'competition_organizer_pending','CubeRoot',$2,'/competitions/workspace/review?tab=organizers'
+      FROM unnest($1::text[]) AS recipient`, [recipients, orgName]);
     return {status:201,body:{application:await one(db,rows[0].id)}};
   }));
 });
@@ -76,6 +84,12 @@ platformOrganizerApplicationRoutes.post('/platform/organizer-applications/:id/re
       }
     }
     await platformQuery(db,`UPDATE platform_organizer_applications SET status=$2,organization_id=$3::uuid,review_note=$4,reviewed_by=$5,reviewed_at=NOW() WHERE id=$1::uuid`,[key,decision==='approve'?'approved':'rejected',organizationId,note,actor.userId]);
+    const [applicant] = await platformQuery<{ id: number; wca_id: string | null }>(db, `SELECT u.id,u.wca_id FROM app_users original
+      JOIN app_users u ON u.id=COALESCE(original.merged_into_user_id,original.id) WHERE original.id=$1`, [application.applicant_user_id]);
+    if (applicant) await platformQuery(db, `INSERT INTO notifications (user_key,kind,actor_name,title,excerpt,link)
+      VALUES ($1,$2,'CubeRoot',$3,$4,$5)`, [ownerKey(applicant.id, applicant.wca_id),
+      decision === 'approve' ? 'competition_organizer_approved' : 'competition_organizer_rejected',
+      application.name, note, '/competitions/apply']);
     return {status:200,body:{application:await one(db,key)}};
   }));
 });

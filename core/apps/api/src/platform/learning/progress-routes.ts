@@ -1,5 +1,5 @@
 import { requirePlatformActor } from '../auth.js';
-import { platformQuery, platformDb, withIdempotency, enqueuePlatformEvent, sendMutation } from '../db.js';
+import { courseEntitlementPredicate, platformQuery, platformDb, withIdempotency, enqueuePlatformEvent, sendMutation } from '../db.js';
 import { badRequest } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { awardLearningPoints } from '../learning_completion.js';
@@ -11,20 +11,58 @@ import { randomUUID } from 'node:crypto';
 export function registerProgressRoutes(platformLearningRoutes: Hono): void {
   platformLearningRoutes.get('/me/progress', async (c) => {
     const actor = await requirePlatformActor(c);
-    const rows = await platformQuery(platformDb(), `
+    const includeTrialHistory = c.req.query('trialHistory') === '1';
+    const trialHistory = `
+      WITH studied AS (
+        SELECT lesson.course_id, lesson.access_scope, lesson.status, lesson.current_revision
+        FROM platform_lesson_progress p
+        JOIN platform_lessons lesson ON lesson.id = p.lesson_id
+        WHERE p.user_id = $1 AND (p.status IN ('in_progress', 'completed')
+          OR p.progress_bps > 0 OR p.position_seconds > 0)
+      ), studied_courses AS (
+        SELECT DISTINCT course_id FROM studied
+      )
+    `;
+    const rows = await platformQuery<{ trialHistory?: boolean } & Record<string, unknown>>(platformDb(), `
+      ${includeTrialHistory ? trialHistory : ''}
       SELECT p.lesson_id::text AS id, p.lesson_id::text AS "lessonId",
              lesson.course_id::text AS "courseId", p.lesson_revision AS "lessonRevision",
              p.status, p.progress_bps AS "progressBps", p.position_seconds AS "positionSeconds",
              p.started_at AS "startedAt", p.completed_at AS "completedAt", p.updated_at AS "updatedAt",
              COALESCE(NULLIF(lr.title_zh, ''), lr.title_en) AS title
+             ${includeTrialHistory ? `, (SELECT NOT $2::boolean
+               AND EXISTS (SELECT 1 FROM studied)
+               AND NOT EXISTS (SELECT 1 FROM studied WHERE access_scope IS DISTINCT FROM 'public'
+                 OR status IS DISTINCT FROM 'published' OR current_revision IS NULL)
+               AND NOT EXISTS (
+                 SELECT 1 FROM studied_courses sc
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM platform_courses course
+                   JOIN platform_course_revisions revision
+                     ON revision.course_id = course.id AND revision.revision = course.current_revision
+                   WHERE course.id = sc.course_id AND course.status IN ('published', 'unlisted')
+                 ) OR NOT EXISTS (
+                   SELECT 1 FROM platform_lessons lesson
+                   WHERE lesson.course_id = sc.course_id AND lesson.status = 'published'
+                     AND lesson.access_scope = 'entitled' AND lesson.current_revision IS NOT NULL
+                 ) OR EXISTS (
+                   SELECT 1 FROM platform_lessons lesson
+                   WHERE lesson.course_id = sc.course_id AND lesson.status = 'published'
+                     AND lesson.access_scope = 'entitled' AND lesson.current_revision IS NOT NULL
+                     AND (${courseEntitlementPredicate('lesson.course_id', 'lesson.id')})
+                 )
+               )) AS "trialHistory"` : ''}
       FROM platform_lesson_progress p
       JOIN platform_lessons lesson ON lesson.id = p.lesson_id
       LEFT JOIN platform_lesson_revisions lr
         ON lr.lesson_id = p.lesson_id AND lr.revision = p.lesson_revision
       WHERE p.user_id = $1
       ORDER BY p.updated_at DESC, p.lesson_id
-    `, [actor.userId]);
+    `, includeTrialHistory ? [actor.userId, actor.isAdmin] : [actor.userId]);
     privateNoStore(c);
+    if (includeTrialHistory) {
+      return c.json({ items: rows.map(({ trialHistory: _summary, ...row }) => row), trialHistory: rows[0]?.trialHistory === true });
+    }
     return c.json({ items: rows });
   });
 
@@ -44,6 +82,8 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
     if (status === 'completed' && progressBps !== 10_000) badRequest('Completed progress must be 10000 bps');
     const lesson = await requireLessonAccess(actor, lessonId);
     const result = await withIdempotency(c, actor, `learning.progress:${lessonId}`, body, async (db) => {
+      // Completion awards take this same lock. Acquire it before the progress row.
+      await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR NO KEY UPDATE', [actor.userId]);
       const rows = await platformQuery(db, `
         INSERT INTO platform_lesson_progress (
           user_id, lesson_id, lesson_revision, status, progress_bps, position_seconds,

@@ -424,14 +424,20 @@ describe('底色折叠与槽位适用性', () => {
  * 真源是 stats/scramble/distribution.json 的 sets.wca.variants;这里逐键逐项对,
  * 顺序也对。管道加了新变体 / 新阶段而精确集没跟上,这条当场红。
  */
-describe('菜单与 WCA 数据集逐项相同', () => {
+describe('精确集与 WCA 数据集的共用阶段', () => {
   const STATS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../stats/scramble');
   const PAGE = readFileSync(path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     '../app/[lang]/scramble/stats/page.tsx',
   ), 'utf-8');
-  const wca = JSON.parse(readFileSync(path.join(STATS, 'distribution.json'), 'utf-8'))
+  const { half_xcross: halfSlot, ...wca } = JSON.parse(readFileSync(path.join(STATS, 'distribution.json'), 'utf-8'))
     .sets.wca.variants as Record<string, { stages: string[] }>;
+
+  it('半槽只显示 WCA 样本并使用约定的阶段顺序', () => {
+    expect(EXACT_VARIANT_STAGES.half_xcross).toBeUndefined();
+    // Earlier verified snapshots predate the publication of the half-slot data.
+    if (halfSlot) expect(halfSlot.stages).toEqual(VARIANT_STAGES.half_xcross);
+  });
 
   it('没有逐态语料的精确分布明确说明柱子为何不可点', () => {
     expect(PAGE).toContain('isExact && exactFull && exactCaseDepths.length === 0');

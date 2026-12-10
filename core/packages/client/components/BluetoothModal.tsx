@@ -19,6 +19,12 @@ import {
 import { useEffect, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { installedBleAvailable, subscribeInstalledBleBridge } from '@/lib/installed-ble-bridge';
 import {
+  localBleBridgeAvailable,
+  probeLocalBleBridge,
+  shouldAutoProbeLocalBleBridge,
+  subscribeLocalBleBridge,
+} from '@/lib/local-ble-bridge';
+import {
   BluetoothConnectError,
   clientEnvironmentLabel,
   describeError,
@@ -144,6 +150,12 @@ function ConnectFailure({ detail }: { detail: string }) {
 
 export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cube, onClose, closeOnDisconnect, onConnect, connectAttempt, onSkipRememberedReconnect, fallbackPicker, macPrompt, onSubmitMac, onCancelMac, onResetGyro, allowDeviceCalibration = true, connections, selectedConnectionId, onSelectConnection, onConnectNext, connectingNext }: Props) {
   useSyncExternalStore(subscribeInstalledBleBridge, installedBleAvailable, () => false);
+  useSyncExternalStore(subscribeLocalBleBridge, localBleBridgeAvailable, () => false);
+  useEffect(() => {
+    if (shouldAutoProbeLocalBleBridge() && (typeof navigator === 'undefined' || !navigator.bluetooth)) {
+      void probeLocalBleBridge();
+    }
+  }, []);
   const [connecting, setConnecting] = useState(Boolean(connectAttempt) && !cube.status.connected);
   const [connectError, setConnectError] = useState<{ stage: ConnectStage | null; detail: string } | null>(null);
   const [macAddressCopied, setMacAddressCopied] = useState(false);

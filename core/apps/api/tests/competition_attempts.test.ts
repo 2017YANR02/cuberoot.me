@@ -145,7 +145,7 @@ describe('Ao5 leaderboard before check-in', () => {
         }];
       }
       if (hasStarted && roundNumber === null && sql.includes('FOR UPDATE OF c,s')) return [];
-      if (hasStarted && roundNumber === null && sql.includes('SELECT CASE WHEN s.pool_entry')) {
+      if (hasStarted && roundNumber === null && sql.includes('roster.entrants>0')) {
         expect(params.slice(0, 3)).toEqual([sessionId, '333', 'smart']);
         return [];
       }

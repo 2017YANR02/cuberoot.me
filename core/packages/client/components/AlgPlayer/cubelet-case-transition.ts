@@ -17,8 +17,8 @@ function targetStickerColors(cube: Cube, homeIndex: number) {
   return colors;
 }
 
-function fade(
-  setGrayAmount: (amount: number) => void, from: number, to: number, signal: AbortSignal,
+export function fadeStickerGrayAmount(
+  setGrayAmount: (amount: number) => void, from: number, to: number, signal: AbortSignal, durationMs = FADE_MS,
 ): Promise<boolean> {
   if (signal.aborted) return Promise.resolve(false);
   return new Promise(resolve => {
@@ -31,7 +31,7 @@ function fade(
     };
     const abort = () => finish(false);
     const tick = (now: number) => {
-      const progress = Math.min(1, (now - started) / FADE_MS);
+      const progress = Math.min(1, (now - started) / durationMs);
       const eased = progress * progress * (3 - 2 * progress);
       setGrayAmount(from + (to - from) * eased);
       if (progress < 1) frame = requestAnimationFrame(tick);
@@ -60,12 +60,12 @@ export async function transitionCubeletCase(
     setFadeColors(Object.fromEntries(colors.map(([key, color]) => [key, mixed.copy(color).lerp(gray, amount).getStyle()])));
   };
   try {
-    if (!await fade(setGrayAmount, 0, 1, signal)) return false;
+    if (!await fadeStickerGrayAmount(setGrayAmount, 0, 1, signal)) return false;
     cube.twister.setup(setup);
     // Read the new step's base colors before drawing its gray-to-color transition.
     setFadeColors();
     colors = targetStickerColors(cube, homeIndex);
-    return await fade(setGrayAmount, 1, 0, signal);
+    return await fadeStickerGrayAmount(setGrayAmount, 1, 0, signal);
   } finally {
     setFadeColors();
   }

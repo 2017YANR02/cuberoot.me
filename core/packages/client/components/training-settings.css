@@ -58,6 +58,13 @@
   background: rgb(0 0 0 / 50%);
 }
 
+.settings-dialog-backdrop-sheet {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.settings-dialog-backdrop-sheet > .settings-dialog { width: 100%; }
+
 .settings-dialog {
   width: min(100%, 420px);
   outline: none;

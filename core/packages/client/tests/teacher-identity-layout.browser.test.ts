@@ -2,6 +2,7 @@ import { expect as browserExpect, chromium, type Page } from '@playwright/test';
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { identityLayoutSpec, tileSize } from '@cuberoot/shared/platform';
 
 const base = process.env.IDENTITY_LAYOUT_URL;
 const formats = [
@@ -20,6 +21,7 @@ const fileName = ({ format: [w, h, variant], complete, theme, device }: MatrixCa
 
 function withFixture(flight: string, { format: [w, h, variant], complete }: MatrixCase) {
   const grid = { x: 0, y: 0, w, h };
+  const { slot } = identityLayoutSpec(tileSize(grid), { kind: 'identity', variant }).photo;
   const profilePatch = {
     nameZh: fixtureName(complete), nameEn: complete ? 'Alex Lin' : '',
     locationZh: complete ? '上海' : '', locationEn: complete ? 'Shanghai' : '',
@@ -32,7 +34,7 @@ function withFixture(flight: string, { format: [w, h, variant], complete }: Matr
     instructorStatus: complete ? 'active' : undefined,
     profileLayout: { version: 1, template: 'bento', blocks: [
       { kind: 'identity', variant, grid, mobileGrid: { ...grid, w: Math.min(w, 2) },
-        ...(complete && { stylePhotos: { portrait: photo.id } }) },
+        ...(complete && { stylePhotos: { [slot]: photo.id } }) },
       ...(complete ? ['about', 'contact'].map(kind => ({ kind })) : []),
     ] },
   };
@@ -72,7 +74,18 @@ async function inspectCard(page: Page) {
         }
       }
     }
-    const photo = card.querySelector('.identity-card-photo')?.getBoundingClientRect();
+    const region = card.querySelector('.identity-card-photo');
+    const photo = region?.getBoundingClientRect();
+    const emptyPhoto = region?.getAttribute('data-empty') === 'true';
+    const photoArea = photo ? [photo.width / bounds.width, photo.height / bounds.height] : [];
+    const photoEdge = card.getAttribute('data-photo-edge');
+    const topFlush = !!photo && Math.max(Math.abs(photo.top - bounds.top),
+      Math.abs(photo.left - bounds.left), Math.abs(photo.right - bounds.right)) < 1;
+    const photoFits = Boolean(photo && photo.left >= bounds.left - 1 && photo.top >= bounds.top - 1 &&
+      photo.right <= bounds.right + 1 && photo.bottom <= bounds.bottom + 1);
+    if (photo && photoEdge !== 'full' && textBoxes.some(box =>
+      Math.min(photo.right, box.right) - Math.max(photo.left, box.left) > 1 &&
+      Math.min(photo.bottom, box.bottom) - Math.max(photo.top, box.top) > 1)) overlap.push('photo/text');
     const img = card.querySelector<HTMLImageElement>('.identity-card-photo img');
     const mark = card.querySelector('.identity-photo-monogram')?.getBoundingClientRect();
     const markFits = Boolean(photo && mark && mark.width > 0 && mark.height > 0 &&
@@ -115,7 +128,7 @@ async function inspectCard(page: Page) {
       const brightness = [luminance(colors.color), luminance(stops[1])].sort((a, b) => b - a);
       coverContrast = (brightness[0] + .05) / (brightness[1] + .05);
     }
-    return { overflow, overlap, iconAligned, markFits, introLines, introCentered, compactAnchored, objectPosition, introText: intro?.textContent, fontWeight, fontSynthesisWeight, imageLoaded: Boolean(img?.naturalWidth), fields: [...new Set(visible.map(node => node.dataset.identityField))],
+    return { overflow, overlap, iconAligned, markFits, emptyPhoto, photoArea, photoEdge, topFlush, photoFits, introLines, introCentered, compactAnchored, objectPosition, introText: intro?.textContent, fontWeight, fontSynthesisWeight, imageLoaded: Boolean(img?.naturalWidth), fields: [...new Set(visible.map(node => node.dataset.identityField))],
       leftFlush: !!photo && Math.max(Math.abs(photo.left - bounds.left),
         Math.abs(photo.top - bounds.top), Math.abs(photo.bottom - bounds.bottom)) < 1,
       coverContrast, chips: card.querySelectorAll('.identity-fill [data-chip]').length };
@@ -230,7 +243,17 @@ it.skipIf(!base)('checks all identity sizes in the real desktop and mobile visit
     expect.soft(result.overlap, `${key}: overlapping fields`).toEqual([]);
     expect.soft(result.iconAligned, `${key}: icon alignment`).toBe(true);
     expect.soft(result.imageLoaded, `${key}: photo fallback`).toBe(key.includes('-A-'));
-    if (key.includes('-B-')) expect.soft(result.markFits, `${key}: monogram inside avatar`).toBe(true);
+    expect.soft(result.photoFits, `${key}: photo region within the card`).toBe(true);
+    if (key.includes('-B-')) {
+      expect.soft(result.emptyPhoto, `${key}: blank photo region`).toBe(true);
+      expect.soft(result.markFits, `${key}: monogram within the photo region`).toBe(true);
+      const filled = results[key.replace('-B-', '-A-')];
+      expect.soft(result.photoEdge, key).toBe(filled.photoEdge);
+      expect.soft(result.photoArea[0], key).toBeCloseTo(filled.photoArea[0], 2);
+      expect.soft(result.photoArea[1], key).toBeCloseTo(filled.photoArea[1], 2);
+      if (result.photoEdge === 'left') expect.soft(result.leftFlush, key).toBe(true);
+      if (result.photoEdge === 'top' || result.photoEdge === 'full') expect.soft(result.topFlush, key).toBe(true);
+    }
     expect.soft([result.fontWeight, result.fontSynthesisWeight], `${key}: name font`).toEqual(['600', 'none']);
   }
 }, 300_000);

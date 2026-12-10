@@ -620,8 +620,8 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
   color: var(--muted-foreground);
   cursor: pointer;
 }
-.stsv-settings-toggle:hover,
 .stsv-settings-toggle[aria-expanded="true"] { color: var(--accent); }
+.stsv-settings-toggle:hover:not(:disabled) { color: var(--foreground); }
 .timer-room-dialog.stsv-settings-dialog {
   --af-glass-inset: 0px;
   --af-glass-tint: var(--glass-menu-bg);

@@ -1,5 +1,6 @@
 'use client';
 
+import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import BoolToggle from '@/components/BoolToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -658,7 +659,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
               width: `min(100cqw, calc(100cqh * ${media.width / media.height}))`,
               aspectRatio: `${media.width} / ${media.height}`,
             } : undefined}>
-              <video ref={video} controls={!paintVideo} playsInline preload="auto"
+              <video ref={video} {...inlineReviewVideoProps} controls={!paintVideo} playsInline preload="auto"
                 style={source.width ? { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: crop ? 'cover' : 'contain',
                   ...(bothAxes && inset ? { objectViewBox: inset } : {}),
                   objectPosition: crop ? `${100 * crop.x / (source.width - crop.width || 1)}% ${100 * crop.y / (source.height - crop.height || 1)}%` : undefined,

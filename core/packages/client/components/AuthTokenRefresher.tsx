@@ -11,7 +11,7 @@ import { CompactSelect } from './CompactSelect';
 import { useT } from '@/hooks/useT';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { adminEnvironment } from '@/lib/admin-environment';
-import LocalEnvironmentSwitch from './LocalEnvironmentSwitch';
+import LocalEnvironmentSwitch, { probeLocalReady, type LocalSwitchInitialPhase } from './LocalEnvironmentSwitch';
 import AppearanceToggle from './AppearanceToggle';
 import dynamic from 'next/dynamic';
 
@@ -37,6 +37,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const [expanded, setExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [localDestination, setLocalDestination] = useState('');
+  const [localSwitchInitialPhase, setLocalSwitchInitialPhase] = useState<LocalSwitchInitialPhase>('checking');
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [actionsWidth, setActionsWidth] = useState(0);
   const [toggleLeft, setToggleLeft] = useState(0);
@@ -44,6 +45,19 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toolbarRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLAnchorElement>(null);
+  const localReadyAtRef = useRef(0);
+  const nativeNavTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelNativeNavFallback = useCallback(() => {
+    if (nativeNavTimer.current) clearTimeout(nativeNavTimer.current);
+    nativeNavTimer.current = null;
+  }, []);
+  useEffect(() => {
+    window.addEventListener('pagehide', cancelNativeNavFallback);
+    return () => {
+      window.removeEventListener('pagehide', cancelNativeNavFallback);
+      cancelNativeNavFallback();
+    };
+  }, [cancelNativeNavFallback]);
   const cancelCollapse = useCallback(() => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
     closeTimer.current = null;
@@ -97,17 +111,31 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const preview = ready ? getRolePreview() : null;
   const admin = ready && !!user && hasAdminAccess(user);
   const roleTesting = ready && (!!preview || (!!user && canTestRoles()));
-  if (!ready || (!admin && !roleTesting)) return null;
+  const environment = ready ? adminEnvironment(window.location.hostname, navigator) : null;
+  const desktop = admin && environment?.localOrigin === 'http://localhost:3000';
+  const canPreviewDevices = desktop && ready && /Mac|Win/i.test(navigator.platform);
+  const local = environment?.current === 'local';
+  const localOrigin = environment?.localOrigin ?? '';
+  const canSwitchLocally = ready && !local && canPreviewDevices
+    && ['cuberoot.me', 'www.cuberoot.me'].includes(window.location.hostname);
+  // Pre-warm /api/local-ready on hover/expand so clicking "Switch to local" uses native <a href>
+  // navigation directly when localhost:3000 is already up (instant, no modal or async redirect).
+  useEffect(() => {
+    if (!expanded || !canSwitchLocally || !localOrigin) return;
+    const controller = new AbortController();
+    void probeLocalReady(localOrigin, controller.signal).then(isReady => {
+      if (controller.signal.aborted) return;
+      localReadyAtRef.current = isReady ? Date.now() : 0;
+    });
+    return () => controller.abort();
+  }, [expanded, canSwitchLocally, localOrigin]);
+  if (!ready || !environment || (!admin && !roleTesting)) return null;
   const impersonatedName = preview?.role === 'impersonation'
     ? preview.user?.name || t('未命名用户', 'Unnamed user')
     : '';
   const testRole = preview?.role === 'impersonation' ? undefined
     : preview?.role === 'user-complete' ? 'user' : preview?.role;
-  const environment = adminEnvironment(window.location.hostname, navigator);
-  const desktop = admin && environment.localOrigin === 'http://localhost:3000';
-  const canPreviewDevices = desktop && /Mac|Win/i.test(navigator.platform);
   const deviceLabel = t('设备预览', 'Device preview');
-  const local = environment.current === 'local';
   const environmentLabel = local ? t('切换到线上', 'Switch to live') : t('切换到本地', 'Switch to local');
   const environmentHref = (local ? 'https://cuberoot.me' : environment.localOrigin) + liveUrlSuffix;
   const surfaceWidth = Math.max(42, actionsWidth + 10);
@@ -196,9 +224,22 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
       aria-label={environmentLabel} title={environmentLabel} aria-expanded={expanded}
       onClick={event => {
         if (!expanded) { event.preventDefault(); cancelCollapse(); setExpanded(true); return; }
-        if (!local && canPreviewDevices && ['cuberoot.me', 'www.cuberoot.me'].includes(window.location.hostname)
-          && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        if (canSwitchLocally && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          if (Date.now() - localReadyAtRef.current < 5_000) {
+            const initialUrl = window.location.href;
+            const targetHref = event.currentTarget.href;
+            cancelNativeNavFallback();
+            nativeNavTimer.current = setTimeout(() => {
+              nativeNavTimer.current = null;
+              if (window.location.href === initialUrl) {
+                setLocalSwitchInitialPhase('opening');
+                setLocalDestination(targetHref);
+              }
+            }, 400);
+            return;
+          }
           event.preventDefault();
+          setLocalSwitchInitialPhase('checking');
           setLocalDestination(event.currentTarget.href);
         }
       }}>
@@ -237,7 +278,11 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
     {error && <span role="alert">{t('切换失败，请重试。', 'Switch failed. Please retry.')}</span>}
     </div>
     </div>
-    {localDestination && <LocalEnvironmentSwitch href={localDestination} onClose={() => setLocalDestination('')} />}
+    {localDestination && <LocalEnvironmentSwitch
+      href={localDestination}
+      initialPhase={localSwitchInitialPhase}
+      onClose={() => { setLocalDestination(''); setLocalSwitchInitialPhase('checking'); }}
+    />}
     {canPreviewDevices && devicesOpen && <DevicePreviewDialog onClose={() => setDevicesOpen(false)} />}
   </aside>;
 }

@@ -552,7 +552,7 @@ interface TrainerState {
    * Keyboard callers omit it.
    */
   startTimer: (at?: number) => void;
-  stopTimer: (at?: number, clock?: string) => void;
+  stopTimer: (at?: number, clock?: string, penalty?: TrainerPenalty) => void;
   setTimerState: (s: TimerState) => void;
 
   setObservingIdx: (i: number) => void;
@@ -1915,7 +1915,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       set({ timerStarted: at ?? Date.now(), timerState: TimerState.RUNNING });
     },
 
-    stopTimer: (at, clock = 'manual') => {
+    stopTimer: (at, clock = 'manual', penalty: TrainerPenalty = 'ok') => {
       if (!sessionActive || get().timerState !== TimerState.RUNNING) return;
       const { puzzle, set: setSlug, solves, currentKey, currentName, currentScramble, timerStarted } = get();
       if (!puzzle || !setSlug) return;
@@ -1948,7 +1948,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         bottomKey: get().hist.list[get().hist.idx]?.bottomKey,
         scramble: currentScramble || '',
         ms,
-        penalty: 'ok',
+        penalty,
       };
       const newSolves = [...solves, newSolve];
       persist(puzzle, get().doubleZbll ? `${setSlug}:double` : setSlug, { selected: get().selected, solves: newSolves });
@@ -1957,8 +1957,9 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         timerState: TimerState.STOPPING,
         observingIdx: newSolves.length - 1,
       });
-      // Celebrate a new fastest single across the session.
-      if (solves.length > 0 && ms < Math.min(...solves.map(s => s.ms))) petReact('happy');
+      // Celebrate a new fastest single across the session (never on a DNF / abandoned rep).
+      const okSolves = solves.filter(s => s.penalty !== 'DNF');
+      if (penalty === 'ok' && okSolves.length > 0 && ms < Math.min(...okSolves.map(s => s.ms))) petReact('happy');
       // 停表即自动出下一题(cstimer 式):把预抽的下一题(peek)扶正为 current 再预抽一条。
       // 主屏随之显示「下一个要 solve 的把 + 它的图」,计时数字停留在刚做完这把的成绩 ——
       // 不然连续 solve 时 current/peek 都不动,屏上冻住。

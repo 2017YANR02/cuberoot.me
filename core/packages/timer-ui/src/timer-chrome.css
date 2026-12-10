@@ -292,6 +292,9 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--solo-stat-font-size, 13px);
+  font-weight: 300;
   cursor: pointer;
   text-align: left;
   transition: background 120ms;
@@ -307,21 +310,15 @@
   align-items: baseline;
   column-gap: var(--solo-stat-column-gap, 12px);
   align-self: stretch;
-  font-family: var(--font-sans);
-  font-size: 13px;
   line-height: 1.4;
 }
 
 .shell-stat-lbl {
   color: var(--muted-foreground);
-  font-size: var(--solo-stat-label-font-size, 12px);
-  font-weight: 400;
 }
 
 .shell-stat-val {
   color: var(--foreground);
-  font-size: var(--solo-stat-value-font-size, 13px);
-  font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -440,11 +437,10 @@
   grid-template-columns: auto repeat(4, minmax(0, 1fr));
   column-gap: 8px;
   align-items: baseline;
-  font-family: var(--font-sans);
   line-height: 1.55;
 }
 .shell-stat-training-row { display: contents; }
-.shell-stat-training .shell-stat-val { text-align: right; font-size: 12px; line-height: 1.3; }
+.shell-stat-training .shell-stat-val { text-align: right; line-height: 1.3; }
 
 .shell-topbar .shell-topbar-left .timer-difficulty-trigger {
   background: transparent;

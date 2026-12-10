@@ -4,6 +4,10 @@ import { createHash } from 'node:crypto';
 
 export const SLUG = /^[a-z0-9][a-z0-9_-]{0,119}$/;
 
+// A new revision should not move a lesson that learners could already open.
+export const LESSON_FIRST_PUBLICATION = `(SELECT MIN(history.published_at)
+  FROM platform_lesson_revisions history WHERE history.lesson_id = l.id)`;
+
 const CURRENCY = /^[A-Z]{3}$/;
 
 const COURSE_STATUSES = ['draft', 'published', 'unlisted', 'archived'] as const;

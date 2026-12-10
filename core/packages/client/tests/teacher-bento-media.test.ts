@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { teacherIdentityStylePhoto, teacherPortrait } from '@/lib/teacher-directory-api';
 import { tileSize } from '@/lib/teacher-bento-layout';
 import type { TeacherProfileLayout } from '@cuberoot/shared/platform';
-import { formatPhotoRatio, photoAspects, photoOrientation, pickBestPhotos } from '@/lib/teacher-bento-media';
+import { effectiveTeacherMediaPosition, formatPhotoRatio, photoAspects, photoOrientation, pickBestPhotos, teacherMediaRatio } from '@/lib/teacher-bento-media';
 
 const photos = [{ id: 2 }, { id: 1 }, { id: 3 }];
 const meta = { 1: { w: 1000, h: 1000 }, 2: { w: 1600, h: 1000 }, 3: { w: 750, h: 1000 } };
@@ -34,23 +34,49 @@ it('formats both integer and half-grid ratios as reduced integers', () => {
   expect(formatPhotoRatio([.5, .5])).toBe('1:1');
 });
 
-it('keeps compatible legacy portraits and saved slot photos as crop geometry changes', () => {
-  const profileLayout: TeacherProfileLayout = { template:'bento', blocks:[{kind:'identity',avatarId:1}] };
-  const legacy = { images:[], profileLayout };
-  expect(teacherIdentityStylePhoto(legacy, 'byline')?.id).toBe(1);
-  expect(teacherIdentityStylePhoto(legacy, 'feature')?.id).toBe(1);
-  const migrated = { images:[], profileLayout:{ ...profileLayout, blocks:[{ kind:'identity',avatarId:1,stylePhotos:{square:2,compact:null,cover:2} }] } as TeacherProfileLayout };
-  expect(teacherIdentityStylePhoto(migrated, 'byline')?.id).toBe(1);
-  expect(teacherIdentityStylePhoto(migrated, 'compact')).toBeUndefined();
-  expect(teacherIdentityStylePhoto(migrated, 'feature')?.id).toBe(1);
-  expect(teacherIdentityStylePhoto(migrated, 'cover')?.id).toBe(2);
+it('uses a legacy shared crop only where stored dimensions match', () => {
+  const profileLayout: TeacherProfileLayout = {
+    template: 'bento',
+    blocks: [{ kind: 'identity', avatarId: 1, stylePhotos: { portrait: 2, cover: 3, compact: null } }],
+    photoMeta: { 1: { w: 900, h: 900 }, 2: { w: 1000, h: 780 }, 3: { w: 1200, h: 600 } },
+  };
+  const profile = { images: [], profileLayout };
+  expect(teacherIdentityStylePhoto(profile, 'strip')?.id).toBe(1);
+  expect(teacherIdentityStylePhoto(profile, 'compact')).toBeUndefined();
+  expect(teacherIdentityStylePhoto(profile, 'byline')).toBeUndefined();
+  expect(teacherIdentityStylePhoto(profile, 'portraitShort')?.id).toBe(2);
+  expect(teacherIdentityStylePhoto(profile, 'portraitTall')).toBeUndefined();
+  expect(teacherIdentityStylePhoto(profile, 'coverWide')?.id).toBe(3);
+  expect(teacherIdentityStylePhoto(profile, 'coverSquare')).toBeUndefined();
+  expect(teacherIdentityStylePhoto({ ...profile, profileLayout: { ...profileLayout, photoMeta: undefined } }, 'coverWide')).toBeUndefined();
 });
 
-it('uses the canvas photo in the classic preview when no default portrait has been uploaded', () => {
+it('keeps the representative directory photo independent from the canvas crop', () => {
   const profileLayout: TeacherProfileLayout = { template: 'bento', blocks: [
-    { kind: 'identity', stylePhotos: { feature: 5 } },
+    { kind: 'identity', stylePhotos: { square: 5 } },
   ] };
   const profile = { images: [], profileLayout };
   expect(teacherPortrait(profile)?.id).toBe(5);
-  expect(teacherIdentityStylePhoto(profile, 'portrait')).toEqual(teacherPortrait(profile));
+  expect(teacherIdentityStylePhoto(profile, 'square')?.id).toBe(5);
+  expect(teacherIdentityStylePhoto(profile, 'feature')).toBeUndefined();
+  expect(teacherIdentityStylePhoto(profile, 'compact')).toBeUndefined();
+  expect(teacherIdentityStylePhoto(profile, 'coverWide')).toBeUndefined();
+});
+
+it.each([[2, 2], [2, 1], [2, 1.5], [1, 2], [1, 1.5]])('offers four gallery slots at %s × %s', (w, h) => {
+  const size = tileSize({ w, h });
+  expect(photoAspects(size, 'card')).toHaveLength(4);
+  expect(photoAspects(size, 'card', true)).toHaveLength(1);
+});
+
+it('maps authored side slots onto the vertical axis only below 320px', () => {
+  const positions = ['top', 'bottom', 'left', 'right'] as const;
+  expect(positions.map(position => effectiveTeacherMediaPosition(position, 320))).toEqual(positions);
+  expect(positions.map(position => effectiveTeacherMediaPosition(position, 319))).toEqual(['top', 'bottom', 'top', 'bottom']);
+});
+
+it('uses bounds and snaps only near the three reference proportions', () => {
+  expect([.2, .31, .355, .48, .525, .693, .61, .8].map(value => teacherMediaRatio(value, true)))
+    .toEqual([.25, .33, .33, .5, .5, .67, .61, .75]);
+  expect(teacherMediaRatio(.48)).toBe(.48);
 });

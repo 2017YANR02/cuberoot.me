@@ -42,7 +42,7 @@ describe('shared NxN order contract', () => {
     );
 
     expect(simPlayer).toContain('clampNxNOrder(puzzleOrder)');
-    expect(simPlayer).toContain('[puzzle, puzzleKind, setupAlg, moves]');
+    expect(simPlayer).toMatch(/mountSimWorld\(\{\s*host,\s*puzzle:\s*puzzleKind\b/);
     expect(simPlayer).toContain("typeof puzzleKind === 'number' ? puzzleKind : undefined");
   });
 });

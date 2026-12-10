@@ -13,6 +13,7 @@ import {
   getAuthUser,
   getRolePreview,
   getSessionToken,
+  markPostLoginRedirect,
 } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
 import { AuthCallbackStatus } from '../_components/AuthCallbackStatus';
@@ -113,7 +114,10 @@ export default function AuthCallbackPage() {
       if (!(await applySession(result.token, result.user, () => mounted.current && !signal.aborted))) throw new Error(tr({ zh: '无法保存登录状态，请检查浏览器存储后重试。', en: 'Could not save your session. Check browser storage and retry.' }));
       const pending = getIdentityChoice();
       if (pending?.stage === 'authenticate' && result.user.uid) updateIdentityChoice(pending.ticket, { stage: 'confirm', expectedUid: result.user.uid, otherIdentityRejected: false });
-      if (!pending) assistantAuthContinuation.complete(identityReturnPath(returnUrl || '/recon'), getAuthUser()?.uid);
+      if (!pending) {
+        markPostLoginRedirect();
+        assistantAuthContinuation.complete(identityReturnPath(returnUrl || '/recon'), getAuthUser()?.uid);
+      }
       router.replace(pending ? identityChoiceEntryPath() : identityReturnPath(returnUrl || '/recon'));
     } catch (err) {
       if (!mounted.current || signal.aborted) return;

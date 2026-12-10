@@ -57,11 +57,29 @@ export async function fetchDocuments(kind: DocumentKind | 'all' = 'document'): P
   return result.documents;
 }
 
+export class DocumentApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'DocumentApiError';
+    this.status = status;
+  }
+}
+
 export async function fetchDocument(id: string): Promise<DocumentDetails> {
-  return handleApi(await sessionFetch(apiUrl(`/v1/documents/${encodeURIComponent(id)}`), {
+  const response = await sessionFetch(apiUrl(`/v1/documents/${encodeURIComponent(id)}`), {
     headers: authHeaders(false),
     cache: 'no-store',
-  }));
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: response.statusText }));
+    const detail: unknown = err?.error;
+    const message = typeof detail === 'string' ? detail
+      : detail && typeof detail === 'object' && 'message' in detail && typeof detail.message === 'string'
+        ? detail.message : '';
+    throw new DocumentApiError(message || `API error ${response.status}`, response.status);
+  }
+  return response.json();
 }
 
 export interface InitialSpreadsheet {

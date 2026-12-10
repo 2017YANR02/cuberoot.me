@@ -57,6 +57,9 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   competition_ready_reminder: BellRing,
   competition_approved: CircleCheck,
   competition_rejected: CircleX,
+  competition_organizer_pending: Hourglass,
+  competition_organizer_approved: CircleCheck,
+  competition_organizer_rejected: CircleX,
   wca_record: BellRing,
   wca_result_change: FilePenLine,
   career_application: BellRing,
@@ -135,6 +138,9 @@ function NotificationsContent() {
     competition_ready_reminder: t('对局就绪提醒', 'Match readiness reminder'),
     competition_approved: t('赛事已发布', 'Competition published'),
     competition_rejected: t('赛事退回修改', 'Competition changes requested'),
+    competition_organizer_pending: t('办赛资质待审', 'Organizer application pending'),
+    competition_organizer_approved: t('办赛资质已通过', 'Organizer application approved'),
+    competition_organizer_rejected: t('办赛资质申请被退回', 'Organizer application returned'),
     wca_record: t('纪录快讯', 'Record news'),
     career_application: t('新招聘申请', 'New job application'),
     membership_payment: t('会员收款成功', 'Membership payment received'),
@@ -283,6 +289,13 @@ function NotificationsContent() {
           <div className="ntf-list">
             {items?.map((n) => {
               const Icon = KIND_ICON[n.kind] ?? MessageSquare;
+              const application = n.kind === 'instructor_approved' || n.kind === 'instructor_rejected';
+              const courseReview = n.kind === 'teaching_message' && n.link.startsWith('/platform/instructor/courses/')
+                ? /^(课程|课时|测验) \/ (Course|Lesson|Quiz) · (审核通过|审核驳回) \/ (Approved|Rejected)$/.exec(n.title)
+                : null;
+              const headline = application ? kindText(n.kind) : courseReview ? t(
+                `${courseReview[1]}${courseReview[3]}`, `${courseReview[2]} review ${courseReview[4].toLowerCase()}`,
+              ) : null;
               return (
                 <AppLink
                   key={n.id}
@@ -292,11 +305,13 @@ function NotificationsContent() {
                 >
                   <span className="ntf-icon"><Icon size={15} /></span>
                   <span className="ntf-main">
-                    <span className="ntf-line">
-                      <span className="ntf-action" data-kind={n.kind}>{kindText(n.kind)}</span>
-                      {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
-                    </span>
-                    <span className="ntf-target">{n.title}</span>
+                    {headline ? <strong className="ntf-review-headline">{headline}</strong> : <>
+                      <span className="ntf-line">
+                        <span className="ntf-action" data-kind={n.kind}>{kindText(n.kind)}</span>
+                        {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
+                      </span>
+                      <span className="ntf-target">{n.title}</span>
+                    </>}
                     {n.excerpt && <span className="ntf-excerpt">{n.excerpt}</span>}
                   </span>
                   <span className="ntf-when">{formatWhen(n.createdAt)}</span>

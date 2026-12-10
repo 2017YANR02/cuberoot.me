@@ -7,7 +7,7 @@ import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { tr } from '@/i18n/tr';
 import './training-settings.css';
 
-export default function SettingsDialog({ ref, label, heading = false, panelClassName, glassOptics, surface = 'popover', drawer = false, curtain = false, dismissDisabled = false, renderCloseButton, motionDuration, portalContainer, backdropStyle, onCloseStart, onClose: onClosed, children }: {
+export default function SettingsDialog({ ref, label, heading = false, panelClassName, glassOptics, surface = 'popover', drawer = false, mobileSheet = false, curtain = false, dismissDisabled = false, renderCloseButton, motionDuration, portalContainer, backdropStyle, onCloseStart, onClose: onClosed, children }: {
   ref?: Ref<{ close: () => void }>;
   label: string;
   heading?: ReactNode;
@@ -15,6 +15,7 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
   glassOptics?: 'frosted';
   surface?: 'popover' | 'dialog' | 'solid';
   drawer?: boolean;
+  mobileSheet?: boolean;
   curtain?: boolean;
   dismissDisabled?: boolean;
   renderCloseButton?: (close: () => void, closing: boolean) => ReactNode;
@@ -25,7 +26,7 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
   onClose: () => void;
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
-  const { motionRef, close: onClose, isClosing } = useDialogMotion(onClosed, { drawer, curtain, duration: motionDuration, onCloseStart });
+  const { motionRef, close: onClose, isClosing } = useDialogMotion(onClosed, { drawer, sheet: mobileSheet, curtain, duration: motionDuration, onCloseStart });
   useImperativeHandle(ref, () => ({ close: onClose }), [onClose]);
   const backdropProps = useModalDismiss(onClose, dismissDisabled);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -37,7 +38,7 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
     };
   }, []);
   return createPortal(
-    <div ref={motionRef} className="settings-dialog-backdrop" style={backdropStyle} {...backdropProps} data-no-timer>
+    <div ref={motionRef} className={`settings-dialog-backdrop${mobileSheet ? ' settings-dialog-backdrop-sheet' : ''}`} style={backdropStyle} {...backdropProps} data-no-timer>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
         className="settings-dialog" onKeyDown={event => {
           if (event.key !== 'Tab') return;

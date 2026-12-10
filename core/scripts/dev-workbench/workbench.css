@@ -158,12 +158,15 @@ html[data-native-sidebar] h1 { font-size:26px; margin-bottom:16px; }
   #link-list { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 }
 #link-list li { position:relative; isolation:isolate; align-items:flex-start; }
+#link-list li a { text-decoration:none; }
 #link-list li a::after { content:""; position:absolute; inset:0; }
 #link-list li > button { position:relative; z-index:1; }
 @media (hover:hover) {
   #link-list li:not(:hover):not(:has(:focus-visible)) > button { opacity:0; pointer-events:none; }
 }
-#link-list li > div { min-width:0; overflow-wrap:anywhere; }
+#link-list .link-content { display:flex; align-items:flex-start; min-width:0; gap:10px; }
+#link-list .link-logo { flex:none; width:24px; height:24px; object-fit:contain; }
+#link-list .link-details { min-width:0; overflow-wrap:anywhere; }
 #link-list span, #link-form label, #link-form input { display:block; }
 #link-form label { margin:12px 0; }
 #link-form input { width:100%; padding:7px; font:inherit; }

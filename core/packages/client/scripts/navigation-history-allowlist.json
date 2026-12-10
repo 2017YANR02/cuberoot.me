@@ -5,9 +5,9 @@
     "reason": "打开可分享的员工消息详情，并支持返回团队消息流"
   },
   {
-    "path": "components/platform/HomeLearningPath.tsx",
+    "path": "components/platform/PlatformLanding.tsx",
     "call": "useQueryState('stage') history='push'",
-    "reason": "进入手机端阶段推荐详情后，系统返回手势回到阶段选择"
+    "reason": "预览其他学习阶段时使用浏览器历史返回实际阶段"
   },
   {
     "path": "app/[lang]/tutorial/2x2-lbl/page.tsx",
@@ -25,9 +25,14 @@
     "reason": "二阶 FL 章导航进入历史记录；同章案例切换使用 replace"
   },
   {
-    "path": "app/[lang]/tutorial/4x4-beginner/page.tsx",
+    "path": "app/[lang]/tutorial/components/course-template/useLessonLocation.ts",
     "call": "setLocation({step,section}) history=chapterChanged ? 'push' : 'replace'",
-    "reason": "四阶入门大章导航进入历史记录；同章小节切换替换当前地址"
+    "reason": "公共教程模板的大章导航进入历史记录；同章小节切换替换当前地址"
+  },
+  {
+    "path": "app/[lang]/tutorial/fto-beginner/page.tsx",
+    "call": "setLocation({step,section}) history=chapterChanged ? 'push' : 'replace'",
+    "reason": "FTO 教程章导航进入历史记录，同章小节切换替换当前地址"
   },
   {
     "path": "app/[lang]/tutorial/lbl/page.tsx",

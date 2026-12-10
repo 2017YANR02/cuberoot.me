@@ -1,15 +1,15 @@
 'use client';
 
-import { useMemo, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent } from 'react';
-import { ChevronDown, ChevronUp, ImagePlus, Sparkles, Trash2 } from '@app-foundation/icons/lucide';
+import { useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent } from 'react';
+import { Check, ChevronDown, ChevronUp, ImagePlus, Sparkles, Trash2 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { tr, useLang } from '@/i18n/tr';
-import { withTeacherIdentity, teacherCardImageIds, teacherWidgetSource, defaultTeacherProfileLayout, isTeacherProfileCustomBlock, isTeacherProfileLink, normalizeTeacherProfileLayout, teacherProfileBlockId, TEACHER_IDENTITY_PHOTO_LIMIT, type MissingProfilePhoto, type IdentityPhotoSlot, type TeacherPhotoMeta, type TeacherProfileLayout } from '@cuberoot/shared/platform';
+import { withTeacherIdentity, teacherCardImageIds, teacherWidgetSource, defaultTeacherProfileLayout, isTeacherProfileCustomBlock, normalizeTeacherProfileLayout, teacherProfileBlockId, TEACHER_IDENTITY_PHOTO_LIMIT, type MissingProfilePhoto, type ActiveIdentityPhotoSlot, type TeacherPhotoMeta, type TeacherProfileLayout } from '@cuberoot/shared/platform';
 import { applyTeacherPageDefaults, withoutLayoutJoins } from '@/lib/teacher-bento-layout';
-import { AlbumCardEditor, ContactCardEditor } from './TeacherDirectoryCardEditor';
+import { createInstructorProfileStarter, withoutInstructorProfileExamples } from '@/lib/teacher-profile-standard';
 import { notifyTeacherProfileSaved } from '@/lib/teacher-profile-updates';
 import { TeacherEditorModes, type TeacherEditorMode } from './TeacherEditorModes';
 import { TeacherProfileAiDialog } from './TeacherProfileAiDialog';
@@ -35,12 +35,14 @@ import {
 import {
   CONTACT_FIELDS,
   EMPTY_DIRECTORY_DRAFT,
-  URL_CONTACT_KEYS,
+  directoryContactError,
   directoryEntryToDraft,
   directoryKindLabel,
   directoryModeLabel,
   directorySpecialtyDraft,
-  isDirectoryHttpUrl,
+  normalizeTeacherCardLink,
+  normalizeTeacherCardLinks,
+  teacherCardLinkHint,
   localDirectoryText,
   splitDirectoryTags,
   syncDirectorySpecialties,
@@ -49,7 +51,18 @@ import {
 const MAX_IMAGES = 8;
 
 type Aspect = readonly [number, number];
-type PhotoRequest = { target: string; slot?: IdentityPhotoSlot; ratio?: Aspect };
+type ProfileHistoryEntry = {
+  draft: TeacherDirectoryDraft;
+  layout: TeacherProfileLayout;
+  specialties: { zh: string; en: string };
+  notice: MissingProfilePhoto[] | null;
+  group?: string;
+  time: number;
+};
+const PROFILE_HISTORY_LIMIT = 30;
+const TYPING_GROUP_MS = 850;
+
+type PhotoRequest = { target: string; slot?: ActiveIdentityPhotoSlot; ratio?: Aspect; replaceId?: number };
 
 function directoryMutationError(cause: unknown, fallback: string) {
   if (!(cause instanceof Error)) return fallback;
@@ -77,6 +90,7 @@ export default function TeacherDirectoryEditor({
   onDeleted,
   onCancel,
   application,
+  useInstructorStarter = false,
 }: {
   initial: TeacherDirectoryEntry | null;
   isAdmin: boolean;
@@ -85,6 +99,7 @@ export default function TeacherDirectoryEditor({
   onSaved?: (entry: TeacherDirectoryEntry) => void;
   onDeleted?: () => void;
   onCancel?: () => void;
+  useInstructorStarter?: boolean;
   application?: { initial: TeacherDirectoryDraft; onContinue: (draft:TeacherDirectoryDraft)=>void; onBack: (draft:TeacherDirectoryDraft)=>void; onSkip: ()=>void };
 }) {
   const lang = useLang();
@@ -95,11 +110,14 @@ export default function TeacherDirectoryEditor({
     : { ...EMPTY_DIRECTORY_DRAFT, kind: defaultKind, contacts: {}, images: [], isCurated: isAdmin, isVisible: defaultVisible });
   const isTeacher = draft.kind === 'teacher';
   const [selected, setSelected] = useState('canvas');
+  const [starterApplied] = useState(() => useInstructorStarter && isTeacher && draft.profileLayout == null);
   const [storedLayout, setLayout] = useState<TeacherProfileLayout>(() => {
-    const initialLayout = applyTeacherPageDefaults(normalizeTeacherProfileLayout(draft.profileLayout) ?? defaultTeacherProfileLayout());
+    const initialLayout = applyTeacherPageDefaults(normalizeTeacherProfileLayout(draft.profileLayout) ??
+      (starterApplied ? createInstructorProfileStarter() : defaultTeacherProfileLayout()));
     return { ...initialLayout, blocks: initialLayout.blocks.map(block =>
       isTeacherProfileCustomBlock(block) ? {
-        ...block, imageId: draft.images.some(image => image.id === block.imageId) ? block.imageId : undefined,
+        ...block, coverImageId: block.coverImageId != null && !draft.images.some(image => image.id === block.coverImageId) ? null : block.coverImageId,
+        imageId: draft.images.some(image => image.id === block.imageId) ? block.imageId : undefined,
         imageIds: block.imageIds?.filter(id => draft.images.some(image => image.id === id)),
       } : block,
     ) };
@@ -107,31 +125,57 @@ export default function TeacherDirectoryEditor({
   const layout = useMemo(() => pruneTeacherProfilePhotoMeta(
     isTeacher ? withTeacherIdentity(storedLayout) : storedLayout, draft.images,
   ), [draft.images, isTeacher, storedLayout]);
+  const layoutWithoutSamples = useMemo(() => useInstructorStarter ? withoutInstructorProfileExamples(layout) : layout, [layout, useInstructorStarter]);
+  const hasSampleContent = layoutWithoutSamples.blocks.some((block, index) => block !== layout.blocks[index]) ||
+    layoutWithoutSamples.blocks.length !== layout.blocks.length;
   const lastSavedLayout = useRef(layout);
+  const biographyRef = useRef<HTMLTextAreaElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
   const [specialties, setSpecialties] = useState(() => isTeacher ? directorySpecialtyDraft(draft.specialtiesZh, draft.specialtiesEn)
     : { zh: draft.specialtiesZh.join(', '), en: draft.specialtiesEn.join(', ') });
   const { zh: tagsZh, en: tagsEn } = specialties;
-  const changeSpecialties = (language: typeof lang, value: string) => {
-    setSpecialties(current => isTeacher ? syncDirectorySpecialties(current, language, value) : { ...current, [language]: value });
-  };
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [aiOpen, setAiOpen] = useState(false);
   const [importNotice, setImportNotice] = useState<MissingProfilePhoto[] | null>(null);
-  const [importHistory, setImportHistory] = useState<Array<{
-    draft: TeacherDirectoryDraft; layout: TeacherProfileLayout; tagsZh: string; tagsEn: string; selected: string; notice: MissingProfilePhoto[] | null;
-  }>>([]);
+  const [history, setHistory] = useState<ProfileHistoryEntry[]>([]);
+  const historySnapshot = useRef({ draft, layout: storedLayout, specialties, notice: importNotice });
+  useLayoutEffect(() => {
+    historySnapshot.current = { draft, layout: storedLayout, specialties, notice: importNotice };
+  }, [draft, storedLayout, specialties, importNotice]);
+  const remember = (group?: string) => {
+    const time = Date.now();
+    const entry = { ...historySnapshot.current, group, time };
+    setHistory(previous => {
+      const last = previous.at(-1);
+      if (last && group && group === last.group && time - last.time < TYPING_GROUP_MS) {
+        return [...previous.slice(0, -1), { ...last, time }];
+      }
+      return [...previous.slice(-(PROFILE_HISTORY_LIMIT - 1)), entry];
+    });
+  };
+  const changeSpecialties = (language: typeof lang, value: string, typing = false) => {
+    if (specialties[language] === value) return;
+    remember(typing ? `specialties:${language}` : undefined);
+    setError('');
+    setSpecialties(current => isTeacher ? syncDirectorySpecialties(current, language, value) : { ...current, [language]: value });
+  };
   const [savedDraft, setSavedDraft] = useState<{ snapshot: string; mode: TeacherEditorMode } | null>(null);
   const photoRequest = useRef<PhotoRequest>({ target: 'teaching' });
   const [photoBatch, setPhotoBatch] = useState<PhotoRequest & { files: File[]; limited: boolean }>();
   const uploadInput = useRef<HTMLInputElement>(null);
 
   const setField = <K extends keyof TeacherDirectoryDraft>(key: K, value: TeacherDirectoryDraft[K]) => {
-    setDraft((current) => ({ ...current, [key]: value }));
+    if (Object.is(draft[key], value)) return;
+    remember(typeof value === 'string' && key !== 'teachingMode' && key !== 'kind' ? key : undefined);
+    setError('');
+    setDraft(current => ({ ...current, [key]: value }));
   };
   const setContact = (key: DirectoryContactKey, value: string) => {
+    if ((draft.contacts[key] ?? '') === value) return;
+    remember(`contact:${key}`);
+    setError('');
     setDraft((current) => ({ ...current, contacts: { ...current.contacts, [key]: value } }));
   };
   const removeImage = (imageId: number) => {
@@ -139,21 +183,28 @@ export default function TeacherDirectoryEditor({
     if (isTeacher) setLayout(current => {
       return { ...current, blocks: current.blocks.map(block => {
         if (isTeacherProfileCustomBlock(block)) return {
-          ...block, imageId: block.imageId === imageId ? undefined : block.imageId, imageIds: block.imageIds?.filter(id => id !== imageId),
+          ...block, coverImageId: block.coverImageId === imageId ? null : block.coverImageId,
+          imageId: block.imageId === imageId ? undefined : block.imageId, imageIds: block.imageIds?.filter(id => id !== imageId),
         };
         if (block.kind !== 'identity') return block;
         const photoIds = block.photoIds?.filter(id => id !== imageId);
-        return { ...block, photoIds, avatarId: block.avatarId === imageId ? photoIds?.[0] ?? null : block.avatarId };
+        const stylePhotos = block.stylePhotos && Object.fromEntries(Object.entries(block.stylePhotos)
+          .map(([slot, id]) => [slot, id === imageId ? null : id]));
+        return { ...block, photoIds, stylePhotos, showcaseExtras: block.showcaseExtras?.filter(id => id !== imageId),
+          avatarId: block.avatarId === imageId ? photoIds?.[0] ?? null : block.avatarId };
       }) };
     });
   };
   const updateImage = (index: number, patch: Partial<DirectoryImage>) => {
+    remember(`photo-caption:${index}:${Object.keys(patch).join()}`);
     setDraft((current) => ({
       ...current,
       images: current.images.map((image, imageIndex) => imageIndex === index ? { ...image, ...patch } : image),
     }));
   };
   const moveImage = (index: number, delta: -1 | 1) => {
+    if (index + delta < 0 || index + delta >= draft.images.length) return;
+    remember();
     setDraft((current) => {
       const target = index + delta;
       if (target < 0 || target >= current.images.length) return current;
@@ -163,18 +214,21 @@ export default function TeacherDirectoryEditor({
     });
   };
 
-  const setAvatar = (avatarId: number | null, dimensions?: TeacherPhotoMeta[string]) => setLayout(current => {
-    if (current.identityHidden) return current;
-    const next = withTeacherIdentity(current);
-    return {
-      ...next,
-      ...(avatarId && dimensions && { photoMeta: { ...next.photoMeta, [avatarId]: dimensions } }),
-      blocks: next.blocks.map(block => block.kind === 'identity' ? {
-        ...block, avatarId,
-        ...(avatarId && block.photoIds && { photoIds: [...new Set([avatarId, ...block.photoIds])].slice(0, TEACHER_IDENTITY_PHOTO_LIMIT) }),
-      } : block),
-    };
-  });
+  const setAvatar = (avatarId: number | null, dimensions?: TeacherPhotoMeta[string]) => {
+    remember();
+    setLayout(current => {
+      if (current.identityHidden) return current;
+      const next = withTeacherIdentity(current);
+      return {
+        ...next,
+        ...(avatarId && dimensions && { photoMeta: { ...next.photoMeta, [avatarId]: dimensions } }),
+        blocks: next.blocks.map(block => block.kind === 'identity' ? {
+          ...block, avatarId,
+          ...(avatarId && block.photoIds && { photoIds: [...new Set([avatarId, ...block.photoIds])].slice(0, TEACHER_IDENTITY_PHOTO_LIMIT) }),
+        } : block),
+      };
+    });
+  };
 
   const uploadAvatar = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -184,7 +238,7 @@ export default function TeacherDirectoryEditor({
     setPhotoBatch({ target: 'avatar', ratio: [1, 1], files: [file], limited: false });
   };
 
-  const uploadPhotos = async (files: TeacherPhotoUpload[], { target, slot }: PhotoRequest, limited: boolean) => {
+  const uploadPhotos = async (files: TeacherPhotoUpload[], { target, slot, replaceId }: PhotoRequest, limited: boolean) => {
     const isAvatar = target === 'avatar';
     setUploading(true);
     setError('');
@@ -216,6 +270,7 @@ export default function TeacherDirectoryEditor({
         : isAvatar ? tr({ zh: '头像上传失败，请重试。', en: 'The portrait upload failed. Try again.' })
           : tr({ zh: '照片上传失败，请稍后重试。', en: 'The photo upload failed. Try again.' }));
     } finally {
+      if (uploaded.length) remember();
       if (uploaded.length && !slot) setDraft((current) => ({ ...current, images: [...current.images, ...uploaded].slice(0, MAX_IMAGES) }));
       if (isTeacher && uploaded.length) {
         setLayout(current => {
@@ -225,14 +280,17 @@ export default function TeacherDirectoryEditor({
             if (teacherProfileBlockId(block) !== target) return block;
             if (block.kind === 'identity' && slot) return {
               ...block,
-              ...(block.avatarId === null && { avatarId: ids[0] }),
               stylePhotos: { ...block.stylePhotos, [slot]: ids[0] },
             };
             if (block.kind === 'embed') return {
-              ...block, imageId: undefined, imageIds: [ids[0], ...teacherCardImageIds(block).slice(1)],
+              ...block, imageId: undefined, imageIds: ids.slice(0, 1),
             };
+            if (block.kind === 'card' && block.variant === 'cover') return { ...block, coverImageId: ids[0] };
             if (block.kind === 'card') {
               const previous = teacherCardImageIds(block);
+              if (replaceId !== undefined && previous.includes(replaceId)) {
+                return { ...block, imageId: undefined, imageIds: previous.map(id => id === replaceId ? ids[0] : id) };
+              }
               if (previous.length >= MAX_IMAGES) return block;
               return { ...block, imageId: undefined, imageIds: [...previous, ...ids].slice(0, MAX_IMAGES) };
             }
@@ -244,7 +302,7 @@ export default function TeacherDirectoryEditor({
     }
   };
 
-  const requestIdentityPhoto = (slot: IdentityPhotoSlot, ratio: Aspect) => {
+  const requestIdentityPhoto = (slot: ActiveIdentityPhotoSlot, ratio: Aspect) => {
     if (uploading || saving || photoBatch) return;
     photoRequest.current = { target: 'identity', slot, ratio };
     uploadInput.current?.click();
@@ -256,7 +314,7 @@ export default function TeacherDirectoryEditor({
     if (!files.length || uploading || saving || photoBatch) return;
     const target = layout.blocks.find(block => teacherProfileBlockId(block) === photoRequest.current.target);
     const slot = photoRequest.current.slot;
-    const slots = slot ? 1 : Math.min(MAX_IMAGES - draft.images.length, target?.kind === 'embed' ? 1 : MAX_IMAGES);
+    const slots = slot ? 1 : Math.min(MAX_IMAGES - draft.images.length, photoRequest.current.replaceId !== undefined || target?.kind === 'embed' || target?.kind === 'card' && target.variant === 'cover' ? 1 : MAX_IMAGES);
     if (slots <= 0) {
       setError(tr({ zh: '照片已达上限。', en: 'The photo limit has been reached.' }));
       return;
@@ -279,7 +337,7 @@ export default function TeacherDirectoryEditor({
 
   const applyTemplate = (next: TeacherDirectoryDraft, missingPhotos: MissingProfilePhoto[], showCanvas?: () => void) => {
     if (!next.profileLayout) return;
-    setImportHistory(history => [...history, { draft, layout: storedLayout, tagsZh, tagsEn, selected, notice: importNotice }]);
+    remember('template');
     setDraft(next);
     setLayout(applyTeacherPageDefaults(next.profileLayout));
     setSpecialties(directorySpecialtyDraft(next.specialtiesZh, next.specialtiesEn));
@@ -289,15 +347,24 @@ export default function TeacherDirectoryEditor({
     showCanvas?.();
   };
 
-  const undoTemplate = () => {
-    const previous = importHistory.at(-1);
-    if (!previous) return;
+  const clearCanvas = () => {
+    if (!layout.blocks.length || saving || uploading || photoBatch) return;
+    remember();
+    setLayout({ ...withoutLayoutJoins(layout), blocks: [], identityHidden: true });
+    setSelected('canvas');
+    setImportNotice(null);
+    setError('');
+  };
+
+  const undo = () => {
+    const previous = history.at(-1);
+    if (!previous || saving || uploading || photoBatch) return;
     setDraft(previous.draft);
     setLayout(previous.layout);
-    setSpecialties({ zh: previous.tagsZh, en: previous.tagsEn });
-    setSelected(previous.selected);
+    setSpecialties(previous.specialties);
+    if (!previous.layout.blocks.some(block => teacherProfileBlockId(block) === selected)) setSelected('canvas');
     setImportNotice(previous.notice);
-    setImportHistory(importHistory.slice(0,-1));
+    setHistory(history.slice(0, -1));
     setError('');
   };
 
@@ -309,46 +376,61 @@ export default function TeacherDirectoryEditor({
     setError('');
     if (installedCommunityDisabled() && initial?.isVisible && draft.isVisible) return setError(tr({ zh: '关闭公开显示后即可编辑。', en: 'Turn off public visibility to edit.' }));
     const payload = collectDraft(mode);
+    if (payload.profileLayout) payload.profileLayout = normalizeTeacherCardLinks(payload.profileLayout);
     const draftSnapshot = JSON.stringify(payload);
     if (!(payload.nameZh.trim() || payload.nameEn.trim())) {
       setSelected('identity');
       return setError(tr({ zh: '请至少填写一个语言的名称。', en: 'Add a name in at least one language.' }));
     }
     if ((payload.kind !== 'teacher' || payload.isVisible) && !(payload.descriptionZh.trim() || payload.descriptionEn.trim())) {
-      setSelected('about');
+      if (isTeacher && mode === 'canvas') {
+        setSelected('identity');
+        requestAnimationFrame(() => {
+          if (biographyRef.current) biographyRef.current.focus();
+          else {
+            document.querySelector<HTMLButtonElement>('#identity .bento-read-more')?.click();
+            requestAnimationFrame(() => biographyRef.current?.focus());
+          }
+        });
+      }
       return setError(tr({ zh: '请至少填写一个语言的介绍。', en: 'Add a description in at least one language.' }));
     }
-    const badAction = layout.blocks.find(block => isTeacherProfileCustomBlock(block) && block.href?.trim() && !isTeacherProfileLink(block.href.trim()));
+    const badAction = payload.profileLayout?.blocks.find(block => isTeacherProfileCustomBlock(block) && block.href?.trim() && normalizeTeacherCardLink(block.href) === undefined);
     if (isTeacher && badAction) {
       if (mode === 'classic') showCanvas?.();
       setSelected(teacherProfileBlockId(badAction));
-      return setError(tr({ zh: '按钮链接应为 https://、http:// 或站内路径。', en: 'Use an https://, http://, or internal path for the button link.' }));
+      return setError(tr(teacherCardLinkHint));
     }
     const invalidSource = layout.blocks.find(block => isTeacherProfileCustomBlock(block) && block.source?.trim() && !teacherWidgetSource(block.source));
     if (isTeacher && invalidSource) {
       if (mode === 'classic') showCanvas?.();
       setSelected(teacherProfileBlockId(invalidSource));
-      return setError(invalidSource.kind === 'embed'
-        ? tr({ zh: '这张卡片的链接无效。请点「更换」，再选一种内容或粘贴链接。', en: 'This card’s link is invalid. Choose Replace to pick a type or paste a link.' })
-        : tr({ zh: '请检查组件里的媒体链接。', en: 'Check this card’s media link.' }));
+      if (invalidSource.kind === 'card') return;
+      return setError(tr({ zh: '这张卡片的链接无效。请点「更换」，再选一种内容或粘贴链接。', en: 'This card’s link is invalid. Choose Replace to pick a type or paste a link.' }));
     }
     if (payload.profileLayout && !normalizeTeacherProfileLayout(payload.profileLayout)) {
       return setError(tr({ zh: '主页模块的内容或顺序无效。', en: 'A profile block or its position is invalid.' }));
     }
     if (payload.kind === 'organization' && !(Object.keys(payload.contacts).length || payload.website.trim())) return setError(tr({ zh: '请至少填写一种公开联系方式或网站。', en: 'Add at least one public contact method or website.' }));
     const fieldError = (panel: string, message: string) => { setSelected(panel); setError(message); };
-    if (payload.website && !isDirectoryHttpUrl(payload.website)) return fieldError('contact',
-      tr({ zh: '网站地址需以 http:// 或 https:// 开头。', en: 'The website must begin with http:// or https://.' }));
-    const invalidUrlContact = CONTACT_FIELDS.find(({ key }) => URL_CONTACT_KEYS.has(key) && payload.contacts[key] && !isDirectoryHttpUrl(payload.contacts[key]));
-    if (invalidUrlContact) return fieldError('contact', tr({ zh: `${invalidUrlContact.label.zh}需填写以 http:// 或 https:// 开头的主页链接。`, en: `${invalidUrlContact.label.en} must be a profile URL beginning with http:// or https://.` }));
-    if (payload.contacts.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.contacts.email)) return fieldError('contact', tr({ zh: '邮箱格式不正确。', en: 'The email address is invalid.' }));
+    const invalidContact = [...CONTACT_FIELDS.map(({ key }) => [key, payload.contacts[key] ?? ''] as const), ['website', payload.website] as const]
+      .map(([key, value]) => directoryContactError(key, value)).find(Boolean);
+    if (invalidContact) {
+      if (isTeacher && layout.blocks.some(block => block.kind === 'contact')) {
+        if (mode === 'classic') showCanvas?.();
+        setSelected('contact');
+        setError(tr(invalidContact));
+        return;
+      }
+      return fieldError('contact', tr(invalidContact));
+    }
     if (payload.wcaId && !/^\d{4}[A-Z]{4}\d{2}$/.test(payload.wcaId.trim().toUpperCase())) return fieldError('identity', tr({ zh: 'WCA ID 格式不正确。', en: 'The WCA ID format is invalid.' }));
     payload.wcaId = payload.wcaId.trim().toUpperCase();
     if(application){application.onContinue(payload);return;}
     setSaving(true);
     try {
       // A form-only edit merges the chosen mode into the stored canvas atomically.
-      const modeOnly = Boolean(initial && isTeacher && mode === 'classic' && lastSavedLayout.current === layout
+      const modeOnly = Boolean(initial && (!starterApplied || savedDraft) && isTeacher && mode === 'classic' && lastSavedLayout.current === layout
         && withoutLayoutJoins(layout) === layout
         && (!initial.profileLayout || applyTeacherPageDefaults(initial.profileLayout) === initial.profileLayout));
       const saved = initial ? await updateTeacherDirectoryEntry(initial.id, modeOnly
@@ -365,12 +447,11 @@ export default function TeacherDirectoryEditor({
         lastSavedLayout.current = merged;
         setSavedDraft({ snapshot: JSON.stringify({ ...payload, profileLayout: merged }), mode });
       } else {
-        const cleanLayout = withoutLayoutJoins(layout);
+        const cleanLayout = normalizeTeacherCardLinks(withoutLayoutJoins(layout));
         if (cleanLayout !== layout) setLayout(current => current === storedLayout ? cleanLayout : current);
         lastSavedLayout.current = cleanLayout;
         setSavedDraft({ snapshot: draftSnapshot, mode });
       }
-      setImportHistory([]);
       setImportNotice(null);
       if (isTeacher) notifyTeacherProfileSaved(saved);
       onSaved?.(saved);
@@ -406,7 +487,7 @@ export default function TeacherDirectoryEditor({
   };
   const cover = isTeacher ? teacherPortrait(previewEntry) : draft.images.find(image => image.kind === 'portrait') ?? draft.images[0];
   const modeField = <div className="directory-form-select"><span>{tr({ zh: '授课方式', en: 'Teaching mode' })}</span><CompactSelect value={draft.teachingMode} label={directoryModeLabel(draft.teachingMode)} ariaLabel={tr({ zh: '授课方式', en: 'Teaching mode' })} items={(['both','online','in_person'] as const).map(value=>({value,label:directoryModeLabel(value)}))} onChange={value=>setField('teachingMode',value as DirectoryTeachingMode)} showArrow /></div>;
-  const visibilityToggle = <BoolToggle value={draft.isVisible && (!communityDisabled || initial?.isVisible === true)} disabled={communityDisabled && (!initial?.isVisible || !draft.isVisible)} onChange={(value) => setField('isVisible', value)} ariaLabel={tr({ zh: '公开显示', en: 'Show publicly' })} label={draft.isVisible ? tr({ zh: '公开展示', en: 'Public' }) : tr({ zh: '仅自己可见', en: 'Only visible to you' })} />;
+  const visibilityToggle = <BoolToggle className="profile-builder-visibility" value={draft.isVisible && (!communityDisabled || initial?.isVisible === true)} disabled={communityDisabled && (!initial?.isVisible || !draft.isVisible)} onChange={(value) => setField('isVisible', value)} ariaLabel={tr({ zh: '公开显示', en: 'Show publicly' })} label={draft.isVisible ? tr({ zh: '公开展示', en: 'Public' }) : tr({ zh: '仅自己可见', en: 'Only visible to you' })} />;
   const visibilityFields = <>
           <label className="directory-wca-field"><span>WCA ID</span><input autoComplete="off" className="directory-field-control" value={draft.wcaId} readOnly={Boolean(application)} onChange={(event) => setField('wcaId', event.target.value.toUpperCase())} placeholder="2017YANR02" maxLength={10} /></label>
           {visibilityToggle}
@@ -428,8 +509,8 @@ export default function TeacherDirectoryEditor({
           <div className="directory-section-heading"><span>02</span><div><h2 id="directory-resume-heading">{tr({ zh: '教学履历', en: 'Teaching profile' })}</h2></div></div>
           {modeField}
           <div className="directory-form-grid">
-            <label><span>{tr({ zh: '中文擅长方向', en: 'Specialties in Chinese' })}</span><input autoComplete="off" className="directory-field-control" value={tagsZh} onChange={(event) => changeSpecialties('zh', event.target.value)} placeholder={tr({ zh: '逗号分隔，最多 8 项', en: 'Comma-separated, up to 8' })} /></label>
-            <label><span>{tr({ zh: '英文擅长方向', en: 'Specialties in English' })}</span><input autoComplete="off" className="directory-field-control" value={tagsEn} onChange={(event) => changeSpecialties('en', event.target.value)} placeholder={tr({ zh: '逗号分隔，最多 8 项', en: 'Comma-separated, up to 8' })} /></label>
+            <label><span>{tr({ zh: '中文擅长方向', en: 'Specialties in Chinese' })}</span><input autoComplete="off" className="directory-field-control" value={tagsZh} onChange={(event) => changeSpecialties('zh', event.target.value, true)} placeholder={tr({ zh: '逗号分隔，最多 8 项', en: 'Comma-separated, up to 8' })} /></label>
+            <label><span>{tr({ zh: '英文擅长方向', en: 'Specialties in English' })}</span><input autoComplete="off" className="directory-field-control" value={tagsEn} onChange={(event) => changeSpecialties('en', event.target.value, true)} placeholder={tr({ zh: '逗号分隔，最多 8 项', en: 'Comma-separated, up to 8' })} /></label>
           </div>
           <div className="directory-form-grid">
             <label><span>{tr({ zh: '中文介绍', en: 'Chinese introduction' })}</span><textarea autoComplete="off" className="directory-field-control directory-textarea-control" value={draft.descriptionZh} onChange={(event) => setField('descriptionZh', event.target.value)} rows={9} maxLength={2000} placeholder={tr({ zh: '可写教学经历、适合人群、课程方式和代表成绩。', en: 'Include teaching experience, ideal students, lesson format, and relevant achievements.' })} /></label>
@@ -472,7 +553,7 @@ export default function TeacherDirectoryEditor({
         ? { type: 'button', onClick: event => void submit(event, mode, showCanvas) }
         : { type: 'submit' };
     return <>
-        {error && <p className="directory-form-error" role="alert">{error}</p>}
+        {mode !== 'canvas' && error && <p className="directory-form-error" role="alert">{error}</p>}
         {application ? <div className="directory-form-actions platform-admission-profile-actions">
           <button type="button" className="platform-button" disabled={uploading} onClick={() => application.onBack(collectDraft(mode))}>{tr({ zh: '上一步', en: 'Previous' })}</button>
           <button {...submitButton} className="platform-button platform-button-primary" disabled={uploading}>{tr({ zh: '下一步', en: 'Next' })}</button>
@@ -488,25 +569,47 @@ export default function TeacherDirectoryEditor({
   };
 
   const renderEditor = (mode: TeacherEditorMode, showCanvas?: () => void, modeControl?: React.ReactNode) => {
-    const changed = JSON.stringify(collectDraft(mode)) !== (savedDraft?.snapshot ?? initialSnapshot);
+    const changed = starterApplied && !savedDraft || JSON.stringify(collectDraft(mode)) !== (savedDraft?.snapshot ?? initialSnapshot);
     const canUseAi = isTeacher && Boolean(initial?.id);
-    const saveStatus = error || saving ? '' : changed
-      ? tr({ zh: '有未保存的修改', en: 'Unsaved changes' })
-      : savedDraft && tr({ zh: '个人主页已保存。', en: 'Personal profile saved.' });
+    const saveStatus = saving ? tr({ zh: '保存中…', en: 'Saving…' })
+      : changed ? tr({ zh: '未保存', en: 'Unsaved' })
+        : savedDraft ? tr({ zh: '个人主页已保存', en: 'Personal profile saved' }) : '';
     const languageControl = <LiquidGlassChips ariaLabel={tr({ zh: '预览语言', en: 'Preview language' })} value={previewLanguage}
       onChange={setPreviewLanguage} items={[{ value: 'zh', label: '中文' }, { value: 'en', label: 'EN' }]} />;
     const editorActions = <div className="profile-builder-actions">
       {mode === 'canvas' && visibilityToggle}
-      {canUseAi && <button type="button" className="platform-button" disabled={saving || uploading || Boolean(photoBatch)} onClick={() => setAiOpen(true)}>
-        <Sparkles size={16} aria-hidden />{tr({ zh: 'AI / 导入', en: 'AI / Import' })}
-      </button>}
-      {mode === 'classic' && importHistory.length > 0 && <button type="button" className="platform-button" disabled={saving || uploading} onClick={undoTemplate}>
-        {tr({ zh: '撤销导入', en: 'Undo import' })}
-      </button>}
+      {formActions(mode, changed, showCanvas)}
+      {(canUseAi || mode === 'canvas' && layout.blocks.length > 0) && <details className="profile-builder-options">
+        <summary className="platform-button">{tr({ zh: '更多', en: 'More' })}</summary>
+        <div className="profile-builder-option-list" data-site-surface="popover">
+          {canUseAi && <button type="button" className="platform-button" disabled={saving || uploading || Boolean(photoBatch)} onClick={event => {
+            event.currentTarget.closest('details')?.removeAttribute('open'); setAiOpen(true);
+          }}>
+            <Sparkles size={16} aria-hidden />{tr({ zh: 'AI / 导入', en: 'AI / Import' })}
+          </button>}
+          {mode === 'canvas' && hasSampleContent && <button type="button" className="platform-button"
+            disabled={saving || uploading} onClick={event => {
+              event.currentTarget.closest('details')?.removeAttribute('open');
+              remember('template'); setLayout(layoutWithoutSamples);
+            }}>{tr({ zh: '移除示例资料', en: 'Remove sample content' })}</button>}
+          {mode === 'canvas' && layout.blocks.length > 0 && <button type="button" className="platform-button"
+            disabled={saving || uploading || Boolean(photoBatch)} onClick={event => {
+              event.currentTarget.closest('details')?.removeAttribute('open'); clearCanvas();
+            }}>
+            <Trash2 size={16} aria-hidden />{tr({ zh: '清空组件', en: 'Clear all blocks' })}
+          </button>}
+        </div>
+      </details>}
+      {(mode === 'classic' || layout.blocks.some(block => teacherProfileBlockId(block) === selected)) && history.length > 0 &&
+        <button type="button" className="platform-button" disabled={saving || uploading} onClick={undo}>
+          {mode === 'classic' && history.at(-1)?.group === 'template' ? tr({ zh: '撤销导入', en: 'Undo import' }) : tr({ zh: '撤销', en: 'Undo' })}
+        </button>}
       {application && <button type="button" className="platform-text-button" disabled={uploading} onClick={application.onSkip}>
         {tr({ zh: '以后再设置', en: 'Set up later' })}
       </button>}
-      {formActions(mode, changed, showCanvas)}
+      {saveStatus && !application && <span className="studio-save-status" data-saved={Boolean(savedDraft && !changed && !saving) || undefined} role="status">
+        {savedDraft && !changed && !saving && <Check size={16} aria-hidden />}{saveStatus}
+      </span>}
     </div>;
 
     return (
@@ -536,7 +639,6 @@ export default function TeacherDirectoryEditor({
           }
           void submit(event, mode, showCanvas);
         }} className="directory-form" noValidate={isTeacher}>
-          {isTeacher && <span className="sr-only" role="status">{saveStatus}</span>}
           <input ref={uploadInput} className="directory-file-input" type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={addImages} />
           {isTeacher && <input ref={avatarInput} type="file" className="directory-file-input" accept="image/png,image/jpeg,image/webp" onChange={uploadAvatar} />}
           {importNotice !== null && <div className="teacher-import-notice">
@@ -546,8 +648,8 @@ export default function TeacherDirectoryEditor({
               : tr({ zh: '已导入模板，确认后点击保存资料。', en: 'Template applied. Review your draft and save it when ready.' })}</p>
             <button type="button" className="platform-text-button" onClick={() => setImportNotice(null)}>{tr({ zh: '关闭', en: 'Dismiss' })}</button>
           </div>}
-          {mode === 'canvas' ? <TeacherBentoStudio profile={previewEntry} undoImport={importHistory.length ? undoTemplate : undefined} validationMessage={error} modeControl={modeControl} language={previewLanguage} languageControl={languageControl} layout={layout} onLayout={next => { setLayout(next); setError(''); }}
-            identityFields={{
+          {mode === 'canvas' ? <TeacherBentoStudio profile={previewEntry} undoAction={history.length && !saving && !uploading ? undo : undefined} validationMessage={error} modeControl={modeControl} language={previewLanguage} languageControl={languageControl} layout={layout} onLayout={(next, group) => { remember(group); setLayout(next); setError(''); }}
+            biographyRef={biographyRef} identityFields={{
               values: { nameZh: draft.nameZh, nameEn: draft.nameEn, locationZh: draft.locationZh, locationEn: draft.locationEn,
                 descriptionZh: draft.descriptionZh, descriptionEn: draft.descriptionEn, specialtiesZh: tagsZh, specialtiesEn: tagsEn, teachingMode: draft.teachingMode, wcaId: draft.wcaId },
               wcaIdReadOnly: Boolean(application),
@@ -562,32 +664,10 @@ export default function TeacherDirectoryEditor({
                 setError('');
               },
             }}
-            directoryCard={(kind, language) => {
-              if (kind === 'about') {
-                const zh = language === 'zh';
-                const description = zh ? 'descriptionZh' : 'descriptionEn';
-                return <div className="card-writing-profile">
-                  <label><span>{tr({ zh: '教学简介', en: 'Teaching biography' })}</span><textarea className="directory-field-control" rows={3} maxLength={2000}
-                    aria-label={zh ? tr({ zh: '中文介绍', en: 'Chinese introduction' }) : tr({ zh: '英文介绍', en: 'English introduction' })}
-                    value={draft[description]} onChange={e => setField(description, e.target.value)} /></label>
-                  <label><span>{tr({ zh: '擅长方向', en: 'Specialties' })}</span><input className="directory-field-control" value={zh ? tagsZh : tagsEn}
-                    placeholder={tr({ zh: '以逗号分隔', en: 'Separate with commas' })} onChange={e => changeSpecialties(language, e.target.value)} /></label>
-                </div>;
-              }
-              if (kind === 'contact') return <ContactCardEditor contacts={draft.contacts} website={draft.website}
-                update={(key, value) => key === 'website' ? setField('website', value) : setContact(key, value)} />;
-              if (kind === 'teaching') return <AlbumCardEditor images={draft.images} language={language} kinds={IMAGE_KINDS} update={updateImage}
-                remove={removeImage} move={moveImage} upload={uploading || draft.images.length >= MAX_IMAGES ? undefined : () => {
-                  photoRequest.current = { target: 'teaching' }; uploadInput.current?.click();
-                }} />;
-              if (kind === 'scripts') return <div className="card-writing-profile">
-                <p>{tr({ zh: '公开的直播话术会自动显示在这里。', en: 'Your public livestream scripts appear here automatically.' })}</p>
-              </div>;
-              return null;
-            }}
+            onRemoveImage={removeImage}
             onIdentityPhoto={uploading || saving || photoBatch ? undefined : requestIdentityPhoto}
-            onUploadImage={uploading || saving || draft.images.length >= MAX_IMAGES ? undefined : ratio => {
-              photoRequest.current = { target: selected, ratio };
+            onUploadImage={uploading || saving || draft.images.length >= MAX_IMAGES ? undefined : (ratio, replaceId) => {
+              photoRequest.current = { target: selected, ratio, replaceId };
               uploadInput.current?.click();
             }}
             selected={selected} onSelect={setSelected} actions={editorActions} /> : <>{fields}{isTeacher ? editorActions : formActions(mode)}</>}

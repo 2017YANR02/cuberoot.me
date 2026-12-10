@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { normalizeTeacherProfileLayout } from '@cuberoot/shared/platform';
+import { defaultTeacherProfileLayout, normalizeTeacherProfileLayout, type TeacherProfileLayout } from '@cuberoot/shared/platform';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { expect, it, vi } from 'vitest';
+import { normalizeTeacherCardLink, teacherProfileLayoutForRender } from '@/lib/teacher-directory-presentation';
 import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 
 const mocks = vi.hoisted(() => ({ publicEntries: vi.fn(), ownedEntries: vi.fn(), profile: vi.fn(), resources: vi.fn() }));
@@ -108,14 +109,16 @@ it('renders a sparse public instructor profile on the server', async () => {
     const page=await PlatformSubpage({params:Promise.resolve({segments:['teachers','1']})});
     const tree=createElement(NuqsTestingAdapter, null,page);
     const firstPaint=renderToString(tree);
-    expect(firstPaint).toContain('真实教学经历');
+    expect(firstPaint).toContain('查看完整内容');
     expect(firstPaint).toContain('application/ld+json');
     await act(async () => root.render(tree));
     expect(host.querySelector('h1')?.textContent).toBe('公开讲师');
     expect(host.querySelector('#identity .identity-name-line h1 + .identity-byline')).not.toBeNull();
     expect(host.querySelector('#identity .identity-card-frame')?.getAttribute('data-badge')).toBe('icon');
-    expect(host.querySelector('.teacher-profile-lead')?.textContent).toBe('真实教学经历');
-    expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'about']);
+    expect(host.querySelector('#identity')?.getAttribute('data-shape')).toBe('compact');
+    await act(() => host.querySelector<HTMLButtonElement>('#identity .bento-read-more')!.click());
+    expect(host.querySelector('#identity .identity-intro')?.textContent).toBe('真实教学经历');
+    expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity']);
     expect(host.querySelector('.teacher-profile-index')).toBeNull();
     expect(host.querySelector('.teacher-profile-primary')).toBeNull();
     expect(host.querySelector('.teacher-profile-edit')).toBeNull();
@@ -137,7 +140,7 @@ it('shows only populated sections in the default grid and keeps contact values a
   try {
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, page)));
     expect(host.querySelector('.teacher-profile-index')).toBeNull();
-    expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'about', 'courses', 'scripts', 'contact']);
+    expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'courses', 'scripts', 'contact']);
     const contact = host.querySelector('#contact')!;
     expect(contact.querySelector('.bento-read-more')).toBeNull();
     expect(contact.querySelector('.teacher-contact-methods h3')?.textContent).toBe('咨询方式');
@@ -169,7 +172,7 @@ it('uses page defaults while preserving borderless mode and authored blocks from
   for (const option of ['preset', 'density', 'radius', 'accent']) {
     expect(profilePage?.hasAttribute(`data-${option}`)).toBe(false);
   }
-  expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'profile-block-class', 'about']);
+  expect([...host.querySelectorAll('[data-profile-section]')].map(node => node.id)).toEqual(['identity', 'profile-block-class']);
   expect(host.querySelector('#profile-block-class a')?.getAttribute('href')).toBe('/platform/courses');
   expect(host.textContent).not.toContain('demo@example.test');
 });
@@ -255,7 +258,7 @@ it.each([
   { choice: '60100000-0000-4000-8000-000000000003', titles: [] },
 ])('shows only the selected course in the teacher’s published feed ($choice)', async ({ choice, titles }) => {
   mocks.profile.mockResolvedValue(entry(1, '公开讲师', {
-    profileLayout: { template: 'bento', blocks: [{ kind: 'courses', courseId: choice }] },
+    profileLayout: { template: 'bento', blocks: [{ kind: 'courses', courseId: choice, grid: { x: 0, y: 0, w: 2, h: 1.5 } }] },
   }));
   mocks.resources.mockResolvedValue({ courses: [...courseChoices], scripts: [] });
   const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
@@ -267,9 +270,95 @@ it.each([
   expect(host.querySelector('#courses .teacher-profile-courses')?.hasAttribute('data-single') ?? false).toBe(titles.length === 1);
 });
 
+it.each([1, 1.5])('renders the same course feed in the built-in and smart cards at height %s', async height => {
+  mocks.profile.mockResolvedValue(entry(1, '公开讲师', {
+    profileLayout: { template: 'bento', identityHidden: true, blocks: [
+      { kind: 'courses', grid: { x: 0, y: 0, w: height === 1 ? 1 : 2, h: height } },
+      { kind: 'embed', id: 'courses', source: 'cuberoot:courses', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '',
+        grid: { x: 2, y: 0, w: height === 1 ? 1 : 2, h: height } },
+    ] },
+  }));
+  mocks.resources.mockResolvedValue({ courses: [...courseChoices,
+    { id: '60100000-0000-4000-8000-000000000003', titleZh: '三阶提速', titleEn: 'Speed Practice' }], scripts: [] });
+  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+  const host = document.createElement('div');
+  host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
+
+  for (const id of ['courses', 'profile-block-courses']) {
+    const feed = host.querySelector(`#${id} .teacher-profile-courses`);
+    expect(feed?.hasAttribute('data-single')).toBe(height === 1);
+    expect(feed?.querySelectorAll('.platform-course-card')).toHaveLength(height === 1 ? 1 : 3);
+  }
+});
+
 it('keeps a valid course choice when normalizing a saved layout', () => {
   const courseId = 'C0100000-0000-4000-8000-000000000001';
   const layout = { template: 'bento', blocks: [{ kind: 'courses', courseId }] };
   expect(normalizeTeacherProfileLayout(layout)?.blocks).toEqual([{ kind: 'courses', courseId: courseId.toLowerCase() }]);
   expect(normalizeTeacherProfileLayout({ ...layout, blocks: [{ kind: 'courses', courseId: 'course-slug' }] })).toBeNull();
+});
+
+it('normalizes bare card domains and keeps invalid draft links out of public layouts', () => {
+  expect(normalizeTeacherCardLink(' cuberoot.me/tools ')).toBe('https://cuberoot.me/tools');
+  expect(normalizeTeacherCardLink('/tools')).toBe('/tools');
+  expect(normalizeTeacherCardLink('http://cuberoot.me')).toBe('http://cuberoot.me');
+  expect(normalizeTeacherCardLink('//cuberoot.me')).toBeUndefined();
+  expect(normalizeTeacherCardLink('javascript:alert(1)')).toBeUndefined();
+  const layout: TeacherProfileLayout = { template: 'bento', blocks: [{
+    kind: 'card', id: 'draft', titleZh: '草稿', titleEn: '', bodyZh: '', bodyEn: '', href: 'https://',
+  }] };
+  expect(teacherProfileLayoutForRender(layout, true)).toBe(layout);
+  expect(teacherProfileLayoutForRender(layout, false)).toEqual(defaultTeacherProfileLayout());
+});
+
+it('keeps the introduction and specialties in metadata for the active profile presentation', async () => {
+  const { teacherProfileJsonLd, platformPageMetadata } = await vi.importActual<typeof import('@/lib/platform-metadata')>('@/lib/platform-metadata');
+  const profile = entry(1, '公开讲师', { descriptionZh: '公开介绍', specialtiesZh: ['三阶'] });
+  const layouts = [
+    { template: 'bento', blocks: [{ kind: 'identity' }] },
+    { template: 'bento', blocks: [{ kind: 'about' }], identityHidden: true },
+    { template: 'bento', blocks: [], identityHidden: true, displayMode: 'classic' },
+  ] as const;
+  for (const layout of layouts) {
+    const normalized = normalizeTeacherProfileLayout(layout);
+    expect(normalized).not.toBeNull();
+    const active = { ...profile, profileLayout: normalized };
+    mocks.profile.mockResolvedValue(active);
+    expect(teacherProfileJsonLd(active, 'zh')).toMatchObject({ description: '公开介绍', knowsAbout: ['三阶'] });
+    expect((await platformPageMetadata('zh', ['teachers', '1'])).description).toBe('公开介绍');
+  }
+  const hidden = { ...profile, profileLayout: normalizeTeacherProfileLayout({
+    template: 'bento', blocks: [{ kind: 'identity', showIntro: false, showSpecialties: false }, { kind: 'about' }],
+  }) };
+  expect(teacherProfileJsonLd(hidden, 'zh')).not.toHaveProperty('description');
+  expect(teacherProfileJsonLd(hidden, 'zh')).not.toHaveProperty('knowsAbout');
+});
+
+it('renders a legacy About card when its identity card was explicitly removed', async () => {
+  mocks.resources.mockResolvedValue({ courses: [], scripts: [] });
+  mocks.profile.mockResolvedValue(entry(1, '公开讲师', { descriptionZh: '旧主页简介',
+    profileLayout: { template: 'bento', identityHidden: true, blocks: [{ kind: 'about' }] } }));
+  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+  const host = document.createElement('div');
+  host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
+  expect(host.querySelector('#identity')).toBeNull();
+  expect(host.querySelector('#about')?.textContent).toContain('旧主页简介');
+});
+
+it('merges public smart-card profile links into sameAs without exposing direct contacts', async () => {
+  const { teacherProfileJsonLd } = await vi.importActual<typeof import('@/lib/platform-metadata')>('@/lib/platform-metadata');
+  const profile = entry(1, '公开讲师', {
+    website: 'https://example.com',
+    contacts: { bilibili: 'https://space.bilibili.com/1234' },
+    profileLayout: normalizeTeacherProfileLayout({ template: 'bento', blocks: [
+      { kind: 'contact' },
+      ...['https://example.com/', 'https://space.bilibili.com/1234', 'https://github.com/octocat',
+        'mailto:teacher@example.test', 'cuberoot:courses', '31.23, 121.47'].map((source, i) => ({
+        kind: 'embed', id: `link-${i}`, source, titleZh: '', titleEn: '', bodyZh: '', bodyEn: '',
+      })),
+    ] }),
+  });
+  expect(teacherProfileJsonLd(profile, 'zh').sameAs).toEqual([
+    'https://example.com/', 'https://space.bilibili.com/1234', 'https://github.com/octocat',
+  ]);
 });

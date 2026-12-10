@@ -222,4 +222,46 @@ describe('manual smart-cube training', () => {
     await act(async () => move('R', 'F R'));
     expect(rig.store.startTimer).not.toHaveBeenCalled();
   });
+
+  it.each(['manual', 'virtual'] as const)('abandons a timed running smart-cube attempt as DNF and disarms (%s)', async practice => {
+    localStorage.setItem('trainer:smart-cube-practice', practice);
+    if (practice === 'virtual') vi.useFakeTimers();
+    await draw();
+    expect(state.canAbandon).toBe(false);
+    if (practice === 'virtual') {
+      await act(async () => vi.advanceTimersByTime(500));
+    } else {
+      await act(async () => { move('R', 'R'); move('U', 'R U'); });
+    }
+    await act(async () => { move('F', 'R U F', 1400); });
+    expect(rig.store.startTimer).toHaveBeenCalledTimes(1);
+    expect(state.canAbandon).toBe(true);
+    await act(async () => state.abandonAttempt());
+    expect(rig.store.stopTimer).toHaveBeenCalledTimes(1);
+    expect(rig.store.stopTimer).toHaveBeenCalledWith(expect.any(Number), `${practice}:test`, 'DNF');
+    expect(rig.store.setTimerState).toHaveBeenCalledWith(0);
+    expect(state.armed).toBe(false);
+    expect(state.canAbandon).toBe(false);
+    expect(state.moves).toEqual([]);
+  });
+
+  it.each(['manual', 'virtual'] as const)('skips an untimed smart-cube attempt directly to the next case (%s)', async practice => {
+    options.timing = false;
+    localStorage.setItem('trainer:smart-cube-practice', practice);
+    if (practice === 'virtual') vi.useFakeTimers();
+    await draw();
+    if (practice === 'virtual') {
+      await act(async () => vi.advanceTimersByTime(500));
+    } else {
+      await act(async () => { move('R', 'R'); move('U', 'R U'); });
+    }
+    expect(state.canAbandon).toBe(false);
+    await act(async () => { move('F', 'R U F', 1400); });
+    expect(state.canAbandon).toBe(true);
+    await act(async () => state.abandonAttempt());
+    expect(rig.store.stopTimer).not.toHaveBeenCalled();
+    expect(rig.store.nextScramble).toHaveBeenCalledTimes(1);
+    expect(state.armed).toBe(false);
+    expect(state.canAbandon).toBe(false);
+  });
 });

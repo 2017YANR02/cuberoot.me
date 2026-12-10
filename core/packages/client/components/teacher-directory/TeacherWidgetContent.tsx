@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
 import { BrandIcon } from '@app-foundation/icons';
-import { ArrowUpRight, Globe, MapPin, Pause, Play } from '@app-foundation/icons/lucide';
+import { Check, Copy, Mail, Phone, ArrowUpRight, GitFork, Globe, MapPin, Music2, Pause, Play, Video } from '@app-foundation/icons/lucide';
 import type { teacherWidgetSource } from '@cuberoot/shared/platform';
+import { useCopy } from '@/hooks/useCopy';
+import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
-import { tr } from '@/i18n/tr';
 import { loadBiliCover, loadDouyinCover } from '@/lib/recon-video-cover';
-import { teacherEmbedPlatform } from '@/lib/teacher-embed-input';
+import { teacherContactLabels, teacherEmbedPlatform } from '@/lib/teacher-embed-input';
 
 type Source = NonNullable<ReturnType<typeof teacherWidgetSource>>;
 
@@ -30,14 +31,53 @@ function providerArtworkRequest(host: string, href: string) {
   }
 }
 
-function ProviderCover({ source, title, customCover }: { source: Exclude<Source, { type: 'map' }>; title: string; customCover?: string }) {
+function WidgetImage({ src, alt, className, onFailure, onLoad }: {
+  src: string; alt: string; className?: string; onFailure: () => void; onLoad?: () => void;
+}) {
+  const image = useRef<HTMLImageElement>(null);
+  const failure = useEffectEvent(onFailure);
+  const loaded = useEffectEvent(() => onLoad?.());
+  useEffect(() => {
+    const element = image.current;
+    if (!element) return;
+    if (element.complete && element.naturalWidth) {
+      loaded();
+      return;
+    }
+    let timer: number | undefined;
+    const stop = () => window.clearTimeout(timer);
+    const start = () => {
+      if (element.complete && element.naturalWidth) return;
+      timer = window.setTimeout(failure, 6500);
+    };
+    const observer = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer?.disconnect();
+      start();
+    });
+    if (observer) observer.observe(element);
+    else start();
+    element.addEventListener('load', stop);
+    return () => {
+      observer?.disconnect();
+      stop();
+      element.removeEventListener('load', stop);
+    };
+  }, [src]);
+  return <img ref={image} className={className} src={src} alt={alt} loading="lazy" decoding="async"
+    referrerPolicy="no-referrer" onLoad={onLoad} onError={onFailure} />;
+}
+
+function ProviderCover({ source, title, customCover }: { source: Exclude<Source, { type: 'map' | 'contact' | 'cuberoot' }>; title: string; customCover?: string }) {
   const t = useT();
   const url = new URL(source.src);
   const { brand, name, host } = teacherEmbedPlatform(source);
-  const provider = name ? tr(name) : host;
+  const provider = name ? t(name.zh, name.en) : host;
+  const FallbackIcon = source.media === 'audio' ? Music2 : source.media === 'video' ? Video : Globe;
   const youtubeId = url.hostname === 'www.youtube-nocookie.com' ? url.pathname.split('/').at(-1) : undefined;
   const request = providerArtworkRequest(url.hostname, source.href);
   const [artwork, setArtwork] = useState<string>();
+  const [loadedCover, setLoadedCover] = useState<string>();
   const [failed, setFailed] = useState<string[]>([]);
   const automatic = youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg` : artwork;
   const cover = [customCover, automatic].find(candidate => candidate && !failed.includes(candidate));
@@ -57,7 +97,7 @@ function ProviderCover({ source, title, customCover }: { source: Exclude<Source,
   useEffect(() => {
     if (!request) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
+    const timer = window.setTimeout(() => controller.abort(), 6500);
     void fetch(request, { signal: controller.signal, credentials: 'omit' })
       .then(async response => {
         if (!response.ok) return;
@@ -74,11 +114,11 @@ function ProviderCover({ source, title, customCover }: { source: Exclude<Source,
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [request]);
 
-  return <a className="bento-provider" href={source.href} target="_blank" rel="noreferrer"
+  return <a className="bento-provider" data-artwork={Boolean(cover && loadedCover === cover) || undefined} href={source.href} target="_blank" rel="noreferrer"
     aria-label={t(`打开原链接：${title}`, `Open original link: ${title}`)}>
-    {cover
-      ? <img src={cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(previous => [...previous, cover])} />
-      : <span className="bento-provider-name">{brand && <BrandIcon name={brand} size={25} aria-hidden />}{provider}</span>}
+    <span className="bento-provider-name" aria-hidden>{brand ? <BrandIcon name={brand} size={25} aria-hidden />
+      : <FallbackIcon size={25} aria-hidden />}{provider}</span>
+    {cover && <WidgetImage key={cover} src={cover} alt="" onLoad={() => setLoadedCover(cover)} onFailure={() => setFailed(previous => [...previous, cover])} />}
     <span className="bento-provider-source" aria-hidden>
       <span>{t('打开原链接', 'Open original link')}</span><ArrowUpRight size={14} />
     </span>
@@ -162,7 +202,7 @@ function AudioPlayer({ src, title, onError, artwork }: { src: string; title: str
   </div>;
 }
 
-function VideoPlayer({ source, title, onError, poster }: { source: Exclude<Source, { type: 'map' }>; title: string; onError: () => void; poster?: string }) {
+function VideoPlayer({ source, title, onError, poster }: { source: Exclude<Source, { type: 'map' | 'contact' | 'cuberoot' }>; title: string; onError: () => void; poster?: string }) {
   const t = useT();
   const [started, setStarted] = useState(false);
   const [frameReady, setFrameReady] = useState(false);
@@ -183,6 +223,27 @@ function VideoPlayer({ source, title, onError, poster }: { source: Exclude<Sourc
 
 type WidgetMediaProps = { source: Source; title: string; captionTitle: boolean; customCover?: string };
 
+function TeacherContactWidget({ source }: { source: Extract<Source, { type: 'contact' }> }) {
+  const t = useT();
+  const { copy, copiedKey, feedback } = useCopy({ scope: source.src });
+  const platform = teacherEmbedPlatform(source);
+  const label = t(teacherContactLabels[source.channel].zh, teacherContactLabels[source.channel].en);
+  const actionable = source.channel === 'mailto' || source.channel === 'tel';
+  const copied = copiedKey === source.src;
+  const copyLabel = copied ? t('已复制', 'Copied') : t(`复制${label}`, `Copy ${label}`);
+  return <div className="teacher-smart-contact">
+    <span className="teacher-smart-contact-icon" aria-hidden>{platform.brand ? <BrandIcon name={platform.brand} size={20} />
+      : source.channel === 'mailto' ? <Mail size={19} /> : <Phone size={19} />}</span>
+    <span className="teacher-smart-contact-copy"><strong>{label}</strong>
+      {actionable ? <a href={source.href}>{source.value}</a> : <span>{source.value}</span>}
+    </span>
+    <Tooltip content={copyLabel}>{trigger => <button {...trigger} className="teacher-profile-icon-button" type="button" aria-label={copyLabel}
+      onClick={() => void copy(source.value, source.src)}>{copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}</button>}</Tooltip>
+    <span role="status" className="sr-only">{feedback && (feedback.copied
+      ? t('已复制联系方式', 'Contact copied') : t('复制失败', 'Copy failed'))}</span>
+  </div>;
+}
+
 export function TeacherWidgetContent(props: WidgetMediaProps) {
   return <WidgetMedia key={props.source.href} {...props} />;
 }
@@ -193,14 +254,19 @@ function WidgetMedia({ source, title, captionTitle, customCover }: WidgetMediaPr
   const [failedCover, setFailedCover] = useState<string>();
   const cover = customCover && customCover !== failedCover ? customCover : undefined;
   const fail = () => setFailed(true);
+  if (source.type === 'contact') return <TeacherContactWidget source={source} />;
+  if (source.type === 'cuberoot') return null;
   if (source.type === 'map') return <LocationPreview source={source} title={title} />;
+  if (failed && source.type === 'github') return <a className="bento-bookmark" href={source.href} target="_blank" rel="noreferrer">
+    <GitFork size={21} aria-hidden /><span><strong>{`GitHub / ${new URL(source.href).pathname.slice(1)}`}</strong></span><ArrowUpRight size={16} aria-hidden />
+  </a>;
   if (source.type === 'link' || failed) {
     const { host, brand, name } = teacherEmbedPlatform(source);
     return <a className="bento-bookmark" href={source.href} target="_blank" rel="noreferrer">
-      {cover ? <img className="bento-bookmark-cover" src={cover} alt="" loading="lazy" onError={() => setFailedCover(cover)} />
-        : brand ? <BrandIcon name={brand} size={21} aria-hidden /> : <Globe size={18} aria-hidden />}
+      {cover ? <WidgetImage key={cover} className="bento-bookmark-cover" src={cover} alt="" onFailure={() => setFailedCover(cover)} />
+        : brand ? <BrandIcon name={brand} size={21} aria-hidden /> : host === 'github.com' ? <GitFork size={20} aria-hidden /> : <Globe size={18} aria-hidden />}
       <span>
-        {!captionTitle && (failed || name) && <strong>{failed ? title : name && tr(name)}</strong>}
+        {!captionTitle && (failed || name) && <strong>{failed ? title : name && t(name.zh, name.en)}</strong>}
         <small>{failed ? t('预览不可用，打开原链接', 'Preview unavailable. Open the source.') : host}</small>
       </span>
       <ArrowUpRight size={16} aria-hidden />
@@ -209,6 +275,6 @@ function WidgetMedia({ source, title, captionTitle, customCover }: WidgetMediaPr
   if (source.type === 'audio') return <AudioPlayer src={source.src} title={title} onError={fail} artwork={cover} />;
   if (source.type === 'video') return <VideoPlayer source={source} title={title} onError={fail} poster={cover} />;
   if (source.type === 'embed') return <ProviderCover source={source} title={title} customCover={cover} />;
-  return <img className={source.type === 'github' ? 'bento-contributions' : undefined} src={source.src}
-    alt={source.type === 'github' ? t('GitHub 贡献日历', 'GitHub contribution calendar') : title} loading="lazy" onError={fail} />;
+  return <WidgetImage className={source.type === 'github' ? 'bento-contributions' : undefined} src={source.src}
+    alt={source.type === 'github' ? t('GitHub 贡献日历', 'GitHub contribution calendar') : title} onFailure={fail} />;
 }

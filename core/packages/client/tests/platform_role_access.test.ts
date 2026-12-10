@@ -6,15 +6,18 @@ import type { PlatformActionId, PlatformActionResult } from '@/lib/platform-type
 import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 
 const state = vi.hoisted(() => ({
-  user: null as null | { uid: number }, admin: false, load: vi.fn(), execute: vi.fn(), learning: vi.fn(), entry: vi.fn((path: string) => path), t: (zh: string) => zh,
+  user: null as null | { uid: number; name?: string }, locale: 'zh' as 'zh' | 'en', admin: false, load: vi.fn(), execute: vi.fn(), learning: vi.fn(), entry: vi.fn((path: string) => path), t: (zh: string) => zh, tEn: (_zh: string, en: string) => en,
   competitions: vi.fn(), competitionDetail: vi.fn(), myDirectory: vi.fn(), updateDirectory: vi.fn(), createDirectory: vi.fn(), replace: vi.fn(), prepareImage: vi.fn(), uploadImage: vi.fn(), managedQuizzes: vi.fn(), createUpload: vi.fn(), chunk: vi.fn(),
   action: null as null | ((action: PlatformActionId, id?: string, payload?: Record<string, unknown>) => Promise<PlatformActionResult | undefined>),
   classroomQuery: vi.fn(),
 }));
-vi.mock('@/hooks/useT', () => ({ useT: () => state.t }));
+vi.mock('@/hooks/useT', () => ({ useT: () => state.locale === 'en' ? state.tEn : state.t }));
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ push: vi.fn(), replace: state.replace }) }));
-vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh }));
+vi.mock('@/i18n/tr', () => ({
+  useLang: () => state.locale,
+  tr: <T>({ zh, en }: { zh: T; en: T }, lang = state.locale) => lang === 'en' ? en : zh,
+}));
 vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => state.user, useOwnerKey: () => state.user?.uid ? `u${state.user.uid}` : '', useIsAdmin: () => state.admin, nextQuery: () => '' }));
 vi.mock('@/lib/entry-navigation', () => ({ currentEntryHref: state.entry, readEntryNavigationBack: () => null }));
 vi.mock('nuqs', async original => {
@@ -81,6 +84,11 @@ import { commerceMoney } from '@/lib/platform-commerce-format';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;
+// jsdom exposes dialog elements without the native top-layer methods.
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+}
 const params = {};
 const clickFilterButton = async (label: string) => act(async () => {
   const button = [...host.querySelectorAll<HTMLButtonElement>('.platform-filter-panel button')].find(item => item.textContent?.trim() === label);
@@ -94,7 +102,7 @@ const render = async (id: string) => {
 };
 const renderInShell = async (id: string, routeParams = params) => act(async () => root.render(createElement(PlatformNavigationContext, { value: true },
   createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === id)!, params: routeParams }))));
-beforeEach(() => { vi.clearAllMocks(); state.user = { uid: 1 }; state.admin = false; state.action = null; state.competitions.mockReset().mockResolvedValue({ competitions: [] }); state.load.mockResolvedValue({ items: [] }); for (const uid of [1, 2]) localStorage.removeItem(`cuberoot:platform:course-create:v1:${uid}`); host = document.createElement('div'); root = createRoot(host); });
+beforeEach(() => { vi.clearAllMocks(); state.locale = 'zh'; state.execute.mockReset(); state.user = { uid: 1 }; state.admin = false; state.action = null; state.competitions.mockReset().mockResolvedValue({ competitions: [] }); state.load.mockResolvedValue({ items: [] }); localStorage.removeItem('cuberoot:platform:instructor-apply:v1:u1'); for (const uid of [1, 2]) localStorage.removeItem(`cuberoot:platform:course-create:v1:${uid}`); host = document.createElement('div'); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); });
 
 it('shows server course progress and hides price for redeemed courses only', async () => {
@@ -120,6 +128,42 @@ it('shows server course progress and hides price for redeemed courses only', asy
   await render('courses');
   expect(host.textContent).toContain(commerceMoney(9900, 'CNY'));
   expect(host.textContent).not.toContain('已兑换');
+});
+
+it('uses mobile portrait cover on narrow screens when provided and preserves landscape-only covers', async () => {
+  state.user = null;
+  state.load.mockResolvedValue({
+    items: [
+      {
+        id: 'course-both',
+        title: '双封面课程',
+        data: {
+          presentation: {
+            coverUrl: 'https://cdn.example.com/desktop.webp',
+            mobileCoverUrl: 'https://cdn.example.com/mobile.webp',
+          },
+        },
+      },
+      {
+        id: 'course-desktop-only',
+        title: '仅横版封面课程',
+        data: {
+          presentation: {
+            coverUrl: 'https://cdn.example.com/only-desktop.webp',
+          },
+        },
+      },
+    ],
+  });
+  await render('courses');
+  const covers = [...host.querySelectorAll<HTMLElement>('.platform-course-catalog-courses .platform-course-card-cover')];
+  expect(covers).toHaveLength(2);
+  expect(covers[0].dataset.mobileCover).toBe('portrait');
+  expect(covers[0].querySelector('source[media="(max-width: 600px)"]')?.getAttribute('srcset')).toBe('https://cdn.example.com/mobile.webp');
+  expect(covers[0].querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.com/desktop.webp');
+  expect(covers[1].dataset.mobileCover).toBeUndefined();
+  expect(covers[1].querySelector('source')).toBeNull();
+  expect(covers[1].querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.com/only-desktop.webp');
 });
 
 it('keeps course filter controls mounted while the next catalog result is loading', async () => {
@@ -226,13 +270,27 @@ const fillCourseField = async (name: string, value: string) => act(async () => {
   input!.dispatchEvent(new Event('input', { bubbles: true }));
 });
 const advanceCourse = async () => act(async () => host.querySelector('form.platform-course-wizard')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-const advanceApplication = async () => act(async () => {
-  const form = host.querySelector('form.platform-admission-wizard, .platform-admission-homepage-step form.directory-form')!;
-  const canvasNext = form.querySelector<HTMLButtonElement>('.platform-admission-profile-actions button.platform-button-primary[type="button"]');
-  if (canvasNext) canvasNext.click();
-  else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-});
+const submitApplication = async () => act(async () =>
+  host.querySelector('form.platform-application-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 const currentCourseStep = () => host.querySelector('.platform-wizard-progress [aria-current="step"]')?.getAttribute('aria-label');
+const addSpecialtyPuzzle = async (puzzle: string) => {
+  const field = host.querySelector('.platform-admission-specialties')!;
+  await act(async () => field.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+  await act(async () => [...field.querySelectorAll<HTMLButtonElement>('.pp-item')]
+    .find(button => button.querySelector('.pp-item-label')?.textContent === puzzle)!.click());
+};
+const specialtyOption = (id: string) =>
+  host.querySelector<HTMLButtonElement>(`.platform-admission-specialties button[data-event="${id}"]`);
+const fillApplicationField = async (key: string, value: string) => act(async () => {
+  const input = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-application-field="${key}"]`)!;
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const clickApplicationButton = async (text: string, selector = 'button') => act(async () => {
+  const button = [...host.querySelectorAll<HTMLButtonElement>(selector)].find(button => button.textContent === text);
+  expect(button).toBeDefined();
+  button!.click();
+});
 
 it('combines real catalog facets with the masthead and applies or resets them together', async () => {
   state.user = null;
@@ -415,6 +473,12 @@ it('opens the dedicated creation form only for an active instructor and navigate
     await advanceCourse();
     expect(currentCourseStep()).toBe(step);
   }
+  expect(host.querySelector('button[aria-label="币种"]')).toBeNull();
+  const enrollment = host.querySelector<HTMLButtonElement>('button[aria-label="报名方式"]')!;
+  await act(async () => enrollment.click());
+  const purchase = [...document.body.querySelectorAll<HTMLButtonElement>('.compact-select-popup[aria-label="报名方式"] [role="option"]')]
+    .find(item => item.textContent === '购买')!;
+  await act(async () => purchase.click());
   const currency = host.querySelector<HTMLButtonElement>('button[aria-label="币种"]')!;
   expect(currency.textContent).toContain('人民币（CNY）');
   expect(host.querySelectorAll('form .platform-form-select')).toHaveLength(2);
@@ -525,7 +589,7 @@ it('renders the managed course as a standalone editor without a redundant entity
   expect(header?.querySelector('.back-home')?.getAttribute('aria-label')).toBe('返回讲师课程');
   expect(header?.querySelector('.back-home')?.getAttribute('href')).toBe('/platform/instructor/courses');
   expect(header?.querySelector('h1')?.classList.contains('sr-only')).toBe(true);
-  expect(host.textContent).not.toContain('正在编辑的课程');
+  expect(host.querySelector('.platform-instructor-course-toolbar h2')?.textContent).toBe('正在编辑的课程');
   expect([...host.querySelectorAll<HTMLInputElement>('form input')].some(input => input.value === '正在编辑的课程')).toBe(true);
   expect(host.querySelector('.platform-course-editor-heading')?.textContent).toContain('课时与测验');
   const manager = host.querySelector('.platform-instructor-lesson-manager')!;
@@ -547,13 +611,13 @@ it('renders the managed course as a standalone editor without a redundant entity
   expect(state.execute).not.toHaveBeenCalled();
 });
 
-it('shows only course information when the managed course has no lessons', async () => {
+it('offers the first lesson from the managed course when it has no lessons', async () => {
   state.load.mockResolvedValue({ items: [{ id: 'empty-course', title: '空课程', data: { titleZh: '空课程', titleEn: 'Empty course', lessons: [] } }] });
   await renderInShell('instructor-course', { id: 'empty-course' });
   await act(async () => { await vi.dynamicImportSettled(); });
   expect(host.querySelector('.platform-instructor-lesson-manager')).toBeNull();
   expect(host.querySelector('.platform-instructor-course-info form')).not.toBeNull();
-  expect(host.textContent).not.toContain('新增课时');
+  expect(host.querySelector('a[href="/platform/instructor/courses/empty-course/lessons/new"]')?.textContent).toBe('新增课时');
 });
 
 it('assigns course difficulty with tags and leaves viewing access in the lesson forms', async () => {
@@ -764,7 +828,7 @@ it.each(['course-section-introduction', 'course-section-trial', 'course-section-
 });
 
 it.each([
-  ['teacher-apply', undefined, '申请已提交，等待审核'],
+  ['teacher-apply', undefined, '申请审核中'],
   ['admin-applications', '张三', '张三'],
   ['admin-application', undefined, '未知申请人'],
 ] as const)('uses a human-readable application title on %s', async (id, applicantDisplayName, title) => {
@@ -791,89 +855,161 @@ it('introduces instructor benefits before the independent application flow, incl
   expect(host.querySelector('form')).toBeNull();
 });
 
-it('keeps four application steps private until one final submission and preserves edits', async () => {
-  state.execute.mockRejectedValueOnce(new Error('Connection interrupted'));
-  state.execute.mockResolvedValueOnce({ok:true});
+it('validates a single application, restores the account draft and preserves entries when submission fails', async () => {
+  state.load.mockResolvedValue({ items: [], instructorHomepageDraft: true });
+  state.execute.mockRejectedValueOnce(new Error('Connection interrupted')).mockResolvedValueOnce({ ok: true });
+  localStorage.setItem('cuberoot:platform:instructor-apply:v1:u1', JSON.stringify({
+    values: { specialties: '3×3\n三阶：速度提升' }, custom: '比赛心态',
+  }));
   await render('teacher-apply-start');
-  expect(currentCourseStep()).toBe('基本资料');
-  await advanceApplication();
-  expect(currentCourseStep()).toBe('基本资料');
+  expect(host.querySelectorAll('.platform-application-form-section')).toHaveLength(3);
+  expect(host.querySelector('form')?.noValidate).toBe(true);
+  expect(host.querySelector('.platform-wizard-progress, .directory-editor-layout')).toBeNull();
+  await submitApplication();
   expect(state.execute).not.toHaveBeenCalled();
-  await fillCourseField('公开姓名（也用于课程作者）','测试讲师');
-  await fillCourseField('所在城市（公开，线下授课必填）','上海');
-  await advanceApplication();
-  expect(currentCourseStep()).toBe('教学能力');
-  const pickPuzzle=async(label:string)=>{
-    await act(async()=>host.querySelector<HTMLButtonElement>('.platform-admission-specialty-options button[aria-haspopup="menu"]')!.click());
-    await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.platform-admission-specialty-options .pp-item')].find(button=>button.querySelector('.pp-item-label')?.textContent===label)!.click());
-  };
-  const chooseTopic=async(label:string)=>act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.platform-admission-specialty-options .platform-filter-option')].find(button=>button.textContent===label)!.click());
-  const selectedSpecialties=()=>host.querySelector<HTMLTextAreaElement>('.platform-admission-specialties textarea')!.value;
-  expect(host.querySelector<HTMLButtonElement>('.platform-admission-specialty-options .platform-filter-option')?.disabled).toBe(true);
-  await pickPuzzle('三阶');
-  expect(selectedSpecialties()).toBe('');
-  await chooseTopic('入门复原');
-  expect(selectedSpecialties()).toBe('三阶：入门复原');
-  await chooseTopic('速度提升');
-  await pickPuzzle('二阶');await chooseTopic('入门复原');
-  expect(selectedSpecialties()).toBe('三阶：入门复原\n三阶：速度提升\n二阶：入门复原');
-  await chooseTopic('入门复原');
-  expect(selectedSpecialties()).toBe('三阶：入门复原\n三阶：速度提升');
-  await pickPuzzle('三阶');await chooseTopic('速度提升');
-  expect(selectedSpecialties()).toBe('三阶：入门复原');
-  await fillCourseField('教学经历（审核专用）','私密教学经历');
-  await advanceApplication();
-  expect(currentCourseStep()).toBe('公开主页');
-  await act(async () => host.querySelector<HTMLButtonElement>('#about .teacher-bento-hit')!.click());
-  await fillCourseField('教学简介','欢迎学习三阶魔方');
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.profile-builder-heading button[role=radio]')].find(button => button.textContent === 'EN')!.click());
-  await fillCourseField('教学简介','Learn the cube');
-  await act(async () => host.querySelector<HTMLButtonElement>('#contact .teacher-bento-hit')!.click());
-  await fillCourseField('邮箱','public@example.test');
-  expect(host.querySelector('.profile-builder-preview')?.textContent).toContain('测试讲师');
-  expect(host.querySelector('.profile-builder-preview')?.textContent).toContain('欢迎学习三阶魔方');
-  expect(host.querySelector('.profile-builder-preview')?.textContent).not.toContain('私密教学经历');
-  await advanceApplication();
-  expect(currentCourseStep()).toBe('确认提交');
-  await fillCourseField('审核联系信息（不公开）','demo@example.test');
-  await act(async()=>host.querySelector<HTMLButtonElement>('.platform-admission-review-heading button')!.click());
-  expect(currentCourseStep()).toBe('基本资料');
-  expect([...host.querySelectorAll('input')].some(input=>input.value==='测试讲师')).toBe(true);
-  await advanceApplication();await advanceApplication();await advanceApplication();
-  expect([...host.querySelectorAll('textarea')].some(input=>input.value==='demo@example.test')).toBe(true);
-  expect(state.execute).not.toHaveBeenCalled();
-  await advanceApplication();
+  expect(host.querySelector('[data-application-field="publicName"]')?.getAttribute('aria-invalid')).toBe('true');
+  await fillApplicationField('publicName', '测试讲师');
+  expect(host.querySelector('[data-application-field="publicName"]')?.getAttribute('aria-invalid')).toBe('false');
+  await fillApplicationField('city', '上海');
+  await clickApplicationButton('线上', 'button[role="radio"]');
+  expect(host.querySelector('[data-application-field="city"]')).toBeNull();
+  await clickApplicationButton('线上与线下', 'button[role="radio"]');
+  expect(host.querySelector<HTMLInputElement>('[data-application-field="city"]')?.value).toBe('上海');
+  const preview = () => host.querySelector('.platform-application-preview')!;
+  expect(preview().textContent).toContain('测试讲师');
+  expect(preview().textContent).toContain('上海');
+  expect(specialtyOption('333')?.getAttribute('aria-pressed')).toBe('true');
+  expect(host.querySelector('.platform-admission-specialties')?.textContent).toContain('三阶：速度提升');
+  expect(host.querySelector('.platform-admission-specialties')?.textContent).toContain('比赛心态');
+  await act(async () => specialtyOption('333')!.click());
+  expect(specialtyOption('333')?.getAttribute('aria-pressed')).toBe('false');
+  await act(async () => specialtyOption('333')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="移除 三阶：速度提升"]')!.click());
+  expect(preview().textContent).not.toContain('三阶：速度提升');
+  await addSpecialtyPuzzle('枫叶');
+  expect(host.querySelector('.platform-application-other-puzzles .pp-trigger')?.getAttribute('aria-label')).toBe('其他项目');
+  expect(host.querySelector('[role="menuitemcheckbox"][aria-checked="true"] .pp-item-label')?.textContent).toBe('枫叶');
+  expect(preview().textContent).toContain('枫叶');
+  for (const id of ['222', '444', '555', '666', '777']) await act(async () => specialtyOption(id)!.click());
+  expect(host.textContent).toContain('最多选择 8 个项目');
+  expect(host.querySelector('.platform-admission-specialties')?.getAttribute('data-full')).toBe('true');
+  await act(async () => specialtyOption('333oh')!.click());
+  expect(specialtyOption('333oh')?.getAttribute('aria-pressed')).toBe('false');
+  for (const id of ['222', '444', '555', '666', '777']) await act(async () => specialtyOption(id)!.click());
+  await fillApplicationField('experience', '私密教学经历');
+  await fillApplicationField('contact', 'demo@example.test');
+  expect(host.textContent).toContain('草稿已自动保存');
+  await render('teacher-apply');
+  await render('teacher-apply-start');
+  expect(host.querySelector('.platform-admission-specialties')?.textContent).toContain('比赛心态');
+  expect(specialtyOption('333')?.getAttribute('aria-pressed')).toBe('true');
+  await clickApplicationButton('线上', 'button[role="radio"]');
+  await submitApplication();
   expect(state.execute).toHaveBeenCalledTimes(1);
   expect(state.replace).not.toHaveBeenCalled();
-  expect(currentCourseStep()).toBe('确认提交');
-  expect([...host.querySelectorAll('textarea')].some(input=>input.value==='demo@example.test')).toBe(true);
-  await advanceApplication();
+  expect(host.textContent).toContain('提交未完成，已填内容已保留');
+  expect(host.textContent).toContain('比赛心态');
+  await submitApplication();
   expect(state.execute).toHaveBeenCalledTimes(2);
-  expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({id:'teacher-apply-start'}),expect.objectContaining({action:'apply-instructor',payload:expect.objectContaining({publicName:'测试讲师',city:'上海',specialties:['三阶：入门复原'],experience:'私密教学经历',publicBio:'欢迎学习三阶魔方',contact:'demo@example.test',profileVisible:false,homepage:expect.objectContaining({descriptionZh:'欢迎学习三阶魔方',descriptionEn:'Learn the cube',contacts:{email:'public@example.test'}})})}));
-  expect(state.createDirectory).not.toHaveBeenCalled();expect(state.updateDirectory).not.toHaveBeenCalled();
+  expect(state.execute).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'teacher-apply-start' }), {
+    action: 'apply-instructor', resourceId: undefined, payload: {
+      publicName: '测试讲师', publicNameEn: null, city: null, teachingMode: 'online',
+      specialties: ['比赛心态', '三阶', '枫叶'], experience: '私密教学经历', achievements: null,
+      contact: 'demo@example.test', profileDeferred: true,
+    },
+  });
+  expect(localStorage.getItem('cuberoot:platform:instructor-apply:v1:u1')).toBeNull();
+  expect(state.createDirectory).not.toHaveBeenCalled();
+  expect(state.updateDirectory).not.toHaveBeenCalled();
   expect(state.replace).toHaveBeenCalledWith('/platform/teachers/apply');
 });
 
-it.each([true,false])('can defer the public homepage without a biography and protects older APIs (supported=%s)',async supported=>{
-  state.load.mockResolvedValue({items:[],instructorHomepageDraft:supported});
-  if(supported)state.execute.mockResolvedValueOnce({ok:true});
+it('uses one English name for the application and hides the duplicate when reopening it', async () => {
+  state.locale = 'en';
+  state.user = { uid: 1, name: 'Account name' };
+  state.load.mockResolvedValue({ items: [], instructorHomepageDraft: true });
+  state.execute.mockResolvedValue({ ok: true });
+  const nameInputs = () => [...host.querySelectorAll<HTMLInputElement>('.platform-application-names input')];
   await render('teacher-apply-start');
-  await fillCourseField('公开姓名（也用于课程作者）','待完善讲师');
-  await fillCourseField('所在城市（公开，线下授课必填）','上海');
-  await advanceApplication();
-  await fillCourseField('擅长方向（公开，每行一项）','三阶：入门复原');
-  await fillCourseField('教学经历（审核专用）','私密经历');
-  await advanceApplication();
-  expect(host.querySelector('.directory-editor-layout')).not.toBeNull();
-  await act(async()=>[...host.querySelectorAll('button')].find(button=>button.textContent==='以后再设置')!.click());
-  expect(currentCourseStep()).toBe('确认提交');
-  expect(host.textContent).toContain('暂不公开');
-  await fillCourseField('审核联系信息（不公开）','review@example.test');
-  await advanceApplication();
-  if(!supported){expect(state.execute).not.toHaveBeenCalled();expect(host.textContent).toContain('新版讲师申请需要更新服务');expect([...host.querySelectorAll('textarea')].some(field=>field.value==='review@example.test')).toBe(true);return;}
-  const payload=state.execute.mock.calls[0][1].payload;
-  expect(payload).toMatchObject({publicName:'待完善讲师',profileDeferred:true,profileVisible:false,publicBio:null,contact:'review@example.test'});
-  expect(payload.homepage).toBeUndefined();
+  const [name, chineseName] = nameInputs();
+  expect(name.labels?.[0]?.textContent).toBe('Name');
+  expect(name.getAttribute('aria-required')).toBe('true');
+  expect(name.placeholder).toBe('Preferred or full name');
+  expect(name.value).toBe('Account name');
+  expect(chineseName.labels?.[0]?.textContent).toBe('Chinese nameOptional');
+  expect(chineseName.getAttribute('aria-required')).toBe('false');
+  expect(chineseName.placeholder).toBe('If you also teach in Chinese');
+  expect(chineseName.value).toBe('');
+  expect(host.querySelector<HTMLInputElement>('[data-application-field="city"]')?.placeholder).toBe('e.g. London, New York, Singapore');
+  expect(host.querySelector<HTMLTextAreaElement>('[data-application-field="contact"]')?.placeholder)
+    .toBe('Email, Discord, WhatsApp, or phone — used for review only, never published');
+
+  await fillApplicationField('publicNameEn', '');
+  await submitApplication();
+  expect(name.getAttribute('aria-invalid')).toBe('true');
+  expect(chineseName.getAttribute('aria-invalid')).toBe('false');
+  expect(host.textContent).toContain('Enter your name');
+  await fillApplicationField('publicNameEn', 'Alex Lee');
+  await fillApplicationField('city', 'London');
+  await act(async () => specialtyOption('333')!.click());
+  await fillApplicationField('experience', 'Weekly group lessons');
+  await fillApplicationField('contact', 'alex@example.test');
+  await submitApplication();
+  const application = state.execute.mock.calls[0][1].payload;
+  expect(application).toMatchObject({ publicName: 'Alex Lee', publicNameEn: 'Alex Lee', city: 'London' });
+
+  state.load.mockResolvedValue({ items: [{ id: 'english-app', title: 'Application', status: 'rejected', data: { application } }] });
+  await render('teacher-apply');
+  const names = [...host.querySelectorAll('.platform-application-details dt')].filter(label => /(?:Chinese name|^Name$)/.test(label.textContent ?? ''));
+  expect(names.map(label => [label.textContent, label.nextElementSibling?.textContent])).toEqual([['Name', 'Alex Lee']]);
+  await render('teacher-apply-start');
+  expect(nameInputs().map(input => input.value)).toEqual(['Alex Lee', '']);
+});
+
+it('prefers English directory details and keeps each name in its own field', async () => {
+  state.locale = 'en';
+  state.load.mockResolvedValue({ items: [{ id: 'directory-profile', title: 'Profile', data: { directoryProfiles: [{
+    nameZh: '李教练', nameEn: 'Alex Lee', locationZh: '伦敦', locationEn: 'London',
+    specialtiesZh: ['二阶'], specialtiesEn: ['3×3'], teachingMode: 'both',
+  }] } }], instructorHomepageDraft: true });
+  state.execute.mockResolvedValue({ ok: true });
+  await render('teacher-apply-start');
+  const preview = host.querySelector('.platform-application-preview-identity > div')!;
+  expect([...preview.children].map(node => node.textContent)).toEqual(['Alex Lee', '李教练']);
+  expect(host.querySelector<HTMLInputElement>('[data-application-field="city"]')?.value).toBe('London');
+  expect(specialtyOption('333')?.getAttribute('aria-pressed')).toBe('true');
+  expect(specialtyOption('222')?.getAttribute('aria-pressed')).toBe('false');
+  await fillApplicationField('publicNameEn', 'Alex Chen');
+  await fillApplicationField('publicName', '陈教练');
+  expect([...preview.children].map(node => node.textContent)).toEqual(['Alex Chen', '陈教练']);
+  await fillApplicationField('experience', 'Weekly group lessons');
+  await fillApplicationField('achievements', 'Recorded workshop');
+  await fillApplicationField('contact', 'alex@example.test');
+  await submitApplication();
+  const application = state.execute.mock.calls[0][1].payload;
+  expect(application).toMatchObject({ publicNameEn: 'Alex Chen', publicName: '陈教练' });
+  state.load.mockResolvedValue({ items: [{ id: 'english-app', title: 'Application', status: 'pending', data: { application } }] });
+  await render('teacher-apply');
+  const details = [...host.querySelectorAll('.platform-application-details dt')];
+  expect(details.slice(0, 2).map(label => [label.textContent, label.nextElementSibling?.textContent]))
+    .toEqual([['Name', 'Alex Chen'], ['Chinese name', '陈教练']]);
+  expect(details.some(label => label.textContent === 'Results & portfolio')).toBe(true);
+});
+
+it('preserves an application when the API cannot accept a deferred profile', async () => {
+  state.load.mockResolvedValue({ items: [], instructorHomepageDraft: false });
+  await render('teacher-apply-start');
+  await fillApplicationField('publicName', '待完善讲师');
+  await fillApplicationField('city', '上海');
+  await submitApplication();
+  expect(host.textContent).toContain('请至少选择 1 个擅长项目');
+  await act(async () => specialtyOption('333')!.click());
+  await fillApplicationField('experience', '私密经历');
+  await fillApplicationField('contact', 'review@example.test');
+  await submitApplication();
+  expect(state.execute).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('新版讲师申请需要更新服务');
+  expect(host.querySelector<HTMLTextAreaElement>('[data-application-field="contact"]')?.value).toBe('review@example.test');
 });
 
 it('locks pending applications, restores rejected drafts and opens the approved instructor workspace', async () => {
@@ -885,18 +1021,37 @@ it('locks pending applications, restores rejected drafts and opens the approved 
     await act(async () => { await vi.dynamicImportSettled(); });
   };
   await show('pending');
-  expect(host.textContent).toContain('等待审核');
+  expect(host.textContent).toContain('申请审核中');
+  expect(host.querySelector('.platform-application-overview .platform-application-progress')).not.toBeNull();
+  expect(host.querySelector('.platform-application-details .platform-application-specialty-tags svg')).not.toBeNull();
   expect(host.querySelector('form')).toBeNull();
   await show('rejected', { decisionNote: '补充教学成果' });
   expect(host.textContent).toContain('补充教学成果');
   expect(host.querySelector('a[href="/platform/teachers/apply/start"]')).not.toBeNull();
-  await render('teacher-apply-start');await advanceApplication();
+  await render('teacher-apply-start');
+  expect(host.querySelector('.platform-application-previous-feedback')?.textContent).toContain('上次审核意见');
+  expect(host.querySelector('.platform-application-previous-feedback')?.textContent).toContain('补充教学成果');
   expect([...host.querySelectorAll('textarea')].some(textarea => textarea.value === '教学经历样例')).toBe(true);
   await show('approved', { instructorStatus: 'active', teacherEntryId: 42, profileVisible: false });
   expect(host.querySelector('a[href="/platform/instructor"]')).not.toBeNull();
-  expect(host.textContent).toContain('注销讲师身份');
+  expect(host.textContent).toContain('退出讲师身份');
   expect(host.textContent).toContain('当前资料已隐藏');
   expect(host.querySelector('form')).toBeNull();
+});
+
+it('keeps the pending application visible while its status refreshes', async () => {
+  const pending = { id: 'refresh-app', title: 'Application', status: 'pending', data: { createdAt: '2026-11-19T12:00:00Z' } };
+  state.load.mockResolvedValue({ items: [pending] });
+  await render('teacher-apply');
+  const next = Promise.withResolvers<{ items: typeof pending[] }>();
+  state.load.mockReturnValueOnce(next.promise);
+  await clickApplicationButton('刷新状态');
+  expect([...host.querySelectorAll('button')].find(button => button.textContent === '刷新中…')?.disabled).toBe(true);
+  expect(host.textContent).toContain('申请审核中');
+  expect(host.querySelector('time')?.textContent).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await act(async () => next.resolve({ items: [{ ...pending, status: 'rejected' }] }));
+  expect(host.textContent).toContain('申请未通过');
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toBe('审核结果');
 });
 
 it('lets archived instructors apply again, preserves pending review and blocks suspended instructors', async () => {
@@ -908,19 +1063,54 @@ it('lets archived instructors apply again, preserves pending review and blocks s
     await act(async () => { await vi.dynamicImportSettled(); });
   };
   await show('approved', 'archived');
-  expect(host.textContent).toContain('讲师身份已结束');
+  expect(host.textContent).toContain('讲师身份已停用');
   expect(host.querySelector('a[href="/platform/teachers/apply/start"]')).not.toBeNull();
-  await render('teacher-apply-start');await advanceApplication();
+  await render('teacher-apply-start');
   expect([...host.querySelectorAll('textarea')].some(textarea => textarea.value === '原教学经历')).toBe(true);
   await show('pending', 'archived');
-  expect(host.textContent).toContain('等待审核');
+  expect(host.textContent).toContain('申请审核中');
   expect(host.querySelector('form')).toBeNull();
   await show('approved', 'suspended');
   expect(host.textContent).toContain('讲师权限已暂停');
   expect(host.querySelector('form')).toBeNull();
   await show('approved', 'active');
   expect(host.querySelector('a[href="/platform/instructor"]')).not.toBeNull();
-  expect(host.textContent).toContain('注销讲师身份');
+  expect(host.textContent).toContain('退出讲师身份');
+});
+
+it('preserves the application after withdrawal and refills the form', async () => {
+  const refresh = vi.fn();
+  const user = { uid: 1, name: '当前账号' };
+  state.user = user;
+  const pending = { id: 'application', title: 'application', status: 'pending', data: { application: {
+    publicName: '原申请姓名', city: '上海', teachingMode: 'both', specialties: ['三阶'],
+    experience: '原申请教学经历', contact: 'previous@example.test',
+  } } };
+  state.load.mockResolvedValue({ items: [pending] });
+  state.execute.mockImplementationOnce(async () => {
+    state.load.mockResolvedValue({ items: [{ ...pending, status: 'withdrawn' }] });
+    return { ok: true };
+  });
+  await act(async () => root.render(createElement(PlatformInstructorAccessRefreshContext, { value: refresh },
+    createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === 'teacher-apply')!, params }))));
+  await act(async () => { await vi.dynamicImportSettled(); });
+  await clickApplicationButton('撤回申请');
+  expect(host.querySelector('dialog')?.textContent).toContain('撤回本次申请？');
+  expect(state.execute).not.toHaveBeenCalled();
+  await clickApplicationButton('确认撤回', 'dialog button');
+  expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ id: 'teacher-apply' }),
+    expect.objectContaining({ action: 'withdraw-instructor-application', resourceId: pending.id }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toContain('申请已撤回');
+  expect(host.textContent).toContain('原申请姓名');
+  expect(host.querySelector('dialog')).toBeNull();
+  expect(host.querySelector('.platform-application-overview-actions a')?.getAttribute('href')).toBe('/platform/teachers/apply/start');
+
+  await render('teacher-apply-start');
+  expect(host.querySelector<HTMLInputElement>('[data-application-field="publicName"]')?.value).toBe('原申请姓名');
+  expect(host.querySelector<HTMLInputElement>('[data-application-field="city"]')?.value).toBe('上海');
+  expect(host.querySelector('.platform-application-specialty-tags')?.textContent).toBe('三阶');
+  expect(host.querySelector<HTMLTextAreaElement>('[data-application-field="experience"]')?.value).toBe('原申请教学经历');
 });
 
 it('confirms self-archival, refreshes the workspace entry and shows the reapplication state', async () => {
@@ -931,24 +1121,23 @@ it('confirms self-archival, refreshes the workspace entry and shows the reapplic
     state.load.mockResolvedValue({ items: [{ ...active, data: { instructorStatus: 'archived' } }] });
     return { ok: true };
   });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  try {
-    await act(async () => root.render(createElement(PlatformNavigationContext, { value: true },
-      createElement(PlatformInstructorAccessRefreshContext, { value: refresh }, createElement(PlatformRouteView, {
-        definition: PLATFORM_ROUTES.find(route => route.id === 'teacher-apply')!, params: {},
-      })))));
-    await act(async () => { await vi.dynamicImportSettled(); });
-    const button = [...host.querySelectorAll('button')].find(item => item.textContent === '注销讲师身份')!;
-    await act(async () => button.click());
-    expect(state.execute).not.toHaveBeenCalled();
-    expect(refresh).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    await act(async () => button.click());
-    expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ id: 'teacher-apply' }), expect.objectContaining({ action: 'archive-instructor', resourceId: undefined }));
-    expect(refresh).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain('讲师身份已结束');
-    expect(host.textContent).not.toContain('注销讲师身份');
-  } finally { confirm.mockRestore(); }
+  await act(async () => root.render(createElement(PlatformNavigationContext, { value: true },
+    createElement(PlatformInstructorAccessRefreshContext, { value: refresh }, createElement(PlatformRouteView, {
+      definition: PLATFORM_ROUTES.find(route => route.id === 'teacher-apply')!, params: {},
+    })))));
+  await act(async () => { await vi.dynamicImportSettled(); });
+  await clickApplicationButton('退出讲师身份');
+  await clickApplicationButton('取消', 'dialog button');
+  expect(state.execute).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(host.querySelector('dialog')).toBeNull();
+  await clickApplicationButton('退出讲师身份');
+  await clickApplicationButton('确认退出', 'dialog button');
+  expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ id: 'teacher-apply' }), expect.objectContaining({ action: 'archive-instructor', resourceId: undefined }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(state.load).toHaveBeenCalledTimes(2);
+  expect(host.textContent).toContain('讲师身份已停用');
+  expect(host.textContent).not.toContain('退出讲师身份');
 });
 
 it('shares the draft between classic and canvas editors and saves the selected public mode with its layout', async () => {
@@ -957,8 +1146,7 @@ it('shares the draft between classic and canvas editors and saves the selected p
     isVisible: true, profileLayout: null };
   state.myDirectory.mockReset().mockResolvedValue([profile]);
   state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', teacherEntryId: 51 } }] });
-  state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft,
-    profileLayout: { template: 'bento', blocks: [], displayMode: draft.displayMode } }));
+  state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft }));
   const key = 'teacher-profile.editor-mode.u1';
   localStorage.setItem(key, 'classic');
   const switchMode = async (label: string) => act(async () => {
@@ -978,7 +1166,8 @@ it('shares the draft between classic and canvas editors and saves the selected p
     expect(state.updateDirectory).not.toHaveBeenCalled();
     await act(async () => host.querySelector('form.directory-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(state.updateDirectory).toHaveBeenCalledWith(51, expect.objectContaining({ nameZh: '跨模式草稿' }));
-    expect(state.updateDirectory.mock.calls[0][1]).toMatchObject({ displayMode: 'classic', profileLayout: undefined });
+    expect(state.updateDirectory.mock.calls[0][1].profileLayout).toMatchObject({ displayMode: 'classic', template: 'bento' });
+    expect(state.updateDirectory.mock.calls[0][1].profileLayout.blocks).toHaveLength(3);
     expect(localStorage.getItem(key)).toBe('classic');
   } finally { localStorage.removeItem(key); }
 });
@@ -1022,11 +1211,128 @@ it('applies a portable template to the canvas, shows missing photos, and undoes 
   expect(state.updateDirectory).not.toHaveBeenCalled();
 });
 
+it('keeps all tiles during link editing and undoes draft fields and layout in order', async () => {
+  const custom = Array.from({ length: 11 }, (_, index) => ({
+    kind: index === 0 ? 'embed' as const : 'card' as const, id: `test-${index}`, titleZh: `卡片 ${index}`, titleEn: '', bodyZh: '', bodyEn: '',
+  }));
+  const profile = {
+    id: 42, kind: 'teacher', nameZh: '原讲师', nameEn: '', locationZh: '上海', locationEn: '',
+    specialtiesZh: ['三阶'], specialtiesEn: ['3x3'], teachingMode: 'online', descriptionZh: '原简介', descriptionEn: '',
+    contacts: { wechat: 'original', email: 'teacher@example.test', youtube: 'invalid-channel' }, website: '', wcaId: '',
+    isVisible: false, images: [],
+    profileLayout: { template: 'bento', blocks: [
+      { kind: 'identity', grid: { x: 0, y: 0, w: 2, h: 2 } },
+      ...['courses', 'teaching', 'scripts', 'contact'].map(kind => ({ kind })), ...custom,
+    ] },
+  };
+  state.myDirectory.mockReset().mockResolvedValue([profile]);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', instructorDisplayName: '原讲师', teacherEntryId: 42 } }] });
+  await renderInShell('instructor-profile');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const click = async (selector: string) => act(() => host.querySelector<HTMLButtonElement>(selector)!.click());
+  const clickLabel = async (label: string, scope: ParentNode = host) => {
+    const button = Array.from(scope.querySelectorAll('button')).find(node => node.textContent?.trim() === label);
+    expect(button).toBeDefined();
+    await act(() => button!.click());
+  };
+  const input = async (selector: string, value: string) => {
+    const element = host.querySelector<HTMLInputElement>(selector)!;
+    expect(element).not.toBeNull();
+    await act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value);
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return element;
+  };
+  await click('#profile-block-test-0 .teacher-bento-hit');
+  await input('.teacher-embed-input input', 'https://');
+  expect(host.querySelector('.teacher-embed-confirm')).toBeNull();
+  expect(host.querySelectorAll('.teacher-bento-grid > .teacher-bento-tile')).toHaveLength(16);
+  expect(host.querySelector('#profile-block-test-0 .bento-bookmark')).toBeNull();
+  await input('.teacher-embed-input input', 'cuberoot.me');
+  await click('.teacher-embed-confirm button');
+  expect(host.querySelector('#profile-block-test-0 .bento-bookmark')?.getAttribute('href')).toBe('https://cuberoot.me/');
+  await click('#contact .teacher-bento-hit');
+  expect(host.querySelector('#contact .teacher-profile-contact-list')?.textContent).toContain('teacher@example.test');
+  expect(host.querySelector('#contact .teacher-profile-social')?.textContent ?? '').not.toContain('invalid-channel');
+  await click('#identity .teacher-bento-hit');
+  await input('#identity h1 input', '新');
+  await input('#identity h1 input', '新讲师');
+  await click('#identity [data-identity-field="specialties"] button[aria-expanded]');
+  const specialty = host.querySelector('.studio-tools .specialty-tag-editor')!;
+  const wca = () => specialty.querySelector('button[data-event="333"]');
+  expect(wca()?.getAttribute('aria-pressed')).toBe('true');
+  await input('.studio-tools input[aria-label="添加自定义方向"]', '专项训练');
+  await clickLabel('添加', specialty);
+  expect(host.querySelector('#identity [data-identity-field="specialties"]')?.textContent).toContain('专项训练');
+  expect(wca()?.getAttribute('aria-pressed')).toBe('true');
+  expect(host.querySelector('.studio-inspector, .studio-inspector-divider, [aria-modal="true"]')).toBeNull();
+  await clickLabel('完成');
+  await clickLabel('撤销');
+  expect(host.querySelector('#identity')?.textContent).not.toContain('专项训练');
+  await clickLabel('撤销');
+  expect(host.querySelector('#identity h1')?.textContent).toBe('原讲师');
+  await clickLabel('撤销');
+  expect(host.querySelector('#profile-block-test-0 .bento-bookmark')).toBeNull();
+});
+
+it('focuses the identity biography when a visible profile is missing its introduction', async () => {
+  state.myDirectory.mockReset().mockResolvedValue([{
+    id: 42, kind: 'teacher', nameZh: '讲师', nameEn: '', locationZh: '', locationEn: '',
+    specialtiesZh: [], specialtiesEn: [], teachingMode: 'online', descriptionZh: '', descriptionEn: '',
+    contacts: {}, website: '', wcaId: '', isVisible: true, images: [],
+    profileLayout: { template: 'bento', blocks: [{ kind: 'identity' }, { kind: 'about' }] },
+  }]);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', instructorDisplayName: '讲师', teacherEntryId: 42 } }] });
+  document.body.append(host);
+  try {
+    await renderInShell('instructor-profile');
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await act(() => host.querySelector<HTMLButtonElement>('.directory-primary-button')!.click());
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
+    expect(host.querySelector('#identity[data-selected]')).not.toBeNull();
+    expect(host.querySelector('.studio-validation')?.textContent).toContain('请至少填写一个语言的介绍');
+    expect(document.activeElement).toBe(host.querySelector('.identity-bio-input'));
+    expect(state.updateDirectory).not.toHaveBeenCalled();
+  } finally {
+    host.remove();
+  }
+});
+
+it.each([
+  { dimensions: { w: 1200, h: 576 }, showsPhoto: false },
+  { dimensions: { w: 840, h: 1200 }, showsPhoto: true },
+])('shows a saved 2 × 1 portrait only when the slot photo matches its ratio ($showsPhoto)', async ({ dimensions, showsPhoto }) => {
+  state.myDirectory.mockReset().mockResolvedValue([{
+    id: 42, kind: 'teacher', nameZh: '演示讲师', nameEn: '', locationZh: '', locationEn: '',
+    specialtiesZh: [], specialtiesEn: [], teachingMode: 'both', descriptionZh: '', descriptionEn: '',
+    contacts: {}, website: '', wcaId: '', isVisible: false,
+    images: [{ id: 1, url: '/ratio-portrait.png', kind: 'portrait', captionZh: '', captionEn: '' }],
+    profileLayout: { template: 'bento', blocks: [{ kind: 'identity', grid: { x: 0, y: 0, w: 2, h: 1 }, stylePhotos: { byline: 1 } }],
+      photoMeta: { 1: dimensions } },
+  }]);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', instructorDisplayName: '演示讲师', teacherEntryId: 42 } }] });
+  await renderInShell('instructor-profile');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const frame = host.querySelector('#identity .identity-card-frame');
+  expect(frame?.getAttribute('data-photo-edge')).toBe('left');
+  const photo = frame?.querySelector('.identity-card-photo');
+  expect(photo).not.toBeNull();
+  if (showsPhoto) {
+    expect(photo?.getAttribute('data-photo-id')).toBe('1');
+    expect(photo?.querySelector('img')?.getAttribute('src')).toBe('/ratio-portrait.png');
+  } else {
+    expect(photo?.getAttribute('data-empty')).toBe('true');
+    expect(photo?.querySelector('.identity-photo-monogram')).not.toBeNull();
+    expect(photo?.querySelector('img')).toBeNull();
+  }
+});
+
 it('shows the actual owned teaching profile within the instructor workspace and denies inactive accounts', async () => {
   const profile = { id: 42, kind: 'teacher', nameZh: '演示讲师', nameEn: 'Demo instructor', locationZh: '上海', locationEn: 'Shanghai', specialtiesZh: ['三阶'], specialtiesEn: ['3x3'], teachingMode: 'both', descriptionZh: '教学履历', descriptionEn: '', contacts: { wechat: 'demo' }, website: '', wcaId: '', isVisible: false, images: [{ id: 1, url: '/test-photo.png', kind: 'portrait', captionZh: '形象照', captionEn: '' }] };
   state.myDirectory.mockReset().mockResolvedValue([{ ...profile,
-    profileLayout: { template: 'bento', blocks: [{ kind: 'identity' }, { kind: 'about' }, { kind: 'contact' }],
-      photoMeta: { 1: { w: 400, h: 400 } } } }]);
+    profileLayout: { template: 'bento', blocks: [{ kind: 'identity', grid: { x: 0, y: 0, w: 2, h: 1 }, stylePhotos: { byline: 1 } }, { kind: 'about' }, { kind: 'contact' }],
+      photoMeta: { 1: { w: 420, h: 600 } } } }]);
   state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', instructorDisplayName: '示例账号', teacherEntryId: 42 } }] });
   await renderInShell('instructor-profile');
   await act(async () => { await vi.dynamicImportSettled(); });
@@ -1034,11 +1340,14 @@ it('shows the actual owned teaching profile within the instructor workspace and 
   expect(host.querySelector('.profile-builder-toolbar h2')?.textContent).toBe('个人主页');
   expect(host.textContent).toContain('演示讲师');
   expect(host.textContent).toContain('教学履历');
+  expect(host.querySelector('#about')).toBeNull();
+  await act(() => [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '添加')!.click());
+  expect([...host.querySelectorAll('.studio-library button')].map(button => button.textContent?.trim())).toEqual(['图文', '智能卡片']);
   expect(host.textContent).toContain('仅自己可见');
   expect(host.querySelector('form.directory-form')).not.toBeNull();
   expect(host.querySelector('.profile-builder-preview .teacher-profile-portrait img')?.getAttribute('src')).toBe('/test-photo.png');
   await act(async () => host.querySelector<HTMLButtonElement>('#contact .teacher-bento-hit')!.click());
-  expect(host.querySelector<HTMLInputElement>('.studio-inspector input[aria-label="微信"]')?.value).toBe('demo');
+  expect(host.querySelector('.studio-inspector, .studio-inspector-divider, [aria-modal="true"]')).toBeNull();
   expect(host.querySelector('#contact .teacher-profile-contact-list')?.textContent).toContain('demo');
   await act(async () => host.querySelector<HTMLButtonElement>('#identity .teacher-bento-hit')!.click());
   state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft }));
@@ -1057,6 +1366,8 @@ it('shows the actual owned teaching profile within the instructor workspace and 
   expect(state.updateDirectory).not.toHaveBeenCalled();
   await act(async () => saveButton.click());
   expect(state.updateDirectory).toHaveBeenCalledWith(42, expect.objectContaining({ nameZh: '更新讲师', contacts: { wechat: 'demo' }, images: profile.images }));
+  const saved = state.updateDirectory.mock.lastCall?.[1];
+  expect(saved.profileLayout.blocks.map((block: { kind: string }) => block.kind)).toEqual(['identity', 'about', 'contact']);
   expect(state.createDirectory).not.toHaveBeenCalled();
   expect(host.textContent).toContain('个人主页已保存');
   expect(host.querySelector('form.directory-form')).not.toBeNull();
@@ -1457,4 +1768,127 @@ it('reads a pending quiz in both roles and displays its live question comparison
   expect(host.textContent).toContain('选项乙');
   expect(host.textContent).toContain('旧解析');
   expect(host.textContent).toContain('新解析');
+});
+
+it('keeps the selected card while removing tags, focuses small smart-card replacement, and undoes a library deletion', async () => {
+  state.myDirectory.mockReset().mockResolvedValue([{
+    id: 42, kind: 'teacher', nameZh: '原讲师', nameEn: '', locationZh: '', locationEn: '', teachingMode: 'online',
+    specialtiesZh: ['三阶', '专项训练'], specialtiesEn: [], descriptionZh: '原简介', descriptionEn: '',
+    contacts: {}, website: '', wcaId: '', isVisible: false,
+    images: [{ id: 1, url: '/library.png', kind: 'teaching', captionZh: '图库测试照片', captionEn: '' }],
+    profileLayout: { template: 'bento', blocks: [
+      { kind: 'identity', grid: { x: 0, y: 0, w: 2, h: 2 } },
+      { kind: 'embed', id: 'small', grid: { x: 2, y: 0, w: 2, h: .5 }, source: 'wechat:example_cube',
+        titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' },
+      { kind: 'card', id: 'gallery', titleZh: '相册', titleEn: '', bodyZh: '', bodyEn: '',
+        grid: { x: 2, y: 1, w: 2, h: 1 } },
+    ] },
+  }]);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', data: { instructorStatus: 'active', teacherEntryId: 42 } }] });
+  await renderInShell('instructor-profile');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const click = async (selector: string) => act(() => {
+    const button = host.querySelector<HTMLButtonElement>(selector);
+    expect(button).not.toBeNull();
+    button!.click();
+  });
+  const toolbar = async (label: string) => act(() => {
+    const button = [...host.querySelectorAll<HTMLButtonElement>('.studio-tool-row button')].find(node => node.textContent?.trim() === label);
+    expect(button).toBeDefined();
+    button!.click();
+  });
+
+  await click('#identity .teacher-bento-hit');
+  for (const tag of ['专项训练', '三阶']) {
+    await click(`#identity button[aria-label="移除 ${tag}"]`);
+    expect(host.querySelector('#identity[data-selected]')).not.toBeNull();
+  }
+  await toolbar('完成');
+  await click('#profile-block-small .teacher-bento-hit');
+  await toolbar('更换');
+  expect(host.querySelector('.teacher-focus-card .teacher-embed-input input')).not.toBeNull();
+  expect(host.querySelectorAll('.teacher-bento-grid > .teacher-bento-tile')).toHaveLength(3);
+  expect(host.querySelector('.teacher-bento-grid')?.hasAttribute('data-reading')).toBe(false);
+  expect(host.querySelector('.studio-replace-embed')).toBeNull();
+  await act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(host.querySelector('.teacher-focus-card')).toBeNull();
+  expect(host.querySelector('#profile-block-small[data-selected]')).not.toBeNull();
+  await toolbar('更换');
+  await click('.teacher-focus-card .teacher-embed-cancel');
+  expect(host.querySelector('.teacher-focus-card')).toBeNull();
+  expect(host.querySelector('#profile-block-small[data-selected] .teacher-smart-contact')?.textContent).toContain('example_cube');
+  await toolbar('完成');
+  await click('#profile-block-gallery .teacher-bento-hit');
+  await toolbar('照片');
+  await click('button[aria-label="删除图库照片：图库测试照片"]');
+  expect(host.querySelector('.card-photo-choice')).toBeNull();
+  await act(() => [...host.querySelectorAll<HTMLButtonElement>('.profile-builder-actions button')]
+    .find(node => node.textContent?.trim() === '撤销')!.click());
+  expect(host.querySelector('button[aria-label="图库测试照片"]')).not.toBeNull();
+  await click('button[aria-label="图库测试照片"]');
+  const card = () => host.querySelector<HTMLElement>('#profile-block-gallery .teacher-card')!;
+  await toolbar('样式');
+  for (const [label, position] of [['图上', 'top'], ['图下', 'bottom'], ['图左', 'left'], ['图右', 'right']]) {
+    const icon = host.querySelector(`.studio-settings [aria-label="${label}"]`);
+    expect(icon).not.toBeNull();
+    await act(() => icon!.closest('button')!.click());
+    expect(card().dataset.slotPosition).toBe(position);
+  }
+  const separator = card().querySelector('[role="separator"]')!;
+  await act(() => separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
+  expect(card().style.getPropertyValue('--card-media-ratio')).toBe('55%');
+  await act(() => separator.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+  expect(card().style.getPropertyValue('--card-media-ratio')).toBe('');
+});
+
+it('starts an unset instructor homepage with real profile details, and preserves a saved clear across reload', async () => {
+  const profile = {
+    id: 42, kind: 'teacher', nameZh: '申请讲师', nameEn: 'Applicant Teacher',
+    locationZh: '杭州', locationEn: 'Hangzhou', teachingMode: 'in_person',
+    specialtiesZh: ['二阶'], specialtiesEn: ['2×2'], descriptionZh: '申请时填写的二阶教学经历', descriptionEn: '',
+    contacts: { wechat: 'application_cube', email: 'lessons@example.test' }, website: '', wcaId: '2023DEMO01',
+    isVisible: false, images: [{ id: 9, url: '/library-photo.webp', kind: 'teaching', captionZh: '', captionEn: '' }], profileLayout: null,
+  };
+  state.myDirectory.mockReset().mockResolvedValue([profile]);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: {
+    instructorStatus: 'active', teacherEntryId: 42, application: { contact: 'private@example.test' },
+  } }] });
+  const open = async () => {
+    await renderInShell('instructor-profile');
+    await act(async () => { await vi.dynamicImportSettled(); });
+  };
+  const button = async (label: string, scope: ParentNode = host) => act(() => {
+    const item = [...scope.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim() === label);
+    expect(item).toBeDefined();
+    item!.click();
+  });
+  const tiles = () => host.querySelectorAll('.teacher-bento-grid > .teacher-bento-tile');
+
+  await open();
+  expect(tiles()).toHaveLength(3);
+  expect(host.querySelector('#identity h1')?.textContent).toBe('申请讲师');
+  expect(host.querySelector('#identity')?.textContent).toContain('申请时填写的二阶教学经历');
+  expect(host.querySelector('#identity')?.textContent).toContain('杭州');
+  expect(host.querySelector('#identity .identity-card-photo img')).toBeNull();
+  expect(host.querySelector('#profile-block-turn-studio')).toBeNull();
+  expect(host.querySelector('#contact a[href="mailto:lessons@example.test"]')).not.toBeNull();
+  expect(host.querySelector('#contact')?.textContent).toContain('application_cube');
+  expect(host.querySelector('.profile-builder-preview')?.textContent).not.toContain('private@example.test');
+  expect(state.updateDirectory).not.toHaveBeenCalled();
+
+  await button('清空组件');
+  expect(tiles()).toHaveLength(0);
+  await button('撤销', host.querySelector('.studio-tools')!);
+  expect(tiles()).toHaveLength(3);
+  await button('清空组件');
+  state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft }));
+  await button('保存资料');
+  const saved = state.updateDirectory.mock.lastCall?.[1];
+  expect(saved?.profileLayout).toMatchObject({ blocks: [], identityHidden: true, displayMode: 'canvas' });
+  expect(saved).toMatchObject({ nameZh: profile.nameZh, images: profile.images, contacts: profile.contacts });
+  await act(() => root.render(null));
+  state.myDirectory.mockResolvedValue([{ ...profile, ...saved }]);
+  await open();
+  expect(tiles()).toHaveLength(0);
+  expect(host.querySelector('.studio-tools')?.textContent).toContain('添加');
 });

@@ -22,7 +22,7 @@ import { CompetitionDeadline, CompetitionMatchChange, CompetitionNotice } from '
 import { CompetitionEntryPass } from './CompetitionEntryPass';
 import { CompetitionPublicDetail } from './CompetitionPublicDetail';
 import { CompetitionRegistrationFacts, CompetitionRegistrationPanel, CompetitionRulesContent, type CompetitionOrderReceipt } from './CompetitionRegistrationPanel';
-import { competitionMoney as money, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending } from './competition-registration';
+import { competitionMoney as money, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending, useCompetitionCountdown } from './competition-registration';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
 import { COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
@@ -107,6 +107,50 @@ function publicCompetitionStatus(competition: OnlineCompetitionSummary, now: num
 const publicStatusOrder: Record<string, number> = {
   in_progress: 0, registration_open: 1, registration_upcoming: 2, registration_closed: 3, provisional_results: 4, completed: 5,
 };
+
+const REGISTRATION_COUNTDOWN_MS = 600_000;
+const REGISTRATION_WARNING_MS = 86_400_000;
+
+function useCompetitionListTime(items: OnlineCompetitionSummary[], browsing: boolean) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function update() {
+      clearTimeout(timer);
+      if (document.visibilityState === 'hidden') return;
+      const current = Date.now();
+      setNow(current);
+      let next = Infinity;
+      for (const item of items) {
+        if (item.status !== 'published' || item.finishedAt) continue;
+        const closes = Date.parse(item.registrationClosesAt);
+        const opens = Date.parse(item.registrationOpensAt);
+        const warning = closes - (browsing ? REGISTRATION_COUNTDOWN_MS : REGISTRATION_WARNING_MS) + 1;
+        const boundaries = [opens, closes, Date.parse(item.startsAt)];
+        if (warning > opens && warning < closes) boundaries.push(warning);
+        if (!item.autoFinish) boundaries.push(Date.parse(item.endsAt));
+        for (const boundary of boundaries) {
+          if (boundary > current) next = Math.min(next, boundary);
+        }
+      }
+      if (Number.isFinite(next)) timer = setTimeout(update, Math.min(next - current, 2_147_483_647));
+    }
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [items, browsing]);
+  return now;
+}
+
+function CompetitionListCountdown({ deadline }: { deadline: string }) {
+  const t = useT();
+  const seconds = useCompetitionCountdown(Date.parse(deadline));
+  return <CompetitionDeadline seconds={seconds} deadline={deadline}
+    label={t('即将截止，还剩', 'Closing soon, time left')} expired={t('报名已截止', 'Registration closed')} includeZone />;
+}
 
 function competitionProjectSummary(projects: CompetitionProject[], lang: 'zh' | 'en', t: ReturnType<typeof useT>) {
   const labels = new Set<string>();
@@ -243,12 +287,7 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
   const filterCount = [statusFilter, modeFilter, eventFilter, deviceFilter].filter(Boolean).length;
   const hasFilters = Boolean(search || filterCount);
   const [items, setItems] = useState<OnlineCompetitionSummary[]>([]);
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), view === 'browse' ? 1000 : 15_000);
-    return () => clearInterval(timer);
-  }, [view]);
+  const now = useCompetitionListTime(items, view === 'browse');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -333,7 +372,7 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
         </div>
         <div className="competition-list-description">
           <span>{dates}</span><span>{item.organizationName}</span><span>{mode}</span><span>{format}</span>
-          {open && Number.isFinite(deadline) && <span className="competition-list-deadline" data-warning={deadline - now < 86_400_000 || undefined}>
+          {open && Number.isFinite(deadline) && <span className="competition-list-deadline" data-warning={deadline - now < REGISTRATION_WARNING_MS || undefined}>
             {t('报名截止', 'Registration closes')} <time dateTime={item.registrationClosesAt}>{dateText(item.registrationClosesAt)}</time>
           </span>}
         </div>
@@ -370,9 +409,7 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
             {available === undefined ? t(`共 ${capacity} 位`, `${capacity} places`)
               : available === 0 ? t('已满', 'Full') : t(`剩 ${available} 个名额`, `${available} remaining`)}
           </span>}
-          {open && now && deadline - now < 600_000 ? <CompetitionDeadline
-            seconds={Math.max(0, Math.ceil((deadline - now) / 1000))} deadline={item.registrationClosesAt}
-            label={t('即将截止，还剩', 'Closing soon, time left')} expired={t('报名已截止', 'Registration closed')} includeZone /> : null}
+          {open && now && deadline - now < REGISTRATION_COUNTDOWN_MS && <CompetitionListCountdown deadline={item.registrationClosesAt} />}
         </div>
       </div>
       <div className="competition-list-summary">
@@ -677,7 +714,7 @@ function CompetitionDetail({ id, view }: {
   };
   const status = publicCompetitionStatus(competition, now);
   const registrationOpen = status === 'registration_open';
-  const draftPreview = participant && competition.status === 'draft' && competition.canManage;
+  const draftPreview = participant && competition.status === 'draft' && !!competition.canManage;
   const reviewState = view === 'manage' && status === 'draft' ? competition.reviewStatus ?? status : status;
   const duelRoster = view === 'manage' && competition.format === 'advancement';
   const watchable = ['published', 'completed'].includes(competition.status) && competition.projects.some(project => project.device === 'smart');
@@ -718,8 +755,11 @@ function CompetitionDetail({ id, view }: {
  />;
   }
   const settingUp = view === 'manage' && ['draft', 'pending_approval'].includes(competition.status);
-  const showRegistration = participant && (registrationOpen || draftPreview) && !selectedRegistration && (!user || registrationsLoaded)
-    && competition.projects.some(ticket => !registrationFor(ticket));
+  const registrationEligible = participant && (registrationOpen || draftPreview) && !selectedRegistration && (!user || registrationsLoaded);
+  const unregistered = competition.projects.filter(ticket => !registrationFor(ticket));
+  const availableProjects = unregistered.filter(ticket => draftPreview || ticket.available !== 0);
+  const showRegistration = registrationEligible && availableProjects.length > 0;
+  const registrationFull = registrationEligible && unregistered.length > 0 && !showRegistration;
   const hasLivePass = competition.projects.some(ticket => !!entryFor(ticket));
   function openRegistration(projectId = ticketId) {
     retryFocus.current = projectId || 'registration';
@@ -1003,6 +1043,7 @@ function CompetitionDetail({ id, view }: {
       errors={errors} personal={personal} rules={rules} history={history} scores={scores} reviews={reviews} registration={registration}
       venue={competition.offlineVenue && <CompetitionVenue venue={competition.offlineVenue} />}
       onRegister={showRegistration ? () => openRegistration() : undefined}
+      registrationFull={registrationFull} availableProjects={availableProjects}
       onCloseRegistration={() => { void setRegisterPanel(false); }}
       hasLivePass={hasLivePass} isDraftPreview={!!draftPreview} />;
   }
@@ -1121,7 +1162,7 @@ function CompetitionOrganizerEditor({ mode }: { mode: 'create' | 'apply' | 'revi
       <h2>{t('主办资格', 'Organizer access')}</h2>
       {access && !approvedCount && <p className="competition-muted">
         {access.applications.some(item => item.status === 'pending')
-          ? t('审核通过后，在这里刷新主办资格即可继续。', 'Once approved, refresh organizer access here to continue.')
+          ? t('审核结果会发到站内消息。通过后即可创建比赛。', 'You’ll receive the decision in your inbox. Once approved, you can create a competition.')
           : access.applications[0]?.status === 'rejected'
             ? t('可以根据审核意见补充资料并重新提交。', 'Update your details using the review note and resubmit.')
             : t('填写下方主办资料。审核通过后可在这里创建比赛。', 'Fill in the organizer details below. Once approved, you can create competitions here.')}
@@ -1166,19 +1207,43 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
+    let waitingForDecision = false;
+    let refreshing = false;
+    const updateApplication = (mine: OrganizerAccess) => {
+      setApplications(mine.applications);
+      setEligibleIds(mine.eligibleOrganizationIds);
+      waitingForDecision = mine.applications.some(item => item.status === 'pending');
+      onLoaded(mine);
+    };
+    async function refreshPending() {
+      if (!waitingForDecision || refreshing || document.visibilityState === 'hidden') return;
+      refreshing = true;
+      try {
+        const mine = await listOrganizerApplications();
+        if (active) updateApplication(mine);
+      } catch {
+        // Keep the last known state and try again on the next refresh.
+      } finally {
+        refreshing = false;
+      }
+    }
     setLoading(true);
     void Promise.all([reviewOnly ? Promise.resolve({ applications: [], eligibleOrganizationIds: [] }) : listOrganizerApplications(), admin && reviewOnly ? listOrganizerReviewQueue() : Promise.resolve({ applications: [] })])
       .then(([mine, review]) => {
         if (!active) return;
-        setApplications(mine.applications);
+        updateApplication(mine);
         setQueue(review.applications);
-        setEligibleIds(mine.eligibleOrganizationIds);
         setLoaded(true);
-        onLoaded(mine);
       })
       .catch(error => { if (active) setError(competitionErrorMessage(error, t('主办申请加载失败。', 'Could not load organizer applications.'))); })
       .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    const timer = reviewOnly ? undefined : window.setInterval(refreshPending, 15_000);
+    if (!reviewOnly) document.addEventListener('visibilitychange', refreshPending);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      if (!reviewOnly) document.removeEventListener('visibilitychange', refreshPending);
+    };
   }, [admin, reviewOnly, onLoaded, revision, t, user?.uid]);
   const pending = applications.some(item => item.status === 'pending');
   const [latest, ...history] = applications;
@@ -1263,23 +1328,27 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
   </div>;
   function renderApplication(item: OrganizerApplication) {
     return (
-      <div key={item.id} className="competition-registration">
-        <div role={!insideHost && item.id === latest?.id ? 'status' : undefined}>
-          <strong>{item.name}</strong>
-          <p>{item.status === 'pending' ? t('主办资格待审核', 'Organizer application pending')
+      <article key={item.id} className="competition-application-status" data-status={item.status}>
+        <div role={item.id === latest?.id ? 'status' : undefined}>
+          <p className="competition-application-outcome">{item.status === 'pending' ? t('主办资格待审核', 'Organizer application pending')
             : item.status === 'approved' ? t('主办资格已通过', 'Organizer approved')
               : t('主办资格申请未通过', 'Organizer application declined')}</p>
-          {item.reviewNote && <p>{t('审核意见', 'Review note')}<br />{item.reviewNote}</p>}
-          {item.status === 'approved' && item.organizationSlug && (
-            <AppLink prefetch={false} href={'/platform/org/' + encodeURIComponent(item.organizationSlug)}
-              target={insideHost ? '_blank' : undefined} rel={insideHost ? 'noopener noreferrer' : undefined}>
-              {t('管理主办组织', 'Manage organization')}
-            </AppLink>
-          )}
+          <p className="competition-application-name">{item.name}</p>
+          {item.status === 'pending' && <p className="competition-muted">{t('审核结果会发到站内消息。', 'You’ll receive the decision in your inbox.')}</p>}
+          {item.reviewNote && <dl className="competition-application-note"><dt>{t('审核意见', 'Review note')}</dt><dd>{item.reviewNote}</dd></dl>}
         </div>
+        {item.status === 'approved' && <div className="competition-application-actions">
+          {item.id === latest?.id && eligibleIds.length > 0 && <AppLink prefetch={false} href={workspaceHref('create')} className="competition-primary">
+            {t('创建比赛', 'Create competition')}
+          </AppLink>}
+          {item.organizationSlug && <AppLink prefetch={false} className="competition-secondary" href={'/platform/org/' + encodeURIComponent(item.organizationSlug)}
+            target={insideHost ? '_blank' : undefined} rel={insideHost ? 'noopener noreferrer' : undefined}>
+            {t('管理主办组织', 'Manage organization')}
+          </AppLink>}
+        </div>}
         {item.id === rejected?.id && !pending && <button type="button" className="competition-primary"
           disabled={loading || busy} onClick={() => retryApplication(item)}>{t('修改并重新提交', 'Edit and resubmit')}</button>}
-      </div>
+      </article>
     );
   }
   return <div className="competition-onboarding" data-offstage-application={!insideHost && !reviewOnly || undefined}>

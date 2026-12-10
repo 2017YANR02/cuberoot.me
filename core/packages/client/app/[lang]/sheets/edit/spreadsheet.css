@@ -1,5 +1,6 @@
 @reference "../../../../components/glass-utilities.css";
 .sheet-workspace { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--background); color: var(--foreground); }
+.sheet-workspace.is-gate { height: auto; min-height: 100dvh; overflow-y: auto; }
 .sheet-topbar { min-height: 56px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border-default); }
 .sheet-back { display: grid; place-items: center; width: 34px; height: 34px; color: inherit; border-radius: calc(var(--radius) - 5px); }
 .sheet-back:hover { background: var(--muted); }
@@ -11,7 +12,8 @@
 .sheet-presence, .sheet-readonly { white-space: nowrap; color: var(--muted-foreground); font-size: .8rem; }
 .sheet-action { appearance: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: calc(var(--radius) - 5px); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .sheet-action:hover { background: var(--muted); }
-.sheet-export-wrap { position: relative; margin-left: auto; }
+.sheet-topbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; }
+.sheet-export-wrap { position: relative; }
 .sheet-export-menu { position: absolute; top: calc(100% + 5px); right: 0; z-index: 40; display: flex; align-items: flex-start; flex-direction: column; width: max-content; padding: 5px; border: 1px solid var(--border-default); border-radius: calc(var(--radius) - 4px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px color-mix(in srgb, var(--foreground) 18%, transparent); /* anchored-panel: safe (right aligned to viewport-contained toolbar) */ }
 .sheet-export-option { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 9px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .sheet-export-option:hover { background: var(--muted); }
@@ -90,7 +92,7 @@
 .sheet-tab:disabled, .sheet-tab-add:disabled, .sheet-tab-delete:disabled, .sheet-dimension:disabled { opacity: .4; }
 .sheet-selection-summary { flex: 0 0 auto; margin-left: auto; padding: 0 6px; color: var(--muted-foreground); font-size: .74rem; white-space: nowrap; }
 .sheet-page-error { margin: 0; padding: 6px 12px; background: color-mix(in srgb, var(--destructive) 10%, var(--background)); color: var(--destructive); font-size: .82rem; }
-.sheet-loading, .sheet-auth-needed { margin: 24px; color: var(--muted-foreground); }
+.sheet-loading { margin: 24px; color: var(--muted-foreground); }
 @media (max-width: 700px) {
   .sheet-topbar { min-height: 50px; padding: 6px; gap: 4px; overflow-x: auto; }
   .sheet-title-input { width: 150px; min-width: 110px; }

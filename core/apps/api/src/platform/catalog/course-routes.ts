@@ -30,6 +30,9 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
   const rows = await platformQuery(db, `
     SELECT ${courseProjection(`CASE WHEN review.status IN ('pending','rejected','withdrawn') THEN ${COURSE_PRESENTATION}
       ELSE ${COURSE_PRESENTATION} - 'trialLessonIds' END`)}, COUNT(*) OVER()::int AS "resultTotal",
+      (SELECT COALESCE(t.is_visible, FALSE) FROM platform_instructors i
+       LEFT JOIN teacher_directory_entries t ON t.id = i.teacher_entry_id
+       WHERE i.id = $1::uuid) AS "instructorProfileVisible",
       (SELECT COUNT(*)::int FROM platform_content_reviews qr
         WHERE qr.course_id=c.id AND qr.status='pending' AND qr.quiz_id IS NOT NULL) AS "pendingQuizCount",
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', q.id::text, 'lessonId', q.lesson_id::text,

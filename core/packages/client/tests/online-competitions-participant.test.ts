@@ -378,6 +378,32 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-list-row .competition-list-action')?.textContent).toBe('查看比赛');
   });
 
+  it('updates the registration countdown without rendering the competition list between status changes', async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    const lead = vi.fn(() => null);
+    api.listOnlineCompetitions.mockResolvedValue({ competitions: [fixture('timed', {
+      registrationClosesAt: new Date(now + 720_000).toISOString(),
+    })] });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, {
+      children: createElement(OnlineCompetitions, { renderLobbyLead: lead }),
+    })));
+    expect(host.querySelector('[data-status="registration_open"]')).not.toBeNull();
+    lead.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(lead).not.toHaveBeenCalled();
+    expect(host.querySelector('.competition-priority-countdown')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1001); });
+    expect(host.querySelector('.competition-priority-countdown')?.textContent).toContain('00:09:59');
+    expect(lead).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(host.querySelector('.competition-priority-countdown')?.textContent).toContain('00:09:58');
+    expect(lead).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.setSystemTime(now + 720_000); document.dispatchEvent(new Event('visibilitychange')); });
+    expect(host.querySelector('[data-status="registration_closed"]')).not.toBeNull();
+    expect(host.querySelector('.competition-priority-countdown')).toBeNull();
+  });
+
   it('shows registration controls only during registration', async () => {
     api.getOnlineCompetition.mockResolvedValueOnce({ competition: fixture('open') })
       .mockResolvedValueOnce({ competition: fixture('upcoming', { registrationOpensAt: new Date(Date.now() + 3600000).toISOString() }) });
@@ -1209,11 +1235,11 @@ describe('online competition views', () => {
       const [mode, format] = host.querySelectorAll('select');
       select(mode, 'self_service');
       select(format, 'advancement');
-      select(host.querySelector('.competition-project-table tbody select')!, 'smart');
+      select(host.querySelector('.competition-project-editor select')!, 'smart');
     });
-    const project = host.querySelector<HTMLButtonElement>('.competition-project-table tbody button[aria-haspopup="menu"]')!;
+    const project = host.querySelector<HTMLButtonElement>('.competition-project-editor button[aria-haspopup="menu"]')!;
     await act(async () => project.click());
-    expect([...host.querySelectorAll('.competition-project-table .pp-item-label')].map(item => item.textContent)).toEqual(['三阶']);
+    expect([...host.querySelectorAll('.competition-project-editors .pp-item-label')].map(item => item.textContent)).toEqual(['三阶']);
     await act(async () => project.click());
     await act(async () => button('下一步').click());
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('免费比赛填 0');
@@ -1334,12 +1360,12 @@ describe('online competition views', () => {
       projects: [], sessions: [],
     }) });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'draft' }))));
-    const project = host.querySelector<HTMLButtonElement>('.competition-project-table tbody button[aria-haspopup="menu"]')!;
+    const project = host.querySelector<HTMLButtonElement>('.competition-project-editor button[aria-haspopup="menu"]')!;
     expect(project.textContent).toContain('四阶');
     const [fee, capacity] = host.querySelectorAll<HTMLInputElement>('input[type="number"]');
     expect(fee.value).toBe('32.5');
     await act(async () => project.click());
-    const pyraminx = [...host.querySelectorAll<HTMLButtonElement>('.competition-project-table [role="menuitem"]')]
+    const pyraminx = [...host.querySelectorAll<HTMLButtonElement>('.competition-project-editors [role="menuitem"]')]
       .find(item => item.querySelector('.pp-item-label')?.textContent === '金字塔');
     await act(async () => {
       pyraminx!.click();
@@ -1589,6 +1615,7 @@ describe('online competition views', () => {
   });
 
   it('renders move count and TPS with the timer readout during a smart-cube solve', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const competition = fixture('live-metrics', { format: 'average' });
     const start = new Date(Date.now() - 15_000).toISOString();
     const solveAt = new Date(Date.now() - 11_700).toISOString();
@@ -1603,7 +1630,8 @@ describe('online competition views', () => {
     await act(async () => root.render(createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })));
 
     const metrics = () => host.querySelector('.timer-live-move-metrics');
-    await vi.waitFor(() => expect(metrics()).not.toBeNull());
+    await act(async () => { vi.advanceTimersByTime(32); });
+    expect(metrics()).not.toBeNull();
     expect([...metrics()!.children].map(node => node.textContent)).toEqual(['7 步', expect.stringMatching(/^\d+\.\d{2} TPS$/)]);
     expect(metrics()?.textContent).not.toContain('STM');
   });
@@ -2161,7 +2189,7 @@ describe('online competition views', () => {
     });
     await act(async () => root.render(createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })));
     const lobby = () => host.querySelector('.competition-arena-lobby');
-    expect(lobby()?.textContent).toContain('已就绪 1 / 2 人');
+    expect(lobby()?.textContent).toContain('已检录 1 / 2 人');
     expect(lobby()?.textContent).toContain('0:05');
     expect(lobby()?.textContent).not.toContain('Bob');
     expect(host.querySelector('.competition-arena-desktop-board [data-player="peer"]')?.textContent).toContain('Bob待检录');

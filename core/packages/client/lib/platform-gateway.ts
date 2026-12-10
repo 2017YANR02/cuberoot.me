@@ -33,6 +33,7 @@ export interface PlatformLoadOptions {
   days?: number;
   activitiesOnly?: boolean;
   includeCourseAccess?: boolean;
+  includeTrialHistory?: boolean;
   reviewPage?: number;
   moderationPage?: number;
   signal?: AbortSignal;
@@ -100,6 +101,7 @@ function queryString(options: PlatformLoadOptions): string {
   if (options.category) query.set('category', options.category);
   if (options.puzzle) query.set('puzzle', options.puzzle);
   if (options.trialOnly) query.set('trial', '1');
+  if (options.includeTrialHistory) query.set('trialHistory', '1');
   if (options.facets) query.set('facets', '1');
   if (options.pendingOnly) query.set('pending', '1');
   if (options.courseIds) query.set('courseIds', options.courseIds);
@@ -114,6 +116,7 @@ function readPath(resource: PlatformResource, options: PlatformLoadOptions): str
   const reviewsOnly = resource === 'courses' && id && options.reviewPage;
   const version = resource === 'courses' ? (reviewsOnly ? 6 : !id && (options.facets || options.trialOnly || options.puzzle) ? 8 : 7)
     : ['paths', 'events', 'news', 'products', 'search'].includes(resource) ? 3
+    : resource === 'account-progress' && options.includeTrialHistory ? 2
     : ['orders', 'admin-orders', 'admin-applications', 'account-courses', 'instructor-students', 'instructor-earnings'].includes(resource) ? 2 : null;
   const query = version ? rawQuery + (rawQuery ? '&' : '?') + 'v=' + version : rawQuery;
   switch (resource) {
@@ -242,6 +245,7 @@ function normalizeResource(value: unknown): PlatformResourceResult {
     nextCursor: stringValue(envelope.nextCursor) ?? stringValue(envelope.next_cursor),
     page: typeof envelope.page === 'number' ? envelope.page : undefined,
     pageSize: typeof envelope.pageSize === 'number' ? envelope.pageSize : undefined,
+    ...(typeof envelope.trialHistory === 'boolean' && { trialHistory: envelope.trialHistory }),
     catalogTopicPuzzles: topicPuzzles ? Object.fromEntries(Object.entries(topicPuzzles).map(([topic, puzzles]) =>
       [topic, Array.isArray(puzzles) ? puzzles.filter((puzzle): puzzle is string => typeof puzzle === 'string') : []])) : undefined,
     categories: Array.isArray(envelope.categories) ? envelope.categories.filter((item): item is string => typeof item === 'string') : undefined,

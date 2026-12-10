@@ -1,0 +1,328 @@
+.four-reduction-reading {
+  width: min(100%, 850px);
+  margin: auto;
+  padding: clamp(12px, 3cqw, 28px);
+}
+
+.four-reduction-intro {
+  max-width: 40rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.four-reduction-reading h2 {
+  margin: 0 0 .5rem;
+  font-size: clamp(1.3rem, 4.5cqw, 2.1rem);
+  line-height: 1.2;
+}
+
+.four-reduction-reading p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: clamp(1rem, 2.8cqw, 1.15rem);
+  line-height: 1.5;
+}
+
+.four-reduction-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 2cqw, 16px);
+  margin: clamp(12px, 5cqh, 26px) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.four-reduction-overview-grid .four-reduction-button {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: clamp(9px, 2cqw, 16px);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.four-reduction-overview-grid .four-reduction-button:hover { border-color: var(--accent); }
+.four-reduction-overview-cube { width: min(100%, 154px, 31cqh); }
+.four-reduction-overview-cube .puzzle-art { width: 100% !important; height: auto !important; }
+.four-reduction-overview-cube svg { display: block; width: 100%; height: auto; }
+.four-reduction-chapter-overview { text-align: center; }
+.four-reduction-chapter-overview p { max-width: 36rem; margin-inline: auto; text-wrap: balance; }
+.four-reduction-chapter-states {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  gap: clamp(8px, 3cqw, 24px);
+  max-width: 30rem;
+  margin: clamp(6px, 3cqh, 18px) auto;
+}
+.four-reduction-chapter-states .four-reduction-overview-cube { width: min(100%, 200px, 48cqh); }
+.four-reduction-overview-copy { display: grid; align-self: start; justify-self: stretch; gap: 3px; }
+.four-reduction-overview-copy strong { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.four-reduction-overview-copy strong svg { flex: none; color: var(--accent); }
+.four-reduction-overview-copy > span { color: var(--muted-foreground); font-size: .9rem; line-height: 1.4; }
+
+.four-reduction-overview-actions {
+  display: flex;
+  justify-content: center;
+  margin-block-start: 16px;
+}
+.four-reduction-overview-actions > .four-reduction-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.course-caption.four-reduction-caption { justify-content: flex-start; }
+.four-reduction-phases { margin-block: auto; }
+
+.four-reduction-playback-callout { transition: opacity var(--playback-callout-fade) ease; }
+.four-reduction-playback-callout[data-exiting] { opacity: 0; }
+
+@starting-style {
+  .four-reduction-playback-callout { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .four-reduction-playback-callout { transition: none; }
+}
+
+.four-reduction-stage-title {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  translate: -50% -50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 3cqi, 17px);
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 16px);
+  min-block-size: 48px;
+  padding: 8px clamp(12px, 5cqi, 25px);
+  border: 1px solid color-mix(in srgb, var(--foreground) 48%, var(--popover));
+  border-radius: 999px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: clamp(0.9375rem, 4cqi, 1.25rem);
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.four-reduction-stage-title strong {
+  color: color-mix(in srgb, var(--stage-title-color) 53%, var(--foreground));
+  font-weight: 700;
+}
+
+.four-reduction-stage-swatches {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+
+.four-reduction-stage-swatches > span {
+  box-sizing: border-box;
+  inline-size: clamp(11px, 2.6cqi, 15px);
+  aspect-ratio: 1;
+  border: 1px solid var(--border-strong);
+}
+
+@container course-stage (min-width: 440px) and (max-height: 235px) {
+  .four-reduction-stage-title {
+    min-block-size: 36px;
+    gap: 8px;
+    padding: 5px 9px;
+    font-size: 0.8125rem;
+  }
+
+  .four-reduction-stage-swatches > span { inline-size: 10px; }
+}
+.four-reduction-steps {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.four-reduction-steps > li {
+  padding: 7px 10px;
+  border-inline-start: 2px solid var(--border-default);
+}
+.four-reduction-steps > li[aria-current='step'] {
+  border-inline-start-color: var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--accent-soft);
+}
+.four-reduction-narration-stages { margin-block-start: 0; }
+.four-reduction-narration-stages > li { position: relative; }
+.four-reduction-narration-stages .four-reduction-stage-heading {
+  margin: 0;
+  font-weight: 650;
+}
+.four-reduction-narration-stages .four-reduction-phase-jump {
+  min-height: 0;
+  font-size: inherit;
+}
+.four-reduction-narration-stages .four-reduction-phase-jump::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.four-reduction-narration-stages .four-reduction-moves { position: relative; }
+.four-reduction-narration-stages > li > p { margin-block: 4px 0; }
+
+@container course-stage (max-height: 235px) {
+  .four-reduction-steps.four-reduction-narration-stages { gap: 3px; margin-block-start: 0; }
+  .four-reduction-steps.four-reduction-narration-stages > li { padding-block: 3px; }
+  .four-reduction-narration-stages > li:not([aria-current], [data-stage-summary]) > :not(.four-reduction-stage-heading) { display: none; }
+}
+
+.four-reduction-phase-jump,
+.four-reduction-moves .four-reduction-button {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.four-reduction-phase-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0;
+  text-align: start;
+  font-weight: 650;
+  font-size: clamp(1.125rem, 3.4cqw, 1.5rem);
+}
+.four-reduction-phase-jump:disabled,
+.four-reduction-moves .four-reduction-button:disabled { cursor: default; }
+.four-reduction-phase-jump:not(:disabled):hover { color: var(--accent); }
+.four-reduction-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block: 3px 6px;
+  font-size: clamp(1.125rem, 2.8cqw, 1.5rem);
+}
+.four-reduction-moves .four-reduction-button {
+  min-width: 30px;
+  min-height: 34px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--muted);
+}
+.four-reduction-moves .four-reduction-button:not(:disabled):hover,
+.four-reduction-moves .four-reduction-button[data-active] { color: var(--accent-foreground); background: var(--accent); }
+.four-reduction-move-group { display: inline-flex; align-items: center; gap: 2px; }
+.four-reduction-steps > li > p,
+.four-reduction-phases p.four-reduction-note { color: var(--muted-foreground); }
+.four-reduction-phases p.four-reduction-note { margin-block: 10px 5px; }
+
+.four-reduction-observation-stage { overflow: auto; }
+
+.four-reduction-observation {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: clamp(10px, 3cqh, 24px);
+  min-block-size: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.four-reduction-observation > .puzzle-art {
+  display: block;
+  inline-size: min(100%, 27.5rem, 68cqh) !important;
+  block-size: auto !important;
+  flex: none;
+}
+
+.four-reduction-observation svg { display: block; inline-size: 100%; block-size: auto; }
+.four-reduction-observation > figcaption { text-wrap: balance; }
+
+@container course-stage (min-width: 440px) and (max-height: 400px) {
+  .four-reduction-observation { flex-direction: row; gap: clamp(12px, 4cqw, 32px); }
+  .four-reduction-observation > .puzzle-art { inline-size: min(46%, 20rem, 87cqh) !important; }
+  .four-reduction-observation > figcaption { inline-size: min(18rem, 46%); margin-inline: 0; }
+}
+@container course-reading (max-width: 520px) {
+  .four-reduction-overview-grid { grid-template-columns: minmax(0, 1fr); }
+  .four-reduction-overview-grid .four-reduction-button { grid-template: auto / min(24%, 86px) minmax(0, 1fr); }
+  .four-reduction-overview-cube { width: 100%; }
+  .four-reduction-overview-copy { align-self: center; }
+}
+
+@container course-reading (max-width: 520px) and (max-height: 460px) {
+  .four-reduction-reading { padding: 8px; }
+  .four-reduction-overview-grid { gap: 6px; margin-block: 8px; }
+  .four-reduction-overview-grid .four-reduction-button { padding: 6px; grid-template-columns: min(22%, 54px) minmax(0, 1fr); }
+  .four-reduction-overview-actions { margin-block-start: 8px; }
+}
+
+@container course-reading (max-height: 345px) and (min-width: 440px) {
+  .four-reduction-reading { padding: 4px 8px; }
+  .four-reduction-reading h2 { margin-block-end: 4px; font-size: 1.2rem; }
+  .four-reduction-reading p { line-height: 1.3; }
+  .four-reduction-overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-block: 6px; }
+  .four-reduction-overview-grid .four-reduction-button { grid-template: auto 1fr / minmax(0, 1fr); padding: 5px; gap: 3px; }
+  .four-reduction-overview-cube { width: min(100%, 44px); }
+  .four-reduction-overview-copy { align-self: start; }
+  .four-reduction-overview-copy > span { line-height: 1.25; }
+  .four-reduction-overview-actions { margin-block-start: 6px; }
+}
+
+@container course-reading (max-height: 235px) and (min-width: 440px) {
+  .four-reduction-overview { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding-block: 2px; }
+  .four-reduction-intro { margin-inline: 0; text-align: start; }
+  .four-reduction-overview-grid { grid-column: 1 / -1; margin-block: 4px; }
+  .four-reduction-overview-actions { grid-area: 1 / 2; margin: 0; }
+}
+
+@container course-stage (max-height: 465px) {
+  .four-reduction-steps { margin-block-start: 6px; }
+  .four-reduction-steps > li { padding: 4px 5px; }
+  .four-reduction-moves { margin-block: 1px 2px; }
+}
+
+@container course-stage (min-width: 440px) and (max-height: 235px) {
+  .course-grid:has(> .four-reduction-caption) {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+
+@container course-stage (max-width: 439px) and (max-height: 465px) {
+  .course-grid:has(> .four-reduction-caption) .course-cube {
+    width: min(100%, 62cqh, max(84px, calc(100cqh - 15rem)));
+  }
+}
+
+@media (pointer: coarse) {
+  .four-reduction-moves .four-reduction-button { min-width: 44px; min-height: 44px; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .chat-bubble.four-reduction-playback-callout { padding-block: .25em; }
+}
+
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  body:has(.tutorial-course:is([data-course-puzzle='4x4'], [data-course-puzzle='fto'])) :is(.clawd-deskpet, .deskpet-compact) {
+    display: none;
+  }
+}

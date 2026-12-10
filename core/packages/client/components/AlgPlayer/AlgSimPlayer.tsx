@@ -38,6 +38,7 @@ import SimClockBoard from '@/components/sim-embed/SimClockBoard';
 import type { AlgPlayerControlMode, AlgPlayerHandle, AlgPlayerInteractionMode } from './AlgPlayer';
 import { pickStickering } from './stickering';
 import {
+  insertPreviewSetupCuts,
   resolvePlayerSetup,
   resolvePreviewSyncStep,
   resolvePreviewStepTransition,
@@ -45,6 +46,7 @@ import {
   resolveSimMoveDurationScale,
   resolveSimPreviewMoves,
   type AlgPlayerPuzzle,
+  type PreviewSetupCut,
 } from './player-setup';
 import AlgPlaybackControls from './AlgPlaybackControls';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
@@ -55,8 +57,8 @@ import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex'
 import { FM_IGNORED, FM_REGULAR, FM_OUTLINE } from '@cuberoot/puzzle-render-core/support/sticker-mask';
 import { FACE, SIZE } from '@cuberoot/puzzle-render-core/engine/define';
 import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Shape, ShapeGeometry, Vector3 } from 'three';
-import { createStickerHintFade } from './sticker-hint-fade';
-import { transitionCubeletCase } from './cubelet-case-transition';
+import { createStickerHintFade, dimStickerColors } from './sticker-hint-fade';
+import { fadeStickerGrayAmount, transitionCubeletCase } from './cubelet-case-transition';
 import { attachCornerSlotHint } from './corner-slot-hint';
 
 const LOOP_PAUSE_MS = 900;
@@ -122,6 +124,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   moveHintStyle?: 'orbit';
   stickerColorOverrides?: Readonly<Record<string, string>>;
   setup?: string;
+  setupCuts?: readonly PreviewSetupCut[];
+  setupCutFadeMs?: number;
+  setupCutFadeStickers?: ReadonlySet<string>;
+  fadeInStickeringSteps?: readonly number[];
   livePosition?: SimLogState;
   liveOrientation?: { current: Quat | null };
   orientation?: string;
@@ -149,6 +155,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   orbitSnapLocked?: boolean;
   pauseAfterSteps?: readonly number[];
   pauseAtStart?: boolean;
+  pauseAtPlaybackStartSteps?: readonly number[];
   sectionPauseMs?: number | ((step: number) => number);
   onSectionPauseChange?: (step: number | null) => void;
   onStepChange?: (step: number) => void;
@@ -165,7 +172,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   fillPane?: boolean;
 }>(function AlgSimPlayer({
   alg, puzzle, puzzleOrder, set, additionalStickering, hiddenStickers, outlinedStickers, highlightedStickers, frontFaceArrow, moveHint, moveHintRecovery = false, stickerColorOverrides, setup, orientation = '', sceneRot, startSolved = false, autoPlay = false, playRequest = 0, loop = false, resetAfterPlayback = false, controlMode = 'full', stepMarkers, hideResetView = false, interactionMode = 'view', lockView = false, wholeCubeDrag, onUserMove, onCubeletTap, orbitSnapDegrees, orbitSnapLocked, pauseAfterSteps, sectionPauseMs, onSectionPauseChange, onStepChange, onReady, stickeringAtStep, highlightDaisyAlignment = false, showHands = false, moveDurationMs, size = 260, fillPane = false,
-  stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, lockUserTurns, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation, pauseAtStart = false,
+  stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, lockUserTurns, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation, pauseAtStart = false, pauseAtPlaybackStartSteps, setupCuts, setupCutFadeMs, setupCutFadeStickers, fadeInStickeringSteps,
 }, ref) {
   const t = useT();
   const [handsUnavailable, setHandsUnavailable] = useState(false);
@@ -183,10 +190,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
    *
    * 播的是**完整公式**(含收尾 AUF),动画才停在还原态 —— 别把 `displayAlg` 的结果传进来。
    */
-  const moves = useMemo(
-    () => resolveSimPreviewMoves(puzzle, alg),
-    [puzzle, alg],
-  );
+  const { moves, scenes } = useMemo(() => {
+    const moves = resolveSimPreviewMoves(puzzle, alg);
+    return setupCuts?.length ? insertPreviewSetupCuts(moves, setupCuts) : { moves, scenes: [] };
+  }, [puzzle, alg, setupCuts]);
   const previewTiming = resolvePreviewTiming(
     moveDurationMs,
     resolveSimMoveDurationScale(puzzle, moves[0] ?? ''),
@@ -200,8 +207,8 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   }, [puzzle, alg, setup, startSolved]);
   /** 同一个 setup 下切换 R / R' 也必须视为一条全新的播放序列。 */
   const sequenceKey = useMemo(
-    () => JSON.stringify([puzzle, puzzleKind, setupAlg, moves]),
-    [puzzle, puzzleKind, setupAlg, moves],
+    () => JSON.stringify([puzzle, puzzleKind, setupAlg, moves, scenes]),
+    [puzzle, puzzleKind, setupAlg, moves, scenes],
   );
 
   const timedSectionPauses = typeof sectionPauseMs === 'function'
@@ -213,6 +220,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   const baseStickerColors = useRef(stickerColorOverrides);
   baseStickerColors.current = stickerColorOverrides;
   const caseFadeColors = useRef<Readonly<Record<string, string>> | undefined>(undefined);
+  const sceneGrayAmount = useRef(0);
   const animationPaused = useRef(false);
   const playbackStartStep = useRef(0);
   const onStepChangeRef = useRef(onStepChange);
@@ -249,10 +257,11 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       return next;
     });
   }, [moves.length]);
-  const seekPlayer = useMemo(
-    () => createStepSeekPlayer(moves.length, next => { setPlaying(false); jumpToStep(next); }),
-    [moves.length, jumpToStep],
-  );
+  const seekStep = useCallback((step: number) => {
+    setPlaying(false);
+    jumpToStep(step);
+  }, [jumpToStep]);
+  const seekPlayer = useMemo(() => createStepSeekPlayer(moves.length, seekStep), [moves.length, seekStep]);
   const viewListeners = useRef(new Set<() => void>());
   const handsRef = useRef<HandsRig | null>(null);
   const handsVisibleRef = useRef(handsVisible);
@@ -274,6 +283,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   }, [loadedHands]);
   useImperativeHandle(ref, () => ({
     getPlayer: () => seekPlayer,
+    seekStep,
     setAnimationPaused: (paused: boolean) => {
       animationPaused.current = paused;
       const mount = mountRef.current;
@@ -304,6 +314,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       rotation.set(x, y, z);
       scene.updateMatrix();
       mount.invalidate();
+    },
+    getSceneRotation: () => {
+      const rotation = mountRef.current?.world.scene.rotation;
+      if (rotation) return { x: rotation.x, y: rotation.y, z: rotation.z };
     },
     getStickerAnchor: (stickers) => {
       const mount = mountRef.current;
@@ -410,7 +424,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       mount.invalidate();
       return true;
     },
-  }), [seekPlayer, ready, interactionMode, controlMode, puzzle, puzzleKind, moves.length, handsEnabled, handsUnavailable, reportUserMove]);
+  }), [seekPlayer, seekStep, ready, interactionMode, controlMode, puzzle, puzzleKind, moves.length, handsEnabled, handsUnavailable, reportUserMove]);
   const mountRef = useRef<SimMount | null>(null);
   useEffect(() => {
     const mount = mountRef.current;
@@ -453,7 +467,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   const orientationRef = useRef(orientation);
   orientationRef.current = orientation;
   /** 上一帧同步到引擎的状态 —— 用来判断「是不是刚好往前一步」。 */
-  const lastRef = useRef<{ sequenceKey: string; setupAlg: string; step: number } | null>(null);
+  const lastRef = useRef<{ sequenceKey: string; setupAlg: string; sceneStart: number; step: number } | null>(null);
   const lastLivePosition = useRef<SimLogState | null>(null);
   const liveOrientationRef = useRef(liveOrientation);
   liveOrientationRef.current = liveOrientation;
@@ -670,6 +684,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       mountRef.current = null;
       resetViewRef.current = null;
       lastRef.current = null;
+      sceneGrayAmount.current = 0;
       lastLivePosition.current = null;
       instantStepRef.current = null;
     };
@@ -835,37 +850,89 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     const twister = m.world.cube.twister as PreviewTwister;
     const last = lastRef.current;
     const requestedMove = requestedMoveRef.current;
-    if (requestedMove !== null) {
-      requestedMoveRef.current = null;
+    requestedMoveRef.current = null;
+    const targetStep = requestedMove === null
+      ? resolvePreviewSyncStep(last?.sequenceKey ?? null, sequenceKey, step)
+      : requestedMove + 1;
+    const scene = scenes.findLast(({ start }) => start <= targetStep);
+    const sceneSetup = scene?.setup ?? setupAlg;
+    const sceneStart = scene?.start ?? 0;
+    const applySetup = (position: number) => {
+      const prefix = moves.slice(sceneStart, position);
+      twister.setup([sceneSetup, ...prefix].join(' '));
+      restoreGripsRef.current?.(prefix);
+    };
+    const cube = typeof puzzleKind === 'number' ? m.world.cube as Cube : null;
+    const renderer = cube?.instancedRenderer;
+    const setStickerGray = (stickers: readonly string[], amount: number) => {
+      renderer?.setStickerColorOverrides(amount > 0
+        ? { ...baseStickerColors.current, ...dimStickerColors(stickers, orientationRef.current, amount) }
+        : baseStickerColors.current ?? null);
+      m.invalidate();
+    };
+    const crossedCut = last?.sceneStart !== sceneStart;
+    if (requestedMove === null && setupCutFadeMs && setupCutFadeMs > 0 && cube && renderer && stickeringAtStep
+      && last?.sequenceKey === sequenceKey
+      && (crossedCut || sceneGrayAmount.current > 0)
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const controller = new AbortController();
+      const fadeAtStep = (position: number, to: number) => {
+        const mask = stickeringAtStep(position);
+        const stickers = renderer.stickerSlots
+          .filter(slot => slot.visible && mask(slot.cubeletInitial, slot.face) === FM_REGULAR)
+          .map(slot => engineHomeSid(slot.cubeletInitial, slot.face, cube.order))
+          .filter(sticker => !setupCutFadeStickers || setupCutFadeStickers.has(sticker))
+          .filter((sticker): sticker is string => Boolean(sticker));
+        return fadeStickerGrayAmount(amount => {
+          sceneGrayAmount.current = amount;
+          setStickerGray(stickers, amount);
+        }, sceneGrayAmount.current, to, controller.signal, setupCutFadeMs);
+      };
+      const changeScene = async () => {
+        if (crossedCut && !await fadeAtStep(last.step, 1)) return;
+        renderer.setStickering(stickeringAtStep(targetStep));
+        applySetup(targetStep);
+        instantStepRef.current = null;
+        lastRef.current = { sequenceKey, setupAlg: sceneSetup, sceneStart, step: targetStep };
+        await fadeAtStep(targetStep, 0);
+      };
+      void changeScene();
+      // A new seek continues from the visible gray level and replaces the pending setup.
+      return () => controller.abort();
+    }
+    if (sceneGrayAmount.current > 0) {
+      sceneGrayAmount.current = 0;
+      renderer?.setStickerColorOverrides(baseStickerColors.current ?? null);
+    }
+    if (requestedMove !== null && moves[requestedMove]) {
       // Sequential requests already have the correct starting state. Re-running
       // setup here also finishes the engine's shared tweens, snapping other
       // simultaneously playing cubes to the end of their current turns.
-      if (last?.sequenceKey !== sequenceKey || last.setupAlg !== setupAlg || last.step !== requestedMove) {
-        twister.setup([setupAlg, ...moves.slice(0, requestedMove)].join(' '));
-        restoreGripsRef.current?.(moves.slice(0, requestedMove));
+      if (last?.sequenceKey !== sequenceKey || last.sceneStart !== sceneStart || last.step !== requestedMove) {
+        applySetup(requestedMove);
       }
       if (typeof puzzleKind === 'number' && stickeringAtStep) {
         (m.world.cube as Cube).instancedRenderer.setStickering(stickeringAtStep(requestedMove + 1));
       }
       twister.push(moves[requestedMove]);
-      lastRef.current = { sequenceKey, setupAlg, step: requestedMove + 1 };
+      lastRef.current = { sequenceKey, setupAlg: sceneSetup, sceneStart, step: targetStep };
       m.invalidate();
       return;
     }
     // React 会在同一轮 effect 中先请求 step=0，再以旧 render 的 step 同步引擎。
     // 新序列必须在这里直接钉到第 0 步，否则 R → R' 会先瞬移到 R' 末态再复位，形成回弹。
-    const syncStep = resolvePreviewSyncStep(last?.sequenceKey ?? null, sequenceKey, step);
+    const syncStep = targetStep;
     const sequenceChanged = syncStep !== step;
-    const instantSeek = sequenceChanged || instantStepRef.current === syncStep;
+    const instantSeek = sequenceChanged || instantStepRef.current === syncStep || last?.sceneStart !== sceneStart;
     if (typeof puzzleKind === 'number' && stickeringAtStep) {
       (m.world.cube as Cube).instancedRenderer.setStickering(stickeringAtStep(syncStep));
     }
     instantStepRef.current = null;
-    lastRef.current = { sequenceKey, setupAlg, step: syncStep };
+    lastRef.current = { sequenceKey, setupAlg: sceneSetup, sceneStart, step: syncStep };
 
     const transition = resolvePreviewStepTransition(
       last,
-      setupAlg,
+      sceneSetup,
       syncStep,
       instantSeek,
       typeof puzzleKind === 'number',
@@ -876,11 +943,36 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     } else if (transition === 'backward') {
       twister.push(invertMoveString(moves[syncStep]));
     } else {
-      twister.setup([setupAlg, ...moves.slice(0, syncStep)].join(' '));
-      restoreGripsRef.current?.(moves.slice(0, syncStep));
+      applySetup(syncStep);
     }
     m.invalidate();
-  }, [sequenceKey, setupAlg, livePosition, moves, puzzle, puzzleKind, step, ready, moveRequest, stickeringAtStep]);
+    if (!cube || !renderer || !stickeringAtStep || syncStep < 1 || last?.step === syncStep
+      || !fadeInStickeringSteps?.includes(syncStep) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const priorMask = stickeringAtStep(syncStep - 1);
+    const currentMask = stickeringAtStep(syncStep);
+    const revealedStickers = renderer.stickerSlots
+      .filter(({ visible, cubeletInitial, face }) => visible
+        && currentMask(cubeletInitial, face) === FM_REGULAR && priorMask(cubeletInitial, face) !== FM_REGULAR)
+      .map(({ cubeletInitial, face }) => engineHomeSid(cubeletInitial, face, cube.order))
+      .filter((sticker): sticker is string => Boolean(sticker));
+    if (!revealedStickers.length) return;
+    const controller = new AbortController();
+    const setAmount = (amount: number) => setStickerGray(revealedStickers, amount);
+    setAmount(1);
+    const revealWhenSettled = () => {
+      if (cube.twister.backlog) {
+        frame = requestAnimationFrame(revealWhenSettled);
+        return;
+      }
+      void fadeStickerGrayAmount(setAmount, 1, 0, controller.signal, setupCutFadeMs);
+    };
+    let frame = requestAnimationFrame(revealWhenSettled);
+    return () => {
+      cancelAnimationFrame(frame);
+      controller.abort();
+      if (mountRef.current === m) setAmount(0);
+    };
+  }, [sequenceKey, setupAlg, livePosition, moves, scenes, puzzle, puzzleKind, step, ready, moveRequest, stickeringAtStep, setupCutFadeMs, setupCutFadeStickers, fadeInStickeringSteps]);
 
   const togglePlayback = useCallback(() => {
     if (playing) {
@@ -903,8 +995,9 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   useEffect(() => {
     if (!playing) return;
     const atLastFrame = step >= moves.length;
+    const pauseAtPlaybackStart = (pauseAtStart && step === 0) || pauseAtPlaybackStartSteps?.includes(step);
     const atSectionBoundary = (!atLastFrame || onSectionPauseChange)
-      && (step !== playbackStartStep.current || (pauseAtStart && step === 0)) && pauseAfterSteps?.includes(step);
+      && (step !== playbackStartStep.current || pauseAtPlaybackStart) && pauseAfterSteps?.includes(step);
     if (atLastFrame && !loop && !atSectionBoundary) {
       if (!resetAfterPlayback) { setPlaying(false); return; }
       const afterFinalTurn = () => {
@@ -923,7 +1016,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     }
     const delay = atLastFrame && !atSectionBoundary
       ? LOOP_PAUSE_MS + (hasCustomTiming ? previewTiming.stepMs : 0)
-      : step === 0
+      : step === 0 || (atSectionBoundary && step === playbackStartStep.current)
         ? Math.min(previewTiming.stepMs, 260)
         : previewTiming.stepMs;
     const advance = () => {
@@ -936,6 +1029,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     // Start the observation pause only after the turn has actually settled.
     // Clearing this same timer also makes pause, seek and sequence changes immediate.
     const afterTurn = () => {
+      if (sceneGrayAmount.current > 0) {
+        id = setTimeout(afterTurn, 16);
+        return;
+      }
       if (atSectionBoundary) {
         const world = mountRef.current?.world;
         const cube = world?.cube;
@@ -974,7 +1071,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       clearTimeout(id);
       if (observing) onSectionPauseChange?.(null);
     };
-  }, [playing, loop, resetAfterPlayback, sequenceKey, step, moves.length, hasCustomTiming, previewTiming.stepMs, replayRequest, jumpToStep, stepForward, highlightDaisyAlignment, pauseAfterSteps, pauseAtStart, sectionPauseMs, onSectionPauseChange]);
+  }, [playing, loop, resetAfterPlayback, sequenceKey, step, moves.length, hasCustomTiming, previewTiming.stepMs, replayRequest, jumpToStep, stepForward, highlightDaisyAlignment, pauseAfterSteps, pauseAtStart, pauseAtPlaybackStartSteps, sectionPauseMs, onSectionPauseChange]);
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`}

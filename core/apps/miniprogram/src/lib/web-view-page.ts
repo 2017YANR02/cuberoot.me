@@ -1,5 +1,6 @@
 import { SITE_ORIGIN } from './runtime-config';
 import { readNativePreferences, withNativePreferences } from './preferences';
+import { readNativeTimerInspection } from './timer-store';
 import {
   ApiError,
   clearStoredSession,
@@ -380,6 +381,9 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
   // Account replacement and explicit sign-out still use the account transition.
   const tab = nativeTabs.get(context);
   const pathname = route.path.split(/[?#]/)[0];
+  const timerInspectionSec = !isDouyinMiniProgram() && (tab === 'tools' || /^\/(?:zh\/|en\/)?platform\/?$/.test(pathname))
+    ? readNativeTimerInspection(key => miniProgramApi().getStorageSync(key)) : undefined;
+  const withWebPreferences = (url: string) => withNativePreferences(url, tab, timerInspectionSec);
   const publicTab = !isDouyinMiniProgram() && !sessionRequiredPages.has(context) && (
     (tab === 'tools' && /^\/(?:zh\/?|en\/?)?$/.test(pathname)) ||
     (tab === 'timer' && /^\/(?:zh\/|en\/)?timer\/?$/.test(pathname))
@@ -387,7 +391,7 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
   const previousToken = sessionsAtOpen.get(context);
   if (publicTab && stored.status === 'unavailable') {
     pendingTabHandoffs.add(context);
-    context.setData({ src: withNativePreferences(route.url, tab) });
+    context.setData({ src: withWebPreferences(route.url) });
     return true;
   }
   if (route.sessionHandoff && stored.status === 'unavailable') {
@@ -401,18 +405,18 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
   const signedOut = !session && Boolean(sessionsAtOpen.get(context));
   sessionsAtOpen.set(context, session?.token ?? null);
   const publicSrc = publicTab && session && (!previousToken || previousToken === session.token)
-    ? withNativePreferences(route.url, tab) : '';
+    ? withWebPreferences(route.url) : '';
   const logoutUrl = `${SITE_ORIGIN}/auth/miniprogram#action=logout&next=${encodeURIComponent(route.path)}`;
   if (publicSrc) {
     context.setData({ src: publicSrc });
   } else if (preferencesOnly && session && loadedTabSessions.get(context) === session.token) {
-    context.setData({ src: withNativePreferences(route.url, tab) });
+    context.setData({ src: withWebPreferences(route.url) });
     return true;
   }
   loadedTabSessions.delete(context);
   if (!session || !route.sessionHandoff) {
     if (!route.sessionHandoff || !requireMiniProgramSession(context)) {
-      context.setData({ src: withNativePreferences(signedOut ? logoutUrl : route.url, tab) });
+      context.setData({ src: withWebPreferences(signedOut ? logoutUrl : route.url) });
     }
     return true;
   }
@@ -430,7 +434,7 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
       // Keep the mounted public document and its preference nonce; replace only its fragment.
       context.setData({ src: publicSrc
         ? publicSrc + (publicSrc.includes('#') ? '&' : '#') + 'ticket=' + ticket
-        : withNativePreferences(createWebSessionHandoffUrl(route.path, ticket), tab) });
+        : withWebPreferences(createWebSessionHandoffUrl(route.path, ticket)) });
     }
   } catch (error) {
     if (!isCurrentAttempt(context, attempt)) return true;
@@ -440,7 +444,7 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
     }
     if (current.status === 'available' && error instanceof ApiError && error.status === 401 && clearStoredSession()) {
       sessionsAtOpen.set(context, null);
-      if (!requireMiniProgramSession(context)) context.setData({ src: withNativePreferences(logoutUrl, tab) });
+      if (!requireMiniProgramSession(context)) context.setData({ src: withWebPreferences(logoutUrl) });
     } else if (publicSrc) {
       pendingTabHandoffs.add(context);
     } else if (current.status !== 'unavailable' || !requireMiniProgramSession(context, true)) {

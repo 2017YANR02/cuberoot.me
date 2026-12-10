@@ -4,7 +4,7 @@
   padding: 24px;
   color: var(--foreground);
 }
-.draw-page:fullscreen {
+.draw-page:is(:fullscreen, :-webkit-full-screen) {
   overflow: auto;
   background: var(--background);
   max-width: none;

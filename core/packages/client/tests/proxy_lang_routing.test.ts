@@ -181,9 +181,15 @@ describe('proxy: 裸路径 → 英文', () => {
 });
 
 describe('proxy: 其它分支不受影响', () => {
-  it('music assets bypass language redirects even with a Chinese cookie', async () => {
-    for (const asset of ['tracks/a.mp3', 'lyrics/a.lrc', 'manifest.v1.json']) {
-      const res = await request(`http://127.0.0.1:3000/music/library/${asset}`, { cookie: 'lang=zh' });
+  it('music and sim hand assets bypass language redirects even with a Chinese cookie', async () => {
+    for (const pathname of [
+      '/music/library/tracks/a.mp3',
+      '/music/library/lyrics/a.lrc',
+      '/music/library/manifest.v1.json',
+      '/sim/hands/mano/right.mano.json',
+      '/sim/hands/smplx/onepiece.smplx.json',
+    ]) {
+      const res = await request(`http://127.0.0.1:3000${pathname}`, { cookie: 'lang=zh' });
       expect(res.headers.get('x-middleware-next')).toBe('1');
       expect(res.headers.get('location')).toBeNull();
       expect(res.headers.get('x-middleware-rewrite')).toBeNull();

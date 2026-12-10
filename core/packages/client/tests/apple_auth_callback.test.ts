@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  loginSocial: vi.fn(), linkSocial: vi.fn(), applySession: vi.fn(), markWcaLinkPrompt: vi.fn(),
+  loginSocial: vi.fn(), linkSocial: vi.fn(), applySession: vi.fn(), markPostLoginRedirect: vi.fn(), markWcaLinkPrompt: vi.fn(),
   getSessionToken: vi.fn(), replace: vi.fn(),
 }));
 vi.mock('@/lib/account-api', () => ({ ...mocks, REDIRECT_AUTH_PROVIDERS: ['apple', 'wechat', 'qq', 'alipay'] }));

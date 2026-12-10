@@ -1,13 +1,14 @@
 import {
-  TEACHER_CARD_ICON_KEYS, TEACHER_CARD_TONES, TEACHER_CARD_VARIANTS, TEACHER_EMBED_PHOTO_LIMIT, TEACHER_IDENTITY_PHOTO_SLOTS,
-  TEACHER_IDENTITY_PRESETS, TEACHER_IDENTITY_VARIANTS, TEACHER_PAGE_STYLES, TEACHER_PROFILE_BLOCK_LIMIT, TEACHER_PROFILE_BUILTINS,
+  TEACHER_CARD_ICON_KEYS, TEACHER_CARD_TONES, TEACHER_CARD_VARIANTS, TEACHER_EMBED_PHOTO_LIMIT, TEACHER_IDENTITY_ACTIVE_PHOTO_SLOTS,
+  TEACHER_IDENTITY_PRESETS, TEACHER_IDENTITY_VARIANTS, TEACHER_PAGE_STYLES, TEACHER_PROFILE_BLOCK_LIMIT, TEACHER_PROFILE_BUILTINS, TEACHER_PROFILE_CANVAS_BUILTINS,
   TEACHER_PROFILE_CONTACT_KEYS, TEACHER_PROFILE_TEMPLATES, TEACHER_PROFILE_URL_CONTACT_KEYS, TEACHER_SURFACE_TONES,
+  TEACHER_CARD_ILLUSTRATIONS, TEACHER_MEDIA_POSITIONS, TEACHER_VERTICAL_ALIGNS, TEACHER_IDENTITY_PHOTO_POSITIONS, isTeacherMediaRatio,
   defaultTeacherProfileLayout, isTeacherProfileCustomBlock, isTeacherProfileLink, normalizeTeacherProfileLayout,
-  teacherCardImageIds, teacherIdentityCard, teacherIdentityImageIds, teacherProfileBlockId, teacherWidgetSource, withTeacherIdentity,
-  type IdentityPhotoSlot, type TeacherIdentityCard, type TeacherProfileBlock,
+  teacherCardImageIds, teacherIdentityCard, teacherIdentityImageIds, teacherProfileBlockId, teacherWidgetSource, withTeacherIdentity, withoutDuplicateTeacherAbout,
+  type ActiveIdentityPhotoSlot, type IdentityPhotoSlot, type TeacherPhotoMeta, type TeacherIdentityCard, type TeacherProfileBlock,
   type TeacherProfileCustomBlock, type TeacherProfileLayout,
 } from './platform';
-import { applyGrid, identityLayoutSpec, identityPhotoAspect, identityPhotoReferenceSizes, profileGrid, recommendedSizes, tilePhotoDimensions, tileSize } from './teacher-profile-grid';
+import { applyGrid, identityLayoutSpec, identityPhotoAspect, identityPhotoSlotAspects, isIdentityAvatarSlot, profileGrid, recommendedSizes, tilePhotoDimensions, tileSize } from './teacher-profile-grid';
 
 export const TEACHER_PROFILE_PORTABLE_SCHEMA = 'cuberoot.teacher-profile/v1';
 export type PortableContactKey = typeof TEACHER_PROFILE_CONTACT_KEYS[number];
@@ -30,7 +31,7 @@ export interface PortableProfileInfo {
 type PhotoHints = { photoHintZh?: string; photoHintEn?: string };
 export type PortableProfileBlock = (
   Omit<TeacherIdentityCard, 'avatarId' | 'photoIds' | 'stylePhotos' | 'showcaseExtras'>
-  | Omit<TeacherProfileCustomBlock, 'imageId' | 'imageIds'>
+  | Omit<TeacherProfileCustomBlock, 'imageId' | 'imageIds' | 'coverImageId'>
   | Exclude<TeacherProfileBlock, TeacherIdentityCard | TeacherProfileCustomBlock>
 ) & PhotoHints;
 
@@ -68,9 +69,9 @@ const customLimits = {
   titleZh: 120, titleEn: 120, bodyZh: 1600, bodyEn: 1600, source: 2000, href: 2000,
   eyebrowZh: 80, eyebrowEn: 80, icon: 80, metric: 80, labelZh: 80, labelEn: 80,
 };
-const customKeys = ['id', ...Object.keys(customLimits), 'variant', 'align', 'divider', 'hideCaption'];
-const identityKeys = ['preset', 'variant', 'showIntro', 'showSpecialties'];
-const photoFields = ['imageId', 'imageIds', 'avatarId', 'photoIds', 'stylePhotos', 'showcaseExtras'] as const;
+const customKeys = ['id', ...Object.keys(customLimits), 'variant', 'align', 'divider', 'hideCaption', 'mediaPosition', 'mediaRatio', 'verticalAlign', 'illustration'];
+const identityKeys = ['preset', 'variant', 'showIntro', 'showSpecialties', 'photoPosition', 'align', 'verticalAlign', 'illustration'];
+const photoFields = ['imageId', 'imageIds', 'coverImageId', 'avatarId', 'photoIds', 'stylePhotos', 'showcaseExtras'] as const;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -186,6 +187,10 @@ function checkBlock(value: unknown, index: number, errors: string[]) {
     for (const [key, limit] of Object.entries(customLimits)) checkText(block, key, limit, path, errors);
     checkChoice(block.variant, TEACHER_CARD_VARIANTS, `${path}.variant`, errors);
     checkChoice(block.align, kind === 'section' ? ['start', 'center'] : ['start', 'center', 'end'], `${path}.align`, errors);
+    checkChoice(block.illustration, kind === 'card' ? TEACHER_CARD_ILLUSTRATIONS : [], `${path}.illustration`, errors);
+    checkChoice(block.mediaPosition, TEACHER_MEDIA_POSITIONS, `${path}.mediaPosition`, errors);
+    checkChoice(block.verticalAlign, TEACHER_VERTICAL_ALIGNS, `${path}.verticalAlign`, errors);
+    if (block.mediaRatio !== undefined && !isTeacherMediaRatio(block.mediaRatio)) errors.push(`${path}.mediaRatio: expected a number between 0.25 and 0.75`);
     if (block.icon !== '') checkChoice(block.icon, TEACHER_CARD_ICON_KEYS, `${path}.icon`, errors);
     if (typeof block.source === 'string' && block.source.trim() && (!teacherWidgetSource(block.source) || imageEndpoint(block.source))) {
       errors.push(`${path}.source: expected a portable public media source`);
@@ -195,6 +200,10 @@ function checkBlock(value: unknown, index: number, errors: string[]) {
     }
     for (const key of ['divider', 'hideCaption']) if (block[key] !== undefined && typeof block[key] !== 'boolean') errors.push(`${path}.${key}: expected true or false`);
   } else if (kind === 'identity') {
+    checkChoice(block.illustration, ['identity'], `${path}.illustration`, errors);
+    checkChoice(block.photoPosition, TEACHER_IDENTITY_PHOTO_POSITIONS, `${path}.photoPosition`, errors);
+    checkChoice(block.align, TEACHER_VERTICAL_ALIGNS, `${path}.align`, errors);
+    checkChoice(block.verticalAlign, TEACHER_VERTICAL_ALIGNS, `${path}.verticalAlign`, errors);
     checkChoice(block.variant, TEACHER_IDENTITY_VARIANTS, `${path}.variant`, errors);
     checkChoice(block.preset, Object.keys(TEACHER_IDENTITY_PRESETS), `${path}.preset`, errors);
     for (const key of ['showIntro', 'showSpecialties']) if (block[key] !== undefined && typeof block[key] !== 'boolean') errors.push(`${path}.${key}: expected true or false`);
@@ -262,7 +271,7 @@ export function parsePortableProfileInput(raw: unknown):
 }
 
 export function exportPortableProfile(entry: PortableProfileDraft): TeacherProfilePortableDocument {
-  const layout = normalizeTeacherProfileLayout(entry.profileLayout) ?? defaultTeacherProfileLayout();
+  const layout = withoutDuplicateTeacherAbout(normalizeTeacherProfileLayout(entry.profileLayout) ?? defaultTeacherProfileLayout());
   const profile = Object.fromEntries(profileKeys.flatMap(key => {
     const value = entry[key as keyof PortableProfileInfo];
     return value === undefined ? [] : [[key, value]];
@@ -291,23 +300,45 @@ export function reducePortablePhotoAspect([w, h]: readonly [number, number]): [n
   return [width / a, height / a];
 }
 
+// The old portrait and cover keys served multiple crops. Recover their photo
+// only when its saved dimensions identify the requested composition.
+const legacyIdentitySlots: Partial<Record<ActiveIdentityPhotoSlot, IdentityPhotoSlot>> = {
+  portraitShort: 'portrait', portraitTall: 'portrait', coverWide: 'cover', coverFeature: 'cover', coverSquare: 'cover',
+};
+
 export function teacherIdentitySlotImageId(block: TeacherIdentityCard | undefined, portraitId: number | undefined,
-  slot: IdentityPhotoSlot): number | undefined {
+  slot: ActiveIdentityPhotoSlot, photoMeta?: TeacherPhotoMeta): number | undefined {
   const slots = block?.stylePhotos ?? {};
-  if (Object.hasOwn(slots, slot)) return slots[slot] ?? undefined;
-  return block?.avatarId ?? Object.values(slots).find(id => id != null) ?? (block?.avatarId === null ? undefined : portraitId);
+  const [w, h] = identityPhotoSlotAspects[slot];
+  const match = (id?: number | null, requiresDimensions = false) => {
+    if (id == null) return;
+    const dimensions = photoMeta?.[id];
+    if (!dimensions) return requiresDimensions ? undefined : id;
+    return Math.abs(dimensions.w * h / (dimensions.h * w) - 1) <= .12 ? id : undefined;
+  };
+  if (Object.hasOwn(slots, slot)) return match(slots[slot]);
+  const legacySlot = legacyIdentitySlots[slot];
+  if (legacySlot) return match(slots[legacySlot], true);
+  if (!isIdentityAvatarSlot(slot)) return;
+  return match(block?.avatarId) ?? (block?.avatarId === null ? undefined : match(portraitId, true));
 }
 
-export function collectMissingPhotoSlots(draft: PortableProfileDraft): MissingProfilePhoto[] {
-  const layout = withTeacherIdentity(normalizeTeacherProfileLayout(draft.profileLayout) ?? defaultTeacherProfileLayout());
-  const identity = teacherIdentityCard(layout);
-  const legacy = identity?.avatarId === null ? undefined : identity?.avatarId ?? draft.images.find(image => image.kind === 'portrait')?.id;
+export function withoutTeacherIdentityPhoto(block: TeacherIdentityCard, slot: ActiveIdentityPhotoSlot): TeacherIdentityCard {
+  return { ...block, stylePhotos: { ...block.stylePhotos, [slot]: null } };
+}
+
+export function collectMissingPhotoSlots(draft: PortableProfileDraft, blocksWithHints: readonly PortableProfileBlock[] = []): MissingProfilePhoto[] {
+  const layout = withoutDuplicateTeacherAbout(withTeacherIdentity(normalizeTeacherProfileLayout(draft.profileLayout) ?? defaultTeacherProfileLayout()));
+  const legacyPortrait = draft.images.find(image => image.kind === 'portrait')?.id;
+  const hints = new Map(blocksWithHints.map(block => [teacherProfileBlockId(block), block]));
   const missing = new Map<string, MissingProfilePhoto>();
   const add = (block: TeacherProfileBlock, dimensions: readonly [number, number], slot?: MissingProfilePhoto['slot'], index = 0) => {
     const aspect = reducePortablePhotoAspect(dimensions);
     const blockId = teacherProfileBlockId(block);
     const ratioLabel = aspect.join(':');
+    const hint = hints.get(blockId);
     missing.set(`${blockId}/${slot ?? ''}/${ratioLabel}/${index}`, { blockId, blockKind: block.kind,
+      ...(hint?.photoHintZh && { hintZh: hint.photoHintZh }), ...(hint?.photoHintEn && { hintEn: hint.photoHintEn }),
       ...(slot && { slot }), aspect, ratioLabel, recommendedPx: [...tilePhotoDimensions(aspect)] });
   };
   for (const cols of [4, 2] as const) {
@@ -317,13 +348,21 @@ export function collectMissingPhotoSlots(draft: PortableProfileDraft): MissingPr
       if (block.kind === 'identity') {
         const spec = identityLayoutSpec(size, block);
         const slot = spec.photo.slot;
-        if (!slot) continue;
         const dimensions = identityPhotoAspect(size, block);
-        const main = teacherIdentitySlotImageId(block, legacy, slot);
-        if (!main) add(block, dimensions, slot);
+        const main = teacherIdentitySlotImageId(block, legacyPortrait, slot, layout.photoMeta);
+        const hasIllustration = slot === 'square' && block.illustration && block.stylePhotos?.square === undefined;
+        if (!main && !hasIllustration) add(block, dimensions, slot);
       } else if (isTeacherProfileCustomBlock(block) && block.kind !== 'section' && block.variant === 'cover'
-        && !teacherCardImageIds(block).some(id => draft.images.some(image => image.id === id)) && teacherWidgetSource(block.source ?? '')?.type !== 'image') {
+        && (!block.illustration || block.coverImageId === null) && !draft.images.some(image => block.coverImageId === undefined ? teacherCardImageIds(block).includes(image.id) : block.coverImageId === image.id) && teacherWidgetSource(block.source ?? '')?.type !== 'image') {
         add(block, [size.w, size.h]);
+      } else if (block.kind === 'card' && (!block.variant || block.variant === 'auto') && !block.illustration && !block.source
+        && !draft.images.some(image => teacherCardImageIds(block).includes(image.id) || image.id === block.coverImageId)) {
+        const hint = hints.get(teacherProfileBlockId(block));
+        if (!block.mediaPosition && !hint?.photoHintZh && !hint?.photoHintEn) continue;
+        const side = block.mediaPosition ? ['left', 'right'].includes(block.mediaPosition)
+          : size.shape === 'landscape' || size.shape === 'strip';
+        const share = Math.round((block.mediaRatio ?? (side ? .46 : .5)) * 100);
+        add(block, [size.w * (side ? share : 100), size.h * (side ? 100 : share)]);
       } else if (block.kind === 'teaching' && !draft.images.some(image => image.id !== draft.images.find(image => image.kind === 'portrait')?.id)) {
         add(block, [4, 3]);
       }
@@ -356,6 +395,7 @@ export function applyPortableProfile<T extends PortableProfileDraft>(currentDraf
       const imageId = saved.imageId && imageIds.has(saved.imageId) ? saved.imageId : undefined;
       const imageIdsBound = saved.imageIds?.filter(id => imageIds.has(id));
       return { ...block, ...(imageId !== undefined && { imageId }), ...(imageIdsBound?.length && { imageIds: imageIdsBound }),
+        ...(saved.coverImageId !== undefined && (saved.coverImageId === null || imageIds.has(saved.coverImageId)) && { coverImageId: saved.coverImageId }),
         ...(block.source === undefined && saved.source && imageEndpoint(saved.source) && { source: saved.source }),
         ...(block.href === undefined && saved.href && imageEndpoint(saved.href) && { href: saved.href }) };
     }) };
@@ -363,6 +403,7 @@ export function applyPortableProfile<T extends PortableProfileDraft>(currentDraf
     const meta = Object.entries(old?.photoMeta ?? {}).filter(([id]) => imageIds.has(Number(id)));
     if (meta.length) layout.photoMeta = Object.fromEntries(meta);
   }
+  layout = withoutDuplicateTeacherAbout(layout);
   // Resolve collisions consistently with the canvas, and materialize implicit placements.
   for (const cols of [4, 2] as const) layout = { ...layout, blocks: applyGrid(layout.blocks, profileGrid(layout.blocks, cols), cols) };
   const patch: PortableProfileInfo = {};
@@ -386,17 +427,13 @@ export function applyPortableProfile<T extends PortableProfileDraft>(currentDraf
   const draft = { ...currentDraft, ...patch, images, profileLayout: layout } as T & { profileLayout: TeacherProfileLayout };
   if (empty(draft.nameZh?.trim()) && empty(draft.nameEn?.trim())) throw new Error('profile.nameZh/nameEn: at least one name is required');
   if (draft.isVisible && empty(draft.descriptionZh?.trim()) && empty(draft.descriptionEn?.trim())) throw new Error('profile.descriptionZh/descriptionEn: a public profile needs a description');
-  const hints = new Map(document.layout.blocks.map(block => [teacherProfileBlockId(block as TeacherProfileBlock), block]));
   const profileErrors: string[] = [];
   checkProfile(Object.fromEntries(profileKeys.flatMap(key => {
     const value = draft[key as keyof PortableProfileInfo];
     return value === undefined ? [] : [[key, value]];
   })), profileErrors);
   if (profileErrors.length) throw new Error(profileErrors.join('\n'));
-  const missingPhotos = collectMissingPhotoSlots(draft).map(item => {
-    const block = hints.get(item.blockId);
-    return { ...item, ...(block?.photoHintZh && { hintZh: block.photoHintZh }), ...(block?.photoHintEn && { hintEn: block.photoHintEn }) };
-  });
+  const missingPhotos = collectMissingPhotoSlots(draft, document.layout.blocks);
   const warnings: string[] = [];
   if (preservePhotos && old?.blocks.some(block => isTeacherProfileCustomBlock(block) && teacherCardImageIds(block).length
     && !layout.blocks.some(next => next.kind === block.kind && teacherProfileBlockId(next) === teacherProfileBlockId(block)))) {
@@ -406,51 +443,83 @@ export function applyPortableProfile<T extends PortableProfileDraft>(currentDraf
 }
 
 function designExample(): TeacherProfilePortableDocument {
-  const blocks: PortableProfileBlock[] = TEACHER_PROFILE_BUILTINS.map(kind => ({ kind }));
-  const samples = [
-    ['start', 'section', '开始学习', 'Start here', '按目前的水平选择练习路径。', 'Choose a path that fits your current level.'],
-    ['first-solve', 'card', '第一次复原', 'First solve', '认识零件，练习底层十字，再完成第一层。', 'Learn the pieces, practice the cross, then solve the first layer.'],
-    ['practice', 'card', '练习计划', 'Practice plan', '每天记录一个容易卡住的步骤，下一次先复盘。', 'Record one sticking point per session and start there next time.'],
-    ['progress', 'card', '复盘记录', 'Progress notes', '记录思路和稳定性，也记录用时。', 'Track decisions, consistency, and solve time.'],
-    ['class', 'section', '课堂安排', 'In class', '讲解、练习和复盘都有独立时间。', 'Each lesson makes time for explanation, practice, and review.'],
-    ['materials', 'card', '课前准备', 'Before class', '准备常用的魔方和一份练习记录。', 'Bring your usual cube and practice notes.'],
-    ['lesson', 'card', '课堂片段', 'A class in action', '观察动作之后，马上自己练习一次。', 'Try each move immediately after watching it.'],
-    ['questions', 'card', '常见问题', 'Frequently asked questions', '首次上课可以从任何复原阶段开始。', 'You can start at any stage of the solve.'],
-    ['follow-up', 'card', '课后跟进', 'After class', '把遇到的问题和练习片段发给讲师。', 'Share questions and practice clips with your instructor.'],
-    ['booking', 'card', '预约前留言', 'Before booking', '说明你的目标和方便的时间。', 'Tell your instructor your goals and availability.'],
-  ] as const;
-  for (const [id, kind, titleZh, titleEn, bodyZh, bodyEn] of samples) {
-    blocks.push({ id, kind, titleZh, titleEn, bodyZh, bodyEn,
-      ...(id === 'lesson' && { variant: 'cover' as const, photoHintZh: '课堂练习时的横幅照片', photoHintEn: 'Wide photo of hands-on practice' }) });
-  }
-  let placed = blocks as TeacherProfileBlock[];
-  for (const cols of [4, 2] as const) placed = applyGrid(placed, profileGrid(placed, cols), cols);
+  const rect = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+  const blocks: PortableProfileBlock[] = [
+    { kind: 'identity', photoPosition: 'end', grid: rect(0, 0, 2, 1.5), mobileGrid: rect(0, 0, 2, 1.5) },
+    { kind: 'card', id: 'lesson', variant: 'cover', titleZh: '课堂片段', titleEn: 'In class', bodyZh: '', bodyEn: '',
+      photoHintZh: '学生动手练习的课堂照片', photoHintEn: 'A photo of students practicing in class',
+      grid: rect(2, 0, 2, 1.5), mobileGrid: rect(0, 1.5, 2, 1.5) },
+    { kind: 'card', id: 'start', variant: 'heading', titleZh: '开始学习', titleEn: 'Start learning', bodyZh: '', bodyEn: '',
+      grid: rect(0, 1.5, 4, .5), mobileGrid: rect(0, 3, 2, .5) },
+    { kind: 'embed', id: 'course-list', source: 'cuberoot:courses', titleZh: '课程', titleEn: 'Courses', bodyZh: '', bodyEn: '',
+      grid: rect(0, 2, 4, 1.5), mobileGrid: rect(0, 3.5, 2, 1.5) },
+    { kind: 'card', id: 'practice', variant: 'auto', titleZh: '课前准备', titleEn: 'Before class',
+      bodyZh: '带上常用的魔方和一份练习记录。', bodyEn: 'Bring your usual cube and your practice notes.',
+      mediaPosition: 'top', mediaRatio: .5, verticalAlign: 'center',
+      grid: rect(0, 3.5, 2, 1.5), mobileGrid: rect(0, 5, 2, 1.5) },
+    { kind: 'card', id: 'approach', variant: 'editorial', titleZh: '练习方法', titleEn: 'How we practice',
+      bodyZh: '每次练习记录一个容易卡住的步骤，下次先复盘。', bodyEn: 'Record one sticking point per session and start there next time.',
+      grid: rect(2, 3.5, 2, 1.5), mobileGrid: rect(0, 6.5, 2, 1.5) },
+    { kind: 'embed', id: 'location', source: '31.2304, 121.4737', titleZh: '上课地点', titleEn: 'Class location', bodyZh: '', bodyEn: '',
+      grid: rect(0, 5, 2, 1.5), mobileGrid: rect(0, 8, 2, 1.5) },
+    { kind: 'embed', id: 'notes', source: 'https://example.com/practice', titleZh: '练习资料', titleEn: 'Practice notes', bodyZh: '', bodyEn: '',
+      grid: rect(2, 5, 2, .5), mobileGrid: rect(0, 9.5, 2, .5) },
+    { kind: 'embed', id: 'wechat', source: 'wechat:example_teacher', titleZh: '微信', titleEn: 'WeChat', bodyZh: '', bodyEn: '',
+      grid: rect(2, 5.5, 1, 1), mobileGrid: rect(0, 10, 1, 1) },
+    { kind: 'embed', id: 'email', source: 'mailto:teacher@example.com', titleZh: '电子邮件', titleEn: 'Email', bodyZh: '', bodyEn: '',
+      grid: rect(3, 5.5, 1, 1), mobileGrid: rect(1, 10, 1, 1) },
+  ];
   return { schema: TEACHER_PROFILE_PORTABLE_SCHEMA, profile: { descriptionZh: '从第一次复原到稳定完成，按小步骤学习。', descriptionEn: 'Learn in small steps, from your first solve to consistent results.' },
-    layout: { template: 'bento', displayMode: 'canvas', pageStyle: { surface: 'seamless', density: 'airy' }, blocks: placed } };
+    layout: { template: 'bento', displayMode: 'canvas', pageStyle: { surface: 'seamless' }, blocks } };
 }
 
 export function teacherProfileDesignSpec(lang: 'zh' | 'en') {
   const format = lang === 'zh'
-    ? '返回符合 schema 的 JSON。id 使用小写字母、数字和连字符。桌面 4 列，移动 2 列，纵向用 0.5 单位，坐标从 0 开始。每个自定义块提供中英文标题与正文（允许空字符串）。图片用 photoHintZh / photoHintEn 描述。数据源支持 HTTPS 音视频/图片、主流媒体平台链接、GitHub 用户名和地图坐标。'
-    : 'Return JSON matching the schema. Use lowercase letters, digits, and hyphens for IDs. Desktop has 4 columns, mobile 2, with half-row vertical units and zero-based coordinates. Supply both languages for custom titles and bodies (empty strings are allowed). Describe photos with photoHintZh / photoHintEn. Sources include HTTPS media, supported video or audio providers, GitHub usernames, and map coordinates.';
+    ? '返回符合 schema 的 JSON。新画布使用 identity、card（含 variant: "heading"）和 embed 三种原语。courses、teaching、scripts、contact、about、section 仅用于兼容旧文档。自定义块的 id 使用小写字母、数字和连字符，标题与正文均需提供中英文值（允许空字符串）。'
+    : 'Return JSON matching the schema. Use the three canvas primitives for new designs: identity, card (including variant: "heading"), and embed. Legacy documents can still use courses, teaching, scripts, contact, about, and section. Use lowercase letters, digits, and hyphens for custom block IDs. Supply both languages for custom titles and bodies (empty strings are allowed).';
+  const gridFormat = lang === 'zh'
+    ? '桌面 4 列，移动 2 列，坐标从 0 开始，高度和行坐标以 0.5 为步长。未指定的 grid / mobileGrid 默认按 1 × 1 紧凑尺寸落位。标题卡和 section 最小宽 2，默认 2 × 0.5。cover 最小高 1，identity 最大 2 × 2。1 × 1 卡片不会自动撑高，长内容折叠到「查看完整内容」。设计整页时请按内容量显式指定桌面和移动尺寸。多门课程建议 w >= 2，桌面 2 格宽自动双列，3–4 格宽自动三列，课程流高度随内容变化。'
+    : 'The desktop grid has 4 columns and the mobile grid has 2, with zero-based coordinates and half-row increments. Omitted grid / mobileGrid placements default to compact 1 × 1. Heading cards and section blocks are at least 2 columns wide and default to 2 × 0.5. A cover is at least 1 row high and identity is at most 2 × 2. Compact 1 × 1 cards keep their height and put overflow under View full content. Give desktop and mobile explicit footprints sized for each block. Use w >= 2 for multiple courses: on desktop, a 2-column footprint shows two courses per row, and a 3–4 column footprint shows three. The course feed fits its height to the content.';
+  const sourceFormat = lang === 'zh'
+    ? 'embed 的 source 支持 cuberoot:courses（全部已发布课程）、cuberoot:course/<slug-or-id>（单门课程）和 cuberoot:scripts（公开直播话术）。独立联系卡使用 wechat:<id>、qq:<number>、mailto:<email> 或 tel:<phone>。支持 B 站 BV 视频及 b23.tv、抖音、YouTube、Vimeo、Apple Music、SoundCloud、Spotify、带坐标的 OpenStreetMap / Google / Apple 地图链接和经纬度，以及 HTTPS 音视频、图片、外链和 GitHub 用户名。'
+    : 'Embed sources include cuberoot:courses (all published courses), cuberoot:course/<slug-or-id> (one course), and cuberoot:scripts (public live scripts). Use wechat:<id>, qq:<number>, mailto:<email>, or tel:<phone> for standalone contact cards. Supported sources also include Bilibili BV videos and b23.tv, Douyin, YouTube, Vimeo, Apple Music, SoundCloud, Spotify, coordinate-bearing OpenStreetMap / Google / Apple Maps links and coordinate pairs, HTTPS media and links, and GitHub usernames.';
+  const styleFormat = lang === 'zh'
+    ? '画布编辑使用 template: "bento"，页面样式仅保留 pageStyle.surface（"cards" 或 "seamless"）。网页画布会将 editorial / magazine / portfolio 模板归一化为 bento，并清除 preset / density / radius / accent 页面样式。illustration 只用于演示模板，真实主页省略该字段。替换示例内容时清除它，待补图用 photoHintZh / photoHintEn 描述。'
+    : 'Canvas editing uses template: "bento" and pageStyle.surface ("cards" or "seamless"). The web canvas normalizes editorial / magazine / portfolio templates to bento and clears page-level preset / density / radius / accent. Illustrations belong to demo templates. Omit illustration from real profiles and clear it when replacing sample content. Describe photos to supply with photoHintZh / photoHintEn.';
+  const slotFormat = lang === 'zh'
+    ? '插槽字段均可省略。标准图文可用 mediaPosition 排列图片，mediaRatio 设为 0.25 至 0.75。封面、引言和标准图文可用 align 与 verticalAlign 定位文字。标准名片使用 photoPosition 翻转同一裁剪槽，封面名片可设文字落点。'
+    : 'Slot fields are optional. Standard photo-and-text cards support mediaPosition and mediaRatio from 0.25 to 0.75. Use align and verticalAlign for text on standard cards, quotes, and covers. Profile photoPosition flips an existing crop on the same axis. Profile covers support text alignment.';
   return {
-    schema: TEACHER_PROFILE_PORTABLE_SCHEMA, format, maxBlocks: TEACHER_PROFILE_BLOCK_LIMIT, identityAdditional: true,
+    schema: TEACHER_PROFILE_PORTABLE_SCHEMA, format: [format, gridFormat, sourceFormat, styleFormat, slotFormat].join('\n\n'), maxBlocks: TEACHER_PROFILE_BLOCK_LIMIT, identityAdditional: true,
     profile: { textLimits, contacts: TEACHER_PROFILE_CONTACT_KEYS, urlContacts: TEACHER_PROFILE_URL_CONTACT_KEYS,
       teachingModes: ['online', 'in_person', 'both'], specialtiesLimit: 8 },
-    builtins: TEACHER_PROFILE_BUILTINS, primitives: ['card', 'embed', 'section'], templates: TEACHER_PROFILE_TEMPLATES,
+    builtins: TEACHER_PROFILE_CANVAS_BUILTINS, primitives: ['identity', 'card', 'embed'],
+    legacyBlocks: [...TEACHER_PROFILE_BUILTINS.filter(kind => kind !== 'identity'), 'section'],
+    templates: TEACHER_PROFILE_TEMPLATES,
+    illustrations: { card: TEACHER_CARD_ILLUSTRATIONS, identity: ['identity'], demoOnly: true },
     pageStyles: TEACHER_PAGE_STYLES, cardVariants: TEACHER_CARD_VARIANTS, cardTones: TEACHER_CARD_TONES,
     sectionTones: TEACHER_SURFACE_TONES, icons: TEACHER_CARD_ICON_KEYS, identityPresets: TEACHER_IDENTITY_PRESETS, identityVariants: TEACHER_IDENTITY_VARIANTS,
-    identityPhotoSlots: TEACHER_IDENTITY_PHOTO_SLOTS.filter(slot => slot !== 'showcase'),
-    identityPhotos: TEACHER_IDENTITY_PHOTO_SLOTS.filter(slot => slot !== 'showcase').map(slot => ({
-      slot, aspect: slot === 'cover' ? 'w:h' : identityPhotoAspect(tileSize({
-        w: identityPhotoReferenceSizes[slot][0], h: identityPhotoReferenceSizes[slot][1],
-      })).join(':'),
-    })),
+    cardSlots: { mediaPosition: TEACHER_MEDIA_POSITIONS, mediaRatio: { min: .25, max: .75 },
+      align: TEACHER_VERTICAL_ALIGNS, verticalAlign: TEACHER_VERTICAL_ALIGNS },
+    identitySlots: { photoPosition: TEACHER_IDENTITY_PHOTO_POSITIONS, align: TEACHER_VERTICAL_ALIGNS, verticalAlign: TEACHER_VERTICAL_ALIGNS },
+    identityPhotoSlots: TEACHER_IDENTITY_ACTIVE_PHOTO_SLOTS,
+    identityPhotos: TEACHER_IDENTITY_ACTIVE_PHOTO_SLOTS.map(slot => ({ slot, aspect: identityPhotoSlotAspects[slot].join(':') })),
     identityGrid: { maxWidth: 2, maxHeight: 2, footprints: recommendedSizes({ kind: 'identity' }, 2) },
     embedPhotoLimit: TEACHER_EMBED_PHOTO_LIMIT,
-    grid: { desktopColumns: 4, mobileColumns: 2, heightStep: .5, minHeight: .5, maxHeight: 4 },
-    sources: Object.fromEntries(['31.2304, 121.4737', 'octocat', 'https://example.com/lesson.mp4', 'https://example.com/lesson.mp3',
-      'https://example.com/lesson.webp', 'https://youtu.be/M7lc1UVf-VE', 'https://example.com/'].map(source => [source, teacherWidgetSource(source)?.type])),
+    grid: { desktopColumns: 4, mobileColumns: 2, heightStep: .5, minHeight: .5, maxHeight: 4,
+      defaultSize: { w: 1, h: 1 }, headingDefaultSize: { w: 2, h: .5 },
+      blockSizeLimits: { heading: { minW: 2, maxH: 1 }, cover: { minH: 1 }, identity: { maxW: 2, maxH: 2 } } },
+    sources: Object.fromEntries([
+      'cuberoot:courses', 'cuberoot:course/first-solve', 'cuberoot:scripts',
+      'wechat:example_teacher', 'qq:123456789', 'mailto:teacher@example.com', 'tel:+12025550123',
+      'https://www.bilibili.com/video/BV1xx411c7mD', 'https://b23.tv/example', 'https://www.douyin.com/video/123456789',
+      'https://youtu.be/M7lc1UVf-VE', 'https://vimeo.com/123456789',
+      'https://music.apple.com/us/album/example/123456789', 'https://soundcloud.com/example/lesson',
+      'https://open.spotify.com/track/123456789',
+      '31.2304, 121.4737', 'https://www.openstreetmap.org/#map=15/31.2304/121.4737',
+      'https://www.google.com/maps/@31.2304,121.4737,15z', 'https://maps.apple.com/?ll=31.2304,121.4737',
+      'octocat', 'https://example.com/lesson.mp4', 'https://example.com/lesson.mp3', 'https://example.com/lesson.webp', 'https://example.com/',
+    ].map(source => [source, teacherWidgetSource(source)?.type])),
     example: designExample(),
   };
 }
@@ -470,15 +539,15 @@ export function buildTeacherProfileMcpPrompt(lang: 'zh' | 'en') {
   return {
     zh: [
       '请通过已连接的 CubeRoot MCP 帮我设计讲师主页。',
-      '1. 先调用 get_profile 读取当前主页资料和已上传照片，再调用 get_design_spec（lang: "zh"）了解所有组件、15 个内容块上限、桌面和移动网格尺寸以及无边框模式。',
-      '2. 根据我接下来发给你的自我介绍，设计一套清爽、视觉平衡、中英文内容齐全的主页。如果资料不足，先问我 2–3 个关键问题。为需要补传的图片填写中英文 photoHint。',
+      '1. 先调用 get_profile 读取 portableDocument、真实已发布课程 courses、公开话术 scripts 和照片 images。给 card / embed 绑定图片时使用 inLibrary: true 的照片。再调用 get_design_spec（lang: "zh"）读取设计规范。',
+      '2. 根据我接下来发给你的自我介绍，设计一套清爽、视觉平衡、中英文内容齐全的主页。如果资料不足，先问我 2–3 个关键问题。使用 identity、card、embed 和显式桌面及移动网格尺寸。按实际资源替换示例内容，并清除 illustration。仅在需要无边框时设置 pageStyle: { surface: "seamless" }。为待补照片填写中英文 photoHint。',
       '3. 调用 apply_profile_document，传入完整 document，并设置 dryRun: true、preservePhotos: true。修正校验错误后，用同一份通过校验的 document 正式写入（dryRun: false、preservePhotos: true）。保持主页原有公开状态。',
       '4. 完成后调用 list_missing_photos，简明列出需要我回网页补传的照片、对应组件和裁剪比例。',
     ],
     en: [
       'Help me design my instructor homepage using the connected CubeRoot MCP server.',
-      '1. Call get_profile to read my current homepage and uploaded photos, then call get_design_spec (lang: "en") for the full component catalog, the 15-content-block limit, desktop and mobile grid sizes, and borderless mode.',
-      '2. Use the introduction I send next to design a clean, balanced homepage with complete Chinese and English copy. If you need more details, ask me 2–3 key questions first. Add bilingual photoHint fields for any photos I need to supply.',
+      '1. Call get_profile first for the portableDocument, published courses, public scripts, and images. Bind card or embed images only when inLibrary is true. Then call get_design_spec (lang: "en") for the design rules.',
+      '2. Use the introduction I send next to design a clean, balanced homepage with complete Chinese and English copy. If you need more details, ask me 2–3 key questions first. Use identity, card, and embed with explicit desktop and mobile placements. Replace sample content with real resources and clear illustration. Set pageStyle: { surface: "seamless" } only for a borderless design. Add bilingual photoHint fields for photos I need to supply.',
       '3. Call apply_profile_document with the full document, dryRun: true, and preservePhotos: true. Fix any validation errors, then apply the validated document with dryRun: false and preservePhotos: true. Keep the current visibility setting.',
       '4. After saving, call list_missing_photos and give me a short checklist of the photos to upload on the website, with their components and crop ratios.',
     ],

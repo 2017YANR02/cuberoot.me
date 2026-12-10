@@ -28,6 +28,9 @@ on:
       - '!core/packages/platform/**'
       - 'solver/333opt/inject.mjs'
       - 'solver/333opt/data_paths.mjs'
+      # A store receipt can follow a production push while Vercel is still building it.
+      - 'docs/compliance/filing-and-identity.md'
+      - 'docs/product/apps/mobile-app-roadmap.md'
       - 'docs/product/platform/platform-capability-manifest.json'
       - 'docs/product/platform/history/platform-unification-plan.md'
       - 'sync_upstream.ts'

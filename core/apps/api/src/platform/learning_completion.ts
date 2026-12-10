@@ -21,7 +21,7 @@ export function learningStreak(dates: string[], today: string) {
 /** Same user lock as check-ins. A unique source prevents retries/re-watching awarding points twice. */
 export async function awardLearningPoints(db: PlatformDb, userId: number, source: string, points: number): Promise<boolean> {
   if (!points) return false;
-  await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR UPDATE', [userId]);
+  await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR NO KEY UPDATE', [userId]);
   const existing = await platformQuery(db, `SELECT id FROM platform_point_ledger WHERE user_id=$1 AND entry_type='achievement' AND reason=$2`, [userId, source]);
   if (existing.length) return false;
   await platformQuery(db, `INSERT INTO platform_point_ledger(user_id,entry_type,delta_points,balance_after,reason)

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type Cropper from 'cropperjs';
 import 'cropperjs/dist/cropper.css';
-import { Minus, Plus } from '@app-foundation/icons/lucide';
+import { Minus, Plus, RotateCcw } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
@@ -36,6 +36,8 @@ function TeacherPhotoCropStage({ file, aspect, lockAspect, photoRatio, maxDimens
   const canvasRef = useRef<HTMLDivElement>(null);
   const supported = supportsImageUpload(file);
   const cropperRef = useRef<Cropper | null>(null);
+  const initialZoom = useRef(1);
+  const [zoom, setZoom] = useState(100);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<'load' | 'crop'>();
   const [ratio, setRatio] = useState<'free' | 'card'>('free');
@@ -58,8 +60,14 @@ function TeacherPhotoCropStage({ file, aspect, lockAspect, photoRatio, maxDimens
         autoCropArea: 1,
         toggleDragModeOnDblclick: false,
         responsive: true,
+        zoom: event => {
+          if (!disposed) setZoom(Math.round(event.detail.ratio / initialZoom.current * 100));
+        },
         ready: () => {
           if (disposed) return;
+          const { width, naturalWidth } = currentCropper?.getCanvasData() ?? {};
+          initialZoom.current = width && naturalWidth ? width / naturalWidth : 1;
+          setZoom(100);
           setReady(true);
           if (current > 1) canvasRef.current?.focus({ preventScroll: true });
         },
@@ -107,7 +115,8 @@ function TeacherPhotoCropStage({ file, aspect, lockAspect, photoRatio, maxDimens
     </div>
     <p className="teacher-crop-hint">{!supported ? t('请选择 PNG、JPEG 或 WebP 照片。', 'Choose a PNG, JPEG or WebP photo.')
       : error === 'load' ? t('无法读取裁剪预览。', 'Could not open the crop preview.')
-      : fixed ? t(`已锁定 ${ratioLabel ?? ''} 比例，拖动画面或缩放调整构图。`, `${ratioLabel ?? ''} ratio locked. Drag or zoom to adjust the framing.`)
+      : fixed ? t(`裁剪框比例固定为 ${ratioLabel ?? ''}。拖动或缩放照片，选择框内要保留的画面。`,
+        `The crop frame stays at ${ratioLabel ?? ''}. Move or zoom the photo to choose what stays inside.`)
       : t('拖动裁剪框或调整边角，确认想保留的范围。', 'Drag or resize the crop box to select what to keep.')}</p>
     {error === 'crop' && <p className="directory-form-error" role="alert">{t('无法裁剪到所选范围，请调整后重试。', 'Could not crop the selected area. Adjust it and try again.')}</p>}
     <div className="teacher-crop-controls">
@@ -116,7 +125,15 @@ function TeacherPhotoCropStage({ file, aspect, lockAspect, photoRatio, maxDimens
         onChange={value => { setRatio(value); cropperRef.current?.setAspectRatio(value === 'card' ? aspect : Number.NaN); }} />}
       <div className="teacher-crop-zoom">
         <button type="button" className="platform-button" aria-label={t('缩小照片', 'Zoom out')} disabled={!ready} onClick={() => cropperRef.current?.zoom(-.1)}><Minus size={16} aria-hidden /></button>
+        <input type="range" min={Math.min(50, zoom)} max={Math.max(400, zoom)} step={1} value={zoom} disabled={!ready}
+          aria-label={t('照片缩放', 'Photo zoom')} aria-valuetext={`${zoom}%`}
+          onChange={event => cropperRef.current?.zoomTo(initialZoom.current * Number(event.target.value) / 100)} />
+        <output>{zoom}%</output>
         <button type="button" className="platform-button" aria-label={t('放大照片', 'Zoom in')} disabled={!ready} onClick={() => cropperRef.current?.zoom(.1)}><Plus size={16} aria-hidden /></button>
+        <button type="button" className="platform-button" disabled={!ready} onClick={() => {
+          cropperRef.current?.reset();
+          setZoom(100);
+        }}><RotateCcw size={15} aria-hidden />{t('重置', 'Reset')}</button>
       </div>
     </div>
     <div className="teacher-crop-actions">

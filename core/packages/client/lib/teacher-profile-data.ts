@@ -48,7 +48,7 @@ export const getTeacherProfile = cache(async (id: string) => {
 export async function getTeacherProfileResources(id: number) {
   const revalidate = { next: { revalidate: 60 } };
   const [catalog, library] = await Promise.all([
-    fetchPublic<{ items: TeacherProfileCourse[] }>(`/v1/platform/teachers/${id}/courses?v=2`, revalidate),
+    fetchPublic<{ items: TeacherProfileCourse[] }>(`/v1/platform/teachers/${id}/courses?v=2`, { cache: 'no-store' }),
     fetchPublic<{ scripts: TeacherProfileScript[] }>(`/v1/teachers/scripts?v=3&teacher=${id}`, revalidate),
   ]);
   return {

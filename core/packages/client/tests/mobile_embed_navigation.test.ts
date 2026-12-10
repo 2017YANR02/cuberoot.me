@@ -395,3 +395,19 @@ it('restores only an earlier tools home in the same document and language', () =
   window.name = 'cuberoot-mobile-account';
   expect(restoreInstalledToolsHome('/zh')).toBe(false);
 });
+
+it('keeps the assessment in the tools frame and applies its trusted inspection preference', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  const message = mobileEmbedInitMessage('tools', { shellNavigation: true, timerInspectionSec: 15 });
+  send(message, parent, 'https://example.org');
+  expect(document.documentElement.dataset.installedTimerInspection).toBeUndefined();
+  send(message);
+  expect(document.documentElement.dataset.installedTimerInspection).toBe('15');
+  const href = '/zh/timer?event=333&amp;assess=stage&amp;return=%2Fzh%2Fplatform';
+  expect(click(`<a href="${href}">Test</a>`)).toHaveBeenCalledOnce();
+  send(mobileEmbedInitMessage('tools', { shellNavigation: true, timerInspectionSec: 0 }));
+  expect(document.documentElement.dataset.installedTimerInspection).toBe('0');
+  await act(async () => root.render(null));
+  expect(document.documentElement.dataset.installedTimerInspection).toBeUndefined();
+});

@@ -24,6 +24,7 @@ import {
   DRAW_STORAGE_KEY,
   resultsText,
 } from "@cuberoot/shared/draw";
+import { fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import "./draw.css";
 function DrawIconButton({ icon: Icon, label, ...props }: ComponentProps<"button"> & {
   icon: LucideIcon;
@@ -43,11 +44,11 @@ export default function DrawPage() {
   );
   const root = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  useEffect(() => {
-    const sync = () => setFullscreen(document.fullscreenElement === root.current);
-    document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
-  }, []);
+  const [fullscreenError, setFullscreenError] = useState("");
+  useEffect(() => observeFullscreen(() => {
+    setFullscreen(fullscreenElement() === root.current);
+    setFullscreenError("");
+  }), []);
   useEffect(() => {
     const c = createDrawController({
       read: () => JSON.parse(localStorage.getItem(DRAW_STORAGE_KEY) || "null"),
@@ -128,6 +129,7 @@ export default function DrawPage() {
               </label>
             )}
           </div>
+          {fullscreenError && <p role="alert">{fullscreenError}</p>}
           {v.message && <p role="status">{v.message}</p>}
           <div className="draw-actions">
             <MoreToggle
@@ -144,10 +146,7 @@ export default function DrawPage() {
               disabled={v.busy || !v.session.history.length}
              />
             <DrawIconButton icon={fullscreen ? Minimize : Maximize} label={fullscreen ? l.exitFullscreen : l.fullscreen}
-              onClick={() => {
-                if (document.fullscreenElement) void document.exitFullscreen();
-                else void root.current?.requestFullscreen().catch(() => {});
-              }}
+              onClick={() => void togglePageFullscreen(root.current, setFullscreenError)}
             />
           </div>
           <MoreTogglePanel expanded={v.editing} id="draw-editor">

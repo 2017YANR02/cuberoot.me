@@ -10,9 +10,8 @@ import { etm } from '@cuberoot/shared/alg-notation';
 import './scramble-statistics.css';
 
 const CROSS_VARIANTS = VARIANT_ORDER.filter((variant): variant is CompStepsVariant =>
-  ['std', 'pseudo', 'pair', 'pseudo_pair', 'eo', 'f2leo', 'pseudo_f2leo'].includes(variant));
+  ['std', 'half_xcross', 'pseudo', 'pair', 'pseudo_pair', 'eo', 'f2leo', 'pseudo_f2leo'].includes(variant));
 const OTHER_GROUPS: { label: string | null; variants: CompStepsVariant[] }[] = [
-  { label: 'half_xcross', variants: ['half_xcross'] },
   { label: 'lbl', variants: ['daisy', 'first_layer'] },
   { label: 'block', variants: ['123', '222', '223', '123x2'] },
 ];

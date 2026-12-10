@@ -117,6 +117,10 @@ export function CompetitionEntryPass({
         <span role="status">{copyFeedback === 'copied' ? t('已复制', 'Copied') : copyFeedback === 'failed' ? t('复制失败', 'Copy failed') : ''}</span>
       </div></details>}
     {matchup && <p className="competition-entry-matchup">{matchup}</p>}
+    {showTiming && confirmed && online && !entry.checkedInAt && <p className="competition-entry-requirement">
+      {entry.device === 'smart' ? t('入场检录需连接智能魔方。', 'Connect your smart cube to check in.')
+        : t('入场检录需开启摄像头。', 'Turn on your camera to check in.')}
+    </p>}
     {entry.reviewRequired && <p className="competition-muted">{t('待抽检', 'Review flagged')}</p>}
     {confirmed && online && <ol className="competition-entry-path sr-only" aria-label={t('参赛步骤', 'Competition steps')}>
       {[t('已报名', 'Registered'), t('入场检录', 'Arena check-in'), t('开始比赛', 'Compete')]

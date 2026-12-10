@@ -1,8 +1,9 @@
 'use client';
 
-import { BookOpen, Check, ClipboardList, Ellipsis, LockKeyhole, Play, Share2 } from '@app-foundation/icons/lucide';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Check, Ellipsis, Info, ListOrdered, LockKeyhole, Play, Share2 } from '@app-foundation/icons/lucide';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
+import { CompactSelect } from '@/components/CompactSelect';
 import MoreToggle from '@/components/MoreToggle';
 import { useCopy } from '@/hooks/useCopy';
 import { useT } from '@/hooks/useT';
@@ -26,6 +27,12 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
   const overviewScroll = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const { copied, copy, feedback } = useCopy({ scope: course.id });
+  const focusFirstAction = useCallback((link: HTMLAnchorElement | null) => {
+    if (!link) return;
+    requestAnimationFrame(() => {
+      if (link.isConnected) link.focus({ preventScroll: true });
+    });
+  }, []);
 
   useEffect(() => {
     const grid = layout.current;
@@ -64,8 +71,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
       locked: !canWatch(id, lesson.accessScope),
     }];
   });
-  const videos = directory.filter(lesson => lesson.hasVideo);
-  const otherLessons = directory.filter(lesson => !lesson.hasVideo);
+  const directoryLabel = t('课程目录', 'Course lessons');
   const locked = directory.some(lesson => lesson.locked);
   const originalLessons = new Map(directory.map(lesson => [lesson.id, lesson]));
   const ongoing = entries.find(lesson => lesson.status === 'in_progress' && typeof lesson.id === 'string' && originalLessons.get(lesson.id)?.locked === false);
@@ -80,7 +86,8 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
       : data.enrollmentMode === 'free'
         ? { label: t('加入课程', 'Enroll'), href: '#platform-course-access' }
         : { label: t('查看获取方式', 'How to get access'), href: '#platform-course-access' };
-  const primaryAction = locked ? unlock : nextLesson && {
+  const freeEnrollment = data.enrollmentMode === 'free' && (data.canReview !== true || locked);
+  const primaryAction = locked && data.enrollmentMode !== 'free' ? unlock : nextLesson && {
     label: continuing ? t('继续学习', 'Continue learning') : t('开始学习', 'Start learning'),
     href: lessonHref(nextLesson.id),
   };
@@ -95,7 +102,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
   });
   const price = locked && data.enrollmentMode === 'purchase' && data.baseAmountMinor != null ? commerceMoney(data.baseAmountMinor, data.currency) : null;
   const updated = (course.updatedAt ?? (typeof data.updatedAt === 'string' ? data.updatedAt : '')).match(/^\d{4}-\d{2}-\d{2}/)?.[0];
-  const videoCount = t(`${videos.length} 个视频`, videos.length === 1 ? '1 video' : `${videos.length} videos`);
+  const lessonCount = t(`${directory.length} 节课`, directory.length === 1 ? '1 lesson' : `${directory.length} lessons`);
   const shareLabel = copied ? t('已复制课程链接', 'Course link copied') : t('分享课程', 'Share course');
   const lessonLink = (lesson: typeof directory[number]) => lesson.locked ? unlock.href : lessonHref(lesson.id);
   const Title = preview ? 'h3' : 'h1';
@@ -121,8 +128,8 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
           </div> : details.instructors.length > 0 && <div className="platform-course-instructors">
             {t(details.instructors.join('、'), details.instructorsEn.join(', '))}
           </div>}
-          {(videos.length > 0 || updated) && <p className="platform-course-overview-meta">
-            {videos.length > 0 && <span>{videoCount}</span>}
+          {(directory.length > 0 || updated) && <p className="platform-course-overview-meta">
+            {directory.length > 0 && <span>{lessonCount}</span>}
             {updated && <span>{t('更新于', 'Updated')} <time dateTime={updated}>{updated}</time></span>}
           </p>}
           {!preview && <div className="platform-course-overview-tools">
@@ -131,59 +138,55 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
               onClick={() => { void copy(new URL(`${lang === 'zh' ? '/zh' : ''}${root}`, window.location.origin).href); }}>
               {copied ? <Check size={18} aria-hidden /> : <Share2 size={18} aria-hidden />}
             </button>
-            <details className="platform-course-overview-more">
-              <MoreToggle as="summary" className="platform-button platform-course-tool" aria-label={t('更多课程操作', 'More course actions')}>
-                <Ellipsis size={19} aria-hidden />
-              </MoreToggle>
-              <div>
-                {videos.length > 0 && <a href="#platform-course-directory-title">{t('查看视频目录', 'View video lessons')}</a>}
-                <a href="#platform-course-information">{t('查看课程信息', 'View course information')}</a>
-              </div>
-            </details>
+            <CompactSelect unstyledTrigger side="top" triggerClassName="platform-button platform-course-tool"
+              popupClassName="platform-course-action-menu" ariaLabel={t('更多课程操作', 'More course actions')}
+              label={<Ellipsis size={19} aria-hidden />} items={[]} onChange={() => {}}
+              panelContent={close => <>
+                {directory.length > 0 && <a href="#platform-course-directory-title" ref={focusFirstAction} onClick={close}>
+                  <ListOrdered size={16} aria-hidden />{t('查看课程目录', 'View course lessons')}
+                </a>}
+                <a href="#platform-course-information" ref={directory.length === 0 ? focusFirstAction : undefined} onClick={close}>
+                  <Info size={16} aria-hidden />{t('查看课程信息', 'View course information')}
+                </a>
+              </>} />
           </div>}
           {feedback && <p role="status" className={copied ? 'sr-only' : 'platform-course-overview-copy'}>
             {copied ? shareLabel : t('复制失败，请从地址栏复制课程链接。', 'Copy failed. Copy the course link from the address bar.')}
           </p>}
           {!preview && <div className="platform-course-overview-actions">
-            {primaryAction && <AppLink className="platform-button platform-button-primary" href={primaryAction.href} prefetch={false}>
+            {freeEnrollment ? actions : primaryAction && <AppLink className="platform-button platform-button-primary" href={primaryAction.href} prefetch={false}>
               {!locked && <Play aria-hidden />}{primaryAction.label}
               {price && <span className="platform-course-overview-price">{price}</span>}
             </AppLink>}
             {review}
           </div>}
-          <div className="platform-course-overview-information" id="platform-course-information">
+          <div className="platform-course-overview-information" id="platform-course-information" tabIndex={preview ? undefined : -1}>
             <PlatformCourseDescription entity={course} />
-            {otherLessons.length > 0 && <section className="platform-course-extra-lessons" aria-label={t('其他课时', 'Other lessons')}>
-              <h2>{t('其他课时', 'Other lessons')}</h2>
-              <ul>{otherLessons.map(lesson => {
-                const Kind = lesson.hasQuiz ? ClipboardList : BookOpen;
-                const label = <><Kind size={15} aria-hidden /><span>{lesson.title}</span><small>{lesson.hasQuiz ? t('测验', 'Quiz') : t('图文', 'Article')}</small>{!preview && lesson.locked && lock}</>;
-                return <li key={lesson.id}>{preview ? <span className="platform-course-extra-row">{label}</span>
-                  : <AppLink className="platform-course-extra-row" href={lessonLink(lesson)} prefetch={false}>{label}</AppLink>}</li>;
-              })}</ul>
-            </section>}
-            {actions}
+            {data.enrollmentMode !== 'free' && actions}
           </div>
         </div>
       </div>
     </header>
 
     <div className="platform-course-detail-body" ref={body} tabIndex={!preview ? 0 : undefined}
-      role={!preview ? 'region' : undefined} aria-label={!preview ? t('视频目录', 'Video lessons') : undefined}>
+      role={!preview ? 'region' : undefined} aria-label={!preview ? directoryLabel : undefined}>
       <div className="platform-course-directory">
-        {videos.length === 0 ? <p>{t('暂无视频课时。', 'No video lessons yet.')}</p> :
+        <h2>{directoryLabel}</h2>
+        {directory.length === 0 ? <p>{t('暂无课时。', 'No lessons yet.')}</p> :
           <ol id={!preview ? 'platform-course-directory-title' : undefined} tabIndex={!preview ? -1 : undefined}
-            aria-label={preview ? t('视频目录', 'Video lessons') : undefined} className="platform-course-lesson-rows">
-            {videos.map(lesson => {
+            aria-label={t('课时列表', 'Lesson list')} className="platform-course-lesson-rows">
+            {directory.map(lesson => {
               const completed = progress.get(lesson.id) === 'completed';
               const row = <>
-                <PlatformLessonThumbnail poster={lesson.poster} cover={details.coverUrl || details.mobileCoverUrl} duration={lesson.duration} />
+                <PlatformLessonThumbnail poster={lesson.poster} cover={lesson.hasVideo ? details.coverUrl || details.mobileCoverUrl : undefined}
+                  video={lesson.hasVideo} duration={lesson.hasVideo ? lesson.duration : undefined} />
                 <span className="platform-course-lesson-copy">
                   <strong>{lesson.title}</strong>
+                  {lesson.hasQuiz ? <small>{t('测验', 'Quiz')}</small> : !lesson.hasVideo && <small>{t('图文', 'Article')}</small>}
                   {completed && <small>{t('已完成', 'Completed')}</small>}
-                  {ongoing?.id === lesson.id && <small>{t('继续观看', 'Resume watching')}</small>}
+                  {ongoing?.id === lesson.id && <small>{lesson.hasVideo ? t('继续观看', 'Resume watching') : t('继续学习', 'Resume learning')}</small>}
                 </span>
-                <span className="platform-course-lesson-status">{!preview && (lesson.locked ? lock : <Play size={15} aria-hidden />)}</span>
+                <span className="platform-course-lesson-status">{!preview && (lesson.locked ? lock : lesson.hasVideo && <Play size={15} aria-hidden />)}</span>
               </>;
               const rowClass = `platform-course-lesson-row${lesson.locked ? ' platform-course-lesson-locked' : ''}`;
               return <li key={lesson.id}>{preview ? <span className={rowClass}>{row}</span>

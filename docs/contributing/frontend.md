@@ -6,6 +6,14 @@
 
 竖屏、横屏的复现、修复和验收待办见 [2026-11-09 布局清单](../design/history/mobile-web-layout-audit-2026-11-09.md)。
 
+## 屏幕镜像与外屏验收
+
+用户要求“把手机或平板上的画面投到电视”时，优先沿用系统屏幕镜像，让设备上正在运行的页面持有计时和播放状态。只有产品明确需要独立观众屏时，才设计第二个展示页面，并定义它如何订阅同一份状态。2026-12-09 的 iPad 故障中，电视能画出完整计时器，却因另开了一个页面而一直停在 `0.000`。
+
+- **改 iOS 窗口或启动流程时**，普通应用窗口的配置由 `Info.plist` 声明。系统恢复旧会话时，[SceneDelegate](../../core/apps/mobile/ios/App/App/SceneDelegate.swift) 在创建窗口或 WebView 前检查会话角色，遇到外屏会话即解绑窗口并返回。针对这条路径，从 `core/` 运行 `pnpm --filter @cuberoot/mobile exec vitest run tests/ios-screen-mirroring.test.ts`。
+- **改全屏或视频时**，先列出电视上需要一起显示的内容。图表全屏应包含图例、统计和播放控件，并按实际尺寸重绘。复盘的线框、网页字幕和水平翻转都由页面绘制，使用系统屏幕镜像才能保留这些效果。网页全屏复用 [page-fullscreen](../../core/packages/client/lib/page-fullscreen.ts)，带叠层的播放器复用 [inlineReviewVideoProps](../../core/packages/timer-ui/src/video/TimerMoviePlayer.tsx)。普通视频可继续单独投送。
+- **验收看两块屏幕上的连续变化**。计时器在 iPad 上开始、等待几秒、停止，观察电视上的数字持续走动且最终成绩一致。旋转设备、断开再连接后重复一次，并检查中央黑条。视频用播放和拖动进度验证线框、字幕跟随同一帧。交付时分别写明检查过的代码、模拟器和实际接收设备；只有截图或模拟器时，将对应电视型号列为待实测。
+
 ## 代码风格
 
 ### 复用与验证

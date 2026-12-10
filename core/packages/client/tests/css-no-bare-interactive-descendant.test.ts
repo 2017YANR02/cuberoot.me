@@ -29,7 +29,7 @@ const ALLOWLIST_FILES = new Set<string>([
 // 单条选择器豁免:`文件相对路径 → 选择器`(确属封闭容器、不会塞共享组件)
 const tutorial = 'app/[lang]/tutorial';
 const eg = `${tutorial}/2x2-eg/eg-course.css`;
-const reduction = `${tutorial}/4x4-beginner/reduction-course.css`;
+const reduction = `${tutorial}/components/course-template/course-template.css`;
 const walkthrough = `${tutorial}/components/walkthrough-pane.css`;
 const ALLOWLIST = new Set<string>([
   // Temporary release exception: the EG header sets a 36px minimum on the shared

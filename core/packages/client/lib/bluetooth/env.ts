@@ -9,6 +9,7 @@
  */
 
 import { installedBleAvailable } from '@/lib/installed-ble-bridge';
+import { localBleBridgeAvailable } from '@/lib/local-ble-bridge';
 
 export type ClientOS =
   | 'android'
@@ -184,7 +185,7 @@ export function isBluefy(): boolean {
 export function detectBluetoothEnv(
   snapshot: ClientNavigatorSnapshot | null = navigatorSnapshot(),
 ): BluetoothEnv {
-  if (installedBleAvailable()) return 'available';
+  if (installedBleAvailable() || localBleBridgeAvailable()) return 'available';
   const client = detectClientEnvironment(snapshot);
 
   // iOS browser names do not imply capability: Bluefy is the supported native

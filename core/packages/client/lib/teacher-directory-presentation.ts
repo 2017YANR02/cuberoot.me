@@ -1,3 +1,4 @@
+import { TEACHER_PROFILE_CANVAS_BUILTINS, isTeacherProfileLink, isTeacherProfileCustomBlock, normalizeTeacherProfileLayout, defaultTeacherProfileLayout, type TeacherProfileLayout } from '@cuberoot/shared/platform';
 import { tr, type Lang } from '@/i18n/tr';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { COURSE_LEVELS } from '@/lib/platform-course-catalog';
@@ -35,8 +36,9 @@ const projectTags = new Map(ALL_EVENT_IDS.flatMap(id => [
 ].map(tag => [tag.toLowerCase(), id] as const)));
 const levelTags = new Set(Object.values(COURSE_LEVELS).flatMap(({ zh, en }) => [zh, en.toLowerCase()]));
 
-export function directoryTagEvent(tag: string) {
+export function directoryTagEvent(tag: string, exact = false) {
   const value = tag.toLowerCase();
+  if (exact) return projectTags.get(value);
   return projectTags.get(value)
     ?? projectTags.get(value.replace(/^(?:beginner\s+)|(?:入门$|\s+basics$)/u, ''));
 }
@@ -65,7 +67,8 @@ export function directoryProfileNames(entry: TeacherDirectoryEntry) {
 export function directoryContactGroups(contacts: TeacherDirectoryEntry['contacts']) {
   const items = CONTACT_FIELDS.flatMap(field => {
     const value = contacts[field.key]?.trim();
-    return value && field.key !== 'other' ? [{ ...field, value, href: directoryContactHref(field.key, value) }] : [];
+    if (!value || field.key === 'other' || (URL_CONTACT_KEYS.has(field.key) && !isDirectoryHttpUrl(value))) return [];
+    return [{ ...field, value, href: directoryContactHref(field.key, value) }];
   });
   return {
     direct: items.filter(item => directContactKeys.has(item.key)),
@@ -171,12 +174,7 @@ export function directoryContactHref(key: DirectoryContactKey, value: string): s
 }
 
 export function isDirectoryHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  return /^https?:\/\//i.test(value) && isTeacherProfileLink(value);
 }
 
 export function directoryModeLabel(mode: DirectoryTeachingMode, lang?: Lang): string {
@@ -187,4 +185,48 @@ export function directoryModeLabel(mode: DirectoryTeachingMode, lang?: Lang): st
 
 export function directoryKindLabel(kind: DirectoryEntryKind, lang?: Lang): string {
   return kind === 'teacher' ? tr({ zh: '魔方老师', en: 'Teacher' }, lang) : tr({ zh: '培训机构', en: 'School' }, lang);
+}
+
+export const teacherCardLinkHint = {
+  zh: '请输入 https://、http:// 或站内路径 /…，也可直接填域名，如 cuberoot.me。',
+  en: 'Enter an https:// or http:// URL, an internal path /…, or a domain such as cuberoot.me.',
+};
+
+export function normalizeTeacherCardLink(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 2000) return;
+  if (/^(?:https?:\/\/|\/)/i.test(trimmed) && isTeacherProfileLink(trimmed)) return trimmed;
+  if (!/^[^\s/:?#]+\.[^\s/:?#.]+(?::\d+)?(?:[/?#]|$)/u.test(trimmed)) return;
+  const url = `https://${trimmed}`;
+  if (url.length <= 2000 && isTeacherProfileLink(url)) return url;
+}
+
+export function normalizeTeacherCardLinks(layout: TeacherProfileLayout): TeacherProfileLayout {
+  const blocks = layout.blocks.map(block => {
+    if (!isTeacherProfileCustomBlock(block) || block.href === undefined) return block;
+    const href = normalizeTeacherCardLink(block.href);
+    return href === undefined || href === block.href ? block : { ...block, href: href || undefined };
+  });
+  return blocks.every((block, index) => block === layout.blocks[index]) ? layout : { ...layout, blocks };
+}
+
+export function teacherProfileLayoutForRender(layout: TeacherProfileLayout | null | undefined, preview: boolean, kind: DirectoryEntryKind = 'teacher'): TeacherProfileLayout {
+  const rendered = normalizeTeacherProfileLayout(layout) ?? (preview ? layout : undefined);
+  if (rendered) return rendered;
+  if (kind === 'organization' || layout == null && !preview) return {
+    template: 'editorial', blocks: [{ kind: 'about' }, ...TEACHER_PROFILE_CANVAS_BUILTINS.map(kind => ({ kind }))],
+  };
+  return defaultTeacherProfileLayout();
+}
+
+export function directoryContactError(key: DirectoryContactKey | 'website', value: string) {
+  const text = value.trim();
+  if (!text) return;
+  if ((key === 'website' || URL_CONTACT_KEYS.has(key)) && !isDirectoryHttpUrl(text)) {
+    return { zh: '请输入以 https:// 或 http:// 开头的主页链接。', en: 'Enter a profile URL beginning with https:// or http://.' };
+  }
+  if (key === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+    return { zh: '邮箱格式不正确。', en: 'The email address is invalid.' };
+  }
 }

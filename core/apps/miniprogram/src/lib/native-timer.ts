@@ -52,11 +52,9 @@ import { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
 import { applyOrientation, mirrorForBrand, sensorBasisForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
 import type { SmartCubeRelayEvent } from '@cuberoot/shared/smart-cube/relay';
 import { getMiniProgramLocale, tr } from './i18n';
-import { appendTimerSolve, loadOrCreateTimerStore } from './timer-store';
+import { appendTimerSolve, loadOrCreateTimerStore, NATIVE_TIMER_STORE_KEY as KEY, LEGACY_NATIVE_TIMER_SETTINGS_KEY as LEGACY_SETTINGS_KEY } from './timer-store';
 import { nativeTimerTextBytes } from './native-timer-text';
 
-const KEY = 'cuberoot:timer';
-const LEGACY_SETTINGS_KEY = 'cuberoot:native-timer:preferences';
 type NativeStoredTimer = TimerStoreData & { nativeScrambleSource: TimerScrambleSourceKind };
 type NativeScrambleHistoryEntry = {
   scramble: string;

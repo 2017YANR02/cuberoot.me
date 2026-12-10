@@ -46,6 +46,11 @@ export function photoAspects(size: TileSize, kind: 'card' | 'embed' | 'teaching'
     if (count === 2) return [row, row];
     return [count && count > 4 ? row : main, row, row, row, row, row, row, row];
   }
+  if (kind === 'card') {
+    if (cover || size.shape === 'compact') return [main];
+    const split: PhotoAspect = size.shape === 'portrait' ? [1, 1] : [4, 5];
+    return [size.shape === 'landscape' ? [1, 1] : main, split, split, split];
+  }
   return large ? [main, [1, 1], [4, 3], [3, 4]] : [main];
 }
 
@@ -82,4 +87,22 @@ export function useTeacherPhotoMeta(photos: readonly Photo[], saved: TeacherPhot
     if (!meta[photo.id] && measured[photo.url]) meta[photo.id] = measured[photo.url];
   }
   return meta;
+}
+
+export function defaultTeacherMediaPosition(size?: TileSize): 'top' | 'left' {
+  return size?.shape === 'landscape' || size?.shape === 'strip' ? 'left' : 'top';
+}
+
+export function effectiveTeacherMediaPosition(position: import('@cuberoot/shared/platform').TeacherMediaPosition, width: number) {
+  if (width < 320) {
+    if (position === 'left') return 'top';
+    if (position === 'right') return 'bottom';
+  }
+  return position;
+}
+
+export function teacherMediaRatio(value: number, snap = false) {
+  const bounded = Math.min(.75, Math.max(.25, value));
+  const target = snap ? [.33, .5, .67].find(ratio => Math.abs(ratio - bounded) <= .025 + Number.EPSILON) : undefined;
+  return target ?? Math.round(bounded * 100) / 100;
 }

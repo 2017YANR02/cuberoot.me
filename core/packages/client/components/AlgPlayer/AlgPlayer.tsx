@@ -32,6 +32,8 @@ import './alg-sim-player.css';
 export type AlgStickerPlacement = { positionIndex: number; face: CubeFace };
 
 export interface AlgPlayerHandle {
+  /** Sim: pause playback and jump directly to a position on the progress bar. */
+  seekStep?: (step: number) => void;
   /** Sim: restore the preceding state, animate this zero-based move, then pause. */
   playMove?: (index: number) => void;
   /** Sim NxN: freeze/resume this cube at its current turn angle. */
@@ -40,6 +42,8 @@ export interface AlgPlayerHandle {
   orbitView?: (dx: number, dy: number) => void;
   /** Set the view for a scripted shot without remounting or changing the puzzle state. */
   setSceneRotation?: (angles: { x: number; y: number; z: number }) => void;
+  /** Read the current camera orientation without touching puzzle layers. */
+  getSceneRotation?: () => { x: number; y: number; z: number } | undefined;
   /** Screen coordinates of the most visible target sticker on a simulated NxN. */
   getStickerAnchor?: (stickers: readonly string[]) => { x: number; y: number; sticker: string } | null;
   /** Settled puzzle coordinates for a simulated NxN sticker, independent of the camera. */
@@ -115,6 +119,12 @@ interface Props {
   /** Display-only colors by home sticker ID, following the pieces. */
   stickerColorOverrides?: Readonly<Record<string, string>>;
   setup?: string;
+  /** Simulator: replace the cube state between runs of moves on the same scrubber. */
+  setupCuts?: readonly import('./player-setup').PreviewSetupCut[];
+  /** Milliseconds for each half of a masked setup cut. */
+  setupCutFadeMs?: number;
+  setupCutFadeStickers?: ReadonlySet<string>;
+  fadeInStickeringSteps?: readonly number[];
   /** Sim NxN: mirror a verified live position instead of lesson playback. */
   livePosition?: SimLogState;
   /** Sim NxN: live physical orientation relative to the canonical center-color frame. */
@@ -167,6 +177,7 @@ interface Props {
   pauseAfterSteps?: readonly number[];
   /** Also honor a marked step 0 when playback starts from the scramble. */
   pauseAtStart?: boolean;
+  pauseAtPlaybackStartSteps?: readonly number[];
   /** Sim only: automatically continue after this many ms at section boundaries.
    * Omitted or non-positive keeps the existing manual-resume behavior. */
   sectionPauseMs?: number | ((step: number) => number);
@@ -224,6 +235,14 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         controlMode={props.controlMode}
         interactionMode={props.interactionMode}
         onUserMove={props.onUserMove}
+        onStepChange={props.onStepChange}
+        onReady={props.onReady}
+        stepMarkers={props.stepMarkers}
+        pauseAfterSteps={props.pauseAfterSteps}
+        pauseAtStart={props.pauseAtStart}
+        sectionPauseMs={props.sectionPauseMs}
+        sceneRot={props.sceneRot}
+        maxFramingEdge={props.maxFramingEdge}
         moveDurationMs={props.moveDurationMs ?? DEFAULT_FTO_MOVE_DURATION_MS}
         size={props.size}
         fillPane={props.fillPane}
@@ -252,7 +271,10 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         hideResetView={props.hideResetView}
         key={simInstanceKey}
         ref={ref}
-        alg={props.alg} puzzle={props.puzzle} set={props.set} setup={props.setup}
+        alg={props.alg} puzzle={props.puzzle} set={props.set} setup={props.setup} setupCuts={props.setupCuts}
+        setupCutFadeMs={props.setupCutFadeMs}
+        setupCutFadeStickers={props.setupCutFadeStickers}
+        fadeInStickeringSteps={props.fadeInStickeringSteps}
         livePosition={props.livePosition}
         liveOrientation={props.liveOrientation}
         puzzleOrder={props.puzzleOrder}
@@ -296,6 +318,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         sectionPauseMs={props.sectionPauseMs}
         onSectionPauseChange={props.onSectionPauseChange}
         stickeringAtStep={props.stickeringAtStep}
+        pauseAtPlaybackStartSteps={props.pauseAtPlaybackStartSteps}
         stepMarkers={props.stepMarkers}
       />
     );

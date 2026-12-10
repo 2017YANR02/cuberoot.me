@@ -25,6 +25,13 @@
 <div><dt data-en="Devices">设备</dt><dd><button id="dash-devices">—</button></dd><small id="device-summary"></small></div>
 <div><dt data-en="Local server">本地服务器</dt><dd><button id="dash-server" disabled>—</button></dd><small>localhost:3000</small></div>
 <div><dt data-en="Last device launch">最近设备启动</dt><dd><button id="dash-result">—</button></dd><small id="dash-last"></small></div></dl>
+<section id="scramble-stats" hidden aria-labelledby="scramble-stats-heading">
+<div class="section-head"><h2 id="scramble-stats-heading" data-en="Scramble statistics">打乱统计</h2>
+<div class="actions"><button class="workbench-action" id="stats-start" disabled data-en="Run and publish">运行并发布</button>
+<button class="workbench-action" id="stats-log" disabled data-en="Open full log">打开完整日志</button></div></div>
+<p id="stats-state" role="status"></p>
+<details id="stats-details" hidden><summary data-en="Recent output">最近输出</summary><pre id="stats-output"></pre></details>
+</section>
 <div class="team-development team-columns">
 <section aria-labelledby="team-heading">
 <h2 id="team-heading" data-en="Team development">团队开发</h2>

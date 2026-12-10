@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { normalizeTeacherProfileLayout } from '@cuberoot/shared/platform';
-import { fitGridContent, moveGridItem, withoutLayoutJoins, type BentoItem } from '@/lib/teacher-bento-layout';
+import { fitGridContent, fitTeacherGrid, moveGridItem, withoutLayoutJoins, type BentoItem } from '@/lib/teacher-bento-layout';
 
 const tile = (id: string, x: number, y: number, w = 1, h = 1): BentoItem => ({ id, x, y, w, h });
 
@@ -58,4 +58,18 @@ it('reads legacy joins and strips them for the next save without changing placem
   expect(cleaned.blocks).toBe(layout!.blocks);
   expect(withoutLayoutJoins(cleaned)).toBe(cleaned);
   expect(layout!.joins).toEqual(legacy.joins);
+});
+
+it.each([2, 4] as const)('grows either course feed at the authored width on %s columns', columns => {
+  for (const block of [
+    { kind: 'courses' } as const,
+    { kind: 'embed', id: 'feed', source: 'cuberoot:courses', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' } as const,
+  ]) {
+    const id = block.kind === 'courses' ? 'courses' : 'profile-block-feed';
+    const authored = { ...block, grid: { x: 0, y: 0, w: 2, h: 1.5 }, mobileGrid: { x: 0, y: 0, w: 2, h: 1.5 } };
+    expect(fitTeacherGrid([authored], columns, new Map([[id, [5, 2.5, 1.5, 1.5]]])))
+      .toEqual([tile(id, 0, 0, 2, 2.5)]);
+    expect(fitTeacherGrid([authored], columns, new Map([[id, [1, 1, 1, 1]]])))
+      .toEqual([tile(id, 0, 0, 2, 1.5)]);
+  }
 });

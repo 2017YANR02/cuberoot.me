@@ -7,7 +7,7 @@
 //   · 仍保留「搜索选手」叠加对比、模式切换、播放、脊线、统计、CSV
 //   · 明暗主题:chrome 走 viz.css 的 --ink-rgb,canvas 走 theme-sync.ts 同步翻
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { WcaPersonPicker } from '@cuberoot/shared';
 import { Download } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
@@ -20,6 +20,7 @@ import StatsBar from './_components/StatsBar';
 import PlayControls from './_components/PlayControls';
 import ModeSelector from './_components/ModeSelector';
 import PlayerChips from './_components/PlayerChips';
+import { fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import LegendPanel from './_components/LegendPanel';
 import RidgelineCanvas from './_components/RidgelineCanvas';
 import { loadFlagData, flagDataVersion } from '@/lib/country-flags';
@@ -35,6 +36,13 @@ interface Props {
 }
 
 export default function DistributionViz({ wcaId, eventId }: Props) {
+  const presentation = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState('');
+  useEffect(() => observeFullscreen(() => {
+    setFullscreen(fullscreenElement() === presentation.current);
+    setFullscreenError('');
+  }), []);
   const players = useVizStore(s => s.players);
   const currentEventId = useVizStore(s => s.currentEventId);
   const addPlayer = useVizStore(s => s.addPlayer);
@@ -144,13 +152,15 @@ export default function DistributionViz({ wcaId, eventId }: Props) {
 
       {/* 主可视化区域 */}
       <main className="viz-main">
-        <div style={{ position: 'relative' }}>
-          <VizCanvas onStats={onStats} onRidgeHighlight={onRidgeHighlight} />
-          <LegendPanel />
+        <div ref={presentation} className="viz-presentation" data-fullscreen={fullscreen || undefined}>
+          <div className="viz-chart">
+            <VizCanvas onStats={onStats} onRidgeHighlight={onRidgeHighlight} />
+            <LegendPanel fullscreen={fullscreen} onFullscreen={() => void togglePageFullscreen(presentation.current, setFullscreenError)} />
+          </div>
+          {fullscreenError && <p role="alert">{fullscreenError}</p>}
+          <StatsBar {...stats} />
+          <PlayControls />
         </div>
-
-        <StatsBar {...stats} />
-        <PlayControls />
 
         <div className="shortcuts-hint">
           <kbd>Space</kbd> {tr({ zh: '播放/暂停', en: 'Play/Pause' })}&nbsp;

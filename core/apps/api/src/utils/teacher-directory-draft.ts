@@ -92,7 +92,9 @@ export function validateDraft(draft:DirectoryDraft):string|null {
   if (Object.keys(draft.profileLayout?.photoMeta ?? {}).some(id => !referencedImages.has(Number(id)))) {
     return 'profile_layout_photo_invalid';
   }
-  if (draft.profileLayout?.blocks.some(block => isTeacherProfileCustomBlock(block) && teacherCardImageIds(block).some(id => !photoIds.has(id)))) {
+  if (draft.profileLayout?.blocks.some(block => isTeacherProfileCustomBlock(block)
+    && (teacherCardImageIds(block).some(id => !photoIds.has(id))
+      || block.coverImageId != null && !photoIds.has(block.coverImageId)))) {
     return 'profile_layout_photo_invalid';
   }
   return null;

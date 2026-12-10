@@ -1,13 +1,13 @@
 'use client';
 
-import { Check, ChevronLeft, ChevronRight, ImagePlus, Star } from '@app-foundation/icons/lucide';
+import { Check, ChevronLeft, ChevronRight, ImagePlus, Star, Trash2 } from '@app-foundation/icons/lucide';
 import type { TeacherPhotoMeta } from '@cuberoot/shared/platform';
 import { useT } from '@/hooks/useT';
 import { photoOrientation, useTeacherPhotoMeta } from '@/lib/teacher-bento-media';
 import type { DirectoryImage } from '@/lib/teacher-directory-api';
 import { localDirectoryText } from '@/lib/teacher-directory-presentation';
 
-export function TeacherPhotoPicker({ photos, selected, limit, label, recommendation, photoMeta, onUpload, onChange, primaryId, onPrimary }: {
+export function TeacherPhotoPicker({ photos, selected, limit, label, recommendation, photoMeta, onUpload, onChange, primaryId, onPrimary, onRemove }: {
   photos: DirectoryImage[];
   selected: number[];
   limit: number;
@@ -18,6 +18,7 @@ export function TeacherPhotoPicker({ photos, selected, limit, label, recommendat
   onChange: (ids: number[]) => void;
   primaryId?: number;
   onPrimary?: (id: number) => void;
+  onRemove?: (id: number) => void;
 }) {
   const t = useT();
   const meta = useTeacherPhotoMeta(photos, photoMeta);
@@ -47,6 +48,9 @@ export function TeacherPhotoPicker({ photos, selected, limit, label, recommendat
             onClick={() => onChange(picked ? selected.filter(id => id !== photo.id) : single ? [photo.id] : [...selected, photo.id])}>
             <img src={photo.url} alt="" />{picked && <Check size={15} aria-hidden />}
           </button>
+          {onRemove && <button type="button" className="card-photo-delete platform-button"
+            aria-label={t(`删除图库照片：${photoLabel}`, `Delete photo from library: ${photoLabel}`)}
+            onClick={event => { event.stopPropagation(); onRemove(photo.id); }}><Trash2 size={13} aria-hidden /></button>}
           {orientation && <span className="card-photo-orientation">{orientation}</span>}
           {picked && !single && <div className="card-photo-order">
             <button type="button" className="platform-text-button" disabled={index === 0} onClick={() => move(index, -1)}

@@ -299,7 +299,7 @@ export default function MobileEmbedBridge() {
               const onlyTracking = [...next.searchParams.keys()].every(key => /^utm_/.test(key) || ['gclid', 'fbclid', 'msclkid'].includes(key));
               if (onlyTracking && !next.hash) destination = 'timer';
               // The installed practice picker also uses the Tools surface for online training.
-              else if (surface !== 'tools' || !isTimerTraining(next.searchParams)) destination = 'timer-external';
+              else if (surface !== 'tools' || (!isTimerTraining(next.searchParams) && next.searchParams.get('assess') !== 'stage')) destination = 'timer-external';
             }
             else if (path === '/appearance' || !inlineAccount() && path === '/account'
               && ['appearance', 'general'].includes(next.searchParams.get('settings') ?? next.searchParams.get('view') ?? '')) destination = 'appearance';
@@ -365,6 +365,11 @@ export default function MobileEmbedBridge() {
           }
         }
         capabilities = init;
+        if (init.timerInspectionSec !== undefined) {
+          document.documentElement.dataset.installedTimerInspection = String(init.timerInspectionSec);
+        } else {
+          delete document.documentElement.dataset.installedTimerInspection;
+        }
         setInstalledShellNavigation(init.shellNavigation === true || inlineAccount() || init.accountDetailNavigation === true
           ? () => postToParent(mobileEmbedOpenSettingsMessage(surface)) : null, surface, inlineAccount(), init.accountDetailNavigation === true,
           init.shellNavigation && surface === 'tools' ? () => postToParent(mobileEmbedSelectTabMessage(surface, 'account')) : null);
@@ -479,6 +484,7 @@ export default function MobileEmbedBridge() {
     window.addEventListener('storage', restoreHostAppearance);
     return () => {
       active = false;
+      delete document.documentElement.dataset.installedTimerInspection;
       document.documentElement.removeAttribute('data-installed-top-bar');
       document.documentElement.removeAttribute('data-installed-subpage-top');
       if (surface === 'tools') {

@@ -34,6 +34,9 @@
 .team-announcement ol { margin: 0; padding-left: 28px; }
 .team-announcement li { padding: 12px 0 12px 8px; font-size: 18px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .team-announcement li::marker { color: var(--accent); font-weight: 600; }
+.team-announcement-link { color: color-mix(in srgb, var(--signal-info) 80%, var(--foreground)); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.team-announcement-link:hover { color: var(--signal-info); text-decoration-thickness: 2px; }
+.team-announcement-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
 .team-announcement-editor > label { display: block; margin-bottom: 8px; font-size: 17px; }
 .team-announcement-editor .team-announcement-input { box-sizing: border-box; display: block; width: 100%; resize: vertical; min-height: 220px; margin-bottom: 16px; padding: 16px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--background); color: var(--foreground); font: inherit; font-size: 18px; line-height: 1.7; }
 .team-announcement-editor [role="alert"] { color: var(--destructive); }

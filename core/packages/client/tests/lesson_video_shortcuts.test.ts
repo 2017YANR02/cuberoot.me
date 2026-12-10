@@ -178,6 +178,47 @@ it('controls play, theater, fullscreen and miniplayer with the existing media AP
   Reflect.deleteProperty(document, 'pictureInPictureElement');
 });
 
+it('keeps the mirrored lesson on the page when WebKit only supports video fullscreen', async () => {
+  const video = await mount();
+  const videoOnly = vi.fn();
+  Object.defineProperty(video, 'webkitEnterFullscreen', { value: videoOnly });
+  await key('f');
+  expect(videoOnly).toHaveBeenCalledOnce();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="设置"]')!.click());
+  const mirror = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('水平镜像'))!;
+  await act(async () => mirror.click());
+  expect(video.getAttribute('x-webkit-airplay')).toBe('deny');
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="设置"]')!.click());
+  await key('f');
+  expect(videoOnly).toHaveBeenCalledOnce();
+});
+
+it('enters and exits WebKit page fullscreen on the lesson and keeps its controls', async () => {
+  await mount();
+  const player = host.querySelector<HTMLElement>('.lesson-video-player')!;
+  let current: HTMLElement | null = null;
+  const change = (element: HTMLElement | null) => {
+    current = element;
+    document.dispatchEvent(new Event('webkitfullscreenchange'));
+  };
+  Object.defineProperty(player, 'webkitRequestFullscreen', { value: () => change(player) });
+  Object.defineProperties(document, {
+    webkitFullscreenElement: { configurable: true, get: () => current },
+    webkitExitFullscreen: { configurable: true, value: () => change(null) },
+  });
+  try {
+    await key('f');
+    expect(current).toBe(player);
+    expect(player.querySelector('[aria-label="退出全屏"]')).not.toBeNull();
+    await key('f');
+    expect(current).toBeNull();
+    expect(player.querySelector('[aria-label="全屏"]')).not.toBeNull();
+  } finally {
+    Reflect.deleteProperty(document, 'webkitFullscreenElement');
+    Reflect.deleteProperty(document, 'webkitExitFullscreen');
+  }
+});
+
 it('navigates adjacent lessons with Shift+N/P and stops at each end', async () => {
   function Classroom() {
     const [selectedLessonId, onSelectLesson] = useState<string | null>(null);

@@ -1,3 +1,34 @@
+const logos = new Map(Object.entries({
+  'mp.weixin.qq.com': 'wechat.png',
+  'open.weixin.qq.com': 'wechat.png',
+  'pay.weixin.qq.com': 'wechat-pay.png',
+  'beian.aliyun.com': 'alibaba-cloud.svg',
+  'dysms.console.aliyun.com': 'alibaba-cloud.svg',
+  'smartservice.console.aliyun.com': 'alibaba-cloud.svg',
+  'register.ccopyright.com.cn': 'copyright.png',
+  'beian.mps.gov.cn': 'police.png',
+  'developer.open-douyin.com': 'douyin.png',
+  'appstoreconnect.apple.com': 'app-store.svg',
+  'developer.apple.com': 'apple.svg',
+  'play.google.com': 'google-play.svg',
+  'payments.google.com': 'google.png',
+  'open.oppomobile.com': 'oppo.svg',
+  'dev.mi.com': 'xiaomi.svg',
+  'partner.microsoft.com': 'microsoft.svg',
+  'developer.honor.com': 'honor.png',
+  'developer.huawei.com': 'huawei.svg',
+  'dev.vivo.com.cn': 'vivo.png',
+  'beian.cac.gov.cn': 'cac.png',
+  'beian.miit.gov.cn': 'miit.png',
+  'open.alipay.com': 'alipay.png',
+  'b.alipay.com': 'alipay.png',
+  'www.esign.cn': 'esign.png',
+  'app.open.qq.com': 'myapp.svg',
+  'open.flyme.cn': 'flyme.png',
+  'seller.samsungapps.com': 'samsung.png',
+  'open.apps.uc.cn': 'ali-distribution.png',
+}));
+
 export function initLinks({ byId, t, request }) {
   const dialog = byId('link-editor');
   const form = byId('link-form');
@@ -14,7 +45,14 @@ export function initLinks({ byId, t, request }) {
   function render(rows) {
     byId('link-list').replaceChildren(...rows.map(row => {
       const item = document.createElement('li');
+      const content = document.createElement('div');
+      content.className = 'link-content';
+      const logo = document.createElement('img');
+      logo.className = 'link-logo';
+      logo.alt = '';
+      logo.src = '/link-logos/' + (logos.get(new URL(row.url).hostname) ?? 'website.svg');
       const info = document.createElement('div');
+      info.className = 'link-details';
       const link = document.createElement('a');
       link.href = row.url;
       if (!document.documentElement.hasAttribute('data-native-sidebar')) link.target = '_blank';
@@ -27,7 +65,8 @@ export function initLinks({ byId, t, request }) {
       button.setAttribute('aria-label', button.textContent + ' ' + row.name);
       button.onclick = () => edit(row);
       info.append(link, status);
-      item.append(info, button);
+      content.append(logo, info);
+      item.append(content, button);
       return item;
     }));
     byId('link-add').disabled = false;

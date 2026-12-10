@@ -74,3 +74,13 @@ it('applies settings before returning from the native bridge page', async () => 
   page.onReady();
   expect(navigateBack).toHaveBeenCalledWith({ delta: 1 });
 });
+
+it('forwards native timer inspection when opening the learning website', async () => {
+  stored.set('cuberoot:timer', { settings: { inspectionSec: 15 } });
+  const options = createWebViewPageOptions() as any;
+  const page = { ...options, data: { ...options.data }, setData(next: object) { Object.assign(this.data, next); } };
+  await page.onLoad({ key: 'platform' });
+  const url = new URL(page.data.src);
+  expect(url.pathname).toMatch(/\/platform$/);
+  expect(JSON.parse(url.searchParams.get('mpPreferences')!).timerInspectionSec).toBe(15);
+});

@@ -125,7 +125,8 @@ function ArenaReadiness({ preparing, videoId, supervisorIdentity, camera, onCame
   const t = useT();
   const cameraMessage = (videoId || localCamera) && preparing ? {
     disconnected: t('开启摄像头即可检录。', 'Turn on your camera to check in.'),
-    connecting: t('正在连接监督视频…', 'Connecting to supervision video…'),
+    connecting: videoId ? t('正在连接监督视频…', 'Connecting to supervision video…')
+      : t('正在开启摄像头…', 'Starting your camera…'),
     camera_off: t('点「我的取景」开启摄像头。', 'Open My camera view to turn on your camera.'),
     waiting_for_supervisor: checkingIn ? t('正在检录…', 'Checking in…') : '',
     ready: checkingIn ? t('正在检录…', 'Checking in…') : '',
@@ -344,6 +345,9 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
   const ownRank = rows.findIndex(row => row.player.id === id);
   const beforeSolve = !opened || readout.stage === 'scrambling';
   const preparing = !smart && !checkIn.confirmed && !value?.completed && !completed;
+  const cameraLobby = !smart && registration.sessionKind === 'self_service';
+  const waitingForCameraCheckIn = cameraLobby && preparing;
+  const waitingForEntrants = cameraLobby && checkIn.confirmed && value && !value.seated && !value.completed && lobbyAt === null;
   const showCheckIn = !!value && !completed && !value.completed && smart && !displayedResult && readout.stage !== 'finished'
     && (checkIn.pending || (beforeSolve && !cube.cube.status.connected));
   const showScramble = !!opened && !settling && countdownAt === null && !result && readout.stage !== 'finished';
@@ -357,7 +361,10 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
   return <CompetitionArenaFrame fitViewport running={readout.stage === 'running'}
     header={<ArenaTop competition={competition} project={registration.project} round={value ? t(`第 ${displayNumber} 把（共 5 把）`, `Attempt ${displayNumber} of 5`) : 'Ao5'} cube={smart && value ? cube : undefined}
       allowDeviceCalibration={canResetCompetitionCube(readout.stage, cube.phase?.kind) && canResetCompetitionCube(serverReadout.stage)}
-      showConnectionPrompt={showCheckIn} focusMode={focusMode} onFocusMode={toggleFocus} status={showCheckIn && !opened ? null : <ArenaStatus readout={readout} countdownAt={countdownAt} finished={finished} total={rows.length}
+      showConnectionPrompt={showCheckIn} focusMode={focusMode} onFocusMode={toggleFocus}
+      status={waitingForCameraCheckIn ? <span className="competition-arena-status">{t('等待检录', 'Waiting for check-in')}</span>
+        : waitingForEntrants ? <span className="competition-arena-status">{t('等待其他选手检录', 'Waiting for other players to check in')}</span>
+          : showCheckIn && !opened ? null : <ArenaStatus readout={readout} countdownAt={countdownAt} finished={finished} total={rows.length}
         completed={completed || !!value?.completed} ready={ready} correction={cube.guidance.correctionActive} cube={smart ? cube : undefined} />} />}>
 
       <div ref={arenaGrid} data-arena-content className="competition-arena-grid" data-board data-focus={focusMode || undefined}>
@@ -399,7 +406,8 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
                 {smart && !showCheckIn && cube.phase?.kind === 'running' &&
                   <CompetitionDnfButton key={number} onConfirm={cube.abandon} />}
                 {!showCheckIn && !showReadout && lobbyAt !== null && value?.waitingForStart && <ArenaLobby at={lobbyAt}
-                  total={value.totalEntrants} ready={value.readyCount} />}
+                  total={value.totalEntrants} ready={value.readyCount} cameraCheckIn={cameraLobby} />}
+                {waitingForEntrants && <p role="status">{t('已完成检录。稍等其他选手，随后将发放首把打乱。', 'You’re checked in. The first scramble will appear after a short wait for other players.')}</p>}
                 {!showCheckIn && !showReadout && value?.completed && !value.seated && <p role="status">{t('本场轮次已结束', 'All rounds have ended')}</p>}
                 {registration.pooledSeat && checkIn.confirmed && !value?.seated && !value?.completed && lobbyAt === null &&
                   <p role="status">{t('已检录，等待机构裁判监督。', 'Checked in. Waiting for an organization referee.')}</p>}
@@ -741,6 +749,10 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
   const showScramble = opened && (own.stage === 'scrambling' || (smart && !['finished', 'idle'].includes(own.stage)));
   const showTimer = opened && !smart && !duel.ownResult && !reviewStatus;
   const showCameraGate = cameraGate && !done;
+  const waitingForJudge = !done && duel.requiresSupervision && !duel.startAt && duel.ownReady && duel.opponentReady;
+  const judgeWaitMessage = !duel.supervisorVideoIdentity ? t('双方已检录，等待裁判领桌。', 'Both players are checked in. Waiting for a judge to claim the table.')
+    : camera === 'waiting_for_supervisor' ? t('裁判已领桌，等待裁判加入视频。', 'A judge has claimed the table. Waiting for them to join the video.')
+      : t('双方已就绪，等待开赛。', 'Both players are ready. Waiting for the match to start.');
   const ownStanding = standings?.find(row => row.id === duel.registrationId);
   const certificate = !!competition.finalizedAt && competitionFinished && !(duel.forfeitReason === 'disqualification' && !won);
   const score = <ArenaDuelScore bestOf={bestOf} a={ownIdentity} b={opponentIdentity} scoreA={duel.ownScore} scoreB={duel.opponentScore} />;
@@ -758,7 +770,9 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
       allowDeviceCalibration={canResetCompetitionCube(own.stage, cube.phase?.kind) && canResetCompetitionCube(serverReadout.stage)}
       status={resting ? <span className="competition-arena-status">{t('局间休息', 'Intermission')}</span>
         : showCameraGate ? <span className="competition-arena-status">{t('等待开启摄像头', 'Waiting for camera')}</span>
-          : <ArenaStatus readout={own} countdownAt={countdownAt} finished={finished} total={2} showSolveLimit={false}
+          : waitingForJudge && camera === 'waiting_for_supervisor'
+            ? <span className="competition-arena-status">{t('等待裁判', 'Waiting for judge')}</span>
+            : <ArenaStatus readout={own} countdownAt={countdownAt} finished={finished} total={2} showSolveLimit={false}
             completed={done} matchOnly={!competitionFinished} ready={ready} correction={cube.guidance.correctionActive} cube={smart ? cube : undefined} />} />,
     <ArenaDuelLayout smart={smart} report={done}>
     {done ? <div className="competition-arena-report-scroll"><div className="competition-duel-report" data-arena-content>
@@ -838,8 +852,8 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
               <CompetitionDnfButton key={timerKey} onConfirm={cube.abandon} />}
             {!opened && !showCameraGate && <div className="competition-duel-wait">
               {showEarlyCheckIn && <p role="status">{t('开赛前 5 分钟开放检录', 'Check-in opens 5 minutes before start')}</p>}
-              {lobbyAt === null && !duel.startAt && duel.ownReady && duel.opponentReady &&
-                <p role="status">{t('双方已检录，正在发放打乱。', 'Both players are checked in. Preparing the scramble.')}</p>}
+              {!resting && lobbyAt === null && !duel.startAt && duel.ownReady && duel.opponentReady &&
+                <p role="status">{waitingForJudge ? judgeWaitMessage : t('双方已就绪，等待开赛。', 'Both players are ready. Waiting for the match to start.')}</p>}
               {!duel.startAt && duel.canPlay && duel.noShowDeadlineAt && !(duel.ownReady && duel.opponentReady) &&
                 <ArenaReadinessDeadline at={Date.parse(duel.noShowDeadlineAt) - offset} />}
               {resting && last && <p className="competition-duel-intermission">{lastMargin

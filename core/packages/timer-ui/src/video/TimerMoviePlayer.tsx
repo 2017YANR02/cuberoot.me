@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+
+// A remote media route sends only the video track. Keep annotated playback
+// on the mirrored page so its sibling canvas is included in the picture.
+export const inlineReviewVideoProps = {
+  disableRemotePlayback: true,
+  'x-webkit-airplay': 'deny',
+} as const;
+
 interface MovieOverlay {
   subscribe(listener: () => void): () => void;
   drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number): void;
@@ -129,7 +137,7 @@ export function TimerMoviePlayer({ playerRef, file, url, poster, workspace, onPo
     if (completed) playerRef.current?.pause();
   }, [completed, playerRef]);
   return <>
-    <video ref={playerRef} poster={poster} onError={onError} className="timer-recorded-video" controls={showControls} tabIndex={showControls ? undefined : 0}
+    <video ref={playerRef} {...(hasOverlay && inlineReviewVideoProps)} poster={poster} onError={onError} className="timer-recorded-video" controls={showControls} tabIndex={showControls ? undefined : 0}
       onClick={() => setRevealed(true)} onKeyDown={event => {
         if (!showControls && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setRevealed(true); }
       }} autoPlay={autoPlay && !bufferedPreview} muted loop={autoPlay} playsInline

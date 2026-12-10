@@ -20,6 +20,9 @@ export const THEME_BOOTSTRAP = `(() => {
     if (incoming) {
       var snapshot = JSON.parse(incoming);
       sessionStorage.setItem('cuberoot.native-preferences', snapshot.version === 3 ? '3' : '2');
+      if (snapshot.timerInspectionSec === 0 || snapshot.timerInspectionSec === 15) {
+        sessionStorage.setItem('cuberoot.native-timer-inspection', String(snapshot.timerInspectionSec));
+      }
       if (sessionStorage.getItem('cuberoot.native-preferences.applied') !== incoming) {
         if (['tools', 'timer', 'web'].includes(snapshot.tab)) sessionStorage.setItem('cuberoot.native-tab', snapshot.tab);
         var preferences = (${decodeMiniProgramPreferences.toString()})(snapshot.preferences);

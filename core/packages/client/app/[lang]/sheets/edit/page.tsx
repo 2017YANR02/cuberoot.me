@@ -1,5 +1,6 @@
 'use client';
 
+import { togglePageFullscreen } from '@/lib/page-fullscreen';
 import { copyClipboardText } from '@/lib/clipboard';
 import PageBackLink from '@/components/PageBackLink';
 import { restrictDocumentOutput } from '@/lib/document-output';
@@ -11,14 +12,15 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import { CollaborativeComments } from '@/components/collaboration/CollaborativeComments';
 import AppLink from '@/components/AppLink';
+import { CollaborativeAccessState, type CollaborativeLoadState } from '@/components/collaboration/CollaborativeAccessState';
 import { CollaborativeSharePanel } from '@/components/collaboration/CollaborativeSharePanel';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import WcaAuth from '@/components/WcaAuth';
-import { T, tr } from '@/i18n/tr';
+import { T, tr, useLang } from '@/i18n/tr';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { websocketApiUrl } from '@/lib/api-base';
-import { getSessionToken, getWcaToken, useAuthUser } from '@/lib/auth-store';
-import { fetchDocument, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
+import { getAuthUser, getSessionToken, getWcaToken, useAuthUser } from '@/lib/auth-store';
+import { DocumentApiError, fetchDocument, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
 import { buildSpreadsheetPdf, exportSpreadsheetCsv, exportSpreadsheetPdf, exportSpreadsheetXlsx } from '@/lib/spreadsheet-export';
 import { calculateSpreadsheetFormulas, rewriteFormulasForSheetRename, rewriteFormulasForStructure } from '@/lib/spreadsheet-formulas';
 import {
@@ -30,7 +32,6 @@ import {
 } from '@/lib/spreadsheet-model';
 import { repairSpreadsheetSheets } from '@/lib/spreadsheet-yjs';
 import './spreadsheet.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 type SheetMap = Y.Map<unknown>;
@@ -572,7 +573,7 @@ function SpreadsheetGrid({ session, readOnly, canExport, activeSheetId, onActive
     }));
   };
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen();
+    void togglePageFullscreen(document.documentElement, onError);
   };
   const scale = zoom / 100;
   const rowHeight = Math.max(20, Math.round(ROW_HEIGHT * scale));
@@ -797,9 +798,11 @@ function SpreadsheetGrid({ session, readOnly, canExport, activeSheetId, onActive
 }
 
 export default function SpreadsheetEditorPage() {
+  const lang = useLang();
   const [id] = useQueryState('id', parseAsString.withDefault(''));
   const user = useAuthUser();
   const [details, setDetails] = useState<DocumentDetails | null>(null);
+  const [loadState, setLoadState] = useState<CollaborativeLoadState>({ status: 'loading' });
   const communityDisabled = useInstalledCommunityDisabled();
   const publicSheetReadOnly = communityDisabled && details?.sharing?.access === 'anyone';
   const [session, setSession] = useState<EditorSession | null>(null);
@@ -812,21 +815,45 @@ export default function SpreadsheetEditorPage() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [formulaError, setFormulaError] = useState('');
+  const detailsRef = useRef<DocumentDetails | null>(null);
+  detailsRef.current = details;
+  const returnPath = `${lang === 'zh' ? '/zh' : ''}/sheets/edit${id ? `?id=${encodeURIComponent(id)}` : ''}`;
   const loadRevision = useRef(0);
   const load = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setDetails(null);
+      setError('');
+      setLoadState({ status: 'missing-id' });
+      return;
+    }
     const revision = ++loadRevision.current;
+    if (!detailsRef.current) setLoadState({ status: 'loading' });
     try {
       const next = await fetchDocument(id);
       if (revision !== loadRevision.current) return;
-      if (next.document.kind !== 'spreadsheet') throw new Error(tr({ zh: '这不是协作表格。', en: 'This resource is not a spreadsheet.' }));
+      if (next.document.kind !== 'spreadsheet') {
+        setDetails(null);
+        setError('');
+        setLoadState({ status: 'wrong-kind', actualKind: next.document.kind });
+        return;
+      }
       setDetails(next); setTitle(next.document.title); setError('');
-    } catch (cause) { if (revision === loadRevision.current) { setDetails(null); setError((cause as Error).message); } }
+    } catch (cause) {
+      if (revision !== loadRevision.current) return;
+      setDetails(null);
+      setError('');
+      if (cause instanceof DocumentApiError && (cause.status === 401 || cause.status === 403 || cause.status === 404)) {
+        setLoadState(getAuthUser() ? { status: 'no-access' } : { status: 'auth-needed' });
+      } else {
+        setLoadState({ status: 'error', message: cause instanceof Error ? cause.message : '' });
+      }
+    }
   }, [id, user]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!id || !details) return;
     let disposed = false;
+    setStatus('connecting');
     const sessionToken = getSessionToken() || getWcaToken();
     const ydoc = new Y.Doc();
     const provider = new HocuspocusProvider({
@@ -881,14 +908,38 @@ export default function SpreadsheetEditorPage() {
       setError(cause instanceof Error ? cause.message : tr({ zh: '打印预览失败', en: 'Print preview failed' }));
     } finally { setExporting(false); }
   };
-  if (!id) return <main className="sheet-workspace"><p className="docs-error"><T zh="缺少表格 ID。" en="Missing spreadsheet ID." /></p></main>;
-  return <main className="sheet-workspace">
-    <header className="sheet-topbar"><PageBackLink fallback="/docs" prefetch={false} className="sheet-back" /><input autoComplete="off" className="sheet-title-input" value={title} readOnly={publicSheetReadOnly || details?.document.role !== 'owner'} onChange={(event) => setTitle(event.target.value)} onBlur={() => void saveTitle()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} aria-label={tr({ zh: '表格标题', en: 'Spreadsheet title' })} /><div className={`sheet-sync is-${status}`}><span />{status === 'connected' ? <T zh="已同步" en="Synced" /> : status === 'connecting' ? <T zh="连接中" en="Connecting" /> : <T zh="离线，等待重连" en="Offline, retrying" />}</div>{peopleOnline.length > 0 && <span className="sheet-presence" title={peopleOnline.join(', ')}>{peopleOnline.length}<T zh=" 人在线" en=" online" /></span>}<div className="sheet-export-wrap"><button type="button" className="sheet-action" onClick={() => setExportOpen((open) => !open)} disabled={exporting || details?.canExport === false}><Download size={16} /><T zh="导出" en="Export" /></button>{exportOpen && <div className="sheet-export-menu"><button type="button" className="sheet-export-option" onClick={() => void exportFile('xlsx')}><Download size={15} />Excel (.xlsx)</button><button type="button" className="sheet-export-option" onClick={() => void exportFile('csv')}><Download size={15} />CSV</button><button type="button" className="sheet-export-option" onClick={() => void exportFile('pdf')}><FileDown size={15} />PDF</button></div>}</div>{details && <button type="button" className="sheet-action" onClick={() => setShareOpen(true)}><Share2 size={16} /><T zh="共享" en="Share" /></button>}<WcaAuth /></header>
-    {(error || formulaError) && <p className="sheet-page-error" role="alert">{error || formulaError}</p>}
-    {!user && !details && <div className="sheet-auth-needed"><T zh="请先登录，再打开共享给你的表格。" en="Sign in to open a spreadsheet shared with you." /></div>}
-    {!details && !error && <p className="sheet-loading"><LoadingIndicator><T zh="正在加载表格…" en="Loading spreadsheet…" /></LoadingIndicator></p>}
-    {details && session && <SpreadsheetGrid session={session} readOnly={publicSheetReadOnly || (details.document.role !== 'owner' && details.document.role !== 'editor')} canExport={details.canExport !== false} activeSheetId={activeSheetId} onActiveSheet={setActiveSheetId} onError={setError} onFormulaError={setFormulaError} onExport={(format) => { void exportFile(format); }} onPrint={() => { void printFile(); }} />}
-    {details && session && <section className="sheet-comments" aria-label={tr({ zh: '表格批注', en: 'Spreadsheet comments' })}><CollaborativeComments ydoc={session.ydoc} canComment={!publicSheetReadOnly && details.document.role !== 'viewer'} /></section>}
-    {shareOpen && details && <CollaborativeSharePanel id={id} kind="spreadsheet" details={details} reload={load} close={() => setShareOpen(false)} />}
+  return <main className={`sheet-workspace${details ? '' : ' is-gate'}`}>
+    <header className="sheet-topbar">
+      <PageBackLink fallback="/docs" prefetch={false} className="sheet-back" />
+      {details && <>
+        <input autoComplete="off" className="sheet-title-input" value={title} readOnly={publicSheetReadOnly || details.document.role !== 'owner'} onChange={(event) => setTitle(event.target.value)} onBlur={() => void saveTitle()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} aria-label={tr({ zh: '表格标题', en: 'Spreadsheet title' })} />
+        <div className={`sheet-sync is-${status}`}><span />{status === 'connected' ? <T zh="已同步" en="Synced" /> : status === 'connecting' ? <T zh="连接中" en="Connecting" /> : <T zh="离线，等待重连" en="Offline, retrying" />}</div>
+        {peopleOnline.length > 0 && <span className="sheet-presence" title={peopleOnline.join(', ')}>{peopleOnline.length}<T zh=" 人在线" en=" online" /></span>}
+      </>}
+      <div className="sheet-topbar-actions">
+        {details && <div className="sheet-export-wrap"><button type="button" className="sheet-action" onClick={() => setExportOpen((open) => !open)} disabled={exporting || details.canExport === false}><Download size={16} /><T zh="导出" en="Export" /></button>{exportOpen && <div className="sheet-export-menu"><button type="button" className="sheet-export-option" onClick={() => void exportFile('xlsx')}><Download size={15} />Excel (.xlsx)</button><button type="button" className="sheet-export-option" onClick={() => void exportFile('csv')}><Download size={15} />CSV</button><button type="button" className="sheet-export-option" onClick={() => void exportFile('pdf')}><FileDown size={15} />PDF</button></div>}</div>}
+        {details && <button type="button" className="sheet-action" onClick={() => setShareOpen(true)}><Share2 size={16} /><T zh="共享" en="Share" /></button>}
+        <WcaAuth returnTo={returnPath} />
+      </div>
+    </header>
+    {details ? <>
+      {(error || formulaError) && <p className="sheet-page-error" role="alert">{error || formulaError}</p>}
+      {session
+        ? <>
+            <SpreadsheetGrid session={session} readOnly={publicSheetReadOnly || (details.document.role !== 'owner' && details.document.role !== 'editor')} canExport={details.canExport !== false} activeSheetId={activeSheetId} onActiveSheet={setActiveSheetId} onError={setError} onFormulaError={setFormulaError} onExport={(format) => { void exportFile(format); }} onPrint={() => { void printFile(); }} />
+            <section className="sheet-comments" aria-label={tr({ zh: '表格批注', en: 'Spreadsheet comments' })}><CollaborativeComments ydoc={session.ydoc} canComment={!publicSheetReadOnly && details.document.role !== 'viewer'} /></section>
+          </>
+        : <CollaborativeAccessState kind="spreadsheet" id={id} returnPath={returnPath} state={{ status: 'loading' }} />}
+      {shareOpen && <CollaborativeSharePanel id={id} kind="spreadsheet" details={details} reload={load} close={() => setShareOpen(false)} />}
+    </> : (
+      <CollaborativeAccessState
+        kind="spreadsheet"
+        id={id}
+        returnPath={returnPath}
+        state={loadState}
+        accountLabel={user?.name || user?.wcaId || undefined}
+        onRetry={() => void load()}
+      />
+    )}
   </main>;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEACHER_PROFILE_BLOCK_LIMIT, withTeacherIdentity, normalizeTeacherProfileLayout, teacherIdentityCard, teacherIdentityImageIds, teacherWidgetSource, type TeacherProfileBlock, type TeacherProfileLayout } from '@cuberoot/shared/platform';
-import { applyIdentityPreset, identityLayout, identityPhotoAspect, identityPreset, identitySize, nearestIdentityPreset, applyGrid, blockSizeLimits, recommendedSizes, tileContentSpec, tilePhotoDimensions, tileSize, moveGridItem, overlap, profileGrid } from '@/lib/teacher-bento-layout';
+import { compactGrid, defaultBlockSize, defaultTeacherProfileLayout, fitTeacherGrid, withoutDuplicateTeacherAbout, applyIdentityPreset, identityLayout, identityPhotoAspect, identityPreset, identitySize, nearestIdentityPreset, applyGrid, blockSizeLimits, recommendedSizes, tileContentSpec, tilePhotoDimensions, tileSize, moveGridItem, overlap, profileGrid } from '@/lib/teacher-bento-layout';
 
 const blocks: TeacherProfileBlock[] = [{ kind: 'about' }, { kind: 'courses' }, { kind: 'teaching' }, { kind: 'contact' }];
 
@@ -104,6 +104,8 @@ it('uses the desktop footprint on mobile and preserves the saved mobile position
 
 it('shares identity resizes across layouts without turning a mobile move into a resize', () => {
   const initial = withTeacherIdentity({ template: 'bento', blocks });
+  const identity = initial.blocks.find(block => block.kind === 'identity')!;
+  expect(identityPreset(identity)).toBe('signature');
   const wide = moveGridItem(profileGrid(initial.blocks, 4), 'identity', { w: 4, h: .5 }, 4);
   const saved = applyGrid(initial.blocks, wide, 4);
   const resized = applyGrid(saved, moveGridItem(profileGrid(saved, 2), 'identity', { h: 2 }, 2), 2);
@@ -189,6 +191,8 @@ it('classifies each breakpoint footprint and clamps control and media sizes', ()
   expect(profileGrid([{ ...audio, grid: { x: 0, y: 0, w: 2, h: 3 } }], 4)[0].h).toBe(3);
   expect(profileGrid([{ ...map, grid: { x: 0, y: 0, w: 2, h: .5 } }], 4)[0]).toMatchObject({ w: 2, h: .5 });
   expect(recommendedSizes(map, 4)).toContainEqual({ w: 2, h: .5 });
+  expect(recommendedSizes({ kind: 'contact' }, 4)).toContainEqual({ w: 2, h: 2 });
+  expect(recommendedSizes({ kind: 'contact' }, 2)).toContainEqual({ w: 2, h: 2 });
   expect(profileGrid([{ ...section, mobileGrid: { x: 1, y: 0, w: 1, h: 3 } }], 2)[0]).toMatchObject({ x: 0, w: 2, h: 1 });
   expect(blockSizeLimits(cover, 4).minH).toBe(1);
   expect(recommendedSizes(audio, 2)).toEqual([{ w: 1, h: 1 }, { w: 2, h: .5 }, { w: 2, h: 1 }, { w: 1, h: 2 }]);
@@ -264,4 +268,80 @@ it('preserves saved legacy sizes and photo references when moving a card', () =>
   const movedRight = moveGridItem(profileGrid(layout.blocks, 4), 'identity', { x: 2 }, 4);
   const blocks = applyGrid(layout.blocks, movedRight, 4);
   expect(normalizeTeacherProfileLayout({ ...layout, blocks })?.blocks[0].grid).toMatchObject({ x: 2, w: 2 });
+});
+
+it('keeps legacy About blocks parseable and removes only Bento duplicates', () => {
+  expect(defaultTeacherProfileLayout().blocks.map(block => block.kind)).toEqual(['identity', 'card']);
+  expect(defaultTeacherProfileLayout().blocks[0]).toMatchObject({ grid: { w: 1, h: 1 }, mobileGrid: { w: 1, h: 1 } });
+  const parsed = normalizeTeacherProfileLayout({ template: 'bento', blocks: [{ kind: 'identity' }, { kind: 'about' }] })!;
+  expect(parsed.blocks.map(block => block.kind)).toEqual(['identity', 'about']);
+  expect(withoutDuplicateTeacherAbout(parsed).blocks.map(block => block.kind)).toEqual(['identity']);
+  const hidden: TeacherProfileLayout = { template: 'bento', identityHidden: true, blocks: [{ kind: 'about' }] };
+  expect(withoutDuplicateTeacherAbout(hidden)).toBe(hidden);
+});
+
+it('normalizes a heading card and keeps all historical block kinds', () => {
+  const heading = { kind: 'card' as const, id: 'heading', variant: 'heading' as const, align: 'center' as const,
+    divider: true, titleZh: '课程', titleEn: '', bodyZh: '', bodyEn: '' };
+  const legacy = ['identity', 'about', 'teaching', 'contact', 'courses', 'scripts'].map(kind => ({ kind }));
+  const section = { ...heading, kind: 'section', id: 'legacy', variant: undefined };
+  const normalized = normalizeTeacherProfileLayout({ template: 'bento', blocks: [...legacy, section, heading] });
+  expect(normalized?.blocks.map(block => block.kind)).toEqual([...legacy.map(block => block.kind), 'section', 'card']);
+  expect(normalized?.blocks.at(-1)).toMatchObject(heading);
+  expect(recommendedSizes(heading, 4)).toEqual([{ w: 4, h: .5 }, { w: 4, h: 1 }, { w: 2, h: .5 }, { w: 2, h: 1 }]);
+});
+
+it('stores a cover separately from the album order and supports clearing the cover', () => {
+  const card = { kind: 'card', id: 'album', variant: 'cover', imageIds: [3, 2], titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' };
+  for (const coverImageId of [7, null]) {
+    expect(normalizeTeacherProfileLayout({ template: 'bento', blocks: [{ ...card, coverImageId }] })?.blocks[0])
+      .toMatchObject({ imageIds: [3, 2], coverImageId });
+  }
+});
+
+it.each([
+  [4, { id: 'identity', x: 0, y: 0, w: 2, h: 1 }, { id: 'card', x: 3, y: 1.5, w: 1, h: 1 }, 2],
+  [2, { id: 'identity', x: 1, y: 1, w: 1, h: 1 }, { id: 'card', x: 1, y: 2, w: 1, h: 1 }, 1],
+] as const)('fills hidden-card gaps on the %i-column grid without changing stored coordinates', (_columns, identity, card, x) => {
+  const saved = [identity, card];
+  const original = saved.map(item => ({ ...item }));
+  const compacted = compactGrid(saved);
+  expect(compacted).toEqual([{ ...identity, x: 0, y: 0 }, { ...card, x, y: 0 }]);
+  expect(saved).toEqual(original);
+  expect(overlap(compacted[0], compacted[1])).toBe(false);
+});
+
+it('pairs mobile single-cell cards even when both were stored in the left column', () => {
+  const layout = [{ id: 'first', x: 0, y: 0, w: 1, h: 1 }, { id: 'second', x: 0, y: 3, w: 1, h: 1 }];
+  expect(compactGrid(layout, 2)[1]).toMatchObject({ x: 1, y: 0 });
+  expect(compactGrid(layout, 4)[1]).toMatchObject({ x: 0, y: 1 });
+});
+
+it.each([4, 2] as const)('uses compact defaults and measures larger authored cards independently on %s columns', columns => {
+  const fields = { titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' };
+  const source = ['31.23, 121.47', 'https://youtu.be/dQw4w9WgXcQ', 'https://open.spotify.com/track/example',
+    'https://example.test/', 'wechat:example_cube', 'cuberoot:courses'];
+  const defaults: TeacherProfileBlock[] = [
+    { kind: 'identity' }, { kind: 'about' }, { kind: 'courses' }, { kind: 'teaching' }, { kind: 'scripts' }, { kind: 'contact' },
+    { ...fields, kind: 'card', id: 'card' }, { ...fields, kind: 'card', id: 'cover', variant: 'cover' },
+    ...source.map((value, i) => ({ ...fields, kind: 'embed' as const, id: `source-${i}`, source: value })),
+  ];
+  for (const block of defaults) {
+    expect(defaultBlockSize(block, columns)).toEqual({ w: 1, h: 1 });
+    expect(recommendedSizes(block, columns)).toContainEqual({ w: 1, h: 1 });
+  }
+  const grid = { x: 0, y: 3, w: 2, h: 1.5 };
+  const mobileGrid = { x: 0, y: 4, w: 2, h: 2 };
+  const old = { ...fields, kind: 'embed' as const, id: 'legacy', source: source[0], grid, mobileGrid };
+  const items = profileGrid([old, ...defaults], columns);
+  const measured = new Map(items.map(item => [item.id, item.w === 1 ? [3, 1] : [.5, .5]]));
+  expect(fitTeacherGrid([old, ...defaults], columns, measured)).toEqual(items);
+  const savedRect = columns === 4 ? grid : mobileGrid;
+  expect(items.find(item => item.id === 'profile-block-legacy')).toMatchObject(savedRect);
+  expect(profileGrid(defaultTeacherProfileLayout().blocks, columns)).toEqual([
+    { id: 'identity', x: 0, y: 0, w: 1, h: 1 },
+    { id: 'profile-block-welcome', x: 1, y: 0, w: 1, h: 1 },
+  ]);
+  expect(defaultBlockSize({ ...fields, kind: 'section', id: 'heading' }, columns)).toEqual({ w: 2, h: .5 });
+  expect(defaultBlockSize({ ...fields, kind: 'card', id: 'heading', variant: 'heading' }, columns)).toEqual({ w: 2, h: .5 });
 });

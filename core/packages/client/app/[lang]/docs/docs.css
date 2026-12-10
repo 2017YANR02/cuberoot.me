@@ -28,6 +28,7 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 

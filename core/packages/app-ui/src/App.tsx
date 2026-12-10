@@ -2006,6 +2006,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ? undefined : auth.session?.user.uid ?? null;
   const toolsHandoff = useRef<{ id: string; frame: Window; uid: number } | null>(null);
   const [toolsAuthStatus, setToolsAuthStatus] = useState<{ requestId: string; status: 'loading' | 'error' } | null>(null);
+  const toolsTimerInspectionSec = store?.settings.inspectionSec;
   const postWebSurfaceInit = useCallback((surface: MobileEmbedSurface) => {
     webFrameRefs.current[surface]?.contentWindow?.postMessage(
       mobileEmbedInitMessage(surface, {
@@ -2022,10 +2023,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         googleMembership: Boolean(host.googleMembership),
         webMembership: Boolean(host.webMembership),
         bluetooth: surface === 'tools' && Boolean(host.createBleTransport),
+        timerInspectionSec: surface === 'tools' ? toolsTimerInspectionSec : undefined,
         chrome: embeddedChromeRef.current,
       }), webSurfaceOrigin(surface),
     );
-  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsUid, webSurfaceOrigin]);
+  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsTimerInspectionSec, toolsUid, webSurfaceOrigin]);
 
   useEffect(() => {
     toolsHandoff.current = null;

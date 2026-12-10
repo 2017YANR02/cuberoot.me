@@ -38,6 +38,7 @@ export interface MobileEmbedInitMessage {
   googleMembership?: boolean;
   webMembership?: boolean;
   bluetooth?: boolean;
+  timerInspectionSec?: number;
   shellNavigation?: boolean;
   inlineAccountSettings?: boolean;
   accountDetailNavigation?: true;
@@ -204,7 +205,7 @@ export function mobileEmbedBackMessage(surface: MobileEmbedSurface, homeLanguage
 
 export function mobileEmbedInitMessage(
   surface: MobileEmbedSurface,
-  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'shellNavigation' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
+  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'timerInspectionSec' | 'shellNavigation' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
 ): MobileEmbedInitMessage {
   return { surface, type: 'cuberoot:mobile:init', ...capabilities };
 }
@@ -324,6 +325,8 @@ export function decodeMobileEmbedInit(value: unknown): MobileEmbedInitMessage | 
     || (candidate.googleMembership !== undefined && typeof candidate.googleMembership !== 'boolean')
     || (candidate.webMembership !== undefined && typeof candidate.webMembership !== 'boolean')
     || (candidate.bluetooth !== undefined && typeof candidate.bluetooth !== 'boolean')
+    || (candidate.timerInspectionSec !== undefined
+      && (candidate.surface !== 'tools' || (candidate.timerInspectionSec !== 0 && candidate.timerInspectionSec !== 15)))
     || (candidate.shellNavigation !== undefined && typeof candidate.shellNavigation !== 'boolean')
     || (candidate.inlineAccountSettings !== undefined && (candidate.surface !== 'account' || typeof candidate.inlineAccountSettings !== 'boolean'))
     || (candidate.accountDetailNavigation !== undefined && (candidate.surface !== 'account' || candidate.accountDetailNavigation !== true))

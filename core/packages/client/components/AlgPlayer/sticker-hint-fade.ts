@@ -36,10 +36,10 @@ export function animateStickerHint(onOpacity: (opacity: number) => void) {
   return () => cancelAnimationFrame(frame);
 }
 
-export function dimStickerColors(stickers: readonly string[], orientation: string, opacity: number) {
+export function dimStickerColors(stickers: readonly string[], orientation: string, opacity: number, baseColors?: Readonly<Record<string, string>>) {
   const colors = orientedCubeFaceColors(orientation);
   const gray = new Color(FM_FIXED_COLOR[FM_IGNORED]!);
   const color = new Color();
   return Object.fromEntries(stickers.map(sticker => [sticker,
-    color.set(colors[sticker[0] as CubeFace]).lerp(gray, opacity).getStyle()]));
+    color.set(baseColors?.[sticker] ?? colors[sticker[0] as CubeFace]).lerp(gray, opacity).getStyle()]));
 }

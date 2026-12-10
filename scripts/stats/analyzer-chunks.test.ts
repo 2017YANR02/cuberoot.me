@@ -18,6 +18,7 @@ for await (const input of readline.createInterface({input:process.stdin})) {
   fs.appendFileSync(process.env.FIXTURE_CALLS,JSON.stringify({pid:process.pid,source,checkpoint:fs.existsSync(output+'.checkpoint'),profile:process.env.CUBE_TABLE_PROFILE,identity:process.env.ANALYZER_CHECKPOINT_ID})+'\\n');
   const ids=source.trim().split('\\n').map(row=>row.split(',')[0]);
   fs.writeFileSync(output,'id,depth\\n'+ids.map(id=>id+',4').join('\\n')+'\\n');
+  console.error('[PROG] '+ids.length+'/'+ids.length);
   console.error('[DONE] '+ids.length+' tasks, output='+output);
 }`);
   const options: AnalyzerChunksOptions = {
@@ -28,11 +29,15 @@ for await (const input of readline.createInterface({input:process.stdin})) {
   return { dir, calls, options };
 }
 
-test('multiple chunks use one PID, commit all rows once, and a repeat opens no analyzer', { timeout: 10_000 }, async () => {
+test('multiple chunks use one PID, commit all rows once, and a repeat opens no analyzer', { timeout: 10_000 }, async t => {
   const { dir, calls, options } = await fixture();
+  const log = t.mock.method(console, 'log');
   try {
     await writeFile(options.master, '1,U\n2,R\n3,F\n');
     assert.equal(await syncAnalyzerChunks(options), 3);
+    assert.deepEqual(log.mock.calls.map(call => call.arguments[0]).filter(line => line.includes('100%')), [
+      '[进度] fixture 第 1/3 批 100% (1/1)', '[进度] fixture 第 2/3 批 100% (1/1)', '[进度] fixture 第 3/3 批 100% (1/1)',
+    ]);
     const observed = (await readFile(calls, 'utf8')).trim().split('\n').map(row => JSON.parse(row));
     assert.equal(observed.length, 3);
     assert.equal(new Set(observed.map(row => row.pid)).size, 1);

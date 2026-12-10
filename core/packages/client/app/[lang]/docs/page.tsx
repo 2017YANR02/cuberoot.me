@@ -2,13 +2,13 @@
 
 import { currentEntryHref } from '@/lib/entry-navigation';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
-import { FilePlus2, FileText, Sheet, Trash2, Upload } from '@app-foundation/icons/lucide';
+import { FilePlus2, FileText, LogIn, Sheet, Trash2, Upload } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
 import WcaAuth from '@/components/WcaAuth';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { T, tr, useLang } from '@/i18n/tr';
-import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
+import { nextQuery, useAuthUser, useIsAdmin } from '@/lib/auth-store';
 import { createDocument, deleteDocument, fetchDocuments, importDocument, type CollaborativeDocument, type DocumentKind } from '@/lib/document-api';
 import './docs.css';
 
@@ -116,7 +116,7 @@ export default function DocumentsPage() {
     {error && <p className="docs-error" role="alert">{error}</p>}
     {!user && !loading && <div className="docs-empty">
       <p><T zh="登录后查看你的文档和表格。" en="Sign in to view your documents and spreadsheets." /></p>
-      <AppLink href="/account?next=/docs" prefetch={false} className="docs-text-link"><T zh="去登录" en="Sign in" /></AppLink>
+      <AppLink href={`/account${nextQuery(`${lang === 'zh' ? '/zh' : ''}/docs`)}`} prefetch={false} className="docs-button docs-button-primary"><LogIn size={16} aria-hidden="true" /><T zh="去登录" en="Sign in" /></AppLink>
     </div>}
     {user && loading && <ContentSkeleton variant="list" />}
     {user && !loading && !error && visibleDocuments.length === 0 && <div className="docs-empty">

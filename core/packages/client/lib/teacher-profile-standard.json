@@ -1,0 +1,311 @@
+{
+  "template": "bento",
+  "displayMode": "canvas",
+  "blocks": [
+    {
+      "kind": "identity",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 2,
+        "h": 2
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 0,
+        "w": 2,
+        "h": 2
+      },
+      "variant": "auto",
+      "photoHintZh": "二阶魔方、计时器和练习本的静物示意图",
+      "photoHintEn": "Illustrative still life of a 2×2 cube, timer and notebook",
+      "illustration": "identity"
+    },
+    {
+      "kind": "card",
+      "id": "turn-studio",
+      "titleZh": "转角魔方工作室",
+      "titleEn": "Turning Point Cube Studio",
+      "bodyZh": "线下小班练习观察与起手，一对一复盘卡顿和手法。\n工作室为虚构设定，图片为 AI 示意图。",
+      "bodyEn": "Small-group sessions focus on inspection and opening moves. One-on-one reviews work through sticking points and turning technique.\nFictional studio shown in an AI-generated illustration.",
+      "variant": "cover",
+      "verticalAlign": "end",
+      "grid": {
+        "x": 2,
+        "y": 0,
+        "w": 2,
+        "h": 2
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 2,
+        "w": 2,
+        "h": 2
+      },
+      "photoHintZh": "工作室室内示意图",
+      "photoHintEn": "Illustration of the studio interior",
+      "illustration": "studio"
+    },
+    {
+      "kind": "embed",
+      "id": "online-courses",
+      "source": "cuberoot:courses",
+      "titleZh": "二阶线上课",
+      "titleEn": "Online 2×2 courses",
+      "bodyZh": "",
+      "bodyEn": "",
+      "grid": {
+        "x": 0,
+        "y": 2,
+        "w": 4,
+        "h": 1.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 4,
+        "w": 2,
+        "h": 2.5
+      }
+    },
+    {
+      "kind": "card",
+      "id": "classroom-heading",
+      "titleZh": "线下怎么练",
+      "titleEn": "In the studio",
+      "bodyZh": "",
+      "bodyEn": "",
+      "variant": "heading",
+      "grid": {
+        "x": 0,
+        "y": 3.5,
+        "w": 4,
+        "h": 0.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 6.5,
+        "w": 2,
+        "h": 0.5
+      }
+    },
+    {
+      "kind": "card",
+      "id": "small-group",
+      "titleZh": "小班跟练",
+      "titleEn": "Small-group practice",
+      "bodyZh": "先认角块和侧色，再用同一个打乱练习起手。讲师示范一次，学员复述思路，再各自独立完成。",
+      "bodyEn": "Identify the corners and side colors, then reuse one scramble to practice opening moves. Watch a demo, explain your plan, and try it on your own.",
+      "mediaPosition": "top",
+      "photoHintZh": "小班教学中的二阶魔方跟练，AI 示意图",
+      "photoHintEn": "AI illustration of a small-group 2×2 practice session",
+      "grid": {
+        "x": 0,
+        "y": 4,
+        "w": 2,
+        "h": 1.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 7,
+        "w": 2,
+        "h": 1.5
+      },
+      "illustration": "small-group"
+    },
+    {
+      "kind": "card",
+      "id": "solve-review",
+      "titleZh": "一对一复盘",
+      "titleEn": "One-on-one solve review",
+      "bodyZh": "用三次复原找出反复卡住的环节。每次只练一个目标，课后把步骤和用时记下来。",
+      "bodyEn": "Use three solves to find a recurring sticking point. Work on one goal at a time and record your steps and times after class.",
+      "mediaPosition": "top",
+      "photoHintZh": "复盘笔记、计时器和二阶魔方，AI 示意图",
+      "photoHintEn": "AI illustration of a practice notebook, timer, and 2×2 cube",
+      "grid": {
+        "x": 2,
+        "y": 4,
+        "w": 2,
+        "h": 1.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 8.5,
+        "w": 2,
+        "h": 1.5
+      },
+      "illustration": "review"
+    },
+    {
+      "kind": "embed",
+      "id": "studio-map",
+      "source": "31.2304, 121.4737",
+      "titleZh": "工作室地图（演示）",
+      "titleEn": "Studio map (demo)",
+      "bodyZh": "以上海市区为地图参考点。请向讲师确认实际到访地址。",
+      "bodyEn": "The map uses central Shanghai as a reference point. Confirm the actual venue with the instructor.",
+      "grid": {
+        "x": 0,
+        "y": 5.5,
+        "w": 2,
+        "h": 1.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 10,
+        "w": 2,
+        "h": 1.5
+      }
+    },
+    {
+      "kind": "card",
+      "id": "booking-checklist",
+      "titleZh": "咨询时可以带上什么",
+      "titleEn": "What to share when enquiring",
+      "bodyZh": "说说目前能独立做到哪一步、最想解决的问题，以及方便的上课时段。带一次复原记录，复盘更容易开始。",
+      "bodyEn": "Share how far you can solve on your own, what you want to improve, and the times that work for you. A solve record gives us a place to start.",
+      "grid": {
+        "x": 2,
+        "y": 5.5,
+        "w": 2,
+        "h": 1
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 11.5,
+        "w": 2,
+        "h": 1
+      },
+      "verticalAlign": "center"
+    },
+    {
+      "kind": "embed",
+      "id": "practice-timer",
+      "source": "https://cuberoot.me/zh/timer",
+      "titleZh": "打开练习计时器",
+      "titleEn": "Open the practice timer",
+      "bodyZh": "",
+      "bodyEn": "",
+      "grid": {
+        "x": 2,
+        "y": 6.5,
+        "w": 2,
+        "h": 0.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 12.5,
+        "w": 2,
+        "h": 0.5
+      }
+    },
+    {
+      "kind": "card",
+      "id": "practice-method",
+      "variant": "editorial",
+      "tone": "tinted",
+      "titleZh": "课堂练习原则",
+      "titleEn": "Practice principle",
+      "bodyZh": "先看清下一步，再练怎么拧得更快。",
+      "bodyEn": "See the next move clearly. Then practice making it faster.",
+      "grid": {
+        "x": 0,
+        "y": 7,
+        "w": 2,
+        "h": 1
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 13,
+        "w": 2,
+        "h": 1
+      }
+    },
+    {
+      "kind": "card",
+      "id": "student-results",
+      "titleZh": "学员成果",
+      "titleEn": "Student results",
+      "eyebrowZh": "虚构奖项 · 演示",
+      "eyebrowEn": "Fictional awards · Demo",
+      "bodyZh": "拧方杯二阶公开组第 2 名\n角块挑战赛青少年组第 3 名\n周末练习赛小队协作奖",
+      "bodyEn": "2nd, Cube Turn Cup 2×2 Open\n3rd, Corner Challenge Junior Division\nTeamwork Award, Weekend Practice Meet",
+      "grid": {
+        "x": 2,
+        "y": 7,
+        "w": 2,
+        "h": 1
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 14,
+        "w": 2,
+        "h": 1
+      },
+      "verticalAlign": "center"
+    },
+    {
+      "kind": "card",
+      "id": "contact-heading",
+      "titleZh": "联系方式（演示）",
+      "titleEn": "Contact details (demo)",
+      "bodyZh": "微信咨询上课，邮箱联系课程合作。示例资料请在发布前替换。",
+      "bodyEn": "Use WeChat for lesson enquiries and email for collaborations. Replace these examples before publishing.",
+      "variant": "heading",
+      "grid": {
+        "x": 0,
+        "y": 8,
+        "w": 4,
+        "h": 0.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 15,
+        "w": 2,
+        "h": 0.5
+      }
+    },
+    {
+      "kind": "embed",
+      "id": "contact-wechat",
+      "source": "wechat:demo_cube_teacher",
+      "titleZh": "微信 · 课程咨询（示例）",
+      "titleEn": "WeChat · Lesson enquiries (example)",
+      "bodyZh": "",
+      "bodyEn": "",
+      "grid": {
+        "x": 0,
+        "y": 8.5,
+        "w": 2,
+        "h": 0.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 15.5,
+        "w": 2,
+        "h": 0.5
+      }
+    },
+    {
+      "kind": "embed",
+      "id": "contact-email",
+      "source": "mailto:hello@turningpoint.example",
+      "titleZh": "邮箱 · 合作联系（示例）",
+      "titleEn": "Email · Collaborations (example)",
+      "bodyZh": "",
+      "bodyEn": "",
+      "grid": {
+        "x": 2,
+        "y": 8.5,
+        "w": 2,
+        "h": 0.5
+      },
+      "mobileGrid": {
+        "x": 0,
+        "y": 16,
+        "w": 2,
+        "h": 0.5
+      }
+    }
+  ]
+}

@@ -7,7 +7,7 @@ type Run = {
   id: number; run_attempt: number; head_sha: string; head_branch: string;
   event: string; path: string; status: string;
 };
-type Job = { name: string; status: string; conclusion: string | null };
+type Job = { name: string; status: string; conclusion: string | null; completed_at?: string | null };
 type Gate = { state: 'wait' | 'success' | 'failure'; reason: string };
 
 /** Never accept a similarly named check from another workflow, SHA or attempt. */
@@ -22,7 +22,8 @@ export function assessWebCheck(run: Run | undefined, jobs: Job[]): Gate {
   const checks = jobs.filter(job => job.name === WEB_CHECK_NAME);
   if (checks.length > 1) return { state: 'failure', reason: 'Ambiguous Web checks jobs' };
   const check = checks[0];
-  if (check?.status === 'completed') {
+  const concluded = check?.status === 'completed' || (check?.conclusion !== null && Boolean(check?.completed_at));
+  if (concluded) {
     return check.conclusion === 'success'
       ? { state: 'success', reason: `Test run ${run.id}, attempt ${run.run_attempt}: Web checks passed` }
       : { state: 'failure', reason: `Web checks concluded ${check.conclusion ?? 'unknown'}` };

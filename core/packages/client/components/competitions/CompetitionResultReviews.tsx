@@ -45,7 +45,7 @@ export function CompetitionDuelReviews({ competitionId, tableLabel, onSaved }: {
     <h3>{t('双败复核', 'Duel reviews')}</h3>
     {error && <p role="alert">{t('复核队列暂不可用。', 'The review queue is temporarily unavailable.')}</p>}
     {current ? <CompetitionWorkspaceSplit kind="review" label={t('调整复核队列宽度', 'Resize review queue')}
-      primary={<div>{rows.map(item => <button type="button" className="competition-queue-entry" key={duelKey(item)}
+      primary={<div>{rows.map(item => <button type="button" className="competition-queue-entry competition-review-entry" key={duelKey(item)}
         aria-pressed={item === current} onClick={() => setSelection(duelKey(item))}>
         <strong>{target(item)}</strong><small>{competitionRulingState({ claim: item.claim, result: null }, t)}</small>
       </button>)}</div>}
@@ -67,7 +67,7 @@ export function CompetitionAo5Reviews({ entries, onSaved }: { entries: Competiti
   return <section>
     <h3>{t('Ao5 成绩复核', 'Ao5 result reviews')}</h3>
     <CompetitionWorkspaceSplit kind="review" label={t('调整复核队列宽度', 'Resize review queue')}
-      primary={<div>{rows.map(row => <button type="button" className="competition-queue-entry" key={row.id}
+      primary={<div>{rows.map(row => <button type="button" className="competition-queue-entry competition-review-entry" key={row.id}
         aria-pressed={row === current} onClick={() => setSelected(row.id)}>
         <strong>{displayCuberName(row.entry.displayName, lang === 'zh')}</strong>
         <small>{t(`第 ${row.attempt.attemptNumber} 把`, `Attempt ${row.attempt.attemptNumber}`)} · {formatWcaResult(attemptValue(row.attempt), row.entry.project, 'single')}</small>
@@ -113,7 +113,7 @@ export function CompetitionWeeklyReviews() {
   if (!current) return <p role="status">{rows ? t('暂无待复核的周赛成绩。', 'No weekly results awaiting review.') : t('正在加载…', 'Loading…')}</p>;
   const replay = replaySolve(current.id, current.replay);
   return <CompetitionWorkspaceSplit kind="review" label={t('调整周赛复核队列宽度', 'Resize weekly review queue')}
-    primary={<div>{rows!.map(row => <button type="button" className="competition-queue-entry" key={row.id}
+    primary={<div>{rows!.map(row => <button type="button" className="competition-queue-entry competition-review-entry" key={row.id}
       aria-pressed={row === current} onClick={() => setSelected(row.id)}>{target(row)}</button>)}</div>}
     secondary={<div className="competition-seat-ruling" key={current.id}>
       <strong>{target(current)} · {formatWcaResult(current.centiseconds, current.project, 'single')}</strong>

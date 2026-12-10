@@ -1,4 +1,4 @@
-import { TEACHER_IDENTITY_PRESETS, type IdentityPreset, type IdentityStyleKey, type IdentityPhotoSlot, type TeacherIdentityCard, teacherProfileBlockId, teacherWidgetSource, type ProfileGridRect, type TeacherProfileBlock, type TeacherProfileLayout } from './platform';
+import { TEACHER_IDENTITY_PRESETS, type IdentityPreset, type IdentityStyleKey, type ActiveIdentityPhotoSlot, type TeacherIdentityCard, teacherProfileBlockId, teacherWidgetSource, type ProfileGridRect, type TeacherProfileBlock, type TeacherProfileLayout } from './platform';
 
 /*!
  * Adapted from Mellow Grid's bento-layout.ts (4efa3be26e4a2ea6a8b69047679be270476198f7).
@@ -28,8 +28,8 @@ export function contentHeight(heights: BentoContentHeights, id: string, width: n
 }
 
 const defaultSizes: Record<TeacherProfileBlock['kind'], [number, number]> = {
-  identity: [2, 1], card: [2, 1], embed: [2, 1.5], section: [4, .5],
-  about: [2, 1], courses: [2, 1.5], teaching: [2, 1.5], scripts: [1, 1], contact: [1, 1],
+  identity: [1, 1], card: [1, 1], embed: [1, 1], section: [2, .5],
+  about: [1, 1], courses: [1, 1], teaching: [1, 1], scripts: [1, 1], contact: [1, 1],
 };
 
 export type TileShape = 'strip' | 'compact' | 'landscape' | 'portrait' | 'square';
@@ -80,7 +80,7 @@ export function tilePhotoDimensions(aspect: readonly [number, number]) {
 export function blockSizeLimits(block: TeacherProfileBlock, columns: GridColumns) {
   if (block.kind === 'identity') return { minW: 1, maxW: Math.min(2, columns), minH: .5, maxH: 2 };
   const minH = block.kind === 'card' && block.variant === 'cover' ? 1 : .5;
-  return { minW: block.kind === 'section' ? 2 : 1, maxW: columns, minH, maxH: block.kind === 'section' ? 1 : 4 };
+  return { minW: (block.kind === 'section' || block.kind === 'card' && block.variant === 'heading') ? 2 : 1, maxW: columns, minH, maxH: (block.kind === 'section' || block.kind === 'card' && block.variant === 'heading') ? 1 : 4 };
 }
 
 export function blockSize(block: TeacherProfileBlock, size: Pick<ProfileGridRect, 'w' | 'h'>, columns: GridColumns) {
@@ -94,17 +94,26 @@ export function recommendedSizes(block: TeacherProfileBlock, columns: GridColumn
     const sizes = [[2, 1], [2, 1.5], [1, 1], [2, .5], [1, 2], [2, 2], [1, 1.5]];
     return sizes.filter(([w]) => w <= columns).map(([w, h]) => ({ w, h }));
   }
-  const candidates = [[1, 1], [2, .5], [2, 1], [1, 2], [2, 2], [Math.min(3, columns), 1.5]];
-  const limits = blockSizeLimits(block, columns);
-  return candidates.filter(([w, h]) => w >= limits.minW && w <= limits.maxW && h >= limits.minH && h <= limits.maxH)
-    .sort((a, b) => (block.kind === 'courses' || block.kind === 'teaching' ? Number(b[1] === 2) - Number(a[1] === 2) : 0))
-    .slice(0, 4).map(([w, h]) => ({ w, h }));
+  const wide = columns === 4;
+  const source = block.kind === 'embed' ? teacherWidgetSource(block.source ?? '') : null;
+  let candidates = [[1, 1], [2, .5], [2, 1], [1, 2]];
+  if (block.kind === 'section' || block.kind === 'card' && block.variant === 'heading') candidates = [...(wide ? [[4, .5], [4, 1]] : []), [2, .5], [2, 1]];
+  if (block.kind === 'courses' || block.kind === 'teaching') candidates = [[1, 1], [2, 1.5], [2, 1], [2, 2], ...(wide ? [[4, 1.5]] : [])];
+  if (block.kind === 'card' && block.variant !== 'heading' || block.kind === 'contact') candidates.push([2, 2]);
+  if (source?.type === 'map') candidates = [[2, 2], [2, 1], [2, .5], [1, 1], ...(wide ? [[4, 1.5]] : [])];
+  if (block.kind === 'embed' && source?.type !== 'map') {
+    const audio = source?.type === 'audio' || (source?.type === 'embed' && source.media === 'audio');
+    if (source?.type === 'contact') candidates = [[1, 1], [2, .5], [2, 1]];
+    else if (!audio) candidates = [[2, 1.5], [2, 2], [2, 1], [1, 1]];
+    else if (wide) candidates.push([2, 1.5]);
+  }
+  const { minH } = blockSizeLimits(block, columns);
+  return candidates.filter(([, h]) => h >= minH).map(([w, h]) => ({ w, h }));
 }
 
 export function defaultBlockSize(block: TeacherProfileBlock, columns: GridColumns) {
-  if (block.kind === 'identity') return identitySize(identityPreset(block), columns);
-  const source = block.kind === 'embed' && block.source ? teacherWidgetSource(block.source) : null;
-  const [w, h] = block.kind === 'card' && block.variant === 'cover' || source?.type === 'map' ? [2, 2] : defaultSizes[block.kind];
+  if (block.kind === 'identity' && block.preset) return identitySize(block.preset, columns);
+  const [w, h] = block.kind === 'card' && block.variant === 'heading' ? defaultSizes.section : defaultSizes[block.kind];
   return blockSize(block, { w, h }, columns);
 }
 
@@ -139,9 +148,18 @@ function settle(item: BentoItem, placed: BentoItem[], compact = true) {
   return next;
 }
 
-export function compactGrid(items: BentoItem[]): BentoItem[] {
+export function compactGrid(items: BentoItem[], columns?: GridColumns): BentoItem[] {
   const placed: BentoItem[] = [];
-  for (const item of [...items].sort(gridOrder)) placed.push(settle(item, placed));
+  for (const item of [...items].sort(gridOrder)) {
+    let next = settle(item, placed);
+    const lastColumn = columns === 2 && item.w === 1 && item.h === 1 ? 1 : item.x;
+    for (let x = lastColumn; x >= 0; x--) {
+      if (x === item.x) continue;
+      const candidate = settle({ ...item, x }, placed);
+      if (gridOrder(candidate, next) < 0) next = candidate;
+    }
+    placed.push(next);
+  }
   return placed.sort(gridOrder);
 }
 
@@ -161,7 +179,7 @@ export function nearestIdentityPreset(w: number, h: number, cols: GridColumns, p
 export function identityPreset(block?: TeacherIdentityCard): IdentityPreset {
   if (block?.preset) return block.preset;
   const old = block?.grid ?? block?.mobileGrid;
-  return old ? nearestIdentityPreset(old.w, old.h, block?.grid ? 4 : 2) : 'byline';
+  return old ? nearestIdentityPreset(old.w, old.h, block?.grid ? 4 : 2) : 'signature';
 }
 
 export function identityVariant(block?: TeacherIdentityCard) {
@@ -174,7 +192,7 @@ export type IdentityFillItem = 'specialties' | 'lead';
 type IdentityFact = 'location' | 'teachingMode' | 'wcaId';
 export type IdentityLayoutSpec = {
   style: IdentityStyleKey;
-  photo: { edge: 'left' | 'top' | 'full' | 'none' | 'avatar'; fraction: number; slot: IdentityPhotoSlot | null };
+  photo: { edge: 'left' | 'top' | 'full' | 'avatar'; fraction: number; slot: ActiveIdentityPhotoSlot };
   nameScale: readonly [number, number];
   factsLimit: number;
   facts: readonly IdentityFact[];
@@ -190,7 +208,7 @@ const credentials = [...place, 'wcaId'] as const;
 const storyItems = ['specialties', 'lead'] as const;
 
 type LayoutRow = Omit<IdentityLayoutSpec, 'style' | 'photo' | 'factsLimit'> & {
-  w: number; h: number; slot: IdentityPhotoSlot; edge: IdentityLayoutSpec['photo']['edge']; fraction: number;
+  w: number; h: number; slot: ActiveIdentityPhotoSlot; edge: IdentityLayoutSpec['photo']['edge']; fraction: number;
 };
 
 const layoutRows: readonly LayoutRow[] = [
@@ -200,9 +218,9 @@ const layoutRows: readonly LayoutRow[] = [
     fill: [], leadLines: 0, alternate: false, badge: 'icon', arrangement: 'compact' },
   { w: 2, h: 1, slot: 'byline', edge: 'left', fraction: .35, nameScale: [20, 26], facts: place,
     fill: storyItems, leadLines: 2, alternate: true, badge: 'icon', arrangement: 'stack' },
-  { w: 1, h: 1.5, slot: 'portrait', edge: 'top', fraction: .52, nameScale: [19, 26], facts: place,
+  { w: 1, h: 1.5, slot: 'portraitShort', edge: 'top', fraction: .52, nameScale: [19, 26], facts: place,
     fill: [], leadLines: 0, alternate: true, badge: 'icon', arrangement: 'portrait' },
-  { w: 1, h: 2, slot: 'portrait', edge: 'top', fraction: .52, nameScale: [19, 26], facts: place,
+  { w: 1, h: 2, slot: 'portraitTall', edge: 'top', fraction: .52, nameScale: [19, 26], facts: place,
     fill: storyItems, leadLines: 2, alternate: true, badge: 'icon', arrangement: 'portrait' },
   { w: 2, h: 1.5, slot: 'feature', edge: 'left', fraction: .39, nameScale: [24, 30], facts: credentials,
     fill: storyItems, leadLines: 4, alternate: true, badge: 'label', arrangement: 'stack' },
@@ -213,35 +231,51 @@ const layoutRows: readonly LayoutRow[] = [
 export function identityLayoutSpec(size: TileSize, block?: TeacherIdentityCard): IdentityLayoutSpec {
   const variant = identityVariant(block);
   const { w, h } = blockSize(block ?? { kind: 'identity' }, size, 4);
-  if (w === 2 && h >= 1 && variant === 'editorial') return {
-    style: 'essay', photo: { edge: 'avatar', fraction: .2, slot: 'compact' },
-    nameScale: [16, 20], factsLimit: 2, facts: place,
-    fill: ['lead'], leadLines: h === 1 ? 3 : 6,
-    alternate: false, badge: 'icon', arrangement: 'essay',
-  };
-  if (w === 2 && h >= 1 && variant === 'cover') return {
-    style: 'cover', photo: { edge: 'full', fraction: 1, slot: 'cover' },
-    nameScale: [20, 30], factsLimit: 2, facts: place,
-    fill: [], leadLines: 0,
-    alternate: h > 1, badge: 'icon', arrangement: 'cover',
-  };
   const row = layoutRows.find(row => row.w === w && row.h === h) ?? layoutRows[2];
+  if (variant === 'editorial') {
+    const slots = { strip: 'essayStrip', compact: 'essayCompact', byline: 'essayByline', portraitShort: 'essayPortraitShort',
+      portraitTall: 'essayPortraitTall', feature: 'essayFeature', square: 'essaySquare' } as const;
+    const slot = slots[row.slot as keyof typeof slots];
+    if (w === 2 && h >= 1) return {
+      style: 'essay', photo: { edge: 'avatar', fraction: .2, slot },
+      nameScale: [16, 20], factsLimit: 2, facts: place,
+      fill: ['lead'], leadLines: h === 1 ? 3 : 6,
+      alternate: false, badge: 'icon', arrangement: 'essay',
+    };
+    return { ...row, style: 'essay', photo: { edge: row.edge, fraction: row.fraction, slot }, factsLimit: row.facts.length };
+  }
+  if (variant === 'cover') {
+    const slots = { strip: 'coverStrip', compact: 'coverCompact', byline: 'coverWide', portraitShort: 'coverPortraitShort',
+      portraitTall: 'coverPortraitTall', feature: 'coverFeature', square: 'coverSquare' } as const;
+    return {
+      style: 'cover', photo: { edge: 'full', fraction: 1, slot: slots[row.slot as keyof typeof slots] },
+      nameScale: row.nameScale, factsLimit: 2, facts: place,
+      fill: [], leadLines: 0, alternate: h >= 1.5, badge: 'icon', arrangement: 'cover',
+    };
+  }
   const { w: _w, h: _h, edge, fraction, slot, ...layout } = row;
-  return { ...layout, style: slot, photo: { edge, fraction, slot }, factsLimit: row.facts.length };
+  return { ...layout, style: layout.arrangement === 'portrait' ? 'portrait' : slot, photo: { edge, fraction, slot }, factsLimit: row.facts.length };
 }
 
 export function identityLayout(size: TileSize, block?: TeacherIdentityCard): IdentityStyleKey {
   return identityLayoutSpec(size, block).style;
 }
 
-export const identityPhotoReferenceSizes: Record<IdentityPhotoSlot, readonly [number, number]> = {
-  strip: [2, .5], compact: [1, 1], byline: [2, 1], portrait: [1, 2],
-  square: [2, 2], feature: [2, 1.5], showcase: [4, 2], cover: [2, 1],
+export const identityPhotoSlotAspects: Readonly<Record<ActiveIdentityPhotoSlot, readonly [number, number]>> = {
+  strip: [1, 1], compact: [1, 1], byline: [7, 10], portraitShort: [50, 39], portraitTall: [25, 26],
+  square: [25, 12], feature: [13, 25], coverWide: [2, 1], coverFeature: [4, 3], coverSquare: [1, 1],
+  coverStrip: [4, 1], coverCompact: [1, 1], coverPortraitShort: [2, 3], coverPortraitTall: [1, 2],
+  essayStrip: [1, 1], essayCompact: [1, 1], essayByline: [1, 1], essayPortraitShort: [50, 39],
+  essayPortraitTall: [25, 26], essayFeature: [1, 1], essaySquare: [1, 1],
 };
 
-export function identityPhotoAspect(size: TileSize, block?: TeacherIdentityCard, box: Pick<TileSize, 'w' | 'h'> = blockSize(block ?? { kind: 'identity' }, size, 4)): readonly [number, number] {
-  const { edge, fraction } = identityLayoutSpec(size, block).photo;
-  if (edge === 'avatar' || edge === 'none') return [1, 1];
+export function isIdentityAvatarSlot(slot: ActiveIdentityPhotoSlot) {
+  return slot === 'compact' || slot === 'strip';
+}
+
+export function identityPhotoAspect(size: TileSize, block?: TeacherIdentityCard, box?: Pick<TileSize, 'w' | 'h'>): readonly [number, number] {
+  const { edge, fraction, slot } = identityLayoutSpec(size, block).photo;
+  if (!box || edge === 'avatar') return identityPhotoSlotAspects[slot];
   const w = box.w * (edge === 'left' ? fraction : 1);
   const h = box.h * (edge === 'top' ? fraction : 1);
   const ratio = w / h;
@@ -267,13 +301,12 @@ type IdentityContentContext = {
 const shown: IdentityFieldState = { state: 'shown' };
 const hiddenBySize: IdentityFieldState = { state: 'hiddenBySize', minSizes: [] };
 const hiddenByUser: IdentityFieldState = { state: 'hiddenByUser' };
-const unsupported: IdentityFieldState = { state: 'unsupported' };
 
 function identityFields(size: TileSize, block: TeacherIdentityCard | undefined): Record<IdentityField, IdentityFieldState> {
   const spec = identityLayoutSpec(size, block);
   const facts = spec.facts.slice(0, spec.factsLimit);
   return {
-    photo: spec.photo.edge === 'none' ? unsupported : shown,
+    photo: shown,
     name: shown,
     alternate: spec.alternate ? shown : hiddenBySize,
     verified: spec.badge === 'none' ? hiddenBySize : shown,
@@ -355,7 +388,7 @@ export function settleGridItems(base: BentoItem[], anchors: BentoItem[], compact
   return placed.sort(gridOrder);
 }
 
-export function fitGridContent(base: BentoItem[], cols: GridColumns, heights: BentoContentHeights) {
+export function fitGridContent(base: BentoItem[], cols: GridColumns, heights: BentoContentHeights, fixedWidths?: ReadonlySet<string>) {
   let items = base;
   for (const { id } of base) {
     const tile = items.find(item => item.id === id)!;
@@ -365,7 +398,8 @@ export function fitGridContent(base: BentoItem[], cols: GridColumns, heights: Be
     const neighbors = items.filter(item => item.id !== id);
     let best: BentoItem | undefined;
     let cost = Infinity;
-    for (let w = tile.w; w <= cols; w++) {
+    const maxWidth = fixedWidths?.has(id) ? tile.w : cols;
+    for (let w = tile.w; w <= maxWidth; w++) {
       const height = Math.max(tile.h, contentHeight(heights, id, w));
       const yCandidates = [tile.y, ...neighbors.map(item => item.y - height)]
         .filter(y => y >= Math.max(0, tile.y + tile.h - height) && y <= tile.y);

@@ -1,7 +1,8 @@
+import { teacherProfileIllustration } from './teacher-profile-illustrations';
 import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
-import { teacherIdentityCard, teacherIdentityImageIds, teacherIdentitySlotImageId, TEACHER_PROFILE_CONTACT_KEYS, type IdentityPhotoSlot, normalizeTeacherProfileLayout, type TeacherProfileLayout, type TeacherProfileDisplayMode } from '@cuberoot/shared/platform';
+import { teacherIdentityCard, teacherIdentityImageIds, teacherIdentitySlotImageId, TEACHER_PROFILE_CONTACT_KEYS, type ActiveIdentityPhotoSlot, normalizeTeacherProfileLayout, type TeacherProfileLayout, type TeacherProfileDisplayMode } from '@cuberoot/shared/platform';
 
 export type DirectoryEntryKind = 'teacher' | 'organization';
 export type DirectoryTeachingMode = 'online' | 'in_person' | 'both';
@@ -203,8 +204,11 @@ export function pruneTeacherProfilePhotoMeta(layout: TeacherProfileLayout, image
 }
 
 export function teacherIdentityStylePhoto(
-  profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>, slot: IdentityPhotoSlot,
+  profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>, slot: ActiveIdentityPhotoSlot,
 ) {
-  const id = teacherIdentitySlotImageId(teacherIdentityCard(profile.profileLayout), profile.images.find(image => image.kind === 'portrait')?.id, slot);
-  return id === undefined ? undefined : teacherDirectoryPhoto(profile.images, id);
+  const layout = profile.profileLayout;
+  const identity = teacherIdentityCard(layout);
+  const id = teacherIdentitySlotImageId(identity, profile.images.find(image => image.kind === 'portrait')?.id, slot, layout?.photoMeta);
+  if (id !== undefined) return teacherDirectoryPhoto(profile.images, id);
+  return slot === 'square' && identity?.stylePhotos?.square === undefined ? teacherProfileIllustration(identity?.illustration) : undefined;
 }

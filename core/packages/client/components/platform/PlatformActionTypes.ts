@@ -42,6 +42,8 @@ export interface CommonProps {
   busy: string | null;
   runAction: RunAction;
   onSaved?: () => void;
+  applicationRefreshing?: boolean;
+  applicationActionError?: string | null;
   moderationPage?: number;
   onModerationPage?: (page: number) => void;
   reviewMessage?: { text: string; error?: boolean } | null;

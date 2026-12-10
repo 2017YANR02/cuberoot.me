@@ -43,6 +43,14 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   controlMode?: AlgPlayerControlMode;
   interactionMode?: AlgPlayerInteractionMode;
   onUserMove?: (move: string) => void;
+  onStepChange?: (step: number) => void;
+  onReady?: () => void;
+  stepMarkers?: readonly number[];
+  pauseAfterSteps?: readonly number[];
+  pauseAtStart?: boolean;
+  sectionPauseMs?: number | ((step: number) => number);
+  sceneRot?: { x: number; y: number; z: number };
+  maxFramingEdge?: number;
   moveDurationMs?: number;
   size?: number;
   fillPane?: boolean;
@@ -56,6 +64,14 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   controlMode = 'full',
   interactionMode = 'view',
   onUserMove,
+  onStepChange,
+  onReady,
+  stepMarkers,
+  pauseAfterSteps,
+  pauseAtStart,
+  sectionPauseMs,
+  sceneRot,
+  maxFramingEdge,
   moveDurationMs = 320,
   size = 260,
   fillPane = false,
@@ -78,6 +94,9 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   const [ready, setReady] = useState(false);
   const stepRef = useRef(step);
   stepRef.current = step;
+  const onStepChangeRef = useRef(onStepChange);
+  onStepChangeRef.current = onStepChange;
+  useEffect(() => { onStepChangeRef.current?.(step); }, [step]);
   const instantStepRef = useRef<number | null>(null);
   const mountRef = useRef<SimMount | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
@@ -131,11 +150,16 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
     const {
       mountSimWorld, attachEmbeddedSimInteraction, timing, resetSceneView,
     } = await preloadFtoPlayerEngine();
-    const mounted = mountSimWorld({ host, puzzle: 'fto', interactive: true });
+    const mounted = mountSimWorld({ host, puzzle: 'fto', interactive: true, sceneRot, maxFramingEdge });
     mountRef.current = mounted;
     const world = mounted.world;
     resetViewRef.current = () => {
-      resetSceneView(world);
+      if (sceneRot) {
+        world.scene.rotation.set(sceneRot.x, sceneRot.y, sceneRot.z);
+        world.scene.updateMatrix();
+      } else {
+        resetSceneView(world);
+      }
       mounted.invalidate();
     };
     const detachInteraction = attachEmbeddedSimInteraction({
@@ -158,7 +182,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
       lastRef.current = null;
       instantStepRef.current = null;
     };
-  }, [interactionMode, previewTiming.frames, t]);
+  }, [interactionMode, maxFramingEdge, previewTiming.frames, sceneRot, t]);
 
   const resetView = useCallback(() => resetViewRef.current?.(), []);
 
@@ -212,19 +236,22 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
       : step === 0
         ? Math.min(previewTiming.stepMs, 260)
         : physicalTurnCount * previewTiming.stepMs;
+    const readingPause = (!atEnd && (step > 0 || pauseAtStart) && pauseAfterSteps?.includes(step))
+      ? typeof sectionPauseMs === 'function' ? sectionPauseMs(step) : sectionPauseMs ?? 0
+      : 0;
     const timer = setTimeout(
       () => atEnd ? jumpToStep(0) : stepForward(),
-      delay,
+      delay + readingPause,
     );
     return () => clearTimeout(timer);
-  }, [jumpToStep, loop, parsedAlg.groups, playing, previewTiming.stepMs, replayRequest, step, stepForward]);
+  }, [jumpToStep, loop, parsedAlg.groups, pauseAfterSteps, pauseAtStart, playing, previewTiming.stepMs, replayRequest, sectionPauseMs, step, stepForward]);
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`} style={{ '--alg-player-size': `${size}px` } as CSSProperties}>
       <SimStage
         size={size}
         mount={mount}
-        onReady={() => setReady(true)}
+        onReady={() => { setReady(true); onReady?.(); }}
         onResetView={controlMode === 'none' ? resetView : undefined}
         busyLabel={t('正在加载 FTO', 'Loading the FTO')}
       />
@@ -245,6 +272,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
           step={step}
           count={parsedAlg.groups.length}
           playing={playing}
+          stepMarkers={stepMarkers}
           onScrub={jumpToStep}
           onStepBack={stepBack}
           onTogglePlay={togglePlayback}
