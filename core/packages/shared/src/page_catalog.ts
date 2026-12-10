@@ -375,7 +375,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'dev/registration-preview': { title: { zh: '注册流程预览', en: 'Registration preview' } },
   'dev/architecture': { title: { zh: '架构', en: 'Architecture' } },
   'dev/architecture/flow': { title: { zh: '请求流程', en: 'Request Flow' } },
-  'dev/architecture/log': { title: { zh: '日志', en: 'Log' } },
+  'dev/changelog': { title: { zh: '更新日志', en: 'Changelog' } },
   'dev/infrastructure': {
     title: { zh: '基础设施与运维', en: 'Infrastructure & Operations' },
     description: {

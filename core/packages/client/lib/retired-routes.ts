@@ -18,6 +18,7 @@ export const RETIRED_ROUTES = [
   { path: '/dev/architecture/decisions' },
   { path: '/dev/architecture/code-history' },
   { path: '/dev/architecture/history' },
+  { path: '/dev/architecture/log' },
   ...WCA_STAT_NON_PAGE_IDS.map(id => ({ path: `/wca/${id}` })),
 ] as const;
 

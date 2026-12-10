@@ -4,7 +4,7 @@
 
 ## 路由与交付约束
 
-- **网址迁移（维护者要求，2026-11-04；2026-11-05 更新）**：页面移动或网址改名后，旧网址默认直接返回 HTTP 404，不自动添加重定向、兼容页面或别名；只有用户明确要求保留跳转时才例外。同步更新站内入口、元数据、站点地图及文档中的有效网址。技术决策已嵌入 `/dev/architecture#decisions`，旧 `/dev/architecture/decisions` 直接 404。代码语言历史已嵌入 `/dev/architecture#code-history` 概览，日志位于 `/dev/architecture/log`；旧 `/dev/code-history`、`/dev/architecture/code-history`、`/dev/architecture/history`（包括语言前缀形式）直接 404。
+- **网址迁移（维护者要求，2026-11-04；2026-11-05 更新）**：页面移动或网址改名后，旧网址默认直接返回 HTTP 404，不自动添加重定向、兼容页面或别名；只有用户明确要求保留跳转时才例外。同步更新站内入口、元数据、站点地图及文档中的有效网址。技术决策已嵌入 `/dev/architecture#decisions`，旧 `/dev/architecture/decisions` 直接 404。代码语言历史已嵌入 `/dev/architecture#code-history` 概览，更新日志位于 `/dev/changelog`；旧 `/dev/code-history`、`/dev/architecture/code-history`、`/dev/architecture/history`、`/dev/architecture/log`（包括语言前缀形式）直接 404。
 - 前端调 API 必用 `apiUrl()`(client `lib/api-base.ts`),禁硬编码 origin;`/stats/*.json` 走 `statsUrl()`,禁相对路径。
 - API 缓存头:可变数据浏览器 `max-age≤3600`,长缓存只给 nginx `s-maxage`;空/暂态 `no-store`;改响应 shape 必 bump `v=`。CI `tests/server-cache-headers.test.ts`。
 - Pattern B:英文裸 URL,中文 `/zh`;内部链接用 `components/AppLink`;非 Link 导航手动 `${lang==='zh'?'/zh':''}`,禁硬编码 `/${lang}`;新路由免登记。

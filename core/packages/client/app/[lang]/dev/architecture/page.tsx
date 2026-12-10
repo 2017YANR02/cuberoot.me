@@ -53,6 +53,8 @@ export default function ArchitecturePage() {
             <span className="arch-meta-sep">/</span>
             <Link href="/dev/architecture/flow"><L zh="请求流程" en="Request flow" /></Link>
             <span className="arch-meta-sep">/</span>
+            <Link href="/dev/changelog"><L zh="更新日志" en="Changelog" /></Link>
+            <span className="arch-meta-sep">/</span>
             <Link href="/dev/infrastructure"><L zh="基础设施" en="Infrastructure" /></Link>
           </div>
         </footer>

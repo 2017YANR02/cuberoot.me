@@ -1,28 +1,26 @@
 'use client';
 
 import Link from '@/components/AppLink';
-import { useTranslation } from 'react-i18next';
-import { LangCtx, L } from '../../_lib/Lang';
-import type { Lang } from '../../_lib/Lang';
-import ArchNav from '../_components/ArchNav';
-import HistoryJourney from '../_components/HistoryJourney';
-import '../architecture.css';
-import '../history/history.css';
+import { useLang } from '@/i18n/tr';
+import { LangCtx, L } from '../_lib/Lang';
+import DevTopbar from '../_shared/DevTopbar';
+import HistoryJourney from '../architecture/_components/HistoryJourney';
+import '../architecture/architecture.css';
+import '../architecture/history/history.css';
 
-export default function ArchLogPage() {
-  const { i18n } = useTranslation();
-  const lang: Lang = (i18n.language.startsWith('zh') ? 'zh' : 'en');
+export default function ChangelogPage() {
+  const lang = useLang();
 
   return (
     <LangCtx.Provider value={lang}>
       <div className="arch-page history-page">
-        <ArchNav />
+        <DevTopbar />
 
         <HistoryJourney />
 
         <footer className="arch-foot">
           <div className="arch-foot-line">
-            <Link href="/dev/architecture"><L zh="概览" en="Overview" /></Link>
+            <Link href="/dev/architecture"><L zh="架构" en="Architecture" /></Link>
             <span className="arch-meta-sep">·</span>
             <Link href="/dev/architecture/flow"><L zh="请求流程" en="Flow" /></Link>
             <span className="arch-meta-sep">·</span>
