@@ -6210,7 +6210,7 @@ export default class HandsRig extends THREE.Group {
         c2 += F_EVADE[side].ring.c2 * upperBrace;
       } else if (name === 'thumb') {
         // Seat the pad clear of the top corner as the wrist reaches up grip.
-        if (order === 3) c2 -= .001 * Math.max(0, Math.sin(wristAngle));
+        if (order === 3) c2 -= .001 * Math.max(0, Math.sin(h.weldAxis ? h.gripAngle : wristAngle));
         if (h.flickStyle === 'frontIndexNail' && h.strokeLayers.length === 2) {
           // Give the moving front edge clearance past the driving hand's thumb pad.
           c2 -= .003 * Math.sin(2 * Math.min(HALF_PI, rawAbs)) * decayK;
@@ -8079,6 +8079,12 @@ export default class HandsRig extends THREE.Group {
           angle: turn?.axis === 'z' ? turn.lastAngle : 0 };
         const surface = this.layerContact(h.model);
         surface?.clearSurface(slab, 3, depthWide.high ? 'thumb' : 'pinky', true, true, true);
+      }
+      if (order === 3 && !depthWide && !mark && turn?.axis === 'z' && sameLayers(turn.layers, [2])
+        && turn.gesture?.kind === 'flick' && turn.gesture.hand === side && turn.gesture.style === 'topPush'
+        && h.grip.angleTo(GRIP_Q_HOME) < .01) {
+        // The same index push on F and f needs the same thumb clearance at the front edge.
+        this.layerContact(h.model)?.clearSurface({ axis: 'z', layers: [2], angle: turn.lastAngle }, 3, 'thumb', true, true, true);
       }
       const lowerWide = this.wideSupport;
       if (order === 3 && lowerWide?.axis === 'y' && !lowerWide.high && !lowerWide.backSeam
