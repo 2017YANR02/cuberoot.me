@@ -5684,6 +5684,9 @@ export default class HandsRig extends THREE.Group {
   private wholeReturnSeats(h: HandState): number {
     const halfTurn = h.recoverQuat.angleTo(HandsRig._qIdent) > HALF_PI + .01;
     const yaw = Math.abs(h.recoverQuat.y) > .6 && Math.abs(h.recoverQuat.z) < .01;
+    // With both hands at home a yaw can land the support at each full quarter.
+    if (yaw && this.hands && [this.hands.L, this.hands.R].every(hand => hand.grip.angleTo(GRIP_Q_HOME) < .01))
+      return halfTurn ? 2 : 1;
     const upperRoll = this.hands && this.hands.L.grip.angleTo(GRIP_Q_UP) < .01
       && this.hands.R.grip.angleTo(GRIP_Q_UP) < .01 && Math.abs(h.recoverQuat.z) > .6;
     const sideHandoff = this.cube?.order === 3 && Math.abs(h.recoverQuat.x) < .01 && (yaw || halfTurn || upperRoll);
@@ -8088,7 +8091,7 @@ export default class HandsRig extends THREE.Group {
         surface?.clearSurface(slab, 3, 'middle', true, true, true);
         surface?.clearSurface(slab, 3, 'thumb', true, true, true);
       }
-      if (order === 3 && this.wholeRegrip && this.wholeReturnSeats(hands.R) > 1) {
+      if (order === 3 && this.wholeRegrip && this.wholeReturnSeats(hands.R) > 2) {
         const surface = this.layerContact(h.model);
         const slab = { axis: 'y' as const, layers: [0, 1, 2], angle: 0 };
         for (const finger of ['thumb', 'index', 'middle', 'ring', 'pinky'] as const)

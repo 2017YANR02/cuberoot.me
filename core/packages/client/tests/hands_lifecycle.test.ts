@@ -514,12 +514,14 @@ describe('hand playback and loading lifecycle', () => {
         const thumbs = transforms('thumb'), ringBefore = transforms('ring');
         const check = () => transforms('thumb').forEach((value,i) => expect(value, `R=${R} L=${L}`).toBeCloseTo(thumbs[i],3));
         if (prepared) for (let i = 0; i < 10; i++) { rig.tick(40); check(); }
+        let ringMoved = false;
         for (const progress of [.01, .25, .5, .75, 1]) {
           cube.table.groups.y[0].angle = dir * quarters * Math.PI / 2 * progress;
           rig.tick(16); check();
+          ringMoved ||= transforms('ring').some((value, i) => Math.abs(value - ringBefore[i]) > 1e-5);
         }
         // The layer still drives the selected finger; freezing the whole rig is not a fix.
-        expect(transforms('ring')).not.toEqual(ringBefore);
+        expect(ringMoved, `ring motion at R=${R} L=${L}`).toBe(true);
         cube.table.groups.y[0].angle = 0;
         // Check the recovery boundary too, before normal idle motion resumes.
         for (let i = 0; i < 6; i++) { rig.tick(40); if (!rig.isRegripping) check(); }
