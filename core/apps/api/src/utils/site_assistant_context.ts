@@ -277,10 +277,17 @@ function assistantRankedPersonId(context: AssistantContext | undefined, ordinal:
   }
 }
 
+// A request to refresh the same query keeps its period and filters. A question
+// about who holds a position *now* uses the current ranking below.
+export function assistantRequestsRefresh(question: string) {
+  return /^(?:那?现在呢|最新的?呢|(?:按|用)?(?:同样|原来|刚才|相同)的?(?:条件|口径).{0,5}(?:刷新|再查|重查)(?:一下|一次)?|刷新(?:刚才的?|原来的?)?(?:排名|榜单|表格|词条|资料)|refresh(?: the)? (?:same query|table|ranking|entry|document)|what about now)[？?。.!！\s]*$/i.test(question.trim());
+}
+
 /** Resolve narrow contextual follow-ups only from server-retained ranking rows. */
 export function assistantContextFollowUpCall(question: string, history: AssistantMessage[], context?: AssistantContext): Extract<AssistantToolCall, { tool: 'person' | 'rankings' }> | undefined {
   const ranking = assistantRankObservation(context);
   if (!ranking || ranking.call.tool !== 'rankings') return;
+  if (assistantRequestsRefresh(question) && context?.observations.at(-1) === ranking) return { ...ranking.call };
   const fresh = /现在|当前|目前|最新|\b(?:now|current|currently|latest|today)\b/i.test(question);
   if (fresh) {
     const ordinal = assistantRankOrdinal(question);

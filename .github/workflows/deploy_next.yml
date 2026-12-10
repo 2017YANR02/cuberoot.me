@@ -322,6 +322,9 @@ jobs:
               echo "OK: cuberoot-next responding on :3002 with html marker"
               rm -rf --one-file-system -- "$BACKUP"
               echo "OK: previous Next bundle removed after healthy deployment"
+              if systemctl cat cuberoot-assistant-knowledge.service >/dev/null 2>&1; then
+                systemctl start --no-block cuberoot-assistant-knowledge.service || echo "Knowledge index refresh deferred to its timer"
+              fi
               exit 0
             fi
             sleep 1

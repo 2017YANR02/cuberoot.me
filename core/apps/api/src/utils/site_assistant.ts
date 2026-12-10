@@ -1,3 +1,4 @@
+import { assistantPublicReadUrl, publishedPageReader } from './site_assistant_published.js';
 import {resumePracticeOrCompetition} from './site_assistant_clarified_practice.js';
 import {clarifiedCompetition} from './site_assistant_catalog_request.js';
 import {helpReference} from './site_assistant_help_references.js';
@@ -58,7 +59,7 @@ import { setTimeout as retryDelay } from 'node:timers/promises';
 import { requestsStatisticsMetadata, statisticsMetadataFollowUp, assistantPageAudience, readStatisticsMetadata } from './site_assistant_statistics_metadata.js';
 import { requestsStatisticsRuntime, statisticsRuntimePrefetchIds, readStatisticsRuntime, statisticsRuntimeFactFallback } from './site_assistant_statistics_runtime.js';
 import { recordAssistantReviewCheck, recordAssistantAnswerRejection, recordAssistantPlanCheck, recordAssistantRetrieval } from './site_assistant_monitor.js';
-import { knowledgeIndexSchema, lexicalKnowledge, isDeveloperKnowledge, knowledgeQuery, knowledgeChunkMetadata, knowledgePageReferences } from './site_assistant_knowledge.js';
+import { knowledgeHash, knowledgeIndexSchema, lexicalKnowledge, isDeveloperKnowledge, knowledgeQuery, knowledgeChunkMetadata, knowledgePageReferences } from './site_assistant_knowledge.js';
 import { boundAssistantEvidence, boundAssistantToolResult, assistantToolOutcome } from './site_assistant_evidence.js';
 import { hybridKnowledge } from './site_assistant_knowledge_db.js';
 import { createAssistantModel, AssistantOutputError } from './site_assistant_model.js';
@@ -107,7 +108,7 @@ import { describeAnalysis, runAnalysisQuery } from './site_assistant_analysis_db
 import { fastestPbSummary, ownFastestPbMetrics, ownRecordOverview } from './site_assistant_fastest_pb.js';
 import { roundEventMentions, personalRankRequest, personalBestRequest, namedBestWithWorldRanks, assistantAttendanceScope, applyAttendanceScope, attendanceScopeError, attendanceRequiresAnalysis } from './site_assistant_scope.js';
 import { championListPresentation, assistantPresentationContract, assistantPresentationInstruction, assistantPresentationViolation, assistantJsonAnswer, assistantLocalTailBoundary, assistantPlanSupplement } from './site_assistant_presentation.js';
-import { assistantContextFollowUpCall, assistantContextPeople, assistantContextSources, rememberQueryScope, rememberAssistantContext, rememberAssistantConversation, resolveAssistantSnapshotAnswer, type AssistantContext, type AssistantObservation } from './site_assistant_context.js';
+import { assistantRequestsRefresh, assistantContextFollowUpCall, assistantContextPeople, assistantContextSources, rememberQueryScope, rememberAssistantContext, rememberAssistantConversation, resolveAssistantSnapshotAnswer, type AssistantContext, type AssistantObservation } from './site_assistant_context.js';
 import { assistantTrainingLinkMode, ASSISTANT_MODE_DESTINATIONS, resolveAssistantTime, SITE_ASSISTANT_ANSWER_MAX_LENGTH, isAssistantSourceHref, type AssistantProvider, type AssistantThinkingMode, type AssistantStreamEvent, type AssistantAnswer, type AssistantSource, type AssistantTable, type AssistantMessage, type AssistantImage } from '@cuberoot/shared/site-assistant';
 export type { AssistantSource, AssistantAnswer } from '@cuberoot/shared/site-assistant';
 import { SITE_DIRECTORY_GROUPS, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
@@ -135,12 +136,13 @@ const readRankingVenues=publicReadCache<Awaited<ReturnType<typeof readVenueIndex
 const candidateRanks = new Map<string, ReturnType<typeof publicReadCache<number | null>>>();
 const readPeopleIndex=publicReadCache<unknown[]>(300_000);
 const readRankingIndex = publicReadCache<unknown>(60_000);
-const readPublicPages = publicReadCache<Record<string, unknown>>(60_000);
+const publishedPages = publishedPageReader<Record<string, unknown>>();
+const developmentPages = publishedPageReader<Record<string, unknown>>();
 // Only successful public WCA reads are shared. Registration metadata has a
 // short TTL; private conversations and organizer capacity never enter this map.
 const wcaLookupFiles=new Map<string,ReturnType<typeof publicReadCache<unknown>>>();
 const readWcaCountries=publicReadCache<unknown>(86_400_000);
-const readPublicPll = publicReadCache<unknown>(60_000);
+
 const chinaFaqCache = publicReadCache<ReturnType<typeof chinaFaqEntries>>(300_000);
 const ukIndexCache = publicReadCache<string>(300_000);
 const productIndexes = new Map<string,ReturnType<typeof publicReadCache<unknown>>>();
@@ -341,6 +343,7 @@ async function limitedText(response: Response, limit: number): Promise<string> {
 
 export function pageText(html: string): string {
   const { document } = parseHTML(html);
+  if (Array.from(document.querySelectorAll('meta[name="robots"]')).some(meta => /noindex/i.test(meta.getAttribute('content') ?? ''))) return '';
   const description = document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '';
   // React's streamed SSR segments are initially hidden until its bootstrap
   // inserts them. They contain public page content, not a hidden UI control.
@@ -615,9 +618,13 @@ export async function answerSiteQuestion(
   const asksForConditions=/先.*(?:可选条件|筛选条件)|(?:列出|说明|查看|哪些|有什么).*(?:可选条件|筛选条件)|(?:list|show|which|available).*(?:filter options|available scopes|available conditions)/i.test(question);
   const resolvedPeople=new Set([question,...history.filter(m=>m.role==='user').map(m=>m.content)]
     .flatMap(text=>text.match(/\b\d{4}[A-Z]{4}\d{2}\b/g) ?? []));
-  const contextualFollowUp=refersToDisplayedAnswer(question,history.at(-1)) || /(?:第\s*[一二两三四五六七八九十\d]+\s*(?:行|名|位)|刚才|上一轮|上轮|前面|那个|这场|该选手|他的|她的|它的|其平均|我说的是|改成|换成|去年|今年|城市数|国家数|\b(?:first|second|third|row|his|her|their|that one|same|instead|last year|this year|average)\b)/i.test(question);
+  const contextualFollowUp=assistantRequestsRefresh(question) || refersToDisplayedAnswer(question,history.at(-1)) || /(?:第\s*[一二两三四五六七八九十\d]+\s*(?:行|名|位)|刚才|上一轮|上轮|前面|那个|这场|该选手|他的|她的|它的|其平均|我说的是|改成|换成|去年|今年|城市数|国家数|\b(?:first|second|third|row|his|her|their|that one|same|instead|last year|this year|average)\b)/i.test(question);
   if(contextualFollowUp) for(const id of assistantContextPeople(priorContext)) resolvedPeople.add(id);
   if(viewerWcaId)resolvedPeople.add(viewerWcaId);
+  const localWeb = process.env.NODE_ENV !== 'production' && (process.env.NODE_ENV === 'development' || process.env.CUBEROOT_LOCAL_DB === '1');
+  const publicTransport = (url: string) => fetcher === fetch
+    ? assistantPublicReadUrl(url, localWeb, process.env.SITE_ASSISTANT_PUBLIC_API_PORT || process.env.PORT || '3001')
+    : url;
   const cache = new Map<string, Promise<any>>();
   const read = (url: string, readSignal=signal) => {
     signal.throwIfAborted();
@@ -631,7 +638,7 @@ export async function answerSiteQuestion(
         // Only the published site index needs the page gateway's service proof.
         if(url===`${contentOrigin}/assistant/pages.json` && process.env.COMPETITION_ACCESS_SECRET) headers[COMPETITION_SERVICE_HEADER]=await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET,'service','/assistant/pages.json');
         const request = organizer && fetcher === fetch ? cubingHttp.liveRequest : fetcher;
-        const response=await request(url,{signal:readDeadline,redirect:'manual',headers});
+        const response=await request(publicTransport(url),{signal:readDeadline,redirect:'manual',headers});
         checkAssistantResponse(response,'source');
         // The published rolling-average file is ~37 MB; allow that fixed data
         // origin a bounded 64 MB read, while other JSON sources retain 20 MB.
@@ -682,11 +689,19 @@ export async function answerSiteQuestion(
           if (!Array.isArray(countries) || !countries.length || !countries.every(c=>typeof c?.iso2==='string' && typeof c.continent_id==='string')) throw new AssistantFailure('source_unavailable');
           return countries;
         }),readSignal);
-        if (url===contentOrigin+'/assistant/pages.json') return assistantDeadline(()=>readPublicPages(async()=>{
-          const file=await readWithRetry(AbortSignal.timeout(8000));
-          if(!Array.isArray(file?.pages)) throw new AssistantFailure('source_unavailable');
+        if (url === contentOrigin + '/assistant/pages.json') return assistantDeadline(() => (localWeb ? developmentPages : publishedPages)(async etag => {
+          const headers: Record<string,string> = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
+          if (etag) headers['If-None-Match'] = etag;
+          if (process.env.COMPETITION_ACCESS_SECRET && publicTransport(url) === url)
+            headers[COMPETITION_SERVICE_HEADER] = await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET,'service','/assistant/pages.json');
+          const response = await fetcher(publicTransport(url), {headers, redirect:'manual', signal:AbortSignal.timeout(8000)});
+          if (response.status !== 304) checkAssistantResponse(response,'source');
+          return response;
+        }, async response => {
+          const file = JSON.parse(await limitedText(response, 20_000_000));
+          knowledgeIndexSchema.parse(file);
           return file;
-        }),readSignal);
+        }), readSignal);
         if (url===worldsDirectoryUrl || /^https:\/\/www\.worldcubeassociation\.org\/api\/v0\/competitions\/WC\d{4}\/podiums$/.test(url)) {
           let cached=worldsFiles.get(url);
           if (!cached) {
@@ -711,11 +726,6 @@ export async function answerSiteQuestion(
           return index;
         }),readSignal);
         if(url===fourthsUrl) return assistantDeadline(()=>cachedFourths(()=>readWithRetry(AbortSignal.timeout(8000))),signal);
-        if(url==='https://api.cuberoot.me/v1/alg/sets/3x3/pll') return assistantDeadline(()=>readPublicPll(async()=>{
-          const file=await readWithRetry(AbortSignal.timeout(8000));
-          if(file?.puzzle!=='3x3' || file.set!=='pll' || !Array.isArray(file.cases) || !file.cases.length) throw new AssistantFailure('source_unavailable');
-          return file;
-        }),signal);
         return readWithRetry(readSignal);
       });
       cache.set(url,pending);
@@ -1078,7 +1088,7 @@ export async function answerSiteQuestion(
       let cached = candidateRanks.get(id);
       if (!cached && fetcher === fetch) {
         if (candidateRanks.size >= 128) candidateRanks.delete(candidateRanks.keys().next().value!);
-        cached = publicReadCache<number | null>(60_000);
+        cached = publicReadCache<number | null>(5_000);
         candidateRanks.set(id,cached);
       }
       const rank = await (fetcher === fetch && cached ? cached(load) : load()).catch(() => null);
@@ -2478,6 +2488,29 @@ export async function answerSiteQuestion(
   }
 
   async function remainingAnswer(transportRetryLimit = 2): Promise<AssistantAnswer> {
+  if (!skipDirectAnswers && !hasImages && assistantRequestsRefresh(question)) {
+    const call = priorContext?.observations.at(-1)?.call;
+    if (call?.tool === 'rankings' || call?.tool === 'glossary') {
+      await emit?.({type:'status',status:{phase:'querying',tool:call.tool}});
+      const result = await runDataTool(call,lang,read);
+      observations.push({call,result});
+      if (call.tool === 'rankings') {
+        const scope = result.sources[0];
+        const evidence = result.evidence as {year:number;total:number};
+        if (scope?.read) {
+          const answer = evidence.total === 0
+            ? {zh:'当前数据中没有符合原条件的排名。',en:'No rankings currently match those filters.'}[lang]
+            : {zh:`已按原条件重新查询 ${evidence.year} 年的排名。`,en:`Refreshed the ${evidence.year} rankings with the same filters.`}[lang];
+          return withContext({answer:answer+' [['+scope.id+']]',sources:result.sources,artifacts:result.artifacts});
+        }
+      } else {
+        const definition = glossaryDefinitionExcerpt(call.query,result,lang);
+        if (definition) return withContext(definition);
+        if (!(result.evidence as {total?:number}).total && !result.sources.length)
+          return withContext({answer:lang==='zh' ? '当前公开词典中查不到这条术语。' : 'The current public glossary has no matching entry.',sources:[]});
+      }
+    }
+  }
   const snapshotAnswer = references.length ? undefined : resolveAssistantSnapshotAnswer(question, priorContext, lang);
   if(snapshotAnswer) return withContext({answer:snapshotAnswer.answer,sources:[snapshotAnswer.source],artifacts:[]});
   const evidence: Array<{id:string;tool:unknown;data:unknown;outcome?:ToolResult['outcome']}> = [];
@@ -3263,14 +3296,16 @@ export async function answerSiteQuestion(
     }
     const selected: Array<{id:string;title:string;href:string;content:string;metadata?:unknown;relatedOmitted?:boolean}>=directory.filter(p=>call.pageIds.includes(p.id) && (includeDeveloper || !isDeveloperKnowledge(p.href))).map(p=>({id:p.id,title:p.title[lang],href:p.href,content:''}));
     let updated: string | undefined;
+    let releaseId: string | undefined;
     let sourceScope:string[]=[],navigationOnly:string[]=[];
     try {
       const index=await read(`${contentOrigin}/assistant/pages.json`);
-      updated=index.updated;
+      updated=index.onDemand ? undefined : index.updated;
       const corpus=knowledgeIndexSchema.parse(index);
+      releaseId=corpus.releaseId;
       // Gap metadata returns hrefs too; resolve them only against this public index.
       const hrefs=[...new Set([...selected.map(page=>page.href),...call.pageIds.flatMap(id=>sources.get(id)?.href ?? corpus.pages.find(page=>page.lang===lang && (id===page.href || id===`page:${page.href}`))?.href ?? [])])].filter(href=>includeDeveloper || !isDeveloperKnowledge(href));
-      if(!call.pageIds.length && !hrefs.length)hrefs.push(...knowledgePageReferences(corpus,question,lang).filter(href=>includeDeveloper || !isDeveloperKnowledge(href)));
+      if(!call.pageIds.length && !hrefs.length)hrefs.push(...knowledgePageReferences(corpus,assistantRequestsRefresh(question) ? call.query : question,lang).filter(href=>includeDeveloper || !isDeveloperKnowledge(href)));
       sourceScope=hrefs;
       navigationOnly=corpus.pages.filter(p=>p.lang===lang && hrefs.includes(p.href) && !p.text.trim() && !p.sections?.some(s=>s.text.trim())).map(p=>p.href);
       if(call.pageIds.length && !hrefs.length) return {
@@ -3287,8 +3322,8 @@ export async function answerSiteQuestion(
       // Preserve constraints the planner may omit while rewriting a search.
       const query=knowledgeQuery(call.query,question);
       let hits: Awaited<ReturnType<typeof lexicalKnowledge>>=[];
-      try { hits=await hybridKnowledge(corpus,query,lang,hrefs,signal,includeDeveloper); } catch { signal.throwIfAborted(); recordAssistantRetrieval({ mode: 'fallback', reason: 'retrieval_unavailable', hits: [] }); }
-      if(!hits.length) { hits=await lexicalKnowledge(corpus,query,lang,hrefs,includeDeveloper); recordAssistantRetrieval({ mode: 'local_lexical', generation: corpus.updated, hits }); }
+      try { if (!index.onDemand) hits=await hybridKnowledge(corpus,query,lang,hrefs,signal,includeDeveloper); } catch { signal.throwIfAborted(); recordAssistantRetrieval({ mode: 'fallback', reason: 'retrieval_unavailable', hits: [] }); }
+      if(!hits.length && !index.onDemand) { hits=await lexicalKnowledge(corpus,query,lang,hrefs,includeDeveloper); recordAssistantRetrieval({ mode: 'local_lexical', generation: corpus.updated, hits }); }
       // Replace placeholders with the actual passages and cite each retrieved section.
       for(const chunk of hits) {
         const placeholder=selected.findIndex(page=>page.href===chunk.href && !page.content);
@@ -3308,10 +3343,13 @@ export async function answerSiteQuestion(
         const url=new URL(`${contentOrigin}${lang==='zh'?'/zh':''}${p.href}`);
         if(url.origin!==contentOrigin) throw new AssistantFailure('source_unavailable');
         const headers: Record<string,string>={Accept:'text/html'};
-        if(process.env.COMPETITION_ACCESS_SECRET) headers[COMPETITION_SERVICE_HEADER]=await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET,'service',url.pathname+url.search);
-        const response=await fetcher(url.href,{signal:readDeadline,redirect:'manual',headers});
+        if(process.env.COMPETITION_ACCESS_SECRET && publicTransport(url.href) === url.href) headers[COMPETITION_SERVICE_HEADER]=await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET,'service',url.pathname+url.search);
+        const response=await fetcher(publicTransport(url.href),{signal:readDeadline,redirect:'manual',headers});
         checkAssistantResponse(response,'source');
-        if (response.ok && response.headers.get('content-type')?.includes('text/html')) p.content=pageText(await limitedText(response,2_000_000));
+        if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
+          const html = await limitedText(response,2_000_000);
+          if (!/noindex/i.test(response.headers.get('x-robots-tag') ?? '')) p.content=pageText(html);
+        }
       }));
     }, signal);
     const denied=reads.find((result):result is PromiseRejectedResult=>result.status==='rejected' && assistantFailureCode(result.reason)==='source_verification_required');
@@ -3341,7 +3379,8 @@ export async function answerSiteQuestion(
       if(!selected.length && !call.pageIds.length) return {sources:[],artifacts:[],evidence:{notEvidence:true,pages:[],instruction:'No matching documentation was found. This does not establish that the feature is absent. Use already-read data tools for supported facts, or refine the search. Do not invent website instructions or cite this empty result.'}};
       throw new AssistantFailure('source_unavailable');
     }
-    return {evidence:{updated,sourceScope,pages:readable,coverage:'These retrieved excerpts are not an exhaustive feature inventory. For official rules with metadata.completeFamilies, those families include all their clauses and exceptions; relatedOmitted only flags omittedFamilies elsewhere in the chapter. Explain relevant supplied special cases instead of calling them unavailable. For other excerpts, relatedOmitted means related clauses or exceptions did not fit: do not invent missing exceptions. Request a focused read of missing scope when necessary, otherwise state the specific unresolved qualification. An unconfirmed version is UNKNOWN, never incompatible or inapplicable: distinguish lack of confirmation from an explicit prohibition. A source about one page does not establish another page location or features. If these passages do not document the requested capability, say it could not be verified from the available documentation. Do not infer that a feature does not exist, is unlaunched or is only available elsewhere. Cite only passages supporting the requested claim; omit unrelated results. Use a separate [[id]] marker for each citation, never grouped bracket syntax.'},sources:readable.map(p=>({id:p.id,title:p.title,href:p.href,read:true})),artifacts:[]};
+    const sourceVersion = knowledgeHash(JSON.stringify([releaseId,readable.map(page=>[page.href,page.content])]));
+    return {evidence:{updated,sourceVersion,releaseId,sourceScope,pages:readable,coverage:'These retrieved excerpts are not an exhaustive feature inventory. For official rules with metadata.completeFamilies, those families include all their clauses and exceptions; relatedOmitted only flags omittedFamilies elsewhere in the chapter. Explain relevant supplied special cases instead of calling them unavailable. For other excerpts, relatedOmitted means related clauses or exceptions did not fit: do not invent missing exceptions. Request a focused read of missing scope when necessary, otherwise state the specific unresolved qualification. An unconfirmed version is UNKNOWN, never incompatible or inapplicable: distinguish lack of confirmation from an explicit prohibition. A source about one page does not establish another page location or features. If these passages do not document the requested capability, say it could not be verified from the available documentation. Do not infer that a feature does not exist, is unlaunched or is only available elsewhere. Cite only passages supporting the requested claim; omit unrelated results. Use a separate [[id]] marker for each citation, never grouped bracket syntax.'},sources:readable.map(p=>({id:p.id,title:p.title,href:p.href,read:true})),artifacts:[]};
   };
   const navigation = async (call: {query:string;kind:'all'|'algorithms'|'training'|'solver';pageIds:string[]}): Promise<ToolResult> => {
     const entries = new Map<string, {id:string;title:string;href:string;description:string;access?:string}>();
@@ -3811,8 +3850,11 @@ export async function answerSiteQuestion(
       evidence.push({id:runtime.sources[0]?.id ?? 'runtime:missing',tool:runtimeCall,data:runtime.evidence});
     }
   }
-  if (experiment.forceKnowledge || (requestedEvidence==='pages' && !product) || ruleFollowUp) {
-    const call = ruleFollowUp ?? { tool: 'pages' as const, query: question.slice(0, 500), pageIds: [] as string[], audience:assistantPageAudience(question) };
+  const priorPageCall = !skipDirectAnswers && !hasImages && assistantRequestsRefresh(question)
+    ? priorContext?.observations.at(-1)?.call : undefined;
+  const refreshPageCall = priorPageCall?.tool === 'pages' ? priorPageCall : undefined;
+  if (experiment.forceKnowledge || (requestedEvidence==='pages' && !product) || ruleFollowUp || refreshPageCall) {
+    const call = refreshPageCall ?? ruleFollowUp ?? { tool: 'pages' as const, query: question.slice(0, 500), pageIds: [] as string[], audience:assistantPageAudience(question) };
     attemptedCalls++;
     if(requestedEvidence==='pages') navigationReadRequired=true;
     try {
