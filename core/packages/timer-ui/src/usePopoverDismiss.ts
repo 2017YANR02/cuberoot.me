@@ -22,13 +22,19 @@ export function usePopoverDismiss(
       const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
       const contains = (element: HTMLElement | null | undefined) => !!element
         && (path.includes(element) || (!!target && element.contains(target)));
-      return contains(panel.current) || contains(trigger?.current);
+      const inTopModal = path.some(
+        (node) => node instanceof HTMLElement
+          && (node.getAttribute('aria-modal') === 'true' || node.hasAttribute('data-modal-overlay')),
+      ) || (target instanceof Element && Boolean(target.closest('[aria-modal="true"], [data-modal-overlay]')));
+      return contains(panel.current) || contains(trigger?.current) || inTopModal;
     };
     const onDown = (event: PointerEvent) => {
       if (!inside(event)) latest.current('outside');
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      const topModal = document.querySelector('[aria-modal="true"]');
+      if (topModal && topModal !== panel.current) return;
       // The open popover handles Escape before its containing dialog.
       event.preventDefault();
       latest.current('escape');

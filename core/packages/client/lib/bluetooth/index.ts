@@ -69,7 +69,15 @@ import { stepSolved, type CubeStep } from '@cuberoot/shared/timer/reconstruct/st
 import { syncAccountMacs } from './mac-account';
 import { watchAdvertisementsMac, savedMac, saveMac, clearMac, parseMacFromName, normalizeMac } from './mac';
 import { installedBleAvailable, installedBleDeviceMac, requestInstalledBleDevice } from '@/lib/installed-ble-bridge';
-import { BluetoothConnectError, atStage, describeError, isNoDeviceSelected } from './connect_error';
+import {
+  isLocalBleBridgeEnabled,
+  markNativeBluetoothPickerUnavailable,
+  probeLocalBleBridge,
+  requestLocalBleDevice,
+  shouldAutoProbeLocalBleBridge,
+  shouldPreferLocalBleBridge,
+} from '@/lib/local-ble-bridge';
+import { BluetoothConnectError, atStage, describeError, errorName, isNoDeviceSelected } from './connect_error';
 import type { BluetoothCubeStatus, CubeBrand } from './types';
 import {
   connectMiniProgramCubeBridge,
@@ -212,6 +220,7 @@ let lastBrowserCube: BluetoothDevice | undefined;
 
 export function canReconnectRememberedCube(deviceId: string): boolean {
   return typeof navigator !== 'undefined' && !mayUseMiniProgramBridge() && !installedBleAvailable()
+    && !shouldPreferLocalBleBridge()
     && (typeof navigator.bluetooth?.getDevices === 'function' || lastBrowserCube?.id === deviceId);
 }
 
@@ -414,7 +423,11 @@ export async function requestBluetoothDevice(
   optionsForEnvironment: (nameOnly: boolean) => RequestDeviceOptions,
 ): Promise<BluetoothDevice | null> {
   if (installedBleAvailable()) return requestInstalledBleDevice(optionsForEnvironment(false));
-  if (typeof navigator === 'undefined' || !navigator.bluetooth) {
+  const bluetooth = typeof navigator === 'undefined' ? undefined : navigator.bluetooth;
+  if (isLocalBleBridgeEnabled() && ((!bluetooth && shouldAutoProbeLocalBleBridge()) || shouldPreferLocalBleBridge()) && await probeLocalBleBridge()) {
+    return requestLocalBleDevice(optionsForEnvironment(false));
+  }
+  if (!bluetooth) {
     const err = new Error('NO_WEB_BLUETOOTH') as Error & { kind?: string };
     err.kind = 'no-web-bluetooth';
     throw err;
@@ -424,14 +437,24 @@ export async function requestBluetoothDevice(
   const budget = readyBudget(inBluefy);
   const readiness = await bluetoothReady(budget.maxMs, budget.callMs);
 
+  const startedAt = Date.now();
   try {
     return await requestDeviceWaking(
-      navigator.bluetooth,
+      bluetooth,
       optionsForEnvironment(inBluefy),
       readiness,
       inBluefy,
     );
   } catch (err) {
+    const elapsedMs = Date.now() - startedAt;
+    const errName = errorName(err);
+    const chooserUnavailable = (isNoDeviceSelected(err) && elapsedMs < 350)
+      || errName === 'NotSupportedError'
+      || errName === 'SecurityError';
+    if (isLocalBleBridgeEnabled() && chooserUnavailable && await probeLocalBleBridge()) {
+      markNativeBluetoothPickerUnavailable();
+      return requestLocalBleDevice(optionsForEnvironment(false));
+    }
     if (isNoDeviceSelected(err)) return null;
     if (readiness !== 'ready') throw new BluetoothConnectError('adapter-asleep', err);
     throw atStage('picker', err);
@@ -1506,7 +1529,7 @@ function createBluetoothCubeConnection(shared: boolean) {
   const preconnectGrantedDevice = async (deviceId?: string): Promise<boolean> => {
     if (shared && snapshot.status.connected) return true;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
-    if (mayUseMiniProgramBridge() || installedBleAvailable()) return false;
+    if (mayUseMiniProgramBridge() || installedBleAvailable() || shouldPreferLocalBleBridge()) return false;
     const generation = connectionGeneration;
     const owner = activeConsumer;
     let device: BluetoothDevice | null = null;

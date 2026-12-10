@@ -303,6 +303,7 @@ export function TimerSmartCubeDeviceModal({
     <div
       ref={motionRef}
       className={anchored ? 'timer-smart-cube-device__anchor' : 'timer-smart-cube-device__overlay'}
+      data-modal-overlay={anchored ? undefined : 'true'}
       {...(anchored ? {} : backdropProps)}
     >
       <div

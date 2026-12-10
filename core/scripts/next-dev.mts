@@ -7,6 +7,7 @@ import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { resolveWorkspacePath } from './resolve-workspace-path.mjs';
+import { DEFAULT_LOCAL_BLE_PORT, isBridgeAlreadyHealthy, startLocalBleBridge } from './local-ble-bridge.mts';
 
 const sourceDirs = new Set(['src', 'app', 'pages', 'components', 'hooks', 'lib', 'i18n', 'data', 'types', 'public', 'wasm', 'styles', 'contexts', 'utils']);
 const ignored = (name: string) => name.startsWith('.') || ['node_modules', 'dist', 'target', 'coverage'].includes(name);
@@ -134,10 +135,29 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
     } catch (error) { fail(error as Error); }
     finally { restarting = false; }
   }
+  let stopBleBridge: (() => void) | undefined;
+  if (process.platform === 'darwin' && !process.env.CI && process.env.CUBEROOT_DISABLE_LOCAL_BLE !== '1') {
+    const blePort = Number(process.env.CUBEROOT_LOCAL_BLE_PORT || DEFAULT_LOCAL_BLE_PORT);
+    void (async () => {
+      try {
+        if (await isBridgeAlreadyHealthy(blePort)) return;
+        const bridge = await startLocalBleBridge(blePort);
+        if (stopping) { bridge.stop(); return; }
+        stopBleBridge = bridge.stop;
+        console.log(`[local-ble] CoreBluetooth bridge ready on http://127.0.0.1:${bridge.port}`);
+      } catch (error) {
+        console.warn(`[local-ble] Bridge unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    })();
+  }
   function fail(error: Error) { console.error(error); process.exitCode = 1; void shutdown(); }
   async function shutdown() {
     if (stopping) return;
-    stopping = true; close(); await stopChild();
+    stopping = true;
+    stopBleBridge?.();
+    stopBleBridge = undefined;
+    close();
+    await stopChild();
   }
   const close = watchStructure(options.roots ?? (() => clientWorkspaces(core)), () => void restart(), fail);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => void shutdown());

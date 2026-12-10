@@ -14,6 +14,7 @@ export function subscribeInstalledBleBridge(listener: () => void): () => void {
 const nativeMacs = new WeakMap<BluetoothDevice, string>();
 export function installedBleAvailable(): boolean { return parentOrigin !== null; }
 export function installedBleDeviceMac(device: BluetoothDevice): string | null { return nativeMacs.get(device) ?? null; }
+export function recordNativeBleDeviceMac(device: BluetoothDevice, mac: string): void { nativeMacs.set(device, mac); }
 export function setInstalledBleBridge(origin: string | null): void {
   if (origin === parentOrigin) return;
   for (const close of connections) close();
