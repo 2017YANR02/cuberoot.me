@@ -4,7 +4,7 @@ import { Megaphone, Save } from 'lucide-react';
 import { ErrorNotice, useResource, useWorkspace } from '@app-foundation/workspace-ui';
 import { WorkspaceButton } from '../../workspace/WorkspaceControls';
 import { useT } from '@/hooks/useT';
-import { announcementItems, numberAnnouncementLines } from '@/lib/numbered-announcement';
+import { announcementItems, announcementLineParts, numberAnnouncementLines } from '@/lib/numbered-announcement';
 
 type Notice = { lines: string[]; version: number; updatedAt: number; canEdit: boolean };
 export default function TeamAnnouncement() {
@@ -49,7 +49,7 @@ export default function TeamAnnouncement() {
       <div className="staff-actions"><Button className="team-announcement-action" type="submit" disabled={busy}><Save size={18} aria-hidden />{busy ? t('保存中…', 'Saving…') : t('保存', 'Save')}</Button><Button className="team-announcement-action" type="button" variant="secondary" disabled={busy} onClick={() => { setDraft(undefined); setError(''); }}>{t('取消', 'Cancel')}</Button></div>
     </form>}
     {notice && !draft && (notice.lines.length > 0 ? (
-      <ol>{notice.lines.map((line, index) => <li key={index}>{line}</li>)}</ol>
+      <ol>{notice.lines.map((line, index) => <li key={index}>{announcementLineParts(line).map((part, partIndex) => part.type === 'link' ? <a key={partIndex} className="team-announcement-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text)}</li>)}</ol>
     ) : <p className="team-announcement-empty">{t('暂无公告', 'No announcements yet')}</p>)}
   </section>;
 }
