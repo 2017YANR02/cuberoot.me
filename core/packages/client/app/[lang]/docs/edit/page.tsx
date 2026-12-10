@@ -8,16 +8,16 @@ import { useQueryState, parseAsString } from 'nuqs';
 import { Share2 } from '@app-foundation/icons/lucide';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
+import { CollaborativeAccessState, type CollaborativeLoadState } from '@/components/collaboration/CollaborativeAccessState';
 import { CollaborativeSharePanel } from '@/components/collaboration/CollaborativeSharePanel';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import WcaAuth from '@/components/WcaAuth';
-import { T, tr } from '@/i18n/tr';
+import { T, tr, useLang } from '@/i18n/tr';
 import { websocketApiUrl } from '@/lib/api-base';
-import { getSessionToken, getWcaToken, useAuthUser } from '@/lib/auth-store';
-import { fetchDocument, markDocumentSeen, updateDocumentSubscription, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
+import { getAuthUser, getSessionToken, getWcaToken, useAuthUser } from '@/lib/auth-store';
+import { DocumentApiError, fetchDocument, markDocumentSeen, updateDocumentSubscription, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
 import { CollaborativeDocumentEditor, type DocumentEditorSession } from './CollaborativeDocumentEditor';
 import './editor.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 type EditorSession = DocumentEditorSession;
@@ -27,9 +27,11 @@ function websocketUrl(): string {
 }
 
 export default function DocumentEditorPage() {
+  const lang = useLang();
   const [id] = useQueryState('id', parseAsString.withDefault(''));
   const user = useAuthUser();
   const [details, setDetails] = useState<DocumentDetails | null>(null);
+  const [loadState, setLoadState] = useState<CollaborativeLoadState>({ status: 'loading' });
   const communityDisabled = useInstalledCommunityDisabled();
   const publicDocumentReadOnly = communityDisabled && details?.sharing?.access === 'anyone';
   const [session, setSession] = useState<EditorSession | null>(null);
@@ -38,24 +40,49 @@ export default function DocumentEditorPage() {
   const [title, setTitle] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
   const [error, setError] = useState('');
+  const detailsRef = useRef<DocumentDetails | null>(null);
+  detailsRef.current = details;
+
+  const returnPath = `${lang === 'zh' ? '/zh' : ''}/docs/edit${id ? `?id=${encodeURIComponent(id)}` : ''}`;
 
   const loadRevision = useRef(0);
   const load = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setDetails(null);
+      setError('');
+      setLoadState({ status: 'missing-id' });
+      return;
+    }
     const revision = ++loadRevision.current;
+    if (!detailsRef.current) setLoadState({ status: 'loading' });
     try {
       const next = await fetchDocument(id);
       if (revision !== loadRevision.current) return;
-      if (next.document.kind !== 'document') throw new Error(tr({ zh: '这不是协作文档。', en: 'This resource is not a document.' }));
+      if (next.document.kind !== 'document') {
+        setDetails(null);
+        setError('');
+        setLoadState({ status: 'wrong-kind', actualKind: next.document.kind });
+        return;
+      }
       setDetails(next); setTitle(next.document.title); setError('');
     }
-    catch (cause) { if (revision === loadRevision.current) { setDetails(null); setError((cause as Error).message); } }
+    catch (cause) {
+      if (revision !== loadRevision.current) return;
+      setDetails(null);
+      setError('');
+      if (cause instanceof DocumentApiError && (cause.status === 401 || cause.status === 403 || cause.status === 404)) {
+        setLoadState(getAuthUser() ? { status: 'no-access' } : { status: 'auth-needed' });
+      } else {
+        setLoadState({ status: 'error', message: cause instanceof Error ? cause.message : '' });
+      }
+    }
   }, [id, user]);
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
     if (!id || !details) return;
     let disposed = false;
+    setStatus('connecting');
     const sessionToken = getSessionToken() || getWcaToken();
     const ydoc = new Y.Doc();
     const provider = new HocuspocusProvider({
@@ -97,28 +124,42 @@ export default function DocumentEditorPage() {
     }
   };
 
-  if (!id) return <main className="doc-workspace"><p className="docs-error"><T zh="缺少文档 ID。" en="Missing document ID." /></p></main>;
   return (
-    <main className="doc-workspace">
+    <main className={`doc-workspace${details ? '' : ' is-gate'}`}>
       <header className="doc-topbar">
         <PageBackLink fallback="/docs" prefetch={false} className="doc-back" />
-        <input autoComplete="off" className="doc-title-input" value={title} readOnly={publicDocumentReadOnly || details?.document.role !== 'owner'} onChange={(event) => setTitle(event.target.value)}
-          onBlur={() => void saveTitle()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-          aria-label={tr({ zh: '文档标题', en: 'Document title' })} />
-        <div className={`doc-sync is-${status}`}><span aria-hidden="true" />
-          {status === 'connected' ? <T zh="已同步" en="Synced" /> : status === 'connecting' ? <T zh="连接中" en="Connecting" /> : <T zh="离线，等待重连" en="Offline, retrying" />}
+        {details && <>
+          <input autoComplete="off" className="doc-title-input" value={title} readOnly={publicDocumentReadOnly || details.document.role !== 'owner'} onChange={(event) => setTitle(event.target.value)}
+            onBlur={() => void saveTitle()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+            aria-label={tr({ zh: '文档标题', en: 'Document title' })} />
+          <div className={`doc-sync is-${status}`}><span aria-hidden="true" />
+            {status === 'connected' ? <T zh="已同步" en="Synced" /> : status === 'connecting' ? <T zh="连接中" en="Connecting" /> : <T zh="离线，等待重连" en="Offline, retrying" />}
+          </div>
+          {peopleOnline.length > 0 && <span className="doc-presence" title={peopleOnline.join(', ')}>{peopleOnline.length}<T zh=" 人在线" en=" online" /></span>}
+        </>}
+        <div className="doc-topbar-actions">
+          {details && <button type="button" className="docs-button" onClick={() => setShareOpen(true)}><Share2 size={16} /><span><T zh="共享" en="Share" /></span></button>}
+          <WcaAuth returnTo={returnPath} />
         </div>
-        {peopleOnline.length > 0 && <span className="doc-presence" title={peopleOnline.join(', ')}>{peopleOnline.length}<T zh=" 人在线" en=" online" /></span>}
-        {details && <button type="button" className="docs-button" onClick={() => setShareOpen(true)}><Share2 size={16} /><span><T zh="共享" en="Share" /></span></button>}
-        <WcaAuth />
       </header>
-      {error && <p className="doc-page-error" role="alert">{error}</p>}
-      {!user && !details && <div className="doc-auth-needed"><T zh="请先登录，再打开共享给你的文档。" en="Sign in to open a document shared with you." /></div>}
-      {!details && !error && <p className="doc-editor-loading"><LoadingIndicator><T zh="正在加载文档…" en="Loading document…" /></LoadingIndicator></p>}
-      {details && session && <CollaborativeDocumentEditor session={session}
-        details={publicDocumentReadOnly ? { ...details, document: { ...details.document, role: 'viewer' } } : details} title={title} onError={setError}
-        onShare={() => setShareOpen(true)} onSubscriptionChange={changeSubscription} />}
-      {shareOpen && details && <CollaborativeSharePanel id={id} kind="document" details={details} reload={load} close={() => setShareOpen(false)} />}
+      {details ? <>
+        {error && <p className="doc-page-error" role="alert">{error}</p>}
+        {session
+          ? <CollaborativeDocumentEditor session={session}
+              details={publicDocumentReadOnly ? { ...details, document: { ...details.document, role: 'viewer' } } : details} title={title} onError={setError}
+              onShare={() => setShareOpen(true)} onSubscriptionChange={changeSubscription} />
+          : <CollaborativeAccessState kind="document" id={id} returnPath={returnPath} state={{ status: 'loading' }} />}
+        {shareOpen && <CollaborativeSharePanel id={id} kind="document" details={details} reload={load} close={() => setShareOpen(false)} />}
+      </> : (
+        <CollaborativeAccessState
+          kind="document"
+          id={id}
+          returnPath={returnPath}
+          state={loadState}
+          accountLabel={user?.name || user?.wcaId || undefined}
+          onRetry={() => void load()}
+        />
+      )}
     </main>
   );
 }
