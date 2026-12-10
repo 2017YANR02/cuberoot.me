@@ -44,9 +44,9 @@ function nailPoints(model: HandModel, finger: FingerName): THREE.Vector3[] {
   return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld));
 }
 
-function nailTriangles(model: HandModel, finger: FingerName): SkinTriangle[] {
+function nailTriangles(model: HandModel, finger: FingerName, points = nailPoints(model, finger)): SkinTriangle[] {
   const mesh = model.nailMeshes!.find(mesh => mesh.userData.nail.finger === finger)!;
-  const points = nailPoints(model, finger), index = mesh.geometry.index!, faces: SkinTriangle[] = [];
+  const index = mesh.geometry.index!, faces: SkinTriangle[] = [];
   for (let i = 0; i < index.count; i += 3) {
     const triangle = new THREE.Triangle(points[index.getX(i)], points[index.getX(i + 1)], points[index.getX(i + 2)]);
     faces.push({ triangle, box: new THREE.Box3().setFromPoints([triangle.a, triangle.b, triangle.c]) });
@@ -717,10 +717,17 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('marked MANO gestu
         // when every local joint is locked throughout the actual turn.
         expect(indexPadCenter().distanceTo(restingIndex), `left index excursion at ${phase}`).toBeLessThan(60);
       }
-      const all = (['L', 'R'] as const).flatMap(side => FINGER_NAMES.map(finger => ({ side, finger,
-        points: [...surfaces[side].samplePoints(finger).map(p => p.point), ...nailPoints(frame.models[side], finger)],
-        triangles: crossings ? [...surfaces[side].sample(finger), ...nailTriangles(frame.models[side], finger)] : [],
-      })));
+      // The full skin check below already includes every finger vertex.
+      const all = (['L', 'R'] as const).flatMap(side => {
+        frame.models[side].group.updateWorldMatrix(true, true);
+        return FINGER_NAMES.map(finger => {
+          const points = nailPoints(frame.models[side], finger);
+          const triangles = crossings ? [...surfaces[side].sample(finger), ...nailTriangles(frame.models[side], finger, points)] : [];
+          const bounds = new THREE.Box3();
+          for (const face of triangles) bounds.union(face.box);
+          return { side, finger, points, triangles, bounds };
+        });
+      });
       for (const side of ['L', 'R'] as const) {
         const mesh = frame.models[side].meshes.find(m => (m as THREE.SkinnedMesh).isSkinnedMesh)! as THREE.SkinnedMesh;
         const points = skinPoints(mesh);
@@ -737,9 +744,13 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('marked MANO gestu
       }
       if (crossings) {
         for (let i = 0; i < all.length; i++) {
-          const obstacle = new FingerObstacle(all[i].triangles);
-          for (let j = i + 1; j < all.length; j++) if (obstacle.intersections(all[j].triangles)) {
-            collisions.push(`${phase} ${all[i].side}.${all[i].finger}/${all[j].side}.${all[j].finger}`);
+          let obstacle: FingerObstacle | undefined;
+          for (let j = i + 1; j < all.length; j++) {
+            if (!all[i].bounds.intersectsBox(all[j].bounds)) continue;
+            obstacle ??= new FingerObstacle(all[i].triangles);
+            if (obstacle.intersections(all[j].triangles)) {
+              collisions.push(`${phase} ${all[i].side}.${all[i].finger}/${all[j].side}.${all[j].finger}`);
+            }
           }
         }
       }

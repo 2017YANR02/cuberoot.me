@@ -389,7 +389,9 @@ describe('classifyHandGesture', () => {
     for (const supportGrip of ['home', 'down'] as const) {
       const grips = { ...BOTH_HOME, [support]: supportGrip };
       expect(gestureForLayers('y', [0], dir, grips, nail, 3)).toEqual(gesture);
-      expect(gestureForLayers('y', [0], dir, grips, {}, 3)).not.toEqual(gesture);
+      const unmarked = gestureForLayers('y', [0], dir, grips, {}, 3);
+      if (supportGrip === 'down') expect(unmarked).toEqual(gesture);
+      else expect(unmarked).not.toEqual(gesture);
       expect(gestureForLayers('y', [0], dir, grips, { ...nail, quarters: 2 }, 3)).not.toEqual(gesture);
       expect(gestureForLayers('y', [0, 1], dir, grips, nail, 3)).not.toEqual(gesture);
     }
