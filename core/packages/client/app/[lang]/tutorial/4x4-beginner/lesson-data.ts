@@ -1,51 +1,12 @@
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
-import type { CubeFace } from '@/lib/cube-colors';
+import { algOf, type Demo, type Phase, type PieceFocus, type Text } from '../components/course-template/lesson';
 
-export type Text = { zh: string; en: string };
-type SceneRotation = { x: number; y: number; z: number };
-type StickerCallout = { message: Text; targetStickers: readonly string[] };
-type PieceSlotCallout = { message: Text; targetPieceSlots: readonly string[] };
-export type PieceFocus = {
-  centers?: 'all' | readonly string[];
-  wings?: 'all' | readonly string[];
-  corners?: 'all' | readonly string[];
-  /** Current facelet slots at the start of the demonstration. Selects whole pieces. */
-  at?: readonly string[];
-  /** Keep the wing pairs present at this checkpoint colored through the whole sequence. */
-  pairedWingsFrom?: string;
-};
-export type Phase = {
-  /** Start a new scene at this state before playing its first move. */
-  setup?: string;
-  moves: string | readonly string[];
-  title: Text;
-  note: Text;
-  showAlg?: boolean;
-  callout?: StickerCallout & { afterTurn?: boolean };
-  beforeTurnCallouts?: readonly (StickerCallout | PieceSlotCallout)[];
-  stageTitle?: { label: Text; colors?: readonly [CubeFace, CubeFace]; summary?: Text; revealCenters?: readonly string[] };
-  centerPreview?: { from: string; to: string; result: StickerCallout };
-  sceneRotAfterTurn?: SceneRotation;
-  inspection?: { from: SceneRotation; note: Text };
-  focus?: PieceFocus;
-  revealFocus?: boolean;
-};
-export type Demo = {
-  title: Text;
-  intro: Text;
-  setup: string;
-  focus: PieceFocus;
-  setupCutFadeFocus?: PieceFocus;
-  phases: readonly Phase[];
-  sceneRot?: SceneRotation;
-  result?: Text;
-};
+export { algOf, type Demo, type Phase, type PieceFocus, type Text } from '../components/course-template/lesson';
 
 export const ORIENTATION = "z2 y'";
 export const SCHEME = 'ygrwbo';
 
-export const algOf = (moves: Phase['moves']) => typeof moves === 'string' ? moves : moves.join(' ');
 const inverse = (alg: string) => invertMoveString(alg).replaceAll("2'", '2');
 
 function demonstrationEndingAt(endSetup: string, demo: Omit<Demo, 'setup'>): Demo {
@@ -90,7 +51,7 @@ export const white = sequence('x2', [
     note: { zh: '把上面两层一起转，让右面的白块来到前面，和原来的白块拼成一条。', en: 'Turn both top layers to bring the right piece to the front, directly above the other one.' } },
   { id: 'first', title: { zh: '拼白色中心', en: 'Build the white center' },
     stageTitle: { label: { zh: '合并两条白条', en: 'Join the two white bars' },
-      summary: { zh: '顶面转半圈腾出右列，再转右边两层，把前面的白条送上去合成白色中心。', en: 'Turn the top halfway to clear its right column, then turn both right layers to lift the front bar and complete the white center.' } },
+      summary: { zh: '两条中心可以很直观地合在一起', en: 'It’s easy to see how the two center bars fit together.' } },
     focus: { centers: ['w'] },
     intro: { zh: '顶面和前面的白条都在各自的右列。', en: 'Each white bar is in the right column of its face.' },
     moves: 'U2 Rw',
@@ -167,31 +128,42 @@ export const firstWhiteBar: Demo = {
   ],
 };
 
-const secondWhiteBarDirect = {
+const secondWhiteBarSide = {
   title: wideTurnExample.title,
-  note: { zh: '两块已经对齐。转上面两层，让第一条白条一起转，保持完整。', en: 'The pieces are lined up. Turn both top layers so the first bar turns as a unit and stays together.' },
+  note: { zh: '可以选择在第一条白条之外的其他面拼第二条白条。', en: 'You can build the second white bar on a different face from the first.' },
 };
-const secondWhiteBarDiagonal = {
+const secondWhiteBarFromBottom = {
   title: adjustThenTurnExample.title,
-  note: { zh: '两块在前面成对角。先借右面暂放一块，再对齐合条，顶面的第一条始终不动。', en: 'The pieces are diagonal on the front. Park one on the right, line them up, then join them. The first bar stays still on top.' },
+  note: { zh: '注意保护之前已经拼好的部分，不要破坏。', en: 'Keep the pieces you’ve already put together intact.' },
 };
-const secondWhiteBarDiagonalTurns = ['Dw', 'F', "Dw'"] as const;
 export const secondWhiteBar: Demo = {
   ...white[1].demo,
   intro: { zh: '拼第二条白条时，保持顶面第一条完整。', en: 'Keep the first bar together on top while making the second bar.' },
-  setupCutFadeFocus: { at: ['R6', 'F10'] },
+  setup: white[1].demo.setup + ' U2 R2',
+  sceneRot: HOME_SCENE_ROT,
   phases: [
-    { ...secondWhiteBarDirect, moves: white[1].demo.phases[0].moves,
-      stageTitle: { label: secondWhiteBarDirect.title, summary: secondWhiteBarDirect.note },
-      callout: { message: { zh: '转上面两层，顶面的第一条白条会一起转', en: 'Turn both top layers so the first white bar moves together' }, targetStickers: ['D9', 'D5'] } },
-    { ...secondWhiteBarDiagonal, moves: secondWhiteBarDiagonalTurns[0],
-      setup: white[2].demo.setup + ' ' + inverse(algOf(secondWhiteBarDiagonalTurns)),
-      stageTitle: { label: secondWhiteBarDiagonal.title, summary: secondWhiteBarDiagonal.note },
-      callout: { message: { zh: '先转下面两层，把前面下方的白块暂时移到右面', en: 'Turn both bottom layers to park the lower white piece on the right' }, targetStickers: ['D10'] } },
-    { ...secondWhiteBarDiagonal, moves: secondWhiteBarDiagonalTurns[1],
-      callout: { message: { zh: '转前面，把留下的白块摆到右上格', en: 'Turn the front to move the remaining white piece to the upper-right slot' }, targetStickers: ['D6'] } },
-    { ...secondWhiteBarDiagonal, moves: secondWhiteBarDiagonalTurns[2],
-      callout: { message: { zh: '转回下面两层，让右面的白块回到前面合成一条', en: 'Turn both bottom layers back to bring the right white piece to the front and complete the bar' }, targetStickers: ['D10'] } },
+    { ...secondWhiteBarSide, moves: 'R2',
+      stageTitle: { label: secondWhiteBarSide.title, summary: secondWhiteBarSide.note },
+      callout: { message: { zh: '先调整白块的位置', en: 'Adjust the white piece first' }, targetStickers: ['D6'] } },
+    { ...secondWhiteBarSide, moves: 'Uw',
+      callout: { message: { zh: '再转宽层，让两块对齐', en: 'Then use a wide turn to line up the two pieces' }, targetStickers: ['D6', 'D10'] } },
+    { ...secondWhiteBarFromBottom, moves: "Lw'",
+      setup: white[2].demo.setup + " F Lw U'",
+      stageTitle: { label: secondWhiteBarFromBottom.title, summary: secondWhiteBarFromBottom.note },
+      inspection: {
+        from: { ...HOME_SCENE_ROT, x: -Math.PI / 5 },
+        note: { zh: '先看底面的白块。', en: 'First look at the white piece underneath.' },
+      },
+      beforeTurnCallouts: [
+        { message: { zh: '另一块白色在底面', en: 'The other white piece is on the bottom face' }, targetPieceSlots: ['D9'] },
+        { message: { zh: '试试直接用宽层把它带上来', en: 'Try bringing it up with a wide turn' }, targetPieceSlots: ['F10'] },
+      ] },
+    { ...secondWhiteBarFromBottom, moves: 'Lw',
+      callout: { message: { zh: '顶面的白条被拆开了，先撤回这一步', en: 'The top bar broke apart. Undo that turn' }, targetStickers: ['D5'] } },
+    { ...secondWhiteBarFromBottom, moves: 'U',
+      callout: { message: { zh: '先转顶面，把第一条白条移到右列', en: 'Turn the top first to park the first bar in the right column' }, targetStickers: ['D9', 'D5'] } },
+    { ...secondWhiteBarFromBottom, moves: "Lw'",
+      callout: { message: { zh: '转左边两层合条，右边的白条留在原位', en: 'Turn both left layers to join the pieces. The bar on the right stays put' }, targetStickers: ['D9', 'D5'] } },
   ],
 };
 
@@ -215,7 +187,7 @@ export const yellow = sequence('', [
 const yellowBarEnd = yellow[0].demo.setup;
 const sideYellowExample = {
   title: { zh: '示例1', en: 'Example 1' },
-  note: { zh: '先把白中心放到底面，再把侧面的黄条送上去并恢复白底。', en: 'Put the white center on the bottom, then lift the yellow bar from the side and restore white.' },
+  note: { zh: '先把白中心放到底面，再找两块黄中心拼成一条，把拼好的黄条放到顶面。', en: 'Put the white center on the bottom. Find two yellow center pieces, join them into a bar, and bring the bar to the top.' },
 };
 const diagonalYellowExample = {
   title: { zh: '示例2', en: 'Example 2' },
@@ -233,7 +205,7 @@ const moveYellowBarAside = {
 export const firstYellowBar: Demo = {
   title: { zh: '拼第一条黄条', en: 'Make the first yellow bar' },
   intro: { zh: '先把拼好的白中心放到底面。', en: 'Start by putting the finished white center on the bottom.' },
-  setup: yellowBarEnd + ' ' + inverse("Rw U2 Rw' U") + ' x',
+  setup: yellowBarEnd + ' ' + inverse("Uw Rw U2 Rw' U") + ' x',
   focus: { centers: ['w'] },
   sceneRot: { ...HOME_SCENE_ROT, x: Math.PI / 18 },
   phases: [
@@ -243,10 +215,12 @@ export const firstYellowBar: Demo = {
         { message: { zh: '先把白中心翻到底面', en: 'First, rotate the white center to the bottom' },
           targetStickers: ['D5', 'D6', 'D9', 'D10'] },
       ] },
-    { ...sideYellowExample, moves: 'Rw', focus: { centers: ['w'], at: ['F6', 'F10'] }, revealFocus: true,
+    { ...sideYellowExample, moves: 'Uw', focus: { centers: ['w'], at: ['F10', 'R6'] }, revealFocus: true,
+      callout: { message: { zh: '把两块黄中心在前面拼成一条', en: 'Join the two yellow center pieces into a bar on the front' }, targetStickers: ['U6', 'U10'] } },
+    { ...sideYellowExample, moves: 'Rw',
       callout: { message: { zh: '把侧面的黄条送到顶面', en: 'Lift the side bar to the top' }, targetStickers: ['U6', 'U10'] } },
     { ...sideYellowExample, moves: 'U2', callout: moveYellowBarAside },
-    { ...sideYellowExample, moves: "Rw' U" },
+    { ...sideYellowExample, moves: "Rw'" },
     { ...diagonalYellowExample, setup: yellowBarEnd + ' ' + inverse("Rw U Rw'"),
       stageTitle: { label: diagonalYellowExample.title, summary: diagonalYellowExample.note },
       focus: { centers: ['w'], at: ['U6', 'U9'] }, moves: 'Rw',
@@ -260,6 +234,60 @@ export const firstYellowBar: Demo = {
       callout: { message: { zh: '这块送上去后，会正好并排', en: 'This piece will line up once it moves to the top' }, targetStickers: ['U6'] } },
     { ...splitYellowExample, moves: 'U', callout: moveYellowBarAside },
     { ...splitYellowExample, moves: "Rw' U" },
+  ],
+};
+
+const directSecondYellowBar = {
+  title: sideYellowExample.title,
+  note: { zh: '先调整右面的黄块，再转上面两层，在前面合条。', en: 'Adjust the yellow piece on the right, then turn both top layers to join the pieces on the front.' },
+};
+const fillSecondYellowBar = {
+  title: diagonalYellowExample.title,
+  note: { zh: '顶面有三块黄中心。先摆好侧面的黄块，再把它和顶面落单的一块拼成条。', en: 'Three yellow pieces are on top. Position the side piece, then pair it with the lone piece on top.' },
+};
+const oppositeSecondYellowBar = {
+  title: splitYellowExample.title,
+  note: { zh: '两块黄中心分在相对的侧面。转上面两层半圈，把它们带到同一面。', en: 'The yellow pieces are on opposite side faces. Turn both top layers halfway to bring them onto the same face.' },
+};
+const fillSecondYellowBarTurns = ['Rw', "U'", "Rw'"] as const;
+export const secondYellowBar: Demo = {
+  ...yellow[0].demo,
+  setup: yellow[0].demo.setup + ' R',
+  sceneRot: HOME_SCENE_ROT,
+  phases: [
+    { ...directSecondYellowBar, moves: "R'",
+      stageTitle: { label: directSecondYellowBar.title,
+        summary: { zh: '前面学过的拼条方法可以继续使用。', en: 'Use the same bar-building method you learned earlier.' } },
+      callout: { message: { zh: '转右面调整黄块位置', en: 'Turn the right face to reposition the yellow piece' }, targetStickers: ['U9'] } },
+    { ...directSecondYellowBar, moves: yellow[0].demo.phases[0].moves,
+      callout: { message: { zh: '转上面两层合条', en: 'Turn both top layers to complete the bar' }, targetStickers: ['U9', 'U5'] } },
+    { ...fillSecondYellowBar, moves: 'F',
+      setup: inverse(algOf(fillSecondYellowBarTurns)) + " F'",
+      stageTitle: { label: fillSecondYellowBar.title, summary: {
+        zh: '顶面有三块黄中心。把顶面的一颗中心块与侧面中心块组合，拼成两条或直接拼好黄中心。',
+        en: 'Three yellow center pieces are on top. Pair one of them with the side piece to make two bars or complete the yellow center directly.',
+      } },
+      callout: { message: { zh: '先转前面，把黄块摆到右列', en: 'Turn the front face to move the yellow piece to the right column' }, targetStickers: ['U5'] } },
+    { ...fillSecondYellowBar, moves: fillSecondYellowBarTurns[0],
+      callout: { message: { zh: '把前面的黄块送上去，和落单的黄块合条', en: 'Lift the front piece to join the lone yellow piece on top' }, targetStickers: ['U5', 'U9'] } },
+    { ...fillSecondYellowBar, moves: fillSecondYellowBarTurns[1],
+      callout: { message: { zh: '把新黄条转到左列，腾出右列', en: 'Move the new bar to the left column to clear the right column' }, targetStickers: ['U5', 'U9'] } },
+    { ...fillSecondYellowBar, moves: fillSecondYellowBarTurns[2],
+      callout: { message: { zh: '转回宽层，合成黄中心并恢复白底', en: 'Undo the wide turn to complete yellow and restore white' }, targetStickers: ['U5', 'U9'] } },
+    { ...oppositeSecondYellowBar, moves: 'Uw2',
+      setup: yellow[1].demo.setup + ' Uw2',
+      stageTitle: { label: oppositeSecondYellowBar.title, summary: {
+        zh: '两块黄中心分在相对的侧面，组合方法类似，只是观察难度有所增加。',
+        en: 'The two yellow center pieces are on opposite side faces. Pair them the same way. The two pieces are harder to see at once.',
+      } },
+      inspection: {
+        from: { ...HOME_SCENE_ROT, y: -3 * Math.PI / 4 },
+        note: { zh: '先转体观察背面的黄中心块。', en: 'Rotate the cube to spot the yellow piece at the back.' },
+      },
+      beforeTurnCallouts: [
+        { message: { zh: '另一块黄中心在背面', en: 'The other yellow piece is on the back' }, targetPieceSlots: ['B6'] },
+        { message: { zh: '转上面两层半圈，就能在前面合条', en: 'Turn both top layers halfway to join the pieces at the front' }, targetPieceSlots: ['F10'] },
+      ] },
   ],
 };
 
@@ -304,7 +332,8 @@ const crossRounds = [
       stageTitle: { label: { zh: '第一条棱', en: 'First edge' }, colors: ['U', 'B'],
         summary: { zh: '学会把白黄中心旁边的棱移开', en: 'Learn to move wings away from the white and yellow centers' } },
       beforeTurnCallouts: [
-        { message: { zh: '这颗翼棱在白中心所在的面', en: 'This wing is on the same face as the white center' }, targetStickers: ['L14', 'D4'] },
+        { message: { zh: '这颗翼棱在白中心所在的面', en: 'This wing is on the same face as the white center' },
+          targetStickers: ['L14', 'D4'], position: { x: 0.3518809819213045, y: 0.1688524858442706 } },
         { message: { zh: '这颗翼棱不在白、黄中心所在的面', en: 'This wing is on neither the white nor the yellow center face' }, targetStickers: ['L13', 'D8'] },
         { message: { zh: '把这颗翼棱转离白、黄中心面', en: 'Move this wing clear of the white and yellow faces' }, targetStickers: ['L14', 'D4'] },
       ],

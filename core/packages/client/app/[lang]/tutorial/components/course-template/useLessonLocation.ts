@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
-import type { CourseChapter, CoursePosition } from '../components/InteractiveTutorial';
+import type { CourseChapter, CoursePosition } from '../InteractiveTutorial';
 
 const lessonStep = (chapterIndex: number) => `lesson-${chapterIndex + 1}`;
 

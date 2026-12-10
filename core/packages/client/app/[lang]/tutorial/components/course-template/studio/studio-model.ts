@@ -1,0 +1,150 @@
+import { algOf, type Demo, type Phase, type PieceFocus, type StickerPaint, type Text } from '../lesson';
+
+export type StudioCourse = '4x4-beginner' | 'template';
+export type CubeSnapshot = Pick<Demo, 'setup' | 'focus' | 'stickerPaint'>;
+export type Scene = Phase & { id: string; name?: Text };
+export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards';
+export type OverviewCard = CubeSnapshot & { id: string; chapterId: string; sectionId?: string; title: Text; note: Text };
+export type StudioSection = {
+  id: string;
+  kind: SectionKind;
+  demo: Omit<Demo, 'phases'>;
+  navTitle?: Text;
+  scenes: Scene[];
+  after: CubeSnapshot;
+  cards: OverviewCard[];
+  captionMode: 'steps' | 'narration';
+  showPhaseMarkers: boolean;
+};
+export type StudioChapter = { id: string; title: Text; sections: StudioSection[] };
+export type StudioDocument = { version: 1; title: Text; chapters: StudioChapter[] };
+export type StudioSelection = { chapterId?: string; sectionId?: string; sceneId?: string };
+
+export const bilingual = (zh: string, en: string): Text => ({ zh, en });
+export const allPieces: PieceFocus = { centers: 'all', wings: 'all', corners: 'all' };
+export const makeScene = (): Scene => ({
+  id: crypto.randomUUID(), title: bilingual('新镜头', 'New scene'), note: bilingual('', ''), moves: '',
+});
+export const blankDocument = (): StudioDocument => ({
+  version: 1, title: bilingual('未命名教程', 'Untitled tutorial'), chapters: [],
+});
+export const newSection = (): StudioSection => ({
+  id: crypto.randomUUID(),
+  kind: 'animation',
+  demo: { title: bilingual('新小节', 'New section'), intro: bilingual('', ''), setup: '', focus: allPieces },
+  scenes: [makeScene()],
+  after: { setup: '', focus: allPieces },
+  cards: [],
+  captionMode: 'narration',
+  showPhaseMarkers: false,
+});
+
+export function sectionFromDemo(id: string, demo: Demo, extras: Partial<Omit<StudioSection, 'id' | 'demo' | 'scenes'>> = {}): StudioSection {
+  const { phases, ...base } = demo;
+  return {
+    id, kind: 'animation', demo: base, scenes: phases.map((phase, index) => ({ ...phase, id: id + '-scene-' + (index + 1) })),
+    after: { setup: '', focus: allPieces }, cards: [], captionMode: 'narration', showPhaseMarkers: false, ...extras,
+  };
+}
+
+export const appendSetup = (setup: string, moves: readonly string[]) => [setup, ...moves].filter(Boolean).join(' ');
+
+export function sceneCheckpoint(section: StudioSection, index: number) {
+  let setup = section.demo.setup, focus = section.demo.focus, rotation = section.demo.sceneRot;
+  let stickerPaint = section.demo.stickerPaint;
+  for (const [i, scene] of section.scenes.entries()) {
+    stickerPaint = scene.stickerPaint ?? (scene.setup === undefined ? stickerPaint : undefined);
+    setup = scene.setup ?? setup;
+    focus = scene.focus ?? focus;
+    rotation = scene.sceneRotBeforeTurn ?? rotation;
+    if (i === index) return { setup, focus, rotation, stickerPaint };
+    setup = appendSetup(setup, [algOf(scene.moves)]);
+    rotation = scene.sceneRotAfterTurn ?? rotation;
+  }
+  return { setup, focus, rotation, stickerPaint };
+}
+
+export function withStartingState(section: StudioSection, sceneId: string | undefined, setup: string, stickerPaint: StickerPaint | undefined, focus: PieceFocus) {
+  const index = sceneId ? section.scenes.findIndex(scene => scene.id === sceneId) : -1;
+  if (index < 0) return { ...section, demo: { ...section.demo, setup, focus, stickerPaint } };
+  const previous = sceneCheckpoint(section, index);
+  const first = index === 0 && section.scenes[0].setup === undefined;
+  const scenes = section.scenes.map(scene => scene.id === sceneId ? {
+    ...scene,
+    setup: first || setup === previous.setup ? scene.setup : setup,
+    focus: focus === previous.focus ? scene.focus : focus,
+    stickerPaint,
+  } : scene);
+  return { ...section, demo: first ? { ...section.demo, setup } : section.demo, scenes };
+}
+
+export function previewDemo(section: StudioSection, sceneIndex: number): Demo {
+  const start = sceneCheckpoint(section, sceneIndex);
+  const phases = section.scenes.slice(sceneIndex).map((scene, index) => index === 0 ? { ...scene, setup: undefined } : scene);
+  return { ...section.demo, setup: start.setup, focus: start.focus, stickerPaint: start.stickerPaint, sceneRot: start.rotation, phases };
+}
+
+export function moveItem<T extends { id: string }>(items: T[], id: string, to: number): T[] {
+  const from = items.findIndex(item => item.id === id);
+  if (from < 0 || to < 0 || to >= items.length || from === to) return items;
+  const next = items.slice();
+  next.splice(to, 0, next.splice(from, 1)[0]);
+  return next;
+}
+
+const moveToken = /^(?:[URFDLBurfdlbMESxyz]|[234][URFDLB]|[234]?[URFDLB]w)(?:2?'?)$/;
+export function normalizeMoves(value: string): string | undefined {
+  const normalized = value.trim().replace(/[’′]/g, "'").replace(/\s+/g, ' ');
+  return !normalized || normalized.split(' ').every(move => moveToken.test(move)) ? normalized : undefined;
+}
+
+type Obj = Record<string, unknown>;
+const object = (value: unknown): value is Obj => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const string = (value: unknown): value is string => typeof value === 'string';
+const text = (value: unknown) => object(value) && string(value.zh) && string(value.en);
+const list = (value: unknown, check: (item: unknown) => boolean) => Array.isArray(value) && value.every(check);
+const optional = (value: unknown, check: (item: unknown) => boolean) => value === undefined || check(value);
+const alg = (value: unknown) => string(value) && normalizeMoves(value) !== undefined;
+const faces = (value: unknown) => string(value) && /^[URFDLB](?:[0-9]|1[0-5])$/.test(value);
+const colors = (value: unknown) => string(value) && /^[wygrbo]{1,3}$/.test(value);
+const rotation = (value: unknown) => object(value) && [value.x, value.y, value.z].every(n => typeof n === 'number' && Number.isFinite(n));
+const focus = (value: unknown) => object(value)
+  && ['centers', 'wings', 'corners'].every(key => optional(value[key], field => field === 'all' || list(field, colors)))
+  && optional(value.at, field => list(field, faces)) && optional(value.pairedWingsFrom, alg);
+const unit = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 1;
+const cue = (value: unknown) => object(value) && text(value.message)
+  && optional(value.position, point => object(point) && unit(point.x) && unit(point.y)
+    && optional(point.tail, tail => tail === 'top' || tail === 'bottom' || tail === 'left' || tail === 'right'))
+  && (value.targetStickers !== undefined ? list(value.targetStickers, faces) : list(value.targetPieceSlots, faces));
+const stickerPaint = (value: unknown) => object(value) && Object.entries(value).every(([id, color]) =>
+  faces(id) && string(color) && /^(?:[URFDLB]|gray)$/.test(color));
+const snap = (value: unknown) => object(value) && alg(value.setup) && focus(value.focus) && optional(value.stickerPaint, stickerPaint);
+const scene = (value: unknown) => object(value) && string(value.id) && text(value.title) && text(value.note)
+  && (alg(value.moves) || list(value.moves, alg)) && optional(value.setup, alg)
+  && optional(value.stickerPaint, stickerPaint) && optional(value.name, text) && optional(value.focus, focus)
+  && optional(value.sceneRotBeforeTurn, rotation) && optional(value.sceneRotAfterTurn, rotation)
+  && optional(value.callout, item => object(item) && item.targetStickers !== undefined && cue(item))
+  && optional(value.beforeTurnCallouts, item => list(item, cue))
+  && optional(value.inspection, item => object(item) && rotation(item.from) && text(item.note))
+  && optional(value.stageTitle, item => object(item) && text(item.label) && optional(item.summary, text)
+    && optional(item.colors, pair => Array.isArray(pair) && pair.length === 2 && pair.every(face => string(face) && /^[URFDLB]$/.test(face)))
+    && optional(item.revealCenters, keys => list(keys, colors)))
+  && optional(value.centerPreview, item => object(item) && colors(item.from) && colors(item.to) && object(item.result)
+    && item.result.targetStickers !== undefined && cue(item.result));
+const section = (value: unknown) => object(value) && string(value.id)
+  && ['animation', 'observation', 'comparison', 'cards'].includes(String(value.kind))
+  && ['steps', 'narration'].includes(String(value.captionMode)) && typeof value.showPhaseMarkers === 'boolean'
+  && object(value.demo) && snap(value.demo) && text(value.demo.title) && text(value.demo.intro)
+  && optional(value.navTitle, text)
+  && optional(value.demo.result, text) && optional(value.demo.sceneRot, rotation) && optional(value.demo.setupCutFadeFocus, focus)
+  && snap(value.after) && unique(value.scenes, scene)
+  && unique(value.cards, card => object(card) && string(card.id) && string(card.chapterId) && optional(card.sectionId, string)
+    && text(card.title) && text(card.note) && snap(card));
+function unique(values: unknown, validate: (item: unknown) => boolean) {
+  return list(values, validate) && Array.isArray(values) && new Set(values.map(item => item.id)).size === values.length;
+}
+
+export function readStudioDocument(value: unknown): StudioDocument | null {
+  return object(value) && value.version === 1 && text(value.title) && unique(value.chapters, chapter => object(chapter)
+    && string(chapter.id) && text(chapter.title) && unique(chapter.sections, section)) ? value as StudioDocument : null;
+}

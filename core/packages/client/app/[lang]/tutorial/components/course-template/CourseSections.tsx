@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ArrowRight } from '@app-foundation/icons/lucide';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import { fadeStickerGrayAmount } from '@/components/AlgPlayer/cubelet-case-transition';
@@ -9,12 +9,38 @@ import { dimStickerColors } from '@/components/AlgPlayer/sticker-hint-fade';
 import { VisualCube } from '@/components/VisualCube';
 import { T, tr } from '@/i18n/tr';
 import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_COLOR_NAMES, CUBE_FILL } from '@/lib/cube-colors';
-import { CUBE_FRAMING_EDGE, LessonPane } from '../components/InteractiveTutorial';
-import SharedCourseOverview from '../components/CourseOverview';
-import TutorialCubeCallout from '../components/TutorialCubeCallout';
-import useTeachingFollow from '../components/useTeachingFollow';
-import { algOf, ORIENTATION, SCHEME, type Demo, type Phase, type PieceFocus, type Text } from './lesson-data';
-import { focusedStickers, lessonStickerColors, lessonStickering } from './piece-focus';
+import { CUBE_FRAMING_EDGE, LessonPane } from '../InteractiveTutorial';
+import SharedCourseOverview from '../CourseOverview';
+import TutorialCubeCallout from '../TutorialCubeCallout';
+import useTeachingFollow from '../useTeachingFollow';
+import { algOf, type Demo, type Phase, type PieceFocus, type StickerPaint, type Text } from './lesson';
+import { createPieceFocus, paintOverrides } from './piece-focus';
+import './course-template.css';
+
+const cubePuzzles = { 2: '2x2', 3: '3x3', 4: '4x4', 5: '5x5', 6: '6x6', 7: '7x7' } as const;
+type CourseCubeOrder = keyof typeof cubePuzzles;
+type CourseCube = ReturnType<typeof createPieceFocus> & {
+  order: CourseCubeOrder;
+  scheme: string;
+  orientation: string;
+};
+const CourseCubeContext = createContext<CourseCube | null>(null);
+
+export function CourseCubeProvider({ order, scheme, orientation, children }: {
+  order: CourseCubeOrder;
+  scheme: string;
+  orientation: string;
+  children: ReactNode;
+}) {
+  const config = useMemo(() => ({ order, scheme, orientation, ...createPieceFocus(order, scheme) }), [order, scheme, orientation]);
+  return <CourseCubeContext.Provider value={config}>{children}</CourseCubeContext.Provider>;
+}
+
+function useCourseCube() {
+  const config = useContext(CourseCubeContext);
+  if (!config) throw new Error('CourseCubeProvider is required for cube demonstrations');
+  return config;
+}
 
 const narrationFadeMs = 420;
 const moveDurationMs = 720;
@@ -55,7 +81,9 @@ function PlaybackStageTitle({ label, colors, player }: NonNullable<Phase['stageT
 }) {
   const visible = useSettledOverlay(player, true);
   if (!visible) return null;
-  if (!colors) return <div className="four-reduction-stage-title" role="status"><T {...label} /></div>;
+  if (!colors) return <div className="four-reduction-stage-title" role="status">
+    <T {...label} />
+  </div>;
 
   return <div className="four-reduction-stage-title" role="status"
     style={{ '--stage-title-color': CUBE_FILL[colors[1]] } as CSSProperties}>
@@ -66,16 +94,17 @@ function PlaybackStageTitle({ label, colors, player }: NonNullable<Phase['stageT
   </div>;
 }
 
-function Diagram({ alt, size, setup, focus }: { alt: Text; size: number; setup: string; focus: PieceFocus }) {
-  const stickerColors = useMemo(() => lessonStickerColors(setup, focus), [setup, focus]);
-  return <VisualCube puzzleSize={4} view="iso" scheme={SCHEME} size={size} setup={setup}
+function Diagram({ alt, size, setup, focus, stickerPaint }: { alt: Text; size: number; setup: string; focus: PieceFocus; stickerPaint?: StickerPaint }) {
+  const { order, scheme, lessonStickerColors } = useCourseCube();
+  const stickerColors = useMemo(() => lessonStickerColors(setup, focus, stickerPaint), [lessonStickerColors, setup, focus, stickerPaint]);
+  return <VisualCube puzzleSize={order} view="iso" scheme={scheme} size={size} setup={setup}
     stickerColors={stickerColors} local alt={tr(alt)} />;
 }
 
-export function Observation({ title, note, setup, focus }: { title: Text; note: Text; setup: string; focus: PieceFocus }) {
+export function Observation({ title, note, setup, focus, stickerPaint }: { title: Text; note: Text; setup: string; focus: PieceFocus; stickerPaint?: StickerPaint }) {
   return <section className="course-stage four-reduction-observation-stage" data-course-stage data-tutorial-layout="A">
     <figure className="four-reduction-observation">
-      <Diagram alt={title} size={440} setup={setup} focus={focus} />
+      <Diagram alt={title} size={440} setup={setup} focus={focus} stickerPaint={stickerPaint} />
       <figcaption className="course-copy">
         <h2><T {...title} /></h2>
         <p><T {...note} /></p>
@@ -112,19 +141,20 @@ export function chapterOverview({ title, note, before, after }: {
 type PlaybackCalloutProps = {
   player: RefObject<AlgPlayerHandle | null>;
   paneRef: RefObject<HTMLDivElement | null>;
-  fallbackContainer: HTMLDivElement | null;
 };
 type Callout = NonNullable<Phase['callout']>;
 
-function PlaybackCallout({ callout, exiting, player, paneRef, fallbackContainer }: PlaybackCalloutProps & {
+function PlaybackCallout({ callout, exiting, player, paneRef }: PlaybackCalloutProps & {
   callout: Callout;
   exiting: boolean;
 }) {
   const visible = useSettledOverlay(player, callout.afterTurn === true);
-  return visible ? <TutorialCubeCallout paneRef={paneRef} player={player} followRotation={false} preferBelowForLowerTarget fallbackContainer={fallbackContainer}
-    targetStickers={callout.targetStickers} className="four-reduction-playback-callout"
+  return visible ? <TutorialCubeCallout paneRef={paneRef} player={player} followRotation={false} preferBelowForLowerTarget keepInsideCanvas
+    targetStickers={callout.targetStickers} fixedPosition={callout.position} className="four-reduction-playback-callout"
     style={{ '--playback-callout-fade': `${calloutFadeMs}ms` } as CSSProperties}
-    data-exiting={exiting || undefined} aria-hidden={exiting || undefined} role="status"><T {...callout.message} /></TutorialCubeCallout> : null;
+    data-exiting={exiting || undefined} aria-hidden={exiting || undefined} role="status">
+    <T {...callout.message} />
+  </TutorialCubeCallout> : null;
 }
 
 function PlaybackCallouts({ callout, calloutKey, ...props }: PlaybackCalloutProps & {
@@ -154,6 +184,7 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
   captionMode?: 'steps' | 'narration';
   showPhaseMarkers?: boolean;
 }) {
+  const { order, orientation, lessonStickering, focusedStickers } = useCourseCube();
   const [position, setPosition] = useState(0);
   const [inspectionStep, setInspectionStep] = useState<number | null>(null);
   const [showStageTitle, setShowStageTitle] = useState(false);
@@ -161,7 +192,6 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
   const [centerSwap, setCenterSwap] = useState<{ step: number; progress: number } | null>(null);
   const [calloutIndex, setCalloutIndex] = useState(0);
   const [ready, setReady] = useState(false);
-  const [calloutFallback, setCalloutFallback] = useState<HTMLDivElement | null>(null);
   const player = useRef<AlgPlayerHandle>(null);
   const cubeColumn = useRef<HTMLDivElement>(null);
   const previousView = useRef<{ step: number; rotation: Demo['sceneRot'] } | null>(null);
@@ -170,8 +200,10 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
     const setupCuts: PreviewSetupCut[] = [];
     const masks: { step: number; stickering: ReturnType<ReturnType<typeof lessonStickering>> }[] = [];
     let setup = demo.setup;
+    let paint = demo.stickerPaint;
     let step = 0;
     const phases = demo.phases.map(({ moves: notation, ...phase }) => {
+      paint = phase.stickerPaint ?? (phase.setup === undefined ? paint : undefined);
       if (phase.setup !== undefined) {
         setupCuts.push({ beforeMove: step - setupCuts.length, setup: phase.setup });
         setup = phase.setup;
@@ -191,10 +223,10 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
         step++;
       }
       const beforeTurnCallouts = phase.beforeTurnCallouts?.map(cue => 'targetPieceSlots' in cue
-        ? { message: cue.message, targetStickers: [...focusedStickers(setup, { at: cue.targetPieceSlots })] }
+        ? { ...cue, targetStickers: [...focusedStickers(setup, { at: cue.targetPieceSlots })] }
         : cue);
       setup += ' ' + algOf(notation);
-      return { ...phase, beforeTurnCallouts, grouped, groups, start, end: step };
+      return { ...phase, paint, beforeTurnCallouts, grouped, groups, start, end: step };
     });
     const markers = phases.slice(1)
       .filter(phase => showPhaseMarkers || captionMode !== 'narration' || phase.stageTitle || phase.setup !== undefined)
@@ -209,14 +241,18 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
       fadeInStickeringSteps: phases.filter(phase => phase.focus && phase.revealFocus).map(phase => phase.start),
       stickeringAtStep: (position: number) => masks.findLast(mask => mask.step <= position)?.stickering ?? defaultStickering,
     };
-  }, [demo, captionMode, showPhaseMarkers]);
+  }, [demo, captionMode, showPhaseMarkers, lessonStickering, focusedStickers]);
   const hasCuts = setupCuts.length > 0;
   const setupCutFadeStickers = useMemo(() => demo.setupCutFadeFocus
-    ? focusedStickers(demo.setup, demo.setupCutFadeFocus) : undefined, [demo.setup, demo.setupCutFadeFocus]);
+    ? focusedStickers(demo.setup, demo.setupCutFadeFocus) : undefined, [demo.setup, demo.setupCutFadeFocus, focusedStickers]);
   const { paneProps, playbackProps, resume } = useTeachingFollow(position, demo.title.en);
   const active = phases.findLast(phase => phase.start <= position) ?? phases[0];
-  const shotRotation = phases.findLast(phase => phase.end <= position && phase.sceneRotAfterTurn)?.sceneRotAfterTurn ?? demo.sceneRot;
-  const openingRotation = phases[0].inspection?.from ?? demo.sceneRot;
+  const cameraPhase = phases.findLast(phase => (phase.end <= position && phase.sceneRotAfterTurn)
+    || (phase.start <= position && phase.sceneRotBeforeTurn));
+  const shotRotation = cameraPhase
+    ? (cameraPhase.end <= position ? cameraPhase.sceneRotAfterTurn : undefined) ?? cameraPhase.sceneRotBeforeTurn ?? demo.sceneRot
+    : demo.sceneRot;
+  const openingRotation = phases[0].inspection?.from ?? phases[0].sceneRotBeforeTurn ?? demo.sceneRot;
   const isInspecting = inspectionStep === position && active.inspection !== undefined;
   const inspection = isInspecting || position === 0 ? active.inspection : undefined;
   const titleAtBoundary = position === active.start ? active.stageTitle : undefined;
@@ -226,7 +262,7 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
     if (!colors && !centers) return undefined;
     const wings = colors?.map(face => CUBE_COLOR_LETTER_FOR_FACE[face].toLowerCase()).join('');
     return [...focusedStickers('', { centers, wings: wings ? [wings] : undefined })];
-  }, [titleAtBoundary]);
+  }, [titleAtBoundary, focusedStickers]);
   const stageTitle = (inspectionStep === position ? showStageTitle : stageReveal?.step !== position)
     ? titleAtBoundary : undefined;
   const stageGray = stageReveal?.step === position ? stageReveal.gray : 1;
@@ -234,17 +270,19 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
   const centerPreviewStickers = useMemo(() => centerPreview ? {
     from: [...focusedStickers('', { centers: [centerPreview.from] })],
     to: [...focusedStickers('', { centers: [centerPreview.to] })],
-  } : undefined, [centerPreview]);
+  } : undefined, [centerPreview, focusedStickers]);
   const swapProgress = centerSwap?.step === position ? centerSwap.progress : 0;
   const stickerColorOverrides = useMemo(() => {
+    const paint = paintOverrides(active.paint);
     if (centerPreviewStickers) {
       return {
-        ...dimStickerColors(centerPreviewStickers.from, ORIENTATION, Math.max(stageGray, Math.min(1, swapProgress * 2))),
-        ...dimStickerColors(centerPreviewStickers.to, ORIENTATION, Math.min(1, (1 - swapProgress) * 2)),
+        ...paint,
+        ...dimStickerColors(centerPreviewStickers.from, orientation, Math.max(stageGray, Math.min(1, swapProgress * 2)), paint),
+        ...dimStickerColors(centerPreviewStickers.to, orientation, Math.min(1, (1 - swapProgress) * 2), paint),
       };
     }
-    return stageStickers && stageGray > 0 ? dimStickerColors(stageStickers, ORIENTATION, stageGray) : undefined;
-  }, [centerPreviewStickers, stageStickers, stageGray, swapProgress]);
+    return stageStickers && stageGray > 0 ? { ...paint, ...dimStickerColors(stageStickers, orientation, stageGray, paint) } : paint;
+  }, [centerPreviewStickers, stageStickers, stageGray, swapProgress, orientation, active.paint]);
   const defaultStageCallouts = useMemo(() => titleAtBoundary?.colors && stageStickers
     ? [{ message: active.title, targetStickers: stageStickers }] : undefined, [active.title, stageStickers, titleAtBoundary]);
   const beforeTurnCallouts = position === active.start ? active.beforeTurnCallouts ?? defaultStageCallouts : undefined;
@@ -327,8 +365,11 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
     const approachView = inspectionView && !reducedMotion && previous?.rotation !== inspectionView
       ? previous?.rotation : undefined;
     const approachMs = approachView ? (hasCallout ? 520 : 360) : 0;
-    const holdMs = isInspecting ? approachMs + (hasCallout ? 800 : 430) : 0;
     const turnMs = reducedMotion ? 1 : hasCallout ? 1000 : isInspecting ? 660 : moveDurationMs;
+    const observationMs = beforeTurnCallouts?.length
+      ? (titleAtBoundary ? stageTitleMs : 0) + calloutReadingMs - (beforeTurnCallouts.length === 1 ? turnMs : 0)
+      : approachMs + (hasCallout ? 800 : 430);
+    const holdMs = isInspecting ? observationMs : 0;
     const interpolate = (start: typeof from, end: typeof to, fraction: number) => {
       const eased = fraction * fraction * (3 - 2 * fraction);
       return {
@@ -349,7 +390,7 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
     };
     tick(started);
     return () => cancelAnimationFrame(frame);
-  }, [ready, position, inspection, isInspecting, shotRotation, hasCallout]);
+  }, [ready, position, inspection, isInspecting, shotRotation, hasCallout, beforeTurnCallouts, titleAtBoundary]);
   const narrated = captionMode === 'narration';
   const groupedNarration = narrated && titledStages.length > 0;
   const activeStage = titledStages.findLast(stage => stage.start <= position);
@@ -384,7 +425,8 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
 
   return <LessonPane layout="B" cubeColumnRef={cubeColumn} captionProps={{ ...paneProps, className: 'four-reduction-caption' }} cube={
     <div className="course-cube" data-course-cube data-ready={ready} data-drag-enabled={ready} {...playbackProps}>
-      <AlgPlayer ref={player} puzzle="4x4" set="" orientation={ORIENTATION} sceneRot={openingRotation} fillPane autoPlay
+      <AlgPlayer ref={player} puzzle={cubePuzzles[order]}
+        set="" orientation={orientation} sceneRot={openingRotation} fillPane autoPlay
         setup={demo.setup} startSolved={!demo.setup} alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')}
         maxFramingEdge={CUBE_FRAMING_EDGE} stepMarkers={markers} moveDurationMs={moveDurationMs} stickeringAtStep={stickeringAtStep}
         setupCuts={hasCuts ? setupCuts : undefined} setupCutFadeMs={narrated ? narrationFadeMs : undefined}
@@ -400,14 +442,13 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
           {stageTitle && <PlaybackStageTitle key={active.start} {...stageTitle} player={player} />}
           <PlaybackCallouts callout={callout}
             calloutKey={`${active.start}:${callout === beforeTurnCallout ? calloutIndex : 'phase'}`}
-            paneRef={cubeColumn} player={player} fallbackContainer={calloutFallback} />
+            paneRef={cubeColumn} player={player} />
         </>}
         onStepChange={onStepChange} onReady={() => setReady(true)} />
     </div>
   }>
     <div className="course-copy four-reduction-phases">
       {!groupedNarration && <h2><T {...(narrated ? active.title : demo.title)} /></h2>}
-      <div className="four-reduction-callout-fallback" ref={setCalloutFallback} />
       {groupedNarration ? <ol className="four-reduction-steps four-reduction-narration-stages" role="list">
         {titledStages.map(stage => {
           const current = activeStage?.start === stage.start;
@@ -427,16 +468,16 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
         })}
       </ol> : narrated ? <>
         {active.showAlg && moveGroups(active)}
-        <p aria-live="polite" aria-atomic="true" data-course-narration><T {...narration} /></p>
+        <p aria-live="polite" aria-atomic="true" data-course-narration>
+          <T {...narration} />
+        </p>
       </> : <>
         <p><T {...demo.intro} /></p>
         <ol className="four-reduction-steps" role="list">
         {phases.map(({ title, note, grouped, groups, start }) => <li key={start}
           aria-current={active.start === start ? 'step' : undefined}>
           {phases.length > 1 && !hasCuts && <button type="button" className="four-reduction-button four-reduction-phase-jump"
-            onClick={() => playMove(start)} disabled={!ready}>
-            <T {...title} />
-          </button>}
+              onClick={() => playMove(start)} disabled={!ready}><T {...title} /></button>}
           {moveGroups({ grouped, groups, start })}
           <p><T {...note} /></p>
         </li>)}

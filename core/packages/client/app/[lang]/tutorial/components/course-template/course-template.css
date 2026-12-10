@@ -86,8 +86,6 @@
 }
 .course-caption.four-reduction-caption { justify-content: flex-start; }
 .four-reduction-phases { margin-block: auto; }
-.four-reduction-callout-fallback:not(:empty) { display: grid; justify-items: start; margin-block-end: 6px; }
-.four-reduction-callout-fallback .chat-bubble { grid-area: 1 / 1; margin: 0; }
 
 .four-reduction-playback-callout { transition: opacity var(--playback-callout-fade) ease; }
 .four-reduction-playback-callout[data-exiting] { opacity: 0; }

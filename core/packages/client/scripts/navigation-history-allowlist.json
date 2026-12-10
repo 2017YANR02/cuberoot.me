@@ -25,9 +25,9 @@
     "reason": "二阶 FL 章导航进入历史记录；同章案例切换使用 replace"
   },
   {
-    "path": "app/[lang]/tutorial/4x4-beginner/useLessonLocation.ts",
+    "path": "app/[lang]/tutorial/components/course-template/useLessonLocation.ts",
     "call": "setLocation({step,section}) history=chapterChanged ? 'push' : 'replace'",
-    "reason": "四阶入门及模板的大章导航进入历史记录；同章小节切换替换当前地址"
+    "reason": "公共教程模板的大章导航进入历史记录；同章小节切换替换当前地址"
   },
   {
     "path": "app/[lang]/tutorial/lbl/page.tsx",

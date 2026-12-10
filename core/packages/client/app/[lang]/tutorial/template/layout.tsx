@@ -1,7 +1,6 @@
-import { notFound } from 'next/navigation';
 import { pageMetadata } from '@/lib/page-meta';
 
-const templateMetadata = pageMetadata('tutorial/4x4-beginner/template');
+const templateMetadata = pageMetadata('tutorial/template');
 
 export const generateMetadata: typeof templateMetadata = async props => ({
   ...await templateMetadata(props),
@@ -9,6 +8,5 @@ export const generateMetadata: typeof templateMetadata = async props => ({
 });
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  if (process.env.NODE_ENV !== 'development') notFound();
   return children;
 }

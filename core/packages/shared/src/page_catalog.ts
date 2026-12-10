@@ -970,8 +970,8 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     description: { zh: '跟随动画学习四阶 Yau Method。先拼白黄中心和三条白十字棱，再补齐中心和配棱，最后按三阶复原并处理特殊情况。',
       en: 'Learn the 4×4 Yau method with step-by-step animations for opposite centers, the partial cross, edge pairing, and last-layer parity.' },
   },
-  'tutorial/4x4-beginner/template': {
-    title: { zh: '四阶教程排版模板', en: '4×4 Tutorial Layout Template' },
+  'tutorial/template': {
+    title: { zh: '教程排版模板', en: 'Tutorial Layout Template' },
   },
   'tutorial': {
     title: { zh: '魔方教程', en: 'Cubing Tutorials' },
