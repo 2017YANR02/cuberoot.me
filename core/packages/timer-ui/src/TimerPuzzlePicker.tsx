@@ -1,5 +1,5 @@
 import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
-import { variantLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
+import { methodStageLabel, variantLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
 import { CubingIcon } from '@cuberoot/event-icon';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
 import { Boxes, ChevronDown, ChevronRight, Star } from 'lucide-react';
@@ -480,10 +480,7 @@ interface MethodStageProps {
 export function methodStageMenu({ method, stage, methods, stagesOf, stagesDisabled, isZh }: MethodStageProps) {
   const labels = { zh: '方法与阶段', en: 'Method and stage' };
   const stages = stagesOf(method);
-  const methodName = variantLabel(method, isZh);
-  const stageName = stages.length ? stageMenuLabel(stage, isZh) : '';
-  const label = !stageName ? methodName : method === 'std' || methodName === stageName
-    ? stageName : [methodName, stageName].join(' ');
+  const label = methodStageLabel(method, stages.length ? stage : '', isZh);
   return {
     puzzleLabel: labels[isZh ? 'zh' : 'en'], triggerLabel: label,
     selectedEvent: JSON.stringify([method, stages.length ? stage : '']),

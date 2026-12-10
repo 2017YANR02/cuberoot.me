@@ -149,7 +149,7 @@ const TABLES: Record<string, SolverTbls> = {
   half_xcross: {
     move: HALF_MOVE_TABLES,
     prune: [...HALF_BASE_PRUNE.filter(table => table.n !== 'pt_cross_C4C6E0E2'), DEEP_SEVEN],
-    builtZh: '四档共享 8.70 MiB 角、棱投影。0.5XC 和 1.5XC 用单槽表，2.5XC 和 3.5XC 加用标准多槽剪枝。128 GiB Mac 在资源充足时选 Deep 档，表与投影共 74.31 GiB。',
+    builtZh: '四档共享 8.70 MiB 角、棱投影。半槽十字和半槽 XC 用单槽表，半槽 XXC 和半槽 XXXC 加用标准多槽剪枝。128 GiB Mac 在资源充足时选 Deep 档，表与投影共 74.31 GiB。',
     builtEn: 'All four stages share 8.70 MiB of corner and edge projections. The first two use the single-slot table. The last two also use standard multi-slot pruning. On a 128 GiB Mac with sufficient memory, the Deep tables and projections total 74.31 GiB.',
     plan: {
       profile: 'Base · 22.92 GiB', generated: true, replacesBase: true,

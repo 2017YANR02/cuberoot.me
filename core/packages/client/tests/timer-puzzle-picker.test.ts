@@ -4,6 +4,8 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMER_EVENT_PICKER_GROUPS } from '@cuberoot/shared/timer';
+import { timerRandomDifficultyCaseLabels } from '@cuberoot/shared/timer/random-difficulty';
+import { methodStageLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
 import { TIMER_OVERLAY_IDS, TimerPuzzlePicker } from '@cuberoot/timer-ui';
 import { MethodStagePicker } from '@cuberoot/timer-ui/puzzle-picker';
 
@@ -83,6 +85,26 @@ describe('shared timer puzzle picker', () => {
     act(() => trigger.click());
     act(() => host.querySelectorAll<HTMLButtonElement>('.pp-group-items > button')[2].click());
     expect(onSelect).toHaveBeenLastCalledWith('length', '');
+  });
+
+  it('unifies half-slot and cross stage labels across menu and summary callers', () => {
+    expect(['half_cross', 'half_xcross', 'half_xxcross', 'half_xxxcross'].map(s => stageMenuLabel(s, true))).toEqual(['十字', 'XC', 'XXC', 'XXXC']);
+    expect(['half_cross', 'half_xcross', 'half_xxcross', 'half_xxxcross'].map(s => stageMenuLabel(s, false))).toEqual(['Cross', 'XC', 'XXC', 'XXXC']);
+    expect(methodStageLabel('half_xcross', 'half_xxcross', true)).toBe('半槽 XXC');
+    expect(methodStageLabel('half_xcross', 'half_xxcross', false)).toBe('Half slot XXC');
+    expect(methodStageLabel('half_xcross', 'half_cross', true)).toBe('半槽 十字');
+    expect(methodStageLabel('half_xcross', 'half_cross', false)).toBe('Half slot Cross');
+    expect(methodStageLabel('std', 'cross', true)).toBe('十字');
+    expect(methodStageLabel('std', 'cross', false)).toBe('Cross');
+    expect(methodStageLabel('std', 'xc', true)).toBe('XC');
+    expect(methodStageLabel('eo', 'eoline', true)).toBe('EOLine');
+    expect(methodStageLabel('333', '333', true)).toBe('整体');
+    expect(timerRandomDifficultyCaseLabels({ variant: 'half_xcross', stage: 'half_xxcross' }, 12, 'zh')).toEqual({
+      label: '半槽 XXC', depth: '12 步',
+    });
+    expect(timerRandomDifficultyCaseLabels({ variant: 'std', stage: 'xcross' }, 6, 'en')).toEqual({
+      label: 'XC', depth: '6 moves',
+    });
   });
 
   it('opens both method levels on mouse hover without selecting or stealing focus', () => {

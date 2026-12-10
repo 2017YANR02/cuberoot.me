@@ -92,7 +92,7 @@ const F2L_STAGES: Metric[] = ['cross', 'xc', 'xxc', 'xxxc'];
 // engine:'variant' = VariantSolverWasm 小表浏览器现算(pair 已接;eo/pseudo/pseudo_pair
 // solver 就绪后从 'none' 改 'variant')。'none' = 仅 comp_steps 预计算,无 client 引擎。
 const VARIANT_SPEC: Record<VariantKey, { stages: Metric[]; engine: 'std' | 'f2leo' | 'variant' | 'stagefamily' | 'none' }> = {
-  half_xcross: { stages: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'], engine: 'std' },
+  half_xcross: { stages: ['half_cross', 'half_xcross', 'half_xxcross', 'half_xxxcross'], engine: 'std' },
   std: { stages: STD_STAGES, engine: 'std' },
   // UI 聚合方法:真题生成只含已有 WCA 步数数据的小花 / 第一层阶段。
   lbl: { stages: ['bdaisy', 'bfirst_face', 'bfirst_layer'], engine: 'none' },

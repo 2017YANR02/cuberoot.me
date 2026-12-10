@@ -16,7 +16,7 @@ import { histogram, type Histogram } from '@/lib/comp-cross';
 import { reduceDigits, type ColorLetter } from '@/lib/cross-color-subset';
 import type { StepMapState, StepMetric } from './useStepMap';
 import { compStepKey, type CompStepsState } from './useCompSteps';
-import { stageLabel } from '@/lib/scramble-variants';
+import { stageMenuLabel } from '@/lib/scramble-variants';
 import { persistItem } from '@/lib/safe-storage';
 import StackedBar, { type StackedSeg } from '@/components/StackedBar/StackedBar';
 import { Spinner } from '@/components/Spinner/Spinner';
@@ -30,7 +30,7 @@ export type Metric = 'cross' | StepMetric | 'bdaisy' | 'bfirst_face' | 'bfirst_l
 // comp_steps [30] 里各阶段的起始下标(每阶段 6 底色)。逐行徽标切片也用它。
 export const METRIC_OFFSET: Record<Metric, number> = {
   cross: 0, xc: 6, xxc: 12, xxxc: 18, xxxxc: 24,
-  xc0_5: 0, xc1_5: 6, xc2_5: 12, xc3_5: 18,
+  half_cross: 0, half_xcross: 6, half_xxcross: 12, half_xxxcross: 18,
   bdaisy: 0,
   bfirst_face: 0, bfirst_layer: 6,
   b122: 0, b123: 6, b222: 0, b223: 0,
@@ -157,7 +157,7 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
   const activeReady = !pre.ready ? false
     : metric === 'cross' ? ready
     : stepUncoveredCount === 0 ? true : step.ready;
-  const metricName = t(stageLabel(metric, true), stageLabel(metric, false));
+  const metricName = t(stageMenuLabel(metric, true), stageMenuLabel(metric, false));
   const progressLabel = !pre.ready
     ? t('加载预计算数据中…', 'Loading precomputed data…')
     : metric === 'cross'

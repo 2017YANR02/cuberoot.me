@@ -13,7 +13,7 @@ import {
   trainerDepthBounds,
 } from '@cuberoot/puzzle-solvers/cross-trainer/reach';
 import { normalizeTimerColorSubsetKey } from './color-subsets';
-import { dataVariantOfStage, uiStagesOf, uiVariantOf, uiVariantOptions, stageLabel, variantLabel } from './scramble-variants';
+import { dataVariantOfStage, methodStageLabel, uiStagesOf, uiVariantOf, uiVariantOptions } from './scramble-variants';
 
 export { EO_AXIS_LABELS };
 
@@ -253,11 +253,8 @@ export const TIMER_RANDOM_DIFFICULTY_CASE_COPY = {
 } as const;
 
 export function timerRandomDifficultyCaseLabels(spec: Pick<TrainerSpec, 'variant' | 'stage'>, depth: number, language: 'en' | 'zh') {
-  const stage = stageLabel(spec.stage, language === 'zh');
-  const variant = uiVariantOf(spec.variant);
-  const method = variant === 'std' ? '' : variantLabel(variant, language === 'zh');
   return {
-    label: method && !stage.startsWith(method) ? `${method} ${stage}` : stage,
+    label: methodStageLabel(uiVariantOf(spec.variant), spec.stage, language === 'zh'),
     depth: language === 'zh' ? `${depth} 步` : `${depth} move${depth === 1 ? '' : 's'}`,
   };
 }

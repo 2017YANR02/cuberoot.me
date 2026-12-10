@@ -22,7 +22,7 @@ import { ScramblePreview2D, eventHasScramblePreview } from '@/components/Scrambl
 import { scrambleClipboardText } from './CopyAllScramblesButton';
 import { isAnalysableScramble } from '@/lib/cross-solver';
 import type { Method } from '@/components/StageSolver';
-import { isBlockVariant, stageLabel } from '@/lib/scramble-variants';
+import { isBlockVariant, stageMenuLabel } from '@/lib/scramble-variants';
 import { groupLetter, type WcaFormat } from './_wca-round';
 import type { Metric } from './CompCrossAnalysis';
 import ScrambleLines from './ScrambleLines';
@@ -41,7 +41,7 @@ const variantToMethod = (v: string): Method =>
 // 阶段序 [122, 123, 222, 223, F2B];beo/beoline=方法 eoline 的阶段 0/1,bdr=方法 dr 的阶段 0)。
 const METRIC_STAGE_IDX: Record<Metric, number> = {
   cross: 0, xc: 1, xxc: 2, xxxc: 3, xxxxc: 4,
-  xc0_5: 0, xc1_5: 1, xc2_5: 2, xc3_5: 3,
+  half_cross: 0, half_xcross: 1, half_xxcross: 2, half_xxxcross: 3,
   bdaisy: 0, bfirst_face: 0, bfirst_layer: 1,
   b122: 0, b123: 1, b222: 2, b223: 3, bf2b: 4, beo: 0, beoline: 1, bdr: 0,
 };
@@ -49,7 +49,7 @@ const METRIC_STAGE_IDX: Record<Metric, number> = {
 // 逐行徽标点击循环顺序;块族变体只在自家阶段集内循环。label: cross='C',块类=尺寸数字,其它=大写指标名。
 const METRIC_CYCLE: Metric[] = ['cross', 'xc', 'xxc', 'xxxc', 'xxxxc'];
 const BLOCK_CYCLE: Record<string, Metric[]> = {
-  half_xcross: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'],
+  half_xcross: ['half_cross', 'half_xcross', 'half_xxcross', 'half_xxxcross'],
   daisy: ['bdaisy'],
   first_layer: ['bfirst_face', 'bfirst_layer'],
   '123': ['b122', 'b123'], '222': ['b222'], '223': ['b223'],
@@ -57,7 +57,8 @@ const BLOCK_CYCLE: Record<string, Metric[]> = {
 };
 const cycleOf = (v?: string): Metric[] => (v && BLOCK_CYCLE[v]) || METRIC_CYCLE;
 const metricBadgeLabel = (m: Metric): string =>
-  m.startsWith('xc') && m.endsWith('_5') ? stageLabel(m, false) : m === 'cross' ? 'C'
+  m === 'cross' || m === 'half_cross' ? 'C'
+    : m.startsWith('half_') ? stageMenuLabel(m, false)
     : m === 'bdaisy' ? 'Daisy'
     : m === 'bfirst_face' ? 'FF'
       : m === 'bfirst_layer' ? 'FL'
@@ -71,7 +72,7 @@ const metricBadgeLabel = (m: Metric): string =>
 // 块族指标无 stage 查询值(空串即不带),深链只保留 scramble。
 const METRIC_STAGE: Record<Metric, string> = {
   cross: 'cross', xc: 'xcross', xxc: 'xxcross', xxxc: 'xxxcross', xxxxc: 'xxxxcross',
-  xc0_5: 'xc0_5', xc1_5: 'xc1_5', xc2_5: 'xc2_5', xc3_5: 'xc3_5',
+  half_cross: 'half_cross', half_xcross: 'half_xcross', half_xxcross: 'half_xxcross', half_xxxcross: 'half_xxxcross',
   bdaisy: '', bfirst_face: '', bfirst_layer: '',
   b122: '', b123: '', b222: '', b223: '', bf2b: '', beo: '', beoline: '', bdr: '',
 };

@@ -15,7 +15,8 @@ const sameFaces = (a: string, b: string) => a.length === b.length && [...a].ever
 type Slot = keyof typeof slotRotation;
 
 export function solverStageMask(stage: string, candidate: { m: string; c: string }, scramble: string, bottom: CubeFace, selection = HALF_SLOT_AUTO) {
-  const half = /^xc([0-3])_5$/.exec(stage);
+  const half = /^half_(x{0,3})cross$/.exec(stage);
+  const halfFull = half ? half[1].length : 0;
   const cross = !!half || stage.includes('cross');
   // The restricted solver can start its move sequence with a physical rotation.
   // Its empty slot label and the selected bottom identify the original cross frame.
@@ -70,10 +71,10 @@ export function solverStageMask(stage: string, candidate: { m: string; c: string
     const extras = pieces.filter((p, i) => {
       if (required.includes(p) || (goal.slot !== 4 && goal.slot !== i)) return false;
       const eligible = (goal.kind !== 2 && p.corner) || (goal.kind !== 1 && p.edge);
-      return eligible && pairs.filter(pair => pair !== p).length >= Number(half[1]);
+      return eligible && pairs.filter(pair => pair !== p).length >= halfFull;
     });
     const extra = extras.find(p => p.corner !== p.edge) ?? extras[0];
-    const full = [...required, ...pairs.filter(p => p !== extra && !required.includes(p))].slice(0, Number(half[1]));
+    const full = [...required, ...pairs.filter(p => p !== extra && !required.includes(p))].slice(0, halfFull);
     for (const p of full) masks.push(preset('xcross', slotRotation[p.slot]));
     if (extra) {
       const pair = preset('xcross', slotRotation[extra.slot]);

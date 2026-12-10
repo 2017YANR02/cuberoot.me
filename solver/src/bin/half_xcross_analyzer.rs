@@ -19,9 +19,9 @@ impl SolverWrapper for HalfXCross {
 
     fn get_csv_header() -> String {
         let mut header = String::from("id");
-        for full in 0..4 {
+        for stage in ["half_cross", "half_xcross", "half_xxcross", "half_xxxcross"] {
             for suffix in ["z0", "z2", "z3", "z1", "x3", "x1"] {
-                header.push_str(&format!(",xc{full}_5_{suffix}"));
+                header.push_str(&format!(",{stage}_{suffix}"));
             }
         }
         header

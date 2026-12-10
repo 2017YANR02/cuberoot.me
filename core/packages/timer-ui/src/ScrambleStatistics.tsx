@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { SubsetColorPicker, useSubsetSelection } from './TimerColorSubsetPicker';
 import { COMP_STEP_COLORS, COMP_STEP_STAGES, minimumCompSteps, type CompStepsVariant } from './comp-steps';
 import { loadScrambleStatistics, type LoadStatisticsScrambles, type ScrambleStatisticsData } from './scramble-statistics-data';
-import { stageLabel, variantLabel, VARIANT_ORDER } from '@cuberoot/shared/timer/scramble-variants';
+import { stageLabel, stageMenuLabel, variantLabel, VARIANT_ORDER } from '@cuberoot/shared/timer/scramble-variants';
 import { toWcaEventId } from '@cuberoot/shared/wca-events';
 import { etm } from '@cuberoot/shared/alg-notation';
 import './scramble-statistics.css';
@@ -79,7 +79,7 @@ function StatisticsBody({ compId, scramble, optimalScramble, solutionScramble = 
       if (color) params.set('bottom', color);
     }
     const display = value ?? tr({ zh: '求解', en: 'Solve' });
-    return renderLink(`/timer?${params}`, `${variantLabel(variant, isZh)} · ${stageLabel(stage, isZh)} · ${display}`, <b>{display}</b>);
+    return renderLink(`/timer?${params}`, `${variantLabel(variant, isZh)} · ${stageMenuLabel(stage, isZh)} · ${display}`, <b>{display}</b>);
   };
 
   const header = (

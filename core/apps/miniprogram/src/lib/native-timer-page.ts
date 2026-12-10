@@ -29,7 +29,7 @@ import { STAGE_SOLVER_FULL_CUBE_PREFERENCE, STAGE_SOLVER_MASK_LABEL, STAGE_SOLVE
   STAGE_SOLVER_DEFAULT_SLACK, STAGE_SOLVER_LIMIT_OPTIONS, STAGE_SOLVER_SLACK_OPTIONS, STAGE_SOLVER_MOVE_CELLS, STAGE_SOLVER_SLOT_LABELS, STAGE_SOLVER_INFO_TITLE,
   stageSolverHasBase, stageSolverMoveRestriction, stageSolverRestrictionKind, stageSolverSlotCombinations, stageSolverSlotCount, stageSolverToggleMoveCell,
   halfSlotMenus, halfSlotView, halfSlotChipColors, changeHalfSlot, HALF_SLOT_AUTO, type HalfSlotSelection, type HalfSlotMenu,
-  VARIANT_STAGES, stageMenuLabel, stageSolverInfoModel, summarizeStageSolverTables, variantLabel,
+  VARIANT_STAGES, methodStageLabel, stageMenuLabel, stageSolverInfoModel, summarizeStageSolverTables, variantLabel,
   type StageSolverMethod, type StageSolverTableSize } from '@cuberoot/shared/timer/scramble-variants';
 import { timerSmallPuzzleHintCopy, timerSupportsSmallPuzzleHints } from '@cuberoot/shared/timer/solution-hints';
 import { METHOD_REGISTRY, scheduleTimer333StepSolve, TIMER_333_COMPARISON_COPY, TIMER_333_STEP_COPY, timer333StepNotation, type MethodId, type SolveResult } from '@cuberoot/puzzle-solvers/timer-333-step';
@@ -543,11 +543,10 @@ function difficultyStageOptions(stages: readonly string[]) {
   return stages.map(key => ({ key, label: stageMenuLabel(key, isZh) }));
 }
 function difficultySelection(method: string, stage: string, options: readonly string[], colors: unknown, isZh: boolean) {
-  const methodName = variantLabel(method, isZh), stageName = stage ? stageMenuLabel(stage, isZh) : '';
   const option = timerColorSubsetOption(colors);
   return {
     difficultySelectedMethod: method, difficultySelectedStage: stage,
-    difficultyMethodLabel: !stageName ? methodName : method === 'std' || methodName === stageName ? stageName : `${methodName} ${stageName}`,
+    difficultyMethodLabel: methodStageLabel(method, stage, isZh),
     difficultyMethodOptions: options.map(key => ({ key, label: variantLabel(key, isZh) })),
     difficultyColorKey: option.key, difficultyColorSwatch: timerColorSwatchBackground(option.colors),
   };
@@ -892,7 +891,6 @@ function nativeStageOptions(p: NativePage, method: StageSolverMethod, stage: num
   const restriction = stageSolverMoveRestriction(method, cells);
   const restrictionCells = kind === 'none' ? [] : cells.map((enabled, index) => ({ enabled, index, label: STAGE_SOLVER_MOVE_CELLS[index] }));
   const isZh = getMiniProgramLocale() === 'zh', stageKey = VARIANT_STAGES[method][stage];
-  const methodName = variantLabel(method, isZh), stageName = stageMenuLabel(stageKey, isZh);
   const colorOption = timerColorSubsetOption(p.stageColors);
   const visible = nativeStageSolverFaceCells(p.stageCounts, p.stageFace, colorOption.key);
   const halfView = method === 'half_xcross'
@@ -920,7 +918,7 @@ function nativeStageOptions(p: NativePage, method: StageSolverMethod, stage: num
     stageLimitOptions: STAGE_SOLVER_LIMIT_OPTIONS.map(value => value || '∞'),
     stageLimitIndex: STAGE_SOLVER_LIMIT_OPTIONS.findIndex(value => value === (p.stageLimit ?? STAGE_SOLVER_DEFAULT_LIMIT)),
     solverSelectedMethod: method, solverSelectedStage: stageKey,
-    solverStageLabel: method === 'std' || methodName === stageName ? stageName : `${methodName} ${stageName}`,
+    solverStageLabel: methodStageLabel(method, stageKey, isZh),
     solverStageMethods: STAGE_SOLVER_METHODS.map(key => ({ key, label: variantLabel(key, isZh) })),
     solverColorGroups: difficultyColorGroups(), solverColorKey: colorOption.key,
     stageColorSwatches: [...timerColorSubsetOption(p.stageColors).colors].reverse().map(color => TIMER_COLOR_HEX[color]),
