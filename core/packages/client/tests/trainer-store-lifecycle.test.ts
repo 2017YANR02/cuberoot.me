@@ -112,6 +112,17 @@ describe('training surface ownership', () => {
     expect(state().solves[0].ms).toBe(1000);
   });
 
+  it('records DNF when stopping an abandoned attempt and advances to the next scramble', async () => {
+    const firstHistoryIdx = state().hist.idx;
+    state().startTimer(1000);
+    state().stopTimer(2450, 'virtual:test', 'DNF');
+    state().setTimerState(TimerState.NOT_RUNNING);
+    expect(state().solves).toHaveLength(1);
+    expect(state().solves[0]).toMatchObject({ ms: 1450, penalty: 'DNF' });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state().hist.idx).toBe(firstHistoryIdx + 1);
+  });
+
   it('an old cleanup cannot deactivate its successor', () => {
     const oldRelease = release;
     release = state().activateSessionScope();

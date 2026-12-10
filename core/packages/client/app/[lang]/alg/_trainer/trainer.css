@@ -584,6 +584,33 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 .trainer-live-cube-loading {
   display: flex; align-items: center; justify-content: center;
 }
+.trainer-live-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+.trainer-abandon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.trainer-abandon-btn:hover {
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+.trainer-abandon-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 
 .trainer-timer {
   font-family: 'Segment7Standard', 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', monospace;

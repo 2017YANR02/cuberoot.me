@@ -7,7 +7,7 @@ import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 
 const { navigation, copied, memoryRendered, cubeConnection } = vi.hoisted(() => ({
   navigation: { search: '', pathname: '/zh/alg/3x3/pll/run' }, copied: vi.fn(),
-  memoryRendered: vi.fn(), cubeConnection: { connected: false },
+  memoryRendered: vi.fn(), cubeConnection: { connected: false, canAbandon: false, abandonAttempt: vi.fn() },
 }));
 vi.mock('next/navigation', async original => ({
   ...await original<typeof import('next/navigation')>(),
@@ -37,7 +37,14 @@ vi.mock('@/components/TrainingSettings', () => ({
     }), children),
 }));
 vi.mock('@/app/[lang]/alg/_trainer/useTrainerCube', () => ({
-  useTrainerCube: () => ({ armed: false, cube: { status: cubeConnection }, practiceMode: 'manual', setPracticeMode: vi.fn() }),
+  useTrainerCube: () => ({
+    armed: false,
+    cube: { status: cubeConnection },
+    practiceMode: 'manual',
+    setPracticeMode: vi.fn(),
+    canAbandon: cubeConnection.canAbandon,
+    abandonAttempt: cubeConnection.abandonAttempt,
+  }),
 }));
 vi.mock('@/app/[lang]/alg/_trainer/trainer-components', () => ({
   TimerDisplay: () => null, ScrambleHeader: () => null, SolveCard: () => null,
@@ -79,6 +86,8 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
   cubeConnection.connected = false;
+  cubeConnection.canAbandon = false;
+  cubeConnection.abandonAttempt.mockReset();
   const state = useTrainerStore.getState();
   originalKeyboardActions = { getTimerReady: state.getTimerReady, nextScramble: state.nextScramble };
   localStorage.clear();
@@ -165,6 +174,8 @@ it('defaults to untimed practice and automatically times a smart-cube connection
   await act(async () => { await changePractice('recap', '0'); });
   expect(useTrainerStore.getState().timing).toBe(true);
   cubeConnection.connected = false;
+  cubeConnection.canAbandon = false;
+  cubeConnection.abandonAttempt.mockReset();
   await act(async () => { await changePractice('train', '1'); });
   expect(useTrainerStore.getState().timing).toBe(false);
   expect(useTrainerStore.getState().timerState).toBe(TimerState.NOT_RUNNING);
@@ -190,6 +201,8 @@ it.each(['keyboard', 'pointer'] as const)('opts into manual %s timing and restor
   expect(toggle().disabled).toBe(true);
   expect(useTrainerStore.getState().timerState).toBe(TimerState.NOT_RUNNING);
   cubeConnection.connected = false;
+  cubeConnection.canAbandon = false;
+  cubeConnection.abandonAttempt.mockReset();
   await act(async () => { await changePractice('recap', '0'); });
   expect(useTrainerStore.getState().timing).toBe(true);
   expect(useTrainerStore.getState().timerState).toBe(TimerState.NOT_RUNNING);
@@ -295,6 +308,21 @@ it('ignores keyboard and pointer timer input during connected-cube practice', as
   expect(ready).not.toHaveBeenCalled();
   expect(start).not.toHaveBeenCalled();
   expect(stop).not.toHaveBeenCalled();
+});
+
+it('shows an abandon button and handles Esc/ArrowRight during an active smart-cube attempt', async () => {
+  cubeConnection.connected = true;
+  cubeConnection.canAbandon = true;
+  await renderTrainer(true);
+  const abandonBtn = container.querySelector<HTMLButtonElement>('.trainer-abandon-btn');
+  expect(abandonBtn).not.toBeNull();
+  await act(async () => abandonBtn!.click());
+  expect(cubeConnection.abandonAttempt).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', key: 'ArrowRight', bubbles: true }));
+  });
+  expect(cubeConnection.abandonAttempt).toHaveBeenCalledTimes(3);
 });
 
 it('keeps a three-at-once room untimed without allowing a memory request to replace the room mode', async () => {

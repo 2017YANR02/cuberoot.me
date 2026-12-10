@@ -18,7 +18,7 @@ import {
 } from '@/lib/training-host';
 import { useTranslation } from 'react-i18next';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { LayoutTemplate, Copy, HelpCircle, QrCode, RotateCcw, X } from '@app-foundation/icons/lucide';
+import { LayoutTemplate, Copy, HelpCircle, QrCode, RotateCcw, SkipForward, X } from '@app-foundation/icons/lucide';
 import { Tooltip } from '@/components/Tooltip';
 import { ALG_CATALOG, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
 import { loadTrainingAlg as loadAlg } from '@/lib/alg_case_alignment';
@@ -372,6 +372,7 @@ function StandardTrainer() {
   const setTiming = useTrainerStore(s => s.setTiming);
   const [manualTiming, setManualTiming] = useState(false);
   const cubeConnectedRef = useRef(false);
+  const abandonCubeRef = useRef<() => boolean>(() => false);
   const mode = useTrainerStore(s => s.mode);
   const setMode = useTrainerStore(s => s.setMode);
   const lastTrainingMode = useRef<Exclude<TrainerMode, 'memo'>>(mode === 'train' ? 'train' : 'recap');
@@ -823,7 +824,15 @@ function StandardTrainer() {
         return;
       }
       if (e.code === 'ArrowLeft') { e.preventDefault(); prevScramble(); return; }
-      if (e.code === 'ArrowRight') { e.preventDefault(); advanceScramble(); return; }
+      if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        if (abandonCubeRef.current()) return;
+        advanceScramble();
+        return;
+      }
+      if (e.code === 'Escape') {
+        if (abandonCubeRef.current()) { e.preventDefault(); return; }
+      }
       // 1、2:直接给卡片当前 case 打标记(1 不熟 / 2 已掌握);再按同键取消。
       // 卡片上不摆「已掌握」按钮(过了就自动算,见 CaseMarkBar),但 2 仍然有效 ——
       // 那是把已标「不熟」的 case 直接提成「已掌握」的快捷路径。
@@ -1185,6 +1194,11 @@ function StandardTrainer() {
     currentAttempt: hist.list[hist.idx],
   });
   cubeConnectedRef.current = trainerCube.cube.status.connected;
+  abandonCubeRef.current = () => {
+    if (!trainerCube.canAbandon) return false;
+    trainerCube.abandonAttempt();
+    return true;
+  };
   // A connected cube owns timing; manual practice is opt-in for this session.
   useEffect(() => {
     const enabled = (trainerCube.cube.status.connected || manualTiming) && !isMemo && !splitActive;
@@ -2121,7 +2135,7 @@ function StandardTrainer() {
               {timing && (
                 <div className="trainer-opts-help">
                   {trainerCube.cube.status.connected
-                    ? tr({ zh: '转动开始，完成自动停表', en: 'Turn to start; completion stops the clock' })
+                    ? tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })
                     : tr({ zh: '空格或按压开始、停止', en: 'Space or press to start and stop' })}
                 </div>
               )}
@@ -2328,6 +2342,22 @@ function StandardTrainer() {
                   font={scrambleFont}
                 />
               </div>
+              {trainerCube.canAbandon && (
+                <div className="trainer-live-actions" data-no-timer>
+                  <button
+                    type="button"
+                    className="trainer-abandon-btn"
+                    data-no-timer
+                    onClick={() => trainerCube.abandonAttempt()}
+                    title={timing
+                      ? tr({ zh: '记为 DNF 并进入下一题（Esc）', en: 'Mark DNF and move to the next case (Esc)' })
+                      : tr({ zh: '放弃本题并进入下一题（Esc）', en: 'Skip this case and move to the next one (Esc)' })}
+                  >
+                    <SkipForward size={15} aria-hidden />
+                    <span>{timing ? tr({ zh: '放弃并下一题', en: 'DNF & next' }) : tr({ zh: '下一题', en: 'Next' })}</span>
+                  </button>
+                </div>
+              )}
             </>
           ))}
           {suggest && (!replayOrigin || linkedCaseKeys?.includes(suggest.k)) && (
