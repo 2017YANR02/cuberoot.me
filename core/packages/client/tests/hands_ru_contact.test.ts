@@ -2077,9 +2077,12 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         const targetGaps: number[] = [];
         let ranked: typeof rig.strokeCandidates;
         let target: typeof rig.activeBearing;
-        for (let i = 0; cube.busy && i < 100; i++) {
-          tweener.update(1);
-          rig.tick(16);
+        // M2's middle finger lands at 90°, rolls to its nail and unloads by
+        // 110°. Subdivide the tween so this short driving window is observable.
+        const relayStep = /^M2/.test(move) ? .25 : 1;
+        for (let i = 0; cube.busy && i * relayStep < 100; i++) {
+          tweener.update(relayStep);
+          rig.tick(16 * relayStep);
           gesture = rig.activeGesture ?? gesture;
           if (gesture?.kind !== 'flick') continue;
           // Sample inside each driving window. The thumb lift releases after 25 degrees.
@@ -2088,7 +2091,8 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
           const degrees = THREE.MathUtils.radToDeg(Math.abs(group.angle));
           const quarter = Math.floor(degrees / 90);
           const phase = degrees - 90 * quarter;
-          const earlyDrive = phase >= 8 && phase <= 44;
+          const middleSliceHandoff = quarter === 1 && gesture.style === 'middleSlicePad' && gesture.finger2 === 'middle';
+          const earlyDrive = middleSliceHandoff ? phase < 20 : phase >= 8 && phase <= 44;
           // A pad can roll onto the finite sticker after crossing its border.
           // Record this separately from the original early-window proximity check.
           const lateWitness = phase > 44 && phase < 85 && !strokes[quarter];
