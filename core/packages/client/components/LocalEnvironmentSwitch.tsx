@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useCopy } from '@/hooks/useCopy';
 import { useT } from '@/hooks/useT';
 import SettingsDialog from './SettingsDialog';
 
@@ -9,7 +10,9 @@ const PROBE_TIMEOUT_MS = 1200;
 const POLL_INTERVAL_MS = 600;
 const SLOW_CHECK_MS = 500;
 const OPENING_FALLBACK_MS = 1200;
+const NATIVE_OPENING_FALLBACK_MS = 800;
 
+export type LocalSwitchInitialPhase = 'checking' | 'opening';
 type SwitchPhase = 'checking' | 'opening' | 'blocked' | 'confirm' | 'waiting' | 'timeout';
 
 export async function probeLocalReady(origin: string, signal?: AbortSignal, timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
@@ -35,14 +38,17 @@ function defaultNavigate(url: string) {
 export default function LocalEnvironmentSwitch({
   href,
   onClose,
+  initialPhase = 'checking',
   navigate = defaultNavigate,
 }: {
   href: string;
   onClose: () => void;
+  initialPhase?: LocalSwitchInitialPhase;
   navigate?: (url: string) => void;
 }) {
   const t = useT();
-  const [phase, setPhase] = useState<SwitchPhase>('checking');
+  const { copied, copy } = useCopy();
+  const [phase, setPhase] = useState<SwitchPhase>(initialPhase);
   const [slowCheck, setSlowCheck] = useState(false);
   const [closed, setClosed] = useState(false);
 
@@ -52,12 +58,25 @@ export default function LocalEnvironmentSwitch({
     const { signal } = controller;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let openFallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    const initialUrl = window.location.href;
+
+    // A native <a href> click already fired before this dialog opened: wait briefly in case
+    // navigation is simply compiling on first hit, then surface the blocked fallback.
+    if (initialPhase === 'opening') {
+      openFallbackTimer = setTimeout(() => {
+        if (!signal.aborted && window.location.href === initialUrl) setPhase('blocked');
+      }, NATIVE_OPENING_FALLBACK_MS);
+      return () => {
+        controller.abort();
+        clearTimeout(openFallbackTimer);
+      };
+    }
+
     const slowTimer = setTimeout(() => {
       if (!signal.aborted) setSlowCheck(true);
     }, SLOW_CHECK_MS);
     const origin = new URL(href).origin;
     const deadline = Date.now() + 120_000;
-    const initialUrl = window.location.href;
 
     const tryNavigate = (url: string) => {
       try {
@@ -78,8 +97,8 @@ export default function LocalEnvironmentSwitch({
           setPhase('blocked');
           return;
         }
-        // Embedded WebViews may silently block programmatic redirects from public HTTPS to loopback.
-        // Surface a direct user-clickable link if navigation has not unloaded this page promptly.
+        // Embedded WebViews may silently block redirects from public HTTPS to loopback.
+        // Surface direct copy/open actions if navigation has not unloaded this page promptly.
         openFallbackTimer = setTimeout(() => {
           if (!signal.aborted && window.location.href === initialUrl) setPhase('blocked');
         }, OPENING_FALLBACK_MS);
@@ -106,23 +125,32 @@ export default function LocalEnvironmentSwitch({
       clearTimeout(pollTimer);
       clearTimeout(openFallbackTimer);
     };
-  }, [href, closed, navigate]);
+  }, [href, closed, initialPhase, navigate]);
 
-  const showDirectLink = phase === 'opening' || phase === 'waiting' || phase === 'timeout' || (phase === 'checking' && slowCheck);
+  const showDirectActions = phase === 'opening' || phase === 'waiting' || phase === 'timeout' || (phase === 'checking' && slowCheck);
 
   return <SettingsDialog heading label={t('切换到本地', 'Switch to local')} onCloseStart={() => setClosed(true)} onClose={onClose}>
     <p role="status">{phase === 'checking' ? t('正在连接本地网站…', 'Connecting to the local site…')
       : phase === 'opening' ? t('本地网站已就绪，正在跳转…', 'Local site is ready — opening…')
-      : phase === 'blocked' ? t('本地网站已就绪，但当前浏览器拦截了自动跳转，请点下方按钮直接打开。', 'The local site is ready, but this browser blocked automatic redirection. Click below to open it directly.')
+      : phase === 'blocked' ? t('本地网站已就绪，但当前浏览器拦截了从线上页直接跳到 localhost。请复制地址粘贴到地址栏，或尝试新标签页打开。', 'The local site is ready, but this browser blocked jumping from the live site to localhost. Copy the URL into the address bar or try opening in a new tab.')
       : phase === 'confirm' ? t('浏览器需要你确认打开本机启动器。', 'Your browser needs a click to open the local launcher.')
       : phase === 'waiting' ? t('正在等待本地网站就绪。如浏览器询问，请点「打开」。', 'Waiting for the local site. Choose Open if your browser asks.')
       : t('仍无法连接。请确认浏览器允许访问本地网络，并在终端运行 cuberoot 后再试。', 'Still unable to connect. Allow local network access in your browser and run cuberoot in Terminal, then try again.')}</p>
-    {phase === 'blocked' && <a className="btn-primary" href={href}>
-      {t('打开本地页面', 'Open local page')}
-    </a>}
+    {phase === 'blocked' && <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+      <button type="button" className="btn-primary" onClick={() => void copy(href)}>
+        {copied ? t('已复制', 'Copied') : t('复制本地地址', 'Copy local URL')}
+      </button>
+      <a href={href} target="_blank" rel="noopener noreferrer">{t('新标签页打开', 'Open in new tab')}</a>
+      <a href={href}>{t('当前页重试', 'Retry here')}</a>
+    </div>}
     {phase === 'confirm' && <a className="btn-primary" href={launchUrl} onClick={() => setPhase('waiting')}>
       {t('继续切换', 'Continue')}
     </a>}
-    {showDirectLink && <a href={href}>{t('直接打开本地页面', 'Open local page directly')}</a>}
+    {showDirectActions && <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+      <a href={href}>{t('直接打开本地页面', 'Open local page directly')}</a>
+      <button type="button" onClick={() => void copy(href)} style={{ border: 0, background: 'transparent', padding: 0, color: 'var(--muted-foreground)', font: 'inherit', cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+        {copied ? t('已复制', 'Copied') : t('复制本地地址', 'Copy local URL')}
+      </button>
+    </div>}
   </SettingsDialog>;
 }

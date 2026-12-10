@@ -11,7 +11,7 @@ import { CompactSelect } from './CompactSelect';
 import { useT } from '@/hooks/useT';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { adminEnvironment } from '@/lib/admin-environment';
-import LocalEnvironmentSwitch, { probeLocalReady } from './LocalEnvironmentSwitch';
+import LocalEnvironmentSwitch, { probeLocalReady, type LocalSwitchInitialPhase } from './LocalEnvironmentSwitch';
 import AppearanceToggle from './AppearanceToggle';
 import dynamic from 'next/dynamic';
 
@@ -37,6 +37,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const [expanded, setExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [localDestination, setLocalDestination] = useState('');
+  const [localSwitchInitialPhase, setLocalSwitchInitialPhase] = useState<LocalSwitchInitialPhase>('checking');
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [actionsWidth, setActionsWidth] = useState(0);
   const [toggleLeft, setToggleLeft] = useState(0);
@@ -45,6 +46,18 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const toolbarRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLAnchorElement>(null);
   const localReadyAtRef = useRef(0);
+  const nativeNavTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelNativeNavFallback = useCallback(() => {
+    if (nativeNavTimer.current) clearTimeout(nativeNavTimer.current);
+    nativeNavTimer.current = null;
+  }, []);
+  useEffect(() => {
+    window.addEventListener('pagehide', cancelNativeNavFallback);
+    return () => {
+      window.removeEventListener('pagehide', cancelNativeNavFallback);
+      cancelNativeNavFallback();
+    };
+  }, [cancelNativeNavFallback]);
   const cancelCollapse = useCallback(() => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
     closeTimer.current = null;
@@ -212,8 +225,21 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
       onClick={event => {
         if (!expanded) { event.preventDefault(); cancelCollapse(); setExpanded(true); return; }
         if (canSwitchLocally && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-          if (Date.now() - localReadyAtRef.current < 5_000) return;
+          if (Date.now() - localReadyAtRef.current < 5_000) {
+            const initialUrl = window.location.href;
+            const targetHref = event.currentTarget.href;
+            cancelNativeNavFallback();
+            nativeNavTimer.current = setTimeout(() => {
+              nativeNavTimer.current = null;
+              if (window.location.href === initialUrl) {
+                setLocalSwitchInitialPhase('opening');
+                setLocalDestination(targetHref);
+              }
+            }, 400);
+            return;
+          }
           event.preventDefault();
+          setLocalSwitchInitialPhase('checking');
           setLocalDestination(event.currentTarget.href);
         }
       }}>
@@ -252,7 +278,11 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
     {error && <span role="alert">{t('切换失败，请重试。', 'Switch failed. Please retry.')}</span>}
     </div>
     </div>
-    {localDestination && <LocalEnvironmentSwitch href={localDestination} onClose={() => setLocalDestination('')} />}
+    {localDestination && <LocalEnvironmentSwitch
+      href={localDestination}
+      initialPhase={localSwitchInitialPhase}
+      onClose={() => { setLocalDestination(''); setLocalSwitchInitialPhase('checking'); }}
+    />}
     {canPreviewDevices && devicesOpen && <DevicePreviewDialog onClose={() => setDevicesOpen(false)} />}
   </aside>;
 }
