@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   FACE_TOKEN, FACE_PG, FACE_NORMAL,
   parseFtoMoves, ftoMoveToString, ftoMovesToString, invertFtoMoves,
-  reduceFtoAlg, randomFtoScramble, type FtoMove,
+  reduceFtoAlg, randomFtoScramble, toCubingFtoFaceAliases, type FtoMove,
 } from '@/app/[lang]/sim/engine/fto/ftoState';
 
 describe('FTO notation', () => {
@@ -16,6 +16,20 @@ describe('FTO notation', () => {
     expect(FACE_NORMAL[FACE_TOKEN.indexOf('D' as never)]).toEqual([0, -1, 0]);
     // back face token 'B' maps to PG name 'BB'.
     expect(FACE_PG[FACE_TOKEN.indexOf('B' as never)]).toBe('BB');
+  });
+
+  it('plays the editor spellings Bl and Br as single faces in cubing.js', async () => {
+    const { puzzles } = await import('cubing/puzzles');
+    const puzzle = await puzzles.fto.kpuzzle();
+    for (const alias of ['Bl', 'Br']) {
+      for (const suffix of ['', "'", '2']) {
+        const expected = puzzle.moveToTransformation(alias.toUpperCase() + suffix);
+        const actual = puzzle.moveToTransformation(toCubingFtoFaceAliases(alias + suffix));
+        expect(actual.isIdentical(expected)).toBe(true);
+      }
+    }
+    expect(toCubingFtoFaceAliases("R' F' Bl'")).toBe("R' F' BL'");
+    expect(toCubingFtoFaceAliases('BLw bl Brw')).toBe('BLw bl Brw');
   });
 
   it('parse ↔ toString round-trips (bare = clockwise dir −1, primed = dir +1)', () => {

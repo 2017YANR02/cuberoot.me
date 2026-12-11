@@ -101,6 +101,7 @@ import { PlaybackBackViewButton, resolveBackViewOptions, useBackViewMotion } fro
 import { runPlayerFullscreenTransition } from '@/lib/view-transition';
 import PlayerControls, { stripHandMarks, type SimPuzzle } from './PlayerControls';
 import AppLink from '@/components/AppLink';
+import { toCubingFtoFaceAliases } from './engine/fto/ftoState';
 import { reconEventForSim, buildReconSubmitQuery } from '@/lib/sim-recon-link';
 import { DEFAULT_CUSTOM_CUTS, PG_DEF_BY_ID, isPgPuzzleId } from './pgCatalog';
 import { isPgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
@@ -484,12 +485,13 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const twisty = (isTwistyPuzzle(puzzleParam) || pgDef !== undefined) && !useEngine;
 
   // 「去复盘」头部链接:把当前打乱 / 解法交给 /recon/submit,与 recon 表单的「去模拟器」互为往返。
-  // 引擎版 skewb/pyra/mega 的自有记号尚未贯通 /recon；FTO 两端共用 EIF 解析器，可直接交接。
+  // 引擎版 skewb/pyra/mega 的自有记号尚未贯通 /recon；FTO 在交接时换算模拟器与 EIF 的面名。
   // 解法先剥手部记号(FTN / 换握 / 推法),否则 recon 的 alg 解析会被这些注解噎住。
   const reconHref = useMemo(() => {
     const ev = useEngine && puzzleParam !== 'fto' ? null : reconEventForSim(puzzleParam);
     if (!ev) return null;
-    return `/recon/submit?${buildReconSubmitQuery(ev, setupParam, stripHandMarks(algParam))}`;
+    const solution = ev === 'fto' ? algParam : stripHandMarks(algParam);
+    return `/recon/submit?${buildReconSubmitQuery(ev, setupParam, solution, { fromSimulator: true })}`;
   }, [useEngine, puzzleParam, setupParam, algParam]);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -617,10 +619,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     persistItem('sim.skewb.notation', n);
   }, []);
   const toPlayerText = useCallback((text: string) => {
+    if (puzzleParam === 'fto' && query.renderer === 'cubing') return toCubingFtoFaceAliases(text);
     if (puzzleParam === 'skewb') return toWcaSkewb(text, skewbNotation);
     if (puzzleParam === 'kilominx') return toCubingKilominx(text, query.kiloNotation);
     return text;
-  }, [puzzleParam, skewbNotation, query.kiloNotation]);
+  }, [puzzleParam, skewbNotation, query.kiloNotation, query.renderer]);
   const setKilominxNotation = useCallback((next: KilominxNotation, setup: string, alg: string) => {
     setQuery({ kiloNotation: next, setup: setup || null, alg: alg || null });
   }, [setQuery]);

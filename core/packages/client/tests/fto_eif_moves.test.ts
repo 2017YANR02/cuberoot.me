@@ -5,7 +5,9 @@ import {
   EIF_TO_ENGINE_FACE,
   ftoEifTokenMoves,
   parseFtoEifMoveGroups,
+  translateFtoFaceConvention,
 } from '@/app/[lang]/sim/engine/fto/ftoEifMoves';
+import { FACE_TOKEN, ftoMoveToString, type FtoMove } from '@/app/[lang]/sim/engine/fto/ftoState';
 import { FTO_EIF_ACTION_SEQUENCES } from '@/lib/fto-eif-image';
 
 const cubes: FtoCube[] = [];
@@ -33,8 +35,56 @@ afterEach(() => {
 });
 
 describe('FTO EIF animated move bridge', () => {
-  it('locks the EIF face names to the shared simulator orientation', () => {
+  it('preserves the LowCubes diagram face convention', () => {
     expect(EIF_TO_ENGINE_FACE).toEqual({ U: 1, F: 7, R: 6, L: 5, D: 4, Bl: 2, Br: 3, B: 0 });
+  });
+
+  it.each(FACE_TOKEN)('replays a recorded %s drag on the same pieces in both directions', (token) => {
+    const dragged = makeCube();
+    const replayed = makeCube();
+    for (const cube of [dragged, replayed]) {
+      apply(cube, parseFtoEifMoveGroups("R U' BL", 'simulator').groups.flat());
+    }
+    for (const dir of [-1, 1] as const) {
+      const move: FtoMove = { face: FACE_TOKEN.indexOf(token), dir };
+      dragged.applyMoveInstant(move);
+      const recorded = ftoMoveToString(move);
+      const parsed = parseFtoEifMoveGroups(recorded, 'simulator');
+      expect(parsed.invalid).toEqual([]);
+      apply(replayed, parsed.groups.flat());
+      expectSamePose(replayed, dragged);
+    }
+  });
+
+  it.each(['Uw', 'Blw', 'Bw', 'Ro', 'Fo', 'S', "H'"])(
+    'uses simulator face names throughout the %s expansion',
+    token => {
+      const native = makeCube();
+      const expanded = makeCube();
+      apply(native, parseFtoEifMoveGroups(token, 'simulator').groups.flat());
+      const sequence = FTO_EIF_ACTION_SEQUENCES[token].join(' ');
+      apply(expanded, parseFtoEifMoveGroups(sequence, 'simulator').groups.flat());
+      expectSamePose(native, expanded);
+    },
+  );
+
+  it.each(['simulator', 'lowcubes'] as const)('keeps the same pose when handing moves to %s', to => {
+    const original = makeCube();
+    const transferred = makeCube();
+    const from = to === 'simulator' ? 'lowcubes' : 'simulator';
+    const roots = [...FACE_TOKEN, ...Object.keys(FTO_EIF_ACTION_SEQUENCES), 'Rs', 'Ls', 'Us', 'Fs', 'Rt', 'Lt', 'Ft'];
+    for (const root of roots) {
+      for (const suffix of ['', "'", '2']) {
+        const token = root + suffix;
+        const source = parseFtoEifMoveGroups(token, from);
+        if (source.invalid.length) continue;
+        const converted = parseFtoEifMoveGroups(translateFtoFaceConvention(token, to), to);
+        expect(converted.invalid).toEqual([]);
+        apply(original, source.groups.flat());
+        apply(transferred, converted.groups.flat());
+        expectSamePose(transferred, original);
+      }
+    }
   });
 
   it('keeps one original EIF token per timeline group and reports invalid input', () => {

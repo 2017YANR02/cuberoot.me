@@ -7,6 +7,7 @@
  * 3x3 sim hands off to a 3x3 recon and vice versa.
  */
 
+import { translateFtoFaceConvention } from '@cuberoot/puzzle-render-core/engine/fto/ftoEifMoves';
 import { encodeUrlAlg } from './cubedb-url';
 import { wcaRoundToReconRound } from './recon-attempt-lookup';
 import { cleanFtoReconAlgForPlayer } from '@cuberoot/shared/recon-completion';
@@ -57,6 +58,7 @@ export interface ReconScrambleSource {
 
 /** Build the /recon/submit query string from sim state or a sourced scramble. */
 export function buildReconSubmitQuery(reconEvent: string, scramble: string, solution: string, options?: {
+  fromSimulator?: boolean;
   practice?: boolean;
   optimal?: boolean;
   competition?: ReconScrambleSource | null;
@@ -67,8 +69,11 @@ export function buildReconSubmitQuery(reconEvent: string, scramble: string, solu
 }): string {
   const params = new URLSearchParams();
   params.set('event', reconEvent);
-  const scr = encodeUrlAlg(scramble.trim());
-  const sol = encodeUrlAlg(solution.trim());
+  const encode = (text: string) => encodeUrlAlg(reconEvent === 'fto' && options?.fromSimulator
+    ? translateFtoFaceConvention(text.trim(), 'lowcubes')
+    : text.trim());
+  const scr = encode(scramble);
+  const sol = encode(solution);
   if (scr) params.set(options?.optimal ? 'optimal' : 'scramble', scr);
   if (sol) params.set('alg', sol);
   if (options?.practice) params.set('official', 'practice');
@@ -93,10 +98,13 @@ export function buildReconSubmitQuery(reconEvent: string, scramble: string, solu
  *  simulator can still replay a reconstruction backwards from solved. */
 export function buildSimQuery(simPuzzle: string, scramble: string, solution: string): string {
   const params = new URLSearchParams();
-  const simSolution = simPuzzle === 'fto' ? cleanFtoReconAlgForPlayer(solution) : solution.trim();
+  const simSetup = simPuzzle === 'fto' ? translateFtoFaceConvention(scramble.trim(), 'simulator') : scramble.trim();
+  const simSolution = simPuzzle === 'fto'
+    ? translateFtoFaceConvention(cleanFtoReconAlgForPlayer(solution), 'simulator')
+    : solution.trim();
   params.set('puzzle', simPuzzle);
-  if (scramble.trim()) params.set('setup', scramble.trim());
+  if (simSetup) params.set('setup', simSetup);
   if (simSolution) params.set('alg', simSolution);
-  if (!scramble.trim() && simSolution) params.set('anchor', 'end');
+  if (!simSetup && simSolution) params.set('anchor', 'end');
   return params.toString();
 }

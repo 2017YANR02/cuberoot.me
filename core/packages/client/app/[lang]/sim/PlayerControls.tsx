@@ -514,7 +514,7 @@ const CORNER_SPECS: Record<CornerKind, CornerSpec> = {
   fto: {
     parse: parseFtoMoves,
     parseGroups: (s) => {
-      const parsed = parseFtoEifMoveGroups(s);
+      const parsed = parseFtoEifMoveGroups(s, 'simulator');
       if (parsed.invalid.length > 0) throw new Error(`Invalid FTO notation: ${parsed.invalid.join(' ')}`);
       return parsed.groups;
     },

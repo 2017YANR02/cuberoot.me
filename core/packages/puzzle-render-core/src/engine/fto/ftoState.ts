@@ -130,3 +130,8 @@ export function randomFtoScramble(n = 30): FtoMove[] {
 export function randomFtoScrambleString(n = 30): string {
   return ftoMovesToString(randomFtoScramble(n));
 }
+
+/** cubing.js interprets mixed-case Bl/Br as wide turns. The FTO editor uses them for single faces. */
+export function toCubingFtoFaceAliases(text: string): string {
+  return text.replace(/\bB[lr](?![a-zA-Z_])/g, face => face.toUpperCase());
+}
