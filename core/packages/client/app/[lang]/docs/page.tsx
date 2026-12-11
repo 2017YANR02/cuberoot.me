@@ -9,7 +9,7 @@ import WcaAuth from '@/components/WcaAuth';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { T, tr, useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser, useIsAdmin } from '@/lib/auth-store';
-import { createDocument, deleteDocument, fetchDocuments, importDocument, type CollaborativeDocument, type DocumentKind } from '@/lib/document-api';
+import { createDocument, deleteDocument, fetchDocumentLibrary, importDocument, type CollaborativeDocument, type DocumentKind } from '@/lib/document-api';
 import './docs.css';
 
 const loadSpreadsheetImport = () => import('@/lib/spreadsheet-export');
@@ -21,7 +21,7 @@ export default function DocumentsPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<'all' | DocumentKind>('all');
   const [newKind, setNewKind] = useState<DocumentKind>('document');
-  const [result, setResult] = useState<{ user: typeof user; documents: CollaborativeDocument[] } | null>(null);
+  const [result, setResult] = useState<{ user: typeof user; documents: CollaborativeDocument[]; canCreate?: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -33,8 +33,8 @@ export default function DocumentsPage() {
     setError('');
     if (!user) { setLoading(false); return; }
     setLoading(true);
-    void fetchDocuments('all').then((documents) => {
-      if (!cancelled) setResult({ user, documents });
+    void fetchDocumentLibrary('all').then((library) => {
+      if (!cancelled) setResult({ user, ...library });
     }).catch((cause: Error) => {
       if (!cancelled) setError(cause.message);
     }).finally(() => { if (!cancelled) setLoading(false); });
@@ -95,7 +95,7 @@ export default function DocumentsPage() {
       <div className="docs-header">
         <h1><T zh="协作文档" en="Collaborative docs" /></h1>
         <div className="docs-header-actions">
-          {isAdmin && <>
+          {(isAdmin || (result?.user === user && result?.canCreate)) && <>
             <select className="docs-button" aria-label={tr({ zh: '新建类型', en: 'New file type' })} value={newKind} onChange={(event) => setNewKind(event.target.value as DocumentKind)} disabled={working}>
               <option value="document">{tr({ zh: '文档', en: 'Document' })}</option>
               <option value="spreadsheet">{tr({ zh: '表格', en: 'Spreadsheet' })}</option>

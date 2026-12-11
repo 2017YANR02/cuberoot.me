@@ -50,11 +50,18 @@ export interface DocumentDetails {
   subscription?: { subscribed: boolean; lastSeenAt: string | null };
 }
 
-export async function fetchDocuments(kind: DocumentKind | 'all' = 'document'): Promise<CollaborativeDocument[]> {
-  const result = await handleApi<{ documents: CollaborativeDocument[] }>(
-    await sessionFetch(apiUrl(`/v1/documents${kind === 'all' ? '' : `?kind=${kind}`}`), { headers: authHeaders(false), cache: 'no-store' }),
+export async function fetchDocumentLibrary(kind: DocumentKind | 'all' = 'document', search = '', signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  if (kind !== 'all') params.set('kind', kind);
+  if (search.trim()) params.set('q', search.trim().slice(0, 200));
+  const suffix = params.size ? `?${params}` : '';
+  return handleApi<{ documents: CollaborativeDocument[]; canCreate?: boolean }>(
+    await sessionFetch(apiUrl(`/v1/documents${suffix}`), { signal, headers: authHeaders(false), cache: 'no-store' }),
   );
-  return result.documents;
+}
+
+export async function fetchDocuments(kind: DocumentKind | 'all' = 'document', search = '', signal?: AbortSignal): Promise<CollaborativeDocument[]> {
+  return (await fetchDocumentLibrary(kind, search, signal)).documents;
 }
 
 export class DocumentApiError extends Error {
