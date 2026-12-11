@@ -61,11 +61,11 @@ export const white = sequence('x2', [
 const whiteBarEnd = white[1].demo.setup;
 const wideTurnExample = {
   title: { zh: '示例1', en: 'Example 1' },
-  note: { zh: '利用宽层转动组好第一条中心', en: 'Use a wide turn to make the first center bar.' },
+  note: { zh: '利用双层转动组好第一条中心', en: 'Use a wide turn to make the first center bar.' },
 };
 const adjustThenTurnExample = {
   title: { zh: '示例2', en: 'Example 2' },
-  note: { zh: '有时需要先调整位置，再进行宽层转动', en: 'Sometimes you need to adjust the pieces before making the wide turn.' },
+  note: { zh: '有时需要先调整位置，再进行双层转动', en: 'Sometimes you need to adjust the pieces before making the wide turn.' },
 };
 const separateCentersExample = {
   title: { zh: '示例3', en: 'Example 3' },
@@ -82,7 +82,7 @@ export const firstWhiteBar: Demo = {
       moves: "Lw'",
       ...wideTurnExample,
       stageTitle: { label: wideTurnExample.title, summary: wideTurnExample.note },
-      callout: { message: { zh: '宽层转动把两块中心组合在一起', en: 'Use a wide turn to join the two center pieces' }, targetStickers: ['D9'] },
+      callout: { message: { zh: '双层转动把两块中心组合在一起', en: 'Use a wide turn to join the two center pieces' }, targetStickers: ['D9'] },
     },
     {
       setup: whiteBarEnd + ' ' + inverse("F Lw'"),
@@ -90,7 +90,7 @@ export const firstWhiteBar: Demo = {
       moves: "Lw'",
       ...adjustThenTurnExample,
       stageTitle: { label: adjustThenTurnExample.title, summary: adjustThenTurnExample.note },
-      callout: { message: { zh: '同样做宽层转动', en: 'Try the same wide turn' }, targetStickers: ['D9'] },
+      callout: { message: { zh: '同样做双层转动', en: 'Try the same wide turn' }, targetStickers: ['D9'] },
     },
     {
       moves: 'Lw',
@@ -105,7 +105,7 @@ export const firstWhiteBar: Demo = {
     {
       moves: "Lw'",
       ...adjustThenTurnExample,
-      callout: { message: { zh: '调整后就可以转宽层组合了', en: 'Now use a wide turn to join the two pieces' }, targetStickers: ['D9'] },
+      callout: { message: { zh: '调整后就可以转双层组合了', en: 'Now use a wide turn to join the two pieces' }, targetStickers: ['D9'] },
     },
     {
       setup: whiteBarEnd + ' ' + inverse("Rw' U Rw"),
@@ -146,7 +146,7 @@ export const secondWhiteBar: Demo = {
       stageTitle: { label: secondWhiteBarSide.title, summary: secondWhiteBarSide.note },
       callout: { message: { zh: '先调整白块的位置', en: 'Adjust the white piece first' }, targetStickers: ['D6'] } },
     { ...secondWhiteBarSide, moves: 'Uw',
-      callout: { message: { zh: '再转宽层，让两块对齐', en: 'Then use a wide turn to line up the two pieces' }, targetStickers: ['D6', 'D10'] } },
+      callout: { message: { zh: '再转双层，让两块对齐', en: 'Then use a wide turn to line up the two pieces' }, targetStickers: ['D6', 'D10'] } },
     { ...secondWhiteBarFromBottom, moves: "Lw'",
       setup: white[2].demo.setup + " F Lw U'",
       stageTitle: { label: secondWhiteBarFromBottom.title, summary: secondWhiteBarFromBottom.note },
@@ -156,7 +156,7 @@ export const secondWhiteBar: Demo = {
       },
       beforeTurnCallouts: [
         { message: { zh: '另一块白色在底面', en: 'The other white piece is on the bottom face' }, targetPieceSlots: ['D9'] },
-        { message: { zh: '试试直接用宽层把它带上来', en: 'Try bringing it up with a wide turn' }, targetPieceSlots: ['F10'] },
+        { message: { zh: '试试直接用双层把它带上来', en: 'Try bringing it up with a wide turn' }, targetPieceSlots: ['F10'] },
       ] },
     { ...secondWhiteBarFromBottom, moves: 'Lw',
       callout: { message: { zh: '顶面的白条被拆开了，先撤回这一步', en: 'The top bar broke apart. Undo that turn' }, targetStickers: ['D5'] } },
@@ -273,7 +273,7 @@ export const secondYellowBar: Demo = {
     { ...fillSecondYellowBar, moves: fillSecondYellowBarTurns[1],
       callout: { message: { zh: '把新黄条转到左列，腾出右列', en: 'Move the new bar to the left column to clear the right column' }, targetStickers: ['U5', 'U9'] } },
     { ...fillSecondYellowBar, moves: fillSecondYellowBarTurns[2],
-      callout: { message: { zh: '转回宽层，合成黄中心并恢复白底', en: 'Undo the wide turn to complete yellow and restore white' }, targetStickers: ['U5', 'U9'] } },
+      callout: { message: { zh: '转回双层，合成黄中心并恢复白底', en: 'Undo the wide turn to complete yellow and restore white' }, targetStickers: ['U5', 'U9'] } },
     { ...oppositeSecondYellowBar, moves: 'Uw2',
       setup: yellow[1].demo.setup + ' Uw2',
       stageTitle: { label: oppositeSecondYellowBar.title, summary: {
@@ -318,7 +318,7 @@ const fillSideCenter = demonstrationEndingAt(sideCentersEnd, {
     { title: fillSideTitle, moves: 'Rw',
       note: { zh: '同转右边两层，从前面送一块橙色上去，和左上那块并排。', en: 'Turn both right layers to lift the front orange piece beside the one at upper left.' } },
     { title: fillSideTitle, moves: "U' Rw'",
-      note: { zh: '把新橙条转到左列，再转回右宽层，让原来的竖条归位。', en: 'Turn the new bar to the left column, then reverse the wide turn to restore the original bar.' } },
+      note: { zh: '把新橙条转到左列，再转回右双层，让原来的竖条归位。', en: 'Turn the new bar to the left column, then reverse the wide turn to restore the original bar.' } },
   ],
 });
 
@@ -350,7 +350,7 @@ const crossRounds = [
       note: { zh: '蓝色和红色相邻，接着配白红棱。顶面转半圈，把顶后的翼棱带到顶前左内层。', en: 'Red is next to blue, so pair white–red next. Turn the top halfway to bring the back wing to the front in the left inner slice.' } },
   ], completion: [
     { title: { zh: '合拢白红棱', en: 'Pair the white–red edge' }, moves: 'Rw',
-      callout: { message: { zh: '两棱块错开了，可以用宽层转动对齐', en: 'The wings are now in different layers. A wide turn will line them up' },
+      callout: { message: { zh: '两棱块错开了，可以用双层转动对齐', en: 'The wings are now in different layers. A wide turn will line them up' },
         targetStickers: ['D1', 'D2', 'F13', 'F14'], afterTurn: true },
       note: { zh: '两颗翼棱分在左右内层。转右边两层，在顶前合棱。', en: 'The wings are in different inner slices. Turn both right layers to pair them at top front.' } },
     { title: { zh: '摆对两条白棱的位置', en: 'Line up the two white edges' }, moves: "L2'",
@@ -379,7 +379,7 @@ const crossRounds = [
       note: { zh: '顶面转半圈，把顶后的白绿翼棱移到顶前左内层。', en: 'Turn the top halfway to bring the back white–green wing to the front in the left inner slice.' } },
   ], completion: [
     { title: { zh: '合拢白绿棱', en: 'Pair the white–green edge' }, moves: 'Rw',
-      callout: { message: { zh: '宽层转动对齐白绿棱', en: 'Use a wide turn to line up the white–green wings' },
+      callout: { message: { zh: '双层转动对齐白绿棱', en: 'Use a wide turn to line up the white–green wings' },
         targetStickers: ['R14', 'D11', 'R13', 'D7'], afterTurn: true },
       note: { zh: '白绿两翼已经错开。转右边两层，在顶前合棱。', en: 'The white–green wings are in different layers. Turn both right layers to pair them at top front.' } },
     { title: { zh: '调整三条白棱的相对位置', en: 'Line up the three white edges' }, moves: "L F'",
@@ -395,7 +395,7 @@ const crossPhases = crossRounds.flatMap(({ color, preparation, completion }, ind
     { title: { zh: `合拢${color.zh}`, en: `Pair the ${color.en}` },
       moves: 'Rw',
       callout: index === 0 ? {
-        message: { zh: '宽层转动对齐白蓝棱', en: 'Use a wide turn to line up the white–blue wings' },
+        message: { zh: '双层转动对齐白蓝棱', en: 'Use a wide turn to line up the white–blue wings' },
         targetStickers: ['L14', 'D4', 'L13', 'D8'], afterTurn: true,
       } : undefined,
       note: index === 0
@@ -484,7 +484,7 @@ const buildRedSideBars: readonly Phase[] = [
 ];
 const buildGreenSideBars: readonly Phase[] = [
   { title: firstSideBarTitle, moves: greenSideBarTurns[0],
-    note: { zh: '先用右宽层把绿块送上去。顶面逆时针转四分之一圈，再转回右宽层，绿条就留在顶面。', en: 'Lift the green piece with a right wide turn. Turn the top a quarter turn counterclockwise, then undo the wide turn to leave a green bar on top.' } },
+    note: { zh: '先用右双层把绿块送上去。顶面逆时针转四分之一圈，再转回右双层，绿条就留在顶面。', en: 'Lift the green piece with a right wide turn. Turn the top a quarter turn counterclockwise, then undo the wide turn to leave a green bar on top.' } },
   { title: secondSideBarTitle, moves: greenSideBarTurns[1],
     note: { zh: '转左内层，把前面的绿块送到顶面，和留在右边的绿块拼成一条。', en: 'Turn the inner left layer to bring the front green piece up beside the green piece on the right.' } },
   { title: alignSideBarsTitle, moves: greenSideBarTurns[2],
@@ -584,7 +584,7 @@ export const crossSections = [
           summary: { zh: '更复杂的情况可以考虑先转化成较简单的情况', en: 'For a more complex case, try turning it into a simpler one first.' } },
         setup: sideCentersEnd + ' ' + inverse(algOf(finalCenterDiagonalTurns)),
         moves: makeDiagonalBars,
-        note: { zh: '顶面和前面的橙块都在斜对角。转右宽层，顶面逆时针转四分之一圈，再转回宽层，两面各拼出一条横条。', en: 'The orange pieces are diagonal on both faces. Turn both right layers, turn the top a quarter turn counterclockwise, then reverse the wide turn to make one horizontal bar on each face.' } },
+        note: { zh: '顶面和前面的橙块都在斜对角。转右双层，顶面逆时针转四分之一圈，再转回双层，两面各拼出一条横条。', en: 'The orange pieces are diagonal on both faces. Turn both right layers, turn the top a quarter turn counterclockwise, then reverse the wide turn to make one horizontal bar on each face.' } },
       { title: alignSideBarsTitle, moves: alignDiagonalBars[0],
         note: { zh: '用右边三层把前面的横条送到顶面，转顶面把它摆成竖条，再转回右边三层。', en: 'Lift the front bar with the three right layers, turn the top to make the bar vertical, then reverse the three-layer turn.' } },
       { title: alignSideBarsTitle, moves: alignDiagonalBars[1],
@@ -621,7 +621,7 @@ export const pairRemainingEdges: Demo = {
       stageTitle: {
         label: { zh: '同色棱摆放到不同层', en: 'Position and pair the wings' },
         summary: {
-          zh: '把同色翼棱错开摆到左右，一上一下，转宽层就能组合到一起。',
+          zh: '把同色翼棱错开摆到左右，一上一下，转双层就能组合到一起。',
           en: 'Position the matching wings at front left and front right. Here they are in different inner layers, so turning both top layers pairs them.',
         },
       },
@@ -661,7 +661,7 @@ export const pairRemainingEdges: Demo = {
     { title: pairEdgesTitle, moves: 'R',
       stageTitle: {
         label: { zh: '错误示范', en: 'Wrong choice' },
-        summary: { zh: '换下已配好的棱，转回宽层时会把它拆开。', en: 'Bringing down a paired edge splits it apart when you undo the wide turn.' },
+        summary: { zh: '换下已配好的棱，转回双层时会把它拆开。', en: 'Bringing down a paired edge splits it apart when you undo the wide turn.' },
         showOnCube: false,
       },
       focus: replacementFocus, revealFocus: true,
@@ -675,7 +675,7 @@ export const pairRemainingEdges: Demo = {
       ],
       note: { zh: '错误示范：把已配好的红黄棱换下来。', en: 'Wrong choice: bring the paired red–yellow edge down.' } },
     { title: pairEdgesTitle, moves: pairTurns[2],
-      note: { zh: '转回宽层，看看红黄两翼会怎样。', en: 'Turn the wide layer back and watch the red–yellow wings.' } },
+      note: { zh: '转回双层，看看红黄两翼会怎样。', en: 'Turn the wide layer back and watch the red–yellow wings.' } },
     { title: pairEdgesTitle, moves: '',
       callout: { message: { zh: '红黄棱被拆开了', en: 'Red–yellow split apart' }, targetStickers: ['U13', 'F1', 'F2', 'U14'], afterTurn: true },
       note: { zh: '红黄棱被拆开了', en: 'The red–yellow edge split apart' } },
@@ -684,7 +684,7 @@ export const pairRemainingEdges: Demo = {
       setup: pairEdgesSetup + " y'", focus: { centers: 'all', wings: ['w', 'by'] },
       stageTitle: {
         label: { zh: '换下未配棱', en: 'Bring down an unpaired edge' },
-        summary: { zh: '用未配棱换走刚合好的棱，再转回宽层恢复中心。', en: 'Swap in an unpaired edge to move the new pair out of the way, then undo the wide turn to restore the centers.' },
+        summary: { zh: '用未配棱换走刚合好的棱，再转回双层恢复中心。', en: 'Swap in an unpaired edge to move the new pair out of the way, then undo the wide turn to restore the centers.' },
         showOnCube: false,
       },
       note: { zh: '', en: '' } },
@@ -697,9 +697,9 @@ export const pairRemainingEdges: Demo = {
       note: { zh: '这次换下还没配好的那条，把红黄棱留在顶层。', en: 'This time, bring the unpaired edge down and keep red–yellow on top.' } },
     { title: pairEdgesTitle, moves: pairTurns[2],
       beforeTurnCallouts: [
-        { message: { zh: '转回宽层恢复中心，看看两组配好的棱', en: 'Undo the wide turn to restore the centers and check both pairs' }, targetStickers: [] },
+        { message: { zh: '转回双层恢复中心，看看两组配好的棱', en: 'Undo the wide turn to restore the centers and check both pairs' }, targetStickers: [] },
       ],
-      note: { zh: '转回宽层恢复中心。红黄棱和蓝黄棱都保持成对。', en: 'Turn the wide layer back to restore the centers. Red–yellow and blue–yellow both stay paired.' } },
+      note: { zh: '转回双层恢复中心。红黄棱和蓝黄棱都保持成对。', en: 'Turn the wide layer back to restore the centers. Red–yellow and blue–yellow both stay paired.' } },
     { title: pairEdgesTitle, moves: '',
       focus: { centers: 'all', wings: ['w', 'by'] },
       sceneRotBeforeTurn: pairingLeftView,
@@ -722,7 +722,7 @@ export const pairSameSlice: Demo = {
       stageTitle: {
         label: { zh: '同层配棱', en: 'Pair wings in the same layer' },
         summary: {
-          zh: '同色两翼在同一内层时，先用宽层转动摆位，再翻右前棱把两翼错开。转回宽层就能合棱。',
+          zh: '同色两翼在同一内层时，先用双层转动摆位，再翻右前棱把两翼错开。转回双层就能合棱。',
           en: 'When matching wings are in the same inner layer, set up with a wide turn, then flip the front-right edge to separate the wings into different layers. Undo the wide turn to pair them.',
         },
       },
@@ -739,17 +739,17 @@ export const pairSameSlice: Demo = {
         { message: { zh: '翻右前棱，把绿橙翼棱翻到下内层', en: 'Flip the front-right edge to move the green–orange wing into the lower inner layer' }, targetStickers: [] },
       ],
       note: { zh: '翻右前棱，把绿橙翼棱翻到下内层。', en: 'Move the green–orange wing down.' } },
-    { title: { zh: '转回宽层合棱', en: 'Turn back to pair the edge' }, moves: flippedPair[2],
+    { title: { zh: '转回双层合棱', en: 'Turn back to pair the edge' }, moves: flippedPair[2],
       beforeTurnCallouts: [
-        { message: { zh: '转回宽层，合上绿橙两翼并恢复中心', en: 'Undo the wide turn to pair green–orange and restore the centers' }, targetStickers: [] },
+        { message: { zh: '转回双层，合上绿橙两翼并恢复中心', en: 'Undo the wide turn to pair green–orange and restore the centers' }, targetStickers: [] },
       ],
-      note: { zh: '转回宽层，两块绿橙翼棱合上，中心也恢复了。', en: 'Undo the wide turn to join the green–orange wings and restore the centers.' } },
+      note: { zh: '转回双层，两块绿橙翼棱合上，中心也恢复了。', en: 'Undo the wide turn to join the green–orange wings and restore the centers.' } },
     { title: { zh: '顶层没有未配棱可换', en: 'No unpaired edge on top' },
       setup: lastTwoSetup + ' ' + inverse(flip), focus: { centers: 'all', wings: 'all' }, moves: flip,
       stageTitle: {
         label: lastTwoTitle,
         summary: {
-          zh: '把两对同色翼棱分别摆在上、下内层。用翻棱公式交换右前两块，再转回宽层，两条棱就能一起合上。',
+          zh: '把两对同色翼棱分别摆在上、下内层。用翻棱公式交换右前两块，再转回双层，两条棱就能一起合上。',
           en: 'Set up one matching pair in the upper inner layer and the other in the lower one. Use the edge flip to swap the front-right wings, then undo the wide turn to join both pairs.',
         },
       },
@@ -773,9 +773,9 @@ export const pairSameSlice: Demo = {
       note: { zh: '再用刚学过的翻棱公式，交换右前这两块。', en: 'Use the same edge flip to swap the two front-right wings.' } },
     { title: lastTwoTitle, moves: flippedPair[2],
       beforeTurnCallouts: [
-        { message: { zh: '转回宽层，同时合上最后两条棱', en: 'Undo the wide turn to join the last two pairs together' }, targetStickers: [] },
+        { message: { zh: '转回双层，同时合上最后两条棱', en: 'Undo the wide turn to join the last two pairs together' }, targetStickers: [] },
       ],
-      note: { zh: '转回宽层，两对翼棱一起合上。检查十二条棱是否都已配好。', en: 'Undo the wide turn to join both pairs. Check that all twelve edges are paired.' } },
+      note: { zh: '转回双层，两对翼棱一起合上。检查十二条棱是否都已配好。', en: 'Undo the wide turn to join both pairs. Check that all twelve edges are paired.' } },
   ],
 };
 
@@ -877,10 +877,10 @@ export const walkthrough = demonstrationEndingAt('', {
       note: { zh: '把白中心转到底面、缺口朝前。配好最后一条白棱，补完十字。', en: 'Turn white down with the gap in front. Pair and insert the last white edge.' } },
     { title: { zh: '配其余棱', en: 'Pair the remaining edges' },
       moves: [pairTurns[1], ...edgeRounds.map(({ before, after }) => [before, ...pairTurns, after].filter(Boolean).join(' '))],
-      note: { zh: '白十字朝下，找同色的两翼。合棱、换入未配棱，再转回宽层。', en: 'Keep the white cross down. Join matching wings, swap in an unpaired edge, and restore the wide layer.' } },
+      note: { zh: '白十字朝下，找同色的两翼。合棱、换入未配棱，再转回双层。', en: 'Keep the white cross down. Join matching wings, swap in an unpaired edge, and restore the wide layer.' } },
     { title: lastTwoTitle,
       moves: flippedPair,
-      note: { zh: '只剩两条时，先翻右前，再把宽层转回，最后两条一起合上。', en: 'For the last two edges, flip front right and undo the wide turn to pair both.' } },
+      note: { zh: '只剩两条时，先翻右前，再把双层转回，最后两条一起合上。', en: 'For the last two edges, flip front right and undo the wide turn to pair both.' } },
     { title: { zh: '按三阶方法复原', en: 'Solve as a 3×3' },
       moves: "R U R' U R U' R' U' F' U F2 R U R' U' F' R U R' U R U2 R' R U' R U R U R U' R' U' R2",
       note: { zh: '十二条棱都配好了。只转外层，用三阶方法复原前两层和顶层。', en: 'All twelve edges are paired. Use outer-layer turns and your usual 3×3 method for the first two layers and the last layer.' } },
