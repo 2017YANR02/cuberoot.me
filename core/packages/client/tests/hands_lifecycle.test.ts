@@ -215,11 +215,22 @@ describe('hand playback and loading lifecycle', () => {
         peak = Math.max(peak, ...distances);
         if (!cube.busy && rig.isRegripping) {
           const moving = sides.filter((_, hand) => distances[hand] > .1);
-          if (moving.length === 1 && sequence.at(-1) !== moving[0]) {
-            const support = moving[0] === 'R' ? 'L' : 'R';
+          if (moving.length === 1) {
+            const driver = moving[0], support = driver === 'R' ? 'L' : 'R';
             const pieces = readDiagnosticPieces(cube);
-            expect(measureIndexContact(skin[support].samplePoints('index'), pieces).contacts.length).toBeGreaterThan(0);
-            sequence.push(moving[0]);
+            let supportingDigits = 0;
+            for (const side of sides) {
+              for (const finger of ['thumb', 'index', 'middle', 'ring', 'pinky'] as const) {
+                const contact = measureIndexContact(skin[side].samplePoints(finger), pieces);
+                expect(contact.penetration.depthU, `${move} frame ${i}: ${side} ${finger}`).toBe(0);
+                if (side === support && contact.contacts.length) supportingDigits++;
+              }
+            }
+            expect(supportingDigits).toBeGreaterThanOrEqual(move === 'y2' ? 1 : 2);
+            if (sequence.at(-1) !== driver) {
+              expect(measureIndexContact(skin[support].samplePoints('index'), pieces).contacts.length).toBeGreaterThan(0);
+              sequence.push(driver);
+            }
           }
         }
         previous = next;

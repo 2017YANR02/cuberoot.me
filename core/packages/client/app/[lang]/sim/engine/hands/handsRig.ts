@@ -5968,6 +5968,10 @@ export default class HandsRig extends THREE.Group {
         const shortYawReach = seats > 2 && Math.abs(h.recoverQuat.y) > .6;
         pinchOpen = Math.sin(Math.PI * reach) * (shortYawReach ? travel / 4 : travel);
         regripOpen = shortYawReach ? pinchOpen : Math.sin(Math.PI * progress) * travel;
+        if (this.wholeRegrip && side === 'R' && this.homeYawQuarter(h)) {
+          const phase = h.recoverT <= YAW_HANDOFF ? h.recoverT / YAW_HANDOFF : (h.recoverT - YAW_HANDOFF) / (1 - YAW_HANDOFF);
+          regripOpen = pinchOpen = Math.sin(Math.PI * phase);
+        }
       }
     }
 
