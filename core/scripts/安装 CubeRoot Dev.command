@@ -34,8 +34,9 @@ zsystem flock -t 120 -f lock_fd "$lock"
 cd "$repo"
 icon=core/assets/brand/CubeRoot-Dev.icns
 inputs=( "core/scripts/${0:t}" "$source_file" core/scripts/start-local-server.swift "$icon" )
+workspace_panel=core/vendor/app-foundation/desktop-workspace-0.1.3.tar.gz
 marks=( core/packages/client/public/icons/CubeRoot-mark{,-dark}.svg )
-if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/workbench-staff-login.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" ); fi
+if [[ "$automatic" != --deskpet-server ]]; then inputs+=( "$workspace_panel" core/scripts/workbench-staff-login.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" ); fi
 function revision() { /usr/bin/shasum -a 256 "${inputs[@]}" | /usr/bin/shasum -a 256 | /usr/bin/cut -d ' ' -f 1; }
 expected=$(revision)
 if [[ -e "$app" || -L "$app" ]]; then
@@ -66,7 +67,8 @@ else
   # Swift uses main.swift for top-level code in a multi-file build.
   cp "$source_file" "$stage/main.swift"
   node core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "$stage/WebsiteThemeMotion.swift"
-  xcrun swiftc -O "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift -o "$contents/MacOS/Launch"
+  tar -xOf "$workspace_panel" EmployeeWorkspacePanel.swift > "$stage/EmployeeWorkspacePanel.swift"
+  xcrun swiftc -O "$stage/EmployeeWorkspacePanel.swift" "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift -o "$contents/MacOS/Launch"
   cp "${marks[@]}" "$contents/Resources/"
 fi
 cp "$icon" "$contents/Resources/${icon:t}"

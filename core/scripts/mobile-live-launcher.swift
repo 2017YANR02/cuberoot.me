@@ -48,11 +48,12 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, communication, overview, ci, links
+    case dashboard, workspace, communication, overview, ci, links
     var id: Self { self }
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
+        case .workspace: localized("员工工作台", "Employee workspace")
         case .communication: localized("协作", "Collaboration")
         case .overview: localized("设备", "Devices")
         case .ci: "CI/CD"
@@ -62,6 +63,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .dashboard: "rectangle.3.group"
+        case .workspace: "square.grid.2x2"
         case .communication: "text.bubble"
         case .overview: "iphone"
         case .ci: "arrow.triangle.branch"
@@ -214,6 +216,12 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
     private var workbenchView: WKWebView?
+    private lazy var employeeWorkspace = EmployeeWorkspacePanel(
+        local: URL(string: "http://127.0.0.1:3040")!,
+        production: URL(string: "https://cuberoot.me")!,
+        path: "/zh/admin/team?section=hub",
+        preference: "CubeRootEmployeeWorkspaceUsesProduction"
+    )
     private var communicationView: WKWebView?
     private var communicationLocation: NSKeyValueObservation?
     private var communicationNavigation: WKNavigation?
@@ -357,6 +365,9 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             if communicationPreviewURL != nil {
                 selection.page = .communication
                 open(.communication)
+            } else if CommandLine.arguments.contains("--employee-workspace") {
+                selection.page = .workspace
+                open(.workspace)
             } else if let container = view.superview {
                 prepareCommunication(in: container)
             }
@@ -566,12 +577,24 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         appearanceOverlay?.removeFromSuperview()
         appearanceOverlay = nil
         updateCommunicationToolbar()
+        if page != .workspace, employeeWorkspace.isViewLoaded { employeeWorkspace.view.isHidden = true }
         guard page == .communication else {
             if let communicationView {
                 setCommunicationVisible(communicationView, false)
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
+            if page == .workspace {
+                let panel = employeeWorkspace.view
+                if panel.superview == nil {
+                    panel.frame = container.bounds
+                    panel.autoresizingMask = [.width, .height]
+                    container.addSubview(panel, positioned: .above, relativeTo: nil)
+                }
+                workbenchView.isHidden = true
+                panel.isHidden = false
+                return
+            }
             workbenchView.isHidden = false
             workbenchView.callAsyncJavaScript("window.cubeRootOpenPage(page)",
                 arguments: ["page": page.rawValue], in: nil, in: .page, completionHandler: nil)
