@@ -1076,7 +1076,7 @@ export default function PlayerControls({
 
   // URL updates can echo an earlier edit before the latest text arrives.
   // Keep the in-progress turn and its deferred URL write across these echoes.
-  const skipAutoResetRef = useRef(false);
+  const appliedDraftRef = useRef<{ text: string; step?: number } | null>(null);
   const algDraftRef = useRef(algDraft);
   const setupDraftRef = useRef(setupDraft);
   useEffect(() => { algDraftRef.current = algDraft; }, [algDraft]);
@@ -1146,6 +1146,7 @@ export default function PlayerControls({
   }, [scheduleAlgCommit]);
   // Immediate path (typing / scramble / alg picker): supersede any pending move-commit.
   const onAlgChange = useCallback((next: string) => {
+    if (appliedDraftRef.current?.text !== next) appliedDraftRef.current = null;
     pendingAlgCommitRef.current = null;
     if (algCommitTimerRef.current != null) { window.clearTimeout(algCommitTimerRef.current); algCommitTimerRef.current = null; }
     applyAlgToUrl(next);
@@ -1180,13 +1181,14 @@ export default function PlayerControls({
     }
     lastCommittedAlgRef.current = alg;
     lastCommittedHtmlRef.current = algHtml;
+    appliedDraftRef.current = null;
     setAlgDraft(formatIncomingSquareText(alg));
     recordMarkup(alg, incomingHtml);
   }, [alg, algHtml, incomingHtml, formatIncomingSquareText, recordMarkup]);
   const changeMarkedAlg = useCallback((text: string, html: string) => {
     recordMarkup(text, html);
     setMoveEditing(false);
-    skipAutoResetRef.current = false;
+    appliedDraftRef.current = null;
     setAlgDraft(text);
     onAlgChange(text);
   }, [onAlgChange, recordMarkup]);
@@ -1785,7 +1787,7 @@ export default function PlayerControls({
       replayPendingRef.current = true;
       setReplayPending(true);
       scrambleReqIdRef.current++;
-      skipAutoResetRef.current = false;
+      appliedDraftRef.current = null;
       animatingScrambleRef.current = false;
       if (!engineReady) return;
       replayedCubeRef.current = activeCube;
@@ -1796,9 +1798,14 @@ export default function PlayerControls({
     const actions = isSquarePuzzle ? squareActions : isIvy ? ivyActions : corner ? cornerActions : nxnItems;
     const prevText = prevAlgTextRef.current;
     prevAlgTextRef.current = algDraft;
-    if (skipAutoResetRef.current) {
-      skipAutoResetRef.current = false;
-      setStep(actions.length);
+    const applied = appliedDraftRef.current;
+    if (applied) {
+      // A URL echo can render the previous draft before React commits a drag.
+      // Only consume the physical turn when its matching draft reaches playback.
+      if (algDraft !== applied.text) return;
+      appliedDraftRef.current = null;
+      stepRef.current = applied.step ?? actions.length;
+      setStep(stepRef.current);
       return;
     }
     if (animatingScrambleRef.current) {
@@ -1847,7 +1854,7 @@ export default function PlayerControls({
     }
     jumpToStep(stepRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCube, engineReady, setupDraft, nxnItems, squareActions, ivyActions, cornerActions, playbackMode]);
+  }, [activeCube, engineReady, setupDraft, algDraft, nxnItems, squareActions, ivyActions, cornerActions, playbackMode]);
 
   /** 光标位置 → 光标前的完整步数(各拼图各自的 parser);解析不了返回 null。 */
   const caretStepOf = useCallback((text: string, caretIndex: number): number | null => {
@@ -2125,7 +2132,7 @@ export default function PlayerControls({
     setPlaying(false);
     twistyPlaybackPlayer?.pause();
     setCaretChar(null);
-    skipAutoResetRef.current = false;
+    appliedDraftRef.current = null;
     stepRef.current = restoreStep;
     setStep(restoreStep);
     setSetupDraft(nextSetup);
@@ -2257,9 +2264,12 @@ export default function PlayerControls({
     if (!moveText) return;
     const algEl = algElRef.current;
     if (!algEl) return;
+    // FTO records a swipe at the visible step, keeping the unplayed moves after it.
+    const nextToken = isFtoEngine ? findWhitespaceTokenPositions(algEl.value)[stepRef.current] : undefined;
+    const remaining = nextToken ? algEl.value.slice(nextToken.start) : '';
     const current = isMagicPuzzle(puzzleKind)
       ? magicMovesToString(cornerActions.slice(0, stepRef.current).flat() as MagicMove[])
-      : algEl.value;
+      : nextToken ? algEl.value.slice(0, nextToken.start) : algEl.value;
     const currentLine = current.slice(current.lastIndexOf('\n') + 1);
     const hasTrailingLineBreak = /\n[ \t]*$/.test(current);
     const appendAfterComment = (isSquarePuzzle || isTwistyMode)
@@ -2292,11 +2302,20 @@ export default function PlayerControls({
       const formatted = convertSquareText(next, convert);
       next = formatted ? formatted + ' ' : '';
     }
+    const caret = next.length;
+    const playedSteps = isFtoEngine ? findWhitespaceTokenPositions(next).length : undefined;
+    if (isFtoEngine && playbackMode === 'algorithm') {
+      // Preserve the start pose by moving the endpoint through suffix⁻¹ · drag · suffix.
+      const endpoint = [setupDraftRef.current, invertFtoEifAlgorithm(remaining), moveText, remaining].join(' ').trim();
+      anchoredSetup = { setup: reduceFtoEifAlgorithm(endpoint) ?? endpoint };
+    }
+    next += remaining;
     algEl.value = next;
     trackFeatureUse('sim_move');
-    algEl.selectionStart = algEl.selectionEnd = next.length;
+    algEl.selectionStart = algEl.selectionEnd = caret;
     autosize(algEl);
-    skipAutoResetRef.current = true;
+    appliedDraftRef.current = { text: next, step: playedSteps };
+    if (playedSteps !== undefined) stepRef.current = playedSteps;
     setAlgDraft(next);
     if (anchoredSetup) {
       // An end-anchored manual move advances the endpoint as well as the record.
@@ -2324,7 +2343,7 @@ export default function PlayerControls({
     // The native player uses the exact editor spelling to recognize its later
     // URL echo, including a batch of turns or a live-reduction setting change.
     return next;
-  }, [commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, restoreScramblePreview]);
+  }, [commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, playbackMode, restoreScramblePreview]);
 
   useEffect(() => {
     if (!userMoveRef) return;
@@ -2370,7 +2389,7 @@ export default function PlayerControls({
     const next = current.trimEnd() + (current.trim() ? ' ' : '') + moveText + ' ';
     algEl.value = next;
     algEl.selectionStart = algEl.selectionEnd = next.length;
-    skipAutoResetRef.current = true;
+    appliedDraftRef.current = { text: next };
     setAlgDraft(next);
     onAlgChange(next);
   }, [world, clearFrozen, isSquarePuzzle, isIvy, corner, isTwistyMode, onAlgChange, settings.animatePlayback, appendUserMove]);
@@ -2993,7 +3012,7 @@ export default function PlayerControls({
             setValue={text => {
               const el = algElRef.current;
               if (el) { el.value = text; autosize(el); }
-              skipAutoResetRef.current = false;
+              appliedDraftRef.current = null;
               setAlgDraft(text);
               onAlgChange(text);
             }}
@@ -3181,7 +3200,7 @@ export default function PlayerControls({
               const el = algElRef.current;
               if (!el) return;
               const text = el.value;
-              skipAutoResetRef.current = false; // 文本键盘改的是文字,回放该重置
+              appliedDraftRef.current = null; // 文本键盘改的是文字,回放该重置
               setAlgDraft(text);
               onAlgChange(text);
             }}
