@@ -2274,7 +2274,7 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
 .platform-lesson-dropzone-copy { display: grid; gap: 2px; min-width: 0; }
 .platform-lesson-dropzone-copy strong { font-size: 1rem; }
 .platform-lesson-dropzone-copy :is(span, small) { color: var(--muted-foreground); font-size: .875rem; }
-.platform-lesson-dropzone > button { justify-self: start; }
+.platform-lesson-dropzone > .platform-lesson-file-picker { justify-self: start; }
 @media (hover: none), (pointer: coarse) {
   .platform-lesson-drag-hint { display: none; }
 }
@@ -2305,7 +2305,7 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
 @container platform-lesson-file (width < 480px) {
   .platform-lesson-dropzone, .platform-lesson-upload-selected { gap: 10px 12px; padding: 14px; }
   .platform-lesson-dropzone { grid-template-columns: auto minmax(0, 1fr); }
-  .platform-lesson-dropzone > button { grid-column: 2; }
+  .platform-lesson-dropzone > .platform-lesson-file-picker { grid-column: 2; }
   .platform-lesson-upload-selected { grid-template-columns: minmax(0, 1fr); }
   .platform-lesson-upload-selected video, .platform-lesson-upload-placeholder { max-height: 152px; }
 }

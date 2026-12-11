@@ -86,7 +86,7 @@
 .platform-review-decision .platform-button { min-block-size: 44px; }
 .platform-review-decision .platform-review-note { padding-block: 0; }
 .platform-review-decision .platform-review-blocked { display: grid; gap: 4px; justify-items: start; }
-.platform-review-blocked > button { min-block-size: 44px; text-align: start; color: var(--accent); }
+.platform-review-blocked > .platform-review-prerequisite { min-block-size: 44px; text-align: start; color: var(--accent); }
 
 @media (max-width: 720px) {
   .platform-admin-review-layout { grid-template-columns: minmax(0, 1fr); }

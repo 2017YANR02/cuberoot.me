@@ -493,7 +493,7 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
               lesson={active.kind === 'lesson'} admin inline busy={busy} runAction={decide} hideHeading
               approvalBlocked={waitingForLesson ? <>
                 {t('付费课程需要先有一节通过审核的课时。', 'Approve at least one lesson before approving this paid course.')}
-                {prerequisite && <button type="button" className="platform-text-button" disabled={Boolean(busy)} onClick={() => select(prerequisite)}>
+                {prerequisite && <button type="button" className="platform-text-button platform-review-prerequisite" disabled={Boolean(busy)} onClick={() => select(prerequisite)}>
                   {t('审核待办中的课时', 'Review a pending lesson')}
                 </button>}
               </> : undefined} />}

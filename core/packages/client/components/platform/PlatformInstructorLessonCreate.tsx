@@ -202,7 +202,7 @@ export function PlatformLessonVideoUpload({ courseId, video, initialFile, disabl
           <span className="platform-lesson-drag-hint">{t('也可以将视频拖到这里', 'Or drop your video here')}</span>
           <small>{t('MP4、WebM 或 MOV，最大 1 GB', 'MP4, WebM or MOV up to 1 GB')}</small>
         </div>
-        <button type="button" className="platform-button platform-button-primary" disabled={disabled} onClick={() => openPicker()}>{t('选择视频', 'Select video')}</button>
+        <button type="button" className="platform-button platform-button-primary platform-lesson-file-picker" disabled={disabled} onClick={() => openPicker()}>{t('选择视频', 'Select video')}</button>
       </div> : <div className="platform-lesson-upload-selected" data-site-surface="panel">
         {preview ? <video ref={onVideoElement} controls playsInline preload="metadata" src={preview} onError={() => setCompatibility(true)} onLoadedMetadata={event => { const player = event.currentTarget; if (!player.videoWidth) setCompatibility(true); if (Number.isFinite(player.duration) && player.duration <= 86400) onDuration(Math.round(player.duration)); }} /> : <div className="platform-lesson-upload-placeholder"><Film aria-hidden /></div>}
         <div className="platform-lesson-upload-detail">

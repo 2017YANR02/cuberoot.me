@@ -5,6 +5,11 @@
     "reason": "打开可分享的员工消息详情，并支持返回团队消息流"
   },
   {
+    "path": "components/platform/PlatformInstructorActions.tsx",
+    "call": "useQueryStates(COURSE_EDITOR_QUERY) history='push'",
+    "reason": "讲师切换课时目录、课程资料或审核记录，可用浏览器返回原视图"
+  },
+  {
     "path": "components/platform/PlatformLanding.tsx",
     "call": "useQueryState('stage') history='push'",
     "reason": "预览其他学习阶段时使用浏览器历史返回实际阶段"

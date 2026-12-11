@@ -524,7 +524,6 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       </div>
       {validation ? <p className="platform-form-error" role="alert">{validation}</p> : null}
       <div className="platform-write-actions platform-form-actions">
-        {secondaryAction}
         {!publishedQuiz && <button type="submit" className={childPublishing ? 'platform-button' : 'platform-button platform-button-primary'}
           disabled={busy === actionKey || pendingUploads.size > 0 || unchangedDraft}>
           {pendingUploads.size ? t('正在上传图片…', 'Uploading image…') : busy === actionKey ? t('处理中…', 'Working…')
@@ -535,6 +534,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
           disabled={busy === actionKey || pendingUploads.size > 0}>
           {submitForReview}
         </button>}
+        {secondaryAction}
       </div>
     </form>
   );
