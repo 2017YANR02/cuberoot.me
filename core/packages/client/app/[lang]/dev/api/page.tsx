@@ -186,6 +186,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/admin/applications/:id/receipt', g: 'admin', c: 'no-store', zh: '登记实际银行到账，包含异常或过期来款，不授予认证', en: 'Record actual bank receipts, including mismatches and late transfers, without granting certification' },
   { d: 'enterprise-verification', m: 'GET', p: '/v1/enterprise-verification/organizations/:slug', g: 'login', c: 'no-store', zh: '读取企业认证状态', en: 'Read enterprise verification' },
   { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/organizations/:slug', g: 'login', c: 'no-store', zh: '申请对公账户认证', en: 'Apply for corporate account verification' },
+  { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/organizations/:slug/ocr', g: 'login', c: 'no-store', zh: '在获授权组织内识别营业执照资料', en: 'Read business license details for an authorized organization' },
   { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/organizations/:slug/:id/submit', g: 'login', c: 'no-store', zh: '申报已打款', en: 'Declare transfer sent' },
   { d: 'enterprise-verification', m: 'GET', p: '/v1/enterprise-verification/admin/settings', g: 'admin', c: 'no-store', zh: '读取收款设置', en: 'Read recipient settings' },
   { d: 'enterprise-verification', m: 'PUT', p: '/v1/enterprise-verification/admin/settings', g: 'admin', c: 'no-store', zh: '设置对公收款账户', en: 'Configure recipient account' },

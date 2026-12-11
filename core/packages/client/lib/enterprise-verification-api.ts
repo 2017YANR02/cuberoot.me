@@ -15,7 +15,9 @@ async function request<T>(path: string, method = 'GET', body?: unknown, operatio
   return handleApi<T>(response);
 }
 const orgPath = (slug: string) => `/organizations/${encodeURIComponent(slug)}`;
+export type RecognizedEnterpriseLicense = { legalName: string; creditCode: string; representative: string };
 export const getEnterpriseVerification = (slug: string) => request<EnterpriseVerificationState>(orgPath(slug));
+export const recognizeEnterpriseLicense = (slug: string, licenseDataUrl: string) => request<{ license: RecognizedEnterpriseLicense }>(`${orgPath(slug)}/ocr`, 'POST', { licenseDataUrl });
 export const applyEnterpriseVerification = (slug: string, draft: EnterpriseVerificationDraft, key: string) => request<{ application: EnterpriseVerificationApplication }>(orgPath(slug), 'POST', draft, key);
 export const submitEnterpriseTransfer = (slug: string, id: string) => request(`${orgPath(slug)}/${encodeURIComponent(id)}/submit`, 'POST', {});
 export const getEnterpriseBankSettings = () => request<{ keyReady: boolean; settings: EnterpriseBankRecipient | null }>('/admin/settings');
