@@ -142,3 +142,10 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 `0300_account_deskpet_selection.sql` 为账号增加桌宠选择。复用账号资料接口，合并保留目标账号的非空选择，注销随账号删除。需先迁移数据库再发布服务端，最后发布客户端。
 
 `0302_comp_absences.sql` 按比赛和 WCA ID 保存管理员确认的不参加记录，支持恢复；官方报名和成绩不变。账号注销仅清空最后编辑者引用，更正记录保留。初始记录为维护者确认的江门公开赛 2026 两位选手：2019JIAN54、2023DONG20。共同选手功能及其专用 API 已于 2026-11-07 移除；历史迁移、表和更正记录保留，不再提供名单维护入口。
+
+### 员工工作台
+
+- `0402_collaborative_document_search.sql` 保存可检索的正文与单元格。首次按权限检索时建立缓存，文件更新后刷新，删除文件时级联清理。
+- `0403_workspace_team_rooms.sql` 保存项目群成员、群消息、项目总结及个人周报。用户注销时删除群成员资格和个人周报，群消息保留并清空作者。
+- `0404_workspace_expense_settings.sql` 为公司保存员工报销助手设置和版本号。
+- `0405_workspace_shared_html.sql` 保存员工发布的 HTML 及其版本。撤回后两个网站的公开链接同时失效，注销发布者账号时级联清理。

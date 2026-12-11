@@ -11,6 +11,10 @@ import { projectTasksService } from './project-tasks.js';
 import { payrollService } from './payroll.js';
 import { eligibleRecipient } from './project-recipient.js';
 import { communicationService, messageImages, reportPostId } from './communication.js';
+import { teamRooms, searchRoomContent } from './team-rooms.js';
+import { getExpense, saveExpense } from './expense-settings.js';
+import { searchHub } from './hub-search.js';
+import { sharePages } from './share-pages.js';
 import { myOverviewService } from './my-overview.js';
 
 export type Actor = WorkspaceActor & { name: string; memberId?: number; canManageReports?: boolean };
@@ -73,7 +77,9 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
     await syncAdminMembers(q);
     const [member] = await q<{id: number; name: string}>(`SELECT id,name FROM ${memberSource} m WHERE user_id=? AND (active OR admin_access)`, [identity.uid]);
     if (!member) throw new WorkspaceError('请在入职页申请员工权限 / Request employee access on the onboarding page', 403);
-    if (identity.isAdmin && (user.is_admin || isAdminWcaId(user.wca_id))) return { kind: 'admin', role: 'admin', id: identity.uid, name: member.name, memberId:member.id, canManageReports:isAdminWcaId(user.wca_id) };
+    if (identity.isAdmin && (user.is_admin || isAdminWcaId(user.wca_id))) return { kind: 'admin', role: 'admin', id: identity.uid, name: member.name, memberId:member.id, canManageReports:isAdminWcaId(user.wca_id) || (process.env.NODE_ENV === 'development' &&
+      process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && process.env.DB_NAME === 'employee_workspace_local' &&
+      process.env.DB_HOST?.startsWith('/') === true && user.is_admin) };
     return { ...member, kind: 'staff', role: 'member' };
   }
   function admin(a: Actor) { if (a.kind !== 'admin') throw new WorkspaceError('需要管理员权限 / Administrator required', 403); }
@@ -121,10 +127,10 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
   function scope(a: Actor) {
     return {...reportReadScope(a),ownMemberId:employee(a).id};
   }
-  function readFilter(a: Actor) {
+  function readFilter(a: Actor, memberColumn = 'r.member_id') {
     if (a.canManageReports) return {sql:'TRUE',params:[] as unknown[]};
     const s = scope(a); const params: unknown[] = [];
-    const own = s.ownMemberId === null ? '' : (params.push(s.ownMemberId), 'r.member_id=? OR ');
+    const own = s.ownMemberId === null ? '' : (params.push(s.ownMemberId), memberColumn + '=? OR ');
     params.push([...s.submittedVisibilities]);
     const sql = `(${own}(r.status='submitted' AND r.visibility=ANY(?::text[])))`;
     return {sql,params};
@@ -165,6 +171,11 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
   }
   function contracts(q: QueryRunner, identity: Identity) {
     return contractsService(q, identity.uid, (message, status) => { throw new WorkspaceError(message, status); });
+  }
+  function rooms(q: QueryRunner, a: Actor, identity: Identity) {
+    return teamRooms(q, { uid: identity.uid, author: employee(a), superAdmin: a.canManageReports === true,
+      reportFilter: readFilter(a,'m.id'), audit: (action,id) => audit(q,a,action,id),
+      fail: (message,status) => { throw new WorkspaceError(message,status); } });
   }
   function projectTasks(q: QueryRunner, a: Actor, identity: Identity) {
     return projectTasksService(q, { userId: identity.uid, canManage: a.canManageReports === true,
@@ -218,6 +229,23 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       if (action === 'member-request') return memberRequestStatus(query, identity.uid);
       const a = await actor(query,identity);
       switch(action) {
+        case 'team-rooms': return rooms(query,a,identity).rooms();
+        case 'team-room': return rooms(query,a,identity).detail(search);
+        case 'room-messages': return rooms(query,a,identity).messages(search);
+        case 'weekly-reports': return rooms(query,a,identity).weekly(search);
+        case 'hub-overview': {
+          const [tasks] = await query<{count:number}>(`SELECT count(*)::int AS count FROM workspace_project_tasks
+            WHERE (user_id=? AND status IN ('proposed','in_progress')) OR (? AND status='submitted')`, [identity.uid, !!a.canManageReports]);
+          const pendingRequests = a.canManageReports ? (await pendingMemberRequests(query)).length : 0;
+          return { ...await getExpense(query), outstandingTasks:tasks.count, pendingRequests };
+        }
+        case 'expense-settings': return getExpense(query);
+        case 'hub-search': {
+          const term = z.string().trim().min(1).max(100).parse(search.get('q'));
+          const rows = await searchHub(query, term, { uid: identity.uid, manageTasks: !!a.canManageReports, reports: readFilter(a) });
+          return [...rows, ...await searchRoomContent(query, identity.uid, a, term)];
+        }
+        case 'share-pages': return sharePages(query, identity.uid).list();
         case 'my-overview': return myOverview(query, a, identity).overview(search);
         case 'contracts': return contracts(query, identity).list();
         case 'contract-drafts': return contracts(query, identity).drafts();
@@ -280,6 +308,17 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       }
       return write(identity,async(q,a)=>{
         switch(action){
+          case 'room-member': return rooms(q,a,identity).members(input);
+          case 'room-message': return rooms(q,a,identity).send(input);
+          case 'room-summary': return rooms(q,a,identity).summarize(input);
+          case 'weekly-report': return rooms(q,a,identity).saveWeekly(input);
+          case 'expense-settings': {
+            admin(a);
+            const saved = await saveExpense(q, input);
+            await audit(q,a,'expense-settings.update','company');
+            return saved;
+          }
+          case 'share-pages': return sharePages(q, identity.uid).change(input);
           case 'git-author': return myOverview(q, a, identity).setGitAuthor(input);
           case 'git-activity-sync': return myOverview(q, a, identity).syncGitActivity(input);
           case 'contract-draft-create': return contracts(q, identity).createDraft(input);

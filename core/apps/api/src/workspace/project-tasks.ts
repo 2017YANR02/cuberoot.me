@@ -43,11 +43,12 @@ export function projectTasksService(q: QueryRunner, access: {
   return {
     async list(search: URLSearchParams): Promise<ProjectTaskList> {
       const page = z.number().int().min(1).max(10000).parse(Number(search.get('page') || 1));
+      const id = z.uuid().optional().parse(search.get('id') || undefined);
       const tasks = await q<ProjectTask>(`SELECT ${columns},COALESCE(NULLIF(m.name,''),u.display_name,u.id::text) AS assignee
         FROM workspace_project_tasks p JOIN app_users u ON u.id=p.user_id
         LEFT JOIN workspace_members m ON m.user_id=p.user_id
-        WHERE p.user_id=? OR ?
-        ORDER BY (p.status='accepted'),p.due_date,p.id LIMIT 21 OFFSET ?`, [userId, canManage, (page - 1) * 20]);
+        WHERE (p.user_id=? OR ?) ${id ? 'AND p.id=?' : ''}
+        ORDER BY (p.status='accepted'),p.due_date,p.id LIMIT 21 OFFSET ?`, [userId, canManage, ...(id ? [id] : []), (page - 1) * 20]);
       const assignees = canManage ? await q<ProjectAssignee>(`SELECT u.id::int AS "userId",m.name ${activeRecipients} ORDER BY m.name,u.id`) : [];
       return { tasks: tasks.slice(0, 20), assignees, viewerUserId: userId, canManage, hasMore: tasks.length > 20 };
     },
