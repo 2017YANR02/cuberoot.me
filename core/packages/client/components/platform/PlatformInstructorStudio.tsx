@@ -63,7 +63,7 @@ export function InstructorOverview({ data }: {data: Row}) {
   const courses = rows(data.recentCourses);
   return <div className="platform-learning-workspace platform-instructor-dashboard">
     <section className="platform-instructor-overview">
-      <div className="platform-instructor-overview-heading"><div><h2>{t('教学概览','Teaching overview')}</h2><p>{t('查看教学进展与经营状况。','Review your teaching and business activity.')}</p></div><AppLink className="platform-button platform-button-primary" href={`${root}/courses/new`} prefetch={false}><Plus aria-hidden />{t('创建课程','Create course')}</AppLink></div>
+      <div className="platform-instructor-overview-heading"><div><h2>{t('教学概览','Teaching overview')}</h2><p>{t('查看教学进展与经营状况。','Review your teaching and business activity.')}</p></div><AppLink className="platform-button platform-button-primary" href={`${root}/videos/new`} prefetch={false}><Plus aria-hidden />{t('发布视频','Publish video')}</AppLink></div>
       <dl className="platform-instructor-metrics platform-studio-metrics">
         <div><dt><BookOpen size={18} aria-hidden />{t('课程总数','Total courses')}</dt><dd>{Number(data.courseCount??0)}</dd><AppLink href={`${root}/courses`}>{t('管理课程','Manage courses')}<ArrowRight size={14} aria-hidden /></AppLink></div>
         <div><dt><UsersRound size={18} aria-hidden />{t('有效学员','Active learners')}</dt><dd>{Number(data.studentCount??0)}</dd><AppLink href={`${root}/students`}>{t('查看学员','View learners')}<ArrowRight size={14} aria-hidden /></AppLink></div>

@@ -196,9 +196,10 @@ export interface PlatformActionResult {
   teacherEntryId?: number;
   message?: string;
   entity?: PlatformEntity;
-  course?: { id?: string; slug?: string; reviewStatus?: string | null };
+  course?: { id?: string; slug?: string; reviewStatus?: string | null; unchanged?: boolean };
   event?: { id: string };
-  lesson?: { id?: string; reviewStatus?: string | null };
+  lesson?: { id?: string; reviewStatus?: string | null; courseReviewId?: string | null; unchanged?: boolean };
+  quiz?: { id?: string; reviewStatus?: string | null; unchanged?: boolean };
   id?: string;
   entitlementId?: string | null;
   courseId?: string | null;

@@ -34,6 +34,13 @@ function nonEmptyText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+export function courseSummary(data: Record<string, unknown>, lang: string) {
+  const preferred = lang === 'en' ? 'En' : 'Zh';
+  const fallback = lang === 'en' ? 'Zh' : 'En';
+  return nonEmptyText(data[`summary${preferred}`]) || nonEmptyText(data[`summary${fallback}`])
+    || nonEmptyText(data[`description${preferred}`]) || nonEmptyText(data[`description${fallback}`]);
+}
+
 function courseCoverUrl(value: unknown): string | undefined {
   const url = nonEmptyText(value);
   return /^(?:\/(?![/\\])|https?:\/\/)/i.test(url) ? url : undefined;
@@ -59,7 +66,6 @@ export function courseCatalogDetails(course: PlatformEntity) {
     puzzles,
     topics,
     coverUrl: coverUrl ?? mobileCoverUrl,
-    mobileCoverUrl,
     instructors,
     instructorsEn,
     lessonCount: data.lessonCount != null && Number.isInteger(lessonCount) && lessonCount >= 0 ? lessonCount : undefined,

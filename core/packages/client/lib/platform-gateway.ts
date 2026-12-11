@@ -29,6 +29,7 @@ export interface PlatformLoadOptions {
   trialOnly?: boolean;
   facets?: boolean;
   pendingOnly?: boolean;
+  reviewOnly?: boolean;
   courseIds?: string;
   days?: number;
   activitiesOnly?: boolean;
@@ -104,6 +105,7 @@ function queryString(options: PlatformLoadOptions): string {
   if (options.includeTrialHistory) query.set('trialHistory', '1');
   if (options.facets) query.set('facets', '1');
   if (options.pendingOnly) query.set('pending', '1');
+  if (options.reviewOnly) query.set('reviewOnly', '1');
   if (options.courseIds) query.set('courseIds', options.courseIds);
   const value = query.toString();
   return value ? `?${value}` : '';
@@ -410,17 +412,39 @@ export async function uploadPlatformLessonCover(
   courseId: string,
   lessonId: string,
   file: File,
+  requestKey = idempotencyKey(),
 ): Promise<PlatformActionResult> {
   const coursesPath = scope === 'classroom' ? '/v1/platform/courses' : `/v1/platform/${scope}/courses`;
   const response = await sessionFetch(apiUrl(
     `${coursesPath}/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/${scope === 'instructor' ? 'cover-review' : 'cover'}`,
   ), {
     method: 'PUT',
-    headers: { ...authHeaders(false), 'Content-Type': file.type, 'Idempotency-Key': idempotencyKey() },
+    headers: { ...authHeaders(false), 'Content-Type': file.type, 'Idempotency-Key': requestKey },
     body: file,
   });
   if (response.status === 401 || response.status === 403) throw new PlatformPermissionError(response.status);
   return handleApi<PlatformActionResult>(response);
+}
+
+export async function uploadPlatformLessonImage(courseId: string, image: Blob, signal: AbortSignal): Promise<{ imageId: string }> {
+  const response = await sessionFetch(apiUrl(`/v1/platform/instructor/courses/${encodeURIComponent(courseId)}/lesson-images`), {
+    method: 'POST',
+    headers: { ...authHeaders(false), 'Content-Type': image.type, 'Idempotency-Key': idempotencyKey() },
+    body: image,
+    signal,
+  });
+  return handleApi<{ imageId: string }>(response);
+}
+
+export async function loadPlatformLessonImage(courseId: string, imageId: string, lessonId: string | undefined, signal: AbortSignal): Promise<Blob> {
+  const course = encodeURIComponent(courseId);
+  const image = encodeURIComponent(imageId);
+  const options = { headers: authHeaders(false), cache: 'no-store' as const, signal };
+  const response = lessonId
+    ? await optionalSessionGet(apiUrl(`/v1/platform/courses/${course}/lessons/${encodeURIComponent(lessonId)}/images/${image}`), options)
+    : await sessionFetch(apiUrl(`/v1/platform/instructor/courses/${course}/lesson-images/${image}`), options);
+  if (!response.ok) throw new Error('Lesson image could not be loaded');
+  return response.blob();
 }
 
 export const PLATFORM_PRIVACY_POLICY_VERSION = 'platform-privacy-v1';
@@ -436,22 +460,34 @@ export async function loadPlatformPrivacyConsents(signal?: AbortSignal): Promise
   return Array.isArray(body.items) ? body.items : [];
 }
 
+export class PlatformCourseEditConflict extends Error {
+  constructor() {
+    super('Course changed since it was loaded');
+    this.name = 'PlatformCourseEditConflict';
+  }
+}
+
 function idempotencyKey(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `platform-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function writeHeaders(): HeadersInit {
-  return { ...authHeaders(), 'Idempotency-Key': idempotencyKey() };
+function writeHeaders(requestKey = idempotencyKey()): HeadersInit {
+  return { ...authHeaders(), 'Idempotency-Key': requestKey };
 }
 
-async function write(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', payload?: Record<string, unknown>): Promise<PlatformActionResult> {
+async function write(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', payload?: Record<string, unknown>, requestKey?: string): Promise<PlatformActionResult> {
   const response = await sessionFetch(apiUrl(path), {
     method,
-    headers: writeHeaders(),
+    headers: writeHeaders(requestKey),
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   if (response.status === 401 || response.status === 403) throw new PlatformPermissionError(response.status);
+  if (response.status === 409 && method === 'PATCH' && /^\/v1\/platform\/(admin|instructor)\/courses\/[^/]+$/.test(path)) {
+    const envelope = asRecord(await response.clone().json().catch(() => null));
+    const details = asRecord(asRecord(envelope?.error)?.details);
+    if (details?.reason === 'course_edit_conflict') throw new PlatformCourseEditConflict();
+  }
   return handleApi<PlatformActionResult>(response);
 }
 
@@ -580,7 +616,11 @@ export async function executePlatformAction(
     case 'archive-instructor': return write('/v1/platform/instructor/archive', 'POST', {});
     case 'link-instructor-profile': return write('/v1/platform/instructor/profile-link', 'POST', payload);
     case 'initialize-instructor-profile': return write('/v1/platform/instructor/profile', 'POST', {});
-    case 'save-instructor-course': return write(`/v1/platform/instructor/courses${id ? `/${encodeURIComponent(id)}` : ''}`, id ? 'PATCH' : 'POST', publicationReviewPayload(payload));
+    case 'save-instructor-course': {
+      if (id) return write(`/v1/platform/instructor/courses/${encodeURIComponent(id)}`, 'PATCH', publicationReviewPayload(payload));
+      const { requestKey, ...course } = payload;
+      return write('/v1/platform/instructor/courses', 'POST', publicationReviewPayload(course), typeof requestKey === 'string' ? requestKey : undefined);
+    }
     case 'approve-course-reviews': return write(`/v1/platform/admin/courses/${requiredId(input)}/content-reviews/approve-all`, 'POST', {});
     case 'hide-course-review': return write(`/v1/platform/admin/courses/${requiredId(input)}/reviews/${requiredPayloadId(payload, 'reviewId')}`, 'PATCH', withoutPayloadKeys(payload, ['reviewId']));
     case 'decide-content-review': return write(`/v1/platform/admin/courses/${requiredId(input)}/content-reviews/${requiredPayloadId(payload, 'reviewId')}/decision`, 'POST', withoutPayloadKeys(payload, ['reviewId']));
@@ -591,10 +631,14 @@ export async function executePlatformAction(
       const lessonId = typeof payload.lessonId === 'string' && payload.lessonId.trim()
         ? encodeURIComponent(payload.lessonId.trim())
         : null;
+      const request = route.area === 'instructor'
+        ? publicationReviewPayload({ ...payload, ...(payload.status === 'published' && { publishCourseWithLesson: true }) })
+        : payload;
       return write(
         `/v1/platform/${courseManagementScope(route)}/courses/${courseId}/lessons${lessonId ? `/${lessonId}` : ''}`,
         lessonId ? 'PATCH' : 'POST',
-        withoutPayloadKeys(route.area === 'instructor' ? publicationReviewPayload(payload) : payload, ['lessonId']),
+        withoutPayloadKeys(request, ['lessonId', 'requestKey']),
+        typeof payload.requestKey === 'string' ? payload.requestKey : undefined,
       );
     }
     case 'delete-course-lesson': {

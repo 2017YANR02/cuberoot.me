@@ -10,6 +10,13 @@ export async function platformLearningRequest<T>(path: string, body?: Record<str
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal, keepalive,
   }));
 }
+/** Managed course responses and public directories expose different media fields. */
+export function platformLessonHasVideo(lesson: Record<string, unknown> | undefined): boolean | undefined {
+  if (typeof lesson?.hasVideo === 'boolean') return lesson.hasVideo;
+  if ([lesson?.mediaId, lesson?.driveVideo].some(value => typeof value === 'string' && value.trim())) return true;
+  return lesson?.mediaId === null ? false : undefined;
+}
+
 export interface LearningNote { id: string; body: string; positionSeconds: number | null; updatedAt?: string; lessonId?: string; courseId?: string; title?: string; courseTitleZh?: string; courseTitleEn?: string }
 export interface LearningLesson { id: string; slug?: string; title?: string; titleZh?: string; titleEn?: string; ordinal?: number; status?: string; progressBps?: number; durationSeconds?: number; accessScope?: string; locked?: boolean; hasVideo?: boolean; posterUrl?: string }
 export interface QuizFeedback { questionId: string; selected: unknown; expected: unknown; correct: boolean; explanation?: string }

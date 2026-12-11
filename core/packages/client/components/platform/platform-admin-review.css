@@ -1,0 +1,103 @@
+.platform-admin-course-page:has(.platform-admin-review-layout) { max-width: 72rem; }
+
+.platform-admin-review-layout {
+  display: grid;
+  grid-template-columns: clamp(12rem, var(--platform-review-queue-width, 16rem), 40%) 10px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 16px;
+  min-width: 0;
+}
+
+.platform-admin-review-queue {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.platform-admin-review-queue h2,
+.platform-admin-review-detail h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.platform-admin-review-queue h2 { font-size: 1rem; }
+.platform-admin-review-queue h2 span,
+.platform-admin-review-queue p { color: var(--muted-foreground); }
+.platform-admin-review-queue h2 span { margin-inline-start: 6px; font-variant-numeric: tabular-nums; }
+.platform-admin-review-queue p { margin: 0; }
+
+.platform-admin-review-queue ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; }
+.platform-admin-review-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  inline-size: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
+.platform-admin-review-item span { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.platform-admin-review-item strong { font-size: .9375rem; }
+.platform-admin-review-item :is(small, svg) { color: var(--muted-foreground); }
+.platform-admin-review-item[aria-current] { background: var(--accent-soft); }
+.platform-admin-review-item:is(:hover, :focus-visible) strong,
+.platform-admin-review-item[aria-current] strong,
+.platform-admin-review-back:focus-visible { color: var(--accent); }
+.platform-admin-review-item:disabled { cursor: default; }
+
+.platform-admin-review-layout .platform-admin-review-divider {
+  position: relative;
+  align-self: stretch;
+  inline-size: 24px;
+  justify-self: center;
+}
+.platform-admin-review-divider::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 50%;
+  inline-size: 1px;
+  background: var(--border-default);
+}
+.platform-admin-review-divider:is(:hover, :focus-visible)::after { background: var(--accent); }
+.platform-admin-review-detail { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.platform-admin-review-detail h2 { font-size: clamp(1.125rem, 2vw, 1.5rem); }
+.platform-admin-review-detail-heading p { margin: 4px 0 0; color: var(--muted-foreground); }
+.platform-admin-review-detail .platform-content-review-video { width: min(100%, 44rem); }
+.platform-admin-review-detail .platform-admin-review-back { display: none; }
+.platform-admin-review-detail h2:focus,
+.platform-admin-review-queue h2:focus { outline: none; }
+
+.platform-review-decision {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--border-default);
+}
+.platform-review-decision .platform-form-actions { margin: 0; }
+.platform-review-decision .platform-button { min-block-size: 44px; }
+.platform-review-decision .platform-review-note { padding-block: 0; }
+.platform-review-decision .platform-review-blocked { display: grid; gap: 4px; justify-items: start; }
+.platform-review-blocked > button { min-block-size: 44px; text-align: start; color: var(--accent); }
+
+@media (max-width: 720px) {
+  .platform-admin-review-layout { grid-template-columns: minmax(0, 1fr); }
+  .platform-admin-review-layout .platform-admin-review-divider,
+  .platform-admin-course-workspace[data-review-detail-open="false"] .platform-admin-review-detail,
+  .platform-admin-course-workspace[data-review-detail-open="true"] .platform-admin-review-queue { display: none; }
+  .platform-admin-review-detail .platform-admin-review-back {
+    display: inline-flex;
+    min-block-size: 44px;
+    align-items: center;
+    justify-self: start;
+    gap: 6px;
+  }
+}

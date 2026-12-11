@@ -301,7 +301,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
           expect(host.querySelector('.platform-instructor-studio')?.getAttribute('data-collapsed')).toBe('true');
         }
       }
-      for (const path of ['instructor/courses/new', 'instructor/courses/course-1']) {
+      for (const path of ['instructor/videos/new', 'instructor/courses/course-1']) {
         pathname.mockReturnValue(`/zh/platform/${path}`);
         await act(async () => root.render(createElement(PlatformShell, { children: null })));
         expect(host.querySelector('.workspace-navigation-header')).toBeNull();
@@ -365,7 +365,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
       expect(host.querySelector('.platform-admin-context-nav [aria-current]')?.getAttribute('href')).toBe('/platform/admin/courses');
       expect(host.querySelector('.platform-workspace-nav')).toBeNull();
       expect([...host.querySelectorAll('.platform-nav a, .platform-context-nav a')].every(link => link.getAttribute('data-scroll') === 'false')).toBe(true);
-      await render('/zh/platform/admin/courses/new', true);
+      await render('/zh/platform/admin/courses/review-course', true);
       expect(host.querySelector('.platform-home-header')).toBe(masthead);
       expect(host.querySelector('.platform-admin-context-nav [aria-current]')?.getAttribute('href')).toBe('/platform/admin/courses');
       await render('/zh/platform/admin/community', false);

@@ -1,6 +1,6 @@
 'use client';
 
-import Image, { getImageProps } from 'next/image';
+import Image from 'next/image';
 import { BookOpen, Check, GraduationCap } from '@app-foundation/icons/lucide';
 import type { ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
@@ -20,7 +20,6 @@ import { catalogInstructorName } from '@/lib/teacher-directory-presentation';
 import { PlatformCatalogCard } from './PlatformCatalogCard';
 import { localDetailHref } from './PlatformRouteHelpers';
 
-const mobileCoverSizes = '(max-width: 307px) 80px, (max-width: 430px) 26vw, 112px';
 const courseCoverSizes = '(max-width: 307px) 80px, (max-width: 430px) 26vw, (max-width: 600px) 112px, (max-width: 960px) 50vw, 370px';
 const courseCatalogCoverSizes = '(max-width: 600px) 144px, (max-width: 796px) 50vw, (max-width: 1048px) 33vw, (max-width: 1232px) 25vw, 288px';
 const catalogCoverSizes = '(max-width: 540px) 100vw, (max-width: 796px) 50vw, (max-width: 1048px) 33vw, (max-width: 1232px) 25vw, 288px';
@@ -102,17 +101,11 @@ export function PlatformCourseToolbar({ query, puzzle, topic, sort, puzzles, top
 
 type CourseDetails = ReturnType<typeof courseCatalogDetails>;
 
-export function PlatformCourseCover({ coverUrl, mobileCoverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes, artwork }: Pick<CourseDetails, 'coverUrl' | 'mobileCoverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string; artwork?: ReactNode }) {
-  const mobile = mobileCoverUrl
-    ? getImageProps({ src: mobileCoverUrl, alt: '', fill: true, sizes: mobileCoverSizes, unoptimized: !mobileCoverUrl.startsWith('/') }).props
-    : null;
-  return <div className="platform-course-card-cover" data-mobile-cover={mobile ? 'portrait' : undefined} aria-hidden={lessonCountLabel || children ? undefined : true}>
+export function PlatformCourseCover({ coverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes, artwork }: Pick<CourseDetails, 'coverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string; artwork?: ReactNode }) {
+  return <div className="platform-course-card-cover" aria-hidden={lessonCountLabel || children ? undefined : true}>
     {artwork ?? <BookOpen size={32} aria-hidden="true" />}
-    {coverUrl && <picture>
-      {mobile && <source media="(max-width: 600px)" srcSet={mobile.srcSet ?? mobile.src} sizes={mobile.sizes} />}
-      <Image src={coverUrl} alt="" fill sizes={sizes ?? (catalog ? catalogCoverSizes : courseCoverSizes)} loading={eager ? 'eager' : 'lazy'}
-        unoptimized={!coverUrl.startsWith('/')} onError={event => { event.currentTarget.hidden = true; }} />
-    </picture>}
+    {coverUrl && <Image src={coverUrl} alt="" fill sizes={sizes ?? (catalog ? catalogCoverSizes : courseCoverSizes)} loading={eager ? 'eager' : 'lazy'}
+      unoptimized={!coverUrl.startsWith('/')} onError={event => { event.currentTarget.hidden = true; }} />}
     {lessonCountLabel && <span className="platform-course-cover-count">{lessonCountLabel}</span>}
     {children}
   </div>;

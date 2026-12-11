@@ -63,36 +63,27 @@ export const field = <const Key extends string>(key: Key, zh: string, en: string
   return {key,label,...input,...(structured?{kind:'structured' as const}:markdown?{kind:'markdown' as const}:{}),...(fractional?{kind:'money' as const,min:input.min==null?undefined:input.min/100,max:input.max==null?undefined:input.max/100,step:0.01,defaultValue:input.defaultValue==null?undefined:Number(input.defaultValue)/100}:{})};
 };
 
-const COURSE_FIELDS = [
-  field('titleZh', '中文标题', 'Chinese title', { sectionTitle: text('基本信息', 'Basic information'), required: true, maxLength: 240 }),
-  field('titleEn', '英文标题', 'English title', { required: true, maxLength: 240 }),
-  field('summaryZh', '中文摘要', 'Chinese summary', { kind: 'textarea', rows: 3, maxLength: 4000 }),
-  field('summaryEn', '英文摘要', 'English summary', { kind: 'textarea', rows: 3, maxLength: 4000 }),
-  field('descriptionZh', '中文说明', 'Chinese description', { kind: 'textarea', rows: 7 }),
-  field('descriptionEn', '英文说明', 'English description', { kind: 'textarea', rows: 7 }),
-  field('presentation', '课程介绍与大纲', 'Course presentation and outline', { kind: 'structured', sectionTitle: text('封面与课程内容', 'Cover and course content') }),
+export const INSTRUCTOR_COURSE_FIELDS = [
+  field('titleZh', '标题', 'Title', { sectionTitle: text('基本信息', 'Basic information'), required: true, maxLength: 240 }),
+  field('titleEn', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('summaryZh', '摘要', 'Summary', { kind: 'textarea', rows: 3, maxLength: 4000 }),
+  field('summaryEn', '摘要', 'Summary', { kind: 'textarea', rows: 3, maxLength: 4000 }),
+  field('presentation', '课程资料', 'Course details', { kind: 'structured', sectionTitle: text('封面与课程内容', 'Cover and course content') }),
   field('enrollmentMode', '报名方式', 'Enrollment mode', { sectionTitle: text('报名与定价', 'Enrollment and pricing'), kind: 'select', options: [option('free', '免费', 'Free'), option('purchase', '购买', 'Purchase'), option('invite', '邀请', 'Invite'), option('admin_grant', '管理员授予', 'Administrator grant')] }),
   field('currency', '币种', 'Currency', { kind: 'select', required: true, defaultValue: 'CNY', options: [option('CNY', '人民币（CNY）', 'Chinese yuan (CNY)'), option('USD', '美元（USD）', 'US dollar (USD)')] }),
   field('baseAmountMinor', '基础价格（分）', 'Base amount (minor units)', { kind: 'number', min: 0, step: 1, required: true }),
   field('memberAmountMinor', '权益价格（分）', 'Entitlement amount (minor units)', { kind: 'number', min: 0, step: 1 }),
-  field('status', '状态', 'Status', { sectionTitle: text('发布设置', 'Publishing'), kind: 'select', options: [option('draft', '草稿', 'Draft'), option('published', '已发布', 'Published'), option('unlisted', '不公开列出', 'Unlisted'), option('archived', '已归档', 'Archived')] }),
-  field('slug', '课程链接标识', 'Course URL identifier', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,119}', maxLength: 120, placeholder: text('例如 3x3-beginner', 'e.g. 3x3-beginner') }),
 ] satisfies ContractFields<PlatformCourseWrite>;
 
-export const INSTRUCTOR_COURSE_FIELDS = COURSE_FIELDS.map(item => item.key === 'status'
-  ? { ...item, label: text('发布方式', 'Publication'), options: [option('draft', '保存草稿', 'Save draft'), option('published', '提交审核 · 公开发布', 'Submit for public publication'), option('unlisted', '提交审核 · 不公开列出', 'Submit for unlisted publication'), option('archived', '已归档', 'Archived')] }
-  : item);
-export const INSTRUCTOR_COURSE_CREATE_FIELDS = INSTRUCTOR_COURSE_FIELDS.map(item => item.key === 'slug'
-  ? { ...item, required: false, label: text('课程链接标识（选填）', 'Course URL identifier (optional)'), placeholder: text('留空自动生成', 'Generated if left blank') }
-  : item.key === 'baseAmountMinor' ? { ...item, defaultValue: 0 }
-  : item);
+export const INSTRUCTOR_COURSE_CREATE_FIELDS = INSTRUCTOR_COURSE_FIELDS.map(item =>
+  item.key === 'baseAmountMinor' ? { ...item, defaultValue: 0 } : item);
 
 const EVENT_FIELDS = [
   field('slug', 'Slug', 'Slug', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,119}', maxLength: 120 }),
-  field('titleZh', '中文标题', 'Chinese title', { required: true, maxLength: 240 }),
-  field('titleEn', '英文标题', 'English title', { required: true, maxLength: 240 }),
-  field('descriptionZh', '中文说明', 'Chinese description', { kind: 'textarea', rows: 5 }),
-  field('descriptionEn', '英文说明', 'English description', { kind: 'textarea', rows: 5 }),
+  field('titleZh', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('titleEn', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('descriptionZh', '说明', 'Description', { kind: 'textarea', rows: 5 }),
+  field('descriptionEn', '说明', 'Description', { kind: 'textarea', rows: 5 }),
   field('status', '状态', 'Status', { kind: 'select', options: [option('draft', '草稿', 'Draft'), option('published', '已发布', 'Published'), option('cancelled', '已取消', 'Cancelled'), option('completed', '已结束', 'Completed'), option('archived', '已归档', 'Archived')] }),
   field('startsAt', '开始时间', 'Starts at', { kind: 'datetime-local', required: true }),
   field('endsAt', '结束时间', 'Ends at', { kind: 'datetime-local', required: true }),
@@ -105,13 +96,13 @@ const EVENT_FIELDS = [
 
 const NEWS_FIELDS = [
   field('category', '资讯分类', 'Category'),
-  field('excerptZh', '中文摘要', 'Chinese summary', { kind: 'textarea', rows: 3 }),
-  field('excerptEn', '英文摘要', 'English summary', { kind: 'textarea', rows: 3 }),
+  field('excerptZh', '摘要', 'Summary', { kind: 'textarea', rows: 3 }),
+  field('excerptEn', '摘要', 'Summary', { kind: 'textarea', rows: 3 }),
   field('slug', 'Slug', 'Slug', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,159}', maxLength: 160 }),
-  field('titleZh', '中文标题', 'Chinese title', { required: true, maxLength: 240 }),
-  field('titleEn', '英文标题', 'English title', { required: true, maxLength: 240 }),
-  field('bodyZh', '中文正文', 'Chinese article', { kind: 'markdown', rows: 10, required: true }),
-  field('bodyEn', '英文正文', 'English article', { kind: 'markdown', rows: 10, required: true }),
+  field('titleZh', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('titleEn', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('bodyZh', '正文', 'Article', { kind: 'markdown', rows: 10, required: true }),
+  field('bodyEn', '正文', 'Article', { kind: 'markdown', rows: 10, required: true }),
   field('status', '状态', 'Status', { kind: 'select', options: [option('draft', '草稿', 'Draft'), option('published', '已发布', 'Published'), option('archived', '已归档', 'Archived')] }),
 ] satisfies ContractFields<PlatformNewsWrite>;
 
@@ -121,27 +112,27 @@ const PRODUCT_FIELDS = [
   field('presentation', '商品介绍', 'Product presentation', { kind: 'structured' }),
   field('slug', 'Slug', 'Slug', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,119}', maxLength: 120 }),
   field('productType', '商品类型', 'Product type', { kind: 'select', options: [option('physical', '实物', 'Physical'), option('digital', '数字内容', 'Digital')] }),
-  field('titleZh', '中文标题', 'Chinese title', { required: true, maxLength: 240 }),
-  field('titleEn', '英文标题', 'English title', { required: true, maxLength: 240 }),
-  field('descriptionZh', '中文说明', 'Chinese description', { kind: 'textarea', rows: 6 }),
-  field('descriptionEn', '英文说明', 'English description', { kind: 'textarea', rows: 6 }),
+  field('titleZh', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('titleEn', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('descriptionZh', '说明', 'Description', { kind: 'textarea', rows: 6 }),
+  field('descriptionEn', '说明', 'Description', { kind: 'textarea', rows: 6 }),
   field('status', '状态', 'Status', { kind: 'select', options: [option('draft', '草稿', 'Draft'), option('active', '销售中', 'Active'), option('archived', '已归档', 'Archived')] }),
   field('variants', '规格、价格与库存', 'Variants, prices & stock', { kind: 'structured', defaultValue: '[]' }),
 ] satisfies ContractFields<PlatformProductWrite>;
 
 const PATH_FIELDS = [
   field('slug', 'Slug', 'Slug', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,119}', maxLength: 120 }),
-  field('titleZh', '中文标题', 'Chinese title', { required: true, maxLength: 240 }),
-  field('titleEn', '英文标题', 'English title', { required: true, maxLength: 240 }),
-  field('descriptionZh', '中文说明', 'Chinese description', { kind: 'textarea', rows: 6 }),
-  field('descriptionEn', '英文说明', 'English description', { kind: 'textarea', rows: 6 }),
+  field('titleZh', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('titleEn', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('descriptionZh', '说明', 'Description', { kind: 'textarea', rows: 6 }),
+  field('descriptionEn', '说明', 'Description', { kind: 'textarea', rows: 6 }),
   field('status', '状态', 'Status', { kind: 'select', options: [option('draft', '草稿', 'Draft'), option('published', '已发布', 'Published'), option('archived', '已归档', 'Archived')] }),
   field('items', '课程与课次 JSON 数组', 'Course and lesson JSON array', { kind: 'json', rows: 8, required: true }),
 ] satisfies ContractFields<PlatformPathWrite>;
 
 export const INSTRUCTOR_APPLICATION_FIELDS = [
   field('publicName', '姓名', 'Name', { sectionTitle: text('基本资料', 'Basic information'), required: true, maxLength: 160 }),
-  field('publicNameEn', '英文姓名（选填）', 'English name (optional)', { maxLength: 160 }),
+  field('publicNameEn', '姓名', 'Name', { maxLength: 160 }),
   field('city', '所在城市（线下授课必填）', 'City (required for in-person teaching)', { sectionTitle: text('授课信息', 'Teaching details'), maxLength: 160 }),
   field('teachingMode', '授课方式', 'Teaching mode', { kind: 'select', required: true, defaultValue: 'both', options: [option('online', '线上', 'Online'), option('in_person', '线下', 'In person'), option('both', '线上及线下', 'Both')] }),
   field('specialties', '擅长方向', 'Specialties', { kind: 'lines', required: true }),
@@ -158,10 +149,10 @@ export const LESSON_ACCESS_OPTIONS = [
 export const LESSON_FIELDS = [
   field('slug', '课时 Slug', 'Lesson slug', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,119}', maxLength: 120 }),
   field('ordinal', '顺序', 'Order', { kind: 'number', min: 0, max: 1000000, step: 1, required: true }),
-  field('titleZh', '中文标题', 'Chinese title', { required: true, maxLength: 240 }),
-  field('titleEn', '英文标题', 'English title', { required: true, maxLength: 240 }),
-  field('bodyZh', '中文课时内容', 'Chinese lesson content', { kind: 'markdown', rows: 9 }),
-  field('bodyEn', '英文课时内容', 'English lesson content', { kind: 'markdown', rows: 9 }),
+  field('titleZh', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('titleEn', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('bodyZh', '课时内容', 'Lesson content', { kind: 'markdown', rows: 9 }),
+  field('bodyEn', '课时内容', 'Lesson content', { kind: 'markdown', rows: 9 }),
   field('driveVideo', '网盘视频（文件 ID 或预览网址）', 'Drive video (file ID or preview URL)', { maxLength: 2048, placeholder: text('在网盘打开视频预览后，复制地址栏网址', 'Open the video preview in Drive, then copy the address-bar URL') }),
   field('durationSeconds', '时长（秒）', 'Duration (seconds)', { kind: 'number', min: 0, max: 86400, step: 1 }),
   field('videoChapters', '视频章节', 'Video chapters', { kind: 'json', defaultValue: '[]' }),
@@ -171,8 +162,8 @@ export const LESSON_FIELDS = [
 
 export const QUIZ_FIELDS = [
   field('slug', '测验 Slug', 'Quiz slug', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,119}', maxLength: 120 }),
-  field('titleZh', '中文标题', 'Chinese title', { required: true, maxLength: 240 }),
-  field('titleEn', '英文标题', 'English title', { required: true, maxLength: 240 }),
+  field('titleZh', '标题', 'Title', { required: true, maxLength: 240 }),
+  field('titleEn', '标题', 'Title', { required: true, maxLength: 240 }),
   field('passingScoreBps', '及格分（万分制）', 'Passing score (basis points)', { kind: 'number', min: 0, max: 10000, step: 1, required: true, defaultValue: 6000 }),
   field('maxAttempts', '最多尝试次数', 'Maximum attempts', { kind: 'number', min: 1, max: 1000000, step: 1 }),
   field('status', '状态', 'Status', { kind: 'select', defaultValue: 'draft', options: [option('draft', '草稿', 'Draft'), option('published', '已发布', 'Published'), option('archived', '已归档', 'Archived')] }),
@@ -195,14 +186,13 @@ export const SHIPPING_ADDRESS_FIELDS = [
 export const LESSON_EDIT_FIELDS = LESSON_FIELDS.filter((item) => item.key !== 'durationSeconds');
 
 export const ADMIN_FORMS: Readonly<Record<string, DomainFormSpec>> = {
-  'admin-course-new': { title: text('课程资料', 'Course details'), action: 'admin-save', fields: COURSE_FIELDS },
   'admin-event-new': { title: text('活动资料', 'Event details'), action: 'admin-save', fields: EVENT_FIELDS },
   'admin-teacher-new': { title: text('讲师账号', 'Instructor account'), action: 'admin-save', fields: [
     field('userId', '主站用户 ID', 'Main-site user ID', { kind: 'number', min: 1, step: 1, required: true }),
     field('displayName', '显示名称', 'Display name', { required: true, maxLength: 200 }),
     field('teacherEntryId', '公开讲师资料 ID', 'Public teacher profile ID', { kind: 'number', min: 1, step: 1 }),
-    field('bioZh', '中文简介', 'Chinese biography', { kind: 'textarea', rows: 6, maxLength: 50000 }),
-    field('bioEn', '英文简介', 'English biography', { kind: 'textarea', rows: 6, maxLength: 50000 }),
+    field('bioZh', '简介', 'Biography', { kind: 'textarea', rows: 6, maxLength: 50000 }),
+    field('bioEn', '简介', 'Biography', { kind: 'textarea', rows: 6, maxLength: 50000 }),
   ] },
   'admin-teacher': { title: text('讲师资料', 'Instructor profile'), action: 'admin-save', fields: [
     field('status', '状态', 'Status', { kind: 'select', options: [option('active', '启用', 'Active'), option('suspended', '暂停', 'Suspended'), option('archived', '归档', 'Archived')] }),
@@ -240,7 +230,7 @@ export const ADMIN_FORMS: Readonly<Record<string, DomainFormSpec>> = {
     field('type', '页面行为', 'Page behavior', { kind: 'select', required: true, defaultValue: 'redirect', options: [option('redirect', '直接跳转', 'Redirect'), option('landing', '聚合落地页', 'Landing page')] }),
     field('targetKind', '目标类型', 'Target kind', { kind: 'select', required: true, defaultValue: 'internal_path', options: [option('internal_path', '站内路径', 'Internal path'), option('external_url', '外部网址', 'External URL'), option('content', '文字内容', 'Content')] }),
     field('targetValue', '目标值', 'Target value', { required: true, defaultValue: '/' }),
-    field('titleZh', '中文标题', 'Chinese title'), field('titleEn', '英文标题', 'English title'),
+    field('titleZh', '标题', 'Title'), field('titleEn', '标题', 'Title'),
     field('links', '落地页链接 JSON 数组', 'Landing links JSON array', { kind: 'json', rows: 7, required: true, defaultValue: '[]' }),
     field('isPrinted', '已经印刷', 'Already printed', { kind: 'boolean', defaultValue: false }),
   ] },
@@ -248,19 +238,19 @@ export const ADMIN_FORMS: Readonly<Record<string, DomainFormSpec>> = {
     field('code', '编码', 'Code', { pattern: '[a-z0-9][a-z0-9_-]{5,79}', minLength: 6, maxLength: 80 }),
     field('status', '状态', 'Status', { kind: 'select', options: [option('active', '启用', 'Active'), option('disabled', '停用', 'Disabled'), option('archived', '已归档', 'Archived')] }),
     field('targetKind', '目标类型', 'Target kind', { kind: 'select', options: [option('internal_path', '站内路径', 'Internal path'), option('external_url', '外部网址', 'External URL'), option('content', '文字内容', 'Content')] }), field('targetValue', '目标值', 'Target value'),
-    field('titleZh', '中文标题', 'Chinese title'), field('titleEn', '英文标题', 'English title'),
+    field('titleZh', '标题', 'Title'), field('titleEn', '标题', 'Title'),
     field('isPrinted', '已经印刷', 'Already printed', { kind: 'boolean' }),
   ] },
   'admin-qr-prompts': { title: text('创建二维码提示词', 'Create QR prompt'), action: 'admin-save', fields: [
     field('templateKey', '模板键', 'Template key', { required: true, pattern: '[a-z0-9][a-z0-9_.-]{0,119}', maxLength: 120 }),
-    field('nameZh', '中文名称', 'Chinese name'), field('nameEn', '英文名称', 'English name'),
+    field('nameZh', '名称', 'Name'), field('nameEn', '名称', 'Name'),
     field('sortOrder', '排序', 'Sort order', { kind: 'number', min: -1000000, max: 1000000, step: 1, defaultValue: 0 }),
     field('template', '提示词模板 JSON', 'Prompt template JSON', { kind: 'json', rows: 8, required: true }),
   ] },
 };
 
 for (const [editId, newId] of [
-  ['admin-course', 'admin-course-new'], ['admin-event', 'admin-event-new'],
+  ['admin-event', 'admin-event-new'],
   ['admin-news-detail', 'admin-news-new'], ['admin-product', 'admin-product-new'],
 ] as const) {
   (ADMIN_FORMS as Record<string, DomainFormSpec>)[editId] = ADMIN_FORMS[newId];

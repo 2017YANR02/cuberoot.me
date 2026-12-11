@@ -320,7 +320,7 @@ const components = {
  * Safe to call inside a React Server Component (no DOM access). The returned tree contains
  * 'use client' leaf components (ArticleAlgEmbed/ArticleCubeEmbed) only where directives appear.
  */
-export function renderArticleMarkdown(body: string, options?: { linkComponent?: Components['a']; allowElement?: AllowElement }): ReactElement {
+export function renderArticleMarkdown(body: string, options?: { linkComponent?: Components['a']; imageComponent?: Components['img']; allowElement?: AllowElement }): ReactElement {
   return (
     <Markdown
       remarkPlugins={[remarkGfm, remarkDirective, articleDirectives]}
@@ -328,7 +328,10 @@ export function renderArticleMarkdown(body: string, options?: { linkComponent?: 
       // Keep react-markdown's default urlTransform (strips javascript:/data:). Do NOT enable
       // rehype-raw or allowDangerousHtml — raw HTML from untrusted authors is discarded.
       allowElement={options?.allowElement}
-      components={{ ...components, ...(options?.linkComponent ? { a: options.linkComponent } : {}) } as never}
+      components={{ ...components,
+        ...(options?.linkComponent ? { a: options.linkComponent } : {}),
+        ...(options?.imageComponent ? { img: options.imageComponent } : {}),
+      } as never}
     >
       {body}
     </Markdown>

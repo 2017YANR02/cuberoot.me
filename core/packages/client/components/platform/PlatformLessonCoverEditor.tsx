@@ -18,7 +18,9 @@ interface Props {
   lessonId: string;
   currentVideo?: boolean;
   videoElement?: HTMLVideoElement | null;
-  onDraftCover?: (file: File) => void;
+  onDraftCover?: (file?: File) => void;
+  draftCoverStatus?: string;
+  canClearDraftCover?: boolean;
   onCoverUpdated?: (posterUrl: string | null) => void;
 }
 
@@ -30,6 +32,8 @@ export function PlatformLessonCoverEditor({
   videoElement,
   onCoverUpdated,
   onDraftCover,
+  draftCoverStatus,
+  canClearDraftCover,
 }: Props) {
   const t = useT();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -63,8 +67,13 @@ export function PlatformLessonCoverEditor({
 
   const upload = async (file: File) => {
     if (onDraftCover) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size === 0 || file.size > 5 * 1024 ** 2) {
+        setMessage(t('请选择不超过 5 MB 的 JPEG、PNG 或 WebP 图片。', 'Choose a JPEG, PNG or WebP image up to 5 MB.'));
+        if (fileInput.current) fileInput.current.value = '';
+        return;
+      }
       onDraftCover(file);
-      setMessage(t('封面将在保存课时时上传。', 'The cover will be uploaded when you save the lesson.'));
+      setMessage('');
       if (fileInput.current) fileInput.current.value = '';
       return;
     }
@@ -73,6 +82,10 @@ export function PlatformLessonCoverEditor({
     try {
       const result = await uploadPlatformLessonCover(scope, courseId, lessonId, file);
       setFramePicker(false);
+      if (result.lesson?.unchanged) {
+        setMessage(t('当前封面已是这张图片。', 'This image is already the current cover.'));
+        return;
+      }
       if (currentVideo) {
         if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
         previewObjectUrl.current = URL.createObjectURL(file);
@@ -81,7 +94,13 @@ export function PlatformLessonCoverEditor({
         const updated = await load();
         if (updated) onCoverUpdated?.(updated.posterUrl);
       }
-      setMessage(result?.lesson?.reviewStatus === 'pending' ? t('封面已提交审核，通过后更新线上版本。', 'Cover submitted for review. The live version changes after approval.') : t('封面已更新。', 'Cover updated.'));
+      if (result.lesson?.reviewStatus === 'pending') {
+        setMessage(t('封面已提交审核，通过后更新线上版本。', 'Cover submitted for review. The live version changes after approval.'));
+      } else if (result.lesson?.reviewStatus === 'draft') {
+        setMessage(t('封面已保存到草稿。', 'Cover saved to the draft.'));
+      } else {
+        setMessage(t('封面已更新。', 'Cover updated.'));
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t('封面上传失败。', 'Cover upload failed.'));
     } finally {
@@ -132,7 +151,7 @@ export function PlatformLessonCoverEditor({
                   if (file) void upload(file);
                 }} />
                 <button type="button" className="platform-button" disabled={uploading} onClick={() => fileInput.current?.click()}>
-                  {t('上传图片', 'Upload image')}
+                  {onDraftCover ? t('选择图片', 'Choose image') : t('上传图片', 'Upload image')}
                 </button>
                 {!currentVideo ? (
                   <button type="button" className="platform-button" disabled={uploading || !media?.accessUrl} onClick={() => setFramePicker(value => !value)}>
@@ -143,6 +162,9 @@ export function PlatformLessonCoverEditor({
                     {uploading ? t('正在保存…', 'Saving…') : t('使用当前画面', 'Use current frame')}
                   </button>
                 )}
+                {onDraftCover && canClearDraftCover && <button type="button" className="platform-button" onClick={() => onDraftCover()}>
+                  {t('取消选择', 'Clear selection')}
+                </button>}
               </div>
               {!currentVideo && framePicker && frameVideoUrl && (
                 <div className="platform-lesson-frame-picker">
@@ -153,6 +175,7 @@ export function PlatformLessonCoverEditor({
                 </div>
               )}
               {message && <p className="platform-domain-note" role="status">{message}</p>}
+              {draftCoverStatus && <p className="platform-domain-note" role="status">{draftCoverStatus}</p>}
             </>
           )}
         </div>

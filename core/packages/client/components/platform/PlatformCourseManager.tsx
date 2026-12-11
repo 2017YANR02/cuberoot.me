@@ -1,31 +1,39 @@
 'use client';
 
-import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
+import { ArrowLeft, ChevronRight } from '@app-foundation/icons/lucide';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import '@app-foundation/navigation-ui/resize-divider.css';
+import './platform-admin-review.css';
+import PageBackLink from '@/components/PageBackLink';
+import SortableCard from '@/components/SortableCard';
+import SortableList, { replaceSortableItems } from '@/components/SortableList';
+import { platformLessonHasVideo } from '@/lib/platform-learning';
+import { platformPathname } from '@/lib/platform-navigation';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
-import { commerceRecord } from '@/lib/platform-commerce-format';
+import { commerceText, commerceRecord } from '@/lib/platform-commerce-format';
 import { entityStatusLabel } from '@/components/teaching/TeachingUi';
 import { useT } from '@/hooks/useT';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { loadPlatformManagedQuizzes } from '@/lib/platform-gateway';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformLessonVideoUpload } from './PlatformInstructorLessonCreate';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
 import { PlatformState } from './PlatformState';
 import { type RunAction, type CommonProps } from './PlatformActionTypes';
-import { text, field, LESSON_ACCESS_OPTIONS, LESSON_FIELDS, QUIZ_FIELDS, LESSON_EDIT_FIELDS } from './PlatformFormDefinitions';
+import { text, LESSON_ACCESS_OPTIONS, QUIZ_FIELDS, LESSON_EDIT_FIELDS } from './PlatformFormDefinitions';
 import { DomainForm, ActionButton } from './PlatformForm';
-import { PlatformContentReview, ContentReviewBadge, reviewEditableEntity } from './PlatformContentReview';
+import { PlatformContentReview, ContentReviewBadge, reviewEditableEntity, reviewPublicationLabel } from './PlatformContentReview';
 
 const INSTRUCTOR_LESSON_EDIT_FIELDS = LESSON_EDIT_FIELDS
-  .filter(field => !['slug', 'ordinal', 'driveVideo'].includes(field.key))
-  .map(field => field.key === 'status'
-    ? { ...field, options: field.options?.map(option => option.value === 'published' ? { ...option, label: text('提交审核后发布', 'Publish after approval') } : option) }
-    : field);
-const MANAGED_QUIZ_FIELDS = QUIZ_FIELDS.filter(field => field.key !== 'slug');
-const INSTRUCTOR_QUIZ_FIELDS = MANAGED_QUIZ_FIELDS.map(field => field.key === 'status' ? {
-  ...field,
-  options: field.options?.filter(option => option.value !== 'archived').map(option => option.value === 'published'
-    ? { ...option, label: text('提交发布审核', 'Submit for publication review') } : option),
-} : field);
+  .filter(field => !['slug', 'ordinal', 'driveVideo', 'status'].includes(field.key));
+const INSTRUCTOR_QUIZ_FIELDS = QUIZ_FIELDS.filter(field => field.key !== 'slug' && field.key !== 'status');
+
+function lessonFormatLabel(data: PlatformEntity['data'], t: ReturnType<typeof useT>) {
+  const video = platformLessonHasVideo(data);
+  if (video === undefined) return t('课时', 'Lesson');
+  return video ? t('视频课时', 'Video lesson') : t('图文课时', 'Illustrated lesson');
+}
 
 function entityFromRecord(value: unknown, fallbackId: string): PlatformEntity | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -39,22 +47,40 @@ function entityFromRecord(value: unknown, fallbackId: string): PlatformEntity | 
   };
 }
 
-function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAction, parentPending }: {
+function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAction, parentPending, reviewOnly = false, requestedQuiz, blockedBy }: {
   definition: PlatformRouteDefinition;
   courseId: string;
   lessonId: string;
   busy: string | null;
   runAction: RunAction;
   parentPending: boolean;
+  reviewOnly?: boolean;
+  requestedQuiz?: string | null;
+  blockedBy?: 'course' | 'lesson';
 }) {
   const t = useT();
   const [result, setResult] = useState<PlatformEntity[] | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [revision, setRevision] = useState(0);
+  const quizTarget = useRef<HTMLDivElement>(null);
+  const lastFocusedQuiz = useRef<string | null>(null);
   const admin = definition.area === 'admin';
   const scope = admin ? 'admin' : 'instructor';
-  const canEdit = admin || !parentPending;
-  const fields = admin ? MANAGED_QUIZ_FIELDS : INSTRUCTOR_QUIZ_FIELDS;
+  const canEdit = !reviewOnly && !parentPending;
+  const fields = INSTRUCTOR_QUIZ_FIELDS;
+  const visible = reviewOnly ? result?.filter(quiz => quiz.data?.reviewStatus === 'pending') : result ?? undefined;
+
+  useEffect(() => {
+    if (!requestedQuiz) {
+      lastFocusedQuiz.current = null;
+      return;
+    }
+    const target = quizTarget.current;
+    if (!target || lastFocusedQuiz.current === requestedQuiz) return;
+    lastFocusedQuiz.current = requestedQuiz;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+  }, [requestedQuiz, result]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,14 +102,22 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
 
   return (
     <section className="platform-course-editor-section">
-      <h3>{t('课时测验', 'Lesson quizzes')}</h3>
+      {!reviewOnly && <h3>{t('课时测验', 'Lesson quizzes')}</h3>}
+      {requestedQuiz && visible && !visible.some(quiz => quiz.id === requestedQuiz) && <p role="status">
+        {t('此链接对应的测验已不可用。', 'The quiz linked here is unavailable.')}
+      </p>}
       {error instanceof Error ? (
         <PlatformState kind="error" message={error.message} onRetry={() => setRevision((value) => value + 1)} />
-      ) : result === null ? <PlatformState kind="loading" /> : result.length === 0 ? <PlatformState kind="empty" /> : (
+      ) : visible === undefined ? <PlatformState kind="loading" /> : visible.length === 0 ? (reviewOnly ? null : <PlatformState kind="empty" />) : (
         <div className="platform-domain-stack">
-          {result.map((quiz) => (
-            <div className="platform-course-editor-item" key={quiz.id} id={`quiz-${quiz.id}`}>
-              <PlatformContentReview entity={quiz} courseId={courseId} quiz admin={admin} busy={busy} runAction={refreshingAction} />
+          {visible.map((quiz) => (
+            <div className="platform-course-editor-item" key={quiz.id} id={`quiz-${quiz.id}`}
+              ref={requestedQuiz === quiz.id ? quizTarget : undefined} tabIndex={requestedQuiz === quiz.id ? -1 : undefined}>
+              <PlatformContentReview entity={quiz} courseId={courseId} quiz admin={admin} inline={reviewOnly} busy={busy} runAction={refreshingAction} />
+              {!admin && <InstructorPublicationState entity={quiz} />}
+              {blockedBy && quiz.data?.reviewStatus === 'rejected' && <p role="status">{blockedBy === 'course'
+                ? t('课程资料正在审核。审核结束或撤回课程审核后，可以编辑并重新提交此测验。', 'Course details are under review. Edit and resubmit this quiz once the course review ends or is withdrawn.')
+                : t('课时正在审核。审核结束或撤回课时审核后，可以编辑并重新提交此测验。', 'This lesson is under review. Edit and resubmit the quiz once the lesson review ends or is withdrawn.')}</p>}
               {canEdit && quiz.data?.reviewStatus !== 'pending' && <><DomainForm
                 definition={definition}
                 entity={{ ...quiz, data: { ...quiz.data, status: quiz.data?.editStatus ?? quiz.status } }}
@@ -97,7 +131,7 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
                   fields,
                 }}
               />
-              {(admin || quiz.status !== 'published') && <ActionButton
+              {quiz.status !== 'published' && <ActionButton
                 action="delete-course-quiz"
                 resourceId={courseId}
                 payload={{ lessonId, quizId: quiz.id }}
@@ -126,149 +160,345 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
   );
 }
 
-function PlatformManagedLessonEditor({ definition, courseId, lesson, busy, runAction, onSaved, compact = false, coursePending = false }: {
-  definition: PlatformRouteDefinition; courseId: string; lesson: PlatformEntity; busy: string | null; runAction: RunAction; onSaved?: () => void; compact?: boolean; coursePending?: boolean;
+export function InstructorPublicationState({ entity }: { entity?: PlatformEntity }) {
+  const t = useT();
+  if (!entity || !['pending', 'rejected', 'draft'].includes(String(entity.data?.reviewStatus))) return null;
+  return <p>{entity.status === 'published' || entity.status === 'unlisted'
+    ? t('学员仍可查看上一个已发布版本。', 'Learners can still access the previous published version.')
+    : t('内容尚未发布，通过审核后学员才能查看。', 'Learners can access this content after approval.')}</p>;
+}
+
+function PlatformManagedLessonEditor({ definition, courseId, lesson, busy, runAction, onSaved, coursePending = false, requestedQuiz }: {
+  definition: PlatformRouteDefinition; courseId: string; lesson: PlatformEntity; busy: string | null; runAction: RunAction;
+  onSaved?: () => void; coursePending?: boolean; requestedQuiz?: string | null;
 }) {
   const t = useT();
   const [replaceVideo, setReplaceVideo] = useState(false);
   const [upload, setUpload] = useState<ComponentProps<typeof PlatformLessonVideoUpload>['video']>();
   const [duration, setDuration] = useState<number | null>(null);
   const pending = lesson.data?.reviewStatus === 'pending';
-  return <section className={`platform-course-editor-section${compact ? ' platform-instructor-lesson-editor' : ''}`} id={`lesson-${lesson.id}`}>
-    <PlatformContentReview entity={lesson} courseId={courseId} lesson admin={definition.area === 'admin'} busy={busy} runAction={runAction} preview={compact} />
+  return <section className="platform-course-editor-section platform-instructor-lesson-editor" id={`lesson-${lesson.id}`}>
+    <PlatformContentReview entity={lesson} courseId={courseId} lesson admin={false} busy={busy} runAction={runAction} preview />
+    <InstructorPublicationState entity={lesson} />
     {!pending && <>
-      {compact && <><button className="platform-button" type="button" disabled={!!busy} aria-expanded={replaceVideo} onClick={() => { setReplaceVideo(value => !value); setUpload(undefined); setDuration(null); }}>{t('替换课时视频', 'Replace lesson video')}</button>
-        {replaceVideo && <PlatformLessonVideoUpload courseId={courseId} video={upload} disabled={!!busy}
-          onVideoChange={(next, same) => { setUpload(next); if (!same) setDuration(null); }} onDuration={setDuration} />}</>}
+      <button className="platform-button" type="button" disabled={!!busy} aria-expanded={replaceVideo} onClick={() => { setReplaceVideo(value => !value); setUpload(undefined); setDuration(null); }}>{t('替换课时视频', 'Replace lesson video')}</button>
+        {replaceVideo && <>
+          <PlatformLessonVideoUpload courseId={courseId} video={upload} disabled={!!busy}
+            onVideoChange={(next, same) => { setUpload(next); if (!same) setDuration(null); }} onDuration={setDuration} />
+          {Array.isArray(lesson.data?.videoChapters) && lesson.data.videoChapters.length > 0 && <p className="platform-form-action-note">
+            {t('替换视频后，请核对下方章节的起始时间。', 'Check the chapter start times below against the replacement video.')}
+          </p>}
+        </>}
       <DomainForm definition={definition} entity={reviewEditableEntity(lesson)} resourceId={courseId}
         busy={replaceVideo && !upload?.nodeId ? `save-course-lesson:${courseId}` : busy} runAction={runAction}
         onResult={() => { setReplaceVideo(false); setUpload(undefined); }}
-        spec={{ title: text(`编辑课时：${lesson.title}`, `Edit lesson: ${lesson.title}`), titleHidden: compact, action: 'save-course-lesson',
+        spec={{ title: text(`编辑课时：${lesson.title}`, `Edit lesson: ${lesson.title}`), titleHidden: true, action: 'save-course-lesson',
           payloadBase: { lessonId: lesson.id, ...(replaceVideo && upload?.nodeId ? { driveVideo: upload.nodeId, durationSeconds: duration } : {}) },
-          fields: compact ? INSTRUCTOR_LESSON_EDIT_FIELDS : LESSON_EDIT_FIELDS }} />
-      <PlatformLessonCoverEditor scope={definition.area === 'instructor' ? 'instructor' : 'admin'} courseId={courseId} lessonId={lesson.id} onCoverUpdated={() => onSaved?.()} />
+          fields: INSTRUCTOR_LESSON_EDIT_FIELDS }} />
+      <PlatformLessonCoverEditor scope="instructor" courseId={courseId} lessonId={lesson.id} onCoverUpdated={() => onSaved?.()} />
       <ActionButton action="delete-course-lesson" resourceId={courseId} payload={{ lessonId: lesson.id }}
         label={text('归档课时', 'Archive lesson')} confirm={text('确定归档这个课时吗？', 'Archive this lesson?')}
-        secondary={compact} busy={busy} runAction={runAction} />
+        secondary busy={busy} runAction={runAction} />
     </>}
-    {lesson.status !== 'archived' && <PlatformManagedQuizPanel definition={definition} courseId={courseId} lessonId={lesson.id} busy={busy} runAction={runAction} parentPending={pending || coursePending} />}
+    {lesson.status !== 'archived' && <PlatformManagedQuizPanel definition={definition} courseId={courseId} lessonId={lesson.id}
+      busy={busy} runAction={runAction} parentPending={pending || coursePending} requestedQuiz={requestedQuiz}
+      blockedBy={coursePending ? 'course' : pending ? 'lesson' : undefined} />}
   </section>;
 }
 
-export function PlatformCourseContentManager(props: CommonProps & { courseEditor?: ReactNode }) {
+export function PlatformCourseContentManager(props: CommonProps & { requestedLesson?: string | null; requestedQuiz?: string | null }) {
   const { definition, params, entity, busy, runAction } = props;
   const t = useT();
   const courseId = entity?.id ?? params.id;
-  const [expandedLesson, setExpandedLesson] = useState<string | null>(null);
+  const [expandedLesson, setExpandedLesson] = useState<string | null>(props.requestedLesson ?? null);
+  const lessonTarget = useRef<HTMLDivElement>(null);
+  const [optimisticOrder, setOptimisticOrder] = useState<{ previous: string; ids: string[] }>();
+  const savingOrder = useRef(false);
   const panelId = useId();
-  if (!courseId) return null;
   const lessons = (Array.isArray(entity?.data?.lessons) ? entity.data.lessons : [])
     .map((item, index) => entityFromRecord(item, `lesson-${index + 1}`))
     .filter((item): item is PlatformEntity => item !== null);
-  const compact = definition.id === 'instructor-course';
-  const ordered = lessons.filter(lesson => lesson.status !== 'archived');
-  if (compact && lessons.length === 0) return null;
-  if (compact) return <section className="platform-course-editor platform-instructor-lesson-manager">
+  const active = lessons.filter(lesson => lesson.status !== 'archived');
+  const currentOrder = active.map(lesson => lesson.id).join(',');
+  useEffect(() => {
+    if (!props.requestedLesson || props.requestedQuiz || !lessonTarget.current) return;
+    lessonTarget.current.focus({ preventScroll: true });
+    lessonTarget.current.scrollIntoView({ block: 'start' });
+  }, [props.requestedLesson, props.requestedQuiz]);
+  useEffect(() => {
+    setOptimisticOrder(previous => previous?.previous === currentOrder ? previous : undefined);
+  }, [currentOrder]);
+  const ordered = optimisticOrder?.previous === currentOrder
+    ? optimisticOrder.ids.map(id => active.find(lesson => lesson.id === id)!)
+    : active;
+  const visible = replaceSortableItems(lessons, ordered);
+  const pending = (lesson: PlatformEntity) => lesson.data?.reviewStatus === 'pending';
+  const canReorder = (from: number, to: number) =>
+    !ordered.slice(Math.min(from, to), Math.max(from, to) + 1).some(pending);
+
+  async function saveOrder(next: PlatformEntity[], moved: PlatformEntity) {
+    if (busy || savingOrder.current) return;
+    const at = next.findIndex(lesson => lesson.id === moved.id);
+    savingOrder.current = true;
+    setOptimisticOrder({ previous: currentOrder, ids: next.map(lesson => lesson.id) });
+    try {
+      const result = await runAction('save-course-lesson', courseId, {
+        lessonId: moved.id, moveAfterLessonId: next[at - 1]?.id ?? null,
+      });
+      if (!result) setOptimisticOrder(undefined);
+    } catch {
+      setOptimisticOrder(undefined);
+    } finally {
+      savingOrder.current = false;
+    }
+  }
+
+  if (!courseId) return null;
+  const targetMissing = props.requestedLesson && !lessons.some(lesson => lesson.id === props.requestedLesson);
+  if (!targetMissing && lessons.length === 0) return null;
+  return <section className="platform-course-editor platform-instructor-lesson-manager">
     <div className="platform-course-editor-heading">
       <div className="platform-instructor-editor-title"><h2>{t('课时与测验', 'Lessons and quizzes')}</h2><span>{t(`共 ${lessons.length} 个课时`, `${lessons.length} ${lessons.length === 1 ? 'lesson' : 'lessons'}`)}</span></div>
     </div>
-    <ol className="platform-instructor-lesson-list">
-      {lessons.map((lesson, index) => {
-        const data = lesson.data ?? {};
-        const title = t(String(data.titleZh || data.titleEn || lesson.title), String(data.titleEn || data.titleZh || lesson.title));
-        const expanded = expandedLesson === lesson.id;
-        const controls = `${panelId}-lesson-${index}`;
-        const scope = LESSON_ACCESS_OPTIONS.find(option => option.value === data.accessScope)?.label;
-        return <li className="platform-instructor-lesson-row" key={lesson.id}>
-          <MoreToggle className="platform-instructor-lesson-toggle" aria-controls={controls} expanded={expanded}
-            onToggle={() => setExpandedLesson(expanded ? null : lesson.id)}>
-            <span className="platform-instructor-lesson-index">{String(index + 1).padStart(2, '0')}</span>
-            <span className="platform-instructor-lesson-title"><strong>{title}</strong>{scope && <small>{t(scope.zh, scope.en)}</small>}</span>
-            <span className="platform-instructor-lesson-statuses">{lesson.status && <span className="platform-status" data-lesson-status={lesson.status}>{entityStatusLabel(lesson.status, t)}</span>}<ContentReviewBadge entity={lesson} /></span>
-          </MoreToggle>
-          {lesson.status !== 'archived' && <div className="platform-write-actions">
-            {(['up', 'down'] as const).map(move => {
-              const neighbor = ordered[ordered.indexOf(lesson) + (move === 'up' ? -1 : 1)];
-              return <button className="platform-button" type="button" key={move}
-                disabled={!!busy || !neighbor || data.reviewStatus === 'pending' || neighbor.data?.reviewStatus === 'pending'}
-                onClick={() => void runAction('save-course-lesson', courseId, { lessonId: lesson.id, move })}>
-                {move === 'up' ? t('上移', 'Move up') : t('下移', 'Move down')}
-              </button>;
-            })}
-          </div>}
-          <MoreTogglePanel id={controls} expanded={expanded} className="platform-instructor-lesson-panel">
-            <PlatformManagedLessonEditor definition={definition} courseId={courseId} lesson={lesson} busy={busy} runAction={runAction} onSaved={props.onSaved} compact coursePending={entity?.data?.reviewStatus === 'pending'} />
-          </MoreTogglePanel>
-        </li>;
-      })}
-    </ol>
+    {targetMissing && <p role="status">{t('此链接对应的课时已不可用。', 'The lesson linked here is unavailable.')}</p>}
+    <SortableList items={ordered} disabled={Boolean(busy)} canReorder={canReorder} onReorder={(next, moved) => { void saveOrder(next, moved); }}>
+      <ol className="platform-instructor-lesson-list">
+        {visible.map((lesson, index) => {
+          const data = lesson.data ?? {};
+          const title = t(String(data.titleZh || data.titleEn || lesson.title), String(data.titleEn || data.titleZh || lesson.title));
+          const expanded = expandedLesson === lesson.id;
+          const controls = `${panelId}-lesson-${lesson.id}`;
+          const scope = LESSON_ACCESS_OPTIONS.find(option => option.value === data.accessScope)?.label;
+          return <SortableCard as="li" key={lesson.id} id={lesson.id} className="platform-instructor-lesson-row"
+            stretch={false} draggable={lesson.status !== 'archived' && ordered.length > 1}
+            disabled={!!busy || pending(lesson)} dragLabel={t(`拖动排序：${title}`, `Reorder lesson: ${title}`)}>
+            {handle => <>
+              <div className="platform-instructor-lesson-row-header" ref={props.requestedLesson === lesson.id ? lessonTarget : undefined}
+                tabIndex={props.requestedLesson === lesson.id ? -1 : undefined}>
+                {handle}
+                <MoreToggle className="platform-instructor-lesson-toggle" aria-controls={controls} expanded={expanded}
+                  onToggle={() => setExpandedLesson(expanded ? null : lesson.id)}>
+                  <span className="platform-instructor-lesson-index">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="platform-instructor-lesson-title"><strong>{title}</strong><small>{[lessonFormatLabel(data, t), scope && t(scope.zh, scope.en)].filter(Boolean).join(' · ')}</small></span>
+                  <span className="platform-instructor-lesson-statuses">{lesson.status && <span className="platform-status" data-lesson-status={lesson.status}>{entityStatusLabel(lesson.status, t)}</span>}<ContentReviewBadge entity={lesson} /></span>
+                </MoreToggle>
+              </div>
+              <MoreTogglePanel id={controls} expanded={expanded} className="platform-instructor-lesson-panel">
+                <PlatformManagedLessonEditor definition={definition} courseId={courseId} lesson={lesson} busy={busy}
+                  runAction={runAction} onSaved={props.onSaved} coursePending={entity?.data?.reviewStatus === 'pending'}
+                  requestedQuiz={expanded && props.requestedLesson === lesson.id ? props.requestedQuiz : null} />
+              </MoreTogglePanel>
+            </>}
+          </SortableCard>;
+        })}
+      </ol>
+    </SortableList>
   </section>;
-  const awaiting = lessons.filter(lesson => lesson.data?.reviewStatus === 'pending');
-  const needsReview = entity?.data?.reviewStatus === 'pending';
-  const pendingQuizzes = Array.isArray(entity?.data?.pendingQuizzes) ? entity.data.pendingQuizzes.map(commerceRecord) : [];
-  const reviewPage = props.moderationPage ?? 1;
-  const moreReviews = entity?.data?.reviewModerationHasMore === true;
-  const reviews = Array.isArray(entity?.data?.reviewsForModeration) ? entity.data.reviewsForModeration.map(commerceRecord) : [];
-  return (
-    <section className="platform-course-editor">
-      {(needsReview || awaiting.length > 0 || pendingQuizzes.length > 0) && <section className="platform-domain-content" data-site-surface="panel">
-        <h2>{t('待审核内容', 'Pending content')}</h2>
-        <ul>
-          {needsReview && <li><a href="#course-publication-review">{t('课程发布审核', 'Course publication review')}</a></li>}
-          {pendingQuizzes.map(quiz => {
-            const title = t(String(quiz.titleZh || quiz.titleEn || quiz.id), String(quiz.titleEn || quiz.titleZh || quiz.id));
-            return <li key={String(quiz.id)}><a href={`#quiz-${quiz.id}`}>{t(`测验：${title}`, `Quiz: ${title}`)}</a></li>;
-          })}
-          {awaiting.map(lesson => <li key={lesson.id}><a href={`#lesson-${lesson.id}`}>{lesson.title}</a></li>)}
-        </ul>
-        <ActionButton action="approve-course-reviews" resourceId={courseId} busy={busy} runAction={runAction}
-          label={text('通过本课程全部待审内容', 'Approve all pending content')}
-          confirm={text('确定通过并发布本课程的全部待审核内容？', 'Approve and publish all pending content for this course?')} />
-      </section>}
-      {props.courseEditor}
-      <div className="platform-course-editor-heading">
-        <h2>{t('课时与测验', 'Lessons and quizzes')}</h2>
-        <ActionButton
-          action="delete-course"
-          resourceId={courseId}
-          label={text('归档课程', 'Archive course')}
-          confirm={text('确定归档整门课程吗？', 'Archive this entire course?')}
-          busy={busy}
-          runAction={runAction}
-        />
-      </div>
-      {lessons.length === 0 ? <PlatformState kind="empty" /> : (
-        <div className="platform-domain-stack">
-          {lessons.map((lesson) => (
-            <PlatformManagedLessonEditor key={lesson.id} definition={definition} courseId={courseId} lesson={lesson} busy={busy} runAction={runAction} onSaved={props.onSaved} />
-          ))}
-        </div>
-      )}
-      <DomainForm
-        definition={definition}
-        resourceId={courseId}
-        busy={busy}
-        runAction={runAction}
-        spec={{ title: text('新建课时', 'Create lesson'), action: 'save-course-lesson', fields: LESSON_FIELDS }}
-      />
-      {(reviews.length > 0 || reviewPage > 1) && <section className="platform-domain-content">
-        <h2>{t('学员评价治理', 'Course review moderation')}</h2>
-        {reviews.map(review => <article className="platform-course-editor-item" key={String(review.id)}>
-          <h3>{String(review.title || review.authorName || t('学员评价', 'Learner review'))} · {String(review.rating)}/5</h3>
-          {review.body ? <p>{String(review.body)}</p> : null}
-          {review.status === 'hidden' ? <p>{t('已隐藏', 'Hidden')} · {String(review.moderationNote ?? '')}</p>
-            : <details><MoreToggle as="summary">{t('隐藏评价', 'Hide review')}</MoreToggle>
-              <DomainForm definition={definition} resourceId={courseId} busy={busy} runAction={runAction}
-                spec={{ title: text('隐藏评价', 'Hide review'), titleHidden: true, action: 'hide-course-review',
-                  payloadBase: { reviewId: review.id }, fields: [field('note', '隐藏原因', 'Reason for hiding', { kind: 'textarea', required: true, maxLength: 4000 })] }} />
-            </details>}
-        </article>)}
-        {(reviewPage > 1 || moreReviews) && <nav className="platform-write-actions" aria-label={t('评价分页', 'Course review pages')}>
-          <button type="button" className="platform-button" disabled={reviewPage <= 1} onClick={() => props.onModerationPage?.(reviewPage - 1)}>{t('上一页', 'Previous page')}</button>
-          <span>{t(`第 ${reviewPage} 页`, `Page ${reviewPage}`)}</span>
-          <button type="button" className="platform-button" disabled={!moreReviews} onClick={() => props.onModerationPage?.(reviewPage + 1)}>{t('下一页', 'Next page')}</button>
-        </nav>}
-      </section>}
-    </section>
-  );
+}
+
+interface ReviewQueueItem {
+  kind: 'course' | 'lesson' | 'quiz';
+  entity: PlatformEntity;
+  lesson?: PlatformEntity;
+}
+
+function adminReviewTitle(entity: PlatformEntity, t: ReturnType<typeof useT>) {
+  return commerceText(entity.data ?? {}, 'title', t) || entity.title;
+}
+
+function PlatformAdminQuizReview({ item, courseId, busy, runAction }: {
+  item: ReviewQueueItem; courseId: string; busy: string | null; runAction: RunAction;
+}) {
+  const t = useT();
+  const [result, setResult] = useState<PlatformEntity | null>();
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const lessonId = item.lesson?.id;
+  const quizId = item.entity.id;
+  useEffect(() => {
+    if (!lessonId) return;
+    const controller = new AbortController();
+    void loadPlatformManagedQuizzes({ scope: 'admin', courseId, lessonId, signal: controller.signal })
+      .then(response => {
+        if (!controller.signal.aborted) {
+          setResult(response.items.find(quiz => quiz.id === quizId && quiz.data?.reviewStatus === 'pending') ?? null);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [attempt, courseId, lessonId, quizId]);
+  if (error) return <PlatformState kind="error" message={t('无法加载测验。', 'Could not load the quiz.')} onRetry={() => {
+    setError(false);
+    setAttempt(value => value + 1);
+  }} />;
+  if (result === undefined) return <PlatformState kind="loading" />;
+  if (!result) return <PlatformState kind="empty" message={t('此测验已不在待审核队列中。', 'This quiz is no longer awaiting review.')} />;
+  return <PlatformContentReview entity={result} courseId={courseId} quiz admin inline busy={busy} runAction={runAction} hideHeading />;
+}
+
+export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonProps) {
+  const t = useT();
+  const mobile = useIsMobile(720);
+  const [selection, setSelection] = useState<string | null>(null);
+  const [completed, setCompleted] = useState<{ snapshot: PlatformEntity; keys: Set<string> }>();
+  const queueId = useId();
+  const detailId = useId();
+  const workspace = useRef<HTMLDivElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const queueHeading = useRef<HTMLHeadingElement>(null);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const nextFocus = useRef<{ key?: string; detail?: boolean } | null>(null);
+
+  const reviewPending = (item: PlatformEntity) => item.data?.reviewStatus === 'pending' && typeof item.data.reviewId === 'string';
+  const keyFor = ({ kind, entity: item }: ReviewQueueItem) => `${kind}-${item.id}`;
+  const rowId = (key: string) => `${queueId}-${key}`;
+  const data = entity?.data ?? {};
+  const lessons = (Array.isArray(data.lessons) ? data.lessons : [])
+    .map((item, index) => entityFromRecord(item, `lesson-${index + 1}`))
+    .filter((item): item is PlatformEntity => item !== null && item.status !== 'archived');
+  const course: ReviewQueueItem | undefined = entity ? { kind: 'course', entity } : undefined;
+  const pendingLessons: ReviewQueueItem[] = lessons.filter(reviewPending).map(lesson => ({ kind: 'lesson', entity: lesson }));
+  const pendingQuizzes: ReviewQueueItem[] = (Array.isArray(data.pendingQuizzes) ? data.pendingQuizzes : []).flatMap(quiz => {
+    const record = commerceRecord(quiz);
+    const lesson = lessons.find(lesson => lesson.id === record.lessonId);
+    const item = typeof record.id === 'string' ? entityFromRecord(record, record.id) : null;
+    return lesson && item ? [{ kind: 'quiz', entity: item, lesson }] : [];
+  });
+  const pending = [
+    ...(course && reviewPending(course.entity) ? [course] : []),
+    ...pendingLessons,
+    ...pendingQuizzes,
+  ].filter(item => !completed || completed.snapshot !== entity || !completed.keys.has(keyFor(item)));
+  const history: ReviewQueueItem[] = lessons
+    .filter(lesson => !reviewPending(lesson) && (lesson.status === 'published' || lesson.data?.reviewStatus === 'rejected'))
+    .map(lesson => ({ kind: 'lesson', entity: lesson }));
+  const selected = [...pending, ...history, ...(course && !reviewPending(course.entity) ? [course] : [])].find(item => keyFor(item) === selection);
+  const defaultItem = pending[0] ?? (course && !reviewPending(course.entity) ? course : undefined);
+  const active = selected ?? (mobile ? undefined : defaultItem);
+  const activeKey = active && keyFor(active);
+  const detailOpen = Boolean(selected);
+
+  useEffect(() => {
+    const target = nextFocus.current;
+    if (!target) return;
+    nextFocus.current = null;
+    if (target.detail) {
+      detailHeading.current?.focus();
+    } else {
+      const row = target.key ? document.getElementById(`${queueId}-${target.key}`) : null;
+      (row ?? queueHeading.current)?.focus();
+    }
+  }, [selection, activeKey, queueId]);
+
+  if (!entity || !course) return null;
+  if (entity.status === 'draft' && !['pending', 'rejected'].includes(String(data.reviewStatus)) && pending.length === 0) {
+    return <PlatformState kind="empty" message={t('这门课程还没有提交审核。', 'This course has not been submitted for review.')} />;
+  }
+  const courseTitle = adminReviewTitle(entity, t);
+  const processedCourse = !reviewPending(entity);
+  const candidate = { ...data, ...commerceRecord(data.reviewMetadata) };
+  const waitingForLesson = active?.kind === 'course' && reviewPending(entity)
+    && candidate.enrollmentMode === 'purchase' && Number(candidate.baseAmountMinor) > 0
+    && !lessons.some(lesson => lesson.status === 'published');
+  const prerequisite = waitingForLesson && pending.find(item => item.kind === 'lesson');
+  const typeLabel = ({ kind, entity: item }: ReviewQueueItem) => kind === 'course' ? t('课程资料', 'Course details')
+    : kind === 'quiz' ? t('测验', 'Quiz')
+      : lessonFormatLabel(item.data, t);
+
+  function select(item: ReviewQueueItem) {
+    const key = keyFor(item);
+    if (key === selection) {
+      detailHeading.current?.focus();
+    } else {
+      nextFocus.current = { detail: true };
+      setSelection(key);
+    }
+  }
+
+  function backToQueue() {
+    nextFocus.current = { key: selected && keyFor(selected) };
+    setSelection(null);
+  }
+
+  const decide: RunAction = async (action, id, payload) => {
+    const result = await runAction(action, id, payload);
+    if (result && activeKey) {
+      nextFocus.current = {};
+      setSelection(null);
+      setCompleted(previous => ({
+        snapshot: entity,
+        keys: new Set([...(previous?.snapshot === entity ? previous.keys : []), activeKey]),
+      }));
+    }
+    return result;
+  };
+
+  const renderRow = (item: ReviewQueueItem) => {
+    const key = keyFor(item);
+    return <li key={key}>
+      <button type="button" id={rowId(key)} className="platform-admin-review-item"
+        aria-controls={detailId} aria-current={activeKey === key ? 'true' : undefined}
+        disabled={Boolean(busy)} onClick={() => select(item)}>
+        <span>
+          <strong>{item.kind === 'course' ? typeLabel(item) : adminReviewTitle(item.entity, t)}</strong>
+          {item.kind !== 'course' && <small>{typeLabel(item)}{item.lesson && <> / {adminReviewTitle(item.lesson, t)}</>}</small>}
+        </span>
+        <ChevronRight size={16} aria-hidden />
+      </button>
+    </li>;
+  };
+
+  return <div className="platform-admin-course-workspace" ref={workspace} data-review-detail-open={detailOpen}>
+    <header className="page-heading">
+      <PageBackLink fallback="/platform/admin/courses" label={t('返回课程审核列表', 'Back to course reviews')}
+        acceptEntry={href => platformPathname(href) === '/platform/admin/courses'} />
+      <h1 className="page-heading-title">{courseTitle}</h1>
+    </header>
+    <div className="platform-admin-review-layout">
+      <aside className="platform-admin-review-queue" ref={sidebar} id={queueId} aria-labelledby={`${queueId}-heading`}>
+        <h2 id={`${queueId}-heading`} ref={queueHeading} tabIndex={-1}>
+          {t('待审核', 'Awaiting review')} <span aria-live="polite">{pending.length}</span>
+        </h2>
+        {pending.length > 0 ? <ul>{pending.map(renderRow)}</ul> : <p>{t('没有待审核内容。', 'Nothing awaiting review.')}</p>}
+        {processedCourse && <ul className="platform-admin-review-course-entry">{renderRow(course)}</ul>}
+        {history.length > 0 && <details>
+          <MoreToggle as="summary">{t('已处理课时', 'Reviewed lessons')}</MoreToggle>
+          <ul>{history.map(renderRow)}</ul>
+        </details>}
+      </aside>
+      <ResizeDivider className="platform-admin-review-divider" aria-controls={queueId}
+        label={t('调整待办栏宽度', 'Resize review queue')}
+        getSize={() => sidebar.current?.getBoundingClientRect().width ?? 0}
+        onResize={(_, width) => {
+          workspace.current?.style.setProperty('--platform-review-queue-width', `${width}px`);
+          return sidebar.current?.getBoundingClientRect().width;
+        }} />
+      <section className="platform-admin-review-detail" id={detailId} aria-labelledby={active ? `${detailId}-heading` : undefined}>
+        <button type="button" className="platform-text-button platform-admin-review-back" onClick={backToQueue} disabled={Boolean(busy)}>
+          <ArrowLeft size={16} aria-hidden />{t('返回待办', 'Back to review queue')}
+        </button>
+        {active && <>
+          <div className="platform-admin-review-detail-heading">
+            <h2 id={`${detailId}-heading`} ref={detailHeading} tabIndex={-1}>
+              {typeLabel(active)}{active.kind !== 'course' && <> / {adminReviewTitle(active.entity, t)}</>}
+            </h2>
+            {active.lesson && <p>{adminReviewTitle(active.lesson, t)}</p>}
+            {active.kind !== 'quiz' && (active.entity.data?.reviewStatus === 'rejected'
+              ? <ContentReviewBadge entity={active.entity} />
+              : !reviewPending(active.entity) && <span className="platform-status">{reviewPublicationLabel(active.entity.status, t)}</span>)}
+          </div>
+          {active.kind === 'quiz'
+            ? <PlatformAdminQuizReview key={activeKey} item={active} courseId={entity.id} busy={busy} runAction={decide} />
+            : <PlatformContentReview key={String(active.entity.data?.reviewId ?? activeKey)} entity={active.entity} courseId={entity.id}
+              lesson={active.kind === 'lesson'} admin inline busy={busy} runAction={decide} hideHeading
+              approvalBlocked={waitingForLesson ? <>
+                {t('付费课程需要先有一节通过审核的课时。', 'Approve at least one lesson before approving this paid course.')}
+                {prerequisite && <button type="button" className="platform-text-button" disabled={Boolean(busy)} onClick={() => select(prerequisite)}>
+                  {t('审核待办中的课时', 'Review a pending lesson')}
+                </button>}
+              </> : undefined} />}
+        </>}
+      </section>
+    </div>
+  </div>;
 }

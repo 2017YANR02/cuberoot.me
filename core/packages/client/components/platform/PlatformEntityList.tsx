@@ -16,7 +16,7 @@ import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { instructorApplicationStatus, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
-import { ContentReviewBadge } from './PlatformContentReview';
+import { ContentReviewBadge, reviewPublicationLabel } from './PlatformContentReview';
 import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
 
 type EventState = 'active' | 'upcoming' | 'ended';
@@ -269,6 +269,32 @@ export function PlatformEntityList({
           ...(Number.isFinite(amount) && /^[A-Z]{3}$/.test(currency) ? [{ label: t('订单金额', 'Order total'), value: amount === 0 ? t('免费', 'Free') : new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount / 100) }] : []),
           ...(typeof item.data?.createdAt === 'string' ? [{ label: t('下单时间', 'Created'), value: new Date(item.data.createdAt).toLocaleString(t('zh-CN', 'en-US')) }] : []),
         ] : entityDisplayFields(item, t);
+        if (definition.id === 'admin-courses' && href) {
+          const lessons = Array.isArray(item.data?.lessons) ? item.data.lessons.map(commerceRecord) : [];
+          const pendingLessons = lessons.filter(lesson => lesson.reviewStatus === 'pending').length;
+          const pendingQuizzes = Number(item.data?.pendingQuizCount) || 0;
+          const pendingItems = [
+            pendingLessons > 0 ? t(`${pendingLessons} 节课时待审核`, `${pendingLessons} lessons awaiting review`) : '',
+            item.data?.reviewStatus === 'pending' ? t('课程资料待审核', 'Course details awaiting review') : '',
+            pendingQuizzes > 0 ? t(`${pendingQuizzes} 个测验待审核`, `${pendingQuizzes} quizzes awaiting review`) : '',
+          ].filter(Boolean);
+          if (item.status === 'draft' && pendingItems.length === 0 && item.data?.reviewStatus !== 'rejected') return null;
+          return <article className="platform-entity platform-admin-course-list-row" key={item.id}>
+            <AppLink className="platform-admin-course-list-link"
+              href={href} aria-label={pendingItems.length > 0 ? t(`审核课程：${title}`, `Review course: ${title}`) : title} prefetch={false}>
+              <div>
+                <h2>{title}</h2>
+                {pendingItems.length > 0 ? <p>{[reviewPublicationLabel(item.status, t), ...pendingItems].join(' · ')}</p>
+                  : item.summary && <p>{item.summary}</p>}
+              </div>
+              {pendingItems.length > 0 ? <span className="platform-status" data-review-status="pending">
+                {t('待审核', 'Awaiting review')}
+              </span> : item.data?.reviewStatus === 'rejected' ? <ContentReviewBadge entity={item} />
+                : <span className="platform-status">{reviewPublicationLabel(item.status, t)}</span>}
+              {pendingItems.length === 0 && <ArrowRight size={16} aria-hidden />}
+            </AppLink>
+          </article>;
+        }
         if (instructorCourses && href) {
           const details = courseCatalogDetails(item);
           const lessonCount = Array.isArray(item.data?.lessons)
@@ -305,7 +331,6 @@ export function PlatformEntityList({
               </div>
               {learnerCourses && redeemedCourseIds.has(item.id) ? <span className="platform-course-redeemed">{t('已兑换', 'Redeemed')}</span> : null}
               {!learnerContent && item.status ? <span className="platform-status">{orderContent ? orderStatuses[item.status] ?? t('等待确认', 'Awaiting confirmation') : platformStatusLabel(item.status, t)}</span> : null}
-              {definition.id === 'admin-courses' && <><ContentReviewBadge entity={item} />{Array.isArray(item.data?.lessons) && item.data.lessons.some(lesson => !!lesson && typeof lesson === 'object' && 'reviewStatus' in lesson && lesson.reviewStatus === 'pending') && <span className="platform-status">{t('课时待审核', 'Lessons awaiting review')}</span>}{Number(item.data?.pendingQuizCount) > 0 && <span className="platform-status">{t('测验待审核', 'Quizzes awaiting review')}</span>}</>}
             </div>
             {item.summary ? <p>{item.summary}</p> : null}
             {fields?.length ? (
