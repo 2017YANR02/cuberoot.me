@@ -853,11 +853,31 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const hasPrimaryAccount = draft ? hasVaultPrimaryAccount(draft.entry) : false;
   const titleParts = draft ? splitVaultTitle(draft.entry.title) : null;
   const titleTag = titleParts ? vaultTitleTagText(titleParts.tag) : '';
+  const titleName = titleParts?.name ?? draft?.entry.title ?? '';
   const isAccountEntry = draft?.entry.category === 'accounts' || hasPrimaryAccount;
   const groupedLicense = Boolean(draft && isVaultLicense(draft.entry) && informationGroups.length);
   const moveToTrashLabel = tr({ zh: '移入回收站', en: 'Move to Trash' });
   const shareWithFriendsLabel = tr({ zh: '分享给好友', en: 'Share with friends' });
   const [loginSlot, passwordSlot, notesSlot] = vaultAccountSlots;
+  const renderCopyValue = ({ id, copyKey = id, copyLabel, className, title, value }: {
+    id: string;
+    copyKey?: string;
+    copyLabel: string;
+    className?: string;
+    title?: string;
+    value: string;
+  }) => {
+    const key = `${draft?.localId}:${copyKey}`;
+    const copied = copiedKey === key;
+    return <>
+      <button id={id} type="button" className={className ? `${className} vault-copy-value` : 'vault-copy-value'} title={title}
+        aria-label={`${copyLabel} ${value}`} onClick={() => copy(value, key)}>
+        <span id={`${id}-copy-text`}>{value}</span>
+        {copied && <span className="vault-copy-feedback"><FilledStatusMark variant="success" /></span>}
+      </button>
+      <span className="sr-only" role="status">{copied && tr({ zh: '已复制', en: 'Copied' })}</span>
+    </>;
+  };
   const renderValueControl = ({ id, copyKey = id, copyLabel, ...props }: VaultTextAreaProps & {
     id: string;
     copyKey?: string;
@@ -865,18 +885,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
   }) => {
     if (editable) return <VaultTextArea id={id} {...props} />;
     if (!props.value) return props.title ? <span id={id}>{props.title}</span> : null;
-    const { className, title, value } = props;
-    const key = `${draft?.localId}:${copyKey}`;
-    const copied = copiedKey === key;
-    return <>
-      <button id={id} type="button" className={`${className} vault-copy-value`} title={title}
-        aria-labelledby={`${id}-copy-label ${id}-copy-text`} onClick={() => copy(value, key)}>
-        <span id={`${id}-copy-label`} className="sr-only">{copyLabel}</span>
-        <span id={`${id}-copy-text`}>{value}</span>
-        {copied && <span className="vault-copy-feedback"><FilledStatusMark variant="success" /></span>}
-      </button>
-      <span className="sr-only" role="status">{copied && tr({ zh: '已复制', en: 'Copied' })}</span>
-    </>;
+    return renderCopyValue({ id, copyKey, copyLabel, className: props.className, title: props.title, value: props.value });
   };
   const renderNotes = ({ id, value, update, copyKey, entryNotes = false }: {
     id: string;
@@ -1201,10 +1210,17 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
                   {categoryOptions.filter(option => option.value).map(option => <option key={option.value} value={option.label} />)}
                 </datalist>
               </> : titleParts && <span className="vault-title-tag">{titleTag.trim()}</span>}
-              {editable ? <input className="vault-title-input" value={titleParts?.name ?? draft.entry.title}
+              {editable ? <input className="vault-title-input" value={titleName}
                 maxLength={200 - (titleParts?.prefix.length ?? 0)} placeholder={tr({ zh: '标题', en: 'Title' })}
                 onChange={(event) => updateDraft((item) => { item.entry.title = `${titleParts?.prefix ?? ''}${event.target.value}`; })} />
-                : <h2 className="vault-title-text">{(titleParts?.name ?? draft.entry.title) || tr({ zh: '未命名', en: 'Untitled' })}</h2>}
+                : <h2 className="vault-title-text">{titleName.trim()
+                  ? renderCopyValue({
+                    id: 'vault-entry-title',
+                    copyKey: 'title',
+                    copyLabel: tr({ zh: '复制标题', en: 'Copy title' }),
+                    value: titleName.trim(),
+                  })
+                  : tr({ zh: '未命名', en: 'Untitled' })}</h2>}
             </div>
             {canEditVault && manageable && <div className="vault-actions">
               {editable && <button type="button" className="vault-button is-primary" disabled={busy || (!dirty && !draft.pendingEntryUpdate)} aria-busy={saving} onClick={() => void save()}>
