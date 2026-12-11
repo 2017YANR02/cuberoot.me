@@ -80,9 +80,12 @@ const nextConfig: NextConfig = {
     // entry-chunk restart on HMR subscription. Keep Fast Refresh in memory.
     ...(!isProd && { turbopackFileSystemCacheForDev: process.env.CUBEROOT_DEV_MEMORY_CACHE === "0" }),
     optimizePackageImports: ["three", "maplibre-gl", "katex"],
-    // Vercel's 8 GB builder shares memory between Turbopack and Next's workers.
-    // A one-shot build can discard the persistent dependency graph after compilation.
-    ...(isProd && isVercel && { turbopackFileSystemCacheForBuild: false, cpus: 2 }),
+    // On Vercel's 8 GB builder, two page workers exceed memory after compilation.
+    ...(isProd && isVercel && {
+      turbopackFileSystemCacheForBuild: false,
+      cpus: 1,
+      staticGenerationMaxConcurrency: 2,
+    }),
     // Cached trainer documents must hydrate without a live dev-server WebSocket.
     // Next's split React debug channel otherwise leaves offline Flight decoding pending.
     reactDebugChannel: false,
