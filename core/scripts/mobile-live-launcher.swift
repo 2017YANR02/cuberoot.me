@@ -172,7 +172,9 @@ private struct WorkbenchSidebar: View {
             }
         )) {
             ForEach(WorkbenchPage.allCases) { page in
-                Label(page.name, systemImage: page.icon).tag(page)
+                if page != .communication || selection.page != .workspace {
+                    Label(page.name, systemImage: page.icon).tag(page)
+                }
             }
         }
         .listStyle(.sidebar)
