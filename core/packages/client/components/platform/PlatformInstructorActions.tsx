@@ -7,6 +7,7 @@ import { commerceRecord } from '@/lib/platform-commerce-format';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { CompactSelect } from '@/components/CompactSelect';
 import AppLink from '@/components/AppLink';
+import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { useT } from '@/hooks/useT';
 import { useAuthUser } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
@@ -142,23 +143,18 @@ function InstructorCourseManagement(props: CommonProps) {
   const { definition, params, entity, busy, runAction } = props;
   const t = useT();
   const [query, setQuery] = useQueryStates(COURSE_EDITOR_QUERY, { history: 'push' });
-  const processedLegacyAnchor = useRef(false);
+  // Legacy fragments open editor views through query state.
+  const { hash } = useHashHighlight({ resolve: () => null });
+  const previousHash = useRef('');
   useEffect(() => {
-    function followLegacyAnchor() {
-      const hash = window.location.hash;
-      if (hash === '#course-publication-settings' || hash === '#course-publication-review') {
-        void setQuery({ tab: 'details', lesson: null, quiz: null }, { history: 'replace' });
-      } else if (/^#lesson-[\da-f-]{36}$/i.test(hash)) {
-        void setQuery({ tab: 'lessons', lesson: hash.slice('#lesson-'.length), quiz: null }, { history: 'replace' });
-      }
+    if (hash === previousHash.current) return;
+    previousHash.current = hash;
+    if (hash === '#course-publication-settings' || hash === '#course-publication-review') {
+      void setQuery({ tab: 'details', lesson: null, quiz: null }, { history: 'replace' });
+    } else if (/^#lesson-[\da-f-]{36}$/i.test(hash)) {
+      void setQuery({ tab: 'lessons', lesson: hash.slice('#lesson-'.length), quiz: null }, { history: 'replace' });
     }
-    if (!processedLegacyAnchor.current) {
-      processedLegacyAnchor.current = true;
-      followLegacyAnchor();
-    }
-    window.addEventListener('hashchange', followLegacyAnchor);
-    return () => window.removeEventListener('hashchange', followLegacyAnchor);
-  }, [setQuery]);
+  }, [hash, setQuery]);
   if (!entity) return null;
   const courseId = entity.id;
   const archived = entity.status === 'archived';

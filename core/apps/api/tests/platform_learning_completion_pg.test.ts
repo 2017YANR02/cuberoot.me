@@ -273,7 +273,7 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   expect(visibleIds).not.toContain(suspendedProfile);
   expect((await db.unsafe("SELECT is_visible FROM teacher_directory_entries WHERE id=$1",[legacy]))[0].is_visible).toBe(true);
  });
- it('orders the learning directory by first publication even after a revision', async () => {
+ it('preserves the configured lesson order when a published lesson is revised', async () => {
   state.userId = first;
   await db.begin(async tx => {
    await tx.unsafe(`
@@ -283,8 +283,10 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
    await tx.unsafe("UPDATE platform_lessons SET current_revision=2 WHERE id=$1", [otherLesson]);
   });
   const result = await json(await app.request(`/learning/lessons/${lesson}/state`));
-  expect(result.lessons.map((item: { id: string }) => item.id)).toEqual([otherLesson, lesson]);
-  expect(result.lessons[0].titleEn).toBe('Revised lesson');
+  expect(result.lessons).toMatchObject([
+   { id: lesson, ordinal: 0, titleEn: 'Lesson' },
+   { id: otherLesson, ordinal: 1, titleEn: 'Revised lesson' },
+  ]);
  });
 
 });

@@ -616,6 +616,28 @@ it('offers the first lesson from the managed course when it has no lessons', asy
   expect(host.querySelector('.platform-instructor-course-info form')).not.toBeNull();
 });
 
+it('opens legacy course fragments and keeps later editor tab selections', async () => {
+  const previousUrl = window.location.href;
+  const coursePath = '/platform/instructor/courses/old-course-link';
+  state.load.mockResolvedValue({ items: [{ id: 'old-course-link', title: '旧课程', data: { titleZh: '旧课程' } }] });
+  window.history.replaceState({}, '', `${coursePath}#course-publication-review`);
+  try {
+    await renderInShell('instructor-course', { id: 'old-course-link' });
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(host.querySelector('.platform-instructor-course-info')).not.toBeNull();
+    await chooseEditorTab('课时目录');
+    expect(host.querySelector('.platform-instructor-course-info')).toBeNull();
+
+    await act(async () => {
+      window.history.replaceState({}, '', `${coursePath}#course-publication-settings`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(host.querySelector('.platform-instructor-course-info')).not.toBeNull();
+  } finally {
+    window.history.replaceState({}, '', previousUrl);
+  }
+});
+
 it('opens the returned quiz from a notification and explains when a pending parent blocks edits', async () => {
   const oldUrl = window.location.href;
   const scroll = vi.fn();
