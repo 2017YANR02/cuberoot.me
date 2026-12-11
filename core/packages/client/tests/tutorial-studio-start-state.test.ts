@@ -8,6 +8,7 @@ import { blankDocument, editObservationPause, newSection, previewDemo, readStudi
 import { createPieceFocus, paintFill } from '@/app/[lang]/tutorial/components/course-template/piece-focus';
 import { lessonTimeline, teachingCuesAt, visibleTeachingCues, type StickerPaint, type TeachingCue } from '@/app/[lang]/tutorial/components/course-template/lesson';
 import { tr } from '@/i18n/tr';
+import { pairRemainingEdges } from '@/app/[lang]/tutorial/4x4-beginner/lesson-data';
 
 vi.mock('@/components/SettingsDialog', () => ({
   default: ({ children, onClose }: { children: (close: () => void) => ReactNode; onClose: () => void }) =>
@@ -218,4 +219,21 @@ it('reuses a teaching cue row at shared boundaries and adds rows only for overla
   expect(Object.fromEntries(rowsByKey)).toEqual({
     'first opening': 1, 'second opening': 1, bubble: 1, highlight: 2, result: 1, 'later highlight': 1,
   });
+});
+
+it('keeps the same visible pieces between U and the following observation in four-layer edge pairing', () => {
+  const section = sectionFromDemo('pair-edges', pairRemainingEdges);
+  const markers = createPieceFocus(4, 'ygrwbo');
+  const turn = sceneCheckpoint(section, 1);
+  const observation = sceneCheckpoint(section, 2);
+  expect(observation.setup).toBe(turn.setup + ' U');
+
+  const visibleAfterTurn = markers.focusedStickers(turn.focusSetup, turn.focus);
+  expect(markers.focusedStickers(observation.focusSetup, observation.focus)).toEqual(visibleAfterTurn);
+  expect(markers.focusedStickers(observation.setup, observation.focus)).not.toEqual(visibleAfterTurn);
+
+  const preview = previewDemo(section, 2, 6, markers.relocateFocus);
+  expect(markers.focusedStickers(preview.setup, preview.focus)).toEqual(visibleAfterTurn);
+  const wrongExample = sceneCheckpoint(section, 6);
+  expect(wrongExample.focusSetup).toBe(wrongExample.setup);
 });

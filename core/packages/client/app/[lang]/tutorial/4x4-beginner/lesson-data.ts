@@ -596,15 +596,14 @@ export const crossSections = [
 ] satisfies readonly { id: string; demo: Demo }[];
 
 const pairEdgesTitle = { zh: '配棱-异层', en: 'Edge pairing: different layers' };
-const pairingLeftView = { x: Math.PI / 6, y: Math.PI / 9, z: 0 };
 const pairingRightView = { x: Math.PI / 12, y: -Math.PI / 5, z: 0 };
 const pairingFrontLeftView = { x: Math.PI / 12, y: Math.PI / 5, z: 0 };
-const blueYellowWingTurns = ["L'", 'U', 'L', edgeRounds[0].before, pairTurns[0]];
+const blueYellowPlacement = ["F'", 'U', 'F'] as const;
 // At the comparison checkpoint, the paired red–yellow edge is at top front
 // and an unpaired edge is at top back.
 const edgeReplacementCheckpoint = edgeSetupAt(1) + " y' " + inverse(algOf(pairTurns.slice(1))) + " L U' L'";
-const pairEdgesSetup = edgeReplacementCheckpoint + ' ' + inverse(algOf(blueYellowWingTurns));
-const pairEdgesWingSlots = ['F2', 'B7'];
+const pairEdgesSetup = edgeReplacementCheckpoint + ' ' + inverse(algOf([...blueYellowPlacement, pairTurns[0]]));
+const pairEdgesWingSlots = ['R2', 'L7'];
 const pairEdgesFocus: Demo['focus'] = { centers: 'all', wings: ['w'], at: pairEdgesWingSlots };
 const replacementFocus: Demo['focus'] = { centers: 'all', wings: ['w', 'by'], at: ['F1', 'F2', 'B1', 'B2'] };
 const pairedBlueYellowNote = { zh: '新配好的蓝黄棱留在顶层', en: 'The newly paired blue–yellow edge stays on top' };
@@ -614,10 +613,10 @@ export const pairRemainingEdges: Demo = {
   setup: pairEdgesSetup,
   focus: pairEdgesFocus,
   // The two top replacement edges occupy these additional slots in the opening setup.
-  setupCutFadeFocus: { at: [...pairEdgesWingSlots, 'L7', 'L11', 'R1', 'R2'] },
-  sceneRot: pairingLeftView,
+  setupCutFadeFocus: { at: [...pairEdgesWingSlots, 'F7', 'F11', 'B1', 'B2'] },
+  sceneRot: pairingRightView,
   phases: [
-    { title: pairEdgesTitle, moves: "L'",
+    { title: pairEdgesTitle, moves: blueYellowPlacement[0],
       stageTitle: {
         label: { zh: '同色棱摆放到不同层', en: 'Position and pair the wings' },
         summary: {
@@ -627,51 +626,57 @@ export const pairRemainingEdges: Demo = {
       },
       beforeTurnCallouts: [
         { message: { zh: '这两颗翼棱都是蓝黄', en: 'Both wings are blue–yellow' },
-          targetPieceSlots: ['F2', 'B7'],
-          position: { tail: 'left', x: 0.6530983157795496, y: 0.17940750302434255 } },
+          targetPieceSlots: pairEdgesWingSlots, position: { tail: 'left', x: 0.7250430161943319, y: 0.2719888245033113 } },
       ],
-      inspection: {
-        from: { x: Math.PI / 8, y: 7 * Math.PI / 10, z: 0 },
-        note: { zh: '先看左后和顶前的两颗翼棱，两颗都是蓝黄。', en: 'Look at the wing at back left and the one at top front. Both are blue–yellow.' },
-      },
       note: { zh: '看到哪对同色翼棱，就先配哪对。以蓝黄为例，一块在顶层，先把要放它的位置抬上来。', en: 'Pair whichever matching wings you spot first. Here, one blue–yellow wing is on top. Raise its destination.' } },
-    { title: pairEdgesTitle, moves: 'U',
+    { title: pairEdgesTitle, moves: blueYellowPlacement[1],
       beforeTurnCallouts: [
         { message: { zh: '转顶面，把翼棱送进抬起来的空位', en: 'Turn the top to move the wing into the raised slot' }, targetStickers: [] },
       ],
       note: { zh: '转顶面，把顶层的翼棱送进去。', en: 'Turn the top to move the wing into the raised slot.' } },
-    { title: pairEdgesTitle, moves: 'L',
+    { title: pairEdgesTitle, moves: blueYellowPlacement[2],
       beforeTurnCallouts: [
-        { message: { zh: '转回左面，让翼棱进入中层', en: 'Turn the left face back to put the wing in the middle layer' }, targetStickers: [] },
+        { message: { zh: '转回前面，让翼棱进入中层', en: 'Turn the front face back to put the wing in the middle layer' }, targetStickers: [],
+          position: { tail: 'left', x: 0.6181604251012145, y: 0.522075055187638 } },
       ],
       note: { zh: '转回左面，把翼棱送入中层，恢复白十字。', en: 'Turn the left face back to put the wing in the middle and restore the white cross.' } },
-    { title: pairEdgesTitle, moves: edgeRounds[0].before, sceneRotAfterTurn: pairingRightView,
+    { title: pairEdgesTitle, moves: '',
       beforeTurnCallouts: [
-        { message: { zh: '此时两棱处于左前和右前，上下错开', en: 'The wings are now at front left and front right, one in each inner layer' }, targetStickers: [] },
+        { message: { zh: '此时两棱处于左前和右前，上下错开', en: 'The wings are now at front left and front right, one in each inner layer' }, targetStickers: [],
+          position: { tail: 'bottom', x: 0.24736842105263157, y: 0.35933360927152314 } },
       ],
-      note: { zh: '把两翼摆在左前和右前。看它们在同一内层，还是一上一下。', en: 'Place the wings at front left and front right. Check if they are in the same inner layer or in different ones.' } },
+      note: { zh: '两翼已经摆在左前和右前，一上一下', en: 'The wings are at front left and front right, one in each inner layer' } },
     { title: pairEdgesTitle, moves: pairTurns[0],
       beforeTurnCallouts: [
-        { message: { zh: '转上面两层合棱', en: 'Turn both top layers to pair the edge' }, targetStickers: [] },
+        { message: { zh: '转上面两层合棱', en: 'Turn both top layers to pair the edge' }, targetStickers: [],
+          position: { tail: 'left', x: 0.616540991902834, y: 0.5375275938189845 } },
       ],
       note: { zh: '这对一上一下。转上面两层，让两翼合成一条棱。', en: 'These wings are in different layers. Turn both top layers to pair them.' } },
     { title: pairEdgesTitle, moves: '',
-      callout: { message: { zh: '蓝黄棱组合好了', en: 'The blue–yellow edge is paired' }, targetStickers: ['L1', 'L2', 'U4', 'U8'], afterTurn: true },
+      callout: { message: { zh: '蓝黄棱组合好了', en: 'The blue–yellow edge is paired' }, targetStickers: ['L1', 'L2', 'U4', 'U8'], afterTurn: true,
+        position: { tail: 'left', x: 0.616540991902834, y: 0.563207091611479 } },
       note: { zh: '蓝黄棱组合好了。', en: 'The blue–yellow edge is paired.' } },
     { title: pairEdgesTitle, moves: 'R',
       stageTitle: {
         label: { zh: '错误示范', en: 'Wrong choice' },
         summary: { zh: '换下已配好的棱，转回双层时会把它拆开。', en: 'Bringing down a paired edge splits it apart when you undo the wide turn.' },
-        showOnCube: false,
       },
       focus: replacementFocus, revealFocus: true,
       beforeTurnCallouts: [
-        { message: { zh: '复原中心前先替换刚刚组好的棱', en: 'Replace the edge you just paired before restoring the centers' }, targetStickers: [] },
+        { message: { zh: '现在需要移走这组棱，再复原中心', en: 'Move this paired edge out of the way, then restore the centers' }, targetStickers: [],
+          position: { tail: 'left', x: 0.6278770242914978, y: 0.5772626931567328 } },
       ],
       note: { zh: '顶前的红黄棱已配好，顶后那条还没配好。先把蓝黄棱送上去。', en: 'The red–yellow edge at top front is paired. The edge at top back is unpaired. Lift blue–yellow to the top.' } },
     { title: pairEdgesTitle, moves: "U' R'",
       beforeTurnCallouts: [
-        { message: { zh: '先试着换下顶前已配好的红黄棱', en: 'First, try bringing down the paired red–yellow edge at top front' }, targetStickers: [] },
+        { message: { zh: '先试着随意换一组棱', en: 'First, try swapping in any edge' }, targetStickers: [],
+          position: { tail: 'left', x: 0.726826923076923, y: 0.3101545253863135 } },
+      ],
+      observationPauses: [{ beforeMove: 2, durationMs: 2000 }],
+      teachingCues: [
+        { id: 'b702aee3-85c0-4059-a010-a3b4c34bdd31', kind: 'callout', start: 2, end: 3, targetStickers: [],
+          message: { zh: '现在尝试转双层恢复中心', en: 'Now try undoing the wide turn to restore the centers' },
+          position: { tail: 'left', x: 0.616540991902834, y: 0.5684326710816777 } },
       ],
       note: { zh: '错误示范：把已配好的红黄棱换下来。', en: 'Wrong choice: bring the paired red–yellow edge down.' } },
     { title: pairEdgesTitle, moves: pairTurns[2],
@@ -679,13 +684,11 @@ export const pairRemainingEdges: Demo = {
     { title: pairEdgesTitle, moves: '',
       callout: { message: { zh: '红黄棱被拆开了', en: 'Red–yellow split apart' }, targetStickers: ['U13', 'F1', 'F2', 'U14'], afterTurn: true },
       note: { zh: '红黄棱被拆开了', en: 'The red–yellow edge split apart' } },
-    // Start the replay in the post-y' orientation and do the same placement on F.
-    { title: pairEdgesTitle, moves: "F' U F",
-      setup: pairEdgesSetup + " y'", focus: { centers: 'all', wings: ['w', 'by'] },
+    { title: pairEdgesTitle, moves: algOf(blueYellowPlacement),
+      setup: pairEdgesSetup, focus: pairEdgesFocus,
       stageTitle: {
         label: { zh: '换下未配棱', en: 'Bring down an unpaired edge' },
         summary: { zh: '用未配棱换走刚合好的棱，再转回双层恢复中心。', en: 'Swap in an unpaired edge to move the new pair out of the way, then undo the wide turn to restore the centers.' },
-        showOnCube: false,
       },
       note: { zh: '', en: '' } },
     { title: pairEdgesTitle, moves: pairTurns[0], note: { zh: '', en: '' } },
@@ -701,8 +704,7 @@ export const pairRemainingEdges: Demo = {
       ],
       note: { zh: '转回双层恢复中心。红黄棱和蓝黄棱都保持成对。', en: 'Turn the wide layer back to restore the centers. Red–yellow and blue–yellow both stay paired.' } },
     { title: pairEdgesTitle, moves: '',
-      focus: { centers: 'all', wings: ['w', 'by'] },
-      sceneRotBeforeTurn: pairingLeftView,
+      sceneRotBeforeTurn: pairingFrontLeftView,
       callout: { message: pairedBlueYellowNote, targetStickers: ['L1', 'L2', 'U4', 'U8'], afterTurn: true },
       note: pairedBlueYellowNote },
   ],
