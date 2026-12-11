@@ -149,3 +149,7 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 - `0403_workspace_team_rooms.sql` 保存项目群成员、群消息、项目总结及个人周报。用户注销时删除群成员资格和个人周报，群消息保留并清空作者。
 - `0404_workspace_expense_settings.sql` 为公司保存员工报销助手设置和版本号。
 - `0405_workspace_shared_html.sql` 保存员工发布的 HTML 及其版本。撤回后两个网站的公开链接同时失效，注销发布者账号时级联清理。
+
+### 比赛提醒
+
+- `0406_competition_milestone_reminders.sql` 保存访客设备订阅的比赛提醒类型，以及比赛报名是否暂停和暂停时间。已有访客设备默认保留报名开始提醒。
