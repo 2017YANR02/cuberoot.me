@@ -614,6 +614,40 @@ describe('hand playback and loading lifecycle', () => {
     expect(transforms(observed.rig)).toEqual(transforms(baseline.rig));
   });
 
+  it('keeps a late-loading hand rig hidden across switches to unsupported puzzles', async () => {
+    const world = new World();
+    const rig = new HandsRig();
+    rigs.push(rig);
+    world.handsFactory = () => rig;
+    try {
+      world.setHandsWanted(true);
+      world.setPuzzle('skewb');
+      expect(rig.isEnabled).toBe(false);
+      expect(rig.visible).toBe(false);
+      await ready(rig);
+      world.setPuzzle('fto');
+      rig.tick(16);
+      expect(rig.visible).toBe(false);
+      world.setPuzzle(3);
+      expect(rig.visible).toBe(true);
+      expect(rig.isEnabled).toBe(true);
+      for (let i = 0; i < 10; i++) rig.tick(100);
+      world.setPuzzle('fto');
+      expect(rig.visible).toBe(false);
+      world.setPuzzle(3);
+      for (const result of vi.mocked(loadManoHand).mock.results) {
+        const model = await result.value as HandModel;
+        expect((model.meshes[0].material as THREE.Material).transparent).toBe(false);
+      }
+      world.setHandsWanted(false);
+      world.setPuzzle('fto');
+      world.setPuzzle(3);
+      expect(rig.visible).toBe(false);
+    } finally {
+      world.disposeNxnCubes();
+    }
+  });
+
   it('keeps close framing until the body exists and restores cube framing when hands are off', async () => {
     const { rig } = createRig();
     await ready(rig);

@@ -528,6 +528,7 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
     }
     if (this.hands) {
       this.hands.setEnabled(active);
+      if (this.smplxBodyOn) this.hands.visible = false;
       this.hands.attachCube(active ? (this.cube as unknown as HandsCubeLike) : null);
       this.dirty = true;
     }
@@ -599,7 +600,7 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
     const on = this.smplxBodyOn;
     if (this.smplxBody) this.smplxBody.visible = on;
     if (this.cube) this.cube.visible = !on;
-    if (this.hands) this.hands.visible = !on;
+    if (this.hands) this.hands.visible = !on && this.hands.isEnabled;
     this.dirty = true;
   }
 

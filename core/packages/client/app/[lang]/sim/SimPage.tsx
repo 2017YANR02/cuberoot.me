@@ -1078,9 +1078,6 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
     renderer.domElement.addEventListener('contextmenu', onContextMenu, { signal: listeners.signal });
 
-    ensureCubeCallback();
-    applySettings(world, renderSettingsRef.current);
-
     const resize = () => {
       // float-size 先算(从容器全尺寸出),交换态的小框渲染尺寸取它。
       layoutBackView();
@@ -1591,9 +1588,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     if (world.puzzleKind !== wk) {
       world.setPuzzle(wk);
       wasCompleteRef.current = true;
-      ensureCubeCallback();
-      applySettings(world, renderSettingsRef.current);
     }
+    // A new World starts on 3×3. Load optional assets only after selecting the URL puzzle.
+    ensureCubeCallback();
+    applySettings(world, renderSettingsRef.current);
     setActiveCube(world.cube);
   }, [ensureCubeCallback]);
 

@@ -3204,12 +3204,12 @@ export default class HandsRig extends THREE.Group {
     }
     // visible 无条件跟 on 拉起(不能挂在 enabled-diff 后面:dt=0 帧曾把
     // visible 误置 false,若 enabled 未变就再也拉不起来)。
-    if (on) this.visible = true;
+    if (on || this.fade === 0) this.visible = on;
     if (this.enabled === on) return;
     this.enabled = on;
     this.lastActivityAt = 0; // 让 tick 重新计 keepalive
     for (const mat of this.fadeMats()) {
-      mat.transparent = true; // 渐变期间开启;fade 达到 1 后关掉(省排序)
+      mat.transparent = !on || this.fade < 1; // A hidden fully faded-in rig can resume without another fade tick.
     }
   }
 
