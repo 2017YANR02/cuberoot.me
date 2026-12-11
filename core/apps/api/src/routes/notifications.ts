@@ -10,13 +10,14 @@ import { checkRateLimit } from '../utils/rate_limit.js';
 import { Hono } from 'hono';
 import { query } from '../db/connection.js';
 import { requireAuth } from '../utils/recon_helpers.js';
+import { registrationWcaCountry } from '../utils/competition_notifications.js';
 import { rememberLang, verifyUnsubToken } from '../utils/notify.js';
 import { publicUserIdsForOwnerKeys } from '../utils/account.js';
 import { defaultRecordNotificationPreferences, parseRecordNotificationPreferences } from '@cuberoot/shared/record-notifications';
 import { ISO2_TO_CR } from '../utils/record_format.js';
 import { pushConfigured } from '../utils/push_provider.js';
 import { parsePushDevice } from '../utils/push_device.js';
-import { defaultCompetitionNotificationPreferences, parseCompetitionNotificationPreferences } from '@cuberoot/shared/competition-notifications';
+import { validMilestoneSelection, defaultCompetitionNotificationPreferences, parseCompetitionNotificationPreferences } from '@cuberoot/shared/competition-notifications';
 
 export const notificationRoutes = new Hono();
 
@@ -31,8 +32,14 @@ notificationRoutes.put('/notifications/push/device', async (c) => {
   const guest = !c.req.header('Authorization') && body && Object.hasOwn(body, 'guestCountries');
   const user = guest ? null : await requireAuth(c);
   let countries: string[] | null = null;
+  let guestMilestones: string[] | undefined;
   if (guest) {
     checkRateLimit(getIp(c), { bucket: 'guest-competition-device', max: 120 });
+    if (Object.hasOwn(body, 'guestMilestones')) {
+      if (!validMilestoneSelection(body.guestMilestones)) return c.json({ error: 'Invalid competition milestones' }, 400);
+      guestMilestones = [...body.guestMilestones].sort();
+      delete body.guestMilestones;
+    }
     const selection = body.guestCountries;
     delete body.guestCountries;
     if (selection === null) {
@@ -50,17 +57,19 @@ notificationRoutes.put('/notifications/push/device', async (c) => {
   if (user && id == null) return c.json({ error: 'Account not found' }, 404);
   if (guest && device.pushVersion !== 3) return c.json({ error: 'Updated app required' }, 400);
   try {
-    const rows = await query(`INSERT INTO notification_push_devices (installation_id, secret_hash, user_id, app_id, client_id, provider, environment, push_version, guest_countries)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, string_to_array(?::text, ',')) ON CONFLICT (installation_id) DO UPDATE SET
+    const rows = await query(`INSERT INTO notification_push_devices (installation_id, secret_hash, user_id, app_id, client_id, provider, environment, push_version, guest_countries, guest_milestones)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, string_to_array(?::text, ','), string_to_array(?::text, ',')) ON CONFLICT (installation_id) DO UPDATE SET
+        guest_milestones = CASE WHEN ? THEN EXCLUDED.guest_milestones ELSE notification_push_devices.guest_milestones END,
         guest_countries = EXCLUDED.guest_countries, user_id = EXCLUDED.user_id, app_id = EXCLUDED.app_id, client_id = EXCLUDED.client_id,
         provider = EXCLUDED.provider, environment = EXCLUDED.environment, push_version = EXCLUDED.push_version,
         bound_at = CASE WHEN notification_push_devices.user_id IS NOT DISTINCT FROM EXCLUDED.user_id
+          AND (NOT ? OR notification_push_devices.guest_milestones = EXCLUDED.guest_milestones)
           AND notification_push_devices.guest_countries IS NOT DISTINCT FROM EXCLUDED.guest_countries
           AND notification_push_devices.push_version = EXCLUDED.push_version AND notification_push_devices.app_id = EXCLUDED.app_id
           AND notification_push_devices.provider = EXCLUDED.provider AND notification_push_devices.environment = EXCLUDED.environment
           THEN notification_push_devices.bound_at ELSE NOW() END, refreshed_at = NOW()
       WHERE notification_push_devices.secret_hash = EXCLUDED.secret_hash RETURNING installation_id`,
-    [device.installationId, device.secretHash, id, device.appId, device.clientId, device.provider, device.environment, device.pushVersion, countries?.join(',') ?? null]);
+    [device.installationId, device.secretHash, id, device.appId, device.clientId, device.provider, device.environment, device.pushVersion, countries?.join(',') ?? null, (guestMilestones ?? ['comp_registration_open']).join(','), guestMilestones !== undefined, guestMilestones !== undefined]);
     if (!rows.length) return c.json({ error: 'Device binding conflict' }, 409);
   } catch (error) {
     if ((error as { code?: string }).code === '23505') return c.json({ error: 'Device binding conflict' }, 409);
@@ -207,26 +216,34 @@ notificationRoutes.get('/notifications/competitions', async (c) => {
   const user = await requireAuth(c);
   const id = await userIdForOwnerKey(user.wcaId);
   if (id == null) return c.json({ error: 'Account not found' }, 404);
-  const rows = await query<{ preferences: unknown; country: string | null }>(`SELECT p.preferences,
+  const rows = await query<{ preferences: unknown; country: string | null; has_wca_id: boolean; registration_country: string | null }>(`SELECT p.preferences, u.wca_id IS NOT NULL AS has_wca_id,
+    CASE WHEN u.wca_id IS NOT NULL THEN ${registrationWcaCountry} END AS registration_country,
     CASE WHEN u.wca_id IS NOT NULL THEN u.country_iso2 END AS country
     FROM app_users u LEFT JOIN competition_notification_preferences p ON p.user_id = u.id WHERE u.id = ?`, [id]);
-  return c.json({ preferences: parseCompetitionNotificationPreferences(rows[0]?.preferences) ?? defaultCompetitionNotificationPreferences(rows[0]?.country),
-    countries: Object.keys(ISO2_TO_CONTINENT).map(code => code.toLowerCase()) });
+  const defaults = defaultCompetitionNotificationPreferences(rows[0]?.country);
+  if (rows[0]?.registration_country) { defaults.countryRegistration = true; defaults.systemPush = true; }
+  return c.json({ preferences: parseCompetitionNotificationPreferences(rows[0]?.preferences) ?? defaults,
+    hasWcaId: rows[0]?.has_wca_id === true, countries: Object.keys(ISO2_TO_CONTINENT).map(code => code.toLowerCase()) });
 });
 
 notificationRoutes.put('/notifications/competitions', async (c) => {
   c.header('Cache-Control', 'no-store');
   const user = await requireAuth(c);
-  const preferences = parseCompetitionNotificationPreferences(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  const preferences = parseCompetitionNotificationPreferences(body);
   if (!preferences || preferences.regions.some(code => /^[a-z]/.test(code) && !ISO2_TO_CONTINENT[code.toUpperCase()])) {
     return c.json({ error: 'Invalid competition notification preferences' }, 400);
   }
   const id = await userIdForOwnerKey(user.wcaId);
   if (id == null) return c.json({ error: 'Account not found' }, 404);
-  await query(`INSERT INTO competition_notification_preferences (user_id, preferences) VALUES (?, ?)
-    ON CONFLICT (user_id) DO UPDATE SET preferences = EXCLUDED.preferences, updated_at = NOW()
-    WHERE competition_notification_preferences.preferences IS DISTINCT FROM EXCLUDED.preferences`, [id, preferences]);
-  return c.json({ preferences });
+  // Older clients only know the followed-competition controls. Preserve the regional switch on update.
+  const { countryRegistration, ...previousFields } = preferences;
+  const saved = Object.hasOwn(body, 'countryRegistration') ? { ...previousFields, countryRegistration } : previousFields;
+  const [row] = await query<{ preferences: unknown }>(`INSERT INTO competition_notification_preferences AS p (user_id, preferences) VALUES (?, ?)
+    ON CONFLICT (user_id) DO UPDATE SET preferences = p.preferences || EXCLUDED.preferences,
+      updated_at = CASE WHEN p.preferences IS DISTINCT FROM (p.preferences || EXCLUDED.preferences) THEN NOW() ELSE p.updated_at END
+    RETURNING preferences`, [id, saved]);
+  return c.json({ preferences: parseCompetitionNotificationPreferences(row!.preferences) });
 });
 
 interface NotificationRow {

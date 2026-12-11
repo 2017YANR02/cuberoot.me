@@ -10051,6 +10051,8 @@ CREATE INDEX idx_competition_announcement_pending ON competition_announcement_ev
 
 -- One fresh source check per competition, shared by all subscribers; oldest checks run first.
 CREATE TABLE competition_registration_checks (
+  paused BOOLEAN,
+  paused_at TIMESTAMPTZ,
   comp_id VARCHAR(64) PRIMARY KEY,
   checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   next_check_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -10479,6 +10481,7 @@ CREATE INDEX idx_competition_auto_finish ON platform_competitions(event_id)
 
 ALTER TABLE notification_push_devices
   ALTER COLUMN user_id DROP NOT NULL,
+  ADD COLUMN guest_milestones TEXT[] NOT NULL DEFAULT ARRAY['comp_registration_open']::text[],
   ADD COLUMN guest_countries TEXT[],
   ADD CONSTRAINT push_device_owner CHECK ((user_id IS NULL) = (guest_countries IS NOT NULL));
 -- Team discussions retain their content when the existing workspace member is anonymized.

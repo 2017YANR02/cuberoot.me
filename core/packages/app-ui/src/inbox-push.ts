@@ -117,12 +117,13 @@ export class RecordPushController {
       await this.port.storage.setItem(KEY, JSON.stringify(device));
     }
     const countries = guest ? guestCountries(guest.regions) : undefined;
-    const binding = `${uid}:${JSON.stringify(countries)}:${status.provider}:${status.environment}:${status.clientId}`;
+    const milestones = guest ? guest.milestones ?? ['comp_registration_open'] : undefined;
+    const binding = `${uid}:${JSON.stringify(countries)}:${JSON.stringify(milestones)}:${status.provider}:${status.environment}:${status.clientId}`;
     if (this.registered === binding && Date.now() - this.registeredAt < 3_600_000) return;
     if (this.desired !== session) return;
     await this.port.request('PUT', '/notifications/push/device', {
       installationId: device.installationId, secret: device.secret, appId, clientId: status.clientId, pushVersion: NOTIFICATION_PUSH_VERSION,
-      ...(guest ? { guestCountries: countries } : {}),
+      ...(guest ? { guestCountries: countries, guestMilestones: milestones } : {}),
       ...(status.provider ? { provider: status.provider, environment: status.environment } : {}),
     }, session?.token);
     this.registered = binding;

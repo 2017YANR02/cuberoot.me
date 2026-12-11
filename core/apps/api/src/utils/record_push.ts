@@ -1,6 +1,6 @@
-import { dueCompetitionReminders, parseCompetitionNotificationPreferences, COMPETITION_REMINDER_GRACE_MS } from '@cuberoot/shared/competition-notifications';
+import { regionalCompetitionReminders, regionalReminderDue, milestoneKinds, COMPETITION_MILESTONES, dueCompetitionReminders, parseCompetitionNotificationPreferences, COMPETITION_REMINDER_GRACE_MS } from '@cuberoot/shared/competition-notifications';
 import { NOTIFICATION_PUSH_KINDS } from '@cuberoot/shared/notification-push';
-import { fetchCompetitionRegistration } from './competition_notifications.js';
+import { countryRegistrationRecipient, fetchCompetitionRegistration } from './competition_notifications.js';
 import { isChatUuid } from '@cuberoot/shared/chat';
 import { notificationActionText } from './notify.js';
 import { randomBytes } from 'node:crypto';
@@ -24,21 +24,35 @@ async function incomingChatBody(run: QueryRunner, key: string | null, recipient:
   return message?.body ?? '';
 }
 
-const competitionKinds = "'comp_announcement', 'comp_registration_open', 'comp_registration_close'";
+const milestoneSql = milestoneKinds.map(kind => `'${kind}'`).join(', ');
+const competitionKinds = `'comp_announcement', ${milestoneSql}`;
+const reminderCountry = "split_part(n.dedupe_key, ':', 5)";
+const milestoneLeadSql = milestoneKinds.map(kind => `WHEN '${kind}' THEN '${COMPETITION_MILESTONES[kind].minutes}'`).join(' ');
+const regionalMilestone = `(n.kind IN (${milestoneSql}) AND split_part(n.dedupe_key, ':', 4) =
+  CASE n.kind ${milestoneLeadSql} END
+  AND ${reminderCountry} ~ '^[a-z]{2}$')`;
+const guestMilestone = `(d.user_id IS NULL AND ${regionalMilestone} AND n.user_key = '@comp-' || ${reminderCountry}
+  AND ${reminderCountry} = ANY(d.guest_countries) AND n.kind = ANY(d.guest_milestones))`;
+const accountMilestone = `(d.user_id IS NOT NULL AND ${regionalMilestone}
+  AND ${countryRegistrationRecipient(reminderCountry, "split_part(n.dedupe_key, ':', 6)", 'n.kind')})`;
 const ownerMatch = `((d.user_id IS NOT NULL AND n.user_key IN (u.wca_id, 'u' || u.id::text))
+  OR ${guestMilestone}
   OR (d.user_id IS NULL AND n.kind = 'comp_announcement' AND substring(n.user_key from 7) = ANY(d.guest_countries)
       AND n.user_key LIKE '@comp-%'
       AND EXISTS (SELECT 1 FROM competition_announcement_events event WHERE event.comp_id = n.dedupe_key
         AND event.announced_at >= d.bound_at AND event.announced_at > NOW() - INTERVAL '1 hour')))`;
 const supported = `(n.kind = 'wca_record' OR (d.push_version >= 3 AND n.kind NOT IN (${competitionKinds})) OR (d.push_version >= 2
       AND n.kind IN (${competitionKinds})
-      AND ((n.kind = 'comp_announcement' AND (d.user_id IS NULL OR
-          (u.wca_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM competition_notification_preferences x WHERE x.user_id = u.id)
+      AND (${guestMilestone} OR (${accountMilestone} AND (pref.user_id IS NULL OR pref.preferences->>'systemPush' = 'true')
+          AND (pref.updated_at IS NULL OR pref.updated_at <= n.created_at))
+        OR (n.kind = 'comp_announcement' AND (d.user_id IS NULL OR
+          (u.wca_id IS NOT NULL AND pref.user_id IS NULL
            AND EXISTS (SELECT 1 FROM competition_announcement_events e WHERE e.comp_id = n.dedupe_key AND lower(e.payload->>'country') = lower(u.country_iso2)))))
-        OR EXISTS (SELECT 1 FROM competition_notification_preferences pref WHERE pref.user_id = u.id
-        AND pref.preferences->>'systemPush' = 'true' AND pref.updated_at <= n.created_at
+        OR (pref.preferences->>'systemPush' = 'true' AND pref.updated_at <= n.created_at
         AND ((n.kind = 'comp_announcement' AND pref.preferences->>'announcements' = 'true')
           OR (n.kind IN ('comp_registration_open', 'comp_registration_close')
+            AND split_part(n.dedupe_key, ':', 4) = CASE WHEN n.kind = 'comp_registration_open'
+              THEN pref.preferences->>'registrationOpenMinutes' ELSE pref.preferences->>'registrationCloseMinutes' END
             AND EXISTS (SELECT 1 FROM comp_follows f WHERE f.comp_id = split_part(n.dedupe_key, ':', 1)
               AND f.wca_id IN (u.wca_id, 'u' || u.id::text))))))))`;
 
@@ -59,6 +73,7 @@ export async function sweepRecordPush(): Promise<boolean> {
   const targetValues = targets.flat();
   await query(`INSERT INTO notification_push_deliveries (notification_id, installation_id)
     SELECT n.id, d.installation_id FROM notification_push_devices d LEFT JOIN app_users u ON u.id = d.user_id
+    LEFT JOIN competition_notification_preferences pref ON pref.user_id = u.id
     JOIN notifications n ON ${ownerMatch}
     WHERE ${supported} AND u.merged_into_user_id IS NULL AND n.created_at >= d.bound_at
       AND n.created_at > NOW() - INTERVAL '1 hour' AND d.refreshed_at > NOW() - INTERVAL '30 days'
@@ -68,12 +83,13 @@ export async function sweepRecordPush(): Promise<boolean> {
   // an in-flight send, then removes the device and all queued deliveries atomically.
   for (let index = 0; index < 30; index++) {
     const processed = await withTransaction(async run => {
-      const rows = await run<{ id: number; installation_id: string; provider: PushProvider; environment: ApnsEnvironment; app_id: string; client_id: string; notification_id: number; actor_name: string; title: string; excerpt: string; link: string; attempts: number; kind: string; dedupe_key: string | null; user_id: string; push_version: number; created_at: string; preferences: unknown; followed_at: number | null; preferences_at: string | null }>(
-        `SELECT p.id, d.installation_id, d.provider, d.environment, p.attempts, p.notification_id, d.app_id, d.client_id, n.actor_name, n.title, n.excerpt, n.link, n.kind, n.dedupe_key, n.created_at, d.user_id, d.push_version,
-           pref.preferences, pref.updated_at AS preferences_at, f.created_at AS followed_at
+      const rows = await run<{ id: number; installation_id: string; provider: PushProvider; environment: ApnsEnvironment; app_id: string; client_id: string; notification_id: number; actor_name: string; title: string; excerpt: string; link: string; attempts: number; kind: string; paused_at: Date | null; dedupe_key: string | null; user_id: string; push_version: number; created_at: string; preferences: unknown; followed_at: number | null; preferences_at: string | null; regional: boolean; bound_at: string }>(
+        `SELECT p.id, d.installation_id, d.provider, d.environment, p.attempts, p.notification_id, d.app_id, d.client_id, n.actor_name, n.title, n.excerpt, n.link, n.kind, n.dedupe_key, n.created_at, checks.paused_at, d.user_id, d.push_version,
+           (${accountMilestone} OR ${guestMilestone}) AS regional, d.bound_at, pref.preferences, pref.updated_at AS preferences_at, f.created_at AS followed_at
          FROM notification_push_deliveries p JOIN notification_push_devices d USING (installation_id)
          JOIN notifications n ON n.id = p.notification_id LEFT JOIN app_users u ON u.id = d.user_id
          LEFT JOIN competition_notification_preferences pref ON pref.user_id = u.id
+         LEFT JOIN competition_registration_checks checks ON checks.comp_id = split_part(n.dedupe_key, ':', 1)
          LEFT JOIN LATERAL (SELECT created_at FROM comp_follows WHERE comp_id = split_part(n.dedupe_key, ':', 1)
            AND wca_id IN (u.wca_id, 'u' || u.id::text) ORDER BY created_at DESC LIMIT 1) f ON true
          WHERE ${supported} AND u.merged_into_user_id IS NULL AND p.accepted_at IS NULL AND p.attempts < 5 AND p.next_attempt_at <= NOW()
@@ -85,14 +101,20 @@ export async function sweepRecordPush(): Promise<boolean> {
       if (!row) return false;
       try {
         let expiresAt = new Date(row.created_at).getTime() + 3_600_000;
-        if (row.kind === 'comp_registration_open' || row.kind === 'comp_registration_close') {
+        const isMilestone = milestoneKinds.some(kind => kind === row.kind);
+        if (isMilestone) {
           const prefs = parseCompetitionNotificationPreferences(row.preferences);
           const compId = row.dedupe_key?.split(':')[0];
-          if (!prefs || !compId) throw new Error('Invalid reminder');
+          if (!compId) throw new Error('Invalid reminder');
           // Recheck a fresh schedule before every provider attempt, including retries.
-          const comp = await fetchCompetitionRegistration(compId);
-          const reminder = dueCompetitionReminders(comp, prefs, Date.now(),
-            Math.max(Number(row.followed_at), Date.parse(row.preferences_at ?? ''))).find(r => r.key === row.dedupe_key);
+          const comp = await fetchCompetitionRegistration(compId, row.kind);
+          comp.pausedAt = row.paused_at ? new Date(row.paused_at).getTime() : null;
+          const now = Date.now();
+          const since = Math.max(Date.parse(row.bound_at), row.preferences_at ? Date.parse(row.preferences_at) : 0);
+          const regional = row.regional ? regionalCompetitionReminders(comp).filter(r => regionalReminderDue(r, now, since)) : [];
+          const followed = prefs && row.followed_at != null ? dueCompetitionReminders(comp, prefs, now,
+            Math.max(Number(row.followed_at), Date.parse(row.preferences_at ?? ''))) : [];
+          const reminder = [...regional, ...followed].find(r => r.key === row.dedupe_key);
           if (!reminder) {
             await run("UPDATE notification_push_deliveries SET attempts = 5, last_error = 'Reminder no longer due' WHERE id = ?", [row.id]);
             return true;
@@ -109,14 +131,16 @@ export async function sweepRecordPush(): Promise<boolean> {
         // remains locked, but recheck those independent subscriptions before sending.
         const allowed = await run(`SELECT n.id FROM notifications n
           JOIN notification_push_devices d ON d.installation_id = ? LEFT JOIN app_users u ON u.id = d.user_id
+          LEFT JOIN competition_notification_preferences pref ON pref.user_id = u.id
           WHERE n.id = ? AND ${ownerMatch} AND ${supported} AND u.merged_into_user_id IS NULL`, [row.installation_id, row.notification_id]);
         if (!allowed.length) return true;
         const publicKind = NOTIFICATION_PUSH_KINDS.find(kind => kind !== 'inbox' && kind === row.kind);
         const chatBody = row.kind === 'friend_message' ? await incomingChatBody(run, row.dedupe_key, row.user_id) : '';
         const title = [row.actor_name, row.title].filter(Boolean).join(' · ') || 'CubeRoot';
         const excerpt = chatBody || row.excerpt || notificationActionText(row.kind) || row.title || title;
-        const kind = publicKind ?? 'inbox';
-        const input = { title, excerpt, kind, link: publicKind ? row.link : '/notifications',
+        // Existing signed-out clients open public competition links using this payload kind.
+        const kind = isMilestone && (!publicKind || row.user_id == null) ? 'comp_announcement' : publicKind ?? 'inbox';
+        const input = { title, excerpt, kind, link: kind === 'inbox' ? '/notifications' : row.link,
           clientId: row.client_id, requestId: randomBytes(16).toString('hex'),
           notificationId: Number(row.notification_id), recipientUid: row.user_id == null ? undefined : String(row.user_id), pushVersion: row.push_version, expiresAt };
         switch (row.provider) {

@@ -1,3 +1,4 @@
+import type { CompetitionMilestone } from '@cuberoot/shared/competition-notifications';
 import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
@@ -13,7 +14,7 @@ export type NotificationKind =
   | 'forum_review' | 'forum_approved' | 'forum_rejected'
   | 'instructor_approved' | 'instructor_rejected'
   | 'comp_reg'
-  | 'comp_announcement' | 'comp_registration_open' | 'comp_registration_close'
+  | 'comp_announcement' | CompetitionMilestone
   | 'quiz_report'
   | 'quiz_hidden'
   | 'sponsor_claim_pending'
@@ -133,6 +134,7 @@ export async function saveRecordNotifySettings(preferences: RecordNotificationPr
 }
 
 export interface CompetitionNotifySettings {
+  hasWcaId: boolean;
   preferences: CompetitionNotificationPreferences;
   countries: string[];
 }

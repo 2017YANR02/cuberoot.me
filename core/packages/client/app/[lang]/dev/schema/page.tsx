@@ -655,6 +655,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 389, slug: 'workspace_communication', desc: { zh: '增加员工交流信息与回复，复用工作台成员权限。', en: 'Add employee posts and replies under the existing workspace member policy.' } },
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
+  { n: 406, slug: 'competition_milestone_reminders', desc: { zh: '保存游客设备的比赛提醒选项与赛事报名暂停状态。', en: 'Store guest milestone choices and observed registration pauses.' } },
   { n: 405, slug: 'workspace_shared_html', desc: { zh: '员工发布的 HTML、版本及撤下状态，两站共享同一公开版本。', en: 'Employee HTML publications, versions and withdrawals served on both sites.' } },
   { n: 404, slug: 'workspace_expense_settings', desc: { zh: '保存本公司员工报销助手的设置及版本。', en: 'Store company expense assistant settings and revision.' } },
   { n: 403, slug: 'workspace_team_rooms', desc: { zh: '项目群聊、群成员、项目总结及员工周报。', en: 'Project groups, membership, summaries and weekly reports.' } },

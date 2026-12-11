@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 let sql: ReturnType<typeof postgres>;
 const schema = `record_push_test_${randomUUID().replaceAll('-', '')}`;
 const placeholders = (statement: string) => { let index = 0; return statement.replace(/\?/g, () => `$${++index}`); };
-const mocks = vi.hoisted(() => ({ send: vi.fn(), apns: vi.fn(), owner: 'u1', authenticated: true }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), apns: vi.fn(), wns: vi.fn(), huawei: vi.fn(), owner: 'u1', authenticated: true }));
 vi.mock('../src/db/connection.js', () => ({
   query: (statement: string, values: never[] = []) => sql.unsafe(placeholders(statement), values),
   withTransaction: (work: (query: (statement: string, values?: never[]) => unknown) => Promise<unknown>) =>
@@ -15,11 +15,15 @@ vi.mock('../src/db/connection.js', () => ({
 }));
 vi.mock('../src/utils/apns.js', async importOriginal => ({ ...await importOriginal<typeof import('../src/utils/apns.js')>(), apnsConfig: () => ({}), sendApnsRecord: mocks.apns }));
 vi.mock('../src/utils/getui.js', () => ({ getuiConfig: (app: string) => app === 'me.cuberoot.app' ? {} : null, sendRecordPush: mocks.send }));
+vi.mock('../src/utils/wns.js', async original => ({ ...await original<typeof import('../src/utils/wns.js')>(),
+  wnsConfig: (app: string) => app === 'me.cuberoot.desktop' ? {} : null, sendWns: mocks.wns }));
+vi.mock('../src/utils/huawei_push.js', () => ({ huaweiConfig: (app: string) => app === 'me.cuberoot.app' ? {} : null, sendHuawei: mocks.huawei }));
 vi.mock('../src/utils/recon_helpers.js', () => ({ requireAuth: async () => {
   if (!mocks.authenticated) throw new HTTPException(401);
   return { wcaId: mocks.owner };
 } }));
 vi.mock('../src/utils/notify.js', async importOriginal => ({ ...await importOriginal<typeof import('../src/utils/notify.js')>(), rememberLang: vi.fn(), verifyUnsubToken: vi.fn() }));
+vi.mock('../src/utils/ip_geolocation.js', () => ({ resolveIpCountry: async () => 'cn' }));
 vi.mock('../src/utils/account.js', () => ({ publicUserIdsForOwnerKeys: vi.fn() }));
 import { notificationRoutes } from '../src/routes/notifications';
 import { sweepRecordPush } from '../src/utils/record_push';
@@ -33,7 +37,9 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
   beforeAll(async () => {
     sql = postgres({ host: process.env.RECORD_PUSH_TEST_SOCKET ?? '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2, connection: { search_path: schema } });
     await sql.unsafe(`CREATE SCHEMA "${schema}"`);
-    await sql.unsafe(`CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, merged_into_user_id BIGINT, country_iso2 TEXT);
+    await sql.unsafe(`CREATE TABLE wca_persons (wca_id TEXT PRIMARY KEY, country_id TEXT);
+      CREATE TABLE wca_countries (id TEXT PRIMARY KEY, iso2 TEXT);
+      CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, merged_into_user_id BIGINT, country_iso2 TEXT);
       CREATE TABLE notifications (id BIGSERIAL PRIMARY KEY, user_key TEXT, kind TEXT, actor_name TEXT NOT NULL DEFAULT '', title TEXT, excerpt TEXT, link TEXT, dedupe_key TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
       INSERT INTO app_users VALUES (1, '2017TEST01', NULL), (2, NULL, NULL);`);
     await sql.unsafe(await readFile(new URL('../migrations/0239_record_push.sql', import.meta.url), 'utf8'));
@@ -43,6 +49,7 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     await sql.unsafe(await readFile(new URL('../migrations/0380_guest_competition_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe('CREATE TABLE comp_follows (wca_id TEXT, comp_id TEXT, created_at BIGINT)');
     await sql.unsafe(await readFile(new URL('../migrations/0317_competition_notifications.sql', import.meta.url), 'utf8'));
+    await sql.unsafe(await readFile(new URL('../migrations/0406_competition_milestone_reminders.sql', import.meta.url), 'utf8'));
   });
   afterAll(async () => {
     if (sql) { await sql.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await sql.end(); }
@@ -141,6 +148,42 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     await sql`DELETE FROM notification_push_deliveries`;
     await sweepRecordPush(); expect(mocks.apns).toHaveBeenCalledTimes(1);
   });
+  it('pushes a home-country opening without a follow or saved preferences and rechecks country on retry', async () => {
+    await competitionFixture();
+    await sql`TRUNCATE competition_notification_preferences, comp_follows`;
+    await sql`UPDATE app_users SET country_iso2='CN' WHERE id=1`;
+    const at = Date.now() + 29 * 60_000;
+    const comp = { id: 'Test2026', name: 'Test', country_iso2: 'CN', cancelled_at: null,
+      registration_open: new Date(at).toISOString(), registration_close: new Date(at + 86_400_000).toISOString() };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(comp)));
+    try {
+      await sql`INSERT INTO notifications (user_key, kind, title, excerpt, link, dedupe_key)
+        VALUES ('2017TEST01', 'comp_registration_open', 'Test', 'Opens soon', '/wca/comp/Test2026', ${`Test2026:comp_registration_open:${at}:30:cn:AS`})`;
+      const desktop = 'me.cuberoot.desktop';
+      for (const target of [
+        { appId: desktop, provider: 'apns', clientId: 'dd'.repeat(32) },
+        { appId: desktop, provider: 'wns', clientId: 'https://fixture.notify.windows.com/?token=' + 'a'.repeat(24) },
+        { appId: device.appId, provider: 'huawei', clientId: 'huawei-country-registration' },
+      ]) {
+        expect((await request('PUT', { ...device, ...target, environment: 'production', installationId: randomUUID(), pushVersion: 3 })).status).toBe(200);
+      }
+      mocks.apns.mockRejectedValue(new Error('offline'));
+      await sql`UPDATE notification_push_devices SET bound_at=NOW() - INTERVAL '1 hour'`;
+      await sweepRecordPush();
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      expect(mocks.apns.mock.calls.map(([app]) => app).sort()).toEqual([device.appId, desktop]);
+      expect(mocks.wns).toHaveBeenCalledTimes(1);
+      expect(mocks.huawei).toHaveBeenCalledTimes(1);
+      await sql`UPDATE app_users SET country_iso2='US' WHERE id=1`;
+      await sql`UPDATE notification_push_deliveries SET next_attempt_at=NOW()`;
+      await sweepRecordPush();
+      expect(mocks.apns).toHaveBeenCalledTimes(2);
+    } finally {
+      await sql`UPDATE app_users SET country_iso2=NULL WHERE id=1`;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('bounds opening/closing expiry and rechecks official schedule, follow and opt-out on retries', async () => {
     for (const kind of ['comp_registration_open', 'comp_registration_close'] as const) {
       await competitionFixture();
@@ -235,6 +278,54 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     ].sort());
   });
 
+  it('delivers guest openings to manual and IP regions using the existing public competition link', async () => {
+    await sql`TRUNCATE notification_push_devices, notifications CASCADE`;
+    mocks.authenticated = false;
+    mocks.send.mockReset();
+    for (const [index, regions] of [null, ['cn'], ['us']].entries()) {
+      const binding = { ...device, installationId: randomUUID(), clientId: 'guest-opening-device-' + index, pushVersion: 3, guestCountries: regions };
+      expect((await request('PUT', binding)).status).toBe(200);
+    }
+    await sql`UPDATE notification_push_devices SET bound_at=NOW() - INTERVAL '1 hour'`;
+    const at = Date.now() + 29 * 60_000;
+    const comp = { id: 'Test2026', name: 'Test', country_iso2: 'CN', cancelled_at: null,
+      registration_open: new Date(at).toISOString(), registration_close: new Date(at + 86_400_000).toISOString() };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(comp)));
+    try {
+      await sql`INSERT INTO notifications (user_key, kind, title, excerpt, link, dedupe_key)
+        VALUES ('@comp-cn', 'comp_registration_open', 'Test', 'Registration opens soon', '/wca/comp/Test2026', ${`Test2026:comp_registration_open:${at}:30:cn:AS`})`;
+      await sweepRecordPush(); await sweepRecordPush();
+      expect(mocks.send.mock.calls.map(([, input]) => input.clientId).sort()).toEqual(['guest-opening-device-0', 'guest-opening-device-1']);
+      expect(mocks.send.mock.calls[0][1]).toMatchObject({ kind: 'comp_announcement', recipientUid: undefined, link: '/wca/comp/Test2026' });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('rechecks the selected guest milestone and precise schedule before dispatch', async () => {
+    await sql`TRUNCATE notification_push_devices, notifications CASCADE`;
+    mocks.authenticated = false; mocks.send.mockReset();
+    const base = { ...device, pushVersion: 3, guestCountries: ['cn'] };
+    for (const [index, selection] of [[], ['comp_start']].entries()) {
+      expect((await request('PUT', { ...base, installationId: randomUUID(), clientId: 'guest-milestone-test-' + index, guestMilestones: selection })).status).toBe(200);
+    }
+    await sql`UPDATE notification_push_devices SET bound_at=NOW() - INTERVAL '2 hours'`;
+    const at = Date.now() + 1439 * 60_000;
+    const comp = { id: 'Test2026', name: 'Test', country_iso2: 'CN', cancelled_at: null, registration_open: null, registration_close: null };
+    const activity = { startTime: new Date(at).toISOString() };
+    const wcif = { id: comp.id, schedule: { venues: [{ rooms: [{ activities: [activity] }] }] } };
+    vi.stubGlobal('fetch', vi.fn(async url => Response.json(String(url).endsWith('/wcif/public') ? wcif : comp)));
+    try {
+      await sql`INSERT INTO notifications (user_key, kind, title, excerpt, link, dedupe_key)
+        VALUES ('@comp-cn', 'comp_start', 'Test', 'Starts soon', '/wca/comp/Test2026', ${`Test2026:comp_start:${at}:1440:cn:AS`})`;
+      mocks.send.mockRejectedValueOnce(new Error('offline'));
+      await sweepRecordPush();
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      expect(mocks.send.mock.calls[0][1]).toMatchObject({ clientId: 'guest-milestone-test-1', kind: 'comp_announcement', link: '/wca/comp/Test2026' });
+      activity.startTime = new Date(at + 3_600_000).toISOString();
+      await sql`UPDATE notification_push_deliveries SET next_attempt_at=NOW()`;
+      await sweepRecordPush();
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it('delivers only new public announcements for the guest device countries', async () => {
     await sql`TRUNCATE notification_push_devices, notifications, competition_announcement_events CASCADE`;
     mocks.authenticated = false;

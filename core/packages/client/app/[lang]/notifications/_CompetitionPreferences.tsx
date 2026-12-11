@@ -1,6 +1,6 @@
 'use client';
 
-import { COMPETITION_REMINDER_MINUTES, type CompetitionNotificationPreferences } from '@cuberoot/shared/competition-notifications';
+import { COMPETITION_MILESTONES, milestoneKinds, COMPETITION_REMINDER_MINUTES, type CompetitionNotificationPreferences } from '@cuberoot/shared/competition-notifications';
 import { RECORD_NOTIFICATION_EVENTS } from '@cuberoot/shared/record-notifications';
 import BoolToggle from '@/components/BoolToggle';
 import WcaEventMultiSelector from '@/components/WcaEventMultiSelector';
@@ -19,7 +19,7 @@ export default function CompetitionPreferences({ showHeading = true }: { showHea
     fetchCompetitionNotifySettings, saveCompetitionNotifySettings);
   const leadLabel = (minutes: number) => ({
     0: t('准点', 'At the scheduled time'), 10: t('提前 10 分钟', '10 minutes before'),
-    60: t('提前 1 小时', '1 hour before'), 1440: t('提前 1 天', '1 day before'),
+    30: t('提前 30 分钟', '30 minutes before'), 60: t('提前 1 小时', '1 hour before'), 1440: t('提前 1 天', '1 day before'),
   })[minutes];
   return <section className="ntf-record-prefs">
     {showHeading && <h3 className="ntf-record-title">{t('比赛通知', 'Competition notifications')}</h3>}
@@ -29,14 +29,26 @@ export default function CompetitionPreferences({ showHeading = true }: { showHea
     </button> : <fieldset className="ntf-record-fields" disabled={saving} aria-label={t('比赛通知', 'Competition notifications')}>
       <BoolToggle label={t('新比赛公示', 'New competition announcements')} value={draft.announcements}
         onChange={announcements => change({ announcements })} />
-      {draft.announcements && <>
-        <WcaEventMultiSelector availableEvents={EVENTS} selectedEvents={new Set(draft.events)}
-          onChange={events => change({ events: [...events] })} isZh={isZh} />
-        <label>{t('比赛举办地区', 'Competition region')}</label>
+      {draft.announcements && <WcaEventMultiSelector availableEvents={EVENTS} selectedEvents={new Set(draft.events)}
+        onChange={events => change({ events: [...events] })} isZh={isZh} />}
+      <p>{settings.hasWcaId
+        ? t('WCA 代表国家或地区的比赛提醒', 'Competition reminders for my WCA country or region')
+        : t('所选地区的比赛提醒', 'Competition reminders for my selected regions')}</p>
+      <p>{t('比赛开始提前 1 天提醒，报名暂停在检测到变化时提醒，其余事项提前 30 分钟提醒。', 'Get notified 24 hours before the competition starts, when a registration pause is detected, and 30 minutes before other milestones.')}</p>
+      {milestoneKinds.map(kind => {
+        const label = COMPETITION_MILESTONES[kind];
+        const extra = draft.extraMilestones ?? [];
+        return <BoolToggle key={kind} label={t(label.zh, label.en)}
+          value={kind === 'comp_registration_open' ? draft.countryRegistration : extra.includes(kind)}
+          onChange={on => kind === 'comp_registration_open' ? change({ countryRegistration: on })
+            : change({ extraMilestones: on ? [...extra, kind] : extra.filter(item => item !== kind) })} />;
+      })}
+      {(draft.announcements || (!settings.hasWcaId && (draft.countryRegistration || !!draft.extraMilestones?.length))) && <>
+        <label>{settings.hasWcaId ? t('比赛公示地区', 'Announcement regions') : t('比赛举办地区', 'Competition regions')}</label>
         <RegionPicker multi value={draft.regions} onChange={regions => change({ regions })}
           restrictTo={settings.countries} isZh={isZh} />
       </>}
-      <p>{t('报名提醒仅用于已关注的比赛。', 'Registration reminders apply to competitions you follow.')}</p>
+      <p>{t('已关注比赛的提醒', 'Reminders for competitions you follow')}</p>
       {(['registrationOpenMinutes', 'registrationCloseMinutes'] as const).map(key => <label key={key}>
         {key === 'registrationOpenMinutes' ? t('报名开放', 'Registration opens') : t('报名截止', 'Registration closes')}
         {' '}<select value={draft[key] ?? 'off'} onChange={e => {

@@ -1,3 +1,4 @@
+import type { CompetitionMilestone } from '@cuberoot/shared/competition-notifications';
 /**
  * 站内通知(notifications 表)+ 邮件旁路。
  *
@@ -43,7 +44,7 @@ export type NotificationKind =
   | 'forum_thread' | 'forum_reply' | 'forum_report'
   | 'forum_review' | 'forum_approved' | 'forum_rejected'
   | 'comp_reg'
-  | 'comp_announcement' | 'comp_registration_open' | 'comp_registration_close'
+  | 'comp_announcement' | CompetitionMilestone
   | 'wca_record' | 'wca_result_change'
   | 'membership_payment' | 'career_application'
   | 'document_change'
@@ -96,6 +97,10 @@ const KIND_TEXT: Record<NotificationKind, Record<MailLang, string>> = {
   comp_reg: { zh: '报名了国外比赛', en: 'registered for an overseas competition' },
   comp_announcement: { zh: '比赛公示', en: 'Competition announced' },
   comp_registration_open: { zh: '报名开放提醒', en: 'Registration opening reminder' },
+  comp_withdraw_deadline: { zh: '退赛截止提醒', en: 'Withdrawal deadline reminder' },
+  comp_registration_pause: { zh: '报名暂停提醒', en: 'Registration paused' },
+  comp_registration_reopen: { zh: '报名重启提醒', en: 'Registration reopening reminder' },
+  comp_start: { zh: '比赛开始提醒', en: 'Competition start reminder' },
   comp_registration_close: { zh: '报名截止提醒', en: 'Registration closing reminder' },
   wca_result_change: { zh: '往期成绩变更', en: 'Past result change' },
   wca_record: { zh: '纪录快讯', en: 'Record news' },
