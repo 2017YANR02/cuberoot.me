@@ -4,12 +4,12 @@
 
 | 交付项 | 本机验收 | 正式环境 |
 | --- | --- | --- |
-| 魔方根网页 | 原后台接入[员工工作台](http://localhost:3000/zh/admin/team?section=hub)。在职员工从后台首页进入工作台，网站管理员继续使用运营总览。项目任务、成员申请审批、团队动态、通知和排期使用现有系统。 | 生产入口为[魔方根工作台](https://cuberoot.me/zh/admin/team?section=hub)，依赖网站、API 和 0402 至 0405 数据库迁移。 |
-| MiraFans 网页 | [员工工作台](http://localhost:4000/admin/workspace)提供任务、聊天、排期日历、工作总结、通知、工具与模板。验收覆盖员工与管理员权限和独立构建。 | 生产入口为[MiraFans 工作台](https://mira.fans/admin/workspace)，依赖网站与 0095 数据库迁移。 |
+| 魔方根网页 | 原后台接入[员工工作台](http://localhost:3000/zh/admin/team?section=hub)。在职员工从后台首页进入工作台，网站管理员继续使用运营总览。项目任务、成员申请审批、团队动态、通知和排期使用现有系统。 | 生产入口为[魔方根工作台](https://cuberoot.me/zh/admin/team?section=hub)，网站、API 和 0402 至 0405 迁移已发布。正式账号已实测报销入口与项目群聊。 |
+| MiraFans 网页 | [员工工作台](http://localhost:4000/admin/workspace)提供任务、聊天、排期日历、工作总结、通知、工具与模板。验收覆盖员工与管理员权限和独立构建。 | 生产入口为[MiraFans 工作台](https://mira.fans/admin/workspace)，网站与 0095 迁移已发布。正式账号已实测工作台、报销入口和 HTML 管理。 |
 | 两个桌面端 | CubeRoot Dev.app 和 MiraFans Dev.app 均已签名、安装并启动。截图确认两个 App 的工作台均为单侧栏，另核对了独立登录存储、网页入口、原仪表盘切换、开发工具、类型检查和模拟器列表。 | App 中可切换本地与线上，分别使用所选站点的登录与数据。 |
 | 聊天与总结 | 魔方根沿用好友私聊、日报和团队动态；项目负责人可邀成员进入项目群，按项目记录总结。周报支持草稿和提交。MiraFans 提供私聊、项目群、日报、周报和项目总结。 | 待正式员工联验。 |
 | 文档、表格和搜索 | 共享编辑包 0.1.2。原魔方根文件和链接继续有效。在职员工可创建或导入自己的私有文件。搜索覆盖可发现的文档正文、表格单元格，以及有权限的消息、项目任务、排期、工作总结、分享页。撤销文件权限后搜索结果同步收回。 | 待在正式数据上联验。 |
-| 发布 HTML | 每次上传一个不超过 3 MiB 的独立 HTML，生成魔方根和 MiraFans 两个免登录地址。替换保留链接，撤下使两个地址同时失效。图片、字体、脚本、样式等依赖需内嵌。 | 正式分享使用 cuberoot.me 和 mira.fans。已验收桌面浏览器与 390px 移动 WebKit；三台已配对 iPhone 均离线，微信真机待验。 |
+| 发布 HTML | 每次上传一个不超过 3 MiB 的独立 HTML，生成魔方根和 MiraFans 两个免登录地址。替换保留链接，撤下使两个地址同时失效。图片、字体、脚本、样式等依赖需内嵌。 | 两站正式账号分别发布和替换同一份无敏感信息的验收页。四条匿名链接均返回对应版本，撤回后均返回 404。另以移动 WebKit 浏览了两个正式域名。微信真机待验。 |
 | 员工报销 | 两家公司分别配置了抬头等普票资料及各自的手机、电脑发起链接。魔方根审批后台确认「费用报销」对全员可见；在 MiraFans 员工客户端打开了对应表单。公司资料只保存在各仓库 Git 忽略的根目录配置。 | 两家企业独立配置，管理员可在工作台保存修改。员工在飞书提交凭证、跟进审批。 |
 | 飞书企业认证 | 上海魔方根科技有限公司申请已提交，飞书管理员小助手通知审核成功；重新打开企业管理后台，主体显示「已认证」，有效期 2026-12-11 至 2027-12-10。 | 线上总排期已保存并回读 2026-12-11 已完成里程碑。[备案记录](../../compliance/filing-and-identity.md) |
 
@@ -27,7 +27,9 @@
 
 ### 正式发布进度
 
-2026-12-11，魔方根 API 部署已通过。网页与桌面修复随主分支继续核验，最终结果按对应提交查看。[API 部署记录](https://github.com/2017YANR02/cuberoot.me/actions/runs/48817878521) · [魔方根主分支检查](https://github.com/2017YANR02/cuberoot.me/actions?query=branch%3Amain) · [MiraFans 主分支检查](https://github.com/2017YANR02/mira.fans/actions?query=branch%3Amain)
+2026-12-11，魔方根网站版本 `86eff23c4` 已通过网页测试和两条生产部署线路。网页首页原先有七对重叠的菜单和正文链接，已逐项核对，管理员仍可从正文进入工作日历和项目任务。两端桌面程序已在本机安装验收。[网页测试](https://github.com/2017YANR02/cuberoot.me/actions/runs/48824354586) · [自有服务器部署](https://github.com/2017YANR02/cuberoot.me/actions/runs/48824354422) · [Vercel 部署](https://vercel.com/cube-root/cuberoot-me/Cad7kJbcR17gH2wrDd2hPhzSDeE4) · [API 部署](https://github.com/2017YANR02/cuberoot.me/actions/runs/48817878521)
+
+MiraFans 网站版本 `1c41aef6` 与业务云函数已发布，八项报销配置已核对。商务合作看板已经匿名访问验证。小程序使用正式配置完成开发者预览编译，体验版、微信真机验收、送审与正式上架另行记录。[生产部署](https://github.com/2017YANR02/mira.fans/actions/runs/48822536695) · [生产监控](https://github.com/2017YANR02/mira.fans/actions/runs/48822684240)
 
 ## 选型依据
 
