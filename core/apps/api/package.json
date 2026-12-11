@@ -72,7 +72,8 @@
     "sanitize-html": "^2.18.1",
     "sharp": "0.35.5",
     "yjs": "^13.6.32",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@app-foundation/employee-workspace": "file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz"
   },
   "devDependencies": {
     "@cuberoot/puzzle-solvers": "workspace:*",
