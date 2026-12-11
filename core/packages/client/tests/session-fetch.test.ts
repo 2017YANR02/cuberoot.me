@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ exchange: vi.fn(), fetch: vi.fn() }));
-vi.mock('@/lib/web-session', () => ({ getWebAccessToken: mocks.exchange }));
+vi.mock('@/lib/web-session', () => ({ getWebAccessToken: mocks.exchange, webSessionEndpoint: '/api/web-session' }));
 vi.mock('@/lib/api-base', () => ({
   API_ORIGIN: 'https://api.cuberoot.me',
   apiUrl: (path: string) => `https://api.cuberoot.me${path}`,

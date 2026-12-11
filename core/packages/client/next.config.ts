@@ -42,6 +42,7 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 const nextConfig: NextConfig = {
+  ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && { devIndicators: false as const }),
   ...(localAssistantOrigin && { env: { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin } }),
   outputFileTracingIncludes: { "/api/admin/team-activity": ["./.generated/team-activity.json"] },
   // Distinguish the self-hosted build before Vercel's reserved static 404 handler.
@@ -50,7 +51,8 @@ const nextConfig: NextConfig = {
   // The build command requires native tsgo AFTER Next generates .next/types.
   // Any type error fails the command before either deployment can publish.
   // Avoid repeating the same check in Next's slower JS TypeScript worker.
-  typescript: { ignoreBuildErrors: true },
+  typescript: { ignoreBuildErrors: true, ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1'
+    ? { tsconfigPath: 'tsconfig.workspace-local.json' } : {}) },
   ...(!isProd && process.env.NEXT_DEV_DIST_DIR && { distDir: process.env.NEXT_DEV_DIST_DIR }),
   // Self-contained server bundle for systemd `next start` on next.cuberoot.me
   // (prod only). In dev, `output: standalone` + `outputFileTracingRoot`

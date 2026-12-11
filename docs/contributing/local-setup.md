@@ -30,6 +30,14 @@ pnpm setup:local
 devsite add cuberoot "C:/实际项目目录/core" http://127.0.0.1:3000/zh -- "C:/实际Node目录/node.exe" "C:/实际项目目录/core/scripts/local-dev.mts"
 ```
 
+### 独立员工工作台
+
+在 macOS 或 Linux 安装 PostgreSQL 16（macOS 可用 `brew install postgresql@16`），运行 `cuberoot workspace`，或在 `core/` 运行 `pnpm dev:workspace`。启动后从浏览器或 Dev App 的「本地」打开 [员工工作台](http://127.0.0.1:3040/zh/admin/team?section=hub)。首次启动创建空白业务数据库和两个本机账号：管理员 `owner@workspace.test`、员工 `employee@workspace.test`。每个账号的初始随机密码只写入本机仓库根目录、Git 忽略的 `.password.md`。
+
+网页在 3040，API 在 3041，均监听 IPv4 回环地址。PostgreSQL 通过当前系统用户的私有 Unix socket 连接。项目、消息和文档保存在 `.local-data/employee-workspace/`，退出后仍可继续使用。Ctrl+C 结束这一组本机服务。
+
+验证员工发布的 HTML 能在两个站点打开时，保留上述工作台，在 MiraFans 仓库根目录使用项目指定的 Node 24，运行 `SHARE_LOCAL_CUBE_API=http://127.0.0.1:3041 SHARE_LOCAL_CUBE_WEB=http://127.0.0.1:3040 SHARE_LOCAL_MIRA_WEB=http://127.0.0.1:4300 pnpm dev:demo`。Mira 隔离站地址为 `http://127.0.0.1:4300/admin/share-pages`，使用自己的演示库。魔方根侧如需使用其他隔离 Mira 端口，可在启动前设置 `WORKSPACE_MIRA_ORIGIN` 为对应的 HTTP 回环地址。
+
 ### 使用本地数据库
 
 运行 `cuberoot local` 会启动本机 PostgreSQL 和视频服务，补齐 Platform、线上比赛及计时器联机所需的本地迁移和初始配置，然后启动 API 和网页。命令会先核对讲师、课程、比赛、周擂台及视频服务，再打开 `http://127.0.0.1:3000/zh`。联机 WebSocket 和视频信令都使用本机地址。Ctrl+C 停止网页和 API，Docker 容器继续运行。

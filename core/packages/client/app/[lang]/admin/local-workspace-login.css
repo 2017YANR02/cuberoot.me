@@ -1,0 +1,8 @@
+.local-workspace-login {width:min(100% - 2rem,29rem);margin:clamp(2rem,8vh,7rem) auto;color:var(--foreground)}
+.local-workspace-login h1 {font-size:clamp(1.65rem,4vw,2.1rem);letter-spacing:-.04em}
+.local-workspace-login p {color:var(--muted-foreground);line-height:1.6}
+.local-workspace-login form,.local-workspace-login label {display:grid;gap:.5rem}
+.local-workspace-login form {gap:1rem;margin-top:1.75rem}
+.local-workspace-field {background:var(--background);border:1px solid var(--border-default);border-radius:.5rem;color:inherit;font:inherit;padding:.625rem;width:100%}
+.local-workspace-submit {background:var(--foreground);border:0;border-radius:.6rem;color:var(--background);padding:.7rem 1rem;font:inherit;cursor:pointer}
+.local-workspace-submit:disabled {opacity:.55}

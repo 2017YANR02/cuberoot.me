@@ -47,3 +47,4 @@ next-env.d.ts
 scripts/.cache/
 
 /.generated/team-activity.json
+.next-workspace/

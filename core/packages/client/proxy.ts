@@ -157,6 +157,13 @@ function setSeoLinkHeaders(res: NextResponse, rest: string, locale: Locale) {
 
 // Homepage card visibility never gates page delivery or adds an API dependency.
 export async function proxy(req: NextRequest) {
+  if (process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_WORKSPACE === '1') {
+    const host = req.headers.get('host');
+    const forwarded = req.headers.get('x-forwarded-host');
+    const origin = req.headers.get('origin');
+    if (host !== '127.0.0.1:3040' || (forwarded && forwarded !== host) || req.headers.has('forwarded') ||
+      (origin && origin !== 'http://127.0.0.1:3040')) return new NextResponse(null, {status:403});
+  }
   const challenge = await competitionGate(req);
   if (challenge) return challenge;
   const privateShop = isShopPreviewPath(req.nextUrl.pathname);
