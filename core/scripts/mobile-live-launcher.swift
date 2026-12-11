@@ -851,7 +851,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             }
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
-                if selection.page != .communication, let page = WorkbenchPage(rawValue: raw) {
+                if selection.page != .communication, selection.page != .workspace,
+                   let page = WorkbenchPage(rawValue: raw) {
                     selection.page = page
                 }
             } else if message.name == "workbenchHoursRequest",
