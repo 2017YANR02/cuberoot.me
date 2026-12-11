@@ -40,6 +40,7 @@ function Navigation({ children }: { children: ReactNode }) {
   if (employeeDesktop) return <div className="staff-workspace workspace-desktop-content"><div className="staff-main">{children}</div></div>;
 
   const teamSection = hubChild ? 'hub' : section === 'offboarding' ? 'onboarding' : section ?? 'mine';
+  const showingHub = pathname === '/admin/team' && section === 'hub' && workspaceRole !== null;
   const teamItems = [
     { id: 'hub', label: t('员工工作台', 'Employee workspace'), Icon: LayoutDashboard },
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
@@ -81,8 +82,8 @@ function Navigation({ children }: { children: ReactNode }) {
     });
   };
   return <div onClickCapture={onGroupClick}><WorkspaceNavigationShell className="staff-workspace cuberoot-workspace-navigation" mainClassName={`staff-main${inAdmin ? ' admin-navigation__content' : ''}`} contentAs="div"
-    items={[]} groups={[
-      { id: 'team', label: t('团队协作', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin },
+    items={showingHub ? teamItems.filter(item => item.id === 'hub') : []} groups={[
+      ...(showingHub ? [] : [{ id: 'team', label: t('团队协作', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin }]),
       ...(admin ? [{ id: 'admin', label: t('网站管理', 'Site management'), icon: <ShieldCheck size={18} aria-hidden />, items: adminItems, defaultOpen: inAdmin }] : []),
     ]}
     labels={{ navigation: t('工作台导航', 'Workspace navigation'), show: t('显示侧边栏', 'Show sidebar'), hide: t('隐藏侧边栏', 'Hide sidebar'), openMobile: t('打开导航', 'Open navigation'), closeMobile: t('关闭导航', 'Close navigation') }}

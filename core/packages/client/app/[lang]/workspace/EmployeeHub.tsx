@@ -8,7 +8,6 @@ import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { fetchDocuments } from '@/lib/document-api';
-import { useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import { workspaceApi } from './WorkspaceHost';
 import '@app-foundation/employee-workspace/hub.css';
 
@@ -23,7 +22,6 @@ export default function EmployeeHub({ actor }: { actor: StaffActor }) {
   const { api } = useWorkspace();
   const t = useT();
   const lang = useLang();
-  const employeeDesktop = useEmployeeWorkspaceDesktop();
   const explicitEnglish = useExplicitEnglishPath();
   const prefix = lang === 'zh' ? '/zh' : explicitEnglish ? '/en' : '';
   const settings = useResource<{
@@ -57,7 +55,7 @@ export default function EmployeeHub({ actor }: { actor: StaffActor }) {
       settings.data ? t(`${settings.data.pendingRequests} 项待审批`, `${settings.data.pendingRequests} pending`) : undefined);
   }
   entry('schedule', t('团队排期','Team schedule'), team + 'schedule', 'calendar');
-  if (employeeDesktop && actor.kind === 'admin') entry('calendar', t('工作日历','Work calendar'), team + 'work-calendar', 'calendar');
+  if (actor.kind === 'admin') entry('calendar', t('工作日历','Work calendar'), team + 'work-calendar', 'calendar');
   entry('dm', t('好友私聊','Direct messages'), '/friends?view=chats', 'chat');
   entry('room', t('项目群聊','Project chats'), rooms + 'chat', 'chat');
   entry('mine', t('我的日报','My daily reports'), team + 'mine', 'report');
