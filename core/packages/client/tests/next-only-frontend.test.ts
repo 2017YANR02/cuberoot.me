@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import nextConfig from '../next.config';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGES = join(CLIENT, '..');
@@ -54,8 +55,7 @@ describe('website frontend is Next-only', () => {
     expect(prerenderCheck).toBe(nextBuild + 1);
     expect(nativeCheck).toBe(prerenderCheck + 1);
     expect(pkg.scripts?.typecheck).toBe('tsgo --noEmit');
-    const config = readFileSync(join(CLIENT, 'next.config.ts'), 'utf8');
-    expect(config).toContain('typescript: { ignoreBuildErrors: true }');
+    expect(nextConfig.typescript?.ignoreBuildErrors).toBe(true);
   });
 
   it('has no retired website package or Vite configuration', () => {
