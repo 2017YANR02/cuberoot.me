@@ -14,20 +14,22 @@ export type AlgPlayerPuzzle = AlgPuzzle | 'clock' | 'ivy' | 'baby_fto';
 
 export type FtoPieceFocus = 'corners' | 'edges' | 'centers';
 
-export type PreviewSetupCut = { beforeMove: number; setup?: string };
+export type PreviewSetupCut = { beforeMove: number; setup?: string; pauseMs?: number };
 
 /** Each cut occupies one scrubber position. With no setup, it only advances the timeline. */
 export function insertPreviewSetupCuts<Move>(moves: Move[], cuts: readonly PreviewSetupCut[], cutStep: Move) {
   const steps: Move[] = [];
   const scenes: { start: number; setup: string }[] = [];
+  const observationPauses = new Map<number, number>();
   let from = 0;
-  for (const { beforeMove, setup } of cuts) {
+  for (const { beforeMove, setup, pauseMs } of cuts) {
     steps.push(...moves.slice(from, beforeMove), cutStep);
     if (setup !== undefined) scenes.push({ start: steps.length, setup });
+    if (pauseMs !== undefined) observationPauses.set(steps.length - 1, pauseMs);
     from = beforeMove;
   }
   steps.push(...moves.slice(from));
-  return { moves: steps, scenes };
+  return { moves: steps, scenes, observationPauses };
 }
 
 /** 公式动画和记号教学共用 1 STM/s 的默认节奏。 */

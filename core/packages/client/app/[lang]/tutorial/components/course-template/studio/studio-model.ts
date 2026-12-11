@@ -1,5 +1,5 @@
 import { canonicalFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
-import { algOf, type Demo, type Phase, type PieceFocus, type StickerPaint, type Text } from '../lesson';
+import { algOf, cueRange, observationPausesAt, type Demo, type Phase, type PieceFocus, type StickerPaint, type Text } from '../lesson';
 
 export type StudioCourse = '3x3-cross' | '4x4-beginner' | 'fto-beginner' | 'template';
 export type CubeSnapshot = Pick<Demo, 'setup' | 'focus' | 'stickerPaint' | 'ftoFocusStickers' | 'sceneRot'>;
@@ -63,16 +63,21 @@ export const appendSetup = (setup: string, moves: readonly string[]) => [setup, 
 export function sceneCheckpoint(section: StudioSection, index: number) {
   let setup = section.demo.setup, focus = section.demo.focus, rotation = section.demo.sceneRot;
   let stickerPaint = section.demo.stickerPaint;
+  let focusSetup = setup;
   for (const [i, scene] of section.scenes.entries()) {
     stickerPaint = scene.stickerPaint ?? (scene.setup === undefined ? stickerPaint : undefined);
     setup = scene.setup ?? setup;
-    focus = scene.focus ?? focus;
+    // Slot-based focus identifies physical pieces at the point where it was authored.
+    if (scene.focus) {
+      focus = scene.focus;
+      focusSetup = setup;
+    }
     rotation = scene.sceneRotBeforeTurn ?? rotation;
-    if (i === index) return { setup, focus, rotation, stickerPaint };
+    if (i === index) return { setup, focus, focusSetup, rotation, stickerPaint };
     setup = appendSetup(setup, [algOf(scene.moves)]);
     rotation = scene.sceneRotAfterTurn ?? rotation;
   }
-  return { setup, focus, rotation, stickerPaint };
+  return { setup, focus, focusSetup, rotation, stickerPaint };
 }
 
 export function withStartingState(section: StudioSection, sceneId: string | undefined, setup: string, stickerPaint: StickerPaint | undefined, focus: PieceFocus) {
@@ -89,10 +94,31 @@ export function withStartingState(section: StudioSection, sceneId: string | unde
   return { ...section, demo: first ? { ...section.demo, setup } : section.demo, scenes };
 }
 
-export function previewDemo(section: StudioSection, sceneIndex: number): Demo {
+export function previewDemo(section: StudioSection, sceneIndex: number, toScene?: number,
+  relocateFocus?: (focus: PieceFocus, fromSetup: string, toSetup: string) => PieceFocus): Demo {
   const start = sceneCheckpoint(section, sceneIndex);
-  const phases = section.scenes.slice(sceneIndex).map((scene, index) => index === 0 ? { ...scene, setup: undefined } : scene);
-  return { ...section.demo, setup: start.setup, focus: start.focus, stickerPaint: start.stickerPaint, sceneRot: start.rotation, phases };
+  const phases = section.scenes.slice(sceneIndex, toScene).map((scene, index) => index === 0 ? { ...scene, setup: undefined } : scene);
+  const focus = relocateFocus?.(start.focus, start.focusSetup, start.setup) ?? start.focus;
+  return { ...section.demo, setup: start.setup, focus, stickerPaint: start.stickerPaint, sceneRot: start.rotation, phases };
+}
+
+export function editObservationPause(scene: Scene, moveCount: number, beforeMove: number, durationMs?: number): Scene {
+  const pauses = observationPausesAt(scene.observationPauses, moveCount);
+  const existing = pauses.find(pause => pause.beforeMove === beforeMove);
+  if (!existing && durationMs === undefined) return scene;
+  const observationPauses = pauses.filter(pause => pause.beforeMove !== beforeMove);
+  if (durationMs !== undefined) observationPauses.push({ beforeMove, durationMs });
+  const delta = existing ? (durationMs === undefined ? -1 : 0) : 1;
+  const boundary = beforeMove + pauses.filter(pause => pause.beforeMove < beforeMove).length;
+  const shift = (step: number) => step > boundary ? step + delta : step;
+  return {
+    ...scene,
+    observationPauses: observationPauses.length ? observationPauses.sort((a, b) => a.beforeMove - b.beforeMove) : undefined,
+    teachingCues: delta === 0 ? scene.teachingCues : scene.teachingCues?.map(cue => {
+      const { start, end } = cueRange(cue, moveCount + pauses.length);
+      return { ...cue, start: shift(start), end: shift(end) };
+    }),
+  };
 }
 
 export function moveItem<T extends { id: string }>(items: T[], id: string, to: number): T[] {
@@ -135,6 +161,11 @@ const cue = (value: unknown) => object(value) && text(value.message)
   && optional(value.position, point => object(point) && unit(point.x) && unit(point.y)
     && optional(point.tail, tail => tail === 'top' || tail === 'bottom' || tail === 'left' || tail === 'right'))
   && (value.targetStickers !== undefined ? list(value.targetStickers, faces) : list(value.targetPieceSlots, faces));
+const cueStep = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const teachingCue = (value: unknown) => object(value) && string(value.id)
+  && cueStep(value.start) && cueStep(value.end) && value.start <= value.end && list(value.targetStickers, faces)
+  && (value.kind === 'highlight' || (value.kind === 'callout' && cue(value)
+    && optional(value.holdMs, ms => typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 && ms <= 10000)));
 const stickerPaint = (value: unknown) => object(value) && Object.entries(value).every(([id, color]) =>
   faces(id) && string(color) && /^(?:[URFDLB]|gray)$/.test(color));
 export const ftoStickerPattern = /^[ufrldeib][1-9]$/;
@@ -148,6 +179,9 @@ const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value
   && optional(value.sceneRotBeforeTurn, rotation) && optional(value.sceneRotAfterTurn, rotation)
   && optional(value.callout, item => object(item) && item.targetStickers !== undefined && cue(item))
   && optional(value.beforeTurnCallouts, item => list(item, cue))
+  && optional(value.teachingCues, items => list(items, teachingCue))
+  && optional(value.observationPauses, items => list(items, pause => object(pause) && cueStep(pause.beforeMove)
+    && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs) && pause.durationMs >= 100 && pause.durationMs <= 60000))
   && optional(value.inspection, item => object(item) && rotation(item.from) && text(item.note))
   && optional(value.stageTitle, item => object(item) && text(item.label) && optional(item.summary, text)
     && optional(item.showOnCube, value => typeof value === 'boolean')

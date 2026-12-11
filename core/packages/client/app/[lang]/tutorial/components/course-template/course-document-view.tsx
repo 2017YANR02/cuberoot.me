@@ -1,11 +1,13 @@
 import { T } from '@/i18n/tr';
 import FtoPlayback from './FtoPlayback';
 import SectionLinks from './SectionLinks';
+import { tutorialCubeConfig } from './tutorial-cube-config';
 import type { CourseChapter } from '../InteractiveTutorial';
 import { chapterOverview, CourseOverview, Observation, Playback } from './CourseSections';
 import { previewDemo, sectionNavigationTitle, type StudioCourse, type StudioDocument, type StudioSelection } from './studio/studio-model';
 
-export function courseDocumentChapters(document: StudioDocument, preview?: StudioSelection & { fromScene: number }, course?: StudioCourse): CourseChapter[] {
+export function courseDocumentChapters(document: StudioDocument, preview?: StudioSelection & { fromScene: number; toScene?: number }, course?: StudioCourse): CourseChapter[] {
+  const relocateFocus = preview && tutorialCubeConfig(course ?? 'template').markers?.relocateFocus;
   return document.chapters.filter(chapter => chapter.sections.length).map(chapter => ({
     id: chapter.id, title: chapter.title,
     sections: chapter.sections.map(section => {
@@ -34,8 +36,10 @@ export function courseDocumentChapters(document: StudioDocument, preview?: Studi
               if (target?.chapterId) select(target.chapterId, target.sectionId);
             }} /> };
       }
-      const start = chapter.id === preview?.chapterId && id === preview.sectionId ? preview.fromScene : 0;
-      const playback = start > 0 ? previewDemo(section, start) : { ...demo, phases: section.scenes };
+      const range = chapter.id === preview?.chapterId && id === preview.sectionId ? preview : undefined;
+      const start = range?.fromScene ?? 0;
+      const playback = start > 0 || range?.toScene !== undefined
+        ? previewDemo(section, start, range?.toScene, relocateFocus) : { ...demo, phases: section.scenes };
       if (course === 'fto-beginner') return { id, title, stage: () =>
         <FtoPlayback key={chapter.id + '/' + id} demo={playback} captionMode={section.captionMode} showPhaseMarkers={section.showPhaseMarkers} links={section.links} /> };
       return { id, title, stage: () => <Playback key={id} demo={playback} captionMode={section.captionMode}

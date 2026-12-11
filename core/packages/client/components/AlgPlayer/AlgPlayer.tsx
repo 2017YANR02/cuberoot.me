@@ -19,7 +19,7 @@ import type { CubeFace } from '@/lib/cube-colors';
 import type { SimLogState } from '@cuberoot/shared/timer/sim-log';
 import type { Quat } from '@cuberoot/shared/smart-cube/orientation';
 import { pickStickering } from './stickering';
-import AlgSimPlayer from './AlgSimPlayer';
+import AlgSimPlayer, { type PlaybackInterval } from './AlgSimPlayer';
 import FtoEifAlgPlayer from './FtoEifAlgPlayer';
 import AlgPlaybackControls from './AlgPlaybackControls';
 import {
@@ -187,6 +187,10 @@ interface Props {
   sectionPauseMs?: number | ((step: number) => number);
   /** Sim only: report a settled observation pause, including one at the final step. */
   onSectionPauseChange?: (step: number | null) => void;
+  onPlaybackInterval?: (interval: PlaybackInterval | null) => void;
+  separatePausesAtSteps?: readonly number[];
+  /** Keep the next playback turn from starting before the current cube state settles. */
+  waitForTurnBeforeAdvance?: boolean;
   /** Sim 教学预览的动作位置，用于同步逐步说明。 */
   onStepChange?: (step: number) => void;
   /** Sim: the embedded scene is ready to receive scripted moves. */
@@ -323,8 +327,11 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         moveDurationMs={moveDurationMs} size={props.size ?? 260} fillPane={props.fillPane}
         pauseAfterSteps={props.pauseAfterSteps}
         pauseAtStart={props.pauseAtStart}
+        waitForTurnBeforeAdvance={props.waitForTurnBeforeAdvance}
         sectionPauseMs={props.sectionPauseMs}
         onSectionPauseChange={props.onSectionPauseChange}
+        onPlaybackInterval={props.onPlaybackInterval}
+        separatePausesAtSteps={props.separatePausesAtSteps}
         stickeringAtStep={props.stickeringAtStep}
         pauseAtPlaybackStartSteps={props.pauseAtPlaybackStartSteps}
         stepMarkers={props.stepMarkers}

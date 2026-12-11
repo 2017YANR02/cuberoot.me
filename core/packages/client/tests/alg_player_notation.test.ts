@@ -35,10 +35,12 @@ it('gives setup cuts their own scrubber position and starts each move run after 
   expect(insertPreviewSetupCuts(['F', "Lw'", 'Rw', 'U', "Rw'"], [
     { beforeMove: 0 },
     { beforeMove: 2, setup: "Rw U' Rw'" },
+    { beforeMove: 2, pauseMs: 2000 },
     { beforeMove: 4, setup: '' },
   ], '')).toEqual({
-    moves: ['', 'F', "Lw'", '', 'Rw', 'U', '', "Rw'"],
-    scenes: [{ start: 4, setup: "Rw U' Rw'" }, { start: 7, setup: '' }],
+    moves: ['', 'F', "Lw'", '', '', 'Rw', 'U', '', "Rw'"],
+    scenes: [{ start: 4, setup: "Rw U' Rw'" }, { start: 8, setup: '' }],
+    observationPauses: new Map([[4, 2000]]),
   });
 });
 
