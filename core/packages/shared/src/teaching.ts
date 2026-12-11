@@ -1619,6 +1619,7 @@ export interface EnterpriseVerificationApplication {
 }
 export interface EnterpriseVerificationState {
   available: boolean;
+  ocrEnabled: boolean;
   application: EnterpriseVerificationApplication | null;
 }
 export interface EnterpriseVerificationReviewDetails extends EnterpriseVerificationDraft {

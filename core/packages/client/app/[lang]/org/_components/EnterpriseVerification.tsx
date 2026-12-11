@@ -56,7 +56,7 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
   }, [state, load]);
   async function handleLicenseChange(file: File | undefined) {
     const requestId = ++ocrRequestId.current;
-    if (!file) { setOcrState({ status: 'idle', message: '' }); return; }
+    if (!file || !state?.ocrEnabled) { setOcrState({ status: 'idle', message: '' }); return; }
     if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 2 * 1024 * 1024 || file.size === 0) {
       setOcrState({ status: 'failed', message: t('请上传不超过 2 MB 的 JPG 或 PNG 营业执照。', 'Upload a JPG or PNG business license up to 2 MB.') });
       return;
@@ -99,7 +99,7 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
       const value = (field: string) => String(data.get(field) ?? '').trim();
       const draft = { legalName: value('legalName'), creditCode: value('creditCode'), representative: value('representative'), contactName: value('contactName'), contactPhone: value('contactPhone'), payerAccount: value('payerAccount'), payerBank: value('payerBank'), licenseDataUrl, declaration: true as const };
       const result = await applyEnterpriseVerification(orgSlug, draft, operation.get(JSON.stringify(draft)));
-      setState(current => ({ available: current?.available ?? true, application: result.application }));
+      setState(current => ({ available: current?.available ?? true, ocrEnabled: current?.ocrEnabled ?? false, application: result.application }));
       operation.reset();
     } catch (reason) { setError(verificationError(reason, t)); }
     finally { setBusy(false); }

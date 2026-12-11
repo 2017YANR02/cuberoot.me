@@ -118,6 +118,7 @@ export async function recognizeBusinessLicenseDataUrl(licenseDataUrl: unknown): 
   try {
     const response = await fetch(`https://${config.endpoint}/`, {
       method: 'POST',
+      redirect: 'error',
       headers,
       body: new Uint8Array(imageBuffer),
       signal: controller.signal,
