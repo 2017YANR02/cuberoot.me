@@ -257,7 +257,7 @@ function IvyTutorial() {
 function TutorialHeader({ puzzle }: { puzzle?: string }) {
   const isZh = useParams()?.lang === 'zh';
   return (
-    <header className="alg-cat-header alg-cat-header--puzzle">
+    <header className="alg-cat-header alg-cat-header--puzzle tutorial-catalog-header">
       <div className="alg-puzzle-back-row"><BackHome /></div>
       <h1 className="alg-cat-title"><T zh="教程" en="Tutorials" /></h1>
       {puzzle && <AlgPuzzlePicker
