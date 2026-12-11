@@ -28,7 +28,7 @@ async function priceItem(db: PlatformDb, raw: unknown, member: boolean, userId: 
              c.base_amount_minor, c.member_amount_minor, c.currency
       FROM platform_courses c
       JOIN platform_course_revisions r ON r.course_id = c.id AND r.revision = c.current_revision
-      WHERE c.id = $1::uuid AND c.status IN ('published', 'unlisted')
+      WHERE c.id = $1::uuid AND c.is_public AND c.status IN ('published', 'unlisted')
         AND c.enrollment_mode = 'purchase'
       FOR SHARE OF c, r
     `, [courseId]);

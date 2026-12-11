@@ -66,10 +66,7 @@ const TYPING_GROUP_MS = 850;
 type PhotoRequest = { target: string; slot?: ActiveIdentityPhotoSlot; ratio?: Aspect; replaceId?: number };
 
 function directoryMutationError(cause: unknown, fallback: string) {
-  if (!(cause instanceof Error)) return fallback;
-  return cause.message === 'Published courses require a visible instructor profile'
-    ? tr({ zh: '还有公开课程关联到该讲师。请先将课程下架或改为不公开列出，再隐藏讲师资料。', en: 'This instructor has listed courses. Unlist or archive them before hiding the profile.' })
-    : cause.message;
+  return cause instanceof Error ? cause.message : fallback;
 }
 const IMAGE_KINDS: { value: DirectoryImageKind; label: { zh: string; en: string } }[] = [
   { value: 'portrait', label: { zh: '个人形象', en: 'Portrait' } },

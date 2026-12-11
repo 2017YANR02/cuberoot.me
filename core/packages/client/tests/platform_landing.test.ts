@@ -26,7 +26,7 @@ vi.mock('@/lib/teaching-saas-api', () => ({ listTeachingLearningContexts: mocks.
 vi.mock('@/lib/platform-gateway', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/platform-gateway')>(), loadPlatformResource: mocks.load, loadPlatformLessonMedia: mocks.media, platformMediaBrowserUrl: (url: string) => url, PlatformPermissionError: class extends Error {} }));
 vi.mock('@/lib/platform-homepage', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/platform-homepage')>(), loadHomepageSettings: mocks.settings, saveHomepageSettings: mocks.saveSettings }));
 vi.mock('@/components/AppLink', () => ({ default: ({ prefetch: _prefetch, children, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean; children: ReactNode }) => createElement('a', props, children) }));
-vi.mock('next/image', () => ({ default: ({ src, alt, className, onError }: React.ComponentProps<'img'>) => createElement('img', { src, alt, className, onError }) }));
+vi.mock('next/image', () => ({ default: ({ src, alt, className, onError, unoptimized }: React.ComponentProps<'img'> & { unoptimized?: boolean }) => createElement('img', { src, alt, className, onError, 'data-unoptimized': unoptimized || undefined }) }));
 
 import { storeStageAssessment } from '@/lib/platform-stage-assessment';
 import { PlatformLanding } from '@/components/platform/PlatformLanding';
@@ -131,6 +131,25 @@ it('shows a guest onboarding, a sample plan, a trial, and upcoming events', asyn
     expect(host.querySelector('.study-training a[href="/platform/courses/course-1/learn/trial-1"]')).not.toBeNull();
     expect(host.querySelector('.study-courses')?.textContent).toContain('可试听');
     expect(host.querySelector('.study-explore a[href="/platform/events/event-42"]')?.textContent).toBe('未来活动');
+  });
+});
+
+it('uses a public lesson frame for courses without a working authored cover', async () => {
+  mocks.user = null;
+  const fallbackCoverUrl = '/v1/platform/lessons/97391393-6844-4f03-bcfc-f6cec7c56139/cover';
+  const authoredCoverUrl = '/images/ruimin/gallery/photo-03.webp';
+  const withoutCover = { ...publicCourse, data: { ...publicCourse.data, fallbackCoverUrl } };
+  const withCover = { ...withoutCover, id: 'course-2', data: { ...withoutCover.data, presentation: { coverUrl: authoredCoverUrl } } };
+  mocks.load.mockImplementation(async resource => ({ items: resource === 'courses' ? [withoutCover, withCover] : [] }));
+
+  await withHome(host => {
+    const coverImages = () => [...host.querySelectorAll('.study-courses .platform-course-card-cover img')];
+    const [generated, authored] = coverImages();
+    expect(generated?.getAttribute('src')).toBe(fallbackCoverUrl);
+    expect(generated?.getAttribute('data-unoptimized')).toBe('true');
+    expect(authored?.getAttribute('src')).toBe(authoredCoverUrl);
+    act(() => authored?.dispatchEvent(new Event('error')));
+    expect(coverImages()[1]?.getAttribute('src')).toBe(fallbackCoverUrl);
   });
 });
 

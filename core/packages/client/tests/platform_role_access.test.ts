@@ -24,7 +24,10 @@ vi.mock('nuqs', async original => {
   const { useState } = await import('react');
   return {
     ...await original<object>(),
-    useQueryState: (_key: string, parser: { defaultValue?: unknown }) => useState(parser.defaultValue ?? null),
+    useQueryState: (key: string, parser: { defaultValue?: unknown; parse: (value: string) => unknown }) => useState(() => {
+      const raw = new URLSearchParams(window.location.search).get(key);
+      return (raw === null ? null : parser.parse(raw)) ?? parser.defaultValue ?? null;
+    }),
     useQueryStates: (parsers: Record<string, { parse: (value: string) => unknown; defaultValue?: unknown }>) => {
       const [query, setQuery] = useState(() => {
         const search = new URLSearchParams(window.location.search);
@@ -56,7 +59,7 @@ vi.mock('@/components/platform/PlatformDomainActions', async () => {
     state.action = props.runAction;
     if (['teacher-apply','teacher-apply-start'].includes(props.definition.id)) return createElement(PlatformInstructorApplication, props);
     if (props.definition.id === 'admin-application') return createElement(PlatformInstructorReview, props);
-    if (['instructor-course', 'instructor-lesson-new', 'instructor-video-new'].includes(props.definition.id)) return createElement(PlatformInstructorActions, props);
+    if (['instructor-course', 'instructor-lesson-edit', 'instructor-lesson-new', 'instructor-video-new'].includes(props.definition.id)) return createElement(PlatformInstructorActions, props);
     return createElement('button', {}, '操作');
   } };
 });
@@ -590,13 +593,36 @@ it('renders the managed course as a standalone editor without a redundant entity
   expect(lessonRows[0].querySelector('.platform-instructor-lesson-title small')?.textContent).toContain('视频课时');
   expect(lessonRows[1].querySelector('.platform-instructor-lesson-title small')?.textContent).toContain('图文课时');
   expect(state.managedQuizzes).not.toHaveBeenCalled();
-  await act(async () => lessonRows[0].querySelector<HTMLButtonElement>('.platform-instructor-lesson-toggle')!.click());
-  expect(lessonRows[0].querySelector('form')).not.toBeNull();
-  expect(lessonRows[0].querySelector('form')?.textContent).toContain('视频讲义（选填）');
-  expect(lessonRows[0].querySelector('video')).not.toBeNull();
-  expect(lessonRows[1].querySelector('form')).toBeNull();
+  expect(lessonRows[0].querySelector('a')?.getAttribute('href')).toBe('/platform/instructor/courses/course-test/lessons/lesson-1/edit');
+  expect(lessonRows[1].querySelector('a')?.getAttribute('href')).toBe('/platform/instructor/courses/course-test/lessons/lesson-2/edit');
+  await renderInShell('instructor-lesson-edit', { id: 'course-test', lessonId: 'lesson-1' });
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const panel = host.querySelector('.platform-instructor-lesson-editor')!;
+  expect(panel.querySelector('form')?.textContent).toContain('视频讲义（选填）');
+  expect(panel.querySelector('video')).not.toBeNull();
+  expect(host.querySelector('h1')?.textContent).toBe('第一课');
+  expect(host.querySelector('.back-home')?.getAttribute('href')).toBe('/platform/instructor/courses/course-test');
+  const reviewButtons = () => panel.querySelectorAll('button[value="publish"]');
+  expect(reviewButtons()).toHaveLength(0);
+  await fillCourseField('标题', '第一课修订');
+  expect(reviewButtons()).toHaveLength(1);
+  await fillCourseField('标题', '第一课');
+  expect(reviewButtons()).toHaveLength(0);
+  const newQuiz = [...panel.querySelectorAll('button')].find(button => button.textContent === '新建测验')!;
+  await act(async () => newQuiz.click());
+  expect(reviewButtons()).toHaveLength(0);
+  await fillCourseField('标题', '课后练习', 1);
+  expect(reviewButtons()).toHaveLength(0);
+  const addQuestion = [...panel.querySelectorAll('button')].find(button => button.textContent === '添加一项')!;
+  await act(async () => addQuestion.click());
+  expect(reviewButtons()).toHaveLength(1);
+  expect(reviewButtons()[0].textContent).toBe('提交测验审核');
+  await act(async () => [...panel.querySelectorAll('button')].find(button => button.textContent === '取消新建')!.click());
+  expect(reviewButtons()).toHaveLength(0);
+  expect(host.querySelector('.platform-instructor-lesson-list')).toBeNull();
   expect(state.managedQuizzes).toHaveBeenCalledTimes(1);
   expect(state.managedQuizzes).toHaveBeenCalledWith(expect.objectContaining({ lessonId: 'lesson-1' }));
+  await renderInShell('instructor-course', { id: 'course-test' });
   await chooseEditorTab('课程资料');
   expect(host.querySelector('.platform-instructor-lesson-manager')).toBeNull();
   const courseInfo = host.querySelector('.platform-instructor-course-info')!;
@@ -670,6 +696,11 @@ it('opens the returned quiz from a notification and explains when a pending pare
   try {
     await renderInShell('instructor-course', { id: courseId });
     await act(async () => { await vi.dynamicImportSettled(); });
+    const editPath = `${coursePath}/lessons/${lessonId}/edit?quiz=${quizId}`;
+    expect(state.replace).toHaveBeenCalledWith('/zh' + editPath);
+    window.history.replaceState({}, '', editPath);
+    await renderInShell('instructor-lesson-edit', { id: courseId, lessonId });
+    await act(async () => { await vi.dynamicImportSettled(); });
     const target = host.querySelector(`#quiz-${quizId}`);
     expect(target?.textContent).toContain(feedback);
     expect(target?.textContent).toContain('学员仍可查看上一个已发布版本。');
@@ -677,13 +708,16 @@ it('opens the returned quiz from a notification and explains when a pending pare
     expect(target?.querySelector('form')).toBeNull();
     expect(host.querySelector('#lesson-other-lesson')).toBeNull();
     expect(scroll).toHaveBeenCalled();
+    window.history.replaceState({}, '', coursePath);
+    await renderInShell('instructor-course', { id: courseId });
     await chooseEditorTab('审核记录');
     expect(host.querySelector('.platform-instructor-review-history')?.textContent).toContain(feedback);
     expect(host.querySelector('.platform-instructor-review-history a')?.getAttribute('href')).toBe(quizLink);
 
     state.load.mockResolvedValue({ items: [{ ...course, data: { ...course.data, reviewId: null, reviewStatus: null } }] });
+    window.history.replaceState({}, '', editPath);
     await act(async () => root.render(null));
-    await renderInShell('instructor-course', { id: courseId });
+    await renderInShell('instructor-lesson-edit', { id: courseId, lessonId });
     await act(async () => { await vi.dynamicImportSettled(); });
     const quizForm = host.querySelector<HTMLFormElement>(`#quiz-${quizId} form`);
     expect(quizForm?.querySelector<HTMLButtonElement>('button[value="publish"]')?.textContent).toBe('重新提交审核');
@@ -711,6 +745,22 @@ it('offers review only while approved course details differ from the live versio
   await fillCourseField('课程摘要', '原摘要');
   expect(review()).toBeNull();
   expect(state.execute).not.toHaveBeenCalled();
+});
+
+it('can submit an existing link-only course for public listing explicitly', async () => {
+  state.load.mockResolvedValue({ items: [{ id: 'old-link-course', title: '链接课程', status: 'unlisted', data: {
+    isPublic: true, titleZh: '链接课程', titleEn: 'Link course', currency: 'CNY', enrollmentMode: 'free', lessons: [],
+  } }] });
+  state.execute.mockResolvedValue({ course: { id: 'old-link-course', reviewStatus: 'pending' } });
+  await renderInShell('instructor-course', { id: 'old-link-course' });
+  await chooseEditorTab('课程资料');
+  const form = host.querySelector<HTMLFormElement>('.platform-course-fields')!;
+  expect(form.querySelector('[value="publish"]')).toBeNull();
+  await act(async () => form.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+  const submitter = form.querySelector<HTMLButtonElement>('[value="publish"]')!;
+  expect(submitter).not.toBeNull();
+  await act(async () => form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter })));
+  expect(state.execute.mock.calls[0][1].payload.status).toBe('published');
 });
 
 it('publishes a course with the default public target without a separate visibility choice', async () => {
@@ -785,6 +835,30 @@ it('renders the public course summary before legacy descriptions in either langu
     entity: { ...entity, data: { descriptionEn: 'Legacy English description' } },
   })));
   expect(host.textContent).toBe('Legacy English description');
+});
+
+it('links from stage recommendations to the full public catalog', async () => {
+  const { StageCourses } = await import('@/components/platform/home/HomeExplore');
+  await act(async () => root.render(createElement(StageCourses, { enrolled: false,
+    courses: [{ id: 'beginner', title: '入门', status: 'published', data: { presentation: { tags: ['topic:beginner'] } } }],
+  })));
+  expect(host.querySelector('.study-heading a')?.getAttribute('href')).toBe('/platform/courses');
+});
+
+it('keeps mixed lesson decisions available after the final review of an unpublished course', async () => {
+  const { PlatformAdminCourseReview } = await import('@/components/platform/PlatformCourseManager');
+  const definition = PLATFORM_ROUTES.find(route => route.id === 'admin-course')!;
+  const entity = { id: 'unlisted-draft', title: '未发布课程', status: 'draft', data: { lessons: [
+    { id: 'first', titleZh: '第一节', status: 'published' },
+    { id: 'second', titleZh: '第二节', status: 'draft', reviewStatus: 'rejected', reviewId: 'second-review', reviewNote: '请修改讲义。' },
+  ] } };
+  await act(async () => root.render(createElement(PlatformAdminCourseReview, { definition, params: { id: entity.id }, entity, busy: null, runAction: vi.fn() })));
+  const rows = host.querySelectorAll<HTMLButtonElement>('.platform-admin-review-queue details button');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].textContent).toContain('已发布');
+  expect(rows[1].textContent).toContain('审核未通过');
+  await act(async () => rows[1].click());
+  expect(host.querySelector('.platform-admin-review-detail')?.textContent).toContain('请修改讲义。');
 });
 
 it('counts each pending course, lesson and quiz, shows just the selected review, and restores queue focus', async () => {
@@ -1119,6 +1193,7 @@ it('shows the submitted cover and text changes ahead of an unchanged lesson vide
   expect(textChanges.textContent).toContain('更新后的章节');
   expect(textChanges.textContent).toContain('观看权限');
   expect(cover?.getAttribute('src')).toBe(media.posterUrl);
+  expect(host.querySelector('.platform-content-review-video .lesson-video-player video')).not.toBeNull();
   expect(textChanges.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(cover.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(host.textContent).not.toContain(data.coverMediaId);

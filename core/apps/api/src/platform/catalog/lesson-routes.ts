@@ -5,7 +5,7 @@ import { type JsonObject, isObject, stringField, integerField, enumField, boolea
 import { courseKey, requiredParam, authorizeCourseWrite, requireUnarchivedCourse } from './course-access.js';
 import { SLUG, requireBilingualTitle, hashJson } from './course-fields.js';
 import { driveVideoNodeId, driveVideoMediaId, cleanupUnattachedCourseVideo } from './drive-media.js';
-import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, submitDraftCourseWithLesson, assertNoPendingContentReview, saveLessonWorkingDraft } from './content-review.js';
+import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, submitDraftCourseWithLesson, assertNoPendingContentReview, saveLessonWorkingDraft, withdrawPendingContentReview } from './content-review.js';
 import { courseDriveUploadHandlers } from '../../routes/drive.js';
 import { type Context, type Hono } from 'hono';
 import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
@@ -163,7 +163,14 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     const old = found[0];
     if (!old) notFound('Lesson');
     if (workingDraft && old.status !== 'published') conflict('This lesson is no longer published; refresh and try again');
-    await assertNoPendingContentReview(db, id, String(old.id));
+    if (!admin && old.status === 'archived' && input.status !== 'draft') {
+      conflict('Restore the archived lesson to draft first');
+    }
+    if (old.status === 'archived' && (input.status === 'draft' || input.status === 'published')) {
+      await withdrawPendingContentReview(db, id, String(old.id));
+    } else {
+      await assertNoPendingContentReview(db, id, String(old.id));
+    }
     const replacingVideo = Boolean(input.driveVideo && input.driveVideo !== old.driveNodeId);
     const previousChapters = isObject(old.bodyZh) ? old.bodyZh.videoChapters : undefined;
     const duration = input.durationSeconds === undefined ? (replacingVideo ? null : old.durationSeconds as number | null) : input.durationSeconds;

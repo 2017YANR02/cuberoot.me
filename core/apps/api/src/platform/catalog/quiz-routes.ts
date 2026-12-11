@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { assertNoPendingContentReview, contentReviewIntent, nextContentRevision, requiresContentReview, submitContentReview } from './content-review.js';
+import { assertNoPendingContentReview, contentReviewIntent, nextContentRevision, requiresContentReview, submitContentReview, withdrawPendingContentReview } from './content-review.js';
 import { type PlatformActor, requirePlatformAdmin, requirePlatformActor } from '../auth.js';
 import { decryptPlatformPrivateData, encryptPlatformPrivateData } from '../data_encryption.js';
 import {
@@ -86,11 +86,11 @@ function quizFields(body: JsonObject, required: boolean) {
   };
 }
 
-async function writableLessonId(db: PlatformDb, actor: PlatformActor, courseKeyValue: string, lessonKey: string, write = false): Promise<{ courseId: string; lessonId: string }> {
+async function writableLessonId(db: PlatformDb, actor: PlatformActor, courseKeyValue: string, lessonKey: string, write = false) {
   const id = await authorizeCourseWrite(db, actor, courseKeyValue);
   if (write) await requireUnarchivedCourse(db, id, true);
-  const rows = await platformQuery<{ id: string }>(db, `
-    SELECT id::text AS id FROM platform_lessons
+  const rows = await platformQuery<{ id: string; status: string }>(db, `
+    SELECT id::text AS id, status FROM platform_lessons
     WHERE course_id=$1::uuid AND (id::text=$2 OR slug=$2)
   `, [id, lessonKey]);
   if (!rows[0]) notFound('Lesson');
@@ -98,7 +98,7 @@ async function writableLessonId(db: PlatformDb, actor: PlatformActor, courseKeyV
     await assertNoPendingContentReview(db, id, null);
     await assertNoPendingContentReview(db, id, rows[0].id);
   }
-  return { courseId: id, lessonId: rows[0].id };
+  return { courseId: id, lessonId: rows[0].id, lessonStatus: rows[0].status };
 }
 
 async function quizQuestions(db: PlatformDb, quizId: string, revision: number): Promise<QuizQuestionInput[]> {
@@ -196,7 +196,8 @@ async function saveQuiz(c: Context, admin: boolean, creating: boolean): Promise<
   const input = quizFields(contentReviewIntent(body, admin, true), creating);
   const scope = quizWriteScope(admin, creating ? 'create' : 'update', courseKeyValue, lessonKey, quizKey ?? 'new');
   const result = await withIdempotency(c, actor, scope, body, async (db) => {
-    const { courseId, lessonId } = await writableLessonId(db, actor, courseKeyValue, lessonKey, true);
+    const { courseId, lessonId, lessonStatus } = await writableLessonId(db, actor, courseKeyValue, lessonKey, true);
+    if (!admin && lessonStatus === 'archived') conflict('Restore the archived lesson to draft first');
     const old = quizKey ? (await platformQuery<{
       id: string; slug: string; status: 'draft' | 'published' | 'archived'; currentRevision: number; revision: number;
       titleZh: string; titleEn: string; passingScoreBps: number; maxAttempts: number | null;
@@ -211,7 +212,14 @@ async function saveQuiz(c: Context, admin: boolean, creating: boolean): Promise<
       WHERE q.lesson_id=$1::uuid AND (q.id::text=$2 OR q.slug=$2) FOR UPDATE OF q
     `, [lessonId, quizKey]))[0] : undefined;
     if (!creating && !old) notFound('Quiz');
-    if (old) await assertNoPendingContentReview(db, courseId, lessonId, old.id);
+    if (!admin && old?.status === 'archived' && input.status !== 'draft') {
+      conflict('Restore the archived quiz to draft first');
+    }
+    if (old?.status === 'archived' && (input.status === 'draft' || input.status === 'published')) {
+      await withdrawPendingContentReview(db, courseId, lessonId, false, old.id);
+    } else if (old) {
+      await assertNoPendingContentReview(db, courseId, lessonId, old.id);
+    }
     const requestedStatus = input.status ?? (old && old.revision !== old.currentRevision ? 'draft' : old?.status) ?? 'draft';
     if (!admin && old?.status === 'published' && requestedStatus === 'archived') conflict('Only an administrator can archive a published quiz');
     const reviewRequired = requiresContentReview(admin, requestedStatus);

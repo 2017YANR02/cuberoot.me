@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
+import BoolToggle from '@/components/BoolToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
@@ -11,12 +12,13 @@ import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { useT } from '@/hooks/useT';
 import { useAuthUser } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
-import { isPlatformInstructorApplication } from '@/lib/platform-routes';
+import { useEntryRouter } from '@/hooks/useEntryRouter';
+import { instructorLessonEditHref, isPlatformInstructorApplication } from '@/lib/platform-routes';
 import { loadPlatformResource, localizePlatformEntity } from '@/lib/platform-gateway';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { text, INSTRUCTOR_COURSE_FIELDS } from './PlatformFormDefinitions';
 import { ActionButton, DomainForm } from './PlatformForm';
-import { InstructorPublicationState, PlatformCourseContentManager } from './PlatformCourseManager';
+import { InstructorPublicationState, PlatformCourseContentManager, PlatformInstructorLessonEditPage } from './PlatformCourseManager';
 import { type CommonProps } from './PlatformActionTypes';
 import { PlatformInstructorApplication } from './PlatformInstructorApplication';
 import { InstructorCourseCreateDialog } from './PlatformInstructorCourseCreate';
@@ -143,6 +145,13 @@ function InstructorCourseManagement(props: CommonProps) {
   const { definition, params, entity, busy, runAction } = props;
   const t = useT();
   const [query, setQuery] = useQueryStates(COURSE_EDITOR_QUERY, { history: 'push' });
+  const router = useEntryRouter();
+  const lang = useLang();
+  useEffect(() => {
+    if (query.lesson && query.tab === 'lessons') {
+      router.replace((lang === 'zh' ? '/zh' : '') + instructorLessonEditHref(params.id, query.lesson, query.quiz));
+    }
+  }, [lang, params.id, query.lesson, query.quiz, query.tab, router]);
   // Legacy fragments open editor views through query state.
   const { hash } = useHashHighlight({ resolve: () => null });
   const previousHash = useRef('');
@@ -155,25 +164,31 @@ function InstructorCourseManagement(props: CommonProps) {
       void setQuery({ tab: 'lessons', lesson: hash.slice('#lesson-'.length), quiz: null }, { history: 'replace' });
     }
   }, [hash, setQuery]);
-  if (!entity) return null;
+  if (!entity || (query.lesson && query.tab === 'lessons')) return null;
   const courseId = entity.id;
   const archived = entity.status === 'archived';
   const pending = entity.data?.reviewStatus === 'pending';
-  const profileHidden = entity.data?.instructorProfileVisible === false;
   const hasLessons = Array.isArray(entity.data?.lessons) && entity.data.lessons.some(lesson =>
     typeof lesson === 'object' && lesson !== null && 'status' in lesson && lesson.status !== 'archived');
   return <div className="platform-domain-stack platform-instructor-course-management">
     <header className="platform-instructor-course-toolbar">
       <div><h2>{entity.title}</h2>
         {entity.status === 'draft' && !hasLessons && <p>{t('添加第一节课，让学员有内容可以学习。', 'Add your first lesson so learners have something to study.')}</p>}
-        {profileHidden && !archived && <p>{t('课程送审前，请先公开讲师主页。', 'Publish your instructor profile before submitting the course for review.')}</p>}
       </div>
       {!archived && <div className="platform-write-actions">
         {query.tab === 'lessons' && <AppLink href={`/platform/instructor/courses/${encodeURIComponent(courseId)}/lessons/new`}
           className={`platform-button${!hasLessons ? ' platform-button-primary' : ''}`} prefetch={false}>{t('新增课时', 'Add lesson')}</AppLink>}
-        {profileHidden && <AppLink href="/platform/instructor/profile" className="platform-button" prefetch={false}>{t('设置公开主页', 'Set up public profile')}</AppLink>}
       </div>}
     </header>
+    {!archived && <div className="platform-course-visibility">
+      <BoolToggle label={t('公开课程', 'Public course')} value={entity.data?.isPublic !== false} disabled={Boolean(busy)}
+        onChange={isPublic => { void runAction('set-course-visibility', courseId, { isPublic }); }} />
+      <small>{entity.data?.isPublic === false
+        ? t('不公开。包括已购学员在内，所有学员均无法打开课程和课时。', 'Private. No learner can open this course or its lessons, including learners who purchased it.')
+        : entity.status === 'draft' ? t('课程审核通过后向学员开放。', 'Learners can access the course after approval.')
+          : entity.status === 'unlisted' ? t('学员可通过链接访问。此课程未在公开目录列出。', 'Learners can open the course by link. It is unlisted in the catalog.')
+            : t('课程已公开，课时按各自的观看权限开放。', 'The course is public. Each lesson retains its viewing permissions.')}</small>
+    </div>}
     <LiquidGlassChips<(typeof COURSE_EDITOR_TABS)[number]> ariaLabel={t('课程管理视图', 'Course management view')} value={query.tab}
       items={[
         { value: 'lessons', label: t('课时目录', 'Lessons') },
@@ -185,7 +200,7 @@ function InstructorCourseManagement(props: CommonProps) {
       <ActionButton action="save-instructor-course" resourceId={courseId} payload={{ status: 'draft' }}
         label={text('恢复为草稿', 'Restore as draft')} busy={busy} runAction={runAction} />
     </div> : <>
-      {query.tab === 'lessons' && <PlatformCourseContentManager key={query.lesson ?? courseId} {...props} requestedLesson={query.lesson} requestedQuiz={query.quiz} />}
+      {query.tab === 'lessons' && <PlatformCourseContentManager {...props} />}
       {query.tab === 'details' && <section className="platform-instructor-course-info platform-domain-stack">
         <PlatformContentReview entity={entity} courseId={courseId} admin={false} busy={busy} runAction={runAction} preview />
         <InstructorPublicationState entity={entity} />
@@ -203,6 +218,7 @@ export function PlatformInstructorActions(props: CommonProps) {
   if (isPlatformInstructorApplication(definition.id)) {
     return <PlatformInstructorApplication {...props} />;
   }
+  if (definition.id === 'instructor-lesson-edit') return <PlatformInstructorLessonEditPage {...props} />;
   if (definition.id === 'instructor-course') return <InstructorCourseManagement {...props} />;
   if (definition.id === 'instructor-video-new') {
     const owner = user?.uid ?? user?.wcaId;

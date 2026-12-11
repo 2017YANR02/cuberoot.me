@@ -113,7 +113,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
       {back && <div className="page-heading platform-course-overview-back">{back}</div>}
       <div className="platform-course-overview-scroll" ref={overviewScroll} tabIndex={!preview ? 0 : undefined}
         role={!preview ? 'group' : undefined} aria-label={!preview ? t('课程概要', 'Course overview') : undefined}>
-        <PlatformCourseCover coverUrl={details.coverUrl} eager
+        <PlatformCourseCover coverUrl={details.coverUrl} fallbackCoverUrl={details.fallbackCoverUrl} eager
           sizes={preview ? '(max-width: 680px) calc(100vw - 60px), (max-width: 860px) 237px, 300px'
             : '(width < 600px) calc(100vw - 60px), (max-width: 800px) 36vw, (max-width: 860px) 240px, (max-width: 1150px) 28vw, 320px'} />
         <div className="platform-course-overview-details">
@@ -178,7 +178,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
             {directory.map(lesson => {
               const completed = progress.get(lesson.id) === 'completed';
               const row = <>
-                <PlatformLessonThumbnail poster={lesson.poster} cover={lesson.hasVideo ? details.coverUrl : undefined}
+                <PlatformLessonThumbnail poster={lesson.poster} cover={lesson.hasVideo ? details.coverUrl ?? details.fallbackCoverUrl : undefined}
                   video={lesson.hasVideo} duration={lesson.hasVideo ? lesson.duration : undefined} />
                 <span className="platform-course-lesson-copy">
                   <strong>{lesson.title}</strong>

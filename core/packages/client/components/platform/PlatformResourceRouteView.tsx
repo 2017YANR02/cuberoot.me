@@ -154,6 +154,7 @@ export function PlatformResourceRouteView({
   const newRoute = PLATFORM_ROUTES.find(route => route.pattern === `${definition.pattern}/new`);
   const learningWorkspace = isPlatformLearningWorkspace(definition.id);
   const instructorProfile = definition.id === 'instructor-profile';
+  const instructorLessonEdit = definition.id === 'instructor-lesson-edit';
   const instructorLessonNew = definition.id === 'instructor-lesson-new';
   const instructorVideoNew = definition.id === 'instructor-video-new';
   const instructorAuthoring = instructorVideoNew || instructorLessonNew;
@@ -195,7 +196,7 @@ export function PlatformResourceRouteView({
     const includeCourseAccess = Boolean(courseAccessOwner);
     const controller = new AbortController();
     if (courseCatalog) setCourseCatalogLoading(true);
-    else if (!['course-detail', 'teacher-apply', 'instructor-course', 'admin-course'].includes(definition.id)) setResult(null);
+    else if (!['course-detail', 'teacher-apply', 'instructor-course', 'instructor-lesson-edit', 'admin-course'].includes(definition.id)) setResult(null);
     if (definition.id !== 'teacher-apply') setError(null);
     const resource = courseClassroom ? 'courses' : definition.resource;
     const load = (withAccess: boolean, nextPage = resourcePage) => loadPlatformResource(resource, {
@@ -370,6 +371,12 @@ export function PlatformResourceRouteView({
         } : item) } : previous);
         return response;
       }
+      if (action === 'set-course-visibility' && typeof response.course?.isPublic === 'boolean') {
+        const isPublic = response.course.isPublic;
+        setResult(current => current && { ...current, items: current.items.map(item => item.id === id
+          ? { ...item, data: { ...item.data, isPublic } } : item) });
+        return response;
+      }
       if (action === 'redeem-invite') {
         let courseId = response.courseId;
         if (!courseId && response.entitlementId) {
@@ -429,14 +436,18 @@ export function PlatformResourceRouteView({
         } else if (reason instanceof PlatformCourseEditConflict) {
           setActionMessage(t('课程已有更新。请保留本页输入，在新标签页重新打开课程，核对最新内容后再保存。',
             'This course has changed. Keep this tab open, reopen the course in a new tab, and review the latest version before saving.'));
-        } else if (reason instanceof Error && reason.message === 'Public instructor profile required for course publication') {
-          setActionMessage(t('发布课程前，请在讲师工作台的「个人主页」公开相关讲师资料。', 'Publish the instructors’ profiles in Instructor Studio before publishing this course.'));
         } else if (reason instanceof Error && reason.message === 'Course URL identifier is already in use') {
           setActionMessage(t('课程链接标识已被占用，请修改后重试。', 'This course URL identifier is already in use. Choose another and try again.'));
         } else if (reason instanceof Error && reason.message === 'Publish at least one lesson before publishing a paid course') {
           setActionMessage(t('请先通过一节课时，再审核这门付费课程。', 'Approve a lesson before approving this paid course.'));
+        } else if (reason instanceof Error && reason.message === 'The submitted lesson video is unavailable') {
+          setActionMessage(t('本次提交的视频无法读取。请恢复文件后重试，或退回给讲师重新上传。', 'The submitted video cannot be read. Restore the file and try again, or return the submission so the instructor can upload it again.'));
         } else if (reason instanceof Error && reason.message === 'Restore the archived course to draft first') {
           setActionMessage(t('请先将归档课程恢复为草稿。', 'Restore the archived course to draft first.'));
+        } else if (reason instanceof Error && reason.message === 'Restore the archived lesson to draft first') {
+          setActionMessage(t('请先将归档课时恢复为草稿。', 'Restore the archived lesson to draft first.'));
+        } else if (reason instanceof Error && reason.message === 'Restore the archived quiz to draft first') {
+          setActionMessage(t('请先将归档测验恢复为草稿。', 'Restore the archived quiz to draft first.'));
         } else if ((instructorAuthoring || instructorCourseList)
           && (reason instanceof TypeError || (reason instanceof Error && /^API error 5\d\d$/.test(reason.message)))) {
           setActionMessage(action === 'save-instructor-course'
@@ -527,7 +538,7 @@ export function PlatformResourceRouteView({
   ] as const;
 
   return (
-    <div className={`platform-route${definition.id === 'teacher-apply' && sortedItems[0] ? ' platform-instructor-status-route' : ''}${courseDetail ? ' platform-course-detail' : ''}${courseClassroom ? ' platform-course-classroom' : ''}${inviteManager ? ' platform-invite-page' : ''}${instructorCourseEditor ? ' platform-instructor-course-editor-page' : ''}${adminCourseReview ? ' platform-admin-course-page' : ''}${instructorAuthoring ? ' platform-authoring-page' : ''}${definition.id === 'instructor-courses' ? ' platform-instructor-course-list-page' : ''}${applicationStart ? ' platform-instructor-application-page' : ''}`}>
+    <div className={`platform-route${definition.id === 'teacher-apply' && sortedItems[0] ? ' platform-instructor-status-route' : ''}${courseDetail ? ' platform-course-detail' : ''}${courseClassroom ? ' platform-course-classroom' : ''}${inviteManager ? ' platform-invite-page' : ''}${instructorCourseEditor ? ' platform-instructor-course-editor-page' : ''}${adminCourseReview ? ' platform-admin-course-page' : ''}${instructorAuthoring || instructorLessonEdit ? ' platform-authoring-page' : ''}${definition.id === 'instructor-courses' ? ' platform-instructor-course-list-page' : ''}${applicationStart ? ' platform-instructor-application-page' : ''}`}>
       {applicationStart ? <header className="platform-route-header platform-wizard-route-header"><PageBackLink fallback="/platform/teachers/apply" label={t('返回讲师入驻','Back to instructor admission')} acceptEntry={href=>platformPathname(href)==='/platform/teachers/apply'} /><LangToggle showLabel /></header> : courseClassroom ? <header className="platform-route-header">
         <PageBackLink fallback={`/platform/courses/${encodeURIComponent(params.id)}`} label={t('返回课程详情', 'Back to course details')} acceptEntry={href => platformPathname(href) === `/platform/courses/${encodeURIComponent(params.id)}`} />
         <h1>{sortedItems[0]?.title ?? t('课程学习', 'Course lesson')}</h1>
@@ -535,9 +546,9 @@ export function PlatformResourceRouteView({
         <PageBackLink fallback="/platform/admin/courses" label={t('返回课程审核', 'Back to course reviews')}
           acceptEntry={href => platformPathname(href) === '/platform/admin/courses'} />
         <h1 className="page-heading-title">{pageTitle}</h1>
-      </header>) : instructorCourseEditor ? <header className={`platform-route-header${instructorAuthoring ? ' page-heading platform-authoring-header' : ''}`}>
-        <PageBackLink fallback={instructorVideoNew ? '/platform/instructor' : instructorLessonNew ? `/platform/instructor/courses/${encodeURIComponent(params.id)}` : '/platform/instructor/courses'}
-          label={instructorVideoNew ? t('返回讲师工作台', 'Back to instructor workspace') : instructorLessonNew ? t('返回课程管理', 'Back to course management') : t('返回讲师课程', 'Back to instructor courses')}
+      </header>) : instructorLessonEdit && sortedItems[0] && !error ? null : instructorCourseEditor ? <header className={`platform-route-header${instructorAuthoring ? ' page-heading platform-authoring-header' : ''}`}>
+        <PageBackLink fallback={instructorVideoNew ? '/platform/instructor' : instructorLessonNew || instructorLessonEdit ? `/platform/instructor/courses/${encodeURIComponent(params.id)}` : '/platform/instructor/courses'}
+          label={instructorVideoNew ? t('返回讲师工作台', 'Back to instructor workspace') : instructorLessonNew || instructorLessonEdit ? t('返回课程管理', 'Back to course management') : t('返回讲师课程', 'Back to instructor courses')}
           acceptEntry={instructorAuthoring ? () => false : isInstructorCourseListEntry} />
         <h1 className={instructorAuthoring ? 'page-heading-title' : 'sr-only'}>{pageTitle}</h1>
         {instructorAuthoring && <LangToggle soft showLabel />}
@@ -752,7 +763,7 @@ export function PlatformResourceRouteView({
 
           {!instructorProfile && !instructorCourseEditor && !adminCourseReview && !catalogOnly && !error && !permissionDenied && !orderUnavailable ? <PlatformDomainContent definition={definition} params={params} entity={sortedItems[0]} previewRedirect={stay === '1'} selectedLessonId={selectedLessonId} lessonStartTime={lessonStartTime ?? undefined} onSelectLesson={selectClassroomLesson} courseActions={courseActions} courseBack={courseBack} courseReview={courseReview} /> : null}
 
-          {instructorProfile || (instructorVideoNew && (!canCreateInstructorContent || error)) || ((activityDetail || definition.id === 'instructor-course' || instructorLessonNew || adminCourseReview) && (!sortedItems[0] || error)) || catalogOnly || permissionDenied || orderUnavailable || definition.id === 'qr' || courseDetail || (['membership', 'me-membership'].includes(definition.id) && !result) || (instructorApplicationFlow && (!result || error)) ? null : (
+          {instructorProfile || (instructorVideoNew && (!canCreateInstructorContent || error)) || ((activityDetail || definition.id === 'instructor-course' || instructorLessonEdit || instructorLessonNew || adminCourseReview) && (!sortedItems[0] || error)) || catalogOnly || permissionDenied || orderUnavailable || definition.id === 'qr' || courseDetail || (['membership', 'me-membership'].includes(definition.id) && !result) || (instructorApplicationFlow && (!result || error)) ? null : (
             <PlatformDomainActions
               definition={definition}
               params={params}

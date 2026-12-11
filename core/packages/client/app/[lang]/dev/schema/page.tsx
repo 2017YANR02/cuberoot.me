@@ -631,6 +631,8 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 400, slug: 'restore_approved_platform_video_lessons', desc: { zh: '补发已上线课程中通过审核的历史视频课时，沿用原观看权限和顺序。', en: 'Restore first publication for approved video lessons in live courses, preserving viewing permissions and order.' } },
+  { n: 401, slug: 'platform_course_visibility', desc: { zh: '整门课程的学员访问开关，独立于审核状态。', en: 'Course-wide learner visibility independent of publication review.' } },
   { n: 398, slug: 'platform_course_working_drafts', desc: { zh: '保留已发布课程的编辑草稿，撤回归档课程遗留的待审项。', en: 'Keep working drafts for published courses and withdraw stranded reviews for archived courses.' } },
   { n: 399, slug: 'platform_lesson_working_drafts', desc: { zh: '允许已发布课时保存独立的编辑草稿。', en: 'Allow published lessons to retain separate working drafts.' } },
   { n: 381, slug: 'cubiq_nav_site', desc: { zh: '网址导航收录 CFOP 视频复盘工具 cubiq。', en: 'List cubiq in the directory for CFOP video reconstruction.' } },

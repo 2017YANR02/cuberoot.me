@@ -409,20 +409,20 @@
     },
     {
       "id": "server-gallery-thumbnail-ffmpeg",
-      "from": "apps/api public article-image thumbnail adapter",
+      "from": "apps/api article thumbnails and authorized lesson posters",
       "to": "API-owned ffmpeg executable from the absolute DRIVE_FFMPEG_BIN_DIR",
       "phase": "subprocess-native",
-      "mechanism": "One shell-free spawn call with fixed pipe-only WebP arguments and 512/1024 widths; two single-thread encoders, eight waiters with a one-second deadline, 2.5-second kill deadline, 8 MiB input, 4 MiB output and 16 MiB cache",
+      "mechanism": "One shell-free spawn call for pipe-only WebP thumbnails or the first video frame of an authorized local MOV/MP4/WebM asset, with fixed 512/1024 widths; two single-thread encoders, eight gallery waiters for one second or 64 video waiters for 15 seconds, respective 2.5/8-second kill deadlines, 8 MiB buffered image input or bounded file-backed video decoding, 4 MiB output and 16 MiB cache",
       "owner": "api deployment",
       "rationale": "Reuse the already provisioned encoder for bounded runtime gallery derivatives; preserve originals and fall back without caching failed conversions.",
-      "replacement": "Keep the executable name and argument allowlist fixed. The 32 MiB per-allocation and 8-megapixel decode limits are not a process RSS or no-swap guarantee; deployment retains ownership of native artifacts and resource isolation.",
+      "replacement": "Keep the executable name and argument allowlist fixed. The 32 MiB per-allocation and 8/32-megapixel image/video decode limits are not a process RSS or no-swap guarantee; deployment retains ownership of native artifacts and resource isolation.",
       "subprocessCalls": [{"file":"apps/api/src/utils/image_thumbnail.ts","mechanism":"spawn","target":"<dynamic>","count":1}],
       "evidence": [
         {"file":"core/apps/api/src/utils/image_thumbnail.ts","contains":"spawn(join(binaryDirectory, 'ffmpeg'), ["},
         {"file":"core/apps/api/src/utils/image_thumbnail.ts","contains":"{ shell: false, stdio: ['pipe', 'pipe', 'ignore'] }"},
-        {"file":"core/apps/api/src/utils/image_thumbnail.ts","contains":"const timer = setTimeout(() => { failed = true; child.kill('SIGKILL'); }, 2500);"},
+        {"file":"core/apps/api/src/utils/image_thumbnail.ts","contains":"const timer = setTimeout(() => { failed = true; child.kill('SIGKILL'); }, video ? 8000 : 2500);"},
         {"file":"core/apps/api/src/utils/image_thumbnail.ts","contains":"if (active < 2)"},
-        {"file":"core/apps/api/src/utils/image_thumbnail.ts","contains":"if (waiters.size >= 8)"},
+        {"file":"core/apps/api/src/utils/image_thumbnail.ts","contains":"if (waiters.size >= (isVideo ? 64 : 8))"},
         {"file":"docs/data/artifacts/generated-artifacts.md","contains":"Gallery thumbnails are runtime derivatives"}
       ]
     },

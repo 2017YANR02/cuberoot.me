@@ -1,5 +1,7 @@
 'use client';
 
+import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
+
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import AppLink from '@/components/AppLink';
@@ -73,7 +75,6 @@ export function PlatformLessonVideoUpload({ courseId, video, initialFile, disabl
   const [progress, setProgress] = useState(video?.offset ?? 0);
   const [error, setError] = useState('');
   const [uploadFailed, setUploadFailed] = useState(false);
-  const [compatibility, setCompatibility] = useState(video?.mime === 'video/quicktime');
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const expectingOriginal = useRef(false);
@@ -172,7 +173,6 @@ export function PlatformLessonVideoUpload({ courseId, video, initialFile, disabl
     setError('');
     setUploadFailed(false);
     setProgress(video.offset);
-    setCompatibility(mime === 'video/quicktime');
     onVideoChange(video, matches);
     if (courseId && !video.nodeId) void upload(selected, video);
   }
@@ -204,7 +204,11 @@ export function PlatformLessonVideoUpload({ courseId, video, initialFile, disabl
         </div>
         <button type="button" className="platform-button platform-button-primary platform-lesson-file-picker" disabled={disabled} onClick={() => openPicker()}>{t('选择视频', 'Select video')}</button>
       </div> : <div className="platform-lesson-upload-selected" data-site-surface="panel">
-        {preview ? <video ref={onVideoElement} controls playsInline preload="metadata" src={preview} onError={() => setCompatibility(true)} onLoadedMetadata={event => { const player = event.currentTarget; if (!player.videoWidth) setCompatibility(true); if (Number.isFinite(player.duration) && player.duration <= 86400) onDuration(Math.round(player.duration)); }} /> : <div className="platform-lesson-upload-placeholder"><Film aria-hidden /></div>}
+        {preview ? <LessonVideoPlayer key={preview} src={preview} lessonTitle={video.name} mimeType={video.mime}
+          onVideoElement={onVideoElement} onLoadedMetadata={event => {
+            const duration = event.currentTarget.duration;
+            if (Number.isFinite(duration) && duration <= 86400) onDuration(Math.round(duration));
+          }} /> : <div className="platform-lesson-upload-placeholder"><Film aria-hidden /></div>}
         <div className="platform-lesson-upload-detail">
           <strong>{video.name}</strong>
           <small className="platform-lesson-upload-state" role="status">{video.nodeId && <Check size={14} aria-hidden />}{video.nodeId ? t('上传完成', 'Upload complete') : uploading ? t('正在上传视频', 'Uploading video')
@@ -221,7 +225,6 @@ export function PlatformLessonVideoUpload({ courseId, video, initialFile, disabl
           </div>
         </div>
       </div>}
-      {compatibility && <p role="status">{t('当前视频可能无法在部分浏览器播放。建议导出为 H.264 视频、AAC 音频的 MP4。', 'This video may not play in some browsers. Export an MP4 with H.264 video and AAC audio for compatibility.')}</p>}
       {error && <p className="platform-form-error" role="alert">{error}</p>}
     </section>;
 }
@@ -263,7 +266,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const [saving, setSaving] = useState<'draft' | 'cover' | 'review' | null>(null);
   const [saveIntent, setSaveIntent] = useState<'draft' | 'another' | 'review'>('draft');
-  const [reviewResult, setReviewResult] = useState<{ courseId: string; courseSubmitted: boolean; courseNeedsProfile: boolean }>();
+  const [reviewResult, setReviewResult] = useState<{ courseId: string; courseSubmitted: boolean }>();
   const submitting = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -305,7 +308,6 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       videoChapters: chapters,
     };
     let courseSubmitted = false;
-    let courseNeedsProfile = false;
     const draftPayload = JSON.stringify(payload);
     function saveLesson(nextStatus: 'draft' | 'published') {
       const request = {
@@ -347,11 +349,10 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
         if (!result?.lesson?.id) throw new Error();
         if (status === 'published' && result.lesson.reviewStatus !== 'pending') throw new Error();
         courseSubmitted = Boolean(result.lesson.courseReviewId);
-        courseNeedsProfile = result.lesson.courseReviewNeedsPublicProfile === true;
       }
       try { localStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ }
       if (status === 'published') {
-        setReviewResult({ courseId, courseSubmitted, courseNeedsProfile });
+        setReviewResult({ courseId, courseSubmitted });
       } else if (addAnother) {
         const next = { ...newLessonDraft(value.mode), courseId: value.courseId };
         setSelectedFile(undefined);
@@ -394,7 +395,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       ? t('课程已在审核中，本次只提交课时。', 'The course is already in review. This submits the lesson.')
       : courseReview === 'rejected' || courseReview === 'withdrawn'
         ? t('本次提交课时。如需重新送审课程，请前往课程管理。', 'This submits the lesson. Resubmit the course from course management.')
-        : t('符合条件的草稿课程会随课时一起送审。课程送审需要相关讲师公开个人主页。', 'Eligible draft courses are submitted alongside the lesson. The instructors involved must have public profiles for course review.');
+        : t('符合条件的草稿课程会随课时一起送审。', 'Eligible draft courses are submitted alongside the lesson.');
   const savingLabel = saving === 'review' ? t('正在提交审核…', 'Submitting for review…')
     : saving === 'cover' ? t('正在上传封面…', 'Uploading cover…') : t('正在保存草稿…', 'Saving draft…');
 
@@ -442,10 +443,8 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     <p role="status">{reviewResult.courseSubmitted
       ? t('课程和课时已提交审核。', 'The course and lesson have been submitted for review.')
       : t('课时已提交审核。', 'The lesson has been submitted for review.')}</p>
-    {reviewResult.courseNeedsProfile && <p>{t('课程仍是草稿。请先公开相关讲师主页，再到「课程资料」提交课程审核。',
-      'The course is still a draft. Make the required instructor profiles public, then submit the course from Course details.')}</p>}
     <div className="platform-form-actions">
-      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}${reviewResult.courseNeedsProfile ? '?tab=details' : ''}`}
+      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}`}
         className="platform-button platform-button-primary" prefetch={false}>{t('查看课程', 'View course')}</AppLink>
     </div>
   </div>;

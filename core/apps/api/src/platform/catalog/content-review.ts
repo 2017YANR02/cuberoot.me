@@ -1,7 +1,6 @@
 import { platformQuery, type PlatformDb } from '../db.js';
 import { badRequest, conflict } from '../errors.js';
 import { enumField, type JsonObject } from '../validation.js';
-import { hasPublicCourseInstructors, requirePublicCourseInstructors } from './course-access.js';
 
 export function instructorReviewLink(courseId: string, lessonId: string | null, quizId: string | null) {
   const path = `/platform/instructor/courses/${encodeURIComponent(courseId)}`;
@@ -48,13 +47,6 @@ interface ContentReviewSubmission {
 }
 
 export async function submitContentReview(db: PlatformDb, input: ContentReviewSubmission) {
-  if (!input.lessonId && !input.quizId) {
-    await requirePublicCourseInstructors(db, input.courseId, input.userId, input.targetStatus === 'published');
-  }
-  return insertContentReview(db, input);
-}
-
-async function insertContentReview(db: PlatformDb, input: ContentReviewSubmission) {
   await withdrawPendingContentReview(db, input.courseId, input.lessonId ?? null, false, input.quizId ?? null);
   const rows = await platformQuery<{ id: string }>(db, `
     INSERT INTO platform_content_reviews
@@ -90,11 +82,8 @@ export async function submitDraftCourseWithLesson(db: PlatformDb, courseId: stri
       )
   `, [courseId]);
   if (!course) return { courseReviewId: null };
-  if (!await hasPublicCourseInstructors(db, courseId, userId, true)) {
-    return { courseReviewId: null, courseReviewNeedsPublicProfile: true };
-  }
   const { currentRevision, baseAmountMinor, memberAmountMinor, ...metadata } = course;
-  const courseReviewId = await insertContentReview(db, {
+  const courseReviewId = await submitContentReview(db, {
     courseId, baseRevision: currentRevision, candidateRevision: currentRevision, targetStatus: 'published', userId,
     metadata: {
       ...metadata,

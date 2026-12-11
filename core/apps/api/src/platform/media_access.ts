@@ -24,9 +24,9 @@ function signingSecret(): Buffer {
   return Buffer.from(value, 'utf8');
 }
 
-export function platformLessonCoverToken(lessonId: string, revision: number, coverId: string): string | undefined {
+export function platformLessonCoverToken(lessonId: string, revision: number, coverId: string, preview = false): string | undefined {
   if (!configuredSigningSecret()) return undefined;
-  return createPlatformMediaToken({ mediaId: coverId, binding: `lesson-cover:${lessonId}:${revision}` }).token;
+  return createPlatformMediaToken({ mediaId: coverId, binding: `${preview ? 'lesson-review-cover' : 'lesson-cover'}:${lessonId}:${revision}` }).token;
 }
 
 function signature(message: string): string {
@@ -81,22 +81,30 @@ export function platformMediaPath(storageKey: string): string {
   return resolved;
 }
 
+export async function checkedPlatformMediaFile(asset: {
+  storageKey: string;
+  sizeBytes: number | string;
+}): Promise<{ filePath: string; size: number }> {
+  const filePath = platformMediaPath(asset.storageKey);
+  const stat = await fs.stat(filePath).catch(() => null);
+  const size = Number(asset.sizeBytes);
+  if (!stat?.isFile()) notFound('Media');
+  if (!Number.isSafeInteger(size) || size <= 0 || stat.size !== size) {
+    throw new PlatformApiError('PRIVATE_DATA_UNREADABLE', 500, 'Media storage metadata does not match the stored file');
+  }
+  return { filePath, size };
+}
+
 export async function servePlatformMedia(c: Context, asset: {
   storageKey: string;
   mimeType: string;
   sizeBytes: number | string;
 }, cacheControl: string): Promise<Response> {
-  const filePath = platformMediaPath(asset.storageKey);
-  const stat = await fs.stat(filePath).catch(() => null);
-  const expectedSize = Number(asset.sizeBytes);
-  if (!stat?.isFile()) notFound('Media');
-  if (!Number.isSafeInteger(expectedSize) || expectedSize <= 0 || stat.size !== expectedSize) {
-    throw new PlatformApiError('PRIVATE_DATA_UNREADABLE', 500, 'Media storage metadata does not match the stored file');
-  }
+  const { filePath, size } = await checkedPlatformMediaFile(asset);
   const response = storedVideoResponse({
     filePath,
     mime: asset.mimeType,
-    size: expectedSize,
+    size,
     rangeHeader: c.req.header('range'),
     headOnly: c.req.method === 'HEAD',
   });

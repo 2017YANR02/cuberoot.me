@@ -174,7 +174,7 @@ export function PlatformLanding() {
         failed={personal.failed} trialOnly={personal.trialOnly || (Boolean(user) && result.source === 'assessed' && !personal.accessible.length && !personal.failed && !personal.institutional)}
         status={status} onToggle={toggle} onClearPreview={() => void setPreview(null)} />
     </div>
-    {!personal.institutional && <StageCourses courses={courses} href={stage.course.href} enrolled={Boolean(course && !preview)} />}
+    {!personal.institutional && <StageCourses courses={courses} enrolled={Boolean(course && !preview)} />}
     <StageTeachers />
     <HomeExplore now={now} />
   </div>;

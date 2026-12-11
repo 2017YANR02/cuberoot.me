@@ -262,7 +262,7 @@ export async function requireCourseEntitlement(
 export async function findCourseReviewEntitlement(db: PlatformDb, userId: number | null, courseId: string): Promise<string | undefined> {
   const [entitlement] = await platformQuery<{ id: string }>(db, `
     SELECT id::text FROM platform_course_entitlements
-    WHERE user_id = $1 AND course_id = $2::uuid AND status = 'active'
+    WHERE EXISTS (SELECT 1 FROM platform_courses WHERE id=$2::uuid AND is_public) AND user_id = $1 AND course_id = $2::uuid AND status = 'active'
       AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until > NOW())
   `, [userId, courseId]);
   return entitlement?.id;

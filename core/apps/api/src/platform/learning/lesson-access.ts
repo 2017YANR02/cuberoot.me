@@ -12,7 +12,7 @@ export async function requireLessonAccess(
     FROM platform_lessons lesson
     JOIN platform_courses course ON course.id = lesson.course_id
     WHERE lesson.id = $1::uuid AND lesson.status = 'published' AND lesson.current_revision IS NOT NULL
-      AND course.status IN ('published', 'unlisted')
+      AND course.is_public AND course.status IN ('published', 'unlisted')
   `, [lessonId]);
   const lesson = rows[0];
   if (!lesson) notFound('Lesson');

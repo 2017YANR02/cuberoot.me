@@ -57,7 +57,7 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   db=postgres(url!,{max:4,onnotice:()=>{},connection:{search_path:schema}});state.db=db;
   await db.unsafe(`CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=NOW(); RETURN NEW; END $$;
     CREATE TABLE app_users(id BIGSERIAL PRIMARY KEY, display_name TEXT NOT NULL,wca_id VARCHAR(20) UNIQUE);`);
-  for(const file of ['0066_forum.sql','0074_forum_review.sql','0126_teacher_directory.sql','0128_teacher_directory_visibility.sql','0130_teacher_directory_contacts.sql','0141_teacher_directory_images.sql','0167_platform_core.sql','0219_platform_lesson_grants.sql','0259_platform_learning_completion.sql']) {
+  for(const file of ['0066_forum.sql','0074_forum_review.sql','0126_teacher_directory.sql','0128_teacher_directory_visibility.sql','0130_teacher_directory_contacts.sql','0141_teacher_directory_images.sql','0167_platform_core.sql','0219_platform_lesson_grants.sql','0259_platform_learning_completion.sql','0401_platform_course_visibility.sql']) {
     await db.unsafe(readFileSync(new URL(`../migrations/${file}`,import.meta.url),'utf8'));
   }
   await db.begin(async tx=>{

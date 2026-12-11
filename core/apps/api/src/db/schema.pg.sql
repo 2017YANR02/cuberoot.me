@@ -1199,7 +1199,8 @@ CREATE TABLE platform_courses (
   CHECK (status = 'draft' OR current_revision IS NOT NULL),
   CHECK (member_amount_minor IS NULL OR member_amount_minor <= base_amount_minor),
   -- 0361_platform_course_presentation_defaults.sql
-  presentation_defaults JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(presentation_defaults) = 'object')
+  presentation_defaults JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(presentation_defaults) = 'object'),
+  is_public BOOLEAN NOT NULL DEFAULT TRUE
 );
 CREATE INDEX idx_platform_courses_public ON platform_courses(status, published_at DESC, id)
   WHERE status IN ('published', 'unlisted');

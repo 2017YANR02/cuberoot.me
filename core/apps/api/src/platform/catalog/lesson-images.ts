@@ -76,7 +76,7 @@ async function readLessonImage(c: Context, editor: boolean) {
       JOIN platform_lessons l ON l.course_id = c.id
       JOIN platform_lesson_revisions r ON r.lesson_id = l.id AND r.revision = l.current_revision
       WHERE (c.id::text = $1 OR c.slug = $1) AND (l.id::text = $2 OR l.slug = $2)
-        AND c.status IN ('published', 'unlisted') AND l.status = 'published'
+        AND c.is_public AND c.status IN ('published', 'unlisted') AND l.status = 'published'
     `, [key, lessonKey]);
     if (!lesson) notFound('Lesson');
     if (lesson.accessScope !== 'public') await requireCourseEntitlement(db, await requirePlatformActor(c), lesson.courseId, lesson.id);

@@ -1,5 +1,7 @@
 'use client';
 
+import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
+
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
@@ -37,7 +39,7 @@ export function PlatformLessonCoverEditor({
 }: Props) {
   const t = useT();
   const fileInput = useRef<HTMLInputElement>(null);
-  const pickerVideo = useRef<HTMLVideoElement>(null);
+  const [pickerVideo, setPickerVideo] = useState<HTMLVideoElement | null>(null);
   const previewObjectUrl = useRef<string | null>(null);
   const [opened, setOpened] = useState(false);
   const [media, setMedia] = useState<PlatformManagedLessonMedia | null>(null);
@@ -102,7 +104,9 @@ export function PlatformLessonCoverEditor({
         setMessage(t('封面已更新。', 'Cover updated.'));
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t('封面上传失败。', 'Cover upload failed.'));
+      setMessage(error instanceof Error && error.message === 'Restore the archived lesson to draft first'
+        ? t('请先将归档课时恢复为草稿，再更换封面。', 'Restore the archived lesson to draft before changing its cover.')
+        : error instanceof Error ? error.message : t('封面上传失败。', 'Cover upload failed.'));
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = '';
@@ -110,7 +114,7 @@ export function PlatformLessonCoverEditor({
   };
 
   const captureFrame = async () => {
-    const element = currentVideo ? videoElement : pickerVideo.current;
+    const element = currentVideo ? videoElement : pickerVideo;
     if (!element || element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !element.videoWidth || !element.videoHeight) {
       setMessage(t('请先播放或拖动到要使用的画面。', 'Play or seek to the frame you want first.'));
       return;
@@ -143,7 +147,7 @@ export function PlatformLessonCoverEditor({
           {loading ? <p className="platform-domain-note"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : (
             <>
               {!currentVideo && (media?.posterUrl
-                ? <img className="platform-video-cover-editor-preview" src={media.posterUrl} alt={t('当前视频封面', 'Current video cover')} />
+                ? <img className="platform-video-cover-editor-preview" src={platformMediaBrowserUrl(media.posterUrl)} alt={t('当前视频封面', 'Current video cover')} />
                 : <p className="platform-domain-note">{t('当前没有自定义封面。', 'No custom cover yet.')}</p>)}
               <div className="platform-video-cover-editor-actions">
                 <input ref={fileInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
@@ -168,7 +172,7 @@ export function PlatformLessonCoverEditor({
               </div>
               {!currentVideo && framePicker && frameVideoUrl && (
                 <div className="platform-lesson-frame-picker">
-                  <video ref={pickerVideo} src={frameVideoUrl} poster={framePosterUrl} controls playsInline preload="metadata" />
+                  <LessonVideoPlayer src={frameVideoUrl} poster={framePosterUrl} lessonId={lessonId} onVideoElement={setPickerVideo} />
                   <button type="button" className="platform-button platform-button-primary" disabled={uploading} onClick={() => void captureFrame()}>
                     {uploading ? t('正在保存…', 'Saving…') : t('使用当前画面', 'Use current frame')}
                   </button>

@@ -3,9 +3,10 @@ import { platformTrialLessonIds } from '@cuberoot/shared/platform';
 import { ownerKey } from '../../utils/account.js';
 import { requirePlatformActor, requirePlatformAdmin, type PlatformActor } from '../auth.js';
 import { enqueuePlatformEvent, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../db.js';
-import { badRequest, conflict, notFound } from '../errors.js';
+import { badRequest, conflict, notFound, PlatformApiError } from '../errors.js';
+import { checkedPlatformMediaFile } from '../media_access.js';
 import { readJsonObject, enumField, stringField } from '../validation.js';
-import { assertCourseSlugAvailable, authorizeCourseWrite, requiredParam, requirePublishedLessonForPaidCourse, requirePublicCourseInstructors, rethrowCourseSlugConflict } from './course-access.js';
+import { assertCourseSlugAvailable, authorizeCourseWrite, requiredParam, requirePublishedLessonForPaidCourse, rethrowCourseSlugConflict } from './course-access.js';
 import { hashJson } from './course-fields.js';
 import { instructorReviewLink, nextContentRevision } from './content-review.js';
 import { saveCourseTrialLessonSelection } from './course-routes.js';
@@ -69,20 +70,31 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
       `, [review.lessonId, courseId]);
       if (!lessons[0] || lessons[0].status === 'archived' || Number(lessons[0].revision) !== review.baseRevision) conflict('The lesson changed after submission');
       const next = await nextContentRevision(db, courseId, review.lessonId);
-      const copied = await platformQuery(db, `
+      const [copied] = await platformQuery<{ mediaId: string | null }>(db, `
         INSERT INTO platform_lesson_revisions (lesson_id, revision, title_zh, title_en, body_zh, body_en, media_id, cover_media_id,
           duration_seconds, status, content_hash, created_by_user_id, published_by_user_id, published_at)
         SELECT lesson_id,$3,title_zh,title_en,body_zh,body_en,media_id,cover_media_id,duration_seconds,'published',content_hash,created_by_user_id,$4,NOW()
-        FROM platform_lesson_revisions WHERE lesson_id=$1::uuid AND revision=$2 AND status='draft' RETURNING revision
+        FROM platform_lesson_revisions WHERE lesson_id=$1::uuid AND revision=$2 AND status='draft' RETURNING media_id::text AS "mediaId"
       `, [review.lessonId, review.candidateRevision, next, actor.userId]);
-      if (!copied.length) conflict('The submitted lesson revision is unavailable');
+      if (!copied) conflict('The submitted lesson revision is unavailable');
+      if (copied.mediaId) {
+        const [video] = await platformQuery<{ storageKey: string; sizeBytes: number | string }>(db, `
+          SELECT storage_key AS "storageKey", size_bytes AS "sizeBytes" FROM platform_media_assets
+          WHERE id=$1::uuid AND status='ready' AND mime_type LIKE 'video/%' AND access_scope IN ('public', 'entitled')
+          FOR SHARE
+        `, [copied.mediaId]);
+        const available = video && await checkedPlatformMediaFile(video).catch(error => {
+          if (error instanceof PlatformApiError) return null;
+          throw error;
+        });
+        if (!available) conflict('The submitted lesson video is unavailable');
+      }
       await platformQuery(db, `
         UPDATE platform_lessons SET slug=$2,ordinal=$3,access_scope=$4,status='published',current_revision=$5,lesson_type=COALESCE($6,lesson_type) WHERE id=$1::uuid
       `, [review.lessonId, meta.slug, meta.ordinal, meta.accessScopeChanged === false ? lessons[0].accessScope : meta.accessScope, next, meta.lessonType ?? null]);
       await enqueuePlatformEvent(db, 'platform.lesson.updated', 'lesson', review.lessonId,
         `lesson:${review.lessonId}:revision:${next}`, { courseId, lessonId: review.lessonId, revision: next, status: 'published' });
     } else {
-      await requirePublicCourseInstructors(db, courseId, review.submittedBy, review.targetStatus === 'published');
       if (Number(course.revision) !== review.baseRevision) conflict('The course changed after submission');
       await assertCourseSlugAvailable(db, String(meta.slug), courseId, false);
       await requirePublishedLessonForPaidCourse(db, courseId, review.targetStatus, meta.enrollmentMode, meta.baseAmountMinor);

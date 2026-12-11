@@ -54,6 +54,11 @@ node packages/client/scripts/build-tnoodle-i18n.mjs --input <tnoodle-i18n-dir> -
   unchanged. After editing research JSON during an open dev session, run
   `pnpm --filter @cuberoot/client build:cube-history` from `core/`. Startup/build
   also regenerate it; CI compares the entire decoded catalog against the source.
+- Video lessons without a custom cover derive their first frame on the authenticated
+  or public lesson cover route. Revision-bound cover tokens authorize the image separately
+  from playback. The API decodes the local video with its configured FFmpeg and shares
+  the gallery encoder slots and bounded memory cache. No generated frame is committed
+  or written to a lesson revision.
 - Gallery thumbnails are runtime derivatives, not committed assets. Original
   image URLs/data remain unchanged. Fixed `/v1/article/img/:id/thumb/512|1024?v=1` variants reuse
   `DRIVE_FFMPEG_BIN_DIR` with q90 WebP and no upscaling. Only static WebP without

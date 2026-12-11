@@ -16,6 +16,7 @@ import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { instructorApplicationStatus, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
+import BoolToggle from '@/components/BoolToggle';
 import { ContentReviewBadge, reviewPublicationLabel } from './PlatformContentReview';
 import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
 
@@ -309,6 +310,7 @@ export function PlatformEntityList({
                 <div className="platform-instructor-course-card-title">
                   <h2>{title}</h2>
                   {item.status && <span className="platform-status" data-course-status={item.status}>{platformStatusLabel(item.status, t)}</span>}
+                  {item.data?.isPublic === false && <span className="platform-status">{t('不公开', 'Private')}</span>}
                   <ContentReviewBadge entity={item} />
                 </div>
                 <PlatformCourseLabels details={details} />
@@ -318,6 +320,9 @@ export function PlatformEntityList({
               </div>
             </AppLink>
             {item.status !== 'archived' && <div className="platform-instructor-course-card-actions">
+              <BoolToggle label={t('公开课程', 'Public course')} ariaLabel={t(`公开课程：${title}`, `Public course: ${title}`)}
+                value={item.data?.isPublic !== false} disabled={Boolean(actionBusy)}
+                onChange={isPublic => onAction('set-course-visibility', item.id, { isPublic })} />
               <AppLink className="platform-button" href={`${href}/lessons/new`} prefetch={false}>{t('新增课时', 'Add lesson')}<Plus aria-hidden /></AppLink>
             </div>}
           </article>;

@@ -87,6 +87,7 @@ const actionContracts: ActionContract[] = [
   { action: 'archive-instructor', route: 'teacher-apply', input: {}, method: 'POST', path: '/v1/platform/instructor/archive' },
   { action: 'link-instructor-profile', route: 'instructor-profile', input: { payload: { teacherEntryId: 7 } }, method: 'POST', path: '/v1/platform/instructor/profile-link' },
   { action: 'initialize-instructor-profile', route: 'instructor-profile', input: {}, method: 'POST', path: '/v1/platform/instructor/profile' },
+  { action: 'set-course-visibility', route: 'instructor-course', input: { resourceId: 'course id', payload: { isPublic: false } }, method: 'PUT', path: '/v1/platform/instructor/courses/course%20id/visibility', body: { isPublic: false } },
   { action: 'save-instructor-course', route: 'instructor-course', input: { resourceId: 'course id', payload: { titleZh: '课程' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id' },
   { action: 'save-instructor-course', route: 'instructor-courses', input: { payload: { titleZh: '课程' } }, method: 'POST', path: '/v1/platform/instructor/courses' },
   { action: 'save-instructor-course', route: 'instructor-course', input: { resourceId: 'course id', payload: { status: 'unlisted' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id', body: { status: 'pending_review', targetStatus: 'unlisted' } },
@@ -138,6 +139,9 @@ describe('Platform route conservation', () => {
   it('resolves course creation before the instructor course detail route', () => {
     expect(matchPlatformRoute(['instructor', 'courses', 'new'])).toBeNull();
     expect(matchPlatformRoute(['instructor', 'courses', 'course-1'])?.definition.id).toBe('instructor-course');
+    expect(matchPlatformRoute(['instructor', 'courses', 'course-1', 'lessons', 'lesson-2', 'edit'])).toMatchObject({
+      definition: { id: 'instructor-lesson-edit', access: 'instructor' }, params: { id: 'course-1', lessonId: 'lesson-2' },
+    });
     expect(matchPlatformRoute(['instructor', 'courses', 'course-1', 'lessons', 'new'])?.definition).toMatchObject({ id: 'instructor-lesson-new', kind: 'form', access: 'instructor' });
   });
   it('retires the old competition pages without capturing generic event details', () => {

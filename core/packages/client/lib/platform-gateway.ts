@@ -616,6 +616,7 @@ export async function executePlatformAction(
     case 'archive-instructor': return write('/v1/platform/instructor/archive', 'POST', {});
     case 'link-instructor-profile': return write('/v1/platform/instructor/profile-link', 'POST', payload);
     case 'initialize-instructor-profile': return write('/v1/platform/instructor/profile', 'POST', {});
+    case 'set-course-visibility': return write(`/v1/platform/instructor/courses/${requiredId(input)}/visibility`, 'PUT', { isPublic: payload.isPublic });
     case 'save-instructor-course': {
       if (id) return write(`/v1/platform/instructor/courses/${encodeURIComponent(id)}`, 'PATCH', publicationReviewPayload(payload));
       const { requestKey, ...course } = payload;
@@ -726,6 +727,7 @@ export const PLATFORM_ACTION_LABELS: Record<PlatformActionId, { zh: string; en: 
   'archive-instructor': { zh: '注销讲师身份', en: 'Deactivate instructor account' },
   'link-instructor-profile': { zh: '关联讲师资料', en: 'Link teaching profile' },
   'initialize-instructor-profile': { zh: '创建个人主页', en: 'Create personal profile' },
+  'set-course-visibility': { zh: '设置课程可见性', en: 'Set course visibility' },
   'save-instructor-course': { zh: '保存讲师课程', en: 'Save instructor course' },
   'approve-course-reviews': { zh: '通过本课程全部待审内容', en: 'Approve all pending content' },
   'hide-course-review': { zh: '隐藏评价', en: 'Hide review' },

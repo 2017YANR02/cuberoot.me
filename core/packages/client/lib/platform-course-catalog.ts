@@ -66,6 +66,7 @@ export function courseCatalogDetails(course: PlatformEntity) {
     puzzles,
     topics,
     coverUrl: coverUrl ?? mobileCoverUrl,
+    fallbackCoverUrl: courseCoverUrl(data.fallbackCoverUrl),
     instructors,
     instructorsEn,
     lessonCount: data.lessonCount != null && Number.isInteger(lessonCount) && lessonCount >= 0 ? lessonCount : undefined,

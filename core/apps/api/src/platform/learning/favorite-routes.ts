@@ -46,7 +46,7 @@ export function registerFavoriteRoutes(platformLearningRoutes: Hono): void {
       LEFT JOIN platform_products product ON product.id = f.product_id
       LEFT JOIN platform_events event ON event.id = f.event_id
       LEFT JOIN platform_news_articles news ON news.id=f.news_article_id
-      WHERE f.user_id = $1
+      WHERE f.user_id = $1 AND (f.course_id IS NULL OR course.is_public)
       ORDER BY f.created_at DESC
     `, [actor.userId]);
     privateNoStore(c);

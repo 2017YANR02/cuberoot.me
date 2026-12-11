@@ -36,14 +36,14 @@ export function useStageCourses(category: string, query: string, exclude: Readon
   return enabled && result?.category === category && result.query === query && result.exclude === exclude ? result.courses : undefined;
 }
 
-export function StageCourses({ courses, enrolled, href }: { courses?: PlatformEntity[]; enrolled: boolean; href: string }) {
+export function StageCourses({ courses, enrolled }: { courses?: PlatformEntity[]; enrolled: boolean }) {
   const t = useT();
   const lang = useLang();
   if (courses?.length === 0) return null;
   const limit = enrolled ? 1 : 4;
   return <section className="study-courses" aria-labelledby="study-courses-title" aria-busy={!courses || undefined}>
     <div className="study-heading"><h2 id="study-courses-title">{enrolled ? t('下一门推荐课', 'Next course') : t('本阶段课程', 'Courses for this stage')}</h2>
-      <AppLink className="platform-home-secondary" href={href}>{t('全部课程', 'All courses')}<ArrowRight aria-hidden /></AppLink></div>
+      <AppLink className="platform-home-secondary" href="/platform/courses">{t('全部课程', 'All courses')}<ArrowRight aria-hidden /></AppLink></div>
     {courses ? <PlatformCourseCards showTrial courses={courses.slice(0, limit).map(item => {
       const course = localizePlatformEntity(item, lang);
       return { course, details: courseCatalogDetails(course) };

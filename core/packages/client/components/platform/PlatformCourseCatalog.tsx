@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { BookOpen, Check, GraduationCap } from '@app-foundation/icons/lucide';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
 import { EventIcon, eventIconClass } from '@/components/EventIcon/EventIcon';
@@ -101,11 +101,17 @@ export function PlatformCourseToolbar({ query, puzzle, topic, sort, puzzles, top
 
 type CourseDetails = ReturnType<typeof courseCatalogDetails>;
 
-export function PlatformCourseCover({ coverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes, artwork }: Pick<CourseDetails, 'coverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string; artwork?: ReactNode }) {
+export function PlatformCourseCover({ coverUrl, fallbackCoverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes, artwork }: Pick<Partial<CourseDetails>, 'coverUrl' | 'fallbackCoverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string; artwork?: ReactNode }) {
+  const [failedCover, setFailedCover] = useState<string>();
+  const src = coverUrl && coverUrl !== failedCover ? coverUrl : fallbackCoverUrl;
   return <div className="platform-course-card-cover" aria-hidden={lessonCountLabel || children ? undefined : true}>
     {artwork ?? <BookOpen size={32} aria-hidden="true" />}
-    {coverUrl && <Image src={coverUrl} alt="" fill sizes={sizes ?? (catalog ? catalogCoverSizes : courseCoverSizes)} loading={eager ? 'eager' : 'lazy'}
-      unoptimized={!coverUrl.startsWith('/')} onError={event => { event.currentTarget.hidden = true; }} />}
+    {src && <Image key={src} src={src} alt="" fill sizes={sizes ?? (catalog ? catalogCoverSizes : courseCoverSizes)} loading={eager ? 'eager' : 'lazy'}
+      unoptimized={!src.startsWith('/') || src.startsWith('/v1/')}
+      onError={event => {
+        if (src === coverUrl && fallbackCoverUrl && fallbackCoverUrl !== src) setFailedCover(src);
+        else event.currentTarget.hidden = true;
+      }} />}
     {lessonCountLabel && <span className="platform-course-cover-count">{lessonCountLabel}</span>}
     {children}
   </div>;

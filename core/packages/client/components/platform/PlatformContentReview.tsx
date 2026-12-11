@@ -1,5 +1,7 @@
 'use client';
 
+import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
+
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import MoreToggle from '@/components/MoreToggle';
@@ -44,8 +46,8 @@ function LessonPreview({ courseId, lessonId, admin, showVideo, videoFirst, chang
     ? platformMediaBrowserUrl(media.posterUrl) : undefined;
   const video = showVideo && (error || (media && !media.accessUrl) ? <p role="alert">{t('无法加载视频预览。', 'Could not load the video preview.')}</p>
     : !media ? <p>{t('正在加载课时预览…', 'Loading lesson preview…')}</p>
-      : media.accessUrl && <video className="platform-content-review-video" controls preload="metadata"
-        src={platformMediaBrowserUrl(media.accessUrl)} poster={poster} />);
+      : media.accessUrl && <div className="platform-content-review-video"><LessonVideoPlayer lessonId={lessonId}
+        src={platformMediaBrowserUrl(media.accessUrl)} poster={poster} mimeType={media.mimeType ?? undefined} /></div>);
   return <>
     {videoFirst && video}
     {changedCoverId && <div className="platform-content-review-field">

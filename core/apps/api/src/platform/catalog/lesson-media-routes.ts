@@ -8,7 +8,7 @@ import {
 } from '../../utils/music_upload.js';
 import { requirePlatformAdmin, requirePlatformActor } from '../auth.js';
 import { platformDb, platformQuery, withIdempotency, sendMutation } from '../db.js';
-import { notFound, badRequest } from '../errors.js';
+import { notFound, badRequest, conflict } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { createPlatformMediaToken, platformMediaPath } from '../media_access.js';
 import { authorizeCourseWrite, authorizePublishedCourseCover, courseKey, requiredParam, requireUnarchivedCourse } from './course-access.js';
@@ -54,13 +54,16 @@ async function managedLessonMedia(c: Context, admin: boolean): Promise<Response>
         WHEN review.status IN ('draft','pending','rejected','withdrawn') THEN review.candidate_revision
         ELSE lesson.current_revision END
     LEFT JOIN platform_media_assets media ON media.id = revision.media_id AND media.status = 'ready'
+      AND media.access_scope IN ('public', 'entitled')
     LEFT JOIN platform_media_assets cover ON cover.id = revision.cover_media_id AND cover.status = 'ready'
+      AND cover.access_scope IN ('public', 'entitled')
     WHERE lesson.course_id = $1::uuid AND (lesson.id::text = $2 OR lesson.slug = $2)
   `, [id, lessonKey, admin]);
   const row = rows[0];
   if (!row) notFound('Lesson');
   const media = row.mediaId ? managedLessonAssetUrl(c, row.lessonId, row.revision, { id: row.mediaId }, 'media') : null;
-  const cover = row.coverMediaId ? managedLessonAssetUrl(c, row.lessonId, row.revision, { id: row.coverMediaId }, 'cover') : null;
+  const posterId = row.coverMediaId ?? (row.mediaMimeType?.startsWith('video/') ? row.mediaId : null);
+  const cover = posterId ? managedLessonAssetUrl(c, row.lessonId, row.revision, { id: posterId }, 'cover') : null;
   privateNoStore(c);
   return c.json({
     mediaId: row.mediaId,
@@ -70,7 +73,7 @@ async function managedLessonMedia(c: Context, admin: boolean): Promise<Response>
     expiresAt: media?.expiresAt ?? null,
     posterUrl: cover?.url ?? null,
     posterMediaId: row.coverMediaId,
-    posterMimeType: row.coverMimeType,
+    posterMimeType: row.coverMimeType ?? (posterId ? 'image/webp' : null),
     posterSizeBytes: row.coverSizeBytes == null ? null : Number(row.coverSizeBytes),
   });
 }
@@ -146,6 +149,7 @@ async function uploadLessonCover(c: Context, scope: 'admin' | 'instructor' | 'cl
         `, [id, lessonKey, classroom, instructor, sha256]);
         const old = rows[0];
         if (!old) notFound('Lesson');
+        if (instructor && old.status === 'archived') conflict('Restore the archived lesson to draft first');
         await assertNoPendingContentReview(db, id, old.id);
         const liveMetadata = { slug: old.slug, ordinal: old.ordinal, accessScope: old.accessScope, lessonType: old.lessonType, accessScopeChanged: false };
         const metadata = old.reviewMetadata ?? liveMetadata;

@@ -21,7 +21,7 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
              COALESCE(NULLIF(cr.title_zh, ''), cr.title_en) AS title,
              cr.title_zh AS "titleZh", cr.title_en AS "titleEn"
       FROM platform_course_entitlements e
-      JOIN platform_courses course ON course.id = e.course_id
+      JOIN platform_courses course ON course.id = e.course_id AND course.is_public
       LEFT JOIN platform_course_revisions cr
         ON cr.course_id = course.id AND cr.revision = course.current_revision
       WHERE e.user_id = $1
@@ -46,7 +46,7 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
                ORDER BY (p.status='in_progress') DESC NULLS LAST, p.updated_at DESC NULLS LAST, l.ordinal LIMIT 1) AS "continueLessonId",
              COALESCE(ROUND(AVG(COALESCE(progress.progress_bps, 0)))::integer, 0) AS "progressBps"
       FROM platform_course_entitlements e
-      JOIN platform_courses course ON course.id = e.course_id
+      JOIN platform_courses course ON course.id = e.course_id AND course.is_public
       LEFT JOIN platform_course_revisions cr
         ON cr.course_id = course.id AND cr.revision = course.current_revision
       LEFT JOIN platform_lessons lesson ON lesson.course_id = course.id AND lesson.status = 'published'
@@ -76,7 +76,7 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
     const result = await withIdempotency(c, actor, `learning.enrollment:${courseId}`, body, async (db) => {
       const courses = await platformQuery<{ enrollment_mode: string }>(db, `
         SELECT enrollment_mode FROM platform_courses
-        WHERE id = $1::uuid AND status IN ('published', 'unlisted') FOR SHARE
+        WHERE id = $1::uuid AND is_public AND status IN ('published', 'unlisted') FOR SHARE
       `, [courseId]);
       const course = courses[0];
       if (!course) notFound('Course');

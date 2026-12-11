@@ -84,39 +84,10 @@ export async function isCoursePublisher(db: PlatformDb, courseId: string, userId
 export async function authorizePublishedCourseCover(db: PlatformDb, actor: PlatformActor, key: string, lock = false): Promise<string> {
   const [course] = await platformQuery<{ id: string }>(db, `
     SELECT id::text AS id FROM platform_courses
-    WHERE (id::text = $1 OR slug = $1) AND status IN ('published', 'unlisted')
+    WHERE (id::text = $1 OR slug = $1) AND is_public AND status IN ('published', 'unlisted')
     ${lock ? 'FOR UPDATE' : ''}
   `, [key]);
   if (!course) notFound('Course');
   if (!await isCoursePublisher(db, course.id, actor.userId, lock)) forbidden('Course publisher access required');
   return course.id;
-}
-
-export async function hasPublicCourseInstructors(db: PlatformDb, courseId: string, submittedBy: number | string | null, listed: boolean): Promise<boolean> {
-  const instructors = await platformQuery<{ userId: number | string | null; teacherEntryId: number | string | null }>(db, `
-    SELECT i.user_id AS "userId", i.teacher_entry_id AS "teacherEntryId"
-    FROM platform_course_owners o JOIN platform_instructors i ON i.id = o.instructor_id
-    WHERE o.course_id=$1::uuid AND o.status='active' AND i.status='active'
-      AND (i.user_id=$2::bigint OR ($3::boolean AND o.role IN ('owner', 'co_instructor')))
-  `, [courseId, submittedBy, listed]);
-  const profileIds = [...new Set(instructors.flatMap(instructor => instructor.userId != null && instructor.teacherEntryId != null
-    ? [String(instructor.teacherEntryId)] : []))];
-  const submitterMissing = submittedBy != null && !instructors.some(instructor => String(instructor.userId) === String(submittedBy));
-  if (submitterMissing || instructors.some(instructor => instructor.userId == null || instructor.teacherEntryId == null)) {
-    return false;
-  }
-  if (!profileIds.length) return true;
-  // Hold the directory rows through publication to serialize against hiding a profile.
-  const profiles = await platformQuery(db, `
-    SELECT id FROM teacher_directory_entries
-    WHERE id=ANY($1::bigint[]) AND kind='teacher' AND is_visible=TRUE
-    ORDER BY id FOR SHARE
-  `, [profileIds]);
-  return profiles.length === profileIds.length;
-}
-
-export async function requirePublicCourseInstructors(db: PlatformDb, courseId: string, submittedBy: number | string | null, listed: boolean): Promise<void> {
-  if (!await hasPublicCourseInstructors(db, courseId, submittedBy, listed)) {
-    conflict('Public instructor profile required for course publication');
-  }
 }
