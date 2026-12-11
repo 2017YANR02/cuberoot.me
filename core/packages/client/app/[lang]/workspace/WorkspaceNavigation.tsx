@@ -10,7 +10,7 @@ import AppLink from '@/components/AppLink';
 import WorkspaceNavigationShell from '@/components/WorkspaceNavigationShell';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
-import { useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
+import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 import { ADMIN_SECTION_LABELS } from '../admin/sections';
 import { useWorkspaceRoleLabel, WorkspaceRoleContext, type WorkspaceRole } from './WorkspaceIdentity';
@@ -28,16 +28,20 @@ function Navigation({ children }: { children: ReactNode }) {
   const [devApp] = useQueryState('devApp', parseAsString);
   const [view] = useQueryState('view', parseAsString);
   const framed = useDevDashboardFrame();
-  const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team');
+  const employeeDesktop = useEmployeeWorkspaceDesktop();
+  const hubChild = pathname === '/admin/team-room' || pathname === '/admin/share-pages' || pathname === '/admin/team' && section === 'tasks';
+  const inAdmin = !hubChild && (pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team'));
   const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
   const roleLabel = useWorkspaceRoleLabel(inAdmin ? accountRole : workspaceRole ?? accountRole);
   if (pathname === '/admin/team' && section === 'communication' && devApp === '1') {
     return <div className="staff-workspace workspace-communication-native">{children}</div>;
   }
   if (framed || !user || isContractReaderPath(pathname)) return <>{children}</>;
+  if (employeeDesktop) return <div className="staff-workspace workspace-desktop-content"><div className="staff-main">{children}</div></div>;
 
-  const teamSection = section === 'offboarding' ? 'onboarding' : section ?? 'mine';
+  const teamSection = hubChild ? 'hub' : section === 'offboarding' ? 'onboarding' : section ?? 'mine';
   const teamItems = [
+    { id: 'hub', label: t('员工工作台', 'Employee workspace'), Icon: LayoutDashboard },
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
     { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
     { id: 'checklists', label: t('清单', 'Checklists'), Icon: ClipboardList },

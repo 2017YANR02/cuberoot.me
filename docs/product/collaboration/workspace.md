@@ -1,5 +1,7 @@
 # CubeRoot 工作台
 
+双公司网页与桌面端的当前交付状态见[员工工作台跟踪](employee-workspace-tracker.md)。
+
 团队协作入口 `/admin/team`，中文 `/zh/admin/team`；与 `/admin` 网站管理共用导航。旧 `/workspace` 页面不提供兼容跳转。直接由 CubeRoot 承载，原跳转到 Mira 的规则已移除。
 
 - 登录：既有 CubeRoot 账号与会话。管理员自动获得员工身份，直接记录本人工作并保留管理能力；其他员工由超级管理员按 CubeRoot ID 开通。普通管理员只可查看本人草稿及历史修订；超级管理员可管理所有成员的记录。

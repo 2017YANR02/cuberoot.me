@@ -15,6 +15,12 @@
   outline: none;
 }
 
+.workspace-desktop-content > .staff-main { box-sizing: border-box; margin: 0 auto; padding: clamp(16px, 3vw, 36px); }
+.workspace-desktop-content > .staff-main:has(.workspace-gantt) { max-width: none; }
+.workspace-desktop-content > .staff-main > .team-room { padding: 0; }
+.workspace-desktop-account { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.workspace-desktop-account > a { display: inline-flex; align-items: center; min-height: 44px; }
+
 .workspace-toolbar { flex-wrap: wrap; align-items: end; gap: 12px; margin: 0 0 32px; }
 .staff-handbook-main > .workspace-toolbar > a { align-self: center; }
 .workspace-toolbar .staff-field { width: auto; flex: 0 1 auto; }

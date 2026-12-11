@@ -7,7 +7,11 @@ import { BadgeCheck, BellRing, BookOpen, Clapperboard, Compass, Gift, Graduation
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { getRolePreview, loginHref, useIsAdmin, useAuthUser } from '@/lib/auth-store';
-import { getWebAccessTokenBeforeAbort } from '@/lib/session-fetch';
+import { useLang } from '@/i18n/tr';
+import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
+import { authHeaders } from '@/lib/admin-api';
+import { apiUrl } from '@/lib/api-base';
+import { sessionFetch, getWebAccessTokenBeforeAbort } from '@/lib/session-fetch';
 import { getWebSessionMarker } from '@/lib/web-session';
 import BootDiagnostics from './BootDiagnostics';
 import { reportDevDashboardHeight, useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
@@ -127,6 +131,8 @@ export default function AdminPage() {
   const router = useRouter();
   const user = useAuthUser();
   const isAdmin = useIsAdmin();
+  const lang = useLang();
+  const explicitEnglish = useExplicitEnglishPath();
   const framed = useDevDashboardFrame();
   const [mounted, setMounted] = useState(false);
   const [workbenchDays] = useQueryState('workbenchHours', parseAsInteger);
@@ -139,6 +145,22 @@ export default function AdminPage() {
   useEffect(() => {
     if (mounted && !user && !framed && !workbenchMode) router.replace(loginHref());
   }, [mounted, user, router, framed, workbenchMode]);
+
+  useEffect(() => {
+    if (!mounted || !user || isAdmin || framed || workbenchMode || section !== 'overview') return;
+    const controller = new AbortController();
+    void sessionFetch(apiUrl('/v1/workspace/member-request'), {
+      headers: authHeaders(false), cache: 'no-store', signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) return;
+      const membership = await response.json();
+      if (membership.status === 'enabled' && !controller.signal.aborted) {
+        const prefix = lang === 'zh' ? '/zh' : explicitEnglish ? '/en' : '';
+        router.replace(prefix + '/admin/team?section=hub');
+      }
+    }).catch(() => { /* The employee workspace link remains available for retry. */ });
+    return () => controller.abort();
+  }, [mounted, user, isAdmin, framed, workbenchMode, section, lang, explicitEnglish, router]);
 
   useEffect(() => {
     if (!framed || !mounted) return;
@@ -163,6 +185,7 @@ export default function AdminPage() {
       <main className="admin-hub">
         <h1>{t('管理后台', 'Administration')}</h1>
         <p className="admin-hub__status">{t('只有管理员可以进入此页面。', 'Only administrators can access this page.')}</p>
+        <AppLink className="admin-hub__account-link" href="/admin/team?section=hub" prefetch={false}>{t('进入员工工作台', 'Open employee workspace')}</AppLink>
         <AppLink className="admin-hub__account-link" href="/account" prefetch={false}>{t('前往账号页', 'Go to account')}</AppLink>
       </main>
     );
@@ -177,7 +200,10 @@ export default function AdminPage() {
       <header className="admin-hub__heading">
         <h1>{section === 'system' ? t(...SYSTEM_VIEW_LABELS[view]) : t(...ADMIN_SECTION_LABELS[section])}</h1>
       </header>
-      {section === 'overview' && <Dashboard />}
+      {section === 'overview' && <>
+        {!framed && <AppLink className="admin-hub__account-link" href="/admin/team?section=hub" prefetch={false}>{t('员工工作台', 'Employee workspace')}</AppLink>}
+        <Dashboard />
+      </>}
       {section !== 'overview' && (section !== 'system' || view === 'tools' || view === 'workspace') && <nav className="admin-hub__nav" aria-label={t('管理工具', 'Administration tools')}>
         {DESTINATIONS.filter(({ href }) => DESTINATION_SECTIONS[href] === section && (section !== 'system' || SYSTEM_DESTINATION_VIEWS[href] === view)).map(({ href, Icon, title }) => (
           <AppLink key={href} href={href} prefetch={false} className="admin-hub__link">

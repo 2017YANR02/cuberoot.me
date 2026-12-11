@@ -115,6 +115,8 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'pets/gallery': { title: { zh: '宠物图鉴', en: 'Companion gallery' }, description: { zh: '探索 CubeRoot 小伙伴的动作与表情，播放喜欢的片段，分享给朋友。', en: 'Explore CubeRoot companion animations and expressions. Play your favorite moments and share them with friends.' } },
   'account': { title: { zh: '账号', en: 'Account' } },
   'team': { title: { zh: '团队手册', en: 'Team Handbook' }, description: { zh: '入职、离职与 AI 协作 SOP。', en: 'Onboarding, offboarding and AI collaboration SOP.' } },
+  'admin/team-room': { title: { zh: '项目协作', en: 'Team collaboration' } },
+  'admin/share-pages': { title: { zh: 'HTML 分享页', en: 'HTML pages' } },
   'workspace': { title: { zh: 'Workspace', en: 'Workspace' }, description: { zh: 'CubeRoot 员工工作台。', en: 'CubeRoot employee workspace.' } },
   'admin/team/contract': { title: { zh: '合同详情', en: 'Contract details' } },
   'dev/team': { title: { zh: '团队手册', en: 'Team Handbook' }, description: { zh: '入职、离职与 AI 协作 SOP。', en: 'Onboarding, offboarding and AI collaboration SOP.' } },

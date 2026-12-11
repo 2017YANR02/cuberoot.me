@@ -1,9 +1,11 @@
 'use client';
 
+import { parseAsString, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { ErrorNotice, Field, Form, useResource, useWorkspace, value } from '@app-foundation/workspace-ui';
 import { PROJECT_MAX_CENTS, type ProjectAssignee, type ProjectTask, type ProjectTaskList } from '@cuberoot/shared/workspace-planning';
 import { DateInput } from '@/components/DateInput';
+import PageBackLink from '@/components/PageBackLink';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
@@ -15,9 +17,10 @@ export default function ProjectTasks({ onAccepted }: { onAccepted?: () => void }
   const t = useT();
   const lang = useLang();
   const { api, formatName = name => name } = useWorkspace();
+  const [selected, setSelected] = useQueryState('id', parseAsString);
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<EditTarget | null>(null);
-  const { data, loading, reload, error } = useResource<ProjectTaskList>(`project-tasks?page=${page}`);
+  const { data, loading, reload, error } = useResource<ProjectTaskList>(`project-tasks?page=${selected ? 1 : page}${selected ? '&id=' + encodeURIComponent(selected) : ''}`);
   const labels = {
     proposed: t('待员工确认', 'Awaiting employee confirmation'),
     in_progress: t('进行中', 'In progress'),
@@ -26,7 +29,9 @@ export default function ProjectTasks({ onAccepted }: { onAccepted?: () => void }
   };
   return <section className="staff-panel">
     <header className="staff-actions workspace-mine-heading">
-      <h2>{t('项目任务', 'Project tasks')}</h2>
+      <PageBackLink contextOnly />
+      <h1>{t('项目任务', 'Project tasks')}</h1>
+      {selected && <Button variant="secondary" onClick={() => {setPage(1); void setSelected(null);}}>{t('全部任务', 'All tasks')}</Button>}
       {data?.canManage && !error && <Button action="add" iconOnly={false} onClick={() => setEditing({ id: crypto.randomUUID() })}>
         {t('新建项目任务', 'New project task')}
       </Button>}
@@ -42,7 +47,7 @@ export default function ProjectTasks({ onAccepted }: { onAccepted?: () => void }
         const canSubmit = own && task.status === 'in_progress';
         const canAgree = own && task.status === 'proposed';
         return <article key={task.id} className="staff-panel">
-          <h3>{task.title}</h3>
+          <h2>{task.title}</h2>
           <p className="staff-muted">{data.canManage && <>{formatName(task.assignee)} · </>}{labels[task.status]}</p>
           <div className="staff-actions">
             <span>{t('预计交付日期', 'Expected delivery')} {task.dueDate}</span>
@@ -73,7 +78,7 @@ export default function ProjectTasks({ onAccepted }: { onAccepted?: () => void }
         </article>;
       })}
     </div>}
-    {!error && data && (page > 1 || data.hasMore) && <div className="staff-pagination">
+    {!selected && !error && data && (page > 1 || data.hasMore) && <div className="staff-pagination">
       <Button action="previous" variant="secondary" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>{t('上一页', 'Previous')}</Button>
       <span>{page}</span>
       <Button action="next" variant="secondary" disabled={!data.hasMore || loading} onClick={() => setPage(page + 1)}>{t('下一页', 'Next')}</Button>

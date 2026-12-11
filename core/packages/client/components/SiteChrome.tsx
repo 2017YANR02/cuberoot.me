@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { isConfirmedMiniProgramWebView, miniProgramTab } from '@/lib/miniprogram-bridge';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-import { useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
+import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 
 const subscribe = () => () => {};
@@ -16,13 +16,14 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
   const videoFrame = useSyncExternalStore(subscribe,
     () => window.parent !== window && window.name === 'cuberoot-timer-video-review', () => false);
   const devDashboard = useDevDashboardFrame();
+  const employeeDesktop = useEmployeeWorkspaceDesktop();
   const devCommunication = useSyncExternalStore(subscribe, () => {
     if (window.name === 'cuberoot-dev-window') return true;
     if (!/^\/(?:en\/|zh\/)?admin\/team\/?$/.test(window.location.pathname)) return false;
     const query = new URLSearchParams(window.location.search);
     return query.get('section') === 'communication' && query.get('devApp') === '1';
   }, () => false);
-  return devDashboard || devCommunication || videoFrame || isContractReaderPath(pathname) || /^\/(?:en\/|zh\/)?sim\/embed\/?$/.test(pathname ?? '') ? null : children;
+  return employeeDesktop || devDashboard || devCommunication || videoFrame || isContractReaderPath(pathname) || /^\/(?:en\/|zh\/)?sim\/embed\/?$/.test(pathname ?? '') ? null : children;
 }
 
 const MiniProgramSearch = dynamic(() => import('./MiniProgramSearch'));

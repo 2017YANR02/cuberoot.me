@@ -19,3 +19,9 @@ export function reportDevDashboardHeight(height: number) {
 export function useDevDashboardFrame() {
   return useSyncExternalStore(subscribe, isDevDashboardFrame, () => false);
 }
+
+// Set only on the employee panel's WKWebView. Its native toolbar persists across routes.
+export function useEmployeeWorkspaceDesktop() {
+  return useSyncExternalStore(subscribe,
+    () => navigator.userAgent.split(/\s+/).includes('EmployeeWorkspaceDesktop/1'), () => false);
+}

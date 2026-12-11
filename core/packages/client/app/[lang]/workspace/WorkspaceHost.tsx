@@ -14,8 +14,8 @@ import { sessionFetch } from '@/lib/session-fetch';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 
 // Product adapter: only CubeRoot auth headers and CubeRoot API are used here.
-async function api<T>(action: string, body?: unknown): Promise<T> {
-  const response = await sessionFetch(apiUrl(`/v1/workspace/${action}`), { method: body === undefined ? 'GET' : 'POST', headers: authHeaders(body !== undefined), cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000), ...(body === undefined ? {} : {body:JSON.stringify(body)}) });
+export async function workspaceApi<T>(action: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await sessionFetch(apiUrl(`/v1/workspace/${action}`), { method: body === undefined ? 'GET' : 'POST', headers: authHeaders(body !== undefined), cache: 'no-store', redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000), ...(body === undefined ? {} : {body:JSON.stringify(body)}) });
   const data = await response.json().catch(() => ({error:'工作台服务暂不可用 / Workspace unavailable'}));
   if(!response.ok)throw new RequestError(typeof data.error === 'string' ? data.error : 'Workspace unavailable',response.status);
   return data as T;
@@ -34,7 +34,7 @@ export default function WorkspaceHost({ children }: { children: ReactNode }) {
   const router = useEntryRouter();
   const translate = useT();
   const host = useMemo<Host>(() => ({
-    api,
+    api: workspaceApi,
     Link,
     Button,
     Dialog: WorkspaceDialog,
