@@ -1315,7 +1315,7 @@ interface HandState {
   recoverT: number; // 0..1,1=已回位
   /** flick 残留(手指偏移随时间衰减)。 */
   strokeLayers: readonly number[];
-  upperIndexRoll: boolean;
+  upperIndexRoll: false | 'direct' | 'carried';
   strokeDirection: number; // Retained through preparation and withdrawal, when the layer angle can be zero.
   flickFinger: FingerName | null;
   /** 连拨次指(180° 接力,FINGERTRICKS §4.1);decay 期间保留(两指一起恢复)。 */
@@ -2413,7 +2413,7 @@ export default class HandsRig extends THREE.Group {
   }
 
   private setRightUpperReach(h: HandState) {
-    h.upperIndexRoll = this.cube?.order === 3;
+    h.upperIndexRoll = this.cube?.order === 3 ? 'carried' : false;
     h.flickFinger = 'index'; h.flickFinger2 = null;
     h.flickStyle = 'topPush'; h.flickAxis = 'y';
     h.flickLayer = 'high';
@@ -5220,7 +5220,9 @@ export default class HandsRig extends THREE.Group {
     const h = this.hands![g.hand];
     h.strokeLayers = layers;
     h.strokeDirection = dir;
-    h.upperIndexRoll = single && isUpperIndexRoll(this.cube!.order, axis, layers, g, false);
+    h.upperIndexRoll = single && isUpperIndexRoll(this.cube!.order, axis, layers, g, false)
+        ? h.reachT > 0 && h.upperIndexRoll === 'carried' ? 'carried' : 'direct'
+        : false;
     h.flickFinger = g.finger;
     h.flickFinger2 = g.finger2 ?? null;
     h.flickAxis = axis;
@@ -5300,7 +5302,9 @@ export default class HandsRig extends THREE.Group {
         && (plainQuarter(next, 'x', [0], next.dir) || plainQuarter(next, 'x', [2], next.dir)) ? next : undefined;
       h.strokeLayers = this.active?.layers ?? [];
       h.strokeDirection = this.active?.dir ?? 0;
-      h.upperIndexRoll = isUpperIndexRoll(this.cube?.order, axis, h.strokeLayers, g, this.active?.halfTurn);
+      h.upperIndexRoll = isUpperIndexRoll(this.cube?.order, axis, h.strokeLayers, g, this.active?.halfTurn)
+        ? h.reachT > 0 && h.upperIndexRoll === 'carried' ? 'carried' : 'direct'
+        : false;
       h.flickFinger = g.finger;
       h.flickFinger2 = g.finger2 ?? null;
       h.flickAxis = axis;
@@ -7792,7 +7796,7 @@ export default class HandsRig extends THREE.Group {
         }
       }
       // MANO and the knuckle skin must see the same local rotations as the rendered index.
-      if (upperIndexLoad > 0) alignUpperIndexRoll(h.model.fingers.index, upperIndexDegrees, upperIndexLoad);
+      if (upperIndexLoad > 0) alignUpperIndexRoll(h.model.fingers.index, upperIndexDegrees, upperIndexLoad, h.upperIndexRoll === 'carried');
       if (sharedCornerRelay && rawAbs > 0) {
         limitFingerHinges(h.model.fingers.pinky, false, true);
         limitFingerHinges(h.model.fingers.ring, false, true);

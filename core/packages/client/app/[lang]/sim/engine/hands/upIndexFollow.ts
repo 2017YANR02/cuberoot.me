@@ -87,7 +87,7 @@ function applySwing(joint: Object3D, x: number, y: number, z: number, weight: nu
   if (radians > 0) joint.rotateOnAxis(swingAxis.multiplyScalar(1 / radians), radians * weight);
 }
 
-export function alignUpperIndexRoll(finger: FingerJoints, degrees: number, weight: number): void {
+export function alignUpperIndexRoll(finger: FingerJoints, degrees: number, weight: number, carried: boolean): void {
   if (!finger.meta || weight <= 0) return;
   const [mx, my, mz, rx, ry, rz, px, py, pz, dx, dy, dz] = roll.evaluate(degrees);
   applySwing(finger.meta, mx, my, mz, weight);
@@ -96,12 +96,19 @@ export function alignUpperIndexRoll(finger: FingerJoints, degrees: number, weigh
   applySwing(finger.tip, dx, dy, dz, weight);
   const seat = weight * (1 - MathUtils.smootherstep(degrees, 0, 22));
   if (seat > 0) {
-    // Seat the pad off-center on U8 with a shorter reach. Both
-    // interphalangeal joints flex around their own hinge axes.
-    applySwing(finger.meta, 0.0320274, 0.0227159, -0.0084122, seat);
-    applySwing(finger.root, 0.0397462, 0.0105770, -0.0401166, seat);
-    finger.mid.rotateY(-0.1466455 * seat);
-    finger.tip.rotateY(0.1016615 * seat);
+    // R carries U8 to B0. Preserve the pad patch already holding that sticker
+    // until the nail takes over. An unprepared U starts with the home bearing.
+    if (carried) {
+      applySwing(finger.meta, 0.0533988, -0.0075393, -0.0125287, seat);
+      applySwing(finger.root, 0.1502948, 0.0366556, 0.0953008, seat);
+      finger.mid.rotateY(-0.10928 * seat);
+      finger.tip.rotateY(-0.06941 * seat);
+    } else {
+      applySwing(finger.meta, 0.0320274, 0.0227159, -0.0084122, seat);
+      applySwing(finger.root, 0.0397462, 0.0105770, -0.0401166, seat);
+      finger.mid.rotateY(-0.1466455 * seat);
+      finger.tip.rotateY(0.1016615 * seat);
+    }
   }
   // Turn the nail toward the moving sticker, then let its distal edge follow
   // the home stroke as the layer passes the supporting thumb.
