@@ -4,6 +4,7 @@ import { useCopy } from '@/hooks/useCopy';
 import { SimFormulaMatch, useSimFormulaMatch } from './SimFormulaMatch';
 import { simHandProfile } from './formulaLibrary';
 import { parseNxnItems, type NxnPlayItem } from './nxnPlayItems';
+import { readFtoPlayback, saveFtoPlayback } from './ftoPlaybackResume';
 import { cornerPinchMoves } from './engine/hands/cornerPinch';
 import { trackFeatureUse } from '@/lib/analytics-signal';
 
@@ -995,7 +996,9 @@ export default function PlayerControls({
         : (value: string) => value;
     return convertSquareText(text, convert);
   }, [isSquarePuzzle, isSq1, squareFamilySpec, squareFormat]);
-  const [algDraft, setAlgDraft] = useState(() => formatIncomingSquareText(alg));
+  const resumeFto = isFtoEngine && !idPrefix && active;
+  const [initialPlayback] = useState(() => resumeFto ? readFtoPlayback(setup ?? '', alg, playbackMode) : null);
+  const [algDraft, setAlgDraft] = useState(() => initialPlayback?.alg ?? formatIncomingSquareText(alg));
   const incomingHtml = useMemo(() => {
     if (!algHtml || !algHtmlMatchesText(alg, algHtml)) return escapeAlgText(alg);
     const html = puzzleKind === 3 ? correctOllFrontFlickHtml(alg, algHtml) : algHtml;
@@ -1022,8 +1025,8 @@ export default function PlayerControls({
     return next;
   }, []);
   const algStm = useMemo(() => (is3x3 ? stm(algDraft) : 0), [algDraft, is3x3]);
-  const [setupDraft, setSetupDraft] = useState(() => formatIncomingSquareText(setup ?? ''));
-  const [step, setStep] = useState(0);
+  const [setupDraft, setSetupDraft] = useState(() => initialPlayback?.setup ?? formatIncomingSquareText(setup ?? ''));
+  const [step, setStep] = useState(initialPlayback?.step ?? 0);
   const [playing, setPlaying] = useState(false);
   const [pendingHandStep, setPendingHandStep] = useState<'forward' | 'back' | null>(null);
   useEffect(() => { setHandPlaybackError(null); }, [puzzleKind, htmlDraft, algDraft, step, settings.hands]);
@@ -1058,7 +1061,7 @@ export default function PlayerControls({
   const playbackFrames = mapFrames(settings.speed);
 
   const playTimerRef = useRef<number | null>(null);
-  const stepRef = useRef(0);
+  const stepRef = useRef(step);
   const replayRequestRef = useRef(0);
   const replayPendingRef = useRef(false);
   const [replayPending, setReplayPending] = useState(false);
@@ -1159,6 +1162,31 @@ export default function PlayerControls({
     pushedSetupRef.current = next;
     onSetupChangeProp(next);
   }, [onSetupChangeProp]);
+
+  // Republish a recovered drag if reload beat the idle URL writer. Mark both
+  // original URL values as echoes before the normal editor sync effects run.
+  const pendingResume = useRef(initialPlayback);
+  useEffect(() => {
+    const saved = pendingResume.current;
+    pendingResume.current = null;
+    if (!saved) return;
+    if (saved.setup !== (setup ?? '')) {
+      replacedSetupRef.current = setup ?? '';
+      pushedSetupRef.current = saved.setup;
+      onSetupChangeProp(saved.setup);
+    }
+    if (saved.alg !== alg) applyAlgToUrl(saved.alg);
+  }, [setup, alg, onSetupChangeProp, applyAlgToUrl]);
+
+  useEffect(() => {
+    if (!resumeFto || !engineReady) return;
+    const save = () => saveFtoPlayback({
+      setup: setupDraftRef.current, alg: algDraftRef.current, step: stepRef.current,
+    }, playbackMode);
+    save();
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, [resumeFto, engineReady, playbackMode, setupDraft, algDraft, step]);
 
   useEffect(() => {
     // A burst can surface an older prefix than the last two writes. When the
@@ -2315,7 +2343,13 @@ export default function PlayerControls({
     algEl.selectionStart = algEl.selectionEnd = caret;
     autosize(algEl);
     appliedDraftRef.current = { text: next, step: playedSteps };
-    if (playedSteps !== undefined) stepRef.current = playedSteps;
+    if (playedSteps !== undefined) {
+      stepRef.current = playedSteps;
+      algDraftRef.current = next;
+      if (resumeFto) saveFtoPlayback({
+        setup: anchoredSetup?.setup ?? setupDraftRef.current, alg: next, step: playedSteps,
+      }, playbackMode);
+    }
     setAlgDraft(next);
     if (anchoredSetup) {
       // An end-anchored manual move advances the endpoint as well as the record.
@@ -2343,7 +2377,7 @@ export default function PlayerControls({
     // The native player uses the exact editor spelling to recognize its later
     // URL echo, including a batch of turns or a live-reduction setting change.
     return next;
-  }, [commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, playbackMode, restoreScramblePreview]);
+  }, [commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, resumeFto, playbackMode, restoreScramblePreview]);
 
   useEffect(() => {
     if (!userMoveRef) return;

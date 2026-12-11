@@ -150,6 +150,35 @@ describe('sim playback across active cube changes', () => {
     } finally { cube.dispose(); }
   });
 
+  it('restores a pending FTO recording on remount and inserts the next turn before its unplayed suffix', async () => {
+    sessionStorage.removeItem('sim.ftoPlayback');
+    await mount('fto');
+    const cube = world.cube as FtoCube;
+    const drag = async (token: string) => {
+      await act(async () => {
+        cube.applyMoveInstant(parseFtoEifMoveGroups(token, 'simulator').groups[0][0]);
+        userMoveRef.current!(token);
+      });
+    };
+    try {
+      await act(async () => button('Step forward').click());
+      await drag('B');
+      const before = cube.pieces.map(piece => piece.pivot.quaternion.clone());
+      // The URL still contains the original "U F" when the editor and scene are rebuilt.
+      await act(async () => root.render(null));
+      cube.twister.setup('');
+      await mount('fto');
+      expect(host.querySelector<HTMLInputElement>('input[aria-label="Scrub playback"]')?.value).toBe('2');
+      cube.pieces.forEach((piece, i) => expect(piece.pivot.quaternion.angleTo(before[i])).toBeLessThan(1e-6));
+      await drag("R'");
+      expect(host.querySelector<HTMLTextAreaElement>('#sim-alg')?.value.trim()).toBe("U B R' F");
+      expect(host.querySelector<HTMLInputElement>('input[aria-label="Scrub playback"]')?.value).toBe('3');
+    } finally {
+      sessionStorage.removeItem('sim.ftoPlayback');
+      cube.dispose();
+    }
+  });
+
   it.each([
     ['dino', 'UFR', 'DFL'], ['redi', 'F', 'l'], ['rex', 'UBL', 'DBR'],
   ] as const)('uses %s notation in the editor, playback timeline and algorithm tools', async (kind, a, b) => {
