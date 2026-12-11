@@ -110,9 +110,9 @@ describe('homepage development cards', () => {
     auth.user = null;
     queryRendering.suspend = true;
     try {
-      const html = renderToString(renderLanding({ locks: {}, orders: {} }));
-      expect(html).toContain('id="card-timer"');
-      expect(html).toContain('class="landing-page landing-page--navigation"');
+      const host = document.createElement('div');
+      host.innerHTML = renderToString(renderLanding({ locks: {}, orders: {} }));
+      expect(host.querySelector('.landing-page.landing-page--navigation #card-timer')).not.toBeNull();
     } finally {
       queryRendering.suspend = false;
     }

@@ -1,0 +1,253 @@
+/* Infinite-resolution pure-vector Liquid Glass Horizon for the default homepage.
+ * Zero-jank 120fps architecture:
+ * - Flat GPU layers only (zero nested will-change render surfaces / FBOs).
+ * - Scroll choreography runs off the main thread via CSS Scroll-Driven Animations
+ *   (`animation-timeline: scroll(root block)`) on `transform` + `opacity`.
+ * - Pointer parallax uses the separate CSS `translate` property (zero collision with
+ *   scroll `transform`, zero inherited CSS custom property cascade during motion). */
+
+.home-liquid-horizon {
+  /* Light-mode default vector glass palette (pure site tokens). */
+  --hlh-glass-hi: color-mix(in srgb, var(--foreground) 13%, transparent);
+  --hlh-glass-body: color-mix(in srgb, var(--signal-info) 16%, var(--foreground) 8%);
+  --hlh-glass-warm: color-mix(in srgb, var(--accent) 26%, transparent);
+  --hlh-glass-cool: color-mix(in srgb, var(--signal-info) 24%, transparent);
+  --hlh-glass-rim: color-mix(in srgb, var(--foreground) 34%, transparent);
+  --hlh-glass-rim-warm: color-mix(in srgb, var(--accent) 56%, transparent);
+  --hlh-glass-rim-cool: color-mix(in srgb, var(--signal-info) 52%, transparent);
+  --hlh-glass-fold: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --hlh-caustic-warm: color-mix(in srgb, var(--accent) 18%, transparent);
+  --hlh-caustic-cool: color-mix(in srgb, var(--signal-info) 16%, transparent);
+
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+/* Dark theme & dark palette vector glass tokens (4-cell theme matrix). */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme='light']):not([data-palette-scheme='light']) .home-liquid-horizon {
+    --hlh-glass-hi: color-mix(in srgb, var(--foreground) 18%, transparent);
+    --hlh-glass-body: color-mix(in srgb, var(--foreground) 12%, var(--signal-info) 10%);
+    --hlh-glass-warm: color-mix(in srgb, var(--accent) 30%, transparent);
+    --hlh-glass-cool: color-mix(in srgb, var(--signal-info) 28%, transparent);
+    --hlh-glass-rim: color-mix(in srgb, var(--foreground) 44%, transparent);
+    --hlh-glass-rim-warm: color-mix(in srgb, var(--accent) 68%, transparent);
+    --hlh-glass-rim-cool: color-mix(in srgb, var(--signal-info) 64%, transparent);
+    --hlh-glass-fold: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --hlh-caustic-warm: color-mix(in srgb, var(--accent) 24%, transparent);
+    --hlh-caustic-cool: color-mix(in srgb, var(--signal-info) 22%, transparent);
+  }
+}
+
+html:is([data-theme='dark'], [data-palette-scheme='dark']) .home-liquid-horizon {
+  --hlh-glass-hi: color-mix(in srgb, var(--foreground) 18%, transparent);
+  --hlh-glass-body: color-mix(in srgb, var(--foreground) 12%, var(--signal-info) 10%);
+  --hlh-glass-warm: color-mix(in srgb, var(--accent) 30%, transparent);
+  --hlh-glass-cool: color-mix(in srgb, var(--signal-info) 28%, transparent);
+  --hlh-glass-rim: color-mix(in srgb, var(--foreground) 44%, transparent);
+  --hlh-glass-rim-warm: color-mix(in srgb, var(--accent) 68%, transparent);
+  --hlh-glass-rim-cool: color-mix(in srgb, var(--signal-info) 64%, transparent);
+  --hlh-glass-fold: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --hlh-caustic-warm: color-mix(in srgb, var(--accent) 24%, transparent);
+  --hlh-caustic-cool: color-mix(in srgb, var(--signal-info) 22%, transparent);
+}
+
+/* Yield cleanly when a user has chosen a custom site scenery wallpaper. */
+body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) .home-liquid-horizon {
+  display: none;
+}
+
+/* 2 flat GPU-cached pure-vector glass depth planes (zero nested FBOs). */
+.hlh-plane {
+  position: absolute;
+  inset: -4% -6%;
+  contain: layout style paint;
+  will-change: transform, opacity;
+}
+
+.hlh-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Compact 540x540 pointer-following vector prism lens (0 full-screen repaints). */
+.hlh-cursor-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 540px;
+  height: 540px;
+  margin-left: -270px;
+  margin-top: -270px;
+  contain: layout style paint;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+/* Compact 180px deep-scroll ambient sheen behind the sticky floating top nav bar. */
+.hlh-top-sheen {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 180px;
+  background: radial-gradient(
+    54% 92% at 50% 0%,
+    var(--hlh-caustic-warm) 0%,
+    var(--hlh-caustic-cool) 46%,
+    transparent 80%
+  );
+  contain: layout style paint;
+  opacity: 0;
+}
+
+/* Static seamless bottom fade into var(--background) so lower sections stay crisp. */
+.hlh-horizon-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, var(--background) 14%, transparent) 46%,
+    color-mix(in srgb, var(--background) 78%, transparent) 78%,
+    var(--background) 96%
+  );
+}
+
+/* Hardware GPU compositor-thread Scroll-Driven Animations directly on the flat layers. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hlh-plane--back {
+      animation: hlh-scroll-back linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 720px;
+    }
+
+    .hlh-plane--front {
+      animation: hlh-scroll-front linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 680px;
+    }
+
+    .hlh-lens-svg {
+      animation: hlh-scroll-lens-op linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 520px;
+    }
+
+    .hlh-top-sheen {
+      will-change: opacity;
+      animation: hlh-scroll-sheen linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 180px 720px;
+    }
+  }
+}
+
+@keyframes hlh-scroll-lens-op {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes hlh-scroll-back {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(46px, -98px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes hlh-scroll-front {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(-54px, -168px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes hlh-scroll-sheen {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.62;
+  }
+}
+
+/* Interactive click dual-spectrum optical refraction ring (mounted only during click). */
+.hlh-ripple {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hlh-glass-rim-warm);
+  box-shadow: inset 0 0 0 1px var(--hlh-glass-rim-cool);
+  will-change: transform, opacity;
+  animation: hlh-ripple-expand 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes hlh-ripple-expand {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(22);
+    opacity: 0;
+  }
+}
+
+/* Synchronized cursor specular sheen on hovered hero glass cards (leaves af-glass-surface::before untouched). */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .landing-page--horizon :is(.landing-home-hero .landing-card.af-glass-surface, .landing-home-hero .recon-card.af-glass-surface, .landing-records-training-row .af-glass-surface, .rs-scard)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      130% 110% at var(--hlh-card-x, 50%) var(--hlh-card-y, 0%),
+      color-mix(in srgb, var(--foreground) 15%, transparent) 0%,
+      color-mix(in srgb, var(--accent) 8%, transparent) 34%,
+      transparent 68%
+    );
+    transition: opacity 220ms ease;
+  }
+
+  .landing-page--horizon :is(.landing-home-hero .landing-card.af-glass-surface, .landing-home-hero .recon-card.af-glass-surface, .landing-records-training-row .af-glass-surface, .rs-scard):hover::after {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hlh-plane {
+    will-change: auto;
+  }
+  .hlh-cursor-lens,
+  .hlh-top-sheen,
+  .hlh-ripple {
+    display: none;
+  }
+}
+
+@media print {
+  .home-liquid-horizon {
+    display: none;
+  }
+}
