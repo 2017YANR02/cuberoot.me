@@ -27,7 +27,7 @@ export const basics: Chapter = { id: 'basics', title: words('拿法与记号', '
       'R 在默认配色里是灰面。Rw 一起转灰色外层和紧靠它的中层。只有中层转时写 Rs。底下的进度可以来回拖，点重置视角可回到示范拿法。',
       'R starts as the gray face. Rw moves its outer layer and the adjacent middle layer together. Rs would turn just the middle slice. Scrub the progress bar to compare, or reset the view to return to the teaching grip.'),
     phase("Rw' Fo", '转体只是换拿法', 'A rotation changes the grip',
-      '先把宽层转回，再做 Fo。它绕 F 面的轴转整颗魔方，贴纸之间的关系没变。视频里偶尔会用不同的字母，跟本站演示时以本站拿法为准。',
+      '先把宽层转回，再做 Fo。它绕 F 面的轴转整颗魔方，各格之间的相对位置没变。视频里偶尔会用不同的字母，跟本站演示时以本站拿法为准。',
       'Undo the wide move, then play Fo. It rotates the entire puzzle around the F axis, keeping the pieces together. The source videos use other grips as well. Match the on-screen grip when following these examples.'),
   ], { setup: '' }),
   lesson('flips', words('认识雪橇锤与反手锤', 'Recognize Sledge and Hedge'), [
@@ -59,7 +59,7 @@ export const layerByLayer: Chapter = {
       words('先对好前面的颜色，另一色若对应左槽就用镜像手法。中层结束时绕一圈，检查六条棱的两面。',
         'Align the front sticker first. If the other color belongs on the left, use the mirror insertion. Check both stickers on each of the six middle edges when done.')),
     practice('white-corners', words('顶层先归位，再翻白角', 'Position and flip the white corners'), "D' Br D Br' Bl Br' Bl' Br",
-      words('转白面，直到角块的四种颜色属于这个角位。三个白角都归位后，若还有两个白贴纸朝侧面，就把这两个角摆在靠前的两个尖端，再播放翻角手法。',
+      words('转白面，直到角块的四种颜色属于这个角位。三个白角都归位后，如果有两个白角的白色都朝侧面，就把这两个角摆在靠前的两个尖端，再播放翻角手法。',
         'Turn white until the corner colors fit their positions. Once all three corners are in place, if two white stickers still face sideways, hold those corners at the two front tips and play the flip.')),
     practice('white-edges-left', words('白棱向左循环', 'Cycle white edges left'), "Br' B Br' B' Br' B Br'",
       words('前面的白棱属于左侧时，用这一组循环。做完检查角和棱的侧色。剩下的三角块留到最后。',

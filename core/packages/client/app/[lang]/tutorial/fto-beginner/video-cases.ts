@@ -61,7 +61,7 @@ const whiteCenter: Chapter = {
     ], { setup: smallTrapezoidPractice, view: white, sourceSeconds: 238 }),
     example('small-trapezoid', 285, [
       phase(mergeWhite, '用白紫棱补成六边形', 'Close the hexagon with white–purple',
-        '认白紫棱和它旁边的两块白色三角块，这是小梯形。合并后只检查中间六个白贴纸，以及三个白棱侧色的顺序。尖端的角留到下一步。',
+        '认白紫棱和它旁边的两块白色三角块，这是小梯形。合并后只检查中间的六格白色，以及三个白棱侧色的顺序。尖端的角留到下一步。',
         'Find the white–purple edge beside the two white triangles. That is the small trapezoid. After joining, check the six white stickers and the order of the three edge side colors. Leave the tips for the next step.'),
     ], whiteDone, white),
     example('small-trapezoid-offset', 292, [
@@ -95,7 +95,7 @@ const sideCenters: Chapter = {
         '白、灰、橙、绿的三角块在同一组位置之间移动。灰色大梯形要检查灰蓝、灰红两条棱的顺序。先从白角空槽一侧把工作层打开。',
         'White, gray, orange, and green triangles share one orbit. Check the order of the gray–blue and gray–red edges, then open the working layer beside the white gap.'),
       phase('U F', '合并灰色中心，黄棱朝黄面', 'Close the gray center with its yellow edge toward yellow',
-        '让余下的灰块接到大梯形，再把借来的层转回。看到六个灰贴纸后，还要检查灰黄棱是否接上黄面。',
+        '让余下的灰块接到大梯形，再把借来的层转回。看到六格灰色后，还要检查灰黄棱是否接上黄面。',
         'Join the remaining gray pieces to the large trapezoid and restore the layer you borrowed. Once six stickers are gray, check the gray–yellow edge against yellow.'),
     ], [centersDone, invert(finalCenter)].join(' ')),
     example('orange-green', 625, [
@@ -147,10 +147,10 @@ const lastWhite: Chapter = {
   id: 'last-white', title: words('补最后一组白角', 'Insert the final white triple'), lessons: [
     example('last-white', 989, [
       phase('Fo', '黄上白下，找最后一个白角', 'Hold yellow up and find the last white corner',
-        '把要处理的白角转到工作侧，认出它的紫色和红色贴纸。两个同色的三角块是这一节要找的块。',
+        '把要处理的白角转到工作侧，认出角块上紫色和红色的那两格。两个同色的三角块是这一节要找的块。',
         'Bring the last white corner to the working side and identify its purple and red stickers. Find the two small triangles with those colors.'),
       phase(pairPurple, '先配紫色三角块', 'Pair the purple triangle first',
-        '转黄面把白角移到工作位置，再用雪橇锤翻它。跟着白角上的紫贴纸看，做完后紫色三角块会接到它旁边。',
+        '转黄面把白角移到工作位置，再用雪橇锤翻它。跟着白角上紫色的那一格看，做完后紫色三角块会接到它旁边。',
         'Turn yellow to stage the white corner, then flip it with a Sledge. Follow the purple sticker on the corner until the purple triangle meets it.'),
       phase(pairRed, '保护紫色这一侧，再配红色', 'Keep purple together and pair red',
         '接下来转黄面对准另一侧。用雪橇锤之前先看哪两组会翻，哪组保留。完成后，同一个白角两侧应各有一个同色三角块。',
@@ -184,7 +184,7 @@ const pairFormation: Chapter = {
   id: 'pair-formation', title: words('配顶层三对', 'Form three top pairs'), lessons: [
     example('pair-formation', 1254, [
       phase(twoPairMoves, '识别和保护已经配好的对', 'Recognize a pair and keep it paired',
-        '开始有两对，一对在黄面上，另一对在侧面。看黄面旁的红、蓝、紫。角贴纸和三角块并在一起就算一对。它们可以不同色。用雪橇锤把已配好的一对翻上去，转黄面调整剩下的一对。',
+        '开始有两对，一对在黄面上，另一对在侧面。看黄面旁的红、蓝、紫。角块朝这一面的那一格和三角块并在一起就算一对。它们可以不同色。用雪橇锤把已配好的一对翻上去，转黄面调整剩下的一对。',
         'Start with one pair on yellow and another on the side. Look at the red, blue, and purple stickers around yellow. A corner sticker and a small triangle make a pair when they sit together, even if their colors differ. Flip an existing pair onto yellow, then turn yellow for the last pair.'),
     ], paired, yellow),
     example('one-pair', 1394, [
@@ -232,12 +232,12 @@ const pairFormation: Chapter = {
 const twoLook: Chapter = {
   id: 'two-look', title: words('两步收尾', 'Finish in two looks'), lessons: [
     example('two-look', 1550, [
-      phase('S', '侧面角贴纸与右边同色', 'The side corner sticker matches on the right',
-        '摆成两对在黄面右侧、一对在左侧。看侧面那一对的角贴纸是否和右边的色块相同。这一盘用雪橇锤，转完检查黄面是否全黄。',
+      phase('S', '侧面角块这一格与右边同色', 'The side corner sticker matches on the right',
+        '摆成两对在黄面右侧、一对在左侧。看侧面那一对里，角块朝这一面的颜色是否和右边的色块相同。这一盘用雪橇锤，转完检查黄面是否全黄。',
         'Put the two upper pairs on the right and the side pair on the left. Compare that corner sticker with the color to the right. Use the Sledge and check that yellow is uniform.'),
     ], yellowOriented, yellow),
     example('orient-hedge', 1594, [
-      phase('H', '侧面角贴纸与左边同色', 'The side corner sticker matches on the left',
+      phase('H', '侧面角块这一格与左边同色', 'The side corner sticker matches on the left',
         '同样摆好两对，如果同色在左边，用反手锤。认准先转的是靠手边的那一侧。',
         'Keep the same recognition grip. If the match is on the left, use the Hedge. Watch the nearer side move first.'),
     ], yellowOriented, yellow),

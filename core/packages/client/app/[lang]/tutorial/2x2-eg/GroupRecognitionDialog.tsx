@@ -58,7 +58,7 @@ export default function GroupRecognitionDialog({ set, recognition, observations,
   const caseName = tr(egCaseName(sample.entry.id));
   const observing = entries.length > 1 && check && options;
   const prompts = {
-    relation: { zh: `比较两格非${top.zh}色贴纸`, en: `Compare the two non-${top.en} stickers` },
+    relation: { zh: `比较这两个非${top.zh}色的格子`, en: `Compare the two non-${top.en} stickers` },
     bars: { zh: '数一数同色棒', en: 'Count the matching pairs' },
     'top-yellows': { zh: `看朝上的${top.zh}格`, en: `Look for ${top.en} stickers facing up` },
   };

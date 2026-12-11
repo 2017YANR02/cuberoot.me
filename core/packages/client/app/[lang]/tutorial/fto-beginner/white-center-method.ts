@@ -29,7 +29,7 @@ export function whiteCenterSteps(chapter: Chapter) {
   const largeEnd = lessonEnd(large);
   return [
     whiteCenterStep('demo', t('配一条白棱', 'Pair one white edge'), t(
-      '任选一条白棱和一块白色三角块。把它们接到同一面上，让白贴纸沿一条边相接。先认准这对，后面会带着它一起走。',
+      '任选一条白棱和一块白色三角块。把它们接到同一面上，让两个白色三角格共用一条边。先认准这对，后面会带着它一起走。',
       'Choose any white edge and any white triangle. Join them on one face so their white stickers share a side. Identify the pair so you can move it together in the next step.',
     ), ['b4', 'b8'], [
       { setup: large.setup, phases: [large.phases[0]] },

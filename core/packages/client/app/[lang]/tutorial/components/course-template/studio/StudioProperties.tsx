@@ -84,7 +84,7 @@ function FtoFocusField({ value, onChange }: {
   value: CubeSnapshot['ftoFocusStickers'];
   onChange: (value: CubeSnapshot['ftoFocusStickers']) => void;
 }) {
-  return <ListField label={t('保留原色的块（复原状态贴纸编号，如 b3 i2）', 'Pieces kept in color (solved sticker IDs, e.g. b3 i2)')}
+  return <ListField label={t('保留原色的块（按复原状态下的格号选取，如 b3、i2）', 'Pieces kept in color (solved sticker IDs, e.g. b3 i2)')}
     values={value} pattern={ftoStickerPattern}
     onChange={values => onChange(values.length ? values as CubeSnapshot['ftoFocusStickers'] : undefined)} />;
 }
@@ -133,7 +133,7 @@ function CueFields({ cue, language, update, slots }: { cue: Cue; language: Langu
     {cue.position && <button type="button" className="studio-button" onClick={() => update({ ...cue, position: undefined })}>
       {tr(t('恢复自动定位', 'Restore automatic placement'))}
     </button>}
-    <ListField label={currentSlots ? t('当前格子（如 F10）', 'Current slots (e.g. F10)') : t('贴纸编号（如 D9，留空则居中）', 'Sticker IDs (e.g. D9, empty for center)')}
+    <ListField label={currentSlots ? t('当前格子（如 F10）', 'Current slots (e.g. F10)') : t('复原状态下的格号（如 D9，留空则居中）', 'Sticker IDs (e.g. D9, empty for center)')}
       values={currentSlots ? cue.targetPieceSlots : cue.targetStickers} pattern={slotPattern}
       onChange={positions => update(currentSlots ? { ...cue, targetPieceSlots: positions } : { ...cue, targetStickers: positions })} />
   </>;

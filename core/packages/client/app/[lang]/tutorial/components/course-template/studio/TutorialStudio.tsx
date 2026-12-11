@@ -375,7 +375,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
       const range = (cue.timing && resolveCueTiming(segments, cue.timing))
         ?? { start: timeAtStep(segments, offset + bounds.start), end: timeAtStep(segments, offset + bounds.end) };
       return { ...range, key: timelineKey(scene.id, cue.id), sceneId: scene.id, localKey: cue.id, timed: true, cue,
-        kind: cue.kind, label: tr(cue.kind === 'highlight' && !cue.targetStickers.length ? t('待选贴纸', 'Pick stickers') : cueLabel(cue.kind)),
+        kind: cue.kind, label: tr(cue.kind === 'highlight' && !cue.targetStickers.length ? t('待选格子', 'Pick stickers') : cueLabel(cue.kind)),
         ...(cue.kind === 'callout' && cue.message[language].trim() ? { label: cue.message[language].trim() } : {}) };
     }));
   const stageHints = [...stageCallouts, ...stageCues];
@@ -613,10 +613,10 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
           </div>
           {timelineCue?.kind === 'highlight' && (canPickStickers
             ? <div className="studio-status" role="status">{tr(timelineCue.targetStickers.length
-              ? t(`已高亮 ${timelineCue.targetStickers.length} 张贴纸，点选可取消`, `${timelineCue.targetStickers.length} stickers highlighted. Click to toggle.`)
-              : t('点选魔方贴纸来设置高亮', 'Click cube stickers to highlight them.'))}</div>
+              ? t(`已高亮 ${timelineCue.targetStickers.length} 格，再点可取消`, `${timelineCue.targetStickers.length} stickers highlighted. Click to toggle.`)
+              : t('点选要高亮的格子', 'Click cube stickers to highlight them.'))}</div>
             : <button className="studio-button" onClick={() => { if (selectedHint) selectHint(selectedHint, selectedHint.start); }}>
-              {tr(t('跳到高亮起点选贴纸', 'Jump to the highlight start to pick stickers'))}
+              {tr(t('跳到高亮起点选格', 'Jump to the highlight start to pick stickers'))}
             </button>)}
           <StudioTimeline key={stageTimeline.spans[0]?.scene.id}
             startLabel={stageTimeline.spans[0]?.scene.setup !== undefined ? t('重设魔方状态', 'Reset cube state') : undefined}
@@ -670,7 +670,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
             onChange={event => editCallout(selectedCallout.localKey, selectedCallout.timed,
               { message: { ...selectedMessage, [language]: event.target.value } }, calloutEditGroup.current, selectedCallout.sceneId)} />}
           {timelineCue?.kind === 'callout' && <span>{tr(t(
-            `已选 ${timelineCue.targetStickers.length} 张指向贴纸`, `${timelineCue.targetStickers.length} anchor stickers selected`))}</span>}
+            `气泡已指向 ${timelineCue.targetStickers.length} 格`, `${timelineCue.targetStickers.length} anchor stickers selected`))}</span>}
           {timelineCue && <button className="studio-button" onClick={() => {
             editScene(item => ({ ...item, teachingCues: item.teachingCues?.filter(cue => cue.id !== timelineCue.id) }), ownerSpan?.scene.id);
             setCueId(undefined);

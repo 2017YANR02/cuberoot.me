@@ -207,7 +207,7 @@ function AlignmentRound({ chapter, orientation, setup, videoOpen, activeIndex, o
   const turnHint = face && tr({ zh: `这一步只转 ${face} 面`, en: `Turn only the ${face} face on this step` });
 
   return <LessonPane layout="F" captionProps={{ className: 'fl-alignment-caption' }} cube={<div ref={board} className="course-cube fl-alignment-cube" role="group" tabIndex={0}
-    aria-label={tr({ zh: '摆位魔方。拖贴纸转层，拖空白微调视角。', en: 'Alignment cube. Drag stickers to turn, or drag empty space to adjust the view.' })}
+    aria-label={tr({ zh: '摆位魔方。拖动魔方上的格子来转层，拖空白微调视角。', en: 'Alignment cube. Drag stickers to turn, or drag empty space to adjust the view.' })}
     data-course-cube data-canvas-texture data-ready={ready} data-drag-enabled={!!face} data-alignment-video-open={videoOpen || undefined}
     data-last-move={lastMove} onKeyDown={turnWithKey}>
     <AlgPlayer ref={player} puzzle="2x2" engine="sim" set="" setup={setup} alg="" orientation={orientation}

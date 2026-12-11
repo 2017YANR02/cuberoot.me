@@ -61,7 +61,7 @@ export default function StudioSetupDialog({ setup, rotation, orientation, puzzle
           onCubeletTap={mode === 'paint' ? ({ stickerId }) => { if (stickerId) paintSticker(stickerId, brush); } : undefined}
           stickeringAtStep={stickering} stickerColorOverrides={overrides} />
       </div>
-      {mode === 'paint' ? <div className="studio-switch studio-setup-palette" role="group" aria-label={tr(t('贴纸颜色', 'Sticker color'))}>
+      {mode === 'paint' ? <div className="studio-switch studio-setup-palette" role="group" aria-label={tr(t('涂色颜色', 'Sticker color'))}>
         {brushes.map(color => <button type="button" className="studio-button" key={color} aria-pressed={brush === color} onClick={() => setBrush(color)}
           aria-label={tr(nameOf(color))}>
           {color === 'original' ? tr(nameOf(color)) : <span className="studio-setup-swatch" style={{ backgroundColor: paintFill(color) }} />}

@@ -30,7 +30,7 @@ export const F2L_CASES = [
   },
   {
     id: 'fi-ui-f', name: 'B-', alg: "(F') (U') (F)", title: text('B-：顶层逆转', 'B-: U counterclockwise'),
-    observe: text('这次从前面打开槽位，目标仍是右前方\n对照底色贴纸的位置，观察它与棱的关系', 'Open the slot from the front, keeping FR as the target. Locate the bottom-color sticker and compare the corner with the edge.'),
+    observe: text('这次从前面打开槽位，目标仍是右前方\n看角块上底色那一格的位置，再和棱对照', 'Open the slot from the front, keeping FR as the target. Locate the bottom-color sticker and compare the corner with the edge.'),
     stageTitles: [
       text('初始状态 · B-', 'Initial state · B-'),
       text('前面逆时针转，抬起FR槽的同时，恰好组合好了目标棱、角', 'Turn the front face counterclockwise to lift the FR slot and pair the target edge and corner at the same time'),

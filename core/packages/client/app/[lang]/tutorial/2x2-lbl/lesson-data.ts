@@ -193,7 +193,7 @@ function yellowCase(id: string, title: CourseExercise['goal'], setup: string, al
       progressLabel: applyLabel,
       heading: demoTitle,
       showPracticeCues: true,
-      prompt: text('跟着贴纸箭头和下方口诀转动。连拨可以分两下转。',
+      prompt: text('跟着魔方上的箭头和下方口诀转动。连拨可以分两下转。',
         'Follow the sticker arrows and the cues below. You can do the double flick as two turns.'),
       steps: getLblAlgGroups('yellow-face', alg).flat().map(step => step.index === 3 ? { ...step, cue: flick } : step),
       demoSetup: `${setup} ${alignMove}`, demoTitle, helpLabel: watchLabel,
