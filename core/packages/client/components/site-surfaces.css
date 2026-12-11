@@ -265,6 +265,7 @@ body[data-site-scenery] :is(
   .vault-grow-textarea[data-readonly] > .vault-grow-input,
   .onboarding-compact *,
   .communication-draft,
+  .af-hub-search > input[type='text'],
   .staff-handbook-main:has(.onboarding-compact) .workspace-toolbar-select
 )) {
   background-color: var(--glass-surface-bg) !important;
