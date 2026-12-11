@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ section: 'system', view: 'tools' }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/admin', useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock('nuqs', async importOriginal => ({
   ...await importOriginal<typeof import('nuqs')>(),
   useQueryState: (key: string) => [key === 'section' ? state.section : key === 'view' ? state.view : null, vi.fn()],
