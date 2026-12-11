@@ -17,13 +17,9 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
     () => window.parent !== window && window.name === 'cuberoot-timer-video-review', () => false);
   const devDashboard = useDevDashboardFrame();
   const employeeDesktop = useEmployeeWorkspaceDesktop();
-  const devCommunication = useSyncExternalStore(subscribe, () => {
-    if (window.name === 'cuberoot-dev-window') return true;
-    if (!/^\/(?:en\/|zh\/)?admin\/team\/?$/.test(window.location.pathname)) return false;
-    const query = new URLSearchParams(window.location.search);
-    return query.get('section') === 'communication' && query.get('devApp') === '1';
-  }, () => false);
-  return employeeDesktop || devDashboard || devCommunication || videoFrame || isContractReaderPath(pathname) || /^\/(?:en\/|zh\/)?sim\/embed\/?$/.test(pathname ?? '') ? null : children;
+  const devWindow = useSyncExternalStore(subscribe, () => window.name === 'cuberoot-dev-window', () => false);
+  const staffPage = /^\/(?:en\/|zh\/)?admin\/(?:team|team-room|share-pages)(?:\/|$)/.test(pathname ?? '');
+  return staffPage || employeeDesktop || devDashboard || devWindow || videoFrame || isContractReaderPath(pathname) || /^\/(?:en\/|zh\/)?sim\/embed\/?$/.test(pathname ?? '') ? null : children;
 }
 
 const MiniProgramSearch = dynamic(() => import('./MiniProgramSearch'));

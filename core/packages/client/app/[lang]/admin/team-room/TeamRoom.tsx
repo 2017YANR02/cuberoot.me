@@ -189,7 +189,7 @@ function TeamContent() {
   const tabs=[['chat',t('项目群聊','Project chat')],['weekly',t('周报','Weekly reports')],['summary',t('项目总结','Project summaries')]];
   const view=tabs.some(([key])=>key===selected)?selected:'chat';
   return <main className="team-room"><header className="tr-heading"><h1>{t('项目协作','Project collaboration')}</h1>
-    <AppLink href="/friends?view=chats">{t('好友私聊','Direct messages')} ↗</AppLink></header>
+    <AppLink href="/friends?view=chats">{t('好友私聊','Direct messages')}</AppLink></header>
     <div className="tr-views"><LiquidGlassChips role="tablist" ariaLabel={t('项目协作','Project collaboration')}
       value={view} items={tabs.map(([value,label])=>({value,label}))} onChange={value=>void setView(value)}/></div>
     {view==='weekly'?<WeeklyPage/>:<Projects view={view}/>}</main>;
