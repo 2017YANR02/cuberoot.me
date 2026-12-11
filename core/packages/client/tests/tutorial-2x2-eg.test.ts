@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { AlgFile } from '@cuberoot/shared/alg';
 import { AllFaces, Face } from '@cuberoot/visualcube';
 import { CUBE_ORIENTATIONS, isWcaPocketScramble, orientationForBottomFace, orientedFaceColors, wcaPocketScramble } from '@cuberoot/shared/timer';
 import { CUBE_COLOR_LETTER_FOR_FACE, type CubeColorLetter } from '@/lib/cube-colors';
 import { TWO_BY_TWO_ORIENTATION, twoByTwoState } from '@/app/[lang]/tutorial/lib/2x2-state';
 import { alternateEgRecognition, compareEgCases, getEgRecognition, recognitionExamples, recognitionKey } from '@/app/[lang]/tutorial/2x2-eg/case-comparison';
+import { loadEgSolutions, resolveEgSolutions } from '@/app/[lang]/tutorial/2x2-eg/eg-library';
 import {
-  EG_CASES, EG_RECOGNITION_CASES, EG_SETS, EG_SHAPES, egBottomRows, egMoves, egTopKey,
+  EG_CASES, EG_RECOGNITION_CASES, EG_SETS, EG_SHAPES, egBottomRows, egCase, egMoves, egTopKey, invertEg,
 } from '@/app/[lang]/tutorial/2x2-eg/lesson-data';
 import { egPalette } from '@/app/[lang]/tutorial/2x2-eg/orientation';
 import {
@@ -24,7 +26,46 @@ const isBar = ([a, b]: string) => a === b;
 const yellowMask = (setup: string) => AllFaces.flatMap(face =>
   twoByTwoState(setup)[face].map(color => color === 'Y'));
 
+const libraryFixture = [...EG_SETS.map(({ id }) => id), 'ortega-pbl'].map((set): AlgFile => ({
+  puzzle: '2x2', set, scrapedAt: '', source: '',
+  cases: EG_CASES.filter(entry => (entry.shape === 'o' ? 'ortega-pbl' : entry.set) === set).map(entry => ({
+    id: entry.libraryId!, name: entry.id, subgroup: '', setup: entry.setup,
+    sticker: { kind: 'raw', tag: '', attrs: {} },
+    algs: [[{ alg: invertEg(entry.setup) }]],
+  })),
+}));
+
 describe('2×2 EG course cases', () => {
+  it('reads the current first library row after revalidation and keeps the course state playable', async () => {
+    const entry = egCase('cll', 'HU');
+    const original = invertEg(entry.setup);
+    const alternative = `(F F') ${original}`;
+    let order = [original, alternative];
+    const fetchLibrary = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const set = String(input).split('/').at(-1);
+      const file = libraryFixture.find(item => item.set === set)!;
+      return Response.json({ ...file, cases: file.cases.map(candidate => candidate.id === entry.libraryId
+        ? { ...candidate, algs: [order.map(alg => ({ alg }))] }
+        : candidate) });
+    });
+    try {
+      const load = () => loadEgSolutions(new AbortController().signal);
+      const before = await load();
+      expect(before.get(entry.libraryId!)?.alg).toBe(original);
+      order = [alternative, original];
+      const after = await load();
+      const updated = after.get(entry.libraryId!)!;
+      expect(updated.alg).toBe(`F F' ${original}`);
+      expect(updated.groups[0]).toEqual({ turns: ['F', "F'"], bracketed: true });
+      expect(solved(egMoves(entry.setup, updated.prepare, updated.alg, updated.finish))).toBe(true);
+      expect(after.size).toBe(128);
+      expect(fetchLibrary).toHaveBeenCalledTimes(8);
+      expect(fetchLibrary.mock.calls.every(([, options]) => options?.cache === 'no-cache')).toBe(true);
+    } finally {
+      fetchLibrary.mockRestore();
+    }
+  });
+
   it('keeps the physical scramble colors fixed for every teaching grip', () => {
     expect(orientedFaceColors(EG_SCRAMBLE_ORIENTATION)).toMatchObject({ U: 'U', F: 'F' });
     const standard = twoByTwoState(inTeachingColors(EG_WALKTHROUGH.start, TWO_BY_TWO_ORIENTATION));
@@ -34,6 +75,18 @@ describe('2×2 EG course cases', () => {
       expect(AllFaces.map(face => normalized[face].map(color => sticker(color as CubeColorLetter))), label)
         .toEqual(AllFaces.map(face => standard[face]));
     }
+  });
+
+  it('keeps a preferred formula intact when its final alignment is on a side face', () => {
+    const entry = egCase('eg1', 'LR');
+    const alg = "x U' R' U R U R' U' R U R' U' R";
+    const file = libraryFixture.find(item => item.set === entry.set)!;
+    const cases = file.cases.filter(candidate => candidate.id === entry.libraryId)
+      .map(candidate => ({ ...candidate, algs: [[{ alg }, ...candidate.algs[0]]] }));
+    const solution = resolveEgSolutions([{ ...file, cases }]).get(entry.libraryId!)!;
+    expect(solution.alg).toBe(alg);
+    expect(solution.finish).toMatch(/^[FRBL]/);
+    expect(solved(egMoves(entry.setup, solution.prepare, solution.alg, solution.finish))).toBe(true);
   });
 
   it('uses one rule per shape across all three sets and all matching U turns', () => {
@@ -119,7 +172,6 @@ describe('2×2 EG course cases', () => {
         if (set.id === 'eg1') expect(bars[2], context).toBe(true);
         const topCount = state[Face.U].filter(color => color === 'Y').length;
         expect(topCount, context).toBe(EG_SHAPES.find(shape => shape.id === item.shape)?.count);
-        expect(solved(egMoves(item.setup, item.alg)), context).toBe(true);
         for (const turn of bodyTurns) {
           const rows = egBottomRows(egMoves(item.setup, turn));
           const [front, right] = rows;
@@ -135,8 +187,10 @@ describe('2×2 EG course cases', () => {
   });
 
   it('matches each handout ID across sets and solves with any equivalent holding from practice', () => {
+    const solutions = resolveEgSolutions(libraryFixture);
     const byName = new Map<string, string>();
-    for (const { id, set, setup, alg } of EG_CASES) {
+    for (const { id, set, setup, libraryId } of EG_CASES) {
+      const { prepare, alg } = solutions.get(libraryId!)!;
       const holdKey = egTopKey(setup);
       const familyKey = topTurns.map(u => egTopKey(egMoves(setup, u))).sort()[0];
       expect(byName.get(id) ?? familyKey, id).toBe(familyKey);
@@ -148,13 +202,14 @@ describe('2×2 EG course cases', () => {
         const held = topTurns.map(u => egMoves(rotated, u)).filter(state => egTopKey(state) === holdKey);
         expect(held.length, id).toBeGreaterThan(0);
         for (const state of held) {
-          expect(topTurns.some(auf => solved(egMoves(state, alg, auf))), id).toBe(true);
+          expect(topTurns.some(auf => solved(egMoves(state, prepare, alg, auf))), id).toBe(true);
         }
       }
     }
   });
 
   it('solves regular WCA scrambles forward from the white-up green-front grip', async () => {
+    const solutions = resolveEgSolutions(libraryFixture);
     let state = 0x2e6128;
     const rng = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 2 ** 32;
     const grip = twoByTwoState(inTeachingColors('', TWO_BY_TWO_ORIENTATION));
@@ -163,9 +218,9 @@ describe('2×2 EG course cases', () => {
     expect(EG_WALKTHROUGH.start).toBe(wcaPocketScramble(rng));
 
     function check(scramble: typeof EG_WALKTHROUGH, orientation: string) {
-      const route = planEgWalkthrough(scramble, orientation);
+      const route = planEgWalkthrough(scramble, orientation, solutions);
       if (!route) throw new Error(`No walkthrough for ${scramble.start} at ${orientation}`);
-      const { start, face, hold, regrip, align, entry, finish } = route;
+      const { start, face, hold, regrip, align, entry, solution, finish } = route;
       expect(start).toBe(scramble.start);
       const firstFace = inTeachingColors(egMoves(start, face), orientation);
       const firstState = twoByTwoState(firstFace);
@@ -179,7 +234,7 @@ describe('2×2 EG course cases', () => {
       if (entry.set === 'eg1') expect(isBar(egBottomRows(held)[2])).toBe(true);
       else expect(regrip).toBe('');
       expect(egTopKey(held)).toBe(egTopKey(entry.setup));
-      expect(solved(egMoves(held, entry.alg, finish))).toBe(true);
+      expect(solved(egMoves(held, solution?.prepare ?? '', solution?.alg ?? '', finish))).toBe(true);
       return entry.set;
     }
 

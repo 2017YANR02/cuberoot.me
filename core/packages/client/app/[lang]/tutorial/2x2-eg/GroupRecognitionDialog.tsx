@@ -26,7 +26,7 @@ export function groupRecognition(set: EgSet, shape: EgShape, observations: reado
   return { method, examples, entries, nextIndex };
 }
 
-export default function GroupRecognitionDialog({ set, recognition, observations, paused, onObserve, onBack, onReset, onClose, onLearn }: {
+export default function GroupRecognitionDialog({ set, recognition, observations, paused, onObserve, onBack, onReset, onClose, onLearn, canLearn }: {
   set: EgSet;
   recognition: NonNullable<ReturnType<typeof groupRecognition>>;
   observations: readonly GroupObservation[];
@@ -36,6 +36,7 @@ export default function GroupRecognitionDialog({ set, recognition, observations,
   onReset: () => void;
   onClose: () => void;
   onLearn: (entry: EgCase) => void;
+  canLearn: (entry: EgCase) => boolean;
 }) {
   const top = egPalette(useEgOrientation()).name('U');
   const [sampleId, setSampleId] = useState('');
@@ -70,7 +71,7 @@ export default function GroupRecognitionDialog({ set, recognition, observations,
           {observing
             ? <RecognitionDiagram method={method} check={check} example={sample} focused keepReference outlineStickers={false} size={184} />
             : <TopDiagram setup={sample.entry.setup} size={184} />}
-          {(observing || sample.entry.alg) && <figcaption>
+          {(observing || sample.entry.libraryId !== null) && <figcaption>
             {observing
               ? <CompactSelect className="eg-recognition-sample" triggerClassName="eg-recognition-sample-trigger" showArrow
                 ariaLabel={tr({ zh: '选择示例', en: 'Choose example' })} valueText={caseName} value={sample.entry.id} onChange={setSampleId}
@@ -106,10 +107,11 @@ export default function GroupRecognitionDialog({ set, recognition, observations,
                 {entries.map(entry => <li key={entry.id}><T {...egCaseName(entry.id)} /></li>)}
               </ul>
             </div>
-          </> : sample.entry.alg ? <>
+          </> : sample.entry.libraryId !== null ? <>
             <p>{set === 'eg1' && <T zh="底层的棒仍放在后面" en="Keep the bottom bar at the back. " />}
               <T zh="按图摆好顶层，再做公式" en="Match the top to the diagram, then apply the algorithm" /></p>
-            <button type="button" className="btn-primary eg-control" aria-haspopup="dialog" onClick={() => onLearn(sample.entry)}>
+            <button type="button" className="btn-primary eg-control" aria-haspopup="dialog"
+              disabled={!canLearn(sample.entry)} onClick={() => onLearn(sample.entry)}>
               <T zh="看公式演示" en="Watch the algorithm" />
             </button>
           </> : <p><T zh="转 U 对齐上下两层即可复原" en="Turn U to align the two layers and finish" /></p>}

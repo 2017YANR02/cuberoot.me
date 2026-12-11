@@ -15,7 +15,8 @@ import { TopDiagram } from './diagrams';
 import {
   getEgRecognition, recognitionExamples, recognitionFacelets, recognitionKey, upperSideFacelets,
 } from './case-comparison';
-import { EG_BOTTOM_ROW_LABELS, EG_SETS, egBottomRows, egCaseName, egMoves, splitEgAlgGroups, type EgCase } from './lesson-data';
+import type { EgSolutions } from './eg-library';
+import { EG_BOTTOM_ROW_LABELS, EG_SETS, egBottomRows, egCaseName, egMoves, type EgCase } from './lesson-data';
 import { egPalette, useEgOrientation } from './orientation';
 import {
   EG_SCRAMBLE_ORIENTATION, EG_WALKTHROUGH, inTeachingColors, loadEgWalkthrough, planEgWalkthrough,
@@ -91,7 +92,7 @@ function caseView(facelets: readonly number[]) {
 }
 
 function makeTimeline(example: EgWalkthrough, orientation: string) {
-  const { start, face, hold, regrip, align, entry, finish } = example;
+  const { start, face, hold, regrip, align, entry, solution, finish } = example;
   const palette = egPalette(orientation);
   const bottom = palette.name('D');
   const set = EG_SETS.find(item => item.id === entry.set)!;
@@ -138,16 +139,20 @@ function makeTimeline(example: EgWalkthrough, orientation: string) {
       view: caseView(focus),
       dimmed: dimOthers(stickersAt(topState), focus.length ? [...topColorFacelets, ...focus] : topFacelets),
     });
-  const execution = entry.alg ? [add({ zh: `做 ${set.name} 的 ${caseName.zh} 公式`, en: `Apply the ${set.name} algorithm for ${caseName.en}` }, entry.alg)] : [];
-  if (execution[0] && entry.groupedAlg) {
-    execution[0].algGroups = splitEgAlgGroups(entry.groupedAlg).map(group => ({
-      turns: group.replace(/[()]/g, '').split(/\s+/),
-      bracketed: group.startsWith('('),
-    }));
+  const execution: Step[] = [];
+  if (solution?.prepare) {
+    execution.push(add({ zh: '按公式调整起手', en: 'Set up for the selected algorithm' }, solution.prepare));
   }
-  const alignment = finish ? [add({ zh: '对齐顶层', en: 'Align the top layer' }, finish, {
-    zh: '让四个侧面的顶排和底排颜色接上', en: 'Match the colors of the top and bottom rows on each side',
-  })] : [];
+  if (solution) {
+    const step = add({ zh: `做 ${set.name} 的 ${caseName.zh} 公式`, en: `Apply the ${set.name} algorithm for ${caseName.en}` }, solution.alg);
+    step.algGroups = solution.groups;
+    execution.push(step);
+  }
+  const alignment = finish ? [finish.startsWith('U')
+    ? add({ zh: '对齐顶层', en: 'Align the top layer' }, finish, {
+      zh: '让四个侧面的顶排和底排颜色接上', en: 'Match the colors of the top and bottom rows on each side',
+    })
+    : add({ zh: '最后对齐', en: 'Final alignment' }, finish)] : [];
   const end = add(solved, '');
   const stages = [
     ...(faceSteps.length ? [{ title: { zh: '拼面', en: 'Build one face' }, steps: faceSteps }] : []),
@@ -160,15 +165,16 @@ function makeTimeline(example: EgWalkthrough, orientation: string) {
   return { stages, steps, markers, stops, end, topSetup, alg: steps.flatMap(step => step.turns).join(' '), recognizeBottom, recognizeTop };
 }
 
-export default function Walkthrough() {
+export default function Walkthrough({ solutions }: { solutions: EgSolutions }) {
   const orientation = useEgOrientation();
   const [scramble, setScramble] = useState(EG_WALKTHROUGH);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const route = useMemo(() => planEgWalkthrough(scramble, orientation), [scramble, orientation]);
+  const route = useMemo(() => planEgWalkthrough(scramble, orientation, solutions), [scramble, orientation, solutions]);
+  const needsInitialHints = !route && scramble === EG_WALKTHROUGH;
 
   useEffect(() => {
-    if (route) return;
+    if (!needsInitialHints) return;
     let cancelled = false;
     void loadEgWalkthrough(scramble.start).then(prepared => {
       if (!cancelled) setScramble(current => current === scramble ? prepared : current);
@@ -176,7 +182,7 @@ export default function Walkthrough() {
       if (!cancelled) setFailed(true);
     });
     return () => { cancelled = true; };
-  }, [route, scramble]);
+  }, [needsInitialHints, scramble]);
 
   async function shuffle() {
     if (loading) return;
@@ -192,7 +198,7 @@ export default function Walkthrough() {
   }
 
   return <WalkthroughPlayback key={`${scramble.start}:${orientation}`} scramble={scramble.start} orientation={orientation}
-    route={route} loading={loading} failed={failed} onRandomCase={shuffle} />;
+    route={route} loading={loading} failed={failed || (!route && !needsInitialHints && !loading)} onRandomCase={shuffle} />;
 }
 
 function WalkthroughPlayback({ scramble, orientation, route, loading, failed, onRandomCase }: {

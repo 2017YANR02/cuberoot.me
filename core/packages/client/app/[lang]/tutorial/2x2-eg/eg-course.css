@@ -349,6 +349,7 @@
   margin: 0;
 }
 .eg-case-grid > li {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -570,11 +571,23 @@
 }
 .eg-case-grid code { overflow-wrap: anywhere; line-height: 1.35; }
 .eg-case-alg-group { display: inline-block; max-inline-size: 100%; }
-.eg-case-grid .alg-formula-row { align-items: center; min-width: 0; margin-block-start: auto; }
+.eg-case-grid .alg-formula-row { grid-template-columns: minmax(0, 1fr); text-align: center; }
+.eg-case-grid .alg-formula-actions {
+  position: absolute;
+  inset-block-start: .35rem;
+  inset-inline-end: .35rem;
+  inline-size: 40px;
+  block-size: 44px;
+}
 .eg-play { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0;
   background: transparent; color: var(--accent); border: 0; cursor: pointer; font-size: var(--alg-ui-size); }
 .eg-play:hover, .eg-play:focus-visible { background: var(--accent-soft); border-radius: 6px; }
 .eg-dialog-copy p { margin-block: .3rem; color: var(--muted-foreground); }
+.course-demo-guide:has(.eg-dialog-copy) .course-demo-alg-move > span {
+  margin-inline-end: .3rem;
+  color: var(--muted-foreground);
+  font-size: .875rem;
+}
 .eg-dialog-scramble {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
