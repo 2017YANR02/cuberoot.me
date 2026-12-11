@@ -50,6 +50,12 @@ const TABLES: Table[] = [
   { name: 'workspace_payroll_rates', domain: 'account', origin: '0345', purpose: { zh: '个人日薪的生效日期及历史标准', en: 'Employee day rates and effective history' } },
   { name: 'workspace_payroll_attendance', domain: 'account', origin: '0345', purpose: { zh: '半天或全天出勤、当日计薪标准及确认状态', en: 'Half-day or full-day attendance, rate snapshots, and approval' } },
   { name: 'workspace_payroll_payments', domain: 'account', origin: '0345', purpose: { zh: '每人每月的应发金额与付款确认', en: 'Per-employee monthly totals and payment confirmations' } },
+  { name: 'workspace_expense_settings', domain: 'account', origin: '0404', purpose: { zh: '员工报销助手的公司抬头、飞书审批入口及设置版本', en: 'Company expense assistant settings, approval link and revision' } },
+  { name: 'workspace_shared_html', domain: 'account', origin: '0405', purpose: { zh: '员工发布 HTML 文件的当前版本、所属账号和撤下状态', en: 'Current published HTML, ownership, revision and withdrawal state' } },
+  { name: 'workspace_room_members', domain: 'account', origin: '0403', purpose: { zh: '项目群参与成员，独立于项目酬金可见范围', en: 'Project group membership separate from compensation access' } },
+  { name: 'workspace_room_messages', domain: 'account', origin: '0403', purpose: { zh: '仅项目群成员可见的聊天记录', en: 'Messages visible to project group members' } },
+  { name: 'workspace_room_summaries', domain: 'account', origin: '0403', purpose: { zh: '由群成员维护的项目总结与版本', en: 'Versioned project summaries written by group members' } },
+  { name: 'workspace_weekly_reports', domain: 'account', origin: '0403', purpose: { zh: '按员工和周保存的周报草稿与提交', en: 'Weekly report drafts and submissions per employee' } },
   { name: 'workspace_project_tasks', domain: 'account', origin: '0344', purpose: { zh: '按员工隔离的项目约定、验收及奖金确认，注销级联删除', en: 'Employee-scoped project terms, acceptance and bonus confirmation with account deletion cascade' } },
   { name: 'site_assistant_attachments', domain: 'storage', origin: '0308', purpose: { zh: 'AI 私有会话图片，账号隔离、内容去重、软删除', en: 'Private owner-scoped chat images with deduplication and soft deletion' } },
   { name: 'competition_group_awards', domain: 'comp', origin: '0303', naturalKey: true, purpose: { zh: '赛事分组获奖快照，独立于 WCA 奖牌统计', en: 'Organizer category award snapshots, separate from WCA medals' } },
@@ -464,6 +470,9 @@ const TABLES: Table[] = [
   { name: 'collaborative_documents', domain: 'studio', origin: '0122', evolved: [123, 315], purpose: { zh: '通用协作文档与在线表格：标题、类型、所有者及可合并的 Yjs 状态', en: 'Collaborative docs and spreadsheets: title, kind, owner, and mergeable Yjs state' }, cols: [
     { name: 'id (UUID PK), title, kind, owner_key' }, { name: 'general_access, general_role, editors_can_share, editors_can_export, viewers_can_export' }, { name: 'ydoc_state BYTEA', note: { zh: 'Yjs 二进制更新，保留并发编辑语义', en: 'Binary Yjs update preserving concurrent-edit semantics' } }, { name: 'created_at, updated_at' },
   ] },
+  { name: 'collaborative_document_search', domain: 'studio', origin: '0402', naturalKey: true, purpose: { zh: '随文档删除的正文与单元格搜索缓存，查询时按权限和来源版本筛选', en: 'Revision-checked body and cell search cache scoped by document access and deleted with its source' }, cols: [
+    { name: 'document_id (UUID PK, FK), source_updated_at, body' },
+  ] },
   { name: 'collaborative_document_members', domain: 'studio', origin: '0122', naturalKey: true, purpose: { zh: '协作文档成员与 owner / editor / commenter / viewer 权限', en: 'Collaborative-document membership and owner / editor / commenter / viewer roles' }, cols: [
     { name: 'document_id, user_key (PK)' }, { name: 'role, added_by, created_at' },
   ] },
@@ -646,6 +655,10 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 389, slug: 'workspace_communication', desc: { zh: '增加员工交流信息与回复，复用工作台成员权限。', en: 'Add employee posts and replies under the existing workspace member policy.' } },
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
+  { n: 405, slug: 'workspace_shared_html', desc: { zh: '员工发布的 HTML、版本及撤下状态，两站共享同一公开版本。', en: 'Employee HTML publications, versions and withdrawals served on both sites.' } },
+  { n: 404, slug: 'workspace_expense_settings', desc: { zh: '保存本公司员工报销助手的设置及版本。', en: 'Store company expense assistant settings and revision.' } },
+  { n: 403, slug: 'workspace_team_rooms', desc: { zh: '项目群聊、群成员、项目总结及员工周报。', en: 'Project groups, membership, summaries and weekly reports.' } },
+  { n: 402, slug: 'collaborative_document_search', desc: { zh: '按已保存文档版本缓存正文和单元格文本，按当前文档权限检索。', en: 'Cache searchable rich text and cell contents by saved revision under document permissions.' } },
   { n: 397, slug: 'platform_stage_assessment', desc: { zh: '为账号学习阶段偏好保存最近一次五把定档测试。', en: 'Store the latest five-solve assessment with the account learning stage.' } },
   { n: 396, slug: 'workspace_git_activity', desc: { zh: '工作台成员增加 Git 作者绑定，并保存 Dev App 同步的个人提交汇总。', en: 'Add Git author binding to workspace members and store Dev App commit summaries.' } },
   { n: 395, slug: 'career_application_cubing', desc: { zh: '招聘申请记录 WCA ID 或三阶魔方平均还原时间。', en: 'Store a WCA ID or average 3×3 solve time with career applications.' } },
