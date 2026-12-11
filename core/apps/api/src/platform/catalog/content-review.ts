@@ -3,6 +3,14 @@ import { badRequest, conflict } from '../errors.js';
 import { enumField, type JsonObject } from '../validation.js';
 import { requirePublicCourseInstructors } from './course-access.js';
 
+export function instructorReviewLink(courseId: string, lessonId: string | null, quizId: string | null) {
+  const path = `/platform/instructor/courses/${encodeURIComponent(courseId)}`;
+  if (!lessonId) return `${path}?tab=details`;
+  const query = new URLSearchParams({ lesson: lessonId });
+  if (quizId) query.set('quiz', quizId);
+  return `${path}?${query}`;
+}
+
 export function requiresContentReview(admin: boolean, status: string): boolean {
   return !admin && (status === 'published' || status === 'unlisted');
 }
@@ -48,6 +56,43 @@ export async function submitContentReview(db: PlatformDb, input: {
     VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6::jsonb,$7,$8::uuid) RETURNING id::text AS id
   `, [input.courseId, input.lessonId ?? null, input.baseRevision, input.candidateRevision, input.targetStatus, input.metadata, input.userId, input.quizId ?? null]);
   return rows[0]!.id;
+}
+
+export async function saveLessonWorkingDraft(db: PlatformDb, input: {
+  courseId: string; lessonId: string; baseRevision: number; candidateRevision: number;
+  metadata: Record<string, unknown>; userId: number | null;
+}) {
+  await platformQuery(db, `
+    INSERT INTO platform_content_reviews
+      (course_id,lesson_id,base_revision,candidate_revision,target_status,metadata,status,submitted_by_user_id)
+    VALUES ($1::uuid,$2::uuid,$3,$4,'published',$5::jsonb,'draft',$6)
+  `, [input.courseId, input.lessonId, input.baseRevision, input.candidateRevision, input.metadata, input.userId]);
+}
+
+// Called under the same course lock and transaction as the lesson submission.
+export async function submitDraftCourseWithLesson(db: PlatformDb, courseId: string, userId: number | null) {
+  const [course] = await platformQuery<{
+    currentRevision: number; slug: string; baseAmountMinor: number | string;
+    memberAmountMinor: number | string | null; currency: string; enrollmentMode: string;
+  }>(db, `
+    SELECT c.current_revision AS "currentRevision", c.slug, c.base_amount_minor AS "baseAmountMinor",
+      c.member_amount_minor AS "memberAmountMinor", c.currency, c.enrollment_mode AS "enrollmentMode"
+    FROM platform_courses c WHERE c.id=$1::uuid AND c.status='draft'
+      AND NOT EXISTS (
+        SELECT 1 FROM platform_content_reviews r WHERE r.course_id=c.id AND r.lesson_id IS NULL AND r.quiz_id IS NULL
+          AND (r.status='pending' OR (r.base_revision=c.current_revision AND r.status IN ('rejected', 'withdrawn')))
+      )
+  `, [courseId]);
+  if (!course) return null;
+  const { currentRevision, baseAmountMinor, memberAmountMinor, ...metadata } = course;
+  return submitContentReview(db, {
+    courseId, baseRevision: currentRevision, candidateRevision: currentRevision, targetStatus: 'published', userId,
+    metadata: {
+      ...metadata,
+      baseAmountMinor: Number(baseAmountMinor),
+      memberAmountMinor: memberAmountMinor == null ? null : Number(memberAmountMinor),
+    },
+  });
 }
 
 export async function assertNoPendingContentReview(db: PlatformDb, courseId: string, lessonId: string | null, quizId: string | null = null) {

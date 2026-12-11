@@ -1,4 +1,3 @@
-import { LESSON_FIRST_PUBLICATION } from '../catalog/course-fields.js';
 import { requirePlatformActor } from '../auth.js';
 import { decryptPlatformPrivateData, encryptPlatformPrivateData } from '../data_encryption.js';
 import { withIdempotency, platformQuery, enqueuePlatformEvent, sendMutation, platformDb } from '../db.js';
@@ -146,7 +145,7 @@ export function registerQuizRoutes(platformLearningRoutes: Hono): void {
       platformQuery(db, `SELECT status,progress_bps AS "progressBps",position_seconds AS "positionSeconds" FROM platform_lesson_progress WHERE user_id=$1 AND lesson_id=$2::uuid`,[actor.userId,lessonId]),
       platformQuery(db, `SELECT id::text,body,position_seconds AS "positionSeconds",updated_at AS "updatedAt" FROM platform_lesson_notes WHERE user_id=$1 AND lesson_id=$2::uuid ORDER BY position_seconds,created_at`,[actor.userId,lessonId]),
       platformQuery(db, `SELECT a.id::text,a.quiz_id::text AS "quizId",a.quiz_revision AS "quizRevision",a.attempt_number AS "attemptNumber",a.score_bps AS "scoreBps",a.passed,a.graded_at AS "gradedAt",a.answers_snapshot_encrypted,a.answers_key_version FROM platform_quiz_attempts a JOIN platform_quizzes q ON q.id=a.quiz_id WHERE a.user_id=$1 AND q.lesson_id=$2::uuid AND a.status='graded' ORDER BY a.attempt_number DESC LIMIT 30`,[actor.userId,lessonId]),
-      platformQuery(db, `SELECT l.id::text,l.ordinal,r.title_zh AS "titleZh",r.title_en AS "titleEn",l.access_scope AS "accessScope",r.duration_seconds AS "durationSeconds",COALESCE(p.status,'not_started') AS status,COALESCE(p.progress_bps,0) AS "progressBps" FROM platform_lessons l JOIN platform_lesson_revisions r ON r.lesson_id=l.id AND r.revision=l.current_revision LEFT JOIN platform_lesson_progress p ON p.lesson_id=l.id AND p.user_id=$1 WHERE l.course_id=$2::uuid AND l.status='published' ORDER BY ${LESSON_FIRST_PUBLICATION}, l.ordinal`,[actor.userId,lesson.courseId]),
+      platformQuery(db, `SELECT l.id::text,l.ordinal,r.title_zh AS "titleZh",r.title_en AS "titleEn",l.access_scope AS "accessScope",r.duration_seconds AS "durationSeconds",COALESCE(p.status,'not_started') AS status,COALESCE(p.progress_bps,0) AS "progressBps" FROM platform_lessons l JOIN platform_lesson_revisions r ON r.lesson_id=l.id AND r.revision=l.current_revision LEFT JOIN platform_lesson_progress p ON p.lesson_id=l.id AND p.user_id=$1 WHERE l.course_id=$2::uuid AND l.status='published' ORDER BY l.ordinal`,[actor.userId,lesson.courseId]),
     ]);
     privateNoStore(c);
     return c.json({progress:progress[0]??null,notes,lessons,attempts:attempts.map(({answers_snapshot_encrypted,answers_key_version,...attempt})=>({...attempt,...decryptPlatformPrivateData(Buffer.from(answers_snapshot_encrypted as Uint8Array),Number(answers_key_version))}))});

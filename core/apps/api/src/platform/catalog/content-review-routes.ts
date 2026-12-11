@@ -5,9 +5,9 @@ import { requirePlatformActor, requirePlatformAdmin, type PlatformActor } from '
 import { enqueuePlatformEvent, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { readJsonObject, enumField, stringField } from '../validation.js';
-import { authorizeCourseWrite, requiredParam, requirePublicCourseInstructors } from './course-access.js';
+import { assertCourseSlugAvailable, authorizeCourseWrite, requiredParam, requirePublishedLessonForPaidCourse, requirePublicCourseInstructors, rethrowCourseSlugConflict } from './course-access.js';
 import { hashJson } from './course-fields.js';
-import { nextContentRevision } from './content-review.js';
+import { instructorReviewLink, nextContentRevision } from './content-review.js';
 import { saveCourseTrialLessonSelection } from './course-routes.js';
 
 interface ContentReview extends Record<string, unknown> {
@@ -84,6 +84,8 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
     } else {
       await requirePublicCourseInstructors(db, courseId, review.submittedBy, review.targetStatus === 'published');
       if (Number(course.revision) !== review.baseRevision) conflict('The course changed after submission');
+      await assertCourseSlugAvailable(db, String(meta.slug), courseId, false);
+      await requirePublishedLessonForPaidCourse(db, courseId, review.targetStatus, meta.enrollmentMode, meta.baseAmountMinor);
       const next = await nextContentRevision(db, courseId);
       const [candidate] = await platformQuery<{ presentation: Record<string, unknown> } & Record<string, unknown>>(db, `
         SELECT title_zh AS "titleZh", title_en AS "titleEn", summary_zh AS "summaryZh", summary_en AS "summaryEn",
@@ -136,7 +138,7 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
         VALUES ($1, 'teaching_message', 'CubeRoot', LEFT($2, 200), $3, $4, $5) ON CONFLICT DO NOTHING
       `, [ownerKey(review.submittedBy, account.wcaId),
         `${subject} · ${outcome}`, [name?.title, note].filter(Boolean).join('\n'),
-        `/platform/instructor/courses/${courseId}`, `content-review:${review.id}:${decision}`]);
+        instructorReviewLink(courseId, review.lessonId, review.quizId), `content-review:${review.id}:${decision}`]);
     }
   }
 }
@@ -167,7 +169,7 @@ async function decideReview(c: Context, admin: boolean) {
     if (review.status !== 'pending') conflict('This submission has already been decided or withdrawn');
     await applyReviewDecision(db, actor, courseId, course, review, decision, note);
     return { status: 200, body: { review: { id: review.id, status: decision } }, resourceType: 'course', resourceId: courseId };
-  });
+  }).catch(rethrowCourseSlugConflict);
   return sendMutation(c, result);
 }
 
@@ -181,11 +183,11 @@ async function approveCourseReviews(c: Context) {
     const reviews = await platformQuery<ContentReview>(db, `
       SELECT ${REVIEW_PROJECTION} FROM platform_content_reviews
       WHERE course_id=$1::uuid AND status='pending'
-      ORDER BY CASE WHEN quiz_id IS NOT NULL THEN 2 WHEN lesson_id IS NOT NULL THEN 1 ELSE 0 END, submitted_at, id FOR UPDATE
+      ORDER BY CASE WHEN quiz_id IS NOT NULL THEN 2 WHEN lesson_id IS NOT NULL THEN 0 ELSE 1 END, submitted_at, id FOR UPDATE
     `, [courseId]);
     for (const review of reviews) await applyReviewDecision(db, actor, courseId, course, review, 'approved', '');
     return { status: 200, body: { approvedCount: reviews.length }, resourceType: 'course', resourceId: courseId };
-  });
+  }).catch(rethrowCourseSlugConflict);
   return sendMutation(c, result);
 }
 

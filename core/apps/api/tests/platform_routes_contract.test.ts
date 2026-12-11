@@ -72,7 +72,9 @@ describe('Platform typed quiz contract', () => {
     expect(catalogSource).not.toContain('JSON.stringify(revision.body');
     expect(catalogSource).not.toContain('JSON.stringify(question.choices)');
     expect(catalogSource).not.toContain('JSON.stringify({ experience');
-    expect(catalogSource.match(/revision.titleEn, revision.bodyZh, revision.bodyEn/g)).toHaveLength(2);
+    const writeLesson = functionBlock(catalogSource, 'saveLesson');
+    expect(writeLesson).toContain('[rows[0].id, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn,');
+    expect(writeLesson).toContain('[old.id, nextRevision, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn,');
   });
   it('pins revision CASE parameters to the status and publisher column types', () => {
     expect(catalogSource.match(/CASE WHEN \$\d+::varchar = 'published' THEN \$\d+::bigint ELSE NULL END/g)).toHaveLength(5);

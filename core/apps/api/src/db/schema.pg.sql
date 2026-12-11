@@ -1312,7 +1312,10 @@ CREATE TABLE platform_content_reviews (
   candidate_revision INTEGER NOT NULL CHECK (candidate_revision > 0),
   target_status VARCHAR(20) NOT NULL CHECK (target_status IN ('published', 'unlisted')),
   metadata JSONB NOT NULL CHECK (jsonb_typeof(metadata) = 'object'),
-  status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'withdrawn')),
+  status VARCHAR(20) NOT NULL DEFAULT 'pending' CONSTRAINT platform_content_reviews_status_check CHECK (
+    status IN ('pending', 'approved', 'rejected', 'withdrawn')
+    OR (status = 'draft' AND quiz_id IS NULL)
+  ),
   submitted_by_user_id BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   decided_by_user_id BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   decision_note TEXT,

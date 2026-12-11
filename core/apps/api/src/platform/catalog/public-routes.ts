@@ -147,7 +147,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
           'durationSeconds', lr.duration_seconds, 'accessScope', l.access_scope,
           'hasVideo', lr.media_id IS NOT NULL, 'coverId', cover.id::text, 'revision', lr.revision,
           'hasQuiz', EXISTS (SELECT 1 FROM platform_quizzes q WHERE q.lesson_id = l.id AND q.status = 'published' AND q.current_revision IS NOT NULL)
-        ) ORDER BY publication.first_published_at, l.ordinal)
+        ) ORDER BY l.ordinal)
         FROM platform_lessons l
         JOIN platform_lesson_revisions lr ON lr.lesson_id = l.id AND lr.revision = l.current_revision
         CROSS JOIN LATERAL (SELECT ${LESSON_FIRST_PUBLICATION} AS first_published_at) publication

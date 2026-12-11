@@ -631,6 +631,8 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 398, slug: 'platform_course_working_drafts', desc: { zh: '保留已发布课程的编辑草稿，撤回归档课程遗留的待审项。', en: 'Keep working drafts for published courses and withdraw stranded reviews for archived courses.' } },
+  { n: 399, slug: 'platform_lesson_working_drafts', desc: { zh: '允许已发布课时保存独立的编辑草稿。', en: 'Allow published lessons to retain separate working drafts.' } },
   { n: 381, slug: 'cubiq_nav_site', desc: { zh: '网址导航收录 CFOP 视频复盘工具 cubiq。', en: 'List cubiq in the directory for CFOP video reconstruction.' } },
   { n: 380, slug: 'guest_competition_push', desc: { zh: '游客设备按国家订阅公开比赛公示。', en: 'Country subscriptions for competition announcements on guest devices.' } },
   { n: 379, slug: 'competition_late_cube_connection', desc: { zh: '记录打乱发放后才连接的智能魔方，沿用本把原始截止时间。', en: 'Preserve the original attempt deadline when a smart cube connects after scramble release.' } },

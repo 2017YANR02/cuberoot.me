@@ -9,14 +9,20 @@ import {
   sendMutation,
   type PlatformDb,
 } from '../db.js';
-import { isPlatformIntroductionLesson, platformTrialLessonIds } from '@cuberoot/shared/platform';
+import { isPlatformIntroductionLesson, platformCoursePresentationKey, platformTrialAccessChanges, platformTrialLessonIds } from '@cuberoot/shared/platform';
 import { notFound, badRequest, conflict } from '../errors.js';
 import { privateNoStore } from '../http.js';
-import { booleanField, pagination, positiveIntegerParam, readJsonObject } from '../validation.js';
-import { requiredParam, authorizeCourseWrite, requirePublicCourseInstructors } from './course-access.js';
-import { COURSE_PRESENTATION, courseProjection, courseFields, requireBilingualTitle, hashJson } from './course-fields.js';
-import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, withdrawPendingContentReview, assertNoPendingContentReview } from './content-review.js';
+import { booleanField, pagination, positiveIntegerParam, readJsonObject, stringField } from '../validation.js';
+import { requiredParam, assertCourseSlugAvailable, authorizeCourseWrite, requirePublishedLessonForPaidCourse, requirePublicCourseInstructors, rethrowCourseSlugConflict } from './course-access.js';
+import { COURSE_PRESENTATION, effectiveCoursePresentation, courseProjection, courseFields, requireBilingualTitle, hashJson } from './course-fields.js';
+import { requiresContentReview, contentReviewIntent, instructorReviewLink, nextContentRevision, submitContentReview, withdrawPendingContentReview, assertNoPendingContentReview } from './content-review.js';
 import { type Context, type Hono } from 'hono';
+
+const COURSE_EDIT_VERSION = `concat_ws(':', c.id, c.current_revision, c.status, review.candidate_revision, review.status)`;
+
+function courseEditConflict(): never {
+  conflict('Course changed since it was loaded. Open the latest version before saving.', { reason: 'course_edit_conflict' });
+}
 
 async function listManagedCourses(c: Context, admin: boolean): Promise<Response> {
   const actor = admin ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
@@ -26,10 +32,12 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
   let instructorId: string | null = null;
   if (!admin) instructorId = await requireInstructor(db, actor);
   const pendingOnly = admin && c.req.query('pending') === '1';
+  const reviewOnly = admin && c.req.query('reviewOnly') === '1';
   const id = c.req.param('id') ? requiredParam(c, 'id') : null;
   const rows = await platformQuery(db, `
-    SELECT ${courseProjection(`CASE WHEN review.status IN ('pending','rejected','withdrawn') THEN ${COURSE_PRESENTATION}
+    SELECT ${courseProjection(`CASE WHEN review.status IN ('draft','pending','rejected','withdrawn') THEN ${COURSE_PRESENTATION}
       ELSE ${COURSE_PRESENTATION} - 'trialLessonIds' END`)}, COUNT(*) OVER()::int AS "resultTotal",
+      ${COURSE_EDIT_VERSION} AS "editVersion",
       (SELECT COALESCE(t.is_visible, FALSE) FROM platform_instructors i
        LEFT JOIN teacher_directory_entries t ON t.id = i.teacher_entry_id
        WHERE i.id = $1::uuid) AS "instructorProfileVisible",
@@ -42,58 +50,101 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
         WHERE qr.course_id=c.id AND qr.status='pending' AND $2::text IS NOT NULL), '[]'::jsonb) AS "pendingQuizzes",
       review.id::text AS "reviewId", review.status AS "reviewStatus", review.decision_note AS "reviewNote",
       CASE WHEN $2::text IS NOT NULL AND live.status='published' AND review.id IS NOT NULL THEN jsonb_build_object(
-        'titleZh', live.title_zh, 'titleEn', live.title_en, 'summaryZh', live.summary_zh, 'summaryEn', live.summary_en,
-        'descriptionZh', live.description_zh, 'descriptionEn', live.description_en, 'presentation', live.presentation,
+        'titleZh', live.title_zh, 'titleEn', live.title_en, 'summaryZh', COALESCE(NULLIF(live.summary_zh,''),c.presentation_defaults->>'summaryZh',live.summary_zh),
+        'summaryEn', COALESCE(NULLIF(live.summary_en,''),c.presentation_defaults->>'summaryEn',live.summary_en),
+        'descriptionZh', live.description_zh, 'descriptionEn', live.description_en, 'presentation', ${effectiveCoursePresentation('live.presentation')}, 'slug', c.slug,
         'status', c.status, 'baseAmountMinor', c.base_amount_minor, 'memberAmountMinor', c.member_amount_minor,
         'currency', c.currency, 'enrollmentMode', c.enrollment_mode
       ) END AS "reviewBase",
       review.target_status AS "reviewTargetStatus", review.metadata AS "reviewMetadata", review.submitted_at AS "reviewSubmittedAt",
       (SELECT display_name_snapshot FROM platform_instructors WHERE user_id=review.submitted_by_user_id) AS "reviewSubmittedBy",
-      COALESCE((SELECT jsonb_agg(jsonb_build_object('id', l.id::text, 'slug', l.slug,
-        'ordinal', l.ordinal, 'status', l.status, 'liveAccessScope', l.access_scope,
-        'accessScope', CASE WHEN lreview.status IN ('pending','rejected','withdrawn') THEN COALESCE(lreview.metadata->>'accessScope', l.access_scope) ELSE l.access_scope END,
-        'lessonType', CASE WHEN lreview.status IN ('pending','rejected','withdrawn') THEN COALESCE(lreview.metadata->>'lessonType', l.lesson_type) ELSE l.lesson_type END,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id', l.id::text, 'slug', COALESCE(lreview.metadata->>'slug',l.slug),
+        'ordinal', COALESCE((lreview.metadata->>'ordinal')::int,l.ordinal), 'status', l.status, 'liveAccessScope', l.access_scope,
+        'accessScope', CASE WHEN lreview.metadata->>'accessScopeChanged' IS DISTINCT FROM 'false' THEN COALESCE(lreview.metadata->>'accessScope', l.access_scope) ELSE l.access_scope END,
+        'lessonType', COALESCE(lreview.metadata->>'lessonType', l.lesson_type),
         'liveSection', jsonb_build_object('lessonType', l.lesson_type, 'slug', l.slug, 'titleZh', llive.title_zh, 'titleEn', llive.title_en),
-        'mediaId', lr.media_id::text, 'durationSeconds', lr.duration_seconds,
+        'hasVideo', CASE WHEN lr.revision IS NOT NULL AND (NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL) THEN lr.media_id IS NOT NULL END,
+        'mediaId', CASE WHEN NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL THEN lr.media_id::text END,
+        'durationSeconds', CASE WHEN NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL THEN lr.duration_seconds END,
         'titleZh', lr.title_zh, 'titleEn', lr.title_en,
-        'coverMediaId', lr.cover_media_id::text, 'bodyZh', CASE WHEN $2::text IS NOT NULL THEN lr.body_zh END,
-        'bodyEn', CASE WHEN $2::text IS NOT NULL THEN lr.body_en END,
-        'videoChapters', CASE WHEN $2::text IS NOT NULL THEN lr.body_zh->'videoChapters' END,
+        'coverMediaId', CASE WHEN NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL THEN lr.cover_media_id::text END,
+        'bodyZh', CASE WHEN $2::text IS NOT NULL AND (NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL) THEN lr.body_zh END,
+        'bodyEn', CASE WHEN $2::text IS NOT NULL AND (NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL) THEN lr.body_en END,
+        'videoChapters', CASE WHEN $2::text IS NOT NULL AND (NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL) THEN lr.body_zh->'videoChapters' END,
         'reviewId', lreview.id::text, 'reviewStatus', lreview.status, 'reviewNote', lreview.decision_note,
         'reviewBase', CASE WHEN $2::text IS NOT NULL AND llive.status='published' AND lreview.id IS NOT NULL THEN jsonb_build_object(
           'titleZh', llive.title_zh, 'titleEn', llive.title_en, 'bodyZh', llive.body_zh, 'bodyEn', llive.body_en,
           'videoChapters', llive.body_zh->'videoChapters',
           'mediaId', llive.media_id::text, 'coverMediaId', llive.cover_media_id::text,
-          'status', l.status, 'accessScope', l.access_scope, 'lessonType', l.lesson_type
+          'status', l.status, 'accessScope', l.access_scope, 'lessonType', l.lesson_type,
+          'slug', l.slug, 'ordinal', l.ordinal, 'durationSeconds', llive.duration_seconds
         ) END, 'reviewMetadata', lreview.metadata, 'reviewTargetStatus', lreview.target_status, 'reviewSubmittedAt', lreview.submitted_at,
         'reviewSubmittedBy', (SELECT display_name_snapshot FROM platform_instructors WHERE user_id=lreview.submitted_by_user_id),
-        'driveVideo', (SELECT media.metadata->>'driveNodeId' FROM platform_media_assets media WHERE media.id = lr.media_id)) ORDER BY l.ordinal)
+        'driveVideo', CASE WHEN NOT $8::boolean THEN (SELECT media.metadata->>'driveNodeId' FROM platform_media_assets media WHERE media.id = lr.media_id) END) ORDER BY l.ordinal)
       FROM platform_lessons l LEFT JOIN LATERAL (
-        SELECT * FROM platform_content_reviews WHERE lesson_id=l.id AND quiz_id IS NULL AND base_revision=l.current_revision AND l.status<>'archived' ORDER BY submitted_at DESC, id DESC LIMIT 1
-      ) lreview ON true
+        SELECT * FROM platform_content_reviews WHERE lesson_id=l.id AND quiz_id IS NULL AND base_revision=l.current_revision AND l.status<>'archived'
+          AND ($1::uuid IS NOT NULL OR status<>'draft')
+        ORDER BY candidate_revision DESC, submitted_at DESC, id DESC LIMIT 1
+      ) lreview ON (NOT $8::boolean OR lreview.status IN ('pending','rejected'))
       LEFT JOIN platform_lesson_revisions lr ON lr.lesson_id = l.id AND lr.revision =
-        CASE WHEN lreview.status IN ('pending','rejected','withdrawn') THEN lreview.candidate_revision ELSE l.current_revision END
+        CASE WHEN lreview.status IN ('draft','pending','rejected','withdrawn') THEN lreview.candidate_revision ELSE l.current_revision END
       LEFT JOIN platform_lesson_revisions llive ON llive.lesson_id=l.id AND llive.revision=l.current_revision
-      WHERE l.course_id = c.id), '[]'::jsonb) AS lessons
+      WHERE l.course_id = c.id AND (NOT $8::boolean OR l.status='published' OR lreview.id IS NOT NULL
+        OR (l.status<>'archived' AND EXISTS (
+          SELECT 1 FROM platform_content_reviews pending_quiz WHERE pending_quiz.lesson_id=l.id
+            AND pending_quiz.quiz_id IS NOT NULL AND pending_quiz.status='pending'
+        )))), '[]'::jsonb) AS lessons
     FROM platform_courses c
     LEFT JOIN LATERAL (
-      SELECT * FROM platform_content_reviews WHERE course_id=c.id AND lesson_id IS NULL AND base_revision=c.current_revision AND c.status<>'archived' ORDER BY submitted_at DESC, id DESC LIMIT 1
-    ) review ON true
+      SELECT * FROM platform_content_reviews WHERE course_id=c.id AND lesson_id IS NULL AND base_revision=c.current_revision
+        AND c.status<>'archived'
+      ORDER BY candidate_revision DESC, submitted_at DESC, id DESC LIMIT 1
+    ) review ON ($1::uuid IS NOT NULL OR review.status<>'draft')
+      AND (NOT $8::boolean OR review.status IN ('pending','rejected'))
     LEFT JOIN platform_course_revisions r ON r.course_id = c.id AND r.revision =
-      CASE WHEN review.status IN ('pending','rejected','withdrawn') THEN review.candidate_revision ELSE c.current_revision END
+      CASE WHEN review.status IN ('draft','pending','rejected','withdrawn') THEN review.candidate_revision ELSE c.current_revision END
     LEFT JOIN platform_course_revisions live ON live.course_id=c.id AND live.revision=c.current_revision
     WHERE ($1::uuid IS NULL OR EXISTS (
       SELECT 1 FROM platform_course_owners co WHERE co.course_id = c.id AND co.instructor_id = $1::uuid AND co.status = 'active'
     )) AND ($2::text IS NULL OR c.id::text = $2 OR c.slug = $2)
     AND ($5='' OR r.title_zh ILIKE '%'||$5||'%' OR r.title_en ILIKE '%'||$5||'%')
-    AND (NOT $7::boolean OR EXISTS (
+    AND (NOT $8::boolean OR c.status IN ('published','unlisted') OR (c.status='archived' AND c.published_at IS NOT NULL)
+      OR review.id IS NOT NULL OR EXISTS (
+        SELECT 1 FROM platform_content_reviews pending_child WHERE pending_child.course_id=c.id
+          AND pending_child.lesson_id IS NOT NULL AND pending_child.status='pending'
+      ))
+    AND (NOT $7::boolean OR (c.status<>'archived' AND EXISTS (
       SELECT 1 FROM platform_content_reviews pending WHERE pending.course_id=c.id AND pending.status='pending'
-    ))
+    )))
     ORDER BY CASE WHEN $1::uuid IS NULL AND (review.status='pending' OR EXISTS (SELECT 1 FROM platform_content_reviews pending WHERE pending.course_id=c.id AND pending.status='pending')) THEN 0 ELSE 1 END,
       CASE WHEN $6='title' THEN COALESCE(NULLIF(r.title_zh,''),r.title_en) END ASC, c.updated_at DESC, c.id LIMIT $3 OFFSET $4
-  `, [instructorId, id, pageSize, offset,q,c.req.query('sort')??'updated', pendingOnly]);
+  `, [instructorId, id, pageSize, offset,q,c.req.query('sort')??'updated', pendingOnly, reviewOnly]);
   if (id && !rows[0]) notFound('Course');
-  if (admin && id && rows[0]) {
+  if (!admin && id && rows[0]) {
+    const courseId = String(rows[0].id);
+    const history = await platformQuery<{
+      id: string; lessonId: string | null; quizId: string | null;
+      titleZh: string | null; titleEn: string | null; status: string;
+      note: string | null; submittedAt: string; decidedAt: string | null;
+    }>(db, `
+      SELECT r.id::text, r.lesson_id::text AS "lessonId", r.quiz_id::text AS "quizId",
+        COALESCE(qv.title_zh, lv.title_zh, cv.title_zh) AS "titleZh",
+        COALESCE(qv.title_en, lv.title_en, cv.title_en) AS "titleEn",
+        r.status, r.decision_note AS note, r.submitted_at AS "submittedAt", r.decided_at AS "decidedAt"
+      FROM (
+        SELECT * FROM platform_content_reviews WHERE course_id=$1::uuid AND status<>'draft'
+        ORDER BY submitted_at DESC, id DESC LIMIT 50
+      ) r
+      LEFT JOIN platform_course_revisions cv ON r.lesson_id IS NULL AND cv.course_id=r.course_id AND cv.revision=r.candidate_revision
+      LEFT JOIN platform_lesson_revisions lv ON r.quiz_id IS NULL AND lv.lesson_id=r.lesson_id AND lv.revision=r.candidate_revision
+      LEFT JOIN platform_quiz_revisions qv ON qv.quiz_id=r.quiz_id AND qv.revision=r.candidate_revision
+      ORDER BY r.submitted_at DESC, r.id DESC
+    `, [courseId]);
+    rows[0].contentReviewHistory = history.map(record => ({
+      ...record, link: instructorReviewLink(courseId, record.lessonId, record.quizId),
+    }));
+  }
+  if (admin && id && rows[0] && !reviewOnly) {
     const moderationPage = positiveIntegerParam(c.req.query('moderationPage') ?? '1', 'moderationPage');
     if (moderationPage > 10000) badRequest('moderationPage is out of range');
     const reviews = await platformQuery(db, `
@@ -126,6 +177,8 @@ async function createCourse(c: Context, admin: boolean): Promise<Response> {
   }
   const result = await withIdempotency(c, actor, `platform.${admin ? 'admin' : 'instructor'}.course.create`, body, async (db) => {
     const instructorId = admin ? null : await requireInstructor(db, actor);
+    await assertCourseSlugAvailable(db, input.slug!, null);
+    await requirePublishedLessonForPaidCourse(db, null, status, input.enrollmentMode ?? 'purchase', input.baseAmountMinor ?? 0);
     try {
       const rows = await platformQuery<{ id: string; slug: string }>(db, `
         INSERT INTO platform_courses (
@@ -167,6 +220,8 @@ async function createCourse(c: Context, admin: boolean): Promise<Response> {
         `course:${row.id}:created`, { courseId: row.id, status });
       return { status: 201, body: { course: { ...row, status, reviewStatus: reviewRequired ? 'pending' : null } }, resourceType: 'course', resourceId: row.id };
     } catch (error) {
+      if (typeof error === 'object' && error !== null && 'constraint_name' in error
+        && error.constraint_name === 'platform_courses_slug_key') rethrowCourseSlugConflict(error);
       if (isPostgresConflict(error)) conflict('Course data conflicts with an existing record');
       throw error;
     }
@@ -205,38 +260,66 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
   const actor = admin ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
   const key = requiredParam(c, 'id');
   const body = await readJsonObject(c);
+  const editVersion = stringField(body, 'editVersion', { min: 1, max: 128 });
   const input = courseFields(contentReviewIntent(body, admin), false);
   const result = await withIdempotency(c, actor, `platform.${admin ? 'admin' : 'instructor'}.course.update:${key}`, body, async (db) => {
     const id = await authorizeCourseWrite(db, actor, key);
+    // Read revisions and review rows in a new statement after acquiring the same lock used by approvals.
+    await platformQuery(db, 'SELECT id FROM platform_courses WHERE id=$1::uuid FOR UPDATE', [id]);
     const existing = await platformQuery<Record<string, unknown>>(db, `
       SELECT c.slug, c.status, c.base_amount_minor AS "baseAmountMinor", c.member_amount_minor AS "memberAmountMinor",
         c.currency, c.enrollment_mode AS "enrollmentMode", c.current_revision AS "currentRevision",
+        ${COURSE_EDIT_VERSION} AS "editVersion",
         r.title_zh AS "titleZh", r.title_en AS "titleEn", r.summary_zh AS "summaryZh", r.summary_en AS "summaryEn",
         r.description_zh AS "descriptionZh", r.description_en AS "descriptionEn", r.presentation,
         live.presentation AS "livePresentation", review.status AS "editingReviewStatus",
-        CASE WHEN review.status IN ('rejected','withdrawn') THEN review.metadata END AS "candidateMetadata"
+        CASE WHEN review.status IN ('draft','rejected','withdrawn') THEN review.metadata END AS "candidateMetadata"
       FROM platform_courses c
       JOIN platform_course_revisions live ON live.course_id=c.id AND live.revision=c.current_revision
-      LEFT JOIN LATERAL (SELECT candidate_revision,status,metadata FROM platform_content_reviews WHERE course_id=c.id AND lesson_id IS NULL AND base_revision=c.current_revision ORDER BY submitted_at DESC,id DESC LIMIT 1) review ON true
-      JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=CASE WHEN review.status IN ('rejected','withdrawn') AND c.status<>'archived' THEN review.candidate_revision ELSE c.current_revision END
-      WHERE c.id = $1::uuid FOR UPDATE OF c
-    `, [id]);
+      LEFT JOIN LATERAL (
+        SELECT candidate_revision,status,metadata FROM platform_content_reviews WHERE course_id=c.id AND lesson_id IS NULL
+          AND base_revision=c.current_revision AND c.status<>'archived'
+        ORDER BY candidate_revision DESC,submitted_at DESC,id DESC LIMIT 1
+      ) review ON (NOT $2::boolean OR review.status<>'draft')
+      JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=CASE WHEN review.status IN ('draft','rejected','withdrawn') AND c.status<>'archived' THEN review.candidate_revision ELSE c.current_revision END
+      WHERE c.id = $1::uuid
+    `, [id, admin]);
     const current = existing[0];
     if (!current) notFound('Course');
+    if (editVersion !== undefined && editVersion !== current.editVersion) courseEditConflict();
+    const status = input.status ?? (current.editingReviewStatus === 'draft' ? 'draft' : String(current.status));
+    if (input.status === 'archived') return archiveCourseWrite(db, id);
+    if (current.status === 'archived') {
+      if (status !== 'draft') conflict('Restore the archived course to draft first');
+      await withdrawPendingContentReview(db, id, null, true);
+    } else {
+      await assertNoPendingContentReview(db, id, null);
+    }
     const old = { ...current, ...(current.status !== 'archived' && current.candidateMetadata && typeof current.candidateMetadata === 'object' ? current.candidateMetadata : {}) };
-    await assertNoPendingContentReview(db, id, null);
-    const status = input.status ?? String(old.status);
+    // A legacy editor always sent both titles and the enrollment mode, including for title-only edits.
+    // Sparse API patches carry explicit field intent and retain their existing behavior.
+    const legacyFormSnapshot = editVersion === undefined && input.titleZh !== undefined
+      && input.titleEn !== undefined && input.enrollmentMode !== undefined;
+    if (legacyFormSnapshot && (
+      (input.baseAmountMinor !== undefined && input.baseAmountMinor !== Number(old.baseAmountMinor))
+      || (input.memberAmountMinor !== undefined && input.memberAmountMinor !== (old.memberAmountMinor == null ? null : Number(old.memberAmountMinor)))
+      || (input.currency !== undefined && input.currency !== old.currency)
+      || (input.enrollmentMode !== undefined && input.enrollmentMode !== old.enrollmentMode)
+    )) courseEditConflict();
     const reviewRequired = requiresContentReview(admin, status);
+    const keepLive = !admin && status === 'draft' && ['published', 'unlisted'].includes(String(current.status));
+    const slug = input.slug ?? String(old.slug);
+    if (slug !== current.slug) await assertCourseSlugAvailable(db, slug, id);
     if (admin && status === 'published') await requirePublicCourseInstructors(db, id, null, true);
     const historicalSelection = platformTrialLessonIds(old.livePresentation);
-    const editingCandidate = old.status !== 'archived' && ['rejected','withdrawn'].includes(String(old.editingReviewStatus));
+    const editingCandidate = old.status !== 'archived' && ['draft','rejected','withdrawn'].includes(String(old.editingReviewStatus));
     const requestedSelection = platformTrialLessonIds(input.presentation);
     const explicitSelection = booleanField(body, 'trialSelectionChanged') === true;
     // Older clients may submit an unchanged selection from a sealed live revision.
     const staleSnapshot = !editingCandidate && !explicitSelection && historicalSelection !== undefined
       && JSON.stringify(requestedSelection) === JSON.stringify([...historicalSelection].sort());
     // Only legacy clients submit a course-wide selection; course edits otherwise leave lesson access alone.
-    const selection = staleSnapshot ? undefined : requestedSelection;
+    const selection = staleSnapshot ? undefined : requestedSelection ?? (editingCandidate ? platformTrialLessonIds(old.presentation) : undefined);
     const presentation = { ...(input.presentation ?? old.presentation as Record<string, unknown> ?? {}) };
     if (input.presentation && old.presentation && typeof old.presentation === 'object') {
       for (const key of ['target', 'targetZh', 'targetEn']) {
@@ -246,6 +329,7 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
     }
     delete presentation.trialLessonIds;
     let trialSelectionBase: string[] | undefined;
+    let changesTrialAccess = false;
     if (selection !== undefined) {
       const eligible = await courseTrialLessons(db, id);
       const eligibleIds = new Set(eligible.map(lesson => lesson.id));
@@ -253,7 +337,8 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
       const savedBase = platformTrialLessonIds({ trialLessonIds: old.trialSelectionBase });
       const effective = eligible.filter(lesson => lesson.accessScope === 'public').map(lesson => lesson.id);
       trialSelectionBase = editingCandidate && !explicitSelection && savedBase ? savedBase : effective;
-      if (reviewRequired) presentation.trialLessonIds = selection;
+      changesTrialAccess = platformTrialAccessChanges(eligible, selection, trialSelectionBase);
+      if (reviewRequired || keepLive) presentation.trialLessonIds = selection;
       else await saveCourseTrialLessonSelection(db, id, selection, trialSelectionBase);
     }
     const revision = {
@@ -264,6 +349,26 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
     const baseAmountMinor = input.baseAmountMinor ?? Number(old.baseAmountMinor);
     const memberAmountMinor = input.memberAmountMinor === undefined ? old.memberAmountMinor : input.memberAmountMinor;
     if (memberAmountMinor != null && Number(memberAmountMinor) > baseAmountMinor) badRequest('memberAmountMinor cannot exceed baseAmountMinor');
+    const metadata = { slug, baseAmountMinor, memberAmountMinor, currency: input.currency ?? old.currency,
+      enrollmentMode: input.enrollmentMode ?? old.enrollmentMode, ...(trialSelectionBase && { trialSelectionBase }) };
+    if (reviewRequired && status === current.status && !changesTrialAccess
+      && slug === current.slug && baseAmountMinor === Number(current.baseAmountMinor)
+      && String(memberAmountMinor ?? '') === String(current.memberAmountMinor ?? '')
+      && metadata.currency === current.currency && metadata.enrollmentMode === current.enrollmentMode) {
+      const [live] = await platformQuery(db, `
+        SELECT ${COURSE_PRESENTATION} AS presentation, ${effectiveCoursePresentation('($2::jsonb)')} AS proposed
+        FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
+        WHERE c.id=$1::uuid AND r.status='published'
+          AND COALESCE(NULLIF(TRIM(r.title_zh),''), TRIM(r.title_en))=$3 AND COALESCE(NULLIF(TRIM(r.title_en),''), TRIM(r.title_zh))=$4
+          AND COALESCE(NULLIF(r.summary_zh,''),c.presentation_defaults->>'summaryZh','')=COALESCE(NULLIF($5,''),c.presentation_defaults->>'summaryZh','')
+          AND COALESCE(NULLIF(r.summary_en,''),c.presentation_defaults->>'summaryEn','')=COALESCE(NULLIF($6,''),c.presentation_defaults->>'summaryEn','')
+          AND r.description_zh=$7 AND r.description_en=$8
+      `, [id, presentation, revision.titleZh, revision.titleEn, revision.summaryZh, revision.summaryEn, revision.descriptionZh, revision.descriptionEn]);
+      if (live && platformCoursePresentationKey(live.presentation) === platformCoursePresentationKey(live.proposed)) {
+        return { status: 200, body: { course: { id, status, revision: current.currentRevision, unchanged: true } }, resourceType: 'course', resourceId: id };
+      }
+    }
+    if (!reviewRequired) await requirePublishedLessonForPaidCourse(db, id, status, metadata.enrollmentMode, baseAmountMinor);
     const nextRevision = await nextContentRevision(db, id);
     const revisionStatus = !reviewRequired && (status === 'published' || status === 'unlisted') ? 'published' : 'draft';
     await platformQuery(db, `
@@ -274,26 +379,41 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
         CASE WHEN $9::varchar = 'published' THEN $11::bigint ELSE NULL END, CASE WHEN $9::varchar = 'published' THEN NOW() ELSE NULL END, $12::jsonb)
     `, [id, nextRevision, revision.titleZh, revision.titleEn, revision.summaryZh, revision.summaryEn,
       revision.descriptionZh, revision.descriptionEn, revisionStatus, hashJson(revision), actor.userId, revision.presentation]);
+    if (keepLive) {
+      await platformQuery(db, `
+        INSERT INTO platform_content_reviews (course_id,base_revision,candidate_revision,target_status,metadata,status,submitted_by_user_id)
+        VALUES ($1::uuid,$2,$3,$4,$5::jsonb,'draft',$6)
+      `, [id, current.currentRevision, nextRevision, current.status, metadata, actor.userId]);
+      return { status: 200, body: { course: { id, status: current.status, revision: nextRevision, reviewStatus: 'draft' } }, resourceType: 'course', resourceId: id };
+    }
     if (reviewRequired) {
       const reviewId = await submitContentReview(db, { courseId: id, baseRevision: Number(old.currentRevision), candidateRevision: nextRevision,
-        targetStatus: status, userId: actor.userId, metadata: { slug: input.slug ?? old.slug, baseAmountMinor, memberAmountMinor,
-          currency: input.currency ?? old.currency, enrollmentMode: input.enrollmentMode ?? old.enrollmentMode,
-          ...(trialSelectionBase && { trialSelectionBase }) } });
+        targetStatus: status, userId: actor.userId, metadata });
       return { status: 200, body: { course: { id, status: old.status, reviewId, reviewStatus: 'pending' } }, resourceType: 'course', resourceId: id };
     }
     await platformQuery(db, `
       UPDATE platform_courses SET slug = $2, status = $3, current_revision = $4,
         base_amount_minor = $5, member_amount_minor = $6, currency = $7, enrollment_mode = $8,
         published_at = CASE WHEN $3::varchar IN ('published', 'unlisted') THEN COALESCE(published_at, NOW()) ELSE published_at END,
-        archived_at = CASE WHEN $3::varchar = 'archived' THEN COALESCE(archived_at, NOW()) ELSE NULL END
+        archived_at = NULL
       WHERE id = $1::uuid
-    `, [id, input.slug ?? old.slug, status, nextRevision, baseAmountMinor, memberAmountMinor,
-      input.currency ?? old.currency, input.enrollmentMode ?? old.enrollmentMode]);
+    `, [id, slug, status, nextRevision, baseAmountMinor, memberAmountMinor,
+      metadata.currency, metadata.enrollmentMode]);
     await enqueuePlatformEvent(db, 'platform.course.updated', 'course', id,
       `course:${id}:revision:${nextRevision}`, { courseId: id, revision: nextRevision, status });
     return { status: 200, body: { course: { id, revision: nextRevision, status } }, resourceType: 'course', resourceId: id };
-  });
+  }).catch(rethrowCourseSlugConflict);
   return sendMutation(c, result);
+}
+
+async function archiveCourseWrite(db: PlatformDb, id: string) {
+  await withdrawPendingContentReview(db, id, null, true);
+  await platformQuery(db, `
+    UPDATE platform_courses SET status='archived', archived_at=COALESCE(archived_at,NOW()) WHERE id=$1::uuid
+  `, [id]);
+  await enqueuePlatformEvent(db, 'platform.course.archived', 'course', id,
+    `course:${id}:archived`, { courseId: id });
+  return { status: 200 as const, body: { course: { id, status: 'archived' } }, resourceType: 'course', resourceId: id };
 }
 
 async function archiveCourse(c: Context, admin: boolean): Promise<Response> {
@@ -302,13 +422,7 @@ async function archiveCourse(c: Context, admin: boolean): Promise<Response> {
   const result = await withIdempotency(c, actor, `platform.${admin ? 'admin' : 'instructor'}.course.archive:${key}`, {}, async (db) => {
     const id = await authorizeCourseWrite(db, actor, key);
     await platformQuery(db, 'SELECT id FROM platform_courses WHERE id=$1::uuid FOR UPDATE', [id]);
-    await withdrawPendingContentReview(db, id, null, true);
-    await platformQuery(db, `
-      UPDATE platform_courses SET status='archived', archived_at=COALESCE(archived_at,NOW()) WHERE id=$1::uuid
-    `, [id]);
-    await enqueuePlatformEvent(db, 'platform.course.archived', 'course', id,
-      `course:${id}:archived`, { courseId: id });
-    return { status: 200, body: { course: { id, status: 'archived' } }, resourceType: 'course', resourceId: id };
+    return archiveCourseWrite(db, id);
   });
   return sendMutation(c, result);
 }

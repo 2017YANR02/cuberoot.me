@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { assertNoPendingContentReview, contentReviewIntent, nextContentRevision, requiresContentReview, submitContentReview } from './content-review.js';
 import { type PlatformActor, requirePlatformAdmin, requirePlatformActor } from '../auth.js';
 import { decryptPlatformPrivateData, encryptPlatformPrivateData } from '../data_encryption.js';
@@ -27,7 +28,7 @@ import {
   integerField,
   readJsonObject,
 } from '../validation.js';
-import { authorizeCourseWrite, courseKey, requiredParam } from './course-access.js';
+import { authorizeCourseWrite, courseKey, requiredParam, requireUnarchivedCourse } from './course-access.js';
 import { SLUG, requireBilingualTitle, hashJson } from './course-fields.js';
 import { type Context, type Hono } from 'hono';
 
@@ -87,7 +88,7 @@ function quizFields(body: JsonObject, required: boolean) {
 
 async function writableLessonId(db: PlatformDb, actor: PlatformActor, courseKeyValue: string, lessonKey: string, write = false): Promise<{ courseId: string; lessonId: string }> {
   const id = await authorizeCourseWrite(db, actor, courseKeyValue);
-  if (write) await platformQuery(db, 'SELECT id FROM platform_courses WHERE id=$1::uuid FOR UPDATE', [id]);
+  if (write) await requireUnarchivedCourse(db, id, true);
   const rows = await platformQuery<{ id: string }>(db, `
     SELECT id::text AS id FROM platform_lessons
     WHERE course_id=$1::uuid AND (id::text=$2 OR slug=$2)
@@ -169,7 +170,7 @@ async function listManagedQuizzes(c: Context, admin: boolean): Promise<Response>
   const quizzes = await Promise.all(rows.map(async (row) => {
     const [questions, previous] = await Promise.all([
       quizQuestions(db, row.id, row.revision),
-      admin && row.reviewBase && row.reviewStatus ? quizQuestions(db, row.id, row.currentRevision) : null,
+      row.reviewBase && (!admin || row.reviewStatus) ? quizQuestions(db, row.id, row.currentRevision) : null,
     ]);
     return {
       ...row, questions, editStatus: row.reviewTargetStatus ?? (row.revision !== row.currentRevision ? 'draft' : row.status),
@@ -222,6 +223,19 @@ async function saveQuiz(c: Context, admin: boolean, creating: boolean): Promise<
     const maxAttempts = input.maxAttempts === undefined ? old?.maxAttempts ?? null : input.maxAttempts;
     const questions = input.questions ?? await quizQuestions(db, old!.id, old!.revision);
     const slug = input.slug ?? old?.slug ?? `quiz-${randomUUID()}`;
+    if (reviewRequired && old?.status === 'published' && slug === old.slug) {
+      const [matchingLive] = await platformQuery(db, `
+        SELECT 1 FROM platform_quiz_revisions WHERE quiz_id=$1::uuid AND revision=$2
+          AND COALESCE(NULLIF(TRIM(title_zh),''), TRIM(title_en))=$3
+          AND COALESCE(NULLIF(TRIM(title_en),''), TRIM(title_zh))=$4
+          AND passing_score_bps=$5 AND max_attempts IS NOT DISTINCT FROM $6::int
+      `, [old.id, old.currentRevision, titleZh, titleEn, passingScoreBps, maxAttempts]);
+      if (matchingLive && ((!input.questions && old.revision === old.currentRevision)
+        || isDeepStrictEqual(questions, await quizQuestions(db, old.id, old.currentRevision)))) {
+        return { status: 200, body: { quiz: { id: old.id, revision: old.currentRevision, status, unchanged: true } },
+          resourceType: 'quiz', resourceId: old.id };
+      }
+    }
     let id = old?.id;
     if (!id) {
       try {

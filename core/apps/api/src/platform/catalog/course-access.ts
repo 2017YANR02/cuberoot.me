@@ -31,6 +31,45 @@ export async function authorizeCourseWrite(db: PlatformDb, actor: PlatformActor,
   return id;
 }
 
+export async function requireUnarchivedCourse(db: PlatformDb, id: string, lock = false): Promise<void> {
+  const [course] = await platformQuery<{ status: string }>(db, `
+    SELECT status FROM platform_courses WHERE id=$1::uuid ${lock ? 'FOR UPDATE' : ''}
+  `, [id]);
+  if (!course) notFound('Course');
+  if (course.status === 'archived') conflict('Restore the archived course to draft first');
+}
+
+export async function assertCourseSlugAvailable(db: PlatformDb, slug: string, id: string | null, checkPending = true): Promise<void> {
+  await platformQuery(db, 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`platform-course-slug:${slug}`]);
+  const [taken] = await platformQuery(db, `
+    SELECT 1 FROM platform_courses WHERE slug=$1 AND id IS DISTINCT FROM $2::uuid
+    UNION ALL
+    SELECT 1 FROM platform_content_reviews review JOIN platform_courses course ON course.id=review.course_id
+    WHERE $3::boolean AND review.lesson_id IS NULL AND review.status='pending' AND course.status<>'archived'
+      AND review.base_revision=course.current_revision AND review.metadata->>'slug'=$1
+      AND course.id IS DISTINCT FROM $2::uuid
+    LIMIT 1
+  `, [slug, id, checkPending]);
+  if (taken) conflict('Course URL identifier is already in use');
+}
+
+export function rethrowCourseSlugConflict(error: unknown): never {
+  if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505'
+    && 'constraint_name' in error && error.constraint_name === 'platform_courses_slug_key') {
+    conflict('Course URL identifier is already in use');
+  }
+  throw error;
+}
+
+export async function requirePublishedLessonForPaidCourse(db: PlatformDb, id: string | null,
+  status: string, enrollmentMode: unknown, baseAmountMinor: unknown): Promise<void> {
+  if (!['published', 'unlisted'].includes(status) || enrollmentMode !== 'purchase' || Number(baseAmountMinor) <= 0) return;
+  const [lesson] = id == null ? [] : await platformQuery(db, `
+    SELECT 1 FROM platform_lessons WHERE course_id=$1::uuid AND status='published' LIMIT 1
+  `, [id]);
+  if (!lesson) conflict('Publish at least one lesson before publishing a paid course');
+}
+
 export async function isCoursePublisher(db: PlatformDb, courseId: string, userId: number | null, lock = false): Promise<boolean> {
   if (userId == null) return false;
   const [owner] = await platformQuery(db, `
