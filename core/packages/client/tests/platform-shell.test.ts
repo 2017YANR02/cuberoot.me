@@ -268,7 +268,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
     } finally { auth.user = null; auth.loadInstructor.mockReset(); pathname.mockReturnValue('/zh/platform/teachers'); await act(async () => root.unmount()); }
   });
   it.each([false, true])('shows an isolated instructor studio sidebar and focused editors (admin=%s)', async admin => {
-    auth.user = { uid: 1 }; auth.admin = admin;
+    auth.user = { uid: 1, name: '讲师账号' }; auth.admin = admin;
     auth.loadInstructor.mockResolvedValue({ items: [{ data: { instructorStatus: 'active' } }] });
     const host = document.createElement('div'), root = createRoot(host);
     const pathname = vi.mocked(usePathname);
@@ -279,12 +279,16 @@ describe('Platform shell ownership during shared-page navigation', () => {
         await act(async () => { await vi.dynamicImportSettled(); });
         expect(host.querySelector('.platform-masthead')).toBeNull();
         expect(host.querySelector('.platform-nav')).toBeNull();
-        expect(host.querySelector('.platform-instructor-masthead .platform-site-search')).toBeNull();
+        expect(host.querySelector('.workspace-navigation-header .platform-site-search')).toBeNull();
         expect(host.querySelector('.platform-home-header')).toBeNull();
         expect(host.querySelector('.platform-shared-footer')).toBeNull();
-        expect(host.querySelector('.platform-instructor-studio-brand .back-home')).not.toBeNull();
+        const header = host.querySelector('.workspace-navigation-header');
+        expect(header?.querySelector('a[aria-label="主页"]')?.getAttribute('href')).toBe('/zh');
+        expect(header?.querySelector('a[aria-label="主页"] img')).not.toBeNull();
+        expect(header?.querySelector('.workspace-identity-badge')?.textContent).toBe('讲师');
+        expect(header?.querySelector('a[href="/account"]')?.textContent).toBe('讲师账号');
+        expect(header?.textContent).not.toContain('讲师工作台');
         expect(host.querySelector('.af-nav-sidebar > .af-nav-toggle')).not.toBeNull();
-        expect(host.querySelector('.platform-instructor-masthead .back-home')?.getAttribute('href')).toBe(path === 'instructor' ? '/zh' : '/platform/instructor');
         expect(host.querySelector('[data-search-scope="instructor-courses"]')).toBeNull();
         expect(host.querySelector('.platform-workspace-nav')).toBeNull();
         const sidebar=host.querySelector('nav[aria-label="讲师工作台导航"]');
@@ -300,12 +304,19 @@ describe('Platform shell ownership during shared-page navigation', () => {
       for (const path of ['instructor/courses/new', 'instructor/courses/course-1']) {
         pathname.mockReturnValue(`/zh/platform/${path}`);
         await act(async () => root.render(createElement(PlatformShell, { children: null })));
-        expect(host.querySelector('.platform-instructor-navigation')).toBeNull();
+        expect(host.querySelector('.workspace-navigation-header')).toBeNull();
         expect(host.querySelector('.platform-site-search')).toBeNull();
         expect(host.querySelector('.platform-workspace-nav')).toBeNull();
         expect(host.querySelector('.platform-nav')).toBeNull();
         expect(host.querySelector('.platform-instructor-studio')).toBeNull();
       }
+      auth.user = { uid: 2 };
+      auth.loadInstructor.mockResolvedValue({ items: [{ data: { instructorStatus: 'archived' } }] });
+      pathname.mockReturnValue('/zh/platform/instructor');
+      await act(async () => root.render(createElement(PlatformShell, { children: null })));
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(host.querySelector('.workspace-navigation-header .workspace-identity-badge')).toBeNull();
+      expect(host.querySelector('.workspace-navigation-header a[href="/account"]')?.textContent).toBe('我的账号');
     } finally { auth.user = null; auth.admin = false; auth.loadInstructor.mockReset(); pathname.mockReturnValue('/zh/platform/teachers'); await act(async () => root.unmount()); }
   });
   it('uses one global search entry across every public route, without a scoped masthead', async () => {

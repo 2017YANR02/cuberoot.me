@@ -810,6 +810,13 @@ export const CATALOG: ComponentEntry[] = [
     en: 'Shared mobile teaching-step scroll following for LBL and F2L; yields to manual reading and resumes on playback or step actions.',
   },
   {
+    name: 'WorkspaceNavigationShell',
+    import: "import WorkspaceNavigationShell from '@/components/WorkspaceNavigationShell';",
+    category: 'nav',
+    zh: '管理后台与讲师工作台共用的顶栏、可折叠侧栏和窄屏导航。',
+    en: 'Shared header, collapsible sidebar, and mobile navigation for the admin and instructor workspaces.',
+  },
+  {
     name: 'TutorialNavigationShell',
     import: "import TutorialNavigationShell from '@/app/[lang]/tutorial/components/TutorialNavigationShell';",
     category: 'nav',

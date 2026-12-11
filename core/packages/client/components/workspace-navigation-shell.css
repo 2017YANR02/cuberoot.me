@@ -1,0 +1,96 @@
+.workspace-navigation-shell.af-navigation {
+  --af-nav-expanded: 208px;
+  --af-nav-sidebar-bg: var(--muted);
+  --af-nav-content-bg: var(--background);
+  --af-nav-text: var(--muted-foreground);
+  --af-nav-active: var(--foreground);
+  --af-nav-hover: var(--card);
+  --af-nav-selected: var(--card);
+  --af-nav-font-size: 16px;
+}
+
+.workspace-navigation-shell > .workspace-navigation-header {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 19.2px;
+  height: var(--af-nav-header-height);
+  padding: 0 20px;
+  background: var(--af-nav-sidebar-bg);
+}
+
+.workspace-navigation-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.workspace-navigation-header-end {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.workspace-navigation-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.workspace-navigation-account > a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-identity-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .workspace-navigation-shell > .workspace-navigation-header {
+    gap: 12px;
+    padding-inline: 16px;
+  }
+
+  .workspace-navigation-shell .workspace-navigation-header-end > .af-nav-mobile-toggle {
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+    color: var(--foreground);
+  }
+
+  /* Keep the shared drawer mounted while its reveal runs in both directions. */
+  .workspace-navigation-shell.af-navigation[data-mobile-layout="drawer"] > .af-nav-body > .af-nav-sidebar {
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  .workspace-navigation-shell.af-navigation[data-mobile-layout="drawer"][data-mobile-open="true"] > .af-nav-body > .af-nav-sidebar {
+    visibility: visible;
+    pointer-events: auto;
+    clip-path: inset(0);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .workspace-navigation-shell.af-navigation[data-mobile-layout="drawer"] > .af-nav-body > .af-nav-sidebar {
+    transition: clip-path 260ms ease, visibility 260ms;
+  }
+}

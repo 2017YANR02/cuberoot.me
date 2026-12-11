@@ -25,7 +25,7 @@ it('separates team and administrator navigation and follows localized management
   expect(node.textContent).toContain('Team collaboration');
   expect(node.querySelector('a[href*="section=communication"]')?.textContent).toBe('Collaboration');
   expect(node.querySelector('a[href*="section=contracts"]')).toBeNull();
-  expect(node.querySelector<HTMLAnchorElement>('.staff-brand')?.getAttribute('href')).toBe('/');
+  expect(node.querySelector('.workspace-navigation-brand')?.getAttribute('href')).toBe('/');
   expect(node.textContent).not.toContain('Site management');
   expect(node.querySelector('a[href*="section=work-calendar"]')).toBeNull();
   expect(node.querySelector('a[href*="projects"]')).toBeNull();
@@ -34,10 +34,11 @@ it('separates team and administrator navigation and follows localized management
   await act(async () => root.render(createElement(WorkspaceNavigation, null, 'Content')));
   expect(node.textContent).toContain('Site management');
   expect(node.querySelector('a[href*="section=work-calendar"]')?.textContent).toBe('Calendar');
-  expect(node.querySelector<HTMLAnchorElement>('.staff-brand')?.getAttribute('href')).toBe('/zh');
+  expect(node.querySelector('.workspace-navigation-brand')?.getAttribute('href')).toBe('/zh');
   expect(node.querySelector('a[href*="projects"]')).toBeNull();
   expect(node.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('/admin/disk');
   expect(node.querySelector<HTMLAnchorElement>('a[href="/account"]')?.textContent).toBe('Admin');
+  expect(node.querySelector('.workspace-navigation-account .workspace-identity-badge')?.textContent).toBe('Administrator');
   const group = [...node.querySelectorAll('details')].find(item => item.textContent?.includes('Site management'))!;
   expect(group.open).toBe(true);
   await act(async () => group.querySelector('summary')!.click());

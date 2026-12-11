@@ -1,22 +1,19 @@
 'use client';
 
-import { Suspense, cloneElement, isValidElement, useState, type ReactNode, type MouseEvent } from 'react';
+import { Suspense, useState, type ReactNode, type MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
-import { NavigationShell } from '@app-foundation/navigation-ui';
 import { Activity, BookOpen, CalendarDays, ClipboardList, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, UserRoundPlus, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
-import '@app-foundation/navigation-ui/navigation.css';
 import '@app-foundation/workspace-ui/workspace.css';
 import AppLink from '@/components/AppLink';
-import CubeRootLogo from '@/components/CubeRootLogo';
+import WorkspaceNavigationShell from '@/components/WorkspaceNavigationShell';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
 import { useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
-import '@/components/menu-toggle-icon.css';
 import { ADMIN_SECTION_LABELS } from '../admin/sections';
-import { WorkspaceRoleBadge, WorkspaceRoleContext, type WorkspaceRole } from './WorkspaceIdentity';
+import { useWorkspaceRoleLabel, WorkspaceRoleContext, type WorkspaceRole } from './WorkspaceIdentity';
 import './workspace.css';
 import '../admin/admin.css';
 
@@ -31,13 +28,14 @@ function Navigation({ children }: { children: ReactNode }) {
   const [devApp] = useQueryState('devApp', parseAsString);
   const [view] = useQueryState('view', parseAsString);
   const framed = useDevDashboardFrame();
+  const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team');
+  const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
+  const roleLabel = useWorkspaceRoleLabel(inAdmin ? accountRole : workspaceRole ?? accountRole);
   if (pathname === '/admin/team' && section === 'communication' && devApp === '1') {
     return <div className="staff-workspace workspace-communication-native">{children}</div>;
   }
   if (framed || !user || isContractReaderPath(pathname)) return <>{children}</>;
 
-  const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team');
-  const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
   const teamSection = section === 'offboarding' ? 'onboarding' : section ?? 'mine';
   const teamItems = [
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
@@ -78,26 +76,17 @@ function Navigation({ children }: { children: ReactNode }) {
       if (other !== group) other.open = false;
     });
   };
-  return <div onClickCapture={onGroupClick}><NavigationShell className="staff-workspace cuberoot-workspace-navigation" mainClassName={`staff-main${inAdmin ? ' admin-navigation__content' : ''}`} contentAs="div"
+  return <div onClickCapture={onGroupClick}><WorkspaceNavigationShell className="staff-workspace cuberoot-workspace-navigation" mainClassName={`staff-main${inAdmin ? ' admin-navigation__content' : ''}`} contentAs="div"
     items={[]} groups={[
       { id: 'team', label: t('团队协作', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin },
       ...(admin ? [{ id: 'admin', label: t('网站管理', 'Site management'), icon: <ShieldCheck size={18} aria-hidden />, items: adminItems, defaultOpen: inAdmin }] : []),
     ]}
     labels={{ navigation: t('工作台导航', 'Workspace navigation'), show: t('显示侧边栏', 'Show sidebar'), hide: t('隐藏侧边栏', 'Hide sidebar'), openMobile: t('打开导航', 'Open navigation'), closeMobile: t('关闭导航', 'Close navigation') }}
     renderLink={props => <AppLink {...props} prefetch={false} />}
-    header={toggle => <header className="staff-header">
-      <CubeRootLogo className="staff-brand" />
-      <div className="staff-header-actions">
-        <WorkspaceRoleBadge role={inAdmin ? accountRole : workspaceRole ?? accountRole} />
-        <AppLink href="/account" prefetch={false}>{user.name || t('我的账号', 'My account')}</AppLink>
-      </div>
-      {isValidElement<{ className?: string }>(toggle)
-        ? cloneElement(toggle, { className: `${toggle.props.className ?? ''} menu-toggle-icon` }, null)
-        : toggle}
-    </header>}>
+    account={{ name: user.name, roleLabel }}>
     {inAdmin ? <div className="admin-navigation__page" key={pathname === '/admin' ? `${pathname}:${section ?? 'overview'}:${section === 'system' ? view ?? 'tools' : ''}` : pathname}>{children}</div>
       : <WorkspaceRoleContext.Provider value={setWorkspaceRole}>{children}</WorkspaceRoleContext.Provider>}
-  </NavigationShell></div>;
+  </WorkspaceNavigationShell></div>;
 }
 
 export default function WorkspaceNavigation({ children }: { children: ReactNode }) {
