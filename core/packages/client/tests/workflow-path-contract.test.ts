@@ -192,6 +192,7 @@ const CORE_PATHS = [
   repoPath('.node-version'),
   packagePath('server', '**'),
   appPath('api', '**'),
+  corePath('vendor', 'app-foundation', 'app-foundation-employee-workspace-*.tgz'),
   ...([...workspaceDependencyInputs('server'), packagePath('puzzle-solvers', '**')].sort()),
   corePath('cube555-daemon', 'Daemon.java'),
   corePath('package.json'),
@@ -225,7 +226,7 @@ const NEXT_PATHS = [
   corePath('turbo.json'),
   corePath('patches', '**'),
   corePath('vendor', 'continuous-corners-*.tgz'),
-  ...['careers-ui', 'icons', 'navigation-ui', 'registration-ui', 'ui-controls']
+  ...['careers-ui', 'collaborative-documents', 'employee-workspace', 'icons', 'navigation-ui', 'registration-ui', 'ui-controls']
     .map(name => corePath('vendor', 'app-foundation', `app-foundation-${name}-*.tgz`)),
   corePath('scripts', 'resolve-workspace-path.mjs'),
   corePath('scripts', 'build-cubing-worker.mjs'),
