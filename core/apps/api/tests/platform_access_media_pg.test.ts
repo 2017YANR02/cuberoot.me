@@ -352,6 +352,16 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
       const { course: { id } } = await draft.json();
       const submit = () => write(`${instructor}/${id}`, 'PATCH', 4, { status: 'pending_review', targetStatus: 'published' });
       expect((await submit()).status).toBe(409);
+      const lesson = await write(`${instructor}/${id}/lessons`, 'POST', 4, {
+        titleEn: 'First lesson', slug: 'first-lesson', ordinal: 1, appendToCourse: true, status: 'pending_review',
+        targetStatus: 'published', publishCourseWithLesson: true,
+      });
+      expect(lesson.status, await lesson.clone().text()).toBe(201);
+      const receipt = (await lesson.json()).lesson;
+      expect(receipt).toMatchObject({ reviewStatus: 'pending', courseReviewId: null, courseReviewNeedsPublicProfile: true });
+      expect(await db.unsafe("SELECT lesson_id FROM platform_content_reviews WHERE course_id=$1 AND status='pending'", [id]))
+        .toEqual([{ lesson_id: receipt.id }]);
+      expect((await app.request(`/platform/courses/${id}`)).status).toBe(404);
       await visibility(true);
       const submitted = await submit();
       expect(submitted.status).toBe(200);

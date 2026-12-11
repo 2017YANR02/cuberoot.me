@@ -105,7 +105,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       return { status: 200, body: { lesson: { id: selected.id } }, resourceType: 'lesson', resourceId: selected.id };
     }
     const submitLinkedCourse = () => !admin && input.status === 'published' && input.publishCourseWithLesson
-      ? submitDraftCourseWithLesson(db, id, actor.userId) : null;
+      ? submitDraftCourseWithLesson(db, id, actor.userId) : { courseReviewId: null };
     if (creating) {
       const requestedStatus = input.status ?? 'draft';
       const reviewRequired = requiresContentReview(admin, requestedStatus);
@@ -132,10 +132,10 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
             CASE WHEN $8::varchar = 'published' THEN $10::bigint ELSE NULL END, CASE WHEN $8::varchar = 'published' THEN NOW() ELSE NULL END)
         `, [rows[0].id, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn,
           mediaId, input.durationSeconds ?? null, revisionStatus, hashJson(revision), actor.userId]);
-        const courseReviewId = await submitLinkedCourse();
+        const linkedCourse = await submitLinkedCourse();
         if (reviewRequired) await submitContentReview(db, { courseId: id, lessonId: rows[0].id, baseRevision: 1, candidateRevision: 1,
           targetStatus: requestedStatus, userId: actor.userId, metadata: { slug: input.slug, ordinal, accessScope, lessonType: input.lessonType ?? null } });
-        return { status: 201, body: { lesson: { ...rows[0], status, reviewStatus: reviewRequired ? 'pending' : null, courseReviewId } }, resourceType: 'lesson', resourceId: rows[0].id };
+        return { status: 201, body: { lesson: { ...rows[0], status, reviewStatus: reviewRequired ? 'pending' : null, ...linkedCourse } }, resourceType: 'lesson', resourceId: rows[0].id };
       } catch (error) {
         if (isPostgresConflict(error)) conflict('Lesson slug or order conflicts with an existing lesson');
         throw error;
@@ -200,7 +200,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       `, [old.id, old.currentRevision, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn, mediaId, coverMediaId, duration]);
       if (match) return { status: 200, body: { lesson: { id: old.id, status, unchanged: true } }, resourceType: 'lesson', resourceId: String(old.id) };
     }
-    const courseReviewId = await submitLinkedCourse();
+    const linkedCourse = await submitLinkedCourse();
     const revisionWithMedia = { ...revision, mediaId, coverMediaId };
     await platformQuery(db, `
       INSERT INTO platform_lesson_revisions (
@@ -222,7 +222,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     if (reviewRequired) {
       const reviewId = await submitContentReview(db, { courseId: id, lessonId: String(old.id), baseRevision: Number(old.currentRevision),
         candidateRevision: nextRevision, targetStatus: status, userId: actor.userId, metadata });
-      return { status: 200, body: { lesson: { id: old.id, status: old.status, reviewId, reviewStatus: 'pending', courseReviewId } }, resourceType: 'lesson', resourceId: String(old.id) };
+      return { status: 200, body: { lesson: { id: old.id, status: old.status, reviewId, reviewStatus: 'pending', ...linkedCourse } }, resourceType: 'lesson', resourceId: String(old.id) };
     }
     await platformQuery(db, `
       UPDATE platform_lessons SET slug=$2, ordinal=$3, status=$4, access_scope=$5, current_revision=$6, lesson_type=$7

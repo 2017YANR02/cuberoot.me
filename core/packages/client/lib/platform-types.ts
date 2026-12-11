@@ -198,7 +198,7 @@ export interface PlatformActionResult {
   entity?: PlatformEntity;
   course?: { id?: string; slug?: string; reviewStatus?: string | null; unchanged?: boolean };
   event?: { id: string };
-  lesson?: { id?: string; reviewStatus?: string | null; courseReviewId?: string | null; unchanged?: boolean };
+  lesson?: { id?: string; reviewStatus?: string | null; courseReviewId?: string | null; courseReviewNeedsPublicProfile?: boolean; unchanged?: boolean };
   quiz?: { id?: string; reviewStatus?: string | null; unchanged?: boolean };
   id?: string;
   entitlementId?: string | null;

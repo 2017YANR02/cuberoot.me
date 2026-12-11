@@ -263,7 +263,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const [saving, setSaving] = useState<'draft' | 'cover' | 'review' | null>(null);
   const [saveIntent, setSaveIntent] = useState<'draft' | 'another' | 'review'>('draft');
-  const [reviewResult, setReviewResult] = useState<{ courseId: string; courseSubmitted: boolean }>();
+  const [reviewResult, setReviewResult] = useState<{ courseId: string; courseSubmitted: boolean; courseNeedsProfile: boolean }>();
   const submitting = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -305,6 +305,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       videoChapters: chapters,
     };
     let courseSubmitted = false;
+    let courseNeedsProfile = false;
     const draftPayload = JSON.stringify(payload);
     function saveLesson(nextStatus: 'draft' | 'published') {
       const request = {
@@ -346,10 +347,11 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
         if (!result?.lesson?.id) throw new Error();
         if (status === 'published' && result.lesson.reviewStatus !== 'pending') throw new Error();
         courseSubmitted = Boolean(result.lesson.courseReviewId);
+        courseNeedsProfile = result.lesson.courseReviewNeedsPublicProfile === true;
       }
       try { localStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ }
       if (status === 'published') {
-        setReviewResult({ courseId, courseSubmitted });
+        setReviewResult({ courseId, courseSubmitted, courseNeedsProfile });
       } else if (addAnother) {
         const next = { ...newLessonDraft(value.mode), courseId: value.courseId };
         setSelectedFile(undefined);
@@ -440,8 +442,10 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     <p role="status">{reviewResult.courseSubmitted
       ? t('课程和课时已提交审核。', 'The course and lesson have been submitted for review.')
       : t('课时已提交审核。', 'The lesson has been submitted for review.')}</p>
+    {reviewResult.courseNeedsProfile && <p>{t('课程仍是草稿。请先公开相关讲师主页，再到「课程资料」提交课程审核。',
+      'The course is still a draft. Make the required instructor profiles public, then submit the course from Course details.')}</p>}
     <div className="platform-form-actions">
-      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}`}
+      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}${reviewResult.courseNeedsProfile ? '?tab=details' : ''}`}
         className="platform-button platform-button-primary" prefetch={false}>{t('查看课程', 'View course')}</AppLink>
     </div>
   </div>;
@@ -510,7 +514,9 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       </fieldset>
     </Settings>
     {error && <p className="platform-form-error" role="alert">{error}</p>}
-    <p className="platform-form-action-note">{reviewNote}</p>
+    <p className="platform-form-action-note">{draft.mode === 'video' && !video
+      ? t('请选择视频文件，上传完成后即可提交。', 'Choose a video file and wait for the upload to finish before submitting.')
+      : !hasTitle ? t('请填写课时标题后再提交。', 'Enter a lesson title before submitting.') : reviewNote}</p>
     <footer className="platform-lesson-create-footer platform-form-actions">
       {courseId && video && !videoReady && <p className="platform-form-action-note">{t('离开页面会暂停上传。', 'Leaving this page pauses the upload.')}</p>}
       {missingCover && <p className="platform-form-action-note">{t('请在视频封面中重新选择图片或取消选择。', 'In Video cover, reselect or clear the cover image.')}</p>}

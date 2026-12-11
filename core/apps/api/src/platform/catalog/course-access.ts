@@ -92,7 +92,7 @@ export async function authorizePublishedCourseCover(db: PlatformDb, actor: Platf
   return course.id;
 }
 
-export async function requirePublicCourseInstructors(db: PlatformDb, courseId: string, submittedBy: number | string | null, listed: boolean): Promise<void> {
+export async function hasPublicCourseInstructors(db: PlatformDb, courseId: string, submittedBy: number | string | null, listed: boolean): Promise<boolean> {
   const instructors = await platformQuery<{ userId: number | string | null; teacherEntryId: number | string | null }>(db, `
     SELECT i.user_id AS "userId", i.teacher_entry_id AS "teacherEntryId"
     FROM platform_course_owners o JOIN platform_instructors i ON i.id = o.instructor_id
@@ -103,14 +103,20 @@ export async function requirePublicCourseInstructors(db: PlatformDb, courseId: s
     ? [String(instructor.teacherEntryId)] : []))];
   const submitterMissing = submittedBy != null && !instructors.some(instructor => String(instructor.userId) === String(submittedBy));
   if (submitterMissing || instructors.some(instructor => instructor.userId == null || instructor.teacherEntryId == null)) {
-    conflict('Public instructor profile required for course publication');
+    return false;
   }
-  if (!profileIds.length) return;
+  if (!profileIds.length) return true;
   // Hold the directory rows through publication to serialize against hiding a profile.
   const profiles = await platformQuery(db, `
     SELECT id FROM teacher_directory_entries
     WHERE id=ANY($1::bigint[]) AND kind='teacher' AND is_visible=TRUE
     ORDER BY id FOR SHARE
   `, [profileIds]);
-  if (profiles.length !== profileIds.length) conflict('Public instructor profile required for course publication');
+  return profiles.length === profileIds.length;
+}
+
+export async function requirePublicCourseInstructors(db: PlatformDb, courseId: string, submittedBy: number | string | null, listed: boolean): Promise<void> {
+  if (!await hasPublicCourseInstructors(db, courseId, submittedBy, listed)) {
+    conflict('Public instructor profile required for course publication');
+  }
 }
