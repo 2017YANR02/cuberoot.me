@@ -12,6 +12,8 @@ import dynamic from 'next/dynamic';
 import Link from '@/components/AppLink';
 import { T, tr } from '@/i18n/tr';
 import { ArrowRight, Check, Play } from '@app-foundation/icons/lucide';
+import { Axis, buildSimpleOptions } from '@cuberoot/visualcube';
+import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import { useParams } from 'next/navigation';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { Suspense, useState } from 'react';
@@ -32,6 +34,17 @@ const F2L_COVER_FACELETS = [
   'ddddoddod', // L
   'ddddbddbd', // B
 ].join('');
+// The Yau lesson's three-edge checkpoint, reoriented with white in front and the gap up.
+const YAU_COVER_FACELETS = [
+  'dddddgoddbbddddd', // U
+  'ddddbbodbroddddd', // R
+  'ddddwwwwwwwwdwwd', // F
+  'drrddogddrgddddd', // D
+  'dddddrggdrbgdddd', // L
+  'dddddyyddyyddddd', // B
+].join('');
+const YAU_COVER_COLORS = buildSimpleOptions({ pzl: 4, fc: YAU_COVER_FACELETS }).stickerColors
+  ?.map((color, index) => YAU_COVER_FACELETS[index] === 'd' ? FM_FIXED_COLOR[FM_IGNORED]! : color);
 const FOUR_CENTER_MOVES = ["R'", "L'", 'R', 'L', "B'", "D'", 'B', 'D'] as const;
 
 function FourCenterGuide() {
@@ -321,11 +334,17 @@ function TutorialContent() {
           sub={<T zh="从第一块白棱到顶层收尾，跟着六步 Ben 法复原" en="Follow six Bencisco stages from the first white edge to the last triangles" />} />
       </div>}
       {puzzle === '4x4' && <div className="tutorial-methods">
+        <AlgCard href="/tutorial/4x4-84" prefetch={false}
+          thumb={<VisualCube view="iso" puzzleSize={4} scheme="ygrwbo" mask="center" size={112} local
+            alt={tr({ zh: '中心已拼好的四阶魔方', en: '4×4 cube with solved centers' })} />}
+          title={<T zh="八四法" en="8–4 Method" />}
+          sub={<T zh="先拼完六个中心，再配前八棱和后四棱" en="Solve all centers, then pair eight edges and the last four" />} />
         <AlgCard href="/tutorial/4x4-beginner" prefetch={false}
-          thumb={<VisualCube setup="2R U R U' F2" view="iso" puzzleSize={4} size={112} local
+          thumb={<VisualCube setup="" stickerColors={YAU_COVER_COLORS} viewportRotations={[[Axis.Y, 62], [Axis.X, -19]]}
+            view="iso" puzzleSize={4} size={112} local
             alt={tr({ zh: '四阶魔方', en: '4×4 cube' })} />}
-          title={<T zh="Yau Method 入门" en="Beginner Yau Method" />}
-          sub={<T zh="先拼白黄中心和三条白十字棱" en="Start with opposite centers and three white cross edges" />} />
+          title={<T zh="Yau 入门" en="Beginner Yau Method" />}
+          sub={<T zh="提早完成底十字，后八棱用 3–2–3" en="Build the bottom cross early, then pair the remaining edges with 3–2–3" />} />
       </div>}
     </>
   );

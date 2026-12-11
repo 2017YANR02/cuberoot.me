@@ -1,7 +1,7 @@
 import { canonicalFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
 import { algOf, cueRange, observationPausesAt, type Demo, type Phase, type PieceFocus, type StickerPaint, type Text } from '../lesson';
 
-export type StudioCourse = '3x3-cross' | '4x4-beginner' | 'fto-beginner' | 'template';
+export type StudioCourse = '3x3-cross' | '4x4-beginner' | '4x4-84' | 'fto-beginner' | 'template';
 export type CubeSnapshot = Pick<Demo, 'setup' | 'focus' | 'stickerPaint' | 'ftoFocusStickers' | 'sceneRot'>;
 export type Scene = Phase & { id: string; name?: Text };
 export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards' | 'reading';
@@ -99,7 +99,7 @@ export function previewDemo(section: StudioSection, sceneIndex: number, toScene?
   const start = sceneCheckpoint(section, sceneIndex);
   const phases = section.scenes.slice(sceneIndex, toScene).map((scene, index) => index === 0 ? { ...scene, setup: undefined } : scene);
   const focus = relocateFocus?.(start.focus, start.focusSetup, start.setup) ?? start.focus;
-  return { ...section.demo, setup: start.setup, focus, stickerPaint: start.stickerPaint, sceneRot: start.rotation, phases };
+  return { ...section.demo, setup: start.setup, focus, stickerPaint: start.stickerPaint, sceneRot: start.rotation, phases, previewSource: { phases: section.scenes, setup: section.demo.setup } };
 }
 
 export function editObservationPause(scene: Scene, moveCount: number, beforeMove: number, durationMs?: number): Scene {
@@ -157,12 +157,17 @@ const focus = (value: unknown) => object(value)
   && ['centers', 'wings', 'corners'].every(key => optional(value[key], field => field === 'all' || list(field, colors)))
   && optional(value.at, field => list(field, faces)) && optional(value.pairedWingsFrom, alg);
 const unit = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 1;
+const cueStep = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const cueAnchor = (value: unknown) => object(value) && string(value.sceneId)
+  && ['opening', 'move', 'pause', 'scene'].includes(String(value.kind)) && cueStep(value.move) && unit(value.fraction);
+const cueTiming = (value: unknown) => object(value) && cueAnchor(value.start) && cueAnchor(value.end);
 const cue = (value: unknown) => object(value) && text(value.message)
+  && optional(value.timing, cueTiming)
   && optional(value.position, point => object(point) && unit(point.x) && unit(point.y)
     && optional(point.tail, tail => tail === 'top' || tail === 'bottom' || tail === 'left' || tail === 'right'))
   && (value.targetStickers !== undefined ? list(value.targetStickers, faces) : list(value.targetPieceSlots, faces));
-const cueStep = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const teachingCue = (value: unknown) => object(value) && string(value.id)
+  && optional(value.timing, cueTiming)
   && cueStep(value.start) && cueStep(value.end) && value.start <= value.end && list(value.targetStickers, faces)
   && (value.kind === 'highlight' || (value.kind === 'callout' && cue(value)
     && optional(value.holdMs, ms => typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 && ms <= 10000)));
@@ -179,6 +184,7 @@ const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value
   && optional(value.sceneRotBeforeTurn, rotation) && optional(value.sceneRotAfterTurn, rotation)
   && optional(value.callout, item => object(item) && item.targetStickers !== undefined && cue(item))
   && optional(value.beforeTurnCallouts, item => list(item, cue))
+  && optional(value.openingCalloutMs, ms => typeof ms === 'number' && Number.isFinite(ms) && ms >= 100 && ms <= 60000)
   && optional(value.teachingCues, items => list(items, teachingCue))
   && optional(value.observationPauses, items => list(items, pause => object(pause) && cueStep(pause.beforeMove)
     && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs) && pause.durationMs >= 100 && pause.durationMs <= 60000))

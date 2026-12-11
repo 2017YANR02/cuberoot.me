@@ -9,7 +9,7 @@ export const SCHEME = 'ygrwbo';
 
 const inverse = (alg: string) => invertMoveString(alg).replaceAll("2'", '2');
 
-function demonstrationEndingAt(endSetup: string, demo: Omit<Demo, 'setup'>): Demo {
+export function demonstrationEndingAt(endSetup: string, demo: Omit<Demo, 'setup'>): Demo {
   const turns = demo.phases.map(phase => algOf(phase.moves)).join(' ');
   return { ...demo, setup: [endSetup, inverse(turns)].filter(Boolean).join(' ') };
 }
@@ -302,10 +302,17 @@ const greenSideBarTurns = ["Rw U' Rw'", liftSecondSideBar, "U'", '2L'] as const;
 const lastSideTurns = [cycleSideCenters, ...joinTopCenter];
 const lastSideSetup = sideCentersEnd + ' ' + inverse(algOf(lastSideTurns));
 const sideCenterTurns = [
-  ...redSideBarTurns, ...joinTopCenter,
-  cycleSideCenters, ...greenSideBarTurns,
-  ...lastSideTurns,
-];
+  [...redSideBarTurns, ...joinTopCenter],
+  [cycleSideCenters, ...greenSideBarTurns],
+  lastSideTurns,
+].flat();
+export const reductionSideCenterTurns = {
+  orangeBars: redSideBarTurns,
+  joinOrange: joinTopCenter,
+  moveSideCenter: cycleSideCenters,
+  firstBlueBar: greenSideBarTurns[0],
+  joinBlue: greenSideBarTurns.slice(1),
+};
 
 const fillSideTitle = { zh: '已有三块同色中心时', en: 'When three center pieces already match' };
 const fillSideCenter = demonstrationEndingAt(sideCentersEnd, {
@@ -417,7 +424,7 @@ export const partialCross: Demo = {
   sceneRot: { x: Math.PI / 6, y: Math.PI / 9, z: 0 },
 };
 
-const flip = "R U R' F R' F' R";
+export const flip = "R U R' F R' F' R";
 const flippedPair = ["Uw'", flip, 'Uw'] as const;
 const pairTurns = ["Uw'", "R U R'", 'Uw'] as const;
 const lastTwoSetup = inverse(flippedPair.join(' '));

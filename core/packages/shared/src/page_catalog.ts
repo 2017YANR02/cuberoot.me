@@ -973,9 +973,14 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'tutorial/4x4-beginner': {
-    title: { zh: '四阶魔方入门教程', en: '4×4 Cube Beginner Tutorial' },
-    description: { zh: '跟随动画学习四阶 Yau Method。先拼白黄中心和三条白十字棱，再补齐中心和配棱，最后按三阶复原并处理特殊情况。',
-      en: 'Learn the 4×4 Yau method with step-by-step animations for opposite centers, the partial cross, edge pairing, and last-layer parity.' },
+    title: { zh: '四阶魔方 Yau 入门教程', en: '4×4 Yau Beginner Tutorial' },
+    description: { zh: '先拼白黄中心和三条白棱，再拼侧中心、补齐底十字，用 3–2–3 配完后八棱。',
+      en: 'Solve opposite centers and three cross edges, finish the centers and cross, then pair the last eight edges with 3–2–3.' },
+  },
+  'tutorial/4x4-84': {
+    title: { zh: '四阶魔方八四法教程', en: '4×4 Cube 8–4 Method Tutorial' },
+    description: { zh: '先拼完六个中心，再配前八棱和后四棱，最后按三阶方法复原。',
+      en: 'Solve all six centers, pair the first eight and last four edges, and finish the 4×4 as a 3×3.' },
   },
   'tutorial/fto-beginner': {
     title: { zh: '转面八面体（FTO）入门教程', en: 'Face-Turning Octahedron (FTO) Beginner Tutorial' },
