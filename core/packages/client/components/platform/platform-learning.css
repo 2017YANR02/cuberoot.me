@@ -194,7 +194,6 @@
 .platform-instructor-learner-actions [role=alert] { color:var(--destructive); font-size:.8125rem; }
 .platform-instructor-payout-method { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .platform-instructor-bank-form { display:grid; gap:14px; min-width:0; border:0; margin:0; padding:0; }
-.platform-instructor-bank-form > .platform-button { justify-self:start; }
 .platform-instructor-payouts [role=status] { color:var(--signal-success); }
 .platform-instructor-payouts [role=alert] { color:var(--destructive); }
 .platform-instructor-payout-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:center; padding-block:12px; border-bottom:1px solid var(--border-default); overflow-wrap:anywhere; }

@@ -1427,6 +1427,25 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
   margin-top: 16px;
 }
 
+.platform-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  inline-size: 100%;
+}
+.platform-form-actions > .platform-form-action-note { margin-inline-end: auto; }
+.platform-form-actions > :is(.platform-button, .platform-text-button) { min-height: 44px; }
+@media (max-width: 540px) {
+  .platform-form-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .platform-form-actions > :is(.platform-button, .platform-text-button) { justify-content: center; }
+}
+
 .platform-action-message {
   margin-top: 14px;
   color: var(--muted-foreground);
@@ -1681,7 +1700,6 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
 .platform-invite-manager { max-width: 780px; display: grid; gap: 32px; }
 .platform-invite-manager h2 { font-size: 1.2rem; margin: 0 0 20px; }
 .platform-invite-manager .platform-domain-note { margin: 12px 0; line-height: 1.65; }
-.platform-invite-create > .platform-button { margin-top: 20px; }
 .platform-invite-options > summary { cursor: pointer; width: fit-content; font-size: .9rem; color: var(--muted-foreground); }
 .platform-invite-options > summary:hover { color: var(--foreground); }
 .platform-invite-options[open] > summary { margin-bottom: 18px; }

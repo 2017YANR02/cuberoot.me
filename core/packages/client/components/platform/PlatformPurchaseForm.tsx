@@ -83,6 +83,8 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
         : <button type="button" className="platform-button" disabled={!canQuote || quoting || !!busy} onClick={() => void preview()}>{quoting ? t('计算中…','Calculating…') : t('应用优惠并确认金额','Apply coupon and confirm total')}</button>}
     {error?<p role="alert">{error}</p>:null}
     {quote?<div className="platform-quote" aria-live="polite"><span>{t('商品金额','Subtotal')}: {commerceMoney(quote.subtotalAmountMinor,quote.currency)}</span><span>{t('优惠','Discount')}: {commerceMoney(quote.discountAmountMinor,quote.currency)}</span><strong>{t('应付','Total')}: {commerceMoney(quote.totalAmountMinor,quote.currency)}</strong>{quote.member?<span>{t('已按当前会员权益计价。','Your current membership pricing has been applied.')}</span>:null}<span>{t('下单时再次核对价格与库存。','Price and availability are checked again when you place the order.')}</span></div>:null}
-    <button type="submit" className="platform-button platform-button-primary" disabled={!quote||!canQuote||!!busy}>{busy?t('处理中…','Working…'):coursePurchase ? t('立即购买', 'Buy now') : t('创建订单','Place order')}</button>
+    <div className="platform-write-actions platform-form-actions">
+      <button type="submit" className="platform-button platform-button-primary" disabled={!quote||!canQuote||!!busy}>{busy?t('处理中…','Working…'):coursePurchase ? t('立即购买', 'Buy now') : t('创建订单','Place order')}</button>
+    </div>
   </form>;
 }

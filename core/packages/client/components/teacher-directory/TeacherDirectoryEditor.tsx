@@ -7,6 +7,7 @@ import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { tr, useLang } from '@/i18n/tr';
+import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
 import { withTeacherIdentity, teacherCardImageIds, teacherWidgetSource, defaultTeacherProfileLayout, isTeacherProfileCustomBlock, normalizeTeacherProfileLayout, teacherProfileBlockId, TEACHER_IDENTITY_PHOTO_LIMIT, type MissingProfilePhoto, type ActiveIdentityPhotoSlot, type TeacherPhotoMeta, type TeacherProfileLayout } from '@cuberoot/shared/platform';
 import { applyTeacherPageDefaults, withoutLayoutJoins } from '@/lib/teacher-bento-layout';
 import { createInstructorProfileStarter, withoutInstructorProfileExamples } from '@/lib/teacher-profile-standard';
@@ -171,6 +172,12 @@ export default function TeacherDirectoryEditor({
     remember(typeof value === 'string' && key !== 'teachingMode' && key !== 'kind' ? key : undefined);
     setError('');
     setDraft(current => ({ ...current, [key]: value }));
+  };
+  const editProfileCopy = (key: 'nameZh' | 'nameEn' | 'locationZh' | 'locationEn' | 'descriptionZh' | 'descriptionEn', value: string) => {
+    const other = (key.endsWith('Zh') ? key.slice(0, -2) + 'En' : key.slice(0, -2) + 'Zh') as typeof key;
+    remember(key);
+    setError('');
+    setDraft(current => ({ ...current, ...updatedCopyPair(current, key, other, value) }));
   };
   const setContact = (key: DirectoryContactKey, value: string) => {
     if ((draft.contacts[key] ?? '') === value) return;
@@ -380,7 +387,7 @@ export default function TeacherDirectoryEditor({
     const draftSnapshot = JSON.stringify(payload);
     if (!(payload.nameZh.trim() || payload.nameEn.trim())) {
       setSelected('identity');
-      return setError(tr({ zh: '请至少填写一个语言的名称。', en: 'Add a name in at least one language.' }));
+      return setError(tr({ zh: '请填写名称。', en: 'Enter a name.' }));
     }
     if ((payload.kind !== 'teacher' || payload.isVisible) && !(payload.descriptionZh.trim() || payload.descriptionEn.trim())) {
       if (isTeacher && mode === 'canvas') {
@@ -476,9 +483,9 @@ export default function TeacherDirectoryEditor({
   };
 
   const previewName = localDirectoryText(draft.nameZh, draft.nameEn, previewLanguage) || tr({ zh: '你的名称', en: 'Your name' });
-  const previewDescription = tr({ zh: draft.descriptionZh, en: draft.descriptionEn }, previewLanguage).trim() || tr({ zh: '简介会在这里形成一份清晰的教学履历。', en: 'Your introduction will become a concise teaching profile here.' });
+  const previewDescription = localDirectoryText(draft.descriptionZh, draft.descriptionEn, previewLanguage).trim() || tr({ zh: '简介会在这里形成一份清晰的教学履历。', en: 'Your introduction will become a concise teaching profile here.' });
   const previewTags = splitDirectoryTags(tr({ zh: tagsZh, en: tagsEn }, previewLanguage));
-  const previewLocation = tr({ zh: draft.locationZh, en: draft.locationEn }, previewLanguage);
+  const previewLocation = localDirectoryText(draft.locationZh, draft.locationEn, previewLanguage);
 
   const previewEntry: TeacherDirectoryEntry = {
     ...collectDraft(), id: initial?.id ?? 0,
@@ -494,14 +501,27 @@ export default function TeacherDirectoryEditor({
           {draft.kind === 'teacher' && initial?.instructorStatus && initial.instructorStatus !== 'active' && <p className="directory-form-note">{tr({ zh: '讲师资格生效后才会在公开名录展示。', en: 'Your directory profile is public only when instructor access is active.' })}</p>}
           {!draft.isVisible && <p className="directory-form-note">{draft.kind === 'teacher' ? tr({ zh: '隐藏后不在名录展示；已发布课程仍显示公开作者姓名。', en: 'Hidden from the directory; published courses still show your public author name.' }) : tr({ zh: '隐藏后，只有你登录时能看到这条资料。', en: 'When hidden, only you can see this entry while signed in.' })}</p>}
   </>;
+  const profileCopy = (zh: 'nameZh' | 'locationZh' | 'descriptionZh', en: 'nameEn' | 'locationEn' | 'descriptionEn', label: string, limit: number, multiline = false) => {
+    const key = editableCopyKey(draft, lang === 'zh' ? zh : en, lang === 'zh' ? en : zh);
+    const props = { autoComplete: 'off' as const, value: draft[key], maxLength: limit,
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => editProfileCopy(key, event.target.value) };
+    return <label><span>{label}</span>{multiline
+      ? <textarea className="directory-field-control directory-textarea-control" rows={9} {...props} />
+      : <input className="directory-field-control" {...props} />}</label>;
+  };
   const fields = <>
         <section className="directory-form-section" aria-labelledby="directory-identity-heading">
           <div className="directory-section-heading"><span>01</span><div><h2 id="directory-identity-heading">{tr({ zh: '身份与地点', en: 'Identity and location' })}</h2></div></div>
           <div className="directory-form-grid">
+            {isTeacher ? <>
+              {profileCopy('nameZh', 'nameEn', tr({ zh: '姓名', en: 'Name' }), 160)}
+              {profileCopy('locationZh', 'locationEn', tr({ zh: '地点', en: 'Location' }), 160)}
+            </> : <>
             <label><span>{tr({ zh: '中文名称', en: 'Chinese name' })}</span><input className="directory-field-control" value={draft.nameZh} onChange={(event) => setField('nameZh', event.target.value)} maxLength={160} /></label>
             <label><span>{tr({ zh: '英文名称', en: 'English name' })}</span><input className="directory-field-control" value={draft.nameEn} onChange={(event) => setField('nameEn', event.target.value)} maxLength={160} /></label>
             <label><span>{tr({ zh: '中文地点', en: 'Location in Chinese' })}</span><input className="directory-field-control" value={draft.locationZh} onChange={(event) => setField('locationZh', event.target.value)} maxLength={160} /></label>
             <label><span>{tr({ zh: '英文地点', en: 'Location in English' })}</span><input className="directory-field-control" value={draft.locationEn} onChange={(event) => setField('locationEn', event.target.value)} maxLength={160} /></label>
+            </>}
           </div>
         </section>
 
@@ -509,33 +529,49 @@ export default function TeacherDirectoryEditor({
           <div className="directory-section-heading"><span>02</span><div><h2 id="directory-resume-heading">{tr({ zh: '教学履历', en: 'Teaching profile' })}</h2></div></div>
           {modeField}
           <div className="directory-form-grid">
+            {isTeacher ? <label><span>{tr({ zh: '擅长方向', en: 'Specialties' })}</span>
+              <input autoComplete="off" className="directory-field-control" value={specialties[lang]}
+                onChange={event => changeSpecialties(lang, event.target.value, true)}
+                placeholder={tr({ zh: '逗号分隔，最多 8 项', en: 'Comma-separated, up to 8' })} />
+            </label> : <>
             <label><span>{tr({ zh: '中文擅长方向', en: 'Specialties in Chinese' })}</span><input autoComplete="off" className="directory-field-control" value={tagsZh} onChange={(event) => changeSpecialties('zh', event.target.value, true)} placeholder={tr({ zh: '逗号分隔，最多 8 项', en: 'Comma-separated, up to 8' })} /></label>
             <label><span>{tr({ zh: '英文擅长方向', en: 'Specialties in English' })}</span><input autoComplete="off" className="directory-field-control" value={tagsEn} onChange={(event) => changeSpecialties('en', event.target.value, true)} placeholder={tr({ zh: '逗号分隔，最多 8 项', en: 'Comma-separated, up to 8' })} /></label>
+            </>}
           </div>
           <div className="directory-form-grid">
+            {isTeacher ? profileCopy('descriptionZh', 'descriptionEn', tr({ zh: '教学简介', en: 'Teaching biography' }), 2000, true) : <>
             <label><span>{tr({ zh: '中文介绍', en: 'Chinese introduction' })}</span><textarea autoComplete="off" className="directory-field-control directory-textarea-control" value={draft.descriptionZh} onChange={(event) => setField('descriptionZh', event.target.value)} rows={9} maxLength={2000} placeholder={tr({ zh: '可写教学经历、适合人群、课程方式和代表成绩。', en: 'Include teaching experience, ideal students, lesson format, and relevant achievements.' })} /></label>
             <label><span>{tr({ zh: '英文介绍', en: 'English introduction' })}</span><textarea autoComplete="off" className="directory-field-control directory-textarea-control" value={draft.descriptionEn} onChange={(event) => setField('descriptionEn', event.target.value)} rows={9} maxLength={2000} /></label>
+            </>}
           </div>
         </section>
 
         <section className="directory-form-section" aria-labelledby="directory-photos-heading" >
-          <div className="directory-section-heading"><span>03</span><div><h2 id="directory-photos-heading">{tr({ zh: '照片', en: 'Photos' })}</h2><p>{isTeacher ? tr({ zh: '最多 8 张，可为每张照片设置类型和中英文说明。', en: 'Add up to 8 photos with a type and captions in both languages.' }) : tr({ zh: '最多 8 张。第一张个人形象照优先作为封面，也可补充机构环境和教学现场。', en: 'Add up to 8. The first portrait is used as the cover, followed by organization and teaching photos.' })}</p></div></div>
+          <div className="directory-section-heading"><span>03</span><div><h2 id="directory-photos-heading">{tr({ zh: '照片', en: 'Photos' })}</h2><p>{isTeacher ? tr({ zh: '最多 8 张，可为每张照片设置类型和说明。', en: 'Add up to 8 photos with a type and caption.' }) : tr({ zh: '最多 8 张。第一张个人形象照优先作为封面，也可补充机构环境和教学现场。', en: 'Add up to 8. The first portrait is used as the cover, followed by organization and teaching photos.' })}</p></div></div>
 
           <button type="button" className="directory-upload-button" onClick={() => { photoRequest.current = { target: 'teaching' }; uploadInput.current?.click(); }} disabled={uploading || draft.images.length >= MAX_IMAGES}><ImagePlus size={18} />{uploading ? tr({ zh: '正在上传…', en: 'Uploading…' }) : tr({ zh: '选择照片', en: 'Choose photos' })}<span>{draft.images.length}/{MAX_IMAGES}</span></button>
           {draft.images.length > 0 && <div className="directory-photo-editor-list">
-            {draft.images.map((image, index) => <div className="directory-photo-editor" key={image.id}>
+            {draft.images.map((image, index) => {
+              const captionKey = editableCopyKey(image, lang === 'zh' ? 'captionZh' : 'captionEn', lang === 'zh' ? 'captionEn' : 'captionZh');
+              return <div className="directory-photo-editor" key={image.id}>
               <img src={image.url} alt="" />
               <div className="directory-photo-fields">
                 <div className="directory-form-select"><span>{tr({ zh: '照片类型', en: 'Photo type' })}</span><CompactSelect value={image.kind} label={imageKindLabel(image.kind)} ariaLabel={tr({ zh: `第 ${index+1} 张照片类型`, en: `Photo ${index+1} type` })} items={IMAGE_KINDS.map(option=>({value:option.value,label:tr(option.label)}))} onChange={value=>updateImage(index,{kind:value as DirectoryImageKind})} showArrow /></div>
+                {isTeacher ? <label><span>{tr({ zh: '照片说明', en: 'Caption' })}</span>
+                  <input autoComplete="off" className="directory-field-control" value={image[captionKey]} maxLength={160}
+                    onChange={event => updateImage(index, updatedCopyPair(image, captionKey, captionKey === 'captionZh' ? 'captionEn' : 'captionZh', event.target.value))} />
+                </label> : <>
                 <label><span>{tr({ zh: '中文说明', en: 'Chinese caption' })}</span><input autoComplete="off" className="directory-field-control" value={image.captionZh} maxLength={160} onChange={(event) => updateImage(index, { captionZh: event.target.value })} placeholder={imageKindLabel(image.kind)} /></label>
                 <label><span>{tr({ zh: '英文说明', en: 'English caption' })}</span><input autoComplete="off" className="directory-field-control" value={image.captionEn} maxLength={160} onChange={(event) => updateImage(index, { captionEn: event.target.value })} /></label>
+                </>}
               </div>
               <div className="directory-photo-actions">
                 <button type="button" className="directory-photo-action-button" onClick={() => moveImage(index, -1)} disabled={index === 0} aria-label={tr({ zh: '照片前移', en: 'Move photo earlier' })}><ChevronUp size={17} /></button>
                 <button type="button" className="directory-photo-action-button" onClick={() => moveImage(index, 1)} disabled={index === draft.images.length - 1} aria-label={tr({ zh: '照片后移', en: 'Move photo later' })}><ChevronDown size={17} /></button>
                 <button type="button" className="directory-photo-action-button directory-photo-remove-button" onClick={() => removeImage(image.id)} aria-label={tr({ zh: '移除照片', en: 'Remove photo' })}><Trash2 size={17} /></button>
               </div>
-            </div>)}
+            </div>;
+            })}
           </div>}
         </section>
 
@@ -548,21 +584,24 @@ export default function TeacherDirectoryEditor({
 
   </>;
   const formActions = (mode: TeacherEditorMode, dirty = false, showCanvas?: () => void) => {
+    const alignFooter = mode === 'classic' && useInstructorStarter;
     const submitButton: Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'onClick'> =
       mode === 'canvas'
         ? { type: 'button', onClick: event => void submit(event, mode, showCanvas) }
         : { type: 'submit' };
+    const cancel = onCancel ? <button type="button" className="directory-secondary-button" onClick={onCancel} disabled={saving}>{tr({ zh: '取消', en: 'Cancel' })}</button>
+      : <AppLink href={draft.kind === 'teacher' ? '/platform/instructor' : '/teachers'} className="directory-secondary-button">{tr({ zh: '取消', en: 'Cancel' })}</AppLink>;
     return <>
         {mode !== 'canvas' && error && <p className="directory-form-error" role="alert">{error}</p>}
         {application ? <div className="directory-form-actions platform-admission-profile-actions">
           <button type="button" className="platform-button" disabled={uploading} onClick={() => application.onBack(collectDraft(mode))}>{tr({ zh: '上一步', en: 'Previous' })}</button>
           <button {...submitButton} className="platform-button platform-button-primary" disabled={uploading}>{tr({ zh: '下一步', en: 'Next' })}</button>
-        </div> : <div className="directory-form-actions">
+        </div> : <div className={alignFooter ? 'platform-form-actions' : 'directory-form-actions'}>
+          {alignFooter && cancel}
           <button {...submitButton} className="directory-primary-button" data-dirty={dirty || undefined} disabled={saving || uploading}>
             {saving ? tr({ zh: '保存中…', en: 'Saving…' }) : tr({ zh: '保存资料', en: 'Save profile' })}
           </button>
-          {onCancel ? <button type="button" className="directory-secondary-button" onClick={onCancel} disabled={saving}>{tr({ zh: '取消', en: 'Cancel' })}</button>
-            : <AppLink href={draft.kind === 'teacher' ? '/platform/instructor' : '/teachers'} className="directory-secondary-button">{tr({ zh: '取消', en: 'Cancel' })}</AppLink>}
+          {!alignFooter && cancel}
           {initial?.kind === 'organization' && onDeleted && <button type="button" className="directory-delete-button" onClick={remove} disabled={saving}>{tr({ zh: '删除资料', en: 'Delete profile' })}</button>}
         </div>}
     </>;
@@ -576,9 +615,10 @@ export default function TeacherDirectoryEditor({
         : savedDraft ? tr({ zh: '个人主页已保存', en: 'Personal profile saved' }) : '';
     const languageControl = <LiquidGlassChips ariaLabel={tr({ zh: '预览语言', en: 'Preview language' })} value={previewLanguage}
       onChange={setPreviewLanguage} items={[{ value: 'zh', label: '中文' }, { value: 'en', label: 'EN' }]} />;
+    const classicInstructor = mode === 'classic' && useInstructorStarter;
     const editorActions = <div className="profile-builder-actions">
       {mode === 'canvas' && visibilityToggle}
-      {formActions(mode, changed, showCanvas)}
+      {!classicInstructor && formActions(mode, changed, showCanvas)}
       {(canUseAi || mode === 'canvas' && layout.blocks.length > 0) && <details className="profile-builder-options">
         <summary className="platform-button">{tr({ zh: '更多', en: 'More' })}</summary>
         <div className="profile-builder-option-list" data-site-surface="popover">
@@ -610,6 +650,7 @@ export default function TeacherDirectoryEditor({
       {saveStatus && !application && <span className="studio-save-status" data-saved={Boolean(savedDraft && !changed && !saving) || undefined} role="status">
         {savedDraft && !changed && !saving && <Check size={16} aria-hidden />}{saveStatus}
       </span>}
+      {classicInstructor && formActions(mode, changed, showCanvas)}
     </div>;
 
     return (
@@ -650,8 +691,11 @@ export default function TeacherDirectoryEditor({
           </div>}
           {mode === 'canvas' ? <TeacherBentoStudio profile={previewEntry} undoAction={history.length && !saving && !uploading ? undo : undefined} validationMessage={error} modeControl={modeControl} language={previewLanguage} languageControl={languageControl} layout={layout} onLayout={(next, group) => { remember(group); setLayout(next); setError(''); }}
             biographyRef={biographyRef} identityFields={{
-              values: { nameZh: draft.nameZh, nameEn: draft.nameEn, locationZh: draft.locationZh, locationEn: draft.locationEn,
-                descriptionZh: draft.descriptionZh, descriptionEn: draft.descriptionEn, specialtiesZh: tagsZh, specialtiesEn: tagsEn, teachingMode: draft.teachingMode, wcaId: draft.wcaId },
+              values: { nameZh: draft.nameZh || draft.nameEn, nameEn: draft.nameEn || draft.nameZh,
+                locationZh: draft.locationZh || draft.locationEn, locationEn: draft.locationEn || draft.locationZh,
+                descriptionZh: draft.descriptionZh || draft.descriptionEn, descriptionEn: draft.descriptionEn || draft.descriptionZh,
+                specialtiesZh: tagsZh, specialtiesEn: tagsEn, teachingMode: draft.teachingMode, wcaId: draft.wcaId },
+              singleCopy: true,
               wcaIdReadOnly: Boolean(application),
               change: (key, value) => {
                 if (key === 'specialtiesZh') changeSpecialties('zh', value);
@@ -660,7 +704,10 @@ export default function TeacherDirectoryEditor({
                 else if (key === 'wcaId') {
                   if (!application) setField('wcaId', value.toUpperCase());
                 }
-                else setField(key, value);
+                else {
+                  const other = (key.endsWith('Zh') ? key.slice(0, -2) + 'En' : key.slice(0, -2) + 'Zh') as typeof key;
+                  editProfileCopy(editableCopyKey(draft, key, other), value);
+                }
                 setError('');
               },
             }}

@@ -29,6 +29,7 @@ export type IdentityTextEditor = {
   values: Record<IdentityTextKey, string>;
   change: (key: IdentityTextKey, value: string) => void;
   wcaIdReadOnly?: boolean;
+  singleCopy?: boolean;
 };
 
 export function IdentityInput({ value, label, placeholder, change, maxLength = 160, ...inputProps }: {
@@ -96,7 +97,7 @@ export function TeacherIdentityFace({ language: lang, spec, size, block, name, a
     </span>;
   const keys = tr({ zh: { name: 'nameZh', alternate: 'nameEn', intro: 'descriptionZh', specialties: 'specialtiesZh' },
     en: { name: 'nameEn', alternate: 'nameZh', intro: 'descriptionEn', specialties: 'specialtiesEn' } } as const, lang);
-  const primaryLabel = tr({ zh: t('中文名称', 'Chinese name'), en: t('英文名称', 'English name') }, lang);
+  const primaryLabel = fields?.singleCopy ? t('姓名', 'Name') : tr({ zh: t('中文名称', 'Chinese name'), en: t('英文名称', 'English name') }, lang);
   const secondaryLabel = tr({ zh: t('英文名称', 'English name'), en: t('中文名称', 'Chinese name') }, lang);
   const introLabel = tr(identityFieldLabels.intro, lang);
   const specialtiesLabel = tr(identityFieldLabels.specialties, lang);
@@ -191,10 +192,10 @@ export function TeacherIdentityFace({ language: lang, spec, size, block, name, a
             change={value => fields.change(keys.name, value)} /> : name}</h1>
           {spec.badge === 'icon' && badge}
         </div>
-        {fields && fields.alternateVisible ? <p className="identity-alternate" data-identity-field="alternate"><IdentityInput value={fields.values[keys.alternate]} label={secondaryLabel}
+        {!fields?.singleCopy && (fields && fields.alternateVisible ? <p className="identity-alternate" data-identity-field="alternate"><IdentityInput value={fields.values[keys.alternate]} label={secondaryLabel}
           placeholder={tr({ zh: t('添加英文名', 'Add English name'), en: t('添加中文名', 'Add Chinese name') }, lang)}
           change={value => fields.change(keys.alternate, value)} /></p>
-          : alternate && alternate !== name && <p className="identity-alternate" data-identity-field="alternate">{alternate}</p>}
+          : alternate && alternate !== name && <p className="identity-alternate" data-identity-field="alternate">{alternate}</p>)}
       </header>
       <div ref={fill} className="identity-fill" data-card-excerpt={Boolean(fields) || undefined}>{intro}{specialtyList}</div>
       <footer className="identity-footer"><ul className="identity-facts">{facts}</ul></footer>

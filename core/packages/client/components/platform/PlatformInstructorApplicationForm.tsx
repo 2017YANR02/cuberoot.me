@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Check, LockKeyhole, UserRound } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
+import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
 import { useLang } from '@/i18n/tr';
 import { useOwnerKey } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
@@ -78,11 +79,11 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
   const { values } = draft;
   const puzzles = instructorPuzzleValues(values.specialties, isZh);
   const hasCity = values.teachingMode !== 'online';
-  const primaryNameKey = isZh ? 'publicName' : 'publicNameEn';
-  const secondaryNameKey = isZh ? 'publicNameEn' : 'publicName';
+  const [primaryNameKey] = useState(() => editableCopyKey(initial.draft.values,
+    isZh ? 'publicName' : 'publicNameEn', isZh ? 'publicNameEn' : 'publicName'));
+  const secondaryNameKey = primaryNameKey === 'publicName' ? 'publicNameEn' : 'publicName';
   const primaryName = values[primaryNameKey].trim();
-  const secondaryName = values[secondaryNameKey].trim();
-  const previewName = primaryName || secondaryName;
+  const previewName = primaryName;
   const hasName = Boolean(primaryName);
   const validPuzzles = puzzles.length > 0 && puzzles.length <= specialtyLimit && puzzles.every(tag => tag.length <= specialtyLength);
   const progress = [
@@ -107,7 +108,10 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
 
   const clearError = (key: FieldKey) => setFieldErrors(current => current[key] ? { ...current, [key]: undefined } : current);
   const change = (key: FieldKey, value: string) => {
-    setDraft(current => ({ ...current, values: { ...current.values, [key]: value } }));
+    setDraft(current => ({ ...current, values: {
+      ...current.values, ...(key === primaryNameKey && current.values[secondaryNameKey].trim()
+        ? updatedCopyPair(current.values, primaryNameKey, secondaryNameKey, value) : { [key]: value }),
+    } }));
     clearError(key);
     if (key === 'teachingMode') clearError('city');
   };
@@ -136,7 +140,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
     }
 
     next.specialties = puzzles.join('\n');
-    if (!isZh) next.publicName = next.publicName.trim() || next.publicNameEn.trim();
+    next.publicName = next.publicName.trim() || primaryName;
     const payload = Object.fromEntries(INSTRUCTOR_APPLICATION_FIELDS.map(field => [field.key, payloadValue(field, next[field.key])]));
     submitting.current = true;
     try {
@@ -192,7 +196,6 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
           <h2 id={`${ids}-basic`}><span aria-hidden="true">01</span>{t('基本信息', 'Basic information')}</h2>
           <div className="platform-application-names">
             {field(primaryNameKey, t('姓名', 'Name'), t('常用名或真实姓名', 'Preferred or full name'))}
-            {field(secondaryNameKey, t('英文名', 'Chinese name'), t('如用于英文主页或国际交流', 'If you also teach in Chinese'), { optional: true })}
           </div>
           <div className="platform-application-field">
             <span>{t('授课方式', 'Teaching mode')}</span>
@@ -227,7 +230,6 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
             <ApplicantMark name={previewName} />
             <div>
               <strong>{previewName || t('申请人姓名', 'Applicant name')}</strong>
-              {secondaryName && secondaryName !== previewName && <span>{secondaryName}</span>}
               {wcaId && <small>{t(`WCA ID: ${wcaId}`, `WCA ID: ${wcaId}`)}</small>}
             </div>
           </div>
