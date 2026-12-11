@@ -99,6 +99,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     await db.unsafe(migration('0379_competition_late_cube_connection.sql'));
     await db.unsafe(migration('0381_competition_result_verification.sql'));
     await db.unsafe(migration('0383_competition_supervisor_pool.sql'));
+    await db.unsafe(migration('0401_platform_course_visibility.sql'));
     await db.unsafe(`CREATE TABLE legacy_bracket_fixture(event_id UUID PRIMARY KEY);
       CREATE FUNCTION preserve_legacy_game_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
