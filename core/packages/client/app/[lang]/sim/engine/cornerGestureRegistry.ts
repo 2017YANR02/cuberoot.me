@@ -12,7 +12,7 @@ import GhostCube from '@cuberoot/puzzle-render-core/engine/ghost/GhostCube';
 import { ghostMoveToString, type GhostMove } from '@cuberoot/puzzle-render-core/engine/ghost/ghostState';
 import { ghostPickHit, ghostResolveLive, ghostResolveMove, type GhostPickHit } from './ghost/ghostDrag';
 import { ftoPickHit, ftoResolveLive, ftoResolveMove, type FtoPickHit } from './fto/ftoDrag';
-import { ftoMoveToString, type FtoMove } from './fto/ftoState';
+import { ftoAnimationMoveToString, type FtoAnimationMove } from '@cuberoot/puzzle-render-core/engine/fto/ftoAnimation';
 import GearCube from './gear/GearCube';
 import { gearPickHit, gearResolveLive, gearResolveMove, type GearPickHit } from './gear/gearDrag';
 import { gearMoveToString, type GearMove } from './gear/gearState';
@@ -149,13 +149,13 @@ export function createCornerGestureResolver(
     fullPx: 130,
     threshold: 6,
   };
-  const ftoAdapter: CornerTurnAdapter<FtoCube, FtoMove, FtoPickHit> = {
+  const ftoAdapter: CornerTurnAdapter<FtoCube, FtoAnimationMove, FtoPickHit> = {
     match: (cube): cube is FtoCube => cube instanceof FtoCube,
     pickHit: ftoPickHit,
     resolveLive: ftoResolveLive,
     resolveMove: ftoResolveMove,
     beginMove: (cube, move) => cube.beginMove(move),
-    moveToString: ftoMoveToString,
+    moveToString: ftoAnimationMoveToString,
     fullPx: 140,
     threshold: 6,
   };

@@ -67,8 +67,7 @@ export default class FtoCube extends THREE.Group implements TweenCube<FtoAnimati
     return p.center.clone().applyQuaternion(p.pivot.quaternion);
   }
 
-  /** Faces whose current cap contains `pivot`'s piece (the turns that would carry it) — the
-   *  drag's candidate faces. Empty (the immovable core) → all 8. */
+  /** Faces whose turns would carry this piece. The immovable core falls back to all eight. */
   capFacesOf(pivot: THREE.Object3D): number[] {
     const home = pivot.userData.ftoCenter as THREE.Vector3 | undefined;
     if (!home) return [0, 1, 2, 3, 4, 5, 6, 7];
@@ -139,8 +138,8 @@ export default class FtoCube extends THREE.Group implements TweenCube<FtoAnimati
     this.dirty = true;
   }
 
-  /** Nearest face index to a (unit) world direction. */
-  private nearestFace(dir: THREE.Vector3): number {
+  /** Face whose outward normal is closest to a cube-local direction. */
+  nearestFace(dir: THREE.Vector3): number {
     let best = -1, bestDot = -Infinity;
     for (let g = 0; g < 8; g++) { const d = this.axes[g].dot(dir); if (d > bestDot) { bestDot = d; best = g; } }
     return best;
