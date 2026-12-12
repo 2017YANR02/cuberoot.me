@@ -6,7 +6,7 @@ const nativeDistribution = registerPlugin<{
   get(): Promise<{ channel: string }>;
   checkPlayUpdate(): Promise<{ versionCode?: number }>;
 }>('Distribution');
-let distribution: 'play' | 'direct' = 'play';
+let distribution: 'play' | 'direct' | 'huawei' = 'play';
 
 export async function initializeDistribution(): Promise<void> {
   if (Capacitor.getPlatform() !== 'android') return;
@@ -17,7 +17,7 @@ export async function initializeDistribution(): Promise<void> {
       nativeDistribution.get(),
       new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('distribution unavailable')), 5_000); }),
     ]);
-    distribution = result.channel === 'direct' ? 'direct' : 'play';
+    distribution = result.channel === 'direct' || result.channel === 'huawei' ? result.channel : 'play';
   } catch { distribution = 'play'; }
   finally { clearTimeout(timeout); }
 }
@@ -28,5 +28,7 @@ export async function checkGooglePlayUpdate() {
   return versionCode === undefined ? null : { versionCode, versionName: '', url: GOOGLE_PLAY_APP_URL };
 }
 
-export const usesDirectPayments = () => Capacitor.getPlatform() === 'android' && distribution === 'direct';
+export const usesDirectPayments = () => Capacitor.getPlatform() === 'android' && (distribution === 'direct' || distribution === 'huawei');
 export const usesGooglePayments = () => Capacitor.getPlatform() === 'android' && distribution === 'play';
+// AppGallery manages updates for its separate package. Never offer the direct APK.
+export const usesAppGalleryUpdates = () => Capacitor.getPlatform() === 'android' && distribution === 'huawei';

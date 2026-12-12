@@ -148,7 +148,7 @@ Google Play 月订阅已有内测主流程证据，但不能推定国内无 Play
 
 2026-12-07，已向上述 Android 草稿上传官网 direct 1.0.11（1000011）APK。平台识别版本后返回 9004，现有鸿蒙应用已使用同一包名。华为要求更换包名；待确定华为 Android 包名及备案适用性后重新打包验证，尚未送审。[华为错误码 9004](https://developer.huawei.com/consumer/cn/doc/app/agc-help-androiderror-0000001652151797#section8117961185)
 
-2026-12-07，维护者确定华为 Android 渠道包名为 `me.cuberoot.app.huawei`。已有安卓 ICP 变更按官网 APK 的 `me.cuberoot.app` 申报。华为要求备案包名与上架包名一致；阿里云支持同一 App 填写多套分发包名、公钥和指纹。2026-12-12（北京时间）已在阿里云变更表单保留官网包，新增华为包，使用与官网 APK 1.0.11 一致的正式发行证书公钥和 MD5 指纹。华为 APK 尚未构建，获批后须用同一证书签名并核对最终包名与指纹再上传。[华为备案指引](https://developer.huawei.com/consumer/cn/doc/App/50130/) · [阿里云 App 备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/basics-about-icp-filling-for-apps)
+2026-12-07，维护者确定华为 Android 渠道包名为 `me.cuberoot.app.huawei`。已有安卓 ICP 变更按官网 APK 的 `me.cuberoot.app` 申报。华为要求备案包名与上架包名一致；阿里云支持同一 App 填写多套分发包名、公钥和指纹。2026-12-12（北京时间）已在阿里云变更表单保留官网包，新增华为包，使用与官网 APK 1.0.11 一致的正式发行证书公钥和 MD5 指纹。华为签名测试包已完成本地核对，待备案变更获批后核对最终包再上传。[华为备案指引](https://developer.huawei.com/consumer/cn/doc/App/50130/) · [阿里云 App 备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/basics-about-icp-filling-for-apps)
 
 2026-12-08，华为 Android 应用（APP ID 120167535）已保存简体中文展示名「魔方根」、介绍、一句话简介、手机设备、216×216 图标与 5 张 450×800 竖图。选择「应用 / 实用工具 / 工具」时，后台要求通过小额对公银行打款认证，分类未保存。版本页年龄分级要求先完善分类。包名尚未绑定，仍按 `me.cuberoot.app.huawei` 办理。
 
@@ -189,6 +189,14 @@ Google Play 月订阅已有内测主流程证据，但不能推定国内无 Play
 - 选「暂不」后可加载真题，工具页点击后加载。另测选择启用后拒绝系统通知，计时器可用。两次均未见 RecordPush.start。已有绑定撤销仍允许发出解绑请求。推送配置查询需先通过本地授权检查，服务端允许后才启动 SDK。
 - 原包崩溃地址对应 ARM64 rdvl。改为校验并编译 OpenCV 5 源码所需模块，关闭 KleidiCV，调试包已无 libopencv_java5.so。原设备可进入复盘，拒绝摄像头和麦克风后显示相机不可用，仍可选择现有视频，关闭后手动计时记录 0.824 秒，崩溃日志为空。
 - 截图与包摘要在 `.local-data/china-android-stores/2026-12-12-privacy/retest-debug/`。正式打包前核对相册披露。官网及华为正式包需分别验证全新安装和升级、深链、同意推送后收件、真机录制与完整视频重建。未替换商店安装包，未送审。
+
+### 华为 Android 独立包复测（2026-12-12，北京时间）
+
+上海魔方根科技有限公司，魔方根大陆华为 Android。工作台版本 141 已回读。AppGallery 草稿未上传新 APK，未送审。测试包与核验摘要存放在 `.local-data/china-android-stores/2026-12-12-huawei/`。
+
+- 在一加 PLU110（Android 16）新装 `me.cuberoot.app.huawei` 1.0.11-local（1000011），原官网包保留。签名证书 SHA-256、MD5 与公钥均和官网 1.0.11 一致，ZIP 对齐通过，安装后 APK 哈希与构建产物一致。华为渠道沿用国内支付，更新由应用市场管理。
+- 用本地测试页打开两条公开比赛通知链接。冷启动和后台唤回均进入华为包工具页并显示比赛验证码，返回计时正常。未验证验证码之后的详情。系统将登录回调解析到华为包，未实测登录。没有使用华为品牌真机。
+- 共享回调和服务端设备登记已在本地适配。迁移 0409 仅在临时 PostgreSQL 验证。网页、API 和线上数据库尚未更新。测试包未配置独立个推 AppID，推送关闭。待按[个推配置](../operations/record-notification-setup.md)补齐独立凭据、验证实际收件与点击。HMS 离线通道另行接入。待备案变更获批、正式包重建并复核资质与隐私后再推进草稿。
 
 ### 一加真机升级复测（2026-12-12，北京时间）
 

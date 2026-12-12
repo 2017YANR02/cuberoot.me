@@ -13,7 +13,7 @@ import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
 import { NativeBleTransport } from './bluetooth/native-ble-transport';
 import { checkIosStoreUpdate, handleAppleMembership } from './apple-membership';
 import { handleGoogleMembership } from './google-membership';
-import { checkGooglePlayUpdate, usesDirectPayments, usesGooglePayments } from './distribution';
+import { checkGooglePlayUpdate, usesAppGalleryUpdates, usesDirectPayments, usesGooglePayments } from './distribution';
 import { handleWebMembership } from './web-membership';
 import { App as NativeApp } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
@@ -41,6 +41,14 @@ if (hasTimerMenu) void initializeTimerMenuAnchors();
 const localWebsiteOrigin = import.meta.env.DEV && location.origin === 'http://127.0.0.1:1420'
   ? 'http://127.0.0.1:3000' : undefined;
 
+const androidUpdateInfo: NonNullable<InstalledAppHost['getAndroidUpdateInfo']> = async () => {
+  const info = await NativeApp.getInfo();
+  const versionCode = Number(info.build);
+  if (info.id !== 'me.cuberoot.app' || !Number.isSafeInteger(versionCode) || versionCode < 1) {
+    throw new Error('Official Android build information unavailable');
+  }
+  return { versionName: info.version, versionCode, channel: usesDirectPayments() ? 'direct' : 'play' };
+};
 
 export const capacitorHost: InstalledAppHost = {
   deferToolsUntilOpened: platform === 'android',
@@ -127,13 +135,10 @@ export const capacitorHost: InstalledAppHost = {
   version: packageInfo.version,
   icpFilingNumber: isIos ? '沪ICP备2025130431号-2A' : undefined,
   generativeAiDisabled: isIos,
-  checkStoreUpdate: isIos ? checkIosStoreUpdate : platform === 'android' ? checkGooglePlayUpdate : undefined,
-  getAndroidUpdateInfo: platform === 'android' ? async () => {
-    const info = await NativeApp.getInfo();
-    const versionCode = Number(info.build);
-    if (info.id !== 'me.cuberoot.app' || !Number.isSafeInteger(versionCode) || versionCode < 1) {
-      throw new Error('Official Android build information unavailable');
-    }
-    return { versionName: info.version, versionCode, channel: usesDirectPayments() ? 'direct' : 'play' };
-  } : undefined,
+  get checkStoreUpdate() {
+    return isIos ? checkIosStoreUpdate : platform === 'android' && !usesAppGalleryUpdates() ? checkGooglePlayUpdate : undefined;
+  },
+  get getAndroidUpdateInfo() {
+    return platform === 'android' && !usesAppGalleryUpdates() ? androidUpdateInfo : undefined;
+  },
 };

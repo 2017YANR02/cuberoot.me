@@ -2,6 +2,8 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
+2026-12-12（北京时间），华为 Android 独立签名测试包 1.0.11-local 已与官网包并存于一加。Mobile 与 API 类型检查、53 项针对性测试、临时 PostgreSQL 迁移验证通过。通知链接冷启动与后台唤回到达比赛验证码页。未实测推送、登录及华为设备，未部署或送审。[验证范围与后续工作](../../compliance/china-android-distribution.md#华为-android-独立包复测2026-12-12北京时间)。工作台版本 141 已回读。
+
 2026-12-12（北京时间），一加 Android 16 已从官网 1.0.11 覆盖安装签名测试包 1.0.11-local。计时入口、工具页、带音轨录制及逐帧操作通过。工作台版本 140 已回读。[真机证据与待测范围](../../compliance/china-android-distribution.md#一加真机升级复测2026-12-12北京时间)。未发布或送审。
 
 2026-12-12（北京时间），大陆 Android 调试包 1.0.7-debug 完成通知选择前延迟桌面 WebView 启动、推送配置授权检查和 OpenCV 5 原生构建调整。Mobile 类型检查、10 项推送与 2 项工具页测试、Capacitor Android 同步、ARM64 direct assembleDebug 通过。Pixel 6 API 36 模拟器验证桌面首次启动、暂不、系统拒绝通知、复盘相机及录音拒绝、返回计时与按需打开工具页。[证据与正式包待办](../../compliance/china-android-distribution.md#冷启动与复盘复测2026-12-12北京时间)。未安装真机、未发布。

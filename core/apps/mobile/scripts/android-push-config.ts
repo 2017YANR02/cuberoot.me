@@ -6,10 +6,10 @@ export const pushVendors: { name: string; keys: string[] }[] = JSON.parse(
   readFileSync(new URL('../android/push-vendors.json', import.meta.url), 'utf8'),
 );
 type Env = Record<string, string | undefined>;
-export type PushVariant = 'debug' | 'release';
+export type PushVariant = 'debug' | 'release' | 'huawei';
 const suffixes = ['APP_ID', ...pushVendors.flatMap(vendor => vendor.keys)];
 const allowedKeys = new Set(['ANDROID_PUSH_REQUIRED', 'ANDROID_PUSH_VENDORS',
-  ...['GETUI_', 'GETUI_DEBUG_'].flatMap(prefix => suffixes.map(key => prefix + key))]);
+  ...['GETUI_', 'GETUI_DEBUG_', 'GETUI_HUAWEI_'].flatMap(prefix => suffixes.map(key => prefix + key))]);
 
 // Explicit local file only. Never load the API's .env or print parser errors/values.
 export function loadPushEnv(file: string | undefined, env: Env): Env {
@@ -24,7 +24,7 @@ export function loadPushEnv(file: string | undefined, env: Env): Env {
 }
 
 export function checkPushConfig(env: Env, variant: PushVariant) {
-  const prefix = variant === 'debug' ? 'GETUI_DEBUG_' : 'GETUI_';
+  const prefix = variant === 'debug' ? 'GETUI_DEBUG_' : variant === 'huawei' ? 'GETUI_HUAWEI_' : 'GETUI_';
   const errors: string[] = [];
   const required = env.ANDROID_PUSH_REQUIRED ?? 'false';
   if (!['true', 'false'].includes(required)) errors.push('ANDROID_PUSH_REQUIRED must be true or false');
@@ -47,7 +47,7 @@ export function checkPushConfig(env: Env, variant: PushVariant) {
     }
     return { name: group.name, status: missing.length === 0 ? 'configured' : present.length ? 'incomplete' : 'disabled', missing };
   });
-  return { variant, packageName: variant === 'debug' ? 'me.cuberoot.app.debug' : 'me.cuberoot.app', rows, errors: [...new Set(errors)] };
+  return { variant, packageName: variant === 'debug' ? 'me.cuberoot.app.debug' : variant === 'huawei' ? 'me.cuberoot.app.huawei' : 'me.cuberoot.app', rows, errors: [...new Set(errors)] };
 }
 
 export function reportPushConfig(env: Env, variant: PushVariant): boolean {
@@ -69,10 +69,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const args = process.argv.slice(2);
     const variant = args[0];
-    if (variant !== 'debug' && variant !== 'release') throw new Error('Expected debug or release');
+    if (variant !== 'debug' && variant !== 'release' && variant !== 'huawei') throw new Error('Expected debug, release or huawei');
     const file = pushEnvFileArg(args);
     const expected = file ? [variant, '--push-env-file', file] : [variant];
-    if (JSON.stringify(args) !== JSON.stringify(expected)) throw new Error('Usage: android:push:check debug|release [--push-env-file path]');
+    if (JSON.stringify(args) !== JSON.stringify(expected)) throw new Error('Usage: android:push:check debug|release|huawei [--push-env-file path]');
     process.exitCode = reportPushConfig(loadPushEnv(file, process.env), variant) ? 0 : 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Android push configuration check failed');

@@ -11,13 +11,15 @@ gradle.taskGraph.whenReady { graph ->
 
 // Native-only selection: changing the website or Vite environment cannot change billing.
 def mobileDistribution = providers.gradleProperty('mobileDistribution').getOrElse('play')
-if (!(mobileDistribution in ['play', 'direct'])) {
-    throw new GradleException('mobileDistribution must be play or direct')
+if (!(mobileDistribution in ['play', 'direct', 'huawei'])) {
+    throw new GradleException('mobileDistribution must be play, direct or huawei')
 }
-if (mobileDistribution == 'direct') {
-    layout.buildDirectory = file('build/direct')
+def huaweiApk = mobileDistribution == 'huawei'
+def releasePushPrefix = huaweiApk ? 'GETUI_HUAWEI_' : 'GETUI_'
+if (mobileDistribution != 'play') {
+    layout.buildDirectory = file("build/${mobileDistribution}")
     if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('bundle') }) {
-        throw new GradleException('Direct distribution produces APKs only; build Play bundles with mobileDistribution=play')
+        throw new GradleException('Non-Play distribution produces APKs only; build Play bundles with mobileDistribution=play')
     }
 }
 
@@ -102,7 +104,8 @@ android {
             versionNameSuffix "-debug"
         }
         release {
-            def pushAppId = System.getenv('GETUI_APP_ID') ?: ''
+            if (huaweiApk) applicationIdSuffix ".huawei"
+            def pushAppId = System.getenv(releasePushPrefix + 'APP_ID') ?: ''
             manifestPlaceholders.GETUI_APPID = pushAppId
             buildConfigField 'String', 'GETUI_APP_ID', groovy.json.JsonOutput.toJson(pushAppId)
             minifyEnabled false
@@ -140,7 +143,7 @@ apply from: 'capacitor.build.gradle'
 // Vendor credentials belong to the matching Android package, never share debug/release IDs.
 def pushVendors = new JsonSlurper().parse(file('../push-vendors.json'))
 ['debug', 'release'].each { variant ->
-    def prefix = variant == 'debug' ? 'GETUI_DEBUG_' : 'GETUI_'
+    def prefix = variant == 'debug' ? 'GETUI_DEBUG_' : releasePushPrefix
     pushVendors.each { vendor ->
         def values = vendor.keys.collectEntries { key -> [(key): System.getenv(prefix + key) ?: ''] }
         if (values.values().any { it }) {

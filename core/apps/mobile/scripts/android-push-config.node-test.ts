@@ -43,3 +43,12 @@ test('report never exposes credential values, even malformed values', (context) 
   }
   assert.ok(!output.join('\n').includes('privatefixture'));
 });
+
+test('Huawei uses its own Getui application and never borrows direct credentials', () => {
+  const env = { GETUI_APP_ID: 'direct', ANDROID_PUSH_REQUIRED: 'true' };
+  const report = checkPushConfig(env, 'huawei');
+  assert.equal(report.packageName, 'me.cuberoot.app.huawei');
+  assert.deepEqual(report.errors, ['Missing: GETUI_HUAWEI_APP_ID']);
+  assert.deepEqual(checkPushConfig({ ...env, GETUI_HUAWEI_APP_ID: 'hw' }, 'huawei').errors, []);
+  assert.equal(checkPushConfig({ GETUI_HUAWEI_APP_ID: 'hw' }, 'release').rows[0].status, 'disabled');
+});
