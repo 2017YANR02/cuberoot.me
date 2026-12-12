@@ -13,6 +13,12 @@ import type { WristStroke } from './engine/hands/frontUpperWideGrip';
 
 export type NxnPlayItem = { kind: 'move'; action: TwistAction; push?: boolean; pin?: PinSpec; ftn?: string; annotation?: FingerAnnotation; lesson?: FormulaLesson; wristStroke?: WristStroke; wristConnection?: 'hold-front-index' | 'land-down'; wideColumnHold?: HandSide; upperFrontRelay?: UpperFrontRelay } | { kind: 'grip'; grip: GripName; side: HandSide };
 
+/** A prescribed finger path or wrist stroke owns its direction during grip reconstruction. */
+export function hasWrittenWristArc(item: Extract<NxnPlayItem, { kind: 'move' }>): boolean {
+  const mark = item.lesson ? item.lesson.annotation : item.annotation;
+  return !!(item.push || item.pin || item.ftn !== undefined || item.wristStroke !== undefined || mark?.finger || mark?.contact);
+}
+
 /** Each hand can name one landing grip. A second mark for the same hand starts a separate regrip. */
 export function landingGripMarks(items: readonly NxnPlayItem[], index: number) {
   const marks: Extract<NxnPlayItem, { kind: 'grip' }>[] = [];

@@ -434,7 +434,7 @@ export default class Twister {
 
   /** Conservative serial work estimate; same-axis layers can finish together. */
   get remainingTicks(): number {
-    let active = 0;
+    let active = this.pauseTween?.remainingTicks ?? 0;
     for (const groups of Object.values(this.cube.table.groups)) {
       for (const group of groups) active = Math.max(active, group.remainingTicks);
     }

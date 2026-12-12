@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, useEffect, useState } from 'react';
+import { act, createElement, useEffect, useState, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -24,6 +24,8 @@ import PlayerControls, { type SimPuzzle } from '@/app/[lang]/sim/PlayerControls'
 import { DEFAULT_SETTINGS, mapFrames } from '@/app/[lang]/sim/SettingDrawer';
 import World from '@/app/[lang]/sim/engine/world';
 import Cube from '@/app/[lang]/sim/engine/nxn/cube';
+import FtoCube from '@/app/[lang]/sim/engine/fto/FtoCube';
+import { parseFtoEifMoveGroups } from '@/app/[lang]/sim/engine/fto/ftoEifMoves';
 import { attachInteraction } from '@/app/[lang]/sim/worldInteraction';
 
 // Playback mounts the real ReconAutofill, which looks up algorithms while editing.
@@ -44,6 +46,7 @@ describe('sim playback across active cube changes', () => {
   let setPuzzle: (kind: SimPuzzle) => void;
   let publishAlg: (value: string) => void;
   let pickFormula: (setup: string, alg: string) => void;
+  const userMoveRef: NonNullable<ComponentProps<typeof PlayerControls>['userMoveRef']> = { current: null };
   let publishWorld: () => void;
   let setActive: (active: boolean) => void;
 
@@ -105,9 +108,9 @@ describe('sim playback across active cube changes', () => {
       }, [kind, readyWorld]);
       return createElement(PlayerControls, {
         active, world: readyWorld, activeCube, clearFrozen: () => world.controller.clearFrozen(),
-        setup, alg, formulaSelection, onSetupChange: () => {}, onAlgChange,
+        setup, alg, userMoveRef, formulaSelection, onSetupChange: () => {}, onAlgChange,
         order: typeof kind === 'number' ? kind : 3,
-        puzzleKind: kind,
+        puzzleKind: kind, renderer: kind === 'fto' ? 'group' : undefined,
         settings, onSettingsChange: setSettings, canUseCustomLogo: false,
         keymap: {}, onKeymapChange: () => {}, onResetKeymap: () => {},
       });
@@ -158,6 +161,56 @@ describe('sim playback across active cube changes', () => {
     await act(async () => pickFormula('L2', 'D B F'));
     expect(timeline.value).toBe('0');
     expectState('L2');
+  });
+
+  it('keeps FTO edge drags at the visible step when further moves are still unplayed', async () => {
+    await mount('fto');
+    await act(async () => button('Step forward').click());
+    const cube = world.cube as FtoCube;
+    try {
+      for (const token of ["Rs'", 'B']) {
+        const move = parseFtoEifMoveGroups(token, 'simulator').groups[0][0];
+        await act(async () => {
+          cube.applyMoveInstant(move);
+          userMoveRef.current!(token);
+        });
+      }
+      expect(host.querySelector<HTMLTextAreaElement>('#sim-alg')?.value.trim()).toBe("U Rs' B F");
+      expect(host.querySelector<HTMLInputElement>('input[aria-label="Scrub playback"]')?.value).toBe('3');
+      const before = cube.pieces.map(piece => piece.pivot.quaternion.clone());
+      await act(async () => button('Step forward').click());
+      await act(async () => button('Step back').click());
+      cube.pieces.forEach((piece, i) => expect(piece.pivot.quaternion.angleTo(before[i])).toBeLessThan(1e-6));
+    } finally { cube.dispose(); }
+  });
+
+  it('restores a pending FTO recording on remount and inserts the next turn before its unplayed suffix', async () => {
+    sessionStorage.removeItem('sim.ftoPlayback');
+    await mount('fto');
+    const cube = world.cube as FtoCube;
+    const drag = async (token: string) => {
+      await act(async () => {
+        cube.applyMoveInstant(parseFtoEifMoveGroups(token, 'simulator').groups[0][0]);
+        userMoveRef.current!(token);
+      });
+    };
+    try {
+      await act(async () => button('Step forward').click());
+      await drag('B');
+      const before = cube.pieces.map(piece => piece.pivot.quaternion.clone());
+      // The URL still contains the original "U F" when the editor and scene are rebuilt.
+      await act(async () => root.render(null));
+      cube.twister.setup('');
+      await mount('fto');
+      expect(host.querySelector<HTMLInputElement>('input[aria-label="Scrub playback"]')?.value).toBe('2');
+      cube.pieces.forEach((piece, i) => expect(piece.pivot.quaternion.angleTo(before[i])).toBeLessThan(1e-6));
+      await drag("R'");
+      expect(host.querySelector<HTMLTextAreaElement>('#sim-alg')?.value.trim()).toBe("U B R' F");
+      expect(host.querySelector<HTMLInputElement>('input[aria-label="Scrub playback"]')?.value).toBe('3');
+    } finally {
+      sessionStorage.removeItem('sim.ftoPlayback');
+      cube.dispose();
+    }
   });
 
   it.each([

@@ -27,10 +27,12 @@ describe('three-layer coaxial playback', () => {
     const last = items.at(-1)!;
     if (last.kind === 'move') last.annotation = { contact: 'nail' };
     expect(upperCornerPair(items, 1, planCoaxialPlayback(items))).toBe(true);
+    const left = parseNxnItems("(L' U' L F) (L' U' L U)");
+    for (const i of [0, 4]) expect(upperCornerPair(left, i, planCoaxialPlayback(left))).toBe(true);
     const receiver = items[2];
     if (receiver.kind === 'move') receiver.annotation = { contact: 'nail' };
     expect(upperCornerPair(items, 1, planCoaxialPlayback(items))).toBe(false);
-    for (const [alg, index] of [['R R U', 1], ['R U U', 0], ["R U D'", 0]] as const) {
+    for (const [alg, index] of [['R R U', 1], ['R U U', 0], ["R U D'", 0], ["L' U", 0], ["R U'", 0], ["L' U' D", 0]] as const) {
       const grouped = parseNxnItems(alg);
       expect(upperCornerPair(grouped, index, planCoaxialPlayback(grouped)), alg).toBe(false);
     }

@@ -1118,6 +1118,14 @@ export default class InstancedRenderer extends THREE.Group {
   }
   get thickness(): boolean { return this._thickness; }
 
+  /** Distance from the cubie face to the outer surface of its rendered sticker. */
+  get stickerSurfaceHeight(): number {
+    if (!this.staticSticker.visible) return 0;
+    const geometry = this.staticSticker.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    return geometry.boundingBox!.max.z * (this._thickness ? HALF : 1);
+  }
+
   set hollow(value: boolean) {
     this._hollow = value;
     // 原核激活时块身材质由 setRawCore 接管(applySettings 在 hollow 之后调 setRawCore,

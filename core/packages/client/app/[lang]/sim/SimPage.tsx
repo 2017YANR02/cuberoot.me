@@ -101,6 +101,7 @@ import { PlaybackBackViewButton, resolveBackViewOptions, useBackViewMotion } fro
 import { runPlayerFullscreenTransition } from '@/lib/view-transition';
 import PlayerControls, { stripHandMarks, type SimPuzzle } from './PlayerControls';
 import AppLink from '@/components/AppLink';
+import { toCubingFtoFaceAliases } from './engine/fto/ftoState';
 import { reconEventForSim, buildReconSubmitQuery } from '@/lib/sim-recon-link';
 import { DEFAULT_CUSTOM_CUTS, PG_DEF_BY_ID, isPgPuzzleId } from './pgCatalog';
 import { isPgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
@@ -140,7 +141,7 @@ import './sim.css';
 
 import { useT } from "@/hooks/useT";
 
-const AlgsPanel = dynamic(() => import('./AlgsPanel'));
+import AlgsPanel from './AlgsPanel';
 const PuzzleImageStudio = dynamic(() => import('@/components/puzzle-image/PuzzleImageStudio'));
 const PuzzleDrawWorkspace = dynamic(() => import('./PuzzleDrawWorkspace'), { ssr: false });
 
@@ -484,12 +485,13 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const twisty = (isTwistyPuzzle(puzzleParam) || pgDef !== undefined) && !useEngine;
 
   // 「去复盘」头部链接:把当前打乱 / 解法交给 /recon/submit,与 recon 表单的「去模拟器」互为往返。
-  // 引擎版 skewb/pyra/mega 的自有记号尚未贯通 /recon；FTO 两端共用 EIF 解析器，可直接交接。
+  // 引擎版 skewb/pyra/mega 的自有记号尚未贯通 /recon；FTO 在交接时换算模拟器与 EIF 的面名。
   // 解法先剥手部记号(FTN / 换握 / 推法),否则 recon 的 alg 解析会被这些注解噎住。
   const reconHref = useMemo(() => {
     const ev = useEngine && puzzleParam !== 'fto' ? null : reconEventForSim(puzzleParam);
     if (!ev) return null;
-    return `/recon/submit?${buildReconSubmitQuery(ev, setupParam, stripHandMarks(algParam))}`;
+    const solution = ev === 'fto' ? algParam : stripHandMarks(algParam);
+    return `/recon/submit?${buildReconSubmitQuery(ev, setupParam, solution, { fromSimulator: true })}`;
   }, [useEngine, puzzleParam, setupParam, algParam]);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -617,10 +619,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     persistItem('sim.skewb.notation', n);
   }, []);
   const toPlayerText = useCallback((text: string) => {
+    if (puzzleParam === 'fto' && query.renderer === 'cubing') return toCubingFtoFaceAliases(text);
     if (puzzleParam === 'skewb') return toWcaSkewb(text, skewbNotation);
     if (puzzleParam === 'kilominx') return toCubingKilominx(text, query.kiloNotation);
     return text;
-  }, [puzzleParam, skewbNotation, query.kiloNotation]);
+  }, [puzzleParam, skewbNotation, query.kiloNotation, query.renderer]);
   const setKilominxNotation = useCallback((next: KilominxNotation, setup: string, alg: string) => {
     setQuery({ kiloNotation: next, setup: setup || null, alg: alg || null });
   }, [setQuery]);
@@ -1077,9 +1080,6 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
     renderer.domElement.addEventListener('contextmenu', onContextMenu, { signal: listeners.signal });
 
-    ensureCubeCallback();
-    applySettings(world, renderSettingsRef.current);
-
     const resize = () => {
       // float-size 先算(从容器全尺寸出),交换态的小框渲染尺寸取它。
       layoutBackView();
@@ -1509,11 +1509,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     let raf = 0;
     cleanups.push(() => cancelAnimationFrame(raf));
     let lastFrameAt = performance.now();
+    const resetFrameClock = () => { lastFrameAt = performance.now(); };
+    document.addEventListener('visibilitychange', resetFrameClock);
+    cleanups.push(() => document.removeEventListener('visibilitychange', resetFrameClock));
     const loop = () => {
       const now = performance.now();
       const dt = now - lastFrameAt;
       lastFrameAt = now;
-      if (!activeRef.current) { raf = requestAnimationFrame(loop); return; }
+      if (!activeRef.current || document.hidden) { raf = requestAnimationFrame(loop); return; }
       if (lessonFrame.current) {
         lessonFrame.current(dt);
         raf = requestAnimationFrame(loop);
@@ -1552,7 +1555,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       for (const h of allHints) if (h.tick(dt, h === activeHints ? world.camera : undefined)) hintsAnimating = true;
       if (hintsAnimating) world.dirty = true;
       // 二、三阶的手部指法 rig:轮询转层角度驱动手势,动着就重渲。
-      if (world.tickHands(dt)) world.dirty = true;
+      if (world.tickHands(dt, now)) world.dirty = true;
       if (world.dirty || world.cube.dirty) {
         // 让 U 面中心 logo 贴片跟住它所贴的实体中心块(转层动画 + 整方旋转都跟手)。
         // 仅 NxN/镜面 Cube 有此方法,duck-type 调用,其它拼图自动跳过。
@@ -1590,17 +1593,12 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     if (world.puzzleKind !== wk) {
       world.setPuzzle(wk);
       wasCompleteRef.current = true;
-      ensureCubeCallback();
-      applySettings(world, renderSettingsRef.current);
     }
+    // A new World starts on 3×3. Load optional assets only after selecting the URL puzzle.
+    ensureCubeCallback();
+    applySettings(world, renderSettingsRef.current);
     setActiveCube(world.cube);
   }, [ensureCubeCallback]);
-
-  // URL is the sole puzzle-state entry point. Keeping user requests separate from
-  // applyPuzzle avoids a local world/order write racing the previous puzzleParam.
-  const handlePuzzle = useCallback((kind: SimPuzzle) => {
-    void setQuery({ puzzle: String(kind) });
-  }, [setQuery]);
 
   // Switch an ENGINE_TWISTY puzzle (skewb) between the cubing.js TwistyPlayer and the
   // in-house engine. Flips `renderer` in the URL; the [twisty] world-init effect then
@@ -2526,8 +2524,18 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   const selectedPuzzle = drawMode ? drawPuzzle : puzzleParam;
   const selectPuzzle = (puzzle: SimPuzzle) => {
-    if (drawMode) void setQuery({ tool: 'draw', drawPuzzle: String(puzzle) });
-    else handlePuzzle(puzzle);
+    if (puzzle === selectedPuzzle) return;
+    if (animationMode) {
+      // Start a new simulator document. The old URL still owns its formula and setup.
+      const destination = new URL(window.location.pathname, window.location.origin);
+      destination.searchParams.set('puzzle', String(puzzle));
+      saveSettings({ ...settingsRef.current, scale: DEFAULT_SETTINGS.scale });
+      window.location.assign(destination.href);
+    } else if (drawMode) {
+      void setQuery({ tool: 'draw', drawPuzzle: String(puzzle) });
+    } else {
+      void setQuery({ puzzle: String(puzzle) });
+    }
   };
   const workspaceMode = animationMode ? 'sim' : 'draw';
   const changeTool = (tool: 'sim' | 'draw') => {
@@ -2791,6 +2799,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             algRef={query.algRef ?? undefined}
             formulaSelection={formulaSelection}
             onVariantSelect={onVariantSelect}
+            onLibraryPick={onAlgPick}
             setup={setupParam}
             onAlgChange={onAlgChange}
             onSetupChange={onSetupChange}
@@ -2891,7 +2900,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             icon={BookOpen}
             label={t('公式', 'Algs')}
           >
-            <AlgsPanel
+            <AlgsPanel open={openPanel === 'algs'} selectedRef={query.algRef ?? undefined}
               onSelect={onAlgPick}
               activePuzzle={puzzleParam}
             />

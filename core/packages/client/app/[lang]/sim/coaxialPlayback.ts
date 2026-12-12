@@ -86,7 +86,8 @@ export function planCoaxialPlayback(items: readonly NxnPlayItem[], written: read
 }
 
 export function upperCornerPair(items: readonly NxnPlayItem[], index: number, strokes: ReturnType<typeof planCoaxialPlayback>) {
-  return plainLayer(items[index])?.value === 'R' && plainLayer(items[index + 1])?.value === 'U'
+  const wrist = plainLayer(items[index])?.value, upper = plainLayer(items[index + 1])?.value;
+  return ((wrist === 'R' && upper === 'U') || (wrist === "L'" && upper === "U'"))
     && !strokes.ends.has(index + 1)
     && [index, index + 1].every(i => !strokes.starts.has(i) && !strokes.fingerPairs.has(i) && !strokes.pushes.has(i));
 }
