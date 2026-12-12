@@ -22,6 +22,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Lock } from '@app-foundation/icons/lucide';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
+import { splitClockSetup } from '@/lib/clock-notation';
 import { QUAT_IDENTITY, quatAngleTo, quatInverse, quatMul, slerpTowards, type Quat } from '@cuberoot/shared/smart-cube/orientation';
 import { notationQuaternion } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
 import { planLiveSimUpdate, type SimLogState } from '@cuberoot/shared/timer/sim-log';
@@ -865,7 +866,8 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     const sceneStart = scene?.start ?? 0;
     const applySetup = (position: number) => {
       const prefix = moves.slice(sceneStart, position);
-      twister.setup([sceneSetup, ...prefix].join(' '));
+      const base = puzzleKind === 'clock' && prefix.length ? splitClockSetup(sceneSetup).turns : sceneSetup;
+      twister.setup([base, ...prefix].join(' '));
       restoreGripsRef.current?.(prefix);
     };
     const cube = typeof puzzleKind === 'number' ? m.world.cube as Cube : null;

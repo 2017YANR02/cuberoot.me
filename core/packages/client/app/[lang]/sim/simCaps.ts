@@ -45,10 +45,7 @@ export interface SimPuzzleCaps {
    *                 (skewb / pyraminx / megaminx — these get the renderer dropdown)
    *  - `never`      cubing.js TwistyPlayer only (PG explore puzzles) */
   engine: 'always' | 'engineMode' | 'never';
-  /** 平面拼图:自有渲染,但画面是 DOM/SVG,**没有 3D 场景**(目前只有魔表 —— 它根本没有
-   *  立体形态)。`engine:'always'` 说的是"谁来画",这条说的是"画的是不是 3D";凡是依赖三维
-   *  场景的设置(视角 / 透视 / 立体贴片 / 镂空 / 内核色 / 挖块 / 半转停住 …)对它一律无效,
-   *  由 `resolveCaps` 统一压成 false,不要在控件处单点判断拼图名。 */
+  /** 默认使用 DOM/SVG。当前渲染方式的三维能力由 resolveCaps 计算。 */
   flat?: boolean;
   /** Engine implements six home-face colors via setFaceColors (NxN is implicit). */
   faceColors?: boolean;
@@ -128,9 +125,7 @@ const CAPS: Record<string, SimPuzzleCaps> = {
       stickering: false,
     },
   },
-  // Rubik's Clock —— 唯一的平面拼图。自有 2D 板(拖指针改状态 / 点针脚真拧),没有 3D 场景,
-  // 所以整排三维设置都不适用。cubing.js 其实自带一份 clock(kpuzzle + SVG),但它**只能播放**
-  // ——拖不动指针、点不了针脚,做不成模拟器,故未接成备选渲染器。
+  // 二维魔表与三维竞速魔表共用同一个 ClockBoard。
   clock: { engine: 'always', flat: true },
   magic: MAGIC_CAPS,
   mmagic: MAGIC_CAPS,
@@ -227,7 +222,7 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
   const c = puzzleCaps(kind);
   const speedCube = supportsSpeedCube(kind) && renderer === 'speed';
   const exploded = speedCube && separated;
-  const flat = c.flat === true;
+  const flat = c.flat === true && !speedCube;
   // 平面拼图没有 3D 场景 → 一切"引擎三维特性"就地为假(挖块 / 立体贴片 / 内核色 …),
   // 但它仍由自有代码渲染,所以别把它归到 cubing.js 那一档。
   const engineActive = !flat
@@ -246,8 +241,7 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
     flat,
     carve,
     isolate,
-    // 平面拼图只有一种画法(自有 SVG),渲染器下拉无意义 → 不给。
-    hasRendererChoice: !flat,
+    hasRendererChoice: !flat || supportsSpeedCube(kind),
     supports: {
       sensitivity: engineActive,
       perspective: engineActive,
@@ -293,6 +287,7 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
         || kind === 'sq1'
         || (!engineActive && (kind === 'megaminx' || kind === 'fto')),
       ...c.supports,
+      ...(kind === 'clock' && { hint: false, faceLabels: false, holdPartialTurn: false, dragEmpty: false }),
       // Molded shells replace the conventional sticker, core and artwork layers.
       ...(speedCube && {
         thickness: false, hollow: false, structureColor: false, coreColor: false,

@@ -444,8 +444,39 @@
   display: block;
 }
 
-/* 平面图 (net) 模式:盖住 3D canvas(含背面视图小窗的 canvas),露出 SVG 展开图。
- * 两条都带 !important 覆盖上面的 display:block !important;多一个 class 提高优先级。 */
+.sim-spread-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.sim-spread-tools button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.sim-spread-tools button:hover { text-decoration: underline; }
+
+.sim-clock-flip {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  cursor: pointer;
+  font: inherit;
+}
+.sim-clock-flip:hover { background: var(--accent); color: var(--accent-foreground); }
+
+/* Keep the WebGL canvas mounted behind the flat SVG view. */
 .sim-canvas-wrap--net canvas {
   display: none !important;
 }

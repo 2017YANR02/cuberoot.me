@@ -3,10 +3,7 @@
 /**
  * `/sim?puzzle=clock` 的画面层。
  *
- * 魔表没有立体形态,所以它是 /sim 里唯一一个**不走 Three.js 画面**的拼图 —— 与 NxN 的
- * 「平面图」(`_SimCubeNet`)同一套路子:SVG 盖在画布容器上,状态从 world 里那个引擎对象
- * (Clock 引擎)读,靠 `callbacks` 订阅重画。渲染本体直接复用求解页那份
- * `components/InteractiveClock`,一份 SVG 两处用。
+ * 平面视图复用 InteractiveClock，两种视图都读取引擎的指针与针脚。
  *
  * 三条数据流:
  *   引擎 → 画面   `board.callbacks` 触发重绘;动画期间另起 rAF 逐帧读指针偏转
@@ -25,8 +22,12 @@ interface ClockBoardView {
   state: ClockState;
   callbacks: (() => void)[];
   animating: boolean;
+  readonly displayPins: boolean[];
+  setDisplayPins(pins: readonly boolean[]): void;
   animOffset(dial: number): number;
   setState(next: ClockState): void;
+  applyMoveInstant(step: { kind: 'flip' }): void;
+  twister: { finish(): void };
 }
 
 interface ClockWorldView {
@@ -108,7 +109,6 @@ export default function SimClockBoard({
 
   /**
    * 转动模式:把这一步追加到解法框,由 SimPage 的重放把引擎带过去(与其它拼图的手势同一
-   * 条路)。记号规则(左半区裸写 / 右半区成对 `y2 X y2`)在引擎里单一源 + 有测试锁,
    * 条路)。记号规则在 `lib/clock-notation` 保持单一源,这里只管把它接到解法框上。
    */
   const handleMove = useCallback((move: ClockMove) => {
@@ -125,6 +125,13 @@ export default function SimClockBoard({
         mode={pointerTurns ? mode : 'edit'}
         onModeChange={pointerTurns ? setMode : undefined}
         onMove={handleMove}
+        onFlip={() => {
+          board.twister.finish();
+          board.applyMoveInstant({ kind: 'flip' });
+          userMoveRef.current?.('y2');
+        }}
+        pinsUp={board.displayPins}
+        onPinsUpChange={pins => board.setDisplayPins(pins)}
         animOffset={(dial) => board.animOffset(dial)}
         hideControls={!pointerTurns}
         coreOpacity={coreOpacity}

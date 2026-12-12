@@ -375,5 +375,5 @@ export function buildSpeedPyra(cube: PyraCube): SpeedAssembly {
     const basis = frame(new Matrix4(), dirs[j], dirs[k]);
     add('edge', cube.edges[i], basis, dirs[j].clone().add(dirs[k]).setLength(22));
   }
-  return { units: PYRA_A / (R * Math.sqrt(3)), reframe: .65, parts };
+  return { units: PYRA_A / (R * Math.sqrt(3)), parts };
 }

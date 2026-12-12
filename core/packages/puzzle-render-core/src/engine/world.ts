@@ -38,11 +38,8 @@ export interface SmplxBodyAsset { geometry: THREE.BufferGeometry; heightM: numbe
  *  (vertex-turning tetrahedron). Skewb + Pyraminx are the in-house engine alternatives
  *  to the cubing.js TwistyPlayer renders (chosen via the `renderer` toggle).
  *
- *  `clock` is the odd one out: it has **no 3D form at all** (Rubik's Clock is a flat
- *  two-sided board — cubing.js and twizzle both hard-code it to 2D). Its ClockBoard is a
- *  mesh-less Group; the picture comes from the DOM overlay `SimClockBoard`. It still
- *  lives here so `world.cube` / the twister contract hold and the player controls drive
- *  it unchanged. */
+ *  ClockBoard shares the same 18 animated dials between the flat SVG board
+ *  and the physical clock. Pointer handling belongs to the active view. */
 export type PuzzleKind = number | 'sq1' | 'sq2' | 'sq4' | 'ivy' | 'dino' | 'redi' | 'rex' | 'heli' | 'gear' | 'skewb' | 'pyraminx' | 'pyraminx_duo' | 'megaminx' | 'fto' | 'ghost' | 'mirror' | 'mirror2' | 'sphere' | 'clock' | 'magic' | 'mmagic';
 type HandsFraming = 'hands' | 'cube';
 
@@ -380,8 +377,7 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
         this.clockBoard.callbacks.push(this.callback);
       }
       this.cube = this.clockBoard;
-      // 魔表没有 3D:这个 Group 里没有 mesh,画面由 DOM 层的 SimClockBoard 出。NxN
-      // Controller 的空白拖转视角对一张平面板毫无意义 → 关掉;灯光也不必装(没东西可照)。
+      // Both clock views handle their own wheels, pins and orientation.
       if (this.controller) this.controller.disable = true;
       this._removeSq1Lights();
     } else if (kind === 'sphere') {
@@ -606,6 +602,8 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
 
   scale = 1;
   perspective = 5;
+  /** Reserve depth for separated pieces without moving the camera or changing FOV. */
+  exploded = false;
   /** 视图平移 (世界单位)。camera + lookAt 同时偏移,保持视线方向不变。 */
   panX = 0;
   panY = 0;
@@ -669,7 +667,7 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
     // = 魔方前 960)会把整个躯干裁掉只剩残臂。near 面位于世界 z=+margin×SIZE
     // (轴向情形,与 dolly 无关)—— 人体最深点(肩背/头后)z 可达 ~50×SIZE,
     // margin 40 恰在头中间切一刀(2026-07-12 拉远「无头人」实测),58 整体罩住。
-    const nearMargin = handsOn ? (bodyOn ? 58 : 15) : isSquare || isDino || isRedi || isRex || isHeli || isGear || isSkewb || isMega || isFto || isGhost ? 5 : 4;
+    const nearMargin = handsOn ? (bodyOn ? 58 : 15) : this.exploded ? 8 : isSquare || isDino || isRedi || isRex || isHeli || isGear || isSkewb || isMega || isFto || isGhost ? 5 : 4;
     this.camera.near = Math.max(distance - SIZE * nearMargin, SIZE * 0.4);
     // 全身人物:人体站在魔方后方(−z 纵深 ~1m ≈ 数十 SIZE),far 随开关放宽
     // (加载完成由宿主触发 resize，加载中/失败保留近景)。swap 背视

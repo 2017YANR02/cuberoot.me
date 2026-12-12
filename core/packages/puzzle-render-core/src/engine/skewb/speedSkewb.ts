@@ -332,5 +332,5 @@ export function buildSpeedSkewb(cube: SkewbCube): SpeedAssembly {
     parts.push({ geometry: centreBlock, pivot, paints: speedPaints(group), basis,
       offset: axis.clone().multiplyScalar(22.3) });
   }
-  return { parts, units: H / half, reframe: .67 };
+  return { parts, units: H / half };
 }

@@ -39,6 +39,8 @@ export interface Sq1TurnDrag {
   kind: 'turn';
   layer: 'top' | 'bot';
   startAngle: number;
+  /** x2/z2 invert the local layer and its positive axis. */
+  flipped?: boolean;
   starts: { pivot: THREE.Object3D; quat: THREE.Quaternion; pos: THREE.Vector3 }[];
   /** Hit point lay east of the slice chord (即 slice 那侧)。SimPage 用这个 +
    *  threshold-cross 时 dx/dy 主分量来决定是否把 turn-drag 升级成 slash。 */
@@ -95,8 +97,8 @@ export function sq1DragStart(
   _raycaster.setFromCamera(_ndc, camera);
   const hits = _raycaster.intersectObject(cube, true);
   if (hits.length === 0) return null;
-  // Hit point is in world space; convert to cube-local (= scene-local since
-  // sq1Cube has identity matrix relative to scene) to read Y sign.
+  // Select the visible layer in scene space. The local pivots may be
+  // inverted by a whole-puzzle grip change.
   const hitLocal = hits[0].point.clone();
   const sceneInv = new THREE.Matrix4().copy(scene.matrix).invert();
   hitLocal.applyMatrix4(sceneInv);
@@ -109,10 +111,13 @@ export function sq1DragStart(
   for (const m of cube.middle) {
     let cur: THREE.Object3D | null = hitObj;
     while (cur && cur !== cube) {
-      if (cur === m.pivot) return { kind: 'slice' };
+      if (cur === m.pivot || cur.userData.simPivotId === m.pivot.id) return { kind: 'slice' };
       cur = cur.parent;
     }
   }
+  // A ray straight down the seam can hit the stationary spindle rather
+  // than either carriage. It still belongs to the equator.
+  if (Math.abs(hitLocal.y) < HALF_MID / 2) return { kind: 'slice' };
   const layer: 'top' | 'bot' = hitLocal.y >= 0 ? 'top' : 'bot';
 
   // startAngle: polar on layer's reference plane. Fallback to raw hit (x, z)
@@ -125,7 +130,8 @@ export function sq1DragStart(
 
   // 按物理位置选层,不能用 piece.layerSign(piece id 类型 — slice 后会跟物理
   // 反向:顶类 piece 物理 y<0,底类 y>0)。跟 Sq1Cube.beginMove 同一约定。
-  const wantTop = layer === 'top';
+  const flipped = Boolean((cube.state.grip ?? 0) & 1);
+  const wantTop = (layer === 'top') !== flipped;
   const starts = cube.pieces
     .filter((p) => (p.pivot.position.y > 0) === wantTop)
     .map((p) => ({
@@ -135,8 +141,8 @@ export function sq1DragStart(
     }));
   // east-of-chord 半边:跟 Sq1Cube.beginMove 的 slice 测试同一条 chord(法线 SLICE_AXIS)。
   // refX/refZ 取的是 layer 参考平面上 hit 点,跟 turn-drag 起手 atan2 一致。
-  const startEastHalf = refX * W + refZ * WEDGE_HALF_CHORD > 0;
-  return { kind: 'turn', layer, startAngle: Math.atan2(refZ, refX), starts, startEastHalf };
+  const startEastHalf = refX * W + (flipped ? -refZ : refZ) * WEDGE_HALF_CHORD > 0;
+  return { kind: 'turn', layer, flipped, startAngle: Math.atan2(refZ, refX), starts, startEastHalf };
 }
 
 /** Re-raycast onto the same plane and return the Δθ since start (radians,
@@ -169,7 +175,7 @@ export function sq1DragDelta(
  *  pos = q(Δ) · startPos (so the sticker tracks the finger). */
 export function sq1DragApply(start: Sq1TurnDrag, delta: number): void {
   if (!Number.isFinite(delta)) return;
-  const q = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, delta);
+  const q = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, start.flipped ? -delta : delta);
   for (const s of start.starts) {
     s.pivot.quaternion.multiplyQuaternions(q, s.quat);
     s.pivot.position.copy(s.pos).applyQuaternion(q);
@@ -214,7 +220,7 @@ export function sq1DragCommit(
   // direction the user's finger went). Inverse of the layer→state mapping.
   const visualUnits = start.layer === 'top' ? -validU : validU;
   const snapAngle = visualUnits * (Math.PI / 6);
-  const qSnap = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, snapAngle);
+  const qSnap = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, start.flipped ? -snapAngle : snapAngle);
   // Capture current pivot state (drag rotation already applied).
   const curQuats = start.starts.map((s) => s.pivot.quaternion.clone());
   const curPoss = start.starts.map((s) => s.pivot.position.clone());

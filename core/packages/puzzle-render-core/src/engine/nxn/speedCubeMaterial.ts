@@ -237,7 +237,7 @@ const fragmentShader = /* glsl */ `
       diffuse = base * (.31 + .93*sky + .24*n.y);
       specular = base*studio*.47;
     }
-    #if ORDER >= 4
+    #if ORDER >= 4 || defined(CORNER_TURN)
     // Camera light on a circular brushed finish. Reuse the cap rim field
     // for the disc radius and filter the two lobes below pixel scale.
     if (id == ${BRUSHED}.0) {
@@ -326,7 +326,7 @@ export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder, nearby?: 
   });
 }
 
-/** Vertex-turning puzzles have rigid pivot meshes, sloping cuts and no
+/** Polyhedral puzzles have rigid pivot meshes, sloping cuts and no
  * rectangular neighbour grid. Use their mould normals and joint distances,
  * and share the entire lighting / clear-coat / material pass with NxN. */
 export function cornerMaterial(): ShaderMaterial {

@@ -10,6 +10,7 @@ import PictureCubeEditor, { PictureFaceMiniNet } from './PictureCubeEditor';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type World from './engine/world';
+import { speedCubeExtent, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import type HandsRig from './engine/hands/handsRig';
 import type { HandsLoadState } from './engine/hands/handsRig';
 import { GHOST_DEFAULT_FACE_COLORS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
@@ -359,6 +360,21 @@ export default function SimAppearancePanel({
     onSettingsChange({ ...settings, [key]: value });
   };
 
+  const fitMechanism = () => {
+    if (!world || world.puzzleKind !== puzzleKind) return;
+    world.panX = world.panY = 0;
+    world.resize();
+    world.scene.updateMatrixWorld(true);
+    const extent = speedCubeExtent(world.cube as SpeedPuzzle, world.camera);
+    if (!(extent > 0)) return;
+    // Keep a little space around the outside pieces. Use the existing zoom
+    // control so this action is visible, editable and independent of spread.
+    const zoom = Math.min(150, Math.max(50, Math.floor(90 * world.scale / extent)));
+    world.scale = zoom / 100;
+    world.resize();
+    set('scale', zoom - 50);
+  };
+
   const [pictureEditorOpen, setPictureEditorOpen] = useState(false);
   const pictureFaceCount = countPictureFaces(settings.pictureFaces);
   const pictureCubeActive = caps.supports.pictureCube
@@ -538,9 +554,10 @@ export default function SimAppearancePanel({
                   onChange={(e) => onRendererChange(e.target.value as SimRenderer)}
                   aria-label={t('渲染引擎', 'Rendering engine')}
                 >
-                  <option value="group">{CUBEROOT_RENDERER_NAME}</option>
-                  {supportsSpeedCube(puzzleKind) && <option value="speed">{t('拟真竞速魔方', 'Realistic speedcube')}</option>}
-                  <option value="cubing">cubing.js</option>
+                  <option value="group">{puzzleKind === 'clock' ? t('二维魔表', '2D clock') : CUBEROOT_RENDERER_NAME}</option>
+                  {supportsSpeedCube(puzzleKind) && <option value="speed">{puzzleKind === 'clock'
+                    ? t('拟真竞速魔表', 'Realistic clock') : t('拟真竞速魔方', 'Realistic speedcube')}</option>}
+                  {puzzleKind !== 'clock' && <option value="cubing">cubing.js</option>}
                 </select>
               </div>
             )}
@@ -564,7 +581,7 @@ export default function SimAppearancePanel({
           <div className="sim-puzzle-sliders">
             {speedCube && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}
               onChange={spread => speedCube.onChange({ spread })} unit={UNIT_SPREAD}
-              title={t('拆开魔方，查看内部结构', 'Separate the pieces to inspect the mechanism')} />}
+              title={t('拆开查看内部结构', 'Separate the pieces to inspect the mechanism')} />}
             {caps.supports.sensitivity && (<Slider label={t('灵敏度', 'Sensitivity')} value={settings.sensitivity} onChange={(v) => set('sensitivity', v)} disabled={!caps.supports.sensitivity} unit={UNIT_SENS}
               title={hint(caps.supports.sensitivity) ?? (exploded || settings.pointerTurns === false
                 // 手拧关 → 拖层/SQ1 两条路径不再产生 move,只剩转视角,单位含义随之收窄(仍然可调)。
@@ -588,10 +605,16 @@ export default function SimAppearancePanel({
             yTitle={t('上下旋转角度(上 = 正,俯视)', "Vertical view angle (up = positive, bird's-eye)")}
           />)}
           </div>
-          {exploded && <small role="status">{t(
-            '拆解时拖动只转视角，仍可用键盘和公式转动魔方。',
-            'Drag to orbit. Use the keyboard or play an algorithm to turn the cube.',
-          )}</small>}
+          {speedCube && puzzleKind === 'clock' && !exploded && settings.pointerTurns !== false && (
+            <small>{t('点按针脚，拖动四角拨轮。', 'Tap a pin and drag a corner wheel.')}</small>
+          )}
+          {exploded && <div className="sim-spread-tools">
+            <small role="status">{puzzleKind === 'clock'
+              ? t('拖动可转动视角，播放公式可查看齿轮联动。', 'Drag to orbit. Play an algorithm to see the gears move.')
+              : t('拆解时拖动只转视角，仍可用键盘和公式转动魔方。', 'Drag to orbit. Use the keyboard or play an algorithm to turn the cube.')}
+            </small>
+            <button type="button" onClick={fitMechanism}>{t('完整显示', 'Fit to view')}</button>
+          </div>}
           <div className="sim-puzzle-toggles">
             {/* 手拧:关 = 鼠标 / 手势不能拧动拼图(点贴纸、拖贴纸都只转视角,不记步);
                 视角旋转 / 缩放 / 平移 / 键盘 / 播放不受影响。三条路径都接:NxN controller、

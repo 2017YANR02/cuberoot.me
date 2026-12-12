@@ -130,6 +130,8 @@ import { useSimMasks } from './useSimMasks';
 import { resolveEngineArrows } from './engine/nxn/vcArrowBridge';
 import { resolveCaps, SIM_RENDERERS, type SimRenderer, type SpeedCubeView } from './simCaps';
 import SimCubeNet from './_SimCubeNet';
+import ClockBoard from './engine/clock/clockBoard';
+import { ClockGesture } from './engine/clock/clockGesture';
 import SimClockBoard from '@/components/sim-embed/SimClockBoard';
 import { useMembership } from '@/hooks/useMembership';
 import {
@@ -165,8 +167,9 @@ const ENGINE_TWISTY_DEF: Record<string, string> = { fto: 'o f 0.333333333333333'
  *  在引擎 ±90°(系数 1.8);上下两渲染器都是 ±90°(系数 1.8)。同一 viewAngle 字段在两渲染器
  *  下含义不同,所以换拼图 / 换渲染器时必须按目标重算这两值,不能跨拼图沿用。 */
 function defaultViewFor(kind: SimPuzzle, twisty: boolean): { viewAngle: number; viewGradient: number } {
-  const yawDeg = kind === 'megaminx' || kind === 'kilominx' ? 0 : 30;
-  const pitchDeg = kind === 'fto' ? 0 : 30;
+  // Keep the clock readable while exposing the right-hand wheel rims.
+  const yawDeg = kind === 'clock' ? 28 : kind === 'megaminx' || kind === 'kilominx' ? 0 : 30;
+  const pitchDeg = kind === 'clock' ? 18 : kind === 'fto' ? 0 : 30;
   const yawFactor = twisty ? 3.6 : 1.8;
   return { viewAngle: 50 - yawDeg / yawFactor, viewGradient: 50 - pitchDeg / 1.8 };
 }
@@ -428,7 +431,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   // Keep finish and spread in the URL when visiting a puzzle without a
   // physical model. Return to them automatically on a supported order.
-  const selectedRenderer = query.renderer === 'speed' && !supportsSpeedCube(puzzleParam) ? 'group' : query.renderer;
+  const selectedRenderer = (query.renderer === 'speed' && !supportsSpeedCube(puzzleParam))
+    || (puzzleParam === 'clock' && query.renderer === 'cubing') ? 'group' : query.renderer;
   const speedActive = selectedRenderer === 'speed';
   const speedCube = useMemo<SpeedCubeView | null>(() => speedActive ? {
     finish: query.finish ?? 'uv',
@@ -662,7 +666,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   });
   const roomsActive = !twisty && !speedActive && roomCubeActive(puzzleParam, settings.roomTheme);
   const netMode = !showLesson && !roomsActive && !speedActive && settings.viewMode === 'net' && typeof puzzleParam === 'number';
-  const clockMode = puzzleParam === 'clock';
+  const clockMode = puzzleParam === 'clock' && !speedActive;
   const flatMode = netMode || clockMode;
   const showBackViewFrame = animationMode && !twisty && !flatMode;
   const backViewAnimation = useBackViewMotion(
@@ -1003,7 +1007,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     /** 所有 orbit 手势的唯一出口 —— 新增手势别再直接调 orbitScene,读数会漏同步。 */
     const orbitView = (dx: number, dy: number, fromTrackpad = false) => {
       const k = mapOrbitK(settingsRef.current.sensitivity);
-      if (renderSettingsRef.current.dragEmpty === 'view' || renderSettingsRef.current.pointerTurns === false) {
+      if (world.puzzleKind === 'clock' || renderSettingsRef.current.dragEmpty === 'view' || renderSettingsRef.current.pointerTurns === false) {
         orbitSceneFree(world, dx, dy, k);
       } else {
         // In auto-rotate mode, leave no excess yaw for the next pointer drag to commit.
@@ -1236,7 +1240,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       clearPartialFreeze,
       setPartialSnapBack: (fn) => { partialSnapBackRef.current = fn; },
     };
-    const cornerGestureFor = createCornerGestureResolver(cornerCtx);
+    const cornerGestures = createCornerGestureResolver(cornerCtx);
+    const clockGesture = new ClockGesture(cornerCtx);
+    const cornerGestureFor = (kind: unknown) => kind === 'clock' ? clockGesture : cornerGestures(kind);
+    cleanups.push(() => clockGesture.cancel());
     const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
       Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -1349,7 +1356,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             const w = worldRef.current;
             const c = w.cube;
             // 手拧锁:不解析抓取 → sq1Drag 留 null → 落到下方 orbit 分支。
-            if (isSquarePuzzleCube(c) && settingsRef.current.pointerTurns !== false) {
+            if (isSquarePuzzleCube(c) && renderSettingsRef.current.pointerTurns !== false) {
               c.twister.finish();
               tweener.finish();
               sq1Drag = squareDragStart(c, w.scene, w.camera, sq1DownX, sq1DownY, w.width, w.height);
@@ -1473,11 +1480,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         sq1Rotating = false;
         sq1MovedPastThreshold = false;
         sq1Pending = false;
-        if (settingsRef.current?.dragEmpty === 'rotate') snapViewToQuadrant(world);
+        if (renderSettingsRef.current.dragEmpty === 'rotate') snapViewToQuadrant(world);
         try { renderer.domElement.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
       }
       if (sq1Pending && !sq1MovedPastThreshold && isSquarePuzzleKind(worldRef.current?.puzzleKind)
-        && settingsRef.current.pointerTurns !== false) {
+        && renderSettingsRef.current.pointerTurns !== false) {
         const w = worldRef.current;
         if (isSquarePuzzleCube(w.cube)) {
           const hit = squareDragStart(w.cube, w.scene, w.camera, sq1DownX, sq1DownY, w.width, w.height);
@@ -2701,6 +2708,15 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
               getStickeringMask={stickeringMaskFor}
               pointerTurns={settings.pointerTurns !== false}
             />
+          )}
+          {puzzleParam === 'clock' && speedActive && animationMode && settings.pointerTurns !== false && (
+            <button type="button" className="sim-clock-flip" onClick={() => {
+              const board = worldRef.current?.cube;
+              if (!(board instanceof ClockBoard)) return;
+              board.twister.finish();
+              board.twister.twist({ kind: 'flip' }, settings.animatePlayback === false, true);
+              userMoveRef.current?.('y2');
+            }}>{t('翻面', 'Flip')} y2</button>
           )}
           {clockMode && (
             <SimClockBoard

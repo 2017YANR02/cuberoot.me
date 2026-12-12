@@ -71,8 +71,8 @@ import { parseFtoEifMoveGroups } from './engine/fto/ftoEifMoves';
 import GhostCube from '@cuberoot/puzzle-render-core/engine/ghost/GhostCube';
 
 import { GHOST_ALIGN, ghostAlignmentMoves, parseGhostMoves, ghostMovesToString, invertGhostMoves, reduceGhostAlg, ghostSequenceValid, type GhostMove } from '@cuberoot/puzzle-render-core/engine/ghost/ghostState';
-import { parseClockSteps, clockStepsToString, invertClockSteps, type ClockStep } from '@/lib/clock-notation';
-import { reduceClockAlg, randomClockScramble } from '@cuberoot/puzzle-solvers/clock';
+import { parseClockSteps, clockStepsToString, invertClockAlg, invertClockSteps, splitClockSetup, type ClockStep } from '@/lib/clock-notation';
+import { clockAlgEndsFlipped, reduceClockAlg, randomClockScramble } from '@cuberoot/puzzle-solvers/clock';
 
 /** Random Ivy scramble: ~9 R/L/D/B turns, no immediate axis repeat. */
 function randomIvyScramble(): string {
@@ -529,6 +529,7 @@ const CORNER_SPECS: Record<CornerKind, CornerSpec> = {
   // 消步吃阿贝尔性可跨位置合并;打乱是均匀随机态反推,与官方打乱同分布同格式。
   clock: {
     parse: parseClockSteps,
+    invertText: invertClockAlg,
     toString: (m) => clockStepsToString(m as ClockStep[]),
     invert: (m) => invertClockSteps(m as ClockStep[]),
     reduce: reduceClockAlg,
@@ -1486,10 +1487,15 @@ export default function PlayerControls({
   // One move list for whichever corner-turn engine puzzle is active (empty otherwise).
   // algDraft 是**正在打字**的文本 → 随时可能停在半个 token 上,解析器严格会抛;兜住当空
   // (与 ivyActions 同款),让页面继续跑、等用户把这一招打完。
+  const clockStartsFlipped = puzzleKind === 'clock' && (clockAlgEndsFlipped(setupDraft)
+    !== (playbackMode === 'algorithm' && clockAlgEndsFlipped(algDraft)));
   const cornerActions = useMemo<unknown[][]>(() => {
     if (!corner) return [];
-    try { return parseCornerGroups(corner, algDraft); } catch { return []; }
-  }, [corner, algDraft]);
+    try {
+      if (clockStartsFlipped) return parseClockSteps(algDraft, true).map(step => [step]);
+      return parseCornerGroups(corner, algDraft);
+    } catch { return []; }
+  }, [corner, algDraft, clockStartsFlipped]);
 
   // Char range of every play-item (move token / grip mark), in play order — the
   // single source both the highlight (index → range) and caret sync (caret →
@@ -1695,15 +1701,15 @@ export default function PlayerControls({
       if (!cornerCanPlay) { setStep(0); return; }
       const cube = world.cube as unknown as CornerCube;
       cube.twister.finish();
-      const effSetup = playbackMode === 'algorithm'
-        ? (toEngineText(setupDraft) + ' ' + (corner.invertText
-          ? corner.invertText(algDraft)
-          : corner.toString(corner.invert(cornerActions.flat())))).trim()
-        : toEngineText(setupDraft);
-      // 打乱框同样是逐键触发的:半个 token 会让 twister.setup 的解析抛。兜住 = 保持上一次
-      // 的合法基座不动,等这一招打完(比整页崩掉或悄悄跳回还原态都合理)。
       const target = Math.max(0, Math.min(n, cornerActions.length));
       try {
+        // The inverse parser may see a partial token while the user types.
+        let effSetup = toEngineText(setupDraft);
+        if (playbackMode === 'algorithm') {
+          const inverse = corner.invertText?.(algDraft) ?? corner.toString(corner.invert(cornerActions.flat()));
+          if (corner === CORNER_SPECS.clock && inverse) effSetup = splitClockSetup(effSetup).turns;
+          effSetup = (effSetup + ' ' + inverse).trim();
+        }
         if (corner.parseGroups && cube.twister.setupMoves) {
           const baseMoves = parseCornerGroups(corner, effSetup).flat();
           cube.twister.setupMoves([
@@ -2293,8 +2299,10 @@ export default function PlayerControls({
     if (!moveText) return;
     const algEl = algElRef.current;
     if (!algEl) return;
-    // FTO records a swipe at the visible step, keeping the unplayed moves after it.
-    const nextToken = isFtoEngine ? findWhitespaceTokenPositions(algEl.value)[stepRef.current] : undefined;
+    // A Clock turn is relative to the visible face, including any previous y2.
+    // Like FTO, insert at the current step, keeping unplayed moves after it.
+    const insertAtStep = isFtoEngine || puzzleKind === 'clock';
+    const nextToken = insertAtStep ? findWhitespaceTokenPositions(algEl.value)[stepRef.current] : undefined;
     const remaining = nextToken ? algEl.value.slice(nextToken.start) : '';
     const current = isMagicPuzzle(puzzleKind)
       ? magicMovesToString(cornerActions.slice(0, stepRef.current).flat() as MagicMove[])
@@ -2332,11 +2340,16 @@ export default function PlayerControls({
       next = formatted ? formatted + ' ' : '';
     }
     const caret = next.length;
-    const playedSteps = isFtoEngine ? findWhitespaceTokenPositions(next).length : undefined;
+    const playedSteps = insertAtStep ? findWhitespaceTokenPositions(next).length : undefined;
     if (isFtoEngine && playbackMode === 'algorithm') {
       // Preserve the start pose by moving the endpoint through suffix⁻¹ · drag · suffix.
       const endpoint = [setupDraftRef.current, invertFtoEifAlgorithm(remaining), moveText, remaining].join(' ').trim();
       anchoredSetup = { setup: reduceFtoEifAlgorithm(endpoint) ?? endpoint };
+    } else if (puzzleKind === 'clock' && playbackMode === 'algorithm') {
+      try {
+        const endpoint = [splitClockSetup(setupDraftRef.current).turns, invertClockAlg(remaining), moveText, remaining].join(' ');
+        anchoredSetup = { setup: reduceClockAlg(endpoint) };
+      } catch { /* Keep incomplete text in the editor. */ }
     }
     next += remaining;
     algEl.value = next;

@@ -460,10 +460,13 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
   // scale 由滚轮直接改 world.scale + 防抖反算 settings (round 损失 ≤0.005),
   // 这里如果差距在 round 误差内就别回写,避免滚动途中突跳
   const targetScale = mapScale(s.scale);
-  if (Math.abs(world.scale - targetScale) > 0.006) {
+  // Wheel zoom can exceed the slider range. Keep it across assembly changes.
+  const keepZoom = s.speedCube && prev?.speedCube && prev.scale === s.scale;
+  if (!keepZoom && Math.abs(world.scale - targetScale) > 0.006) {
     world.scale = targetScale;
   }
   world.perspective = mapPerspective(s.perspective);
+  world.exploded = !!s.exploded;
   // 视角:只在用户实际改 slider 时同步,否则保留 drag-orbit 累积出来的姿态。
   // 首次 apply (prev undefined) 也同步,作为初始姿态。
   // Free orbit while inspecting a mechanism must never become a recorded x/y
@@ -484,10 +487,14 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
   const hintBg = typeof window !== 'undefined'
     ? getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
     : '';
-  // 平面拼图(魔表)在这里到头:它没有 3D 场景,下面每一条都是对着 mesh 说话的。别让它
-  // 掉进"不在 ENGINE_BODY_PUZZLES 里就是 NxN"那条否定式分流 —— 那会去摸 instancedRenderer
-  // 而它根本没有。判据取 simCaps 单一源,不在这儿另列拼图名。
-  if (puzzleCaps(world.puzzleKind).flat) return;
+  // The clock's optional 3D model has a camera, but no cube sticker or body layers.
+  if (puzzleCaps(world.puzzleKind).flat) {
+    if (s.speedCube) {
+      world.dirty = true;
+      world.resize();
+    }
+    return;
+  }
 
   if (!ENGINE_BODY_PUZZLES.has(world.puzzleKind as string)) {
     // NxN: sticker thickness / hollow / hint / face colors live on the InstancedRenderer.

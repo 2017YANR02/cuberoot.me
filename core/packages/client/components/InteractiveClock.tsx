@@ -86,6 +86,7 @@ export interface InteractiveClockProps {
   onModeChange?: (m: ClockBoardMode) => void;
   /** turn 模式每落一步招式回调一次(`/sim` 记录用)。 */
   onMove?: (move: ClockMove) => void;
+  onFlip?: () => void;
   /** 针脚(可受控):`pinsUp[c]` = 角 c 的针脚朝向**左半区**那一面。 */
   pinsUp?: readonly boolean[];
   onPinsUpChange?: (pins: boolean[]) => void;
@@ -105,7 +106,7 @@ export interface InteractiveClockProps {
 }
 
 export default function InteractiveClock({
-  state, onChange, mode = 'edit', onModeChange, onMove,
+  state, onChange, mode = 'edit', onModeChange, onMove, onFlip,
   pinsUp: pinsUpProp, onPinsUpChange, colors, maxWidth = 560, animOffset, hideControls,
   coreOpacity = 100, className,
 }: InteractiveClockProps) {
@@ -223,10 +224,12 @@ export default function InteractiveClock({
 
   /** y2:交换两块 + 针脚上下互换(物理上翻过来,原本朝你的针脚就朝外了)。 */
   const flip = () => {
+    dragRef.current = null;
+    if (onFlip && mode === 'turn') return onFlip();
     const p = state.posit;
     onChange({ posit: [...p.slice(9), ...p.slice(0, 9)], rightSideUp: !state.rightSideUp });
-    setPins(pinsUp.map((x) => !x));
-    dragRef.current = null;
+    // Looking at the other face also mirrors the physical pin locations.
+    setPins(CLOCK_BACK_CORNER_DIAL.map(d => !pinsUp[CLOCK_FRONT_CORNER_DIAL.indexOf(d - 9)]));
   };
 
   // ─── 绘制 ──────────────────────────────────────────────────────────────────

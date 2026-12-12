@@ -3,11 +3,7 @@ import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { normalizeAlgForTwisty } from '@/lib/alg_normalize';
 import { invertFtoEifAlgorithm } from '@/lib/fto-eif-image';
 import { invertSq1Alg, parseSq1Tokens } from '@cuberoot/shared/sq1-notation';
-import {
-  clockStepsToString,
-  invertClockSteps,
-  parseClockSteps,
-} from '@/lib/clock-notation';
+import { invertClockAlg } from '@/lib/clock-notation';
 
 /** Puzzles the shared player can render, including /sim-only teaching previews. */
 export type AlgPlayerPuzzle = AlgPuzzle | 'clock' | 'ivy' | 'baby_fto';
@@ -124,7 +120,7 @@ export function resolvePlayerSetup(
   if (startSolved) return '';
   if (puzzle === 'clock') {
     if (setup?.trim()) return setup.trim();
-    return clockStepsToString(invertClockSteps(parseClockSteps(alg)));
+    return invertClockAlg(alg);
   }
   if (puzzle === 'baby_fto') {
     if (setup?.trim()) return setup.trim();

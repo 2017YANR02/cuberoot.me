@@ -18,7 +18,6 @@ export interface SpeedPart {
 
 export interface SpeedAssembly {
   units: number;
-  reframe: number;
   parts: SpeedPart[];
 }
 
@@ -29,15 +28,17 @@ export function speedPaints(group: Group): Mesh[] {
 /** Render moulds over the existing pivots. Mask only the original meshes
  * from the camera and raycaster, leaving their hint children and the
  * simulator's source stickers in the tree for colour and gesture state. */
-export class CornerAssembly extends Group {
+export class SpeedAssemblyGroup extends Group {
   private readonly material = cornerMaterial();
   private readonly original = new Map<Object3D, number>();
   private readonly pieces;
   private spread = 0;
 
-  constructor(private readonly cube: Group & { dirty: boolean }, private readonly model: SpeedAssembly) {
+  constructor(private readonly cube: Group & { dirty: boolean }, model: SpeedAssembly) {
     super();
     this.name = 'SpeedCube';
+    // Keep the same millimetre scale while separating the parts.
+    this.scale.setScalar(model.units);
     const seen = new Set<BufferGeometry>();
     this.pieces = model.parts.map(part => {
       const geometry = seen.has(part.geometry) ? part.geometry.clone() : part.geometry;
@@ -47,8 +48,8 @@ export class CornerAssembly extends Group {
       geometry.setAttribute('ink', ink);
       const mesh = new Mesh(geometry, this.material);
       mesh.matrixAutoUpdate = false;
-      // Both drag adapters find the logical piece by the tags on its pivot.
-      if (part.pivot) Object.assign(mesh.userData, part.pivot.userData);
+      // Named pieces carry tags. Square-1's equator is identified by pivot.
+      if (part.pivot) Object.assign(mesh.userData, part.pivot.userData, { simPivotId: part.pivot.id });
       this.add(mesh);
       const channels = (part.paints ?? []).map(sticker => ({ sticker, last: new Color(-1, -1, -1) }));
       return { part, mesh, surface, ink, channels };
@@ -64,7 +65,6 @@ export class CornerAssembly extends Group {
 
   configure(options: SpeedCubeOptions) {
     this.spread = Math.max(0, Math.min(1, options.spread || 0));
-    this.scale.setScalar(this.model.units / (1 + this.model.reframe * this.spread));
     this.material.uniforms.gloss.value = options.finish === 'uv' ? 1 : 0;
     this.material.uniforms.spread.value = this.spread;
     this.cube.dirty = true;

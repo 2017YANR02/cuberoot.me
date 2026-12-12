@@ -1,8 +1,14 @@
 import {
-  Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3, type Object3D,
+  Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Camera, type Object3D,
 } from 'three';
 import { FACE, SIZE, supportsSpeedOrder, type SpeedOrder } from '../define';
-import { CornerAssembly } from '../speedAssembly';
+import { SpeedAssemblyGroup } from '../speedAssembly';
+import type ClockBoard from '../clock/clockBoard';
+import { SpeedClock } from '../clock/speedClock';
+import type Sq1Cube from '../sq1/Sq1Cube';
+import { buildSpeedSq1 } from '../sq1/speedSq1';
+import type MegaminxCube from '../mega/MegaminxCube';
+import { buildSpeedMega } from '../mega/speedMega';
 import type PyraCube from '../pyra/PyraCube';
 import type SkewbCube from '../skewb/SkewbCube';
 import { buildSpeedPyra } from '../pyra/speedPyra';
@@ -169,7 +175,6 @@ class SpeedCube extends Group {
     this.spread = Math.max(0, Math.min(1, options.spread || 0));
     this.material.uniforms.gloss.value = options.finish === 'matte' ? 0 : 1;
     this.material.uniforms.spread.value = this.spread;
-    this.scale.setScalar(1 / (1 + this.spread * (this.order === 2 ? 0.58 : this.order > 4 ? 0.99 : 0.81)));
     this.cube.dirty = true;
   }
 
@@ -313,8 +318,44 @@ class SpeedCube extends Group {
   };
 }
 
-export type SpeedPuzzle = Cube | PyraCube | SkewbCube;
-const enabled = new WeakMap<SpeedPuzzle, SpeedCube | CornerAssembly>();
+export type SpeedPuzzle = Cube | PyraCube | SkewbCube | MegaminxCube | Sq1Cube | ClockBoard;
+export { CLOCK_FACE_Z, CLOCK_PITCH } from '../clock/speedClock';
+const enabled = new WeakMap<SpeedPuzzle, SpeedCube | SpeedAssemblyGroup | SpeedClock>();
+
+/** Pick in the physical frame, including the current y2 rotation. */
+export function speedClockRotor(board: ClockBoard) {
+  const model = enabled.get(board);
+  return model instanceof SpeedClock ? model.rotor : null;
+}
+
+/** Normalized viewport radius for the explicit fit action. Measure the
+ * projected parts only on demand, never while the spread slider moves.
+ * Instanced bounds can be stale after a turn, so use current transforms. */
+export function speedCubeExtent(cube: SpeedPuzzle, camera: Camera): number {
+  const model = enabled.get(cube);
+  if (!model) return 0;
+  camera.updateMatrixWorld();
+  const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const transform = new Matrix4(), instance = new Matrix4(), point = new Vector3();
+  let extent = 0;
+  model.traverseVisible(mesh => {
+    if (!(mesh instanceof Mesh)) return;
+    const positions = mesh.geometry.getAttribute('position');
+    const count = mesh instanceof InstancedMesh ? mesh.count : 1;
+    for (let i = 0; i < count; i++) {
+      transform.multiplyMatrices(projection, mesh.matrixWorld);
+      if (mesh instanceof InstancedMesh) {
+        mesh.getMatrixAt(i, instance);
+        transform.multiply(instance);
+      }
+      for (let j = 0; j < positions.count; j++) {
+        point.fromBufferAttribute(positions, j).applyMatrix4(transform);
+        extent = Math.max(extent, Math.abs(point.x), Math.abs(point.y));
+      }
+    }
+  });
+  return extent;
+}
 
 /** Replace only the visuals. Logical pieces, notation and timelines stay live. */
 export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null): void {
@@ -325,9 +366,14 @@ export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null
     return;
   }
   if (!model) {
-    if ('puzzleType' in cube) {
-      const assembly = cube.puzzleType === 'skewb' ? buildSpeedSkewb(cube) : buildSpeedPyra(cube);
-      model = new CornerAssembly(cube, assembly);
+    if ('puzzleType' in cube && cube.puzzleType === 'clock') {
+      model = new SpeedClock(cube);
+      cube.add(model);
+    } else if ('puzzleType' in cube) {
+      const assembly = cube.puzzleType === 'sq1' ? buildSpeedSq1(cube)
+        : cube.puzzleType === 'megaminx' ? buildSpeedMega(cube)
+        : cube.puzzleType === 'skewb' ? buildSpeedSkewb(cube) : buildSpeedPyra(cube);
+      model = new SpeedAssemblyGroup(cube, assembly);
     } else {
       if (!supportsSpeedOrder(cube.order) || cube.isMirror || cube.isSphere) return;
       model = new SpeedCube(cube, cube.order);
