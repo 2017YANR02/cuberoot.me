@@ -4362,6 +4362,15 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
         rig.stageFollowing(turn, turns[i + 1]);
         expect(cube.twister.twist(new TwistAction(tokens[i]), false, false, 60)).toBe(true);
         while (cube.busy) { cube.twister.advancePausedAnimation(60 / hz); sample(); }
+        // A wrist that ends in a half grip must regrip before the front
+        // turn. Include that transition in the same continuity checks.
+        if (i === tokens.length - 2) {
+          const next = turns[i + 1];
+          for (let n = 0; rig.prepareTwist(next.axis, next.layers, next.dir, next.quarters); n++) {
+            expect(n).toBeLessThan(180);
+            sample();
+          }
+        }
       }
       expect(movingFrames).toBeGreaterThan(4);
     } finally { rig.dispose(); cube.dispose(); }

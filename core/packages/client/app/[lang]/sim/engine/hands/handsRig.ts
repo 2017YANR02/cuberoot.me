@@ -6816,8 +6816,20 @@ export default class HandsRig extends THREE.Group {
         const upperFront = this.cube?.order === 3 && upperFrontPair(ahead.current, ahead.next)
           && gesture.kind === 'flick' && gesture.hand === seat.hand && this.gripNames()[gesture.hand] === 'home'
           && gesture.finger === (upperFirst ? 'middle' : 'index') && seat.finger === (upperFirst ? 'index' : 'middle');
-        this.arriving = { overlay: ahead.overlay, next: ahead.next, release: false, upperFront,
-          frontHandoff: this.active?.axis === 'y' && this.active.frontHandoff };
+        if (this.cube?.order === 3 && ahead.overlay.unloadedPose && ahead.overlay.weight < 1 && seat.finger === 'index'
+          && gesture.kind === 'weld' && gesture.hands.includes(seat.hand) && ahead.current.axis === 'x'
+          && plainQuarter(ahead.next, 'z', [2], ahead.next.dir) && seat.gesture?.kind === 'flick'
+          && seat.gesture.style === 'downPush' && !this.released.some(r => r.hand === seat.hand && r.finger === seat.finger)) {
+          // A partially cleared reach is still the visible start of the
+          // next stroke. Dropping its weight to zero would skip that arc.
+          const rest = new ReleasedFinger(seat.hand, seat.finger, hands[seat.hand].model, false, 'formulaEnd');
+          rest.outgoingStroke = ahead.current;
+          rest.releaseForReuse(3);
+          this.released.push(rest);
+        } else {
+          this.arriving = { overlay: ahead.overlay, next: ahead.next, release: false, upperFront,
+            frontHandoff: this.active?.axis === 'y' && this.active.frontHandoff };
+        }
       }
       this.following = undefined;
     }
@@ -6921,6 +6933,15 @@ export default class HandsRig extends THREE.Group {
           h.gripAngle = wrapWristAngle(source + snap * HALF_PI);
           if (atHalfTurn(source) || atHalfTurn(h.gripAngle)) {
             h.halfSeatRelease = { source, layerAngle: snap * HALF_PI };
+            if (completed && this.cube?.order === 3 && plan.next && atHalfTurn(h.gripAngle)
+              && plainQuarter(plan.next, 'z', [2], side === 'R' ? 1 : -1)
+              && (!plan.nextGesture || this.drivesDigit(plan.nextGesture, side, 'index'))) {
+              // Start opening the held upper hook as the wrist settles.
+              // Otherwise the half grip sweeps the curled fingertip into the rim.
+              const parked = this.released.find(r => r.hand === side && r.finger === 'index'
+                && r.outgoingStroke?.axis === 'y' && !r.awaitingClearance && !r.releasing);
+              parked?.releaseForReuse(3);
+            }
             h.regripArmWeight = h.appliedArmWeight;
             this.regripFlag = true;
           }
