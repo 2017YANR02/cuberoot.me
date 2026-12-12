@@ -467,14 +467,20 @@
 }
 
 /* Compact resource entries share the same ordering and permission rules. */
-.account-page .account-cards { grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px; }
-.account-page .account-cards .account-card { min-height:64px;height:100%;padding:12px;border:0;border-radius:10px;gap:12px; }
-.account-page .account-cards .account-card:hover { background:var(--muted); }
-.account-page .account-cards .account-card-icon { color:var(--muted-foreground);width:22px;height:22px; }
-.account-page .account-cards .account-card-title { font-size:.9rem;font-weight:500; }
+.account-page .account-cards { grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px; }
+.account-page .account-cards .account-card { min-height:52px;height:100%;padding:10px 12px;border:0;border-radius:10px;gap:12px; }
+.account-page .account-cards .account-card:hover { background:color-mix(in srgb, var(--foreground) 6%, transparent); }
+.account-page .account-cards .account-card:hover .account-entry-chevron { color:var(--muted-foreground); }
+.account-page .account-cards .account-card-icon { color:var(--muted-foreground);width:20px;height:20px; }
+.account-page .account-cards .account-card-title { font-size:.92rem;font-weight:500; }
 .account-page .account-cards .account-card-desc { font-size:.78rem;line-height:1.45; }
-.account-page .account-cards .account-pet-card > img { width:40px;height:40px;object-fit:contain; }
-.account-entry-chevron { flex-shrink:0;color:var(--muted-foreground); }
+.account-page .account-cards .account-pet-card > img { width:36px;height:36px;object-fit:contain; }
+.account-entry-chevron { flex-shrink:0;color:var(--faint-foreground);transition:color 0.15s; }
+.account-page-main > :is(.ava-section, .pna-section, .fc-section) {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-default);
+}
 .account-page .account-cards .sortable-card:has(.sortable-card-drag-handle) .account-card { padding-right:36px; }
 .account-page .account-cards .sortable-card-drag-handle { inset:50% 4px auto auto;transform:translateY(-50%);opacity:.45; }
 .account-page .account-cards .sortable-card:hover .sortable-card-drag-handle,
