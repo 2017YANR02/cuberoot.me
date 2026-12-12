@@ -1779,7 +1779,7 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
   it('lists nail-start methods separately from the four push moves', () => {
     const expected = {
       2: [],
-      3: ['U', "U'", 'F', "F'", "B'", 'D', "D'", 'u', "u'", 'f', "f'", 'b', "b'",
+      3: ['U', "U'", 'F', "F'", 'B', "B'", 'D', "D'", 'u', "u'", 'f', "f'", 'b', "b'",
         'M', 'E', "E'", 'E2', "E2'", 'S', "S'", 'S2', "S2'"],
       4: ["2R2'", '2L2'],
     };
