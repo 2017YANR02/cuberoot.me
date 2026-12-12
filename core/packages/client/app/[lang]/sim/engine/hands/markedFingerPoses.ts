@@ -939,7 +939,7 @@ function upperIndexClearance(amount: number) {
     meta: [0, .12 * amount, 0],
   });
 }
-const upperParkedIndex = upperIndexClearance(1);
+export const upperParkedIndex = upperIndexClearance(1);
 const upperMiddleStroke = [
   [0, 0.8278971, 0.603232, 0.2545674, 0.2769209, 0.2143629, -0.0105383, 0.0407252, -0.0453939, 0.0304012, 0.0443202],
   [1.5, 0.8241953, 0.6082098, 0.2723446, 0.2643464, 0.1863178, -0.0141265, 0.0523783, -0.036754, 0.0162007, 0.0454445],

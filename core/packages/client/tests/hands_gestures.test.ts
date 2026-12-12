@@ -433,6 +433,27 @@ describe('classifyHandGesture', () => {
 describe('simulateGrips(握姿持久化静态推演,quarters 符号 = 引擎 convert 的 twist)', () => {
   const near = (a: THREE.Quaternion, b: THREE.Quaternion) => a.angleTo(b) < 1e-9;
 
+  it.each([2, 3, 4])('unwinds the carrying wrist through home on an outer half turn (%i layers)', order => {
+    for (const side of ['L', 'R'] as const) {
+      const layers = [side === 'L' ? 0 : order - 1];
+      for (const quarter of [-1, 1]) {
+        const entry = simulateGrips([
+          { axis: 'x', layers, quarters: quarter },
+          { axis: 'y', layers: [order - 1], quarters: 1 },
+        ], order);
+        for (const half of [-2, 2]) {
+          const end = simulateGrips([{ axis: 'x', layers, quarters: half }], order, entry);
+          expect(end.wristAngles[side]).toBeCloseTo(-quarter * Math.PI / 2);
+          expect(end.wristAngles[side === 'L' ? 'R' : 'L']).toBe(0);
+          const back = simulateGrips([{ axis: 'x', layers, quarters: -half }], order, end);
+          expect(back.wristAngles[side]).toBeCloseTo(entry.wristAngles[side]);
+        }
+        const paired = simulateGrips([{ axis: 'x', layers, quarters: 2 * quarter, writtenArc: true }], order, entry);
+        expect(paired.wristAngles[side]).toBeCloseTo(3 * quarter * Math.PI / 2);
+      }
+    }
+  });
+
   it('half grip matches home after R2 and L2, with subsequent turns matching seek', () => {
     const turned = simulateGrips([
       { axis: 'x', layers: [2], quarters: 2 },
@@ -464,11 +485,18 @@ describe('simulateGrips(握姿持久化静态推演,quarters 符号 = 引擎 con
     expect(near(g.R, gripQuat('home'))).toBe(true);
   });
 
-  it('整体 x/y/z 均不烘(两手随层转动并依次回握)', () => {
+  it.each([2, 3, 4])('carries x and y, composes their inverses, and recovers z on order %i', order => {
+    const layers = Array.from({ length: order }, (_, i) => i);
     for (const axis of ['x', 'y', 'z'] as const) {
-      const g = simulateGrips([{ axis, layers: [0, 1, 2], quarters: 1 }], 3);
-      expect(near(g.R, gripQuat('home'))).toBe(true);
-      expect(near(g.L, gripQuat('home'))).toBe(true);
+      const turn = { axis, layers, quarters: -1 };
+      const landed = simulateGrips([turn], order);
+      const target = axis === 'x' ? gripQuat('down') : axis === 'z' ? gripQuat('home')
+        : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      const restored = simulateGrips([{ ...turn, quarters: 1 }], order, landed);
+      for (const hand of ['L', 'R'] as const) {
+        expect(near(landed[hand], target)).toBe(true);
+        expect(near(restored[hand], gripQuat('home'))).toBe(true);
+      }
     }
   });
 

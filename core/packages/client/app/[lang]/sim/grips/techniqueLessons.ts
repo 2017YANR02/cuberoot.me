@@ -11,7 +11,7 @@ import { classifyLayers, gestureForLayers, gripQuat, isBasicGrip, isNativeNailSt
 import { eligibleMarkedFingerPlans } from '../engine/hands/markedFingerMotion';
 import { MARKED_FINGER_PROFILES } from '../engine/hands/markedFingerPoses';
 import type { FingerName } from '../engine/hands/handModel';
-import type { NxnPlayItem } from '../nxnPlayItems';
+import { hasWrittenWristArc, type NxnPlayItem } from '../nxnPlayItems';
 import { nailComparisons, thumbComparisons } from './contactComparisons';
 import { atlasCatalog, gripNames, type AtlasOrder } from './catalog';
 
@@ -77,7 +77,7 @@ function strokesAt(order: AtlasOrder, move: string, turns: ReturnType<typeof con
     // S/S2 explicitly seat the index at home before contact. Other native nail
     // gestures select their own driver and support from the actual layer rules.
     const singleS = axis === 'z' && cls === 'mid';
-    const nailHint = quarters === 1 || singleS || axis === 'y' && cls === 'high';
+    const nailHint = quarters === 1 || singleS || axis === 'y' && (cls === 'high' || cls === 'mid' && layers.length === 1);
     // The lesson teaches the side-to-top index lift. A down-grip driving hand
     // must regrip first, even if the formula player has an alternate stroke.
     const frontSingle = axis === 'z' && cls === 'high' && layers.length === 1;
@@ -106,6 +106,10 @@ function strokesAt(order: AtlasOrder, move: string, turns: ReturnType<typeof con
       }
     }
   }
+
+  // The marked E stroke uses the current wrist. Exposing the ordinary down-grip
+  // slice stroke here would offer a second, opposite-hand method for the same mark.
+  if (result.some(stroke => stroke.style === 'equatorNail')) return result;
 
   // At a seated wrist ordinary turns use the same stroke planner as playback.
   // The unmarked upper half turn can choose the opposite arc in a mixed grip.
@@ -220,7 +224,7 @@ export function formulaLesson(order: AtlasOrder, start: Pose, item: Extract<NxnP
       && !!stroke.push === !!method.push) supportGrips.add(pose[support]);
   }
   const downFrontNail = order === 3 && move === "F'" && method.style === 'frontIndexNail' && method.hand === 'R';
-  return { entry: { ...entry, hand: method.hand, supportGrips, downFrontNail }, annotation, easing: lessonContact(order, method) ? 'linear' : 'ease-out' };
+  return { entry: { ...entry, hand: method.hand, supportGrips, downFrontNail, keepGrips: method.style === 'equatorNail' }, annotation, easing: lessonContact(order, method) ? 'linear' : 'ease-out' };
 }
 
 // Only the stationary-column hand can supply a marked middle-finger stroke
@@ -277,12 +281,11 @@ function withUpperFrontFingering(items: NxnPlayItem[]): NxnPlayItem[] {
       return item;
     }
     if (item.wristConnection === 'land-down') wrists = simulateGrips([{ grip: 'down', side: 'R' }], 3, wrists);
-    // A three-layer x rotation returns both wrists to their previous grips.
     const stroke = planned.starts.get(i);
     const turns = i < combinedUntil ? [] : convertAction(stroke?.action ?? item.action, 3);
     if (stroke) combinedUntil = stroke.end;
-    if (turns[0]?.axis === 0) wrists = simulateGrips([{
-      axis: 'x', layers: turns.map(t => t.layer), quarters: turns[0].twist,
+    if (turns.length) wrists = simulateGrips([{
+      axis: axes[turns[0].axis], layers: turns.map(t => t.layer), quarters: turns[0].twist, writtenArc: !!stroke || hasWrittenWristArc(item),
     }], 3, wrists);
     if (!besideFront(item, i)) return item;
     const dir = item.action.reverse ? -1 : 1;

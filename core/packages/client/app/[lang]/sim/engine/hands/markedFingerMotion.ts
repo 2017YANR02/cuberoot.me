@@ -287,6 +287,8 @@ export function timedPosePhase(timing: readonly (readonly [number, number])[], t
 export class MarkedFingerMotion {
   // A right-layer weld leaves the left hand free to establish or release its support.
   supportReady = false;
+  // This upper turn borrowed the unloading front index for neighbor clearance.
+  carriesFrontIndex = false;
   // During an automatic wide reach the other hand keeps its existing grip until the driver is seated.
   deferSupportSlide = false;
   seatRightThumbOnB6 = false;
@@ -305,6 +307,7 @@ export class MarkedFingerMotion {
   private sampledProgress = NaN;
   private sampledPose: number[] | null = null;
   constructor(readonly plan: MarkedFingerPlan, private home: Record<Side, Record<FingerName, FingerChannels>>, private clearance: ClearancePoses) {}
+  freshApproach() { return new MarkedFingerMotion(this.plan, this.home, this.clearance); }
   get backMiddleNail(): boolean { return this.plan.profile.id === 'middle-nail-back-wide'; }
   /** The thumb seats before the middle finger approaches and retraces its arc on release. */
   get backNailSeat(): number {
@@ -349,6 +352,13 @@ export class MarkedFingerMotion {
       : Math.min(1, this.returnElapsed / MARKED_RETURN_MS);
   }
   turn(angle: number): void { this.started = true; this.degrees = Math.abs(angle) * 180 / Math.PI; }
+  followWristReturn(angle: number): void {
+    const timing = markedReturnTiming(this.plan.profile.handReturn);
+    const fraction = Math.min(1, Math.abs(angle) / (Math.PI / 2));
+    this.didDisplay();
+    this.returnElapsed = timing[timing.length - 1][0] * fraction;
+    this.returning = timedPosePhase(timing, this.returnElapsed);
+  }
   completeTurn(): void {
     // A rendered frame may stop just short of 90° before the cube bakes the
     // turn. The first baked frame must still show contact at that endpoint.

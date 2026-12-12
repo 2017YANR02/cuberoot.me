@@ -1,3 +1,4 @@
+import { canBraceEquator, EQUATOR_NAIL_RELEASE } from './equatorNail';
 import { HOME_F_NAIL_DEGREES, HOME_F_RELEASE_DEGREES } from './frontIndexFollow';
 import { HOME_THUMB_LIFT_RELEASE } from './homeThumbLift';
 import { FRONT_THUMB_NAIL_DEGREES, FRONT_THUMB_RELEASE_DEGREES } from './frontThumbPad';
@@ -128,8 +129,19 @@ function participants(frame: HandDiagnosticFrame, order: number): Participant[] 
   const marked = frame.marked;
   const hand = g.hand;
   const angle = Math.abs(active.angle);
-  if (g.style === 'homeThumbLift') return THREE.MathUtils.radToDeg(angle) <= HOME_THUMB_LIFT_RELEASE + 1e-7
-    ? [{ hand, finger: 'thumb', surface: 'pad', role: 'active' }, ...stable] : stable;
+  if (g.style === 'equatorNail') {
+    for (const side of ['L', 'R'] as const) {
+      if (canBraceEquator(frame.grips[side])) stable.push({ hand: side, finger: 'thumb', surface: 'pad', role: 'support' });
+    }
+    const phase = THREE.MathUtils.radToDeg(angle) - (active.halfTurn && angle >= Math.PI / 2 ? 90 : 0);
+    return phase <= EQUATOR_NAIL_RELEASE + 1e-7
+      ? [{ hand, finger: 'index', surface: 'nail', role: 'active' }, ...stable] : stable;
+  }
+  if (g.style === 'homeThumbLift') {
+    stable.push({ hand, finger: 'index', surface: 'pad', role: 'support' });
+    return THREE.MathUtils.radToDeg(angle) <= HOME_THUMB_LIFT_RELEASE + 1e-7
+      ? [{ hand, finger: 'thumb', surface: 'pad', role: 'active' }, ...stable] : stable;
+  }
   if (g.style === 'frontThumbPad') {
     const degrees = THREE.MathUtils.radToDeg(angle);
     if (degrees > FRONT_THUMB_RELEASE_DEGREES + 1e-7) return stable;
@@ -294,7 +306,8 @@ export class GestureContactTrace {
     // Each 90° stroke has its own review window, including 145–160° in a relay.
     const strokeDegrees = absoluteDegrees - (active.halfTurn && degrees >= 90 ? 90 : 0);
     const review = active.gesture.kind === 'flick' && strokeDegrees >= 55 - 1e-7 && strokeDegrees <= 70 + 1e-7;
-    const release = isHomeFront(frame, cube.order) ? HOME_F_RELEASE_DEGREES
+    const equator = active.gesture.kind === 'flick' && active.gesture.style === 'equatorNail';
+    const release = equator ? EQUATOR_NAIL_RELEASE : isHomeFront(frame, cube.order) ? HOME_F_RELEASE_DEGREES
       : !frame.marked && isHomeIndexQuarter(active, cube.order) ? HOME_U_RELEASE_DEGREES
       : active.gesture.kind === 'flick' && active.gesture.style === 'homeThumbLift' ? HOME_THUMB_LIFT_RELEASE
       : active.gesture.kind === 'flick' && active.gesture.style === 'frontIndexNail' && active.layers.length === 2 ? WIDE_FRONT_NAIL_RELEASE_DEGREES
@@ -305,7 +318,7 @@ export class GestureContactTrace {
       ? D_BACK_PAD_RELEASE : active.gesture.kind === 'flick' && active.gesture.style === 'backWideSeam'
         ? D2_BACK_CORNER_RELEASE : frame.marked?.releaseDegrees;
     const bottomRelay = !frame.marked && usesCornerRelayTiming(cube.order, active);
-    const released = release !== undefined && (active.gesture.kind === 'flick' && active.gesture.style === 'backWideSeam' ? strokeDegrees : absoluteDegrees) > release + 1e-7
+    const released = release !== undefined && (equator || active.gesture.kind === 'flick' && active.gesture.style === 'backWideSeam' ? strokeDegrees : absoluteDegrees) > release + 1e-7
       || bottomRelay && strokeDegrees > D2_BACK_CORNER_RELEASE + 1e-7;
     const sampleEachDegree = !frame.marked && isPrimeMiddleRelay(active, cube.order) || bottomRelay || isSlicePress(active, cube.order) || release !== undefined || active.gesture.kind === 'flick' && active.gesture.style === 'markedRingNail';
     // Start a fresh sample when the contact surface changes inside a 15° bucket.
@@ -329,7 +342,10 @@ export class GestureContactTrace {
     const involved = participants(frame, cube.order);
     const drives = new Set<string>(), patches = new Set<string>();
     for (const participant of involved) {
-      const sample = this.sample(frame, participant, pieces, moving, toCube, 32 * (1 - cube.instancedRenderer.stickerGap), cube.order, review ? strokeDegrees : undefined);
+      const stickerHeight = isSlicePress(active, cube.order) && participant.role === 'active'
+        ? cube.instancedRenderer.stickerSurfaceHeight : 0;
+      const sample = this.sample(frame, participant, pieces, moving, toCube, 32 * (1 - cube.instancedRenderer.stickerGap),
+        cube.order, stickerHeight, review ? strokeDegrees : undefined);
       if (sample.direction) {
         const key = participant.hand + participant.finger + '/' + sample.quarter;
         drives.add(key);
@@ -342,13 +358,13 @@ export class GestureContactTrace {
     for (const key of this.priorContact.keys()) if (!patches.has(key)) this.priorContact.delete(key);
   }
 
-  private sample(frame: HandDiagnosticFrame, p: Participant, pieces: ReturnType<typeof readDiagnosticPieces>, moving: ReadonlySet<number>, toCube: THREE.Matrix4, half: number, order: number, reviewDegrees?: number) {
+  private sample(frame: HandDiagnosticFrame, p: Participant, pieces: ReturnType<typeof readDiagnosticPieces>, moving: ReadonlySet<number>, toCube: THREE.Matrix4, half: number, order: number, stickerHeight: number, reviewDegrees?: number) {
     const model = frame.models[p.hand];
     const active = frame.active!, g = active.gesture;
     const slidingRing = order === 3 && g?.kind === 'flick' && g.style === 'middleSliceNail' && !g.finger2;
     let points;
     if (p.surface === 'nail') {
-      points = nailPoints(model, p.finger, toCube, order !== 3 || slidingRing || !frame.marked && isPrimeMiddleRelay(active, order) || isSlicePress(active, order) || frame.marked?.profile === 'middle-nail-front-wide' || g?.kind === 'flick' && (g.style === 'lowerRingNail' || g.style === 'markedRingNail' || g.style === 'lowerHook' || g.style === 'downFrontIndexNail' || g.style === 'frontIndexNail' || g.style === 'frontThumbPad'));
+      points = nailPoints(model, p.finger, toCube, order !== 3 || slidingRing || !frame.marked && isPrimeMiddleRelay(active, order) || isSlicePress(active, order) || frame.marked?.profile === 'middle-nail-front-wide' || g?.kind === 'flick' && (g.style === 'equatorNail' || g.style === 'lowerRingNail' || g.style === 'markedRingNail' || g.style === 'lowerHook' || g.style === 'downFrontIndexNail' || g.style === 'frontIndexNail' || g.style === 'frontThumbPad'));
       if (order === 3 && g?.kind === 'flick' && isSliceNail(g.style) && p.role === 'active') {
         // Keep the full plate for penetration. Measure slip at the same loaded tip
         // vertex across the stroke, even as another part of the curved plate comes closer.
@@ -367,9 +383,9 @@ export class GestureContactTrace {
       for (const value of points) value.point.applyMatrix4(toCube);
     }
     const eligiblePieces = order === 3 ? pieces : pieces.filter(piece => moving.has(piece.initial) === (p.role === 'active'));
-    const measurement = measureIndexContact(points, eligiblePieces, half);
+    const measurement = measureIndexContact(points, eligiblePieces, half, stickerHeight);
     // The same vertex starts a new material anchor on a different piece at 90°.
-    const secondNail = g?.kind === 'flick' && g.style === 'sliceNailDouble' && Math.abs(active.angle) >= Math.PI / 2 - 1e-9;
+    const secondNail = g?.kind === 'flick' && (g.style === 'sliceNailDouble' || g.style === 'equatorNail' && active.halfTurn && p.role === 'active') && Math.abs(active.angle) >= Math.PI / 2 - 1e-9;
     const key = p.hand + p.finger + p.surface + (secondNail ? '2' : '');
     let anchor = this.anchors.get(key);
     if (!anchor || (slidingRing && measurement.contacts.length && !measurement.contacts.some(c => c.stickerId === anchor!.stickerId))) {
@@ -471,7 +487,7 @@ export class GestureContactTrace {
     return { ...p, order, quarter, driving, geometry, direction, review60, atMs: frame.atMs, phase: frame.hands[p.hand].phase, axis: frame.active!.axis,
       layer: active.cls, layers: active.layers, angle: frame.active!.angle, profile: frame.marked?.profile,
       anchor, contacts: measurement.contacts.map(c => c.stickerId), penetration: measurement.penetration.depthU,
-      slip: measureMaterialSlip(anchor ?? null, points, pieces, measurement, half) };
+      slip: measureMaterialSlip(anchor ?? null, points, pieces, measurement, half, stickerHeight) };
   }
 
   private measureDrive(p: Participant, quarter: number, active: NonNullable<HandDiagnosticFrame['active']>,

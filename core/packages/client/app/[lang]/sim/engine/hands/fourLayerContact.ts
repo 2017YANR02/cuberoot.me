@@ -760,7 +760,11 @@ export class FourLayerContact {
     this.fitLoadedContact('index', { axis: 'y', layers: [2], angle }, side === 'R' ? -1 : 1, true, 3);
   }
 
-  private fitLoadedContact(name: 'index' | 'ring' | 'pinky', slab: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, mirror: number, loaded: boolean, order: 3 | 4 = 4) {
+  seatUpperRelayMiddle(layers: readonly number[], angle: number) {
+    this.fitLoadedContact('middle', { axis: 'y', layers, angle }, 1, true);
+  }
+
+  private fitLoadedContact(name: 'index' | 'ring' | 'pinky' | 'middle', slab: Pick<FourLayerStroke, 'axis' | 'layers' | 'angle'>, mirror: number, loaded: boolean, order: 3 | 4 = 4) {
     const digit = this.model.fingers[name];
     const { root, meta } = digit;
     if (!meta) return;
@@ -768,13 +772,14 @@ export class FourLayerContact {
     this.slabs.set(slab, order);
     const pitch = 2 * half / order;
     const columnCenter = half - pitch / 2;
-    const rowCenter = order === 3 ? columnCenter : tile / 2;
-    const margin = order === 3 ? .42 * pitch : 16;
+    const upperMiddle = name === 'middle';
+    const rowCenter = order === 3 || upperMiddle ? columnCenter : tile / 2;
+    const margin = order === 3 ? .42 * pitch : upperMiddle ? .4 * pitch : 16;
     this.toRig.copy(this.model.group.parent!.matrixWorld).invert();
     const cos = this.slabs.cos, sin = this.slabs.sin;
     const measure = () => {
       meta.updateWorldMatrix(true, true);
-      const depth = this.refresh(segments, order === 4);
+      const depth = this.refresh(segments, order === 4 && !upperMiddle);
       if (!loaded) return [depth, 0] as const;
       let gap = Infinity;
       for (const p of segments[2].surface) {
@@ -783,21 +788,23 @@ export class FourLayerContact {
         const { x, y, z } = this.point;
         const u = z * cos - x * sin, v = z * sin + x * cos;
         const onBottom = name === 'ring';
-        const normal = (onBottom ? y : u) + half + .85;
-        const tangent = Math.max(0, Math.abs(v + mirror * columnCenter) - margin);
+        // The right middle takes the left-face back corner after 90° of U.
+        const normal = (onBottom ? y : upperMiddle ? v : u) + half + .85;
+        const tangent = Math.max(0, Math.abs((upperMiddle ? u : v) + mirror * columnCenter) - margin);
         const across = Math.max(0, Math.abs(onBottom ? u + .5 * tile : y - rowCenter) - margin);
         gap = Math.min(gap, normal * normal + tangent * tangent + across * across);
       }
       return [depth, Math.sqrt(gap)] as const;
     };
     let [depth, gap] = measure();
-    if (depth <= .035 && (gap <= .68 || !loaded)) return;
+    const depthLimit = upperMiddle ? 0 : .035;
+    if (depth <= depthLimit && (gap <= .68 || !loaded)) return;
     const axes = [[root, 'rotateY'], [root, 'rotateZ'], [root, 'rotateX'],
       [meta, 'rotateY'], [meta, 'rotateZ'], [meta, 'rotateX']] as const;
     const startMeta = meta.quaternion.clone(), startRoot = root.quaternion.clone();
     const qRoot = new Quaternion(), qMeta = new Quaternion();
     const cost = (d: number, g: number) => 4 * Math.max(0, d + .055) ** 2 + Math.max(0, g - .54) ** 2;
-    for (let iter = 0; iter < 10 && (depth > .035 || gap > .68); iter++) {
+    for (let iter = 0; iter < 10 && (depth > depthLimit || gap > .68); iter++) {
       qRoot.copy(root.quaternion);
       qMeta.copy(meta.quaternion);
       const dd: number[] = [], dg: number[] = [];
@@ -842,13 +849,13 @@ export class FourLayerContact {
       }
     }
     meta.updateWorldMatrix(true, true);
-    if (depth <= .065) return;
+    if (depth <= (upperMiddle ? depthLimit : .065)) return;
     // At a bevel the limiting vertex can switch sides. Test finite rotations
     // against both surfaces instead of following a single contact normal.
     const { mid, tip } = digit;
     const pivots = [...axes, [mid, 'rotateY'], [tip, 'rotateY']] as const;
     for (const step of [.012, .006, .003, .0015]) {
-      for (let pass = 0; pass < 3 && depth > .035; pass++) {
+      for (let pass = 0; pass < 3 && depth > depthLimit; pass++) {
         let best = 40 * Math.max(0, depth + .04) ** 2 + Math.max(0, gap - 1.6) ** 2;
         let winner = -1, turn = 0;
         for (const [i, [bone, rotate]] of pivots.entries()) {

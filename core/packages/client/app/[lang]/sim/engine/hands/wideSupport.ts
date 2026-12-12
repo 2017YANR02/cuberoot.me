@@ -5,7 +5,7 @@ import { FingerSurfaceSampler, FINGER_NAMES } from './fingerCollision';
 import { SIZE } from '../define';
 import { applyPocketFingerPose } from './pocketFingerContact';
 import { homeWideIndex, WIDE_SUPPORT_SEATS } from './wideSupportPoses';
-import { fingerChannels, sampleFingerPose, timedPosePhase, type ClearanceKey } from './markedFingerMotion';
+import { fingerChannels, sampleFingerPose, timedPosePhase, type ClearanceKey, type MarkedFingerMotion } from './markedFingerMotion';
 import { homeWideSlideY, seatedRing, wideParkedIndex, widePinchRest } from './markedFingerPoses';
 import { homeLeft } from './handPoses';
 import { nailPoints } from './gestureContactTrace';
@@ -116,6 +116,7 @@ export class WideSupport {
   driverColumnTravel?: number;
   upperApproach?: 'preparing' | 'seated';
   betweenColumnTurns = false;
+  upperFingerReturn?: MarkedFingerMotion;
   unloadIntoUpper = false;
   // The index pad takes the back corner while the palm unloads both columns.
   // Pace that travel by the turning corner, including at slow playback speeds.

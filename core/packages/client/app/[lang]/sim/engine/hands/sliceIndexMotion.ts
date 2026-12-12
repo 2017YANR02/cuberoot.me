@@ -31,9 +31,26 @@ function fourLayerPose(degrees: number, returning: number) {
   return pose;
 }
 
-// Redistribute flexion during unloading so the proximal phalanx clears the
-// following upper or lower turn at the height of its final contact.
-const sliceUnload = sampleFingerPose(SLICE_INDEX_CONTACT, SLICE_PRESS_END_DEGREES, .8);
+function pressPose(degrees: number, stickerHeight: number) {
+  const pose = sampleFingerPose(SLICE_INDEX_CONTACT, degrees, .8);
+  if (stickerHeight <= 0) return pose;
+  // At U5/U3 the face normal starts vertical and ends lateral. Transfer
+  // the offset from index splay to PIP flexion as the sticker turns.
+  const late = smooth((degrees - 22) / 50);
+  // The original pad fit is to the thin sticker. Account for its small
+  // extrusion as well once the free edge of the nail approaches the layer.
+  const height = (Math.max(0, stickerHeight - .1) + Math.min(.1, stickerHeight) * smooth((degrees - 30) / 12))
+    * (1 - smooth((degrees - 83) / 7));
+  pose[3] += height * (.0044 + .001 * smooth(degrees / 6) + .0018 * smooth((degrees - 22) / 18)) * (1 - .75 * late);
+  pose[1] += height * (.0108 - .0016 * smooth((degrees - 76) / 4)) * late;
+  // Curl the distal joint past the adjacent front corner, then open the
+  // finger outward on withdrawal before reducing its splay.
+  pose[2] += Math.max(1.8, stickerHeight) * .007 * smooth((degrees - 22) / 4) * (1 - smooth((degrees - 29) / 5));
+  pose[3] += stickerHeight * .006 * smooth((degrees - 82) / 4) * (1 - smooth((degrees - 87) / 3));
+  return pose;
+}
+
+// Keep the unloaded proximal phalanx clear of the following upper or lower turn.
 const slicePark = [1.26, .967, .137, -.0592, .203, .057, .064, -.011];
 const sliceSideReturn = [
   [0, ...slicePark],
@@ -66,17 +83,17 @@ function sliceReach(progress: number, liftIn: number) {
 /** Absolute author-space poses, mirrored by the rig. Palm and other fingers stay fixed. */
 export function sliceIndexPose(
   degrees: number, returning: number, reach: number,
-  home: readonly number[], preparation: Preparation, order = 3, sideExit = false,
+  home: readonly number[], preparation: Preparation, order = 3, sideExit = false, stickerHeight = 0,
 ): number[] {
   if (sideExit && order === 3 && degrees >= SLICE_PRESS_END_DEGREES) {
     if (returning > 0 && reach < 1) {
       return sampleFingerPose([...sliceSideReturn, [1, ...home]], smooth(1 - reach), .04);
     }
-    return blend(sliceUnload, slicePark, smooth((degrees - SLICE_PRESS_END_DEGREES) / (90 - SLICE_PRESS_END_DEGREES)));
+    return blend(pressPose(SLICE_PRESS_END_DEGREES, stickerHeight), slicePark, smooth((degrees - SLICE_PRESS_END_DEGREES) / (90 - SLICE_PRESS_END_DEGREES)));
   }
   // A normal turn follows the fitted withdrawal past 80°. An interrupted
   // drag retracts from its current pose to the same clear waypoint.
-  let pose = order === 4 ? fourLayerPose(degrees, returning) : sampleFingerPose(SLICE_INDEX_CONTACT, degrees, .8);
+  let pose = order === 4 ? fourLayerPose(degrees, returning) : pressPose(degrees, order === 3 ? stickerHeight : 0);
   if (order !== 4 && returning > 0 && degrees < 90) pose = interruptedRelease(pose, degrees, Math.min(1, returning));
   const progress = Math.max(0, Math.min(1, reach));
   // Give the short clearance arc at the home end time to open and settle.

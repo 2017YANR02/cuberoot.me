@@ -199,7 +199,7 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('coaxial hand p
   });
 
   it.each([["F S'", 'R', 'L'], ["F' S", "L'", 'R']] as const)(
-    '%s carries the free index into %s and releases it after the final turn', async (alg, next, free) => {
+    '%s holds the free index while the final %s turns', async (alg, next, free) => {
       const cube = new Cube(3), rig = new HandsRig();
       try {
         const { x, y, z } = cube.table.groups;
@@ -232,18 +232,30 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('coaxial hand p
         expect(rig.prepareTwist('x', layers, dir, 1)).toBe(false);
         rig.stageFollowing({ axis: 'x', layers, dir, quarters: 1 });
         expect(cube.twister.twist(new TwistAction(next), false, false, 30)).toBe(true);
-        let observedHold = false;
+        const skin = new FingerSurfaceSampler(frame.models[free]), slabs = new TurningSlabs();
+        let movingFrames = 0;
         for (let i = 0; i < 100; i++) {
+          const before = joints.map(j => j.quaternion.clone());
           tweener.update(1);
           rig.tick(dt);
-          if (Math.abs(cube.table.groups.x[layers[0]].angle) > .3) {
-            expect(frame.releasedFingers).toContainEqual(expect.objectContaining({ hand: free, finger: 'index', phase: 'held' }));
-            joints.forEach((j, k) => expect(j.quaternion.angleTo(landed[k])).toBeLessThan(1e-5));
-            observedHold = true;
+          if (frame.active) {
+            const change = Math.max(...joints.map((j, k) => j.quaternion.angleTo(before[k])));
+            if (change > .001) movingFrames++;
+            expect(change, 'return from the paired turn frame ' + i).toBeLessThan(.32);
+            slabs.set({ axis: 'x', layers, angle: frame.active.angle }, 3);
+            for (const { point } of skin.samplePoints('index')) expect(slabs.cubeletDepth(point)).toBeLessThan(.1);
+            {
+              const indexSkin = skin.sampleWithNail('index');
+              for (const neighbor of ['thumb', 'middle'] as const) {
+                const obstacle = new FingerObstacle(skin.sampleWithNail(neighbor));
+                expect(obstacle.intersections(indexSkin), free + ' index against ' + neighbor).toBe(0);
+              }
+            }
           }
         }
-        expect(observedHold).toBe(true);
-        expect(frame.releasedFingers).toHaveLength(0);
+        expect(movingFrames).toBe(0);
+        expect(Math.max(...joints.map((j, k) => j.quaternion.angleTo(landed[k])))).toBeLessThan(.001);
+        expect(frame.releasedFingers).toContainEqual(expect.objectContaining({ hand: free, finger: 'index', phase: 'held' }));
         expect(rig.finishingPlayback).toBe(false);
       } finally { rig.dispose(); cube.dispose(); }
     });
