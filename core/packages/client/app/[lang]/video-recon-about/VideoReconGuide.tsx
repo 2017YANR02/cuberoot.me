@@ -84,10 +84,10 @@ export default function VideoReconGuide({ upstream }: { upstream?: { name: strin
           'The detector first crops to the cube. Perspective-n-Point matches image keypoints to the 3D model, and reprojection error scores how closely the projected points match. Move search also works backward when the ending frames support a solved state.')}</p>
         <p>{t('确认起手的顶面和前面后，后续转体更新层转记号。系统按动作逐步还原局面，找出阶段边界，并识别 OLL、PLL 等案例。',
           'After you confirm the starting top and front faces, later whole-cube rotations update the notation. Replaying the states locates stage boundaries and identifies cases such as OLL and PLL.')}</p>
-        <p>{t('Mediabunny 读取视频帧，ONNX Runtime Web 通过 WebGPU 运行模型。Rust/WASM 执行姿态拟合和动作搜索，OpenCV 用于 PnP 求解。界面使用 React，实况魔方可选 Three.js 或 cubing.js。',
-          'Mediabunny reads video frames. ONNX Runtime Web runs the models on WebGPU. Rust/WASM handles pose fitting and move search, using OpenCV to solve PnP. React powers the UI, with Three.js or cubing.js for the tracked cube.')}</p>
-        <p>{t('首次使用需联网下载模型，浏览器和设备须支持 WebGPU。视频和图片只在浏览器本地处理。',
-          'First use requires an internet connection to download the models and a browser and device that support WebGPU. Media is processed locally in the browser.')}</p>
+        <p>{t('Mediabunny 读取视频帧，ONNX Runtime Web 优先通过 WebGPU 运行模型，不可用时自动回退到 CPU/WASM。Rust/WASM 执行姿态拟合和动作搜索，OpenCV 用于 PnP 求解。界面使用 React，实况魔方可选 Three.js 或 cubing.js。',
+          'Mediabunny reads video frames. ONNX Runtime Web prefers WebGPU to run the models and falls back to CPU/WASM when unavailable. Rust/WASM handles pose fitting and move search, using OpenCV to solve PnP. React powers the UI, with Three.js or cubing.js for the tracked cube.')}</p>
+        <p>{t('首次使用需联网下载模型；支持 WebGPU 的浏览器和设备速度更快，不支持时会自动使用 CPU 运行。视频和图片只在浏览器本地处理。',
+          'First use requires an internet connection to download the models. Browsers and devices with WebGPU run faster, while others fall back to CPU automatically. Media is processed locally in the browser.')}</p>
       </div>
     </details>
     {upstream && <p className="report-note"><T
