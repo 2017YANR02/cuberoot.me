@@ -1,12 +1,12 @@
 <view class="records">
   <view class="scopes">
-    <button wx:for="{{copy.scopes}}" wx:key="*this" class="scope {{scope === index ? 'active' : ''}}" aria-pressed="{{scope === index}}" data-index="{{index}}" bindtap="changeScope">{{item}}</button>
+    <button hover-class="press-feedback" wx:for="{{copy.scopes}}" wx:key="*this" class="scope {{scope === index ? 'active' : ''}}" aria-pressed="{{scope === index}}" data-index="{{index}}" bindtap="changeScope">{{item}}</button>
   </view>
   <view class="filters">
     <picker mode="selector" range="{{copy.events}}" value="{{eventIndex}}" bindchange="changeEvent">
       <view class="picker">{{copy.events[eventIndex]}}<view class="chevron"></view></view>
     </picker>
-    <button class="refresh" bindtap="refresh" disabled="{{loading}}">{{copy.refresh}}</button>
+    <button hover-class="press-feedback" class="refresh" bindtap="refresh" disabled="{{loading}}">{{copy.refresh}}</button>
   </view>
   <view wx:if="{{note}}" class="note">{{note}}</view>
   <view wx:if="{{loading || error || !rows.length}}" class="state">{{loading ? copy.loading : (error || copy.empty)}}</view>
@@ -16,7 +16,7 @@
       <text class="result" selectable="true">{{item.value}}</text>
     </view>
     <view class="line">
-      <button class="holder" wx:if="{{item.wcaId}}" data-id="{{item.wcaId}}" bindtap="player">{{item.name}}</button>
+      <button hover-class="press-feedback" class="holder" wx:if="{{item.wcaId}}" data-id="{{item.wcaId}}" bindtap="player">{{item.name}}</button>
       <text class="holder" wx:else>{{item.name}}</text>
       <text class="region">{{item.region}}</text>
     </view>

@@ -50,7 +50,7 @@ async function loadRecords(scope: Scope) {
     return { rows, note: copy.provisional };
   }
   const path = scope === 'world' ? WCA_WORLD_RECORDS_PATH : '/stats/records/history/country/CN.json';
-  const bundle = parseWcaRecordsBundle(await publicQuery('https://static.cuberoot.me' + path));
+  const bundle = parseWcaRecordsBundle(await publicQuery(path));
   if (!bundle) throw new Error('Invalid record history');
   const active = new Set<string>(RECORD_NOTIFICATION_EVENTS);
   // Include WR and continental marks held by Chinese competitors in the national list.

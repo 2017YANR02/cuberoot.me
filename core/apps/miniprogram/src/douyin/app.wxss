@@ -12,3 +12,4 @@ page {
 }
 view, input, button { box-sizing: border-box; }
 button::after { border: none; }
+.press-feedback { opacity: 0.62; }
