@@ -1,0 +1,21 @@
+{
+  "name": "cuberoot-photo-inference",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.6.0",
+  "scripts": {
+    "build": "esbuild server.ts --bundle --platform=neutral --format=esm --target=node24 --external:node:* --external:onnxruntime-node --external:sharp --outfile=dist/server.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test server.test.mjs"
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.23.2",
+    "sharp": "0.35.5"
+  },
+  "devDependencies": {
+    "@cuberoot/shared": "link:../../core/packages/shared",
+    "@types/node": "24.10.1",
+    "esbuild": "0.28.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -20,8 +20,9 @@ identify the assets used by this integration. The CPU pipeline includes CubeRoot
 | CPU pipeline WASM | `8f73da3e709532b4b716ac18c7e99cabb376ff4ea075ffeb27bb0d2806955bd7` |
 | OpenCV PnP WASM | `83e9da3fbae4564ded4fb316d4853892e407979ac18881bb09f1c4edc9f8d96b` |
 
-Confirm permission for the source and ONNX exports with the author before
-publishing. Retain the upstream [numerical algorithm notices](pose-fitter/THIRD_PARTY.md)
+The maintainer confirmed on 2026-12-12 that permission for the source and
+ONNX exports covers website use and server-side inference. Retain the
+upstream [numerical algorithm notices](pose-fitter/THIRD_PARTY.md)
 and [OpenCV notices](pose-fitter/vendor/opencv/README.md).
 
 The Next development and production build commands compile the five worker

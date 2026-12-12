@@ -1,0 +1,6 @@
+# Install only the packaged CPU binding. Do not fetch CUDA artifacts.
+pmOnFail: ignore
+allowBuilds:
+  esbuild: true
+  onnxruntime-node: false
+  sharp: false

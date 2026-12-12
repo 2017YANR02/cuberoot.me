@@ -15,13 +15,18 @@ const STANDARD: Record<PhotoFace, CubeColor> = { U: 'white', R: 'red', F: 'green
 export const COLOR_RGB = Object.fromEntries(Object.entries(STANDARD).map(([face, color]) => [color, CANONICAL_RGB[face as PhotoFace]])) as Record<CubeColor, RGB>;
 export type ColorFrame = Record<PhotoFace, CubeColor>;
 export interface StickerSample { rgb: RGB; color: CubeColor; margin: number; distance: number; reliable: boolean; corrected: boolean; calibrated: boolean; inferred?: boolean; observedColor?: CubeColor; possibleColors?: CubeColor[] }
+export interface StickerEvidence {
+  visible: (CubeColor | undefined)[];
+  front?: CubeColor;
+  right?: CubeColor;
+}
 export interface VisibleLastLayer { U: string; F: string; R: string }
 export interface RecoveredState { facelet: string; frame: ColorFrame }
 /** Only corner coordinates are known; no edge or complete-cube state is claimed. */
 export interface RecoveredCorners { cp: number[]; co: number[]; frame: ColorFrame }
 export interface PhotoRecognition {
   puzzle?: '2x2' | '3x3' | '4x4';
-  /** U row-major (back to front), then F top row, then R top row. */
+  /** U row-major, then F and R (full sides on 2×2, top rows otherwise). */
   samples: StickerSample[];
   centers?: { F: StickerSample; R: StickerSample };
   candidates: RecoveredState[];
@@ -228,22 +233,93 @@ export function completeLastLayer(observed: VisibleLastLayer, limit = Infinity, 
   return results;
 }
 
-export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor): PhotoRecognition {
+/** Secondary evidence for the 15 last-layer stickers. Extrapolated side
+ * centers (often fingers) cannot supply or receive this calibration. */
+function stabilizeLastLayer(classified: StickerSample[], corrections: Record<number, CubeColor>): StickerSample[] {
+  const layer = classified.slice(0, 15);
+  const warmWhites = layer.filter(({ rgb: [r, g, b], color }, i) => !corrections[i] && color === 'white'
+    && r >= 200 && g >= .75 * r && g <= .92 * r && b >= .57 * r && b < g && Math.abs(r - 2 * g + b) < .1 * r);
+  const topWhite = warmWhites.some(s => layer.indexOf(s) < 9);
+  return layer.map(s => {
+    if (s.reliable) return s;
+    const [r, g, b] = s.rgb;
+    // White under a warm illuminant: require a second bright patch with
+    // matching channel ratios. An isolated skin-toned patch stays unknown.
+    if (topWhite && warmWhites.includes(s) && warmWhites.some(t => t !== s
+      && Math.abs(g / r - t.rgb[1] / t.rgb[0]) < .05 && Math.abs(b / r - t.rgb[2] / t.rgb[0]) < .08)) {
+      return { ...s, reliable: true, calibrated: true };
+    }
+    // Lab distance contracts in shadow. Only use hue well inside a color
+    // sector with substantial chroma, and require a close Lab reference
+    // in the top two. Leave the red/orange boundary unconstrained.
+    if (Math.max(r, g, b) < 90 || saturation(s.rgb) < .65) return s;
+    const h = hue(s.rgb);
+    const color = h <= 6 || h >= 350 ? 'red' : h >= 20 && h <= 31 ? 'orange'
+      : h >= 37 && h <= 70 ? 'yellow' : h >= 105 && h <= 150 ? 'green'
+      : h >= 205 && h <= 235 ? 'blue' : undefined;
+    const match = rankColors(srgbToLab(s.rgb)).slice(0, 2).find(t => t.color === color);
+    if (!color || !match || match.distance >= 42) return s;
+    return { ...s, color, distance: match.distance, reliable: true, calibrated: true };
+  });
+}
+
+export function sampleLastLayer(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}) {
   if (!Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 1 || image.height < 1 || image.data.length !== image.width * image.height * 4) throw new Error('invalid-pixels');
   const top = sampleFace(image, corners, 'top'), left = sampleFace(image, corners, 'left'), right = sampleFace(image, corners, 'right');
   // Lower side rows are extrapolated and can contain a hand. Only the center
   // patches supplement the 15 measured last-layer cells as possible references.
   const classified = classifyPhotoColors([...top, ...left.slice(0, 3), ...right.slice(0, 3), left[4], right[4]]);
-  const samples = classified.slice(0, 15).map((sample, i) => corrections[i]
-    ? { ...sample, color: corrections[i], reliable: true, corrected: true } : sample);
-  const centers = { F: classified[15], R: classified[16] };
-  // A side center can be occluded or reflected. Use the same stronger threshold
-  // as calibration anchors before letting it constrain the entire color frame.
+  return { samples: stabilizeLastLayer(classified, corrections), centers: { F: classified[15], R: classified[16] } };
+}
+
+function clippedWhite(s: StickerSample) {
+  return s.color === 'white' && Math.max(...s.rgb) >= 230 && Math.min(...s.rgb) >= 180;
+}
+
+/** Manual corrections are constraints. A model point is an observation for
+ * one specific grid and must not turn into a permanent manual edit. */
+export function measureStickers(samples: StickerSample[], corrections: Record<number, CubeColor>, model?: StickerEvidence) {
+  if (model && model.visible.length !== samples.length) throw new Error('mismatched-model-grid');
+  return samples.map((s, i) => {
+    if (corrections[i]) return { ...s, color: corrections[i], reliable: true, corrected: true };
+    if (!model) return s;
+    const color = model.visible[i];
+    // White glare without independent evidence should remain unknown.
+    if (!color) return clippedWhite(s) ? { ...s, reliable: false } : s;
+    if (s.color === 'white' && s.reliable && s.calibrated && !clippedWhite(s)) return s;
+    return { ...s, color, reliable: true };
+  });
+}
+
+export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor, model?: StickerEvidence): PhotoRecognition {
+  const { samples, centers } = sampleLastLayer(image, corners, corrections);
+  return recoverLastLayer(measureStickers(samples, corrections, model), centers, front, model);
+}
+
+// A single sampled center can be occluded or reflected. Only a strong
+// anchor can constrain the frame when no corroborated model color exists.
+function sideColors(centers: NonNullable<PhotoRecognition['centers']>, model?: Pick<StickerEvidence, 'front' | 'right'>) {
   const anchor = (s: StickerSample) => s.reliable && (s.margin >= 12 || (s.calibrated && s.distance <= 12));
+  return {
+    left: model?.front ?? (anchor(centers.F) ? centers.F.color : undefined),
+    right: model?.right ?? (anchor(centers.R) ? centers.R.color : undefined),
+  };
+}
+
+/** Recover from measured stickers. Only explicit user edits carry corrected=true. */
+export function recoverLastLayer(samples: StickerSample[], centers: NonNullable<PhotoRecognition['centers']>, front?: CubeColor,
+  model?: { front?: CubeColor; right?: CubeColor }): PhotoRecognition {
+  if (samples.length !== 15) throw new Error('invalid-last-layer-samples');
   if (!samples[4].reliable) return { samples, centers, candidates: [], status: 'uncertain-colors' };
+  const { left, right } = sideColors(centers, model);
   const possibleFrames = standardColorFrames().filter(frame => frame.U === samples[4].color && (front
     ? frame.F === front
-    : (!anchor(centers.F) || frame.F === centers.F.color) && (!anchor(centers.R) || frame.R === centers.R.color)));
+    : (!left || frame.F === left) && (!right || frame.R === right)));
+  // Two corroborated model faces disagreeing with the top indicate a bad fit.
+  // An explicit orientation still takes priority over any automatic readings.
+  if (!front && model?.front && model.right && !possibleFrames.length) {
+    return { samples, centers, candidates: [], status: 'invalid' };
+  }
   const cornerIndices = new Set([0, 2, 6, 8, 9, 11, 12, 14]);
   const opposite = standardColorFrames().find(frame => frame.U === samples[4].color)!.D;
   // Opposite-color edges are valid in Roux/LSE. Only an automatic corner reading
@@ -279,7 +355,7 @@ export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, correct
   // CMLL needs the four corners, not a fabricated F2L edge state. M turns can
   // move U/F centers, so only the R center (or an explicit F choice) anchors it.
   const cornerCandidates = standardColorFrames().filter(frame => (!front || frame.F === front)
-    && (!anchor(centers.R) || frame.R === centers.R.color)).flatMap(frame => {
+    && (!right || frame.R === right)).flatMap(frame => {
       const cells = frame.U === samples[4].color ? measured : samples;
       return lastLayerPieces(observed(frame, cells, true)).corners.map(c => ({ cp: c.cp.slice(0, 4), co: c.co.slice(0, 4), frame }));
     });
@@ -292,20 +368,52 @@ export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, correct
   return { samples: measured, centers, candidates, status: measured.some(s => !s.reliable) ? 'uncertain-colors' : overflow || cornerCandidates.length ? 'ambiguous' : 'invalid' };
 }
 
+const FOUR_GROUPS = [[0], [1, 2], [3], [4, 8], [5, 6, 9, 10], [7, 11], [12], [13, 14], [15], [16], [17, 18], [19], [20], [21, 22], [23]];
+
+/** A lone detector vote on a pair can turn two washed-out stickers into
+ * a different but physically valid PLL. Check both original patches before
+ * grouping the wings. Never use a proposed cube state as color evidence. */
+function measureFour(samples: StickerSample[], corrections: Record<number, CubeColor>, model?: StickerEvidence) {
+  const measured = measureStickers(samples, corrections, model);
+  if (!model) return measured;
+  for (const indices of FOUR_GROUPS) {
+    if (indices.length !== 2) continue;
+    const [a, b] = indices.map(i => samples[i]);
+    if ((a.reliable && !clippedWhite(a)) || (b.reliable && !clippedWhite(b)) || a.color !== b.color) continue;
+    const patches = [srgbToLab(a.rgb), srgbToLab(b.rgb)];
+    const close = (p: Lab, q: Lab) => Math.hypot(...p.map((v, k) => v - q[k])) <= 8;
+    if (!close(patches[0], patches[1])) continue;
+    const votes = indices.map(i => model.visible[i]).filter(Boolean);
+    if (votes.length === 1 && votes[0] !== a.color) {
+      // Confirming one wing must not revive a rejected vote on its partner.
+      for (const i of indices) if (!corrections[i]) measured[i] = { ...samples[i], reliable: false };
+    }
+    // On a uniform but dim top, two missed wings can still match several
+    // independently labeled patches of the same hue under the same light.
+    if (votes.length || indices[0] >= 16 || indices.some(i => corrections[i])
+      || a.color === 'white' || a.possibleColors || b.possibleColors) continue;
+    const support = samples.slice(0, 16).filter((s, j) => {
+      if (corrections[j] || model.visible[j] !== a.color || s.color !== a.color) return false;
+      const lab = srgbToLab(s.rgb);
+      return patches.every(p => close(lab, p));
+    });
+    if (support.length >= 2) for (const i of indices) measured[i] = { ...samples[i], reliable: true, calibrated: true };
+  }
+  return measured;
+}
+
 /** Reduced 4x4 last layer, under the explicit PPLL (odd permutation) premise. */
-export function recognizeFour(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor): PhotoRecognition {
+export function recognizeFour(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor, model?: StickerEvidence): PhotoRecognition {
   const top = sampleFace(image, corners, 'top', 4), left = sampleFace(image, corners, 'left', 4), right = sampleFace(image, corners, 'right', 4);
   const classified = classifyPhotoColors([...top, ...left.slice(0, 4), ...right.slice(0, 4), left[5], right[5]]);
-  const samples = classified.slice(0, 24).map((sample, i) => corrections[i]
-    ? { ...sample, color: corrections[i], reliable: true, corrected: true } : sample);
+  const samples = measureFour(classified.slice(0, 24), corrections, model);
   const centers = { F: classified[24], R: classified[25] };
-  const groups = [[0], [1, 2], [3], [4, 8], [5, 6, 9, 10], [7, 11], [12], [13, 14], [15], [16], [17, 18], [19], [20], [21, 22], [23]];
-  const grouped = groups.map(indices => [...new Set(indices.filter(i => samples[i].reliable).map(i => samples[i].color))]);
+  const grouped = FOUR_GROUPS.map(indices => [...new Set(indices.filter(i => samples[i].reliable).map(i => samples[i].color))]);
   if (grouped.some(colors => colors.length > 1)) return { puzzle: '4x4', samples, centers, candidates: [], status: 'invalid' };
   if (!grouped[4].length) return { puzzle: '4x4', samples, centers, candidates: [], status: 'uncertain-colors' };
-  const anchor = (s: StickerSample) => s.reliable && (s.margin >= 12 || (s.calibrated && s.distance <= 12));
+  const { left: frontColor, right: rightColor } = sideColors(centers, model);
   const frames = standardColorFrames().filter(frame => frame.U === grouped[4][0]
-    && (front ? frame.F === front : (!anchor(centers.F) || frame.F === centers.F.color) && (!anchor(centers.R) || frame.R === centers.R.color)));
+    && (front ? frame.F === front : (!frontColor || frame.F === frontColor) && (!rightColor || frame.R === rightColor)));
   const candidates: RecoveredState[] = [];
   for (const frame of frames) {
     const observed = grouped.map(colors => colors.length ? Object.keys(frame).find(f => frame[f as PhotoFace] === colors[0])! : '?');

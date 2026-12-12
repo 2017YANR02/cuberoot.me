@@ -46,6 +46,20 @@ describe('2x2 photo lookup', () => {
     const match = result.results.find(r => r.set === 'ls4')?.match;
     expect(match).toBeDefined();
     expect(photoAlgGoal('ls4', applyMoves(pocketFaces(result.recognition.candidates[0].facelet)!, 2, parseScramble(match!.alg)))).toBe(true);
+
+    // The model has no center or bottom reference. The user's stage must
+    // still govern the same twelve observations, even with unusable pixels.
+    const input = {
+      puzzleSize: 2 as const, pixels: { ...pixels, data: new Uint8ClampedArray(data.length) },
+      corners: located.detection.candidates[0].corners, corrections: {},
+      model: { puzzleSize: 2 as const, visible: samplesFor(state).map(s => s.color) },
+    };
+    const enhanced = await analyzeCubePhoto({ ...input, pocketStage: 'last-slot', sets: ['ls4'] }, async () => file);
+    expect(enhanced.results[0]?.match?.alg).toBe(match!.alg);
+    expect(enhanced.recognition.samples.every(s => s.reliable && !s.corrected)).toBe(true);
+    const eg = await analyzeCubePhoto({ ...input, pocketStage: 'eg', sets: ['ls4'] }, async () => file);
+    expect(eg.results).toEqual([]);
+    await expect(analyzeCubePhoto({ ...input, puzzleSize: 4 }, async () => file)).rejects.toThrow('mismatched-model-size');
   });
 
   for (const [set, expected] of Object.entries({
