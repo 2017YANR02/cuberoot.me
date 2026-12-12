@@ -17,6 +17,7 @@ import { Cpu, Database, Gauge, HardDrive, Globe, Layers, Boxes, CircleCheck, Cir
 import { statsUrl } from '@/lib/stats-base';
 import { fetchPuzzleDistribution } from '@/lib/puzzle-distribution';
 import { tr } from '@/i18n/tr';
+import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 // 纯 TS 非 WCA 求解器舰队数据 (CI 守卫 tests/dev-solvers-fleet-sync.test.ts 锁
 // NONWCA_TS 的 event 集 == CSTIMER_SOLVABLE_IDS). 数据核实自各 solver 头注 + NONWCA_PUZZLE_LOOP.md §1/§2.
 import { NONWCA_TS, NATIVE_TS, NONWCA_TS_PLANNED, TS_TIER_LABEL, TS_QUALITY } from './_fleet';
@@ -452,14 +453,6 @@ export default function SolversPage() {
       .catch(() => { /* 保留回退常量 */ });
     return () => { cancelled = true; };
   }, []);
-
-  // Esc 关弹窗
-  useEffect(() => {
-    if (!modal) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setModal(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [modal]);
 
   const target = cov?.target ?? FB_TARGET;
   const snapshot = cov?.generatedAt ?? FB_SNAPSHOT;
@@ -1007,22 +1000,33 @@ export default function SolversPage() {
       </div>
 
       {modal && (
-        // allow-static-onclick: 弹窗遮罩点击关闭 (非按钮语义, Esc 亦可关, × 为真 button)
-        <div className="solv-modal-backdrop" onClick={() => setModal(null)}>
-          <div className="solv-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="solv-modal-head">
-              <div>
-                <h3 className="solv-modal-title">{modal.title}</h3>
-                {modal.sub && <p className="solv-modal-sub">{modal.sub}</p>}
-              </div>
-              <button type="button" className="solv-modal-x" onClick={() => setModal(null)} aria-label={zh ? '关闭' : 'Close'}>
-                <X size={18} strokeWidth={2} />
-              </button>
-            </div>
-            <div className="solv-modal-body">{modal.body}</div>
-          </div>
-        </div>
+        <SolverDetailModal modal={modal} closeLabel={zh ? '关闭' : 'Close'} onClose={() => setModal(null)} />
       )}
+    </div>
+  );
+}
+
+function SolverDetailModal({ modal, closeLabel, onClose }: {
+  modal: NonNullable<ModalState>;
+  closeLabel: string;
+  onClose: () => void;
+}) {
+  const { motionRef, close } = useDialogMotion(onClose);
+  const backdropProps = useModalDismiss(close);
+  return (
+    <div ref={motionRef} className="solv-modal-backdrop" {...backdropProps}>
+      <div className="solv-modal" role="dialog" aria-modal="true">
+        <div className="solv-modal-head">
+          <div>
+            <h3 className="solv-modal-title">{modal.title}</h3>
+            {modal.sub && <p className="solv-modal-sub">{modal.sub}</p>}
+          </div>
+          <button type="button" className="solv-modal-x" onClick={close} aria-label={closeLabel}>
+            <X size={18} strokeWidth={2} />
+          </button>
+        </div>
+        <div className="solv-modal-body">{modal.body}</div>
+      </div>
     </div>
   );
 }

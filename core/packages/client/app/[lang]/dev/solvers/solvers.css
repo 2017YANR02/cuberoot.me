@@ -291,8 +291,7 @@ a.solv-mx-nm:hover { color: var(--accent); }
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: color-mix(in srgb, var(--background) 72%, #000 28%);
-  backdrop-filter: var(--glass-filter);
+  background: color-mix(in srgb, var(--background) 65%, transparent);
 }
 .solv-modal {
   width: min(560px, 100%);
@@ -301,7 +300,7 @@ a.solv-mx-nm:hover { color: var(--accent); }
   background: var(--card);
   border: 1px solid var(--border-default);
   border-radius: 14px;
-  box-shadow: 0 20px 60px color-mix(in srgb, #000 32%, transparent);
+  box-shadow: 0 20px 60px color-mix(in srgb, var(--foreground) 22%, transparent);
 }
 .solv-modal-head {
   position: sticky;
