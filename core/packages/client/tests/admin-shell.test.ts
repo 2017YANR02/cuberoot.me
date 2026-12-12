@@ -23,7 +23,7 @@ it('shows navigation only for administrators and follows the active page', async
   const accountLink = node.querySelector<HTMLAnchorElement>('.admin-navigation__account');
   expect(accountLink?.textContent).toBe('CubeRoot Admin');
   expect(accountLink?.getAttribute('href')).toBe('/account');
-  expect(node.querySelector('[aria-current="page"]')?.textContent).toContain('Content / Community');
+  expect(node.querySelector('[aria-current="page"]')?.textContent).toContain('Content & commerce');
   const group = node.querySelector('details')!;
   expect(group.open).toBe(false);
   await act(async () => group.querySelector('summary')!.click());
@@ -33,9 +33,9 @@ it('shows navigation only for administrators and follows the active page', async
   state.pathname = '/zh/admin/users';
   await act(async () => root.render(createElement(AdminShell, null, 'Page content')));
   expect(node.querySelector('[aria-current="page"]')?.textContent).toBe('Users');
-  state.pathname = '/admin'; state.section = 'system'; state.view = 'monitoring';
+  state.pathname = '/admin'; state.section = 'system'; state.view = 'workspace';
   await act(async () => root.render(createElement(AdminShell, null, 'Page content')));
   expect(node.querySelector('details')?.open).toBe(true);
-  expect(node.querySelector('[aria-current="page"]')?.textContent).toContain('AI chat');
+  expect(node.querySelector('[aria-current="page"]')?.textContent).toContain('Work resources');
   await act(async () => root.unmount());
 });

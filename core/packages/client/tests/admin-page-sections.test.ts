@@ -16,7 +16,15 @@ vi.mock('../app/[lang]/admin/Dashboard', () => ({ default: () => createElement('
 vi.mock('../app/[lang]/admin/AssistantMonitoring', () => ({ default: () => createElement('div', null, 'Assistant monitoring content') }));
 vi.mock('../app/[lang]/admin/BootDiagnostics', () => ({ default: () => createElement('div', null, 'Boot diagnostics content') }));
 vi.mock('../app/[lang]/admin/disk/DiskManagement', () => ({ default: () => createElement('div', null, 'Disk management content') }));
-vi.mock('../app/[lang]/admin/WorkResources', () => ({ default: () => createElement('div', null, 'Work resources content') }));
+vi.mock('../app/[lang]/admin/WorkResources', () => ({
+  default: ({ initialTab = 'careers' }: { initialTab?: string }) => createElement('div', null, `Work resources content (${initialTab})`),
+}));
+vi.mock('@/lib/admin-dashboard-api', () => ({
+  fetchAdminDashboard: vi.fn(async () => ({ pending: { feedback: 2, threads: 1, posts: 2, reports: 1, sponsorClaims: 0 } })),
+}));
+vi.mock('@/lib/alg_api', () => ({
+  fetchAdminUnreadSubmissions: vi.fn(async () => 3),
+}));
 import AdminPage from '../app/[lang]/admin/page';
 
 it('shows only the selected system subsection', async () => {
@@ -34,11 +42,22 @@ it('shows only the selected system subsection', async () => {
   state.view = 'monitoring';
   await act(async () => root.render(createElement(AdminPage)));
   expect(node.textContent).toContain('Assistant monitoring content');
-  expect(node.textContent).toContain('Boot diagnostics content');
+  expect(node.textContent).toContain('Product usage analytics');
+  expect(node.textContent).not.toContain('Boot diagnostics content');
   expect(node.querySelector('a[href="/docs"]')).toBeNull();
   state.view = 'tax';
   await act(async () => root.render(createElement(AdminPage)));
-  expect(node.textContent).toContain('Shanghai Electronic Tax Bureau');
+  expect(node.textContent).toContain('Work resources content (tax)');
   expect(node.textContent).not.toContain('Boot diagnostics content');
+  state.section = 'content';
+  await act(async () => root.render(createElement(AdminPage)));
+  expect(node.textContent).toContain('Content & community');
+  expect(node.textContent).toContain('Courses & commerce');
+  expect(node.textContent).toContain('9 items waiting for review');
+  expect(node.querySelector<HTMLDetailsElement>('details.admin-hub__shortcuts')?.open).toBe(false);
+  state.section = 'commerce';
+  await act(async () => root.render(createElement(AdminPage)));
+  expect(node.textContent).toContain('Content & community');
+  expect(node.textContent).toContain('Courses & commerce');
   await act(async () => root.unmount());
 });

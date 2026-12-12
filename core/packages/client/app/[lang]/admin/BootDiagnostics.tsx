@@ -19,7 +19,7 @@ interface BootEvent {
   receivedAt: string;
 }
 
-export default function BootDiagnostics() {
+export default function BootDiagnostics({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
   const t = useT();
   const [events, setEvents] = useState<BootEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +50,7 @@ export default function BootDiagnostics() {
   const osNames: Record<string, string> = { ios: 'iOS', android: 'Android', macos: 'macOS', windows: 'Windows', linux: 'Linux', other: t('其他系统', 'Other OS') };
 
   return (
-    <details className="admin-monitoring__disclosure admin-monitoring__boot">
+    <details className="admin-monitoring__disclosure admin-monitoring__boot" open={defaultOpen || undefined}>
       <MoreToggle as="summary">{t('最近启动错误', 'Recent startup errors')}</MoreToggle>
       <div className="admin-boot__heading">
         <InfoTooltip icon={HelpCircle} iconSize={16} ariaLabel={t('启动错误说明', 'About startup errors')} content={t('自动收集最近 50 条记录，保留 90 天。', 'The latest 50 automatic reports, retained for 90 days.')} />

@@ -4,8 +4,10 @@ import { COMPETITION_WORKSPACES, competitionWorkspaceHref } from '@/lib/competit
 import { ADMIN_USERS_TITLE } from '@cuberoot/shared/page-catalog';
 
 export const ADMIN_SECTIONS = ['overview', 'users', 'content', 'commerce', 'system'] as const;
+export const ADMIN_NAV_SECTIONS = ['overview', 'users', 'content', 'system'] as const;
 export type AdminSection = typeof ADMIN_SECTIONS[number];
 export const SYSTEM_VIEWS = ['tools', 'workspace', 'monitoring', 'tax'] as const;
+export const SYSTEM_NAV_VIEWS = ['tools', 'workspace'] as const;
 export type SystemView = typeof SYSTEM_VIEWS[number];
 export const SYSTEM_VIEW_LABELS: Record<SystemView, [string, string]> = {
   tools: ['运维', 'Operations'],
@@ -21,8 +23,8 @@ export const SYSTEM_DESTINATION_VIEWS: Record<string, SystemView> = {
 export const ADMIN_SECTION_LABELS: Record<AdminSection, [string, string]> = {
   overview: ['总览', 'Overview'],
   users: [ADMIN_USERS_TITLE.zh, ADMIN_USERS_TITLE.en],
-  content: ['内容 / 社区', 'Content / Community'],
-  commerce: ['课程 / 商业', 'Courses / Commerce'],
+  content: ['内容与业务', 'Content & commerce'],
+  commerce: ['内容与业务', 'Content & commerce'],
   system: ['运营与系统', 'Operations and system'],
 };
 
@@ -51,5 +53,6 @@ export function adminSectionForPath(pathname: string, section: string | null): A
   const path = pathname.replace(/^\/zh(?=\/|$)/, '').replace(/\/$/, '');
   if (path === '/admin/users' || path.startsWith('/admin/users/')) return 'users';
   if (path !== '/admin') return 'system';
+  if (section === 'commerce') return 'content';
   return ADMIN_SECTIONS.find(value => value === section) ?? 'overview';
 }
