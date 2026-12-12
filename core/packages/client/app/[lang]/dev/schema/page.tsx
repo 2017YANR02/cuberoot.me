@@ -455,9 +455,10 @@ const TABLES: Table[] = [
   { name: 'timer_backups', domain: 'studio', origin: '0020', purpose: { zh: '计时器成绩云备份(单快照覆盖)', en: 'Cloud backup of timer sessions (single overwrite snapshot)' }, cols: [
     { name: 'wca_id (PK)' }, { name: 'blob', note: { zh: '导出的 JSON', en: 'exported JSON' } }, { name: 'byte_size, solve_count, updated_at' },
   ] },
-  { name: 'timer_boot_events', domain: 'studio', origin: '0166', purpose: { zh: '按单次打开去重统计计时页启动尝试、成功与失败，保留 90 天', en: 'Deduplicated timer startup attempts, successes, and failures retained for 90 days' }, cols: [
+  { name: 'timer_boot_events', domain: 'studio', origin: '0166', evolved: [408], purpose: { zh: '按单次打开去重统计计时页启动尝试、成功与失败，保留 90 天', en: 'Deduplicated timer startup attempts, successes, and failures retained for 90 days' }, cols: [
     { name: 'boot_id UUID (PK), path, outcome, failure_kind' },
     { name: 'engine_family / major, os_family / major, container, support_status', note: { zh: '仅粗粒度分桶，不保存完整 UA、IP、错误正文或账号', en: 'Coarse buckets only; no raw UA, IP, error text, or account' } },
+    { name: 'trace JSONB', note: { zh: '线路、版本、启动耗时、资源摘要、可见性与超时后续结果', en: 'Delivery, release, timings, resource summary, visibility and timeout follow-up' } },
     { name: 'attempted_at, updated_at' },
   ] },
   { name: 'app_boot_diagnostics', domain: 'studio', origin: '0208', purpose: { zh: '按诊断编号保存脱敏的页面启动错误，供管理员排障，保留 90 天', en: 'Redacted page-startup errors searchable by diagnostic code for 90 days' }, cols: [

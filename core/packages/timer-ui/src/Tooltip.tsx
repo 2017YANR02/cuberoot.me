@@ -115,6 +115,9 @@ export function Tooltip({ content, children, disabled = false, onlyWhenOverflow 
       window.removeEventListener('scroll', position, true);
     };
   }, [anchor, content, placement]);
+  const supportsPopover = anchor && typeof anchor.showPopover === 'function'
+    && typeof CSS !== 'undefined' && CSS.supports?.('selector(:popover-open)');
+  const container = anchor?.closest(supportsPopover ? 'dialog[open], [popover]:popover-open' : 'dialog[open]');
   return <>
     {children({
       'aria-describedby': anchor ? id : undefined,
@@ -149,10 +152,10 @@ export function Tooltip({ content, children, disabled = false, onlyWhenOverflow 
       onBlur: () => { focused.current = false; leave(); },
     })}
     {anchor && createPortal(<div
-      popover={anchor.closest('[popover]:popover-open') ? 'manual' : undefined}
+      popover={supportsPopover && anchor.closest('[popover]:popover-open') ? 'manual' : undefined}
       ref={panel} id={id} role="tooltip" className="site-tooltip"
       onPointerEnter={() => { hovered.current = true; clearLeave(); }}
       onPointerLeave={() => { hovered.current = false; leave(); }}
-    >{content}</div>, anchor.closest('dialog[open], [popover]:popover-open') ?? (document.fullscreenElement?.contains(anchor) ? document.fullscreenElement : document.body))}
+    >{content}</div>, container ?? (document.fullscreenElement?.contains(anchor) ? document.fullscreenElement : document.body))}
   </>;
 }

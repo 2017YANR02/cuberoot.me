@@ -319,6 +319,7 @@ CREATE TABLE timer_boot_events (
   support_status VARCHAR(20) NOT NULL CHECK (support_status IN ('supported', 'below-baseline', 'unknown')),
   attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  trace JSONB,
   CONSTRAINT timer_boot_events_failure_shape CHECK (
     (outcome = 'failure' AND failure_kind IS NOT NULL)
     OR (outcome <> 'failure' AND failure_kind IS NULL)

@@ -1,3 +1,4 @@
+import { parseTrace, readBootTraces } from './timer_boot_trace.js';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { query } from '../db/connection.js';
@@ -35,6 +36,7 @@ export interface TimerBootDimensions {
 }
 
 export interface TimerBootEvent {
+  trace?: Record<string, unknown>;
   bootId: string;
   path: TimerBootPath;
   outcome: TimerBootOutcome;
@@ -78,6 +80,7 @@ export interface TimerBootTelemetryStore {
 
 export interface TimerBootTelemetryRouteOptions {
   store?: TimerBootTelemetryStore;
+  readTraces?: typeof readBootTraces;
   now?: () => number;
   authorizeAdmin?: (c: Context) => Promise<unknown>;
   identifyIp?: (c: Context) => string;
@@ -186,8 +189,8 @@ export const timerBootTelemetryStore: TimerBootTelemetryStore = {
     await query(
       `INSERT INTO timer_boot_events
          (boot_id, path, outcome, failure_kind, engine_family, engine_major,
-          os_family, os_major, container, support_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          os_family, os_major, container, support_status, trace)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
        ON CONFLICT (boot_id) DO UPDATE SET
          outcome = CASE
            WHEN timer_boot_events.outcome = 'failure' OR EXCLUDED.outcome = 'failure' THEN 'failure'
@@ -199,6 +202,8 @@ export const timerBootTelemetryStore: TimerBootTelemetryStore = {
            WHEN EXCLUDED.outcome = 'failure' THEN EXCLUDED.failure_kind
            ELSE NULL
          END,
+         trace = CASE WHEN timer_boot_events.trace IS NULL THEN EXCLUDED.trace
+                      ELSE timer_boot_events.trace || COALESCE(EXCLUDED.trace, '{}'::jsonb) END,
          updated_at = NOW()`,
       [
         event.bootId,
@@ -211,6 +216,7 @@ export const timerBootTelemetryStore: TimerBootTelemetryStore = {
         dimensions.osMajor,
         dimensions.container,
         dimensions.supportStatus,
+        event.trace ?? null,
       ],
     );
   },
@@ -266,8 +272,11 @@ function parseBody(value: unknown): TimerBootEvent | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const body = value as RawTimerBootBody & Record<string, unknown>;
   const allowedKeys = new Set(['version', 'bootId', 'outcome', 'path', 'failureKind']);
+  if (body.version === 2) {
+    for (const key of ['route', 'release', 'observation', 'detail']) allowedKeys.add(key);
+  }
   if (Object.keys(body).some((key) => !allowedKeys.has(key))) return null;
-  if (body.version !== 1 || typeof body.bootId !== 'string' || !UUID_RE.test(body.bootId)) return null;
+  if ((body.version !== 1 && body.version !== 2) || typeof body.bootId !== 'string' || !UUID_RE.test(body.bootId)) return null;
   if (!OUTCOMES.includes(body.outcome as TimerBootOutcome)) return null;
   if (!TIMER_PATHS.includes(body.path as TimerBootPath)) return null;
   const outcome = body.outcome as TimerBootOutcome;
@@ -276,7 +285,10 @@ function parseBody(value: unknown): TimerBootEvent | null {
   } else if (body.failureKind !== null && body.failureKind !== undefined) {
     return null;
   }
+  const trace = body.version === 2 ? parseTrace(body) : null;
+  if (body.version === 2 && !trace) return null;
   return {
+    ...(trace && { trace }),
     bootId: body.bootId,
     path: body.path as TimerBootPath,
     outcome,
@@ -318,7 +330,12 @@ export function createTimerBootTelemetryRoutes(options: TimerBootTelemetryRouteO
         lastCleanupAt = at;
         await store.cleanupExpired();
       }
-      await store.record(event, classifyTimerBootUserAgent(c.req.header('User-Agent') ?? ''));
+      const ua = c.req.header('User-Agent') ?? '';
+      if (event.trace) {
+        const { browserFamily, browserMajor } = classifyUserAgent(ua);
+        event.trace.browser = browserFamily + (browserMajor ? ' ' + browserMajor : '');
+      }
+      await store.record(event, classifyTimerBootUserAgent(ua));
       return c.body(null, 204);
     },
   );
@@ -330,6 +347,10 @@ export function createTimerBootTelemetryRoutes(options: TimerBootTelemetryRouteO
     const days = Number(rawDays);
     if (!SUMMARY_WINDOWS.includes(days as typeof SUMMARY_WINDOWS[number]) || String(days) !== rawDays) {
       return c.json({ error: 'days must be 7, 30, or 90' }, 400);
+    }
+    if (c.req.query('view') === 'trace') {
+      const { browser, os, route, release } = c.req.query();
+      return c.json(await (options.readTraces ?? readBootTraces)(days, { browser, os, route, release }) ?? {});
     }
     return c.json(await store.summarize(days, now()));
   });

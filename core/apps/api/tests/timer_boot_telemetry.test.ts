@@ -110,6 +110,31 @@ describe('timer boot telemetry API', () => {
     expect(store.record).not.toHaveBeenCalled();
   });
 
+  it('accepts bounded timing details and refuses raw URLs and undeclared nested fields', async () => {
+    const store = fakeStore();
+    const routes = createTimerBootTelemetryRoutes({ store, rateLimit: () => {} });
+    const post = (detail: object) => routes.request('/timer/boot-events', {
+      method: 'POST', headers: { 'User-Agent': MODERN_CHROME_USER_AGENT },
+      body: JSON.stringify({ version: 2, bootId: BOOT_ID, path: '/timer', outcome: 'failure',
+        failureKind: 'timeout', route: 'origin', release: 'abcdef123456', observation: 'failure', detail }),
+    });
+    expect((await post({ ms: 20000, hidden: false, missing: ['main.js'] })).status).toBe(204);
+    expect(store.record.mock.calls[0]![0].trace).toMatchObject({ browser: 'chrome 140', failure: { ms: 20000 } });
+    expect((await post({ ms: 3, missing: ['https://example.com/user.js'] })).status).toBe(400);
+    expect((await post({ ms: 3, slow: [{ file: 'x.js', ms: 1, bytes: 2, account: 1 }] })).status).toBe(400);
+    expect((await post({ ms: -1 })).status).toBe(400);
+  });
+
+  it('authorizes filtered trace queries separately from the previous summary', async () => {
+    const readTraces = vi.fn(async () => ({ daily: [] }));
+    const authorizeAdmin = vi.fn(async () => {});
+    const routes = createTimerBootTelemetryRoutes({ readTraces, authorizeAdmin });
+    const result = await routes.request('/timer/boot-stats?view=trace&days=7&browser=edge+131&route=origin');
+    expect(authorizeAdmin).toHaveBeenCalledOnce();
+    expect(readTraces).toHaveBeenCalledWith(7, expect.objectContaining({ browser: 'edge 131', route: 'origin' }));
+    expect(await result.json()).toEqual({ daily: [] });
+  });
+
   it('keeps summary reads admin-only and limits the aggregation windows', async () => {
     const store = fakeStore();
     const authorizeAdmin = vi.fn(async () => {});

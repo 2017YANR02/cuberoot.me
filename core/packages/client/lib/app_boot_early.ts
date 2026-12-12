@@ -41,6 +41,9 @@ export type TimerBootTelemetryFailureKind =
 export interface TimerBootTelemetryReporter {
   bootId: string;
   outcome: TimerBootTelemetryOutcome;
+  mark?: (stage: 'hydrate' | 'imported' | 'timeout') => void;
+  dispose?: () => void;
+  leave?: () => void;
   report: (outcome: TimerBootTelemetryOutcome, failureKind?: TimerBootTelemetryFailureKind) => void;
 }
 
@@ -68,11 +71,12 @@ function diagnosticEventId(): string {
 }
 
 export async function reportAppBootDiagnostic(report: BootDiagnosticReport): Promise<boolean> {
+  if (process.env.NODE_ENV !== 'test' && (process.env.NODE_ENV !== 'production' || !/^(www[.])?cuberoot[.]me$/.test(window.location.hostname))) return false;
   if (typeof fetch !== 'function') return false;
   const url = `${BROWSER_API_ORIGIN}${APP_BOOT_DIAGNOSTIC_PATH}`;
   const payload = JSON.stringify({
     version: 1,
-    eventId: diagnosticEventId(),
+    eventId: window.__timerBootTelemetry?.bootId ?? diagnosticEventId(),
     code: report.code,
     kind: report.kind,
     path: report.path,
@@ -256,45 +260,159 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     }
     return value;
   }
+  var reporting = ${process.env.NODE_ENV === 'test' ? 'true' : process.env.NODE_ENV === 'production' ? '/^(www[.])?cuberoot[.]me$/.test(window.location.hostname)' : 'false'};
+  var initialTimer = isTimer;
   function startTimerBootTelemetry() {
     var current = window.__timerBootTelemetry;
-    if (current && current.outcome === 'attempt') return current;
+    // Hydration can start after the HTML watchdog already displayed a timeout.
+    if (current && (current.awaitingHydration || current.outcome === 'attempt')) return current;
+    if (current && current.dispose) current.dispose();
+    var initial = initialTimer;
+    initialTimer = false;
     var bootId = createBootId();
+    var path = window.location.pathname.indexOf('/zh/timer') === 0 ? '/zh/timer' : '/timer';
     var sent = {};
-    var reporter = {
-      bootId: bootId,
-      outcome: 'attempt',
-      report: function (outcome, failureKind) {
-        if (sent[outcome]) return;
-        sent[outcome] = true;
-        reporter.outcome = outcome;
-        var path = window.location.pathname.indexOf('/zh/timer') === 0 ? '/zh/timer' : '/timer';
+    var marks = {};
+    var sampled = Math.random() < 0.05;
+    var start = initial ? 0 : now();
+    var hiddenAt = document.hidden ? now() : null;
+    var hiddenMs = 0;
+    var changes = 0;
+    var checkpoint = 0;
+    var closed = false;
+    function now() {
+      return window.performance && performance.now ? performance.now() : Date.now();
+    }
+    function number(value) { return Math.min(2147483647, Math.max(0, Math.round(value || 0))); }
+    function elapsed() { return number(now() - start); }
+    if (initial) marks.guard = elapsed();
+    function visibility() {
+      changes++;
+      if (document.hidden && hiddenAt === null) hiddenAt = now();
+      else if (!document.hidden && hiddenAt !== null) {
+        hiddenMs += now() - hiddenAt;
+        hiddenAt = null;
+      }
+    }
+    function snapshot() {
+      var detail = {
+        ms: elapsed(), hidden: !!document.hidden, changes: number(changes),
+        hiddenMs: number(hiddenMs + (hiddenAt === null ? 0 : now() - hiddenAt)),
+        online: navigator.onLine !== false
+      };
+      for (var key in marks) if (Object.prototype.hasOwnProperty.call(marks, key)) detail[key] = marks[key];
+      try {
+        var net = navigator.connection;
+        if (net && /^(slow-2g|2g|3g|4g)$/.test(net.effectiveType)) detail.net = net.effectiveType;
+        var nav = initial && performance.getEntriesByType('navigation')[0];
+        if (nav) {
+          detail.ttfb = number(nav.responseStart);
+          detail.connect = number(nav.connectEnd - nav.connectStart);
+          detail.dns = number(nav.domainLookupEnd - nav.domainLookupStart);
+          detail.worker = nav.workerStart > 0;
+        }
+        var entries = performance.getEntriesByType('resource');
+        var loaded = {};
+        var slow = [];
+        var bytes = 0, cached = 0, count = 0;
+        function asset(url) {
+          var match = /[/]_next[/]static[/](?:immutable[/])?chunks[/]([a-zA-Z0-9_-]{1,64}[.](?:js|css))(?:[?#]|$)/.exec(url);
+          return match && match[1];
+        }
+        for (var i = 0; i < entries.length; i++) {
+          var entry = entries[i];
+          var file = asset(entry.name);
+          if (!file) continue;
+          loaded[file] = true;
+          if (entry.startTime < start) continue;
+          count++;
+          bytes += entry.transferSize || 0;
+          if (entry.transferSize === 0 && entry.decodedBodySize > 0) cached++;
+          slow.push({ file: file, ms: number(entry.duration), bytes: number(entry.transferSize) });
+        }
+        detail.bytes = number(bytes);
+        detail.cached = number(cached);
+        detail.count = number(count);
+        detail.slow = slow.sort(function (a,b) { return b.ms - a.ms; }).slice(0, 3);
+        detail.missing = [];
+        var scripts = document.scripts;
+        for (var n = 0; n < scripts.length && detail.missing.length < 4; n++) {
+          var name = asset(scripts[n].src);
+          if (name && !loaded[name]) detail.missing.push(name);
+        }
+      } catch (_) {}
+      return detail;
+    }
+    function send(outcome, failureKind, observation) {
+      if (!reporting) return;
+      try {
         var payload = JSON.stringify({
-          version: 1,
-          bootId: bootId,
-          outcome: outcome,
-          path: path,
-          failureKind: outcome === 'failure' ? (failureKind || 'unknown') : null
+          version: 2, bootId: bootId, outcome: outcome, path: path,
+          failureKind: outcome === 'failure' ? (failureKind || 'unknown') : null,
+          route: ${JSON.stringify(process.env.NEXT_PUBLIC_BOOT_ROUTE || 'unknown')},
+          release: ${JSON.stringify(process.env.NEXT_PUBLIC_BOOT_RELEASE || 'unknown')},
+          observation: observation,
+          detail: observation ? snapshot() : undefined
         });
         try {
           if (navigator.sendBeacon && navigator.sendBeacon(${TIMER_BOOT_TELEMETRY_URL_JSON}, payload)) return;
         } catch (_) {}
-        try {
-          var request = new XMLHttpRequest();
-          request.open('POST', ${TIMER_BOOT_TELEMETRY_URL_JSON}, true);
-          request.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
-          request.send(payload);
-        } catch (_) {}
+        var request = new XMLHttpRequest();
+        request.open('POST', ${TIMER_BOOT_TELEMETRY_URL_JSON}, true);
+        request.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
+        request.send(payload);
+      } catch (_) {}
+    }
+    function leave() {
+      if (closed) return;
+      if (marks.timeout !== undefined && !sent.success) send('failure', reporter.kind, 'exit');
+      dispose();
+    }
+    function dispose() {
+      closed = true;
+      window.clearTimeout(checkpoint);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', leave);
+    }
+    var reporter = {
+      bootId: bootId, outcome: 'attempt', awaitingHydration: initial,
+      dispose: dispose,
+      leave: leave,
+      mark: function (stage) {
+        if (stage === 'hydrate') reporter.awaitingHydration = false;
+        if (marks[stage] === undefined) marks[stage] = elapsed();
+      },
+      report: function (outcome, failureKind) {
+        if (sent[outcome]) return;
+        sent[outcome] = true;
+        reporter.outcome = outcome;
+        if (outcome === 'failure') {
+          reporter.kind = failureKind;
+          send(outcome, failureKind, 'failure');
+          if (marks.timeout !== undefined && !sent.success) {
+            checkpoint = window.setTimeout(function () {
+              if (!sent.success) send('failure', failureKind, 'pending');
+              dispose();
+            }, Math.max(0, 60000 - elapsed()));
+          } else dispose();
+        } else if (outcome === 'success') {
+          if (sent.failure) reporter.mark('recovered');
+          send(outcome, null, sampled || sent.failure ? 'success' : undefined);
+          dispose();
+        } else send(outcome);
       }
     };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', leave);
     try { window.__timerBootTelemetry = reporter; } catch (_) {}
     reporter.report('attempt');
     return reporter;
   }
   function reportBootDiagnostic(report, done) {
+    if (!reporting) { done(false); return; }
     var payload = JSON.stringify({
       version: 1,
-      eventId: createBootId(),
+      eventId: isTimer && window.__timerBootTelemetry ? window.__timerBootTelemetry.bootId : createBootId(),
       code: report.code,
       kind: report.kind,
       path: report.path,
@@ -332,6 +450,10 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     if (isFatal(item)) queueFailure();
   }
   function isFatal(item) {
+    // React retries hydration on the client. A cancelled view transition also
+    // leaves the page usable. Keep both as evidence if startup later stalls.
+    if (/^Minified React error #418;/.test(item.message)) return false;
+    if (item.name === 'InvalidStateError' && /^Transition was aborted because of invalid state[.]/.test(item.message)) return false;
     var combined = item.name + ' ' + item.message + ' ' + (item.url || '');
     if (/_next\\/static\\/chunks/i.test(combined)) return true;
     return /ChunkLoadError|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED/i.test(combined);
@@ -371,6 +493,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     for (var index = 0; index < evidence.length; index += 1) {
       var item = evidence[index];
       combined += ' ' + item.name + ' ' + item.message + ' ' + (item.url || '');
+      if (item.name === 'ResourceError' && item.url && /_next\\/static\\/immutable\\/chunks\\//i.test(item.url)) return 'chunk';
       if (item.url) hasScriptUrl = true;
       if (item.source === 'unhandledrejection') hasUnhandled = true;
     }
@@ -579,6 +702,9 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     if (document.readyState === 'complete') onLoad();
   } else {
     try { window.__timerBootEarly = capture; } catch (_) {}
-    timer = window.setTimeout(renderFailure, ${DEFAULT_TIMEOUT_MS});
+    timer = window.setTimeout(function () {
+      if (window.__timerBootTelemetry) window.__timerBootTelemetry.mark('timeout');
+      renderFailure();
+    }, ${DEFAULT_TIMEOUT_MS});
   }
 })();`;

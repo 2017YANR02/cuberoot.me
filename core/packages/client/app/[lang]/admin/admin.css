@@ -554,3 +554,20 @@
   .admin-hub__card-main:hover .admin-hub__arrow,
   .admin-hub__chip:hover .admin-hub__chip-arrow { transform: none; }
 }
+
+.admin-boot__traces { min-width: 0; margin-bottom: 32px; font-variant-numeric: tabular-nums; }
+.admin-boot__filters { display: flex; flex-wrap: wrap; gap: 12px; }
+.admin-boot__filters label { display: grid; gap: 4px; font-size: .875rem; }
+.admin-boot__filters select { padding: 6px; background: var(--background); color: var(--foreground); border: 1px solid var(--border-default); border-radius: 6px; font: inherit; }
+.admin-boot__metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; margin-block: 24px; }
+.admin-boot__metrics dd { font-size: 1.65rem; font-weight: 600; margin: 4px 0 0; }
+.admin-boot__traces p, .admin-boot__metrics dt { color: var(--muted-foreground); font-size: .875rem; }
+.admin-boot__traces > details { margin-block: 16px; }
+.admin-boot__table { overflow: auto; max-height: 22rem; }
+.admin-boot__table table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.admin-boot__table :is(th, td) { white-space: nowrap; padding: 8px; text-align: end; border-bottom: 1px solid var(--border-default); }
+.admin-boot__table th { position: sticky; top: 0; background: var(--background); }
+.admin-boot__table :is(th, td):first-child { text-align: start; }
+.admin-boot__timeline { list-style: none; padding: 0; }
+.admin-boot__timeline li { display: flex; gap: 16px; padding-block: 4px; }
+.admin-boot__timeline time { min-width: 8ch; text-align: end; color: var(--muted-foreground); }

@@ -43,7 +43,11 @@ if (process.env.NODE_ENV === 'development') {
 
 const nextConfig: NextConfig = {
   ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && { devIndicators: false as const }),
-  ...(localAssistantOrigin && { env: { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin } }),
+  env: {
+    ...(localAssistantOrigin && { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin }),
+    NEXT_PUBLIC_BOOT_ROUTE: isVercel ? 'vercel' : 'origin',
+    NEXT_PUBLIC_BOOT_RELEASE: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12),
+  },
   outputFileTracingIncludes: { "/api/admin/team-activity": ["./.generated/team-activity.json"] },
   // Distinguish the self-hosted build before Vercel's reserved static 404 handler.
   // Relative URLs keep module workers and fonts on the page's own origin.
