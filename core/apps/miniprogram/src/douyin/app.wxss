@@ -1,0 +1,14 @@
+page {
+  --background: #ffffff;
+  --foreground: #171717;
+  --muted: #f4f5f7;
+  --muted-foreground: #626874;
+  --primary: #2563eb;
+  --border: #e6e8eb;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 28rpx;
+  line-height: 1.5;
+}
+view, input, button { box-sizing: border-box; }
+button::after { border: none; }

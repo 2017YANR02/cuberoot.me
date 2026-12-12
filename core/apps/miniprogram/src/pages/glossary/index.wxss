@@ -1,0 +1,15 @@
+.dictionary { padding: 0 32rpx 48rpx; }
+.controls { position: sticky; top: 0; z-index: 2; padding-top: 20rpx; background: var(--background); }
+.search { display: flex; align-items: center; background: var(--muted); border-radius: 20rpx; padding-left: 24rpx; }
+.search input { flex: 1; height: 84rpx; font-size: 29rpx; }
+.dictionary button { background: transparent; color: var(--primary); font-size: 28rpx; }
+.search button { width: 84rpx; padding: 0; font-size: 40rpx; line-height: 84rpx; color: var(--muted-foreground); }
+.letters { height: 100rpx; box-sizing: border-box; white-space: nowrap; padding: 18rpx 0; border-bottom: 1px solid var(--border); }
+.letter { display: inline-block; padding: 8rpx 20rpx; color: var(--muted-foreground); border-radius: 32rpx; }
+.active { color: var(--background); background: var(--primary); font-weight: 600; }
+.term { padding: 28rpx 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.term text { display: block; white-space: pre-wrap; }
+.term text + text { margin-top: 12rpx; }
+.heading { font-size: 31rpx; font-weight: 600; }
+.secondary, .status { color: var(--muted-foreground); font-size: 26rpx; }
+.status { padding: 64rpx 0; text-align: center; }

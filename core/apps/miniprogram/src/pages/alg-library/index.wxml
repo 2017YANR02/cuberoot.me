@@ -1,0 +1,40 @@
+<view class="library">
+  <view class="controls">
+    <view class="search">
+      <input value="{{query}}" placeholder="{{copy.search}}" confirm-type="search" bindinput="input" />
+      <button wx:if="{{query}}" aria-label="{{copy.clear}}" bindtap="clear">×</button>
+    </view>
+    <view class="filters">
+      <picker mode="selector" range="{{puzzleNames}}" value="{{puzzleIndex}}" bindchange="choosePuzzle">
+        <view class="choice">{{puzzleNames[puzzleIndex]}}<view class="chevron"></view></view>
+      </picker>
+      <picker mode="selector" range="{{sets}}" value="{{setIndex}}" bindchange="chooseSet">
+        <view class="choice">{{sets[setIndex]}}<view class="chevron"></view></view>
+      </picker>
+      <text wx:if="{{total}}" class="meta">{{total}} {{copy.label}}</text>
+    </view>
+  </view>
+  <view wx:if="{{loading}}" class="status">{{copy.loading}}</view>
+  <button wx:elif="{{failed}}" bindtap="loadSet">{{copy.retry}}</button>
+  <view wx:elif="{{!total}}" class="status">{{copy.empty}}</view>
+  <view wx:for="{{rows}}" wx:key="id" class="case">
+    <button class="title" data-index="{{index}}" bindtap="toggle" aria-expanded="{{expanded === index}}">
+      <text>{{item.name}}</text><text class="meta">{{item.group}}</text>
+      <text class="count">{{item.count}}</text><view class="chevron {{expanded === index ? 'up' : ''}}"></view>
+    </button>
+    <block wx:if="{{expanded === index}}">
+      <view wx:for="{{alternatives}}" wx:for-item="entry" wx:key="id" class="line">
+        <view class="body">
+          <text wx:if="{{entry.orientation || entry.source}}" class="meta">{{entry.orientation}} {{entry.source}}</text>
+          <text class="alg" selectable>{{entry.alg}}</text>
+        </view>
+        <button bindtap="copyAlg" data-alg="{{entry.alg}}">{{copy.copy}}</button>
+      </view>
+    </block>
+    <view wx:else class="line">
+      <text class="alg body" selectable>{{item.alg}}</text>
+      <button bindtap="copyAlg" data-alg="{{item.alg}}">{{copy.copy}}</button>
+    </view>
+  </view>
+  <button wx:if="{{rows.length < total}}" bindtap="loadMore">{{copy.more}}</button>
+</view>
