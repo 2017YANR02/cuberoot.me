@@ -258,22 +258,39 @@ function stabilizeLastLayer(classified: StickerSample[], corrections: Record<num
   });
 }
 
-export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor): PhotoRecognition {
+export function sampleLastLayer(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}) {
   if (!Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 1 || image.height < 1 || image.data.length !== image.width * image.height * 4) throw new Error('invalid-pixels');
   const top = sampleFace(image, corners, 'top'), left = sampleFace(image, corners, 'left'), right = sampleFace(image, corners, 'right');
   // Lower side rows are extrapolated and can contain a hand. Only the center
   // patches supplement the 15 measured last-layer cells as possible references.
   const classified = classifyPhotoColors([...top, ...left.slice(0, 3), ...right.slice(0, 3), left[4], right[4]]);
-  const samples = stabilizeLastLayer(classified, corrections).map((sample, i) => corrections[i]
-    ? { ...sample, color: corrections[i], reliable: true, corrected: true } : sample);
-  const centers = { F: classified[15], R: classified[16] };
+  return { samples: stabilizeLastLayer(classified, corrections), centers: { F: classified[15], R: classified[16] } };
+}
+
+export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor): PhotoRecognition {
+  const { samples, centers } = sampleLastLayer(image, corners, corrections);
+  return recoverLastLayer(samples.map((sample, i) => corrections[i]
+    ? { ...sample, color: corrections[i], reliable: true, corrected: true } : sample), centers, front);
+}
+
+/** Recover from measured stickers. Only explicit user edits carry corrected=true. */
+export function recoverLastLayer(samples: StickerSample[], centers: NonNullable<PhotoRecognition['centers']>, front?: CubeColor,
+  model?: { front?: CubeColor; right?: CubeColor }): PhotoRecognition {
+  if (samples.length !== 15) throw new Error('invalid-last-layer-samples');
   // A side center can be occluded or reflected. Use the same stronger threshold
   // as calibration anchors before letting it constrain the entire color frame.
   const anchor = (s: StickerSample) => s.reliable && (s.margin >= 12 || (s.calibrated && s.distance <= 12));
   if (!samples[4].reliable) return { samples, centers, candidates: [], status: 'uncertain-colors' };
+  const left = model?.front ?? (anchor(centers.F) ? centers.F.color : undefined);
+  const right = model?.right ?? (anchor(centers.R) ? centers.R.color : undefined);
   const possibleFrames = standardColorFrames().filter(frame => frame.U === samples[4].color && (front
     ? frame.F === front
-    : (!anchor(centers.F) || frame.F === centers.F.color) && (!anchor(centers.R) || frame.R === centers.R.color)));
+    : (!left || frame.F === left) && (!right || frame.R === right)));
+  // Two corroborated model faces disagreeing with the top indicate a bad fit.
+  // An explicit orientation still takes priority over any automatic readings.
+  if (!front && model?.front && model.right && !possibleFrames.length) {
+    return { samples, centers, candidates: [], status: 'invalid' };
+  }
   const cornerIndices = new Set([0, 2, 6, 8, 9, 11, 12, 14]);
   const opposite = standardColorFrames().find(frame => frame.U === samples[4].color)!.D;
   // Opposite-color edges are valid in Roux/LSE. Only an automatic corner reading
@@ -309,7 +326,7 @@ export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, correct
   // CMLL needs the four corners, not a fabricated F2L edge state. M turns can
   // move U/F centers, so only the R center (or an explicit F choice) anchors it.
   const cornerCandidates = standardColorFrames().filter(frame => (!front || frame.F === front)
-    && (!anchor(centers.R) || frame.R === centers.R.color)).flatMap(frame => {
+    && (!right || frame.R === right)).flatMap(frame => {
       const cells = frame.U === samples[4].color ? measured : samples;
       return lastLayerPieces(observed(frame, cells, true)).corners.map(c => ({ cp: c.cp.slice(0, 4), co: c.co.slice(0, 4), frame }));
     });

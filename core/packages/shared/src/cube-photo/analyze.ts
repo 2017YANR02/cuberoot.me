@@ -1,4 +1,5 @@
 import { recognizePocket } from './pocket';
+import { recognizePose, type PhotoPose } from './pose';
 import type { AlgFile } from '../alg_types';
 import { detectCubePhoto, type PhotoPixels, type CubePhotoDetection } from './detect';
 import type { CubeCorners } from './geometry';
@@ -11,6 +12,8 @@ export interface PhotoAnalysisInput {
   up?: CubeColor;
   pixels: PhotoPixels;
   corners: CubeCorners;
+  /** Optional measurements for this exact 3×3 grid. Never retained across manual grid edits. */
+  model?: Omit<PhotoPose, 'corners'>;
   corrections: Record<number, CubeColor>;
   front?: CubeColor;
   sets?: PhotoAlgSet[];
@@ -27,7 +30,9 @@ export async function analyzeCubePhoto(input: PhotoAnalysisInput, load: (set: Ph
   emit: (message: PhotoAnalysisMessage) => void = () => {}, signal?: AbortSignal): Promise<PhotoAnalysis> {
   signal?.throwIfAborted();
   const recognition = input.puzzleSize === 2 ? recognizePocket(input.pixels, input.corners, input.corrections, input.up, input.pocketStage === 'last-slot' ? 3 : 4)
-    : input.puzzleSize === 4 ? recognizeFour(input.pixels, input.corners, input.corrections, input.front) : recognizePhoto(input.pixels, input.corners, input.corrections, input.front);
+    : input.puzzleSize === 4 ? recognizeFour(input.pixels, input.corners, input.corrections, input.front)
+    : input.model ? recognizePose(input.pixels, { ...input.model, corners: input.corners }, input.corrections, input.front)
+    : recognizePhoto(input.pixels, input.corners, input.corrections, input.front);
   emit({ type: 'state', recognition });
   const target = photoRecognitionInput(recognition);
   const sets = photoRecognitionSets(recognition).filter(set => !input.sets || input.sets.includes(set));

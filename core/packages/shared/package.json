@@ -315,6 +315,7 @@
       "./cube-photo/geometry": "runtime-neutral",
       "./cube-photo/detect": "runtime-neutral",
       "./cube-photo/recognize": "runtime-neutral",
+      "./cube-photo/pose": "runtime-neutral",
       "./cube-photo/pocket": "runtime-neutral",
       "./cube-photo/lookup": "runtime-neutral",
       "./cube-photo/analyze": "runtime-neutral",
@@ -1097,6 +1098,10 @@
     "./cube-photo/recognize": {
       "node": "./dist/cube-photo/recognize.js",
       "default": "./src/cube-photo/recognize.ts"
+    },
+    "./cube-photo/pose": {
+      "node": "./dist/cube-photo/pose.js",
+      "default": "./src/cube-photo/pose.ts"
     },
     "./cube-photo/lookup": {
       "node": "./dist/cube-photo/lookup.js",

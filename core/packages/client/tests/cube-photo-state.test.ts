@@ -56,6 +56,23 @@ async function sampledPhoto(colors: RGB[]) {
 }
 
 describe('photo last-layer state and formulas', () => {
+  it('checks both model side colors and keeps explicit edits authoritative', async () => {
+    const { pixels, corners } = await sampledPhoto(reflectedOrangePhoto);
+    const original = recognizePhoto(pixels, corners);
+    const { frame } = original.candidates[0];
+    const model = { visible: original.samples.map(s => s.color), front: frame.F, right: frame.F };
+    const analyze = (corrections = {}, front?: typeof frame.F) =>
+      analyzeCubePhoto({ pixels, corners, model, corrections, front, sets: [] }, async set => libraries[set]);
+    expect((await analyze()).recognition.status).toBe('invalid');
+    expect((await analyze({}, frame.F)).recognition.status).toBe('ok');
+    model.right = frame.R;
+    model.visible[4] = frame.D;
+    const fixed = (await analyze({ 4: frame.U })).recognition;
+    expect(fixed.status).toBe('ok');
+    expect(fixed.samples[4]).toMatchObject({ color: frame.U, corrected: true });
+    expect(fixed.samples[0].corrected).toBe(false);
+  });
+
   it('corroborates warm white only from visible stickers, keeping hand edits authoritative', async () => {
     // Warm-light PLL, median samples from the Blender development set.
     const colors: RGB[] = [
