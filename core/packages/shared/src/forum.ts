@@ -71,7 +71,7 @@ export function imageUrlsFromMarkdown(markdown: string, maxImages = 4): string[]
     if (end < 0) continue;
     cursor = end;
     url = url.trim();
-    if (!/^(?:https?:\/\/|\/[^/])/i.test(url) || seen.has(url)) continue;
+    if ((!/^(?:https?:\/\/|\/[^/])/i.test(url) && !siteImageUrl(url)) || seen.has(url)) continue;
     seen.add(url);
     urls.push(url);
     if (urls.length >= limit) break;
@@ -97,4 +97,28 @@ function stripMarkdownLinks(text: string, imagesOnly = false): string {
     cursor = search = close + 1;
   }
   return result + text.slice(cursor);
+}
+
+const mediaHosts = new Set(['api.cuberoot.me', 'cuberoot.me', 'www.cuberoot.me']);
+
+/** Recognize only first-party article images. Never forward a post ID to another host. */
+export function siteImageUrl(value: string): URL | null {
+  if (!/^(?:https?:\/\/|\/)/i.test(value)) return null;
+  try {
+    const url = new URL(value, 'https://cuberoot.me');
+    return mediaHosts.has(url.hostname) && !url.port && !url.username && !url.password
+      && url.pathname.startsWith('/v1/article/img/') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Bypass old immutable URLs; a declaration applies only within its own published post. */
+export function forumDistributionUrl(value: string, declaredPostId?: number): string {
+  const url = siteImageUrl(value);
+  if (!url) return value;
+  url.searchParams.delete('crPost');
+  url.searchParams.set('crMedia', '1');
+  if (declaredPostId) url.searchParams.set('crPost', String(declaredPostId));
+  return value.startsWith('/') && !value.startsWith('//') ? url.pathname + url.search + url.hash : url.href;
 }

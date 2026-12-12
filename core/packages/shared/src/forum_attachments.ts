@@ -1,8 +1,7 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
-
-const publicHosts = new Set(['api.cuberoot.me', 'cuberoot.me', 'www.cuberoot.me']);
+import { siteImageUrl } from './forum.ts';
 
 // Use rendered images, not links or code examples. Resolve definitions after
 // traversal so forward references keep their place in the feed.
@@ -23,7 +22,7 @@ export function forumImageUrls(markdown: string, limit = Infinity): string[] {
   const urls = new Set<string>();
   for (const image of images) {
     const url = ('url' in image ? image.url : definitions.get(image.identifier))?.trim();
-    if (url && /^(?:https?:\/\/|\/[^/])/i.test(url)) urls.add(url);
+    if (url && (/^(?:https?:\/\/|\/[^/])/i.test(url) || siteImageUrl(url))) urls.add(url);
     if (urls.size >= limit) break;
   }
   return [...urls];
@@ -35,8 +34,8 @@ export function forumImageIds(markdown: string, thumbnailWidths: ReadonlySet<num
   const ids = new Set<string>();
   for (const value of forumImageUrls(markdown)) {
     try {
-      const url = new URL(value, 'https://cuberoot.me');
-      if (!publicHosts.has(url.hostname) || url.port || url.username || url.password) continue;
+      const url = siteImageUrl(value);
+      if (!url) continue;
       const match = /^\/v1\/article\/img\/([^/]+)(?:\/thumb\/([^/]+))?\/?$/.exec(url.pathname);
       if (!match) continue;
       if (match[2] && (url.searchParams.get('v') !== '1' || !thumbnailWidths.has(Number(decodeURIComponent(match[2]))))) continue;

@@ -1,4 +1,4 @@
-import { hasAiMetadata } from './forum-ai-metadata.ts';
+import { readAiMetadata, type AiProduction } from './forum-ai-metadata.ts';
 
 // Seek directly to metadata, even when moov follows a large mdat. Bound both
 // bytes and seeks for malformed files with very large or many tiny boxes.
@@ -34,9 +34,17 @@ async function* boxes(read: Read, offset: number, limit: number): AsyncGenerator
   if (offset !== limit) invalid();
 }
 
+function readValues(values: Uint8Array[], named: boolean): AiProduction | null {
+  for (const value of values) {
+    const record = readAiMetadata(value, named);
+    if (record) return record;
+  }
+  return null;
+}
+
 // QuickTime mdta keys use 1-based indexes into the keys table. iTunes
 // free-form items instead use a name box with a four-byte version/flags prefix.
-async function metadata(read: Read, start: number, end: number): Promise<boolean> {
+async function metadata(read: Read, start: number, end: number): Promise<AiProduction | null> {
   const keys = new Set<number>();
   const items: Box[] = [];
   for await (const box of boxes(read, start, end)) {
@@ -61,40 +69,43 @@ async function metadata(read: Read, start: number, end: number): Promise<boolean
         values.push(await read(field.start + 8, field.end - field.start - 8));
       }
     }
-    if (values.some(value => hasAiMetadata(value, named))) return true;
+    const record = readValues(values, named);
+    if (record) return record;
   }
-  return false;
+  return null;
 }
 
 const xmpId = [0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac];
 
-async function mp4(read: Read, start: number, end: number, depth = 0): Promise<boolean> {
+async function mp4(read: Read, start: number, end: number, depth = 0): Promise<AiProduction | null> {
   if (depth > 5) throw new RangeError('Video nesting limit');
   let recognized = false;
   for await (const box of boxes(read, start, end)) {
     const size = box.end - box.start;
     if (['ftyp', 'moov', 'mdat', 'moof', 'styp'].includes(box.type)) recognized = true;
     if ((box.type === 'meta' && size < 4) || (box.type === 'uuid' && size < 16)) invalid();
+    let record: AiProduction | null = null;
     if (['moov', 'trak', 'udta'].includes(box.type)) {
-      if (await mp4(read, box.start, box.end, depth + 1)) return true;
+      record = await mp4(read, box.start, box.end, depth + 1);
     } else if (box.type === 'meta' && size >= 4) {
       // ISO meta is a FullBox, older QuickTime meta begins directly with hdlr.
       const prefix = await read(box.start, 4);
-      if (prefix.length === 4 && await metadata(read, box.start + (uint32(prefix) === 0 ? 4 : 0), box.end)) return true;
+      record = await metadata(read, box.start + (uint32(prefix) === 0 ? 4 : 0), box.end);
     } else if (box.type === 'uuid' && size > 16) {
       const id = await read(box.start, 16);
-      if (xmpId.every((byte, i) => byte === id[i]) && hasAiMetadata(await read(box.start + 16, size - 16))) return true;
+      if (xmpId.every((byte, i) => byte === id[i])) record = readAiMetadata(await read(box.start + 16, size - 16));
     } else if (isAiKey(box.type) || ['XMP_', 'xml ', '©cmt', '©des', 'desc'].includes(box.type)) {
-      if (hasAiMetadata(await read(box.start, size), isAiKey(box.type))) return true;
+      record = readAiMetadata(await read(box.start, size), isAiKey(box.type));
     }
+    if (record) return record;
   }
   if (!depth && !recognized) invalid();
-  return false;
+  return null;
 }
 
 // EBML element IDs retain their width bit. Sizes strip it and may use
 // all ones for an unknown-length Segment in streaming WebM.
-async function webm(read: Read, offset: number, limit: number, depth = 0): Promise<boolean> {
+async function webm(read: Read, offset: number, limit: number, depth = 0): Promise<AiProduction | null> {
   if (depth > 8) throw new RangeError('Video nesting limit');
   let named = false;
   let segment = false;
@@ -122,7 +133,8 @@ async function webm(read: Read, offset: number, limit: number, depth = 0): Promi
     if (id === 0x18538067) segment = true;
     // Segment, Tags, Tag, SimpleTag. Skip Cluster and binary media.
     if ([0x18538067, 0x1254c367, 0x7373, 0x67c8].includes(id)) {
-      if (await webm(read, offset, offset + size, depth + 1)) return true;
+      const record = await webm(read, offset, offset + size, depth + 1);
+      if (record) return record;
     } else if (id === 0x45a3) {
       named = isAiKey(decoder.decode(await read(offset, size)));
     } else if (id === 0x4487 || id === 0x4485) {
@@ -131,11 +143,11 @@ async function webm(read: Read, offset: number, limit: number, depth = 0): Promi
     offset += size;
   }
   if (offset !== limit || (!depth && !segment)) invalid();
-  return values.some(value => hasAiMetadata(value, named));
+  return readValues(values, named);
 }
 
 /** The reader must return exactly the requested range, or reject. */
-export async function detectVideoAiFromReader(size: number, source: Read): Promise<boolean> {
+export async function readVideoAiFromReader(size: number, source: Read): Promise<AiProduction | null> {
   if (!Number.isSafeInteger(size) || size < 0) throw new RangeError('Invalid video size');
   if (size < 8) invalid();
   let budget = 1024 * 1024;
@@ -152,6 +164,10 @@ export async function detectVideoAiFromReader(size: number, source: Read): Promi
   };
   const first = await read(0, 4);
   return uint32(first) === 0x1a45dfa3 ? webm(read, 0, size) : mp4(read, 0, size);
+}
+
+export async function detectVideoAiFromReader(size: number, source: Read): Promise<boolean> {
+  return (await readVideoAiFromReader(size, source)) !== null;
 }
 
 export function detectVideoAi(file: Blob): Promise<boolean> {

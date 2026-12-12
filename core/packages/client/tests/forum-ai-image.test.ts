@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { zlibSync } from 'fflate';
 import { assistantMetadata, assistantXmp } from '@/lib/assistant-provenance';
-import { detectImageAi } from '@cuberoot/shared/forum-ai-image';
+import { detectImageAi, readImageAi } from '@cuberoot/shared/forum-ai-image';
 
 const text = (s: string) => new TextEncoder().encode(s);
 const join = (...fields: Uint8Array[]) => new Uint8Array(fields.flatMap(field => Array.from(field)));
@@ -71,4 +71,12 @@ describe('image AIGC metadata before re-encoding', () => {
     expect(() => detectImageAi(png('zTXt', join(text('AIGC\0\0'), xmp)))).toThrow(RangeError);
     expect(() => detectImageAi(png('zTXt', join(text('AIGC\0\0'), zlibSync(text(json + ' '.repeat(300000))))))).toThrow(RangeError);
   });
+});
+
+it('extracts the production record from compressed PNG and nested EXIF without returning distribution fields', () => {
+  const expected = { Label: '1', ContentProducer: JSON.parse(json).AIGC.ContentProducer, ProduceID: 'forum_1', ReservedCode1: '' };
+  expect(readImageAi(png('zTXt', join(text('Comment\0\0'), zlibSync(text(json)))))).toEqual(expected);
+  expect(readImageAi(jpeg(join(text('Exif\0\0'), tiff)))).toEqual(expected);
+  expect(readImageAi(webp('EXIF', tiff))).toEqual(expected);
+  expect(readImageAi(png('IDAT', xmp))).toBeNull();
 });

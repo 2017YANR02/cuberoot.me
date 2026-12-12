@@ -1,5 +1,5 @@
 import { Unzlib } from 'fflate';
-import { hasAiMetadata } from './forum-ai-metadata.ts';
+import { readAiMetadata, type AiProduction } from './forum-ai-metadata.ts';
 
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
 const starts = (bytes: Uint8Array, prefix: string) =>
@@ -11,7 +11,9 @@ function invalid(): never {
 }
 
 // Read the textual TIFF fields, never the thumbnail or the compressed picture.
-function exifAi(data: Uint8Array): boolean {
+// With a visitor, report each marked value (without its EXIF encoding prefix)
+// so the distributor can retire old records without rewriting TIFF offsets.
+export function exifAi(data: Uint8Array, visit?: (value: Uint8Array, decoded: string) => void): AiProduction | null {
   const bytes = starts(data, 'Exif\0\0') ? data.subarray(6) : data;
   const little = starts(bytes, 'II');
   if (bytes.length < 8 || (!little && !starts(bytes, 'MM'))) invalid();
@@ -20,7 +22,7 @@ function exifAi(data: Uint8Array): boolean {
   const u32 = (at: number) => reader.getUint32(at, little);
   if (u16(2) !== 42) invalid();
   let remaining = bytes.length;
-  function directory(offset: number, root: boolean): boolean {
+  function directory(offset: number, root: boolean): AiProduction | null {
     if (offset < 8 || offset + 2 > bytes.length) invalid();
     const count = u16(offset);
     if (count > 4096 || offset + 2 + count * 12 > bytes.length) invalid();
@@ -41,12 +43,16 @@ function exifAi(data: Uint8Array): boolean {
       if (tag === 0x9286 && (unicode || starts(text, 'ASCII\0\0\0') || starts(text, '\0'.repeat(8)))) {
         text = text.subarray(8);
       }
-      if (unicode || tag === 0x9c9c) {
-        const utf16le = tag === 0x9c9c || text[0] === 0xff || (text[0] !== 0xfe && little);
-        if (hasAiMetadata(new TextDecoder(utf16le ? 'utf-16le' : 'utf-16be').decode(text))) return true;
-      } else if (hasAiMetadata(text)) return true;
+      const utf16le = tag === 0x9c9c || text[0] === 0xff || (text[0] !== 0xfe && little);
+      const encoding = unicode || tag === 0x9c9c ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
+      const decoded = new TextDecoder(encoding).decode(text);
+      const record = readAiMetadata(decoded);
+      if (record) {
+        if (!visit) return record;
+        visit(text, decoded);
+      }
     }
-    return !!exifOffset && directory(exifOffset, false);
+    return exifOffset ? directory(exifOffset, false) : null;
   }
   return directory(u32(4), true);
 }
@@ -69,13 +75,13 @@ function pngInflate(input: Uint8Array): Uint8Array {
 }
 
 /** Check embedded metadata in the original file before the upload pipeline re-encodes it. */
-export function detectImageAi(bytes: Uint8Array): boolean {
+export function readImageAi(bytes: Uint8Array): AiProduction | null {
   const reader = view(bytes);
   let remaining = 1024 * 1024;
   let chunks = 8192;
   let compressed = 4;
   let incomplete = false;
-  function pngTextAi(type: string, data: Uint8Array): boolean {
+  function pngTextAi(type: string, data: Uint8Array): AiProduction | null {
     const keyEnd = data.indexOf(0);
     if (keyEnd < 1 || keyEnd > 79) invalid();
     const aiKey = String.fromCharCode(...data.subarray(0, keyEnd)).toUpperCase() === 'AIGC';
@@ -91,14 +97,14 @@ export function detectImageAi(bytes: Uint8Array): boolean {
     if (type === 'zTXt' || (type === 'iTXt' && data[keyEnd + 1] === 1)) {
       if (text.length > 16384 || compressed-- <= 0) {
         incomplete = true;
-        return false;
+        return null;
       }
       try { text = pngInflate(text); } catch {
         incomplete = true;
-        return false;
+        return null;
       }
     }
-    return hasAiMetadata(text, aiKey);
+    return readAiMetadata(text, aiKey);
   }
 
   if (starts(bytes, '\x89PNG\r\n\x1a\n') || (starts(bytes, 'RIFF') && starts(bytes.subarray(8), 'WEBP'))) {
@@ -115,37 +121,40 @@ export function detectImageAi(bytes: Uint8Array): boolean {
       if (p > end) invalid();
       if (png && type === 'IEND') {
         if (size || incomplete) invalid();
-        return false;
+        return null;
       }
       if (!(png ? ['iTXt', 'tEXt', 'zTXt', 'eXIf'] : ['XMP ', 'EXIF']).includes(type)) continue;
       if ((remaining -= size) < 0) break;
       const data = bytes.subarray(start, start + size);
-      if (type === 'EXIF' || type === 'eXIf') {
-        if (exifAi(data)) return true;
-      } else if (type === 'XMP ') {
-        if (hasAiMetadata(data)) return true;
-      } else if (pngTextAi(type, data)) return true;
+      const record = type === 'EXIF' || type === 'eXIf' ? exifAi(data)
+        : type === 'XMP ' ? readAiMetadata(data) : pngTextAi(type, data);
+      if (record) return record;
     }
     if (png || remaining < 0) invalid(); // No IEND, or metadata budget exhausted.
-    return false;
+    return null;
   } else if (starts(bytes, '\xff\xd8')) {
     for (let p = 2; p + 2 <= bytes.length && chunks-- > 0;) {
       if (bytes[p++] !== 0xff) invalid();
       while (bytes[p] === 0xff) p++;
       const marker = bytes[p++];
-      if (marker === 0xd9) return false;
+      if (marker === 0xd9) return null;
       if (!marker || p + 2 > bytes.length) invalid();
       const length = reader.getUint16(p);
       if (length < 2 || p + length > bytes.length) invalid();
-      if (marker === 0xda) return false; // Image data follows the SOS header.
+      if (marker === 0xda) return null; // Image data follows the SOS header.
       const data = bytes.subarray(p + 2, p + length);
       p += length;
       if (marker !== 0xe1 && marker !== 0xfe) continue;
       if ((remaining -= length) < 0) break;
-      if (marker === 0xfe && hasAiMetadata(data)) return true;
-      if (starts(data, xmpHeader) && hasAiMetadata(data.subarray(xmpHeader.length))) return true;
-      if (starts(data, 'Exif\0\0') && exifAi(data)) return true;
+      const record = (marker === 0xfe ? readAiMetadata(data) : null)
+        ?? (starts(data, xmpHeader) ? readAiMetadata(data.subarray(xmpHeader.length)) : null)
+        ?? (starts(data, 'Exif\0\0') ? exifAi(data) : null);
+      if (record) return record;
     }
   }
   return invalid();
+}
+
+export function detectImageAi(bytes: Uint8Array): boolean {
+  return readImageAi(bytes) !== null;
 }

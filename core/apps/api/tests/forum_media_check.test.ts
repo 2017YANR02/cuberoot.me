@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { checkVideoAi } from '../src/utils/forum_media_check.js';
@@ -79,4 +79,24 @@ it.each([true, false])('checks the temporary upload before saving the MP4 verdic
 
 it('reports a failed read separately from no marker', async () => {
   expect(await checkVideoAi(dir + '/missing.mp4', 100)).toBe('unreadable');
+});
+
+it('serves lengths and ranges of the current public video representation', async () => {
+  const original = Buffer.concat([box('ftyp', Buffer.from('isom')), box('moov', box('free', Buffer.alloc(2))), box('mdat', Buffer.from('video'))]);
+  await writeFile(dir + '/s.mp4', original);
+  const row = { id: 99, storage_key: 's.mp4', size_bytes: original.length, mime: 'video/mp4', ai_check: 'none', ai_generated: true };
+  query.mockResolvedValue([row]);
+  const url = '/forum/video/10000000-1111-4000-8000-111111111111?crMedia=1';
+  const full = Buffer.from(await (await forum.request(url)).arrayBuffer());
+  expect(full.toString()).toContain('"PropagateID":"video-99"');
+  const head = await forum.request(url, { method: 'HEAD' });
+  expect(head.headers.get('content-length')).toBe(String(full.length));
+  expect((await head.arrayBuffer()).byteLength).toBe(0);
+  const tail = await forum.request(url, { headers: { Range: 'bytes=-22' } });
+  expect(tail.status).toBe(206);
+  expect(Buffer.from(await tail.arrayBuffer())).toEqual(full.subarray(-22));
+  row.ai_generated = false;
+  const changed = await forum.request(url, { headers: { Range: 'bytes=-22', 'If-Range': '"stale"' } });
+  expect(changed.status).toBe(200);
+  expect(Buffer.from(await changed.arrayBuffer())).toEqual(original);
 });

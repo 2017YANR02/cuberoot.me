@@ -32,7 +32,9 @@ import {
   VideoUploadError,
   VIDEO_EXT,
 } from '../utils/video_upload.js';
-import { checkVideoAi } from '../utils/forum_media_check.js';
+import { propagationMetadata } from '../utils/forum_provenance.js';
+import { serveMarkedVideo } from '../utils/forum_video_propagation.js';
+import { checkVideoAi, videoProduction } from '../utils/forum_media_check.js';
 
 export const forumRoutes = new Hono();
 
@@ -354,8 +356,8 @@ async function serveForumVideo(c: Context, headOnly: boolean): Promise<Response>
   if (!token || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)) {
     return c.json({ error: 'Not found' }, 404);
   }
-  const rows = await query<ForumVideoRow>(
-    `SELECT v.id, v.public_token, v.storage_key, v.mime, v.size_bytes, v.duration_ms
+  const rows = await query<ForumVideoRow & { ai_generated: boolean; ai_check: string | null }>(
+    `SELECT v.id, p.ai_generated, v.ai_check, v.public_token, v.storage_key, v.mime, v.size_bytes, v.duration_ms
      FROM forum_videos v
      JOIN forum_posts p ON p.id = v.post_id
      JOIN forum_threads t ON t.id = p.thread_id
@@ -373,13 +375,28 @@ async function serveForumVideo(c: Context, headOnly: boolean): Promise<Response>
   if (!Number.isSafeInteger(size) || size <= 0 || stat.size !== size) {
     return c.json({ error: 'Video storage mismatch' }, 500);
   }
-  return storedVideoResponse({
-    filePath,
-    mime: row.mime,
-    size,
-    rangeHeader: c.req.header('range'),
-    headOnly,
-  });
+  // Without a strong validator, If-Range requires a fresh full response.
+  const input = { filePath, mime: row.mime, size,
+    rangeHeader: c.req.header('if-range') ? undefined : c.req.header('range'), headOnly };
+  // A later edit can add or retract a declaration without changing the video token.
+  try {
+    let source = null;
+    if (row.ai_check === 'marked' || row.ai_check == null || (row.ai_generated && row.ai_check === 'unreadable')) {
+      try {
+        source = await videoProduction(filePath, size);
+      } catch (error) {
+        // Older uploads have no stored verdict. Keep ordinary legacy playback available.
+        if (row.ai_check === 'marked' || row.ai_generated) throw error;
+      }
+    }
+    if (row.ai_check === 'marked' && !source) throw new Error('Missing source marker');
+    const metadata = propagationMetadata(source, row.ai_generated, `video-${row.id}`);
+    const response = metadata ? await serveMarkedVideo(input, metadata) : storedVideoResponse(input);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
+  } catch {
+    return c.json({ error: 'Cannot prepare video for distribution' }, 503, { 'Cache-Control': 'no-store' });
+  }
 }
 
 interface ForumAuthorProfile {

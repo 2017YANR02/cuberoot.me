@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { assistantMetadata, assistantXmp } from '@/lib/assistant-provenance';
-import { detectVideoAi, detectVideoAiFromReader } from '@cuberoot/shared/forum-ai-video';
+import { detectVideoAi, detectVideoAiFromReader, readVideoAiFromReader } from '@cuberoot/shared/forum-ai-video';
 
 const text = (value: string) => new TextEncoder().encode(value);
 const size = (n: number) => new Uint8Array([n >>> 24, n >>> 16, n >>> 8, n]);
@@ -14,6 +14,8 @@ const record = assistantMetadata('video1');
 const label = JSON.stringify(JSON.parse(record).AIGC);
 const data = (value: string) => box('data', size(1), size(0), value);
 const ftyp = box('ftyp', 'isom', size(0));
+const readProduction = (bytes: Uint8Array) =>
+  readVideoAiFromReader(bytes.length, async (offset, length) => bytes.subarray(offset, offset + length));
 
 it('seeks to trailing MP4 mdta values without reading an extended-size media payload', async () => {
   const keys = box('keys', size(0), size(1), box('mdta', 'AIGC'));
@@ -71,6 +73,9 @@ it('detects WebM SimpleTag values in an unknown-length segment and skips cluster
     await expect(detectVideoAi(new Blob([file]))).rejects.toThrow(RangeError);
   }
   expect(await detectVideoAi(new Blob([ebml, segment, cluster, tags]))).toBe(true);
+  expect(await readProduction(raw(ebml, segment, cluster, tags))).toEqual({
+    Label: '1', ContentProducer: JSON.parse(label).ContentProducer, ProduceID: 'video1', ReservedCode1: '',
+  });
 });
 
 it('enforces server reader limits before scheduling I/O and rejects truncated reads', async () => {
@@ -82,4 +87,13 @@ it('enforces server reader limits before scheduling I/O and rejects truncated re
   const source = vi.fn(async (offset: number, length: number) => huge.subarray(offset, offset + length));
   await expect(detectVideoAiFromReader(2 ** 21, source)).rejects.toThrow('Video metadata limit');
   expect(source.mock.calls).toEqual([[0, 4], [0, 8]]);
+});
+
+it('returns the original production fields from QuickTime keys and skips media data', async () => {
+  const original = { Label: '3', ContentProducer: 'original', ProduceID: '00042', ReservedCode1: '123' };
+  const keys = box('keys', size(0), size(1), box('mdta', 'AIGC'));
+  const list = box('ilst', box(size(1), data(JSON.stringify({ ...original, ReservedCode2: 'ignore' }))));
+  const payload = raw(ftyp, box('mdat', record));
+  expect(await readProduction(payload)).toBeNull();
+  expect(await readProduction(raw(payload, box('moov', box('meta', size(0), keys, list))))).toEqual(original);
 });

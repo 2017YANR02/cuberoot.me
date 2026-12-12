@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { THUMBNAIL_WIDTHS } from '../src/utils/image_thumbnail.js';
+import { forumDistributionUrl } from '@cuberoot/shared/forum';
+import { readImageAi } from '@cuberoot/shared/forum-ai-image';
 import { forumImageIds } from '@cuberoot/shared/forum-attachments';
 import { articleRoutes } from '../src/routes/article.js';
 import { forumRoutes } from '../src/routes/forum.js';
@@ -21,6 +24,11 @@ vi.mock('../src/utils/account.js', () => ({
 }));
 
 it('resolves only embedded site images including references and titles, never code or arbitrary hosts', () => {
+  const local = '//api.cuberoot.me/v1/article/img/42';
+  expect(forumDistributionUrl(local, 7)).toBe('https:' + local + '?crMedia=1&crPost=7');
+  expect(forumImageIds('![](' + local + ')', THUMBNAIL_WIDTHS)).toEqual(['42']);
+  const external = '//example.org/v1/article/img/42';
+  expect(forumDistributionUrl(external, 7)).toBe(external);
   expect(forumImageIds([
     '![inline](https://api.cuberoot.me/v1/article/img/3?q=1 "caption")',
     '![reference][src]', '', '[src]: /v1/article/img/7', '',
@@ -101,6 +109,32 @@ describe.skipIf(!url)('independent attachment flags in PostgreSQL', () => {
   it('uses public gallery visibility and resolves thumbnail references', async () => {
     const thread = await request('threads', { ...topic, content: '![sample][pic]\n\n[pic]: /v1/article/img/4/thumb/512?v=1' });
     expect(thread).toMatchObject({ aiGenerated: false, aiDetected: true });
+  });
+  it('scopes declaration-only metadata to a genuine public reference and withdraws it on edit', async () => {
+    const original = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#cdefef' } }).jpeg().toBuffer();
+    const upload = await articleRoutes.request('https://api.cuberoot.me/article/img', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mime: 'image/jpeg', dataB64: original.toString('base64') }),
+    });
+    const image = await upload.json();
+    const thread = await request('threads', { ...topic, aiGenerated: true, content: `Photo ![](${image.url})` });
+    const post = (await request('t/' + thread.id)).posts[0];
+    const path = '/article/img/' + image.id;
+    const read = async (query: string) => {
+      const response = await articleRoutes.request(path + query);
+      expect(response.status).toBe(200);
+      if (query) expect(response.headers.get('cache-control')).toBe('no-store');
+      return Buffer.from(await response.arrayBuffer());
+    };
+    const query = new URL(forumDistributionUrl(image.url, post.id)).search;
+    const marked = await read(query);
+    expect(readImageAi(marked)).toMatchObject({ Label: '2', ContentProducer: '', ProduceID: '' });
+    expect(marked.toString('latin1')).toContain('ShanghaiCubeRootTechnologyCo.,Ltd.');
+    expect(await read('')).toEqual(original);
+    expect(await read('?crPost=99999')).toEqual(original);
+    await request('posts/' + post.id, { content: 'removed' }, 'PATCH');
+    expect(await read(query)).toEqual(original);
+    expect(forumDistributionUrl('https://example.org/v1/article/img/1', post.id)).toBe('https://example.org/v1/article/img/1');
   });
   it('retains a bound video flag through body edits and declaration changes', async () => {
     const thread = await request('threads', { ...topic, content: '', videoId: 1 });

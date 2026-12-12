@@ -325,7 +325,7 @@ export async function deleteForumVideo(id: number): Promise<{ ok: boolean }> {
 }
 
 export function forumVideoUrl(token: string): string {
-  return `${API_BASE}/video/${encodeURIComponent(token)}`;
+  return `${API_BASE}/video/${encodeURIComponent(token)}?crMedia=1`;
 }
 
 export async function createPost(
