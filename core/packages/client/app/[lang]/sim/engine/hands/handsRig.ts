@@ -4220,6 +4220,9 @@ export default class HandsRig extends THREE.Group {
     if (planned && planned.grip !== grips[g.hand] || h.recoverT >= 1 || h.pinFinger || h.flickDecay || h.reachT
       || !this.released.some(rest => rest.hand === g.hand && rest.finger === g.finger && rest.movingToNewGrip && !rest.awaitingClearance)) return;
     this.seatFlick(g, axis, layers, dir, true);
+    // The written wrist landing has installed the actual seat. Transfer
+    // that digit while the wrist is moving, even without another lookahead.
+    this.readyDrivers(g, undefined, { axis, layers });
   }
 
   private upperThumbBrace = 0;
@@ -5662,6 +5665,8 @@ export default class HandsRig extends THREE.Group {
       if (this.upcomingUpperMiddle.motion.done) this.upcomingUpperMiddle = undefined;
       animating = true;
     }
+    // Keep the support still through the final recovery sample.
+    const completingMark = !!this.markedMotion;
     if (this.markedMotion) {
       this.markedMotion.advance(dt);
       if (this.markedMotion.done) {
@@ -6041,7 +6046,7 @@ export default class HandsRig extends THREE.Group {
       || atHalfTurn(h.gripAngle) || atHalfTurn(h.gripAngle + h.recoverWristAngle)));
     const middleSliceMotion = isMiddleSliceStroke(hands.L.flickStyle);
     const backRelay = [hands.L, hands.R].some(h => h.flickAxis === 'z' && h.flickStyle === 'lowerHook' && h.flickFinger2 === 'pinky');
-    const keepalive = allowIdleMotion && !this.released.length && !backRelay && !middleSliceMotion && !this.markedMotion && !fFingerMotion && !dFingerMotion && now - this.lastActivityAt < IDLE_KEEPALIVE_MS;
+    const keepalive = allowIdleMotion && !completingMark && !this.released.length && !backRelay && !middleSliceMotion && !this.markedMotion && !fFingerMotion && !dFingerMotion && now - this.lastActivityAt < IDLE_KEEPALIVE_MS;
     // On a whole half turn the hands finish on opposite sides. Return
     // one quarter at a time, alternating support before their paths cross.
     const seats = this.wholeRegrip ? this.wholeReturnSeats(hands.R) : 1;
@@ -6274,6 +6279,7 @@ export default class HandsRig extends THREE.Group {
     if (plan?.captureUpperIndex) {
       const side = plan.captureUpperIndex;
       const held = new ReleasedFinger(side, 'index', hands[side].model, false, 'formulaEnd');
+      held.outgoingStroke = plan.turn;
       held.waitingForFront = plan.turn.upperFrontRelay === 'unload';
       held.heldAcrossOppositeGrip = !!plan.turn.landingGrips?.length && plan.turn.landingGrips.every(mark => mark.side !== side);
       this.released.push(held);

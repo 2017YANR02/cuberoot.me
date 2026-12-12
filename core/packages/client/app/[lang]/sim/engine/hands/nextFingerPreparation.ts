@@ -178,7 +178,10 @@ export class ReleasedFinger {
   }
   private directToSeat = false;
   releaseForReuse(order?: number) {
-    if (!this.releasing) this.directToSeat = true;
+    // An upper hook approaches the corner on its rounded path from
+    // the first sample. Switching from a chord when it hits the bevel
+    // would introduce the whole lateral offset in a single frame.
+    if (!this.releasing) this.directToSeat = this.upperIndexPhase !== 'approaching';
     // A parked upper flick needs the same rounded return as a held front
     // flick. An index already approaching its next sticker stays on that path.
     if (this.holdFrontExit || this.holdHomeFrontExit
@@ -841,7 +844,8 @@ export class FingerPreparation {
     const native = inspect();
     // A released digit can be clear while its underlying grip is on a sticker.
     // Measure the skin at the displayed pose before deciding which brace is lost.
-    const held = nativeShare < 1 && (this.order === 3 || finger === 'ring' && axis === 'y') && this.unloadedPose;
+    const held = nativeShare < 1 && (this.order === 3 || finger === 'ring' && axis === 'y') && (this.unloadedPose
+      || this.seat.upperCorner && this.weight > 0 && this.previous);
     if (held) {
       const previous = this.previous ?? held;
       joints.forEach((joint, i) => joint.quaternion.copy(previous[i]));
