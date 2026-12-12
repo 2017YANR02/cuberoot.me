@@ -146,6 +146,8 @@ export const DEFAULT_GEOMETRY_OPTIONS: Readonly<GeometryOptions> = {
 };
 
 const SPATIAL_FACES: readonly SpatialFace[] = ["U", "R", "F", "D", "L", "B"];
+// Preserve the element types of readonly frame data when checking untrusted JSON.
+export const isReadonlyArray: (value: unknown) => value is readonly unknown[] = Array.isArray;
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 const point = (p: unknown): p is PointXY => Array.isArray(p) && p.length === 2 && p.every(finite);
 const nonempty = (s: unknown): s is string => typeof s === "string" && s.trim().length > 0;
@@ -290,7 +292,7 @@ export function projectVisibleFrame(frame: VisibleFrameInput, overrides: Partial
   if (options.minSupportPoints > options.maxSupportPoints || !finite(options.minQuadAreaPx) || options.minQuadAreaPx <= 0 || !finite(options.maxCellCenterDistance) || options.maxCellCenterDistance <= 0 || options.maxCellCenterDistance > 1) throw new Error("Invalid geometry thresholds.");
   for (const value of [options.minDetectionScore, options.minSupportCellFraction]) if (!finite(value) || value <= 0 || value > 1) throw new Error("Geometry fractions must be in (0,1].");
   if (!validFrameMetadata(frame) || !nonempty(frame.videoId)) throw new Error("Frame provenance, dimensions, timestamps or source crop is invalid.");
-  if (!Array.isArray(frame.instances) || !Array.isArray(frame.geometry) || frame.instances.length > options.maxInstances || frame.geometry.length > options.maxFaces) throw new Error("Frame exceeds geometry/instance budget.");
+  if (!isReadonlyArray(frame.instances) || !isReadonlyArray(frame.geometry) || frame.instances.length > options.maxInstances || frame.geometry.length > options.maxFaces) throw new Error("Frame exceeds geometry/instance budget.");
   const result: GeometryFrame = { frameId: frame.frameId, frameIndex: frame.frameIndex, sourceId: frame.videoId,
     sourceHash: frame.sourceHash, imageHash: frame.imageHash, width: frame.width, height: frame.height,
     sourceCrop: frame.sourceCrop, sourcePts: frame.sourcePts, ptsSeconds: frame.ptsSeconds,

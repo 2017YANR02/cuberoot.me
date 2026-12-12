@@ -4,7 +4,7 @@
  * consumed. Stable reads do not prove that no hidden move occurred in between.
  */
 import type { ColorName } from "./reconstruct.ts";
-import { assertGeometryFrame, type GeometryFrame, type GeometryMode, type ObservedFace, type PointXY } from "./visible-geometry.ts";
+import { assertGeometryFrame, isReadonlyArray, type GeometryFrame, type GeometryMode, type ObservedFace, type PointXY } from "./visible-geometry.ts";
 
 export interface ObservationInterval {
   startFrameId: string;
@@ -118,7 +118,7 @@ function compareFaces(a: readonly ObservedFace[], b: readonly ObservedFace[]): {
 
 /** Independent pure transform; output intervals always retain PTS and real time. */
 export function buildObservationTimeline(input: readonly GeometryFrame[], overrides: Partial<TimelineOptions> = {}): ObservationTimeline {
-  if (!Array.isArray(input) || !overrides || typeof overrides !== "object" || Array.isArray(overrides)) throw new Error("Timeline input and options must be an array and an object.");
+  if (!isReadonlyArray(input) || !overrides || typeof overrides !== "object" || Array.isArray(overrides)) throw new Error("Timeline input and options must be an array and an object.");
   const options = { ...DEFAULT_TIMELINE_OPTIONS, ...overrides };
   if (!["automatic", "diagnostic-manual"].includes(options.mode)) throw new Error("Unknown timeline mode.");
   for (const key of ["maxFrames", "minStableFrames", "minReadableCells", "minCommonCells", "minChangedCells"] as const) {
