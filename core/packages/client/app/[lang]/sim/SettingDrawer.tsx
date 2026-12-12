@@ -425,10 +425,12 @@ export function cuberLightingActive(puzzle: string | number, coreStyle: SimSetti
   return typeof puzzle === 'number' && puzzle < __PERF_FLAGS.superOrderThreshold && coreStyle === 'normal';
 }
 
-export function applySettings(world: World, s: SimSettings, prev?: SimSettings): void {
-  const supports = resolveCaps(world.puzzleKind, 'engine').supports;
+type RenderSettings = SimSettings & { speedCube?: boolean; exploded?: boolean };
+
+export function applySettings(world: World, s: RenderSettings, prev?: RenderSettings): void {
+  const supports = resolveCaps(world.puzzleKind, s.speedCube ? 'speed' : 'engine', s.exploded).supports;
   const roomsActive = supports.roomCube && roomCubeActive(world.puzzleKind, s.roomTheme);
-  const cuberLighting = cuberLightingActive(world.puzzleKind, s.coreStyle) && !roomsActive;
+  const cuberLighting = cuberLightingActive(world.puzzleKind, s.coreStyle) && !roomsActive && !s.speedCube;
   // Room themes temporarily own lighting; their cleanup restores these lights.
   if (!roomsActive) {
     world.ambient.intensity = cuberLighting ? CUBER_APPEARANCE.ambient : Math.PI * 0.75;
@@ -464,10 +466,13 @@ export function applySettings(world: World, s: SimSettings, prev?: SimSettings):
   world.perspective = mapPerspective(s.perspective);
   // 视角:只在用户实际改 slider 时同步,否则保留 drag-orbit 累积出来的姿态。
   // 首次 apply (prev undefined) 也同步,作为初始姿态。
-  if (!prev || prev.viewAngle !== s.viewAngle) {
+  // Free orbit while inspecting a mechanism must never become a recorded x/y
+  // turn on the first drag after assembly. Keep axes still in slider range.
+  const resumeAutoTurn = prev?.exploded && !s.exploded && s.dragEmpty === 'orbit';
+  if (!prev || prev.viewAngle !== s.viewAngle || (resumeAutoTurn && Math.abs(world.scene.rotation.y) > Math.PI / 2)) {
     world.scene.rotation.y = mapYaw(s.viewAngle);
   }
-  if (!prev || prev.viewGradient !== s.viewGradient) {
+  if (!prev || prev.viewGradient !== s.viewGradient || (resumeAutoTurn && Math.abs(world.scene.rotation.x) > Math.PI / 2)) {
     world.scene.rotation.x = mapPitch(s.viewGradient);
   }
   world.scene.updateMatrix();
@@ -491,7 +496,7 @@ export function applySettings(world: World, s: SimSettings, prev?: SimSettings):
       && !roomsActive
       && s.pictureCube === true
       && countPictureFaces(s.pictureFaces) > 0;
-    cube.arrow = !cube.isSphere && s.arrow && !pictureActive && !roomsActive;
+    cube.arrow = !cube.isSphere && !s.speedCube && s.arrow && !pictureActive && !roomsActive;
     // 「动画」关 → 撤销/重做也瞬切(手动转/拖/单击各自路径已 fast)。
     cube.twister.instantTurns = !s.animatePlayback;
     cube.instancedRenderer.thickness = supports.thickness && s.thickness;
@@ -706,6 +711,8 @@ export function Slider({ label, value, onChange, disabled, title, unit }: { labe
       </div>
       <input
         type="range"
+        aria-label={label}
+        aria-valuetext={unit ? unit.to(value).toFixed(unit.decimals) + (unit.suffix ?? '') : undefined}
         min={0}
         max={100}
         value={value}

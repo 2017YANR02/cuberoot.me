@@ -21,7 +21,7 @@ import {
   useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject,
 } from 'react';
 import dynamic from 'next/dynamic';
-import { useQueryStates, parseAsString, parseAsStringEnum, type inferParserType } from 'nuqs';
+import { useQueryStates, parseAsInteger, parseAsString, parseAsStringEnum, type inferParserType } from 'nuqs';
 import CollapsibleSection from './CollapsibleSection';
 import PageHeading from '@/components/PageHeading';
 import NxNOrderInput from '@/components/NxNOrderInput';
@@ -44,6 +44,7 @@ import HandsRig from './engine/hands/handsRig';
 import { loadSmplxFullBody } from './engine/hands/handModelMano';
 import { bspSceneAudit, exportSimSvgBsp } from './sim_svg_export_bsp';
 import { exportSimSvg, simSceneSignature, type SimSvgView } from './sim_svg_export';
+import { setSpeedCube } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { RoomCube } from './room-cube';
 import { lightRoomCube } from './room-lighting';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
@@ -127,7 +128,7 @@ import { resolveStageMaskFn, visualcubeMaskForStickering } from './engine/nxn/vc
 import { isPresetMask, presetMaskFn } from './engine/nxn/maskConfig';
 import { useSimMasks } from './useSimMasks';
 import { resolveEngineArrows } from './engine/nxn/vcArrowBridge';
-import { resolveCaps } from './simCaps';
+import { resolveCaps, SIM_RENDERERS, type SimRenderer, type SpeedCubeView } from './simCaps';
 import SimCubeNet from './_SimCubeNet';
 import SimClockBoard from '@/components/sim-embed/SimClockBoard';
 import { useMembership } from '@/hooks/useMembership';
@@ -291,7 +292,10 @@ const SIM_QUERY_PARSERS = {
   // = the cubing.js TwistyPlayer. Default 'group' → omitted; 'cubing' is written
   // explicitly. 'engine' is the retired engine-without-panel mode — still parsed so old
   // links degrade to the engine view (treated as 'group' everywhere), no longer in the UI.
-  renderer: parseAsStringEnum(['cubing', 'engine', 'group'] as const).withDefault('group'),
+  // 'speed' is a different physical model on the same 3×3 engine.
+  renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
+  finish: parseAsStringEnum(['uv', 'matte'] as const),
+  spread: parseAsInteger,
   // 按阶段展示色块(twizzle edit 的 Stickering,issue #27)。默认 'full' 省略;
   // 值 = cubing.js 阶段名(OLL/Cross/CMLL…),NxN 走引擎遮罩,megaminx/fto 走
   // cubing.js 原生。不支持的拼图忽略(下拉也隐藏)。
@@ -421,6 +425,16 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     if (!Number.isFinite(n) || n < NXN_ORDER_MIN || n > NXN_ORDER_MAX) return NXN_ORDER_DEFAULT;
     return n;
   }, [query.puzzle]);
+
+  // Keep 3×3 preferences in the URL when visiting another order. Only a regular
+  // 3×3 can use this shell; other puzzles keep their normal renderer and controls.
+  const selectedRenderer = query.renderer === 'speed' && puzzleParam !== 3 ? 'group' : query.renderer;
+  const speedActive = selectedRenderer === 'speed';
+  const speedCube = useMemo<SpeedCubeView | null>(() => speedActive ? {
+    finish: query.finish ?? 'uv',
+    spread: Math.max(0, Math.min(100, query.spread ?? 0)),
+  } : null, [speedActive, query.finish, query.spread]);
+  const exploded = !!speedCube?.spread;
 
   // Force the puzzle id into the URL on mount (clearOnDefault:false keeps it there):
   // a bare /sim becomes /sim?puzzle=3 so the project is always explicit and never
@@ -646,8 +660,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     if (!query.anchor) return saved;
     return { ...saved, playbackMode: query.anchor === 'end' ? 'algorithm' : 'moves' };
   });
-  const roomsActive = !twisty && roomCubeActive(puzzleParam, settings.roomTheme);
-  const netMode = !showLesson && !roomsActive && settings.viewMode === 'net' && typeof puzzleParam === 'number';
+  const roomsActive = !twisty && !speedActive && roomCubeActive(puzzleParam, settings.roomTheme);
+  const netMode = !showLesson && !roomsActive && !speedActive && settings.viewMode === 'net' && typeof puzzleParam === 'number';
   const clockMode = puzzleParam === 'clock';
   const flatMode = netMode || clockMode;
   const showBackViewFrame = animationMode && !twisty && !flatMode;
@@ -655,10 +669,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     backFrameRef, backViewButtonRef, settings.backView, showBackViewFrame && active && worldTick > 0 && !settings.hint,
     playbackSettingsButtonRef,
   );
-  const pictureCubeActive = !roomsActive && typeof puzzleParam === 'number'
+  const pictureCubeActive = !roomsActive && !speedActive && typeof puzzleParam === 'number'
     && settings.pictureCube
     && countPictureFaces(settings.pictureFaces) > 0;
-  const pictureImageStudioEngineOnly = imageStudioEngineOnly || pictureCubeActive || roomsActive;
+  const pictureImageStudioEngineOnly = imageStudioEngineOnly || pictureCubeActive || roomsActive || speedActive;
   useEffect(() => {
     if (!query.anchor) return;
     const playbackMode = query.anchor === 'end' ? 'algorithm' : 'moves';
@@ -793,11 +807,22 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // 由 TRANS_CORE 顶掉,3D 与伴图同吃这一份 —— 否则会出现「大魔方实心、小图半透明」。
   // 持久化的 settings 一个字节不动(saveSettings 存的仍是 settings),切回别的视图立刻恢复;
   // 外观区那两行同步锁死(PlayerControls 的 transCore),不给出「滑块 100% 而图是 50%」的假读数。
-  const transCore = typeof puzzleParam === 'number' && imgSpec.cubeView === 'trans';
-  const renderSettings = useMemo(
-    () => withTransCore(withCustomLogoAccess({ ...settings, backView: animationMode && settings.backView }, isMember), transCore),
-    [settings, isMember, transCore, animationMode],
-  );
+  const transCore = !speedActive && typeof puzzleParam === 'number' && imgSpec.cubeView === 'trans';
+  const renderSettings = useMemo(() => {
+    // Suppress incompatible layers only in the live view. User preferences,
+    // including uploaded pictures, stay intact for the classic renderer.
+    const current = withCustomLogoAccess({ ...settings, backView: animationMode && settings.backView }, isMember);
+    return {
+      ...withTransCore(current, transCore),
+      // Dragging the slider should only update the physical model. The shared
+      // settings and gesture bindings change only when crossing zero.
+      speedCube: speedActive, exploded,
+      ...(speedActive && {
+        coreStyle: 'normal' as const, roomTheme: 'off' as const, pictureCube: false, pictureBaseColors: false,
+      }),
+      ...(exploded && { dragEmpty: 'view' as const, pointerTurns: false, faceLabels: false }),
+    };
+  }, [settings, isMember, transCore, animationMode, speedActive, exploded]);
   const renderSettingsRef = useRef(renderSettings);
   useEffect(() => { renderSettingsRef.current = renderSettings; }, [renderSettings]);
 
@@ -978,7 +1003,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     /** 所有 orbit 手势的唯一出口 —— 新增手势别再直接调 orbitScene,读数会漏同步。 */
     const orbitView = (dx: number, dy: number, fromTrackpad = false) => {
       const k = mapOrbitK(settingsRef.current.sensitivity);
-      if (settingsRef.current.dragEmpty === 'view' || settingsRef.current.pointerTurns === false) {
+      if (renderSettingsRef.current.dragEmpty === 'view' || renderSettingsRef.current.pointerTurns === false) {
         orbitSceneFree(world, dx, dy, k);
       } else {
         // In auto-rotate mode, leave no excess yaw for the next pointer drag to commit.
@@ -1012,7 +1037,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       const cube = asNxN(world);
       // 手拧锁 → 按 'view' 处理:纯改 scene.rotation(无界,可以上下颠倒着看),
       // 不把跨 ±90° 的视角折成 y/x 记步。
-      if (settingsRef.current.dragEmpty === 'view' || settingsRef.current.pointerTurns === false) {
+      if (renderSettingsRef.current.dragEmpty === 'view' || renderSettingsRef.current.pointerTurns === false) {
         orbitSceneFree(world, dx, dy, k);
       } else if (cube) {
         orbitSceneAutoRotate(world, dx, dy, k, wholeCubeTurns(cube));
@@ -1535,12 +1560,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       // 方位字母完全由设置面板「字母」开关控制:开=该拼图的方位标签常驻,关=完全不显示
       // (拖视角 / 拖层时也不再浮现 —— 这个开关是字母的唯一开关,用户明确要求)。
       // SMPL-X 全身查看时字母无意义(拼图已藏),一并压掉。
-      const pictureLabelsHidden = roomCubeActive(world.puzzleKind, settingsRef.current.roomTheme)
-        || (typeof world.puzzleKind === 'number'
-          && settingsRef.current.pictureCube
-          && countPictureFaces(settingsRef.current.pictureFaces) > 0);
+      const { roomTheme, pictureCube, pictureFaces, faceLabels } = renderSettingsRef.current;
+      const pictureLabelsHidden = roomCubeActive(world.puzzleKind, roomTheme)
+        || (typeof world.puzzleKind === 'number' && pictureCube && countPictureFaces(pictureFaces) > 0);
       const showLabels = resolveCaps(world.puzzleKind, 'engine').supports.faceLabels
-        && settingsRef.current.faceLabels === true
+        && faceLabels === true
         && !world.smplxBodyOn
         && !pictureLabelsHidden;
       if (showLabels) activeHints.show(); else activeHints.hide();
@@ -1601,12 +1625,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     void setQuery({ puzzle: String(kind) });
   }, [setQuery]);
 
-  // Switch an ENGINE_TWISTY puzzle (skewb) between the cubing.js TwistyPlayer and the
-  // in-house engine. Flips `renderer` in the URL; the [twisty] world-init effect then
-  // builds/tears down the World, and the sync effect routes the puzzle into it.
-  const handleRendererChange = useCallback((r: 'cubing' | 'engine' | 'group') => {
-    // 'group' is the default → omit it from the URL; write 'cubing' explicitly.
-    setQuery({ renderer: r === 'group' ? null : r });
+  // The speedcube reuses the active World and playback. Only a change of the
+  // twisty path above needs to create or release the WebGL scene.
+  const handleRendererChange = useCallback((r: SimRenderer) => {
+    void setQuery({ renderer: r === 'group' ? null : r });
   }, [setQuery]);
 
   // Controls read the URL puzzle directly. Always sync engine puzzles, even when
@@ -1659,7 +1681,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   useEffect(() => {
     const world = worldRef.current;
     if (!world) return;
-    const active = !twisty && typeof puzzleParam === 'number'
+    const active = !twisty && !exploded && typeof puzzleParam === 'number'
       && query.stickering === CUSTOM_STICKERING;
     if (!active) {
       customPickRef.current = null;
@@ -1680,14 +1702,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       customPickRef.current = null;
       world.controller.paintMode = false;
     };
-  }, [twisty, worldTick, puzzleParam, query.stickering, query.stickeringMask,
+  }, [twisty, worldTick, puzzleParam, exploded, query.stickering, query.stickeringMask,
     query.stickeringPick, customGrain, recordCustomMask]);
 
   useEffect(() => {
     const world = worldRef.current;
     const canvas = rendererRef.current?.domElement;
     const cube = world && asNxN(world);
-    if (!world || !canvas || !cube || twisty || typeof puzzleParam !== 'number'
+    if (!world || !canvas || !cube || twisty || exploded || typeof puzzleParam !== 'number'
       || query.stickering !== CUSTOM_STICKERING) return;
     let lastTarget = '';
     const clear = () => {
@@ -1728,7 +1750,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       canvas.removeEventListener('wheel', clear);
       window.removeEventListener('keydown', clear);
     };
-  }, [twisty, worldTick, puzzleParam, query.stickering, customGrain]);
+  }, [twisty, worldTick, puzzleParam, exploded, query.stickering, customGrain]);
 
   const prevSettingsRef = useRef<SimSettings | null>(null);
   const seededViewRef = useRef<World | null>(null);
@@ -1757,6 +1779,21 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     if (prevSettingsRef.current?.holdPartialTurn && !settings.holdPartialTurn) clearPartialFreeze();
     prevSettingsRef.current = renderSettings;
   }, [settings, renderSettings, clearPartialFreeze, scope, seed, worldTick]);
+
+  // Keep the mesh mounted while tuning the finish and spread. On a renderer
+  // switch, restore the stock mesh before a room theme takes over its visibility.
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!speedActive || world?.puzzleKind !== 3) return;
+    const cube = world.cube as Cube;
+    return () => { setSpeedCube(cube, null); };
+  }, [speedActive, worldTick]);
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!speedCube || world?.puzzleKind !== 3) return;
+    setSpeedCube(world.cube as Cube, { finish: speedCube.finish, spread: speedCube.spread / 100 });
+    world.dirty = true;
+  }, [speedCube, worldTick]);
 
   // Re-layout the back-view window and force a
   // repaint when the toggle flips, the puzzle engine changes, or the world is
@@ -1833,7 +1870,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         // scene.rotation (it derives whole-cube turns from raw pixel deltas), so
         // it needs no reconciliation; 'view' mode never commits moves at all.
         const cube = asNxN(w);
-        if (cube && settingsRef.current.dragEmpty === 'orbit') {
+        if (cube && renderSettingsRef.current.dragEmpty === 'orbit') {
           foldViewIntoTurns(w, {
             y: {
               quantum: Math.PI / 2,
@@ -1922,7 +1959,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     // and the immediate drafts so a copy after a turn / notation switch is complete.
     for (const [key, value] of Object.entries({ ...query, setup, alg, algHtml, algRef })) {
       if (value == null || value === '') url.searchParams.delete(key);
-      else url.searchParams.set(key, value);
+      else url.searchParams.set(key, String(value));
     }
     await writeClipboardText(url.toString());
   }, [query]);
@@ -2250,11 +2287,15 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (++frame > 3 && frame % 8 !== 0) return;
       const world = worldRef.current;
       if (world) {
-        if (roomsActive) {
-          // Dense miniature art uses the actual WebGL image, never an unrelated flat net
+        if (roomsActive || speedCube) {
+          // Detailed models use the actual WebGL image, never an unrelated flat net
           // or hundreds of thousands of SVG triangles. No extra render loop is needed.
-          world.scene.updateMatrixWorld(true);
-          const sig = `rooms|${settings.roomTheme}|${simSceneSignature(world)}`;
+          // The speedcube updates its instance buffers during matrix traversal.
+          // Sample the last rendered frame so the probe itself cannot keep the
+          // scene signature changing while the cube is at rest.
+          if (!speedCube) world.scene.updateMatrixWorld(true);
+          const surface = speedCube ? `speed|${speedCube.finish}|${speedCube.spread}` : `rooms|${settings.roomTheme}`;
+          const sig = `${surface}|${simSceneSignature(world)}`;
           if (sig !== lastSig) { lastSig = sig; stable = 0; return; }
           if (stable < 1) { stable++; return; }
           if (sig === exportedSig) return;
@@ -2494,7 +2535,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     };
     raf = requestAnimationFrame(tick);
     return () => { disposed = true; cancelAnimationFrame(raf); stopNativeCompanion?.(); };
-  }, [imageOpen, srCompanionForced, pictureCubeActive, roomsActive, settings.roomTheme, pictureImageStudioEngineOnly, query.renderer,
+  }, [imageOpen, srCompanionForced, pictureCubeActive, roomsActive, speedCube, settings.roomTheme, pictureImageStudioEngineOnly, query.renderer,
       staticFallbackExact,
       imgSpec.stickerMask, imgSpec.maskColor, imgPuzzle.puzzleType,
       // 伴图外观跟 3D 走同一份设置(见上面 exportSimSvgSchematic 的注释);trans 预设
@@ -2809,7 +2850,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             kilominxNotation={query.kiloNotation}
             onKilominxNotationChange={setKilominxNotation}
             onCopyLink={copySimLink}
-            renderer={query.renderer}
+            renderer={selectedRenderer}
+            speedCube={speedCube && { ...speedCube, onChange: patch => { void setQuery(patch); } }}
             onRendererChange={handleRendererChange}
             showLesson={showLesson}
             onLessonActive={setShowLesson}
@@ -2877,7 +2919,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
                 // still settling. A completed failed export may use its exact fallback.
                 staticFallbackExact={staticFallbackExact && (twisty || srCompanionForced || engineSvgSettled)}
                 engineOnly={pictureImageStudioEngineOnly}
-                compare={imgEngineMode === 'both' && !pictureCubeActive && !roomsActive}
+                compare={imgEngineMode === 'both' && !pictureCubeActive && !roomsActive && !speedActive}
               />
             </section>
           </>}

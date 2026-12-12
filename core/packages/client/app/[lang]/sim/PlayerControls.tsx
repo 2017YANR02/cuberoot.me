@@ -118,7 +118,7 @@ import ResetDefaultsButton from '@/components/ResetDefaultsButton';
 
 import { isPgPuzzleId } from './pgCatalog';
 import { isTwistyPuzzle } from './twistyPuzzles';
-import { resolveCaps } from './simCaps';
+import { resolveCaps, type SimRenderer, type SpeedCubeControls } from './simCaps';
 import StickeringSelect from './StickeringSelect';
 
 import type { PickGrain, CustomTreatment, CustomBrush } from '@/components/sim-embed/customStickering';
@@ -809,11 +809,10 @@ interface Props {
   onKilominxNotationChange?: (next: KilominxNotation, setup: string, alg: string) => void;
   /** Copy the latest drafts with the owner's current URL state, before nuqs flushes. */
   onCopyLink?: (setup: string, alg: string, algHtml?: string, algRef?: string) => Promise<void>;
-  /** Renderer for an ENGINE_TWISTY puzzle: 'cubing' = cubing.js TwistyPlayer (default),
-   *  'group' = the in-house Three.js engine + group-theory panel. 'engine' (engine without
-   *  panel) is retired — still typed so stale URLs parse, treated as 'group'. */
-  renderer?: 'cubing' | 'engine' | 'group';
-  onRendererChange?: (r: 'cubing' | 'engine' | 'group') => void;
+  /** Scoped renderer and the URL-backed controls for the realistic 3×3. */
+  renderer?: SimRenderer;
+  onRendererChange?: (r: SimRenderer) => void;
+  speedCube?: SpeedCubeControls | null;
   /** DOM node below the cube canvas to portal the playback control row into
    *  (twizzle-style bar under the puzzle). Falls back to inline when absent. */
   showLesson?: boolean;
@@ -880,7 +879,7 @@ export default function PlayerControls({
   skewbNotation, onSkewbNotationChange,
   kilominxNotation = 'cstimer', onKilominxNotationChange,
   onCopyLink,
-  renderer = 'cubing', onRendererChange,
+  renderer = 'cubing', onRendererChange, speedCube,
   appearanceOpen, onAppearanceToggle,
   showLesson, onLessonActive, lessonSlot, mountLesson, playbackSlot, onResetView, canvasTools, captureStickeringSlot, bgSlot, fullscreenButton, playbackSettingsButtonRef, backViewButton,
   stickering = 'full', onStickeringChange,
@@ -891,6 +890,8 @@ export default function PlayerControls({
   customRest = 'ignored', onCustomRestChange,
   onCustomUndo, onCustomRedo, canCustomUndo, canCustomRedo,
 }: Props) {
+  const caps = resolveCaps(puzzleKind, renderer, !!speedCube?.spread);
+  const handsOn = caps.supports.hands && settings.hands;
   const isSq1 = puzzleKind === 'sq1';
   const squareFamilyKind: SquareFamilyKind | null = puzzleKind === 'sq2' || puzzleKind === 'sq4'
     ? puzzleKind
@@ -1029,8 +1030,8 @@ export default function PlayerControls({
   const [step, setStep] = useState(initialPlayback?.step ?? 0);
   const [playing, setPlaying] = useState(false);
   const [pendingHandStep, setPendingHandStep] = useState<'forward' | 'back' | null>(null);
-  useEffect(() => { setHandPlaybackError(null); }, [puzzleKind, htmlDraft, algDraft, step, settings.hands]);
-  useEffect(() => { setPendingHandStep(null); }, [puzzleKind, htmlDraft, algDraft, setupDraft, step, settings.hands, active]);
+  useEffect(() => { setHandPlaybackError(null); }, [puzzleKind, htmlDraft, algDraft, step, handsOn]);
+  useEffect(() => { setPendingHandStep(null); }, [puzzleKind, htmlDraft, algDraft, setupDraft, step, handsOn, active]);
   useEffect(() => {
     if (active) return;
     setPlaying(false);
@@ -1314,7 +1315,7 @@ export default function PlayerControls({
   const profile = selectedVariant && simHandProfile(selectedVariant);
   const leftHandedA = is3x3 && (!library.ready || profile === 'left-oh') && isLeftHandedAPerm(nxnItems);
   useEffect(() => {
-    if (!leftHandedA || !settings.hands || !engineReady || !world) return;
+    if (!leftHandedA || !handsOn || !engineReady || !world) return;
     // The parent may attach the rig after the controls mount.
     const enable = () => {
       if (world.cube === activeCube) world.hands?.setLeftHandedAPerm(true);
@@ -1325,16 +1326,16 @@ export default function PlayerControls({
       cancelAnimationFrame(frame);
       world.hands?.setLeftHandedAPerm(false);
     };
-  }, [leftHandedA, settings.hands, engineReady, world, activeCube]);
+  }, [leftHandedA, handsOn, engineReady, world, activeCube]);
   useEffect(() => {
-    if (!settings.hands || !world || !engineReady
+    if (!handsOn || !world || !engineReady
       || !nxnItems.some((item, i) => item.kind === 'move' && nxnItems[i + 1]?.kind === 'move')) return;
     // The parent attaches the rig after the controls' effects.
     const frame = requestAnimationFrame(() => {
       if (world.cube === activeCube) world.hands?.warmFollowingPreview();
     });
     return () => cancelAnimationFrame(frame);
-  }, [settings.hands, nxnItems, engineReady, world, activeCube]);
+  }, [handsOn, nxnItems, engineReady, world, activeCube]);
 
   const pinchHand = useMemo(() => {
     const length = cornerPinchMoves.R.length;
@@ -1349,18 +1350,18 @@ export default function PlayerControls({
   // The parent attaches the hand rig after the controls' effects. Seat a hand
   // enabled while paused at the existing timeline position.
   useEffect(() => {
-    if (!pinchHand || !settings.hands || !world || !engineReady) return;
+    if (!pinchHand || !handsOn || !world || !engineReady) return;
     const frame = requestAnimationFrame(() => {
       if (world.cube !== activeCube || replayPendingRef.current) return;
       const cube = world.cube as import('./engine/nxn/cube').default;
       if (!cube.busy) world.hands?.bindCornerPinch(cube, stepRef.current, pinchHand);
     });
     return () => cancelAnimationFrame(frame);
-  }, [pinchHand, settings.hands, world, engineReady, activeCube]);
+  }, [pinchHand, handsOn, world, engineReady, activeCube]);
   const stoppedItem = handPlaybackError ? nxnItems[step] : undefined;
   const stoppedPush = stoppedItem?.kind === 'move' && stoppedItem.push ? pushRule(stoppedItem.action.value + 'p') : undefined;
-  const hasWidePair = useCallback((start: number) => puzzleKind === 3 && settings.hands
-    && isRightWidePair(nxnItems, start), [nxnItems, puzzleKind, settings.hands]);
+  const hasWidePair = useCallback((start: number) => puzzleKind === 3 && handsOn
+    && isRightWidePair(nxnItems, start), [nxnItems, puzzleKind, handsOn]);
 
   const followingItem = useCallback((index: number) => {
     const item = nxnItems[index];
@@ -2791,7 +2792,7 @@ export default function PlayerControls({
 
   // 按阶段展示色块(twizzle edit 同款,issue #27)— 播放条最左。支持面走 simCaps
   // (NxN 引擎 ≥2 阶 / cubing.js megaminx·fto),不支持的拼图整个隐藏。
-  const stickeringSelect = resolveCaps(puzzleKind, renderer).supports.stickering && onStickeringChange
+  const stickeringSelect = caps.supports.stickering && onStickeringChange
     ? (
       <StickeringSelect
         puzzleKind={puzzleKind} value={stickering} onChange={onStickeringChange}
@@ -2806,8 +2807,7 @@ export default function PlayerControls({
     )
     : null;
 
-  const caps = resolveCaps(puzzleKind, renderer);
-  const handLoad = useHandsLoadState(world, caps.supports.hands && settings.hands === true);
+  const handLoad = useHandsLoadState(world, handsOn);
   const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
   const nailsVisible = !skeletonVisible && settings.showNails !== false;
   const hasTransformPanel = typeof puzzleKind === 'number' || puzzleKind === 'mirror' || puzzleKind === 'mirror2' || puzzleKind === 'sphere';
@@ -2822,6 +2822,7 @@ export default function PlayerControls({
     <ResetDefaultsButton
       onReset={() => {
         onSettingsChange(DEFAULT_SETTINGS);
+        speedCube?.onChange({ finish: 'uv', spread: 0 });
         getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
         if (world) resetWorldView(world, DEFAULT_SETTINGS);
       }}
@@ -2880,7 +2881,7 @@ export default function PlayerControls({
     const speedControl = <div className="sim-playback-speed">
       <Slider label="TPS" value={settings.speed} onChange={speed => onSettingsChange({ ...settings, speed })} unit={UNIT_TPS} title={t('每秒转动步数', 'Turns per second')} />
     </div>;
-    const waitForHandStep = (pocket || puzzleKind === 4 || pinchHand || leftHandedA) && settings.hands && settings.animatePlayback !== false;
+    const waitForHandStep = (pocket || puzzleKind === 4 || pinchHand || leftHandedA) && handsOn && settings.animatePlayback !== false;
     const playbackBar = (
       <div className="sim-stage-controls">
         <PlaybackBar layout={compactPlayback ? 'wide' : 'balanced'}
@@ -2892,7 +2893,7 @@ export default function PlayerControls({
           onSkipStart={() => { setCaretChar(null); jumpToStep(0); }}
           onStepBack={waitForHandStep ? () => setPendingHandStep('back') : stepBack}
           onTogglePlay={handleTogglePlay}
-          onStepForward={waitForHandStep || is3x3 && settings.hands && settings.animatePlayback !== false
+          onStepForward={waitForHandStep || is3x3 && handsOn && settings.animatePlayback !== false
             ? () => setPendingHandStep('forward') : stepForward}
           onSkipEnd={() => { setCaretChar(null); jumpToStep(totalSteps); }}
           {...(lessonTransport ?? {})}
@@ -3300,6 +3301,7 @@ export default function PlayerControls({
         puzzleKind={puzzleKind}
         renderer={renderer}
         onRendererChange={onRendererChange}
+        speedCube={speedCube}
         settings={settings}
         onSettingsChange={onSettingsChange}
         canUseCustomLogo={canUseCustomLogo}
@@ -3309,7 +3311,7 @@ export default function PlayerControls({
       />
       <KeymapModal
         pocket={pocket}
-        doubleClickReset={!!onResetView && !resolveCaps(puzzleKind, renderer).flat && settings.viewMode !== 'net'}
+        doubleClickReset={!!onResetView && !caps.flat && (!!speedCube || settings.viewMode !== 'net')}
         open={keymapOpen}
         onClose={() => setKeymapOpen(false)}
         keymap={keymap}

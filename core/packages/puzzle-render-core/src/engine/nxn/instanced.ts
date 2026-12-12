@@ -1390,6 +1390,11 @@ export default class InstancedRenderer extends THREE.Group {
     this.cube.dirty = true;
   }
 
+  /** Live references for alternate surfaces using the same per-sticker masks. */
+  getStickerOutline() {
+    return { flags: this.outlineFlags, color: this.outlineColor.value };
+  }
+
   /** 只覆盖当前 renderer 的六面色；公式预览换拿方时不能污染同页或 `/sim`。 */
   setFaceColorOverride(map: Partial<Record<CubeFaceLabel, string>> | null): void {
     this.faceColorOverride = map ? { ...map } : null;

@@ -12,7 +12,17 @@
 import type { SimPuzzle } from './PlayerControls';
 import { supportsRoomCube } from './room-themes';
 
-export type SimRenderer = 'cubing' | 'engine' | 'group';
+export const SIM_RENDERERS = ['cubing', 'engine', 'group', 'speed'] as const;
+export type SimRenderer = typeof SIM_RENDERERS[number];
+
+/** URL and controls use a percentage. The renderer takes a fraction. */
+export interface SpeedCubeView {
+  finish: 'uv' | 'matte';
+  spread: number;
+}
+export interface SpeedCubeControls extends SpeedCubeView {
+  onChange: (patch: Partial<SpeedCubeView>) => void;
+}
 
 /** Which element a puzzle turns — sets the debug "carve" toggle's label/semantics. */
 export type CarveElement = 'corner' | 'face' | 'edge';
@@ -212,8 +222,10 @@ export interface ResolvedCaps {
 }
 
 /** Capabilities resolved against the active renderer. */
-export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer): ResolvedCaps {
+export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = false): ResolvedCaps {
   const c = puzzleCaps(kind);
+  const speedCube = kind === 3 && renderer === 'speed';
+  const exploded = speedCube && separated;
   const flat = c.flat === true;
   // 平面拼图没有 3D 场景 → 一切"引擎三维特性"就地为假(挖块 / 立体贴片 / 内核色 …),
   // 但它仍由自有代码渲染,所以别把它归到 cubing.js 那一档。
@@ -280,6 +292,15 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer): ResolvedCap
         || kind === 'sq1'
         || (!engineActive && (kind === 'megaminx' || kind === 'fto')),
       ...c.supports,
+      // Molded shells replace the conventional sticker, core and artwork layers.
+      ...(speedCube && {
+        thickness: false, hollow: false, structureColor: false, coreColor: false,
+        coreOpacity: false, coreFinish: false, arrow: false, pictureCube: false, roomCube: false,
+      }),
+      // These overlays and the hand rig are fitted to an assembled cube.
+      ...(exploded && {
+        logo: false, hint: false, faceLabels: false, hands: false, handsSkeleton: false, dragEmpty: false,
+      }),
     },
   };
 }

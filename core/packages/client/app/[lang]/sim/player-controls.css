@@ -1497,6 +1497,17 @@
 .sim-view-settings > .sim-puzzle-sliders { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .sim-view-settings > .sim-orbit { align-items: center; justify-content: center; }
 .sim-view-settings .sim-orbit-pad { width: clamp(112px, 12vw, 160px); height: clamp(112px, 12vw, 160px); }
+/* Reserve the same suffix width for %, × and mm. The side panel can be
+   narrower than the viewport when the split-pane divider has been dragged. */
+.sim-view-settings[data-speed-cube] {
+  grid-template-columns: minmax(min(135px, 52%), 2fr) minmax(0, 3fr);
+  gap: 12px;
+}
+.sim-view-settings[data-speed-cube] .sim-slider-row { align-items: baseline; }
+.sim-view-settings[data-speed-cube] .sim-slider .sim-slider-unit { width: 1.875em; }
+.sim-view-settings[data-speed-cube] .sim-slider input[type="range"] { margin-inline: 0; }
+.sim-view-settings[data-speed-cube] > .sim-orbit { flex-wrap: wrap; }
+.sim-view-settings[data-speed-cube] .sim-orbit-pad { max-width: 100%; height: auto; aspect-ratio: 1; }
 .sim-preset-row.sim-player-tools { gap: 6px; }
 .sim-preset-row > .sim-preset-name { flex: 1 1 140px; }
 .sim-preset-row input { min-height: 34px; padding-block: 6px; font-size: 13px; }
