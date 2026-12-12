@@ -507,6 +507,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'live', m: 'GET', p: '/v1/cubing-zh/:wcaId', g: 'public', zh: '国内选手中文信息', en: 'CN cuber Chinese info' },
 
   // ---- alg ----
+  { d: 'alg', m: 'POST', p: '/v1/alg/photo', g: 'public', c: 'no-store', zh: '拍照查公式，自动识别二阶、三阶和四阶', en: 'Photo algorithm lookup for 2×2, 3×3 and 4×4 cubes' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets', g: 'public', c: 'validate', zh: '全部公式集', en: 'All alg sets' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets/:puzzle/catalog', g: 'public', c: 'validate', zh: '公式集目录摘要与封面状态', en: 'Alg catalog summaries and cover states' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets/:puzzle/order', g: 'public', c: 'validate', zh: '公式库首页卡片顺序', en: 'Alg catalog card order' },
@@ -1398,8 +1399,8 @@ const TOPIC_SECTIONS = [
   { zh: '账号与服务', en: 'Accounts & services', categories: ['auth', 'account', 'membership', 'platform', 'teaching-saas', 'enterprise-verification', 'wechat'] },
   { zh: '系统与运维', en: 'System & operations', categories: ['system', 'content'] },
 ];
-const STARTER_ENDPOINTS = ['/v1/alg/sets', '/v1/wca/scrambles/random', '/v1/wca/persons-directory'].flatMap(path =>
-  ENTRIES.filter(entry => entry.p === path && entry.m === 'GET' && entry.g === 'public'));
+const STARTER_ENDPOINTS = ['/v1/alg/sets', '/v1/alg/photo', '/v1/wca/scrambles/random', '/v1/wca/persons-directory'].flatMap(path =>
+  ENTRIES.filter(entry => entry.p === path && entry.g === 'public'));
 const QUICK_START_COMMAND = `curl 'https://${BASE}/v1/alg/sets'`;
 
 function ApiQuickStart({ open }: { open: (entry: ApiEntry) => void }) {
@@ -1438,6 +1439,38 @@ function ApiQuickStart({ open }: { open: (entry: ApiEntry) => void }) {
   </>;
 }
 
+function PhotoLookupGuide() {
+  const t = useT();
+  return <>
+    <h3>{t('上传一张照片', 'Upload one photo')}</h3>
+    <p>{t('拍清顶面、正面和右面。将 JPEG、PNG 或 WebP 文件直接作为请求体发送，Content-Type 与文件格式一致。浏览器跨域请求请省略凭据。',
+      'Show the top, front and right faces. Send the JPEG, PNG or WebP file as the raw body with its matching Content-Type. Omit credentials for cross-origin requests.')}</p>
+    <pre><code>{`curl 'https://${BASE}/v1/alg/photo?sets=oll,pll' -H 'Content-Type: image/jpeg' --data-binary @cube.jpg`}</code></pre>
+    <p>{t('省略 sets 时自动选择适用的公式集。可用英文逗号分隔多个标识。二阶默认先按底面同色识别。底面恰有三格同色时请指定二阶扩展集，与普通二阶集混选会返回 400。',
+      'Omit sets to select applicable sets automatically, or pass comma-separated IDs. For 2×2, a solid bottom is tried first. Request extended sets for exactly three matching bottom stickers. Mixing both 2×2 groups returns 400.')}</p>
+    <ul>
+      <li>2×2 · <code>ortega-oll, cll, eg1, eg2, ortega-pbl</code></li>
+      <li>{t('二阶扩展', 'Extended 2×2')} · <code>tcll-plus, tcll-minus, teg2-plus, ls1–ls9</code></li>
+      <li>3×3 · <code>pll, oll, cmll, coll, ell, zbll, ollcp, 1lll</code></li>
+      <li>4×4 · <code>oll-parity, pll-parity</code></li>
+    </ul>
+    <p>{t('使用标准配色。三阶通常要求前两层已复原，CMLL 可保留未复原的中层。四阶仅支持底下三层已复原的 PLL 特殊情况。',
+      'Use a standard color scheme. On 3×3, solve the first two layers first. CMLL allows an unsolved M slice. On 4×4, only PLL parity positions with the lower three layers solved are supported.')}</p>
+    <h3>{t('读取结果', 'Read the response')}</h3>
+    <p>{t('HTTP 200 返回 JSON。先检查 status。ok 表示识别出唯一状态，partial 表示多个可能状态，corners-only 表示仅确定角块。其他状态请重新拍摄。assumptions 列出阶数、配色和复原前提。',
+      'HTTP 200 returns JSON. Check status first. ok means one state, partial means multiple possible states, and corners-only means only the corners are known. Retake the photo for other statuses. See assumptions for cube size, color scheme and solve prerequisites.')}</p>
+    <p>{t('遍历 results。每项的 set 是公式集，status 为 found 时，match.alg 是含顶层调整的完整公式，match.href 是站内相对路径。missing 表示未匹配，error 表示该组查询失败。没有适用的公式集时数组为空。',
+      'Each item in results identifies a set. For status found, match.alg includes AUF and match.href is a site-relative path. missing means no match and error means the lookup failed for that set. The array is empty when no sets apply.')}</p>
+    <p>{t('仅需调整顶层时的部分返回字段', 'Selected fields when only AUF is needed')}</p>
+    <pre><code>{JSON.stringify({ status: 'ok', results: [
+      { set: 'pll', status: 'found', match: { name: 'AUF', alg: 'U', href: '/alg/3x3/pll' } },
+    ] }, null, 2)}</code></pre>
+    <h3>{t('限制与错误', 'Limits and errors')}</h3>
+    <p>{t('每张最多 1 MiB、1600 万像素，单边最多 4096 像素。每个 IP 每分钟最多 10 次。400 表示图片或 sets 无效，413 文件过大，415 格式不支持。遇到 429 按 Retry-After 指定的秒数等待，503 服务繁忙或不可用，504 识别超时。',
+      'Maximum 1 MiB, 16 million pixels and 4096 pixels per side. Up to 10 requests per IP per minute. 400 indicates an invalid image or sets, 413 an oversized file and 415 an unsupported format. For 429, wait the number of seconds in Retry-After. 503 indicates a busy or unavailable service and 504 a timeout.')}</p>
+  </>;
+}
+
 export default function ApiCatalogPage() {
   const t = useT();
   return <main className="dev-reference-page api-reference">
@@ -1465,6 +1498,7 @@ export default function ApiCatalogPage() {
           {entry.c && <div><dt>{t('缓存', 'Cache')}</dt><dd>{tr(CACHE_LABEL[entry.c])}</dd></div>}
         </dl>
         <h3>{t('请求地址', 'Request URL')}</h3><pre><code>https://{BASE}{entry.p}</code></pre>
+        {entry.p === '/v1/alg/photo' && <PhotoLookupGuide />}
         {pathParams(entry.p).length > 0 && <>
           <h3>{t('路径参数', 'Path parameters')}</h3>
           <p className="api-reference-params">{pathParams(entry.p).map(param => <code key={param}>:{param}</code>)}</p>

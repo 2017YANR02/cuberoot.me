@@ -17,7 +17,7 @@ import { requireAdminOrApiKey, checkRateLimit } from '../utils/recon_helpers.js'
 import { syncLinkedCaseAnnotations, syncMirrorAndLog, syncMirrorForCase } from '../utils/alg_mirror.js';
 import { is3x3TopLayerSet } from '@cuberoot/shared';
 import { algHtmlMatchesText, canonicalizeInitialU2, sanitizeAlgHtmlFields } from '@cuberoot/shared/alg-html';
-import type { AlgEntry } from '@cuberoot/shared/alg';
+import type { AlgCase, AlgEntry } from '@cuberoot/shared/alg';
 import {
   canonicalize3x3WideMoves, cubeOnly, findIllegalGluedCubeMoves, hasBalancedGrouping,
   startsWithYRotation,
@@ -114,21 +114,21 @@ function canonicalize3x3CaseInput(puzzle: string, body: AlgCaseInput): AlgCaseIn
   };
 }
 
-function caseRowToJson(c: AlgCaseRow): Record<string, unknown> {
+function caseRowToJson(c: AlgCaseRow): AlgCase {
   const is3x3 = c.puzzle === '3x3';
-  const out: Record<string, unknown> = {
+  const out: AlgCase = {
     id: Number(c.id),
     name: c.name,
     subgroup: c.subgroup,
     setup: is3x3 ? canonicalize3x3WideMoves(c.setup) : c.setup,
-    sticker: c.sticker,
-    algs: is3x3 ? canonicalize3x3FormulaJson(c.algs) : c.algs,
+    sticker: c.sticker as AlgCase['sticker'],
+    algs: (is3x3 ? canonicalize3x3FormulaJson(c.algs) : c.algs) as AlgCase['algs'],
   };
   if (c.number !== null) out.number = c.number;
   if (c.standard !== null) out.standard = is3x3 ? canonicalize3x3WideMoves(c.standard) : c.standard;
-  if (c.ori_names) out.oriNames = c.ori_names;
+  if (c.ori_names) out.oriNames = c.ori_names as string[];
   if (c.trainer_key) out.trainerKey = c.trainer_key;
-  if (c.meta) out.meta = is3x3 ? canonicalize3x3FormulaJson(c.meta) : c.meta;
+  if (c.meta) out.meta = (is3x3 ? canonicalize3x3FormulaJson(c.meta) : c.meta) as AlgCase['meta'];
   if (c.mirror_case_id != null) out.mirrorCaseId = Number(c.mirror_case_id);
   return out;
 }
@@ -312,11 +312,16 @@ algSetsRoutes.get('/alg/sets/:puzzle/:set', async (c) => {
   const puzzle = c.req.param('puzzle');
   const set = c.req.param('set');
 
+  const file = await readAlgSet(puzzle, set);
+  return file ? c.json(file) : c.json({ error: 'Unknown alg set' }, 404);
+});
+
+export async function readAlgSet(puzzle: string, set: string) {
   const sets = await query<AlgSetRow>(
     'SELECT * FROM alg_sets WHERE puzzle = ? AND set_slug = ?',
     [puzzle, set],
   );
-  if (sets.length === 0) return c.json({ error: 'Unknown alg set' }, 404);
+  if (sets.length === 0) return null;
 
   const cases = await query<AlgCaseRow>(
     'SELECT * FROM alg_cases WHERE puzzle = ? AND set_slug = ? ORDER BY position ASC',
@@ -324,14 +329,14 @@ algSetsRoutes.get('/alg/sets/:puzzle/:set', async (c) => {
   );
 
   const s = sets[0];
-  return c.json({
+  return {
     scrapedAt: s.scraped_at,
     source: s.source,
     puzzle: s.puzzle,
     set: s.set_slug,
     cases: cases.map(caseRowToJson),
-  });
-});
+  };
+}
 
 // POST /v1/alg/sets/:puzzle/:set/cases — admin 新增 case (append 到末尾)
 algSetsRoutes.post('/alg/sets/:puzzle/:set/cases', async (c) => {

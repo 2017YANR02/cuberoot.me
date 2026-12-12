@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import type { AssistantImage, AssistantMessage } from '@cuberoot/shared/site-assistant';
-import { loadAlg, type AlgFile, type AlgPuzzle } from '@cuberoot/shared/alg';
+import { loadAlg, type AlgFile, type AlgPuzzle, type AlgFileLoader } from '@cuberoot/shared/alg';
 import type { PhotoAlgSet } from '@cuberoot/shared/cube-photo/lookup';
 import { photoRecognitionSets } from '@cuberoot/shared/cube-photo/lookup';
 import type { CubePhotoResult, CubePhotoArtifact } from '@cuberoot/shared/cube-photo/result';
@@ -28,7 +28,7 @@ export function requiresCubePhotoEvidence(question: string, history: AssistantMe
 
 let active = 0;
 /** The CPU job is cancellable and isolated from Hono's event loop. Catalogs use the existing bounded reader. */
-export async function analyzeAssistantCubePhoto(image: AssistantImage, sets: PhotoAlgSet[] | undefined, read: JsonReader,
+export async function analyzeCubePhotoImage(image: AssistantImage, sets: PhotoAlgSet[] | undefined, loader: AlgFileLoader,
   signal: AbortSignal): Promise<CubePhotoResult> {
   signal.throwIfAborted();
   if (active >= 2) throw new AssistantFailure('busy');
@@ -58,7 +58,7 @@ export async function analyzeAssistantCubePhoto(image: AssistantImage, sets: Pho
         if (message.type === 'catalogs') {
           const libraries: Partial<Record<PhotoAlgSet, AlgFile>> = {};
           await Promise.all((message.sets ?? []).map(async set => {
-            try { libraries[set] = await loadAlg(message.puzzle ?? '3x3', set, { loader: (puzzle, slug) => read(`https://api.cuberoot.me/v1/alg/sets/${puzzle}/${slug}`) }); } catch { /* Per-set failure is rendered, not replaced by a generated formula. */ }
+            try { libraries[set] = await loadAlg(message.puzzle ?? '3x3', set, { loader }); } catch { /* Per-set failure is rendered, not replaced by a generated formula. */ }
           }));
           if (!settled) {
             try { current.postMessage(libraries); } catch { done(new AssistantFailure('unavailable')); }
@@ -67,6 +67,11 @@ export async function analyzeAssistantCubePhoto(image: AssistantImage, sets: Pho
       });
     });
   } finally { if (worker) await worker.terminate(); active--; }
+}
+
+export function analyzeAssistantCubePhoto(image: AssistantImage, sets: PhotoAlgSet[] | undefined, read: JsonReader,
+  signal: AbortSignal): Promise<CubePhotoResult> {
+  return analyzeCubePhotoImage(image, sets, (puzzle, slug) => read(`https://api.cuberoot.me/v1/alg/sets/${puzzle}/${slug}`), signal);
 }
 
 export async function runCubePhotoTool(call: { imageRef: string; sets: 'auto' | PhotoAlgSet[] }, images: Map<string, AssistantImage>,
