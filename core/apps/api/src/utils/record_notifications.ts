@@ -1,3 +1,4 @@
+import { worldRankTop100 } from '../routes/wca_stats_extra.js';
 import { formatRecords } from '../routes/wca_format.js';
 import { notifyMonitorOwner } from './monitor_alerts.js';
 import type { RecordEvent } from './record_format.js';
@@ -12,7 +13,7 @@ import { notify } from './notify.js';
 
 const CONTINENT_BY_RECORD: Record<string, string> = { AfR: 'AF', AsR: 'AS', ER: 'EU', NAR: 'NA', OcR: 'OC', SAR: 'SA' };
 interface Subscriber {
-  id: number; wca_id: string | null; lang: string | null;
+  id: number; wca_id: string | null; country_iso2: string | null; lang: string | null;
   preferences: RecordNotificationPreferences | null;
   created_at: string; updated_at: string | null;
 }
@@ -28,16 +29,25 @@ export function recordNotificationKey(record: Pick<InferredRecord, 'compId' | 'e
 /** Reuses the competition prewarmer and its adjudicated records; never scrapes another feed. */
 export async function observeRecordNotifications(compId: string, records: InferredRecord[]): Promise<void> {
   await withTransaction(async tx => {
+    // Existing competitions already have a baseline for records. Establish one
+    // independently for previously untracked performances on rollout.
+    const performanceScope = `top10:${compId}`;
     const first = await tx<{ comp_id: string }>(
-      'INSERT INTO record_notification_snapshots (comp_id) VALUES (?) ON CONFLICT DO NOTHING RETURNING comp_id', [compId],
+      'INSERT INTO record_notification_snapshots (comp_id) VALUES (?), (?) ON CONFLICT DO NOTHING RETURNING comp_id', [compId, performanceScope],
     );
     // Serializes first-snapshot detection and event writes across overlapping warmers/processes.
     await tx('SELECT comp_id FROM record_notification_snapshots WHERE comp_id = ? FOR UPDATE', [compId]);
     for (const record of records) {
+      const performance = record.tag === 'TOP10';
+      const key = recordNotificationKey(record);
+      // A provisional performance must not suppress a later adjudicated record.
+      // The inbox still deduplicates both observations by the achievement key.
+      const observationKey = performance ? createHash('sha256').update('top10:' + key).digest('hex') : key;
+      const baseline = first.some(row => row.comp_id === compId || (performance && row.comp_id === performanceScope));
       await tx(
         `INSERT INTO record_notification_events (event_key, comp_id, payload, delivered)
          VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-        [recordNotificationKey(record), compId, record, first.length > 0],
+        [observationKey, compId, record, baseline],
       );
     }
   });
@@ -46,20 +56,23 @@ export async function observeRecordNotifications(compId: string, records: Inferr
 
 async function recordSubscribers() {
   return query<Subscriber>(
-    `SELECT u.id, u.wca_id, u.lang, u.created_at, p.preferences, p.updated_at
+    `SELECT u.id, u.wca_id, u.country_iso2, u.lang, u.created_at, p.preferences, p.updated_at
      FROM app_users u LEFT JOIN record_notification_preferences p ON p.user_id = u.id
      WHERE (u.wca_id IS NOT NULL OR p.user_id IS NOT NULL) AND u.merged_into_user_id IS NULL`,
   );
 }
 
-function recordRecipients(subscribers: Subscriber[], record: RecordNotificationCandidate, observedAt: string) {
+async function recordRecipients(subscribers: Subscriber[], record: RecordNotificationCandidate, observedAt: string) {
+  const rank = record.tag !== 'WR' && subscribers.some(user => user.preferences?.worldTop10 === true)
+    ? await worldRankTop100(record.eventId, record.type, record.attemptResult) : null;
   const continent = CONTINENT_BY_RECORD[ISO2_TO_CR[record.personIso2.toUpperCase()]];
   return subscribers.filter(user => {
     if (Date.parse(user.created_at) > Date.parse(observedAt)) return false;
-    const own = !!user.wca_id && user.wca_id === record.personWcaId;
+    const own = !!user.wca_id && user.wca_id === record.personWcaId && record.tag !== 'TOP10'
+      && (record.tag !== 'NWR' || record.alsoPersonalRecord);
     if (!own && user.updated_at && Date.parse(user.updated_at) > Date.parse(observedAt)) return false;
     const prefs = parseRecordNotificationPreferences(user.preferences) ?? defaultRecordNotificationPreferences();
-    return matchesRecordNotification(prefs, user.wca_id, record, continent);
+    return matchesRecordNotification(prefs, user.wca_id, record, continent, user.wca_id ? user.country_iso2 : null, rank);
   });
 }
 
@@ -78,7 +91,7 @@ export async function notifyLiveRecord(event: RecordEvent, personWcaId: string, 
     personIso2: event.person_iso2, eventId: event.event_id, type,
     tag: event.tag, attemptResult: event.attempt_result };
   const key = recordNotificationKey(record);
-  for (const user of recordRecipients(await recordSubscribers(), record, new Date().toISOString())) {
+  for (const user of await recordRecipients(await recordSubscribers(), record, new Date().toISOString())) {
     await notify({ recipients: [user.wca_id || `u${user.id}`], kind: 'wca_record', actorKey: '', actorName: '',
       title: event.comp_name_en || event.comp_name, excerpt: user.lang === 'zh' ? text.cn : user.lang === 'en' ? text.en : text.cn + '\n' + text.en,
       dedupeKey: key, link: link.pathname + link.search });
@@ -95,7 +108,7 @@ export async function deliverRecordNotifications(compId: string): Promise<void> 
   const subscribers = await recordSubscribers();
   for (const item of pending) {
     const record = item.payload;
-    const recipients = recordRecipients(subscribers, record, item.observed_at);
+    const recipients = await recordRecipients(subscribers, record, item.observed_at);
     if (recipients.length) {
       // Each achievement has its own dedupe key; the other PR is delivered from its own event.
       const destination = await resolveRecordResult(record.compId, {
@@ -108,7 +121,7 @@ export async function deliverRecordNotifications(compId: string): Promise<void> 
         const excerpt = user.lang === 'zh' ? formatted.cn : user.lang === 'en' ? formatted.en : `${formatted.cn}\n${formatted.en}`;
         await notify({
           recipients: [user.wca_id || `u${user.id}`], kind: 'wca_record', actorKey: '', actorName: '',
-          title: record.compNameEn, excerpt, dedupeKey: item.event_key,
+          title: record.compNameEn, excerpt, dedupeKey: record.tag === 'TOP10' ? recordNotificationKey(record) : item.event_key,
           link: destination.href,
         });
       }

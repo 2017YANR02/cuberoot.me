@@ -3,6 +3,7 @@ import { defaultRecordNotificationPreferences, matchesRecordNotification, parseR
 import type { InferredRecord } from '../src/routes/cubing_live';
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), tx: vi.fn(), notify: vi.fn(), resolve: vi.fn() }));
+vi.mock('../src/routes/wca_stats_extra.js', () => ({ worldRankTop100: async () => 10 }));
 vi.mock('../src/db/connection.js', () => ({ query: mocks.query, withTransaction: (fn: (tx: unknown) => unknown) => fn(mocks.tx) }));
 vi.mock('../src/routes/cubing_live.js', () => ({ resolveRecordResult: mocks.resolve }));
 vi.mock('../src/utils/notify.js', () => ({ notify: mocks.notify }));
@@ -30,6 +31,24 @@ describe('record subscription rules', () => {
     expect(matchesRecordNotification(selected(), null, { ...record, tag: 'NR' }, 'AS')).toBe(false);
     expect(matchesRecordNotification(selected(), null, { ...record, tag: 'ER' }, 'EU')).toBe(false);
     expect(matchesRecordNotification({ ...selected(), regions: ['cn'] }, null, { ...record, tag: 'CR' })).toBe(true);
+  });
+  it('keeps both shortcuts independent of custom filters and excludes ordinary personal records', () => {
+    const off = { levels: [], events: [], types: [], regions: ['fr'] };
+    const home = { ...off, homeRecords: true };
+    const top = { ...off, worldTop10: true };
+    for (const tag of ['NR', 'AsR', 'WR', 'FWR', 'NWR']) {
+      expect(matchesRecordNotification(home, 'other', { ...record, tag }, 'AS', 'cn')).toBe(true);
+      expect(matchesRecordNotification(home, 'other', { ...record, tag }, 'AS', 'JP')).toBe(false);
+    }
+    expect(matchesRecordNotification(home, 'other', { ...record, tag: 'PR' }, 'AS', 'CN')).toBe(false);
+    expect(matchesRecordNotification(home, null, record)).toBe(false);
+    const performance = { ...record, tag: 'TOP10' };
+    expect(matchesRecordNotification(off, record.personWcaId, performance)).toBe(false);
+    expect(matchesRecordNotification(top, null, performance, 'AS', null, 10)).toBe(true);
+    expect(matchesRecordNotification(top, null, performance, 'AS', null, 11)).toBe(false);
+    expect(matchesRecordNotification(top, null, performance, 'AS', null, null)).toBe(false);
+    expect(parseRecordNotificationPreferences(off)).toMatchObject({ homeRecords: false, worldTop10: false });
+    expect(parseRecordNotificationPreferences({ ...off, worldTop10: 'false' })).toBeNull();
   });
   it('validates complete bounded settings and refuses unknown/duplicate values', () => {
     expect(parseRecordNotificationPreferences(defaultRecordNotificationPreferences())).toEqual(defaultRecordNotificationPreferences());
@@ -62,6 +81,24 @@ describe('record notification ledger', () => {
     mocks.tx.mockClear();
     await observeRecordNotifications(record.compId, [record]);
     expect(mocks.tx.mock.calls[2][1][3]).toBe(false);
+  });
+  it('absorbs old top-ten results on rollout while keeping subsequent record upgrades deliverable', async () => {
+    const performance = { ...record, tag: 'TOP10' };
+    mocks.tx.mockResolvedValueOnce([{ comp_id: 'top10:' + record.compId }]);
+    await observeRecordNotifications(record.compId, [performance, record]);
+    const [key, , , baseline] = mocks.tx.mock.calls[2][1];
+    expect(baseline).toBe(true);
+    expect(key).not.toBe(recordNotificationKey(record));
+    expect(mocks.tx.mock.calls[3][1][3]).toBe(false);
+    const preferences = { ...defaultRecordNotificationPreferences(), homeRecords: true, worldTop10: true };
+    const user = { id: 1, wca_id: record.personWcaId, country_iso2: 'CN', created_at: '2026-09-01', preferences };
+    mocks.query.mockResolvedValueOnce([{ event_key: key, payload: performance, observed_at: '2026-09-13' }])
+      .mockResolvedValueOnce([{ ...user, updated_at: '2026-09-14' }, { ...user, id: 2, wca_id: 'other' }]);
+    await deliverRecordNotifications(record.compId);
+    expect(mocks.notify).toHaveBeenCalledTimes(1);
+    expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({
+      dedupeKey: recordNotificationKey(record), recipients: ['other'],
+    }));
   });
   it('includes owner, matches opt-in subscribers, and excludes later subscriptions/accounts', async () => {
     const prefs = { ...defaultRecordNotificationPreferences(), levels: ['FWR'] };

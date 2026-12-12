@@ -117,12 +117,13 @@ export async function setEmailNotifyPref(emailNotify: boolean): Promise<void> {
 export interface RecordNotifySettings {
   preferences: RecordNotificationPreferences;
   ownWcaId: string | null;
+  homeCountry: string | null;
   emailReady: boolean;
   countries: string[];
 }
 
 export async function fetchRecordNotifySettings(): Promise<RecordNotifySettings> {
-  return handleApi<RecordNotifySettings>(await sessionFetch(apiUrl('/v1/notifications/records'), {
+  return handleApi<RecordNotifySettings>(await sessionFetch(apiUrl('/v1/notifications/records?v=2'), {
     headers: authHeaders(false), cache: 'no-store',
   }));
 }

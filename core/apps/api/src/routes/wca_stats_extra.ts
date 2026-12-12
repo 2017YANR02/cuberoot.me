@@ -1068,6 +1068,12 @@ async function overlayDelta(
   } catch { return { world: 0, national: 0 }; }
 }
 
+/** Recent results can only tighten this cutoff. Check the live rank before delivery. */
+export async function worldTopTenCutoff(eventId: string, isAvg: boolean): Promise<number> {
+  const idx = await getRankIndex(eventId.toLowerCase(), isAvg, 'W');
+  return idx?.values[9] ?? 0;
+}
+
 // 世界排名(Top 100 门控)—— 给 utils/record_format 的纪录文案 /WRn 后缀用.
 // 复刻退役 Python wca_rankings.get_world_rank:成绩进世界前 100 返名次,否则 null.
 // rank = (个人最佳严格小于 value 的选手数) + 1 = WCA 官方按选手 PB 去重的名次,
@@ -1082,9 +1088,11 @@ export async function worldRankTop100(
   const event = eventId.toLowerCase();
   const isAvg = recType === 'average';
   const idx = await getRankIndex(event, isAvg, 'W');
-  if (!idx) return null;
+  if (!idx?.values.length) return null;
+  const baseRank = lowerBound(idx.values, value) + 1;
+  if (baseRank > 100) return null;
   const { world: dWorld } = await overlayDelta(event, isAvg, value);
-  const rank = lowerBound(idx.values, value) + 1 + dWorld;
+  const rank = baseRank + dWorld;
   return rank <= 100 ? rank : null;
 }
 

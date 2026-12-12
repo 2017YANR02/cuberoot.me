@@ -336,6 +336,9 @@ export function formatRecordMessage(ev: RecordEvent, getRank: RankFn): Formatted
   if (tag === 'WR') {
     cn = `纪录快讯! ${timeStr}${cnEvent}${typeCn}世界纪录WR${tiedCn} ${cnName}${personFlag}| ${cnCompLabel}`;
     en = `BREAKING NEWS! ${timeStr} ${enEvent} WR${tiedEn} ${tEn} ${enName}${personFlag}| ${enCompLabel}`;
+  } else if (tag === 'TOP10') {
+    cn = `成绩快讯! ${timeStr}${cnEvent}${typeCn} 世界前十 ${cnName}${personFlag} | ${cnCompLabel}`;
+    en = `Result News! ${timeStr} ${enEvent} ${tEn} World Top 10 ${enName}${personFlag} | ${enCompLabel}`;
   } else if (tag === 'NWR') {
     if (ev.newcomer_source !== '1st-solve' && ev.newcomer_source !== '1st-comp') {
       throw new Error('NWR requires a newcomer source');

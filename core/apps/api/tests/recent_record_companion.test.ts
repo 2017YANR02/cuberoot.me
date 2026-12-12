@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectInferred, collectRankCandidates } from '../src/routes/cubing_live';
+import { collectNotificationResults, collectInferred, collectRankCandidates } from '../src/routes/cubing_live';
 import { formatInferred } from '../src/routes/wca_recent_records';
 import { enrich, formatCombinedRecords } from '../src/utils/record_format';
 import { overlayDeltaPure } from '../src/utils/wca_live_overlay';
 
 vi.mock('../src/db/connection.js', () => ({ query: vi.fn(async () => []) }));
 vi.mock('../src/routes/wca_stats_extra.js', () => ({
+  worldTopTenCutoff: async (_event: string, avg: boolean) => avg ? 452 : 433,
   worldRankTop100: vi.fn(async (_event: string, type: string) => type === 'average' ? 10 : 17),
 }));
 
@@ -44,6 +45,22 @@ describe('same-round personal record in recent records and Bark', () => {
     const candidates = collectRankCandidates(data).get('333|1')!;
     expect(3 + overlayDeltaPure(candidates, new Map(), 427).world).toBe(4);
     expect(4 + overlayDeltaPure(candidates, new Map([['2026SHEN01', 424]]), 427).world).toBe(4);
+  });
+  it('collects qualifying non-PB attempts and averages without reporting them as records', async () => {
+    const data: CompData = {
+      slug: 'Open2026', name: 'Open 2026', source: 'wca', compId: 0, type: 'WCA', events: [], fetchedAt: 0,
+      users: { '4': { number: 4, name: 'Test', wcaid: '2026TEST01', region: 'cn' } },
+      resultsByRound: { '333:f': [{ ...result, ar: '', pS: 2, pA: 2 }] },
+      membersByFilter: { females: [], children: [], newcomers: [] },
+    };
+    const found = await collectNotificationResults(data, '2026-09-13');
+    expect(found.map(r => [r.type, r.attemptResult])).toEqual([['single', 354], ['single', 433], ['average', 452]]);
+    expect(found.every(r => r.tag === 'TOP10')).toBe(true);
+    expect(collectInferred(data, '2026-09-13')).toEqual([]);
+    const text = formatCombinedRecords([enrich({ tag: 'TOP10', event_id: '333', rec_type: 'single',
+      attempt_result: 433, person_name: 'Test', person_iso2: 'CN', comp_name: 'Open', comp_iso2: 'US' })], () => 10);
+    expect(text.cn).toContain('世界前十');
+    expect(text.en).toContain('World Top 10');
   });
   it('keeps source labels when two newcomer records are formatted together', () => {
     const events = (['1st-solve', '1st-comp'] as const).map(source => enrich({ tag: 'NWR', newcomer_source: source, rec_type: 'average', attempt_result: 2763, event_id: '444', person_name: 'Xuanyi Geng (耿暄一)', person_iso2: 'CN', comp_id: 'WuhanGoldenAutumn2026', comp_name: '武汉金秋赛2026', comp_iso2: 'CN' }));

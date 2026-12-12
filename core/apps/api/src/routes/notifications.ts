@@ -187,12 +187,13 @@ notificationRoutes.get('/notifications/records', async (c) => {
   const user = await requireAuth(c);
   const id = await userIdForOwnerKey(user.wcaId);
   if (id == null) return c.json({ error: 'Account not found' }, 404);
-  const rows = await query<{ wca_id: string | null; preferences: unknown; email_ready: boolean }>(
-    `SELECT u.wca_id, p.preferences, EXISTS (SELECT 1 FROM auth_identities i
+  const rows = await query<{ wca_id: string | null; country_iso2: string | null; preferences: unknown; email_ready: boolean }>(
+    `SELECT u.wca_id, u.country_iso2, p.preferences, EXISTS (SELECT 1 FROM auth_identities i
        WHERE i.user_id = u.id AND i.provider = 'email' AND i.verified_at IS NOT NULL) AS email_ready
      FROM app_users u LEFT JOIN record_notification_preferences p ON p.user_id = u.id WHERE u.id = ?`, [id],
   );
   return c.json({ preferences: parseRecordNotificationPreferences(rows[0]?.preferences) ?? defaultRecordNotificationPreferences(),
+    homeCountry: rows[0]?.wca_id ? rows[0].country_iso2 ?? null : null,
     ownWcaId: rows[0]?.wca_id ?? null, emailReady: rows[0]?.email_ready ?? false,
     countries: Object.keys(ISO2_TO_CR).map(code => code.toLowerCase()) });
 });

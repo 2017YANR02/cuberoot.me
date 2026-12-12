@@ -14,6 +14,7 @@ import { openCubingStream } from '../utils/cubing_stream.js';
 import { streamSSE } from 'hono/streaming';
 import { RateLimitError } from '../utils/rate_limit.js';
 import { fetchCubingMeta as scrapeMeta, collectCubingResults as collectCompData } from '../utils/cubing_live.js';
+import { RECORD_NOTIFICATION_EVENTS } from '@cuberoot/shared/record-notifications';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import type { CompPersonalRecordSlot } from '@cuberoot/shared';
 import { query, withTransaction } from '../db/connection.js';
@@ -1796,14 +1797,18 @@ function warmOne(id: string): Promise<void> {
   if (pending) return pending;
   lastAttempt.set(id, Date.now());
   const job = (async () => {
-    const { data, stale } = await loadComp(id, 'auto', undefined, true);
+    const { data, stale, dates } = await loadComp(id, 'auto', undefined, true);
     if (stale) {
       // Repopulate the in-memory day pool after restart. Never deliver a new
       // notification or replace the person index from an unverified refresh.
       await prepareRecords(data);
       return;
     }
-    if (!hasCompResults(data)) return;
+    if (!hasCompResults(data)) {
+      // Establish a quiet baseline before the first live result arrives.
+      if (beforeCompetition(dates)) await observeCompetitionRecords(data);
+      return;
+    }
     const version = `${data.source}:${data.fetchedAt}`;
     if (personVersions.get(id) !== version) {
       await syncPersonLiveResults(data);
@@ -1910,6 +1915,7 @@ export function startPrewarmCron(): void {
 
 // cubing 源走 enrichComp 只产生泛化 CR;wca 源是 WCA REST 的精确 tag(AsR/ER/...)。
 // 两者都收,洲际纪录(刚结束未公示的 wca 源比赛)才不会漏出首页。
+const NOTIFICATION_EVENTS = new Set<string>(RECORD_NOTIFICATION_EVENTS);
 const RECORD_TAGS = new Set(['WR', 'FWR', 'CR', 'NR', 'AsR', 'ER', 'NAR', 'SAR', 'AfR', 'OcR']);
 const INFERRED_RECENT_WINDOW_DAYS = 10;  // 跟 WCA Live recentRecords 默认窗口对齐
 
@@ -1931,6 +1937,7 @@ export interface InferredRecord {
   /** Result equals the pre-competition record baseline. */
   tied?: boolean;
   newcomerSource?: NewcomerSource;
+  alsoPersonalRecord?: boolean;
   /** Same-round personal record, confirmed by the existing chronological PR ranks. */
   companionPr?: { type: 'single' | 'average'; attemptResult: number };
 }
@@ -2031,13 +2038,62 @@ export function collectInferred(data: CompData, startDate: string | null, includ
   return out;
 }
 
+/** Keep non-record performances out of public record feeds. A round may contain
+ * several qualifying singles, including attempts slower than the round best. */
+export async function collectNotificationResults(data: CompData, date: string): Promise<InferredRecord[]> {
+  const records = collectInferred(data, date, true);
+  // The ledger keys by achievement. Prefer a newcomer record over a plain PR
+  // with the same key so that home-country subscribers also receive it.
+  for (const newcomer of records.filter(record => record.tag === 'NWR')) {
+    const pr = records.findIndex(record => record.tag === 'PR' && record.personNumber === newcomer.personNumber
+      && record.eventId === newcomer.eventId && record.roundId === newcomer.roundId
+      && record.type === newcomer.type && record.attemptResult === newcomer.attemptResult);
+    if (pr >= 0) {
+      newcomer.alsoPersonalRecord = true;
+      records.splice(pr, 1);
+    }
+  }
+  const { worldTopTenCutoff } = await import('./wca_stats_extra.js');
+  const cutoffs = new Map<string, number>();
+  const compNameEn = decodeHtmlEntities(data.name);
+  for (const [key, rows] of Object.entries(data.resultsByRound)) {
+    const roundId = key.slice(key.indexOf(':') + 1);
+    for (const row of rows) {
+      const user = data.users[String(row.n)];
+      if (!user || !NOTIFICATION_EVENTS.has(row.e)) continue;
+      for (const type of ['single', 'average'] as const) {
+        const average = type === 'average';
+        if (average && row.e === '333mbf') continue;
+        const values = average ? [row.a] : [row.b, ...row.v];
+        const bucket = row.e + '|' + type;
+        for (const value of new Set(values)) {
+          if (!Number.isSafeInteger(value) || value <= 0) continue;
+          if (!cutoffs.has(bucket)) cutoffs.set(bucket, await worldTopTenCutoff(row.e, average));
+          if (value > cutoffs.get(bucket)!) continue;
+          if (records.some(r => r.eventId === row.e && r.roundId === roundId && r.personNumber === row.n
+            && r.type === type && r.attemptResult === value)) continue;
+          const index = data.events.find(e => e.i === row.e)?.rs.findIndex(r => r.i === roundId) ?? -1;
+          records.push({
+            id: `top10|${data.slug}|${row.e}|${roundId}|${type}|${row.n}|${value}`,
+            compId: data.slug, compNameEn, eventId: row.e, roundId, roundNumber: index >= 0 ? index + 1 : undefined,
+            type, tag: 'TOP10', attemptResult: value, personNumber: row.n, personName: user.name,
+            personWcaId: user.wcaid ?? '', personIso2: resolvePersonIso2(user.region, user.countryId).toUpperCase(),
+            startDate: date,
+          });
+        }
+      }
+    }
+  }
+  return records;
+}
+
 async function observeCompetitionRecords(data: CompData): Promise<void> {
   try {
     const date = await getCompStartDate(data.slug);
     // Unknown/old dates must not become a retrospective notification blast.
     if (!date || !inInferredWindow(date)) return;
     const { observeRecordNotifications } = await import('../utils/record_notifications.js');
-    await observeRecordNotifications(data.slug, collectInferred(data, date, true));
+    await observeRecordNotifications(data.slug, await collectNotificationResults(data, date));
   } catch (error) {
     console.warn('[record-notifications] observation failed:', (error as Error).message);
   }
