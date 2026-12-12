@@ -69,6 +69,7 @@ export default function GrhPage() {
         <div className={styles.formula}><span>{t('临界线', 'Critical line')}</span><strong><TeX src={String.raw`\operatorname{Re}(s)=\tfrac12`} /></strong></div>
       </header>
       <nav className={guide.contents} aria-label={t('本页目录', 'On this page')}>
+        {process.env.NODE_ENV === 'development' && <a href="#openai">{t('OpenAI 核验', 'OpenAI verification')}</a>}
         {process.env.NODE_ENV === 'development' && <a href="#compact">{t('精简版核验', 'Compact proof verification')}</a>}
         <a href="#live">{t('原版核验', 'Original proof verification')}</a>
         <a href="#zeros">{t('认识零点', 'Explore the zeros')}</a>
@@ -77,7 +78,7 @@ export default function GrhPage() {
         <a href="#theory-value">{t('素数与理论价值', 'Primes and new ideas')}</a>
       </nav>
 
-      {process.env.NODE_ENV === 'development' && <CompactProgress />}
+      {process.env.NODE_ENV === 'development' && <><CompactProgress openai /><CompactProgress /></>}
 
       <section id="live" className={styles.progressPanel} data-site-surface="panel" aria-labelledby="grh-progress-title">
         <div className={styles.sectionHead}>
