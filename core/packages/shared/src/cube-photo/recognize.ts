@@ -228,22 +228,69 @@ export function completeLastLayer(observed: VisibleLastLayer, limit = Infinity, 
   return results;
 }
 
-export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor): PhotoRecognition {
+/** Secondary evidence for the 15 last-layer stickers. Extrapolated side
+ * centers (often fingers) cannot supply or receive this calibration. */
+function stabilizeLastLayer(classified: StickerSample[], corrections: Record<number, CubeColor>): StickerSample[] {
+  const layer = classified.slice(0, 15);
+  const warmWhites = layer.filter(({ rgb: [r, g, b], color }, i) => !corrections[i] && color === 'white'
+    && r >= 200 && g >= .75 * r && g <= .92 * r && b >= .57 * r && b < g && Math.abs(r - 2 * g + b) < .1 * r);
+  const topWhite = warmWhites.some(s => layer.indexOf(s) < 9);
+  return layer.map(s => {
+    if (s.reliable) return s;
+    const [r, g, b] = s.rgb;
+    // White under a warm illuminant: require a second bright patch with
+    // matching channel ratios. An isolated skin-toned patch stays unknown.
+    if (topWhite && warmWhites.includes(s) && warmWhites.some(t => t !== s
+      && Math.abs(g / r - t.rgb[1] / t.rgb[0]) < .05 && Math.abs(b / r - t.rgb[2] / t.rgb[0]) < .08)) {
+      return { ...s, reliable: true, calibrated: true };
+    }
+    // Lab distance contracts in shadow. Only use hue well inside a color
+    // sector with substantial chroma, and require a close Lab reference
+    // in the top two. Leave the red/orange boundary unconstrained.
+    if (Math.max(r, g, b) < 90 || saturation(s.rgb) < .65) return s;
+    const h = hue(s.rgb);
+    const color = h <= 6 || h >= 350 ? 'red' : h >= 20 && h <= 31 ? 'orange'
+      : h >= 37 && h <= 70 ? 'yellow' : h >= 105 && h <= 150 ? 'green'
+      : h >= 205 && h <= 235 ? 'blue' : undefined;
+    const match = rankColors(srgbToLab(s.rgb)).slice(0, 2).find(t => t.color === color);
+    if (!color || !match || match.distance >= 42) return s;
+    return { ...s, color, distance: match.distance, reliable: true, calibrated: true };
+  });
+}
+
+export function sampleLastLayer(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}) {
   if (!Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 1 || image.height < 1 || image.data.length !== image.width * image.height * 4) throw new Error('invalid-pixels');
   const top = sampleFace(image, corners, 'top'), left = sampleFace(image, corners, 'left'), right = sampleFace(image, corners, 'right');
   // Lower side rows are extrapolated and can contain a hand. Only the center
   // patches supplement the 15 measured last-layer cells as possible references.
   const classified = classifyPhotoColors([...top, ...left.slice(0, 3), ...right.slice(0, 3), left[4], right[4]]);
-  const samples = classified.slice(0, 15).map((sample, i) => corrections[i]
-    ? { ...sample, color: corrections[i], reliable: true, corrected: true } : sample);
-  const centers = { F: classified[15], R: classified[16] };
+  return { samples: stabilizeLastLayer(classified, corrections), centers: { F: classified[15], R: classified[16] } };
+}
+
+export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor> = {}, front?: CubeColor): PhotoRecognition {
+  const { samples, centers } = sampleLastLayer(image, corners, corrections);
+  return recoverLastLayer(samples.map((sample, i) => corrections[i]
+    ? { ...sample, color: corrections[i], reliable: true, corrected: true } : sample), centers, front);
+}
+
+/** Recover from measured stickers. Only explicit user edits carry corrected=true. */
+export function recoverLastLayer(samples: StickerSample[], centers: NonNullable<PhotoRecognition['centers']>, front?: CubeColor,
+  model?: { front?: CubeColor; right?: CubeColor }): PhotoRecognition {
+  if (samples.length !== 15) throw new Error('invalid-last-layer-samples');
   // A side center can be occluded or reflected. Use the same stronger threshold
   // as calibration anchors before letting it constrain the entire color frame.
   const anchor = (s: StickerSample) => s.reliable && (s.margin >= 12 || (s.calibrated && s.distance <= 12));
   if (!samples[4].reliable) return { samples, centers, candidates: [], status: 'uncertain-colors' };
+  const left = model?.front ?? (anchor(centers.F) ? centers.F.color : undefined);
+  const right = model?.right ?? (anchor(centers.R) ? centers.R.color : undefined);
   const possibleFrames = standardColorFrames().filter(frame => frame.U === samples[4].color && (front
     ? frame.F === front
-    : (!anchor(centers.F) || frame.F === centers.F.color) && (!anchor(centers.R) || frame.R === centers.R.color)));
+    : (!left || frame.F === left) && (!right || frame.R === right)));
+  // Two corroborated model faces disagreeing with the top indicate a bad fit.
+  // An explicit orientation still takes priority over any automatic readings.
+  if (!front && model?.front && model.right && !possibleFrames.length) {
+    return { samples, centers, candidates: [], status: 'invalid' };
+  }
   const cornerIndices = new Set([0, 2, 6, 8, 9, 11, 12, 14]);
   const opposite = standardColorFrames().find(frame => frame.U === samples[4].color)!.D;
   // Opposite-color edges are valid in Roux/LSE. Only an automatic corner reading
@@ -279,7 +326,7 @@ export function recognizePhoto(image: PhotoPixels, corners: CubeCorners, correct
   // CMLL needs the four corners, not a fabricated F2L edge state. M turns can
   // move U/F centers, so only the R center (or an explicit F choice) anchors it.
   const cornerCandidates = standardColorFrames().filter(frame => (!front || frame.F === front)
-    && (!anchor(centers.R) || frame.R === centers.R.color)).flatMap(frame => {
+    && (!right || frame.R === right)).flatMap(frame => {
       const cells = frame.U === samples[4].color ? measured : samples;
       return lastLayerPieces(observed(frame, cells, true)).corners.map(c => ({ cp: c.cp.slice(0, 4), co: c.co.slice(0, 4), frame }));
     });

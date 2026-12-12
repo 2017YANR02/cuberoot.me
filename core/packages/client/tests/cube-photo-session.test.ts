@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PhotoWorkers } from '@/lib/cube-photo/workers';
 import { PhotoCatalogCache } from '@/lib/cube-photo/catalog-cache';
+import PhotoModelAssist from '@/components/cube-photo/PhotoModelAssist';
+import { loadModelBytes, ModelCacheMiss } from '@/lib/video-recon/engine/model-cache';
 import PhotoResults from '@/components/cube-photo/PhotoResults';
 import type { AlgFile } from '@cuberoot/shared/alg';
 import type { PhotoAnalysisInput, PhotoAnalysisMessage } from '@cuberoot/shared/cube-photo/analyze';
@@ -79,6 +81,71 @@ it('keeps successful workers, rejects obsolete replies, recovers after timeout/c
   workers.dispose();
   for (const worker of FakeWorker.instances) expect(worker.terminate).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('starts the model on demand, times out only stalls and rejects a canceled photo', async () => {
+  vi.useFakeTimers();
+  const workers = session(), receive = vi.fn();
+  workers.warmup();
+  expect(FakeWorker.instances).toHaveLength(2);
+  const cancel = workers.enhance(input.pixels, receive);
+  const first = FakeWorker.instances[2];
+  vi.advanceTimersByTime(119000);
+  first.reply(first.request.id, { type: 'progress', percent: 40 });
+  vi.advanceTimersByTime(119000);
+  expect(receive).toHaveBeenCalledExactlyOnceWith({ type: 'progress', percent: 40 });
+  cancel();
+  expect(first.terminate).toHaveBeenCalledOnce();
+  workers.enhance(input.pixels, receive);
+  first.reply(first.request.id, { type: 'fit' });
+  expect(receive).toHaveBeenCalledOnce();
+  const model = FakeWorker.instances[3];
+  model.reply(model.request.id, { type: 'miss' });
+  expect(await workers.modelReady()).toBe(true);
+  workers.enhance(input.pixels, receive, true);
+  expect(FakeWorker.instances).toHaveLength(4);
+  expect(model.request.cacheOnly).toBe(true);
+  vi.advanceTimersByTime(120000);
+  expect(model.terminate).toHaveBeenCalledOnce();
+  expect(receive).toHaveBeenLastCalledWith({ type: 'error' });
+});
+
+it('does not fetch a missing or damaged model during an automatic retry', async () => {
+  const fetch = vi.fn();
+  const cache = { match: vi.fn().mockResolvedValueOnce({ arrayBuffer: async () => new ArrayBuffer(1) }), delete: vi.fn() };
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('caches', { open: async () => cache });
+  const model = { file: 'test.0123456789abcdef.onnx', bytes: 2 };
+  for (let i = 0; i < 2; i++) {
+    await expect(loadModelBytes('https://example.test/', model, vi.fn(), true)).rejects.toBeInstanceOf(ModelCacheMiss);
+  }
+  expect(cache.delete).toHaveBeenCalledOnce();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('waits for consent on a cold cache and cancels when edits hide the control', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const workers = session();
+  const ready = vi.spyOn(workers, 'modelReady').mockResolvedValue(false);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host); roots.push(root);
+  const props = { workers, pixels: input.pixels, auto: true, onStart: vi.fn(), onFit: vi.fn() };
+  await act(async () => root.render(createElement(PhotoModelAssist, props)));
+  expect(host.textContent).toContain('108 MB');
+  expect(FakeWorker.instances).toHaveLength(0);
+  await act(async () => host.querySelector('button')!.click());
+  const cold = FakeWorker.instances[0];
+  expect(cold.request.cacheOnly).toBe(false);
+  await act(async () => root.render(null));
+  expect(cold.terminate).toHaveBeenCalledOnce();
+  ready.mockResolvedValue(true);
+  await act(async () => root.render(createElement(PhotoModelAssist, props)));
+  const warm = FakeWorker.instances[1];
+  expect(warm.request.cacheOnly).toBe(true);
+  await act(async () => warm.reply(warm.request.id, { type: 'uncached' }));
+  expect(host.textContent).toContain('108 MB');
+  expect(props.onFit).not.toHaveBeenCalled();
+  expect(FakeWorker.instances).toHaveLength(2);
 });
 
 it('deduplicates catalogs, revalidates after expiry/explicit retry and never caches failures', async () => {

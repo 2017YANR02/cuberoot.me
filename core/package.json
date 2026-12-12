@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@12.6.0",
   "scripts": {
+    "photo:eval": "tsx scripts/cube-photo-eval/index.mts",
     "recon:capture": "tsx scripts/recon-capture.mts",
     "recon:capture:dev": "tsx scripts/recon-capture-dev.mts",
     "recon:intake": "tsx scripts/recon-intake.mts",
