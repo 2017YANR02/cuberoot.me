@@ -522,26 +522,6 @@ export const messages = [
     "en": "Legacy model (contact comparison)"
   },
   {
-    "ja": "手モデル",
-    "en": "Hand model"
-  },
-  {
-    "ja": "手モデル：Godot OpenXR Hand Tracking Demo",
-    "en": "Hand model: Godot OpenXR Hand Tracking Demo"
-  },
-  {
-    "ja": "出典：Godot Engine Demo Projects → {0}",
-    "en": "Source: Godot Engine Demo Projects → {0}"
-  },
-  {
-    "ja": "ライセンス：MIT License",
-    "en": "License: MIT License"
-  },
-  {
-    "ja": "本アプリでは、元のモデルに形状・リグ・ウェイトの調整、左右反転および独自の指使いアニメーションの追加を行っています。",
-    "en": "This app modifies the original model’s shape, rig, and weights, mirrors the hands, and adds custom fingertrick animations."
-  },
-  {
     "ja": "MITライセンス全文を表示",
     "en": "Show the full MIT license"
   },
@@ -1020,10 +1000,6 @@ export const messages = [
   {
     "ja": "この旧スケジュールには製品姿勢の接続情報がありません。「探索」で更新してください。",
     "en": "This older schedule lacks product pose connections. Search again to update it."
-  },
-  {
-    "ja": "両手操作は接続補間で仮表示（専用アニメーション未収録）",
-    "en": "Two-hand actions use interpolated previews; dedicated animations are not available"
   },
   {
     "ja": "製品クリップ＋指別の戻し ／ xyzはキューブ状態にも反映",
@@ -1864,10 +1840,6 @@ export const messages = [
   {
     "ja": "最大32候補から除外条件を適用",
     "en": "Apply exclusions to up to 32 candidates"
-  },
-  {
-    "ja": "出典：Godot Engine Demo Projects →",
-    "en": "Source: Godot Engine Demo Projects →"
   },
   {
     "ja": "姿勢の接続情報がありません: {0}",

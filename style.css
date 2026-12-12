@@ -199,12 +199,7 @@ body.draggingV{user-select:none;cursor:row-resize}
 .chead label{font-size:11px;color:var(--fg2);display:flex;align-items:center;gap:4px;white-space:nowrap;flex:none}
 .chead .t{font-size:11px;color:var(--fg2);flex:none}
 /* 配色のスウォッチ。色そのものを押す。選択中は枠と ✓ で分かる（色だけに意味を持たせない）。 */
-/* クレジット。見出しと全文の折りたたみ。長い行は折り返して横スクロールさせない。 */
 .credit-h{font-size:12.5px;margin:12px 0 4px;color:var(--fg)}
-.credit-license{margin:6px 0 10px}
-.credit-license summary{font-size:11.5px;color:var(--fg2);cursor:pointer}
-.credit-license pre{margin:6px 0 0;padding:8px 10px;background:#12161c;border:1px solid var(--line);border-radius:6px;
-  font-family:var(--mono);font-size:10.5px;line-height:1.5;color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:44vh;overflow:auto}
 #dialog-content a{color:var(--acc);overflow-wrap:anywhere}
 #label-source button{padding:4px 9px;font-size:10.5px}
 .swatchrow{display:flex;align-items:center;gap:10px;margin:6px 0}

@@ -27,25 +27,5 @@ export function productMath(T) {
     const e=m.elements,d=new T.Quaternion(e[12],e[13],e[14],0).multiply(q);
     return {q:q.toArray(),d:d.toArray().map(x=>x*.5),scale:rot.clone().transpose().multiply(linear)};
   }
-  function skinCage(mesh,pose,info,mode='dual') {
-    const fk=forward(pose,info), transforms=mesh.bones.map(n=>fk.bones[n].clone().multiply(info.inverse[n]));
-    const ds=mode==='dual'?transforms.map(dual):null;
-    return mesh.points.map((p,i)=>{
-      const v=new T.Vector3(...p),weights=mesh.weights[i];let out=new T.Vector3();
-      if(mode==='linear')for(const [n,w] of weights)out.addScaledVector(v.clone().applyMatrix4(transforms[n]),w);
-      else {
-        const q=[0,0,0,0],d=[0,0,0,0],ref=ds[weights[0][0]].q;const scaled=new T.Vector3();
-        for(const [n,w] of weights){
-          const a=ds[n],sign=a.q.reduce((s,x,j)=>s+x*ref[j],0)<0?-1:1;
-          for(let j=0;j<4;j++){q[j]+=a.q[j]*w*sign;d[j]+=a.d[j]*w*sign;}
-          scaled.addScaledVector(v.clone().applyMatrix3(a.scale),w);
-        }
-        const norm=Math.hypot(...q);const real=new T.Quaternion(...q.map(x=>x/norm));
-        const displacement=new T.Quaternion(...d.map(x=>x/norm)).multiply(real.clone().conjugate());
-        out=scaled.applyQuaternion(real).add(new T.Vector3(displacement.x,displacement.y,displacement.z).multiplyScalar(2));
-      }
-      return out.applyMatrix4(fk.root).toArray();
-    });
-  }
-  return {matrix,trs,rigInfo,forward,skinCage};
+  return {matrix,trs,rigInfo,forward,dual};
 }

@@ -49,7 +49,7 @@ export class HandViewer{
   async initialize(){
     [this.manifest,this.topology]=await Promise.all([json('/assets/manifest.json'),json('/assets/topology.json')]);
     if(this.disposed)return;
-    const tex=await new THREE.TextureLoader().loadAsync('/assets/hand_texture.png');tex.colorSpace=THREE.SRGBColorSpace;this.initializationResources?.add(tex);if(this.disposed)throw Error('3D viewer is disposed');
+    const tex=await new THREE.TextureLoader().loadAsync('/assets/hand_skin.webp');tex.colorSpace=THREE.SRGBColorSpace;this.initializationResources?.add(tex);if(this.disposed)throw Error('3D viewer is disposed');
     this.hands={};const indices=this.topology.indices.flat();this.lookup=indices;
     for(const hand of ['R','L']){
       const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(indices.length*3),3));

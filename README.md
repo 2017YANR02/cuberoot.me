@@ -3,7 +3,7 @@
 ルービックキューブの手順を入力すると、手・指・ホールドの指遣いを探索し、3D の手のアニメーションとチャートで見せる Web アプリです。
 
 - 公開版: https://yubi-gui.vercel.app
-- このリポジトリは、公開版で配信している静的ファイル一式そのものです（同一バイト）。
+- このリポジトリのルートから静的ファイルを配信できます。
 
 ## しくみ
 
@@ -22,10 +22,26 @@ python -m http.server 8000
 
 `file://` で直接開くと Worker と WASM が読み込めないため動きません。Vercel では `vercel.json` のヘッダ設定（`*.bin.gz` の `Content-Encoding: gzip`、クリップと WASM の長期キャッシュ）がそのまま使われます。
 
-## クレジット
+## 手の描画と動作
 
-手モデルは Godot OpenXR Hand Tracking Demo（MIT License）を改変して使用しています。three.js（MIT License）を同梱しています。全文は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
+手の形状は掌、指、前腕の断面から作った一体の表面に、指先ごとの爪を加えたものです。関節の基準姿勢、変形用の重み、UVも新たに作成しました。肌はこのモデル用に生成した手の甲と掌の画像を投影しています。
+
+- 左右で1つの形状と肌の画像を共有します。片手は爪込みで8,258頂点、14,280三角形です。各頂点には最大4関節の重みがあり、GPUで双対クォータニオンを使って変形します。
+- `assets/natural_motion.bin.gz` は292配置と連続デモの手首・関節の曲線です。左右共通の曲線をまとめ、使う動作だけを展開します。探索で決まった手順と回転順を保ち、隣の動作へ補間します。指腹とキューブの接触は近似です。
+- `assets/hand_model.bin.gz` は `product/dist/skeleton.json` のSHA-256を保持しています。骨格を変更する場合は両ファイルを合わせて更新してください。
+
+Node.js 22.7以降で `node --test test/hand.test.mjs` を実行すると、データの整合性、圧縮サイズ、左右のM2などを確認できます。
+
+## 以前の版を使う
+
+軽量版への変更前の全ファイルを [pre-natural-hand-20261213](https://github.com/ms3bf/yubi-gui/tree/pre-natural-hand-20261213) に保存しています。元の作業フォルダを保ったまま別フォルダで起動できます。
+
+```sh
+git clone --branch pre-natural-hand-20261213 https://github.com/ms3bf/yubi-gui.git yubi-gui-previous
+cd yubi-gui-previous
+python -m http.server 8000
+```
 
 ## ライセンス
 
-[MIT License](LICENSE)。ただし `three/` の three.js と、手モデル（Godot OpenXR Hand Tracking Demo を改変したもの）はそれぞれの著作者の MIT License に従います（[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。
+[MIT License](LICENSE)。同梱の three.js の著作権表示とライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。

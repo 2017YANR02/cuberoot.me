@@ -921,36 +921,10 @@ function settingsDialog(){
   };
 }
 /* クレジットとライセンス。⚙ の下から開き、「戻る」で設定へ返る。 */
-const MIT_GODOT=`Copyright (c) 2014-present Godot Engine contributors.
-Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
-const LINK=(href,text)=>`<a href="${href}" target="_blank" rel="noopener">${esc(text)}</a>`;
 function creditsDialog(){
   dialog('クレジット・ライセンス',
-    '<h3 class="credit-h">手モデル</h3>'
-    +'<p class="small">手モデル：Godot OpenXR Hand Tracking Demo</p>'
-    +`<p class="small">出典：Godot Engine Demo Projects → ${LINK('https://github.com/godotengine/godot-demo-projects/tree/master/xr/openxr_hand_tracking_demo','https://github.com/godotengine/godot-demo-projects/tree/master/xr/openxr_hand_tracking_demo')}</p>`
-    +'<p class="small">ライセンス：MIT License</p>'
-    +'<p class="small">本アプリでは、元のモデルに形状・リグ・ウェイトの調整、左右反転および独自の指使いアニメーションの追加を行っています。</p>'
-    +`<details class="credit-license"><summary>MITライセンス全文を表示</summary><pre>${esc(MIT_GODOT)}</pre></details>`
+    '<h3 class="credit-h">three.js</h3>'
+    +'<p class="small"><a href="/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">MITライセンス全文を表示</a></p>'
     +'<h3 class="credit-h">キューブモデル</h3><p class="small">本プロジェクトで制作したオリジナルモデル（ステッカー版・ステッカーレス版）。外部メッシュ・画像テクスチャは使用していません。</p>'
     +'<button id="credits-back">戻る</button>');
   $('#credits-back').onclick=settingsDialog;
