@@ -206,7 +206,7 @@ vi.mock('@/components/competitions/useCompetitionCube', () => ({
   },
 }));
 vi.mock('@/components/AppLink', () => ({
-  default: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => createElement('a', props),
+  default: ({ prefetch: _prefetch, onNavigate: _onNavigate, ...props }: ComponentProps<'a'> & { prefetch?: boolean; onNavigate?: () => void }) => createElement('a', props),
 }));
 
 vi.mock('@cuberoot/timer-ui/reconstruct-report', () => ({
@@ -1010,10 +1010,10 @@ describe('online competition views', () => {
       expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/manage/id');
     });
 
-    it('opens weekly practice without creating an event or loading the official board', async () => {
+    it('links to weekly practice without creating an event or loading the official board', async () => {
       await openLauncher();
-      await act(async () => button('周擂台测试 · 智能三阶').click());
-      expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/weekly-test');
+      const link = host.querySelector('dialog a.competition-test-weekly');
+      expect(link?.getAttribute('href')).toBe('/competitions/workspace/weekly-test');
       expect(api.createCompetitionTest).not.toHaveBeenCalled();
       await renderWorkspace(['weekly-test']);
       expect(host.querySelector('h1')?.textContent).toBe('周擂台赛测试');

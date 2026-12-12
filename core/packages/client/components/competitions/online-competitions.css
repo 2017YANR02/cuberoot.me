@@ -489,6 +489,7 @@ button.competition-match-player { cursor: pointer; }
 .competition-test-modes .competition-test-launch:hover:not(:disabled) { background: var(--accent); color: var(--accent-foreground); }
 .competition-test-modes .competition-test-launch:focus-visible { text-decoration: underline; }
 .competition-test-form .competition-test-weekly { width: 100%; border-radius: 9px; }
+.competition-test-form .competition-test-weekly[aria-disabled='true'] { cursor: not-allowed; opacity: .45; }
 .competition-test-fields .competition-field { justify-content: space-between; }
 .competition-test-fields {
   min-inline-size: 0;

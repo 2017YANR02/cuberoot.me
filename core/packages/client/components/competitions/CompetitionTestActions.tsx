@@ -3,6 +3,7 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, FlaskConical, Trophy } from '@app-foundation/icons/lucide';
 import { competitionProjectSupported } from '@cuberoot/shared/timer';
+import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { CompetitionHostAccessContext } from '@/hooks/useCompetitionRole';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
@@ -211,14 +212,12 @@ function CreateTestDialog({ onClose }: { onClose: () => void }) {
         <span role="alert" className="competition-error">{error}</span>
         {!organizations && <button type="button" className="competition-secondary" onClick={() => setRevision(value => value + 1)}>{t('重试', 'Retry')}</button>}
       </div>}
-      {(admin || !!organizations?.length) && <button type="button" className="competition-secondary competition-test-weekly" disabled={disabled}
-        onClick={() => {
-          close();
-          router.push((lang === 'zh' ? '/zh' : '') + WEEKLY_TEST_PATH);
-        }}>
+      {(admin || !!organizations?.length) && <AppLink href={WEEKLY_TEST_PATH} className="competition-secondary competition-test-weekly"
+        aria-disabled={disabled || undefined} tabIndex={disabled ? -1 : undefined}
+        onClick={event => { if (disabled) event.preventDefault(); }} onNavigate={close}>
         <Trophy size={16} aria-hidden />{t('周擂台测试 · 智能三阶', 'Weekly Arena test · Smart 3×3')}
         <ArrowUpRight size={16} aria-hidden />
-      </button>}
+      </AppLink>}
     </div>
   </dialog>;
 }
