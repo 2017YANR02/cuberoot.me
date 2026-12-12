@@ -1,5 +1,7 @@
 'use client';
 
+import { forumDistributionUrl } from '@cuberoot/shared/forum';
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { ChevronRight, Eye, Heart, MessageCircle } from '@app-foundation/icons/lucide';
@@ -118,6 +120,7 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
                 <Link href={`/forum/f/${thread.forumSlug}`} prefetch={false} className="community-feed-board">
                   {tr({ zh: thread.forumNameZh, en: thread.forumNameEn })}
                 </Link>
+                <ForumAiNotice declared={thread.aiGenerated} detected={thread.aiDetected} />
                 {renderBylineEnd?.(thread)}
               </div>
               {/* allow-nested-link: Content and media links below are siblings; neither wraps the other. */}
@@ -129,7 +132,7 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
                 <div className={`community-feed-images${imageUrls.length === 1 ? ' is-single' : ''}`}>
                   {imageUrls.slice(0, 4).map((url, index) => (
                     <Link key={`${url}-${index}`} href={`/forum/t/${thread.id}`} prefetch={false} loadingOverlay={false}>
-                      <img src={url} alt={tr({ zh: `帖子图片 ${index + 1}`, en: `Post image ${index + 1}` })} loading="lazy" />
+                      <img src={forumDistributionUrl(url, thread.aiGenerated ? thread.firstPostId : undefined)} alt={tr({ zh: `帖子图片 ${index + 1}`, en: `Post image ${index + 1}` })} loading="lazy" />
                     </Link>
                   ))}
                 </div>

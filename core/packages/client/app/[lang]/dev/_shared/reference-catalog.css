@@ -25,7 +25,17 @@
 
 .dev-reference-controls { margin-bottom: 16px; }
 .dev-reference--workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.dev-reference-workspace { display: grid; grid-template-columns: minmax(240px, 29%) minmax(0, 1fr); flex: 1; min-height: 0; border: 1px solid var(--border-default); border-radius: 12px; }
+.dev-reference-workspace {
+  --dev-reference-sidebar-size: clamp(240px, var(--dev-reference-sidebar-width, 29%), calc(100% - 320px));
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--dev-reference-sidebar-size) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+}
+.dev-reference-divider { inset-inline-start: calc(var(--dev-reference-sidebar-size) - 12px); }
 .dev-reference-sidebar { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--border-default); }
 .dev-reference-directory { overflow-y: auto; overscroll-behavior: contain; flex: 1; padding: 8px; }
 .dev-reference-entry { display: block; width: 100%; padding: 12px; text-align: left; border: 0; border-radius: 8px; color: var(--foreground); }
@@ -46,6 +56,7 @@
 .dev-reference-back { display: none; }
 @media (max-width: 700px) {
   .dev-reference-workspace { display: flex; flex-direction: column; }
+  .dev-reference-divider { display: none; }
   .dev-reference-sidebar { flex: 1; border: 0; }
   .dev-reference--workspace:not([data-detail]) .dev-reference-selected,
   .dev-reference--workspace[data-detail] .dev-reference-sidebar { display: none; }

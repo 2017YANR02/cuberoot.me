@@ -16,6 +16,9 @@ it('waits for a sustained hover, cancels a pending tooltip and opens help immedi
       children: props => createElement('button', { ...props, type: 'button' }, '?'),
     })));
     const button = host.querySelector('button')!;
+    // Legacy webviews throw even when :popover-open is only one of several selectors.
+    Object.defineProperty(button, 'showPopover', { value: undefined });
+    const closest = vi.spyOn(button, 'closest');
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     const pointer = (type: string, pointerType: string) => {
       const event = new Event(type, { bubbles: true });
@@ -40,6 +43,7 @@ it('waits for a sustained hover, cancels a pending tooltip and opens help immedi
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     await act(async () => vi.advanceTimersByTime(1));
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Coverage explanation');
+    expect(closest).not.toHaveBeenCalledWith(expect.stringContaining(':popover-open'));
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     await act(async () => button.dispatchEvent(pointer('pointerout', 'mouse')));
     await act(async () => button.dispatchEvent(pointer('pointerover', 'touch')));

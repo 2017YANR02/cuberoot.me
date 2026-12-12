@@ -10,7 +10,9 @@ import { useT } from '@/hooks/useT';
 import { DateInput } from '@/components/DateInput';
 import ScheduleTimeline from './ScheduleTimeline';
 
-export default function Schedules({ actor }: { actor: StaffActor }) {
+import { granted, type Delegation } from '@app-foundation/employee-workspace/access';
+
+export default function Schedules({ actor }: { actor: StaffActor & Delegation }) {
   const t = useT();
   const { api, Button } = useWorkspace();
   const [selected, setSelected] = useQueryState('schedule', parseAsString.withDefault(''));
@@ -30,7 +32,7 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
   useEffect(() => { live.current = true; return () => { live.current = false; operation.current++; }; }, []);
   useEffect(() => { operation.current++; setRenameGroup(null); setTask(null); setEditing(null); setRemoving(false); }, [selected]);
   const newId = useRef('');
-  const administrator = actor.kind === 'admin';
+  const administrator = actor.kind === 'admin' || granted(actor, 'planning');
   const schedules = (resource.data?.schedules ?? []).filter(row => !deletedIds.has(row.id));
   const selectedSchedule = resource.data?.selected;
   const schedule = (selectedSchedule && !deletedIds.has(selectedSchedule.id) ? selectedSchedule : undefined) ?? schedules.find(row => row.id === selected) ?? schedules[0];

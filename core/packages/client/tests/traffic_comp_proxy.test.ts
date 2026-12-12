@@ -23,6 +23,19 @@ describe('competition proxy query budget', () => {
     expect((await request()).status).toBe(200);
     expect(upstream).toHaveBeenCalledTimes(1);
   });
+  it('distinguishes a local proxy timeout from an upstream failure without retrying either', async () => {
+    vi.mocked(trafficDefenseEnabled).mockResolvedValue(false);
+    const upstream = vi.fn()
+      .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+      .mockRejectedValueOnce(new TypeError('network failure'));
+    vi.stubGlobal('fetch', upstream);
+    const timeout = await request('?v=5');
+    expect(timeout.status).toBe(504);
+    expect(await timeout.json()).toMatchObject({ code: 'competition_proxy_timeout' });
+    expect((await request('?v=5')).status).toBe(502);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects cache-busting variants before contacting the origin', async () => {
     const upstream = vi.fn();
     vi.stubGlobal('fetch', upstream);
@@ -47,6 +60,20 @@ describe('competition proxy query budget', () => {
     );
     const headers = (upstream.mock.calls[0] as unknown as [string, RequestInit])[1].headers as Headers;
     expect(await verifyCompetitionProof('s'.repeat(32), headers.get(COMPETITION_SERVICE_HEADER)!, 'service', '/v1/cubing-live/TestComp2026?v=4&only=333')).toBe(true);
+  });
+
+  it('forwards the v5 status query without weakening the signed path or enabling visitor caching', async () => {
+    const upstream = vi.fn(async (_path: string, _options: RequestInit) => Response.json({ stale: true }));
+    vi.stubGlobal('fetch', upstream);
+    const query = '?v=5&only=status';
+    const proof = await createCompetitionProof('s'.repeat(32), 'service', '/api/comp/TestComp2026' + query);
+    const response = await request(query, { [COMPETITION_SERVICE_HEADER]: proof });
+    const [url, init] = upstream.mock.calls[0];
+    const path = '/v1/cubing-live/TestComp2026' + query;
+    expect(url).toBe('https://api.cuberoot.me' + path);
+    expect(await verifyCompetitionProof('s'.repeat(32), new Headers(init.headers).get(COMPETITION_SERVICE_HEADER)!, 'service', path)).toBe(true);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ stale: true });
   });
 
   it('never elevates a browser to an internal service and preserves the session limit', async () => {

@@ -29,9 +29,9 @@ export function compLocalDate(nowMs: number, lon: number | null | undefined, cou
 }
 
 /** Keep official date-only values as calendar dates. Convert timestamped fields at their own instant. */
-export function formatCompDateTime(iso: string, zone: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-  const date = new Date(iso);
+export function formatCompDateTime(value: string | number, zone: string): string {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
   const wall = wallPartsIn(zone, date);
   return `${dateKey(wall)} ${timeKey(wall)}`;

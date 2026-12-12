@@ -168,7 +168,7 @@ export const VARIANTS: VariantSpec[] = [
     key: 'half_xcross',
     file: 'half_xcross.csv',
     id_col: 'id',
-    stages: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'],
+    stages: ['half_cross', 'half_xcross', 'half_xxcross', 'half_xxxcross'],
     angleToColor: ANGLE_COLOR_STD,
     colFor: (stage, angle) => `${stage}_${angle}`,
   },

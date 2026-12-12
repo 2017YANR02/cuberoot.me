@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import './scramble-222-config.css';
 
 export interface TimerPillToggleProps {
   ariaLabel: string;

@@ -87,7 +87,7 @@ export async function buildDocumentDocx(title: string, document: RichTextNode): 
   return Packer.toBlob(output);
 }
 
-export async function buildDocumentPdf(title:string,document:RichTextNode,options?:{brand?:boolean;subtitle?:string}):Promise<Blob> {
+export async function buildDocumentPdf(title:string,document:RichTextNode,options?:{brand?:boolean;subtitle?:string;xmp?:string}):Promise<Blob> {
   const [{jsPDF}, fonts, svg] = await Promise.all([import('jspdf'), import('./pdf-fonts'), import('./pdf-svg')]);
   const branding = options?.brand ? await import('./pdf-logo') : null;
   const logo = branding ? await branding.loadPdfLogo('mark') : null;
@@ -97,6 +97,11 @@ export async function buildDocumentPdf(title:string,document:RichTextNode,option
     drawSvg: (doc,image,x,y,w,h) => svg.embedSvg(doc,svg.svgStringToElement(image),x,y,w,h),
     drawLogo: branding ? (doc,x,y,h) => branding.drawPdfLogo(doc,logo,x,y,h) : undefined,
   },options);
+  if (options?.xmp) {
+    // Metadata streams were introduced in PDF 1.4. jsPDF 4.2 defaults to 1.3.
+    (pdf as typeof pdf & { __private__: { setPdfVersion(version: string): void } }).__private__.setPdfVersion('1.4');
+    pdf.addMetadata(options.xmp, true);
+  }
   return pdf.output('blob');
 }
 

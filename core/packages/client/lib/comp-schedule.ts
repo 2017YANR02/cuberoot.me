@@ -82,6 +82,8 @@ export async function fetchCompSchedule(compId: string): Promise<ScheduleData | 
     try {
       try {
         const res = await fetch(apiUrl(`/v1/wca/comp/${encodeURIComponent(compId)}/schedule`));
+        // A deliberate cooldown must not be turned into a much larger upstream request.
+        if ([401, 403, 429, 503].includes(res.status)) return null;
         if (res.ok) {
           const data = ((await res.json()) as { schedule: ScheduleData | null }).schedule;
           if (data) cacheSet(compId, data);

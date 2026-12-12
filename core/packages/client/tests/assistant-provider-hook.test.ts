@@ -76,11 +76,11 @@ it('ignores stale eligibility across a network change and selects the configured
   expect(state.providers).toEqual(['deepseek']);
 });
 
-it('retains a previously confirmed domestic model when refresh fails',async()=>{
+it('drops previously confirmed overseas providers when refresh fails',async()=>{
   fetcher.mockResolvedValueOnce(Response.json({providers:['openai','deepseek']}));
   await act(async()=>root.render(createElement(View,{active:true})));
   fetcher.mockRejectedValueOnce(new Error('unavailable'));
   await act(async()=>window.dispatchEvent(new Event('online')));
-  expect(state.providers).toEqual(['deepseek']);
-  expect(await state.providerForSend()).toBe('deepseek');
+  expect(state.providers).toEqual([]);
+  expect(await state.providerForSend()).toBe('bailian');
 });

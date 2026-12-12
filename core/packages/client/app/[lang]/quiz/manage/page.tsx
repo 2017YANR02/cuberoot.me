@@ -13,7 +13,7 @@ import { Check, Languages, Trash2 } from '@app-foundation/icons/lucide';
 import type { QuizDraft } from '@cuberoot/shared/quiz';
 import PageBackLink from '@/components/PageBackLink';
 import { UserIdLabel } from '@/components/UserIdLabel';
-import { tr, useLang } from '@/i18n/tr';
+import { tr } from '@/i18n/tr';
 import { useIsAdmin } from '@/lib/auth-store';
 import {
   deleteQuestion, fetchAllQuestions, fetchQuizReports, resolveQuizReport, updateQuestion,
@@ -24,13 +24,13 @@ import '../quiz.css';
 
 export default function QuizManagePage() {
   const isAdmin = useIsAdmin();
-  const zh = useLang() === 'zh';
   const [reports, setReports] = useState<QuizReportRow[] | null>(null);
   const [questions, setQuestions] = useState<CommunityQuestionRow[] | null>(null);
   const [error, setError] = useState('');
   // 展开编辑的那道题:null = 都没展开。补译就在展开的编辑器里做。
   const [editing, setEditing] = useState<{ id: number; draft: QuizDraft } | null>(null);
-  const [note, setNote] = useState('');
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -51,7 +51,12 @@ export default function QuizManagePage() {
       const base = editing && editing.id === row.id ? editing.draft : draftFromRow(row);
       applyRow(await updateQuestion(row.id, { ...base, ...patch }));
       setEditing(null);
-      setNote('');
+      setNotes((prev) => {
+        if (!(row.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
     } catch {
       setError(tr({zh:'题目保存失败，请刷新后重试。', en:'Could not save the question. Refresh and try again.'}));
     } finally {
@@ -63,6 +68,7 @@ export default function QuizManagePage() {
     setBusy(true);
     try {
       await deleteQuestion(id);
+      setConfirmDeleteId(null);
       setQuestions((qs) => (qs ? qs.filter((q) => q.id !== id) : qs));
       setReports((rs) => (rs ? rs.filter((r) => r.questionId !== id) : rs));
     } catch {
@@ -111,7 +117,7 @@ export default function QuizManagePage() {
           <ul className="quiz-mine-list">
             {reports.map((r) => (
               <li key={r.id} className="quiz-mine-item">
-                <div className="quiz-mine-q">{zh ? (r.qZh || r.qEn) : (r.qEn || r.qZh)}</div>
+                <div className="quiz-mine-q">{tr({ zh: r.qZh || r.qEn, en: r.qEn || r.qZh })}</div>
                 <p className="quiz-mine-note">
                   {tr({ zh: '举报理由:', en: 'Reason: ' })}{r.reason}
                 </p>
@@ -146,9 +152,11 @@ export default function QuizManagePage() {
               const open = editing?.id === q.id;
               const needsZh = !q.qZh.trim();
               const needsEn = !q.qEn.trim();
+              const rowNote = notes[q.id] ?? '';
+              const confirmingDelete = confirmDeleteId === q.id;
               return (
                 <li key={q.id} className={`quiz-mine-item${q.status === 'hidden' ? ' is-hidden' : ''}`}>
-                  <div className="quiz-mine-q">{zh ? (q.qZh || q.qEn) : (q.qEn || q.qZh)}</div>
+                  <div className="quiz-mine-q">{tr({ zh: q.qZh || q.qEn, en: q.qEn || q.qZh })}</div>
                   <div className="quiz-mine-meta">
                     <span>{q.authorName}</span>
                     <UserIdLabel contact userId={q.authorUserId} />
@@ -213,8 +221,8 @@ export default function QuizManagePage() {
                         <input
                           autoComplete="off"
                           className="quiz-input quiz-manage-note"
-                          value={note}
-                          onChange={(e) => setNote(e.target.value)}
+                          value={rowNote}
+                          onChange={(e) => setNotes((prev) => ({ ...prev, [q.id]: e.target.value }))}
                           maxLength={500}
                           placeholder={tr({ zh: '下架理由(会通知作者)', en: 'Reason (the author is told)' })}
                           aria-label={tr({ zh: '下架理由', en: 'Takedown reason' })}
@@ -222,8 +230,8 @@ export default function QuizManagePage() {
                         <button
                           type="button"
                           className="quiz-btn"
-                          disabled={busy || !note.trim()}
-                          onClick={() => { void save(q, { status: 'hidden', hiddenNote: note.trim() }); }}
+                          disabled={busy || !rowNote.trim()}
+                          onClick={() => { void save(q, { status: 'hidden', hiddenNote: rowNote.trim() }); }}
                         >
                           {tr({ zh: '下架', en: 'Take down' })}
                         </button>
@@ -239,15 +247,37 @@ export default function QuizManagePage() {
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      className="quiz-btn"
-                      disabled={busy}
-                      onClick={() => { void remove(q.id); }}
-                    >
-                      <Trash2 size={14} aria-hidden />
-                      {tr({ zh: '删除', en: 'Delete' })}
-                    </button>
+                    {confirmingDelete ? (
+                      <>
+                        <button
+                          type="button"
+                          className="quiz-btn"
+                          disabled={busy}
+                          onClick={() => { void remove(q.id); }}
+                        >
+                          <Trash2 size={14} aria-hidden />
+                          {tr({ zh: '确认删除', en: 'Confirm delete' })}
+                        </button>
+                        <button
+                          type="button"
+                          className="quiz-btn"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          {tr({ zh: '取消', en: 'Cancel' })}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="quiz-btn"
+                        disabled={busy}
+                        onClick={() => setConfirmDeleteId(q.id)}
+                      >
+                        <Trash2 size={14} aria-hidden />
+                        {tr({ zh: '删除', en: 'Delete' })}
+                      </button>
+                    )}
                   </div>
                 </li>
               );

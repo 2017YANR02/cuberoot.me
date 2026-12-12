@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCompetitionNotificationPreferences as defaults, dueCompetitionReminders, matchesCompetitionAnnouncement,
+import { defaultCompetitionNotificationPreferences as defaults, dueCompetitionReminders, regionalCompetitionReminders, regionalReminderDue, matchesCompetitionAnnouncement,
   parseCompetitionNotificationPreferences, type CompetitionAnnouncement } from '@cuberoot/shared/competition-notifications';
 
 const announcement: CompetitionAnnouncement = { id: 'Test2026', name: 'Test 2026', name_zh: null, country: 'cn', city: 'Shanghai',
@@ -54,4 +54,17 @@ describe('competition subscription rules', () => {
     expect(dueCompetitionReminders(changed, p, open + 86_400_000, 0)[0].key)
       .not.toBe(dueCompetitionReminders(registration, p, open, 0)[0].key);
   });
+});
+
+it('schedules the start 24 hours ahead and never sends it again at the half-hour mark', () => {
+  const at = Date.parse('2026-12-19T08:00:00+08:00');
+  const reminders = regionalCompetitionReminders({ ...registration, country_iso2: 'CN', start: new Date(at).toISOString() });
+  const start = reminders.find(r => r.kind === 'comp_start')!;
+  expect(start.fireAt).toBe(Date.parse('2026-12-18T08:00:00+08:00'));
+  expect(regionalReminderDue(start, start.fireAt - 1, 0)).toBe(false);
+  expect(regionalReminderDue(start, start.fireAt, 0)).toBe(true);
+  expect(regionalReminderDue(start, at - 30 * 60_000, 0)).toBe(false);
+  expect(reminders.find(r => r.kind === 'comp_registration_close')?.minutes).toBe(30);
+  expect(regionalCompetitionReminders({ ...registration, country_iso2: 'CN', start: '2026-12-19' })
+    .some(r => r.kind === 'comp_start')).toBe(false);
 });

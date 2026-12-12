@@ -14,6 +14,7 @@
  *       (只推进基线 + 记账,不发推),否则每个值都像新破 PR。
  */
 import { notifyMonitorOwner } from '../utils/monitor_alerts.js';
+import { wcaFetch } from '../utils/wca_source.js';
 import { deliverBoth } from './parallel_notice.js';
 import { countPushed, getPushedSet, markPushed, type MonitorId } from './state.js';
 import { getWatchedWcaIds } from './watched.js';
@@ -157,7 +158,7 @@ async function gql<T>(query: string, variables?: Record<string, unknown>): Promi
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   try {
-    const res = await fetch(WCA_LIVE_API, {
+    const res = await wcaFetch(WCA_LIVE_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(variables ? { query, variables } : { query }),

@@ -50,6 +50,8 @@ PostgreSQL schema 变更的 source of truth。`apply_migrations.sh` 会在部署
 
 计时器启动统计增量 `0166_timer_boot_events.sql` 新增按单次打开 UUID 去重的启动结果表；只保存内核、系统、容器和支持状态分桶，不保存完整 UA、IP、错误正文或账号，并由应用保留最近 90 天。
 
+计时器启动诊断增量 `0408_timer_boot_trace.sql` 追加可空的 trace 字段。按单次打开记录线路、版本和浏览器分桶，失败及超时后续状态全量记录，普通成功的详细耗时抽样 5%。通过单次打开 UUID 关联首条错误。沿用 90 天清理，无账号关联，账号删除不涉及此表。
+
 主站 Platform 底座增量 `0167_platform_core.sql` 的升级基线是已应用至 `0166_timer_boot_events.sql` 的现有数据库。它在统一 `app_users` 身份下新增目录、学习、交易、内容、讲师、QR、隐私、审计、outbox 与幂等模型，以整数最小货币单位、支付核验、状态机、只追加账本、稳定 actor key 和复合外键约束交易与管理写入；它不恢复旧 Platform SQLite 双写，也不迁移少量 demo 或计时器历史数据，不能当作空库初始化脚本单独执行。
 
 Platform 账号注销增量 `0168_platform_account_deletion.sql` 由 `app_users` 的 `BEFORE DELETE` 触发器原子覆盖 48 张直接关联表：删除私有和短期数据，擦除订单、报名、测验、证书、讲师及提现资料中的 PII，保留并墓碑化交易、同意、版本、账本和审计证据。12 张只追加表仅接受该嵌套删除事务的精确字段变更，直接伪造事务变量仍会拒绝；真实 PostgreSQL 事务夹具在测试 workflow 中逐次验证。
@@ -93,6 +95,7 @@ WCA 自学来源增量 `0185_wca_self_taught.sql` 允许老师关系的老师 ID
 - `0360_platform_lesson_type_and_order.sql` 新增显式课时类型，并支持同一事务交换相邻课时顺序。
 - `0361_platform_course_presentation_defaults.sql` 为历史课程补齐展示默认值，保留既有课程修订。
 - `0362_platform_quiz_content_reviews.sql` 扩展课程内容审核，校验测验所属课时及审核版本，并为每份测验保留独立的待审记录。账号注销沿用审核记录的账号外键。
+- `0400_restore_approved_platform_video_lessons.sql` 在已上线课程中补发有明确历史审批、候选视频资产已就绪且后续未改动的首次发布课时。追加已发布修订和正常的课时发布事件，保留原审核记录、顺序和访问范围。迁移只改数据。
 
 `0328_wca_multiple_teams.sql` 将 WCA ID 唯一约束改为 `(wca_id, team_id)` 组合唯一，保留旧成员编号及全部归属。`0329_cubicle_roster.sql` 按维护者名单增加 Cubicle 的 14 位成员归属，不替换原厂商战队；身份核对及姓名差异确认见 [导入记录](../../../../docs/data/imports/cubicle-2026-11-12.md)。目录按 WCA ID 去重，无 WCA ID 的同名成员仍按独立 `member_id` 计数。先迁移并部署 API，再发布客户端；新版 PUT 要求 `names` 数组，旧版单个 `name` 请求会被拒绝，避免旧编辑器清空新增归属。
 
@@ -141,3 +144,25 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 `0300_account_deskpet_selection.sql` 为账号增加桌宠选择。复用账号资料接口，合并保留目标账号的非空选择，注销随账号删除。需先迁移数据库再发布服务端，最后发布客户端。
 
 `0302_comp_absences.sql` 按比赛和 WCA ID 保存管理员确认的不参加记录，支持恢复；官方报名和成绩不变。账号注销仅清空最后编辑者引用，更正记录保留。初始记录为维护者确认的江门公开赛 2026 两位选手：2019JIAN54、2023DONG20。共同选手功能及其专用 API 已于 2026-11-07 移除；历史迁移、表和更正记录保留，不再提供名单维护入口。
+
+### 员工工作台
+
+- `0402_collaborative_document_search.sql` 保存可检索的正文与单元格。首次按权限检索时建立缓存，文件更新后刷新，删除文件时级联清理。
+- `0403_workspace_team_rooms.sql` 保存项目群成员、群消息、项目总结及个人周报。用户注销时删除群成员资格和个人周报，群消息保留并清空作者。
+- `0404_workspace_expense_settings.sql` 为公司保存员工报销助手设置和版本号。
+- `0405_workspace_shared_html.sql` 保存员工发布的 HTML 及其版本。撤回后两个网站的公开链接同时失效，注销发布者账号时级联清理。
+
+### 比赛提醒
+
+- `0406_competition_milestone_reminders.sql` 保存访客设备订阅的比赛提醒类型，以及比赛报名是否暂停和暂停时间。已有访客设备默认保留报名开始提醒。
+
+- `0407_workspace_admin_grants.sql` 记录按员工分配的管理权限。权限不改变网站全权管理员标志，停用和注销时清空。
+
+### Android 华为渠道通知
+
+- `0409_android_huawei_getui.sql` 允许 `me.cuberoot.app.huawei` 使用生产环境个推，设备绑定仍按提供方、环境、包名和客户端标识隔离。鸿蒙和 APNs 的允许范围保持不变。
+
+### 论坛内容声明
+
+- `0410_forum_ai_generated.sql` 在每个楼层记录作者的 AI 生成合成声明，主题使用首楼的声明。默认值 false 表示未声明，旧客户端编辑未传该字段时保留原值。
+- `0411_forum_media_ai_check.sql` 在 `article_image` 和 `forum_videos` 保存上传原文件的检查结果，旧附件为 NULL，未重新扫描。新增 `forum_posts.ai_detected` 独立于作者声明，按发帖及正文编辑时使用的附件计算。

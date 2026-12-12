@@ -1,32 +1,19 @@
 'use client';
 
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { ArrowUpRight, Code2, Cpu, Globe, Network, Palette, Settings2, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ArrowUpRight, Code2, Cpu, Globe, Network, Palette, RotateCw, Settings2 } from 'lucide-react';
 import Link from '@/components/AppLink';
-import DevTopbar from './_shared/DevTopbar';
-import MoreToggle from '@/components/MoreToggle';
-import { Tooltip } from '@/components/Tooltip';
+import SearchInput from '@/components/SearchInput';
+import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { useT } from '@/hooks/useT';
-import { tr, type Msg } from '@/i18n/tr';
-import { isTrackpadSwipe } from '@/lib/cube-trackpad';
-import { CUBE_POSES, cubeRotationTransform, dragCubeRotation, nearestCubeFace, rotationFromMatrix, rotationFromPose, type CubeFace, type CubeRotation } from './_cube-orbit';
-import './code_index.css';
+import { tr } from '@/i18n/tr';
+import DevTopbar from './_shared/DevTopbar';
+import DevSpeedCube from './_net/DevSpeedCube';
+import { buildFaceStickerMap, matchDevEntry, WCA_FACE_META, type CubeFace, type DevEntry, type DevFace } from './_net/dev-catalog';
+import './_net/dev-net.css';
 
-interface Entry {
-  href: string;
-  name: Msg;
-  description: Msg;
-}
-
-interface Face {
-  id: CubeFace;
-  name: Msg;
-  icon: LucideIcon;
-  entries: Entry[];
-}
-
-// One catalog supplies both the focused face and the unfolded navigation.
-const FACES: Face[] = [
+// Single catalog driving both the unfolded WCA cross net and the synced 3D speedcube.
+const FACES: DevFace[] = [
   {
     id: 'system', name: { zh: '系统', en: 'System' }, icon: Network,
     entries: [
@@ -34,6 +21,7 @@ const FACES: Face[] = [
       { href: '/dev/infrastructure', name: { zh: '基础设施', en: 'Infrastructure' }, description: { zh: '生产环境、请求路径、发布、监控与恢复', en: 'Production systems, request routing, releases, monitoring and recovery' } },
       { href: '/dev/dns-routing', name: { zh: '域名与路由', en: 'DNS & routing' }, description: { zh: '同一个网址为何连接不同服务器', en: 'Why one address can connect to different servers' } },
       { href: '/dev/auth', name: { zh: '账号全流程', en: 'Account lifecycle' }, description: { zh: '跨端登录、绑定、合并与注销', en: 'Sign-in, linking, merging and deletion across platforms' } },
+      { href: '/dev/changelog', name: { zh: '更新日志', en: 'Changelog' }, description: { zh: '站点更新记录、开发日历与交互画卷', en: 'Release timeline, commit calendar and interactive landscape' } },
     ],
   },
   {
@@ -85,242 +73,317 @@ const FACES: Face[] = [
   },
 ];
 
-const ENTRY_COUNT = FACES.reduce((count, face) => count + face.entries.length, 0);
-// Deliberately scattered, but stable across SSR, language switches and dragging.
-// Reserve the center for the category and the top-right sticker for its number.
-const STICKER_SLOTS = [[0, 5, 6, 7, 1, 3, 8], [1, 3, 6, 8, 0, 5, 7], [0, 3, 5, 8, 1, 6, 7], [1, 5, 6, 8, 0, 3, 7], [0, 3, 7, 8, 1, 5, 6], [1, 3, 5, 6, 0, 7, 8]];
-
-interface CubeDrag {
-  id: number;
-  startX: number;
-  startY: number;
-  start: CubeRotation;
-  current: CubeRotation;
-  moved: boolean;
+const NET_ORDER: readonly CubeFace[] = ['compute', 'build', 'system', 'design', 'ecosystem', 'operations'];
+const FACE_BY_ID = new Map<CubeFace, DevFace>(FACES.map(face => [face.id, face]));
+const STICKER_MAPS = new Map<CubeFace, Map<number, DevEntry>>(FACES.map(face => [face.id, buildFaceStickerMap(face)]));
+const ENTRY_INDEX = new Map<string, { entry: DevEntry; face: DevFace }>();
+for (const face of FACES) {
+  for (const entry of face.entries) ENTRY_INDEX.set(entry.href, { entry, face });
 }
 
-function EntryLinks({ entries, detailed = false }: { entries: Entry[]; detailed?: boolean }) {
-  return <div className={`dev-cube-links${detailed ? ' dev-cube-links-detailed' : ''}`}>
-    {entries.map(entry => <Tooltip key={entry.href} content={tr(entry.description)}>{tip => <Link {...tip} href={entry.href} prefetch={false} className="dev-cube-link">
-        <span><span className="dev-cube-link-name">{tr(entry.name)}</span>
-          {detailed && <span className="dev-cube-link-description">{tr(entry.description)}</span>}
-        </span>
-        <ArrowUpRight size={16} aria-hidden="true" />
-      </Link>}</Tooltip>)}
-  </div>;
+interface HoverState {
+  href: string;
+  face: CubeFace;
+  source: 'net' | 'cube';
 }
 
 export default function DevIndexPage() {
   const t = useT();
-  const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState(0);
-  const [rotation, setRotation] = useState<CubeRotation>(() => rotationFromPose(CUBE_POSES.system));
-  const [dragging, setDragging] = useState(false);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const rotorRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<HTMLElement>(null);
-  const pointer = useRef<CubeDrag | null>(null);
-  const swipe = useRef<{ rotation: CubeRotation; idleTimer: number } | null>(null);
-  const frame = useRef(0);
-  const suppressClick = useRef(false);
-  const active = FACES[selected];
+  const router = useEntryRouter();
+  const [query, setQuery] = useState('');
+  const [hovered, setHovered] = useState<HoverState | null>(null);
+  // Sticky focused face (never snaps back to system when crossing gaps between tiles).
+  const [focusedFace, setFocusedFace] = useState<CubeFace>('system');
+  // Settled 3D cube target face (debounced slightly across faces to ignore fast mouse sweeps).
+  const [cubeFace, setCubeFace] = useState<CubeFace>('system');
+  const [guideSignal, setGuideSignal] = useState(0);
+  const [twistSignal, setTwistSignal] = useState(0);
+  const searchHostRef = useRef<HTMLDivElement>(null);
+  const faceSettleTimer = useRef<number | null>(null);
+  const leaveGraceTimer = useRef<number | null>(null);
 
-  const displayedRotation = () => rotationFromMatrix(
-    new DOMMatrixReadOnly(getComputedStyle(rotorRef.current!).transform),
-  );
-
-  const drawRotation = () => {
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      const next = pointer.current?.current ?? swipe.current?.rotation;
-      if (next) setRotation(next);
-    });
-  };
-
-  const stopPointer = () => {
-    cancelAnimationFrame(frame.current);
-    frame.current = 0;
-    const drag = pointer.current;
-    pointer.current = null;
-    setDragging(false);
-    if (drag && sceneRef.current?.hasPointerCapture(drag.id)) {
-      sceneRef.current.releasePointerCapture(drag.id);
+  const clearFaceSettle = () => {
+    if (faceSettleTimer.current !== null) {
+      window.clearTimeout(faceSettleTimer.current);
+      faceSettleTimer.current = null;
     }
   };
 
-  const selectFace = (face: CubeFace) => {
-    if (swipe.current) window.clearTimeout(swipe.current.idleTimer);
-    swipe.current = null;
-    stopPointer();
-    setSelected(FACES.findIndex(item => item.id === face));
-    setRotation(rotationFromPose(CUBE_POSES[face]));
+  const clearLeaveGrace = () => {
+    if (leaveGraceTimer.current !== null) {
+      window.clearTimeout(leaveGraceTimer.current);
+      leaveGraceTimer.current = null;
+    }
   };
 
-  const finishSwipe = () => {
-    if (swipe.current) selectFace(nearestCubeFace(swipe.current.rotation, active.id));
-  };
-
-  const onWheel = useEffectEvent((event: WheelEvent) => {
-    if (expanded || pointer.current || !isTrackpadSwipe(event)) return;
-    if (!(event.target instanceof Element) || !event.target.closest('.dev-cube-rotor, .dev-cube-open')) return;
-    event.preventDefault();
-
-    const previous = swipe.current;
-    if (previous) window.clearTimeout(previous.idleTimer);
-    else setDragging(true);
-    swipe.current = {
-      rotation: dragCubeRotation(previous?.rotation ?? displayedRotation(), -event.deltaX, -event.deltaY),
-      // Wheel events have no gesture-end event. Snap after the swipe and its momentum settle.
-      idleTimer: window.setTimeout(finishSwipe, 150),
-    };
-    drawRotation();
-  });
-
-  useEffect(() => {
-    const scene = sceneRef.current;
-    const handleWheel = (event: WheelEvent) => onWheel(event);
-    scene?.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      scene?.removeEventListener('wheel', handleWheel);
-      if (swipe.current) window.clearTimeout(swipe.current.idleTimer);
-      swipe.current = null;
-      cancelAnimationFrame(frame.current);
-      frame.current = 0;
-    };
+  useEffect(() => () => {
+    clearFaceSettle();
+    clearLeaveGrace();
   }, []);
 
-  const finishDrag = (event: PointerEvent<HTMLElement>) => {
-    const drag = pointer.current;
-    if (!drag || drag.id !== event.pointerId) return;
-    suppressClick.current = drag.moved;
-    if (drag.moved) selectFace(nearestCubeFace(drag.current, active.id));
-    else stopPointer();
-  };
-
-  const beginDrag = (event: PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || !event.isPrimary || expanded || pointer.current) return;
-    if (!(event.target instanceof Element) || !event.target.closest('.dev-cube-rotor, .dev-cube-open')) return;
-    // Catch an in-flight snap at its displayed pose rather than jumping to its
-    // target when the user grabs the cube again before the transition finishes.
-    const start = displayedRotation();
-    finishSwipe();
-    suppressClick.current = false;
-    pointer.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, start, current: start, moved: false };
-
-  };
-
-  const moveDrag = (event: PointerEvent<HTMLElement>) => {
-    const drag = pointer.current;
-    if (!drag || drag.id !== event.pointerId) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) > 5) {
-      drag.moved = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      setDragging(true);
+  const scheduleCubeFace = useCallback((face: CubeFace, immediate = false) => {
+    clearFaceSettle();
+    if (immediate) {
+      setCubeFace(face);
+      setGuideSignal(n => n + 1);
+      return;
     }
-    if (!drag.moved) return;
-    drag.current = dragCubeRotation(drag.start, dx, dy);
-    drawRotation();
+    faceSettleTimer.current = window.setTimeout(() => {
+      faceSettleTimer.current = null;
+      setCubeFace(face);
+      setGuideSignal(n => n + 1);
+    }, 110);
+  }, []);
+
+  const trimmedQuery = query.trim();
+  const matchingHrefs = useMemo(() => {
+    if (!trimmedQuery) return null;
+    const set = new Set<string>();
+    for (const face of FACES) {
+      for (const entry of face.entries) {
+        if (matchDevEntry(entry, face, trimmedQuery)) set.add(entry.href);
+      }
+    }
+    return set;
+  }, [trimmedQuery]);
+
+  const topSearchMatch = useMemo(() => {
+    if (!matchingHrefs || matchingHrefs.size === 0) return null;
+    for (const face of FACES) {
+      for (const entry of face.entries) {
+        if (matchingHrefs.has(entry.href)) return { entry, face };
+      }
+    }
+    return null;
+  }, [matchingHrefs]);
+
+  useEffect(() => {
+    if (topSearchMatch) {
+      setFocusedFace(topSearchMatch.face.id);
+      scheduleCubeFace(topSearchMatch.face.id, true);
+    }
+  }, [topSearchMatch, scheduleCubeFace]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      event.preventDefault();
+      searchHostRef.current?.querySelector('input')?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const enterNetFace = (faceId: CubeFace) => {
+    setFocusedFace(faceId);
+    scheduleCubeFace(faceId);
   };
 
-  // Faces remain mounted in both views. CSS interpolates their actual geometry,
-  // including an interrupted/reversed transition, without snapshots or timers.
-  const toggle = () => {
-    if (pointer.current) selectFace(nearestCubeFace(pointer.current.current, active.id));
-    finishSwipe();
-    toggleRef.current?.focus({ preventScroll: true });
-    setExpanded(value => !value);
+  const enterNetTile = (href: string, faceId: CubeFace) => {
+    clearLeaveGrace();
+    setHovered({ href, face: faceId, source: 'net' });
+    setFocusedFace(faceId);
+    scheduleCubeFace(faceId);
   };
+
+  const leaveNetTile = (href: string) => {
+    clearLeaveGrace();
+    // Brief grace window absorbs the 5px gap between adjacent stickers without flashing.
+    leaveGraceTimer.current = window.setTimeout(() => {
+      leaveGraceTimer.current = null;
+      setHovered(cur => (cur?.source === 'net' && cur.href === href ? null : cur));
+    }, 100);
+  };
+
+  // Hovering directly on the 3D mini cube highlights the 2D net & inspector
+  // without rotating the cube away from under the user's cursor.
+  const handleCubeHover = useCallback((href: string | null, face: CubeFace | null) => {
+    clearLeaveGrace();
+    if (href && face) {
+      setHovered({ href, face, source: 'cube' });
+      setFocusedFace(face);
+    } else {
+      setHovered(cur => (cur?.source === 'cube' ? null : cur));
+    }
+  }, []);
+
+  const handleManualFaceChange = useCallback((face: CubeFace) => {
+    setFocusedFace(face);
+  }, []);
+
+  const inspected = hovered ? ENTRY_INDEX.get(hovered.href) ?? null : topSearchMatch;
+  const inspectorFace = inspected?.face ?? FACE_BY_ID.get(focusedFace) ?? FACES[0];
+  const inspectorMeta = WCA_FACE_META[inspectorFace.id];
 
   return (
-    <div className="code-index" data-expanded={expanded} data-dragging={dragging} style={{
-      '--cube-rotation': cubeRotationTransform(rotation),
-    } as CSSProperties}>
-      <div className="code-index-wrap">
-        <header className="code-index-head">
+    <div className="dev-net">
+      <div className="dev-net-wrap">
+        <header>
           <DevTopbar home />
-          <div className="code-index-heading">
-            <div className="code-index-title-row">
-              <h1><span>/</span>dev<span className="code-index-cursor" aria-hidden="true">_</span></h1>
-              <span className="code-index-count">{ENTRY_COUNT} {t('个入口', 'entries')}</span>
-            </div>
-            <MoreToggle ref={toggleRef} expanded={expanded} onToggle={toggle}
-              aria-controls="dev-cube-scene" className="dev-cube-toggle">
-              {expanded ? t('收回魔方', 'Fold into cube') : t('展开全部', 'Unfold all')}
-            </MoreToggle>
-          </div>
         </header>
 
-        <main ref={sceneRef} id="dev-cube-scene" className="dev-cube-scene" aria-label={t('开发导航', 'Developer navigation')}
-          onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={finishDrag}
-          onPointerCancel={finishDrag} onLostPointerCapture={finishDrag}
-          onDragStart={event => event.preventDefault()}
-          onClickCapture={event => {
-            if (suppressClick.current && event.detail !== 0) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-            suppressClick.current = false;
-          }}>
-          <div className="dev-cube-rotor" ref={rotorRef}>
-            {FACES.map((face, index) => (
-              <section key={face.id} className="dev-cube-face" data-face={face.id}
-                data-active={index === selected}
-                aria-labelledby={`dev-face-${face.id}`}>
-                <div className="dev-cube-surface" data-site-surface="panel">
-                  <div className="dev-cube-stickers" inert={expanded} aria-hidden={expanded}>
-                    {Array.from({ length: 9 }, (_, cell) => {
-                      const slot = STICKER_SLOTS[index].indexOf(cell);
-                      const entry = slot >= 0 && slot < face.entries.length
-                        ? face.entries[(slot + index) % face.entries.length] : null;
-                      if (entry) return <Tooltip key={cell} content={`${tr(entry.name)} · ${tr(entry.description)}`} disabled={dragging || expanded}>
-                        {tip => <Link {...tip} href={entry.href} className="dev-cube-sticker" draggable={false}
-                          tabIndex={index === selected && !expanded ? 0 : -1}>
-                          <span className="dev-cube-sticker-label">{tr(entry.name)}</span>
-                        </Link>}
-                      </Tooltip>;
-                      return <span key={cell}>
-                        {cell === 4 && <face.icon className="dev-cube-category-icon" strokeWidth={1.25} aria-hidden="true" />}
-                      </span>;
-                    })}
-                  </div>
-                  <span className="dev-cube-index" aria-hidden="true">0{index + 1}</span>
-                  <h2 id={`dev-face-${face.id}`}>{tr(face.name)}</h2>
-                  <div className="dev-cube-face-links" inert={!expanded} aria-hidden={!expanded}><EntryLinks entries={face.entries} detailed /></div>
-                </div>
-              </section>
-            ))}
+        <main className="dev-net-grid" aria-label={t('魔方展开图开发导航', 'Unfolded cube developer navigation')}>
+          {/* Corner (1,1): Title & instant search */}
+          <div className="dev-net-corner-title">
+            <div className="dev-net-heading">
+              <h1 className="dev-net-title"><span>/</span>dev</h1>
+              <span className="dev-net-count">{ENTRY_INDEX.size} {t('个入口', 'entries')}</span>
+            </div>
+            <div className="dev-net-search" ref={searchHostRef}>
+              <SearchInput
+                withSearchIcon
+                value={query}
+                onChange={setQuery}
+                placeholder={t('搜索入口（按 /）', 'Search entries (press /)')}
+                ariaLabel={t('搜索开发入口', 'Search developer entries')}
+                className="dev-search-field"
+                onKeyDown={event => {
+                  if (event.key === 'Escape' && query) {
+                    event.preventDefault();
+                    setQuery('');
+                  }
+                }}
+              />
+            </div>
+            {matchingHrefs && matchingHrefs.size === 0 && (
+              <p className="dev-net-empty-note">{t('没有匹配项，按 Esc 清空', 'No matches — press Esc to clear')}</p>
+            )}
           </div>
 
-          <button type="button" className="dev-cube-open"
-            onClick={event => {
-              if (event.detail === 0 || !suppressClick.current) toggle();
-              suppressClick.current = false;
-            }}
-            onKeyDown={event => {
-              const delta = { ArrowLeft: [-200, 0], ArrowRight: [200, 0], ArrowUp: [0, -200], ArrowDown: [0, 200] }[event.key];
-              if (delta) {
-                event.preventDefault();
-                const next = dragCubeRotation(rotation, delta[0], delta[1]);
-                selectFace(nearestCubeFace(next, active.id));
-              } else if (event.key === 'Escape' || event.key === 'Home') {
-                event.preventDefault();
-                selectFace(event.key === 'Home' ? 'system' : active.id);
-              }
-            }}
-            inert={expanded} aria-hidden={expanded}
-            aria-label={t('拖动或用方向键旋转，松手吸附分类；单击展开', 'Drag or use arrow keys to rotate and snap to a category; click to unfold')} />
+          {/* Corner (1,3-4): Live synced 3D mini speedcube + entry inspector */}
+          <div
+            className="dev-net-inspector"
+            style={{ '--face-color': inspectorMeta.cssVar } as CSSProperties}
+          >
+            <div className="dev-net-mini-cube">
+              <DevSpeedCube
+                faces={FACES}
+                targetFace={cubeFace}
+                guideSignal={guideSignal}
+                activeHref={hovered?.href ?? topSearchMatch?.entry.href ?? null}
+                matchingHrefs={matchingHrefs}
+                twistSignal={twistSignal}
+                ariaLabel={t('与展开图同步的三维魔方预览', '3D cube synchronized with the unfolded net')}
+                onHoverEntry={handleCubeHover}
+                onSelectEntry={href => router.push(href)}
+                onManualFaceChange={handleManualFaceChange}
+              />
+            </div>
+            <div className="dev-net-inspector-copy">
+              <div className="dev-net-inspector-top">
+                <span className="dev-net-inspector-face">
+                  <span className="dev-wca-pip" aria-hidden="true" />
+                  <span className="dev-wca-code">{inspectorMeta.code}</span>
+                  <span>{tr(inspectorFace.name)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="dev-twist-btn"
+                  onClick={() => setTwistSignal(n => n + 1)}
+                  aria-label={t('演示魔方转动', 'Animate cube layer turns')}
+                  title={t('演示魔方转动', 'Animate cube layer turns')}
+                >
+                  <RotateCw size={14} aria-hidden="true" />
+                </button>
+              </div>
+              {inspected ? (
+                <>
+                  <h2 className="dev-net-inspector-title">{tr(inspected.entry.name)}</h2>
+                  <p className="dev-net-inspector-desc">{tr(inspected.entry.description)}</p>
+                  <span className="dev-net-inspector-slug">
+                    {inspected.entry.href}
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </span>
+                </>
+              ) : (
+                <>
+                  <h2 className="dev-net-inspector-title">{tr(inspectorFace.name)}</h2>
+                  <p className="dev-net-inspector-desc">
+                    {t('六个面全部摊开在一屏里。悬停任意色块查看说明，点击直达页面。', 'All six faces unfolded at once. Hover any tile for details, click to open.')}
+                  </p>
+                  <span className="dev-net-inspector-slug">WCA · U / L F R B / D</span>
+                </>
+              )}
+            </div>
+          </div>
 
-          <nav className="dev-cube-categories" aria-label={t('分类', 'Categories')} inert={expanded} aria-hidden={expanded}>
-            {FACES.map((face, index) => <button className="dev-cube-category" type="button" key={face.id}
-              aria-pressed={selected === index} aria-controls="dev-cube-scene"
-              onClick={() => selectFace(face.id)}>{tr(face.name)}</button>)}
-          </nav>
+          {/* The 6 unfolded 3x3 cube faces in authentic WCA cross positions */}
+          {NET_ORDER.map(faceId => {
+            const face = FACE_BY_ID.get(faceId);
+            if (!face) return null;
+            const meta = WCA_FACE_META[faceId];
+            const stickers = STICKER_MAPS.get(faceId)!;
+            const isFaceFocused = focusedFace === faceId;
+            return (
+              <section
+                key={faceId}
+                className="dev-net-face"
+                data-net-face={faceId}
+                data-focused={isFaceFocused || undefined}
+                style={{ '--face-color': meta.cssVar } as CSSProperties}
+                aria-labelledby={`dev-net-face-${faceId}`}
+                onMouseEnter={() => enterNetFace(faceId)}
+              >
+                <div className="dev-net-stickers">
+                  {Array.from({ length: 9 }, (_, cell) => {
+                    if (cell === 4) {
+                      return (
+                        <div key={cell} className="dev-net-center">
+                          <span className="dev-net-center-code" aria-hidden="true">{meta.code}</span>
+                          <face.icon className="dev-net-center-icon" size={18} strokeWidth={1.6} aria-hidden="true" />
+                          <h2 id={`dev-net-face-${faceId}`}>{tr(face.name)}</h2>
+                        </div>
+                      );
+                    }
+                    const entry = stickers.get(cell);
+                    if (!entry) {
+                      return <span key={cell} className="dev-net-blank" aria-hidden="true" />;
+                    }
+                    const isMatched = matchingHrefs ? matchingHrefs.has(entry.href) : true;
+                    const isActive = hovered?.href === entry.href;
+                    return (
+                      <Link
+                        key={cell}
+                        href={entry.href}
+                        prefetch={false}
+                        className="dev-net-tile"
+                        data-active={isActive || undefined}
+                        data-dim={matchingHrefs && !isMatched ? 'true' : undefined}
+                        data-match={matchingHrefs && isMatched ? 'true' : undefined}
+                        onMouseEnter={() => enterNetTile(entry.href, faceId)}
+                        onMouseLeave={() => leaveNetTile(entry.href)}
+                        onFocus={() => enterNetTile(entry.href, faceId)}
+                        onBlur={() => leaveNetTile(entry.href)}
+                      >
+                        <span className="dev-net-tile-pip" aria-hidden="true" />
+                        <span className="dev-net-tile-name">{tr(entry.name)}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
 
+          {/* Corner (3,1): Minimal WCA blueprint note */}
+          <div className="dev-net-corner-note" aria-hidden="true">
+            <div className="dev-net-palette-row">
+              {NET_ORDER.map(faceId => (
+                <span
+                  key={faceId}
+                  className="dev-net-palette-chip"
+                  style={{ '--face-color': WCA_FACE_META[faceId].cssVar } as CSSProperties}
+                >
+                  <span className="dev-wca-pip" />
+                  <span>{WCA_FACE_META[faceId].code}</span>
+                </span>
+              ))}
+            </div>
+            <p>CUBEROOT / DEV NET</p>
+          </div>
         </main>
-        <footer className="code-index-foot" aria-hidden="true">CUBEROOT <span>/</span> DEV</footer>
       </div>
     </div>
   );

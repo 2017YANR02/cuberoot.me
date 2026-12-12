@@ -32,6 +32,19 @@ export interface AvailableAppUpdate {
   versionCode?: number;
 }
 
+export interface BrowserBleBridgeStatus {
+  running: boolean;
+  httpPort: number | null;
+  tlsPort: number | null;
+  safariTrusted: boolean;
+}
+
+export interface BrowserBleBridgeHost {
+  getStatus(): Promise<BrowserBleBridgeStatus>;
+  trustSafariCert(): Promise<boolean>;
+  revokeSafariCert(): Promise<boolean>;
+}
+
 export interface InstalledAppAuth {
   busy: boolean;
   error: boolean;
@@ -123,6 +136,7 @@ interface PrimaryNavigationState {
 }
 
 export interface InstalledAppHost {
+  deferToolsUntilOpened?: boolean;
   nativeDifficulty?: import('@cuberoot/timer-ui').DifficultyHost;
   focusManualScrambleInput?(): Promise<void>;
   nativeTimerEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;
@@ -145,6 +159,8 @@ export interface InstalledAppHost {
     addSelectListener(listener: (id: PrimaryNavigationId | 'search') => void): Promise<InstalledAppListener>;
   };
   createBleTransport?(): BleTransport;
+  /** Optional macOS direct desktop bridge for Safari HTTPS/WSS Bluetooth support. */
+  browserBleBridge?: BrowserBleBridgeHost;
   multipleSmartCubes?: boolean;
   createStackmatSource?(): StackmatMicSource;
   appleMembership?(request: AppleMembershipRequest, session: WebSession): Promise<Omit<AppleMembershipResult, 'type' | 'requestId'>>;
@@ -159,6 +175,7 @@ export interface InstalledAppHost {
   netBattle?: InstalledAppNetBattle;
   openExternal(url: string): Promise<void>;
   print(title: string): Promise<void>;
+  exportPdf?(pdf: Blob, filename: string): Promise<void>;
   exportFile?(text: string, filename: string, mime: string): Promise<void>;
   writeClipboardText(text: string): Promise<void>;
   useAuth(language: SupportedLanguage): InstalledAppAuth;
@@ -167,6 +184,7 @@ export interface InstalledAppHost {
   version: string;
   icpFilingNumber?: string;
   generativeAiDisabled?: boolean;
+  toolsPetChat?: boolean;
   /** Native version/channel; absent on hosts without an Android update channel. */
   getAndroidUpdateInfo?(): Promise<{ versionName: string; versionCode: number; channel: 'direct' | 'play' }>;
   /** Only the Windows host exposes Windows downloads; version comes from the running binary. */

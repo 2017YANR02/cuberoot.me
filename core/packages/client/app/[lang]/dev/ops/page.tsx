@@ -7,6 +7,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import MoreToggle from '@/components/MoreToggle';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 import { useCopy } from '@/hooks/useCopy';
+import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { tr, useLang } from '@/i18n/tr';
 import { useIsAdmin } from '@/lib/auth-store';
 import { createCommand, updateCommand, deleteCommand, listCommands, type OpsCommandInput } from '@/lib/ops-api';
@@ -61,12 +62,16 @@ function CodeBlock({ cmd, isPrompt }: { cmd: string; isPrompt: boolean }) {
   );
 }
 
-function OpCard({ op, lang, isAdmin, onEdit, onDelete }: {
+function OpCard({ op, lang, isAdmin, confirmingDelete, deleting, onEdit, onRequestDelete, onConfirmDelete, onCancelDelete }: {
   op: OpCommand;
   lang: Lang;
   isAdmin: boolean;
+  confirmingDelete: boolean;
+  deleting: boolean;
   onEdit: () => void;
-  onDelete: () => void;
+  onRequestDelete: () => void;
+  onConfirmDelete: () => void;
+  onCancelDelete: () => void;
 }) {
   const title = lang === 'zh' ? op.title_zh : op.title_en;
   const description = lang === 'zh' ? op.desc_zh : op.desc_en;
@@ -74,12 +79,25 @@ function OpCard({ op, lang, isAdmin, onEdit, onDelete }: {
   const isPrompt = op.category === 'prompt';
   const actions = isAdmin && (
     <div className="ops-admin-actions">
-      <button type="button" className="ops-admin-btn" onClick={onEdit} aria-label={tr({ zh: `编辑 ${title}`, en: `Edit ${title}` })}>
-        <Pencil size={15} aria-hidden="true" />
-      </button>
-      <button type="button" className="ops-admin-btn ops-admin-btn-danger" onClick={onDelete} aria-label={tr({ zh: `删除 ${title}`, en: `Delete ${title}` })}>
-        <Trash2 size={15} aria-hidden="true" />
-      </button>
+      {confirmingDelete ? (
+        <>
+          <button type="button" className="ops-admin-confirm" onClick={onConfirmDelete} disabled={deleting}>
+            {deleting ? tr({ zh: '删除中…', en: 'Deleting…' }) : tr({ zh: '确认删除', en: 'Confirm delete' })}
+          </button>
+          <button type="button" className="ops-admin-cancel" onClick={onCancelDelete} disabled={deleting}>
+            {tr({ zh: '取消', en: 'Cancel' })}
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="ops-admin-btn" onClick={onEdit} aria-label={tr({ zh: `编辑 ${title}`, en: `Edit ${title}` })}>
+            <Pencil size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className="ops-admin-btn ops-admin-btn-danger" onClick={onRequestDelete} aria-label={tr({ zh: `删除 ${title}`, en: `Delete ${title}` })}>
+            <Trash2 size={15} aria-hidden="true" />
+          </button>
+        </>
+      )}
     </div>
   );
 
@@ -146,6 +164,9 @@ export default function OpsPage() {
   const isAdmin = useIsAdmin();
   const [commands, setCommands] = useState<OpCommand[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ mode: 'add' | 'edit'; op?: OpCommand } | null>(null);
 
   const refreshKey = useContentRefreshKey(editor === null);
@@ -194,6 +215,7 @@ export default function OpsPage() {
           </div>
         )}
 
+        {actionErr && <p className="ops-action-error" role="alert">{actionErr}</p>}
         {err && <p className="ops-empty" role="status">{tr({ zh: `加载失败（${err}）`, en: `Could not load commands (${err})` })}</p>}
         {!err && commands === null && (
           <div className="ops-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
@@ -212,12 +234,26 @@ export default function OpsPage() {
                   op={op}
                   lang={lang}
                   isAdmin={isAdmin}
-                  onEdit={() => setEditor({ mode: 'edit', op })}
-                  onDelete={async () => {
-                    const title = lang === 'zh' ? op.title_zh : op.title_en;
-                    if (!window.confirm(tr({ zh: `删除“${title}”（${op.id}）？`, en: `Delete “${title}” (${op.id})?` }))) return;
-                    try { await deleteCommand(op.id); refresh(); }
-                    catch (e) { window.alert((e as Error).message); }
+                  confirmingDelete={confirmDeleteId === op.id}
+                  deleting={deletingId === op.id}
+                  onEdit={() => { setConfirmDeleteId(null); setActionErr(null); setEditor({ mode: 'edit', op }); }}
+                  onRequestDelete={() => { setActionErr(null); setConfirmDeleteId(op.id); }}
+                  onCancelDelete={() => setConfirmDeleteId(null)}
+                  onConfirmDelete={async () => {
+                    setActionErr(null);
+                    setDeletingId(op.id);
+                    try {
+                      await deleteCommand(op.id);
+                      setConfirmDeleteId(null);
+                      refresh();
+                    } catch (e) {
+                      setActionErr(tr({
+                        zh: `删除失败（${(e as Error).message}）`,
+                        en: `Could not delete command (${(e as Error).message})`,
+                      }));
+                    } finally {
+                      setDeletingId(null);
+                    }
                   }}
                 />
               ))}
@@ -284,12 +320,8 @@ function OpsEditor({ mode, initial, onClose, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isEdit = mode === 'edit';
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const { motionRef, close } = useDialogMotion(onClose);
+  const backdropProps = useModalDismiss(close, saving);
 
   const set = <K extends keyof OpsCommandInput>(k: K, v: OpsCommandInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -303,16 +335,15 @@ function OpsEditor({ mode, initial, onClose, onSaved }: {
     let variants: OpsCommandInput['variants'];
     try {
       variants = variantsJson.trim() ? JSON.parse(variantsJson) : [];
-      if (!Array.isArray(variants)) throw new Error('variants 必须是数组');
+      if (!Array.isArray(variants)) throw new Error(tr({ zh: '必须是 JSON 数组', en: 'must be a JSON array' }));
     } catch (e) {
-      setError(`variants JSON: ${(e as Error).message}`);
+      setError(`${tr({ zh: '其他用法格式错误：', en: 'Invalid JSON for other uses: ' })}${(e as Error).message}`);
       return;
     }
     const body: OpsCommandInput = { ...form, variants, chips: form.chips.filter((c) => c.zh || c.en), cwd: form.cwd?.trim() || null };
     if (!isEdit) {
-      if (!body.id?.trim()) { setError(tr({ zh: 'id 必填', en: 'id required' })); return; }
-      if (!/^[a-z0-9][a-z0-9-]*$/.test(body.id)) { setError(tr({ zh: 'id 必须小写 kebab', en: 'id must be lowercase kebab'
-    })); return; }
+      if (!body.id?.trim()) { setError(tr({ zh: '请填写命令标识。', en: 'Command ID is required.' })); return; }
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(body.id)) { setError(tr({ zh: '命令标识只能使用小写字母、数字和连字符。', en: 'Command ID must use lowercase letters, digits, and hyphens.' })); return; }
     }
     setSaving(true);
     try {
@@ -327,85 +358,78 @@ function OpsEditor({ mode, initial, onClose, onSaved }: {
   };
 
   return (
-    <div className="ops-modal-backdrop" onClick={onClose}>
-      <div className="ops-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+    <div ref={motionRef} className="ops-modal-backdrop" {...backdropProps}>
+      <div className="ops-modal" role="dialog" aria-modal="true">
         <header className="ops-modal-head">
-          <h2>{isEdit ? tr({ zh: '编辑命令', en: 'Edit command'
-                          }) : tr({ zh: '新建命令', en: 'New command' })}</h2>
-          <button type="button" className="ops-modal-close" onClick={onClose} aria-label="Close"><X size={16} /></button>
+          <h2>{isEdit ? tr({ zh: '编辑命令', en: 'Edit command' }) : tr({ zh: '新建命令', en: 'New command' })}</h2>
+          <button type="button" className="ops-modal-close" onClick={close} disabled={saving} aria-label={tr({ zh: '关闭', en: 'Close' })}><X size={16} /></button>
         </header>
         <div className="ops-modal-body">
           {!isEdit && (
             <label className="ops-field">
-              <span>id <em>{tr({ zh: '(小写 kebab,创建后不可改)', en: '(lowercase kebab, immutable after create)'
-            })}</em></span>
+              <span>{tr({ zh: '命令标识', en: 'Command ID' })} <em>{tr({ zh: '（小写字母、数字和连字符，创建后不可改）', en: '(lowercase kebab-case, immutable after create)' })}</em></span>
               <input autoComplete="off" className="ops-field-input" value={form.id ?? ''} onChange={(e) => set('id', e.target.value)} placeholder="my-new-command" />
             </label>
           )}
           <div className="ops-field-row">
             <label className="ops-field">
-              <span>category {isEdit && <em>{tr({ zh: '(改分类要删后重建)', en: '(to change, delete + re-create)'
-            })}</em>}</span>
+              <span>{tr({ zh: '分类', en: 'Category' })} {isEdit && <em>{tr({ zh: '（改分类需删除后重建）', en: '(delete and recreate to change)' })}</em>}</span>
               <select className="ops-field-select" value={form.category} onChange={(e) => set('category', e.target.value)} disabled={isEdit}>
-                {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.en} ({c.zh})</option>)}
+                {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{tr(c)}</option>)}
               </select>
             </label>
             <label className="ops-field">
-              <span>cwd <em>(optional)</em></span>
+              <span>{tr({ zh: '执行目录', en: 'Working directory' })} <em>{tr({ zh: '（可选）', en: '(optional)' })}</em></span>
               <input autoComplete="off" className="ops-field-input" value={form.cwd ?? ''} onChange={(e) => set('cwd', e.target.value)} placeholder="core/" />
             </label>
           </div>
           <div className="ops-field-row">
             <label className="ops-field">
-              <span>title_zh</span>
+              <span>{tr({ zh: '中文标题', en: 'Chinese title' })}</span>
               <input autoComplete="off" className="ops-field-input" value={form.title_zh} onChange={(e) => set('title_zh', e.target.value)} />
             </label>
             <label className="ops-field">
-              <span>title_en</span>
+              <span>{tr({ zh: '英文标题', en: 'English title' })}</span>
               <input autoComplete="off" className="ops-field-input" value={form.title_en} onChange={(e) => set('title_en', e.target.value)} />
             </label>
           </div>
           <div className="ops-field-row">
             <label className="ops-field">
-              <span>desc_zh</span>
+              <span>{tr({ zh: '中文说明', en: 'Chinese description' })}</span>
               <textarea autoComplete="off" className="ops-field-textarea" value={form.desc_zh} onChange={(e) => set('desc_zh', e.target.value)} rows={3} />
             </label>
             <label className="ops-field">
-              <span>desc_en</span>
+              <span>{tr({ zh: '英文说明', en: 'English description' })}</span>
               <textarea autoComplete="off" className="ops-field-textarea" value={form.desc_en} onChange={(e) => set('desc_en', e.target.value)} rows={3} />
             </label>
           </div>
-          <label className="ops-field">
-            <span>chips <em>(prereq / 耗时 / 资源 等小标签)</em></span>
+          <div className="ops-field">
+            <span>{tr({ zh: '标签', en: 'Tags' })} <em>{tr({ zh: '（前置条件 / 耗时 / 资源等）', en: '(prerequisites, duration, resources, etc.)' })}</em></span>
             <div className="ops-chip-edit">
               {form.chips.map((c, i) => (
                 <div key={i} className="ops-chip-row">
-                  <input autoComplete="off" className="ops-field-input ops-chip-row-input" placeholder="zh" value={c.zh} onChange={(e) => onChipChange(i, 'zh', e.target.value)} />
-                  <input autoComplete="off" className="ops-field-input ops-chip-row-input" placeholder="en" value={c.en} onChange={(e) => onChipChange(i, 'en', e.target.value)} />
-                  <button type="button" className="ops-chip-del" onClick={() => onChipDel(i)} aria-label="remove"><X size={12} /></button>
+                  <input autoComplete="off" className="ops-field-input ops-chip-row-input" placeholder={tr({ zh: '中文标签', en: 'Chinese label' })} value={c.zh} onChange={(e) => onChipChange(i, 'zh', e.target.value)} />
+                  <input autoComplete="off" className="ops-field-input ops-chip-row-input" placeholder={tr({ zh: '英文标签', en: 'English label' })} value={c.en} onChange={(e) => onChipChange(i, 'en', e.target.value)} />
+                  <button type="button" className="ops-chip-del" onClick={() => onChipDel(i)} aria-label={tr({ zh: '移除标签', en: 'Remove tag' })}><X size={12} /></button>
                 </div>
               ))}
-              <button type="button" className="ops-chip-add" onClick={onChipAdd}><Plus size={12} /> {tr({ zh: '加一行', en: 'add row' })}</button>
+              <button type="button" className="ops-chip-add" onClick={onChipAdd}><Plus size={12} /> {tr({ zh: '添加标签', en: 'Add tag' })}</button>
             </div>
-          </label>
+          </div>
           <label className="ops-field">
-            <span>cmd <em>{form.category === 'prompt' ? tr({ zh: '(提示词正文)', en: '(prompt body)'
-                                  }) : tr({ zh: '(shell 命令,多行 \\n)', en: '(shell command, multi-line ok)' })}</em></span>
+            <span>{form.category === 'prompt' ? tr({ zh: '提示词正文', en: 'Prompt text' }) : tr({ zh: '命令内容', en: 'Command' })} {form.category !== 'prompt' && <em>{tr({ zh: '（支持多行 shell 命令）', en: '(multi-line shell command supported)' })}</em>}</span>
             <textarea autoComplete="off" className="ops-field-mono ops-field-textarea" value={form.cmd} onChange={(e) => set('cmd', e.target.value)} rows={6} />
           </label>
           <label className="ops-field">
-            <span>variants <em>{tr({ zh: '(JSON 数组,留空即无)', en: '(JSON array, leave empty for none)'
-            })}</em></span>
+            <span>{tr({ zh: '其他用法（JSON）', en: 'Other uses (JSON)' })} <em>{tr({ zh: '（JSON 数组，留空表示无）', en: '(JSON array, leave empty for none)' })}</em></span>
             <textarea autoComplete="off" className="ops-field-mono ops-field-textarea" value={variantsJson} onChange={(e) => setVariantsJson(e.target.value)} rows={5} spellCheck={false} />
           </label>
-          {error && <div className="ops-modal-error">{error}</div>}
+          {error && <div className="ops-modal-error" role="alert">{error}</div>}
         </div>
         <footer className="ops-modal-foot">
-          <button type="button" className="ops-modal-cancel" onClick={onClose} disabled={saving}>{tr({ zh: '取消', en: 'Cancel' })}</button>
+          <button type="button" className="ops-modal-cancel" onClick={close} disabled={saving}>{tr({ zh: '取消', en: 'Cancel' })}</button>
           <button type="button" className="ops-modal-save" onClick={onSave} disabled={saving}>
-            {saving ? tr({ zh: '保存中...', en: 'Saving...'
-                                  }) : tr({ zh: '保存', en: 'Save'
-                                      })}
+            {saving ? tr({ zh: '保存中…', en: 'Saving…' }) : tr({ zh: '保存', en: 'Save' })}
           </button>
         </footer>
       </div>

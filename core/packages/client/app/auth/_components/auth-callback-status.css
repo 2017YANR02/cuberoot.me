@@ -30,10 +30,23 @@
 .auth-callback-status__spinner {
   width: 28px;
   height: 28px;
-  border: 3px solid var(--border);
+  border: 3px solid var(--border-default);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: auth-callback-spin 0.8s linear infinite;
+}
+
+.auth-callback-status__success {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--signal-success);
+  overflow-wrap: anywhere;
+}
+
+.auth-callback-status__success svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .auth-callback-status__error {

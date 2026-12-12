@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 const version = '20261020';
@@ -36,3 +36,18 @@ async function install(repo, name, hash, destination) {
 await install('Tencent/ncnn', 'ncnn-' + version + '-android-vulkan-shared',
   '1b01048590564bae1c3d2d2a2b37ff101d50ad86c2cd2dc862bce7087905444d', 'ncnn-shared');
 await install('pnnx/pnnx', 'pnnx-' + version + '-' + host, converters[host], 'converter');
+
+// Use the same pinned source as build-review-cv.sh. The Android AAR runs a
+// KleidiCV SVE probe at load time even on ARM64 guests without usable SVE.
+const cv = 'opencv-5.0.0';
+if (!existsSync(join(root, cv, 'CMakeLists.txt'))) {
+  const staging = await mkdtemp(join(root, '.opencv-'));
+  try {
+    const file = join(staging, 'opencv.tgz');
+    execFileSync('curl', ['-fLsS', '--retry', '3', 'https://codeload.github.com/opencv/opencv/tar.gz/refs/tags/5.0.0', '-o', file]);
+    const hash = createHash('sha256').update(await readFile(file)).digest('hex');
+    if (hash !== 'b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095') throw new Error('Invalid checksum for ' + cv);
+    execFileSync(existsSync(cmake) ? cmake : 'cmake', ['-E','tar','xf',file], {cwd: staging});
+    await rename(join(staging, cv), join(root, cv));
+  } finally { await rm(staging, {recursive:true, force:true}); }
+}

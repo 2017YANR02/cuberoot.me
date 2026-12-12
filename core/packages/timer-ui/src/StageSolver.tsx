@@ -45,7 +45,7 @@ import { normalizeWcaScramble as normalizeScramble } from '@cuberoot/shared/norm
 import { rankXCrossSolutions } from './stage-solver/xcross-ranking';
 import {
   STAGE_SOLVER_FULL_CUBE_PREFERENCE as FULL_CUBE_PREFERENCE, STAGE_SOLVER_MASK_LABEL,
-  STAGE_SOLVER_METHODS, STAGE_SOLVER_VARIANT_IDS as VARIANT_ID, VARIANT_STAGES,
+  STAGE_SOLVER_METHODS, STAGE_SOLVER_VARIANT_IDS as VARIANT_ID, VARIANT_STAGES, methodStageLabel,
   STAGE_SOLVER_DEFAULT_SLACK as SOL_SLACK, STAGE_SOLVER_DEFAULT_LIMIT,
   STAGE_SOLVER_SLACK_OPTIONS as SLACK_OPTIONS, STAGE_SOLVER_LIMIT_OPTIONS as LIMIT_OPTIONS,
   STAGE_SOLVER_NO_LIMIT_CAP as NO_LIMIT_CAP,
@@ -369,7 +369,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
   // 视角格 / 解法头的目标描述(块类方法按 method+stage 给语义,其余 = 该面十字)。
   const faceDesc = (face: string) =>
-    method === 'half_xcross' ? t(`${face} 底 ${stage + 0.5}XC`, `${face}-bottom ${stage + 0.5}XC`) : method === 'block' ? (stage === 0
+    method === 'half_xcross' ? t(`${face} 底 ${methodStageLabel('half_xcross', VARIANT_STAGES.half_xcross[stage], true)}`, `${face}-bottom ${methodStageLabel('half_xcross', VARIANT_STAGES.half_xcross[stage], false)}`) : method === 'block' ? (stage === 0
       ? t(`${face} 底 1x2x2 方块`, `${face}-bottom 1x2x2 square`)
       : stage === 1
         ? t(`${face} 底 1x2x3 块`, `${face}-bottom 1x2x3 block`)

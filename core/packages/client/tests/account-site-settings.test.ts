@@ -43,13 +43,13 @@ it('imports device settings only for a new account, restores guests and applies 
   expect(remote.get(1)?.timeZone).toBe('Asia/Shanghai');
   const personal: SiteSettings = { ...DEFAULT_SITE_SETTINGS, locale: 'en', theme: 'dark', contrast: 'soft',
     accent: '#123456', timeZone: '', deskPetVisible: false, lightBackground: '02', darkBackground: '05',
-    lastLightBackground: '02', lastDarkBackground: '05' };
+    lastLightBackground: '02', lastDarkBackground: '05', homeScene: 'tiles' };
   siteSettingEdited(personal);
   await vi.advanceTimersByTimeAsync(100);
   expect(remote.get(1)).toEqual(personal);
   expect(readDeviceSettings()).toEqual(personal);
   login(null);
-  expect(readDeviceSettings()).toMatchObject({ locale: 'zh', theme: 'system', deskPetVisible: true, timeZone: 'Asia/Shanghai' });
+  expect(readDeviceSettings()).toMatchObject({ locale: 'zh', theme: 'system', deskPetVisible: true, timeZone: 'Asia/Shanghai', homeScene: 'tide' });
 
   stop(); localStorage.clear();
   setDisplayTimeZone('Asia/Tokyo');
@@ -87,6 +87,25 @@ it('keeps the installed account appearance when website settings sync', async ()
     lightBackground: DEFAULT_SITE_SETTINGS.lightBackground,
     timeZone: 'Asia/Shanghai',
   });
+});
+
+it('keeps workbench appearance controlled by the desktop shell when website settings sync', async () => {
+  document.documentElement.setAttribute('data-workbench-appearance', '');
+  document.documentElement.removeAttribute('data-theme');
+  document.documentElement.removeAttribute('data-palette');
+  document.documentElement.style.colorScheme = '';
+  try {
+    remote.set(1, { ...DEFAULT_SITE_SETTINGS, theme: 'light', palette: 'claude', contrast: 'soft', timeZone: 'Asia/Shanghai' });
+    login(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(document.documentElement.dataset.palette).toBeUndefined();
+    expect(document.documentElement.style.colorScheme).toBe('');
+    expect(document.documentElement.dataset.contrast).toBe('soft');
+  } finally {
+    document.documentElement.removeAttribute('data-workbench-appearance');
+    document.documentElement.removeAttribute('data-contrast');
+  }
 });
 
 it('retains edits when offline and sends only changed fields after reloading', async () => {

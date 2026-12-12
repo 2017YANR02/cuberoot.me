@@ -34,7 +34,7 @@ export function payloadValue(spec: FieldSpec, value: string | boolean): unknown 
   return string || null;
 }
 
-export function validatePayload(routeId: string, payload: Record<string, unknown>, t: ReturnType<typeof useT>): string | null {
+export function validatePayload(routeId: string, payload: Record<string, unknown>, t: ReturnType<typeof useT>, courseForm: boolean): string | null {
   if (isPlatformInstructorApplication(routeId)) {
     if (!payload.publicName) return t('请填写姓名。', 'Enter your name.');
     if (payload.teachingMode !== 'online' && !payload.city) return t('线下授课需要填写所在城市。', 'Enter your city for in-person teaching.');
@@ -83,11 +83,11 @@ export function validatePayload(routeId: string, payload: Record<string, unknown
   if ((routeId === 'admin-event' || routeId === 'admin-event-new') && String(payload.endsAt ?? '') < String(payload.startsAt ?? '')) {
     return t('结束日期不能早于开始日期。', 'End date cannot be earlier than start date.');
   }
-  if ((routeId === 'admin-course' || routeId === 'admin-course-new' || routeId === 'instructor-course' || routeId === 'instructor-course-new')
+  if (courseForm
     && payload.memberAmountMinor != null && Number(payload.memberAmountMinor) > Number(payload.baseAmountMinor)) {
     return t('权益价格不能高于基础价格。', 'The entitlement amount cannot exceed the base amount.');
   }
-  if (['admin-course', 'admin-course-new', 'instructor-course', 'instructor-course-new'].includes(routeId)) {
+  if (courseForm) {
     const presentation = payload.presentation;
     if (presentation && typeof presentation === 'object') {
       const fields = presentation as Record<string, unknown>;

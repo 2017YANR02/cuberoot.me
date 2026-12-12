@@ -239,7 +239,7 @@ export default function BusinessPlanPage() {
           ['/credits', { zh: '公开数据与开源致谢', en: 'Public data & open-source credits' }],
         ].map(([href, label]) => <AppLink key={String(href)} href={String(href)} prefetch={false}>{tr(label as { zh: string; en: string })}<ArrowUpRight size={15} aria-hidden /></AppLink>)}</div>
       </section>
-      <p className="overview-print-url">cuberoot.me/zh/bp</p>
+      <p className="overview-print-url">{tr({ zh: 'cuberoot.me/zh/bp', en: 'cuberoot.me/en/bp' })}</p>
       <footer className="overview-footer overview-wrap"><strong>{tr({ zh: '魔方根', en: 'CubeRoot' })}</strong><p>{tr({ zh: '颜瑞民 · 商业计划书 · 2026.10', en: 'Ruimin Yan · Business plan · 2026.10' })}</p><AppLink href="/contact" prefetch={false}>{tr({ zh: '联系方式', en: 'Contact' })}</AppLink></footer>
     </main>
   );

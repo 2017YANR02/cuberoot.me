@@ -8,6 +8,22 @@
   body[data-site-scenery] .landing-page { background: transparent; }
 }
 
+.home-scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+  background: var(--background);
+}
+
+html[data-contrast='soft'] .home-scene { opacity: 0.65; }
+body[data-site-scenery]:not([data-site-scenery='transparent']) .home-scene { display: none; }
+@media print, (forced-colors: active) {
+  .home-scene { display: none; }
+}
+
 /* Filter behind the card so its border is painted after refraction. */
 :root:has(.landing-page) :is(.landing-card, .card, .recon-card, .rc-card, .ongoing-comps-chip):not(:where(.af-glass-surface, .landing-calendar-link *)),
 :root:has(.landing-page) :is(.landing-card, .card, .recon-card, .rc-card, .ongoing-comps-chip):not(:where(.af-glass-surface, .landing-calendar-link *)):hover,

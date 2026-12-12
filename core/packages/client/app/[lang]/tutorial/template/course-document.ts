@@ -7,28 +7,28 @@ const sampleWhiteStart = "x2 Rw' U2 Uw' Lw";
 const sampleWhiteFocus = { at: ['F5', 'U6'] } satisfies PieceFocus;
 const sampleWhiteFinish = { setup: 'x2', focus: { centers: ['w'] } } satisfies Pick<Demo, 'setup' | 'focus'>;
 
-const introTitle = { zh: '引言', en: 'Introduction' };
+const overviewTitle = t('概览与观察', 'Overview and observation');
+const comparisonTitle = t('前后状态对照', 'Before and after');
 const demoTitle = { zh: '动作演示', en: 'Move demonstration' };
 const shortTitle = { zh: '短公式', en: 'Short sequence' };
 const narrationTitle = { zh: '纯文字演示', en: 'Animation with text narration' };
 const narratedAlgTitle = { zh: '演示中显示公式', en: 'Show an algorithm during a demonstration' };
-const phaseMarkersTitle = { zh: '阶段进度标记', en: 'Stage markers' };
-const stageTitleSample = { zh: '画布阶段标题', en: 'Title on the cube canvas' };
+const stagesTitle = t('多阶段演示', 'Multi-stage demonstration');
 const longTitle = { zh: '带括号的长公式', en: 'Long sequence with groups' };
 const observationTitle = { zh: '静态观察', en: 'Static observation' };
 const caption = { zh: '这里放当前阶段的一句简短说明', en: 'A short placeholder caption for the current stage.' };
 
 const samples = [
-  { id: 'short', title: shortTitle, setup: sampleWhiteStart, focus: sampleWhiteFocus,
+  { id: 'narrated-alg', chapterId: 'demo', title: narratedAlgTitle, setup: sampleWhiteStart, focus: sampleWhiteFocus,
     note: { zh: '观察白条怎样拼成。', en: 'Watch how the white bars come together.' } },
-  { id: 'long', title: longTitle, setup: "2R U2 F Rw'", note: {
+  { id: 'long', chapterId: 'demo', title: longTitle, setup: "2R U2 F Rw'", note: {
     zh: '这里预留较长的说明，用于检查文字换行后的图文比例',
     en: 'A longer placeholder checks how wrapping changes the balance between the image and text.',
   }, focus: { wings: ['w'], centers: ['w'] } },
-  { id: 'observation', title: observationTitle, setup: "U Rw2 F'", note: {
+  { id: 'observation', chapterId: 'overview', title: observationTitle, setup: "U Rw2 F'", note: {
     zh: '一张示意图与简短说明', en: 'One diagram with a short caption.',
   }, focus: { centers: ['y'], wings: ['y'] } },
-] satisfies readonly { id: string; title: Demo['title']; setup: string; focus: PieceFocus; note: Demo['intro'] }[];
+] satisfies readonly { id: string; chapterId: string; title: Demo['title']; setup: string; focus: PieceFocus; note: Demo['intro'] }[];
 
 const shortDemo: Demo = {
   title: shortTitle,
@@ -60,31 +60,22 @@ const narrationDemo: Demo = {
   ],
 };
 
-const stageTitleDemo: Demo = {
+const stagesDemo: Demo = {
   ...shortDemo,
-  title: stageTitleSample,
+  title: stagesTitle,
   focus: { centers: ['w'] },
   phases: [
     { title: t('阶段一', 'Stage one'), note: caption, moves: "Lw'",
+      beforeTurnCallouts: shortDemo.phases[0].beforeTurnCallouts,
       stageTitle: { label: t('阶段一', 'Stage one'), colors: ['U', 'B'],
         summary: t('这里放第一阶段的说明', 'Add the first stage description here.') } },
     { title: t('阶段二', 'Stage two'), note: caption, moves: 'Uw',
+      callout: shortDemo.phases[1].callout,
       stageTitle: { label: t('阶段二', 'Stage two'), colors: ['U', 'F'],
         summary: t('这里放第二阶段的说明', 'Add the second stage description here.') } },
     { title: t('阶段三', 'Stage three'), note: caption, moves: 'U2 Rw',
       stageTitle: { label: t('阶段三', 'Stage three'), colors: ['U', 'R'],
         summary: t('这里放第三阶段的说明', 'Add the third stage description here.') } },
-  ],
-};
-
-const phaseMarkersDemo: Demo = {
-  setup: sampleWhiteStart,
-  title: phaseMarkersTitle,
-  intro: { zh: '先拼两条白条，再合成白色中心。', en: 'Build two white bars, then join them into the white center.' },
-  focus: { centers: ['w'] },
-  phases: [
-    ...shortDemo.phases.map(({ showAlg, ...phase }) => phase),
-    { title: phaseMarkersTitle, note: caption, moves: 'U2 Rw' },
   ],
 };
 
@@ -123,28 +114,28 @@ export const templateDocument: StudioDocument = {
   version: 1,
   title: PAGE_META['tutorial/template'].title,
   chapters: [
-    { id: 'overview', title: introTitle, sections: [
+    { id: 'overview', title: overviewTitle, sections: [
       sectionFromDemo('overview', {
         title: t('章节标题占位', 'Sample chapter heading'),
         intro: t('这里放一两句概览文字。下方三张图示使用相同尺寸，可以检查不同长度说明的排列。',
           'A short introduction sits above three equally sized diagrams. Each entry shows a different length of supporting text.'),
         setup: '', focus: {}, phases: [],
-      }, { kind: 'cards', navTitle: introTitle,
-        cards: samples.map(sample => ({ ...sample, chapterId: 'demo', sectionId: sample.id })) }),
-    ] },
-    { id: 'demo', title: demoTitle, sections: [
-      sectionFromDemo('overview', { ...shortDemo, title: demoTitle, phases: [],
+      }, { kind: 'cards', navTitle: t('章节入口', 'Chapter links'),
+        cards: samples.map(sample => ({ ...sample, sectionId: sample.id })) }),
+      sectionFromDemo('comparison', { ...shortDemo, title: comparisonTitle, phases: [],
         intro: t('概览正文，用一句话说明从起始状态到本章目标。', 'Overview text that explains the chapter goal in one sentence.'),
-      }, { kind: 'comparison', after: sampleWhiteFinish }),
-      sectionFromDemo('short', shortDemo),
-      sectionFromDemo('long', longDemo, { captionMode: 'steps' }),
+      }, { kind: 'comparison', navTitle: comparisonTitle, after: sampleWhiteFinish }),
       sectionFromDemo('observation', {
         ...samples[2], intro: t('这里放一条观察提示', 'One short observation prompt goes here.'), phases: [],
       }, { kind: 'observation' }),
+    ] },
+    { id: 'demo', title: demoTitle, sections: [
       sectionFromDemo('examples', narrationDemo, { navTitle: narrationTitle }),
       sectionFromDemo('narrated-alg', narratedAlgDemo, { navTitle: narratedAlgTitle }),
-      sectionFromDemo('stage-markers', phaseMarkersDemo, { showPhaseMarkers: true }),
-      sectionFromDemo('stage-title', stageTitleDemo),
+      sectionFromDemo('long', longDemo, { captionMode: 'steps' }),
+    ] },
+    { id: 'stages', title: stagesTitle, sections: [
+      sectionFromDemo('stage-title', stagesDemo, { showPhaseMarkers: true }),
     ] },
   ],
 };

@@ -1,0 +1,198 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { query, withTransaction } from '../src/db/connection.js';
+import { cubingLiveRoutes, fastPrewarmOngoing, prewarmHotComps } from '../src/routes/cubing_live.js';
+import { wcaFetch } from '../src/utils/wca_source.js';
+import { beforeCompetition, competitionEnded, firstTimedRound, refreshInterval } from '../src/utils/competition_snapshot.js';
+import { collectCubingResults, fetchCubingMeta } from '../src/utils/cubing_live.js';
+import { observeRecordNotifications } from '../src/utils/record_notifications.js';
+
+vi.mock('../src/db/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn() }));
+vi.mock('../src/utils/wca_source.js', async original => ({
+  ...await original<typeof import('../src/utils/wca_source.js')>(), wcaFetch: vi.fn(),
+}));
+vi.mock('../src/utils/cubing_source.js', () => ({ findCubingCompetition: async () => null }));
+vi.mock('../src/utils/cubing_live.js', () => ({ collectCubingResults: vi.fn(), fetchCubingMeta: vi.fn() }));
+vi.mock('../src/utils/record_notifications.js', () => ({ observeRecordNotifications: vi.fn() }));
+vi.mock('../src/utils/female_records.js', () => ({ prepareFemaleRecords: async () => ({}) }));
+vi.mock('../src/utils/newcomer_records.js', () => ({ findNewcomerRecords: async () => [] }));
+vi.mock('../src/utils/upcoming_comps_cache.js', () => ({ getUpcomingComps: async () => [] }));
+
+const now = Date.parse('2026-12-12T05:17:00Z');
+const today = '2026-12-12';
+const first = '2026-12-12T13:35:00Z';
+const activities = [
+  { activityCode: 'other-registration', startTime: '2026-12-12T04:00:00Z' },
+  { activityCode: '333-r2', startTime: '2026-12-12T18:00:00Z' },
+  { activityCode: '333-r1-g1', startTime: first },
+];
+const filters = { females: [], children: [], newcomers: [] };
+function saved(slug: string, age: number, scores = false) {
+  const users = Object.fromEntries([1, 2, 3].map(n => [n, {
+    number: n, name: 'Local ' + n, wcaid: '2020TEST0' + n, region: 'cn', eventIds: ['333'],
+  }]));
+  return {
+    slug, source: scores ? 'cubing' : 'wca', cubingSlug: scores ? 'Cn-Local' : undefined,
+    type: 'WCA', name: slug, compId: 1, fetchedAt: now - age, users, membersByFilter: filters,
+    events: [{ i: '333', rs: [{ i: 'f', e: '333', f: 'a' }] }],
+    resultsByRound: scores ? { '333:f': [940, 800, 800].map((a, i) => ({
+      n: i + 1, b: 700, a, v: [700], f: 'a', r: 'f', e: '333', sr: '', ar: '',
+    })) } : {},
+  };
+}
+function setup(payload: ReturnType<typeof saved> | null, start: string, expired = false) {
+  vi.mocked(query).mockImplementation(async sql => {
+    if (sql.includes('SELECT id, start_date >=')) return [{ id: 'AlreadyFresh', recent: false }];
+    if (sql.includes('SELECT DISTINCT wca_id FROM comp_snapshots')) return [{ wca_id: 'AlreadyFresh' }];
+    if (sql.includes('COALESCE(end_date')) return [{ id: payload?.slug }];
+    if (sql.includes('FROM wca_competitions')) return [{ start_date: start, end_date: start }];
+    if (sql.includes('FROM comp_schedule_cache')) return [{ activities }];
+    if (sql.includes('FROM comp_snapshots') && payload) return [{ payload, expired, age_ms: now - payload.fetchedAt }];
+    return [];
+  });
+}
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('unexpected external fetch'); }));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('uses scheduled rounds, never ceremonies, and changes cadence across both boundaries of multi-day events', () => {
+  const firstRoundAt = firstTimedRound(activities, today)!;
+  const dates = { start: today, end: '2026-12-16', firstRoundAt };
+  expect(firstRoundAt).toBe(Date.parse(first));
+  expect(firstTimedRound([{ activityCode: '333-r1', startTime: '2026-12-12T13:00' }], today)).toBeUndefined();
+  expect(beforeCompetition(dates, firstRoundAt - 600_001)).toBe(true);
+  expect(beforeCompetition(dates, firstRoundAt - 600_000)).toBe(false);
+  const roster = { source: 'wca', resultsByRound: {} };
+  expect(refreshInterval(roster, dates, now)).toBe(600_000);
+  expect(refreshInterval(roster, dates, firstRoundAt)).toBe(60_000);
+  expect(competitionEnded(dates, Date.parse('2026-12-17T11:59:59Z'))).toBe(false);
+  expect(competitionEnded(dates, Date.parse('2026-12-17T12:00:00Z'))).toBe(true);
+  expect(refreshInterval({ ...roster, source: 'wca_db' }, dates, Date.parse('2027-02-01'))).toBe(2_592_000_000);
+});
+
+it('coalesces cold memory reads before New York starts, without probing any upstream or leaking the roster into status', async () => {
+  const slug = 'NewYorkChampionship2026';
+  setup(saved(slug, 120_000), today);
+  const url = '/cubing-live/' + slug + '?v=5';
+  const results = await Promise.all(Array.from({ length: 100 }, () => cubingLiveRoutes.request(url + '&only=status')));
+  expect(await results[0].json()).toEqual({ slug, source: 'wca', startDate: today, endDate: today,
+    firstRoundAt: Date.parse(first), hasResults: false, fetchedAt: now - 120_000, stale: false });
+  expect(results.every(res => res.headers.get('cache-control') === 'private, no-store')).toBe(true);
+  expect(query).toHaveBeenCalledTimes(3);
+  expect(wcaFetch).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await (await cubingLiveRoutes.request(url.replace('live/', 'live-stream/'))).text()).toContain('"firstRoundAt":' + Date.parse(first));
+});
+
+it('answers immediately from expired Chinese results and rejects a metadata-only replacement, including during prewarm', async () => {
+  const slug = 'LishuiOpen2026';
+  const previous = saved(slug, 40_000_000, true);
+  setup(previous, '2026-12-06', true);
+  const pending = Promise.withResolvers<Response>();
+  vi.mocked(wcaFetch).mockReturnValue(pending.promise);
+  vi.mocked(fetchCubingMeta).mockResolvedValue({ compId: 1, name: slug, slug, type: 'WCA', events: [] });
+  vi.mocked(collectCubingResults).mockResolvedValue({ users: previous.users, membersByFilter: filters, resultsByRound: {} });
+  const url = '/cubing-live/' + slug + '?v=5';
+  const response = await cubingLiveRoutes.request(url);
+  expect(await response.json()).toMatchObject({ ...previous, stale: true });
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  const warm = fastPrewarmOngoing();
+  pending.resolve(Response.json([]));
+  await warm;
+  expect(wcaFetch).toHaveBeenCalledTimes(1);
+  expect(fetchCubingMeta).toHaveBeenCalledWith('Cn-Local');
+  expect(collectCubingResults).toHaveBeenCalledOnce();
+  expect(withTransaction).not.toHaveBeenCalled();
+  expect(observeRecordNotifications).not.toHaveBeenCalled();
+  expect(vi.mocked(query).mock.calls.some(([sql]) => sql.includes('INSERT INTO comp_snapshots'))).toBe(false);
+  expect(await (await cubingLiveRoutes.request(url)).json()).toMatchObject({ stale: true, resultsByRound: previous.resultsByRound });
+});
+
+it('reports an upstream cooldown to a cold reader without writing an empty fallback', async () => {
+  setup(null, today);
+  vi.mocked(wcaFetch).mockImplementation(async () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } }));
+  const response = await cubingLiveRoutes.request('/cubing-live/Cold2026?v=5');
+  expect(response.status).toBe(429);
+  expect(response.headers.get('retry-after')).toBe('120');
+  expect(await response.json()).toMatchObject({ code: 'competition_source_limited' });
+  expect(vi.mocked(query).mock.calls.some(([sql]) => sql.includes('INSERT INTO comp_snapshots'))).toBe(false);
+});
+
+it('indexes a fresh competition once with tied positions and leaves subsequent sweeps read-only', async () => {
+  const payload = saved('Ties2026', 20_000, true);
+  setup(payload, today);
+  const tx = vi.fn(async (_sql: string, _params?: unknown[]) => []);
+  vi.mocked(withTransaction).mockImplementation(async run => run(tx));
+  await fastPrewarmOngoing();
+  await fastPrewarmOngoing();
+  expect(withTransaction).toHaveBeenCalledOnce();
+  expect(tx).toHaveBeenCalledTimes(2);
+  expect(tx.mock.calls[0][0]).toContain('DELETE');
+  const params = tx.mock.calls[1][1]!;
+  expect([params[7], params[19], params[31]]).toEqual([1, 1, 3]);
+  expect(payload.resultsByRound['333:f']!.map(r => r.n)).toEqual([1, 2, 3]);
+  expect(wcaFetch).not.toHaveBeenCalled();
+});
+
+it('skips decoding and refetching fresh future competitions on the slow sweep', async () => {
+  setup(null, today);
+  await prewarmHotComps();
+  expect(vi.mocked(query).mock.calls.some(([sql]) => sql.includes('SELECT payload'))).toBe(false);
+  expect(wcaFetch).not.toHaveBeenCalled();
+});
+
+it('repairs an old v8 snapshot once, without advancing the source timestamp', async () => {
+  const payload = saved('Legacy2026', 20_000, true);
+  setup(payload, today);
+  const url = '/cubing-live/Legacy2026?v=5';
+  const first = await cubingLiveRoutes.request(url);
+  expect(await first.json()).toMatchObject({ stale: true, fetchedAt: payload.fetchedAt });
+  await vi.waitFor(() => expect(vi.mocked(query).mock.calls.filter(([sql]) => sql.includes('UPDATE comp_snapshots'))).toHaveLength(1));
+  const current = await cubingLiveRoutes.request(url);
+  expect(await current.json()).toMatchObject({ stale: false, newcomerRecords: [], fetchedAt: payload.fetchedAt });
+  expect(wcaFetch).not.toHaveBeenCalled();
+});
+
+it('keeps both source options even on the first explicit read of a different source', async () => {
+  const slug = 'BothSources2026';
+  const previous = { ...saved(slug, 20_000, true), availableSources: ['cubing', 'wca'], newcomerRecords: [] };
+  vi.mocked(query).mockImplementation(async sql => {
+    if (sql.includes('FROM wca_competitions')) return [{ start_date: '2026-12-24', end_date: '2026-12-24' }];
+    if (sql.includes('FROM comp_snapshots') && sql.includes('source = ANY')) return [{ payload: previous, expired: false, age_ms: 20_000 }];
+    return [];
+  });
+  vi.mocked(wcaFetch).mockResolvedValueOnce(Response.json({ name: 'WCA', events: [] }));
+  const stream = await cubingLiveRoutes.request('/cubing-live-stream/' + slug + '?v=5&source=wca');
+  const body = await stream.text();
+  expect(body).toContain('"source":"wca"');
+  expect(body).toContain('"availableSources":["cubing","wca"]');
+  expect(wcaFetch).toHaveBeenCalledTimes(1);
+});
+
+it('retains a populated round omitted from otherwise successful cubing.com metadata', async () => {
+  const slug = 'MissingFinal2026';
+  const previous = saved(slug, 90_000, true);
+  setup(previous, today, true);
+  vi.mocked(fetchCubingMeta).mockResolvedValue({
+    compId: 1, name: slug, slug, type: 'WCA', events: [{ i: '222', name: '222', dual: false, rs: [] }],
+  });
+  vi.mocked(collectCubingResults).mockResolvedValue({
+    users: previous.users, membersByFilter: filters,
+    resultsByRound: { '222:f': [{ i: 12, c: 1, n: 1, e: '222', r: 'f', f: 'a', a: 350, b: 210, v: [210], sr: '', ar: '' }] },
+  });
+  await fastPrewarmOngoing();
+  expect(collectCubingResults).toHaveBeenCalledOnce();
+  expect(withTransaction).not.toHaveBeenCalled();
+  expect(observeRecordNotifications).not.toHaveBeenCalled();
+  expect(vi.mocked(query).mock.calls.some(([sql]) => sql.includes('INSERT INTO comp_snapshots'))).toBe(false);
+  const response = await cubingLiveRoutes.request('/cubing-live/' + slug + '?v=5');
+  expect(await response.json()).toMatchObject({ stale: true, resultsByRound: previous.resultsByRound });
+});

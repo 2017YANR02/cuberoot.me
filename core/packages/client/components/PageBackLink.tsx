@@ -8,6 +8,7 @@ import { tr } from '@/i18n/tr';
 import { useSyncExternalStore, type AnchorHTMLAttributes } from 'react';
 import { usePathname } from 'next/navigation';
 import { installedWebsiteSurface } from '@/lib/installed-content';
+import { useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import './page-back-link.css';
 
 const subscribeSurface = () => () => undefined;
@@ -22,6 +23,8 @@ export default function PageBackLink({ fallback = '/', className, label, acceptE
   const back = entry && (acceptEntry?.(entry) ?? true) ? entry : null;
   const surface = useSyncExternalStore(subscribeSurface, installedWebsiteSurface, serverSurface);
   const pathname = usePathname();
+  const employeeDesktop = useEmployeeWorkspaceDesktop();
+  if (employeeDesktop) return null;
   // Account has its own persistent tab. Its root has no website-home parent.
   const accountFallback = surface === 'account' && (!back || isHome(back));
   if (accountFallback && /^\/(?:en\/|zh\/)?account\/?$/.test(pathname ?? '')) return null;

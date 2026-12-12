@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
+import AdminSectionNavigation from '../AdminSectionNavigation';
+import AssistantMonitoring from '../AssistantMonitoring';
 import { DashboardChart } from '../Dashboard';
 import { HelpCircle, RefreshCw } from '@app-foundation/icons/lucide';
 import { ANALYTICS_ACTION_FEATURES, type AnalyticsReportAudience, type ProductAnalyticsReport } from '@cuberoot/shared/product-analytics';
@@ -28,6 +31,7 @@ export default function ProductAnalyticsPage() {
   const admin = useIsAdmin();
   const owner = useOwnerKey();
   const [mounted, setMounted] = useState(false);
+  const [tab] = useQueryState('tab', parseAsStringEnum(['usage', 'ai']).withDefault('usage'));
   useEffect(() => setMounted(true), []);
 
   if (!mounted) return <main className="admin-hub" />;
@@ -35,7 +39,12 @@ export default function ProductAnalyticsPage() {
     <p className="admin-hub__status">{t('只有管理员可以查看统计数据。', 'Only administrators can view analytics.')}</p>
     <AppLink href="/account" prefetch={false}>{t('前往账号页', 'Go to account')}</AppLink></main>;
 
-  return <ProductAnalyticsContent key={owner} />;
+  return <main className={`admin-hub admin-hub--dashboard${tab === 'usage' ? ' product-analytics' : ''}`}>
+    <AdminSectionNavigation group="analytics" active={tab} />
+    <div className="admin-section-body" key={tab}>
+      {tab === 'ai' ? <AssistantMonitoring /> : <ProductAnalyticsContent key={owner} />}
+    </div>
+  </main>;
 }
 
 function ProductAnalyticsContent() {
@@ -111,13 +120,12 @@ function ProductAnalyticsContent() {
     { value: 'pages', label: t('页面使用', 'Page usage') },
     { value: 'frequency', label: t('使用频率', 'Usage frequency') },
   ];
-  return <main className="admin-hub admin-hub--dashboard product-analytics">
-    <header className="admin-hub__heading"><h1>{t('产品使用分析', 'Product usage analytics')} <InfoTooltip icon={HelpCircle} iconSize={18} ariaLabel={t('统计说明', 'About analytics')} content={t('默认统计登录及匿名用户的 Web 活动，匿名会话不等同于独立访客。', 'Web activity is collected by default for signed-in and anonymous users. Anonymous sessions are not unique visitors.')} /></h1></header>
-    <section className="admin-dashboard" aria-busy={loading}>
+  return <section className="admin-dashboard" aria-busy={loading}>
       <div className="admin-dashboard__toolbar">
         <CompactSelect value={days} onChange={setDays} label={t(`最近 ${days} 天`, `Last ${days} days`)} ariaLabel={t('时间范围', 'Period')}
           items={[7, 14, 28, 30].map(value => ({ value, label: t(`最近 ${value} 天`, `Last ${value} days`) }))} />
         <CompactSelect value={audience} onChange={setAudience} items={audienceItems} label={audienceItems.find(item => item.value === audience)!.label} ariaLabel={t('统计人群', 'Audience')} />
+        <InfoTooltip icon={HelpCircle} iconSize={16} ariaLabel={t('统计说明', 'About analytics')} content={t('默认统计登录及匿名用户的 Web 活动，匿名会话不等同于独立访客。', 'Web activity is collected by default for signed-in and anonymous users. Anonymous sessions are not unique visitors.')} />
         <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('人群说明', 'About audiences')} content={t('公开用户包含登录账号和匿名会话，排除管理员。匿名会话不能去重为独立访客。', 'Public users include signed-in accounts and anonymous sessions, excluding administrators. Anonymous sessions cannot be deduplicated into unique visitors.')} />
         <button type="button" className="admin-boot__refresh" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={16} aria-hidden />{t('刷新', 'Refresh')}</button>
       </div>
@@ -151,8 +159,7 @@ function ProductAnalyticsContent() {
         <p>{t('跨日频率仅统计执行过上述功能操作的登录账号，按 UTC 计算。默认排除管理员、开发环境和嵌入页面；只保留最近 30 天有效事件。浏览器隐私信号、拦截及丢包会影响覆盖，低点击率不能单独证明功能不重要。',
           'Cross-day frequency covers signed-in accounts performing those actions, using UTC dates. Administrators, development environments and embedded pages are excluded by default. Events remain valid for 30 days. Browser privacy signals, blocking and delivery affect coverage; a low CTR alone does not establish low importance.')}</p>
       </details>
-    </section>
-  </main>;
+    </section>;
 }
 
 function AnalyticsTable({ data, view, viewControl }: { data: ProductAnalyticsReport; view: View; viewControl: ReactNode }) {

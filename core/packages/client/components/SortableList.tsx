@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type UniqueIdentifier } from '@dnd-kit/core';
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type CollisionDetection, type UniqueIdentifier } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 
 type SortableItem = { id: UniqueIdentifier };
@@ -14,22 +14,32 @@ export function replaceSortableItems<T extends SortableItem>(all: T[], reordered
 }
 
 /** Shared vertical drag sorting; persistence and row presentation stay with callers. */
-export default function SortableList<T extends SortableItem>({ items, disabled = false, onReorder, children }: {
+export default function SortableList<T extends SortableItem>({ items, disabled = false, canReorder, onReorder, children }: {
   items: T[];
   disabled?: boolean;
-  onReorder: (items: T[]) => void;
+  canReorder?: (from: number, to: number) => boolean;
+  onReorder: (items: T[], moved: T) => void;
   children: ReactNode;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  return <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => {
+  const collisionDetection: CollisionDetection = args => {
+    if (!canReorder) return closestCenter(args);
+    const from = items.findIndex(item => item.id === args.active.id);
+    return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(container => {
+      const to = items.findIndex(item => item.id === container.id);
+      return from !== -1 && to !== -1 && canReorder(from, to);
+    }) });
+  };
+  return <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragEnd={({ active, over }) => {
     if (disabled || !over || active.id === over.id) return;
     const from = items.findIndex(item => item.id === active.id);
     const to = items.findIndex(item => item.id === over.id);
-    if (from < 0 || to < 0) return;
-    onReorder(arrayMove(items, from, to));
+    const moved = items[from];
+    if (!moved || to < 0 || (canReorder && !canReorder(from, to))) return;
+    onReorder(arrayMove(items, from, to), moved);
   }}>
     <SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>{children}</SortableContext>
   </DndContext>;

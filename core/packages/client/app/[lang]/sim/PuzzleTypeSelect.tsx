@@ -22,10 +22,20 @@ export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, showNam
       iconClass: option.iconClass,
       textLabel: option.textLabel,
   });
-  const families = catalog.filter(group => group.submenu);
   const groups: PuzzlePickerGroup[] = [];
   const wca = catalog.find(group => group.id === 'wca');
-  if (wca) groups.push({ id: wca.id, label: [wca.labelEn, wca.labelZh][Number(isZh)], items: wca.options.map(toItem) });
+  // Pin the same FTO selection beside Clock. The full series still includes
+  // it between 2 and 4 layers. Search and favourites use the shared leaf ID.
+  const fto = options.find(option => option.value === 'fto');
+  if (wca) {
+    const shortcut = fto && !wca.options.includes(fto);
+    const pinned = shortcut ? [...wca.options, fto] : wca.options;
+    const label = shortcut ? tr({ zh: 'WCA 项目与 FTO', en: 'WCA events & FTO' })
+      : [wca.labelEn, wca.labelZh][Number(isZh)];
+    groups.push({ id: wca.id, label, items: pinned.map(toItem) });
+  }
+  const families = catalog.filter(group => group.submenu
+    && !(wca && group.options.length === 1 && group.options[0] === fto));
   if (families.length) groups.push({
     id: 'sim-families', label: tr({ en: 'Series', zh: '系列' }),
     items: families.map(group => ({

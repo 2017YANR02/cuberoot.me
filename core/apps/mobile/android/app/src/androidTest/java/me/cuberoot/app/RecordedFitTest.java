@@ -67,7 +67,7 @@ public class RecordedFitTest {
         assumeNotNull(filename);
         Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.app.Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-        Activity foreground = instrumentation.startActivitySync(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Activity foreground = instrumentation.startActivitySync(new Intent(app, WebAppActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         instrumentation.runOnMainSync(() -> {
             foreground.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (android.os.Build.VERSION.SDK_INT >= 27) foreground.setTurnScreenOn(true);

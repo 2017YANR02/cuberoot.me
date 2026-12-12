@@ -3,7 +3,7 @@ import { PLATFORM_HOME_AUTO_SECTIONS, PLATFORM_HOME_CONTENT_TYPES, isPlatformHom
 import { requirePlatformAdmin } from '../auth.js';
 import { ACTIVE_COURSE_LEARNER_PREDICATE, PUBLIC_DIRECTORY_ENTRY_PREDICATE, platformDb, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../db.js';
 import { badRequest } from '../errors.js';
-import { privateNoStore, publicCache } from '../http.js';
+import { privateNoStore } from '../http.js';
 import { enumField, isObject, isoTimestampField, nullableStringField, readJsonObject, stringArrayField, stringField } from '../validation.js';
 
 const keyOf = ({ type, id }: PlatformHomeReference) => `${type}:${id}`;
@@ -30,7 +30,7 @@ async function readContent(db: PlatformDb, refs: PlatformHomeReference[] | null)
          LEFT JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id AND t.kind='teacher'
          WHERE co.course_id=c.id AND co.status='active' AND i.status='active') AS "instructorNames"
       FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
-      WHERE c.status='published'
+      WHERE c.is_public AND c.status='published'
       UNION ALL
       SELECT t.kind, t.id::text, t.name_zh, t.name_en, LEFT(t.description_zh, 480), LEFT(t.description_en, 480),
         (SELECT image->>'url' FROM jsonb_array_elements(t.images) image
@@ -60,7 +60,7 @@ async function readRankedContent(db: PlatformDb): Promise<RankedContent[]> {
       GROUP BY e.course_id
     ), ranked AS (
       SELECT c.id::text AS id, c.published_at, COALESCE(l.total, 0) AS total, COALESCE(l.weekly, 0) AS weekly
-      FROM platform_courses c LEFT JOIN learner_counts l ON l.course_id=c.id WHERE c.status='published'
+      FROM platform_courses c LEFT JOIN learner_counts l ON l.course_id=c.id WHERE c.is_public AND c.status='published'
     )
     (SELECT 'popular' AS section, 'course' AS type, id FROM ranked WHERE total>0 ORDER BY total DESC, published_at DESC, id LIMIT 1)
     UNION ALL
@@ -124,7 +124,7 @@ export function registerHomepageRoutes(platformCatalogRoutes: Hono): void {
     const ranks = settings.sections.length ? await readRankedContent(db) : [];
     const content = await readContent(db, [...settings.featuredItems, ...ranks]);
     const items = selectHomepageSlides(settings, ranks, content, Date.now());
-    publicCache(c, items.length > 0);
+    privateNoStore(c);
     return c.json({ items });
   });
   platformCatalogRoutes.get('/platform/admin/homepage', async c => {

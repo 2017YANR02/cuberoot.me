@@ -3,13 +3,13 @@ import type { Context } from 'hono';
 import { platformRouter } from '../src/platform/http.js';
 import { validDirectoryProfileLayout } from '../src/utils/teacher-directory-draft.js';
 
-const state = vi.hoisted(() => ({ user: 7, admin: false, status: '', instructor: '', profile: 0, extraProfile: 0, linkedProfile: 0, snapshot: {} as Record<string, unknown>, note: '', imageOwner:'u7', query: vi.fn() }));
+const state = vi.hoisted(() => ({ user: 7, displayName: 'Demo teacher', admin: false, status: '', instructor: '', profile: 0, extraProfile: 0, linkedProfile: 0, snapshot: {} as Record<string, unknown>, note: '', imageOwner:'u7', query: vi.fn() }));
 const id = '00000000-0000-4000-8000-000000000001';
 const instructorId = '00000000-0000-4000-8000-000000000002';
 vi.mock('../src/utils/account.js', () => ({ ownerKey: (uid: number, wcaId: string | null) => wcaId || `u${uid}` }));
 vi.mock('../src/platform/auth.js', async () => {
   const { forbidden } = await import('../src/platform/errors.js');
-  const actor = () => ({ userId: state.user, ownerKey: `u${state.user}`, isAdmin: state.admin, displayName: 'Demo teacher', viaApiKey: false, wcaId: null });
+  const actor = () => ({ userId: state.user, ownerKey: `u${state.user}`, isAdmin: state.admin, displayName: state.displayName, viaApiKey: false, wcaId: null });
   return { requirePlatformActor: async () => actor(), requirePlatformAdmin: async () => { if (!state.admin) forbidden(); return actor(); } };
 });
 vi.mock('../src/platform/db.js', async () => {
@@ -40,7 +40,7 @@ it('allows legacy embeds to keep their photos while limiting new associations', 
 });
 
 beforeEach(() => {
-  Object.assign(state, { user: 7, admin: false, status: '', instructor: '', profile: 0, extraProfile: 0, linkedProfile: 0, snapshot: {}, note: '',imageOwner:'u7' });
+  Object.assign(state, { user: 7, displayName: 'Demo teacher', admin: false, status: '', instructor: '', profile: 0, extraProfile: 0, linkedProfile: 0, snapshot: {}, note: '',imageOwner:'u7' });
   state.query.mockReset().mockImplementation(async (sql: string, args: unknown[]) => {
     if (sql.includes('SELECT wca_id FROM app_users')) return [{ wca_id: null }];
     if (sql.includes('SELECT id FROM app_users')) return [{ id: 7 }];
@@ -64,6 +64,18 @@ beforeEach(() => {
     if (sql.includes('FROM platform_instructors i LEFT JOIN teacher_directory_entries')) return state.instructor ? [{ id: instructorId, status: state.instructor, teacherEntryId: state.profile || null, profileVisible: false }] : [];
     return [];
   });
+});
+
+it.each<[string, string | undefined, string]>([
+  ['  Account name  ', 'Teaching name', 'Account name'],
+  ['   ', 'Teaching name', 'Teaching name'],
+  ['', undefined, 'u7'],
+])('stores a nonempty, trimmed applicant snapshot for account name %j', async (displayName, publicName, expected) => {
+  state.displayName = displayName;
+  const profile = publicName ? { publicName, profileDeferred: true } : {};
+  expect((await post('instructor/applications', { ...form, ...profile })).status).toBe(201);
+  const insert = state.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO platform_instructor_applications'));
+  expect(insert?.[1][1]).toBe(expected);
 });
 
 it('initializes exactly one hidden profile for an approved instructor without historical data', async () => {

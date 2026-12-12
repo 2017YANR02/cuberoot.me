@@ -125,6 +125,9 @@ it('persists the verified formula card before the rest of the answer finishes',a
 });
 
 it.each([
+  ['deepseek','US',null,false],
+  ['deepseek','CN','HK',false],
+  ['deepseek','US','HK',true],
   ['openai','US',null,false],
   ['openai','US','CN',false],
   ['openai','US','HK',true],

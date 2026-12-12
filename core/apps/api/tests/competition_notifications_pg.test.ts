@@ -9,7 +9,8 @@ import { defaultCompetitionNotificationPreferences as defaults } from '@cuberoot
 
 let sql: ReturnType<typeof postgres>;
 const schema = `competition_notify_${randomUUID().replaceAll('-', '')}`;
-const mocks = vi.hoisted(() => ({ authenticated: true, owner: 'u1', fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authenticated: true, owner: 'u1', fetch: vi.fn(), catalog: [] as {id: string; registration_open: string | null}[] }));
+vi.mock('../src/utils/upcoming_comps_cache.js', () => ({ getUpcomingComps: async () => mocks.catalog }));
 vi.mock('../src/db/connection.js', () => ({ query: (statement: string, values: never[] = []) => {
   let i = 0; return sql.unsafe(statement.replace(/\?/g, () => `$${++i}`), values);
 } }));
@@ -41,12 +42,14 @@ async function resetChecks() { await sql`DELETE FROM competition_registration_ch
 
 describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competition notifications with PostgreSQL', () => {
   beforeAll(async () => {
-    sql = postgres({ host: '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2,
+    sql = postgres({ host: process.env.COMPETITION_NOTIFICATIONS_TEST_SOCKET ?? '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2,
       connection: { search_path: schema } });
     await sql.unsafe(`CREATE SCHEMA "${schema}";
+      CREATE TABLE wca_persons (wca_id TEXT PRIMARY KEY, country_id TEXT);
+      CREATE TABLE wca_countries (id TEXT PRIMARY KEY, iso2 TEXT);
       CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, country_iso2 TEXT, lang TEXT, created_at TIMESTAMPTZ DEFAULT NOW() - INTERVAL '5 days', merged_into_user_id BIGINT);
       INSERT INTO app_users (id, lang) VALUES (1, 'zh'), (2, 'en');`);
-    for (const file of ['0070_notifications.sql', '0045_comp_follows.sql', '0317_competition_notifications.sql']) {
+    for (const file of ['0070_notifications.sql', '0045_comp_follows.sql', '0317_competition_notifications.sql', '0239_record_push.sql', '0406_competition_milestone_reminders.sql']) {
       await sql.unsafe(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
     }
     const dedupe = (await readFile(new URL('../migrations/0158_teaching_conversations.sql', import.meta.url), 'utf8')).split('CREATE TABLE teaching_conversations')[0];
@@ -54,8 +57,8 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
     vi.stubGlobal('fetch', mocks.fetch);
   });
   beforeEach(async () => {
-    mocks.owner = 'u1'; mocks.authenticated = true; mocks.fetch.mockReset();
-    await sql`TRUNCATE competition_notification_preferences, competition_announcement_events, competition_registration_checks, comp_follows, notifications`;
+    mocks.owner = 'u1'; mocks.authenticated = true; mocks.fetch.mockReset(); mocks.catalog = [];
+    await sql`TRUNCATE competition_notification_preferences, competition_announcement_events, competition_registration_checks, comp_follows, notifications, notification_push_deliveries`;
     await sql`UPDATE app_users SET merged_into_user_id = NULL`;
   });
   afterAll(async () => {
@@ -118,7 +121,7 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
     expect((await sql`SELECT processed_at FROM competition_announcement_events`)[0].processed_at).toBeNull();
     await observeCompetitionAnnouncements([comp]);
     expect(await sql`SELECT * FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(1);
-    await sql`TRUNCATE notifications, competition_announcement_events`;
+    await sql`TRUNCATE notifications, competition_announcement_events, notification_push_deliveries`;
     await request('PUT', { ...prefs, announcements: false });
     await observeCompetitionAnnouncements([{ ...comp, announced_at: recent(1000) }]);
     expect(await sql`SELECT * FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(0);
@@ -144,6 +147,73 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
     await resetChecks(); await sql`DELETE FROM comp_follows`;
     mocks.fetch.mockClear(); await sweepCompetitionRegistrationReminders();
     expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+  it('discovers an unfollowed opening and delivers once to its WCA country, including overlapping follows', async () => {
+    const comp = { ...schedule(), country_iso2: 'CN', registration_open: recent(29 * 60_000) };
+    mocks.catalog = [comp];
+    mocks.fetch.mockImplementation(async () => Response.json(comp));
+    await sql`INSERT INTO wca_persons VALUES ('2017TEST01', 'China')`;
+    await sql`INSERT INTO wca_countries VALUES ('China', 'CN')`;
+    await sql`UPDATE app_users SET wca_id='2017TEST01', country_iso2=NULL WHERE id=1`;
+    await sql`UPDATE app_users SET wca_id='2017TEST02', country_iso2='US' WHERE id=2`;
+    try {
+      await sweepCompetitionRegistrationReminders();
+      expect(await sql`SELECT user_key, kind FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toEqual([
+        { user_key: '2017TEST01', kind: 'comp_registration_open' },
+      ]);
+      await subscribed();
+      await request('PUT', { ...prefs, registrationOpenMinutes: 30 });
+      await sql`UPDATE competition_notification_preferences SET updated_at = NOW() - INTERVAL '2 days'`;
+      await resetChecks(); await sweepCompetitionRegistrationReminders();
+      expect(await sql`SELECT id FROM notifications WHERE user_key='2017TEST01'`).toHaveLength(1);
+      await sql`TRUNCATE notifications, comp_follows, notification_push_deliveries`;
+      await request('PUT', { ...prefs, countryRegistration: false });
+      await sql`UPDATE competition_notification_preferences SET updated_at = NOW() - INTERVAL '2 days'`;
+      await resetChecks(); await sweepCompetitionRegistrationReminders();
+      expect(await sql`SELECT id FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(0);
+    } finally { await sql`UPDATE app_users SET wca_id=NULL, country_iso2=NULL`; }
+  });
+  it('uses saved country and continent choices for accounts without a WCA ID', async () => {
+    const comp = { ...schedule(), country_iso2: 'CN', registration_open: recent(29 * 60_000) };
+    mocks.catalog = [comp]; mocks.fetch.mockImplementation(async () => Response.json(comp));
+    await request('PUT', { ...defaults(), regions: ['AS'], countryRegistration: true });
+    mocks.owner = 'u2';
+    await request('PUT', { ...defaults(), regions: ['us'], countryRegistration: true });
+    await sql`UPDATE competition_notification_preferences SET updated_at = NOW() - INTERVAL '1 day'`;
+    await sweepCompetitionRegistrationReminders();
+    const rows = await sql`SELECT user_key FROM notifications ORDER BY user_key`;
+    expect(rows.map(row => row.user_key)).toEqual(['@comp-cn', 'u1']);
+    // Old clients saving other settings cannot remove an explicit regional opt-out.
+    await request('PUT', { ...prefs, countryRegistration: false });
+    const { countryRegistration, ...legacy } = prefs;
+    await request('PUT', legacy);
+    expect(await (await request('GET')).json()).toMatchObject({ preferences: { countryRegistration: false } });
+  });
+  it('keeps independent milestone choices, and emits a detected pause only on transition', async () => {
+    const comp = { ...schedule(), country_iso2: 'CN', website: 'https://cubing.com/competition/Fixture',
+      registration_open: recent(-86_400_000), registration_close: recent(29 * 60_000) };
+    mocks.catalog = [comp];
+    const organizer = { wcaCompetitionId: comp.id, registrationStartTime: comp.registration_open,
+      registrationEndTime: comp.registration_close, cancellationEndTime: recent(27 * 60_000),
+      registrationReopenTime: recent(28 * 60_000), firstScheduleStartTime: recent(1439 * 60_000), hasBeenFull: false };
+    const { cubingHttp } = await import('../src/utils/cubing_source.js');
+    const source = vi.spyOn(cubingHttp, 'liveRequest').mockImplementation(async () => Response.json(organizer));
+    mocks.fetch.mockImplementation(async () => Response.json(comp));
+    try {
+      await request('PUT', { ...defaults(), regions: ['cn'], extraMilestones: ['comp_registration_pause', 'comp_withdraw_deadline', 'comp_start'] });
+      await sql`UPDATE competition_notification_preferences SET updated_at=NOW() - INTERVAL '1 day'`;
+      await sweepCompetitionRegistrationReminders();
+      expect((await sql`SELECT kind FROM notifications WHERE user_key='u1' ORDER BY kind`).map(r => r.kind)).toEqual(['comp_start', 'comp_withdraw_deadline']);
+      const scanAgain = async () => {
+        await sql`UPDATE competition_registration_checks SET next_check_at=NOW()`;
+        await sweepCompetitionRegistrationReminders();
+      };
+      organizer.hasBeenFull = true;
+      await scanAgain(); await scanAgain();
+      expect(await sql`SELECT id FROM notifications WHERE user_key='u1' AND kind='comp_registration_pause'`).toHaveLength(1);
+      expect(await sql`SELECT id FROM notifications WHERE user_key='u1' AND kind IN ('comp_registration_reopen','comp_registration_close')`).toHaveLength(0);
+      expect(await sql`SELECT id FROM notifications WHERE user_key='@comp-cn' AND kind IN ('comp_registration_reopen','comp_registration_close')`).toHaveLength(2);
+    } finally { source.mockRestore(); }
   });
   it('fails closed on stale source errors, cancellation, schedule changes and disabling while fetching', async () => {
     await subscribed();

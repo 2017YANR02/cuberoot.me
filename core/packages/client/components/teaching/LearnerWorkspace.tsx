@@ -2,6 +2,7 @@
 
 import PageBackLink from '@/components/PageBackLink';
 import { useEffect, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
@@ -23,6 +24,7 @@ export default function LearnerWorkspace(props: Props) {
 
 function LearnerAccountWorkspace({ orgSlug, studentId, children, user }: Props & { user: ReturnType<typeof useAuthUser> }) {
   const t = useT();
+  const pathname = usePathname()?.replace(/^\/(?:zh|en)(?=\/|$)/, '').replace(/\/$/, '') ?? '';
   const [mounted, setMounted] = useState(false);
   const [context, setContext] = useState<TeachingLearningContext | null>(null);
   const [error, setError] = useState('');
@@ -68,6 +70,7 @@ function LearnerAccountWorkspace({ orgSlug, studentId, children, user }: Props &
     ...guardianRelationships.map((relationship) => t(`监护人：${relationship}`, `Guardian: ${relationship}`)),
   ].join(' / ');
   const baseHref = `/learn/${context.organization.slug}/students/${context.student.id}`;
+  const current = (href: string, exact = false) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)) ? 'page' as const : undefined;
 
   return (
     <main className="teaching-page">
@@ -80,12 +83,12 @@ function LearnerAccountWorkspace({ orgSlug, studentId, children, user }: Props &
         <p className="teaching-help">{context.organization.name}</p>
       </header>
       <nav className="teaching-nav" aria-label={t('学习档案导航', 'Learning profile navigation')}>
-        <AppLink href={baseHref} prefetch={false}>{t('概览', 'Overview')}</AppLink>
-        <AppLink href={`${baseHref}/sessions`} prefetch={false}>{t('课次与请假', 'Sessions and leave')}</AppLink>
-        <AppLink href={`${baseHref}/reports`} prefetch={false}>{t('周报', 'Reports')}</AppLink>
-        <AppLink href={`${baseHref}/feedback`} prefetch={false}>{t('课后反馈', 'Lesson feedback')}</AppLink>
-        <AppLink href={`${baseHref}/messages`} prefetch={false}>{t('消息', 'Messages')}</AppLink>
-        {isSelf && <AppLink href={`/training/${context.organization.slug}`} prefetch={false}>{t('训练任务', 'Training assignments')}</AppLink>}
+        <AppLink href={baseHref} aria-current={current(baseHref, true)} prefetch={false}>{t('概览', 'Overview')}</AppLink>
+        <AppLink href={`${baseHref}/sessions`} aria-current={current(`${baseHref}/sessions`)} prefetch={false}>{t('课次与请假', 'Sessions and leave')}</AppLink>
+        <AppLink href={`${baseHref}/reports`} aria-current={current(`${baseHref}/reports`)} prefetch={false}>{t('周报', 'Reports')}</AppLink>
+        <AppLink href={`${baseHref}/feedback`} aria-current={current(`${baseHref}/feedback`)} prefetch={false}>{t('课后反馈', 'Lesson feedback')}</AppLink>
+        <AppLink href={`${baseHref}/messages`} aria-current={current(`${baseHref}/messages`)} prefetch={false}>{t('消息', 'Messages')}</AppLink>
+        {isSelf && <AppLink href={`/training/${context.organization.slug}`} aria-current={current(`/training/${context.organization.slug}`)} prefetch={false}>{t('训练任务', 'Training assignments')}</AppLink>}
       </nav>
       <div className="teaching-content">{children(context, isSelf)}</div>
     </main>

@@ -425,10 +425,12 @@ export function cuberLightingActive(puzzle: string | number, coreStyle: SimSetti
   return typeof puzzle === 'number' && puzzle < __PERF_FLAGS.superOrderThreshold && coreStyle === 'normal';
 }
 
-export function applySettings(world: World, s: SimSettings, prev?: SimSettings): void {
-  const supports = resolveCaps(world.puzzleKind, 'engine').supports;
+type RenderSettings = SimSettings & { speedCube?: boolean; exploded?: boolean };
+
+export function applySettings(world: World, s: RenderSettings, prev?: RenderSettings): void {
+  const supports = resolveCaps(world.puzzleKind, s.speedCube ? 'speed' : 'engine', s.exploded).supports;
   const roomsActive = supports.roomCube && roomCubeActive(world.puzzleKind, s.roomTheme);
-  const cuberLighting = cuberLightingActive(world.puzzleKind, s.coreStyle) && !roomsActive;
+  const cuberLighting = cuberLightingActive(world.puzzleKind, s.coreStyle) && !roomsActive && !s.speedCube;
   // Room themes temporarily own lighting; their cleanup restores these lights.
   if (!roomsActive) {
     world.ambient.intensity = cuberLighting ? CUBER_APPEARANCE.ambient : Math.PI * 0.75;
@@ -458,16 +460,22 @@ export function applySettings(world: World, s: SimSettings, prev?: SimSettings):
   // scale 由滚轮直接改 world.scale + 防抖反算 settings (round 损失 ≤0.005),
   // 这里如果差距在 round 误差内就别回写,避免滚动途中突跳
   const targetScale = mapScale(s.scale);
-  if (Math.abs(world.scale - targetScale) > 0.006) {
+  // Wheel zoom can exceed the slider range. Keep it across assembly changes.
+  const keepZoom = s.speedCube && prev?.speedCube && prev.scale === s.scale;
+  if (!keepZoom && Math.abs(world.scale - targetScale) > 0.006) {
     world.scale = targetScale;
   }
   world.perspective = mapPerspective(s.perspective);
+  world.exploded = !!s.exploded;
   // 视角:只在用户实际改 slider 时同步,否则保留 drag-orbit 累积出来的姿态。
   // 首次 apply (prev undefined) 也同步,作为初始姿态。
-  if (!prev || prev.viewAngle !== s.viewAngle) {
+  // Free orbit while inspecting a mechanism must never become a recorded x/y
+  // turn on the first drag after assembly. Keep axes still in slider range.
+  const resumeAutoTurn = prev?.exploded && !s.exploded && s.dragEmpty === 'orbit';
+  if (!prev || prev.viewAngle !== s.viewAngle || (resumeAutoTurn && Math.abs(world.scene.rotation.y) > Math.PI / 2)) {
     world.scene.rotation.y = mapYaw(s.viewAngle);
   }
-  if (!prev || prev.viewGradient !== s.viewGradient) {
+  if (!prev || prev.viewGradient !== s.viewGradient || (resumeAutoTurn && Math.abs(world.scene.rotation.x) > Math.PI / 2)) {
     world.scene.rotation.x = mapPitch(s.viewGradient);
   }
   world.scene.updateMatrix();
@@ -479,10 +487,14 @@ export function applySettings(world: World, s: SimSettings, prev?: SimSettings):
   const hintBg = typeof window !== 'undefined'
     ? getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
     : '';
-  // 平面拼图(魔表)在这里到头:它没有 3D 场景,下面每一条都是对着 mesh 说话的。别让它
-  // 掉进"不在 ENGINE_BODY_PUZZLES 里就是 NxN"那条否定式分流 —— 那会去摸 instancedRenderer
-  // 而它根本没有。判据取 simCaps 单一源,不在这儿另列拼图名。
-  if (puzzleCaps(world.puzzleKind).flat) return;
+  // The clock's optional 3D model has a camera, but no cube sticker or body layers.
+  if (puzzleCaps(world.puzzleKind).flat) {
+    if (s.speedCube) {
+      world.dirty = true;
+      world.resize();
+    }
+    return;
+  }
 
   if (!ENGINE_BODY_PUZZLES.has(world.puzzleKind as string)) {
     // NxN: sticker thickness / hollow / hint / face colors live on the InstancedRenderer.
@@ -491,7 +503,7 @@ export function applySettings(world: World, s: SimSettings, prev?: SimSettings):
       && !roomsActive
       && s.pictureCube === true
       && countPictureFaces(s.pictureFaces) > 0;
-    cube.arrow = !cube.isSphere && s.arrow && !pictureActive && !roomsActive;
+    cube.arrow = !cube.isSphere && !s.speedCube && s.arrow && !pictureActive && !roomsActive;
     // 「动画」关 → 撤销/重做也瞬切(手动转/拖/单击各自路径已 fast)。
     cube.twister.instantTurns = !s.animatePlayback;
     cube.instancedRenderer.thickness = supports.thickness && s.thickness;
@@ -706,6 +718,8 @@ export function Slider({ label, value, onChange, disabled, title, unit }: { labe
       </div>
       <input
         type="range"
+        aria-label={label}
+        aria-valuetext={unit ? unit.to(value).toFixed(unit.decimals) + (unit.suffix ?? '') : undefined}
         min={0}
         max={100}
         value={value}

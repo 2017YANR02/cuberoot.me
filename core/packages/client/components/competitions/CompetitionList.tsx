@@ -14,7 +14,8 @@ import { localizeCompName } from '@/lib/comp-localize';
 import { isCancelledComp } from '@/lib/comp-search';
 import { fetchCompRounds, fetchCompWcif, fetchCubingZh } from '@/lib/comp-wcif';
 import { countryName } from '@/lib/country-name';
-import { formatDateRangeIso, toIsoDate } from '@/lib/wca-date';
+import { useDisplayTimeZone } from '@/lib/display-time-zone';
+import { formatCompDateTime, formatDateRangeIso, toIsoDate } from '@/lib/wca-date';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import './competition-list.css';
 
@@ -288,17 +289,6 @@ function fillRate(c: { competitors?: number; registered?: number; competitor_lim
     ? Math.min(1, p / c.competitor_limit) : null;
 }
 
-function regPad(n: number): string { return String(n).padStart(2, '0'); }
-/** 本地时区「日期 时刻」(MM-DD HH:MM)。 */
-function fmtWhen(d: Date): string {
-  if (Number.isNaN(d.getTime())) return '';
-  return `${regPad(d.getMonth() + 1)}-${regPad(d.getDate())} ${regPad(d.getHours())}:${regPad(d.getMinutes())}`;
-}
-/** 本地时区完整「YYYY-MM-DD HH:MM」(hover 标题用,带年份消歧)。 */
-function fmtWhenFull(d: Date): string {
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${regPad(d.getMonth() + 1)}-${regPad(d.getDate())} ${regPad(d.getHours())}:${regPad(d.getMinutes())}`;
-}
 /** cubing.com 退赛/重开是北京时间(UTC+8)墙钟串(如 "2026-07-24 21:00:00") → epoch ms。 */
 function parseBeijingMs(s: string): number {
   const m = s.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/);
@@ -309,7 +299,7 @@ function parseBeijingMs(s: string): number {
 
 type CnReg = { withdrawDeadline: string | null; reopenAt: string | null } | null | undefined;
 
-/** 比赛全部报名相关时间点(epoch ms + 标签 + 是否「开放类」,统一本地时区比较/展示)。
+/** 比赛全部报名相关时间点(epoch ms + 标签 + 是否「开放类」)。
  *  开放/截止/修改截止来自 baked ISO(UTC);退赛/重开来自 cubing.com 北京时间串(CN 行懒拉)。 */
 function regMilestones(
   open: string | null | undefined,
@@ -343,6 +333,7 @@ function regMilestone(
   close: string | null | undefined,
   change: string | null | undefined,
   cn: CnReg,
+  zone: string,
 ): { when: string; word: string; tone: 'open' | 'close' | 'urgent' | 'closed' } | null {
   const cands = regMilestones(open, close, change, cn);
   if (!cands.length) return null;
@@ -351,7 +342,7 @@ function regMilestone(
   if (!future.length) return { when: '', word: tr({ zh: '报名已截止', en: 'Closed' }), tone: 'closed' };
   const n = future[0]!;
   const tone = n.opening ? 'open' : (n.t - now <= 86_400_000 ? 'urgent' : 'close');
-  return { when: fmtWhen(new Date(n.t)), word: n.word, tone };
+  return { when: formatCompDateTime(n.t, zone).slice(5), word: n.word, tone };
 }
 
 /** 卡片/弹窗报名胶囊(与列表视图同口径):
@@ -360,12 +351,13 @@ function regMilestone(
 export function regCardPill(
   c: { start_date: string; end_date?: string; registration_open?: string | null; registration_close?: string | null; event_change_deadline?: string | null },
   todayStart: Date,
+  zone: string,
 ): { when: string; word: string; tone: 'open' | 'close' | 'urgent' | 'closed' } | null {
   if (parseLocalDate(c.end_date || c.start_date) < todayStart) {
     return { when: '', word: tr({ zh: '比赛已结束', en: 'Ended' }), tone: 'closed' };
   }
   const startPast = parseLocalDate(c.start_date) < todayStart;
-  return regMilestone(c.registration_open, c.registration_close, c.event_change_deadline, undefined)
+  return regMilestone(c.registration_open, c.registration_close, c.event_change_deadline, undefined, zone)
     ?? (startPast ? { when: '', word: tr({ zh: '报名已截止', en: 'Closed' }), tone: 'closed' } : null);
 }
 
@@ -400,13 +392,14 @@ function regSortMs(c: { registration_open?: string | null; registration_close?: 
   return ts.length ? Math.min(...ts) : null;
 }
 
-/** 列表「报名」列 hover:全部报名节点完整时刻(本地时区,按时间升序,每个一行)。
+/** 列表「报名」列 hover:全部报名节点完整时刻(显示时区,按时间升序,每个一行)。
  *  标签补到等宽(CJK 标签用全角空格 U+3000,原生 tooltip 里与汉字同宽)→ 各行日期列对齐。 */
 function regFullTitle(
   open: string | null | undefined,
   close: string | null | undefined,
   cn: CnReg,
   change: string | null | undefined,
+  zone: string,
 ): string | undefined {
   const items = regMilestones(open, close, change, cn).sort((a, b) => a.t - b.t);
   if (!items.length) return undefined;
@@ -414,7 +407,7 @@ function regFullTitle(
   const padCh = items[0]!.word.charCodeAt(0) > 0xff ? String.fromCharCode(0x3000) : ' ';
   const maxLen = Math.max(...items.map((m) => m.word.length));
   return items
-    .map((m) => `${m.word}${padCh.repeat(maxLen - m.word.length)} ${fmtWhenFull(new Date(m.t))}`)
+    .map((m) => `${m.word}${padCh.repeat(maxLen - m.word.length)} ${formatCompDateTime(m.t, zone)}`)
     .join('\n');
 }
 
@@ -490,6 +483,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
   /** 列表布局根节点，用于按可视行测量列宽 */
   pageRef: RefObject<HTMLDivElement | null>;
 }) {
+  const { zone } = useDisplayTimeZone();
   // 整场列单值取值（比例/长度类，用于 col='comp' 数值排序）：经纬度 / peopleLimit 走子列(valOf)、none 返回 null
   const compVal = useCallback((c: Competition): number | null | undefined =>
     compMetric === 'ratio' ? fillRate(c)
@@ -755,8 +749,8 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
                 }
                 // 报名列 = 全部时间点(开放/截止/退赛/重开/修改截止)里离现在最近的「将来」那个,按时间自动选。
                 const cn = cnZh[c.id];
-                const r = regMilestone(c.registration_open, c.registration_close, c.event_change_deadline, cn);
-                const title = regFullTitle(c.registration_open, c.registration_close, cn, c.event_change_deadline);
+                const r = regMilestone(c.registration_open, c.registration_close, c.event_change_deadline, cn, zone);
+                const title = regFullTitle(c.registration_open, c.registration_close, cn, c.event_change_deadline, zone);
                 if (!r) return <span className="cl-reg-cell" title={title} aria-hidden={!title} />;
                 return (
                   <span className={`cl-reg-cell cl-reg-cell--${r.tone}`} title={title}>

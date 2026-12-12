@@ -1,12 +1,8 @@
 package me.cuberoot.app;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.os.Build;
-import android.text.Html;
-import android.text.method.LinkMovementMethod;
-import android.widget.TextView;
 import androidx.core.app.NotificationManagerCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -22,12 +18,12 @@ import com.igexin.sdk.PushManager;
     @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
 })
 public class RecordPushPlugin extends Plugin {
-    private boolean requested = false;
+    private volatile boolean requested = false;
     private boolean initialized = false;
 
     private boolean configured() { return !BuildConfig.GETUI_APP_ID.isEmpty(); }
     private boolean consented() {
-        return getContext().getSharedPreferences("record_push", 0).getBoolean("consent", false);
+        return getContext().getSharedPreferences("record_push", 0).getBoolean(MainActivity.CONSENT_KEY, false);
     }
     private boolean permitted() {
         return NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
@@ -35,39 +31,45 @@ public class RecordPushPlugin extends Plugin {
     private void resolveStatus(PluginCall call) {
         JSObject result = new JSObject();
         result.put("configured", configured());
+        result.put("authorized", configured() && consented() && permitted());
         result.put("enabled", requested && permitted() && consented());
         result.put("clientId", initialized ? PushManager.getInstance().getClientid(getContext()) : "");
         call.resolve(result);
     }
     @PluginMethod public void status(PluginCall call) { resolveStatus(call); }
 
-    @PluginMethod public void start(PluginCall call) {
+    @PluginMethod public void authorize(PluginCall call) { requestConsent(call); }
+    @PluginMethod public void start(PluginCall call) { requestConsent(call); }
+
+    private void requestConsent(PluginCall call) {
         if (!configured()) { resolveStatus(call); return; }
+        // The shared controller calls authorize only when guest notifications are enabled
+        // or an account is active. A stop must survive process death until then.
+        var prefs = getContext().getSharedPreferences("record_push", 0);
+        if (prefs.getBoolean("stopped", false)) prefs.edit().remove("stopped").apply();
+        if (MainActivity.deferred && !consented()) { resolveStatus(call); return; }
         requested = true;
-        if (consented()) { initialize(call); return; }
-        getActivity().runOnUiThread(() -> {
-            AlertDialog dialog = new AlertDialog.Builder(getActivity())
-                .setTitle(R.string.record_push_title)
-                .setMessage(Html.fromHtml(getContext().getString(R.string.record_push_consent), Html.FROM_HTML_MODE_LEGACY))
-                .setPositiveButton(R.string.record_push_enable, (d, which) -> {
-                    if (!requested) { resolveStatus(call); return; }
-                    getContext().getSharedPreferences("record_push", 0).edit().putBoolean("consent", true).apply();
-                    if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
-                        requestPermissionForAlias("notifications", call, "permissionResult");
-                    } else { initialize(call); }
-                })
-                .setNegativeButton(R.string.record_push_later, (d, which) -> { requested = false; resolveStatus(call); })
-                .setOnCancelListener(d -> { requested = false; resolveStatus(call); })
-                .create();
-            dialog.show();
-            TextView text = dialog.findViewById(android.R.id.message);
-            if (text != null) text.setMovementMethod(LinkMovementMethod.getInstance());
-        });
+        if (consented()) { completeConsent(call); return; }
+        getActivity().runOnUiThread(() -> MainActivity.prompt(getActivity(), () -> {
+            if (!requested) { resolveStatus(call); return; }
+            prefs.edit().putBoolean(MainActivity.CONSENT_KEY, true).apply();
+            if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+                requestPermissionForAlias("notifications", call, "permissionResult");
+            } else { completeConsent(call); }
+        }, () -> {
+            requested = false;
+            resolveStatus(call);
+        }));
     }
 
-    @PermissionCallback private void permissionResult(PluginCall call) { initialize(call); }
+    @PermissionCallback private void permissionResult(PluginCall call) { completeConsent(call); }
+    private void completeConsent(PluginCall call) {
+        if ("start".equals(call.getMethodName())) initialize(call);
+        else resolveStatus(call);
+    }
     private void initialize(PluginCall call) {
         if (requested && consented() && permitted()) {
+            PushVendor.initialize(getContext().getApplicationContext());
             PushManager manager = PushManager.getInstance();
             manager.setIndividuationPush(getContext(), false);
             manager.setLinkMerge(getContext(), false);
@@ -89,6 +91,9 @@ public class RecordPushPlugin extends Plugin {
     }
 
     @PluginMethod public void stop(PluginCall call) {
+        var prefs = getContext().getSharedPreferences("record_push", 0);
+        if (!prefs.getBoolean("stopped", false)) prefs.edit().putBoolean("stopped", true).apply();
+        MainActivity.deferred = false;
         requested = false;
         if (configured() && consented()) PushManager.getInstance().turnOffPush(getContext());
         NotificationManager manager = (NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);

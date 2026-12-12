@@ -1,5 +1,7 @@
 'use client';
 
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
+import { forumDistributionUrl } from '@cuberoot/shared/forum';
 import { tr } from '@/i18n/tr';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import type { ForumPost } from '@/lib/forum-api';
@@ -21,12 +23,18 @@ export function ForumPostBody({ post }: { post: ForumPost }) {
   return (
     <div className="forum-post-body">
       {placeholder ? <p>{placeholder}</p> : <>
+        <ForumAiNotice declared={post.aiGenerated} detected={post.aiDetected} />
         {post.status === 'rejected' && post.reviewNote && (
           <div className="forum-review-note">
             {tr({ zh: '驳回原因:', en: 'Reason: ' })}{post.reviewNote}
           </div>
         )}
-        {post.content && renderArticleMarkdown(post.content)}
+        {post.content && renderArticleMarkdown(post.content, {
+          imageComponent: ({ node: _node, src, alt, ...props }) => (
+            <img {...props} alt={alt ?? ''} src={typeof src === 'string'
+              ? forumDistributionUrl(src, post.aiGenerated ? post.id : undefined) : src} />
+          ),
+        })}
         {(post.videos ?? []).map(video => <ForumVideoPlayer key={video.id} video={video} />)}
       </>}
     </div>

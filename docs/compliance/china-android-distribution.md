@@ -148,7 +148,7 @@ Google Play 月订阅已有内测主流程证据，但不能推定国内无 Play
 
 2026-12-07，已向上述 Android 草稿上传官网 direct 1.0.11（1000011）APK。平台识别版本后返回 9004，现有鸿蒙应用已使用同一包名。华为要求更换包名；待确定华为 Android 包名及备案适用性后重新打包验证，尚未送审。[华为错误码 9004](https://developer.huawei.com/consumer/cn/doc/app/agc-help-androiderror-0000001652151797#section8117961185)
 
-2026-12-07，维护者确定华为 Android 渠道包名为 `me.cuberoot.app.huawei`。已有安卓 ICP 变更按官网 APK 的 `me.cuberoot.app` 申报。华为要求备案包名与上架包名一致；阿里云支持同一 App 填写多套分发包名、公钥和指纹。待当前工单结束后在原备案保留官网包并增补华为包特征，获批后再打包上传。[华为备案指引](https://developer.huawei.com/consumer/cn/doc/App/50130/) · [阿里云 App 备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/basics-about-icp-filling-for-apps)
+2026-12-07，维护者确定华为 Android 渠道包名为 `me.cuberoot.app.huawei`。已有安卓 ICP 变更按官网 APK 的 `me.cuberoot.app` 申报。华为要求备案包名与上架包名一致；阿里云支持同一 App 填写多套分发包名、公钥和指纹。2026-12-12（北京时间）已在阿里云变更表单保留官网包，新增华为包，使用与官网 APK 1.0.11 一致的正式发行证书公钥和 MD5 指纹。华为签名测试包已完成本地核对，待备案变更获批后核对最终包再上传。[华为备案指引](https://developer.huawei.com/consumer/cn/doc/App/50130/) · [阿里云 App 备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/basics-about-icp-filling-for-apps)
 
 2026-12-08，华为 Android 应用（APP ID 120167535）已保存简体中文展示名「魔方根」、介绍、一句话简介、手机设备、216×216 图标与 5 张 450×800 竖图。选择「应用 / 实用工具 / 工具」时，后台要求通过小额对公银行打款认证，分类未保存。版本页年龄分级要求先完善分类。包名尚未绑定，仍按 `me.cuberoot.app.huawei` 办理。
 
@@ -170,6 +170,87 @@ Google Play 月订阅已有内测主流程证据，但不能推定国内无 Play
 
 2026-12-07，已按官网安卓 1.0.11 准备软件著作权申请底稿、程序鉴别材料和同版图文手册，存于项目本地 `.local-data/android-copyright/1.0.11/`。拟用简称「魔方根」；权利取得方式、版本日期和备案名称尚待核对，未递交登记。
 
+## Android 隐私自检与 OPPO 权限回读（2026-12-12，北京时间）
+
+上海魔方根科技有限公司，大陆「魔方根」官网签名包 `me.cuberoot.app` 1.0.11（1000011）。本轮未测华为独立包。工作台版本 137 已回读。下列结果更新 12 月 8 日的权限进度。
+
+- **草稿**。[OPPO 38258746](https://open.oppomobile.com/frontendframe/appService/generalApp?app_id=38258746&pkg_symbol=0&type=add) 重新传入原包，填写旧版写入、摄像头、录音、通知、粗略及精确位置。五项显示「查看/修改」，通知选择一般通知提醒下的 APP 内非实时消息通知，无附件栏。设备管理器未使用。平台提示「草稿保存成功」，独立页面重新载入仅恢复文案，APK 列表为空，权限表显示「暂无数据」。最终包解析后须逐项核对并按实际情况复填，不能直接认定附件已留存。未送审。
+- **官方预检**。12:41:22 发起 [OPPO 安全隐私检测](https://open.oppomobile.com/audit-open/audit-front-open/privacy/version-manage/VersionList?check_app_info_id=38941)，13:07:33 自动化隐私检测通过，明细见下文。该检测不代替公安安全评估。
+- **运行检查**。Android 16 ARM64 模拟器新装首屏显示通知说明和隐私链接，选择暂不后可进入计时器。主动连接智能魔方及 Stackmat 时分别拒绝附近设备、录音，均有失败提示，返回后手动计时保存 0.630 秒。再次冷启又出现通知说明。视频复盘准备阶段模拟器两次在 `libopencv_java5.so` 的 ReviewEngine 初始化中 SIGILL，相机拒绝流程待真机复测。12 月 8 日一加实测只证明允许录制路径。Android 8–11 定位与 8–9 写入未实测。
+- **启动与 SDK**。未同意通知的再次冷启约 9 秒内，应用 UID 前台收 20,639 字节、发 11,483 字节，流量无法确定内容或归属。源码 RecordPushPlugin 初始化判断请求、同意及授权，正式清单仍含 GtcProvider、Play Billing 和网络状态权限。须核对启动请求与 SDK 实际行为，不能据此认定无采集或已启用内购。
+- **披露与注销**。[线上隐私政策](https://cuberoot.me/zh/privacy) 可查蓝牙、Stackmat、个推、卓信 ID 和注销说明。建议明确视频复盘录音、相册写入版本和保存位置，并核实网络状态权限的实际读取与披露。源码 App.tsx 的注销账号链接指向[账号注销](https://cuberoot.me/zh/account?view=delete)，AccountSettings 有对应视图，未实测登录后注销。
+- **复填材料**。项目本地 `.local-data/china-android-stores/2026-12-12-privacy/OPPO权限复填.md` 含六项选择、说明、包摘要及截图索引。目录内有模拟器拒绝截图、一加复盘入口和同版智能魔方入口。原包在相邻的 `2026-12-07/` 目录。
+
+### 冷启动与复盘复测（2026-12-12，北京时间）
+
+上海魔方根科技有限公司，魔方根中国大陆 Android。工作台版本 138 已回读。以下为本地 direct 1.0.7-debug（me.cuberoot.app.debug）在 Android 16 ARM64 模拟器上的证据。OPPO 38941 检测的是原包 1000011，不能用来证明本次修复。
+
+- 单纯推迟 React 挂载后，首次启动仍见 UID 流量。改为桌面入口先显示原生通知说明，再创建 WebView。全新用户从桌面点图标，停留期间两次强制刷新 netstats，UID 1210213 均无流量记录，日志未见 WebView 初始化。该采样不覆盖深链、其他设备或全部 SDK 行为。
+- 选「暂不」后可加载真题，工具页点击后加载。另测选择启用后拒绝系统通知，计时器可用。两次均未见 RecordPush.start。已有绑定撤销仍允许发出解绑请求。推送配置查询需先通过本地授权检查，服务端允许后才启动 SDK。
+- 原包崩溃地址对应 ARM64 rdvl。改为校验并编译 OpenCV 5 源码所需模块，关闭 KleidiCV，调试包已无 libopencv_java5.so。原设备可进入复盘，拒绝摄像头和麦克风后显示相机不可用，仍可选择现有视频，关闭后手动计时记录 0.824 秒，崩溃日志为空。
+- 截图与包摘要在 `.local-data/china-android-stores/2026-12-12-privacy/retest-debug/`。正式打包前核对相册披露。官网及华为正式包需分别验证全新安装和升级、深链、同意推送后收件、真机录制与完整视频重建。未替换商店安装包，未送审。
+
+### Android 推送 SDK 申报材料（2026-12-12，北京时间）
+
+上海魔方根科技有限公司 · 中国大陆「魔方根」。共享隐私政策已在本地增加中英文「Android 推送 SDK 清单」，锚点为 `#android-push-sdks`。工作台版本 146 已回读。网页尚未发布，未改商店草稿或送审。
+
+- 小米、OPPO、vivo、荣耀以官网包 `me.cuberoot.app` 为基线，列个推、GTC 及卓信 ID。华为 Android 包 `me.cuberoot.app.huawei` 启用 HMS 后另列华为推送和个推华为适配器。两个测试包均为 1.0.11-local（1000011），与商店归档包分别核对。
+- 项目本地 `.local-data/china-android-stores/2026-12-12-sdk/` 和同名 ZIP 存放五份 CSV、汇总表、附带组件核对表、包摘要及填报说明。依据为[个推隐私政策](https://docs.getui.com/privacy/)、[卓信 ID 合规指南](https://zxid.mobileservice.cn/docs/compliance/zxid)和[华为推送隐私声明](https://developer.huawei.com/consumer/cn/doc/HMSCore-Guides/sdk-data-security-0000001050042177/)。
+- 网页发布后核查[中文清单](https://cuberoot.me/zh/privacy#android-push-sdks)和[英文清单](https://cuberoot.me/privacy#android-push-sdks)。最终 APK 按渠道复查依赖、隐私扫描和真实调用，再完成 OPPO 八项自测。华为真机离线送达测试按维护者决定暂缓。
+
+### 华为 Android HMS 离线推送（2026-12-12，北京时间）
+
+Android 应用 120167535 已永久绑定 `me.cuberoot.app.huawei`，发行证书 SHA-256 与签名 APK 一致，Push Kit 已开启。原生鸿蒙包名未变。按维护者确认，数据处理位置仅启用中国并设为默认。工作台版本 145 已回读。
+
+- 个推「CubeRoot魔方根华为版」华为厂商通道已配置，刷新后核对 AppID、包名及「修改配置」。华为应用回执已开通，使用[个推官方回调地址](https://docs.getui.com/getui/mobile/vendor/vendor_open/)，后台显示有效期至 2027-06-26 07:59:59，到期前复核续期。未配置项目级回执。华为后台自分类权益显示未申请，发布前核对服务与通讯类通知适用性。
+- 构建仅在华为 release 显式设 `ANDROID_HMS_PUSH=true`，需要华为版个推标识 `GETUI_HUAWEI_APP_ID` 和华为基础信息页下载的「不包含密钥」版 `core/apps/mobile/android/app/agconnect-services.json`（Git 忽略）。华为 Client Secret 不入包。启用前需重新取得通知授权，单独记录 HMS 同意状态，授权后初始化 AGConnect。
+- 1.0.11-local（1000011）签名 APK 构建成功，SHA-256 为 `df3b0e4a19a0404da6ef37fe1c3d3a89d7bf24bab19d05a97d9c8f9b63a6036c`。核验清单只有一个华为 AppID，未包含 AGConnect 与 AAID 自动初始化入口，推送自动初始化关闭。官网版 release Java 编译通过，未包含 HMS。服务端已有个推离线通知参数，本轮未改动服务端。
+- 尚未安装此包、发送新通知或提交商店。华为 Android 真机需验证首次拒绝、旧版升级重新提示、授权后注册、后台和结束进程后实收与点击跳转，分别记录个推受理、华为回执和系统显示时间。正式包按上方 SDK 申报材料复核。
+
+### 华为 Android 个推上线与单机实收（2026-12-12，北京时间）
+
+上海魔方根科技有限公司，魔方根大陆华为 Android 包 `me.cuberoot.app.huawei`。单独发布 `3134872f79`，[后端](https://github.com/2017YANR02/cuberoot.me/actions/runs/48944034343)和[网页](https://github.com/2017YANR02/cuberoot.me/actions/runs/48944034351)部署成功。生产库已登记迁移 0409，配置接口返回 `enabled: true`。工作台版本 144 已回读。未提交商店审核。
+
+- 一加 PLU110（Android 16）使用 1.0.11-local（1000011）签名包。确认华为包从零登记到唯一一台新访客设备。通过本地调用项目发送函数，仅发一条「魔方根通知测试」，个推受理。未验证正式业务事件自动触发。
+- 15:06:43 构造请求，15:08:26.068 应用回前台，15:08:26.851 系统登记通知，15:09:59 点击，进入华为包并完成比赛图形验证，打开 2023 世界锦标赛详情。请求构造至系统登记约 103 秒，不能据此认定后台即时送达，也未确定延迟原因。仍需 HMS 离线通道、华为真机后台及杀进程测试。
+- 以下记录是本次上线前的分阶段结果。
+
+### 华为 Android 独立包复测（2026-12-12，北京时间）
+
+2026-12-12（北京时间），上海魔方根科技有限公司的魔方根华为 Android 渠道已在[个推开发者中心](https://dev.getui.com/)创建「CubeRoot魔方根华为版」，选择系统工具、Android 和消息推送，包名 `me.cuberoot.app.huawei`。页面确认应用创建成功、服务开通成功。已在本地完成独立配置，个推鉴权返回 HTTP 200、业务码 0。工作台版本 143 已回读。
+
+同日复测含华为专用 AppID 的签名包。核对 APK 未包含对应 AppKey 和 MasterSecret。一加覆盖安装后哈希一致。选择「暂不」可进入比赛验证页并返回计时，系统通知权限未开启。更新简体中文标题和隐私链接后再次覆盖安装，实测「魔方根通知」和系统授权弹窗，系统回读通知权限已开启。线上华为包推送配置返回 `enabled: false`，观察到独立推送进程，不代表已绑定设备或收到通知。未发送消息。核验摘要见下述目录的 `getui-zh-verification.txt`。
+
+上海魔方根科技有限公司，魔方根大陆华为 Android。工作台版本 141 已回读。AppGallery 草稿未上传新 APK，未送审。测试包与核验摘要存放在 `.local-data/china-android-stores/2026-12-12-huawei/`。
+
+- 在一加 PLU110（Android 16）新装 `me.cuberoot.app.huawei` 1.0.11-local（1000011），原官网包保留。签名证书 SHA-256、MD5 与公钥均和官网 1.0.11 一致，ZIP 对齐通过，安装后 APK 哈希与构建产物一致。华为渠道沿用国内支付，更新由应用市场管理。
+- 用本地测试页打开两条公开比赛通知链接。冷启动和后台唤回均进入华为包工具页并显示比赛验证码，返回计时正常。未验证验证码之后的详情。系统将登录回调解析到华为包，未实测登录。没有使用华为品牌真机。
+- 共享回调和服务端设备登记已在本地适配。迁移 0409 仅在临时 PostgreSQL 验证。网页、API 和线上数据库尚未更新。早期测试包未配置独立个推 AppID。待按[个推配置](../operations/record-notification-setup.md)部署服务端独立凭据、验证实际收件与点击。HMS 离线通道另行接入。待备案变更获批、正式包重建并复核资质与隐私后再推进草稿。
+
+### 一加真机升级复测（2026-12-12，北京时间）
+
+上海魔方根科技有限公司，魔方根大陆官网渠道。代码 `218db177b4` 保留个推显式调用的公开 MainActivity，桌面及允许的深链经通知选择入口进入内部 WebAppActivity。启动与推送测试 13 项通过。[工作台](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225) 版本 140 已回读。
+
+- 一加 PLU110，Android 16。原包与官网 1.0.11 哈希一致。用相同签名和版本码 1000011 的 direct Release 测试包 1.0.11-local 覆盖安装，保留数据。签名与 ZIP 对齐检查通过，设备 APK 与本机构建 SHA-256 一致。摘要见 `.local-data/china-android-stores/2026-12-12-privacy/retest-oneplus/verification.txt`。
+- 已有相机、麦克风及通知权限。启动进入计时，工具页按需加载到新手指南。返回计时打开视频复盘，录制 5.22 秒，系统相册 DCIM/CubeRoot 新增 1920×1080 MP4，含音视频轨，麦克风访问约 5.46 秒。裁剪页逐帧从 0.00 秒到 0.02 秒再退回，关闭后回到计时。视频仅留在手机，未上传。
+- 本次未验证全新安装、推送收件和深链跳转、完整视频重建或华为独立包。最终发布包仍需复测及重新预检。未发布隐私政策，未替换下载或商店安装包，未送审。
+
+### OPPO 自动化检测通过与人工自测（2026-12-12，北京时间）
+
+上海魔方根科技有限公司，魔方根大陆 Android 官网包 1.0.11（1000011），`me.cuberoot.app`。原 APK 的 MD5 与两份报告一致。13:07:33 [隐私报告 95360](https://open.oppomobile.com/audit-open/audit-front-open/privacy/detection-manage/AutomationReport?check_version_info_id=95360) 显示通过，49 项中安全 41 项、不通过 0 项、待自测 8 项。原始 PDF 和表格保存在 `.local-data/china-android-stores/2026-12-12-privacy/OPPO-1000011-95360.zip`，压缩包校验通过。工作台版本 139 已回读。未送审，新包另测。
+
+| 报告编号 | 已核对 | 仍需取证 |
+| --- | --- | --- |
+| 1.4、1.8 | 共享隐私政策中英文已在本地补充后台订阅匹配、推送标识、网络连接与投递反馈，另补复盘录音、旧版写入、相册目录和主动分享原视频。 | 发布后从首屏链接核验 App 和第三方 SDK 的后台说明，留存页面截图。 |
+| 2.7、2.10 | 调试包只验证了桌面启动前的流量与拒绝路径。 | 真机分别在未启用、启用、撤销后静置及切后台，记录权限访问和收发，区分应用、个推及卓信 ID。 |
+| 3.3 | 通知说明列出个推和卓信 ID，政策列出处理主体与用途。 | 对照最终包实际启用的厂商通道，核验第三方身份、目的、数据类型及政策链接。 |
+| 4.2、4.3 | 通知依据绑定的 WCA 身份和用户订阅，RecordPushPlugin 关闭个推个性化扩展。 | 实测本人纪录、订阅提醒和退订，核对消息来源与界面标识，有无其他定向推荐。 |
+| 6.4 | RecordPushPlugin 关闭跨应用链路合并。 | 真机观察静置、收件和点击通知时的进程启动，区分用户操作与 SDK 自启动、关联启动。 |
+
+[权限报告 95360](https://open.oppomobile.com/audit-open/audit-front-open/privacy/detection-manage/StaticReport?check_version_info_id=95360) 显示敏感权限 9、过度申请 0、冗余 9。明细页可见 8 个不同的冗余权限名称，保留平台计数差异。后台定位命中个推，活动识别命中 Google Play 服务，管理外部存储、读取外部存储及三类媒体命中 Capacitor、视频复盘或个推，电话状态命中卓信、Google 数据传输及个推。原包清单未声明这 8 项。静态命中不能证明实际访问，不据此补申请权限。视频选择走系统文档选择器，保存使用 MediaStore。
+
+平台以 `com.google.android.gms` 和 `com.google.firebase` 标注 AdMob 和 Firebase 分析。原 APK 的 DEX 可见定位、登录、支付、编码器等引用，未检出 GMS ads、internal.ads 或 Firebase analytics 命名空间。换包后重新核对依赖和运行行为。
+
 ## 小米与 OPPO 首发草稿（2026-12-08）
 
 - 小米：大陆「魔方根」草稿（App ID 2882303761520624530），已解析 `me.cuberoot.app` 1.0.11（1000011），已保存实用工具 / 小工具、中文素材、隐私政策、文件读写用途及生成式 AI 服务声明。后台提示备案名不匹配。联系人手机显示「验证成功」并已保存草稿。待软著、Android 安全评估及回执、算法与合作资质、盖章的显式及隐式标识合并 PDF。[小米草稿](https://dev.mi.com/xiaomihyperos/console/apps/distribute/app-create?appId=2882303761520624530&action=create&isOffStore=false)
@@ -181,7 +262,91 @@ Google Play 月订阅已有内测主流程证据，但不能推定国内无 Play
 
 2026-12-08，已准备 Android 百炼合作证明增补申请底稿和隐式标识取证说明，存于本地渠道材料目录的 `Android-AI上架材料底稿.md`。待核对实际模型及签章证明是否覆盖官网包和华为渠道包。当前源码可见复制、PDF 导出、公开分享及朗读路径，尚未核验拟上架 Android 版本的开放范围和文件隐式标识，证据待实测。
 
+2026-12-12（北京时间），上海魔方根科技有限公司已提交「魔方根」Android 百炼合作证明增补申请。[阿里云审核单](https://smartservice.console.aliyun.com/service/audit-list)列表及详情均显示审核中，应用 ID 已回读为 `me.cuberoot.app`、`me.cuberoot.app.huawei`，已附[小米应用资质 FAQ 第九节](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2251)截图及账号截图。沿用实体公章方式，2027-01-15 为拟上线日期。回执提示 6 个工作日内审核、短信通知。待专员确认能否合开及模型备案对应关系，拿到证明后核对双包名、主体、算法编号和双方签章。原 Apple 证明单独保留。
+
 2026-12-08，已核验官网签名 1.0.11 APK 的包名、中英文安装名、SDK 和 v2/v3 签名，并在 Android 16 模拟器核对游客计时、历史和工具页。审核体验路径及末轮验收项目已加入本地商店材料，小米 AI 盖章模板已归档。公安 Android 安全评估及 AI 底稿与待办、华为渠道依赖已同步到工作台并回读。
+
+## Android AI 生成内容标识验证（2026-12-12）
+
+上海魔方根科技有限公司「魔方根」大陆 Android。本地代码已为整条回答复制、分享预览和公开分享页添加显式提示。分享页加载成功后写入 `data-aigc`，以分享 ID 标识此公开副本。朗读播放中提示 AI 回答及合成语音，未提供音频文件下载。普通复制为纯文本，未插入不可见字符。文件隐式标识适用于问答 PDF。
+
+按 [GB 45438—2025 附录 E](https://www.tc260.org.cn/upload/2025-03-15/1742009439794081593.pdf#page=17) 写入 PDF 1.4 的 XMP 扩展属性 `cr:AIGC`，值为含 `AIGC` 的 JSON。Label 为字符串 1，首次生成和传播均使用公司英文名去空格形式 `ShanghaiCubeRootTechnologyCo.,Ltd.`，两个编号一致，优先用回答请求 UUID，缺失时为导出生成 UUID，两个预留值为空字符串。每页页首显示 AI 提示。普通文档导出不附加此标识。
+
+Pixel 6 API 36 模拟器，`me.cuberoot.app.debug` 1.0.7-debug（1000007），本地问答样本、模拟分享和语音响应。已从 Android 文件选择器保存原始 PDF，阅读器可见提示，独立解析七个字段通过，设备与本机 SHA-256 均为 `56ce8a9921dab9c66a9f8f5e8bf9b912ec51287da1e8c78c8a0a764607fef36b`。Poppler 提示字体集合警告，中文提取通过。原件、七张截图、离线检查页及复验脚本位于 `.local-data/china-android-stores/2026-12-12-aigc/`。本地验证不代表商店验收。
+
+### 大陆问答模型公示与上海登记
+
+2026-12-12，工作台版本 162 已回读。大陆 AI 助手固定千问，公示仅保留通义千问大模型。服务端按 IP 属地限制模型列表、直接请求、队列及故障回退，未知地区也仅允许千问。境外地区保留原有选择。尚未部署。发布 API 和网页后，核实大陆模型列表只有百炼、旧客户端不能指定其他模型、千问失败不转其他厂商，再重建官网包及华为包并核对送审材料。
+
+双模型咨询邮件已发往上海网信办，尚未正式登记。待回复后按实际单模型范围说明变更。见[模型与登记记录](filing-and-identity.md#大陆模型公示与上海登记核验)。
+
+### DeepSeek 模型服务合作协议（已停办）
+
+按维护者决定停止准备，不列为大陆上架待办。未提交工单或签约。以下仅为切换前核验记录。
+
+2026-12-12，上海魔方根科技有限公司，魔方根大陆 Android。[小米资质 FAQ](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2251)要求第三方接口购买协议及相关备案凭证。[深度求索公示](https://cdn.deepseek.com/policies/zh-CN/model-algorithm-disclosure.html)列明技术支持者 DeepSeek 大语言模型算法（网信算备110108970550101240011号）及服务提供者 DeepSeekChat 求索对话生成算法（网信算备330105747635301240017号），按签约主体及接口核对相应凭证。模型备案号不能替代采购协议。
+
+从 Chrome 登录的开放平台核实有 deepseek-flash 调用记录。[官方协议申请说明](https://static.deepseek.com/faq/index.html?lang=zh#/question/cooperation-agreement)链接的[合作协议工单](https://trtgsjkv6r.feishu.cn/share/base/form/shrcn99HCMzQYKjO2r44fd3ACob)仅接受企业认证用户。标准框架协议不可改条款，一般在申请后 7 个工作日内处理。[企业认证说明](https://static.deepseek.com/faq/index.html?lang=zh#/question/verification-update)指向充值页的「对公汇款」。本账号人民币页仅见支付宝和微信支付，未能核实企业认证主体。暂未申请协议或签约。
+
+### 小米、OPPO、vivo 盖章底稿（2026-12-12，北京时间）
+
+论坛作者声明、附件隐式标识提示及服务端独立核验已在本地实现，中英文用户服务协议和隐私政策已补充，工作台版本 154 已回读。发主题、回帖和编辑时可声明含 AI 生成或合成内容，仅作者可更改声明。首帖和回复分别保存，搜索摘录按来源帖标识。引用已声明的帖子时默认勾选，发布者可调整。
+
+**论坛附件检查（本地，2026-12-12）**
+
+- 发主题、回复和编辑共用图片上传入口，支持 PNG、JPEG、WebP。仅新主题支持 MP4、MOV、WebM 视频。文件选择、拖放、粘贴均在上传前本地读取原文件。成功附加后，编辑器提示作者核对并自行勾选，移除附件后相应提示消失。不会将检测结果直接写成作者声明。
+- 按 [GB 45438—2025 附录 E](https://www.tc260.org.cn/upload/2025-03-15/1742009439794081593.pdf#page=17) 读取 AIGC 记录，Label 为 1、2、3 均提醒。检查 PNG 文本、EXIF、XMP、视频容器元数据及 WebM 标签。读取异常或超出主要读取预算时提示手动核对，保留上传。检测入口在 `core/packages/client/lib/forum-media-check.ts`。
+- 服务端从原始图片字节和视频暂存文件独立读取元数据，复用 `core/packages/shared/src/forum-ai-*` 解析器。上传接口返回 `aiCheck`。检出为 `marked`，未检出为 `none`，无法完整读取为 `unreadable`。旧上传记录为 NULL。编辑器合并两端提示，优先显示命中，其次显示读取不完整。
+- 发布或修改正文时，服务端根据实际嵌入的站内图片、公开图库图片及绑定视频计算 `aiDetected`，忽略客户端传入的判定。仅作链接、代码示例或未公开的图库图片不参与。删除最后一张命中图片且无命中视频时清除提示。仅修改作者声明不改变核验结果。
+- 帖子、动态、检索摘录、审核、举报、分享和通知摘要区分作者声明与检测结果。已声明时优先显示作者声明。未声明但附件命中时显示「附件含 AI 生成合成标识」。未检出不能证明为人工创作，不批量回扫旧文件、不抓取外链、不验证签名或分析画面和声音。转码剥离的标识无法恢复。
+- 本地独立 PostgreSQL 已验证 0410、0411 迁移以及上传、发布、编辑、搜索和隐私边界。75 项服务端测试、99 项客户端论坛与搜索测试、共享包构建及两端类型检查通过。此前用 FFmpeg 生成的 MP4、MOV、WebM 各一对带标识和普通样本均符合预期。
+
+**中英文用户服务协议（2026-12-12，本地）**
+
+依据[《人工智能生成合成内容标识办法》第八条和第十条](https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm)，在共享协议 `core/packages/shared/src/privacy.ts` 的 `TERMS_SECTIONS` 中新增「AI 生成合成内容标识」。条款提示用户阅读理解标识要求，说明问答复制、分享、朗读、PDF 页首及文件元数据标识、论坛声明与附件提示的形式，列明主动声明义务和禁止恶意处理标识的行为。
+
+共享包已构建，中文和英文文案已核对，小程序双语渲染测试通过。协议尚未上线。发布时核对[中文协议](https://cuberoot.me/zh/terms#ai-labeling)和[英文协议](https://cuberoot.me/en/terms#ai-labeling)，小程序离线版本随构建更新。
+
+**论坛传播文件元数据（2026-12-12，本地）**
+
+[《人工智能生成合成内容标识办法》第六条](https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm)要求在规定情形下向传播文件写入生成合成属性、传播平台和内容编号。按 [GB 45438—2025 附录 E](https://www.tc260.org.cn/upload/2025-03-15/1742009439794081593.pdf#page=17) 核对，原有页面提示未改变下载文件。本轮补齐站内附件输出。
+
+- 公开 PNG、JPEG、WebP 原图及 512/1024 缩略图、已审核可见的 MP4、MOV、WebM 视频，在响应时写入一份 AIGC 记录。保留源 Label、制作方、制作编号和制作预留字段，传播方为 `ShanghaiCubeRootTechnologyCo.,Ltd.`。视频按附件编号、图片按文件编号和尺寸版本生成传播编号，声明上下文另带帖子编号。上传原件不变。
+- 只有整帖声明时，按“可能”写入 Label 2，制作字段留空。图片请求的 `crPost` 必须对应已审核可见、已声明且正文确实嵌入该图的帖子。同图在其他帖子或裸链接中不继承该声明。视频按实际绑定帖核验。撤回声明不清除源标识。旧记录未核验时按请求读取原件。
+- 无声明且未检出标识时保持常规输出。需要标识但无法安全重写时返回 503。外链不改写，未做画面、声音或水印识别。本次仅验证文件元数据写入，未覆盖第六条所有情形。
+- 本地 PostgreSQL 联调及 100 项服务端、103 项客户端测试通过，共享包构建和两端类型检查通过。18 组图片与缩略图核对解码像素和标识，6 个视频样本核对完整解码、标识和尾段读取。覆盖旧标识替换、声明撤回、图库权限、HEAD 和 Range。
+- 生产仍待 0410、0411 迁移及 API、网页发布。正式包随客户端更新重建，未送审。工作台版本 154 已回读。
+
+**中英文隐私政策（2026-12-12，本地）**
+
+网站和小程序共用 `core/packages/shared/src/privacy.ts`。在「在线功能收集的信息与用途」下补充设备与服务端检查范围、附件结果和帖子声明的分别保存、移除图片的影响、公开提示及审核可见范围。两种语言的提示与论坛展示文案一致。共享包构建和小程序中英文渲染测试通过，未发布。
+
+上线后核对[中文隐私政策](https://cuberoot.me/zh/privacy#online-features)和[英文隐私政策](https://cuberoot.me/en/privacy#online-features)，从两个 Android 正式包及商店草稿打开隐私链接核对。小程序离线文本需随下次构建更新。
+
+**论坛真机取证素材包（2026-12-12，本地）**
+
+项目根目录下的 `.local-data/china-android-stores/2026-12-12-forum-ai-kit/` 和同名 ZIP 仅供测试。打开 `index.html` 查看离线步骤。将 `media/` 原样复制到手机，按文件名选择，避免转码。先测 01 PNG 和 04 MP4。两包在 `真机取证记录.csv` 中各有 17 项场景和 12 项单文件检查，全部待测。
+
+- PNG、JPEG、WebP、MP4、MOV、WebM 各一对。plain 不带标识，marked 使用 TEST_ONLY 模拟标识。每对解码画面摘要一致，视频为 3 秒、75 帧、无声。12 个文件分别用客户端和服务端函数核验，结果均符合预期。见 `checks.csv` 和 `SHA256SUMS`。
+- 样本和本地函数结果不能作为正式包截图。尚未上传或发帖。测试账号、目标环境和发布范围确认后再执行公开场景，按官网包 direct 和华为包 huawei 分开归档。审核中、未测试和公开读者实测须区分记录。
+
+**送审前必需事项**
+
+后续仅推进适用法规明文要求、各商店正式规则或后台明确要求的事项。按渠道记录依据和触发条件。6 组样本、58 项内部记录和全格式逐项截图不列为送审前置条件。
+
+1. 相关功能上线需通过发布流程应用 `0410_forum_ai_generated.sql` 和 `0411_forum_media_ai_check.sql`，部署 API 和网页。生产环境尚未迁移或上线。
+2. 按各渠道实际要求，在对应正式版本上取得显式、隐式及传播提示等适用证明。仅在要求区分渠道包时分别取证。
+3. 用实际版本证据更新要求签章的材料。确认承诺函各项与线上行为一致后再签章。
+
+上海魔方根科技有限公司「魔方根」大陆 Android 官网包 `me.cuberoot.app`。五份可编辑 Word 和对应 PDF 预览、签章前核对表存放在项目本地 `.local-data/china-android-stores/2026-12-12-AI盖章底稿/` 和同名 ZIP。工作台版本 147 已回读。未盖章、未上传、未送审。
+
+| 商店 | 已备文件 | 盖章前复核 |
+| --- | --- | --- |
+| [小米](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2110) | 官方模板合并显式、隐式、传播说明和承诺函 | 用 Android 百炼证明核对暂填提供方、接口和语音服务，按正式功能复核勾选项。 |
+| [OPPO](https://open.oppomobile.com/documentation/page/info?id=12133) | [大模型、算法类承诺函](https://openfs.oppomobile.com/open/oop/202406/07/cc513723a3d1311b5485203fc8acb569.docx)、显式证明、自拟隐式说明函分别成件 | 核对应用 ID 38258746、公司地址、公开联系邮箱。另备签章安全评估报告、公安审核通过截图、合作方备案与协议、APP 核准及版权证明。 |
+| vivo | 后台原版 AI 生成应用承诺函及显式、隐式两个附件 | 待核适用算法备案号，不能套用 Apple 证明。确认已完成安全评估、发布端支持用户声明及标识等原函承诺后再签。 |
+
+两类服务按问答与公开分享预填。现有插图仅为上述调试样本。网页部署并重建正式包后，复核问答、复制、PDF、分享和朗读，更新截图、文件名、标识编号及摘要。论坛用户声明、标识核验与提示按上述正式取证待办复核。百炼签章及公安 Android 安全评估另行跟踪。
 
 ## 荣耀首发草稿与待补材料
 

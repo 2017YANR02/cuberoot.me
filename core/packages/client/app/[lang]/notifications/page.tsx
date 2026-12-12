@@ -48,6 +48,10 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   comp_announcement: Flag,
   comp_registration_open: CalendarPlus,
   comp_registration_close: CalendarCheck,
+  comp_registration_pause: Hourglass,
+  comp_registration_reopen: CalendarPlus,
+  comp_withdraw_deadline: CalendarCheck,
+  comp_start: Flag,
   quiz_report: Flag,
   quiz_hidden: CircleX,
   sponsor_claim_pending: Hourglass,
@@ -127,6 +131,10 @@ function NotificationsContent() {
     comp_reg: t('比赛报名', 'Registration'),
     comp_announcement: t('比赛公示', 'Competition announced'),
     comp_registration_open: t('报名开放提醒', 'Registration opening'),
+    comp_registration_pause: t('报名暂停', 'Registration paused'),
+    comp_registration_reopen: t('报名重启提醒', 'Registration reopening'),
+    comp_withdraw_deadline: t('退赛截止提醒', 'Withdrawal deadline'),
+    comp_start: t('比赛开始提醒', 'Competition start'),
     comp_registration_close: t('报名截止提醒', 'Registration closing'),
     wca_result_change: t('往期成绩变更', 'Past result change'),
     quiz_report: t('题目举报', 'Quiz report'),
@@ -245,7 +253,7 @@ function NotificationsContent() {
     <div className="ntf-page" data-app-inbox={appOwnsHeader ? '' : undefined}>
       {!appOwnsHeader && <header className="ntf-header page-back-heading">
         <PageBackLink className="ntf-back" />
-        <h1 className="ntf-title">{competitionOnly ? t('比赛公示通知', 'Competition announcements') : t('消息', 'Notifications')}</h1>
+        <h1 className="ntf-title">{competitionOnly ? t('比赛通知', 'Competition notifications') : t('消息', 'Notifications')}</h1>
         {settingsButton}
       </header>}
 

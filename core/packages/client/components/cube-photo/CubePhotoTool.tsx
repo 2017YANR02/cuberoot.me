@@ -17,16 +17,25 @@ import type { PhotoPuzzle } from '@/lib/cube-photo/puzzle-geometry';
 import { loadAssistantAttachment } from '@/lib/site-assistant-images';
 import { FACE_NAMES, faceGrid, faceQuad, homography, manualCorners, project, validQuad, type CubeCorners, type FaceName } from '@/lib/cube-photo/geometry';
 import type { CubePhotoDetection } from '@/lib/cube-photo/detect';
-import { PhotoWorkers } from '@/lib/cube-photo/workers';
+import { PhotoWorkers, type PhotoFit } from '@/lib/cube-photo/workers';
 import PhotoResults from './PhotoResults';
+import PhotoModelAssist from './PhotoModelAssist';
 import PhotoLoading from './PhotoLoading';
 import PhotoCamera from './PhotoCamera';
 import './cube-photo.css';
 
 const PuzzlePhotoTool = dynamic(() => import('./PuzzlePhotoTool'), { loading: () => <PhotoLoading /> });
-interface Result { detection: CubePhotoDetection }
+interface Result {
+  version: number;
+  detection?: CubePhotoDetection;
+  puzzleSize: 2 | 3 | 4;
+  lockedSize?: 2 | 3 | 4;
+  attempted?: boolean;
+  enhanced?: PhotoFit;
+}
 const PHOTO_EVENT_IDS = ['333', '222', '444', 'skewb', 'pyram', 'sq1'];
 const PHOTO_EVENTS = new Set(PHOTO_EVENT_IDS);
+const SIZE_EVENTS = { 2: '222', 3: '333', 4: '444' } as const;
 const LABELS = { top: { zh: '顶面', en: 'Top' }, left: { zh: '左侧面', en: 'Left' }, right: { zh: '右侧面', en: 'Right' } };
 const POINT_LABELS = [
   { zh: '顶面后角', en: 'Top back corner' }, { zh: '顶面左角', en: 'Top left corner' },
@@ -50,13 +59,22 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
   const [recognized, setRecognized] = useState(false);
   const [photoEvent, setPhotoEvent] = useQueryState('puzzle', parseAsStringEnum(PHOTO_EVENT_IDS).withDefault('333'));
   const puzzleSize: 2 | 3 | 4 = photoEvent === '444' ? 4 : photoEvent === '222' ? 2 : 3;
+  // If the user selects an event before choosing the first image, honor it
+  // for that image. Later uploads resume automatic size detection.
+  const nextSize = useRef<2 | 3 | 4 | undefined>(puzzleSize === 3 ? undefined : puzzleSize);
   const otherPuzzle: PhotoPuzzle | null = photoEvent === 'skewb' || photoEvent === 'sq1' ? photoEvent : photoEvent === 'pyram' ? 'pyraminx' : null;
   const [pocketStage, setPocketStage] = useState<'eg' | 'last-slot'>('eg');
   const drag = useRef<{ index: number; pointer: number } | null>(null);
 
   useEffect(() => () => { generation.current++; workers.dispose(); }, [workers]);
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('attachment');
+    // A puzzle change can leave a chat attachment in the URL. Other puzzles
+    // have their own local-only photo picker and must not open that image.
+    if (otherPuzzle) return;
+    const params = new URLSearchParams(window.location.search);
+    // An explicit 333 link is distinct from the default, automatic mode.
+    if (params.get('puzzle') === '333') nextSize.current = 3;
+    const id = params.get('attachment');
     if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
     const controller = new AbortController();
     const version = generation.current;
@@ -70,29 +88,66 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
   }, []);
 
   function restoreDetection(data: Result, image: Photo) {
-    const found = data.detection.candidates[0];
+    const found = data.enhanced?.pose ?? data.detection?.candidates[0];
     const sx = image.width / image.pixels.width, sy = image.height / image.pixels.height;
     setModified(false); setEditing(false);
     setCorners(found ? found.corners.map(p => ({ x: p.x * sx, y: p.y * sy })) as CubeCorners : null);
   }
 
-  function detect(image: Photo, version: number, size = puzzleSize) {
+  function detect(image: Photo, version: number, lockedSize?: 2 | 3 | 4, attempted = false) {
+    const size = lockedSize ?? puzzleSize;
     setRecognized(false);
     workers.cancel(); workers.warmup(); setBusy(true); setResult(null); setCorners(null); setError(''); setModified(false);
-    workers.detect({ width: image.pixels.width, height: image.pixels.height, data: image.pixels.data, puzzleSize: size }, data => {
+    workers.detect({ width: image.pixels.width, height: image.pixels.height, data: image.pixels.data, puzzleSize: size, lockSize: !!lockedSize }, data => {
       if (generation.current !== version) return;
       setBusy(false);
-      if ('error' in data) { setError(tr({ zh: '检测未完成，可以重试或手动标定。', en: 'Detection did not finish. Retry or place the grid manually.' })); return; }
-      void setPhotoEvent(data.puzzleSize === 4 ? '444' : data.puzzleSize === 2 ? '222' : '333');
-      setResult(data); restoreDetection(data, image);
+      if ('error' in data) {
+        setResult({ version, puzzleSize: size, lockedSize, attempted });
+        setError(tr({ zh: '检测未完成，可以重试或手动标定。', en: 'Detection did not finish. Retry or place the grid manually.' }));
+        return;
+      }
+      void setPhotoEvent(SIZE_EVENTS[data.puzzleSize]);
+      const next = { ...data, version, lockedSize, attempted };
+      setResult(next); restoreDetection(next, image);
     });
+  }
+
+  function selectEvent(value: string) {
+    if (busy || !PHOTO_EVENTS.has(value)) return;
+    const size = value === '444' ? 4 : value === '222' ? 2 : value === '333' ? 3 : undefined;
+    if (value === photoEvent) {
+      if (!size || result?.lockedSize === size) return;
+      if (!photo) { nextSize.current = size; return; }
+      // Confirming the inferred size must not discard a manual grid or colors.
+      if (result) {
+        workers.cancelEnhancement();
+        setResult({ ...result, version: ++generation.current, lockedSize: size, attempted: !!result.enhanced });
+      }
+      return;
+    }
+    generation.current++; workers.cancel(); setRecognized(false); setCameraOpen(false);
+    void setPhotoEvent(value);
+    nextSize.current = photo ? undefined : size;
+    if (size && photo) detect(photo, generation.current, size);
+  }
+
+  function selectStage(stage: 'eg' | 'last-slot') {
+    if (busy || stage === pocketStage) return;
+    setPocketStage(stage);
+    if (!photo) { nextSize.current = 2; return; }
+    // Keep the measurements and edits. Recheck them against the new bottom
+    // constraint, invalidating even a pending fit on a photo with no grid.
+    if (result) {
+      workers.cancel();
+      setResult({ ...result, version: ++generation.current, lockedSize: 2, attempted: !!result.enhanced });
+    }
   }
 
   async function upload(file?: File, saved?: { previewUrl: string }) {
     if (!file && !saved) return;
     setRecognized(false);
     const version = ++generation.current;
-    workers.cancel(); setBusy(true); setError(''); setResult(null); setCorners(null); setPhoto(null); setEditing(false);
+    workers.beginPhoto(); setBusy(true); setError(''); setResult(null); setCorners(null); setPhoto(null); setEditing(false);
     if (file && file.size > 20 * 1024 * 1024) {
       setBusy(false); setError(tr({ zh: '请选择不超过 20 MB 的照片。', en: 'Choose a photo smaller than 20 MB.' })); return;
     }
@@ -100,7 +155,9 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
       workers.warmup();
       const next = await readPhoto(file, saved);
       if (generation.current !== version) return;
-      setPhoto(next); detect(next, version);
+      const selectedSize = nextSize.current;
+      nextSize.current = undefined;
+      setPhoto(next); detect(next, version, selectedSize);
     } catch {
       if (generation.current !== version) return;
       setBusy(false); setError(tr({ zh: '无法读取照片。支持 JPG、PNG 和 WebP；HEIC 请先转为 JPG。', en: 'Could not read the photo. Use JPG, PNG or WebP; convert HEIC to JPG first.' }));
@@ -125,7 +182,39 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
     moveCorner(drag.current.index, p.x, p.y);
   }
 
-  const selected = result?.detection.candidates[0];
+  const selected = result?.enhanced?.pose ?? result?.detection?.candidates[0];
+  function enhancement() {
+    // A failed worker cannot fit the cloud observations. Only an actual
+    // detection result (including an empty grid) can start the upload.
+    if (!photo || !result?.detection || modified || editing || busy) return null;
+    if (result.enhanced) return <div className="cube-photo-enhance cube-photo-note">
+      <span>{tr({ zh: '已用云端增强', en: 'Enhanced in the cloud' })} · {result.enhanced.elapsedMs} ms</span>
+      <button type="button" className="cube-photo-retry" onClick={() => {
+        // A user can confirm a different size after the model fixed the
+        // original guess. Re-run CV for that size without jumping back here.
+        if (result.lockedSize && result.lockedSize !== result.puzzleSize) {
+          detect(photo, ++generation.current, result.lockedSize, true);
+          return;
+        }
+        const original = { ...result, enhanced: undefined };
+        void setPhotoEvent(SIZE_EVENTS[original.puzzleSize]);
+        setResult(original); restoreDetection(original, photo);
+      }}>{tr({ zh: '返回普通识别', en: 'Back to standard recognition' })}</button>
+    </div>;
+    if (result.attempted) return null;
+    return <PhotoModelAssist key={result.version} workers={workers} pixels={photo.pixels}
+      lockedSize={result.lockedSize} pocketStage={pocketStage}
+      onCancel={() => {
+        workers.cancelEnhancement();
+        if (generation.current === result.version) setResult({ ...result, attempted: true });
+      }}
+      onFit={enhanced => {
+        if (generation.current !== result.version) return;
+        const next = { ...result, attempted: true, enhanced };
+        void setPhotoEvent(SIZE_EVENTS[enhanced.pose.puzzleSize]);
+        setResult(next); restoreDetection(next, photo);
+      }} />;
+  }
   const hasPhotoWorkspace = busy || photo !== null;
   const failure = error || (photo && result && !selected
     ? tr({ zh: '未找到有足够线索的三面网格。可以换一张照片或手动标定。', en: 'No three-face grid with enough evidence was found. Try another photo or place it manually.' }) : null);
@@ -135,7 +224,8 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
     <header className="cube-photo-header">
       <div><Link href="/alg" prefetch={false}>{tr({ zh: '公式库', en: 'Algorithms' })}</Link><h1>{tr({ zh: '拍照查公式', en: 'Photo algorithm lookup' })}
         {!otherPuzzle && <InfoTooltip icon={HelpCircle} iconSize={19} ariaLabel={tr({ zh: '拍摄说明', en: 'Photo requirements' })}
-          content={puzzleSize === 4 ? tr({ zh: '中心已完成、棱已配对、下三层已复原。拍到完整顶面和两个侧面的顶层；针对 PPLL，默认有 P 特。照片仅在本机处理。', en: 'Centers must be solved, edges paired and the lower three layers solved. Show the full top and the top row of two side faces. For PPLL, PLL parity is assumed. Photos stay on your device.' }) : puzzleSize === 2 ? tr({ zh: '二阶拍到完整顶面和两个完整侧面。底面同色选 CLL / EG；底面三格同色选 TEG / LS。存在多个可能状态时请换个角度拍摄。照片仅在本机处理。', en: 'For 2×2, show the full top and both full side faces. Choose CLL / EG for a monochrome bottom, or TEG / LS for three bottom stickers of one color. Take another angle if the state is ambiguous. Photos stay on your device.' }) : tr({ zh: '标准配色、前两层已复原。拍到完整顶面和两个侧面的顶层，自动识别并检索公式；前两层可以被手遮挡。照片仅在本机处理。', en: 'Use a standard color scheme with F2L solved. Show the full top face and the top row of both side faces to identify the state and find algorithms. Hands may cover the lower layers. Photos stay on your device.' })} />}
+          content={<>{puzzleSize === 4 ? tr({ zh: '中心已完成、棱已配对、下三层已复原。普通识别需拍清顶面和两个侧面的顶行。增强识别请拍全三个面。针对 PPLL，默认有 P 特。', en: 'Centers must be solved, edges paired and the lower three layers solved. Show the full top and the top row of two side faces. For enhanced recognition, show all three faces in full. For PPLL, PLL parity is assumed.' }) : puzzleSize === 2 ? tr({ zh: '二阶拍到完整顶面和两个完整侧面。底面同色选 CLL / EG。底面三格同色选 TEG / LS。存在多个可能状态时请换个角度拍摄。', en: 'For 2×2, show the full top and both full side faces. Choose CLL / EG for a monochrome bottom, or TEG / LS for three bottom stickers of one color. Take another angle if the state is ambiguous.' }) : tr({ zh: '标准配色、前两层已复原。拍到完整顶面和两个侧面的顶层，普通识别时可遮挡前两层。增强识别请拍全三个面。', en: 'Use a standard color scheme with F2L solved. Show the full top face and the top row of both side faces for standard recognition. For enhanced recognition, show all three faces in full.' })}{' '}
+            {tr({ zh: '本地识别失败时，自动使用云端增强。', en: 'If on-device recognition fails, cloud enhancement runs automatically.' })}</>} />}
       </h1></div>
       {!topbar && <HeaderToggles />}
     </header>
@@ -145,21 +235,15 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
         <WcaEventSelector availableEvents={PHOTO_EVENTS} selectedEvent={photoEvent}
           showTriggerLabel
           isZh={i18n.language.startsWith('zh')}
-          onSelect={value => {
-            const size = value === '444' ? 4 : value === '222' ? 2 : 3;
-            if (busy || value === photoEvent || !PHOTO_EVENTS.has(value)) return;
-            generation.current++; workers.cancel(); setRecognized(false); setCameraOpen(false);
-            void setPhotoEvent(value);
-            if (['222', '333', '444'].includes(value) && photo) detect(photo, generation.current, size);
-          }} />
+          onSelect={selectEvent} />
         </div>
-        {!otherPuzzle && puzzleSize === 2 && <CompactSelect<'eg' | 'last-slot'> showArrow value={pocketStage}
+        {!otherPuzzle && puzzleSize === 2 && <CompactSelect<'eg' | 'last-slot'> showArrow value={pocketStage} disabled={busy}
           ariaLabel={tr({ zh: '二阶识别阶段', en: '2×2 recognition stage' })}
           label={tr(pocketStage === 'eg' ? { zh: '底面同色', en: 'Monochrome bottom' } : { zh: '缺一角 · TEG / LS', en: 'Last corner · TEG / LS' })}
           items={[
             { value: 'eg', label: tr({ zh: '底面同色 · CLL / EG', en: 'Monochrome bottom · CLL / EG' }) },
             { value: 'last-slot', label: tr({ zh: '底面三格同色 · TEG / LS', en: 'Three bottom stickers of one color · TEG / LS' }) },
-          ]} onChange={setPocketStage} />}
+          ]} onChange={selectStage} />}
         {!otherPuzzle && hasPhotoWorkspace && <>
         <button type="button" className="cube-photo-action" disabled={busy || !photo} onClick={() => setCameraOpen(true)}><Camera size={17} />{tr(recognized ? { zh: '下一张', en: 'Next photo' } : { zh: '重新拍摄', en: 'Retake photo' })}</button>
         <button className="cube-photo-action" disabled={busy || !photo} aria-pressed={editing} onClick={() => {
@@ -171,6 +255,10 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
     </>}
     </div>
     {otherPuzzle ? <PuzzlePhotoTool key={otherPuzzle} puzzle={otherPuzzle} /> : <>
+    <p className="cube-photo-note">{tr({
+      zh: '本地识别失败时，自动上传缩略图（最长边不超过 640 像素）辅助识别。服务器不保存图片。',
+      en: 'If on-device recognition fails, a thumbnail up to 640 px on its longest side is uploaded automatically for detection. The server does not save the image.',
+    })}</p>
     {puzzleSize === 4 && <p className="cube-photo-note">{tr({ zh: '针对 PPLL，默认有 P 特。', en: 'For PPLL, PLL parity is assumed.' })}</p>}
     {!hasPhotoWorkspace && error && <p className="cube-photo-error" role="alert">{error}</p>}
     <div className={`cube-photo-workspace${hasPhotoWorkspace ? ' has-photo' : ''}`}>
@@ -211,9 +299,10 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
       {photo && !busy && !editing && <button type="button" className="cube-photo-action cube-photo-replace"
         onClick={() => setCameraOpen(true)}>{tr({ zh: '更换照片', en: 'Replace photo' })}</button>}
     </div>
-    {photo && corners ? <PhotoResults key={puzzleSize} puzzleSize={puzzleSize} pocketStage={pocketStage} workers={workers} pixels={photo.pixels} corners={corners} width={photo.width} height={photo.height} onRecognized={setRecognized} />
+    {photo && corners ? <PhotoResults key={puzzleSize} puzzleSize={puzzleSize} pocketStage={pocketStage} workers={workers} pixels={photo.pixels} corners={corners} width={photo.width} height={photo.height} onRecognized={setRecognized}
+      model={modified ? undefined : result?.enhanced?.pose} enhancement={enhancement} />
       : hasPhotoWorkspace && <section className="cube-photo-results" aria-label={tr({ zh: '状态与公式', en: 'State and algorithms' })} aria-busy={busy}>
-        {busy ? <PhotoLoading /> : failure && <p className="cube-photo-error" role="alert">{failure}</p>}
+        {busy ? <PhotoLoading /> : enhancement() ?? (failure && <p className="cube-photo-error" role="alert">{failure}</p>)}
       </section>}
     </div>
     </>}

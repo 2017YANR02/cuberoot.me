@@ -87,8 +87,9 @@ const actionContracts: ActionContract[] = [
   { action: 'archive-instructor', route: 'teacher-apply', input: {}, method: 'POST', path: '/v1/platform/instructor/archive' },
   { action: 'link-instructor-profile', route: 'instructor-profile', input: { payload: { teacherEntryId: 7 } }, method: 'POST', path: '/v1/platform/instructor/profile-link' },
   { action: 'initialize-instructor-profile', route: 'instructor-profile', input: {}, method: 'POST', path: '/v1/platform/instructor/profile' },
+  { action: 'set-course-visibility', route: 'instructor-course', input: { resourceId: 'course id', payload: { isPublic: false } }, method: 'PUT', path: '/v1/platform/instructor/courses/course%20id/visibility', body: { isPublic: false } },
   { action: 'save-instructor-course', route: 'instructor-course', input: { resourceId: 'course id', payload: { titleZh: '课程' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id' },
-  { action: 'save-instructor-course', route: 'instructor-course-new', input: { payload: { titleZh: '课程' } }, method: 'POST', path: '/v1/platform/instructor/courses' },
+  { action: 'save-instructor-course', route: 'instructor-courses', input: { payload: { titleZh: '课程' } }, method: 'POST', path: '/v1/platform/instructor/courses' },
   { action: 'save-instructor-course', route: 'instructor-course', input: { resourceId: 'course id', payload: { status: 'unlisted' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id', body: { status: 'pending_review', targetStatus: 'unlisted' } },
   { action: 'approve-course-reviews', route: 'admin-course', input: { resourceId: 'course id' }, method: 'POST', path: '/v1/platform/admin/courses/course%20id/content-reviews/approve-all', body: {} },
   { action: 'hide-course-review', route: 'admin-course', input: { resourceId: 'course id', payload: { reviewId: 'review id', note: 'Violation' } }, method: 'PATCH', path: '/v1/platform/admin/courses/course%20id/reviews/review%20id', body: { note: 'Violation' } },
@@ -96,7 +97,8 @@ const actionContracts: ActionContract[] = [
   { action: 'withdraw-content-review', route: 'instructor-course', input: { resourceId: 'course id', payload: { reviewId: 'review id' } }, method: 'POST', path: '/v1/platform/instructor/courses/course%20id/content-reviews/review%20id/withdraw', body: {} },
   { action: 'delete-course', route: 'instructor-course', input: { resourceId: 'course id' }, method: 'DELETE', path: '/v1/platform/instructor/courses/course%20id' },
   { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { titleZh: '课时' } }, method: 'POST', path: '/v1/platform/instructor/courses/course%20id/lessons' },
-  { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', status: 'published' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id', body: { status: 'pending_review', targetStatus: 'published' } },
+  { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', status: 'published' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id', body: { status: 'pending_review', targetStatus: 'published', publishCourseWithLesson: true } },
+  { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', status: 'working_draft' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id', body: { status: 'working_draft' } },
   { action: 'delete-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id' } }, method: 'DELETE', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id' },
   { action: 'save-course-quiz', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', titleZh: '测验', questions: [] } }, method: 'POST', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id/quizzes' },
   { action: 'delete-course-quiz', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', quizId: 'quiz id' } }, method: 'DELETE', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id/quizzes/quiz%20id' },
@@ -135,8 +137,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Platform route conservation', () => {
   it('resolves course creation before the instructor course detail route', () => {
-    expect(matchPlatformRoute(['instructor', 'courses', 'new'])?.definition).toMatchObject({ id: 'instructor-course-new', kind: 'form', access: 'instructor' });
+    expect(matchPlatformRoute(['instructor', 'courses', 'new'])).toBeNull();
     expect(matchPlatformRoute(['instructor', 'courses', 'course-1'])?.definition.id).toBe('instructor-course');
+    expect(matchPlatformRoute(['instructor', 'courses', 'course-1', 'lessons', 'lesson-2', 'edit'])).toMatchObject({
+      definition: { id: 'instructor-lesson-edit', access: 'instructor' }, params: { id: 'course-1', lessonId: 'lesson-2' },
+    });
     expect(matchPlatformRoute(['instructor', 'courses', 'course-1', 'lessons', 'new'])?.definition).toMatchObject({ id: 'instructor-lesson-new', kind: 'form', access: 'instructor' });
   });
   it('retires the old competition pages without capturing generic event details', () => {
@@ -162,7 +167,8 @@ describe('Platform route conservation', () => {
       .filter((capability) => capability.kind === 'page')
       .flatMap((capability) => capability.mappings.map(([, target]) => target));
     expect(targets).toHaveLength(95);
-    expect(new Set(targets).size).toBe(94);
+    expect(new Set(targets).size).toBe(93);
+    expect(matchPlatformRoute(['admin', 'courses', 'new'])).toBeNull();
     expect(PLATFORM_ROUTES.length).toBeGreaterThanOrEqual(new Set(targets).size);
     expect(new Set(PLATFORM_ROUTES.map((route) => route.pattern)).size).toBe(PLATFORM_ROUTES.length);
     for (const target of targets) {

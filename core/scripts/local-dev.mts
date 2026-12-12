@@ -61,6 +61,10 @@ export async function main() {
       lan: { type: 'boolean' }, 'lan-address': { type: 'string' },
     },
   });
+  if (positionals.length === 1 && positionals[0] === 'workspace') {
+    const { startLocalWorkspace } = await import('./workspace-local.mts');
+    return startLocalWorkspace();
+  }
   const localDb = positionals[0] === 'local';
   if (positionals.length !== Number(localDb) || (localDb && values.reuse)
       || (!localDb && values.lan) || (values['lan-address'] && !values.lan)) {

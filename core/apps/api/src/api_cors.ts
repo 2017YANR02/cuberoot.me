@@ -1,7 +1,7 @@
 import { DEV_PREVIEW_HOSTS } from '@cuberoot/shared/dev-preview';
 import { cors } from 'hono/cors';
 
-export const apiCors = cors({
+const siteCors = cors({
   origin: (origin) => {
     const allowed = new Set([
       ...DEV_PREVIEW_HOSTS.map(host => `https://${host}`),
@@ -27,3 +27,9 @@ export const apiCors = cors({
   exposeHeaders: ['Retry-After', 'X-Assistant-Request-Id', 'Upload-Offset', 'Upload-Length', 'Upload-Expires'],
   maxAge: 86400,
 });
+
+// Only this anonymous upload supports cross-origin browser clients without credentials.
+const photoCors = cors({ origin: '*', allowMethods: ['POST'], allowHeaders: ['Content-Type'], exposeHeaders: ['Retry-After'] });
+export const apiCors: typeof siteCors = (c, next) =>
+  c.req.path === '/v1/alg/photo' && ['POST', 'OPTIONS'].includes(c.req.method)
+    ? photoCors(c, next) : siteCors(c, next);

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="record_push_title">CubeRoot 通知</string>
+    <string name="record_push_title">魔方根通知</string>
     <string name="record_push_enable">同意并启用</string>
     <string name="record_push_later">暂不</string>
     <string name="record_push_consent">接收本人纪录、已订阅的纪录，以及主动开启的比赛公示和报名提醒。个推及其附带的卓信 ID SDK 将处理设备标识、设备与应用信息、网络信息；可选信息与系统授权详见隐私政策。通知可能显示在锁屏上。订阅内容可在「我的 → 消息」调整，系统通知可在 Android 设置中关闭。
-\n\n&lt;a href="https://cuberoot.me/zh/privacy"&gt;CubeRoot 隐私政策&lt;/a&gt;　&lt;a href="https://docs.getui.com/privacy/"&gt;个推隐私政策&lt;/a&gt;</string>
+\n\n&lt;a href="https://cuberoot.me/zh/privacy"&gt;魔方根隐私政策&lt;/a&gt;　&lt;a href="https://docs.getui.com/privacy/"&gt;个推隐私政策&lt;/a&gt;</string>
+    <string name="record_push_hms_consent">为送达通知，华为软件技术有限公司的华为推送 SDK 会处理应用基本信息、设备型号、操作系统和系统设置，以及网络信息（包括运营商、SSID 和 IP 地址）。在非华为设备上可能会启动 HMS Core。&lt;a href=\"https://developer.huawei.com/consumer/cn/doc/HMSCore-Guides/sdk-data-security-0000001050042177/\"&gt;华为推送 SDK 隐私声明&lt;/a&gt;</string>
 </resources>

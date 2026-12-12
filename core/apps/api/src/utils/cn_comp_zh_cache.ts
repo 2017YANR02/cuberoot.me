@@ -8,6 +8,7 @@
  *   DB 没有 / fetched_at > 7d 的串行 scrape,500ms 间隔避免 cubing.com 限流。
  */
 import { query } from '../db/connection.js';
+import { wcaFetch } from './wca_source.js';
 import { parseHTML } from 'linkedom';
 import { nameToCubingSlug } from '@cuberoot/shared/cubing-slug';
 import { getUpcomingComps, getUpcomingCnCompName } from './upcoming_comps_cache.js';
@@ -121,9 +122,7 @@ async function resolveCnName(wcaId: string): Promise<string | null> {
   // 当天刚公示:WCA dump(周更)+ upcoming 缓存都还没收录 → 直接问 WCA API 拿名字 + 国家。
   // client 只对 CN 比赛调本端点,这里再按 country_iso2 复核一次,非 CN 不 scrape。
   try {
-    const res = await fetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}`, {
-      headers: { 'User-Agent': UA, Accept: 'application/json' },
-    });
+    const res = await wcaFetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}`);
     if (res.ok) {
       const j = (await res.json()) as { name?: string; country_iso2?: string };
       if (j.country_iso2 === 'CN' && j.name) return j.name;

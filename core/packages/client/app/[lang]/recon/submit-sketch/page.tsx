@@ -1,312 +1,276 @@
 'use client';
 /**
- * /recon/submit-sketch —— 低保真布局原型,纯 placeholder,无 API 无数据
- * 目的:让用户对照现行 ReconSubmitPage 看新布局
- * 灵感:Twizzle 左输入右预览 + GitHub 设置式 collapsible sections
+ * /recon/submit-sketch —— 低保真布局原型，无 API 无真实数据。
+ * 目的：对照现行复盘提交页评估「左输入右预览 + 折叠区块」的新布局。
  */
-import MoreToggle from '@/components/MoreToggle';
-import { useState } from 'react';
-import { Keyboard, Eye } from '@app-foundation/icons/lucide';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { Eye, Keyboard } from '@app-foundation/icons/lucide';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import '@app-foundation/navigation-ui/resize-divider.css';
+import { EventIcon } from '@/components/EventIcon/EventIcon';
+import { Flag } from '@/components/Flag';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
+import { tr } from '@/i18n/tr';
+import './submit-sketch.css';
 
-// ── tiny presentational primitives,inline styled,自洽 ──
-
-function Field({ label, children, required, span }: { label: string; children: React.ReactNode; required?: boolean; span?: number }) {
+function Field({ label, children, required, span }: {
+  label: string;
+  children: ReactNode;
+  required?: boolean;
+  span?: 2;
+}) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: span ? `span ${span}` : undefined }}>
-      <label style={{ fontSize: 12, color: 'var(--muted, #9aa)', fontWeight: 500 }}>
-        {label}{required && <span style={{ color: '#f66', marginLeft: 2 }}>*</span>}
-      </label>
+    <div className={span === 2 ? 'sketch-field sketch-field--span-2' : 'sketch-field'}>
+      <span className="sketch-field-label">
+        {label}
+        {required && <span className="sketch-field-required" aria-hidden="true">*</span>}
+      </span>
       {children}
     </div>
   );
 }
 
-function FakeInput({ value, big }: { value?: string; big?: boolean }) {
+function FakeInput({ children, value, big }: { children?: ReactNode; value?: string; big?: boolean }) {
+  const hasContent = Boolean(children || value);
   return (
-    <div style={{
-      height: big ? 44 : 34,
-      padding: big ? '0 14px' : '0 10px',
-      background: 'rgba(255,255,255,0.04)',
-      border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: 6,
-      display: 'flex', alignItems: 'center',
-      fontSize: big ? 18 : 14,
-      color: value ? 'var(--text, #ddd)' : 'var(--muted, #666)',
-      fontVariantNumeric: 'tabular-nums',
-    }}>{value || ' '}</div>
+    <div className={`sketch-fake-input${big ? ' is-big' : ''}${!hasContent ? ' is-empty' : ''}`}>
+      {children ?? value ?? '\u00a0'}
+    </div>
   );
 }
 
-function FakePill({ flag, name }: { flag?: string; name: string }) {
+function FakePill({ iso2, name }: { iso2?: string; name: string }) {
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6,
-      padding: '4px 8px', borderRadius: 999,
-      background: 'rgba(100,150,255,0.12)', border: '1px solid rgba(100,150,255,0.3)',
-      fontSize: 13,
-    }}>
-      {flag && <span>{flag}</span>}
-      {name}
-      <span style={{ opacity: 0.5, marginLeft: 2 }}>×</span>
+    <span className="sketch-pill">
+      {iso2 && <Flag iso2={iso2} />}
+      <span>{name}</span>
+      <span className="sketch-pill-close" aria-hidden="true">×</span>
     </span>
   );
 }
 
 function Section({ title, defaultOpen = false, children, badge }: {
-  title: string; defaultOpen?: boolean; children: React.ReactNode; badge?: string;
+  title: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+  badge?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const panelId = useId();
   return (
-    <div style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-      <MoreToggle expanded={open}
+    <section className="sketch-section">
+      <MoreToggle
+        expanded={open}
+        aria-controls={panelId}
         type="button"
-        onClick={() => setOpen(o => !o)}
-        style={{
-          width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-          minHeight: 48, padding: '12px 4px',
-          background: 'transparent', border: 'none', color: 'inherit',
-          font: 'inherit', textAlign: 'left', cursor: 'pointer',
-        }}
+        onToggle={() => setOpen((o) => !o)}
+        className="sketch-section-toggle"
       >
-
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{title}</span>
-        {badge && (
-          <span style={{ fontSize: 11, color: 'var(--muted, #888)', fontWeight: 400 }}>{badge}</span>
-        )}
+        <span className="sketch-section-title">{title}</span>
+        {badge && <span className="sketch-section-badge">{badge}</span>}
       </MoreToggle>
-      {open && <div style={{ padding: '8px 0 16px 0' }}>{children}</div>}
-    </div>
+      <MoreTogglePanel id={panelId} expanded={open}>
+        <div className="sketch-section-body">{children}</div>
+      </MoreTogglePanel>
+    </section>
   );
 }
 
-// ── 主体 ──
-
 export default function ReconSubmitSketchPage() {
   const [showKeyboard, setShowKeyboard] = useState(false);
+  const prefix = useId();
+  const splitRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div style={{ maxWidth: 1400, margin: '0 auto', padding: 16 }}>
-      {/* sticky top bar */}
-      <div style={{
-        position: 'sticky', top: 0, zIndex: 10,
-        background: 'var(--bg, #1a1a1a)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 0', marginBottom: 16,
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
-      }}>
-        <h1 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>
-          编辑复盘 #2287 <span style={{ color: 'var(--muted, #888)', fontWeight: 400, fontSize: 14, marginLeft: 8 }}>(布局草图)</span>
+    <main className="sketch-page">
+      <header className="sketch-topbar">
+        <h1 className="sketch-title">
+          <span>{tr({ zh: '编辑复盘 #2287', en: 'Edit reconstruction #2287' })}</span>
+          <span className="sketch-title-tag">{tr({ zh: '布局草图', en: 'Layout sketch' })}</span>
         </h1>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button style={{ padding: '8px 16px', background: 'transparent', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 6, color: 'inherit', cursor: 'pointer' }}>取消</button>
-          <button style={{ padding: '8px 20px', background: '#3b82f6', border: 'none', borderRadius: 6, color: '#fff', fontWeight: 500, cursor: 'pointer' }}>保存</button>
+        <div className="sketch-topbar-actions">
+          <button type="button" className="sketch-btn-secondary">{tr({ zh: '取消', en: 'Cancel' })}</button>
+          <button type="button" className="sketch-btn-primary">{tr({ zh: '保存', en: 'Save' })}</button>
         </div>
-      </div>
+      </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 460px)', gap: 24 }} className="sketch-split">
-        {/* ── 左:input 列 ── */}
-        <div style={{ minWidth: 0 }}>
-
-          {/* hero 行 — 3 个最关键字段,大字号醒目 */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: 12, marginBottom: 8 }}>
-            <Field label="选手" required>
-              <div style={{ display: 'flex', alignItems: 'center', minHeight: 44, padding: '0 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6 }}>
-                <FakePill flag="🇨🇳" name="耿暄一" />
-              </div>
+      <div className="sketch-split" ref={splitRef}>
+        <div className="sketch-form-col">
+          <div className="sketch-hero-grid">
+            <Field label={tr({ zh: '选手', en: 'Solver' })} required>
+              <FakeInput big>
+                <FakePill iso2="cn" name={tr({ zh: '耿暄一', en: 'Xuanyi Geng' })} />
+              </FakeInput>
             </Field>
-            <Field label="项目" required>
-              <FakeInput value="▦ 三阶" big />
+            <Field label={tr({ zh: '项目', en: 'Event' })} required>
+              <FakeInput big>
+                <EventIcon event="333" />
+                <span>{tr({ zh: '三阶', en: '3×3×3' })}</span>
+              </FakeInput>
             </Field>
-            <Field label="成绩 (秒)" required>
+            <Field label={tr({ zh: '成绩（秒）', en: 'Time (s)' })} required>
               <FakeInput value="2.803" big />
             </Field>
           </div>
 
-          {/* 实时 stats — 不是输入,是回显,放高位 */}
-          <div style={{
-            margin: '12px 0',
-            padding: '10px 14px',
-            background: 'rgba(100,200,150,0.08)',
-            border: '1px solid rgba(100,200,150,0.2)',
-            borderRadius: 6,
-            fontSize: 13,
-            fontVariantNumeric: 'tabular-nums',
-            display: 'flex', gap: 16,
-          }}>
-            <span><b>33</b> STM</span>
-            <span style={{ opacity: 0.5 }}>/</span>
-            <span><b>2.80</b> s</span>
-            <span style={{ opacity: 0.5 }}>=</span>
-            <span><b>11.77</b> TPS</span>
+          <div className="sketch-stats-strip">
+            <span><strong>33</strong> STM</span>
+            <span className="sketch-stats-sep" aria-hidden="true">/</span>
+            <span><strong>2.80</strong> s</span>
+            <span className="sketch-stats-sep" aria-hidden="true">=</span>
+            <span><strong>11.77</strong> TPS</span>
           </div>
 
-          {/* === 解法 section,常开 === */}
-          <Section title="打乱与解法" defaultOpen badge="必填">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <Field label="打乱">
+          <Section title={tr({ zh: '打乱与解法', en: 'Scramble & solution' })} defaultOpen badge={tr({ zh: '必填', en: 'Required' })}>
+            <div className="sketch-stack">
+              <Field label={tr({ zh: '打乱', en: 'Scramble' })}>
                 <FakeInput value="D U2 F2 U' B' D2 L' B' L2 U2 B2 D' F2 L F2 D' F'" />
               </Field>
-              <Field label="解法" required>
-                <div style={{
-                  minHeight: 140, padding: 12,
-                  background: 'rgba(255,255,255,0.04)',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: 6,
-                  fontFamily: 'monospace', fontSize: 13, lineHeight: 1.6,
-                  whiteSpace: 'pre-wrap',
-                }}>
+              <Field label={tr({ zh: '解法', en: 'Solution' })} required>
+                <pre className="sketch-solution-box">
 {`x2 // insp
 l D' x' U' R' F R U2' D' // Y xcross (G0)
 R U' R' // GR
 U R' U' R // BR
 y' r R' U R r' (U2' R' F R // BO/ZBLS
 R' F' r U) R U' r' F U2' // ZBLL-T`}
-                </div>
+                </pre>
               </Field>
-              {/* 虚拟键盘:按需展开,不是默认占满屏 */}
               <div>
                 <button
                   type="button"
-                  onClick={() => setShowKeyboard(s => !s)}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                    padding: '6px 12px', fontSize: 12,
-                    background: showKeyboard ? 'rgba(100,150,255,0.15)' : 'transparent',
-                    border: '1px solid rgba(255,255,255,0.15)', borderRadius: 6,
-                    color: 'inherit', cursor: 'pointer',
-                  }}
+                  onClick={() => setShowKeyboard((s) => !s)}
+                  className={showKeyboard ? 'sketch-kbd-btn is-active' : 'sketch-kbd-btn'}
                 >
-                  <Keyboard size={14} />
-                  {showKeyboard ? '隐藏虚拟键盘' : '显示虚拟键盘 (移动端友好)'}
+                  <Keyboard size={15} aria-hidden="true" />
+                  {showKeyboard
+                    ? tr({ zh: '隐藏虚拟键盘', en: 'Hide virtual keyboard' })
+                    : tr({ zh: '显示虚拟键盘（移动端友好）', en: 'Show virtual keyboard (mobile friendly)' })}
                 </button>
                 {showKeyboard && (
-                  <div style={{
-                    marginTop: 8, padding: 12,
-                    background: 'rgba(0,0,0,0.3)', borderRadius: 6,
-                    color: 'var(--muted, #888)', fontSize: 12, textAlign: 'center',
-                  }}>
-                    [虚拟键盘 placeholder — 真实组件 CubeVirtualKeyboard]
+                  <div className="sketch-kbd-placeholder">
+                    {tr({ zh: '虚拟键盘占位区（实际接入魔方虚拟键盘）', en: 'Virtual keyboard placeholder' })}
                   </div>
                 )}
               </div>
             </div>
           </Section>
 
-          {/* === 比赛归属,有值时自动展开 === */}
-          <Section title="比赛归属" defaultOpen badge="比赛/轮次/纪录">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-              <Field label="WCA 官方">
+          <Section title={tr({ zh: '比赛归属', en: 'Competition' })} defaultOpen badge={tr({ zh: '比赛 / 轮次 / 纪录', en: 'Comp / round / record' })}>
+            <div className="sketch-grid-4">
+              <Field label={tr({ zh: 'WCA 官方', en: 'Official' })}>
                 <FakeInput value="WCA" />
               </Field>
-              <Field label="比赛" span={2}>
-                <div style={{ display: 'flex', alignItems: 'center', minHeight: 34, padding: '0 10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6 }}>
-                  <FakePill flag="🇨🇳" name="德清短时赛 2026" />
-                </div>
+              <Field label={tr({ zh: '比赛', en: 'Competition' })} span={2}>
+                <FakeInput>
+                  <FakePill iso2="cn" name={tr({ zh: '德清短时赛 2026', en: 'Deqing Small Cubes 2026' })} />
+                </FakeInput>
               </Field>
-              <Field label="日期">
+              <Field label={tr({ zh: '日期', en: 'Date' })}>
                 <FakeInput value="2026-04-22" />
               </Field>
 
-              <Field label="轮次">
-                <FakeInput value="决赛" />
+              <Field label={tr({ zh: '轮次', en: 'Round' })}>
+                <FakeInput value={tr({ zh: '决赛', en: 'Final' })} />
               </Field>
-              <Field label="#">
+              <Field label={tr({ zh: '第几把', en: 'Solve #' })}>
                 <FakeInput value="5" />
               </Field>
-              <Field label="分组">
+              <Field label={tr({ zh: '分组', en: 'Group' })}>
                 <FakeInput value="A" />
               </Field>
-              <Field label="方法">
+              <Field label={tr({ zh: '方法', en: 'Method' })}>
                 <FakeInput value="ZB" />
               </Field>
 
-              <Field label="平均成绩">
+              <Field label={tr({ zh: '平均成绩', en: 'Average' })}>
                 <FakeInput value="3.71" />
               </Field>
-              <Field label="单次纪录">
-                <FakeInput value="🟨 CR" />
+              <Field label={tr({ zh: '单次纪录', en: 'Single record' })}>
+                <FakeInput>
+                  <RecordBadge record="AsR" variant="inline" />
+                </FakeInput>
               </Field>
-              <Field label="平均纪录">
-                <FakeInput value="🟥 WR" />
+              <Field label={tr({ zh: '平均纪录', en: 'Average record' })}>
+                <FakeInput>
+                  <RecordBadge record="WR" variant="inline" />
+                </FakeInput>
               </Field>
             </div>
           </Section>
 
-          {/* === 元数据,默认折叠,大多数提交不会改 === */}
-          <Section title="元数据" badge="视频 / 装备 / 复盘者">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-              <Field label="视频链接" span={2}>
+          <Section title={tr({ zh: '元数据', en: 'Metadata' })} badge={tr({ zh: '视频 / 装备 / 复盘者', en: 'Video / hardware / reconstructor' })}>
+            <div className="sketch-grid-2">
+              <Field label={tr({ zh: '视频链接', en: 'Video URL' })} span={2}>
                 <FakeInput value="https://youtube.com/..." />
               </Field>
-              <Field label="魔方型号">
+              <Field label={tr({ zh: '魔方型号', en: 'Cube model' })}>
                 <FakeInput value="GAN 16 Maglev MAX" />
               </Field>
-              <Field label="备注">
+              <Field label={tr({ zh: '备注', en: 'Notes' })}>
                 <FakeInput />
               </Field>
-              <Field label="复盘者">
-                <div style={{ display: 'flex', alignItems: 'center', minHeight: 34, padding: '0 10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6 }}>
-                  <FakePill flag="🇨🇳" name="颜瑞民" />
-                </div>
+              <Field label={tr({ zh: '复盘者', en: 'Reconstructor' })}>
+                <FakeInput>
+                  <FakePill iso2="cn" name={tr({ zh: '颜瑞民', en: 'Ruimin Yan' })} />
+                </FakeInput>
               </Field>
-              <Field label="复盘日期">
+              <Field label={tr({ zh: '复盘日期', en: 'Reconstructed on' })}>
                 <FakeInput />
               </Field>
             </div>
           </Section>
         </div>
 
-        {/* ── 右:preview 列,sticky ── */}
-        <div className="sketch-preview" style={{ position: 'sticky', top: 80, alignSelf: 'start', height: 'fit-content' }}>
-          <div style={{
-            background: 'rgba(255,255,255,0.03)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 8,
-            padding: 16,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontSize: 13, color: 'var(--muted, #aaa)' }}>
-              <Eye size={14} /> 实时预览
+        <ResizeDivider
+          className="sketch-divider"
+          direction={-1}
+          label={tr({ zh: '调整预览面板宽度', en: 'Resize preview panel' })}
+          aria-controls={`${prefix}-preview`}
+          getSize={() => previewRef.current?.getBoundingClientRect().width ?? 0}
+          onResize={(_, requested) => {
+            if (!splitRef.current || !previewRef.current) return;
+            const width = Math.round(requested);
+            const style = splitRef.current.style;
+            style.setProperty('--sketch-preview-width', `${width}px`);
+            const applied = Math.round(previewRef.current.getBoundingClientRect().width);
+            if (applied !== width) style.setProperty('--sketch-preview-width', `${applied}px`);
+            return applied;
+          }}
+        />
+
+        <aside className="sketch-preview" id={`${prefix}-preview`} ref={previewRef}>
+          <div className="sketch-preview-panel">
+            <div className="sketch-preview-head">
+              <Eye size={15} aria-hidden="true" />
+              <span>{tr({ zh: '实时预览', en: 'Live preview' })}</span>
             </div>
 
-            {/* TwistyPlayer 占位 */}
-            <div style={{
-              aspectRatio: '1 / 1',
-              background: 'linear-gradient(135deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01))',
-              border: '1px dashed rgba(255,255,255,0.15)',
-              borderRadius: 6,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'var(--muted, #666)', fontSize: 13,
-              marginBottom: 12,
-            }}>
-              [TwistyPlayer 3D 渲染]
+            <div className="sketch-player-box">
+              {tr({ zh: '3D 魔方动画预览区', en: '3D cube player preview' })}
             </div>
 
-            {/* 分段统计 */}
-            <div style={{ fontSize: 12, color: 'var(--muted, #aaa)', marginBottom: 6 }}>分段</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontVariantNumeric: 'tabular-nums', fontSize: 13 }}>
+            <div className="sketch-splits-label">{tr({ zh: '分段统计', en: 'Splits' })}</div>
+            <div className="sketch-splits-list">
               {[
                 ['xcross (G0)', '8 STM', '0.74s'],
                 ['GR', '3 STM', '0.31s'],
                 ['BR', '4 STM', '0.39s'],
                 ['BO/ZBLS', '8 STM', '0.68s'],
                 ['ZBLL-T', '10 STM', '0.68s'],
-              ].map(([n, s, t]) => (
-                <div key={n} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 12, padding: '4px 8px', background: 'rgba(255,255,255,0.02)', borderRadius: 4 }}>
-                  <span>{n}</span><span style={{ color: 'var(--muted, #aaa)' }}>{s}</span><span>{t}</span>
+              ].map(([name, moves, time]) => (
+                <div key={name} className="sketch-split-row">
+                  <span>{name}</span>
+                  <span className="sketch-split-moves">{moves}</span>
+                  <span>{time}</span>
                 </div>
               ))}
             </div>
           </div>
-        </div>
+        </aside>
       </div>
-
-      {/* 移动端单列 */}
-      <style>{`
-        @media (max-width: 1024px) {
-          .sketch-split { grid-template-columns: 1fr !important; }
-          .sketch-preview { position: static !important; }
-        }
-      `}</style>
-    </div>
+    </main>
   );
 }

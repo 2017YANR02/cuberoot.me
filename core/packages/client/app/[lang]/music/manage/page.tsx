@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ImagePlus, RotateCcw, Trash2 } from '@app-foundation/icons/lucide';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import '@app-foundation/navigation-ui/resize-divider.css';
 import { parseAsString, useQueryState } from 'nuqs';
 import AppLink from '@/components/AppLink';
 import { useMembership } from '@/hooks/useMembership';
@@ -43,6 +45,9 @@ function cleanDraft(draft: MusicMetadataDraft): MusicMetadataDraft {
 
 export default function MusicManagePage() {
   useLang();
+  const prefix = useId();
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const { isMember, loading: membershipLoading } = useMembership();
   const requireMembership = useRequireMembership(isMember);
   const isAdmin = useIsAdmin();
@@ -188,13 +193,28 @@ export default function MusicManagePage() {
     {membershipLoading ? <p className="music-state">{tr({ zh: '正在确认会员状态…', en: 'Checking membership…' })}</p>
       : !isMember ? <p className="music-state">{tr({ zh: '会员可以上传和管理音乐。', en: 'Members can upload and manage music.' })}{' '}<button type="button" className="music-text-button" onClick={() => requireMembership()}>{tr({ zh: '上传与管理音乐', en: 'Upload & manage music' })}</button></p>
         : loading ? <p className="music-state"><LoadingIndicator>{tr({ zh: '正在载入曲库…', en: 'Loading library…' })}</LoadingIndicator></p>
-          : <div className="music-manager-layout">
-            <div className="music-manager-list" aria-label={tr({ zh: '曲库内容', en: 'Library content' })}>
+          : <div className="music-manager-layout" ref={layoutRef}>
+            <div className="music-manager-list" id={`${prefix}-list`} ref={listRef} aria-label={tr({ zh: '曲库内容', en: 'Library content' })}>
               {!tracks.length && <p className="music-state">{tr({ zh: '曲库为空', en: 'The library is empty' })}</p>}
               {tracks.map((track) => <button key={track.id} type="button" className={track.id === selectedId ? 'music-manager-item is-selected' : 'music-manager-item'} onClick={() => { void setSelectedId(track.id); }}>
                 <span>{track.title}</span><small data-status={track.hidden ? 'rejected' : track.status}>{statusLabel(track)}</small>
               </button>)}
             </div>
+            <ResizeDivider
+              className="music-manager-divider"
+              label={tr({ zh: '调整曲目列表宽度', en: 'Resize track list' })}
+              aria-controls={`${prefix}-list`}
+              getSize={() => listRef.current?.getBoundingClientRect().width ?? 0}
+              onResize={(_, requested) => {
+                if (!layoutRef.current || !listRef.current) return;
+                const width = Math.round(requested);
+                const style = layoutRef.current.style;
+                style.setProperty('--music-list-width', `${width}px`);
+                const applied = Math.round(listRef.current.getBoundingClientRect().width);
+                if (applied !== width) style.setProperty('--music-list-width', `${applied}px`);
+                return applied;
+              }}
+            />
             {selected && <form className="music-editor" onSubmit={save}>
               <div className="music-editor-grid">
                 <label><span>{tr({ zh: '歌曲名', en: 'Title' })}</span><input className="music-editor-control" value={draft.title} required readOnly={!canEdit} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>

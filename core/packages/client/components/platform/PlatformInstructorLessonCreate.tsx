@@ -1,15 +1,21 @@
 'use client';
 
-import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
 
-import { useEffect, useRef, useState } from 'react';
-import { Upload, Film } from '@app-foundation/icons/lucide';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import MoreToggle from '@/components/MoreToggle';
+import AppLink from '@/components/AppLink';
+
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Check, Upload, Film } from '@app-foundation/icons/lucide';
 import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { useAuthUser } from '@/lib/auth-store';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { uploadPlatformLessonCover } from '@/lib/platform-gateway';
+import type { PlatformEntity } from '@/lib/platform-types';
+import dynamic from 'next/dynamic';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
 import { PlatformLessonChapterEditor, type LessonVideoChapterDraft } from './PlatformLessonChapterEditor';
 import { persistItem } from '@/lib/safe-storage';
@@ -17,11 +23,22 @@ import { cancelDriveUpload, courseLessonUploadTransport, createDriveUpload, uplo
 import type { CommonProps } from './PlatformActionTypes';
 import { LESSON_ACCESS_OPTIONS } from './PlatformFormDefinitions';
 
+const PlatformLessonBodyEditor = dynamic(() => import('./PlatformLessonBodyEditor').then(module => module.PlatformLessonBodyEditor),
+  { ssr: false });
+
 const MAX_BYTES = 1024 ** 3;
 const VIDEO_TYPES: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
 type VideoDraft = { name: string; size: number; lastModified: number; mime: string; storedName: string; offset: number; uploadId?: string; nodeId?: string };
 type LessonAccess = (typeof LESSON_ACCESS_OPTIONS)[number]['value'];
-type Draft = { slug: string; titleZh: string; titleEn: string; bodyZh: string; bodyEn: string; mode: 'video' | 'text'; lessonId?: string; accessScope?: LessonAccess; video?: VideoDraft; durationSeconds?: number; videoChapters?: LessonVideoChapterDraft[] };
+type Draft = { slug: string; courseId?: string; titleZh: string; titleEn: string; bodyZh: string; bodyEn: string; mode: 'video' | 'text'; lessonId?: string; accessScope?: LessonAccess; video?: VideoDraft; durationSeconds?: number; videoChapters?: LessonVideoChapterDraft[]; pendingCoverName?: string; coverSaved?: boolean };
+
+function newLessonDraft(mode: Draft['mode'] = 'video'): Draft {
+  return { slug: `lesson-${crypto.randomUUID()}`, titleZh: '', titleEn: '', bodyZh: '', bodyEn: '', mode };
+}
+
+function videoTitle(name: string) {
+  return (name.replace(/\.[^.]+$/, '').trim() || name).slice(0, 240);
+}
 
 function readDraft(key: string): Draft {
   try {
@@ -31,16 +48,18 @@ function readDraft(key: string): Draft {
       return { ...draft, accessScope: draft.accessScope ?? ((trial ?? lessonType === 'introduction') ? 'public' : 'entitled') };
     }
   } catch { /* Storage may be unavailable. */ }
-  return { slug: `lesson-${crypto.randomUUID()}`, titleZh: '', titleEn: '', bodyZh: '', bodyEn: '', mode: 'video' };
+  return newLessonDraft();
 }
 
 function sameFile(video: VideoDraft | undefined, file: File) {
   return video?.name === file.name && video.size === file.size && video.lastModified === file.lastModified;
 }
 
-export function PlatformLessonVideoUpload({ courseId, video, disabled, onVideoChange, onDuration, onVideoElement }: {
-  courseId: string;
+export function PlatformLessonVideoUpload({ courseId, video, initialFile, disabled, onFileChange, onVideoChange, onDuration, onVideoElement }: {
+  courseId?: string;
   video?: VideoDraft;
+  initialFile?: File;
+  onFileChange?: (file: File) => void;
   disabled?: boolean;
   onVideoChange: (video: VideoDraft, sameFile: boolean) => void;
   onDuration: (duration: number) => void;
@@ -49,17 +68,18 @@ export function PlatformLessonVideoUpload({ courseId, video, disabled, onVideoCh
   const t = useT();
   const latest = useRef(video);
   latest.current = video;
-  const [file, setFile] = useState<File>();
+  const [file, setFile] = useState(initialFile);
+  const initialSelection = useRef(initialFile);
   const [preview, setPreview] = useState('');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(video?.offset ?? 0);
   const [error, setError] = useState('');
-  const [compatibility, setCompatibility] = useState(false);
+  const [uploadFailed, setUploadFailed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const expectingOriginal = useRef(false);
   const controller = useRef<AbortController | null>(null);
   const alive = useRef(true);
-  const transport = courseLessonUploadTransport(courseId);
 
   useEffect(() => {
     alive.current = true;
@@ -73,11 +93,14 @@ export function PlatformLessonVideoUpload({ courseId, video, disabled, onVideoCh
   }, [file]);
 
   async function upload(selected: File, selectedVideo: VideoDraft) {
+    if (!courseId) return;
+    const transport = courseLessonUploadTransport(courseId);
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
     setUploading(true);
     setError('');
+    setUploadFailed(false);
     let video = selectedVideo;
     const active = () => alive.current && controller.current === current && !current.signal.aborted;
     try {
@@ -99,12 +122,27 @@ export function PlatformLessonVideoUpload({ courseId, video, disabled, onVideoCh
         setProgress(video.offset);
       }
       if (!video.nodeId) throw new Error(t('未收到文件确认，请重试。', 'File confirmation was not received. Please retry.'));
-    } catch (reason) {
-      if (active()) { setError(reason instanceof Error ? reason.message : String(reason)); setProgress(latest.current?.offset ?? 0); }
+    } catch {
+      if (active()) {
+        setUploadFailed(true);
+        setError(t('重试会从已确认的进度继续。', 'Retry to resume from the last confirmed progress.'));
+        setProgress(video.offset);
+      }
     } finally {
       if (alive.current && controller.current === current) { controller.current = null; setUploading(false); }
     }
   }
+
+  const startInitialUpload = useEffectEvent(() => {
+    const selected = initialSelection.current;
+    if (courseId && selected && video && !video.nodeId) void upload(selected, video);
+  });
+  useEffect(() => {
+    let current = true;
+    // Skip the throwaway mount in React Strict Mode before starting a request.
+    queueMicrotask(() => { if (current) startInitialUpload(); });
+    return () => { current = false; };
+  }, [courseId]);
 
   function pause() {
     controller.current?.abort();
@@ -114,62 +152,121 @@ export function PlatformLessonVideoUpload({ courseId, video, disabled, onVideoCh
   }
 
   function choose(selected?: File) {
-    if (!selected || disabled) return;
-    const mime = VIDEO_TYPES[selected.name.split('.').pop()?.toLowerCase() ?? ''];
-    if (!mime || selected.size < 1 || selected.size > MAX_BYTES) { setError(t('请选择不超过 1 GB 的 MP4、WebM 或 MOV 视频。', 'Choose an MP4, WebM or MOV video up to 1 GB.')); return; }
+    const mustMatch = expectingOriginal.current;
+    expectingOriginal.current = false;
+    if (!selected || disabled || uploading) return;
     const old = latest.current;
     const matches = sameFile(old, selected);
+    if (mustMatch && !matches) {
+      setError(t('请选择同一个视频文件以继续上传。', 'Select the same video file to resume the upload.'));
+      return;
+    }
+    const mime = VIDEO_TYPES[selected.name.split('.').pop()?.toLowerCase() ?? ''];
+    if (!mime || selected.size < 1 || selected.size > MAX_BYTES) { setError(t('请选择不超过 1 GB 的 MP4、WebM 或 MOV 视频。', 'Choose an MP4, WebM or MOV video up to 1 GB.')); return; }
     if (!matches) {
       pause();
-      if (old?.uploadId && !old.nodeId) void cancelDriveUpload(old.uploadId, transport).catch(() => {});
+      if (courseId && old?.uploadId && !old.nodeId) void cancelDriveUpload(old.uploadId, courseLessonUploadTransport(courseId)).catch(() => {});
     }
     const video = matches && old ? old : { name: selected.name, size: selected.size, lastModified: selected.lastModified, mime, storedName: `${crypto.randomUUID()}-${selected.name.replace(/[\\/]/g, '_').slice(-120)}`, offset: 0 };
     setFile(selected);
+    onFileChange?.(selected);
     setError('');
+    setUploadFailed(false);
     setProgress(video.offset);
-    setCompatibility(mime === 'video/quicktime');
     onVideoChange(video, matches);
-    if (!video.nodeId) void upload(selected, video);
+    if (courseId && !video.nodeId) void upload(selected, video);
+  }
+
+  function openPicker(resume = false) {
+    expectingOriginal.current = resume;
+    picker.current?.click();
   }
 
   const percent = video ? Math.min(100, Math.floor(progress * 100 / video.size)) : 0;
   return <section className="platform-lesson-upload">
       <input ref={picker} type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" hidden disabled={disabled} onChange={event => { choose(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
-      {!video ? <div className="platform-lesson-dropzone" data-dragging={dragging}
-        onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); if (!disabled) choose(event.dataTransfer.files[0]); }}>
-        <Upload aria-hidden />
-        <strong>{t('拖放视频到这里', 'Drag and drop your video here')}</strong>
-        <p>{t('视频将上传到课程私有网盘，可在上传时填写标题。', 'Your video is uploaded to private course storage. Enter its title while it uploads.')}</p>
-        <button type="button" className="platform-button platform-button-primary" onClick={() => picker.current?.click()}>{t('选择视频', 'Select video')}</button>
-        <small>{t('最大 1 GB，推荐 H.264 MP4', 'Up to 1 GB. H.264 MP4 recommended.')}</small>
-      </div> : <div className="platform-lesson-upload-selected">
-        {preview ? <video ref={onVideoElement} controls preload="metadata" src={preview} onError={() => setCompatibility(true)} onLoadedMetadata={event => { const player = event.currentTarget; if (!player.videoWidth) setCompatibility(true); if (Number.isFinite(player.duration) && player.duration <= 86400) onDuration(Math.round(player.duration)); }} /> : <div className="platform-lesson-upload-placeholder"><Film aria-hidden /></div>}
+      {!video ? <div className="platform-lesson-dropzone" data-site-surface="panel" data-dragging={dragging}
+        onDragOver={event => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
+          if (!disabled) setDragging(true);
+        }}
+        onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false);
+        }}
+        onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]); }}>
+        <span className="platform-lesson-upload-icon"><Upload size={22} aria-hidden /></span>
+        <div className="platform-lesson-dropzone-copy">
+          <strong>{t('上传课时视频', 'Upload a lesson video')}</strong>
+          <span className="platform-lesson-drag-hint">{t('也可以将视频拖到这里', 'Or drop your video here')}</span>
+          <small>{t('MP4、WebM 或 MOV，最大 1 GB', 'MP4, WebM or MOV up to 1 GB')}</small>
+        </div>
+        <button type="button" className="platform-button platform-button-primary platform-lesson-file-picker" disabled={disabled} onClick={() => openPicker()}>{t('选择视频', 'Select video')}</button>
+      </div> : <div className="platform-lesson-upload-selected" data-site-surface="panel">
+        {preview ? <LessonVideoPlayer key={preview} src={preview} lessonTitle={video.name} mimeType={video.mime}
+          onVideoElement={onVideoElement} onLoadedMetadata={event => {
+            const duration = event.currentTarget.duration;
+            if (Number.isFinite(duration) && duration <= 86400) onDuration(Math.round(duration));
+          }} /> : <div className="platform-lesson-upload-placeholder"><Film aria-hidden /></div>}
         <div className="platform-lesson-upload-detail">
-          <strong>{video.name}</strong><small>{(video.size / 1024 ** 2).toFixed(1)} MB · {video.nodeId ? t('上传完成', 'Upload complete') : uploading ? t('正在上传至网盘', 'Uploading to Drive') : t('已暂停，可断点续传', 'Paused · resumable')}</small>
-          <div className="platform-lesson-upload-progress"><progress max={100} value={percent} aria-label={t('视频上传进度', 'Video upload progress')} /><span>{percent}%</span></div>
+          <strong>{video.name}</strong>
+          <small className="platform-lesson-upload-state" role="status">{video.nodeId && <Check size={14} aria-hidden />}{video.nodeId ? t('上传完成', 'Upload complete') : uploading ? t('正在上传视频', 'Uploading video')
+            : !file ? t('请重新选择原视频', 'Select the original video again')
+              : !courseId ? t('选择课程后开始上传', 'Upload starts when you choose a course')
+                : uploadFailed ? t('上传中断', 'Upload interrupted') : t('上传已暂停', 'Upload paused')}</small>
+          {courseId && !video.nodeId && <div className="platform-lesson-upload-progress"><progress max={100} value={percent} aria-label={t('视频上传进度', 'Video upload progress')} /><span aria-hidden>{percent}%</span></div>}
           <div className="platform-lesson-upload-actions">
-            {uploading ? <button className="platform-button" type="button" onClick={pause}>{t('暂停', 'Pause')}</button> : !video.nodeId && <button className="platform-button platform-button-primary" type="button" disabled={disabled} onClick={() => file && sameFile(video, file) ? void upload(file, video) : picker.current?.click()}>{t('继续上传', 'Resume upload')}</button>}
-            <button type="button" className="platform-button" disabled={disabled || uploading} onClick={() => picker.current?.click()}>{t('重新选择视频', 'Choose another video')}</button>
+            {uploading ? <button className="platform-button" type="button" onClick={pause}>{t('暂停', 'Pause')}</button> : !video.nodeId && (courseId || !file) && (
+              <button className="platform-button platform-button-primary" type="button" disabled={disabled} onClick={() => file && sameFile(video, file) ? void upload(file, video) : openPicker(true)}>
+                {!file ? t('重新选择原视频', 'Reselect original video') : uploadFailed ? t('重试上传', 'Retry upload') : t('继续上传', 'Resume upload')}
+              </button>)}
+            {!uploading && <button type="button" className="platform-button" disabled={disabled} onClick={() => openPicker()}>{t('更换视频', 'Replace video')}</button>}
           </div>
         </div>
       </div>}
-      {compatibility && <p role="status">{t('当前视频可能无法在部分浏览器播放。建议导出为 H.264 视频、AAC 音频的 MP4。', 'This video may not play in some browsers. Export an MP4 with H.264 video and AAC audio for compatibility.')}</p>}
       {error && <p className="platform-form-error" role="alert">{error}</p>}
     </section>;
 }
 
-function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runAction }: CommonProps & { courseId: string; draftKey: string; nextOrdinal: number }) {
+type RenderCoursePicker = (selected: string | undefined, onSelect: (id: string) => void, disabled: boolean, onCourseLoaded: (course: PlatformEntity | undefined) => void) => ReactNode;
+type LessonCreatorProps = CommonProps & { draftKey: string; nextOrdinal: number; courseId?: string; renderCoursePicker?: RenderCoursePicker };
+
+function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity, busy, runAction, renderCoursePicker }: LessonCreatorProps) {
   const t = useT();
   const lang = useLang();
   const router = useEntryRouter();
-  const [draft, setDraft] = useState(() => readDraft(draftKey));
+  const localTitleKey = lang === 'zh' ? 'titleZh' : 'titleEn';
+  const otherTitleKey = lang === 'zh' ? 'titleEn' : 'titleZh';
+  const contentKey = lang === 'zh' ? 'bodyZh' : 'bodyEn';
+  const otherContentKey = lang === 'zh' ? 'bodyEn' : 'bodyZh';
+  const publishVideo = Boolean(renderCoursePicker);
+  const [draft, setDraft] = useState(() => {
+    const restored = readDraft(draftKey);
+    if (restored.mode === 'video' && restored.video && !restored.titleZh.trim() && !restored.titleEn.trim()) {
+      restored[localTitleKey] = videoTitle(restored.video.name);
+    }
+    return restored;
+  });
+  const [primaryTitleKey, setPrimaryTitleKey] = useState<'titleZh' | 'titleEn'>(() =>
+    !draft[localTitleKey].trim() && draft[otherTitleKey].trim() ? otherTitleKey : localTitleKey);
+  const [primaryContentKey, setPrimaryContentKey] = useState<'bodyZh' | 'bodyEn'>(() =>
+    !draft[contentKey]?.trim() && draft[otherContentKey]?.trim() ? otherContentKey : contentKey);
   const latest = useRef(draft);
-  const [saved, setSaved] = useState(true);
+  const lastDraftPayload = useRef<string>(undefined);
+  const writeAttempts = useRef<Partial<Record<'draft' | 'published', { payload: string; key: string }>>>({});
+  const coverAttempt = useRef<{ file: File; key: string }>(undefined);
+  const [selectedCourse, setSelectedCourse] = useState<PlatformEntity>();
+  const [saved, setSaved] = useState<boolean | null>(null);
   const [draftMessage, setDraftMessage] = useState('');
   const [error, setError] = useState('');
   const [cover, setCover] = useState<File>();
+  const [bodyUploading, setBodyUploading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File>();
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'draft' | 'cover' | 'review' | null>(null);
+  const [saveIntent, setSaveIntent] = useState<'draft' | 'another' | 'review'>('draft');
+  const [reviewResult, setReviewResult] = useState<{ courseId: string; courseSubmitted: boolean }>();
   const submitting = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -182,29 +279,23 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
     setSaved(persistItem(draftKey, JSON.stringify(next)));
   }
 
+  const courseId = fixedCourseId ?? draft.courseId;
+  const course = fixedCourseId ? entity : selectedCourse?.id === courseId ? selectedCourse : undefined;
+  const courseStatus = course?.status ?? course?.data?.status;
+  const courseReview = course?.data?.reviewStatus;
+  const hasTitle = Boolean(draft[primaryTitleKey].trim());
+  const missingCover = draft.mode === 'video' && Boolean(draft.pendingCoverName) && !cover;
+
   async function save(status: 'draft' | 'published', addAnother = false) {
     const value = latest.current;
-    const hasTitle = value.titleZh.trim() || value.titleEn.trim();
-    if (!hasTitle || (value.mode === 'video' && !value.video?.nodeId)) {
-      if (status === 'draft' && !addAnother && persistItem(draftKey, JSON.stringify(value))) {
-        setDraftMessage(t('已保存到此设备，稍后可继续编辑。', 'Saved on this device. You can resume later.'));
-      } else {
-        setError(hasTitle ? t('请先完成视频上传。', 'Complete the video upload first.') : t('请填写至少一种语言的标题。', 'Enter a title in at least one language.'));
-      }
-      return;
-    }
-    if (submitting.current) return;
+    if (!courseId || (publishVideo && !course) || submitting.current || busy || bodyUploading || !hasTitle || missingCover || (value.mode === 'video' && !value.video?.nodeId)) return;
     const chapters = normalizePlatformLessonVideoChapters(value.mode === 'video' ? value.videoChapters ?? [] : [], value.durationSeconds);
     if (!chapters) {
-      if (status === 'draft' && !addAnother && persistItem(draftKey, JSON.stringify(value))) {
-        setDraftMessage(t('已保存到此设备，稍后可继续编辑。', 'Saved on this device. You can resume later.'));
-      } else {
-        setError(t('每个章节都需要名称，起始时间须按顺序排列、互不重复且在视频时长内。', 'Give each chapter a title and enter unique start times in increasing order within the video.'));
-      }
+      setError(t('每个章节都需要名称，起始时间须按顺序排列、互不重复且在视频时长内。', 'Give each chapter a title and enter unique start times in increasing order within the video.'));
       return;
     }
     submitting.current = true;
-    setSaving(true);
+    setSaveIntent(status === 'published' ? 'review' : addAnother ? 'another' : 'draft');
     setError('');
     let lessonId = value.lessonId;
     const selectedCover = value.mode === 'video' ? cover : undefined;
@@ -216,48 +307,151 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
       durationSeconds: value.mode === 'video' ? value.durationSeconds : undefined,
       videoChapters: chapters,
     };
+    let courseSubmitted = false;
+    const draftPayload = JSON.stringify(payload);
+    function saveLesson(nextStatus: 'draft' | 'published') {
+      const request = {
+        ...payload, ...(lessonId ? { lessonId } : { slug: value.slug, ordinal: nextOrdinal, appendToCourse: true }), status: nextStatus,
+      };
+      const signature = JSON.stringify({ courseId, request });
+      const previous = writeAttempts.current[nextStatus];
+      const key = previous?.payload === signature ? previous.key : crypto.randomUUID();
+      writeAttempts.current[nextStatus] = { payload: signature, key };
+      return runAction('save-course-lesson', courseId, { ...request, requestKey: key });
+    }
+    let phase: NonNullable<typeof saving> = status === 'draft' || selectedCover ? 'draft' : 'review';
     try {
+      setSaving(phase);
       if (selectedCover) {
-        const draftResult = await runAction('save-course-lesson', courseId, {
-          ...payload, ...(lessonId ? { lessonId } : { slug: value.slug, ordinal: nextOrdinal, appendToCourse: true }), status: 'draft',
-        });
-        lessonId = draftResult?.lesson?.id;
-        if (!lessonId || !alive.current) return;
-        update({ lessonId });
-        await uploadPlatformLessonCover('instructor', courseId, lessonId, selectedCover);
+        if (!lessonId || lastDraftPayload.current !== draftPayload) {
+          const draftResult = await saveLesson('draft');
+          if (!alive.current) return;
+          lessonId = draftResult?.lesson?.id;
+          if (!lessonId) throw new Error();
+          lastDraftPayload.current = draftPayload;
+          update({ lessonId });
+        }
+        phase = 'cover';
+        setSaving(phase);
+        const coverKey = coverAttempt.current?.file === selectedCover ? coverAttempt.current.key : crypto.randomUUID();
+        coverAttempt.current = { file: selectedCover, key: coverKey };
+        await uploadPlatformLessonCover('instructor', courseId, lessonId, selectedCover, coverKey);
         if (!alive.current) return;
+        coverAttempt.current = undefined;
         setCover(undefined);
+        update({ pendingCoverName: undefined, coverSaved: true });
       }
       if (!selectedCover || status === 'published') {
-        const result = await runAction('save-course-lesson', courseId, {
-          ...payload, ...(lessonId ? { lessonId } : { slug: value.slug, ordinal: nextOrdinal, appendToCourse: true }), status,
-        });
-        if (!result || !alive.current) return;
+        phase = status === 'draft' ? 'draft' : 'review';
+        setSaving(phase);
+        const result = await saveLesson(status);
+        if (!alive.current) return;
+        if (!result?.lesson?.id) throw new Error();
+        if (status === 'published' && result.lesson.reviewStatus !== 'pending') throw new Error();
+        courseSubmitted = Boolean(result.lesson.courseReviewId);
       }
       try { localStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ }
-      if (addAnother) {
-        const next = readDraft(draftKey);
+      if (status === 'published') {
+        setReviewResult({ courseId, courseSubmitted });
+      } else if (addAnother) {
+        const next = { ...newLessonDraft(value.mode), courseId: value.courseId };
+        setSelectedFile(undefined);
+        setVideoElement(null);
+        lastDraftPayload.current = undefined;
+        writeAttempts.current = {};
         latest.current = next;
         setDraft(next);
+        setPrimaryTitleKey(localTitleKey);
+        setPrimaryContentKey(contentKey);
+        setSaved(null);
         setDraftMessage(t('课时已保存，可以添加下一节。', 'Lesson saved. Add the next lesson.'));
       } else {
         router.replace(`${lang === 'zh' ? '/zh' : ''}/platform/instructor/courses/${encodeURIComponent(courseId)}`);
       }
-    } catch (reason) {
-      if (alive.current) setError(reason instanceof Error ? reason.message : String(reason));
+    } catch {
+      if (alive.current) setError(phase === 'cover'
+        ? t('课时已保存为草稿，封面上传未完成。请重试或更换封面。', 'The lesson draft is saved. Retry the cover upload or choose another image.')
+        : phase === 'review'
+          ? t('未能确认送审结果。已填写的内容仍在，请重试。', 'The review submission could not be confirmed. Your entries are still here. Try again.')
+          : t('未能确认草稿已保存。已填写的内容仍在，请重试。', 'The draft save could not be confirmed. Your entries are still here. Try again.'));
     } finally {
       submitting.current = false;
-      if (alive.current) setSaving(false);
+      if (alive.current) setSaving(null);
     }
   }
 
   const video = draft.video;
-  return <section className="platform-lesson-create">
-    <div className="platform-lesson-create-heading">
-      <div><h1>{t('新增课时', 'Add lesson')}</h1><p>{entity?.title}</p></div>
-      <span className="platform-lesson-draft-status" role="status">{draftMessage || (saved ? t('草稿自动保存在此设备', 'Draft autosaved on this device') : t('无法保存本地草稿', 'Local draft unavailable'))}</span>
+  const savingOrBusy = Boolean(saving || busy);
+  const videoReady = draft.mode === 'text' || Boolean(video?.nodeId);
+  const canSave = Boolean(courseId) && (!publishVideo || Boolean(course)) && !savingOrBusy && !bodyUploading && videoReady && hasTitle && !missingCover;
+  const fallbackTitleKey = primaryTitleKey === 'titleZh' ? 'titleEn' : 'titleZh';
+  const draftStatus = draftMessage || (saved === false
+    ? t('无法将当前编辑保存到此设备', 'Could not save the current edits on this device')
+    : saved || draft.video || draft.titleZh || draft.titleEn || draft.bodyZh || draft.bodyEn
+      ? t('编辑草稿保存在此设备', 'Editing draft saved on this device') : null);
+  const reviewNote = courseStatus !== 'draft' || !course
+    ? t('审核通过后课时才可发布。', 'The lesson must pass review before publication.')
+    : courseReview === 'pending'
+      ? t('课程已在审核中，本次只提交课时。', 'The course is already in review. This submits the lesson.')
+      : courseReview === 'rejected' || courseReview === 'withdrawn'
+        ? t('本次提交课时。如需重新送审课程，请前往课程管理。', 'This submits the lesson. Resubmit the course from course management.')
+        : t('符合条件的草稿课程会随课时一起送审。', 'Eligible draft courses are submitted alongside the lesson.');
+  const savingLabel = saving === 'review' ? t('正在提交审核…', 'Submitting for review…')
+    : saving === 'cover' ? t('正在上传封面…', 'Uploading cover…') : t('正在保存草稿…', 'Saving draft…');
+
+  function selectVideo(next: VideoDraft, same: boolean) {
+    if (publishVideo && courseId !== latest.current.courseId) return;
+    if (same) { update({ video: next }); return; }
+    const current = latest.current;
+    const fromOldFile = current.video && current[primaryTitleKey] === videoTitle(current.video.name) && !current[fallbackTitleKey];
+    const title = !current[primaryTitleKey].trim() || fromOldFile ? { [primaryTitleKey]: videoTitle(next.name) } : {};
+    setCover(undefined);
+    update({ ...title, video: next, durationSeconds: undefined, videoChapters: [], pendingCoverName: undefined });
+  }
+
+  function selectCourse(id: string) {
+    const current = latest.current;
+    if (current.courseId === id || current.lessonId || submitting.current) return;
+    if (current.courseId && current.video?.uploadId && !current.video.nodeId) {
+      void cancelDriveUpload(current.video.uploadId, courseLessonUploadTransport(current.courseId)).catch(() => {});
+    }
+    setError('');
+    setVideoElement(null);
+    update({
+      courseId: id,
+      video: current.video && { ...current.video, uploadId: undefined, nodeId: undefined, offset: 0 },
+    });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (canSave) void save('draft');
+  }
+
+  const context = <div className="platform-lesson-context">
+    {!publishVideo && entity?.title && <p>{entity.title}</p>}
+    <p className="platform-lesson-draft-status" role="status">{draftStatus}</p>
+  </div>;
+  const uploader = <PlatformLessonVideoUpload key={`video-${draft.slug}-${courseId ?? ''}`} courseId={courseId}
+    video={video} initialFile={publishVideo ? selectedFile : undefined} disabled={savingOrBusy}
+    onFileChange={publishVideo ? setSelectedFile : undefined} onVideoChange={selectVideo}
+    onDuration={durationSeconds => update({ durationSeconds })} onVideoElement={setVideoElement} />;
+
+  const Settings = publishVideo ? 'section' : 'details';
+
+  if (reviewResult) return <div className="platform-lesson-create">
+    <p role="status">{reviewResult.courseSubmitted
+      ? t('课程和课时已提交审核。', 'The course and lesson have been submitted for review.')
+      : t('课时已提交审核。', 'The lesson has been submitted for review.')}</p>
+    <div className="platform-form-actions">
+      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}`}
+        className="platform-button platform-button-primary" prefetch={false}>{t('查看课程', 'View course')}</AppLink>
     </div>
-    <fieldset disabled={saving} className="segment-fieldset">
+  </div>;
+
+  const form = <form className="platform-lesson-create" noValidate onSubmit={submit}>
+    {context}
+    {!publishVideo && <fieldset disabled={savingOrBusy || bodyUploading || Boolean(draft.lessonId)} className="segment-fieldset">
       <LiquidGlassChips
         ariaLabel={t('课时类型', 'Lesson type')}
         items={[
@@ -267,51 +461,96 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
         value={draft.mode}
         onChange={mode => update({ mode })}
       />
-    </fieldset>
-    {draft.mode === 'video' && <>
-      <PlatformLessonVideoUpload key={draft.slug} courseId={courseId} video={video} disabled={saving || !!busy}
-        onVideoChange={(next, same) => {
-          if (!same) setCover(undefined);
-          update(same ? { video: next } : { video: next, durationSeconds: undefined, videoChapters: [] });
-        }}
-        onDuration={durationSeconds => update({ durationSeconds })} onVideoElement={setVideoElement} />
-      {video && <PlatformLessonCoverEditor scope="instructor" courseId={courseId} lessonId={draft.slug} currentVideo
-        videoElement={videoElement} onDraftCover={setCover} />}
-      {video && <PlatformLessonChapterEditor chapters={draft.videoChapters ?? []} duration={draft.durationSeconds}
-        preview={videoElement} disabled={saving} onChange={videoChapters => update({ videoChapters })} />}
-    </>}
-    {cover && draft.mode === 'video' ? <p role="status">{t('已选择封面', 'Cover selected')} · {cover.name}</p> : null}
-
-    <section className="platform-lesson-create-details">
-      <h2>{t('课时标题', 'Lesson title')}</h2>
-      <div className="platform-form-grid">
-        <label><span>{t('中文标题', 'Chinese title')}</span><input autoComplete="off" className="platform-field-control" value={draft.titleZh} disabled={saving} maxLength={240} onChange={event => update({ titleZh: event.target.value })} /></label>
-        <label><span>{t('英文标题', 'English title')}</span><input autoComplete="off" className="platform-field-control" value={draft.titleEn} disabled={saving} maxLength={240} onChange={event => update({ titleEn: event.target.value })} /></label>
-        <>
-          <label><span>{t('中文课时内容', 'Chinese lesson content')}</span><textarea autoComplete="off" className="platform-field-control platform-field-textarea" rows={4} value={draft.bodyZh} disabled={saving} onChange={event => update({ bodyZh: event.target.value })} /></label>
-          <label><span>{t('英文课时内容', 'English lesson content')}</span><textarea autoComplete="off" className="platform-field-control platform-field-textarea" rows={4} value={draft.bodyEn} disabled={saving} onChange={event => update({ bodyEn: event.target.value })} /></label>
-        </>
-        <div className="platform-form-select-field">
-          <span>{t('观看权限', 'Viewing access')}</span>
-          <LiquidGlassChips ariaLabel={t('观看权限', 'Viewing access')}
-            items={LESSON_ACCESS_OPTIONS.map(({ value, label }) => ({ value, label: t(label.zh, label.en), disabled: saving }))}
-            value={draft.accessScope ?? 'entitled'} onChange={accessScope => update({ accessScope })} />
+    </fieldset>}
+    {!publishVideo && draft.mode === 'video' && uploader}
+    <label className="platform-create-title">
+      <span>{t('课时标题（必填）', 'Lesson title (required)')}</span>
+      <input autoComplete="off" className="platform-field-control" value={draft[primaryTitleKey]} disabled={savingOrBusy} required
+        maxLength={240} onChange={event => {
+          const title = event.currentTarget.value;
+          update({
+            [primaryTitleKey]: title,
+            ...(draft[primaryTitleKey] === draft[fallbackTitleKey] ? { [fallbackTitleKey]: title } : {}),
+          });
+        }} />
+    </label>
+    {draft.mode === 'text' && courseId ? <PlatformLessonBodyEditor courseId={courseId} label={t('课时内容', 'Lesson content')}
+      rows={5} value={draft[primaryContentKey] ?? ''} disabled={savingOrBusy}
+      onChange={content => update({ [primaryContentKey]: content })} onUploadPending={setBodyUploading} /> :
+      <label className="platform-create-title">
+        <span>{t('课时内容（选填）', 'Lesson content (optional)')}</span>
+        <textarea className="platform-field-control platform-field-textarea" rows={3}
+          value={draft[primaryContentKey] ?? ''} disabled={savingOrBusy}
+          onChange={event => update({ [primaryContentKey]: event.currentTarget.value })} />
+      </label>}
+    <Settings key={draft.slug} className="platform-create-options">
+      {publishVideo ? <h2>{t('视频设置', 'Video settings')}</h2>
+        : <MoreToggle as="summary">{t('课时设置（选填）', 'Lesson settings (optional)')}</MoreToggle>}
+      <fieldset className="platform-lesson-create-details platform-create-options-fields" disabled={savingOrBusy}>
+        <div className="platform-form-grid">
+          <div className="platform-form-select-field">
+            <span>{t('观看权限', 'Viewing access')}</span>
+            <LiquidGlassChips ariaLabel={t('观看权限', 'Viewing access')}
+              items={LESSON_ACCESS_OPTIONS.map(({ value, label }) => ({ value, label: t(label.zh, label.en), disabled: savingOrBusy }))}
+              value={draft.accessScope ?? 'entitled'} onChange={accessScope => update({ accessScope })} />
+          </div>
         </div>
-      </div>
-    </section>
+        {draft.mode === 'video' && video && <>
+          {courseId && <PlatformLessonCoverEditor key={video.storedName} scope="instructor" courseId={courseId} lessonId={draft.slug} currentVideo
+            videoElement={videoElement} onDraftCover={file => {
+              if (submitting.current) return;
+              setCover(file);
+              update({ pendingCoverName: file?.name });
+            }}
+            draftCoverStatus={cover
+              ? t(`已选封面：${cover.name}。保存或送审时上传。`, `Selected cover: ${cover.name}. Uploads when you save or submit.`)
+              : missingCover ? t('请重新选择封面，或取消使用这张图片。', 'Reselect the cover image or clear the selection.')
+                : draft.coverSaved ? t('封面已上传到课时草稿。', 'Cover uploaded to the lesson draft.') : undefined}
+            canClearDraftCover={Boolean(draft.pendingCoverName)} />}
+          <PlatformLessonChapterEditor chapters={draft.videoChapters ?? []} duration={draft.durationSeconds}
+            preview={videoElement} disabled={savingOrBusy} onChange={videoChapters => update({ videoChapters })} />
+        </>}
+      </fieldset>
+    </Settings>
     {error && <p className="platform-form-error" role="alert">{error}</p>}
-    <footer className="platform-lesson-create-footer">
-      <p>{draft.mode === 'video' && !video?.nodeId ? t('上传完成后即可提交审核，离开页面会暂停上传。', 'Submit for review after uploading. Leaving this page pauses the upload.') : t('图文和视频课时均须经过管理员审核后才会发布。你也可以先保存草稿。', 'Text and video lessons require administrator approval before publication. You can also save a draft.')}</p>
-      <div><button type="button" className="platform-button" disabled={saving} onClick={() => void save('draft')}>{t('保存草稿', 'Save draft')}</button><button type="button" className="platform-button" disabled={saving} onClick={() => void save('draft', true)}>{t('保存并继续添加', 'Save and add another')}</button><button type="button" className="platform-button platform-button-primary" disabled={saving || (draft.mode === 'video' && !video?.nodeId)} onClick={() => void save('published')}>{t('提交审核', 'Submit for review')}</button></div>
+    <p className="platform-form-action-note">{draft.mode === 'video' && !video
+      ? t('请选择视频文件，上传完成后即可提交。', 'Choose a video file and wait for the upload to finish before submitting.')
+      : !hasTitle ? t('请填写课时标题后再提交。', 'Enter a lesson title before submitting.') : reviewNote}</p>
+    <footer className="platform-lesson-create-footer platform-form-actions">
+      {courseId && video && !videoReady && <p className="platform-form-action-note">{t('离开页面会暂停上传。', 'Leaving this page pauses the upload.')}</p>}
+      {missingCover && <p className="platform-form-action-note">{t('请在视频封面中重新选择图片或取消选择。', 'In Video cover, reselect or clear the cover image.')}</p>}
+      {!publishVideo && <button type="button" className="platform-button" disabled={!canSave} onClick={() => void save('draft', true)}>
+        {saving && saveIntent === 'another' ? savingLabel : t('保存并添加下一节', 'Save and add another')}
+      </button>}
+      <button type="submit" className="platform-button" disabled={!canSave}>
+        {saving && saveIntent === 'draft' ? savingLabel : t('保存为草稿', 'Save as draft')}
+      </button>
+      <button type="button" className="platform-button platform-button-primary" disabled={!canSave} onClick={() => void save('published')}>
+        {saving && saveIntent === 'review' ? savingLabel : t('提交审核', 'Submit for review')}
+      </button>
     </footer>
-  </section>;
+  </form>;
+
+  if (!renderCoursePicker) return form;
+  return <div className="platform-video-publisher">
+    {uploader}
+    {video && <>
+      {renderCoursePicker(courseId, selectCourse, savingOrBusy || Boolean(draft.lessonId), setSelectedCourse)}
+      {form}
+    </>}
+  </div>;
 }
 
-export function PlatformInstructorLessonCreate(props: CommonProps) {
+export function PlatformInstructorLessonCreate(props: CommonProps & { renderCoursePicker?: RenderCoursePicker }) {
   const user = useAuthUser();
   const owner = user?.uid ?? user?.wcaId;
+  if (owner == null) return null;
+  if (props.renderCoursePicker) {
+    const key = `cuberoot:platform:video-publish:v1:${owner}`;
+    return <LessonCreator key={key} draftKey={key} nextOrdinal={1} {...props} />;
+  }
   const courseId = props.entity?.id ?? props.params.id;
-  if (owner == null || !courseId) return null;
+  if (!courseId) return null;
   const lessons = Array.isArray(props.entity?.data?.lessons) ? props.entity.data.lessons : [];
   const nextOrdinal = Math.max(0, ...lessons.map(item => Number((item as { ordinal?: number })?.ordinal) || 0)) + 1;
   const key = `cuberoot:platform:lesson-create:v1:${owner}:${courseId}`;

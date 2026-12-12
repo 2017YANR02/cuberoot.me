@@ -12,6 +12,7 @@ import { formatInferred } from '../routes/wca_recent_records.js';
 import { deliverBoth } from './parallel_notice.js';
 import { notifyLiveRecord } from '../utils/record_notifications.js';
 import { notifyMonitorOwner } from '../utils/monitor_alerts.js';
+import { wcaFetch } from '../utils/wca_source.js';
 import { sendBark } from './bark.js';
 import { countPushed, getPushedSet, markPushed, type MonitorId } from './state.js';
 import { RECORD_TAGS, NR_COUNTRIES, POLL_INTERVAL_MS, SITE_BASE } from './config.js';
@@ -102,7 +103,7 @@ async function queryRecentRecords(): Promise<RecentRecord[] | null> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   try {
-    const res = await fetch(WCA_LIVE_API, {
+    const res = await wcaFetch(WCA_LIVE_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ query: RECORDS_QUERY }),

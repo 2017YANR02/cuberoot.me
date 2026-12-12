@@ -47,7 +47,7 @@ describe('notification navigation', () => {
     expect(q.take(7, true, false)).toBe(link);
   });
   it('roundtrips release/debug intents while rejecting auth, duplicate keys and foreign schemes', () => {
-    for (const appId of ['me.cuberoot.app', 'me.cuberoot.app.debug']) {
+    for (const appId of ['me.cuberoot.app', 'me.cuberoot.app.debug', 'me.cuberoot.app.huawei']) {
       const url = notificationOpenUrl(appId, tap);
       expect(parseNotificationOpenUrl(url)).toEqual(tap);
       expect(parseNotificationOpenUrl(url + '&recipientUid=8')).toBeNull();

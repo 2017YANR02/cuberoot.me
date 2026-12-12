@@ -8,6 +8,8 @@
 
 手部裁片试验的 `research/reconer/vision/joint_crops.py` 与 `test_joint_crops.py` 复用同一科研环境的 NumPy 核岭回归、OpenCV 亚像素裁片和 Pillow 图像读取，以冻结的 Blender 标注检验定位和可见性。跨机位关节参考库 `joint_references.py` 复用该环境的 OpenCV 双向光流、局部模板匹配及仿射配准。指尖参考库 `tip_references.py` 使用同一 OpenCV 环境匹配末节指骨和指尖的局部裁片。遮挡接触复核 `contact_context.py` 复用 OpenCV 双向光流追踪指腹的局部形变。可见指面配准 `finger_surfaces.py` 使用同一环境学习 Blender 各指的表面标注，并在 RGB 序列中验证指面与贴纸的连续运动。起转估计 `sticker_onset.py` 复用 OpenCV 的颜色轮廓与双向光流，在局部窗口中追踪贴纸。运行方式见 [复盘研究模块](../../research/reconer/README.md)。
 
+拍照查公式的 [render.py](../../core/scripts/cube-photo-eval/render.py) 由 Blender 宿主执行，需要 `bpy` 和 `bpy_extras` 设置场景、渲染和投影。数据生成、评测、断点管理和报告均使用 TypeScript。此文件不计入下方历史快照。
+
 ## 当前清点
 
 迁移前 `rg --files -g '*.py' -g '!solver/vendor/**' -g '!**/node_modules/**' -g '!**/.venv/**'`：自有脚本 **73** 个；本轮移除 3 个，现余 **70** 个。另有 `solver/vendor/nissy-core/` 上游 Python 脚本 6 个，随 GPL 上游源码保留，不在本仓库改写。脚本文件之外，工作流的内联 `python3` 和文档里的调用也列在下面。

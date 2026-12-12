@@ -3,6 +3,7 @@
 // thread server-side with ISR caching so a shared link carries a per-thread
 // social card (title + first-post excerpt) instead of the generic site card.
 
+import { forumAiLabel } from './forum-ai';
 import { apiUrl } from './api-base';
 import { excerptFromMarkdown } from '@cuberoot/shared/forum';
 
@@ -20,7 +21,7 @@ export interface ThreadSeo {
 interface ThreadApiResp {
   thread?: { title?: string };
   forum?: { nameEn?: string; nameZh?: string };
-  posts?: { content?: string; postNo?: number }[];
+  posts?: { content?: string; postNo?: number; aiGenerated?: boolean; aiDetected?: boolean }[];
 }
 
 /** Cache tag for a thread's SEO fetch — committed thread mutations revalidate this on each deployment. */
@@ -42,9 +43,10 @@ export async function fetchThreadForSeo(id: string, isZh: boolean): Promise<Thre
     const title = data.thread?.title?.trim();
     if (!title) return null;
     const first = data.posts?.find((p) => (p.postNo ?? 1) === 1) ?? data.posts?.[0];
+    const label = forumAiLabel(first?.aiGenerated, first?.aiDetected)?.[isZh ? 'zh' : 'en'];
     return {
       title,
-      excerpt: excerptFromMarkdown(first?.content ?? ''),
+      excerpt: [label, excerptFromMarkdown(first?.content ?? '')].filter(Boolean).join(' · '),
       forumName: (isZh ? data.forum?.nameZh : data.forum?.nameEn) ?? '',
     };
   } catch {

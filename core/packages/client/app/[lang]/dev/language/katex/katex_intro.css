@@ -490,7 +490,7 @@ main { position: relative; z-index: 1; }
   letter-spacing: -.01em;
   color: var(--text);
 }
-.future-card.big h3 { font-size: 24px; color: #fff; }
+.future-card.big h3 { font-size: 24px; color: var(--foreground); }
 .future-card p {
   color: var(--text-dim);
   font-size: 14.5px;
@@ -870,7 +870,7 @@ main { position: relative; z-index: 1; }
 }
 .kx-presets .kx-preset-btn:hover {
   background: rgba(72,224,200,.18);
-  color: #fff;
+  color: var(--foreground);
 }
 .kx-output-label {
   font-family: var(--mono);

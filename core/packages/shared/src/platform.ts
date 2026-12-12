@@ -57,6 +57,30 @@ export function platformTrialLessonIds(presentation: unknown): string[] | undefi
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : undefined;
 }
 
+export function platformTrialAccessChanges(lessons: readonly Record<string, unknown>[], selection: readonly string[], baseline?: readonly string[]): boolean {
+  const selected = new Set(selection);
+  const previous = baseline && new Set(baseline);
+  return lessons.some(lesson => {
+    const id = String(lesson.id);
+    const liveSection = (lesson.liveSection ?? lesson) as Record<string, unknown>;
+    if (lesson.status === 'archived' || isPlatformIntroductionLesson(liveSection)) return false;
+    const requested = selected.has(id);
+    return (!previous || previous.has(id) !== requested) && ((lesson.liveAccessScope ?? lesson.accessScope) === 'public') !== requested;
+  });
+}
+
+/** Compare catalog content independently of object key order and tag selection order. */
+export function platformCoursePresentationKey(value: unknown): string {
+  const fields = { ...(value as Record<string, unknown> | null) };
+  delete fields.trialLessonIds; // Legacy trial selection is compared against current lesson permissions.
+  if (Array.isArray(fields.tags)) fields.tags = [...new Set(fields.tags)].sort();
+  for (const key of Object.keys(fields)) {
+    if (fields[key] == null || fields[key] === '' || (Array.isArray(fields[key]) && !fields[key].length)) delete fields[key];
+  }
+  return JSON.stringify(fields, (_, entry) => entry && typeof entry === 'object' && !Array.isArray(entry)
+    ? Object.fromEntries(Object.keys(entry).sort().map(key => [key, entry[key]])) : entry);
+}
+
 export interface PlatformLessonVideoChapter {
   startSeconds: number;
   titleZh: string;

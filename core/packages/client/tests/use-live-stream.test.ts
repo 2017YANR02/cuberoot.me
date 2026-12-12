@@ -7,6 +7,7 @@ import { applyResultPatch, mergeLiveRoundRows, useLiveStream, type LivePatch, ty
 
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
 vi.mock('@/lib/competition-access', () => ({
+  CompetitionVerificationRequired: class extends Error {},
   competitionFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
   ensureCompetitionAccess: () => Promise.resolve(),
 }));
@@ -132,6 +133,28 @@ describe('useLiveStream REST refresh', () => {
     expect(host.textContent).toBe('error');
     expect(patches).toEqual([]);
   });
+  it('does not fetch every round when switching the selection', async () => {
+    request.mockImplementation(async (url: string) => ({ ok: true, json: async () => snapshot(url.includes('roundTypeId=1') ? '1' : 'f') }));
+    await act(async () => root.render(createElement(Probe, { all: true })));
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => root.render(createElement(Probe, { all: true, round: '1' })));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1][0]).toContain('roundTypeId=1');
+  });
+  it('stops on session limits and honors cooldowns when returning to the page', async () => {
+    request.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '75' } }));
+    request.mockResolvedValueOnce(Response.json({ code: 'competition_session_limited' }, { status: 429 }));
+    await act(async () => root.render(createElement(Probe)));
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(74_999);
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(host.textContent).toBe('blocked');
+    await act(async () => vi.advanceTimersByTimeAsync(180_000));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
   it('refreshes affected rounds on SSE, restores all rounds on reconnect, and applies deletions', async () => {
     class Stream extends EventTarget {
       static instance: Stream;
@@ -144,23 +167,33 @@ describe('useLiveStream REST refresh', () => {
     vi.stubGlobal('EventSource', Stream);
     request.mockImplementation(async (url: string) => ({ ok: true, json: async () => snapshot(url.includes('roundTypeId=1') ? '1' : 'f') }));
     await act(async () => root.render(createElement(Probe, { all: true })));
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => { Stream.instance.onopen?.(); await vi.advanceTimersByTimeAsync(500); });
+    expect(request).toHaveBeenCalledTimes(1);
     expect(Stream.instance.url).toBe('/v1/cubing-live/Xian-One-More-Clock-2026/stream?v=5');
     request.mockImplementation(async () => ({ ok: true, json: async () => ({ ...snapshot('1'), results: [] }) }));
     await act(async () => {
       Stream.instance.dispatchEvent(new MessageEvent('result.updated', { data: JSON.stringify({ payload: { round: { eventId: 'clock', roundNumber: 1 } } }) }));
       await vi.advanceTimersByTimeAsync(500);
     });
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(2);
     expect(patches.at(-1)).toEqual({ kind: 'result.all', eventId: 'clock', roundTypeId: '1', results: [] });
     request.mockImplementation(async (url: string) => ({ ok: true, json: async () => snapshot(url.includes('roundTypeId=1') ? '1' : 'f') }));
+    await act(async () => { Stream.instance.onerror?.(); await vi.advanceTimersByTimeAsync(2000); });
     await act(async () => { Stream.instance.onopen?.(); await vi.advanceTimersByTimeAsync(500); });
+    expect(request).toHaveBeenCalledTimes(4);
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
     expect(request).toHaveBeenCalledTimes(5);
-    await act(async () => { Stream.instance.onerror?.(); await vi.advanceTimersByTimeAsync(15_000); });
-    expect(request).toHaveBeenCalledTimes(6);
     const stream = Stream.instance;
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     expect(stream.close).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => { Stream.instance.onopen?.(); await vi.advanceTimersByTimeAsync(500); });
+    expect(request).toHaveBeenCalledTimes(7);
+    expect(request.mock.calls.slice(5).map(call => call[0])).toEqual([
+      expect.stringContaining('roundTypeId=1'), expect.stringContaining('roundTypeId=f'),
+    ]);
   });
 });

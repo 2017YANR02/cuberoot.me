@@ -1,5 +1,7 @@
 'use client';
 
+import { AccessEditor } from '@app-foundation/employee-workspace/access-ui';
+import type { Grant } from '@app-foundation/employee-workspace/access';
 import { useEffect, useState } from 'react';
 import { ErrorNotice, Field, Form, useResource, useWorkspace, value } from '@app-foundation/workspace-ui';
 import { useT } from '@/hooks/useT';
@@ -15,6 +17,7 @@ type Member = {
   active: boolean;
   employeeAccess?: boolean;
   adminAccess: boolean;
+  grants?: Grant[];
   isRootAdmin?: boolean;
 };
 
@@ -45,7 +48,7 @@ function AdministratorRoleDialog({ member, canChangeRole, onClose, onSaved }: {
       {canChangeRole && <>
         <Field label={t('身份', 'Role')}>
           <select name="role" value={role} onChange={event => setRole(event.target.value)}>
-            <option value="admin">{t('管理员', 'Administrator')}</option>
+            <option value="admin">{t('全站管理员', 'Site-wide administrator')}</option>
             <option value="member">{t('员工', 'Employee')}</option>
           </select>
         </Field>
@@ -108,6 +111,7 @@ export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdm
 
   return <>
     <MemberAccessApprovals onReviewed={reload} />
+    {canManageAdmins && <p className="staff-muted">{t('开通员工权限后，可在成员名下勾选管理员权限。全站管理员需先切换为员工，再按需授权。', 'Enable employee access first, then select administrator permissions for that member. Switch site-wide administrators to employees before assigning specific permissions.')}</p>}
     <div className="workspace-toolbar staff-actions workspace-member-search">
       <div className="staff-field staff-field-medium"><input autoComplete="off" className="staff-input" aria-label={t('搜索成员', 'Find a member')}
         value={search} onChange={event => setSearch(event.target.value)} placeholder={t('姓名或 CubeRoot ID', 'Name or CubeRoot ID')} /></div>
@@ -122,7 +126,8 @@ export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdm
         const isRootAdmin = member.isRootAdmin ?? administratorDirectory?.administrators?.find(item => item.id === member.userId)?.isRootAdmin;
         const canEditAdmin = canManageAdmins && isRootAdmin === false;
         const role = isRootAdmin ? t('超级管理员', 'Super administrator')
-          : member.adminAccess ? t('管理员', 'Administrator')
+          : member.adminAccess ? t('全站管理员', 'Site-wide administrator')
+          : member.grants?.length ? t('管理员', 'Administrator')
           : t('员工', 'Employee');
         return <article key={member.id} className="workspace-member-row">
           <div>
@@ -136,6 +141,9 @@ export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdm
           <span className="staff-muted">{member.active ? t('已启用', 'Active') : t('已停用', 'Inactive')}</span>
           {!isRootAdmin && (!member.adminAccess || canEditAdmin) && <Button action="edit" variant="secondary"
             onClick={() => setEditing(member)}>{member.adminAccess ? t('编辑管理员', 'Edit administrator') : t('编辑成员', 'Edit member')}</Button>}
+          {canManageAdmins && member.active && !member.adminAccess && !isRootAdmin && <AccessEditor
+            site="cuberoot" id={member.id} grants={member.grants ?? []} t={t}
+            save={async input => { await api('member-grants', input); reload(); }} />}
         </article>;
       })}
     </div>

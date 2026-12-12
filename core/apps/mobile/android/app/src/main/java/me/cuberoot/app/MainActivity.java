@@ -1,121 +1,92 @@
 package me.cuberoot.app;
 
-import android.os.Bundle;
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
-import android.util.Log;
-import android.view.Gravity;
-import android.view.MotionEvent;
-import android.webkit.WebView;
+import android.os.Bundle;
+import android.text.Html;
+import android.text.method.LinkMovementMethod;
 import android.widget.TextView;
-
 import androidx.core.splashscreen.SplashScreen;
-import androidx.activity.BackEventCompat;
-import androidx.activity.OnBackPressedCallback;
-import androidx.webkit.WebViewCompat;
-import androidx.webkit.WebViewFeature;
 
-import com.getcapacitor.BridgeActivity;
+/** Keep the public component used by existing Getui intents. Only start WebView after the local choice. */
+public final class MainActivity extends Activity {
+    private static final int NOTIFICATIONS = 1;
+    // An earlier Getui-only opt-in never grants permission for Huawei Push Kit.
+    static final String CONSENT_KEY = BuildConfig.HMS_PUSH ? "consent_hms_v1" : "consent";
+    static volatile boolean deferred;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Collections;
-
-public class MainActivity extends BridgeActivity {
-    private BackPreviewPlugin backPreview;
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    @Override protected void onCreate(Bundle state) {
         SplashScreen.installSplashScreen(this);
-        registerPlugin(TimerVideoReviewPlugin.class);
-        registerPlugin(TimerPrintPlugin.class);
-        registerPlugin(NativeFilesPlugin.class);
-        registerPlugin(ScreenAwakePlugin.class);
-        if (Build.VERSION.SDK_INT >= 34) registerPlugin(BackPreviewPlugin.class);
-        registerPlugin(RecordPushPlugin.class);
-        registerPlugin(SmartCubePickerPlugin.class);
-        registerPlugin(DistributionPlugin.class);
-        if ("play".equals(BuildConfig.DISTRIBUTION)) registerPlugin(GoogleMembershipPlugin.class);
-        super.onCreate(savedInstanceState);
-    }
-
-    @Override
-    protected void load() {
-        if (!canInstallMainFrameBridge()) {
-            TextView message = new TextView(this);
-            int padding = Math.round(24 * getResources().getDisplayMetrics().density);
-            message.setGravity(Gravity.CENTER);
-            message.setPadding(padding, padding, padding, padding);
-            message.setText(R.string.webview_update_required);
-            setContentView(message);
+        super.onCreate(state);
+        requesting = state != null && state.getBoolean("requesting");
+        if (requesting) return;
+        var prefs = getSharedPreferences("record_push", MODE_PRIVATE);
+        if (BuildConfig.GETUI_APP_ID.isEmpty() || deferred ||
+                prefs.getBoolean("stopped", false) || prefs.getBoolean(CONSENT_KEY, false)) {
+            openTimer();
             return;
         }
-        installEmbeddedLayout();
-        super.load();
-        if (Build.VERSION.SDK_INT >= 34) installBackMotion();
+        prompt(this, () -> {
+            prefs.edit().putBoolean(CONSENT_KEY, true).apply();
+            if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requesting = true;
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
+            } else openTimer();
+        }, this::openTimer);
     }
 
-    private void installBackMotion() {
-        backPreview = (BackPreviewPlugin) bridge.getPlugin("BackPreview").getInstance();
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-
-            @Override public void handleOnBackStarted(BackEventCompat event) {
-                backPreview.begin(event.getSwipeEdge() == BackEventCompat.EDGE_RIGHT ? -1 : 1);
-            }
-
-            @Override public void handleOnBackProgressed(BackEventCompat event) {
-                backPreview.move(event.getProgress());
-            }
-
-            @Override public void handleOnBackCancelled() { backPreview.finish(false); }
-
-            @Override public void handleOnBackPressed() {
-                backPreview.finish(true);
-                // Capacitor retains the final Back action, including hardware buttons.
-                setEnabled(false);
-                try {
-                    getOnBackPressedDispatcher().onBackPressed();
-                } finally {
-                    setEnabled(true);
-                }
-            }
-        });
+    private boolean requesting;
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("requesting", requesting);
+        super.onSaveInstanceState(state);
     }
 
-    @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (backPreview != null && event.getActionMasked() == MotionEvent.ACTION_UP) backPreview.scheduleCapture();
-        return super.dispatchTouchEvent(event);
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
+        super.onRequestPermissionsResult(code, names, grants);
+        if (code == NOTIFICATIONS) openTimer();
     }
 
-    private void installEmbeddedLayout() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
-        WebView webView = findViewById(com.getcapacitor.android.R.id.webview);
-        try (InputStream asset = getAssets().open("public/embedded-layout.js");
-             ByteArrayOutputStream contents = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[4096];
-            int size;
-            while ((size = asset.read(buffer)) != -1) contents.write(buffer, 0, size);
-            String script = new String(contents.toByteArray(), StandardCharsets.UTF_8);
-            WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("https://cuberoot.me"));
-        } catch (IOException | RuntimeException error) {
-            Log.w("CubeRoot", "Embedded layout unavailable", error);
+    private void openTimer() {
+        Intent next = new Intent(this, WebAppActivity.class);
+        Uri uri = getIntent().getData();
+        if (Intent.ACTION_VIEW.equals(getIntent().getAction()) && uri != null &&
+                getPackageName().equals(uri.getScheme()) && isAppLink(uri)) {
+            next.setAction(Intent.ACTION_VIEW).setData(uri);
         }
+        startActivity(next);
+        finish();
     }
 
-    private boolean canInstallMainFrameBridge() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false;
-        WebView webView = findViewById(com.getcapacitor.android.R.id.webview);
-        try {
-            WebViewCompat.addWebMessageListener(
-                webView,
-                "cuberootBridgeProbe",
-                Collections.singleton("https://localhost"),
-                (view, message, sourceOrigin, isMainFrame, replyProxy) -> {}
-            );
-            WebViewCompat.removeWebMessageListener(webView, "cuberootBridgeProbe");
-            return true;
-        } catch (RuntimeException error) {
-            return false;
-        }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) setIntent(intent);
+    }
+
+    private static boolean isAppLink(Uri uri) {
+        String path = uri.getPath();
+        return ("auth".equals(uri.getAuthority()) && "/callback".equals(path))
+            || ("notification".equals(uri.getAuthority()) && "/open".equals(path))
+            || ("uu-remote".equals(uri.getAuthority()) && ("/bind".equals(path) || "/control".equals(path)));
+    }
+
+    static void prompt(Activity activity, Runnable accept, Runnable skip) {
+        Runnable later = () -> { deferred = true; skip.run(); };
+        String message = activity.getString(R.string.record_push_consent);
+        if (BuildConfig.HMS_PUSH) message += "<br><br>" + activity.getString(R.string.record_push_hms_consent);
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+            .setTitle(R.string.record_push_title)
+            .setMessage(Html.fromHtml(message, Html.FROM_HTML_MODE_LEGACY))
+            .setPositiveButton(R.string.record_push_enable, (d, which) -> accept.run())
+            .setNegativeButton(R.string.record_push_later, (d, which) -> later.run())
+            .setOnCancelListener(d -> later.run())
+            .show();
+        TextView text = dialog.findViewById(android.R.id.message);
+        if (text != null) text.setMovementMethod(LinkMovementMethod.getInstance());
     }
 }

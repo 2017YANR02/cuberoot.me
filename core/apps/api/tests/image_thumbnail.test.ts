@@ -48,6 +48,23 @@ describe('bounded gallery thumbnail conversion', () => {
     expect(processMock.spawn.mock.calls[0][1]).toContain('8388608');
     expect(processMock.spawn.mock.calls[0][2].shell).toBe(false);
   });
+  it('extracts only the first video frame and reuses it for the same stored media', async () => {
+    mockEncoder();
+    vi.stubEnv('DRIVE_FFMPEG_BIN_DIR', '/existing/ffmpeg');
+    const { videoFirstFrame } = await import('../src/utils/image_thumbnail.js');
+    const result = videoFirstFrame('lesson-media', '/storage/video');
+    expect(videoFirstFrame('lesson-media', '/storage/video')).toBe(result);
+    await Promise.resolve();
+    const args = processMock.spawn.mock.calls[0][1] as string[];
+    expect(args.slice(args.indexOf('-i'), args.indexOf('-i') + 6)).toEqual(['-i', '/storage/video', '-map', '0:V:0', '-frames:v', '1']);
+    expect(args).not.toContain('-ss');
+    expect(args[args.indexOf('-protocol_whitelist') + 1]).toBe('file');
+    children[0].stdout.emit('data', thumbnail);
+    children[0].emit('close', 0);
+    expect(await result).toEqual(thumbnail);
+    expect(await videoFirstFrame('lesson-media', '/storage/video')).toEqual(thumbnail);
+    expect(processMock.spawn).toHaveBeenCalledTimes(1);
+  });
   it('bounds execution, falls back on missing encoder and never enlarges the downloaded image', async () => {
     vi.useFakeTimers(); mockEncoder(); vi.stubEnv('DRIVE_FFMPEG_BIN_DIR', '/existing/ffmpeg');
     const { imageThumbnail } = await import('../src/utils/image_thumbnail.js');

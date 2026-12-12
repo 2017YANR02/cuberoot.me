@@ -1,4 +1,4 @@
-import { miniProgramApi } from './platform';
+import { isDouyinMiniProgram, miniProgramApi } from './platform';
 
 export type MiniProgramLocale = 'en' | 'zh';
 
@@ -18,10 +18,15 @@ const LOCALE_STORAGE_KEY = 'cuberoot.locale.v1';
 export function getMiniProgramLocale(): MiniProgramLocale {
   try {
     const api = miniProgramApi();
-    // Moments single-page mode does not provide device storage.
-    const saved = api.getLaunchOptionsSync?.().scene === 1154
-      ? undefined : api.getStorageSync?.(LOCALE_STORAGE_KEY);
-    if (saved === 'en' || saved === 'zh') return saved;
+    try {
+      // Moments single-page mode does not provide device storage.
+      const saved = api.getLaunchOptionsSync?.().scene === 1154
+        ? undefined : api.getStorageSync?.(LOCALE_STORAGE_KEY);
+      if (saved === 'en' || saved === 'zh') return saved;
+    } catch {
+      // Douyin throws when the locale key is absent on first launch.
+      if (!isDouyinMiniProgram()) return 'zh';
+    }
     if (typeof api.getAppBaseInfo === 'function') {
       try {
         return localeFromLanguage(api.getAppBaseInfo().language);

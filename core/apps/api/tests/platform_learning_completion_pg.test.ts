@@ -57,7 +57,7 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   db=postgres(url!,{max:4,onnotice:()=>{},connection:{search_path:schema}});state.db=db;
   await db.unsafe(`CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=NOW(); RETURN NEW; END $$;
     CREATE TABLE app_users(id BIGSERIAL PRIMARY KEY, display_name TEXT NOT NULL,wca_id VARCHAR(20) UNIQUE);`);
-  for(const file of ['0066_forum.sql','0074_forum_review.sql','0126_teacher_directory.sql','0128_teacher_directory_visibility.sql','0130_teacher_directory_contacts.sql','0141_teacher_directory_images.sql','0167_platform_core.sql','0219_platform_lesson_grants.sql','0259_platform_learning_completion.sql']) {
+  for(const file of ['0066_forum.sql','0074_forum_review.sql','0126_teacher_directory.sql','0128_teacher_directory_visibility.sql','0130_teacher_directory_contacts.sql','0141_teacher_directory_images.sql','0167_platform_core.sql','0219_platform_lesson_grants.sql','0259_platform_learning_completion.sql','0401_platform_course_visibility.sql']) {
     await db.unsafe(readFileSync(new URL(`../migrations/${file}`,import.meta.url),'utf8'));
   }
   await db.begin(async tx=>{
@@ -273,7 +273,7 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   expect(visibleIds).not.toContain(suspendedProfile);
   expect((await db.unsafe("SELECT is_visible FROM teacher_directory_entries WHERE id=$1",[legacy]))[0].is_visible).toBe(true);
  });
- it('orders the learning directory by first publication even after a revision', async () => {
+ it('preserves the configured lesson order when a published lesson is revised', async () => {
   state.userId = first;
   await db.begin(async tx => {
    await tx.unsafe(`
@@ -283,8 +283,10 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
    await tx.unsafe("UPDATE platform_lessons SET current_revision=2 WHERE id=$1", [otherLesson]);
   });
   const result = await json(await app.request(`/learning/lessons/${lesson}/state`));
-  expect(result.lessons.map((item: { id: string }) => item.id)).toEqual([otherLesson, lesson]);
-  expect(result.lessons[0].titleEn).toBe('Revised lesson');
+  expect(result.lessons).toMatchObject([
+   { id: lesson, ordinal: 0, titleEn: 'Lesson' },
+   { id: otherLesson, ordinal: 1, titleEn: 'Revised lesson' },
+  ]);
  });
 
 });

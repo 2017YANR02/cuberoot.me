@@ -9,10 +9,11 @@ import { TutorialAlgDemo } from '../components/InteractiveTutorial';
 import { TWO_BY_TWO_ORIENTATION } from '../lib/2x2-state';
 import { BottomDiagram, BottomRecognitionDiagram, TopDiagram } from './diagrams';
 import CaseComparisonDialog from './CaseComparisonDialog';
+import type { EgSolution, EgSolutions } from './eg-library';
 import GroupRecognitionDialog, { groupRecognition, type GroupObservation } from './GroupRecognitionDialog';
 import SolveComparison from './SolveComparison';
 import {
-  EG_BOTTOM, EG_BOTTOM_ROW_LABELS, EG_CASES, EG_SETS, EG_SHAPES, egCase, egCaseName, splitEgAlgGroups,
+  EG_BOTTOM, EG_BOTTOM_ROW_LABELS, EG_CASES, EG_SETS, EG_SHAPES, egBottomRows, egCase, egCaseName, egMoves,
   type EgCase, type EgSet, type EgShape,
 } from './lesson-data';
 import { egPalette, useEgOrientation } from './orientation';
@@ -76,8 +77,8 @@ export function WhyEg() {
 
 const egAlgView = { x: Math.PI / 6, y: Math.PI / 6, z: 0 };
 
-function EgAlgDialog({ entry, onClose }: { entry: EgCase; onClose: () => void }) {
-  const { setup } = entry;
+function EgAlgDialog({ entry, solution, onClose }: { entry: EgCase; solution: EgSolution; onClose: () => void }) {
+  const setup = egMoves(entry.setup, solution.prepare);
   const orientation = useEgOrientation();
   const palette = egPalette(orientation);
   const top = palette.name('U');
@@ -86,15 +87,18 @@ function EgAlgDialog({ entry, onClose }: { entry: EgCase; onClose: () => void })
   const name = EG_SETS.find(set => set.id === entry.set)!.name;
   const caseName = egCaseName(entry.id);
   const title = { zh: `${name} · ${caseName.zh}`, en: `${name} · ${caseName.en}` };
-  const algGroups = entry.groupedAlg ? splitEgAlgGroups(entry.groupedAlg).map(group => ({
-    moveCount: group.split(/\s+/).length,
-    bracketed: group.startsWith('('),
-  })) : undefined;
+  const algGroups = solution.groups.map(({ turns, bracketed }) => ({ moveCount: turns.length, bracketed }));
+  const steps: { notation: string; cue?: { zh: string; en: string } }[] =
+    solution.alg.split(' ').map(notation => ({ notation }));
+  if (solution.finish) {
+    algGroups.push({ moveCount: 1, bracketed: false });
+    steps.push({ notation: solution.finish, cue: { zh: '对齐', en: 'Align' } });
+  }
+  const back = entry.set === 'eg1' ? egBottomRows(setup)[2] : '';
   return <TutorialAlgDemo puzzle="2x2" orientation={orientation} view={egAlgView} algGroups={algGroups} handToggle onClose={onClose}
-    insertion={{ progressLabel: title, demoTitle: title, demoSetup: setup, hideDemoDetail: true,
-      steps: entry.alg.split(/\s+/).map(notation => ({ notation })) }}>
+    insertion={{ progressLabel: title, demoTitle: title, demoSetup: setup, hideDemoDetail: true, steps }}>
     <div className="eg-dialog-copy">
-      {entry.set === 'eg1' && <p><T zh="起手前把底层的棒放在后面" en="Hold the bottom bar at the back" /></p>}
+      {back && back[0] === back[1] && <p><T zh="起手前把底层的棒放在后面" en="Hold the bottom bar at the back" /></p>}
       <div className="eg-dialog-scramble">
         <Tooltip content={tr(scrambleOrientation)}>{tip =>
           <span {...tip} tabIndex={0} role="img" aria-label={tr({ zh: `打乱，${scrambleOrientation.zh}`, en: `Scramble, ${scrambleOrientation.en}` })}>
@@ -157,7 +161,7 @@ const compareCaseLabels = [
   { zh: '查看对比', en: 'Compare' },
 ];
 
-export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
+export function CaseIndex({ set, shape, solutions }: { set: EgSet; shape: EgShape; solutions: EgSolutions }) {
   const top = egPalette(useEgOrientation()).name('U');
   const [demo, setDemo] = useState<EgCase | null>(null);
   const [selected, setSelected] = useState<EgCase[]>([]);
@@ -169,6 +173,8 @@ export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
   const group = EG_SHAPES.find(item => item.id === shape)!;
   const name = EG_SETS.find(item => item.id === set)!.name;
   const cases = EG_CASES.filter(entry => entry.shape === shape && entry.set === set);
+  const solutionFor = (entry: EgCase) => entry.libraryId === null ? undefined : solutions.get(entry.libraryId);
+  const demoSolution = demo && solutionFor(demo);
   const selectCase = (entry: EgCase) => setSelected(previous => previous.includes(entry)
     ? previous.filter(item => item !== entry) : [...previous.slice(-1), entry]);
   function closeRecognition() {
@@ -192,15 +198,16 @@ export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
     <ul className="eg-case-grid" role="list">
       {cases.map(entry => {
         const isSelected = selected.includes(entry);
+        const solution = solutionFor(entry);
         return <li key={entry.id} data-site-surface="panel" data-compare-selected={isSelected} data-recognition-match={candidates?.has(entry.id)}>
           <button type="button" className="eg-case-select" aria-pressed={isSelected} onClick={() => selectCase(entry)}>
             <TopDiagram setup={entry.setup} size={104} lazy decorative /><span><T {...egCaseName(entry.id)} /></span>
           </button>
-          <AlgFormulaReadRow selected actions={<button type="button" className="eg-play eg-control" aria-haspopup="dialog"
+          <AlgFormulaReadRow selected actions={solution && <button type="button" className="eg-play eg-control" aria-haspopup="dialog"
             aria-label={`${tr({ zh: '演示', en: 'Play' })} ${tr(egCaseName(entry.id))}`} onClick={() => setDemo(entry)}><Play size="1em" aria-hidden /></button>}>
-            <code>{entry.groupedAlg ? splitEgAlgGroups(entry.groupedAlg).map((group, index) => <Fragment key={index}>
-              {index > 0 && ' '}{group.startsWith('(') ? <span className="eg-case-alg-group">{group}</span> : group}
-            </Fragment>) : entry.alg}</code>
+            {solution ? <code>{solution.groups.map(({ turns, bracketed }, index) => <Fragment key={index}>
+              {index > 0 && ' '}{bracketed ? <span className="eg-case-alg-group">({turns.join(' ')})</span> : turns.join(' ')}
+            </Fragment>)}</code> : <T zh="公式暂不可用" en="Algorithm unavailable" />}
           </AlgFormulaReadRow>
         </li>;
       })}
@@ -208,8 +215,9 @@ export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
     {recognition && <GroupRecognitionDialog set={set} recognition={recognition} observations={observations} paused={!!demo}
       onObserve={observation => setObservations(previous => [...previous, observation])}
       onBack={() => setObservations(previous => previous.slice(0, -1))}
-      onReset={() => setObservations([])} onClose={closeRecognition} onLearn={setDemo} />}
-    {demo && <EgAlgDialog entry={demo} onClose={() => setDemo(null)} />}
+      onReset={() => setObservations([])} onClose={closeRecognition} onLearn={setDemo}
+      canLearn={entry => !!solutionFor(entry)} />}
+    {demo && demoSolution && <EgAlgDialog entry={demo} solution={demoSolution} onClose={() => setDemo(null)} />}
     {showComparison && selected.length === 2 && <CaseComparisonDialog first={selected[0]} second={selected[1]} onClose={() => setShowComparison(false)} />}
   </div>;
 }

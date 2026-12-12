@@ -35,6 +35,7 @@ const threadRow = {
   forum_slug: 'general',
   forum_name_en: 'General',
   forum_name_zh: '综合讨论',
+  ai_generated: true,
   first_post_id: '21',
   first_post_content: '# Hello\n\nA **useful** [discussion](https://example.com).\n\n![turn](https://img.example/turn.webp)',
 };
@@ -89,6 +90,7 @@ describe('forum activity feed', () => {
         authorUserId: 66,
         lastPostAuthorUserId: 77,
         firstPostId: 21,
+        aiGenerated: true, aiDetected: false,
         forumSlug: 'general',
         excerpt: 'Hello A useful discussion.',
         imageUrls: ['https://img.example/turn.webp'],
@@ -176,5 +178,25 @@ describe('forum activity feed', () => {
     expect(queryMock.mock.calls[1][1]).toEqual([slug, 20, 0]);
     expect(queryMock.mock.calls[0][0]).not.toContain(slug);
     expect(queryMock.mock.calls[1][0]).not.toContain(slug);
+  });
+
+  it('distinguishes an AI reply excerpt from an unmarked thread title', async () => {
+    queryMock.mockResolvedValueOnce([{ ...threadRow, ai_generated: false, snippet_content: 'answer', snippet_ai_generated: true, snippet_ai_detected: true }])
+      .mockResolvedValueOnce([{ n: 1 }]).mockResolvedValue([]);
+    const body = await (await forumRoutes.request('/forum/search?q=answer')).json();
+    expect(body.threads[0]).toMatchObject({ aiGenerated: false, snippet: 'answer', snippetAiGenerated: true, snippetAiDetected: true });
+    expect(queryMock.mock.calls[0][0]).toContain('sp.ai_generated AS snippet_ai_generated');
+  });
+
+  it('never marks hidden or deleted placeholders even when the database row is marked', async () => {
+    const post = { author_id: 'u7', content: 'Private', ai_generated: true, ai_detected: true, status: 'approved', is_deleted: false };
+    queryMock.mockResolvedValueOnce([threadRow]).mockResolvedValueOnce([{ n: 4 }])
+      .mockResolvedValueOnce([{ ...post, id: '1' }, { ...post, id: '2', status: 'pending' },
+        { ...post, id: '3', status: 'rejected' }, { ...post, id: '4', is_deleted: true }])
+      .mockResolvedValue([]);
+    const body = await (await forumRoutes.request('/forum/t/12')).json();
+    expect(body.thread.aiGenerated).toBe(true);
+    expect(body.posts[0]).toMatchObject({ aiGenerated: true, aiDetected: true, content: 'Private' });
+    for (const row of body.posts.slice(1)) expect(row).toMatchObject({ aiGenerated: false, aiDetected: false, content: '' });
   });
 });

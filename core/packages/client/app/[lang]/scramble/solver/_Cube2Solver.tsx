@@ -205,16 +205,16 @@ const INLINE_CSS = `
   text-align: center;
 }
 .pocket-paint-hint {
-  font-size: 0.82rem; color: var(--text-muted); max-width: 30rem; line-height: 1.5;
+  font-size: 0.82rem; color: var(--muted-foreground); max-width: 30rem; line-height: 1.5;
 }
 .pocket-paint-badge {
-  font-size: 0.72rem; color: var(--text-muted);
-  border: 1px solid var(--border); border-radius: 4px; padding: 0.05rem 0.3rem;
+  font-size: 0.72rem; color: var(--muted-foreground);
+  border: 1px solid var(--border-default); border-radius: 4px; padding: 0.05rem 0.3rem;
 }
 .pocket-paint-wrote {
-  font-size: 0.8rem; color: var(--text-muted);
+  font-size: 0.8rem; color: var(--muted-foreground);
 }
 .pocket-paint-wrote code {
-  font-family: var(--font-mono); color: var(--text);
+  font-family: var(--font-mono); color: var(--foreground);
 }
 `;

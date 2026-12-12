@@ -39,7 +39,6 @@ describe('Platform navigation context', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual(roots.map(route => route.id).sort());
     for (const [path, group, secondary] of [
-      ['/platform/admin/courses/new', 'learning', 'admin-courses'],
       ['/platform/admin/algorithms/new', 'learning', 'admin-algorithms'],
       ['/zh/platform/admin/courses/example', 'learning', 'admin-courses'],
       ['/platform/admin/homepage', 'overview', 'admin-homepage'],

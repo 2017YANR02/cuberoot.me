@@ -208,7 +208,7 @@ function RecognitionSteps({ setup, orientation, cornerGuideOpen, onRandomize, on
     ? { zh: '左侧角对已归位的魔方。可转 U、R 面，拖空白可微调视角。', en: 'Cube with the left pair solved. Turn U or R, or drag empty space to adjust the view slightly.' }
     : identifying
       ? { zh: '点选角块。拖动可微调视角。', en: 'Select a corner. Drag to adjust the view slightly.' }
-      : { zh: '识别魔方。拖贴纸转层，拖空白转视角。', en: 'Recognition cube. Drag stickers to turn layers and drag empty space to orbit.' };
+      : { zh: '识别魔方。拖动魔方上的格子来转层，拖空白转视角。', en: 'Recognition cube. Drag stickers to turn layers and drag empty space to orbit.' };
 
   return <LessonPane layout="F" cube={
     <div ref={board} className="course-cube" tabIndex={identifying ? undefined : 0} role="group"

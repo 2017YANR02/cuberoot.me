@@ -40,7 +40,7 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
                    SELECT 1 FROM platform_courses course
                    JOIN platform_course_revisions revision
                      ON revision.course_id = course.id AND revision.revision = course.current_revision
-                   WHERE course.id = sc.course_id AND course.status IN ('published', 'unlisted')
+                   WHERE course.id = sc.course_id AND course.is_public AND course.status IN ('published', 'unlisted')
                  ) OR NOT EXISTS (
                    SELECT 1 FROM platform_lessons lesson
                    WHERE lesson.course_id = sc.course_id AND lesson.status = 'published'

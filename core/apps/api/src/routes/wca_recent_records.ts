@@ -16,6 +16,7 @@ import { formatRecords } from './wca_format.js';
 import type { RecordEvent } from '../utils/record_format.js';
 import { extractInferredRecords, adjudicateExternalRecord, type InferredRecord } from './cubing_live.js';
 import { query } from '../db/connection.js';
+import { wcaFetch } from '../utils/wca_source.js';
 import { recordLevelRank, resolveFeedTag } from '../utils/current_records.js';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 
@@ -278,7 +279,7 @@ async function fetchOnce(): Promise<void> {
   const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   let raw: RawRecord[];
   try {
-    const res = await fetch(WCA_LIVE_API, {
+    const res = await wcaFetch(WCA_LIVE_API, {
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },

@@ -157,7 +157,7 @@ it.each(['', '?view=signin', '?mini_program=space'])('lets the native detail scr
   await render(query);
   const detail = host.querySelector('.settings-panel-account-detail')!;
   expect(detail).not.toBeNull();
-  expect(detail.hasAttribute('data-site-surface')).toBe(query === '?mini_program=space');
+  expect(detail.hasAttribute('data-site-surface')).toBe(false);
   expect(host.querySelector('.settings-panel-header, .settings-panel-nav')).toBeNull();
   expect(host.querySelector('.settings-panel-content input')).not.toBeNull();
 });

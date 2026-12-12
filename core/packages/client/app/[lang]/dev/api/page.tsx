@@ -105,6 +105,21 @@ const ENDPOINTS: Ep[] = [
   { d: 'recon', m: 'POST', p: '/v1/recon-intake/:id/review', g: 'admin', zh: '管理员验收或修改批注', en: 'Administrator review or annotation revision' },
   { d: 'account', m: 'GET', p: '/v1/smart-cube/macs', g: 'login', c: 'no-store', zh: '读取我的智能魔方地址和上次连接的设备 ID', en: 'Read my smart cube addresses and last connected device ID' },
   { d: 'account', m: 'PATCH', p: '/v1/smart-cube/macs', g: 'login', c: 'no-store', zh: '按设备更新智能魔方地址，可同时保存上次连接的设备 ID', en: 'Update smart cube addresses per device and optionally save the last connected device ID' },
+  { d: 'account', m: 'GET', p: '/v1/shared-html/:id', g: 'public', c: 'no-store', zh: '通过分享链接查看已发布的网页', en: 'View a published HTML page by its share token' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/team-rooms', g: 'login', c: 'no-store', zh: '列出本人可访问的项目群', en: 'List accessible project groups' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/team-room', g: 'login', c: 'no-store', zh: '读取项目群成员和总结', en: 'Read a project group and its summary' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/room-messages', g: 'login', c: 'no-store', zh: '分页读取项目群聊消息', en: 'Read project group messages by cursor' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/weekly-reports', g: 'login', c: 'no-store', zh: '读取本周可见的周报', en: 'Read visible reports for a week' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/room-member', g: 'login', c: 'no-store', zh: '邀请或移除项目群成员', en: 'Invite or remove project group members' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/room-message', g: 'login', c: 'no-store', zh: '发送项目群消息', en: 'Send a message to a project group' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/room-summary', g: 'login', c: 'no-store', zh: '保存当前项目总结', en: 'Save the current project summary' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/weekly-report', g: 'login', c: 'no-store', zh: '保存草稿或提交本人的周报', en: 'Save a draft or submit your weekly report' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/hub-overview', g: 'login', c: 'no-store', zh: '读取员工工作台概览', en: 'Read the employee workspace overview' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/hub-search', g: 'login', c: 'no-store', zh: '按当前员工权限搜索工作台资料', en: 'Search workspace resources visible to the employee' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/expense-settings', g: 'login', c: 'no-store', zh: '读取公司的员工报销助手设置', en: 'Read company expense assistant settings' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/expense-settings', g: 'admin', c: 'no-store', zh: '管理员更新员工报销助手设置', en: 'Update company expense assistant settings as administrator' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/share-pages', g: 'login', c: 'no-store', zh: '列出本人发布的网页', en: 'List your HTML publications' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/share-pages', g: 'login', c: 'no-store', zh: '发布、替换或撤下本人的网页', en: 'Publish, replace or withdraw your HTML' },
   { d: 'account', m: 'GET', p: '/v1/workspace/contracts', g: 'login', c: 'no-store', zh: '仅本人和超级管理员可见的合同列表；普通管理员无额外权限', en: 'Contracts belonging to the caller; super administrators can list all; ordinary admins get no additional access' },
   { d: 'account', m: 'GET', p: '/v1/workspace/contract-drafts', g: 'login', c: 'no-store', zh: '超级管理员列出合同草稿和本人私有模板', en: 'Super administrators list contract drafts and their own private templates' },
   { d: 'account', m: 'GET', p: '/v1/workspace/contract-draft', g: 'login', c: 'no-store', zh: '超级管理员读取合同草稿正文', en: 'Super administrators read a contract draft' },
@@ -142,6 +157,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'account', m: 'POST', p: '/v1/workspace/git-activity-sync', g: 'login', c: 'no-store', zh: '接收 Dev App 上报的脱敏仓库 90 天按作者提交汇总与今日提交摘要', en: 'Receive sanitized 90-day per-author commit summaries and today’s commit digest synced from the Dev App' },
   { d: 'account', m: 'GET', p: '/v1/workspace/development-urls', g: 'login', c: 'no-store', zh: '工作台成员查看已批准的开发网址及所属成员姓名', en: 'Workspace members read approved development URLs and their owners’ names' },
   { d: 'account', m: 'POST', p: '/v1/workspace/announcement', g: 'admin', c: 'no-store', zh: '管理员按版本保存公告，冲突返回 409 并保留原内容', en: 'Administrators save announcements by version; conflicts return 409 without overwriting' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/member-grants', g: 'login', c: 'no-store', zh: '超级管理员分配或撤销员工管理权限', en: 'Super administrators grant or revoke delegated permissions' },
   { d: 'account', m: 'GET', p: '/v1/workspace/member-request', g: 'login', c: 'no-store', zh: '读取本人申请及员工权限状态', en: 'Read own employee access and request status' },
   { d: 'account', m: 'POST', p: '/v1/workspace/member-request', g: 'login', c: 'no-store', zh: '按登录账号申请员工权限，重复提交复用待审批申请', en: 'Request employee access for the signed-in account; repeated submissions reuse the pending request' },
   { d: 'account', m: 'GET', p: '/v1/workspace/member-requests', g: 'admin', c: 'no-store', zh: '超级管理员查看待审批的员工权限申请', en: 'Super administrators list pending employee access requests' },
@@ -171,6 +187,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/admin/applications/:id/receipt', g: 'admin', c: 'no-store', zh: '登记实际银行到账，包含异常或过期来款，不授予认证', en: 'Record actual bank receipts, including mismatches and late transfers, without granting certification' },
   { d: 'enterprise-verification', m: 'GET', p: '/v1/enterprise-verification/organizations/:slug', g: 'login', c: 'no-store', zh: '读取企业认证状态', en: 'Read enterprise verification' },
   { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/organizations/:slug', g: 'login', c: 'no-store', zh: '申请对公账户认证', en: 'Apply for corporate account verification' },
+  { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/organizations/:slug/ocr', g: 'login', c: 'no-store', zh: '在获授权组织内识别营业执照资料', en: 'Read business license details for an authorized organization' },
   { d: 'enterprise-verification', m: 'POST', p: '/v1/enterprise-verification/organizations/:slug/:id/submit', g: 'login', c: 'no-store', zh: '申报已打款', en: 'Declare transfer sent' },
   { d: 'enterprise-verification', m: 'GET', p: '/v1/enterprise-verification/admin/settings', g: 'admin', c: 'no-store', zh: '读取收款设置', en: 'Read recipient settings' },
   { d: 'enterprise-verification', m: 'PUT', p: '/v1/enterprise-verification/admin/settings', g: 'admin', c: 'no-store', zh: '设置对公收款账户', en: 'Configure recipient account' },
@@ -482,6 +499,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'live', m: 'POST', p: '/v1/competition-access/verify', g: 'public', c: 'no-store', zh: '核销图片验证码并签发通行凭证', en: 'Consume an image challenge and issue access' },
   { d: 'live', m: 'GET', p: '/v1/competition-access/check', g: 'public', c: 'no-store', zh: '检查比赛访问凭证及当前访问保护范围', en: 'Competition access proof check (mainland China IP exemption)' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug', g: 'proof', zh: '比赛实时成绩(L2 缓存)', en: 'Live comp results (L2 cache)' },
+  { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/wca-round/:roundId', g: 'proof', c: 'no-store', zh: 'WCA Live 单轮成绩刷新', en: 'WCA Live round refresh' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/round/:event/:round', g: 'proof', zh: '粗饼单轮成绩刷新', en: 'Cubing China round refresh' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/stream', g: 'proof', c: 'no-store', zh: '粗饼成绩更新事件', en: 'Cubing China live result events' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live-stream/:slug', g: 'proof', zh: '实时成绩流(SSE)', en: 'Live result stream (SSE)' },
@@ -489,6 +507,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'live', m: 'GET', p: '/v1/cubing-zh/:wcaId', g: 'public', zh: '国内选手中文信息', en: 'CN cuber Chinese info' },
 
   // ---- alg ----
+  { d: 'alg', m: 'POST', p: '/v1/alg/photo', g: 'public', c: 'no-store', zh: '拍照查公式，自动识别二阶、三阶和四阶', en: 'Photo algorithm lookup for 2×2, 3×3 and 4×4 cubes' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets', g: 'public', c: 'validate', zh: '全部公式集', en: 'All alg sets' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets/:puzzle/catalog', g: 'public', c: 'validate', zh: '公式集目录摘要与封面状态', en: 'Alg catalog summaries and cover states' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets/:puzzle/order', g: 'public', c: 'validate', zh: '公式库首页卡片顺序', en: 'Alg catalog card order' },
@@ -641,7 +660,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'platform', m: 'GET', p: '/v1/platform/instructor/dashboard', g: 'login', c: 'no-store', zh: '讲师课程、学员、月度分成与结算概览', en: 'Instructor courses, learners, monthly revenue shares and payouts' },
 
   // ---- platform: public catalog ----
-  { d: 'platform', m: 'GET', p: '/v1/platform/homepage', g: 'public', c: 'short', zh: '按展示时间和有效学员统计读取公开首页推荐', en: 'Public homepage recommendations from display schedules and active learner counts' },
+  { d: 'platform', m: 'GET', p: '/v1/platform/homepage', g: 'public', c: 'no-store', zh: '按展示时间和有效学员统计读取公开首页推荐', en: 'Public homepage recommendations from display schedules and active learner counts' },
   { d: 'platform', m: 'GET', p: '/v1/platform/admin/homepage', g: 'admin', c: 'no-store', zh: '读取首页推荐配置与可选公开内容', en: 'Read homepage recommendation settings and eligible public content' },
   { d: 'platform', m: 'PUT', p: '/v1/platform/admin/homepage', g: 'admin', c: 'no-store', zh: '幂等保存精选内容、时间和自动栏目顺序', en: 'Idempotently save featured content, schedules and automatic section order' },
   { d: 'platform', m: 'GET', p: '/v1/platform/competitions', g: 'public', c: 'no-store', zh: '公开线上比赛', en: 'List published online competitions' },
@@ -706,13 +725,13 @@ const ENDPOINTS: Ep[] = [
   { d: 'platform', m: 'POST', p: '/v1/platform/competitions/registrations/:id/attempts/:number/result', g: 'login', c: 'no-store', zh: '监督员记录当前一把成绩', en: 'Supervisor records the issued attempt' },
   { d: 'timer', m: 'POST', p: '/v1/video/competition/token', g: 'login', c: 'no-store', zh: '仅向选手和指定监督员签发比赛视频凭证', en: 'Mint competition video credentials only for the entrant and assigned supervisor' },
   { d: 'platform', m: 'POST', p: '/v1/platform/competitions/:id/close-sessions', g: 'login', c: 'no-store', zh: '处理已结束场次的缺赛与未完成成绩', en: 'Close unfinished results of ended sessions' },
-  { d: 'platform', m: 'GET', p: '/v1/platform/search', g: 'public', c: 'short', zh: '搜索课程、路径、活动、资讯和商品', en: 'Search courses, paths, events, news, and products' },
-  { d: 'platform', m: 'GET', p: '/v1/platform/courses', g: 'public', c: 'short', zh: '公开课程目录，支持项目、方向、试听、搜索、分页和首节试听 ID', en: 'Paginated public courses with puzzle, topic, preview and search filters, plus the first available preview ID' },
+  { d: 'platform', m: 'GET', p: '/v1/platform/search', g: 'public', c: 'no-store', zh: '搜索课程、路径、活动、资讯和商品', en: 'Search courses, paths, events, news, and products' },
+  { d: 'platform', m: 'GET', p: '/v1/platform/courses', g: 'public', c: 'no-store', zh: '公开课程目录，支持项目、方向、试听、搜索、分页和首节试听 ID', en: 'Paginated public courses with puzzle, topic, preview and search filters, plus the first available preview ID' },
   { d: 'platform', m: 'GET', p: '/v1/platform/courses/:id', g: 'public', c: 'short', zh: '课程详情、显式课时分组及可选学习权益', en: 'Course detail, lesson sections and optional learning access' },
   { d: 'platform', m: 'GET', p: '/v1/platform/courses/:courseId/lessons/:lessonId', g: 'public', c: 'no-store', zh: '读取公开或已获权课时，含课时类型和可空媒体 ID', en: 'Read a public or entitled lesson with its type and nullable media ID' },
   { d: 'platform', m: 'PUT', p: '/v1/platform/courses/:courseId/lessons/:lessonId/cover', g: 'login', c: 'no-store', zh: '课程发布者直接更新已发布的视频课时封面', en: 'Let the course publisher update a published video lesson cover directly' },
   { d: 'platform', m: 'GET', p: '/v1/platform/paths', g: 'public', c: 'short', zh: '公开学习路径', en: 'Public learning paths' },
-  { d: 'platform', m: 'GET', p: '/v1/platform/paths/:id', g: 'public', c: 'short', zh: '学习路径详情', en: 'Learning-path detail' },
+  { d: 'platform', m: 'GET', p: '/v1/platform/paths/:id', g: 'public', c: 'no-store', zh: '学习路径详情', en: 'Learning-path detail' },
   { d: 'platform', m: 'GET', p: '/v1/platform/events', g: 'public', c: 'short', zh: '公开教学活动', en: 'Public learning events' },
   { d: 'platform', m: 'GET', p: '/v1/platform/events/:id', g: 'public', c: 'short', zh: '活动与票种详情', en: 'Event and ticket detail' },
   { d: 'platform', m: 'GET', p: '/v1/platform/news', g: 'public', c: 'short', zh: 'Platform 资讯', en: 'Platform news' },
@@ -777,10 +796,14 @@ const ENDPOINTS: Ep[] = [
   { d: 'platform', m: 'GET', p: '/v1/platform/instructor/courses', g: 'login', c: 'no-store', zh: '讲师自有课程', en: 'Instructor-owned courses' },
   { d: 'platform', m: 'GET', p: '/v1/platform/instructor/courses/:id', g: 'login', c: 'no-store', zh: '讲师课程详情', en: 'Instructor course detail' },
   { d: 'platform', m: 'POST', p: '/v1/platform/instructor/courses', g: 'login', c: 'no-store', zh: '讲师新建课程', en: 'Create an instructor course' },
+  { d: 'platform', m: 'PUT', p: '/v1/platform/instructor/courses/:id/visibility', g: 'login', c: 'no-store', zh: '设置整门自有课程是否允许学员访问', en: 'Set learner access for an entire owned course' },
   { d: 'platform', m: 'PATCH', p: '/v1/platform/instructor/courses/:id', g: 'login', c: 'no-store', zh: '版本化编辑自有课程', en: 'Versioned update of an owned course' },
   { d: 'platform', m: 'POST', p: '/v1/platform/instructor/courses/:courseId/content-reviews/:reviewId/withdraw', g: 'login', c: 'no-store', zh: '撤回自有课程、课时或测验的发布审核', en: 'Withdraw an owned course, lesson or quiz publication review' },
   { d: 'platform', m: 'DELETE', p: '/v1/platform/instructor/courses/:id', g: 'login', c: 'no-store', zh: '归档自有课程', en: 'Archive an owned course' },
   { d: 'platform', m: 'POST', p: '/v1/platform/instructor/courses/:courseId/lessons', g: 'login', c: 'no-store', zh: '新建课时，可选显式类型与免费试听', en: 'Create a lesson with an optional explicit type and free preview access' },
+  { d: 'platform', m: 'POST', p: '/v1/platform/instructor/courses/:courseId/lesson-images', g: 'login', c: 'no-store', zh: '讲师上传课时正文插图', en: 'Upload an inline lesson image' },
+  { d: 'platform', m: 'GET', p: '/v1/platform/instructor/courses/:courseId/lesson-images/:imageId', g: 'login', c: 'no-store', zh: '讲师或管理员预览课程插图', en: 'Read a lesson image as an editor' },
+  { d: 'platform', m: 'GET', p: '/v1/platform/courses/:courseId/lessons/:lessonId/images/:imageId', g: 'public', c: 'no-store', zh: '按课时观看权限读取已发布正文插图', en: 'Read a published lesson image with lesson access' },
   { d: 'platform', m: 'POST', p: '/v1/platform/instructor/courses/:courseId/lesson-uploads', g: 'login', c: 'no-store', zh: '初始化或恢复课程私有视频上传', en: 'Create or resume a private course video upload' },
   { d: 'platform', m: 'HEAD', p: '/v1/platform/instructor/courses/:courseId/lesson-uploads/:id', g: 'login', c: 'no-store', zh: '查询课时视频上传进度', en: 'Read course video upload offset' },
   { d: 'platform', m: 'PATCH', p: '/v1/platform/instructor/courses/:courseId/lesson-uploads/:id', g: 'login', c: 'no-store', zh: '上传课时视频分片', en: 'Upload a course video chunk' },
@@ -989,8 +1012,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'feedback', m: 'DELETE', p: '/v1/feedback/:id', g: 'admin', zh: '删除反馈', en: 'Delete feedback' },
 
   // ---- notifications ----
-  { d: 'notification', m: 'GET', p: '/v1/notifications/competitions', g: 'login', c: 'no-store', zh: '比赛公示订阅与关注比赛报名提醒设置', en: 'Competition announcement and followed-competition reminder settings' },
-  { d: 'notification', m: 'PUT', p: '/v1/notifications/competitions', g: 'login', c: 'no-store', zh: '保存比赛通知设置；仅消息箱', en: 'Save competition notification settings; inbox only' },
+  { d: 'notification', m: 'GET', p: '/v1/notifications/competitions', g: 'login', c: 'no-store', zh: '比赛公示、地区比赛六项提醒及已关注比赛设置', en: 'Competition announcement, regional milestone and followed-competition settings' },
+  { d: 'notification', m: 'PUT', p: '/v1/notifications/competitions', g: 'login', c: 'no-store', zh: '保存比赛消息箱与系统推送设置', en: 'Save competition inbox and system push settings' },
   { d: 'notification', m: 'GET', p: '/v1/notifications', g: 'login', zh: '我的通知(recon 另解 / 评论 / 回复)', en: 'My notifications (recon alternatives / comments / replies)' },
   { d: 'notification', m: 'GET', p: '/v1/notifications/unread', g: 'login', zh: '未读数(桌宠红点)', en: 'Unread count (desk-pet badge)' },
   { d: 'notification', m: 'POST', p: '/v1/notifications/read', g: 'login', zh: '标记已读(不传 ids = 全部)', en: 'Mark read (no ids = all)' },
@@ -1060,38 +1083,38 @@ const ENDPOINTS: Ep[] = [
 
   // ---- forum ----
   { d: 'forum', m: 'PUT', p: '/v1/forum/users/:id/ban', g: 'admin', zh: '拉黑或解除拉黑论坛账号(历史内容保留)', en: 'Ban or unban a forum account (existing content retained)' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/index', g: 'public', zh: '论坛首页:分类 → 子版 + 全站统计', en: 'Forum index: categories, boards, site stats' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/f/:slug', g: 'public', zh: '子版主题列表(置顶单列,分页)', en: 'Board thread list (pinned split, paged)' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/t/:id', g: 'public', zh: '主题帖子分页(登录附本人反应)', en: 'Thread posts (my reactions when signed in)' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/latest', g: 'public', zh: '全版最新活跃主题', en: 'Latest active threads' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/feed', g: 'public', zh: '社区动态流(活跃 / 最新排序，首帖文字、图片与视频)', en: 'Community feed (active / latest order, first-post text, images, and videos)' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/mine', g: 'login', zh: '当前用户发布的主题 / 回复过的主题，分页与个人审核状态', en: 'Current user’s threads / replied threads, pagination and personal moderation status' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/search', g: 'public', zh: '搜标题 + 正文,带摘录', en: 'Search titles + bodies with snippet' },
-  { d: 'forum', m: 'POST', p: '/v1/forum/threads', g: 'login', zh: '发主题(公告版仅管理员)', en: 'Create thread (announcements admin-only)' },
-  { d: 'forum', m: 'POST', p: '/v1/forum/video', g: 'login', zh: '上传论坛短视频(原始文件流，服务端校验格式、大小与时长)', en: 'Upload forum short video (raw stream with server-side format, size, and duration validation)' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/index', g: 'public', zh: '首页分类、版块与全站统计。forum.lastThread.aiGenerated 取首帖作者的 AI 生成声明。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'Categories, boards and site stats. forum.lastThread.aiGenerated reflects the first post’s AI disclosure. The corresponding aiDetected flag indicates a detected attachment marker.' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/f/:slug', g: 'public', zh: '版块主题分页。pinned 和 threads 中的 aiGenerated 均取首帖声明。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'Paginated board threads. Both pinned and threads use the first post’s aiGenerated flag. The corresponding aiDetected flag indicates a detected attachment marker.' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/t/:id', g: 'public', zh: '帖子分页，登录后附本人反应。thread.aiGenerated 取首帖，posts[i].aiGenerated 取各楼层声明，隐藏或软删楼层返回 false。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'Paginated posts with the signed-in user’s reactions. thread.aiGenerated comes from the first post. posts[i].aiGenerated is false for hidden or soft-deleted posts. The corresponding aiDetected flag indicates a detected attachment marker.' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/latest', g: 'public', zh: '全站最新活跃主题。threads[i].aiGenerated 取首帖声明。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'Latest active threads. threads[i].aiGenerated reflects the first post’s disclosure. The corresponding aiDetected flag indicates a detected attachment marker.' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/feed', g: 'public', zh: '按活跃度或发布时间排列首帖图文与视频。threads[i].aiGenerated 取首帖声明。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'First-post text, images and videos ordered by activity or recency. threads[i].aiGenerated reflects the first post’s disclosure. The corresponding aiDetected flag indicates a detected attachment marker.' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/mine', g: 'login', zh: '本人发布或回复的主题分页及审核状态。threads[i].aiGenerated 取首帖，threads[i].personalPost.aiGenerated 在回复列表取本人最新回复，在主题列表取首帖。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'My threads or replies with pagination and review status. threads[i].aiGenerated uses the first post. threads[i].personalPost.aiGenerated uses my latest reply in the replies list and the first post in the threads list. The corresponding aiDetected flag indicates a detected attachment marker.' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/search', g: 'public', zh: '搜索标题和正文。threads[i].aiGenerated 取首帖，threads[i].snippetAiGenerated 取摘录所在楼层，无摘录时为 false。aiDetected 取首帖，snippetAiDetected 取命中摘录所在帖子。', en: 'Search titles and bodies. threads[i].aiGenerated uses the first post. threads[i].snippetAiGenerated uses the matched post and defaults to false without a snippet. aiDetected refers to the first post and snippetAiDetected to the matching post.' },
+  { d: 'forum', m: 'POST', p: '/v1/forum/threads', g: 'login', zh: '发主题，公告版仅限管理员。首帖的 AI 生成声明 aiGenerated 为可选布尔值，默认 false。附件标识 aiDetected 由服务端计算，不能由客户端指定。', en: 'Create a thread (announcements require admin access). The optional boolean aiGenerated declares AI-generated content in the first post and defaults to false. The server computes aiDetected from attachments and ignores client overrides.' },
+  { d: 'forum', m: 'POST', p: '/v1/forum/video', g: 'login', zh: '上传论坛短视频(原始文件流，服务端校验格式、大小与时长)。服务端检查原文件，aiCheck 返回 marked、none 或 unreadable。', en: 'Upload forum short video (raw stream with server-side format, size, and duration validation). Server checks original bytes and returns aiCheck as marked, none or unreadable.' },
   { d: 'forum', m: 'DELETE', p: '/v1/forum/video/:id', g: 'login', zh: '删除本人尚未发布的论坛视频', en: 'Delete one of your unattached forum-video uploads' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/video/:token', g: 'public', zh: '播放已绑定且可见的论坛视频，支持 Range', en: 'Stream an attached, visible forum video with Range support' },
-  { d: 'forum', m: 'HEAD', p: '/v1/forum/video/:token', g: 'public', zh: '读取已审核可见的论坛视频元数据', en: 'Read metadata for an approved and visible forum video' },
-  { d: 'forum', m: 'POST', p: '/v1/forum/posts', g: 'login', zh: '回帖(新参与者须完整个人资料，锁帖仅管理员)', en: 'Reply (new participants need a complete profile; locked threads admin-only)' },
-  { d: 'forum', m: 'PATCH', p: '/v1/forum/posts/:id', g: 'login', zh: '编辑自己的帖子', en: 'Edit own post' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/video/:token', g: 'public', zh: '播放已绑定且可见的论坛视频，按声明或源标识写入传播信息，支持 Range', en: 'Stream a visible attached forum video with Range support and propagation metadata for declared or marked content' },
+  { d: 'forum', m: 'HEAD', p: '/v1/forum/video/:token', g: 'public', zh: '读取已审核可见的论坛视频响应头，长度按实际传播版本计算', en: 'Read headers for the distributed version of an approved, visible forum video' },
+  { d: 'forum', m: 'POST', p: '/v1/forum/posts', g: 'login', zh: '回帖，新参与者须完善资料，锁帖仅限管理员回复。可选布尔值 aiGenerated 声明回复含 AI 生成内容，默认 false。附件标识 aiDetected 由服务端计算，不能由客户端指定。', en: 'Reply with an optional boolean aiGenerated disclosure (default false). New participants need a complete profile. Only admins can reply to locked threads. The server computes aiDetected from attachments and ignores client overrides.' },
+  { d: 'forum', m: 'PATCH', p: '/v1/forum/posts/:id', g: 'login', zh: '编辑帖子须提供 content。仅作者可更改 AI 生成声明。省略布尔值 aiGenerated 时保留原声明。附件标识 aiDetected 由服务端计算，不能由客户端指定。', en: 'Edit a post with required content. Only the author can change its AI disclosure. Omit the boolean aiGenerated to keep the current disclosure. The server computes aiDetected from attachments and ignores client overrides.' },
   { d: 'forum', m: 'DELETE', p: '/v1/forum/posts/:id', g: 'login', zh: '软删帖子(首帖禁单删)', en: 'Soft-delete post (not the first post)' },
-  { d: 'forum', m: 'PATCH', p: '/v1/forum/threads/:id', g: 'login', zh: '改标题;置顶 / 锁帖仅管理员', en: 'Edit title; pin/lock admin-only' },
+  { d: 'forum', m: 'PATCH', p: '/v1/forum/threads/:id', g: 'login', zh: '编辑标题。仅作者可更改首帖的 AI 生成声明。省略布尔值 aiGenerated 时保留原声明。置顶和锁帖仅限管理员。附件标识 aiDetected 由服务端计算，不能由客户端指定。', en: 'Edit the title. Only the author can change the first post’s AI disclosure. Omit the boolean aiGenerated to keep the disclosure. Only admins can pin or lock threads. The server computes aiDetected from attachments and ignores client overrides.' },
   { d: 'forum', m: 'DELETE', p: '/v1/forum/threads/:id', g: 'login', zh: '软删主题', en: 'Soft-delete thread' },
   { d: 'forum', m: 'POST', p: '/v1/forum/posts/:id/react', g: 'login', zh: '反应(再点取消,可换类型)', en: 'React (toggle / switch kind)' },
   { d: 'forum', m: 'POST', p: '/v1/forum/t/:id/view', g: 'public', zh: '浏览计数 +1', en: 'Bump view count' },
   { d: 'forum', m: 'POST', p: '/v1/forum/posts/:id/report', g: 'login', zh: '举报帖子(一人一帖一条)', en: 'Report a post (one per user per post)' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/reports', g: 'admin', zh: '举报列表(默认待处理,?all=1 全部)', en: 'List reports (open by default, ?all=1 for all)' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/reports', g: 'admin', zh: '举报列表默认仅含待处理项，?all=1 返回全部。reports[i].aiGenerated 取被举报帖的声明。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'List open reports or use ?all=1 for all reports. reports[i].aiGenerated reflects the reported post’s disclosure. The corresponding aiDetected flag indicates a detected attachment marker.' },
   { d: 'forum', m: 'POST', p: '/v1/forum/reports/:id/resolve', g: 'admin', zh: '标记举报已处理', en: 'Mark report resolved' },
-  { d: 'forum', m: 'GET', p: '/v1/forum/review', g: 'admin', zh: '待审核队列(新用户主题 + 回帖)', en: 'Review queue (new users’ threads + replies)' },
+  { d: 'forum', m: 'GET', p: '/v1/forum/review', g: 'admin', zh: '新用户主题和回复的待审队列。items[i].aiGenerated 取待审首帖或回复的声明。同层的 aiDetected 表示附件是否检出 AI 标识。', en: 'Review new users’ threads and replies. items[i].aiGenerated reflects the first post or reply under review. The corresponding aiDetected flag indicates a detected attachment marker.' },
 
   // ---- collaborative documents ----
-  { d: 'documents', m: 'GET', p: '/v1/documents', g: 'login', c: 'no-store', zh: '按 kind 查询我的协作文档或表格', en: 'List my collaborative docs or sheets by kind' },
-  { d: 'documents', m: 'POST', p: '/v1/documents', g: 'admin', c: 'no-store', zh: '新建协作文档或表格，可附初始表格数据', en: 'Create a collaborative document or spreadsheet, optionally with initial sheet data' },
-  { d: 'documents', m: 'POST', p: '/v1/documents/import', g: 'admin', c: 'no-store', zh: '把 DOCX 导入协作文档', en: 'Import a DOCX as a collaborative document' },
+  { d: 'documents', m: 'GET', p: '/v1/documents', g: 'login', c: 'no-store', zh: '按 kind 筛选可见文档，q 搜索标题、正文或单元格，并返回新建权限', en: 'List accessible files by kind, search titles, body and cells with q, and return creation permission' },
+  { d: 'documents', m: 'POST', p: '/v1/documents', g: 'login', c: 'no-store', zh: '在职员工或管理员新建自己的私有文档或表格', en: 'Active employees and administrators create their own private document or spreadsheet' },
+  { d: 'documents', m: 'POST', p: '/v1/documents/import', g: 'login', c: 'no-store', zh: '在职员工或管理员将 DOCX 导入自己的文档，支持原管理密钥流程', en: 'Active employees and administrators import a DOCX, with continued support for the admin key' },
   { d: 'documents', m: 'GET', p: '/v1/documents/people', g: 'login', c: 'no-store', zh: '搜索可邀请的站内用户', en: 'Search registered users to invite' },
   { d: 'documents', m: 'GET', p: '/v1/documents/:id', g: 'public', c: 'no-store', zh: '按共享范围验证后返回文档、权限与成员', en: 'Document metadata, my role, and members' },
   { d: 'documents', m: 'DELETE', p: '/v1/documents/:id', g: 'login', c: 'no-store', zh: '仅所有者永久删除文档或表格，并清理成员、订阅及在线连接', en: 'Owner-only permanent deletion of a document or spreadsheet, including members, subscriptions, and live connections' },
-  { d: 'documents', m: 'PATCH', p: '/v1/documents/:id', g: 'login', c: 'no-store', zh: '所有者或管理员修改文档标题', en: 'Owner or admin updates the document title' },
+  { d: 'documents', m: 'PATCH', p: '/v1/documents/:id', g: 'login', c: 'no-store', zh: '所有者修改文档标题', en: 'Owner updates the document title' },
   { d: 'documents', m: 'PUT', p: '/v1/documents/:id/subscription', g: 'login', c: 'no-store', zh: '订阅或取消订阅协作资源修改', en: 'Subscribe or unsubscribe from collaborative-resource changes' },
   { d: 'documents', m: 'POST', p: '/v1/documents/:id/seen', g: 'login', c: 'no-store', zh: '记录本人最后查看时间', en: 'Record the current user’s last-seen timestamp' },
   { d: 'documents', m: 'POST', p: '/v1/documents/:id/members', g: 'login', c: 'no-store', zh: '所有者或获授权编辑者添加成员', en: 'Owner or permitted editor adds a member' },
@@ -1155,10 +1178,10 @@ const ENDPOINTS: Ep[] = [
   { d: 'content', m: 'GET', p: '/v1/article', g: 'public', c: 'validate', zh: '文章列表', en: 'Article list' },
   { d: 'content', m: 'GET', p: '/v1/article/:slug', g: 'public', c: 'no-store', zh: '单篇文章', en: 'Single article' },
   { d: 'content', m: 'GET', p: '/v1/article/me', g: 'login', zh: '我的文章', en: 'My articles' },
-  { d: 'content', m: 'GET', p: '/v1/article/img/:id', g: 'public', zh: '文章配图；图库照片按可见性鉴权且不缓存', en: 'Article image; gallery photos require visibility access and are never cached' },
-  { d: 'content', m: 'GET', p: '/v1/article/img/:id/thumb/:width', g: 'public', zh: '缩略图（512/1024，v=1）；图库照片与原图权限一致', en: 'Thumbnail (512/1024, v=1); gallery access matches the original' },
-  { d: 'content', m: 'POST', p: '/v1/article/img', g: 'login', zh: '上传配图', en: 'Upload image' },
-  { d: 'content', m: 'POST', p: '/v1/article/img/gallery', g: 'login', c: 'no-store', zh: '上传默认私密的会员图库照片', en: 'Upload a private member gallery photo' },
+  { d: 'content', m: 'GET', p: '/v1/article/img/:id', g: 'public', zh: '文章配图，公开图片按源标识或经核实的 crPost 声明写入传播信息。图库照片按可见性鉴权且不缓存', en: 'Public images carry propagation metadata for source labels or verified crPost declarations. Gallery access is checked and never cached' },
+  { d: 'content', m: 'GET', p: '/v1/article/img/:id/thumb/:width', g: 'public', zh: '缩略图（512/1024，v=1），沿用原图权限、源标识与 crPost 声明核验', en: 'Thumbnail (512/1024, v=1) with original access checks, source labels and crPost verification' },
+  { d: 'content', m: 'POST', p: '/v1/article/img', g: 'login', zh: '上传配图。服务端检查原文件，aiCheck 返回 marked、none 或 unreadable。', en: 'Upload image. Server checks original bytes and returns aiCheck as marked, none or unreadable.' },
+  { d: 'content', m: 'POST', p: '/v1/article/img/gallery', g: 'login', c: 'no-store', zh: '上传默认私密的会员图库照片。服务端检查原文件，aiCheck 返回 marked、none 或 unreadable。', en: 'Upload a private member gallery photo. Server checks original bytes and returns aiCheck as marked, none or unreadable.' },
   { d: 'content', m: 'POST', p: '/v1/article', g: 'login', zh: '发表文章', en: 'Publish article' },
   { d: 'content', m: 'PATCH', p: '/v1/article/:slug', g: 'login', zh: '编辑文章', en: 'Edit article' },
   { d: 'content', m: 'DELETE', p: '/v1/article/:slug', g: 'login', zh: '删除文章', en: 'Delete article' },
@@ -1255,8 +1278,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'timer', m: 'GET', p: '/v1/timer/backup', g: 'login', zh: '取计时器云备份', en: 'Fetch timer backup' },
   { d: 'timer', m: 'POST', p: '/v1/timer/backup', g: 'login', zh: '上传计时器备份', en: 'Upload timer backup' },
   { d: 'timer', m: 'DELETE', p: '/v1/timer/backup', g: 'login', zh: '删除备份', en: 'Delete backup' },
-  { d: 'timer', m: 'POST', p: '/v1/timer/boot-events', g: 'public', c: 'no-store', zh: '匿名记录一次计时页启动尝试、成功或失败，只保存运行环境分桶', en: 'Record an anonymous timer startup attempt, success, or failure using runtime buckets only' },
-  { d: 'timer', m: 'GET', p: '/v1/timer/boot-stats', g: 'admin', c: 'no-store', zh: '管理员读取 7、30、90 天启动成功率及环境分组', en: 'Admin startup success rates for 7, 30, and 90 days with runtime breakdowns' },
+  { d: 'timer', m: 'POST', p: '/v1/timer/boot-events', g: 'public', c: 'no-store', zh: '匿名记录计时页启动结果、失败详情和抽样耗时', en: 'Record anonymous timer startup outcomes, failure details and sampled timings' },
+  { d: 'timer', m: 'GET', p: '/v1/timer/boot-stats', g: 'admin', c: 'no-store', zh: '管理员读取启动统计，view=trace 查看每日趋势、分位数与失败时间线', en: 'Admin startup statistics with daily trends, percentiles and failures via view=trace' },
   { d: 'timer', m: 'GET', p: '/v1/timer/presence', g: 'admin', c: 'no-store', zh: '管理员读取当前计时人数、账号、成绩、IP 城市与智能魔方设备', en: 'Admin live timer users, accounts, results, IP cities, and smart-cube devices' },
   { d: 'timer', m: 'POST', p: '/v1/timer/presence', g: 'public', c: 'no-store', zh: '计时页短期心跳（登录可选，最多 4 人）', en: 'Short-lived timer heartbeat (optional login, up to four people)' },
   { d: 'smart-cube', m: 'GET', p: '/v1/smart-cube/relay', g: 'public', c: 'no-store', zh: '蓝牙、对战、比赛和只读观赛的 WebSocket 中继', en: 'WebSocket relay for BLE, battles, competitions and read-only spectating' },
@@ -1376,8 +1399,8 @@ const TOPIC_SECTIONS = [
   { zh: '账号与服务', en: 'Accounts & services', categories: ['auth', 'account', 'membership', 'platform', 'teaching-saas', 'enterprise-verification', 'wechat'] },
   { zh: '系统与运维', en: 'System & operations', categories: ['system', 'content'] },
 ];
-const STARTER_ENDPOINTS = ['/v1/alg/sets', '/v1/wca/scrambles/random', '/v1/wca/persons-directory'].flatMap(path =>
-  ENTRIES.filter(entry => entry.p === path && entry.m === 'GET' && entry.g === 'public'));
+const STARTER_ENDPOINTS = ['/v1/alg/sets', '/v1/alg/photo', '/v1/wca/scrambles/random', '/v1/wca/persons-directory'].flatMap(path =>
+  ENTRIES.filter(entry => entry.p === path && entry.g === 'public'));
 const QUICK_START_COMMAND = `curl 'https://${BASE}/v1/alg/sets'`;
 
 function ApiQuickStart({ open }: { open: (entry: ApiEntry) => void }) {
@@ -1416,6 +1439,38 @@ function ApiQuickStart({ open }: { open: (entry: ApiEntry) => void }) {
   </>;
 }
 
+function PhotoLookupGuide() {
+  const t = useT();
+  return <>
+    <h3>{t('上传一张照片', 'Upload one photo')}</h3>
+    <p>{t('拍清顶面、正面和右面。将 JPEG、PNG 或 WebP 文件直接作为请求体发送，Content-Type 与文件格式一致。浏览器跨域请求请省略凭据。',
+      'Show the top, front and right faces. Send the JPEG, PNG or WebP file as the raw body with its matching Content-Type. Omit credentials for cross-origin requests.')}</p>
+    <pre><code>{`curl 'https://${BASE}/v1/alg/photo?sets=oll,pll' -H 'Content-Type: image/jpeg' --data-binary @cube.jpg`}</code></pre>
+    <p>{t('省略 sets 时自动选择适用的公式集。可用英文逗号分隔多个标识。二阶默认先按底面同色识别。底面恰有三格同色时请指定二阶扩展集，与普通二阶集混选会返回 400。',
+      'Omit sets to select applicable sets automatically, or pass comma-separated IDs. For 2×2, a solid bottom is tried first. Request extended sets for exactly three matching bottom stickers. Mixing both 2×2 groups returns 400.')}</p>
+    <ul>
+      <li>2×2 · <code>ortega-oll, cll, eg1, eg2, ortega-pbl</code></li>
+      <li>{t('二阶扩展', 'Extended 2×2')} · <code>tcll-plus, tcll-minus, teg2-plus, ls1–ls9</code></li>
+      <li>3×3 · <code>pll, oll, cmll, coll, ell, zbll, ollcp, 1lll</code></li>
+      <li>4×4 · <code>oll-parity, pll-parity</code></li>
+    </ul>
+    <p>{t('使用标准配色。三阶通常要求前两层已复原，CMLL 可保留未复原的中层。四阶仅支持底下三层已复原的 PLL 特殊情况。',
+      'Use a standard color scheme. On 3×3, solve the first two layers first. CMLL allows an unsolved M slice. On 4×4, only PLL parity positions with the lower three layers solved are supported.')}</p>
+    <h3>{t('读取结果', 'Read the response')}</h3>
+    <p>{t('HTTP 200 返回 JSON。先检查 status。ok 表示识别出唯一状态，partial 表示多个可能状态，corners-only 表示仅确定角块。其他状态请重新拍摄。assumptions 列出阶数、配色和复原前提。',
+      'HTTP 200 returns JSON. Check status first. ok means one state, partial means multiple possible states, and corners-only means only the corners are known. Retake the photo for other statuses. See assumptions for cube size, color scheme and solve prerequisites.')}</p>
+    <p>{t('遍历 results。每项的 set 是公式集，status 为 found 时，match.alg 是含顶层调整的完整公式，match.href 是站内相对路径。missing 表示未匹配，error 表示该组查询失败。没有适用的公式集时数组为空。',
+      'Each item in results identifies a set. For status found, match.alg includes AUF and match.href is a site-relative path. missing means no match and error means the lookup failed for that set. The array is empty when no sets apply.')}</p>
+    <p>{t('仅需调整顶层时的部分返回字段', 'Selected fields when only AUF is needed')}</p>
+    <pre><code>{JSON.stringify({ status: 'ok', results: [
+      { set: 'pll', status: 'found', match: { name: 'AUF', alg: 'U', href: '/alg/3x3/pll' } },
+    ] }, null, 2)}</code></pre>
+    <h3>{t('限制与错误', 'Limits and errors')}</h3>
+    <p>{t('每张最多 1 MiB、1600 万像素，单边最多 4096 像素。每个 IP 每分钟最多 10 次。400 表示图片或 sets 无效，413 文件过大，415 格式不支持。遇到 429 按 Retry-After 指定的秒数等待，503 服务繁忙或不可用，504 识别超时。',
+      'Maximum 1 MiB, 16 million pixels and 4096 pixels per side. Up to 10 requests per IP per minute. 400 indicates an invalid image or sets, 413 an oversized file and 415 an unsupported format. For 429, wait the number of seconds in Retry-After. 503 indicates a busy or unavailable service and 504 a timeout.')}</p>
+  </>;
+}
+
 export default function ApiCatalogPage() {
   const t = useT();
   return <main className="dev-reference-page api-reference">
@@ -1443,6 +1498,7 @@ export default function ApiCatalogPage() {
           {entry.c && <div><dt>{t('缓存', 'Cache')}</dt><dd>{tr(CACHE_LABEL[entry.c])}</dd></div>}
         </dl>
         <h3>{t('请求地址', 'Request URL')}</h3><pre><code>https://{BASE}{entry.p}</code></pre>
+        {entry.p === '/v1/alg/photo' && <PhotoLookupGuide />}
         {pathParams(entry.p).length > 0 && <>
           <h3>{t('路径参数', 'Path parameters')}</h3>
           <p className="api-reference-params">{pathParams(entry.p).map(param => <code key={param}>:{param}</code>)}</p>

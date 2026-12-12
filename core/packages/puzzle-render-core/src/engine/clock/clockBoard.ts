@@ -1,15 +1,9 @@
 /**
  * ClockBoard —— 魔表在 `/sim` 里的「引擎」。
  *
- * 与其它 /sim 引擎唯一的不同:**它不画 3D**。魔表没有立体形态(cubing.js 与 twizzle 都把它
- * 硬编码成 2D),所以这个 Group 里一个 mesh 都没有,画面由 DOM 层的 `SimClockBoard` →
- * `components/InteractiveClock` 那张 SVG 出。它仍是 THREE.Group、仍住在 world.scene 里,是
- * 为了原样满足引擎契约(world.cube / TweenCube / twister),让播放条那 ~13 处 `corner` 分支
- * 一处都不用改就能驱动它 —— 与「平面图」(_SimCubeNet)把 SVG 盖在画布上是同一套路子。
- *
- * 那 18 个空 Object3D 不是占位:它们是**指针的动画载体**。TweenTwister 按 PieceAnim 逐帧
- * 转它们,SVG 每帧读 `rotation.z` 当指针的额外偏转角 —— 于是魔表的指针真的会扫过去,而且
- * 走的是全站同一个 tweener(速度滑块、mp4 离线导出逐帧 tick 一并白拿)。
+ * 二维板与拟真模型共用这 18 个指针的动画、四个物理针脚和翻面状态。
+ * 正面是起手面。从背面操作时屏幕的左右、表针的顺逆都和正面相反。
+ * 针脚不属于求解器的 18 个离散读数，单独拨针不计入公式步数。
  *
  * ── 坐标帧(唯一容易搞错的地方) ────────────────────────────────────────────
  * `@cuberoot/puzzle-solvers/clock` 的约定:`posit[0..8]` 恒为**当前朝己**那一面,`y2` 把两个 9 元块对调。
@@ -35,6 +29,7 @@ import {
 import {
   clockStepToken,
   parseClockSteps,
+  splitClockSetup,
   type ClockStep,
 } from '../../support/clock-notation';
 
@@ -49,6 +44,7 @@ export type { ClockStep } from '../../support/clock-notation';
 
 const mod12 = (x: number) => ((x % 12) + 12) % 12;
 const DIALS = 18;
+const frontPins = (move: ClockMove) => move.side === 0 ? move.mask : 15 ^ move.mask;
 /** 一格 = 30°。 */
 const STEP_RAD = Math.PI / 6;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
@@ -97,6 +93,50 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
   /** 起手帧的 18 个盘位(见文件头「坐标帧」)。 */
   private raw: number[] = new Array<number>(DIALS).fill(0);
   private flipped = false;
+  private readonly flipPivot = new THREE.Object3D();
+  /** Bit order is UL, UR, DL, DR as seen from the initial face. */
+  pinMask = 15;
+
+  get flipAngle(): number {
+    const q = this.flipPivot.quaternion;
+    return 2 * Math.atan2(q.y, q.w);
+  }
+
+  /** Convert the current face's quadrants to physical corners. */
+  private physicalPin(i: number): number {
+    return this.flipped ? CLOCK_FRONT_CORNER_DIAL.indexOf(CLOCK_BACK_CORNER_DIAL[i] - 9) : i;
+  }
+
+  get displayPins(): boolean[] {
+    return CLOCK_FRONT_CORNER_DIAL.map((_, i) => !!(this.pinMask & (1 << this.physicalPin(i))) !== this.flipped);
+  }
+
+  setDisplayPins(pins: readonly boolean[]): void {
+    let mask = 0;
+    for (let i = 0; i < 4; i++) if (pins[i] !== this.flipped) mask |= 1 << this.physicalPin(i);
+    this.setPins(mask);
+  }
+
+  setPins(mask: number): void {
+    this.pinMask = mask & 15;
+    this.dirty = true;
+    this.fire();
+  }
+
+  /** Turning any corner drives all pins on the same side of the plate.
+   * Ticks are measured clockwise in the physical front frame. */
+  wheelMove(corner: number, ticks: number): ClockMove {
+    const front = !!(this.pinMask & (1 << corner));
+    return { side: front ? 0 : 1, mask: front ? this.pinMask : 15 ^ this.pinMask,
+      amount: mod12(Math.round(front ? ticks : -ticks)) };
+  }
+
+  previewWheel(corner: number, ticks: number): void {
+    const delta = clockSignedDelta(this.wheelMove(corner, 1));
+    for (let i = 0; i < DIALS; i++) this.pivots[i].rotation.z = delta[i] * ticks * STEP_RAD;
+    this.dirty = true;
+  }
+
   /** 每个盘一个 pivot;`rotation.z` = 该盘当前的**动画中额外偏转**(静止时恒 0)。 */
   readonly pivots: THREE.Object3D[] = [];
 
@@ -122,6 +162,7 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
   setState(next: ClockState): void {
     const p = next.posit.map(mod12);
     this.flipped = !next.rightSideUp;
+    this.restPivots();
     this.raw = this.flipped ? swapHalves(p) : p;
     this.history.clear();
     this.dirty = true;
@@ -151,7 +192,12 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
   }
 
   beginMove(step: ClockStep): PieceAnim[] {
-    if (step.kind === 'flip') return []; // 翻面没有指针扫动,瞬时生效
+    if (step.kind === 'flip') {
+      const axis = new THREE.Vector3(0, 1, 0);
+      const delta = new THREE.Quaternion().setFromAxisAngle(axis, Math.PI);
+      return [makeAnim(this.flipPivot, delta, axis, Math.PI)];
+    }
+    this.pinMask = frontPins(step.move);
     const d = clockSignedDelta(step.move);
     const anims: PieceAnim[] = [];
     for (let i = 0; i < DIALS; i++) {
@@ -179,12 +225,13 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
   reset(): void {
     this.raw = SOLVED_CLOCK().posit;
     this.flipped = false;
+    this.pinMask = 15;
     this.restPivots();
     this.dirty = true;
     this.fire();
   }
 
-  dispose(): void { /* 无 mesh / 无材质 —— 画面在 DOM 层 */ }
+  dispose(): void { /* Optional 3D geometry is owned by the renderer. */ }
 
   /** 落定一步并记进 history。token 要用**录制那一刻**的帧,所以先取再 commit。 */
   private record(step: ClockStep): void {
@@ -199,6 +246,7 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
     if (step.kind === 'flip') {
       this.flipped = !this.flipped;
     } else {
+      this.pinMask = frontPins(step.move);
       const d = clockSignedDelta(step.move);
       for (let i = 0; i < DIALS; i++) if (d[i] !== 0) this.raw[i] = mod12(this.raw[i] + d[i]);
     }
@@ -207,6 +255,7 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
   }
 
   private restPivots(): void {
+    this.flipPivot.quaternion.identity();
     for (const p of this.pivots) {
       p.quaternion.identity();
       p.rotation.set(0, 0, 0);
@@ -220,9 +269,47 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
 
 /** 魔表的动画编排:解析交给 `parseClockSteps`,每个 token 统一占一个 TPS 节拍。 */
 export class ClockTwister extends TweenTwister<ClockStep> {
-  constructor(board: ClockBoard) { super(board); }
+  private activeFlip = false;
+
+  constructor(private board: ClockBoard) { super(board); }
 
   protected parse(alg: string): ClockStep[] { return parseClockSteps(alg); }
+
+  protected override beginAnims(step: ClockStep) {
+    this.activeFlip = step.kind === 'flip';
+    return super.beginAnims(step);
+  }
+
+  override push(alg: string): void {
+    // Embedded players may push one token at a time, even during a flip.
+    let flipped = !this.board.state.rightSideUp;
+    if (this.activeTween && this.activeFlip) flipped = !flipped;
+    for (const queued of this.queue) if (queued.kind === 'flip') flipped = !flipped;
+    this.queue.push(...parseClockSteps(alg, flipped));
+    this._kick();
+  }
+
+  private restorePins(text: string): void {
+    const { pins } = splitClockSetup(text);
+    if (pins) this.board.setDisplayPins(pins);
+  }
+
+  override setup(scramble: string): void {
+    super.setup(scramble);
+    this.restorePins(scramble);
+  }
+
+  protected override _replaySilently(): void {
+    this.finish();
+    const { init, moves } = this.board.history;
+    this.board.reset();
+    for (const step of parseClockSteps(init)) this.board.applyMoveSilent(step);
+    this.restorePins(init);
+    // Do not concatenate turns after a legacy pin declaration.
+    for (const step of parseClockSteps(moves.join(' '), !this.board.state.rightSideUp)) {
+      this.board.applyMoveSilent(step);
+    }
+  }
 
   /** SVG 用:是否还有 tween 在跑(含排队中的)。 */
   get busy(): boolean {

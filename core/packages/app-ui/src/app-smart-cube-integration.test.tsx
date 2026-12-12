@@ -278,6 +278,15 @@ describe('installed App GAN lifecycle integration', () => {
     });
   });
 
+  it('defers the remote tools frame until opened on privacy-sensitive hosts', async () => {
+    const onlineHost = { ...host, getNetworkStatus: async () => true, deferToolsUntilOpened: true };
+    await act(async () => root.render(<App host={onlineHost} />));
+    await act(async () => { await new Promise(done => setTimeout(done, 300)); });
+    expect(container.querySelector('iframe')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Tools"]')!.click());
+    expect(container.querySelector<HTMLIFrameElement>('iframe')?.src).toBe('https://cuberoot.me/en');
+  });
+
   it('preloads tools behind the timer, reuses its frame, and rejects foreign or hidden navigation', async () => {
     expect(container.querySelector('iframe')).toBeNull();
     const onlineHost = { ...host, getNetworkStatus: async () => true };
@@ -473,16 +482,16 @@ describe('installed App GAN lifecycle integration', () => {
     expect(retriedFrame.closest('section')?.hidden).toBe(true);
   });
 
-  it('opens device competition announcements from the signed-out account home', async () => {
+  it('opens device competition notifications from the signed-out account home', async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
     const openAnnouncements = async () => {
       const entry = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-        .find(button => button.textContent?.trim() === 'Competition announcements')!;
+        .find(button => button.textContent?.trim() === 'Competition notifications')!;
       await act(async () => entry.click());
     };
     const notificationSwitch = () => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Receive system notifications"]')!;
     await openAnnouncements();
-    expect(container.querySelector('.installed-account h1')?.textContent).toBe('Competition announcements');
+    expect(container.querySelector('.installed-account h1')?.textContent).toBe('Competition notifications');
     expect(container.querySelector('.web-surface--account iframe')).toBeNull();
     expect(notificationSwitch().getAttribute('aria-checked')).toBe('true');
     await act(async () => notificationSwitch().click());
@@ -494,12 +503,12 @@ describe('installed App GAN lifecycle integration', () => {
   it.each([
     { label: 'Notifications', route: '/en/notifications' },
     { label: 'System notification', route: '/en/notifications' },
-    { label: 'Competition announcements', route: '/en/notifications?settings=competition' },
+    { label: 'Competition notifications', route: '/en/notifications?settings=competition' },
     { label: 'My space', route: '/en/account', preview: true },
     { label: 'Account & security', route: '/en/account?view=signin', preview: true },
     { label: 'Subscribe to Pro', route: '/en/membership', preview: true },
     { label: 'Notifications', route: '/en/notifications', preview: true },
-    { label: 'Competition announcements', route: '/en/notifications?settings=competition', preview: true },
+    { label: 'Competition notifications', route: '/en/notifications?settings=competition', preview: true },
   ])('opens $label with the native session ($route, preview: $preview)', async ({ label, route, preview }) => {
     const issueWebSessionTicket = vi.fn(async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }));
     let tap: Parameters<NonNullable<InstalledAppHost['addNotificationOpenListener']>>[0] | undefined;

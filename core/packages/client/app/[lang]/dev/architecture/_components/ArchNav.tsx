@@ -8,7 +8,6 @@ import { tr } from '@/i18n/tr';
 const TABS = [
   { path: '/dev/architecture',           zh: '概览',    en: 'Overview' },
   { path: '/dev/architecture/flow',      zh: '请求',    en: 'Requests' },
-  { path: '/dev/architecture/log',       zh: '日志',    en: 'Log' },
 ] as const;
 
 export default function ArchNav() {

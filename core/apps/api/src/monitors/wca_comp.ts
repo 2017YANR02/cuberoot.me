@@ -5,13 +5,13 @@
  */
 import { deliverBoth } from './parallel_notice.js';
 import { observeCompetitionAnnouncements } from '../utils/competition_notifications.js';
+import { wcaFetch } from '../utils/wca_source.js';
 import { countPushed, getPushedSet, markPushed, type MonitorId } from './state.js';
 import { POLL_INTERVAL_MS, siteCompUrl, isChineseRegion, formatDateRangeIso } from './config.js';
 import { startPoller } from './poll.js';
 
 const MONITOR: MonitorId = 'wca_comp';
 const WCA_API = 'https://www.worldcubeassociation.org/api/v0/competitions';
-const UA: Record<string, string> = { 'User-Agent': 'WCA-Monitor/1.0', Accept: 'application/json' };
 // per_page=50 在 WCA /competitions?sort=-announced_at 服务端很重(实测 ~20-26s,并发拥塞时 >45s 被 abort);
 // per_page=10 仅 ~2s。60s 轮询不可能漏(一轮内不会公示 10 个新赛)。
 const PER_PAGE = 10;
@@ -47,7 +47,8 @@ async function queryCompetitions(): Promise<WcaComp[]> {
     // per_page=10 后该查询 ~2s,15s 超时足够;失败靠 60s 轮询补(poll-guard 兜底不重叠)。
     const t = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const r = await fetch(url, { headers: UA, signal: ctrl.signal });
+      const r = await wcaFetch(url, { signal: ctrl.signal });
+      if (r.status === 429 || (r.status === 503 && r.headers.has('retry-after'))) return [];
       if (r.ok) {
         const text = await r.text();
         if (text.trim()) return JSON.parse(text) as WcaComp[];

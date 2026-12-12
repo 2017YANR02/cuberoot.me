@@ -42,7 +42,12 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 const nextConfig: NextConfig = {
-  ...(localAssistantOrigin && { env: { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin } }),
+  ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && { devIndicators: false as const }),
+  env: {
+    ...(localAssistantOrigin && { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin }),
+    NEXT_PUBLIC_BOOT_ROUTE: isVercel ? 'vercel' : 'origin',
+    NEXT_PUBLIC_BOOT_RELEASE: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12),
+  },
   outputFileTracingIncludes: { "/api/admin/team-activity": ["./.generated/team-activity.json"] },
   // Distinguish the self-hosted build before Vercel's reserved static 404 handler.
   // Relative URLs keep module workers and fonts on the page's own origin.
@@ -50,7 +55,8 @@ const nextConfig: NextConfig = {
   // The build command requires native tsgo AFTER Next generates .next/types.
   // Any type error fails the command before either deployment can publish.
   // Avoid repeating the same check in Next's slower JS TypeScript worker.
-  typescript: { ignoreBuildErrors: true },
+  typescript: { ignoreBuildErrors: true, ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1'
+    ? { tsconfigPath: 'tsconfig.workspace-local.json' } : {}) },
   ...(!isProd && process.env.NEXT_DEV_DIST_DIR && { distDir: process.env.NEXT_DEV_DIST_DIR }),
   // Self-contained server bundle for systemd `next start` on next.cuberoot.me
   // (prod only). In dev, `output: standalone` + `outputFileTracingRoot`
@@ -78,9 +84,12 @@ const nextConfig: NextConfig = {
     // entry-chunk restart on HMR subscription. Keep Fast Refresh in memory.
     ...(!isProd && { turbopackFileSystemCacheForDev: process.env.CUBEROOT_DEV_MEMORY_CACHE === "0" }),
     optimizePackageImports: ["three", "maplibre-gl", "katex"],
-    // Vercel's 8 GB builder shares memory between Turbopack and Next's workers.
-    // A one-shot build can discard the persistent dependency graph after compilation.
-    ...(isProd && isVercel && { turbopackFileSystemCacheForBuild: false, cpus: 2 }),
+    // On Vercel's 8 GB builder, two page workers exceed memory after compilation.
+    ...(isProd && isVercel && {
+      turbopackFileSystemCacheForBuild: false,
+      cpus: 1,
+      staticGenerationMaxConcurrency: 2,
+    }),
     // Cached trainer documents must hydrate without a live dev-server WebSocket.
     // Next's split React debug channel otherwise leaves offline Flight decoding pending.
     reactDebugChannel: false,

@@ -33,6 +33,17 @@ describe('native notification handoff', () => {
     expect(listener).toHaveBeenCalledTimes(2);
     await handle.remove(); expect(m.remove).toHaveBeenCalledTimes(1);
   });
+  it('accepts Huawei Android cold and warm notifications but rejects lookalike packages', async () => {
+    m.platform = 'android';
+    const listener = vi.fn();
+    const url = notificationOpenUrl('me.cuberoot.app.huawei', tap);
+    m.launch.mockResolvedValueOnce({ url });
+    const handle = await addNotificationOpenListener(listener);
+    m.app.mock.calls[0][1]({ url: url.replace('42', '43') });
+    m.app.mock.calls[0][1]({ url: url.replace('huawei:', 'huawei.other:') });
+    expect(listener.mock.calls).toEqual([[tap], [{ ...tap, notificationId: '43' }]]);
+    await handle.remove();
+  });
   it('cleans up a listener if cold-state reading fails', async () => {
     m.platform = 'ios'; m.pending.mockRejectedValueOnce(new Error('unavailable'));
     await expect(addNotificationOpenListener(vi.fn())).rejects.toThrow('unavailable');

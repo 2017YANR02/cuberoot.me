@@ -209,7 +209,7 @@ function LessonMedia({ lessonId, title, courseId, enrollmentMode, courseCover, a
     <button type="button" className="platform-action-link" onClick={() => { resume.current = null; setTransitionFrame(undefined); setError(null); setMedia(null); setReload(value => value + 1); }}>{t('重新加载播放器', 'Reload player')}</button>
   </div>;
   if (!media) return <p className="platform-domain-note">{t('正在取得课时媒体访问权限。', 'Requesting lesson media access.')}</p>;
-  if (media.mimeType.startsWith('video/')) return <LessonVideoPlayer src={platformMediaBrowserUrl(media.accessUrl)} poster={posterOverride ?? (media.posterUrl ? platformMediaBrowserUrl(media.posterUrl) : undefined)} onError={onError} onLoadedMetadata={onLoadedMetadata}
+  if (media.mimeType.startsWith('video/')) return <LessonVideoPlayer src={platformMediaBrowserUrl(media.accessUrl)} poster={posterOverride ?? (media.posterUrl ? platformMediaBrowserUrl(media.posterUrl) : courseCover)} onError={onError} onLoadedMetadata={onLoadedMetadata}
     lessonId={lessonId} lessonTitle={title} mediaId={media.mediaId} mimeType={media.mimeType} startTime={resume.current ? 0 : startTime}
     transitionFrame={transitionFrame} onFrameReady={() => setTransitionFrame(undefined)}
     autoContinue={autoContinue} onAutoContinueChange={onAutoContinueChange} onNext={onNext} onPrevious={onPrevious} autoPlay={autoPlay && !resume.current} onVideoElement={attachVideo} />;
@@ -407,7 +407,8 @@ export function PlatformDomainContent({ definition, entity, params, previewRedir
     if (!active) return <p className="platform-domain-note">{t('暂无课时。', 'No lessons yet.')}</p>;
     const chooseLesson = onSelectLesson ?? setLocalLessonId;
     const select = (id: string, play = false) => { setAutoPlayLessonId(play ? id : null); chooseLesson(id); };
-    const courseCover = courseCatalogDetails(entity).coverUrl;
+    const { coverUrl, fallbackCoverUrl } = courseCatalogDetails(entity);
+    const courseCover = coverUrl ?? fallbackCoverUrl;
     return <PlatformClassroom key={entity.id} courseId={entity.id} lessonId={active.id} title={active.title}
       courseCover={courseCover} lessons={directory} locked={active.locked} startTime={lessonStartTime} onSelectLesson={select}
       renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} courseId={entity.id}

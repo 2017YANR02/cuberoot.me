@@ -229,7 +229,7 @@ export const SITE_DIRECTORY_GROUPS = [
     sub: { en: '', zh: '' },
     entries: [
       { id: 'space', href: '/space', internal: true, tier: 'medium', nameKey: 'space' },
-      { id: 'paper-odyssey', href: '/dev/architecture/log?mode=play', internal: true, tier: 'medium', nameKey: 'paperOdyssey' },
+      { id: 'paper-odyssey', href: '/dev/changelog?mode=play', internal: true, tier: 'medium', nameKey: 'paperOdyssey' },
       { id: 'gallery', href: '/gallery', internal: true, tier: 'medium', nameKey: 'gallery' },
       { id: 'music', href: '/music', internal: true, tier: 'medium', nameKey: 'music' },
       { id: 'forum', href: '/forum/feed', internal: true, tier: 'medium', nameKey: 'forum' },

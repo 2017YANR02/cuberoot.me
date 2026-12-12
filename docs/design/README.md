@@ -19,6 +19,7 @@
 - [BP generated artwork](bp-generated-artwork.md)
 - [CubeRoot 连续圆角接入跟踪](continuous-corners.md)
 - [设备图片来源](equipment-images.md)
+- [模拟器拟真魔方的参考资料与资源来源](sim-realistic-puzzle-sources.md)
 - [StackMat 矢量图与虚拟感应区](stackmat-artwork.md)
 - [Web UI typography](ui-typography.md)
 
@@ -26,4 +27,5 @@
 
 按需追溯决策、失败及验收限制；旧待办、状态和授权只适用于记录时点。
 
+- [视频复盘、拍照查公式与魔方根模拟器宣传片制作记录（2026-12-12）](history/product-films-2026-12-12.md)
 - [Web 主要功能页移动端布局检查与接手清单（2026-11-09）](history/mobile-web-layout-audit-2026-11-09.md)

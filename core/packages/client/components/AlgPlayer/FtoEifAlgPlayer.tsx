@@ -1,20 +1,31 @@
 'use client';
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Mesh, MeshPhongMaterial, type Material } from 'three';
+import { ftoEifPieceMask, type FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
+import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
+import type FtoCube from '@cuberoot/puzzle-render-core/engine/fto/FtoCube';
 import type { SimMount } from '@/components/sim-embed/mountSimWorld';
 import SimStage from '@/components/sim-embed/SimStage';
 import { useT } from '@/hooks/useT';
 import { invertFtoEifAlgorithm } from '@/lib/fto-eif-image';
 import type FtoTwister from '@/app/[lang]/sim/engine/fto/FtoTwister';
 import { invertFtoAnimationMoves } from '@/app/[lang]/sim/engine/fto/ftoAnimation';
-import { parseFtoEifMoveGroups } from '@/app/[lang]/sim/engine/fto/ftoEifMoves';
+import { EIF_TO_ENGINE_FACE, parseFtoEifMoveGroups } from '@/app/[lang]/sim/engine/fto/ftoEifMoves';
 import type { AlgPlayerControlMode, AlgPlayerHandle, AlgPlayerInteractionMode } from './AlgPlayer';
 import AlgPlaybackControls from './AlgPlaybackControls';
-import { resolvePreviewStepTransition, resolvePreviewTiming } from './player-setup';
+import { insertPreviewSetupCuts, resolvePreviewStepTransition, resolvePreviewTiming, type FtoPieceFocus, type PreviewSetupCut } from './player-setup';
 import { createStepSeekPlayer } from './step-seek-player';
 import './alg-sim-player.css';
 
 const LOOP_PAUSE_MS = 900;
+const stickersByPieceType = { corners: 4, edges: 2, centers: 1 };
+const eifCapFaces = (['U', 'F', 'R', 'L', 'D', 'Bl', 'Br', 'B'] as const).map(face => EIF_TO_ENGINE_FACE[face]);
+
+function engineCapMask(sticker: FtoEifStickerKey) {
+  const eifMask = ftoEifPieceMask(sticker);
+  return eifCapFaces.reduce<number>((mask, face, index) => (eifMask & (1 << index)) ? mask | (1 << face) : mask, 0);
+}
 
 export const createFtoSeekPlayer = createStepSeekPlayer;
 
@@ -36,6 +47,7 @@ async function preloadFtoPlayerEngine() {
 const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   alg: string;
   setup?: string;
+  setupCuts?: readonly PreviewSetupCut[];
   startSolved?: boolean;
   autoPlay?: boolean;
   playRequest?: number;
@@ -54,9 +66,13 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   moveDurationMs?: number;
   size?: number;
   fillPane?: boolean;
+  stageOverlay?: ReactNode;
+  pieceFocus?: FtoPieceFocus;
+  focusStickers?: readonly FtoEifStickerKey[];
 }>(function FtoEifAlgPlayer({
   alg,
   setup,
+  setupCuts,
   startSolved = false,
   autoPlay = false,
   playRequest = 0,
@@ -75,6 +91,9 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   moveDurationMs = 320,
   size = 260,
   fillPane = false,
+  stageOverlay,
+  pieceFocus,
+  focusStickers,
 }, ref) {
   const t = useT();
   const setupAlg = useMemo(
@@ -82,35 +101,46 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
     [alg, setup, startSolved],
   );
   const parsedAlg = useMemo(() => parseFtoEifMoveGroups(alg), [alg]);
-  const parsedSetup = useMemo(() => parseFtoEifMoveGroups(setupAlg), [setupAlg]);
+  const { moves, scenes } = useMemo(() => {
+    const initial = { start: 0, setup: setupAlg };
+    const timeline = insertPreviewSetupCuts(parsedAlg.groups, setupCuts ?? [], []);
+    return {
+      moves: timeline.moves,
+      scenes: [initial, ...timeline.scenes].map(scene => ({
+        ...scene, parsed: parseFtoEifMoveGroups(scene.setup),
+      })),
+    };
+  }, [parsedAlg.groups, setupCuts, setupAlg]);
   const invalid = useMemo(
-    () => [...new Set([...parsedSetup.invalid, ...parsedAlg.invalid])],
-    [parsedAlg.invalid, parsedSetup.invalid],
+    () => [...new Set([...scenes.flatMap(scene => scene.parsed.invalid), ...parsedAlg.invalid])],
+    [parsedAlg.invalid, scenes],
   );
   const previewTiming = resolvePreviewTiming(moveDurationMs);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [replayRequest, setReplayRequest] = useState(0);
-  const [ready, setReady] = useState(false);
+  const [readyMount, setReadyMount] = useState<SimMount | null>(null);
+  const ready = readyMount !== null;
   const stepRef = useRef(step);
   stepRef.current = step;
   const onStepChangeRef = useRef(onStepChange);
   onStepChangeRef.current = onStepChange;
   useEffect(() => { onStepChangeRef.current?.(step); }, [step]);
+  const [moveRequest, setMoveRequest] = useState<{ index: number } | null>(null);
   const instantStepRef = useRef<number | null>(null);
   const mountRef = useRef<SimMount | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
   const onUserMoveRef = useRef(onUserMove);
   onUserMoveRef.current = onUserMove;
-  const lastRef = useRef<{ setupAlg: string; step: number } | null>(null);
+  const lastRef = useRef<{ setupAlg: string; step: number; sceneStart: number } | null>(null);
 
   const jumpToStep = useCallback((next: number) => {
-    const target = Math.max(0, Math.min(parsedAlg.groups.length, next));
+    const target = Math.max(0, Math.min(moves.length, next));
     if (target === stepRef.current) return;
     instantStepRef.current = target;
     stepRef.current = target;
     setStep(target);
-  }, [parsedAlg.groups.length]);
+  }, [moves.length]);
   const stepBack = useCallback(() => {
     instantStepRef.current = null;
     setStep(current => {
@@ -122,29 +152,47 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   const stepForward = useCallback(() => {
     instantStepRef.current = null;
     setStep(current => {
-      const next = Math.min(parsedAlg.groups.length, current + 1);
+      const next = Math.min(moves.length, current + 1);
       stepRef.current = next;
       return next;
     });
-  }, [parsedAlg.groups.length]);
+  }, [moves.length]);
   const seekPlayer = useMemo(
-    () => createFtoSeekPlayer(parsedAlg.groups.length, jumpToStep),
-    [parsedAlg.groups.length, jumpToStep],
+    () => createFtoSeekPlayer(moves.length, jumpToStep),
+    [moves.length, jumpToStep],
   );
-  useImperativeHandle(ref, () => ({ getPlayer: () => seekPlayer }), [seekPlayer]);
+  useImperativeHandle(ref, () => ({
+    getPlayer: () => seekPlayer,
+    seekStep: next => {
+      setPlaying(false);
+      jumpToStep(next);
+    },
+    playMove: index => {
+      if (!ready || !moves[index]?.length) return;
+      setPlaying(false);
+      instantStepRef.current = null;
+      stepRef.current = index + 1;
+      setStep(index + 1);
+      setMoveRequest({ index });
+    },
+    getSceneRotation: () => {
+      const rotation = mountRef.current?.world.scene.rotation;
+      return rotation && { x: rotation.x, y: rotation.y, z: rotation.z };
+    },
+  }), [seekPlayer, jumpToStep, ready, moves]);
 
   useEffect(() => {
     jumpToStep(0);
     setPlaying(false);
-  }, [setupAlg, alg, jumpToStep]);
+  }, [setupAlg, alg, setupCuts, jumpToStep]);
 
   useEffect(() => {
-    if (!ready || !autoPlay || parsedAlg.groups.length === 0) return;
+    if (!ready || !autoPlay || moves.length === 0) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     jumpToStep(0);
     setPlaying(true);
     setReplayRequest(request => request + 1);
-  }, [ready, alg, autoPlay, playRequest, setupAlg, parsedAlg.groups.length, jumpToStep]);
+  }, [ready, alg, autoPlay, playRequest, setupAlg, setupCuts, moves.length, jumpToStep]);
 
   const mount = useCallback(async (host: HTMLElement) => {
     const {
@@ -184,39 +232,68 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
     };
   }, [interactionMode, maxFramingEdge, previewTiming.frames, sceneRot, t]);
 
+  useEffect(() => {
+    const mounted = readyMount;
+    if (!mounted || (!pieceFocus && !focusStickers)) return;
+    const cube = mounted.world.cube as FtoCube;
+    const gray = new MeshPhongMaterial({ color: FM_FIXED_COLOR[FM_IGNORED] });
+    const originals = new Map<Mesh, Material[]>();
+    const visible = focusStickers && new Set(focusStickers.map(engineCapMask));
+    for (const piece of cube.pieces) {
+      if (pieceFocus ? piece.stickerFaces.length === stickersByPieceType[pieceFocus] : visible?.has(piece.homeCapMask)) continue;
+      piece.pivot.traverse(node => {
+        if (!(node instanceof Mesh) || node.userData.simRole !== 'sticker' || !Array.isArray(node.material)) return;
+        originals.set(node, node.material);
+        node.material = [gray, ...node.material.slice(1)];
+      });
+    }
+    mounted.invalidate();
+    return () => {
+      for (const [mesh, material] of originals) mesh.material = material;
+      gray.dispose();
+      if (mountRef.current === mounted) mounted.invalidate();
+    };
+  }, [focusStickers, pieceFocus, readyMount]);
+
   const resetView = useCallback(() => resetViewRef.current?.(), []);
 
+  const handledMove = useRef<typeof moveRequest>(null);
   useEffect(() => {
     const mounted = mountRef.current;
     if (!mounted || !ready) return;
     const twister = mounted.world.cube.twister as FtoTwister;
+    const scene = scenes.findLast(scene => scene.start <= step) ?? scenes[0];
     const last = lastRef.current;
-    const instantSeek = instantStepRef.current === step;
+    const instantSeek = instantStepRef.current === step || last?.sceneStart !== scene.start;
     instantStepRef.current = null;
-    lastRef.current = { setupAlg, step };
+    lastRef.current = { setupAlg: scene.setup, step, sceneStart: scene.start };
 
-    const transition = resolvePreviewStepTransition(last, setupAlg, step, instantSeek, true);
-    if (transition === 'forward') {
-      twister.pushMoves(parsedAlg.groups[step - 1]);
+    const transition = resolvePreviewStepTransition(last, scene.setup, step, instantSeek, true);
+    if (moveRequest && moveRequest !== handledMove.current && step === moveRequest.index + 1) {
+      handledMove.current = moveRequest;
+      twister.setupMoves([...scene.parsed.groups.flat(), ...moves.slice(scene.start, moveRequest.index).flat()], scene.setup);
+      twister.pushMoves(moves[moveRequest.index]);
+    } else if (transition === 'forward') {
+      twister.pushMoves(moves[step - 1]);
     } else if (transition === 'backward') {
-      twister.pushMoves(invertFtoAnimationMoves(parsedAlg.groups[step]));
+      twister.pushMoves(invertFtoAnimationMoves(moves[step]));
     } else {
       twister.setupMoves([
-        ...parsedSetup.groups.flat(),
-        ...parsedAlg.groups.slice(0, step).flat(),
-      ], setupAlg);
+        ...scene.parsed.groups.flat(),
+        ...moves.slice(scene.start, step).flat(),
+      ], scene.setup);
     }
     mounted.invalidate();
-  }, [parsedAlg.groups, parsedSetup.groups, ready, setupAlg, step]);
+  }, [moves, ready, scenes, step, moveRequest]);
 
   const togglePlayback = useCallback(() => {
     if (playing) {
       setPlaying(false);
       return;
     }
-    if (stepRef.current >= parsedAlg.groups.length) jumpToStep(0);
+    if (stepRef.current >= moves.length) jumpToStep(0);
     setPlaying(true);
-  }, [jumpToStep, parsedAlg.groups.length, playing]);
+  }, [jumpToStep, moves.length, playing]);
   const replay = useCallback(() => {
     jumpToStep(0);
     setPlaying(true);
@@ -225,12 +302,12 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
 
   useEffect(() => {
     if (!playing) return;
-    const atEnd = step >= parsedAlg.groups.length;
+    const atEnd = step >= moves.length;
     if (atEnd && !loop) {
       setPlaying(false);
       return;
     }
-    const physicalTurnCount = step === 0 ? 0 : parsedAlg.groups[step - 1]?.length ?? 1;
+    const physicalTurnCount = moves[step - 1]?.length ?? 0;
     const delay = atEnd
       ? physicalTurnCount * previewTiming.stepMs + LOOP_PAUSE_MS
       : step === 0
@@ -244,17 +321,18 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
       delay + readingPause,
     );
     return () => clearTimeout(timer);
-  }, [jumpToStep, loop, parsedAlg.groups, pauseAfterSteps, pauseAtStart, playing, previewTiming.stepMs, replayRequest, sectionPauseMs, step, stepForward]);
+  }, [jumpToStep, loop, moves, pauseAfterSteps, pauseAtStart, playing, previewTiming.stepMs, replayRequest, sectionPauseMs, step, stepForward]);
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`} style={{ '--alg-player-size': `${size}px` } as CSSProperties}>
       <SimStage
         size={size}
         mount={mount}
-        onReady={() => { setReady(true); onReady?.(); }}
+        onReady={() => { setReadyMount(mountRef.current); onReady?.(); }}
         onResetView={controlMode === 'none' ? resetView : undefined}
         busyLabel={t('正在加载 FTO', 'Loading the FTO')}
       />
+      {stageOverlay}
       {invalid.length > 0 && (
         <p className="fto-eif-player-error" role="alert">
           {t('不支持的 EIF 记号', 'Unsupported EIF notation')}: {invalid.join(' ')}
@@ -263,14 +341,14 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
       {controlMode === 'replay' ? (
         <AlgPlaybackControls
           mode="replay"
-          count={parsedAlg.groups.length}
+          count={moves.length}
           onReplay={replay}
           onResetView={resetView}
         />
       ) : controlMode === 'full' ? (
         <AlgPlaybackControls
           step={step}
-          count={parsedAlg.groups.length}
+          count={moves.length}
           playing={playing}
           stepMarkers={stepMarkers}
           onScrub={jumpToStep}

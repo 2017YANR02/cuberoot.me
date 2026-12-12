@@ -1,5 +1,6 @@
 import { StageSolverNativeMenuContext } from '@cuberoot/timer-ui/puzzle-picker';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
+import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
 import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
@@ -371,6 +372,7 @@ import {
   visibleViewportHeight,
 } from './mobile-viewport';
 import type { InstalledAppHost } from './platform';
+import { receivePdfExport } from './file-export';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
 import { installedWebEntryUrl } from './web-surface-url';
@@ -2233,7 +2235,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [retryWebSurface]);
 
   useEffect(() => {
-    if (!storeLoaded || connection !== 'online' || openedWebViews.tools) return;
+    if (host.deferToolsUntilOpened || !storeLoaded || connection !== 'online' || openedWebViews.tools) return;
     // Give the local timer its first paint before starting the online homepage.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
@@ -2241,7 +2243,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [storeLoaded, connection, openedWebViews.tools]);
+  }, [host.deferToolsUntilOpened, storeLoaded, connection, openedWebViews.tools]);
 
   useEffect(() => {
     for (const surface of MOBILE_EMBED_SURFACES) {
@@ -2556,6 +2558,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const parkedAccountSource = event.origin === accountWebOrigin && parkedAccountSessionRef.current?.document.frame === event.source;
       const toolsSource = event.origin === SITE_ORIGIN && Boolean(toolsFrame && event.source === toolsFrame);
       if (!accountSource && !parkedAccountSource && !toolsSource) return;
+      if ((toolsSource && viewRef.current === 'tools') || (accountSource && viewRef.current === 'account')) {
+        if (receivePdfExport(event, host.exportPdf)) return;
+      }
       if (event.data?.type === 'cuberoot:mobile:request-init') {
         if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit('tools');
         else if (accountSource && event.data.surface === 'account') postWebSurfaceInit('account');
@@ -5983,6 +5988,8 @@ children: <>
           const title = surface === 'tools' ? copy.tools : copy.my;
           const canonicalUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
+          // The website handles floating pet taps. Native navigation keeps its own search.
+          const restrictAssistant = host.generativeAiDisabled && !(surface === 'tools' && host.toolsPetChat);
           const showState = connection !== 'online' || status !== 'ready' || (surface === 'account' && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token));
           const loading = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
@@ -6049,7 +6056,7 @@ children: <>
                 hidden={parked}
                 inert={parked || (showState && (surface === 'account' || !!toolsAuthStatus || host.generativeAiDisabled))}
                 key={key}
-                name={(host.generativeAiDisabled ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[surface]}
+                name={(restrictAssistant ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[surface]}
                 onLoad={() => {
                   if (parked) {
                     parkedAccountSessionRef.current = null;
@@ -6277,7 +6284,9 @@ children: <>
                 )}
                 value={store!.settings}
               />
-
+              {host.browserBleBridge && (
+                <BrowserBleBridgeSettings bridge={host.browserBleBridge} language={language} />
+              )}
             </>}
             {settingsCategory === 'scramble' && (
               <section className="settings-section">
@@ -6592,7 +6601,7 @@ children: <>
       </nav>
 
       {floatingNavigation && searchButton}
-      {searchOverlayOpen && canShowNavigation && <NavigationSearchOverlay
+      {searchOverlayOpen && canShowNavigation && <NavigationSearchOverlay exportPdf={host.exportPdf}
         url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)}
         appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
         error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}

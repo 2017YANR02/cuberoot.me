@@ -1,0 +1,46 @@
+<view class="players">
+  <view class="search">
+    <view class="field">
+      <input value="{{query}}" maxlength="80" placeholder="{{copy.placeholder}}" confirm-type="search" bindinput="input" bindconfirm="search"/>
+      <button hover-class="press-feedback" wx:if="{{query}}" class="clear" aria-label="{{copy.clear}}" bindtap="clear">×</button>
+    </view>
+    <button hover-class="press-feedback" class="submit" bindtap="search" disabled="{{loading}}">{{copy.search}}</button>
+  </view>
+  <button hover-class="press-feedback" wx:if="{{matches.length && selected}}" class="action" bindtap="back">{{copy.back}}</button>
+  <view class="state" wx:if="{{loading || notice}}">
+    <text>{{loading ? copy.loading : notice}}</text>
+    <button hover-class="press-feedback" wx:if="{{retry}}" class="action" bindtap="retry">{{copy.retry}}</button>
+  </view>
+  <block wx:elif="{{detail}}">
+    <view class="profile">
+      <view class="name">{{detail.name}}</view>
+      <text class="muted" selectable="true">{{detail.wcaId}} · {{detail.region}}</text>
+    </view>
+    <view class="heading">{{copy.best}}</view>
+    <view class="scores captions">
+      <text>{{copy.event}}</text><text>{{copy.single}}</text><text>{{copy.world}}</text><text>{{copy.average}}</text><text>{{copy.world}}</text>
+    </view>
+    <view class="scores" wx:for="{{detail.bests}}" wx:key="event">
+      <text>{{item.label}}</text><text class="value">{{item.single}}</text><text class="rank">{{item.singleRank}}</text><text class="value">{{item.average}}</text><text class="rank">{{item.averageRank}}</text>
+    </view>
+    <view class="heading">{{copy.competitions}} · {{detail.history.length}}</view>
+    <block wx:for="{{detail.history}}" wx:key="id">
+      <view wx:if="{{index < limit}}" class="competition">
+        <view>{{item.name}}</view>
+        <text class="muted">{{item.detail}}</text>
+      </view>
+    </block>
+    <button hover-class="press-feedback" wx:if="{{limit < detail.history.length}}" class="action" bindtap="showMore">{{copy.more}}</button>
+  </block>
+  <block wx:else>
+    <view class="heading" wx:if="{{!matches.length}}">{{copy.examples}}</view>
+    <button hover-class="press-feedback" class="candidate" wx:for="{{matches.length ? matches : examples}}" wx:key="wcaId" data-id="{{item.wcaId}}" bindtap="select">
+      <view class="identity">
+        <view>{{item.name}}</view>
+        <text class="muted">{{item.wcaId}}</text>
+      </view>
+      <text class="region">{{item.region}}</text>
+    </button>
+  </block>
+  <view class="source">{{copy.source}}</view>
+</view>

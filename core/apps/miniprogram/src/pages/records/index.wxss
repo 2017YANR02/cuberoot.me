@@ -1,0 +1,20 @@
+.records { padding: 24rpx 32rpx 64rpx; font-size: 28rpx; color: var(--foreground); }
+.scopes, .filters, .line, .picker { display: flex; align-items: center; justify-content: space-between; }
+.records button { padding: 0; margin: 0; font-size: 28rpx; border-radius: 0; background: transparent; }
+.scopes { border-bottom: 1rpx solid var(--border); }
+.records .scope { color: var(--muted-foreground); flex: 1; line-height: 84rpx; border-bottom: 4rpx solid transparent; }
+.records .active { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+.filters { margin: 22rpx 0 14rpx; }
+.picker { min-width: 246rpx; padding: 0 28rpx 0 24rpx; line-height: 80rpx; border-radius: 20rpx; background: var(--muted); }
+.chevron { margin-left: 22rpx; width: 14rpx; height: 14rpx; border-right: 3rpx solid var(--muted-foreground); border-bottom: 3rpx solid var(--muted-foreground); transform: translateY(-4rpx) rotate(45deg); }
+.records .refresh { color: var(--primary); line-height: 88rpx; min-width: 96rpx; }
+.note, .competition, .region, .state { color: var(--muted-foreground); font-size: 25rpx; }
+.state { padding: 54rpx 0; font-size: 28rpx; }
+.record { padding: 24rpx 0; border-bottom: 1rpx solid var(--border); }
+.event { font-weight: 600; }
+.result { text-align: right; color: var(--primary); font-size: 37rpx; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tag { color: var(--primary); font-size: 24rpx; }
+.holder, .competition { word-break: break-word; overflow-wrap: anywhere; }
+.region { text-align: right; margin-left: 18rpx; max-width: 35%; }
+.competition { margin-top: 4rpx; }
+.records button.holder { min-height: 72rpx; line-height: 1.5; text-align: left; color: var(--primary); min-width: 0; }

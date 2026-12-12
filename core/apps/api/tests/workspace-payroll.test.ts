@@ -28,7 +28,7 @@ suite('workspace monthly payroll (PostgreSQL)', () => {
     await q('CREATE TABLE app_users(id BIGINT PRIMARY KEY,display_name TEXT,is_admin BOOLEAN,forum_banned BOOLEAN DEFAULT FALSE,merged_into_user_id BIGINT,wca_id TEXT)');
     await q("INSERT INTO app_users(id,display_name,is_admin,wca_id) VALUES (1,'Owner',TRUE,?),(2,'Alice',FALSE,NULL),(3,'Bob',FALSE,NULL),(4,'Admin',TRUE,NULL)", [ADMIN_WCA_IDS[0]]);
     for (const file of ['0217_role_preview', '0281_workspace', '0282_workspace_account_deletion', '0284_workspace_admin_access',
-      '0340_workspace_member_requests', '0344_workspace_project_tasks', '0345_workspace_payroll', '0396_workspace_git_activity']) {
+      '0340_workspace_member_requests', '0344_workspace_project_tasks', '0345_workspace_payroll', '0396_workspace_git_activity','0407_workspace_admin_grants']) {
       await sql.unsafe(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url),'utf8'));
     }
     for (const user of [alice, bob]) {

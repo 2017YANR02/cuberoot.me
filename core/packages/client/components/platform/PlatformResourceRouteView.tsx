@@ -20,7 +20,7 @@ import { useT } from '@/hooks/useT';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser, useIsAdmin } from '@/lib/auth-store';
-import { executePlatformAction, loadPlatformResource, localizePlatformEntity, PlatformPermissionError } from '@/lib/platform-gateway';
+import { executePlatformAction, loadPlatformResource, localizePlatformEntity, PlatformCourseEditConflict, PlatformPermissionError } from '@/lib/platform-gateway';
 import { WebSessionRestoreError } from '@/lib/session-fetch';
 import { fillPlatformParams, isPlatformCourseClassroom, isPlatformInstructorApplication, isPlatformInstructorCourseEditor, isPlatformLearningWorkspace, PLATFORM_INSTRUCTOR_PAGE_SIZES, PLATFORM_ROUTES } from '@/lib/platform-routes';
 import { isInstructorCourseListEntry, platformNavigationState, platformPathname, platformWorkspaceRoutes } from '@/lib/platform-navigation';
@@ -30,7 +30,7 @@ import { PlatformState } from './PlatformState';
 import dynamic from 'next/dynamic';
 import { instructorApplicationStatus, titleFor } from './PlatformRouteHelpers';
 import { PlatformAboutView, PlatformOrganizationAdmission, PlatformOfflineView, PlatformAccountView, PlatformCanonicalView } from './PlatformInfoViews';
-import { COURSE_TOPIC_IDS, courseCatalogDetails, isCourseCatalogTag, loadLegacyCourseLessonAccess } from '@/lib/platform-course-catalog';
+import { COURSE_TOPIC_IDS, courseCatalogDetails, courseSummary, isCourseCatalogTag, loadLegacyCourseLessonAccess } from '@/lib/platform-course-catalog';
 import { PlatformCourseCards, PlatformCourseToolbar } from './PlatformCourseCatalog';
 import { EventCards, PlatformEntityList, useEventCatalog } from './PlatformEntityList';
 import { PlatformScopedSearch } from './PlatformScopedSearch';
@@ -38,6 +38,8 @@ import { InstructorAdmissionIntro, INSTRUCTOR_APPLICATION_START } from './Platfo
 
 const PlatformDomainActions = dynamic(() => import('./PlatformDomainActions').then(module => module.PlatformDomainActions),
   { ssr: false, loading: () => <PlatformState kind="loading" /> });
+const InstructorCourseCreateDialog = dynamic(() => import('./PlatformInstructorCourseCreate').then(module => module.InstructorCourseCreateDialog),
+  { ssr: false });
 const PlatformCourseReviewButton = dynamic(() => import('./PlatformLearningActions').then(module => module.PlatformCourseReviewButton),
   { ssr: false });
 const PlatformDomainContent = dynamic(() => import('./PlatformDomainContent').then(module => module.PlatformDomainContent),
@@ -80,6 +82,7 @@ export function PlatformResourceRouteView({
   const refreshInstructorAccess = useContext(PlatformInstructorAccessRefreshContext);
   const eventCatalog = definition.id === 'events';
   const instructorCourseList = definition.id === 'instructor-courses';
+  const [showCourseCreate, setShowCourseCreate] = useState(false);
   const activityDetail = Boolean(activityManagementHref) && definition.id === 'admin-event';
   const instructorApplication = isPlatformInstructorApplication(definition.id);
   const applicationStart = definition.id === 'teacher-apply-start';
@@ -90,11 +93,10 @@ export function PlatformResourceRouteView({
   const [query, setQuery] = useQueryState('q', parseAsString.withDefault(''));
   const [rawPage, setPage] = useQueryState('page', parseAsInteger.withDefault(1));
   const updateQuery = (value: string) => { void setPage(null); void setQuery(value || null); };
-  const [moderationPage, setModerationPage] = useQueryState('moderationPage', parseAsInteger.withDefault(1));
   const [rawPageSize, setPageSize] = useQueryState('pageSize', parseAsInteger.withDefault(defaultPageSize));
   const [category, setCategory] = useQueryState('category', parseAsString.withDefault(definition.id === 'admin-applications' ? 'pending' : ''));
   const [puzzle, setPuzzle] = useQueryState('puzzle', parseAsString.withDefault(''));
-  const [pendingOnly, setPendingOnly] = useQueryState('pending', parseAsStringEnum(['0', '1'] as const).withDefault('0'));
+  const [pendingOnly, setPendingOnly] = useQueryState('pending', parseAsStringEnum(['0', '1'] as const).withDefault(definition.id === 'admin-courses' ? '1' : '0'));
   const page = Math.max(1, rawPage);
   const pageSize = pageSizeOptions.includes(rawPageSize) ? rawPageSize : defaultPageSize;
   const [{ lesson: selectedLessonId, t: lessonStartTime }, setClassroomQuery] = useQueryStates(
@@ -152,15 +154,19 @@ export function PlatformResourceRouteView({
   const newRoute = PLATFORM_ROUTES.find(route => route.pattern === `${definition.pattern}/new`);
   const learningWorkspace = isPlatformLearningWorkspace(definition.id);
   const instructorProfile = definition.id === 'instructor-profile';
-  const instructorCourseNew = definition.id === 'instructor-course-new';
+  const instructorLessonEdit = definition.id === 'instructor-lesson-edit';
   const instructorLessonNew = definition.id === 'instructor-lesson-new';
+  const instructorVideoNew = definition.id === 'instructor-video-new';
+  const instructorAuthoring = instructorVideoNew || instructorLessonNew;
   const instructorCourseEditor = isPlatformInstructorCourseEditor(definition.id);
-  const canCreateInstructorCourse = instructorCourseNew && result?.items[0]?.data?.instructorStatus === 'active';
+  const adminCourseReview = definition.id === 'admin-course';
+  const reviewOnly = adminCourseReview || definition.id === 'admin-courses';
+  const canCreateInstructorContent = instructorVideoNew && result?.items[0]?.data?.instructorStatus === 'active';
   const isQrCardStudio = definition.id === 'admin-qr-cards';
   const loadsResource = !isQrCardStudio && !learningWorkspace && !qrAdminMode && definition.kind !== 'canonical' && Boolean(definition.resource)
     && definition.id !== 'account-invites'
     && definition.id !== 'account-privacy'
-    && (definition.kind !== 'form' || instructorApplication || instructorCourseNew || instructorLessonNew);
+    && (definition.kind !== 'form' || instructorApplication || instructorAuthoring);
   const permissionDenied = error instanceof PlatformPermissionError;
   const courseCatalog = definition.id === 'courses';
   const courseClassroom = isPlatformCourseClassroom(definition.id);
@@ -173,7 +179,6 @@ export function PlatformResourceRouteView({
   const resourceSort = eventCatalog ? 'updated' : sort;
   const resourcePage = eventCatalog ? 1 : page;
   const resourcePageSize = eventCatalog ? 60 : pageSize;
-  const reviewPage = definition.id === 'admin-course' ? Math.max(1, moderationPage) : undefined;
 
   const actionScope = useRef({ active: false, epoch: 0 });
   useEffect(() => {
@@ -191,7 +196,7 @@ export function PlatformResourceRouteView({
     const includeCourseAccess = Boolean(courseAccessOwner);
     const controller = new AbortController();
     if (courseCatalog) setCourseCatalogLoading(true);
-    else if (definition.id !== 'course-detail' && definition.id !== 'teacher-apply') setResult(null);
+    else if (!['course-detail', 'teacher-apply', 'instructor-course', 'instructor-lesson-edit', 'admin-course'].includes(definition.id)) setResult(null);
     if (definition.id !== 'teacher-apply') setError(null);
     const resource = courseClassroom ? 'courses' : definition.resource;
     const load = (withAccess: boolean, nextPage = resourcePage) => loadPlatformResource(resource, {
@@ -200,8 +205,7 @@ export function PlatformResourceRouteView({
       query: resourceQuery,
       sort: resourceSort,
       owned: owned === '1',
-      page: nextPage, pageSize: resourcePageSize, category: courseCatalog ? category || '' : category, puzzle: requestPuzzle, facets: courseCatalog, pendingOnly: requestPending,
-      moderationPage: reviewPage,
+      page: nextPage, pageSize: resourcePageSize, category: courseCatalog ? category || '' : category, puzzle: requestPuzzle, facets: courseCatalog, pendingOnly: requestPending, reviewOnly,
       days: resource === 'admin-analytics' ? days : undefined,
       activitiesOnly: Boolean(activityManagementHref),
       includeCourseAccess: withAccess,
@@ -239,7 +243,7 @@ export function PlatformResourceRouteView({
       if (!controller.signal.aborted && definition.id === 'teacher-apply') setApplicationRefreshing(false);
     });
     return () => controller.abort();
-  }, [allowed, definition.id, definition.resource, loadsResource, mounted, owned, params, retry, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPending, reviewPage, days, courseAccessOwner, activityManagementHref, courseClassroom]);
+  }, [allowed, definition.id, definition.resource, loadsResource, mounted, owned, params, retry, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPending, reviewOnly, days, courseAccessOwner, activityManagementHref, courseClassroom]);
 
   const catalogCourseIds = courseCatalog ? result?.items.map(item => item.id).join(',') : undefined;
   useEffect(() => {
@@ -259,6 +263,9 @@ export function PlatformResourceRouteView({
     if (!result) return [];
     return result.items.map(item => {
       const localized = localizePlatformEntity(item, lang);
+      if (definition.resource && ['courses', 'instructor-courses', 'admin-courses'].includes(definition.resource)) {
+        return { ...localized, summary: courseSummary(item.data ?? {}, lang) || localized.summary };
+      }
       if (instructorApplication) return { ...localized, title: t('讲师申请', 'Instructor application') };
       if (definition.resource === 'admin-applications') {
         const name = item.data?.applicantDisplayName;
@@ -364,6 +371,12 @@ export function PlatformResourceRouteView({
         } : item) } : previous);
         return response;
       }
+      if (action === 'set-course-visibility' && typeof response.course?.isPublic === 'boolean') {
+        const isPublic = response.course.isPublic;
+        setResult(current => current && { ...current, items: current.items.map(item => item.id === id
+          ? { ...item, data: { ...item.data, isPublic } } : item) });
+        return response;
+      }
       if (action === 'redeem-invite') {
         let courseId = response.courseId;
         if (!courseId && response.entitlementId) {
@@ -377,8 +390,10 @@ export function PlatformResourceRouteView({
         return response;
       }
       if (action === 'submit-review') setReviewMessage({ text: t('评价已保存。', 'Review saved.') });
-      else setActionMessage(['start-payment', 'enroll'].includes(action) || instructorApplicationFlow ? null
-        : response.course?.reviewStatus === 'pending' || response.lesson?.reviewStatus === 'pending' ? t('已提交发布审核。', 'Submitted for publication review.')
+      else setActionMessage(['start-payment', 'enroll'].includes(action) || instructorApplicationFlow || (instructorAuthoring && action === 'save-course-lesson') ? null
+        : response.course?.unchanged || response.lesson?.unchanged || response.quiz?.unchanged ? t('与已发布版本一致，无需审核。', 'Matches the published version. No review needed.')
+        : [response.course, response.lesson, response.quiz].some(item => item?.reviewStatus === 'pending') ? t('已提交发布审核。', 'Submitted for publication review.')
+        : response.course?.reviewStatus === 'draft' || response.lesson?.reviewStatus === 'draft' ? t('修改已保存为草稿，学员仍可查看当前发布版本。', 'Changes saved as a draft. Learners can still view the published version.')
         : response.message ?? t('操作已完成。', 'Action completed.'));
       if (definition.id === 'admin-qr-detail' && action === 'admin-save' && params.code
         && response.code && response.code !== params.code) {
@@ -389,7 +404,8 @@ export function PlatformResourceRouteView({
         return response;
       }
       if (definition.id === 'teacher-apply') setApplicationRefreshing(true);
-      if (!(applicationStart && action === 'apply-instructor') && !(instructorCourseNew && action === 'save-instructor-course') && !(instructorLessonNew && action === 'save-course-lesson')) setRetry((value) => value + 1);
+      if (!(applicationStart && action === 'apply-instructor') && !(instructorLessonNew && action === 'save-course-lesson')
+        && !(instructorVideoNew && (action === 'save-instructor-course' || action === 'save-course-lesson'))) setRetry((value) => value + 1);
       return response;
     } catch (reason) {
       if (isCurrent()) {
@@ -417,8 +433,26 @@ export function PlatformResourceRouteView({
               : t('操作未完成，已保留输入内容，请稍后重试。', 'The action did not complete. Your input is preserved; try again shortly.'));
         } else if (action === 'enroll') {
           setActionMessage(t('报名未完成，请重试。', 'Enrollment could not be completed. Try again.'));
-        } else if (reason instanceof Error && reason.message === 'Public instructor profile required for course publication') {
-          setActionMessage(t('发布课程前，请在讲师工作台的「个人主页」公开相关讲师资料。', 'Publish the instructors’ profiles in Instructor Studio before publishing this course.'));
+        } else if (reason instanceof PlatformCourseEditConflict) {
+          setActionMessage(t('课程已有更新。请保留本页输入，在新标签页重新打开课程，核对最新内容后再保存。',
+            'This course has changed. Keep this tab open, reopen the course in a new tab, and review the latest version before saving.'));
+        } else if (reason instanceof Error && reason.message === 'Course URL identifier is already in use') {
+          setActionMessage(t('课程链接标识已被占用，请修改后重试。', 'This course URL identifier is already in use. Choose another and try again.'));
+        } else if (reason instanceof Error && reason.message === 'Publish at least one lesson before publishing a paid course') {
+          setActionMessage(t('请先通过一节课时，再审核这门付费课程。', 'Approve a lesson before approving this paid course.'));
+        } else if (reason instanceof Error && reason.message === 'The submitted lesson video is unavailable') {
+          setActionMessage(t('本次提交的视频无法读取。请恢复文件后重试，或退回给讲师重新上传。', 'The submitted video cannot be read. Restore the file and try again, or return the submission so the instructor can upload it again.'));
+        } else if (reason instanceof Error && reason.message === 'Restore the archived course to draft first') {
+          setActionMessage(t('请先将归档课程恢复为草稿。', 'Restore the archived course to draft first.'));
+        } else if (reason instanceof Error && reason.message === 'Restore the archived lesson to draft first') {
+          setActionMessage(t('请先将归档课时恢复为草稿。', 'Restore the archived lesson to draft first.'));
+        } else if (reason instanceof Error && reason.message === 'Restore the archived quiz to draft first') {
+          setActionMessage(t('请先将归档测验恢复为草稿。', 'Restore the archived quiz to draft first.'));
+        } else if ((instructorAuthoring || instructorCourseList)
+          && (reason instanceof TypeError || (reason instanceof Error && /^API error 5\d\d$/.test(reason.message)))) {
+          setActionMessage(action === 'save-instructor-course'
+            ? t('课程创建未完成，请重试。已填写的资料仍在。', 'Course creation was interrupted. Try again. Your entries are still here.')
+            : t('课时保存未完成，请重试。已填写的内容仍在。', 'Saving was interrupted. Try again. Your entries are still here.'));
         } else setActionMessage(reason instanceof Error ? reason.message : t('操作失败。', 'Action failed.'));
       }
     } finally {
@@ -504,16 +538,20 @@ export function PlatformResourceRouteView({
   ] as const;
 
   return (
-    <div className={`platform-route${definition.id === 'teacher-apply' && sortedItems[0] ? ' platform-instructor-status-route' : ''}${courseDetail ? ' platform-course-detail' : ''}${courseClassroom ? ' platform-course-classroom' : ''}${inviteManager ? ' platform-invite-page' : ''}${instructorCourseEditor ? ' platform-instructor-course-editor-page' : ''}${definition.id === 'instructor-courses' ? ' platform-instructor-course-list-page' : ''}${applicationStart ? ' platform-instructor-application-page' : ''}`}>
+    <div className={`platform-route${definition.id === 'teacher-apply' && sortedItems[0] ? ' platform-instructor-status-route' : ''}${courseDetail ? ' platform-course-detail' : ''}${courseClassroom ? ' platform-course-classroom' : ''}${inviteManager ? ' platform-invite-page' : ''}${instructorCourseEditor ? ' platform-instructor-course-editor-page' : ''}${adminCourseReview ? ' platform-admin-course-page' : ''}${instructorAuthoring || instructorLessonEdit ? ' platform-authoring-page' : ''}${definition.id === 'instructor-courses' ? ' platform-instructor-course-list-page' : ''}${applicationStart ? ' platform-instructor-application-page' : ''}`}>
       {applicationStart ? <header className="platform-route-header platform-wizard-route-header"><PageBackLink fallback="/platform/teachers/apply" label={t('返回讲师入驻','Back to instructor admission')} acceptEntry={href=>platformPathname(href)==='/platform/teachers/apply'} /><LangToggle showLabel /></header> : courseClassroom ? <header className="platform-route-header">
         <PageBackLink fallback={`/platform/courses/${encodeURIComponent(params.id)}`} label={t('返回课程详情', 'Back to course details')} acceptEntry={href => platformPathname(href) === `/platform/courses/${encodeURIComponent(params.id)}`} />
         <h1>{sortedItems[0]?.title ?? t('课程学习', 'Course lesson')}</h1>
-      </header> : instructorCourseEditor ? <header className={`platform-route-header${instructorCourseNew ? ' platform-wizard-route-header' : instructorLessonNew ? ' platform-lesson-route-header' : ''}`}>
-        <PageBackLink fallback={instructorCourseNew ? '/platform/instructor' : instructorLessonNew ? `/platform/instructor/courses/${encodeURIComponent(params.id)}` : '/platform/instructor/courses'}
-          label={instructorCourseNew ? t('返回讲师工作台', 'Back to instructor workspace') : instructorLessonNew ? t('返回课程管理', 'Back to course management') : t('返回讲师课程', 'Back to instructor courses')}
-          acceptEntry={instructorCourseNew || instructorLessonNew ? () => false : isInstructorCourseListEntry} />
-        {!instructorLessonNew && <h1 className="sr-only">{pageTitle}</h1>}
-        {(instructorCourseNew || instructorLessonNew) && <LangToggle soft showLabel />}
+      </header> : adminCourseReview ? (allowed && !error && sortedItems[0] ? null : <header className="platform-route-header page-heading">
+        <PageBackLink fallback="/platform/admin/courses" label={t('返回课程审核', 'Back to course reviews')}
+          acceptEntry={href => platformPathname(href) === '/platform/admin/courses'} />
+        <h1 className="page-heading-title">{pageTitle}</h1>
+      </header>) : instructorLessonEdit && sortedItems[0] && !error ? null : instructorCourseEditor ? <header className={`platform-route-header${instructorAuthoring ? ' page-heading platform-authoring-header' : ''}`}>
+        <PageBackLink fallback={instructorVideoNew ? '/platform/instructor' : instructorLessonNew || instructorLessonEdit ? `/platform/instructor/courses/${encodeURIComponent(params.id)}` : '/platform/instructor/courses'}
+          label={instructorVideoNew ? t('返回讲师工作台', 'Back to instructor workspace') : instructorLessonNew || instructorLessonEdit ? t('返回课程管理', 'Back to course management') : t('返回讲师课程', 'Back to instructor courses')}
+          acceptEntry={instructorAuthoring ? () => false : isInstructorCourseListEntry} />
+        <h1 className={instructorAuthoring ? 'page-heading-title' : 'sr-only'}>{pageTitle}</h1>
+        {instructorAuthoring && <LangToggle soft showLabel />}
       </header> : courseDetail ? !course && <div className="page-heading">
         {courseBack}
         <h1 className="page-heading-title">{pageTitle}</h1>
@@ -531,10 +569,25 @@ export function PlatformResourceRouteView({
         {instructorCourseList && mounted && allowed && !permissionDenied && <PlatformScopedSearch compact lang={lang} scope="instructor-courses" binding={{ scope:'instructor-courses', routeId:definition.id, query, submit:updateQuery, filters:collectionFilters }} />}
       </header> : heading)}
 
-      {newRoute && (definition.id !== 'instructor-courses' || (result && !error)) ? <div className={`platform-route-actions${definition.id === 'instructor-courses' ? ' platform-instructor-course-create-actions' : ''}`}>
-        {definition.id === 'instructor-courses' && <div className="platform-instructor-course-count"><span className="platform-instructor-course-count-icon"><BookOpen aria-hidden /></span><strong>{pageTotal === undefined ? t(`本页 ${sortedItems.length} 门课程`, `${sortedItems.length} courses on this page`) : t(query ? `找到 ${pageTotal} 门课程` : `共 ${pageTotal} 门课程`, query ? `${pageTotal} matching courses` : `${pageTotal} courses`)}</strong></div>}
-        <AppLink className="platform-button platform-button-primary" href={activityManagementHref ? `${activityManagementHref}/new` : `/platform/${newRoute.pattern}`} prefetch={false}>{titleFor(t, newRoute)}{(activityManagementHref || definition.id === 'instructor-courses') && <Plus aria-hidden />}</AppLink>
-      </div> : null}
+      {instructorCourseList && allowed && result && !error && <div className="platform-route-actions platform-instructor-course-create-actions">
+        <div className="platform-instructor-course-count"><span className="platform-instructor-course-count-icon"><BookOpen aria-hidden /></span><strong>{pageTotal === undefined ? t(`本页 ${sortedItems.length} 门课程`, `${sortedItems.length} courses on this page`) : t(query ? `找到 ${pageTotal} 门课程` : `共 ${pageTotal} 门课程`, query ? `${pageTotal} matching courses` : `${pageTotal} courses`)}</strong></div>
+        <button type="button" className="platform-button platform-button-primary" aria-haspopup="dialog" onClick={() => {
+          setActionMessage(null);
+          setShowCourseCreate(true);
+        }}>{t('创建课程', 'Create course')}<Plus aria-hidden /></button>
+      </div>}
+      {instructorCourseList && allowed && showCourseCreate && courseOwner && <InstructorCourseCreateDialog
+        key={courseOwner} definition={definition} draftKey={`cuberoot:platform:course-create:v1:${courseOwner}`}
+        busy={actionBusy} runAction={runAction} error={actionMessage}
+        onClose={() => setShowCourseCreate(false)}
+        onCreated={() => {
+          setShowCourseCreate(false);
+          updateQuery('');
+          void setSort(null);
+        }} />}
+      {newRoute && <div className="platform-route-actions">
+        <AppLink className="platform-button platform-button-primary" href={activityManagementHref ? `${activityManagementHref}/new` : `/platform/${newRoute.pattern}`} prefetch={false}>{titleFor(t, newRoute)}{activityManagementHref && <Plus aria-hidden />}</AppLink>
+      </div>}
       {['admin', 'admin-event-analytics'].includes(definition.id) && allowed ? <CompactSelect label={t('统计范围', 'Period')} ariaLabel={t('统计范围', 'Period')} value={String(days)} items={[{ value: '7', label: t('最近 7 天', 'Last 7 days') }, { value: '30', label: t('最近 30 天', 'Last 30 days') }, { value: '90', label: t('最近 90 天', 'Last 90 days') }]} onChange={value => { void setDays(Number(value)); }} /> : null}
 
       {definition.id === 'about' ? (
@@ -633,9 +686,9 @@ export function PlatformResourceRouteView({
 
           {pendingFilter && <div className="platform-write-actions">
             <BoolToggle
-              label={definition.id === 'admin-courses' ? t('仅看待审核（含课时）', 'Pending reviews only (including lessons)')
+              label={definition.id === 'admin-courses' ? t('仅看待审核', 'Pending reviews only')
                 : definition.id === 'admin-payouts' ? t('仅看待处理结算', 'Pending payouts only') : t('仅看未解决差异', 'Unresolved differences only')}
-              value={pendingOnly === '1'} onChange={enabled => { void setPage(null); void setPendingOnly(enabled ? '1' : null); }} />
+              value={pendingOnly === '1'} onChange={enabled => { void setPage(null); void setPendingOnly(enabled ? '1' : '0'); }} />
           </div>}
           {definition.id === 'order-detail' && !permissionDenied && !orderUnavailable && sortedItems[0] ? <PlatformOrderPayment key={sortedItems[0].id}
             entity={sortedItems[0]} busy={actionBusy} runAction={runAction} message={actionMessage} /> : null}
@@ -665,8 +718,8 @@ export function PlatformResourceRouteView({
             definition.id === 'instructor-courses' ? <ContentSkeleton variant="cards" rows={3} media label={t('正在加载讲师课程…','Loading instructor courses…')}/> : <PlatformState kind="loading" />
           ) : instructorProfile ? (
             <PlatformInstructorProfile entity={sortedItems[0]} busy={actionBusy} runAction={runAction} />
-          ) : instructorCourseNew ? (
-            canCreateInstructorCourse ? null : <PlatformState kind="permission" message={t('当前账号没有可用的讲师权限。', 'This account does not have active instructor access.')} />
+          ) : instructorVideoNew ? (
+            canCreateInstructorContent ? null : <PlatformState kind="permission" message={t('当前账号没有可用的讲师权限。', 'This account does not have active instructor access.')} />
           ) : isQrCardStudio ? (
             <PlatformQrCardStudio
               entities={sortedItems}
@@ -680,6 +733,8 @@ export function PlatformResourceRouteView({
             visibleEvents.length > 0 ? <EventCards events={visibleEvents} showGroups={showEventGroups} />
               : hasEventFilters ? <PlatformState kind="empty" title={t('没有匹配的活动', 'No matching events')} />
               : <div className="platform-teacher-empty" data-site-surface="panel"><h2>{t('暂无平台活动', 'No events yet')}</h2><AppLink className="platform-button" href={COMPETITIONS_PATH} prefetch={false}>{t('查看线上比赛', 'Browse online competitions')}<ArrowRight aria-hidden /></AppLink></div>
+          ) : definition.id === 'admin-courses' && requestPending && sortedItems.length === 0 ? (
+            <PlatformState kind="empty" title={query ? t('没有匹配的待审课程', 'No matching courses awaiting review') : t('当前没有待审课程', 'No courses awaiting review')} />
           ) : inviteManager || instructorApplication ? null : sortedItems.length === 0 && definition.id !== 'membership' && definition.id !== 'me-membership' ? (
             <PlatformState
               kind="empty"
@@ -688,7 +743,7 @@ export function PlatformResourceRouteView({
                 ? t('这个旧讲师标识没有对应的主站讲师资料。旧 Platform 的演示讲师未导入，请返回主站讲师名录查找真实资料。', 'This legacy teacher identifier has no matching main-site profile. Demo teachers from the legacy Platform were not imported; use the main-site directory to find current profiles.')
                 : undefined}
             />
-          ) : activityDetail || courseDetail || courseClassroom || instructorCourseEditor || ['path-detail', 'certificate', 'event-detail', 'news-detail', 'product-detail', 'admin', 'admin-event-analytics', 'admin-application'].includes(definition.id) || definition.id === 'membership' || definition.id === 'me-membership' || definition.id === 'qr' ? null : (
+          ) : activityDetail || courseDetail || courseClassroom || instructorCourseEditor || adminCourseReview || ['path-detail', 'certificate', 'event-detail', 'news-detail', 'product-detail', 'admin', 'admin-event-analytics', 'admin-application'].includes(definition.id) || definition.id === 'membership' || definition.id === 'me-membership' || definition.id === 'qr' ? null : (
             <PlatformEntityList
               definition={definition}
               items={sortedItems}
@@ -706,9 +761,9 @@ export function PlatformResourceRouteView({
             </AppLink>
           ) : null}
 
-          {!instructorProfile && !instructorCourseEditor && !catalogOnly && !error && !permissionDenied && !orderUnavailable ? <PlatformDomainContent definition={definition} params={params} entity={sortedItems[0]} previewRedirect={stay === '1'} selectedLessonId={selectedLessonId} lessonStartTime={lessonStartTime ?? undefined} onSelectLesson={selectClassroomLesson} courseActions={courseActions} courseBack={courseBack} courseReview={courseReview} /> : null}
+          {!instructorProfile && !instructorCourseEditor && !adminCourseReview && !catalogOnly && !error && !permissionDenied && !orderUnavailable ? <PlatformDomainContent definition={definition} params={params} entity={sortedItems[0]} previewRedirect={stay === '1'} selectedLessonId={selectedLessonId} lessonStartTime={lessonStartTime ?? undefined} onSelectLesson={selectClassroomLesson} courseActions={courseActions} courseBack={courseBack} courseReview={courseReview} /> : null}
 
-          {instructorProfile || (instructorCourseNew && (!canCreateInstructorCourse || error)) || ((activityDetail || definition.id === 'instructor-course' || instructorLessonNew) && (!sortedItems[0] || error)) || catalogOnly || permissionDenied || orderUnavailable || definition.id === 'qr' || courseDetail || (['membership', 'me-membership'].includes(definition.id) && !result) || (instructorApplicationFlow && (!result || error)) ? null : (
+          {instructorProfile || (instructorVideoNew && (!canCreateInstructorContent || error)) || ((activityDetail || definition.id === 'instructor-course' || instructorLessonEdit || instructorLessonNew || adminCourseReview) && (!sortedItems[0] || error)) || catalogOnly || permissionDenied || orderUnavailable || definition.id === 'qr' || courseDetail || (['membership', 'me-membership'].includes(definition.id) && !result) || (instructorApplicationFlow && (!result || error)) ? null : (
             <PlatformDomainActions
               definition={definition}
               params={params}
@@ -717,8 +772,6 @@ export function PlatformResourceRouteView({
               busy={actionBusy}
               runAction={runAction}
               reviewMessage={reviewMessage}
-              moderationPage={reviewPage}
-              onModerationPage={value => { void setModerationPage(value); }}
               applicationRefreshing={applicationRefreshing}
               applicationActionError={instructorApplication ? actionMessage : undefined}
               onSaved={() => {
@@ -731,7 +784,7 @@ export function PlatformResourceRouteView({
               }}
             />
           )}
-          {!instructorApplication && !courseDetail && actionMessage && (definition.id !== 'order-detail' || sortedItems[0]?.status !== 'pending_payment') ? <p className={instructorApplicationFlow ? 'platform-action-message platform-form-error' : 'platform-action-message'} role={instructorApplicationFlow ? 'alert' : 'status'}>{actionMessage}</p> : null}
+          {!instructorApplication && !courseDetail && !(instructorCourseList && showCourseCreate) && actionMessage && (definition.id !== 'order-detail' || sortedItems[0]?.status !== 'pending_payment') ? <p className={instructorApplicationFlow ? 'platform-action-message platform-form-error' : 'platform-action-message'} role={instructorApplicationFlow ? 'alert' : 'status'}>{actionMessage}</p> : null}
           {courseCatalog && !courseCatalogLoading && !error && coursePages > 1 && <Paginator page={page} totalPages={coursePages}
             size={pageSize} pageSizeOptions={pageSizeOptions} isZh={lang === 'zh'} className="platform-pagination"
             onPageChange={value => { void setPage(value); }} onSizeChange={value => { void setPage(null); void setPageSize(value); }} />}

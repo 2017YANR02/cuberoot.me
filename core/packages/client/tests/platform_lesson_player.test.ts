@@ -41,7 +41,7 @@ vi.mock('@/components/AppLink', () => ({ default: ({ href, children, className }
 vi.mock('@/components/platform/PlatformQrLanding', () => ({ PlatformQrLanding: () => null }));
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: vi.fn() }) }));
 import { PlatformDomainContent } from '@/components/platform/PlatformDomainContent';
-import { PlatformInstructorLessonCreate } from '@/components/platform/PlatformInstructorLessonCreate';
+import { PlatformInstructorLessonCreate, PlatformLessonVideoUpload } from '@/components/platform/PlatformInstructorLessonCreate';
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
 import { PlatformPermissionError } from '@/lib/platform-gateway';
 
@@ -907,7 +907,7 @@ it('lets an instructor add optional video chapters when submitting an uploaded l
   }));
   const host = document.createElement('div'), root = createRoot(host);
   document.body.append(host);
-  const runAction = vi.fn().mockResolvedValue({ lesson: { id: 'new-lesson' } });
+  const runAction = vi.fn().mockResolvedValue({ lesson: { id: 'new-lesson', reviewStatus: 'pending', courseReviewId: 'course-review' } });
   try {
     await act(async () => root.render(createElement(PlatformInstructorLessonCreate, {
       definition: { id: 'instructor-lesson-new' } as PlatformRouteDefinition,
@@ -931,12 +931,91 @@ it('lets an instructor add optional video chapters when submitting an uploaded l
     await act(async () => submit.click());
     expect(runAction).toHaveBeenCalledWith('save-course-lesson', 'course', expect.objectContaining({
       driveVideo: 'uploaded-video', status: 'published', accessScope: 'public',
-      videoChapters: [{ startSeconds: 0, titleZh: '动作演示', titleEn: '' }],
+      videoChapters: [{ startSeconds: 0, titleZh: '动作演示', titleEn: '动作演示' }],
     }));
+    expect(host.textContent).toContain('课程和课时已提交审核。');
   } finally {
     await act(async () => root.unmount());
     host.remove();
     localStorage.removeItem(key);
+  }
+});
+
+it('retries the cover on the existing lesson draft before submitting it for review', async () => {
+  access.user = { id: 42, uid: 42 };
+  const key = 'cuberoot:platform:lesson-create:v1:42:course';
+  localStorage.setItem(key, JSON.stringify({
+    slug: 'new-video', mode: 'video', titleZh: '新课时', titleEn: '', bodyZh: '', bodyEn: '',
+    video: { nodeId: 'uploaded-video', name: 'lesson.mp4', storedName: 'lesson.mp4', size: 10, offset: 10, lastModified: 1 },
+  }));
+  const host = document.createElement('div'), root = createRoot(host);
+  document.body.append(host);
+  const runAction = vi.fn()
+    .mockResolvedValueOnce({ lesson: { id: 'new-lesson' } })
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({ lesson: { id: 'new-lesson', reviewStatus: 'pending', courseReviewId: null } });
+  uploadCover.mockRejectedValueOnce(new TypeError('Connection interrupted'));
+  try {
+    await act(async () => root.render(createElement(PlatformInstructorLessonCreate, {
+      definition: { id: 'instructor-lesson-new' } as PlatformRouteDefinition,
+      entity: { id: 'course', title: 'Course', status: 'draft', data: { reviewStatus: 'pending' } },
+      params: { id: 'course' }, busy: null, runAction,
+    })));
+    expect(host.textContent).toContain('课程已在审核中，本次只提交课时。');
+    const editor = host.querySelector<HTMLDetailsElement>('.platform-video-cover-editor')!;
+    await act(async () => {
+      editor.open = true;
+      editor.dispatchEvent(new Event('toggle'));
+    });
+    const coverInput = editor.querySelector('input')!;
+    const cover = new File(['cover'], 'cover.png', { type: 'image/png' });
+    await act(async () => {
+      Object.defineProperty(coverInput, 'files', { value: [cover] });
+      coverInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const submit = [...host.querySelectorAll('button')].find(button => button.textContent === '提交审核')!;
+    await act(async () => submit.click());
+    expect(host.textContent).toContain('课时已保存为草稿，封面上传未完成。');
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ lessonId: 'new-lesson', pendingCoverName: 'cover.png' });
+    expect(runAction).toHaveBeenCalledTimes(1);
+    await act(async () => submit.click());
+    expect(uploadCover).toHaveBeenCalledTimes(2);
+    expect(uploadCover.mock.calls[1][4]).toBe(uploadCover.mock.calls[0][4]);
+    expect(runAction).toHaveBeenNthCalledWith(2, 'save-course-lesson', 'course', expect.objectContaining({
+      lessonId: 'new-lesson', status: 'published',
+    }));
+    expect(host.textContent).toContain('未能确认送审结果。');
+    await act(async () => submit.click());
+    expect(runAction.mock.calls[2][2].requestKey).toBe(runAction.mock.calls[1][2].requestKey);
+    expect(uploadCover).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(host.textContent).toContain('课时已提交审核。');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.removeItem(key);
+  }
+});
+
+it('keeps the restored video when the resume picker receives a different file', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  const onVideoChange = vi.fn();
+  try {
+    await act(async () => root.render(createElement(PlatformLessonVideoUpload, {
+      video: { name: 'lesson.mp4', storedName: 'draft-lesson.mp4', mime: 'video/mp4', size: 10, offset: 5, lastModified: 1 },
+      onVideoChange, onDuration: vi.fn(),
+    })));
+    const resume = [...host.querySelectorAll('button')].find(button => button.textContent === '重新选择原视频')!;
+    const picker = host.querySelector('input')!;
+    await act(async () => {
+      resume.click();
+      Object.defineProperty(picker, 'files', { value: [new File(['different'], 'other.mp4', { type: 'video/mp4' })] });
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('请选择同一个视频文件以继续上传。');
+    expect(onVideoChange).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
   }
 });
 

@@ -22,7 +22,10 @@ export function isSameOriginSessionRequest(request: Request): boolean {
   } catch { return false; }
 }
 
+const isolatedWorkspace = process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_WORKSPACE === '1';
+
 export function sessionCookieName(request: Request): string {
+  if (isolatedWorkspace) return 'cuberoot-local-employee-session';
   const scope = request.headers.get('X-Web-Session-Embedded');
   const suffix = scope === 'tools' ? '-tools-embedded' : scope === '1' ? '-embedded' : '';
   const secure = new URL(request.url).protocol === 'https:' || request.headers.get('origin')?.startsWith('https:') || request.headers.get('x-forwarded-proto') === 'https';
@@ -42,10 +45,10 @@ export function writeSessionCookies(request: Request, headers: Headers, value: S
   const secure = name.startsWith('__Host-');
   const embedded = name.endsWith('-embedded');
   const maxAge = value ? Math.max(0, Math.min(365 * 86400, Math.floor((expiresAt - Date.now()) / 1000))) : 0;
-  const attributes = `; Path=/; HttpOnly; SameSite=${embedded && secure ? 'None' : 'Lax'}; Max-Age=${maxAge}${secure ? '; Secure' : ''}${embedded && secure ? '; Partitioned' : ''}`;
+  const attributes = `; Path=${isolatedWorkspace ? '/api/local-employee-workspace/session' : '/'}; HttpOnly; SameSite=${embedded && secure ? 'None' : 'Lax'}; Max-Age=${maxAge}${secure ? '; Secure' : ''}${embedded && secure ? '; Partitioned' : ''}`;
   const cookie = value ? { token: value.token, generation: value.generation, competitionSeal: sealCompetitionSession(request, name, value) } : null;
   headers.append('Set-Cookie', `${name}=${cookie ? encodeURIComponent(JSON.stringify(cookie)) : ''}${attributes}`);
-  writePageSessionCookie(request, headers, value?.token ?? '', expiresAt);
+  if (!isolatedWorkspace) writePageSessionCookie(request, headers, value?.token ?? '', expiresAt);
 }
 
 export function needsCompetitionSessionSeal(request: Request, session: StoredWebSession): boolean {
@@ -68,6 +71,7 @@ export async function exchangeBrowserAccess(token: string, signal?: AbortSignal)
 
 /** Page gate credential is always server-written; preview never overwrites the durable login. */
 export function writePageSessionCookie(request: Request, headers: Headers, token: string, expiresAt: number): void {
+  if (isolatedWorkspace) return;
   const name = sessionCookieName(request);
   const secure = name.startsWith('__Host-');
   const embedded = secure && name.endsWith('-embedded');

@@ -1,13 +1,16 @@
 'use client';
 
 /**
- * Local macOS CoreBluetooth bridge client for desktop browsers whose
- * Web Bluetooth chooser is unavailable (e.g. Antigravity built-in browser).
+ * Local desktop Bluetooth bridge client for browsers whose Web Bluetooth
+ * chooser is unavailable (e.g. Antigravity built-in browser, macOS Safari,
+ * and macOS/Windows Firefox).
  *
  * Production safety:
- * - Never probes 127.0.0.1 passively on cuberoot.me page loads.
- * - Only probes on demand after `navigator.bluetooth.requestDevice()` rejects
- *   instantaneously without a chooser (or when explicitly opted in via `?ble=local`).
+ * - Never probes localhost passively on page loads.
+ * - On Chromium WebViews (Antigravity), probes on demand only after
+ *   `navigator.bluetooth.requestDevice()` rejects instantaneously without a chooser.
+ * - On macOS/Windows desktop browsers without `navigator.bluetooth` (Safari/Firefox),
+ *   probes on demand only when the user opens a Bluetooth device surface.
  */
 
 import { createElement } from 'react';
@@ -20,8 +23,23 @@ import { tr } from '@/i18n/tr';
 import type {} from '@/app/[lang]/timer/_lib/bluetooth/driver';
 
 const LOCAL_BLE_PORT = Number(process.env.NEXT_PUBLIC_LOCAL_BLE_PORT || 17654);
-const LOCAL_BLE_HTTP_URL = `http://127.0.0.1:${LOCAL_BLE_PORT}`;
-const LOCAL_BLE_WS_URL = `ws://127.0.0.1:${LOCAL_BLE_PORT}/ws`;
+const LOCAL_BLE_TLS_PORT = Number(process.env.NEXT_PUBLIC_LOCAL_BLE_TLS_PORT || 17655);
+
+interface BridgeEndpoint {
+  http: string;
+  ws: string;
+}
+
+const HTTP_ENDPOINT: BridgeEndpoint = {
+  http: `http://127.0.0.1:${LOCAL_BLE_PORT}`,
+  ws: `ws://127.0.0.1:${LOCAL_BLE_PORT}/ws`,
+};
+
+const HTTPS_ENDPOINT: BridgeEndpoint = {
+  http: `https://localhost:${LOCAL_BLE_TLS_PORT}`,
+  ws: `wss://localhost:${LOCAL_BLE_TLS_PORT}/ws`,
+};
+
 const FALLBACK_SESSION_KEY = 'cuberoot:local-ble-fallback';
 
 interface DiscoveredBridgeDevice {
@@ -54,6 +72,7 @@ interface BridgeConnectResult {
 }
 
 let bridgeAvailable = false;
+let activeEndpoint: BridgeEndpoint = HTTP_ENDPOINT;
 let lastProbeAt = 0;
 let pendingProbe: Promise<boolean> | null = null;
 const availabilityListeners = new Set<() => void>();
@@ -62,6 +81,34 @@ function setBridgeAvailable(next: boolean): void {
   if (next === bridgeAvailable) return;
   bridgeAvailable = next;
   for (const listener of availabilityListeners) listener();
+}
+
+function isMacOsDesktopBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent ?? '';
+  const isIPadDesktopUA = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
+  return /Macintosh|Mac OS X/i.test(ua) && !/iPad|iPhone|iPod/i.test(ua) && !isIPadDesktopUA;
+}
+
+function isSupportedDesktopBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (isMacOsDesktopBrowser()) return true;
+  const ua = navigator.userAgent ?? '';
+  return /Windows/i.test(ua) && !/Windows Phone|Android|Mobile/i.test(ua);
+}
+
+function isMacOsSafari(): boolean {
+  if (!isMacOsDesktopBrowser()) return false;
+  const ua = navigator.userAgent ?? '';
+  return /Safari/i.test(ua) && !/Chrome\/|Chromium|CriOS|Edg|OPR\/|Opera|Firefox|FxiOS/i.test(ua);
+}
+
+function candidateEndpoints(): readonly BridgeEndpoint[] {
+  if (typeof window === 'undefined') return [HTTP_ENDPOINT];
+  if (window.location.protocol !== 'https:') return [HTTP_ENDPOINT];
+  // WebKit/Safari blocks https:// -> http://127.0.0.1 and ws://127.0.0.1 as mixed content.
+  if (isMacOsSafari()) return [HTTPS_ENDPOINT];
+  return [HTTP_ENDPOINT, HTTPS_ENDPOINT];
 }
 
 export function isLocalBleBridgeEnabled(): boolean {
@@ -74,7 +121,7 @@ export function isLocalBleBridgeEnabled(): boolean {
 
 export function shouldAutoProbeLocalBleBridge(): boolean {
   if (!isLocalBleBridgeEnabled()) return false;
-  if (process.env.NODE_ENV === 'development') return true;
+  if (process.env.NODE_ENV === 'development' || isSupportedDesktopBrowser()) return true;
   try {
     return new URLSearchParams(window.location.search).get('ble') === 'local';
   } catch {
@@ -91,26 +138,34 @@ export function subscribeLocalBleBridge(listener: () => void): () => void {
   return () => { availabilityListeners.delete(listener); };
 }
 
+async function checkEndpoint(endpoint: BridgeEndpoint): Promise<boolean> {
+  try {
+    const res = await fetch(`${endpoint.http}/health`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(450),
+    });
+    if (!res.ok) return false;
+    const data = await res.json() as { ok?: unknown };
+    return data?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function probeLocalBleBridge(force = false): Promise<boolean> {
   if (!isLocalBleBridgeEnabled()) return false;
   if (!force && bridgeAvailable && Date.now() - lastProbeAt < 3000) return true;
   if (pendingProbe) return pendingProbe;
   pendingProbe = (async () => {
     try {
-      const res = await fetch(`${LOCAL_BLE_HTTP_URL}/health`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(450),
-      });
-      if (!res.ok) {
-        setBridgeAvailable(false);
-        return false;
+      for (const endpoint of candidateEndpoints()) {
+        if (await checkEndpoint(endpoint)) {
+          activeEndpoint = endpoint;
+          lastProbeAt = Date.now();
+          setBridgeAvailable(true);
+          return true;
+        }
       }
-      const data = await res.json() as { ok?: unknown };
-      const ok = data?.ok === true;
-      lastProbeAt = Date.now();
-      setBridgeAvailable(ok);
-      return ok;
-    } catch {
       setBridgeAvailable(false);
       return false;
     } finally {
@@ -169,18 +224,18 @@ function adapterStateMessage(state: string): string | null {
       return null;
     case 'poweredOff':
       return tr({
-        zh: '本机蓝牙已关闭，请在 macOS 系统设置中打开蓝牙后重试。',
-        en: 'Bluetooth is turned off. Enable Bluetooth in macOS System Settings and try again.',
+        zh: '本机蓝牙已关闭，请在系统设置中打开蓝牙后重试。',
+        en: 'Bluetooth is turned off. Enable Bluetooth in system settings and try again.',
       });
     case 'unauthorized':
       return tr({
-        zh: '本机终端/应用尚未获得 macOS 蓝牙权限，请在「系统设置 → 隐私与安全性 → 蓝牙」中允许后重试。',
-        en: 'Bluetooth permission was denied. Allow Bluetooth access in macOS System Settings → Privacy & Security → Bluetooth.',
+        zh: '本机应用尚未获得系统蓝牙权限，请在系统隐私设置中允许蓝牙访问后重试。',
+        en: 'Bluetooth permission was denied. Allow Bluetooth access in system privacy settings and try again.',
       });
     case 'unsupported':
       return tr({
         zh: '当前设备不支持低功耗蓝牙（BLE）。',
-        en: 'This Mac does not support Bluetooth Low Energy (BLE).',
+        en: 'This computer does not support Bluetooth Low Energy (BLE).',
       });
     default:
       return null;
@@ -215,7 +270,7 @@ class LocalBleSocket {
     if (this.isOpen) return;
     this.intentionalClose = false;
     await new Promise<void>((resolve, reject) => {
-      const ws = new WebSocket(LOCAL_BLE_WS_URL);
+      const ws = new WebSocket(activeEndpoint.ws);
       let settled = false;
       const timer = setTimeout(() => {
         if (settled) return;

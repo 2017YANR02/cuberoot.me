@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- AGCP emits the canonical appid=... string after manifest merging. -->
+        <meta-data android:name="com.huawei.hms.client.appid" tools:node="remove" />
+        <provider android:name="com.huawei.agconnect.core.provider.AGConnectInitializeProvider" tools:node="remove" />
+        <provider android:name="com.huawei.hms.aaid.InitProvider" tools:node="remove" />
+        <meta-data
+            android:name="push_kit_auto_init_enabled"
+            android:value="false"
+            tools:replace="android:value" />
+    </application>
+</manifest>

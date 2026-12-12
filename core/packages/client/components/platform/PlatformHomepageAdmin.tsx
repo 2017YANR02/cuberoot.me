@@ -111,7 +111,10 @@ export function PlatformHomepageAdmin() {
         </div>;
       })}
     </fieldset>
-    <div className="platform-homepage-row-actions"><button className="platform-button platform-button-primary" type="submit" disabled={busy}>{busy ? t('保存中…', 'Saving…') : t('保存推荐设置', 'Save recommendations')}</button><AppLink className="platform-button" href="/platform" prefetch={false}>{t('查看首页', 'View homepage')}</AppLink></div>
+    <div className="platform-form-actions">
+      <AppLink className="platform-button" href="/platform" prefetch={false}>{t('查看首页', 'View homepage')}</AppLink>
+      <button className="platform-button platform-button-primary" type="submit" disabled={busy}>{busy ? t('保存中…', 'Saving…') : t('保存推荐设置', 'Save recommendations')}</button>
+    </div>
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </form>);
 }

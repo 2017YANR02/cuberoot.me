@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Play, RotateCcw } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import AccentColorSelect from '@/components/AccentColorSelect';
-import { previewBackground, endBackgroundPreview } from '@/components/SiteBackground';
-import { useHomeBackgroundChoice } from '@/hooks/useHomeBackgroundChoice';
+import { HOME_SCENES, DynamicBackgroundOptions, previewBackground, endBackgroundPreview } from '@/components/SiteBackground';
+import { useHomeBackgroundChoice, useHomeScene } from '@/hooks/useHomeBackgroundChoice';
 import { useModalDismiss } from '@/hooks/useModalDismiss';
 import { HOME_BACKGROUNDS, HOME_BACKGROUND_ASSETS, resolveHomeBackground } from '@/lib/home-backgrounds';
 import {
@@ -64,7 +64,9 @@ export default function AppearancePage() {
   const effectiveTheme = useEffectiveTheme();
   const [background, setBackground] = useHomeBackgroundChoice(effectiveTheme);
   const [preview, setPreview] = useState<(typeof HOME_BACKGROUNDS)[number] | null>(null);
+  const [sceneId] = useHomeScene(effectiveTheme);
   const activeScene = resolveHomeBackground(background, effectiveTheme);
+  const currentBackground = background === 'transparent' ? HOME_SCENES[sceneId] : activeScene;
   const [current, setCurrent] = useState<string | null>(null);
   const [contrast, setContrast] = useState<ContrastLevel>('normal');
   useEffect(() => endBackgroundPreview, [effectiveTheme]);
@@ -95,10 +97,14 @@ export default function AppearancePage() {
       <section id="backgrounds" className="ac-section" aria-labelledby="ac-background-title">
         <h2 id="ac-background-title" className="ac-h2">{tr({ zh: '全站背景', en: 'Site backgrounds' })}</h2>
         <div className="ac-background-current">
-          <span role="status">{tr({ zh: '当前背景：', en: 'Current background: ' })}{activeScene ? tr(activeScene) : tr({ zh: '无背景', en: 'None' })}</span>
+          <span role="status">{tr({ zh: '当前背景：', en: 'Current background: ' })}{currentBackground ? tr(currentBackground) : tr({ zh: '无背景', en: 'None' })}</span>
           <AppLink href="/">{tr({ zh: '查看主页效果', en: 'See it on your homepage' })}</AppLink>
         </div>
 
+        <div className="site-background-grid ac-background-grid">
+          <DynamicBackgroundOptions />
+          <strong className="site-background-category">{tr({ zh: '静态', en: 'Static' })}</strong>
+        </div>
         <div className="ac-background-grid">
           {HOME_BACKGROUNDS.map((scene) => {
             const selected = activeScene?.id === scene.id;

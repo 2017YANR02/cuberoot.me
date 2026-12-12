@@ -2,6 +2,22 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
+2026-12-12（北京时间），小米、OPPO、vivo [五份 AI 盖章底稿](../../compliance/china-android-distribution.md#小米oppovivo-盖章底稿2026-12-12北京时间)和预览已备，论坛作者声明、图片和视频上传提示、服务端独立核验已通过本地联调，中英文隐私政策已补充附件核验、结果保存及公开提示，中英文用户服务协议已补充 AI 标识条款，论坛图片、缩略图和视频传播标识写入已在本地验证，工作台版本 154 已回读。生产环境待 0410、0411 迁移、API 与网页部署，再重建官网包和华为包，核对协议和隐私链接，按渠道明确要求取证。6 组对照样本仅供内部使用，不作为送审门槛。待正式包替换调试证据、百炼和公安材料核准及承诺事项复核后签章。未送审。
+
+2026-12-12（北京时间），Android 推送 SDK 中英文披露和五店申报底稿已备，待网页发布后核对链接及最终包检测结果。华为真机测试暂缓。[材料与核对范围](../../compliance/china-android-distribution.md#android-推送-sdk-申报材料2026-12-12北京时间)。
+
+2026-12-12（北京时间），华为 Android 已绑定包名及发行指纹，个推华为通道与应用回执已配置，HMS 签名测试包构建通过。待华为真机验证离线送达、隐私授权与跳转，未送审。[配置与验收记录](../../compliance/china-android-distribution.md#华为-android-hms-离线推送2026-12-12北京时间)。
+
+2026-12-12（北京时间），华为 Android 个推服务端上线（3134872f79），迁移 0409 已生效。一加回到前台后收到单机测试通知，点击打开 2023 世界锦标赛详情。后台即时与杀进程送达未验证。[实收证据与限制](../../compliance/china-android-distribution.md#华为-android-个推上线与单机实收2026-12-12北京时间)。
+
+2026-12-12（北京时间），华为 Android 个推应用开通，独立凭据在本地鉴权成功。一加已覆盖安装带专属 AppID 的签名包，核对「暂不」与系统通知授权。线上配置仍关闭，未发送推送。见[华为复测](../../compliance/china-android-distribution.md#华为-android-独立包复测2026-12-12北京时间)。
+
+2026-12-12（北京时间），华为 Android 独立签名测试包 1.0.11-local 已与官网包并存于一加。Mobile 与 API 类型检查、53 项针对性测试、临时 PostgreSQL 迁移验证通过。通知链接冷启动与后台唤回到达比赛验证码页。未实测推送、登录及华为设备，未部署或送审。[验证范围与后续工作](../../compliance/china-android-distribution.md#华为-android-独立包复测2026-12-12北京时间)。工作台版本 141 已回读。
+
+2026-12-12（北京时间），一加 Android 16 已从官网 1.0.11 覆盖安装签名测试包 1.0.11-local。计时入口、工具页、带音轨录制及逐帧操作通过。工作台版本 140 已回读。[真机证据与待测范围](../../compliance/china-android-distribution.md#一加真机升级复测2026-12-12北京时间)。未发布或送审。
+
+2026-12-12（北京时间），大陆 Android 调试包 1.0.7-debug 完成通知选择前延迟桌面 WebView 启动、推送配置授权检查和 OpenCV 5 原生构建调整。Mobile 类型检查、10 项推送与 2 项工具页测试、Capacitor Android 同步、ARM64 direct assembleDebug 通过。Pixel 6 API 36 模拟器验证桌面首次启动、暂不、系统拒绝通知、复盘相机及录音拒绝、返回计时与按需打开工具页。[证据与正式包待办](../../compliance/china-android-distribution.md#冷启动与复盘复测2026-12-12北京时间)。未安装真机、未发布。
+
 2026-12-09（洛杉矶时间），iOS 1.0.7（构建 14，含 Apple Watch 伴侣）于 10:30 送审。Xcode 从 `6344285d5` 归档并完成 Apple 云签，App Store Connect 处理结果为 `VALID`，IPA 预检零阻塞。审核单和版本均回读为 `WAITING_FOR_REVIEW`，发布模式为 `AFTER_APPROVAL`。工作台已保存并回读构建 14 的送审里程碑。本次验证了 iOS 场景配置回归，构建 14 未安装到真机。同期核对中国大陆和美国公开商店，两个地区均已上架上一版 1.0.6。[1.0.7 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/9dc17910-af0b-4632-94cb-9ed681879a1c)
 
 2026-12-07 iOS 送审（洛杉矶时间）：1.0.6（构建 13）已于 07:10 提交。App Store Connect 回读为 `WAITING_FOR_REVIEW`，发布方式为 `AFTER_APPROVAL`。以 `3b75da3561` 归档并通过 Xcode 自动分发签名。构建处理结果为 `VALID`，IPA 商店预检零阻塞。iPhone 15 Pro Max 上用同一归档的开发签名包验证了录制、停止和进入裁剪。已在工作台登记提交、审核和公开上架三个节点并回读版本 111。[App Review 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/8ce1e60d-36f5-47e0-a7e4-08d37b309500)
@@ -31,6 +47,10 @@
 ## 0. 当前进度与验收入口
 
 本节保留总体范围、当前验收入口与待完成检查。按日期的旧实现批次已归入[历史记录](history/mobile-app-history.md)，其中旧开关、商店状态和“未实现”不代表当前状态。只有完成实现并取得对应验证证据后才打勾；只完成代码但缺少真机、账号或商店证据的项目保持未勾选，并注明依赖条件。
+
+### 2026-12-12 Android 问答导出
+
+本地共享网页及 Android 保存接口已实现。运行 `pnpm --filter @cuberoot/shared build`、`pnpm --filter @cuberoot/mobile android:apk:debug`，修正大文件触发 Binder 容量异常后以 `node scripts/build-android.ts debug` 重建原生壳。Pixel 6 API 36 模拟器已安装调试包，使用本地嵌入样本验证系统保存、取消、PDF 显隐标识、复制、分享页及朗读提示。仍待网站部署、正式包重建及真机验证。见[验证记录](../../compliance/china-android-distribution.md#android-ai-生成内容标识验证2026-12-12)。
 
 ### 2026-12-01 鸿蒙上架自检与订阅推送
 

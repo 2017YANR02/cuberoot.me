@@ -2,6 +2,7 @@
 
 import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { NavigationMenu } from '@app-foundation/navigation-ui';
+import { Glass } from '@cuberoot/app-ui/appearance';
 import AppLink from '@/components/AppLink';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
@@ -284,7 +285,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
       headerRef.current?.querySelector<HTMLElement>(`.home-navigation-desktop [data-home-section="${allowedFlyout}"]`)?.focus();
       closeFlyout();
     }}>
-    <span className="home-navigation-surface af-glass-surface" data-af-glass-optics="lens" data-af-glass-role="popover" aria-hidden="true" />
+    <Glass className="home-navigation-surface" aria-hidden="true" />
     {onSelect ? <button {...brandPreview} type="button" aria-label={tr({ zh: '首页', en: 'Home' })}
       onClick={() => selectOverview('home')}>{brand}</button>
       : <div {...brandPreview} onClickCapture={closeFlyout}>{brand}</div>}

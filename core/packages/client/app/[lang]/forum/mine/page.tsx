@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { parseAsInteger, parseAsStringEnum, useQueryState } from 'nuqs';
 import { Ellipsis } from '@app-foundation/icons/lucide';
 import { CompactSelect } from '@/components/CompactSelect';
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { ForumFeedList } from '@/components/forum/ForumFeedList';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import Paginator from '@/components/wca-stats/Paginator';
@@ -44,6 +45,12 @@ function MineThreadMenu({ thread, kind, onDeleted }: {
     finally { setBusy(false); }
   };
   return <>
+    {kind === 'replies' && post.aiGenerated && <span className="forum-mine-status">
+      {tr({ zh: '我的回复含 AI 生成内容', en: 'My reply includes AI-generated content' })}
+    </span>}
+    {kind === 'replies' && !post.aiGenerated && post.aiDetected && <span className="forum-mine-status">
+      {tr({ zh: '我的回复', en: 'My reply' })} · <ForumAiNotice detected />
+    </span>}
     {post.status !== 'approved' && <span className="forum-mine-status">{kind === 'replies'
       ? tr(post.status === 'pending' ? { zh: '回复待审核', en: 'Reply pending review' } : { zh: '回复未通过', en: 'Reply rejected' })
       : tr(post.status === 'pending' ? { zh: '待审核', en: 'Pending review' } : { zh: '未通过', en: 'Rejected' })}</span>}

@@ -19,6 +19,11 @@ import { getIp } from '../utils/analytics_helpers.js';
 import { bodyLimit } from 'hono/body-limit';
 import { query } from '../db/connection.js';
 import { canThumbnailWebp, imageThumbnail, THUMBNAIL_WIDTHS } from '../utils/image_thumbnail.js';
+import { forumImageIds } from '@cuberoot/shared/forum-attachments';
+import { readImageAi } from '@cuberoot/shared/forum-ai-image';
+import { markForumImage } from '../utils/forum_image_propagation.js';
+import { propagationMetadata } from '../utils/forum_provenance.js';
+import { checkImageAi } from '../utils/forum_media_check.js';
 import { apiOrigin } from '../utils/api_origin.js';
 import { hasActiveMembership } from '../utils/membership.js';
 import { GALLERY_IS_PUBLIC, GALLERY_OWNER_JOIN } from '../utils/gallery.js';
@@ -177,7 +182,17 @@ articleRoutes.get('/article/me', async (c) => {
   });
 });
 
-// Article images are immutable; gallery originals/thumbnails check visibility and never cache.
+// A public file can be reused in multiple posts. Scope a declaration to a
+// verified publication, never to the global image or to a caller-supplied flag.
+async function declaredImage(postId: string | undefined, imageId: number): Promise<boolean> {
+  if (!postId || !/^[1-9][0-9]{0,15}$/.test(postId) || !Number.isSafeInteger(Number(postId))) return false;
+  const [post] = await query<{ content: string }>(
+    `SELECT p.content FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id
+     WHERE p.id = ? AND p.ai_generated AND NOT p.is_deleted AND p.status = 'approved'
+       AND NOT t.is_deleted AND t.status = 'approved'`, [Number(postId)],
+  );
+  return !!post && forumImageIds(post.content, THUMBNAIL_WIDTHS).includes(String(imageId));
+}
 // NOTE: 放在 /article/:slug 之前,否则 '/article/img/:id' 会被 :slug 吞掉。
 async function serveArticleImage(c: Context) {
   c.header('Cache-Control', 'no-store');
@@ -191,10 +206,10 @@ async function serveArticleImage(c: Context) {
   if (!Number.isFinite(id)) return c.json({ error: 'invalid id' }, 400);
 
   const rows = await query<{
-    data: Buffer | Uint8Array; mime: string; owner_wca_id: string;
+    data: Buffer | Uint8Array; mime: string; owner_wca_id: string; ai_check: string | null;
     gallery_status: string | null; gallery_public: boolean; gallery_attached: boolean;
   }>(
-    `SELECT i.data, i.mime, i.owner_wca_id, i.gallery_status,
+    `SELECT i.data, i.mime, i.owner_wca_id, i.gallery_status, i.ai_check,
       ${GALLERY_IS_PUBLIC} AS gallery_public,
       EXISTS (SELECT 1 FROM app_users u WHERE ${GALLERY_OWNER_JOIN}) AS gallery_attached
       FROM article_image i WHERE i.id = ?`,
@@ -210,17 +225,40 @@ async function serveArticleImage(c: Context) {
     const reviewer = user?.isAdmin && r.gallery_status === 'pending' && r.gallery_attached;
     if (!owner && !reviewer) return c.json({ error: 'Not found' }, 404);
   }
-  const buf = r.data instanceof Uint8Array ? r.data : Uint8Array.from(r.data as unknown as number[]);
-  if (THUMBNAIL_WIDTHS.has(width) && c.req.query('v') === '1' && canThumbnailWebp(Buffer.from(buf), r.mime)) {
-    const thumbnail = await imageThumbnail(id, Buffer.from(buf), r.mime, width);
-    c.header('Content-Type', thumbnail ? 'image/webp' : r.mime);
-    // A busy/missing encoder is temporary; never cache that fallback for a year.
-    c.header('Cache-Control', thumbnail && !gallery ? 'public, max-age=31536000, immutable' : 'no-store');
-    return c.body((thumbnail ?? buf) as unknown as ArrayBuffer);
+  const buf = Buffer.isBuffer(r.data) ? r.data : Buffer.from(r.data);
+  const thumbnailRequested = widthParam !== undefined && canThumbnailWebp(buf, r.mime);
+  const thumbnail = thumbnailRequested ? await imageThumbnail(id, buf, r.mime, width) : null;
+  const postId = c.req.query('crPost');
+  const publicFile = !gallery || r.gallery_public;
+  let output: Uint8Array = thumbnail ?? buf;
+  if (publicFile) {
+    // Inspect the original, even when a thumbnail encoder discarded the marker.
+    const declared = await declaredImage(postId, id);
+    try {
+      let source = null;
+      if (r.ai_check === 'marked' || r.ai_check == null || (declared && r.ai_check === 'unreadable')) {
+        try {
+          source = readImageAi(buf);
+        } catch (error) {
+          // Legacy uploads predate checks and can have unsupported containers.
+          if (r.ai_check === 'marked' || declared) throw error;
+        }
+      }
+      if (r.ai_check === 'marked' && !source) throw new Error('Missing source marker');
+      const variant = thumbnail ? `thumb-${width}` : 'original';
+      const metadata = propagationMetadata(source, declared,
+        `image-${id}-${variant}${declared ? '-post-' + postId : ''}`);
+      if (metadata) output = markForumImage(output, metadata);
+    } catch {
+      return c.json({ error: 'Cannot prepare image for distribution' }, 503);
+    }
   }
-  c.header('Content-Type', r.mime);
-  c.header('Cache-Control', gallery ? 'no-store' : 'public, max-age=31536000, immutable');
-  return c.body(buf as unknown as ArrayBuffer);
+  c.header('Content-Type', thumbnail ? 'image/webp' : r.mime);
+  // Never cache a declaration-dependent response or a temporary thumbnail fallback.
+  if (!gallery && !postId && !(thumbnailRequested && !thumbnail)) {
+    c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+  return c.body(output as unknown as ArrayBuffer);
 }
 articleRoutes.get('/article/img/:id', serveArticleImage);
 // A distinct URL makes an older API return 404 instead of caching an unresized
@@ -327,15 +365,16 @@ async function uploadArticleImage(c: Context) {
   }
 
   const dims = parseImageDimensions(buf, mime);
+  const aiCheck = checkImageAi(buf);
 
   const inserted = await query<{ id: number | string }>(
-    `INSERT INTO article_image (data, mime, width, height, size_bytes, owner_wca_id, gallery_status)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO article_image (data, mime, width, height, size_bytes, owner_wca_id, gallery_status, ai_check)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING id`,
-    [buf, mime, dims.width, dims.height, buf.length, user.wcaId, gallery ? 'private' : null],
+    [buf, mime, dims.width, dims.height, buf.length, user.wcaId, gallery ? 'private' : null, aiCheck],
   );
   const id = Number(inserted[0].id);
-  return c.json({ id, url: `${apiOrigin(c)}/v1/article/img/${id}` });
+  return c.json({ id, url: `${apiOrigin(c)}/v1/article/img/${id}`, aiCheck });
 }
 articleRoutes.post('/article/img', imgBodyLimit, uploadArticleImage);
 // Distinct path fails closed against an older API during rolling deployment.

@@ -93,6 +93,14 @@ interface StickerSlot {
 }
 
 export default class InstancedRenderer extends THREE.Group {
+  /** Optional physical mechanism. The standard NxN state contains only the
+   * surface pieces, so a hidden assembly must also see settled turns. */
+  sliceModel?: {
+    layerAt: (position: number) => number;
+    settle: (group: CubeGroup) => void;
+    reset: () => void;
+  };
+
   cube: Cube;
 
   /** 反查: instance idx → cubelet.initial (用于 endSlice 拿 cubelet) */
@@ -893,6 +901,7 @@ export default class InstancedRenderer extends THREE.Group {
   endSlice(group: CubeGroup): void {
     const state = this.activeSlices.get(group);
     if (!state) return;
+    this.sliceModel?.settle(group);
     for (const instIdx of state.instances) {
       const cubeletInitial = this.instanceToInitial[instIdx];
       const cubelet = this.cube.initials.get(cubeletInitial);
@@ -978,6 +987,7 @@ export default class InstancedRenderer extends THREE.Group {
 
   /** cube.reset() 后调:全部 cubelet 在初始位置,重建所有 static 矩阵。 */
   rebuildAll(): void {
+    this.sliceModel?.reset();
     this.activeSlices.clear();
     this.singleSliceGroup = null;
     this.movingFrame.count = 0;
@@ -1396,6 +1406,11 @@ export default class InstancedRenderer extends THREE.Group {
   setOutlineColor(hex: string): void {
     this.outlineColor.value.set(hex);
     this.cube.dirty = true;
+  }
+
+  /** Live references for alternate surfaces using the same per-sticker masks. */
+  getStickerOutline() {
+    return { flags: this.outlineFlags, color: this.outlineColor.value };
   }
 
   /** 只覆盖当前 renderer 的六面色；公式预览换拿方时不能污染同页或 `/sim`。 */

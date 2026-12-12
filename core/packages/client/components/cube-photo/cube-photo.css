@@ -24,6 +24,7 @@
 .cube-photo-handle { touch-action: none; cursor: grab; }
 .cube-photo-handle:active { cursor: grabbing; }
 .cube-photo-note, .cube-photo-details p { color: var(--muted-foreground); font-size: 13px; line-height: 1.6; }
+.cube-photo-enhance { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 12px 0; }
 .cube-photo-details { margin-top: 24px; }
 .cube-photo-details summary { list-style: none; display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13px; width: fit-content; }
 .cube-photo-details summary::-webkit-details-marker { display: none; }

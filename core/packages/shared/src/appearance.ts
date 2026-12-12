@@ -134,15 +134,18 @@ export function decodeMiniProgramPreferences(value: unknown): MiniProgramPrefere
 }
 
 /** The account stores choices, including device-following modes, never resolved device values. */
+export type HomeScene = 'tide' | 'tiles';
+
 export interface SiteSettings extends AppearancePreferences {
   timeZone: string;
   deskPetVisible: boolean;
+  homeScene: HomeScene;
   lastLightBackground: HomeBackgroundChoice;
   lastDarkBackground: HomeBackgroundChoice;
 }
 
 export const DEFAULT_SITE_SETTINGS: Readonly<SiteSettings> = {
-  ...DEFAULT_APPEARANCE_PREFERENCES, timeZone: '', deskPetVisible: true,
+  ...DEFAULT_APPEARANCE_PREFERENCES, timeZone: '', deskPetVisible: true, homeScene: 'tide',
   lastLightBackground: 'auto', lastDarkBackground: 'auto',
 };
 
@@ -150,13 +153,16 @@ export function decodeSiteSettings(input: unknown): SiteSettings | null {
   const appearance = decodeAppearancePreferences(input);
   if (!appearance) return null;
   const p = input as SiteSettings;
+  // Existing account and guest snapshots predate the interactive homepage.
+  const homeScene = p.homeScene === undefined ? DEFAULT_SITE_SETTINGS.homeScene : p.homeScene;
+  if (homeScene !== 'tide' && homeScene !== 'tiles') return null;
   if (typeof p.timeZone !== 'string' || p.timeZone.length > 100
     || typeof p.deskPetVisible !== 'boolean' || !isHomeBackgroundChoice(p.lastLightBackground)
     || !isHomeBackgroundChoice(p.lastDarkBackground)) return null;
   if (p.timeZone) {
     try { new Intl.DateTimeFormat('en', { timeZone: p.timeZone }); } catch { return null; }
   }
-  return { ...appearance, timeZone: p.timeZone, deskPetVisible: p.deskPetVisible,
+  return { ...appearance, timeZone: p.timeZone, deskPetVisible: p.deskPetVisible, homeScene,
     lastLightBackground: p.lastLightBackground, lastDarkBackground: p.lastDarkBackground };
 }
 

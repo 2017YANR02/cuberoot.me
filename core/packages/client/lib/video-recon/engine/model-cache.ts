@@ -3,6 +3,18 @@ import type { ModelVariant } from './detector';
 // Also reads models saved by the frame-count offline shell in previous releases.
 const CACHE_NAME = 'cuberoot-video-recon-v1';
 
+/** Check the names only. loadModelBytes verifies the actual bytes inside the worker. */
+export async function hasCachedModels(baseUrl: string, files: string[]) {
+  try {
+    if (!await globalThis.caches?.has(CACHE_NAME)) return false;
+    const cache = await globalThis.caches.open(CACHE_NAME);
+    const keys = new Set((await cache.keys()).map(request => request.url));
+    return files.every(file => keys.has(new URL(`models/${file}`, baseUrl).href));
+  } catch { return false; }
+}
+
+export class ModelCacheMiss extends Error {}
+
 async function verify(buffer: ArrayBuffer, expectedBytes: number, revision?: string) {
   if (buffer.byteLength !== expectedBytes) return;
   const digest = await crypto.subtle.digest('SHA-256', buffer);
@@ -37,7 +49,7 @@ async function download(url: string, size: number, report: (bytes: number) => vo
   return buffer.buffer;
 }
 
-export async function loadModelBytes(baseUrl: string, variant: Pick<ModelVariant, 'file' | 'bytes'>, report: (bytes: number) => void) {
+export async function loadModelBytes(baseUrl: string, variant: Pick<ModelVariant, 'file' | 'bytes'>, report: (bytes: number) => void, cacheOnly = false) {
   const url = new URL(`models/${variant.file}`, baseUrl).href;
   const revision = variant.file.match(/\.([0-9a-f]{16})\.onnx$/)?.[1];
   let cache: Cache | undefined;
@@ -56,6 +68,8 @@ export async function loadModelBytes(baseUrl: string, variant: Pick<ModelVariant
         }
       } catch { /* Unreadable entries are replaced by the verified download. */ }
     }
+    // A failed integrity check or eviction after the UI probe is not consent to download.
+    if (cacheOnly) throw new ModelCacheMiss();
     const buffer = await download(url, variant.bytes, report);
     const model = await verify(buffer, variant.bytes, revision);
     if (!model) throw new Error(`Model integrity check failed: ${variant.file}`);

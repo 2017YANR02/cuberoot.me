@@ -50,6 +50,12 @@ const TABLES: Table[] = [
   { name: 'workspace_payroll_rates', domain: 'account', origin: '0345', purpose: { zh: '个人日薪的生效日期及历史标准', en: 'Employee day rates and effective history' } },
   { name: 'workspace_payroll_attendance', domain: 'account', origin: '0345', purpose: { zh: '半天或全天出勤、当日计薪标准及确认状态', en: 'Half-day or full-day attendance, rate snapshots, and approval' } },
   { name: 'workspace_payroll_payments', domain: 'account', origin: '0345', purpose: { zh: '每人每月的应发金额与付款确认', en: 'Per-employee monthly totals and payment confirmations' } },
+  { name: 'workspace_expense_settings', domain: 'account', origin: '0404', purpose: { zh: '员工报销助手的公司抬头、飞书审批入口及设置版本', en: 'Company expense assistant settings, approval link and revision' } },
+  { name: 'workspace_shared_html', domain: 'account', origin: '0405', purpose: { zh: '员工发布 HTML 文件的当前版本、所属账号和撤下状态', en: 'Current published HTML, ownership, revision and withdrawal state' } },
+  { name: 'workspace_room_members', domain: 'account', origin: '0403', purpose: { zh: '项目群参与成员，独立于项目酬金可见范围', en: 'Project group membership separate from compensation access' } },
+  { name: 'workspace_room_messages', domain: 'account', origin: '0403', purpose: { zh: '仅项目群成员可见的聊天记录', en: 'Messages visible to project group members' } },
+  { name: 'workspace_room_summaries', domain: 'account', origin: '0403', purpose: { zh: '由群成员维护的项目总结与版本', en: 'Versioned project summaries written by group members' } },
+  { name: 'workspace_weekly_reports', domain: 'account', origin: '0403', purpose: { zh: '按员工和周保存的周报草稿与提交', en: 'Weekly report drafts and submissions per employee' } },
   { name: 'workspace_project_tasks', domain: 'account', origin: '0344', purpose: { zh: '按员工隔离的项目约定、验收及奖金确认，注销级联删除', en: 'Employee-scoped project terms, acceptance and bonus confirmation with account deletion cascade' } },
   { name: 'site_assistant_attachments', domain: 'storage', origin: '0308', purpose: { zh: 'AI 私有会话图片，账号隔离、内容去重、软删除', en: 'Private owner-scoped chat images with deduplication and soft deletion' } },
   { name: 'competition_group_awards', domain: 'comp', origin: '0303', naturalKey: true, purpose: { zh: '赛事分组获奖快照，独立于 WCA 奖牌统计', en: 'Organizer category award snapshots, separate from WCA medals' } },
@@ -97,11 +103,11 @@ const TABLES: Table[] = [
   { name: 'apple_membership_notifications', domain: 'commerce', origin: '0254', purpose: { zh: '已验签并完成处理的 Apple 通知去重记录', en: 'Deduplication records for verified and processed Apple notifications' } },
   { name: 'effective_memberships', domain: 'commerce', origin: '0254', purpose: { zh: '有效会员视图，显式列名合并网站与 Apple 权益，保留最长有效期', en: 'Effective membership view joining website and Apple grants by explicit columns and retaining the longest validity' } },
   { name: 'mcp_oauth_grants', domain: 'account', origin: '0240', purpose: { zh: '管理员 MCP 授权、PKCE 绑定及凭据摘要；注销级联删除，合并或降权后失效', en: 'Administrator MCP grants, PKCE bindings and credential hashes; deletion cascades, merging or demotion invalidates access' } },
-  { name: 'notification_push_devices', domain: 'account', origin: '0239', purpose: { zh: '已授权的 Android / iOS 推送设备和账号绑定', en: 'Consented Android / iOS push devices and account bindings' } },
+  { name: 'notification_push_devices', domain: 'account', origin: '0239', evolved: [406, 409], purpose: { zh: '已授权的推送设备、账号绑定及访客比赛提醒偏好', en: 'Consented push devices, account bindings and guest competition reminder preferences' } },
   { name: 'notification_push_deliveries', domain: 'account', origin: '0239', purpose: { zh: '纪录手机推送队列及服务商接收状态', en: 'Record push queue and provider acceptance status' } },
   { name: 'competition_notification_preferences', domain: 'account', origin: '0317', purpose: { zh: '比赛公示订阅与已关注比赛的报名提醒偏好', en: 'Competition announcement subscriptions and registration reminder preferences' } },
   { name: 'competition_announcement_events', domain: 'comp', origin: '0317', purpose: { zh: '公示事件及消息箱处理状态，与 Bark 分开记账', en: 'Announcement events and inbox processing state, independent of Bark' } },
-  { name: 'competition_registration_checks', domain: 'comp', origin: '0317', purpose: { zh: '报名提醒的公平调度及官方时间复核', en: 'Fair registration reminder scheduling and official schedule checks' } },
+  { name: 'competition_registration_checks', domain: 'comp', origin: '0317', evolved: [406], purpose: { zh: '报名提醒调度、官方时间复核及报名暂停状态', en: 'Registration reminder scheduling, official schedule checks and registration pause status' } },
   { name: 'record_notification_preferences', domain: 'account', origin: '0238', purpose: { zh: '账号共享的纪录订阅筛选；本人纪录自动纳入', en: 'Account-wide record subscriptions; own records are always included' } },
   { name: 'record_notification_snapshots', domain: 'comp', origin: '0238', purpose: { zh: '首次成绩同步静默基线', en: 'Quiet baseline for first competition synchronization' } },
   { name: 'record_notification_events', domain: 'comp', origin: '0238', purpose: { zh: '跨成绩来源去重的纪录事件及待投递状态', en: 'Source-independent record event deduplication and pending delivery' } },
@@ -449,9 +455,10 @@ const TABLES: Table[] = [
   { name: 'timer_backups', domain: 'studio', origin: '0020', purpose: { zh: '计时器成绩云备份(单快照覆盖)', en: 'Cloud backup of timer sessions (single overwrite snapshot)' }, cols: [
     { name: 'wca_id (PK)' }, { name: 'blob', note: { zh: '导出的 JSON', en: 'exported JSON' } }, { name: 'byte_size, solve_count, updated_at' },
   ] },
-  { name: 'timer_boot_events', domain: 'studio', origin: '0166', purpose: { zh: '按单次打开去重统计计时页启动尝试、成功与失败，保留 90 天', en: 'Deduplicated timer startup attempts, successes, and failures retained for 90 days' }, cols: [
+  { name: 'timer_boot_events', domain: 'studio', origin: '0166', evolved: [408], purpose: { zh: '按单次打开去重统计计时页启动尝试、成功与失败，保留 90 天', en: 'Deduplicated timer startup attempts, successes, and failures retained for 90 days' }, cols: [
     { name: 'boot_id UUID (PK), path, outcome, failure_kind' },
     { name: 'engine_family / major, os_family / major, container, support_status', note: { zh: '仅粗粒度分桶，不保存完整 UA、IP、错误正文或账号', en: 'Coarse buckets only; no raw UA, IP, error text, or account' } },
+    { name: 'trace JSONB', note: { zh: '线路、版本、启动耗时、资源摘要、可见性与超时后续结果', en: 'Delivery, release, timings, resource summary, visibility and timeout follow-up' } },
     { name: 'attempted_at, updated_at' },
   ] },
   { name: 'app_boot_diagnostics', domain: 'studio', origin: '0208', purpose: { zh: '按诊断编号保存脱敏的页面启动错误，供管理员排障，保留 90 天', en: 'Redacted page-startup errors searchable by diagnostic code for 90 days' }, cols: [
@@ -463,6 +470,9 @@ const TABLES: Table[] = [
   { name: 'train_results', domain: 'studio', origin: 'snapshot', purpose: { zh: '公式计时训练成绩', en: 'Trainer (timed-alg) results' } },
   { name: 'collaborative_documents', domain: 'studio', origin: '0122', evolved: [123, 315], purpose: { zh: '通用协作文档与在线表格：标题、类型、所有者及可合并的 Yjs 状态', en: 'Collaborative docs and spreadsheets: title, kind, owner, and mergeable Yjs state' }, cols: [
     { name: 'id (UUID PK), title, kind, owner_key' }, { name: 'general_access, general_role, editors_can_share, editors_can_export, viewers_can_export' }, { name: 'ydoc_state BYTEA', note: { zh: 'Yjs 二进制更新，保留并发编辑语义', en: 'Binary Yjs update preserving concurrent-edit semantics' } }, { name: 'created_at, updated_at' },
+  ] },
+  { name: 'collaborative_document_search', domain: 'studio', origin: '0402', naturalKey: true, purpose: { zh: '随文档删除的正文与单元格搜索缓存，查询时按权限和来源版本筛选', en: 'Revision-checked body and cell search cache scoped by document access and deleted with its source' }, cols: [
+    { name: 'document_id (UUID PK, FK), source_updated_at, body' },
   ] },
   { name: 'collaborative_document_members', domain: 'studio', origin: '0122', naturalKey: true, purpose: { zh: '协作文档成员与 owner / editor / commenter / viewer 权限', en: 'Collaborative-document membership and owner / editor / commenter / viewer roles' }, cols: [
     { name: 'document_id, user_key (PK)' }, { name: 'role, added_by, created_at' },
@@ -542,7 +552,9 @@ const TABLES: Table[] = [
 
   // ── community & ops ─────────────────────────────────────
   { name: 'article', domain: 'community', origin: '0026', purpose: { zh: '/article 社区长文正文', en: 'Community long-form article body' } },
-  { name: 'article_image', domain: 'community', origin: '0026', purpose: { zh: '长文配图', en: 'Article images' } },
+  { name: 'article_image', domain: 'community', origin: '0026', purpose: { zh: '长文配图', en: 'Article images' }, cols: [
+    { name: 'ai_check', note: { zh: '服务端原文件核验结果。marked 检出标识，none 未检出，unreadable 未能完整读取，旧文件为 NULL。', en: 'Server check of original bytes. marked means a marker was found, none means none found, unreadable indicates an incomplete check. Legacy uploads are NULL.' } },
+  ] },
   { name: 'article_report', domain: 'community', origin: '0027', purpose: { zh: '长文举报 / 审核(防滥用)', en: 'Article reports / moderation queue' } },
   { name: 'comments', domain: 'community', origin: 'snapshot', purpose: { zh: '评论', en: 'Comments' } },
   { name: 'recon_featured_solves', domain: 'community', origin: '0263', purpose: { zh: '管理员精选复盘，与首页置顶独立管理', en: 'Administrator-featured solves, independent of homepage pins' } },
@@ -558,8 +570,13 @@ const TABLES: Table[] = [
   { name: 'forum_categories', domain: 'community', origin: '0066', purpose: { zh: '/forum 论坛分类(首页分组标题)', en: 'Forum categories (index group headers)' } },
   { name: 'forum_forums', domain: 'community', origin: '0066', purpose: { zh: '论坛子版(发帖目的地,seed 16 版)', en: 'Forum boards (16 seeded)' } },
   { name: 'forum_threads', domain: 'community', origin: '0066', purpose: { zh: '论坛主题(置顶 / 锁帖 / 软删 + 末帖缓存)', en: 'Forum threads (pin / lock / soft-delete + last-post cache)' } },
-  { name: 'forum_posts', domain: 'community', origin: '0066', purpose: { zh: '论坛帖子(markdown 正文,软删保楼层号)', en: 'Forum posts (markdown body, soft-delete keeps post numbers)' } },
-  { name: 'forum_videos', domain: 'community', origin: '0163', purpose: { zh: '论坛短视频上传元数据，发布前归属账号，发布时原子绑定首帖', en: 'Forum short-video upload metadata, owned before publishing and atomically attached to the first post' } },
+  { name: 'forum_posts', domain: 'community', origin: '0066', purpose: { zh: '论坛帖子（Markdown 正文，软删保留楼层号）', en: 'Forum posts (Markdown body, soft deletion preserves post numbers)' }, cols: [
+    { name: 'ai_generated', note: { zh: 'BOOLEAN NOT NULL DEFAULT FALSE。作者声明本帖含 AI 生成内容。主题沿用首帖声明，回复各自声明。', en: 'BOOLEAN NOT NULL DEFAULT FALSE. The author declares AI-generated content in this post. A thread uses its first post’s disclosure. Each reply has its own.' } },
+    { name: 'ai_detected', note: { zh: 'BOOLEAN NOT NULL DEFAULT FALSE。发布或编辑正文时根据附件核验记录计算，独立于作者声明。', en: 'BOOLEAN NOT NULL DEFAULT FALSE. Derived from attachment checks on publication or body edits, independently of the author disclosure.' } },
+  ] },
+  { name: 'forum_videos', domain: 'community', origin: '0163', purpose: { zh: '论坛短视频上传元数据，发布前归属账号，发布时原子绑定首帖', en: 'Forum short-video upload metadata, owned before publishing and atomically attached to the first post' }, cols: [
+    { name: 'ai_check', note: { zh: '服务端原文件核验结果。marked 检出标识，none 未检出，unreadable 未能完整读取，旧文件为 NULL。', en: 'Server check of original bytes. marked means a marker was found, none means none found, unreadable indicates an incomplete check. Legacy uploads are NULL.' } },
+  ] },
   { name: 'forum_reactions', domain: 'community', origin: '0066', purpose: { zh: '帖子反应(一人一帖一条,可换类型)', en: 'Post reactions (one per user per post)' } },
   { name: 'forum_reports', domain: 'community', origin: '0066', purpose: { zh: '帖子举报(一人一帖一条,resolved_at 空 = 待处理)', en: 'Post reports (one per user per post, null resolved_at = open)' } },
   { name: 'quiz_questions', domain: 'community', origin: '0100', purpose: { zh: '/quiz 社区题:登录用户自己出的题,直接上线,与内置题库同池出场', en: '/quiz community questions — written by members, live immediately, drawn alongside the built-in bank' }, cols: [
@@ -631,6 +648,10 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 400, slug: 'restore_approved_platform_video_lessons', desc: { zh: '补发已上线课程中通过审核的历史视频课时，沿用原观看权限和顺序。', en: 'Restore first publication for approved video lessons in live courses, preserving viewing permissions and order.' } },
+  { n: 401, slug: 'platform_course_visibility', desc: { zh: '整门课程的学员访问开关，独立于审核状态。', en: 'Course-wide learner visibility independent of publication review.' } },
+  { n: 398, slug: 'platform_course_working_drafts', desc: { zh: '保留已发布课程的编辑草稿，撤回归档课程遗留的待审项。', en: 'Keep working drafts for published courses and withdraw stranded reviews for archived courses.' } },
+  { n: 399, slug: 'platform_lesson_working_drafts', desc: { zh: '允许已发布课时保存独立的编辑草稿。', en: 'Allow published lessons to retain separate working drafts.' } },
   { n: 381, slug: 'cubiq_nav_site', desc: { zh: '网址导航收录 CFOP 视频复盘工具 cubiq。', en: 'List cubiq in the directory for CFOP video reconstruction.' } },
   { n: 380, slug: 'guest_competition_push', desc: { zh: '游客设备按国家订阅公开比赛公示。', en: 'Country subscriptions for competition announcements on guest devices.' } },
   { n: 379, slug: 'competition_late_cube_connection', desc: { zh: '记录打乱发放后才连接的智能魔方，沿用本把原始截止时间。', en: 'Preserve the original attempt deadline when a smart cube connects after scramble release.' } },
@@ -642,6 +663,16 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 389, slug: 'workspace_communication', desc: { zh: '增加员工交流信息与回复，复用工作台成员权限。', en: 'Add employee posts and replies under the existing workspace member policy.' } },
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
+  { n: 407, slug: 'workspace_admin_grants', desc: { zh: '员工账号的分项管理员权限。', en: 'Delegated administrator permissions for employees.' } },
+  { n: 408, slug: 'timer_boot_trace', desc: { zh: '在 timer_boot_events.trace 中记录计时器启动耗时、资源摘要和超时后的恢复情况。', en: 'Store timer startup timings, resource summaries and recovery after timeouts in timer_boot_events.trace.' } },
+  { n: 409, slug: 'android_huawei_getui', desc: { zh: '允许华为 Android 独立包登记个推设备。', en: 'Allow Getui device registration for the Huawei Android package.' } },
+  { n: 411, slug: 'forum_media_ai_check', desc: { zh: '记录图片和论坛视频的服务端 AI 标识核验结果，分开保存帖子附件命中状态和作者声明。', en: 'Store server checks for image and video markers separately from forum author disclosures.' } },
+  { n: 410, slug: 'forum_ai_generated', desc: { zh: '新增 forum_posts.ai_generated，记录每层作者的 AI 生成声明，已有帖子默认为 false。', en: 'Add forum_posts.ai_generated for each author’s AI disclosure. Existing posts default to false.' } },
+  { n: 406, slug: 'competition_milestone_reminders', desc: { zh: '保存游客设备的比赛提醒选项与赛事报名暂停状态。', en: 'Store guest milestone choices and observed registration pauses.' } },
+  { n: 405, slug: 'workspace_shared_html', desc: { zh: '员工发布的 HTML、版本及撤下状态，两站共享同一公开版本。', en: 'Employee HTML publications, versions and withdrawals served on both sites.' } },
+  { n: 404, slug: 'workspace_expense_settings', desc: { zh: '保存本公司员工报销助手的设置及版本。', en: 'Store company expense assistant settings and revision.' } },
+  { n: 403, slug: 'workspace_team_rooms', desc: { zh: '项目群聊、群成员、项目总结及员工周报。', en: 'Project groups, membership, summaries and weekly reports.' } },
+  { n: 402, slug: 'collaborative_document_search', desc: { zh: '按已保存文档版本缓存正文和单元格文本，按当前文档权限检索。', en: 'Cache searchable rich text and cell contents by saved revision under document permissions.' } },
   { n: 397, slug: 'platform_stage_assessment', desc: { zh: '为账号学习阶段偏好保存最近一次五把定档测试。', en: 'Store the latest five-solve assessment with the account learning stage.' } },
   { n: 396, slug: 'workspace_git_activity', desc: { zh: '工作台成员增加 Git 作者绑定，并保存 Dev App 同步的个人提交汇总。', en: 'Add Git author binding to workspace members and store Dev App commit summaries.' } },
   { n: 395, slug: 'career_application_cubing', desc: { zh: '招聘申请记录 WCA ID 或三阶魔方平均还原时间。', en: 'Store a WCA ID or average 3×3 solve time with career applications.' } },

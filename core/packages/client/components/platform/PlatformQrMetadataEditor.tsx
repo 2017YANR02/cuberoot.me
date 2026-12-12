@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, GripVertical, ExternalLink, Plus, Trash2 } from '@a
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
 import { useT } from '@/hooks/useT';
+import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
 import { getPlatformQrCard, type PlatformQrCard } from '@/lib/platform-qr-card';
 import {
   PLATFORM_QR_LINK_LIMIT,
@@ -73,6 +74,9 @@ export function PlatformQrMetadataEditor({ entity, resourceId, busy, runAction, 
   const dragIndex = useRef<number | null>(null);
   const linksRef = useRef<HTMLOListElement>(null);
   const initial = useMemo(() => valuesFromEntity(entity), [entity]);
+  const [primary, alternate] = t('zh', 'en') === 'zh' ? ['titleZh', 'titleEn'] as const : ['titleEn', 'titleZh'] as const;
+  const titleKey = editableCopyKey(initial, primary, alternate);
+  const otherTitleKey = titleKey === primary ? alternate : primary;
   const { values, setValues, submission, isCurrent, accept } = usePlatformFormDraft(resourceId, initial);
   const requestScope = useRef<AbortController | null>(null);
   const [savingCard, setSavingCard] = useState(false);
@@ -195,12 +199,12 @@ export function PlatformQrMetadataEditor({ entity, resourceId, busy, runAction, 
           <textarea autoComplete="off" className="platform-field-control platform-field-textarea" rows={values.targetKind === 'content' ? 4 : 2} required maxLength={4000} value={values.targetValue} onChange={(event) => setValues((current) => ({ ...current, targetValue: event.target.value }))} />
         </label>
         <label>
-          <span>{t('中文标题', 'Chinese title')}</span>
-          <input autoComplete="off" className="platform-field-control" value={values.titleZh} maxLength={240} onChange={(event) => setValues((current) => ({ ...current, titleZh: event.target.value }))} />
-        </label>
-        <label>
-          <span>{t('英文标题', 'English title')}</span>
-          <input autoComplete="off" className="platform-field-control" value={values.titleEn} maxLength={240} onChange={(event) => setValues((current) => ({ ...current, titleEn: event.target.value }))} />
+          <span>{t('标题', 'Title')}</span>
+          <input autoComplete="off" className="platform-field-control" value={values[titleKey]} maxLength={240}
+            onChange={(event) => {
+              const title = event.currentTarget.value;
+              setValues(current => ({ ...current, ...updatedCopyPair(current, titleKey, otherTitleKey, title) }));
+            }} />
         </label>
         <label className="platform-form-wide">
           <span>{t('落地页介绍与卡片背面副文案', 'Landing introduction and card back subline')}</span>
@@ -251,10 +255,10 @@ export function PlatformQrMetadataEditor({ entity, resourceId, busy, runAction, 
       </section>
 
       {message ? <p className="platform-form-error" role="alert">{message}</p> : null}
-      <div className={styles.footer}>
-        <button type="submit" className="platform-button platform-button-primary" disabled={working}>{working ? t('保存中…', 'Saving…') : t('保存二维码', 'Save QR code')}</button>
+      <div className={`${styles.footer} platform-form-actions`}>
         <AppLink href={`/platform/qr/${encodeURIComponent(values.code || resourceId)}?stay=1`} target="_blank" rel="noreferrer" prefetch={false}>{t('预览落地页', 'Preview landing page')}<ExternalLink aria-hidden /></AppLink>
         <AppLink href={platformQrCardStudioHref(values.code || resourceId)} prefetch={false}>{t('打开卡片工作室', 'Open card studio')}</AppLink>
+        <button type="submit" className="platform-button platform-button-primary" disabled={working}>{working ? t('保存中…', 'Saving…') : t('保存二维码', 'Save QR code')}</button>
       </div>
     </form>
   );

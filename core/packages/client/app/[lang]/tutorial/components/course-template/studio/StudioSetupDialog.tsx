@@ -15,8 +15,8 @@ type Brush = typeof brushes[number];
 const nameOf = (brush: Brush) => brush === 'gray' ? t('灰', 'Gray')
   : brush === 'original' ? t('恢复原色', 'Restore original color') : CUBE_COLOR_NAMES[brush];
 
-export default function StudioSetupDialog({ setup, rotation, orientation, focus, paint, moves, getStickering, relocateFocus, onApply, onClose }: {
-  setup: string; rotation: Demo['sceneRot']; orientation: string; focus: PieceFocus; paint?: StickerPaint;
+export default function StudioSetupDialog({ setup, rotation, orientation, puzzle = '4x4', focus, paint, moves, getStickering, relocateFocus, onApply, onClose }: {
+  puzzle?: '3x3' | '4x4'; setup: string; rotation: Demo['sceneRot']; orientation: string; focus: PieceFocus; paint?: StickerPaint;
   moves: readonly string[];
   getStickering: (setup: string, focus: PieceFocus) => NonNullable<ComponentProps<typeof AlgPlayer>['stickeringAtStep']>;
   relocateFocus: (focus: PieceFocus, fromSetup: string, toSetup: string) => PieceFocus;
@@ -55,13 +55,13 @@ export default function StudioSetupDialog({ setup, rotation, orientation, focus,
         <button type="button" className="studio-button" aria-pressed={mode === 'paint'} onClick={() => setMode('paint')}>{tr(t('涂色', 'Paint'))}</button>
       </div>
       <div className="studio-setup-cube">
-        <AlgPlayer key={reset} ref={player} puzzle="4x4" set="" alg="" setup={base} orientation={orientation}
+        <AlgPlayer key={reset} ref={player} puzzle={puzzle} set="" alg="" setup={base} orientation={orientation}
           sceneRot={rotation} fillPane controlMode="none" showHands={false} interactionMode={mode === 'turn' ? 'turn' : 'view'}
           onReady={() => setReady(true)} onUserMove={move => setTurns(current => [...current, move])}
           onCubeletTap={mode === 'paint' ? ({ stickerId }) => { if (stickerId) paintSticker(stickerId, brush); } : undefined}
           stickeringAtStep={stickering} stickerColorOverrides={overrides} />
       </div>
-      {mode === 'paint' ? <div className="studio-switch studio-setup-palette" role="group" aria-label={tr(t('贴纸颜色', 'Sticker color'))}>
+      {mode === 'paint' ? <div className="studio-switch studio-setup-palette" role="group" aria-label={tr(t('涂色颜色', 'Sticker color'))}>
         {brushes.map(color => <button type="button" className="studio-button" key={color} aria-pressed={brush === color} onClick={() => setBrush(color)}
           aria-label={tr(nameOf(color))}>
           {color === 'original' ? tr(nameOf(color)) : <span className="studio-setup-swatch" style={{ backgroundColor: paintFill(color) }} />}

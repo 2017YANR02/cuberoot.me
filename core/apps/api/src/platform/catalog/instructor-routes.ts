@@ -273,12 +273,13 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
       `, [actor.userId]);
       if (existing[0]) conflict('A pending instructor application already exists');
       if(homepage)await requireOwnedProfileImages(db,homepage,actor.ownerKey);
+      const applicantName = actor.displayName.trim() || publicName || actor.ownerKey;
       const rows = await platformQuery<{ id: string; status: string }>(db, `
         INSERT INTO platform_instructor_applications (
           applicant_user_id, applicant_display_name_snapshot, application_snapshot
         ) VALUES ($1, $2, $3::jsonb)
         RETURNING id::text AS id, status
-      `, [actor.userId, actor.displayName, { experience, specialties, contact, ...(city ? { city } : {}), ...(teachingMode ? { teachingMode } : {}), ...(achievements ? { achievements } : {}),
+      `, [actor.userId, applicantName, { experience, specialties, contact, ...(city ? { city } : {}), ...(teachingMode ? { teachingMode } : {}), ...(achievements ? { achievements } : {}),
         ...(publicName && (publicBio || profileDeferred || homepage) ? { publicName, publicNameEn: publicNameEn ?? '', publicBio:publicBio??'', profileVisible: profileVisible ?? false } : {}),...(profileDeferred?{profileDeferred:true}:{}),...(homepage?{homepage}:{}) }]);
       await enqueuePlatformEvent(db, 'platform.instructor.application_submitted', 'instructor_application', rows[0].id,
         `instructor-application:${rows[0].id}:submitted`, { applicationId: rows[0].id });

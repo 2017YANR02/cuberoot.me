@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from 'react';
+import { apiUrl } from '@/lib/api-base';
+import type { CompInfo } from '@/lib/comp-wcif';
+import { competitionRetryMs, competitionWindow, readChangedCompetition, type CompetitionTiming, type CompetitionSnapshot } from '@/lib/competition-refresh';
+
+export function useCompetitionWindow(
+  timing: CompetitionTiming | null, info?: Pick<CompInfo, 'start_date' | 'end_date'> | null,
+) {
+  // A legacy response has no dates. Keep using the independently cached competition metadata.
+  const firstRoundAt = timing?.firstRoundAt;
+  const startDate = timing?.startDate || info?.start_date;
+  const endDate = timing?.endDate || info?.end_date;
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      clearTimeout(timer);
+      const value = Date.now();
+      setNow(value);
+      const { wakeAt } = competitionWindow({ firstRoundAt, startDate, endDate }, value);
+      if (wakeAt) timer = setTimeout(sync, Math.min(86400_000, wakeAt - value));
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', sync); };
+  }, [firstRoundAt, startDate, endDate]);
+  return competitionWindow({ firstRoundAt, startDate, endDate }, now ?? 0);
+}
+
+/** Recheck a stale snapshot or an opening roster without retrying a denied visitor request. */
+export function useCompetitionRecheck<T extends CompetitionSnapshot>(
+  data: T | null, hasResults: boolean, active: boolean, accept: (next: T) => void,
+  onBlocked: () => void,
+  { live = true, requestedSource }: { live?: boolean; requestedSource?: string } = {},
+) {
+  const { slug, source, fetchedAt, stale } = data ?? {};
+  const acceptRef = useRef(accept);
+  const blockedRef = useRef(onBlocked);
+  acceptRef.current = accept;
+  blockedRef.current = onBlocked;
+  useEffect(() => {
+    if (!active || !slug || !fetchedAt || (requestedSource && requestedSource !== source)) return;
+    // Match the source selected for the initial SSE request. The same-origin proxy
+    // intentionally only accepts auto-selection, so pinned reads use the protected API.
+    const path = requestedSource
+      ? apiUrl('/v1/cubing-live/' + encodeURIComponent(slug) + '?v=5&source=' + encodeURIComponent(requestedSource))
+      : '/api/comp/' + encodeURIComponent(slug) + '?v=5';
+    const previous = { slug, source, fetchedAt, stale };
+    let pending: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let checks = 0;
+    let stopped = false;
+    let retryAt = 0;
+    const check = async () => {
+      if (stopped || pending || document.visibilityState === 'hidden') return;
+      if (retryAt > Date.now()) { timer = setTimeout(check, retryAt - Date.now()); return; }
+      // For a stale archive, allow the pending refresh time to finish without
+      // turning a completed competition into a permanent polling subscription.
+      if (!live && checks >= 3) { stopped = true; return; }
+      checks++;
+      const controller = new AbortController();
+      pending = controller;
+      let delay = 60_000;
+      try {
+        const next = await readChangedCompetition<T>(path, previous, hasResults, controller.signal, requestedSource);
+        if (controller.signal.aborted) return;
+        if (next) acceptRef.current(next);
+        failures = 0;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const retry = competitionRetryMs(error, failures++);
+        if (retry === null) { stopped = true; blockedRef.current(); return; }
+        delay = retry;
+        retryAt = Date.now() + delay;
+      } finally {
+        if (pending === controller) {
+          pending = undefined;
+          if (!stopped) timer = setTimeout(check, delay);
+        }
+      }
+    };
+    const pause = () => {
+      clearTimeout(timer);
+      pending?.abort();
+      pending = undefined;
+    };
+    const onVisibility = () => {
+      pause();
+      if (document.visibilityState === 'visible') void check();
+    };
+    if (document.visibilityState === 'visible') timer = setTimeout(check, stale ? 10_000 : 60_000);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopped = true;
+      pause();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [slug, source, fetchedAt, stale, hasResults, active, live, requestedSource]);
+}

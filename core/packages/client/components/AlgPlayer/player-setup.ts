@@ -3,29 +3,29 @@ import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { normalizeAlgForTwisty } from '@/lib/alg_normalize';
 import { invertFtoEifAlgorithm } from '@/lib/fto-eif-image';
 import { invertSq1Alg, parseSq1Tokens } from '@cuberoot/shared/sq1-notation';
-import {
-  clockStepsToString,
-  invertClockSteps,
-  parseClockSteps,
-} from '@/lib/clock-notation';
+import { invertClockAlg } from '@/lib/clock-notation';
 
 /** Puzzles the shared player can render, including /sim-only teaching previews. */
 export type AlgPlayerPuzzle = AlgPuzzle | 'clock' | 'ivy' | 'baby_fto';
 
-export type PreviewSetupCut = { beforeMove: number; setup?: string };
+export type FtoPieceFocus = 'corners' | 'edges' | 'centers';
+
+export type PreviewSetupCut = { beforeMove: number; setup?: string; pauseMs?: number };
 
 /** Each cut occupies one scrubber position. With no setup, it only advances the timeline. */
-export function insertPreviewSetupCuts(moves: string[], cuts: readonly PreviewSetupCut[]) {
-  const steps: string[] = [];
+export function insertPreviewSetupCuts<Move>(moves: Move[], cuts: readonly PreviewSetupCut[], cutStep: Move) {
+  const steps: Move[] = [];
   const scenes: { start: number; setup: string }[] = [];
+  const observationPauses = new Map<number, number>();
   let from = 0;
-  for (const { beforeMove, setup } of cuts) {
-    steps.push(...moves.slice(from, beforeMove), '');
+  for (const { beforeMove, setup, pauseMs } of cuts) {
+    steps.push(...moves.slice(from, beforeMove), cutStep);
     if (setup !== undefined) scenes.push({ start: steps.length, setup });
+    if (pauseMs !== undefined) observationPauses.set(steps.length - 1, pauseMs);
     from = beforeMove;
   }
   steps.push(...moves.slice(from));
-  return { moves: steps, scenes };
+  return { moves: steps, scenes, observationPauses };
 }
 
 /** 公式动画和记号教学共用 1 STM/s 的默认节奏。 */
@@ -120,7 +120,7 @@ export function resolvePlayerSetup(
   if (startSolved) return '';
   if (puzzle === 'clock') {
     if (setup?.trim()) return setup.trim();
-    return clockStepsToString(invertClockSteps(parseClockSteps(alg)));
+    return invertClockAlg(alg);
   }
   if (puzzle === 'baby_fto') {
     if (setup?.trim()) return setup.trim();

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { shareOrDownloadBackup } from './file-export';
+import { receivePdfExport, shareOrDownloadBackup } from './file-export';
 import type { InstalledAppHost } from './platform';
 
 describe('installed file export', () => {
@@ -19,4 +19,19 @@ describe('installed file export', () => {
     host.exportFile = undefined;
     await expect(shareOrDownloadBackup(host, 'text')).rejects.toThrow('Native file export unavailable');
   });
+});
+
+it('acknowledges PDF picker cancellation separately from failure and rejects paths', async () => {
+  const { MOBILE_PDF_EXPORT } = await import('@cuberoot/shared/mobile-embed');
+  const port = { postMessage: vi.fn(), close: vi.fn() };
+  const data = { type: MOBILE_PDF_EXPORT, pdf: new Blob(['%PDF-'], {type:'application/pdf'}), filename:'../bad.pdf' };
+  const event = { data, ports: [port] } as unknown as MessageEvent;
+  const save = vi.fn().mockRejectedValue(new DOMException('cancelled', 'AbortError'));
+  expect(receivePdfExport(event, save)).toBe(true);
+  expect(save).not.toHaveBeenCalled();
+  expect(port.postMessage).toHaveBeenCalledWith('error');
+  data.filename = 'question.pdf';
+  expect(receivePdfExport(event, save)).toBe(true);
+  await Promise.resolve();
+  expect(port.postMessage.mock.calls.map(([status]) => status)).toEqual(['error', 'accepted', 'cancelled']);
 });

@@ -13,6 +13,8 @@ export interface RecordPushPort {
   appId(): Promise<string>;
   identity(): { installationId: string; secret: string };
   request(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown, token?: string): Promise<{ enabled?: boolean }>;
+  /** Optional local consent gate. Never starts an SDK or contacts the server. */
+  authorize?(): Promise<boolean>;
   start(): Promise<PushStatus>;
   status(): Promise<PushStatus>;
   stop(): Promise<unknown>;
@@ -29,6 +31,11 @@ export class RecordPushController {
   private registeredAt = 0;
   private loggedOutToken: string | null = null;
   constructor(private readonly port: RecordPushPort) {}
+
+  /** Hosts with a local launch prompt can settle it before mounting online content. */
+  async prepareLaunch(): Promise<void> {
+    if (this.port.authorize && guestCompetitionSettings().enabled) await this.port.authorize();
+  }
 
   sync(session: WebSession | null): Promise<void> {
     if (session?.token === this.loggedOutToken) return this.queue.catch(() => undefined);
@@ -92,9 +99,15 @@ export class RecordPushController {
       if (!session) { this.startedFor = null; await this.port.stop(); }
       return;
     }
-    const appId = await this.port.appId();
     const initial = await this.port.status();
-    if (!initial.configured) return;
+    if (!initial.configured || this.desired !== session) return;
+    if (this.port.authorize && !await this.port.authorize()) {
+      if (device) await this.revoke(device);
+      this.startedFor = null;
+      return;
+    }
+    if (this.desired !== session) return;
+    const appId = await this.port.appId();
     const target = new URLSearchParams({ appId, provider: initial.provider ?? 'getui', environment: initial.environment ?? 'production' });
     const config = await this.port.request('GET', `/notifications/push/config?${target}`, undefined, session?.token);
     if (!config.enabled || this.desired !== session) {
@@ -117,12 +130,13 @@ export class RecordPushController {
       await this.port.storage.setItem(KEY, JSON.stringify(device));
     }
     const countries = guest ? guestCountries(guest.regions) : undefined;
-    const binding = `${uid}:${JSON.stringify(countries)}:${status.provider}:${status.environment}:${status.clientId}`;
+    const milestones = guest ? guest.milestones ?? ['comp_registration_open'] : undefined;
+    const binding = `${uid}:${JSON.stringify(countries)}:${JSON.stringify(milestones)}:${status.provider}:${status.environment}:${status.clientId}`;
     if (this.registered === binding && Date.now() - this.registeredAt < 3_600_000) return;
     if (this.desired !== session) return;
     await this.port.request('PUT', '/notifications/push/device', {
       installationId: device.installationId, secret: device.secret, appId, clientId: status.clientId, pushVersion: NOTIFICATION_PUSH_VERSION,
-      ...(guest ? { guestCountries: countries } : {}),
+      ...(guest ? { guestCountries: countries, guestMilestones: milestones } : {}),
       ...(status.provider ? { provider: status.provider, environment: status.environment } : {}),
     }, session?.token);
     this.registered = binding;
@@ -130,7 +144,7 @@ export class RecordPushController {
   }
 }
 
-type NativeInboxPush = Pick<RecordPushPort, 'storage' | 'appId' | 'start' | 'status' | 'stop'>;
+type NativeInboxPush = Pick<RecordPushPort, 'storage' | 'appId' | 'authorize' | 'start' | 'status' | 'stop'>;
 
 export function createInstalledInboxPush(native: NativeInboxPush): RecordPushController {
   return new RecordPushController({

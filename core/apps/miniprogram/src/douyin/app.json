@@ -1,0 +1,26 @@
+{
+  "pages": [
+    "pages/alg-library/index",
+    "pages/players/index",
+    "pages/records/index",
+    "pages/glossary/index"
+  ],
+  "window": {
+    "backgroundColor": "#ffffff",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "魔方根"
+  },
+  "tabBar": {
+    "color": "#626874",
+    "selectedColor": "#2563eb",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/alg-library/index", "text": "公式库" },
+      { "pagePath": "pages/players/index", "text": "选手" },
+      { "pagePath": "pages/records/index", "text": "纪录" },
+      { "pagePath": "pages/glossary/index", "text": "词典" }
+    ]
+  }
+}

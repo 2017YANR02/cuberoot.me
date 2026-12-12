@@ -44,7 +44,5 @@ export interface CommonProps {
   onSaved?: () => void;
   applicationRefreshing?: boolean;
   applicationActionError?: string | null;
-  moderationPage?: number;
-  onModerationPage?: (page: number) => void;
   reviewMessage?: { text: string; error?: boolean } | null;
 }

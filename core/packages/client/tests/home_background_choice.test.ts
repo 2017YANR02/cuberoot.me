@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOME_BACKGROUNDS, HOME_BACKGROUND_KEY, isHomeBackgroundChoice, resolveHomeBackground } from '@/lib/home-backgrounds';
-import { useHomeBackgroundChoice } from '@/hooks/useHomeBackgroundChoice';
+import { useHomeBackgroundChoice, useHomeScene } from '@/hooks/useHomeBackgroundChoice';
 import { useEffectiveTheme } from '@/lib/theme';
 
 function Picker({ theme = 'dark', value = '07' }: { theme?: 'light' | 'dark'; value?: '07' | '08' | 'none' }) {
@@ -174,10 +174,12 @@ describe('shared homepage background choice', () => {
     }
   });
 
-  it('starts with no image and restores the last image per theme after disabling and remounting', async () => {
+  it('restores dynamic and static choices after switching to solid color and remounting', async () => {
     let state: ReturnType<typeof useHomeBackgroundChoice>;
+    let scene: ReturnType<typeof useHomeScene>;
     function Preferences({ theme }: { theme: 'light' | 'dark' }) {
       state = useHomeBackgroundChoice(theme);
+      scene = useHomeScene(theme);
       return null;
     }
     const host = document.createElement('div');
@@ -188,9 +190,14 @@ describe('shared homepage background choice', () => {
     try {
       for (const [theme, image] of [['light', '07'], ['dark', '08']] as const) {
         await show(theme);
-        expect(state![2]).toBe(false);
+        expect(state![2]).toBe(true);
+        await act(async () => state![1](image));
+        await act(async () => scene![1]('tiles'));
+        await act(async () => state![3](false));
+        expect(state![0]).toBe('none');
         await act(async () => state![3](true));
-        expect(resolveHomeBackground(state![0], theme)?.id).toBe(theme === 'dark' ? '03' : '01');
+        expect(state![0]).toBe('transparent');
+        expect(scene![0]).toBe('tiles');
         await act(async () => state![1](image));
         await act(async () => state![3](false));
         expect(state![2]).toBe(false);

@@ -75,11 +75,15 @@ export function requireBilingualTitle(titleZh: string | undefined, titleEn: stri
   return { titleZh: zh || en, titleEn: en || zh };
 }
 
-export const COURSE_PRESENTATION = `((
-  (c.presentation_defaults - ARRAY['summaryZh','summaryEn'])
-  - CASE WHEN r.presentation ? 'level' THEN ARRAY['levelZh','levelEn'] ELSE ARRAY[]::text[] END
-  - CASE WHEN r.presentation ? 'target' THEN ARRAY['targetZh','targetEn'] ELSE ARRAY[]::text[] END
-) || COALESCE(r.presentation, '{}'::jsonb))`;
+export function effectiveCoursePresentation(column: 'r.presentation' | 'live.presentation' | '($2::jsonb)') {
+  return `((
+    (c.presentation_defaults - ARRAY['summaryZh','summaryEn'])
+    - CASE WHEN ${column} ? 'level' THEN ARRAY['levelZh','levelEn'] ELSE ARRAY[]::text[] END
+    - CASE WHEN ${column} ? 'target' THEN ARRAY['targetZh','targetEn'] ELSE ARRAY[]::text[] END
+  ) || COALESCE(${column}, '{}'::jsonb))`;
+}
+
+export const COURSE_PRESENTATION = effectiveCoursePresentation('r.presentation');
 
 export function courseProjection(presentation = `(${COURSE_PRESENTATION} - 'trialLessonIds')`) {
   return `

@@ -1,24 +1,25 @@
 'use client';
 
-import { Suspense, cloneElement, isValidElement, useState, type ReactNode, type MouseEvent } from 'react';
+import { Suspense, useState, type ReactNode, type MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
-import { NavigationShell } from '@app-foundation/navigation-ui';
-import { Activity, BookOpen, CalendarDays, ClipboardList, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, UserRoundPlus, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
+import { Activity, BookOpen, FileText, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
-import '@app-foundation/navigation-ui/navigation.css';
 import '@app-foundation/workspace-ui/workspace.css';
 import AppLink from '@/components/AppLink';
-import CubeRootLogo from '@/components/CubeRootLogo';
+import WorkspaceNavigationShell from '@/components/WorkspaceNavigationShell';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
-import { useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
+import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
-import '@/components/menu-toggle-icon.css';
 import { ADMIN_SECTION_LABELS } from '../admin/sections';
-import { WorkspaceRoleBadge, WorkspaceRoleContext, type WorkspaceRole } from './WorkspaceIdentity';
+import { useWorkspaceRoleLabel, WorkspaceRoleContext, WorkspaceSidebarHrefs, type WorkspaceRole } from './WorkspaceIdentity';
+import { workspaceSection } from './workspace-section';
 import './workspace.css';
 import '../admin/admin.css';
+
+// CubeRoot Dev keeps Collaboration in its native sidebar.
+const desktopSidebarHrefs = new Set(['/admin/team?section=communication']);
 
 function Navigation({ children }: { children: ReactNode }) {
   const t = useT();
@@ -31,40 +32,42 @@ function Navigation({ children }: { children: ReactNode }) {
   const [devApp] = useQueryState('devApp', parseAsString);
   const [view] = useQueryState('view', parseAsString);
   const framed = useDevDashboardFrame();
+  const employeeDesktop = useEmployeeWorkspaceDesktop();
+  const hubChild = pathname === '/admin/team-room' || pathname === '/admin/share-pages'
+    || (pathname === '/admin/team' && ['tasks', 'reviews', 'checklists', 'schedule', 'work-calendar', 'members'].includes(section ?? ''));
+  const inAdmin = !hubChild && (pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team'));
+  const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
+  const roleLabel = useWorkspaceRoleLabel(inAdmin ? accountRole : workspaceRole ?? accountRole);
   if (pathname === '/admin/team' && section === 'communication' && devApp === '1') {
     return <div className="staff-workspace workspace-communication-native">{children}</div>;
   }
   if (framed || !user || isContractReaderPath(pathname)) return <>{children}</>;
+  if (employeeDesktop) return <div className="staff-workspace workspace-desktop-content"><div className="staff-main">
+    <WorkspaceSidebarHrefs.Provider value={desktopSidebarHrefs}>{children}</WorkspaceSidebarHrefs.Provider>
+  </div></div>;
 
-  const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team');
-  const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
-  const teamSection = section === 'offboarding' ? 'onboarding' : section ?? 'mine';
+  const teamSection = hubChild ? 'hub' : workspaceSection(section, view);
   const teamItems = [
+    { id: 'hub', label: t('控制台', 'Console'), Icon: LayoutDashboard },
+    { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
     { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
-    { id: 'checklists', label: t('清单', 'Checklists'), Icon: ClipboardList },
-    { id: 'schedule', label: t('排期', 'Schedule'), Icon: FolderKanban },
-    ...(admin ? [{ id: 'work-calendar', label: t('日历', 'Calendar'), Icon: CalendarDays }] : []),
-    ...(superAdmin ? [{ id: 'members', label: t('成员', 'Members'), Icon: ShieldCheck }] : []),
-    { id: 'onboarding', label: t('入/离职', 'Onboarding / Offboarding'), Icon: UserRoundPlus },
-    { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
+    { id: 'contracts', label: t('合同', 'Contracts'), Icon: FileText },
   ].map(({ id, label, Icon }) => ({ id, label, href: `/admin/team?section=${id}`, icon: <Icon size={18} aria-hidden />, active: !inAdmin && teamSection === id }));
   const adminItems = [
     { id: 'overview', label: t('总览', 'Overview'), Icon: LayoutDashboard, href: '/admin' },
     { id: 'analytics', label: t('产品使用', 'Product usage'), Icon: Activity, href: '/admin/product-analytics' },
     { id: 'users', label: t(...ADMIN_SECTION_LABELS.users), Icon: Users, href: '/admin/users' },
-    { id: 'content', label: t('内容 / 社区', 'Content / Community'), Icon: BookOpen, href: '/admin?section=content' },
-    { id: 'commerce', label: t('课程 / 商业', 'Courses / Commerce'), Icon: Activity, href: '/admin?section=commerce' },
-    { id: 'system', label: t('磁盘', 'Disk'), Icon: Wrench, href: '/admin/disk' },
+    { id: 'content', label: t(...ADMIN_SECTION_LABELS.content), Icon: BookOpen, href: '/admin?section=content' },
+    { id: 'system', label: t('运维', 'Operations'), Icon: Wrench, href: '/admin/disk' },
     { id: 'work', label: t('工作资料', 'Work resources'), Icon: FolderKanban, href: '/admin?section=system&view=workspace' },
-    { id: 'monitoring', label: t('AI 聊天', 'AI chat'), Icon: Activity, href: '/admin?section=system&view=monitoring' },
-    { id: 'tax', label: t('税务', 'Tax'), Icon: ShieldCheck, href: '/admin?section=system&view=tax' },
   ].map(({ id, label, Icon, href }) => {
     const selected = pathname === '/admin/product-analytics' ? 'analytics'
       : pathname === '/admin/users' ? 'users'
       : pathname === '/admin/interview' || pathname === '/admin/careers' ? 'work'
       : pathname === '/admin/disk' || pathname === '/admin/releases' ? 'system'
-      : section === 'system' ? ({ workspace: 'work', monitoring: 'monitoring', tax: 'tax' }[view ?? ''] ?? 'system')
+      : section === 'system' ? ({ workspace: 'work', monitoring: 'analytics', tax: 'work' }[view ?? ''] ?? 'system')
+      : section === 'commerce' ? 'content'
       : section ?? 'overview';
     return { id, label, href, icon: <Icon size={18} aria-hidden />, active: inAdmin && selected === id };
   });
@@ -78,26 +81,21 @@ function Navigation({ children }: { children: ReactNode }) {
       if (other !== group) other.open = false;
     });
   };
-  return <div onClickCapture={onGroupClick}><NavigationShell className="staff-workspace cuberoot-workspace-navigation" mainClassName={`staff-main${inAdmin ? ' admin-navigation__content' : ''}`} contentAs="div"
+  return <div onClickCapture={onGroupClick}><WorkspaceNavigationShell className="staff-workspace cuberoot-workspace-navigation" mainClassName={`staff-main${inAdmin ? ' admin-navigation__content' : ''}`} contentAs="div"
     items={[]} groups={[
       { id: 'team', label: t('团队协作', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin },
       ...(admin ? [{ id: 'admin', label: t('网站管理', 'Site management'), icon: <ShieldCheck size={18} aria-hidden />, items: adminItems, defaultOpen: inAdmin }] : []),
     ]}
     labels={{ navigation: t('工作台导航', 'Workspace navigation'), show: t('显示侧边栏', 'Show sidebar'), hide: t('隐藏侧边栏', 'Hide sidebar'), openMobile: t('打开导航', 'Open navigation'), closeMobile: t('关闭导航', 'Close navigation') }}
     renderLink={props => <AppLink {...props} prefetch={false} />}
-    header={toggle => <header className="staff-header">
-      <CubeRootLogo className="staff-brand" />
-      <div className="staff-header-actions">
-        <WorkspaceRoleBadge role={inAdmin ? accountRole : workspaceRole ?? accountRole} />
-        <AppLink href="/account" prefetch={false}>{user.name || t('我的账号', 'My account')}</AppLink>
-      </div>
-      {isValidElement<{ className?: string }>(toggle)
-        ? cloneElement(toggle, { className: `${toggle.props.className ?? ''} menu-toggle-icon` }, null)
-        : toggle}
-    </header>}>
+    account={{ name: user.name, roleLabel }}>
     {inAdmin ? <div className="admin-navigation__page" key={pathname === '/admin' ? `${pathname}:${section ?? 'overview'}:${section === 'system' ? view ?? 'tools' : ''}` : pathname}>{children}</div>
-      : <WorkspaceRoleContext.Provider value={setWorkspaceRole}>{children}</WorkspaceRoleContext.Provider>}
-  </NavigationShell></div>;
+      : <WorkspaceRoleContext.Provider value={setWorkspaceRole}>
+        <WorkspaceSidebarHrefs.Provider value={new Set(teamItems.map(item => item.href))}>
+          {children}
+        </WorkspaceSidebarHrefs.Provider>
+      </WorkspaceRoleContext.Provider>}
+  </WorkspaceNavigationShell></div>;
 }
 
 export default function WorkspaceNavigation({ children }: { children: ReactNode }) {

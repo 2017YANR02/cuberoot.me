@@ -39,16 +39,19 @@ await check('页面完整性与核心原生模板', async () => {
     if (!/^pages\/[a-z0-9-]+\/index$/.test(page)) throw new Error('无效页面路径');
     for (const extension of ['js', 'json', 'ttml', 'ttss']) await stat(join(output, `${page}.${extension}`));
   }
-  const core = [...new Set([app.pages[0], ...(app.tabBar?.list ?? []).map(tab => tab.pagePath),
-    'pages/privacy/index', 'pages/contact/index', 'pages/account-link/index', 'pages/account-delete/index', 'pages/account-settings/index'])];
-  if (core.some(page => !app.pages.includes(page))) throw new Error('核心页面未登记');
+  const core = (await json(join(root, 'src/douyin/app.json'))).pages;
+  const tabs = app.tabBar?.list.map(tab => tab.pagePath);
+  if ([app.pages, tabs].some(list => JSON.stringify(list) !== JSON.stringify(core))) throw new Error('查询页面配置不匹配');
+  if (app.workers || app.permission || (await walkFiles(output)).some(path => /\/(workers|pages\/timer)\//.test(path))) {
+    throw new Error('查询版不应包含计时器、Worker 或额外权限');
+  }
   await validateNativePages(output, core);
 });
 await check('上传包无源码映射', async () => {
   const files = await walkFiles(output);
   if (files.some(file => file.endsWith('.map'))) throw new Error('包含开发调试 sourcemap');
 });
-await check('个人主体全部登记页面原生', async () => {
+await check('全部登记页面原生', async () => {
   const app = await json(join(output, 'app.json'));
   await validateNativePages(output, app.pages);
 });

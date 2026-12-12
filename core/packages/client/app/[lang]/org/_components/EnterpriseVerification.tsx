@@ -7,7 +7,7 @@ import BoolToggle from '@/components/BoolToggle';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
-import { applyEnterpriseVerification, EnterpriseVerificationError, getEnterpriseVerification, submitEnterpriseTransfer } from '@/lib/enterprise-verification-api';
+import { applyEnterpriseVerification, EnterpriseVerificationError, getEnterpriseVerification, recognizeEnterpriseLicense, submitEnterpriseTransfer } from '@/lib/enterprise-verification-api';
 import { MutationMessage, useOperationKey } from './OrgUi';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -38,6 +38,11 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
   const [busy, setBusy] = useState(false);
   const [declared, setDeclared] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [legalName, setLegalName] = useState(name);
+  const [creditCode, setCreditCode] = useState('');
+  const [representative, setRepresentative] = useState('');
+  const [ocrState, setOcrState] = useState<{ status: 'idle' | 'recognizing' | 'success' | 'failed'; message: string }>({ status: 'idle', message: '' });
+  const ocrRequestId = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(0);
   const operation = useOperationKey();
@@ -49,6 +54,38 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
     const timer = window.setInterval(() => { if (Date.parse(state.application!.expiresAt) <= Date.now()) void load().catch(() => {}); }, 30_000);
     return () => window.clearInterval(timer);
   }, [state, load]);
+  async function handleLicenseChange(file: File | undefined) {
+    const requestId = ++ocrRequestId.current;
+    if (!file || !state?.ocrEnabled) { setOcrState({ status: 'idle', message: '' }); return; }
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 2 * 1024 * 1024 || file.size === 0) {
+      setOcrState({ status: 'failed', message: t('请上传不超过 2 MB 的 JPG 或 PNG 营业执照。', 'Upload a JPG or PNG business license up to 2 MB.') });
+      return;
+    }
+    setOcrState({ status: 'recognizing', message: t('正在自动识别营业执照…', 'Recognizing business license…') });
+    try {
+      const licenseDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const result = await recognizeEnterpriseLicense(orgSlug, licenseDataUrl);
+      if (ocrRequestId.current !== requestId) return;
+      if (result.license.legalName) setLegalName(result.license.legalName);
+      if (result.license.creditCode) setCreditCode(result.license.creditCode);
+      if (result.license.representative) setRepresentative(result.license.representative);
+      setOcrState({ status: 'success', message: t('已自动识别并填充，请核对企业全称、统一社会信用代码与法定代表人。', 'Auto-filled from license. Please verify legal name, credit code and representative.') });
+    } catch (reason) {
+      if (ocrRequestId.current !== requestId) return;
+      const status = reason instanceof EnterpriseVerificationError ? reason.status : 0;
+      setOcrState({
+        status: 'failed',
+        message: status === 429
+          ? t('识别过于频繁，请稍后再试或手动填写。', 'Too many OCR requests. Try again later or fill in manually.')
+          : t('自动识别未成功，请手动填写或重新上传清晰照片。', 'Auto-recognition did not succeed. Please fill in manually or upload a clearer image.'),
+      });
+    }
+  }
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -62,7 +99,7 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
       const value = (field: string) => String(data.get(field) ?? '').trim();
       const draft = { legalName: value('legalName'), creditCode: value('creditCode'), representative: value('representative'), contactName: value('contactName'), contactPhone: value('contactPhone'), payerAccount: value('payerAccount'), payerBank: value('payerBank'), licenseDataUrl, declaration: true as const };
       const result = await applyEnterpriseVerification(orgSlug, draft, operation.get(JSON.stringify(draft)));
-      setState(current => ({ available: current?.available ?? true, application: result.application }));
+      setState(current => ({ available: current?.available ?? true, ocrEnabled: current?.ocrEnabled ?? false, application: result.application }));
       operation.reset();
     } catch (reason) { setError(verificationError(reason, t)); }
     finally { setBusy(false); }
@@ -139,14 +176,14 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
       <p>{t('准备营业执照、经办人信息及本企业的付款对公账户。下方企业全称已带入，请与营业执照核对一致。此步骤不扣款。', 'Prepare your business license, contact details and your enterprise’s payer account. Check the prefilled legal name against your license. This step does not debit your account.')}</p>
       <form className="org-form" onSubmit={apply}>
       <fieldset disabled={busy || refreshing}>
-        <label>{t('企业全称', 'Legal enterprise name')}<input className="org-form-control" name="legalName" defaultValue={name} maxLength={160} required /></label>
-        <label>{t('统一社会信用代码', 'Unified social credit code')}<input className="org-form-control" name="creditCode" minLength={18} maxLength={18} required autoCapitalize="characters" /></label>
-        <label>{t('法定代表人', 'Legal representative')}<input className="org-form-control" name="representative" maxLength={100} required /></label>
+        <label>{t('企业全称', 'Legal enterprise name')}<input className="org-form-control" name="legalName" value={legalName} onChange={event => setLegalName(event.target.value)} maxLength={160} required /></label>
+        <label>{t('统一社会信用代码', 'Unified social credit code')}<input className="org-form-control" name="creditCode" value={creditCode} onChange={event => setCreditCode(event.target.value)} minLength={18} maxLength={18} required autoCapitalize="characters" /></label>
+        <label>{t('法定代表人', 'Legal representative')}<input className="org-form-control" name="representative" value={representative} onChange={event => setRepresentative(event.target.value)} maxLength={100} required /></label>
         <label>{t('经办人姓名', 'Contact name')}<input className="org-form-control" name="contactName" maxLength={100} required /></label>
         <label>{t('联系电话', 'Contact phone')}<input className="org-form-control" name="contactPhone" type="tel" maxLength={40} required /></label>
         <label>{t('本企业的付款对公账号', 'Your enterprise’s payer account')}<input className="org-form-control" name="payerAccount" inputMode="numeric" maxLength={40} required /></label>
         <label>{t('本企业的付款开户行', 'Your enterprise’s payer bank')}<input className="org-form-control" name="payerBank" maxLength={160} required /></label>
-        <label>{t('营业执照（JPG / PNG，最多 2 MB）', 'Business license (JPG / PNG, up to 2 MB)')}<input className="org-form-control" name="license" type="file" accept="image/png,image/jpeg" required /></label>
+        <label>{t('营业执照（JPG / PNG，最多 2 MB）', 'Business license (JPG / PNG, up to 2 MB)')}<input className="org-form-control" name="license" type="file" accept="image/png,image/jpeg" required onChange={event => { void handleLicenseChange(event.target.files?.[0]); }} />{ocrState.status !== 'idle' && <span role="status" className="org-help">{ocrState.message}</span>}</label>
         <div className="org-field-wide"><BoolToggle value={declared} onChange={setDeclared} label={t('我有权代表该企业申请认证，所填资料真实，并同意用于企业核验。', 'I am authorized to apply for this enterprise, confirm the information is accurate, and consent to its use for verification.')} /></div>
         <p className="org-field-wide">{t('执照、联系方式和付款账号仅用于审核，不会公开展示。', 'Your license, contact details and payer account are used for review and are not publicly displayed.')}</p>
         <div className="org-form-actions"><button className="org-form-button" disabled={!declared || busy}>{busy ? t('正在提交…', 'Submitting…') : t('提交资料，获取打款金额和收款账户', 'Submit details to get the transfer amount and recipient account')}</button></div>

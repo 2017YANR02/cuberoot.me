@@ -18,6 +18,10 @@ const projectIconSources = [
 });
 export const TIMER_PROJECT_ICONS = projectIconSources.map(({ path }) => path);
 const iconsByPage = new Map([
+  ['pages/alg-library/index', 'layers'],
+  ['pages/players/index', 'user-round-search'],
+  ['pages/records/index', 'trophy'],
+  ['pages/glossary/index', 'book-open'],
   ['pages/timer/index', 'clock-3'],
   ['pages/tools/index', 'tools-navigation'],
   ['pages/training/index', 'graduation-cap'],

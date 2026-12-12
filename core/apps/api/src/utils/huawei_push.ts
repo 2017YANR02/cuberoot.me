@@ -1,3 +1,4 @@
+import { milestoneKinds } from '@cuberoot/shared/competition-notifications';
 import { readFile } from 'node:fs/promises';
 import jwt from 'jsonwebtoken';
 import { notificationOpenUrl } from '@cuberoot/shared/notification-push';
@@ -16,8 +17,7 @@ let cached: { keyFile: string; expires: number; value: string } | undefined;
 const huaweiCategories = new Map<string, string>([
   ['friend_message', 'IM'],
   ['cal_reminder', 'WORK'],
-  ['comp_registration_open', 'SUBSCRIPTION'],
-  ['comp_registration_close', 'SUBSCRIPTION'],
+  ...milestoneKinds.map(kind => [kind, 'SUBSCRIPTION'] as const),
   ['wca_result_change', 'SUBSCRIPTION'],
   ['wca_record', 'SUBSCRIPTION'],
   ['comp_announcement', 'SUBSCRIPTION'],

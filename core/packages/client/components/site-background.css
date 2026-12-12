@@ -77,3 +77,26 @@
 }
 
 @media print { .site-scenery { display: none; } }
+
+.site-background-category {
+  grid-column: 1 / -1;
+  padding: 4px 4px 0;
+  font-weight: 500;
+}
+
+.site-background-option .home-scene-thumbnail {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  background: var(--background);
+}
+
+.site-background-option .home-scene-thumbnail[data-scene='tiles'],
+.home-scene[data-scene='tiles'] {
+  background:
+    radial-gradient(ellipse 58% 48% at 86% 21%, color-mix(in srgb, var(--signal-info) 21%, transparent), transparent),
+    radial-gradient(ellipse 44% 49% at 8% 43%, color-mix(in srgb, var(--signal-danger) 13%, transparent), transparent),
+    var(--background);
+}

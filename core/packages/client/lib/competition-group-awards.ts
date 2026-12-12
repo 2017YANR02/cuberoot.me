@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiUrl } from './api-base';
 import type { CompetitionGroupAwardsResponse } from '@cuberoot/shared/cubing-live';
 export type { CompetitionGroupAward } from '@cuberoot/shared/cubing-live';
-export function useGroupAwards(kind: 'competitions' | 'persons', id: string, cubingSlug?: string) {
+export function useGroupAwards(kind: 'competitions' | 'persons', id: string, cubingSlug?: string, poll = true) {
   const path = '/v1/group-awards/' + kind + '/' + encodeURIComponent(id) + '?v=1' + (cubingSlug ? '&cubingSlug=' + encodeURIComponent(cubingSlug) : '');
   const [state, setState] = useState<{ path: string; data?: CompetitionGroupAwardsResponse; error?: boolean }>({ path: '' });
   useEffect(() => {
@@ -21,8 +21,9 @@ export function useGroupAwards(kind: 'competitions' | 'persons', id: string, cub
       }
     };
     void refresh();
+    if (!poll) return () => controller.abort();
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 300_000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [id, path]);
+  }, [id, path, poll]);
   return state.path === path ? state : { path };
 }

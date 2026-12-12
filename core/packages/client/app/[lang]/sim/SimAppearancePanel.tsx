@@ -10,6 +10,7 @@ import PictureCubeEditor, { PictureFaceMiniNet } from './PictureCubeEditor';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type World from './engine/world';
+import { speedCubeExtent, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import type HandsRig from './engine/hands/handsRig';
 import type { HandsLoadState } from './engine/hands/handsRig';
 import { GHOST_DEFAULT_FACE_COLORS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
@@ -20,7 +21,7 @@ import { useAuthUser } from '@/lib/auth-store';
 import { defaultPlatonicColorSchemes } from '@/lib/puzzle-geometry/colors';
 import { fileToLogoDataUrl } from './engine/nxn/logo';
 import { countPictureFaces, fileToPictureFaceDataUrl, type PictureFaces } from './engine/nxn/pictureCube';
-import { resolveCaps } from './simCaps';
+import { resolveCaps, type SimRenderer, type SimRendererChange, type SpeedCubeControls } from './simCaps';
 import SwatchCell, { SwatchPopup } from './SwatchCell';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
 import type { SimPuzzle } from './puzzleOptions';
@@ -273,6 +274,7 @@ function PercentRow({
  *  - 缩放 → 倍率:引擎 world.scale = 0.5 + v/100;cubing.js 用 cameraDistance [9,3] 逼近同档感受。
  *  - 左右/上下 → 旋转角度(度):引擎 scene.rotation ±90°;cubing.js 经度全程 ±180°(纬度同 ±90°),
  *    所以左右按渲染路径二选一。上下正值 = 俯视(相机在上)。 */
+const UNIT_SPREAD: SliderUnit = { to: v => v, from: Math.round, min: 0, max: 100, step: 1, decimals: 0, suffix: '%' };
 // 灵敏度 → 相对默认(滑杆 50)的倍率。它同时驱动三种手感 —— 拖贴纸转层的角速度
 // (controller.sensitivity)、拖空白转视角的 rad/px(mapOrbitK)、SQ1 / SQ2 / SQ4 拖拽(mapTurnDragFactor)
 // —— 三者都是 mapSensitivity(v) 的常数倍,所以只有"相对默认几倍"对三条路径同时精确;
@@ -296,7 +298,7 @@ export default function SimAppearancePanel({
   open = true, onToggle,
   world, handLoad,
   order, puzzleKind,
-  renderer, onRendererChange,
+  renderer, onRendererChange, speedCube,
   settings, onSettingsChange, transCore, bgSlot, t,
   canUseCustomLogo,
 }: {
@@ -306,8 +308,9 @@ export default function SimAppearancePanel({
   handLoad: HandsLoadState;
   order: number;
   puzzleKind: SimPuzzle;
-  renderer: 'cubing' | 'engine' | 'group';
-  onRendererChange?: (r: 'cubing' | 'engine' | 'group') => void;
+  renderer: SimRenderer;
+  onRendererChange?: SimRendererChange;
+  speedCube?: SpeedCubeControls | null;
   settings: SimSettings;
   onSettingsChange: (s: SimSettings) => void;
   canUseCustomLogo: boolean;
@@ -320,12 +323,13 @@ export default function SimAppearancePanel({
 }) {
   // Both workspaces share this panel. simCaps decides which controls are supported
   // by the current puzzle and renderer; unsupported controls stay out of the UI.
-  const caps = resolveCaps(puzzleKind, renderer);
+  const exploded = !!speedCube?.spread;
+  const caps = resolveCaps(puzzleKind, renderer, exploded);
   const handsEnabled = caps.supports.hands && settings.hands === true;
   const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
   const nailsVisible = !skeletonVisible && settings.showNails !== false;
   const fullBody = puzzleKind === 3 && settings.fullBody;
-  const roomsActive = roomCubeActive(puzzleKind, settings.roomTheme) && caps.engineActive;
+  const roomsActive = caps.supports.roomCube && roomCubeActive(puzzleKind, settings.roomTheme) && caps.engineActive;
   // Rooms replace only the visible surface; keep the user's ordinary cube settings.
   if (roomsActive) Object.assign(caps.supports, {
     thickness: false, hollow: false, hint: false, logo: false, structureColor: false,
@@ -354,6 +358,21 @@ export default function SimAppearancePanel({
 
   const set = <K extends keyof SimSettings>(key: K, value: SimSettings[K]) => {
     onSettingsChange({ ...settings, [key]: value });
+  };
+
+  const fitMechanism = () => {
+    if (!world || world.puzzleKind !== puzzleKind) return;
+    world.panX = world.panY = 0;
+    world.resize();
+    world.scene.updateMatrixWorld(true);
+    const extent = speedCubeExtent(world.cube as SpeedPuzzle, world.camera);
+    if (!(extent > 0)) return;
+    // Keep a little space around the outside pieces. Use the existing zoom
+    // control so this action is visible, editable and independent of spread.
+    const zoom = Math.min(150, Math.max(50, Math.floor(90 * world.scale / extent)));
+    world.scale = zoom / 100;
+    world.resize();
+    set('scale', zoom - 50);
   };
 
   const [pictureEditorOpen, setPictureEditorOpen] = useState(false);
@@ -524,29 +543,44 @@ export default function SimAppearancePanel({
       {bgSlot && createPortal(<div className="sim-bg-overlay-inner">{bgSelector}</div>, bgSlot)}
         <div className="sim-puzzle-body">
           <div className="sim-puzzle-row">
-            {/* The legacy 'group' value selects our engine. Research panels are
-                controlled independently from this renderer selector. */}
             {caps.hasRendererChoice && onRendererChange && (
               <div className="sim-renderer-row">
                 <div className="sim-puzzle-section-title">{t('渲染', 'Renderer')}</div>
                 <select
                   className="sim-puzzle-select"
                   value={renderer === 'cubing' ? 'cubing' : 'group'}
-                  onChange={(e) => onRendererChange(e.target.value as 'cubing' | 'engine' | 'group')}
+                  onChange={e => onRendererChange(e.target.value === 'cubing' ? 'cubing' : 'group')}
                   aria-label={t('渲染引擎', 'Rendering engine')}
                 >
                   <option value="group">{CUBEROOT_RENDERER_NAME}</option>
-                  <option value="cubing">cubing.js</option>
+                  {puzzleKind !== 'clock' && <option value="cubing">cubing.js</option>}
                 </select>
+                {caps.hasFinishChoice && (
+                  <select
+                    className="sim-puzzle-select"
+                    aria-label={t('表面工艺', 'Finish')}
+                    value={speedCube?.finish ?? 'original'}
+                    onChange={e => {
+                      const finish = e.target.value;
+                      onRendererChange('group', finish === 'uv' || finish === 'matte' ? finish : undefined);
+                    }}
+                  >
+                    <option value="original">{t('原版', 'Original')}</option>
+                    <option value="uv">{t('亮面 UV', 'Glossy UV')}</option>
+                    <option value="matte">{t('磨砂（雾面）', 'Matte')}</option>
+                  </select>
+                )}
               </div>
             )}
-
           </div>
 
-          <div className="sim-view-settings">
+          <div className="sim-view-settings" data-speed-cube={speedCube ? true : undefined}>
           <div className="sim-puzzle-sliders">
+            {speedCube && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}
+              onChange={speedCube.onSpreadChange} unit={UNIT_SPREAD}
+              title={t('拆开查看内部结构', 'Separate the pieces to inspect the mechanism')} />}
             {caps.supports.sensitivity && (<Slider label={t('灵敏度', 'Sensitivity')} value={settings.sensitivity} onChange={(v) => set('sensitivity', v)} disabled={!caps.supports.sensitivity} unit={UNIT_SENS}
-              title={hint(caps.supports.sensitivity) ?? (settings.pointerTurns === false
+              title={hint(caps.supports.sensitivity) ?? (exploded || settings.pointerTurns === false
                 // 手拧关 → 拖层/SQ1 两条路径不再产生 move,只剩转视角,单位含义随之收窄(仍然可调)。
                 ? t('跟手倍率(相对默认):手拧已关,当前只作用于拖动转视角', 'Responsiveness relative to the default — with drag-turn off it only scales view rotation')
                 : t('跟手倍率(相对默认):同时作用于拖层转动、拖空白转视角、SQ1 / SQ2 / SQ4 拖拽', 'Responsiveness relative to the default — scales layer drags, view drags and SQ1 / SQ2 / SQ4 drags alike'))} />)}
@@ -568,16 +602,26 @@ export default function SimAppearancePanel({
             yTitle={t('上下旋转角度(上 = 正,俯视)', "Vertical view angle (up = positive, bird's-eye)")}
           />)}
           </div>
+          {speedCube && puzzleKind === 'clock' && !exploded && settings.pointerTurns !== false && (
+            <small>{t('点按针脚，拖动四角拨轮。', 'Tap a pin and drag a corner wheel.')}</small>
+          )}
+          {exploded && <div className="sim-spread-tools">
+            <small role="status">{puzzleKind === 'clock'
+              ? t('拖动可转动视角，播放公式可查看齿轮联动。', 'Drag to orbit. Play an algorithm to see the gears move.')
+              : t('拆解时拖动只转视角，仍可用键盘和公式转动魔方。', 'Drag to orbit. Use the keyboard or play an algorithm to turn the cube.')}
+            </small>
+            <button type="button" onClick={fitMechanism}>{t('完整显示', 'Fit to view')}</button>
+          </div>}
           <div className="sim-puzzle-toggles">
             {/* 手拧:关 = 鼠标 / 手势不能拧动拼图(点贴纸、拖贴纸都只转视角,不记步);
                 视角旋转 / 缩放 / 平移 / 键盘 / 播放不受影响。三条路径都接:NxN controller、
                 SQ1 / Ivy / 角转系 gesture、cubing.js addMove。 */}
-            <Toggle
+            {!exploded && <Toggle
               label={t('手拧', 'Drag turn')}
               value={settings.pointerTurns !== false}
               onChange={(v) => set('pointerTurns', v)}
               title={t('关闭后鼠标 / 手势只能转视角,不能拧动拼图(键盘和播放不受影响)', 'Off: mouse / touch only rotates the view — it cannot turn the puzzle (keyboard and playback still work)')}
-            />
+            />}
             {/* 「消步」开关已移到播放器工具行(逆 旁),此处不再重复。 */}
             {caps.supports.dragEmpty && <div className="sim-toggle">
               <span>{t('拖空白', 'Drag empty')}</span>
@@ -740,7 +784,7 @@ export default function SimAppearancePanel({
               {/* SMPL-X 全身:藏拼图与手,只看原版 SMPL-X neutral T-pose 人体(手/臂比例上游真值)。
                   资产逐机转换(convert-mano.py),缺失时开了也无效果 —— 不灰,调试自担。
                   平面拼图是唯一的例外:它根本没有 3D 场景可以站人,那不是"资产可能缺",是没地方放。 */}
-              {!caps.flat && puzzleKind !== 2 && (<Toggle label={t('SMPL-X 全身', 'SMPL-X body')} value={settings.showSmplxBody === true} onChange={(v) => set('showSmplxBody', v)} disabled={caps.flat} title={hint(!caps.flat)} />)}
+              {!caps.flat && !exploded && puzzleKind !== 2 && (<Toggle label={t('SMPL-X 全身', 'SMPL-X body')} value={settings.showSmplxBody === true} onChange={(v) => set('showSmplxBody', v)} disabled={caps.flat} title={hint(!caps.flat)} />)}
               {/* 挖块:仅当该拼图有「原生转动元素」(角/面/棱)可掀起时可选;NxN/SQ1 无单一会动块组,
                   cubing.js 拼图引擎未驱动 → 灰掉。 */}
               {caps.supports.carve && (<label className={'sim-toggle' + (caps.supports.carve ? '' : ' sim-toggle--disabled')}>
@@ -800,7 +844,7 @@ export default function SimAppearancePanel({
           {/* 内核色的三个同族旋钮 —— 都作用在「贴纸之外那层」上,3D 与示意伴图共用同一份值
               (伴图导出器的 bodyOpacity / stickerOpacity / inset)。原来只挂在图像面板里、
               只改图不改动画,现在并到内核色下面一起管。 */}
-          <div className="sim-material-sliders">
+          {(caps.supports.coreOpacity || caps.supports.coreFinish) && <div className="sim-material-sliders">
           {caps.supports.coreOpacity && (<PercentRow
             label={puzzleKind === 'sphere' ? t('球体不透明度', 'Sphere opacity') : t('内核不透明度', 'Core opacity')}
             value={transCore ? transCore.coreOpacity : settings.coreOpacity}
@@ -835,7 +879,7 @@ export default function SimAppearancePanel({
             title={hint(caps.supports.coreFinish)
               ?? t('贴纸之间那条缝有多宽(占小面的百分比)', 'Width of the gap between stickers, as a % of one facelet')}
           />)}
-          </div>
+          </div>}
           <div className="sim-color-settings">
           {isMirror && (
             <ColorRow label={t('镜面配色', 'Mirror colour')}>

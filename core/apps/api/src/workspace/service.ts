@@ -1,3 +1,4 @@
+import { granted, parseAccessUpdate, readGrants, type Delegation } from '@app-foundation/employee-workspace/access';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ADMIN_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
@@ -11,9 +12,13 @@ import { projectTasksService } from './project-tasks.js';
 import { payrollService } from './payroll.js';
 import { eligibleRecipient } from './project-recipient.js';
 import { communicationService, messageImages, reportPostId } from './communication.js';
+import { teamRooms, searchRoomContent } from './team-rooms.js';
+import { getExpense, saveExpense } from './expense-settings.js';
+import { searchHub } from './hub-search.js';
+import { sharePages } from './share-pages.js';
 import { myOverviewService } from './my-overview.js';
 
-export type Actor = WorkspaceActor & { name: string; memberId?: number; canManageReports?: boolean };
+export type Actor = WorkspaceActor & Delegation & { name: string; memberId?: number; canManageReports?: boolean };
 export type Identity = { uid: number; isAdmin: boolean; name: string };
 export type Transaction = <T>(run: (q: QueryRunner) => Promise<T>) => Promise<T>;
 export class WorkspaceError extends Error { constructor(message: string, public status = 400) { super(message); } }
@@ -33,7 +38,7 @@ const key = (actor: Actor) => `${actor.kind}:${actor.id}`;
 // Automatic administrator identities belong to app_users; only explicitly managed
 // employees own a workspace name. Resolve on read so existing records and later
 // account renames agree without maintaining another copy of the account profile.
-const memberSource = `(SELECT m.id,m.user_id,m.role,m.active,m.admin_access,m.git_author,
+const memberSource = `(SELECT m.id,m.user_id,m.role,m.active,m.admin_access,m.git_author,m.admin_grants,
   CASE WHEN m.admin_access AND u.id IS NOT NULL
     THEN COALESCE(NULLIF(u.display_name,''),u.id::text) ELSE m.name END AS name
   FROM workspace_members m LEFT JOIN app_users u ON u.id=m.user_id)`;
@@ -71,10 +76,13 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
   async function actor(q: QueryRunner, identity: Identity): Promise<Actor> {
     const user = await activeAccount(q, identity.uid);
     await syncAdminMembers(q);
-    const [member] = await q<{id: number; name: string}>(`SELECT id,name FROM ${memberSource} m WHERE user_id=? AND (active OR admin_access)`, [identity.uid]);
+    const [member] = await q<{id: number; name: string; admin_grants:string}>(`SELECT id,name,admin_grants FROM ${memberSource} m WHERE user_id=? AND (active OR admin_access)`, [identity.uid]);
     if (!member) throw new WorkspaceError('请在入职页申请员工权限 / Request employee access on the onboarding page', 403);
-    if (identity.isAdmin && (user.is_admin || isAdminWcaId(user.wca_id))) return { kind: 'admin', role: 'admin', id: identity.uid, name: member.name, memberId:member.id, canManageReports:isAdminWcaId(user.wca_id) };
-    return { ...member, kind: 'staff', role: 'member' };
+    if (identity.isAdmin && (user.is_admin || isAdminWcaId(user.wca_id))) return { kind: 'admin', role: 'admin', id: identity.uid, name: member.name, memberId:member.id, canManageReports:isAdminWcaId(user.wca_id) || (process.env.NODE_ENV === 'development' &&
+      process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && process.env.DB_NAME === 'employee_workspace_local' &&
+      process.env.DB_HOST?.startsWith('/') === true && user.is_admin) };
+    const grants = readGrants('cuberoot', member.admin_grants);
+    return { id:member.id, name:member.name, kind:'staff', role:'member', ...(grants.length ? { grants } : {}) };
   }
   function admin(a: Actor) { if (a.kind !== 'admin') throw new WorkspaceError('需要管理员权限 / Administrator required', 403); }
   function superAdmin(a: Actor) {
@@ -121,10 +129,10 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
   function scope(a: Actor) {
     return {...reportReadScope(a),ownMemberId:employee(a).id};
   }
-  function readFilter(a: Actor) {
+  function readFilter(a: Actor, memberColumn = 'r.member_id') {
     if (a.canManageReports) return {sql:'TRUE',params:[] as unknown[]};
     const s = scope(a); const params: unknown[] = [];
-    const own = s.ownMemberId === null ? '' : (params.push(s.ownMemberId), 'r.member_id=? OR ');
+    const own = s.ownMemberId === null ? '' : (params.push(s.ownMemberId), memberColumn + '=? OR ');
     params.push([...s.submittedVisibilities]);
     const sql = `(${own}(r.status='submitted' AND r.visibility=ANY(?::text[])))`;
     return {sql,params};
@@ -154,7 +162,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       FROM ${memberSource} m JOIN app_users u ON u.id=m.user_id WHERE ${eligibleRecipient} ORDER BY m.id`);
   }
   function planning(q: QueryRunner, a: Actor) {
-    return planningService(q, { administrator: a.kind === 'admin',
+    return planningService(q, { administrator: a.kind === 'admin' || granted(a, 'planning'),
       audit: (action, id) => audit(q, a, action, id),
       fail: (message, status) => { throw new WorkspaceError(message, status); } });
   }
@@ -166,8 +174,14 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
   function contracts(q: QueryRunner, identity: Identity) {
     return contractsService(q, identity.uid, (message, status) => { throw new WorkspaceError(message, status); });
   }
+  function rooms(q: QueryRunner, a: Actor, identity: Identity) {
+    return teamRooms(q, { uid: identity.uid, author: employee(a), superAdmin: a.canManageReports === true,
+      reportFilter: readFilter(a,'m.id'), audit: (action,id) => audit(q,a,action,id),
+      fail: (message,status) => { throw new WorkspaceError(message,status); } });
+  }
   function projectTasks(q: QueryRunner, a: Actor, identity: Identity) {
-    return projectTasksService(q, { userId: identity.uid, canManage: a.canManageReports === true,
+    return projectTasksService(q, { userId: identity.uid, canManage: a.canManageReports === true || granted(a, 'tasks'),
+      canManageOwn: a.canManageReports === true,
       audit: (action, id) => audit(q, a, action, id),
       fail: (message, status) => { throw new WorkspaceError(message, status); } });
   }
@@ -218,6 +232,26 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       if (action === 'member-request') return memberRequestStatus(query, identity.uid);
       const a = await actor(query,identity);
       switch(action) {
+        case 'team-rooms': return rooms(query,a,identity).rooms();
+        case 'team-room': return rooms(query,a,identity).detail(search);
+        case 'room-messages': return rooms(query,a,identity).messages(search);
+        case 'weekly-reports': return rooms(query,a,identity).weekly(search);
+        case 'hub-overview': {
+          const [tasks] = await query<{count:number}>(`SELECT count(*)::int AS count FROM workspace_project_tasks
+            WHERE (user_id=? AND status IN ('proposed','in_progress')) OR (status='submitted' AND (? OR (? AND user_id<>?)))`,
+            [identity.uid, !!a.canManageReports, granted(a, 'tasks'), identity.uid]);
+          const pendingRequests = a.canManageReports ? (await pendingMemberRequests(query)).length : 0;
+          const siteOverview = granted(a, 'overview') ? (await query(`SELECT count(*)::int AS accounts,
+            count(*) FILTER (WHERE forum_banned)::int AS disabled FROM app_users WHERE merged_into_user_id IS NULL`))[0] : undefined;
+          return { ...await getExpense(query), siteOverview, outstandingTasks:tasks.count, pendingRequests };
+        }
+        case 'expense-settings': return getExpense(query);
+        case 'hub-search': {
+          const term = z.string().trim().min(1).max(100).parse(search.get('q'));
+          const rows = await searchHub(query, term, { uid: identity.uid, manageTasks: !!a.canManageReports || granted(a, 'tasks'), reports: readFilter(a) });
+          return [...rows, ...await searchRoomContent(query, identity.uid, a, term)];
+        }
+        case 'share-pages': return sharePages(query, identity.uid).list();
         case 'my-overview': return myOverview(query, a, identity).overview(search);
         case 'contracts': return contracts(query, identity).list();
         case 'contract-drafts': return contracts(query, identity).drafts();
@@ -247,7 +281,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         case 'member-requests': superAdmin(a); return {requests: await pendingMemberRequests(query)};
         case 'members': {
           superAdmin(a);
-          const members = await query(`SELECT m.id,m.user_id::int AS "userId",m.name,m.role,m.git_author AS "gitAuthor",
+          const members = await query(`SELECT m.id,m.user_id::int AS "userId",m.name,m.role,m.admin_grants::json AS grants,m.git_author AS "gitAuthor",
             (m.active OR m.admin_access) AS active,m.active AS "employeeAccess",m.admin_access AS "adminAccess",
             COALESCE(u.wca_id=ANY(?::text[]),FALSE) AS "isRootAdmin"
             FROM ${memberSource} m JOIN app_users u ON u.id=m.user_id WHERE ${eligibleRecipient}
@@ -280,6 +314,17 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       }
       return write(identity,async(q,a)=>{
         switch(action){
+          case 'room-member': return rooms(q,a,identity).members(input);
+          case 'room-message': return rooms(q,a,identity).send(input);
+          case 'room-summary': return rooms(q,a,identity).summarize(input);
+          case 'weekly-report': return rooms(q,a,identity).saveWeekly(input);
+          case 'expense-settings': {
+            if (!granted(a, 'expense')) admin(a);
+            const saved = await saveExpense(q, input);
+            await audit(q,a,'expense-settings.update','company');
+            return saved;
+          }
+          case 'share-pages': return sharePages(q, identity.uid).change(input);
           case 'git-author': return myOverview(q, a, identity).setGitAuthor(input);
           case 'git-activity-sync': return myOverview(q, a, identity).syncGitActivity(input);
           case 'contract-draft-create': return contracts(q, identity).createDraft(input);
@@ -319,6 +364,19 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
             return { ...saved, canEdit: true };
           }
           case 'member-request-decision': superAdmin(a); return reviewMemberRequest(q, a, input);
+          case 'member-grants': {
+            superAdmin(a);
+            const data = parseAccessUpdate('cuberoot', input);
+            if (!data) throw new WorkspaceError('权限无效 / Invalid permissions');
+            const [saved] = await q(`UPDATE workspace_members m SET admin_grants=? FROM app_users u
+              WHERE m.id=? AND m.active AND NOT m.admin_access AND m.user_id=u.id AND u.id<>?
+              AND NOT u.is_admin AND NOT (COALESCE(u.wca_id,'')=ANY(?::text[]))
+              AND m.admin_grants=? AND ${eligibleRecipient} RETURNING m.id`,
+              [JSON.stringify(data.grants),data.id,identity.uid,[...ADMIN_WCA_IDS],JSON.stringify(data.previous)]);
+            if (!saved) throw new WorkspaceError('成员或权限已变更，请刷新 / Reload member permissions',409);
+            await audit(q,a,'member.grants',[data.id,...data.grants].join(':'));
+            return {id:data.id};
+          }
           case 'member': {
             superAdmin(a);const data=memberInput.parse(input);
             const [user] = await q(`SELECT u.id FROM app_users u WHERE u.id=? AND ${eligibleRecipient}`, [data.userId]);

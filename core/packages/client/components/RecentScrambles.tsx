@@ -17,7 +17,7 @@ import { localizeCompName } from '@/lib/comp-localize';
 import { loadFlagData, flagDataVersion, compFlagIso2 } from '@/lib/country-flags';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { statsUrl } from '@/lib/stats-base';
-import { VARIANT_ORDER, stageLabel, variantLabel, BLOCK_DATA_VARIANTS, EO_DATA_VARIANTS, EO_STAGE_VARIANT, LBL_STAGE_VARIANT, VARIANT_STAGES, LENGTH_VARIANT, uiVariantOf, uiVariantOptions, uiStagesOf, variantDataRef } from '@/lib/scramble-variants';
+import { VARIANT_ORDER, methodStageLabel, stageLabel, stageMenuLabel, BLOCK_DATA_VARIANTS, EO_DATA_VARIANTS, EO_STAGE_VARIANT, LBL_STAGE_VARIANT, VARIANT_STAGES, LENGTH_VARIANT, uiVariantOf, uiVariantOptions, uiStagesOf, variantDataRef } from '@/lib/scramble-variants';
 import { MethodStagePicker } from '@cuberoot/timer-ui/puzzle-picker';
 import { fetchRecentScramblesEvents, type RecentScramblesEventsJson, type RecentScrMeta } from '@/lib/recent-scrambles-events';
 import { formatDateRangeIso } from '@/lib/wca-date';
@@ -186,11 +186,9 @@ const baseExamples: { colors: ColorLetter[]; highlight?: ColorLetter; zh: string
   { colors: [...COLOR_LETTERS], highlight: 'G', zh: '六色底 · 绿底最优', en: 'All six · green is best' },
 ];
 
-// 稀有卡顶标签:变体 + 类型(相同则合一)+ 步数,与下钻视图两个下拉口径一致。
+// 稀有卡顶标签:统一走方法+阶段菜单口径 + 步数。
 function rarityTag(uiVariant: string, metric: string, step: number, isZh: boolean): string {
-  const vl = variantLabel(uiVariant, isZh);
-  const sl = stageLabel(metric, isZh);
-  const head = vl === sl ? vl : `${vl} ${sl}`;
+  const head = methodStageLabel(uiVariant, metric, isZh);
   return `${head} ${tr({ zh: `${step}步`, en: `${step} moves` })}`;
 }
 
@@ -296,8 +294,8 @@ function ScrambleCard({ event, scramble, m, lp, isZh, ssTarget, color, dotColors
   const describeSource = (lang: 'zh' | 'en') => {
     const condition = [
       m?.x ? `E${m.n}` : '',
-      analysis?.variant && variantLabel(analysis.variant, lang === 'zh'),
-      analysis?.metric && stageLabel(analysis.metric, lang === 'zh'),
+      analysis?.variant ? methodStageLabel(analysis.variant, analysis.metric, lang === 'zh')
+        : analysis?.metric ? stageMenuLabel(analysis.metric, lang === 'zh') : '',
       analysis?.step != null ? `${analysis.step} ${{ zh: '步', en: 'moves' }[lang]}` : '',
     ].filter(Boolean).join(' ');
     return condition + (analysis?.prob ? ` · ${analysis.prob}` : '');

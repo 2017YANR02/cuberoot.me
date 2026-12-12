@@ -20,7 +20,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { parseAsBoolean, useQueryState } from 'nuqs';
-import { ArrowRight, Crown, Heart, LayoutDashboard, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
+import { ArrowRight, Crown, Heart, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import Link from '@/components/AppLink';
@@ -31,6 +31,7 @@ import { CubingIcon } from '@cuberoot/event-icon';
 import HeaderToggles from '@/components/HeaderToggles';
 import PageNoticeBar from '@/components/PageNoticeBar';
 import HomeNavigation from '@/components/HomeNavigation';
+import HomeBackground from '@/components/HomeBackground';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
 import { Tooltip } from '@/components/Tooltip';
 import { ClearButton } from '@/components/ClearButton';
@@ -96,7 +97,7 @@ const GITHUB_FOOTER_ENTRY = FOOTER_ENTRIES.find((entry) => entry.id === 'github'
 const HISTORY_HOME_FEATURE: PageNotice = {
   id: -1, path: '/', placement: 'home_featured', level: 'info',
   bodyZh: '把时间，走成风景。', bodyEn: 'Walk through a landscape of time.',
-  href: '/dev/architecture/log', enabled: true, dismissible: false,
+  href: '/dev/changelog', enabled: true, dismissible: false,
   endsAt: '2026-09-17T00:00:00+08:00', updatedAt: '2026-09-09T00:00:00+08:00',
 };
 
@@ -567,10 +568,10 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     );
   };
 
-  const renderNavigationCards = (cards: CardConfig[], offset = 0) => cards.map((card, index) => {
+  const renderNavigationCards = (cards: CardConfig[]) => cards.map((card, index) => {
     const content = <LandingCardContent label={t(card.nameKey)} Icon={card.Icon} iconImg={card.iconImg}
       iconText={card.iconText} puzzleIcon={card.puzzleIcon} record={card.record} />;
-    const style = { '--nav-item-index': index + offset } as CSSProperties;
+    const style = { '--nav-item-index': index } as CSSProperties;
     return card.internal
       ? <Link key={card.id} href={card.href} className="home-navigation-card af-glass-surface" style={style} prefetch={false}>{content}</Link>
       : <a key={card.id} href={card.href} className="home-navigation-card af-glass-surface" style={style} target="_blank" rel="noopener noreferrer">{content}</a>;
@@ -583,16 +584,11 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     ...Object.fromEntries(SECTIONS.map(section => [section.id,
       renderNavigationCards(getCardGroup(section.id, section.cards.filter(card => card.id !== 'calendar')).visibleCards),
     ])),
-    ...(isAdmin ? { admin: <>
-      <Link href="/admin" className="home-navigation-card af-glass-surface" prefetch={false}>
-        <LandingCardContent label={tr({ zh: '管理后台', en: 'Admin dashboard' })} Icon={LayoutDashboard} />
-      </Link>
-      {renderNavigationCards([
-        ...getCardGroup('main', PRIMARY_CARDS, true).visibleCards,
-        ...getCardGroup('wca', WCA_CARDS, true).visibleCards,
-        ...SECTIONS.flatMap(section => getCardGroup(section.id, section.cards, true).visibleCards),
-      ], 1)}
-    </> } : {}),
+    ...(isAdmin ? { admin: renderNavigationCards([
+      ...getCardGroup('main', PRIMARY_CARDS, true).visibleCards,
+      ...getCardGroup('wca', WCA_CARDS, true).visibleCards,
+      ...SECTIONS.flatMap(section => getCardGroup(section.id, section.cards, true).visibleCards),
+    ]) } : {}),
   };
 
   const renderMemberSections = (adminArea = false) => ([
@@ -664,6 +660,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   return (
     <>
     <div className="landing-page landing-page--navigation" data-home-section={activeSection}>
+      {activeSection === 'home' && <HomeBackground />}
       <HomeNavigation selected={activeSection} onSelect={selectSection} isAdmin={isAdmin} flyouts={navigationFlyouts}
         sections={SECTIONS} brand={<span className="brand-line">
         <CubeRootLogoImage className="brand-logo" />
@@ -823,9 +820,6 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         <section id="landing-admin-content" hidden={activeSection !== 'admin'} className="cards-sections" aria-label={tr({ zh: '管理', en: 'Admin' })}>
           <div className="cards-section">
             <div className="cards-container">
-              <Link href="/admin" id="card-admin" className="landing-card tier-utility af-glass-surface" prefetch={false}>
-                <LandingCardContent label={tr({ zh: '管理后台', en: 'Admin dashboard' })} Icon={LayoutDashboard} />
-              </Link>
               {renderCardGrid('main', PRIMARY_CARDS, 'landing-admin-card-group', true)}
               {renderCardGrid('wca', WCA_CARDS, 'landing-admin-card-group', true)}
               {SECTIONS.map((sec) => renderCardGrid(sec.id, sec.cards, 'landing-admin-card-group', true))}

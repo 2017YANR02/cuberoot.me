@@ -25,7 +25,7 @@ function fixture(): CompData {
 beforeEach(() => {
   vi.resetModules();
   mocks.query.mockReset().mockResolvedValue([]);
-  mocks.fetch.mockReset().mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes('/stats/') ? stat : [] }));
+  mocks.fetch.mockReset().mockImplementation(async (url: string) => Response.json(url.includes('/stats/') ? stat : []));
   vi.stubGlobal('fetch', mocks.fetch);
 });
 
@@ -69,13 +69,13 @@ describe('newcomer world record sources', () => {
   });
   it('closes the dump gap with official results and fails closed when eligibility is unknown', async () => {
     const { findNewcomerRecords } = await import('../src/utils/newcomer_records');
-    mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes('/stats/') ? stat : [{ event_id: '444', competition_id: 'Earlier2026' }] }));
+    mocks.fetch.mockImplementation(async (url: string) => Response.json(url.includes('/stats/') ? stat : [{ event_id: '444', competition_id: 'Earlier2026' }]));
     expect(await findNewcomerRecords(fixture(), '2026-09-12', async () => '2026-09-01')).toEqual([]);
     expect(await findNewcomerRecords(fixture(), '2026-09-12', async () => null)).toEqual([]);
   });
   it('does not invent a record when the official API fails', async () => {
     const { findNewcomerRecords } = await import('../src/utils/newcomer_records');
-    mocks.fetch.mockImplementation(async (url: string) => ({ ok: url.includes('/stats/'), json: async () => stat }));
+    mocks.fetch.mockImplementation(async (url: string) => Response.json(stat, { status: url.includes('/stats/') ? 200 : 502 }));
     expect(await findNewcomerRecords(fixture(), '2026-09-12', async () => null)).toEqual([]);
   });
   it('requires explicit newcomer registration for a person without a WCA ID', async () => {

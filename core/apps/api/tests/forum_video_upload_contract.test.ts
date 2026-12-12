@@ -17,7 +17,10 @@ describe('forum video upload contract', () => {
     expect(migration).toContain('size_bytes BETWEEN 1 AND 209715200');
     expect(migration).toContain('ON forum_videos(created_at) WHERE post_id IS NULL');
     expect(migration).toContain('ON forum_videos(post_id) WHERE post_id IS NOT NULL');
-    expect(normalizeSql(schema)).toContain(normalizeSql(migration));
+    const media = await read('../migrations/0411_forum_media_ai_check.sql');
+    const column = media.match(/ALTER TABLE forum_videos ADD COLUMN (ai_check [^;]+);/)![1];
+    const expected = migration.replace('CREATE TABLE forum_videos (', `CREATE TABLE forum_videos ( ${column},`);
+    expect(normalizeSql(schema.replaceAll('-- 0411', ''))).toContain(normalizeSql(expected));
   });
 
   it('allows every signed-in user while enforcing server-side quotas and container duration', async () => {

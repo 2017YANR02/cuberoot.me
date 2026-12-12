@@ -1,0 +1,100 @@
+name: Deploy cube photo detector
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.node-version'
+      - '.github/workflows/deploy_cube_photo.yml'
+      - 'ops/cube-photo/**'
+      - 'ops/systemd/cuberoot-photo.service'
+      - 'core/packages/shared/src/cube-photo/model*.ts'
+      - 'core/packages/shared/src/cube-photo/detect.ts'
+      - 'core/packages/shared/src/cube-photo/geometry.ts'
+
+permissions:
+  contents: read
+concurrency:
+  group: deploy-cube-photo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            .node-version
+            core/packages/shared
+            ops/cube-photo
+            ops/systemd
+      - uses: actions/checkout@v4
+        with:
+          repository: joongpa/magic-stew
+          ref: 04cf40174a9f8c7f5dc26e5785b48cb883ab9f1d
+          path: detector-assets
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: docs/models
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ops/cube-photo/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Build and verify both native CPU sessions
+        working-directory: ops/cube-photo
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm typecheck
+          pnpm build
+          PHOTO_MODELS="$GITHUB_WORKSPACE/detector-assets/docs/models" pnpm test
+      - name: Package the isolated runtime and smoke test the artifact
+        working-directory: ops/cube-photo
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/photo"
+          mkdir -p "$stage/models"
+          cp package.json pnpm-lock.yaml pnpm-workspace.yaml dist/server.mjs ../systemd/cuberoot-photo.service "$stage/"
+          cp "$(command -v node)" "$stage/node"
+          cp "$GITHUB_WORKSPACE"/detector-assets/docs/models/{*.onnx,detector.json} "$stage/models/"
+          cd "$stage"
+          pnpm install --prod --frozen-lockfile --ignore-scripts
+          # Exercise inference after V8 reclaims memory from the warmup.
+          ./node --max-old-space-size=128 --expose-gc --input-type=module <<'JS'
+          import { loadDetector } from './server.mjs';
+          const detector = await loadDetector('models');
+          global.gc();
+          await detector.probe({ width: 640, height: 480, data: new Uint8ClampedArray(640 * 480 * 4) });
+          global.gc();
+          await detector.close();
+          JS
+          tar --exclude='*/bin/napi-v6/darwin' --exclude='*/bin/napi-v6/win32' --exclude='*/bin/napi-v6/linux/arm64' -czf ../photo.tgz .
+      - name: Install on the API host with rollback
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id
+          chmod 600 ~/.ssh/id
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          host="$DEPLOY_USER@$DEPLOY_HOST"
+          stage="/opt/cuberoot-photo/stage-$RELEASE_ID"
+          cleanup() {
+            ssh -o ConnectTimeout=10 -i ~/.ssh/id "$host" "rm -rf -- '$stage'" || true
+          }
+          trap cleanup EXIT
+          ssh -i ~/.ssh/id "$host" "install -d -m755 /opt/cuberoot-photo && mkdir -m700 '$stage' && tar xzf - -C '$stage'" < "$RUNNER_TEMP/photo.tgz"
+          ssh -o ServerAliveInterval=20 -i ~/.ssh/id "$host" bash -s -- "$RELEASE_ID" < ops/cube-photo/activate.sh
+          trap - EXIT

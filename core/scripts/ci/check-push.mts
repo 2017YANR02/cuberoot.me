@@ -392,7 +392,6 @@ function runTask(task: CheckTask): Promise<TaskResult> {
     const start = Date.now();
     const child = spawn(task.command, task.args, {
       cwd: task.cwd,
-      env: { ...process.env, FORCE_COLOR: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

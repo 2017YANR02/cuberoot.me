@@ -74,6 +74,9 @@ importers:
       '@app-foundation/account-policy':
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.4.0/app-foundation-account-policy-0.1.0.tgz
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.4.0/app-foundation-account-policy-0.1.0.tgz
+      '@app-foundation/employee-workspace':
+        specifier: file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz
+        version: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz(react@19.2.4)
       '@app-foundation/face-verification':
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz
@@ -648,6 +651,12 @@ importers:
       '@app-foundation/careers-ui':
         specifier: file:../../vendor/app-foundation/app-foundation-careers-ui-0.1.0.tgz
         version: file:vendor/app-foundation/app-foundation-careers-ui-0.1.0.tgz(react@19.2.4)
+      '@app-foundation/collaborative-documents':
+        specifier: file:../../vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz
+        version: file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz(342a3675186d66dc364da0969974cebb)
+      '@app-foundation/employee-workspace':
+        specifier: file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.6.tgz
+        version: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.6.tgz(react@19.2.4)
       '@app-foundation/icons':
         specifier: file:../../vendor/app-foundation/app-foundation-icons-0.1.0.tgz
         version: file:vendor/app-foundation/app-foundation-icons-0.1.0.tgz(lucide-react@1.8.0(react@19.2.4))(react@19.2.4)
@@ -792,6 +801,9 @@ importers:
       '@tiptap/extension-text-style':
         specifier: ^3.30.5
         version: 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))
+      '@tiptap/markdown':
+        specifier: 3.31.4
+        version: 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
       '@tiptap/react':
         specifier: ^3.30.5
         version: 3.31.4(@floating-ui/dom@1.7.6)(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -1172,6 +1184,9 @@ importers:
       cubing:
         specifier: ^0.63.3
         version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       mdast-util-from-markdown:
         specifier: ^2.0.3
         version: 2.0.3(supports-color@7.2.0)
@@ -1376,10 +1391,47 @@ packages:
     peerDependencies:
       react: '>=19'
 
+  '@app-foundation/collaborative-documents@file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz':
+    resolution: {integrity: sha512-xZk+dWYHsE0l7Tf9hP5ezenWZ3qktKfQPIsAQAh5vKMKlZKRRhUrPE8VzyE+tDO6lnbsEYZVKJvXDrLUottoUw==, tarball: file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz}
+    version: 0.1.2
+    peerDependencies:
+      '@app-foundation/icons': '>=0.1.0 <1'
+      '@tiptap/extension-collaboration': 3.31.4
+      '@tiptap/extension-highlight': 3.31.4
+      '@tiptap/extension-image': 3.31.4
+      '@tiptap/extension-placeholder': 3.31.4
+      '@tiptap/extension-subscript': 3.31.4
+      '@tiptap/extension-superscript': 3.31.4
+      '@tiptap/extension-table': 3.31.4
+      '@tiptap/extension-task-item': 3.31.4
+      '@tiptap/extension-task-list': 3.31.4
+      '@tiptap/extension-text-align': 3.31.4
+      '@tiptap/extension-text-style': 3.31.4
+      '@tiptap/react': 3.31.4
+      '@tiptap/starter-kit': 3.31.4
+      hyperformula: 3.4.0
+      react: '>=19 <20'
+      react-dom: '>=19 <20'
+      xlsx: 0.20.3
+      y-prosemirror: 1.3.7
+      yjs: 13.6.32
+
   '@app-foundation/devsite@file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz':
     resolution: {integrity: sha512-GA9WPodihXdmW8JENClBOs3ztOyaq6/crpUAujn6sQPfi6WQnMbNIw7mPZeq/H/GpV28JUyWuIUMti2fHI1zSg==, tarball: file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz}
     version: 0.1.0
     engines: {node: '>=24'}
+
+  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz':
+    resolution: {integrity: sha512-46bdvMx9tS4GkKjiKOvwwh4hLmS1T1/mi1sRI0XEo6ruG7GXG+bhuKvhh66YawhPTJ/db09WHpWmSlZKxoLnAg==, tarball: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz}
+    version: 0.1.5
+    peerDependencies:
+      react: '>=19'
+
+  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.6.tgz':
+    resolution: {integrity: sha512-GFrYGfQysELZpvn0Yx3M6Mq1qodykm+3OW94TtfBmfojB/Ipxl8TAupKj2P16gICkcmQBT5o34NOr2aSo1NBhg==, tarball: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.6.tgz}
+    version: 0.1.6
+    peerDependencies:
+      react: '>=19'
 
   '@app-foundation/face-verification@https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz':
     resolution: {integrity: sha512-MsUStGryPOtLKw5ecvd4L4Ndd9p1CZuRMxe8AzGHftdgmHd890eo56r22eZDn3SLBTayF04B4n41S23oXrpCXg==, tarball: https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz}
@@ -3287,6 +3339,12 @@ packages:
       '@tiptap/core': 3.31.4
       '@tiptap/pm': 3.31.4
       happy-dom: 21.0.4
+
+  '@tiptap/markdown@3.31.4':
+    resolution: {integrity: sha512-lmR9V1/eQ41BaR2zBgYG/+Liy7K7Ch17ZNxVy8dpUVlNpWxxoHUMXNsCg2uEyXP3NLpZaKiY0+drSu9oK1DbSA==}
+    peerDependencies:
+      '@tiptap/core': 3.31.4
+      '@tiptap/pm': 3.31.4
 
   '@tiptap/pm@3.31.4':
     resolution: {integrity: sha512-x7dwth79cQp4QGae66/RJqMDJQv0+n7b7dD7cyFQBWqzPFLJxN/4paHY4qbWedZjNLhRyIOAD9a5q4AYM1zmPA==}
@@ -5210,6 +5268,11 @@ packages:
     resolution: {integrity: sha512-DqC6n3QQ77zdFpCMASA1a3Jlb64Hv2N2DciFGkO/4L9+q/IpIAuRlKOvCXabtRW6cQf8usbmM6BE/TOPysCdIA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
+  lucide-react@1.43.0:
+    resolution: {integrity: sha512-ubtnda1fVK5ky0PNEpOmB0wiwhpZUyJiol4K14KCm+QKvuCkfUu54Et/rIjyupJpwiJ5Hg+BLQE86/GEsS+IgQ==}
+    peerDependencies:
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
   lucide-react@1.8.0:
     resolution: {integrity: sha512-WuvlsjngSk7TnTBJ1hsCy3ql9V9VOdcPkd3PKcSmM34vJD8KG6molxz7m7zbYFgICwsanQWmJ13JlYs4Zp7Arw==}
     peerDependencies:
@@ -5236,6 +5299,11 @@ packages:
 
   markdown-table@3.0.4:
     resolution: {integrity: sha512-wiYz4+JrLyb/DqW2hkFJxP7Vd7JuTDm77fvbM8VfEQdmSMqcImWeeRbHwZjBjIFki/VaMK2BhFi7oUUZeM5bqw==}
+
+  marked@17.0.6:
+    resolution: {integrity: sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA==}
+    engines: {node: '>= 20'}
+    hasBin: true
 
   math-intrinsics@1.1.0:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
@@ -6997,7 +7065,40 @@ snapshots:
     dependencies:
       react: 19.2.4
 
+  '@app-foundation/collaborative-documents@file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz(342a3675186d66dc364da0969974cebb)':
+    dependencies:
+      '@app-foundation/icons': file:vendor/app-foundation/app-foundation-icons-0.1.0.tgz(lucide-react@1.8.0(react@19.2.4))(react@19.2.4)
+      '@tiptap/extension-collaboration': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@tiptap/y-tiptap@3.0.8(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32))(yjs@13.6.32)
+      '@tiptap/extension-highlight': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))
+      '@tiptap/extension-image': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))
+      '@tiptap/extension-placeholder': 3.31.4(@tiptap/extensions@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))
+      '@tiptap/extension-subscript': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
+      '@tiptap/extension-superscript': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
+      '@tiptap/extension-table': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
+      '@tiptap/extension-task-item': 3.31.4(@tiptap/extension-list@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))
+      '@tiptap/extension-task-list': 3.31.4(@tiptap/extension-list@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))
+      '@tiptap/extension-text-align': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))
+      '@tiptap/extension-text-style': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))
+      '@tiptap/react': 3.31.4(@floating-ui/dom@1.7.6)(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      '@tiptap/starter-kit': 3.31.4
+      hyperformula: 3.4.0
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
+      xlsx: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+      y-prosemirror: 1.3.7(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32)
+      yjs: 13.6.32
+
   '@app-foundation/devsite@file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz': {}
+
+  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz(react@19.2.4)':
+    dependencies:
+      lucide-react: 1.43.0(react@19.2.4)
+      react: 19.2.4
+
+  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.6.tgz(react@19.2.4)':
+    dependencies:
+      lucide-react: 1.43.0(react@19.2.4)
+      react: 19.2.4
 
   '@app-foundation/face-verification@https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz': {}
 
@@ -8626,6 +8727,12 @@ snapshots:
       '@tiptap/core': 3.31.4(@tiptap/pm@3.31.4)
       '@tiptap/pm': 3.31.4
       happy-dom: 21.0.4
+
+  '@tiptap/markdown@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)':
+    dependencies:
+      '@tiptap/core': 3.31.4(@tiptap/pm@3.31.4)
+      '@tiptap/pm': 3.31.4
+      marked: 17.0.6
 
   '@tiptap/pm@3.31.4':
     dependencies:
@@ -10673,6 +10780,10 @@ snapshots:
 
   lru.min@1.1.4: {}
 
+  lucide-react@1.43.0(react@19.2.4):
+    dependencies:
+      react: 19.2.4
+
   lucide-react@1.8.0(react@19.2.4):
     dependencies:
       react: 19.2.4
@@ -10720,6 +10831,8 @@ snapshots:
       tinyqueue: 3.0.0
 
   markdown-table@3.0.4: {}
+
+  marked@17.0.6: {}
 
   math-intrinsics@1.1.0: {}
 

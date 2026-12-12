@@ -1,3 +1,7 @@
+.alg-cat-header.tutorial-catalog-header {
+  column-gap: 16px;
+}
+
 .tutorial-methods { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; }
 
 .tutorial-article {

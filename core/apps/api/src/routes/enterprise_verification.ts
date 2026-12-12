@@ -9,6 +9,7 @@ import { requireAppUserId } from '../utils/app_user_auth.js';
 import { requireAdmin, checkRateLimit } from '../utils/recon_helpers.js';
 import { encryptPrivateData, decryptPrivateData, parsePrivateDataKey } from '../utils/private_data_encryption.js';
 import { assertReceiptMatches, digest, invalid, parseDraft, parseReceipt, parseRecipient, requiredText } from '../utils/enterprise_verification.js';
+import { aliyunLicenseOcrEnabled, recognizeBusinessLicenseDataUrl } from '../utils/aliyun_license_ocr.js';
 
 type Tx = postgres.TransactionSql;
 type Row = Record<string, any>;
@@ -84,9 +85,19 @@ routes.get(`${root}/organizations/:slug`, async c => {
       WHERE organization_id = ${org.id} ORDER BY created_at DESC LIMIT 1`;
     const settings = ready() ? await tx`SELECT encrypted_details FROM enterprise_verification_settings WHERE singleton` : [];
     const available = settings.length > 0 && unseal('settings', settings[0].encrypted_details).enabled === true;
-    return { available, application: rows.length ? view(rows[0], ready()) : null };
+    return { available, ocrEnabled: aliyunLicenseOcrEnabled(), application: rows.length ? view(rows[0], ready()) : null };
   });
   return c.json(result);
+});
+routes.post(`${root}/organizations/:slug/ocr`, async c => {
+  const actor = await requireAppUserId(c);
+  checkRateLimit(String(actor), { bucket: 'enterprise-license-ocr', max: 10 });
+  const input = await body(c);
+  await sql.begin(async tx => {
+    await access(tx, c.req.param('slug'), actor);
+  });
+  const license = await recognizeBusinessLicenseDataUrl(input.licenseDataUrl);
+  return c.json({ license });
 });
 routes.post(`${root}/organizations/:slug`, async c => {
   const actor = await requireAppUserId(c);

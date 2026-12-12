@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import mammoth from 'mammoth';
 import sanitizeHtml from 'sanitize-html';
 import { generateJSON } from '@tiptap/html/server';
@@ -10,12 +11,13 @@ import {
   ADMIN_WCA_IDS,
   authenticateUser,
   checkRateLimit,
-  requireAdmin,
   requireAdminOrApiKey,
   requireAuth,
   type WcaUser,
 } from '../utils/recon_helpers.js';
-import { documentAccessFor, DOCUMENT_ACCESS_COLUMNS, resolveDocumentAccess, sharingJson, type DocumentAccess, type DocumentRole } from '../documents/access.js';
+import { documentAccessFor, sharingJson, type DocumentRole } from '../documents/access.js';
+import { listAccessibleDocuments } from '../documents/search.js';
+import { canCreateDocuments, documentCreatorPredicate, documentCreatorParams } from '../documents/create-access.js';
 import { collaborativeDocuments } from '../documents/realtime.js';
 import { getIp } from '../utils/analytics_helpers.js';
 
@@ -136,13 +138,14 @@ async function createDocument(owner: WcaUser, title: string, kind: DocumentKind,
   const rows = await query<{ id: string }>(
     `WITH inserted AS (
        INSERT INTO collaborative_documents (title, kind, owner_key, ydoc_state)
-       VALUES (?, ?, ?, ?) RETURNING id
+       SELECT ?, ?, ?, ? WHERE ${documentCreatorPredicate} RETURNING id
      )
      INSERT INTO collaborative_document_members (document_id, user_key, role, added_by)
      SELECT id, ?, 'owner', ? FROM inserted
      RETURNING document_id AS id`,
-    [title, kind, owner.wcaId, state, owner.wcaId, owner.wcaId],
+    [title, kind, owner.wcaId, state, ...documentCreatorParams(owner), owner.wcaId, owner.wcaId],
   );
+  if (!rows.length) throw new HTTPException(403, { message: 'Active employee or administrator access required' });
   return rows[0].id;
 }
 
@@ -151,22 +154,20 @@ documentRoutes.get('/documents', async (c) => {
   const me = await requireAuth(c);
   const requestedKind = c.req.query('kind');
   const kind = requestedKind && KINDS.has(requestedKind) ? requestedKind as DocumentKind : null;
-  const rows = await query<DocumentAccess>(
-    `SELECT ${DOCUMENT_ACCESS_COLUMNS} FROM collaborative_documents d
-     LEFT JOIN collaborative_document_members m ON m.document_id = d.id AND m.user_key = ?
-     WHERE (m.user_key IS NOT NULL OR (d.general_access = 'admins' AND ?::boolean))
-       AND (?::text IS NULL OR d.kind = ?)
-     ORDER BY d.updated_at DESC`,
-    [me.wcaId, me.isAdmin, kind, kind],
-  );
-  const documents = rows.map(row => resolveDocumentAccess(row, me)).filter(row => row !== null);
-  return c.json({ documents: documents.map(documentJson) });
+  const search = c.req.query('q') ?? '';
+  if (search.trim()) checkRateLimit(getIp(c), { bucket: 'document-search', max: 120 });
+  const [documents, canCreate] = await Promise.all([
+    listAccessibleDocuments(query, me, kind, search),
+    canCreateDocuments(query, me),
+  ]);
+  return c.json({ documents: documents.map(documentJson), canCreate });
 });
 
 documentRoutes.post('/documents', async (c) => {
   c.header('Cache-Control', NO_STORE);
   checkRateLimit(getIp(c));
-  const me = await requireAdmin(c);
+  const me = await requireAuth(c);
+  if (!(await canCreateDocuments(query, me))) return c.json({error: 'Active employee or administrator access required'}, 403);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const kind = typeof body.kind === 'string' && KINDS.has(body.kind) ? body.kind as DocumentKind : 'document';
   let state: Uint8Array;
@@ -183,7 +184,8 @@ documentRoutes.post('/documents', async (c) => {
 documentRoutes.post('/documents/import', async (c) => {
   c.header('Cache-Control', NO_STORE);
   checkRateLimit(getIp(c));
-  const caller = await requireAdminOrApiKey(c);
+  const caller = c.req.header('X-Admin-Key') ? await requireAdminOrApiKey(c) : await requireAuth(c);
+  if (!(await canCreateDocuments(query, caller))) return c.json({error: 'Active employee or administrator access required'}, 403);
   const form = await c.req.parseBody({ all: false });
   const file = form.file;
   if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.docx')) {

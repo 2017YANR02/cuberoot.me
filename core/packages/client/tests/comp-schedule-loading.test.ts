@@ -30,6 +30,13 @@ describe('competition schedule preloading', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it.each([429, 503])('honors HTTP %i without fetching the full WCIF', async status => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchCompSchedule('BusySchedule2026')).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('keeps requests for different competitions independent', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => ({ ok: true, json: async () => ({ schedule: null }) }));
     vi.stubGlobal('fetch', fetchMock);

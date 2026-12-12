@@ -1,3 +1,4 @@
+import { isPublicationToken, publicShareHeaders, ShareError, shareBodyBytes } from '@app-foundation/employee-workspace/share-contract';
 import jwt from 'jsonwebtoken';
 import mammoth from 'mammoth';
 import { RateLimitError } from '../utils/rate_limit.js';
@@ -9,9 +10,17 @@ import { optionalAuth, checkRateLimit } from '../utils/recon_helpers.js';
 import { createWorkspaceService, WorkspaceError } from '../workspace/service.js';
 export const workspaceRoutes = new Hono();
 const service = createWorkspaceService(query, withTransaction);
+workspaceRoutes.get('/shared-html/:id', async c => {
+  const id = c.req.param('id');
+  Object.entries(publicShareHeaders).forEach(([name, value]) => c.header(name, value));
+  if (!isPublicationToken(id)) return c.body(null, 404);
+  const [row] = await query<{ html: string }>('SELECT html FROM workspace_shared_html WHERE id=? AND html IS NOT NULL', [id]);
+  return row ? c.body(row.html, 200) : c.body(null, 404);
+});
 workspaceRoutes.use('/workspace/*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
 workspaceRoutes.use('/workspace/*', (c, next) => {
   const acceptsAttachments = /\/(contract-upload|contract-draft-publish|post|post-edit|post-reply)$/.test(c.req.path);
+  if (c.req.path.endsWith('/share-pages')) return bodyLimit({ maxSize: shareBodyBytes })(c, next);
   return bodyLimit({ maxSize: acceptsAttachments ? 8 * 1024 * 1024 : 262144 })(c, next);
 });
 workspaceRoutes.all('/workspace/:action', async c => {
@@ -41,6 +50,7 @@ workspaceRoutes.all('/workspace/:action', async c => {
     checkRateLimit(`workspace:${user.uid}`, { bucket: 'workspace', max: 60 });
     return c.json(await service.post(identity, action, await c.req.json()));
   } catch(error) {
+    if (error instanceof ShareError) return c.json({ error: error.message }, error.status);
     if (error instanceof WorkspaceError) return c.json({error:error.message}, error.status as 400|401|403|404|409);
     if (error instanceof z.ZodError || error instanceof SyntaxError) return c.json({error:'请求内容无效 / Invalid request'},400);
     if (error && typeof error==='object' && 'code' in error && error.code==='23505') return c.json({error:'记录已存在，请打开原记录 / Record already exists'},409);

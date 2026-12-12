@@ -4,6 +4,7 @@
 // image upload + live preview, shared with /forum/new). Controlled value so the
 // thread page can inject quote blocks; focus() delegates to the editor.
 
+import { ForumAiDisclosure } from '@/components/forum/ForumAiDisclosure';
 import { useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import AppLink from '@/components/AppLink';
 import { Key } from '@app-foundation/icons/lucide';
@@ -20,13 +21,16 @@ export const MAX_POST_LEN = 50000;
 export const ForumComposer = forwardRef<ForumComposerHandle, {
   value: string;
   onChange: (v: string) => void;
+  aiGenerated: boolean;
+  onAiChange: (checked: boolean) => void;
   onSubmit: () => Promise<void>;
   submitLabel: string;
   placeholder?: string;
   /** Extra content rendered to the left of the submit button (e.g. cancel). */
   extraActions?: React.ReactNode;
-}>(function ForumComposer({ value, onChange, onSubmit, submitLabel, placeholder, extraActions }, ref) {
+}>(function ForumComposer({ value, onChange, aiGenerated, onAiChange, onSubmit, submitLabel, placeholder, extraActions }, ref) {
   const user = useAuthUser();
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const editorRef = useRef<ForumEditorHandle>(null);
@@ -50,7 +54,7 @@ export const ForumComposer = forwardRef<ForumComposerHandle, {
 
   const handleSubmit = async () => {
     const text = value.trim();
-    if (!text || submitting) return;
+    if (!text || submitting || mediaBusy) return;
     if (text.length > MAX_POST_LEN) {
       setError(tr({ zh: `内容超过 ${MAX_POST_LEN} 字上限`, en: `Content exceeds ${MAX_POST_LEN} characters` }));
       return;
@@ -82,8 +86,10 @@ export const ForumComposer = forwardRef<ForumComposerHandle, {
         ref={editorRef}
         value={value}
         onChange={onChange}
+        onUploadStateChange={setMediaBusy}
         placeholder={placeholder}
       />
+      <ForumAiDisclosure checked={aiGenerated} onChange={onAiChange} disabled={submitting} />
       <div className="forum-composer-actions">
         {error && <span className="forum-composer-error">{error}</span>}
         <span className="forum-composer-spacer" />
@@ -92,7 +98,7 @@ export const ForumComposer = forwardRef<ForumComposerHandle, {
           type="button"
           className="forum-btn-primary"
           onClick={handleSubmit}
-          disabled={submitting || !value.trim()}
+          disabled={submitting || mediaBusy || !value.trim()}
         >
           {submitting ? tr({ zh: '提交中…', en: 'Posting…' }) : submitLabel}
         </button>

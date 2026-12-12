@@ -7,7 +7,7 @@ import type { UniqueIdentifier } from '@dnd-kit/core';
 import { tr } from '@/i18n/tr';
 
 export default function SortableCard({ as: Tag = 'div', id, draggable, disabled = false, children, className = '', dragLabel, dragIcon, stretch = true }: {
-  as?: 'div' | 'tr';
+  as?: 'div' | 'tr' | 'li';
   id: UniqueIdentifier;
   draggable: boolean;
   disabled?: boolean;

@@ -115,7 +115,9 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'pets/gallery': { title: { zh: '宠物图鉴', en: 'Companion gallery' }, description: { zh: '探索 CubeRoot 小伙伴的动作与表情，播放喜欢的片段，分享给朋友。', en: 'Explore CubeRoot companion animations and expressions. Play your favorite moments and share them with friends.' } },
   'account': { title: { zh: '账号', en: 'Account' } },
   'team': { title: { zh: '团队手册', en: 'Team Handbook' }, description: { zh: '入职、离职与 AI 协作 SOP。', en: 'Onboarding, offboarding and AI collaboration SOP.' } },
-  'workspace': { title: { zh: 'Workspace', en: 'Workspace' }, description: { zh: 'CubeRoot 员工工作台。', en: 'CubeRoot employee workspace.' } },
+  'admin/team-room': { title: { zh: '项目管理', en: 'Project management' } },
+  'admin/share-pages': { title: { zh: 'HTML 分享页', en: 'HTML pages' } },
+  'workspace': { title: { zh: '控制台', en: 'Console' }, description: { zh: 'CubeRoot 控制台。', en: 'CubeRoot console.' } },
   'admin/team/contract': { title: { zh: '合同详情', en: 'Contract details' } },
   'dev/team': { title: { zh: '团队手册', en: 'Team Handbook' }, description: { zh: '入职、离职与 AI 协作 SOP。', en: 'Onboarding, offboarding and AI collaboration SOP.' } },
   'account/sop': { title: { zh: 'AI 协作 SOP', en: 'AI Collaboration SOP' }, description: { zh: '团队 AI 协作的工作流程、质量标准与交接规范。', en: 'Workflow, quality standards and handoff guidelines for team AI collaboration.' } },
@@ -375,7 +377,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'dev/registration-preview': { title: { zh: '注册流程预览', en: 'Registration preview' } },
   'dev/architecture': { title: { zh: '架构', en: 'Architecture' } },
   'dev/architecture/flow': { title: { zh: '请求流程', en: 'Request Flow' } },
-  'dev/architecture/log': { title: { zh: '日志', en: 'Log' } },
+  'dev/changelog': { title: { zh: '更新日志', en: 'Changelog' } },
   'dev/infrastructure': {
     title: { zh: '基础设施与运维', en: 'Infrastructure & Operations' },
     description: {
@@ -965,10 +967,22 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     title: { zh: '三阶魔方 F2L 教程', en: '3×3 F2L Tutorial' },
     description: { zh: '从层先法走向 F2L：认识四种三步基态，理解顶面调整，逐步学习右前槽角棱对的还原。', en: 'Move from LBL to F2L: recognize four three-move cases, understand top-layer alignment and learn front-right pair insertions step by step.' },
   },
+  'tutorial/3x3-cross': {
+    title: { zh: '三阶魔方进阶十字教程', en: 'Advanced 3×3 Cross Tutorial' },
+    description: {
+      zh: '通过比赛复盘学习跷跷板、V 形、藏移回和连带，练习在 15 秒内想好一条短而顺手的底十字解法。',
+      en: 'Learn opposite and adjacent edge setups, protection, and linked moves from competition solves. Practice planning a short, smooth cross in 15 seconds.',
+    },
+  },
   'tutorial/4x4-beginner': {
-    title: { zh: '四阶魔方入门教程', en: '4×4 Cube Beginner Tutorial' },
-    description: { zh: '跟随动画学习四阶 Yau Method。先拼白黄中心和三条白十字棱，再补齐中心和配棱，最后按三阶复原并处理特殊情况。',
-      en: 'Learn the 4×4 Yau method with step-by-step animations for opposite centers, the partial cross, edge pairing, and last-layer parity.' },
+    title: { zh: '四阶魔方 Yau 入门教程', en: '4×4 Yau Beginner Tutorial' },
+    description: { zh: '先拼白黄中心和三条白棱，再拼侧中心、补齐底十字，用 3–2–3 配完后八棱。',
+      en: 'Solve opposite centers and three cross edges, finish the centers and cross, then pair the last eight edges with 3–2–3.' },
+  },
+  'tutorial/4x4-84': {
+    title: { zh: '四阶魔方八四法教程', en: '4×4 Cube 8–4 Method Tutorial' },
+    description: { zh: '先拼完六个中心，再配前八棱和后四棱，最后按三阶方法复原。',
+      en: 'Solve all six centers, pair the first eight and last four edges, and finish the 4×4 as a 3×3.' },
   },
   'tutorial/fto-beginner': {
     title: { zh: '转面八面体（FTO）入门教程', en: 'Face-Turning Octahedron (FTO) Beginner Tutorial' },

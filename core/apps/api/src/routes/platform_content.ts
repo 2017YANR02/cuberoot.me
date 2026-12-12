@@ -52,7 +52,7 @@ platformContentRoutes.get('/platform/search', async (c) => {
         r.summary_zh AS "summaryZh", r.summary_en AS "summaryEn", '/platform/courses/' || c.slug AS href,
         c.published_at AS "publishedAt"
       FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
-      WHERE c.status='published' AND (r.title_zh ILIKE '%'||$1||'%' OR r.title_en ILIKE '%'||$1||'%'
+      WHERE c.is_public AND c.status='published' AND (r.title_zh ILIKE '%'||$1||'%' OR r.title_en ILIKE '%'||$1||'%'
         OR r.summary_zh ILIKE '%'||$1||'%' OR r.summary_en ILIKE '%'||$1||'%')
       UNION ALL
       SELECT 'path', p.id::text, p.slug, p.title_zh, p.title_en, p.description_zh, p.description_en,
@@ -83,7 +83,7 @@ platformContentRoutes.get('/platform/search', async (c) => {
     platformQuery(platformDb(),`SELECT * FROM (${matches}) result ORDER BY "publishedAt" DESC NULLS LAST,type,id LIMIT $2 OFFSET $3`,[query,pageSize,offset]),
     platformQuery<{total:number}>(platformDb(),`SELECT COUNT(*)::int AS total FROM (${matches}) result`,[query]),
   ]);
-  publicCache(c, rows.length > 0);
+  privateNoStore(c);
   return c.json({ results: rows, total: counts[0]?.total??0,page,pageSize });
 });
 
@@ -401,7 +401,7 @@ platformContentRoutes.get('/platform/admin/analytics', async (c) => {
   // Aggregate durable business records. No new tracking or visitor identity store is needed.
   const [summary, daily, money, recent, statuses] = await Promise.all([
     platformQuery(platformDb(),`SELECT
-      (SELECT COUNT(*)::int FROM platform_courses WHERE status='published') AS "publishedCourses",
+      (SELECT COUNT(*)::int FROM platform_courses WHERE is_public AND status='published') AS "publishedCourses",
       (SELECT COUNT(*)::int FROM platform_instructor_applications WHERE status='pending') AS "pendingInstructorApplications",
       (SELECT COUNT(*)::int FROM platform_content_reviews WHERE status='pending') AS "pendingContentReviews",
       (SELECT COUNT(*)::int FROM platform_instructor_payouts WHERE status IN ('draft','approved','processing','failed')) AS "pendingPayouts",

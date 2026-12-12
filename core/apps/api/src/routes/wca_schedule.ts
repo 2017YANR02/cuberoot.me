@@ -15,6 +15,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { query } from '../db/connection.js';
+import { requireWcaResponse, WcaReadDeferred, wcaFetch } from '../utils/wca_source.js';
 import { trimWcif, type ScheduleData, type RawWcif } from '@cuberoot/shared/comp-schedule';
 
 export const wcaScheduleRoutes = new Hono();
@@ -43,13 +44,11 @@ export function computeEndDate(startDate: string, numberOfDays: number): string 
 async function fetchTrimStore(compId: string): Promise<Fetched | null> {
   let raw: RawWcif;
   try {
-    const res = await fetch(WCIF_URL(compId), {
-      headers: { 'User-Agent': 'CubeRoot-Schedule/1.0' },
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!res.ok) return null;
+    const res = await wcaFetch(WCIF_URL(compId));
+    requireWcaResponse(res, 'WCA schedule');
     raw = (await res.json()) as RawWcif;
   } catch (err) {
+    if (err instanceof WcaReadDeferred) throw err;
     console.error(`[wca-schedule] WCIF fetch failed for ${compId}:`, (err as Error)?.message ?? err);
     return null;
   }
@@ -136,7 +135,15 @@ wcaScheduleRoutes.get('/wca/comp/:id/schedule', async (c) => {
   }
 
   // 3. no entry at all → must wait for first fetch
-  const result = await dedupedFetch(compId);
+  const result = await dedupedFetch(compId).catch(error => {
+    if (error instanceof WcaReadDeferred) return error;
+    throw error;
+  });
+  if (result instanceof WcaReadDeferred) {
+    c.header('Cache-Control', 'no-store');
+    c.header('Retry-After', String(result.retryAfterSeconds));
+    return c.json({ error: 'WCA schedule temporarily unavailable' }, 503);
+  }
   if (!result) return c.json({ error: 'WCA API unreachable' }, 502);
   return respond(c, result.data, result.endDate, todayStr, 'MISS');
 });

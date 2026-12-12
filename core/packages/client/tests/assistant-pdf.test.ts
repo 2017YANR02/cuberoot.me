@@ -98,3 +98,20 @@ it('omits ID columns from both Markdown and structured PDF tables without editin
   expect(documentExportText(doc)).toContain('WCA ID 是什么？');
   expect(tables.map(documentExportText).join(' ')).not.toMatch(/WCA.?ID|2019WANY36|2025WANY02/i);
 });
+
+it('embeds first-party AIGC provenance only in labelled PDF exports', async () => {
+  const { assistantXmp } = await import('@/lib/assistant-provenance');
+  const { jsPDF } = await import('jspdf');
+  const id = 'a0222e4f-3ec2-4629-9c05-3930f6d295f7';
+  const pdf = new jsPDF();
+  pdf.addMetadata(assistantXmp(id), true);
+  const raw = pdf.output();
+  const payload = raw.match(/<cr:AIGC>(.*?)<\/cr:AIGC>/)?.[1];
+  expect(JSON.parse(payload!).AIGC).toEqual({
+    Label: '1', ProduceID: id, PropagateID: id, ReservedCode1: '', ReservedCode2: '',
+    ContentProducer: 'ShanghaiCubeRootTechnologyCo.,Ltd.',
+    ContentPropagator: 'ShanghaiCubeRootTechnologyCo.,Ltd.',
+  });
+  expect(assistantXmp('<test>')).not.toContain('<test>');
+  expect(new jsPDF().output()).not.toContain('AIGC');
+});

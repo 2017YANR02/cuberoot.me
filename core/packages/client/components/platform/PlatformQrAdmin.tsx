@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, Copy, Download, Pencil } from '@app-foundation/icon
 import AppLink from '@/components/AppLink';
 import SearchInput from '@/components/SearchInput';
 import { useT } from '@/hooks/useT';
+import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
 import { qrAdminRequest, type QrAdminPage, type QrStats, type QrTemplate } from '@/lib/platform-qr-admin';
 import { qrCardPublicUrl, qrCodeSvgUrl } from '@/lib/platform-qr-card';
 import { QR_PROMPT_DIMENSIONS, QR_PROMPT_PREAMBLE } from '@/lib/platform-qr-prompt';
@@ -59,7 +60,9 @@ function QrManager() {
         <label>{t('扫码行为', 'Scan behavior')}<select className="platform-field-control" name="type"><option value="redirect">{t('直接跳转', 'Redirect')}</option><option value="landing">{t('多链接落地页', 'Landing page')}</option></select></label>
         <label>{t('目标路径或网址', 'Destination path or URL')}<input autoComplete="off" className="platform-field-control" name="target" defaultValue="/" required /></label>
       </div>
-      <button className="platform-button platform-button-primary" disabled={busy}>{t('生成', 'Create')}</button>
+      <div className="platform-write-actions platform-form-actions">
+        <button className="platform-button platform-button-primary" type="submit" disabled={busy}>{t('生成', 'Create')}</button>
+      </div>
     </form>
     <div className={styles.actions}>
       <SearchInput value={query} onChange={value => { void setQuery(value); void setPage(1); }} placeholder={t('搜索编码、批次或标题', 'Search code, batch or title')} ariaLabel={t('搜索二维码', 'Search QR codes')} />
@@ -106,19 +109,24 @@ function QrAnalytics() {
 
 function QrPromptForm({ item, busy, save }: { item?: QrTemplate; busy: boolean; save: (item: QrTemplate | undefined, data: Record<string, unknown>) => Promise<void> }) {
   const t = useT();
+  const names = { nameZh: item?.nameZh || '', nameEn: item?.nameEn || '' };
+  const [primary, alternate] = t('zh', 'en') === 'zh' ? ['nameZh', 'nameEn'] as const : ['nameEn', 'nameZh'] as const;
+  const nameKey = editableCopyKey(names, primary, alternate);
+  const otherNameKey = nameKey === 'nameZh' ? 'nameEn' : 'nameZh';
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const dimension = String(data.get('dimension') || '');
-    await save(item, { nameZh: data.get('nameZh'), nameEn: data.get('nameEn'), template: { body: data.get('body'), ...(dimension ? { dimension } : { category: data.get('category') }) }, ...(item ? {} : { templateKey: `prompt-${crypto.randomUUID()}` }) });
+    await save(item, { ...names, ...updatedCopyPair(names, nameKey, otherNameKey, String(data.get('name') ?? '').trim()), template: { body: data.get('body'), ...(dimension ? { dimension } : { category: data.get('category') }) }, ...(item ? {} : { templateKey: `prompt-${crypto.randomUUID()}` }) });
   };
   return <form className="platform-domain-form" onSubmit={submit}>
     <div className="platform-form-grid">
-      <label>{t('中文名称', 'Chinese name')}<input autoComplete="off" className="platform-field-control" name="nameZh" defaultValue={item?.nameZh} required maxLength={160} /></label>
-      <label>{t('英文名称（可选）', 'English name (optional)')}<input autoComplete="off" className="platform-field-control" name="nameEn" defaultValue={item?.nameEn} maxLength={160} /></label>
+      <label>{t('名称', 'Name')}<input autoComplete="off" className="platform-field-control" name="name" defaultValue={names[nameKey]} required maxLength={160} /></label>
       <label>{t('用途 / 维度', 'Kind / dimension')}<select className="platform-field-control" name="dimension" defaultValue={item?.template.dimension || ''}><option value="">{t('整套模板', 'Complete preset')}</option>{QR_PROMPT_DIMENSIONS.map(d => <option key={d.key} value={d.key}>{t(d.zh, d.en)}</option>)}</select></label>
       <label>{t('分组（整套模板）', 'Category (presets)')}<input autoComplete="off" className="platform-field-control" name="category" defaultValue={item?.template.category} /></label>
     </div>
     <label>{t('画面描述', 'Image description')}<textarea autoComplete="off" className="platform-field-control platform-field-textarea" name="body" rows={5} defaultValue={item?.template.body} required maxLength={3600} /></label>
-    <button className="platform-button" disabled={busy}>{item ? t('保存修改', 'Save changes') : t('添加提示词', 'Add prompt')}</button>
+    <div className="platform-write-actions platform-form-actions">
+      <button className="platform-button" type="submit" disabled={busy}>{item ? t('保存修改', 'Save changes') : t('添加提示词', 'Add prompt')}</button>
+    </div>
   </form>;
 }
 

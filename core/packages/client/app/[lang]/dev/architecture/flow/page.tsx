@@ -91,7 +91,7 @@ export default function ArchFlowPage() {
             <span className="arch-meta-sep">/</span>
             <Link href="/dev/architecture#decisions"><L zh="技术决策" en="Decisions" /></Link>
             <span className="arch-meta-sep">/</span>
-            <Link href="/dev/architecture/log"><L zh="日志" en="Log" /></Link>
+            <Link href="/dev/changelog"><L zh="更新日志" en="Changelog" /></Link>
           </div>
         </footer>
       </div>

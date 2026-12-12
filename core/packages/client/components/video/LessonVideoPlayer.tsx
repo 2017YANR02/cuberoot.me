@@ -19,8 +19,8 @@ import { VideoPlaybackControls, VideoSettingsButton, useVideoControlsVisibility 
 interface Props {
   src: string;
   poster?: string;
-  onError: (event: SyntheticEvent<HTMLVideoElement>) => void;
-  onLoadedMetadata: (event: SyntheticEvent<HTMLVideoElement>) => void;
+  onError?: (event: SyntheticEvent<HTMLVideoElement>) => void;
+  onLoadedMetadata?: (event: SyntheticEvent<HTMLVideoElement>) => void;
   autoContinue?: boolean;
   onAutoContinueChange?: (enabled: boolean) => void;
   onNext?: () => void;
@@ -389,13 +389,13 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
         event.preventDefault(); setMenu(null); setContextMenu({ x: 16, y: 16 }); return;
       }
     }}>
-    <video ref={setVideoRef} {...(mirrored && inlineReviewVideoProps)} style={mirrored ? { transform: 'scaleX(-1)' } : undefined} src={src} poster={poster} playsInline preload="metadata" autoPlay={autoPlay} loop={loop} onError={onError}
+    <video ref={setVideoRef} {...(mirrored && inlineReviewVideoProps)} style={mirrored ? { transform: 'scaleX(-1)' } : undefined} src={src} poster={poster} playsInline preload="metadata" autoPlay={autoPlay} loop={loop} onError={onError ?? (() => setNotice(t('视频加载失败。', 'Could not load the video.')))}
       onLoadedMetadata={event => {
         const element = event.currentTarget;
         setDuration(Number.isFinite(element.duration) ? element.duration : 0);
         setResolution(element.videoHeight);
         if (Number.isFinite(startTime) && startTime > 0 && Number.isFinite(element.duration)) element.currentTime = Math.min(startTime, element.duration);
-        onLoadedMetadata(event);
+        onLoadedMetadata?.(event);
         setRate(element.playbackRate); setVolume(element.volume); setMuted(element.muted);
       }}
       onLoadedData={event => { if (!event.currentTarget.seeking) onFrameReady?.(); }}

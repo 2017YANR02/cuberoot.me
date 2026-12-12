@@ -4,11 +4,10 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { usePathname } from 'next/navigation';
 import { Bell, BookOpen, LayoutDashboard, Search, Sparkles, UserRound, UsersRound, Wallet } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
-import { NavigationShell } from '@app-foundation/navigation-ui';
-import '@app-foundation/navigation-ui/navigation.css';
 import BackHome from '@/components/BackHome';
 import HomeNavigation from '@/components/HomeNavigation';
 import PageBackLink from '@/components/PageBackLink';
+import WorkspaceNavigationShell from '@/components/WorkspaceNavigationShell';
 import AppLink from '@/components/AppLink';
 import dynamic from 'next/dynamic';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -113,7 +112,6 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
   useEffect(() => { setAssistantOpen(false); setAccountOpen(false); }, [pathname]);
   const admin = isAdmin ? platformAdminNavigationState(definition) : null;
   const instructorWorkspace = definition?.area === 'instructor' && !isPlatformInstructorApplication(definition.id);
-  const instructorHome = definition?.id === 'instructor';
   const instructorCourseEditor = isPlatformInstructorCourseEditor(definition?.id);
   const instructorStudio = instructorWorkspace && !instructorCourseEditor;
   const organizationWorkspace = definition?.area === 'organization';
@@ -212,15 +210,12 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
     ];
     const accessKnown = instructorAccess?.owner === owner;
     return <PlatformNavigationContext value={true}><div className="platform-shell platform-instructor-studio-shell">
-      <NavigationShell className="platform-instructor-studio" mainClassName="platform-main platform-instructor-studio-main" contentAs={Content}
+      <WorkspaceNavigationShell className="platform-instructor-studio" mainClassName="platform-main platform-instructor-studio-main" contentAs={Content}
         showNavigation={Boolean(owner) && accessKnown && Boolean(isInstructor)} items={isInstructor ? studioItems.map(item=>({...item,active:item.id===definition?.id})) : []}
         labels={{ navigation:t('讲师工作台导航','Instructor studio navigation'), show:t('展开侧栏','Expand sidebar'), hide:t('收起侧栏','Collapse sidebar'), openMobile:t('打开导航','Open navigation'), closeMobile:t('关闭导航','Close navigation') }}
         renderLink={props=><AppLink {...props} prefetch={false} scroll={false}/>}
-        togglePlacement="sidebar"
-        header={mobileToggle=><header className="platform-instructor-navigation platform-instructor-studio-header" data-site-surface="heading">
-          <div className="platform-instructor-masthead"><div className="platform-instructor-studio-brand">{mobileToggle}<PageBackLink fallback={instructorHome ? '/' : '/platform/instructor'} /><span>{t('讲师工作台','Instructor studio')}</span></div></div>
-        </header>}
-      >{pageContent}</NavigationShell>
+        account={user ? { name: user.name, roleLabel: isInstructor ? t('讲师', 'Instructor') : null } : undefined}
+      >{pageContent}</WorkspaceNavigationShell>
     </div></PlatformNavigationContext>;
   }
 

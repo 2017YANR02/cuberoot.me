@@ -7,6 +7,7 @@
     "kind": "library",
     "externalRuntime": {
       "axios": "mixed",
+      "fflate": "runtime-neutral",
       "sql.js": "runtime-neutral",
       "sanitize-html": "runtime-neutral",
       "cubing": "runtime-neutral",
@@ -158,6 +159,10 @@
       "./teaching": "runtime-neutral",
       "./quiz": "runtime-neutral",
       "./forum": "runtime-neutral",
+      "./forum-attachments": "runtime-neutral",
+      "./forum-ai-metadata": "runtime-neutral",
+      "./forum-ai-image": "runtime-neutral",
+      "./forum-ai-video": "runtime-neutral",
       "./drive": "runtime-neutral",
       "./platform": "runtime-neutral",
       "./site-directory": "runtime-neutral",
@@ -314,7 +319,9 @@
       "./cube-photo/scan": "runtime-neutral",
       "./cube-photo/geometry": "runtime-neutral",
       "./cube-photo/detect": "runtime-neutral",
+      "./cube-photo/model": "runtime-neutral",
       "./cube-photo/recognize": "runtime-neutral",
+      "./cube-photo/pose": "runtime-neutral",
       "./cube-photo/pocket": "runtime-neutral",
       "./cube-photo/lookup": "runtime-neutral",
       "./cube-photo/analyze": "runtime-neutral",
@@ -849,6 +856,26 @@
       "default": "./src/quiz.ts"
     },
     "./forum": "./src/forum.ts",
+    "./forum-attachments": {
+      "types": "./src/forum_attachments.ts",
+      "node": "./dist/forum_attachments.js",
+      "default": "./src/forum_attachments.ts"
+    },
+    "./forum-ai-metadata": {
+      "types": "./src/forum-ai-metadata.ts",
+      "node": "./dist/forum-ai-metadata.js",
+      "default": "./src/forum-ai-metadata.ts"
+    },
+    "./forum-ai-image": {
+      "types": "./src/forum-ai-image.ts",
+      "node": "./dist/forum-ai-image.js",
+      "default": "./src/forum-ai-image.ts"
+    },
+    "./forum-ai-video": {
+      "types": "./src/forum-ai-video.ts",
+      "node": "./dist/forum-ai-video.js",
+      "default": "./src/forum-ai-video.ts"
+    },
     "./drive": "./src/drive.ts",
     "./platform": "./src/platform.ts",
     "./site-directory": "./src/site_directory.ts",
@@ -1094,9 +1121,17 @@
       "node": "./dist/cube-photo/detect.js",
       "default": "./src/cube-photo/detect.ts"
     },
+    "./cube-photo/model": {
+      "node": "./dist/cube-photo/model.js",
+      "default": "./src/cube-photo/model.ts"
+    },
     "./cube-photo/recognize": {
       "node": "./dist/cube-photo/recognize.js",
       "default": "./src/cube-photo/recognize.ts"
+    },
+    "./cube-photo/pose": {
+      "node": "./dist/cube-photo/pose.js",
+      "default": "./src/cube-photo/pose.ts"
     },
     "./cube-photo/lookup": {
       "node": "./dist/cube-photo/lookup.js",
@@ -1192,6 +1227,7 @@
     "sql.js": "^1.14.2",
     "@cuberoot/puzzle-solvers": "workspace:*",
     "axios": "^1.20.0",
+    "fflate": "0.8.3",
     "cubing": "^0.63.3",
     "mdast-util-from-markdown": "^2.0.3",
     "mdast-util-gfm": "^3.1.0",

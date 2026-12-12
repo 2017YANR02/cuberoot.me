@@ -1,0 +1,20 @@
+<view class="dictionary">
+  <view class="controls">
+    <view class="search">
+      <input value="{{query}}" placeholder="{{copy.search}}" confirm-type="search" bindinput="input" />
+      <button hover-class="press-feedback" wx:if="{{query}}" aria-label="{{copy.clear}}" bindtap="clear">×</button>
+    </view>
+    <scroll-view scroll-x class="letters">
+      <text wx:for="{{letters}}" wx:key="*this" class="letter {{!query && selected === item ? 'active' : ''}}" data-letter="{{item}}" bindtap="choose">{{item}}</text>
+    </scroll-view>
+  </view>
+  <view wx:if="{{loading}}" class="status">{{copy.loading}}</view>
+  <button hover-class="press-feedback" wx:elif="{{failed}}" bindtap="loadTerms">{{copy.retry}}</button>
+  <view wx:elif="{{!rows.length}}" class="status">{{copy.empty}}</view>
+  <view wx:for="{{rows}}" wx:key="id" class="term">
+    <text class="heading" selectable>{{item.head}}</text>
+    <text wx:if="{{item.body}}" selectable>{{item.body}}</text>
+    <text wx:if="{{item.secondary}}" class="secondary" selectable>{{item.secondary}}</text>
+  </view>
+  <button hover-class="press-feedback" wx:if="{{more}}" bindtap="loadMore">{{copy.more}}</button>
+</view>

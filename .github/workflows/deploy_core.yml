@@ -16,6 +16,7 @@ on:
       - '.node-version'
       - 'core/packages/server/**'
       - 'core/apps/api/**'
+      - 'core/vendor/app-foundation/app-foundation-employee-workspace-*.tgz'
       - 'core/packages/puzzle-render-core/**'
       - 'core/packages/puzzle-solvers/**'
       - 'core/packages/shared/**'

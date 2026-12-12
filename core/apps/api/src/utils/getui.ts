@@ -1,12 +1,17 @@
-import { notificationOpenUrl } from '@cuberoot/shared/notification-push';
+import { isAndroidPushAppId, notificationOpenUrl, type ANDROID_PUSH_APP_IDS } from '@cuberoot/shared/notification-push';
 import { pushOpen, pushExpiry, type NotificationPushInput } from './push_message.js';
 import { recordPushUrl } from './record_push_link.js';
 import { createHash } from 'node:crypto';
 
 interface GetuiConfig { appId: string; appKey: string; masterSecret: string }
+const prefixes: Record<typeof ANDROID_PUSH_APP_IDS[number], string> = {
+  'me.cuberoot.app': 'GETUI_',
+  'me.cuberoot.app.debug': 'GETUI_DEBUG_',
+  'me.cuberoot.app.huawei': 'GETUI_HUAWEI_',
+};
 export function getuiConfig(appId: string): GetuiConfig | null {
-  const prefix = appId === 'me.cuberoot.app' ? 'GETUI_' : appId === 'me.cuberoot.app.debug' ? 'GETUI_DEBUG_' : null;
-  if (!prefix || process.env.RECORD_PUSH_ENABLED !== '1') return null;
+  if (!isAndroidPushAppId(appId) || process.env.RECORD_PUSH_ENABLED !== '1') return null;
+  const prefix = prefixes[appId];
   const values = ['APP_ID', 'APP_KEY', 'MASTER_SECRET'].map(key => process.env[prefix + key]?.trim());
   return values.every(Boolean) ? { appId: values[0]!, appKey: values[1]!, masterSecret: values[2]! } : null;
 }

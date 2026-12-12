@@ -101,6 +101,14 @@ describe('TimerBootstrap', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  it('recognizes a failed Next resource when the shell import times out', () => {
+    const diagnostic = buildTimerBootDiagnostic(new Error('Timer shell import timed out.'), [{
+      source: 'error', name: 'ResourceError', message: 'A startup resource failed to load.',
+      url: 'https://cuberoot.me/_origin/_next/static/chunks/timer.js',
+    }], 'timeout');
+    expect(diagnostic.kind).toBe('chunk');
+  });
+
   it('classifies a rejected dynamic import as a chunk failure', async () => {
     await act(async () => {
       root.render(createElement(TimerBootstrap, {
@@ -281,6 +289,7 @@ describe('app bootstrap early guard', () => {
   });
 
   afterEach(() => {
+    window.__timerBootTelemetry?.dispose?.();
     window.__appBootEarly?.stop();
     document.documentElement.removeAttribute('data-app-boot-guard');
     document.documentElement.removeAttribute('lang');
@@ -300,6 +309,17 @@ describe('app bootstrap early guard', () => {
     expect(sendBeacon).not.toHaveBeenCalled();
   });
 
+  it('recognizes immutable chunk resource failures at the early timeout', () => {
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    const script = document.createElement('script');
+    script.src = '/_next/static/immutable/chunks/timer.js';
+    document.head.appendChild(script);
+    script.dispatchEvent(new Event('error'));
+    script.remove();
+    vi.advanceTimersByTime(20_000);
+    expect(window.__timerBootDiagnostic?.kind).toBe('chunk');
+  });
+
   it('replaces the server loading shell even when React never hydrates', () => {
     const shell = document.createElement('main');
     shell.setAttribute('data-timer-bootstrap', 'loading');
@@ -316,6 +336,56 @@ describe('app bootstrap early guard', () => {
     expect(window.__timerBootDiagnostic?.kind).toBe('timeout');
   });
 
+  it('keeps the original opening when hydration recovers after the guard timeout', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.8);
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    vi.advanceTimersByTime(23_000);
+    const reporter = window.__startTimerBootTelemetry!();
+    reporter.mark!('hydrate');
+    reporter.mark!('imported');
+    reporter.report('success');
+    vi.advanceTimersByTime(60_000);
+    const events = sendBeacon.mock.calls.map(call => JSON.parse(call[1]));
+    expect(events.map(event => event.outcome)).toEqual(['attempt', 'failure', 'success']);
+    expect(new Set(events.map(event => event.bootId)).size).toBe(1);
+    expect(events[2].detail).toMatchObject({ recovered: 23_000, timeout: 20_000 });
+    expect(JSON.parse(diagnosticRequests[0]!.body).eventId).toBe(reporter.bootId);
+  });
+
+  it('stops tracking a timed-out opening when the page leaves before 60 seconds', () => {
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    vi.advanceTimersByTime(25_000);
+    window.dispatchEvent(new Event('pagehide'));
+    vi.advanceTimersByTime(60_000);
+    expect(sendBeacon.mock.calls.map(call => JSON.parse(call[1]).observation)).toEqual([undefined, 'failure', 'exit']);
+  });
+
+  it('reports a pending timeout at 60 seconds and limits asset data to build filenames', () => {
+    const script = document.createElement('script');
+    script.src = '/_origin/_next/static/chunks/main.js?private=token';
+    document.head.appendChild(script);
+    const getEntries = Object.getOwnPropertyDescriptor(performance, 'getEntriesByType');
+    Object.defineProperty(performance, 'getEntriesByType', { configurable: true, value: () => [] });
+    try {
+      window.eval(APP_BOOT_EARLY_SCRIPT);
+      vi.advanceTimersByTime(60_000);
+      const pending = JSON.parse(sendBeacon.mock.calls[2]![1]);
+      expect(pending).toMatchObject({ observation: 'pending', detail: { missing: ['main.js'], ms: 60_000 } });
+      expect(JSON.stringify(pending)).not.toContain('private');
+    } finally {
+      script.remove();
+      if (getEntries) Object.defineProperty(performance, 'getEntriesByType', getEntries);
+      else Reflect.deleteProperty(performance, 'getEntriesByType');
+    }
+  });
+
+  it.each([0.01, 0.5])('samples successful details only for the selected openings (%s)', random => {
+    vi.spyOn(Math, 'random').mockReturnValue(random);
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    window.__timerBootTelemetry!.report('success');
+    expect(!!JSON.parse(sendBeacon.mock.calls[1]![1]).detail).toBe(random < 0.05);
+  });
+
   it('reports one anonymous attempt and advances the same opening to failure', () => {
     const shell = document.createElement('main');
     shell.setAttribute('data-timer-bootstrap', 'loading');
@@ -325,13 +395,13 @@ describe('app bootstrap early guard', () => {
     const attempt = JSON.parse(String(sendBeacon.mock.calls[0]?.[1])) as Record<string, unknown>;
     expect(sendBeacon.mock.calls[0]?.[0]).toMatch(/\/v1\/timer\/boot-events$/);
     expect(attempt).toMatchObject({
-      version: 1,
+      version: 2,
       outcome: 'attempt',
       path: '/timer',
       failureKind: null,
     });
     expect(attempt.bootId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(Object.keys(attempt).sort()).toEqual(['bootId', 'failureKind', 'outcome', 'path', 'version']);
+    expect(Object.keys(attempt).sort()).toEqual(['bootId', 'failureKind', 'outcome', 'path', 'release', 'route', 'version']);
 
     window.dispatchEvent(new ErrorEvent('error', {
       error: new SyntaxError("Unexpected token '='"),
@@ -404,6 +474,22 @@ describe('app bootstrap early guard', () => {
     expect(shell.textContent).toContain('升级到设备可用的最新版本');
     expect(shell.textContent).toContain('同一台设备上更换浏览器可能无效');
     expect(shell.textContent).not.toContain(TIMER_BOOT_COPY.message.zh);
+  });
+
+  it.each([
+    new Error('Minified React error #418; visit https://react.dev/errors/418'),
+    new DOMException('Transition was aborted because of invalid state. Document hidden', 'InvalidStateError'),
+  ])('keeps the page usable after recoverable $message but still catches a broken chunk', error => {
+    window.history.replaceState({}, '', '/zh');
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    const filename = 'https://cuberoot.me/_origin/_next/static/chunks/shared.js';
+    window.dispatchEvent(new ErrorEvent('error', { error, filename }));
+    vi.advanceTimersByTime(0);
+    expect(diagnosticRequests).toHaveLength(0);
+    expect(document.querySelector('[data-app-bootstrap="error"]')).toBeNull();
+    window.dispatchEvent(new ErrorEvent('error', { error: new SyntaxError('Unexpected token'), filename }));
+    vi.advanceTimersByTime(0);
+    expect(window.__appBootDiagnostic?.kind).toBe('chunk');
   });
 
   it('shows the same actionable fallback on another route with a shared chunk parse failure', () => {

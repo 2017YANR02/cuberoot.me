@@ -148,7 +148,8 @@ it('shows separate project fee and bonus and confirms the bonus through acceptan
     }
     return {tasks:[task], assignees:[], viewerUserId:1, canManage:true, hasMore:false} as T;
   };
-  await act(async () => root.render(h(WorkspaceProvider, {host:{...host, api}, children:h(ProjectTasks)})));
+  await mount(h(ProjectTasks), { ...host, api });
+  expect(container.querySelectorAll('h1')).toHaveLength(1);
   expect(container.textContent).toMatch(/Project fee .*1,000/);
   expect(container.textContent).toMatch(/Acceptance bonus .*150/);
   await click('Accept and confirm bonus');

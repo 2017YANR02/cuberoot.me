@@ -748,27 +748,27 @@
         ],
         [
           "retired:/admin/courses/new",
-          "/platform/admin/courses/new"
+          "/platform/instructor/courses"
         ],
         [
           "retired:/admin/paths",
           "/platform/admin/paths"
         ]
       ],
-      "strategy": "new-platform-admin",
+      "strategy": "course content review in admin; course creation in instructor studio",
       "canonicalOwner": "platform-catalog",
       "readApi": [
         "/v1/platform/admin/courses",
         "/v1/platform/admin/paths"
       ],
       "writeApi": [
-        "/v1/platform/admin/courses/*",
+        "/v1/platform/admin/courses/:id/content-reviews/:reviewId/decision",
         "/v1/platform/admin/paths/*"
       ],
       "permission": "admin; instructor writes remain owner-scoped",
-      "sideEffects": "draft revisions, lesson and quiz ordering, publish transitions",
+      "sideEffects": "approval, publication, and feedback on returned submissions",
       "metadata": "noindex",
-      "emptyState": "first course or path prompt",
+      "emptyState": "empty course review list or first path prompt",
       "tests": [
         "platform_routes_contract.test.ts"
       ],

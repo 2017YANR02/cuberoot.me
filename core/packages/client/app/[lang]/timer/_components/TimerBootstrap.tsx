@@ -161,6 +161,9 @@ function classifyFailure(
   if (/SyntaxError|Unexpected token|Script error|parse error|is not a function|is undefined/i.test(combined)) {
     return 'script';
   }
+  if (evidence.some(item => item.name === 'ResourceError' && item.url && /\/_next\/static\/(?:immutable\/)?chunks\//i.test(item.url))) {
+    return 'chunk';
+  }
   if (evidence.some(item => item.source === 'error' && item.url)) return 'script';
   if (stage === 'timeout') return 'timeout';
   if (stage === 'runtime') return 'runtime';
@@ -351,7 +354,8 @@ export default function TimerBootstrap({
 
   useEffect(() => {
     let active = true;
-    window.__startTimerBootTelemetry?.();
+    const telemetry = window.__startTimerBootTelemetry?.();
+    telemetry?.mark?.('hydrate');
     const earlyCapture = window.__timerBootEarly;
     let storedEvidence: TimerBootEvidence[] = [];
     try {
@@ -383,6 +387,7 @@ export default function TimerBootstrap({
     timeoutId = window.setTimeout(() => {
       if (!active) return;
       stopCapture();
+      telemetry?.mark?.('timeout');
       const next = buildTimerBootDiagnostic(new Error('Timer shell import timed out.'), evidence, 'timeout');
       persistDiagnostic(next);
       setDiagnostic(next);
@@ -394,6 +399,7 @@ export default function TimerBootstrap({
         if (!active) return;
         if (!module.default) throw new Error('TimerShell module has no default export.');
         stopCapture();
+        telemetry?.mark?.('imported');
         setDiagnostic(null);
         setTimerShell(() => module.default);
       })
@@ -412,6 +418,11 @@ export default function TimerBootstrap({
     return () => {
       active = false;
       stopCapture();
+      // Client-side navigation does not dispatch pagehide.
+      if (telemetry && window.__timerBootTelemetry === telemetry) {
+        telemetry.leave?.();
+        window.__timerBootTelemetry = undefined;
+      }
     };
   }, [loadTimerShell, timeoutMs]);
 

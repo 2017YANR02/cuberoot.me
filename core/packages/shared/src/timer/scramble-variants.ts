@@ -135,10 +135,6 @@ const STAGE_BASE: Record<string, VariantLabel> = {
   first_layer: { zh: '底层', en: 'First Layer' },
   second_layer: { zh: '第二层', en: 'Second Layer' },
   cross: { zh: '十字', en: 'Cross' },
-  xc0_5: { zh: '0.5XC', en: '0.5XC' },
-  xc1_5: { zh: '1.5XC', en: '1.5XC' },
-  xc2_5: { zh: '2.5XC', en: '2.5XC' },
-  xc3_5: { zh: '3.5XC', en: '3.5XC' },
   xcross: { zh: 'XCross', en: 'XCross' },
   xxcross: { zh: 'XXCross', en: 'XXCross' },
   xxxcross: { zh: 'XXXCross', en: 'XXXCross' },
@@ -179,17 +175,24 @@ const STAGE_BASE: Record<string, VariantLabel> = {
 /** 阶段显示名:剥变体前缀/后缀后查表;未知 key 回退原样。 */
 export const stageLabel = (key: string, isZh: boolean): string => {
   const base = key
-    .replace(/^(pseudo_f2leo|f2leo|pseudo|eo)_/, '')
+    .replace(/^(pseudo_f2leo|f2leo|pseudo|eo|half)_/, '')
     .replace(/_(pseudo_pair|pair)$/, '');
   const m = STAGE_BASE[base];
   return m ? (isZh ? m.zh : m.en) : key;
 };
 
-/** In a grouped menu the method already identifies half slots. Each X counts a complete slot. */
+/** In a grouped menu the method already identifies the family. Each X counts a complete slot. */
 export function stageMenuLabel(key: string, isZh: boolean): string {
-  const halfIndex = VARIANT_STAGES.half_xcross.indexOf(key);
-  const baseStage = halfIndex >= 0 ? VARIANT_STAGES.std[halfIndex] : key;
-  return stageLabel(baseStage, isZh).replace(/^(X*)Cross$/, '$1C');
+  return stageLabel(key, isZh).replace(/^(X+)Cross$/, '$1C');
+}
+
+/** Canonical combined method + stage display label matching the grouped solver menu. */
+export function methodStageLabel(method: string, stage: string, isZh: boolean): string {
+  const methodName = variantLabel(method, isZh);
+  const stageName = stage ? stageMenuLabel(stage, isZh) : '';
+  if (!stageName) return methodName;
+  if (method === 'std' || methodName === stageName || stageName.startsWith(methodName)) return stageName;
+  return `${methodName} ${stageName}`;
 }
 
 // 每个变体的规范阶段键序。StageSolver 的 WASM 阶段索引 i ↔ VARIANT_STAGES[v][i];
@@ -197,7 +200,7 @@ export function stageMenuLabel(key: string, isZh: boolean): string {
 export const VARIANT_STAGES: Record<ScrambleVariant, string[]> = {
   // 整解只有一个「阶段」= 整解本身;在 VARIANT_ORDER(首页+stats 方法下拉),但 gen 手动排除(无求解引擎)。
   '333': ['333'],
-  half_xcross: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'],
+  half_xcross: ['half_cross', 'half_xcross', 'half_xxcross', 'half_xxxcross'],
   std: ['cross', 'xcross', 'xxcross', 'xxxcross', 'xxxxcross'],
   // 只用于站点的两级菜单；StageSolver 仍按三套独立引擎显示原方法。
   lbl: ['daisy', 'first_face', 'first_layer', 'second_layer'],

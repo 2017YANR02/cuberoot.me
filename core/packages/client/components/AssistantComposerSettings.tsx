@@ -66,6 +66,10 @@ export default function AssistantComposerSettings({ provider, thinking, provider
     popupClassName: 'site-assistant-menu site-assistant-settings-menu', preserveFocus: true, keyboardListNavigation: true,
   } as const;
 
+  if (providers.length === 1 && providers[0] === 'bailian') {
+    return <CompactSelect {...menu} className="site-assistant-thinking site-assistant-thinking-mode" ariaLabel={modeTitle}
+      label={mode} valueText={mode} triggerTooltip={tr({ zh: '切换模式', en: 'Switch mode' })} panelContent={modeList} />;
+  }
   return <>
     <CompactSelect {...menu} className="site-assistant-thinking site-assistant-provider" ariaLabel={modelTitle}
       label={model} valueText={model} triggerTooltip={tr({ zh: '切换模型', en: 'Switch model' })} panelContent={modelList} />

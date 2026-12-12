@@ -1,4 +1,5 @@
 'use client';
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import '@cuberoot/timer-ui/compact-select.css';
 
 // /forum/review — 管理员审核台:待审核内容(issue #36)+ 举报处理(forum_reports)。
@@ -147,6 +148,7 @@ export default function ForumReviewPage() {
                   <ExternalLink size={12} aria-hidden="true" />
                 </Link>
                 <div className="forum-review-item-body forum-post-body">
+                  <ForumAiNotice declared={item.aiGenerated} detected={item.aiDetected} />
                   {renderArticleMarkdown(item.content)}
                 </div>
                 <div className="forum-review-item-actions">
@@ -211,6 +213,7 @@ export default function ForumReviewPage() {
                     <div className="forum-review-item-reason">
                       {tr({ zh: '理由:', en: 'Reason: ' })}{r.reason}
                     </div>
+                    <ForumAiNotice declared={r.aiGenerated} detected={r.aiDetected} />
                     <div className="forum-review-item-body forum-review-item-excerpt">{r.excerpt}</div>
                     {!r.resolvedAt && (
                       <div className="forum-review-item-actions">

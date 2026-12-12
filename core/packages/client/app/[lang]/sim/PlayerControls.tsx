@@ -74,8 +74,8 @@ import { parseFtoEifMoveGroups } from './engine/fto/ftoEifMoves';
 import GhostCube from '@cuberoot/puzzle-render-core/engine/ghost/GhostCube';
 
 import { GHOST_ALIGN, ghostAlignmentMoves, parseGhostMoves, ghostMovesToString, invertGhostMoves, reduceGhostAlg, ghostSequenceValid, type GhostMove } from '@cuberoot/puzzle-render-core/engine/ghost/ghostState';
-import { parseClockSteps, clockStepsToString, invertClockSteps, type ClockStep } from '@/lib/clock-notation';
-import { reduceClockAlg, randomClockScramble } from '@cuberoot/puzzle-solvers/clock';
+import { parseClockSteps, clockStepsToString, invertClockAlg, invertClockSteps, splitClockSetup, type ClockStep } from '@/lib/clock-notation';
+import { clockAlgEndsFlipped, reduceClockAlg, randomClockScramble } from '@cuberoot/puzzle-solvers/clock';
 
 /** Random Ivy scramble: ~9 R/L/D/B turns, no immediate axis repeat. */
 function randomIvyScramble(): string {
@@ -123,7 +123,7 @@ import ResetDefaultsButton from '@/components/ResetDefaultsButton';
 
 import { isPgPuzzleId } from './pgCatalog';
 import { isTwistyPuzzle } from './twistyPuzzles';
-import { resolveCaps } from './simCaps';
+import { resolveCaps, type SimRenderer, type SimRendererChange, type SpeedCubeControls } from './simCaps';
 import StickeringSelect from './StickeringSelect';
 
 import type { PickGrain, CustomTreatment, CustomBrush } from '@/components/sim-embed/customStickering';
@@ -586,6 +586,7 @@ const CORNER_SPECS: Record<CornerKind, CornerSpec> = {
   // 消步吃阿贝尔性可跨位置合并;打乱是均匀随机态反推,与官方打乱同分布同格式。
   clock: {
     parse: parseClockSteps,
+    invertText: invertClockAlg,
     toString: (m) => clockStepsToString(m as ClockStep[]),
     invert: (m) => invertClockSteps(m as ClockStep[]),
     reduce: reduceClockAlg,
@@ -868,11 +869,10 @@ interface Props {
   onKilominxNotationChange?: (next: KilominxNotation, setup: string, alg: string) => void;
   /** Copy the latest drafts with the owner's current URL state, before nuqs flushes. */
   onCopyLink?: (setup: string, alg: string, algHtml?: string, algRef?: string) => Promise<void>;
-  /** Renderer for an ENGINE_TWISTY puzzle: 'cubing' = cubing.js TwistyPlayer (default),
-   *  'group' = the in-house Three.js engine + group-theory panel. 'engine' (engine without
-   *  panel) is retired — still typed so stale URLs parse, treated as 'group'. */
-  renderer?: 'cubing' | 'engine' | 'group';
-  onRendererChange?: (r: 'cubing' | 'engine' | 'group') => void;
+  /** Scoped renderer and the URL-backed controls for the realistic speedcube. */
+  renderer?: SimRenderer;
+  onRendererChange?: SimRendererChange;
+  speedCube?: SpeedCubeControls | null;
   /** DOM node below the cube canvas to portal the playback control row into
    *  (twizzle-style bar under the puzzle). Falls back to inline when absent. */
   showLesson?: boolean;
@@ -939,7 +939,7 @@ export default function PlayerControls({
   skewbNotation, onSkewbNotationChange,
   kilominxNotation = 'cstimer', onKilominxNotationChange,
   onCopyLink,
-  renderer = 'cubing', onRendererChange,
+  renderer = 'cubing', onRendererChange, speedCube,
   appearanceOpen, onAppearanceToggle,
   showLesson, onLessonActive, lessonSlot, mountLesson, playbackSlot, onResetView, canvasTools, captureStickeringSlot, bgSlot, fullscreenButton, playbackSettingsButtonRef, backViewButton,
   stickering = 'full', onStickeringChange,
@@ -950,6 +950,8 @@ export default function PlayerControls({
   customRest = 'ignored', onCustomRestChange,
   onCustomUndo, onCustomRedo, canCustomUndo, canCustomRedo,
 }: Props) {
+  const caps = resolveCaps(puzzleKind, renderer, !!speedCube?.spread);
+  const handsOn = caps.supports.hands && settings.hands;
   const isSq1 = puzzleKind === 'sq1';
   const squareFamilyKind: SquareFamilyKind | null = puzzleKind === 'sq2' || puzzleKind === 'sq4'
     ? puzzleKind
@@ -1088,8 +1090,8 @@ export default function PlayerControls({
   const [step, setStep] = useState(initialPlayback?.step ?? 0);
   const [playing, setPlaying] = useState(false);
   const [pendingHandStep, setPendingHandStep] = useState<'forward' | 'back' | null>(null);
-  useEffect(() => { setHandPlaybackError(null); }, [puzzleKind, htmlDraft, algDraft, step, settings.hands]);
-  useEffect(() => { setPendingHandStep(null); }, [puzzleKind, htmlDraft, algDraft, setupDraft, step, settings.hands, active]);
+  useEffect(() => { setHandPlaybackError(null); }, [puzzleKind, htmlDraft, algDraft, step, handsOn]);
+  useEffect(() => { setPendingHandStep(null); }, [puzzleKind, htmlDraft, algDraft, setupDraft, step, handsOn, active]);
   useEffect(() => {
     if (active) return;
     setPlaying(false);
@@ -1428,7 +1430,7 @@ export default function PlayerControls({
   }, [formulaRelay, settings.hands, engineReady, world, activeCube]);
   const leftHandedA = is3x3 && (!library.ready || profile === 'left-oh') && isLeftHandedAPerm(nxnItems);
   useEffect(() => {
-    if (!leftHandedA || !settings.hands || !engineReady || !world) return;
+    if (!leftHandedA || !handsOn || !engineReady || !world) return;
     // The parent may attach the rig after the controls mount.
     const enable = () => {
       if (world.cube === activeCube) world.hands?.setLeftHandedAPerm(true);
@@ -1439,16 +1441,16 @@ export default function PlayerControls({
       cancelAnimationFrame(frame);
       world.hands?.setLeftHandedAPerm(false);
     };
-  }, [leftHandedA, settings.hands, engineReady, world, activeCube]);
+  }, [leftHandedA, handsOn, engineReady, world, activeCube]);
   useEffect(() => {
-    if (!settings.hands || !world || !engineReady
+    if (!handsOn || !world || !engineReady
       || !nxnItems.some((item, i) => item.kind === 'move' && nxnItems[i + 1]?.kind === 'move')) return;
     // The parent attaches the rig after the controls' effects.
     const frame = requestAnimationFrame(() => {
       if (world.cube === activeCube) world.hands?.warmFollowingPreview();
     });
     return () => cancelAnimationFrame(frame);
-  }, [settings.hands, nxnItems, engineReady, world, activeCube]);
+  }, [handsOn, nxnItems, engineReady, world, activeCube]);
 
   const pinchHand = useMemo(() => {
     const length = cornerPinchMoves.R.length;
@@ -1463,21 +1465,21 @@ export default function PlayerControls({
   // The parent attaches the hand rig after the controls' effects. Seat a hand
   // enabled while paused at the existing timeline position.
   useEffect(() => {
-    if (!pinchHand || !settings.hands || !world || !engineReady) return;
+    if (!pinchHand || !handsOn || !world || !engineReady) return;
     const frame = requestAnimationFrame(() => {
       if (world.cube !== activeCube || replayPendingRef.current) return;
       const cube = world.cube as import('./engine/nxn/cube').default;
       if (!cube.busy) world.hands?.bindCornerPinch(cube, stepRef.current, pinchHand);
     });
     return () => cancelAnimationFrame(frame);
-  }, [pinchHand, settings.hands, world, engineReady, activeCube]);
+  }, [pinchHand, handsOn, world, engineReady, activeCube]);
   const stoppedItem = handPlaybackError ? nxnItems[step] : undefined;
   const stoppedPush = stoppedItem?.kind === 'move' && stoppedItem.push ? pushRule(stoppedItem.action.value + 'p') : undefined;
   const oppositePushEnd = useRef(-1);
   const playedPairs = useRef(new Map<number, FingerPair>());
   const strokes = useMemo(() => planCoaxialPlayback(
-    puzzleKind === 3 && settings.hands && !pinchHand && !leftHandedA ? nxnItems : [], nxnParsed.items
-  ), [puzzleKind, settings.hands, pinchHand, leftHandedA, nxnItems, nxnParsed.items]);
+    puzzleKind === 3 && handsOn && !pinchHand && !leftHandedA ? nxnItems : [], nxnParsed.items
+  ), [puzzleKind, handsOn, pinchHand, leftHandedA, nxnItems, nxnParsed.items]);
 
   const followingItem = useCallback((index: number) => {
     const item = nxnItems[index], stroke = strokes.starts.get(index);
@@ -1622,10 +1624,15 @@ export default function PlayerControls({
   // One move list for whichever corner-turn engine puzzle is active (empty otherwise).
   // algDraft 是**正在打字**的文本 → 随时可能停在半个 token 上,解析器严格会抛;兜住当空
   // (与 ivyActions 同款),让页面继续跑、等用户把这一招打完。
+  const clockStartsFlipped = puzzleKind === 'clock' && (clockAlgEndsFlipped(setupDraft)
+    !== (playbackMode === 'algorithm' && clockAlgEndsFlipped(algDraft)));
   const cornerActions = useMemo<unknown[][]>(() => {
     if (!corner) return [];
-    try { return parseCornerGroups(corner, algDraft); } catch { return []; }
-  }, [corner, algDraft]);
+    try {
+      if (clockStartsFlipped) return parseClockSteps(algDraft, true).map(step => [step]);
+      return parseCornerGroups(corner, algDraft);
+    } catch { return []; }
+  }, [corner, algDraft, clockStartsFlipped]);
 
   // Char range of every play-item (move token / grip mark), in play order — the
   // single source both the highlight (index → range) and caret sync (caret →
@@ -1840,15 +1847,15 @@ export default function PlayerControls({
       if (!cornerCanPlay) { setStep(0); return; }
       const cube = world.cube as unknown as CornerCube;
       cube.twister.finish();
-      const effSetup = playbackMode === 'algorithm'
-        ? (toEngineText(setupDraft) + ' ' + (corner.invertText
-          ? corner.invertText(algDraft)
-          : corner.toString(corner.invert(cornerActions.flat())))).trim()
-        : toEngineText(setupDraft);
-      // 打乱框同样是逐键触发的:半个 token 会让 twister.setup 的解析抛。兜住 = 保持上一次
-      // 的合法基座不动,等这一招打完(比整页崩掉或悄悄跳回还原态都合理)。
       const target = Math.max(0, Math.min(n, cornerActions.length));
       try {
+        // The inverse parser may see a partial token while the user types.
+        let effSetup = toEngineText(setupDraft);
+        if (playbackMode === 'algorithm') {
+          const inverse = corner.invertText?.(algDraft) ?? corner.toString(corner.invert(cornerActions.flat()));
+          if (corner === CORNER_SPECS.clock && inverse) effSetup = splitClockSetup(effSetup).turns;
+          effSetup = (effSetup + ' ' + inverse).trim();
+        }
         if (corner.parseGroups && cube.twister.setupMoves) {
           const baseMoves = parseCornerGroups(corner, effSetup).flat();
           cube.twister.setupMoves([
@@ -2570,8 +2577,10 @@ export default function PlayerControls({
     if (!moveText) return;
     const algEl = algElRef.current;
     if (!algEl) return;
-    // FTO records a swipe at the visible step, keeping the unplayed moves after it.
-    const nextToken = isFtoEngine ? findWhitespaceTokenPositions(algEl.value)[stepRef.current] : undefined;
+    // A Clock turn is relative to the visible face, including any previous y2.
+    // Like FTO, insert at the current step, keeping unplayed moves after it.
+    const insertAtStep = isFtoEngine || puzzleKind === 'clock';
+    const nextToken = insertAtStep ? findWhitespaceTokenPositions(algEl.value)[stepRef.current] : undefined;
     const remaining = nextToken ? algEl.value.slice(nextToken.start) : '';
     const current = isMagicPuzzle(puzzleKind)
       ? magicMovesToString(cornerActions.slice(0, stepRef.current).flat() as MagicMove[])
@@ -2609,11 +2618,16 @@ export default function PlayerControls({
       next = formatted ? formatted + ' ' : '';
     }
     const caret = next.length;
-    const playedSteps = isFtoEngine ? findWhitespaceTokenPositions(next).length : undefined;
+    const playedSteps = insertAtStep ? findWhitespaceTokenPositions(next).length : undefined;
     if (isFtoEngine && playbackMode === 'algorithm') {
       // Preserve the start pose by moving the endpoint through suffix⁻¹ · drag · suffix.
       const endpoint = [setupDraftRef.current, invertFtoEifAlgorithm(remaining), moveText, remaining].join(' ').trim();
       anchoredSetup = { setup: reduceFtoEifAlgorithm(endpoint) ?? endpoint };
+    } else if (puzzleKind === 'clock' && playbackMode === 'algorithm') {
+      try {
+        const endpoint = [splitClockSetup(setupDraftRef.current).turns, invertClockAlg(remaining), moveText, remaining].join(' ');
+        anchoredSetup = { setup: reduceClockAlg(endpoint) };
+      } catch { /* Keep incomplete text in the editor. */ }
     }
     next += remaining;
     algEl.value = next;
@@ -3069,7 +3083,7 @@ export default function PlayerControls({
 
   // 按阶段展示色块(twizzle edit 同款,issue #27)— 播放条最左。支持面走 simCaps
   // (NxN 引擎 ≥2 阶 / cubing.js megaminx·fto),不支持的拼图整个隐藏。
-  const stickeringSelect = resolveCaps(puzzleKind, renderer).supports.stickering && onStickeringChange
+  const stickeringSelect = caps.supports.stickering && onStickeringChange
     ? (
       <StickeringSelect
         puzzleKind={puzzleKind} value={stickering} onChange={onStickeringChange}
@@ -3084,8 +3098,7 @@ export default function PlayerControls({
     )
     : null;
 
-  const caps = resolveCaps(puzzleKind, renderer);
-  const handLoad = useHandsLoadState(world, caps.supports.hands && settings.hands === true);
+  const handLoad = useHandsLoadState(world, handsOn);
   const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
   const nailsVisible = !skeletonVisible && settings.showNails !== false;
   const hasTransformPanel = typeof puzzleKind === 'number' || puzzleKind === 'mirror' || puzzleKind === 'mirror2' || puzzleKind === 'sphere';
@@ -3100,6 +3113,7 @@ export default function PlayerControls({
     <ResetDefaultsButton
       onReset={() => {
         onSettingsChange(DEFAULT_SETTINGS);
+        if (speedCube) onRendererChange?.('group');
         getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
         if (world) resetWorldView(world, DEFAULT_SETTINGS);
       }}
@@ -3158,7 +3172,7 @@ export default function PlayerControls({
     const speedControl = <div className="sim-playback-speed">
       <Slider label="TPS" value={settings.speed} onChange={speed => onSettingsChange({ ...settings, speed })} unit={UNIT_TPS} title={t('每秒转动步数', 'Turns per second')} />
     </div>;
-    const waitForHandStep = (pocket || puzzleKind === 4 || pinchHand || leftHandedA) && settings.hands && settings.animatePlayback !== false;
+    const waitForHandStep = (pocket || puzzleKind === 4 || pinchHand || leftHandedA) && handsOn && settings.animatePlayback !== false;
     const playbackBar = (
       <div className="sim-stage-controls">
         <PlaybackBar layout={compactPlayback ? 'wide' : 'balanced'}
@@ -3171,7 +3185,7 @@ export default function PlayerControls({
           onStepBack={waitForHandStep || (strokes.ends.has(step) && settings.animatePlayback !== false)
             ? () => setPendingHandStep('back') : stepBack}
           onTogglePlay={handleTogglePlay}
-          onStepForward={waitForHandStep || is3x3 && settings.hands && settings.animatePlayback !== false
+          onStepForward={waitForHandStep || is3x3 && handsOn && settings.animatePlayback !== false
             ? () => setPendingHandStep('forward') : stepForward}
           onSkipEnd={() => { setCaretChar(null); jumpToStep(totalSteps); }}
           {...(lessonTransport ?? {})}
@@ -3590,6 +3604,7 @@ export default function PlayerControls({
         puzzleKind={puzzleKind}
         renderer={renderer}
         onRendererChange={onRendererChange}
+        speedCube={speedCube}
         settings={settings}
         onSettingsChange={onSettingsChange}
         canUseCustomLogo={canUseCustomLogo}
@@ -3599,7 +3614,7 @@ export default function PlayerControls({
       />
       <KeymapModal
         pocket={pocket}
-        doubleClickReset={!!onResetView && !resolveCaps(puzzleKind, renderer).flat && settings.viewMode !== 'net'}
+        doubleClickReset={!!onResetView && !caps.flat && (!!speedCube || settings.viewMode !== 'net')}
         open={keymapOpen}
         onClose={() => setKeymapOpen(false)}
         keymap={keymap}

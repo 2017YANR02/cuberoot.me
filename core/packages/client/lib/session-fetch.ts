@@ -1,6 +1,6 @@
 import { apiUrl, directApiUrl, assistantStreamApiUrl } from './api-base';
 import { embeddedSessionHeader } from './embedded-session-scope';
-import { getWebAccessToken } from './web-session';
+import { getWebAccessToken, webSessionEndpoint } from './web-session';
 import { COMPETITION_WRITE_GATEWAY, isCompetitionWritePath } from '@cuberoot/shared/competition-write';
 
 const WEB_SESSION_PREFIX = 'web-session:';
@@ -98,7 +98,7 @@ async function fetchWithSession(input: RequestInfo | URL, init: RequestInit | un
     }
     if (destination.authSuffix !== undefined) {
       headers.delete('Authorization');
-      const bridgeUrl = new URL(`/api/web-session/account/${destination.authSuffix}`, window.location.origin);
+      const bridgeUrl = new URL(`${webSessionEndpoint}/account/${destination.authSuffix}`, window.location.origin);
       bridgeUrl.search = destination.url.search;
       // A Request carries its method/body/signal; preserve them when changing only its URL.
       return request

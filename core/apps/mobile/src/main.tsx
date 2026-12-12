@@ -6,10 +6,14 @@ import { LoadingBrandMark } from '@cuberoot/app-ui/loading-brand';
 
 import { capacitorHost } from './capacitor-host';
 import { initializeDistribution } from './distribution';
+import { recordPush } from './native/record-push';
 import { initializeUURemote } from './uu-remote';
 import { initializeViewportLayout } from './viewport-layout';
 
 const App = lazy(async () => {
+  // Neither choice blocks the timer. Keep online imports and data requests
+  // off the launch screen while the native notification prompt is visible.
+  await recordPush?.prepareLaunch().catch(() => undefined);
   const [module] = await Promise.all([import('@cuberoot/app-ui'), initializeDistribution(), initializeViewportLayout()]);
   return { default: module.App };
 });

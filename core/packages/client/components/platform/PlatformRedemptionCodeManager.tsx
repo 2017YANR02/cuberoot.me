@@ -185,7 +185,9 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
             </div>
           </details>
           {formError ? <p role="alert" className="platform-form-error">{formError}</p> : null}
-          <button className="platform-button platform-button-primary" type="submit" disabled={Boolean(busy) || !courseDetail || (scope === 'lessons' && lessonIds.length === 0)}>{busy === 'admin-save' ? t('生成中…', 'Creating…') : t('生成一个兑换码', 'Create one code')}</button>
+          <div className="platform-write-actions platform-form-actions">
+            <button className="platform-button platform-button-primary" type="submit" disabled={Boolean(busy) || !courseDetail || (scope === 'lessons' && lessonIds.length === 0)}>{busy === 'admin-save' ? t('生成中…', 'Creating…') : t('生成一个兑换码', 'Create one code')}</button>
+          </div>
         </form>
       )}
       {generated?.codes?.length ? (

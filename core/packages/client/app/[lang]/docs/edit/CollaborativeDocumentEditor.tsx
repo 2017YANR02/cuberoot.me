@@ -1,5 +1,6 @@
 'use client';
 
+import { documentExtensions } from '@app-foundation/collaborative-documents/document-extensions';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -9,19 +10,7 @@ import {
 import { useEditor, type Editor } from '@tiptap/react';
 import { DocumentCanvas, DocumentFormattingToolbar, DocumentTool as Tool } from '@/components/collaboration/DocumentFormattingToolbar';
 import { SearchInput } from '@/components/SearchInput';
-import StarterKit from '@tiptap/starter-kit';
-import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
-import Highlight from '@tiptap/extension-highlight';
-import Image from '@tiptap/extension-image';
-import Placeholder from '@tiptap/extension-placeholder';
-import Subscript from '@tiptap/extension-subscript';
-import Superscript from '@tiptap/extension-superscript';
-import { TableKit } from '@tiptap/extension-table';
-import TaskItem from '@tiptap/extension-task-item';
-import TaskList from '@tiptap/extension-task-list';
-import TextAlign from '@tiptap/extension-text-align';
-import { TextStyleKit } from '@tiptap/extension-text-style';
 import type { ProsemirrorBinding } from 'y-prosemirror';
 import { CollaborativeComments } from '@/components/collaboration/CollaborativeComments';
 import AppLink from '@/components/AppLink';
@@ -163,12 +152,7 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
       },
     },
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: { openOnClick: false, autolink: true } }),
-      Highlight, Image.configure({ allowBase64: false }),
-      Placeholder.configure({ placeholder: tr({ zh: '开始输入，或从工具栏插入内容…', en: 'Start typing, or insert content from the toolbar…' }) }),
-      Subscript, Superscript, TableKit, TaskList, TaskItem.configure({ nested: true }),
-      TextAlign.configure({ types: ['heading', 'paragraph'] }), TextStyleKit,
-      Collaboration.configure({ document: session.ydoc }),
+      ...documentExtensions(session.ydoc, tr({ zh: '开始输入，或从工具栏插入内容…', en: 'Start typing, or insert content from the toolbar…' })),
       CollaborationCaret.configure({ provider: session.provider, user: { name: authorName, color: 'var(--primary)' } }),
     ],
   }, [session, canEditContent, authorName]);

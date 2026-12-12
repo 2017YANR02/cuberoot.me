@@ -1,0 +1,417 @@
+/* ─── /dev WCA Cross Net + Synced 3D Speedcube ──────────────────────────── */
+
+.dev-net {
+  --dev-face-f: var(--signal-success);
+  --dev-face-u: color-mix(in srgb, var(--foreground) 70%, var(--background));
+  --dev-face-r: var(--destructive);
+  --dev-face-l: var(--accent);
+  --dev-face-d: var(--signal-warning);
+  --dev-face-b: var(--signal-info);
+  --dev-mono: var(--font-mono, ui-monospace, 'SF Mono', monospace);
+  min-height: 100svh;
+  padding: var(--dev-top-space) var(--dev-gutter) 24px;
+  color: var(--foreground);
+}
+
+.dev-net-wrap {
+  max-width: clamp(860px, calc((100svh - 112px) * 1.32), 1140px);
+  margin-inline: auto;
+}
+
+.dev-net-title {
+  margin: 0;
+  font: 550 clamp(34px, 4.4vw, 52px)/1 var(--dev-mono);
+  letter-spacing: -.06em;
+  color: var(--foreground);
+}
+
+.dev-net-title span {
+  color: var(--accent);
+}
+
+.dev-net-count {
+  font: 400 13px/1 var(--dev-mono);
+  color: var(--faint-foreground);
+  white-space: nowrap;
+}
+
+.dev-search-field {
+  width: 100%;
+}
+
+.dev-search-field .search-control {
+  width: 100%;
+  min-height: 40px;
+  font-size: 14px;
+}
+
+.dev-wca-pip {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  background: var(--face-color, var(--accent));
+}
+
+.dev-wca-code {
+  font: 600 11px/1 var(--dev-mono);
+  letter-spacing: .04em;
+  color: var(--face-color, var(--muted-foreground));
+}
+
+.dev-twist-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: 450 12.5px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.dev-twist-btn:hover,
+.dev-twist-btn:focus-visible {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.dev-twist-btn svg {
+  transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.dev-twist-btn:active svg {
+  transform: rotate(90deg);
+}
+
+.dev-speedcube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+
+.dev-speedcube canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ─── Iconic 4x3 WCA Cross Grid ─────────────────────────────────────────── */
+
+.dev-net-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+  align-items: stretch;
+}
+
+.dev-net-corner-title {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 8px 8px 10px 0;
+}
+
+.dev-net-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.dev-net-empty-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.dev-net-inspector {
+  grid-column: 3 / 5;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding-inline-start: 6px;
+}
+
+.dev-net-mini-cube {
+  width: 208px;
+  height: 208px;
+  justify-self: center;
+}
+
+.dev-net-inspector-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dev-net-inspector-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dev-net-inspector-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.dev-net-inspector-title {
+  margin: 0;
+  font: 600 21px/1.25 var(--font-sans);
+  color: var(--foreground);
+  letter-spacing: -.015em;
+}
+
+.dev-net-inspector-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.dev-net-inspector-slug {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 400 12px/1 var(--dev-mono);
+  color: var(--face-color, var(--accent));
+}
+
+/* Authentic WCA cross placement:
+          [ U ]
+   [ L ]  [ F ]  [ R ]  [ B ]
+          [ D ]               */
+.dev-net-face[data-net-face='compute']    { grid-column: 2; grid-row: 1; }
+.dev-net-face[data-net-face='build']      { grid-column: 1; grid-row: 2; }
+.dev-net-face[data-net-face='system']     { grid-column: 2; grid-row: 2; }
+.dev-net-face[data-net-face='design']     { grid-column: 3; grid-row: 2; }
+.dev-net-face[data-net-face='ecosystem']  { grid-column: 4; grid-row: 2; }
+.dev-net-face[data-net-face='operations'] { grid-column: 2; grid-row: 3; }
+
+.dev-net-face {
+  aspect-ratio: 1;
+  padding: 5px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent);
+  transition: border-color 220ms ease, background 220ms ease;
+}
+
+.dev-net-face[data-focused='true'] {
+  border-color: color-mix(in srgb, var(--face-color) 46%, var(--border-default));
+  background: color-mix(in srgb, var(--face-color) 5%, transparent);
+}
+
+.dev-net-stickers {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.dev-net-center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--face-color) 16%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--face-color) 36%, var(--border-default));
+  text-align: center;
+}
+
+.dev-net-center-code {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  font: 600 10px/1 var(--dev-mono);
+  color: var(--face-color);
+}
+
+.dev-net-center-icon {
+  color: var(--face-color);
+  opacity: .9;
+}
+
+.dev-net-center h2 {
+  margin: 0;
+  font: 600 13.5px/1.15 var(--font-sans);
+  color: var(--foreground);
+}
+
+.dev-net-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 5px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--border-default) 85%, transparent);
+  text-decoration: none;
+  color: var(--foreground);
+  transition: transform 150ms ease, background 150ms ease, border-color 150ms ease, opacity 180ms ease;
+}
+
+.dev-net-tile-pip {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--face-color);
+  opacity: .72;
+  transition: transform 150ms ease, opacity 150ms ease;
+}
+
+.dev-net-tile-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: center;
+  font: 500 12px/1.3 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+.dev-net-tile:hover,
+.dev-net-tile:focus-visible,
+.dev-net-tile[data-active='true'],
+.dev-net-tile[data-match='true'] {
+  background: color-mix(in srgb, var(--face-color) 16%, var(--card));
+  border-color: color-mix(in srgb, var(--face-color) 64%, var(--border-default));
+  transform: translateY(-1px);
+}
+
+.dev-net-tile:hover .dev-net-tile-pip,
+.dev-net-tile:focus-visible .dev-net-tile-pip,
+.dev-net-tile[data-active='true'] .dev-net-tile-pip {
+  opacity: 1;
+  transform: scale(1.25);
+}
+
+.dev-net-tile[data-dim='true'] {
+  opacity: .2;
+}
+
+.dev-net-blank {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--face-color) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-default) 28%, transparent);
+}
+
+.dev-net-corner-note {
+  grid-column: 1;
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 8px 6px 0;
+  color: var(--faint-foreground);
+}
+
+.dev-net-palette-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dev-net-palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 11px/1 var(--dev-mono);
+  color: var(--muted-foreground);
+}
+
+.dev-net-corner-note p {
+  margin: 0;
+  font: 400 11px/1 var(--dev-mono);
+  letter-spacing: .12em;
+}
+
+@media (max-width: 1040px) {
+  .dev-net-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dev-net-corner-title {
+    grid-column: 1 / 3;
+    grid-row: auto;
+    padding: 4px 0 8px;
+  }
+
+  .dev-net-inspector {
+    grid-column: 1 / 3;
+    grid-row: auto;
+    grid-template-columns: 188px minmax(0, 1fr);
+    padding-inline-start: 0;
+  }
+
+  .dev-net-mini-cube {
+    width: 188px;
+    height: 188px;
+  }
+
+  .dev-net-face[data-net-face='compute'],
+  .dev-net-face[data-net-face='build'],
+  .dev-net-face[data-net-face='system'],
+  .dev-net-face[data-net-face='design'],
+  .dev-net-face[data-net-face='ecosystem'],
+  .dev-net-face[data-net-face='operations'] {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .dev-net-corner-note {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .dev-net-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dev-net-corner-title,
+  .dev-net-inspector {
+    grid-column: 1;
+  }
+
+  .dev-net-inspector {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dev-net-tile,
+  .dev-twist-btn svg {
+    transition: none;
+  }
+}

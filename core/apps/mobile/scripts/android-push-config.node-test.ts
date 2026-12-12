@@ -43,3 +43,22 @@ test('report never exposes credential values, even malformed values', (context) 
   }
   assert.ok(!output.join('\n').includes('privatefixture'));
 });
+
+test('Huawei uses its own Getui application and never borrows direct credentials', () => {
+  const env = { GETUI_APP_ID: 'direct', ANDROID_PUSH_REQUIRED: 'true' };
+  const report = checkPushConfig(env, 'huawei');
+  assert.equal(report.packageName, 'me.cuberoot.app.huawei');
+  assert.deepEqual(report.errors, ['Missing: GETUI_HUAWEI_APP_ID']);
+  assert.deepEqual(checkPushConfig({ ...env, GETUI_HUAWEI_APP_ID: 'hw' }, 'huawei').errors, []);
+  assert.equal(checkPushConfig({ GETUI_HUAWEI_APP_ID: 'hw' }, 'release').rows[0].status, 'disabled');
+});
+
+test('HMS requires the Huawei release target and its own Getui registration', () => {
+  const env = { ANDROID_HMS_PUSH: 'true', GETUI_APP_ID: 'direct' };
+  assert.ok(checkPushConfig(env, 'huawei').errors.some(error => error.includes('GETUI_HUAWEI_APP_ID')));
+  const complete = { ...env, GETUI_HUAWEI_APP_ID: 'huawei' };
+  assert.deepEqual(checkPushConfig(complete, 'huawei').errors, []);
+  assert.ok(checkPushConfig(complete, 'release').errors.length);
+  assert.ok(checkPushConfig(complete, 'debug').errors.length);
+  assert.ok(checkPushConfig({ ANDROID_HMS_PUSH: 'tru' }, 'huawei').errors.length);
+});

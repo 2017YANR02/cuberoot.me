@@ -335,6 +335,14 @@ export const CATALOG: UtilEntry[] = [
     en: 'Per-theme background preferences. Disabling the background keeps the last image for re-enabling. Site materials stay transparent; background choices sync across menus and tabs, with a stable image-free server snapshot.',
   },
   {
+    name: 'useHomeScene',
+    sig: 'useHomeScene(theme: EffectiveTheme): readonly [HomeScene, (value: HomeScene) => void]',
+    imp: "import { useHomeScene } from '@/hooks/useHomeBackgroundChoice';",
+    category: 'hook',
+    zh: '切换首页的水光或方糖动效。选择会同步到其他标签页，深色和浅色主题共用同一动效。',
+    en: 'Choose Water or Tiles for the homepage. The choice syncs across tabs and applies to both light and dark themes.',
+  },
+  {
     name: 'useAlgTextField',
     sig: 'useAlgTextField(setValue: (v: string) => void): { ref, lang, onChange, onCompositionEnd }',
     imp: "import { useAlgTextField } from '@/hooks/useAlgTextField';",
@@ -575,19 +583,19 @@ export const CATALOG: UtilEntry[] = [
   },
   {
     name: 'useLiveStream',
-    sig: 'useLiveStream({ compId, rounds, focusRound, applyPatch }): WsStatus',
+    sig: 'useLiveStream({ cubingSlug, rounds, focusRound, applyPatch }): WsStatus',
     imp: "import { useLiveStream } from '@/hooks/useLiveStream';",
     category: 'hook',
-    zh: 'cubing.com WebSocket 实时成绩流(当前轮即时校准、指数退避重连、断线后全量补齐)。',
-    en: 'cubing.com WebSocket live-results stream (focused-round sync, backoff reconnect, and full recovery after disconnect).',
+    zh: 'cubing.com 实时成绩通过本站 SSE 接收变更通知，按轮更新，断线重连后补齐遗漏。',
+    en: 'Receives cubing.com changes over SSE through our API, refreshes affected rounds and catches up after reconnecting.',
   },
   {
     name: 'useWcaLiveStream',
-    sig: 'useWcaLiveStream({ rounds, numByWcaId, onRoundUpdate }): WsStatus',
+    sig: 'useWcaLiveStream({ slug, round, onRoundUpdate }): WsStatus',
     imp: "import { useWcaLiveStream } from '@/hooks/useWcaLiveStream';",
     category: 'hook',
-    zh: 'WCA Live GraphQL 订阅(Phoenix / Absinthe,重型模块按需懒加载)。',
-    en: 'WCA Live GraphQL subscription (Phoenix/Absinthe, lazy-loaded modules).',
+    zh: '通过本站接口获取当前轮的 WCA Live 成绩，页面隐藏时暂停，遇限流时延后更新。',
+    en: 'Checks the selected WCA Live round through our API, pauses in hidden tabs and backs off on rate limits.',
   },
 
   // ── i18n ──────────────────────────────────

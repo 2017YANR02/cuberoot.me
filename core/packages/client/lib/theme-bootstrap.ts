@@ -46,7 +46,8 @@ export const THEME_BOOTSTRAP = `(() => {
     }
     var de = document.documentElement;
     // The Dev window's native appearance drives its WebViews' color scheme.
-    var followsWorkbench = window.name === 'cuberoot-dev-window';
+    var followsWorkbench = window.name === 'cuberoot-dev-window'
+      || navigator.userAgent.split(/\\s+/).includes('EmployeeWorkspaceDesktop/1');
     if (followsWorkbench) de.setAttribute('data-workbench-appearance', '');
     var nativeTab = sessionStorage.getItem('cuberoot.native-tab');
     if (nativeTab) de.setAttribute('data-miniprogram-tab', nativeTab);

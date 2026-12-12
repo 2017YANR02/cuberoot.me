@@ -33,6 +33,7 @@ import {
   type CompRoundMetaMap,
 } from '@cuberoot/shared';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
+import { useDisplayTimeZone } from '@/lib/display-time-zone';
 import { toIsoDate } from '@/lib/wca-date';
 import { Flag as SharedFlag } from '@/components/Flag';
 import { YearMonthPickerPopover } from '@/components/YearMonthPickerPopover';
@@ -396,7 +397,8 @@ function CompModal({ comp, isZh, onClose, t, cancelled, loggedIn, followed, onTo
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   // 报名状态 pill — 与卡片/列表同口径(已结束→「比赛已结束」;否则下一个里程碑;已过且无字段补「报名已截止」)
-  const reg = regCardPill(comp, todayStart);
+  const { zone } = useDisplayTimeZone();
+  const reg = regCardPill(comp, todayStart, zone);
 
   // 单场弹窗 = 一张卡片(CompCard 同款),底部嵌纪录区(过去比赛才有);轮次缺省时单场可懒拉 WCIF。
   return (
@@ -522,6 +524,7 @@ const WIDE_METRICS = new Set<EventMetric>(['timeLimit', 'cutoff', 'advancement']
 // ── 主组件 ────────────────────────────────────────────────────────────────
 
 function CalendarPageInner() {
+  const { zone } = useDisplayTimeZone();
   const { t, i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const router = useRouter();
@@ -1651,7 +1654,7 @@ function CalendarPageInner() {
             <div className="reg-cards">
               {cardComps.map((c) => {
                 // 已结束→「比赛已结束」;已开赛无字段补「报名已截止」灰胶囊,避免卡片裸着没胶囊(与列表/首页同口径)。
-                const reg = regCardPill(c, cardTodayStart);
+                const reg = regCardPill(c, cardTodayStart, zone);
                 return (
                   <CompCardWithRounds
                     key={c.id}
@@ -1922,7 +1925,7 @@ function CalendarPageInner() {
                 })
                 .map((c) => {
                   // 与卡片视图同口径:已结束→「比赛已结束」;已开赛无字段补「报名已截止」灰胶囊
-                  const reg = regCardPill(c, cardTodayStart);
+                  const reg = regCardPill(c, cardTodayStart, zone);
                   return (
                     <CompCardWithRounds
                       key={c.id}

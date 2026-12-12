@@ -7,13 +7,13 @@ import { addDockedKeyboardListener } from './viewport-layout';
 import { addNotificationOpenListener } from './native/notification-open';
 import { watchTimerPort } from './watch-timer';
 import { uuRemote } from './uu-remote';
-import { exportNativeFile } from './native-export';
+import { exportNativeFile, exportNativePdf } from './native-export';
 import { openNativeExternal } from './native-external';
 import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
 import { NativeBleTransport } from './bluetooth/native-ble-transport';
 import { checkIosStoreUpdate, handleAppleMembership } from './apple-membership';
 import { handleGoogleMembership } from './google-membership';
-import { checkGooglePlayUpdate, usesDirectPayments, usesGooglePayments } from './distribution';
+import { checkGooglePlayUpdate, usesAppGalleryUpdates, usesDirectPayments, usesGooglePayments } from './distribution';
 import { handleWebMembership } from './web-membership';
 import { App as NativeApp } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
@@ -41,8 +41,17 @@ if (hasTimerMenu) void initializeTimerMenuAnchors();
 const localWebsiteOrigin = import.meta.env.DEV && location.origin === 'http://127.0.0.1:1420'
   ? 'http://127.0.0.1:3000' : undefined;
 
+const androidUpdateInfo: NonNullable<InstalledAppHost['getAndroidUpdateInfo']> = async () => {
+  const info = await NativeApp.getInfo();
+  const versionCode = Number(info.build);
+  if (info.id !== 'me.cuberoot.app' || !Number.isSafeInteger(versionCode) || versionCode < 1) {
+    throw new Error('Official Android build information unavailable');
+  }
+  return { versionName: info.version, versionCode, channel: usesDirectPayments() ? 'direct' : 'play' };
+};
 
 export const capacitorHost: InstalledAppHost = {
+  deferToolsUntilOpened: platform === 'android',
   nativeDifficulty: isIos && Capacitor.isPluginAvailable('TimerDifficulty') ? nativeDifficulty : undefined,
   focusManualScrambleInput: hasTimerMenu ? focusManualScrambleInput : undefined,
   nativeTimerEventMenu: hasTimerMenu ? presentTimerMenu : undefined,
@@ -118,6 +127,7 @@ export const capacitorHost: InstalledAppHost = {
   openExternal: openNativeExternal,
   print: printTimerDocument,
   exportFile: exportNativeFile,
+  exportPdf: platform === 'android' ? exportNativePdf : undefined,
   writeClipboardText: (text) => Clipboard.write({ string: text }),
   useAuth: useMobileAuth,
   useSmartCube,
@@ -125,13 +135,11 @@ export const capacitorHost: InstalledAppHost = {
   version: packageInfo.version,
   icpFilingNumber: isIos ? '沪ICP备2025130431号-2A' : undefined,
   generativeAiDisabled: isIos,
-  checkStoreUpdate: isIos ? checkIosStoreUpdate : platform === 'android' ? checkGooglePlayUpdate : undefined,
-  getAndroidUpdateInfo: platform === 'android' ? async () => {
-    const info = await NativeApp.getInfo();
-    const versionCode = Number(info.build);
-    if (info.id !== 'me.cuberoot.app' || !Number.isSafeInteger(versionCode) || versionCode < 1) {
-      throw new Error('Official Android build information unavailable');
-    }
-    return { versionName: info.version, versionCode, channel: usesDirectPayments() ? 'direct' : 'play' };
-  } : undefined,
+  toolsPetChat: isIos && (window as Window & { cubeRootSimulatorChat?: boolean }).cubeRootSimulatorChat === true,
+  get checkStoreUpdate() {
+    return isIos ? checkIosStoreUpdate : platform === 'android' && !usesAppGalleryUpdates() ? checkGooglePlayUpdate : undefined;
+  },
+  get getAndroidUpdateInfo() {
+    return platform === 'android' && !usesAppGalleryUpdates() ? androidUpdateInfo : undefined;
+  },
 };

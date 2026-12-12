@@ -37,6 +37,7 @@ interface FtoPiece {
   center: THREE.Vector3;
   /** Home face indices this piece shows a sticker on (empty = black internal cell). */
   stickerFaces: number[];
+  homeCapMask: number;
 }
 
 export default class FtoCube extends THREE.Group implements TweenCube<FtoAnimationMove> {
@@ -55,7 +56,8 @@ export default class FtoCube extends THREE.Group implements TweenCube<FtoAnimati
     super();
     for (const b of buildFtoPieces()) {
       this.add(b.pivot);
-      this.pieces.push({ pivot: b.pivot, center: b.center.clone(), stickerFaces: b.stickerFaces });
+      const homeCapMask = this.axes.reduce((mask, axis, index) => axis.dot(b.center) > CUT ? mask | (1 << index) : mask, 0);
+      this.pieces.push({ pivot: b.pivot, center: b.center.clone(), stickerFaces: b.stickerFaces, homeCapMask });
     }
     this.twister = new FtoTwister(this);
   }

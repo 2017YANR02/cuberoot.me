@@ -550,6 +550,7 @@
 .script-form-section h2 { margin: 0; font-family: var(--font-serif); font-size: 1.65rem; }
 .script-form-section header p { margin: 6px 0 0; color: var(--muted-foreground); font-size: 0.85rem; line-height: 1.6; }
 .script-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.script-row-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
 .script-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: var(--muted-foreground); font-size: 0.82rem; }
 .script-field > span { white-space: nowrap; }
 .script-control { width: 100%; border: 1px solid var(--border-default); border-radius: 9px; background: var(--background); color: var(--foreground); padding: 10px 11px; font: inherit; outline: none; }

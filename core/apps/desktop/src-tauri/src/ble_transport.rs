@@ -74,7 +74,7 @@ async fn bounded<T>(operation: impl Future<Output = btleplug::Result<T>>) -> Res
         .map_err(|error| error.to_string())
 }
 
-async fn adapter() -> Result<&'static Adapter, String> {
+pub(crate) async fn adapter() -> Result<&'static Adapter, String> {
     BLE.adapter
         .get_or_try_init(|| async {
             let manager = bounded(Manager::new()).await?;

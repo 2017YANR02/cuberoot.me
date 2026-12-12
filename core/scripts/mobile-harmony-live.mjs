@@ -21,8 +21,28 @@ export function harmonySdkVersion() {
   return sdk + readFileSync(join(sdk, 'default/sdk-pkg.json'), 'utf8');
 }
 
+const licensePromptPattern = /Please agree to the agreement first|license agreements? that need to be reviewed/i;
+
+function acceptEmulatorLicense(run) {
+  run(emulator, ['-license', 'accept'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 8 * 1024 * 1024,
+    timeout: 60_000,
+  });
+}
+
+function runEmulator(run, args, options) {
+  try {
+    return run(emulator, args, options);
+  } catch (error) {
+    if (!licensePromptPattern.test(error?.message || '')) throw error;
+    acceptEmulatorLicense(run);
+    return run(emulator, args, options);
+  }
+}
+
 function phones(run) {
-  const output = run(emulator, ['-list', '-details']);
+  const output = runEmulator(run, ['-list', '-details']);
   if (output === '[Empty]') return [];
   return JSON.parse(output).filter(device => device.deviceType.toLowerCase() === 'phone'
     && Number(device['os.apiVersion']) >= 22);
@@ -70,17 +90,31 @@ export function controlHarmonySimulator(target, run, action) {
 
 async function connect(device, { run, startDetached, cache }) {
   const log = join(cache, 'harmony-emulator.log');
+  const launchArgs = ['-hvd', device.name, '-path', dirname(device.instancePath), '-imageRoot', device.imageRoot];
+  let logOffset = statSync(log, { throwIfNoEntry: false })?.size ?? 0;
+  let licenseAccepted = false;
   let child;
   if (String(device.isRunning) !== 'true') {
-    child = await startDetached(emulator, ['-hvd', device.name, '-path', dirname(device.instancePath),
-      '-imageRoot', device.imageRoot], log);
+    child = await startDetached(emulator, launchArgs, log);
   }
-  const deadline = Date.now() + 150_000;
+  let deadline = Date.now() + 150_000;
   while (Date.now() < deadline) {
     if (child?.exitCode != null && !phones(run).some(d => d.uuid === device.uuid && String(d.isRunning) === 'true')) {
-      const tail = readFileSync(log, 'utf8').slice(-1200);
-      if (tail.includes('Please agree to the agreement first')) {
-        throw setupError('harmonyTools', '首次使用需要确认华为模拟器许可。请在 DevEco Studio 的 Device Manager 中启动模拟器并查看协议。');
+      const recent = readFileSync(log).subarray(logOffset).toString('utf8');
+      if (licensePromptPattern.test(recent)) {
+        if (!licenseAccepted) {
+          licenseAccepted = true;
+          try {
+            acceptEmulatorLicense(run);
+          } catch {
+            throw setupError('harmonyTools', '未能自动确认华为模拟器许可。请在 DevEco Studio 的 Device Manager 中启动模拟器并查看协议。');
+          }
+          logOffset = statSync(log, { throwIfNoEntry: false })?.size ?? 0;
+          child = await startDetached(emulator, launchArgs, log);
+          deadline = Date.now() + 150_000;
+          continue;
+        }
+        throw setupError('harmonyTools', '未能自动确认华为模拟器许可。请在 DevEco Studio 的 Device Manager 中启动模拟器并查看协议。');
       }
       throw new Error(`鸿蒙模拟器未能启动。日志位于 ${log}`);
     }
@@ -126,10 +160,12 @@ export async function launchHarmony(target, context) {
     device = installed[0];
     if (!device) {
       const version = 'HarmonyOS 6.0.2(22)';
+      // Accept CLI emulator agreements up front so first-time setup does not stall on stdin prompts.
+      try { acceptEmulatorLicense(run); } catch { /* Surface any actual tool failure from the commands below. */ }
       function imageVersion(downloadedOnly) {
         const args = ['-imageList', '-deviceType', 'phone'];
         if (downloadedOnly) args.push('-downloaded', 'true');
-        const output = run(emulator, args);
+        const output = runEmulator(run, args);
         const images = output === '[Empty]' ? [] : JSON.parse(output);
         const compatible = images.filter(image => image.deviceType?.toLowerCase() === 'phone'
           && (!downloadedOnly || String(image.downloaded) === 'true')

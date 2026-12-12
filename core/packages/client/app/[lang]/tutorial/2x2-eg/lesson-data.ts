@@ -1,7 +1,7 @@
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { Face } from '@cuberoot/visualcube';
 import { twoByTwoState } from '../lib/2x2-state';
-import { EG_CASE_ALGS } from './case-algs';
+import { EG_CASE_SETUPS } from './case-setups';
 import type { EgColorName as ColorName } from './orientation';
 
 export const EG_SETS = [
@@ -38,7 +38,14 @@ export const EG_SHAPES = [
 ] as const;
 
 export type EgShape = typeof EG_SHAPES[number]['id'];
-export type EgCase = { id: string; shape: EgShape; set: EgSet; alg: string; setup: string; groupedAlg?: string };
+export type EgCase = {
+  id: string;
+  shape: EgShape;
+  set: EgSet;
+  setup: string;
+  libraryId: number | null;
+  groups?: readonly number[];
+};
 const casePrefixes = [['O-', 'o'], ['S+', 'sune'], ['S-', 'antisune'], ['U', 'u'],
   ['T', 't'], ['L', 'l'], ['H', 'h'], ['Pi', 'pi']] as const;
 const sideFaces = [Face.F, Face.R, Face.B, Face.L] as const;
@@ -46,19 +53,14 @@ const sideFaces = [Face.F, Face.R, Face.B, Face.L] as const;
 export const invertEg = (alg: string) => invertMoveString(alg).replaceAll("2'", '2');
 export const egMoves = (...moves: string[]) => moves.filter(Boolean).join(' ');
 
-export function splitEgAlgGroups(alg: string) {
-  return alg.split(/(\([^()]+\))/).map(group => group.trim()).filter(Boolean);
-}
-
-export const EG_RECOGNITION_CASES = EG_CASE_ALGS.flatMap(([id, ...algs]) => {
+export const EG_RECOGNITION_CASES = EG_CASE_SETUPS.flatMap(([id, ...setups]) => {
   const shape = casePrefixes.find(([prefix]) => id.startsWith(prefix))![1];
   return EG_SETS.map(({ id: set }, index): EgCase => {
-    const notation = algs[index];
-    const alg = notation.replace(/[()]/g, '');
-    return { id, shape, set, alg, setup: invertEg(alg), groupedAlg: notation.includes('(') ? notation : undefined };
+    const [libraryId, setup, groups] = setups[index];
+    return { id, shape, set, setup, libraryId, groups };
   });
 });
-export const EG_CASES = EG_RECOGNITION_CASES.filter(entry => entry.alg);
+export const EG_CASES = EG_RECOGNITION_CASES.filter(entry => entry.libraryId !== null);
 
 export function egCase(set: EgSet, id: string) {
   const entry = EG_CASES.find(item => item.set === set && item.id === id);

@@ -6,6 +6,7 @@ import { recordPushPlugin as plugin } from './record-push-plugin';
 
 export const recordPush = ['android', 'ios'].includes(Capacitor.getPlatform()) ? createInstalledInboxPush({
   storage: nativeMobileSecureStorage,
+  ...(Capacitor.getPlatform() === 'android' ? { authorize: async () => (await plugin.authorize()).authorized } : {}),
   appId: async () => (await App.getInfo()).id,
   start: () => plugin.start(), status: () => plugin.status(), stop: () => plugin.stop(),
 }) : null;

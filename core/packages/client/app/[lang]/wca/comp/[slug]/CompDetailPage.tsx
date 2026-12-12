@@ -73,10 +73,12 @@ import { summarizeAoxr } from '@/lib/wca-aoxr';
 import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
 import { UnofficialMark } from '@/components/UnofficialMark';
 import { useLiveStream, applyResultPatch, mergeLiveRoundRows, type LivePatch, type WsStatus } from '@/hooks/useLiveStream';
-import { useWcaLiveStream, type WcaLiveRoundUpdate } from '@/hooks/useWcaLiveStream';
+import { useWcaLiveStream, normalizeLiveRound, type WcaLiveRoundUpdate } from '@/hooks/useWcaLiveStream';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import LangToggle from '@/components/LangToggle';
 import { useCompFollows, FollowStar } from '@/components/CompFollow';
+import { acceptCompetitionSnapshot, competitionRetryMs, readCompetitionJson, retryDelayMs, type CompetitionTiming } from '@/lib/competition-refresh';
+import { useCompetitionRecheck, useCompetitionWindow } from './useCompetitionRecheck';
 import { useDisplayTimeZone } from '@/lib/display-time-zone';
 import { DisplayTimeZoneSelect } from '@/components/DisplayTimeZoneSelect';
 import { CompetitionCalendarButton } from '@/components/CompetitionCalendarButton';
@@ -122,6 +124,7 @@ async function exportNodeToPng(node: HTMLElement): Promise<string> {
 }
 
 interface User {
+  livePersonId?: string;
   gender?: string;
   number: number;
   name: string;
@@ -170,7 +173,8 @@ interface MembersByFilter {
 }
 
 type SourceId = 'cubing' | 'wca' | 'wca_live' | 'wca_db';
-interface CompData {
+interface CompData extends CompetitionTiming {
+  latestRoundAt?: number;
   slug: string;
   cubingSlug?: string;
   wcaLiveId?: string;
@@ -767,7 +771,6 @@ function SimilarCompsView({ series, sameCity, isZh, lang }: {
 }
 
 export default function CompDetailPage() {
-  const { zone } = useDisplayTimeZone();
   // Route ships as ONE prerendered sentinel shell ("_") reused for every comp (see
   // page.tsx + next.config rewrite): the real slug can't come from useParams (that
   // yields "_"), so derive it from the browser path. usePathname is the dep so this
@@ -783,6 +786,17 @@ export default function CompDetailPage() {
     setRawSlug(m ? decodeURIComponent(m[1]) : '');
     setResultPath(parseCompResultPath(window.location.pathname));
   }, [pathname]);
+  if (!rawSlug) return <LoadingIndicator />;
+  // Reset all results, pending requests and filters tied to the previous competition.
+  return <Competition key={rawSlug} rawSlug={rawSlug} pathname={pathname} resultPath={resultPath} />;
+}
+
+function Competition({ rawSlug, pathname, resultPath }: {
+  rawSlug: string;
+  pathname: string;
+  resultPath: ReturnType<typeof parseCompResultPath>;
+}) {
+  const { zone } = useDisplayTimeZone();
   const slug = rawSlug.replace(/-/g, '');
   const router = useRouter();
   const { i18n } = useTranslation();
@@ -859,7 +873,13 @@ export default function CompDetailPage() {
   // 拿不准就照旧一次拉全;?source= / 手动刷新走 SSE,也只有全量。
   // 只在 URL 已经带上 event 时分片(?only=<event>):老后端不认这个参数会直接回全量,
   // 客户端认响应里的 partial 标记,所以前后端谁先上线都不会错。
-  const [fullLoaded, setFullLoaded] = useState(false);
+  const fullLoaded = !!data && !data.partial;
+  const [partialFailed, setPartialFailed] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const acceptSnapshot = useCallback((next: CompData) => {
+    if (next.slug !== slug) return;
+    setData(previous => acceptCompetitionSnapshot(previous, next));
+  }, [slug]);
   const bootOnlyRef = useRef<string | null | undefined>(undefined);
   if (bootOnlyRef.current === undefined) {
     bootOnlyRef.current = !sourceParam && explicitView === 'result' && eventParam ? eventParam : null;
@@ -867,7 +887,6 @@ export default function CompDetailPage() {
   // cubingZh 实时给当天公示的 CN 比赛提供中文名(绕开 comp_names_zh.json 日更延迟);
   // 提前声明以便标题 / 复制都能取 nameZh。fetch 在下方 effect(依赖 compInfo)。
   const [cubingZh, setCubingZh] = useState<CubingZhMeta | null>(null);
-  const groupAwards = useGroupAwards('competitions', slug, data?.cubingSlug);
   const compNameTitle = data ? localizeCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }) : slug;
   useDocumentTitle(compNameTitle, compNameTitle);
   const { copied: nameCopied, copy: copyName } = useCopy({ scope: slug });
@@ -1028,7 +1047,6 @@ export default function CompDetailPage() {
     data && fullLoaded ? data.newcomerRecords ?? [] : [], data?.users ?? {}, data?.events ?? [],
     compRecords.flatMap(group => group.rows)), [slug, data, fullLoaded, compRecords]);
   const newsCopy = useCopy();
-  const hasPodiumTab = !!groupAwards.data?.rows.length || podiumGroups.length > 0 || compRecords.length > 0 || recordNews.length > 0;
   // 全场结束 = 每个项目的决赛(末轮)都 s===1。比「末轮有成绩」严格:决赛进行中(s===2)不算结束。
   const compFinished = useMemo(() => {
     if (!data || data.events.length === 0) return false;
@@ -1037,6 +1055,11 @@ export default function CompDetailPage() {
       return !!last && last.s === 1;
     });
   }, [data]);
+  const timing = useCompetitionWindow(data, compInfo);
+  const inProgress = !!data && !compInfo?.cancelled_at && !compFinished && !timing.past
+    && (!timing.upcoming || hasResults) && (!!data.endDate || compInfoSettled);
+  const groupAwards = useGroupAwards('competitions', data ? slug : '', data?.cubingSlug, inProgress);
+  const hasPodiumTab = !!groupAwards.data?.rows.length || podiumGroups.length > 0 || compRecords.length > 0 || recordNews.length > 0;
   const beforeRegOpen = useMemo(() => {
     const t = compInfo?.registration_open ? Date.parse(compInfo.registration_open) : NaN;
     return Number.isFinite(t) && Date.now() < t;
@@ -1061,9 +1084,10 @@ export default function CompDetailPage() {
   // 等 compInfo settle 才能定 schedule/psych。history:replace 不污染后退栈,避免回退到裸 URL。
   useEffect(() => {
     if (explicitView != null || !data) return;
-    if (!hasResults && !compInfoSettled) return;
+    // Keep the automatic tab free to switch from a waiting roster to the first results.
+    if (!hasResults && (!compInfoSettled || inProgress || timing.upcoming || data.stale)) return;
     setExplicitView(viewParam, { history: 'replace' });
-  }, [explicitView, data, hasResults, compInfoSettled, viewParam, setExplicitView]);
+  }, [explicitView, data, hasResults, compInfoSettled, inProgress, timing.upcoming, viewParam, setExplicitView]);
   const schedView: 'calendar' | 'table' | 'poster' = layoutParam === 'table' || layoutParam === 'poster' ? layoutParam : 'calendar';
   const [zoneMenuSlug, setZoneMenuSlug] = useState('');
   const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
@@ -1121,7 +1145,10 @@ export default function CompDetailPage() {
   // toggle); default on so Format / Time limit / Cutoff / Proceed show like WCA.
   const [schedDetailsExpanded, setSchedDetailsExpanded] = useState(true);
 
-  const load = useCallback((opts?: { fresh?: boolean; only?: string }): { promise: Promise<void>; cancel: () => void } => {
+  const activeLoad = useRef<(() => void) | null>(null);
+  const load = useCallback((opts?: { fresh?: boolean; only?: string; resume?: boolean }): Promise<void> => {
+    activeLoad.current?.();
+    setBlocked(false);
     const fresh = opts?.fresh ?? false;
     const only = opts?.only;
     setError(null);
@@ -1139,11 +1166,12 @@ export default function CompDetailPage() {
       try { apiAbort.abort(); } catch { /* ignore */ }
       resolveOuter();
     };
+    activeLoad.current = cancel;
     const finishWith = (j: CompData) => {
       if (done) return;
-      setData(j);
-      // 认响应里的 partial 标记而不是请求参数:项目没成绩时服务端会自己回退成全量。
-      if (!j.partial) setFullLoaded(true);
+      if (j.slug !== slug) { failWith(tr({ zh: '数据不匹配，请重试。', en: 'Unexpected data. Please retry.' })); return; }
+      setError(null);
+      acceptSnapshot(j);
       setProgress(null);
       cancel();
     };
@@ -1158,7 +1186,7 @@ export default function CompDetailPage() {
       en: 'Loading competition data timed out. Please try again.',
     })), 75_000);
 
-    let retried = false;
+    let retried = !!opts?.resume;
     const retryBusy = (retryAfter: number, retry: () => void) => {
       if (done) return;
       if (retried || retryAfter > 30) {
@@ -1172,8 +1200,10 @@ export default function CompDetailPage() {
 
     const handleLimit = async (response: Response, retry: () => void) => {
       const reason = await response.json().catch(() => null);
-      const seconds = Number(response.headers.get('retry-after'));
+      if (done) return;
+      const seconds = Math.ceil(retryDelayMs(response.headers.get('retry-after')) / 1000);
       if (reason?.code === 'competition_session_limited') {
+        setBlocked(true);
         const minutes = Math.ceil(seconds / 60);
         failWith(minutes > 0 ? tr({
           zh: `短时间内查看了较多场比赛。请在 ${minutes} 分钟后再试。`,
@@ -1184,16 +1214,20 @@ export default function CompDetailPage() {
         }));
         return;
       }
+      if (reason?.code === 'verification_unavailable') {
+        failWith(tr({ zh: '验证暂时不可用，请稍后重试。', en: 'Verification is temporarily unavailable. Please try again later.' }));
+        return;
+      }
       retryBusy(seconds, retry);
     };
 
-    const startSse = async () => {
+    const startSse = async (resume = false) => {
       try { await ensureCompetitionAccess(); } catch (error) {
         if (!(error instanceof CompetitionVerificationRequired)) failWith((error as Error).message);
         return;
       }
       if (done || apiAbort.signal.aborted) return;
-      const q = sourceParam ? `?v=4&source=${encodeURIComponent(sourceParam)}` : '?v=4';
+      const q = sourceParam ? `?v=5&source=${encodeURIComponent(sourceParam)}` : '?v=5';
       const url = apiUrl(`/v1/cubing-live-stream/${encodeURIComponent(slug)}${q}`);
       es = new EventSource(url, { withCredentials: true });
       const fallback = () => {
@@ -1201,8 +1235,14 @@ export default function CompDetailPage() {
         es?.close();
         competitionFetch(apiUrl(`/v1/cubing-live/${encodeURIComponent(slug)}${q}`), { signal: apiAbort.signal })
           .then(async r => {
+            if (done) return;
             if (!r.ok) {
-              if (r.status === 429) {
+              if (r.status === 403 || r.status === 401) {
+                setBlocked(true);
+                failWith(tr({ zh: '当前请求受限，无法查看比赛成绩。', en: 'Access to these competition results is restricted.' }));
+                return;
+              }
+              if (r.status === 429 || r.status === 503) {
                 await handleLimit(r, fallback);
                 return;
               }
@@ -1237,86 +1277,111 @@ export default function CompDetailPage() {
               retryBusy(j.retryAfter, startSse);
               return;
             }
-            if (j.error) setError(j.error);
+            if (j.error) { failWith(j.error); return; }
           }
         } catch { /* ignore */ }
+        if (resume) {
+          failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
+          return;
+        }
         fallback();
       });
     };
 
-    // Results normally start at the same-origin proxy. Use the direct stream for
-    // explicit refreshes or upstream data failures, after checking access.
+    // Preserve progress on explicit refreshes. A failed automatic request must not
+    // start another rebuild through SSE and then yet another via the direct API.
     if (sourceParam || fresh) {
-      startSse();
+      void startSse(opts?.resume);
     } else {
-      const onlyQs = only ? `?v=4&only=${encodeURIComponent(only)}` : '?v=4';
+      const onlyQs = only ? `?v=5&only=${encodeURIComponent(only)}` : '?v=5';
       const competition = encodeURIComponent(slug);
       const fetchResults = async () => {
         try {
           const response = await competitionFetch(
             `/api/comp/${competition}${onlyQs}`, { signal: apiAbort.signal }, true,
           );
-          if (response.status === 429) {
+          if (done) return;
+          if (response.status === 429 || response.status === 503) {
             await handleLimit(response, fetchResults);
             return;
           }
-          if (response.status === 403) {
+          if (response.status === 403 || response.status === 401) {
+            setBlocked(true);
             failWith(tr({ zh: '当前请求受限，无法查看比赛成绩。', en: 'Access to these competition results is restricted.' }));
             return;
           }
-          if (response.status === 503 && (await response.json().catch(() => null))?.code === 'verification_unavailable') {
-            failWith(tr({ zh: '验证暂时不可用，请稍后重试。', en: 'Verification is temporarily unavailable. Please try again later.' }));
+          // A genuinely cold rebuild may outlive the Next proxy. Join the server's
+          // existing job once. Do not fan out on other errors or a rate limit.
+          if (!retried && response.status === 504 && !response.headers.has('retry-after')
+            && (await response.json().catch(() => null))?.code === 'competition_proxy_timeout') {
+            retried = true;
+            if (!done) void startSse(true);
             return;
           }
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           finishWith(await response.json());
         } catch (e) {
           if (e instanceof CompetitionVerificationRequired || (e as Error).name === 'AbortError' || done) return;
-          startSse(); // SSE 只有全量,分片失败即退化成完整加载
+          failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
         }
       };
-      void fetchResults();
+      // Strict Mode may discard this mount before any browser request is needed.
+      queueMicrotask(() => { if (!done) void fetchResults(); });
     }
-    return { promise, cancel };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, sourceParam]);
+    return promise;
+  }, [slug, sourceParam, acceptSnapshot]);
 
   useEffect(() => {
     if (!slug) return; // sentinel shell: wait until the real slug resolves from the URL
     let cancel = false;
     setLoading(true);
+    setData(null);
+    setPartialFailed(false);
     const handle = load({ only: bootOnlyRef.current ?? undefined });
-    handle.promise.finally(() => { if (!cancel) setLoading(false); });
+    handle.finally(() => { if (!cancel) setLoading(false); });
     return () => {
       cancel = true;
-      handle.cancel();
+      activeLoad.current?.();
     };
   }, [load, slug]);
 
-  // 分片首屏之后静默补全量:失败就守着分片数据(成绩表照常能用),不弹错误页。
-  // 全量落地会覆盖 WS 已打的补丁,但它最多 30s 旧,WS 随后会再补回来。
-  const fullReqRef = useRef(false);
-  const dataReady = !!data; // 依赖布尔而非 data 本身:WS 补丁改 data 不该中断这个后台请求
+  // Start live patches after the full snapshot settles, so an older background
+  // response cannot replace newer rows. On failure keep using the visible slice.
+  const partialAt = data?.partial ? data.fetchedAt : undefined;
   useEffect(() => {
-    if (!slug || !dataReady || fullLoaded || fullReqRef.current) return;
-    fullReqRef.current = true;
-    const ac = new AbortController();
-    fetch(`/api/comp/${encodeURIComponent(slug)}?v=4`, { signal: ac.signal })
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j: CompData) => { setData(j); setFullLoaded(true); })
-      .catch(() => { fullReqRef.current = false; });
-    return () => ac.abort();
-  }, [slug, dataReady, fullLoaded]);
+    if (!slug || !partialAt || sourceParam || refreshing || blocked) return;
+    const controller = new AbortController();
+    void readCompetitionJson<CompData>('/api/comp/' + encodeURIComponent(slug) + '?v=5', controller.signal)
+      .then(next => {
+        if (controller.signal.aborted) return;
+        if (next.partial || next.slug !== slug) throw new Error('Incomplete snapshot');
+        if (next.fetchedAt < partialAt) {
+          // Edge entries for an event and the full competition can expire at
+          // different times. Rejoin the current source once, without clearing the table.
+          void load({ fresh: true, resume: true }).finally(() => {
+            if (!controller.signal.aborted) setPartialFailed(true);
+          });
+          return;
+        }
+        acceptSnapshot(next);
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setPartialFailed(true);
+        if (competitionRetryMs(error, 0) === null) setBlocked(true);
+      });
+    return () => controller.abort();
+  }, [slug, partialAt, sourceParam, refreshing, blocked, acceptSnapshot, load]);
 
   const refresh = async () => {
     setRefreshing(true);
-    await load({ fresh: true }).promise;
+    await load({ fresh: true });
     setRefreshing(false);
   };
 
   const applyPatch = useCallback((patch: LivePatch) => {
     setData(prev => {
-      if (!prev) return prev;
+      if (prev?.source !== 'cubing') return prev;
       if (patch.kind === 'result.all') {
         const key = `${patch.eventId}:${patch.roundTypeId}`;
         const rows = mergeLiveRoundRows(
@@ -1329,7 +1394,7 @@ export default function CompDetailPage() {
         return {
           ...prev,
           resultsByRound: { ...prev.resultsByRound, [key]: rows },
-          fetchedAt: Date.now(),
+          latestRoundAt: Date.now(),
         };
       }
       if (patch.kind === 'result.new' || patch.kind === 'result.update') {
@@ -1343,7 +1408,7 @@ export default function CompDetailPage() {
         return {
           ...prev,
           resultsByRound: { ...prev.resultsByRound, [key]: nextArr },
-          fetchedAt: Date.now(),
+          latestRoundAt: Date.now(),
         };
       }
       if (patch.kind === 'round.update') {
@@ -1355,7 +1420,7 @@ export default function CompDetailPage() {
             rs: ev.rs.map(rd => rd.i === ru.i ? { ...rd, ...ru } : rd),
           };
         });
-        return { ...prev, events, fetchedAt: Date.now() };
+        return { ...prev, events, latestRoundAt: Date.now() };
       }
       if (patch.kind === 'users') {
         const mergedUsers: typeof prev.users = { ...prev.users };
@@ -1368,7 +1433,7 @@ export default function CompDetailPage() {
           mergedUsers[k] = { ...prev.users[k], ...wsUser };
           changed = true;
         }
-        return changed ? { ...prev, users: mergedUsers, fetchedAt: Date.now() } : prev;
+        return changed ? { ...prev, users: mergedUsers, latestRoundAt: Date.now() } : prev;
       }
       return prev;
     });
@@ -1383,61 +1448,57 @@ export default function CompDetailPage() {
   }, [isCubing, filterParam, setFilterParam]);
 
   const cubingFocusRound = useMemo(() => {
-    if (!isCubing || !data || !eventParam || !roundParam) return null;
+    if (!isCubing || viewParam !== 'result' || !data || !eventParam || !roundParam) return null;
     const round = data.events.find(event => event.i === eventParam)?.rs.find(round => round.i === roundParam);
-    return round?.liveId ? { eventId: eventParam, roundTypeId: roundParam, roundNumber: Number(round.liveId) } : null;
-  }, [isCubing, data?.events, eventParam, roundParam]);
+    return round?.liveId && round.s !== 1 ? { eventId: eventParam, roundTypeId: roundParam, roundNumber: Number(round.liveId) } : null;
+  }, [isCubing, viewParam, data?.events, eventParam, roundParam]);
+  const liveEnabled = inProgress && (fullLoaded || partialFailed) && !blocked && !refreshing;
   const cubingWsStatus = useLiveStream({
-    cubingSlug: isCubing ? (data?.cubingSlug ?? null) : null,
+    cubingSlug: liveEnabled && isCubing ? (data?.cubingSlug ?? null) : null,
     focusRound: cubingFocusRound,
-    rounds: isCubing ? data?.events.flatMap(event => event.rs.filter(round => round.liveId).map(round => ({
+    rounds: liveEnabled && isCubing ? data?.events.flatMap(event => event.rs.filter(round => round.liveId).map(round => ({
       eventId: event.i, roundTypeId: round.i, roundNumber: Number(round.liveId),
     }))) : undefined,
     applyPatch,
   });
-  // 只跟踪正在看的那一轮,不是全场。WCA Live 那边 subscription 走不通(check_origin
-  // 403),useWcaLiveStream 改成轮询 GraphQL query 后,订阅范围直接等于流量:
-  // 一场比赛 29 轮批量查会撞 WCA Live 的 complexity 上限(实测 ≤5 轮过、10 轮起报
-  // "Operation is too complex"),而单轮响应人多时就有近 20KB。
-  // eventParam/roundParam 空时上面那个 effect 会把默认轮写回 URL,所以这里不会长期空。
-  const wcaLiveRounds = useMemo(() => {
-    if (!isWcaLive || !data || !eventParam || !roundParam) return [];
-    const ev = data.events.find(e => e.i === eventParam);
-    const rd = ev?.rs.find(r => r.i === roundParam);
-    if (!ev || !rd?.liveId) return [];
-    return [{ liveId: rd.liveId, eventId: ev.i, roundTypeId: rd.i, format: rd.f }];
-  }, [isWcaLive, data, eventParam, roundParam]);
-  const wcaLiveNumMap = useMemo(() => {
-    const map = new Map<string, number>();
-    if (!data) return map;
-    for (const u of Object.values(data.users)) {
-      if (u.wcaid) map.set(u.wcaid, u.number);
-    }
-    return map;
-  }, [data]);
+
+  const wcaRound = liveEnabled && isWcaLive && viewParam === 'result'
+    ? data?.events.find(event => event.i === eventParam)?.rs.find(round => round.i === roundParam)
+    : undefined;
   const onWcaLiveUpdate = useCallback((update: WcaLiveRoundUpdate) => {
     setData(prev => {
-      if (!prev) return prev;
+      if (prev?.source !== 'wca_live' || !prev.events.find(ev => ev.i === update.eventId)
+        ?.rs.some(rd => rd.i === update.roundTypeId && rd.liveId === update.liveId)) return prev;
       const key = `${update.eventId}:${update.roundTypeId}`;
-      const incomingRows = update.rows as LiveResult[];
-      const rows = mergeLiveRoundRows(prev.resultsByRound[key] ?? [], incomingRows);
-      for (const r of rows) {
-        applyLiveRecordTags(r, prev.users[String(r.n)], prev.currentRecords);
-      }
-      return {
-        ...prev,
-        resultsByRound: { ...prev.resultsByRound, [key]: rows },
-        fetchedAt: Date.now(),
-      };
+      const { snapshot } = update;
+      const previous = prev.resultsByRound[key] ?? [];
+      const incoming = normalizeLiveRound(update, prev.users, previous);
+      const rows = mergeLiveRoundRows(previous, incoming.rows as LiveResult[]);
+      for (const r of rows) applyLiveRecordTags(r, incoming.users[String(r.n)], prev.currentRecords);
+      const events = prev.events.map(ev => ev.i !== update.eventId ? ev : {
+        ...ev,
+        rs: ev.rs.map(rd => rd.i !== update.roundTypeId ? rd : {
+          ...rd, s: snapshot.finished ? 1 : snapshot.active ? 2 : 0, rn: rows.length, tt: rows.length,
+        }),
+      });
+      return { ...prev, events, users: incoming.users, resultsByRound: { ...prev.resultsByRound, [key]: rows },
+        latestRoundAt: Math.max(prev.latestRoundAt ?? 0, snapshot.fetchedAt) };
     });
   }, []);
   const wcaLiveStatus = useWcaLiveStream({
-    rounds: wcaLiveRounds,
-    numByWcaId: wcaLiveNumMap,
+    slug,
+    round: wcaRound?.liveId && wcaRound.s !== 1
+      ? { liveId: wcaRound.liveId, eventId: eventParam, roundTypeId: roundParam } : null,
     onRoundUpdate: onWcaLiveUpdate,
   });
-
   const wsStatus = isWcaLive ? wcaLiveStatus : cubingWsStatus;
+  const waitingForResults = inProgress && (!hasResults || (isWcaLive && (wsStatus === 'closed' || !wcaRound || wcaRound.s === 1)));
+  useCompetitionRecheck(data, hasResults,
+    fullLoaded && !blocked && wsStatus !== 'blocked' && !refreshing && (!!data?.stale || waitingForResults),
+    acceptSnapshot, () => setBlocked(true), {
+      live: inProgress,
+      requestedSource: sourceParam && sourceParam !== 'auto' ? sourceParam : undefined,
+    });
 
   const defaultRoundKey = useMemo(() => {
     if (!data) return null;
@@ -1763,7 +1824,7 @@ export default function CompDetailPage() {
       eventFilter={schedSelectedSet}
     />
   );
-  if (loading || error || !data) {
+  if (loading || !data) {
     const showPublicSchedule = isSchedule && !!slug;
     const publicInfo = compInfo && (
       <header className="comp-detail-header">
@@ -1993,14 +2054,23 @@ export default function CompDetailPage() {
                 })}
               </div>
             )}
-            {isAdmin && !isWca && (
+            {(error || blocked || wsStatus === 'blocked' || data.stale || (data.partial && partialFailed)) && (
+              <span role="status" className="comp-detail-fetched">
+                {error || (blocked || wsStatus === 'blocked'
+                  ? tr({ zh: '自动更新已暂停', en: 'Automatic updates paused' })
+                  : data.partial && partialFailed ? tr({ zh: '仅显示部分成绩', en: 'Showing partial results' })
+                    : tr({ zh: '上次更新', en: 'Last update' }))}
+                {' · '}{formatCompDateTime(data.stale ? data.fetchedAt : data.latestRoundAt ?? data.fetchedAt, zone)}
+              </span>
+            )}
+            {isAdmin && !isWca && !error && !blocked && !data.stale && wsStatus !== 'blocked' && (
               <span className="comp-detail-fetched">
                 {tr({ zh: '更新于', en: 'Updated'
-                })} {new Date(data.fetchedAt).toLocaleTimeString(isZh ? 'zh-CN' : 'en-US', { timeZone: zone })}
+                })} {new Date(data.latestRoundAt ?? data.fetchedAt).toLocaleTimeString(isZh ? 'zh-CN' : 'en-US', { timeZone: zone })}
               </span>
             )}
             {isAdmin && !isWca && <LiveIndicator status={wsStatus} isZh={isZh} source={isWcaLive ? 'wca_live' : 'cubing'} />}
-            {!isWca && wsStatus !== 'open' && (
+            {(!isWca || data.stale || error || blocked || waitingForResults || (data.partial && partialFailed)) && (
               <button type="button" className="comp-refresh-btn" onClick={refresh} disabled={refreshing} title={tr({ zh: '刷新', en: 'Refresh'
             })} aria-label={tr({ zh: '刷新', en: 'Refresh'
             })}>

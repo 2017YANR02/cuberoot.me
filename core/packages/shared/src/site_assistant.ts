@@ -454,8 +454,8 @@ export { assistantTableProse, assistantAnswerText, assistantAnswerHistory, assis
 export const ASSISTANT_ERROR_TEXT: Record<AssistantErrorCode, { zh: string; en: string }> = {
   conversation_full: {zh:'本会话已达到消息上限，请新建会话。',en:'This chat has reached its message limit. Start a new chat.'},
   steering_full: {zh:'当前任务的补充内容已达上限，请改为加入队列。',en:'This task has reached its update limit. Add your message to the queue instead.'},
-  provider_unavailable: { zh: '所选模型暂不可用，请切换到阿里云。', en: 'The selected provider is unavailable. Please switch to Alibaba Cloud.' },
-  provider_region_unavailable: { zh: '当前网络暂时无法使用 GPT，请选择其他可用模型后重新发送。', en: 'GPT is unavailable on this network. Choose another available model and send again.' },
+  provider_unavailable: { zh: '所选模型暂不可用，请稍后重试。', en: 'The selected model is unavailable. Please try again later.' },
+  provider_region_unavailable: { zh: '当前网络无法使用所选模型，请改用千问重新发送。', en: 'The selected model is unavailable on this network. Switch to Qwen and try again.' },
   analysis_context_limit: { zh: '这次分析需要处理的资料超过了模型上限。可以指定要比较的项目或时间范围，再继续查询。', en: 'The material for this analysis exceeds the model limit. Specify the events or time period to compare and try again.' },
   request_too_large: { zh: '内容超过发送上限。请缩小图片或缩短本条消息后重试。', en: 'This message exceeds the sending limit. Reduce image sizes or shorten this message and retry.' },
   invalid_image: { zh: '图片无法发送。请使用 JPG、PNG 或 WebP，每次最多 3 张，并尝试缩小图片。', en: 'Images could not be sent. Use up to 3 JPG, PNG or WebP images and try reducing their size.' },

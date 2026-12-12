@@ -31,7 +31,6 @@ export function PlatformQrLanding({ entity, previewRedirect = false }: {
 }) {
   const t = useT();
   const data = entity.data ?? {};
-  const code = typeof data.code === 'string' ? data.code.trim() : entity.id;
   const defaultLinks = [
     { label: t('立即体验', 'Start exploring'), href: '/' },
     { label: t('进入社群', 'Join the community'), href: '/community' },
@@ -83,7 +82,6 @@ export function PlatformQrLanding({ entity, previewRedirect = false }: {
       <nav className={styles.links} aria-label={t('相关入口', 'Related destinations')}>
         {links.map((item, index) => <QrLandingLink key={`${item.href}-${index}`} item={item} primary={index === 0} />)}
       </nav>
-      <p className={styles.code}>code: {code}</p>
     </section>
   );
 }

@@ -286,6 +286,13 @@ describe('assistant general conversation controls',()=>{
     await act(async()=>roots.at(-1)!.render(createElement(SiteAssistantDialog,{...props,busy:false,paused:true})));
     expect(document.body.textContent).toContain('任务和队列已暂停');expect(document.body.textContent).toContain('恢复队列');
   });
+  it('keeps thinking controls and only the Qwen filing when the model is fixed', async () => {
+    await render({answer:'',sources:[]},{turns:[],embedded:true,providers:['bailian']});
+    expect(document.querySelector('[aria-label="聊天模型"]')).toBeNull();
+    expect(document.querySelector('[aria-label="思考模式"]')).toBeTruthy();
+    expect(document.body.textContent).toContain('ZheJiang-TongYiQianWen-20230901');
+    expect(document.body.textContent).not.toContain('DeepSeek');
+  });
   it('offers Qwen and DeepSeek in the composer',async()=>{
     const props=await render({answer:'',sources:[]},{turns:[],embedded:true,providers:['bailian','deepseek']});
     const button=document.querySelector<HTMLButtonElement>('[aria-label="聊天模型"]')!;

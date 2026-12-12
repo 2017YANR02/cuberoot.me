@@ -9,7 +9,7 @@ import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { SearchInput } from '@/components/SearchInput';
 import Paginator from '@/components/wca-stats/Paginator';
 import { useT } from '@/hooks/useT';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 import './reference-catalog.css';
 
 interface ReferenceEntry { name: string; category: string; zh: string; en: string }
@@ -57,6 +57,7 @@ export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, ca
   topics?: Topics<E>;
 }) {
   const t = useT();
+  const isZh = useLang() === 'zh';
   const prefix = useId();
   const [state, setState] = useQueryStates({
     q: parseAsString.withDefault(''), category: parseAsString.withDefault(''),
@@ -118,7 +119,7 @@ export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, ca
     void setState(update);
   }
   const pagination = (topics ? totalPages > 1 : matches.length > 0) && <Paginator page={page} totalPages={totalPages} size={size}
-    pageSizeOptions={[20, 50, 100]} isZh={false} className="dev-reference-pagination"
+    pageSizeOptions={[20, 50, 100]} isZh={isZh} className="dev-reference-pagination"
     onPageChange={page => navigate({ page, entry: null, category })} onSizeChange={size => navigate({ size, page: 1, entry: null, category })} />;
 
   function openEntry(entry: E) {
@@ -213,7 +214,7 @@ export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, ca
         </nav>
         {(!topics || terms.length > 0) && pagination}
       </div>
-      {topics && <ResizeDivider
+      <ResizeDivider
         className="dev-reference-divider"
         label={t('调整侧栏宽度', 'Resize sidebar')}
         aria-controls={`${prefix}-sidebar`}
@@ -227,7 +228,7 @@ export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, ca
           if (applied !== width) style.setProperty('--dev-reference-sidebar-width', `${applied}px`);
           return applied;
         }}
-      />}
+      />
       {selected ? renderDetail(selected.name,
         topics ? tr(selected) : selected.name,
         <>{topics

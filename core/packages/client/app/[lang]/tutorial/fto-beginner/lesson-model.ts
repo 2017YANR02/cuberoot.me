@@ -1,7 +1,8 @@
+import type { FtoPieceFocus } from '@/components/AlgPlayer/player-setup';
 import type { Msg } from '@/i18n/tr';
 import { invertFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
 
-export type Phase = { alg: string; title: Msg; note: Msg };
+export type Phase = { alg: string; title: Msg; note: Msg; ftoPieceFocus?: FtoPieceFocus };
 export type Lesson = {
   id: string;
   title: Msg;

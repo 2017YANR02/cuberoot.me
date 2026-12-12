@@ -56,3 +56,24 @@ describe('article image delivery remains safe during thumbnail rollout', () => {
     expect(mocks.thumbnail).not.toHaveBeenCalled();
   });
 });
+
+it.each([null, 'marked'])('preserves original production data on public originals and thumbnails (%s)', async ai_check => {
+  const { default: sharp } = await import('sharp');
+  const { markForumImage } = await import('../src/utils/forum_image_propagation.js');
+  const { readImageAi } = await import('@cuberoot/shared/forum-ai-image');
+  const source = { Label: '3', ContentProducer: 'Source', ProduceID: 'src1', ReservedCode1: '' };
+  const pixels = sharp({ create: { width: 4, height: 4, channels: 3, background: '#cdefef' } });
+  const data = markForumImage(await pixels.png().toBuffer(), JSON.stringify({ AIGC: {
+    ...source, ContentPropagator: 'old', PropagateID: 'previous', ReservedCode2: '',
+  } }));
+  mocks.query.mockResolvedValue([{ data, mime: 'image/png', ai_check }]);
+  mocks.thumbnail.mockResolvedValue(await pixels.webp().toBuffer());
+  for (const suffix of ['', '/thumb/512?v=1']) {
+    const response = await articleRoutes.request('/article/img/169' + suffix);
+    expect(response.status).toBe(200);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    expect(readImageAi(bytes)).toEqual(source);
+    expect(bytes.toString()).toContain('image-169-' + (suffix ? 'thumb-512' : 'original'));
+    expect(bytes.toString()).not.toContain('previous');
+  }
+});

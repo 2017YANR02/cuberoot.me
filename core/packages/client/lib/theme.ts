@@ -117,7 +117,7 @@ function prefersReducedMotion(): boolean {
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function followsWorkbenchAppearance(): boolean {
+export function followsWorkbenchAppearance(): boolean {
   return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-workbench-appearance');
 }
 

@@ -1,0 +1,25 @@
+.players { padding: 24rpx 32rpx 64rpx; color: var(--foreground); font-size: 28rpx; }
+.players button { margin: 0; background: transparent; padding: 0; font-size: inherit; line-height: 1.45; border-radius: 0; color: inherit; }
+.players button::after { border: 0; }
+.search, .field, .candidate, .scores { display: flex; align-items: center; }
+.field { flex: 1; min-width: 0; padding-left: 24rpx; background: var(--muted); border-radius: 22rpx; }
+.field input { min-width: 0; flex: 1; height: 88rpx; font-size: 29rpx; }
+.players .clear { width: 80rpx; line-height: 88rpx; font-size: 40rpx; color: var(--muted-foreground); }
+.players .submit { margin-left: 16rpx; padding: 0 28rpx; line-height: 88rpx; border-radius: 22rpx; background: var(--primary); color: var(--background); font-weight: 600; }
+.players .action { color: var(--primary); min-height: 86rpx; text-align: left; }
+.heading { font-size: 32rpx; font-weight: 600; margin: 40rpx 0 8rpx; }
+.muted, .state, .source, .region, .rank, .captions { color: var(--muted-foreground); }
+.muted, .region { font-size: 25rpx; line-height: 1.65; }
+.players .candidate, .competition { text-align: left; border-bottom: 1rpx solid var(--border); padding: 22rpx 0; line-height: 1.5; }
+.identity { flex: 1; min-width: 0; word-break: break-word; font-size: 30rpx; }
+.region { max-width: 35%; text-align: right; margin-left: 16rpx; }
+.name { font-weight: 650; font-size: 42rpx; word-break: break-word; }
+.profile { margin-top: 24rpx; }
+.scores { border-bottom: 1rpx solid var(--border); padding: 20rpx 0; font-variant-numeric: tabular-nums; font-size: 26rpx; }
+.scores text { width: 19%; text-align: right; overflow-wrap: anywhere; }
+.scores text:first-child { width: 16%; text-align: left; }
+.scores .value { font-weight: 600; width: 23%; }
+.captions { font-size: 23rpx; }
+.captions text:nth-child(2), .captions text:nth-child(4) { width: 23%; }
+.state { margin-top: 44rpx; }
+.source { font-size: 24rpx; margin-top: 36rpx; }

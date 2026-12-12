@@ -10,6 +10,7 @@
  *  - case 详情页:用户点击公式行展开后播放
  *  - AlgEditor (admin):编辑时显示当前 focused 行的预览,核对公式
  */
+import type { FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
 import { useEffect, useRef, useImperativeHandle, forwardRef, type CSSProperties, type ReactNode } from 'react';
 import { mountTwistyPlayer, type MountedTwistyPlayer } from '@cuberoot/timer-ui/mount-twisty-player';
 import { normalizeAlgForTwisty } from '@/lib/alg_normalize';
@@ -18,7 +19,7 @@ import type { CubeFace } from '@/lib/cube-colors';
 import type { SimLogState } from '@cuberoot/shared/timer/sim-log';
 import type { Quat } from '@cuberoot/shared/smart-cube/orientation';
 import { pickStickering } from './stickering';
-import AlgSimPlayer from './AlgSimPlayer';
+import AlgSimPlayer, { type PlaybackInterval } from './AlgSimPlayer';
 import FtoEifAlgPlayer from './FtoEifAlgPlayer';
 import AlgPlaybackControls from './AlgPlaybackControls';
 import {
@@ -26,6 +27,7 @@ import {
   resolvePlayerSetup,
   resolveTwistyTempoScale,
   type AlgPlayerPuzzle,
+  type FtoPieceFocus,
 } from './player-setup';
 import './alg-sim-player.css';
 
@@ -149,6 +151,8 @@ interface Props {
   resetAfterPlayback?: boolean;
   /** Sim only: overlay inside the puzzle viewport without adding layout height. */
   stageOverlay?: ReactNode;
+  ftoPieceFocus?: FtoPieceFocus;
+  ftoFocusStickers?: readonly FtoEifStickerKey[];
   /** 完整播放条或仅重播按钮。记号教学使用极简重播模式。 */
   controlMode?: AlgPlayerControlMode;
   /** Sim engine: move counts at teaching stage boundaries on the scrubber. */
@@ -183,6 +187,10 @@ interface Props {
   sectionPauseMs?: number | ((step: number) => number);
   /** Sim only: report a settled observation pause, including one at the final step. */
   onSectionPauseChange?: (step: number | null) => void;
+  onPlaybackInterval?: (interval: PlaybackInterval | null) => void;
+  separatePausesAtSteps?: readonly number[];
+  /** Keep the next playback turn from starting before the current cube state settles. */
+  waitForTurnBeforeAdvance?: boolean;
   /** Sim 教学预览的动作位置，用于同步逐步说明。 */
   onStepChange?: (step: number) => void;
   /** Sim: the embedded scene is ready to receive scripted moves. */
@@ -228,6 +236,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         ref={ref}
         alg={props.alg}
         setup={props.setup}
+        setupCuts={props.setupCuts}
         startSolved={props.startSolved}
         autoPlay={props.autoPlay}
         playRequest={props.playRequest}
@@ -235,6 +244,9 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         controlMode={props.controlMode}
         interactionMode={props.interactionMode}
         onUserMove={props.onUserMove}
+        stageOverlay={props.stageOverlay}
+        pieceFocus={props.ftoPieceFocus}
+        focusStickers={props.ftoFocusStickers}
         onStepChange={props.onStepChange}
         onReady={props.onReady}
         stepMarkers={props.stepMarkers}
@@ -315,8 +327,11 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         moveDurationMs={moveDurationMs} size={props.size ?? 260} fillPane={props.fillPane}
         pauseAfterSteps={props.pauseAfterSteps}
         pauseAtStart={props.pauseAtStart}
+        waitForTurnBeforeAdvance={props.waitForTurnBeforeAdvance}
         sectionPauseMs={props.sectionPauseMs}
         onSectionPauseChange={props.onSectionPauseChange}
+        onPlaybackInterval={props.onPlaybackInterval}
+        separatePausesAtSteps={props.separatePausesAtSteps}
         stickeringAtStep={props.stickeringAtStep}
         pauseAtPlaybackStartSteps={props.pauseAtPlaybackStartSteps}
         stepMarkers={props.stepMarkers}

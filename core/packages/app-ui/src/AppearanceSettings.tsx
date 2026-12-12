@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { HexColorPicker } from 'react-colorful';
 import { CompactSelect } from '@cuberoot/timer-ui/compact-select';
@@ -95,20 +95,23 @@ export function AppearanceBackdropControls({ language, enabled, contrast, onEnab
     <select className="appearance-background-select" value={enabled ? 'image' : 'solid'}
       onChange={event => onEnabledChange(event.target.value === 'image')}>
       <option value="solid">{{ zh: '纯色', en: 'Solid color' }[language]}</option>
-      <option value="image">{{ zh: '背景', en: 'Image' }[language]}</option>
+      <option value="image">{{ zh: '背景', en: 'Background' }[language]}</option>
     </select></label>
     <BoolToggle value={contrast === 'soft'} onChange={enabled => onContrastChange(enabled ? 'soft' : 'normal')}
       label={{ zh: '低对比度', en: 'Low contrast' }[language]} />
   </>;
 }
 
-export function AppearanceBackgroundControl({ language, choice, scheme, assetRoot = HOME_BACKGROUND_ASSETS, onChange, onPreview }: {
-  language: Language; choice: HomeBackgroundChoice; scheme: 'light' | 'dark'; assetRoot?: string;
+export function AppearanceBackgroundControl({ language, choice, scheme, assetRoot = HOME_BACKGROUND_ASSETS, onChange, onPreview, dynamicOptions }: {
+  language: Language; choice: HomeBackgroundChoice; scheme: 'light' | 'dark'; assetRoot?: string; dynamicOptions?: ReactNode;
   onChange: (choice: HomeBackgroundChoice) => void; onPreview?: (choice: HomeBackgroundChoice | null) => void;
 }) {
   const active = resolveHomeBackground(choice, scheme);
   return <div className="site-background-control" role="group" aria-label={{ zh: '全站背景', en: 'Site background' }[language]}>
-    <div className="site-background-grid">{HOME_BACKGROUNDS.map(item => <button key={item.id} type="button"
+    <div className="site-background-grid">
+      {dynamicOptions}
+      {dynamicOptions && <strong className="site-background-category">{{ zh: '静态', en: 'Static' }[language]}</strong>}
+      {HOME_BACKGROUNDS.map(item => <button key={item.id} type="button"
       aria-pressed={active?.id === item.id} className="site-background-option"
       onPointerEnter={event => { if (event.pointerType !== 'touch') onPreview?.(item.id); }}
       onPointerLeave={() => onPreview?.(null)} onFocus={() => onPreview?.(item.id)} onBlur={() => onPreview?.(null)}

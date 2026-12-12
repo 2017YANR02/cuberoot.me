@@ -8,8 +8,8 @@ export function CredentialUsername({ value }: { value: string }) {
 }
 
 export interface PasswordInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> {
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  onChange?: (value: string) => void;
   onEnter?: () => void;
   wrapperClassName?: string;
   show?: boolean;
@@ -48,7 +48,7 @@ export function PasswordInput({
         className={`password-input__field ${className ?? ''}`.trim()}
         type={show ? 'text' : 'password'}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => onChange?.(event.target.value)}
         onKeyDown={(event) => {
           onKeyDown?.(event);
           if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229 && event.key === 'Enter') onEnter?.();

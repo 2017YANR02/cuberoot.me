@@ -37,7 +37,7 @@ import { checkRateLimit, requireAuth } from '../utils/recon_helpers.js';
 import { getActiveRolePreview, JWT_SECRET } from '../utils/session.js';
 import { requirePlatformActor } from '../platform/auth.js';
 import { platformDb } from '../platform/db.js';
-import { authorizeCourseWrite, courseKey } from '../platform/catalog/course-access.js';
+import { authorizeCourseWrite, courseKey, requireUnarchivedCourse } from '../platform/catalog/course-access.js';
 import { badRequest, notFound } from '../platform/errors.js';
 
 export const driveRoutes = new Hono();
@@ -805,6 +805,7 @@ function scopedCourseUpload(handler: (c: Context) => Promise<Response>, creating
     const actor = await requirePlatformActor(c);
     if (actor.userId == null) badRequest('A signed-in instructor account is required');
     const courseId = await authorizeCourseWrite(platformDb(), actor, courseKey(c));
+    if (creating || c.req.method === 'PATCH') await requireUnarchivedCourse(platformDb(), courseId);
     const name = `course-media-${courseId}`;
     if (creating) await sql`INSERT INTO drive_nodes (owner_user_id, kind, name)
       VALUES (${actor.userId}, 'folder', ${name}) ON CONFLICT DO NOTHING`;

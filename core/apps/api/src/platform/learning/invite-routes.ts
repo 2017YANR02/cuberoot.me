@@ -107,7 +107,7 @@ export function registerInviteRoutes(platformLearningRoutes: Hono): void {
       if (typeof benefit.courseId === 'string') {
         const courseId = resourceId(benefit.courseId, 'courseId');
         redeemedCourseId = courseId;
-        const courses = await platformQuery(db, `SELECT id::text FROM platform_courses WHERE id = $1::uuid AND status IN ('published','unlisted') FOR SHARE`, [courseId]);
+        const courses = await platformQuery(db, `SELECT id::text FROM platform_courses WHERE id = $1::uuid AND is_public AND status IN ('published','unlisted') FOR SHARE`, [courseId]);
         if (!courses[0]) notFound('Course');
         const entitlements = await platformQuery<{ id: string }>(db, `
           INSERT INTO platform_course_entitlements (user_id, course_id, status, valid_from, valid_until)
@@ -231,7 +231,7 @@ export function registerInviteRoutes(platformLearningRoutes: Hono): void {
     const result = await withIdempotency(c, actor, 'learning.admin.invite.batch', body, async (db) => {
       const courses = await platformQuery(db, `
         SELECT id::text FROM platform_courses
-        WHERE id = $1::uuid AND status IN ('published', 'unlisted') FOR SHARE
+        WHERE id = $1::uuid AND is_public AND status IN ('published', 'unlisted') FOR SHARE
       `, [courseId]);
       if (!courses[0]) notFound('Published course');
       const rows = await platformQuery<{ id: string; code_hash: string }>(db, `

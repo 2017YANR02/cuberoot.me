@@ -1,0 +1,33 @@
+[Unit]
+Description=CubeRoot single-photo CPU detector
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cuberoot-photo/current
+# Keep V8 pages reclaimable. On cgroup v1 only this fixed command runs
+# privileged, and only changes the detector's own reclaim preference.
+ExecStartPre=+/bin/sh -ec 'if test -e /sys/fs/cgroup/memory/system.slice/%n/memory.swappiness; then echo 0 > /sys/fs/cgroup/memory/system.slice/%n/memory.swappiness; fi'
+ExecStart=/opt/cuberoot-photo/current/node --max-old-space-size=128 server.mjs
+Environment=NODE_ENV=production MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=1 UV_THREADPOOL_SIZE=2
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+LimitCORE=0
+TasksMax=48
+MemoryMax=768M
+MemorySwapMax=0
+CPUQuota=95%
+Nice=10
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=12
+
+[Install]
+WantedBy=multi-user.target

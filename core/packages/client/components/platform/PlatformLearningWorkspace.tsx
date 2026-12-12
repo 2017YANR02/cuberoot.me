@@ -13,6 +13,7 @@ import { renderArticleMarkdown } from '@/lib/article-markdown';
 import { platformLearningRequest, learningTime, type LearningNote } from '@/lib/platform-learning';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { PLATFORM_INSTRUCTOR_PAGE_SIZES } from '@/lib/platform-routes';
+import { courseSummary } from '@/lib/platform-course-catalog';
 import { PlatformState } from './PlatformState';
 import { InstructorOverview, InstructorEarnings } from './PlatformInstructorStudio';
 import './platform-learning.css';
@@ -109,13 +110,12 @@ function InstructorLearners({items,pager}:{items:Row[];pager:ReactNode}){
   })}</div>:<PlatformState kind="empty" title={t('暂无有效学员','No active learners yet')}/>}</section>{items.length>0&&pager}</div>;
 }
 
-export function PlatformCourseDescription({ entity }: { entity: PlatformEntity }) {
+export function PlatformCourseSummary({ entity }: { entity: PlatformEntity }) {
   const t = useT();
-  const description = localized(entity.data ?? {}, 'description', t('zh', 'en') === 'en').trim();
-  const summary = entity.summary?.trim();
-  if (!description && !summary) return null;
-  return <section className="platform-learning-course-intro platform-prose" aria-label={t('课程介绍', 'About this course')}>
-    {description ? renderArticleMarkdown(description) : <p>{summary}</p>}
+  const summary = courseSummary(entity.data ?? {}, t('zh', 'en')) || entity.summary?.trim();
+  if (!summary) return null;
+  return <section className="platform-learning-course-intro platform-prose" aria-label={t('课程摘要', 'Course summary')}>
+    {renderArticleMarkdown(summary)}
   </section>;
 }
 

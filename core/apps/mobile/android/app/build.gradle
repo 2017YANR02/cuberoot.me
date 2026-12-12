@@ -11,14 +11,23 @@ gradle.taskGraph.whenReady { graph ->
 
 // Native-only selection: changing the website or Vite environment cannot change billing.
 def mobileDistribution = providers.gradleProperty('mobileDistribution').getOrElse('play')
-if (!(mobileDistribution in ['play', 'direct'])) {
-    throw new GradleException('mobileDistribution must be play or direct')
+if (!(mobileDistribution in ['play', 'direct', 'huawei'])) {
+    throw new GradleException('mobileDistribution must be play, direct or huawei')
 }
-if (mobileDistribution == 'direct') {
-    layout.buildDirectory = file('build/direct')
+def huaweiApk = mobileDistribution == 'huawei'
+def hmsPush = huaweiApk && rootProject.ext.has('hmsPushAppId')
+def releasePushPrefix = huaweiApk ? 'GETUI_HUAWEI_' : 'GETUI_'
+if (mobileDistribution != 'play') {
+    layout.buildDirectory = file("build/${mobileDistribution}")
     if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('bundle') }) {
-        throw new GradleException('Direct distribution produces APKs only; build Play bundles with mobileDistribution=play')
+        throw new GradleException('Non-Play distribution produces APKs only; build Play bundles with mobileDistribution=play')
     }
+}
+
+if (hmsPush) {
+    apply plugin: 'com.huawei.agconnect'
+    // This AGC application is bound to the signed Huawei release package, never .debug.
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType('debug')) { it.enable = false }
 }
 
 def mobilePackage = new JsonSlurper().parse(file('../../package.json'))
@@ -61,11 +70,14 @@ android {
         cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' }
     }
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/reviewAssets')
+    sourceSets.main.java.srcDir(hmsPush ? 'src/hms/java' : 'src/noHms/java')
+    if (hmsPush) sourceSets.release.manifest.srcFile 'src/hms/AndroidManifest.xml'
     androidResources { noCompress += ['bin'] }
     namespace = "me.cuberoot.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         buildConfigField 'String', 'DISTRIBUTION', groovy.json.JsonOutput.toJson(mobileDistribution)
+        buildConfigField 'boolean', 'HMS_PUSH', hmsPush.toString()
         manifestPlaceholders.GETUI_APPID = ''
         buildConfigField 'String', 'GETUI_APP_ID', '""'
         applicationId "me.cuberoot.app"
@@ -102,7 +114,9 @@ android {
             versionNameSuffix "-debug"
         }
         release {
-            def pushAppId = System.getenv('GETUI_APP_ID') ?: ''
+            if (huaweiApk) applicationIdSuffix ".huawei"
+            if (hmsPush) manifestPlaceholders.HUAWEI_APP_ID = rootProject.ext.hmsPushAppId
+            def pushAppId = System.getenv(releasePushPrefix + 'APP_ID') ?: ''
             manifestPlaceholders.GETUI_APPID = pushAppId
             buildConfigField 'String', 'GETUI_APP_ID', groovy.json.JsonOutput.toJson(pushAppId)
             minifyEnabled false
@@ -119,11 +133,14 @@ repositories {
 }
 
 dependencies {
-    implementation 'org.opencv:opencv:5.0.0'
     implementation 'com.android.billingclient:billing:9.1.0'
     implementation 'com.google.android.play:app-update:2.1.0'
     implementation 'com.getui:gtsdk:3.3.15.0'
     implementation 'com.getui:gtc:3.3.3.0'
+    if (hmsPush) {
+        releaseImplementation 'com.getui.opt:hwp:3.1.4'
+        releaseImplementation 'com.huawei.hms:push:6.12.0.300'
+    }
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
@@ -141,7 +158,7 @@ apply from: 'capacitor.build.gradle'
 // Vendor credentials belong to the matching Android package, never share debug/release IDs.
 def pushVendors = new JsonSlurper().parse(file('../push-vendors.json'))
 ['debug', 'release'].each { variant ->
-    def prefix = variant == 'debug' ? 'GETUI_DEBUG_' : 'GETUI_'
+    def prefix = variant == 'debug' ? 'GETUI_DEBUG_' : releasePushPrefix
     pushVendors.each { vendor ->
         def values = vendor.keys.collectEntries { key -> [(key): System.getenv(prefix + key) ?: ''] }
         if (values.values().any { it }) {

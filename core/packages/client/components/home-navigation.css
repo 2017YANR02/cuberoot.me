@@ -41,16 +41,16 @@ body .landing-page.landing-page--navigation {
   width: min(calc(var(--home-nav-available, 100%) - 16px), calc(var(--home-nav-max, var(--landing-content-max, 1100px)) - 40px));
   padding-inline: 16px;
 }
-.home-navigation-surface {
+.home-navigation > .home-navigation-surface {
   position: absolute;
   inset: 0;
-  background: transparent;
+  z-index: -1;
   border-radius: 999px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 220ms ease;
 }
-.home-navigation[data-floating] .home-navigation-surface {
+.home-navigation[data-floating] > .home-navigation-surface {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {

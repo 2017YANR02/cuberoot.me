@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { parseAsString, useQueryState } from 'nuqs';
+import { parseAsString, parseAsStringEnum, useQueryState } from 'nuqs';
 import { ChevronRight, Folder, RefreshCw, HelpCircle } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import AdminSectionNavigation from '../AdminSectionNavigation';
+import BootDiagnostics from '../BootDiagnostics';
 import StackedBar from '@/components/StackedBar/StackedBar';
 import { useT } from '@/hooks/useT';
 import { useIsAdmin } from '@/lib/auth-store';
@@ -21,6 +22,7 @@ export default function DiskManagement() {
   const t = useT();
   const isAdmin = useIsAdmin();
   const [mounted, setMounted] = useState(false);
+  const [tab] = useQueryState('tab', parseAsStringEnum(['disk', 'boot']).withDefault('disk'));
   const [path] = useQueryState('path', parseAsString.withDefault('/'));
   const [report, setReport] = useState<DiskReport | null>(null);
   const [error, setError] = useState(false);
@@ -31,7 +33,7 @@ export default function DiskManagement() {
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    if (!mounted || !isAdmin) return;
+    if (!mounted || !isAdmin || tab !== 'disk') return;
     const controller = new AbortController();
     const pollingStarted = Date.now();
     let timer: ReturnType<typeof setTimeout>;
@@ -64,7 +66,7 @@ export default function DiskManagement() {
     forceRefresh.current = false;
     void poll(force);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [mounted, isAdmin, path, refresh]);
+  }, [mounted, isAdmin, tab, path, refresh]);
 
   useEffect(() => {
     if (!report?.scanning || error) return;
@@ -85,6 +87,13 @@ export default function DiskManagement() {
   const crumbs = path.split('/').filter(Boolean);
   const href = (directory: string) => `/admin/disk?path=${encodeURIComponent(directory)}`;
   const usage = capacity ? percent(capacity.usedBytes, capacity.totalBytes) : '';
+
+  if (tab === 'boot') {
+    return <main className="admin-hub admin-hub--dashboard">
+      <AdminSectionNavigation group="operations" active="boot" />
+      <div className="admin-section-body"><BootDiagnostics defaultOpen /></div>
+    </main>;
+  }
 
   return <main className="admin-hub admin-hub--dashboard disk-page">
     <AdminSectionNavigation group="operations" active="disk" />

@@ -124,18 +124,19 @@ export function registerPathRoutes(platformCatalogRoutes: Hono): void {
           'courseSlug', c.slug, 'lessonSlug', l.slug, 'lessonCourseId', l.course_id::text,
           'totalLessons', CASE WHEN i.lesson_id IS NOT NULL THEN 1 ELSE (SELECT COUNT(*) FROM platform_lessons pl WHERE pl.course_id=i.course_id AND pl.status='published') END,
           'titleZh', COALESCE(cr.title_zh, lr.title_zh), 'titleEn', COALESCE(cr.title_en, lr.title_en)
-        ) ORDER BY i.ordinal) FILTER (WHERE i.ordinal IS NOT NULL), '[]'::jsonb) AS items
+        ) ORDER BY i.ordinal) FILTER (WHERE i.ordinal IS NOT NULL AND COALESCE(c.is_public,lesson_course.is_public,FALSE)), '[]'::jsonb) AS items
       FROM platform_learning_paths p
       LEFT JOIN platform_learning_path_items i ON i.path_id = p.id
       LEFT JOIN platform_courses c ON c.id = i.course_id
       LEFT JOIN platform_course_revisions cr ON cr.course_id = c.id AND cr.revision = c.current_revision
       LEFT JOIN platform_lessons l ON l.id = i.lesson_id
+      LEFT JOIN platform_courses lesson_course ON lesson_course.id = l.course_id
       LEFT JOIN platform_lesson_revisions lr ON lr.lesson_id = l.id AND lr.revision = l.current_revision
       WHERE (p.id::text = $1 OR p.slug = $1) AND p.status = 'published'
       GROUP BY p.id
     `, [key]);
     if (!rows[0]) notFound('Learning path');
-    publicCache(c);
+    privateNoStore(c);
     return c.json({ path: rows[0] });
   });
 

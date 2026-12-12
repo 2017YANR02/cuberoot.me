@@ -22,6 +22,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Lock } from '@app-foundation/icons/lucide';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
+import { splitClockSetup } from '@/lib/clock-notation';
 import { QUAT_IDENTITY, quatAngleTo, quatInverse, quatMul, slerpTowards, type Quat } from '@cuberoot/shared/smart-cube/orientation';
 import { notationQuaternion } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
 import { planLiveSimUpdate, type SimLogState } from '@cuberoot/shared/timer/sim-log';
@@ -106,6 +107,9 @@ async function preloadEngine() {
   };
 }
 
+
+export type PlaybackInterval = { step: number; kind: 'move' | 'opening' | 'pause'; durationMs: number; startedAt: number };
+
 const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   alg: string;
   puzzle: AlgPlayerPuzzle;
@@ -156,7 +160,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   pauseAfterSteps?: readonly number[];
   pauseAtStart?: boolean;
   pauseAtPlaybackStartSteps?: readonly number[];
+  waitForTurnBeforeAdvance?: boolean;
   sectionPauseMs?: number | ((step: number) => number);
+  onPlaybackInterval?: (interval: PlaybackInterval | null) => void;
+  separatePausesAtSteps?: readonly number[];
   onSectionPauseChange?: (step: number | null) => void;
   onStepChange?: (step: number) => void;
   onReady?: () => void;
@@ -171,7 +178,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   /** 撑满父容器。给编辑器那种「右半屏放预览」的布局用。 */
   fillPane?: boolean;
 }>(function AlgSimPlayer({
-  alg, puzzle, puzzleOrder, set, additionalStickering, hiddenStickers, outlinedStickers, highlightedStickers, frontFaceArrow, moveHint, moveHintRecovery = false, stickerColorOverrides, setup, orientation = '', sceneRot, startSolved = false, autoPlay = false, playRequest = 0, loop = false, resetAfterPlayback = false, controlMode = 'full', stepMarkers, hideResetView = false, interactionMode = 'view', lockView = false, wholeCubeDrag, onUserMove, onCubeletTap, orbitSnapDegrees, orbitSnapLocked, pauseAfterSteps, sectionPauseMs, onSectionPauseChange, onStepChange, onReady, stickeringAtStep, highlightDaisyAlignment = false, showHands = false, moveDurationMs, size = 260, fillPane = false,
+  alg, puzzle, puzzleOrder, set, additionalStickering, hiddenStickers, outlinedStickers, highlightedStickers, frontFaceArrow, moveHint, moveHintRecovery = false, stickerColorOverrides, setup, orientation = '', sceneRot, startSolved = false, autoPlay = false, playRequest = 0, loop = false, resetAfterPlayback = false, controlMode = 'full', stepMarkers, hideResetView = false, interactionMode = 'view', lockView = false, wholeCubeDrag, onUserMove, onCubeletTap, orbitSnapDegrees, orbitSnapLocked, pauseAfterSteps, waitForTurnBeforeAdvance, sectionPauseMs, onSectionPauseChange, onPlaybackInterval, separatePausesAtSteps, onStepChange, onReady, stickeringAtStep, highlightDaisyAlignment = false, showHands = false, moveDurationMs, size = 260, fillPane = false,
   stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, lockUserTurns, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation, pauseAtStart = false, pauseAtPlaybackStartSteps, setupCuts, setupCutFadeMs, setupCutFadeStickers, fadeInStickeringSteps,
 }, ref) {
   const t = useT();
@@ -190,9 +197,9 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
    *
    * 播的是**完整公式**(含收尾 AUF),动画才停在还原态 —— 别把 `displayAlg` 的结果传进来。
    */
-  const { moves, scenes } = useMemo(() => {
+  const { moves, scenes, observationPauses } = useMemo(() => {
     const moves = resolveSimPreviewMoves(puzzle, alg);
-    return setupCuts?.length ? insertPreviewSetupCuts(moves, setupCuts) : { moves, scenes: [] };
+    return insertPreviewSetupCuts(moves, setupCuts ?? [], '');
   }, [puzzle, alg, setupCuts]);
   const previewTiming = resolvePreviewTiming(
     moveDurationMs,
@@ -859,7 +866,8 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     const sceneStart = scene?.start ?? 0;
     const applySetup = (position: number) => {
       const prefix = moves.slice(sceneStart, position);
-      twister.setup([sceneSetup, ...prefix].join(' '));
+      const base = puzzleKind === 'clock' && prefix.length ? splitClockSetup(sceneSetup).turns : sceneSetup;
+      twister.setup([base, ...prefix].join(' '));
       restoreGripsRef.current?.(prefix);
     };
     const cube = typeof puzzleKind === 'number' ? m.world.cube as Cube : null;
@@ -998,8 +1006,13 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     const pauseAtPlaybackStart = (pauseAtStart && step === 0) || pauseAtPlaybackStartSteps?.includes(step);
     const atSectionBoundary = (!atLastFrame || onSectionPauseChange)
       && (step !== playbackStartStep.current || pauseAtPlaybackStart) && pauseAfterSteps?.includes(step);
+    if (step > 0) onPlaybackInterval?.({ step, kind: 'move', durationMs: previewTiming.stepMs, startedAt: performance.now() });
     if (atLastFrame && !loop && !atSectionBoundary) {
-      if (!resetAfterPlayback) { setPlaying(false); return; }
+      if (!resetAfterPlayback) {
+        if (!onPlaybackInterval) { setPlaying(false); return; }
+        const finish = setTimeout(() => setPlaying(false), previewTiming.stepMs);
+        return () => { clearTimeout(finish); onPlaybackInterval(null); };
+      }
       const afterFinalTurn = () => {
         const twister = mountRef.current?.world.cube.twister as PreviewTwister | undefined;
         if ((twister?.backlog ?? 0) > 0) {
@@ -1014,7 +1027,9 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       let resetTimer = setTimeout(afterFinalTurn, previewTiming.stepMs);
       return () => clearTimeout(resetTimer);
     }
-    const delay = atLastFrame && !atSectionBoundary
+    const observationMs = observationPauses.get(step);
+    const delay = observationMs !== undefined || observationPauses.has(step - 1) ? 0
+      : atLastFrame && !atSectionBoundary
       ? LOOP_PAUSE_MS + (hasCustomTiming ? previewTiming.stepMs : 0)
       : step === 0 || (atSectionBoundary && step === playbackStartStep.current)
         ? Math.min(previewTiming.stepMs, 260)
@@ -1033,7 +1048,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
         id = setTimeout(afterTurn, 16);
         return;
       }
-      if (atSectionBoundary) {
+      if (atSectionBoundary || observationMs !== undefined || waitForTurnBeforeAdvance) {
         const world = mountRef.current?.world;
         const cube = world?.cube;
         const twister = cube?.twister as PreviewTwister | undefined;
@@ -1041,11 +1056,27 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
           id = setTimeout(afterTurn, 16);
           return;
         }
-        const duration = typeof sectionPauseMs === 'function' ? sectionPauseMs(step) : sectionPauseMs;
-        if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
-          observing = true;
-          onSectionPauseChange?.(step);
-          id = setTimeout(advance, duration);
+      }
+      if (atSectionBoundary || observationMs !== undefined) {
+        const sectionMs = atSectionBoundary ? (typeof sectionPauseMs === 'function' ? sectionPauseMs(step) : sectionPauseMs) : undefined;
+        const duration = Math.max(observationMs ?? 0, Number.isFinite(sectionMs) ? sectionMs ?? 0 : 0);
+        if (duration > 0) {
+          observing = Boolean(atSectionBoundary);
+          if (observing) onSectionPauseChange?.(step);
+          const manualMs = observationMs ?? 0;
+          const openingMs = sectionMs ?? 0;
+          const report = (kind: PlaybackInterval['kind'], durationMs: number) =>
+            onPlaybackInterval?.({ step, kind, durationMs, startedAt: performance.now() });
+          if (manualMs > 0 && openingMs > 0 && separatePausesAtSteps?.includes(step)) {
+            report('opening', openingMs);
+            id = setTimeout(() => {
+              report('pause', manualMs);
+              id = setTimeout(advance, manualMs);
+            }, openingMs);
+          } else {
+            report(openingMs ? 'opening' : 'pause', duration);
+            id = setTimeout(advance, duration);
+          }
         } else setPlaying(false);
         return;
       }
@@ -1069,9 +1100,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     let id = setTimeout(afterTurn, delay);
     return () => {
       clearTimeout(id);
+      onPlaybackInterval?.(null);
       if (observing) onSectionPauseChange?.(null);
     };
-  }, [playing, loop, resetAfterPlayback, sequenceKey, step, moves.length, hasCustomTiming, previewTiming.stepMs, replayRequest, jumpToStep, stepForward, highlightDaisyAlignment, pauseAfterSteps, pauseAtStart, pauseAtPlaybackStartSteps, sectionPauseMs, onSectionPauseChange]);
+  }, [playing, loop, resetAfterPlayback, sequenceKey, step, moves.length, hasCustomTiming, previewTiming.stepMs, replayRequest, jumpToStep, stepForward, highlightDaisyAlignment, pauseAfterSteps, pauseAtStart, pauseAtPlaybackStartSteps, waitForTurnBeforeAdvance, sectionPauseMs, onSectionPauseChange, onPlaybackInterval, separatePausesAtSteps, observationPauses]);
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`}

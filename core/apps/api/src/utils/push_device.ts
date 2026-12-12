@@ -1,3 +1,4 @@
+import { isAndroidPushAppId } from '@cuberoot/shared/notification-push';
 import type { PushTarget } from './push_provider.js';
 import { createHash } from 'node:crypto';
 
@@ -19,13 +20,13 @@ export function parsePushDevice(value: unknown, revoke = false): { installationI
   const { appId, clientId, provider = 'getui', environment = 'production', pushVersion = 1 } = body;
   if (typeof appId !== 'string' || typeof clientId !== 'string' || (pushVersion !== 1 && pushVersion !== 2 && pushVersion !== 3)
     || (environment !== 'sandbox' && environment !== 'production')) return null;
-  const mobile = appId === 'me.cuberoot.app' || appId === 'me.cuberoot.app.debug';
+  const ios = appId === 'me.cuberoot.app' || appId === 'me.cuberoot.app.debug';
   switch (provider) {
     case 'getui':
-      if (!mobile || environment !== 'production' || !/^[A-Za-z0-9_-]{16,128}$/.test(clientId)) return null;
+      if (!isAndroidPushAppId(appId) || environment !== 'production' || !/^[A-Za-z0-9_-]{16,128}$/.test(clientId)) return null;
       break;
     case 'apns':
-      if (!(mobile || (appId === 'me.cuberoot.desktop' && pushVersion === 3)) || !body.environment || !/^[a-f0-9]{32,128}$/i.test(clientId)) return null;
+      if (!(ios || (appId === 'me.cuberoot.desktop' && pushVersion === 3)) || !body.environment || !/^[a-f0-9]{32,128}$/i.test(clientId)) return null;
       break;
     case 'huawei':
       if (appId !== 'me.cuberoot.app' || pushVersion !== 3 || environment !== 'production' || !/^[A-Za-z0-9_=+:/.-]{16,1024}$/.test(clientId)) return null;

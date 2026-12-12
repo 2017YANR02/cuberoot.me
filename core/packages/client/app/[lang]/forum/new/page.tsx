@@ -2,6 +2,7 @@
 
 // /forum/new — start a new thread. ?f= preselects the target forum.
 
+import { ForumAiDisclosure } from '@/components/forum/ForumAiDisclosure';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsString } from 'nuqs';
@@ -37,6 +38,7 @@ export default function ForumNewThreadPage() {
   const [video, setVideo] = useState<ForumVideoDraft | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [error, setError] = useState('');
+  const [aiGenerated, setAiGenerated] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const videoRef = useRef<ForumVideoDraft | null>(null);
 
@@ -82,7 +84,7 @@ export default function ForumNewThreadPage() {
     setSubmitting(true);
     setError('');
     try {
-      const res = await createThread(selected, t, body, video?.id);
+      const res = await createThread(selected, t, body, video?.id, aiGenerated);
       if (video) URL.revokeObjectURL(video.previewUrl);
       videoRef.current = null;
       const prefix = lang === 'zh' ? '/zh' : '';
@@ -162,6 +164,7 @@ export default function ForumNewThreadPage() {
             placeholder={tr({ zh: '写点文字，或直接上传图片 / 视频…', en: 'Write something, or upload images / video…' })}
           />
 
+          <ForumAiDisclosure checked={aiGenerated} onChange={setAiGenerated} disabled={submitting} />
           <div className="forum-new-actions">
             <button
               type="button"

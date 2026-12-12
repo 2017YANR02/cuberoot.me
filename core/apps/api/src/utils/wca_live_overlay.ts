@@ -14,6 +14,8 @@
  * 去重(见 wca_stats_extra overlayDelta)。
  */
 
+import { wcaFetch } from './wca_source.js';
+
 const WCA_LIVE_API = 'https://live.worldcubeassociation.org/api';
 
 // 只取排名去重必需的最小字段;结构对齐 wca_live_record.ts 的 RECORDS_QUERY(WCA Live 真实 schema)。
@@ -73,7 +75,7 @@ async function fetchOverlay(): Promise<OverlayMap> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 10000);
   try {
-    const res = await fetch(WCA_LIVE_API, {
+    const res = await wcaFetch(WCA_LIVE_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ query: OVERLAY_QUERY }),

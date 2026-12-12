@@ -33,17 +33,19 @@ describe('assistant provider admission', () => {
     expect(config).toHaveBeenLastCalledWith(false,'deepseek');
     expect((await ask('openai')).status).toBe(200);
   });
-  it.each(['cn', null, 'ZZ', 'XX', 'EU'])('denies OpenAI before quota or enqueue for %s', async country => {
+  it.each(['cn', null, 'ZZ', 'XX', 'EU'])('denies all non-Qwen providers before quota or enqueue for %s', async country => {
     const lookup = vi.fn(async () => country);
     const { app, answer, reserve } = routes(lookup);
     const headers = {'content-type':'application/json','x-real-ip':'2001:db8::1','x-forwarded-for':'203.0.113.2','x-assistant-country':'US'};
     const choices = await app.request('/site-assistant/providers', {headers});
     expect(choices.headers.get('cache-control')).toContain('no-store');
-    expect(await choices.json()).toEqual({providers:['bailian','deepseek']});
+    expect(await choices.json()).toEqual({providers:['bailian']});
     const input = {question:'hello',lang:'en',provider:'openai'};
     const id = crypto.randomUUID();
     for (const [path,body] of [
       ['/site-assistant',input],
+      ['/site-assistant',{...input,provider:'deepseek'}],
+      [`/site-assistant/conversations/${id}/messages`,{id,mode:'steer',input:{...input,provider:'deepseek'}}],
       [`/site-assistant/conversations/${id}/messages`,{id,mode:'steer',input}],
     ] as const) {
       const response = await app.request(path, {method:'POST',headers,body:JSON.stringify(body)});

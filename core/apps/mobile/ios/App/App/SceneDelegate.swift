@@ -171,6 +171,10 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         if let controller = bridge?.webView?.configuration.userContentController {
             controller.addScriptMessageHandler(ReviewCamera(self), contentWorld: .page, name: "cuberootReviewCamera")
             GuestTourPreference.install(in: controller)
+            #if DEBUG && targetEnvironment(simulator)
+            controller.addUserScript(WKUserScript(source: "window.cubeRootSimulatorChat = true",
+                                                  injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            #endif
         }
         if let controller = bridge?.webView?.configuration.userContentController,
            let asset = Bundle.main.url(forResource: "embedded-layout", withExtension: "js", subdirectory: "public"),

@@ -970,6 +970,11 @@
     overflow: visible;
 }
 .calendar-page .comp-card-modal .rc-card {
+    /* 居中时上下各留 3.5rem，卡片外的关闭按钮始终可见。 */
+    max-height: calc(100vh - 7rem);
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
     /* 浮层卡片必须不透明(默认 .rc-card 背景近透明,会透出日历) */
     background: var(--surface);
     box-shadow: 0 20px 50px rgba(24, 23, 22, 0.2);

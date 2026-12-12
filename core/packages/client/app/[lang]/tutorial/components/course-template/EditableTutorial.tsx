@@ -11,31 +11,31 @@ import InteractiveTutorial from '../InteractiveTutorial';
 import { courseDocumentChapters } from './course-document-view';
 import { CourseCubeProvider } from './CourseSections';
 import type { StudioCourse, StudioDocument } from './studio/studio-model';
+import { tutorialCubeConfig } from './tutorial-cube-config';
 import { useLessonLocation } from './useLessonLocation';
 
 const TutorialStudio = dynamic(() => import('./studio/TutorialStudio'), { ssr: false, loading: () => <ClientLoadStatus /> });
-const ORIENTATION = "z2 y'";
-const SCHEME = 'ygrwbo';
 
 export default function EditableTutorial({ course, source, defaultChapterIndex = 0 }: {
   course: StudioCourse; source: StudioDocument; defaultChapterIndex?: number;
 }) {
-  const chapters = useMemo(() => courseDocumentChapters(source), [source]);
-  const { location, navigate } = useLessonLocation(chapters, defaultChapterIndex);
+  const { order, puzzle, scheme, orientation } = tutorialCubeConfig(course);
+  const chapters = useMemo(() => courseDocumentChapters(source, undefined, course), [source, course]);
+  const { location, navigate } = useLessonLocation(chapters, defaultChapterIndex, puzzle === 'fto');
   const [editing, setEditing] = useQueryState('edit', parseAsBoolean.withDefault(false));
   const isAdmin = useIsAdmin();
-  const canEdit = isAdmin || (course === '4x4-beginner' && process.env.NODE_ENV === 'development');
+  const canEdit = isAdmin || (course !== 'template' && process.env.NODE_ENV === 'development');
 
   return canEdit && editing
       ? <TutorialStudio key={course} course={course} source={source}
           initialSelection={{ chapterId: chapters[location.chapterIndex].id, sectionId: location.sectionId }}
           onExit={() => void setEditing(null)} />
-      : <CourseCubeProvider order={4} scheme={SCHEME} orientation={ORIENTATION}>
-          <InteractiveTutorial title={source.title} puzzle="4x4" orientation={ORIENTATION}
+      : <CourseCubeProvider order={order} scheme={scheme} orientation={orientation}>
+          <InteractiveTutorial title={source.title} puzzle={puzzle} orientation={orientation}
             chapters={chapters} location={location} onNavigate={navigate}
             headerAction={canEdit ? <button type="button" className="course-header-edit" onClick={() => void setEditing(true)}>
               <Pencil size={14} aria-hidden="true" /><T zh="编辑教程" en="Edit tutorial" />
             </button> : undefined}
-            catalogHref="/tutorial?puzzle=4x4" practiceEnabled={false} compactLandscapeHeader />
+            catalogHref={`/tutorial?puzzle=${puzzle}`} practiceEnabled={false} compactLandscapeHeader />
         </CourseCubeProvider>;
 }

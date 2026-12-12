@@ -25,10 +25,15 @@ const columns = `p.id,p.user_id::int AS "userId",p.title,p.due_date::text AS "du
 export function projectTasksService(q: QueryRunner, access: {
   userId: number;
   canManage: boolean;
+  canManageOwn: boolean;
   audit: (action: string, target: string) => Promise<void>;
   fail: (message: string, status: number) => never;
 }) {
-  const { userId, canManage, audit, fail } = access;
+  const { userId, canManage, canManageOwn, audit, fail } = access;
+  // Accepted fees enter payroll. Delegation never grants control over one's own compensation.
+  const requireManager = (assignee: number) => {
+    if (!canManage || (!canManageOwn && userId === assignee)) return fail('无权访问 / Access denied', 403);
+  };
   const unavailable = () => fail('项目任务不存在或无权访问 / Project task unavailable', 404);
   const stale = () => fail('项目任务已更新，请刷新后重试 / Reload the project task and retry', 409);
   async function current(id: string, version: number) {
@@ -43,17 +48,19 @@ export function projectTasksService(q: QueryRunner, access: {
   return {
     async list(search: URLSearchParams): Promise<ProjectTaskList> {
       const page = z.number().int().min(1).max(10000).parse(Number(search.get('page') || 1));
+      const id = z.uuid().optional().parse(search.get('id') || undefined);
       const tasks = await q<ProjectTask>(`SELECT ${columns},COALESCE(NULLIF(m.name,''),u.display_name,u.id::text) AS assignee
         FROM workspace_project_tasks p JOIN app_users u ON u.id=p.user_id
         LEFT JOIN workspace_members m ON m.user_id=p.user_id
-        WHERE p.user_id=? OR ?
-        ORDER BY (p.status='accepted'),p.due_date,p.id LIMIT 21 OFFSET ?`, [userId, canManage, (page - 1) * 20]);
-      const assignees = canManage ? await q<ProjectAssignee>(`SELECT u.id::int AS "userId",m.name ${activeRecipients} ORDER BY m.name,u.id`) : [];
+        WHERE (p.user_id=? OR ?) ${id ? 'AND p.id=?' : ''}
+        ORDER BY (p.status='accepted'),p.due_date,p.id LIMIT 21 OFFSET ?`, [userId, canManage, ...(id ? [id] : []), (page - 1) * 20]);
+      const assignees = canManage ? await q<ProjectAssignee>(`SELECT u.id::int AS "userId",m.name ${activeRecipients} AND (? OR u.id<>?) ORDER BY m.name,u.id`, [canManageOwn, userId]) : [];
       return { tasks: tasks.slice(0, 20), assignees, viewerUserId: userId, canManage, hasMore: tasks.length > 20 };
     },
     async save(input: unknown) {
-      if (!canManage) return fail('需要超级管理员权限 / Super administrator required', 403);
+      if (!canManage) return fail('需要任务管理权限 / Task management permission required', 403);
       const { id, version, userId: assignee, title, dueDate, criteria, amountCents, bonusCents } = termsInput.parse(input);
+      requireManager(assignee);
       if (version > 0) {
         const task = await current(id, version);
         if (task.userId !== assignee || task.status === 'accepted' || task.status === 'submitted') {
@@ -74,9 +81,10 @@ export function projectTasksService(q: QueryRunner, access: {
     async changeStatus(input: unknown) {
       const { id, version, decision } = transitionInput.parse(input);
       const transition = transitions[decision];
-      if (transition.by === 'superAdmin' && !canManage) return fail('需要超级管理员权限 / Super administrator required', 403);
+      if (transition.by === 'superAdmin' && !canManage) return fail('需要任务管理权限 / Task management permission required', 403);
       const task = await current(id, version);
       if (transition.by === 'employee' && task.userId !== userId) return unavailable();
+      if (transition.by === 'superAdmin') requireManager(task.userId);
       if (task.status !== transition.from) return stale();
       // Acceptance confirms the agreed bonus and never changes either amount.
       await q(`UPDATE workspace_project_tasks SET status=?,version=version+1,

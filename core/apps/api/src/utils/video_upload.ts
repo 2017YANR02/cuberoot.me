@@ -138,7 +138,7 @@ async function readAt(file: FileHandle, position: number, length: number): Promi
   return bytesRead === length ? buffer : null;
 }
 
-async function mp4AtomAt(file: FileHandle, offset: number, parentEnd: number): Promise<Mp4Atom | null> {
+export async function mp4AtomAt(file: FileHandle, offset: number, parentEnd: number): Promise<Mp4Atom | null> {
   const base = await readAt(file, offset, 8);
   if (!base) return null;
   const type = base.toString('ascii', 4, 8);
@@ -228,11 +228,11 @@ async function readEbmlVint(
   return { value, length, unknown };
 }
 
-async function ebmlElementAt(file: FileHandle, offset: number, parentEnd: number): Promise<EbmlElement | null> {
+export async function ebmlElementAt(file: FileHandle, offset: number, parentEnd: number): Promise<EbmlElement | null> {
   const id = await readEbmlVint(file, offset, true);
   if (!id || id.value > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   const size = await readEbmlVint(file, offset + id.length, false);
-  if (!size || size.value > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  if (!size || (!size.unknown && size.value > BigInt(Number.MAX_SAFE_INTEGER))) return null;
   const dataOffset = offset + id.length + size.length;
   const end = size.unknown ? parentEnd : dataOffset + Number(size.value);
   if (dataOffset > parentEnd || end > parentEnd || end < dataOffset) return null;

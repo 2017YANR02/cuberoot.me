@@ -6,7 +6,7 @@
 <symbol id="workbench-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
 </svg>
 <aside><div class="brand"><img src="/icon.png" alt=""><span>CubeRoot <b>Dev</b></span></div><nav aria-label="Workspace"><button id="dashboard-tab" aria-pressed="true" data-en="Dashboard">仪表盘</button><button id="overview-tab" aria-pressed="false" data-en="Devices">设备</button><button id="ci-tab" aria-pressed="false">CI/CD</button><button id="links-tab" aria-pressed="false" data-en="Links">网址</button></nav><section><h2 data-en="Team resources">团队入口</h2><div class="links">
-<a href="https://cuberoot.me/zh/admin/team?section=schedule" data-en="Schedule ↗">排期 ↗</a>
+<a href="https://cuberoot.me/zh/admin/team?section=hub" data-en="Console ↗">控制台 ↗</a>
 <a href="https://cuberoot.me/zh/admin" data-en="Admin dashboard ↗">管理后台 ↗</a></div></section></aside>
 <main>
 <h1><span class="heading-loading-anchor"><span id="page-title" data-en="Dashboard">仪表盘</span><span id="repository-loading" class="heading-loading" role="status" hidden><span></span></span></span></h1>
@@ -25,13 +25,6 @@
 <div><dt data-en="Devices">设备</dt><dd><button id="dash-devices">—</button></dd><small id="device-summary"></small></div>
 <div><dt data-en="Local server">本地服务器</dt><dd><button id="dash-server" disabled>—</button></dd><small>localhost:3000</small></div>
 <div><dt data-en="Last device launch">最近设备启动</dt><dd><button id="dash-result">—</button></dd><small id="dash-last"></small></div></dl>
-<section id="scramble-stats" hidden aria-labelledby="scramble-stats-heading">
-<div class="section-head"><h2 id="scramble-stats-heading" data-en="Scramble statistics">打乱统计</h2>
-<div class="actions"><button class="workbench-action" id="stats-start" disabled data-en="Run and publish">运行并发布</button>
-<button class="workbench-action" id="stats-log" disabled data-en="Open full log">打开完整日志</button></div></div>
-<p id="stats-state" role="status"></p>
-<details id="stats-details" hidden><summary data-en="Recent output">最近输出</summary><pre id="stats-output"></pre></details>
-</section>
 <div class="team-development team-columns">
 <section aria-labelledby="team-heading">
 <h2 id="team-heading" data-en="Team development">团队开发</h2>
@@ -42,6 +35,19 @@
 </div>
 <div class="plot-grid"><section class="plot-panel"><h2 data-en="Development activity">开发活跃度</h2><div class="plot-axis"><small id="max-tick"></small><div id="commit-chart" role="group" aria-label="每日提交"></div></div><div class="plot-dates"><span id="first-day"></span><span id="last-day"></span></div><button id="selected-day" aria-expanded="false"></button><div id="day-commits" hidden></div></section>
 <section class="plot-panel"><h2 data-en="Commit mix">提交构成</h2><div class="mix-layout"><div class="donut" id="mix-chart" aria-hidden="true"><b id="mix-number"></b></div><div id="mix-legend"></div></div></section></div>
+<section id="scramble-stats" hidden aria-labelledby="scramble-stats-heading">
+<div class="section-head"><h2 id="scramble-stats-heading" data-en="Scramble statistics">打乱统计</h2>
+<div class="actions"><button class="workbench-action" id="stats-start" disabled data-en="Run and publish">运行并发布</button>
+<button class="workbench-action" id="stats-log" disabled data-en="Open full log">打开完整日志</button></div></div>
+<p id="stats-state" role="status"></p>
+<div id="stats-details" class="stats-disclosure" hidden>
+<button type="button" id="stats-toggle" class="stats-toggle" aria-expanded="false" aria-controls="stats-output-panel">
+<svg class="stats-chevron" width="14" height="14" aria-hidden="true"><use href="#workbench-chevron-down"/></svg>
+<span data-en="Recent output">最近输出</span>
+</button>
+<div id="stats-output-panel" class="stats-panel" inert><div class="stats-panel-inner"><pre id="stats-output"></pre></div></div>
+</div>
+</section>
 </div>
 <section id="links" hidden>
 <button type="button" id="link-add" disabled data-en="Add link">添加网址</button>

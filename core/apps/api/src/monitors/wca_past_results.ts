@@ -15,6 +15,7 @@
  *   - content_hash 整体未变 → 跳过 diff/写入,只刷新 checked_at。
  */
 import { createHash } from 'node:crypto';
+import { wcaFetch, requireWcaResponse, WcaReadDeferred } from '../utils/wca_source.js';
 import { query, withTransaction, type QueryRunner } from '../db/connection.js';
 import { insertNotifications, type NotifyInput } from '../utils/notify.js';
 import { SITE_CREATOR_PROFILE } from '@cuberoot/shared/site-directory';
@@ -31,7 +32,7 @@ const FETCH_TIMEOUT_MS = 20_000;
 // 故串行 + 请求间隔 + 退避重试;一次只打 1 个 /results(name/iso2 从 results 行直接取,不再单独拉 profile)。
 const CONCURRENCY = 1;
 const REQUEST_GAP_MS = 3000;          // 每人之间的礼貌间隔(放宽,降低触发 WCA 限流概率)
-const RETRY_BACKOFF_MS = [5000];      // 单条 500/429/超时/网络错的退避(1 次重试;被限时别多打)
+const RETRY_BACKOFF_MS = [5000];      // 单条 500/超时/网络错的退避(1 次重试;被限时别多打)
 // 熔断:连续 N 人失败 = WCA 在惩罚本机 IP(突发后的冷却窗),立即中止本轮,
 // 别在惩罚期继续打(只会延长冷却);下个 6h 周期再试,届时 IP 已恢复。
 const MAX_CONSECUTIVE_FAILURES = 4;
@@ -96,23 +97,20 @@ interface DetectedChange {
 
 // ── WCA fetch ────────────────────────────────────────────────────────────────
 
-/** 带退避重试的 WCA GET:500 / 429 / 503 / 网络错 → 退避后重试(RETRY_BACKOFF_MS 次)。 */
+/** 带退避重试的 WCA GET:429 或带 Retry-After 的 503 交给主机退避。其它请求错误至多重试一次。 */
 async function wcaJson<T>(url: string): Promise<T> {
   let lastErr: Error | null = null;
   for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     try {
-      const res = await fetch(url, {
-        headers: { Accept: 'application/json', 'User-Agent': 'cuberoot-result-watch/1.0' },
+      const res = await wcaFetch(url, {
         signal: ctrl.signal,
       });
-      if (res.status === 500 || res.status === 429 || res.status === 503) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`); // 4xx(非 429)= 永久错,但仍走重试上限后抛
+      requireWcaResponse(res, 'WCA results');
       return (await res.json()) as T;
     } catch (e) {
+      if (e instanceof WcaReadDeferred) throw e;
       lastErr = e as Error;
       const backoff = RETRY_BACKOFF_MS[attempt];
       if (backoff === undefined) break; // 重试用尽

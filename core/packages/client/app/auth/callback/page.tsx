@@ -24,6 +24,7 @@ import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, iden
 export default function AuthCallbackPage() {
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(false);
 
@@ -95,7 +96,7 @@ export default function AuthCallbackPage() {
           const data = await response.json().catch(() => ({}));
           throw new Error(typeof data.error === 'string' ? data.error : `HTTP ${response.status}`);
         }
-        setErrorMsg(tr({ zh: 'WCA 已绑定。请返回小程序，账号页面会自动刷新。', en: 'WCA is linked. Return to the Mini Program and your account will refresh.' }));
+        setSuccessMsg(tr({ zh: 'WCA 已绑定。请返回小程序，账号页面会自动刷新。', en: 'WCA is linked. Return to the Mini Program and your account will refresh.' }));
       } catch (error) {
         setErrorMsg(tr({ zh: `绑定失败: ${(error as Error).message}`, en: `Link failed: ${(error as Error).message}` }));
       }
@@ -153,6 +154,7 @@ export default function AuthCallbackPage() {
     <AuthCallbackStatus
       pendingLabel={tr({ zh: '正在登录 WCA...', en: 'Signing in to WCA...' })}
       error={errorMsg}
+      success={successMsg}
     >
       <AppLink href="/account" prefetch={false}>{tr({ zh: '账号设置', en: 'Account settings' })}</AppLink>
     </AuthCallbackStatus>
