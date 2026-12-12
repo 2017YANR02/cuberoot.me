@@ -20,6 +20,7 @@
 - [统一指法记号契约](fingertrick-notation.md)
 - [CubeRoot 线上赛事规划与跟踪](online-competition-tracker.md)
 - [/sim 拼图浏览器验收记录](sim-puzzle-acceptance.md)
+- [/sim 拟真魔方的参考资料与资源来源](../../design/sim-realistic-puzzle-sources.md)
 
 ## 历史依据
 

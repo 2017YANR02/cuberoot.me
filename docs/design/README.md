@@ -19,6 +19,7 @@
 - [BP generated artwork](bp-generated-artwork.md)
 - [CubeRoot 连续圆角接入跟踪](continuous-corners.md)
 - [设备图片来源](equipment-images.md)
+- [模拟器拟真魔方的参考资料与资源来源](sim-realistic-puzzle-sources.md)
 - [StackMat 矢量图与虚拟感应区](stackmat-artwork.md)
 - [Web UI typography](ui-typography.md)
 
