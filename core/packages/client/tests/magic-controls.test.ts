@@ -125,6 +125,10 @@ describe.each<MagicPuzzle>(['magic', 'mmagic'])('%s player controls', (puzzle) =
   }
 
   it('loads the whole route, waits for real folds to finish, and gives each practice direction its own start', async () => {
+    // The player polls on the shared animation clock, while we advance the
+    // actual fold separately. Start on a frame boundary and poll once per beat.
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.spyOn(performance, 'now').mockReturnValue(0);
     const count = magicStepCount(puzzle);
     await mount(setupFor('Forward'), 'F F', { animatePlayback: true, playbackMode: 'algorithm' });
     await click('Playback settings');
@@ -143,18 +147,21 @@ describe.each<MagicPuzzle>(['magic', 'mmagic'])('%s player controls', (puzzle) =
     expect(cube.state.step).toBe(1);
     await click('Step back');
     expect(cube.state.step).toBe(0);
+
     await click('Play');
+    const beatMs = timing.frames * 1000 / 60;
+    const nextBeat = (i: number) => act(async () => tweener.loop(Math.ceil(i * beatMs)));
 
     // The player may poll while a fold is moving, but it must not skip a fold
     // or begin the next one before the real twister commits the current step.
     for (let step = 0; step < count; step++) {
-      await act(async () => vi.advanceTimersByTimeAsync(16));
+      await nextBeat(step);
       expect(cube.twister.busy).toBe(true);
       expect(cube.state.step).toBe(step);
       if (step === 0) {
         await act(async () => {
           tweener.update(timing.frames / 2);
-          await vi.advanceTimersByTimeAsync(32);
+          tweener.loop(32);
         });
         expect(cube.state.step).toBe(0);
         expect(cube.positionOnRoute).toBe(0.75);
@@ -163,7 +170,7 @@ describe.each<MagicPuzzle>(['magic', 'mmagic'])('%s player controls', (puzzle) =
       await act(async () => { tweener.update(timing.frames); });
       expect(cube.state.step).toBe(step + 1);
     }
-    await act(async () => vi.advanceTimersByTimeAsync(16));
+    await nextBeat(count);
     expect(cube.complete).toBe(true);
     expect(cube.positionOnRoute).toBe(count);
     expect(host.querySelector('.sim-player-status output')?.textContent).toBe(`${count} / ${count} Complete`);
