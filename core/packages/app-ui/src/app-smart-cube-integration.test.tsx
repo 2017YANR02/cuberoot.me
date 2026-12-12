@@ -741,6 +741,9 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('[data-layout-editing]')).not.toBeNull();
     const handle = container.querySelector<HTMLButtonElement>('[aria-label="Timer digits · Drag vertically"]')!;
     expect(handle).not.toBeNull();
+    // jsdom has no layout. Give the movable region a visible box with room below it.
+    const digits = handle.closest('.solo-layout-handles')!.parentElement!;
+    vi.spyOn(digits, 'getBoundingClientRect').mockReturnValue(new DOMRect(40, 220, 300, 100));
     await act(async () => handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     await settle();
     expect((memory.data as TimerStoreData).settings.soloLayout).toMatchObject({ timerGap: 20, timerOffsetY: 4 });
