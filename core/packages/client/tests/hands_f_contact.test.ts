@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { indexShaftProfile, indexSkeletonContained, firstWebContour, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
+import { fingerSkeletonContained, indexShaftProfile, indexSkeletonContained, firstWebContour, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
 import HandsRig, { gripQuat, type HandsCubeLike } from '@/app/[lang]/sim/engine/hands/handsRig';
 import { buildManoHand, type ManoHandData } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { IndexSkinSampler, measureIndexContact, type FingerPoint } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
@@ -284,6 +284,10 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     } : null;
     const folds = workingGrip === 'home' && quarters === 1 ? indexFoldAngles(models[side], side) : null;
     const shaftProfile = workingGrip === 'home' ? indexShaftProfile(models[side]) : null;
+    const supportSkin = workingGrip === 'home' ? {
+      middle: jointSkinContour(models[side], 'middle', 'root'),
+      contained: fingerSkeletonContained(models[side], 'middle'),
+    } : null;
     const gripFold = folds?.().at(-1) ?? 0;
     const checkFingers = (phase: string, withdrawing = false) => {
       if (folds) {
@@ -398,6 +402,12 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
         // In both F′ views the distal joint stays flexed through the push, even
         // as the contact rolls from the pad onto the nail. Check the posed bones.
         if (degrees % 5 === 0) {
+          // The web must not pull the skin off the bracing knuckle as
+          // the index separates from the middle finger late in the turn.
+          const support = supportSkin!.middle();
+          expect(support.fold, `middle MCP fold at ${degrees}°`).toBeLessThan(45);
+          expect(support.minAreaRatio, `middle MCP collapse at ${degrees}°`).toBeGreaterThan(.4);
+          expect(supportSkin!.contained(), `middle finger inside skin at ${degrees}°`).toBe(true);
           const index = measureFinalHandPose(models[side], 0, null).fingers.index;
           // Track the same material points on the exposed MCP throughout
           // the push. The skeleton alone can move under a stationary web.

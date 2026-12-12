@@ -41,6 +41,7 @@ export function bindFrontIndexPressSkin(
   const next = mesh.worldToLocal(index.tip.getWorldPosition(new Vector3())).sub(hinge).normalize();
   const thumbBase = mesh.worldToLocal(thumb.mid.getWorldPosition(new Vector3()));
   const span = root.clone().sub(thumbBase);
+  const knuckleSpan = mesh.worldToLocal(model.fingers.middle.root.getWorldPosition(new Vector3())).sub(root);
   const { skinIndex, skinWeight } = mesh.geometry.attributes;
 
   function bind(i: number) {
@@ -71,7 +72,11 @@ export function bindFrontIndexPressSkin(
       * (1 - ease(ray.length() / length, .5, 1.18)) * (1 - ease(middle, .01, .45));
     const fixed = Math.max(ease(thenar, .08, .96), ease(middle, .3, .995),
       ease(radius, 1.02, 1.65) * (1 - ease(finger, .1, .9)));
-    const weight = Math.max(1 - fixed, saddle) * fade;
+    // Leave the middle shaft on its own bones, but let the skin shared
+    // by the two knuckles slide. Pinning it at the ownership boundary
+    // concentrates the whole change in finger spacing in one triangle row.
+    const webSlide = ease(middle, .02, .37) * (1 - ease(radius, .54, 1.3));
+    const weight = Math.max(1 - fixed, saddle, webSlide) * fade;
     if (!weight) return;
     const shaft = ease(finger, .34, .93) * ease(x, -.39, .25);
     const grip = ease(finger, .12, .74) * (1 - ease(radius, .42, .92));
@@ -79,7 +84,12 @@ export function bindFrontIndexPressSkin(
     const mobile = (1 - fixed) * (1 - shaft);
     const stiffness = Math.max(.6 * grip, .08 * (1 - mobile), .15 * saddle);
     const core = radius < .56 && finger > .065;
-    const smooth = weight * (1 - .73 * saddle) * (core ? .43 : ease(radius, .20, .72));
+    const smooth = core ? .43 * weight * (1 - .73 * saddle)
+      : Math.max(1.5 * webSlide * fade, weight * (1 - .73 * saddle) * ease(radius, .20, .72));
+    // On the far side of the middle MCP, retain thickness as the web opens.
+    const acrossKnuckles = radial.dot(knuckleSpan) / knuckleSpan.lengthSq();
+    const middleDistance = radial.distanceTo(knuckleSpan) / length;
+    const brace = .18 * ease(acrossKnuckles, .78, 1.2) * (1 - ease(middleDistance, .24, .95));
 
     // Store a rotation-relative Laplacian, not just an average position.
     // This preserves the knuckle's crown when strain spreads into the palm.
@@ -100,7 +110,7 @@ export function bindFrontIndexPressSkin(
     return {
       offset, radius, middle, core, neighbors, detail, distal, bend,
       local: distal ? fromHinge : radial, follow, t, ray, saddle, swing: ease(t, -.11, .75),
-      mobile, stiffness, smooth, posed: new Vector3(), goal: new Vector3(), relief: new Vector3(),
+      mobile, stiffness, smooth, brace, posed: new Vector3(), goal: new Vector3(), relief: new Vector3(),
     };
   }
 
@@ -178,6 +188,9 @@ export function bindFrontIndexPressSkin(
       limitStretch(p, knuckle, .66 * tension);
     }
     relax(p, load, 7, false);
+    mesh.worldToLocal(model.fingers.middle.root.getWorldPosition(across)).sub(root).sub(knuckleSpan);
+    for (const v of patch) if (v.brace)
+      tmp.fromArray(p, v.offset).addScaledVector(across, v.brace * load).toArray(p, v.offset);
     for (let pass = 0; pass < 7; pass++) limitStretch(p, knuckle, .6 * Math.min(1, load * 4));
   }
   return { apply, offsets, normals };
