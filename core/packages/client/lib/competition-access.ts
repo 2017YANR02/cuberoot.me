@@ -7,7 +7,7 @@ let validUntil = 0;
 
 export class CompetitionVerificationRequired extends Error {}
 
-/** Ask the API whether this browser needs the manual image form. */
+/** Ask the API whether this browser needs verification. */
 export function ensureCompetitionAccess(): Promise<void> {
   if (Date.now() < validUntil) return Promise.resolve();
   if (pending) return pending;
@@ -20,7 +20,7 @@ export function ensureCompetitionAccess(): Promise<void> {
       const prefix = window.location.pathname.startsWith('/zh/') ? '/zh' : '';
       window.location.assign(prefix + '/competition-verify?returnTo=' + encodeURIComponent(returnTo));
     }
-    throw new CompetitionVerificationRequired(tr({ en: 'Enter the image code to continue.', zh: '请输入图片验证码后继续。' }));
+    throw new CompetitionVerificationRequired(tr({ en: 'Verify your browser to continue.', zh: '请完成验证后继续。' }));
   })().finally(() => { pending = undefined; });
   return pending;
 }

@@ -2,10 +2,15 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import * as opentype from 'opentype.js';
 import type { Context } from 'hono';
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { DEV_PREVIEW_HOSTS } from '@cuberoot/shared/dev-preview';
 import { COMPETITION_ACCESS_COOKIE, COMPETITION_ACCESS_TTL, createCompetitionProof } from '@cuberoot/shared/competition-access';
 import monoTtf from '../platform/card-assets/jetbrains-mono-500.ttf?inline';
 
 const TTL = 120_000;
+const TURNSTILE_TTL = 300_000;
+const TURNSTILE_ACTION = 'competition_access';
+const TURNSTILE_HOSTS = new Set(['cuberoot.me', 'www.cuberoot.me', 'next.cuberoot.me', ...DEV_PREVIEW_HOSTS]);
+export const VERIFICATION_BODY_LIMIT = 3072;
 const MAX_CHALLENGES = 5000;
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -16,12 +21,26 @@ type CaptchaResult = { code: 'ok' | 'captcha_expired' | 'captcha_invalid' | 'cap
 /** Single API process owns one-use challenges. Restart expires outstanding images. */
 export class CompetitionCaptchaStore {
   private challenges = new Map<string, Challenge>();
+  private turnstile = new Map<string, { browser: string; expires: number }>();
   private limits = new Map<string, { expires: number; count: number }>();
   private sweep(now: number) {
     // Keep a bounded, short grace period so submission can identify expiry even
     // after allow() sweeps. MAX_CHALLENGES still bounds all retained records.
     for (const [key, item] of this.challenges) if (item.expires + TTL <= now) this.challenges.delete(key);
+    for (const [key, item] of this.turnstile) if (item.expires <= now) this.turnstile.delete(key);
     for (const [key, item] of this.limits) if (item.expires <= now) this.limits.delete(key);
+  }
+  issueTurnstile(browser: string, now = Date.now()) {
+    if (this.turnstile.size >= MAX_CHALLENGES) return null;
+    const id = randomBytes(24).toString('hex');
+    this.turnstile.set(id, { browser, expires: now + TURNSTILE_TTL });
+    return id;
+  }
+  consumeTurnstile(id: string, browser: string, now = Date.now()) {
+    const item = this.turnstile.get(id);
+    if (!item || item.browser !== browser || item.expires <= now) return false;
+    // Reserve once before awaiting Siteverify, including concurrent retries.
+    return this.turnstile.delete(id);
   }
   allow(key: string, max: number, now = Date.now()) {
     this.sweep(now);
@@ -80,9 +99,36 @@ function ready(c: Context) {
   c.header('Cache-Control', 'private, no-store');
   return (process.env.COMPETITION_ACCESS_SECRET?.length ?? 0) >= 32;
 }
+function turnstileConfig() {
+  const sitekey = process.env.TURNSTILE_SITE_KEY?.trim();
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  // Never accept Cloudflare's public dummy credentials for signed access.
+  if (!sitekey || !secret || /^[123]x0{10}/.test(sitekey) || /^[123]x0{10}/.test(secret)) return null;
+  return { sitekey, secret };
+}
+async function verifyTurnstile(secret: string, token: string, id: string, origin: string) {
+  try {
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+      body: new URLSearchParams({ secret, response: token }),
+    });
+    if (!response.ok) return 'unavailable';
+    const result = await response.json();
+    if (result?.success !== true || result.hostname !== new URL(origin).hostname
+      || result.action !== TURNSTILE_ACTION || result.cdata !== id
+      || result.metadata?.result_with_testing_key) return 'invalid';
+    return 'ok';
+  } catch { return 'unavailable'; }
+}
 export function issueCompetitionCaptcha(c: Context) {
   if (!ready(c)) return c.json({ code: 'verification_unavailable' }, 503);
   const { ip, browser } = identity(c);
+  // Old clients and explicit image fallbacks retain the original response.
+  const config = c.req.query('v') === '2' ? turnstileConfig() : null;
+  if (config && store.allow('turnstile:' + ip, 6)) {
+    const id = store.issueTurnstile(browser);
+    if (id) return c.json({ id, sitekey: config.sitekey, action: TURNSTILE_ACTION, expiresIn: TURNSTILE_TTL / 1000 });
+  }
   if (!store.allow('issue:' + ip, 6)) { c.header('Retry-After', '60'); return c.json({ code: 'captcha_rate_limited' }, 429); }
   const challenge = store.issue(browser);
   if (!challenge) return c.json({ code: 'verification_unavailable' }, 503);
@@ -96,16 +142,27 @@ export async function submitCompetitionCaptcha(c: Context) {
     && !(process.env.NODE_ENV !== 'production' && /^http:\/\/(?:localhost|127\.0\.0\.1):3000$/.test(origin))) return c.json({ code: 'invalid_origin' }, 403);
   const { ip, browser } = identity(c);
   if (!store.allow('verify:' + ip, 10)) { c.header('Retry-After', '60'); return c.json({ code: 'captcha_rate_limited' }, 429); }
-  let body: { id?: unknown; answer?: unknown; embedded?: unknown };
+  let body: { id?: unknown; answer?: unknown; turnstileToken?: unknown; embedded?: unknown };
   try {
     const raw = await c.req.text();
-    if (raw.length > 512) return c.json({ code: 'invalid_challenge' }, 400);
+    if (raw.length > VERIFICATION_BODY_LIMIT) return c.json({ code: 'invalid_challenge' }, 400);
     body = JSON.parse(raw);
   } catch { return c.json({ code: 'invalid_challenge' }, 400); }
-  if (!body || typeof body.id !== 'string' || !/^[a-f0-9]{48}$/.test(body.id)
-    || typeof body.answer !== 'string' || body.answer.length > 12) return c.json({ code: 'invalid_challenge' }, 400);
-  const result = store.consume(body.id, body.answer, browser);
-  if (result.code !== 'ok') return c.json(result, 400);
+  if (!body || typeof body.id !== 'string' || !/^[a-f0-9]{48}$/.test(body.id)) return c.json({ code: 'invalid_challenge' }, 400);
+  if ('turnstileToken' in body) {
+    const config = turnstileConfig();
+    const token = body.turnstileToken;
+    if (!config || 'answer' in body || typeof token !== 'string' || !token.trim() || token.length > 2048
+      || !TURNSTILE_HOSTS.has(new URL(origin).hostname)
+      || !store.consumeTurnstile(body.id, browser)) return c.json({ code: 'invalid_challenge' }, 400);
+    const verdict = await verifyTurnstile(config.secret, token, body.id, origin);
+    if (verdict === 'unavailable') return c.json({ code: 'turnstile_unavailable' }, 503);
+    if (verdict !== 'ok') return c.json({ code: 'turnstile_invalid' }, 400);
+  } else {
+    if (typeof body.answer !== 'string' || body.answer.length > 12) return c.json({ code: 'invalid_challenge' }, 400);
+    const result = store.consume(body.id, body.answer, browser);
+    if (result.code !== 'ok') return c.json(result, 400);
+  }
   // During a rolling release, issue the shorter legacy lifetime until all
   // verifiers accept the new maximum. Cookie and signed expiry always agree.
   const configuredTtl = Number(process.env.COMPETITION_ACCESS_ISSUE_TTL_SECONDS ?? COMPETITION_ACCESS_TTL);

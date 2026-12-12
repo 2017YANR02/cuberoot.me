@@ -1,5 +1,13 @@
 # 网络异常流量防护与费用止损
 
+## Cloudflare Turnstile 人机验证
+
+2026-12-12 新增可选的自动验证。使用 [Turnstile 免费版](https://developers.cloudflare.com/turnstile/plans/) 的 Managed 组件，为 `cuberoot.me` 启用全球服务，不启用预放行。无需调整 DNS 或代理。免费版不含中国大陆专用节点，脚本加载失败或超时、验证服务异常时可继续使用原图片验证。图片验证始终是独立可选路径，原有限流与成绩访问额度仍生效。
+
+将同一个组件的 `TURNSTILE_SITE_KEY` 和 `TURNSTILE_SECRET_KEY` 配在 API 运行环境，重新加载 API 进程。只将公开的 sitekey 下发到验证页。两项缺少任一项或使用官方测试密钥时仅提供图片验证。回退时移除配置并重新加载 API，无需关闭成绩保护。验证页及 API 可分别升级，旧页面仍请求原图片接口。
+
+验证页先检查访问状态，仅在需要验证时请求 `/v1/competition-access/challenge?v=2`。API 使用 [Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) 核验令牌、页面域名、用途和一次性随机编号，成功后沿用现有浏览器凭证。上线时在主域及 next 线路确认自动回跳、跨比赛通行、禁用第三方脚本时的图片验证，以及未通过验证时拒绝读取。官方测试组件只用于隔离预览，不能证明生产密钥、真实风险判断或大陆网络可用性。
+
 ## 比赛成绩验证
 
 2026-11-27 对 03:53–04:08（洛杉矶时间）日志中确认要封的 425 个来源，阿里云按连接 IP 加入 `/etc/nginx/cuberoot-permanent-comp-bans.conf`。Vercel 原有 WAF 名单接近容量上限，这批地址另外存放在项目 CDN 的三条 `Competition source denial 2026-11-27` 路由中。路由在成绩回源规则前按平台写入的客户端地址精确匹配，拒绝比赛详情和成绩相关路径并返回 403。核对两端名单时，Vercel 侧合并 WAF 与已发布的 CDN 路由后去重。两端各覆盖 20,587 个地址，当中 5 个在本批追加前已封。

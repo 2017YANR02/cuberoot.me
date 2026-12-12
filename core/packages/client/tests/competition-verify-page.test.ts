@@ -66,3 +66,52 @@ it('keeps a failed access check retryable without pretending a captcha is requir
     expect(fetcher).toHaveBeenCalledTimes(2);
   } finally { await act(async () => root.unmount()); }
 });
+
+vi.mock('next/script', async () => {
+  const { useEffect } = await import('react');
+  return { default: ({ onReady }: { onReady: () => void }) => {
+    useEffect(() => { onReady(); }, []);
+    return null;
+  } };
+});
+
+it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('handles Turnstile %s without a redirect loop', async scenario => {
+  const replace = vi.fn();
+  const render = vi.fn().mockReturnValue('widget');
+  const remove = vi.fn();
+  vi.stubGlobal('window', { location: { replace }, turnstile: { render, remove } });
+  const denied = () => Response.json({ scope: 'competition' }, { status: 403 });
+  const fetcher = vi.fn().mockResolvedValueOnce(denied())
+    .mockResolvedValueOnce(Response.json({ id: 'nonce', sitekey: 'site', action: 'competition_access' }));
+  if (scenario !== 'script-error') fetcher.mockResolvedValueOnce(Response.json({}, { status: scenario === 'provider-down' ? 503 : 200 }));
+  fetcher.mockResolvedValueOnce(scenario === 'pass' ? new Response(null, { status: 204 }) : denied())
+    .mockResolvedValueOnce(Response.json({ id: 'image', image: 'data:image/svg+xml;base64,PHN2Zy8+' }));
+  vi.stubGlobal('fetch', fetcher);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => { root.render(createElement(CompetitionVerifyPage)); });
+    expect(host.querySelector('input')).toBeNull();
+    expect(fetcher.mock.calls[1][0]).toBe('/v1/competition-access/challenge?v=2');
+    const options = render.mock.calls[0][1];
+    expect(options).toMatchObject({ cData: 'nonce', action: 'competition_access', appearance: 'interaction-only' });
+    await act(async () => {
+      if (scenario === 'script-error') options['error-callback']('error');
+      else options.callback('one-use-token');
+      options.callback('late');
+    });
+    expect(remove).toHaveBeenCalledWith('widget');
+    if (scenario !== 'script-error') expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ id: 'nonce', turnstileToken: 'one-use-token' });
+    if (scenario === 'pass') {
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/zh');
+      expect(fetcher).toHaveBeenCalledTimes(4);
+    } else {
+      expect(replace).not.toHaveBeenCalled();
+      if (scenario === 'blocked-cookie') expect(host.textContent).toContain('Cookie');
+      else {
+        expect(fetcher.mock.lastCall![0]).toBe('/v1/competition-access/challenge');
+        expect(host.querySelector('img')).not.toBeNull();
+      }
+    }
+  } finally { await act(async () => root.unmount()); }
+});

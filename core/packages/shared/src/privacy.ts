@@ -724,6 +724,15 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
     ]
   },
   {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "网站需要人机验证时，验证页可能加载 Cloudflare Turnstile。Cloudflare 会处理 IP 地址、浏览器标识、TLS 指纹和网站来源等信息，用于识别自动请求并改进检测。验证通过后，CubeRoot 在浏览器中保存最长 7 天的通行 Cookie，减少重复验证。",
+        "en": "When the website requires verification, the verification page may load Cloudflare Turnstile. Cloudflare processes signals such as your IP address, user agent, TLS fingerprint and site origin to detect automated requests and improve detection. After verification, CubeRoot stores a browser cookie for up to 7 days to reduce repeat checks."
+      }
+    ]
+  },
+  {
     "tag": "h2",
     "children": [
       {

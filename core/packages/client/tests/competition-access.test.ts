@@ -73,7 +73,7 @@ describe('competition access proof', () => {
     expect(response.status).toBe(403);
     expect(response.headers.has('set-cookie')).toBe(false);
   });
-  it('requires manual verification instead of retrying after an automatic grant', async () => {
+  it('redirects to the verification page before retrying protected requests', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(Response.json({ code: 'competition_verification_required', scope: 'competition' }, { status: 403 }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));

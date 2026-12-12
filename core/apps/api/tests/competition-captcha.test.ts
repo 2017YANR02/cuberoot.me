@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { CompetitionCaptchaStore, renderCompetitionCaptcha, issueCompetitionCaptcha, submitCompetitionCaptcha } from '../src/utils/competition_captcha';
 import { verifyCompetitionProof, COMPETITION_ACCESS_COOKIE } from '@cuberoot/shared/competition-access';
 const secret = 'test-only-secret-with-more-than-32-characters';
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it('distinguishes incorrect, expired, exhausted, changed-browser and invalid challenges', () => {
   const store = new CompetitionCaptchaStore();
   const a = store.issue('a', 1000)!;
@@ -85,4 +85,64 @@ it.each(['captcha_expired', 'captcha_invalid', 'captcha_browser_changed', 'captc
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ code });
   expect(response.headers.get('set-cookie')).toBeNull();
+});
+
+function turnstileFixture() {
+  vi.stubEnv('COMPETITION_ACCESS_SECRET', secret);
+  vi.stubEnv('TURNSTILE_SITE_KEY', 'public-key');
+  vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-private-key');
+  vi.spyOn(CompetitionCaptchaStore.prototype, 'allow').mockReturnValue(true);
+  const siteverify = vi.fn();
+  vi.stubGlobal('fetch', siteverify);
+  const app = new Hono();
+  app.get('/challenge', issueCompetitionCaptcha);
+  app.post('/verify', submitCompetitionCaptcha);
+  const headers = { origin: 'https://cuberoot.me', 'user-agent': 'browser', 'content-type': 'application/json' };
+  const issue = async (query = '?v=2') => (await app.request('/challenge' + query, { headers })).json();
+  const submit = (id: string, token = 'token', ua = 'browser') => app.request('/verify', {
+    method: 'POST', headers: { ...headers, 'user-agent': ua }, body: JSON.stringify({ id, turnstileToken: token }),
+  });
+  return { siteverify, issue, submit };
+}
+
+it('offers Turnstile only to updated clients with both keys and keeps the image fallback', async () => {
+  const { issue } = turnstileFixture();
+  expect(await issue('')).toHaveProperty('image');
+  vi.stubEnv('TURNSTILE_SECRET_KEY', '');
+  expect(await issue()).toHaveProperty('image');
+  vi.stubEnv('TURNSTILE_SECRET_KEY', '1x0000000000000000000000000000000AA');
+  expect(await issue()).toHaveProperty('image');
+});
+
+it('binds a Turnstile challenge to one browser and consumes it before Siteverify returns', async () => {
+  const { issue, submit, siteverify } = turnstileFixture();
+  const challenge = await issue();
+  expect(challenge).toEqual({ id: expect.any(String), sitekey: 'public-key', action: 'competition_access', expiresIn: 300 });
+  const { id, action } = challenge;
+  expect((await submit(id, 'token', 'other')).status).toBe(400);
+  expect((await submit(id, 'x'.repeat(2049))).status).toBe(400);
+  expect(siteverify).not.toHaveBeenCalled();
+  siteverify.mockResolvedValueOnce(Response.json({ success: true, hostname: 'cuberoot.me', action, cdata: id }));
+  const responses = await Promise.all([submit(id, 'x'.repeat(2048)), submit(id, 'x'.repeat(2048))]);
+  expect(responses.map(r => r.status).sort()).toEqual([200, 400]);
+  expect(siteverify).toHaveBeenCalledTimes(1);
+  const [url, init] = siteverify.mock.calls[0];
+  expect(url).toBe('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+  expect(init.body.get('secret')).toBe('test-private-key');
+  expect(init.body.get('response')).toBe('x'.repeat(2048));
+  const cookie = responses.find(r => r.ok)!.headers.get('set-cookie')!;
+  expect(cookie).toContain('HttpOnly; Secure; SameSite=Lax');
+  expect(await verifyCompetitionProof(secret, cookie.split(';')[0].slice(COMPETITION_ACCESS_COOKIE.length + 1), 'browser', 'browser')).toBe(true);
+});
+
+it('never issues a cookie on provider errors or mismatched challenge data', async () => {
+  const { issue, submit, siteverify } = turnstileFixture();
+  for (const mismatch of [{ success: false }, { hostname: 'dev.cuberoot.me' }, { action: 'other' }, { cdata: 'other' }, null]) {
+    const { id, action } = await issue();
+    if (mismatch) siteverify.mockResolvedValueOnce(Response.json({ success: true, action, hostname: 'cuberoot.me', cdata: id, ...mismatch }));
+    else siteverify.mockRejectedValueOnce(new Error('timeout'));
+    const response = await submit(id);
+    expect(response.status).toBe(mismatch ? 400 : 503);
+    expect(response.headers.has('set-cookie')).toBe(false);
+  }
 });

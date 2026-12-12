@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   }
   if (loopback) {
     // Validate before translating: cross-origin callers must never inherit the
-    // trusted preview origin. The API still validates the one-use image answer.
+    // trusted preview origin. The API still validates the one-use challenge.
     // Next's internal URL can use localhost when the visitor used 127.0.0.1.
     // Compare with the actual Host rather than that normalized internal name.
     const publicOrigin = `${url.protocol}//${publicHost}`;
@@ -26,7 +26,8 @@ export async function POST(request: Request) {
     headers.set('origin', 'https://dev.cuberoot.me');
   }
   const body = await request.text();
-  if (body.length > 512) return Response.json({ code: 'invalid_challenge' }, { status: 400 });
+  // Allow a 2048-character Turnstile token and its JSON envelope.
+  if (body.length > 3072) return Response.json({ code: 'invalid_challenge' }, { status: 400 });
   const upstream = await fetch(apiUrl('/v1/competition-access/verify'), {
     method: 'POST', headers, body, cache: 'no-store', redirect: 'error',
     signal: AbortSignal.timeout(15_000),
