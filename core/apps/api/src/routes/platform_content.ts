@@ -103,7 +103,8 @@ async function publicContentList(c: Context, kind: ContentKind): Promise<Respons
     (SELECT MIN(v.amount_minor) FROM platform_product_variants v WHERE v.product_id=x.id AND v.status='active') AS "fromAmountMinor",
     (SELECT MIN(v.member_amount_minor) FROM platform_product_variants v WHERE v.product_id=x.id AND v.status='active') AS "fromMemberAmountMinor",
     (SELECT v.currency FROM platform_product_variants v WHERE v.product_id=x.id AND v.status='active' ORDER BY v.amount_minor,v.id LIMIT 1) AS currency` : kind === 'events' ? `x.description_zh AS "descriptionZh",x.description_en AS "descriptionEn",x.starts_at AS "startsAt",x.ends_at AS "endsAt",x.timezone,x.venue_snapshot AS venue,x.program,
-    (SELECT MIN(t.amount_minor) FROM platform_event_ticket_types t WHERE t.event_id=x.id AND t.status='active') AS "fromAmountMinor",
+    (SELECT MIN(t.amount_minor) FROM platform_event_ticket_types t WHERE t.event_id=x.id AND t.status='active')
+      + COALESCE((SELECT c.base_fee_minor FROM platform_competitions c WHERE c.event_id=x.id),0) AS "fromAmountMinor",
     (SELECT t.currency FROM platform_event_ticket_types t WHERE t.event_id=x.id AND t.status='active' ORDER BY t.amount_minor,t.id LIMIT 1) AS currency` : `x.excerpt_zh AS "summaryZh",x.excerpt_en AS "summaryEn",x.published_at AS "publishedAt"`;
   const [rows, count, categories] = await Promise.all([
     platformQuery(platformDb(),`SELECT x.id::text AS id,x.slug,x.title_zh AS "titleZh",x.title_en AS "titleEn",x.category,x.status,x.updated_at AS "updatedAt",${extra} FROM ${table} x WHERE ${where} ORDER BY ${order} LIMIT $4 OFFSET $5`,[status,q,category,pageSize,offset]),
@@ -121,14 +122,17 @@ platformContentRoutes.get('/platform/events/:id', async (c) => {
     SELECT e.id::text AS id, e.slug, e.title_zh AS "titleZh", e.title_en AS "titleEn",
       e.description_zh AS "descriptionZh", e.description_en AS "descriptionEn", e.status,
       e.starts_at AS "startsAt", e.ends_at AS "endsAt", e.timezone, e.venue_snapshot AS venue, e.category, e.program,
+      cc.event_id::text AS "competitionId", cc.base_fee_minor AS "baseFeeMinor",
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
         'id',t.id::text,'code',t.code,'titleZh',t.title_zh,'titleEn',t.title_en,
         'status',t.status,'amountMinor',t.amount_minor,'currency',t.currency,
-        'capacity',t.capacity,'available',GREATEST(t.capacity-t.reserved_quantity-t.sold_quantity,0),
+        'capacity',t.capacity,'available',GREATEST(t.capacity-t.sold_quantity-CASE WHEN cc.event_id IS NULL
+          THEN t.reserved_quantity ELSE COALESCE((SELECT SUM(r.quantity) FROM platform_event_registrations r
+          WHERE r.event_id=e.id AND r.ticket_type_id=t.id AND r.status='reserved' AND r.reservation_expires_at>NOW()),0) END,0),
         'salesStartAt',t.sales_start_at,'salesEndAt',t.sales_end_at
       ) ORDER BY t.amount_minor,t.id) FROM platform_event_ticket_types t WHERE t.event_id=e.id), '[]'::jsonb) AS tickets
-    FROM platform_events e WHERE (e.id::text=$1 OR e.slug=$1) AND e.status='published'
-      AND NOT EXISTS(SELECT 1 FROM platform_competitions cc WHERE cc.event_id=e.id AND cc.is_test)
+    FROM platform_events e LEFT JOIN platform_competitions cc ON cc.event_id=e.id
+    WHERE (e.id::text=$1 OR e.slug=$1) AND e.status='published' AND cc.is_test IS NOT TRUE
   `, [key]);
   if (!rows[0]) notFound('Event');
   publicCache(c);

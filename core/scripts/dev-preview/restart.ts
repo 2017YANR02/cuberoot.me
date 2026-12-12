@@ -1,7 +1,7 @@
 // Authenticated local control for restart, plus a conservative legacy Mac/Unix migration.
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, realpathSync, rmSync, lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -9,11 +9,26 @@ import { createConnection } from 'node:net';
 
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 const stateFile = (workspace: string) => join(homedir(), '.cuberoot/dev-runtime', createHash('sha256').update(realpathSync(workspace)).digest('hex').slice(0, 20) + '.json');
+// PIDs are recycled after reboot. Check the record before contacting its control port or PID.
+export function discardPreBootRecord(file: string) {
+  if (process.platform !== 'darwin' || !existsSync(file)) return;
+  let boot: string;
+  try {
+    boot = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return; }
+  const seconds = boot.match(/^\{\s*sec\s*=\s*(\d+),/);
+  if (!seconds) return;
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (stat?.isFile() && stat.uid === process.getuid?.() && Math.max(stat.ctimeMs, stat.mtimeMs) < Number(seconds[1]) * 1000) {
+    try { unlinkSync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  }
+}
 export function alive(pid: number) {
   try { process.kill(pid, 0); return true; } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error; }
 }
 export async function restartManaged(workspace: string, { keepActive = false } = {}) {
   const file = stateFile(workspace);
+  discardPreBootRecord(file);
   if (!existsSync(file)) return;
   const original = readFileSync(file, 'utf8');
   const record = JSON.parse(original) as { pid: number; port: number; token: string };
@@ -31,6 +46,7 @@ export async function restartManaged(workspace: string, { keepActive = false } =
 }
 export async function registerSession(workspace: string, stop: () => void) {
   const file = stateFile(workspace), token = randomBytes(32).toString('hex');
+  discardPreBootRecord(file);
   mkdirSync(join(homedir(), '.cuberoot/dev-runtime'), { recursive: true, mode: 0o700 });
   const server = createServer((request, response) => {
     if (request.method !== 'POST' || request.url !== '/stop' || request.headers.authorization !== `Bearer ${token}`) { response.writeHead(403).end(); return; }

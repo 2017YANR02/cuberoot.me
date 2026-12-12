@@ -11,7 +11,7 @@ import {
 import { resourceId, readJsonObject, enumField, stringField } from '../validation.js';
 import { safeMoney } from './amounts.js';
 import { merchantAccount, applyVerifiedPayment } from './payment-service.js';
-import { releaseOrder } from './reservations.js';
+import { activePaymentAttempt, competitionOrderPayable, hasCompetitionItems, releaseOrder } from './reservations.js';
 import { type OrderRow } from './types.js';
 import { type Hono } from 'hono';
 import { createHash } from 'node:crypto';
@@ -30,22 +30,17 @@ export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
     const miniProgramCode = clientType === 'miniprogram' ? stringField(body, 'code', { required: true, max: 512 }) : undefined;
     if (clientType === 'miniprogram' && provider !== 'wechat') badRequest('Mini Program checkout requires WeChat Pay');
     const result = await withIdempotency(c, actor, `commerce.payment.create:${id}`, body, async (db) => {
-      const rows = await platformQuery<OrderRow & { reservation_expires_at: string; reservation_expired: boolean }>(db, `
+      const rows = await platformQuery<OrderRow & { reservation_expires_at: string; reservation_expired: boolean; competition_order: boolean }>(db, `
         SELECT id::text, order_number, buyer_user_id, status, currency, total_amount_minor,
                created_at + INTERVAL '30 minutes' AS reservation_expires_at,
-               created_at + INTERVAL '30 minutes' <= NOW() OR EXISTS (
-                 SELECT 1 FROM platform_event_registrations r JOIN platform_order_items i ON i.id=r.order_item_id
-                 JOIN platform_competition_sessions s ON s.id=r.competition_session_id
-                 JOIN platform_events e ON e.id=r.event_id JOIN platform_competitions competition ON competition.event_id=e.id
-                 JOIN organizations organization ON organization.id=competition.organization_id
-                 WHERE i.order_id=platform_orders.id AND (s.ends_at<=NOW() OR e.status<>'published' OR organization.status<>'active')
-               ) AS reservation_expired
+               created_at + INTERVAL '30 minutes' <= clock_timestamp() AS reservation_expired,
+               ${hasCompetitionItems} AS competition_order
         FROM platform_orders WHERE id = $1::uuid AND buyer_user_id = $2 FOR UPDATE
       `, [id, actor.userId]);
       const order = rows[0];
       if (!order) notFound('Order');
       if (order.status !== 'pending_payment') throw new PlatformApiError('INVALID_STATE', 409, 'Order is not pending payment');
-      if (order.reservation_expired) {
+      if (order.reservation_expired || (order.competition_order && !await competitionOrderPayable(db, order.id))) {
         await releaseOrder(db, order.id, actor.userId);
         await platformQuery(db, `
           UPDATE platform_payment_attempts SET status = 'cancelled', failure_code = 'reservation_expired'
@@ -71,7 +66,7 @@ export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
       }
       if (amount === 0) throw new PlatformApiError('INVALID_STATE', 409, 'Zero-value orders do not require payment');
       const activeAttempts = await platformQuery<{ id: string; expired: boolean; provider: string; provider_order_id: string; checkout_payload: Record<string, unknown> | null }>(db, `
-        SELECT id::text, expires_at <= NOW() AS expired,provider,provider_order_id,checkout_payload
+        SELECT id::text, expires_at <= clock_timestamp() AS expired,provider,provider_order_id,checkout_payload
         FROM platform_payment_attempts
         WHERE order_id = $1::uuid AND status IN ('initiated','pending')
         ORDER BY attempt_number
@@ -96,7 +91,8 @@ export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
               subject: `CubeRoot ${order.order_number}`, payerIp: getIp(c), lang }), clientType,
           };
           await platformQuery(db, `UPDATE platform_payment_attempts SET checkout_payload=$2::jsonb WHERE id=$1::uuid`, [reusable.id, payment]);
-          return { status: 200, body: { id: reusable.id, provider, status: 'pending', expiresAt: order.reservation_expires_at, ...payment } };
+          return { status: 200, body: { id: reusable.id, provider, status: 'pending', expiresAt: order.reservation_expires_at, ...payment },
+            resourceType: 'platform_payment_attempt', resourceId: reusable.id };
         }
         conflict('An active payment attempt already exists for this order');
       }
@@ -115,6 +111,23 @@ export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
       const payment = await createProviderPayment({ provider, clientType, orderNo: providerOrderId, returnOrderNo: order.order_number, amountCents: amount, currency: order.currency, subject: `CubeRoot ${order.order_number}`, payerIp: getIp(c), miniProgramCode, payerUserId: actor.userId!, lang });
       await platformQuery(db, `UPDATE platform_payment_attempts SET status = 'pending',checkout_payload=$2::jsonb WHERE id = $1::uuid`, [attemptRows[0].id,{ ...payment, clientType }]);
       return { status: 201, body: { id: attemptRows[0].id, provider, status: 'pending', expiresAt: order.reservation_expires_at, clientType, ...payment }, resourceType: 'platform_payment_attempt', resourceId: attemptRows[0].id };
+    }, async (db, attemptId) => {
+      // A cached checkout URL must not revive a cancelled or superseded attempt.
+      const [order] = await platformQuery<{ status: string; competition_order: boolean }>(db, `
+        SELECT status, ${hasCompetitionItems} AS competition_order FROM platform_orders
+        WHERE id=$1::uuid AND buyer_user_id=$2 FOR UPDATE
+      `, [id, actor.userId]);
+      if (!order) notFound('Order');
+      if (attemptId === id && order.status === 'cancelled') return; // Cached expiry notice, no checkout payload.
+      if (order.status !== 'pending_payment' || !attemptId) conflict('Order is not pending payment');
+      const [active] = await platformQuery(db, `
+        SELECT 1 FROM platform_payment_attempts p JOIN platform_orders ON platform_orders.id=p.order_id
+        WHERE p.order_id=$1::uuid AND p.id=$2::uuid AND p.provider=$3 AND ${activePaymentAttempt}
+        FOR UPDATE OF p
+      `, [id, attemptId, provider]);
+      if (!active || (order.competition_order && !await competitionOrderPayable(db, id))) {
+        conflict('The payment attempt is no longer active');
+      }
     });
     return sendMutation(c, result);
   });

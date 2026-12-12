@@ -1,0 +1,70 @@
+.practice {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  width: min(calc(100% - 24px), 940px);
+  margin-inline: auto;
+  gap: 4px 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout, .readout > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  margin: 0;
+  gap: 2px 0.4em;
+}
+
+.readout { column-gap: 1em; }
+.readout dt, .practice small { color: var(--muted-foreground); font-size: 0.8rem; }
+.readout dd { margin: 0; font-weight: 600; }
+.readout [data-over="true"], .practice [role="alert"] { color: var(--signal-warning); }
+
+.turns {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, 420px);
+  flex-basis: 100%;
+  max-width: 420px;
+}
+
+.turnButton,
+.reset {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  color: var(--foreground);
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.turnButton { border-radius: 10px; background: var(--muted); font-size: clamp(0.875rem, 3.8vw, 1.0625rem); }
+.turnButton:active:enabled { background: var(--primary); color: var(--primary-foreground); }
+.turnButton:focus-visible, .reset:focus-visible { color: var(--accent); }
+.reset { background: none; font-size: 0.875rem; padding-inline: 6px; }
+.reset:disabled { cursor: default; color: var(--faint-foreground); }
+
+@container (min-width: 816px) {
+  .turns { grid-template-columns: repeat(18, minmax(0, 1fr)); max-width: none; }
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 560px) {
+  .keys { display: none; }
+}
+
+@media (orientation: landscape) and (max-height: 510px) {
+  .practice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(284px, 54%); gap: 2px 8px; }
+  .practice > * { grid-column: 1; }
+  .practice > .turns { grid-column: 2; grid-row: 1 / span 5; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .practice .keys { display: none; }
+  .practice:not(:has(.turns)) { display: flex; }
+}

@@ -55,7 +55,7 @@ it('grants the full course or explicitly selected locked lessons, with one learn
     await act(async () => { scope.value = 'lessons'; scope.dispatchEvent(new Event('change', { bubbles: true })); });
     const choices = [...host.querySelectorAll<HTMLButtonElement>('.platform-invite-lesson-options [role=switch]')];
     expect(choices).toHaveLength(2);
-    expect(choices[0].getAttribute('aria-label')).toBe('01');
+    expect(choices[0].getAttribute('aria-label')).toBe('正式课 01');
     expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
     await act(async () => choices[0].click());
     await submit();

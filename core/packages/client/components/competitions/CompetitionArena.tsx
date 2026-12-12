@@ -33,7 +33,7 @@ import type { CompetitionStageReplaySource } from './CompetitionStageReplay';
 import { CompetitionGestureGuide } from './CompetitionGestureGuide';
 import { CompetitionReplayButton, CompetitionReplayDialog, replaySolve } from './CompetitionReconstruction';
 import { ao5ReportData, CompetitionRank, CompetitionReport, CompetitionReportShare, useCompetitionResults } from './CompetitionReport';
-import { attemptText, attemptValue, competitionBracketRound, competitionMatchCode, competitionMatchFeeder, rankArena, validResult } from './competition-results';
+import { arenaMetrics, attemptText, attemptValue, competitionBracketRound, competitionMatchCode, competitionMatchFeeder, rankArena, validResult } from './competition-results';
 import { CompetitionSelfTimer } from './CompetitionSelfTimer';
 import { CompetitionMatchEnter, CompetitionMatchFeeder, CompetitionMatchPassport } from './CompetitionMatchPassport';
 import { DuelTimer } from './DuelTimer';
@@ -172,10 +172,11 @@ function rankAo5Arena(value: CompetitionArenaSnapshot | undefined, registration:
   return [...rankArena(live, number, registration.project), ...rankArena([...pending.values()], number, registration.project)];
 }
 
-function ArenaRankings({ rows, id, project, finished, final = false, overall = false, publishedRanks }: {
-  rows: ReturnType<typeof rankArena>; id: string; project: string; finished: number; final?: boolean; overall?: boolean; publishedRanks?: ReadonlyMap<string, number | null | undefined>;
+function ArenaRankings({ rows, id, project, finished, final = false, publishedRanks }: {
+  rows: ReturnType<typeof rankArena>; id: string; project: string; finished: number; final?: boolean; publishedRanks?: ReadonlyMap<string, number | null | undefined>;
 }) {
   const t = useT();
+  const overall = !!publishedRanks;
   const table = useRef<HTMLTableSectionElement>(null);
   const previous = useRef(new Map<string, number>());
   useLayoutEffect(() => {
@@ -195,19 +196,20 @@ function ArenaRankings({ rows, id, project, finished, final = false, overall = f
   }, [rows]);
   return <aside className="competition-arena-board">
     <header data-site-surface="heading">
-      <strong>{final ? t('最终排名', 'Final standings') : t('实时排名', 'Live standings')}</strong><span>{finished}/{rows.length}</span>
-      <progress value={finished} max={rows.length || 1} aria-label={t('本轮完赛进度', 'Round completion')} />
+      <strong>{final ? t('最终排名', 'Final standings') : overall ? t('组内暂列', 'Provisional division standings') : t('本场进度', 'Session progress')}</strong>
+      {!overall && <><span>{finished}/{rows.length}</span>
+        <progress value={finished} max={rows.length || 1} aria-label={t('本轮完赛进度', 'Round completion')} /></>}
     </header>
     <table><colgroup><col className="competition-arena-rank-column" /><col /><col className="competition-arena-result-column" /></colgroup>
-      <thead><tr><th scope="col">{t('名次', 'Rank')}</th><th scope="col">{t('选手', 'Competitor')}</th><th scope="col">{t('成绩', 'Result')}</th></tr></thead>
-      <tbody ref={table}>{rows.map(({ player, metrics, count, current }, index) => {
+      <thead><tr><th scope="col">{overall ? t('名次', 'Rank') : t('完成', 'Done')}</th><th scope="col">{t('选手', 'Competitor')}</th><th scope="col">{t('成绩', 'Result')}</th></tr></thead>
+      <tbody ref={table}>{rows.map(({ player, metrics, count, current }) => {
         const value = overall && count === 5 ? formatWcaResult(metrics.average, project, 'average')
           : current?.penalty ? attemptText(current, project) : current?.solveAt ? t('复原中', 'Solving')
             : current?.inspectAt ? t('观察中', 'Inspecting') : current ? t('打乱中', 'Scrambling')
               : player.attempts.length || player.checkedIn === undefined ? '—'
                 : player.ready ? t('已就绪', 'Ready') : player.checkedIn ? t('已检录', 'Checked in') : t('待检录', 'Awaiting check-in');
         return <tr key={player.id} data-player={player.id} data-own={player.id === id || undefined}>
-          <td><CompetitionRank rank={publishedRanks ? publishedRanks.get(player.id) : index + 1} final={final} /></td>
+          <td>{publishedRanks ? <CompetitionRank rank={publishedRanks.get(player.id)} final={final} /> : `${count}/5`}</td>
           <th scope="row"><ArenaIdentity person={player} /></th>
           <td><strong data-dnf={current?.penalty === 'DNF' || undefined}>
             {value}
@@ -263,7 +265,7 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
   const attempt = own?.attempts.find(item => item.attemptNumber === number);
   const result = validResult(attempt);
   const recorded = !!registration.resultRecordedAt;
-  const completed = !!value && (recorded || (value.legacy ? value.completed : (!!value.checkedIn && !!own?.attempts.some(item => item.attemptNumber === 5 && !!item.penalty))));
+  const completed = !!value && (recorded || (value.legacy && value.completed) || (!!value.checkedIn && (value.completed || !!own?.attempts.some(item => item.attemptNumber === 5 && !!item.penalty))));
   const opened = value?.startsAt && value.scramble && value.seated ? value.startsAt : null;
   const countdownAt = !completed && !value?.completed && value?.startsAt && !value.scramble && value.seated
     ? Date.parse(value.startsAt) - offset : null;
@@ -330,7 +332,7 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
       header={<ArenaTop competition={competition} project={registration.project} round="Ao5" status={null} />}>
       <div className="competition-arena-report-scroll">
         <Ao5Settlement competition={competition} registration={registration} attempts={own?.attempts ?? []}
-          players={value?.roomId ? value.players : []} resultRevision={resultRevision} reviewActions={reviewActions} />
+          resultRevision={resultRevision} reviewActions={reviewActions} />
       </div>
     </CompetitionArenaFrame>;
   }
@@ -342,7 +344,7 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
 
   const leaderboard = <ArenaRankings rows={rows} id={id} project={registration.project}
     finished={finished} />;
-  const ownRank = rows.findIndex(row => row.player.id === id);
+  const ownCount = rows.find(row => row.player.id === id)?.count ?? 0;
   const beforeSolve = !opened || readout.stage === 'scrambling';
   const preparing = !smart && !checkIn.confirmed && !value?.completed && !completed;
   const cameraLobby = !smart && registration.sessionKind === 'self_service';
@@ -379,8 +381,7 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
             }} />
         </>}
         <ArenaBoardToggle stage={readout.stage} summary={<>
-          {ownRank >= 0 && <strong>{t(`第 ${ownRank + 1} / ${rows.length} 名`, `Rank ${ownRank + 1} / ${rows.length}`)}</strong>}
-          <span>{t('榜首', 'Leader')} {attemptText(rows[0].current ?? null, registration.project)}</span>
+          <strong>{t('我的进度', 'My progress')} {ownCount}/5</strong>
           <span>{t('完赛', 'Finished')} {finished}/{rows.length}</span>
         </>}>{leaderboard}</ArenaBoardToggle>
         <ArenaStage stage={readout.stage} support={readiness} coreRef={stageCore}>
@@ -432,9 +433,8 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
 
 }
 
-function Ao5Settlement({ competition, registration, attempts, players, resultRevision, reviewActions }: {
+function Ao5Settlement({ competition, registration, attempts, resultRevision, reviewActions }: {
   competition: OnlineCompetition; registration: CompetitionRegistration; attempts: CompetitionArenaAttempt[];
-  players: CompetitionArenaPlayer[];
   resultRevision: number; reviewActions?: ReactNode;
 }) {
   const t = useT();
@@ -443,21 +443,18 @@ function Ao5Settlement({ competition, registration, attempts, players, resultRev
   const { id, project, device } = registration;
   const published = results.find(row => row.id === id);
   const division = results.filter(row => row.project === project && row.device === device);
-  const final = !!competition.finalizedAt;
-  const publishedStandings = division.length > 0 && (final || !players.length);
-  const rows = rankArena(publishedStandings ? division.map(row => ({
+  const final = !!division[0]?.finalizedAt;
+  const rows = arenaMetrics(division.map(row => ({
     id: row.id, name: row.displayName, wcaId: row.wcaId ?? null, countryCode: row.countryCode ?? null,
     attempts: row.attempts.map((attempt, index) => ({
       ...attempt, attemptNumber: index + 1, inspectAt: null, solveAt: null, dnfReason: null, replay: false,
     })),
-  })) : players, 5, project);
-  const ownRank = rows.findIndex(row => row.player.id === id);
+  })), 5, project);
   const scores = published?.attempts ?? registration.attempts ?? attempts.flatMap(attempt => validResult(attempt) ?? []);
   const report = scores.length === 5 ? ao5ReportData(competition, {
-    ...registration, attempts: scores, rank: published ? published.rank : ownRank >= 0 ? ownRank + 1 : null,
-    recordedAt: registration.resultRecordedAt ?? undefined, finalizedAt: published?.finalizedAt ?? competition.finalizedAt ?? null,
+    ...registration, attempts: scores, rank: published?.rank ?? null,
+    recordedAt: published?.recordedAt ?? registration.resultRecordedAt ?? undefined, finalizedAt: published?.finalizedAt ?? null,
   }, t, lang) : null;
-  const finished = rows.filter(row => row.count === 5).length;
   return <div className="competition-arena-settlement" data-arena-content>
       <div className="competition-arena-settlement-summary">
         {report ? <CompetitionReport data={report} share={false} renderAttempt={(label, number) => {
@@ -483,8 +480,8 @@ function Ao5Settlement({ competition, registration, attempts, players, resultRev
           {reviewActions}
         </details>}
       </div>
-      {rows.length > 0 && <ArenaRankings rows={rows} id={id} project={project} finished={finished}
-        final={final} overall publishedRanks={publishedStandings ? new Map(division.map(row => [row.id, row.rank])) : undefined} />}
+      {rows.length > 0 && <ArenaRankings rows={rows} id={id} project={project} finished={rows.length}
+        final={final} publishedRanks={new Map(division.map(row => [row.id, row.rank]))} />}
       {error && <p className="competition-error" role="alert">{error}</p>}
     </div>;
 }
@@ -624,15 +621,15 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
     settled: !!duel?.ownResult || !!reviewStatus || !!done || duel?.eventId !== competition.id, offset, refresh,
   });
   const registrationId = duel?.eventId === competition.id ? duel.registrationId : checkInEntry?.id;
-  const canCheckIn = !!(duel?.canPlay || checkInEntry?.canCheckIn);
+  const offline = (duel?.supervisionMode ?? competition.supervisionMode) === 'offline';
+  const canCheckIn = !offline && !!(duel?.canPlay || checkInEntry?.canCheckIn);
   const cubeProof = smart ? smartCubeCheckInProof(cube) : null;
   const ordinaryProof = duel && cameraOn(camera)
     ? { cameraReady: true as const, matchId: duel.id } : null;
   const onCheckIn = useCallback(() => { refresh(); onCheckedIn?.(); }, [refresh, onCheckedIn]);
   const checkIn = useArenaCheckIn(canCheckIn ? registrationId ?? null : null,
     duel?.checkedIn ?? !!checkInEntry?.checkedInAt, smart ? cubeProof : ordinaryProof, onCheckIn);
-  const ready = duel?.supervisionMode === 'offline' || (checkIn.confirmed && (smart ? !!cubeProof
-    : cameraOn(camera)));
+  const ready = offline ? !smart || !!cubeProof : checkIn.confirmed && (smart ? !!cubeProof : cameraOn(camera));
   const readyError = useReady(!!duel && duel.eventId === competition.id && duel.canPlay && duel.status === 'ready' && !duel.ownReady && !duel.startAt && ready,
     key => readyCompetitionDuel(id, number, key), refresh, timerKey);
   const serverReadout = arenaPersonReadout(opened, game?.inspectAt, game?.solveAt, offset, duel?.ownResult, duel?.ownResult?.dnfReason, smart);

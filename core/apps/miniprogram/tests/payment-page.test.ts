@@ -6,7 +6,8 @@ const id = '11111111-1111-4111-8111-111111111111';
 const order = { id, orderNumber: 'CR123', status: 'pending_payment', currency: 'CNY', totalAmountMinor: 1234, items: [{ sellableType: 'event_ticket' }] };
 const params = { timeStamp: '1750000000', nonceStr: 'nonce', package: 'prepay_id=abc', signType: 'RSA', paySign: 'signed' };
 interface PaymentPage {
-  data: { message: string; error: string; busy: boolean; canPay: boolean; amount: string };
+  data: { message: string; error: string; busy: boolean; canPay: boolean; amount: string; agreed: boolean; refundPolicy: string };
+  consent(event: { detail: { value: string[] } }): void;
   setData(data: Partial<PaymentPage['data']>): void;
   onLoad(options: Record<string, string>): void;
   onShow(): void;
@@ -33,6 +34,66 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); vi.resetModules(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('native competition payment', () => {
+  it('requires consent to the paid order snapshot, preserves it on polls and resets it when terms change', async () => {
+    const requestPayment = vi.fn((options: { success(): void }) => options.success());
+    const page = await loadPage(requestPayment);
+    const competition = { refundTemplate: 'before_24h', startsAt: '2099-02-01T19:30:00Z', baseFeeMinor: 1000 };
+    const ticket = { sellableType: 'event_ticket', snapshot: { competition } };
+    const checkout = { ...order, items: [ticket, ticket] };
+    auth.requestJson.mockImplementation((path: string) => Promise.resolve(path.endsWith('payment-attempts') ? { requestPayment: params } : checkout));
+    page.onLoad({ orderId: id });
+    await page.refresh();
+    expect(page.data.refundPolicy).toContain('2099-02-01 03:30');
+    expect(page.data.refundPolicy).toContain('整笔订单退款');
+    expect(page.data.refundPolicy).toContain('基础报名费');
+    await page.pay();
+    expect(auth.miniProgramLoginCode).not.toHaveBeenCalled();
+    page.consent({ detail: { value: ['agree'] } });
+    await page.refresh();
+    expect(page.data.agreed).toBe(true);
+    await page.pay();
+    expect(requestPayment).toHaveBeenCalledTimes(1);
+    const custom = { ...ticket, snapshot: { competition: { refundTemplate: 'custom', refundPolicy: '请联系主办方申请退款。' } } };
+    auth.requestJson.mockResolvedValue({ ...order, items: [custom] });
+    await page.refresh();
+    expect(page.data.refundPolicy).toBe('请联系主办方申请退款。');
+    expect(page.data.agreed).toBe(false);
+    await page.pay();
+    expect(requestPayment).toHaveBeenCalledTimes(1);
+    auth.requestJson.mockResolvedValue({ ...checkout, totalAmountMinor: 0 });
+    await page.refresh();
+    expect(page.data.refundPolicy).toBe('');
+    expect(page.data.canPay).toBe(false);
+    page.onUnload();
+  });
+
+  it.each(['after polling', 'during checkout'])('renews consent when the refund deadline passes %s', async when => {
+    const requestPayment = vi.fn((options: { success(): void }) => options.success());
+    const page = await loadPage(requestPayment);
+    const cutoff = Date.now() + 40_000;
+    const competition = { refundTemplate: 'before_24h', startsAt: new Date(cutoff + 86_400_000).toISOString() };
+    const checkout = { ...order, items: [{ sellableType: 'event_ticket', snapshot: { competition } }] };
+    auth.requestJson.mockImplementation(async (path: string) => {
+      if (!path.endsWith('payment-attempts')) return checkout;
+      vi.setSystemTime(cutoff + 1);
+      return { requestPayment: params };
+    });
+    page.onLoad({ orderId: id });
+    await page.refresh();
+    page.consent({ detail: { value: ['agree'] } });
+    await vi.advanceTimersByTimeAsync(when === 'after polling' ? 40_001 : 40_000);
+    expect(page.data.agreed).toBe(true);
+    await page.pay();
+    expect(auth.miniProgramLoginCode).toHaveBeenCalledTimes(when === 'after polling' ? 0 : 1);
+    expect(requestPayment).not.toHaveBeenCalled();
+    expect(page.data.agreed).toBe(false);
+    expect(page.data.refundPolicy).toContain('退款申请已截止');
+    page.consent({ detail: { value: ['agree'] } });
+    await page.pay();
+    expect(requestPayment).toHaveBeenCalledTimes(1);
+    page.onUnload();
+  });
+
   it('confirms payment from server state, never from requestPayment success', async () => {
     const requestPayment = vi.fn((options: { success(): void }) => options.success());
     const page = await loadPage(requestPayment);
@@ -51,7 +112,7 @@ describe('native competition payment', () => {
     page.onUnload();
   });
 
-  it('reuses checkout after cancellation and keeps the cancellation message visible', async () => {
+  it('revalidates checkout after cancellation and keeps the cancellation message visible', async () => {
     const requestPayment = vi.fn((options: { fail(error: object): void }) => options.fail({ errMsg: 'requestPayment:fail cancel' }));
     const page = await loadPage(requestPayment);
     page.onLoad({ orderId: id });
@@ -61,7 +122,12 @@ describe('native competition payment', () => {
     expect(page.data.error).toContain('已取消支付');
     await page.pay();
     expect(requestPayment).toHaveBeenCalledTimes(2);
-    expect(auth.miniProgramLoginCode).toHaveBeenCalledTimes(1);
+    expect(auth.miniProgramLoginCode).toHaveBeenCalledTimes(2);
+    auth.requestJson.mockImplementation((path: string) => path.endsWith('payment-attempts')
+      ? Promise.reject(new Error('Entry expired')) : Promise.resolve({ ...order, status: 'cancelled' }));
+    await page.pay();
+    expect(requestPayment).toHaveBeenCalledTimes(2);
+    expect(page.data.canPay).toBe(false);
     page.onUnload();
   });
 

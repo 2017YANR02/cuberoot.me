@@ -1,3 +1,4 @@
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { applyNativeAppearance } from '../../lib/appearance';
 import { ApiError, getStoredSession, miniProgramLoginCode, requestJson } from '../../lib/auth';
 import { tr } from '../../lib/i18n';
@@ -7,16 +8,51 @@ import { clearRuntimeTimeout, scheduleRuntimeTimeout, type RuntimeTimer } from '
 interface PaymentParameters {
   timeStamp: string; nonceStr: string; package: string; signType: 'RSA'; paySign: string;
 }
+interface CompetitionTerms {
+  refundTemplate?: string; startsAt?: string; refundPolicy?: string; baseFeeMinor?: number;
+}
 interface Order {
   id: string; orderNumber: string; status: string; currency: string; totalAmountMinor: number;
-  items: Array<{ sellableType: string }>;
+  items: Array<{ sellableType: string; snapshot?: { competition?: CompetitionTerms } }>;
 }
 interface PaymentState {
   orderId: string; visible: boolean; token: string; polls: number; timer: RuntimeTimer | null;
-  parameters?: PaymentParameters;
+  payableOrder?: Order;
 }
 const states = new WeakMap<object, PaymentState>();
 const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function refundPolicy(order: Order): string {
+  const rule = order.items[0]?.snapshot?.competition;
+  if (!rule || !order.items.every(item => item.snapshot?.competition)) return '';
+  let policy = typeof rule.refundPolicy === 'string' ? rule.refundPolicy.trim() : '';
+  const template = rule.refundTemplate;
+  if (template === 'before_24h' || template === 'before_start') {
+    const cutoff = Date.parse(rule.startsAt ?? '') - (template === 'before_24h' ? 86_400_000 : 0);
+    policy = template === 'before_24h'
+      ? tr({ en: 'Request a full refund up to 24 hours before the competition starts.', zh: '全额退款申请截至开赛前 24 小时。' })
+      : tr({ en: 'Request a full refund before the competition starts.', zh: '须在开赛前申请全额退款。' });
+    if (Number.isFinite(cutoff)) {
+      // Mini Program runtimes need not provide Intl.DateTimeFormat with time zone data.
+      const wall = new Date(cutoff + 8 * 3_600_000);
+      const day = toLocalIsoDate(new Date(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate(), 12));
+      const time = `${day} ${String(wall.getUTCHours()).padStart(2, '0')}:${String(wall.getUTCMinutes()).padStart(2, '0')}`;
+      policy += tr({ en: ` Deadline ${time} (UTC+8).`, zh: `截止时间为北京时间 ${time}。` });
+      if (template === 'before_24h' ? Date.now() > cutoff : Date.now() >= cutoff) {
+        policy += tr({ en: ' The refund deadline has passed.', zh: '退款申请已截止。' });
+      }
+    }
+  }
+  if (!policy) return '';
+  const notes = [policy];
+  if (order.items.length > 1) {
+    notes.push(tr({ en: 'Refunds apply to the entire order, not individual events.', zh: '按整笔订单退款，不能单独退其中一项。' }));
+  }
+  if (Number(rule.baseFeeMinor) > 0) {
+    notes.push(tr({ en: 'Resolve paid additions before refunding the base fee. Unused free additions will be cancelled.', zh: '退还基础报名费前，须先处理其他付费增报订单。未使用的免费增报会一并取消。' }));
+  }
+  return notes.join('\n');
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -31,6 +67,8 @@ function errorMessage(error: unknown): string {
 function createLabels() { return {
       title: tr({ en: 'Competition entry', zh: '赛事报名支付' }),
       pay: tr({ en: 'Pay with WeChat', zh: '微信支付' }),
+      refund: tr({ en: 'Refund policy', zh: '退款规则' }),
+      agree: tr({ en: 'I agree to the refund policy', zh: '同意退款规则' }),
       refresh: tr({ en: 'Refresh status', zh: '刷新支付状态' }),
       return: tr({ en: 'Return to order', zh: '返回订单' }),
 }; }
@@ -40,6 +78,7 @@ Page({
     appearanceStyle: '',
     labels: createLabels(),
     amount: '', orderNumber: '', message: '', error: '', canPay: false, hasOrder: false, busy: false,
+    refundPolicy: '', agreed: false,
   },
   onLoad(options: Record<string, string | undefined>) {
     const orderId = options.orderId ?? '';
@@ -57,7 +96,7 @@ Page({
       return;
     }
     states.set(this, { orderId, token: session.token, visible: true, polls: 0, timer: null });
-    this.setData({ hasOrder: true, message: tr({ en: 'Loading order…', zh: '正在读取订单…' }) });
+    this.setData({ hasOrder: true, canPay: false, agreed: false, refundPolicy: '', message: tr({ en: 'Loading order…', zh: '正在读取订单…' }) });
   },
   refreshLocale() { this.setData({ labels: createLabels() }); },
   onShow() {
@@ -87,8 +126,12 @@ Page({
       const pending = order.status === 'pending_payment';
       const ticketOnly = Array.isArray(order.items) && order.items.length > 0 && order.items.every((item) => item.sellableType === 'event_ticket');
       const canPay = pending && ticketOnly && order.currency === 'CNY' && Number(order.totalAmountMinor) > 0;
+      const policy = canPay ? refundPolicy(order) : '';
+      state.payableOrder = canPay ? order : undefined;
+      const amount = `${order.currency} ${(Number(order.totalAmountMinor) / 100).toFixed(2)}`;
       this.setData({
-        orderNumber: order.orderNumber, amount: `${order.currency} ${(Number(order.totalAmountMinor) / 100).toFixed(2)}`, canPay,
+        orderNumber: order.orderNumber, amount, canPay, refundPolicy: policy,
+        agreed: !!policy && this.data.agreed && policy === this.data.refundPolicy && amount === this.data.amount,
         message: paid ? tr({ en: 'Payment confirmed. Return to your order to view your entry.', zh: '支付已确认，返回订单查看报名。' })
           : canPay ? tr({ en: 'CubeRoot collects your entry fee. Your entry is confirmed after payment.', zh: '报名费由 CubeRoot 统一收取，支付确认后报名生效。' })
           : tr({ en: 'This order cannot be paid here. Return to your order for details.', zh: '此订单当前无法在这里支付，请返回订单查看详情。' }),
@@ -99,27 +142,40 @@ Page({
       if (states.get(this) === state && state.visible) this.setData({ error: errorMessage(error) });
     }
   },
+  consent(event: WechatMiniprogram.CheckboxGroupChange) {
+    if (!this.data.busy && this.data.refundPolicy) this.setData({ agreed: event.detail.value.includes('agree') });
+  },
   async pay() {
     const state = states.get(this);
-    if (!state || this.data.busy || !this.data.canPay || isDouyinMiniProgram()) return;
+    if (!state || this.data.busy || isDouyinMiniProgram()) return;
+    const { amount, refundPolicy: initialPolicy } = this.data;
+    const ready = () => {
+      if (states.get(this) !== state || !state.visible || !state.payableOrder || !this.data.canPay) return false;
+      // The deadline can pass after polling ends or while opening WeChat.
+      const currentPolicy = refundPolicy(state.payableOrder);
+      if (currentPolicy !== this.data.refundPolicy) {
+        this.setData({ refundPolicy: currentPolicy, agreed: false });
+        return false;
+      }
+      return amount === this.data.amount && initialPolicy === currentPolicy && (!currentPolicy || this.data.agreed);
+    };
+    if (!ready()) return;
     this.setData({ busy: true, error: '' });
     try {
-      if (!state.parameters) {
-        const code = await miniProgramLoginCode();
-        if (states.get(this) !== state) return;
-        const result = await requestJson<{ requestPayment?: PaymentParameters }>(`/platform/orders/${state.orderId}/payment-attempts`, {
-          method: 'POST', token: state.token, timeoutMs: 30_000,
-          body: { provider: 'wechat', clientType: 'miniprogram', code },
-          idempotencyKey: `mini-payment:${state.orderId}:${Date.now()}`,
-        });
-        const params = result.requestPayment;
-        if (!params || params.signType !== 'RSA' || !/^prepay_id=\S+$/.test(params.package)
-          || !/^\d+$/.test(params.timeStamp) || !params.nonceStr || !params.paySign) throw new Error('Invalid payment response');
-        state.parameters = params;
-      }
-      if (states.get(this) !== state || !state.visible) return;
+      // Revalidate all reserved events on every retry. The API can reuse a live attempt.
+      const code = await miniProgramLoginCode();
+      if (!ready()) return;
+      const result = await requestJson<{ requestPayment?: PaymentParameters }>(`/platform/orders/${state.orderId}/payment-attempts`, {
+        method: 'POST', token: state.token, timeoutMs: 30_000,
+        body: { provider: 'wechat', clientType: 'miniprogram', code },
+        idempotencyKey: `mini-payment:${state.orderId}:${Date.now()}`,
+      });
+      const params = result.requestPayment;
+      if (!params || params.signType !== 'RSA' || !/^prepay_id=\S+$/.test(params.package)
+        || !/^\d+$/.test(params.timeStamp) || !params.nonceStr || !params.paySign) throw new Error('Invalid payment response');
+      if (!ready()) return;
       await new Promise<void>((resolve, reject) => miniProgramApi().requestPayment({
-        ...state.parameters!, success: () => resolve(), fail: (error) => reject(error),
+        ...params, success: () => resolve(), fail: (error) => reject(error),
       }));
       if (states.get(this) === state) this.setData({ message: tr({ en: 'Confirming payment…', zh: '正在确认支付结果…' }) });
     } catch (error) {

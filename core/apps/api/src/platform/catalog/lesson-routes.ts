@@ -1,10 +1,11 @@
+import { requestedLessonTasks, withTimerTasks } from './lesson-tasks.js';
 import { requirePlatformAdmin, requirePlatformActor } from '../auth.js';
 import { withIdempotency, platformQuery, isPostgresConflict, sendMutation } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { type JsonObject, isObject, stringField, integerField, enumField, booleanField, readJsonObject } from '../validation.js';
 import { courseKey, requiredParam, authorizeCourseWrite, requireUnarchivedCourse } from './course-access.js';
 import { SLUG, requireBilingualTitle, hashJson } from './course-fields.js';
-import { driveVideoNodeId, driveVideoMediaId, cleanupUnattachedCourseVideo } from './drive-media.js';
+import { driveVideoNodeId, driveVideoMediaId, cleanupUnattachedCourseVideo, previewCourseUpload } from './drive-media.js';
 import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, submitDraftCourseWithLesson, assertNoPendingContentReview, saveLessonWorkingDraft, withdrawPendingContentReview } from './content-review.js';
 import { courseDriveUploadHandlers } from '../../routes/drive.js';
 import { type Context, type Hono } from 'hono';
@@ -29,6 +30,9 @@ function lessonFields(body: JsonObject, required: boolean) {
     titleEn: stringField(body, 'titleEn', { max: 240 }),
     bodyZh, bodyEn,
     videoChapters: body.videoChapters,
+    timerTask: body.timerTask,
+    timerTasks: requestedLessonTasks(body),
+    timerTasksRevision: body.timerTasksRevision,
     durationSeconds: body.durationSeconds === null ? null : integerField(body, 'durationSeconds', { min: 0, max: 86_400 }),
     driveVideo: driveVideoNodeId(body.driveVideo),
     status: enumField(body, 'status', LESSON_STATUSES),
@@ -116,7 +120,8 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
         ? Number((await platformQuery<{ ordinal: number }>(db, 'SELECT COALESCE(MAX(ordinal), 0) + 1 AS ordinal FROM platform_lessons WHERE course_id = $1::uuid', [id]))[0]?.ordinal)
         : input.ordinal;
       if (ordinal == null || !Number.isSafeInteger(ordinal) || ordinal > 1_000_000) badRequest('Lesson order is out of range');
-      const bodyZh = lessonBodyWithVideoChapters(input.bodyZh, input.videoChapters, Boolean(input.driveVideo), input.durationSeconds ?? null);
+      const bodyZh = withTimerTasks(lessonBodyWithVideoChapters(input.bodyZh, input.videoChapters,
+        Boolean(input.driveVideo), input.durationSeconds ?? null), input);
       const mediaId = input.driveVideo ? await driveVideoMediaId(db, actor, input.driveVideo, onStage) : null;
       try {
         const rows = await platformQuery<{ id: string }>(db, `
@@ -144,6 +149,9 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     const found = await platformQuery<Record<string, unknown>>(db, `
       SELECT l.id::text AS id, l.slug, l.ordinal, l.status, l.access_scope AS "liveAccessScope", l.current_revision AS "currentRevision", l.lesson_type AS "lessonType",
         review.status AS "editingReviewStatus",
+        (SELECT jsonb_build_object('timerTask', live.body_zh->'timerTask', 'timerTaskVersion', live.body_zh->'timerTaskVersion',
+          'timerTasks', live.body_zh->'timerTasks', 'timerTaskKey', live.body_zh->'timerTaskKey')
+          FROM platform_lesson_revisions live WHERE live.lesson_id=l.id AND live.revision=l.current_revision) AS "liveTask",
         CASE WHEN review.status IN ('draft','rejected','withdrawn') THEN review.metadata END AS "candidateMetadata",
         r.title_zh AS "titleZh", r.title_en AS "titleEn", r.body_zh AS "bodyZh", r.body_en AS "bodyEn",
         r.media_id::text AS "mediaId", r.cover_media_id::text AS "coverMediaId",
@@ -176,9 +184,9 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     const duration = input.durationSeconds === undefined ? (replacingVideo ? null : old.durationSeconds as number | null) : input.durationSeconds;
     const revision = {
       ...requireBilingualTitle(input.titleZh ?? String(old.titleZh), input.titleEn ?? String(old.titleEn)),
-      bodyZh: lessonBodyWithVideoChapters(input.bodyZh ?? old.bodyZh,
+      bodyZh: withTimerTasks(lessonBodyWithVideoChapters(input.bodyZh ?? old.bodyZh,
         input.videoChapters === undefined ? (replacingVideo ? undefined : previousChapters) : input.videoChapters,
-        Boolean(input.driveVideo || old.mediaId), duration),
+        Boolean(input.driveVideo || old.mediaId), duration), input, old.bodyZh, old.liveTask),
       bodyEn: input.bodyEn ?? old.bodyEn,
     };
     const candidate = isObject(old.candidateMetadata) ? old.candidateMetadata : {};
@@ -267,6 +275,7 @@ async function archiveLesson(c: Context, admin: boolean): Promise<Response> {
 
 export function registerLessonRoutes(platformCatalogRoutes: Hono): void {
   platformCatalogRoutes.post('/platform/instructor/courses/:courseId/lesson-uploads', courseDriveUploadHandlers.create);
+  platformCatalogRoutes.get('/platform/instructor/courses/:courseId/lesson-uploads/:id/preview', previewCourseUpload);
   // HEAD uses Hono's GET dispatch; the shared handler rejects ordinary GET.
   platformCatalogRoutes.on(['GET', 'HEAD'], '/platform/instructor/courses/:courseId/lesson-uploads/:id', courseDriveUploadHandlers.head);
   platformCatalogRoutes.patch('/platform/instructor/courses/:courseId/lesson-uploads/:id', courseDriveUploadHandlers.patch);

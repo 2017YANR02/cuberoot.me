@@ -132,6 +132,16 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
     });
   });
 
+  it('retains an excluded solve in history without offering a broken replay', async () => {
+    const flagged = await solve(await issue(), 200);
+    const attemptId = flagged.attempt.attemptId;
+    const response = await request(`reviews/${attemptId}`, 4, { decision: 'invalidate', note: 'Review fixture' }, undefined, true);
+    expect(response.status).toBe(200);
+    const me = await json(await request(`${week}/me`, 1));
+    expect(me.recentAttempts[0]).toMatchObject({ attemptId, invalidated: true, hasReplay: false, reviewRequired: false });
+    expect(me.top20Attempts).toHaveLength(0);
+  });
+
   it('cascades account deletion from the entry to attempts and device reports', async () => {
     const attempt = await issue(1);
     await deviceRun(attempt, 1);

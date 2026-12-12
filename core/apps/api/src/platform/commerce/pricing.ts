@@ -1,3 +1,5 @@
+import { competitionBaseFee, lockCompetitionCart } from './competition-fees.js';
+import { expireCompetitionHolds, lockCompetitionTickets } from './reservations.js';
 import { competitionOrderContext } from '../competitions.js';
 import { type PlatformDb, platformQuery, lockUserMemberships } from '../db.js';
 import { badRequest, notFound, conflict } from '../errors.js';
@@ -7,7 +9,8 @@ import { couponEligibleSubtotal, couponEligibility } from './coupon-rules.js';
 import { type PricedItem } from './types.js';
 import { hasMembership } from './membership-access.js';
 
-async function priceItem(db: PlatformDb, raw: unknown, member: boolean, userId: number): Promise<PricedItem> {
+async function priceItem(db: PlatformDb, raw: unknown, member: boolean, userId: number, preview: boolean,
+  allocatedSessions: readonly string[], baseFeeMinor: number): Promise<PricedItem> {
   if (!isObject(raw)) badRequest('Each item must be an object');
   const quantity = integerField(raw, 'quantity', { min: 1, max: 1000 }) ?? 1;
   const courseId = typeof raw.courseId === 'string' ? resourceId(raw.courseId, 'courseId') : null;
@@ -88,24 +91,29 @@ async function priceItem(db: PlatformDb, raw: unknown, member: boolean, userId: 
     }>(db, `
       SELECT t.id::text, t.event_id::text, t.code, t.title_zh, t.title_en,
              e.title_zh AS event_title_zh, e.title_en AS event_title_en,
-             t.amount_minor, t.currency, t.capacity, t.reserved_quantity, t.sold_quantity
+             t.amount_minor, t.currency, t.capacity,
+             CASE WHEN $2::boolean AND t.competition_project IS NOT NULL THEN (
+               SELECT COALESCE(SUM(r.quantity),0)::int FROM platform_event_registrations r
+               WHERE r.event_id=t.event_id AND r.ticket_type_id=t.id AND r.status='reserved' AND r.reservation_expires_at>clock_timestamp()
+             ) ELSE t.reserved_quantity END AS reserved_quantity, t.sold_quantity
       FROM platform_event_ticket_types t JOIN platform_events e ON e.id = t.event_id
       WHERE t.id = $1::uuid AND t.status = 'active' AND e.status = 'published'
         AND (t.sales_start_at IS NULL OR t.sales_start_at <= NOW())
         AND (t.sales_end_at IS NULL OR t.sales_end_at > NOW())
       FOR UPDATE OF t
-    `, [ticketId]);
+    `, [ticketId, preview]);
     const row = rows[0];
     if (!row) notFound('Event ticket');
     if (row.reserved_quantity + row.sold_quantity + quantity > row.capacity) conflict('Event ticket is sold out');
-    const competition = await competitionOrderContext(db, { eventId: row.event_id, ticketId: row.id, quantity, userId,
+    const projectFeeMinor = safeMoney(row.amount_minor);
+    const context = await competitionOrderContext(db, { eventId: row.event_id, ticketId: row.id, quantity, userId, preview, allocatedSessions,
       sessionId: typeof raw.competitionSessionId === 'string' ? resourceId(raw.competitionSessionId) : undefined,
       device: typeof raw.device === 'string' ? raw.device : undefined });
     return {
       sellableType: 'event_ticket', fulfillmentType: 'event_registration', quantity,
-      amountMinor: safeMoney(row.amount_minor), currency: row.currency, courseId: null,
+      amountMinor: projectFeeMinor + baseFeeMinor, currency: row.currency, courseId: null,
       productVariantId: null, eventTicketTypeId: row.id, membershipPlanId: null,
-      snapshot: { id: row.id, eventId: row.event_id, code: row.code, titleZh: row.title_zh || row.event_title_zh, titleEn: row.title_en || row.event_title_en, ...(competition ? { competition } : {}) },
+      snapshot: { id: row.id, eventId: row.event_id, code: row.code, titleZh: row.title_zh || row.event_title_zh, titleEn: row.title_en || row.event_title_en, ...(context ? { competition: { ...context, baseFeeMinor, projectFeeMinor } } : {}) },
       revenueShare: [],
     };
   }
@@ -130,14 +138,30 @@ async function priceItem(db: PlatformDb, raw: unknown, member: boolean, userId: 
 
 // Both preview and creation use the same authoritative pricing and eligibility rules.
 // Preview never reserves inventory, consumes a coupon, or creates an order.
-export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode: string | undefined, userId: number) {
+export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode: string | undefined, userId: number, purpose: 'preview' | 'checkout' = 'preview') {
+    const tickets = rawItems.flatMap(raw => isObject(raw) && typeof raw.eventTicketTypeId === 'string'
+      ? [resourceId(raw.eventTicketTypeId, 'eventTicketTypeId')] : []);
+    const competition = await lockCompetitionCart(db, tickets, rawItems.length, couponCode);
     // Zero-total orders settle in this transaction, so lock before inventory pricing.
     await lockUserMemberships(db, userId);
+    if (competition) {
+      if (purpose === 'checkout') await expireCompetitionHolds(db, tickets);
+      else await lockCompetitionTickets(db, [], tickets);
+    }
     const member = await hasMembership(db, userId);
+    const baseFeeMinor = competition ? await competitionBaseFee(db, competition.eventId, userId, competition.baseFeeMinor) : 0;
     const items: PricedItem[] = [];
-    for (const raw of rawItems) items.push(await priceItem(db, raw, member, userId));
-    const competitionItems = items.filter(item => item.snapshot.competition);
-    if (competitionItems.length && (items.length !== 1 || couponCode)) badRequest('Competition registration requires one project per order without a coupon');
+    const allocatedSessions: string[] = [];
+    const lines = rawItems.map((raw, index) => ({ raw, index, fixed: isObject(raw) && !!raw.competitionSessionId }));
+    if (competition) {
+      // Allocate fixed seats first, preserving request order for fees and responses.
+      lines.sort((a,b) => Number(b.fixed) - Number(a.fixed));
+    }
+    for (const { raw, index } of lines) {
+      const item = await priceItem(db, raw, member, userId, purpose === 'preview', allocatedSessions, index === 0 ? baseFeeMinor : 0);
+      items[index] = item;
+      if (item.snapshot.competition) allocatedSessions.push(item.snapshot.competition.sessionId);
+    }
     const currency = items[0].currency;
     if (items.some((item) => item.currency !== currency)) badRequest('All order items must use one currency');
     const subtotal = items.reduce((sum, item) => sum + item.amountMinor * item.quantity, 0);
@@ -175,5 +199,9 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
       couponId = coupon.id;
     }
     const total = subtotal - discount;
-    return { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor };
+    const competitionFees = competition ? {
+      baseFeeMinor, projectFeeMinor: subtotal - baseFeeMinor,
+      competitionSessionIds: items.map(item => item.snapshot.competition!.sessionId),
+    } : undefined;
+    return { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor, competitionFees };
 }

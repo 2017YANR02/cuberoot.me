@@ -175,6 +175,8 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
     const hasScore = match.status === 'in_progress' || match.status === 'completed';
     const label = match.status === 'in_progress'
       ? match.gameNumber ? t(`第 ${match.gameNumber} 局进行中`, `Game ${match.gameNumber} in progress`) : t('进行中', 'Live')
+      : match.status === 'bye' && !match.playerA && !match.playerB ? t('空签', 'Vacant')
+      : (match.status === 'completed' || match.status === 'bye') && !match.winner ? t('无人胜出', 'No winner')
       : match.status === 'completed' ? t('已结束', 'Complete') : match.status === 'bye' ? t('轮空', 'Bye')
         : match.status === 'pending' ? t('等待落位', 'Awaiting seats')
           : tableView === 'blocked' ? t('等待选手就绪', 'Waiting for competitors to get ready') : t('待开赛', 'Scheduled');
@@ -202,7 +204,7 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
           {own(id) && <small>{t('我', 'You')}</small>}
           <strong>{id && hasScore ? score : '—'}</strong>
         </div>)}
-      {drop && match.side === 'winners' && <small className="competition-match-drop"><CornerDownRight size={12} aria-hidden />
+      {drop && match.side === 'winners' && match.status !== 'bye' && (match.status !== 'completed' || match.winner) && <small className="competition-match-drop"><CornerDownRight size={12} aria-hidden />
         {t('负者去向', 'Loser to')} <span className="competition-code">{competitionMatchCode(drop)}</span></small>}
     </article>;
   }

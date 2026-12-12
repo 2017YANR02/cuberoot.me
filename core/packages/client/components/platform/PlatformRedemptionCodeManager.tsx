@@ -9,8 +9,8 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { loadPlatformResource } from '@/lib/platform-gateway';
 import type { PlatformEntity } from '@/lib/platform-types';
-import { displayPlatformLessonTitle } from '@/lib/platform-course-catalog';
-import { commerceRecord, commerceText } from '@/lib/platform-commerce-format';
+import { platformLessonTitle } from '@/lib/platform-course-catalog';
+import { commerceRecord } from '@/lib/platform-commerce-format';
 import { PlatformState } from './PlatformState';
 import { text, option, field } from './PlatformFormDefinitions';
 import { InviteExpiryField, DomainForm, ActionButton } from './PlatformForm';
@@ -170,7 +170,7 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
           {scope === 'lessons' && <div className="platform-invite-lesson-options">
             {lessons.map(lesson => {
               const id = String(lesson.id);
-              return <BoolToggle key={id} label={displayPlatformLessonTitle(commerceText(lesson, 'title', t))}
+              return <BoolToggle key={id} label={platformLessonTitle(lesson, t)}
                 value={lessonIds.includes(id)} onChange={selected => setSelectedLessons(previous =>
                   selected ? [...previous, id] : previous.filter(value => value !== id))} />;
             })}

@@ -228,6 +228,7 @@
   gap: 14px;
   margin-block-end: 28px;
 }
+.competition-lobby-lead > .weekly-lobby-card:only-child { grid-column: 1 / -1; }
 .competition-lobby .my-competition-feature {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

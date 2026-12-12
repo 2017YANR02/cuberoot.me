@@ -109,6 +109,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
     'view',
     parseAsStringEnum([...VIEW_KEYS]).withDefault('timeGridWeek').withOptions({ history: 'replace' }),
   );
+  const [eventParam, setEventParam] = useQueryState('event', parseAsString);
   const [dateParam, setDateParam] = useQueryState('d', parseAsString.withDefault(''));
   const view: ViewKey = isViewKey(viewParam) ? viewParam : 'timeGridWeek';
 
@@ -313,9 +314,24 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
     });
   }, [events, searchData.events, me?.key]);
 
-  const openInvite = useCallback((e: CalEvent) => {
+  const openSavedEvent = useCallback((e: CalEvent) => {
     openEventByKey(`${e.id}:${e.start}`);
   }, [openEventByKey]);
+
+  // WCA links point to the saved event, including events on a hidden calendar.
+  // Consume once after this owner's events load. Only an explicit save can change it.
+  useEffect(() => {
+    if (!eventParam || !owner || me?.key !== owner || !store.ready) return;
+    const target = events.find(e => String(e.id) === eventParam && e.ownerKey === owner);
+    if (!target && (!store.loadedTo || !/^\d{4}-\d{2}-\d{2}$/.test(dateParam) || store.loading || store.error)) return;
+    if (!target) {
+      const day = dayStart(displayTz, dateParam);
+      if (!(day >= store.loadedFrom && day < store.loadedTo)) return;
+      setToast(tr({ zh: '未找到原日程', en: 'Saved event not found' }));
+    } else if (!dialog) openSavedEvent(target);
+    void setEventParam(null);
+  }, [eventParam, owner, me?.key, store.ready, events, store.loadedTo, dateParam, store.loading,
+    store.error, displayTz, store.loadedFrom, dialog, openSavedEvent, setEventParam]);
 
   // ── 落库 ────────────────────────────────────────────────────────────────
   const draftToPayload = (d: DialogDraft) => ({
@@ -895,7 +911,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           onRename={(id, name) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { name }).catch((e: Error) => setToast(e.message)); }}
           onRecolor={(id, color) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { color }).catch((e: Error) => setToast(e.message)); }}
           onRemove={(id) => void store.removeCalendar(id).catch((e: Error) => setToast(e.message))}
-          onOpenInvite={openInvite}
+          onOpenInvite={openSavedEvent}
         />
         </div>
 

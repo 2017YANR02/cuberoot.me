@@ -77,3 +77,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.sim-algs-list[hidden] { display: none; }
+.sim-alg-options { display: grid; gap: 2px; overflow-y: auto; }
+.sim-alg-options button {
+  display: grid;
+  grid-template-columns: minmax(5em, auto) 1fr;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px;
+  color: var(--foreground);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+.sim-alg-options button:hover, .sim-alg-options button[aria-pressed="true"] { background: var(--muted); }
+.sim-alg-options button > span { color: var(--muted-foreground); font-size: .85em; }
+.sim-alg-options code { white-space: normal; overflow-wrap: anywhere; }
+
+:is(.sim-algs-alg, .sim-alg-options) u.wavy { text-decoration: underline wavy; }
+:is(.sim-algs-alg, .sim-alg-options) strong { font-weight: inherit; }

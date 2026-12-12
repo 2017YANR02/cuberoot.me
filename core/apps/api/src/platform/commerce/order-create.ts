@@ -2,10 +2,9 @@ import { randomBytes } from 'node:crypto';
 import type { PlatformActor } from '../auth.js';
 import { enqueuePlatformEvent, platformQuery, type PlatformDb, type PlatformMutationResult } from '../db.js';
 import { decryptPlatformPrivateData, encryptPlatformPrivateData } from '../data_encryption.js';
-import { badRequest, notFound } from '../errors.js';
-import { isObject, resourceId } from '../validation.js';
+import { badRequest, conflict, notFound } from '../errors.js';
 import { quoteOrder } from './pricing.js';
-import { releaseOrder, reserveOrderItem } from './reservations.js';
+import { reserveOrderItem } from './reservations.js';
 import { settlePaidOrder } from './settlement.js';
 
 function orderNumber(): string {
@@ -13,22 +12,13 @@ function orderNumber(): string {
 }
 
 export async function placePlatformOrder(db: PlatformDb, actor: PlatformActor, rawItems: unknown[], clientOrderKey: string,
-  couponCode?: string, shippingAddressId?: string): Promise<PlatformMutationResult> {
-  const competitionTicketIds=rawItems.flatMap(raw=>isObject(raw)&&typeof raw.eventTicketTypeId==='string'?[resourceId(raw.eventTicketTypeId,'eventTicketTypeId')]:[]);
-  if(competitionTicketIds.length){
-    // Take order locks before ticket locks, matching cancellation/callback lock order.
-    const expired=await platformQuery<{id:string}>(db,`SELECT o.id::text FROM platform_orders o WHERE o.status='pending_payment'
-      AND o.created_at+INTERVAL '30 minutes'<=NOW() AND EXISTS(SELECT 1 FROM platform_order_items i JOIN platform_event_registrations r ON r.order_item_id=i.id
-        WHERE i.order_id=o.id AND r.competition_session_id IS NOT NULL AND r.event_id IN (SELECT event_id FROM platform_event_ticket_types WHERE id=ANY($1::uuid[])))
-      ORDER BY o.id FOR UPDATE OF o SKIP LOCKED`,[competitionTicketIds]);
-    for(const stale of expired){
-      await releaseOrder(db,stale.id,null);
-      await platformQuery(db,`UPDATE platform_payment_attempts SET status='cancelled',failure_code='reservation_expired' WHERE order_id=$1::uuid AND status IN ('initiated','pending')`,[stale.id]);
-      await platformQuery(db,`UPDATE platform_orders SET status='cancelled',cancelled_at=NOW() WHERE id=$1::uuid`,[stale.id]);
-      await enqueuePlatformEvent(db,'platform.order.reservation_expired','platform_order',stale.id,`order:${stale.id}:reservation-expired`,{orderId:stale.id});
-    }
+  couponCode?: string, shippingAddressId?: string, expectedTotalAmountMinor?: number): Promise<PlatformMutationResult> {
+  const { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor, competitionFees } =
+    await quoteOrder(db, rawItems, couponCode, actor.userId!, 'checkout');
+  if (expectedTotalAmountMinor !== undefined && total !== expectedTotalAmountMinor) {
+    conflict(competitionFees ? 'Competition fees changed. Review the total and try again' : 'Order total changed',
+      { currency, totalAmountMinor: total });
   }
-  const { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor } = await quoteOrder(db, rawItems, couponCode, actor.userId!);
   let shippingSnapshotEncrypted: Buffer | null = null;
   let shippingKeyVersion: number | null = null;
   if (items.some((item) => item.fulfillmentType === 'shipment')) {
@@ -80,8 +70,7 @@ export async function placePlatformOrder(db: PlatformDb, actor: PlatformActor, r
     await settlePaidOrder(db, { id: order.id, order_number: order.order_number, buyer_user_id: actor.userId, status: 'paid', currency, total_amount_minor: 0 });
   }
   await enqueuePlatformEvent(db, 'platform.order.created', 'platform_order', order.id, `order:${order.id}:created`, { orderId: order.id });
-  const competition = items[0]?.snapshot.competition as { sessionId?: string } | undefined;
   return { status: 201, body: { id: order.id, orderNumber: order.order_number, status: total === 0 ? 'fulfilled' : 'pending_payment',
-    currency, totalAmountMinor: total, ...(competition?.sessionId ? { competitionSessionId: competition.sessionId } : {}) },
+    currency, totalAmountMinor: total, ...(competitionFees ? { competitionSessionId: competitionFees.competitionSessionIds[0], ...competitionFees } : {}) },
     resourceType: 'platform_order', resourceId: order.id };
 }

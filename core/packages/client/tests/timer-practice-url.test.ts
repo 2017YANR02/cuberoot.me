@@ -95,3 +95,10 @@ it('canonicalizes stage tests to 3×3 without inheriting an ordinary timer mode'
     .toBe('event=333&assess=stage&return=%2Fzh%2Fplatform');
   expect(decode('assess=stage&return=%2F%2Fexample.org').get('return')).toBe('/platform');
 });
+
+it('keeps Solo overlays available in stage mode without admitting another puzzle or manual scramble', () => {
+  for (const overlay of ['video', 'hints']) {
+    const search = decode(`assess=stage&event=444&${overlay}=true&scramble=U&training=home`);
+    expect(encode(search).toString()).toBe(`event=333&assess=stage&return=%2Fplatform&${overlay}=true`);
+  }
+});

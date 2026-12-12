@@ -165,14 +165,15 @@ function soloSeatStatus(seat: CompetitionSoloWatchSeat, t: ReturnType<typeof use
   return t('等待开始', 'Waiting to start');
 }
 
-export function CompetitionSoloTables({ competition }: { competition: OnlineCompetition }) {
+export function CompetitionSoloTables({ competition, finished = false }: { competition: OnlineCompetition; finished?: boolean }) {
   const t = useT();
   const lang = useLang();
-  const { snapshot, error, refresh } = useCompetitionSnapshot(competition.id, getCompetitionSoloWatch, competition.finalizedAt ? 0 : 6000);
+  const { snapshot, error, refresh } = useCompetitionSnapshot(competition.id, getCompetitionSoloWatch, finished || competition.finalizedAt ? 0 : 6000);
   const seats = snapshot?.value.seats;
   useEffect(() => {
     if (window.location.hash === '#competition-solo-tables') document.getElementById('competition-solo-tables')?.scrollIntoView();
   }, []);
+  if (finished && !seats?.length && !error) return null;
   return <section id="competition-solo-tables" className="competition-results">
     <h2>{t('参赛席', 'Competitor seats')}</h2>
     {seats?.length ? <div className="competition-result-scroll"><table className="competition-result-table competition-solo-tables">

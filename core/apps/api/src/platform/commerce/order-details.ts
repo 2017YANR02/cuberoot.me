@@ -2,6 +2,7 @@ import { decryptPlatformPrivateData } from '../data_encryption.js';
 import { type PlatformDb, platformQuery } from '../db.js';
 import { orderPaymentChannels } from '../payment.js';
 import { isObject } from '../validation.js';
+import { activePaymentAttempt, competitionOrderPayable, hasCompetitionItems } from './reservations.js';
 import { type ShipmentEventType } from './types.js';
 
 export function orderIdentityPredicate(id: string, parameter: 1 | 2): string {
@@ -26,7 +27,8 @@ export async function orderDetails(db: PlatformDb, predicate: string, parameters
                ORDER BY lesson.ordinal, lesson.id LIMIT 1
              ) END,
              'unitAmountMinor', i.unit_amount_minor, 'lineTotalAmountMinor', i.line_total_amount_minor,
-             'currency', i.currency, 'snapshot', i.sellable_snapshot
+             'currency', i.currency, 'snapshot', i.sellable_snapshot,
+             'registrationStatus', (SELECT r.status FROM platform_event_registrations r WHERE r.order_item_id=i.id)
            ) ORDER BY i.line_number) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
     FROM platform_orders o LEFT JOIN platform_order_items i ON i.order_id = o.id
     WHERE ${predicate}
@@ -35,13 +37,16 @@ export async function orderDetails(db: PlatformDb, predicate: string, parameters
   const order = rows[0];
   if (!order) return undefined;
   order.paymentChannels = orderPaymentChannels(String(order.currency));
-  const active = await platformQuery(db, `
-    SELECT id::text, provider, status, expires_at AS "expiresAt", checkout_payload
-    FROM platform_payment_attempts WHERE order_id=$1::uuid AND status='pending' AND expires_at>NOW()
-    ORDER BY attempt_number DESC LIMIT 1
-  `, [order.id]);
-  order.activePayment = active[0] ? { id: active[0].id, provider: active[0].provider, status: 'pending',
-    expiresAt: active[0].expiresAt, ...(active[0].checkout_payload as Record<string, unknown> ?? {}) } : null;
+  const [active] = order.status === 'pending_payment' ? await platformQuery(db, `
+    SELECT p.id::text, p.provider, p.expires_at AS "expiresAt", p.checkout_payload, ${hasCompetitionItems} AS competition_order
+    FROM platform_payment_attempts p JOIN platform_orders ON platform_orders.id=p.order_id
+    WHERE p.order_id=$1::uuid AND ${activePaymentAttempt}
+    ORDER BY p.attempt_number DESC LIMIT 1
+  `, [order.id]) : [];
+  order.activePayment = active && (!active.competition_order || await competitionOrderPayable(db, String(order.id)))
+    ? { id: active.id, provider: active.provider, status: 'pending',
+        expiresAt: active.expiresAt, ...(active.checkout_payload as Record<string, unknown>) }
+    : null;
   const events = await platformQuery<{
     id: string; order_item_id: string; entry_type: ShipmentEventType; delta_quantity: number;
     external_reference: string | null; metadata: Record<string, unknown>; created_at: string;

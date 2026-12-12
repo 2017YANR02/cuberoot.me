@@ -13,7 +13,7 @@ import { CompetitionHostAccessContext, useCompetitionRole } from '@/hooks/useCom
 import { useT } from '@/hooks/useT';
 import { useLiveUrlSuffix } from '@/hooks/useLiveUrlSuffix';
 import { hasAdminAccess, nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
-import { COMPETITIONS_PATH, COMPETITION_ACTIVITIES_PATH, COMPETITION_ACTIVITIES_TITLE, COMPETITION_HOST_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, competitionWorkspaceHref, matchCompetitionHostRoute } from '@/lib/competition-links';
+import { WEEKLY_TEST_SECTION, COMPETITIONS_PATH, COMPETITION_ACTIVITIES_PATH, COMPETITION_ACTIVITIES_TITLE, COMPETITION_HOST_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, competitionWorkspaceHref, matchCompetitionHostRoute } from '@/lib/competition-links';
 
 export function CompetitionHostShell({ children }: { children: ReactNode }) {
   const t = useT();
@@ -22,13 +22,15 @@ export function CompetitionHostShell({ children }: { children: ReactNode }) {
   const user = useAuthUser();
   const owner = useOwnerKey();
   const admin = hasAdminAccess(user);
-  const supervisor = useCompetitionRole(admin ? null : 'supervisor');
-  const organizer = useCompetitionRole(admin ? null : 'organizer');
-  const canHost = Boolean(user) && (admin || organizer.allowed);
-  const canSupervise = Boolean(user) && (admin || supervisor.allowed);
   const path = pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '');
   const route = matchCompetitionHostRoute(path.slice(COMPETITION_HOST_PATH.length).split('/').filter(Boolean));
   const active = route?.mode;
+  // Layouts persist across pages. Never carry a previous host check into the local test.
+  const weeklyTest = active === WEEKLY_TEST_SECTION;
+  const supervisor = useCompetitionRole(admin || weeklyTest ? null : 'supervisor');
+  const organizer = useCompetitionRole(admin ? null : 'organizer', weeklyTest ? WEEKLY_TEST_SECTION : '');
+  const canHost = Boolean(user) && (admin || organizer.allowed);
+  const canSupervise = Boolean(user) && (admin || supervisor.allowed);
   const judging = active === 'supervise';
   const adminOnly = active === 'review' || active === 'activities';
   const ready = adminOnly || (judging ? supervisor.ready : organizer.ready);
@@ -63,15 +65,19 @@ export function CompetitionHostShell({ children }: { children: ReactNode }) {
     body = <PlatformState kind="permission" permissionHref={'/account' + nextQuery(returnTo)} />;
   } else if (!ready) {
     body = <PlatformState kind="loading" />;
+  } else if (!adminOnly && (judging ? supervisor.failed : organizer.failed)) {
+    body = <PlatformState kind="error" message={t('暂时无法读取工作台权限。', 'Could not load workspace access.')}
+      onRetry={judging ? supervisor.retry : organizer.retry} />;
   } else if (allowed) {
-    body = <CompetitionHostAccessContext key={owner} value>{children}</CompetitionHostAccessContext>;
+    body = <CompetitionHostAccessContext key={owner} value={canHost ? 'host' : 'supervisor'}>{children}</CompetitionHostAccessContext>;
+    if (weeklyTest) return body;
   } else if (judging || adminOnly) {
     const reason = judging ? t('当前账号没有监督比赛的权限。', 'This account cannot supervise competitions.')
       : active === 'review' ? t('只有网站管理员可以审核赛事。', 'Competition review requires a site administrator.')
         : t('只有网站管理员可以管理活动。', 'Event management requires a site administrator.');
     const returnLabel = canHost ? t('返回办赛概览', 'Back to workspace overview')
       : canSupervise ? t('返回监督场次', 'Back to supervision sessions')
-        : t('返回赛事大厅', 'Back to the competition lobby');
+        : t('返回线上比赛', 'Back to online competitions');
     body = <PlatformState kind="permission" message={reason}
       permissionHref={workspaceReturn} permissionLabel={returnLabel} />;
   } else {

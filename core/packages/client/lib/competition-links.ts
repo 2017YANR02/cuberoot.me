@@ -1,6 +1,8 @@
 export const COMPETITIONS_PATH = '/competitions';
 export const WEEKLY_ARENA_PATH = `${COMPETITIONS_PATH}/weekly`;
 export const COMPETITION_HOST_PATH = '/competitions/workspace';
+export const WEEKLY_TEST_SECTION = 'weekly-test';
+export const WEEKLY_TEST_PATH = `${COMPETITION_HOST_PATH}/${WEEKLY_TEST_SECTION}`;
 export const COMPETITION_ACTIVITIES_PATH = `${COMPETITION_HOST_PATH}/activities`;
 export const COMPETITION_ACTIVITIES_TITLE = { zh: '活动管理', en: 'Event management' } as const;
 export const COMPETITION_HOST_TITLE = { zh: '办赛工作台', en: 'Competition workspace' } as const;
@@ -17,7 +19,7 @@ const hostModes = ['create', 'manage', 'supervise', 'review'] as const;
 const publicModes = ['supervise', 'apply'] as const;
 export type CompetitionHostMode = (typeof hostModes)[number];
 export type CompetitionRoute = { mode: 'browse'; id: string } | { mode: (typeof publicModes)[number] | 'review'; id?: string };
-export type CompetitionHostRoute = { mode: 'overview'; id?: never } | { mode: CompetitionHostMode | 'activities'; id?: string };
+export type CompetitionHostRoute = { mode: 'overview' | typeof WEEKLY_TEST_SECTION; id?: never } | { mode: CompetitionHostMode | 'activities'; id?: string };
 
 export function competitionWorkspaceHref(mode: CompetitionWorkspaceMode, id?: string) {
   const base = mode === 'apply' ? COMPETITIONS_PATH : COMPETITION_HOST_PATH;
@@ -49,6 +51,7 @@ export function matchCompetitionHostRoute(segments: readonly string[]): Competit
   if (!segments.length) return { mode: 'overview' };
   const [slug, id] = segments;
   if (segments.length > 2) return null;
+  if (slug === WEEKLY_TEST_SECTION) return id ? null : { mode: WEEKLY_TEST_SECTION };
   if (slug === 'activities') return { mode: 'activities', id };
   const mode = hostModes.find(candidate => COMPETITION_WORKSPACES[candidate].slug === slug);
   if (!mode || (id && mode !== 'manage' && mode !== 'supervise')) return null;

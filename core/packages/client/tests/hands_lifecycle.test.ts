@@ -163,7 +163,69 @@ describe('hand playback and loading lifecycle', () => {
     expect(frame.grips).toEqual({R: 'home', L: 'home'});
     expect(frame.models.L.group.quaternion.clone().normalize().angleTo(homeLeft().quat.clone().normalize())).toBeLessThan(1e-6);
   });
-  it.runIf(haveManoHands)('alternates support at each quarter of a whole y2 return and bounds the wrist travel', async () => {
+  it.each([['x', -1], ['x', 1], ['y', -1], ['y', 1]] as const)(
+    'carries both palms through a formula %s turn (%i) in playback and seek', async (axis, dir) => {
+      const { rig, cube } = createRig();
+      await ready(rig);
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(value => { frame = value; });
+      const layers = [0, 1, 2];
+      const pose = simulateGrips([{ axis, layers, quarters: dir }], 3);
+      rig.stageFollowing({ axis, layers, dir, quarters: 1 });
+      const groups = cube.table.groups[axis];
+      for (let degrees = 1; degrees <= 90; degrees++) {
+        for (const group of groups) group.angle = dir * degrees * Math.PI / 180;
+        rig.tick(4);
+      }
+      const carried = { R: frame.models.R.group.quaternion.clone(), L: frame.models.L.group.quaternion.clone() };
+      for (const group of groups) group.angle = 0;
+      for (let i = 0; i < 35; i++) {
+        rig.tick(16, false, false);
+        for (const side of ['L', 'R'] as const) {
+          expect(frame.models[side].group.quaternion.angleTo(carried[side])).toBeLessThan(.001);
+        }
+      }
+      const seek = createRig().rig;
+      seek.setGrips(pose.R, pose.L, pose.wristAngles);
+      await ready(seek);
+      let sought!: HandDiagnosticFrame;
+      seek.subscribeDiagnostics(value => { sought = value; });
+      seek.tick(0);
+      for (const side of ['L', 'R'] as const) {
+        expect(sought.models[side].group.quaternion.angleTo(carried[side])).toBeLessThan(.001);
+        if (axis === 'x') expect(frame.grips[side]).toBe(dir < 0 ? 'down' : 'up');
+      }
+    });
+
+  it.each([['x', -1, 1, 'down'], ['y', 1, 1, 'up'], ['z', -1, 2, 'halfDown']] as const)(
+    'lands a whole %s turn directly in its written grips', async (axis, dir, quarters, grip) => {
+      const { rig, cube } = createRig();
+      await ready(rig);
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(f => { frame = f; });
+      rig.stageFollowing({ axis, dir, quarters, layers: [0, 1, 2],
+        landingGrips: [{ side: 'R', grip }, { side: 'L', grip: 'home' }] });
+      const groups = cube.table.groups[axis];
+      for (let degree = 1; degree <= 90 * quarters; degree++) {
+        for (const group of groups) group.angle = dir * degree * Math.PI / 180;
+        rig.tick(4);
+      }
+      const wrist = frame.models.R.group.quaternion.clone().normalize();
+      for (const group of groups) group.angle = 0;
+      for (let i = 0; i < 220; i++) {
+        rig.tick(16);
+        if (axis === 'x') expect(frame.models.R.group.quaternion.clone().normalize().angleTo(wrist)).toBeLessThan(.001);
+        if (!rig.isRegripping) break;
+      }
+      expect(rig.isRegripping).toBe(false);
+      expect(frame.grips).toEqual({ R: grip, L: 'home' });
+    });
+
+  it.runIf(haveManoHands).each([
+    { move: 'y2', handoffs: ['R', 'L', 'R', 'L'] },
+    { move: 'y', handoffs: ['R', 'L', 'R'] },
+    { move: "y'", handoffs: ['R', 'L', 'R'] },
+  ])('alternates support during a whole $move return and bounds the wrist travel', async ({ move, handoffs }) => {
     await useManoHands();
     const { rig } = createRig(), cube = new Cube(3);
     const { x, y, z } = cube.table.groups;
@@ -178,7 +240,7 @@ describe('hand playback and loading lifecycle', () => {
       const wrists = () => sides.map(side => frame.models[side].group.localToWorld(WRIST_LOCAL.clone()));
       let previous = wrists(), peak = 0;
       const sequence: string[] = [];
-      expect(cube.twister.twist(new TwistAction('y2'), false, false, 60)).toBe(true);
+      expect(cube.twister.twist(new TwistAction(move), false, false, 60)).toBe(true);
       for (let i = 0; i < 260 && (cube.busy || rig.isRegripping); i++) {
         tweener.update(.96);
         rig.tick(16);
@@ -187,17 +249,28 @@ describe('hand playback and loading lifecycle', () => {
         peak = Math.max(peak, ...distances);
         if (!cube.busy && rig.isRegripping) {
           const moving = sides.filter((_, hand) => distances[hand] > .1);
-          if (moving.length === 1 && sequence.at(-1) !== moving[0]) {
-            const support = moving[0] === 'R' ? 'L' : 'R';
+          if (moving.length === 1) {
+            const driver = moving[0], support = driver === 'R' ? 'L' : 'R';
             const pieces = readDiagnosticPieces(cube);
-            expect(measureIndexContact(skin[support].samplePoints('index'), pieces).contacts.length).toBeGreaterThan(0);
-            sequence.push(moving[0]);
+            let supportingDigits = 0;
+            for (const side of sides) {
+              for (const finger of ['thumb', 'index', 'middle', 'ring', 'pinky'] as const) {
+                const contact = measureIndexContact(skin[side].samplePoints(finger), pieces);
+                expect(contact.penetration.depthU, `${move} frame ${i}: ${side} ${finger}`).toBe(0);
+                if (side === support && contact.contacts.length) supportingDigits++;
+              }
+            }
+            expect(supportingDigits).toBeGreaterThanOrEqual(move === 'y2' ? 1 : 2);
+            if (sequence.at(-1) !== driver) {
+              expect(measureIndexContact(skin[support].samplePoints('index'), pieces).contacts.length).toBeGreaterThan(0);
+              sequence.push(driver);
+            }
           }
         }
         previous = next;
       }
       expect(rig.isRegripping || cube.busy).toBe(false);
-      expect(sequence).toEqual(['R', 'L', 'R', 'L']);
+      expect(sequence).toEqual(handoffs);
       expect(peak).toBeLessThan(48);
     } finally { cube.dispose(); }
   });
@@ -490,12 +563,14 @@ describe('hand playback and loading lifecycle', () => {
         const thumbs = transforms('thumb'), ringBefore = transforms('ring');
         const check = () => transforms('thumb').forEach((value,i) => expect(value, `R=${R} L=${L}`).toBeCloseTo(thumbs[i],3));
         if (prepared) for (let i = 0; i < 10; i++) { rig.tick(40); check(); }
+        let ringMoved = false;
         for (const progress of [.01, .25, .5, .75, 1]) {
           cube.table.groups.y[0].angle = dir * quarters * Math.PI / 2 * progress;
           rig.tick(16); check();
+          ringMoved ||= transforms('ring').some((value, i) => Math.abs(value - ringBefore[i]) > 1e-5);
         }
         // The layer still drives the selected finger; freezing the whole rig is not a fix.
-        expect(transforms('ring')).not.toEqual(ringBefore);
+        expect(ringMoved, `ring motion at R=${R} L=${L}`).toBe(true);
         cube.table.groups.y[0].angle = 0;
         // Check the recovery boundary too, before normal idle motion resumes.
         for (let i = 0; i < 6; i++) { rig.tick(40); if (!rig.isRegripping) check(); }
@@ -674,7 +749,11 @@ describe('hand playback and loading lifecycle', () => {
     expect(rig.prepareTwist('y', [2], 1)).toBe(true);
     rig.setGrips(gripQuat('down'), gripQuat('home'));
     await ready(rig);
-    // Right-down F uses a down-push, while home F would require a top-push reach.
+    let frame!: HandDiagnosticFrame;
+    rig.subscribeDiagnostics(f => { frame = f; });
+    expect(rig.prepareTwist('z', [2], 1)).toBe(true);
+    for (let i = 0; i < 12; i++) rig.tick(20);
+    expect(frame.grips).toEqual({ R: 'down', L: 'home' });
     expect(rig.prepareTwist('z', [2], 1)).toBe(false);
     expect(rig.isReachPreparing).toBe(false);
   });
@@ -839,7 +918,8 @@ describe('hand playback and loading lifecycle', () => {
     cube.table.groups.x[2].angle = 0;
     rig.setGrips(gripQuat('down'), gripQuat('home'));
     rig.tick(16);
-    expect(rig.prepareTwist('z', [2], 1)).toBe(false);
+    expect(rig.isReachPreparing).toBe(false);
+    expect(rig.prepareTwist('z', [2], 1)).toBe(true);
   });
 
   it('cleans up a partial load failure, allows cube playback, and retries both hands', async () => {

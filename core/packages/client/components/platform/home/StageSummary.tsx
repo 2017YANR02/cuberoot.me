@@ -47,9 +47,9 @@ export function HomeAssessmentSlots({ scores = [], active }: { scores?: string[]
   </ol>;
 }
 
-export function StageSummary({ result, loading, promoted, preview, onPreview, assessmentHref, onBeginner }: {
+export function StageSummary({ result, loading, promoted, preview, onPreview, assessmentHref, onBeginner, onboarding }: {
   result: ReturnType<typeof resolveStageSource>; loading: boolean; promoted?: AssessmentStage; preview?: AssessmentStage;
-  onPreview(stage: AssessmentStage): void; assessmentHref: string; onBeginner(): void;
+  onPreview(stage: AssessmentStage): void; assessmentHref: string; onBeginner(): void; onboarding: boolean;
 }) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
@@ -61,14 +61,15 @@ export function StageSummary({ result, loading, promoted, preview, onPreview, as
   const compactGap = measured && stageProgress(stage, measured.ao5Ms)?.gap;
   const gapText = typeof compactGap === 'number' ? t(`差 ${formatAo5(compactGap)}`, `−${formatAo5(compactGap)}s`) : '';
   return <section className="study-stage" aria-labelledby="study-stage-title" aria-busy={loading || undefined}>
-    <h2 id="study-stage-title">{t('我的阶段', 'My stage')}</h2>
+    <h2 id="study-stage-title" className={source === 'untested' ? 'sr-only' : undefined}>{t('我的阶段', 'My stage')}</h2>
     {loading ? <div className="study-stage-skeleton"><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></div>
       : source === 'untested' ? <div className="study-intro">
         <h3>{t('测 5 把，找到你的起点', 'Do 5 solves to find your starting point')}</h3>
         <p>{t('按 WCA 规则去掉最快和最慢一把，取中间 3 把平均（Ao5）。', 'Your best and worst solves are dropped, and the middle three are averaged (Ao5), as in WCA.')}</p>
-        <HomeAssessmentSlots />
-        <AppLink className="platform-button platform-button-primary" href={assessmentHref}>{t('去计时器测 5 把', 'Start 5 timed solves')}<ArrowRight aria-hidden /></AppLink>
-        <AppLink className="platform-home-secondary" href="/tutorial/lbl" onClick={onBeginner}>{t('还不会复原？从入门开始', "Can't solve yet? Start here")}</AppLink>
+        <div className="study-intro-actions">
+          <AppLink className={onboarding ? 'platform-button platform-button-primary' : 'platform-button'} href={assessmentHref}>{t('去计时器测 5 把', 'Start 5 timed solves')}<ArrowRight aria-hidden /></AppLink>
+          <AppLink className="platform-home-secondary" href="/tutorial/lbl" onClick={onBeginner}>{t('还不会复原？从入门开始', "Can't solve yet? Start here")}</AppLink>
+        </div>
         {preview && <StageLadder stage={stage} preview={preview} onPreview={onPreview} animate={false} />}
       </div> : <>
         {measured && <div className="study-stage-compact">
@@ -86,7 +87,7 @@ export function StageSummary({ result, loading, promoted, preview, onPreview, as
           <div className="study-stage-path">
             <StageLadder stage={stage} assessment={measured} preview={preview} onPreview={onPreview} animate={promoted === stage} />
             {measured && <p>{gap}</p>}
-            <AppLink className={measured ? 'platform-button' : 'platform-button platform-button-primary'} href={assessmentHref}>
+            <AppLink className="platform-button" href={assessmentHref}>
               {measured ? t('重新测试', 'Retest') : t('测 5 把确认', 'Confirm with 5 solves')}
             </AppLink>
           </div>

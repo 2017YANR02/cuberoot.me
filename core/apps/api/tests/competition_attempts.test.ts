@@ -35,7 +35,7 @@ beforeEach(() => {
     if (sql.includes('SELECT a.attempt_number')) return attempts;
     if (sql.includes('INSERT INTO platform_competition_attempts')) {
       attempts.push({ attemptNumber: params[1], scramble: params[2], issuedAt: '2026-09-10T12:00:01Z', recordedAt: null });
-      return [];
+      return [{ registration_id: id }];
     }
     if (sql.includes('UPDATE platform_competition_attempts')) {
       const attempt = attempts.find(a => a.attemptNumber === params[1] && !a.recordedAt);
@@ -149,7 +149,7 @@ describe('Ao5 leaderboard before check-in', () => {
         expect(params.slice(0, 3)).toEqual([sessionId, '333', 'smart']);
         return [];
       }
-      if (pendingSeat && sql.trim() === 'SELECT clock_timestamp() AS now') return [{ now: serverNow }];
+      if (pendingSeat && sql.includes('SELECT clock_timestamp() AS now,s.ends_at')) return [{ now: serverNow, ends_at: new Date(+serverNow + 60000) }];
       if (pendingSeat && sql.includes('ORDER BY r.id FOR UPDATE OF r')) {
         return [{ id, checked_in_at: null, recorded_at: null, inspect_at: null, solve_at: null, late_device_connection: false }];
       }

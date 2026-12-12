@@ -4,6 +4,8 @@ import {
   platformDb,
   withIdempotency,
   requireCourseEntitlement,
+  courseEntitlementPredicate,
+  CURRENT_COURSE_GRANT_PREDICATE,
   enqueuePlatformEvent,
   sendMutation,
 } from '../db.js';
@@ -38,25 +40,34 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
     const courseIds = c.req.query('courseIds')?.split(',').slice(0, 100).map(id => resourceId(id, 'courseIds')) ?? [];
     const rows = await platformQuery(platformDb(), `
       SELECT COUNT(*) OVER()::int AS "resultTotal", e.course_id::text AS id, course.slug, e.status, course.status AS "courseStatus",
+             (${CURRENT_COURSE_GRANT_PREDICATE}) AS "hasCurrentGrant",
              COALESCE(NULLIF(cr.title_zh, ''), cr.title_en) AS title,
              cr.title_zh AS "titleZh", cr.title_en AS "titleEn", cr.presentation,
-             COUNT(lesson.id)::int AS "totalLessons", COUNT(lesson.id) FILTER (WHERE progress.status = 'completed')::int AS "completedLessons",
-             (SELECT l.id::text FROM platform_lessons l LEFT JOIN platform_lesson_progress p ON p.lesson_id=l.id AND p.user_id=e.user_id
-               WHERE l.course_id=e.course_id AND l.status='published'
-               ORDER BY (p.status='in_progress') DESC NULLS LAST, p.updated_at DESC NULLS LAST, l.ordinal LIMIT 1) AS "continueLessonId",
+             COUNT(directory.id)::int AS "totalLessons",
+             COUNT(directory.id) FILTER (WHERE progress.status='completed')::int AS "completedLessons",
+             COUNT(directory.id) FILTER (WHERE directory.available)::int AS "availableLessons",
+             (array_agg(directory.id::text ORDER BY
+                CASE progress.status WHEN 'in_progress' THEN 0 WHEN 'completed' THEN 2 ELSE 1 END,
+                CASE WHEN progress.status='in_progress' THEN progress.updated_at END DESC NULLS LAST,
+                directory.ordinal, directory.id) FILTER (WHERE directory.available))[1] AS "continueLessonId",
              COALESCE(ROUND(AVG(COALESCE(progress.progress_bps, 0)))::integer, 0) AS "progressBps"
       FROM platform_course_entitlements e
       JOIN platform_courses course ON course.id = e.course_id AND course.is_public
       LEFT JOIN platform_course_revisions cr
         ON cr.course_id = course.id AND cr.revision = course.current_revision
-      LEFT JOIN platform_lessons lesson ON lesson.course_id = course.id AND lesson.status = 'published'
+      LEFT JOIN LATERAL (
+        SELECT lesson.id, lesson.ordinal, course.status IN ('published','unlisted') AND lesson.current_revision IS NOT NULL
+          AND (lesson.access_scope='public' OR ${courseEntitlementPredicate('lesson.course_id', 'lesson.id')}) AS available
+        FROM platform_lessons lesson
+        WHERE lesson.course_id=course.id AND lesson.status='published'
+      ) directory ON TRUE
       LEFT JOIN platform_lesson_progress progress
-        ON progress.lesson_id = lesson.id AND progress.user_id = e.user_id
+        ON progress.lesson_id = directory.id AND progress.user_id = e.user_id
       WHERE e.user_id = $1 AND ($4::text IS NULL OR ((e.course_id::text=$4 OR course.slug=$4) AND e.status='active' AND e.valid_from<=NOW() AND (e.valid_until IS NULL OR e.valid_until>NOW())))
       AND (cardinality($5::text[])=0 OR (
         e.course_id::text=ANY($5::text[]) AND e.status='active' AND e.valid_from<=NOW() AND (e.valid_until IS NULL OR e.valid_until>NOW())
       ))
-      GROUP BY e.course_id, e.user_id, course.slug, e.status, course.status, cr.title_zh, cr.title_en, cr.presentation
+      GROUP BY e.id, course.slug, course.status, cr.title_zh, cr.title_en, cr.presentation
       ORDER BY MAX(e.updated_at) DESC, e.course_id LIMIT $2 OFFSET $3
     `, [actor.userId,paged?pageSize:null,paged?offset:0,c.req.query('courseId')??null,courseIds]);
     privateNoStore(c);

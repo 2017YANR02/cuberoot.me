@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { parseAsString, useQueryStates } from 'nuqs';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
-import { ACCOUNT_LOCATION_REQUIREMENTS, WEEKLY_ARENA_GRACE_MS, WEEKLY_ARENA_SMART_PROJECTS, currentUtcWeekKey, parseUtcWeekKey, utcWeekWindow, type WeeklyArenaMe, type WeeklyArenaResult, type WeeklyArenaRow } from '@cuberoot/shared/weekly-arena';
+import { ACCOUNT_LOCATION_REQUIREMENTS, WEEKLY_ARENA_GRACE_MS, WEEKLY_ARENA_SMART_PROJECTS, currentUtcWeekKey, parseUtcWeekKey, utcWeekWindow, type WeeklyArenaActiveAttempt, type WeeklyArenaDnf, type WeeklyArenaMe, type WeeklyArenaResult, type WeeklyArenaRow } from '@cuberoot/shared/weekly-arena';
 import { COMPETITION_INTERMISSION_MS, type Solve } from '@cuberoot/shared/timer';
 import { BatteryLevelIcon, TimerDeviceCenter, TIMER_DEVICE_CENTER_LABELS } from '@cuberoot/timer-ui';
 import { Bluetooth } from 'lucide-react';
@@ -14,23 +14,25 @@ import { CompactSelect } from '@/components/CompactSelect';
 import PageBackLink from '@/components/PageBackLink';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import { eventDisplayName } from '@/lib/wca-events';
+import { CompetitionHostAccessContext } from '@/hooks/useCompetitionRole';
 import { useT } from '@/hooks/useT';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { tr, useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
-import { COMPETITIONS_PATH, WEEKLY_ARENA_PATH } from '@/lib/competition-links';
+import { COMPETITION_HOST_PATH, COMPETITIONS_PATH, WEEKLY_ARENA_PATH } from '@/lib/competition-links';
 import {
   getWeeklyArenaLeaderboard, getWeeklyArenaMe, getWeeklyArenaReplay, nextWeeklyArenaAttempt,
   setWeeklyArenaPhase, startWeeklyArenaDevice, submitWeeklyArenaDevice, syncWeeklyArenaLocation, type WeeklyArenaScope,
   type WeeklyArenaLeaderboard,
 } from '@/lib/weekly-arena-api';
-import { ArenaBoardToggle, type Readout } from './CompetitionArenaParts';
+import { ArenaBoardToggle, type ArenaCube, type Readout } from './CompetitionArenaParts';
 import { CompetitionReplayDialog, replaySolve } from './CompetitionReconstruction';
 import { useCompetitionCube, type CompetitionCubeTransport } from './useCompetitionCube';
 import { canResetCompetitionCube } from './competition-cube-reset';
 import { useWeeklyArenaClock, weeklyArenaCountdown } from './useWeeklyArena';
 import { WeeklyArenaBoard, WeeklyArenaDetailDialog, WEEKLY_BOARD_PAGE, WEEKLY_CONTINENTS, useWeeklyRegions, useWeeklyScopeLabel, weeklySeconds } from './WeeklyArenaBoard';
+import { WeeklyArenaTestSession } from './weekly-arena-test-session';
 import { WeeklyArenaStage, type WeeklyFeedback } from './WeeklyArenaStage';
 import '@app-foundation/navigation-ui/resize-divider.css';
 import './competition-arena.css';
@@ -46,9 +48,11 @@ const parsers = {
   region: parseAsString.withDefault(''),
 };
 
-export function WeeklyArena() {
+export function WeeklyArena({ testMode = false }: { testMode?: boolean }) {
   const user = useAuthUser();
   const owner = useOwnerKey();
+  const access = useContext(CompetitionHostAccessContext);
+  if (testMode) return user && access === 'host' ? <WeeklyTestSurface key={owner} /> : null;
   return <WeeklyArenaSurface key={owner} loggedIn={Boolean(user)} owner={owner} />;
 }
 
@@ -103,7 +107,6 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const replayRequest = useRef<AbortController | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const boardElement = useRef<HTMLDivElement>(null);
-  const deviceButton = useRef<HTMLButtonElement>(null);
   const activePlayer = useRef(playerKey);
   activePlayer.current = playerKey;
   const activeScope = useRef(scopeKey);
@@ -252,11 +255,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const device = cube.cube.status;
   const phase = cube.phase;
   const locked = phase?.kind === 'confirming' || phase?.kind === 'inspecting' || phase?.kind === 'running';
-  const closeDeviceForSolve = useEffectEvent(() => {
-    if (locked && (cube.deviceOpen || cube.macPrompt)) cube.closeDevice();
-  });
   useEffect(() => {
-    closeDeviceForSolve();
     if (!locked) return;
     replayRequest.current?.abort();
     setSelected(undefined);
@@ -302,10 +301,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   }, [needsScramble, week, project, playerKey, t]);
   const mayCalibrate = canResetCompetitionCube('idle', phase?.kind) && !armed?.inspectAt;
   const interrupted = cube.interrupted;
-  const readout: Readout = interrupted ? { stage: 'idle' } : phase ? { stage: phase.kind, at: phase.at,
-    ...(phase.kind === 'finished' ? { duration: phase.durationMs, reason: phase.reason } : {})
-  } : !armed && feedback ? { stage: 'finished', result: feedback.result.attempt, reason: feedback.result.attempt.dnfReason }
-    : { stage: armed ? 'scrambling' : 'idle' };
+  const readout = weeklyReadout(cube, armed, feedback);
   const intermission = readout.stage === 'finished'
     ? armed ? (cube.recap ? armed.attemptId : null) : (feedback?.replay ? feedback.result.attempt.attemptId : null)
     : null;
@@ -382,8 +378,6 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     ...[...new Set([...(meta?.history ?? []).map(item => item.weekKey), ...(historical ? [week] : [])])].map(value => ({ value, label: value.replace('-', ' ') })),
   ];
   const selectedWeek = historical ? week : '';
-  const deviceName = device.deviceName || tr(TIMER_DEVICE_CENTER_LABELS.connected);
-  const connectLabel = t('连接智能魔方', 'Connect smart cube');
   const boardView = <WeeklyArenaBoard data={standings} me={personalForScope ?? (me ? { ...me, rank: null, prevCompetitor: null } : null)}
     loggedIn={loggedIn} accountHref={accountHref} zones={zones} scope={scope} selection={selection}
     offset={offset} current={!historical} failed={metaFailed || (board?.key === boardKey && board.failed)} locked={locked}
@@ -392,8 +386,8 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   return <main className="competition-arena weekly-arena" data-focus={focus || undefined} data-weekly-stage={readout.stage}>
     <header className="competition-arena-hud weekly-hud">
       <div className="competition-arena-brand weekly-brand">
-        <PageBackLink fallback={COMPETITIONS_PATH} acceptEntry={path => path === COMPETITIONS_PATH || path === `/zh${COMPETITIONS_PATH}`}
-          label={t('返回比赛大厅', 'Back to competitions')} />
+        <PageBackLink fallback={COMPETITIONS_PATH} acceptEntry={path => path.split(/[?#]/)[0].replace(/^\/(?:zh|en)(?=\/)/, '') === COMPETITIONS_PATH}
+          label={t('返回线上比赛', 'Back to online competitions')} />
         <h1>{t('周擂台赛', 'Weekly Arena')}</h1>
         {meta && <CompactSelect items={weekItems} label={weekItems.find(item => item.value === selectedWeek)?.label ?? week} value={selectedWeek}
           showArrow triggerClassName="weekly-week-trigger"
@@ -424,28 +418,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
             {entry?.qualified && <span>{t(`本周有效 ${entry.validAttempts} 把`, `${entry.validAttempts} valid solves`)}</span>}
           </> : null}
       </div>
-      <div className="competition-arena-hardware weekly-hardware">
-        <TimerDeviceCenter triggerRef={deviceButton} className="weekly-device-center" directSingleItem hideTooltip
-          ariaLabel={tr(TIMER_DEVICE_CENTER_LABELS.title)} menuLabel={tr(TIMER_DEVICE_CENTER_LABELS.menu)} triggerLabel={tr(TIMER_DEVICE_CENTER_LABELS.trigger)}
-          items={[{
-            id: 'smart-cube', kind: 'smart-cube', active: device.connected, disabled: locked,
-            label: device.connected ? `${deviceName}${device.battery == null ? '' : `, ${device.battery}%`}` : connectLabel,
-            onSelect: () => cube.openDevice(true, true),
-          }]}
-          triggerContent={<>
-            {device.connected ? <i className="competition-arena-connected" aria-hidden /> : <Bluetooth size={15} aria-hidden />}
-            <span className="weekly-device-name">{device.connected ? deviceName : t('未连接', 'Disconnected')}</span>
-            {device.connected && device.battery != null && <><BatteryLevelIcon level={device.battery} width={20} height={14} /><span>{device.battery}%</span></>}
-          </>} />
-        <button type="button" className="competition-secondary competition-arena-focus" aria-pressed={focus} disabled={locked} onClick={() => {
-          setFocus(!focus); persistItem(FOCUS_KEY, focus ? '0' : '1');
-        }}>{t('专注', 'Focus')}</button>
-        {!locked && (cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={isZh} anchorRef={deviceButton} anchorAlign="end" closeOnDisconnect={false}
-          cube={cube.cube} allowDeviceCalibration={mayCalibrate} onResetGyro={mayCalibrate ? cube.resetView : undefined}
-          onSkipRememberedReconnect={cube.onSkipRememberedReconnect} fallbackPicker={cube.fallbackPicker}
-          connectAttempt={cube.connectAttempt} onClose={cube.closeDevice} onConnect={cube.connectDevice}
-          macPrompt={cube.macPrompt} onSubmitMac={cube.resolveMac} onCancelMac={() => cube.resolveMac(null)} />}
-      </div>
+      <WeeklyHardware cube={cube} locked={locked} mayCalibrate={mayCalibrate} focus={focus} setFocus={setFocus} />
     </header>
     <div ref={grid} className="weekly-grid">
       {!narrow && !focus && <div ref={boardElement} className="weekly-board-desktop" id="weekly-desktop-board">{boardView}</div>}
@@ -482,5 +455,126 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
       onReplay={(id, number) => void openReplay(selected.week, id, number, false)} />}
     {!locked && replay && <CompetitionReplayDialog own={replay.solve} number={replay.number}
       settlement={historical && !withinGrace} onClose={() => setReplay(null)} />}
+  </main>;
+}
+
+function weeklyReadout({ interrupted, phase }: ArenaCube, armed: WeeklyArenaActiveAttempt | null, feedback: WeeklyFeedback | null): Readout {
+  return interrupted ? { stage: 'idle' } : phase ? { stage: phase.kind, at: phase.at,
+    ...(phase.kind === 'finished' ? { duration: phase.durationMs, reason: phase.reason } : {})
+  } : !armed && feedback ? { stage: 'finished', result: feedback.result.attempt, reason: feedback.result.attempt.dnfReason }
+    : { stage: armed ? 'scrambling' : 'idle' };
+}
+
+function WeeklyHardware({ cube, locked, mayCalibrate, focus, setFocus }: {
+  cube: ArenaCube; locked: boolean; mayCalibrate: boolean; focus?: boolean; setFocus?(value: boolean): void;
+}) {
+  const t = useT();
+  const isZh = useLang() === 'zh';
+  const deviceButton = useRef<HTMLButtonElement>(null);
+  const device = cube.cube.status;
+  const closeDeviceForSolve = useEffectEvent(() => {
+    if (locked && (cube.deviceOpen || cube.macPrompt)) cube.closeDevice();
+  });
+  useEffect(() => { closeDeviceForSolve(); }, [locked]);
+  const deviceName = device.deviceName || tr(TIMER_DEVICE_CENTER_LABELS.connected);
+  const connectLabel = t('连接智能魔方', 'Connect smart cube');
+  return <div className="competition-arena-hardware weekly-hardware">
+    <TimerDeviceCenter triggerRef={deviceButton} className="weekly-device-center" directSingleItem hideTooltip
+      ariaLabel={tr(TIMER_DEVICE_CENTER_LABELS.title)} menuLabel={tr(TIMER_DEVICE_CENTER_LABELS.menu)} triggerLabel={tr(TIMER_DEVICE_CENTER_LABELS.trigger)}
+      items={[{
+        id: 'smart-cube', kind: 'smart-cube', active: device.connected, disabled: locked,
+        label: device.connected ? `${deviceName}${device.battery == null ? '' : `, ${device.battery}%`}` : connectLabel,
+        onSelect: () => cube.openDevice(true, true),
+      }]}
+      triggerContent={<>
+        {device.connected ? <i className="competition-arena-connected" aria-hidden /> : <Bluetooth size={15} aria-hidden />}
+        <span className="weekly-device-name">{device.connected ? deviceName : t('未连接', 'Disconnected')}</span>
+        {device.connected && device.battery != null && <><BatteryLevelIcon level={device.battery} width={20} height={14} /><span>{device.battery}%</span></>}
+      </>} />
+    {focus !== undefined && <button type="button" className="competition-secondary competition-arena-focus" aria-pressed={focus} disabled={locked} onClick={() => {
+      setFocus?.(!focus); persistItem(FOCUS_KEY, focus ? '0' : '1');
+    }}>{t('专注', 'Focus')}</button>}
+    {!locked && (cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={isZh} anchorRef={deviceButton} anchorAlign="end" closeOnDisconnect={false}
+      cube={cube.cube} allowDeviceCalibration={mayCalibrate} onResetGyro={mayCalibrate ? cube.resetView : undefined}
+      onSkipRememberedReconnect={cube.onSkipRememberedReconnect} fallbackPicker={cube.fallbackPicker}
+      connectAttempt={cube.connectAttempt} onClose={cube.closeDevice} onConnect={cube.connectDevice}
+      macPrompt={cube.macPrompt} onSubmitMac={cube.resolveMac} onCancelMac={() => cube.resolveMac(null)} />}
+  </div>;
+}
+
+// Keep the live clock, leaderboard, location and active-attempt effects entirely unmounted.
+function WeeklyTestSurface() {
+  const t = useT();
+  const [session] = useState(() => new WeeklyArenaTestSession());
+  const [active, setActive] = useState<WeeklyArenaActiveAttempt | null>(null);
+  const [feedback, setFeedback] = useState<WeeklyFeedback | null>(null);
+  const [nextAt, setNextAt] = useState<number | null>(null);
+  const [replay, setReplay] = useState<{ solve: Solve; number: number } | null>(null);
+
+  function finish(round: WeeklyArenaActiveAttempt, outcome: number | WeeklyArenaDnf, solve: Solve | null) {
+    const result = session.finish(round, outcome, solve);
+    if (!result) return;
+    setFeedback({ result, replay: solve });
+    setActive(null);
+    if (solve && outcome !== 'abandoned') setNextAt(performance.now() + COMPETITION_INTERMISSION_MS);
+  }
+
+  const transport: CompetitionCubeTransport = {
+    ephemeral: true, keepScrambleUntilAligned: true,
+    async start() { return { runId: active?.attemptId }; },
+    async phase(phase, _key, _ms, reason, partial) {
+      if (!active || phase === 'inspecting' || phase === 'solving') return;
+      finish(active, phase === 'timeout' ? reason ?? 'solve_timeout' : phase, partial ?? null);
+    },
+    async report(report) {
+      if (!active) return;
+      const solve = replaySolve(active.attemptId, { ...report, timestamp: new Date().toISOString() });
+      finish(active, report.disconnected ? 'disconnected' : report.durationMs, solve);
+    },
+  };
+  const cube = useCompetitionCube({
+    id: 'weekly-test', duel: false, smart: true, roomId: null, credentials: null,
+    roundNumber: active?.attemptNumber ?? 1, settled: !active, transport, refresh() {},
+    round: active ? { number: active.attemptNumber, issued: active.issuedAt, scramble: active.scramble, inspectAt: null } : null,
+    offset: performance.timeOrigin,
+  });
+  const connected = cube.cube.status.connected;
+  useEffect(() => {
+    if (active || !connected) return;
+    const timer = window.setTimeout(() => {
+      setActive(session.next());
+      setNextAt(null);
+    }, nextAt === null ? 0 : Math.max(0, nextAt - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [session, active, connected, nextAt]);
+
+  const readout = weeklyReadout(cube, active, feedback);
+  const locked = readout.stage === 'confirming' || readout.stage === 'inspecting' || readout.stage === 'running';
+  useEffect(() => { if (locked) setReplay(null); }, [locked]);
+  const last = feedback?.result.attempt;
+  return <main className="competition-arena weekly-arena" data-focus data-weekly-stage={readout.stage}>
+    <header className="competition-arena-hud weekly-hud">
+      <div className="competition-arena-brand weekly-brand">
+        <PageBackLink fallback={COMPETITION_HOST_PATH}
+          acceptEntry={path => path.split(/[?#]/)[0].replace(/^\/(?:zh|en)(?=\/)/, '') === COMPETITION_HOST_PATH}
+          label={t('退出测试，返回办赛工作台', 'Exit test and return to the competition workspace')} />
+        <h1>{t('周擂台赛测试', 'Weekly Arena test')}</h1>
+      </div>
+      <div className="competition-arena-status weekly-status">
+        <span>{t('成绩不上榜，退出后清空', 'Unranked · Results clear on exit')}</span>
+      </div>
+      <WeeklyHardware cube={cube} locked={locked} mayCalibrate={canResetCompetitionCube('idle', cube.phase?.kind)} />
+    </header>
+    <div className="weekly-grid">
+      <WeeklyArenaStage testMode cube={cube} active={active} nextAt={nextAt} nextNumber={nextAt !== null && last ? last.attemptNumber + 1 : undefined}
+        readout={readout} project={DEFAULT_PROJECT} me={feedback?.result.me ?? null} loggedIn accountHref="" showProgress
+        historical={false} inGrace={false} busy={false} error="" feedback={feedback} advancing={false}
+        advance={nextAt !== null && last ? { key: last.attemptId, start() { setReplay(null); setNextAt(null); } } : undefined}
+        confirmRestore={false} onEndInterrupted={() => {}}
+        onReplay={(id, number) => { const solve = session.replay(id); if (solve) setReplay({ solve, number }); }}
+        onShowReplay={(solve, number) => setReplay({ solve, number })} />
+    </div>
+    {!locked && replay && <CompetitionReplayDialog own={replay.solve} number={replay.number}
+      settlement={false} onClose={() => setReplay(null)} />}
   </main>;
 }

@@ -51,6 +51,21 @@ export function easeFingerKnuckle(finger: HandModel['fingers']['index'], weight:
   return skinWeight * weight;
 }
 
+/** Swing the palm-side chain toward B about the line from its base to the DIP.
+ * The two endpoints stay fixed. Counter-rotate the distal frame in the
+ * middle phalanx's coordinates to keep the nail on its original bearing. */
+export function sweepWideIndexBack(finger: HandModel['fingers']['index'], radians: number): void {
+  if (!finger.meta || radians === 0) return;
+  const { meta, root, mid, tip } = finger;
+  metaAxis.copy(tip.position).applyQuaternion(mid.quaternion).add(mid.position)
+    .applyQuaternion(root.quaternion).add(root.position).normalize();
+  rotation.setFromAxisAngle(metaAxis, radians);
+  meta.quaternion.multiply(rotation);
+  local.multiplyQuaternions(root.quaternion, mid.quaternion);
+  rotation.invert().multiply(local);
+  tip.quaternion.premultiply(local.invert().multiply(rotation));
+}
+
 /** Measure the remaining roll from the hand's gripping pose as well as bind.
  * A flexed and splayed proximal phalanx can have little bind-axis twist
  * while the skin still turns substantially from the grip. Keep the nail frame. */

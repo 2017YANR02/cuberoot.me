@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, Activity, createElement, Fragment, useSyncExternalStore } from 'react';
+import { act, Activity, createElement, Fragment, useState, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArenaBoardToggle, ArenaLocalCube, ArenaRemoteCube, ArenaTop, type ArenaCube, type Readout } from '@/components/competitions/CompetitionArenaParts';
@@ -128,10 +128,12 @@ const credentials = { playerId: 'player01', playerToken: 'test-token' };
 function DeviceProbe({ stage = 'idle', scramble, live = false, replay }: {
   stage?: Readout['stage']; scramble?: string; live?: boolean; replay?: CompetitionStageReplaySource;
 }) {
+  // Issue this round at mount. A long-lived test worker may already be past the scramble deadline.
+  const [offset] = useState(() => Date.parse(issued) - performance.now());
   const cube = useCompetitionCube({
     id: 'seat', duel: live, smart: true, roomId: live ? 'match' : null, credentials: live ? credentials : null, roundNumber: 2,
     round: scramble ? { number: 2, issued, scramble, inspectAt: null } : null,
-    offset: Date.parse(issued), settled: false, refresh: mock.refresh,
+    offset, settled: false, refresh: mock.refresh,
   });
   return createElement(Fragment, null,
     createElement(ArenaTop, { competition, project: '333', round: '2', cube, status: null,

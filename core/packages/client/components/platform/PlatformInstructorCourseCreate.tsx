@@ -20,20 +20,20 @@ function InstructorCourseCreateForm({ definition, busy, runAction, draftKey, onC
   submissionError?: string | null;
 }) {
   const lang = useLang();
-  const lastCreation = useRef<{ payload: string; requestKey: string; title: string } | null>(null);
+  const lastCreation = useRef<{ payload: string; requestKey: string; title: string; isPublic: boolean } | null>(null);
   return <DomainForm courseDraftKey={draftKey} definition={definition} busy={busy} submissionError={submissionError} runAction={(action, id, payload) => {
       if (!payload) return runAction(action, id, payload);
       const serialized = JSON.stringify(payload);
       const title = String(lang === 'zh' ? payload.titleZh : payload.titleEn);
-      if (lastCreation.current?.payload !== serialized) lastCreation.current = { payload: serialized, requestKey: crypto.randomUUID(), title };
+      if (lastCreation.current?.payload !== serialized) lastCreation.current = { payload: serialized, requestKey: crypto.randomUUID(), title, isPublic: payload.status !== 'private_draft' };
       return runAction(action, id, { ...payload, requestKey: lastCreation.current.requestKey });
     }}
     spec={{ title: text('创建课程', 'Create course'), action: 'save-instructor-course', fields: INSTRUCTOR_COURSE_CREATE_FIELDS,
-      submit: selectAfterCreate ? text('创建并选中课程', 'Create and select course') : undefined,
+      submit: selectAfterCreate ? text('创建并选中课程', 'Create and select course') : text('创建课程草稿', 'Create course draft'),
       payloadBase: { status: 'draft', enrollmentMode: 'free', currency: 'CNY', baseAmountMinor: 0 } }}
     onResult={result => {
       const id = result.course?.id ?? result.courseId ?? result.id;
-      if (typeof id === 'string' && id) onCreated({ id, title: lastCreation.current?.title ?? '', status: 'draft' });
+      if (typeof id === 'string' && id) onCreated({ id, title: lastCreation.current?.title ?? '', status: 'draft', data: { isPublic: lastCreation.current?.isPublic } });
     }} />;
 }
 
@@ -62,7 +62,12 @@ export function InstructorCourseCreateDialog({ onClose, error, ...props }: Cours
     aria-labelledby={titleId} {...backdrop} onCancel={event => { event.preventDefault(); dismiss(); }}>
     <div className="platform-course-create-dialog-panel" ref={motionRef}>
       <header>
-        <h2 id={titleId}>{t('创建课程', 'Create course')}</h2>
+        <div>
+          <h2 id={titleId}>{t('创建课程', 'Create course')}</h2>
+          <p className="platform-form-action-note">{props.selectAfterCreate
+            ? t('创建后自动上传已选视频，课时送审时会一并提交课程资料。', 'Your video will start uploading once you create the course. Submitting the lesson also sends the course details for review.')
+            : t('填写课程名称即可创建草稿。添加第一节课时后，可一起提交审核。', 'Start with a course name. You can submit the course and your first lesson together for review.')}</p>
+        </div>
         <ClearButton variant="standalone" onClick={dismiss} disabled={disabled} ariaLabel={t('关闭', 'Close')} />
       </header>
       <InstructorCourseCreateForm {...props}

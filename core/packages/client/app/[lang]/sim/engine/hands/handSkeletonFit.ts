@@ -88,11 +88,12 @@ export function bindFingerSkeleton(skin: THREE.SkinnedMesh, rest: THREE.BufferAt
   const copy = (from: THREE.Vector3[], to: THREE.Vector3[]) => from.forEach((p, i) => to[i].copy(p));
 
   return (points: THREE.Vector3[], toHand: THREE.Matrix4, envelope: ReturnType<typeof bindSkeletonEnvelope>, followHinge = false, preserveShaft = false) => {
-    // During an F2 relay a large dot can reach a crease while its entire shaft
-    // fits. Let the envelope trim the dot before displacing a driving joint.
-    if (preserveShaft && radii.every((radius, i) => {
+    // A large marker can touch a crease while its driving chain is inside.
+    // Trim the graphic first. The F2 relay reserves its full shaft width.
+    if (!followHinge && (preserveShaft || jointRadius > 0) && radii.every((r, i) => {
+      const margin = preserveShaft ? r / .92 : .02 * r;
       sample.copy(points[i]).lerp(points[i + 1], .5);
-      return envelope.clearance(points[i], points[i + 1], radius / .92) >= radius / .92 - 1e-6
+      return envelope.clearance(points[i], points[i + 1], margin) >= margin - 1e-6
         && envelope.correction(sample, 0, inward).lengthSq() === 0;
     })) return;
     const jointMargin = jointRadius / .92;

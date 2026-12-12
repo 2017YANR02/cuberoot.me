@@ -19,10 +19,11 @@ import { PlatformReferenceField } from './PlatformReferenceField';
 import { PlatformStructuredField } from './PlatformStructuredField';
 import dynamic from 'next/dynamic';
 import { PlatformLessonChapterEditor, type LessonVideoChapterDraft } from './PlatformLessonChapterEditor';
+import { PlatformLessonTimerTaskEditor } from './PlatformLessonTimerTaskEditor';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import { persistItem } from '@/lib/safe-storage';
 import { type DomainFormSpec, type RunAction } from './PlatformActionTypes';
-import { initialValue, payloadValue, validatePayload } from './PlatformFormValues';
+import { initialValue, lessonTimerTaskValues, payloadValue, sameLessonTimerTasks, validatePayload, type LessonTimerTaskDraft } from './PlatformFormValues';
 import { usePlatformFormDraft } from './usePlatformFormDraft';
 
 const PlatformLessonBodyEditor = dynamic(() => import('./PlatformLessonBodyEditor').then(module => module.PlatformLessonBodyEditor),
@@ -51,6 +52,7 @@ function samePublicationField(key: string, left: string | boolean, right: string
   }
   if (key === 'maxAttempts' || key === 'passingScoreBps') return a !== '' && b !== '' && Number(a) === Number(b);
   if (key === 'videoChapters') return JSON.stringify(JSON.parse(a || '[]')) === JSON.stringify(JSON.parse(b || '[]'));
+  if (key === 'timerTasks') return sameLessonTimerTasks(JSON.parse(a), JSON.parse(b));
   if (COURSE_PRICE_FIELDS.has(key)) return a !== '' && b !== '' && Number(a) === Number(b);
   return false;
 }
@@ -149,13 +151,17 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   }, [copyPairs, courseCreate, courseForm, instructorPublishing, entity, lang, otherTitleKey, preferredTitleKey, spec.fields, storedDraft, summaryKey]);
   const formResource = `${definition.id}:${resourceId ?? entity?.id ?? ''}`;
   const { values, setValues: updateValues, submission, isCurrent, accept } = usePlatformFormDraft(formResource, initial);
+  const taskDrafts: LessonTimerTaskDraft[] = lessonPublishing && values.timerTasks ? JSON.parse(String(values.timerTasks)) : [];
+  const timerTasks = lessonTimerTaskValues(taskDrafts);
   const editingCourse = Boolean(resourceId) && (instructorPublishing || (definition.resource === 'admin-courses' && spec.action === 'admin-save'));
+  const taskRevision = lessonPublishing && typeof entity?.data?.timerTasksRevision === 'string' ? entity.data.timerTasksRevision : undefined;
   const editVersion = editingCourse && typeof entity?.data?.editVersion === 'string' ? entity.data.editVersion : undefined;
   const editBaseline = useRef<{ resource: string; version: string } | null>(null);
   const setValues = (update: SetStateAction<FormValues>) => {
     // Untouched inputs can refresh, but pending local edits still belong to the version first edited.
-    if (editVersion && editBaseline.current?.resource !== formResource) {
-      editBaseline.current = { resource: formResource, version: editVersion };
+    const baseline = taskRevision ?? editVersion;
+    if (baseline && editBaseline.current?.resource !== formResource) {
+      editBaseline.current = { resource: formResource, version: baseline };
     }
     updateValues(update);
   };
@@ -215,7 +221,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pendingUploads.size || busy === actionKey || (courseCreate && (creating.current || completed.current))) return;
+    if (timerTasks === undefined || pendingUploads.size || busy === actionKey || (courseCreate && (creating.current || completed.current))) return;
     const requestReview = (instructorPublishing || childPublishing)
       && (publishedQuiz || (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish');
     if (requestReview && (unchangedPublication || quizNeedsContent)) return;
@@ -247,6 +253,12 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
           (values[primary.key] !== initial[primary.key] && original === initial[primary.key])) {
           payload[other.key] = payload[primary.key];
         }
+      }
+      // An unrelated edit must not overwrite assignments saved in another tab.
+      if (lessonPublishing && payload.lessonId && 'timerTasks' in values) {
+        if (samePublicationField('timerTasks', values.timerTasks, initial.timerTasks)) delete payload.timerTasks;
+        else if (taskRevision) payload.timerTasksRevision = editBaseline.current?.resource === formResource
+          ? editBaseline.current.version : taskRevision;
       }
       if (courseForm) {
         const summaryChanged = values[summaryKey] !== initial[summaryKey];
@@ -377,6 +389,9 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
           const value = values[item.key] ?? '';
           const disabled = instructorCourse && busy === actionKey;
           const videoLesson = spec.action === 'save-course-lesson' && Boolean(platformLessonHasVideo(entity?.data) || values.driveVideo || spec.payloadBase?.driveVideo);
+          if (lessonPublishing && item.key === 'timerTasks') return <PlatformLessonTimerTaskEditor key={item.key}
+            tasks={taskDrafts} disabled={busy === actionKey}
+            onChange={next => setValues(current => ({ ...current, timerTasks: JSON.stringify(next) }))} />;
           if (spec.action === 'save-course-lesson' && item.key === 'videoChapters') {
             if (!videoLesson) return null;
             const duration = (values.durationSeconds === undefined || values.durationSeconds === '' ? null : Number(values.durationSeconds))
@@ -502,9 +517,9 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       </div>}
       {renderCourseBasics()}
       {courseCreate && <div className="platform-course-field-group">
-        <BoolToggle label={t('公开课程', 'Public course')} value={values.isPublic !== false} disabled={blocked}
+        <BoolToggle label={t('允许学员访问', 'Allow learner access')} value={values.isPublic !== false} disabled={blocked}
           onChange={isPublic => setValues(current => ({ ...current, isPublic }))} />
-        <small>{values.isPublic === false ? t('不公开时，所有学员均无法打开课程。', 'When private, no learner can open the course.')
+        <small>{values.isPublic === false ? t('关闭后，即使审核通过，学员也无法打开课程。', 'When off, learners cannot open the course even after approval.')
           : t('课程审核通过后向学员开放。', 'Learners can access the course after approval.')}</small>
       </div>}
       {enrollment.length > 0 && <section className="platform-course-field-group">
@@ -543,13 +558,13 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       {validation ? <p className="platform-form-error" role="alert">{validation}</p> : null}
       <div className="platform-write-actions platform-form-actions">
         {!publishedQuiz && <button type="submit" className={childPublishing ? 'platform-button' : 'platform-button platform-button-primary'}
-          disabled={busy === actionKey || pendingUploads.size > 0 || unchangedDraft}>
+          disabled={busy === actionKey || pendingUploads.size > 0 || unchangedDraft || timerTasks === undefined}>
           {pendingUploads.size ? t('正在上传图片…', 'Uploading image…') : busy === actionKey ? t('处理中…', 'Working…')
             : childPublishing ? t('保存草稿', 'Save draft') : t(spec.submit?.zh ?? PLATFORM_ACTION_LABELS[spec.action].zh, spec.submit?.en ?? PLATFORM_ACTION_LABELS[spec.action].en)}
         </button>}
         {(publishedLesson || publishedQuiz) && unchangedPublication && <span className="platform-form-action-note" role="status">{t('与已发布版本一致，无需审核。', 'Matches the published version. No review needed.')}</span>}
         {childPublishing && !unchangedPublication && !quizNeedsContent && <button type="submit" value="publish" className="platform-button platform-button-primary"
-          disabled={busy === actionKey || pendingUploads.size > 0}>
+          disabled={busy === actionKey || pendingUploads.size > 0 || timerTasks === undefined}>
           {submitForReview}
         </button>}
         {secondaryAction}

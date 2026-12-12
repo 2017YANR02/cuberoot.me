@@ -53,7 +53,7 @@ export function PlatformQrLanding({ entity, previewRedirect = false }: {
       <section className={styles.root} aria-labelledby="platform-qr-disabled-title">
         <QrCode className={styles.mark} aria-hidden />
         <p className={styles.eyebrow}>{t('二维码已停用', 'QR code disabled')}</p>
-        <h2 id="platform-qr-disabled-title">{t('这个入口暂时不可用', 'This destination is temporarily unavailable')}</h2>
+        <h1 id="platform-qr-disabled-title">{t('这个入口暂时不可用', 'This destination is temporarily unavailable')}</h1>
         <p>{t('二维码本身有效，但管理员已经暂停了它。你仍可返回 CubeRoot 继续浏览。', 'The code is valid, but its owner has paused it. You can still return to CubeRoot.')}</p>
         <BackHome className={styles.homeLink} />
       </section>
@@ -74,7 +74,7 @@ export function PlatformQrLanding({ entity, previewRedirect = false }: {
         <QrCode className={styles.mark} aria-hidden />
         <div>
           <p className={styles.eyebrow}>{previewRedirect && landing.mode === 'redirect' ? t('跳转页预览', 'Redirect preview') : t('二维码入口', 'QR destination')}</p>
-          <h2 id="platform-qr-landing-title">{landing.title}</h2>
+          <h1 id="platform-qr-landing-title">{landing.title}</h1>
         </div>
       </div>
       <p className={styles.intro}>{landing.intro}</p>

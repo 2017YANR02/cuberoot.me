@@ -11,7 +11,7 @@ import { platformRouter, privateNoStore } from '../platform/http.js';
 import { booleanField, enumField, integerField, readJsonObject, stringField } from '../platform/validation.js';
 import { competitionEntrant, competitionTestAudience, requireCompetitionManager, validateCompetitionAttempt } from '../platform/competitions.js';
 import { pooledMatchJudge, requireCompetitionChief } from '../platform/competition_supervisor_pool.js';
-import { decideCompetitionGame, finishCompetitionMatch, foldedSeedOrder, resolveCompetitionBracketSlots, effectiveMatchTime, generateCompetitionBrackets, type Match, type MatchResult } from '../platform/competition_brackets.js';
+import { competitionDuelParticipated, competitionDuelWinner, competitionGameParticipation, decideCompetitionGame, finishCompetitionMatch, foldedSeedOrder, resolveCompetitionBracketSlots, effectiveMatchTime, generateCompetitionBrackets, type Match, type MatchResult } from '../platform/competition_brackets.js';
 import { competitionId, competitionScramble } from '../platform/competition_workflow.js';
 import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceReport, verifyCompletedCompetitionDeviceReport } from '../platform/competition_device_reports.js';
 import { arenaDnfReason, arenaSolveAt, sweepCompetitionArenas } from '../platform/competition_arena.js';
@@ -48,15 +48,20 @@ type SeatMatch = Match & {
   device: string; project: string; eligible: boolean; title_a: string; title_b: string;
   supervision: string; before_event_start: boolean; a_checked: boolean; b_checked: boolean; a_window: boolean; b_window: boolean; event_starts_at: Date; intake_open: boolean; event_status: string;
   a_supervisor: string | null; b_supervisor: string | null;
-  supervisor_pool: boolean;
+  supervisor_pool: boolean; automatic_scoring: boolean;
   a_checked_at: Date | null; b_checked_at: Date | null;
   a_wca_id: string | null; b_wca_id: string | null; a_country: string | null; b_country: string | null;
 };
+// A live self-service duel can settle automatically only from the smart 3x3
+// telemetry path. Existing test matches also support standard cubes.
+const AUTOMATIC_SCORING = `(c.supervision_mode='offline' OR (c.supervision_mode='self_service'
+  AND (c.is_test OR (t.competition_device='smart' AND t.competition_project='333'))))`;
 const MATCH_DETAILS = `SELECT m.*,t.competition_project AS project,t.competition_device AS device,
     a.user_id::text AS a_user,b.user_id::text AS b_user,
     CASE WHEN a.competition_disqualified_at IS NULL THEN a.status END AS a_status,
     CASE WHEN b.competition_disqualified_at IS NULL THEN b.status END AS b_status,
-    c.supervision_mode AS supervision,c.supervisor_pool,e.starts_at AS event_starts_at,e.starts_at>clock_timestamp() AS before_event_start,
+    c.supervision_mode AS supervision,c.supervisor_pool,${AUTOMATIC_SCORING} AS automatic_scoring,
+    e.starts_at AS event_starts_at,e.starts_at>clock_timestamp() AS before_event_start,
     (e.status='published' AND clock_timestamp()<e.ends_at) AS intake_open,e.status AS event_status,
     ua.wca_id AS a_wca_id,ub.wca_id AS b_wca_id,ua.country_iso2 AS a_country,ub.country_iso2 AS b_country,
     (a.checked_in_at IS NOT NULL AND ${competitionCheckInWindow('sa')}) AS a_checked,
@@ -113,7 +118,8 @@ function timedOrdinaryGame(match: Pick<SeatMatch, 'device'>, game: Pick<Game, 'a
 }
 
 function needsJudge(match: SeatMatch, game: Game | GameSnapshot) {
-  return game.judge_verification && match.supervision !== 'offline';
+  // Preserve any ruling already in progress under the previous scoring rules.
+  return game.judge_verification && (!match.automatic_scoring || !!game.claim_a || !!game.claim_b);
 }
 
 function timingExpired(game: Game | GameSnapshot, side: PlayerSide, now: Date, smart = false) {
@@ -246,7 +252,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/brackets', asyn
       ao.buyer_display_name_snapshot AS "nameA",bo.buyer_display_name_snapshot AS "nameB",
       ua.country_iso2 AS "countryA",ub.country_iso2 AS "countryB",m.ready_at AS "readyAt",
       CASE WHEN NOT c.supervisor_pool AND m.status='ready' AND m.ready_at IS NOT NULL THEN GREATEST(m.ready_at,e.starts_at)+$2*INTERVAL '1 millisecond' END AS "noShowDeadlineAt",
-      m.score_a AS "scoreA",m.score_b AS "scoreB",m.winner_registration_id::text AS winner,m.status,
+      m.score_a AS "scoreA",m.score_b AS "scoreB",${competitionDuelWinner('m')}::text AS winner,m.status,
       m.forfeit_reason AS "forfeitReason",a.checked_in_at IS NOT NULL AS "checkedInA",b.checked_in_at IS NOT NULL AS "checkedInB",
       EXISTS(SELECT 1 FROM platform_competition_match_games g WHERE g.match_id=m.id AND g.resolved_at IS NULL AND g.ready_a_at IS NOT NULL) AS "readyA",
       EXISTS(SELECT 1 FROM platform_competition_match_games g WHERE g.match_id=m.id AND g.resolved_at IS NULL AND g.ready_b_at IS NOT NULL) AS "readyB",
@@ -266,8 +272,9 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/brackets', asyn
         WHERE g.match_id=m.id AND g.resolved_at IS NULL ORDER BY g.game_number DESC LIMIT 1) active ON true
       WHERE m.event_id=$1::uuid ORDER BY m.bracket_side,m.round_number,m.match_number`, [eventId, COMPETITION_MATCH_NO_SHOW_MS]),
     platformQuery(platformDb(), `WITH final AS (
-      SELECT DISTINCT ON (ticket_type_id) ticket_type_id,status,winner_registration_id,player_a_registration_id,player_b_registration_id
-      FROM platform_competition_matches WHERE event_id=$1::uuid AND bracket_side='grand_final'
+      SELECT DISTINCT ON (ticket_type_id) ticket_type_id,status,${competitionDuelWinner('m')} AS winner_registration_id,
+        player_a_registration_id,player_b_registration_id
+      FROM platform_competition_matches m WHERE event_id=$1::uuid AND bracket_side='grand_final'
       ORDER BY ticket_type_id,round_number DESC
     ), participants AS (
       SELECT m.id,m.ticket_type_id,m.bracket_side,m.round_number,m.status,m.winner_registration_id,
@@ -276,6 +283,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/brackets', asyn
       WHERE m.event_id=$1::uuid AND p.registration_id IS NOT NULL
     ), totals AS (
       SELECT p.registration_id,p.ticket_type_id,
+        BOOL_OR(${competitionGameParticipation('p.slot')}) AS played,
         COUNT(*) FILTER (WHERE g.winner_registration_id=p.registration_id)::integer AS wins,
         COUNT(DISTINCT p.id) FILTER (WHERE p.status='completed' AND p.winner_registration_id=p.registration_id)::integer AS "matchWins",
         COUNT(DISTINCT p.id) FILTER (WHERE p.status='completed' AND p.winner_registration_id IS DISTINCT FROM p.registration_id)::integer AS "matchLosses",
@@ -289,23 +297,34 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/brackets', asyn
       FROM participants p LEFT JOIN platform_competition_match_games g ON g.match_id=p.id
       LEFT JOIN LATERAL (SELECT CASE WHEN p.slot='a' THEN g.result_a ELSE g.result_b END AS result) result_row ON true
       GROUP BY p.registration_id,p.ticket_type_id
-    )
+    ), classified AS (
     SELECT r.id::text,r.ticket_type_id::text AS "ticketId",o.buyer_display_name_snapshot AS name,u.wca_id AS "wcaId",CASE WHEN u.wca_id IS NOT NULL THEN u.country_iso2 END AS "countryCode",
       COALESCE(t.wins,0) AS wins,COALESCE(t."matchWins",0) AS "matchWins",COALESCE(t."matchLosses",0) AS "matchLosses",t.best,t."recordedAt",
       CASE WHEN t."losersElimination" IS NOT NULL THEN 'losers' WHEN t."winnersElimination" IS NOT NULL THEN 'winners' END AS "eliminationSide",
       COALESCE(t."losersElimination",t."winnersElimination") AS "eliminationRound",
-      ROW_NUMBER() OVER (PARTITION BY r.ticket_type_id ORDER BY
-        CASE WHEN f.status IN ('completed','bye') AND f.winner_registration_id IS NOT NULL
-          THEN CASE WHEN f.winner_registration_id=r.id THEN 1 WHEN r.id IN (f.player_a_registration_id,f.player_b_registration_id) THEN 2 END END NULLS LAST,
-        CASE WHEN t."losersElimination" IS NULL AND t."winnersElimination" IS NULL THEN 0
-          WHEN t."losersElimination" IS NOT NULL THEN 1 ELSE 2 END,
-        t."losersElimination" DESC NULLS LAST,t."winnersElimination" DESC NULLS LAST,
-        t.wins DESC NULLS LAST,t.best NULLS LAST,r.created_at,r.id)::integer AS rank
+      CASE
+        WHEN f.ticket_type_id IS NULL AND COUNT(*) OVER (PARTITION BY r.ticket_type_id)=1 THEN 'walkover'
+        WHEN f.status IN ('completed','bye') THEN CASE
+          WHEN f.winner_registration_id=r.id THEN 'champion'
+          WHEN f.winner_registration_id IS NULL OR NOT COALESCE(t.played,false) THEN 'unranked'
+          WHEN r.id IN (f.player_a_registration_id,f.player_b_registration_id) THEN 'runner_up'
+        END
+      END AS placement
     FROM platform_event_registrations r
     JOIN platform_order_items i ON i.id=r.order_item_id JOIN platform_orders o ON o.id=i.order_id
     LEFT JOIN app_users u ON u.id=r.user_id LEFT JOIN totals t ON t.registration_id=r.id
     LEFT JOIN final f ON f.ticket_type_id=r.ticket_type_id
-    WHERE r.event_id=$1::uuid AND r.status IN ('confirmed','attended') AND r.competition_disqualified_at IS NULL`, [eventId]),
+    WHERE r.event_id=$1::uuid AND r.status IN ('confirmed','attended') AND r.competition_disqualified_at IS NULL
+    )
+    SELECT classified.*,
+      CASE WHEN placement IN ('champion','walkover') THEN 1 WHEN placement='runner_up' THEN 2
+        WHEN placement IS NULL AND "eliminationSide" IS NOT NULL
+          AND BOOL_OR(placement='champion') OVER (PARTITION BY "ticketId")
+        THEN 2 + RANK() OVER (PARTITION BY "ticketId",placement ORDER BY
+          CASE WHEN "eliminationSide"='losers' THEN 1 ELSE 2 END,
+          "eliminationRound" DESC NULLS LAST,wins DESC,best NULLS LAST)::integer
+      END AS rank
+    FROM classified ORDER BY "ticketId",rank NULLS LAST,name,id`, [eventId]),
   ]);
   const firstRounds = new Map<string, typeof matches>();
   for (const match of matches) {
@@ -353,15 +372,17 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:eventId/matches/:i
     | 'a_country' | 'b_country' | 'a_user' | 'b_user' | 'player_a_registration_id' | 'winner_registration_id'> & {
       now: Date; active: WatchGame | null; history: SettledGame[];
     }>(platformDb(), `SELECT t.competition_project AS project,t.competition_device AS device,m.status,m.best_of,
-    m.bracket_side,m.round_number,m.match_number,m.score_a,m.score_b,m.player_a_registration_id,m.winner_registration_id,
+    m.bracket_side,m.round_number,m.match_number,m.score_a,m.score_b,m.player_a_registration_id,${competitionDuelWinner('m')} AS winner_registration_id,
     a.user_id::text AS a_user,b.user_id::text AS b_user,
     COALESCE(ao.buyer_display_name_snapshot,'') AS title_a,COALESCE(bo.buyer_display_name_snapshot,'') AS title_b,
     ua.wca_id AS a_wca_id,ub.wca_id AS b_wca_id,ua.country_iso2 AS a_country,ub.country_iso2 AS b_country,
     clock_timestamp() AS now,
     (SELECT to_jsonb(g) FROM (
       SELECT game_number,start_at,inspect_a_at,inspect_b_at,run_a_at,run_b_at,solve_a_at,solve_b_at,
-        ready_a_at,ready_b_at,CASE WHEN NOT judge_verification OR c.supervision_mode='offline' THEN result_a END AS result_a,
-        CASE WHEN NOT judge_verification OR c.supervision_mode='offline' THEN result_b END AS result_b FROM platform_competition_match_games
+        ready_a_at,ready_b_at,
+        CASE WHEN NOT judge_verification OR (${AUTOMATIC_SCORING} AND claim_a IS NULL AND claim_b IS NULL) THEN result_a END AS result_a,
+        CASE WHEN NOT judge_verification OR (${AUTOMATIC_SCORING} AND claim_a IS NULL AND claim_b IS NULL) THEN result_b END AS result_b
+      FROM platform_competition_match_games
       WHERE match_id=m.id AND resolved_at IS NULL AND m.status IN ('ready','in_progress') ORDER BY game_number DESC LIMIT 1
     ) g) AS active,
     COALESCE((SELECT jsonb_agg(g ORDER BY game_number) FROM (
@@ -463,6 +484,14 @@ async function matchNextStep(
   };
   const reset = match.bracket_side === 'grand_final' && match.round_number === 1 && !!match.next_win_match_id;
   const target = reset || won ? match.next_win_match_id : match.winner_registration_id ? match.next_loss_match_id : null;
+  if (!reset && match.bracket_side === 'grand_final' && match.winner_registration_id) {
+    const [entry] = await platformQuery<{ played: boolean }>(platformDb(),
+      `SELECT ${competitionDuelWinner('m')} IS NOT NULL AND ${competitionDuelParticipated('$1::uuid', 'm.ticket_type_id')} AS played
+       FROM platform_competition_matches m WHERE m.id=$2::uuid`, [registrationId, match.id]);
+    if (!entry.played) return {
+      outcome: 'eliminated', nextMatchId: null, nextMatchSide: null, nextMatchRound: null, nextMatchStatus: null, nextOpponentName: null,
+    };
+  }
   const outcome = reset ? 'pending_reset' : target ? (won ? 'advanced' : 'dropped_to_losers')
     : match.bracket_side === 'grand_final' && match.winner_registration_id ? (won ? 'champion' : 'runner_up') : 'eliminated';
   const [next] = target ? await platformQuery<NextMatch>(platformDb(), `SELECT m.id::text AS "nextMatchId",m.bracket_side AS "nextMatchSide",
@@ -1110,7 +1139,11 @@ export function startCompetitionBracketScheduling() {
           WHERE c.competition_format='advancement' AND c.brackets_generated_at IS NULL AND e.status='published'
             AND c.registration_closes_at<=NOW() AND e.ends_at>NOW() AND ${NO_PENDING_COMPETITION_REGISTRATIONS}
           ORDER BY c.registration_closes_at LIMIT 1 FOR UPDATE OF c SKIP LOCKED`);
-        if (event) await generateCompetitionBrackets(db, event.id);
+        if (event) {
+          // A checkout may have committed after the candidate query took its snapshot.
+          const current = await generationWindow(db, event.id);
+          if (current?.eligible && !current.generated) await generateCompetitionBrackets(db, event.id);
+        }
       });
     } catch (error) { console.warn('Competition bracket generation failed', error); }
     finally { generating = false; }

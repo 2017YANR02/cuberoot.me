@@ -108,7 +108,10 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
 export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
   const params = new URLSearchParams(search.toString());
   if (params.get('assess') === 'stage') {
-    return new URLSearchParams({ event: '333', assess: 'stage', return: stageAssessmentReturn(params.get('return')) });
+    const stage = new URLSearchParams({ event: '333', assess: 'stage', return: stageAssessmentReturn(params.get('return')) });
+    // Only the native Solo overlays may accompany this fixed three-by-three test.
+    for (const overlay of ['hints', 'video']) if (params.get(overlay) === 'true') stage.set(overlay, 'true');
+    return stage;
   }
   const path = params.get('training')?.replace(/^\/(?:en|zh)(?=\/)/, '').replace(/\/+$/, '') ?? '';
   const formula = formulaRoute(path);

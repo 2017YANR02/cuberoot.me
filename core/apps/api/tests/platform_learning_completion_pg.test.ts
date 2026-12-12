@@ -97,11 +97,25 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   expect(ledger.count).toBe(1);
   await json(await write('/courses/nonexistent-course/enrollment', {}), 404);
  });
+ it('keeps historical courses but only selects lessons covered by a current grant', async () => {
+  const user = (await db.unsafe("INSERT INTO app_users(display_name) VALUES('Limited learner') RETURNING id"))[0];
+  const [entitlement] = await db.unsafe('INSERT INTO platform_course_entitlements(user_id,course_id,valid_from) VALUES($1,$2,NOW()) RETURNING id', [user.id, course]);
+  await db.unsafe(`INSERT INTO platform_entitlement_ledger(entitlement_id,entry_type,delta_access,valid_from,lesson_ids,reason,actor_user_id)
+    VALUES ($1,'grant',1,NOW(),ARRAY[$2::uuid],'Single lesson',$3)`, [entitlement.id, otherLesson, first]);
+  state.userId = Number(user.id);
+  try {
+   const list = async () => (await json(await app.request('/me/courses'))).items[0];
+   expect(await list()).toMatchObject({ hasCurrentGrant: true, totalLessons: 2, availableLessons: 1, continueLessonId: otherLesson });
+   await db.unsafe("UPDATE platform_course_entitlements SET valid_from=NOW()-INTERVAL '2 days',valid_until=NOW()-INTERVAL '1 day' WHERE id=$1", [entitlement.id]);
+   expect(await list()).toMatchObject({ hasCurrentGrant: false, totalLessons: 2, availableLessons: 0, continueLessonId: null });
+  } finally { state.userId = first; }
+ });
  it('enforces completion, averages untouched lessons, and awards completion and certificate once',async()=>{
   await json(await write('/me/certificates',{courseId:course}),409);
   await Promise.all([1, 2].map(async () =>
     json(await write(`/me/progress/${lesson}`, { progressBps: 10000, positionSeconds: 90, status: 'completed' }, 'PUT'))));
   const courses=await json(await app.request(`/me/courses?courseId=${course}`));expect(Number(courses.items[0].progressBps)).toBe(5000);expect(courses.items[0].courseStatus).toBe('published');
+  expect(courses.items[0].continueLessonId).toBe(otherLesson);
   await json(await write('/me/certificates',{courseId:course}),409);
   await json(await write(`/me/progress/${otherLesson}`,{progressBps:10000,status:'completed'},'PUT'));
   const issued=await json(await write('/me/certificates',{courseId:course}),201);const repeated=await json(await write('/me/certificates',{courseId:course}));expect(repeated).toEqual(issued);

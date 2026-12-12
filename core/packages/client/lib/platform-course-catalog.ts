@@ -1,3 +1,4 @@
+import type { useT } from '@/hooks/useT';
 import { ALL_EVENT_IDS } from './event-constants';
 import { CSTIMER_SOLVABLE_IDS } from './cstimer-scramble';
 import { commerceRecord } from './platform-commerce-format';
@@ -91,10 +92,11 @@ export function matchesCourseCatalog(
   const data = course.data ?? {};
   const searchable = [
     course.title, course.summary, data.titleZh, data.titleEn, data.summaryZh, data.summaryEn,
+    data.descriptionZh, data.descriptionEn, details.audience.zh, details.audience.en,
     ...details.instructors, ...details.instructorsEn, details.level, ...details.tags,
     ...COURSE_LEVEL_TAGS.filter(tag => details.tags.includes(tag)).flatMap(tag => [COURSE_LEVELS[tag].zh, COURSE_LEVELS[tag].en]),
     ...details.topics.flatMap(topic => [COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en]),
-    ...details.puzzles.flatMap(id => [eventDisplayName(id, true), eventDisplayName(id, false)]),
+    ...details.puzzles.flatMap(id => [eventDisplayName(id, true), eventDisplayName(id, false), eventDisplayName(id, false).replaceAll('×', 'x')]),
   ].join(' ').toLowerCase();
   return terms.every(term => searchable.includes(term));
 }
@@ -110,9 +112,12 @@ export function firstPlatformTrialLessonId(course: PlatformEntity): string | und
   return nonEmptyText(lesson?.id) || undefined;
 }
 
-export function displayPlatformLessonTitle(title: string): string {
-  // Strip the old directory prefix for display, keeping teacher-authored text and numbers.
-  return title.replace(/^(?:引言|先导课|试听课?|正式课|Introduction|Trial(?: lessons?)?|Core lessons?)\s*(?:[·:：–—-]\s*|(?=\d))/i, '').trim() || title;
+export function platformLessonTitle(
+  lesson: { titleZh?: unknown; titleEn?: unknown; title?: unknown }, t: ReturnType<typeof useT>,
+): string {
+  const zh = nonEmptyText(lesson.titleZh);
+  const en = nonEmptyText(lesson.titleEn);
+  return t(zh || en, en || zh) || nonEmptyText(lesson.title) || t('未命名课时', 'Untitled lesson');
 }
 
 export function courseLessonAccess(data: Record<string, unknown>) {
@@ -122,6 +127,17 @@ export function courseLessonAccess(data: Record<string, unknown>) {
     entries,
     canWatch: (id: string, scope: unknown) => scope == null || scope === 'public' || allowed.has(id),
   };
+}
+
+export function canCheckoutCourse(course: PlatformEntity) {
+  const data = course.data;
+  if (data?.enrollmentMode !== 'purchase' || !Array.isArray(data.lessons)) return false;
+  const { canWatch } = courseLessonAccess(data);
+  return data.lessons.some(item => {
+    const lesson = commerceRecord(item);
+    const id = typeof lesson.id === 'string' ? lesson.id : lesson.slug;
+    return typeof id === 'string' && !!id && !canWatch(id, lesson.accessScope);
+  });
 }
 
 /** Older API versions check access at the lesson endpoint and omit the course access list. */
@@ -150,4 +166,10 @@ export async function loadLegacyCourseLessonAccess(result: PlatformResourceResul
   }
   if (signal.aborted) return result;
   return { ...result, items: [{ ...course, data: { ...data, lessonAccess } }, ...result.items.slice(1)] };
+}
+
+/** Legacy untagged courses predate puzzle selection and were taught for 3×3. */
+export function matchesPracticeEvent(course: PlatformEntity, eventId: string) {
+  const { puzzles } = courseCatalogDetails(course);
+  return puzzles.length ? puzzles.includes(eventId) : eventId === '333';
 }

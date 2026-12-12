@@ -27,7 +27,7 @@ import { competitionWorkspaceHref, matchCompetitionHostRoute, matchCompetitionRo
 import { isRetiredRoute } from '@/lib/retired-routes';
 
 const api = vi.hoisted(() => ({
-  user: null as { uid: number; wcaId?: string; isAdmin?: boolean } | null,
+  user: null as { uid: number; name?: string; wcaId?: string; isAdmin?: boolean } | null,
   pathname: '/zh/competitions/workspace',
   listOnlineCompetitions: vi.fn(),
   listOrganizerApplications: vi.fn(),
@@ -50,6 +50,7 @@ const api = vi.hoisted(() => ({
   getOnlineCompetition: vi.fn(),
   listCompetitionRegistrations: vi.fn(),
   createCompetitionOrder: vi.fn(),
+  withdrawFreeCompetitionEntry: vi.fn(),
   getCompetitionBrackets: vi.fn(),
   getCompetitionDuel: vi.fn(),
   getCompetitionDuelReplay: vi.fn(),
@@ -205,7 +206,7 @@ vi.mock('@/components/competitions/useCompetitionCube', () => ({
   },
 }));
 vi.mock('@/components/AppLink', () => ({
-  default: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => createElement('a', props),
+  default: ({ prefetch: _prefetch, onNavigate: _onNavigate, ...props }: ComponentProps<'a'> & { prefetch?: boolean; onNavigate?: () => void }) => createElement('a', props),
 }));
 
 vi.mock('@cuberoot/timer-ui/reconstruct-report', () => ({
@@ -330,8 +331,11 @@ describe('online competition views', () => {
     })));
   }
 
-  async function showRegistrationForm() {
-    await act(async () => button('选择项目报名').click());
+  async function reviewRegistration() {
+    const next = button('核对报名信息');
+    expect(next.getAttribute('aria-disabled')).toBe('false');
+    await act(async () => next.click());
+    expect(host.querySelector('.competition-registration-steps [aria-current]')?.textContent).toContain('核对信息');
   }
 
   function button(label: string) {
@@ -357,7 +361,7 @@ describe('online competition views', () => {
     const archive = host.querySelector<HTMLDetailsElement>('details.competition-archive')!;
     await act(async () => { archive.open = true; archive.dispatchEvent(new Event('toggle')); });
     expect([...host.querySelectorAll('.competition-list-row')].map(row => row.getAttribute('href')))
-      .toEqual(['/competitions/open', '/competitions/past']);
+      .toEqual(['/competitions/open', '/competitions/past#competition-results']);
     expect(host.querySelector('.competition-list-row')?.textContent).toContain('普通魔方');
     expect(host.querySelector('details.competition-archive > summary')?.textContent).toBe('往期比赛 1 场');
     expect(host.querySelector('details.competition-archive a')?.textContent).toContain('查看成绩');
@@ -376,6 +380,44 @@ describe('online competition views', () => {
     await render();
     expect(host.querySelector('.competition-list-capacity')).toBeNull();
     expect(host.querySelector('.competition-list-row .competition-list-action')?.textContent).toBe('查看比赛');
+  });
+
+  it('quotes only open divisions, links completed brackets to standings and never promises unpublished results', async () => {
+    const free = { ...fixture('mix').projects[0], amountMinor: 0, available: 0 };
+    const paid = { ...free, id: 'smart', device: 'smart' as const, amountMinor: 2500, available: 2 };
+    api.listOnlineCompetitions.mockResolvedValue({ competitions: [
+      fixture('mix', { projects: [free, paid] }),
+      fixture('duel', { format: 'advancement', status: 'completed', hasResults: true }),
+      fixture('no-score', { finishedAt: new Date().toISOString(), hasResults: false }),
+    ] });
+    await render();
+    const row = host.querySelector('a[href="/competitions/mix"]')!;
+    expect(row.querySelector('.competition-list-fee')?.textContent).toContain('25');
+    expect(row.textContent).not.toContain('免费');
+    expect(row.textContent).toContain('剩 2 个名额');
+    const archive = host.querySelector<HTMLDetailsElement>('details.competition-archive')!;
+    await act(async () => { archive.open = true; archive.dispatchEvent(new Event('toggle')); });
+    expect(host.querySelector('a[href="/competitions/duel?bracketTab=standings"]')?.textContent).toContain('查看成绩');
+    expect(host.querySelector('a[href="/competitions/no-score"]')?.textContent).toContain('待公布成绩');
+  });
+
+  it('requires confirmation before withdrawing a free division and refreshes the pass', async () => {
+    api.user = { uid: 7 };
+    const item = fixture('free-entry');
+    item.projects[0].amountMinor = 0;
+    const entry = { ...smartEntry('withdraw-me'), status: 'confirmed', userId: 7, device: 'ordinary',
+      project: '333', sessionId: 'session', canWithdraw: true, checkedInAt: null, canCheckIn: false };
+    api.getOnlineCompetition.mockResolvedValue({ competition: item });
+    api.listCompetitionRegistrations.mockResolvedValueOnce({ registrations: [entry] })
+      .mockResolvedValue({ registrations: [{ ...entry, status: 'cancelled', canWithdraw: false }] });
+    api.withdrawFreeCompetitionEntry.mockResolvedValue({ status: 'cancelled' });
+    await render(item.id);
+    await act(async () => button('退出此组').click());
+    expect(api.withdrawFreeCompetitionEntry).not.toHaveBeenCalled();
+    await act(async () => button('确认退赛').click());
+    expect(api.withdrawFreeCompetitionEntry).toHaveBeenCalledExactlyOnceWith(entry.id);
+    expect(host.querySelector('.competition-entry-pass')).toBeNull();
+    expect(host.textContent).toContain('已取消');
   });
 
   it('updates the registration countdown without rendering the competition list between status changes', async () => {
@@ -408,19 +450,19 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValueOnce({ competition: fixture('open') })
       .mockResolvedValueOnce({ competition: fixture('upcoming', { registrationOpensAt: new Date(Date.now() + 3600000).toISOString() }) });
     await render('open');
-    expect(host.querySelector('.competition-registration-panel')).toBeNull();
+    expect(host.querySelector('.competition-registration-panel')).not.toBeNull();
+    expect(host.querySelector('.competition-public-projects')).toBeNull();
+    expect(host.querySelector('.competition-public-sections')).toBeNull();
+    expect(button('选择项目报名')).toBeUndefined();
     expect(host.querySelector('.competition-public-schedule')?.textContent).toContain('报名时间');
     expect(host.querySelector('.competition-public-clock time')?.getAttribute('datetime')).toBeTruthy();
-    expect(host.querySelector('.competition-public-schedule dl > div:last-child')?.querySelectorAll('time')).toHaveLength(1);
-    await showRegistrationForm();
+    expect(host.querySelector('.competition-public-schedule dl > div:last-child')?.querySelectorAll('time')).toHaveLength(2);
     expect(host.querySelector('.competition-registration-panel h2')?.textContent).toBe('比赛报名');
-    expect(host.querySelector('.competition-registration-submit a')?.getAttribute('href')).toContain('register%3Dtrue');
-    await act(async () => button('比赛详情').click());
-    expect(host.querySelector('.competition-registration-panel')).toBeNull();
-    expect(document.activeElement).toBe(button('选择项目报名'));
+    expect(host.querySelector('.competition-registration-submit a')?.getAttribute('href')).toContain('project%3Dticket');
     await render('upcoming');
-    expect(host.textContent).toContain('待开赛');
-    expect(button('选择项目报名')).toBeUndefined();
+    expect(host.textContent).toContain('即将报名');
+    expect(host.querySelector('.competition-registration-panel')).toBeNull();
+    expect(host.querySelector('.competition-public-projects')).not.toBeNull();
   });
 
   it('shows the matching payment action and omits a duplicate single-project form', async () => {
@@ -453,9 +495,8 @@ describe('online competition views', () => {
       { ...smartEntry('payment'), project: '444', device: 'ordinary', orderId: 'reserved', status: 'reserved' },
     ] });
     await render('capacity');
-    await act(async () => {
-      [...host.querySelectorAll('button')].find(el => el.textContent?.includes('增报其他项目'))!.click();
-    });
+    expect(host.querySelector('.competition-public-form-summary h3')?.textContent).toBe('增报其他项目');
+    expect(host.querySelector('.competition-entry-pass')).not.toBeNull();
     const [full, registered, payment, open] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
     expect(full.disabled).toBe(true);
     expect(full.textContent).toContain('已满');
@@ -463,16 +504,21 @@ describe('online competition views', () => {
     expect(registered.hasAttribute('data-low')).toBe(false);
     expect(payment.hasAttribute('data-low')).toBe(false);
     expect([full, registered, payment, open].map(card => card.querySelector('.competition-option-price')?.textContent))
-      .toEqual(['免费', '¥10.00 CNY', '¥38.00 CNY', '¥25.00 CNY']);
-    expect(host.querySelector('.competition-public-form-summary .competition-public-amount')?.textContent).toBe('¥25.00 CNY');
+      .toEqual(['免费', '+¥10', '+¥38', '+¥25']);
+    expect(host.querySelector('.competition-public-form-summary .competition-public-amount')?.textContent).toBe('¥25');
     expect(registered.disabled).toBe(true);
     expect(registered.textContent).toContain('已报名');
     expect(payment.disabled).toBe(true);
     expect(payment.textContent).toContain('待付款');
     expect(open.getAttribute('aria-pressed')).toBe('true');
-    expect(open.textContent).not.toContain('余');
+    expect(open.textContent).toContain('剩 2 位');
     expect(host.querySelector('.competition-session')).toBeNull();
     await act(async () => full.click());
+    expect(open.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => open.click());
+    expect(open.getAttribute('aria-pressed')).toBe('false');
+    expect(host.querySelector('.competition-registration-total strong')?.textContent).toBe('—');
+    await act(async () => open.click());
     expect(open.getAttribute('aria-pressed')).toBe('true');
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
   });
@@ -514,7 +560,90 @@ describe('online competition views', () => {
     localStorage.removeItem(key);
   });
 
-  it('shows the blocked registration step, opens inline rules and preserves consent when changing choices', async () => {
+  it('preserves the event and session on the sign-in return URL and rejects a lost session', async () => {
+    const competition = fixture('login-return');
+    competition.sessions.push({ ...competition.sessions[0], id: 'late' });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await render(competition.id);
+    const select = host.querySelector<HTMLSelectElement>('.competition-registration-times select')!;
+    await act(async () => { select.value = 'late'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    const login = host.querySelector<HTMLAnchorElement>('.competition-registration-submit a')!;
+    const next = new URL(login.href, 'https://example.org').searchParams.get('next')!;
+    expect(next).not.toContain('register=');
+    expect(next).toContain('session=late');
+    expect(next).toContain('project=ticket');
+    api.user = { uid: 7, name: '周小方' };
+    competition.sessions[1].available = 0;
+    await act(async () => root.render(createElement(NuqsTestingAdapter, {
+      key: 'signed-in', hasMemory: true, searchParams: next.slice(next.indexOf('?')),
+      children: createElement(OnlineCompetitions, { id: competition.id }),
+    })));
+    expect(host.querySelector('.competition-registration-person')?.textContent).toContain('周小方');
+    expect(host.querySelector('.competition-registration-submit')?.textContent).toContain('原场次已不可用');
+    expect(button('核对报名信息').getAttribute('aria-disabled')).toBe('true');
+    expect(api.createCompetitionOrder).not.toHaveBeenCalled();
+  });
+
+  it('charges a base fee once across a multi-event order and shows only one payment action', async () => {
+    api.user = { uid: 7 };
+    const competition = fixture('multiple', { titleZh: '冬季线上公开赛', baseFeeMinor: 8000, organizationName: '魔方根俱乐部' });
+    const [ticket] = competition.projects;
+    competition.projects = [
+      { ...ticket, amountMinor: 0, available: 6 },
+      { ...ticket, id: 'second', project: '222', amountMinor: 1050, available: 3 },
+      { ...ticket, id: 'third', device: 'smart', amountMinor: 1500, available: 10 },
+      { ...ticket, id: 'fourth', project: '444', amountMinor: 2000, available: 0 },
+    ];
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.createCompetitionOrder.mockResolvedValue({ id: 'group-order', status: 'pending_payment', totalAmountMinor: 9050 });
+    await render(competition.id);
+    expect(host.querySelector('.competition-fee-lines')?.textContent).toContain('¥80');
+    expect(host.querySelector('.competition-public-form-summary')?.textContent).toContain('¥80 起');
+    const [first, second] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
+    const total = () => host.querySelector('.competition-registration-total strong')?.textContent;
+    await act(async () => first.click());
+    expect(total()).toBe('¥80');
+    await act(async () => second.click());
+    expect(total()).toBe('¥90.50');
+    expect(host.querySelectorAll('[aria-pressed="true"].competition-project')).toHaveLength(2);
+    expect(host.querySelector('.competition-fee-lines')?.textContent).toContain('不加收');
+    await reviewRegistration();
+    await act(async () => host.querySelector<HTMLInputElement>('.competition-rules-consent input')!.click());
+    const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
+    expect(submit.textContent).toBe('确认并去付款');
+    await act(async () => { submit.click(); submit.click(); });
+    expect(api.createCompetitionOrder).toHaveBeenCalledExactlyOnceWith(competition.projects.slice(0, 2), 9050, expect.any(String), undefined);
+    expect(api.push).toHaveBeenCalledWith('/zh/platform/orders/group-order');
+    expect(host.querySelectorAll('a[href="/platform/orders/group-order"]')).toHaveLength(1);
+    expect(host.querySelector('.competition-entry-pass')?.textContent).toContain('¥90.50');
+    expect(host.querySelectorAll('.competition-entry-pass-identity')).toHaveLength(2);
+    expect(host.querySelector('.competition-registration-panel')).toBeNull();
+  });
+
+  it('quotes only the added event and requires renewed consent if the amount changes', async () => {
+    api.user = { uid: 7 };
+    const competition = fixture('supplement', { baseFeeMinor: 5000 });
+    const first = competition.projects[0];
+    competition.projects.push({ ...first, id: 'added', project: '222', amountMinor: 650 });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [{
+      ...smartEntry('existing'), project: '333', device: 'ordinary', status: 'confirmed', chargedBaseFeeMinor: 5000, canCheckIn: false,
+    }] });
+    api.createCompetitionOrder.mockRejectedValueOnce(new Error('Competition fees changed. Review the total and try again'));
+    await render(competition.id);
+    expect(host.querySelector('.competition-public-form-summary h3')?.textContent).toBe('增报其他项目');
+    expect(host.querySelector('.competition-registration-total')?.textContent).toContain('¥6.50');
+    expect(host.querySelector('.competition-fee-lines')?.textContent).toContain('已缴纳');
+    await reviewRegistration();
+    const consent = host.querySelector<HTMLInputElement>('.competition-rules-consent input')!;
+    await act(async () => consent.click());
+    await act(async () => button('确认并去付款').click());
+    expect(api.createCompetitionOrder).toHaveBeenCalledExactlyOnceWith([competition.projects[1]], 650, expect.any(String), undefined);
+    expect(host.querySelector('.competition-registration-submit [role="alert"]')?.textContent).toContain('报名金额已变动');
+    expect(consent.checked).toBe(false);
+  });
+
+  it('reviews the selected session, keeps choices and asks again after editing', async () => {
     api.user = { uid: 7 };
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-25T03:00:00Z'));
@@ -525,11 +654,9 @@ describe('online competition views', () => {
     competition.sessions.push({ ...competition.sessions[0], id: 'second-session' });
     api.getOnlineCompetition.mockResolvedValue({ competition });
     await render('guided');
-    await showRegistrationForm();
     const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
-    const [project, secondProject] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
+    const [project] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
     expect(host.querySelector('.competition-session')).toBeNull();
-    const consent = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
     const reason = () => host.querySelector('.competition-registration-submit [role="status"]')?.textContent;
 
     expect(submit.tabIndex).toBe(0);
@@ -538,7 +665,7 @@ describe('online competition views', () => {
     await act(async () => submit.click());
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
     await act(async () => project.click());
-    expect(reason()).toBe('请先同意规则。');
+    expect(reason()).toBeUndefined();
 
     const rules = button('查看规则');
     const panel = document.getElementById(rules.getAttribute('aria-controls')!)!;
@@ -548,13 +675,22 @@ describe('online competition views', () => {
     expect(panel.textContent).toContain('成绩申诉说明');
     expect(host.querySelector('#competition-rules, dialog')).toBeNull();
 
-    await act(async () => consent.click());
     expect(submit.getAttribute('aria-disabled')).toBe('false');
-    expect(host.querySelector('.competition-confirmation-summary')?.textContent)
-      .toMatch(/^参赛时段/);
-    await act(async () => secondProject.click());
-    expect(consent.getAttribute('aria-checked')).toBe('true');
-    expect(submit.getAttribute('aria-disabled')).toBe('false');
+    const session = host.querySelector<HTMLSelectElement>('.competition-registration-times select')!;
+    expect(session.textContent).toContain('2026-11-26 19:30');
+    await act(async () => { session.value = 'second-session'; session.dispatchEvent(new Event('change', { bubbles: true })); });
+    await reviewRegistration();
+    expect(reason()).toBe('请先同意规则。');
+    await act(async () => host.querySelector<HTMLInputElement>('.competition-rules-consent input')!.click());
+    expect(button('确认并去付款').getAttribute('aria-disabled')).toBe('false');
+    await act(async () => button('返回修改').click());
+    expect(host.querySelector<HTMLSelectElement>('.competition-registration-times select')!.value).toBe('second-session');
+    const options = host.querySelectorAll<HTMLButtonElement>('.competition-project');
+    expect(options[0].getAttribute('aria-pressed')).toBe('true');
+    await act(async () => options[1].click());
+    await reviewRegistration();
+    expect(host.querySelector<HTMLInputElement>('.competition-rules-consent input')!.checked).toBe(false);
+    expect(button('确认并去付款').getAttribute('aria-disabled')).toBe('true');
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
   });
 
@@ -564,10 +700,56 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValue({ competition });
     api.createCompetitionOrder.mockRejectedValueOnce(new Error('The supervised session is full'));
     await render(competition.id);
-    await showRegistrationForm();
-    await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+    await reviewRegistration();
+    await act(async () => host.querySelector<HTMLInputElement>('.competition-rules-consent input')!.click());
     await act(async () => host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!.click());
     expect(host.querySelector('.competition-registration-submit [role="alert"]')?.textContent).toBe('该场次已满。');
+  });
+
+  it('keeps the original paid order accessible on a free addition', async () => {
+    api.user = { uid: 7 };
+    const competition = fixture('base-paid', { baseFeeMinor: 8000, refundTemplate: 'before_start' });
+    competition.projects[0].amountMinor = 0;
+    competition.projects.push({ ...competition.projects[0], id: 'new-free', project: '222' });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [{
+      ...smartEntry('entered'), orderId: 'paid-entry', device: 'ordinary', status: 'confirmed',
+      orderTotalMinor: 8000, chargedBaseFeeMinor: 8000, canCheckIn: false,
+    }] });
+    await render(competition.id);
+    expect(host.querySelector('.competition-entry-pass a[href="/platform/orders/paid-entry"]')?.textContent).toBe('查看订单');
+    await reviewRegistration();
+    expect(host.querySelector('.competition-registration-panel')?.textContent).not.toContain('退款');
+    expect(host.querySelector('.competition-rules-consent')?.textContent).toBe('同意参赛规则');
+  });
+
+  it('leaves all refund terms to checkout when adding a paid event', async () => {
+    api.user = { uid: 7 };
+    const competition = fixture('mixed-policy', { refundPolicy: '仅开赛前可申请退款' });
+    competition.projects.push({ ...competition.projects[0], id: 'free-ticket', project: '222', amountMinor: 0 });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await render(competition.id);
+    const [paid, free] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
+    await act(async () => free.click());
+    await act(async () => button('查看规则').click());
+    expect(host.textContent).not.toContain('退款');
+    await act(async () => paid.click());
+    expect(host.textContent).not.toContain('退款');
+    await reviewRegistration();
+    expect(host.querySelector('.competition-rules-consent')?.textContent).toBe('同意参赛规则');
+    expect(host.textContent).not.toContain('退款');
+    expect(button('确认并去付款')).toBeDefined();
+  });
+
+  it('omits legacy refund policies for a free competition before registration opens', async () => {
+    const competition = fixture('free-upcoming', {
+      registrationOpensAt: new Date(Date.now() + 3600000).toISOString(), refundPolicy: '旧退款模板',
+    });
+    competition.projects[0].amountMinor = 0;
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await render(competition.id);
+    expect(host.querySelector('#competition-rules')?.textContent).toContain('参赛规则');
+    expect(host.textContent).not.toContain('退款');
   });
 
   it('focuses the confirmed entry pass as soon as a free order is fulfilled', async () => {
@@ -578,16 +760,25 @@ describe('online competition views', () => {
     let finish!: (value: { id: string; status: string; totalAmountMinor: number }) => void;
     api.createCompetitionOrder.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     await render('free');
-    await showRegistrationForm();
     api.listCompetitionRegistrations.mockReturnValueOnce(new Promise(() => {}));
     expect(host.querySelector('.competition-option-price')?.textContent?.trim()).toBe('免费');
     expect(host.querySelector('.competition-public-form-summary .competition-public-amount')?.textContent).toBe('免费');
     expect(host.querySelector('button.competition-project')).toBeNull();
-    await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+    await act(async () => button('查看规则').click());
+    expect(host.textContent).not.toContain('退款');
+    await reviewRegistration();
+    expect(host.querySelector('.competition-rules-consent')?.textContent).toBe('同意参赛规则');
+    expect(host.textContent).not.toContain('退款');
+    await act(async () => host.querySelector<HTMLInputElement>('.competition-rules-consent input')!.click());
     const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
     await act(async () => submit.click());
     expect(submit.disabled).toBe(true);
     expect(submit.textContent).toContain('正在报名');
+    expect(button('比赛详情')).toBeUndefined();
+    expect(button('返回修改').disabled).toBe(true);
+    await act(async () => { button('返回修改').click(); submit.click(); });
+    expect(host.querySelector('.competition-registration-panel')).not.toBeNull();
+    expect(api.createCompetitionOrder).toHaveBeenCalledTimes(1);
     await act(async () => finish({ id: 'free-order', status: 'fulfilled', totalAmountMinor: 0 }));
     const pass = host.querySelector('.competition-entry-pass')!;
     expect(document.activeElement).toBe(pass);
@@ -596,7 +787,21 @@ describe('online competition views', () => {
     expect(pass.querySelector('a')?.getAttribute('href')).toBe('/platform/orders/free-order');
     expect(pass.querySelectorAll('.competition-entry-path li')).toHaveLength(3);
     expect(host.querySelector('.competition-registration-region')).toBeNull();
-    expect(api.createCompetitionOrder).toHaveBeenCalledExactlyOnceWith(competition.projects[0]);
+    expect(api.createCompetitionOrder).toHaveBeenCalledExactlyOnceWith(competition.projects, 0, expect.any(String), undefined);
+  });
+
+  it('does not offer an expired pass alongside a replacement for the same division', async () => {
+    api.user = { uid: 7 };
+    api.getOnlineCompetition.mockResolvedValue({ competition: fixture('replaced') });
+    const registration = { ...smartEntry('active'), sessionId: 'session', device: 'ordinary', orderId: 'replacement' };
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [
+      { ...registration, id: 'expired', orderId: 'previous', status: 'cancelled', reservationExpiresAt: new Date(Date.now() - 30_000).toISOString() },
+      registration,
+    ] });
+    await render('replaced');
+    expect(host.querySelectorAll('.competition-entry-pass')).toHaveLength(1);
+    expect(host.querySelector('.competition-entry-pass')?.textContent).toContain('报名已确认');
+    expect(host.querySelector('.competition-entry-pass')?.textContent).not.toContain('付款已超时');
   });
 
   it('shows an offline entry pass without online equipment, check-in or arena steps', async () => {
@@ -657,10 +862,10 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValue({ competition });
     api.createCompetitionOrder.mockResolvedValue({ id: 'paid-order', status: 'pending_payment', totalAmountMinor: 2000 });
     await render('paid');
-    await showRegistrationForm();
-    await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+    await reviewRegistration();
+    await act(async () => host.querySelector<HTMLInputElement>('.competition-rules-consent input')!.click());
     const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
-    expect(submit.textContent).toBe('去付款');
+    expect(submit.textContent).toBe('确认并去付款');
     await act(async () => submit.click());
     const pass = host.querySelector('.competition-entry-pass')!;
     expect(pass.querySelector('h2')?.textContent).toBe('待付款');
@@ -698,16 +903,16 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValue({ competition });
     try {
       await render(competition.id);
-      await showRegistrationForm();
       const [ordinary, smart] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
-      const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
       await act(async () => ordinary.click());
-      await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
-      expect(submit.getAttribute('aria-disabled')).toBe('false');
+      expect(button('核对报名信息').getAttribute('aria-disabled')).toBe('false');
       await act(async () => smart.click());
+      await reviewRegistration();
+      const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
+      await act(async () => host.querySelector<HTMLInputElement>('.competition-rules-consent input')!.click());
       expect(submit.getAttribute('aria-disabled')).toBe('false');
       await act(async () => submit.click());
-      expect(api.createCompetitionOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 'smart-ticket' }));
+      expect(api.createCompetitionOrder).toHaveBeenCalledWith(competition.projects, 4000, expect.any(String), undefined);
       expect(getUserMedia).not.toHaveBeenCalled();
       expect(cubeFixture.connect).not.toHaveBeenCalled();
       expect(host.querySelector('.competition-preflight')).toBeNull();
@@ -725,27 +930,44 @@ describe('online competition views', () => {
     expect(host.querySelector('a[href="/competitions/workspace/manage/draft"]')).not.toBeNull();
   });
 
-  it.each([['smart', '333'], ['ordinary', '222']] as const)('creates a direct-entry test Ao5 with %s equipment', async (device, project) => {
-    api.user = { uid: 7, isAdmin: true };
-    const showModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
-    const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
-    Object.defineProperties(HTMLDialogElement.prototype, {
-      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
-      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  describe('one-click competition tests', () => {
+    const dialogPrototype = HTMLDialogElement.prototype;
+    const showModal = Object.getOwnPropertyDescriptor(dialogPrototype, 'showModal');
+    const close = Object.getOwnPropertyDescriptor(dialogPrototype, 'close');
+    beforeEach(() => {
+      api.user = { uid: 7 };
+      api.listOrganizerApplications.mockResolvedValue({
+        applications: [], eligibleOrganizationIds: ['host-a', 'host-b'],
+        eligibleOrganizations: [{ id: 'host-a', name: '机构甲' }, { id: 'host-b', name: '机构乙' }],
+      });
+      api.createCompetitionTest.mockReset().mockResolvedValue({ id: 'id', slug: 'test-fixture', registrationId: null });
+      Object.defineProperties(dialogPrototype, {
+        showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+        close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+      });
     });
-    try {
-      api.createCompetitionTest.mockReset().mockResolvedValue({ id: 'id', slug: 'test-fixture', registrationId: 'entry' });
+    afterEach(() => {
+      for (const [name, original] of [['showModal', showModal], ['close', close]] as const) {
+        if (original) Object.defineProperty(dialogPrototype, name, original);
+        else Reflect.deleteProperty(dialogPrototype, name);
+      }
+    });
+
+    async function openLauncher() {
       await renderWorkspace();
       await act(async () => button('一键测试赛').click());
       expect(host.querySelector('dialog')?.open).toBe(true);
-      expect(host.textContent).toContain('创建后直接进入赛场');
+      expect(host.querySelectorAll('.competition-test-modes button')).toHaveLength(10);
+      expect(host.querySelector('.competition-test-modes button[aria-label*="线上自助赛 · 双败 · 普通魔方"]')).toBeNull();
+      expect(host.querySelector('.competition-test-modes button[aria-label*="线下合作赛 · Ao5 · 智能三阶"]')).toBeNull();
+    }
+
+    it.each([['smart', '333'], ['ordinary', '222']] as const)('creates a direct-entry test Ao5 with %s equipment', async (device, project) => {
+      api.user = { uid: 7, isAdmin: true };
+      api.createCompetitionTest.mockResolvedValue({ id: 'id', slug: 'test-fixture', registrationId: 'entry' });
+      await openLauncher();
+      expect(host.textContent).toContain('自助 Ao5 直接入场');
       if (device === 'ordinary') {
-        const equipment = [...host.querySelectorAll('dialog select')].find(select => select.querySelector('option[value="ordinary"]')) as HTMLSelectElement;
-        expect(equipment.value).toBe('smart');
-        await act(async () => {
-          equipment.value = 'ordinary';
-          equipment.dispatchEvent(new Event('change', { bubbles: true }));
-        });
         const trigger = host.querySelector<HTMLButtonElement>('dialog .pp--pill button')!;
         expect(trigger.querySelector('.compact-select-current')?.textContent).toBe('三阶');
         expect(trigger.querySelector('.pp-trigger-icon')).not.toBeNull();
@@ -756,52 +978,67 @@ describe('online competition views', () => {
         await act(async () => option.click());
         expect(trigger.querySelector('.compact-select-current')?.textContent).toBe('二阶');
       }
-      await act(async () => button('创建测试赛').click());
-      expect(api.createCompetitionTest).toHaveBeenCalledWith({
-        format: 'average', supervisionMode: 'self_service', device, project, autoEnter: true,
+      const label = device === 'ordinary' ? '普通魔方' : '智能三阶';
+      await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="入场 · 线上自助赛 · Ao5 · ${label}"]`)!.click());
+      expect(api.createCompetitionTest).toHaveBeenCalledExactlyOnceWith({
+        organizationId: 'host-a', format: 'average', supervisionMode: 'self_service', device, project, autoEnter: true,
       }, expect.any(String));
       expect(api.push).toHaveBeenCalledWith('/zh/competitions/test-fixture?entry=entry');
-    } finally {
-      for (const [name, original] of [['showModal', showModal], ['close', close]] as const) {
-        if (original) Object.defineProperty(HTMLDialogElement.prototype, name, original);
-        else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
-      }
-    }
-  });
-
-  it('submits a 32-person capacity for a duel test', async () => {
-    api.user = { uid: 7, isAdmin: true };
-    const showModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
-    const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
-    Object.defineProperties(HTMLDialogElement.prototype, {
-      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
-      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
     });
-    try {
-      api.createCompetitionTest.mockResolvedValue({ id: 'id', slug: 'test-fixture', registrationId: null });
-      await renderWorkspace();
-      await act(async () => button('一键测试赛').click());
-      const select = async (value: string) => {
-        const field = host.querySelector<HTMLOptionElement>(`dialog option[value="${value}"]`)?.closest('select');
-        expect(field).toBeTruthy();
-        await act(async () => {
-          field!.value = value;
-          field!.dispatchEvent(new Event('change', { bubbles: true }));
-        });
-      };
-      await select('advancement');
-      await select('32');
-      await act(async () => button('创建测试赛').click());
-      expect(api.createCompetitionTest).toHaveBeenCalledWith(
-        expect.objectContaining({ format: 'advancement', autoEnter: false, capacity: 32 }), expect.any(String),
-      );
+
+    it.each([
+      ['线上自助赛', 'self_service', '双败', 'advancement', 'smart'],
+      ['视频监督赛', 'supervised', 'Ao5', 'average', 'ordinary'],
+      ['视频监督赛', 'supervised', 'Ao5', 'average', 'smart'],
+      ['视频监督赛', 'supervised', '双败', 'advancement', 'ordinary'],
+      ['视频监督赛', 'supervised', '双败', 'advancement', 'smart'],
+      ['线下合作赛', 'offline', 'Ao5', 'average', 'ordinary'],
+      ['线下合作赛', 'offline', '双败', 'advancement', 'ordinary'],
+      ['线下合作赛', 'offline', '双败', 'advancement', 'smart'],
+    ])('creates %s / %s / %s (%s) / %s for the selected approved host', async (label, supervisionMode, type, format, device) => {
+      await openLauncher();
+      await act(async () => {
+        select(host.querySelector('dialog option[value="host-b"]')!.closest('select')!, 'host-b');
+        select(host.querySelector('dialog option[value="32"]')!.closest('select')!, '32');
+      });
+      const action = `创建 · ${label} · ${type} · ${device === 'ordinary' ? '普通魔方' : '智能三阶'}`;
+      const launch = host.querySelector<HTMLButtonElement>(`button[aria-label="${action}"]`)!;
+      await act(async () => { launch.click(); launch.click(); });
+      expect(api.createCompetitionTest).toHaveBeenCalledExactlyOnceWith({
+        organizationId: 'host-b', format, supervisionMode, device, project: '333', autoEnter: false, capacity: 32,
+      }, expect.any(String));
       expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/manage/id');
-    } finally {
-      for (const [name, original] of [['showModal', showModal], ['close', close]] as const) {
-        if (original) Object.defineProperty(HTMLDialogElement.prototype, name, original);
-        else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
-      }
-    }
+    });
+
+    it('links to weekly practice without creating an event or loading the official board', async () => {
+      await openLauncher();
+      const link = host.querySelector('dialog a.competition-test-weekly');
+      expect(link?.getAttribute('href')).toBe('/competitions/workspace/weekly-test');
+      expect(api.createCompetitionTest).not.toHaveBeenCalled();
+      await renderWorkspace(['weekly-test']);
+      expect(host.querySelector('h1')?.textContent).toBe('周擂台赛测试');
+      expect(weeklyApi.getWeeklyArenaMeta).not.toHaveBeenCalled();
+    });
+
+    it('does not reuse an earlier workspace grant after hosting approval is withdrawn', async () => {
+      await renderWorkspace();
+      expect(button('一键测试赛')).toBeDefined();
+      api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds: [] });
+      await act(async () => button('一键测试赛').click());
+      expect(host.querySelector('.competition-test-weekly, .competition-test-modes')).toBeNull();
+      await renderWorkspace(['weekly-test']);
+      expect(host.querySelector('.weekly-arena')).toBeNull();
+      expect(host.querySelector('a[href="/competitions/apply"]')).not.toBeNull();
+    });
+
+    it('denies direct weekly practice links to a supervisor without hosting access', async () => {
+      api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds: [] });
+      api.listSupervisedCompetitions.mockResolvedValue({ competitions: [fixture('assigned')] });
+      await renderWorkspace(['weekly-test']);
+      expect(host.querySelector('.weekly-arena')).toBeNull();
+      expect(button('一键测试赛')).toBeUndefined();
+      expect(api.createCompetitionTest).not.toHaveBeenCalled();
+    });
   });
 
   it.each(['ready', 'completed'] as const)('gates early finalization on a %s reset table', async status => {
@@ -849,8 +1086,9 @@ describe('online competition views', () => {
     expect(host.querySelector('[data-test-video-registration]')).toBeNull();
   });
 
-  it('shows test controls only to site admins and requires a second cleanup action', async () => {
-    api.user = { uid: 7, isAdmin: true };
+  it.each([true, false])('allows an authorized creator to start and confirm cleanup (admin=%s)', async isAdmin => {
+    api.user = { uid: 7, isAdmin };
+    api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds: ['org'] });
     api.getOnlineCompetition.mockResolvedValue({ competition: fixture('test', { isTest: true, canManage: true }) });
     api.cleanupCompetitionTest.mockReset().mockResolvedValue({ status: 'cancelled' });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'test' }))));
@@ -894,8 +1132,8 @@ describe('online competition views', () => {
     { role: 'guest', user: null, hostAccess: false, links: [] },
     { role: 'member', user: { uid: 7 }, hostAccess: false, links: [] },
     { role: 'organizer', user: { uid: 7 }, hostAccess: true, links: [] },
-    { role: 'admin', user: { uid: 7, isAdmin: true }, hostAccess: true, links: ['/competitions/workspace/review'] },
-    { role: 'supervisor', user: { uid: 7 }, hostAccess: false, links: ['/competitions/workspace/supervise'] },
+    { role: 'admin', user: { uid: 7, isAdmin: true }, hostAccess: true, links: [] },
+    { role: 'supervisor', user: { uid: 7 }, hostAccess: false, links: [] },
     { role: 'applicant', user: { uid: 7 }, hostAccess: false, links: ['/competitions/apply'] },
   ])('shows the routed lobby entries for $role', async ({ role, user, hostAccess, links }) => {
     api.user = user;
@@ -906,8 +1144,11 @@ describe('online competition views', () => {
     api.listOnlineCompetitions.mockResolvedValue({ competitions: [fixture('public-event')] });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
 
-    const workspace = host.querySelector('header a.competition-primary[href="/competitions/workspace"]');
-    expect(workspace?.textContent ?? null).toBe(hostAccess ? '办赛工作台' : null);
+    const workspace = host.querySelector('header a.competition-primary');
+    const expectedHref = hostAccess ? '/competitions/workspace' : role === 'supervisor' ? '/competitions/workspace/supervise' : null;
+    expect(workspace?.getAttribute('href') ?? null).toBe(expectedHref);
+    expect(workspace?.textContent ?? null).toBe(expectedHref ? '办赛工作台' : null);
+    expect(host.querySelector('header')?.textContent).not.toMatch(/赛事审核台|监督场次/);
     const secondary = host.querySelector('.competition-workspace-links');
     expect(!!secondary).toBe(links.length > 0);
     expect(Array.from(secondary?.querySelectorAll('a') ?? [], link => link.getAttribute('href'))).toEqual(links);
@@ -920,6 +1161,17 @@ describe('online competition views', () => {
     expect(api.getCompetitionHostOverview).not.toHaveBeenCalled();
     expect(api.listCompetitionReviewQueue).not.toHaveBeenCalled();
     if (!user) expect(api.listMyCompetitionEntries).not.toHaveBeenCalled();
+  });
+
+  it('allows a direct test entrant to retire only their own single-seat test', async () => {
+    api.user = { uid: 7 };
+    api.getOnlineCompetition.mockResolvedValue({ competition: fixture('solo', {
+      isTest: true, canManage: false, canCleanupSoloTest: true, isEntrant: true,
+    }) });
+    await render('solo');
+    expect(button('清理测试赛')).toBeDefined();
+    expect(button('立即开赛')).toBeUndefined();
+    expect(button('复制参赛链接')).toBeUndefined();
   });
 
   it('keeps the public detail free of management and judging controls even for an administrator', async () => {
@@ -985,6 +1237,8 @@ describe('online competition views', () => {
   it('reserves workspaces within the competition area alongside public details', () => {
     expect(matchCompetitionHostRoute([])).toMatchObject({ mode: 'overview' });
     expect(matchCompetitionHostRoute(['create'])).toMatchObject({ mode: 'create' });
+    expect(matchCompetitionHostRoute(['weekly-test'])).toMatchObject({ mode: 'weekly-test' });
+    expect(matchCompetitionHostRoute(['weekly-test', 'unexpected'])).toBeNull();
     expect(matchCompetitionHostRoute(['manage', 'draft'])).toEqual({ mode: 'manage', id: 'draft' });
     expect(competitionWorkspaceHref('supervise')).toBe('/competitions/workspace/supervise');
     expect(competitionWorkspaceHref('supervise', 'session')).toBe('/competitions/workspace/supervise/session');
@@ -1105,7 +1359,7 @@ describe('online competition views', () => {
       expect(host.querySelector('#protected-content')).toBeNull();
       const action = host.querySelector('main .platform-state-permission a');
       expect(action?.getAttribute('href')).toBe('/competitions');
-      expect(action?.textContent).toBe('返回赛事大厅');
+      expect(action?.textContent).toBe('返回线上比赛');
       expect(host.querySelector('.competition-host-header a')?.getAttribute('href')).toBe('/competitions');
     },
   );
@@ -1126,6 +1380,34 @@ describe('online competition views', () => {
     expect(preview?.querySelector('svg.lucide-arrow-up-right')?.getAttribute('aria-hidden')).toBe('true');
     expect(preview?.target).toBe('_blank');
     expect(preview?.rel).toBe('noopener noreferrer');
+  });
+
+  it('omits refund instructions when reviewing a free event', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('review-free', { status: 'pending_approval', refundPolicy: '旧退款模板' });
+    competition.projects[0].amountMinor = 0;
+    api.listCompetitionReviewQueue.mockResolvedValue({ competitions: [competition], supervisors: [] });
+    await renderWorkspace(['review']);
+    await act(async () => button('审核赛事').click());
+    expect(host.querySelector('.competition-review-detail')?.textContent).toContain('成绩申诉说明');
+    expect(host.querySelector('.competition-review-detail')?.textContent).not.toContain('退款');
+  });
+
+  it('requires settlement terms before approving an event with only a base fee', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('pending-base', { status: 'pending_approval', baseFeeMinor: 1234 });
+    competition.projects[0].amountMinor = 0;
+    api.listCompetitionReviewQueue.mockResolvedValue({ competitions: [competition], supervisors: [] });
+    await renderWorkspace(['review']);
+    await act(async () => button('审核赛事').click());
+    expect(host.querySelector('.competition-fee-total strong')?.textContent).toBe('¥12.34');
+    expect(button('批准并正式发布').disabled).toBe(true);
+    const terms = host.querySelector('.competition-review-detail .competition-form-grid')!;
+    const [rate, delay] = terms.querySelectorAll<HTMLInputElement>('input');
+    await act(async () => {
+      fill(rate, '1.25'); fill(delay, '10'); select(terms.querySelector('select')!, 'ended');
+    });
+    expect(button('批准并正式发布').disabled).toBe(false);
   });
 
   it('opens organization management in a new tab from the workspace', async () => {
@@ -1217,7 +1499,7 @@ describe('online competition views', () => {
     expect(host.textContent).toContain('还没有可管理的赛事');
   });
 
-  it('collects three setup steps and retries the same draft safely before opening its management URL', async () => {
+  it('collects four setup steps and retries the same draft safely before opening its management URL', async () => {
     api.user = { uid: 7, isAdmin: true };
     api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds: ['org'] });
     api.listTeachingOrganizations.mockResolvedValue([{ id: 'org', role: 'owner', status: 'active', name: '主办方' }]);
@@ -1226,7 +1508,7 @@ describe('online competition views', () => {
     await renderWorkspace(['create']);
     expect(host.querySelectorAll('a[href="/competitions/workspace/create"]')).toHaveLength(1);
     expect(button('创建比赛')).toBeUndefined();
-    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('比赛与项目');
+    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('基本信息');
     expect(host.querySelector('input[type="datetime-local"]')).toBeNull();
     await act(async () => button('下一步').click());
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('请填写比赛名称');
@@ -1235,18 +1517,31 @@ describe('online competition views', () => {
       const [mode, format] = host.querySelectorAll('select');
       select(mode, 'self_service');
       select(format, 'advancement');
-      select(host.querySelector('.competition-project-editor select')!, 'smart');
     });
+    await act(async () => button('下一步').click());
+    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('项目与费用');
+    const device = host.querySelector<HTMLSelectElement>('.competition-project-editor select')!;
+    expect(device.value).toBe('smart');
+    expect([...device.options].map(option => option.value)).toEqual(['smart']);
+    expect(button('添加项目')).toBeUndefined();
+    expect(host.textContent).toContain('线上自助双败赛仅支持智能三阶');
     const project = host.querySelector<HTMLButtonElement>('.competition-project-editor button[aria-haspopup="menu"]')!;
     await act(async () => project.click());
     expect([...host.querySelectorAll('.competition-project-editors .pp-item-label')].map(item => item.textContent)).toEqual(['三阶']);
     await act(async () => project.click());
     await act(async () => button('下一步').click());
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('免费比赛填 0');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('每项名额');
+    const base = host.querySelector<HTMLInputElement>('input[name="baseFee"]')!;
+    const fee = host.querySelector<HTMLInputElement>('input[name="eventFee"]')!;
+    expect(base.value).toBe('0.00');
     await act(async () => {
-      const [fee, capacity] = host.querySelectorAll<HTMLInputElement>('input[type="number"]');
-      fill(fee, '19.90'); fill(capacity, '32');
+      fill(base, '10.015'); fill(fee, '19.90'); fill(host.querySelector('input[name="capacity"]')!, '32');
     });
+    await act(async () => button('下一步').click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('最多两位小数');
+    expect(document.activeElement).toBe(base);
+    await act(async () => fill(base, '10.01'));
+    expect(host.querySelector('.competition-fee-total strong')?.textContent).toBe('¥29.91');
     await act(async () => button('下一步').click());
     expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('比赛时间');
     await act(async () => button('下一步').click());
@@ -1254,18 +1549,21 @@ describe('online competition views', () => {
     const times = ['2030-04-01T12:00', '2030-04-03T12:00', '2030-04-04T12:00', '2030-04-04T15:00'];
     await act(async () => host.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]').forEach((input, index) => fill(input, times[index])));
     await act(async () => button('下一步').click());
-    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('规则与提交');
+    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('规则与核对');
     await act(async () => host.querySelector<HTMLButtonElement>('.competition-draft-progress button')!.click());
-    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('比赛与项目');
+    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('基本信息');
     expect(host.querySelector<HTMLInputElement>('input[maxlength="160"]')?.value).toBe('本站线上赛');
     await act(async () => button('下一步').click());
     await act(async () => button('下一步').click());
+    await act(async () => button('下一步').click());
+    expect(host.querySelector('.competition-fee-total strong')?.textContent).toBe('¥29.91');
     const template = host.querySelector<HTMLSelectElement>('.competition-policy-fields select')!;
     const refund = host.querySelector<HTMLTextAreaElement>('.competition-policy-fields textarea')!;
     await act(async () => select(template, 'before_start'));
-    expect(refund.value).toBe('开赛前可申请全额退款');
+    expect(refund.value).toBe('须在开赛前申请全额退款');
+    expect(refund.readOnly).toBe(true);
     await act(async () => select(template, 'before_24h'));
-    expect(refund.value).toBe('开赛前 24 小时可申请全额退款');
+    expect(refund.value).toBe('全额退款申请截至开赛前 24 小时');
 
     await act(async () => button('保存草稿').click());
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('草稿保存失败，请重试');
@@ -1273,12 +1571,133 @@ describe('online competition views', () => {
     expect(api.createOnlineCompetition).toHaveBeenCalledTimes(2);
     expect(api.createOnlineCompetition.mock.calls[0]).toEqual(api.createOnlineCompetition.mock.calls[1]);
     expect(api.createOnlineCompetition.mock.calls[0][0]).toMatchObject({
-      organizationId: 'org', titleZh: '本站线上赛', format: 'advancement', supervisionMode: 'supervised',
+      organizationId: 'org', baseFeeMinor: 1001, titleZh: '本站线上赛', format: 'advancement', supervisionMode: 'self_service',
       projects: [{ project: '333', device: 'smart', amountMinor: 1990, capacity: 32 }],
       registrationOpensAt: '2030-04-01T04:00:00.000Z', registrationClosesAt: '2030-04-03T04:00:00.000Z',
       startsAt: '2030-04-04T04:00:00.000Z', endsAt: '2030-04-04T07:00:00.000Z',
     });
     expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/manage/new-draft');
+  });
+
+  it.each(['supervised', 'offline'])('keeps both divisions for %s duels when switching back from a smart-only draft', async mode => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draft', { status: 'draft', canManage: true });
+    competition.projects.push({ ...competition.projects[0], device: 'smart', id: 'smart', amountMinor: 199, capacity: 8 });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await renderWorkspace(['manage', 'draft']);
+    const [modeField, formatField] = host.querySelectorAll<HTMLSelectElement>('.competition-setup-panel select');
+    await act(async () => select(formatField, 'advancement'));
+    expect(modeField.querySelector<HTMLOptionElement>('option[value="self_service"]')?.disabled).toBe(false);
+    await act(async () => select(modeField, 'self_service'));
+    await act(async () => button('下一步').click());
+    const divisions = () => [...host.querySelectorAll<HTMLSelectElement>('.competition-project-editor select')];
+    const fees = () => [...host.querySelectorAll<HTMLInputElement>('input[name="eventFee"]')].map(input => input.value);
+    expect(divisions().map(select => select.value)).toEqual(['smart']);
+    expect(fees()).toEqual(['1.99']);
+    expect(host.querySelector<HTMLInputElement>('input[name="capacity"]')?.value).toBe('8');
+    expect(button('添加项目')).toBeUndefined();
+    await act(async () => fill(host.querySelector('input[name="eventFee"]')!, '3.50'));
+    await act(async () => host.querySelector<HTMLButtonElement>('.competition-draft-progress button')!.click());
+    await act(async () => select(host.querySelector('.competition-setup-panel select')!, mode));
+    await act(async () => button('下一步').click());
+    expect(divisions().map(select => select.value)).toEqual(['ordinary', 'smart']);
+    expect(fees()).toEqual(['20.00', '3.50']);
+    await act(async () => button('添加项目').click());
+    expect(divisions()).toHaveLength(3);
+    for (const field of divisions()) {
+      expect(field.disabled).toBe(false);
+      expect([...field.options].filter(option => !option.disabled).map(option => option.value)).toEqual(['ordinary', 'smart']);
+    }
+  });
+
+  it('keeps a standard event intact while editing the temporary smart division', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draft', { status: 'draft', canManage: true, format: 'advancement' });
+    competition.projects[0].project = '222';
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await renderWorkspace(['manage', 'draft']);
+    async function chooseMode(mode: string) {
+      await act(async () => select(host.querySelector('.competition-setup-panel select')!, mode));
+      await act(async () => button('下一步').click());
+    }
+    const fee = () => host.querySelector<HTMLInputElement>('input[name="eventFee"]')!;
+    await chooseMode('self_service');
+    await act(async () => fill(fee(), '7.75'));
+    await act(async () => button('上一步').click());
+    await chooseMode('supervised');
+    expect(host.querySelector('.competition-fee-description')?.textContent).toContain('二阶');
+    expect(fee().value).toBe('20.00');
+    await act(async () => button('上一步').click());
+    await chooseMode('self_service');
+    expect(host.querySelector('.competition-fee-description')?.textContent).toContain('三阶');
+    expect(fee().value).toBe('7.75');
+  });
+
+  it('saves only the selected smart division after changing an existing mixed competition to a self-service duel', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draft', { status: 'draft', canManage: true, format: 'advancement' });
+    competition.projects.push({ ...competition.projects[0], device: 'smart', id: 'smart', amountMinor: 199, capacity: 8 });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await renderWorkspace(['manage', 'draft']);
+    await act(async () => select(host.querySelector('.competition-setup-panel select')!, 'self_service'));
+    await act(async () => button('下一步').click());
+    expect(host.textContent).toContain('保存时仅保留智能三阶');
+    expect(host.querySelector('.competition-fee-total strong')?.textContent).toBe('¥1.99');
+    await act(async () => button('下一步').click());
+    expect(host.textContent).toContain('双方须同时在线');
+    await act(async () => button('下一步').click());
+    await act(async () => button('保存草稿').click());
+    expect(api.updateCompetitionDraft).toHaveBeenCalledWith('draft', expect.objectContaining({
+      supervisionMode: 'self_service', format: 'advancement',
+      projects: [{ project: '333', device: 'smart', amountMinor: 199, capacity: 8 }],
+    }), expect.any(String));
+  });
+
+  it('previews a single base fee across equipment divisions without dropping unselected events on save', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draft', { status: 'draft', canManage: true, baseFeeMinor: 501 });
+    const ordinary = competition.projects[0];
+    competition.projects.push({ ...ordinary, device: 'smart', id: 'smart', amountMinor: 199 });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await renderWorkspace(['manage', 'draft']);
+    await act(async () => button('下一步').click());
+    const total = () => host.querySelector('.competition-fee-total strong')?.textContent;
+    expect(total()).toBe('¥27');
+    const toggles = host.querySelectorAll<HTMLInputElement>('.competition-fee-preview input');
+    await act(async () => toggles[0].click());
+    expect(total()).toBe('¥7');
+    await act(async () => fill(host.querySelector('input[name="baseFee"]')!, '6.02'));
+    expect(total()).toBe('¥8.01');
+    await act(async () => button('下一步').click());
+    await act(async () => button('下一步').click());
+    expect(total()).toBe('¥28.01');
+    await act(async () => button('保存草稿').click());
+    expect(api.updateCompetitionDraft).toHaveBeenCalledWith('draft', expect.objectContaining({
+      baseFeeMinor: 602,
+      projects: [
+        { project: '333', device: 'ordinary', amountMinor: 2000, capacity: 10 },
+        { project: '333', device: 'smart', amountMinor: 199, capacity: 10 },
+      ],
+    }), expect.any(String));
+  });
+
+  it('applies paid draw timing and settlement rules when the base fee is the only charge', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draft', { status: 'draft', canManage: true, canPublish: true, format: 'advancement',
+      baseFeeMinor: 1, refundPolicy: '报名规则', recordingPolicy: '录像规则' });
+    competition.projects[0].amountMinor = 0;
+    competition.registrationClosesAt = competition.startsAt;
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await renderWorkspace(['manage', 'draft']);
+    await act(async () => button('下一步').click());
+    await act(async () => button('下一步').click());
+    await act(async () => button('下一步').click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('收费双败');
+    await act(async () => button('下周常规赛').click());
+    await act(async () => button('下一步').click());
+    await act(async () => button('立即发布').click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('结算条款');
+    expect(api.publishOnlineCompetition).not.toHaveBeenCalled();
   });
 
   it('submits the explicit competition end without any supervisor schedule', async () => {
@@ -1294,6 +1713,7 @@ describe('online competition views', () => {
     }) });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'draft' }))));
     await act(async () => button('下一步').click());
+    await act(async () => button('下一步').click());
     expect(host.querySelector('.competition-setup-panel')?.textContent).toContain('2030-04-04 20:00');
     expect([...host.querySelectorAll('label')].some(label => label.textContent === '参赛截止')).toBe(true);
     await act(async () => button('下一步').click());
@@ -1304,6 +1724,23 @@ describe('online competition views', () => {
     expect(api.updateCompetitionDraft.mock.calls[0][1]).not.toHaveProperty('sessions');
   });
 
+  it('publishes a free draft without refund terms and clears a legacy refund template', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draft', { status: 'draft', canManage: true, canPublish: true,
+      refundPolicy: '旧退款模板', recordingPolicy: '成绩复核说明', refundTemplate: 'before_start',
+    });
+    competition.projects[0].amountMinor = 0;
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'draft' }))));
+    for (let i = 0; i < 3; i++) await act(async () => button('下一步').click());
+    expect(host.querySelector('.competition-setup-panel')?.textContent).not.toContain('退款');
+    await act(async () => button('立即发布').click());
+    expect(api.updateCompetitionDraft).toHaveBeenCalledWith('draft', expect.objectContaining({
+      refundPolicy: '', refundTemplate: 'custom', recordingPolicy: '成绩复核说明',
+    }), expect.any(String));
+    expect(api.publishOnlineCompetition).toHaveBeenCalledTimes(1);
+  });
+
   it('publishes without requiring a preassigned supervisor', async () => {
     api.user = { uid: 7, isAdmin: true };
     const competition = fixture('draft', { status: 'draft', canManage: true, canPublish: true,
@@ -1311,6 +1748,7 @@ describe('online competition views', () => {
     });
     api.getOnlineCompetition.mockResolvedValue({ competition });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'draft' }))));
+    await act(async () => button('下一步').click());
     await act(async () => button('下一步').click());
     await act(async () => button('下一步').click());
     await act(async () => button('立即发布').click());
@@ -1348,22 +1786,25 @@ describe('online competition views', () => {
       eligibleOrganizations: [{ id: 'approved-org', name: '已获准的主办组织' }],
     });
     await act(async () => root.render(createElement(OnlineCompetitions, { mode: 'create' })));
-    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('比赛与项目');
+    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('基本信息');
     expect(host.textContent).toContain('已获准的主办组织');
     expect(host.textContent).not.toContain('主办资格申请未通过');
   });
 
-  it('restores old single-project drafts in the three-step editor', async () => {
+  it('restores old single-project drafts in the four-step editor', async () => {
     api.user = { uid: 7, isAdmin: true };
     api.getOnlineCompetition.mockResolvedValue({ competition: fixture('draft', {
       status: 'draft', canManage: true, canPublish: true, setup: { format: 'average', device: 'ordinary', capacity: 12, project: '444', feeMinor: 3250 },
       projects: [], sessions: [],
     }) });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'draft' }))));
+    await act(async () => button('下一步').click());
     const project = host.querySelector<HTMLButtonElement>('.competition-project-editor button[aria-haspopup="menu"]')!;
     expect(project.textContent).toContain('四阶');
-    const [fee, capacity] = host.querySelectorAll<HTMLInputElement>('input[type="number"]');
-    expect(fee.value).toBe('32.5');
+    const fee = host.querySelector<HTMLInputElement>('input[name="eventFee"]')!;
+    const capacity = host.querySelector<HTMLInputElement>('input[name="capacity"]')!;
+    expect(fee.value).toBe('32.50');
+    expect(host.querySelector('.competition-fee-total strong')?.textContent).toBe('¥32.50');
     await act(async () => project.click());
     const pyraminx = [...host.querySelectorAll<HTMLButtonElement>('.competition-project-editors [role="menuitem"]')]
       .find(item => item.querySelector('.pp-item-label')?.textContent === '金字塔');
@@ -1375,7 +1816,7 @@ describe('online competition views', () => {
     await act(async () => button('下一步').click());
     await act(async () => button('保存草稿').click());
     expect(api.updateCompetitionDraft).toHaveBeenCalledWith('draft', expect.objectContaining({
-      format: 'average', projects: [{ project: 'pyram', device: 'ordinary', amountMinor: 0, capacity: 24 }],
+      format: 'average', baseFeeMinor: 0, projects: [{ project: 'pyram', device: 'ordinary', amountMinor: 0, capacity: 24 }],
     }), expect.any(String));
   });
 
@@ -1417,6 +1858,7 @@ describe('online competition views', () => {
     expect(host.textContent).toContain('请补充规则');
     await act(async () => button('下一步').click());
     await act(async () => button('下一步').click());
+    await act(async () => button('下一步').click());
     expect(host.textContent).not.toContain('平台抽成比例');
     const [refund, recording] = host.querySelectorAll<HTMLTextAreaElement>('.competition-setup-panel textarea');
     await act(async () => { fill(refund, '报名可取消'); fill(recording, '录像用于异议处理'); });
@@ -1437,6 +1879,7 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValue({ competition });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null,
       createElement(OnlineCompetitions, { mode: 'manage', id: 'schedule' }))));
+    await act(async () => button('下一步').click());
     await act(async () => button('下一步').click());
     const inputs = () => [...host.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')].map(input => input.value);
     await act(async () => button('今晚快赛（2 小时）').click());
@@ -1526,6 +1969,25 @@ describe('online competition views', () => {
     expect(feature?.querySelector('a.competition-primary')?.textContent).toBe('查看参赛安排');
   });
 
+  it('groups pending events by order in My competitions without merging other orders', async () => {
+    api.user = { uid: 7 };
+    const entry = { competitionId: 'multi', titleZh: '多项目比赛', titleEn: 'Multi-event',
+      status: 'reserved', device: 'ordinary', orderId: 'multi-order', sessionStartsAt: new Date().toISOString(), action: 'pay' };
+    api.listMyCompetitionEntries.mockResolvedValue({ entries: [
+      { ...entry, registrationId: 'one', project: '333' },
+      { ...entry, registrationId: 'two', project: '222' },
+      { ...entry, registrationId: 'three', project: '444', orderId: 'other-order' },
+    ] });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
+    await act(async () => button('我的比赛').click());
+    const group = host.querySelector('.my-competition-group')!;
+    expect(group.querySelectorAll('a[href="/platform/orders/multi-order"]')).toHaveLength(1);
+    expect(group.querySelectorAll('a[href="/platform/orders/other-order"]')).toHaveLength(1);
+    const row = group.querySelector('.my-competition-meta')!.textContent;
+    expect(row).toContain('三阶');
+    expect(row).toContain('二阶');
+  });
+
   it('links directly to the bracket and updates a payment reservation countdown', async () => {
     vi.useFakeTimers();
     api.user = { uid: 7 };
@@ -1537,7 +1999,8 @@ describe('online competition views', () => {
       reservationExpiresAt: new Date(Date.now() + 65_000).toISOString(),
     }] });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
-    expect(host.querySelector('header h1')?.textContent).toBe('线上比赛');
+    expect(host.querySelector('h1')?.textContent).toBe('线上比赛');
+    expect(host.querySelector('a[href="/wca/comp"], a[href="/zh/wca/comp"]')).toBeNull();
     expect(host.querySelector('a.competition-primary[href="/competitions/my-bracket#competition-bracket"]')?.textContent).toBe('进入对阵');
     await act(async () => button('我的比赛').click());
     const remaining = () => host.querySelector('.competition-reservation-remaining [aria-live="off"]')?.textContent;
@@ -1604,7 +2067,7 @@ describe('online competition views', () => {
       ],
     }));
     expect(board().querySelectorAll('tbody tr')).toHaveLength(3);
-    expect(board().querySelector('header strong')?.textContent).toBe('实时排名');
+    expect(board().querySelector('header strong')?.textContent).toBe('本场进度');
     expect(host.querySelector('.competition-arena-brand .competition-state')?.textContent).toBe('第 1 把（共 5 把）');
     expect(board().querySelector('[data-own]')?.textContent).toContain('待检录');
     expect(board().querySelector('[data-player="ready"]')?.textContent).toContain('已就绪');
@@ -1922,6 +2385,22 @@ describe('online competition views', () => {
     expect(cubeFixture.unmounted).not.toHaveBeenCalled();
   });
 
+  it('requires smart equipment for a self-service duel even with a legacy standard ticket', async () => {
+    api.user = { uid: 7 };
+    const competition = fixture('smart-only-duel', { format: 'advancement', supervisionMode: 'self_service' });
+    competition.projects.push({ ...competition.projects[0], id: 'smart', device: 'smart' });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await render(competition.id);
+    const [ordinary, smart] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
+    expect(ordinary.disabled).toBe(true);
+    expect(smart.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('.competition-registration-times')?.textContent).toContain('双方须同时在线');
+    expect(host.querySelector('.competition-registration-times')?.textContent).not.toContain('摄像头');
+    await reviewRegistration();
+    expect(host.querySelectorAll('.competition-project')).toHaveLength(1);
+    expect(host.querySelector('.competition-project')?.textContent).toContain('智能魔方');
+  });
+
   it('checks in before a duel exists and keeps the connected cube when the match becomes available', async () => {
     api.user = { uid: 7 };
     const competition = fixture('duel-check-in', { format: 'advancement' });
@@ -1961,6 +2440,36 @@ describe('online competition views', () => {
     expect(cubeFixture.connect).toHaveBeenCalledOnce();
     expect(cubeFixture.mounted).toHaveBeenCalledOnce();
     expect(cubeFixture.unmounted).not.toHaveBeenCalled();
+  });
+
+  it.each(['ordinary', 'smart'] as const)('enters a %s in-person test duel without an online check-in', async device => {
+    api.user = { uid: 7 };
+    const competition = fixture('local-test', {
+      isTest: true, format: 'advancement', supervisionMode: 'offline',
+      startsAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const entry = { ...smartEntry('local-entry'), device, sessionKind: 'offline', canCheckIn: false };
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [entry] });
+    api.getCompetitionBrackets.mockResolvedValue({ generated: true, standings: [], matches: [{
+      id: 'local-match', ticketId: 'ticket', side: 'winners', round: 1, number: 1, bestOf: 3,
+      project: '333', device, status: 'ready', playerA: entry.id, playerB: 'other',
+    }] });
+    api.getCompetitionDuel.mockResolvedValue({
+      id: 'local-match', eventId: competition.id, project: '333', device, registrationId: entry.id,
+      status: 'ready', gameNumber: 1, ownName: '甲', opponentName: '乙', ownScore: 0, opponentScore: 0,
+      supervisionMode: 'offline', serverNow: new Date().toISOString(), canPlay: true, checkedIn: false,
+      ownReady: false, startAt: null, scramble: null,
+    });
+    await render(competition.id);
+    await act(async () => button('进入对战席').click());
+    await vi.waitFor(() => expect(api.getCompetitionDuel).toHaveBeenCalled());
+    if (device === 'smart') {
+      expect(api.readyCompetitionDuel).not.toHaveBeenCalled();
+      await act(async () => publishCubeState(true, SOLVED_SMART_CUBE_FACELETS));
+    }
+    await vi.waitFor(() => expect(api.readyCompetitionDuel).toHaveBeenCalledExactlyOnceWith('local-match', 1, expect.any(String)));
+    expect(api.checkInCompetition).not.toHaveBeenCalled();
   });
 
   it('keeps the last game score visible when the active duel advances', async () => {
@@ -2296,7 +2805,8 @@ describe('online competition views', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1800); });
     expect(host.querySelector('.competition-report-attempts')?.textContent).toContain('(8.31)');
     expect(host.querySelectorAll('.competition-report-attempts .competition-replay-button')).toHaveLength(5);
-    expect(host.querySelector('.competition-arena-board')).not.toBeNull();
+    // The server has not published a division yet. The local session must not invent a rank.
+    expect(host.querySelector('.competition-arena-board, .competition-report-rank')).toBeNull();
     expect(host.querySelector('.competition-arena-dock')).toBeNull();
     expect(host.textContent).not.toContain('Legacy seat');
   });

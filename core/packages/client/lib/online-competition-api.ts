@@ -22,6 +22,7 @@ export type CompetitionDraftSession = {
 };
 export type CompetitionSettlementTerms = { commissionBps: number; settlementDays: number; settlementAnchor: 'ended' | 'finalized' };
 export interface CompetitionDraftSettings {
+  baseFeeMinor: number;
   format: CompetitionSetup['format'];
   supervisionMode: CompetitionMode;
   projects: Array<{ project: string; device: CompetitionDevice; amountMinor: number; capacity: number }>;
@@ -58,6 +59,9 @@ export interface CompetitionSession {
   kind?: CompetitionMode;
 }
 export interface OnlineCompetitionSummary {
+  baseFeeMinor?: number;
+  hasChief?: boolean;
+  hasResults?: boolean;
   supervisorPool?: boolean;
   isTest?: boolean;
   id: string;
@@ -95,6 +99,7 @@ export interface OnlineCompetition extends OnlineCompetitionSummary {
   sessions: CompetitionSession[];
   isEntrant?: boolean;
   canManage?: boolean;
+  canCleanupSoloTest?: boolean;
   canSupervise?: boolean;
   canPublish?: boolean;
   finalizedAt?: string | null;
@@ -102,12 +107,15 @@ export interface OnlineCompetition extends OnlineCompetitionSummary {
 export type CompetitionDuelStatus = 'not_checked_in' | 'checked_in' | 'waiting_opponent' | 'match_ready' | 'in_progress' | 'eliminated' | 'champion' | 'runner_up';
 
 export interface CompetitionRegistration {
+  orderTotalMinor?: number | null;
+  chargedBaseFeeMinor?: number | null;
+  canWithdraw?: boolean;
   pooledSeat?: boolean;
   assignedToMe?: boolean;
   sessionStartsAt?: string;
   sessionEndsAt?: string;
   id: string;
-  userId: number;
+  userId: number | null;
   displayName: string;
   createdAt?: string;
   countryCode?: string | null;
@@ -139,6 +147,7 @@ export interface CompetitionRegistration {
 }
 
 export interface MyCompetitionEntry {
+  format?: CompetitionSetup['format'];
   isTest?: boolean;
   registrationId: string;
   competitionId: string;
@@ -217,25 +226,40 @@ function publicGet<T>(url: string): Promise<T> {
   return fetch(apiUrl(url), { cache: 'no-store', credentials: 'omit' }).then(handleApi<T>);
 }
 
-export const listOnlineCompetitions = (managed = false) => managed
-  ? request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/manage?v=5`)
-  : publicGet<{ competitions: OnlineCompetitionSummary[] }>(`${base}?v=6`);
-export const listSupervisedCompetitions = () => request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/me/supervised?v=5`);
-export const getCompetitionHostOverview = () => request<CompetitionHostOverview>(`${base}/host/overview`);
-export async function listMyCompetitionEntries() {
-  const response = await sessionFetch(apiUrl(`${base}/me/entries?v=5`), { headers: authHeaders(false), cache: 'no-store' });
-  // The website can reach an older API revision during independent rollouts.
-  if (response.status === 404) return { entries: [] };
-  return handleApi<{ entries: MyCompetitionEntry[] }>(response);
+// These views compute combined division counts, rankings and filters. Publish
+// a snapshot only when all its pages are available, never an incomplete roster.
+async function competitionRows<T extends { id: string } | { registrationId: string }, K extends string>(
+  url: string, field: K, size: number, read: <V>(url: string) => Promise<V> = request,
+): Promise<Record<K, T[]>> {
+  const rows = new Map<string,T>();
+  for (let page = 1; ; page++) {
+    const data = await read<Record<K, T[]> & { nextPage?: number }>(`${url}&pageSize=${size}&page=${page}`);
+    const before = rows.size;
+    for (const item of data[field]) rows.set('id' in item ? item.id : item.registrationId, item);
+    if (data.nextPage == null) break;
+    if (data.nextPage !== page + 1 || rows.size === before) throw new Error('Invalid competition page');
+  }
+  return { [field]: [...rows.values()] } as Record<K, T[]>;
 }
+
+export const listOnlineCompetitions = (managed = false) =>
+  competitionRows<OnlineCompetitionSummary, 'competitions'>(managed ? `${base}/manage?v=7` : `${base}?v=8`,
+    'competitions', 100, managed ? request : publicGet);
+export const listSupervisedCompetitions = (checkOnly = false) => checkOnly
+  ? request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/me/supervised?v=7&pageSize=1`)
+  : competitionRows<OnlineCompetitionSummary, 'competitions'>(`${base}/me/supervised?v=7`, 'competitions', 100);
+export const getCompetitionHostOverview = () => request<CompetitionHostOverview>(`${base}/host/overview`);
+export const listMyCompetitionEntries = () =>
+  competitionRows<MyCompetitionEntry, 'entries'>(`${base}/me/entries?v=6`, 'entries', 100);
+
 function viewerGet<T>(url: string): Promise<T> {
   return optionalSessionGet(apiUrl(url), { headers: authHeaders(false), cache: 'no-store' }).then(handleApi<T>);
 }
-export const getOnlineCompetition = (id: string) => viewerGet<{ competition: OnlineCompetition }>(`${path(id)}?v=5`);
+export const getOnlineCompetition = (id: string) => viewerGet<{ competition: OnlineCompetition }>(`${path(id)}?v=8`);
 
 export type CompetitionTestSettings = {
   format: CompetitionSetup['format'];
-  supervisionMode: Exclude<CompetitionMode, 'offline'>;
+  supervisionMode: CompetitionMode;
   device: CompetitionDevice;
   project: CompetitionDraftProject;
   autoEnter: boolean;
@@ -260,13 +284,14 @@ export const updateCompetitionSession = (id: string, sessionId: string, body: Re
 export const publishOnlineCompetition = (id: string, terms?: CompetitionSettlementTerms, key?: string) => request<{ id: string; status: string }>(`${path(id)}/submit`, 'POST', terms ?? {}, key);
 export type CompetitionSupervisor = { id: number; name: string };
 export const competitionSupervisors = (id: string) => request<{ supervisors: CompetitionSupervisor[] }>(`${base}/organizers/${encodeURIComponent(id)}/supervisors`);
-export const listCompetitionReviewQueue = () => request<{ competitions: OnlineCompetition[]; supervisors: CompetitionSupervisor[] }>(`${base}/review-queue`);
+export const listCompetitionReviewQueue = () => request<{ competitions: OnlineCompetition[]; supervisors: CompetitionSupervisor[] }>(`${base}/review-queue?v=2`);
 export const reviewCompetition = (id: string, body: {
   decision: 'approve' | 'reject'; note: string; submittedAt?: string; supervisorAssignments?: Array<{ sessionId: string; supervisorUserId: number }>;
 } & Partial<CompetitionSettlementTerms>) => request(`${path(id)}/review`, 'POST', body);
 export const recordOfflineCompetitionResults = (id: string, results: Array<{ registrationId: string; attempts: CompetitionResult['attempts'] }>) =>
   request(`${path(id)}/offline-results`, 'POST', { results });
-export const listCompetitionRegistrations = (id: string) => request<{ registrations: CompetitionRegistration[] }>(`${path(id)}/registrations`);
+export const listCompetitionRegistrations = (id: string, mine = false) =>
+  competitionRows<CompetitionRegistration, 'registrations'>(`${path(id)}/registrations?v=3${mine ? '&mine=1' : ''}`, 'registrations', 1000);
 const registrationPath = (id: string) => `${base}/registrations/${encodeURIComponent(id)}`;
 export type CompetitionCheckInDevice = { deviceBrand: string; deviceName: string; facelets: string };
 export type CompetitionCheckInProof = CompetitionCheckInDevice | { cameraReady: true; matchId?: string };
@@ -280,12 +305,14 @@ export const completeCompetitionSelfAttempt = (id: string, attempt: number, body
 export const reviewCompetitionSelfAttempt = (id: string, attemptNumber: number, decision: 'approve' | 'DNF', note?: string, evidenceId?: string) =>
   request(`${registrationPath(id)}/review-clear`, 'POST', { attemptNumber, decision, note, evidenceId });
 export const recordCompetitionAttempt = (id: string, attempt: number, body: { centiseconds: number | null; penalty: 'none' | '+2' | 'DNF' | 'DNS' }) => request(`${registrationPath(id)}/attempts/${attempt}/result`, 'POST', body);
+export const withdrawFreeCompetitionEntry = (id: string) =>
+  request<{ id: string; status: 'cancelled' }>(`${registrationPath(id)}/withdraw`, 'POST', {});
 export const finalizeCompetitionRegistration = (id: string) => request(`${registrationPath(id)}/result`, 'POST', {});
 export const listCompetitionResults = (id: string) => viewerGet<{ results: CompetitionResult[] }>(`${path(id)}/results`);
 export const raiseCompetitionDispute = (id: string, reason: string) => request(`${registrationPath(id)}/disputes`, 'POST', { reason });
 export interface CompetitionDispute { id: string; registrationId: string; reason: string; resolution: string | null; createdAt: string; resolvedAt: string | null }
 export interface CompetitionSettlement { commissionBps: number | null; settlementDays: number | null; settlementAnchor: string | null; finalizedAt: string | null; eligibleAt: string | null; netCollectedMinor: string; platformFeeMinor: string; organizerAmountMinor: string; refundedMinor: string; eligible: boolean; currency: string; transferStatus: string; transferredMinor?: string; outstandingMinor?: string; reconciliationRequired?: boolean; transfers?: Array<{id: string; amountMinor: number; transferredAt: string | null; createdAt: string; entryType: 'payout' | 'recovery' | 'adjustment'}> }
-export const listCompetitionDisputes = (id: string) => request<{ disputes: CompetitionDispute[] }>(`${path(id)}/disputes`);
+export const listCompetitionDisputes = (id: string) => competitionRows<CompetitionDispute, 'disputes'>(`${path(id)}/disputes?v=2`, 'disputes', 1000);
 export const resolveCompetitionDispute = (id: string, resolution: string, correctedAttempts?: CompetitionResult['attempts']) => request(`${base}/disputes/${encodeURIComponent(id)}/resolve`, 'POST', { resolution, ...(correctedAttempts ? { correctedAttempts } : {}) });
 export const finalizeCompetition = (id: string) => request(`${path(id)}/finalize`, 'POST', {});
 export const closeCompetitionSessions = (id: string) => request(`${path(id)}/close-sessions`, 'POST', {});
@@ -344,9 +371,15 @@ export async function downloadCompetitionEvidence(id: string) {
   if (!response.ok) { await handleApi(response); throw new Error('Download failed'); }
   return response.blob();
 }
-export const createCompetitionOrder = (project: CompetitionProject) => request<{ order?: { id: string }; id?: string; resourceId?: string; status?: string; totalAmountMinor?: number; currency?: string; competitionSessionId?: string }>('/v1/platform/orders', 'POST', {
-  items: [{ eventTicketTypeId: project.id, device: project.device, quantity: 1 }],
-});
+export function createCompetitionOrder(projects: CompetitionProject[], expectedTotalAmountMinor: number, key: string, competitionSessionId?: string) {
+  return request<{
+    order?: { id: string }; id?: string; resourceId?: string; status?: string; totalAmountMinor: number;
+    competitionSessionId?: string; competitionSessionIds?: string[]; baseFeeMinor?: number;
+  }>('/v1/platform/orders', 'POST', {
+    items: projects.map(project => ({ eventTicketTypeId: project.id, device: project.device, quantity: 1, competitionSessionId })),
+    expectedTotalAmountMinor, clientOrderKey: key,
+  }, key);
+}
 export type CompetitionPoolAssignment = { id: string; duel: boolean; releasable: boolean };
 export const getCompetitionSupervisionQueue = (id: string) =>
   request<{ waiting: number; active: boolean; assignment: CompetitionPoolAssignment | null }>(`${path(id)}/supervision-queue`);
@@ -368,7 +401,9 @@ export type CompetitionBracketMatch = {
   nextWin: string | null; nextLoss: string | null;
 };
 export type CompetitionBracketStanding = {
-  id: string; ticketId: string; name: string; rank: number; wins: number; best: number | null;
+  id: string; ticketId: string; name: string; rank: number | null;
+  placement?: 'champion' | 'runner_up' | 'walkover' | 'unranked' | null;
+  wins: number; best: number | null;
   wcaId: string | null; countryCode: string | null; recordedAt?: string | null;
   matchWins?: number; matchLosses?: number; eliminationSide?: 'winners' | 'losers' | null; eliminationRound?: number | null;
 };
@@ -437,7 +472,7 @@ export type CompetitionDuel = {
   history?: CompetitionDuelGame[];
 };
 const matchPath = (id: string) => `${base}/matches/${encodeURIComponent(id)}`;
-export const getCompetitionBrackets = (id: string) => viewerGet<{ generated: boolean; matches: CompetitionBracketMatch[]; standings: CompetitionBracketStanding[] }>(`${path(id)}/brackets`);
+export const getCompetitionBrackets = (id: string) => viewerGet<{ generated: boolean; matches: CompetitionBracketMatch[]; standings: CompetitionBracketStanding[] }>(`${path(id)}/brackets?v=2`);
 type CompetitionWatchSide = 'a' | 'b';
 export type CompetitionWatchPlayer = CompetitionArenaIdentity & {
   side: CompetitionWatchSide; score: number; ready: boolean;

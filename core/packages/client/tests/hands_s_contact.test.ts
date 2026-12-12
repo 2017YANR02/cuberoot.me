@@ -7,10 +7,12 @@ import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { IndexSkinSampler, readDiagnosticPieces, measureIndexContact } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
 import { FingerSurfaceSampler, FingerObstacle, FINGER_NAMES } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { SLICE_INDEX_CONTACT } from '@/app/[lang]/sim/engine/hands/sliceIndexFollow';
-import { sliceIndexPose, SLICE_NAIL_DEGREES, SLICE_PRESS_END_DEGREES } from '@/app/[lang]/sim/engine/hands/sliceIndexMotion';
+import { sliceIndexPose } from '@/app/[lang]/sim/engine/hands/sliceIndexMotion';
 import { GestureContactTrace, nailPoints as sampleNail } from '@/app/[lang]/sim/engine/hands/gestureContactTrace';
 import { homeRight } from '@/app/[lang]/sim/engine/hands/handPoses';
 
+// Check the rule against the rendered hand independently of the motion table.
+const nailAt = 45, unloadAt = 80;
 const asset = (side: number) => new URL(`../public/sim/hands/mano/${side === -1 ? 'right' : 'left'}.mano.json`, import.meta.url);
 vi.mock('@/app/[lang]/sim/engine/hands/handModelMano', async original => ({
   ...await original<typeof import('@/app/[lang]/sim/engine/hands/handModelMano')>(),
@@ -27,6 +29,11 @@ vi.mock('@/app/[lang]/sim/engine/hands/bakeHandTexture', async original => ({
 vi.mock('@/app/[lang]/sim/engine/hands/handSkeleton', async original => ({
   ...await original<typeof import('@/app/[lang]/sim/engine/hands/handSkeleton')>(), addHandSkeleton: vi.fn(),
 }));
+
+function attachRenderedCube(rig: HandsRig, cube: Cube) {
+  const { x, y, z } = cube.table.groups;
+  rig.attachCube({ order: cube.order, table: { groups: { x, y, z } }, instancedRenderer: cube.instancedRenderer });
+}
 
 describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-prime presses U5 / U3 with the index pad', () => {
   it('limits root and palm twist, and avoids joint-speed spikes through press and release', () => {
@@ -50,12 +57,23 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
     }
     expect(speed).toBeLessThan(.09);
     expect(acceleration).toBeLessThan(.1);
+    // The first part of the reach lifts clear of the edge. Traversing it
+    // at sweep speed used to snap the MCP home on the last few frames.
+    for (const hz of [60, 120, 144]) {
+      const frames = Math.ceil(.38 * hz);
+      let from = sliceIndexPose(90, 1, 1, home, rig.tuning.push);
+      for (let i = 1; i <= frames; i++) {
+        const to = sliceIndexPose(90, 1, 1 - i / frames, home, rig.tuning.push);
+        expect(Math.max(...to.map((channel, j) => Math.abs(channel - from[j]))) * hz).toBeLessThan(8);
+        from = to;
+      }
+    }
     rig.dispose();
   });
   it('retracts before changing a prepared U5 contact to the F-layer U8 contact', async () => {
     const rig = new HandsRig(), cube = new Cube(3);
     try {
-      rig.attachCube({ order: 3, table: { groups: { x: cube.table.groups.x, y: cube.table.groups.y, z: cube.table.groups.z } } });
+      attachRenderedCube(rig, cube);
       rig.setEnabled(true);
       await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
       let frame!: HandDiagnosticFrame;
@@ -77,13 +95,17 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
     } finally { rig.dispose(); cube.dispose(); }
   });
   it.each((['R', 'L'] as const).flatMap(side => [
-    ...(['home', 'up', 'down', 'half'] as const).map(grip => ({ side, grip, cancelled: false })),
-    { side, grip: 'home' as const, cancelled: true },
+    ...(['home', 'up', 'down', 'half'] as const).map(grip => ({ side, grip, cancelled: false, thick: true })),
+    { side, grip: 'home' as const, cancelled: true, thick: false },
+    { side, grip: 'home' as const, cancelled: false, thick: false },
   ]))(
-    '$side presses then releases safely with supporting hand $grip (cancelled=$cancelled)', async ({ side, grip, cancelled }) => {
+    '$side presses then releases safely with supporting hand $grip (cancelled=$cancelled, thick=$thick)', async ({ side, grip, cancelled, thick }) => {
     const rig = new HandsRig(), cube = new Cube(3);
+    cube.instancedRenderer.thickness = thick;
+    const measure = (points: Parameters<typeof measureIndexContact>[0], pieces: ReturnType<typeof readDiagnosticPieces>) =>
+      measureIndexContact(points, pieces, 32 * (1 - cube.instancedRenderer.stickerGap), cube.instancedRenderer.stickerSurfaceHeight);
     try {
-      rig.attachCube({ order: 3, table: { groups: { x: cube.table.groups.x, y: cube.table.groups.y, z: cube.table.groups.z } } });
+      attachRenderedCube(rig, cube);
       rig.setEnabled(true);
       await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
       const other = side === 'R' ? 'L' : 'R', sign = side === 'R' ? 1 : -1;
@@ -113,9 +135,10 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
         return faces;
       };
       const check = (phase: string, touching: boolean, fingers: boolean, rolling = false) => {
-        const pieces = readDiagnosticPieces(cube), skin = measureIndexContact(sampler.sample(cube), pieces);
-        expect(skin.penetration.depthU, `${phase}: index / cube`).toBeLessThanOrEqual(.1);
-        expect(measureIndexContact(nailPoints(), pieces).penetration.depthU, `${phase}: nail / cube`).toBeLessThanOrEqual(.1);
+        const pieces = readDiagnosticPieces(cube), skinPoints = sampler.sample(cube);
+        const skin = measure(skinPoints, pieces);
+        expect(measureIndexContact(skinPoints, pieces).penetration.depthU, `${phase}: index / cube`).toBeLessThanOrEqual(.1);
+        expect(measure(nailPoints(), pieces).penetration.depthU, `${phase}: nail / cube`).toBeLessThanOrEqual(.1);
         // Idle breathing resumes after the gesture has fully finished.
         if (frame.hands[side].phase !== 'stable') for (const [i, part] of fixed.entries()) {
           expect(part.matrixWorld.elements, `${phase}: fixed palm/finger`).toEqual(held[i]);
@@ -137,13 +160,13 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
                 for (let t = .125; t < 1; t += .125) samples.push({ vertex: -1, pad: true, point: a.clone().lerp(b, t) });
               }
             }
-            contact = measureIndexContact(samples, pieces).contacts.find(c => c.stickerId === sid);
+            contact = measure(samples, pieces).contacts.find(c => c.stickerId === sid);
           }
           expect(contact, `${phase}: ${JSON.stringify(skin.nearest)}`).toBeDefined();
           const normal = new THREE.Vector3(0, 0, 1).transformDirection(model.fingers.index.tip.matrixWorld);
           const patchNormal = surface.vertexNormal('index', contact!.witnessVertex, new THREE.Matrix4()) ?? normal;
           expect(patchNormal.dot(new THREE.Vector3(...contact!.normalCube)), `${phase}: loaded pad faces sticker`).toBeLessThan(-.5);
-          if (!rolling) expect(measureIndexContact(nailPoints().map(p => ({ ...p, pad: true })), pieces).contacts
+          if (!rolling) expect(measure(nailPoints().map(p => ({ ...p, pad: true })), pieces).contacts
             .filter(c => c.stickerId === sid), `${phase}: nail does not drive the sticker`).toEqual([]);
         }
         if (fingers) {
@@ -169,7 +192,7 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
       if (cancelled) angles.push(...angles.slice(0, -1).reverse());
       else {
         // Include the frame-16 press, the pad-to-nail handoff and the start of withdrawal.
-        for (const at of [12.4, 16.3, 20.2, SLICE_NAIL_DEGREES, SLICE_PRESS_END_DEGREES]) if (!angles.includes(at)) angles.push(at);
+        for (const at of [12.4, 16.3, 20.2, 26.6, 26.7, 26.8, nailAt - 1, nailAt, unloadAt, unloadAt + 1]) if (!angles.includes(at)) angles.push(at);
         angles.sort((a, b) => a - b);
       }
       for (const degrees of angles) {
@@ -179,23 +202,23 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
           pressFrames.push({ tip: finger.tip.localToWorld(finger.tipOffset!.clone()),
             distalBend: finger.tip.quaternion.angleTo(new THREE.Quaternion()) });
         }
-        if (degrees >= SLICE_NAIL_DEGREES - 2 && degrees <= SLICE_NAIL_DEGREES) {
+        if (degrees >= nailAt - 2 && degrees <= nailAt) {
           trace.observe(frame, cube);
-          if (degrees === SLICE_NAIL_DEGREES) {
+          if (degrees === nailAt) {
             const sample = trace.read().at(-1);
             expect(sample?.surface).toBe('nail');
             expect(sample?.contacts).toContain(sid);
           }
         }
-        const skin = check(`S ${degrees}`, degrees < SLICE_NAIL_DEGREES, degrees % 5 === 0, degrees > SLICE_NAIL_DEGREES - 5);
-        if (degrees >= SLICE_NAIL_DEGREES) releaseTwist.push(frame.hands[side].finalPose!.fingers.index.knuckleLine.axialTwist!);
-        if (degrees >= SLICE_NAIL_DEGREES) {
-          const nail = measureIndexContact(sampleNail(model, 'index', new THREE.Matrix4(), true), readDiagnosticPieces(cube));
+        const skin = check(`S ${degrees}`, degrees < nailAt, degrees % 5 === 0, degrees > nailAt - 5);
+        if (degrees >= nailAt) releaseTwist.push(frame.hands[side].finalPose!.fingers.index.knuckleLine.axialTwist!);
+        if (degrees >= nailAt) {
+          const nail = measure(sampleNail(model, 'index', new THREE.Matrix4(), true), readDiagnosticPieces(cube));
           const stickers = nail.contacts.map(c => c.stickerId);
-          if (degrees <= SLICE_PRESS_END_DEGREES) expect(stickers, `nail at ${degrees}`).toContain(sid);
-          if (degrees >= SLICE_PRESS_END_DEGREES + 1) expect(stickers, `nail released at ${degrees}`).not.toContain(sid);
+          if (degrees <= unloadAt) expect(stickers, `nail at ${degrees}`).toContain(sid);
+          if (degrees >= unloadAt + 1) expect(stickers, `nail released at ${degrees}`).not.toContain(sid);
         }
-        if (degrees >= SLICE_PRESS_END_DEGREES + 5) expect(skin.contacts.filter(c => c.stickerId === sid), `released ${degrees}`).toEqual([]);
+        if (degrees >= unloadAt + 5) expect(skin.contacts.filter(c => c.stickerId === sid), `released ${degrees}`).toEqual([]);
       }
       if (!cancelled) {
         const [before, at, after] = pressFrames;

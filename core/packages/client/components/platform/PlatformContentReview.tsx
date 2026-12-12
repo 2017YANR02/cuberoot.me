@@ -1,9 +1,12 @@
 'use client';
 
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
+import { Check, NotebookPen } from '@app-foundation/icons/lucide';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { platformTaskGoal } from '@/lib/platform-timer-task';
+import { platformLessonTasks, normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import MoreToggle from '@/components/MoreToggle';
 import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
 import { useT } from '@/hooks/useT';
@@ -19,7 +22,9 @@ import { courseCatalogDetails, COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, 
 import { eventDisplayName } from '@/lib/wca-events';
 
 export function reviewPublicationLabel(status: string | null | undefined, t: ReturnType<typeof useT>) {
-  return status === 'published' || status === 'unlisted' ? t('已发布', 'Published') : t('未发布', 'Unpublished');
+  if (status === 'unlisted') return t('仅凭链接访问', 'Unlisted');
+  if (status === 'archived') return t('已归档', 'Archived');
+  return status === 'published' ? t('已发布', 'Published') : t('未发布', 'Unpublished');
 }
 
 export function ContentReviewBadge({ entity }: { entity: PlatformEntity }) {
@@ -36,25 +41,35 @@ function LessonPreview({ courseId, lessonId, admin, showVideo, videoFirst, chang
   const [media, setMedia] = useState<PlatformManagedLessonMedia | null>(null);
   const [error, setError] = useState(false);
   const [coverError, setCoverError] = useState(false);
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void loadPlatformManagedLessonMedia(admin ? 'admin' : 'instructor', courseId, lessonId, controller.signal)
       .then(value => { if (!controller.signal.aborted) setMedia(value); }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [admin, courseId, lessonId]);
+  }, [admin, courseId, lessonId, revision]);
   const poster = media?.posterUrl && (!changedCoverId || media.posterMediaId === changedCoverId)
     ? platformMediaBrowserUrl(media.posterUrl) : undefined;
-  const video = showVideo && (error || (media && !media.accessUrl) ? <p role="alert">{t('无法加载视频预览。', 'Could not load the video preview.')}</p>
-    : !media ? <p>{t('正在加载课时预览…', 'Loading lesson preview…')}</p>
-      : media.accessUrl && <div className="platform-content-review-video"><LessonVideoPlayer lessonId={lessonId}
-        src={platformMediaBrowserUrl(media.accessUrl)} poster={poster} mimeType={media.mimeType ?? undefined} /></div>);
+  const failedVideo = showVideo && (error || (media && !media.accessUrl));
+  const failedCover = changedCoverId && (error || coverError || (media && !poster));
+  const video = showVideo && !failedVideo && (!media ? <p>{t('正在加载课时预览…', 'Loading lesson preview…')}</p>
+    : media.accessUrl && <div className="platform-content-review-video"><LessonVideoPlayer lessonId={lessonId}
+      src={platformMediaBrowserUrl(media.accessUrl)} poster={poster} mimeType={media.mimeType ?? undefined}
+      onError={() => setError(true)} /></div>);
   return <>
+    {(failedVideo || failedCover) && <div className="platform-review-preview-error" role="alert">
+      {failedVideo ? t('无法加载视频预览。', 'Could not load the video preview.') : t('无法加载封面预览。', 'Could not load the cover preview.')}
+      <button className="platform-text-button" type="button" onClick={() => {
+        setMedia(null);
+        setError(false);
+        setCoverError(false);
+        setRevision(value => value + 1);
+      }}>{t('重新加载', 'Reload')}</button>
+    </div>}
     {videoFirst && video}
-    {changedCoverId && <div className="platform-content-review-field">
+    {changedCoverId && !failedCover && <div className="platform-content-review-field">
       <h4>{t('本次提交的封面', 'Submitted cover')}</h4>
-      {error || coverError || (media && !poster)
-        ? <p role="alert">{t('无法加载封面预览。', 'Could not load the cover preview.')}</p>
-        : !media ? <p>{t('正在加载封面预览…', 'Loading cover preview…')}</p>
+      {!media ? <p>{t('正在加载封面预览…', 'Loading cover preview…')}</p>
           : <img className="platform-content-review-cover" src={poster} alt={t('本次提交的课时封面', 'Submitted lesson cover')}
             onError={() => setCoverError(true)} />}
     </div>}
@@ -62,15 +77,20 @@ function LessonPreview({ courseId, lessonId, admin, showVideo, videoFirst, chang
   </>;
 }
 
-export function PlatformContentReview({ entity, courseId, lesson = false, quiz = false, admin, busy, runAction, preview = false, inline = false, hideHeading = false, approvalBlocked }: {
-  entity?: PlatformEntity; courseId: string; lesson?: boolean; quiz?: boolean; admin: boolean; busy: string | null; runAction: RunAction; preview?: boolean; inline?: boolean; hideHeading?: boolean; approvalBlocked?: ReactNode;
+export function PlatformContentReview({ entity, courseId, lesson = false, quiz = false, admin, busy, runAction, preview = false, inline = false, hideHeading = false, approvalBlocked, feedbackDrafts, awaitingParent = false, remainingReviews = 0 }: {
+  remainingReviews?: number;
+  entity?: PlatformEntity; courseId: string; lesson?: boolean; quiz?: boolean; admin: boolean; busy: string | null; runAction: RunAction; preview?: boolean; inline?: boolean; hideHeading?: boolean; approvalBlocked?: ReactNode; feedbackDrafts?: Map<string, string>; awaitingParent?: boolean;
 }) {
   const t = useT();
-  const [note, setNote] = useState('');
+  const reviewId = entity?.data?.reviewId;
+  const savedNote = typeof reviewId === 'string' ? feedbackDrafts?.get(reviewId) : undefined;
+  const [note, setNote] = useState(savedNote ?? '');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [feedbackRequired, setFeedbackRequired] = useState(false);
-  const [requestingChanges, setRequestingChanges] = useState(false);
+  const [requestingChanges, setRequestingChanges] = useState(Boolean(savedNote));
   const feedbackId = useId();
+  const blockedId = useId();
+  const noteHelpId = useId();
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const requestChangesButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -78,7 +98,6 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
   }, [requestingChanges]);
   const data = entity?.data;
   if (!entity || !data) return null;
-  const reviewId = data.reviewId;
   const pending = data.reviewStatus === 'pending' && typeof reviewId === 'string';
   const rejected = data.reviewStatus === 'rejected' && typeof reviewId === 'string';
   if (!pending && !rejected && !preview && !inline) return null;
@@ -129,16 +148,16 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
       if (kind === 'cover' && /^(https?:\/\/|\/[^/])/i.test(value)) return <img className="platform-content-review-cover" src={value} alt={label} />;
       return <span className="platform-content-review-copy">{value}</span>;
     };
-    const fields = admin && changed && !quiz ? changes
+    const fields = admin && changed ? changes
       : admin && compare && !lesson && !quiz ? details
-        : overview ? courseBrief : important || (admin && changed) ? essential : details;
+        : overview ? courseBrief : important ? essential : details;
     fields.push(<div key={label} className="platform-content-review-field"
       data-wide={!overview && (kind === 'markdown' || kind === 'multiline') || undefined}
       data-course-cover={overview && kind === 'cover' || undefined}>
       <h4>{label}</h4>
       {changed ? <div className="platform-content-review-comparison">
         <div><strong>{t('已发布', 'Live')}</strong>{display(previous)}</div>
-        <div><strong>{t('本次提交', 'Submitted')}</strong>{display(next)}</div>
+        <div><strong>{!next ? t('本次移除', 'Removed') : !previous ? t('本次新增', 'Added') : t('本次提交', 'Submitted')}</strong>{display(next)}</div>
       </div> : display(next)}
     </div>);
   };
@@ -177,6 +196,9 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
     const oldZh = body(before.bodyZh);
     const oldEn = body(before.bodyEn);
     field(t('观看权限', 'Viewing access'), accessLabel(candidate.accessScope), accessLabel(before.accessScope), 'text', true);
+    const taskGoals = (row: Record<string, unknown>) => platformLessonTasks(row)
+      .map((task, index) => `${index + 1}. ${platformTaskGoal(task, t('zh', 'en') === 'zh')}`).join('\n');
+    field(t('计时作业', 'Timed assignments'), taskGoals(candidate), taskGoals(before), 'multiline', true);
     const mainNotes = localized(noteZh, noteEn);
     const oldNotes = localized(oldZh, oldEn);
     field(hasVideo ? t('讲义', 'Lesson notes') : t('课时内容', 'Lesson content'), mainNotes, oldNotes, 'markdown', inline || !hasVideo);
@@ -236,7 +258,10 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
       {candidate.mediaId ? t('本次提交更新了视频。', 'This submission changes the video.') : t('本次提交移除了视频。', 'This submission removes the video.')}
     </p>}
     {coverChanged && !changedCoverId && <p className="platform-review-byline">{t('本次提交移除了封面。', 'This submission removes the cover.')}</p>}
-    {changes.length > 0 && <div className="platform-content-review-essential">{changes}</div>}
+    {changes.length > 0 && <div className="platform-content-review-essential platform-review-changes">
+      <h3>{t('版本对比', 'Version comparison')}</h3>
+      {changes}
+    </div>}
     {!videoFirst && lessonPreview}
     {courseBrief.length > 0 && <div className="platform-review-course-brief">{courseBrief}</div>}
     {essential.length > 0 && <div className="platform-content-review-essential">{essential}</div>}
@@ -264,33 +289,54 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
       noteInput.current?.focus();
     }
   };
+  const submittedAt = typeof data.reviewSubmittedAt === 'string' && Number.isFinite(Date.parse(data.reviewSubmittedAt))
+    ? new Date(data.reviewSubmittedAt) : null;
   const objectLabel = quiz ? t('测验', 'quiz') : lesson ? t('课时', 'lesson') : t('课程', 'course');
-  const decision = admin ? <div className="platform-review-decision">
-    {approvalBlocked && <div className="platform-review-blocked">{approvalBlocked}</div>}
+  const submitting = busy === `decide-content-review:${courseId}`;
+  const decision = admin ? <div className="platform-review-decision" aria-busy={submitting}>
+    {remainingReviews > 0 && <p className="platform-review-scope">
+      {t(`仅处理当前项，另有 ${remainingReviews} 项需单独审核。`,
+        remainingReviews === 1 ? 'One other submission needs a separate decision.'
+          : `${remainingReviews} other submissions need separate decisions.`)}
+    </p>}
     {requestingChanges ? <>
       <label className="platform-review-note">
         <span>{t('退回原因', 'Reason for requesting changes')}</span>
-        <textarea ref={noteInput} className="platform-field-control platform-field-textarea" rows={3} maxLength={4000}
-          required disabled={Boolean(busy)} aria-invalid={feedbackRequired || undefined} aria-describedby={feedbackRequired ? feedbackId : undefined}
-          value={note} onChange={event => { setNote(event.target.value); setFeedbackRequired(false); }} />
+        <textarea ref={noteInput} className="platform-field-control platform-field-textarea platform-review-note-input" rows={3} maxLength={4000}
+          required disabled={Boolean(busy)} aria-invalid={feedbackRequired || undefined} aria-describedby={feedbackRequired ? feedbackId : noteHelpId}
+          placeholder={t('指出具体位置，说明原因和修改建议。', 'Identify the issue, explain why it matters and suggest a change.')}
+          value={note} onChange={event => {
+            setNote(event.target.value);
+            if (typeof reviewId === 'string') feedbackDrafts?.set(reviewId, event.target.value);
+            setFeedbackRequired(false);
+          }} />
       </label>
-      {feedbackRequired && <p id={feedbackId} className="platform-form-error" role="alert">{t('请填写需要修改的内容。', 'Describe the changes that are needed.')}</p>}
+      <div className="platform-review-note-meta">
+        {feedbackRequired ? <p id={feedbackId} className="platform-form-error" role="alert">{t('请填写需要修改的内容。', 'Describe the changes that are needed.')}</p>
+          : <p id={noteHelpId}>{t('确认退回后，讲师会看到这条意见。', 'The instructor will see this feedback when you confirm.')}</p>}
+        <span>{note.length} / 4000</span>
+      </div>
       <div className="platform-write-actions platform-form-actions">
         <button type="button" className="platform-button" disabled={Boolean(busy)} onClick={() => {
+          if (typeof reviewId === 'string') feedbackDrafts?.delete(reviewId);
+          setNote('');
           setRequestingChanges(false);
           setFeedbackRequired(false);
           requestAnimationFrame(() => requestChangesButton.current?.focus());
         }}>{t('取消', 'Cancel')}</button>
         <button type="button" className="platform-button platform-button-primary" disabled={Boolean(busy)} onClick={reject}>
-          {t(`确认退回${objectLabel}`, `Confirm ${objectLabel} return`)}
+          {submitting ? t('正在退回…', 'Returning…') : t(`确认退回${objectLabel}`, `Confirm ${objectLabel} return`)}
         </button>
       </div>
     </> : <div className="platform-write-actions platform-form-actions">
       <button ref={requestChangesButton} type="button" className="platform-button" disabled={Boolean(busy)}
-        onClick={() => setRequestingChanges(true)}>{t(`退回${objectLabel}修改`, `Request ${objectLabel} changes`)}</button>
+        onClick={() => setRequestingChanges(true)}><NotebookPen aria-hidden />{t(`退回${objectLabel}修改`, `Request ${objectLabel} changes`)}</button>
       <button type="button" className="platform-button platform-button-primary" disabled={Boolean(busy) || Boolean(approvalBlocked)}
+        aria-describedby={approvalBlocked ? blockedId : undefined}
         onClick={() => void runAction('decide-content-review', courseId, { reviewId, decision: 'approved', note: '' })}>
-        {t(`通过并发布${objectLabel}`, `Approve and publish ${objectLabel}`)}
+        <Check aria-hidden />
+        {submitting ? t('正在提交…', 'Approving…') : awaitingParent ? t(`通过${objectLabel}审核`, `Approve ${objectLabel}`)
+          : t(`通过并发布${objectLabel}`, `Approve and publish ${objectLabel}`)}
       </button>
     </div>}
   </div> : <ActionButton action="withdraw-content-review" resourceId={courseId} payload={{ reviewId }}
@@ -309,8 +355,14 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
       </div>
       <ContentReviewBadge entity={entity} />
     </header>}
-    {admin && pending && typeof data.reviewSubmittedBy === 'string' && <p className="platform-review-byline">{t(`提交人 ${data.reviewSubmittedBy}`, `Submitted by ${data.reviewSubmittedBy}`)}</p>}
-    {typeof data.reviewNote === 'string' && data.reviewNote && <p className="platform-content-review-copy">{t('审核意见：', 'Review feedback: ')}{data.reviewNote}</p>}
+    {admin && pending && (typeof data.reviewSubmittedBy === 'string' || submittedAt) && <p className="platform-review-byline">
+      {typeof data.reviewSubmittedBy === 'string' && <span>{t(`提交人 ${data.reviewSubmittedBy}`, `Submitted by ${data.reviewSubmittedBy}`)}</span>}
+      {submittedAt && <time dateTime={submittedAt.toISOString()}>{toLocalIsoDate(submittedAt)}</time>}
+    </p>}
+    {admin && pending && approvalBlocked && <div id={blockedId} className="platform-review-blocked platform-review-impact">{approvalBlocked}</div>}
+    {typeof data.reviewNote === 'string' && data.reviewNote && <p className="platform-content-review-copy platform-review-feedback">
+      <strong>{t('审核意见', 'Review feedback')}</strong>{'\n'}{data.reviewNote}
+    </p>}
     {(pending || inline || (rejected && preview && hasVideo)) && contents}
     {pending && decision}
   </section>;

@@ -23,6 +23,26 @@ export type Match = {
 };
 export type MatchResult = ReturnType<typeof validateCompetitionAttempt> & { dnfReason?: CompetitionDnfReason };
 
+// A bye alone is not evidence that the absent opponent ever entered a game.
+export function competitionGameParticipation(side: string) {
+  return `CASE WHEN ${side}='a' THEN g.ready_a_at IS NOT NULL OR g.result_a->>'penalty'<>'DNS'
+    ELSE g.ready_b_at IS NOT NULL OR g.result_b->>'penalty'<>'DNS' END`;
+}
+
+export function competitionDuelParticipated(registrationId: string, ticketId: string) {
+  return `EXISTS (SELECT 1 FROM platform_competition_matches played
+    JOIN platform_competition_match_games g ON g.match_id=played.id
+    WHERE played.ticket_type_id=${ticketId} AND ${registrationId} IN (played.player_a_registration_id,played.player_b_registration_id)
+      AND ${competitionGameParticipation(`(CASE WHEN played.player_a_registration_id=${registrationId} THEN 'a' ELSE 'b' END)`)})`;
+}
+
+// A true single-entry walkover has no matches. In a populated draw, a player
+// can reach the final entirely through vacancies without ever entering a game.
+export function competitionDuelWinner(match: string, candidate = `${match}.winner_registration_id`) {
+  return `(CASE WHEN ${match}.bracket_side<>'grand_final' OR ${candidate} IS NULL THEN ${candidate}
+    WHEN ${competitionDuelParticipated(candidate, `${match}.ticket_type_id`)} THEN ${candidate} END)`;
+}
+
 export function foldedSeedOrder(size: number) {
   let order = [1, 2];
   for (let count = 4; count <= size; count *= 2) {
@@ -88,12 +108,14 @@ export async function advanceCompetitionMatch(db: PlatformDb, match: Match, winn
 
 /** Called with the competition lock, before resolving downstream slots. */
 export async function finishCompetitionMatch(
-  db: PlatformDb, match: Match, winner: string | null, allowReset = true,
+  db: PlatformDb, match: Match, candidate: string | null, allowReset = true,
   forfeitReason: 'no_show' | 'double_no_show' | 'disqualification' | null = null,
 ) {
+  const [settled] = await platformQuery<Pick<Match, 'winner_registration_id'>>(db, `UPDATE platform_competition_matches m
+    SET status='completed',winner_registration_id=${competitionDuelWinner('m', '$2::uuid')},
+      forfeit_reason=$3,finished_at=clock_timestamp() WHERE id=$1::uuid RETURNING winner_registration_id`, [match.id, candidate, forfeitReason]);
+  const winner = settled.winner_registration_id;
   const loser = !winner ? null : winner === match.player_a_registration_id ? match.player_b_registration_id : match.player_a_registration_id;
-  await platformQuery(db, `UPDATE platform_competition_matches SET status='completed',winner_registration_id=$2::uuid,
-    forfeit_reason=$3,finished_at=clock_timestamp() WHERE id=$1::uuid`, [match.id, winner, forfeitReason]);
   if (allowReset && match.bracket_side === 'grand_final' && match.round_number === 1
     && winner && winner === match.player_b_registration_id) {
     const [reset] = await platformQuery<{ id: string }>(db, `INSERT INTO platform_competition_matches
@@ -110,16 +132,16 @@ export async function finishCompetitionMatch(
 export async function resolveCompetitionBracketSlots(db: PlatformDb, eventId: string) {
   // A vacant slot can propagate down several levels. Unresolved upstream slots stay pending.
   for (;;) {
-    const ready = await platformQuery<Match>(db, `UPDATE platform_competition_matches
+    const ready = await platformQuery<Match>(db, `UPDATE platform_competition_matches m
       SET status=CASE WHEN player_a_registration_id IS NOT NULL AND player_b_registration_id IS NOT NULL THEN 'ready' ELSE 'bye' END,
         ready_at=CASE WHEN player_a_registration_id IS NOT NULL AND player_b_registration_id IS NOT NULL THEN clock_timestamp() END,
         winner_registration_id=CASE WHEN player_a_registration_id IS NULL OR player_b_registration_id IS NULL
-          THEN COALESCE(player_a_registration_id,player_b_registration_id) END
+          THEN ${competitionDuelWinner('m', 'COALESCE(m.player_a_registration_id,m.player_b_registration_id)')} END
       WHERE event_id=$1::uuid AND status='pending' AND slot_a_resolved AND slot_b_resolved RETURNING *`, [eventId]);
     const byes = ready.filter(match => match.status === 'bye');
     if (!byes.length) return;
     for (const match of byes) {
-      await advanceCompetitionMatch(db, match, match.player_a_registration_id ?? match.player_b_registration_id, null);
+      await advanceCompetitionMatch(db, match, match.winner_registration_id, null);
     }
   }
 }
@@ -249,15 +271,24 @@ async function tiedMatchWinner(db: PlatformDb, match: Match) {
   return seedA <= seedB ? match.player_a_registration_id : match.player_b_registration_id;
 }
 
+// Selection, video retirement and settlement must agree. A pending judge decision is not a timeout.
+export const COMPETITION_MATCH_CAN_CLOSE = `m.status IN ('ready','in_progress')
+  AND NOT EXISTS (SELECT 1 FROM platform_competition_match_games g
+    WHERE g.match_id=m.id AND g.resolved_at IS NULL
+      AND ((g.claim_a IS NOT NULL AND g.result_a IS NULL) OR (g.claim_b IS NOT NULL AND g.result_b IS NULL)))`;
+
 export async function closeEndedCompetitionBrackets(db: PlatformDb, eventId: string) {
-  let closed = 0;
+  const closed: Pick<Match, 'id' | 'video_generation'>[] = [];
   for (;;) {
-    const matches = await platformQuery<Match>(db, `SELECT * FROM platform_competition_matches
-      WHERE event_id=$1::uuid AND status IN ('ready','in_progress')
-        AND NOT EXISTS (SELECT 1 FROM platform_competition_match_games g
-          WHERE g.match_id=platform_competition_matches.id AND g.resolved_at IS NULL
-            AND ((g.claim_a IS NOT NULL AND g.result_a IS NULL) OR (g.claim_b IS NOT NULL AND g.result_b IS NULL)))
-      ORDER BY bracket_side,round_number,match_number FOR UPDATE`, [eventId]);
+    // Individual game submissions take only the match lock. If one commits
+    // while we wait, its claim must be visible to the eligibility check.
+    const locked = await platformQuery<{ id: string }>(db, `SELECT m.id FROM platform_competition_matches m
+      WHERE m.event_id=$1::uuid AND ${COMPETITION_MATCH_CAN_CLOSE}
+      ORDER BY m.id FOR UPDATE`, [eventId]);
+    if (!locked.length) return closed;
+    const matches = await platformQuery<Match>(db, `SELECT * FROM platform_competition_matches m
+      WHERE m.id=ANY($1::uuid[]) AND ${COMPETITION_MATCH_CAN_CLOSE}
+      ORDER BY bracket_side,round_number,match_number`, [locked.map(row => row.id)]);
     if (!matches.length) return closed;
     for (const match of matches) {
       const [game] = await platformQuery<{ game_number: number; result_a: MatchResult | null; result_b: MatchResult | null }>(db,
@@ -273,7 +304,7 @@ export async function closeEndedCompetitionBrackets(db: PlatformDb, eventId: str
         const winner = current.score_a > current.score_b ? current.player_a_registration_id : current.score_b > current.score_a ? current.player_b_registration_id : await tiedMatchWinner(db, current);
         await finishCompetitionMatch(db, current, winner, false);
       }
-      closed++;
+      closed.push({ id: match.id, video_generation: match.video_generation });
     }
     await resolveCompetitionBracketSlots(db, eventId);
   }

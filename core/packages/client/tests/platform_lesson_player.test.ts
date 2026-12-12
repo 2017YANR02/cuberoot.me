@@ -3,7 +3,8 @@ import { act, createElement, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
-const { access, load, loadManaged, uploadCover, learningRequest, lessonData } = vi.hoisted(() => ({
+const { access, load, loadManaged, uploadCover, learningRequest, lessonData, draftPreview, uploadSession } = vi.hoisted(() => ({
+  draftPreview: vi.fn(), uploadSession: vi.fn(),
   access: { admin: false, user: null as null | { id: number; uid?: number } },
   learningRequest: vi.fn(),
   lessonData: vi.fn(),
@@ -11,7 +12,9 @@ const { access, load, loadManaged, uploadCover, learningRequest, lessonData } = 
   loadManaged: vi.fn(),
   uploadCover: vi.fn(),
 }));
+vi.mock('@/lib/drive-api', async original => ({ ...await original<object>(), createDriveUpload: uploadSession }));
 vi.mock('@/lib/platform-gateway', () => ({
+  loadLessonUploadPreview: draftPreview,
   loadPlatformLessonMedia: load,
   loadPlatformResource: async (resource: string, options: {params: Record<string,string>}) => ({items:[{id:options.params.lessonId,title:'Lesson',data:resource==='courses'?{lessons:[{id:'first',titleZh:'公开课时一'},{id:'second',titleZh:'公开课时二'}]}:lessonData(options.params.lessonId)}]}),
   loadPlatformManagedLessonMedia: loadManaged,
@@ -58,6 +61,8 @@ beforeEach(() => {
     posterUrl: '/signed-cover', posterMediaId: 'cover', posterMimeType: 'image/jpeg', posterSizeBytes: 50,
   });
   uploadCover.mockReset().mockResolvedValue({ ok: true });
+  draftPreview.mockReset().mockResolvedValue({ accessUrl: '/v1/draft/preview', mimeType: 'video/mp4', expiresAt: new Date(Date.now() + 300_000).toISOString() });
+  uploadSession.mockReset();
 });
 
 it('uses the saved lesson cover as the native video poster', async () => {
@@ -406,9 +411,11 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
     expect(host.querySelector('video')).toBeNull();
     expect(load).not.toHaveBeenCalled();
     expect(host.querySelectorAll('.platform-course-lesson-rows li')).toHaveLength(23);
+    expect(host.querySelector('.platform-directory-section')).toBeNull();
+    expect([...host.querySelectorAll('.platform-course-lesson-copy strong')].map(el => el.textContent)).toEqual(lessons.map(lesson => lesson.titleZh));
     expect(host.querySelectorAll('.platform-course-lesson-locked')).toHaveLength(19);
     const formerTrial = host.querySelector('.platform-course-directory a[href$="/learn/1-0"]');
-    expect(formerTrial?.querySelector('strong')?.textContent).toBe('1：课时 1');
+    expect(formerTrial?.querySelector('strong')?.textContent).toBe('试听课 1：课时 1');
     expect(host.querySelector('.platform-course-directory a[href$="/learn/2-0"]')).toBeNull();
     expect(host.querySelector('.platform-course-lesson-locked svg')).not.toBeNull();
     const primary = () => host.querySelector('.platform-course-overview-actions .platform-button-primary');
@@ -416,14 +423,17 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
     expect(primary()?.getAttribute('href')).toBe('/platform/account/invites');
 
     await render(lessons, 'course-detail', [{ id: '1-0', status: 'in_progress' }]);
-    expect(primary()?.textContent).toBe('兑换课程');
+    expect(primary()?.textContent).toContain('继续学习');
+    expect(host.querySelector('.platform-course-unlock')?.getAttribute('href')).toBe('/platform/account/invites');
     expect(host.querySelector('.platform-course-directory a[href$="/learn/1-0"]')?.textContent).toContain('继续观看');
+    expect(host.querySelector('.platform-course-resume')?.getAttribute('href')).toBe('/platform/courses/course/learn/1-0');
     expect(host.querySelector('.platform-course-overview-information a')).toBeNull();
 
     await render(lessons, 'course-detail', [{ id: '2-0', status: 'in_progress' }]);
     expect(host.querySelectorAll('.platform-course-lesson-locked')).toHaveLength(18);
     expect(host.querySelector('.platform-course-directory a[href$="/learn/2-0"]')).not.toBeNull();
-    expect(primary()?.textContent).toBe('兑换课程');
+    expect(primary()?.getAttribute('href')).toBe('/platform/courses/course/learn/2-0');
+    expect(host.querySelector('.platform-course-unlock')?.textContent).toBe('兑换课程');
 
     const fullAccess = lessons.filter(lesson => lesson.accessScope === 'entitled').map(lesson => ({ id: lesson.id, status: 'not_started' }));
     await render(lessons, 'course-detail', fullAccess);
@@ -441,6 +451,8 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
     await render(lessons, 'course-section-core', [], '1-0');
     expect(host.querySelector('.platform-classroom-stage video')).not.toBeNull();
     expect(host.querySelectorAll('nav button:disabled')).toHaveLength(19);
+    expect(host.querySelector('.platform-directory-section')).toBeNull();
+    expect([...host.querySelectorAll('.platform-learning-directory-title')].map(el => el.textContent)).toEqual(lessons.map(lesson => lesson.titleZh));
     expect(host.querySelector('[aria-current="step"]')?.textContent).toContain('课时 1');
     expect(host.querySelector('.platform-learning-classroom > :first-child')?.className).toBe('platform-learning-stage');
     expect(host.querySelector('.platform-learning-directory-scroll [aria-current="step"] svg.lucide-play')).not.toBeNull();
@@ -467,10 +479,10 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
     for (const section of ['introduction', 'trial', 'core']) {
       const legacyLessons = lessons.map(lesson => ({ ...lesson, titleZh: lesson.titleZh.split('：')[0] }));
       await render(legacyLessons, `course-section-${section}`, lessons.map(lesson => ({ id: lesson.id, status: 'not_started' })));
-      const expected = ['1', '2', '1', '2', ...Array.from({ length: 19 }, (_, n) => String(n + 1))];
+      const expected = legacyLessons.map(lesson => lesson.titleZh);
       expect([...host.querySelectorAll('nav button > span:first-child')].map(node => node.textContent)).toEqual(expected);
       expect(host.querySelectorAll('nav h3')).toHaveLength(0);
-      expect(host.querySelector('nav [aria-current="step"] > span')?.textContent).toBe('1');
+      expect(host.querySelector('nav [aria-current="step"] > span')?.textContent).toBe('先导课 1');
       expect(host.querySelectorAll('video')).toHaveLength(1);
     }
     locale.english = true;
@@ -547,7 +559,7 @@ it('keeps legacy classroom links usable without advertising entitled lessons as 
     access.user = { id: 42 };
     await render([{ id: 'preview' }]);
     expect(host.querySelector('.platform-course-lesson-sign-in')).toBeNull();
-    expect(host.querySelector('.platform-course-directory a[href$="learn/preview"] strong')?.textContent).toBe('01：做小花');
+    expect(host.querySelector('.platform-course-directory a[href$="learn/preview"] strong')?.textContent).toBe('试听课 01：做小花');
     expect(host.querySelectorAll('.platform-course-directory .platform-course-lesson-locked')).toHaveLength(2);
     expect(host.querySelector('video')).toBeNull();
     await render([{ id: 'preview' }], 'course-section-core', 'preview');
@@ -562,43 +574,53 @@ it('keeps legacy classroom links usable without advertising entitled lessons as 
 it('opens instructor-selected trial lessons in the same public classroom and keeps the rest locked', async () => {
   const lessons = [
     { id: 'new-preview', slug: 'lesson-random-1', titleZh: '第一节立方体', accessScope: 'public' },
-    { id: 'paid', slug: 'lesson-random-2', titleZh: '下一节', accessScope: 'entitled' },
+    { id: 'paid', slug: 'lesson-random-2', titleZh: '下一节', accessScope: 'entitled', posterUrl: '/v1/platform/lessons/paid/cover' },
   ];
   const host = document.createElement('div'), root = createRoot(host);
   const render = (id: string, selectedLessonId?: string) => act(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id } as PlatformRouteDefinition,
     entity: { id: 'published-course', title: '讲师课程', data: { presentation: { trialLessonIds: ['new-preview'] }, lessons, enrollmentMode: 'purchase' } },
-    params: {}, selectedLessonId,
+    params: {}, selectedLessonId, courseActions: createElement('form', {}, '优惠码'),
   })));
   try {
     await render('course-detail');
+    expect(host.querySelector('form')).toBeNull();
     expect(host.querySelector('.platform-course-overview .platform-button-primary')?.textContent).toBe('购买课程');
-    expect(host.querySelector('.platform-course-overview .platform-button-primary')?.getAttribute('href')).toBe('#platform-course-access');
+    expect(host.querySelector('.platform-course-overview .platform-button-primary')?.getAttribute('href')).toBe('/platform/courses/published-course?checkout=1');
+    expect(host.querySelector('.platform-course-directory a.platform-course-lesson-locked')?.getAttribute('href')).toBe('/platform/courses/published-course?checkout=1');
     expect(host.querySelector('.platform-course-directory a[href$="/learn/new-preview"]')).not.toBeNull();
     expect(host.querySelectorAll('.platform-course-directory .platform-course-lesson-locked')).toHaveLength(1);
     await render('course-section-core', 'new-preview');
     expect(host.querySelector('video')).not.toBeNull();
     await render('course-section-core', 'paid');
     expect(host.querySelector('video')).toBeNull();
+    expect(host.querySelector('.platform-locked-media-visual img')?.getAttribute('src')).toBe('/v1/platform/lessons/paid/cover');
+    expect(host.querySelector('.platform-locked-media-action')?.getAttribute('href')).toBe('/platform/courses/published-course?checkout=1');
     expect(host.textContent).toContain('这个课时需要解锁');
   } finally { await act(async () => root.unmount()); }
 });
 
 it.each([
-  ['introduction', '先导课 01：课程介绍', undefined, false, '01：课程介绍'],
-  ['introduction', '引言 02：讲师介绍', 'Introduction 02: Instructor', true, '02: Instructor'],
-  ['trial', '试听课 01：做小花', 'Trial lessons 01: Daisy', true, '01: Daisy'],
-  ['trial', '试听课 01：做小花', 'Trial 01: Daisy', true, '01: Daisy'],
-  ['core', '正式课 01：还原十字', 'Core lesson 01: Cross', true, '01: Cross'],
-  ['core', '正式课 01：还原十字', 'Core lessons 01: Cross', true, '01: Cross'],
-  ['core', '正式课 01：还原十字', '', true, '01：还原十字'],
-  ['core', '正式课 01：还原十字', 'Cross fundamentals', true, 'Cross fundamentals'],
-  ['core', '正式课的学习方法', undefined, false, '正式课的学习方法'],
-] as const)('removes only redundant numbered section prefixes: %s %s %s', async (section, titleZh, titleEn, english, expected) => {
+  ['introduction', '先导课 01：课程介绍', undefined, false],
+  ['introduction', '引言 02：讲师介绍', 'Introduction 02: Instructor', true],
+  ['trial', '试听课 01：做小花', 'Trial lessons 01: Daisy', true],
+  ['trial', '试听课 01：做小花', 'Trial 01: Daisy', true],
+  ['core', '正式课 01：还原十字', 'Core lesson 01: Cross', true],
+  ['core', '正式课 01：还原十字', 'Core lessons 01: Cross', true],
+  ['core', '正式课 01：还原十字', '', true],
+  ['core', '正式课 01：还原十字', 'Cross fundamentals', true],
+  ['core', '正式课的学习方法', undefined, false],
+] as const)('keeps instructor titles intact on legacy lesson routes: %s %s %s', async (section, titleZh, titleEn, english) => {
+  const expected = english && titleEn ? titleEn : titleZh;
   const host = document.createElement('div'), root = createRoot(host);
   const lesson = { id: 'lesson', titleZh, titleEn };
   locale.english = english;
   try {
+    await act(async () => root.render(createElement(PlatformDomainContent, {
+      definition: { id: 'course-detail' } as PlatformRouteDefinition,
+      entity: { id: 'course', title: 'Course', data: { lessons: [lesson] } } as PlatformEntity, params: {},
+    })));
+    expect(host.querySelector('.platform-course-lesson-copy strong')?.textContent).toBe(expected);
     await act(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: `course-section-${section}` } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: { lessons: [lesson] } } as PlatformEntity, params: {},
@@ -623,7 +645,7 @@ it.each([
       params: { id: 'course', lessonId: 'first' },
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '试听 · 右桥衔接' }] } } as PlatformEntity,
     })));
-    expect(host.querySelector('.platform-classroom-stage-heading h2')?.textContent).toBe('右桥衔接');
+    expect(host.querySelector('.platform-classroom-stage-heading h2')?.textContent).toBe('试听 · 右桥衔接');
     const materials = host.querySelector('.platform-learning-materials > .platform-prose');
     expect([...materials!.querySelectorAll('h2, h3')].map(heading => heading.textContent)).toEqual(headings);
     expect(materials?.textContent).toContain('观察棱块方向。');
@@ -658,7 +680,7 @@ it('switches videos in place, resets position, rejects stale IDs and ignores abo
     expect(host.querySelector('.platform-learning-directory-scroll')).toBe(directory);
     expect(directory.querySelector('button')).toBe(firstButton);
     expect(directory.scrollTop).toBe(26);
-    expect(host.querySelector('[aria-current]')?.textContent).toBe('02');
+    expect(host.querySelector('[aria-current] .platform-learning-directory-title')?.textContent).toBe('正式课 02');
     expect(host.querySelector('video')?.getAttribute('src')).toBe('/signed-video');
     expect(host.querySelector('video')?.autoplay).toBe(true);
     await act(async () => resolveOld({ mimeType: 'video/mp4', accessUrl: '/stale' }));
@@ -674,6 +696,20 @@ it('switches videos in place, resets position, rejects stale IDs and ignores abo
     await act(async () => root.render(createElement(PlatformDomainContent, { ...props, entity: { id: 'empty', data: { lessons: [] } } as unknown as PlatformEntity })));
     expect(host.querySelector('video')).toBeNull();
     expect(host.textContent).toContain('暂无课时');
+  } finally { await act(async () => root.unmount()); }
+});
+
+it('offers the course directory for a retired direct lesson without requesting the wrong video', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(PlatformDomainContent, {
+      definition: { id: 'course-lesson' } as PlatformRouteDefinition, params: { id: 'course', lessonId: 'retired' },
+      entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'current', titleZh: '现有课时' }] } },
+    })));
+    expect(host.textContent).toContain('这节课已不可用');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/platform/courses/course');
+    expect(load).not.toHaveBeenCalled();
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -803,10 +839,10 @@ it('plays directory selections independently of automatic next-lesson playback',
     await act(async () => root.render(createElement(Classroom)));
     expect(host.querySelector('video')!.autoplay).toBe(false);
     await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
-    expect(host.querySelector('[aria-current]')?.textContent).toBe('01');
+    expect(host.querySelector('[aria-current] .platform-learning-directory-title')?.textContent).toBe('正式课 01');
     await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="自动播放下一课"]')!.click());
     await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
-    expect(host.querySelector('[aria-current]')?.textContent).toBe('02');
+    expect(host.querySelector('[aria-current] .platform-learning-directory-title')?.textContent).toBe('正式课 02');
     expect(host.querySelector('video')!.autoplay).toBe(true);
     await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
     expect(load).toHaveBeenCalledTimes(2);
@@ -814,7 +850,7 @@ it('plays directory selections independently of automatic next-lesson playback',
     await act(async () => host.querySelector<HTMLButtonElement>('.platform-learning-directory-scroll button')!.click());
     expect(host.querySelector('video')!.autoplay).toBe(true);
     await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
-    expect(host.querySelector('[aria-current]')?.textContent).toBe('01');
+    expect(host.querySelector('[aria-current] .platform-learning-directory-title')?.textContent).toBe('正式课 01');
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -1020,13 +1056,49 @@ it('keeps the restored video when the resume picker receives a different file', 
 });
 
 
+it('keeps an unfinished note and its timestamp when switching lessons, but never carries it to another account', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const course = { id: 'course', title: 'Course', data: { lessons: [
+    { id: 'first', titleZh: '第一节' }, { id: 'second', titleZh: '第二节' },
+  ] } };
+  const render = (lessonId: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+    definition: { id: 'course-lesson' } as PlatformRouteDefinition, params: { id: course.id, lessonId }, entity: course,
+  })));
+  const note = () => host.querySelector<HTMLButtonElement>('.platform-note-start')!;
+  access.user = { id: 1, uid: 1 };
+  try {
+    await render('first');
+    host.querySelector('video')!.currentTime = 71.4;
+    await act(async () => note().click());
+    await act(async () => {
+      const input = host.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '回看此处');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await render('second');
+    expect(note().getAttribute('aria-label')).toBe('在当前时间记一笔');
+    await render('first');
+    expect(note().textContent).toBe('继续写笔记');
+    await act(async () => note().click());
+    expect(host.querySelector('textarea')?.value).toBe('回看此处');
+    expect(host.querySelector('form label')?.textContent).toContain('1:11');
+    access.user = { id: 2, uid: 2 };
+    await render('first');
+    expect(note().getAttribute('aria-label')).toBe('在当前时间记一笔');
+    await act(async () => note().click());
+    expect(host.querySelector('textarea')?.value).toBe('');
+    expect(learningRequest.mock.calls.some(([path]) => String(path).includes('/me/notes'))).toBe(false);
+  } finally { await act(async () => root.unmount()); }
+});
+
 it('refreshes saved notes through GET and renders structured lesson text with language fallback', async () => {
   access.user={id:1};locale.english=true;
   const host=document.createElement('div'),root=createRoot(host);
   try {
     await act(async()=>root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'},lessonStartTime:0})));
     expect(host.textContent).toContain('课时正文');
-    const add=[...host.querySelectorAll('button')].find(button=>button.textContent==='Take a note at this moment')!;
+    const add = host.querySelector<HTMLButtonElement>('button[aria-label="Take a note at this moment"]')!;
     const activeVideo = host.querySelector('video')!;
     Object.defineProperty(activeVideo, 'paused', { value: false, configurable: true });
     const pause = vi.spyOn(activeVideo, 'pause').mockImplementation(() => {});
@@ -1064,9 +1136,15 @@ it('drops queued progress writes when the authenticated owner changes',async()=>
   await act(async()=>root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'}})));
   const video=host.querySelector('video')!;Object.defineProperty(video,'duration',{value:120,configurable:true});
   await act(async()=>video.dispatchEvent(new Event('pause')));
+  expect(learningRequest.mock.calls.filter(call=>call[2]==='PUT')).toHaveLength(0);
+  video.currentTime = 12;
+  await act(async()=>video.dispatchEvent(new Event('pause')));
+  video.currentTime = 25;
   await act(async()=>video.dispatchEvent(new Event('pause')));
   access.user={id:2};await act(async()=>{release();await pending;});
-  expect(learningRequest.mock.calls.filter(call=>call[2]==='PUT')).toHaveLength(1);
+  const writes = learningRequest.mock.calls.filter(call=>call[2]==='PUT');
+  expect(writes).toHaveLength(1);
+  expect(writes[0][1]).toMatchObject({ positionSeconds: 12 });
  }finally{release();await act(async()=>root.unmount());}
 });
 
@@ -1086,6 +1164,11 @@ it('completes a text-only lesson without requesting media and updates its direct
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'reading', titleZh: '图文' }] } },
     })));
     expect(host.querySelector('.platform-prose h2')?.textContent).toBe('图文讲义');
+    const add = Array.from(host.querySelectorAll('button')).find(button => button.textContent === '添加笔记')!;
+    await act(async () => add.click());
+    expect(host.querySelector('form label')?.textContent).not.toContain('0:00');
+    expect(host.querySelector<HTMLButtonElement>('form button[type=submit]')?.disabled).toBe(true);
+    await act(async () => host.querySelector<HTMLButtonElement>('form button[type=button]')!.click());
     expect(load).not.toHaveBeenCalled();
     const complete = Array.from(host.querySelectorAll('button')).find(button => button.textContent === '完成本节学习')!;
     await act(async () => complete.click());
@@ -1137,5 +1220,103 @@ it.each(['paid', 'fulfilled'])('links a %s course order straight to the classroo
     })));
     expect([...host.querySelectorAll('a.platform-button-primary')].map(link => link.getAttribute('href')))
       .toEqual(['/platform/courses/course-1/learn/lesson-1', '/platform/account/courses']);
+  } finally { await act(async () => root.unmount()); }
+});
+
+it('opens the selected classroom note for editing only if it belongs to the loaded lesson', async () => {
+  access.user = { id: 1, uid: 1 };
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const previous = window.location.href;
+  learningRequest.mockResolvedValue({
+    progress: null, lessons: [], attempts: [],
+    notes: [{ id: 'a', body: '第一条', positionSeconds: 7 }, { id: 'b', body: '第二条', positionSeconds: 85 }],
+  });
+  const render = async (id: string) => {
+    window.history.replaceState(null, '', `/zh/platform/courses/course/learn/first#edit-note-${id}`);
+    await act(async () => root.render(createElement(PlatformDomainContent, {
+      key: id, definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+      entity: { id: 'first', title: 'Lesson', data: {} } as PlatformEntity, params: { id: 'course' },
+    })));
+  };
+  try {
+    await render('missing');
+    expect(host.querySelector('textarea')).toBeNull();
+    await render('b');
+    expect(host.querySelector('textarea')?.value).toBe('第二条');
+    expect(host.querySelector('.platform-classroom-notepad')?.textContent).toContain('1:25');
+    expect(learningRequest.mock.calls.some(([path]) => String(path).includes('/me/notes'))).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, '', previous);
+  }
+});
+
+it('shows all assignments in the current lesson with the progress and link for each version', async () => {
+  access.user = { id: 5, uid: 5 };
+  const host = document.createElement('div'), root = createRoot(host);
+  const task = { eventId: '333', targetCount: 5, maxMs: 20000 };
+  const row = { courseId: 'course', lessonId: 'first', titleZh: '十字', timerTask: task, attemptCount: 1, qualifiedCount: 1, completed: false };
+  lessonData.mockReturnValue({ mediaId: 'media', timerTasks: [task, task], timerTask: task });
+  learningRequest.mockImplementation(async path => path.endsWith('/timer-task?all=1') ? {
+    items: [{ ...row, taskVersion: 'a' }, { ...row, taskVersion: 'b', qualifiedCount: 3, attemptCount: 4 }],
+  } : { progress: { positionSeconds: 0, progressBps: 0, status: 'in_progress' }, notes: [], attempts: [], lessons: [] });
+  try {
+    await act(async () => root.render(createElement(PlatformDomainContent, {
+      definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+      entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '十字' }] } },
+      params: { id: 'course', lessonId: 'first' },
+    })));
+    const list = host.querySelector('.platform-classroom-task')!;
+    expect([...list.querySelectorAll('progress')].map(item => item.value)).toEqual([1, 3]);
+    expect([...list.querySelectorAll('a')].map(item => item.getAttribute('href'))).toEqual([
+      '/timer?event=333&lessonTask=first&taskVersion=a', '/timer?event=333&lessonTask=first&taskVersion=b',
+    ]);
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.removeItem('cuberoot:platform:last-task-lesson:u5');
+  }
+});
+
+
+it('restores an uploaded draft without a File, enabling chapter and cover controls without re-upload', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  const onVideoElement = vi.fn(), onDuration = vi.fn();
+  try {
+    await act(async () => root.render(createElement(PlatformLessonVideoUpload, {
+      courseId: 'course',
+      video: { name: 'test.mp4', storedName: 'original-test.mp4', size: 24576, offset: 24576, mime: 'video/mp4', nodeId: 'uploaded', lastModified: 1 },
+      onVideoElement, onDuration, onVideoChange: vi.fn(),
+    })));
+    expect(draftPreview).toHaveBeenCalledWith('course', 'uploaded', expect.any(AbortSignal));
+    expect(host.textContent).toContain('24 KB');
+    const video = host.querySelector('video')!;
+    expect(video.getAttribute('src')).toBe('/v1/draft/preview');
+    expect(onVideoElement).toHaveBeenCalledWith(video);
+    Object.defineProperty(video, 'duration', { value: 8 });
+    await act(async () => video.dispatchEvent(new Event('loadedmetadata')));
+    expect(onDuration).toHaveBeenCalledWith(8);
+    expect(uploadSession).not.toHaveBeenCalled();
+  } finally { await act(async () => root.unmount()); }
+});
+
+it('can replace an unavailable completed upload with the same file without reusing its stale node', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  draftPreview.mockRejectedValueOnce(new Error('missing'));
+  uploadSession.mockResolvedValueOnce({ id: 'fresh-upload', nodeId: 'fresh-node', receivedBytes: 3 });
+  const onVideoChange = vi.fn();
+  try {
+    await act(async () => root.render(createElement(PlatformLessonVideoUpload, {
+      courseId: 'course', onVideoChange, onDuration: vi.fn(),
+      video: { name: 'old.mp4', storedName: 'stale-name.mp4', size: 3, offset: 3, mime: 'video/mp4', nodeId: 'missing', lastModified: 1 },
+    })));
+    expect(host.textContent).toContain('重新加载预览');
+    const input = host.querySelector('input')!;
+    const file = new File(['abc'], 'old.mp4', { type: 'video/mp4', lastModified: 1 });
+    Object.defineProperty(input, 'files', { value: [file] });
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(uploadSession).toHaveBeenCalledOnce();
+    expect(uploadSession.mock.calls[0][0].name).not.toBe('stale-name.mp4');
+    expect(onVideoChange).toHaveBeenLastCalledWith(expect.objectContaining({ nodeId: 'fresh-node' }), true);
   } finally { await act(async () => root.unmount()); }
 });

@@ -1,6 +1,8 @@
 'use client';
 
 import { currentEntryHref } from '@/lib/entry-navigation';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import '@app-foundation/navigation-ui/resize-divider.css';
 import MoreToggle from '@/components/MoreToggle';
 import { type ChangeEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, FileImage, ImageDown, Magnet, Move, Pencil, Plus, Printer, RotateCcw, Save, Trash2 } from '@app-foundation/icons/lucide';
@@ -34,6 +36,7 @@ export function PlatformQrCardStudio({
   onQueryChange: (value: string) => void;
 }) {
   const t = useT();
+  const proof = useRef<HTMLElement>(null);
   const [codesParam, setCodes] = useQueryState('codes', parseAsString);
   const [edit, setEdit] = useQueryState('edit', parseAsString);
   const [catalog, setCatalog] = useState<Record<string, PlatformEntity>>({});
@@ -522,7 +525,7 @@ export function PlatformQrCardStudio({
         </div>
       ) : (
         <div className={styles.workbench}>
-          <section className={styles.previewColumn} aria-labelledby="qr-card-preview-title">
+          <section id="qr-proof" ref={proof} className={styles.previewColumn} aria-labelledby="qr-card-preview-title">
             <div className={styles.previewHeading}>
               <div>
                 <span className={styles.kicker}>{activeCode}</span>
@@ -579,19 +582,30 @@ export function PlatformQrCardStudio({
                   <AppLink className={styles.detailLink} href={`/platform/admin/qr/${encodeURIComponent(activeCode)}`} prefetch={false}>{t('编辑跳转目标', 'Edit QR destination')}</AppLink>
                 </div>
                 {saveMessage ? <p className={saveState === 'error' ? styles.errorText : styles.statusText} role={saveState === 'error' ? 'alert' : 'status'}>{saveMessage}</p> : null}
-                <div className={styles.outputActions}>
-                  <a className="platform-button" href={qrCardPublicUrl(activeCode, 'press', activeIndex)} onClick={(event) => { void downloadAfterSave(event); }}><Download aria-hidden />{t('下载印刷版 SVG', 'Download press SVG')}</a>
-                  <a className="platform-button" href={qrCardPublicUrl(activeCode, 'clean', activeIndex)} onClick={(event) => { void downloadAfterSave(event); }}><Download aria-hidden />{t('下载无裁切线 SVG', 'Download clean SVG')}</a>
-                  <button type="button" className="platform-button" onClick={() => { void downloadQrOnly(); }}><Download aria-hidden />{t('单独下载二维码', 'Download QR only')}</button>
-                  <AppLink className="platform-button" href={`/platform/qr/${encodeURIComponent(activeCode)}?stay=1`} target="_blank" rel="noreferrer" prefetch={false}><ExternalLink aria-hidden />{t('预览落地页', 'Preview landing page')}</AppLink>
-                  <button type="button" className="platform-button" disabled={batchBusy || selectedEntities.some(entity => !drafts[entity.id])} onClick={() => { void downloadBatch(); }}><Download aria-hidden />{t('下载所选 SVG', 'Download selected SVGs')}</button>
-                  <button type="button" className="platform-button" disabled={batchBusy || selectedEntities.some((entity) => loadingIds.has(entity.id) || !drafts[entity.id])} onClick={() => { void printSelection(); }}><Printer aria-hidden />{t(`A4 打印 ${selectedEntities.length} 张`, `Print ${selectedEntities.length} on A4`)}</button>
-                </div>
-                <p className={styles.outputHint}>{t('印刷版带 3 mm 出血和裁切线；无裁切线版是 40 mm 方形成品。A4 打印使用浏览器的 100% 缩放。', 'The press file includes 3 mm bleed and crop marks; the clean file is a 40 mm square. Print A4 at 100% browser scale.')}</p>
+                <details className={styles.exportOptions}>
+                  <MoreToggle as="summary">{t('下载与打印', 'Download and print')}</MoreToggle>
+                  <div className={styles.outputActions}>
+                    <a className="platform-button" href={qrCardPublicUrl(activeCode, 'press', activeIndex)} onClick={(event) => { void downloadAfterSave(event); }}><Download aria-hidden />{t('下载印刷版 SVG', 'Download press SVG')}</a>
+                    <a className="platform-button" href={qrCardPublicUrl(activeCode, 'clean', activeIndex)} onClick={(event) => { void downloadAfterSave(event); }}><Download aria-hidden />{t('下载无裁切线 SVG', 'Download clean SVG')}</a>
+                    <button type="button" className="platform-button" onClick={() => { void downloadQrOnly(); }}><Download aria-hidden />{t('单独下载二维码', 'Download QR only')}</button>
+                    <AppLink className="platform-button" href={`/platform/qr/${encodeURIComponent(activeCode)}?stay=1`} target="_blank" rel="noreferrer" prefetch={false}><ExternalLink aria-hidden />{t('预览落地页', 'Preview landing page')}</AppLink>
+                    <button type="button" className="platform-button" disabled={batchBusy || selectedEntities.some(entity => !drafts[entity.id])} onClick={() => { void downloadBatch(); }}><Download aria-hidden />{t('下载所选 SVG', 'Download selected SVGs')}</button>
+                    <button type="button" className="platform-button" disabled={batchBusy || selectedEntities.some((entity) => loadingIds.has(entity.id) || !drafts[entity.id])} onClick={() => { void printSelection(); }}><Printer aria-hidden />{t(`A4 打印 ${selectedEntities.length} 张`, `Print ${selectedEntities.length} on A4`)}</button>
+                  </div>
+                  <p className={styles.outputHint}>{t('印刷版带 3 mm 出血和裁切线；无裁切线版是 40 mm 方形成品。A4 打印使用浏览器的 100% 缩放。', 'The press file includes 3 mm bleed and crop marks; the clean file is a 40 mm square. Print A4 at 100% browser scale.')}</p>
+                </details>
               </>
             ) : null}
           </section>
 
+          {activeCard && <ResizeDivider className={styles.divider} label={t('调整预览宽度', 'Resize preview')}
+            aria-controls="qr-proof" getSize={() => proof.current?.getBoundingClientRect().width ?? 0}
+            onResize={(handle, requested) => {
+              const workbench = handle.parentElement;
+              if (!workbench || !proof.current) return;
+              workbench.style.setProperty('--qr-preview-width', `${requested}px`);
+              return proof.current.getBoundingClientRect().width;
+            }} />}
           {activeCard ? (
             <section className={styles.editorColumn} aria-labelledby="qr-card-editor-title">
               <div className={styles.sectionHeading}>

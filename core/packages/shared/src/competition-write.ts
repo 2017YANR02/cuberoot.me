@@ -7,7 +7,7 @@ const CLOCK_SKEW_MS = 5_000;
 // Scope matching is independent of URL spelling so encoded paths cannot skip
 // the verifier when the normal Hono router resolves them to the same handler.
 const scopes = new Set([
-  'competition.checkin', 'competition.pool', 'competition.result',
+  'competition.withdraw', 'competition.checkin', 'competition.pool', 'competition.result',
   'competition.arena.ready', 'competition.arena.phase', 'competition.attempt.next', 'competition.attempt.result',
   'competition.self.next', 'competition.self.complete', 'competition.self.review',
   'competition.device-start', 'competition.device-report', 'competition.bracket.generate',
@@ -23,7 +23,7 @@ export function isCompetitionWriteScope(scope: string): boolean {
 
 const id = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const routes = [
-  new RegExp(`^/v1/platform/competitions/registrations/${id}/(?:check-in|result|arena(?:/phase)?|attempts/(?:next|[1-5]/(?:result|telemetry(?:/start)?))|self-attempts/(?:next|[1-5]/complete)|review-clear)$`, 'i'),
+  new RegExp(`^/v1/platform/competitions/registrations/${id}/(?:withdraw|check-in|result|arena(?:/phase)?|attempts/(?:next|[1-5]/(?:result|telemetry(?:/start)?))|self-attempts/(?:next|[1-5]/complete)|review-clear)$`, 'i'),
   new RegExp(`^/v1/platform/competitions/matches/${id}/(?:ready|phase|result|supervision|ruling|games/[1-9][0-9]*/telemetry(?:/start)?)$`, 'i'),
   new RegExp(`^/v1/platform/competitions/${id}/(?:brackets/generate|offline-results|supervision-queue|close-sessions|finalize)$`, 'i'),
   new RegExp(`^/v1/platform/competitions/disputes/${id}/resolve$`, 'i'),

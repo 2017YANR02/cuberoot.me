@@ -1,0 +1,59 @@
+.platform-classroom-task, .platform-home-tasks { display: grid; gap: 8px; min-width: 0; }
+.platform-classroom-task { padding-block: 12px; border-block-end: 1px solid var(--border-default); }
+.platform-classroom-task small, .platform-classroom-task .study-task-count, .platform-task-retry { color: var(--muted-foreground); font-size: .875rem; }
+.platform-lesson-task {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px 14px;
+  align-items: center;
+  min-width: 0;
+  padding-block: 13px;
+}
+.platform-lesson-task + .platform-lesson-task { border-block-start: 1px solid var(--border-default); }
+.platform-task-puzzle { display: grid; font-size: 1.625rem; color: var(--accent); }
+.platform-task-copy { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.platform-task-copy strong { font-size: 1rem; color: var(--foreground); text-decoration: none; font-weight: 620; }
+
+.platform-task-copy > span, .platform-task-meter { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.platform-task-meter { display: flex; gap: 10px; align-items: center; color: var(--muted-foreground); flex-wrap: wrap; }
+.platform-task-meter progress { width: min(100%, 120px); height: 6px; border: 0; border-radius: 8px; appearance: none; background: var(--muted); overflow: hidden; }
+.platform-task-meter progress::-webkit-progress-bar { background: transparent; }
+.platform-task-meter progress::-webkit-progress-value { background: var(--accent); }
+.platform-task-meter progress::-moz-progress-bar { background: var(--accent); }
+.platform-lesson-task .platform-button, .platform-task-complete { gap: 6px; font-size: .875rem; min-height: 44px; }
+.platform-task-complete { display: inline-flex; align-items: center; color: var(--signal-success); }
+ol.platform-assignment-list { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.platform-task-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; }
+.platform-home-tasks .study-heading { flex-wrap: wrap; gap: 4px 10px; }
+.platform-home-tasks .study-task.platform-home-lesson {
+  grid-template-columns: var(--task-media-width) minmax(0, 1fr) auto;
+  text-decoration: none; color: var(--foreground);
+}
+.platform-home-lesson:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.platform-home-tasks .compact-select-trigger { min-height: 44px; font-size: .875rem; }
+.platform-lesson-task .platform-home-secondary { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; white-space: nowrap; }
+.platform-home-lesson-menu { max-width: min(92vw, 28rem); }
+.platform-home-lesson-menu [role=option] { white-space: normal; overflow-wrap: anywhere; }
+.platform-task-retry { display: flex; align-items: center; gap: 12px; }
+@media (max-width: 540px) {
+  .platform-lesson-task { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .platform-task-puzzle { display: none; }
+  .platform-task-meter { font-size: .8125rem; }
+  .platform-task-meter progress { width: min(30%, 88px); }
+  .platform-lesson-task .platform-button { padding-inline: 10px; }
+}
+
+.platform-task-puzzle > span { font-size: .875rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.platform-task-target { display: flex; align-items: baseline; gap: 1px 12px; flex-wrap: wrap; }
+.platform-task-target small { color: var(--muted-foreground); font-size: .875rem; text-wrap: balance; word-break: keep-all; }
+.platform-home-tasks .platform-task-heading .compact-select { width: max-content; align-self: center; }
+.platform-home-tasks .platform-task-heading { flex-wrap: nowrap; }
+.platform-home-tasks .study-heading { min-height: 36px; }
+.platform-assignment-list .platform-task-complete { white-space: nowrap; }
+@media (max-width: 540px) {
+  .platform-task-target { display: grid; gap: 2px; }
+  .platform-task-target small { font-size: .8125rem; }
+  .platform-lesson-task .platform-task-copy { gap: 4px; }
+  .platform-home-tasks .platform-task-heading { gap: 8px; }
+  .platform-home-tasks .platform-task-heading .compact-select-trigger { font-size: .8125rem; }
+}

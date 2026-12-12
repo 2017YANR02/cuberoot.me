@@ -27,6 +27,7 @@ export function createBackView(
   THREE: typeof THREE_NS,
   cubeletSize: number,
   sizePx: number,
+  drawScene?: (renderer: THREE_NS.WebGLRenderer, scene: THREE_NS.Scene, camera: THREE_NS.Camera) => void,
 ): BackView {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
   renderer.setClearColor(0xffffff, 0);
@@ -189,7 +190,8 @@ export function createBackView(
       camera.lookAt(target);
       camera.updateProjectionMatrix();
       beforeRender?.(camera);
-      renderer.render(world.scene, camera);
+      if (drawScene) drawScene(renderer, world.scene, camera);
+      else renderer.render(world.scene, camera);
     },
     dispose() {
       for (const c of hookedCubes) {

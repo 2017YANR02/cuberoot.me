@@ -8,11 +8,51 @@ import * as THREE from 'three';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { TwistAction } from '@cuberoot/puzzle-render-core/engine/nxn/twister';
 import { gripNames, moves } from '@/app/[lang]/sim/grips/catalog';
+import { withFormulaLessons } from '@/app/[lang]/sim/grips/techniqueLessons';
+import { oppositePushDirection, parseNxnItems, type NxnPlayItem } from '@/app/[lang]/sim/nxnPlayItems';
 import { pushRules } from '@/lib/push-notation';
 import { planHomeStroke, gestureForLayers, classifyHandGesture, classifyLayers, gripQuat, simulateGrips, type HandGripNames } from '@/app/[lang]/sim/engine/hands/handsRig';
 
 const BOTH_HOME: HandGripNames = { R: 'home', L: 'home' };
 const R_DOWN: HandGripNames = { R: 'down', L: 'home' };
+
+it('pairs only opposite-hand upper flicks with an explicitly marked lower push', () => {
+  for (const [text, dir] of [["U D'p", 1], ["U' Dp", -1], ["U D'", undefined], ['U Dp', undefined],
+    ["U' D'p", undefined], ["U2 D'p", 1], ["U2' Dp", -1], ["U2 Dp", undefined], ["U2' D'p", undefined], ["Up D'p", undefined], ["U[R2:@C] D'p", undefined],
+    ["U ↑D'p", undefined]] as const) {
+    const [first, next] = withFormulaLessons(3, parseNxnItems(text));
+    expect(oppositePushDirection(first, next), text).toBe(dir);
+  }
+  const [first, next] = parseNxnItems("U D'p");
+  if (first.kind === 'move') expect(oppositePushDirection({ ...first, annotation: { finger: 'middle' } }, next)).toBeUndefined();
+});
+
+describe('same-hand upper and front quarter turns', () => {
+  const middleSteps = (items: NxnPlayItem[], order: 2 | 3 | 4 = 3) =>
+    withFormulaLessons(order, items).flatMap((it, i) => it.kind === 'move' && it.annotation?.finger === 'middle' ? [i + 1] : []);
+
+  it.each([
+    ['U F', [1]], ["U' F'", [1]], ['F U', [2]], ["F' U'", [2]],
+    ['U F U', [1, 3]], ["F' U' F'", [2]],
+    ['R U F', []], ["L' F' U'", []], ["R R' U F", [3]],
+    ['L U F', [2]], ["R' F' U'", [3]], ['U ↑F', []],
+    ["U F'", []], ["F U'", []], ['F U2', []], ['U f', []], ['U F2', []], ['Up F', []],
+  ] as const)('selects the middle finger only on eligible steps of %s', (alg, expected) => {
+    expect(middleSteps(parseNxnItems(alg))).toEqual(expected);
+  });
+
+  it('preserves written marks, paths, other orders and the original formula items', () => {
+    const items = parseNxnItems('U F');
+    expect(middleSteps(items)).toEqual([1]);
+    expect(items[0]).not.toHaveProperty('annotation');
+    for (const order of [2, 4] as const) expect(middleSteps(items, order)).toEqual([]);
+    for (const index of [0, 1]) {
+      const marked = items.map((it, i) => i === index ? { ...it, annotation: { contact: 'nail' as const } } : it);
+      expect(middleSteps(marked)).toEqual([]);
+    }
+    expect(middleSteps(parseNxnItems('U F[R2:@C]'))).toEqual([]);
+  });
+});
 
 it('uses the left index in both U directions for the single-handed A perms', () => {
   for (const dir of [1, -1] as const) {
@@ -23,6 +63,17 @@ it('uses the left index in both U directions for the single-handed A perms', () 
   expect(planHomeStroke(3, { L: 'down', R: 'home' }, 'z', [0], -1, 2, true)?.gesture)
     .toMatchObject({ hand: 'L', finger: 'pinky', finger2: 'ring' });
   expect(gestureForLayers('y', [2], 1, BOTH_HOME, undefined, 3)).toMatchObject({ hand: 'R' });
+});
+
+it('plays the underlined U2 prime in OLL 22 with the ordinary left index and middle relay', () => {
+  const turn = (dir: 1 | -1, grips: HandGripNames, nail = false) =>
+    gestureForLayers('y', [2], dir, grips, { quarters: 2, nail }, 3);
+  expect(turn(-1, R_DOWN, true)).toEqual({
+    kind: 'flick', hand: 'L', finger: 'index', finger2: 'middle', style: 'downPush',
+  });
+  for (const R of gripNames) for (const L of gripNames)
+    expect(turn(-1, { R, L }, true)).toEqual(turn(-1, { R, L }));
+  expect(turn(1, { R: 'home', L: 'down' }, true)).toMatchObject({ hand: 'R', finger2: 'ring' });
 });
 
 it('preserves viable entry grips for both ordinary upper quarters across the 25 grip pairs', () => {
@@ -91,6 +142,14 @@ it('selects the front half-turn relay independently of either entry wrist across
           expect(stroke).toMatchObject({ grip: 'down', gesture: {
             hand: move.endsWith("'") ? 'R' : 'L', finger: 'ring', finger2: 'pinky',
           } });
+        } else if (move === 'D' && L === 'down' && R !== 'down') {
+          expect(stroke?.bearing?.center.toArray()).toEqual([96, -64, 0]);
+          expect(stroke?.bearing?.normal.toArray()).toEqual([1, 0, 0]);
+          expect(stroke).toMatchObject({ grip: 'home', gesture: { hand: 'R', finger: 'ring', style: 'lowerRingNail' } });
+        } else if (move === "D'" && R === 'down') {
+          expect(stroke?.bearing?.center.toArray()).toEqual([-96, -64, 0]);
+          expect(stroke?.bearing?.normal.toArray()).toEqual([-1, 0, 0]);
+          expect(stroke).toMatchObject({ grip: 'home', gesture: { hand: 'L', finger: 'ring', style: 'lowerRingNail' } });
         } else if (/^D'?$/.test(move)) {
           const prime = move.endsWith("'");
           expect(stroke?.bearing?.center.toArray()).toEqual([prime ? 64 : -64, -64, -96]);
@@ -160,13 +219,13 @@ describe('classifyHandGesture', () => {
     expect(classifyHandGesture('x', 'mid', 1)).toEqual({ kind: 'flick', hand: 'R', finger: 'middle' });  // M'
   });
 
-  it('三阶双中握 M 用左无名指甲，M′ 用指腹，M2 用左无名指和小指接力', () => {
+  it('三阶双中握 M 用左无名指甲，M′ 用指腹，M2 和 M2′ 均用左无名指和中指接力', () => {
     const ring = { kind: 'flick', hand: 'L', finger: 'ring' };
     expect(classifyHandGesture('x', 'mid', -1, BOTH_HOME)).toEqual({ ...ring, style: 'middleSliceNail' });
     expect(classifyHandGesture('x', 'mid', 1, BOTH_HOME)).toEqual({ ...ring, style: 'middleSlicePad' });
     for (const dir of [-1, 1] as const) {
       expect(classifyHandGesture('x', 'mid', dir, BOTH_HOME, { quarters: 2 }))
-        .toEqual({ ...ring, style: 'middleSlicePad', finger2: 'pinky' });
+        .toEqual({ ...ring, style: 'middleSlicePad', finger2: 'middle' });
     }
     for (const g of [classifyHandGesture('x', 'mid', -1, R_DOWN),
       classifyHandGesture('x', 'mid', -1, BOTH_HOME, undefined, true, 5)]) {
@@ -330,7 +389,9 @@ describe('classifyHandGesture', () => {
     for (const supportGrip of ['home', 'down'] as const) {
       const grips = { ...BOTH_HOME, [support]: supportGrip };
       expect(gestureForLayers('y', [0], dir, grips, nail, 3)).toEqual(gesture);
-      expect(gestureForLayers('y', [0], dir, grips, {}, 3)).not.toEqual(gesture);
+      const unmarked = gestureForLayers('y', [0], dir, grips, {}, 3);
+      if (supportGrip === 'down') expect(unmarked).toEqual(gesture);
+      else expect(unmarked).not.toEqual(gesture);
       expect(gestureForLayers('y', [0], dir, grips, { ...nail, quarters: 2 }, 3)).not.toEqual(gesture);
       expect(gestureForLayers('y', [0, 1], dir, grips, nail, 3)).not.toEqual(gesture);
     }
@@ -356,7 +417,7 @@ describe('classifyHandGesture', () => {
     expect(classifyHandGesture('z', 'high', 1, R_DOWN, { quarters: 2 }))
       .toEqual({ kind: 'flick', hand: 'R', finger: 'index', finger2: 'middle', style: 'downPush' }); // F2
     expect(classifyHandGesture('z', 'high', -1, R_DOWN, { thumb: true })).toEqual({ kind: 'flick', hand: 'R', finger: 'thumb', style: 'thumbLift' });
-    expect(classifyHandGesture('z', 'high', -1, R_DOWN, { nail: true })).toEqual({ kind: 'flick', hand: 'L', finger: 'thumb', style: 'frontThumbNail' });
+    expect(classifyHandGesture('z', 'high', -1, R_DOWN, { nail: true })).toEqual({ kind: 'flick', hand: 'L', finger: 'thumb', style: 'frontThumbPad' });
     expect(classifyHandGesture('z', 'high', 1, { R: 'down', L: 'down' })).toEqual({ kind: 'flick', hand: 'R', finger: 'index', style: 'downPush' });
   });
 
@@ -371,6 +432,27 @@ describe('classifyHandGesture', () => {
 
 describe('simulateGrips(握姿持久化静态推演,quarters 符号 = 引擎 convert 的 twist)', () => {
   const near = (a: THREE.Quaternion, b: THREE.Quaternion) => a.angleTo(b) < 1e-9;
+
+  it.each([2, 3, 4])('unwinds the carrying wrist through home on an outer half turn (%i layers)', order => {
+    for (const side of ['L', 'R'] as const) {
+      const layers = [side === 'L' ? 0 : order - 1];
+      for (const quarter of [-1, 1]) {
+        const entry = simulateGrips([
+          { axis: 'x', layers, quarters: quarter },
+          { axis: 'y', layers: [order - 1], quarters: 1 },
+        ], order);
+        for (const half of [-2, 2]) {
+          const end = simulateGrips([{ axis: 'x', layers, quarters: half }], order, entry);
+          expect(end.wristAngles[side]).toBeCloseTo(-quarter * Math.PI / 2);
+          expect(end.wristAngles[side === 'L' ? 'R' : 'L']).toBe(0);
+          const back = simulateGrips([{ axis: 'x', layers, quarters: -half }], order, end);
+          expect(back.wristAngles[side]).toBeCloseTo(entry.wristAngles[side]);
+        }
+        const paired = simulateGrips([{ axis: 'x', layers, quarters: 2 * quarter, writtenArc: true }], order, entry);
+        expect(paired.wristAngles[side]).toBeCloseTo(3 * quarter * Math.PI / 2);
+      }
+    }
+  });
 
   it('half grip matches home after R2 and L2, with subsequent turns matching seek', () => {
     const turned = simulateGrips([
@@ -403,11 +485,18 @@ describe('simulateGrips(握姿持久化静态推演,quarters 符号 = 引擎 con
     expect(near(g.R, gripQuat('home'))).toBe(true);
   });
 
-  it('整体 x/y/z 均不烘(两手随层转动并依次回握)', () => {
+  it.each([2, 3, 4])('carries x and y, composes their inverses, and recovers z on order %i', order => {
+    const layers = Array.from({ length: order }, (_, i) => i);
     for (const axis of ['x', 'y', 'z'] as const) {
-      const g = simulateGrips([{ axis, layers: [0, 1, 2], quarters: 1 }], 3);
-      expect(near(g.R, gripQuat('home'))).toBe(true);
-      expect(near(g.L, gripQuat('home'))).toBe(true);
+      const turn = { axis, layers, quarters: -1 };
+      const landed = simulateGrips([turn], order);
+      const target = axis === 'x' ? gripQuat('down') : axis === 'z' ? gripQuat('home')
+        : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      const restored = simulateGrips([{ ...turn, quarters: 1 }], order, landed);
+      for (const hand of ['L', 'R'] as const) {
+        expect(near(landed[hand], target)).toBe(true);
+        expect(near(restored[hand], gripQuat('home'))).toBe(true);
+      }
     }
   });
 

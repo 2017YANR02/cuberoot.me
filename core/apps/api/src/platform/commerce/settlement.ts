@@ -1,4 +1,5 @@
 import { type PlatformDb, platformQuery, enqueuePlatformEvent, lockUserMemberships } from '../db.js';
+import { conflict } from '../errors.js';
 import { safeMoney } from './amounts.js';
 import { refreshOrderFulfillmentStatus } from './fulfillment-service.js';
 import { addMembershipPeriod, membershipPeriodBase } from '../membership-period.js';
@@ -31,10 +32,11 @@ export async function settlePaidOrder(db: PlatformDb, order: OrderRow): Promise<
         SET reserved_quantity = reserved_quantity - $2, sold_quantity = sold_quantity + $2, capacity_revision = capacity_revision + 1
         WHERE id = $1::uuid
       `, [item.event_ticket_type_id, item.quantity]);
-      await platformQuery(db, `
+      const [confirmed] = await platformQuery(db, `
         UPDATE platform_event_registrations SET status = 'confirmed', confirmed_at = NOW(), reservation_expires_at = NULL
-        WHERE order_item_id = $1::uuid AND status = 'reserved'
+        WHERE order_item_id = $1::uuid AND status = 'reserved' RETURNING id
       `, [item.id]);
+      if (!confirmed) conflict('The registration hold is no longer active');
     }
     if (item.course_id) {
       const entitlement = await platformQuery<{ id: string }>(db, `

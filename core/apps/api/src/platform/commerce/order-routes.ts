@@ -20,7 +20,7 @@ import {
 import { orderDetails, orderIdentityPredicate } from './order-details.js';
 import { refreshOrderPayment } from './payment-service.js';
 import { quoteOrder } from './pricing.js';
-import { releaseOrder } from './reservations.js';
+import { lockCompetitionTickets, releaseOrder } from './reservations.js';
 import { placePlatformOrder } from './order-create.js';
 import { type OrderRow } from './types.js';
 import { type Hono } from 'hono';
@@ -61,8 +61,10 @@ export function registerOrderRoutes(platformCommerceRoutes: Hono): void {
     const quote = await platformTransaction(db => quoteOrder(db, rawItems, couponCode, actor.userId!));
     privateNoStore(c);
     return c.json({ currency:quote.currency, member:quote.member, subtotalAmountMinor:quote.subtotal,
-      discountAmountMinor:quote.discount,totalAmountMinor:quote.total,
+      discountAmountMinor:quote.discount,totalAmountMinor:quote.total,...quote.competitionFees,
       items:quote.items.map(item=>({titleZh:item.snapshot.titleZh??item.snapshot.nameZh,titleEn:item.snapshot.titleEn??item.snapshot.nameEn,
+        ...(item.snapshot.competition ? { eventTicketTypeId:item.eventTicketTypeId, baseFeeMinor:item.snapshot.competition.baseFeeMinor,
+          projectFeeMinor:item.snapshot.competition.projectFeeMinor } : {}),
         quantity:item.quantity,unitAmountMinor:item.amountMinor,lineAmountMinor:item.amountMinor*item.quantity})) });
   });
 
@@ -73,12 +75,13 @@ export function registerOrderRoutes(platformCommerceRoutes: Hono): void {
     const rawItems = supplied?.length ? supplied : [body];
     if (!rawItems.length) badRequest('items is required');
     const clientOrderKey = stringField(body, 'clientOrderKey', { max: 120 }) ?? c.req.header('Idempotency-Key') ?? '';
+    const expectedTotal = integerField(body, 'expectedTotalAmountMinor', { min: 0, required: 'expectedTotalAmountMinor' in body });
     const couponCode = stringField(body, 'couponCode', { max: 64 })?.toUpperCase();
     const shippingAddressId = body.shippingAddressId == null
       ? undefined
       : resourceId(stringField(body, 'shippingAddressId', { max: 128 })!, 'shippingAddressId');
     const result = await withIdempotency(c, actor, 'commerce.order.create', body, async (db) => {
-      return placePlatformOrder(db, actor, rawItems, clientOrderKey, couponCode, shippingAddressId);
+      return placePlatformOrder(db, actor, rawItems, clientOrderKey, couponCode, shippingAddressId, expectedTotal);
     });
     return sendMutation(c, result);
   });
@@ -117,6 +120,7 @@ export function registerOrderRoutes(platformCommerceRoutes: Hono): void {
         LIMIT $1
         FOR UPDATE SKIP LOCKED
       `, [limit]);
+      await lockCompetitionTickets(db, orders.map(order => order.id));
       for (const order of orders) {
         await releaseOrder(db, order.id, actor.userId);
         await platformQuery(db, `

@@ -7,13 +7,14 @@ import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 
 const state = vi.hoisted(() => ({
   user: null as null | { uid: number; name?: string }, locale: 'zh' as 'zh' | 'en', admin: false, mobile: false, load: vi.fn(), execute: vi.fn(), learning: vi.fn(), entry: vi.fn((path: string) => path), t: (zh: string) => zh, tEn: (_zh: string, en: string) => en,
-  competitions: vi.fn(), competitionDetail: vi.fn(), myDirectory: vi.fn(), updateDirectory: vi.fn(), createDirectory: vi.fn(), replace: vi.fn(), prepareImage: vi.fn(), uploadImage: vi.fn(), managedQuizzes: vi.fn(), managedLessonMedia: vi.fn(), createUpload: vi.fn(), chunk: vi.fn(),
+  competitions: vi.fn(), competitionDetail: vi.fn(), myDirectory: vi.fn(), updateDirectory: vi.fn(), createDirectory: vi.fn(), push: vi.fn(), replace: vi.fn(), prepareImage: vi.fn(), uploadImage: vi.fn(), managedQuizzes: vi.fn(), managedLessonMedia: vi.fn(), createUpload: vi.fn(), chunk: vi.fn(),
   action: null as null | ((action: PlatformActionId, id?: string, payload?: Record<string, unknown>) => Promise<PlatformActionResult | undefined>),
   classroomQuery: vi.fn(),
 }));
+vi.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle: vi.fn() }));
 vi.mock('@/hooks/useT', () => ({ useT: () => state.locale === 'en' ? state.tEn : state.t }));
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => state.mobile }));
-vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ push: vi.fn(), replace: state.replace }) }));
+vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ push: state.push, replace: state.replace }) }));
 vi.mock('@/i18n/tr', () => ({
   useLang: () => state.locale,
   tr: <T>({ zh, en }: { zh: T; en: T }, lang = state.locale) => lang === 'en' ? en : zh,
@@ -110,6 +111,38 @@ const renderInShell = async (id: string, routeParams = params) => act(async () =
   createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === id)!, params: routeParams }))));
 beforeEach(() => { vi.clearAllMocks(); state.locale = 'zh'; state.mobile = false; state.execute.mockReset(); state.user = { uid: 1 }; state.admin = false; state.action = null; state.competitions.mockReset().mockResolvedValue({ competitions: [] }); state.load.mockResolvedValue({ items: [] }); localStorage.removeItem('cuberoot:platform:instructor-apply:v1:u1'); for (const uid of [1, 2]) localStorage.removeItem(`cuberoot:platform:course-create:v1:${uid}`); host = document.createElement('div'); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); });
+
+it('keeps learner actions usable if check-in or certificates fail, and separates current access from history', async () => {
+  const course = { id: 'new', titleZh: '未开始', courseStatus: 'published', status: 'active',
+    completedLessons: 0, totalLessons: 4, progressBps: 0, continueLessonId: 'first' };
+  const items = [
+    course,
+    { ...course, id: 'partial', titleZh: '单节', progressBps: 600, availableLessons: 1, continueLessonId: 'second' },
+    { ...course, id: 'old', titleZh: '历史记录', courseStatus: 'archived' },
+    { ...course, id: 'expired', titleZh: '到期', hasCurrentGrant: false },
+    { ...course, id: 'complete', titleZh: '结课', progressBps: 10000, completedLessons: 4 },
+  ];
+  const arrange = () => state.learning.mockResolvedValueOnce({ items, total: items.length })
+    .mockRejectedValueOnce(new Error('certificates offline')).mockRejectedValueOnce(new Error('check-in offline'));
+  arrange();
+  await render('account-courses');
+  const library = host.querySelector('.platform-my-courses')!;
+  expect(library.querySelector('a[href="/platform/courses/new/learn/first"]')?.textContent).toBe('开始学习');
+  expect(library.querySelector('a[href="/platform/courses/partial/learn/second"]')?.textContent).toBe('继续学习');
+  expect(library.querySelector('a[href="/platform/courses/complete/learn/first"]')?.textContent).toBe('复习');
+  expect(library.textContent).toContain('可学 1 节');
+  expect(library.querySelector('a[href*="/old"]')).toBeNull();
+  expect(library.querySelector('a[href*="/expired/learn"]')).toBeNull();
+  expect(library.textContent).not.toContain('领取结课证书');
+  expect(host.textContent).toContain('证书暂时无法加载');
+  expect(host.textContent).toContain('签到暂时无法加载');
+  expect(library.querySelector('progress')).toBeNull();
+  arrange();
+  await render('progress');
+  expect(host.textContent).toContain('已完成 0 / 4 节');
+  expect(host.textContent).toContain('平均课时进度 6%');
+  expect(host.querySelectorAll('.platform-my-courses progress')).toHaveLength(items.length);
+});
 
 it('shows server course progress and hides price for redeemed courses only', async () => {
   const course = { id: 'course-1', title: '入门课程', data: { baseAmountMinor: 9900, currency: 'CNY' } };
@@ -491,8 +524,46 @@ it('creates a course draft in the list dialog and stays on the course list', asy
   expect(state.execute.mock.calls[1][1]).toEqual(first);
   expect(state.replace).not.toHaveBeenCalled();
   expect(host.querySelector('dialog.platform-course-create-dialog')).toBeNull();
+  const receipt = host.querySelector('.platform-course-created');
+  expect(receipt?.textContent).toContain('测试课程');
+  expect(receipt?.querySelector('a')?.getAttribute('href')).toBe('/platform/instructor/courses/new-course/lessons/new');
   expect(state.load).toHaveBeenLastCalledWith('instructor-courses', expect.anything());
   expect(localStorage.getItem(draftKey)).toBeNull();
+});
+
+it('keeps the course draft open when Escape dismisses the puzzle menu above the scrolling dialog', async () => {
+  document.body.append(host);
+  try {
+    await render('instructor-courses');
+    await openCourseCreate();
+    await fillCourseField('课程名称', '入门课');
+    const dialog = host.querySelector<HTMLDialogElement>('.platform-course-create-dialog')!;
+    const trigger = dialog.querySelector<HTMLButtonElement>('.platform-course-tag-editor .pp-trigger')!;
+    await act(async () => trigger.click());
+    const menu = dialog.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.getAttribute('popover')).toBe('manual');
+    expect(menu.style.visibility).toBe('visible');
+    const option = menu.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
+    await act(async () => option.click());
+    expect(option.getAttribute('aria-checked')).toBe('true');
+    const escape = async (target: HTMLElement) => act(async () => {
+      // jsdom does not send the native dialog cancel event for unhandled Escape.
+      if (target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))) {
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      }
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    });
+    await escape(option);
+    expect(dialog.open).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    expect(dialog.querySelector<HTMLInputElement>('input[name="titleZh"]')?.value).toBe('入门课');
+    expect(dialog.querySelector('.platform-course-tag-options [aria-pressed="true"]')).not.toBeNull();
+    await escape(trigger);
+    expect(host.querySelector('dialog')).toBeNull();
+  } finally {
+    host.remove();
+  }
 });
 
 it('waits for the single course cover upload without dropping the name or summary', async () => {
@@ -564,6 +635,26 @@ const chooseEditorTab = async (label: string) => {
   expect(tab).toBeDefined();
   await act(async () => tab!.click());
 };
+
+it.each(['published', 'unlisted'])('makes the impact of closing a %s course explicit before sending a write', async status => {
+  state.load.mockResolvedValue({ items: [{ id: 'course-live', title: '现有课程', status, data: { isPublic: true, lessons: [] } }] });
+  state.execute.mockResolvedValue({ course: { isPublic: false } });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    await renderInShell('instructor-course', { id: 'course-live' });
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const toggle = host.querySelector<HTMLButtonElement>('.platform-course-visibility [role="switch"]')!;
+    await act(async () => toggle.click());
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('已购或已兑换'));
+    expect(state.execute).not.toHaveBeenCalled();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await act(async () => toggle.click());
+    expect(state.execute).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      action: 'set-course-visibility', resourceId: 'course-live', payload: { isPublic: false },
+    });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+  } finally { confirm.mockRestore(); }
+});
 
 it('renders the managed course as a standalone editor without a redundant entity overview', async () => {
   state.managedLessonMedia.mockResolvedValue({ accessUrl: '/video/example.mp4' });
@@ -907,11 +998,25 @@ it('counts each pending course, lesson and quiz, shows just the selected review,
     expect(detail.querySelector('h2')?.textContent).toBe('图文课时 / 送审课时');
     expect(detail.textContent).toContain('等候审核的图文正文');
     expect(detail.querySelector('textarea')).toBeNull();
+    expect(detail.textContent).toContain('课程资料仍待审核');
+    await act(async () => [...detail.querySelectorAll('button')].find(item => item.textContent === '退回课时修改')!.click());
+    await act(async () => {
+      const note = detail.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, '请补充示范');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => rows[0].click());
+    expect(detail.querySelector('textarea')).toBeNull();
+    await act(async () => rows[1].click());
+    expect(detail.querySelector('textarea')?.value).toBe('请补充示范');
     expect(state.managedQuizzes).not.toHaveBeenCalled();
 
     state.mobile = true;
     await renderReview();
-    await act(async () => detail.querySelector<HTMLButtonElement>('.platform-admin-review-back')!.click());
+    const mobileBack = host.querySelector<HTMLButtonElement>('.platform-admin-review-back')!;
+    expect(mobileBack.getAttribute('aria-label')).toBe('返回待办');
+    expect(host.querySelector('.platform-admin-course-workspace .back-home')).toBeNull();
+    await act(async () => mobileBack.click());
     expect(document.activeElement).toBe(rows[1]);
     expect(host.querySelector('[data-review-detail-open]')?.getAttribute('data-review-detail-open')).toBe('false');
     await act(async () => rows[3].click());
@@ -919,7 +1024,8 @@ it('counts each pending course, lesson and quiz, shows just the selected review,
     expect(detail.textContent).toContain('另一道题');
     expect(detail.textContent).not.toContain('第一道题');
     expect(detail.textContent).not.toContain('等候审核的图文正文');
-    const approveQuiz = [...detail.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '通过并发布测验')!;
+    const approveQuiz = [...detail.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '通过测验审核')!;
+    expect(detail.textContent).not.toContain('通过并发布测验');
     await act(async () => approveQuiz.click());
     expect(runAction).toHaveBeenCalledWith('decide-content-review', entity.id, { reviewId: 'review-4', decision: 'approved', note: '' });
     expect(queue.querySelector('h2')?.textContent).toBe('待审核 3');
@@ -1041,6 +1147,12 @@ it('uploads a video before submitting an independent lesson and keeps its course
   expect(host.querySelector('.platform-lesson-create a')?.getAttribute('href')).toBe('/platform/instructor/courses/course-upload-test');
   expect(state.replace).not.toHaveBeenCalled();
   expect(localStorage.getItem(key)).toBeNull();
+  const next = [...host.querySelectorAll('button')].find(button => button.textContent === '添加下一节')!;
+  await act(async () => next.click());
+  expect(host.querySelector<HTMLInputElement>('.platform-create-title input')?.value).toBe('');
+  expect(host.querySelector('.platform-lesson-create-details button[data-selected]')?.textContent).toBe('权益课');
+  expect(host.querySelector('.platform-lesson-dropzone')).not.toBeNull();
+  expect(state.execute).toHaveBeenCalledOnce();
 });
 
 it('saves a published lesson edit as a working draft and submits a reopened draft explicitly', async () => {
@@ -1380,9 +1492,14 @@ it('validates a single application, restores the account draft and preserves ent
   expect(host.querySelector('[data-application-field="publicName"]')?.getAttribute('aria-invalid')).toBe('true');
   await fillApplicationField('publicName', '测试讲师');
   expect(host.querySelector('[data-application-field="publicName"]')?.getAttribute('aria-invalid')).toBe('false');
+  const meter = () => host.querySelector<HTMLProgressElement>('.platform-application-mobile-progress progress')!;
+  expect(meter().max).toBe(5);
+  expect(meter().value).toBe(2); // Name and specialties restored from the draft.
   await fillApplicationField('city', '上海');
   await clickApplicationButton('线上', 'button[role="radio"]');
   expect(host.querySelector('[data-application-field="city"]')).toBeNull();
+  expect(meter().max).toBe(4);
+  expect(meter().value).toBe(2);
   await clickApplicationButton('线上与线下', 'button[role="radio"]');
   expect(host.querySelector<HTMLInputElement>('[data-application-field="city"]')?.value).toBe('上海');
   const preview = () => host.querySelector('.platform-application-preview')!;
@@ -1410,6 +1527,9 @@ it('validates a single application, restores the account draft and preserves ent
   await fillApplicationField('contact', 'demo@example.test');
   expect(host.textContent).toContain('草稿已自动保存');
   await render('teacher-apply');
+  expect(host.querySelector('.platform-admission-start')?.textContent).toContain('继续填写申请');
+  expect(host.textContent).not.toContain('私密教学经历');
+  expect(host.querySelector('.platform-admission-intro img')).toBeNull();
   await render('teacher-apply-start');
   expect(host.querySelector('.platform-admission-specialties')?.textContent).toContain('比赛心态');
   expect(specialtyOption('333')?.getAttribute('aria-pressed')).toBe('true');
@@ -1540,6 +1660,8 @@ it('locks pending applications, restores rejected drafts and opens the approved 
   expect(host.querySelector('.platform-application-previous-feedback')?.textContent).toContain('补充教学成果');
   expect([...host.querySelectorAll('textarea')].some(textarea => textarea.value === '教学经历样例')).toBe(true);
   await show('approved', { instructorStatus: 'active', teacherEntryId: 42, profileVisible: false });
+  expect(host.querySelector('.platform-application-overview-actions a[href="/platform/instructor/videos/new"]')).not.toBeNull();
+  expect(host.querySelector('.platform-application-overview-actions .platform-application-exit')).toBeNull();
   expect(host.querySelector('a[href="/platform/instructor"]')).not.toBeNull();
   expect(host.textContent).toContain('退出讲师身份');
   expect(host.textContent).toContain('当前资料已隐藏');
@@ -2220,10 +2342,17 @@ it('defaults new lessons to requiring access and accepts an explicit public choi
   await click('图文课时');
   const selectedAccess = () => host.querySelector('.platform-lesson-create-details button[data-selected]')?.textContent;
   expect(selectedAccess()).toBe('权益课');
-  await act(async () => host.querySelector<HTMLElement>('details.platform-create-options > summary')!.click());
+  expect(host.querySelector('.platform-lesson-access')?.closest('details')).toBeNull();
   await click('试看课');
   expect(selectedAccess()).toBe('试看课');
   await fillCourseField('课时标题（必填）', '引言');
+  await click('提交审核');
+  expect(state.execute).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('请先添加图文内容');
+  // Switching editors must retain both the lesson body and its viewing access.
+  await click('视频课时');
+  await fillCourseField('课时内容（选填）', '第一节讲义');
+  await click('图文课时');
   await click('提交审核');
   expect(state.execute).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
     payload: expect.objectContaining({ accessScope: 'public' }),
@@ -2245,6 +2374,10 @@ it('edits course classification and retains the old audience while dropping reti
   await act(async () => { await vi.dynamicImportSettled(); });
   await chooseEditorTab('课程资料');
   expect(host.querySelector('.platform-course-trial-settings')).toBeNull();
+  const puzzleTrigger = host.querySelector<HTMLButtonElement>('.platform-course-tag-editor .pp-trigger')!;
+  await act(async () => puzzleTrigger.click());
+  expect(host.querySelector('.platform-course-tag-editor [role="menu"]:not([popover])')).not.toBeNull();
+  await act(async () => puzzleTrigger.click());
   const input = (label: string) => [...host.querySelectorAll('label')].find(item => item.querySelector('span')?.textContent === label)?.querySelector('input');
   expect(input('适合人群')).toBeUndefined();
   expect(input('英文适合人群')).toBeUndefined();
@@ -2405,4 +2538,35 @@ it('starts an unset instructor homepage with real profile details, and preserves
   await open();
   expect(tiles()).toHaveLength(0);
   expect(host.querySelector('.studio-tools')?.textContent).toContain('添加');
+});
+
+
+it.each([
+  ['me-membership', { orderId: 'order/one' }, '/zh/platform/orders/order%2Fone'],
+  ['event-detail', { id: 'order-two' }, '/zh/platform/orders/order-two'],
+] as const)('keeps %s mounted and goes to the confirmed order without reloading the list', async (id, response, target) => {
+  state.load.mockResolvedValue({ items: [{ id: 'item', title: 'Sample' }] });
+  state.execute.mockResolvedValue(response);
+  await render(id);
+  state.load.mockClear();
+  await act(async () => { await state.action!('create-order'); });
+  expect(state.push).toHaveBeenCalledWith(target);
+  expect(state.load).not.toHaveBeenCalled();
+});
+
+it('keeps the checkout step separate and sends guests back to it after signing in', async () => {
+  const original = location.href;
+  try {
+    window.history.replaceState({}, '', '/zh/platform/courses/course?checkout=1');
+    state.user = null;
+    state.load.mockResolvedValue({ items: [{ id: 'course', title: '进阶', data: {
+      enrollmentMode: 'purchase', lessons: [{ id: 'paid', accessScope: 'entitled' }],
+    } }] });
+    await render('course-detail');
+    expect(host.querySelector('h1')?.textContent).toBe('课程结算');
+    expect(host.querySelector('a.back-home')?.getAttribute('href')).toBe('/platform/courses/course');
+    expect(host.textContent).toContain('登录后继续结算');
+    expect(host.querySelector('form, .platform-course-directory')).toBeNull();
+    expect(state.execute).not.toHaveBeenCalled();
+  } finally { window.history.replaceState({}, '', original); }
 });

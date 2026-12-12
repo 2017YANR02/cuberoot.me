@@ -4,6 +4,7 @@ import { DOWN_INDEX_FOLLOW, DOWN_MIDDLE_FOLLOW } from './frontDownFollow';
 
 // Author-space channels: curl1/2/3, splay, extra twist, meta curl/splay/twist.
 // Palm and non-participating fingers are never changed by this choreography.
+export const FRONT_INDEX_CLEARANCE_END = .15;
 const smooth = (value: number): number => {
   const t = Math.max(0, Math.min(1, value));
   return t * t * (3 - 2 * t);
@@ -266,8 +267,8 @@ export function frontDownPose(
   const t = double
     ? finger === 'middle' ? Math.min(1, returning / .65) : Math.max(0, (returning - .65) / .35)
     : returning;
-  const result = blend(pose, home, smooth((t - .15) / .65));
-  const clearance = smooth(t / .15) * (1 - smooth((t - .8) / .2));
+  const result = blend(pose, home, smooth((t - FRONT_INDEX_CLEARANCE_END) / .65));
+  const clearance = smooth(t / FRONT_INDEX_CLEARANCE_END) * (1 - smooth((t - .8) / .2));
   result[3] += (finger === 'middle' ? .14 : .16) * clearance;
   if (finger === 'index') result[6] += .14 * clearance;
   // Clear the parked index before returning across it, without parking it farther away.

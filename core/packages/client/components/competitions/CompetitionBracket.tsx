@@ -60,16 +60,18 @@ export function useCompetitionBrackets(id: string | null, finalized: boolean) {
   };
 }
 
-export function CompetitionBracket({ competition, registrations, manage, allowGeneration, bracket, offstage = false }: {
+export function CompetitionBracket({ competition, registrations, manage, allowGeneration, bracket, offstage = false, finished = false }: {
   competition: OnlineCompetition; registrations: CompetitionRegistration[]; manage: boolean; allowGeneration: boolean;
-  bracket: ReturnType<typeof useCompetitionBrackets>; offstage?: boolean;
+  bracket: ReturnType<typeof useCompetitionBrackets>; offstage?: boolean; finished?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
   const [treeOpen, setTreeOpen] = useState(false);
   const [division, setDivision] = useState('');
   const [requestedTab, setTab] = useQueryState('bracketTab', parseAsStringEnum([...competitionBracketTabs]).withDefault('bracket'));
-  const tab = !manage && requestedTab === 'blocked' ? 'bracket' : requestedTab;
+  const closed = finished || !!competition.finishedAt || !!competition.finalizedAt || competition.status === 'completed';
+  const tab = closed && (requestedTab === 'live' || requestedTab === 'blocked') ? 'standings'
+    : !manage && requestedTab === 'blocked' ? 'bracket' : requestedTab;
   const [busy, setBusy] = useState(false);
   const [generationError, setGenerationError] = useState('');
   const { brackets, error, refresh } = bracket;
@@ -88,18 +90,14 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
   const entryIds = new Set(registrations.filter(entry => ['confirmed', 'attended'].includes(entry.status)).map(entry => entry.id));
   const own = (match: CompetitionBracketMatch) => (!!match.playerA && entryIds.has(match.playerA)) || (!!match.playerB && entryIds.has(match.playerB));
   const ownMatches = brackets?.matches.filter(match => own(match) && (match.status === 'pending' || competitionMatchPlayable(match))) ?? [];
-  const primaryDivision = division || ownMatches[0]?.ticketId || competition.projects[0]?.id;
+  const ownDivision = brackets?.standings.find(row => entryIds.has(row.id))?.ticketId;
+  const primaryDivision = division || ownMatches[0]?.ticketId || ownDivision || competition.projects[0]?.id;
   const matches = brackets?.matches.filter(match => tab === 'blocked' || match.ticketId === primaryDivision) ?? [];
-  const standings = brackets?.standings.filter(row => row.ticketId === primaryDivision).sort((a, b) => a.rank - b.rank) ?? [];
+  const standings = brackets?.standings.filter(row => row.ticketId === primaryDivision) ?? [];
   const project = competition.projects.find(p => p.id === primaryDivision);
   const divisions = competition.projects.map(p => ({ value: p.id, label: `${eventDisplayName(p.project, lang === 'zh')} (${competitionDeviceName(p.device, t)})` }));
-  const divisionFinal = matches.filter(match => match.side === 'grand_final').sort((a, b) => b.round - a.round)[0];
   function done(row: CompetitionBracketStanding) {
-    if (competition.finalizedAt) return true;
-    if (row.eliminationRound != null) return true;
-    const final = brackets?.matches.filter(match => match.ticketId === row.ticketId && match.side === 'grand_final')
-      .sort((a, b) => b.round - a.round)[0];
-    return !!final && ['completed', 'bye'].includes(final.status) && (final.playerA === row.id || final.playerB === row.id);
+    return closed || row.placement != null || row.eliminationRound != null;
   }
 
   function reportData(row: CompetitionBracketStanding): ReportData {
@@ -115,7 +113,7 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
         { label: t('最佳单次', 'Best single'), value: row.best == null ? '—' : formatWcaResult(row.best, event, 'single') }],
     };
   }
-  const ownReports = brackets?.standings.filter(row => entryIds.has(row.id) && done(row)) ?? [];
+  const ownReports = standings.filter(row => entryIds.has(row.id) && done(row));
   const labels = {
     winners: t('胜者组（BO3）', 'Winners (BO3)'), losers: t('败者组（BO3）', 'Losers (BO3)'),
     grand_final: t('总决赛（BO5）', 'Grand final (BO5)'),
@@ -130,8 +128,8 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
 
   const tabs = [
     { value: 'bracket', label: t('对阵签表', 'Bracket') },
-    { value: 'live', label: t('进行中桌台', 'Live tables') },
-    ...(manage ? [{ value: 'blocked', label: t('阻塞桌台', 'Blocked tables') }] as const : []),
+    ...(!closed ? [{ value: 'live', label: t('进行中桌台', 'Live tables') }] as const : []),
+    ...(manage && !closed ? [{ value: 'blocked', label: t('阻塞桌台', 'Blocked tables') }] as const : []),
     { value: 'standings', label: t('名次', 'Standings') },
   ] as const;
   return <section id="competition-bracket" className="competition-bracket" ref={region} tabIndex={tab === 'blocked' ? -1 : undefined}>
@@ -142,7 +140,7 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
     {!brackets && !error && <LoadingIndicator>{t('读取对阵…', 'Loading bracket…')}</LoadingIndicator>}
     {brackets && !brackets.generated && <p className="competition-muted">{t('报名截止后生成对阵。', 'The bracket is generated after registration closes.')}</p>}
     {manage && allowGeneration && !brackets?.generated && <button className="competition-primary" type="button" disabled={busy} onClick={() => void generate()}>{t('生成对阵', 'Generate bracket')}</button>}
-    {brackets?.generated && matches.length === 0 && <p className="competition-muted">{t('该组别有效报名不足两位。', 'This division has fewer than two confirmed entries.')}</p>}
+    {brackets?.generated && matches.length === 0 && tab !== 'standings' && <p className="competition-muted">{t('该组别有效报名不足两位。', 'This division has fewer than two confirmed entries.')}</p>}
     {matches.length > 0 && tab !== 'standings' && (offstage && tab === 'bracket' ? <details className="competition-offstage-tree"
       open={treeOpen} onToggle={event => setTreeOpen(event.currentTarget.open)}>
       <MoreToggle as="summary">{t('展开对阵树', 'Show bracket tree')}</MoreToggle>
@@ -155,13 +153,16 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
     {tab === 'standings' && <div className="competition-bracket-standings">
       <h3>{competition.finalizedAt ? t('最终名次', 'Final standings') : t('暂列名次', 'Provisional standings')}</h3>
       {!standings.length ? <p className="competition-muted">{t('暂无名次。', 'Standings are unavailable yet.')}</p> : <>
-        <p className="competition-muted">{t('淘汰轮次优先，同轮比较胜局与最佳单次。', 'Elimination round takes priority. Within a round, games won and best single break ties.')}</p>
+        {standings[0].placement !== 'walkover' && <p className="competition-muted">{standings.every(row => row.placement === 'unranked')
+          ? t('本组无人胜出，不排名。', 'No winner in this division. No ranks awarded.')
+          : t('决赛结束后排名。淘汰轮次相同，依次比较胜局和最佳单次。', 'Ranks are awarded after the final. Games won and best single break ties in the same elimination round.')}</p>}
         <div className="competition-standings-scroll"><table className="sticky-thead"><thead><tr><th scope="col">{t('名次', 'Rank')}</th><th className="wca-person-column" scope="col">{t('选手', 'Competitor')}</th>
           <th scope="col">{t('最终阶段', 'Final stage')}</th><th scope="col">{t('大场战绩', 'Match W–L')}</th><th scope="col">{t('胜局', 'Games won')}</th><th scope="col">{t('最佳单次', 'Best')}</th></tr></thead>
           <tbody>{standings.map(row => {
-            const final = divisionFinal;
-            const stage = final?.status === 'completed' && final.winner === row.id ? t('总决赛冠军', 'Champion')
-              : final?.status === 'completed' && [final.playerA, final.playerB].includes(row.id) ? t('总决赛亚军', 'Runner-up')
+            const stage = row.placement === 'champion' ? t('总决赛冠军', 'Champion')
+              : row.placement === 'runner_up' ? t('总决赛亚军', 'Runner-up')
+              : row.placement === 'walkover' ? t('单人轮空', 'Single-entry walkover')
+              : row.placement === 'unranked' ? t('无名次', 'Unranked')
               : row.eliminationSide && row.eliminationRound ? competitionBracketRound(row.eliminationSide, row.eliminationRound, t) : '—';
             return <tr key={row.id} data-own={entryIds.has(row.id) || undefined}><td><CompetitionRank rank={row.rank} final={!!competition.finalizedAt} /></td>
               <th scope="row"><PersonLink wcaId={row.wcaId ?? ''} name={row.name} isZh={lang === 'zh'}

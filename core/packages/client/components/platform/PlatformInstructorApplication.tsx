@@ -7,12 +7,13 @@ import MoreToggle from '@/components/MoreToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
-import { useAuthUser } from '@/lib/auth-store';
+import { useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { platformLocalDateTime } from '@/lib/platform-commerce-fields';
 import { useDialogMotion, useModalBackdrop } from '@/hooks/useModalDismiss';
-import { PlatformInstructorApplicationForm } from './PlatformInstructorApplicationForm';
+import { hasApplicationDraft, PlatformInstructorApplicationForm } from './PlatformInstructorApplicationForm';
 import { InstructorPuzzleTags, instructorPuzzleValues } from './PlatformInstructorSpecialties';
 import { type CommonProps } from './PlatformActionTypes';
 import { instructorApplicationStatus } from './PlatformRouteHelpers';
@@ -66,7 +67,7 @@ export function InstructorApplicationDetails({ entity, admin = false, embedded =
   const date = (value: unknown) => {
     if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return '';
     const parsed = new Date(value);
-    return admin ? parsed.toLocaleString(t('zh-CN', 'en-US'), { dateStyle: 'medium', timeStyle: 'short' }) : toLocalIsoDate(parsed);
+    return admin ? platformLocalDateTime(value).replace('T', ' ') : toLocalIsoDate(parsed);
   };
   const submitted = date(data.createdAt), reviewed = date(data.decidedAt);
   return <section className="platform-domain-content platform-application-details">
@@ -173,6 +174,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
   const t = useT();
   const isZh = useLang() === 'zh';
   const user = useAuthUser();
+  const owner = useOwnerKey();
   const router = useEntryRouter();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const editing = definition.id === 'teacher-apply-start';
@@ -210,22 +212,25 @@ export function PlatformInstructorApplication(props: CommonProps) {
     <ApplicationOverview state="unavailable" title={t('讲师权限已暂停', 'Instructor access suspended')} description={t('如有疑问，请联系管理员协助处理。', 'Contact an administrator for assistance.')} />
   </div>;
   if (role === 'active') return <div className="platform-application-flow platform-application-status-page">
-    <ApplicationOverview state="approved" progress="approved" title={t('已成为讲师', 'You are an instructor')} description={t('现在可以在讲师工作台创建课程、管理学员与查看收益。', 'You can now create courses, manage learners, and track earnings in Instructor Studio.')}>
-      <AppLink className="platform-button platform-button-primary" href="/platform/instructor" prefetch={false}>{t('进入讲师工作台', 'Open instructor studio')}<ArrowRight aria-hidden /></AppLink>
-      <AppLink className="platform-button" href="/platform/instructor/profile" prefetch={false}>{t('编辑公开主页', 'Edit public profile')}</AppLink>
-      <button type="button" className="platform-button" disabled={Boolean(busy) || applicationRefreshing} onClick={() => setConfirmation('archive-instructor')}>{t('退出讲师身份', 'Deactivate instructor account')}</button>
+    <ApplicationOverview state="approved" progress="approved" title={t('已成为讲师', 'You are an instructor')} description={t('在课程管理中创建课程，再添加视频或图文课时。课程资料和课时都通过审核后，学员才能学习。', 'Create a course and add video or written lessons. Learners need both the course and the relevant lesson to be approved.')}>
+      <AppLink className="platform-button platform-button-primary" href="/platform/instructor/courses" prefetch={false}>{t('管理课程', 'Manage courses')}<ArrowRight aria-hidden /></AppLink>
+      <AppLink className="platform-text-button" href="/platform/instructor" prefetch={false}>{t('进入讲师工作台', 'Open instructor studio')}</AppLink>
+      <AppLink className="platform-button" href="/platform/instructor/videos/new" prefetch={false}>{t('发布视频', 'Publish video')}</AppLink>
+      <AppLink className="platform-text-button" href="/platform/instructor/profile" prefetch={false}>{t('编辑公开主页', 'Edit public profile')}</AppLink>
     </ApplicationOverview>
     <p className="platform-application-private-note">{t('审核时填写的联系方式不会公开。如需关联已有公开主页，请在讲师工作台的个人主页中确认。', 'Review contact details are never published. Confirm any existing public profile in Instructor Studio.')}</p>
     {data.teacherEntryId != null && <p className="platform-application-private-note">{data.profileVisible === true
       ? t('已在讲师名录公开展示', 'Visible in the teacher directory') : t('当前资料已隐藏', 'Profile is hidden')}</p>}
     {entity && status && <details className="platform-application-history"><MoreToggle as="summary">{t('查看原申请资料', 'View original application')}</MoreToggle><InstructorApplicationDetails entity={entity} embedded /></details>}
+    <button type="button" className="platform-text-button platform-application-exit" disabled={Boolean(busy) || applicationRefreshing}
+      onClick={() => setConfirmation('archive-instructor')}>{t('退出讲师身份', 'Deactivate instructor account')}</button>
     {dialog}
     {!confirmation && applicationActionError && <p className="platform-application-field-error" role="alert">{applicationActionError}</p>}
   </div>;
   if (entity && status === 'pending') return <div className="platform-application-flow platform-application-status-page">
-    <ApplicationOverview state="pending" progress="pending" title={t('申请审核中', 'Application under review')} description={t('审核结果将通过站内消息通知；如需修改资料，可先撤回申请。', 'You will be notified in-site once reviewed. Withdraw first if you need to make changes.')}>
+    <ApplicationOverview state="pending" progress="pending" title={t('申请审核中', 'Application under review')} description={t('审核结果会发到站内消息。修改资料前请先撤回申请。', 'Check your inbox for the decision. To edit your details, withdraw the application first.')}>
       {refresh}
-      <button type="button" className="platform-button" disabled={Boolean(busy) || applicationRefreshing} onClick={() => setConfirmation('withdraw-instructor-application')}>{t('撤回申请', 'Withdraw application')}</button>
+      <button type="button" className="platform-text-button" disabled={Boolean(busy) || applicationRefreshing} onClick={() => setConfirmation('withdraw-instructor-application')}>{t('撤回申请', 'Withdraw application')}</button>
     </ApplicationOverview>
     <InstructorApplicationDetails entity={entity} />
     {dialog}
@@ -255,7 +260,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
         description={t('请刷新重试，如仍异常请联系管理员。', 'Refresh to try again, or contact an administrator.')}>{refresh}</ApplicationOverview>
     </div>;
   }
-  if (!editing) return <InstructorAdmissionIntro signedIn />;
+  if (!editing) return <InstructorAdmissionIntro signedIn resume={hasApplicationDraft(owner)} />;
   const accountName = valueText(user?.name).trim();
   return <PlatformInstructorApplicationForm entity={formEntity} returning={Boolean(status || role === 'archived')}
     feedback={status === 'rejected' ? valueText(data.decisionNote).trim() : undefined}
@@ -267,7 +272,8 @@ export function PlatformInstructorApplication(props: CommonProps) {
 export function PlatformInstructorReview({ entity, params, busy, runAction }: CommonProps) {
   const t = useT();
   const [note, setNote] = useState('');
-  const [validation, setValidation] = useState('');
+  const [validation, setValidation] = useState<'profile' | 'note' | ''>('');
+  const profileId = useId();
   const [decisionPending, setDecisionPending] = useState<'approved' | 'rejected' | null>(null);
   const [selectedProfile, setSelectedProfile] = useState('');
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -277,23 +283,50 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
   if (entity.status !== 'pending') return <div className="platform-write-actions"><AppLink href="/platform/admin/teacher-applications" className="platform-button" prefetch={false}>{t('返回申请列表', 'Back to applications')}</AppLink>{typeof entity.data?.approvedInstructorId === 'string' && <AppLink href={`/platform/admin/teachers/${encodeURIComponent(entity.data.approvedInstructorId)}`} className="platform-button" prefetch={false}>{t('查看讲师资料', 'View instructor')}</AppLink>}</div>;
   const profiles = Array.isArray(entity.data?.profiles) ? entity.data.profiles.map(record) : [];
   const chooseProfile = entity.data?.currentTeacherEntryId == null && (profiles.length > 1 || profiles.some(profile => profile.owned === false));
+  const options = profiles.map(profile => {
+    const name = t(valueText(profile.nameZh) || valueText(profile.nameEn), valueText(profile.nameEn) || valueText(profile.nameZh));
+    return { value: String(profile.id), label: `${name} · #${profile.id}` };
+  });
+  const selected = options.find(option => option.value === selectedProfile);
   const decide = async (decision: 'approved' | 'rejected') => {
-    if (decision === 'rejected' && !note.trim()) { setValidation(t('请填写拒绝原因。', 'Enter a reason for rejection.')); noteRef.current?.focus(); return; }
-    if (decision === 'approved' && chooseProfile && !selectedProfile) { setValidation(t('请先确认要关联的历史讲师资料。', 'Confirm the legacy teaching profile first.')); return; }
+    if (decision === 'rejected' && !note.trim()) { setValidation('note'); noteRef.current?.focus(); return; }
+    if (decision === 'approved' && chooseProfile && !selectedProfile) { setValidation('profile'); document.getElementById(profileId)?.focus(); return; }
     setValidation('');
-    if (!window.confirm(decision === 'approved' ? t('确认通过申请并开通讲师权限？', 'Approve and grant instructor access?') : t('确认拒绝这次申请？', 'Reject this application?'))) return;
+    const applicant = valueText(entity.data?.applicantDisplayName) || entity.title;
+    const association = selected ? t(`将关联讲师资料「${selected.label}」。`, `This links the teaching profile “${selected.label}”.`) : '';
+    const confirmation = decision === 'approved'
+      ? t(`确认通过「${applicant}」的申请并开通讲师权限？${association}`, `Approve “${applicant}” and grant instructor access? ${association}`)
+      : t(`确认拒绝「${applicant}」的申请？申请人将看到你的审核意见。`, `Reject “${applicant}”? The applicant will see your feedback.`);
+    if (!window.confirm(confirmation)) return;
     setDecisionPending(decision);
     try { await runAction('admin-review', params.id, { decision, note: note.trim(), ...(chooseProfile && selectedProfile ? { teacherEntryId: Number(selectedProfile) } : {}) }); }
     finally { setDecisionPending(null); }
   };
   return <section className="platform-domain-form platform-application-review">
     <h2>{t('审核决定', 'Review decision')}</h2>
-    {chooseProfile && <label className="platform-application-note"><span>{t('确认历史讲师资料归属', 'Confirm legacy teaching profile')}</span><CompactSelect label={t('选择资料', 'Select profile')} ariaLabel={t('选择历史讲师资料', 'Select legacy teaching profile')} value={selectedProfile} items={profiles.map(profile => ({ value: String(profile.id), label: t(valueText(profile.nameZh) || valueText(profile.nameEn), valueText(profile.nameEn) || valueText(profile.nameZh)) }))} onChange={setSelectedProfile} /></label>}
-    <label className="platform-application-note"><span>{t('审核意见（拒绝时必填）', 'Review feedback (required for rejection)')}</span><textarea autoComplete="off" ref={noteRef} className="platform-field-control platform-field-textarea" rows={3} maxLength={10000} value={note} aria-invalid={Boolean(validation)} aria-describedby={validation ? errorId : undefined} onChange={event => { setNote(event.target.value); setValidation(''); }} /></label>
-    {validation && <p id={errorId} className="platform-form-error" role="alert">{validation}</p>}
+    {chooseProfile && <div className="platform-application-note">
+      <span>{t('确认历史讲师资料归属', 'Confirm legacy teaching profile')}</span>
+      <CompactSelect id={profileId} showArrow keyboardListNavigation
+        label={selected?.label ?? t('选择资料', 'Select profile')} ariaLabel={t('选择历史讲师资料', 'Select legacy teaching profile')}
+        valueText={selected?.label} value={selectedProfile} items={options}
+        onChange={value => { setSelectedProfile(value); if (validation === 'profile') setValidation(''); }} />
+      {validation === 'profile' && <p className="platform-form-error" role="alert">
+        {t('请先确认要关联的历史讲师资料。', 'Confirm the legacy teaching profile first.')}
+      </p>}
+    </div>}
+    <label className="platform-application-note">
+      <span>{t('审核意见（拒绝时必填）', 'Review feedback (required for rejection)')}</span>
+      <textarea autoComplete="off" ref={noteRef} className="platform-field-control platform-field-textarea" rows={3}
+        placeholder={t('告诉申请人需要补充或修改哪些资料', 'Explain what the applicant should add or change')}
+        maxLength={10000} value={note} aria-invalid={validation === 'note'} aria-describedby={validation === 'note' ? errorId : undefined}
+        onChange={event => { setNote(event.target.value); if (validation === 'note') setValidation(''); }} />
+    </label>
+    {validation === 'note' && <p id={errorId} className="platform-form-error" role="alert">
+      {t('请填写拒绝原因。', 'Enter a reason for rejection.')}
+    </p>}
     <div className="platform-write-actions platform-form-actions">
-      <button className="platform-button" type="button" disabled={Boolean(busy || decisionPending)} onClick={() => void decide('rejected')}>{decisionPending === 'rejected' ? t('正在拒绝…', 'Rejecting…') : t('拒绝申请', 'Reject application')}</button>
-      <button className="platform-button platform-button-primary" type="button" disabled={Boolean(busy || decisionPending)} onClick={() => void decide('approved')}>{decisionPending === 'approved' ? t('正在通过…', 'Approving…') : t('通过申请', 'Approve application')}</button>
+      <button className="platform-button platform-application-review-action" type="button" disabled={Boolean(busy || decisionPending)} onClick={() => void decide('rejected')}>{decisionPending === 'rejected' ? t('正在拒绝…', 'Rejecting…') : t('拒绝申请', 'Reject application')}</button>
+      <button className="platform-button platform-button-primary platform-application-review-action" type="button" disabled={Boolean(busy || decisionPending)} onClick={() => void decide('approved')}>{decisionPending === 'approved' ? t('正在通过…', 'Approving…') : t('通过申请', 'Approve application')}</button>
     </div>
   </section>;
 }

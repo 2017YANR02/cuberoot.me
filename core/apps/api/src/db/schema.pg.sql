@@ -8836,6 +8836,7 @@ CREATE INDEX IF NOT EXISTS idx_drive_compressions_pending ON drive_compressions 
 
 -- Online competition configuration, sessions and supervised evidence.
 CREATE TABLE platform_competitions (
+  base_fee_minor INTEGER NOT NULL DEFAULT 0 CHECK (base_fee_minor BETWEEN 0 AND 10000000),
   is_test BOOLEAN NOT NULL DEFAULT FALSE,
   supervisor_pool BOOLEAN NOT NULL DEFAULT FALSE,
   event_id UUID PRIMARY KEY REFERENCES platform_events(id) ON DELETE RESTRICT,
@@ -10242,6 +10243,37 @@ CREATE TABLE workspace_payroll_payments (
   paid_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (user_id, work_month)
 );
+CREATE TABLE platform_learning_practice_preferences (
+  user_id BIGINT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL CHECK (length(event_id) BETWEEN 1 AND 32)
+);
+
+CREATE TABLE platform_timer_assignment_attempts (
+  user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  solve_id UUID NOT NULL,
+  lesson_id UUID NOT NULL,
+  lesson_revision INTEGER NOT NULL,
+  task_version UUID NOT NULL,
+  ms INTEGER NOT NULL CHECK (ms BETWEEN 1 AND 86400000),
+  penalty TEXT NOT NULL CHECK (penalty IN ('ok', '+2', 'dnf')),
+  qualified BOOLEAN NOT NULL CHECK (NOT qualified OR penalty <> 'dnf'),
+  move_count INTEGER,
+  longest_gap_ms INTEGER,
+  trace_digest TEXT,
+  CONSTRAINT platform_timer_continuity_check CHECK (
+    (move_count IS NULL AND longest_gap_ms IS NULL AND trace_digest IS NULL)
+    OR (move_count IS NOT NULL AND move_count BETWEEN 2 AND 2000
+      AND longest_gap_ms IS NOT NULL AND longest_gap_ms BETWEEN 1 AND ms
+      AND trace_digest IS NOT NULL AND trace_digest ~ '^[0-9a-f]{64}$')
+  ),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (user_id, solve_id),
+  FOREIGN KEY (lesson_id, lesson_revision)
+    REFERENCES platform_lesson_revisions(lesson_id, revision) ON DELETE RESTRICT
+);
+CREATE INDEX idx_platform_timer_assignment_progress
+  ON platform_timer_assignment_attempts(user_id, lesson_id, task_version) INCLUDE (qualified, created_at);
+
 CREATE TABLE platform_learning_stage_preferences (
   user_id BIGINT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
   assessment JSONB,

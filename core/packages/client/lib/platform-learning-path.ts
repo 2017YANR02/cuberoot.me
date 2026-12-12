@@ -54,3 +54,32 @@ export const learningStages: readonly LearningStage[] = [
 export function learningStage(id: AssessmentStage) {
   return learningStages.find(stage => stage.id === id)!;
 }
+
+// These are practice prompts, never the teacher's graded lesson assignments.
+export function eventPractice(eventId: string): Entry[] {
+  const timer = `/timer?event=${encodeURIComponent(eventId)}`;
+  switch (eventId) {
+    case '222':
+      return [exercise('预判第一面', 'Plan the first face', '观察时确定第一面的完整转法，开始后尽量一气呵成。', 'Plan the entire first face during inspection, then solve it without pausing.', timer)];
+    case '333oh':
+      return [exercise('单手指法', 'One-handed turns', '慢转一遍，找出需要换握的位置，再用同一只手完成整次复原。', 'Find regrips at a slow pace, then use the same hand for a full solve.', timer)];
+    case '444': case '555': case '666': case '777':
+      return [
+        exercise('中心块衔接', 'Connect the centers', '每完成一条中心条，提前观察下一条所需的色块。', 'As you finish each center bar, locate the pieces for the next one.', timer),
+        exercise('棱块配对', 'Pair the edges', '配对当前棱组时，目光提前移到下一组。', 'Look for the next edge while pairing the current one.', timer),
+      ];
+    case '333bf': case '444bf': case '555bf':
+      return [exercise('记忆与执行', 'Memo and execution', '完成一次盲拧，再核对最先出错的编码或执行步骤。', 'Do a blindfolded solve, then check the first memo or execution error.', timer)];
+    case 'pyram':
+      return [exercise('观察底层', 'Plan the first layer', '观察时选定底色，预判底层棱块的处理顺序。', 'Choose a base color and plan the order of the first-layer edges.', timer)];
+    case 'minx':
+      return [exercise('换面衔接', 'Face transitions', '完成当前一面之前，先找到下一面的第一组角棱。', 'Locate the first pair on the next face before finishing the current face.', timer)];
+    case 'skewb':
+      return [exercise('第一面与中心', 'First face and centers', '完成第一面时观察中心块位置，减少下一步的停顿。', 'Track the centers while finishing the first face to reduce pauses.', timer)];
+    case 'clock':
+      return [exercise('读盘与拨针', 'Read the dials', '拨针时提前看下一个表盘，保持两面的操作节奏。', 'Read the next dial as you turn and maintain a steady pace across both sides.', timer)];
+    case 'sq1':
+      return [exercise('复形识别', 'Recognize cube shape', '观察上下层的角块分布，先计划复形的前几步。', 'Read the corner groups on both layers and plan the first moves toward cube shape.', timer)];
+    default: return [];
+  }
+}

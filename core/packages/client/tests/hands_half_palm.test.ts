@@ -324,7 +324,7 @@ withHands.each([
       rig.tick(5);
       const pads = samples().map(point => point.applyAxisAngle(axis, -angle));
       if (step === 1) start = pads;
-      else pads.forEach((point, i) => expect(point.distanceTo(start[i])).toBeLessThan(.001));
+      else pads.forEach((point, i) => expect(point.distanceTo(start[i]), `${side} ${fingers[i]} at step ${step}`).toBeLessThan(.001));
     }
     layer.drop();
     let penetration = 0;

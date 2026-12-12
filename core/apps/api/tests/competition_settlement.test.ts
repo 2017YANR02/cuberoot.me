@@ -18,11 +18,11 @@ describe.skipIf(!databaseUrl)('competition settlement on isolated PostgreSQL',()
     await db.unsafe(`CREATE TABLE app_users(id BIGINT PRIMARY KEY);
       CREATE TABLE platform_events(id UUID PRIMARY KEY,ends_at TIMESTAMPTZ);
       CREATE TABLE platform_competitions(event_id UUID PRIMARY KEY,commission_bps INTEGER,settlement_days INTEGER,settlement_anchor TEXT,finalized_at TIMESTAMPTZ);
-      CREATE TABLE platform_orders(id UUID PRIMARY KEY,status TEXT);
-      CREATE TABLE platform_order_items(id UUID PRIMARY KEY,order_id UUID,line_total_amount_minor BIGINT);
+      CREATE TABLE platform_orders(id UUID PRIMARY KEY,status TEXT,total_amount_minor BIGINT DEFAULT 1001);
+      CREATE TABLE platform_order_items(id UUID PRIMARY KEY,order_id UUID,line_total_amount_minor BIGINT,line_number INTEGER DEFAULT 1);
       CREATE TABLE platform_event_registrations(id UUID PRIMARY KEY,event_id UUID,order_item_id UUID);
       CREATE TABLE platform_competition_disputes(registration_id UUID,resolved_at TIMESTAMPTZ);
-      CREATE TABLE platform_refunds(order_id UUID,order_item_id UUID,amount_minor BIGINT,status TEXT);
+      CREATE TABLE platform_refunds(order_id UUID,order_item_id UUID,amount_minor BIGINT,status TEXT,approved_at TIMESTAMPTZ);
       CREATE TABLE platform_audit_events(actor_user_id BIGINT,actor_key TEXT,action TEXT,resource_type TEXT,resource_id UUID,outcome TEXT,metadata JSONB);
       INSERT INTO app_users VALUES(1);
       INSERT INTO platform_events VALUES('${event}',NOW()-INTERVAL '2 days');

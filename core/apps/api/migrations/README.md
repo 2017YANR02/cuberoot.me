@@ -166,3 +166,12 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 
 - `0410_forum_ai_generated.sql` 在每个楼层记录作者的 AI 生成合成声明，主题使用首楼的声明。默认值 false 表示未声明，旧客户端编辑未传该字段时保留原值。
 - `0411_forum_media_ai_check.sql` 在 `article_image` 和 `forum_videos` 保存上传原文件的检查结果，旧附件为 NULL，未重新扫描。新增 `forum_posts.ai_detected` 独立于作者声明，按发帖及正文编辑时使用的附件计算。
+
+### Platform 计时作业
+
+- `0412_platform_timer_assignments.sql` 新增账号的主练项目和逐把作业成绩。成绩关联提交时的已发布课时修订，按作业版本累计达标次数，同一账号的同一把成绩只记一次。注销账号时两表均级联删除。
+- `0413_platform_continuity_metrics.sql` 保存慢拧实测步数、最长停顿和用于去重的轨迹摘要。原始转动记录只用于本次校验。
+
+### 线上比赛费用
+
+- `0414_competition_base_fee.sql` 新增每人每场的基础报名费，按分保存，存量比赛默认 0。原项目票价和历史订单保持不变。

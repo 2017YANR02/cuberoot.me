@@ -15,7 +15,7 @@ const base = '/v1/competitions/weekly';
 const weekPath = (week: string) => `${base}/${encodeURIComponent(week)}`;
 
 function params(scope: WeeklyArenaScope, pagination?: { limit: number; offset: number }) {
-  const query = new URLSearchParams({ v: '1', project: scope.project });
+  const query = new URLSearchParams({ v: '2', project: scope.project });
   if (scope.country) query.set('country', scope.country);
   if (scope.region) query.set('region', scope.region);
   if (scope.continent) query.set('continent', scope.continent);

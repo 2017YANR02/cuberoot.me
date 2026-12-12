@@ -6,9 +6,17 @@
   <text wx:if="orderNumber" class="page-intro">{{orderNumber}}</text>
   <text wx:if="amount" class="payment-amount">{{amount}}</text>
   <text class="page-intro">{{message}}</text>
+  <view wx:if="{{canPay && refundPolicy}}" class="payment-policy">
+    <text class="payment-policy-title">{{labels.refund}}</text>
+    <text class="page-intro">{{refundPolicy}}</text>
+    <!-- allow-checkbox: acknowledgement applies only to the current paid registration -->
+    <checkbox-group bindchange="consent">
+      <label><checkbox value="agree" checked="{{agreed}}" disabled="{{busy}}" />{{labels.agree}}</label>
+    </checkbox-group>
+  </view>
   <text wx:if="error" class="status-text status-text--error">{{error}}</text>
   <view class="payment-actions">
-    <button wx:if="canPay" class="primary-button" hover-class="press-feedback" disabled="{{busy}}" loading="{{busy}}" bindtap="pay">{{labels.pay}}</button>
+    <button wx:if="canPay" class="primary-button" hover-class="press-feedback" disabled="{{busy || (refundPolicy && !agreed)}}" loading="{{busy}}" bindtap="pay">{{labels.pay}}</button>
     <button wx:if="hasOrder" class="text-button" hover-class="press-feedback" disabled="{{busy}}" bindtap="refresh">{{labels.refresh}}</button>
     <button class="text-button" hover-class="press-feedback" bindtap="returnToOrder">{{labels.return}}</button>
   </view>

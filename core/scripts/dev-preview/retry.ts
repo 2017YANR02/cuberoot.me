@@ -19,7 +19,9 @@ export class TunnelRetryPolicy {
   private failures = 0;
   private forwardingFailures = 0;
 
-  next(code: number | null, message: string, durationMs: number): number | null {
+  next(code: number | null, stderr: string, durationMs: number): number | null {
+    // OpenSSH can log this per-socket warning while the tunnel is still serving.
+    const message = stderr.replace(/^setsockopt TCP_NODELAY: Invalid argument\r?$/gm, '');
     const forwardingFailure = /remote port forwarding failed for listen port\b/i.test(message);
     // A connection that stayed up resets backoff; a rejected forwarding request does not.
     if (durationMs >= 60_000 && !forwardingFailure) {

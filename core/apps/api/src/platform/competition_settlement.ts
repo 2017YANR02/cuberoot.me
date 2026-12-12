@@ -8,11 +8,16 @@ interface SettlementAmounts extends Record<string, unknown> {
   eligible: boolean;
 }
 
-/** Competition orders contain one registration, so order-wide refunds cannot be counted across items. */
+// Competition carts cannot mix events or other goods. Include every registration
+// in headcounts, but apply receipts, refunds and commission rounding once per order.
 const COMPETITION_SETTLEMENT_REGISTRATION_JOINS = `
-    LEFT JOIN platform_order_items i ON i.id=r.order_item_id LEFT JOIN platform_orders ord ON ord.id=i.order_id
-    LEFT JOIN LATERAL (SELECT COALESCE(SUM(f.amount_minor),0) AS refunded FROM platform_refunds f WHERE f.order_id=i.order_id AND (f.order_item_id IS NULL OR f.order_item_id=i.id) AND f.status IN ('succeeded','chargeback')) refunds ON true
-    LEFT JOIN LATERAL (SELECT CASE WHEN ord.status IN ('paid','partially_fulfilled','fulfilled','partially_refunded','refunded','chargeback') THEN GREATEST(i.line_total_amount_minor-refunds.refunded,0)::numeric ELSE 0::numeric END AS net,refunds.refunded AS refunded) m ON true`;
+    LEFT JOIN platform_order_items i ON i.id=r.order_item_id AND i.line_number=1
+    LEFT JOIN platform_orders ord ON ord.id=i.order_id
+    LEFT JOIN LATERAL (SELECT COALESCE(SUM(f.amount_minor),0) AS refunded FROM platform_refunds f
+      WHERE f.order_id=i.order_id AND f.status IN ('succeeded','chargeback')) refunds ON true
+    LEFT JOIN LATERAL (SELECT CASE WHEN ord.status IN ('paid','partially_fulfilled','fulfilled','partially_refunded','refunded','chargeback')
+      THEN GREATEST(ord.total_amount_minor-refunds.refunded,0)::numeric ELSE 0::numeric END AS net,
+      refunds.refunded AS refunded) m ON true`;
 const ORGANIZER_PROCEEDS = 'SUM(m.net-FLOOR(m.net*c.commission_bps/10000))';
 
 interface OverviewRow extends Record<string, unknown> {
@@ -83,7 +88,8 @@ export async function competitionSettlement(db: PlatformDb, eventId: string) {
     (c.finalized_at IS NOT NULL AND c.commission_bps IS NOT NULL AND c.settlement_days IS NOT NULL AND c.settlement_anchor IS NOT NULL
       AND NOW()>=(CASE WHEN c.settlement_anchor='finalized' THEN c.finalized_at ELSE COALESCE(c.finished_at,e.ends_at) END + make_interval(days=>c.settlement_days))
       AND NOT EXISTS(SELECT 1 FROM platform_competition_disputes d JOIN platform_event_registrations dr ON dr.id=d.registration_id WHERE dr.event_id=c.event_id AND d.resolved_at IS NULL)
-      AND NOT EXISTS(SELECT 1 FROM platform_refunds f JOIN platform_order_items oi ON oi.order_id=f.order_id JOIN platform_event_registrations fr ON fr.order_item_id=oi.id WHERE fr.event_id=c.event_id AND f.status IN ('requested','pending'))) AS eligible
+      AND NOT EXISTS(SELECT 1 FROM platform_refunds f JOIN platform_order_items oi ON oi.order_id=f.order_id JOIN platform_event_registrations fr ON fr.order_item_id=oi.id WHERE fr.event_id=c.event_id
+        AND (f.status IN ('requested','pending') OR (f.status='failed' AND f.approved_at IS NOT NULL)))) AS eligible
     FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id LEFT JOIN platform_event_registrations r ON r.event_id=c.event_id
     ${COMPETITION_SETTLEMENT_REGISTRATION_JOINS}
     WHERE c.event_id=$1::uuid AND NOT c.is_test GROUP BY c.event_id,e.ends_at`, [eventId]);

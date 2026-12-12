@@ -117,7 +117,7 @@ const TABLES: Table[] = [
   { name: 'weekly_arena_entries', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: '按周、项目、账号汇总的 Top-20 及地区快照，注销后级联删除', en: 'Per-week, project and account scores and location snapshots, cascaded on account deletion' } },
   { name: 'weekly_arena_attempts', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: '逐把打乱、阶段时刻、罚分和有效厘秒，单人同项目仅留一把未结算', en: 'Scrambles, stage timestamps, penalties and effective times, with one open solve per entry' } },
   { name: 'weekly_arena_device_reports', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: '智能魔方动作记录及 Top-20 长期复盘保留', en: 'Smart cube evidence with long-term retention for Top-20 replays' } },
-  { name: 'platform_competitions', domain: 'platform', origin: '0224 / 0354 / 0355 / 0356', evolved: [365], purpose: { zh: '赛制、审核、报名窗口、结算与测试赛隔离', en: 'Format, review, registration window, settlement and test competition isolation' } },
+  { name: 'platform_competitions', domain: 'platform', origin: '0224 / 0354 / 0355 / 0356', evolved: [365, 409], purpose: { zh: '赛制、基础报名费、审核、报名窗口、结算与测试赛隔离', en: 'Format, base entry fee, review, registration window, settlement and test competition isolation' } },
   { name: 'platform_event_registrations', domain: 'platform', origin: '0167', evolved: [224, 366], purpose: { zh: '活动报名、赛事检录与同步赛场就绪时间', en: 'Event registration, competition check-in and synchronized arena readiness' } },
   { name: 'platform_competition_matches', domain: 'platform', origin: '0357', purpose: { zh: '项目分组的双败对阵、比分与胜败晋级指向', en: 'Per-division double-elimination match scores and winner and loser paths' } },
   { name: 'platform_competition_match_games', domain: 'platform', origin: '0357', evolved: [358, 366], purpose: { zh: '双败小局的双方准备、同步打乱、观察限时、起表、比赛成绩和设备证据', en: 'Game readiness, shared scramble, inspection deadlines, solve starts, results and device evidence' } },
@@ -415,6 +415,14 @@ const TABLES: Table[] = [
   ] },
 
   // ── main-site Platform ─────────────────────────────────
+  { name: 'platform_learning_practice_preferences', domain: 'platform', origin: '0407', purpose: { zh: '按账号保存学习首页的主练项目，独立于三阶定档', en: 'Preferred practice event per learner, independent of 3×3 assessment' }, cols: [
+    { name: 'user_id BIGINT (PK, FK app_users), event_id TEXT' },
+  ] },
+  { name: 'platform_timer_assignment_attempts', domain: 'platform', origin: '0407', evolved: [408], purpose: { zh: '按账号、课时和作业版本累计计时成绩，单次编号去重', en: 'Deduplicated timer attempts scoped to learner, lesson and task version' }, cols: [
+    { name: 'user_id BIGINT, solve_id UUID (PK)' }, { name: 'lesson_id UUID, lesson_revision INTEGER, task_version UUID' },
+    { name: 'ms INTEGER, penalty TEXT, qualified BOOLEAN, created_at TIMESTAMPTZ' },
+    { name: 'move_count INTEGER, longest_gap_ms INTEGER, trace_digest TEXT' },
+  ] },
   { name: 'platform_learning_stage_preferences', domain: 'platform', origin: '0350', evolved: [397], purpose: { zh: '按账号保存学习推荐阶段，注销账号时级联删除；不影响课程访问权限', en: 'Account-owned learning recommendation stage, deleted with the account; does not grant course access' }, cols: [
     { name: 'user_id BIGINT (PK, FK app_users), stage TEXT, assessment JSONB' },
   ] },
@@ -435,6 +443,7 @@ const TABLES: Table[] = [
     'platform_fulfillment_ledger', 'platform_course_entitlements',
     'platform_entitlement_ledger', 'platform_memberships', 'platform_membership_ledger',
     'platform_lesson_progress', 'platform_lesson_notes', 'platform_favorites', 'platform_quiz_attempts',
+    'platform_learning_practice_preferences', 'platform_timer_assignment_attempts',
     'platform_learning_stage_preferences', 'platform_course_reviews', 'platform_certificates', 'platform_checkins', 'platform_point_ledger',
     'platform_achievements', 'platform_user_achievements', 'platform_instructor_revenue_ledger',
     'platform_instructor_payouts', 'platform_instructor_payout_items', 'platform_invite_codes',
@@ -663,6 +672,9 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 389, slug: 'workspace_communication', desc: { zh: '增加员工交流信息与回复，复用工作台成员权限。', en: 'Add employee posts and replies under the existing workspace member policy.' } },
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
+  { n: 414, slug: 'competition_base_fee', desc: { zh: '每位选手每场比赛只收一次基础报名费，分项费用沿用项目票价。', en: 'Charge the base fee once per competitor and competition, with separate event fees.' } },
+  { n: 413, slug: 'platform_continuity_metrics', desc: { zh: '保存慢拧步数、最长停顿和轨迹摘要。', en: 'Store slow-turn move counts, longest gaps and trace digests.' } },
+  { n: 412, slug: 'platform_timer_assignments', desc: { zh: '学习首页主练项目和按课时作业版本去重的计时记录。', en: 'Practice preferences and versioned, deduplicated lesson timer results.' } },
   { n: 407, slug: 'workspace_admin_grants', desc: { zh: '员工账号的分项管理员权限。', en: 'Delegated administrator permissions for employees.' } },
   { n: 408, slug: 'timer_boot_trace', desc: { zh: '在 timer_boot_events.trace 中记录计时器启动耗时、资源摘要和超时后的恢复情况。', en: 'Store timer startup timings, resource summaries and recovery after timeouts in timer_boot_events.trace.' } },
   { n: 409, slug: 'android_huawei_getui', desc: { zh: '允许华为 Android 独立包登记个推设备。', en: 'Allow Getui device registration for the Huawei Android package.' } },

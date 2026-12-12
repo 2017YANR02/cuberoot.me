@@ -1,6 +1,7 @@
 'use client';
 
 import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-catalog';
+import { embeddedInspectionSec } from '../_shell/assessmentInspection';
 import TimerReadout from './TimerReadout';
 import TimerDisplayModeSetting from './TimerDisplayModeSetting';
 import MoreToggle from '@/components/MoreToggle';
@@ -55,6 +56,7 @@ import { tr } from '@/i18n/tr';
 import '@/components/wca-source.css';
 
 interface Props {
+  assessment?: boolean;
   layoutAction: NonNullable<React.ComponentProps<typeof TimerSettingsPanel>['layoutAction']>;
   liveShare?: React.ReactNode;
   onClose: () => void;
@@ -91,8 +93,9 @@ function SettingsSection({ category, activeCategory, title, children, headerCont
   );
 }
 
-export default function SettingsPanel({ layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
+export default function SettingsPanel({ assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
   const s = useSettings();
+  const fixedInspection = assessment ? embeddedInspectionSec() : undefined;
   const douyin = useDouyinToolSurface();
   const optimalUser = useAuthUser();
   const metro = useMetronome();
@@ -235,19 +238,22 @@ export default function SettingsPanel({ layoutAction, onClose, event, actions, p
   }
 
   return (
-    <TimerSettingsPanel categories={douyin ? ['timer', 'smart-cube', 'appearance', 'sound', 'data', 'advanced'] : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
+    <TimerSettingsPanel categories={assessment ? ['timer', 'smart-cube', 'appearance', 'sound'] : douyin ? ['timer', 'smart-cube', 'appearance', 'sound', 'data', 'advanced'] : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
       layoutAction={layoutAction} actions={actions} renderActionLink={props => <AppLink {...props} prefetch={false} />}
       playersControl={playersControl}
       presenceControl={presenceControl}
-      resetControl={<TimerResetSettings onReset={resetSettings} confirmReset={message => confirm(message)} localize={tr} />}
+      resetControl={!assessment && <TimerResetSettings onReset={resetSettings} confirmReset={message => confirm(message)} localize={tr} />}
       activeCategory={activeCategory} onCategoryChange={setActiveCategory} onClose={onClose}>
         <TimerTimingSettingsSections
+          timingRequired={assessment}
           liveShare={liveShare}
           active={activeCategory === 'timer'}
           fixedHoldMs={usesStackmatPads(s) ? STACKMAT_PAD_HOLD_MS : undefined}
           localize={tr}
           onChange={updateSettings}
-          renderBooleanControl={renderTimingBooleanControl}
+          renderBooleanControl={props => renderTimingBooleanControl(
+            fixedInspection !== undefined && timerSettingFieldContract(props.settingId).storagePath === 'inspectionSec'
+              ? { ...props, value: fixedInspection > 0, disabled: true } : props)}
           value={s}
         />
         {activeCategory === 'timer' && <TimerSoloResultSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}

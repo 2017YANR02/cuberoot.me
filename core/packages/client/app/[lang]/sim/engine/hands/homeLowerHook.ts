@@ -221,6 +221,17 @@ const leftBackRelaySeat = [
   [84, 0, 0], [86.5, .050, -.034], [88.6, .038, -.026],
   [90.8, .038, -.030], [92.8, .026, -.026], [94.9, .026, -.022], [97, 0, 0],
 ];
+// Back-surface normal offset (radians) through pad contact, roll onto
+// the nail, and unloading onto the ring finger in the left-only B2.
+const backPinkyRoll = [
+  [0, .032], [5, .025], [70, .025], [77, .015], [80, .015],
+  [84, .022], [87, .016], [90, .009], [95, 0],
+];
+
+export function leftBackPinkyRoll(degrees: number) {
+  return degrees >= 95 ? 0 : sampleFingerPose(backPinkyRoll, degrees, 1)[0];
+}
+
 export function leftBackRelayCorrection(degrees: number) {
   if (degrees <= 84 || degrees >= 97) return null;
   return sampleFingerPose(leftBackRelaySeat, degrees);

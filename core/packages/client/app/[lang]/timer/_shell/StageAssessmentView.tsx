@@ -1,10 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { TimerPenaltyActions, TimerScrambleStrip, shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
-import { createRandomScrambleClient } from '@cuberoot/timer-ui/random-scramble';
-import { formatTimerTimingDisplay, type SolveResult } from '@cuberoot/shared/timer';
+import { TimerPenaltyActions } from '@cuberoot/timer-ui';
 import { assessmentAverage, assessmentStages, assessmentTime, isAssessmentSolve, stageFromAo5, type AssessmentSolve } from '@cuberoot/shared/timer/stage-assessment';
 import SettingsDialog from '@/components/SettingsDialog';
 import { getOwnerKey, useOwnerKey } from '@/lib/auth-store';
@@ -17,22 +15,43 @@ import { accountLearningStage } from '@/lib/platform-stage-preference';
 import { learningStage } from '@/lib/platform-learning-path';
 import { asAssessmentStage, readStageAssessment, storeStageAssessment } from '@/lib/platform-stage-assessment';
 import { formatAo5, HomeAssessmentSlots, useStageGap } from '@/components/platform/home/StageSummary';
-import { getSettings } from '../_lib/settings';
-import { useTimer } from '../_shared/useTimer';
-import '@cuberoot/timer-ui/scramble-strip.css';
+import type { Penalty, Solve } from '../_lib/types';
+import SoloView from './SoloView';
 import '@cuberoot/timer-ui/timer-penalty-actions.css';
 import './timer-stage-assessment.css';
 
+export interface StageAssessmentSession {
+  solves: Solve[];
+  initialScramble?: string;
+  /** Stage scoring truncates each solve to centiseconds before trimming. */
+  ao5Label?: string;
+  onScramble(scramble: string): void;
+  onSolve(solve: Solve): void;
+  onPenalty(id: string, penalty: Penalty): void;
+  blocked: boolean;
+  onExit(): void;
+  progress: ReactNode;
+  actions: ReactNode;
+}
+
 const draftKey = 'cuberoot-stage-assessment-draft';
-const random = createRandomScrambleClient();
-type Draft = { solves: AssessmentSolve[]; scramble?: string; measuredAt?: string };
+type DraftSolve = AssessmentSolve & Pick<Solve, 'id' | 'ts'>;
+type Draft = { solves: DraftSolve[]; scramble?: string; measuredAt?: string };
 
 function readDraft(owner: string): Draft {
   try {
     const value = JSON.parse(sessionStorage.getItem(draftKey) ?? 'null');
     if (value?.owner === owner && Array.isArray(value.solves) && value.solves.length <= 5 && value.solves.every(isAssessmentSolve)) {
-      return { solves: value.solves, scramble: typeof value.scramble === 'string' ? value.scramble : undefined,
-        measuredAt: typeof value.measuredAt === 'string' && Number.isFinite(Date.parse(value.measuredAt)) ? value.measuredAt : undefined };
+      // Older drafts only have ms and penalty. Give each result a stable timer identity.
+      const measuredAt = typeof value.measuredAt === 'string' && Number.isFinite(Date.parse(value.measuredAt))
+        ? value.measuredAt : undefined;
+      const end = measuredAt ? Date.parse(measuredAt) : Date.now();
+      const solves = value.solves.map(({ ms, penalty, id, ts }: DraftSolve, index: number) => ({
+        ms, penalty,
+        id: typeof id === 'string' && id ? id : `stage-${index}`,
+        ts: Number.isSafeInteger(ts) ? ts : end - (value.solves.length - 1 - index),
+      }));
+      return { solves, scramble: typeof value.scramble === 'string' ? value.scramble : undefined, measuredAt };
     }
   } catch { /* The draft can also live for the lifetime of the page. */ }
   return { solves: [] };
@@ -45,11 +64,8 @@ function persistDraft(owner: string, draft?: Draft) {
   } catch { /* Browser storage is optional. */ }
 }
 
-function assessmentInspectionSec() {
-  let choice = document.documentElement.dataset.installedTimerInspection;
-  try { choice ??= sessionStorage.getItem('cuberoot.native-timer-inspection') ?? undefined; }
-  catch { /* Browser settings are used when the host preference is unavailable. */ }
-  return choice === '15' ? 15 : choice === '0' ? 0 : getSettings().inspectionSec;
+function assessmentPenalty(penalty: Penalty): AssessmentSolve['penalty'] {
+  return penalty === 'DNF' || penalty === 'DNS' ? 'dnf' : penalty;
 }
 
 function score(solve: AssessmentSolve) {
@@ -64,8 +80,9 @@ function Assessment({ owner, returnTo }: { owner: string; returnTo: string }) {
   const explicitEnglish = useExplicitEnglishPath();
   const mobile = useIsMobile(759);
   const [draft, setDraft] = useState(() => readDraft(owner));
-  const [ui, setUi] = useState<'ready' | 'error' | 'exit'>('ready');
-  const [retry, setRetry] = useState(0);
+  const [initialScramble] = useState(draft.scramble);
+  const [attempt, setAttempt] = useState(0);
+  const [ui, setUi] = useState<'ready' | 'exit'>('ready');
   const [synchronizing, setSynchronizing] = useState(false);
   // allow-hydration-volatile-state: TimerShell imports this view with ssr:false, and a resumed test needs the original baseline before saving.
   const [promotionBase] = useState(() => {
@@ -73,33 +90,48 @@ function Assessment({ owner, returnTo }: { owner: string; returnTo: string }) {
       return asAssessmentStage(sessionStorage.getItem(`cuberoot-stage-baseline:${owner}`)) ?? readStageAssessment(owner)?.stage;
     } catch { return readStageAssessment(owner)?.stage; }
   });
+  const sync = useRef<AbortController | null>(null);
+  const leaving = useRef(false);
+  useEffect(() => () => sync.current?.abort(), []);
   const complete = draft.solves.length === 5;
+  const blocked = complete || ui === 'exit' || synchronizing;
+  const solves = useMemo(() => draft.solves.map(({ ms, penalty }) => ({ ms, penalty })), [draft.solves]);
+  const timerSolves = useMemo(() => draft.solves.map<Solve>(({ id, ts, ms, penalty }) => ({
+    id, ts, event: '333', timeMs: ms, penalty: penalty === 'dnf' ? 'DNF' : penalty, scramble: '',
+  })), [draft.solves]);
   const latest = draft.solves.at(-1);
-  const ao5Ms = assessmentAverage(draft.solves);
+  const ao5Ms = assessmentAverage(solves);
   const stage = stageFromAo5(ao5Ms);
   const name = learningStage(stage).name;
   const gap = useStageGap(stage, ao5Ms);
-  const settings = getSettings();
   useDocumentTitle('五把定档测试', 'Five-solve stage test');
 
-  function record(result: SolveResult) {
-    const ms = Math.min(86400000, Math.max(1, Math.round(result.timeMs)));
+  const onScramble = useCallback((scramble: string) => {
+    setDraft(current => current.solves.length === 5 || current.scramble === scramble
+      ? current : { ...current, scramble });
+  }, []);
+  const onSolve = useCallback(({ id, ts, timeMs, penalty }: Solve) => {
+    if (blocked || !Number.isFinite(timeMs)) return;
+    const ms = Math.min(86_400_000, Math.max(1, Math.round(timeMs)));
     const measuredAt = new Date().toISOString();
-    const penalty: AssessmentSolve['penalty'] = result.autoPenalty === 'DNF' ? 'dnf' : result.autoPenalty;
     setDraft(current => {
-      if (current.solves.length >= 5) return current;
-      const solves = [...current.solves, { ms, penalty }];
-      return { solves, measuredAt: solves.length === 5 ? measuredAt : undefined };
+      if (current.solves.length >= 5 || current.solves.some(solve => solve.id === id)) return current;
+      const next = [...current.solves, { id, ts, ms, penalty: assessmentPenalty(penalty) }];
+      return { solves: next, measuredAt: next.length === 5 ? measuredAt : undefined };
     });
-  }
-  const timer = useTimer(record, undefined, () => ({ inspectionSec: assessmentInspectionSec() }));
-  const enabled = Boolean(draft.scramble && !complete && ui !== 'exit');
-  const canPenalize = timer.phase === 'idle' || timer.phase === 'stopped';
+  }, [blocked]);
+  const onPenalty = useCallback((id: string, penalty: Penalty) => {
+    if (synchronizing || ui === 'exit') return;
+    setDraft(current => ({ ...current,
+      solves: current.solves.map(solve => solve.id === id ? { ...solve, penalty: assessmentPenalty(penalty) } : solve),
+    }));
+  }, [synchronizing, ui]);
 
   useEffect(() => {
+    if (leaving.current || (getOwnerKey() || 'guest') !== owner) return;
     persistDraft(owner, draft);
     if (!complete || !draft.measuredAt) return;
-    storeStageAssessment(owner, { stage, ao5Ms, solves: draft.solves, measuredAt: draft.measuredAt });
+    storeStageAssessment(owner, { stage, ao5Ms, solves, measuredAt: draft.measuredAt });
     try {
       if (promotionBase && assessmentStages.indexOf(stage) > assessmentStages.indexOf(promotionBase)) {
         sessionStorage.setItem('cuberoot-stage-assessment-promotion', JSON.stringify({ owner, measuredAt: draft.measuredAt }));
@@ -107,107 +139,51 @@ function Assessment({ owner, returnTo }: { owner: string; returnTo: string }) {
         sessionStorage.removeItem('cuberoot-stage-assessment-promotion');
       }
     } catch { /* Promotion copy is optional when storage is unavailable. */ }
-  }, [owner, draft, complete, stage, ao5Ms, promotionBase]);
+  }, [owner, draft, solves, complete, stage, ao5Ms, promotionBase]);
 
-  useEffect(() => {
-    if (complete || draft.scramble) return;
-    const controller = new AbortController();
-    void random.generate({ event: '333', cnMode: 'none' }, controller.signal).then(result => {
-      if (controller.signal.aborted) return;
-      if (!result.ok) { setUi('error'); return; }
-      setDraft(current => ({ ...current, scramble: result.scramble }));
-    }).catch(() => { if (!controller.signal.aborted) setUi('error'); });
-    return () => controller.abort();
-  }, [complete, draft.scramble, draft.solves.length, retry]);
-
-  const { onPressDown, onPressUp, cancelPress } = timer;
-  useEffect(() => {
-    if (!enabled) return;
-    let pressed = false;
-    const down = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || shouldIgnoreTimerTarget(event.target)) return;
-      event.preventDefault();
-      if (pressed || event.repeat) return;
-      pressed = true;
-      onPressDown();
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || !pressed) return;
-      event.preventDefault();
-      pressed = false;
-      onPressUp();
-    };
-    const cancel = () => { if (pressed) { pressed = false; cancelPress(); } };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    window.addEventListener('blur', cancel);
-    return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-      window.removeEventListener('blur', cancel);
-    };
-  }, [enabled, onPressDown, onPressUp, cancelPress]);
-
-  function applyPenalty(penalty: AssessmentSolve['penalty']) {
-    setDraft(current => ({ ...current,
-      solves: current.solves.map((solve, index) => index === current.solves.length - 1 ? { ...solve, penalty } : solve),
-    }));
-  }
-  const penalties = latest && <TimerPenaltyActions value={latest.penalty} disabled={synchronizing || (!canPenalize && !complete)} language={language} onChange={applyPenalty} />;
-  const digits = formatTimerTimingDisplay({
-    displayMs: timer.displayMs, inspectionDisplayMs: timer.inspectionDisplayMs, inspectionLimitSec: timer.snapshot().inspectionSec ?? assessmentInspectionSec(),
-    phase: timer.phase, timingEnabled: true, hideTime: false, precision: 2, runningPrecision: settings.runningPrecision,
-    lastPenalty: latest?.penalty === 'dnf' ? 'DNF' : latest?.penalty ?? 'ok',
-  });
+  const penalties = latest && <TimerPenaltyActions value={latest.penalty} disabled={synchronizing} language={language}
+    onChange={value => onPenalty(latest.id, value === 'dnf' ? 'DNF' : value)} />;
   const nextSolve = Math.min(5, draft.solves.length + 1);
   const ranked = draft.solves.map((solve, index) => ({ index, time: assessmentTime(solve) }))
     .sort((a, b) => (a.time < 0 ? Infinity : a.time) - (b.time < 0 ? Infinity : b.time));
-  const pointer = useRef<number | null>(null);
   function leave() {
+    if (leaving.current || (getOwnerKey() || 'guest') !== owner) return;
+    leaving.current = true;
     persistDraft(owner);
     router.replace(explicitEnglish && !returnTo.startsWith('/zh/') ? `/en${returnTo}` : returnTo);
   }
   async function returnWithResult() {
-    if (synchronizing) return;
+    if (sync.current) return;
     if (owner !== 'guest' && getOwnerKey() === owner && draft.measuredAt) {
+      const controller = new AbortController();
+      sync.current = controller;
       setSynchronizing(true);
       try {
-        await accountLearningStage(AbortSignal.timeout(2500), stage, false, {
-          ao5Ms, solves: draft.solves, measuredAt: draft.measuredAt,
+        await accountLearningStage(AbortSignal.any([controller.signal, AbortSignal.timeout(2500)]), stage, false, {
+          ao5Ms, solves, measuredAt: draft.measuredAt,
         });
       } catch { /* The learning homepage retries from the device record. */ }
+      if (controller.signal.aborted) return;
     }
     leave();
   }
-  return <main className="stage-test">
-    <header className="stage-test-bar">
-      <h1>{t(`定档测试 · 第 ${nextSolve} / 5 把`, `Stage test · solve ${nextSolve} of 5`)}</h1>
-      <HomeAssessmentSlots scores={draft.solves.map(score)} active={!complete} />
-      <button type="button" className="stage-test-link" onClick={() => { timer.cancelPress(); setUi('exit'); }}>{t('退出测试', 'Exit test')}</button>
-    </header>
-    {draft.scramble && <TimerScrambleStrip scramble={draft.scramble} timingEnabled={false} fontScale={settings.scrambleFontScale}
-      copiedLabel={t('已复制打乱', 'Scramble copied')} verificationLabels={{ copiedCorrection: '' }} />}
-    {!draft.scramble && !complete && <p role="status">{ui === 'error' ? <>
-      {t('暂时无法生成打乱。', 'Could not generate a scramble.')} <button type="button" onClick={() => { setUi('ready'); setRetry(value => value + 1); }}>{t('重试', 'Retry')}</button>
-    </> : t('正在生成打乱…', 'Generating scramble…')}</p>}
-    <div className="stage-test-readout" data-phase={timer.phase}
-      onPointerDown={event => {
-        if (!enabled || event.button !== 0 || pointer.current !== null) return;
-        pointer.current = event.pointerId;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        onPressDown();
-      }}
-      onPointerUp={event => {
-        if (pointer.current !== event.pointerId) return;
-        pointer.current = null;
-        onPressUp();
-      }}
-      onPointerCancel={() => { pointer.current = null; cancelPress(); }}
-      onLostPointerCapture={() => { if (pointer.current !== null) { pointer.current = null; cancelPress(); } }}>
-      <span aria-live={timer.phase === 'stopped' ? 'polite' : 'off'}>{digits}</span>
-      {timer.phase !== 'running' && <small>{t('长按计时区或空格键，松开后开始', 'Hold the timer or Space, then release to start')}</small>}
-    </div>
-    {!complete && penalties}
+  const onExit = () => { if (!blocked) setUi('exit'); };
+  const session: StageAssessmentSession = {
+    solves: timerSolves,
+    ao5Label: complete ? formatAo5(ao5Ms) : undefined,
+    initialScramble: attempt === 0 ? initialScramble : undefined,
+    blocked, onScramble, onSolve, onPenalty, onExit,
+    progress: <div className="stage-test-progress surface-chrome" role="status">
+      <span>{t(`第 ${nextSolve} / 5 把`, `Solve ${nextSolve} of 5`)}</span>
+      <HomeAssessmentSlots scores={solves.map(score)} active={!complete} />
+    </div>,
+    actions: !complete && <div className="stage-test-controls" data-no-timer>
+      {penalties}
+      <button type="button" className="stage-test-link" onClick={onExit}>{t('退出测试', 'Exit test')}</button>
+    </div>,
+  };
+  return <>
+    <SoloView key={attempt} assessment={session} />
     {ui === 'exit' && <SettingsDialog label={t('退出定档测试？', 'Exit the stage test?')} heading onClose={() => setUi('ready')}>
       <p>{t('当前测试草稿将被清除。', 'Your current draft will be cleared.')}</p>
       <div className="stage-test-actions"><button type="button" className="stage-test-button" onClick={() => setUi('ready')}>{t('继续测试', 'Keep testing')}</button>
@@ -223,10 +199,10 @@ function Assessment({ owner, returnTo }: { owner: string; returnTo: string }) {
       <p><strong>{t(name.zh, name.en)}</strong></p><p>{gap}</p>
       <div className="stage-test-actions">
         <button type="button" className="stage-test-button" data-primary disabled={synchronizing} onClick={() => void returnWithResult()}>{t('回到学习首页', 'Back to learning')}</button>
-        <button type="button" className="stage-test-button" disabled={synchronizing} onClick={() => { timer.reset(); setDraft({ solves: [] }); }}>{t('再测一次', 'Test again')}</button>
+        <button type="button" className="stage-test-button" disabled={synchronizing} onClick={() => { setDraft({ solves: [] }); setAttempt(value => value + 1); }}>{t('再测一次', 'Test again')}</button>
       </div>
     </SettingsDialog>}
-  </main>;
+  </>;
 }
 
 export default function StageAssessmentView({ returnTo }: { returnTo: string }) {

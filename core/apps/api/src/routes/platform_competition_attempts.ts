@@ -57,7 +57,7 @@ function admissionKey(row: SupervisionAdmission) {
 
 function supervised(row: Registration, userId: number | null) {
   requireIndependentSupervisor(row, userId);
-  if (row.competition_format === 'advancement' || !['confirmed','attended'].includes(row.status) || row.event_status !== 'published' || !row.in_check_in_window || !row.checked_in_at || row.result_recorded_at) {
+  if (row.competition_format === 'advancement' || row.status !== 'confirmed' || row.event_status !== 'published' || !row.in_check_in_window || !row.checked_in_at || row.result_recorded_at) {
     conflict('Check-in, an active session and an unfinished paid registration are required');
   }
 }
@@ -206,13 +206,14 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
   return sendMutation(c, await withIdempotency(c, actor, `competition.arena.phase:${id}:${number}`, body, async db => {
     const entry = await arenaEntry(db, id, actor.userId, phase === 'disconnected');
     if (!entry.checked && entry.device !== 'smart') conflict('Check in before playing');
-    await requireCompetitionRegistration(db, id);
+    const registration = await requireCompetitionRegistration(db, id);
     const [attempt] = await platformQuery<{
       issued_at: Date; inspect_at: Date | null; solve_at: Date | null; recorded_at: Date | null; now: Date; dnf_reason: string | null; late_device_connection: boolean;
     }>(db, `SELECT a.*,clock_timestamp() AS now FROM platform_competition_attempts a
       WHERE a.registration_id=$1::uuid AND a.attempt_number=$2`, [id, number]);
     if (!attempt || attempt.issued_at > attempt.now) conflict('The round has not started');
     if (attempt.recorded_at) return { status: 200, body: { dnfReason: attempt.dnf_reason } };
+    if (registration.status !== 'confirmed' || !registration.has_started) conflict('The session is closed');
     const smart = entry.device === 'smart';
     if (phase === 'abandoned' && (!attempt.solve_at || attempt.solve_at > attempt.now)) {
       conflict('Start the timer before abandoning an attempt');
@@ -247,6 +248,15 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/registrations/:id/a
   return c.json({ attempts: await platformQuery(platformDb(),ATTEMPTS,[id]) });
 });
 
+async function issueLegacyAttempt(db: PlatformDb, id: string, number: number, scramble: string) {
+  const [issued] = await platformQuery(db, `INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble)
+    SELECT r.id,$2,$3 FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id
+    WHERE r.id=$1::uuid AND r.status='confirmed' AND r.competition_attempts IS NULL AND clock_timestamp()<s.ends_at
+    RETURNING registration_id`, [id, number, scramble]);
+  if (!issued) conflict('The session is closed');
+  return platformQuery(db, ATTEMPTS, [id]);
+}
+
 platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/attempts/next', async (c) => {
   const actor = await requirePlatformActor(c);
   const id = registrationId(c.req.param('id'));
@@ -280,9 +290,7 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
     if (busy.length) conflict('Finish the currently supervised attempt before starting another entrant');
     requireLegacyScrambleWindow(row.has_started);
     const scramble = await competitionScramble(row.competition_project);
-    await platformQuery(db,`INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble,issued_at)
-      VALUES($1::uuid,$2,$3,NOW())`,[id,attempts.length+1,scramble]);
-    const fresh = await platformQuery(db,ATTEMPTS,[id]);
+    const fresh = await issueLegacyAttempt(db, id, attempts.length + 1, scramble);
     return { status:201,body:{attempt:fresh[fresh.length-1]},resourceType:'competition_attempt',resourceId:id };
   }, async db => requireIndependentSupervisor(await registration(db, id, actor, true), actor.userId)));
 });
@@ -311,7 +319,9 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
       return { status: 200, body: { attempts: await platformQuery(db, ATTEMPTS, [id]) } };
     }
     const changed = await platformQuery(db,`UPDATE platform_competition_attempts SET centiseconds=$3,penalty=$4,recorded_at=NOW(),recorded_by=$5
-      WHERE registration_id=$1::uuid AND attempt_number=$2 AND recorded_at IS NULL AND issued_at<=clock_timestamp() RETURNING attempt_number`,[id,Number(number),result.centiseconds,result.penalty,actor.userId]);
+      WHERE registration_id=$1::uuid AND attempt_number=$2 AND recorded_at IS NULL AND issued_at<=clock_timestamp()
+        AND EXISTS (SELECT 1 FROM platform_competition_sessions s WHERE s.id=$6::uuid AND clock_timestamp()<s.ends_at)
+      RETURNING attempt_number`,[id,Number(number),result.centiseconds,result.penalty,actor.userId,row.session_id]);
     if (!changed.length) conflict('The attempt has not been issued or was already recorded');
     return { status:200,body:{attempts:await platformQuery(db,ATTEMPTS,[id])},resourceType:'competition_attempt',resourceId:id };
   }, async db => requireIndependentSupervisor(await registration(db, id, actor, true), actor.userId)));
@@ -347,9 +357,7 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
     if (attempts.length >= 5) conflict('All attempts are recorded');
     requireLegacyScrambleWindow(row.has_started);
     const scramble = await competitionScramble(row.competition_project);
-    await platformQuery(db, `INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble)
-      VALUES($1::uuid,$2,$3)`, [id, attempts.length + 1, scramble]);
-    const fresh = await platformQuery(db, ATTEMPTS, [id]);
+    const fresh = await issueLegacyAttempt(db, id, attempts.length + 1, scramble);
     return { status: 201, body: { attempt: fresh.at(-1) } };
   }));
 });

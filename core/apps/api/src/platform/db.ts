@@ -47,7 +47,7 @@ export async function withIdempotency(
   scope: string,
   body: unknown,
   mutation: (db: PlatformDb) => Promise<PlatformMutationResult>,
-  authorizeReplay?: (db: PlatformDb) => Promise<unknown>,
+  authorizeReplay?: (db: PlatformDb, resourceId: string | null) => Promise<unknown>,
 ): Promise<PlatformIdempotentResult> {
   const key = idempotencyKey(c);
   await requireCompetitionWrite(c, scope, key);
@@ -89,7 +89,7 @@ export async function withIdempotency(
       );
     }
     if (request.state === 'completed' && request.response_status && request.response_body != null) {
-      await authorizeReplay?.(db);
+      await authorizeReplay?.(db, request.resource_id);
       if (![200, 201, 202].includes(request.response_status)) {
         throw new Error('Unsupported stored Platform idempotency response status');
       }
@@ -188,16 +188,20 @@ export async function requireCourseOwner(
   return instructorId;
 }
 
-/** Analytics only: an effective learner has a current grant and is not a
- * teaching-team member of this particular course. The entitlement alias is e.
- * Course access itself deliberately uses the separate predicate below. */
-export const ACTIVE_COURSE_LEARNER_PREDICATE = `
+/** A current grant can cover only selected lessons. For playback, use
+ * courseEntitlementPredicate with the requested lesson. The alias is e. */
+export const CURRENT_COURSE_GRANT_PREDICATE = `
   e.user_id IS NOT NULL AND e.status='active' AND e.valid_from<=NOW()
   AND (e.valid_until IS NULL OR e.valid_until>NOW())
   AND (NOT EXISTS (SELECT 1 FROM platform_entitlement_ledger l WHERE l.entitlement_id=e.id)
     OR EXISTS (SELECT 1 FROM platform_entitlement_ledger l WHERE l.entitlement_id=e.id AND l.delta_access=1
       AND l.valid_from<=NOW() AND (l.valid_until IS NULL OR l.valid_until>NOW())
       AND NOT EXISTS (SELECT 1 FROM platform_entitlement_ledger reversal WHERE reversal.reversal_of_ledger_id=l.id)))
+`;
+
+/** Analytics excludes members of the course's teaching team. */
+export const ACTIVE_COURSE_LEARNER_PREDICATE = `
+  ${CURRENT_COURSE_GRANT_PREDICATE}
   AND NOT EXISTS (
     SELECT 1 FROM platform_course_owners teaching_owner
     JOIN platform_instructors teaching_instructor ON teaching_instructor.id=teaching_owner.instructor_id

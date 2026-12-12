@@ -6,6 +6,10 @@
 
 2026-10-23 科研例外补充：新增 `research/reconer/vision/{baseline,dataset,metrics,test_contract}.py`，使用 PyTorch/TorchVision 的预训练 Mask R-CNN 与 Pillow 掩码栅格化；依赖锁定于该目录的 `pyproject.toml` / `uv.lock`。这些文件属于独立研究，不接生产运行时；素材清点、任务状态和动作评分继续使用 TypeScript。当前只有代码与轻量契约检查，未完成模型训练。下列数量是 2026-09-23 清点快照，不含本次新增的 4 个科研文件。
 
+2026-12-01：独立 Blender 手部试验的 `research/reconer/vision/synthetic_fingers.py` 和 `score_synthetic_fingers.py` 复用 vision 的 NumPy、Pillow，读取合成 RGB 与可见性标注，执行小样本图像匹配和指点定位评分。逐拨动作分类与评分仍在 TypeScript。
+
+手部裁片试验的 `research/reconer/vision/joint_crops.py` 与 `test_joint_crops.py` 复用同一科研环境的 NumPy 核岭回归、OpenCV 亚像素裁片和 Pillow 图像读取，以冻结的 Blender 标注检验定位和可见性。跨机位关节参考库 `joint_references.py` 复用该环境的 OpenCV 双向光流、局部模板匹配及仿射配准。指尖参考库 `tip_references.py` 使用同一 OpenCV 环境匹配末节指骨和指尖的局部裁片。遮挡接触复核 `contact_context.py` 复用 OpenCV 双向光流追踪指腹的局部形变。可见指面配准 `finger_surfaces.py` 使用同一环境学习 Blender 各指的表面标注，并在 RGB 序列中验证指面与贴纸的连续运动。起转估计 `sticker_onset.py` 复用 OpenCV 的颜色轮廓与双向光流，在局部窗口中追踪贴纸。运行方式见 [复盘研究模块](../../research/reconer/README.md)。
+
 拍照查公式的 [render.py](../../core/scripts/cube-photo-eval/render.py) 由 Blender 宿主执行，需要 `bpy` 和 `bpy_extras` 设置场景、渲染和投影。数据生成、评测、断点管理和报告均使用 TypeScript。此文件不计入下方历史快照。
 
 ## 当前清点

@@ -8,6 +8,7 @@
   "scripts": {
     "research:status": "tsx scripts/research-status.ts",
     "data:audit": "tsx scripts/dataset-audit.ts",
+    "hands:strokes": "tsx scripts/finger-strokes.ts",
     "video:prepare": "tsx scripts/prepare-video-frames.ts",
     "video:reconstruct": "tsx scripts/reconstruct-observations.ts",
     "evaluate": "tsx scripts/evaluate-reconstruction.ts",

@@ -1,3 +1,4 @@
+import { COMPETITION_PAID_BRACKET_LEAD_MS, COMPETITION_REFUND_TEMPLATES, competitionProjectSupported } from '@cuberoot/shared/timer';
 import { timerEventIdFromSelector } from '@cuberoot/shared/timer/event-catalog';
 import { generateNetBattleScramble } from '../utils/battle_scramble.js';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
@@ -34,13 +35,34 @@ export function readCompetitionProjects(body: JsonObject, minimumCapacity = 1) {
 
 type CompetitionWindow = { startsAt: string; endsAt: string; opens: string; closes: string };
 
+export function competitionDeviceError(mode: string, format: string | null, device: string) {
+  if (competitionProjectSupported(mode, format, device)) return null;
+  return format === 'advancement'
+    ? 'Self-service elimination competitions require a smart cube'
+    : 'In-person Ao5 only supports standard cubes';
+}
+export const BRACKET_WINDOW_ERROR = `Paid elimination registration must close at least ${COMPETITION_PAID_BRACKET_LEAD_MS / 60_000} minutes before the competition starts`;
+
+export function competitionRefundPolicy(template: string, policy: string) {
+  if (template !== 'before_24h' && template !== 'before_start') return policy;
+  const rule = COMPETITION_REFUND_TEMPLATES[template];
+  return `${rule.zh} / ${rule.en}`;
+}
+
 export function readCompetitionDraft(body: JsonObject, dates: CompetitionWindow) {
   const format = enumField(body, 'format', ['average', 'advancement'], { required: true })!;
   const mode = enumField(body, 'supervisionMode', ['self_service', 'supervised', 'offline']) ?? 'supervised';
   const legacy = body.projects === undefined;
+  const baseFeeMinor = integerField(body, 'baseFeeMinor', { min: 0, max: 10000000 });
   const projects = readCompetitionProjects(legacy ? { projects: [{ ...body, amountMinor: body.feeMinor }] } : body, format === 'advancement' ? 2 : 1);
   if (!projects.length) badRequest('Add at least one project');
   if (Date.parse(dates.closes) > Date.parse(dates.startsAt)) badRequest('Registration must close before the competition starts');
+  for (const project of projects) {
+    const error = competitionDeviceError(mode, format, project.device);
+    if (error) badRequest(error);
+  }
+  if (format === 'advancement' && (baseFeeMinor || projects.some(p => p.amountMinor > 0))
+    && Date.parse(dates.startsAt) - Date.parse(dates.closes) < COMPETITION_PAID_BRACKET_LEAD_MS) badRequest(BRACKET_WINDOW_ERROR);
   const totalCapacity = projects.reduce((total, project) => total + project.capacity, 0);
   if (mode !== 'supervised' && totalCapacity > 1000000) badRequest('Combined project capacity cannot exceed 1000000');
   const venue = body.offlineVenue;
@@ -65,11 +87,12 @@ export function readCompetitionDraft(body: JsonObject, dates: CompetitionWindow)
       assistance: booleanField(raw, 'assistanceRequested') ?? false,
     };
   }) ?? (legacy ? null : []);
+  const refundTemplate = enumField(body, 'refundTemplate', ['before_24h', 'before_start', 'custom']) ?? 'custom';
   return {
-    format, mode, projects, sessions, totalCapacity, offlineVenue, legacy, supervisorPool,
-    refund: stringField(body, 'refundPolicy', { max: 10000 }) ?? '',
+    format, mode, projects, sessions, totalCapacity, offlineVenue, legacy, supervisorPool, baseFeeMinor,
+    refund: competitionRefundPolicy(refundTemplate, stringField(body, 'refundPolicy', { max: 10000 }) ?? ''),
     recording: stringField(body, 'recordingPolicy', { max: 10000 }) ?? '',
-    refundTemplate: enumField(body, 'refundTemplate', ['before_24h', 'before_start', 'custom']) ?? 'custom',
+    refundTemplate,
   };
 }
 
@@ -108,10 +131,10 @@ export async function saveCompetitionDraft(db: PlatformDb, eventId: string, orga
   await platformQuery(db, `UPDATE platform_competitions SET registration_opens_at=$2,registration_closes_at=$3,
     competition_format=$4,supervision_mode=$5,refund_policy=$6,recording_policy=$7,refund_template=$8,offline_venue=$9::jsonb,
     review_status='draft',submitted_at=NULL,competition_project=$10,competition_device=$11,participant_limit=$12,registration_fee_minor=$13,auto_finish=NOT $14::boolean,
-    supervisor_pool=$15
+    supervisor_pool=$15,base_fee_minor=COALESCE($16,base_fee_minor)
     WHERE event_id=$1::uuid`,
   [eventId, dates.opens, dates.closes, draft.format, draft.mode, draft.refund, draft.recording, draft.refundTemplate, draft.offlineVenue,
-    previous?.project ?? null, previous?.device ?? null, previous?.capacity ?? null, previous?.amountMinor ?? null, draft.legacy, draft.supervisorPool]);
+    previous?.project ?? null, previous?.device ?? null, previous?.capacity ?? null, previous?.amountMinor ?? null, draft.legacy, draft.supervisorPool, draft.baseFeeMinor ?? null]);
   await saveCompetitionProjects(db, eventId, dates, draft.projects);
   if (draft.sessions === null) return;
   if (draft.supervisorPool) {

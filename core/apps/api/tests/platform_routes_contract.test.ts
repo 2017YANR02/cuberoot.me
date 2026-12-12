@@ -245,7 +245,11 @@ describe('Platform route and security contract', () => {
     expect(learningSource).not.toContain('answers_snapshot,');
     expect(learningSource)
       .toContain('requireCourseEntitlement(db, await requirePlatformActor(c), lesson.course_id, lessonId)');
-    expect(learningSource).toContain('platformLessonCoverToken(lessonId, revision, lesson.poster_id)');
+    expect(learningSource).toContain("resource === 'media' && token == null && lesson.access_scope !== 'public'");
+    const cover = routeBlock(learningSource, 'platformLearningRoutes', 'get', '/lessons/:lessonId/cover');
+    expect(cover).toContain("lessonMediaContext(c, 'cover')");
+    expect(cover).toContain('verifyPlatformMediaToken({ token, mediaId: posterId, binding })');
+    expect(cover).toContain('videoFirstFrame(video.id, filePath)');
     expect(catalogSource).toContain('receiveMusicFile(c.req.raw.body, platformMediaPath(\'.tmp\'), COVER_MAX_BYTES, sniffMusicCover');
     expect(catalogSource).toContain('authorizeCourseWrite(db, actor, courseKeyValue)');
     expect(routeBlock(learningSource, 'platformLearningRoutes', 'post', '/analytics'))

@@ -406,6 +406,7 @@ it('keeps the assessment in the tools frame and applies its trusted inspection p
   expect(document.documentElement.dataset.installedTimerInspection).toBe('15');
   const href = '/zh/timer?event=333&amp;assess=stage&amp;return=%2Fzh%2Fplatform';
   expect(click(`<a href="${href}">Test</a>`)).toHaveBeenCalledOnce();
+  expect(click('<a href="/zh/timer?event=222&amp;lessonTask=lesson-id">Homework</a>')).toHaveBeenCalledOnce();
   send(mobileEmbedInitMessage('tools', { shellNavigation: true, timerInspectionSec: 0 }));
   expect(document.documentElement.dataset.installedTimerInspection).toBe('0');
   await act(async () => root.render(null));

@@ -15,7 +15,8 @@ import { weeklyAttemptTime, weeklySeconds, weeklyTime } from './WeeklyArenaBoard
 
 export type WeeklyFeedback = { result: WeeklyArenaResult; replay: Solve | null };
 
-export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, project, me, loggedIn, accountHref, showProgress, historical, inGrace, busy, error, feedback, advance, advancing, onEndInterrupted, onReplay, onShowReplay, confirmRestore }: {
+export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, project, me, loggedIn, accountHref, showProgress, historical, inGrace, busy, error, feedback, advance, advancing, onEndInterrupted, onReplay, onShowReplay, confirmRestore, testMode = false }: {
+  testMode?: boolean;
   cube: ArenaCube; active: WeeklyArenaActiveAttempt | null; nextAt: number | null; nextNumber?: number; readout: Readout; project: string; me: WeeklyArenaMe | null;
   loggedIn: boolean; accountHref: string; showProgress: boolean; historical: boolean; inGrace: boolean; busy: boolean; error: string; feedback: WeeklyFeedback | null;
   advance?: CompetitionIntermissionAdvance; advancing: boolean;
@@ -29,8 +30,9 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
   const slots = recent ? me?.recentAttempts ?? [] : me?.top20Attempts ?? [];
   const highlight = feedback?.result.enteredTop20 ? feedback.result.attempt.attemptId : null;
   const completed = feedback?.result;
-  const previous = completed?.attempt ?? me?.recentAttempts[0];
-  const replay = feedback?.replay;
+  const previous = me?.recentAttempts.find(item => item.attemptId === completed?.attempt.attemptId)
+    ?? completed?.attempt ?? me?.recentAttempts[0];
+  const replay = previous?.invalidated ? null : feedback?.replay;
   const immediateReplay = readout.stage === 'finished' ? cube.recap : null;
   const currentReplay = active ? immediateReplay : replay;
   const replayAttempt = active ?? completed?.attempt;
@@ -48,14 +50,16 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
     const best = !recent && index === 0 && !!attempt;
     const threshold = !recent && index === WEEKLY_ARENA_SLOTS - 1;
     const mark = recent ? attempt?.attemptNumber : index + 1;
-    const content = <><span>#{mark}{best && <span className="weekly-slot-hint"> {t('最快', 'Best')}</span>}
+    const content = <><span>{attempt?.invalidated
+      ? <><span className="sr-only">#{mark} </span>{t('已剔除', 'Excluded')}</>
+      : `#${mark}`}{best && <span className="weekly-slot-hint"> {t('最快', 'Best')}</span>}
       {threshold && attempt && <span className="weekly-slot-hint"> {t('门槛', 'Cutoff')}</span>}</span>
       <strong>{attempt ? weeklyAttemptTime(attempt, project) : '—'}</strong></>;
     const attrs = {
       className: 'weekly-slot', 'data-best': best || undefined, 'data-cutoff': threshold && !!attempt || undefined,
       'data-hit': attempt?.attemptId === highlight || undefined, 'data-empty': !attempt || undefined,
     };
-    return attempt?.hasReplay
+    return attempt?.hasReplay && !attempt.invalidated
       ? <button key={key} type="button" {...attrs} disabled={timing}
           aria-label={t(`复盘第 ${attempt.attemptNumber} 把`, `Replay solve ${attempt.attemptNumber}`)}
           onClick={() => onReplay(attempt.attemptId, attempt.attemptNumber)}>{content}</button>
@@ -69,7 +73,7 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
           <h2>{t('历史周次', 'Past week')}</h2>
           <p>{t('可查看所选周的成绩和 3D 复盘。', 'View the selected week’s results and 3D replays.')}</p>
         </div> : !loggedIn || !connected ? <div className="weekly-gate" data-entry>
-          <h2>{t('加入擂台赛', 'Join the Weekly Arena')}</h2>
+          <h2>{testMode ? t('测试智能三阶', 'Test smart 3×3') : t('加入擂台赛', 'Join the Weekly Arena')}</h2>
           {loggedIn ? <button type="button" className="competition-primary" onClick={() => cube.openDevice(true, true)}>
             <Bluetooth aria-hidden size={16} />{t('连接智能魔方', 'Connect smart cube')}
           </button> : <AppLink className="competition-primary" href={accountHref}>{t('登录参赛', 'Sign in to compete')}</AppLink>}
@@ -92,6 +96,7 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
         {canPlay && !timing && previous && <div className="weekly-feedback">
           <span role="status" className="weekly-last-result">
             {t('上一把', 'Last solve')} <strong>{weeklyAttemptTime(previous, project)}</strong>
+            {previous.invalidated && <span>{t('已剔除，未计入榜单', 'Excluded from standings')}</span>}
             {previous.reviewRequired && <span>{t('待复核，暂未计入榜单', 'Under review · excluded from standings')}</span>}
           </span>
           {completed?.enteredTop20 && after?.qualified && <span className="weekly-result-gain">

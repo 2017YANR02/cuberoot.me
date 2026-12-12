@@ -50,6 +50,6 @@ export function WeeklyArenaLobbyCard() {
       </span>}
       <span className="weekly-lobby-action">{me ? t('继续打榜', 'Continue competing') : t('查看榜单', 'View standings')}<ArrowUpRight size={15} aria-hidden="true" /></span>
     </div>
-    <Image className="weekly-lobby-mascot" src="/competitions/weekly-arena-rootbeast.webp" alt="" width={262} height={225} unoptimized />
+    <Image className="weekly-lobby-mascot" src="/competitions/weekly-arena-rootbeast.svg" alt="" width={262} height={225} unoptimized />
   </AppLink>;
 }

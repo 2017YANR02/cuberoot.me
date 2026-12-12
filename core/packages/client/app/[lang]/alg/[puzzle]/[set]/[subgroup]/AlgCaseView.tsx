@@ -60,6 +60,7 @@ import { adjacentAlgCases, siblingAlgCases } from '@/lib/alg_case_navigation';
 import {
   CASE_VIEW_ANGLES,
   caseViewAlg,
+  orderedAlgOrientations,
   playbackCaseAlg,
   caseViewSetup,
   displayCaseScramble,
@@ -81,13 +82,6 @@ import { SCRAMBLE_KINDS, type ScrambleKind } from '@/lib/trainer-scramble';
 import { CUBE_ORIENTATIONS } from '@/lib/cube-orientation';
 import { parseAsBoolean, parseAsStringEnum } from 'nuqs';
 import { useTrainingQueryState as useQueryState, useTrainingRouter } from '@/lib/training-host';
-
-const F2L_DETAIL_ORIENTATION_ORDER = new Map([
-  ['BL', 0],
-  ['BR', 1],
-  ['FL', 2],
-  ['FR', 3],
-]);
 
 const F2L_LEFT_SCENE_ROT = { ...HOME_SCENE_ROT, y: -HOME_SCENE_ROT.y };
 
@@ -374,14 +368,7 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
   const infoCandidate = composedByOri[infoOri] ?? infoEntries[typeof infoIndex === 'number' ? infoIndex : 0];
   const infoEntry = infoCandidate && !caseAlgIssue(infoCandidate) ? infoCandidate : infoEntries.find(entry => !caseAlgIssue(entry));
   const infoAlgorithm = infoIndex === 'scramble' ? undefined : caseViewAlg(infoEntry?.alg ?? '', effectiveViewAngle);
-  const displayedOrientations = caseObj.algs
-    .map((oriAlgs, oi) => ({ oriAlgs, oi }))
-    .sort((a, b) => {
-      if (!useF2lOrientationGrid) return a.oi - b.oi;
-      const aRank = F2L_DETAIL_ORIENTATION_ORDER.get(shortOriName(oriNames?.[a.oi] ?? '')) ?? 4 + a.oi;
-      const bRank = F2L_DETAIL_ORIENTATION_ORDER.get(shortOriName(oriNames?.[b.oi] ?? '')) ?? 4 + b.oi;
-      return aRank - bRank;
-    });
+  const displayedOrientations = orderedAlgOrientations(puzzle, set, caseObj);
 
   /**
    * 镜像伙伴(issue #40 T5)。三份镜像公式是纯重写,**不依赖建链**,所以只要这个 set

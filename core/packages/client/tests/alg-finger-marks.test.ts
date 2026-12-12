@@ -53,6 +53,14 @@ describe('even-order simulator marks', () => {
     expect(toggleFingerMark(text, html, text.indexOf('@'), text.indexOf(']'), 's', source)).toBe(html);
   });
 
+  it('keeps marked ZBLS steps aligned after an imported rotation prefix', () => {
+    const text = "=y2 U L F U' F' L'";
+    const html = "=y2 U L <u>F U'</u> F' L'";
+    expect(playbackFingerAnnotations(text, html, simFingerMarkSource(text))).toEqual([
+      {}, {}, {}, { contact: 'nail' }, { contact: 'nail' }, {}, {},
+    ]);
+  });
+
   it('can remove an imported partial mark without applying it to the rest of the selection', () => {
     expect(toggleFingerMark("F' U", "<s>F</s>' U", 0, 4, 's', "F' U", true)).toBe("F' U");
   });

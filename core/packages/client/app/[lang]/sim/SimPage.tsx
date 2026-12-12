@@ -138,13 +138,13 @@ import {
   loadKeymap, saveKeymap, resetKeymap as resetKeymapStorage, type KeyMove,
 } from './keymap';
 import { DRAW_PUZZLES, normalizeDrawPuzzle } from './puzzleOptions';
-import { pocketKeyboardMove, pocketInvalidSpans } from './pocketMoves';
+import { pocketKeyboardMove } from './pocketMoves';
 import { engineHistoryAlgorithm } from './engineHistory';
 import './sim.css';
 
 import { useT } from "@/hooks/useT";
 
-const AlgsPanel = dynamic(() => import('./AlgsPanel'));
+import AlgsPanel from './AlgsPanel';
 const PuzzleImageStudio = dynamic(() => import('@/components/puzzle-image/PuzzleImageStudio'));
 const PuzzleDrawWorkspace = dynamic(() => import('./PuzzleDrawWorkspace'), { ssr: false });
 
@@ -882,6 +882,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (listeners.signal.aborted) return;
 
     const world = new World();
+    const drawScene = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) =>
+      world.renderScene(renderer, camera, renderSettingsRef.current.roomTheme === 'off');
     cleanups.push(
       () => world.disposeNxnCubes(),
       () => world.disposeSquareFamilyCubes(),
@@ -1126,7 +1128,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       // setSize clears the drawing buffer. ResizeObserver can run after this
       // frame's animation callback, so repaint before the browser presents it.
       renderer.clear();
-      renderer.render(world.scene, world.camera);
+      drawScene(renderer, world.scene, world.camera);
       world.dirty = true;
     };
     resizeMainViewRef.current = resize;
@@ -1484,7 +1486,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       const host = backFrameRef.current;
       if (!host) return;
       if (!backViewRef.current) {
-        backViewRef.current = createBackView(THREE, SIZE, backSizeRef.current);
+        backViewRef.current = createBackView(THREE, SIZE, backSizeRef.current, drawScene);
         host.appendChild(backViewRef.current.domElement);
       }
       backViewRef.current.render(w, (camera) => { activeHints.prepareForCamera(camera); });
@@ -1500,11 +1502,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     let raf = 0;
     cleanups.push(() => cancelAnimationFrame(raf));
     let lastFrameAt = performance.now();
+    const resetFrameClock = () => { lastFrameAt = performance.now(); };
+    document.addEventListener('visibilitychange', resetFrameClock);
+    cleanups.push(() => document.removeEventListener('visibilitychange', resetFrameClock));
     const loop = () => {
       const now = performance.now();
       const dt = now - lastFrameAt;
       lastFrameAt = now;
-      if (!activeRef.current) { raf = requestAnimationFrame(loop); return; }
+      if (!activeRef.current || document.hidden) { raf = requestAnimationFrame(loop); return; }
       if (lessonFrame.current) {
         lessonFrame.current(dt);
         raf = requestAnimationFrame(loop);
@@ -1543,7 +1548,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (hintsAnimating) world.dirty = true;
       // Scrubbed poses are evaluated synchronously. Keep visibility fades
       // working while inspecting a frame or toggling the hand model.
-      if (world.hands && (world.controller.releasePlaybackFrame ? world.hands.tickFade(dt) : world.hands.tick(dt))) {
+      if (world.hands && (world.controller.releasePlaybackFrame ? world.hands.tickFade(dt) : world.tickHands(dt, now))) {
         world.dirty = true;
       }
       if (world.dirty || world.cube.dirty) {
@@ -1551,7 +1556,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         // 仅 NxN/镜面 Cube 有此方法,duck-type 调用,其它拼图自动跳过。
         (world.cube as { updateLogoTransform?: () => void }).updateLogoTransform?.();
         renderer.clear();
-        renderer.render(world.scene, world.camera);
+        drawScene(renderer, world.scene, world.camera);
         renderBackView(world, activeHints);
         world.dirty = false;
         world.cube.dirty = false;
@@ -1930,7 +1935,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     return setQuery({ alg: alg || null, algHtml: algHtml || null });
   }, [setQuery]);
 
-  const onVariantSelect = useCallback((algRef: string | null) => { void setQuery({ algRef }); }, [setQuery]);
+  const [formulaSelection, setFormulaSelection] = useState(0);
+  const onVariantSelect = useCallback((algRef: string | null) => {
+    if (algRef) setFormulaSelection(n => n + 1);
+    void setQuery({ algRef });
+  }, [setQuery]);
 
   const onSetupChange = useCallback((setup: string) => {
     setQuery({ setup: setup || null });
@@ -1964,10 +1973,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   }, [algParam, puzzleParam, query.stickering, setQuery, setupParam]);
 
   const onAlgPick = useCallback((setup: string, alg: string, _caseName: string, algHtml?: string, algRef?: string) => {
-    const world = worldRef.current;
-    if (!world) return;
-    if (world.puzzleKind !== 2 || (!pocketInvalidSpans(setup) && !pocketInvalidSpans(alg))) world.cube.twister.setup(setup);
-    setQuery({ setup: setup || null, alg: alg || null, algHtml: algHtml || null, algRef: algRef || null });
+    setFormulaSelection(n => n + 1);
+    void setQuery({ setup: setup || null, alg: alg || null, algHtml: algHtml || null, algRef: algRef || null });
   }, [setQuery]);
 
   const getCanvas = useCallback((): HTMLCanvasElement | null => {
@@ -2547,8 +2554,18 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   const selectedPuzzle = drawMode ? drawPuzzle : puzzleParam;
   const selectPuzzle = (puzzle: SimPuzzle) => {
-    if (drawMode) void setQuery({ tool: 'draw', drawPuzzle: String(puzzle) });
-    else handlePuzzle(puzzle);
+    if (puzzle === selectedPuzzle) return;
+    if (animationMode) {
+      // Start a new simulator document. The old URL still owns its formula and setup.
+      const destination = new URL(window.location.pathname, window.location.origin);
+      destination.searchParams.set('puzzle', String(puzzle));
+      saveSettings({ ...settingsRef.current, scale: DEFAULT_SETTINGS.scale });
+      window.location.assign(destination.href);
+    } else if (drawMode) {
+      void setQuery({ tool: 'draw', drawPuzzle: String(puzzle) });
+    } else {
+      handlePuzzle(puzzle);
+    }
   };
   const workspaceMode = animationMode ? 'sim' : 'draw';
   const changeTool = (tool: 'sim' | 'draw') => {
@@ -2819,7 +2836,9 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             alg={algParam}
             algHtml={query.algHtml ?? undefined}
             algRef={query.algRef ?? undefined}
+            formulaSelection={formulaSelection}
             onVariantSelect={onVariantSelect}
+            onLibraryPick={onAlgPick}
             setup={setupParam}
             onAlgChange={onAlgChange}
             onSetupChange={onSetupChange}
@@ -2921,7 +2940,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             icon={BookOpen}
             label={t('公式', 'Algs')}
           >
-            <AlgsPanel
+            <AlgsPanel open={openPanel === 'algs'} selectedRef={query.algRef ?? undefined}
               onSelect={onAlgPick}
               activePuzzle={puzzleParam}
             />

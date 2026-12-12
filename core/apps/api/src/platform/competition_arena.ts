@@ -49,7 +49,9 @@ async function admitCompetitionArenaEntry(db: PlatformDb, round: Round, entry: E
   if (round.completed_at) return;
   await platformQuery(db, `WITH entrant AS (
     SELECT r.id FROM platform_event_registrations r
-    WHERE r.id=$1::uuid AND r.status='confirmed' AND r.checked_in_at IS NOT NULL
+    WHERE r.id=$1::uuid AND r.status='confirmed' AND r.checked_in_at IS NOT NULL AND r.competition_attempts IS NULL
+      AND EXISTS (SELECT 1 FROM platform_competition_sessions s
+        WHERE s.id=r.competition_session_id AND clock_timestamp()<s.ends_at)
       AND NOT EXISTS (
         SELECT 1 FROM platform_competition_attempts a
         WHERE a.registration_id=r.id AND (a.arena_round_id IS DISTINCT FROM $2::uuid OR a.attempt_number=$3)
@@ -156,8 +158,11 @@ async function startCompetitionArena(db: PlatformDb, entry: ArenaGroup) {
   if (!session) return undefined;
   const scramble = await competitionScramble(entry.project);
   const [round] = await platformQuery<Round>(db, `INSERT INTO platform_competition_arena_rounds(session_id,project,device,number,scramble,starts_at)
-    VALUES($1::uuid,$2,$3,1,$4,$5) RETURNING id::text,session_id::text,project,device,number,starts_at,completed_at`,
+    SELECT s.id,$2,$3,1,$4,$5 FROM platform_competition_sessions s
+    WHERE s.id=$1::uuid AND GREATEST(clock_timestamp(),$5::timestamptz)<s.ends_at
+    RETURNING id::text,session_id::text,project,device,number,starts_at,completed_at`,
   [entry.session_id, entry.project, entry.device, scramble, session.starts_at]);
+  if (!round) return undefined;
   await platformQuery(db, `INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble,issued_at,arena_round_id)
     SELECT r.id,1,$4,$5,$6::uuid FROM platform_event_registrations r
     JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
@@ -192,13 +197,17 @@ export function arenaSolveAt(inspectAt: Date, now: Date, inspectionMs?: number, 
 
 export async function advanceCompetitionArena(db: PlatformDb, round: Round) {
   if (round.completed_at) return;
-  const [clock] = await platformQuery<{ now: Date }>(db, 'SELECT clock_timestamp() AS now');
-  if (round.starts_at > clock.now) return;
+  const [clock] = await platformQuery<{ now: Date; ends_at: Date }>(db, `SELECT clock_timestamp() AS now,s.ends_at
+    FROM platform_competition_arena_rounds ar JOIN platform_competition_sessions s ON s.id=ar.session_id
+    JOIN platform_competitions c ON c.event_id=s.event_id JOIN platform_events e ON e.id=s.event_id
+    WHERE ar.id=$1::uuid AND ar.number=$2 AND ar.completed_at IS NULL AND clock_timestamp()<s.ends_at
+      AND e.status='published' AND c.finished_at IS NULL`, [round.id, round.number]);
+  if (!clock || round.starts_at > clock.now) return;
   const attempts = await platformQuery<{
     id: string; checked_in_at: Date | null; recorded_at: Date | null; inspect_at: Date | null; solve_at: Date | null; late_device_connection: boolean;
   }>(db, `SELECT a.registration_id AS id,r.checked_in_at,a.recorded_at,a.inspect_at,a.solve_at,a.late_device_connection
     FROM platform_competition_attempts a JOIN platform_event_registrations r ON r.id=a.registration_id
-    WHERE a.arena_round_id=$1::uuid AND a.attempt_number=$2 AND r.status IN ('confirmed','attended')
+    WHERE a.arena_round_id=$1::uuid AND a.attempt_number=$2 AND r.status='confirmed' AND r.competition_attempts IS NULL
     ORDER BY r.id FOR UPDATE OF r`, [round.id, round.number]);
   for (const attempt of attempts) {
     if (attempt.recorded_at) continue;
@@ -206,7 +215,8 @@ export async function advanceCompetitionArena(db: PlatformDb, round: Round) {
     if (!reason) continue;
     if (attempt.checked_in_at) await recordArenaDnf(db, attempt.id, round.number, reason);
     else await platformQuery(db, `UPDATE platform_competition_attempts SET penalty='DNF',dnf_reason=$3,recorded_at=clock_timestamp()
-      WHERE registration_id=$1::uuid AND attempt_number=$2 AND recorded_at IS NULL`, [attempt.id, round.number, reason]);
+      WHERE registration_id=$1::uuid AND attempt_number=$2 AND recorded_at IS NULL AND clock_timestamp()<$4::timestamptz`,
+    [attempt.id, round.number, reason, clock.ends_at]);
     attempt.recorded_at = clock.now;
   }
   if (attempts.some(attempt => !attempt.recorded_at)) return;
@@ -214,10 +224,14 @@ export async function advanceCompetitionArena(db: PlatformDb, round: Round) {
     await platformQuery(db, 'UPDATE platform_competition_arena_rounds SET completed_at=clock_timestamp() WHERE id=$1::uuid', [round.id]);
     return;
   }
+  if (+clock.now + COMPETITION_INTERMISSION_MS >= +clock.ends_at) return;
   const scramble = await competitionScramble(round.project);
-  const [next] = await platformQuery<{ number: number; starts_at: Date }>(db, `UPDATE platform_competition_arena_rounds
-    SET number=number+1,scramble=$2,starts_at=clock_timestamp()+$3*INTERVAL '1 millisecond'
-    WHERE id=$1::uuid RETURNING number,starts_at`, [round.id, scramble, COMPETITION_INTERMISSION_MS]);
+  const [next] = await platformQuery<{ number: number; starts_at: Date }>(db, `UPDATE platform_competition_arena_rounds ar
+    SET number=ar.number+1,scramble=$2,starts_at=dispatch.at
+    FROM platform_competition_sessions s CROSS JOIN (SELECT clock_timestamp()+$3*INTERVAL '1 millisecond' AS at) dispatch
+    WHERE ar.id=$1::uuid AND ar.completed_at IS NULL AND s.id=ar.session_id AND dispatch.at<s.ends_at
+    RETURNING ar.number,ar.starts_at`, [round.id, scramble, COMPETITION_INTERMISSION_MS]);
+  if (!next) return;
   await platformQuery(db, `INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble,issued_at,arena_round_id)
     SELECT unnest($1::uuid[]),$2,$3,$4,$5::uuid`, [attempts.map(attempt => attempt.id), next.number, scramble, next.starts_at, round.id]);
 }
@@ -235,7 +249,7 @@ export async function sweepCompetitionArenas(db: PlatformDb) {
         AND NOT EXISTS(SELECT 1 FROM platform_competition_arena_rounds ar
           WHERE ar.session_id=s.id AND ar.project=r.competition_project AND ar.device=t.competition_device)
     ) division
-    WHERE e.status='published' AND COALESCE(c.competition_format,'average')='average' AND s.session_kind<>'offline' AND NOT s.pool_entry
+    WHERE e.status='published' AND c.finished_at IS NULL AND COALESCE(c.competition_format,'average')='average' AND s.session_kind<>'offline' AND NOT s.pool_entry
       AND s.starts_at<=clock_timestamp() AND clock_timestamp()<s.ends_at
     ORDER BY c.event_id,s.id,division.project,division.device LIMIT 32 FOR UPDATE OF c,s SKIP LOCKED`);
   for (const group of waiting) {
@@ -244,11 +258,13 @@ export async function sweepCompetitionArenas(db: PlatformDb) {
 
   const rounds = await platformQuery<Round>(db, `SELECT ar.id,ar.session_id,ar.project,ar.device,ar.number,ar.starts_at,ar.completed_at
     FROM platform_competition_arena_rounds ar JOIN platform_competition_sessions s ON s.id=ar.session_id
+    JOIN platform_competitions c ON c.event_id=s.event_id
     JOIN platform_events e ON e.id=s.event_id WHERE e.status='published' AND ar.completed_at IS NULL AND ar.starts_at<=clock_timestamp()
+      AND s.ends_at>clock_timestamp() AND c.finished_at IS NULL
       AND (NOT EXISTS (SELECT 1 FROM platform_competition_attempts a JOIN platform_event_registrations r ON r.id=a.registration_id
-        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.status IN ('confirmed','attended'))
+        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.status='confirmed' AND r.competition_attempts IS NULL)
       OR EXISTS (SELECT 1 FROM platform_competition_attempts a JOIN platform_event_registrations r ON r.id=a.registration_id
-        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.status IN ('confirmed','attended')
+        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.status='confirmed' AND r.competition_attempts IS NULL
           AND (CASE WHEN a.late_device_connection THEN a.issued_at ELSE
             COALESCE(a.solve_at,a.inspect_at+(CASE WHEN ar.device='smart' THEN $2::int ELSE $3::int END)*INTERVAL '1 millisecond',a.issued_at)
           END)+$1*INTERVAL '1 millisecond'<=clock_timestamp()))
@@ -262,7 +278,8 @@ export async function competitionArenaSnapshot(db: PlatformDb, entry: Entry) {
   )
   SELECT clock.now AS "serverNow",arena.number AS "roundNumber",
     CASE WHEN $6::boolean THEN arena.id END AS "roomId",CASE WHEN $6::boolean THEN arena.starts_at END AS "startsAt",
-    arena.completed_at IS NOT NULL AS completed,
+    (arena.completed_at IS NOT NULL OR EXISTS (SELECT 1 FROM platform_event_registrations r
+      WHERE r.id=$4::uuid AND r.status='attended')) AS completed,
     CASE WHEN $6::boolean AND arena.starts_at<=clock.now THEN arena.scramble END AS scramble,
     (SELECT a.inspect_at FROM platform_competition_attempts a WHERE $6::boolean AND a.registration_id=$4::uuid AND a.attempt_number=arena.number) AS "inspectAt",
     (SELECT COALESCE(a.solve_at,CASE WHEN arena.device='smart' AND a.inspect_at+$5*INTERVAL '1 millisecond'<=clock.now

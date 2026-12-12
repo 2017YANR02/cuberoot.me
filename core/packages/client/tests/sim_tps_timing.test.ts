@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Cube from '@/app/[lang]/sim/engine/nxn/cube';
 import { TwistAction } from '@/app/[lang]/sim/engine/nxn/twister';
+import World from '@/app/[lang]/sim/engine/world';
 import ClockBoard from '@/app/[lang]/sim/engine/clock/clockBoard';
 import { DEFAULT_SETTINGS } from '@/app/[lang]/sim/SettingDrawer';
 import tweener, { Tween } from '@/app/[lang]/sim/engine/tweener';
@@ -8,6 +9,7 @@ import { timing } from '@/app/[lang]/sim/engine/tweenTiming';
 import {
   SIM_DEFAULT_TPS,
   elapsedMsToSimTicks,
+  formulaTurnTicks,
   simSpeedToTicks,
   simSpeedToTps,
   simStepDurationMs,
@@ -42,6 +44,107 @@ describe('sim TPS timing', () => {
       cube.dispose();
     }
   });
+  it('reaches the same wide-turn angle and pause boundary across render cadences', () => {
+    const play = (cadence: number[]) => {
+      const cube = new Cube(3);
+      const world: World = Object.create(World.prototype);
+      const moves = [new TwistAction('r'), new TwistAction('.')];
+      let step = 0;
+      const stop = world.startHandPlayback(cube, () => {
+        if (step === moves.length) return false;
+        expect(cube.twister.twist(moves[step++], false, false, 12)).toBe(true);
+      });
+      try {
+        for (const dt of cadence) world.tickHands(dt); // 125 ms into a 200 ms turn
+        const angle = cube.table.groups.x[2].angle;
+        expect(angle).not.toBe(0);
+        world.tickHands(175);
+        expect(step).toBe(2);
+        expect(cube.twister.remainingTicks).toBeCloseTo(6);
+        world.tickHands(100);
+        expect(cube.busy).toBe(false);
+        return angle;
+      } finally {
+        stop();
+        cube.dispose();
+      }
+    };
+    expect(play([8, 44, 19, 54])).toBeCloseTo(play([125]), 10);
+  });
+
+  it.each([0.5, 2, 6])('includes finger preparation in each beat at %s TPS', tps => {
+    for (const cadence of [[1000 / 60], [1000 / 120], [1000 / 144], [8, 19, 75, 11, 42]]) {
+      const cube = new Cube(3);
+      let readyMs = 0;
+      const tick = (dt: number) => {
+        expect(dt).toBeLessThanOrEqual(100.00001);
+        if (!cube.busy) readyMs += dt;
+        return true;
+      };
+      const world: World = Object.assign(Object.create(World.prototype), { hands: { tick } });
+      const tokens = ['R', 'U2', 'F'];
+      let step = 0;
+      const stop = world.startHandPlayback(cube, prepared => {
+        if (step === tokens.length) return false;
+        if (readyMs < 300) return;
+        readyMs = 0;
+        expect(cube.twister.twist(new TwistAction(tokens[step++]), false, false, formulaTurnTicks(1, prepared))).toBe(true);
+      }, 60 / tps);
+      try {
+        let time = 0, frame = 0;
+        for (let beat = 1; beat <= tokens.length; beat++) {
+          const end = beat * 1000 / tps;
+          while (end - time > 0.000001) {
+            const dt = Math.min(cadence[frame++ % cadence.length], end - time);
+            world.tickHands(dt);
+            time += dt;
+          }
+          expect(step).toBe(beat);
+          expect(cube.twister.remainingTicks).toBeCloseTo(0, 8);
+        }
+        world.tickHands(1);
+        expect(cube.busy).toBe(false);
+      } finally {
+        stop();
+        cube.dispose();
+      }
+    }
+  });
+
+  it('applies a new TPS to the unfinished part of the current turn', () => {
+    const cube = new Cube(3);
+    const world: World = Object.create(World.prototype);
+    let stop = world.startHandPlayback(cube, () => {
+      cube.twister.twist(new TwistAction('R'), false, false, 60);
+    }, 60);
+    try {
+      world.tickHands(250);
+      expect(cube.twister.remainingTicks).toBeCloseTo(45);
+      stop();
+      stop = world.startHandPlayback(cube, () => false, 30);
+      world.tickHands(375);
+      expect(cube.busy).toBe(false);
+    } finally {
+      stop();
+      cube.dispose();
+    }
+  });
+
+  it('excludes elapsed time before playback started on a slow first paint', () => {
+    const cube = new Cube(3);
+    const world: World = Object.create(World.prototype);
+    const time = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const stop = world.startHandPlayback(cube, () => { cube.twister.twist(new TwistAction('R'), false, false, 60); });
+    try {
+      world.tickHands(500, 1010);
+      expect(cube.twister.remainingTicks).toBeCloseTo(59.4);
+    } finally {
+      stop();
+      time.mockRestore();
+      cube.dispose();
+    }
+  });
+
   it('freezes a single cube mid-turn and preserves its queued move on resume', () => {
     const pausedCube = new Cube(3), otherCube = new Cube(3);
     try {

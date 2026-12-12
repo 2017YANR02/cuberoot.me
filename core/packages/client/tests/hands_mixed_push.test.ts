@@ -167,7 +167,10 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
         expect(frame.hands[support].wristAngle).toBeCloseTo(supportWrist, 8);
         expect(frame.active?.gesture).toMatchObject({ hand, finger: 'index', style: 'topPush' });
         if (degrees <= 60) {
-          const contact = measureIndexContact(skin.samplePoints('index'), readDiagnosticPieces(cube));
+          const samples = hand === 'R' && degrees >= 45
+            ? nailPoints(frame.models[hand], 'index', new THREE.Matrix4(), true)
+            : skin.samplePoints('index');
+          const contact = measureIndexContact(samples, readDiagnosticPieces(cube));
           expect(contact.contacts.map(c => c.stickerId)).toContain(sticker);
         }
       }
@@ -512,7 +515,7 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
             group.angle = THREE.MathUtils.degToRad(dir * degree);
             rig.tick(0, false, !upper); inspect('turn ' + degree, degree);
           }
-          expect(frame.active?.gesture).toMatchObject({ hand, finger, style: upper ? 'marked' : index ? 'sliceNail' : 'thumbLift' });
+          expect(frame.active?.gesture).toMatchObject({ hand, finger, style: upper ? 'marked' : index ? 'sliceNail' : L === 'home' && R === 'home' ? 'homeThumbLift' : 'thumbLift' });
           group.drop();
           let recoveryTicks = 0;
           do {

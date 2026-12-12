@@ -1,12 +1,16 @@
 'use client';
 
+import { useEntryRouter } from '@/hooks/useEntryRouter';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
-import { parseAsBoolean, parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
+import { parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Link2, RefreshCw, SlidersHorizontal } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { COMPETITIONS_PATH as ROOT, COMPETITION_HOST_PATH, competitionHref as href, competitionTitle, competitionWatchHref, competitionWorkspaceHref as workspaceHref, isCompetitionTestSlug, type CompetitionWorkspaceMode } from '@/lib/competition-links';
+import { competitionFeeText } from '@/lib/competition-fees';
+import { competitionResultsHref, isPastCompetition, publicCompetitionStatus, publicStatusOrder, statusLabel } from '@/lib/competition-status';
+import { CompetitionWithdrawal } from './CompetitionWithdrawal';
 import { competitionDateTime as dateText, competitionDateIso as isoDate } from '@/lib/competition-date';
 import { CompetitionDraftForm, competitionDeviceName, competitionFormatName, competitionModeName, parseCompetitionSettlementTerms } from './CompetitionDraftForm';
 import { createCompetitionSlug } from './competition-slug';
@@ -22,10 +26,10 @@ import { CompetitionDeadline, CompetitionMatchChange, CompetitionNotice } from '
 import { CompetitionEntryPass } from './CompetitionEntryPass';
 import { CompetitionPublicDetail } from './CompetitionPublicDetail';
 import { CompetitionRegistrationFacts, CompetitionRegistrationPanel, CompetitionRulesContent, type CompetitionOrderReceipt } from './CompetitionRegistrationPanel';
-import { competitionMoney as money, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending, useCompetitionCountdown } from './competition-registration';
+import { competitionProjectBookable, competitionMoney as money, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending, useCompetitionCountdown } from './competition-registration';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
-import { COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
+import { COMPETITION_PAID_BRACKET_LEAD_MS, COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import PersonLink from '@/components/PersonLink';
 import { Flag } from '@/components/Flag';
@@ -82,32 +86,6 @@ const CompetitionSelfCamera = dynamic(() => import('./CompetitionVideoRoom').the
 import './online-competitions.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
-function statusLabel(status: string, t: ReturnType<typeof useT>) {
-  const labels: Record<string, string> = {
-    draft: t('草稿', 'Draft'), pending_approval: t('待平台审核', 'Pending review'), rejected: t('已退回修改', 'Changes requested'), reserved: t('待付款', 'Awaiting payment'), attended: t('已完赛', 'Finished'), published: t('已发布', 'Published'), completed: t('已结束', 'Completed'),
-    cancelled: t('已取消', 'Cancelled'), confirmed: t('报名成功', 'Registered'), pending_payment: t('待付款', 'Awaiting payment'),
-    checked_in: t('已检录', 'Checked in'), ready: t('待参赛', 'Ready'), competing: t('参赛中', 'Competing'),
-    finished: t('已完成', 'Finished'), refunded: t('已退款', 'Refunded'), expired: t('已过期', 'Expired'),
-    registration_open: t('报名中', 'Registration open'), registration_upcoming: t('即将报名', 'Registration opens soon'),
-    registration_closed: t('报名已截止', 'Registration closed'), in_progress: t('比赛进行中', 'In progress'), provisional_results: t('成绩公示', 'Provisional results'),
-  };
-  return labels[status] ?? status;
-}
-
-function publicCompetitionStatus(competition: OnlineCompetitionSummary, now: number) {
-  if (!now || competition.status !== 'published') return competition.status;
-  if (competition.finishedAt || (!competition.autoFinish && now >= Date.parse(competition.endsAt))) {
-    return competition.finalizedAt ? 'completed' : 'provisional_results';
-  }
-  if (now >= Date.parse(competition.startsAt)) return 'in_progress';
-  if (now >= Date.parse(competition.registrationOpensAt) && now < Date.parse(competition.registrationClosesAt)) return 'registration_open';
-  return now < Date.parse(competition.registrationOpensAt) ? 'registration_upcoming' : 'registration_closed';
-}
-
-const publicStatusOrder: Record<string, number> = {
-  in_progress: 0, registration_open: 1, registration_upcoming: 2, registration_closed: 3, provisional_results: 4, completed: 5,
-};
-
 const REGISTRATION_COUNTDOWN_MS = 600_000;
 const REGISTRATION_WARNING_MS = 86_400_000;
 
@@ -127,6 +105,7 @@ function useCompetitionListTime(items: OnlineCompetitionSummary[], browsing: boo
         const opens = Date.parse(item.registrationOpensAt);
         const warning = closes - (browsing ? REGISTRATION_COUNTDOWN_MS : REGISTRATION_WARNING_MS) + 1;
         const boundaries = [opens, closes, Date.parse(item.startsAt)];
+        if (item.format === 'advancement') boundaries.push(Date.parse(item.startsAt) - COMPETITION_PAID_BRACKET_LEAD_MS);
         if (warning > opens && warning < closes) boundaries.push(warning);
         if (!item.autoFinish) boundaries.push(Date.parse(item.endsAt));
         for (const boundary of boundaries) {
@@ -164,6 +143,7 @@ function competitionProjectSummary(projects: CompetitionProject[], lang: 'zh' | 
 export type CompetitionLobbyRecommendation = {
   competition: OnlineCompetitionSummary;
   registrationOpen: boolean;
+  now: number;
 };
 
 type RenderLobbyLead = (recommendation: CompetitionLobbyRecommendation | null | undefined) => ReactNode;
@@ -172,13 +152,13 @@ function competitionLobbyRecommendation(items: OnlineCompetitionSummary[], now: 
   let open: OnlineCompetitionSummary | undefined;
   let upcoming: OnlineCompetitionSummary | undefined;
   for (const item of items) {
-    if (item.isTest || registeredIds?.has(item.id) || !item.projects.some(project => project.available !== 0)) continue;
+    if (item.isTest || registeredIds?.has(item.id) || !item.projects.some(project => project.available !== 0 && competitionProjectBookable(item, project, now))) continue;
     const state = publicCompetitionStatus(item, now);
     if (state === 'registration_open' && (!open || Date.parse(item.startsAt) < Date.parse(open.startsAt))) open = item;
     if (state === 'registration_upcoming' && (!upcoming || Date.parse(item.startsAt) < Date.parse(upcoming.startsAt))) upcoming = item;
   }
   const competition = open ?? upcoming;
-  return competition ? { competition, registrationOpen: !!open } : null;
+  return competition ? { competition, now, registrationOpen: !!open } : null;
 }
 
 type CompetitionMode = 'browse' | CompetitionWorkspaceMode;
@@ -202,6 +182,7 @@ export function OnlineCompetitions({ id, mode = 'browse', initialReview = 'event
     return <PlatformState kind="permission" compact message={t('登录后可参加这场测试赛。', 'Sign in to join this test competition.')}
       permissionHref={'/account' + nextQuery((lang === 'zh' ? '/zh' : '') + href(id))} />;
   }
+  if (access.failed) return <PlatformState kind="error" onRetry={access.retry} />;
   if (!access.ready) return <PlatformState kind="loading" />;
   if (mode === 'review' && !admin) return <PlatformState kind="permission"
     message={t('只有网站管理员可以审核主办方申请。', 'Organizer applications can only be reviewed by site administrators.')}
@@ -226,7 +207,6 @@ const competitionListQuery = {
   event: parseAsStringEnum([...WCA_TIMED_EVENT_ORDER]),
   device: parseAsStringEnum(['ordinary', 'smart']),
 };
-const isPastCompetition = (status: string) => status === 'completed' || status === 'provisional_results';
 const timedCompetitionEvents = new Set<string>(WCA_TIMED_EVENT_ORDER);
 
 function CompetitionCatalogHeading() {
@@ -338,27 +318,32 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
   const finished = browsing ? rows.filter(({ status }) => isPastCompetition(status)) : [];
   const activeRows = browsing ? rows.filter(({ status }) => !isPastCompetition(status)) : rows;
   function renderRow({ item, status }: (typeof rows)[number]) {
-    const target = view === 'manage' || view === 'supervise' ? workspaceHref(view, item.id) : href(item.id);
+    const results = isPastCompetition(status) && status !== 'awaiting_results' && item.hasResults !== false;
+    const target = view === 'manage' || view === 'supervise' ? workspaceHref(view, item.id)
+      : results ? competitionResultsHref(href(item.id), item.format) : href(item.id);
     const enrolled = browsing && !!registeredIds?.has(item.id);
-    const action = isPastCompetition(status) ? t('查看成绩', 'View results') :
+    const action = results ? t('查看成绩', 'View results') :
       status === 'in_progress' ? t('查看赛况', 'View competition') : t('查看比赛', 'Details');
     const startTime = dateText(item.startsAt);
     const start = startTime.slice(0, 10);
     const dates = formatDateRangeIso(start, dateText(item.finishedAt ?? item.endsAt).slice(0, 10));
     const open = status === 'registration_open';
     const deadline = Date.parse(item.registrationClosesAt);
-    const lowest = item.projects.reduce<CompetitionProject | undefined>((best, project) =>
+    const matching = browsing ? item.projects.filter(p => (!eventFilter || p.project === eventFilter) && (!deviceFilter || p.device === deviceFilter)) : item.projects;
+    const offered = open ? matching.filter(p => competitionProjectBookable(item, p, now)) : matching;
+    const priced = open ? offered.filter(project => project.available !== 0) : offered;
+    const lowest = priced.reduce<CompetitionProject | undefined>((best, project) =>
       !best || project.amountMinor < best.amountMinor ? project : best, undefined);
-    const amount = lowest && new Intl.NumberFormat(lang, { style: 'currency', currency: lowest.currency, minimumFractionDigits: 0 })
-      .format(lowest.amountMinor / 100);
-    const price = lowest && (lowest.amountMinor === 0 ? (item.projects.some(project => project.amountMinor > 0)
+    const firstEntry = lowest ? (item.baseFeeMinor ?? 0) + lowest.amountMinor : 0;
+    const amount = lowest && competitionFeeText(firstEntry, lowest.currency);
+    const price = lowest && (firstEntry === 0 ? (priced.some(project => project.amountMinor > 0)
       ? t('含免费项目', 'Free options') : t('免费', 'Free'))
-      : item.projects.some(project => project.amountMinor > lowest.amountMinor) ? t(`${amount} 起`, `From ${amount}`) : amount);
+      : priced.length > 1 && priced.some(project => project.amountMinor > 0) ? t(`${amount} 起`, `From ${amount}`) : amount);
     const capacity = item.projects.reduce((sum, project) => sum + project.capacity, 0);
-    const available = open && capacity > 0 && item.projects.every(project => typeof project.available === 'number')
-      ? item.projects.reduce((sum, project) => sum + (project.available ?? 0), 0) : undefined;
+    const available = open && offered.length > 0 && offered.every(project => typeof project.available === 'number')
+      ? offered.reduce((sum, project) => sum + (project.available ?? 0), 0) : undefined;
     const title = competitionTitle(item, t);
-    const mode = competitionModeName(item.supervisionMode ?? 'supervised', t, browsing);
+    const mode = competitionModeName(item.supervisionMode ?? 'supervised', t);
     const format = competitionFormatName(item.format ?? item.setup?.format ?? 'average', t);
     const workspaceAction = view === 'supervise' ? t('进入监督席', 'Open supervision desk')
       : ['draft', 'rejected', 'pending_approval'].includes(status) ? t('查看草稿', 'View draft')
@@ -398,23 +383,22 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
         <div className="competition-list-heading">
           <h3 className="competition-list-title">{title}</h3>
           {item.isTest && <CompetitionTestBadge title={title} />}
-          {enrolled && <span className="sr-only">{t('已报名', 'Registered')}</span>}
+          {enrolled && <span className="competition-muted">{t('已报名', 'Registered')}</span>}
         </div>
         <div className="competition-list-description">
           {!!item.projects.length && <span>{devices.length === 1 ? projectNames : competitionProjectSummary(item.projects, lang, t)}</span>}
           {devices.length === 1 && <span>{competitionDeviceName(devices[0], t)}</span>}
           <span>{mode}</span>
-          <span className="sr-only">{format} {item.organizationName}</span>
-          {capacity > 0 && <span className={available === undefined ? 'sr-only competition-list-places' : 'sr-only competition-list-capacity'} data-urgency={available === 0 ? 'danger' : undefined}>
-            {available === undefined ? t(`共 ${capacity} 位`, `${capacity} places`)
-              : available === 0 ? t('已满', 'Full') : t(`剩 ${available} 个名额`, `${available} remaining`)}
+          <span>{format}</span><span>{item.organizationName}</span>
+          {available !== undefined && available > 0 && <span className="competition-list-capacity">
+            {t(`剩 ${available} 个名额`, `${available} remaining`)}
           </span>}
-          {open && now && deadline - now < REGISTRATION_COUNTDOWN_MS && <CompetitionListCountdown deadline={item.registrationClosesAt} />}
+          {open && priced.length > 0 && now && deadline - now < REGISTRATION_COUNTDOWN_MS && <CompetitionListCountdown deadline={item.registrationClosesAt} />}
         </div>
       </div>
       <div className="competition-list-summary">
-        <span className="competition-state" data-status={status}>{status === 'in_progress' ? t('进行中', 'In progress') : statusLabel(status, t)}</span>
-        <strong className="competition-list-fee">{price}</strong>
+        <span className="competition-state" data-status={status}>{open && !offered.length ? t('暂停报名', 'Unavailable') : available === 0 ? t('已满', 'Full') : statusLabel(status, t)}</span>
+        <strong className="competition-list-fee">{!isPastCompetition(status) && price}</strong>
         <span className="competition-list-action">{action}<ChevronRight size={15} aria-hidden /></span>
       </div>
     </AppLink>;
@@ -429,7 +413,7 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
     ...(['ordinary', 'smart'] as const).map(value => ({ value, label: competitionDeviceName(value, t) }))] as const;
   const searchLabel = t('搜索比赛或主办方', 'Search competitions or organizers');
   return <>
-    {renderLobbyLead?.(loading || !now ? undefined : competitionLobbyRecommendation(items, now, registeredIds))}
+    {renderLobbyLead?.(loading || !now ? undefined : error ? null : competitionLobbyRecommendation(items, now, registeredIds))}
     <div className={browsing ? 'competitions competition-catalog' : 'competitions'} id={browsing ? 'competition-catalog' : undefined}>
     {browsing && setFilters && <>
       <CompetitionCatalogHeading />
@@ -556,6 +540,8 @@ function CompetitionDetail({ id, view }: {
   const user = useAuthUser();
   const insideHost = useContext(CompetitionHostAccessContext);
   const outbound = insideHost ? { target: '_blank', rel: 'noopener noreferrer' } : undefined;
+  const router = useEntryRouter();
+  const [sessionId, setSessionId] = useQueryState('session', parseAsString.withDefault(''));
   const [ticketId, setTicketId] = useQueryState('project', parseAsString.withDefault(''));
   const [competition, setCompetition] = useState<OnlineCompetition | null>(null);
   const [loadedRegistrations, setRegistrations] = useState<CompetitionRegistration[]>([]);
@@ -564,22 +550,23 @@ function CompetitionDetail({ id, view }: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [registrationLoadError, setRegistrationLoadError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [receipts, setReceipts] = useState<CompetitionOrderReceipt[]>([]);
   const recentOrderId = receipts.at(-1)?.orderId;
-  const [registerPanel, setRegisterPanel] = useQueryState('register', parseAsBoolean);
+  const [divisionId, setDivisionId] = useQueryState('division', parseAsString.withDefault(''));
   const registrationRegion = useRef<HTMLDivElement>(null);
-  const focusProject = useCallback((projectId: string) => {
-    const options = registrationRegion.current?.querySelectorAll<HTMLButtonElement>('.competition-project:not(:disabled)');
-    const target = options && [...options].find(option => option.dataset.projectId === projectId);
-    focusCompetitionElement(target ?? options?.[0] ?? registrationRegion.current);
-  }, []);
-  const retryFocus = useRef('');
+  const [retry, setRetry] = useState({ projectId: '', revision: 0 });
   useEffect(() => {
-    if (!registerPanel || !retryFocus.current) return;
-    focusProject(retryFocus.current);
-    retryFocus.current = '';
-  }, [registerPanel, focusProject]);
-
+    if (!retry.projectId) return;
+    const options = registrationRegion.current?.querySelectorAll<HTMLElement>('.competition-project:not(:disabled)');
+    const target = options && [...options].find(item => item.dataset.projectId === retry.projectId);
+    focusCompetitionElement(target ?? registrationRegion.current);
+  }, [retry]);
   const [autoJoinVideo, setAutoJoinVideo] = useState(false);
   const bracket = useCompetitionBrackets(competition?.format === 'advancement'
     && ['published', 'completed'].includes(competition.status) ? competition.id : null, !!competition?.finalizedAt);
@@ -614,6 +601,7 @@ function CompetitionDetail({ id, view }: {
   const nextStatusChange = competition ? [
     Date.parse(competition.registrationOpensAt),
     Date.parse(competition.registrationClosesAt),
+    Date.parse(competition.startsAt) - COMPETITION_PAID_BRACKET_LEAD_MS,
     Date.parse(competition.startsAt) - COMPETITION_CHECK_IN_LEAD_MS,
     Date.parse(competition.startsAt), Date.parse(competition.endsAt),
     ...competition.sessions.flatMap(session => {
@@ -644,7 +632,7 @@ function CompetitionDetail({ id, view }: {
     void getOnlineCompetition(id).then(async result => {
       if (active) setCompetition(result.competition);
       if (user) {
-        try { const entries = await listCompetitionRegistrations(result.competition.id); if (active) { setRegistrations(entries.registrations); setRegistrationsLoaded(true); setRegistrationLoadError(''); } }
+        try { const entries = await listCompetitionRegistrations(result.competition.id, view === 'entry'); if (active) { setRegistrations(entries.registrations); setRegistrationsLoaded(true); setRegistrationLoadError(''); } }
         catch (error) { if (active) setRegistrationLoadError(competitionErrorMessage(error, t('报名记录加载失败，请刷新后重试。', 'Could not load your registrations. Refresh to retry.'))); }
       }
     })
@@ -670,10 +658,16 @@ function CompetitionDetail({ id, view }: {
     return () => { active = false; clearInterval(timer); };
   }, [liveRosterId, id, user?.uid, revision]);
 
-  function onOrdered(receipt: CompetitionOrderReceipt) {
-    setReceipts(items => [...items, receipt]);
-    void setRegisterPanel(false);
+  function onOrdered(added: CompetitionOrderReceipt[]) {
+    if (!mounted.current) return;
+    setReceipts(items => [...items, ...added]);
+    void setTicketId(null);
+    void setSessionId(null);
     refresh();
+    const order = added[0];
+    if (order && !order.confirmed && order.totalAmountMinor > 0) {
+      router.push((lang === 'zh' ? '/zh' : '') + '/platform/orders/' + encodeURIComponent(order.orderId));
+    }
   }
 
   if (view === 'entry' && loading && !competition && (activeRegistration || activeMatch || watch)) {
@@ -696,12 +690,12 @@ function CompetitionDetail({ id, view }: {
   const participant = view === 'entry';
   const supervision = competition.supervisionMode ?? 'supervised';
   const participantRegistrations = [...registrations];
-  const receiptByOrder = new Map(receipts.map(receipt => [receipt.orderId, receipt]));
   for (const receipt of receipts) {
     if (user?.uid === undefined || registrations.some(item => item.orderId === receipt.orderId)) continue;
     participantRegistrations.push({
       id: '', userId: user.uid, displayName: '', project: receipt.project.project, device: receipt.project.device,
-      sessionId: receipt.sessionId, orderId: receipt.orderId, status: receipt.confirmed ? 'confirmed' : 'reserved',
+      sessionId: receipt.sessionId, orderId: receipt.orderId, orderTotalMinor: receipt.totalAmountMinor,
+      chargedBaseFeeMinor: receipt.chargedBaseFeeMinor, status: receipt.confirmed ? 'confirmed' : 'reserved',
       createdAt: receipt.createdAt, canCheckIn: false, canRecordResult: false, resultRecordedAt: null,
     });
   }
@@ -757,18 +751,18 @@ function CompetitionDetail({ id, view }: {
   const settingUp = view === 'manage' && ['draft', 'pending_approval'].includes(competition.status);
   const registrationEligible = participant && (registrationOpen || draftPreview) && !selectedRegistration && (!user || registrationsLoaded);
   const unregistered = competition.projects.filter(ticket => !registrationFor(ticket));
-  const availableProjects = unregistered.filter(ticket => draftPreview || ticket.available !== 0);
-  const showRegistration = registrationEligible && availableProjects.length > 0;
-  const registrationFull = registrationEligible && unregistered.length > 0 && !showRegistration;
-  const hasLivePass = competition.projects.some(ticket => !!entryFor(ticket));
-  function openRegistration(projectId = ticketId) {
-    retryFocus.current = projectId || 'registration';
-    void setRegisterPanel(true);
-  }
+  const availableProjects = unregistered.filter(ticket => draftPreview || (ticket.available !== 0 && competitionProjectBookable(competition, ticket, now)));
+  const basePaid = participantRegistrations.some(entry => (entry.status === 'confirmed' || entry.status === 'attended')
+    && (entry.chargedBaseFeeMinor ?? 0) > 0);
+  const firstOrderPending = !basePaid && participantRegistrations.some(entry =>
+    isCompetitionPaymentPending(entry.status) && !competitionReservationExpired(entry, now) && (entry.chargedBaseFeeMinor ?? 0) > 0);
+  const showRegistration = registrationEligible && !firstOrderPending && availableProjects.length > 0;
+  const registrationFull = registrationEligible && unregistered.length > 0 && unregistered.every(ticket => ticket.available === 0);
+  const registrationPaused = registrationEligible && !firstOrderPending && unregistered.length > 0 && !registrationFull && !showRegistration;
   function retryRegistration(projectId: string) {
+    if (submitting) return;
     void setTicketId(projectId);
-    if (registerPanel) focusProject(projectId);
-    else openRegistration(projectId);
+    setRetry(previous => ({ projectId, revision: previous.revision + 1 }));
   }
   const assignedSessions = new Set(competition.sessions.filter(item => item.supervisorUserId === user?.uid).map(item => item.id));
   const rosterLabels: Record<CompetitionDuelStatus, string> = {
@@ -783,21 +777,23 @@ function CompetitionDetail({ id, view }: {
   };
   const ownDuelEntries = participant && competition.format === 'advancement'
     ? registrations.filter(item => ['confirmed', 'attended'].includes(item.status)) : [];
-  const duelSelection = competition.projects.find(ticket => ticket.id === ticketId);
+  const duelSelection = competition.projects.find(ticket => ticket.id === (divisionId || ticketId));
   const ownDuelEntry = ownDuelEntries.find(item => item.project === duelSelection?.project && item.device === duelSelection.device) ?? ownDuelEntries[0];
   const matches = bracket.brackets?.matches ?? [];
   const matchFor = (entry: CompetitionRegistration) => matches.find(match =>
     (match.playerA === entry.id || match.playerB === entry.id) && (match.status === 'pending' || competitionMatchPlayable(match)))
     ?? matches.find(match => match.id === entry.matchId && match.status === 'completed');
   const passportMatch = ownDuelEntry ? matchFor(ownDuelEntry) : undefined;
-  const canUseMatchPassport = (entry: CompetitionRegistration) => Boolean(entry.checkedInAt && matchFor(entry)
+  const checkedInOrInPerson = (entry: CompetitionRegistration) =>
+    !!entry.checkedInAt || (entry.sessionKind ?? competition.supervisionMode) === 'offline';
+  const canUseMatchPassport = (entry: CompetitionRegistration) => Boolean(checkedInOrInPerson(entry) && matchFor(entry)
     && !isCompetitionPaymentPending(entry.status) && !competitionReservationExpired(entry, now));
   const showMatchPassport = ownDuelEntry && canUseMatchPassport(ownDuelEntry);
   const feeder = passportMatch?.status === 'pending' && ownDuelEntry
     ? competitionMatchFeeder(matches, passportMatch.id, ownDuelEntry.id) : null;
   const myDuelDone = !!ownDuelEntry && (ownDuelEntry.status === 'attended' ||
     ['champion', 'runner_up', 'eliminated'].includes(ownDuelEntry.duelStatus ?? ''));
-  const passportEnter = !!ownDuelEntry?.checkedInAt && !!passportMatch && competitionMatchPlayable(passportMatch)
+  const passportEnter = !!ownDuelEntry && checkedInOrInPerson(ownDuelEntry) && !!passportMatch && competitionMatchPlayable(passportMatch)
     && !!passportMatch.playerA && !!passportMatch.playerB && now < Date.parse(competition.endsAt);
   const ownDuelTicket = competition.projects.find(ticket => ticket.project === ownDuelEntry?.project && ticket.device === ownDuelEntry.device);
   const rosterSeeds = competitionBracketSeeds(matches);
@@ -815,7 +811,7 @@ function CompetitionDetail({ id, view }: {
     .map(ticket => ({ value: ticket.id, label: `${eventDisplayName(ticket.project, lang === 'zh')} (${competitionDeviceName(ticket.device, t)})` }));
   const duelDivisionPicker = divisionOptions.length > 1 && <CompactSelect ariaLabel={t('我的参赛组别', 'My division')}
     label={divisionOptions.find(option => option.value === ownDuelTicket?.id)?.label}
-    value={ownDuelTicket?.id ?? ''} items={divisionOptions} showArrow onChange={value => { void setTicketId(value); }} />;
+    value={ownDuelTicket?.id ?? ''} items={divisionOptions} showArrow onChange={value => { void setDivisionId(value); }} />;
   const ownSchedule = ownDuelEntry ? matches.filter(match => match.playerA === ownDuelEntry.id || match.playerB === ownDuelEntry.id) : [];
   const personalSchedule = ownDuelEntry && ownSchedule.length > 0 && (
     <ul className="competition-personal-matches">
@@ -855,8 +851,13 @@ function CompetitionDetail({ id, view }: {
     {personalSchedule}
     {feeder && <CompetitionMatchFeeder feeder={feeder} />}
   </CompetitionMatchPassport>;
-  const isEntryPass = (item: CompetitionRegistration) => item.status === 'confirmed' || item.status === 'attended'
-    || isCompetitionPaymentPending(item.status) || competitionReservationExpired(item, now);
+  const activeDivisions = new Set(participantRegistrations
+    .filter(item => item.status === 'confirmed' || item.status === 'attended'
+      || (isCompetitionPaymentPending(item.status) && !competitionReservationExpired(item, now)))
+    .map(item => item.project + ':' + item.device));
+  const isEntryPass = (item: CompetitionRegistration) => competitionReservationExpired(item, now)
+    ? !activeDivisions.has(item.project + ':' + item.device)
+    : item.status === 'confirmed' || item.status === 'attended' || isCompetitionPaymentPending(item.status);
   const passes = participantRegistrations.filter(item => isEntryPass(item)
     && !(competition.format === 'advancement' && canUseMatchPassport(item)));
   const otherEntries = participant ? registrations.filter(item => !isEntryPass(item)) : roster;
@@ -946,22 +947,32 @@ function CompetitionDetail({ id, view }: {
   const participation = selectedRegistration && renderParticipation(selectedRegistration);
 
   const rules = <details id="competition-rules" className="competition-rules">
-    <MoreToggle as="summary">{t('参赛与退款规则', 'Participation and refund policies')}</MoreToggle>
+    <MoreToggle as="summary">{t('参赛规则', 'Participation rules')}</MoreToggle>
     <CompetitionRulesContent competition={competition} />
   </details>;
   const offstage = participant && !participation;
-  const registrationExpanded = showRegistration && (registerPanel ?? (!hasLivePass && Boolean(ticketId)));
   const registered = registrations.some(item => item.userId === user?.uid && ['confirmed', 'attended'].includes(item.status));
   const canShowResults = competition.format !== 'advancement' && ['published', 'completed'].includes(competition.status)
     && !selectedRegistration && (isPastCompetition(status) || now >= Date.parse(competition.startsAt));
   const appealDeadlineId = 'competition-appeal-deadline';
-  const showAppeals = offstage && status === 'provisional_results' && !competition.finalizedAt;
+  const showAppeals = offstage && isPastCompetition(status) && status !== 'completed' && !competition.finalizedAt;
+  const paymentGroups = new Map<string, CompetitionRegistration[]>();
+  for (const item of passes) {
+    if (item.orderId && isCompetitionPaymentPending(item.status) && !competitionReservationExpired(item, now)) {
+      const group = paymentGroups.get(item.orderId) ?? [];
+      group.push(item);
+      paymentGroups.set(item.orderId, group);
+    }
+  }
+  const firstRecent = passes.find(item => item.orderId === recentOrderId);
   const passCards = passes.length > 0 && <div className="competition-entry-passes">
         {passes.map(item => {
-          const receipt = receiptByOrder.get(item.orderId);
-          const project = receipt?.project
-            ?? competition.projects.find(ticket => ticket.project === item.project && ticket.device === item.device);
-          const session = competition.sessions.find(slot => slot.id === item.sessionId);
+          const orderEntries = paymentGroups.get(item.orderId);
+          if (orderEntries && orderEntries[0] !== item) return null;
+          const project = competition.projects.find(ticket => ticket.project === item.project && ticket.device === item.device);
+          const session = competition.sessions.find(slot => slot.id === item.sessionId)
+            ?? (item.sessionStartsAt && item.sessionEndsAt ? { startsAt: item.sessionStartsAt, endsAt: item.sessionEndsAt }
+              : competition.supervisorPool ? competition.sessions[0] : undefined);
           const canEnter = !!item.id && (item.canCheckIn
             || (competition.format !== 'advancement' && (!!item.resultRecordedAt
               || (!!item.checkedInAt && !!session && now < Date.parse(session.endsAt)))));
@@ -969,12 +980,14 @@ function CompetitionDetail({ id, view }: {
           const matchup = competition.format === 'advancement' && item.status === 'confirmed'
             ? match ? t(`已安排对阵 ${competitionMatchCode(match)}`, `Scheduled match ${competitionMatchCode(match)}`)
               : t('等待对阵', 'Awaiting matchup') : undefined;
-          return <CompetitionEntryPass key={item.orderId || item.id} matchup={matchup}
+          return <CompetitionEntryPass key={`${item.orderId}:${item.project}:${item.device}`} matchup={matchup}
             round={match ? competitionBracketRound(match.side, match.round, t) : undefined}
-            entry={item} project={project} session={session}
-            mode={item.sessionKind ?? supervision} fresh={!!recentOrderId && recentOrderId === item.orderId} now={now}
+            entry={item} project={project} session={session} orderEntries={orderEntries}
+            mode={item.sessionKind ?? supervision} fresh={item === firstRecent} now={now}
             canEnter={canEnter} onEnter={() => { void setActiveRegistration(item.id); }}
-            onRetry={project && showRegistration && !entryFor(project) ? () => retryRegistration(project.id) : undefined} />;
+            onRetry={project && showRegistration && !entryFor(project) ? () => retryRegistration(project.id) : undefined}>
+            {item.canWithdraw && registrationOpen && <CompetitionWithdrawal entryId={item.id} onWithdrawn={refresh} />}
+          </CompetitionEntryPass>;
         })}
       </div>;
   const title = competitionTitle(competition, t);
@@ -1006,11 +1019,10 @@ function CompetitionDetail({ id, view }: {
       </details>}
     </> : null;
     const scores = <>
-      {showBracket && status === 'provisional_results' && <p className="competition-muted">{t('成绩公示', 'Provisional results')}</p>}
       {showSoloTables && !finished && <CompetitionSoloTables competition={competition} />}
       {canShowResults && <CompetitionResults competition={competition} revision={revision} ownEntries={registrations} offstage finished={finished} />}
-      {showSoloTables && finished && <CompetitionSoloTables competition={competition} />}
-      {showBracket && <CompetitionBracket competition={competition} bracket={bracket} registrations={registrations}
+      {showSoloTables && finished && <CompetitionSoloTables competition={competition} finished />}
+      {showBracket && <CompetitionBracket competition={competition} finished={finished} bracket={bracket} registrations={registrations}
         manage={false} allowGeneration={false} offstage />}
     </>;
     const appealEntries = showAppeals ? registrations.filter(item => item.userId === user?.uid
@@ -1027,11 +1039,13 @@ function CompetitionDetail({ id, view }: {
     </section> : finished && registered && !showAppeals ? <p className="competition-appeal-deadline">
       {t('申诉已截止', 'Appeals closed')}
     </p> : null;
-    const registration = registrationExpanded ? <div ref={registrationRegion} className="competition-registration-region" tabIndex={-1}>
-      <CompetitionRegistrationPanel competition={competition} routeId={id} ticketId={ticketId}
+    const registration = showRegistration ? <div ref={registrationRegion} className="competition-registration-region" tabIndex={-1}>
+      <CompetitionRegistrationPanel key={`${recentOrderId ?? ''}:${retry.revision}`} competition={competition} routeId={id} ticketId={ticketId}
         onProject={value => { void setTicketId(value); }}
-        entryFor={entryFor} now={now} signedIn={!!user} preview={!!draftPreview}
-        onOrdered={onOrdered} onRefresh={refresh} publicLayout />
+        selectedSession={sessionId} onSession={value => { void setSessionId(value); }}
+        busy={submitting} setBusy={setSubmitting}
+        entryFor={entryFor} basePaid={basePaid} now={now} user={user} preview={!!draftPreview}
+        onOrdered={onOrdered} onRefresh={refresh} />
     </div> : undefined;
     return <CompetitionPublicDetail competition={competition} title={title} status={status}
       hrefToResults={showBracket ? '#competition-bracket' : canShowResults ? '#competition-results' : undefined}
@@ -1039,19 +1053,23 @@ function CompetitionDetail({ id, view }: {
         : showSoloTables ? '#competition-solo-tables' : undefined}
       badge={competition.isTest && <CompetitionTestBadge title={title} />}
       share={<CompetitionShareLink id={competition.slug || competition.id} compact />}
-      notice={<CompetitionNotice id={competition.id} status={competition.status} startsAt={competition.startsAt} />}
+      notice={<>
+        <CompetitionNotice id={competition.id} status={competition.status} startsAt={competition.startsAt} />
+        {competition.isTest && competition.canCleanupSoloTest &&
+          <CompetitionTestControls competition={competition} canStart={false} onStarted={refresh} />}
+      </>}
       errors={errors} personal={personal} rules={rules} history={history} scores={scores} reviews={reviews} registration={registration}
       venue={competition.offlineVenue && <CompetitionVenue venue={competition.offlineVenue} />}
-      onRegister={showRegistration ? () => openRegistration() : undefined}
-      registrationFull={registrationFull} availableProjects={availableProjects}
-      onCloseRegistration={() => { void setRegisterPanel(false); }}
-      hasLivePass={hasLivePass} isDraftPreview={!!draftPreview} />;
+      registrationFull={registrationFull} registrationPaused={registrationPaused} isDraftPreview={!!draftPreview} />;
   }
   const endsAt = competition.finishedAt ?? competition.endsAt;
   const [startDay, startTime] = dateText(competition.startsAt).split(' ');
   const [endDay, endTime] = dateText(endsAt).split(' ');
   return <div className="competitions" data-competition-view={view} data-duel={competition.format === 'advancement' || undefined}>
     {errors}
+    {competition.hasChief === false && !isPastCompetition(status) && <p role="alert" className="competition-error">
+      {t('请安排一名未参赛的机构所有者或管理员担任主裁，恢复报名和执裁。', 'Assign a non-competing owner or administrator as chief judge to resume registration and judging.')}
+    </p>}
     <header className="competition-heading competition-detail-heading competition-workspace-heading">
       <div className="competition-workspace-context">
         <div className="competition-detail-title">
@@ -1074,11 +1092,16 @@ function CompetitionDetail({ id, view }: {
         <button type="button" className="competition-icon-button" aria-label={t('刷新赛事', 'Refresh competition')} onClick={refresh}><RefreshCw size={17} /></button>
       </div>
     </header>
-    {view === 'manage' && competition.isTest && hasAdminAccess(user) && <CompetitionTestControls key={competition.id} competition={competition}
+    {view === 'manage' && competition.isTest && competition.canManage && <CompetitionTestControls key={competition.id} competition={competition}
       canStart={competition.status === 'published' && now > 0 && now < Date.parse(competition.startsAt)}
       onStarted={() => { setNow(Date.now()); refresh(); bracket.refresh(); }} />}
     {settingUp && competition.canManage && <CompetitionDraftForm key={competition.id} competition={competition} onSaved={refresh} />}
     {view === 'manage' && !settingUp && <>
+      {registrations.some(item => item.status === 'reserved' && !competitionReservationExpired(item, now)) &&
+        <p role="status" className="competition-muted">{t('仍有待付款名额。', 'Some reservations are awaiting payment.')}
+          {duelRoster && t('待付款名额全部确认或释放后才能出签。', 'The draw will wait for all reservations to be confirmed or released.')}</p>}
+      {duelRoster && bracket.brackets && !bracket.brackets.generated && now >= Date.parse(competition.registrationClosesAt) &&
+        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending · View tables')}</button>}
       <dl className="competition-host-kpis">
         <div><dt>{t('已报名', 'Registered')}</dt><dd>{registrations.filter(item => ['confirmed', 'attended'].includes(item.status)).length}</dd></div>
         <div><dt>{t('已检录', 'Checked in')}</dt><dd>{registrations.filter(item => item.checkedInAt).length}</dd></div>
@@ -1100,7 +1123,12 @@ function CompetitionDetail({ id, view }: {
         { value: 'results', label: t('赛后处理与结算', 'Results and settlement') },
       ] as const} value={hostTab} onChange={setHostTab} />
     </>}
-    {view === 'manage' && !settingUp && <>{hostTab === 'roster' && entries}{hostTab === 'tables' && participation}</>}
+    {view === 'manage' && !settingUp && <>
+      {registrations.some(item => item.status === 'reserved' && !competitionReservationExpired(item, now)) &&
+        <p role="status" className="competition-muted">{t('仍有待付款名额。', 'Some reservations are awaiting payment.')}
+          {duelRoster && t('待付款名额全部确认或释放后才能出签。', 'The draw will wait for all reservations to be confirmed or released.')}</p>}
+      {duelRoster && bracket.brackets && !bracket.brackets.generated && now >= Date.parse(competition.registrationClosesAt) &&
+        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending · View tables')}</button>}{hostTab === 'roster' && entries}{hostTab === 'tables' && participation}</>}
     {view === 'supervise' && competition.supervisorPool && competition.canSupervise && <CompetitionPoolQueue
       competitionId={competition.id} duel={competition.format === 'advancement'} onChange={assignment => {
         if (competition.format === 'advancement') { void setActiveMatch(assignment?.id ?? null); bracket.refresh(); }
@@ -1115,7 +1143,7 @@ function CompetitionDetail({ id, view }: {
         activeId={activeRegistration} onSelect={id => { void setActiveRegistration(id); }}
         renderSeat={entry => renderParticipation(entry, true)} />)}
     {competition.format === 'advancement' && ['published', 'completed'].includes(competition.status) && !selectedRegistration && view !== 'supervise' && (!duelRoster || hostTab === 'tables') &&
-      <CompetitionBracket competition={competition} bracket={bracket} registrations={participant ? registrations : []} manage={view === 'manage'}
+      <CompetitionBracket competition={competition} finished={isPastCompetition(status)} bracket={bracket} registrations={participant ? registrations : []} manage={view === 'manage'}
         allowGeneration={competition.status === 'published' && now >= Date.parse(competition.registrationClosesAt)} />}
     {competition.format !== 'advancement' && view !== 'supervise' && (view !== 'manage' || hostTab === 'tables') && ['published', 'completed'].includes(competition.status) && (!participant || (!selectedRegistration && (['completed', 'provisional_results'].includes(status) || now >= Date.parse(competition.startsAt))))
       ? <CompetitionResults competition={competition} revision={revision} ownEntries={participant ? registrations : []} /> : null}
@@ -1647,8 +1675,7 @@ function CompetitionScoreboard({ group, competition, ownIds, finished }: {
   const heading = useId();
   const { project, device, finalizedAt } = group[0];
   const ownResult = finished ? undefined : group.find(row => ownIds.has(row.id));
-  const rankFor = (row: CompetitionScoreRow) => row.rank === undefined
-    ? group.findIndex(other => other.average === row.average && other.best === row.best) + 1 : row.rank;
+  const rankFor = (row: CompetitionScoreRow) => row.rank ?? null;
   const ownRank = ownResult ? rankFor(ownResult) : null;
   return <section className="competition-scoreboard">
     <h3 id={heading}>{eventDisplayName(project, lang === 'zh')} ({competitionDeviceName(device, t)})
@@ -1781,7 +1808,7 @@ function CompetitionResults({ competition, revision, ownEntries, offstage = fals
               <th scope="col">Ao5</th><th scope="col" aria-label={t('最佳单次', 'Best single')}>{t('最佳', 'Best')}</th>
             </tr></thead>
             {group.map(row => {
-              const rank = row.rank === undefined ? group.findIndex(other => other.average === row.average && other.best === row.best) + 1 : row.rank;
+              const rank = row.rank ?? null;
               return <tbody key={row.id}>
                 <tr>
                   <td>{row.reviewRequired ? t('待复核', 'Under review') : <CompetitionRank rank={rank} final={!!row.finalizedAt} />}</td>
@@ -1842,7 +1869,7 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
   const unfinishedCount = duel ? (bracket?.matches.filter(match => !['completed', 'bye'].includes(match.status)).length ?? 0)
     : registrations.filter(entry => entry.status === 'confirmed' && !entry.resultRecordedAt).length;
   const unfinished = duel ? !allMatchesDecided : unfinishedCount > 0;
-  const free = competition.projects.length > 0 && competition.projects.every(project => project.amountMinor === 0);
+  const free = !competition.baseFeeMinor && competition.projects.length > 0 && competition.projects.every(project => project.amountMinor === 0);
   const finalizedAt = competition.finalizedAt ?? settlement?.finalizedAt;
   const unsettledDisputes = disputes?.filter(issue => !issue.resolvedAt).length ?? 0;
   const stillOpen = duel
@@ -1868,9 +1895,9 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
   return <section className="competition-management">
     <h2>{section === 'scores' ? t('成绩复核', 'Result review') : t('赛后处理', 'After the competition')}</h2>
     {section !== 'settlement' && <>
-    {competition.supervisionMode === 'offline' && competition.status === 'published' && now >= Date.parse(competition.startsAt) && <OfflineResults
+    {!duel && competition.supervisionMode === 'offline' && competition.status === 'published' && !competition.finishedAt && now >= Date.parse(competition.startsAt) && now < Date.parse(competition.endsAt) && <OfflineResults
       registrations={registrations} busy={busy} onRecord={(registrationId, attempts) => act(() => recordOfflineCompetitionResults(competition.id, [{ registrationId, attempts }]))} />}
-    {competition.status === 'published' && competition.supervisionMode === 'self_service' &&
+    {!duel && competition.status === 'published' && competition.supervisionMode === 'self_service' &&
       <CompetitionAo5Reviews entries={registrations} onSaved={onSaved} />}
     {competition.status === 'published' && duel && (competition.canReviewIntegrity ?? competition.canPublish) &&
       <CompetitionDuelReviews competitionId={competition.id} onSaved={onSaved} tableLabel={id => {

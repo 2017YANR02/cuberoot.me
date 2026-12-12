@@ -43,6 +43,8 @@ export type CompetitionCubeTransport = {
   firstTurnRequired?: boolean;
   keepScrambleUntilAligned?: boolean;
   retainInterrupted?: boolean;
+  /** Local tests never need a persistent retry queue. */
+  ephemeral?: boolean;
 };
 
 const defaultGuidance: SmartCubeGuidanceState = { correctionActive: false, hint: null, match: null };
@@ -202,7 +204,9 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
         if (transport) await transport.report(report, queued.key);
         else await reportCompetitionTelemetry(id, duel, attempt.round.number, report, queued.key);
         if (stillCurrent()) pending.current = null;
-        try { localStorage.removeItem(`competition-arena-report:${attempt.id}`); } catch { /* Already recorded. */ }
+        if (!transport?.ephemeral) {
+          try { localStorage.removeItem(`competition-arena-report:${attempt.id}`); } catch { /* Already recorded. */ }
+        }
       }
       if (stillCurrent()) setSyncError(false);
     } catch {
@@ -312,14 +316,17 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
           else {
             pending.current = { key: crypto.randomUUID(), report };
             rememberReplay({ ...report, timestamp });
-            persistItem(`competition-arena-report:${roundId}`, JSON.stringify({ startKey: context.startKey, pending: pending.current }));
+            if (!transport?.ephemeral) {
+              persistItem(`competition-arena-report:${roundId}`, JSON.stringify({ startKey: context.startKey, pending: pending.current }));
+            }
           }
         }
         void flush();
       },
     }, { ...transport, lateConnection: late });
     try {
-      const stored = JSON.parse(localStorage.getItem(`competition-arena-report:${roundId}`) ?? 'null') as { startKey: string; pending: PendingReport } | null;
+      const stored = transport?.ephemeral ? null :
+        JSON.parse(localStorage.getItem(`competition-arena-report:${roundId}`) ?? 'null') as { startKey: string; pending: PendingReport } | null;
       if (stored?.pending?.report.serverIssuedAt === round.issued && typeof stored.startKey === 'string') {
         context.startKey = stored.startKey;
         pending.current = stored.pending;

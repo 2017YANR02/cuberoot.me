@@ -997,12 +997,6 @@
 .calendar-page .event-bar.is-cancelled {
     opacity: 0.55;
 }
-.calendar-page .event-bar.is-cancelled .event-bar-name {
-    text-decoration: line-through;
-}
-.calendar-page .modal-title-name.is-cancelled {
-    text-decoration: line-through;
-}
 .calendar-page .modal-cancelled-tag {
     display: inline-block;
     margin-left: 8px;
@@ -1207,18 +1201,7 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 .compact-flag-tile.is-cancelled { opacity: 0.4; }
-.compact-flag-tile.is-cancelled::after {
-    /* 取消比赛叠一道斜线 */
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to bottom right,
-        transparent calc(50% - 0.5px),
-        var(--text-sub) calc(50% - 0.5px),
-        var(--text-sub) calc(50% + 0.5px),
-        transparent calc(50% + 0.5px));
-    pointer-events: none;
-}
+
 /* 同国家当日 >1 场,右下角 N 提示 */
 .compact-flag-count {
     position: absolute;

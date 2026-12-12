@@ -9,7 +9,7 @@ export const PUSH_TOKEN = /^((?:\d+(?:-\d+)?)?[A-Za-z]w?[2'′]{0,2})p$/;
 /** Keep UTF-16 editor offsets when push suffixes and FTN clauses share an alg
  * with rich-text marks. Comments may immediately follow a marked move. */
 export function simFingerMarkSource(text: string): string {
-  return text.replace(/\/\/[^\n]*|[^\s↑↓·｜|/]+/g, token => {
+  return text.replace(/[=*]/g, ' ').replace(/\/\/[^\n]*|[^\s↑↓·｜|/]+/g, token => {
     if (token.startsWith('//')) return ' '.repeat(token.length);
     const move = FTN_TOKEN.exec(token)?.[1] ?? token;
     return (PUSH_TOKEN.exec(move)?.[1] ?? move).replace(/′/g, "'").padEnd(token.length);

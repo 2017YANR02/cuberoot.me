@@ -1,12 +1,71 @@
 import type { useT } from '@/hooks/useT';
+import { isPlatformTimerTask, platformLessonTasks, PLATFORM_MAX_LESSON_TASKS, type PlatformTimerTask } from '@cuberoot/shared/platform';
 import { platformQrLinksProblem, platformQrTargetProblem, type PlatformQrLink, type PlatformQrTargetKind } from '@/lib/platform-qr-landing';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { platformLocalDateTime, platformMajorToMinor, platformMinorToMajor } from '@/lib/platform-commerce-fields';
 import { type FieldSpec } from './PlatformActionTypes';
 import { isPlatformInstructorApplication } from '@/lib/platform-routes';
 
+// Keep incomplete numbers editable and recoverable. An empty list explicitly removes all tasks.
+export type LessonTimerTaskDraft = {
+  editorKey?: string;
+  taskKey?: string;
+  eventId: string;
+  targetCount: string;
+  maxSeconds: string | null;
+  drill?: string;
+  maxGapSeconds?: string;
+  maxTps?: string;
+};
+
+function exactMilliseconds(value: string | undefined) {
+  const seconds = Number(value);
+  const ms = Math.round(seconds * 1000);
+  return ms / 1000 === seconds ? ms : NaN;
+}
+
+export function lessonTimerTaskValue(draft: LessonTimerTaskDraft): PlatformTimerTask | undefined {
+  const task = {
+    ...(draft.taskKey !== undefined ? { taskKey: draft.taskKey } : {}),
+    eventId: draft.eventId,
+    targetCount: Number(draft.targetCount),
+    maxMs: draft.maxSeconds === null ? null : exactMilliseconds(draft.maxSeconds),
+    ...(draft.drill !== undefined && draft.drill !== 'full' ? { drill: draft.drill } : {}),
+    ...(draft.drill === 'slow' ? {
+      maxGapMs: exactMilliseconds(draft.maxGapSeconds),
+      maxTps: Number(draft.maxTps),
+    } : {}),
+  };
+  return isPlatformTimerTask(task) ? task : undefined;
+}
+
+export function lessonTimerTaskValues(drafts: LessonTimerTaskDraft[]): PlatformTimerTask[] | undefined {
+  if (drafts.length > PLATFORM_MAX_LESSON_TASKS) return undefined;
+  const tasks: PlatformTimerTask[] = [];
+  for (const draft of drafts) {
+    const task = lessonTimerTaskValue(draft);
+    if (!task) return undefined;
+    tasks.push(task);
+  }
+  return tasks;
+}
+
+export function sameLessonTimerTasks(left: LessonTimerTaskDraft[], right: LessonTimerTaskDraft[]): boolean {
+  return JSON.stringify(lessonTimerTaskValues(left)) === JSON.stringify(lessonTimerTaskValues(right));
+}
+
 export function initialValue(spec: FieldSpec, entity?: PlatformEntity): string | boolean {
   const value = entity?.data?.[spec.key] ?? spec.defaultValue ?? (spec.kind === 'boolean' ? false : spec.kind === 'select' ? spec.options?.[0]?.value ?? '' : '');
+  if (spec.key === 'timerTasks') return JSON.stringify(platformLessonTasks(entity?.data ?? {}).map((value, index) => ({
+    editorKey: String(index),
+    taskKey: value.taskKey,
+    eventId: value.eventId, targetCount: String(value.targetCount), maxSeconds: value.maxMs === null ? null : String(value.maxMs / 1000),
+    drill: value.drill,
+    ...(value.drill === 'slow' ? {
+      maxGapSeconds: String(value.maxGapMs! / 1000),
+      maxTps: String(value.maxTps),
+    } : {}),
+  } satisfies LessonTimerTaskDraft)));
   if (spec.kind === 'boolean') return Boolean(value);
   if (spec.kind === 'money') return entity?.data?.[spec.key] == null ? String(spec.defaultValue ?? '') : platformMinorToMajor(value);
   if (spec.kind === 'datetime-local') return platformLocalDateTime(value);
@@ -23,6 +82,7 @@ export function formLines(value: string): string[] {
 export function payloadValue(spec: FieldSpec, value: string | boolean): unknown {
   if (spec.kind === 'boolean') return Boolean(value);
   const string = String(value).trim();
+  if (spec.key === 'timerTasks') return lessonTimerTaskValues(JSON.parse(string || '[]'));
   if (spec.kind === 'money') return platformMajorToMinor(string);
   if (spec.kind === 'markdown') return { markdown: String(value) };
   if (spec.kind === 'datetime-local') return string ? new Date(string).toISOString() : null;

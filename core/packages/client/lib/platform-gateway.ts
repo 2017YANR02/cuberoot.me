@@ -117,9 +117,12 @@ function readPath(resource: PlatformResource, options: PlatformLoadOptions): str
   const rawQuery = queryString(options);
   const reviewsOnly = resource === 'courses' && id && options.reviewPage;
   const version = resource === 'courses' ? (reviewsOnly ? 6 : !id && (options.facets || options.trialOnly || options.puzzle) ? 8 : 7)
-    : ['paths', 'events', 'news', 'products', 'search'].includes(resource) ? 3
+    : resource === 'events' ? 4
+    : ['paths', 'news', 'products', 'search'].includes(resource) ? 3
+    : resource === 'account-courses' ? 3
     : resource === 'account-progress' && options.includeTrialHistory ? 2
-    : ['orders', 'admin-orders', 'admin-applications', 'account-courses', 'instructor-students', 'instructor-earnings'].includes(resource) ? 2 : null;
+    : id && (resource === 'orders' || resource === 'admin-orders') ? 4
+    : ['orders', 'admin-orders', 'admin-applications', 'instructor-students', 'instructor-earnings'].includes(resource) ? 2 : null;
   const query = version ? rawQuery + (rawQuery ? '&' : '?') + 'v=' + version : rawQuery;
   switch (resource) {
     case 'search': return `/v1/platform/search${query}`;
@@ -390,6 +393,14 @@ export async function loadPlatformLessonMedia(lessonId: string, signal?: AbortSi
   return handleApi<PlatformLessonMedia>(response);
 }
 
+export async function loadLessonUploadPreview(courseId: string, nodeId: string, signal?: AbortSignal) {
+  const response = await sessionFetch(apiUrl(
+    `/v1/platform/instructor/courses/${encodeURIComponent(courseId)}/lesson-uploads/${encodeURIComponent(nodeId)}/preview`,
+  ), { headers: authHeaders(false), cache: 'no-store', signal });
+  if (response.status === 401 || response.status === 403) throw new PlatformPermissionError(response.status);
+  return handleApi<Pick<PlatformLessonMedia, 'accessUrl' | 'mimeType' | 'expiresAt'>>(response);
+}
+
 export async function loadPlatformManagedLessonMedia(
   scope: PlatformCourseManagementScope,
   courseId: string,
@@ -483,10 +494,10 @@ async function write(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', 
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   if (response.status === 401 || response.status === 403) throw new PlatformPermissionError(response.status);
-  if (response.status === 409 && method === 'PATCH' && /^\/v1\/platform\/(admin|instructor)\/courses\/[^/]+$/.test(path)) {
+  if (response.status === 409 && method === 'PATCH' && /^\/v1\/platform\/(admin|instructor)\/courses\/[^/]+(?:\/lessons\/[^/]+)?$/.test(path)) {
     const envelope = asRecord(await response.clone().json().catch(() => null));
     const details = asRecord(asRecord(envelope?.error)?.details);
-    if (details?.reason === 'course_edit_conflict') throw new PlatformCourseEditConflict();
+    if (details?.reason === 'course_edit_conflict' || details?.reason === 'lesson_tasks_conflict') throw new PlatformCourseEditConflict();
   }
   return handleApi<PlatformActionResult>(response);
 }

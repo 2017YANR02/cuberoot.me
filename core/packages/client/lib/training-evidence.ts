@@ -136,7 +136,7 @@ export function parseTrainingAssignmentDestination(
   }
 }
 
-function uuidV4(): string {
+export function uuidV4(): string {
   if (typeof crypto === 'undefined') throw new Error('secure random source is unavailable');
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = new Uint8Array(16);

@@ -6,6 +6,8 @@ import { platformRouter, privateNoStore } from '../platform/http.js';
 import { readJsonObject, resourceId, stringField } from '../platform/validation.js';
 import { assertRefundProvider, runProviderRefund, type RefundProviderInput } from '../platform/refund_provider.js';
 import { completePlatformFullRefund } from '../platform/commerce/refund-service.js';
+import { retireCompetitionVideoGeneration } from './video_rooms.js';
+import { checkCompetitionRefund } from '../platform/commerce/competition-fees.js';
 
 export const platformRefundRoutes = platformRouter();
 
@@ -22,13 +24,13 @@ type RefundRow = Record<string, unknown> & {
 
 async function lockOrder(db: PlatformDb, orderId: string) {
   // The same competition -> order order is used by manual refunds and settlement.
-  await platformQuery(db, `SELECT c.event_id FROM platform_competitions c WHERE EXISTS (
+  const competitions = await platformQuery(db, `SELECT c.event_id FROM platform_competitions c WHERE EXISTS (
     SELECT 1 FROM platform_order_items i JOIN platform_event_ticket_types t ON t.id=i.event_ticket_type_id
     WHERE i.order_id=$1::uuid AND t.event_id=c.event_id) ORDER BY c.event_id FOR UPDATE OF c`, [orderId]);
   const [order] = await platformQuery<{ id: string; buyer_user_id: number | string; status: string; total_amount_minor: number | string; currency: string }>(db,
     `SELECT id::text,buyer_user_id,status,total_amount_minor,currency FROM platform_orders WHERE id=$1::uuid FOR UPDATE`, [orderId]);
   if (!order) notFound('Order');
-  return order;
+  return { ...order, competition: competitions.length > 0 };
 }
 
 async function refund(db: PlatformDb, id: string, lock = false): Promise<RefundRow> {
@@ -60,18 +62,22 @@ async function audit(db: PlatformDb, actor: PlatformActor, id: string, action: s
 /** A persisted approval precedes external I/O. Timeout retries retain the same merchant refund number. */
 export async function synchronizePlatformRefund(id: string, actor: PlatformActor, allowCreate: boolean) {
   const claimed = await platformTransaction(async db => {
-    const initial = await refund(db, id); await lockOrder(db, initial.order_id);
+    const initial = await refund(db, id); const order = await lockOrder(db, initial.order_id);
     const row = await refund(db, id, true);
     if (!row.approved_at || !row.merchant_request_id) conflict('The refund has not been approved for automatic execution');
     if (row.status === 'succeeded' || (row.processing_until && Date.parse(row.processing_until) > Date.now())) return { row, input: null };
+    if (order.competition) await checkCompetitionRefund(db, row.order_id, 'provider');
     const input = await inputFor(db, row); assertRefundProvider(input);
     await platformQuery(db, `UPDATE platform_refunds SET processing_until=NOW()+INTERVAL '3 minutes' WHERE id=$1::uuid`, [id]);
     return { row, input };
   });
   if (!claimed.input) return view(claimed.row);
   try {
+    // Approval is durable. Later participation is handled during fulfillment,
+    // without suppressing an idempotent retry if the provider missed the request.
     const result = await runProviderRefund(claimed.input, allowCreate);
-    return await platformTransaction(async db => {
+    let rooms: Awaited<ReturnType<typeof completePlatformFullRefund>> = [];
+    const updated = await platformTransaction(async db => {
       await lockOrder(db, claimed.row.order_id); const row = await refund(db, id, true);
       if (row.status === 'succeeded') return view(row);
       const nextStatus = result?.status ?? 'pending';
@@ -81,11 +87,13 @@ export async function synchronizePlatformRefund(id: string, actor: PlatformActor
       [id,nextStatus,result?.id ?? null,result?.providerStatus ?? null,result ? (nextStatus==='failed' ? 'provider_failed' : null) : 'provider_not_found']);
       if (nextStatus === 'succeeded') {
         const evidence = createHash('sha256').update(`${claimed.input!.provider}:${result!.id}:${claimed.input!.requestId}`).digest('hex');
-        await completePlatformFullRefund(db, actor, row.order_id, id, evidence);
+        rooms = await completePlatformFullRefund(db, actor, row.order_id, id, evidence);
       }
       await audit(db, actor, id, 'commerce.refund.provider_checked', { status: nextStatus, providerStatus: result?.providerStatus ?? null });
       return view(await refund(db,id));
     });
+    for (const room of rooms ?? []) void retireCompetitionVideoGeneration(room.id, room.generation);
+    return updated;
   } catch {
     // A failed HTTP request does not prove the money stayed put. Never create a fresh refund number.
     await platformQuery(platformDb(), `UPDATE platform_refunds SET failure_code='provider_check_required',
@@ -153,9 +161,10 @@ platformRefundRoutes.post('/platform/orders/:id/refund-requests', async c => {
 platformRefundRoutes.post('/admin/refunds/:id/approve', async c => {
   const actor=await requirePlatformAdmin(c),id=resourceId(c.req.param('id')),body=await readJsonObject(c);
   const result=await withIdempotency(c,actor,`commerce.refund.approve:${id}`,body,async db=>{
-    const initial=await refund(db,id);await lockOrder(db,initial.order_id);const row=await refund(db,id,true);
+    const initial=await refund(db,id);const order=await lockOrder(db,initial.order_id);const row=await refund(db,id,true);
     if(row.status==='succeeded')return {status:200,body:view(row)};
     if(row.status==='cancelled' || (!row.approved_at && row.status!=='requested'))conflict('This refund cannot be approved');
+    if (order.competition) await checkCompetitionRefund(db, row.order_id, row.approved_at ? 'provider' : 'approve');
     assertRefundProvider(await inputFor(db,row));
     await platformQuery(db,`UPDATE platform_refunds SET status='pending',approved_at=COALESCE(approved_at,NOW()),
       decided_by_user_id=$2,decided_by_actor_key=$3 WHERE id=$1::uuid`,[id,actor.userId,actor.ownerKey]);

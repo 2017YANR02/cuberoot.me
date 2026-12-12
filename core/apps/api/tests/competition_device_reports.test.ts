@@ -24,7 +24,7 @@ beforeEach(()=>{
     if(sql.includes('SELECT scramble,issued_at'))return [attempt];
     if(sql.includes('INSERT INTO platform_competition_device_reports')){if(runExists)return [];runExists=true;return [{runId:id,startedAt:issuedAt}];}
     if(sql.includes('UPDATE platform_competition_device_reports')){if(!runExists||reported||values[3]!==id)return [];reported=true;return [{reportedAt:issuedAt}];}
-    if(sql.includes('UPDATE platform_competition_attempts SET centiseconds'))return [{attempt_number:1}];
+    if(/UPDATE platform_competition_attempts a\s+SET centiseconds/.test(sql))return [{attempt_number:1}];
     if(sql.includes('SELECT d.report'))return [{report,runId:id,reportedAt:issuedAt,user_id:1,supervisor_user_id:2}];
     if(sql.includes('SELECT 1 FROM platform_event_registrations r') && (values[1] === 2 || values[2])) return [{ authorized: true }];
     return [];
@@ -55,7 +55,7 @@ describe('device run HTTP boundaries',()=>{
     expect((await post('',{...report,scramble:'U R'})).status).toBe(409);
     expect((await post('',report)).status).toBe(201);
     expect((await post('',report)).status).toBe(409);
-    expect(mocks.query.mock.calls.filter(call=>/UPDATE platform_competition_attempts SET centiseconds/.test(call[1])))
+    expect(mocks.query.mock.calls.filter(call=>/UPDATE platform_competition_attempts a\s+SET centiseconds/.test(call[1])))
       .toMatchObject([[expect.anything(),expect.any(String),[id,1,100,'none',1,false]]]);
   });
   it.each([{status:'cancelled'},{checked_in_at:null},{in_check_in_window:false},{competition_project:'444'}])('rejects inactive registration %j',async patch=>{

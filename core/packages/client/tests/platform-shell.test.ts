@@ -347,15 +347,16 @@ describe('Platform shell ownership during shared-page navigation', () => {
       expect(host.querySelector('main article')?.textContent).toBe('管理页面');
     } finally { pathname.mockReturnValue('/zh/platform/teachers'); }
   });
-  it('keeps the same admin masthead and two-tier navigation when changing native and rewritten pages', async () => {
+  it('keeps two-tier navigation across admin sections and leaves the individual course review focused', async () => {
     auth.admin = true; auth.user = { uid: 1 };
     const host = document.createElement('div'), root = createRoot(host);
     const pathname = vi.mocked(usePathname);
-    const render = async (path: string, native: boolean) => {
+    const render = async (path: string, native: boolean, focused = false) => {
       pathname.mockReturnValue(path);
       const content = createElement('article', null, path);
       await act(async () => root.render(createElement(Suspense, { fallback: null }, createElement(PlatformSharedSurface, { children: native ? createElement(PlatformShell, { children: content }) : content }))));
-      await vi.waitFor(() => expect(host.querySelector('.platform-admin-group-nav')).not.toBeNull());
+      await vi.waitFor(() => expect(host.querySelector('.platform-main article')?.textContent).toBe(path));
+      expect(Boolean(host.querySelector('.platform-admin-group-nav'))).toBe(!focused);
     };
     try {
       await render('/zh/platform/admin/courses', true);
@@ -365,8 +366,11 @@ describe('Platform shell ownership during shared-page navigation', () => {
       expect(host.querySelector('.platform-admin-context-nav [aria-current]')?.getAttribute('href')).toBe('/platform/admin/courses');
       expect(host.querySelector('.platform-workspace-nav')).toBeNull();
       expect([...host.querySelectorAll('.platform-nav a, .platform-context-nav a')].every(link => link.getAttribute('data-scroll') === 'false')).toBe(true);
-      await render('/zh/platform/admin/courses/review-course', true);
-      expect(host.querySelector('.platform-home-header')).toBe(masthead);
+      await render('/zh/platform/admin/courses/review-course', true, true);
+      expect(host.querySelector('.platform-private-header')).toBeNull();
+      expect(host.querySelector('.platform-admin-context-nav')).toBeNull();
+      expect(host.querySelector('.platform-home-header')).toBeNull();
+      await render('/zh/platform/admin/courses', true);
       expect(host.querySelector('.platform-admin-context-nav [aria-current]')?.getAttribute('href')).toBe('/platform/admin/courses');
       await render('/zh/platform/admin/community', false);
       expect(host.querySelector('.platform-home-header')).toBe(masthead);

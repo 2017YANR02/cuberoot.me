@@ -45,6 +45,7 @@ describe('sim playback across active cube changes', () => {
   let ordinaryCubes: Set<Cube>;
   let setPuzzle: (kind: SimPuzzle) => void;
   let publishAlg: (value: string) => void;
+  let pickFormula: (setup: string, alg: string) => void;
   const userMoveRef: NonNullable<ComponentProps<typeof PlayerControls>['userMoveRef']> = { current: null };
   let publishWorld: () => void;
   let setActive: (active: boolean) => void;
@@ -88,6 +89,13 @@ describe('sim playback across active cube changes', () => {
       const [activeCube, setActiveCube] = useState<World['cube'] | null>(null);
       const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, animatePlayback: false, hands, holdPartialTurn });
       const [alg, changeAlg] = useState('U F');
+      const [setup, changeSetup] = useState('R');
+      const [formulaSelection, changeSelection] = useState(0);
+      pickFormula = (nextSetup, nextAlg) => {
+        changeSetup(nextSetup);
+        changeAlg(nextAlg);
+        changeSelection(n => n + 1);
+      };
       publishAlg = changeAlg;
       setPuzzle = changeKind;
       publishWorld = () => setReadyWorld(world);
@@ -101,7 +109,7 @@ describe('sim playback across active cube changes', () => {
       }, [kind, readyWorld]);
       return createElement(PlayerControls, {
         active, world: readyWorld, activeCube, clearFrozen: () => world.controller.clearFrozen(),
-        setup: 'R', alg, userMoveRef, onSetupChange: () => {}, onAlgChange,
+        setup, alg, userMoveRef, formulaSelection, onSetupChange: () => {}, onAlgChange,
         order: typeof kind === 'number' ? kind : 3,
         puzzleKind: kind, renderer: kind === 'fto' ? 'group' : undefined,
         settings, onSettingsChange: setSettings, canUseCustomLogo: false,
@@ -173,6 +181,32 @@ describe('sim playback across active cube changes', () => {
     expect(world.controller.releasePlaybackFrame).toBeNull();
     expect(cube.busy).toBe(false);
     expectState('R U');
+  });
+
+  it('pauses a newly selected formula at its own setup, including variants with identical moves', async () => {
+    await mount();
+    vi.useFakeTimers();
+    const timeline = host.querySelector<HTMLInputElement>('input[aria-label="Scrub playback"]')!;
+    const tick = Math.max(80, Math.round(mapFrames(DEFAULT_SETTINGS.speed) / 60 * 1000));
+    await act(async () => button('Play').click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(tick); });
+    expect(timeline.value).toBe('1');
+    expectState('R U');
+
+    vi.spyOn((world.cube as Cube).twister, 'setupAsync').mockRejectedValueOnce(new Error('worker setup failed'));
+    await act(async () => pickFormula('L2', 'D B F'));
+    expect(timeline.max).toBe('3');
+    expect(timeline.value).toBe('0');
+    expectState('L2');
+    await act(async () => { await vi.advanceTimersByTimeAsync(tick * 3); });
+    expect(timeline.value).toBe('0');
+    expect(button('Play').disabled).toBe(false);
+
+    await act(async () => button('Step forward').click());
+    expectState('L2 D');
+    await act(async () => pickFormula('L2', 'D B F'));
+    expect(timeline.value).toBe('0');
+    expectState('L2');
   });
 
   it('keeps FTO edge drags at the visible step when further moves are still unplayed', async () => {

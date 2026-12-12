@@ -26,6 +26,7 @@ import { assistantOwner, assistantConversations } from '@/lib/assistant-conversa
 import { ensureAssistantConversation, useAssistantWorkspace } from '@/hooks/useAssistantWorkspace';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
 import './platform.css';
+import './platform-instructor.css';
 
 const AssistantConversationView = dynamic(() => import('@/components/AssistantConversationView'), { ssr: false });
 
@@ -115,7 +116,8 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
   const instructorCourseEditor = isPlatformInstructorCourseEditor(definition?.id);
   const instructorStudio = instructorWorkspace && !instructorCourseEditor;
   const organizationWorkspace = definition?.area === 'organization';
-  const focusMode = isPlatformCourseClassroom(definition?.id) || instructorCourseEditor || definition?.id === 'teacher-apply-start';
+  const focusMode = isPlatformCourseClassroom(definition?.id) || instructorCourseEditor
+    || definition?.id === 'teacher-apply-start' || definition?.id === 'admin-course';
   const privateWorkspace = definition?.area === 'admin' || organizationWorkspace;
   const workspaceParent = privateWorkspace
     ? platformParentHref(platformPathname(pathname).split('/').slice(2).filter(Boolean).map(decodeURIComponent))
@@ -155,23 +157,23 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
     ? t('查看讲师申请进度', 'Instructor application status') : t('成为讲师', 'Become an instructor');
   const sections = admin?.group.items ?? (primary === 'organizations' ? [] : primary ? PLATFORM_SECTION_NAV[primary] : []);
   const activeSecondary = admin?.secondary ?? secondary;
-  const adminContextNav = useRef<HTMLElement>(null);
+  const sectionNav = useRef<HTMLElement>(null);
+  const workspaceRoutes = platformWorkspaceRoutes(definition, Boolean(user), isAdmin);
+  const activeWorkspace = definition?.id === 'order-detail' ? 'orders' : definition?.id;
   useEffect(() => {
-    const nav = adminContextNav.current;
+    const nav = sectionNav.current;
     const active = nav?.querySelector('[aria-current="page"]');
     if (!nav || !active) return;
     const bounds = nav.getBoundingClientRect();
     const item = active.getBoundingClientRect();
     if (item.left < bounds.left) nav.scrollLeft += item.left - bounds.left;
     else if (item.right > bounds.right) nav.scrollLeft += item.right - bounds.right;
-  }, [activeSecondary]);
-  const workspaceRoutes = platformWorkspaceRoutes(definition, Boolean(user), isAdmin);
-  const activeWorkspace = definition?.id === 'order-detail' ? 'orders' : definition?.id;
-  const workspaceNav = workspaceRoutes.length > 0 && <nav className="platform-workspace-nav" aria-label={t('工作台功能', 'Workspace sections')} data-site-surface="panel">
+  }, [activeSecondary, activeWorkspace, owner]);
+  const workspaceNav = workspaceRoutes.length > 0 && <nav className="platform-workspace-nav" ref={sectionNav} aria-label={t('工作台功能', 'Workspace sections')}>
     {workspaceRoutes.map(item => <AppLink key={item.id} href={`/platform/${item.pattern}`} scroll={false} prefetch={false}
       aria-current={activeWorkspace === item.id ? 'page' : undefined}>{t(item.title.zh, item.title.en)}</AppLink>)}
   </nav>;
-  const contextNav = <PlatformSecondaryNav items={sections} active={activeSecondary} label={t('当前栏目功能', 'Current section navigation')} className={admin ? 'platform-admin-context-nav' : ''} navRef={admin ? adminContextNav : undefined} />;
+  const contextNav = <PlatformSecondaryNav items={sections} active={activeSecondary} label={t('当前栏目功能', 'Current section navigation')} className={admin ? 'platform-admin-context-nav' : ''} navRef={admin ? sectionNav : undefined} />;
   const cards = useMemo(() => SEARCH_CARDS.filter(card => isLandingSearchCardVisible(card, isAdmin)), [isAdmin]);
   const Content = shared ? 'div' : 'main';
 
@@ -223,7 +225,7 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
     <div className={`platform-shell${shared ? ' platform-shell--shared' : ''}${home ? ' platform-home-shell' : ''}`}>
       {focusMode ? null : privateWorkspace ? <header className="platform-private-header" data-site-surface="heading"><PageBackLink fallback={workspaceFallback} /><strong>{definition?.area === 'admin' ? t('平台管理', 'Platform administration') : t('机构工作台', 'Organization workspace')}</strong></header> : header}
       {!focusMode && !privateWorkspace && assistantOpen && <HomeAssistant close={() => setAssistantOpen(false)} lang={lang} cards={cards} />}
-      {!home && admin && <PlatformSecondaryNav items={PLATFORM_ADMIN_NAV.map(group => ({ ...group, href: group.items[0].href }))} active={admin.group.id} label={t('管理功能区', 'Administration sections')} className="platform-admin-group-nav" />}
+      {!home && !focusMode && admin && <PlatformSecondaryNav items={PLATFORM_ADMIN_NAV.map(group => ({ ...group, href: group.items[0].href }))} active={admin.group.id} label={t('管理功能区', 'Administration sections')} className="platform-admin-group-nav" />}
       {!home && !focusMode && contextNav}
       {!admin && !focusMode && workspaceNav}
       <Content className="platform-main" role={shared && definition?.kind !== 'canonical' ? 'main' : undefined}>

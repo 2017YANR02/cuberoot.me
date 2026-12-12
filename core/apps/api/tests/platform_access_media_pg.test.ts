@@ -269,10 +269,13 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     }
   });
 
-  it('resumes a course upload and supports both historical Drive and retained video paths', async () => {
+  it.each([
+    ['mp4', 'video/mp4'],
+    ['mov', 'video/quicktime'],
+  ])('resumes MP4 content declared as .%s and previews it consistently before and after saving', async (extension, declaredMime) => {
     const setup = await app.request('/platform/instructor/courses', {
       method: 'POST', headers: { ...headers(3), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
-      body: JSON.stringify({ slug: 'upload-resume-fixture', titleEn: 'Upload resume course', status: 'draft' }),
+      body: JSON.stringify({ slug: `upload-resume-fixture-${extension}`, titleEn: 'Upload resume course', status: 'draft' }),
     });
     expect(setup.status).toBe(201);
     const { course: { id: uploadCourseId } } = await setup.json();
@@ -281,13 +284,15 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     const clip = Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex');
     const create = (actor = 3) => app.request(uploads, {
       method: 'POST', headers: { ...headers(actor), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'upload-resume.mp4', mimeType: 'video/mp4', sizeBytes: clip.length, lastModified: 123 }),
+      body: JSON.stringify({ name: `upload-resume.${extension}`, mimeType: declaredMime, sizeBytes: clip.length, lastModified: 123 }),
     });
     expect((await create(4)).status).toBe(404);
     const created = await create();
     expect(created.status).toBe(201);
     const { upload } = await created.json();
     const uploadUrl = `${uploads}/${upload.id}`;
+    const preview = `${uploads}/${upload.nodeId}/preview`;
+    expect((await app.request(preview, { headers: headers(3) })).status).toBe(404);
     const head = () => app.request(uploadUrl, { method: 'HEAD', headers: headers(3) });
     const chunk = (offset: number, data: Buffer, checksum = createHash('sha256').update(data).digest('base64')) => app.request(uploadUrl, {
       method: 'PATCH', headers: { ...headers(3), 'Upload-Offset': String(offset), 'Upload-Checksum': `sha256 ${checksum}` },
@@ -307,6 +312,23 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     expect(await last.json()).toEqual({ offset: clip.length, complete: true, nodeId: upload.nodeId });
     expect((await (await create()).json()).upload).toMatchObject({ nodeId: upload.nodeId, receivedBytes: clip.length });
 
+    // The upload session is gone; a fresh editor only has the file node ID.
+    expect((await app.request(`${uploadUrl}/preview`, { headers: headers(3) })).status).toBe(404);
+    const restored = await app.request(preview, { headers: headers(3) });
+    expect(restored.status).toBe(200);
+    expect(restored.headers.get('Cache-Control')).toBe('private, no-store');
+    const draft = await restored.json();
+    expect(draft.mimeType).toBe('video/mp4');
+    expect(Date.parse(draft.expiresAt)).toBeGreaterThan(Date.now());
+    expect(Date.parse(draft.expiresAt)).toBeLessThanOrEqual(Date.now() + 300_000);
+    expect(new URL(draft.accessUrl).pathname).toBe(preview);
+    const partial = await requestUrl(draft.accessUrl, { headers: { Range: 'bytes=4-11' } });
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get('Content-Type')).toBe(draft.mimeType);
+    expect(partial.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(partial.headers.get('Content-Range')).toBe(`bytes 4-11/${clip.length}`);
+    expect(Buffer.from(await partial.arrayBuffer())).toEqual(clip.subarray(4, 12));
+
     const lesson = await app.request(`${course}/lessons`, {
       method: 'POST', headers: { ...headers(3), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
       body: JSON.stringify({ slug: 'upload-resume', ordinal: 1, titleEn: 'Upload resume', driveVideo: upload.nodeId, status: 'draft', accessScope: 'public' }),
@@ -316,7 +338,8 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     const [node] = await db.unsafe('SELECT storage_key FROM drive_nodes WHERE id=$1', [upload.nodeId]);
     const media = await app.request(`${course}/lessons/${lessonId}/media`, { headers: headers(3) });
     expect(media.status).toBe(200);
-    const { mediaId: assetId, accessUrl, posterUrl, posterMediaId } = await media.json();
+    const { mediaId: assetId, accessUrl, posterUrl, posterMediaId, mimeType } = await media.json();
+    expect(mimeType).toBe(draft.mimeType);
     expect(posterUrl).toContain('/cover?');
     expect(posterMediaId).toBeNull();
     const [original] = await db.unsafe('SELECT storage_key FROM platform_media_assets WHERE id=$1', [assetId]);
@@ -328,9 +351,65 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     await db.unsafe('UPDATE platform_media_assets SET storage_key=$2 WHERE id=$1', [assetId, original.storage_key]);
     await db.unsafe('DELETE FROM drive_nodes WHERE id=$1', [upload.nodeId]);
     await rm(path.join(state.driveDirectory, 'files', node.storage_key));
+    expect((await requestUrl(draft.accessUrl)).status).toBe(404);
     const playback = await requestUrl(accessUrl);
     expect(playback.status).toBe(200);
+    expect(playback.headers.get('Content-Type')).toBe(draft.mimeType);
     expect(Buffer.from(await playback.arrayBuffer())).toEqual(clip);
+  });
+
+  it('keeps unsigned and signed upload previews scoped to the active uploader and course folder', async () => {
+    const folder = randomUUID(), node = randomUUID(), sibling = randomUUID();
+    const clip = Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex');
+    const preview = `/platform/instructor/courses/${courseId}/lesson-uploads/${node}/preview`;
+    const get = (actor?: number) => app.request(preview, { headers: headers(actor) });
+    const [editor] = await db`SELECT id FROM platform_instructors WHERE user_id=4`;
+    await db`INSERT INTO platform_course_owners(course_id,instructor_id,role) VALUES(${courseId},${editor.id},'editor')`;
+    try {
+      await db`INSERT INTO drive_nodes(id,owner_user_id,kind,name) VALUES(${folder},3,'folder',${'course-media-' + courseId})`;
+      for (const id of [node, sibling]) {
+        const key = driveStorageKey(id);
+        await mkdir(path.dirname(driveStoredPath(key)), { recursive: true });
+        await writeFile(driveStoredPath(key), clip);
+        await db`INSERT INTO drive_nodes(id,owner_user_id,parent_id,kind,name,mime_type,size_bytes,storage_key)
+          VALUES(${id},3,${folder},'file',${id + '.mp4'},'video/mp4',${clip.length},${key})`;
+      }
+      expect((await get()).status).toBe(401);
+      expect((await get(4)).status).toBe(404); // Another writer in this course.
+      expect((await get(5)).status).toBe(404); // An administrator cannot preview somebody else's upload.
+      expect((await app.request(preview.replace(courseId, legacyCourseId), { headers: headers(3) })).status).toBe(404);
+      const { accessUrl } = await (await get(3)).json();
+      expect((await requestUrl(accessUrl + 'x')).status).toBe(403);
+      expect((await requestUrl(accessUrl.replace(node, sibling))).status).toBe(403);
+      expect((await requestUrl(accessUrl.replace(courseId, legacyCourseId))).status).toBe(404);
+      const blocked = async () => {
+        expect((await get(3)).status).toBe(404);
+        expect((await requestUrl(accessUrl)).status).toBe(404);
+      };
+      await db`UPDATE platform_course_owners SET status='inactive' WHERE course_id=${courseId} AND role='owner'`;
+      await blocked();
+      await db`UPDATE platform_course_owners SET status='active' WHERE course_id=${courseId} AND role='owner'`;
+      await db`UPDATE drive_nodes SET member_shared=true WHERE id=${folder}`;
+      await blocked();
+      await db`UPDATE drive_nodes SET member_shared=false WHERE id=${folder}`;
+      await db`UPDATE drive_nodes SET parent_id=NULL WHERE id=${node}`;
+      await blocked();
+      await db`UPDATE drive_nodes SET parent_id=${folder},trashed_at=NOW(),trash_root_id=id WHERE id=${node}`;
+      await blocked();
+      await db`UPDATE drive_nodes SET trashed_at=NULL,trash_root_id=NULL,mime_type='text/plain' WHERE id=${node}`;
+      await blocked();
+      await db`UPDATE drive_nodes SET mime_type='video/mp4' WHERE id=${node}`;
+      expect((await requestUrl(accessUrl)).status).toBe(403);
+      const fresh = await (await get(3)).json();
+      await writeFile(driveStoredPath(driveStorageKey(node)), Buffer.alloc(clip.length));
+      expect((await get(3)).status).toBe(400);
+      expect((await requestUrl(fresh.accessUrl + 'x')).status).toBe(403);
+      expect((await requestUrl(fresh.accessUrl)).status).toBe(400);
+    } finally {
+      await db`UPDATE platform_course_owners SET status='active' WHERE course_id=${courseId} AND role='owner'`;
+      await db`DELETE FROM platform_course_owners WHERE course_id=${courseId} AND instructor_id=${editor.id}`;
+      await db`DELETE FROM drive_nodes WHERE id IN (${node}, ${sibling}, ${folder})`;
+    }
   });
 
   it('updates trial access against actual stored lessons and restores entitlement checks', async () => {
@@ -747,7 +826,7 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
       body: JSON.stringify(body),
     });
     const create = await write('/platform/instructor/courses', 3, {
-      slug: 'qa-text-course', titleEn: 'Text-only beginner course', status: 'published',
+      slug: 'qa-text-course', titleEn: 'Text-only beginner course', descriptionZh: '层先法', status: 'published',
       presentation: { tags: ['puzzle:333', 'topic:beginner'], target: 'Solve independently' },
     });
     expect(create.status, await create.clone().text()).toBe(201);
@@ -861,6 +940,10 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     expect((await classroom.json()).lessons.map((lesson: { id: string }) => lesson.id)).toEqual([trial, intro]);
 
     const list = '/platform/courses?trial=1&puzzle=333&category=beginner&facets=1&q=Text-only+beginner&pageSize=1';
+    for (const term of ['三阶', '3×3', '3x3', '层先法']) {
+      const matches = await app.request(list.replace('Text-only+beginner', encodeURIComponent(term + ' Text-only')));
+      expect(await matches.json(), term).toMatchObject({ total: 1, courses: [{ id }] });
+    }
     const catalog = await app.request(list);
     expect(catalog.status, await catalog.clone().text()).toBe(200);
     const catalogData = await catalog.json();
@@ -1044,6 +1127,7 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
         await db.unsafe('UPDATE platform_courses SET status=$2,archived_at=NOW() WHERE id=$1', [courseId, status]);
         expect((await descriptor(0, 1)).status).toBe(404);
         expect((await descriptor(2)).status).toBe(404);
+        expect((await app.request(`/lessons/${lessons[0]}/cover`)).status).toBe(404);
       }
       await db.unsafe(`UPDATE platform_courses SET status='unlisted',archived_at=NULL WHERE id=$1`, [courseId]);
       expect((await descriptor(0, 1)).status).toBe(200);
@@ -1052,25 +1136,40 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     }
   });
 
-  it('projects directory posters only for public or individually authorized lessons', async () => {
-    const publicDetail = await app.request(`/platform/courses/${courseId}`);
-    expect(publicDetail.status, await publicDetail.clone().text()).toBe(200);
-    const { course: publicCourse } = await publicDetail.json();
-    const [first, second, publicLesson] = publicCourse.lessons.slice(0, 3);
-    expect(first.posterUrl).toBeUndefined();
-    expect(second.posterUrl).toBeUndefined();
-    expect(publicLesson).toMatchObject({ id: lessons[2], posterUrl: `/v1/platform/lessons/${lessons[2]}/cover`, hasVideo: true });
-    expect(publicLesson.coverId).toBeUndefined();
-    expect((await app.request(publicLesson.posterUrl.replace(/^\/v1\/platform/, ''))).status).toBe(200);
+  it('shows published posters without granting playback or revealing private media IDs', async () => {
+    for (const actor of [undefined, 1, 2]) {
+      const detail = await app.request(`/platform/courses/${courseId}${actor ? '?includeAccess=1' : ''}`, { headers: headers(actor) });
+      expect(detail.status, await detail.clone().text()).toBe(200);
+      const { course } = await detail.json();
+      for (const id of lessons) {
+        const lesson = course.lessons.find((item: { id: string }) => item.id === id);
+        expect(lesson.posterUrl).toBe(`/v1/platform/lessons/${id}/cover`);
+        for (const key of ['coverId', 'mediaId', 'hasPoster', 'revision']) expect(lesson).not.toHaveProperty(key);
+        const image = await app.request(lesson.posterUrl.replace(/^\/v1\/platform/, ''));
+        expect(image.status).toBe(200);
+        expect(image.headers.get('Content-Type')).toBe('image/png');
+        expect(Buffer.from(await image.arrayBuffer())).toEqual(bytes);
+      }
+      expect((await descriptor(1, actor)).status).toBe(actor ? 403 : 401);
+    }
+    expect((await app.request(`/lessons/${lessons[1]}/cover?revision=1`)).status).toBe(400);
+    expect((await app.request(`/lessons/${lessons[1]}/cover?revision=1&token=bad`)).status).toBe(403);
+  });
 
-    const entitledDetail = await app.request(`/platform/courses/${courseId}?includeAccess=1`, { headers: headers(1) });
-    expect(entitledDetail.status, await entitledDetail.clone().text()).toBe(200);
-    const { course: entitledCourse } = await entitledDetail.json();
-    const granted = entitledCourse.lessons.find((lesson: { id: string }) => lesson.id === lessons[0]);
-    expect(granted.posterUrl).toMatch(new RegExp(`^/v1/platform/lessons/${lessons[0]}/cover\\?token=`));
-    expect((await app.request(granted.posterUrl.replace(/^\/v1\/platform/, ''))).status).toBe(200);
-    expect(entitledCourse.lessons.find((lesson: { id: string }) => lesson.id === lessons[1]).posterUrl).toBeUndefined();
-    expect((await app.request(`/lessons/${lessons[0]}/cover`)).status).toBe(401);
+  it('does not serve unpublished lesson covers from their public URLs', async () => {
+    const id = lessons[1];
+    const legacy = createPlatformMediaToken({ mediaId: coverId, binding: `lesson-cover:${id}:1` });
+    const signed = `/lessons/${id}/cover?token=${legacy.token}`;
+    expect((await app.request(signed)).status).toBe(200);
+    try {
+      for (const status of ['draft', 'archived']) {
+        await db.unsafe('UPDATE platform_lessons SET status=$2 WHERE id=$1', [id, status]);
+        expect((await app.request(`/lessons/${id}/cover`)).status).toBe(404);
+        expect((await app.request(signed)).status).toBe(404);
+      }
+    } finally {
+      await db.unsafe("UPDATE platform_lessons SET status='published' WHERE id=$1", [id]);
+    }
   });
 
   it('derives missing covers for existing video revisions with cover-only access', async () => {
@@ -1086,15 +1185,19 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     const frame = vi.spyOn(thumbnails, 'videoFirstFrame').mockResolvedValue(bytes);
     try {
       const cover = `/lessons/${lessonId}/cover`;
-      expect((await app.request(cover)).status).toBe(401);
       const publicCourse = (await (await app.request(`/platform/courses/${id}`)).json()).course;
-      expect(publicCourse.lessons[0].posterUrl).toBeUndefined();
-      expect(publicCourse.fallbackCoverUrl).toBeNull();
+      expect(publicCourse.lessons[0].posterUrl).toBe(`/v1/platform${cover}`);
+      expect(publicCourse.fallbackCoverUrl).toBe(`/v1/platform${cover}`);
+      expect((await app.request(`/lessons/${lessonId}/media`)).status).toBe(401);
       const preview = (await (await app.request(`/platform/instructor/courses/${id}/lessons/${lessonId}/media`, { headers: headers(3) })).json());
       const url = new URL(preview.posterUrl);
       const signedCover = cover + url.search;
       expect((await app.request(signedCover.replace('/cover', '/media'))).status).toBe(403);
       expect(frame).not.toHaveBeenCalled();
+      const publicPoster = await app.request(cover);
+      expect(publicPoster.status).toBe(200);
+      expect(publicPoster.headers.get('Content-Type')).toBe('image/webp');
+      expect(Buffer.from(await publicPoster.arrayBuffer())).toEqual(bytes);
       const result = await app.request(signedCover);
       expect(result.status).toBe(200);
       expect(result.headers.get('Content-Type')).toBe('image/webp');
@@ -1226,7 +1329,8 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     expect(restored).toEqual([
       expect.objectContaining({ id: intro, titleEn: 'Approved old-public-video', accessScope: 'public', ordinal: 1,
         posterUrl: `/v1/platform/lessons/${intro}/cover` }),
-      expect.objectContaining({ id: paid, titleEn: 'Approved old-entitled-video', accessScope: 'entitled', ordinal: 2 }),
+      expect.objectContaining({ id: paid, titleEn: 'Approved old-entitled-video', accessScope: 'entitled', ordinal: 2,
+        posterUrl: `/v1/platform/lessons/${paid}/cover` }),
     ]);
     expect(new Date(restored[0].publishedAt).toISOString()).toBe(approvedAt.toISOString());
     const legacyUrl = await app.request(`/platform/courses/${slug}/lessons/old-public-video`);

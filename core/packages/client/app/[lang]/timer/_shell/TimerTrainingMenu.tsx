@@ -26,7 +26,8 @@ import { selectSessionForEvent } from '../_lib/storage/db';
 type PracticeMethod = 'train' | 'memo' | 'recognize';
 
 /** One content identity, with existing timer/trainer engines as its practice methods. */
-export default function TimerTrainingMenu({ currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
+export default function TimerTrainingMenu({ assessment = false, currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
+  assessment?: boolean;
   currentEvent?: string;
   disabled?: boolean;
   showProject?: boolean;
@@ -241,7 +242,7 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
     project={(showProject || training) && <span className="timer-practice-control">
       <TimerPuzzlePicker
         showArrow={false}
-        disabled={navigationDisabled} puzzleLabel={tr({ zh: '项目', en: 'Puzzle' })}
+        readOnly={assessment} disabled={navigationDisabled} puzzleLabel={tr({ zh: '项目', en: 'Puzzle' })}
         selectedEvent={event} groups={TIMER_EVENT_PICKER_GROUPS.map(group => ({
           id: group.id, label: tr({ zh: group.nameZh, en: group.nameEn }),
           items: group.items.map(item => ({ id: item.id, label: tr({ zh: item.nameZh, en: item.nameEn }), iconClass: item.iconClass, textLabel: item.textLabel })),
@@ -255,7 +256,7 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
         }}
       />
     </span>}
-    content={<TimerPracticeContentPicker entries={contents} selectedId={content?.id} label={contentLabel}
+    content={<TimerPracticeContentPicker readOnly={assessment} entries={contents} selectedId={content?.id} label={contentLabel}
       disabled={navigationDisabled} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onSelect={chooseContent} />}
     method={hasPractice && !fixedPracticeMethod && (content?.runPath || content?.recognizePath) && <TimerPracticeMethodPicker
       value={method} recall={!!content.runPath} recognize={!!content.recognizePath} disabled={navigationDisabled}

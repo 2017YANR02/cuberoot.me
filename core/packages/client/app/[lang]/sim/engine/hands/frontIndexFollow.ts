@@ -1,3 +1,4 @@
+import { MathUtils } from 'three';
 import type { FingerCurl } from './handPoses';
 
 // Fixed-palm F / F-prime index path, calibrated with the local MANO model.
@@ -256,6 +257,19 @@ export const FRONT_INDEX_FOLLOW = followChannels(FRAMES.map((frame, index) => {
     return value + a + (b - a) * fraction;
   });
 }));
+
+export const HOME_F_NAIL_DEGREES = 45;
+export const HOME_F_RELEASE_DEGREES = 70;
+
+// Offset the two hinges as the pad rolls over the same U8 sticker. The
+// sub-degree lateral adjustment keeps the outward nail edge above its face.
+export function homeFrontNailRoll(degrees: number) {
+  const smooth = MathUtils.smootherstep;
+  const curl = smooth(degrees, 27, 50) * (1 - smooth(degrees, 50, 67));
+  const pad = .0065 * smooth(degrees, 28, 37) * (1 - smooth(degrees, 38, 44));
+  const nail = .0038 * smooth(degrees, 41, HOME_F_NAIL_DEGREES) + .0055 * smooth(degrees, 47, 53);
+  return { curl, splay: pad - nail * (1 - smooth(degrees, 53, 62)) };
+}
 
 // After the nail clears the sticker, curl the interphalangeal joints to shorten
 // the finger, then extend them as the MCP returns along its own flexion plane.

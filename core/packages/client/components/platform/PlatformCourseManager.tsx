@@ -1,14 +1,16 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
-import { ArrowLeft, ChevronRight } from '@app-foundation/icons/lucide';
+import { ArrowLeft, ChevronRight, BookOpen, FileText, Film, ListChecks } from '@app-foundation/icons/lucide';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import '@app-foundation/navigation-ui/resize-divider.css';
 import './platform-admin-review.css';
 import PageBackLink from '@/components/PageBackLink';
 import SortableCard from '@/components/SortableCard';
 import SortableList, { replaceSortableItems } from '@/components/SortableList';
-import { platformLessonHasVideo } from '@/lib/platform-learning';
+import { platformLessonTasks } from '@cuberoot/shared/platform';
+import { platformTaskGoal } from '@/lib/platform-timer-task';
+import { learningTime, platformLessonHasVideo } from '@/lib/platform-learning';
 import { platformPathname } from '@/lib/platform-navigation';
 import MoreToggle from '@/components/MoreToggle';
 import AppLink from '@/components/AppLink';
@@ -180,30 +182,44 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
 
 export function InstructorPublicationState({ entity }: { entity?: PlatformEntity }) {
   const t = useT();
-  if (!entity || entity.data?.isPublic === false || !['pending', 'rejected', 'draft'].includes(String(entity.data?.reviewStatus))) return null;
-  return <p>{entity.status === 'published' || entity.status === 'unlisted'
+  if (!entity || entity.data?.isPublic === false || !['pending', 'rejected', 'draft', 'withdrawn'].includes(String(entity.data?.reviewStatus))) return null;
+  return <p className="platform-authoring-hint">{entity.status === 'published' || entity.status === 'unlisted'
     ? t('学员仍可查看上一个已发布版本。', 'Learners can still access the previous published version.')
     : t('内容尚未发布，通过审核后学员才能查看。', 'Learners can access this content after approval.')}</p>;
 }
 
-function PlatformManagedLessonEditor({ definition, courseId, lesson, busy, runAction, onSaved, coursePending = false, coursePrivate = false, requestedQuiz }: {
-  definition: PlatformRouteDefinition; courseId: string; lesson: PlatformEntity; busy: string | null; runAction: RunAction;
-  onSaved?: () => void; coursePending?: boolean; coursePrivate?: boolean; requestedQuiz?: string | null;
+function PlatformManagedLessonEditor({ definition, course, lesson, busy, runAction, onSaved, requestedQuiz }: {
+  definition: PlatformRouteDefinition; course: PlatformEntity; lesson: PlatformEntity; busy: string | null; runAction: RunAction;
+  onSaved?: () => void; requestedQuiz?: string | null;
 }) {
   const t = useT();
   const [replaceVideo, setReplaceVideo] = useState(false);
   const [upload, setUpload] = useState<ComponentProps<typeof PlatformLessonVideoUpload>['video']>();
   const [duration, setDuration] = useState<number | null>(null);
   const pending = lesson.data?.reviewStatus === 'pending';
+  const courseId = course.id;
+  const coursePrivate = course.data?.isPublic === false;
+  const coursePending = course.data?.reviewStatus === 'pending';
+  const resubmitCourse = course.status === 'draft' && ['rejected', 'withdrawn'].includes(String(course.data?.reviewStatus));
   if (lesson.status === 'archived') return <div className="platform-write-actions">
     <ActionButton action="save-course-lesson" resourceId={courseId} payload={{ lessonId: lesson.id, status: 'draft' }}
       label={text('恢复为草稿', 'Restore as draft')} secondary busy={busy} runAction={runAction} />
   </div>;
   return <section className="platform-course-editor-section platform-instructor-lesson-editor" id={`lesson-${lesson.id}`}>
     <PlatformContentReview entity={lesson} courseId={courseId} lesson admin={false} busy={busy} runAction={runAction} preview />
-    {coursePrivate ? <p>{t('整门课程已设为不公开，所有学员均无法访问。', 'This course is private and unavailable to all learners.')}</p> : <InstructorPublicationState entity={lesson} />}
+    {resubmitCourse && <p className="platform-authoring-hint">
+      {t('课程资料需要单独重新送审。', 'Course details need a separate resubmission. ')}
+      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(courseId)}?tab=details`} prefetch={false}>{t('修改课程资料', 'Revise course details')}</AppLink>
+    </p>}
+    {coursePrivate && <p className="platform-authoring-hint">{t('整门课程已设为不公开，所有学员均无法访问。', 'This course is private and unavailable to all learners.')}</p>}
+    {course.status !== 'draft' ? !coursePrivate && <InstructorPublicationState entity={lesson} />
+      : !resubmitCourse && <p className="platform-authoring-hint">{coursePending
+        ? t('课程资料正在审核，课时需单独通过审核。', 'Course details are in review. Each lesson needs separate approval.')
+        : t('提交课时审核时会一并提交课程资料。', 'Submitting this lesson also sends the course details for review.')}</p>}
     {!pending && <>
-      <button className="platform-button" type="button" disabled={!!busy} aria-expanded={replaceVideo} onClick={() => { setReplaceVideo(value => !value); setUpload(undefined); setDuration(null); }}>{platformLessonHasVideo(lesson.data) === false ? t('添加课时视频', 'Add lesson video') : t('替换课时视频', 'Replace lesson video')}</button>
+      <button className="platform-button" type="button" disabled={!!busy} aria-expanded={replaceVideo} onClick={() => { setReplaceVideo(value => !value); setUpload(undefined); setDuration(null); }}>
+        {replaceVideo ? t('取消视频更改', 'Cancel video change') : platformLessonHasVideo(lesson.data) === false ? t('添加课时视频', 'Add lesson video') : t('替换课时视频', 'Replace lesson video')}
+      </button>
         {replaceVideo && <>
           <PlatformLessonVideoUpload courseId={courseId} video={upload} disabled={!!busy}
             onVideoChange={(next, same) => { setUpload(next); if (!same) setDuration(null); }} onDuration={setDuration} />
@@ -255,8 +271,8 @@ export function PlatformInstructorLessonEditPage(props: CommonProps) {
     </header>
     {!lesson ? <PlatformState kind="empty" message={t('此链接对应的课时已不可用。', 'The lesson linked here is unavailable.')} />
       : entity.status === 'archived' ? <p>{t('请先在课程管理页恢复课程。', 'Restore the course from its management page first.')}</p>
-        : <PlatformManagedLessonEditor key={lesson.id} definition={props.definition} courseId={entity.id} lesson={lesson}
-          busy={props.busy} runAction={props.runAction} onSaved={props.onSaved} coursePrivate={entity.data?.isPublic === false} coursePending={entity.data?.reviewStatus === 'pending'} requestedQuiz={quiz} />}
+        : <PlatformManagedLessonEditor key={lesson.id} definition={props.definition} course={entity} lesson={lesson}
+          busy={props.busy} runAction={props.runAction} onSaved={props.onSaved} requestedQuiz={quiz} />}
   </>;
 }
 
@@ -298,9 +314,18 @@ export function PlatformCourseContentManager(props: CommonProps) {
   }
 
   if (!courseId || lessons.length === 0) return null;
+  const returned = active.filter(item => item.data?.reviewStatus === 'rejected').length;
+  const inReview = active.filter(pending).length;
+  const archived = lessons.length - active.length;
+  const summary = [
+    t(`共 ${active.length} 个课时`, `${active.length} ${active.length === 1 ? 'lesson' : 'lessons'}`),
+    returned > 0 && t(`${returned} 节待修改`, `${returned} to revise`),
+    inReview > 0 && t(`${inReview} 节待审核`, `${inReview} in review`),
+    archived > 0 && t(`另有 ${archived} 节已归档`, `${archived} archived`),
+  ].filter(Boolean).join(' · ');
   return <section className="platform-course-editor platform-instructor-lesson-manager">
     <div className="platform-course-editor-heading">
-      <div className="platform-instructor-editor-title"><h2>{t('课时与测验', 'Lessons and quizzes')}</h2><span>{t(`共 ${lessons.length} 个课时`, `${lessons.length} ${lessons.length === 1 ? 'lesson' : 'lessons'}`)}</span></div>
+      <div className="platform-instructor-editor-title"><h2>{t('课时与测验', 'Lessons and quizzes')}</h2><span>{summary}</span></div>
     </div>
     <SortableList items={ordered} disabled={Boolean(busy)} canReorder={canReorder} onReorder={(next, moved) => { void saveOrder(next, moved); }}>
       <ol className="platform-instructor-lesson-list">
@@ -308,6 +333,8 @@ export function PlatformCourseContentManager(props: CommonProps) {
           const data = lesson.data ?? {};
           const title = t(String(data.titleZh || data.titleEn || lesson.title), String(data.titleEn || data.titleZh || lesson.title));
           const scope = LESSON_ACCESS_OPTIONS.find(option => option.value === data.accessScope)?.label;
+          const tasks = platformLessonTasks(data);
+          const seconds = Number(data.durationSeconds);
           return <SortableCard as="li" key={lesson.id} id={lesson.id} className="platform-instructor-lesson-row"
             stretch={false} draggable={lesson.status !== 'archived' && ordered.length > 1}
             disabled={!!busy || pending(lesson)} dragLabel={t(`拖动排序：${title}`, `Reorder lesson: ${title}`)}>
@@ -316,10 +343,25 @@ export function PlatformCourseContentManager(props: CommonProps) {
               <AppLink className="platform-instructor-lesson-link" href={instructorLessonEditHref(courseId, lesson.id)} prefetch={false}>
                 <span className="platform-instructor-lesson-index">{String(index + 1).padStart(2, '0')}</span>
                 <span className="platform-instructor-lesson-summary">
-                  {typeof data.posterUrl === 'string' && <PlatformLessonThumbnail poster={data.posterUrl} sizes="72px" video={platformLessonHasVideo(data)} />}
-                  <span className="platform-instructor-lesson-title"><strong>{title}</strong><small>{[lessonFormatLabel(data, t), scope && t(scope.zh, scope.en)].filter(Boolean).join(' · ')}</small></span>
+                  <PlatformLessonThumbnail poster={typeof data.posterUrl === 'string' ? data.posterUrl : undefined}
+                    sizes="72px" video={platformLessonHasVideo(data) === true} />
+                  <span className="platform-instructor-lesson-title">
+                    <strong>{title}</strong>
+                    <small>{[lessonFormatLabel(data, t), scope && t(scope.zh, scope.en),
+                      Number.isFinite(seconds) && seconds > 0 && learningTime(seconds)].filter(Boolean).join(' · ')}</small>
+                    {tasks.length === 1 && <small>{platformTaskGoal(tasks[0], t('zh', 'en') === 'zh')}</small>}
+                    {tasks.length > 1 && <small>{t(`${tasks.length} 项计时作业`, `${tasks.length} timed assignments`)}</small>}
+                    {data.reviewStatus === 'rejected' && typeof data.reviewNote === 'string' && data.reviewNote &&
+                      <small className="platform-authoring-excerpt">{data.reviewNote}</small>}
+                  </span>
                 </span>
-                <span className="platform-instructor-lesson-statuses">{lesson.status && <span className="platform-status" data-lesson-status={lesson.status}>{entityStatusLabel(lesson.status, t)}</span>}<ContentReviewBadge entity={lesson} /></span>
+                <span className="platform-instructor-lesson-statuses">
+                  {lesson.status && !(lesson.status === 'draft' && (pending(lesson) || data.reviewStatus === 'rejected')) &&
+                    <span className="platform-status" data-lesson-status={lesson.status}>{entityStatusLabel(lesson.status, t)}</span>}
+                  <ContentReviewBadge entity={lesson} />
+                  {data.reviewStatus === 'draft' && lesson.status === 'published' && <span className="platform-status">{t('修改未送审', 'Draft changes')}</span>}
+                  {data.reviewStatus === 'withdrawn' && <span className="platform-status">{t('已撤回', 'Withdrawn')}</span>}
+                </span>
                 <ChevronRight size={16} aria-hidden />
               </AppLink>
             </div>}
@@ -340,8 +382,9 @@ function adminReviewTitle(entity: PlatformEntity, t: ReturnType<typeof useT>) {
   return commerceText(entity.data ?? {}, 'title', t) || entity.title;
 }
 
-function PlatformAdminQuizReview({ item, courseId, busy, runAction }: {
-  item: ReviewQueueItem; courseId: string; busy: string | null; runAction: RunAction;
+function PlatformAdminQuizReview({ item, courseId, busy, runAction, feedbackDrafts, awaitingParent, remainingReviews }: {
+  remainingReviews: number;
+  feedbackDrafts: Map<string, string>; awaitingParent: boolean; item: ReviewQueueItem; courseId: string; busy: string | null; runAction: RunAction;
 }) {
   const t = useT();
   const [result, setResult] = useState<PlatformEntity | null>();
@@ -367,14 +410,17 @@ function PlatformAdminQuizReview({ item, courseId, busy, runAction }: {
   }} />;
   if (result === undefined) return <PlatformState kind="loading" />;
   if (!result) return <PlatformState kind="empty" message={t('此测验已不在待审核队列中。', 'This quiz is no longer awaiting review.')} />;
-  return <PlatformContentReview entity={result} courseId={courseId} quiz admin inline busy={busy} runAction={runAction} hideHeading />;
+  return <PlatformContentReview key={String(result.data?.reviewId)} entity={result} courseId={courseId} feedbackDrafts={feedbackDrafts}
+    remainingReviews={remainingReviews} awaitingParent={awaitingParent} quiz admin inline busy={busy} runAction={runAction} hideHeading />;
 }
 
 export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonProps) {
   const t = useT();
   const mobile = useIsMobile(720);
   const [selection, setSelection] = useState<string | null>(null);
-  const [completed, setCompleted] = useState<{ snapshot: PlatformEntity; keys: Set<string> }>();
+  const [completed, setCompleted] = useState<{ snapshot: PlatformEntity; keys: Set<string>; message: string }>();
+  // Keep unsubmitted feedback in this queue only, keyed by the submission, not the lesson.
+  const [feedbackDrafts] = useState(() => new Map<string, string>());
   const queueId = useId();
   const detailId = useId();
   const workspace = useRef<HTMLDivElement>(null);
@@ -413,6 +459,8 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
   const active = selected ?? (mobile ? undefined : defaultItem);
   const activeKey = active && keyFor(active);
   const detailOpen = Boolean(selected);
+  const pendingIndex = pending.findIndex(item => keyFor(item) === activeKey);
+  const nextPending = pending[pendingIndex + 1] ?? pending[0];
 
   useEffect(() => {
     const target = nextFocus.current;
@@ -424,19 +472,23 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
       const row = target.key ? document.getElementById(`${queueId}-${target.key}`) : null;
       (row ?? queueHeading.current)?.focus();
     }
-  }, [selection, activeKey, queueId]);
+  }, [selection, activeKey, queueId, completed]);
 
   if (!entity || !course) return null;
   const courseTitle = adminReviewTitle(entity, t);
   const courseWaiting = courseNotSubmitted && pending.length === 0;
   const candidate = { ...data, ...commerceRecord(data.reviewMetadata) };
+  const awaitingParent = data.isPublic === false || (active?.kind !== 'course' && entity.status === 'draft')
+    || (active?.kind === 'quiz' && active.lesson?.status !== 'published');
   const waitingForLesson = active?.kind === 'course' && reviewPending(entity)
     && candidate.enrollmentMode === 'purchase' && Number(candidate.baseAmountMinor) > 0
     && !lessons.some(lesson => lesson.status === 'published');
   const prerequisite = waitingForLesson && pending.find(item => item.kind === 'lesson');
+  const remainingReviews = Math.max(0, pending.length - 1);
   const typeLabel = ({ kind, entity: item }: ReviewQueueItem) => kind === 'course' ? t('课程资料', 'Course details')
     : kind === 'quiz' ? t('测验', 'Quiz')
       : lessonFormatLabel(item.data, t);
+  const itemLabel = (item: ReviewQueueItem) => item.kind === 'course' ? typeLabel(item) : adminReviewTitle(item.entity, t);
 
   function select(item: ReviewQueueItem) {
     const key = keyFor(item);
@@ -455,11 +507,16 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
 
   const decide: RunAction = async (action, id, payload) => {
     const result = await runAction(action, id, payload);
-    if (result && activeKey) {
+    if (result && activeKey && active) {
+      if (typeof payload?.reviewId === 'string') feedbackDrafts.delete(payload.reviewId);
+      const title = active.kind === 'course' ? courseTitle : adminReviewTitle(active.entity, t);
       nextFocus.current = {};
       setSelection(null);
       setCompleted(previous => ({
         snapshot: entity,
+        message: payload?.decision === 'approved'
+          ? t(`已通过「${title}」`, `Approved “${title}”`)
+          : t(`已退回「${title}」修改`, `Returned “${title}” for changes`),
         keys: new Set([...(previous?.snapshot === entity ? previous.keys : []), activeKey]),
       }));
     }
@@ -468,15 +525,22 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
 
   const renderRow = (item: ReviewQueueItem) => {
     const key = keyFor(item);
+    const isPending = item.kind === 'quiz' || reviewPending(item.entity);
+    const Icon = item.kind === 'course' ? BookOpen : item.kind === 'quiz' ? ListChecks
+      : platformLessonHasVideo(item.entity.data) ? Film : FileText;
     return <li key={key}>
       <button type="button" id={rowId(key)} className="platform-admin-review-item"
         aria-controls={detailId} aria-current={activeKey === key ? 'true' : undefined}
         disabled={Boolean(busy)} onClick={() => select(item)}>
+        <Icon size={18} aria-hidden />
         <span>
-          <strong>{item.kind === 'course' ? typeLabel(item) : adminReviewTitle(item.entity, t)}</strong>
-          {item.kind !== 'course' && <small>{typeLabel(item)}{item.lesson && <> / {adminReviewTitle(item.lesson, t)}</>}
-            {item.kind === 'lesson' && !reviewPending(item.entity) && <> · {item.entity.data?.reviewStatus === 'rejected'
-              ? t('审核未通过', 'Review rejected') : reviewPublicationLabel(item.entity.status, t)}</>}</small>}
+          <strong>{itemLabel(item)}</strong>
+          <small>
+            {item.kind !== 'course' && <>{typeLabel(item)} · </>}
+            {item.lesson ? adminReviewTitle(item.lesson, t)
+              : isPending ? (item.entity.data?.reviewBase ? t('更新', 'Update') : t('首次发布', 'First publication'))
+                : item.entity.data?.reviewStatus === 'rejected' ? t('审核未通过', 'Review rejected') : reviewPublicationLabel(item.entity.status, t)}
+          </small>
         </span>
         <ChevronRight size={16} aria-hidden />
       </button>
@@ -485,24 +549,35 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
 
   return <div className="platform-admin-course-workspace" ref={workspace} data-review-detail-open={detailOpen}>
     <header className="page-heading">
-      <PageBackLink fallback="/platform/admin/courses" label={t('返回课程审核列表', 'Back to course reviews')}
-        acceptEntry={href => platformPathname(href) === '/platform/admin/courses'} />
-      <h1 className="page-heading-title">{courseTitle}</h1>
+      {mobile && detailOpen
+        ? <button type="button" className="platform-text-button platform-admin-review-back" aria-label={t('返回待办', 'Back to review queue')}
+          onClick={backToQueue} disabled={Boolean(busy)}><ArrowLeft size={18} aria-hidden /></button>
+        : <PageBackLink fallback="/platform/admin/courses" label={t('返回课程审核列表', 'Back to course reviews')}
+          acceptEntry={href => platformPathname(href) === '/platform/admin/courses'} />}
+      <div className="platform-review-context">
+        <h1 className="page-heading-title">{courseTitle}</h1>
+        <span>{data.isPublic === false ? t('已关闭学员访问', 'Learner access paused')
+          : entity.status === 'published' ? t('已列入公开目录', 'Listed publicly')
+            : reviewPublicationLabel(entity.status, t)}</span>
+        {completed && <strong role="status">{completed.message}
+          {pending.length === 0 && t(' · 本课程已无待审项', ' · No more pending items for this course')}
+        </strong>}
+      </div>
     </header>
     {courseWaiting && <div role="status">
       <p>{history.length > 0 && history.every(item => item.entity.status === 'published' && item.entity.data?.reviewStatus !== 'rejected')
         ? t('课时已通过审核，课程尚未发布。', 'The lessons are approved. The course is still unpublished.')
         : history.length ? t('课程尚未发布，可在「已处理课时」查看各课时的审核结果。', 'The course is unpublished. See Reviewed lessons for individual decisions.')
           : t('课程资料当前没有待审申请。', 'The course details are not currently under review.')}</p>
-      <p>{t('讲师可在「课程资料」提交审核。课程通过后才会进入公开课程列表。', 'The instructor can submit Course details for review. Approval lists the course in the public catalog.')}</p>
+      <p>{t('讲师可在「课程资料」提交审核。课程资料需通过审核，且课程已开放并列入目录，才会出现在公开列表中。', 'The instructor can submit Course details for review. Public listing also requires learner access and a listed course.')}</p>
     </div>}
-    {data.isPublic === false && <p>{t('课程当前不公开。审核通过后仍对所有学员关闭，直到讲师开启「公开课程」。', 'This course is private. Approval does not open learner access until the instructor makes it public.')}</p>}
+    {data.isPublic === false && <p>{t('课程当前不公开。审核通过后仍对所有学员关闭，直到讲师开启「允许学员访问」。', 'This course is private. Approval does not open learner access until the instructor enables learner access.')}</p>}
     <div className="platform-admin-review-layout">
       <aside className="platform-admin-review-queue" ref={sidebar} id={queueId} aria-labelledby={`${queueId}-heading`}>
         <h2 id={`${queueId}-heading`} ref={queueHeading} tabIndex={-1}>
           {t('待审核', 'Awaiting review')} <span aria-live="polite">{pending.length}</span>
         </h2>
-        {pending.length > 0 ? <ul>{pending.map(renderRow)}</ul> : <p>{t('没有待审核内容。', 'Nothing awaiting review.')}</p>}
+        {pending.length > 0 ? <ul>{pending.map(renderRow)}</ul> : !completed && <p>{t('没有待审核内容。', 'Nothing awaiting review.')}</p>}
         {processedCourse && <ul className="platform-admin-review-course-entry">{renderRow(course)}</ul>}
         {history.length > 0 && <details>
           <MoreToggle as="summary">{t('已处理课时', 'Reviewed lessons')}</MoreToggle>
@@ -517,23 +592,36 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
           return sidebar.current?.getBoundingClientRect().width;
         }} />
       <section className="platform-admin-review-detail" id={detailId} aria-labelledby={active ? `${detailId}-heading` : undefined}>
-        <button type="button" className="platform-text-button platform-admin-review-back" onClick={backToQueue} disabled={Boolean(busy)}>
-          <ArrowLeft size={16} aria-hidden />{t('返回待办', 'Back to review queue')}
-        </button>
         {active && <>
           <div className="platform-admin-review-detail-heading">
-            <h2 id={`${detailId}-heading`} ref={detailHeading} tabIndex={-1}>
-              {typeLabel(active)}{active.kind !== 'course' && <> / {adminReviewTitle(active.entity, t)}</>}
-            </h2>
-            {active.lesson && <p>{adminReviewTitle(active.lesson, t)}</p>}
+            <div>
+              <h2 id={`${detailId}-heading`} ref={detailHeading} tabIndex={-1}>
+                {active.kind === 'course' ? typeLabel(active) : <>
+                  <small>{typeLabel(active)}</small><span className="sr-only"> / </span>{adminReviewTitle(active.entity, t)}
+                </>}
+              </h2>
+              {active.lesson && <p>{adminReviewTitle(active.lesson, t)}</p>}
+            </div>
+            {nextPending && nextPending !== active && <div className="platform-review-navigation">
+              {pendingIndex >= 0 && <span>{pendingIndex + 1} / {pending.length}</span>}
+              <button type="button" className="platform-text-button" disabled={Boolean(busy)}
+                aria-label={t(`下一待审项，${itemLabel(nextPending)}`, `Next pending item, ${itemLabel(nextPending)}`)}
+                onClick={() => select(nextPending)}>
+                {t('下一待审项', 'Next pending')}<ChevronRight size={16} aria-hidden />
+              </button>
+            </div>}
             {active.kind !== 'quiz' && (active.entity.data?.reviewStatus === 'rejected'
               ? <ContentReviewBadge entity={active.entity} />
               : !reviewPending(active.entity) && <span className="platform-status">{reviewPublicationLabel(active.entity.status, t)}</span>)}
           </div>
+          {active.kind !== 'course' && entity.status === 'draft' && !courseWaiting && data.isPublic !== false &&
+            <p className="platform-review-impact">{reviewPending(entity)
+              ? t('课程资料仍待审核。仅通过本项，学员还看不到课程。', 'Course details still need approval before learners can access this course.')
+              : t('课程尚未发布。讲师还需提交课程资料并通过审核，学员才能访问。', 'The course is unpublished. Its instructor must submit the course details for approval before learners can access it.')}</p>}
           {active.kind === 'quiz'
-            ? <PlatformAdminQuizReview key={activeKey} item={active} courseId={entity.id} busy={busy} runAction={decide} />
+            ? <PlatformAdminQuizReview remainingReviews={remainingReviews} awaitingParent={awaitingParent} feedbackDrafts={feedbackDrafts} key={activeKey} item={active} courseId={entity.id} busy={busy} runAction={decide} />
             : <PlatformContentReview key={String(active.entity.data?.reviewId ?? activeKey)} entity={active.entity} courseId={entity.id}
-              lesson={active.kind === 'lesson'} admin inline busy={busy} runAction={decide} hideHeading
+              remainingReviews={remainingReviews} awaitingParent={awaitingParent} feedbackDrafts={feedbackDrafts} lesson={active.kind === 'lesson'} admin inline busy={busy} runAction={decide} hideHeading
               approvalBlocked={waitingForLesson ? <>
                 {t('付费课程需要先有一节通过审核的课时。', 'Approve at least one lesson before approving this paid course.')}
                 {prerequisite && <button type="button" className="platform-text-button platform-review-prerequisite" disabled={Boolean(busy)} onClick={() => select(prerequisite)}>

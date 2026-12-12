@@ -51,23 +51,25 @@ function QrManager() {
     void setPage(1);
   };
   return <>
-    <form className="platform-domain-form" onSubmit={create} data-site-surface="panel">
-      <h2>{t('批量生成二维码', 'Create QR codes')}</h2>
-      <div className="platform-form-grid">
-        <label>{t('批次标签', 'Batch label')}<input autoComplete="off" className="platform-field-control" name="label" required maxLength={160} /></label>
-        <label>{t('前缀', 'Prefix')}<input autoComplete="off" className="platform-field-control" name="prefix" defaultValue="qr" pattern="[a-z0-9][a-z0-9_-]{0,47}" /></label>
-        <label>{t('数量', 'Quantity')}<input className="platform-field-control" type="number" name="count" min={1} max={500} defaultValue={1} required /></label>
-        <label>{t('扫码行为', 'Scan behavior')}<select className="platform-field-control" name="type"><option value="redirect">{t('直接跳转', 'Redirect')}</option><option value="landing">{t('多链接落地页', 'Landing page')}</option></select></label>
-        <label>{t('目标路径或网址', 'Destination path or URL')}<input autoComplete="off" className="platform-field-control" name="target" defaultValue="/" required /></label>
-      </div>
-      <div className="platform-write-actions platform-form-actions">
-        <button className="platform-button platform-button-primary" type="submit" disabled={busy}>{t('生成', 'Create')}</button>
-      </div>
-    </form>
     <div className={styles.actions}>
       <SearchInput value={query} onChange={value => { void setQuery(value); void setPage(1); }} placeholder={t('搜索编码、批次或标题', 'Search code, batch or title')} ariaLabel={t('搜索二维码', 'Search QR codes')} />
       <label>{t('状态', 'Status')} <select value={status} onChange={event => { void setStatus(event.target.value); void setPage(1); }}><option value="">{t('全部', 'All')}</option><option value="active">{t('启用', 'Active')}</option><option value="disabled">{t('停用', 'Disabled')}</option><option value="archived">{t('归档', 'Archived')}</option></select></label>
     </div>
+    <details className={styles.create}>
+      <MoreToggle as="summary">{t('批量生成二维码', 'Create QR codes')}</MoreToggle>
+      <form className="platform-domain-form" onSubmit={create}>
+        <div className="platform-form-grid">
+          <label>{t('批次标签', 'Batch label')}<input autoComplete="off" className="platform-field-control" name="label" required maxLength={160} /></label>
+          <label>{t('前缀', 'Prefix')}<input autoComplete="off" className="platform-field-control" name="prefix" defaultValue="qr" pattern="[a-z0-9][a-z0-9_-]{0,47}" /></label>
+          <label>{t('数量', 'Quantity')}<input className="platform-field-control" type="number" name="count" min={1} max={500} defaultValue={1} required /></label>
+          <label>{t('扫码行为', 'Scan behavior')}<select className="platform-field-control" name="type"><option value="redirect">{t('直接跳转', 'Redirect')}</option><option value="landing">{t('多链接落地页', 'Landing page')}</option></select></label>
+          <label>{t('目标路径或网址', 'Destination path or URL')}<input autoComplete="off" className="platform-field-control" name="target" defaultValue="/" required /></label>
+        </div>
+        <div className="platform-write-actions platform-form-actions">
+          <button className="platform-button platform-button-primary" type="submit" disabled={busy}>{t('生成', 'Create')}</button>
+        </div>
+      </form>
+    </details>
     {error ? <PlatformState kind="error" message={error} onRetry={() => setVersion(v => v + 1)} /> : null}
     {message ? <p role="status">{message}</p> : null}
     {!result && !error ? <PlatformState kind="loading" /> : result ? <>
@@ -78,9 +80,14 @@ function QrManager() {
         <td>{row.label}</td><td>{row.type === 'landing' ? t('多链接落地页', 'Landing page') : row.targetValue}</td><td>{row.scanCount}</td><td>{row.createdAt?.slice(0, 10)}</td>
         <td><div className={styles.actions}>
           <AppLink href={`/platform/admin/qr/cards?codes=${row.code}&edit=${row.code}`} prefetch={false}><Pencil size={16} />{t('设计', 'Design')}</AppLink>
-          {row.status !== 'archived' ? <><a href={qrCodeSvgUrl(row.code)} download={`qr-${row.code}.svg`}><Download size={16} />{t('二维码', 'QR')}</a><a href={qrCardPublicUrl(row.code, 'press', 0)}>{t('卡片 SVG', 'Card SVG')}</a></> : null}
-          <button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/${row.id}/duplicate`, 'POST', {}); }}><Copy size={16} />{t('复制', 'Duplicate')}</button>
-          {row.status !== 'archived' ? <><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/${row.id}/disabled`, 'PATCH', { disabled: row.status !== 'disabled' }); }}>{row.status === 'disabled' ? t('启用', 'Enable') : t('停用', 'Disable')}</button><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { if (window.confirm(t('归档后不能恢复，印刷卡片将失效。临时关闭请用停用。确认归档？', 'Archiving is permanent and printed cards will stop working. Use Disable for a temporary pause. Archive?'))) void mutate(`/${row.id}`, 'DELETE'); }}>{t('归档', 'Archive')}</button></> : null}
+          <details>
+            <MoreToggle as="summary">{t('更多', 'More')}</MoreToggle>
+            <div className={styles.rowTools}>
+              {row.status !== 'archived' ? <><a href={qrCodeSvgUrl(row.code)} download={`qr-${row.code}.svg`}><Download size={16} />{t('二维码', 'QR')}</a><a href={qrCardPublicUrl(row.code, 'press', 0)}>{t('卡片 SVG', 'Card SVG')}</a></> : null}
+              <button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/${row.id}/duplicate`, 'POST', {}); }}><Copy size={16} />{t('复制', 'Duplicate')}</button>
+              {row.status !== 'archived' ? <><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/${row.id}/disabled`, 'PATCH', { disabled: row.status !== 'disabled' }); }}>{row.status === 'disabled' ? t('启用', 'Enable') : t('停用', 'Disable')}</button><button className={`${styles.actionButton} ${styles.archiveButton}`} type="button" disabled={busy} onClick={() => { if (window.confirm(t('归档后不能恢复，印刷卡片将失效。临时关闭请用停用。确认归档？', 'Archiving is permanent and printed cards will stop working. Use Disable for a temporary pause. Archive?'))) void mutate(`/${row.id}`, 'DELETE'); }}>{t('归档', 'Archive')}</button></> : null}
+            </div>
+          </details>
         </div></td>
       </tr>)}</tbody></table></div>
       {!result.items.length ? <PlatformState kind="empty" /> : null}
@@ -94,12 +101,37 @@ function QrAnalytics() {
   useEffect(() => { const controller = new AbortController(); setError(''); void qrAdminRequest<QrStats>(`/stats?days=${days}`, { signal: controller.signal }).then(setData).catch((e: Error) => { if (!controller.signal.aborted) setError(e.message); }); return () => controller.abort(); }, [days]);
   if (error) return <PlatformState kind="error" message={error} />;
   if (!data) return <PlatformState kind="loading" />;
-  const max = Math.max(1, ...data.items.map(row => Number(row.scanCount)));
+  const monthly = days > 90;
+  const totals = new Map<string, number>();
+  for (const row of data.items) {
+    const label = monthly ? row.day.slice(0, 7) : row.day;
+    totals.set(label, (totals.get(label) ?? 0) + Number(row.scanCount));
+  }
+  const series = [...totals].sort(([a], [b]) => a.localeCompare(b));
+  const max = Math.max(1, ...totals.values());
   return <>
-    <div className={styles.metrics}>{[[t('二维码', 'QR codes'), data.summary.totalCodes], [t('累计扫码', 'Lifetime scans'), data.summary.totalScans], [t('独立访客标识', 'Unique visitor identifiers'), data.summary.uniqueVisitors]].map(([label, value]) => <section key={label} data-site-surface="panel"><span>{label}</span><strong>{value}</strong></section>)}</div>
-    <section data-site-surface="panel"><h2>{t('每日扫码趋势', 'Daily scans')}</h2><label>{t('时间范围', 'Period')} <select value={days} onChange={e => setDays(Number(e.target.value))}>{[7, 30, 90, 365].map(value => <option key={value} value={value}>{t(`${value} 天`, `${value} days`)}</option>)}</select></label>
+    <div className={styles.metrics}>{[[t('二维码', 'QR codes'), data.summary.totalCodes], [t('累计扫码', 'Lifetime scans'), data.summary.totalScans], [t('独立访客标识', 'Unique visitor identifiers'), data.summary.uniqueVisitors]].map(([label, value]) => <section key={label}><span>{label}</span><strong>{value}</strong></section>)}</div>
+    <section><h2>{monthly ? t('每月扫码趋势', 'Monthly scans') : t('每日扫码趋势', 'Daily scans')}</h2><label>{t('时间范围', 'Period')} <select value={days} onChange={e => setDays(Number(e.target.value))}>{[7, 30, 90, 365].map(value => <option key={value} value={value}>{t(`${value} 天`, `${value} days`)}</option>)}</select></label>
       <p>{t('按 UTC 日期统计。独立访客按网络与浏览器标识去重，不代表实际人数。每日明细从新统计启用后开始，旧累计数据无法还原到每天。', 'Days use UTC. Visitors are deduplicated network/browser identifiers, not a count of people. Daily records begin with the new collector; earlier lifetime totals cannot be reconstructed by day.')}{data.coverage.dailySince ? ` ${data.coverage.dailySince}` : ''}</p>
-      <div className={styles.trend}>{data.items.map(row => <div key={row.day} title={`${row.day}: ${row.scanCount}`}><span style={{ height: `${Number(row.scanCount) / max * 120}px` }} /><small>{row.day.slice(5)}</small><strong>{row.scanCount}</strong></div>)}</div>
+      {series.length > 0 && <>
+        <div className={styles.trend} aria-hidden>
+          {series.map(([label, count]) => <span key={label} style={{ height: `${count / max * 100}%` }} />)}
+        </div>
+        <div className={styles.range}>
+          <span>{series[0][0]}</span>
+          <strong>{t(`峰值 ${max} 次`, `Peak ${max} scans`)}</strong>
+          <span>{series.at(-1)?.[0]}</span>
+        </div>
+        <details className={styles.daily}>
+          <MoreToggle as="summary">{t('每日明细', 'Daily breakdown')}</MoreToggle>
+          <div className="sticky-scroll">
+            <table className={`sticky-thead ${styles.table}`}>
+              <thead><tr><th>{t('日期', 'Date')}</th><th>{t('扫码', 'Scans')}</th><th>{t('独立访客', 'Visitors')}</th></tr></thead>
+              <tbody>{data.items.map(row => <tr key={row.day}><td>{row.day}</td><td>{row.scanCount}</td><td>{row.uniqueVisitors}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </details>
+      </>}
       {!data.items.length ? <PlatformState kind="empty" /> : null}
     </section>
     <section><h2>{t('按批次', 'By batch')}</h2><div className="sticky-scroll"><table className={`sticky-thead ${styles.table}`}><thead><tr>{[t('批次', 'Batch'), t('码数', 'Codes'), t('扫码', 'Scans'), t('独立访客', 'Visitors')].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{data.byBatch.map(row => <tr key={row.label}><td>{row.label || '—'}</td><td>{row.codes}</td><td>{row.scanCount}</td><td>{row.uniqueVisitors}</td></tr>)}</tbody></table></div></section>
@@ -143,10 +175,10 @@ function QrPrompts() {
   const archived = items.filter(item => item.status === 'archived');
   return <>
     <details><MoreToggle as="summary">{t('每条提示词自动加入的通用要求', 'Shared prompt requirements')}</MoreToggle><pre className={styles.preamble}>{QR_PROMPT_PREAMBLE}</pre></details>
-    <section data-site-surface="panel"><h2>{t('新增模板或积木', 'Add a preset or building block')}</h2><QrPromptForm busy={busy} save={(_, body) => mutate('/prompts', 'POST', body)} /></section>
+    <section><h2>{t('新增模板或积木', 'Add a preset or building block')}</h2><QrPromptForm busy={busy} save={(_, body) => mutate('/prompts', 'POST', body)} /></section>
     {error ? <PlatformState kind="error" message={error} onRetry={() => setVersion(v => v + 1)} /> : null}
     {!loaded && !error ? <PlatformState kind="loading" /> : null}
-    {groups.map(group => { const rows = items.filter(item => item.status !== 'archived' && (item.template.dimension || '') === group.key); return <section key={group.key} data-site-surface="panel"><h2>{group.label}</h2>{!rows.length ? <p>{t('暂无提示词。', 'No prompts yet.')}</p> : rows.map((item, index) => <article className={styles.prompt} key={item.id}><div className={styles.actions}><strong>{t(item.nameZh || item.nameEn, item.nameEn || item.nameZh)}</strong><span>{item.template.category}</span><button className={styles.actionButton} type="button" disabled={busy || index === 0} aria-label={t('上移', 'Move up')} onClick={() => { void move(rows, index, -1); }}><ArrowUp size={16} /></button><button className={styles.actionButton} type="button" disabled={busy || index === rows.length - 1} aria-label={t('下移', 'Move down')} onClick={() => { void move(rows, index, 1); }}><ArrowDown size={16} /></button><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/prompts/${item.id}`, 'DELETE'); }}>{t('移到回收站', 'Move to trash')}</button></div><p>{item.template.body}</p><details><MoreToggle as="summary">{t('编辑', 'Edit')}</MoreToggle><QrPromptForm item={item} busy={busy} save={(row, body) => mutate(`/prompts/${row!.id}`, 'PATCH', body)} /></details></article>)}</section>; })}
-    <section data-site-surface="panel"><h2>{t('回收站', 'Trash')}</h2>{!archived.length ? <p>{t('回收站为空。', 'Trash is empty.')}</p> : archived.map(item => <article className={styles.prompt} key={item.id}><strong>{t(item.nameZh || item.nameEn, item.nameEn || item.nameZh)}</strong><div className={styles.actions}><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/prompts/${item.id}/restore`, 'POST', {}); }}>{t('恢复', 'Restore')}</button><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { if (window.confirm(t('永久删除这条提示词？', 'Permanently delete this prompt?'))) void mutate(`/prompts/${item.id}/purge`, 'DELETE'); }}>{t('永久删除', 'Delete permanently')}</button></div></article>)}</section>
+    {groups.map(group => { const rows = items.filter(item => item.status !== 'archived' && (item.template.dimension || '') === group.key); return <section key={group.key}><h2>{group.label}</h2>{!rows.length ? <p>{t('暂无提示词。', 'No prompts yet.')}</p> : rows.map((item, index) => <article className={styles.prompt} key={item.id}><div className={styles.actions}><strong>{t(item.nameZh || item.nameEn, item.nameEn || item.nameZh)}</strong><span>{item.template.category}</span><button className={styles.actionButton} type="button" disabled={busy || index === 0} aria-label={t('上移', 'Move up')} onClick={() => { void move(rows, index, -1); }}><ArrowUp size={16} /></button><button className={styles.actionButton} type="button" disabled={busy || index === rows.length - 1} aria-label={t('下移', 'Move down')} onClick={() => { void move(rows, index, 1); }}><ArrowDown size={16} /></button><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/prompts/${item.id}`, 'DELETE'); }}>{t('移到回收站', 'Move to trash')}</button></div><p>{item.template.body}</p><details><MoreToggle as="summary">{t('编辑', 'Edit')}</MoreToggle><QrPromptForm item={item} busy={busy} save={(row, body) => mutate(`/prompts/${row!.id}`, 'PATCH', body)} /></details></article>)}</section>; })}
+    <section><h2>{t('回收站', 'Trash')}</h2>{!archived.length ? <p>{t('回收站为空。', 'Trash is empty.')}</p> : archived.map(item => <article className={styles.prompt} key={item.id}><strong>{t(item.nameZh || item.nameEn, item.nameEn || item.nameZh)}</strong><div className={styles.actions}><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { void mutate(`/prompts/${item.id}/restore`, 'POST', {}); }}>{t('恢复', 'Restore')}</button><button className={styles.actionButton} type="button" disabled={busy} onClick={() => { if (window.confirm(t('永久删除这条提示词？', 'Permanently delete this prompt?'))) void mutate(`/prompts/${item.id}/purge`, 'DELETE'); }}>{t('永久删除', 'Delete permanently')}</button></div></article>)}</section>
   </>;
 }

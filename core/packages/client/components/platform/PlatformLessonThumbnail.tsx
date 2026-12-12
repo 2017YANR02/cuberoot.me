@@ -5,16 +5,18 @@ import Image from 'next/image';
 import { useState } from 'react';
 import { learningTime } from '@/lib/platform-learning';
 
-export function PlatformLessonThumbnail({ poster, cover, duration = 0, video = true, sizes = '(max-width: 680px) 96px, 158px' }: {
-  poster?: string; cover?: string; duration?: number; video?: boolean; sizes?: string;
+export function PlatformLessonThumbnail({ poster, position, title, duration = 0, video = true, sizes = '(max-width: 680px) 96px, 136px' }: {
+  poster?: string; position?: number; title?: string; duration?: number; video?: boolean; sizes?: string;
 }) {
   const [failedPoster, setFailedPoster] = useState<string>();
-  const src = poster && failedPoster !== poster ? poster : cover;
+  const src = failedPoster !== poster ? poster : undefined;
   const Icon = video ? Play : BookOpen;
-  return <span className="platform-course-lesson-thumb">
-    <Icon size={19} aria-hidden />
+  // Some legacy titles already include the lesson number.
+  const numbered = !src && position != null && !/^(?:(?:Lesson|第)\s*)?\d+(?:$|[\s·:：.、–—-]|[节课])/i.test(title ?? '');
+  return <span className="platform-course-lesson-thumb" data-numbered={numbered || undefined}>
+    {numbered ? <span aria-hidden>{String(position).padStart(2, '0')}</span> : <Icon size={19} aria-hidden />}
     {src && <Image key={src} src={src} alt="" fill sizes={sizes} unoptimized
-      onError={event => { if (src === poster && cover !== poster) setFailedPoster(poster); else event.currentTarget.hidden = true; }} />}
+      onError={() => setFailedPoster(src)} />}
     {duration > 0 && <small className="platform-course-lesson-duration">{learningTime(duration)}</small>}
   </span>;
 }

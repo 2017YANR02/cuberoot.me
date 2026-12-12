@@ -35,6 +35,10 @@ export function instructorLessonEditHref(courseId: string, lessonId: string, qui
   return quizId ? `${path}?${new URLSearchParams({ quiz: quizId })}` : path;
 }
 
+export function platformCourseCheckoutHref(courseId: string): string {
+  return `/platform/courses/${encodeURIComponent(courseId)}?checkout=1`;
+}
+
 export function platformCourseLessonHref(courseId: string, lessonId: string): string {
   return `/platform/courses/${encodeURIComponent(courseId)}/learn/${encodeURIComponent(lessonId)}`;
 }
