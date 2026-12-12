@@ -171,8 +171,8 @@ export function readAlgLibrary<T>(key: string, fetcher: () => Promise<T>, fresh 
 }
 
 export const algLibraryKey = (puzzle: string, set: string) => `file:${puzzle}/${set}`;
-export function loadLibrarySource(puzzle: AlgPuzzle, set: string): Promise<AlgFile> {
-  return readAlgLibrary(algLibraryKey(puzzle, set), () => loadSourceAlg(puzzle, set), false,
+export function loadLibrarySource(puzzle: AlgPuzzle, set: string, fresh = false): Promise<AlgFile> {
+  return readAlgLibrary(algLibraryKey(puzzle, set), () => loadSourceAlg(puzzle, set, { fresh }), fresh,
     () => loadSourceAlg(puzzle, set, { loader: async (p, s) => {
       const response = await fetch(`/api/alg/snapshot/${encodeURIComponent(p)}/${encodeURIComponent(s)}`);
       if (!response.ok) throw new Error(`Alg snapshot HTTP ${response.status}`);

@@ -76,7 +76,8 @@ describe('algorithm player placement', () => {
     expect(detail).toContain('className="alg-case-detail-lean is-paired-player"');
     expect(detail).toContain("useF2lOrientationGrid = puzzle === '3x3'");
     expect(detail).toContain("(set === 'f2l' || set === 'adv-f2l')");
-    expect(detail).toMatch(/F2L_DETAIL_ORIENTATION_ORDER = new Map\(\[\s*\['BL', 0\],[\s\S]*?\['BR', 1\],[\s\S]*?\['FL', 2\],[\s\S]*?\['FR', 3\]/);
+    expect(detail).toContain('orderedAlgOrientations(puzzle, set, caseObj)');
+    expect(read('lib/alg_display.ts')).toMatch(/F2L_DETAIL_ORIENTATION_ORDER = new Map\(\[\s*\['BL', 0\],[\s\S]*?\['BR', 1\],[\s\S]*?\['FL', 2\],[\s\S]*?\['FR', 3\]/);
     expect(detail).toContain("useF2lOrientationGrid ? ' is-f2l-orientation-grid' : ''");
     expect(detail).toContain('size={ALG_CASE_PREVIEW_SIZE}');
     expect(detail).toContain('size: ALG_CASE_PREVIEW_SIZE');

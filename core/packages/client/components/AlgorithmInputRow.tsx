@@ -24,6 +24,7 @@ type RowProps = {
     error: string;
     autoSpace: AlgInputProps['autoSpace'];
     onFocus?: () => void;
+    onBlur?: () => void;
     onClick?: () => void;
     onChange: (text: string) => void;
     onCaretChange: (text: string, caretIndex: number) => void;
@@ -110,6 +111,7 @@ export function AlgorithmInputRow({ idPrefix = '', alg, is3x3, algStm, autofill,
             placeholder={t('解法', 'Solution')}
             title={is3x3 ? t(`起手记号：${Object.entries(gripMarkNamesZh).map(([mark, name]) => mark + ' ' + name).join('、')}。↑↑ 经上方转半圈（右手 R2／左手 L′2），↓↓ 经下方转半圈，落点相同。单手记号紧贴后续转动为右手，后随空格为左手。写在串尾且没有空格时，↑↑／↓↓ 为右手，↑／↓／· 为左手。竖线两边依次指定右手和左手。`, 'Grips: ↑ up, ↓ down, ↑↑ half-turn via up (right R2 / left L′2), ↓↓ half-turn via down (same finger contacts, opposite wrist and forearm twist), · home. ↑↑/↓↓: no following space means right, whitespace means left, including at the end. ↑/↓/·: glued means right; whitespace or end means left. ↑｜↑ sets right then left hand up.') : undefined}
             onFocus={alg.onFocus}
+            onBlur={alg.onBlur}
             onClick={alg.onClick}
             onChange={alg.onChange}
             onKeyDown={alg.onKeyDown}

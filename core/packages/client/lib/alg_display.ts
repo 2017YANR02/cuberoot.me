@@ -14,7 +14,7 @@
  * 纯字符串操作,不过 cubing.js —— 括号、`=` 标记、`·↑↓` 指法记号都要原样保留。
  */
 
-import { is3x3TopLayerSet } from '@cuberoot/shared/alg';
+import { type AlgCase, is3x3TopLayerSet } from '@cuberoot/shared/alg';
 import { mergeAdjacentMoves, renderMove, toMoveString, tokenizeMoves } from '@cuberoot/shared/alg-notation';
 import { algHtmlText, editAlgHtmlText, type AlgTextEdit } from '@/lib/alg_html';
 
@@ -262,4 +262,24 @@ const ORI_SHORT: Record<string, string> = {
 
 export function shortOriName(name: string): string {
   return ORI_SHORT[name] ?? name;
+}
+
+const F2L_DETAIL_ORIENTATION_ORDER = new Map([
+  ['BL', 0],
+  ['BR', 1],
+  ['FL', 2],
+  ['FR', 3],
+]);
+
+export function orderedAlgOrientations(puzzle: string, set: string, caseObj: AlgCase) {
+  const oriNames = caseObj.oriNames;
+  const useF2lOrientationGrid = puzzle === '3x3' && (set === 'f2l' || set === 'adv-f2l') && (oriNames?.length ?? 0) > 1;
+  return caseObj.algs
+    .map((oriAlgs, oi) => ({ oriAlgs, oi }))
+    .sort((a, b) => {
+      if (!useF2lOrientationGrid) return a.oi - b.oi;
+      const aRank = F2L_DETAIL_ORIENTATION_ORDER.get(shortOriName(oriNames?.[a.oi] ?? '')) ?? 4 + a.oi;
+      const bRank = F2L_DETAIL_ORIENTATION_ORDER.get(shortOriName(oriNames?.[b.oi] ?? '')) ?? 4 + b.oi;
+      return aRank - bRank;
+    });
 }

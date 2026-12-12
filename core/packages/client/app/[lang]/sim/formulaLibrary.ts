@@ -1,6 +1,6 @@
 import { loadAlg, type AlgCatalogSnapshot, type AlgCase, type AlgEntry, type AlgFile } from '@cuberoot/shared/alg';
 import { hasBalancedGrouping, stripComments } from '@cuberoot/shared/alg-notation';
-import { alignAlgFile, caseAlgIssue, sourceCaseEntry } from '@/lib/alg_case_alignment';
+import { alignAlgFile, caseAlgIssue, sourceAlgCase, sourceCaseEntry } from '@/lib/alg_case_alignment';
 import { apiUrl } from '@/lib/api-base';
 import { preferredAlgRef } from '@/lib/alg-preferred-algs';
 import { displayCaseAlg, displayCaseAlgHtml } from '@/lib/alg_display';
@@ -40,6 +40,7 @@ export interface SimVariant {
   ref: string;
   set: string;
   c: AlgCase;
+  alignedCase?: AlgCase;
   orientation: number;
   number: number;
   kind?: 'standard' | 'coep';
@@ -97,10 +98,12 @@ export function buildSimFormulaIndex(files: AlgFile[], aligned: AlgFile[] = []):
     if (!bucket.some(row => row.variant.ref === variant.ref)) bucket.push({ variant, marks, referenceOnly });
     map.set(key, bucket);
   }
+  const alignedCases = new Map(aligned.flatMap(file => file.cases.map(c => [sourceAlgCase(c), c] as const)));
   for (const file of files) for (const c of file.cases) {
+    const alignedCase = alignedCases.get(sourceAlgCase(c));
     c.algs.forEach((rows, orientation) => rows.forEach((entry, i) => {
       const variant = { ref: simVariantRef(file.set, c, orientation, entry),
-        set: file.set, c, orientation, number: i + 1, entry };
+        set: file.set, c, alignedCase, orientation, number: i + 1, entry };
       variants.set(variant.ref, variant);
       add(originals, variant, entry.alg, entry.algHtml);
       const shown = displayCaseAlg(file.puzzle, file.set, entry.alg);
@@ -108,7 +111,7 @@ export function buildSimFormulaIndex(files: AlgFile[], aligned: AlgFile[] = []):
     }));
     for (const [kind, alg] of extraFormulas(c)) {
       if (!alg) continue;
-      const variant = { ref: [file.set, c.id ?? c.name, kind].join('/'), set: file.set, c,
+      const variant = { ref: [file.set, c.id ?? c.name, kind].join('/'), set: file.set, c, alignedCase,
         orientation: 0, number: 1, kind, entry: { alg } };
       add(originals, variant, alg);
       const shown = displayCaseAlg(file.puzzle, file.set, alg);
@@ -134,44 +137,69 @@ export function buildSimFormulaIndex(files: AlgFile[], aligned: AlgFile[] = []):
 type SourceCase = { file: AlgFile; c: AlgCase };
 type FormulaDirectory = Map<string, SourceCase[]>;
 
-async function loadFormulaDirectory(): Promise<FormulaDirectory> {
-  const response = await fetch(apiUrl('/v1/alg/sets/3x3/catalog?v=1'));
-  if (!response.ok) throw new Error(`3×3 formula catalog HTTP ${response.status}`);
-  const catalog: AlgCatalogSnapshot = await response.json();
+async function indexSet(file: AlgFile): Promise<FormulaDirectory> {
   const directory: FormulaDirectory = new Map();
-  await Promise.all(catalog.sets.filter(set => set.count > 0).map(async ({ slug }) => {
-    const file = await loadAlg('3x3', slug);
-    for (const [i, c] of file.cases.entries()) {
-      if (i && i % 64 === 0) await new Promise(resolve => setTimeout(resolve, 0));
-      const keys = new Set<string>();
-      const algs = c.algs.flat().map(entry => entry.alg);
-      for (const [, alg] of extraFormulas(c)) if (alg) algs.push(alg);
-      for (const alg of algs) {
-        try { keys.add(formulaSearchKey(parseNxnItems(alg))); }
-        catch {
-          // The library repairs unmatched legacy parentheses in its display form.
-          try { keys.add(formulaSearchKey(parseNxnItems(displayCaseAlg('3x3', slug, alg)))); }
-          catch { /* This entry has no playable form. */ }
-        }
-      }
-      for (const key of keys) {
-        const group = directory.get(key);
-        if (group) group.push({ file, c });
-        else directory.set(key, [{ file, c }]);
+  for (const [i, c] of file.cases.entries()) {
+    if (i && i % 64 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    const keys = new Set<string>();
+    const algs = c.algs.flat().map(entry => entry.alg);
+    for (const [, alg] of extraFormulas(c)) if (alg) algs.push(alg);
+    for (const alg of algs) {
+      try { keys.add(formulaSearchKey(parseNxnItems(alg))); }
+      catch {
+        // The library repairs unmatched legacy parentheses in its display form.
+        try { keys.add(formulaSearchKey(parseNxnItems(displayCaseAlg('3x3', file.set, alg)))); }
+        catch { /* This entry has no playable form. */ }
       }
     }
-  }));
+    for (const key of keys) {
+      const group = directory.get(key);
+      if (group) group.push({ file, c });
+      else directory.set(key, [{ file, c }]);
+    }
+  }
   return directory;
 }
 
-let directoryRequest: Promise<FormulaDirectory> | undefined;
+// Replace just the refreshed set; other sets can keep their lookup tables.
+const indexedSets = new Map<string, { file: AlgFile; directory: Promise<FormulaDirectory> }>();
+let revision = 0;
+const listeners = new Set<() => void>();
+export const simAlgRevision = () => revision;
+export function subscribeSimAlgs(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function refreshSimAlgSet(file: AlgFile) {
+  if (file.puzzle !== '3x3') return;
+  const last = indexedSets.get(file.set);
+  if (last?.file === file || last && JSON.stringify(last.file) === JSON.stringify(file)) return;
+  indexedSets.set(file.set, { file, directory: indexSet(file) });
+  searches.clear();
+  revision++;
+  listeners.forEach(listener => listener());
+}
+
+async function loadFormulaDirectory() {
+  const response = await fetch(apiUrl('/v1/alg/sets/3x3/catalog?v=1'));
+  if (!response.ok) throw new Error(`3×3 formula catalog HTTP ${response.status}`);
+  const catalog: AlgCatalogSnapshot = await response.json();
+  await Promise.all(catalog.sets.filter(set => set.count > 0).map(async ({ slug }) => {
+    if (indexedSets.has(slug)) return;
+    const file = await loadAlg('3x3', slug);
+    if (!indexedSets.has(slug)) indexedSets.set(slug, { file, directory: indexSet(file) });
+  }));
+}
+
+let directoryRequest: Promise<void> | undefined;
 const searches = new Map<string, Promise<SimFormulaIndex>>();
 export function loadSimFormulaIndex(key: string): Promise<SimFormulaIndex> {
   const cached = searches.get(key);
   if (cached) return cached;
   directoryRequest ??= loadFormulaDirectory().catch(error => { directoryRequest = undefined; throw error; });
-  const request = directoryRequest.then(async directory => {
-    const files = (directory.get(key) ?? []).map(({ file, c }) => ({ ...file, cases: [c] }))
+  const request = directoryRequest.then(async () => {
+    const sets = await Promise.all([...indexedSets.values()].map(set => set.directory));
+    const files = sets.flatMap(directory => directory.get(key) ?? []).map(({ file, c }) => ({ ...file, cases: [c] }))
       .sort((a, b) => a.set.localeCompare(b.set));
     return buildSimFormulaIndex(files, await Promise.all(files.map(alignAlgFile)));
   }).catch(error => { if (searches.get(key) === request) searches.delete(key); throw error; });
