@@ -79,9 +79,9 @@ export function simSceneSignature(world: SimSvgView): string {
     if (position) mix((position as THREE.BufferAttribute).version);
     const color = geometry.getAttribute('color');
     if (color) mix((color as THREE.BufferAttribute).version);
-    // Stickerless cubies carry their face colors in per-instance raw attributes.
-    // A palette change does not touch the instance matrices or vertex colors.
-    for (const name of ['aRawC0', 'aRawC1', 'aRawC2']) {
+    // Raw plastics and realistic shells can be recoloured without moving
+    // geometry. Include the paint buffers so a stationary export refreshes.
+    for (const name of ['aRawC0', 'aRawC1', 'aRawC2', 'ink', 'paintX', 'paintY', 'paintZ']) {
       const rawColor = geometry.getAttribute(name);
       if (rawColor) mix((rawColor as THREE.BufferAttribute).version);
     }

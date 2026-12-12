@@ -15,6 +15,7 @@ import type PyraCube from '../pyra/PyraCube';
 import type SkewbCube from '../skewb/SkewbCube';
 import { buildSpeedPyra } from '../pyra/speedPyra';
 import { buildSpeedSkewb } from '../skewb/speedSkewb';
+import { SpeedMirror } from '../mirror/speedMirror';
 import type Cube from './cube';
 import {
   makeSpeedGeometry, speedBasis, speedDirection, speedKind, type SpeedMold,
@@ -83,6 +84,8 @@ class SpeedCube extends Group {
   private readonly nearby?: BodyTexture;
   private readonly material: ReturnType<typeof speedMaterial>;
   private readonly unit: Vector3;
+  private readonly travel: number;
+  private centerCaps?: InstancedMesh;
   private readonly settledCore = new Quaternion();
   private readonly corePose = new Matrix4();
   private readonly guideTurn = new Matrix4();
@@ -105,6 +108,7 @@ class SpeedCube extends Group {
     this.name = 'SpeedCube';
     const { half, cut } = speedDimensions[order];
     this.unit = new Vector3().setScalar(order * SIZE / (2 * half));
+    this.travel = order >= 8 ? half * 1.1 : order > 4 ? 34 : order === 4 ? 26 : 21;
     // Only exposed pieces occupy a slot in the occlusion buffer. The 4x4
     // has eight interior indices in the NxN grid but just one physical hub.
     const surface = Array.from(cube.initials.keys()).filter(i => speedKind(i, order) !== 'core')
@@ -140,6 +144,8 @@ class SpeedCube extends Group {
         return a;
       });
       const mesh = new InstancedMesh(geometry, this.material, bindings.length);
+      const { x, y } = bindings[0].localCenter;
+      if (kind === 'center' && x === 0 && y === 0) this.centerCaps = mesh;
       mesh.name = 'SpeedCube/' + kind;
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -177,7 +183,14 @@ class SpeedCube extends Group {
     this.spread = Math.max(0, Math.min(1, options.spread || 0));
     this.material.uniforms.gloss.value = options.finish === 'matte' ? 0 : 1;
     this.material.uniforms.spread.value = this.spread;
+    this.material.uniforms.lidLift.value = (this.order === 3 ? 12 : 9) * this.spread;
     this.cube.dirty = true;
+  }
+
+  // Only the six coaxial lids are lifted in the shader. Use the same
+  // travel for the on-demand fit, including straight-on camera angles.
+  lidLift(mesh: Mesh): number {
+    return mesh === this.centerCaps ? this.material.uniforms.lidLift.value : 0;
   }
 
   private syncPaint({ colors, bindings }: Batch) {
@@ -278,7 +291,7 @@ class SpeedCube extends Group {
         } else {
           if (!r.getCubeletRenderMatrix(b.index, m)) continue;
           m.setPosition(0, 0, 0);
-          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * (this.order > 4 ? 34 : this.order === 4 ? 26 : 21));
+          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * this.travel);
           this.center.copy(b.home).applyMatrix4(m).add(this.offset);
           const body = this.neighbors[b.bodyId].copy(m).setPosition(this.center);
           // The fourth row is free in this rotation + centre representation.
@@ -322,7 +335,7 @@ class SpeedCube extends Group {
 
 export type SpeedPuzzle = Cube | PyraCube | SkewbCube | MegaminxCube | FtoCube | Sq1Cube | ClockBoard;
 export { CLOCK_FACE_Z, CLOCK_PITCH } from '../clock/speedClock';
-const enabled = new WeakMap<SpeedPuzzle, SpeedCube | SpeedAssemblyGroup | SpeedClock>();
+const enabled = new WeakMap<SpeedPuzzle, SpeedCube | SpeedAssemblyGroup | SpeedClock | SpeedMirror>();
 
 /** Pick in the physical frame, including the current y2 rotation. */
 export function speedClockRotor(board: ClockBoard) {
@@ -343,6 +356,8 @@ export function speedCubeExtent(cube: SpeedPuzzle, camera: Camera): number {
   model.traverseVisible(mesh => {
     if (!(mesh instanceof Mesh)) return;
     const positions = mesh.geometry.getAttribute('position');
+    const lift = model instanceof SpeedCube ? model.lidLift(mesh) : 0;
+    const surface = lift && mesh.geometry.getAttribute('surface');
     const count = mesh instanceof InstancedMesh ? mesh.count : 1;
     for (let i = 0; i < count; i++) {
       transform.multiplyMatrices(projection, mesh.matrixWorld);
@@ -351,7 +366,9 @@ export function speedCubeExtent(cube: SpeedPuzzle, camera: Camera): number {
         transform.multiply(instance);
       }
       for (let j = 0; j < positions.count; j++) {
-        point.fromBufferAttribute(positions, j).applyMatrix4(transform);
+        point.fromBufferAttribute(positions, j);
+        if (surface && surface.getX(j) === 2) point.z += lift;
+        point.applyMatrix4(transform);
         extent = Math.max(extent, Math.abs(point.x), Math.abs(point.y));
       }
     }
@@ -383,8 +400,11 @@ export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null
       cube.add(model);
     } else if ('puzzleType' in cube) {
       model = new SpeedAssemblyGroup(cube, buildAssembly(cube));
+    } else if (cube.isMirror) {
+      if (cube.order !== 3) return;
+      model = new SpeedMirror(cube);
     } else {
-      if (!supportsSpeedOrder(cube.order) || cube.isMirror || cube.isSphere) return;
+      if (!supportsSpeedOrder(cube.order) || cube.isSphere) return;
       model = new SpeedCube(cube, cube.order);
     }
     enabled.set(cube, model);

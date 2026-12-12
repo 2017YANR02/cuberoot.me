@@ -7,6 +7,8 @@ import World from "../world";
 import tweener from "@cuberoot/puzzle-render-core/engine/tweener";
 import { TwistAction } from "./twister";
 
+const PLANE_FACES = [FACE.R, FACE.U, FACE.F, FACE.L, FACE.D, FACE.B];
+
 export class TouchAction {
   type: string;
   x: number;
@@ -256,6 +258,7 @@ export default class Controller {
   /** Same geometry as a tap, without starting a drag or changing the held target. */
   hitTest(position: THREE.Vector2): { index: number; face: FACE; plane: THREE.Plane } | null {
     if (this.world.puzzleKind === 'sphere') return this.hitTestSphere(position);
+    if (this.world.puzzleKind === 'mirror') return this.hitTestMirror(position);
     let hit: { index: number; face: FACE; plane: THREE.Plane } | null = null;
     let distance = 0;
     this.planes.forEach((plane, planeIndex) => {
@@ -277,12 +280,48 @@ export default class Controller {
             y = layerAt(y);
             z = layerAt(z);
             hit = { index: z * order * order + y * order + x,
-              face: [FACE.R, FACE.U, FACE.F, FACE.L, FACE.D, FACE.B][planeIndex], plane };
+              face: PLANE_FACES[planeIndex], plane };
             distance = d;
           }
         }
       }
     }, this);
+    return hit;
+  }
+
+  private hitFromNormal(index: number, normal: THREE.Vector3) {
+    let side = 0;
+    for (let i = 1; i < this.planes.length; i++) {
+      if (this.planes[i].normal.dot(normal) > this.planes[side].normal.dot(normal)) side = i;
+    }
+    return { index, face: PLANE_FACES[side], plane: this.planes[side] };
+  }
+
+  /** A turned Mirror has steps and overhangs. Intersect each live cuboid in
+   *  its own frame, then map its normal back to the logical drag/tap plane. */
+  private hitTestMirror(position: THREE.Vector2) {
+    if (!this.updatePointerRay(position)) return null;
+    const cube = this.world.cube as import('./cube').default;
+    const box = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3().setScalar(Cubelet.SIZE));
+    const pose = new THREE.Matrix4(), inverse = new THREE.Matrix4();
+    const ray = new THREE.Ray(), point = new THREE.Vector3(), normal = new THREE.Vector3();
+    let nearest = Infinity;
+    let hit: { index: number; face: FACE; plane: THREE.Plane } | null = null;
+    for (const piece of cube.initials.values()) {
+      if (piece.initial === 13 || !cube.instancedRenderer.getCubeletRenderMatrix(piece.initial, pose)) continue;
+      pose.premultiply(cube.matrix);
+      ray.copy(this.ray).applyMatrix4(inverse.copy(pose).invert());
+      if (!ray.intersectBox(box, point)) continue;
+      normal.copy(point);
+      const distance = this.ray.origin.distanceToSquared(point.applyMatrix4(pose));
+      if (distance >= nearest) continue;
+      nearest = distance;
+      const x = Math.abs(normal.x), y = Math.abs(normal.y), z = Math.abs(normal.z);
+      const axis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+      const sign = Math.sign(normal.getComponent(axis));
+      normal.setFromMatrixColumn(pose, axis).multiplyScalar(sign).normalize();
+      hit = this.hitFromNormal(piece.index, normal);
+    }
     return hit;
   }
 
@@ -296,7 +335,6 @@ export default class Controller {
     const matrix = new THREE.Matrix4();
     const point = new THREE.Vector3();
     const normal = new THREE.Vector3();
-    const faces = [FACE.R, FACE.U, FACE.F, FACE.L, FACE.D, FACE.B];
     let nearest = Infinity;
     let hit: { index: number; face: FACE; plane: THREE.Plane } | null = null;
     for (const cubelet of cube.initials.values()) {
@@ -306,12 +344,8 @@ export default class Controller {
       const distance = this.ray.origin.distanceToSquared(point);
       if (distance >= nearest) continue;
       normal.subVectors(point, sphere.center).normalize();
-      let planeIndex = 0;
-      for (let i = 1; i < this.planes.length; i++) {
-        if (this.planes[i].normal.dot(normal) > this.planes[planeIndex].normal.dot(normal)) planeIndex = i;
-      }
       nearest = distance;
-      hit = { index: cubelet.index, face: faces[planeIndex], plane: this.planes[planeIndex] };
+      hit = this.hitFromNormal(cubelet.index, normal);
     }
     return hit;
   }

@@ -3,8 +3,9 @@ import {
   type Mold, axes, X, Y, Z, turn, speedDimensions, POM, GRAPHITE, STEEL, TEAL, MAGNET, PAD, RESIN,
 } from './speedMold';
 import { capsule, carrier } from './speedCube4';
+import { trackCenter, trackCorner, trackKey, trackPlates, trackWing } from './speedTracks';
 
-type Order = 5 | 6 | 7;
+type Order = 5 | 6 | 7 | 8 | 9;
 type Part = 'center' | 'edge' | 'corner';
 
 // GAN562 and AoShi V4 / AoFu V5 proportions. The double corner hook and
@@ -24,7 +25,7 @@ function insert(m: Mold, n: Order, kind: Part, u: number, v: number) {
   const { half, cut, cap } = speedDimensions[n];
   const outer = [kind !== 'center', kind === 'corner', true];
   const width = pitch(n), lid = half - cap + .045;
-  const bottom = kind === 'center' ? 22.62 : cut + clearance;
+  const bottom = kind === 'center' ? (n > 7 ? cut + 3.4 : 22.62) : cut + clearance;
   const coord = [u, v, 0];
   const fillet = kind === 'corner' ? 1.72 : width * .18;
   const grid = axes.map((_, k) => {
@@ -55,10 +56,11 @@ function insert(m: Mold, n: Order, kind: Part, u: number, v: number) {
     } else if (kind === 'center') {
       const upper = cut - clearance;
       const slope = Math.max(0, lid - p.z);
+      const bevel = n > 7 ? .46 : .78;
       for (const k of [0, 1]) {
         const weight = Math.max(0, (p.getComponent(k) - upper + width * .70) / (width * .70));
-        p.setComponent(k, p.getComponent(k) - slope * weight * .78);
-        normal.z -= .78 * weight * Math.max(0, normal.getComponent(k));
+        p.setComponent(k, p.getComponent(k) - slope * weight * bevel);
+        normal.z -= bevel * weight * Math.max(0, normal.getComponent(k));
       }
       normal.normalize();
     }
@@ -82,6 +84,7 @@ function insert(m: Mold, n: Order, kind: Part, u: number, v: number) {
 
 // The three corner/wing seats meet their counterparts on the next mould.
 function corner(m: Mold, n: Order, seat: number) {
+  if (n === 8 || n === 9) return trackCorner(m, n, seat);
   const { cut } = speedDimensions[n];
   for (let i = 0; i < 3; i++) {
     capsule(m, axes[i].clone().negate(), new Vector3(seat, seat, seat).setComponent(i, cut + clearance), 2.02);
@@ -112,11 +115,13 @@ function key(m: Mold, n: Order) {
   }
 }
 
-export function bigGuide(m: Mold): void {
-  key(m, 6);
+export function bigGuide(m: Mold, n: 6 | 8): void {
+  if (n === 8) trackKey(m, n);
+  else key(m, n);
 }
 
 function wing(m: Mold, n: Order, v: number, seat: number) {
+  if (n === 8 || n === 9) return trackWing(m, n, v, seat);
   const width = pitch(n);
   for (const side of [-1, 1]) {
     const plane = v + side * (width / 2 - clearance);
@@ -152,6 +157,7 @@ function wing(m: Mold, n: Order, v: number, seat: number) {
 function fixedCenter(m: Mold, n: Order) {
   const { half, cap } = speedDimensions[n];
   const top = half - cap, r = pitch(n) / 2 - .31;
+  if (n === 9) trackPlates(m, Z, n);
   turn(m, Z, POM, [[14.31, 0], [14.31, 1.99], [15.1, 2.61], [16.18, 2.61],
     [16.82, 2.12], [20.19, 2.12], [20.76, r * .81], [21.53, r * .81],
     [22.17, r * .71], [23.56, r * .71]], 16);
@@ -169,6 +175,7 @@ function fixedCenter(m: Mold, n: Order) {
 }
 
 function runner(m: Mold, n: Order, u: number, v: number) {
+  if (n === 8 || n === 9) return trackCenter(m, n, u, v);
   // A radial key for each T / X / oblique centre. Their retaining flanges
   // are staggered in height so the outer rows can ride above the inner row.
   const direction = new Vector3(u, v, 0);
@@ -244,7 +251,9 @@ export function bigCore(m: Mold, n: Order): void {
   }
   turn(m, Y, n === 5 ? MAGNET : TEAL, ball, 24);
   for (const axis of axes) for (const side of [-1, 1]) {
-    shaft(m, axis.clone().multiplyScalar(side), n === 6);
+    const pole = axis.clone().multiplyScalar(side);
+    shaft(m, pole, n % 2 === 0);
+    if (n === 8) trackPlates(m, pole, n);
   }
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
     const axis = new Vector3(x, y, z).normalize();

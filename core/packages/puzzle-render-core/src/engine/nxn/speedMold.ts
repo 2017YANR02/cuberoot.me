@@ -12,6 +12,10 @@ export const speedDimensions = {
   5: { half: 31, cut: 17.4, gap: 0.25, cap: 3.25, rim: 0.45, shoulder: 1.16, corner: 2.75, wing: 3.76, center: 2.69 },
   6: { half: 30.75, cut: 17.6, gap: 0.25, cap: 2.95, rim: 0.39, shoulder: 1.10, corner: 2.42, wing: 2.79, center: 2.01 },
   7: { half: 31, cut: 18.25, gap: 0.25, cap: 2.70, rim: 0.34, shoulder: 1.04, corner: 2.18, wing: 2.32, center: 1.62 },
+  // Galaxy 8M / 9M ball-core envelopes. Widths estimated from straight-on
+  // views (roughly 1.8 outer-to-inner pitch), not evenly spaced facelets.
+  8: { half: 34, cut: 21.25, gap: 0.21, cap: 2.6, rim: 0.34, shoulder: 1.11, corner: 2.32, wing: 1.38, center: 1.16 },
+  9: { half: 36.5, cut: 23.8, gap: 0.21, cap: 2.6, rim: 0.33, shoulder: 1.10, corner: 2.23, wing: 1.36, center: 1.14 },
 } as const;
 
 export const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);

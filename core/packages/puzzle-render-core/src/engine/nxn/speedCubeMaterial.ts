@@ -21,6 +21,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 bodyInfo;
   attribute float rimDistance;
   uniform float spread;
+  uniform float lidLift;
   uniform float mm;
   #if ORDER >= 5
     uniform highp sampler2D nearby;
@@ -73,7 +74,7 @@ const vertexShader = /* glsl */ `
     vec3 p = position;
     bool center = (ORDER % 2 == 1) && bodyInfo.w >= 0. && bodyInfo.x == 0. && bodyInfo.y == 0.;
     // Lift only the lid on the centre. The tension dial stays on its carriage.
-    if (surface.x == 2.0 && center) p.z += (ORDER == 3 ? 12. : 9.) * spread;
+    if (surface.x == 2.0 && center) p.z += lidLift;
     vec4 block = instanceMatrix * vec4(p, 1.);
     vec4 pos = modelViewMatrix * block;
     vRim = rimDistance;
@@ -236,6 +237,34 @@ const fragmentShader = /* glsl */ `
     float fresnel = .041 + .43*grazing;
     vec3 diffuse = base * irradiance;
     vec3 specular = studio * fresnel * (shell ? mix(.23,.78,gloss) : .49) * (1.-.9*footprint);
+    #ifdef MIRROR_FILM
+    if (shell) {
+      // Broad highlights span adjacent plates, while the micro-flakes stay
+      // fixed to the brushed surface through turns and shape changes.
+      vec3 l = normalize(r + .31 * vPosition);
+      float h = l.y + .27*l.x;
+      float blur = mix(.44, .09, gloss) + footprint;
+      float ribbon = smoothstep(-blur, blur, h + .36) - smoothstep(-blur, blur, h + .09);
+      float skybox = smoothstep(-blur, .46 + blur, h);
+      vec2 uv = id == 0. ? vLocal.yz : id == 1. ? vLocal.zx : vLocal.xy;
+      vec2 cell = uv * 4.4;
+      vec2 delta = fract(cell) - .5;
+      vec3 seed = fract(floor(cell).xyx * vec3(.1031,.1030,.0973));
+      seed += dot(seed, seed.yzx + 33.33);
+      float flake = fract((seed.x + seed.y) * seed.z);
+      float pixel = length(fwidth(cell));
+      float sparkle = (1. - smoothstep(.08, .34, length(delta))) * smoothstep(.82, 1., flake)
+        * (1. - smoothstep(.42, 1.2, pixel)) * pow(max(0., cos(41.*flake + 7.*h)), 6.);
+      float grain = sin(uv.y * 51. + 1.7 * sin(uv.y * 22.)) *
+        (1. - smoothstep(.018, .073, fwidth(uv.y)));
+      float light = .39 + .43*sky + .135*skybox + gloss*(.45*ribbon - .12);
+      diffuse = base * mix(irradiance*.89, vec3(light), .65+.33*gloss) * (1.+.019*grain);
+      specular += studio * mix(base, vec3(1.), .13) * mix(.065, .34, gloss) * (1.-footprint)
+        + vec3(sparkle * gloss * .83);
+    } else if (id == ${BLACK_PAD}.0) {
+      specular += studio * .046;
+    }
+    #endif
     if (metal) {
       diffuse = base * (.31 + .93*sky + .24*n.y);
       specular = base*studio*.47;
@@ -266,7 +295,7 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-// A 7x7 has 218 exposed pieces. Its full matrix array would overflow many
+// A 9x9 has 386 exposed pieces. Its full matrix array would overflow many
 // mobile GPUs' uniform limits. Each texture row stores one world pose and
 // the eight closest neighbours, shared by every vertex of that moulding.
 export class BodyTexture extends DataTexture {
@@ -321,7 +350,7 @@ export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder, nearby?: 
       DEPTH_SCALE: (28 / half).toFixed(6),
     },
     uniforms: {
-      mm: { value: mm }, gloss: { value: 1 }, spread: { value: 0 },
+      mm: { value: mm }, gloss: { value: 1 }, spread: { value: 0 }, lidLift: { value: 0 },
       ...(nearby ? { nearby: { value: nearby } } : { neighbors: { value: neighbors } }),
       outlineColor: { value: null },
       outlineWidth: { value: STICKER_OUTLINE_WIDTH * mm },
@@ -342,7 +371,11 @@ export function cornerMaterial(): ShaderMaterial {
       outlineColor: { value: new Color() }, outlineWidth: { value: 0 },
     },
     vertexShader: /* glsl */ `
-      attribute vec3 ink;
+      #ifdef MIRROR_FILM
+        attribute vec4 ink;
+      #else
+        attribute vec3 ink;
+      #endif
       attribute vec2 surface;
       attribute float rimDistance;
       uniform float spread;
@@ -357,7 +390,11 @@ export function cornerMaterial(): ShaderMaterial {
         vNormal = normalMatrix * normal;
         vEye = -p.xyz;
         vRim = rimDistance;
-        vPaint = vec4(ink, 0.);
+        #ifdef MIRROR_FILM
+          vPaint = ink;
+        #else
+          vPaint = vec4(ink, 0.);
+        #endif
         float opening = smoothstep(0., .55, spread);
         float ao = mix(surface.y, 1., .72 * opening);
         if (surface.x < 2.5) ao *= mix(.74 + .26*smoothstep(0., 1.3, rimDistance), 1., opening);

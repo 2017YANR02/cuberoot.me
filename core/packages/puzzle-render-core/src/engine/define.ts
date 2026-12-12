@@ -13,12 +13,13 @@ export type FACE = 0 | 1 | 2 | 3 | 4 | 5;
 export const SIZE = 64;
 
 /** Only physical models available to both the simulator and its renderer. */
-export type SpeedOrder = 2 | 3 | 4 | 5 | 6 | 7;
+export type SpeedOrder = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export function supportsSpeedOrder(order: unknown): order is SpeedOrder {
-  return typeof order === 'number' && Number.isInteger(order) && order >= 2 && order <= 7;
+  return typeof order === 'number' && Number.isInteger(order) && order >= 2 && order <= 9;
 }
-export function supportsSpeedCube(kind: unknown): kind is SpeedOrder | 'pyraminx' | 'skewb' | 'megaminx' | 'fto' | 'sq1' | 'clock' {
-  return supportsSpeedOrder(kind) || kind === 'pyraminx' || kind === 'skewb' || kind === 'megaminx'
+export function supportsSpeedCube(kind: unknown): kind is SpeedOrder | 'mirror' | 'pyraminx' | 'skewb' | 'megaminx' | 'fto' | 'sq1' | 'clock' {
+  return supportsSpeedOrder(kind) || kind === 'mirror'
+    || kind === 'pyraminx' || kind === 'skewb' || kind === 'megaminx'
     || kind === 'fto' || kind === 'sq1' || kind === 'clock';
 }
 

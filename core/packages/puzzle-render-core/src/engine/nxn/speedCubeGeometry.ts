@@ -292,7 +292,7 @@ export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3, localC
     else bigCore(m, order);
   } else if (kind === 'guide') {
     if (order === 4) revengeGuide(m);
-    else if (order === 6) bigGuide(m);
+    else if (order === 6 || order === 8) bigGuide(m, order);
     else pocketGuide(m);
   } else {
     const active = kind === 'center' ? [2] : kind === 'edge' ? [0, 2] : [0, 1, 2];
