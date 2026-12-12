@@ -6,6 +6,7 @@ import i18n, { normalizeAppLang, persistLanguagePreference } from '@/i18n/i18n-c
 import { applyDisplayTimeZone, readDisplayTimeZoneChoice } from './display-time-zone';
 import { getInstalledAccountDetailNavigation } from './installed-shell-navigation';
 import { persistItem } from './safe-storage';
+import { followsWorkbenchAppearance } from './theme';
 
 export function readDeviceSettings(): SiteSettings {
   return {
@@ -24,7 +25,11 @@ export function applyDeviceSettings(settings: SiteSettings, navigate: (path: str
       value !== settings[key as keyof SiteSettings]);
     if (appearanceChanged) {
       try { persistAppearancePreferences(settings); } catch { /* Still paint this document. */ }
-      applyAppearancePreferences({ ...settings, locale: normalizeAppLang(i18n.language) });
+      applyAppearancePreferences({
+        ...settings,
+        ...(followsWorkbenchAppearance() ? { theme: 'system' as const, palette: null } : {}),
+        locale: normalizeAppLang(i18n.language),
+      });
       window.dispatchEvent(new Event('theme-change'));
     }
     if (ownerChanged || old.lightBackground !== settings.lightBackground || old.darkBackground !== settings.darkBackground

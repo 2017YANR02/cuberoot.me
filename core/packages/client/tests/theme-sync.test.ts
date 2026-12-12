@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n/i18n-client';
 import ThemeColorSync from '@/components/ThemeColorSync';
 import { previewPalette } from '@/lib/theme';
+import { THEME_BOOTSTRAP } from '@/lib/theme-bootstrap';
 import { syncMiniProgramAppearance } from '@/lib/miniprogram-appearance';
 vi.mock('@/lib/miniprogram-bridge', () => ({ mayUseMiniProgramBridge: () => true }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/zh/timer' }));
@@ -97,5 +98,29 @@ describe('persisted appearance across WebView documents', () => {
     previewPalette('hantan');
     window.dispatchEvent(new StorageEvent('storage', { key: 'timer.settings' }));
     expect(document.documentElement.dataset.palette).toBe('hantan');
+  });
+  it('follows the desktop shell appearance in EmployeeWorkspaceDesktop bootstrap', () => {
+    const originalUA = navigator.userAgent;
+    localStorage.setItem('theme', 'light');
+    localStorage.setItem('palette', 'claude');
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-palette');
+    document.documentElement.removeAttribute('data-palette-scheme');
+    document.documentElement.removeAttribute('data-workbench-appearance');
+    document.documentElement.style.colorScheme = '';
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: `${originalUA} EmployeeWorkspaceDesktop/1`,
+    });
+    try {
+      (0, eval)(THEME_BOOTSTRAP);
+      expect(document.documentElement.hasAttribute('data-workbench-appearance')).toBe(true);
+      expect(document.documentElement.dataset.theme).toBeUndefined();
+      expect(document.documentElement.dataset.palette).toBeUndefined();
+      expect(document.documentElement.style.colorScheme).toBe('');
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: originalUA });
+      document.documentElement.removeAttribute('data-workbench-appearance');
+    }
   });
 });

@@ -89,6 +89,25 @@ it('keeps the installed account appearance when website settings sync', async ()
   });
 });
 
+it('keeps workbench appearance controlled by the desktop shell when website settings sync', async () => {
+  document.documentElement.setAttribute('data-workbench-appearance', '');
+  document.documentElement.removeAttribute('data-theme');
+  document.documentElement.removeAttribute('data-palette');
+  document.documentElement.style.colorScheme = '';
+  try {
+    remote.set(1, { ...DEFAULT_SITE_SETTINGS, theme: 'light', palette: 'claude', contrast: 'soft', timeZone: 'Asia/Shanghai' });
+    login(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(document.documentElement.dataset.palette).toBeUndefined();
+    expect(document.documentElement.style.colorScheme).toBe('');
+    expect(document.documentElement.dataset.contrast).toBe('soft');
+  } finally {
+    document.documentElement.removeAttribute('data-workbench-appearance');
+    document.documentElement.removeAttribute('data-contrast');
+  }
+});
+
 it('retains edits when offline and sends only changed fields after reloading', async () => {
   remote.set(1, { ...DEFAULT_SITE_SETTINGS, locale: 'zh', theme: 'dark' });
   login(1); await vi.advanceTimersByTimeAsync(1);
