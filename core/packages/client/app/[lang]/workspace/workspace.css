@@ -109,19 +109,20 @@
   transition: color 140ms ease;
 }
 
-.staff-workspace .af-hub .af-hub-buttons :is(a, button) {
+.staff-workspace .af-hub .af-hub-buttons > :is(a[href], button[type="button"], button[type="submit"]) {
   background: transparent;
   border: 1px solid var(--border-default);
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.staff-workspace .af-hub .af-hub-buttons :is(a, button):hover {
+.staff-workspace .af-hub .af-hub-buttons > :is(a[href], button[type="button"], button[type="submit"]):hover {
   background: var(--hub-tint);
   border-color: var(--border-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .staff-workspace .af-hub :is(.af-hub-link, .af-hub-icon, .af-hub-templates a, .af-hub-buttons a, .af-hub-buttons button, svg) {
+  .staff-workspace .af-hub :is(.af-hub-link, .af-hub-icon, .af-hub-templates a, svg),
+  .staff-workspace .af-hub .af-hub-buttons > :is(a[href], button[type="button"], button[type="submit"]) {
     transition: none;
   }
 }

@@ -664,6 +664,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
   { n: 407, slug: 'workspace_admin_grants', desc: { zh: '员工账号的分项管理员权限。', en: 'Delegated administrator permissions for employees.' } },
+  { n: 408, slug: 'timer_boot_trace', desc: { zh: '在 timer_boot_events.trace 中记录计时器启动耗时、资源摘要和超时后的恢复情况。', en: 'Store timer startup timings, resource summaries and recovery after timeouts in timer_boot_events.trace.' } },
   { n: 409, slug: 'android_huawei_getui', desc: { zh: '允许华为 Android 独立包登记个推设备。', en: 'Allow Getui device registration for the Huawei Android package.' } },
   { n: 411, slug: 'forum_media_ai_check', desc: { zh: '记录图片和论坛视频的服务端 AI 标识核验结果，分开保存帖子附件命中状态和作者声明。', en: 'Store server checks for image and video markers separately from forum author disclosures.' } },
   { n: 410, slug: 'forum_ai_generated', desc: { zh: '新增 forum_posts.ai_generated，记录每层作者的 AI 生成声明，已有帖子默认为 false。', en: 'Add forum_posts.ai_generated for each author’s AI disclosure. Existing posts default to false.' } },

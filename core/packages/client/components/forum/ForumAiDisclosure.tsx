@@ -11,6 +11,7 @@ export function ForumAiDisclosure({ checked, onChange, disabled }: {
 }) {
   return (
     <label className="forum-ai-disclosure">
+      {/* allow-checkbox: 作者的 AI 内容声明随发帖、回复或编辑表单一起提交。 */}
       <input type="checkbox" checked={checked} disabled={disabled}
         onChange={event => onChange(event.currentTarget.checked)} />
       {tr({ zh: '内容包含 AI 生成或合成的文字、图片、音频或视频', en: 'This includes AI-generated or synthesized text, images, audio or video' })}

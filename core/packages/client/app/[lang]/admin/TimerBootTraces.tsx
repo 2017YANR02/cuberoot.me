@@ -159,11 +159,11 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
   return <section className="admin-boot__traces">
     <h3>{t('计时器启动分析', 'Timer startup analysis')}</h3>
     <div className="admin-boot__filters">
-      <label>{t('时间范围', 'Period')}<select value={filters.days} onChange={e => setFilters({ ...filters, days: e.target.value })}>
+      <label>{t('时间范围', 'Period')}<select className="admin-boot__filter" value={filters.days} onChange={e => setFilters({ ...filters, days: e.target.value })}>
         {[7, 30, 90].map(days => <option key={days} value={days}>{days} {t('天', 'days')}</option>)}
       </select></label>
       {(Object.keys(dimensions) as Dimension[]).map(key => <label key={key}>{dimensions[key]}
-        <select value={filters[key]} onChange={e => setFilters({ ...filters, [key]: e.target.value })}>
+        <select className="admin-boot__filter" value={filters[key]} onChange={e => setFilters({ ...filters, [key]: e.target.value })}>
           <option value="">{t('全部', 'All')}</option>
           {Array.from(new Set([...(data?.options[key] ?? []), filters[key]])).filter(Boolean).map(value =>
             <option key={value} value={value}>{value === 'origin' ? t('自有服务器', 'Origin') : value === 'unknown' ? t('未知', 'Unknown') : value}</option>)}
