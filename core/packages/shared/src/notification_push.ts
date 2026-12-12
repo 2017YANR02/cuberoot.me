@@ -1,4 +1,9 @@
 /** Public competition destinations shared by the API and installed clients. */
+export const ANDROID_PUSH_APP_IDS = ['me.cuberoot.app', 'me.cuberoot.app.debug', 'me.cuberoot.app.huawei'] as const;
+export function isAndroidPushAppId(appId: string): appId is typeof ANDROID_PUSH_APP_IDS[number] {
+  return ANDROID_PUSH_APP_IDS.some(id => id === appId);
+}
+
 export const NOTIFICATION_PUSH_VERSION = 3;
 export const NOTIFICATION_PUSH_KINDS = ['wca_record', 'comp_announcement', 'comp_registration_open', 'comp_registration_close', 'inbox'] as const;
 export type NotificationPushKind = typeof NOTIFICATION_PUSH_KINDS[number];
@@ -27,13 +32,13 @@ export function parseNotificationOpen(value: unknown): NotificationOpen | null {
     ...(v.recipientUid === undefined ? {} : { recipientUid: v.recipientUid as string }) };
 }
 export function notificationOpenUrl(appId: string, value: NotificationOpen): string {
-  if (!['me.cuberoot.app', 'me.cuberoot.app.debug'].includes(appId) || !parseNotificationOpen(value)) throw new Error('Invalid notification destination');
+  if (!isAndroidPushAppId(appId) || !parseNotificationOpen(value)) throw new Error('Invalid notification destination');
   return `${appId}://notification/open?${new URLSearchParams({ ...value })}`;
 }
 export function parseNotificationOpenUrl(raw: string): NotificationOpen | null {
   try {
     const url = new URL(raw);
-    if (!['me.cuberoot.app:', 'me.cuberoot.app.debug:'].includes(url.protocol) || url.hostname !== 'notification'
+    if (!isAndroidPushAppId(url.protocol.slice(0, -1)) || url.hostname !== 'notification'
       || url.pathname !== '/open' || url.username || url.password || url.port || url.hash
       || [...url.searchParams.keys()].some((k, i, keys) => keys.indexOf(k) !== i || !['kind', 'notificationId', 'link', 'recipientUid'].includes(k))) return null;
     return parseNotificationOpen(Object.fromEntries(url.searchParams));

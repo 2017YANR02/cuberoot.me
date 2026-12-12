@@ -17,6 +17,27 @@ describe('Getui record transport', () => {
     expect(getuiConfig('me.cuberoot.app.debug')).toBeNull();
     expect(getuiConfig('evil')).toBeNull();
   });
+  it('isolates the Huawei Android package from default credentials, HarmonyOS and APNs', () => {
+    const appId = 'me.cuberoot.app.huawei';
+    vi.stubEnv('RECORD_PUSH_ENABLED', '1');
+    vi.stubEnv('GETUI_APP_ID', 'release'); vi.stubEnv('GETUI_APP_KEY', 'key'); vi.stubEnv('GETUI_MASTER_SECRET', 'secret');
+    vi.stubEnv('GETUI_HUAWEI_APP_ID', 'store'); vi.stubEnv('GETUI_HUAWEI_APP_KEY', 'store-key');
+    vi.stubEnv('GETUI_HUAWEI_MASTER_SECRET', '');
+    expect(getuiConfig(appId)).toBeNull();
+    vi.stubEnv('GETUI_HUAWEI_MASTER_SECRET', 'store-secret');
+    expect(getuiConfig(appId)).toEqual({ appId: 'store', appKey: 'store-key', masterSecret: 'store-secret' });
+    const device = { installationId: 'f60d8a67-4e22-4b6f-a785-5fa3e90e7f6c', secret: 'a'.repeat(64),
+      appId, clientId: 'b'.repeat(64), provider: 'getui', environment: 'production', pushVersion: 3 };
+    expect(parsePushDevice(device)).toMatchObject({ appId, provider: 'getui' });
+    for (const override of [{ provider: 'apns' }, { provider: 'huawei' }, { environment: 'sandbox' }, { appId: appId + '.debug' }]) {
+      expect(parsePushDevice({ ...device, ...override })).toBeNull();
+    }
+    const payload = recordPushPayload({ ...input, pushVersion: 3, recipientUid: '7' }, appId);
+    for (const n of [payload.push_message.notification, payload.push_channel.android.ups.notification]) {
+      expect(n.intent).toContain('scheme=' + appId + ';');
+      expect(n.intent).toContain('package=' + appId + ';component=' + appId + '/me.cuberoot.app.MainActivity;end');
+    }
+  });
   it('emits online and manufacturer notifications with bounded unicode text and an owned URL', () => {
     const payload = recordPushPayload({ ...input, title: '🌍'.repeat(40), excerpt: '中'.repeat(120) });
     expect(Array.from(payload.push_message.notification.title)).toHaveLength(40);

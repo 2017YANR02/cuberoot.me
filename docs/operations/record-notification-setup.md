@@ -34,12 +34,15 @@
 
 ## 2. 创建 Android 应用
 
-在[个推开发者中心](https://dev.getui.com/)使用所有者账号完成实际要求的注册/认证，分别创建正式和调试应用，包名严格对应：
+在[个推开发者中心](https://dev.getui.com/)使用所有者账号完成实际要求的注册/认证，按实际发布渠道分别创建应用，包名严格对应：
 
 | 包 | Android 包名 | 环境变量前缀 |
 | --- | --- | --- |
-| 正式 | `me.cuberoot.app` | `GETUI_` |
+| 官网及 Play | `me.cuberoot.app` | `GETUI_` |
+| 华为 Android | `me.cuberoot.app.huawei` | `GETUI_HUAWEI_` |
 | 调试 | `me.cuberoot.app.debug` | `GETUI_DEBUG_` |
+
+华为 Android 需先上线迁移 `0409` 和兼容 API，再配置独立个推应用。APK 只读取该包的 `GETUI_HUAWEI_APP_ID` 和已配置的厂商客户端参数。未配置时关闭推送。个推基础通道与 HMS 厂商离线通道分别验收，鸿蒙仍走独立 Push Kit 通道。
 
 个推控制台的 AppID 是服务商 ID，不是 Android 包名。服务端分别设置 `APP_ID`、`APP_KEY`、`MASTER_SECRET` 三个变量（加上表前缀）。`MASTER_SECRET` 和服务端 key 只进入服务端安全环境，不能进入 App、Git、日志或聊天。Android 构建只读取对应 `APP_ID`，通过 `GETUI_APPID` manifest placeholder 注入公开应用标识；默认空值禁用推送。
 
@@ -49,7 +52,7 @@
 
 只接个推长连接无法证明国内 Android 后台/杀进程到达。各厂商平台需要创建匹配包名和签名的应用、开通推送，再把厂商凭据配置到个推控制台。以下构建入口已写入，只有对应变量完整时才加入厂商依赖，缺部分变量会让构建失败；这些分支尚未用真实账号构建/收取。
 
-以下后缀添加正式 `GETUI_` 或调试 `GETUI_DEBUG_` 前缀：
+以下后缀使用上表中对应包的前缀：
 
 | 厂商 | 构建变量后缀 |
 | --- | --- |
@@ -59,7 +62,7 @@
 | 魅族 | `MEIZU_APP_ID`、`MEIZU_APP_KEY` |
 | 荣耀 | `HONOR_APP_ID` |
 
-厂商 SDK 指定的客户端 key 与服务端 `MASTER_SECRET` 不同，不能互换。华为 Android 尚需真实 `agconnect-services.json`、HMS 插件和签名配置后接入；HarmonyOS NEXT 是另一宿主，尚未实现。厂商通知分类/限额也需按实际资格核验，不能把纪录通知冒充系统高优先级消息。[厂商配置指南](https://docs.getui.com/getui/mobile/vendor/androidstudio/)。
+厂商 SDK 指定的客户端 key 与服务端 `MASTER_SECRET` 不同，不能互换。华为 Android 的 HMS 离线通道尚需真实 `agconnect-services.json`、HMS 插件和签名配置后接入；HarmonyOS NEXT 见上文独立配置。厂商通知分类/限额也需按实际资格核验，不能把纪录通知冒充系统高优先级消息。[厂商配置指南](https://docs.getui.com/getui/mobile/vendor/androidstudio/)。
 
 ## 4. 构建与验收
 
@@ -74,6 +77,8 @@ pnpm --filter @cuberoot/mobile android:push:check release --push-env-file .env.a
 pnpm --filter @cuberoot/mobile android:push:check debug --push-env-file .env.android-push.local
 pnpm --filter @cuberoot/mobile android:apk:debug --push-env-file .env.android-push.local
 pnpm --filter @cuberoot/mobile android:apk:direct --push-env-file .env.android-push.local
+pnpm --filter @cuberoot/mobile android:push:check huawei --push-env-file .env.android-push.local
+pnpm --filter @cuberoot/mobile android:apk:huawei --push-env-file .env.android-push.local
 ```
 
 检查与构建使用同一份配置加载逻辑；构建入口在 Gradle 前检查，厂商依赖和字段清单统一来自 `apps/mobile/android/push-vendors.json`。检查只输出包名、状态、变量名和缺项，不显示值，不联网验证凭据或发送通知。未提供 `--push-env-file` 时只检查当前环境；`configured` 只表示字段齐全。
@@ -81,7 +86,7 @@ pnpm --filter @cuberoot/mobile android:apk:direct --push-env-file .env.android-p
 - `ANDROID_PUSH_REQUIRED=false`（默认）：允许全部留空，报告 `disabled`，保留无推送的普通构建；厂商字段只填一半或缺基础 App ID 仍报错。
 - `ANDROID_PUSH_REQUIRED=true`：缺少当前包的个推 App ID 即失败。未知布尔值也失败，避免拼错后跳过门禁。
 - `ANDROID_PUSH_VENDORS=oppo,vivo,xiaomi,meizu,honor`：声明本次必须具备的厂商，可只列实际接入的项；缺任一必需项或厂商名拼错即失败。未声明的完整厂商组仍按既有 Gradle 逻辑加入；不要用清空名单来禁用已填写的组。
-- Debug 只检查 `GETUI_DEBUG_*`，Release 只检查 `GETUI_*`，不回退借用另一包的参数。Gradle 会配置两种 variant，因此另一包残留的半组参数仍可能阻断构建；不用的组全部留空。
+- Debug 只检查 `GETUI_DEBUG_*`，官网与 Play 只检查原有正式变量，华为 Android 只检查 `GETUI_HUAWEI_*`，不回退借用另一包的参数。Gradle 会配置两种 variant，因此另一包残留的半组参数仍可能阻断构建；不用的组全部留空。
 
 正式包继续要求现有发布签名；不能用 Debug 验证替代正式签名核对。不要使用 `VITE_*` 存储这些字段，不提交填过值的文件或把服务端凭据放到客户端环境。
 

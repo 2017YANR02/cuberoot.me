@@ -1,5 +1,5 @@
 import { regionalCompetitionReminders, regionalReminderDue, milestoneKinds, COMPETITION_MILESTONES, dueCompetitionReminders, parseCompetitionNotificationPreferences, COMPETITION_REMINDER_GRACE_MS } from '@cuberoot/shared/competition-notifications';
-import { NOTIFICATION_PUSH_KINDS } from '@cuberoot/shared/notification-push';
+import { ANDROID_PUSH_APP_IDS, NOTIFICATION_PUSH_KINDS } from '@cuberoot/shared/notification-push';
 import { countryRegistrationRecipient, fetchCompetitionRegistration } from './competition_notifications.js';
 import { WcaReadDeferred } from './wca_source.js';
 import { isChatUuid } from '@cuberoot/shared/chat';
@@ -65,7 +65,7 @@ async function cleanExpiredPushData(): Promise<void> {
 }
 
 export async function sweepRecordPush(): Promise<boolean> {
-  const targets = ['me.cuberoot.app', 'me.cuberoot.app.debug', 'me.cuberoot.desktop'].flatMap(app =>
+  const targets = [...ANDROID_PUSH_APP_IDS, 'me.cuberoot.desktop'].flatMap(app =>
     (['getui', 'apns', 'huawei', 'wns'] as const).flatMap(provider =>
       (['sandbox', 'production'] as const).filter(environment => pushConfigured(app, provider, environment))
         .map(environment => [app, provider, environment])));

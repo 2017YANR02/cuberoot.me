@@ -30,6 +30,8 @@ describe('mobile auth browser handoff', () => {
   it('accepts only the registered production and debug callbacks', () => {
     expect(isMobileAuthCallbackUrl(CALLBACK)).toBe(true);
     expect(isMobileAuthCallbackUrl('me.cuberoot.app.debug://auth/callback')).toBe(true);
+    expect(isMobileAuthCallbackUrl('me.cuberoot.app.huawei://auth/callback')).toBe(true);
+    expect(isMobileAuthCallbackUrl('me.cuberoot.app.huawei.other://auth/callback')).toBe(false);
     expect(isMobileAuthCallbackUrl('https://evil.example/auth/callback')).toBe(false);
     expect(isMobileAuthCallbackUrl('me.cuberoot.app://other/callback')).toBe(false);
     expect(isMobileAuthCallbackUrl('me.cuberoot.app://auth/callback?ticket=x')).toBe(false);

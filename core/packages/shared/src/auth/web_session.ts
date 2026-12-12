@@ -12,6 +12,7 @@ const MOBILE_AUTH_RANDOM_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const MOBILE_AUTH_CALLBACK_SCHEMES = [
   'me.cuberoot.app',
   'me.cuberoot.app.debug',
+  'me.cuberoot.app.huawei',
 ] as const;
 
 const MAX_AVATAR_LENGTH = 2048;
