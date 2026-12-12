@@ -303,6 +303,26 @@ export function SiteAssistantResult({artifact, lang, sources, previous}: {previo
   return artifact.kind === 'cube-photo' ? <PhotoChatResult result={artifact}/> : <Progress chart={artifact} previous={previous}/>;
 }
 
+// These are service filings, not the application's own registration.
+const mainlandModelFilings = [
+  {
+    name: { zh: '通义千问大模型（Qwen3.8-Flash）', en: 'Tongyi Qianwen (Qwen3.8-Flash)' },
+    number: 'ZheJiang-TongYiQianWen-20230901',
+    source: 'https://help.aliyun.com/zh/model-studio/model-filing-information-publicity',
+  },
+] as const;
+
+function AssistantModelFilings() {
+  return <div className="site-assistant-note site-assistant-filings">
+    <span>{tr({ zh: '中国大陆模型备案信息', en: 'Model filings in mainland China' })}</span>
+    {mainlandModelFilings.map(({ name, number, source }) => (
+      <a key={number} href={source} target="_blank" rel="noopener noreferrer">
+        {tr(name)} <span>{number}</span>
+      </a>
+    ))}
+  </div>;
+}
+
 export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthSend,authSendLabel,authPlaceholder,authNotice,onAlgorithmChange,onAnswerRevealed,turns,draft,images,onImagesChange:setImages,onDraftChange:setDraft,provider,providers=[],onProviderChange,thinking,onThinkingChange,status={phase:'planning'},busy,paused=false,recovering=false,activeMessageId,newChatMessageId,onResume,stopping=false,stopUnconfirmed=false,error,lang,onAsk,onStop,onClose:onClosed,onNew,onFeedback,embedded=false,active=true,searchResults,onBranch}:Props) {
   useEffect(()=>{if(active && !readyMarkdown)void loadMarkdown();},[active]);
   const [deliveryMode,setDeliveryMode]=useState<'steer'|'queue'|'parallel'>('steer');
@@ -684,7 +704,9 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
       {imageError && <p role="alert">{imageError}</p>}
       {!!images.length && <p className="site-assistant-note">{tr({zh:'发送后，图片会保存为私有会话附件并交给 AI 识别。追问可参考最近 3 张图片。',en:'Sent images are saved as private chat attachments and processed by AI. Follow-ups can reference the latest 3 images.'})}</p>}
       {providers.includes('openai') && <p className="site-assistant-note">{tr({zh:'使用 GPT 或回退到 GPT 时，本次问题、最近对话和附件将交由 OpenAI 处理。',en:'When GPT is selected or used as a fallback, OpenAI processes your question, recent conversation and attachments.'})}</p>}
-      <p className="site-assistant-note">{tr({zh:'AI 回答可能有误，请核对来源。WCA 数据以最近导入为准。',en:'AI can make mistakes. Check sources. WCA data reflects the latest import.'})}</p></form>
+      <p className="site-assistant-note">{tr({zh:'AI 回答可能有误，请核对来源。WCA 数据以最近导入为准。',en:'AI can make mistakes. Check sources. WCA data reflects the latest import.'})}</p>
+      <AssistantModelFilings/>
+    </form>
     </div>;
   return embedded ? content : <AssistantModal onClose={onClose} motionRef={motionRef}>{content}</AssistantModal>;
 }

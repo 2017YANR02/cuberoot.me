@@ -8,7 +8,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { getIp } from '../utils/analytics_helpers.js';
 import { resolveIpCountry } from '../utils/ip_geolocation.js';
-import { assistantOpenAIRegionAllowed } from '@cuberoot/shared/site-assistant-openai';
+import { assistantProviderAllowed } from '../utils/site_assistant_region.js';
 import { z } from 'zod';
 import { answerSiteQuestion, assistantConfig } from '../utils/site_assistant.js';
 import { standaloneChampionWindow } from '../utils/site_assistant_champions.js';
@@ -76,11 +76,11 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
   const routes = new Hono();
   async function providerAccess(c: Context, vision = false, requested?: AssistantProvider) {
     const configured = CHAT_PROVIDERS.filter(id => deps.config(vision, id));
-    const country = configured.includes('openai') || requested === 'openai'
+    const country = configured.some(id => id !== 'bailian') || (requested && requested !== 'bailian')
       ? await assistantDeadline(() => (deps.country ?? resolveIpCountry)(getIp(c)), AbortSignal.timeout(700)).catch(() => null)
       : null;
     const visitorCountry = country?.toUpperCase();
-    const providers = configured.filter(id => id !== 'openai' || assistantOpenAIRegionAllowed(visitorCountry));
+    const providers = configured.filter(id => assistantProviderAllowed(id, visitorCountry));
     return { visitorCountry, providers };
   }
   routes.route('/', createAssistantSpeechRoutes({ authenticate: deps.authenticate, run: deps.eventsQuery }));
@@ -128,7 +128,7 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
           const hasImages = !!input.images?.length || input.history.some(message => !!message.images?.length);
           const { providers, visitorCountry } = await providerAccess(c, hasImages, input.provider);
           const provider = input.provider ?? providers[0] ?? 'bailian';
-          if (provider === 'openai' && !assistantOpenAIRegionAllowed(visitorCountry)) return c.json({error:'provider_region_unavailable'},403);
+          if (!assistantProviderAllowed(provider, visitorCountry)) return c.json({error:'provider_region_unavailable'},403);
           const config = deps.config(hasImages, provider);
           if(!config && !canReadPublicResult({...input,provider}) && !standaloneChampionWindow({...input,timeZone:input.timeZone ?? 'UTC'}))return c.json({error:'provider_unavailable'},503);
           // Verify attachment ownership before accepting a durable message.
@@ -229,7 +229,7 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
     const hasImages = !!parsed.data.images?.length || history.some(message => !!message.images?.length);
     const { providers, visitorCountry } = await providerAccess(c, hasImages, parsed.data.provider);
     const provider = parsed.data.provider ?? providers[0] ?? 'bailian';
-    if (provider === 'openai' && !assistantOpenAIRegionAllowed(visitorCountry)) return c.json({error:'provider_region_unavailable'},403);
+    if (!assistantProviderAllowed(provider, visitorCountry)) return c.json({error:'provider_region_unavailable'},403);
     const selected = deps.config(hasImages, provider);
     const config = selected && { ...selected, visitorCountry };
     if (!config && !canReadPublicResult({ ...parsed.data, provider })) { const error = hasImages ? 'vision_unavailable' : 'unavailable'; await deps.entry?.(error); return c.json({ error }, 503); }

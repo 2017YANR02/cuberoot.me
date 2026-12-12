@@ -274,6 +274,20 @@ Android 应用 120167535 已永久绑定 `me.cuberoot.app.huawei`，发行证书
 
 Pixel 6 API 36 模拟器，`me.cuberoot.app.debug` 1.0.7-debug（1000007），本地问答样本、模拟分享和语音响应。已从 Android 文件选择器保存原始 PDF，阅读器可见提示，独立解析七个字段通过，设备与本机 SHA-256 均为 `56ce8a9921dab9c66a9f8f5e8bf9b912ec51287da1e8c78c8a0a764607fef36b`。Poppler 提示字体集合警告，中文提取通过。原件、七张截图、离线检查页及复验脚本位于 `.local-data/china-android-stores/2026-12-12-aigc/`。本地验证不代表商店验收。
 
+### 大陆问答模型公示与上海登记
+
+2026-12-12，工作台版本 162 已回读。大陆 AI 助手固定千问，公示仅保留通义千问大模型。服务端按 IP 属地限制模型列表、直接请求、队列及故障回退，未知地区也仅允许千问。境外地区保留原有选择。尚未部署。发布 API 和网页后，核实大陆模型列表只有百炼、旧客户端不能指定其他模型、千问失败不转其他厂商，再重建官网包及华为包并核对送审材料。
+
+双模型咨询邮件已发往上海网信办，尚未正式登记。待回复后按实际单模型范围说明变更。见[模型与登记记录](filing-and-identity.md#大陆模型公示与上海登记核验)。
+
+### DeepSeek 模型服务合作协议（已停办）
+
+按维护者决定停止准备，不列为大陆上架待办。未提交工单或签约。以下仅为切换前核验记录。
+
+2026-12-12，上海魔方根科技有限公司，魔方根大陆 Android。[小米资质 FAQ](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2251)要求第三方接口购买协议及相关备案凭证。[深度求索公示](https://cdn.deepseek.com/policies/zh-CN/model-algorithm-disclosure.html)列明技术支持者 DeepSeek 大语言模型算法（网信算备110108970550101240011号）及服务提供者 DeepSeekChat 求索对话生成算法（网信算备330105747635301240017号），按签约主体及接口核对相应凭证。模型备案号不能替代采购协议。
+
+从 Chrome 登录的开放平台核实有 deepseek-flash 调用记录。[官方协议申请说明](https://static.deepseek.com/faq/index.html?lang=zh#/question/cooperation-agreement)链接的[合作协议工单](https://trtgsjkv6r.feishu.cn/share/base/form/shrcn99HCMzQYKjO2r44fd3ACob)仅接受企业认证用户。标准框架协议不可改条款，一般在申请后 7 个工作日内处理。[企业认证说明](https://static.deepseek.com/faq/index.html?lang=zh#/question/verification-update)指向充值页的「对公汇款」。本账号人民币页仅见支付宝和微信支付，未能核实企业认证主体。暂未申请协议或签约。
+
 ### 小米、OPPO、vivo 盖章底稿（2026-12-12，北京时间）
 
 论坛作者声明、附件隐式标识提示及服务端独立核验已在本地实现，中英文用户服务协议和隐私政策已补充，工作台版本 154 已回读。发主题、回帖和编辑时可声明含 AI 生成或合成内容，仅作者可更改声明。首帖和回复分别保存，搜索摘录按来源帖标识。引用已声明的帖子时默认勾选，发布者可调整。

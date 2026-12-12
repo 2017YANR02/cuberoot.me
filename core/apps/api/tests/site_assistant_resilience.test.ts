@@ -83,7 +83,7 @@ describe('assistant resilience',()=>{
     vi.stubEnv('SITE_ASSISTANT_BASE_URL','https://dashscope.aliyuncs.com/compatible-mode/v1');
     vi.stubEnv('SITE_ASSISTANT_API_KEY','fixture');
     vi.stubEnv('DEEPSEEK_API_KEY','fixture');
-    const qwen={...config,baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen3.8-flash'};
+    const qwen={...config,visitorCountry:'US',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen3.8-flash'};
     const ds={...config,baseUrl:'https://api.deepseek.com',model:'deepseek-flash'};
     const primary=qwenFirst?qwen:ds, backup=qwenFirst?ds:qwen;
     const rejected=()=>Response.json({error:{code:'AllocationQuota.FreeTierOnly'}},{status:qwenFirst?403:402});
@@ -104,7 +104,7 @@ describe('assistant resilience',()=>{
     await expect(answerSiteQuestion('Explain rain.','en',{...config,visitorCountry,baseUrl:'https://fixture.example/v1'},
       AbortSignal.timeout(5000),withCatalog(fetcher))).rejects.toMatchObject({code:'model_unavailable'});
     expect(fetcher.mock.calls.map(([url])=>new URL(String(url)).hostname)).toEqual(
-      ['fixture.example','api.deepseek.com',...(allowed ? ['fixture.vercel.app'] : [])]);
+      ['fixture.example',...(allowed ? ['api.deepseek.com','fixture.vercel.app'] : [])]);
   });
   it('honors a long Retry-After without retrying early',async()=>{
     const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:429,headers:{'retry-after':'60'}}));

@@ -15,14 +15,14 @@ export function useAssistantProvider(active: boolean) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setProviders(previous => previous.filter(id => id !== 'openai'));
+    setProviders(previous => previous.filter(id => id === 'bailian'));
     discovery.current = sessionFetch(`${assistantStreamApiUrl()}/providers`, {
       cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
     }).then(async response => response.ok ? response.json() : null)
       .then(data => Array.isArray(data?.providers)
         ? CHAT_PROVIDERS.filter(id => data.providers.includes(id))
-        : lastConfirmed.current.filter(id => id !== 'openai'))
-      .catch(() => lastConfirmed.current.filter(id => id !== 'openai'))
+        : lastConfirmed.current.filter(id => id === 'bailian'))
+      .catch(() => lastConfirmed.current.filter(id => id === 'bailian'))
       .then(ids => {
         if (!controller.signal.aborted) {
           lastConfirmed.current = ids;

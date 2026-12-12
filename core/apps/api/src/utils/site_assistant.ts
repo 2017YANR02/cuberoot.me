@@ -116,7 +116,8 @@ import { ALG_CATALOG, CFOP_SET_SLUGS } from '@cuberoot/shared/alg';
 import { SITE_ANNOUNCEMENTS, findSiteAnnouncements } from '@cuberoot/shared/site-announcements';
 import { createCompetitionProof, COMPETITION_SERVICE_HEADER } from '@cuberoot/shared/competition-access';
 import { AssistantFailure, assistantDeadline, assistantFailureCode, assistantStage, checkAssistantResponse } from './site_assistant_diagnostics.js';
-import { ASSISTANT_OPENAI_MODEL, assistantOpenAIRegionAllowed } from '@cuberoot/shared/site-assistant-openai';
+import { assistantProviderAllowed } from './site_assistant_region.js';
+import { ASSISTANT_OPENAI_MODEL } from '@cuberoot/shared/site-assistant-openai';
 
 // One public directory shared with the homepage; never import Web source or
 // accept a URL supplied by the visitor/model as a fetch destination.
@@ -2841,7 +2842,7 @@ export async function answerSiteQuestion(
   let model = startModel(modelConfig);
   const primaryProvider = config.provider ?? (new URL(config.baseUrl).origin === 'https://api.deepseek.com' ? 'deepseek' : 'bailian');
   const fallbacks = (['bailian', 'deepseek', 'openai'] as const).filter(provider =>
-    provider !== primaryProvider && (provider !== 'openai' || assistantOpenAIRegionAllowed(config.visitorCountry)));
+    provider !== primaryProvider && assistantProviderAllowed(provider, config.visitorCountry));
   let providerSwitches = 0;
   const sheetContinuation=/(?:(?:同一张|原来的?|原有的?|之前的?)[\p{L}]{0,14}|原)(?:词表|对照表)|\b(?:both directions|same (?:two[- ]column |word[- ]and[- ]meaning )?(?:sheet|list)|(?:original|existing) (?:sheet|word list))\b/iu.test(question);
   const caseContinuation=/(?:那次|刚才(?:的)?|先前(?:的)?)(?:熟悉的)?插入|(?:那个|这个|该)(?:熟悉(?:的)?)?(?:插入)?(?:情形|局面|案例|场景)|\b(?:that (?:familiar )?(?:insertion )?case|the case we (?:were discussing|discussed|used))\b/i.test(question);

@@ -1,3 +1,4 @@
+import { assistantProviderAllowed } from './site_assistant_region.js';
 import { assistantOpenAIRegionAllowed } from '@cuberoot/shared/site-assistant-openai';
 import { restoreAssistantContext } from './site_assistant_context.js';
 import { query } from '../db/connection.js';
@@ -66,8 +67,9 @@ export function createAssistantQueueWorker(deps:{
         // Every update contributes user content and must permit the same downstream provider.
         const visitorCountry = current.messages.every(m => assistantOpenAIRegionAllowed(m.country))
           ? current.messages[0].country ?? undefined : undefined;
-        if (input.provider === 'openai' && !visitorCountry) throw new AssistantFailure('provider_region_unavailable');
-        const selected=deps.config(!!savedImages.length || history.some(m=>!!m.images?.length),input.provider);
+        const provider = input.provider ?? 'bailian';
+        if (!assistantProviderAllowed(provider, visitorCountry)) throw new AssistantFailure('provider_region_unavailable');
+        const selected=deps.config(!!savedImages.length || history.some(m=>!!m.images?.length),provider);
         const config=selected && { ...selected, visitorCountry };
         const championWindow=!config && inputs.length===1 ? standaloneChampionWindow({...input,history}) : undefined;
         if(!config && !championWindow && !(inputs.length===1 && canReadPublicResult({...input,history})))throw new AssistantFailure('provider_unavailable');
