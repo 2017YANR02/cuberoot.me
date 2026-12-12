@@ -372,6 +372,7 @@ import {
   visibleViewportHeight,
 } from './mobile-viewport';
 import type { InstalledAppHost } from './platform';
+import { receivePdfExport } from './file-export';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
 import { installedWebEntryUrl } from './web-surface-url';
@@ -2234,7 +2235,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [retryWebSurface]);
 
   useEffect(() => {
-    if (!storeLoaded || connection !== 'online' || openedWebViews.tools) return;
+    if (host.deferToolsUntilOpened || !storeLoaded || connection !== 'online' || openedWebViews.tools) return;
     // Give the local timer its first paint before starting the online homepage.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
@@ -2242,7 +2243,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [storeLoaded, connection, openedWebViews.tools]);
+  }, [host.deferToolsUntilOpened, storeLoaded, connection, openedWebViews.tools]);
 
   useEffect(() => {
     for (const surface of MOBILE_EMBED_SURFACES) {
@@ -2557,6 +2558,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const parkedAccountSource = event.origin === accountWebOrigin && parkedAccountSessionRef.current?.document.frame === event.source;
       const toolsSource = event.origin === SITE_ORIGIN && Boolean(toolsFrame && event.source === toolsFrame);
       if (!accountSource && !parkedAccountSource && !toolsSource) return;
+      if ((toolsSource && viewRef.current === 'tools') || (accountSource && viewRef.current === 'account')) {
+        if (receivePdfExport(event, host.exportPdf)) return;
+      }
       if (event.data?.type === 'cuberoot:mobile:request-init') {
         if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit('tools');
         else if (accountSource && event.data.surface === 'account') postWebSurfaceInit('account');
@@ -6595,7 +6599,7 @@ children: <>
       </nav>
 
       {floatingNavigation && searchButton}
-      {searchOverlayOpen && canShowNavigation && <NavigationSearchOverlay
+      {searchOverlayOpen && canShowNavigation && <NavigationSearchOverlay exportPdf={host.exportPdf}
         url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)}
         appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
         error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}

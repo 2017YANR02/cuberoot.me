@@ -136,6 +136,7 @@ interface PrimaryNavigationState {
 }
 
 export interface InstalledAppHost {
+  deferToolsUntilOpened?: boolean;
   nativeDifficulty?: import('@cuberoot/timer-ui').DifficultyHost;
   focusManualScrambleInput?(): Promise<void>;
   nativeTimerEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;
@@ -174,6 +175,7 @@ export interface InstalledAppHost {
   netBattle?: InstalledAppNetBattle;
   openExternal(url: string): Promise<void>;
   print(title: string): Promise<void>;
+  exportPdf?(pdf: Blob, filename: string): Promise<void>;
   exportFile?(text: string, filename: string, mime: string): Promise<void>;
   writeClipboardText(text: string): Promise<void>;
   useAuth(language: SupportedLanguage): InstalledAppAuth;

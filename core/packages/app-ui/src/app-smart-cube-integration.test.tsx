@@ -278,6 +278,15 @@ describe('installed App GAN lifecycle integration', () => {
     });
   });
 
+  it('defers the remote tools frame until opened on privacy-sensitive hosts', async () => {
+    const onlineHost = { ...host, getNetworkStatus: async () => true, deferToolsUntilOpened: true };
+    await act(async () => root.render(<App host={onlineHost} />));
+    await act(async () => { await new Promise(done => setTimeout(done, 300)); });
+    expect(container.querySelector('iframe')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Tools"]')!.click());
+    expect(container.querySelector<HTMLIFrameElement>('iframe')?.src).toBe('https://cuberoot.me/en');
+  });
+
   it('preloads tools behind the timer, reuses its frame, and rejects foreign or hidden navigation', async () => {
     expect(container.querySelector('iframe')).toBeNull();
     const onlineHost = { ...host, getNetworkStatus: async () => true };

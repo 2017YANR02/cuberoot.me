@@ -1,8 +1,10 @@
+import { MOBILE_PDF_EXPORT, mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
+import { assistantNotice, assistantXmp } from './assistant-provenance';
 import type {AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import { assistantAnswerText } from '@cuberoot/shared/site-assistant';
 export { assistantAnswerText, assistantAnswerHistory, assistantSpokenText } from '@cuberoot/shared/site-assistant';
 
-export async function downloadAssistantPdf(question: string, result: AssistantAnswer, lang: 'zh' | 'en' = 'zh', createdAt?: number) {
+export async function downloadAssistantPdf(question: string, result: AssistantAnswer, lang: 'zh' | 'en' = 'zh', createdAt?: number, requestId?: string) {
   const [{assistantPdfDocument}, {buildDocumentPdf, documentExportFilename, saveBlob}] = await Promise.all([
     import('@/lib/assistant-pdf'), import('@/lib/document-export'),
   ]);
@@ -10,6 +12,35 @@ export async function downloadAssistantPdf(question: string, result: AssistantAn
   const prose = assistantAnswerText(linkedTables ? result : {...result, artifacts:[]}, window.location.origin);
   const document = await assistantPdfDocument(question, prose, lang, linkedTables ? [] : result.artifacts);
   const date = createdAt ? new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {dateStyle:'medium', timeStyle:'short'}).format(createdAt) : '';
-  const blob = await buildDocumentPdf(question || 'CubeRoot', document, {brand:true, subtitle:[lang === 'zh' ? '对话记录' : 'Conversation', date].filter(Boolean).join(' · ')});
-  saveBlob(blob, documentExportFilename(question || 'CubeRoot', 'pdf'));
+  const blob = await buildDocumentPdf(question || 'CubeRoot', document, {
+    brand: true, subtitle: [assistantNotice[lang], date].filter(Boolean).join(' · '),
+    xmp: assistantXmp(requestId),
+  });
+  const filename = documentExportFilename(question || 'CubeRoot', 'pdf');
+  if (window.parent !== window && mobileEmbedSurfaceFromFrameName(window.name) && /Android/i.test(navigator.userAgent)) {
+    await saveAndroidPdf(blob, filename);
+  } else {
+    saveBlob(blob, filename);
+  }
+}
+
+function saveAndroidPdf(pdf: Blob, filename: string) {
+  return new Promise<void>((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel();
+    const fail = () => { port1.close(); reject(new Error('PDF export unavailable')); };
+    // Old shells cannot save blob URLs. Do not silently report success on those builds.
+    let timer = window.setTimeout(fail, 5000);
+    port1.onmessage = ({ data }) => {
+      window.clearTimeout(timer);
+      if (data === 'accepted') {
+        timer = window.setTimeout(fail, 300000);
+        return;
+      }
+      port1.close();
+      if (data === 'saved') resolve();
+      else if (data === 'cancelled') reject(new DOMException('Export cancelled', 'AbortError'));
+      else reject(new Error('PDF export failed'));
+    };
+    window.parent.postMessage({ type: MOBILE_PDF_EXPORT, pdf, filename }, 'https://localhost', [port2]);
+  });
 }

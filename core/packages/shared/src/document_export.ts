@@ -228,7 +228,7 @@ export async function renderDocumentPdf(pdf:jsPDF,title:string,document:RichText
   const {fonts}=runtime;
   await fonts.loadPdfFonts(pdf);
   const plainText = documentExportText(document);
-  const useCjk = fonts.hasCjk(plainText);
+  const useCjk = fonts.hasCjk(plainText + (options?.subtitle ?? ''));
   if (useCjk) await fonts.ensureCjkFont(pdf);
   const fontName = useCjk ? fonts.FONT_CJK : fonts.FONT_SANS;
   pdf.setProperties({ title, creator: 'CubeRoot' });

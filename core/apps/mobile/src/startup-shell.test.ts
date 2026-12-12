@@ -5,7 +5,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const main = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
 const startupCss = readFileSync(new URL('./startup.css', import.meta.url), 'utf8');
 const androidActivity = readFileSync(new URL(
-  '../android/app/src/main/java/me/cuberoot/app/MainActivity.java',
+  '../android/app/src/main/java/me/cuberoot/app/WebAppActivity.java',
   import.meta.url,
 ), 'utf8');
 
@@ -17,6 +17,20 @@ describe('Mobile startup shell', () => {
     expect(html).toContain('<img class="loading-brand-colours" src="/startup-mark.svg"');
     expect(main).toContain("import { LoadingBrandMark } from '@cuberoot/app-ui/loading-brand'");
     expect(main).toContain('Suspense fallback={<main className="loading-screen"><LoadingBrandMark src="/startup-mark.svg" /></main>}');
+  });
+
+  it('routes launcher and app links through the public notification gate', () => {
+    const manifest = readFileSync(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+    const gate = readFileSync(new URL('../android/app/src/main/java/me/cuberoot/app/MainActivity.java', import.meta.url), 'utf8');
+    const launcher = manifest.match(/<activity\s+android:name="\.MainActivity"[\s\S]*?<\/activity>/)?.[0] ?? '';
+    expect(launcher).toContain('android:exported="true"');
+    expect(launcher).toContain('android.intent.action.MAIN');
+    for (const path of ['/callback', '/open', '/bind', '/control']) {
+      expect(launcher).toContain(path);
+      expect(gate).toContain(`"${path}".equals(path)`);
+    }
+    expect(manifest).toMatch(/android:name="\.WebAppActivity"[^>]*android:exported="false"/);
+    expect(gate).toContain('new Intent(this, WebAppActivity.class)');
   });
 
   it('fails closed instead of exposing the legacy all-frame Android bridge', () => {

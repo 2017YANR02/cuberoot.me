@@ -4,7 +4,11 @@ import { decodeMobileEmbedExternal, decodeMobileEmbedNavigation, MOBILE_EMBED_FR
   MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES, mobileEmbedInitMessage } from '@cuberoot/shared/mobile-embed';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
 
+import { receivePdfExport } from './file-export';
+import type { InstalledAppHost } from './platform';
+
 interface Props {
+  exportPdf?: InstalledAppHost['exportPdf'];
   url: string;
   restricted: boolean;
   appearance?: AppearancePreferences;
@@ -57,6 +61,7 @@ export function NavigationSearchOverlay(props: Props) {
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== origin) return;
+      if (receivePdfExport(event, latest.current.exportPdf)) return;
       const { onDismiss, onNavigate, onExternal } = latest.current;
       if (event.data?.type === 'cuberoot:mobile:search-overlay-ready') setStatus('ready');
       else if (event.data?.type === 'cuberoot:mobile:search-overlay-close') onDismiss();

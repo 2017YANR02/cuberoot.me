@@ -1,3 +1,4 @@
+import { MOBILE_PDF_EXPORT } from '@cuberoot/shared/mobile-embed';
 import type { InstalledAppHost } from './platform';
 
 function downloadBackup(text: string, filename: string, mime: string): void {
@@ -24,3 +25,21 @@ export async function shareOrDownloadBackup(host: InstalledAppHost, text: string
   downloadBackup(text, filename, mime);
 }
 
+
+// Called only after the shell verifies origin, source window and active surface.
+export function receivePdfExport(event: MessageEvent, save: InstalledAppHost['exportPdf']) {
+  if (!save || event.data?.type !== MOBILE_PDF_EXPORT) return false;
+  const port = event.ports[0];
+  if (!port) return true;
+  const { pdf, filename } = event.data;
+  if (!(pdf instanceof Blob) || pdf.type !== 'application/pdf' || pdf.size > 32 * 1024 * 1024 ||
+      typeof filename !== 'string' || !/^[^/\\\x00-\x1f]{1,200}\.pdf$/i.test(filename)) {
+    port.postMessage('error');
+    port.close();
+    return true;
+  }
+  port.postMessage('accepted');
+  void save(pdf, filename).then(() => port.postMessage('saved'),
+    error => port.postMessage(error?.name === 'AbortError' ? 'cancelled' : 'error')).finally(() => port.close());
+  return true;
+}

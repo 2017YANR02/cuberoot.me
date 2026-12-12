@@ -20,6 +20,27 @@ function setup() {
   return { controller: new RecordPushController(port), port, storage, status };
 }
 describe('native record push lifecycle', () => {
+  it('keeps configuration and SDK startup behind local authorization, including retries', async () => {
+    const { controller, port, storage } = setup();
+    port.authorize = vi.fn(async () => false);
+    await controller.prepareLaunch();
+    expect(port.authorize).toHaveBeenCalledOnce();
+    expect(port.request).not.toHaveBeenCalled();
+    await controller.sync(null);
+    await controller.sync(null);
+    expect(port.request).not.toHaveBeenCalled();
+    expect(port.start).not.toHaveBeenCalled();
+    expect(storage.size).toBe(0);
+    vi.mocked(port.authorize).mockResolvedValue(true);
+    await controller.sync(null);
+    expect(vi.mocked(port.request).mock.calls.map(call => call[0])).toEqual(['GET', 'PUT']);
+    expect(port.start).toHaveBeenCalledOnce();
+    vi.mocked(port.authorize).mockResolvedValue(false);
+    await controller.sync(null);
+    expect(vi.mocked(port.request).mock.calls.map(call => call[0])).toEqual(['GET', 'PUT', 'DELETE']);
+    expect(storage.size).toBe(0);
+  });
+
   it('registers public competition push for a guest and revokes it on sign-in', async () => {
     const { controller, port, storage } = setup();
     await controller.sync(null);

@@ -7,7 +7,7 @@ import { addDockedKeyboardListener } from './viewport-layout';
 import { addNotificationOpenListener } from './native/notification-open';
 import { watchTimerPort } from './watch-timer';
 import { uuRemote } from './uu-remote';
-import { exportNativeFile } from './native-export';
+import { exportNativeFile, exportNativePdf } from './native-export';
 import { openNativeExternal } from './native-external';
 import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
 import { NativeBleTransport } from './bluetooth/native-ble-transport';
@@ -43,6 +43,7 @@ const localWebsiteOrigin = import.meta.env.DEV && location.origin === 'http://12
 
 
 export const capacitorHost: InstalledAppHost = {
+  deferToolsUntilOpened: platform === 'android',
   nativeDifficulty: isIos && Capacitor.isPluginAvailable('TimerDifficulty') ? nativeDifficulty : undefined,
   focusManualScrambleInput: hasTimerMenu ? focusManualScrambleInput : undefined,
   nativeTimerEventMenu: hasTimerMenu ? presentTimerMenu : undefined,
@@ -118,6 +119,7 @@ export const capacitorHost: InstalledAppHost = {
   openExternal: openNativeExternal,
   print: printTimerDocument,
   exportFile: exportNativeFile,
+  exportPdf: platform === 'android' ? exportNativePdf : undefined,
   writeClipboardText: (text) => Clipboard.write({ string: text }),
   useAuth: useMobileAuth,
   useSmartCube,

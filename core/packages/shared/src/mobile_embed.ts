@@ -419,3 +419,6 @@ export function decodeMobileEmbedExternal(value: unknown): MobileEmbedExternalMe
 function isMobileEmbedRequestId(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 8 && value.length <= 128;
 }
+
+// A private response port keeps the saved file and picker outcome scoped to the requesting frame.
+export const MOBILE_PDF_EXPORT = 'cuberoot:mobile:pdf-export';

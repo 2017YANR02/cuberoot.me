@@ -242,6 +242,15 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
     "tag": "p",
     "children": [
       {
+        "zh": "开启 Android 推送后，即使你没有操作 App 或已切到后台，CubeRoot 也可能根据你绑定的 WCA 身份、订阅的纪录及比赛提醒设置，向对应设备发送通知。为匹配收件设备，CubeRoot 将安装标识和推送标识与账号或访客订阅设置关联。下列推送服务可能在后台使用推送标识、设备和应用信息、网络连接状态来接收消息、恢复连接和反馈送达结果。选择「暂不」或拒绝通知不影响计时。真题打乱和在线工具仍会按需联网。",
+        "en": "When you enable Android notifications, CubeRoot may send alerts based on your linked WCA identity, record subscriptions and competition reminders even while the app is idle or in the background. CubeRoot links installation and push identifiers to your account or guest preferences to route notifications. The services below may use push identifiers, device and app information, and network status in the background to receive messages, reconnect and report delivery. Choosing “Not now” or denying notifications does not affect timing. Competition scrambles and online tools still use the network as needed."
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
         "zh": "Android 使用每日互动股份有限公司的个推消息推送 SDK 及核心组件，配置相应通道时也使用手机厂商推送 SDK，以投递通知并统计投递结果。SDK 会处理推送标识、设备与应用信息、网络信息；具体字段以及可选的设备标识和位置相关信息以个推隐私政策及实际系统授权为准。个推还附带中互智安（北京）科技有限公司的卓信 ID SDK，用于设备识别与安全风控，可能处理设备特征和应用信息。CubeRoot 关闭个推的智能、应景、应急推送和跨应用链路合并扩展。开启系统通知后，对应的推送服务会处理通知标题及正文，例如比赛纪录、评论和好友消息。发送者和消息内容可能显示在锁屏上，具体取决于系统通知预览设置。",
         "en": "Android uses the Getui push SDK and core component from Daily Interactive Co., Ltd., plus manufacturer push SDKs when those channels are configured, to deliver notifications and report delivery results. The SDK processes push identifiers, device and application information, and network information. Specific fields and optional device identifiers or location-related information depend on Getui’s policy and system permissions. Getui also bundles the ZX ID SDK from Zhonghu Zhian (Beijing) Technology Co., Ltd. for device identification and security checks, which may process device characteristics and application information. CubeRoot disables Getui’s personalized, location-based and emergency push extensions and cross-app link merging. When system notifications are enabled, the corresponding push service processes the notification title and body, including competition records, comments and messages from friends. The sender and message text may appear on the lock screen depending on system preview settings."
       },
@@ -294,6 +303,24 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
       {
         "zh": "微信小程序中，只有点击连接外接计时器后才会使用蓝牙；只有点击启动 Stackmat 音频输入后才会申请麦克风权限。有线输入音频在本机实时解码，不上传音频。设备名称、计时状态与读数通过短时内存中继交给网页计时器；断开连接后停止采集，录音中断或达到 10 分钟上限后需重新连接。拒绝权限不影响普通计时。",
         "en": "In the WeChat Mini Program, Bluetooth is used only after you choose to connect an external timer; microphone permission is requested only when you start Stackmat audio input. Wired audio is decoded locally and is not uploaded. The device name, timer state, and reading are passed to the web timer through a short-lived in-memory relay. Disconnecting stops capture; reconnect after an interruption or the 10-minute recording limit. Denying permission does not affect ordinary timing."
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "在 Android 上使用视频复盘时，点「录制」会请求摄像头和麦克风权限，用于拍摄还原过程和录制同期声音。拒绝摄像头权限后，你仍可通过系统文件选择器选取已有视频。App 在本机处理所选视频，录制完成后会尝试把 MP4 保存到系统相册的 DCIM/CubeRoot 目录。Android 8 和 9 还会请求写入外部存储权限，Android 10 及以上通过系统媒体库保存。你可以在相册中删除保存的视频。",
+        "en": "When you choose Record in Video review on Android, the app requests camera and microphone access to record your solve with sound. If you deny camera access, you can still choose an existing video through the system file picker. The app processes the selected video on your device. After recording, it tries to save the MP4 to DCIM/CubeRoot in your gallery. Android 8 and 9 also request permission to write to external storage. Android 10 and later use the system media library. You can delete saved videos from your gallery."
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "本地视频复盘不会自动上传原视频。登录后主动选择「分享复盘和原视频」时，App 会把复盘数据和原视频上传到服务器，生成分享链接。持有链接的人可以查看视频及其中的画面和声音。删除相册中的视频不会撤回已分享的内容。",
+        "en": "Local video review does not automatically upload your original video. If you sign in and choose to share the review and original video, the app uploads both to the server to create a link. Anyone with the link can see and hear the recording. Deleting the video from your gallery does not revoke the shared content."
       }
     ]
   },
@@ -790,7 +817,7 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
 // The native Mini Program reader displays both documents offline.
 export const PRIVACY_DOCUMENT: readonly PrivacyNode[] = [
   { tag: 'h1', children: [{ zh: 'CubeRoot 用户协议与隐私政策', en: 'CubeRoot User Agreement and Privacy Policy' }] },
-  { tag: 'p', children: [{ zh: '更新日期：2026-12-05', en: 'Updated December 5, 2026' }] },
+  { tag: 'p', children: [{ zh: '更新日期：2026-12-12', en: 'Updated December 12, 2026' }] },
   ...TERMS_SECTIONS,
   { tag: 'h2', children: [{ zh: '隐私政策', en: 'Privacy Policy' }] },
   PRIVACY_INTRO,

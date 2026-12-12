@@ -11,6 +11,7 @@ import { tr } from '@/i18n/tr';
 import { sendAssistantEvent, type AssistantFeedback } from '@/lib/site-assistant-request';
 import { assistantAnswerText, assistantSpokenText, downloadAssistantPdf } from '@/lib/assistant-answer-export';
 import type { AssistantTurn } from './SiteAssistantDialog';
+import { assistantNotice } from '@/lib/assistant-provenance';
 import { playAssistantSpeech } from '@/lib/assistant-speech';
 import { getSpeechPreferences, getServerSpeechPreferences, subscribeSpeechPreferences, setSpeechPreferences, loadSpeechVoices, speechRates, type SpeechVoiceOptions } from '@/lib/assistant-speech-preferences';
 
@@ -117,15 +118,18 @@ export default function AssistantAnswerActions({ turn, lang, active, onRetry, on
   };
   const pdf = async () => {
     setPdfBusy(true); setFailure('');
-    try { await downloadAssistantPdf(turn.question, turn.result!, lang, turn.createdAt); }
-    catch { setFailure(tr({ zh: 'PDF 导出失败，请重试。', en: 'PDF export failed. Please retry.' })); }
+    try { await downloadAssistantPdf(turn.question, turn.result!, lang, turn.createdAt, turn.requestId); }
+    catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setFailure(tr({ zh: 'PDF 导出失败，请重试。', en: 'PDF export failed. Please retry.' }));
+    }
     finally { setPdfBusy(false); }
   };
   const timestamp = turn.createdAt ? new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(turn.createdAt) : null;
   return <>
     <AssistantAnswerEvidence sources={turn.result?.sources ?? []}/>
     <div className="site-assistant-response-actions assistant-answer-toolbar">
-      <Action label={tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制', en: 'Copy' })} onClick={() => copy(exportText())}>{copied ? <CopySuccessIcon size={18} /> : <Copy size={18}/>}</Action>
+      <Action label={tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制', en: 'Copy' })} onClick={() => copy(assistantNotice[lang] + '\n\n' + exportText())}>{copied ? <CopySuccessIcon size={18} /> : <Copy size={18}/>}</Action>
       {onQuote && <Action label={tr({zh:'引用回答',en:'Quote answer'})} onClick={onQuote}><Quote size={18}/></Action>}
       <Action label={tr(speaking ? { zh: '停止朗读', en: 'Stop reading' } : { zh: '朗读', en: 'Read aloud' })} onClick={() => void read()} pressed={speaking}>{speaking ? <Square size={16} fill="currentColor"/> : <Volume2 size={19}/>}</Action>
       {speaking && <>
@@ -159,6 +163,7 @@ export default function AssistantAnswerActions({ turn, lang, active, onRetry, on
         }}
       />
     </div>
+    {speaking && !speechLoading && <div className="site-assistant-note" role="status">{tr({ zh: '正在朗读 AI 生成的回答，语音由系统合成。', en: 'Reading an AI-generated answer with a synthetic voice.' })}</div>}
     {speechLoading && <div className="site-assistant-progress-heading" role="status">{tr({ zh: '正在生成语音…', en: 'Generating audio…' })}</div>}
     {speechFallback && <button type="button" className="site-assistant-action" onClick={readBrowser}>{tr({ zh: '使用浏览器朗读', en: 'Use browser read aloud' })}</button>}
     {failure && <p className="site-assistant-voice-error" role="status">{failure}</p>}
