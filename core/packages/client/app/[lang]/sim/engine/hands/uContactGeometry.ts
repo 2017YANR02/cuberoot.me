@@ -127,7 +127,7 @@ export class IndexSkinSampler {
 /** Finite face rectangles prevent an infinite-plane distance from claiming edge contact.
  * Penetration is all index-skin vertices against all current cubie boxes, including moving slices.
  */
-export function measureIndexContact(points: FingerPoint[], pieces: DiagnosticPiece[], stickerHalf = 28): ContactMeasurement {
+export function measureIndexContact(points: FingerPoint[], pieces: DiagnosticPiece[], stickerHalf = 28, stickerHeight = 0): ContactMeasurement {
   const candidates: ContactCandidate[] = [];
   const contacts: ContactCandidate[] = [];
   const penetration: ContactMeasurement['penetration'] = { depthU: 0, vertex: null, pieceInitial: null };
@@ -140,12 +140,18 @@ export function measureIndexContact(points: FingerPoint[], pieces: DiagnosticPie
       local.copy(p.point).applyMatrix4(inverse);
       const depth = HALF - Math.max(Math.abs(local.x), Math.abs(local.y), Math.abs(local.z));
       if (depth > penetration.depthU) Object.assign(penetration, { depthU: depth, vertex: p.vertex, pieceInitial: piece.initial });
-      if (!p.pad) continue;
+      if (!p.pad && !stickerHeight) continue;
       for (const f of FACE_AXES) {
         if (!piece.faces.includes(f.face)) continue;
-        const gap = local.getComponent(f.axis) * f.sign - HALF;
+        const faceDistance = local.getComponent(f.axis) * f.sign - HALF;
+        const gap = faceDistance - stickerHeight;
         const u = Math.abs(local.getComponent(f.u)), v = Math.abs(local.getComponent(f.v));
         const margin = stickerHalf - Math.max(u, v);
+        if (stickerHeight && faceDistance >= 0) {
+          const inset = Math.min(-gap, margin);
+          if (inset > penetration.depthU) Object.assign(penetration, { depthU: inset, vertex: p.vertex, pieceInitial: piece.initial });
+        }
+        if (!p.pad) continue;
         const distance = Math.hypot(gap, Math.max(0, u - stickerHalf), Math.max(0, v - stickerHalf));
         const witness = { distance, point: p, local: local.clone(), gap, margin };
         if (distance < (best.get(f.face)?.distance ?? Infinity)) best.set(f.face, witness);
@@ -185,7 +191,7 @@ export function contactAnchor(measurement: ContactMeasurement): MaterialAnchor |
     vertex: c.witnessVertex, local: c.pointPiece, startedInContact: c.contact } : null;
 }
 
-export function measureMaterialSlip(anchor: MaterialAnchor | null, points: FingerPoint[], pieces: DiagnosticPiece[], measurement: ContactMeasurement, stickerHalf = 28) {
+export function measureMaterialSlip(anchor: MaterialAnchor | null, points: FingerPoint[], pieces: DiagnosticPiece[], measurement: ContactMeasurement, stickerHalf = 28, stickerHeight = 0) {
   if (!anchor) return null;
   const point = points.find(p => p.vertex === anchor.vertex), piece = pieces.find(p => p.initial === anchor.pieceInitial);
   const face = FACE_AXES.find(f => f.name === anchor.face);
@@ -193,7 +199,7 @@ export function measureMaterialSlip(anchor: MaterialAnchor | null, points: Finge
   const local = point.point.clone().applyMatrix4(piece.matrix.clone().invert());
   const displacement = Math.hypot(local.getComponent(face.u) - anchor.local[face.u], local.getComponent(face.v) - anchor.local[face.v]);
   const contact = measurement.contacts.find(c => c.stickerId === anchor.stickerId);
-  const gap = local.getComponent(face.axis) * face.sign - HALF;
+  const gap = local.getComponent(face.axis) * face.sign - HALF - stickerHeight;
   const margin = stickerHalf - Math.max(Math.abs(local.getComponent(face.u)), Math.abs(local.getComponent(face.v)));
   const anchorInContact = margin >= 0 && gap >= 0 && gap <= NEAR;
   return { referenceStickerId: anchor.stickerId, vertex: anchor.vertex,

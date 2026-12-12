@@ -1,4 +1,4 @@
-import { CubicInterpolant, MathUtils, Vector3, type Object3D } from 'three';
+import { CubicInterpolant, MathUtils, Quaternion, Vector3, type Object3D } from 'three';
 import type { FingerJoints } from './handModel';
 import type { Axis, HandGesture } from './handsRig';
 import { UPPER_U_INDEX_FOLLOW } from './frontIndexFollow';
@@ -79,45 +79,122 @@ const roll = new CubicInterpolant(
   Float64Array.from(UPPER_INDEX_ROLL.flatMap(row => row.slice(1))),
   12,
 );
+/** Corrections to the ordinary upper turn for an index already seated by a wrist turn.
+ * Same joint order and units as UPPER_INDEX_ROLL. Track a material point on the
+ * pad in sticker coordinates, then blend back to the ordinary nail follow-through. */
+const CARRIED_PAD_ROLL = [
+  [0, 0.002004, -0.017227, -0.021958, 0.001571, -0.001047, -0.00397, 0.014982, -0.012784, 0.001473, 0.018733, 0.005125, 0.017442],
+  [2, 0.002735, -0.006605, -0.016359, 0.001039, -0.001453, -0.005511, 0.012951, -0.033692, 0.002509, 0.019958, 0.033971, 0.026592],
+  [4, 0.00355, 0.004125, -0.011289, 0.000822, -0.001975, -0.007342, 0.011394, -0.053986, 0.003027, 0.021514, 0.062485, 0.034543],
+  [6, 0.006934, 0.014909, -0.006075, 0.000899, -0.002624, -0.009715, 0.011063, -0.079153, 0.00235, 0.024198, 0.091893, 0.042961],
+  [8, 0.014007, 0.025516, -0.000754, 0.00143, -0.003432, -0.012933, 0.01315, -0.112245, 0.000282, 0.029071, 0.123223, 0.052814],
+  [10, 0.024955, 0.034451, 0.003033, 0.003498, -0.002629, -0.014295, 0.019367, -0.160902, -0.004383, 0.037855, 0.161152, 0.067689],
+  [12, 0.038966, 0.039869, 0.004465, 0.007287, 5.3e-05, -0.01323, 0.030808, -0.22531, -0.011341, 0.051248, 0.207501, 0.089296],
+  [14, 0.053286, 0.042405, 0.005936, 0.010764, 0.002909, -0.012969, 0.045051, -0.291785, -0.018999, 0.065958, 0.25532, 0.113251],
+  [16, 0.065908, 0.044884, 0.008229, 0.013161, 0.00532, -0.013344, 0.05694, -0.351223, -0.026725, 0.07491, 0.299469, 0.132131],
+  [18, 0.075047, 0.047713, 0.010711, 0.013972, 0.006893, -0.014596, 0.064493, -0.402918, -0.03353, 0.075659, 0.342831, 0.142419],
+  [20, 0.080775, 0.05019, 0.013512, 0.013011, 0.00635, -0.019329, 0.068256, -0.439449, -0.038536, 0.071235, 0.378517, 0.144728],
+  [22, 0.083933, 0.052366, 0.016951, 0.011805, 0.002899, -0.028002, 0.068024, -0.453786, -0.0424, 0.064031, 0.397657, 0.142204],
+  [24, 0.084558, 0.055582, 0.021885, 0.011644, -0.003553, -0.03872, 0.061579, -0.444833, -0.045081, 0.053417, 0.397759, 0.131519],
+  [26, 0.082126, 0.059618, 0.027687, 0.011801, -0.008928, -0.04385, 0.048842, -0.427244, -0.048738, 0.038003, 0.38866, 0.109638],
+  [28, 0.078518, 0.061723, 0.033678, 0.010592, -0.007912, -0.038613, 0.03233, -0.416615, -0.053333, 0.01918, 0.378873, 0.07897],
+  [30, 0.075036, 0.065322, 0.043993, 0.008525, -0.006338, -0.031388, 0.012346, -0.386312, -0.055294, -0.000642, 0.345779, 0.043696],
+  [32, 0.068626, 0.066434, 0.052571, 0.006369, -0.004976, -0.02481, -0.002524, -0.33596, -0.053252, -0.014077, 0.292627, 0.018831],
+  [34, 0.057951, 0.059365, 0.05026, 0.004933, -0.004176, -0.020124, -0.00588, -0.281561, -0.045769, -0.014828, 0.239101, 0.011209],
+  [36, 0.047227, 0.050257, 0.044051, 0.004097, -0.003735, -0.016803, -0.004467, -0.237133, -0.037647, -0.0108, 0.196419, 0.009577],
+  [38, 0.040288, 0.047267, 0.044054, 0.003584, -0.003571, -0.014738, -0.00537, -0.209485, -0.034183, -0.011339, 0.170452, 0.005831],
+  [40, 0.034382, 0.048506, 0.04888, 0.002702, -0.003412, -0.01245, -0.010249, -0.187208, -0.032315, -0.016824, 0.151994, -0.000112],
+  [42, 0.022269, 0.053375, 0.058827, -0.000379, -0.001981, -0.005201, -0.024258, -0.136027, -0.025116, -0.031507, 0.107541, -0.012731],
+  [44, 0.005862, 0.059051, 0.06819, -0.003197, -0.000831, 0.000735, -0.03725, -0.062301, -0.017763, -0.044503, 0.041232, -0.022235],
+  [46, -4e-06, 0.051491, 0.059783, -0.002609, -0.001323, -0.000599, -0.032852, -0.037576, -0.016042, -0.038658, 0.023227, -0.018153],
+  [48, -4e-06, 0.036654, 0.042636, -0.001163, -0.001874, -0.002893, -0.022216, -0.037535, -0.01472, -0.026482, 0.029142, -0.01041],
+  [50, 0.00216, 0.020585, 0.024127, 0.000127, -0.002068, -0.004384, -0.011242, -0.044652, -0.01335, -0.014361, 0.039934, -0.002785],
+  [52, 0.001319, 0.010955, 0.013663, -0.000109, -0.001088, -0.002176, -0.007097, -0.030653, -0.007561, -0.008957, 0.027696, -0.001946],
+  [54, 0.000392, 0.004876, 0.006372, -0.000183, -0.000406, -0.000717, -0.003804, -0.015013, -0.003107, -0.004594, 0.013658, -0.001171],
+  [56, 0.000205, 0.00129, 0.001823, -8.4e-05, -7.3e-05, -0.000124, -0.001246, -0.005636, -0.000781, -0.001442, 0.005113, -0.000414],
+  [58, 0.000208, -5.6e-05, 4.5e-05, -1.7e-05, 3.5e-05, 5.3e-05, -0.00011, -0.001437, 3.8e-05, -0.000123, 0.001192, -0.000125],
+  [60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+] as const;
+const carriedPad = new CubicInterpolant(Float64Array.from(CARRIED_PAD_ROLL.map(row => row[0])),
+  Float64Array.from(CARRIED_PAD_ROLL.flatMap(row => row.slice(1))), 12);
 const swingAxis = new Vector3();
+const archRotation = new Quaternion();
+const distalCounterRotation = new Quaternion();
 
-function applySwing(joint: Object3D, x: number, y: number, z: number, weight: number): void {
-  swingAxis.set(x, y, z);
+function applySwing(joint: Object3D, x: number, y: number, z: number, weight: number, mirror: number): void {
+  swingAxis.set(mirror * x, y, mirror * z);
   const radians = swingAxis.length();
   if (radians > 0) joint.rotateOnAxis(swingAxis.multiplyScalar(1 / radians), radians * weight);
 }
 
-export function alignUpperIndexRoll(finger: FingerJoints, degrees: number, weight: number, carried: boolean): void {
+export function alignUpperIndexRoll(finger: FingerJoints, degrees: number, weight: number, carried: boolean, hand: 'L' | 'R'): void {
   if (!finger.meta || weight <= 0) return;
+  // The mirrored skeleton keeps local flexion (Y) and reverses twist and splay (X/Z).
+  const mirror = hand === 'R' ? 1 : -1;
   const [mx, my, mz, rx, ry, rz, px, py, pz, dx, dy, dz] = roll.evaluate(degrees);
-  applySwing(finger.meta, mx, my, mz, weight);
-  applySwing(finger.root, rx, ry, rz, weight);
-  applySwing(finger.mid, px, py, pz, weight);
-  applySwing(finger.tip, dx, dy, dz, weight);
+  applySwing(finger.meta, mx, my, mz, weight, mirror);
+  applySwing(finger.root, rx, ry, rz, weight, mirror);
+  applySwing(finger.mid, px, py, pz, weight, mirror);
+  applySwing(finger.tip, dx, dy, dz, weight, mirror);
   const seat = weight * (1 - MathUtils.smootherstep(degrees, 0, 22));
   if (seat > 0) {
     // R carries U8 to B0. Preserve the pad patch already holding that sticker
     // until the nail takes over. An unprepared U starts with the home bearing.
     if (carried) {
-      applySwing(finger.meta, 0.0533988, -0.0075393, -0.0125287, seat);
-      applySwing(finger.root, 0.1502948, 0.0366556, 0.0953008, seat);
+      applySwing(finger.meta, 0.0533988, -0.0075393, -0.0125287, seat, mirror);
+      applySwing(finger.root, 0.1502948, 0.0366556, 0.0953008, seat, mirror);
       finger.mid.rotateY(-0.10928 * seat);
       finger.tip.rotateY(-0.06941 * seat);
     } else {
-      applySwing(finger.meta, 0.0320274, 0.0227159, -0.0084122, seat);
-      applySwing(finger.root, 0.0397462, 0.0105770, -0.0401166, seat);
+      applySwing(finger.meta, 0.0320274, 0.0227159, -0.0084122, seat, mirror);
+      applySwing(finger.root, 0.0397462, 0.0105770, -0.0401166, seat, mirror);
       finger.mid.rotateY(-0.1466455 * seat);
       finger.tip.rotateY(0.1016615 * seat);
     }
+  }
+  // Both IP joints share the flexion on U8/U6. Ease this arch out into the
+  // following upper turn, keeping the same pad on the carried corner.
+  if (carried && degrees < 28) {
+    const arch = weight * (1 - MathUtils.smootherstep(degrees, 0, 28));
+    finger.root.rotateY(.026 * arch);
+    finger.root.rotateZ(mirror * .05 * arch);
+    finger.mid.rotateY(-.05 * arch);
+    finger.tip.rotateY(-.05 * arch);
+  }
+  if (carried && degrees < 35) {
+    // Raise the PIP around the seated pad and open the MCP. The two IP
+    // rotations balance so the pad still faces the original corner.
+    const swing = weight * (1 - MathUtils.smoothstep(degrees, 14, 35));
+    applySwing(finger.root, -.0173783, .0254019, .1130277, swing, mirror);
+    applySwing(finger.mid, .1736673, .0111181, -.2319829, swing, mirror);
+    applySwing(finger.tip, -.1812821, -.0303182, .2371025, swing, mirror);
+    // Swivel the PIP around the line joining MCP and DIP. Counter-rotate at
+    // the DIP so the distal phalanx keeps its position and pad orientation.
+    const archAxis = swingAxis.copy(finger.tip.position).applyQuaternion(finger.mid.quaternion)
+      .add(finger.mid.position).normalize();
+    archRotation.setFromAxisAngle(archAxis, mirror * .10 * swing);
+    finger.root.quaternion.multiply(archRotation);
+    distalCounterRotation.copy(finger.mid.quaternion).invert().multiply(archRotation.invert()).multiply(finger.mid.quaternion);
+    finger.tip.quaternion.premultiply(distalCounterRotation);
+    // Roll the distal pad onto the turning sticker before the MCP unfolds.
+    const padRoll = MathUtils.smoothstep(degrees, 0, 10) * (1 - MathUtils.smoothstep(degrees, 14, 24));
+    finger.tip.rotateY(-.048 * padRoll * weight);
   }
   // Turn the nail toward the moving sticker, then let its distal edge follow
   // the home stroke as the layer passes the supporting thumb.
   const transfer = MathUtils.smootherstep(degrees, 40, 45) * (1 - MathUtils.smootherstep(degrees, 46, 51));
   const follow = MathUtils.smootherstep(degrees, 58, 68) * (1 - MathUtils.smootherstep(degrees, 70, 77));
-  finger.mid.rotateX(.12 * transfer * weight);
+  finger.mid.rotateX(mirror * .12 * transfer * weight);
   const flex = MathUtils.smootherstep(degrees, 55, 60) * (1 - MathUtils.smootherstep(degrees, 60, 65));
   finger.tip.rotateY(-.13 * flex * weight);
-  finger.tip.rotateZ(-.11 * follow * weight);
+  finger.tip.rotateZ(mirror * -.11 * follow * weight);
+  if (carried && degrees < 60) {
+    const [mx, my, mz, rx, ry, rz, px, py, pz, dx, dy, dz] = carriedPad.evaluate(degrees);
+    applySwing(finger.meta, mx, my, mz, weight, mirror);
+    applySwing(finger.root, rx, ry, rz, weight, mirror);
+    applySwing(finger.mid, px, py, pz, weight, mirror);
+    applySwing(finger.tip, dx, dy, dz, weight, mirror);
+  }
 }
 
 export const UPPER_U_NAIL_DEGREES = 40;
@@ -125,6 +202,6 @@ export const UPPER_U_NAIL_DEGREES = 40;
 export function isUpperIndexRoll(order: number | undefined, axis: Axis, layers: readonly number[],
   gesture: HandGesture, halfTurn: boolean | undefined): boolean {
   return order === 3 && axis === 'y' && layers.length === 1 && layers[0] === 2 && !halfTurn
-    && gesture.kind === 'flick' && gesture.hand === 'R' && gesture.finger === 'index'
+    && gesture.kind === 'flick' && gesture.finger === 'index'
     && gesture.style === 'topPush' && !gesture.finger2;
 }

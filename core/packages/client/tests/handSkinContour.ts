@@ -127,11 +127,19 @@ export function indexRootNormalStep(model: HandModel) {
 // visible between F′ and R in OLL 56. The lip plane follows the hand in 3D.
 export function seatedIndexGrooveDepth(model: HandModel, section: 'center' | 'outer' = 'center'): number {
   const mesh = model.meshes.find(m => (m as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh;
+  // Corresponding vertices share reflected grip-space positions. Mirroring
+  // reverses the triangle winding used to measure signed groove depth.
+  const leftVertex: Record<number, number> = {
+    4693: 4693, 4695: 4692, 4697: 4699, 4713: 4708, 4714: 4716, 4733: 4734,
+    4734: 4733, 4736: 4736, 4737: 4739, 4821: 4822, 4822: 4821,
+  };
+  const mirror = model.side === 1;
+  const vertex = (id: number) => mirror ? leftVertex[id] : id;
   const point = (a: number, b: number, c: number, u: number, v: number) => {
     const p = new THREE.Vector3();
-    return mesh.getVertexPosition(a, new THREE.Vector3()).multiplyScalar(u)
-      .addScaledVector(mesh.getVertexPosition(b, p), v)
-      .addScaledVector(mesh.getVertexPosition(c, p), 1 - u - v)
+    return mesh.getVertexPosition(vertex(a), new THREE.Vector3()).multiplyScalar(u)
+      .addScaledVector(mesh.getVertexPosition(vertex(b), p), v)
+      .addScaledVector(mesh.getVertexPosition(vertex(c), p), 1 - u - v)
       .applyMatrix4(mesh.matrixWorld);
   };
   if (section === 'outer') {
@@ -139,7 +147,7 @@ export function seatedIndexGrooveDepth(model: HandModel, section: 'center' | 'ou
     const lower = point(4714, 4734, 4733, .38593, .44174);
     const trough = point(4714, 4734, 4733, .59170, .03310);
     const across = point(4695, 4693, 4697, .18338, .00393).sub(upper);
-    return upper.clone().sub(trough).dot(lower.sub(upper).cross(across).normalize());
+    return (mirror ? -1 : 1) * upper.clone().sub(trough).dot(lower.sub(upper).cross(across).normalize());
   }
   const upper = point(4697, 4822, 4821, .7131, .1197);
   const lower = point(4713, 4733, 4736, .2933, .6070);
@@ -147,5 +155,5 @@ export function seatedIndexGrooveDepth(model: HandModel, section: 'center' | 'ou
   const left = point(4695, 4693, 4697, .1834, .0039);
   const right = point(4697, 4822, 4821, .4403, .4059);
   const outward = lower.sub(upper).cross(right.sub(left)).normalize();
-  return upper.sub(trough).dot(outward);
+  return (mirror ? -1 : 1) * upper.sub(trough).dot(outward);
 }

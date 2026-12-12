@@ -1606,17 +1606,25 @@ export class HalfPalmContactSkin {
       // opens. Couple the length correction to the adjacent skin folds.
       const approach = stroke?.upperCornerApproach ?? 0;
       const moving = 4 * approach * (1 - approach);
+      // Tighten the proximal web as the curled pad settles on the corner.
+      // An approaching finger still needs room to pass the upper rim.
+      const seated = THREE.MathUtils.smootherstep(approach || corner, .8, 1);
+      const maxStretch = 1.74 - .06 * seated;
+      const crease = .105 + .01 * seated;
       for (let pass = 0; pass < 30; pass++) {
         // Shape the seated web, then let the last two passes redistribute skin
         // tension across the palm and phalanx with their length limits active.
-        if (pass === 28) this.settleUpperCornerWeb(posedPositions);
+        if (pass === 28) this.settleUpperCornerWeb(posedPositions, seated);
         this.limitShaftSpan(posedPositions, 1, 'index');
-        this.limitStretch(posedPositions, this.frontNailRootEdges, 1.74, 1);
+        this.limitStretch(posedPositions, this.frontNailRootEdges, maxStretch, 1);
         this.frontNailRootFold.preserveKnuckleArea(posedPositions, 1);
-        this.frontNailRootFold.apply(posedPositions, 1, 'proximal', 6, .11, .09, .105);
+        this.frontNailRootFold.apply(posedPositions, 1, 'proximal', 6, .11, .09, crease);
       }
-      if (moving) for (let pass = 0; pass < 6; pass++)
-        this.limitStretch(posedPositions, this.knuckleEdges.index, 1.8, moving, false, true);
+      if (moving) {
+        for (let pass = 0; pass < 6; pass++)
+          this.limitStretch(posedPositions, this.knuckleEdges.index, 1.8, moving, false, true);
+        this.frontNailRootFold.preserveKnuckleArea(posedPositions, moving);
+      }
       if (corner < 1) for (let i = 0; i < posedPositions.length; i++)
         posedPositions[i] = THREE.MathUtils.lerp(buffers.scratch[i], posedPositions[i], corner);
       // The approach blend also contains native MANO skin. Limit its final span.
@@ -1945,7 +1953,7 @@ export class HalfPalmContactSkin {
   // The skin on the thumb side of the MCP compresses into the web when the
   // index seats on U8. Restore a rounded cross-section around the base of the
   // phalanx. The correction is transverse, so it cannot lengthen the shaft.
-  private settleUpperCornerWeb(positions: Float32Array): void {
+  private settleUpperCornerWeb(positions: Float32Array, seated: number): void {
     const mesh = this.mesh!, { index, middle } = this.model.fingers;
     const root = mesh.worldToLocal(index.root.getWorldPosition(this.shaftBase));
     const hinge = mesh.worldToLocal(index.mid.getWorldPosition(this.shaftHinge));
@@ -1961,7 +1969,7 @@ export class HalfPalmContactSkin {
       const p = this.current.fromArray(positions, offset);
       const radius = p.distanceTo(center) / length;
       const influence = 1 - THREE.MathUtils.smootherstep(radius, .04, .28);
-      p.addScaledVector(outward, .085 * length * weight * influence).toArray(positions, offset);
+      p.addScaledVector(outward, (.085 - .035 * seated) * length * weight * influence).toArray(positions, offset);
     }
   }
 
