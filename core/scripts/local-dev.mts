@@ -10,7 +10,7 @@ import { prepareWebStartupDependencies } from './check-web-startup-dependencies.
 import { resolveWorkspacePath } from './resolve-workspace-path.mjs';
 import { startDevicePreview } from './device-preview-server.mjs';
 import { restartManaged, registerSession as registerRestartSession, clearPreviousDev } from './dev-preview/restart.ts';
-export { restartManaged, clearPreviousDev, stopLegacyRunner } from './dev-preview/restart.ts';
+export { restartManaged, clearPreviousDev, stopLegacyRunner, discardPreBootRecord } from './dev-preview/restart.ts';
 
 const core = resolve(import.meta.dirname, '..');
 const localUrl = 'http://127.0.0.1:3000/zh';

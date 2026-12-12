@@ -45,6 +45,15 @@ test('tunnel reconnect tolerates stale listeners with bounded retries and resets
   assert.equal(retryable({ message: forwarding }), false, 'provisioning retains its strict policy');
 });
 
+test('an earlier TCP_NODELAY warning does not mask the SSH exit reason', () => {
+  const warning = 'setsockopt TCP_NODELAY: Invalid argument\r\nconnect_to 127.0.0.1 port 3000: failed.\r\n';
+  const closed = 'Connection to 47.97.30.181 closed by remote host.';
+  const policy = new TunnelRetryPolicy();
+  assert.equal(policy.next(255, warning + closed, 120_000), 10_000);
+  assert.equal(policy.next(255, warning + 'Permission denied (publickey)\n' + closed, 100), null);
+  assert.equal(policy.next(255, warning + 'Invalid connection profile\n' + closed, 100), null);
+});
+
 test('tunnel network backoff is capped and authentication/configuration errors pause immediately', () => {
   const policy = new TunnelRetryPolicy();
   assert.deepEqual(Array.from({ length: 5 }, () => policy.next(255, 'Connection timed out', 100)), [10_000, 20_000, 40_000, 60_000, 60_000]);

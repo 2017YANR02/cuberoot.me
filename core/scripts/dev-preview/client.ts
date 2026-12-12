@@ -75,8 +75,9 @@ function stopChild(p?: ChildProcess) {
 async function run() {
   const p = profile(), lock = join(dir, 'runner.pid');
   // Installed runners also use the checkout's common frontend startup implementation.
-  const { prepareLocalDev, healthy, openBrowser, restartManaged, registerSession, clearPreviousDev, stopLegacyRunner } = await import(pathToFileURL(join(p.repo, 'core/scripts/local-dev.mts')).href) as typeof import('../local-dev.mts');
+  const { prepareLocalDev, healthy, openBrowser, restartManaged, registerSession, clearPreviousDev, stopLegacyRunner, discardPreBootRecord } = await import(pathToFileURL(join(p.repo, 'core/scripts/local-dev.mts')).href) as typeof import('../local-dev.mts');
   if (v.restart) await restartManaged(join(p.repo, 'core'));
+  discardPreBootRecord(lock);
   if (existsSync(lock)) {
     const pid = Number(readFileSync(lock, 'utf8'));
     if (!Number.isInteger(pid) || pid < 1) throw Error('Invalid runner lock; inspect it');

@@ -1,13 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import cp, { spawnSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { discardPreBootRecord } from './restart.ts';
 
 const scratch = fileURLToPath(new URL('../../../.tmp/scratch/', import.meta.url));
 const moduleUrl = new URL('./restart.ts', import.meta.url).href;
 function fixture() { mkdirSync(scratch, { recursive: true }); return mkdtempSync(join(scratch, 'restart-')); }
+test('Mac restart discards only records older than the kernel boot time', { skip: process.platform !== 'darwin' }, t => {
+  const root = fixture();
+  const lock = join(root, 'runner.pid');
+  try {
+    writeFileSync(lock, String(process.pid));
+    const written = Math.floor(statSync(lock).ctimeMs / 1000);
+    let bootInfo = 'unavailable';
+    t.mock.method(cp, 'execFileSync', () => bootInfo);
+    syncBuiltinESMExports();
+    discardPreBootRecord(lock);
+    assert.ok(existsSync(lock));
+    bootInfo = `{ sec = ${written}, usec = 0 }`;
+    discardPreBootRecord(lock);
+    assert.ok(existsSync(lock), 'preserve the record created during this boot');
+    bootInfo = `{ sec = ${written + 1}, usec = 0 }`;
+    discardPreBootRecord(lock);
+    assert.equal(existsSync(lock), false, 'a reused live PID does not own a pre-boot record');
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 test('authenticated restart stops only the registered session and allows a replacement', () => {
   const root = fixture();
   try {
