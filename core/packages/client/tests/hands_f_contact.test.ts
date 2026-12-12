@@ -364,8 +364,13 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     const knuckleZ: number[] = [], surfaceZ: number[] = [];
     let crown: number[] = [];
     const tip = models[side].fingers.index.tip, tipPosition = new THREE.Vector3();
-    const nailHandoff = quarters === 2 ? 40 : 60;
-    const padRelease = quarters === 2 ? 40.3 : 75;
+    // The forward reach rolls onto the nail earlier. Check both surfaces
+    // at the handoff, including the original timing for the low grip.
+    const nailHandoff = quarters === 2 ? 40 : workingGrip === 'home' ? 30 : 60;
+    const padRelease = quarters === 2 ? 40.3 : workingGrip === 'home' ? 45 : 75;
+    const bracing = ['middle', 'ring', 'pinky'] as const;
+    const startZ = bracing.map(name => [models[side].fingers[name].root, models[side].fingers[name].mid]
+      .map(bone => bone.getWorldPosition(new THREE.Vector3()).z));
     const firstStroke = Array.from({ length: 721 }, (_, i) => i / 8);
     // Include the two observer frames at the nail roll and the start of unloading.
     if (quarters === 2) {
@@ -408,6 +413,18 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
           expect(index.distal.flex, `DIP at ${degrees}°`).toBeGreaterThan(20);
           expect(index.middle.flex, `PIP at ${degrees}°`).toBeGreaterThan(30);
           if (degrees === 45) {
+            // The index leads. Both ends of each bracing proximal
+            // phalanx follow towards F, less as we approach the pinky.
+            for (const joint of [0, 1]) {
+              const z = bracing.map((name, i) => {
+                const finger = models[side].fingers[name];
+                return (joint ? finger.mid : finger.root).getWorldPosition(new THREE.Vector3()).z - startZ[i][joint];
+              });
+              expect(z[0]).toBeLessThan(35);
+              expect(z[0]).toBeGreaterThan(z[1]);
+              expect(z[1]).toBeGreaterThan(z[2]);
+              expect(z[2]).toBeGreaterThan(.5);
+            }
             // A distinct middle hinge and a flexed distal link at mid-push.
             expect(Math.abs(index.middle.flex - 59), 'mid-push PIP error in degrees').toBeLessThan(4);
             expect(Math.abs(index.distal.flex - 41), 'mid-push DIP error in degrees').toBeLessThan(4);
@@ -450,8 +467,8 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     }
     if (workingGrip === 'home') {
       for (const trace of [knuckleZ, surfaceZ]) {
-        expect(trace[9] - trace[0], 'MCP towards F by mid-turn').toBeGreaterThan(10);
-        expect(trace.at(-1)! - trace[0], 'MCP towards F by release').toBeGreaterThan(26);
+        expect(trace[9] - trace[0], 'MCP towards F by mid-turn').toBeGreaterThan(145);
+        expect(trace.at(-1)! - trace[0], 'MCP towards F by release').toBeGreaterThan(165);
         for (let i = 1; i < trace.length; i++)
           expect(trace[i] - trace[i - 1], 'MCP reversing towards B').toBeGreaterThan(-.25);
       }

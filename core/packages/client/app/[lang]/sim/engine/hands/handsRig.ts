@@ -6189,7 +6189,7 @@ export default class HandsRig extends THREE.Group {
         // Keep the rear-edge clearance of the approach. Blend into the
         // loaded index as it reaches U6/U8, then ease out with the release.
         h.skinStroke.frontIndexPress = h.reachTarget ? THREE.MathUtils.smootherstep(h.reachT, .48, 1) * sm(decayK) : 0;
-        poseFrontIndex(h.model.fingers.index, THREE.MathUtils.radToDeg(rawAbs), h.skinStroke.frontIndexPress, side);
+        poseFrontIndex(h.model, THREE.MathUtils.radToDeg(rawAbs), h.skinStroke.frontIndexPress, side);
       }
       if (frontRelay) {
         limitFingerHinges(h.model.fingers.index, 'index');
