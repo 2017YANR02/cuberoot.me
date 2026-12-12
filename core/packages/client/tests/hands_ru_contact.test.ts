@@ -4150,7 +4150,9 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
           const { penetration, stickerGap, drivenDepth } = measure();
           expect(penetration, 'layer angle ' + degrees).toBeLessThanOrEqual(.5);
           if (upperRelay && Number.isInteger(degrees)) checkRelay('upper relay at ' + degrees);
-          if (upperRelay && degrees >= 90) {
+          const homeLeftRelay = side === 'L' && left === 'home' && right === 'up'
+            && axis === 'y' && digit === 'middle' && direction === -1;
+          if (degrees >= 90 && (upperRelay || (homeLeftRelay && degrees <= 150))) {
             expect(stickerGap, 'driven sticker at ' + degrees).toBeLessThan(2.5);
           }
           if (axis === 'z' && layer === 0 && quarters === 2 && degrees > 0) {
