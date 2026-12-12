@@ -252,7 +252,7 @@ export default function DeskPetSearch({
   lang,
   origin,
   onClose,
-  returnToReplay,
+  returnTo,
   character,
   characters,
   catalogAdmin, catalogDisabled, catalogError, onUpdateCatalog,
@@ -270,7 +270,7 @@ export default function DeskPetSearch({
   lang: 'zh' | 'en';
   origin?: { x: number; y: number } | null;
   onClose: () => void;
-  returnToReplay?: boolean;
+  returnTo?: 'replay' | 'competition';
   character: string;
   characters: (DeskPetEntry & { label: { zh: string; en: string }; thumb: string; thumbScale?: number })[];
   catalogAdmin: boolean;
@@ -334,6 +334,8 @@ export default function DeskPetSearch({
   }, [feedbackOpen]);
   const zh = lang === 'zh';
   const t = (z: string, e: string) => (zh ? z : e);
+  const returnLabel = returnTo === 'competition' ? t('返回比赛', 'Return to competition')
+    : returnTo === 'replay' ? t('返回本局复盘', 'Return to this replay') : undefined;
   const chatTitle = (chat: AssistantConversation | undefined) => {
     if (typeof chat?.title === 'string' && chat.title) return chat.title;
     const report = chat?.snapshot.turns[0]?.replayReport ?? (!chat?.snapshot.turns.length && chat?.snapshot.replayDraft?.report);
@@ -624,18 +626,18 @@ export default function DeskPetSearch({
 
   return (
     // This workspace closes explicitly; blank space is not a dismiss target.
-    <div className="deskpet-search-workspace" role={returnToReplay ? 'dialog' : undefined}
-      aria-modal={returnToReplay || undefined} aria-label={returnToReplay ? t('复盘对话', 'Replay conversation') : undefined}
+    <div className="deskpet-search-workspace" role={returnTo ? 'dialog' : undefined}
+      aria-modal={returnTo ? true : undefined} aria-label={returnTo === 'competition' ? t('参赛出行', 'Competition trip') : returnTo ? t('复盘对话', 'Replay conversation') : undefined}
       data-no-timer data-mobile-panel={mobile && !!activePanel} ref={workspaceRef} style={open ? undefined : { display: 'none' }} inert={!open}>
       <style>{CSS}</style>
       <NavigationShell className="deskpet-navigation" iconOnly mobileLayout="rail" togglePlacement="header" collapseTarget="panel" onPanelOpen={() => setActivePanel('chats')} panelVisible={!!activePanel} mainClassName="deskpet-search-main" contentAs="div"
         items={navigation} renderLink={renderNavigationItem}
         labels={{ navigation: t('桌宠工具栏', 'Pet toolbar'), show: t('展开设置面板', 'Expand settings panel'), hide: t('收起设置面板', 'Collapse settings panel'), openMobile: t('设置', 'Settings'), closeMobile: t('关闭设置', 'Close settings') }}
         header={(_mobileToggle, toggle) => <div className="deskpet-navigation-header">
-          <button className="deskpet-mobile-control" type="button" aria-label={returnToReplay ? t('返回本局复盘', 'Return to this replay') : t('返回首页', 'Go to home')} onClick={onClose}><ArrowLeft size={21}/></button>
+          <button className="deskpet-mobile-control" type="button" aria-label={returnLabel ?? t('返回首页', 'Go to home')} onClick={onClose}><ArrowLeft size={21}/></button>
           <span className="deskpet-mobile-control" data-navigation-panel-toggle><SidebarToggle collapsed={!activePanel} showLabel={t('打开聊天和设置', 'Open chats and settings')} hideLabel={t('关闭侧栏', 'Close sidebar')} onToggle={() => setActivePanel(current => current ? null : 'chats')} /></span>
           <ClearButton variant="standalone" className="deskpet-workspace-close"
-            ariaLabel={returnToReplay ? t('返回本局复盘', 'Return to this replay') : t('关闭窗口', 'Close window')} onClick={onClose} />
+            ariaLabel={returnLabel ?? t('关闭窗口', 'Close window')} onClick={onClose} />
           {isValidElement<ComponentProps<typeof SidebarToggle>>(toggle) ? cloneElement(toggle, {
             onToggle: () => {
               if (toggle.props.collapsed) boxRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.blur();

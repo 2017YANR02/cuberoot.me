@@ -61,6 +61,7 @@ import { displayCuberName } from '@/lib/cuber-name-display';
 import { loadFlagData, personFlagIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
 import { localizeCity } from '@/lib/city-localize';
+import { ACCOUNT_LOCATION_CHANGED, fetchAccountRegions, type AccountRegion } from '@/lib/account-locations';
 import { prepareImageUpload, uploadImageBlob } from '@/lib/image-upload';
 import { toLocalIsoDate } from '@/lib/iso-date';
 import { applySession, hasAdminAccess, safeNext, takePostLoginRedirect, takeWcaLinkPrompt, useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
@@ -410,7 +411,6 @@ function AccountProfileSections() {
 }
 
 type EditableBasicProfile = Pick<AccountBasicProfile, 'fullName' | 'birthDate' | 'gender' | 'countryIso2' | 'regionCode' | 'cityName'>;
-type AccountRegion = { code: string; name: string; nameZh?: string; cities: string[]; cityNamesZh?: Record<string, string>; legacyCityNamesZh?: Record<string, string> };
 
 function BasicProfileEditor() {
   const t = useT();
@@ -459,10 +459,8 @@ function BasicProfileEditor() {
     }
     let cancelled = false;
     setLocationsLoading(true);
-    fetch(`/account-locations/${countryIso2}.json?v=6`, { cache: 'force-cache' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const next = await response.json() as AccountRegion[];
+    fetchAccountRegions(countryIso2)
+      .then(next => {
         if (!cancelled) setRegions(next);
       })
       .catch(() => { if (!cancelled) setLocationsError(true); })
@@ -509,6 +507,10 @@ function BasicProfileEditor() {
         regionCode: draft.regionCode,
         cityName: draft.cityName,
       });
+      if (profile.countryIso2 !== result.profile.countryIso2 || profile.regionCode !== result.profile.regionCode
+        || profile.cityName !== result.profile.cityName) {
+        window.dispatchEvent(new Event(ACCOUNT_LOCATION_CHANGED));
+      }
       setProfile(result.profile);
       setDraft({
         fullName: result.profile.fullName,

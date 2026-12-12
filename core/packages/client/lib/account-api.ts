@@ -135,9 +135,10 @@ export async function fetchAccountDeskPetSelection(signal?: AbortSignal): Promis
 export const updateAccountDeskPetSelection = (deskPetSelection: string, expectedUid: number, signal?: AbortSignal) =>
   post<{ ok: true }>('/v1/auth/profile', { deskPetSelection, expectedUid }, true, signal);
 
-export async function fetchAccountBasicProfile(): Promise<AccountBasicProfile> {
+export async function fetchAccountBasicProfile(signal?: AbortSignal): Promise<AccountBasicProfile> {
   const response = await sessionFetch(apiUrl('/v1/auth/profile?v=2'), {
     headers: { Authorization: `Bearer ${getSessionToken()}` },
+    signal,
     cache: 'no-store',
   });
   const data = (await response.json().catch(() => ({}))) as {

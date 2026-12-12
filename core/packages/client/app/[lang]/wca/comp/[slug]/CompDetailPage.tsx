@@ -23,7 +23,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { X as XIcon, RefreshCw, Info, Copy, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator } from '@app-foundation/icons/lucide';
+import { X as XIcon, RefreshCw, Info, Copy, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, Sparkles } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge';
 import { RecentRecordsList } from '@/components/RecentRecords';
@@ -50,8 +50,14 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { apiUrl } from '@/lib/api-base';
 import { statsUrl } from '@/lib/stats-base';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
+import { ASSISTANT_PAGE_DRAFT_EVENT, assistantOwner, type AssistantPageDraft } from '@/lib/assistant-conversations';
+import { canUseAssistant } from '@/lib/assistant-auth-continuation';
+import { useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
+import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { fetchAccountBasicProfile } from '@/lib/account-api';
+import { ACCOUNT_LOCATION_CHANGED, type AccountLocation } from '@/lib/account-locations';
+import { tripOrigin } from '@/lib/trip-origin';
 import { fetchPb, prefetchPbs, type PbByEvent } from '@/lib/wca-pb';
 import { fetchCompInfo, fetchCubingZh, type CompInfo, type CubingZhMeta } from '@/lib/comp-wcif';
 import { eventOfActivity, fetchCompSchedule } from '@/lib/comp-schedule';
@@ -1851,7 +1857,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
       <div className="comp-detail-page">
         <div className="comp-table-section">
           {publicInfo}
-          {compInfo && <CompInfoPanel zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
+          {compInfo && <CompInfoPanel compId={slug} zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
           {(compInfo || showPublicSchedule) && (
             <div className="comp-view-tabs">
               <LiquidGlassChips ariaLabel={tr({ zh: '比赛视图', en: 'Competition view' })}
@@ -2097,7 +2103,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
           </div>
         )}
 
-        {compInfo && <CompInfoPanel zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
+        {compInfo && <CompInfoPanel compId={slug} zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
 
         <div className="comp-view-tabs">
           <LiquidGlassChips ariaLabel={tr({ zh: '比赛视图', en: 'Competition view' })}
@@ -2457,29 +2463,76 @@ function RegistrationNumber({ number, cubingSlug }: { number: number; cubingSlug
   </span>;
 }
 
-function CompAddress({ address, isZh, countryIso2 }: { address: string; isZh: boolean; countryIso2: string }) {
+function CompAddress({ address, isZh, countryIso2, tripId }: { address: string; isZh: boolean; countryIso2: string; tripId?: string }) {
+  const aiDisabled = useInstalledGenerativeAiDisabled();
+  const douyin = useDouyinToolSurface();
   const user = useAuthUser();
-  const [accountCountry, setAccountCountry] = useState<{ user: typeof user; country: string } | null>(null);
-  const [open, setOpen] = useState(false);
+  const [account, setAccount] = useState<{ user: typeof user; location: AccountLocation | null } | null>(null);
+  const canPlan = !aiDisabled && !douyin && canUseAssistant(user);
+  const [menu, setMenu] = useState<'closed' | 'open' | { user: typeof user; tripId: string }>('closed');
+  const planning = typeof menu === 'object' && menu.user === user && menu.tripId === tripId && canPlan;
+  const open = menu === 'open' || planning;
+  const dismiss = useCallback(() => setMenu('closed'), []);
   const { copied, copy } = useCopy();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const firstOptionRef = useRef<HTMLAnchorElement>(null);
   usePanelClamp(open, panelRef, triggerRef);
-  usePopoverDismiss(open, () => setOpen(false), panelRef, triggerRef);
+  usePopoverDismiss(open, dismiss, panelRef, triggerRef);
   useEffect(() => {
     if (open) firstOptionRef.current?.focus({ preventScroll: true });
   }, [open]);
   useEffect(() => {
     if (!user) return;
-    let cancelled = false;
-    // The basic profile resolves both WCA nationality and self-reported nationality.
-    void fetchAccountBasicProfile().then(profile => {
-      if (!cancelled) setAccountCountry({ user, country: profile.countryIso2?.trim().toUpperCase() ?? '' });
-    }).catch(() => { /* Missing/unavailable nationality falls back to the page language. */ });
-    return () => { cancelled = true; };
+    // Share the profile lookup with map ordering. Settings can be saved over this page.
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      setAccount(null);
+      const timeout = setTimeout(() => request.abort(), 4_000);
+      void fetchAccountBasicProfile(request.signal).then(({ countryIso2, regionCode, cityName }) => {
+        if (controller === request) setAccount({ user, location: { countryIso2, regionCode, cityName } });
+      }).catch(() => {
+        if (controller === request) setAccount({ user, location: null });
+      }).finally(() => clearTimeout(timeout));
+    };
+    refresh();
+    window.addEventListener(ACCOUNT_LOCATION_CHANGED, refresh);
+    return () => {
+      window.removeEventListener(ACCOUNT_LOCATION_CHANGED, refresh);
+      controller?.abort();
+      controller = undefined;
+    };
   }, [user]);
-  const nationality = user && accountCountry?.user === user ? accountCountry.country : '';
+  const location = account?.user === user ? account.location : undefined;
+  const nationality = location?.countryIso2?.trim().toUpperCase() ?? '';
+  useEffect(() => {
+    // Wait for the saved location before trying IP. Hand off one editable draft only.
+    if (!planning || location === undefined) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2_500);
+    let cancelled = false;
+    void tripOrigin(location, isZh, controller.signal).then(city => {
+      clearTimeout(timeout);
+      const trigger = triggerRef.current;
+      if (cancelled || !trigger?.isConnected || !panelRef.current) return;
+      dismiss();
+      const draft = tr({
+        zh: `请规划参赛出行（${tripId}），结合赛程比较往返路线。${city ? `我从${city}出发。` : '我从这里出发：'}`,
+        en: `Plan my competition trip to ${tripId}. Compare round trips around the schedule. ${city ? `Departing from ${city}.` : 'Departing from: '}`,
+      });
+      window.dispatchEvent(new CustomEvent<AssistantPageDraft>(ASSISTANT_PAGE_DRAFT_EVENT, {
+        detail: { owner: assistantOwner(user), trigger, draft, origin: 'competition' },
+      }));
+    });
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [planning, tripId, location, isZh, user, dismiss]);
   const preferChineseMaps = /^[A-Z]{2}$/.test(nationality) ? nationality === 'CN' : isZh;
   // WCA 地址可能包含 Markdown 链接；复制保留完整地址，地图检索去掉室内指引。
   const text = address.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1');
@@ -2501,7 +2554,8 @@ function CompAddress({ address, isZh, countryIso2 }: { address: string; isZh: bo
             aria-label={`${text} (${copyLabel})`} aria-expanded={open} aria-haspopup="dialog"
             onClick={() => {
               copy(text);
-              setOpen(value => !value);
+              if (open) dismiss();
+              else setMenu('open');
             }}>
             {text}<span className="comp-address-icon" aria-hidden="true">
               {copied && <CopySuccessIcon />}
@@ -2514,7 +2568,7 @@ function CompAddress({ address, isZh, countryIso2 }: { address: string; isZh: bo
           {providers.map((provider, index) => <a key={provider} ref={index === 0 ? firstOptionRef : undefined}
             className="compact-select-option comp-address-option" href={maps[provider].url} target="_blank" rel="noopener noreferrer"
             onClick={event => {
-              setOpen(false);
+              dismiss();
               triggerRef.current?.focus({ preventScroll: true });
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent)
@@ -2533,6 +2587,12 @@ function CompAddress({ address, isZh, countryIso2 }: { address: string; isZh: bo
             <img src={'/icons/maps/' + provider + '.ico'} width={20} height={20} alt="" />
             {maps[provider].label}
           </a>)}
+          {tripId && canPlan &&
+            <button type="button" className="compact-select-option comp-address-option"
+              disabled={planning} aria-busy={planning} onClick={() => setMenu({ user, tripId })}>
+              <Sparkles size={20} aria-hidden="true" />
+              {planning ? tr({ zh: '正在获取出发城市…', en: 'Finding departure city…' }) : tr({ zh: 'AI 参赛出行', en: 'AI trip planner' })}
+            </button>}
       </div>}
       <span className="sr-only" role="status">{copied ? copiedLabel : ''}</span>
     </div>
@@ -2540,11 +2600,12 @@ function CompAddress({ address, isZh, countryIso2 }: { address: string; isZh: bo
 }
 
 function CompInfoPanel({
-  info, isZh, cubingZh, zone,
-}: { zone: string; info: CompInfo; isZh: boolean; cubingZh: CubingZhMeta | null }) {
+  info, isZh, cubingZh, zone, compId,
+}: { compId: string; zone: string; info: CompInfo; isZh: boolean; cubingZh: CubingZhMeta | null }) {
   const dateStr = info.start_date ? formatDateRangeIso(info.start_date, info.end_date) : '';
   const country = info.country_iso2 ? countryName(info.country_iso2.toUpperCase(), isZh) : '';
   const location = resolveCompLocation(info, cubingZh, isZh);
+  const tripId = info.country_iso2 === 'CN' && !info.cancelled_at && info.end_date >= formatCompDateTime(new Date().toISOString(), 'Asia/Shanghai').slice(0, 10) ? compId : undefined;
   const cityStr = [info.city ? localizeCity(info.city, isZh, info.country_iso2) : '', country].filter(Boolean).join(tr({ zh: '，', en: ', ' }));
   const todayIso = formatCompDateTime(new Date().toISOString(), zone).slice(0, 10);
   const isPast = (iso: string) => !!iso && iso.slice(0, 10) < todayIso;
@@ -2592,9 +2653,9 @@ function CompInfoPanel({
     rows.push({ label: tr({ zh: '城市', en: 'City' }), value: cityStr });
   }
   if (location.hasLocalizedAddress) {
-    rows.push({ label: tr({ zh: '地点', en: 'Location' }), hideLabel: true, value: <CompAddress address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
+    rows.push({ label: tr({ zh: '地点', en: 'Location' }), hideLabel: true, value: <CompAddress tripId={tripId} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
   } else {
-    if (location.address) rows.push({ label: tr({ zh: '地址', en: 'Address' }), value: <CompAddress address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
+    if (location.address) rows.push({ label: tr({ zh: '地址', en: 'Address' }), value: <CompAddress tripId={tripId} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
     if (info.venue_details) rows.push({ label: tr({ zh: '详情', en: 'Details'
     }), value: renderWcaText(info.venue_details) });
   }

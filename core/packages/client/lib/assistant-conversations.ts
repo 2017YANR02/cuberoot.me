@@ -29,6 +29,7 @@ interface Workspace { activeId: string; conversations: AssistantConversation[]; 
 const empty: Workspace = { activeId: '', conversations: [], open: false, opened: false };
 export const ASSISTANT_PAGE_DRAFT_EVENT = 'cuberoot:assistant-page-draft';
 export interface AssistantPageDraft {
+  origin?: 'competition' | 'replay';
   owner: string;
   draft: string;
   trigger: HTMLButtonElement;

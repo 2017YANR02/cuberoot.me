@@ -495,8 +495,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'nemesizer', m: 'GET', p: '/v1/nemesizer/stats', g: 'public', zh: '汇总统计', en: 'Stats' },
 
   // ---- live ----
-  { d: 'live', m: 'GET', p: '/v1/competition-access/challenge', g: 'public', c: 'no-store', zh: '获取手动输入的图片验证码', en: 'Get a manual image challenge' },
-  { d: 'live', m: 'POST', p: '/v1/competition-access/verify', g: 'public', c: 'no-store', zh: '核销图片验证码并签发通行凭证', en: 'Consume an image challenge and issue access' },
+  { d: 'live', m: 'GET', p: '/v1/competition-access/challenge', g: 'public', c: 'no-store', zh: '获取图片验证码。v=2 时优先返回 Turnstile 验证参数', en: 'Get an image challenge or request Turnstile when available with v=2' },
+  { d: 'live', m: 'POST', p: '/v1/competition-access/verify', g: 'public', c: 'no-store', zh: '核验 Turnstile 令牌或图片验证码并签发通行凭证', en: 'Validate a Turnstile token or image code and issue access' },
   { d: 'live', m: 'GET', p: '/v1/competition-access/check', g: 'public', c: 'no-store', zh: '检查比赛访问凭证及当前访问保护范围', en: 'Competition access proof check (mainland China IP exemption)' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug', g: 'proof', zh: '比赛实时成绩(L2 缓存)', en: 'Live comp results (L2 cache)' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/wca-round/:roundId', g: 'proof', c: 'no-store', zh: 'WCA Live 单轮成绩刷新', en: 'WCA Live round refresh' },
@@ -1344,6 +1344,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'system', m: 'GET', p: '/v1/app/boot-diagnostics', g: 'admin', c: 'no-store', zh: '管理员查看最近 90 天的启动错误，可选按诊断编号筛选；管理后台展示最近记录', en: 'Admin lookup of startup errors from the last 90 days, optionally filtered by diagnostic code; recent reports appear in Administration' },
   { d: 'system', m: 'GET', p: '/v1/health', g: 'public', c: 'no-store', zh: '健康检查', en: 'Health check' },
   { d: 'system', m: 'GET', p: '/v1/geo/country', g: 'public', c: 'no-store', zh: '当前访客的 IP 国家代码；本地数据库查询，仅返回国家，失败返回 null，禁止共享缓存', en: 'Visitor IP country code from the local database; returns only the country, or null when unavailable; never shared-cached' },
+  { d: 'system', m: 'GET', p: '/v1/geo/city', g: 'public', c: 'no-store', zh: '用本地 IP 库估算访客所在城市，无法定位到城市时返回 null，禁止共享缓存', en: 'Approximate visitor city from the local IP database. Returns null without city-level data. Never shared-cached.' },
   { d: 'system', m: 'GET', p: '/v1/visualcube.svg', g: 'public', c: 'cdn', zh: '服务端渲染魔方 SVG', en: 'Server-rendered cube SVG' },
 ];
 

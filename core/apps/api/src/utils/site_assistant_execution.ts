@@ -87,3 +87,20 @@ export async function checkpointAssistantTool(call: AssistantToolCall, run: () =
 const reused = new WeakSet<object>();
 export function markAssistantToolReused(result: ToolResult) { reused.add(result); return result; }
 export function assistantToolWasReused(result: unknown) { return !!result && typeof result==='object' && reused.has(result); }
+
+export async function limitedText(response: Response, limit: number): Promise<string> {
+  if (!response.body) throw new Error('empty response');
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) throw new Error('response too large');
+      chunks.push(value);
+    }
+  } finally { await reader.cancel(); }
+  return Buffer.concat(chunks).toString('utf8');
+}

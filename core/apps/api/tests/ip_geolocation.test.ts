@@ -53,11 +53,22 @@ it('keeps localized presence lookup behavior and shares the two-command limit', 
     const value = args.includes('iso_code') ? 'US' : args.includes('city') ? 'Boston' : 'United States';
     return { stdout: `${JSON.stringify(value)} <utf8_string>` };
   });
-  const { resolveIpCountry, resolveIpLocation } = await import('../src/utils/ip_geolocation.js');
+  const { resolveIpCity, resolveIpCountry, resolveIpLocation } = await import('../src/utils/ip_geolocation.js');
   const [location, country] = await Promise.all([resolveIpLocation('192.0.2.1'), resolveIpCountry('192.0.2.2')]);
   expect(location).toEqual({ en: 'United States Boston', zh: 'United States Boston', precision: 'city' });
   expect(country).toBe('us');
   expect(maximum).toBe(2);
   expect(await resolveIpLocation('192.0.2.1')).toEqual(location);
+  expect(await resolveIpCity('192.0.2.1')).toEqual({ en: 'Boston', zh: 'Boston' });
   expect(exec).toHaveBeenCalledTimes(5);
+});
+
+it('does not suggest a country-only match as a departure city', async () => {
+  exec.mockImplementation(async (_executable, args: string[]) => ({
+    stdout: args.includes('city') ? '' : '"China" <utf8_string>',
+  }));
+  const { resolveIpCity, resolveIpLocation } = await import('../src/utils/ip_geolocation.js');
+  expect(await resolveIpCity('192.0.2.1')).toBeNull();
+  expect(await resolveIpLocation('192.0.2.1')).toEqual({ en: 'China', zh: 'China', precision: 'country' });
+  expect(exec).toHaveBeenCalledTimes(4);
 });

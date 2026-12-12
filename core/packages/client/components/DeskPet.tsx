@@ -345,7 +345,7 @@ export default function DeskPet() {
   const homeRoute = /^\/(?:(?:zh|en)\/?)?$/.test(pathname ?? '');
   const router = useRouter();
   const chatRoute = /^\/(?:zh\/|en\/)?chat\/?$/.test(pathname || '');
-  const [pageOverlay, setPageOverlay] = useState<{ pathname: string | null; owner: string; trigger?: HTMLButtonElement } | null>(null);
+  const [pageOverlay, setPageOverlay] = useState<{ pathname: string | null; owner: string; trigger?: HTMLButtonElement; origin?: AssistantPageDraft['origin'] } | null>(null);
   const searchOpen = !petOnly && (chatRoute || (pageOverlay !== null && pageOverlay.pathname === pathname && pageOverlay.owner === owner));
   const returnedTriggers = useRef(new WeakSet<HTMLButtonElement>());
   const practiceTriggers = useRef(new Map<string, { owner: string; trigger: HTMLButtonElement }>());
@@ -405,7 +405,7 @@ export default function DeskPet() {
       };
       assistantConversations.create(owner, id, detail.draft, report);
       if (detail.send) assistantConversations.submit(owner, id, detail.draft, []);
-      setPageOverlay({ pathname, owner, trigger: detail.trigger });
+      setPageOverlay({ pathname, owner, trigger: detail.trigger, origin: detail.origin ?? 'replay' });
     };
     window.addEventListener(ASSISTANT_PAGE_DRAFT_EVENT, openDraft);
     return () => window.removeEventListener(ASSISTANT_PAGE_DRAFT_EVENT, openDraft);
@@ -2306,7 +2306,7 @@ export default function DeskPet() {
           lang={curLang}
           origin={searchOriginRef.current}
           onClose={() => setSearchOpen(false)}
-          returnToReplay={searchOpen && !chatRoute && Boolean(pageOverlay?.trigger?.isConnected)}
+          returnTo={searchOpen && !chatRoute && pageOverlay?.trigger?.isConnected ? pageOverlay.origin : undefined}
           onOpenPetHome={() => { setSearchOpen(false); setTouchActionsVisible(false); window.location.assign(currentEntryHref(`${curLang === 'zh' ? '/zh' : ''}/pets?pet=${character}`)); }}
           character={compact ? 'none' : character}
           characters={petChoices}

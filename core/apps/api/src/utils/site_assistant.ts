@@ -1,3 +1,4 @@
+import { competitionTrip } from './site_assistant_trip.js';
 import { assistantPublicReadUrl, publishedPageReader } from './site_assistant_published.js';
 import {resumePracticeOrCompetition} from './site_assistant_clarified_practice.js';
 import {clarifiedCompetition} from './site_assistant_catalog_request.js';
@@ -54,7 +55,7 @@ import { resolveWinName, resolveDirectoryPeople, givenNameMatches, exactPublishe
 import { latestWinRequest, readLatestWin, sharedWinHistory, publishedCompetitionDates } from './site_assistant_latest_win.js';
 import { worldRecordReconRequest, worldRecordRecon } from './site_assistant_record_recon.js';
 import { historicalWorldRecord, cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
-import { assistantExecutionBoundary, assistantExecutionMessages, checkpointAssistantTool, readAssistantBatch, withAssistantSourceSlot } from './site_assistant_execution.js';
+import { limitedText, assistantExecutionBoundary, assistantExecutionMessages, checkpointAssistantTool, readAssistantBatch, withAssistantSourceSlot } from './site_assistant_execution.js';
 import { setTimeout as retryDelay } from 'node:timers/promises';
 import { requestsStatisticsMetadata, statisticsMetadataFollowUp, assistantPageAudience, readStatisticsMetadata } from './site_assistant_statistics_metadata.js';
 import { requestsStatisticsRuntime, statisticsRuntimePrefetchIds, readStatisticsRuntime, statisticsRuntimeFactFallback } from './site_assistant_statistics_runtime.js';
@@ -324,23 +325,6 @@ export function assistantConfig(vision = false, selected?: AssistantProvider): A
   return { key, baseUrl: baseUrl.replace(/\/$/, ''), model };
 }
 
-
-async function limitedText(response: Response, limit: number): Promise<string> {
-  if (!response.body) throw new Error('empty response');
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) throw new Error('response too large');
-      chunks.push(value);
-    }
-  } finally { await reader.cancel(); }
-  return Buffer.concat(chunks).toString('utf8');
-}
 
 export function pageText(html: string): string {
   const { document } = parseHTML(html);
@@ -820,6 +804,19 @@ export async function answerSiteQuestion(
     }
   };
   if(!skipDirectAnswers && !hasImages && !presentation.json && !presentation.localTail && !references.length){
+    if (!presentation.sentences && !quoteTask) {
+      const trip = await competitionTrip(question, history, lang, boundedScheduleRead, fetcher, signal, async (system, context) => {
+        if (!config) return;
+        const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+        const model = createAssistantModel(config, fetcher, deadline, '');
+        const result = await assistantStage('model', () => model.complete({
+          system, context, isolated: true, allowTools: false, scenarioProse: true, acceptsDecisionText: () => true,
+          finalOnly: true, thinking: false, effort: 'low', maxTokens: 700,
+        }), 0);
+        return intentJson(result.answer);
+      });
+      if (trip) return withContext(trip);
+    }
     if(lang==='zh' && ['auto','navigation','pages'].includes(requestedEvidence) && !presentation.sentences){
       const comp=await clarifiedCompetition(question,timeContext.today,boundedScheduleRead,history).catch(()=>{signal.throwIfAborted();return undefined;});
       if(comp)return withContext(comp);

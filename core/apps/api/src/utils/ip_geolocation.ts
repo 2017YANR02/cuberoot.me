@@ -66,17 +66,25 @@ function joinPlace(country: string | null, city: string | null): string | null {
   return parts.filter((value, index) => parts.indexOf(value) === index).join(' ') || null;
 }
 
-async function lookupIpLocation(ip: string): Promise<IpLocation | null> {
-  const [cityEn, cityZh, countryEn, countryZh] = await Promise.all([
+// Keep the city separate so a country-only result can never become a departure city.
+export const resolveIpCity = cachedIpLookup(async (ip: string) => {
+  const [en, zh] = await Promise.all([
     lookupString(ip, ['city', 'names', 'en']),
     lookupString(ip, ['city', 'names', 'zh-CN']),
+  ]);
+  return en || zh ? { en, zh } : null;
+});
+
+async function lookupIpLocation(ip: string): Promise<IpLocation | null> {
+  const [city, countryEn, countryZh] = await Promise.all([
+    resolveIpCity(ip),
     lookupString(ip, ['country', 'names', 'en']),
     lookupString(ip, ['country', 'names', 'zh-CN']),
   ]);
-  const en = joinPlace(countryEn ?? countryZh, cityEn ?? cityZh);
-  const zh = joinPlace(countryZh ?? countryEn, cityZh ?? cityEn);
+  const en = joinPlace(countryEn ?? countryZh, city?.en ?? city?.zh ?? null);
+  const zh = joinPlace(countryZh ?? countryEn, city?.zh ?? city?.en ?? null);
   if (!en || !zh) return null;
-  return { en, zh, precision: cityEn || cityZh ? 'city' : 'country' };
+  return { en, zh, precision: city ? 'city' : 'country' };
 }
 
 /** Local MMDB lookup only: visitor IPs are never sent to a third-party API. */

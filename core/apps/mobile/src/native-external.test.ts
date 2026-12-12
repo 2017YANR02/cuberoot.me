@@ -57,3 +57,23 @@ it('opens the matching iPhone update in the native App Store', async () => {
     platform.mockRestore();
   }
 });
+
+const venue = encodeURIComponent('广东省东莞市 A&B + 2号');
+it.each([
+  [`https://uri.amap.com/search?keyword=${venue}&src=cuberoot&callnative=1`, `iosamap://poi?sourceApplication=cuberoot&name=${venue}&dev=0`],
+  [`https://api.map.baidu.com/geocoder?address=${venue}&output=html&src=webapp.cuberoot.web`, `baidumap://map/geocoder?address=${venue}&src=ios.cuberoot.web`],
+  [`https://www.google.com/maps/search/?api=1&query=${venue}`, `comgooglemaps://?q=${venue}`],
+])('opens the venue in the iOS map app for %s and falls back only on failure', async (href, target) => {
+  const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+  try {
+    await openNativeExternal(href);
+    expect(ports.launcher).toHaveBeenCalledExactlyOnceWith({ url: target });
+    expect(ports.browser).not.toHaveBeenCalled();
+
+    ports.launcher.mockResolvedValueOnce({ completed: false });
+    await openNativeExternal(href);
+    expect(ports.browser).toHaveBeenCalledExactlyOnceWith({ url: href });
+  } finally {
+    platform.mockRestore();
+  }
+});

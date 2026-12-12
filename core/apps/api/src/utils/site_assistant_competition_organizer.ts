@@ -17,7 +17,11 @@ const organizerCompetition = z.object({
   tba: z.boolean().optional(),
   onTheSpotRegistration: z.boolean().optional(),
   status: z.string(),
-  locations: z.array(z.object({ id, regionIso2: z.string() })).optional(),
+  locations: z.array(z.object({ id, regionIso2: z.string(), venueZh: z.string().nullish(), venue: z.string().nullish() })).optional(),
+  firstScheduleStartTime: time.nullish().catch(undefined),
+  lastScheduleEndTime: time.nullish().catch(undefined),
+  i18nAttributes: z.array(z.object({ key: z.string(), locale: z.string(), value: z.string() }))
+    .catch([]).transform(rows => rows.filter(row => row.key === 'travel' && ['zh','en'].includes(row.locale))),
   events: z.array(z.object({ eventId: z.string(), roundCount: id })).optional(),
 });
 const availability = z.object({

@@ -271,7 +271,7 @@ function waitlistStatus(record: Record<string, unknown> | undefined, now: number
     `WCA lists a waitlist processing deadline of ${date} UTC. Check the registration page for whether new entries are accepted.`) };
 }
 
-function publishedSchedule(schedule: unknown): schedule is ScheduleData {
+export function publishedSchedule(schedule: unknown): schedule is ScheduleData {
   const data = schedule as ScheduleData | undefined;
   return !!data && Array.isArray(data.activities) && Array.isArray(data.venues) && !!data.rounds;
 }
