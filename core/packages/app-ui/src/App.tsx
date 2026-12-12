@@ -5988,6 +5988,8 @@ children: <>
           const title = surface === 'tools' ? copy.tools : copy.my;
           const canonicalUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
+          // The website handles floating pet taps. Native navigation keeps its own search.
+          const restrictAssistant = host.generativeAiDisabled && !(surface === 'tools' && host.toolsPetChat);
           const showState = connection !== 'online' || status !== 'ready' || (surface === 'account' && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token));
           const loading = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
@@ -6054,7 +6056,7 @@ children: <>
                 hidden={parked}
                 inert={parked || (showState && (surface === 'account' || !!toolsAuthStatus || host.generativeAiDisabled))}
                 key={key}
-                name={(host.generativeAiDisabled ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[surface]}
+                name={(restrictAssistant ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[surface]}
                 onLoad={() => {
                   if (parked) {
                     parkedAccountSessionRef.current = null;

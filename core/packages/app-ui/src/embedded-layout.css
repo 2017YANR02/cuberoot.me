@@ -244,7 +244,7 @@ html:root .landing-page.landing-page--navigation {
 
 /* Keep the Agent workspace and its pinned composer above the floating tabs. */
 :root[data-embedded-bottom-nav] .deskpet-search-workspace {
-  height: calc(100dvh - var(--embedded-nav-clearance));
+  max-height: calc(100dvh - var(--embedded-nav-clearance));
 }
 :root[data-embedded-bottom-nav] .site-assistant-backdrop {
   bottom: var(--embedded-nav-clearance);

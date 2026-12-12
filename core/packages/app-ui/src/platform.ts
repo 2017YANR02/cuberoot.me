@@ -184,6 +184,7 @@ export interface InstalledAppHost {
   version: string;
   icpFilingNumber?: string;
   generativeAiDisabled?: boolean;
+  toolsPetChat?: boolean;
   /** Native version/channel; absent on hosts without an Android update channel. */
   getAndroidUpdateInfo?(): Promise<{ versionName: string; versionCode: number; channel: 'direct' | 'play' }>;
   /** Only the Windows host exposes Windows downloads; version comes from the running binary. */

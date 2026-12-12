@@ -135,6 +135,7 @@ export const capacitorHost: InstalledAppHost = {
   version: packageInfo.version,
   icpFilingNumber: isIos ? '沪ICP备2025130431号-2A' : undefined,
   generativeAiDisabled: isIos,
+  toolsPetChat: isIos && (window as Window & { cubeRootSimulatorChat?: boolean }).cubeRootSimulatorChat === true,
   get checkStoreUpdate() {
     return isIos ? checkIosStoreUpdate : platform === 'android' && !usesAppGalleryUpdates() ? checkGooglePlayUpdate : undefined;
   },
