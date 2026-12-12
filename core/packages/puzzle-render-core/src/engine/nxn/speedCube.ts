@@ -1,12 +1,13 @@
 import {
-  Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Vector3, type Object3D,
+  Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3, type Object3D,
 } from 'three';
-import { FACE, SIZE } from '../define';
+import { FACE, SIZE, supportsSpeedCube, type SpeedOrder } from '../define';
 import { CUBE_FILL } from '../../support/cube-colors';
 import type Cube from './cube';
 import {
-  makeSpeedGeometry, SPEED_WIDTH, speedBasis, speedDirection, speedKind, type SpeedPart,
+  makeSpeedGeometry, speedBasis, speedDirection, speedKind, type SpeedMold,
 } from './speedCubeGeometry';
+import { speedDimensions } from './speedMold';
 import { speedMaterial } from './speedCubeMaterial';
 
 export interface SpeedCubeOptions {
@@ -15,28 +16,35 @@ export interface SpeedCubeOptions {
   spread: number;
 }
 
-const unit = 3 * SIZE / SPEED_WIDTH;
-const parts: SpeedPart[] = ['core', 'center', 'edge', 'corner'];
+const axes = ['x', 'y', 'z'] as const;
 const paint = ['paintX', 'paintY', 'paintZ'];
-const scale = new Vector3(unit, unit, unit);
 // Only map the stock diagram inks to moulded ABS. User palettes, solver masks
 // and individual painted stickers come straight from the normal renderer.
 const abs = new Map(Object.entries({
   L: 0xff7818, R: 0xf62439, U: 0xf8fafc, D: 0xfeed16, B: 0x0756e9, F: 0x04d76f,
 }).map(([key, hex]) => [new Color(CUBE_FILL[key as keyof typeof CUBE_FILL]).getHex(), new Color(hex)]));
 
-function binding(cube: Cube, index: number) {
-  const basis = speedBasis(index);
-  const slots = paint.map((_, channel) => {
+function binding(cube: Cube, order: SpeedOrder, index: number, bodyId: number) {
+  const basis = speedBasis(index, order);
+  const slots = bodyId < 0 ? [] : paint.map((_, channel) => {
     const p = new Vector3().setFromMatrixColumn(basis, channel);
     const face = p.x ? (p.x > 0 ? FACE.R : FACE.L) : p.y ? (p.y > 0 ? FACE.U : FACE.D)
       : (p.z > 0 ? FACE.F : FACE.B);
     return cube.instancedRenderer.stickerSlots.findIndex(s => s.cubeletInitial === index && s.face === face);
   });
+  const { half, cut, corner, wing, center } = speedDimensions[order];
+  const kind = speedKind(index, order);
+  const active = (v: number) => Math.abs(v) === (order - 1) / 2;
+  const p = speedDirection(index, order);
+  const coord = (v: number) => Math.sign(v) * (active(v) ? half + cut : cut) / 2;
+  const home = new Vector3(coord(p.x), coord(p.y), coord(p.z));
+  const outer = (v: number) => active(v) ? Math.sign(v) : 0;
   return {
-    index, basis, slots, direction: speedDirection(index).normalize(),
-    home: speedDirection(index),
-    radius: speedKind(index) === 'center' ? 7.94 : speedKind(index) === 'edge' ? 5.79 : 4.29,
+    index, basis, slots, bodyId, home, direction: home.clone().normalize(),
+    localCenter: home.clone().applyMatrix4(basis.clone().transpose()),
+    faces: new Vector3(outer(p.x), outer(p.y), outer(p.z)),
+    radius: order === 3 ? (kind === 'center' ? 7.94 : kind === 'edge' ? 5.79 : 4.29)
+      : kind === 'center' ? center : kind === 'edge' ? wing : corner,
   };
 }
 
@@ -54,16 +62,22 @@ function setPose(mesh: InstancedMesh, index: number, m: Matrix4) {
 }
 
 type Batch = {
+  kind: SpeedMold;
   mesh: InstancedMesh;
   bindings: ReturnType<typeof binding>[];
   colors: InstancedBufferAttribute[];
 };
 
 // Keep the existing NxN state machine authoritative, including queued and
-// partially completed turns. One instance batch for each of the four moulds.
+// partially completed turns. One instance batch for each distinct mould.
 class SpeedCube extends Group {
-  private readonly neighbors = Array.from({ length: 27 }, () => new Matrix4());
-  private readonly material = speedMaterial(this.neighbors);
+  private readonly neighbors: Matrix4[];
+  private readonly material: ReturnType<typeof speedMaterial>;
+  private readonly unit: Vector3;
+  private readonly settledCore = new Quaternion();
+  private readonly corePose = new Matrix4();
+  private readonly guideTurn = new Matrix4();
+  private readonly anchorTurn = new Matrix4();
   private readonly batches: Batch[];
   private readonly hidden: { mesh: Object3D; visible: boolean }[];
   private readonly outlines: InstancedBufferAttribute;
@@ -77,15 +91,31 @@ class SpeedCube extends Group {
   private stickerVersion = -1;
   private outlineVersion = -1;
 
-  constructor(private readonly cube: Cube) {
+  constructor(private readonly cube: Cube, private readonly order: SpeedOrder) {
     super();
     this.name = 'SpeedCube';
+    const { half, cut } = speedDimensions[order];
+    this.unit = new Vector3().setScalar(order * SIZE / (2 * half));
+    // Only exposed pieces occupy a slot in the occlusion buffer. The 4x4
+    // has eight interior indices in the NxN grid but just one physical hub.
+    const surface = Array.from(cube.initials.keys()).filter(i => speedKind(i, order) !== 'core')
+      .map((i, id) => binding(cube, order, i, id));
+    this.neighbors = surface.map(() => new Matrix4());
+    this.material = speedMaterial(this.neighbors, order);
+    const parts: SpeedMold[] = ['core'];
+    if (order !== 3) parts.push('guide');
+    if (order !== 2) parts.push('center', 'edge');
+    parts.push('corner');
     this.batches = parts.map(kind => {
-      const geometry = makeSpeedGeometry(kind);
-      const bindings = Array.from({ length: 27 }, (_, i) => i)
-        .filter(i => speedKind(i) === kind).map(i => binding(cube, i));
-      geometry.setAttribute('partId', new InstancedBufferAttribute(
-        Float32Array.from(bindings, b => b.index), 1));
+      const geometry = makeSpeedGeometry(kind, order);
+      // The two even mechanisms use a hidden 3x3 skeleton. Its guide seats
+      // have the same signed axes as the twelve edges of a normal 3x3.
+      const bindings = kind === 'core' ? [binding(cube, 3, 13, -1)]
+        : kind === 'guide' ? Array.from({ length: 27 }, (_, i) => i)
+          .filter(i => speedKind(i) === 'edge').map(i => binding(cube, 3, i, -1))
+        : surface.filter(b => speedKind(b.index, order) === kind);
+      geometry.setAttribute('bodyInfo', new InstancedBufferAttribute(
+        Float32Array.from(bindings.flatMap(b => [...b.localCenter.toArray(), b.bodyId])), 4));
       const colors = paint.map(name => {
         const a = new InstancedBufferAttribute(new Float32Array(bindings.length * 4), 4);
         geometry.setAttribute(name, a);
@@ -96,15 +126,26 @@ class SpeedCube extends Group {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       this.add(mesh);
-      return { mesh, bindings, colors };
+      return { kind, mesh, bindings, colors };
     });
     const r = cube.instancedRenderer;
     const { flags, color } = r.getStickerOutline();
     this.outlines = flags;
     this.material.uniforms.outlineColor.value = color;
-    // The three middle groups only draw temporary cavity blockers in the
-    // classic engine. The real core must stay visible even through a slice.
-    const panels = ['x', 'y', 'z'].map(axis => cube.table.groups[axis][1]);
+    if (order === 4) {
+      const border = cut / (2 * half);
+      r.sliceModel = {
+        layerAt: p => p < -border ? 0 : p < 0 ? 1 : p < border ? 2 : 3,
+        settle: group => {
+          if (group.layer === this.keyedLayer(group.axis)) {
+            this.settledCore.premultiply(group.quaternion).normalize();
+          }
+        },
+        reset: () => this.settledCore.identity(),
+      };
+    }
+    // Hide cavity blockers only on inner slices. Keep the real hub in view.
+    const panels = axes.flatMap(axis => cube.table.groups[axis].slice(1, -1));
     this.hidden = [r.staticFrame, r.movingFrame, r.staticSticker, r.movingSticker,
       r.staticInner, r.movingInner, ...panels]
       .map(mesh => ({ mesh, visible: mesh.visible }));
@@ -117,7 +158,7 @@ class SpeedCube extends Group {
     this.spread = Math.max(0, Math.min(1, options.spread || 0));
     this.material.uniforms.gloss.value = options.finish === 'matte' ? 0 : 1;
     this.material.uniforms.spread.value = this.spread;
-    this.scale.setScalar(1 / (1 + this.spread * 0.81));
+    this.scale.setScalar(1 / (1 + this.spread * (this.order === 2 ? 0.58 : 0.81)));
     this.cube.dirty = true;
   }
 
@@ -137,6 +178,64 @@ class SpeedCube extends Group {
     for (const attr of colors) attr.needsUpdate = true;
   }
 
+  // A concealed corner keys the 4x4 hub to one of each pair of inner
+  // slices. Its side on the next axis changes when the hub turns.
+  private keyedLayer(axis: string) {
+    const p = this.offset.set(-1, -1, -1).applyQuaternion(this.settledCore);
+    return (axis === 'x' ? p.x : axis === 'y' ? p.y : p.z) > 0 ? 2 : 1;
+  }
+
+  // The hub stays put on face turns of a 3x3. Its three positive centre
+  // positions capture whole-cube and slice turns without centre spin.
+  private alignCore() {
+    const { instancedRenderer: r, table } = this.cube;
+    const pose = this.corePose.identity();
+    if (this.order === 3) {
+      for (let a = 0; a < 3; a++) {
+        if (r.getCubeletRenderMatrix(13 + 3 ** a, this.transform)) {
+          this.coreAxes[a].setFromMatrixPosition(this.transform).normalize();
+        }
+      }
+      pose.makeBasis(this.coreAxes[0], this.coreAxes[1], this.coreAxes[2]);
+      return -1;
+    }
+    const axis = axes.findIndex(k => table.groups[k].some(g => g.angle !== 0));
+    if (this.order === 2) {
+      // One anchored corner carries the concealed centre assembly. Cancel
+      // just its active turn when determining the pose of the other half.
+      r.getCubeletRenderMatrix(0, pose);
+      pose.setPosition(0, 0, 0);
+      if (axis >= 0) {
+        const side = (this.cube.initials.get(0)!.index >> axis) & 1;
+        this.anchorTurn.makeRotationFromQuaternion(table.groups[axes[axis]][side].quaternion).transpose();
+      }
+    } else {
+      pose.makeRotationFromQuaternion(this.settledCore);
+      if (axis >= 0) {
+        const key = axes[axis];
+        const layer = table.groups[key][this.keyedLayer(key)];
+        this.anchorTurn.makeRotationFromQuaternion(layer.quaternion);
+        pose.premultiply(this.anchorTurn);
+        this.anchorTurn.transpose();
+      }
+    }
+    return axis;
+  }
+
+  private alignGuide(b: ReturnType<typeof binding>, axis: number) {
+    const m = this.transform.copy(this.corePose);
+    if (axis >= 0) {
+      const side = this.offset.copy(b.direction).applyMatrix4(m).getComponent(axis);
+      if (Math.abs(side) > 0.5) {
+        const group = this.cube.table.groups[axes[axis]][side > 0 ? this.order - 1 : 0];
+        this.guideTurn.makeRotationFromQuaternion(group.quaternion);
+        m.premultiply(this.anchorTurn).premultiply(this.guideTurn);
+      }
+    }
+    this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * 7);
+    m.multiply(b.basis).setPosition(this.offset.multiply(this.unit));
+  }
+
   override updateMatrixWorld(force?: boolean) {
     const r = this.cube.instancedRenderer;
     const colorVersion = r.staticSticker.instanceColor?.version ?? 0;
@@ -144,36 +243,32 @@ class SpeedCube extends Group {
     const recolor = colorVersion !== this.colorVersion || stickerVersion !== this.stickerVersion
       || this.outlines.version !== this.outlineVersion;
     const m = this.transform;
-    // Centre *positions* follow slice and cube rotations. A face turn can spin
-    // one centre in place without spinning the entire six-axis assembly.
-    for (let a = 0; a < 3; a++) {
-      if (r.getCubeletRenderMatrix(13 + 3 ** a, m)) {
-        this.coreAxes[a].setFromMatrixPosition(m).normalize();
-      }
-    }
+    const axis = this.alignCore();
     for (const batch of this.batches) {
-      if (recolor) this.syncPaint(batch);
+      if (recolor && batch.kind !== 'core' && batch.kind !== 'guide') this.syncPaint(batch);
       const { mesh, bindings } = batch;
       let changed = false;
       for (let i = 0; i < bindings.length; i++) {
         const b = bindings[i];
-        if (b.index === 13) {
-          m.makeBasis(this.coreAxes[0], this.coreAxes[1], this.coreAxes[2]);
+        if (batch.kind === 'core') {
+          m.copy(this.corePose);
+        } else if (batch.kind === 'guide') {
+          this.alignGuide(b, axis);
         } else {
           if (!r.getCubeletRenderMatrix(b.index, m)) continue;
           m.setPosition(0, 0, 0);
-          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * 21);
-          this.center.copy(b.home).multiplyScalar(SPEED_WIDTH / 3).applyMatrix4(m).add(this.offset);
-          const body = this.neighbors[b.index].copy(m).setPosition(this.center);
+          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * (this.order === 4 ? 26 : 21));
+          this.center.copy(b.home).applyMatrix4(m).add(this.offset);
+          const body = this.neighbors[b.bodyId].copy(m).setPosition(this.center);
           // The fourth row is free in this rotation + centre representation.
           // Positive/negative outer faces have small radii, inner ones large.
-          body.elements[3] = b.home.x;
-          body.elements[7] = b.home.y;
-          body.elements[11] = b.home.z;
+          body.elements[3] = b.faces.x;
+          body.elements[7] = b.faces.y;
+          body.elements[11] = b.faces.z;
           body.elements[15] = b.radius;
-          m.multiply(b.basis).setPosition(this.offset.multiplyScalar(unit));
+          m.multiply(b.basis).setPosition(this.offset.multiply(this.unit));
         }
-        if (setPose(mesh, i, m.scale(scale))) changed = true;
+        if (setPose(mesh, i, m.scale(this.unit))) changed = true;
       }
       if (changed) mesh.instanceMatrix.needsUpdate = true;
     }
@@ -185,6 +280,7 @@ class SpeedCube extends Group {
 
   dispose = () => {
     const r = this.cube.instancedRenderer;
+    if (this.order === 4) r.sliceModel = undefined;
     r.staticFrame.removeEventListener('dispose', this.dispose);
     this.removeFromParent();
     for (const { mesh, visible } of this.hidden) mesh.visible = visible;
@@ -200,15 +296,15 @@ class SpeedCube extends Group {
 
 const enabled = new WeakMap<Cube, SpeedCube>();
 
-/** Opt-in presentation layer for ordinary three-by-three cubes. */
+/** Opt-in presentation layer for ordinary two-, three- and four-layer cubes. */
 export function setSpeedCube(cube: Cube, options: SpeedCubeOptions | null): void {
   let model = enabled.get(cube);
-  if (!options || cube.order !== 3 || cube.isMirror || cube.isSphere) {
+  if (!options || !supportsSpeedCube(cube.order) || cube.isMirror || cube.isSphere) {
     model?.dispose();
     return;
   }
   if (!model) {
-    model = new SpeedCube(cube);
+    model = new SpeedCube(cube, cube.order);
     enabled.set(cube, model);
   }
   model.configure(options);

@@ -12,6 +12,12 @@ export type FACE = 0 | 1 | 2 | 3 | 4 | 5;
  *  read the scale without importing the NxN piece. Cubelet.SIZE re-exports it. */
 export const SIZE = 64;
 
+/** Only physical models available to both the simulator and its renderer. */
+export type SpeedOrder = 2 | 3 | 4;
+export function supportsSpeedCube(order: unknown): order is SpeedOrder {
+  return order === 2 || order === 3 || order === 4;
+}
+
 /** Sticker 内缩几何 —— 彩色贴片每边从 cubelet 面内缩 BORDER + ½·EDGE,露出的深色 frame 即
  *  facelet 之间的黑缝。**唯一源**:`Cubelet._STICKER` 与原核(`rawCore`)黑缝内缩都从这里派生,
  *  保证「六色贴片缝宽 == 原核黑缝宽」。别在别处再抄一份边宽常量(抄一份就会 desync)。 */

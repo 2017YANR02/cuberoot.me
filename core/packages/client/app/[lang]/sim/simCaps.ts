@@ -10,6 +10,7 @@
  * per-puzzle wiring.
  */
 import type { SimPuzzle } from './PlayerControls';
+import { supportsSpeedCube } from './engine/define';
 import { supportsRoomCube } from './room-themes';
 
 export const SIM_RENDERERS = ['cubing', 'engine', 'group', 'speed'] as const;
@@ -224,7 +225,7 @@ export interface ResolvedCaps {
 /** Capabilities resolved against the active renderer. */
 export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = false): ResolvedCaps {
   const c = puzzleCaps(kind);
-  const speedCube = kind === 3 && renderer === 'speed';
+  const speedCube = supportsSpeedCube(kind) && renderer === 'speed';
   const exploded = speedCube && separated;
   const flat = c.flat === true;
   // 平面拼图没有 3D 场景 → 一切"引擎三维特性"就地为假(挖块 / 立体贴片 / 内核色 …),

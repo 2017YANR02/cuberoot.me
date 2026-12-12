@@ -14,7 +14,7 @@ import type HandsRig from './engine/hands/handsRig';
 import type { HandsLoadState } from './engine/hands/handsRig';
 import { GHOST_DEFAULT_FACE_COLORS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
 import { Slider, ValueField, OrbitPad, Toggle, resetWorldView, DEFAULT_FACE_COLORS, MIRROR_DEFAULT_COLOR, persistPictureFaces, saveSettings, cuberLightingActive, type SimSettings, type SimBoardBg, type SliderUnit } from './SettingDrawer';
-import { CUBER_APPEARANCE } from './engine/define';
+import { CUBER_APPEARANCE, supportsSpeedCube } from './engine/define';
 import { useRequireMembership } from '@/hooks/useRequireMembership';
 import { useAuthUser } from '@/lib/auth-store';
 import { defaultPlatonicColorSchemes } from '@/lib/puzzle-geometry/colors';
@@ -539,7 +539,7 @@ export default function SimAppearancePanel({
                   aria-label={t('渲染引擎', 'Rendering engine')}
                 >
                   <option value="group">{CUBEROOT_RENDERER_NAME}</option>
-                  {puzzleKind === 3 && <option value="speed">{t('拟真竞速魔方', 'Realistic speedcube')}</option>}
+                  {supportsSpeedCube(puzzleKind) && <option value="speed">{t('拟真竞速魔方', 'Realistic speedcube')}</option>}
                   <option value="cubing">cubing.js</option>
                 </select>
               </div>

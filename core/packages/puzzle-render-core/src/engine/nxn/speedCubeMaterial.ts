@@ -1,6 +1,6 @@
 import { ShaderMaterial, type Matrix4 } from 'three';
-import { SIZE, STICKER_OUTLINE_WIDTH } from '../define';
-import { SPEED_WIDTH } from './speedCubeGeometry';
+import { SIZE, STICKER_OUTLINE_WIDTH, type SpeedOrder } from '../define';
+import { BRUSHED, RESIN, speedDimensions } from './speedMold';
 
 // A camera-relative product lighting rig. All inputs, shading and reflections
 // here are linear. Let Three do the single conversion to the output colour space.
@@ -9,34 +9,36 @@ const vertexShader = /* glsl */ `
   attribute vec4 paintX;
   attribute vec4 paintY;
   attribute vec4 paintZ;
-  attribute float partId;
+  // xyz: physical centre in the mould's basis, w: compact body index.
+  attribute vec4 bodyInfo;
   attribute float rimDistance;
   uniform float spread;
   uniform float mm;
-  uniform mat4 neighbors[27];
+  uniform mat4 neighbors[BODY_COUNT];
   centroid varying vec4 vPaint;
   centroid varying vec3 vNormal, vEye, vLocal, vLocalN, vPosition;
   centroid varying float vRim;
   centroid varying vec3 vSurface;
 
   float distanceToBody(vec3 p, vec3 home, float radius) {
+    vec3 extent = mix(vec3(INNER_HALF), vec3(OUTER_HALF), abs(home));
     vec3 d = mix(abs(p), -p * home, abs(home));
-    vec3 q = max(d - (9.20 - radius),0.);
-    vec3 box = abs(p);
-    return max(max(box.x,max(box.y,box.z))-9.20, length(q)-radius);
+    vec3 q = max(d - (extent - radius),0.);
+    vec3 box = abs(p) - extent;
+    return max(max(box.x,max(box.y,box.z)), length(q)-radius);
   }
 
   // Probe the nearby pieces at two distances along the surface normal.
   // Rounded proxies move with the actual layers, including mid-turn and
   // exploded poses. No depth texture, screen-space halo or extra render pass.
   float occlusion(vec3 p, vec3 normalInCube) {
-    if (partId == 13.) return 1.;
+    if (bodyInfo.w < 0.) return 1.;
     vec2 nearest = vec2(8.);
-    for (int i = 0; i < 27; ++i) {
-      if (i == 13 || i == int(partId)) continue;
+    for (int i = 0; i < BODY_COUNT; ++i) {
+      if (i == int(bodyInfo.w)) continue;
       mat4 body = neighbors[i];
       vec3 d = p - body[3].xyz;
-      if (dot(d,d) > 625.) continue;
+      if (dot(d,d) > AO_RANGE_SQ) continue;
       vec3 q = d * mat3(body), n = normalInCube * mat3(body);
       vec3 home = vec3(body[0].w,body[1].w,body[2].w);
       nearest = min(nearest,vec2(distanceToBody(q + 1.4*n,home,body[3].w),
@@ -47,8 +49,7 @@ const vertexShader = /* glsl */ `
 
   void main() {
     vec3 p = position;
-    vec3 home = vec3(mod(partId,3.), mod(floor(partId/3.),3.), floor(partId/9.)) - 1.;
-    bool center = dot(home,home) == 1.;
+    bool center = ORDER == 3 && bodyInfo.w >= 0. && bodyInfo.x == 0. && bodyInfo.y == 0.;
     // Lift only the lid on the centre. The tension dial stays on its carriage.
     if (surface.x == 2.0 && center) p.z += 12.0 * spread;
     vec4 block = instanceMatrix * vec4(p, 1.);
@@ -59,7 +60,7 @@ const vertexShader = /* glsl */ `
     vLocalN = normal;
     vec3 cubeN = normalize(mat3(instanceMatrix) * normal);
     vec3 bounds = abs(block.xyz * mm);
-    float depth = max(bounds.x,max(bounds.y,bounds.z));
+    float depth = max(bounds.x,max(bounds.y,bounds.z)) * DEPTH_SCALE;
     float opening = max(smoothstep(0.,.63,spread), smoothstep(27.95,31.2,depth));
     float ao = mix(surface.y,1.,.78*opening)*occlusion(block.xyz * mm,cubeN);
     if (surface.x >= 3.) ao *= mix(.41,.98,max(opening,smoothstep(19.,27.,depth)));
@@ -67,8 +68,7 @@ const vertexShader = /* glsl */ `
     // The clear coat has a shallower radius than the moulded ABS underneath.
     vec3 coat = normal;
     if (surface.x < 2.5) {
-      vec3 radial = position / (${(SPEED_WIDTH / 3).toFixed(6)});
-      radial -= round(radial);
+      vec3 radial = (position - bodyInfo.xyz) / PITCH;
       int axis = int(surface.x);
       radial[axis] = 0.;
       coat = normalize(normal + .048*smoothstep(.977,1.,normal[axis])*radial);
@@ -184,6 +184,23 @@ const fragmentShader = /* glsl */ `
       diffuse = base * (.31 + .93*sky + .24*n.y);
       specular = base*studio*.47;
     }
+    #if ORDER == 4
+    // Camera light on a circular brushed finish. Reuse the cap rim field
+    // for the disc radius and filter the two lobes below pixel scale.
+    if (id == ${BRUSHED}.0) {
+      vec2 dr = vec2(dFdx(vRim), dFdy(vRim));
+      float size = max(length(dr), .0001);
+      float spoke = dot(dr / size, normalize(key.xy));
+      float visible = smoothstep(0., size, vRim) * (1. - smoothstep(.23, .72, size));
+      diffuse = vec3(.37,.44,.53) * (.35 + .74*sky + .66*(spoke*spoke - .5)*visible);
+      specular = studio * .21;
+    }
+    if (id == ${RESIN}.0) {
+      float facing = clamp(dot(n, v), 0., 1.);
+      diffuse = mix(vec3(.012,.055,.28), vec3(.025,.36,.94), facing) * (.4 + sky);
+      specular = studio * (.12 + .52*grazing) + vec3(.03,.11,.19)*grazing;
+    }
+    #endif
     vec3 col = (diffuse * (1.-.16*grazing) + specular)*ao;
     vec3 excess = max(col - .73, 0.);
     col = min(col, .73) + .27 * excess / (.27 + excess);
@@ -192,13 +209,26 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export function speedMaterial(neighbors: Matrix4[]): ShaderMaterial {
+export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder): ShaderMaterial {
+  const { half, cut, gap } = speedDimensions[order];
+  const pitch = 2 * half / order;
+  const mm = pitch / SIZE;
+  const outer = (half - cut - gap) / 2;
+  const inner = order === 2 ? outer : (order === 3 ? cut : cut / 2) - gap / 2;
   return new ShaderMaterial({
     name: 'SpeedCube/ABS',
+    // 56 bodies at most. One mat4 per body also fits the WebGL2 minimum
+    // vertex uniform budget, with room left for the camera and model.
+    defines: {
+      ORDER: order, BODY_COUNT: neighbors.length, PITCH: pitch.toFixed(6),
+      INNER_HALF: inner.toFixed(6), OUTER_HALF: outer.toFixed(6),
+      AO_RANGE_SQ: ((order === 2 ? 33 : order === 3 ? 25 : 22) ** 2).toFixed(1),
+      DEPTH_SCALE: (28 / half).toFixed(6),
+    },
     uniforms: {
-      mm: { value: SPEED_WIDTH / (3 * SIZE) }, gloss: { value: 1 }, spread: { value: 0 },
+      mm: { value: mm }, gloss: { value: 1 }, spread: { value: 0 },
       neighbors: { value: neighbors }, outlineColor: { value: null },
-      outlineWidth: { value: STICKER_OUTLINE_WIDTH * SPEED_WIDTH / (3 * SIZE) },
+      outlineWidth: { value: STICKER_OUTLINE_WIDTH * mm },
     },
     vertexShader, fragmentShader,
   });

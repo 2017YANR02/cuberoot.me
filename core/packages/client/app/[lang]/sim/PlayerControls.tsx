@@ -809,7 +809,7 @@ interface Props {
   onKilominxNotationChange?: (next: KilominxNotation, setup: string, alg: string) => void;
   /** Copy the latest drafts with the owner's current URL state, before nuqs flushes. */
   onCopyLink?: (setup: string, alg: string, algHtml?: string, algRef?: string) => Promise<void>;
-  /** Scoped renderer and the URL-backed controls for the realistic 3×3. */
+  /** Scoped renderer and the URL-backed controls for the realistic speedcube. */
   renderer?: SimRenderer;
   onRendererChange?: (r: SimRenderer) => void;
   speedCube?: SpeedCubeControls | null;

@@ -56,7 +56,7 @@ import { engineHomeSid } from './engine/nxn/netIndex';
 import {
   countPictureFaces, renderPictureCubeNetSvg,
 } from './engine/nxn/pictureCube';
-import { SIZE } from './engine/define';
+import { SIZE, supportsSpeedCube } from './engine/define';
 import { createBackView, type BackView } from './engine/backView';
 import Toucher from './Toucher';
 import { TwistAction } from './engine/nxn/twister';
@@ -292,7 +292,7 @@ const SIM_QUERY_PARSERS = {
   // = the cubing.js TwistyPlayer. Default 'group' → omitted; 'cubing' is written
   // explicitly. 'engine' is the retired engine-without-panel mode — still parsed so old
   // links degrade to the engine view (treated as 'group' everywhere), no longer in the UI.
-  // 'speed' is a different physical model on the same 3×3 engine.
+  // 'speed' is a physical model on the same NxN engine.
   renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
   finish: parseAsStringEnum(['uv', 'matte'] as const),
   spread: parseAsInteger,
@@ -426,9 +426,9 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     return n;
   }, [query.puzzle]);
 
-  // Keep 3×3 preferences in the URL when visiting another order. Only a regular
-  // 3×3 can use this shell; other puzzles keep their normal renderer and controls.
-  const selectedRenderer = query.renderer === 'speed' && puzzleParam !== 3 ? 'group' : query.renderer;
+  // Keep finish and spread in the URL when visiting a puzzle without a
+  // physical model. Return to them automatically on a supported order.
+  const selectedRenderer = query.renderer === 'speed' && !supportsSpeedCube(puzzleParam) ? 'group' : query.renderer;
   const speedActive = selectedRenderer === 'speed';
   const speedCube = useMemo<SpeedCubeView | null>(() => speedActive ? {
     finish: query.finish ?? 'uv',
@@ -1784,16 +1784,16 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // switch, restore the stock mesh before a room theme takes over its visibility.
   useEffect(() => {
     const world = worldRef.current;
-    if (!speedActive || world?.puzzleKind !== 3) return;
+    if (!speedActive || !world || world.puzzleKind !== puzzleParam) return;
     const cube = world.cube as Cube;
     return () => { setSpeedCube(cube, null); };
-  }, [speedActive, worldTick]);
+  }, [speedActive, puzzleParam, worldTick]);
   useEffect(() => {
     const world = worldRef.current;
-    if (!speedCube || world?.puzzleKind !== 3) return;
+    if (!speedCube || !world || world.puzzleKind !== puzzleParam) return;
     setSpeedCube(world.cube as Cube, { finish: speedCube.finish, spread: speedCube.spread / 100 });
     world.dirty = true;
-  }, [speedCube, worldTick]);
+  }, [speedCube, puzzleParam, worldTick]);
 
   // Re-layout the back-view window and force a
   // repaint when the toggle flips, the puzzle engine changes, or the world is

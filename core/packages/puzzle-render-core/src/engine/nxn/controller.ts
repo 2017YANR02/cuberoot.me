@@ -271,9 +271,11 @@ export default class Controller {
             Math.pow(point.z - this.ray.origin.z, 2);
           if (distance == 0 || d < distance) {
             const order = this.world.cube.order;
-            x = Math.max(0, Math.min(order - 1, Math.floor((x + 0.5) * order)));
-            y = Math.max(0, Math.min(order - 1, Math.floor((y + 0.5) * order)));
-            z = Math.max(0, Math.min(order - 1, Math.floor((z + 0.5) * order)));
+            const layerAt = (this.world.cube as import('./cube').default).instancedRenderer?.sliceModel?.layerAt
+              ?? ((p: number) => Math.max(0, Math.min(order - 1, Math.floor((p + 0.5) * order))));
+            x = layerAt(x);
+            y = layerAt(y);
+            z = layerAt(z);
             hit = { index: z * order * order + y * order + x,
               face: [FACE.R, FACE.U, FACE.F, FACE.L, FACE.D, FACE.B][planeIndex], plane };
             distance = d;
