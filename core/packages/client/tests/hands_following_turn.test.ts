@@ -404,7 +404,18 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
         joints.forEach((j, k) => previous[k].copy(j.quaternion));
       }
       expect(movingFrames).toBeGreaterThan(6);
-      joints.forEach((j, i) => expect(j.quaternion.angleTo(home[i])).toBeLessThan(.025));
+      // A released driver settles where it unloaded. A support may still be
+      // required at the original grip, as for the pocket B' middle finger.
+      if (order === 2 && token === "B'") {
+        joints.forEach((j, i) => expect(j.quaternion.angleTo(home[i])).toBeLessThan(.025));
+      } else {
+        expect(frame.releasedFingers).toContainEqual(expect.objectContaining({ hand: side, finger: name, phase: 'held' }));
+        expect(Math.max(...joints.map((j, i) => j.quaternion.angleTo(home[i])))).toBeGreaterThan(.025);
+      }
+      for (let i = 0; i < 12; i++) {
+        tick();
+        joints.forEach((j, k) => expect(j.quaternion.angleTo(previous[k])).toBeLessThan(1e-6));
+      }
     } finally { rig.dispose(); cube.dispose(); }
   });
 
@@ -1733,12 +1744,28 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
       expect(preparedSticker(frame.models[hand], receiver, next, 3, false)?.hovering).toBe(false);
       rig.stageFollowing(next);
       expect(cube.twister.twist(new TwistAction(to), false, false, 36)).toBe(true);
-      let overlapping = false;
+      // Handing off the load does not require the outgoing finger to
+      // return. Keep its resting angles unless a clearance move is needed.
+      const finger = frame.models[hand].fingers[outgoing];
+      const joints = [finger.root, finger.mid, finger.tip];
+      let parked: THREE.Quaternion[] | undefined;
+      let clearing = false, heldFrames = 0;
       while (cube.busy) {
         tick();
-        overlapping ||= !!frame.active && !!frame.releasedFingers?.some(f => f.hand === hand && f.finger === outgoing && f.phase === 'releasing');
+        if (!frame.active) continue;
+        const released = frame.releasedFingers?.find(f => f.hand === hand && f.finger === outgoing);
+        // A marked middle stroke can already have a stationary index brace.
+        // Check the displayed joints even if no release record was needed.
+        if (released?.phase === 'held' || !released && from === "F'" && to === "U'") {
+          parked ??= joints.map(j => j.quaternion.clone());
+          joints.forEach((j, i) => expect(j.quaternion.angleTo(parked![i])).toBeLessThan(1e-6));
+          heldFrames++;
+        } else {
+          parked = undefined;
+          clearing ||= released?.phase === 'releasing';
+        }
       }
-      expect(overlapping).toBe(true);
+      expect(heldFrames > 1 || clearing).toBe(true);
     } finally { rig.dispose(); cube.dispose(); }
   });
 
@@ -1961,7 +1988,35 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
         joints.forEach((joint, j) => expect(joint.quaternion.angleTo(held[j])).toBeLessThan(1e-6));
       }
       prepare(rig, turn);
-      expect(frame.releasedFingers?.length).toBe(0);
+      if (finger !== 'pinky') {
+        expect(frame.releasedFingers?.length).toBe(0);
+      } else {
+        // On a repeated D2 only the ring finger is needed at the start.
+        // Verify the actual second contact rather than forcing both home.
+        expect(frame.releasedFingers?.some(r => r.hand === side && r.finger === 'ring')).toBe(false);
+        rig.stageFollowing(turn);
+        expect(cube.twister.twist(new TwistAction(token), false, false, 60)).toBe(true);
+        const slabs = new TurningSlabs();
+        let seated = 0;
+        while (cube.busy) {
+          tick();
+          if (!frame.active) continue;
+          const degrees = THREE.MathUtils.radToDeg(Math.abs(frame.active.angle));
+          if (degrees < 90 || degrees > 120) continue;
+          expect(frame.releasedFingers?.some(r => r.hand === side && r.finger === 'pinky')).toBe(false);
+          const points = skin.samplePoints('pinky');
+          const contact = measureIndexContact(points, readDiagnosticPieces(cube));
+          // The previous D2 and the first flick have brought L8/R6 to B8/B6.
+          expect(contact.contacts.map(c => c.stickerId)).toContain(side === 'L' ? 'L8' : 'R6');
+          // The pinky wraps the bevel. An uncut bounding box includes air
+          // outside the chamfer on both sides of the sticker.
+          slabs.set({ ...turn, angle: frame.active.angle }, 3);
+          const surface = points.concat(nailPoints(frame.models[side], 'pinky', toCube, true));
+          expect(Math.max(...surface.map(p => slabs.cubeletDepth(p.point)))).toBeLessThan(.1);
+          seated++;
+        }
+        expect(seated).toBeGreaterThan(2);
+      }
     } finally { rig.dispose(); cube.dispose(); }
   });
 
@@ -2181,17 +2236,21 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
           prepare(rig, reuse);
           rig.stageFollowing(reuse);
           expect(cube.twister.twist(new TwistAction(slice), false, false, 48)).toBe(true);
-          let drove = false;
+          let drove = false, travel = 0;
           while (cube.busy) {
             tick();
             const gesture = frame.active?.gesture;
             drove ||= gesture?.kind === 'flick' && gesture.hand === hand && gesture.finger === 'index';
+            travel = Math.max(travel, change(held));
           }
           expect(drove).toBe(true);
+          expect(travel).toBeGreaterThan(.1);
+          // Two identical flicks can end at the same unloaded pose.
+          if (front === slice) expect(change(held)).toBeLessThan(.03);
         } else {
           expect(prepared).toBe(true);
+          expect(change(held)).toBeGreaterThan(.1);
         }
-        expect(change(held)).toBeGreaterThan(.1);
       } finally { rig.dispose(); cube.dispose(); }
     });
 
@@ -2529,6 +2588,7 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
       const offsets = joints.map(joint => joint.position.clone());
       let firstPreparedPose: THREE.Quaternion[] | undefined, preparedTravel = 0;
       let held = false, readying = false, stayedDuringFirstU = false, closingReturn = false;
+      let loadedRelayFrames = 0;
       for (const [i, turn] of turns.entries()) {
         if (keepsPinky && tokens[i] === 'Uw') {
           checking = turn;
@@ -2537,12 +2597,21 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
             tick();
           }
         } else prepare(rig, turn);
-        if (i === tokens.length - 1 && !keepsPinky) expect(frame.releasedFingers?.some(r => r.hand === 'L' && r.finger === 'pinky')).toBe(false);
+        const repeating = i === tokens.length - 1 && !keepsPinky;
+        if (repeating) expect(frame.releasedFingers?.some(r => r.hand === 'L' && r.finger === 'ring')).toBe(false);
         rig.stageFollowing(turn, turns[i + 1]);
         expect(cube.twister.twist(new TwistAction(tokens[i]), false, false, 42)).toBe(true);
         while (cube.busy) {
           tick();
           const pinky = frame.releasedFingers?.find(r => r.hand === 'L' && r.finger === 'pinky');
+          if (repeating && frame.active) {
+            const degrees = THREE.MathUtils.radToDeg(Math.abs(frame.active.angle));
+            if (degrees >= 90 && degrees <= 120) {
+              expect(pinky).toBeUndefined();
+              expect(frame.active.gesture).toMatchObject({ hand: 'L', finger: 'ring', finger2: 'pinky' });
+              loadedRelayFrames++;
+            }
+          }
           if (keepsPinky && i === 1 && cube.busy) expect(pinky?.phase, tokens[i]).toBe('held');
           closingReturn ||= tokens[i] === 'Uw' && !!frame.active && pinky?.phase === 'releasing';
           if (i === tokens.length - 2 && pinky?.phase === 'releasing' && frame.active) {
@@ -2566,6 +2635,7 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
       } else {
         expect(readying).toBe(true);
         expect(preparedTravel).toBeGreaterThan(.01);
+        expect(loadedRelayFrames).toBeGreaterThan(1);
       }
       if (tokens.length === 4) expect(stayedDuringFirstU).toBe(true);
       rig.setGrips(gripQuat('home'), gripQuat('home'));
