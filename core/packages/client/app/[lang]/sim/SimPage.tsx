@@ -957,7 +957,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     // Render at ≥2× device pixels (supersampled) so high-contrast tilted edges — e.g. the
     // megaminx's bold black seams against white/colour faces — don't stairstep on 1× displays
     // where 4×MSAA alone isn't enough. Capped at 2.5× to bound fill cost on hi-DPI screens.
-    renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, 2), 2.5));
+    const displayRatio = Math.min(Math.max(window.devicePixelRatio, 2), 2.5);
+    renderer.setPixelRatio(displayRatio);
     rendererRef.current = renderer;
     cleanups.push(() => { rendererRef.current = null; });
 
@@ -1115,11 +1116,24 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       const h = swapped ? backSizeRef.current : container.clientHeight;
       if (w <= 0 || h <= 0) return;
       const size = renderer.getSize(new THREE.Vector2());
-      if (size.x === w && size.y === h && world.width === w && world.height === h) return;
+      // In drawing mode the 104–184 px inset is also the source of the
+      // realistic preview and PNG. Keep its CSS / pointer coordinates, but
+      // give the raster at least the studio's full 1000 px export resolution.
+      const highRes = swapped && activeRef.current && renderSettingsRef.current.speedCube;
+      const ratio = highRes ? 1024 / w : displayRatio;
+      if (size.x === w && size.y === h && world.width === w && world.height === h
+          && renderer.getPixelRatio() === ratio) return;
       world.width = w;
       world.height = h;
       world.resize();
-      renderer.setSize(w, h, true);
+      if (renderer.getPixelRatio() === ratio) {
+        renderer.setSize(w, h, true);
+      } else {
+        // Change both at once so the inset ratio never applies to a full viewport.
+        renderer.setDrawingBufferSize(w, h, ratio);
+        renderer.domElement.style.width = `${w}px`;
+        renderer.domElement.style.height = `${h}px`;
+      }
       // setSize clears the drawing buffer. ResizeObserver can run after this
       // frame's animation callback, so repaint before the browser presents it.
       renderer.clear();
@@ -2567,7 +2581,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   useEffect(() => {
     imgSwapRef.current = imgSwapActive;
     resizeMainViewRef.current?.();
-  }, [imgSwapActive]);
+  }, [imgSwapActive, speedActive, active]);
 
   const selectedPuzzle = drawMode ? drawPuzzle : puzzleParam;
   const selectPuzzle = (puzzle: SimPuzzle) => {
