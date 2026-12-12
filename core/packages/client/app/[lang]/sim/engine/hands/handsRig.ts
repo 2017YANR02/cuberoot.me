@@ -5967,9 +5967,15 @@ export default class HandsRig extends THREE.Group {
       const oppositeThumb = !rest.nextGesture && next?.axis === 'z' && sameLayers(next.layers, [2])
         && next.quarters === 1 && !next.pin && !next.push && !next.explicitPath && next.annotation?.finger === 'thumb'
         && next.entry?.hand === (side === 'L' ? 'R' : 'L');
-      const freeIndex = !laterFront && (!next || rest.continuesWithoutLookahead || oppositeThumb || !!rest.nextGesture
+      // The outgoing hook and the wide-front push use the same index.
+      // Capture the unloaded curl before the native U track seats it on B.
+      const receiver = rest.nextGesture;
+      const wideFrontReuse = receiver?.kind === 'flick' && receiver.hand === side && receiver.style === 'topPush'
+        && receiver.finger === 'index' && !receiver.finger2 && !next?.entry
+        && plainQuarter(next, 'z', [1, 2], side === 'R' ? 1 : -1);
+      const retainIndex = !laterFront && (!next || rest.continuesWithoutLookahead || oppositeThumb || wideFrontReuse || !!receiver
         && !this.needsReleasedDigit(next, side, 'index'));
-      if (hands[side].grip.angleTo(HandsRig._qIdent) < .01 && (laterFront ? wrist && leftFrontRelay : wristCarriesIndex || freeIndex))
+      if (hands[side].grip.angleTo(HandsRig._qIdent) < .01 && (laterFront ? wrist && leftFrontRelay : wristCarriesIndex || retainIndex))
         rest.captureUpperIndex = side;
     }
 

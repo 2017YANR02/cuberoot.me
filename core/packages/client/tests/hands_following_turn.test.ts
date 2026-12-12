@@ -2873,6 +2873,66 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
     } finally { rig.dispose(); cube.dispose(); }
   });
 
+  it.each([['L', "U'", "f'", 'U0'], ['R', 'U', 'f', 'U2']] as const)(
+    'carries the %s index from %s into %s without stopping on the back brace', async (side, upper, front, sticker) => {
+      const cube = new Cube(3), rig = new HandsRig();
+      try {
+        const { x, y, z } = cube.table.groups;
+        rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+        rig.setEnabled(true);
+        rig.warmFollowingPreview();
+        await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+        let frame!: HandDiagnosticFrame;
+        rig.subscribeDiagnostics(f => { if (f.event === 'frame') frame = f; });
+        const tick = () => { tweener.update(1); rig.tick(1000 / 60, false, false); };
+        tick();
+        const model = frame.models[side], skin = new FingerSurfaceSampler(model);
+        const { root, mid, tip } = model.fingers.index;
+        const joints = [root, mid, tip], home = joints.map(j => j.quaternion.clone());
+        const first = move(cube, upper), next = { ...move(cube, front), step: 2 };
+        const slabs = new TurningSlabs(), identity = new THREE.Matrix4();
+        let previous = home, minimum = Infinity, jump = 0, depth = 0;
+        const sample = () => {
+          const current = joints.map(j => j.quaternion.clone());
+          const distance = (pose: THREE.Quaternion[]) => Math.max(...current.map((q, i) => q.angleTo(pose[i])));
+          if (previous !== home) jump = Math.max(jump, distance(previous));
+          previous = current;
+          minimum = Math.min(minimum, distance(home));
+          slabs.set({ ...first, angle: frame.active?.angle ?? 0 }, 3);
+          for (const p of [...skin.samplePoints('index'), ...nailPoints(model, 'index', identity)])
+            depth = Math.max(depth, slabs.cubeletDepth(p.point));
+          for (const hand of ['L', 'R'] as const)
+            expect(supportFaces(frame.models[hand], 'ring', identity, first, 3, frame.active?.angle ?? 0) & 63).not.toBe(0);
+        };
+        prepare(rig, first);
+        rig.stageFollowing(first, next);
+        expect(cube.twister.twist(new TwistAction(upper), false, false, 60)).toBe(true);
+        while (cube.busy) {
+          tick();
+          if (!frame.active || Math.abs(frame.active.angle) >= THREE.MathUtils.degToRad(70)) sample();
+        }
+        let waiting = 0;
+        while (rig.prepareTwist(next.axis, next.layers, next.dir, 1)) {
+          expect(++waiting).toBeLessThan(90);
+          tick();
+          sample();
+        }
+        // U moves the original U2 into U8. The mirrored U′ brings U0 into U6.
+        const contact = preparedSticker(model, 'index', next, 3, false);
+        expect(minimum).toBeGreaterThan(.14);
+        expect(depth).toBeLessThan(.1);
+        expect(jump).toBeLessThan(.25);
+        expect(contact?.center.toArray()).toEqual([side === 'R' ? 64 : -64, 96, 64]);
+        expect(contact?.hovering).toBe(false);
+        expect(measureIndexContact(skin.samplePoints('index'), readDiagnosticPieces(cube)).contacts.map(c => c.stickerId)).toContain(sticker);
+        rig.stageFollowing(next);
+        expect(cube.twister.twist(new TwistAction(front), false, false, 60)).toBe(true);
+        tick();
+        expect(frame.active?.gesture).toMatchObject({ kind: 'flick', hand: side, finger: 'index', style: 'topPush' });
+        while (cube.busy) tick();
+      } finally { rig.dispose(); cube.dispose(); }
+    });
+
   it('keeps the unloaded front index off its old brace while the opposite wrist prepares U', async () => {
     const cube = new Cube(3), rig = new HandsRig();
     try {
