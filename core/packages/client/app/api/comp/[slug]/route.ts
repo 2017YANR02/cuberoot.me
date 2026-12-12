@@ -33,7 +33,7 @@ export async function GET(
     || (only !== null && !/^(auto|[A-Za-z0-9]{1,32}(:[A-Za-z0-9]{1,32})?)$/.test(only))) {
     return Response.json({ error: 'invalid query' }, { status: 400, headers: { 'cache-control': 'no-store' } });
   }
-  const onlyQs = only ? `?v=4&only=${encodeURIComponent(only)}` : '?v=4';
+  const onlyQs = `?v=${version === '5' ? '5' : '4'}${only ? `&only=${encodeURIComponent(only)}` : ''}`;
 
   const upstreamPath = `/v1/cubing-live/${encodeURIComponent(slug)}${onlyQs}`;
   const secret = process.env.COMPETITION_ACCESS_SECRET ?? '';
@@ -72,7 +72,12 @@ export async function GET(
       signal: AbortSignal.timeout(28_000),
       headers,
     });
-  } catch {
+  } catch (error) {
+    if ((error as Error)?.name === 'TimeoutError') {
+      return Response.json({ code: 'competition_proxy_timeout', error: 'Competition request timed out' }, {
+        status: 504, headers: { 'cache-control': 'private, no-store' },
+      });
+    }
     return Response.json({ error: 'upstream error' }, { status: 502, headers: { 'cache-control': 'no-store' } });
   }
 

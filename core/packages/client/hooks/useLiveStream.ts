@@ -1,7 +1,8 @@
-import { competitionFetch, ensureCompetitionAccess } from '@/lib/competition-access';
+import { ensureCompetitionAccess } from '@/lib/competition-access';
 import { useEffect, useRef, useState } from 'react';
 import type { fetchCubingLiveRound } from '@cuberoot/shared/cubing-live';
 import { apiUrl } from '@/lib/api-base';
+import { competitionRetryMs, readCompetitionJson } from '@/lib/competition-refresh';
 
 export interface LiveResultRow {
   i: number; c: number; n: number; e: string; r: string; f: string;
@@ -51,7 +52,7 @@ export interface RoundMetaForSort {
   i: string; e: string; f: string;
 }
 
-export type WsStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
+export type WsStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error' | 'blocked';
 
 /** 上游 live.min.js 的比较器,移植 1:1。f=`a`/`m`/`''` 用平均优先,其余用单次。 */
 function compareResult(a: LiveResultRow, b: LiveResultRow, format: string): number {
@@ -98,114 +99,172 @@ export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: Us
   const focusKey = focusRound ? JSON.stringify(focusRound) : '';
   const roundsKey = JSON.stringify(rounds ?? (focusRound ? [focusRound] : []));
 
+  // Changing the selected round must not tear down the competition subscription.
+  const selectRound = useRef<((round: LiveRoundRef | null) => void) | null>(null);
+  const focusRef = useRef(focusRound);
+  useEffect(() => {
+    focusRef.current = focusKey ? JSON.parse(focusKey) : null;
+    selectRound.current?.(focusRef.current);
+  }, [focusKey]);
+
   useEffect(() => {
     const allRounds = JSON.parse(roundsKey) as LiveRoundRef[];
-    const focus = focusKey ? JSON.parse(focusKey) as LiveRoundRef : null;
     if (!cubingSlug || !allRounds.length) { setStatus('idle'); return; }
-    let cancelled = false;
-    let pending = false;
-    let queued = false;
-    const dirtyRounds = new Set<LiveRoundRef>();
-    let lastFull = 0;
+    const path = '/v1/cubing-live/' + encodeURIComponent(cubingSlug);
+    const dirty = new Set<LiveRoundRef>();
+    let stopped = false;
+    let pending: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let debounce: ReturnType<typeof setTimeout> | undefined;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
     let stream: EventSource | undefined;
-    const abort = new AbortController();
-    setStatus('connecting');
-    const refresh = async (full = false) => {
-      if (cancelled || document.visibilityState === 'hidden') return;
-      if (pending) { queued = true; return; }
+    let failures = 0;
+    let connectionFailures = 0;
+    let retryAt = 0;
+    let connecting = false;
+    let opened = false;
+    let recovering = false;
+    const visible = () => !stopped && document.visibilityState !== 'hidden';
+    const close = () => {
       clearTimeout(timer);
-      pending = true;
+      clearTimeout(reconnect);
+      stream?.close();
+      stream = undefined;
+      pending?.abort();
+      pending = undefined;
+    };
+    const schedule = (ms: number) => {
+      clearTimeout(timer);
+      if (visible()) timer = setTimeout(refresh, Math.max(ms, retryAt - Date.now()));
+    };
+    const refresh = async () => {
+      if (!visible() || pending) return;
+      if (Date.now() < retryAt) { schedule(0); return; }
+      const focus = focusRef.current;
+      const targets = dirty.size ? [...dirty] : focus ? [focus] : [];
+      if (!targets.length) return;
+      dirty.clear();
+      const controller = new AbortController();
+      pending = controller;
       try {
-        const recoverAll = full || !focus || Date.now() - lastFull >= 60_000;
-        const targets = recoverAll ? allRounds : dirtyRounds.size ? [...dirtyRounds] : [focus!];
-        dirtyRounds.clear();
-        // Keep upstream concurrency bounded even for competitions with many rounds.
         for (let offset = 0; offset < targets.length; offset += 3) {
           const batch = await Promise.allSettled(targets.slice(offset, offset + 3).map(async target => {
             const { eventId, roundTypeId, roundNumber } = target;
-            const response = await competitionFetch(apiUrl('/v1/cubing-live/' + encodeURIComponent(cubingSlug)
-              + '/round/' + encodeURIComponent(eventId) + '/' + roundNumber
-              + '?roundTypeId=' + encodeURIComponent(roundTypeId) + '&v=5'), {
-              signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]),
-            });
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            const snapshot = await response.json() as Awaited<ReturnType<typeof fetchCubingLiveRound>>;
+            const url = apiUrl(path + '/round/' + encodeURIComponent(eventId) + '/' + roundNumber
+              + '?roundTypeId=' + encodeURIComponent(roundTypeId) + '&v=5');
+            const snapshot = await readCompetitionJson<Awaited<ReturnType<typeof fetchCubingLiveRound>>>(url, controller.signal);
             if (snapshot.round?.e !== eventId || snapshot.round?.i !== roundTypeId || !Array.isArray(snapshot.results) || !snapshot.users) {
               throw new Error('Invalid live round response');
             }
-            if (cancelled) return;
+            if (controller.signal.aborted) return;
             applyRef.current({ kind: 'users', users: snapshot.users });
             applyRef.current({ kind: 'round.update', round: snapshot.round });
             applyRef.current({ kind: 'result.all', eventId, roundTypeId, results: snapshot.results });
           }));
+          if (controller.signal.aborted) return;
           const failed = batch.find(result => result.status === 'rejected');
-          if (failed?.status === 'rejected') throw failed.reason;
+          if (failed?.status === 'rejected') {
+            targets.slice(offset).forEach(target => dirty.add(target));
+            throw failed.reason;
+          }
         }
-        if (recoverAll) lastFull = Date.now();
-        if (!cancelled) setStatus('open');
-      } catch {
-        if (!cancelled) setStatus('error');
+        failures = 0;
+        setStatus('open');
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setStatus('error');
+        const delay = competitionRetryMs(error, failures++);
+        if (delay === null) { stopped = true; close(); setStatus('blocked'); return; }
+        retryAt = Date.now() + delay;
       } finally {
-        pending = false;
-        if (!cancelled) {
-          const fullQueued = queued;
-          queued = false;
-          timer = setTimeout(() => void refresh(fullQueued), fullQueued ? 500 : 15_000);
+        if (pending === controller) {
+          pending = undefined;
+          schedule(dirty.size ? 500 : 15_000);
         }
       }
     };
-    let connecting = false;
+    selectRound.current = round => {
+      if (!visible()) return;
+      clearTimeout(timer);
+      if (round) dirty.add(allRounds.find(target => target.eventId === round.eventId && target.roundTypeId === round.roundTypeId) ?? round);
+      if (!pending) void refresh();
+    };
+
+    const retryConnection = () => {
+      stream?.close();
+      stream = undefined;
+      if (!visible()) return;
+      setStatus('connecting');
+      clearTimeout(reconnect);
+      reconnect = setTimeout(connect, Math.min(120_000, 2000 * 2 ** connectionFailures++));
+    };
     const connect = async () => {
-      if (connecting || cancelled) return;
+      if (connecting || stream || !visible() || typeof EventSource === 'undefined') return;
       connecting = true;
-      try { await ensureCompetitionAccess(); } catch { if (!cancelled) setStatus('error'); return; }
+      try { await ensureCompetitionAccess(); }
+      catch (error) { if (competitionRetryMs(error, 0) !== null) retryConnection(); return; }
       finally { connecting = false; }
-      if (cancelled) return;
-      if (stream || typeof EventSource === 'undefined' || document.visibilityState === 'hidden') return;
-      stream = new EventSource(apiUrl('/v1/cubing-live/' + encodeURIComponent(cubingSlug) + '/stream?v=5'), { withCredentials: true });
-      const invalidate = (event?: Event) => {
-        let target: LiveRoundRef | undefined;
+      if (!visible()) return;
+      const source = new EventSource(apiUrl(path + '/stream?v=5'), { withCredentials: true });
+      stream = source;
+      const invalidate = (event: Event) => {
+        if (source !== stream || !visible()) return;
         try {
           const message = JSON.parse((event as MessageEvent).data);
           const round = (message.payload ?? message).round;
-          target = allRounds.find(ref => ref.eventId === round?.eventId && ref.roundNumber === round?.roundNumber);
-        } catch { /* Opening/reconnecting a stream needs every round. */ }
-        if (target) dirtyRounds.add(target);
-        else allRounds.forEach(round => dirtyRounds.add(round));
-        clearTimeout(debounce);
-        debounce = setTimeout(() => void refresh(), 500);
+          const target = allRounds.find(ref => ref.eventId === round?.eventId && ref.roundNumber === round?.roundNumber);
+          if (target) dirty.add(target);
+        } catch { /* A generic invalidation falls back to the selected round. */ }
+        schedule(500);
       };
-      stream.onopen = invalidate; // includes automatic reconnect after lost events
-      stream.onerror = () => { if (!cancelled) setStatus('connecting'); };
+      source.onopen = () => {
+        if (source !== stream) return;
+        opened = true;
+        connectionFailures = 0;
+        // The first load already supplied the competition. Only missed events need reconciliation.
+        if (recovering) {
+          recovering = false;
+          allRounds.forEach(round => dirty.add(round));
+          schedule(500);
+        }
+      };
+      source.onerror = () => {
+        if (source !== stream) return;
+        recovering ||= opened;
+        retryConnection();
+      };
       for (const event of ['round.updated', 'round.rules.updated', 'round.competitor.joined', 'round.competitor.quit',
         'result.updated', 'result.attempt.updated', 'result.checked', 'results.reranked', 'advancement.refreshed']) {
-        stream.addEventListener(event, invalidate);
+        source.addEventListener(event, invalidate);
       }
-      stream.onmessage = event => {
+      source.onmessage = event => {
         try {
           const type = (JSON.parse(event.data) as { type?: string }).type;
           if (type && /^(round\.|result\.|results\.|advancement\.)/.test(type)) invalidate(event);
         } catch { /* Ignore malformed messages; polling will recover. */ }
       };
     };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') { connect(); void refresh(true); }
-      else { clearTimeout(timer); clearTimeout(debounce); stream?.close(); stream = undefined; }
+    const resume = () => {
+      if (!visible()) {
+        // There is no event replay. Reconcile changes missed while backgrounded
+        // just as on a dropped stream, even on views with no focused round.
+        recovering ||= typeof EventSource !== 'undefined';
+        close();
+        return;
+      }
+      void connect();
+      if (!recovering) void refresh();
+      else schedule(2000); // keep polling the focused round if SSE can't reopen
     };
-    connect();
-    void refresh(true);
-    document.addEventListener('visibilitychange', onVisibility);
+    setStatus('connecting');
+    resume();
+    document.addEventListener('visibilitychange', resume);
     return () => {
-      cancelled = true;
-      abort.abort();
-      stream?.close();
-      clearTimeout(timer);
-      clearTimeout(debounce);
-      document.removeEventListener('visibilitychange', onVisibility);
+      stopped = true;
+      selectRound.current = null;
+      close();
+      document.removeEventListener('visibilitychange', resume);
     };
-  }, [cubingSlug, focusKey, roundsKey]);
+  }, [cubingSlug, roundsKey]);
   return status;
 }
 /** 把 LivePatch 应用到 results 数组 (新建 + 重排) — 给 reducer 用。 */

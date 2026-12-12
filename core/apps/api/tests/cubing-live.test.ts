@@ -6,6 +6,10 @@ import { cubingLiveRoutes } from '../src/routes/cubing_live';
 import { cubingHttp } from '../src/utils/cubing_source';
 import { query } from '../src/db/connection.js';
 
+vi.mock('../src/utils/wca_source.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/utils/wca_source.js')>(),
+  wcaFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
 vi.mock('../src/db/connection.js', () => ({ query: vi.fn() }));
 
 afterEach(() => { cubingHttp.clear(); vi.unstubAllGlobals(); });
@@ -194,6 +198,18 @@ describe('new cubing.com live API', () => {
     const failed = await cubingLiveRoutes.request(path);
     expect(failed.status).toBe(502);
     expect(failed.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('forwards the cubing.com cooldown without sending another round request upstream', async () => {
+    const upstream = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '90' } }));
+    vi.stubGlobal('fetch', upstream);
+    for (const round of [1, 2]) {
+      const res = await cubingLiveRoutes.request('/cubing-live/Lishui-Open-2026/round/333/' + round);
+      expect(res.status).toBe(503);
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThanOrEqual(89);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+    expect(upstream).toHaveBeenCalledOnce();
   });
 
   it('preserves every published attempt, record, and competitor in all six Xian rounds', () => {

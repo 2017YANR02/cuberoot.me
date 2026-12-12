@@ -7,6 +7,7 @@
  * 也算(WCA Live 持平 PR 仍亮橙色 PR 徽章)。
  */
 import { query } from '../db/connection.js';
+import { requireWcaResponse, wcaFetch, WcaReadDeferred } from '../utils/wca_source.js';
 
 type RecType = 'single' | 'average';
 
@@ -46,18 +47,19 @@ interface ApiRecord {
 
 const WCA_PR_API = 'https://www.worldcubeassociation.org/api/v0/persons';
 
-/** 拉某选手 personal_records 数组(官方生涯 PR)。失败/超时返回 null。 */
-async function fetchPersonalRecords(wcaId: string): Promise<ApiRecord[] | null> {
+/** 拉某选手 personal_records 数组(官方生涯 PR)。冷却时保留延期信号，其它失败返回 null。 */
+async function fetchPersonalRecords(wcaId: string, urgent = false): Promise<ApiRecord[] | null> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 10000);
   try {
-    const res = await fetch(`${WCA_PR_API}/${encodeURIComponent(wcaId)}/personal_records`, {
+    const res = await wcaFetch(`${WCA_PR_API}/${encodeURIComponent(wcaId)}/personal_records`, {
       signal: ctrl.signal,
-    });
-    if (!res.ok) return null;
+    }, urgent ? 'urgent' : undefined);
+    requireWcaResponse(res, 'WCA personal records');
     const data = (await res.json()) as { personal_records?: ApiRecord[] } | ApiRecord[];
-    return Array.isArray(data) ? data : data.personal_records ?? [];
-  } catch {
+    return Array.isArray(data) ? data : Array.isArray(data?.personal_records) ? data.personal_records : null;
+  } catch (error) {
+    if (error instanceof WcaReadDeferred) throw error;
     return null;
   } finally {
     clearTimeout(t);
@@ -65,12 +67,12 @@ async function fetchPersonalRecords(wcaId: string): Promise<ApiRecord[] | null> 
 }
 
 /**
- * 官方生涯最优(厘秒)—— 单人单事件单类型;失败/无记录返回 null。
+ * 官方生涯最优(厘秒)—— 单人单事件单类型。有效响应无记录时返回 null，失败时返回 undefined。
  * 直播比赛的当前成绩尚未导出官方库,故该值 = 本场之前的生涯最优,天然可用来判「平/破」。
  */
-export async function fetchCareerBest(wcaId: string, eventId: string, recType: RecType): Promise<number | null> {
-  const records = await fetchPersonalRecords(wcaId);
-  if (!records) return null;
+export async function fetchCareerBest(wcaId: string, eventId: string, recType: RecType): Promise<number | null | undefined> {
+  const records = await fetchPersonalRecords(wcaId, true);
+  if (!records) return undefined;
   for (const r of records) {
     if (r.eventId === eventId && r.type === recType) return r.best;
   }
@@ -82,7 +84,7 @@ export async function fetchCareerBest(wcaId: string, eventId: string, recType: R
  * warm 才加入 watchlist、进程久未重启漏掉近期比赛的 live PR、基线被 warm 覆盖回退等),仅凭
  * 本地基线会把「持平生涯 PR」误判成「真破」漏掉 (平) 角标(见 Yufang Du @ NanchangSummer2026:
  * 4.36 平 Hangzhou 2026 的 4.36 却推成纯 PR)。这里再拉一次官方生涯最优做二次确认,并顺手把
- * 本地基线只降不升地校正(PR 单调,永不回退)。官方 API 失败时回退纯本地判定(优雅降级)。
+ * 本地基线只降不升地校正(PR 单调,永不回退)。源限流时留待下轮。其它失败仅在已有本地基线时降级。
  *
  * 仅对已通过 isNewPr(本地便宜预筛)的候选调用,故每场 PR 至多一次联网,不会 hammer 官方。
  */
@@ -94,7 +96,15 @@ export async function reconcilePr(
 ): Promise<{ isPr: boolean; tied: boolean }> {
   if (value <= 0) return { isPr: false, tied: false };
   const local = await getPr(wcaId, eventId, recType);
-  const official = await fetchCareerBest(wcaId, eventId, recType);
+  let official: number | null | undefined;
+  try {
+    official = await fetchCareerBest(wcaId, eventId, recType);
+  } catch (error) {
+    // The monitor leaves a rejected candidate unmarked, so the next scan can verify it.
+    if (error instanceof WcaReadDeferred) return { isPr: false, tied: false };
+    throw error;
+  }
+  if (official === undefined && local === null) return { isPr: false, tied: false };
 
   let best = local;
   if (official != null && official > 0) best = best == null ? official : Math.min(best, official);
@@ -109,7 +119,7 @@ export async function reconcilePr(
 
 /**
  * 从 WCA API 拉每个选手生涯个人最优,upsert 进基线表。进程首扫一次性预热全部 watchlist。
- * 并发<=8、温和;返回成功预热的选手数。
+ * 预热最多占用三个待处理请求，返回成功预热的选手数。
  */
 export async function warmBaseline(wcaIds: string[]): Promise<number> {
   let warmed = 0;
@@ -128,12 +138,13 @@ export async function warmBaseline(wcaIds: string[]): Promise<number> {
         }
         warmed++;
       } catch (e) {
+        if (e instanceof WcaReadDeferred) return;
         console.warn(`[pr-baseline] warm ${id}:`, (e as Error).message);
       }
     }
   }
 
-  const n = Math.min(8, queue.length);
+  const n = Math.min(3, queue.length);
   await Promise.all(Array.from({ length: n }, () => worker()));
   return warmed;
 }

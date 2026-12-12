@@ -4,11 +4,11 @@
  *
  * 流程: 从 api.cubing.com 获取比赛、轮次和每轮成绩,复用浏览器刷新适配器。
  *
- * Cache: in-memory 60s。比赛实时刷新但 60s 粒度够看。
+ * v=5 携带赛程和快照状态，only=status 仅返回状态。按比赛阶段刷新 L1 和 PostgreSQL 快照。
  */
 import { recordResultHref, tiedBeforeResult, type RecordResultTarget } from '../utils/record_result_link.js';
 import { Hono } from 'hono';
-import { fetchCubingLiveRound, fetchCubingCompetitors, fetchCubingCompetitions, findCubingCompetition } from '../utils/cubing_source.js';
+import { cubingHttp, fetchCubingLiveRound, fetchCubingCompetitors, fetchCubingCompetitions, findCubingCompetition } from '../utils/cubing_source.js';
 import type { CubingRegistration } from '@cuberoot/shared/cubing-live';
 import { openCubingStream } from '../utils/cubing_stream.js';
 import { streamSSE } from 'hono/streaming';
@@ -16,11 +16,14 @@ import { RateLimitError } from '../utils/rate_limit.js';
 import { fetchCubingMeta as scrapeMeta, collectCubingResults as collectCompData } from '../utils/cubing_live.js';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import type { CompPersonalRecordSlot } from '@cuberoot/shared';
-import { query } from '../db/connection.js';
+import { query, withTransaction } from '../db/connection.js';
+import { wcaFetch, requireWcaResponse, WcaReadDeferred } from '../utils/wca_source.js';
+import { firstTimedRound, beforeCompetition, refreshInterval, competitionEnded, type CompDates } from '../utils/competition_snapshot.js';
 import { prepareFemaleRecords } from '../utils/female_records.js';
 import { findNewcomerRecords, type NewcomerRecord, type NewcomerSource } from '../utils/newcomer_records.js';
 import { enrichComp, resolvePersonIso2, emptyDayBest, foldCompIntoDayBest, judgeExternalRecord, type CompRecordsSnapshot, type DayBest, type KeatonedInfo } from '../utils/current_records.js';
 import type { OverlayEntry } from '../utils/wca_live_overlay.js';
+import { readWcaLiveRound, wcaLiveQuery, type WcaLiveRound } from '../utils/wca_live_rounds.js';
 import { getCnCompZh } from '../utils/cn_comp_zh_cache.js';
 import { hasCompResults, trimToRounds, resolveOnlyKeys } from '../utils/comp_trim.js';
 import { hasPersonLiveResult } from '../utils/person_live_result.js';
@@ -56,6 +59,7 @@ cubingLiveRoutes.get('/cubing-registration', async (c) => {
 // ─── 类型 ──────────────────────────────────────────────────────────────────
 
 interface User {
+  livePersonId?: string;
   gender?: string;
   number: number;
   name: string;
@@ -186,10 +190,8 @@ export type ProgressFn = (p: ProgressEvent) => void;
 
 // ─── Cache ─────────────────────────────────────────────────────────────────
 
-const CUBING_CACHE_TTL_MS = 60_000;      // cubing.com 直播,1 分钟兜底
-const WCA_CACHE_TTL_MS = 60 * 60_000;    // WCA 静态数据,1 小时
-const UPCOMING_ROSTER_TTL_MS = 10 * 60_000;
-const upcomingRefreshBackoff = new Set<string>();
+const refreshBackoff = new Map<string, number>();
+const expiredSnapshots = new WeakSet<CompData>();
 const cache = new Map<string, CompData>();
 const inflight = new Map<string, Promise<CompData>>();
 // wca_db 路径需独立去重 map — 因 tryLoadFromWcaDb 可能 resolve null(本地 dump 没此 comp).
@@ -210,19 +212,8 @@ function l1Set(key: string, data: CompData): void {
   }
 }
 
-function ttlFor(source: SourceId): number {
-  // wca_db 每周 CI 重灌,内存缓存可放心拉长到 12h.
-  // wca REST 数据稳定,1h.
-  // wca_live & cubing 都是实时源,缓存短.
-  if (source === 'wca_db') return 12 * 60 * 60_000;
-  return source === 'wca' ? WCA_CACHE_TTL_MS : CUBING_CACHE_TTL_MS;
-}
-
 // ─── L2: PG-persistent snapshot cache ──────────────────────────────────────
-// L1 (Map) 60s/12h 在 pm2 重启时清空.LiuzhouOpen2026 这种未来比赛冷启需要 probe + cubing.com
-// scrape + enrichPersonalRecords 共 ~2-3s,首次访问总卡.L2 落 PG,任何启动后第一个用户/cron
-// 命中即秒返回.每个 schema_version 一行,enrich 逻辑改时 bump 整体失效.
-
+// 两级共用按赛程划分的有效期。缓存始终存整场数据，过期时优先返回上次成功的结果。
 // v2: 同场比赛内纪录推进式判定(初赛破纪录后,后置轮较慢成绩不再误标 WR/CR/NR).
 // v3: 单次 PR 名次(pS)计入历史平均里的每一把(非最佳把),更晚更慢单次不再误标 PR2;
 //     语义变更但响应 shape 不变 → 必须 bump 整体失效,否则旧 payload 顶 7 天 TTL.
@@ -236,9 +227,19 @@ function ttlFor(source: SourceId): number {
 //     同日裁决永远停在第一次(池里只有自己)的结果上.
 const SCHEMA_VERSION = 8;
 
-const startDateCache = new Map<string, { d: string | null; end: string | null; at: number }>();
+const startDateCache = new Map<string, CompDates & { at: number }>();
 const START_DATE_CACHE_TTL = 60 * 60_000;
-type CompDates = { start: string | null; end: string | null };
+
+async function readFirstRound(wcaId: string, start: string | null): Promise<number | undefined> {
+  if (!start || Math.abs(Date.parse(start) - Date.now()) > 2 * 86_400_000) return;
+  try {
+    const [row] = await query<{ activities: unknown }>(
+      `SELECT data->'activities' AS activities FROM comp_schedule_cache
+        WHERE comp_id = ? AND data->>'startDate' = ?`, [wcaId, start],
+    );
+    return firstTimedRound(row?.activities, start);
+  } catch { return undefined; } // Never fetch WCIF on a snapshot read.
+}
 
 async function getCompStartDate(wcaId: string): Promise<string | null> {
   return (await getCompDates(wcaId)).start;
@@ -246,9 +247,19 @@ async function getCompStartDate(wcaId: string): Promise<string | null> {
 
 /** 比赛起止日.Reg 9i2 的判定单位是「日历日」,单日赛(start === end)才能确定
  *  每一轮落在哪天 —— 多日赛没有轮次日期,不参与跨比赛同日裁决. */
+const dateReads = new Map<string, Promise<CompDates>>();
 async function getCompDates(wcaId: string): Promise<CompDates> {
   const hit = startDateCache.get(wcaId);
-  if (hit && Date.now() - hit.at < START_DATE_CACHE_TTL) return { start: hit.d, end: hit.end };
+  if (hit && Date.now() - hit.at < (hit.start && Math.abs(Date.parse(hit.start) - Date.now()) < 2 * 86_400_000
+    ? 5 * 60_000 : START_DATE_CACHE_TTL)) return hit;
+  const pending = dateReads.get(wcaId);
+  if (pending) return pending;
+  const read = lookupDates(wcaId).finally(() => dateReads.delete(wcaId));
+  dateReads.set(wcaId, read);
+  return read;
+}
+
+async function lookupDates(wcaId: string): Promise<CompDates> {
   try {
     // 先精确匹配走 PK 索引(快路径).WCA 规范 id 有非直觉大小写(StartofSummerBeijing2026
     // 里的小写 of),缓存/feed 偶尔带异形大小写(StartOfSummer…)精确查不到 → null 会让近期窗
@@ -264,38 +275,16 @@ async function getCompDates(wcaId: string): Promise<CompDates> {
       );
     }
     // 规范成 YYYY-MM-DD:pg 对 DATE 列给的是 Date 对象,原样传下去会让 Date.parse(sd)
-    // (pickL2TtlMs 的 TTL 分档)和日期串比较都走进 "Sat Jul 25 2026 …" 的坑.
+    // (refreshInterval 的 TTL 分档)和日期串比较都走进 "Sat Jul 25 2026 …" 的坑.
     const d = ymd(rows[0]?.start_date);
     const end = ymd(rows[0]?.end_date);
-    startDateCache.set(wcaId, { d, end, at: Date.now() });
-    return { start: d, end };
+    const dates = { start: d, end, firstRoundAt: await readFirstRound(wcaId, d), at: Date.now() };
+    if (startDateCache.size >= 4096) startDateCache.delete(startDateCache.keys().next().value!);
+    startDateCache.set(wcaId, dates);
+    return dates;
   } catch {
     return { start: null, end: null };
   }
-}
-
-/** L2 TTL 分层:wca_db 过去比赛按「结束多久」分档;实时源按比赛日期距今天分档. */
-async function pickL2TtlMs(data: CompData): Promise<number> {
-  if (data.source === 'wca_db') {
-    // 刚进 dump 的比赛还可能被 WCA 订正(成绩/判罚)→ 7d 稳一点;
-    // 30 天以上的老比赛近乎静态(payload 全是向后看的历史量,只有改名和追溯订正会变)→ 30d。
-    // 过期也不阻塞:上面 SWR 先返旧再后台刷,TTL 在这里只决定「多久后台重算一次」。
-    const sd = await getCompStartDate(data.slug);
-    const daysAgo = sd ? (Date.now() - Date.parse(sd)) / 86400_000 : 0;
-    return (daysAgo > 30 ? 30 : 7) * 24 * 60 * 60_000;
-  }
-  const sd = await getCompStartDate(data.slug);
-  if (!sd) return 10 * 60_000; // 未入 dump 的新公示比赛
-  const days = (Date.parse(sd) - Date.now()) / 86400_000;
-  if (days < -30) return 24 * 60 * 60_000;  // 已结束 30d+,接近静态
-  if (days < 2 && days > -2) return 60_000; // 比赛日 ±1d
-  if (days < 60) return 10 * 60_000;        // 报名中
-  return 24 * 60 * 60_000;                  // 远期
-}
-
-async function readSnapshotL2(wcaId: string, source: SourceId): Promise<CompData | null> {
-  const hit = await readSnapshotL2Raw(wcaId, source);
-  return hit && !hit.stale ? hit.data : null;
 }
 
 // 过期的快照也读回来(带 stale 标记),供后台刷新策略使用:
@@ -308,20 +297,24 @@ async function readSnapshotL2Raw(
   wcaId: string,
   source: SourceId | readonly SourceId[],
 ): Promise<{ data: CompData; stale: boolean } | null> {
-  const upcoming = typeof source !== 'string';
+  const multi = typeof source !== 'string';
   try {
     const rows = await query<{ payload: CompData; expired: boolean; age_ms: number }>(
       `SELECT payload,
               expires_at <= NOW() AS expired,
               EXTRACT(EPOCH FROM (NOW() - fetched_at)) * 1000 AS age_ms
          FROM comp_snapshots
-        WHERE wca_id = ? AND ${upcoming ? 'source = ANY(?::text[])' : 'source = ?'} AND schema_version = ?
-        ${upcoming ? `AND fetched_at > NOW() - (? * INTERVAL '1 millisecond')
-          ORDER BY COALESCE(payload->'users' <> '{}'::jsonb, false) DESC,
-                   fetched_at DESC,
-                   CASE source WHEN 'cubing' THEN 0 WHEN 'wca' THEN 1 ELSE 2 END` : ''}
+        WHERE wca_id = ? AND ${multi ? 'source = ANY(?::text[])' : 'source = ?'} AND schema_version = ?
+        ${multi ? `AND fetched_at > NOW() - (?::double precision * INTERVAL '1 millisecond')
+          ORDER BY CASE
+            WHEN source = 'wca_db' THEN 0
+            WHEN EXISTS (SELECT 1 FROM jsonb_each(payload->'resultsByRound') AS rounds
+                          WHERE jsonb_array_length(rounds.value) > 0)
+              THEN CASE WHEN source = 'wca' THEN 1 ELSE 2 END
+            WHEN payload->'users' <> '{}'::jsonb THEN 3 ELSE 4 END,
+            fetched_at DESC` : ''}
         LIMIT 1`,
-      upcoming ? [wcaId, source, SCHEMA_VERSION, SERVE_STALE_MAX_MS] : [wcaId, source, SCHEMA_VERSION],
+      multi ? [wcaId, source, SCHEMA_VERSION, SERVE_STALE_MAX_MS] : [wcaId, source, SCHEMA_VERSION],
     );
     const row = rows[0];
     if (!row) return null;
@@ -335,15 +328,16 @@ async function readSnapshotL2Raw(
 
 async function writeSnapshotL2(data: CompData): Promise<void> {
   try {
-    const ttl = await pickL2TtlMs(data);
+    const ttl = refreshInterval(data, await getCompDates(data.slug));
     await query(
       `INSERT INTO comp_snapshots (wca_id, source, schema_version, payload, fetched_at, expires_at)
-       VALUES (?, ?, ?, ?::jsonb, NOW(), NOW() + (? || ' milliseconds')::interval)
+       VALUES (?, ?, ?, ?::jsonb, NOW(), NOW() + (?::double precision * INTERVAL '1 millisecond'))
        ON CONFLICT (wca_id, source, schema_version) DO UPDATE SET
          payload = EXCLUDED.payload,
          fetched_at = NOW(),
-         expires_at = EXCLUDED.expires_at`,
-      [data.slug, data.source, SCHEMA_VERSION, data, String(ttl)],
+         expires_at = EXCLUDED.expires_at
+       WHERE (comp_snapshots.payload->>'fetchedAt')::bigint <= (EXCLUDED.payload->>'fetchedAt')::bigint`,
+      [data.slug, data.source, SCHEMA_VERSION, data, ttl],
     );
   } catch (e) {
     console.warn(`[cubing-live] L2 write failed ${data.slug}/${data.source}:`, (e as Error).message);
@@ -407,14 +401,14 @@ async function syncPersonLiveResults(data: CompData): Promise<void> {
     const rowMap = new Map<string, Row>();
     for (const arr of Object.values(data.resultsByRound)) {
       if (!arr.length) continue;
-      for (const r of arr) {
+      const format = arr[0].f;
+      const ranked = [...arr].sort((a, b) => liveResultBetter(a, b, format));
+      let pos = 1;
+      for (const [index, r] of ranked.entries()) {
+        if (index && liveResultBetter(ranked[index - 1], r, format) !== 0) pos = index + 1;
         if (!hasPersonLiveResult(r.b, r.a, r.v)) continue;
         const wcaid = data.users[String(r.n)]?.wcaid;
-        if (!wcaid) continue; // newcomer 无 wcaid → 没有选手页,跳过
-        let pos = 1;
-        for (const o of arr) {
-          if (o !== r && liveResultBetter(o, r, o.f || r.f) < 0) pos++;
-        }
+        if (!wcaid) continue;
         rowMap.set(`${wcaid}|${r.e}|${r.r}`, {
           wcaid, eventId: r.e, roundId: r.r, format: r.f,
           pos, best: r.b, average: r.a, attempts: Array.isArray(r.v) ? r.v : [],
@@ -423,38 +417,39 @@ async function syncPersonLiveResults(data: CompData): Promise<void> {
     }
     const rows = [...rowMap.values()];
 
-    // 整场重写:先删后插,避免改判/退赛留下陈行。
-    await query(`DELETE FROM wca_live_person_results WHERE comp_id = ?`, [compId]);
-    if (rows.length === 0) return;
-
-    for (let i = 0; i < rows.length; i += PERSON_LIVE_INSERT_CHUNK) {
-      const chunk = rows.slice(i, i + PERSON_LIVE_INSERT_CHUNK);
-      // 12 列:wca_id, comp_id, comp_name, comp_date, event_id, round_type_id,
-      // format_id, pos, best, average, attempts(::jsonb,第 11), source。
-      // attempts 传裸数组 —— porsager 对 ::jsonb 参数自动 JSON 编码(再 JSON.stringify = 双重编码成标量)。
-      const tuples = chunk.map(() => `(?,?,?,?,?,?,?,?,?,?,?::jsonb,?)`).join(',');
-      const params: unknown[] = [];
-      for (const r of chunk) {
-        params.push(
-          r.wcaid, compId, compName, sd,
-          r.eventId, r.roundId, r.format,
-          r.pos, r.best, r.average, r.attempts, data.source,
+    // Publish all chunks atomically so readers never see a partially replaced index.
+    await withTransaction(async tx => {
+      await tx(`DELETE FROM wca_live_person_results WHERE comp_id = ?`, [compId]);
+      for (let i = 0; i < rows.length; i += PERSON_LIVE_INSERT_CHUNK) {
+        const chunk = rows.slice(i, i + PERSON_LIVE_INSERT_CHUNK);
+        // 12 列:wca_id, comp_id, comp_name, comp_date, event_id, round_type_id,
+        // format_id, pos, best, average, attempts(::jsonb,第 11), source。
+        // attempts 传裸数组 —— porsager 对 ::jsonb 参数自动 JSON 编码(再 JSON.stringify = 双重编码成标量)。
+        const tuples = chunk.map(() => `(?,?,?,?,?,?,?,?,?,?,?::jsonb,?)`).join(',');
+        const params: unknown[] = [];
+        for (const r of chunk) {
+          params.push(
+            r.wcaid, compId, compName, sd,
+            r.eventId, r.roundId, r.format,
+            r.pos, r.best, r.average, r.attempts, data.source,
+          );
+        }
+        await tx(
+          `INSERT INTO wca_live_person_results
+             (wca_id, comp_id, comp_name, comp_date, event_id, round_type_id, format_id, pos, best, average, attempts, source)
+           VALUES ${tuples}
+           ON CONFLICT (wca_id, comp_id, event_id, round_type_id) DO UPDATE SET
+             comp_name = EXCLUDED.comp_name, comp_date = EXCLUDED.comp_date,
+             format_id = EXCLUDED.format_id, pos = EXCLUDED.pos,
+             best = EXCLUDED.best, average = EXCLUDED.average,
+             attempts = EXCLUDED.attempts, source = EXCLUDED.source, updated_at = NOW()`,
+          params,
         );
       }
-      await query(
-        `INSERT INTO wca_live_person_results
-           (wca_id, comp_id, comp_name, comp_date, event_id, round_type_id, format_id, pos, best, average, attempts, source)
-         VALUES ${tuples}
-         ON CONFLICT (wca_id, comp_id, event_id, round_type_id) DO UPDATE SET
-           comp_name = EXCLUDED.comp_name, comp_date = EXCLUDED.comp_date,
-           format_id = EXCLUDED.format_id, pos = EXCLUDED.pos,
-           best = EXCLUDED.best, average = EXCLUDED.average,
-           attempts = EXCLUDED.attempts, source = EXCLUDED.source, updated_at = NOW()`,
-        params,
-      );
-    }
+    });
   } catch (e) {
     console.warn(`[person-live] sync failed for ${compId}:`, (e as Error).message);
+    throw e;
   }
 }
 
@@ -801,18 +796,23 @@ async function enrichPersonalRecords(data: CompData): Promise<void> {
   }
 }
 
-async function loadFromWca(wcaId: string, onProgress?: ProgressFn): Promise<CompData> {
+async function wcaResults(wcaId: string): Promise<WcaResultRow[]> {
+  const response = await wcaFetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}/results`);
+  requireWcaResponse(response, 'WCA results');
+  const results = await response.json();
+  if (!Array.isArray(results)) throw new Error('Invalid WCA results');
+  return results;
+}
+
+async function loadFromWca(wcaId: string, onProgress?: ProgressFn, knownResults?: WcaResultRow[]): Promise<CompData> {
   onProgress?.({ step: 'wca.fetch', done: 0, total: 2 });
-  // WCIF + results 并发.WCIF (~0.9s) 替代旧的 `/competitions/<id>` meta (~2.1s),省 ~1.2s 冷启.
-  // WCIF 提供准确的 events 结构(含每项真实轮次数 + format),meta 只给 event_ids 列表.
-  const [wcifRes, resultsRes] = await Promise.all([
-    fetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}/wcif/public`),
-    fetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}/results`),
+  const [wcif, results] = await Promise.all([
+    wcaFetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}/wcif/public`).then(async res => {
+      requireWcaResponse(res, 'WCA WCIF');
+      return await res.json() as WcifPublic;
+    }),
+    knownResults ?? wcaResults(wcaId),
   ]);
-  if (!wcifRes.ok) throw new Error(`WCA WCIF HTTP ${wcifRes.status}`);
-  if (!resultsRes.ok) throw new Error(`WCA results HTTP ${resultsRes.status}`);
-  const wcif = await wcifRes.json() as WcifPublic;
-  const results = await resultsRes.json() as WcaResultRow[];
   onProgress?.({ step: 'wca.fetch', done: 2, total: 2 });
   onProgress?.({ step: 'wca.transform', done: 0, total: 1 });
 
@@ -1202,64 +1202,48 @@ export async function tryLoadFromWcaDb(wcaId: string, onProgress?: ProgressFn): 
 
 // ─── WCA Live source (GraphQL) ─────────────────────────────────────────────
 
-const WCA_LIVE_API = 'https://live.worldcubeassociation.org/api';
-
 interface WcaLiveCompListItem { id: string; wcaId: string }
 const COMPS_LIST_TTL_MS = 60_000;
 let compsListCache: { at: number; list: WcaLiveCompListItem[] } = { at: 0, list: [] };
-
-async function gql<T = unknown>(query: string, variables?: Record<string, unknown>): Promise<T> {
-  const res = await fetch(WCA_LIVE_API, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-  });
-  if (!res.ok) throw new Error(`WCA Live HTTP ${res.status}`);
-  const j = await res.json() as { data?: T; errors?: { message: string }[] };
-  if (j.errors?.length) throw new Error(`WCA Live: ${j.errors[0].message}`);
-  if (!j.data) throw new Error('WCA Live: empty data');
-  return j.data;
-}
+let compsListPending: Promise<WcaLiveCompListItem[]> | undefined;
 
 async function getWcaLiveCompsList(): Promise<WcaLiveCompListItem[]> {
   if (Date.now() - compsListCache.at < COMPS_LIST_TTL_MS) return compsListCache.list;
   const from = new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString().slice(0, 10);
-  const data = await gql<{ competitions: WcaLiveCompListItem[] }>(
+  if (compsListPending) return compsListPending;
+  compsListPending = wcaLiveQuery<{ competitions: WcaLiveCompListItem[] }>(
     'query Q($from: Date!) { competitions(from: $from, limit: 5000) { id wcaId } }',
     { from },
-  );
-  compsListCache = { at: Date.now(), list: data.competitions };
-  return data.competitions;
+  ).then(({ competitions }) => {
+    if (!Array.isArray(competitions)) throw new Error('WCA Live: invalid competition list');
+    compsListCache = { at: Date.now(), list: competitions };
+    return competitions;
+  }).finally(() => { compsListPending = undefined; });
+  return compsListPending;
 }
 
 async function probeWcaLive(wcaId: string): Promise<string | null> {
   try {
     const list = await getWcaLiveCompsList();
     return list.find(c => c.wcaId === wcaId)?.id ?? null;
-  } catch { return null; }
+  } catch (error) {
+    // An unavailable directory is not evidence that a competition isn't on Live.
+    // Its last known mapping is revalidated against competition.wcaId before use.
+    const prior = compsListCache.list.find(c => c.wcaId === wcaId);
+    if (prior) return prior.id;
+    throw error;
+  }
 }
 
-interface WcaLiveRound {
-  id: string;
-  name: string;
-  number: number;
-  format: { id: string };
-}
 interface WcaLiveCompEvent {
   event: { id: string };
   rounds: WcaLiveRound[];
 }
-interface WcaLiveAttempt { result: number }
-interface WcaLiveResult {
-  id: string;
-  ranking: number | null;
-  best: number | null;
-  average: number | null;
-  // WCA Live GraphQL 返回 camelCase — 写成 snake_case 会恒 undefined,上游 tag 全丢.
-  singleRecordTag: string | null;
-  averageRecordTag: string | null;
-  attempts: WcaLiveAttempt[];
-  person: { id: string; name: string; wcaId: string; country: { iso2: string } };
+
+async function savedWcaLiveCompetition(wcaId: string): Promise<CompData | undefined> {
+  const automatic = cache.get(`${wcaId}:auto`);
+  const data = automatic?.source === 'wca_live' ? automatic : await savedSnapshot(wcaId, 'wca_live');
+  if (data?.source === 'wca_live' && data.slug === wcaId && !data.partial && data.wcaLiveId) return data;
 }
 
 async function loadFromWcaLive(wcaId: string, onProgress?: ProgressFn, prefetchedInternalId?: string): Promise<CompData> {
@@ -1267,104 +1251,113 @@ async function loadFromWcaLive(wcaId: string, onProgress?: ProgressFn, prefetche
   if (!internalId) throw new Error('Not on WCA Live');
 
   onProgress?.({ step: 'meta', done: 0, total: 1 });
-  const metaData = await gql<{ competition: { id: string; wcaId: string; name: string; competitionEvents: WcaLiveCompEvent[] } }>(
+  const metaData = await wcaLiveQuery<{ competition: { id: string; wcaId: string; name: string; competitionEvents: WcaLiveCompEvent[] } }>(
     `query Q($id: ID!) {
       competition(id: $id) {
         id wcaId name
         competitionEvents {
           event { id }
-          rounds { id name number format { id } }
+          rounds { id name number format { id } finished active numEnteredResults }
         }
       }
     }`,
     { id: internalId },
   );
   const comp = metaData.competition;
+  if (comp?.id !== internalId || comp.wcaId !== wcaId || !Array.isArray(comp.competitionEvents)) {
+    throw new Error('WCA Live: invalid competition');
+  }
+  const saved = await savedWcaLiveCompetition(wcaId);
+  const previous = saved?.wcaLiveId === internalId ? saved : undefined;
+  const priorResults = new Set(previous?.events.flatMap(e => e.rs
+    .filter(r => previous.resultsByRound[`${e.i}:${r.i}`]?.length)
+    .map(r => r.liveId)));
   onProgress?.({ step: 'meta', done: 1, total: 1 });
 
   // 把 WCA Live 的 round.number (1/2/3/...) → 我们的 round_type_id ('1'/'2'/'3'/'f')
   // 最后一轮永远 'f',其它按 number 字符串
   const events: EventMeta[] = [];
-  type RoundLink = { liveId: string; eventId: string; roundTypeId: string; format: string };
+  type RoundLink = { meta: WcaLiveRound; round: RoundMeta };
   const roundLinks: RoundLink[] = [];
   for (const ce of comp.competitionEvents) {
     const total = ce.rounds.length;
     const rs: RoundMeta[] = [];
     ce.rounds.forEach((r, idx) => {
+      if (!r.id || !r.format?.id || typeof r.active !== 'boolean' || typeof r.finished !== 'boolean') {
+        throw new Error('WCA Live: incomplete round metadata');
+      }
       const isFinal = idx === total - 1;
       const roundTypeId = isFinal ? 'f' : String(r.number);
-      rs.push({
+      const round: RoundMeta = {
         i: roundTypeId, e: ce.event.id, f: r.format.id,
-        // s 默认 0(未开始);下面逐轮查 round.finished/active 再灌真实状态.
-        // ⚠️ 别再硬编码 s:1:它会让"决赛结束才出领奖台"等按轮状态判断的逻辑全部误判.
-        co: 0, tl: 0, n: 0, s: 0, rn: 0, tt: 0,
+        co: 0, tl: 0, n: 0, s: r.finished ? 1 : r.active ? 2 : 0, rn: 0, tt: 0,
         name: r.name,
         liveId: r.id,
-      });
-      roundLinks.push({ liveId: r.id, eventId: ce.event.id, roundTypeId, format: r.format.id });
+      };
+      rs.push(round);
+      // Don't fetch empty future rounds. A reset to zero must be confirmed with a full round read.
+      const hadResults = priorResults.delete(r.id);
+      if (r.active || r.finished || r.numEnteredResults !== 0 || hadResults) {
+        roundLinks.push({ meta: r, round });
+      }
     });
     events.push({ i: ce.event.id, name: ce.event.id, rs });
   }
+  if (priorResults.size) throw new Error('WCA Live: missing previously populated round');
 
   const users: Record<string, User> = {};
-  // 选手号映射:有 wcaId 用 wcaId,新人(wcaId 为空)用 WCA Live 稳定 person.id 兜底(`p:<id>`).
-  // 关键:每个人(含新人)都必须入 map,num 才能用 size+1 单调递增 —— 否则新人不入 map、
-  // size 不增,下一个新人/选手会拿到相同 num 撞号(同号被后写者覆盖 → 同名多行/张冠李戴).
+  // Keep previously assigned numbers even when rounds change ordering or a newcomer receives a WCA ID.
   const numByPerson = new Map<string, number>();
+  let nextNumber = 1;
+  for (const user of Object.values(previous?.users ?? {})) {
+    if (user.livePersonId) numByPerson.set(`p:${user.livePersonId}`, user.number);
+    if (user.wcaid) numByPerson.set(user.wcaid, user.number);
+    nextNumber = Math.max(nextNumber, user.number + 1);
+  }
   const resultsByRound: Record<string, LiveResult[]> = {};
 
   onProgress?.({ step: 'wca_live.results', done: 0, total: roundLinks.length });
-  // 串行,WCA Live 单 query complexity 受限,batch 容易超限。30 个 round 大约 3-5s。
-  for (let i = 0; i < roundLinks.length; i++) {
-    const link = roundLinks[i];
-    try {
-      const data = await gql<{ round: { finished: boolean; active: boolean; results: WcaLiveResult[] } }>(
-        `query Q($id: ID!) {
-          round(id: $id) {
-            finished active
-            results {
-              id ranking best average
-              singleRecordTag averageRecordTag
-              attempts { result }
-              person { id name wcaId country { iso2 } }
-            }
-          }
-        }`,
-        { id: link.liveId },
-      );
-      const list = data.round.results;
-      const liveResults: LiveResult[] = [];
-      for (const r of list) {
-        const wid = r.person.wcaId || '';
-        const pkey = wid || `p:${r.person.id}`;
-        let num = numByPerson.get(pkey);
-        if (num === undefined) {
-          num = numByPerson.size + 1;
-          numByPerson.set(pkey, num);
-          users[String(num)] = {
-            number: num, name: r.person.name, wcaid: wid,
-            region: (r.person.country.iso2 || '').toLowerCase(),
-          };
-        }
-        liveResults.push({
-          i: parseInt(r.id, 10) || 0, c: 0, n: num,
-          e: link.eventId, r: link.roundTypeId, f: link.format,
-          b: r.best ?? 0, a: r.average ?? 0,
-          v: r.attempts.map(a => a.result),
-          // WCA Live 也会给 'PR' —— 个人最佳走 pS/pA 名次机制,这里只收地区纪录.
-          sr: RECORD_TAGS.has(r.singleRecordTag ?? '') ? r.singleRecordTag as string : '',
-          ar: RECORD_TAGS.has(r.averageRecordTag ?? '') ? r.averageRecordTag as string : '',
-        });
+  // Fetch active rounds first. If a request fails, keep the last complete competition and
+  // reuse the already validated rounds on the next refresh. Never replace a round with a failed read.
+  roundLinks.sort((a, b) => Number(b.meta.active) - Number(a.meta.active));
+  for (const [i, { meta, round }] of roundLinks.entries()) {
+    const data = await readWcaLiveRound({
+      wcaId, compId: internalId, eventId: round.e, roundId: meta.id, format: round.f,
+    }, meta);
+    // Older snapshots had no livePersonId. Reuse their newcomer number by stable result ID
+    // within this exact upstream round, even when the final round's display key has changed.
+    const priorRound = previous?.events.find(e => e.i === round.e)?.rs.find(r => r.liveId === meta.id);
+    const legacyNumbers = new Map<number, number>();
+    if (priorRound && previous) {
+      for (const row of previous.resultsByRound[`${round.e}:${priorRound.i}`] ?? []) {
+        const user = previous.users[String(row.n)];
+        if (user && !user.wcaid && !user.livePersonId) legacyNumbers.set(row.i, row.n);
       }
-      resultsByRound[`${link.eventId}:${link.roundTypeId}`] = liveResults;
-      const rd = events.find(e => e.i === link.eventId)?.rs.find(x => x.i === link.roundTypeId);
-      if (rd) {
-        rd.rn = liveResults.length; rd.tt = liveResults.length;
-        // 真实轮状态:finished=已结束(1) / active=进行中(2) / 否则未开始(0).
-        // 决赛 finished 才会让 client 出该项目领奖台.
-        rd.s = data.round.finished ? 1 : (data.round.active ? 2 : 0);
+    }
+    const liveResults: LiveResult[] = [];
+    for (const r of data.results) {
+      const wid = r.person.wcaId || '';
+      const pkey = `p:${r.person.id}`;
+      const num = numByPerson.get(pkey) ?? numByPerson.get(wid) ?? legacyNumbers.get(Number(r.id)) ?? nextNumber++;
+      numByPerson.set(pkey, num);
+      if (wid) numByPerson.set(wid, num);
+      if (!users[String(num)] || (wid && !users[String(num)].wcaid)) {
+        users[String(num)] = {
+          number: num, name: r.person.name, wcaid: wid, livePersonId: r.person.id,
+          region: r.person.country.iso2.toLowerCase(),
+        };
       }
-    } catch { /* 单个 round 失败不致命,继续 */ }
+      liveResults.push({
+        i: Number(r.id), c: 0, n: num,
+        e: round.e, r: round.i, f: round.f,
+        b: r.best ?? 0, a: r.average ?? 0, v: r.attempts.map(a => a.result),
+        sr: RECORD_TAGS.has(r.singleRecordTag ?? '') ? r.singleRecordTag as string : '',
+        ar: RECORD_TAGS.has(r.averageRecordTag ?? '') ? r.averageRecordTag as string : '',
+      });
+    }
+    resultsByRound[`${round.e}:${round.i}`] = liveResults;
+    round.rn = round.tt = liveResults.length;
+    round.s = data.finished ? 1 : data.active ? 2 : 0;
     onProgress?.({ step: 'wca_live.results', done: i + 1, total: roundLinks.length });
   }
 
@@ -1388,7 +1381,7 @@ async function loadFromWcaLive(wcaId: string, onProgress?: ProgressFn, prefetche
 async function loadFromCubing(wcaId: string, onProgress?: ProgressFn, prefetchedMeta?: ScrapedMeta): Promise<CompData> {
   let meta: ScrapedMeta;
   if (prefetchedMeta) {
-    meta = prefetchedMeta;
+    meta = structuredClone(prefetchedMeta);
     onProgress?.({ step: 'meta', done: 1, total: 1 });
   } else {
     onProgress?.({ step: 'meta', done: 0, total: 1 });
@@ -1446,24 +1439,25 @@ async function scrapeCompetitors(cubingSlug: string, onProgress?: ProgressFn): P
 // ─── Source probing ───────────────────────────────────────────────────────
 
 const PROBE_TTL_MS = 5 * 60_000;
-interface ProbeResult { wca: boolean; cubingMeta: ScrapedMeta | null; wcaLiveId: string | null; at: number }
+interface ProbeResult { wca: boolean; cubingMeta: ScrapedMeta | null; wcaLiveId: string | null; liveError?: unknown; at: number }
 const probeCache = new Map<string, ProbeResult>();
 
-async function probeSources(wcaId: string): Promise<ProbeResult> {
+async function probeSources(wcaId: string, knownWca = false): Promise<ProbeResult> {
   const hit = probeCache.get(wcaId);
   if (hit && Date.now() - hit.at < PROBE_TTL_MS) return hit;
   const heuristicSlug = wcaIdToCubingSlug(wcaId);
   const listed = await findCubingCompetition(wcaId).catch(() => undefined);
+  let liveError: unknown;
   const [wcaInfo, heuristicMeta, wcaLiveId] = await Promise.all([
     // GET(非 HEAD)顺带拿 name,用于校正 cubing slug —— 无横杠 WCA ID 反推会把内部大写词误拆(GraDUAL→Gra-DUAL).
-    fetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}`)
+    knownWca ? { ok: true, name: undefined } : wcaFetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}`)
       .then(async r => {
         if (!r.ok) return { ok: false, name: undefined as string | undefined };
         return { ok: true, name: (await r.json() as { name?: string }).name };
       })
       .catch(() => ({ ok: false, name: undefined as string | undefined })),
     listed === null ? Promise.resolve(null) : scrapeMeta(listed?.alias ?? heuristicSlug).catch(() => null),
-    probeWcaLive(wcaId),
+    probeWcaLive(wcaId).catch(error => { liveError = error; return null; }),
   ]);
   let cubingMeta = heuristicMeta;
   // 启发式 slug 404 但按真实比赛名推出的 slug 不同(仅内部大写词比赛会出现)→ 用比赛名再抓一次.
@@ -1471,26 +1465,15 @@ async function probeSources(wcaId: string): Promise<ProbeResult> {
     const nameSlug = nameToCubingSlug(wcaInfo.name);
     if (nameSlug && nameSlug !== heuristicSlug) cubingMeta = await scrapeMeta(nameSlug).catch(() => null);
   }
-  const result: ProbeResult = { wca: wcaInfo.ok, cubingMeta, wcaLiveId, at: Date.now() };
-  probeCache.set(wcaId, result);
+  const result: ProbeResult = { wca: wcaInfo.ok, cubingMeta, wcaLiveId, liveError, at: Date.now() };
+  if (!liveError) {
+    if (probeCache.size >= 1024) probeCache.delete(probeCache.keys().next().value!);
+    probeCache.set(wcaId, result);
+  }
   return result;
 }
 
 type SourceChoice = 'auto' | SourceId;
-
-/** 默认源选择规则:
- *  - cubing+wca 都有(中国赛后) → wca (WCA REST API 数据更权威)
- *  - wca_live+wca 都有 → 先读取 WCA，未公示成绩时用 WCA Live 补充
- *  - 单一源 → 该源 */
-function defaultSource(available: SourceId[]): SourceId {
-  if (available.includes('wca')) return 'wca';
-  if (available.includes('wca_live')) return 'wca_live';
-  return available[0];
-}
-
-function shouldUseWcaLive(wca: CompData, live: CompData): boolean {
-  return hasCompResults(live) || (Object.keys(wca.users).length === 0 && Object.keys(live.users).length > 0);
-}
 
 /** WCA announce-only (results=[]) 比赛用 cubing.com 报名表填 users + 拿 wca_persons 补全名. */
 async function enrichUsersWithChineseNames(competitorUsers: Record<string, User>): Promise<Record<string, User>> {
@@ -1525,7 +1508,8 @@ function refreshWcaDb(wcaId: string, cacheKey: string, onProgress?: ProgressFn, 
         const data = await tryLoadFromWcaDb(wcaId, onProgress);
         if (data) {
           data.availableSources = ['wca_db'];
-          setL1AndL2(cacheKey, data);
+          await prepareRecords(data);
+          await setL1AndL2(cacheKey, data);
           return data;
         }
         return null;
@@ -1539,329 +1523,257 @@ function refreshWcaDb(wcaId: string, cacheKey: string, onProgress?: ProgressFn, 
   return pending;
 }
 
-/** loadComp 对外入口:加载完统一把推断纪录写进 inferredPool(首页「纪录」列表的数据源).
- *  挂在这一层是因为 loadCompInner 有十几条 return 路径(L1 / L2 / inflight / 各源 / 各 fallback),
- *  挂里面必漏;而首页纪录一漏就是"比赛页有、首页没有". */
-async function loadComp(wcaId: string, choice: SourceChoice = 'auto', onProgress?: ProgressFn, background = false): Promise<CompData> {
-  const data = await loadCompInner(wcaId, choice, onProgress, background);
-  // A pre-competition roster already includes the PBs needed by the psych sheet.
-  // Record adjudication can fetch extra data and is only needed once results start.
-  if (choice === 'auto' && !hasCompResults(data) && isUpcomingDate(await getCompStartDate(wcaId))) return data;
-  await enrichRecordTags(data);
-  try {
+// Record adjudication and newcomer history can involve additional I/O. Do the work once
+// per successful replacement, and again in prewarm for same-day record corrections.
+const preparing = new WeakMap<CompData, Promise<void>>();
+async function prepareRecords(data: CompData): Promise<void> {
+  if (!hasCompResults(data)) return;
+  const pending = preparing.get(data);
+  if (pending) return pending;
+  const work = (async () => {
+    await enrichRecordTags(data);
     await rememberInferred(data);
-  } catch (e) {
-    console.warn(`[cubing-live] rememberInferred failed for ${wcaId}:`, (e as Error).message);
-  }
-  return data;
+  })().catch(e => {
+    console.warn(`[cubing-live] record enrichment failed for ${data.slug}:`, (e as Error).message);
+  }).finally(() => preparing.delete(data));
+  preparing.set(data, work);
+  return work;
 }
 
 /** Read notification destinations without re-entering notification observation. */
 export async function resolveRecordResult(compId: string, target: RecordResultTarget, tag: string, iso2: string) {
-  const data = await loadCompInner(compId);
+  const { data } = await loadComp(compId);
   return { href: recordResultHref(data, target), tied: tiedBeforeResult(data, target, tag, iso2) };
 }
 
-function isUpcomingDate(start: string | null): boolean {
-  // Start dates are local to the venue. Leave the live path in charge once
-  // the start date could have arrived in any time zone (UTC+14).
-  const latestLocalDate = new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
-  return !!start && start > latestLocalDate;
+async function refreshSources(
+  id: string, choice: SourceChoice, dates: CompDates, prior: CompData | undefined,
+  onProgress?: ProgressFn, background = false,
+): Promise<CompData> {
+  const upcoming = beforeCompetition(dates) && !(prior && hasCompResults(prior));
+  const followingLive = (prior?.source === 'cubing' || prior?.source === 'wca_live')
+    && !!dates.end && !competitionEnded(dates);
+  if (choice === 'wca_db' || (choice === 'auto' && !upcoming && !followingLive)) {
+    const official = await refreshWcaDb(id, `${id}:wca_db`, onProgress, background);
+    if (official) return official;
+    if (choice === 'wca_db' || prior?.source === 'wca_db') throw new Error(`No data on wca_db for ${id}`);
+  }
+
+  const available = new Set(prior?.availableSources ?? []);
+  const finish = (data: CompData) => {
+    available.add(data.source);
+    data.availableSources = [...available];
+    return data;
+  };
+  if (choice === 'wca') return finish(await loadFromWca(id, onProgress, upcoming ? [] : undefined));
+  if (choice === 'wca_live') return finish(await loadFromWcaLive(id, onProgress, prior?.wcaLiveId));
+  if (choice === 'cubing') {
+    const meta = prior?.cubingSlug ? await scrapeMeta(prior.cubingSlug) : (await probeSources(id)).cubingMeta;
+    if (!meta) throw new Error('No data on cubing');
+    return finish(await loadFromCubing(id, onProgress, meta));
+  }
+
+  if (prior?.source === 'wca' && hasCompResults(prior)) {
+    const results = await wcaResults(id);
+    if (!results.length) throw new Error('Official results unavailable');
+    return finish(await loadFromWca(id, onProgress, results));
+  }
+
+  // A known live feed should not need WCIF, a directory search or a second feed
+  // to stay live. After the last day, check for publication before refreshing it.
+  const knownLive = prior?.source === 'cubing' && prior.cubingSlug
+    || prior?.source === 'wca_live' && prior.wcaLiveId;
+  if (prior && knownLive && (!upcoming || prior.source === 'cubing')) {
+    if (competitionEnded(dates) || !dates.end) {
+      try {
+        const results = await wcaResults(id);
+        if (results.length) return finish(await loadFromWca(id, onProgress, results));
+      } catch (error) {
+        // Publication check failed. A working live feed is still useful.
+        console.warn(`[cubing-live] publication check failed for ${id}:`, (error as Error).message);
+      }
+    }
+    return finish(prior.source === 'cubing'
+      ? await loadFromCubing(id, onProgress, await scrapeMeta(prior.cubingSlug!))
+      : await loadFromWcaLive(id, onProgress, prior.wcaLiveId));
+  }
+  if (upcoming && dates.start) {
+    // No result/round probes before the first scheduled round. A Chinese
+    // competition can have its entire registration list on cubing.com.
+    if (!prior || prior.cubingSlug || !Object.keys(prior.users).length) {
+      const alias = prior?.cubingSlug ?? (await findCubingCompetition(id).catch(() => null))?.alias;
+      if (alias) {
+        try { return finish(await loadFromCubing(id, onProgress, await scrapeMeta(alias))); }
+        catch { /* WCIF fallback below */ }
+      }
+    }
+    const roster = await loadFromWca(id, onProgress, []);
+    if (!Object.keys(roster.users).length) await fillMissingRoster(roster, onProgress);
+    return finish(roster);
+  }
+
+  // Check official results first on cold reads, but never require a successful
+  // WCIF download before using an available live source.
+  const [probe, result] = await Promise.all([
+    probeSources(id, !!dates.start),
+    wcaResults(id).then(rows => ({ rows, error: undefined }), error => ({ rows: undefined, error })),
+  ]);
+  if (probe.cubingMeta) available.add('cubing');
+  if (probe.wcaLiveId) available.add('wca_live');
+  if (probe.wca) available.add('wca');
+  let failure: unknown = result.error ?? probe.liveError;
+  if (result.rows?.length) {
+    try { return finish(await loadFromWca(id, onProgress, result.rows)); }
+    catch (error) { failure = error; }
+  }
+  if (probe.cubingMeta) {
+    try { return finish(await loadFromCubing(id, onProgress, probe.cubingMeta)); }
+    catch (error) { failure ??= error; }
+  }
+  let live: CompData | undefined;
+  if (probe.wcaLiveId) {
+    try {
+      live = await loadFromWcaLive(id, onProgress, probe.wcaLiveId);
+      if (hasCompResults(live)) return finish(live);
+    } catch (error) { failure ??= error; }
+  }
+  if (failure instanceof WcaReadDeferred || result.rows?.length || result.error || (prior && hasCompResults(prior))) {
+    throw failure ?? new Error('Missing live results');
+  }
+  if (!probe.wca && !dates.start) {
+    if (live) return finish(live);
+    throw failure ?? new Error('Not found on cubing.com / WCA Live / WCA');
+  }
+  const roster = await loadFromWca(id, onProgress, []);
+  if (Object.keys(roster.users).length) return finish(roster);
+  if (live && Object.keys(live.users).length) return finish(live);
+  await fillMissingRoster(roster, onProgress);
+  return finish(roster);
 }
 
-async function loadCompInner(wcaId: string, choice: SourceChoice = 'auto', onProgress?: ProgressFn, background = false): Promise<CompData> {
-  if (choice !== 'auto') return loadCompFromSources(wcaId, choice, onProgress, background);
+async function fillMissingRoster(data: CompData, onProgress?: ProgressFn) {
+  try {
+    const alias = (await findCubingCompetition(data.slug))?.alias;
+    if (!alias) return;
+    const users = await scrapeCompetitors(alias, onProgress);
+    if (!Object.keys(users).length) return;
+    data.users = await enrichUsersWithChineseNames(users);
+    data.cubingSlug = alias;
+    await enrichPersonalRecords(data);
+  } catch (e) {
+    console.warn(`[cubing-live] competitors fallback failed for ${data.slug}:`, (e as Error).message);
+  }
+}
 
-  let dates = await getCompDates(wcaId);
-  if (!dates.start) {
-    // Newly announced competitions may already be in the published calendar
-    // but still be absent from the weekly WCA database import.
-    const catalogue = await getUpcomingComps().catch(() => []);
-    const listed = catalogue.find(comp => comp.id === wcaId);
-    if (listed?.start_date) {
-      dates = { start: listed.start_date, end: listed.end_date ?? null };
-      startDateCache.set(wcaId, { d: dates.start, end: dates.end, at: Date.now() });
+type Loaded = { data: CompData; dates: CompDates; stale: boolean };
+const snapshotReads = new Map<string, Promise<CompData | undefined>>();
+function savedSnapshot(id: string, choice: SourceChoice): Promise<CompData | undefined> {
+  const key = `${id}:${choice}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.fetchedAt <= SERVE_STALE_MAX_MS) return Promise.resolve(hit);
+  const current = snapshotReads.get(key);
+  if (current) return current;
+  const read = readSnapshotL2Raw(id, choice === 'auto' ? ['wca_db', 'wca', 'cubing', 'wca_live'] : choice)
+    .then(stored => {
+      if (!stored) return undefined;
+      if (stored.stale) expiredSnapshots.add(stored.data);
+      l1Set(key, stored.data);
+      return stored.data;
+    }).finally(() => snapshotReads.delete(key));
+  snapshotReads.set(key, read);
+  return read;
+}
+
+async function calendarDates(id: string, dates: CompDates): Promise<CompDates> {
+  const listed = (await getUpcomingComps().catch(() => [])).find(comp => comp.id === id);
+  if (!listed?.start_date) return dates;
+  const found = { start: listed.start_date, end: listed.end_date ?? null, firstRoundAt: await readFirstRound(id, listed.start_date) };
+  startDateCache.set(id, { ...found, at: Date.now() });
+  return found;
+}
+
+// Early v8 snapshots were saved before record and gender enrichment. Upgrade
+// only their derived fields, without extending source freshness or holding up a reader.
+const upgrades = new WeakMap<CompData, Promise<void>>();
+function upgradeSnapshot(data: CompData): Promise<void> {
+  const pending = upgrades.get(data);
+  if (pending) return pending;
+  const task = prepareRecords(data).then(async () => {
+    if (!data.newcomerRecords) {
+      setTimeout(() => upgrades.delete(data), 60_000).unref();
+      return;
     }
-  }
-  if (!isUpcomingDate(dates.start)) {
-    return loadCompFromSources(wcaId, choice, onProgress, background, dates);
+    await query(
+      `UPDATE comp_snapshots SET payload = ?::jsonb
+        WHERE wca_id = ? AND source = ? AND schema_version = ?
+          AND (payload->>'fetchedAt')::bigint = ? AND NOT jsonb_exists(payload, 'newcomerRecords')`,
+      [data, data.slug, data.source, SCHEMA_VERSION, data.fetchedAt],
+    );
+  }).catch(e => console.warn(`[cubing-live] snapshot upgrade failed for ${data.slug}:`, (e as Error).message));
+  upgrades.set(data, task);
+  return task;
+}
+
+function missingCubingRounds(previous: CompData, data: CompData): boolean {
+  if (previous.source !== 'cubing' || data.source !== 'cubing') return false;
+  const fetched = new Set(data.events.flatMap(e => e.rs
+    .filter(r => Array.isArray(data.resultsByRound[`${e.i}:${r.i}`]))
+    .map(r => `${e.i}:${r.liveId ?? r.i}`)));
+  // A complete round with [] can be a correction. A missing round is not one.
+  return previous.events.some(e => e.rs.some(r => previous.resultsByRound[`${e.i}:${r.i}`]?.length
+    && !fetched.has(`${e.i}:${r.liveId ?? r.i}`)));
+}
+
+async function loadComp(id: string, choice: SourceChoice = 'auto', onProgress?: ProgressFn, background = false): Promise<Loaded> {
+  const key = `${id}:${choice}`;
+  const [prior, dates] = await Promise.all([savedSnapshot(id, choice), getCompDates(id)]);
+  if (prior && !expiredSnapshots.has(prior) && Date.now() - prior.fetchedAt < refreshInterval(prior, dates)) {
+    if (!prior.newcomerRecords && hasCompResults(prior)) {
+      const upgrade = upgradeSnapshot(prior);
+      if (!background) return { data: prior, dates, stale: true };
+      await upgrade;
+    } else if (background) await prepareRecords(prior);
+    return { data: prior, dates, stale: false };
   }
 
-  const key = `${wcaId}:upcoming`;
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.fetchedAt < UPCOMING_ROSTER_TTL_MS) return { ...cached };
-  const stored = await readSnapshotL2Raw(wcaId, ['cubing', 'wca', 'wca_live']);
-  // A refresh may have finished while the database read was in progress.
-  const latest = cache.get(key);
-  if (latest && Date.now() - latest.fetchedAt < UPCOMING_ROSTER_TTL_MS) return { ...latest };
-
-  if (stored && !stored.stale && Date.now() - stored.data.fetchedAt < UPCOMING_ROSTER_TTL_MS) {
-    l1Set(key, stored.data);
-    return { ...stored.data };
-  }
-
-  const snapshot = stored?.data ?? latest;
   let refresh = inflight.get(key);
   if (!refresh) {
-    if (snapshot && upcomingRefreshBackoff.has(wcaId)) return { ...snapshot };
-    refresh = loadCompFromSources(wcaId, choice, snapshot ? undefined : onProgress, background, dates, true)
-      .then(data => {
-        l1Set(key, data);
+    if (prior && (refreshBackoff.get(key) ?? 0) > Date.now()) return { data: prior, dates, stale: true };
+    const effectiveDates = !dates.start && choice === 'auto' && !(prior && hasCompResults(prior))
+      ? calendarDates(id, dates) : Promise.resolve(dates);
+    refresh = effectiveDates.then(current => refreshSources(id, choice, current, prior, prior ? undefined : onProgress, background || !!prior))
+      .then(async data => {
+        if (prior && missingCubingRounds(prior, data)) throw new Error('Missing previously populated cubing.com round');
+        if (prior && ((hasCompResults(prior) && !hasCompResults(data))
+          || (Object.keys(prior.users).length && !Object.keys(data.users).length))) {
+          throw new Error('Empty replacement for a populated snapshot');
+        }
+        if (data.source !== 'wca_db') {
+          await prepareRecords(data);
+          await setL1AndL2(`${id}:${data.source}`, data);
+        }
+        if (choice === 'auto') l1Set(key, data);
+        else cache.delete(`${id}:auto`); // Re-evaluate source precedence on the next automatic read.
         return data;
-      })
-      .catch(error => {
-        if (!snapshot) throw error;
-        console.warn(`[cubing-live] upcoming roster refresh failed for ${wcaId}:`, (error as Error).message);
-        upcomingRefreshBackoff.add(wcaId);
-        setTimeout(() => upcomingRefreshBackoff.delete(wcaId), CUBING_CACHE_TTL_MS).unref();
-        return snapshot;
-      })
-      .finally(() => { inflight.delete(key); });
+      }).finally(() => inflight.delete(key));
     inflight.set(key, refresh);
+    if (prior) void refresh.catch(error => {
+      const seconds = upstreamRetryAfter(error) ?? 60;
+      const until = Date.now() + seconds * 1000;
+      refreshBackoff.set(key, until);
+      setTimeout(() => { if (refreshBackoff.get(key) === until) refreshBackoff.delete(key); }, Math.min(seconds * 1000, 2_147_483_647)).unref();
+      const label = beforeCompetition(dates) ? 'upcoming roster' : 'snapshot';
+      console.warn(`[cubing-live] ${label} refresh failed for ${id}:`, (error as Error).message);
+    });
   }
-
-  // The serial prewarm loop can await refreshes. Visitors can use the snapshot
-  // immediately, including when they join a cold load already in progress.
-  if (snapshot && !background) {
-    void refresh.catch(() => {});
-    return { ...snapshot };
+  if (prior && !background) return { data: prior, dates, stale: true };
+  try {
+    const data = await refresh;
+    return { data, dates: startDateCache.get(id) ?? dates, stale: false };
+  } catch (e) {
+    if (prior) return { data: prior, dates, stale: true };
+    throw e;
   }
-  return { ...await refresh };
-}
-
-async function loadCompFromSources(
-  wcaId: string, choice: SourceChoice, onProgress?: ProgressFn, background = false,
-  dates?: CompDates, upcoming = false,
-): Promise<CompData> {
-  // wca_db fast-path: 命中即独占,不发外部 probe.单次 PG 查直接出全部数据.
-  if (!upcoming && (choice === 'auto' || choice === 'wca_db')) {
-    const cacheKey = `${wcaId}:wca_db`;
-    const cached = cache.get(cacheKey);
-    if (cached && Date.now() - cached.fetchedAt < ttlFor('wca_db')) {
-      return { ...cached, availableSources: ['wca_db'] };
-    }
-    // L2: pm2 重启后 L1 空,从 PG 兜底.比 tryLoadFromWcaDb 全跑省 ~100-200ms (TOAST decompress + serialize).
-    const l2 = await readSnapshotL2Raw(wcaId, 'wca_db');
-    if (l2 && !l2.stale) {
-      l1Set(cacheKey, l2.data);
-      return { ...l2.data, availableSources: ['wca_db'] };
-    }
-    if (l2?.stale) {
-      // stale-while-revalidate:旧快照当场返回,重算(大比赛几分钟)扔后台.不写 L1 —
-      // 让下一个请求还能走到这里、看到新鲜的那份;后台跑完会自己填 L1/L2.
-      void refreshWcaDb(wcaId, cacheKey, undefined, true).catch(() => {});
-      return { ...l2.data, availableSources: ['wca_db'] };
-    }
-    const result = await refreshWcaDb(wcaId, cacheKey, onProgress, background);
-    if (result) return result;
-    if (choice === 'wca_db') throw new Error(`No data on wca_db for ${wcaId}`);
-  }
-
-  // PG-known WCA shortcut: 当 wca_competitions 已收录这场 (announce → 周更 dump 覆盖),
-  // 直接跑 wca + 并行 cubing.com 报名表抓取 + probe,skip 串行 probe (~2s).
-  // 缓存 / inflight dedup 跟原路径一致.过去比赛走 wca_db fast-path 不到这里.
-  // wca_competitions 没收录的(刚宣布、dump 还没更新) fall through 到 probe 兜底.
-  if (choice === 'auto') {
-    try {
-      if (dates?.start || dates?.end) {
-        const fastKey = `${wcaId}:wca`;
-        // 上次 fallback 到 cubing / wca_live 的决策还在缓存窗内 → 秒返回,跳过 WCA + probe.
-        // 真正结束的比赛成绩才不再变,放宽到 wca TTL(1h);进行中 / 刚结束的走短 TTL(60s).
-        // ⚠️ 别用 rd.s===1 判 "全部 finished":wca_live 加载器对每个 round 恒设 s=1
-        //    (它的 meta GraphQL 不返回 round 状态),会把直播中的国外比赛误判成全部完成
-        //    → 缓存 1h 不刷新,连带 fastPrewarmOngoing(65s)也只拿到旧缓存空转、永不回源.
-        // ⚠️ 同理,"结束" 不能judge 成 end_date < 今天 UTC:昨天刚打完的比赛会立刻被锁进 1h,
-        //    而 fastPrewarmOngoing 扫的是比赛日 ±2d,照样每 65s 来一次却只拿到旧缓存,enrich
-        //    根本不跑 —— Reg 9i2 同日裁决要靠这几轮刷新收敛(某场首次入池时可能还没见到同日
-        //    别的赛场),被锁住就永远停在第一次算错的那份上。改成"末日已过去 ±2d 窗口"。
-        const endDate = dates.end;
-        const compOver = !!endDate && endDate < isoDaysAgo(ONGOING_WINDOW_DAYS);
-        const cubingCacheKey = `${wcaId}:cubing`;
-        const wcaLiveCacheKey = `${wcaId}:wca_live`;
-        if (!upcoming) {
-          const cubingCached = cache.get(cubingCacheKey);
-          if (cubingCached && hasCompResults(cubingCached)) {
-            const ttl = compOver ? ttlFor('wca') : ttlFor('cubing');
-            if (Date.now() - cubingCached.fetchedAt < ttl) return cubingCached;
-          }
-          // wca_live 兜底:非中国比赛 cubing.com 无收录,进行中走过 wca_live → 缓存命中秒返回.
-          const wcaLiveCached = cache.get(wcaLiveCacheKey);
-          if (wcaLiveCached && hasCompResults(wcaLiveCached)) {
-            const ttl = compOver ? ttlFor('wca') : ttlFor('wca_live');
-            if (Date.now() - wcaLiveCached.fetchedAt < ttl) return wcaLiveCached;
-          }
-          const cachedFast = cache.get(fastKey);
-          if (cachedFast && hasCompResults(cachedFast) && Date.now() - cachedFast.fetchedAt < ttlFor('wca')) {
-            return { ...cachedFast, availableSources: cachedFast.availableSources ?? ['wca'] };
-          }
-          // L2: PG snapshot 兜底. fastKey 是 wca 源;cubing 兜底走前一个分支已查过的 cubingCached.
-          const l2Fast = await readSnapshotL2(wcaId, 'wca');
-          if (l2Fast && hasCompResults(l2Fast)) {
-            l1Set(fastKey, l2Fast);
-            return { ...l2Fast, availableSources: l2Fast.availableSources ?? ['wca'] };
-          }
-          const l2Cubing = await readSnapshotL2(wcaId, 'cubing');
-          if (l2Cubing && hasCompResults(l2Cubing)) {
-            l1Set(cubingCacheKey, l2Cubing);
-            return { ...l2Cubing, availableSources: l2Cubing.availableSources ?? ['cubing', 'wca'] };
-          }
-          const l2WcaLive = await readSnapshotL2(wcaId, 'wca_live');
-          if (l2WcaLive && hasCompResults(l2WcaLive)) {
-            l1Set(wcaLiveCacheKey, l2WcaLive);
-            return { ...l2WcaLive, availableSources: l2WcaLive.availableSources ?? ['wca_live', 'wca'] };
-          }
-        }
-        const pendingFast = inflight.get(fastKey);
-        if (pendingFast) return pendingFast.then(d => ({ ...d, availableSources: d.availableSources ?? ['wca'] }));
-
-        const pFast = (async () => {
-          const save = async (key: string, data: CompData) => {
-            const persisted = setL1AndL2(key, data);
-            if (upcoming) await persisted;
-            return data;
-          };
-          const cubingSlug = wcaIdToCubingSlug(wcaId);
-          const [data, probe] = await Promise.all([
-            loadFromWca(wcaId, onProgress),
-            probeSources(wcaId),
-          ]);
-          const available: SourceId[] = ['wca'];
-          if (probe.cubingMeta) available.push('cubing');
-          if (probe.wcaLiveId) available.push('wca_live');
-
-          // WCA REST 还没公示成绩(刚结束的比赛 1~4 周内常见) + cubing.com 有数据
-          // → 直接走 cubing.com,events/users/results 全替换,前端不再看空表.
-          const wcaHasResults = hasCompResults(data);
-          if (!wcaHasResults && probe.cubingMeta) {
-            const cubingData = await loadFromCubing(wcaId, onProgress, probe.cubingMeta);
-            cubingData.availableSources = available;
-            return save(cubingCacheKey, cubingData);
-          }
-          // 非中国比赛 cubing.com 无收录,改走 wca_live (国外赛进行中/刚结束 WCA REST 没公示都在那里).
-          if (!wcaHasResults && probe.wcaLiveId && (!upcoming || Object.keys(data.users).length === 0)) {
-            try {
-              const wcaLiveData = await loadFromWcaLive(wcaId, onProgress, probe.wcaLiveId);
-              if (shouldUseWcaLive(data, wcaLiveData)) {
-                wcaLiveData.availableSources = available;
-                return save(wcaLiveCacheKey, wcaLiveData);
-              }
-            } catch (e) {
-              console.warn(`[cubing-live] wca_live fallback failed for ${wcaId}:`, (e as Error).message);
-            }
-          }
-
-          const scraped = Object.keys(data.users).length === 0 && probe.cubingMeta
-            ? await scrapeCompetitors(probe.cubingMeta.slug ?? cubingSlug).catch(() => ({} as Record<string, User>)) : {};
-          let finalData = data;
-          if (Object.keys(data.users).length === 0 && Object.keys(scraped).length > 0) {
-            await enrichUsersWithChineseNames(scraped);
-            finalData = { ...data, users: scraped, cubingSlug };
-            // loadFromWca 时 users 为空,enrichPersonalRecords 没活干;现在补完 wcaid 再跑.
-            await enrichPersonalRecords(finalData);
-          }
-          finalData.availableSources = available;
-          return save(fastKey, finalData);
-        })().finally(() => { inflight.delete(fastKey); });
-
-        inflight.set(fastKey, pFast);
-        return pFast.then(d => ({ ...d, availableSources: d.availableSources ?? ['wca'] }));
-      }
-    } catch (e) {
-      console.warn(`[cubing-live] PG known check failed for ${wcaId}:`, (e as Error).message);
-      // fall through to probe-based path
-    }
-  }
-
-  const probe = await probeSources(wcaId);
-  const availableSources: SourceId[] = [];
-  if (probe.cubingMeta) availableSources.push('cubing');
-  if (probe.wcaLiveId) availableSources.push('wca_live');
-  if (probe.wca) availableSources.push('wca');
-  if (availableSources.length === 0) throw new Error('Not found on cubing.com / WCA Live / WCA');
-
-  let useSource: SourceId;
-  if (choice === 'auto') {
-    useSource = defaultSource(availableSources);
-  } else if (!availableSources.includes(choice)) {
-    throw new Error(`No data on ${choice}`);
-  } else {
-    useSource = choice;
-  }
-
-  const cacheKey = `${wcaId}:${useSource}`;
-  const cached = cache.get(cacheKey);
-  const autoWcaCanFallback = choice === 'auto'
-    && useSource === 'wca'
-    && (probe.cubingMeta !== null || probe.wcaLiveId !== null);
-  if (cached
-    && (!autoWcaCanFallback || hasCompResults(cached))
-    && Date.now() - cached.fetchedAt < ttlFor(cached.source)) {
-    return { ...cached, availableSources };
-  }
-
-  // L2: PG snapshot 兜底.pm2 重启 / 新部署后第一个用户秒返回,不再走 cubing.com scrape.
-  const l2 = await readSnapshotL2(wcaId, useSource);
-  if (l2 && (!autoWcaCanFallback || hasCompResults(l2))) {
-    l1Set(cacheKey, l2);
-    return { ...l2, availableSources };
-  }
-
-  // SSE 也参与去重 — 第二个 waiter 看不到 progress 事件(没传 onProgress 给已在飞的 worker),
-  // 但能等到 done.比让每个 SSE 各跑一份 collectCompData 强.
-  const pending = inflight.get(cacheKey);
-  if (pending) return pending.then(d => ({ ...d, availableSources }));
-
-  const p = (async () => {
-    let data: CompData;
-    if (useSource === 'wca') data = await loadFromWca(wcaId, onProgress);
-    else if (useSource === 'wca_live') data = await loadFromWcaLive(wcaId, onProgress, probe.wcaLiveId || undefined);
-    else data = await loadFromCubing(wcaId, onProgress, probe.cubingMeta || undefined);
-
-    // 未来 / 进行中比赛 WCA REST 还没公示成绩 + cubing.com 有 /live 页 → 切到 cubing 拿报名表 + 历史 PR.
-    // 走 loadFromCubing 而不是只 scrape /competitors,这样能 enrichPersonalRecords (Psych Sheet 不空).
-    if (choice === 'auto' && data.source === 'wca' && !hasCompResults(data) && probe.cubingMeta) {
-      try {
-        data = await loadFromCubing(wcaId, onProgress, probe.cubingMeta);
-      } catch (e) {
-        console.warn(`[cubing-live] cubing fallback failed for ${wcaId}:`, (e as Error).message);
-      }
-    }
-
-    // cubing.com 无收录或加载失败时,再用 WCA Live;空的 WCA 快照不能遮住已有直播成绩。
-    if (choice === 'auto' && data.source === 'wca' && !hasCompResults(data) && probe.wcaLiveId) {
-      try {
-        const wcaLiveData = await loadFromWcaLive(wcaId, onProgress, probe.wcaLiveId);
-        if (shouldUseWcaLive(data, wcaLiveData)) data = wcaLiveData;
-      } catch (e) {
-        console.warn(`[cubing-live] wca_live fallback failed for ${wcaId}:`, (e as Error).message);
-      }
-    }
-
-    // Only fetch a missing roster for a competition actually present in Cubing China's directory.
-    if (choice === 'auto' && data.source === 'wca' && Object.keys(data.users).length === 0) {
-      try {
-        const listed = await findCubingCompetition(wcaId);
-        const cubingSlug = listed?.alias;
-        const competitorUsers = cubingSlug ? await scrapeCompetitors(cubingSlug, onProgress) : {};
-        if (Object.keys(competitorUsers).length > 0) {
-          await enrichUsersWithChineseNames(competitorUsers);
-          data = { ...data, users: competitorUsers, cubingSlug };
-          // loadFromWca 时 users={} 跑了一遍 enrichPersonalRecords 没活干;
-          // 补完报名表后再拉一遍,Psych Sheet 才能出 PR.
-          await enrichPersonalRecords(data);
-        }
-      } catch (e) {
-        console.warn(`[cubing-live] competitors fallback failed for ${wcaId}:`, (e as Error).message);
-      }
-    }
-
-    data.availableSources = availableSources;
-    setL1AndL2(`${wcaId}:${data.source}`, data);
-    return data;
-  })().finally(() => { inflight.delete(cacheKey); });
-
-  inflight.set(cacheKey, p);
-  return p;
 }
 
 // ─── Hot-comp prewarm ──────────────────────────────────────────────────────
@@ -1869,60 +1781,90 @@ async function loadCompFromSources(
 // 跑完 L2 兜底所有这些比赛,任何用户首访秒返回.
 // 老比赛不预热,首访 ~100ms lazy 进 L2,后续 nginx proxy_cache 1d 兜底.
 
-const PREWARM_DELAY_MS = 1000;             // 串行间隔,避 cubing.com / WCA REST 限流
-const PREWARM_REFRESH_INTERVAL_MS = 10 * 60_000;  // 10min 整体刷新一遍
+// Keep the 65s sweep independent of the much larger upcoming catalogue. The two
+// workers share the same source budgets and single-flight reads as foreground users.
+const PREWARM_REFRESH_INTERVAL_MS = 10 * 60_000;
+const FAST_PREWARM_INTERVAL_MS = 65_000;
 let prewarming = false;
+let fastPrewarming = false;
+const prewarmPending = new Map<string, Promise<void>>();
+const lastAttempt = new Map<string, number>();
+const personVersions = new Map<string, string>();
 
-async function listHotComps(): Promise<string[]> {
-  const ids = new Set<string>();
-  // 1. upcoming (announce 后 dump 还没更新的,从 stats/all_upcoming_comps.json)
-  try {
-    const upcoming = await getUpcomingComps();
-    for (const c of upcoming) ids.add(c.id);
-  } catch (e) {
-    console.warn('[prewarm] upcoming list failed:', (e as Error).message);
+function warmOne(id: string): Promise<void> {
+  const pending = prewarmPending.get(id);
+  if (pending) return pending;
+  lastAttempt.set(id, Date.now());
+  const job = (async () => {
+    const { data, stale } = await loadComp(id, 'auto', undefined, true);
+    if (stale) {
+      // Repopulate the in-memory day pool after restart. Never deliver a new
+      // notification or replace the person index from an unverified refresh.
+      await prepareRecords(data);
+      return;
+    }
+    if (!hasCompResults(data)) return;
+    const version = `${data.source}:${data.fetchedAt}`;
+    if (personVersions.get(id) !== version) {
+      await syncPersonLiveResults(data);
+      personVersions.set(id, version);
+    }
+    await observeCompetitionRecords(data);
+  })().finally(() => prewarmPending.delete(id));
+  prewarmPending.set(id, job);
+  return job;
+}
+
+// Rotate by actual attempt time, including failures. A slow first competition or
+// a persistently failing source must not starve the tail of the next pass.
+async function warmQueue(ids: string[], fast: boolean) {
+  const deadline = Date.now() + (fast ? 55_000 : 9 * 60_000);
+  const ordered = ids.filter(id => (refreshBackoff.get(`${id}:auto`) ?? 0) <= Date.now())
+    .sort((a, b) => (lastAttempt.get(a) ?? 0) - (lastAttempt.get(b) ?? 0));
+  let index = 0, failed = 0;
+  async function worker() {
+    while (index < ordered.length && Date.now() < deadline) {
+      const id = ordered[index++];
+      try { await warmOne(id); }
+      catch (e) {
+        if (++failed <= 3) console.warn(`[prewarm] ${id}:`, (e as Error).message);
+      }
+    }
   }
-  // 2. wca_competitions 内: 比赛日 ±2d + 最近结束 30d + 报名中 next 60d
-  try {
-    const rows = await query<{ id: string }>(
-      `SELECT id FROM wca_competitions
-        WHERE start_date BETWEEN CURRENT_DATE - INTERVAL '30 days' AND CURRENT_DATE + INTERVAL '60 days'`,
-    );
-    for (const r of rows) ids.add(r.id);
-  } catch (e) {
-    console.warn('[prewarm] wca_competitions list failed:', (e as Error).message);
+  await Promise.all([worker(), worker()]);
+  if (!fast || failed || index < ordered.length) {
+    console.log(`[prewarm] ${fast ? 'live' : 'catalogue'} eligible=${ordered.length} attempted=${index} failed=${failed}`);
   }
-  return Array.from(ids);
 }
 
 export async function prewarmHotComps(): Promise<void> {
   if (prewarming) return;
   prewarming = true;
   try {
-    const ids = await listHotComps();
-    console.log(`[prewarm] starting ${ids.length} hot comps`);
-    let ok = 0, fail = 0;
-    for (const wcaId of ids) {
-      try {
-        const data = await loadComp(wcaId, 'auto', undefined, true);
-        await syncPersonLiveResults(data); // 选手页直播成绩写穿:基于返回的 CompData(缓存命中也覆盖)
-        await observeCompetitionRecords(data);
-        ok++;
-      } catch {
-        fail++;
-      }
-      await new Promise(r => setTimeout(r, PREWARM_DELAY_MS));
+    const ids = new Set<string>();
+    const upcoming = await getUpcomingComps().catch(() => []);
+    for (const c of upcoming) if (!c.start_date || c.start_date <= isoDaysAgo(-60)) ids.add(c.id);
+    const rows = await query<{ id: string; recent: boolean }>(
+      `SELECT id, start_date >= CURRENT_DATE - 10 AND start_date <= CURRENT_DATE AS recent
+         FROM wca_competitions
+        WHERE start_date BETWEEN CURRENT_DATE - 30 AND CURRENT_DATE + 60`,
+    );
+    // Keep recent results in the homepage record pool even after a restart.
+    const recent = new Set(rows.filter(r => r.recent).map(r => r.id));
+    for (const r of rows) ids.add(r.id);
+    for (const id of lastAttempt.keys()) {
+      if (!ids.has(id)) { lastAttempt.delete(id); personVersions.delete(id); }
     }
-    console.log(`[prewarm] done ok=${ok} fail=${fail}`);
-    // 顺手清掉 60 天前的直播成绩行(永不公示的 / 漏删的兜底;选手页查询也只取近 60 天)。
-    try {
-      await query(
-        `DELETE FROM wca_live_person_results
-          WHERE comp_date IS NOT NULL AND comp_date < CURRENT_DATE - INTERVAL '60 days'`,
-      );
-    } catch (e) {
-      console.warn('[prewarm] person-live prune failed:', (e as Error).message);
-    }
+    // Read expiry metadata in one query. Don't decode hundreds of fresh JSONB
+    // payloads (or sleep a second per hit) just to find the few that are due.
+    const fresh = await query<{ wca_id: string }>(
+      `SELECT DISTINCT wca_id FROM comp_snapshots
+        WHERE wca_id = ANY(?::text[]) AND schema_version = ? AND expires_at > NOW()`,
+      [[...ids], SCHEMA_VERSION],
+    );
+    for (const row of fresh) if (!recent.has(row.wca_id)) ids.delete(row.wca_id);
+    await warmQueue([...ids], false);
+    await query(`DELETE FROM wca_live_person_results WHERE comp_date < CURRENT_DATE - INTERVAL '60 days'`);
   } catch (e) {
     console.warn('[prewarm] sweep failed:', (e as Error).message);
   } finally {
@@ -1930,44 +1872,18 @@ export async function prewarmHotComps(): Promise<void> {
   }
 }
 
-// ─── Fast prewarm: 正在进行的比赛 (比赛日 ±2d) ──────────────────────────────
-// 这些比赛 L1/L2 TTL 只有 60s,10min 的整体 prewarm 兜不住中间的冷窗.单独每 65s
-// (略大于 60s TTL,确保每轮都真正回源刷新) 刷这十来场,让边缘 SWR 后台重验 /
-// 首个用户回源时命中 ~1.5s 的热上游,而非 3-20s 冷拉.
-// 「进行中」窗口:比赛日 ±2d.fastPrewarmOngoing 扫这批,loadComp 的 compOver 判定也用它 ——
-// 两处必须一致,否则扫得到却因缓存被判 "已结束" 而拿不到新数据(65s 空转).
-const ONGOING_WINDOW_DAYS = 2;
-const FAST_PREWARM_INTERVAL_MS = 65_000;
-const FAST_PREWARM_DELAY_MS = 400;
-let fastPrewarming = false;
-
-async function listOngoingComps(): Promise<string[]> {
-  try {
-    const rows = await query<{ id: string }>(
-      `SELECT id FROM wca_competitions
-        WHERE start_date BETWEEN CURRENT_DATE - INTERVAL '${ONGOING_WINDOW_DAYS} days'
-                             AND CURRENT_DATE + INTERVAL '${ONGOING_WINDOW_DAYS} days'`,
-    );
-    return rows.map(r => r.id);
-  } catch (e) {
-    console.warn('[fast-prewarm] list failed:', (e as Error).message);
-    return [];
-  }
-}
-
 export async function fastPrewarmOngoing(): Promise<void> {
   if (fastPrewarming) return;
   fastPrewarming = true;
   try {
-    const ids = await listOngoingComps();
-    for (const wcaId of ids) {
-      try {
-        const data = await loadComp(wcaId, 'auto');
-        await syncPersonLiveResults(data); // 进行中比赛高频(65s)刷新选手页直播成绩
-        await observeCompetitionRecords(data);
-      } catch { /* ignore */ }
-      await new Promise(r => setTimeout(r, FAST_PREWARM_DELAY_MS));
-    }
+    // Include every day of a multi-day championship, even when day one was last week.
+    const rows = await query<{ id: string }>(
+      `SELECT id FROM wca_competitions
+        WHERE start_date <= CURRENT_DATE + 1 AND COALESCE(end_date, start_date) >= CURRENT_DATE - 2`,
+    );
+    await warmQueue(rows.map(row => row.id), true);
+  } catch (e) {
+    console.warn('[fast-prewarm] sweep failed:', (e as Error).message);
   } finally {
     fastPrewarming = false;
   }
@@ -2136,8 +2052,8 @@ async function observeCompetitionRecords(data: CompData): Promise<void> {
  *  (被超越后仍保留),靠 10 天窗 + 与 feed dedup 收敛成"近期纪录"。 */
 async function rememberInferred(data: CompData): Promise<void> {
   const sd = await getCompStartDate(data.slug);
-  data.newcomerRecords = [];
   if (!inInferredWindow(sd)) {
+    data.newcomerRecords = [];
     inferredPool.delete(data.slug);
     inferredOverlayCache = null;
     return;
@@ -2145,7 +2061,7 @@ async function rememberInferred(data: CompData): Promise<void> {
   if (sd && data.type === 'WCA') {
     try { data.newcomerRecords = await findNewcomerRecords(data, sd, getCompStartDate); }
     catch (error) { console.warn('[newcomer-records]', (error as Error).message); }
-  }
+  } else data.newcomerRecords ??= [];
   // Re-adjudication can change tags even when the upstream payload is cached.
   inferredPool.set(data.slug, { fetchedAt: data.fetchedAt, date: sd, records: collectInferred(data, sd).filter(r => data.source !== 'wca_live' || r.tag === 'FWR' || r.tag === 'NWR'), ranks: collectRankCandidates(data) });
   inferredOverlayCache = null;
@@ -2154,13 +2070,22 @@ async function rememberInferred(data: CompData): Promise<void> {
   }
 }
 
-/** 池 ∪ L1:池是主源(不受淘汰),L1 兜底捞池里还没有的比赛(pm2 刚重启、或某场只被
- *  loadCompInner 的旁路填过 L1).同一场以池为准 —— 池每次 loadComp 都刷,至少一样新. */
+// The automatic key can alias an explicit source. Include each competition once
+// in both the feed and the overlay while the in-memory record pool warms up.
+function uncataloguedCompetitions() {
+  const unique = new Map<string, CompData>();
+  for (const data of cache.values()) {
+    if (!inferredPool.has(data.slug) && hasCompResults(data)) {
+      unique.set(data.slug, cache.get(`${data.slug}:auto`) ?? data);
+    }
+  }
+  return unique.values();
+}
+
 export async function extractInferredRecords(): Promise<InferredRecord[]> {
   const out: InferredRecord[] = [];
   for (const e of inferredPool.values()) out.push(...e.records);
-  for (const data of cache.values()) {
-    if (inferredPool.has(data.slug)) continue;
+  for (const data of uncataloguedCompetitions()) {
     const sd = await getCompStartDate(data.slug);
     if (!inInferredWindow(sd)) continue;
     out.push(...collectInferred(data, sd).filter(r => data.source !== 'wca_live' || r.tag === 'FWR' || r.tag === 'NWR'));
@@ -2186,8 +2111,8 @@ export async function inferredOverlayEntries(eventId: string, isAvg: boolean): P
     for (const entry of inferredPool.values()) {
       if (inInferredWindow(entry.date)) append(entry.ranks);
     }
-    for (const data of cache.values()) {
-      if (!inferredPool.has(data.slug) && inInferredWindow(await getCompStartDate(data.slug))) append(collectRankCandidates(data));
+    for (const data of uncataloguedCompetitions()) {
+      if (inInferredWindow(await getCompStartDate(data.slug))) append(collectRankCandidates(data));
     }
     inferredOverlayCache = { at: Date.now(), map };
   }
@@ -2196,9 +2121,33 @@ export async function inferredOverlayEntries(eventId: string, isAvg: boolean): P
 
 // ─── Routes ────────────────────────────────────────────────────────────────
 
+function upstreamRetryAfter(error: unknown): number | undefined {
+  if (error instanceof WcaReadDeferred || error instanceof RateLimitError) return error.retryAfterSeconds;
+  // The shared cubing.com adapter reports the HTTP status on its error, and
+  // the host cache keeps the deadline even when a second reader joins later.
+  const status = (error as { status?: number } | null)?.status;
+  if (status !== 429 && status !== 503) return;
+  return Math.ceil(cubingHttp.retryDelayMs() / 1000) || undefined;
+}
+
 function parseSource(s: string | undefined): SourceChoice {
   if (s === 'wca' || s === 'cubing' || s === 'wca_live' || s === 'wca_db') return s;
   return 'auto';
+}
+
+/** A pinned source can be new to L2 even when the automatic response already
+ * advertised several sources. Preserve the way back without probing upstream. */
+async function loadForViewer(id: string, choice: SourceChoice, onProgress?: ProgressFn): Promise<Loaded> {
+  if (choice === 'auto' || choice === 'wca_db') return loadComp(id, choice, onProgress);
+  const [loaded, automatic] = await Promise.all([loadComp(id, choice, onProgress), savedSnapshot(id, 'auto')]);
+  if (!automatic || automatic.source === 'wca_db') return loaded;
+  const sources = new Set([...(automatic.availableSources ?? [automatic.source]),
+    ...(loaded.data.availableSources ?? []), loaded.data.source]);
+  return { ...loaded, data: { ...loaded.data, availableSources: [...sources] } };
+}
+
+function freshness({ dates, stale }: Loaded) {
+  return { startDate: dates.start ?? undefined, endDate: dates.end ?? undefined, firstRoundAt: dates.firstRoundAt, stale };
 }
 
 cubingLiveRoutes.get('/cubing-live-stream/:slug', async (c) => {
@@ -2213,11 +2162,12 @@ cubingLiveRoutes.get('/cubing-live-stream/:slug', async (c) => {
     };
 
     try {
-      const data = await loadComp(wcaId, source, onProgress);
+      const loaded = await loadForViewer(wcaId, source, onProgress);
+      const data = c.req.query('v') === '5' ? { ...loaded.data, ...freshness(loaded) } : loaded.data;
       await stream.writeSSE({ event: 'done', data: JSON.stringify(data) });
     } catch (e) {
       await stream.writeSSE({ event: 'error', data: JSON.stringify({
-        error: (e as Error).message, ...(e instanceof RateLimitError ? { retryAfter: e.retryAfterSeconds } : {}),
+        error: (e as Error).message, retryAfter: upstreamRetryAfter(e),
       }) });
     }
   });
@@ -2274,6 +2224,33 @@ cubingLiveRoutes.get('/cubing-live/:slug/stream', async (c) => {
   }
 });
 
+cubingLiveRoutes.get('/cubing-live/:slug/wca-round/:roundId', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  const { slug, roundId } = c.req.param();
+  if (!/^[A-Za-z0-9_]{1,128}$/.test(slug) || !/^[1-9][0-9]{0,15}$/.test(roundId)) {
+    return c.json({ error: 'invalid round' }, 400);
+  }
+  try {
+    // Only authorize a round through our own recent full snapshot. Never probe external
+    // sources for an arbitrary ID or use the public endpoint as a general GraphQL relay.
+    const saved = await savedWcaLiveCompetition(slug);
+    const round = saved?.events.flatMap(e => e.rs).find(r => r.liveId === roundId);
+    if (!saved?.wcaLiveId || !round || !Number.isFinite(saved.fetchedAt)
+      || Date.now() - saved.fetchedAt > 2 * 86_400_000) return c.json({ error: 'unknown round' }, 404);
+    const dates = await getCompDates(slug);
+    if (!dates.start || beforeCompetition(dates) || competitionEnded({ ...dates, end: dates.end ?? dates.start })) {
+      return c.json({ error: 'competition outside live window' }, 404);
+    }
+    const snapshot = await readWcaLiveRound({
+      wcaId: slug, compId: saved.wcaLiveId, eventId: round.e, format: round.f, roundId,
+    });
+    return c.json(snapshot);
+  } catch (error) {
+    c.header('Retry-After', String(error instanceof WcaReadDeferred ? error.retryAfterSeconds : 15));
+    return c.json({ error: 'WCA Live round unavailable' }, 503);
+  }
+});
+
 cubingLiveRoutes.get('/cubing-live/:slug/round/:event/:round', async (c) => {
   c.header('Cache-Control', 'no-store');
   const { slug, event, round } = c.req.param();
@@ -2287,6 +2264,11 @@ cubingLiveRoutes.get('/cubing-live/:slug/round/:event/:round', async (c) => {
     // SSE invalidations must see corrections immediately, including deleted results.
     return c.json(snapshot);
   } catch (error) {
+    const wait = upstreamRetryAfter(error);
+    if (wait) {
+      c.header('Retry-After', String(wait));
+      return c.json({ code: 'competition_source_limited' }, 503);
+    }
     return c.json({ error: (error as Error).message }, 502);
   }
 });
@@ -2298,11 +2280,17 @@ cubingLiveRoutes.get('/cubing-live/:slug', async (c) => {
   const source = parseSource(c.req.query('source'));
   const onlyRaw = c.req.query('only');
   try {
-    const data = await loadComp(wcaId, source);
+    const loaded = await loadForViewer(wcaId, source);
+    const v5 = c.req.query('v') === '5';
+    const data = v5 ? { ...loaded.data, ...freshness(loaded) } : loaded.data;
+    if (v5 && onlyRaw === 'status') {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json({ slug: data.slug, source: data.source, fetchedAt: data.fetchedAt, hasResults: hasCompResults(data), ...freshness(loaded) });
+    }
     // wca_db = 过去比赛 (CI 周更),响应可放心 1d immutable;实时源 30s 兜底.
     c.header(
       'Cache-Control',
-      data.source === 'wca_db' ? 'public, max-age=86400, immutable' : 'public, max-age=30',
+      loaded.stale ? 'private, no-store' : data.source === 'wca_db' ? 'public, max-age=86400, immutable' : 'public, max-age=30',
     );
     // ?only=<event> 单项目 / ?only=<event>:<round> 单轮 / ?only=auto 默认项目;认不出的一律回全量。
     if (onlyRaw) {
@@ -2311,6 +2299,12 @@ cubingLiveRoutes.get('/cubing-live/:slug', async (c) => {
     }
     return c.json(data);
   } catch (e) {
+    const wait = upstreamRetryAfter(e);
+    if (wait && !(e instanceof RateLimitError)) {
+      c.header('Retry-After', String(wait));
+      c.header('Cache-Control', 'private, no-store');
+      return c.json({ code: 'competition_source_limited', error: (e as Error).message }, 429);
+    }
     if (e instanceof RateLimitError) {
       c.header('Retry-After', String(e.retryAfterSeconds));
       c.header('Cache-Control', 'private, no-store');

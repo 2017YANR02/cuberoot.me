@@ -29,6 +29,14 @@ describe('Web WCA competition-scramble adapter', () => {
     expect(fetcher.mock.calls[0][0]).toBe('https://api.test/v1/wca/scrambles?compId=Available2026');
   });
 
+  it.each([429, 503])('does not contact WCA directly during HTTP %i', async status => {
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status }));
+    vi.stubGlobal('fetch', fetcher);
+    const { fetchWcaScrambles } = await import('@/lib/wca-results-api');
+    await expect(fetchWcaScrambles('Busy2026')).resolves.toBeNull();
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it('falls back after a malformed non-empty proxy payload', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify([{}]), { status: 200 }))

@@ -5,6 +5,7 @@ import { formatDateRangeIso } from '../monitors/config.js';
 import { ISO2_TO_CONTINENT } from '@cuberoot/shared/continent';
 import { getUpcomingComps } from './upcoming_comps_cache.js';
 import { addCompetitionMilestones } from './competition_milestone_schedule.js';
+import { requireWcaResponse, wcaFetch, WcaReadDeferred } from './wca_source.js';
 import { notify } from './notify.js';
 
 interface Subscriber { id: number; country_iso2?: string; wca_id: string | null; lang: string | null; preferences: unknown; updated_at: string; followed_at?: number }
@@ -57,11 +58,9 @@ export async function observeCompetitionAnnouncements(comps: CompetitionAnnounce
 /** A fresh public detail, never the daily catalog or a stale-on-error cache. */
 export async function fetchCompetitionRegistration(compId: string, requested?: string): Promise<CompetitionRegistration> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(compId)) throw new Error('Invalid competition ID');
-  const response = await fetch(`https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(compId)}`, {
-    headers: { Accept: 'application/json', 'User-Agent': 'cuberoot.me/competition-reminders' },
-    signal: AbortSignal.timeout(10_000), redirect: 'error',
-  });
-  if (!response.ok) throw new Error(`Competition detail HTTP ${response.status}`);
+  const response = await wcaFetch(`https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(compId)}`,
+    { signal: AbortSignal.timeout(10_000) }, requested ? 'urgent' : undefined);
+  requireWcaResponse(response, 'Competition detail');
   const value = await response.json() as Record<string, unknown>;
   const dateOrNull = (x: unknown) => x === null || (typeof x === 'string' && Number.isFinite(Date.parse(x)));
   if (!value || value.id !== compId || typeof value.name !== 'string' || !dateOrNull(value.cancelled_at)
@@ -182,6 +181,8 @@ export async function sweepCompetitionRegistrationReminders(): Promise<void> {
       await query('UPDATE competition_registration_checks SET next_check_at = ? WHERE comp_id = ?', [new Date(nextCheck).toISOString(), compId]);
     } catch (error) {
       console.warn('[competition-notifications] registration check pending:', compId, (error as Error).message);
+      // Leave later candidates pending instead of marking an entire batch checked during cooldown.
+      if (error instanceof WcaReadDeferred) break;
     }
   }
   if (catalog) await query(`DELETE FROM competition_registration_checks c WHERE NOT (c.comp_id = ANY(string_to_array(?, ',')))

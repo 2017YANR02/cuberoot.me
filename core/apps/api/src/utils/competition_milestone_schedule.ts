@@ -1,6 +1,7 @@
 import { fetchCubingJson, type CubingCompetition } from '@cuberoot/shared/cubing-live';
 import type { CompetitionRegistration } from '@cuberoot/shared/competition-notifications';
 import { cubingHttp } from './cubing_source.js';
+import { requireWcaResponse, wcaFetch } from './wca_source.js';
 
 function organizerAlias(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -8,10 +9,9 @@ function organizerAlias(value: unknown): string | null {
 }
 
 async function firstScheduleActivity(id: string): Promise<string | null> {
-  const response = await fetch(`https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(id)}/wcif/public`, {
-    headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10_000), redirect: 'error',
-  });
-  if (!response.ok) throw new Error(`Competition schedule HTTP ${response.status}`);
+  const response = await wcaFetch(`https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(id)}/wcif/public`,
+    { signal: AbortSignal.timeout(10_000) }, 'urgent');
+  requireWcaResponse(response, 'Competition schedule');
   const wcif = await response.json() as { id: string; schedule?: { venues?: { rooms: { activities: { startTime: string }[] }[] }[] } };
   if (wcif.id !== id) throw new Error('Invalid schedule identity');
   const times = wcif.schedule?.venues?.flatMap(v => v.rooms.flatMap(r => r.activities.map(a => Date.parse(a.startTime))))

@@ -1,6 +1,7 @@
 import { regionalCompetitionReminders, regionalReminderDue, milestoneKinds, COMPETITION_MILESTONES, dueCompetitionReminders, parseCompetitionNotificationPreferences, COMPETITION_REMINDER_GRACE_MS } from '@cuberoot/shared/competition-notifications';
 import { NOTIFICATION_PUSH_KINDS } from '@cuberoot/shared/notification-push';
 import { countryRegistrationRecipient, fetchCompetitionRegistration } from './competition_notifications.js';
+import { WcaReadDeferred } from './wca_source.js';
 import { isChatUuid } from '@cuberoot/shared/chat';
 import { notificationActionText } from './notify.js';
 import { randomBytes } from 'node:crypto';
@@ -152,6 +153,12 @@ export async function sweepRecordPush(): Promise<boolean> {
         }
         await run('UPDATE notification_push_deliveries SET accepted_at = NOW(), attempts = attempts + 1, last_error = NULL WHERE id = ?', [row.id]);
       } catch (error) {
+        if (error instanceof WcaReadDeferred) {
+          // No provider attempt was made. Recheck eligibility after the source recovers.
+          await run(`UPDATE notification_push_deliveries SET last_error = 'WCA check deferred',
+            next_attempt_at = clock_timestamp() + make_interval(secs => ?) WHERE id = ?`, [error.retryAfterSeconds, row.id]);
+          return true;
+        }
         if (error instanceof ExpiredWnsChannel || (error instanceof ApnsError && error.invalidDevice)) {
           await run('DELETE FROM notification_push_devices WHERE installation_id = ?', [row.installation_id]);
           return true;

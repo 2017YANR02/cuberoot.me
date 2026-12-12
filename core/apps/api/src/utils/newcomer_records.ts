@@ -1,6 +1,7 @@
 import { toWcaEventId } from '@cuberoot/shared/wca-events';
 import { parsePbResultInput } from '@cuberoot/shared/pb';
 import { query } from '../db/connection.js';
+import { wcaFetch } from './wca_source.js';
 import { EVENT_NAME_BY_ID } from './record_format.js';
 import type { CompData } from '../routes/cubing_live.js';
 
@@ -78,6 +79,13 @@ async function loadHistory(): Promise<HistoryRow[]> {
 export function newcomerCandidates(data: CompData, date: string, rows: HistoryRow[]): NewcomerRecord[] {
   if (data.type !== 'WCA' || data.partial) return [];
   const candidates = new Map<string, NewcomerRecord>();
+  // The comparison excludes the current competition, so the same baseline applies to every entrant.
+  const best = new Map<string, number>();
+  for (const row of rows) {
+    if (row.date > date || row.compId === data.slug) continue;
+    const key = `${row.eventId}|${row.type}|${row.source}`;
+    best.set(key, Math.min(best.get(key) ?? Infinity, row.value));
+  }
   for (const event of data.events) {
     for (const [roundIndex, round] of event.rs.entries()) {
       for (const result of data.resultsByRound[`${event.i}:${round.i}`] ?? []) {
@@ -86,10 +94,8 @@ export function newcomerCandidates(data: CompData, date: string, rows: HistoryRo
           for (const type of ['single', 'average'] as const) {
             const value = type === 'average' ? result.a : source === '1st-solve' ? result.v[0] : result.b;
             if (!Number.isSafeInteger(value) || value <= 0) continue;
-            const baseline = rows.filter(r => r.eventId === event.i && r.type === type && r.source === source
-              && r.date <= date && r.compId !== data.slug);
-            // History uses strictly improving results, not ties. Unknown baselines are not records.
-            if (!baseline.length || value >= Math.min(...baseline.map(r => r.value))) continue;
+            const baseline = best.get(`${event.i}|${type}|${source}`);
+            if (baseline === undefined || value >= baseline) continue;
             const key = `${event.i}|${result.n}|${type}|${source}`;
             if (value >= (candidates.get(key)?.value ?? Infinity)) continue;
             candidates.set(key, { eventId: event.i, roundId: round.i, personNumber: result.n, type, source, value });
@@ -108,7 +114,7 @@ async function hasEarlierOfficialResult(id: string, eventId: string, compId: str
   let entry = officialResults.get(id);
   if (!entry || entry.until <= Date.now()) {
     try {
-      const res = await fetch(`https://www.worldcubeassociation.org/api/v0/persons/${encodeURIComponent(id)}/results`, {
+      const res = await wcaFetch(`https://www.worldcubeassociation.org/api/v0/persons/${encodeURIComponent(id)}/results`, {
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) throw new Error(`person results HTTP ${res.status}`);

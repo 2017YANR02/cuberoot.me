@@ -5,6 +5,8 @@ import { startCubingCompMonitor } from '../src/monitors/cubing_comp';
 const mocks = vi.hoisted(() => ({
   inbox: vi.fn(), send: vi.fn(), count: vi.fn(), pushed: vi.fn(), mark: vi.fn(), cubing: vi.fn(), poll: vi.fn(),
 }));
+// These fixture cycles intentionally run at the same fake instant. Budget timing is tested separately.
+vi.mock('../src/utils/wca_source.js', () => ({ wcaFetch: (input: string, init?: RequestInit) => fetch(input, init) }));
 vi.mock('../src/utils/competition_notifications.js', () => ({ observeCompetitionAnnouncements: mocks.inbox }));
 vi.mock('../src/monitors/bark.js', () => ({ sendBark: mocks.send }));
 vi.mock('../src/monitors/state.js', () => ({

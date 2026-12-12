@@ -15,11 +15,11 @@
  */
 import { Hono } from 'hono';
 import { observeCompetitionAnnouncements } from '../utils/competition_notifications.js';
+import { wcaFetch } from '../utils/wca_source.js';
 
 export const announcedCompsRoutes = new Hono();
 
 const WCA_API = 'https://www.worldcubeassociation.org/api/v0/competitions';
-const UA: Record<string, string> = { 'User-Agent': 'WCA-Monitor/1.0', Accept: 'application/json' };
 
 const POLL_INTERVAL_MS = 20 * 60_000;
 const FETCH_TIMEOUT_MS = 25_000;
@@ -74,7 +74,7 @@ async function fetchPage(page: number): Promise<WcaComp[]> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
-    const r = await fetch(url, { headers: UA, signal: ctrl.signal });
+    const r = await wcaFetch(url, { signal: ctrl.signal });
     if (!r.ok) throw new Error(`WCA HTTP ${r.status}`);
     const text = await r.text();
     if (!text.trim()) return [];

@@ -42,7 +42,7 @@ async function resetChecks() { await sql`DELETE FROM competition_registration_ch
 
 describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competition notifications with PostgreSQL', () => {
   beforeAll(async () => {
-    sql = postgres({ host: '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2,
+    sql = postgres({ host: process.env.COMPETITION_NOTIFICATIONS_TEST_SOCKET ?? '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2,
       connection: { search_path: schema } });
     await sql.unsafe(`CREATE SCHEMA "${schema}";
       CREATE TABLE wca_persons (wca_id TEXT PRIMARY KEY, country_id TEXT);
@@ -151,7 +151,7 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
   it('discovers an unfollowed opening and delivers once to its WCA country, including overlapping follows', async () => {
     const comp = { ...schedule(), country_iso2: 'CN', registration_open: recent(29 * 60_000) };
     mocks.catalog = [comp];
-    mocks.fetch.mockResolvedValue({ ok: true, json: async () => comp });
+    mocks.fetch.mockImplementation(async () => Response.json(comp));
     await sql`INSERT INTO wca_persons VALUES ('2017TEST01', 'China')`;
     await sql`INSERT INTO wca_countries VALUES ('China', 'CN')`;
     await sql`UPDATE app_users SET wca_id='2017TEST01', country_iso2=NULL WHERE id=1`;

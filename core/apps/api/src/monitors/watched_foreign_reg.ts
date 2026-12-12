@@ -14,6 +14,7 @@
  * 连续 5 场失败判 WCA 不可用、放弃本轮(下轮整扫自愈)。
  */
 import { sendBark } from './bark.js';
+import { wcaFetch } from '../utils/wca_source.js';
 import { getPushedSet, markPushed, type MonitorId } from './state.js';
 import { siteCompUrl, isChineseRegion, formatDateRangeIso } from './config.js';
 import { startPoller } from './poll.js';
@@ -22,7 +23,6 @@ import { notify, adminRecipients } from '../utils/notify.js';
 
 const MONITOR: MonitorId = 'foreign_reg';
 const WCA_API = 'https://www.worldcubeassociation.org/api/v0';
-const UA: Record<string, string> = { 'User-Agent': 'WCA-Monitor/1.0', Accept: 'application/json' };
 
 const INTERVAL_MS = Math.max(
   30 * 60 * 1000,
@@ -65,8 +65,8 @@ async function fetchRegistrations(compId: string): Promise<WcaRegistration[] | n
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 12_000);
   try {
-    const r = await fetch(`${WCA_API}/competitions/${encodeURIComponent(compId)}/registrations`, {
-      headers: UA, signal: ctrl.signal,
+    const r = await wcaFetch(`${WCA_API}/competitions/${encodeURIComponent(compId)}/registrations`, {
+      signal: ctrl.signal,
     });
     if (!r.ok) return null;
     const j = (await r.json()) as unknown;

@@ -188,8 +188,10 @@ export function fetchWcaScrambles(
     })) ?? null;
   };
   const p = fetch(proxyUrl, { signal })
-    .then(r => r.ok ? r.json() : Promise.reject(new Error(`proxy ${r.status}`)))
-    .then((payload) => {
+    .then(async response => {
+      if ([401, 403, 429, 503].includes(response.status)) return null;
+      if (!response.ok) throw new Error(`proxy ${response.status}`);
+      const payload = await response.json();
       const rows = parse(payload);
       if (rows === null) throw new Error('invalid competition scramble response');
       // A new competition can be published by WCA before our mirror/cache
