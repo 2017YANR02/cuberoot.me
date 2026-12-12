@@ -5,6 +5,7 @@ import { ErrorNotice, useResource, useWorkspace } from '@app-foundation/workspac
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import AppLink from '@/components/AppLink';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import MoreToggle from '@/components/MoreToggle';
 import { DateInput } from '@/components/DateInput';
 import { useT } from '@/hooks/useT';
 import { authActions, useAuthUser } from '@/lib/auth-store';
@@ -113,7 +114,7 @@ function Members({room,reload}:{room:Room;reload:()=>void}) {
   function change(userId:number,add:boolean) {
     void mutation.run('room-member',{projectId:room.project.id,userId,add},()=>{setTarget('');reload();});
   }
-  return <details className="tr-members"><summary>{t('群成员','Members')} · {room.members.length}</summary>
+  return <details className="tr-members"><MoreToggle as="summary">{t('群成员','Members')} · {room.members.length}</MoreToggle>
     <ul>{room.members.map(m=><li key={m.id}>{m.name}
       {m.id===room.project.ownerId ? <small>{t('项目负责人','Owner')}</small> : room.project.canManage &&
         <button className="tr-button" disabled={mutation.busy} onClick={()=>change(m.id,false)}>{t('移出群聊','Remove')}</button>}</li>)}</ul>

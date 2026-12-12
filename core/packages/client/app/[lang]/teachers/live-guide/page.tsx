@@ -13,7 +13,7 @@ import SalesScript from './SalesScript';
 export default function LiveGuidePage() {
   const menuRef = useRef<HTMLDetailsElement>(null);
   const { copy, copied } = useCopy();
-  const navigation = [...chapters.slice(0, 2), { id: 'sales-script', title: '强节奏直播成交稿' }, ...chapters.slice(2)];
+  const navigation = [...chapters.slice(0, 2), { id: 'sales-script', title: { zh: '强节奏直播成交稿', en: 'High-tempo live sales script' } }, ...chapters.slice(2)];
   const links = navigation.map((chapter) => <a key={chapter.id} href={`#${chapter.id}`} onClick={(event) => {
     if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && menuRef.current) menuRef.current.open = false;
   }}>{typeof chapter.title === 'string' ? chapter.title : tr(chapter.title)}</a>);
@@ -27,7 +27,7 @@ export default function LiveGuidePage() {
       <p className="live-guide-lead">{tr({ zh: '让观众学会一步，看懂学习路线，再决定是否跟你学。', en: 'Help viewers learn one step, see the learning path, and decide whether to study with you.' })}</p>
       <p>{tr({ zh: '面向魔方老师与培训机构。开播前用它准备，直播中按话术执行，下播后用数据和学员反馈改进。', en: 'For cubing teachers and schools: prepare with this guide, present with your script, and improve with session data and student feedback.' })}</p>
       <div className="live-guide-actions">
-        <a href="#sales-script"><BookOpen size={16} aria-hidden />强节奏直播成交稿</a>
+        <a href="#sales-script"><BookOpen size={16} aria-hidden />{tr({ zh: '强节奏直播成交稿', en: 'High-tempo live sales script' })}</a>
         <a href="#rundown"><Check size={16} aria-hidden />{tr({ zh: '开播速查', en: 'Pre-stream quick reference' })}</a>
         <AppLink href="/teachers/scripts/1" prefetch={false}><BookOpen size={16} aria-hidden />{tr({ zh: '查看示例话术', en: 'View the example script' })}</AppLink>
       </div>

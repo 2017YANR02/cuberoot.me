@@ -160,7 +160,6 @@
   .live-guide-mobile-nav { display: block; position: sticky; top: 0; z-index: 20; background: var(--background); margin-bottom: 1.5rem; }
   .live-guide-mobile-nav summary { display: flex; align-items: center; gap: 0.65rem; min-height: 50px; padding-block: 0.65rem; }
   .live-guide-mobile-nav summary::-webkit-details-marker { display: none; }
-  .live-guide-mobile-nav details[open] summary svg { transform: rotate(180deg); }
   .live-guide-mobile-links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; max-height: 50dvh; overflow-y: auto; padding-bottom: 0.5rem; }
   .live-guide-mobile-links a { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
   .live-guide-body > section { scroll-margin-top: 70px; margin-bottom: 3.5rem; }

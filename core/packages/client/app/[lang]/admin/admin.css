@@ -7,8 +7,6 @@
 .admin-navigation__content details > summary { list-style: none; cursor: pointer; }
 .admin-navigation__content details > summary::-webkit-details-marker { display: none; }
 .admin-navigation__content details > summary::marker { content: ''; }
-.admin-navigation__content details > summary::before { content: '›'; display: inline-block; margin-right: 10px; font-size: 1.1rem; line-height: 1; transform: rotate(90deg); }
-.admin-navigation__content details[open] > summary::before { transform: rotate(-90deg); }
 .admin-navigation .af-nav-link[href*="view="] { padding-left: 28px; font-size: .9em; }
 .admin-navigation .af-nav-group > summary::after { content: '›'; margin-left: auto; font-size: 1.1rem; transform: rotate(90deg); transition: transform 180ms ease; }
 .admin-navigation .af-nav-group[open] > summary::after { transform: rotate(-90deg); }
