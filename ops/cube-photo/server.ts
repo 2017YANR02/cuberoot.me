@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ort from 'onnxruntime-node';
 import sharp from 'sharp';
-import { createFrameDetector, defaultPoseModel, type ModelManifest } from '@cuberoot/shared/cube-photo/model';
+import { createFrameDetector, defaultPoseModel, type ModelManifest, type RunModel } from '@cuberoot/shared/cube-photo/model';
 
 const route = '/v1/alg/photo/detect';
 const origins = new Set([
@@ -41,7 +42,7 @@ export async function loadDetector(dir: string) {
         enableCpuMemArena: false, enableMemPattern: false,
       }));
     }
-    const detector = createFrameDetector(manifest, async (model, chw, dims) => {
+    const run: RunModel = async (model, chw, dims) => {
       const input = new ort.Tensor('float32', chw, dims);
       let outputs: ort.InferenceSession.ReturnType | undefined;
       try {
@@ -53,8 +54,14 @@ export async function loadDetector(dir: string) {
         input.dispose();
         if (outputs) for (const tensor of Object.values(outputs)) tensor.dispose();
       }
-    });
-    return { ...detector, close };
+    };
+    // An empty photo would skip the sticker session. Execute both explicitly
+    // before declaring readiness, without using any customer data.
+    for (const model of [manifest.bbox, pose]) {
+      const { size } = model;
+      await run(model, new Float32Array(3 * size * size), [1, 3, size, size]);
+    }
+    return { ...createFrameDetector(manifest, run), close };
   } catch (error) {
     await close();
     throw error;
@@ -179,6 +186,10 @@ export function photoServer(detector: Detector) {
 
 if (process.argv[1] && await realpath(process.argv[1]).catch(() => '') === fileURLToPath(import.meta.url)) {
   const detector = await loadDetector(resolve('models'));
+  if (process.env.PHOTO_LOCK_MEMORY === '1') {
+    // Fail closed: an unsuccessful lock must trigger deployment rollback.
+    createRequire(import.meta.url)('./lock-memory.node');
+  }
   const server = photoServer(detector);
   server.listen(3076, '127.0.0.1', () => console.log('Cube photo detector ready'));
   process.once('SIGTERM', () => server.close(() => process.exit(0)));

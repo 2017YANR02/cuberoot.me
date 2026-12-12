@@ -20,7 +20,11 @@ pnpm build
 pnpm test
 ```
 
-提供已核准的同版本模型目录 `PHOTO_MODELS` 时，测试还会打开真实模型并处理一帧。测试仅使用合成输入。服务从工作目录的 `models/` 读取文件。
+提供已核准的同版本模型目录 `PHOTO_MODELS` 时，测试还会对两个模型分别执行一次推理，再处理一帧。测试仅使用合成输入。服务从工作目录的 `models/` 读取文件。
+
+生产环境使用 Linux。服务启动时，先用全零输入分别预热定位和色块模型，再加载随包编译的 Node-API 模块锁定当前进程已有映射中的驻留页，最后开始监听。无需循环推理。部署时检查 `VmLck`，预热或锁定失败将触发回滚。此设置仅作用于该服务，不更改主机换出策略。
+
+`LimitMEMLOCK=2G` 用于容纳 V8 等组件的虚拟地址预留。使用 `MCL_CURRENT | MCL_ONFAULT`，未访问的预留页不会被强制读入。用 cgroup 实际内存用量检查物理内存占用，不能以 `VmLck` 代替。排查首次请求慢时同时检查该进程的 `VmSwap` 和主缺页次数。
 
 - [专用工作流](../../.github/workflows/deploy_cube_photo.yml) 在 Linux 上取固定提交的权重、运行测试、打包 CPU 依赖和 Node，部署至 `/opt/cuberoot-photo`。独立依赖锁避免向网页或主 API 引入原生推理库。
 - [systemd 单元](../systemd/cuberoot-photo.service) 使用动态用户、单并发、95% 单核配额和 768 MiB 内存上限。主机可用内存小于 1.5 GiB 时不激活新版本。健康检查仅在本机开放，使用 `curl -fsS http://127.0.0.1:3076/healthz`。健康检查未通过时自动恢复上一版单元和程序，首次安装则停用服务。部署保留上一版目录和单元 `/opt/cuberoot-photo/previous.service`。
