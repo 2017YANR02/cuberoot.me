@@ -29,7 +29,7 @@
 import * as THREE from "three";
 import { PairedLayerMotion, pairGripAllows } from './pairedLayerMotion';
 import type { FingerPair } from '../../coaxialPlayback';
-import { alignFrontIndex, easeFingerKnuckle, limitFrontRelayPalm, unloadStrokeKnuckle } from "./frontKnuckle";
+import { alignFrontIndex, easeFingerKnuckle, sweepWideIndexBack, limitFrontRelayPalm, unloadStrokeKnuckle } from "./frontKnuckle";
 import { OUTER_MIDDLE_CONTACT } from './upperDoubleFollow';
 import type { SkinStroke } from './halfPalmContactSkin';
 import { frontIndexNailPose, FRONT_CORNER_NAIL_RELEASE, WIDE_FRONT_NAIL_RELEASE_DEGREES, wideFrontNailEasing } from './frontIndexNail';
@@ -53,8 +53,9 @@ import { homePushPose, nailPushPose, pocketPushMiddle } from './homePush';
 import { lowerWideSupportThumb, backWideSeat, backWideRing, backWideRingWait } from './wideSupportPoses';
 import { backSingleRingPose, bottomCornerPadPose, bottomBackCornerPose,
   D2_BACK_CORNER_RELEASE, D2_RING_WEB_TRANSFER_END, D2_SUPPORT_FINGERS } from './bottomBackCorner';
-import { BACK_RELAY_RELEASE, backRelayPose, leftBackRelayCorrection, lowerHookPose } from './homeLowerHook';
+import { BACK_RELAY_RELEASE, backRelayPose, leftBackPinkyRoll, leftBackRelayCorrection, lowerHookPose } from './homeLowerHook';
 import { inspectWideGrip, WideSupport } from './wideSupport';
+import { canBraceEquator, equatorNailPose, seatDownEquatorThumb } from './equatorNail';
 import { mixedGripPose, isMixedPush, isSliceNail, lowerSliceBrace, type MixedPush } from './mixedGripPush';
 import { relayRingClearance } from "./middleSlicePoses";
 import { seatMiddlePrimePalm, seatMiddlePrimeFingers, seatMiddleRelay, clearReverseMPinky, clearSingleMNeighbors, steadySingleMRing, isMiddleSliceStroke, middleSlicePose, middleSliceSupport, middleSliceTiming, M_RELAY_SHIFT } from "./middleSliceMotion";
@@ -72,20 +73,22 @@ import { SmplxBody, loadSmplxOnePiece } from "./smplxBody";
 import { applyBakedSkinMaps, bakeHandTextures } from "./bakeHandTexture";
 import { addHandSkeleton, makeHandSkeletonMats, type SkeletonMatKey } from "./handSkeleton";
 import { homeLeft, homeRight, POCKET_MIDDLE_CURL, POCKET_MIDDLE_SPLAY, type HandPose } from "./handPoses";
-import { FingerPreparation, ReleasedFinger, clearsOuterSweep, fingerJoints, fingerPose, handSeat, isWidePair, calibratedSticker, matchesHandSeat, preparedSticker, segmentBounds, supportFaces, type FingerSeat, type FollowingTurn } from './nextFingerPreparation';
+import { FINGER_NAMES } from './fingerCollision';
+import { FingerPreparation, ReleasedFinger, clearsOuterSweep, clearsTurnSweep, fingerJoints, fingerPose, handSeat, isWidePair, calibratedSticker, matchesHandSeat, preparedSticker, segmentBounds, supportFaces, type FingerSeat, type FollowingTurn } from './nextFingerPreparation';
 import type { FingerAnnotation } from '@/lib/alg-finger-marks';
 import { chooseMarkedFingerPlan, fingerChannels, sampleFingerPose, markedStartContact, MarkedFingerMotion, type MarkedTurnRequest } from './markedFingerMotion';
 import {
   applyPocketFingerPose, halfSupportClearance, halfDownIndex, halfDownThumb, halfThumb, homeIndex, homeMiddle, homeMiddleClearance, leftDownRing, leftIndex, leftMiddle, rightDownRing,
-  reverseRingApproach, reverseRingContact, reverseRingSupport, lowerRingWithdrawal, seatPocketFinger, upperIndexClearance, upperMiddle, upperRingClearance,
+  pocketLeftUpperPad, reverseRingApproach, reverseRingContact, reverseRingSupport, lowerRingWithdrawal, seatPocketFinger, upperIndexClearance, upperMiddle, upperRingClearance,
   upperThumbClearance,
 } from './pocketFingerContact';
 import { rollPocketBottomRing, applyPocketFaceStroke, pocketBottomRelay, pocketFrontThumb, pocketBackRelay, pocketBackClearance, pocketWithdrawal } from './pocketFaceContact';
-import { FRONT_MIDDLE_CLEARANCE, MARKED_CLEARANCE, MARKED_FINGER_PROFILES, backNailSupportLift, backThumbBracePose, frontDownThumb } from './markedFingerPoses';
+import { FRONT_MIDDLE_CLEARANCE, MARKED_CLEARANCE, MARKED_FINGER_PROFILES, backNailSupportLift, backThumbBracePose, frontDownThumb, upperParkedIndex, widePinchRest } from './markedFingerPoses';
 
 /** 只读 duck-type,避免运行时 import NxN Cube(rig 只碰 groups 的 angle)。 */
 export interface HandsCubeLike {
   order: number;
+  instancedRenderer?: { readonly stickerSurfaceHeight: number };
   table: { groups: Record<"x" | "y" | "z", { angle: number; targetAngle?: number; writtenDirection?: 1 | -1; isDragging?: boolean }[]> };
   twister?: {
     backlog?: number;
@@ -112,7 +115,7 @@ export type LayerClass = "high" | "low" | "mid" | "whole";
  *  topPush 手局部食指路径(中起手 F 族 / 右上起手单步 U)/ hook 贴面勾拨(双中手 y 族,含连拨)/
  *  backHook 双中手 B' 右食指背钩 / downPush 左中右下 F 族右食指下拨 /
  *  upPush 顶层推法（左右食指从相应侧面的上排推向背面）。无 style = 遗留扫法(非标准握)。 */
-export type FlickStyle = "downFrontIndexNail" | "backWideSeam" | "backThumbPad" | "markedRingNail" | "frontIndexNail" | "frontThumbPad" | "homeThumbLift" | "lowerPush" | "lowerRingNail" | "bottomCornerPad" | "lowerHook" | "upperRingRelay" | "indexHook" | "reverseIndexHook" | "reverseRingHook" | "pocketThumbLift" | "topPush" | "hook" | "backHook" | "downPush" | "upPush" | "marked" | "middleSliceNail" | "middleSlicePad" | MixedPush;
+export type FlickStyle = "equatorNail" | "downFrontIndexNail" | "backWideSeam" | "backThumbPad" | "markedRingNail" | "frontIndexNail" | "frontThumbPad" | "homeThumbLift" | "lowerPush" | "lowerRingNail" | "bottomCornerPad" | "lowerHook" | "upperRingRelay" | "indexHook" | "reverseIndexHook" | "reverseRingHook" | "pocketThumbLift" | "topPush" | "hook" | "backHook" | "downPush" | "upPush" | "marked" | "middleSliceNail" | "middleSlicePad" | MixedPush;
 
 export type HandGesture =
   | { kind: "weld"; hands: HandSide[] }
@@ -122,7 +125,7 @@ export type HandGesture =
 export interface HandGripNames { R: GripName | null; L: GripName | null }
 
 export function isNativeNailStroke(style: FlickStyle | undefined) {
-  return style === 'lowerRingNail' || style === 'markedRingNail' || isSliceNail(style) || style === 'upPush'
+  return style === 'equatorNail' || style === 'lowerRingNail' || style === 'markedRingNail' || isSliceNail(style) || style === 'upPush'
     || style === 'upperRingRelay' || style === 'frontIndexNail' || style === 'downFrontIndexNail';
 }
 
@@ -328,6 +331,15 @@ function isUpperWideRelay(order: number, axis: Axis, high: boolean, gesture: Han
     && gesture.style === 'downPush' && gesture.finger2 === 'middle';
 }
 
+/** The relay wrist stays over the upper corners while the other hand takes two columns. */
+function columnAfterUpperRelay(current: FollowingTurn, next: FollowingTurn, g: HandGesture) {
+  return current.axis === 'y' && sameLayers(current.layers, [2]) && current.quarters === 2
+    && !current.push && !current.pin && !current.entry && !current.explicitPath && !current.annotation?.finger && !current.annotation?.contact
+    && g.kind === 'flick' && g.style === 'downPush' && g.finger === 'index' && g.finger2 === 'middle'
+    && next.axis === 'x' && isWidePair(next) && !next.entry && !next.pin && !next.push && !next.explicitPath
+    && !next.annotation?.finger && !next.annotation?.contact && g.hand === (next.layers.includes(2) ? 'L' : 'R');
+}
+
 function isHomePushStyle(style?: FlickStyle | null): boolean {
   return style === 'upPush' || style === 'lowerPush' || style === 'lowerRingNail';
 }
@@ -364,6 +376,8 @@ export function classifyHandGesture(
     return { kind: "flick", hand: dir < 0 ? "L" : "R", finger: "middle" };
   }
   if (axis === "y") {
+    if (order === 3 && cls === 'mid' && singleLayer && hint?.nail)
+      return { kind: 'flick', hand: dir < 0 ? 'R' : 'L', finger: 'index', style: 'equatorNail' };
     if (isPushOrder(order) && singleLayer && !double && bothHome && hint?.push) {
       const rule = pushRules.find(r => r.layer === cls && r.dir === dir);
       if (rule) return { kind: 'flick', hand: rule.hand, finger: rule.finger, style: rule.layer === 'low' ? 'lowerPush' : 'upPush' };
@@ -477,15 +491,16 @@ export function classifyHandGesture(
     }
     return { kind: "flick", hand: dir > 0 ? "L" : "R", finger: "thumb" }; // F 族
   }
-  if (order === 3 && singleLayer && cls === 'low' && !double && hint?.thumb) {
+  if (order === 3 && singleLayer && cls === 'low' && !double) {
     const hand = dir > 0 ? 'R' : 'L';
-    if (grips[hand] === 'up') return { kind: 'flick', hand, finger: 'thumb', style: 'backThumbPad' };
-  }
-  if (order === 3 && singleLayer && cls === 'low' && !double && grips.R === 'up') {
-    if (dir < 0 && !hint?.nail) return { kind: 'flick', hand: 'R', finger: 'index', style: 'indexHook' };
-    // The up wrist maps the home U′ index push on R1 to a B′ push on R5.
-    if (dir > 0 && hint?.nail) return { kind: 'flick', hand: 'R', finger: 'index', style: 'upPush' };
-    if (dir > 0) return { kind: 'flick', hand: 'R', finger: 'thumb', style: 'backThumbPad' };
+    if (grips[hand] === 'up') {
+      if (hint?.thumb) return { kind: 'flick', hand, finger: 'thumb', style: 'backThumbPad' };
+      // The upper wrist maps the mirrored side pushes onto L3 (B) and R5 (B′).
+      if (hint?.nail) return { kind: 'flick', hand, finger: 'index', style: 'upPush' };
+    }
+    if (grips.R === 'up' && !hint?.nail)
+      return dir < 0 ? { kind: 'flick', hand: 'R', finger: 'index', style: 'indexHook' }
+        : { kind: 'flick', hand: 'R', finger: 'thumb', style: 'backThumbPad' };
   }
   if (cls === "low" && (bothHome || order === 2 && grips[dir > 0 ? "R" : "L"] === "home")) {
     // 双中手 B'(dir>0)= 右食指背钩;B = 左食指镜像(FINGERTRICKS §4.2 推定)。
@@ -523,9 +538,24 @@ function sameLayers(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every(layer => b.includes(layer));
 }
 
+/** Fixed faces opposite a loaded thumb, in (-x,+x,-y,+y,-z,+z) order. */
+function opposedThumbFaces(model: HandModel, inverse: THREE.Matrix4, turn: FollowingTurn, angle: number, order = 3) {
+  const thumb = supportFaces(model, 'thumb', inverse, turn, order, angle, false, 3) & 63;
+  return ((thumb & 0b010101) << 1) | ((thumb & 0b101010) >> 1);
+}
+
 function plainQuarter(turn: FollowingTurn | undefined, axis: Axis, layers: number[], dir: 1 | -1) {
   return turn?.axis === axis && sameLayers(turn.layers, layers) && turn.dir === dir && turn.quarters === 1
     && !turn.push && !turn.pin && !turn.explicitPath && !turn.annotation?.finger && !turn.annotation?.contact;
+}
+
+type FrontCornerExit = { front: FollowingTurn; wrist: FollowingTurn; hand: HandSide };
+type IndexSeat = boolean | 'upper-corner' | FollowingTurn['upperFrontRelay'] | FrontCornerExit;
+
+export function frontCornerExit(front?: FollowingTurn, wrist?: FollowingTurn): FrontCornerExit | undefined {
+  if (!front || !wrist?.prepareUpperCorner || !plainQuarter(front, 'z', [1, 2], front.dir)) return;
+  const hand = front.dir > 0 ? 'R' : 'L';
+  if (plainQuarter(wrist, 'x', [hand === 'R' ? 2 : 0], 1)) return { front, wrist, hand };
 }
 
 function upperFrontPair(first: FollowingTurn, second?: FollowingTurn) {
@@ -593,6 +623,39 @@ const FOUR_U_RELAY_MIDDLE = [
   [158, .016, 0, 0], [165, 0, 0, 0], [175, -.003, 0, 0], [180, 0, 0, 0],
 ] as const;
 
+// The middle pad seats at the back corner as the lead index finishes its
+// quarter. Joint offsets follow that physical sticker through unloading.
+const FOUR_U_RELAY_PAD = [
+  [64, 0, 0, 0, 0, 0],
+  [87, -.027, -.001, .021, .012, .065],
+  [92, -.021, -.020, -.032, -.025, .219],
+  [98, -.030, .030, -.026, .022, .289],
+  [103, -.039, -.044, .018, -.029, .224],
+  [108, -.038, -.130, 0, -.122, .239],
+  [113, -.042, -.076, .018, -.066, .211],
+  [118, -.042, -.022, .023, -.026, .158],
+  [122.5, -.042, .014, .023, 0, .121],
+  [131, -.042, -.002, -.012, .005, .144],
+  [139, -.042, -.019, -.002, .033, .160],
+  [146, -.034, -.020, -.082, .049, .178],
+  [164, 0, 0, 0, 0, 0],
+] as const;
+
+// The right middle meets the exposed back sticker as the first quarter
+// seats. Follow the narrower corner until the authored nail release.
+const FOUR_RIGHT_UPPER_PAD = [
+  [65, 0, 0, 0, 0, 0],
+  [89, -.06, .06, .10, .04, .03],
+  [98, -.03, .07, .03, -.04, .04],
+  [105, .06, .05, -.02, -.08, .04],
+  [111, .12, .07, -.01, -.11, .05],
+  [118, .15, .12, -.04, -.05, .07],
+  [123, .13, .07, -.04, -.03, .07],
+  [130, .012, .015, -.03, -.02, .025],
+  [145, -.004, .004, -.02, -.035, 0],
+  [163, 0, 0, 0, 0, 0],
+] as const;
+
 const HALF_PI = Math.PI / 2;
 
 /** 换握目标 */
@@ -600,11 +663,30 @@ export type GripName = "home" | "up" | "down" | "half" | "halfDown";
 
 export interface LessonEntry extends Record<HandSide, GripName> {
   downFrontNail?: boolean;
+  keepGrips?: boolean;
   hand: HandSide;
   supportGrips: ReadonlySet<GripName>;
 }
 
+function libraryRelayDirection(axis: Axis, left: GripName | null | undefined, right: GripName | null | undefined, written: 1 | -1): 1 | -1 {
+  if (!left || !right) return written;
+  const quarter = { halfDown: -2, down: -1, home: 0, up: 1, half: 2 };
+  const target = axis === 'y' ? 0 : -1;
+  const diff = Math.abs(quarter[left] - target) - Math.abs(quarter[right] - target);
+  return diff > 0 ? 1 : diff < 0 ? -1 : written;
+}
+
+interface UpperGripLanding {
+  side: HandSide;
+  target: GripName;
+  original: GripName;
+  angle: number;
+  lesson?: LessonEntry;
+  style?: FlickStyle;
+}
+
 function needsLessonGrip(entry: LessonEntry, side: HandSide, grips: HandGripNames) {
+  if (entry.keepGrips) return false;
   const grip = grips[side];
   if (side === 'R' && entry.downFrontNail && grip === 'down' && grips.L === 'home') return false;
   return !!grip && (side === entry.hand ? grip !== entry[side] : !entry.supportGrips.has(grip));
@@ -648,6 +730,12 @@ function releaseLift(remaining: number, power: number): number {
 }
 function atHalfTurn(angle: number): boolean { return Math.abs(Math.abs(wrapWristAngle(angle)) - Math.PI) < 1e-6; }
 function gripWristAngle(name: GripName): number { return wristAngleOf(gripQuat(name)); }
+
+// From either quarter grip a half turn through home lands at the opposite
+// quarter grip. The other arc would wind the same wrist out to 270 degrees.
+function outerWristHalfDirection(angle: number): 1 | -1 | undefined {
+  if (Math.abs(Math.abs(angle) - HALF_PI) < .01) return angle > 0 ? -1 : 1;
+}
 /** Preserve quarter-turn grips; let the elbow participate in the second quarter.
  * Use the displayed hand rotation for this weight, not signed winding: switching
  * ↑↑ ↔ ↓↓ keeps the palm at 180° while the forearm changes its inward/outward aim. */
@@ -656,9 +744,17 @@ function halfGripWeight(angle: number): number {
   return t * t * (3 - 2 * t);
 }
 
+// Layer strokes are calibrated for these palm orientations. A carried yaw
+// can be held indefinitely or composed with another whole turn. Only a
+// subsequent layer stroke needs a calibrated seat.
+function layerSeatAfterYaw(grip: THREE.Quaternion, winding: number): GripName | undefined {
+  if (settledGripName(grip, winding)) return;
+  return settledGripName(new THREE.Quaternion().setFromAxisAngle(AXIS_VEC.x, winding), winding) ?? 'home';
+}
+
 export type GripSimStep =
   | { grip: GripName; side?: HandSide } // side 缺省 = 双手(FINGERTRICKS §2:紧贴=R / 空格=L)
-  | { axis: Axis; layers: number[]; quarters: number };
+  | { axis: Axis; layers: number[]; quarters: number; writtenArc?: boolean };
 
 /**
  * 静态推演一串(转动 / 换握记号)后的两手握姿基座 — 跳步 / 拖进度条用,
@@ -678,14 +774,31 @@ export function simulateGrips(steps: GripSimStep[], order: number, initial?: { R
     }
     if (s.quarters === 0 || s.layers.length === 0) continue;
     const cls = classifyLayers(s.layers, order);
-    if (cls === "whole") continue; // 整体转体不烘(live 同款:双手随层后依次回到原握姿)
+    if (cls === 'whole') {
+      if (s.layers.length === order && s.axis !== 'z') {
+        const angle = s.quarters * HALF_PI;
+        q.setFromAxisAngle(AXIS_VEC[s.axis], angle);
+        for (const side of ['L', 'R'] as const) {
+          grips[side].premultiply(q);
+          if (s.axis === 'x') wristAngles[side] = wrapWristAngle(wristAngles[side] + angle);
+        }
+      }
+      continue;
+    }
+    for (const side of ['L', 'R'] as const) {
+      const seat = layerSeatAfterYaw(grips[side], wristAngles[side]);
+      if (seat) grips[side].copy(gripQuat(seat));
+    }
     if (s.axis !== "x") continue; // 只有 x 轴单层 weld 烘入(y/z 无 weld 手势)
     const g = gestureForLayers(s.axis, s.layers, s.quarters > 0 ? 1 : -1, { R: null, L: null }, undefined, order);
     if (g.kind !== "weld") continue;
-    q.setFromAxisAngle(AXIS_VEC[s.axis], s.quarters * HALF_PI);
     for (const h of g.hands) {
+      const direction = !s.writtenArc && s.layers.length === 1 && Math.abs(s.quarters) === 2
+        ? outerWristHalfDirection(wristAngles[h]) : undefined;
+      const angle = (direction ? 2 * direction : s.quarters) * HALF_PI;
+      q.setFromAxisAngle(AXIS_VEC[s.axis], angle);
       grips[h].premultiply(q);
-      wristAngles[h] = wrapWristAngle(wristAngles[h] + s.quarters * HALF_PI);
+      wristAngles[h] = wrapWristAngle(wristAngles[h] + angle);
     }
   }
   return { ...grips, wristAngles };
@@ -1419,10 +1532,11 @@ export default class HandsRig extends THREE.Group {
     this.preview?.setLibraryRelay(enabled);
   }
   private readonly fingerSeats = new Map<string, FingerSeat & { gesture: HandGesture }>();
-  private following?: { key: string; current: FollowingTurn; next: FollowingTurn; frontRelayIndex: boolean; wideHandoff: boolean; frames: number; resolved: boolean; started: boolean; frontReach?: number[]; path: THREE.Quaternion[][]; overlay?: FingerPreparation; waitingDriver?: FingerSeat; supportGesture?: HandGesture; braces?: FingerSeat[] };
+  private following?: { key: string; current: FollowingTurn; next: FollowingTurn; frontRelayIndex: boolean; wideHandoff: boolean; frames: number; resolved: boolean; started: boolean; frontReach?: number[]; path: THREE.Quaternion[][]; relayPartner?: FingerSeat['relayPartner']; overlay?: FingerPreparation; waitingDriver?: FingerPreparation; supportGesture?: HandGesture; braces?: FingerSeat[] };
   private arriving?: { overlay: FingerPreparation; next: FollowingTurn; release: boolean; carryIndex?: boolean; frontHandoff?: boolean; upperFront?: boolean; returnFinger?: ReleasedFinger };
   private upperIndexReturn?: { hand: HandSide; degrees: number; remaining: number };
-  private ruPreparation: 'preparing' | 'turning' | 'half-turn' | 'held' | null = null;
+  private upperCornerHand: HandSide = 'R';
+  private upperCornerPhase: 'preparing' | 'turning' | 'half-turn' | 'held' | null = null;
   private markedMotion: MarkedFingerMotion | null = null;
   private upcomingUpperMiddle?: { motion: MarkedFingerMotion; next: FollowingTurn };
   private supportTransition: { motion: MarkedFingerMotion; weldRadians: number; releasing: boolean } | null = null;
@@ -1568,7 +1682,7 @@ export default class HandsRig extends THREE.Group {
       || (this.upperThumbBrace > 0 && !this.lowerPushThumbsSeated)
       || this.cornerPinch?.returning || this.leftWideSeat !== this.leftWideTarget || this.pocketPushSupport !== this.pocketPushTarget
       || !!this.arriving?.release || !!this.supportTransition?.releasing
-      || this.released.some(rest => rest.releasing || rest.releaseWhenGripSettles)
+      || this.released.some(rest => rest.releasing)
       || [this.hands.L, this.hands.R].some(h => h.flickDecay > 0 || h.recoverT < 1
         || h.indexEvade > h.indexEvadeTarget || h.lowEvade > h.lowEvadeTarget || h.midEvade > h.midEvadeTarget
         || h.bEvade > h.bEvadeTarget || h.sEvade > h.sEvadeTarget || h.fEvade > h.fEvadeTarget);
@@ -1578,7 +1692,7 @@ export default class HandsRig extends THREE.Group {
 
   getNextFingerPreparation(): HandDiagnosticFrame['nextFinger'] {
     const upper = this.upcomingUpperMiddle;
-    if (upper) return { hand: upper.motion.plan.hand, finger: 'middle', surface: 'pad',
+    if (upper) return { hand: upper.motion.plan.hand, finger: upper.motion.plan.profile.finger, surface: upper.motion.contact,
       step: upper.next.step, progress: upper.motion.preparation };
     const preparation = this.following?.overlay ?? this.arriving?.overlay;
     if (preparation) {
@@ -1587,8 +1701,8 @@ export default class HandsRig extends THREE.Group {
       return { hand: seat.hand, finger: seat.finger, step: seat.upperCorner && step !== undefined ? step + 1 : step,
         surface: seat.nail ? 'nail' : 'pad', progress: preparation.weight, wideBrace: seat.wideBrace, beforeRegrip: seat.beforeRegrip };
     }
-    if (this.ruPreparation && this.hands) return { hand: 'R', finger: 'index', surface: 'pad',
-      step: this.restPlan?.next?.step, progress: this.hands.R.reachT };
+    if (this.upperCornerPhase && this.hands) return { hand: this.upperCornerHand, finger: 'index', surface: 'pad',
+      step: this.restPlan?.next?.step, progress: this.hands[this.upperCornerHand].reachT };
   }
 
   /** Reuse the real preflight on an isolated pair of bones. It never turns the displayed cube. */
@@ -1606,14 +1720,64 @@ export default class HandsRig extends THREE.Group {
     return g?.kind === 'flick' && g.hand === hand && (g.finger === finger || g.finger2 === finger);
   }
 
-  private readyDrivers(g?: HandGesture, pin?: PinSpec, step?: number, backNail = false) {
+  private needsRestingIndex(rest: ReleasedFinger, g?: HandGesture, turn?: Pick<FollowingTurn, 'axis' | 'layers'>) {
+    if (this.cube?.order !== 3 || !turn || g?.kind !== 'flick' || rest.finger !== 'index' || rest.awaitingClearance) return false;
+    const drivingHand = rest.hand === g.hand;
+    switch (g.style) {
+      case 'lowerHook': // The finger opposite the thumb braces the stationary slab.
+        return drivingHand && g.finger2 === 'pinky' && (turn.axis === 'y' || turn.axis === 'z') && sameLayers(turn.layers, [0]);
+      case 'homeThumbLift': // Uncurl a parked upper index before its thumb lifts the front.
+        return drivingHand && rest.untilFormulaEnd && turn.axis === 'z' && sameLayers(turn.layers, [2]);
+      case 'middleSlicePad':
+        return !drivingHand && g.finger2 === 'middle' && turn.axis === 'x' && sameLayers(turn.layers, [1]);
+      case 'topPush':
+        return !drivingHand && rest.holdSliceExit && turn.axis === 'z' && sameLayers(turn.layers, [1]);
+      default:
+        return false;
+    }
+  }
+
+  /** An unloaded upper index can travel with its own column directly to the side sticker. */
+  private carriesIndexToSlice(wrist: FollowingTurn | undefined, g?: HandGesture) {
+    return this.cube?.order === 3 && g?.kind === 'flick' && g.style === 'sliceNail'
+      && g.finger === 'index' && !g.finger2 && !!wrist
+      && plainQuarter(wrist, 'x', [g.hand === 'R' ? 2 : 0], wrist.dir);
+  }
+
+  private readyDrivers(g?: HandGesture, pin?: PinSpec, turn?: Pick<FollowingTurn, 'axis' | 'layers' | 'step'>, mode?: 'pending-seat' | 'back-nail') {
+    const step = turn?.step;
     let waiting = false;
     for (const rest of this.released) {
-      if (!this.drivesDigit(g, rest.hand, rest.finger) && !(pin?.hand === rest.hand && pin.finger === rest.finger)
-        && !(backNail && g?.kind === 'flick' && (rest.hand !== g.hand || rest.finger === 'index' || rest.finger === 'thumb'))) continue;
+      const brace = this.needsRestingIndex(rest, g, turn);
+      if (!brace && !this.drivesDigit(g, rest.hand, rest.finger) && !(pin?.hand === rest.hand && pin.finger === rest.finger)
+        && !(mode === 'back-nail' && g?.kind === 'flick' && (rest.hand !== g.hand || rest.finger === 'index' || rest.finger === 'thumb'))) continue;
       if (rest.waitingForFront && step !== undefined && this.restPlan?.turn.upperFrontRelay === 'prepare') continue;
-      rest.releasing = true;
+      // During lookahead the reach takes ownership of the displayed hook
+      // once its calibrated seat is available. Native preflight can still
+      // withdraw normally if the reach cannot be transferred.
+      if (turn && turn === this.restPlan?.next && !brace && !pin && rest.untilFormulaEnd
+        && !rest.releasing && !rest.awaitingClearance && !rest.cleared && !rest.waitingForFront
+        && (this.carriesIndexToSlice(this.restPlan?.turn, g) || rest.heldAcrossOppositeGrip && this.following?.frontReach
+          && g?.kind === 'flick' && g.style === 'topPush' && g.finger === 'index' && !g.finger2)) continue;
+      if (rest.terminalRelay && !rest.releasing && this.hands) {
+        const hand = this.hands[rest.hand];
+        if (hand.reachTarget === 1 && !hand.flickDecay && Math.abs(hand.flickAmount) > HALF_PI
+          && (hand.flickStyle === 'middleSlicePad' || hand.flickStyle === 'topPush')) hand.flickDecay = 1;
+      }
+      // The driver owns a real stroke target only after its preparation has
+      // been installed. Keep its displayed pose over the old wrist's retreat.
+      if (mode === 'pending-seat' && !brace && !(pin?.hand === rest.hand && pin.finger === rest.finger) && this.drivesDigit(g, rest.hand, rest.finger)) continue;
+      const handoff = rest.relayHandoff;
+      if (handoff && !rest.releasing && !brace && !pin && g?.kind === 'flick' && g.finger2 === rest.finger
+        && g.hand === rest.hand && turn?.axis === handoff.axis && sameLayers(turn.layers, handoff.layers)) continue;
+      rest.relayHandoff = undefined;
+      if (brace) rest.returnToGrip();
+      else rest.releaseForReuse(this.cube?.order);
       if (step !== undefined) rest.forStep = step;
+      // The B2 brace and the ring can land together. Only the installed
+      // stroke may block on this index, never the preflight before seating it.
+      if (brace && mode === 'pending-seat' && !pin && turn?.axis === 'z'
+        && g?.kind === 'flick' && g.style === 'lowerHook') continue;
       waiting = true;
     }
     return waiting;
@@ -1621,34 +1785,62 @@ export default class HandsRig extends THREE.Group {
 
   private scheduleFollowingDriver(g: HandGesture) {
     const plan = this.restPlan;
-    if (!plan?.next || this.cube?.order !== 3) return;
+    if (!plan?.next) return;
     plan.nextGesture = g;
     if (plan.wristBrace && g.kind === 'flick' && g.hand !== plan.wristBrace.hand)
       plan.wristBrace.returnWithWrist = true;
-    this.readyDrivers(g, plan.next.pin, plan.next.step);
+    this.readyDrivers(g, plan.next.pin, plan.next, 'pending-seat');
   }
 
   /** Resolve one step ahead on each step of the formula. This also works for
    * repeated tokens and after edits, without predicting grips several turns out. */
   private needsReleasedDigit(turn: FollowingTurn | undefined, side: HandSide, finger: FingerName) {
-    const order = this.cube?.order;
-    if (!turn || !order) return false;
-    if (order === 3) return this.drivesDigit(this.restPlan?.nextGesture, side, finger)
-      || turn.pin?.hand === side && turn.pin.finger === finger;
-    // These gestures carry or reseat an entire grip.
-    if (turn.pin || turn.explicitPath || turn.annotation?.finger || turn.annotation?.contact
-      || turn.layers.length > 1) return true;
-    const grips = this.gripNames();
-    const stroke = !turn.push ? planHomeStroke(order, grips, turn.axis, turn.layers, turn.dir, turn.quarters) : undefined;
-    const g = gestureForLayers(turn.axis, turn.layers, turn.dir, grips,
-      { quarters: turn.quarters, push: turn.push, homeStroke: stroke }, order);
-    if (g.kind === 'weld') return g.hands.includes(side);
-    return g.hand === side && (stroke && stroke.grip !== grips[side] || g.finger === finger || g.finger2 === finger);
+    if (!turn) return false;
+    if (turn.pin?.hand === side && turn.pin.finger === finger) return true;
+    // Use the same resolved gesture as the upcoming reach (including its
+    // marks and relay partner). A wrist rotation has no flicking digit.
+    return turn === this.restPlan?.next && this.drivesDigit(this.restPlan?.nextGesture, side, finger);
+  }
+
+  private retainFrontCornerExit(exit: FrontCornerExit) {
+    const rest = new ReleasedFinger(exit.hand, 'index', this.hands![exit.hand].model, true, 'formulaEnd');
+    rest.upperIndexPhase = 'unloading';
+    rest.wideStroke = exit.front;
+    rest.nextWrist = exit.wrist;
+    this.released.push(rest);
   }
 
   private takeReleasedPose(g: HandGesture, unloaded = false, leadOnly = false) {
     const plan = this.restPlan;
     if (!plan || plan.sampled || g.kind !== 'flick' || !this.hands) return;
+    const order = this.cube?.order;
+    const partner = g.finger2;
+    const terminalRelay = !plan.next && !plan.continuesWithoutLookahead && plan.turn.quarters === 2
+      && (order === 2 && plan.turn.axis === 'y' && sameLayers(plan.turn.layers, [1])
+        || order === 3 && plan.turn.axis === 'x' && sameLayers(plan.turn.layers, [1]));
+    const nextDriver = plan.nextGesture;
+    const acrossUpper = order === 3 && g.style === 'middleSlicePad' && partner === 'middle'
+      && sameLayers(plan.turn.layers, [1]) && plan.turn.axis === 'x' && plan.turn.quarters === 2
+      && plan.next?.axis === 'y' && sameLayers(plan.next.layers, [2])
+      && nextDriver?.kind === 'flick';
+    if ((terminalRelay || acrossUpper) && partner) {
+      // Keep the authored clearance of the first finger through the handoff.
+      // At commit each unloaded digit owns its own palm-local resting pose.
+      if (leadOnly) return;
+      for (const finger of [g.finger, partner]) {
+        if (acrossUpper && this.drivesDigit(nextDriver, g.hand, finger)) continue;
+        if (!this.released.some(rest => rest.hand === g.hand && rest.finger === finger)) {
+          // The ring rounds the fixed bottom edge as the slice wrist retracts.
+          // Capture it only after that withdrawal clears the old slab.
+          const rest = new ReleasedFinger(g.hand, finger, this.hands[g.hand].model,
+            !!acrossUpper && finger === 'ring', terminalRelay ? 'terminalRelay' : 'handoff');
+          if (acrossUpper) rest.outgoingStroke = plan.turn;
+          this.released.push(rest);
+        }
+      }
+      plan.sampled = true;
+      return terminalRelay;
+    }
     // The reverse M relay parks the ring below D and authors its own withdrawal.
     if (this.cube?.order === 3 && g.style === 'middleSlicePad' && g.finger2 === 'middle') return;
     if (leadOnly) {
@@ -1661,39 +1853,122 @@ export default class HandsRig extends THREE.Group {
       model.group.updateWorldMatrix(true, true);
       // The receiver now drives the layer. Leave a still-loaded lead pad to
       // its authored clearance path until it has separated from the turn.
-      if (supportFaces(model, g.finger, this.matrixWorld.clone().invert(), plan.turn, 3, this.active!.lastAngle) >> 6) return;
+      if (supportFaces(model, g.finger, this.matrixWorld.clone().invert(), plan.turn, order!, this.active!.lastAngle) >> 6) return;
       plan.leadSampled = true;
     } else plan.sampled = true;
     const three = this.cube?.order === 3;
     if (!three && (this.cornerPinch || this.leftHandedA || this.singleMarkSeat || this.leftRelaySeat
       || this.wideSupport || this.fourSeat?.returning || this.active?.frontHandoff || this.leftWideTarget)) return;
+    // Both relay fingers will grip the two columns on this side. Let the
+    // upper double flick finish its native withdrawal before the wide grip.
+    if (three && g.finger === 'index' && g.finger2 === 'middle'
+      && plan.turn.axis === 'y' && sameLayers(plan.turn.layers, [2]) && plan.next?.axis === 'x'
+      && sameLayers(plan.next.layers, g.hand === 'R' ? [1, 2] : [0, 1])) return;
+    // The middle finger takes the next upper stroke, so the lead index of
+    // the front relay must finish its native withdrawal and clear that lane.
+    const frontToUpperMiddle = three && g.finger === 'index' && g.finger2 === 'middle'
+      && plan.turn.axis === 'z' && sameLayers(plan.turn.layers, [2]) && plan.next?.axis === 'y'
+      && sameLayers(plan.next.layers, [2]) && nextDriver?.kind === 'flick'
+      && nextDriver.hand === g.hand && nextDriver.finger === 'middle';
     const model = this.hands[g.hand].model;
     const largeRegrip = this.hasHalfTurnReturn(g.hand);
-    const receiver = this.following?.overlay?.seat ?? (three ? undefined : this.arriving?.overlay.seat);
+    const receiver = this.following?.overlay ?? (three ? undefined : this.arriving?.overlay);
     for (const finger of leadOnly ? [g.finger] : [plan.leadSampled ? undefined : g.finger, g.finger2]) {
-      if (!finger || receiver?.hand === g.hand && receiver.finger === finger || this.needsReleasedDigit(plan.next, g.hand, finger)
+      if (!finger || frontToUpperMiddle && finger === 'index'
         || this.released.some(r => r.hand === g.hand && r.finger === finger)) continue;
+      // A marked middle finger shares the front index's lane. Let the load
+      // decay along its calibrated arc before transferring the displayed bend.
+      if (three && this.following?.overlay && finger === 'index' && !partner && plan.turn.axis === 'z' && upperFrontPair(plan.turn, plan.next)
+        && nextDriver?.kind === 'flick' && nextDriver.hand === g.hand && nextDriver.finger === 'middle') continue;
       const relaxed = ReleasedFinger.relaxed(model, finger);
+      // The next driver's identity can be known before its bend is ready.
+      // Preserve a calibrated, unloaded single stroke until the reach owns it.
+      const reused = this.drivesDigit(nextDriver, g.hand, finger);
+      const pinned = plan.next?.pin?.hand === g.hand && plan.next.pin.finger === finger;
+      // The tucked lead of D2/B2 is still making room for the pinky.
+      // Record its first relaxed bend on withdrawal, not the old corner.
+      const cornerTransfer = three && finger === 'ring' && partner === 'pinky' && g.style === 'lowerHook'
+        && nextDriver?.kind === 'flick' && nextDriver.hand === g.hand && nextDriver.style === 'lowerHook'
+        && nextDriver.finger === 'ring' && nextDriver.finger2 === 'pinky' && plan.next?.quarters === 2
+        && plan.next.axis !== plan.turn.axis && sameLayers(plan.next.layers, [0]) && sameLayers(plan.turn.layers, [0])
+        && !plan.next.entry && !plan.next.pin && !plan.next.explicitPath && !plan.next.push
+        && !plan.next.annotation?.finger && !plan.next.annotation?.contact;
+      const direct = reused && (relaxed || cornerTransfer) && !largeRegrip && !pinned;
+      // Recognition alone does not transfer the pose. The reach owns it
+      // once it has actually started moving this digit.
+      const hasReceiver = receiver?.seat.hand === g.hand && receiver.seat.finger === finger;
+      if (hasReceiver && (!direct || receiver.weight > 0) || !direct && this.needsReleasedDigit(plan.next, g.hand, finger)) continue;
       if (three || relaxed) {
         const sliceExit = g.style === 'topPush' && this.hands[g.hand].sliceSideExit && plan.turn.axis === 'z'
           && sameLayers(plan.turn.layers, [1]) && Math.abs(this.active!.lastAngle) >= THREE.MathUtils.degToRad(89);
         // A single down-grip front flick has no receiver to clear. Carry the
         // committed index with the palm and let the normal support and sweep
         // checks trim the hold only if an intervening turn needs clearance.
-        const frontExit = three && (plan.next || plan.continuesWithoutLookahead) && !largeRegrip && g.style === 'downPush'
+        const frontExit = three && !largeRegrip && g.style === 'downPush'
           && !g.finger2 && finger === 'index' && plainQuarter(plan.turn, 'z', [2], plan.turn.dir);
-        const homeFrontExit = three && !!(plan.next || plan.continuesWithoutLookahead) && !largeRegrip
-          && g.hand === 'R' && finger === 'index' && g.style === 'topPush' && !g.finger2
-          && this.gripNames().R === 'home' && plainQuarter(plan.turn, 'z', [2], 1)
+        const homeFrontExit = three && !largeRegrip
+          && finger === 'index' && g.style === 'topPush' && !g.finger2
+          && this.gripNames()[g.hand] === 'home' && plainQuarter(plan.turn, 'z', [2], g.hand === 'R' ? 1 : -1)
           && Math.abs(this.active!.lastAngle) >= THREE.MathUtils.degToRad(85);
+        // The opposite index can start U while the front-wide wrist settles.
+        // Keep this index at the first unloaded frame of its own stroke.
+        const frontToOppositeUpper = three && !largeRegrip && g.style === 'topPush' && !partner
+          && finger === 'index' && plainQuarter(plan.turn, 'z', [1, 2], plan.turn.dir)
+          && plan.next?.axis === 'y' && sameLayers(plan.next.layers, [2])
+          && nextDriver?.kind === 'flick' && nextDriver.hand !== g.hand;
+        const markedUpper = this.markedMotion?.plan;
+        const markedUpperDriver = markedUpper?.profile.singleUpper && markedUpper.hand === g.hand
+          && markedUpper.profile.finger === finger;
+        const sliceRingToUpper = three && !partner && finger === 'ring'
+          && (g.style === 'middleSlicePad' || g.style === 'middleSliceNail')
+          && plan.turn.axis === 'x' && sameLayers(plan.turn.layers, [1])
+          && plan.next?.axis === 'y' && sameLayers(plan.next.layers, [2]) && nextDriver?.kind === 'flick';
         const rest = new ReleasedFinger(g.hand, finger, model,
           !frontExit && !homeFrontExit && (!(unloaded || sliceExit) || !relaxed || largeRegrip),
-          homeFrontExit ? 'homeFrontExit' : frontExit ? 'frontExit' : sliceExit ? 'sliceExit' : undefined);
+          homeFrontExit ? 'homeFrontExit' : frontExit ? 'frontExit' : sliceExit ? 'sliceExit' : markedUpperDriver || frontToOppositeUpper ? 'formulaEnd' : undefined);
         if ((rest.holdHomeFrontExit || rest.holdFrontExit) && !rest.awaitingClearance)
           rest.frontSurface = this.hands[g.hand].halfPalm.contactSkin.captureHeldIndexSurface(rest.holdFrontExit && g.hand === 'R');
         if (three && finger === 'index' && plan.turn.axis === 'z' && sameLayers(plan.turn.layers, [1])
           && (g.style === 'topPush' || g.style === 'sliceNail') && !g.finger2) rest.sliceIndexSkin = 'driver';
         rest.parkedFrontIndex = !!plan.turn.parkFrontIndex && g.hand === 'R' && finger === 'index';
+        // The opposite wrist can turn its outer column while this home
+        // index stays off the unloaded front face. Sample its bend when the
+        // pad clears F, before native withdrawal seats it back on B.
+        const oppositeWrist = three && finger === 'index' && g.style === 'topPush' && !g.finger2
+          && this.gripNames()[g.hand] === 'home' && (plainQuarter(plan.turn, 'z', [2], plan.turn.dir)
+            || plainQuarter(plan.turn, 'z', [1, 2], plan.turn.dir))
+          && plan.next && (plainQuarter(plan.next, 'x', [g.hand === 'L' ? 2 : 0], plan.next.dir)
+            || plainQuarter(plan.next, 'x', g.hand === 'L' ? [1, 2] : [0, 1], plan.next.dir));
+        const upperRelayMiddle = (order === 2 || order === 4) && finger === 'middle' && partner === finger
+          && plan.turn.axis === 'y' && plan.turn.layers.includes(order - 1);
+        const upperLeadToOppositeWrist = three && finger === 'index'
+          && (partner === 'middle' || partner === 'ring' || !partner && g.style === 'upPush')
+          && plan.turn.axis === 'y' && sameLayers(plan.turn.layers, [2]) && plan.next?.axis === 'x'
+          && (plan.next.layers.length === 1 || isWidePair(plan.next))
+          && nextDriver?.kind === 'weld' && !nextDriver.hands.includes(g.hand);
+        const upperToOppositeWrist = upperRelayMiddle && plan.next?.axis === 'x'
+          && plan.next.layers.length === (order === 2 ? 1 : 2) && nextDriver?.kind === 'weld' && !nextDriver.hands.includes(g.hand);
+        const innerToUpper = order === 4 && finger === 'pinky' && this.usesFittedRingRelay(this.fourSeat)
+          && plan.turn.axis === 'x' && plan.next?.axis === 'y' && plan.next.layers.includes(3)
+          && nextDriver?.kind === 'flick' && !this.drivesDigit(nextDriver, g.hand, finger);
+        const upperBrace = three && finger === 'index' && g.style === 'upPush' && !g.finger2
+          && plan.turn.axis === 'y' && sameLayers(plan.turn.layers, [2]) && plan.turn.quarters === 1
+          && plan.next && plainQuarter(plan.next, 'z', [2], plan.next.dir)
+          && nextDriver?.kind === 'flick' && nextDriver.hand !== g.hand;
+        if (upperBrace) rest.followingBrace = plan.next;
+        if (cornerTransfer && direct) rest.nextRingCorner = plan.next;
+        if (upperRelayMiddle || upperLeadToOppositeWrist || (direct || oppositeWrist || innerToUpper || markedUpperDriver || frontToOppositeUpper || sliceRingToUpper) && rest.awaitingClearance)
+          rest.outgoingStroke = plan.turn;
+        if (upperRelayMiddle && nextDriver?.kind === 'flick' && nextDriver.hand === g.hand
+          && nextDriver.finger2 === finger && plan.next?.axis === 'y' && plan.next.layers.includes(order! - 1)) {
+          rest.relayHandoff = plan.next;
+          rest.stagedRelayPose = this.following?.relayPartner?.pose;
+        }
+        const bottomToWrist = three && g.style === 'bottomCornerPad' && finger === 'ring'
+          && plan.next?.axis === 'x' && sameLayers(plan.next.layers, [g.hand === 'L' ? 2 : 0])
+          && nextDriver?.kind === 'weld' && !nextDriver.hands.includes(g.hand);
+        if (bottomToWrist) rest.outgoingStroke = plan.turn;
+        if (oppositeWrist || upperToOppositeWrist || upperLeadToOppositeWrist || bottomToWrist) rest.nextWrist = plan.next;
         if (three && isWidePair(plan.turn)) rest.wideStroke = plan.turn;
         this.released.push(rest);
       }
@@ -1722,19 +1997,18 @@ export default class HandsRig extends THREE.Group {
     const fixedSupport = this.fixedUpperSupport;
     for (const rest of [...this.released]) {
       if (rest.hand === fixedSupport) continue;
-      if (rest.releaseWhenGripSettles && !this.isRegripping) rest.returnToGrip();
       if (rest.awaitingClearance) {
         const h = hands[rest.hand];
         // Generic strokes can still be loaded on their last moving frame.
         // Retain a pose on the slowing part of their authored withdrawal.
         const gesture = active?.gesture;
         const handInUse = gesture?.kind === 'weld' ? gesture.hands.includes(rest.hand) : gesture?.hand === rest.hand;
-        if (rest.releasing || order !== 3 && handInUse) {
+        if (rest.releasing || order !== 3 && handInUse && !rest.outgoingStroke) {
           this.released.splice(this.released.indexOf(rest), 1);
           continue;
         }
-        if (order === 3 && (this.drivesDigit(gesture ?? undefined, rest.hand, rest.finger)
-          || this.hasHalfTurnReturn(rest.hand) || this.regripFlag && h.recoverT < .88)) continue;
+        if (this.drivesDigit(gesture ?? undefined, rest.hand, rest.finger)
+          || this.hasHalfTurnReturn(rest.hand) || this.regripFlag && h.recoverT < .88) continue;
         // Four-layer strokes can unload the digit while the fitted wrist is
         // still withdrawing. That separate clock owns the skin until it clears.
         // The wide grip can take longer to withdraw than its unloaded digit.
@@ -1746,19 +2020,65 @@ export default class HandsRig extends THREE.Group {
           && !(supportFaces(h.model, rest.finger, inverse, rest.wideStroke, order, 0) >> 6);
         if (rest.upperIndexPhase === 'unloading' || rest.parkedFrontIndex) {
           if (h.flickDecay > UPPER_INDEX_PARK_DECAY) continue;
+          // Once the old layer stops, an index can leave a stationary
+          // sticker as soon as the other pads can carry the next wrist turn.
+          if (rest.upperIndexPhase === 'unloading' && rest.wideStroke && (h.reachT > 0 || h.flickDecay > 0)
+            && (!ReleasedFinger.relaxed(h.model, rest.finger)
+              || (supportFaces(h.model, rest.finger, inverse, rest.wideStroke, order, 0) >> 6)
+                && (active || !rest.nextWrist || !this.wristHasSupport(rest.nextWrist, inverse)))) continue;
           rest.capture();
           if (!rest.parkedFrontIndex) rest.upperIndexPhase = 'parked';
           h.flickDecay = h.reachT = h.reachTarget = 0;
           continue;
         }
-        if (this.fourSeat?.returning || h.flickDecay > .25 || h.reachT > .25
-          || mark?.retreating && mark.returning < .75 && !wideClear) continue;
+        // The reverse slice's tilted wrist carries the ring around the bottom
+        // edge during withdrawal. Wait until that palm travel has mostly
+        // settled before fixing the ring's local bend in the returning palm.
+        // A tucked ring also needs this much room to uncurl past its pinky.
+        if (rest.outgoingStroke && rest.finger === 'ring' && h.flickDecay * h.reachT > .40
+          && (h.flickStyle === 'middleSlicePad' && h.flickFinger2 === 'middle' || rest.nextRingCorner)) continue;
+        // A stopped top corner may already be the stationary back brace for
+        // the opposite front flick. Keep the bend that actually seats it.
+        const seatedBrace = !active && rest.followingBrace && ReleasedFinger.relaxed(h.model, rest.finger)
+          && (supportFaces(h.model, rest.finger, inverse, rest.followingBrace, order, 0) & 63) !== 0;
+        const oppositePocketWrist = order === 2 && rest.outgoingStroke?.axis === 'y' && rest.finger === 'middle'
+          && gesture?.kind === 'weld' && !gesture.hands.includes(rest.hand);
+        // The upper relay's middle finger still passes the lead index on
+        // withdrawal. Keep the native clearance until that sweep has passed.
+        if (rest.nextWrist && rest.finger === 'index' && rest.outgoingStroke?.axis === 'y'
+          && rest.outgoingStroke.quarters === 2 && h.flickDecay > .34) continue;
+        const supportedSideExit = !active && order === 3 && rest.nextWrist && rest.finger === 'index'
+          && h.flickStyle === 'upPush' && !h.flickFinger2 && h.flickDecay <= .34
+          && !rest.blocksTurnSweep(h.model, inverse, rest.nextWrist)
+          && this.wristHasSupport(rest.nextWrist, inverse, 0, order, rest);
+        const clearedForReuse = rest.outgoingStroke && (!active || oppositePocketWrist) && ReleasedFinger.relaxed(h.model, rest.finger)
+          && (supportedSideExit || !(supportFaces(h.model, rest.finger, inverse, rest.outgoingStroke, order, 0) >> 6));
+        // The ring braces the bottom row for the upper turn. Its relay
+        // partner is already free as the fitted inner wrist finishes settling.
+        const seat = this.fourSeat;
+        const innerPinkyClear = order === 4 && rest.outgoingStroke?.axis === 'x' && rest.finger === 'pinky' && !active && seat?.returning
+          && this.usesFittedRingRelay(seat) && seat.axis === 'x' && seat.progress <= .30
+          && seat.gesture.kind === 'flick' && seat.gesture.hand === rest.hand
+          && !supportFaces(h.model, rest.finger, inverse, rest.outgoingStroke, order, 0);
+        // A marked upper pad can leave the sticker before its wrist finishes
+        // retreating. Preserve its actual bend on that first unloaded frame.
+        const markedPadClear = clearedForReuse && mark?.plan.profile.singleUpper
+          && mark.plan.hand === rest.hand && mark.plan.profile.finger === rest.finger;
+        if (seat?.returning && !innerPinkyClear || !seatedBrace && !clearedForReuse && (h.flickDecay > .25 || h.reachT > .25)
+          || mark?.retreating && mark.returning < .75 && !wideClear && !markedPadClear) continue;
         if (!ReleasedFinger.relaxed(h.model, rest.finger)) {
           if (order === 3 && (h.flickDecay || h.reachT || this.isRegripping || rest.wideStroke && this.markedMotion?.retreating)) continue;
           this.released.splice(this.released.indexOf(rest), 1);
           continue;
         }
         rest.capture();
+      }
+      if (!active && rest.stagedRelayPose && !rest.releasing) {
+        // The outgoing index can still be clearing after the layer stops.
+        // Bring its partner toward the next stroke while the cube is seated.
+        const fixed = { ...turn, layers: [] };
+        rest.approachRelaySeat(rest.stagedRelayPose, dt, hands[rest.hand].model, inverse, fixed, order, 0,
+          () => this.heldWithoutReleasedDigits(inverse, fixed, order));
       }
       if (active?.gesture?.kind === 'weld' && active.axis === 'x' && active.lastAngle !== 0
         && (rest.parkedFrontIndex || rest.returnWithWrist && active.gesture.hands.includes(rest.hand))) rest.releasing = true;
@@ -1767,8 +2087,16 @@ export default class HandsRig extends THREE.Group {
       const driver = active?.gesture;
       if (!rest.releasing && (rest.holdHomeFrontExit || rest.holdFrontExit)
         && driver?.kind === 'flick' && driver.hand !== rest.hand && driver.finger === 'index'
-        && !driver.finger2 && plainQuarter(turn, 'z', [2], turn.dir)
-        && this.gripNames()[rest.hand] === 'down') rest.returnToGrip();
+        && !driver.finger2 && plainQuarter(turn, 'z', [2], turn.dir)) {
+        const grip = this.gripNames()[rest.hand];
+        if (grip === 'down' || grip === 'home') rest.returnToGrip();
+      }
+      // The opposite index and middle can turn the upper corners past the
+      // parked front pad twice. Withdraw with their first stroke, before a
+      // corner displaces the unloaded pad at the end of the relay.
+      if (order === 3 && rest.holdHomeFrontExit && !rest.releasing && active?.halfTurn
+        && driver?.kind === 'flick' && driver.hand !== rest.hand && driver.finger2 === 'middle'
+        && turn.axis === 'y' && sameLayers(turn.layers, [2])) rest.returnToGrip();
       const neighbors: ReturnType<typeof segmentBounds> = [];
       for (const side of ['L', 'R'] as const) {
         for (const name of Object.keys(hands[side].model.fingers) as FingerName[]) {
@@ -1779,22 +2107,172 @@ export default class HandsRig extends THREE.Group {
       const pinchSupport = mark && mark.hand !== rest.hand && (mark.profile.opposingPinch
         || mark.profile.nativeFront && mark.clearance[rest.hand] === 'y-high') && (rest.finger === 'thumb' || rest.finger === 'ring');
       const backBrace = this.markedMotion?.backThumbHomeBrace && rest.hand !== this.markedMotion.plan.hand && (rest.finger === 'thumb' || rest.finger === 'ring');
-      const dedicatedSupport = order === 3 && (this.wideSupport?.holds(rest.hand, rest.finger) || !!pinchSupport || !!backBrace);
+      const returningIndex = this.wideSupport?.upperFingerReturn?.plan.hand === rest.hand && rest.finger === 'index';
+      const parkedFrontBrace = rest.upperIndexPhase === 'parked' && this.wideSupport?.frontHome
+        && this.wideSupport.hand === rest.hand && !!this.wideSupport.upperApproach;
+      // The column grip lists the index as a possible anchor. A front or
+      // upper flick can leave it free when the ring already grips the strip.
+      const column = this.wideSupport;
+      const freeColumnIndex = (rest.holdHomeFrontExit || rest.outgoingStroke?.axis === 'y' && rest.finger === 'index')
+        && rest.nextWrist && isWidePair(rest.nextWrist)
+        && column?.pinchColumns && column.hand === rest.hand && !column.returning
+        && !rest.releasing && !rest.blocksTurnSweep(hands[rest.hand].model, inverse, rest.nextWrist)
+        && this.wristHasSupport(rest.nextWrist, inverse, active?.lastAngle ?? 0, order, rest);
+      const seatedWideSupport = column?.holds(rest.hand, rest.finger) && !returningIndex && !parkedFrontBrace && !freeColumnIndex;
+      const dedicatedSupport = order === 3 && (seatedWideSupport || !!pinchSupport || !!backBrace);
+      if (returningIndex && rest.untilFormulaEnd && !rest.awaitingClearance && !rest.releasing
+        && active?.axis === 'x' && driver?.kind === 'weld' && !driver.hands.includes(rest.hand)) {
+        const model = hands[rest.hand].model;
+        rest.tryFinalReturn(model, inverse, turn, order, active.lastAngle, faces => {
+          const braces = supportFaces(model, 'thumb', inverse, turn, order, active.lastAngle)
+            | supportFaces(model, 'ring', inverse, turn, order, active.lastAngle);
+          return !(faces & ~braces);
+        });
+        if (rest.releasing) rest.returnWithWrist = true;
+      }
       // Between two turns the entire cube is stationary. An imaginary bottom
       // cut would discount fingers bracing the same face across that cut.
-      const supportTurn = !active && (rest.holdFrontExit || rest.holdHomeFrontExit || rest.holdSliceExit || rest.untilFormulaEnd || rest.finishingReturn)
+      const supportTurn = !active && rest.nextRingCorner ? { ...turn, layers: [] }
+        : !active && (rest.holdFrontExit || rest.holdHomeFrontExit || rest.holdSliceExit || rest.untilFormulaEnd || rest.terminalRelay || rest.finishingReturn)
         ? { ...turn, layers: Array.from({ length: order }, (_, i) => i) } : turn;
       const receiver = this.following?.overlay ?? this.arriving?.overlay;
       const preparing = receiver?.seat.hand === rest.hand && receiver.seat.finger === rest.finger;
+      const partner = this.following?.relayPartner;
+      // A cube rotation or a two-column wrist turn carries the palm. A free
+      // middle finger can travel with it, unless the pad is still bearing load.
+      const carriedPartner = order === 3 && (turn.layers.length === order || turn.axis === 'x' && isWidePair(turn))
+        && partner?.atHandoff
+        && partner.finger === 'middle' && this.following?.next.axis === 'y'
+        && sameLayers(this.following.next.layers, [2]);
+      if (active && this.following?.started && partner?.hand === rest.hand && partner.finger === rest.finger
+        && !rest.awaitingClearance && !rest.releasing && !dedicatedSupport && driver
+        && (driver.kind === 'weld' ? !driver.hands.includes(rest.hand) || carriedPartner : !this.drivesDigit(driver, rest.hand, rest.finger))
+        && !hands[rest.hand].pinFinger) {
+        const advanced = rest.approachRelaySeat(partner.pose, dt, hands[rest.hand].model, inverse, turn, order, active.lastAngle, faces => {
+          for (const name of Object.keys(hands[rest.hand].model.fingers) as FingerName[]) {
+            if (name !== rest.finger && !this.drivesDigit(driver, rest.hand, name)
+              && !this.released.some(r => r.hand === rest.hand && r.finger === name))
+              faces &= ~supportFaces(hands[rest.hand].model, name, inverse, turn, order, active.lastAngle);
+            if (!faces) return true;
+          }
+          return false;
+        });
+        if (advanced && partner.atHandoff) rest.relayHandoff = this.following.next;
+        rest.forStep = this.following.next.step;
+      }
+      if (preparing && receiver.weight > 0 && !receiver.seat.wideBrace && !dedicatedSupport
+        && !rest.awaitingClearance && !rest.releasing) {
+        rest.releaseForReuse(order);
+        rest.forStep = (this.following?.next ?? this.arriving?.next)?.step;
+      }
+      // The resting pose overlays the native grip or upcoming finger seat. Ease
+      // that overlay away while this wrist travels, independently for each digit.
+      if (!this.regripFlag || hands[rest.hand].recoverT >= 1) rest.movingToNewGrip = false;
+      const movingWrist = order === 3 && rest.movingToNewGrip && !hands[rest.hand].weldAxis
+        && (preparing || this.needsReleasedDigit(this.restPlan?.next, rest.hand, rest.finger)
+          || this.needsRestingIndex(rest, this.restPlan?.nextGesture, this.restPlan?.next));
+      // Check the parked digit where this wrist turn will leave it. Its
+      // current support and clearance still govern how soon it can unload.
+      const ahead = this.following;
+      const clearForReceiver = order === 3 && ahead?.started && ahead.overlay?.seat.readyHands
+        && !ahead.overlay.seat.beforeRegrip && !ahead.overlay.seat.standbyOnly && !rest.releasing && !rest.awaitingClearance
+        && driver?.kind === 'weld' && ahead.overlay.seat.hand !== rest.hand && hands[rest.hand].recoverT >= 1
+        && (!driver.hands.includes(rest.hand) || turn.axis === 'x' && turn.layers.length === 1 && turn.quarters === 1
+          // A parked down-grip index travels with its column. Its authored
+          // withdrawal clears the opposite front stroke as that stroke starts.
+          && !(rest.holdFrontExit && ahead.next.axis === 'z' && ahead.next.layers.includes(2)))
+        && rest.blocksTurnSweep(hands[rest.hand].model, driver.hands.includes(rest.hand)
+          ? new THREE.Matrix4().makeRotationAxis(AXIS_VEC[turn.axis], turn.dir * HALF_PI - hands[rest.hand].weldAngle).multiply(inverse)
+          : inverse, ahead.next);
+      if ((movingWrist || clearForReceiver) && !rest.releasing && !rest.awaitingClearance && !dedicatedSupport
+        && !this.drivesDigit(driver ?? undefined, rest.hand, rest.finger)
+        && hands[rest.hand].pinFinger !== rest.finger && (!active || rest.hand !== this.bottomQuarterSupport())
+        && !this.cornerPinch && !this.supportTransition && !this.frontUpperGrip?.owns(rest.hand)
+        && !this.withdrawsInnerWrist(this.fourSeat, rest.hand)
+        && !(mark && (mark.hand === rest.hand ? mark.profile.supportContacts?.[rest.finger]
+          : mark.profile.opposingPinch || mark.profile.singleUpper))) {
+        // Between turns there is no moving slab. During a turn keep its actual
+        // cut so a loaded pad cannot leave until another digit can support it.
+        const contactTurn = active ? turn : { ...turn, layers: [] };
+        const angle = active?.lastAngle ?? 0;
+        rest.tryFinalReturn(hands[rest.hand].model, inverse, contactTurn, order, angle, faces => {
+          for (const side of ['L', 'R'] as const) {
+            for (const name of Object.keys(hands[side].model.fingers) as FingerName[]) {
+              // A driver or another unloading digit cannot replace a stationary brace.
+              if (this.drivesDigit(driver ?? undefined, side, name)
+                || this.released.some(r => r.hand === side && r.finger === name)) continue;
+              faces &= ~supportFaces(hands[side].model, name, inverse, contactTurn, order, angle);
+              if (!faces) return true;
+            }
+          }
+          return false;
+        });
+      }
+      const handoff = rest.relayHandoff;
+      const handingOff = handoff && driver?.kind === 'flick' && driver.hand === rest.hand && driver.finger2 === rest.finger
+        && active?.axis === handoff.axis && sameLayers(active.layers, handoff.layers) && active.halfTurn
+        && !rest.releasing;
+      let independentlyBraced = !!freeColumnIndex;
+      if (!independentlyBraced && (order === 3 || (order === 4 || order === 2) && rest.outgoingStroke?.axis === 'y' && rest.finger === 'middle') && !rest.awaitingClearance && !dedicatedSupport) {
+        if (!active && (rest.outgoingStroke || rest.cleared && !rest.releasing && !rest.holdFrontExit && !rest.holdHomeFrontExit))
+          independentlyBraced = !!rest.nextWrist && rest.finger === 'index' && rest.outgoingStroke?.axis === 'y'
+            && !rest.blocksTurnSweep(hands[rest.hand].model, inverse, rest.nextWrist)
+            && this.wristHasSupport(rest.nextWrist, inverse, 0, order, rest)
+            || this.heldWithoutReleasedDigits(inverse, turn, order);
+        else if (order === 2 && active && rest.outgoingStroke?.axis === 'y' && turn.axis === 'y' && driver?.kind === 'flick'
+          && !this.drivesDigit(driver, rest.hand, rest.finger)) {
+          const model = hands[rest.hand].model;
+          independentlyBraced = (opposedThumbFaces(model, inverse, turn, active.lastAngle, order)
+            & supportFaces(model, 'ring', inverse, turn, order, active.lastAngle)) !== 0;
+        }
+        else if (active && rest.outgoingStroke && rest.nextWrist && turn.axis === rest.nextWrist.axis && sameLayers(turn.layers, rest.nextWrist.layers))
+          independentlyBraced = this.wristHasSupport(rest.nextWrist, inverse, active.lastAngle, order, rest);
+      }
+      const hand = hands[rest.hand];
+      if (!active && rest.nextWrist && rest.finger === 'index' && hand.flickStyle === 'upperRingRelay'
+        && !rest.releasing && !rest.awaitingClearance && hand.flickDecay > 0)
+        rest.clearReturningPalm(hand.flickDecay);
+      const backRing = !this.leftHandedA && hand.flickAxis === 'z' && hand.flickLayer === 'low'
+        && hand.strokeLayers.length === 1 && hand.flickStyle === 'lowerHook' && hand.flickFinger === 'ring' && (!hand.flickFinger2 || hand.flickFinger2 === 'pinky');
+      const reached = !active && order === 3 && !dedicatedSupport && rest.releasing
+        && hand.reachTarget === 1 && hand.reachT === 1 && !hand.flickDecay;
+      const seatedRing = reached && rest.finger === 'ring' && (hasBottomBackRelay(hand) || backRing);
+      const hint = this.pendingHint;
+      const frontIndex = reached && rest.finger === 'index' && hand.flickFinger === 'index' && !hand.flickFinger2
+        && hand.flickStyle === 'downPush' && hint?.axis === 'z' && sameLayers(hint.layers, [2]) && hint.quarters === 1
+        && !hint.explicit && !this.isRegripping && this.gripNames()[rest.hand] === 'down';
+      const upperNail = reached && rest.finger === 'index' && hand.flickFinger === 'index' && !hand.flickFinger2
+        && hand.flickStyle === 'upPush' && hint?.axis === 'y' && sameLayers(hint.layers, [2]) && hint.quarters === 1
+        && !hint.explicit && !this.isRegripping && this.gripNames()[rest.hand] === 'home';
+      const onNextBearing = upperNail ? () =>
+        this.upperIndexTouches(rest.hand, hint.dir, true)
+        && this.fixedGripWithoutDriver(rest.hand, { axis: hint.axis, layers: [...hint.layers], quarters: 1, dir: hint.dir }, inverse)
+      : frontIndex ? () => {
+        const next: FollowingTurn = { axis: hint.axis, layers: [...hint.layers], quarters: 1, dir: hint.dir };
+        const bearing = frontQuarterBearing(3, hint.axis, hint.layers,
+          { kind: 'flick', hand: rest.hand, finger: 'index', style: 'downPush' }, hint.dir);
+        const pad = bearing && preparedSticker(hand.model, 'index', next, 3, false, bearing, inverse);
+        return !!pad && !pad.hovering && this.fixedGripWithoutDriver(rest.hand, next, inverse);
+      } : seatedRing ? () => {
+        const dir = rest.hand === 'L' ? -1 : 1;
+        const quarters = hand.flickFinger2 ? 2 : 1;
+        const bearing = backRing ? backOuterStroke(3, dir, quarters).bearing : bottomBackCornerStroke(dir).bearing;
+        const next: FollowingTurn = { axis: backRing ? 'z' : 'y', layers: [0], dir, quarters };
+        const pad = preparedSticker(hand.model, rest.finger, next, order, false, bearing, inverse);
+        if (!pad || pad.hovering) return false;
+        if (!backRing || quarters === 1) return true;
+        // A parked index may still be reaching the top brace after a grip change.
+        return !this.isRegripping && this.fixedGripWithoutDriver(rest.hand, next, inverse, false, 'ring')
+          && !!this.layerContact(hand.model)?.clearsTurnStart(next.axis, next.layers, dir, 3, 'pinky');
+      } : undefined;
       if (!rest.apply(hands[rest.hand].model, neighbors, inverse, supportTurn, order, active?.lastAngle ?? 0, dt, dedicatedSupport,
-        preparing ? receiver.weight : 0))
+        preparing ? receiver.weight : 0, handingOff ? Math.abs(active.lastAngle) : undefined, independentlyBraced, onNextBearing))
         this.released.splice(this.released.indexOf(rest), 1);
     }
   }
 
   finishAfterLastGrip() {
     this.stationaryRest = false;
-    for (const rest of this.released) rest.releaseWhenGripSettles = true;
     this.lowerPushThumbsSeated = false;
     this.releaseFormulaSupports();
   }
@@ -1821,22 +2299,27 @@ export default class HandsRig extends THREE.Group {
   stageFollowing(current: FollowingTurn, next?: FollowingTurn, continuesWithoutLookahead = false) {
     const hands = this.hands, order = this.cube?.order;
     this.stationaryRest = false;
-    // A closing two-finger transfer may finish the outgoing digit's withdrawal
-    // alongside the last stroke. Within a formula, retain it until needed.
-    if (!next && !continuesWithoutLookahead) this.arriving?.returnFinger?.returnToGrip();
+    this.landedUpperHand = undefined;
     current = motionTurn(order, current);
+    const hint = this.pendingHint;
+    if (current.axis === 'x' && current.layers.length === 1 && current.quarters === 2
+      && hint?.axis === current.axis && hint.quarters === 2 && sameLayers(hint.layers, current.layers))
+      current = { ...current, dir: hint.dir };
     if (next) next = motionTurn(order, next);
     this.restPlan = { turn: current, next, continuesWithoutLookahead, sampled: false };
     for (const rest of this.released) {
+      rest.preparingRelay = false;
       if (!this.needsReleasedDigit(next, rest.hand, rest.finger)) continue;
-      rest.releasing = true;
+      // A pinned brace may need to return to grip. A driver waits for the
+      // resolved finger seat, which may differ from the default grip.
+      if (next?.pin?.hand === rest.hand && next.pin.finger === rest.finger) rest.returnToGrip();
       rest.forStep = next?.step;
     }
     this.following = undefined;
     this.upcomingUpperMiddle = undefined;
     const wideHandoff = order === 3 && !!next && (isWidePair(current) || isWidePair(next));
-    if (this.leftHandedA || !hands || !order || !next || next.layers.length === order || this.ruPreparation || this.cornerPinch || this.supportTransition
-      || current.pin || current.explicitPath || next.pin || next.explicitPath || current.layers.length === order) return;
+    if (this.leftHandedA || !hands || !order || !next || next.layers.length === order || this.upperCornerPhase || this.cornerPinch || this.supportTransition
+      || current.pin || current.explicitPath || next.pin || next.explicitPath || current.layers.length === order && (current.axis === 'z' || !!current.landingGrips?.length)) return;
     this.upcomingUpperMiddle = this.prepareFrontToMarkedUpper(current, next);
     if (this.upcomingUpperMiddle) return;
     // From the down grip the right wrist and the future B0 sticker travel
@@ -1845,15 +2328,16 @@ export default class HandsRig extends THREE.Group {
       && current.quarters === 2 && !current.push && !current.annotation?.finger && !current.annotation?.contact
       && plainQuarter(next, 'y', [2], 1) && this.gripNames().R === 'down' && this.gripNames().L === 'home'
       && !this.singleMarkSeat && !this.fourSeat && !this.leftRelaySeat && !this.released.some(r => r.hand === 'R' && r.finger === 'index')) {
-      this.ruPreparation = 'half-turn';
+      this.upperCornerHand = 'R';
+      this.upperCornerPhase = 'half-turn';
       return;
     }
     this.warmFollowingPreview();
     const preview = this.preview;
     if (!preview) return;
-    if (preview.cube?.order !== order) {
+    if (preview.cube?.order !== order || preview.cube.instancedRenderer !== this.cube?.instancedRenderer) {
       const group = () => Array.from({ length: order }, () => ({ angle: 0 }));
-      preview.attachCube({ order, table: { groups: { x: group(), y: group(), z: group() } }, twister: {} });
+      preview.attachCube({ order, instancedRenderer: this.cube?.instancedRenderer, table: { groups: { x: group(), y: group(), z: group() } }, twister: {} });
       preview.setEnabled(true);
     }
     const grips = { R: hands.R.grip, L: hands.L.grip, wristAngles: { R: hands.R.gripAngle, L: hands.L.gripAngle } };
@@ -1867,11 +2351,12 @@ export default class HandsRig extends THREE.Group {
       grips.wristAngles[saved.side] = saved.angle;
     }
     const dir = this.pendingHint?.dir ?? current.dir;
-    const end = simulateGrips([{ ...current, quarters: current.quarters * dir }], order, grips);
+    const end = simulateGrips([{ ...current, quarters: current.quarters * dir, writtenArc: !!this.pendingHint }], order, grips);
     // An overlay is local to its wrist frame. A lesson that must change
     // wrist frames will seat the finger on entry instead.
     const nextEntry = next.entry;
     const endGrips = { L: settledGripName(end.L, end.wristAngles.L), R: settledGripName(end.R, end.wristAngles.R) };
+    if (!endGrips.L || !endGrips.R) return;
     if (nextEntry && (['L', 'R'] as const).some(side => needsLessonGrip(nextEntry, side, endGrips))) return;
     // Land the unloaded U index with its wrist before the opposite hand turns
     // the upper two layers. A fixed down-grip brace cannot clear the corner later.
@@ -1893,8 +2378,7 @@ export default class HandsRig extends THREE.Group {
       ...end.L.toArray(), ...end.R.toArray(), next.axis, next.layers.join(','), next.dir, next.quarters,
       !!next.push, next.annotation?.finger, next.annotation?.contact, !!nextEntry?.downFrontNail, !!next.prepareUpperCorner].join('/');
     const frontHand = next.dir > 0 ? 'R' : 'L';
-    const wristFront = oppositeWristToFront(order, current, next) && endGrips[frontHand] === 'home'
-      && !this.released.some(rest => rest.hand === frontHand && rest.finger === 'index');
+    const wristFront = oppositeWristToFront(order, current, next) && endGrips[frontHand] === 'home';
     const cached = wristFront || order === 3 && isWidePair(next) ? undefined : this.fingerSeats.get(key);
     if (cached) this.scheduleFollowingDriver(cached.gesture);
     if (!cached) {
@@ -1904,23 +2388,29 @@ export default class HandsRig extends THREE.Group {
       if (preview.hands) preview.tick(0, false, false);
     }
     this.following = { key, current: turn, next, frontRelayIndex, wideHandoff, frames: 0, resolved: !!cached, started: false, path: [], frontReach: wristFront ? [] : undefined,
-      overlay: cached ? new FingerPreparation(cached, turn, order, wideHandoff) : undefined };
-    // A stationary index can leave with the opposite wrist's first frame.
-    // Prime its short nail path so cold playback has the same start as a replay.
-    const sliceNail = order === 3 && plainQuarter(current, 'x', [next.dir > 0 ? 2 : 0], current.dir)
-      && next.axis === 'z' && sameLayers(next.layers, [1]) && next.quarters === 1
-      && next.annotation?.contact === 'nail' && !next.annotation.finger && !next.push;
-    // L7/R7 stay on the stationary lower layer. Resolve the ring's target
-    // before the upper stroke so cold playback can start its reach on frame one.
-    const upperToPush = order === 3 && endGrips.L === 'home' && endGrips.R === 'home'
-      && turn.axis === 'y' && sameLayers(turn.layers, [2]) && !turn.push && !turn.annotation?.finger && !turn.annotation?.contact
-      && next.axis === 'y' && sameLayers(next.layers, [0]) && next.push && next.quarters === 1
-      && !next.annotation?.finger && !next.annotation?.contact && (turn.quarters === 1 || turn.quarters === 2 && turn.dir === next.dir);
-    const columnToNail = order === 3 && current.axis === 'x' && isWidePair(current)
-      && next.axis === 'y' && sameLayers(next.layers, [2]) && next.quarters === 1 && next.annotation?.contact === 'nail'
-      && !current.layers.includes(next.dir > 0 ? 0 : 2);
-    const primeDriver = wristFront || next.prepareUpperCorner || columnToNail || upperToPush || !!this.restPlan.wristBrace || (order === 3 && upperFrontPair(turn, next));
-    this.resolveFollowing(this.following, preview, primeDriver ? 8 : sliceNail ? 6 : 2);
+      relayPartner: cached?.relayPartner, overlay: cached ? new FingerPreparation(cached, turn, order, wideHandoff) : undefined };
+    // Resolve a normal native reach before the first displayed turn frame,
+    // including on a cold cache. A longer regrip continues on subsequent ticks.
+    this.resolveFollowing(this.following, preview, order === 3 ? 12 : wristFront || next.prepareUpperCorner ? 8 : 2);
+  }
+
+  /** The carrier turns only its outside column. The opposite home hand can
+   * seat its complete marked stroke on the stationary side of that column. */
+  private prepareMarkedWideDuringWrist(current: FollowingTurn, next: FollowingTurn, preview: HandsRig) {
+    const motion = preview.markedMotion, hands = this.hands;
+    if (!hands || !motion || this.cube?.order !== 3 || next.axis !== 'y'
+      || !sameLayers(next.layers, [1, 2]) || next.push || next.pin || next.explicitPath
+      || current.axis !== 'x' || current.layers.length !== 1 || current.layers[0] === 1
+      || current.annotation || current.push || this.lessonSeat || this.markedMotion || this.wideSupport || this.isRegripping) return;
+    const { hand, profile, start } = motion.plan;
+    const carrier = current.layers[0] === 0 ? 'L' : 'R';
+    if (hand === carrier || preview.gripNames()[carrier] !== 'down' || preview.gripNames()[hand] !== 'home'
+      || this.gripNames()[hand] !== 'home' || start.x * (hand === 'R' ? 1 : -1) <= SIZE / 2
+      || (profile.id !== 'middle-nail-wide' && profile.id !== 'middle-pad-wide')) return;
+    const free = hands[hand];
+    if (free.weldAxis || free.pinFinger || free.flickFinger || free.recoverT < 1
+      || this.released.some(rest => rest.hand === hand && !rest.cleared)) return;
+    return { motion: motion.freshApproach(), next };
   }
 
   private resolveFollowing(ahead: NonNullable<HandsRig['following']>, preview: HandsRig, steps = 2) {
@@ -1930,20 +2420,36 @@ export default class HandsRig extends THREE.Group {
     for (let i = 0; i < steps && !ahead.resolved; i++) {
       ahead.resolved = ++ahead.frames > 90;
       const waiting = preview.prepareTwist(next.axis, next.layers, next.dir, next.quarters, next.push, next.pin,
-        this.cube.order === 3 && !!next.prepareUpperCorner, next.annotation, undefined, !!next.explicitPath, next.entry);
-      preview.tick(32, false, false);
+        this.cube.order === 3 && !!next.prepareUpperCorner && (next.layers[0] === 0 ? "U'" : true), next.annotation, undefined, !!next.explicitPath, next.entry);
+      // The opposed thumb rolls around a bevel at the end of its approach.
+      // Sample that short arc before interpolating its bones in the live grip.
+      const thumbApproach = this.cube.order === 3 && preview.hands[next.dir < 0 ? 'R' : 'L'].flickStyle === 'homeThumbLift';
+      preview.tick(thumbApproach ? 6 : 32, false, false);
       if (preview.getMarkedMotionProblem()) { ahead.resolved = true; break; }
       const profile = preview.markedMotion?.plan, hint = preview.pendingHint;
       const g: HandGesture = profile ? { kind: 'flick', hand: profile.hand, finger: profile.profile.finger, style: 'marked' }
         : gestureForLayers(next.axis, next.layers, hint?.dir ?? next.dir, preview.gripNames(), hint ?? { quarters: next.quarters }, this.cube!.order);
-      const corner = next.prepareUpperCorner && preview.ruPreparation === 'preparing' && g.kind === 'weld';
+      if (profile) {
+        const ready = this.prepareMarkedWideDuringWrist(current, next, preview);
+        if (ready) {
+          this.upcomingUpperMiddle = ready;
+          this.scheduleFollowingDriver(g);
+          ahead.resolved = true;
+          return;
+        }
+      }
+      const corner = next.prepareUpperCorner && preview.upperCornerPhase === 'preparing' && g.kind === 'weld';
       // The preflight has already chosen a support while its driver may
       // still be changing grips. The free hand needn't wait for that clock.
       const support = preview.wideSupport;
       if (this.cube.order === 3 && isWidePair(next) && support?.canSlideAlongFace && !support.returning
         && support.axis === next.axis && support.high === next.layers.includes(2)) ahead.supportGesture = support.gesture;
       if (waiting) {
-        if (corner) ahead.path.push(fingerPose(preview.hands.R.model, 'index'));
+        // Start unloading a retained driver while the preview is still seating
+        // its neighbours. Only a committed native or marked plan owns a digit.
+        if (g.kind === 'flick' && (profile || hint?.homeStroke)
+          && !preview.isRegripping) this.scheduleFollowingDriver(g);
+        if (corner) ahead.path.push(fingerPose(preview.hands[preview.upperCornerHand].model, 'index'));
         else if (g.kind === 'flick' && (hint || profile)) {
           const hand = preview.hands[g.hand];
           if (ahead.frontReach && g.style === 'topPush') {
@@ -1959,13 +2465,14 @@ export default class HandsRig extends THREE.Group {
       ahead.resolved = true;
       this.scheduleFollowingDriver(g);
       if (corner) {
-        const model = preview.hands.R.model;
+        const hand = preview.upperCornerHand;
+        const model = preview.hands[hand].model;
         model.group.updateWorldMatrix(true, false);
         model.group.updateMatrixWorld(true);
-        const bearing = { center: new THREE.Vector3(SIZE, 1.5 * SIZE, SIZE), normal: new THREE.Vector3(0, 1, 0) };
+        const bearing = { center: new THREE.Vector3(hand === 'R' ? SIZE : -SIZE, 1.5 * SIZE, SIZE), normal: new THREE.Vector3(0, 1, 0) };
         const sticker = preparedSticker(model, 'index', next, 3, false, bearing);
         if (sticker && !sticker.hovering) {
-          const seat = { upperCorner: true, gesture: g, hand: 'R' as const, finger: 'index' as const, nail: false, lowerPush: false,
+          const seat = { upperCorner: true, gesture: g, hand, finger: 'index' as const, nail: false, lowerPush: false,
             sticker, approach: [...ahead.path, fingerPose(model, 'index')] };
           if (this.fingerSeats.size >= 128) this.fingerSeats.delete(this.fingerSeats.keys().next().value!);
           this.fingerSeats.set(ahead.key, seat);
@@ -1992,7 +2499,7 @@ export default class HandsRig extends THREE.Group {
       }
       if (g.kind !== 'flick') break;
       const needsRegrip = preview.singleMarkSeat?.hand === g.hand || !!preview.leftRelaySeat && g.hand === 'L';
-      if (needsRegrip && !ahead.wideHandoff) break;
+      if (needsRegrip && this.cube.order !== 3) break;
       preview.active = { axis: next.axis, layers: next.layers, cls: classifyLayers(next.layers, this.cube!.order),
         dir: hint?.dir ?? next.dir, lastAngle: 0, gesture: g, halfTurn: next.quarters === 2 };
       preview.beginGesture(g, next.axis);
@@ -2001,6 +2508,30 @@ export default class HandsRig extends THREE.Group {
       const model = preview.hands[g.hand].model;
       model.group.updateWorldMatrix(true, false);
       model.group.updateMatrixWorld(true);
+      if (g.finger2 && !needsRegrip) {
+        const sliceRelay = this.cube.order === 3 && next.axis === 'x' && sameLayers(next.layers, [1])
+          && g.style === 'middleSlicePad' && g.finger === 'ring' && g.finger2 === 'middle';
+        const atHandoff = (sliceRelay || next.axis === 'y' && (sameLayers(next.layers, [this.cube.order - 1])
+          || this.cube.order === 4 && sameLayers(next.layers, [2, 3]))
+          && g.finger === 'index' && g.finger2 === 'middle') && !next.push && !next.pin && !next.explicitPath;
+        if (atHandoff) {
+          // The middle is still at rest when the index begins. Sample its own
+          // starting bend, then restore zero before measuring the index seat.
+          // The larger top layer still carries the leading index through
+          // this lane. Stage its partner short of full contact until it clears.
+          preview.active.lastAngle = preview.active.dir * (this.cube.order === 2 ? HALF_PI : Math.PI / 3);
+          preview.driveGesture(g, next.axis, preview.active.lastAngle);
+          preview.applyHand(g.hand, false);
+        }
+        ahead.relayPartner = { hand: g.hand, finger: g.finger2, pose: fingerPose(model, g.finger2), atHandoff };
+        if (atHandoff) {
+          preview.active.lastAngle = 0;
+          preview.driveGesture(g, next.axis, 0);
+          preview.applyHand(g.hand, false);
+          model.group.updateWorldMatrix(true, true);
+          model.group.updateMatrixWorld(true);
+        }
+      }
       const nail = preview.markedMotion ? preview.markedMotion.contact === 'nail'
         : next.annotation?.contact === 'nail' && g.style !== 'frontThumbPad' && g.style !== 'backThumbPad' || g.style === 'lowerPush' || isNativeNailStroke(g.style);
       // M and M′ share the bottom-back edge, but start on different faces.
@@ -2035,17 +2566,18 @@ export default class HandsRig extends THREE.Group {
       }
       if (sticker) {
         const readyHands = !needsRegrip && !sticker.hovering && this.needsReach(g, next.axis, next.layers) ? { L: handSeat(preview.hands.L.model), R: handSeat(preview.hands.R.model) } : undefined;
-        let fixedFrontContacts: FingerSeat['fixedFrontContacts'];
-        if (readyHands && this.cube.order === 3 && next.axis === 'z' && sameLayers(next.layers, [2])
-          && g.style === 'topPush' && g.finger === 'index' && !g.finger2) {
-          fixedFrontContacts = { L: {}, R: {} };
+        let fixedContacts: FingerSeat['fixedContacts'];
+        if (readyHands && this.cube.order === 3) {
+          fixedContacts = { L: {}, R: {} };
           const inverse = preview.matrixWorld.clone().invert();
           for (const side of ['L', 'R'] as const) {
             const support = preview.hands[side].model;
-            support.group.updateWorldMatrix(true, true);
+            // Refresh the attached skin as well as the bones before measuring the brace.
+            support.group.updateWorldMatrix(true, false);
+            support.group.updateMatrixWorld(true);
             for (const name of Object.keys(support.fingers) as FingerName[]) {
               if (side !== g.hand || name !== g.finger)
-                fixedFrontContacts[side][name] = supportFaces(support, name, inverse, next, 3, 0) & 63;
+                fixedContacts[side][name] = supportFaces(support, name, inverse, next, 3, 0) & 63;
             }
           }
         }
@@ -2057,7 +2589,8 @@ export default class HandsRig extends THREE.Group {
           ? [0, ...ahead.frontReach, 1] : undefined;
         const approach = upperFrontStart ? [pose] : [...ahead.path, pose];
         if (frontReach) approach.unshift(fingerPose(this.hands![g.hand].model, g.finger));
-        const seat = { frontReach, frontRelayIndex, fixedFrontContacts, gesture: g, hand: g.hand, finger: g.finger, approach,
+        const seat = { frontReach, frontRelayIndex, fixedContacts, relayPartner: ahead.relayPartner, gesture: g, hand: g.hand, finger: g.finger, approach,
+          thumbBracePose: this.cube.order === 3 && readyHands && g.style === 'homeThumbLift' ? fingerPose(model, 'index') : undefined,
           standbyOnly: !!standbyTarget,
           upperSideNail: next.axis === 'y' && sameLayers(next.layers, [2]) && next.quarters === 1
             && nail && g.style === 'upPush' && g.finger === 'index',
@@ -2084,7 +2617,14 @@ export default class HandsRig extends THREE.Group {
     const upper = arrival.next.axis === 'y';
     const withdrawing = upper ? h.flickStyle === 'topPush' && h.flickAxis === 'z' && (h.flickDecay > 0 || h.reachT > 0)
       : this.markedMotion?.plan.profile.singleUpper && this.markedMotion.retreating;
-    if (!withdrawing || !clearsOuterSweep(h.model, outgoing, upper ? 'y' : 'z', this.matrixWorld.clone().invert())) return;
+    if (!withdrawing || upper && h.flickDecay > 0) return;
+    const inverse = this.matrixWorld.clone().invert();
+    const seat = arrival.overlay.seat;
+    if (!upper && arrival.overlay.weight >= .999 && !arrival.overlay.unloadedPose) {
+      const contact = preparedSticker(h.model, finger, arrival.next, 3, seat.nail, seat.sticker, inverse);
+      if (contact && !contact.hovering) arrival.overlay.unloadedPose = fingerPose(h.model, finger);
+    }
+    if (!clearsOuterSweep(h.model, outgoing, upper ? 'y' : 'z', inverse)) return;
     // Continue the unloaded digit from its displayed joint angles while the
     // receiving stroke takes ownership of its own pad and the support grip.
     const old = this.released.findIndex(r => r.hand === hand && r.finger === outgoing);
@@ -2092,8 +2632,24 @@ export default class HandsRig extends THREE.Group {
     const rest = new ReleasedFinger(hand, outgoing, h.model, false, 'handoff');
     this.released.push(rest);
     arrival.returnFinger = rest;
-    if (upper) h.flickDecay = h.reachT = h.reachTarget = 0;
-    else this.markedMotion = null;
+    if (upper) {
+      // The marked middle finger needs the index out of its sweep. Blend
+      // straight from the displayed bend into the marked support pose.
+      rest.outgoingStroke = arrival.overlay.current;
+      rest.releaseForReuse(3);
+      h.flickDecay = h.reachT = h.reachTarget = 0;
+    } else {
+      const next = arrival.next;
+      const g = seat.gesture;
+      if (g?.kind === 'flick' && g.style === 'topPush' && g.finger === 'index' && arrival.overlay.weight >= .999) {
+        const contact = preparedSticker(h.model, finger, next, 3, seat.nail, seat.sticker, inverse);
+        if (contact && !contact.hovering) {
+          this.seatFlick(g, next.axis, [...next.layers], next.dir, true);
+          h.reachT = 1;
+        }
+      }
+      this.markedMotion = null;
+    }
   }
 
   private indexOccupiesFront(side: HandSide) {
@@ -2101,10 +2657,52 @@ export default class HandsRig extends THREE.Group {
       .some(segment => segment.max[2] >= SIZE / 2);
   }
 
-  private wristHasSupport(target: FollowingTurn, inverse: THREE.Matrix4) {
-    const driver = target.layers[0] === 2 ? 'R' : 'L';
-    return (['L', 'R'] as const).every(hand => (['ring', 'thumb', 'middle'] as const).some(finger => {
-      const faces = supportFaces(this.hands![hand].model, finger, inverse, target, 3, 0);
+  /** A stationary cube can stay clamped by a thumb and an opposing pad
+   * while a different, already unloaded digit moves to its next sticker. */
+  private heldWithoutReleasedDigits(inverse: THREE.Matrix4, turn: FollowingTurn, order = 3) {
+    const fixed = { ...turn, layers: [] };
+    return (['L', 'R'] as const).some(side => {
+      const model = this.hands![side].model;
+      const free = (finger: FingerName) => !this.released.some(r => r.hand === side && r.finger === finger);
+      if (!free('thumb')) return false;
+      const opposed = opposedThumbFaces(model, inverse, fixed, 0, order);
+      return opposed !== 0 && (['middle', 'ring', 'pinky', 'index'] as const).some(finger =>
+        free(finger)
+        && (supportFaces(model, finger, inverse, fixed, order, 0) & opposed) !== 0);
+    });
+  }
+
+  /** Both hands touch the fixed slab. The opposing contacts can span hands. */
+  private fixedGripWithoutDriver(driver: HandSide, turn: FollowingTurn, inverse: THREE.Matrix4,
+    settledWrist = false, digit: 'index' | 'middle' | 'ring' = 'index') {
+    let opposingFaces = 0, fingerFaces = 0;
+    for (const side of ['L', 'R'] as const) {
+      const model = this.hands![side].model;
+      // After the wrist settles, an unloaded partner can still bear on
+      // the fixed slab. Count only a stationary pad with live contact.
+      const free = (name: FingerName) => !this.released.some(rest => rest.hand === side && rest.finger === name
+        && !(settledWrist && side === driver && (name === 'ring' || name === 'middle')
+          && !rest.releasing && !rest.awaitingClearance && !rest.movingToNewGrip && !rest.preparingRelay));
+      const thumb = free('thumb') ? opposedThumbFaces(model, inverse, turn, 0) : 0;
+      let pads = 0;
+      for (const name of ['index', 'middle', 'ring', 'pinky'] as const) {
+        if ((side !== driver || name !== digit) && free(name))
+          pads |= supportFaces(model, name, inverse, turn, 3, 0) & 63;
+      }
+      if (!thumb && !pads) return false;
+      opposingFaces |= thumb;
+      fingerFaces |= pads;
+    }
+    return (opposingFaces & fingerFaces) !== 0;
+  }
+
+  private wristHasSupport(target: FollowingTurn, inverse: THREE.Matrix4, angle = 0, order = 3, unloaded?: ReleasedFinger,
+    stationaryFingers?: readonly FingerName[]) {
+    const driver = target.layers.includes(order - 1) ? 'R' : 'L';
+    const usual = ['ring', 'thumb', 'middle'] as const;
+    return (['L', 'R'] as const).every(hand => (hand === driver ? usual : stationaryFingers ?? usual).some(finger => {
+      if (unloaded?.hand === hand && unloaded.finger === finger) return false;
+      const faces = supportFaces(this.hands![hand].model, finger, inverse, target, order, angle);
       return hand === driver ? faces >> 6 : faces & 63;
     }));
   }
@@ -2229,7 +2827,7 @@ export default class HandsRig extends THREE.Group {
       const entry = this.arriving;
       const seat = entry.overlay.seat;
       const nativeOwnsFinger = gesture?.kind === 'flick' && gesture.hand === seat.hand && gesture.finger === seat.finger
-        || seat.upperCorner && gesture?.kind === 'weld' && this.ruPreparation === 'turning'
+        || seat.upperCorner && gesture?.kind === 'weld' && this.upperCornerPhase === 'turning'
         || seat.wideBrace && this.wideSupport?.holds(seat.hand, seat.finger);
       if (this.fixedUpperSupport === seat.hand || nativeOwnsFinger && !entry.release && active?.axis === entry.next.axis && sameLayers(active.layers, entry.next.layers)) {
         // Preserve the displayed support pose or hand the prepared finger to its stroke.
@@ -2247,16 +2845,27 @@ export default class HandsRig extends THREE.Group {
         const brace = this.wideSupport;
         const mark = this.markedMotion;
         const markedReach = mark?.plan.hand === seat.hand && mark.plan.profile.finger === seat.finger ? mark.preparation : 0;
-        const nativeReach = seat.upperCorner && this.ruPreparation === 'preparing' ? h.reachT
+        const nativeReach = seat.upperCorner && this.upperCornerPhase === 'preparing' ? h.reachT
           : enteringGrip ? h.recoverT : seat.wideBrace && brace && !brace.returning && brace.axis === entry.next.axis
           && brace.high === entry.next.layers.includes(entry.overlay.order - 1) && brace.holds(seat.hand, seat.finger) ? brace.weight
           : h.flickFinger === seat.finger && h.flickAxis === entry.next.axis && h.reachTarget && !h.flickDecay ? h.reachT
           : entry.upperFront ? markedReach : mark?.preparation ?? 0;
         // A standby pose has no loaded contact. Give the native reach full
         // control before its final approach to the corner.
-        const nativeShare = THREE.MathUtils.smoothstep(nativeReach, 0, seat.standbyOnly ? .55 : 1);
+        // The thumb is on D0/D2 already. Keep it there while the index
+        // takes its top brace; the native reach starts back at the front edge.
+        // The side nail can also land before the supporting wrist settles.
+        // Recheck its clearance without blending back through the rear pad.
+        const seated = !entry.release && entry.overlay.order === 3 && entry.overlay.weight === 1
+          && !seat.beforeRegrip && !seat.standbyOnly && seat.gesture?.kind === 'flick'
+          && (seat.gesture.style === 'homeThumbLift' || seat.upperSideNail && seat.gesture.style === 'upPush'
+            || seat.gesture.style === 'topPush' && seat.finger === 'index' && !seat.gesture.finger2
+              && plainQuarter(entry.next, 'z', [2], entry.next.dir) && !entry.next.entry);
+        const nativeShare = seated ? 0 : THREE.MathUtils.smoothstep(nativeReach, 0, seat.standbyOnly ? .55 : 1);
         this.applyPreparation(entry.overlay, entry.overlay.current.dir * entry.overlay.current.quarters * HALF_PI,
           entry.release ? 0 : entry.upperFront ? 1 : entry.overlay.weight, dt, nativeShare, refreshSkin);
+        if (!entry.release && !active && seat.thumbBracePose)
+          this.prepareThumbBrace(entry.overlay, entry.overlay.current.dir * HALF_PI, dt);
         if (enteringGrip && h.recoverT >= 1 || entry.release && entry.overlay.weight === 0) this.arriving = undefined;
       }
     }
@@ -2283,11 +2892,20 @@ export default class HandsRig extends THREE.Group {
     const occupied = (seat: FingerSeat) => {
       const { hand, finger } = seat;
       const mark = this.markedMotion;
-      const freeColumnIndex = ahead.overlay?.seat === seat && ahead.overlay.stationaryColumnNail && !ahead.next.wideColumnHold;
+      const freeColumnIndex = (ahead.overlay?.seat === seat ? ahead.overlay.stationaryColumnNail
+        : ahead.waitingDriver?.seat === seat && ahead.waitingDriver.stationaryColumnNail) && !ahead.next.wideColumnHold;
       const markedSupport = mark && (mark.plan.hand === hand
         ? mark.plan.profile.finger === finger || !!mark.plan.profile.supportContacts?.[finger]
         : mark.backThumbHomeBrace || !!mark.plan.profile.opposingPinch || mark.topPinch != null);
-      return hand === stationaryHand || gesture.kind === 'weld' && gesture.hands.includes(hand) && finger === 'thumb'
+      const needsFreePalm = seat.beforeRegrip && !ahead.wideHandoff;
+      const carriesTurn = gesture.kind === 'weld' ? gesture.hands.includes(hand) : gesture.hand === hand;
+      // The palm slide owns this brace; its index is still parked while the
+      // other hand starts the upper flick. A separate reach would pose it twice.
+      const parkedFrontBrace = seat.wideBrace && finger === 'index' && ahead.next.axis === 'z'
+        && sameLayers(ahead.next.layers, [1, 2]) && active.upperEntry && gesture.kind === 'flick'
+        && gesture.hand !== hand && this.released.some(rest => rest.hand === hand && rest.upperIndexPhase === 'parked');
+      return parkedFrontBrace || hand === stationaryHand || needsFreePalm && carriesTurn
+        || gesture.kind === 'weld' && gesture.hands.includes(hand) && finger === 'thumb'
         || this.lessonSeat?.restore.some(saved => saved.side === hand)
         || this.withdrawsInnerWrist(this.fourSeat, hand) || this.singleMarkSeat?.hand === hand
         || this.leftRelaySeat && hand === 'L' || this.wideSupport?.holds(hand, finger) && !freeColumnIndex
@@ -2299,15 +2917,16 @@ export default class HandsRig extends THREE.Group {
     // Use the actual next fixed-strip bearings, while the current grip still owns its loaded pads.
     if (ahead.overlay?.seat.finger === 'index' && this.upperIndexReturn?.hand === ahead.overlay.seat.hand) return;
     if (ahead.overlay && occupied(ahead.overlay.seat)) {
-      // A previous wide turn can still own this digit for the first few
-      // frames. Recheck its seat when the brace unloads during this turn.
-      const seat = ahead.overlay.seat;
-      if (!seat.wideBrace && !isWidePair(current) && this.wideSupport?.holds(seat.hand, seat.finger))
-        ahead.waitingDriver = seat;
+      // A grip or clearance can own the driver for only part of the turn.
+      // Recheck a still-unstarted reach on every frame, including while
+      // another digit is being placed on its brace.
+      if (!ahead.overlay.seat.wideBrace && !ahead.overlay.weight &&
+        (this.cube?.order === 3 || !isWidePair(current) && this.wideSupport?.holds(ahead.overlay.seat.hand, ahead.overlay.seat.finger)))
+        ahead.waitingDriver = ahead.overlay;
       ahead.overlay = undefined;
     }
-    if (!ahead.overlay && ahead.waitingDriver && !occupied(ahead.waitingDriver)) {
-      ahead.overlay = new FingerPreparation(ahead.waitingDriver, current, this.cube!.order, ahead.wideHandoff);
+    if (ahead.waitingDriver && !occupied(ahead.waitingDriver.seat) && !ahead.overlay?.weight) {
+      ahead.overlay = ahead.waitingDriver;
       ahead.waitingDriver = undefined;
     }
     if (!ahead.overlay && ahead.braces?.length) {
@@ -2321,6 +2940,29 @@ export default class HandsRig extends THREE.Group {
     const overlay = ahead.overlay;
     if (!overlay) return;
     const { hand, finger } = overlay.seat;
+    if (overlay.seat.frontReach && !overlay.weight && !overlay.unloadedPose) {
+      const rest = this.released.find(rest => rest.hand === hand && rest.finger === finger);
+      if (rest) {
+        // Transfer the unloaded hook to the checked approach while the other
+        // wrist carries its layer. An active withdrawal keeps its own path.
+        if (rest.awaitingClearance || rest.releasing || rest.waitingForFront) return;
+        // A previous slice may have trimmed the hook to clear its edge.
+        // Start from that accepted pose once both slabs have another support.
+        const parkedAfterUpper = rest.outgoingStroke?.axis === 'y' && sameLayers(rest.outgoingStroke.layers, [2]);
+        // The lead of an ordinary U2 has its own release, independent of the
+        // middle finger. It need not have been marked as a terminal hold.
+        const freeLead = overlay.order === 3 && finger === 'index' && parkedAfterUpper
+          && rest.outgoingStroke?.quarters === 2 && !rest.cleared && !rest.movingToNewGrip;
+        const readyAfterClearance = ((rest.cleared || parkedAfterUpper) && rest.untilFormulaEnd || freeLead)
+          && gesture.kind === 'weld' && !gesture.hands.includes(hand)
+          && this.wristHasSupport(current, this.matrixWorld.clone().invert(), active.lastAngle, overlay.order, rest);
+        if (!readyAfterClearance && (!rest.heldAcrossOppositeGrip || rest.cleared)) return;
+        rest.restore();
+        overlay.unloadedPose = fingerPose(this.hands[hand].model, finger);
+        this.released.splice(this.released.indexOf(rest), 1);
+      }
+      overlay.seat.approach[0] = fingerPose(this.hands[hand].model, finger);
+    }
     if (gesture.kind === 'flick' && gesture.hand === hand && gesture.finger === finger
       && (Math.abs(active.lastAngle) <= HALF_PI ||
         supportFaces(this.hands[hand].model, finger, this.matrixWorld.clone().invert(), current, overlay.order, active.lastAngle) >> 6)) return;
@@ -2339,30 +2981,124 @@ export default class HandsRig extends THREE.Group {
     // The front thumb pad starts against the current pinch. Pre-flex it gently
     // before the native reach takes over; a full early reach repeatedly loses clearance.
     const nextGesture = overlay.seat.gesture;
+    const middleToFront = overlay.order === 3 && current.axis === 'y' && sameLayers(current.layers, [2])
+      && gesture.kind === 'flick' && gesture.hand === hand && gesture.finger === finger && finger === 'index'
+      && gesture.finger2 === 'middle' && nextGesture?.kind === 'flick' && nextGesture.style === 'topPush'
+      && ahead.next.axis === 'z' && sameLayers(ahead.next.layers, [2]);
+    // The upper relay's middle finger unloads 60° into its own stroke.
+    // Start closing the index onto F as the middle clears the same lane.
+    const indexReach = middleToFront ? THREE.MathUtils.smootherstep(degrees, 150, 180) : 1;
     const thumbReach = nextGesture?.kind === 'flick' && nextGesture.style === 'frontThumbPad'
       ? .16 * THREE.MathUtils.smootherstep(degrees, 0, 75) : 1;
-    const fromParkedUpper = overlay.seat.upperCorner && overlay.weight === 0 && !overlay.unloadedIndex;
+    // A carrying wrist brings its own index past the front corner. Pre-shape
+    // the finger during that turn, then close the pad as the sticker aligns.
+    const wristToFront = overlay.order === 3 && current.quarters === 1 && current.axis === 'x'
+      && sameLayers(current.layers, [hand === 'R' ? 2 : 0]) && gesture.kind === 'weld' && gesture.hands.includes(hand)
+      && nextGesture?.kind === 'flick' && nextGesture.style === 'downPush' && !nextGesture.finger2
+      && ahead.next.axis === 'z' && sameLayers(ahead.next.layers, [2]);
+    const frontPadReach = wristToFront ? .24 * reach + .76 * (1 - THREE.MathUtils.smootherstep(remaining, 0, Math.PI / 16)) : reach;
+    const fromParkedUpper = overlay.seat.upperCorner && overlay.weight === 0 && !overlay.unloadedPose;
     const fromParkedFront = current.upperFrontRelay === 'prepare' && hand === 'L' && finger === 'index'
       && nextGesture?.kind === 'flick' && nextGesture.style === 'topPush';
-    if (fromParkedUpper || fromParkedFront) {
+    const sliceHandoff = this.carriesIndexToSlice(current, nextGesture) && !overlay.seat.beforeRegrip
+      && !overlay.seat.standbyOnly && gesture.kind === 'weld' && gesture.hands.includes(hand);
+    const fromSliceRing = overlay.order === 3 && finger === 'ring' && overlay.weight === 0 && !overlay.unloadedPose
+      && current.axis === 'y' && sameLayers(current.layers, [2]) && ahead.next.axis === 'x' && sameLayers(ahead.next.layers, [1])
+      && nextGesture?.kind === 'flick' && nextGesture.finger === 'ring';
+    if (fromParkedUpper || fromParkedFront || fromSliceRing || (sliceHandoff && !overlay.unloadedPose)) {
       const parked = this.released.find(rest => rest.hand === hand && rest.finger === finger
-        && !rest.releasing && !rest.cleared && (fromParkedUpper ? !rest.awaitingClearance : rest.waitingForFront));
+        && !rest.releasing && !rest.cleared && (fromSliceRing ? !rest.awaitingClearance && rest.outgoingStroke?.axis === 'x'
+          && sameLayers(rest.outgoingStroke.layers, [1]) : fromParkedUpper ? !rest.awaitingClearance
+          : fromParkedFront ? rest.waitingForFront : rest.untilFormulaEnd && !rest.awaitingClearance && !rest.waitingForFront));
       if (parked) {
         // Start the checked reach at the displayed finger. An old hold
         // applied after the U8 pose would put the bones back inside skin
         // that was already shaped for the next stroke.
+        overlay.fromParkedUpperIndex = !!fromParkedUpper && parked.upperIndexPhase === 'parked';
         parked.restore();
-        overlay.unloadedIndex = fingerPose(this.hands[hand].model, finger);
+        overlay.unloadedPose = fingerPose(this.hands[hand].model, finger);
         this.released.splice(this.released.indexOf(parked), 1);
       }
     }
-    const fromUpper = overlay.unloadedIndex ? THREE.MathUtils.smootherstep(degrees, 0, 88) : 1;
+    // Use the visible unloaded bend as the origin of a free driver's reach.
+    // Dedicated withdrawal paths keep control until their calibrated clearance.
+    let pendingRelease: ReleasedFinger | undefined;
+    if (overlay.order === 3 && !overlay.weight && !overlay.unloadedPose && !overlay.seat.wideBrace
+      && !overlay.seat.beforeRegrip && !overlay.seat.standbyOnly && !overlay.seat.frontReach && !overlay.seat.upperCorner) {
+      const rest = this.released.find(r => r.hand === hand && r.finger === finger);
+      if (rest && !rest.releasing && !rest.awaitingClearance && !rest.waitingForFront && !rest.holdSliceExit
+        && !rest.holdFrontExit && (!rest.holdHomeFrontExit || overlay.stationaryColumnNail)
+        && !rest.preparingRelay && !rest.movingToNewGrip
+        && !this.drivesDigit(gesture, hand, finger) && this.hands[hand].pinFinger !== finger) {
+        rest.restore();
+        overlay.unloadedPose = fingerPose(this.hands[hand].model, finger);
+        pendingRelease = rest;
+      }
+    }
+    if (overlay.seat.upperCorner && !overlay.unloadedPose && current.axis === 'y' && current.quarters === 2
+      && current.layers.length === 1 && current.layers[0] === 2 && gesture.kind === 'flick'
+      && gesture.hand === hand && gesture.finger === 'index' && gesture.finger2 === 'middle' && degrees > 90) {
+      overlay.fromUpperRelay = true;
+    }
+    const fromUpper = overlay.unloadedPose && !overlay.seat.frontReach ? THREE.MathUtils.smootherstep(degrees, 0, 88) : 1;
     // When the same index leaves a retained slice pose, let its release
     // and next approach share the preceding turn without racing to the seat.
     if (overlay.seat.slicePress && this.released.some(rest => rest.hand === hand && rest.sliceIndexSkin === 'driver'))
       overlay.fromSliceRest = true;
     const fromSlice = overlay.fromSliceRest ? THREE.MathUtils.smootherstep(degrees, 0, 55) : 1;
-    this.applyPreparation(overlay, active.lastAngle, Math.min(reach, frontReach, thumbReach, fromUpper, fromSlice), dt, 0, refreshSkin);
+    // The hook is already clear of the upper layer. The carrying wrist and
+    // the finger can start together, subject to the usual moving-slab checks.
+    const wristReach = sliceHandoff && overlay.unloadedPose ? fromUpper : frontPadReach;
+    this.applyPreparation(overlay, active.lastAngle, Math.min(wristReach, frontReach, thumbReach, fromUpper, fromSlice, indexReach), dt, 0, refreshSkin);
+    if (overlay.seat.thumbBracePose && gesture.kind === 'flick' && gesture.hand !== hand)
+      this.prepareThumbBrace(overlay, active.lastAngle, dt);
+    if (pendingRelease) {
+      if (overlay.weight > 0) this.released.splice(this.released.indexOf(pendingRelease), 1);
+      else overlay.unloadedPose = undefined;
+    }
+  }
+
+  /** F/F′ rotates the thumb's bottom corner. The same hand's index
+   * approaches the fixed top corner from its actual unloaded pose. */
+  private prepareThumbBrace(thumb: FingerPreparation, angle: number, dt: number) {
+    const { current, seat } = thumb, { hand, thumbBracePose } = seat;
+    const h = this.hands![hand];
+    if (!thumbBracePose || !thumb.thumbBrace && thumb.weight < .5 || this.isRegripping || this.wideSupport || this.markedMotion
+      || current.quarters !== 1 || current.push || current.pin || current.explicitPath || current.annotation
+      || !(current.axis === 'y' && sameLayers(current.layers, [2]) || current.axis === 'z' && sameLayers(current.layers, [1]))
+      || this.gripNames()[hand] !== 'home' || h.pinFinger || h.recoverT < 1) return;
+    if (!thumb.thumbBrace) {
+      const parked = this.released.find(r => r.hand === hand && r.finger === 'index');
+      if (parked && (parked.releasing || parked.awaitingClearance || !parked.holdSliceExit)) return;
+      parked?.restore();
+      const sticker = { center: new THREE.Vector3(hand === 'L' ? -SIZE : SIZE, SIZE * 1.5, -SIZE),
+        normal: new THREE.Vector3(0, 1, 0), halfWidth: SIZE * 28 / 64, hovering: false };
+      const brace = new FingerPreparation({ hand, finger: 'index', approach: [thumbBracePose], sticker, topBrace: true,
+        lowerPush: false, nail: false }, current, 3);
+      brace.unloadedPose = fingerPose(h.model, 'index');
+      if (parked) this.released.splice(this.released.indexOf(parked), 1);
+      thumb.thumbBrace = brace;
+    }
+    const native = h.flickStyle === 'homeThumbLift' && h.reachTarget ? h.reachT : 0;
+    // The long slice exit uses the same bounded clock as the wrist recovery.
+    const elapsed = current.axis === 'z' ? Math.min(dt, 32) : dt;
+    this.applyPreparation(thumb.thumbBrace, angle, 1, elapsed, THREE.MathUtils.smoothstep(native, .83, 1));
+  }
+
+  private thumbAndBraceSeated() {
+    const arrival = this.arriving;
+    if (!arrival || arrival.release || this.isRegripping || !this.hands) return false;
+    const { next, overlay } = arrival;
+    const { seat, thumbBrace } = overlay;
+    if (overlay.weight !== 1 || !thumbBrace || thumbBrace.weight < .98) return false;
+    const inverse = this.matrixWorld.clone().invert();
+    const model = this.hands[seat.hand].model;
+    const pad = preparedSticker(model, 'thumb', next, 3, false, seat.sticker, inverse);
+    const brace = preparedSticker(model, 'index', { axis: 'y', layers: [2], dir: next.dir, quarters: 1 },
+      3, false, thumbBrace.seat.sticker, inverse);
+    return !!pad && !pad.hovering && !!brace && !brace.hovering && (['L', 'R'] as const).every(side =>
+      (['ring', 'middle'] as const).some(name => !this.released.some(r => r.hand === side && r.finger === name)
+        && (supportFaces(this.hands![side].model, name, inverse, next, 3, 0) & 63)));
   }
 
   private wideFrontContinuation(current?: FollowingTurn, next?: FollowingTurn) {
@@ -2373,6 +3109,18 @@ export default class HandsRig extends THREE.Group {
   }
 
   private applyPreparation(overlay: FingerPreparation, angle: number, weight: number, dt: number, nativeShare = 0,
+    refreshSkin?: WidePreparationSkin) {
+    // Native posing runs before preparation. Probe a parked neighbour where it
+    // is actually displayed, including its support contacts and skin geometry.
+    // A slice exit also owns a sampled withdrawal around the cube edge.
+    const adjacentIndex = overlay.seat.finger === 'middle' && this.released.find(rest =>
+      rest.hand === overlay.seat.hand && rest.finger === 'index' && !rest.releasing && !rest.awaitingClearance);
+    const apply = () => this.applySeatedPreparation(overlay, angle, weight, dt, nativeShare, refreshSkin);
+    if (adjacentIndex && !adjacentIndex.holdSliceExit) adjacentIndex.atHeldPose(apply);
+    else apply();
+  }
+
+  private applySeatedPreparation(overlay: FingerPreparation, angle: number, weight: number, dt: number, nativeShare: number,
     refreshSkin?: WidePreparationSkin) {
     const hands = this.hands!;
     const { hand, finger } = overlay.seat;
@@ -2394,7 +3142,10 @@ export default class HandsRig extends THREE.Group {
       for (const side of ['L', 'R'] as const) {
         for (const other of ['thumb', 'middle', 'index', 'ring', 'pinky'] as const) {
           if (side === hand && other === finger) continue;
-          const contacts = supportFaces(hands[side].model, other, inverse, overlay.current, overlay.order, angle);
+          // Use the same thumb bearing tolerance as the wrist's opposing-face check.
+          const thumbBrace = other === 'thumb' && side !== hand && overlay.seat.gesture?.kind === 'flick'
+            && overlay.seat.gesture.style === 'homeThumbLift';
+          const contacts = supportFaces(hands[side].model, other, inverse, overlay.current, overlay.order, angle, false, thumbBrace ? 3 : 2.5);
           loadedPinches |= (((loadedFaces >> 1) & contacts) | ((contacts >> 1) & loadedFaces)) & 0x555;
           loadedFaces |= contacts;
           if (gesture?.kind === 'flick' && side === gesture.hand && (other === gesture.finger || other === gesture.finger2)) continue;
@@ -2408,11 +3159,34 @@ export default class HandsRig extends THREE.Group {
       || this.arriving?.overlay === overlay && this.arriving.frontHandoff
       || this.following?.overlay === overlay && this.wideFrontContinuation(overlay.current, this.following.next);
     const wasPreparing = overlay.weight > 0;
-    overlay.apply(hands[hand].model, neighbors, inverse, angle, weight, dt, remainingSupport, nativeShare, !!frontApproach);
+    const driver = this.active?.gesture;
+    const free = driver?.kind === 'weld' ? !driver.hands.includes(hand) : driver?.kind === 'flick' && driver.hand !== hand;
+    const model = hands[hand].model;
+    let releaseIfUnloaded: Map<FingerName, () => boolean> | undefined;
+    if (overlay.order === 3 && this.following?.overlay === overlay && free && !this.isRegripping
+      && this.fixedUpperSupport !== hand && this.bottomQuarterSupport() !== hand && !this.markedMotion && !this.cornerPinch) {
+      for (const rest of this.released) {
+        if (rest.hand !== hand || rest.finger === finger || rest.releasing || rest.awaitingClearance
+          || rest.waitingForFront || this.wideSupport?.holds(hand, rest.finger) || hands[hand].pinFinger === rest.finger) continue;
+        (releaseIfUnloaded ??= new Map()).set(rest.finger, () => {
+          if (supportFaces(model, rest.finger, inverse, overlay.current, overlay.order, angle)) return false;
+          const relay = this.following?.relayPartner;
+          if (finger === 'middle' && rest.finger === 'index' && !rest.holdSliceExit
+            || relay?.atHandoff && relay.hand === rest.hand && relay.finger === rest.finger) {
+            // Yield only until the two displayed skins have room to pass.
+            rest.requestClearance();
+            return true;
+          }
+          rest.returnToGrip();
+          return false;
+        });
+      }
+    }
+    overlay.apply(model, neighbors, inverse, angle, weight, dt, remainingSupport, nativeShare, !!frontApproach, releaseIfUnloaded);
     if (wasPreparing || overlay.weight > 0) refreshSkin?.[hand]?.(finger, overlay.weight * (1 - nativeShare));
   }
 
-  private setRightUpperReach(h: HandState) {
+  private setUpperCornerReach(h: HandState) {
     h.upperIndexRoll = this.cube?.order === 3 ? 'carried' : false;
     h.flickFinger = 'index'; h.flickFinger2 = null;
     h.flickStyle = 'topPush'; h.flickAxis = 'y';
@@ -2420,9 +3194,9 @@ export default class HandsRig extends THREE.Group {
     h.flickAmount = 0; h.flickDecay = 0; h.reachTarget = 1;
   }
 
-  private releaseRUPreparation(): void {
-    if (this.ruPreparation && this.hands) this.hands.R.reachTarget = 0;
-    this.ruPreparation = null;
+  private releaseUpperCorner(): void {
+    if (this.upperCornerPhase && this.hands) this.hands[this.upperCornerHand].reachTarget = 0;
+    this.upperCornerPhase = null;
   }
 
   subscribeDiagnostics(listener: (frame: HandDiagnosticFrame) => void): () => void {
@@ -2456,7 +3230,7 @@ export default class HandsRig extends THREE.Group {
     const brace = mark?.plan.hand === 'L' ? 'R' : 'L';
     const downFrontBrace = mark?.plan.profile.nativeFront && mark.plan.clearance[brace] === 'y-high';
     const frame: HandDiagnosticFrame = {
-      releasedFingers: this.released.filter(r => !r.awaitingClearance).map(r => ({ hand: r.hand, finger: r.finger, forStep: r.forStep, phase: r.releasing ? 'releasing' : r.cleared ? 'clearance' : 'held' })),
+      releasedFingers: this.released.filter(r => !r.awaitingClearance).map(r => ({ hand: r.hand, finger: r.finger, forStep: r.forStep, phase: r.releasing || r.preparingRelay ? 'releasing' : r.cleared ? 'clearance' : 'held' })),
       nextFinger: this.getNextFingerPreparation(),
       atMs: performance.now(), event, gripRequest, preparedGesture, grips: this.gripNames(),
       hands: { R: state('R'), L: state('L') },
@@ -2488,7 +3262,7 @@ export default class HandsRig extends THREE.Group {
   private readonly pendingGrips = { R: new THREE.Quaternion(), L: new THREE.Quaternion() };
   private pendingOpeningMove?: string;
   private pendingColumnGrip?: HandSide;
-  private pendingIndexSeat: boolean | 'upper-corner' | FollowingTurn['upperFrontRelay'] = false;
+  private pendingIndexSeat: IndexSeat = false;
   private readonly pendingWristAngles = { R: 0, L: 0 };
 
   getLoadState = (): HandsLoadState => this.loadState;
@@ -2537,6 +3311,7 @@ export default class HandsRig extends THREE.Group {
   private lastActivityAt = 0;
   private idleClock = 0;
   private regripFlag = false;
+  private landedUpperHand?: HandSide;
   // A formatted single turn may borrow one wrist orientation until the digit clears.
   private upperMiddleRestoreHand?: HandSide;
   private backNailSeat?: { hand: HandSide; originalAngle: number };
@@ -2546,14 +3321,18 @@ export default class HandsRig extends THREE.Group {
     seated: boolean;
     returning: boolean;
   };
-  private singleMarkSeat: { hand: HandSide; original: GripName; wristAngle: number; style: FlickStyle; wideMiddle?: boolean; homeStroke?: boolean; selection?: { dir: number; thumbOnly: boolean; stroke: HomeStroke }; returning: boolean } | null = null;
+  private singleMarkSeat: {
+    hand: HandSide; original: GripName; wristAngle: number; style: FlickStyle; wideMiddle?: boolean; homeStroke?: boolean;
+    selection?: { dir: number; thumbOnly: boolean; stroke: HomeStroke };
+    bottomBrace?: FollowingTurn; middleBrace?: boolean; returning: boolean;
+  } | null = null;
   private leftRelaySeat: { original: GripName; wristAngle: number; returning: boolean } | null = null;
   private wholeRegrip = false;
 
   /** 当前手势(某一轴上活动层的手势);null = 静止。dir=0 表示方向未提交;
    *  lastAngle 用于识别「同轴同类连发」(U 接 U:角度从 ~π/2 跳回 ~0);
    *  lastAngle 保存本帧层角。 */
-  private active: { fixedSupport?: HandSide; scriptedQuarters?: number; frontHandoff?: boolean; axis: Axis; cls: LayerClass; layers: readonly number[]; dir: 0 | 1 | -1; gesture: HandGesture | null; halfTurn?: boolean; upperEntry?: HomeStroke['upperEntry']; candidates?: HomeStroke['candidates']; bearing?: CalibratedStroke['bearing']; lastAngle: number } | null = null;
+  private active: { landingHand?: HandSide; landing?: UpperGripLanding; fixedSupport?: HandSide; scriptedQuarters?: number; frontHandoff?: boolean; axis: Axis; cls: LayerClass; layers: readonly number[]; dir: 0 | 1 | -1; gesture: HandGesture | null; halfTurn?: boolean; upperEntry?: HomeStroke['upperEntry']; candidates?: HomeStroke['candidates']; bearing?: CalibratedStroke['bearing']; lastAngle: number } | null = null;
 
   private thumbReferenceSeated = false;
   private thumbTapCount = 0;
@@ -3007,16 +3786,21 @@ export default class HandsRig extends THREE.Group {
    * 把「当前显示偏移 ∘ 旧 grip」折算成相对新 grip 的回位余量,切换瞬间画面连续。
    */
   regrip(name: GripName, only?: HandSide, wristAngle = gripWristAngle(name), reason?: 'stroke-return' | 'stroke-seat'): void {
-    if (this.cube?.order !== 3) {
-      for (const rest of this.released) if (!only || rest.hand === only) rest.releasing = true;
-    }
+    const alreadyLanded = only && only === this.landedUpperHand && !reason && this.gripNames()[only] === name
+      && this.hands?.[only].gripAngle === wristAngle;
+    this.landedUpperHand = undefined;
+    if (alreadyLanded) return; // The written arrow confirms the grip without resetting the other hand's release.
     if (!reason || this.cube?.order !== 3) this.restPlan = undefined;
     this.lowerPushThumbsSeated = false;
     if (reason !== 'stroke-return' || this.backNailSeat?.hand !== only) this.backNailSeat = undefined;
     this.upperMiddleRestoreHand = reason === 'stroke-return' && this.singleMarkSeat?.style === 'marked' && !this.singleMarkSeat.wideMiddle ? only : undefined;
     if (!reason) {
       this.following = undefined;
-      if (this.arriving) this.arriving.release = true;
+      // Restoring a lesson grip only changes that wrist's frame. Keep the
+      // other hand's approach until prepareTwist checks the actual next move.
+      if (this.arriving && (!only || this.cube?.order !== 3 || this.arriving.overlay.seat.hand === only)) {
+        this.arriving.release = true;
+      }
     }
     this.pocketPushTarget = 0;
     if (!only || only === this.singleMarkSeat?.hand) this.singleMarkSeat = null;
@@ -3027,12 +3811,13 @@ export default class HandsRig extends THREE.Group {
     const halfDirection = name === 'halfDown' ? 'down' : 'up';
     this.markedMotion = null;
     this.markedProblem = null;
-    this.releaseRUPreparation();
+    this.releaseUpperCorner();
     const target = gripQuat(name);
     const hands = this.hands;
     if (!hands) {
-      this.pendingOpeningMove = undefined;
-      if (!only || only === (this.pendingIndexSeat === true || this.pendingIndexSeat === 'upper-corner' ? 'R' : 'L')) this.pendingIndexSeat = false;
+      const rightSeat = this.pendingIndexSeat === true || (typeof this.pendingIndexSeat === 'object' && this.pendingIndexSeat.hand === 'R') || this.pendingIndexSeat === 'upper-corner' && this.pendingOpeningMove !== "U'";
+      if (!only || only === (rightSeat ? 'R' : 'L')) this.pendingIndexSeat = false;
+      if (!this.pendingIndexSeat) this.pendingOpeningMove = undefined;
       for (const side of only ? [only] : (["R", "L"] as const)) {
         this.pendingGrips[side].copy(target);
         this.pendingWristAngles[side] = wristAngle;
@@ -3040,44 +3825,11 @@ export default class HandsRig extends THREE.Group {
       return;
     }
     this.settleCompletedGesture();
-    const q = HandsRig._qTmp;
     const neutralHandoff = this.isLateralHandoff(hands.R)
       && Math.abs(hands.R.gripAngle) < .01 && Math.abs(hands.L.gripAngle) < .01;
     let any = false;
     for (const side of only ? [only] : (["R", "L"] as const)) {
-      const h = hands[side];
-      const wristStart = this.currentWristAngle(h);
-      h.halfThumbReturn = 0;
-      h.halfSeatRelease = undefined;
-      h.regripArmWeight = h.appliedArmWeight;
-      if (h.weldAxis) {
-        q.setFromAxisAngle(AXIS_VEC[h.weldAxis], h.weldAngle);
-      } else if (h.recoverT < 1) {
-        this.recoverOrientation(q, h, neutralHandoff);
-      } else {
-        q.identity();
-      }
-      q.multiply(h.grip).multiply(HandsRig._qTmp2.copy(target).invert());
-      // At exactly 180° both slerp arcs are equally short. A full wrist turn
-      // leaves an equivalent -identity with floating-point residue, which can
-      // select the opposite arc. ↑↑ goes via up (R2 / L′2), ↓↓ via down.
-      if ((name === 'half' || name === 'halfDown') && Math.abs(q.w) < 1e-8 && Math.hypot(q.y, q.z) < 1e-8) {
-        q.set(halfDirection === 'down' ? -1 : 1, 0, 0, 0);
-      }
-      h.grip.copy(target);
-      h.gripAngle = wristAngle;
-      h.recoverWristAngle = wristStart - h.gripAngle;
-      h.weldAxis = null;
-      h.weldAngle = 0;
-      h.weldRawAngle = 0;
-      h.weldWhole = false;
-      if (q.angleTo(HandsRig._qIdent) < 0.01 && Math.abs(h.recoverWristAngle) < 0.01) {
-        h.recoverT = 1; // 已在目标握姿,免 300ms 空转(播放循环靠 isRegripping 闸步)
-        continue;
-      }
-      h.recoverQuat.copy(q);
-      h.recoverT = 0;
-      any = true;
+      if (this.startWristRegrip(hands[side], name, target, wristAngle, neutralHandoff)) any = true;
     }
     if (any) {
       this.wholeRegrip = false;
@@ -3087,11 +3839,139 @@ export default class HandsRig extends THREE.Group {
     this.emitDiagnostic('grip-request', { name, ...(reason && { reason }), sides: only ? [only] : ['R', 'L'], ...((name === 'half' || name === 'halfDown') ? { halfDirection } : {}) });
   }
 
+  private startWristRegrip(h: HandState, name: GripName, target: THREE.Quaternion, wristAngle: number, neutralHandoff: boolean) {
+    const q = HandsRig._qTmp;
+    const wristStart = this.currentWristAngle(h);
+    h.halfThumbReturn = 0;
+    h.halfSeatRelease = undefined;
+    h.regripArmWeight = h.appliedArmWeight;
+    if (h.weldAxis) {
+      q.setFromAxisAngle(AXIS_VEC[h.weldAxis], h.weldAngle);
+    } else if (h.recoverT < 1) {
+      this.recoverOrientation(q, h, neutralHandoff);
+    } else {
+      q.identity();
+    }
+    q.multiply(h.grip).multiply(HandsRig._qTmp2.copy(target).invert());
+    // At exactly 180° both slerp arcs are equally short. A full wrist turn
+    // leaves an equivalent -identity with floating-point residue, which can
+    // select the opposite arc. ↑↑ goes via up (R2 / L′2), ↓↓ via down.
+    if ((name === 'half' || name === 'halfDown') && Math.abs(q.w) < 1e-8 && Math.hypot(q.y, q.z) < 1e-8) {
+      q.set(name === 'halfDown' ? -1 : 1, 0, 0, 0);
+    }
+    h.grip.copy(target);
+    h.gripAngle = wristAngle;
+    h.recoverWristAngle = wristStart - h.gripAngle;
+    h.weldAxis = null;
+    h.weldAngle = 0;
+    h.weldRawAngle = 0;
+    h.weldWhole = false;
+    if (q.angleTo(HandsRig._qIdent) < 0.01 && Math.abs(h.recoverWristAngle) < 0.01) {
+      h.recoverT = 1; // 已在目标握姿,免 300ms 空转(播放循环靠 isRegripping 闸步)
+      return false;
+    }
+    h.recoverQuat.copy(q);
+    h.recoverT = 0;
+    for (const rest of this.released) {
+      if (this.hands?.[rest.hand] === h) rest.movingToNewGrip = true;
+    }
+    return true;
+  }
+
+  /** A free wrist can travel while the driving hand pinches the stationary layers. */
+  private upperLanding(turn: FollowingTurn, gesture: HandGesture, next?: FollowingTurn): UpperGripLanding | undefined {
+    const hands = this.hands;
+    if (!hands || this.cube?.order !== 3 || turn.layers.length !== 1
+      || turn.pin || turn.explicitPath || gesture.kind !== 'flick' || this.leftHandedA
+      || this.pairedLayers || this.oppositePush || this.cornerPinch || this.wideSupport || this.lessonSeat?.restore.length
+      || this.singleMarkSeat || this.markedMotion || this.wholeRegrip) return;
+    const upper = turn.axis === 'y' && turn.layers[0] === 2 && gesture.finger === 'index' && (turn.quarters === 1
+      ? !gesture.finger2 && (gesture.style === 'upPush' || gesture.style === 'indexHook')
+      : turn.quarters === 2 && gesture.finger2 === 'middle' && gesture.style === 'downPush');
+    const lower = turn.axis === 'y' && turn.layers[0] === 0 && gesture.finger === 'ring' && (turn.quarters === 1
+      ? !gesture.finger2 && (gesture.style === 'bottomCornerPad' || gesture.style === 'lowerRingNail')
+      : turn.quarters === 2 && gesture.finger2 === 'pinky' && gesture.style === 'lowerHook');
+    const front = turn.axis === 'z' && turn.layers[0] === 2 && gesture.finger === 'index' && gesture.style === 'downPush'
+      && (turn.quarters === 1 && !gesture.finger2 || turn.quarters === 2 && gesture.finger2 === 'middle');
+    if (!upper && !lower && !front) return;
+    const grips = this.gripNames(), side: HandSide = gesture.hand === 'R' ? 'L' : 'R';
+    const original = grips[side], angle = hands[side].gripAngle;
+    // Keep the quarter-grip brace throughout both flicks. A following grip
+    // mark or borrowed stroke can move this wrist after the layer settles.
+    if (upper && turn.quarters === 2 && (original === 'up' || original === 'down')) return;
+    if (!original || grips[gesture.hand] !== (front ? 'down' : 'home') || hands[side].weldAxis) return;
+    if (turn.entry && (needsLessonGrip(turn.entry, 'R', grips) || needsLessonGrip(turn.entry, 'L', grips))) return;
+    let target: GripName;
+    let lesson: LessonEntry | undefined;
+    let style: FlickStyle | undefined;
+    if (turn.landingGrips?.length) {
+      const [mark] = turn.landingGrips;
+      if (turn.landingGrips.length !== 1 || mark.side !== side) return;
+      target = mark.grip;
+    } else {
+      if (!next || next.pin || next.explicitPath || next.wideColumnHold || this.following?.started
+        || this.arriving?.overlay.seat.hand === side && !this.arriving.release
+        || this.supportTransition || this.upcomingUpperMiddle) return;
+      if (next.entry) {
+        if (needsLessonGrip(next.entry, gesture.hand, grips) || !needsLessonGrip(next.entry, side, grips)) return;
+        lesson = next.entry;
+        target = lesson[side];
+      } else {
+        if (next.layers.length !== 1 || next.annotation?.finger || next.annotation?.contact || next.push) return;
+        const libraryHalf = this.libraryRelay && next.quarters === 2 && (next.axis === 'y' || next.axis === 'z')
+          && (next.layers[0] === 0 || next.layers[0] === 2);
+        const dir = libraryHalf ? libraryRelayDirection(next.axis, grips.L, grips.R, next.dir) : next.dir;
+        const stroke = planHomeStroke(3, grips, next.axis, [...next.layers], dir, next.quarters);
+        if (!stroke?.gesture.style || stroke.gesture.hand !== side || stroke.upperEntry || stroke.slideUpper) return;
+        target = stroke.grip;
+        style = stroke.gesture.style;
+      }
+    }
+    if (Math.abs(angle - gripWristAngle(target)) > HALF_PI + .01) return;
+    if (target === original || target === 'half' || target === 'halfDown') return;
+    const driver = hands[gesture.hand].model, inverse = this.matrixWorld.clone().invert();
+    const opposed = opposedThumbFaces(driver, inverse, turn, 0);
+    const braces = lower ? ['index', 'middle'] as const : ['ring', 'middle'] as const;
+    if (!opposed || !braces.some(f => f !== gesture.finger2 && (supportFaces(driver, f, inverse, turn, 3, 0) & opposed))) return;
+    return { side, target, original, angle, lesson, style };
+  }
+
+  private finishUpperLanding({ side, angle, original, lesson, style }: UpperGripLanding) {
+    this.hands![side].recoverT = 1;
+    if (lesson) {
+      this.lessonSeat = { entry: lesson, seated: true, returning: false, restore: [{ side, grip: original, angle }] };
+    } else if (style) {
+      this.singleMarkSeat = { hand: side, wristAngle: angle, original, style, homeStroke: true, returning: false };
+    } else this.landedUpperHand = side;
+  }
+
+  /** Restore the same borrowed or written grip when seeking to a turn boundary. */
+  seatUpperLanding(turn: FollowingTurn, next?: FollowingTurn): void {
+    if (!this.hands || turn.annotation?.finger || turn.annotation?.contact && turn.annotation.contact !== 'nail') return;
+    this.tick(0, false, false);
+    const grips = this.gripNames();
+    const dir = this.libraryRelay && turn.quarters === 2 && !turn.annotation?.contact && !turn.push
+      && (turn.axis === 'y' || turn.axis === 'z') && turn.layers.length === 1 && (turn.layers[0] === 0 || turn.layers[0] === 2)
+      ? libraryRelayDirection(turn.axis, grips.L, grips.R, turn.dir) : turn.dir;
+    let stroke = !turn.annotation?.contact && !turn.push ? planHomeStroke(3, grips, turn.axis, turn.layers, dir, turn.quarters) : undefined;
+    if (stroke?.upperEntry) stroke = this.resolveUpperEntry(stroke, grips, dir);
+    const gesture = gestureForLayers(turn.axis, turn.layers, dir, grips,
+      { quarters: turn.quarters, nail: turn.annotation?.contact === 'nail', push: turn.push, homeStroke: stroke }, 3);
+    const landing = this.upperLanding(turn, gesture, next);
+    if (landing) {
+      const { side, target } = landing;
+      const h = this.hands[side];
+      this.startWristRegrip(h, target, gripQuat(target), gripWristAngle(target), false);
+      this.finishUpperLanding(landing);
+    }
+  }
+
   /** 瞬时设定两手握姿基座(跳步 / 拖进度条的静态摆位,配 simulateGrips)。 */
-  setGrips(qR: THREE.Quaternion, qL: THREE.Quaternion, wristAngles?: Record<HandSide, number>, homePush = false, openingMove?: string, indexSeat: boolean | 'upper-corner' | FollowingTurn['upperFrontRelay'] = false, columnGrip?: HandSide): void {
+  setGrips(qR: THREE.Quaternion, qL: THREE.Quaternion, wristAngles?: Record<HandSide, number>, homePush = false, openingMove?: string, indexSeat: IndexSeat = false, columnGrip?: HandSide): void {
     // Seeking or replaying starts a new sequence. A seat from the previous
     // sequence would skip its preflight and change when the free digit moves.
     this.fingerSeats.clear();
+    this.landedUpperHand = undefined;
     this.lessonSeat = undefined;
     this.restPlan = undefined;
     this.released.length = 0;
@@ -3118,7 +3998,7 @@ export default class HandsRig extends THREE.Group {
     this.wholeRegrip = false;
     this.markedMotion = null;
     this.markedProblem = null;
-    this.ruPreparation = null;
+    this.upperCornerPhase = null;
     this.singleMarkSeat = null;
     this.emitDiagnostic('reset');
     this.leftRelaySeat = null;
@@ -3199,30 +4079,38 @@ export default class HandsRig extends THREE.Group {
         driver.reachT = driver.reachTarget = 1;
       }
     }
-    if (indexSeat === true && this.cube?.order === 3) {
+    const exit = typeof indexSeat === 'object' && !this.leftHandedA && this.gripNames()[indexSeat.hand] === 'home'
+      ? indexSeat : undefined;
+    if ((indexSeat === true || exit) && this.cube?.order === 3) {
       // Scrubbing to the end of the first f samples its ordinary withdrawal
       // at the same point as live playback, using the loaded hand model.
-      const h = hands.R;
+      const side = exit?.hand ?? 'R';
+      const h = hands[side];
       h.strokeLayers = [1, 2];
-      h.strokeDirection = 1;
+      h.strokeDirection = exit?.front.dir ?? 1;
       h.flickFinger = 'index';
       h.flickAxis = 'z';
       h.flickLayer = 'high';
       h.flickStyle = 'topPush';
-      h.flickAmount = HALF_PI;
-      h.flickDecay = UPPER_INDEX_PARK_DECAY;
+      h.flickAmount = h.strokeDirection * HALF_PI;
+      h.flickDecay = exit ? 1 : UPPER_INDEX_PARK_DECAY;
       h.reachT = h.reachTarget = 1;
-      this.applyHand('R', false);
-      const rest = new ReleasedFinger('R', 'index', h.model, false);
-      rest.parkedFrontIndex = true;
-      this.released.push(rest);
-      h.flickDecay = h.reachT = h.reachTarget = 0;
+      this.applyHand(side, false);
+      if (exit) this.retainFrontCornerExit(exit);
+      else {
+        const rest = new ReleasedFinger(side, 'index', h.model, false);
+        rest.parkedFrontIndex = true;
+        this.released.push(rest);
+        h.flickDecay = h.reachT = h.reachTarget = 0;
+      }
     }
     if (indexSeat === 'upper-corner') {
-      if (!this.leftHandedA && this.cube?.order === 3 && this.gripNames().R === 'up') {
-        this.setRightUpperReach(hands.R);
-        hands.R.reachT = 1;
-        this.ruPreparation = 'held';
+      const side = openingMove === "U'" ? 'L' : 'R';
+      if (!this.leftHandedA && this.cube?.order === 3 && this.gripNames()[side] === 'up') {
+        this.upperCornerHand = side;
+        this.setUpperCornerReach(hands[side]);
+        hands[side].reachT = 1;
+        this.upperCornerPhase = 'held';
       }
     } else if (typeof indexSeat === 'string' && this.cube?.order === 3) {
       const h = hands.L;
@@ -3315,8 +4203,23 @@ export default class HandsRig extends THREE.Group {
   prepareRegripLanding(axis: Axis, layers: number[], dir: 1 | -1, quarters: number): void {
     if (!this.isRegripping || !this.hands || this.cube?.order !== 3 || this.leftHandedA || this.active
       || this.wideSupport || this.cornerPinch || this.markedMotion || this.singleMarkSeat) return;
-    const stroke = planHomeStroke(3, this.gripNames(), axis, layers, dir, quarters);
-    if (stroke?.slideUpper) this.placeWideSupport(axis, true, stroke.gesture, true).regripLanding = true;
+    const grips = this.gripNames();
+    const stroke = planHomeStroke(3, grips, axis, layers, dir, quarters);
+    if (stroke?.slideUpper) {
+      this.placeWideSupport(axis, true, stroke.gesture, true).regripLanding = true;
+      return;
+    }
+    // A retained digit can head straight for the next native seat in its
+    // landing grip. Preserve any preparation already controlling a finger.
+    if (quarters !== 1 || layers.length !== 1 || layers[0] !== 2 || axis !== 'y' && axis !== 'z'
+      || this.arriving && !this.arriving.release || this.following) return;
+    const planned = stroke?.upperEntry ? this.resolveUpperEntry(stroke, grips, dir) : stroke;
+    const g = gestureForLayers(axis, layers, dir, grips, { homeStroke: planned, quarters }, 3);
+    if (g.kind !== 'flick' || g.finger !== 'index' || g.finger2 || !this.needsReach(g, axis, layers)) return;
+    const h = this.hands[g.hand];
+    if (planned && planned.grip !== grips[g.hand] || h.recoverT >= 1 || h.pinFinger || h.flickDecay || h.reachT
+      || !this.released.some(rest => rest.hand === g.hand && rest.finger === g.finger && rest.movingToNewGrip && !rest.awaitingClearance)) return;
+    this.seatFlick(g, axis, layers, dir, true);
   }
 
   private upperThumbBrace = 0;
@@ -3459,6 +4362,9 @@ export default class HandsRig extends THREE.Group {
   /** Compare contact on the actual entry pose, before the reach moves either candidate. */
   private resolveUpperEntry(planned: HomeStroke, grips: HandGripNames, dir: 1 | -1): HomeStroke {
     const hands = this.hands, hand = planned.gesture.hand;
+    if (this.upperCornerPhase === 'held' && this.upperCornerHand === (dir > 0 ? 'R' : 'L') && grips[this.upperCornerHand] === 'up') {
+      return { grip: 'up', upperEntry: 'upper-seated', gesture: { kind: 'flick', hand: this.upperCornerHand, finger: 'index', style: 'topPush' } };
+    }
     if (!hands || planned.grip !== grips[hand]) return planned;
     const sidePush = planned.upperEntry === 'side-push';
     if (this.upperIndexTouches(hand, dir, sidePush)) {
@@ -3472,12 +4378,67 @@ export default class HandsRig extends THREE.Group {
     return planned.upperEntry === 'back-pad' ? { ...planned, upperEntry: 'back-ready' } : planned;
   }
 
+  /** A marked front thumb borrowed the home grip. Retain it only if the
+   * opposite nail is already loaded and the next lesson accepts both wrists. */
+  private canKeepFrontThumbGrip(side: HandSide): boolean {
+    const arrival = this.arriving;
+    if (this.cube?.order !== 3 || !arrival || arrival.release || arrival.overlay.weight < 1
+      || this.wideSupport || this.singleMarkSeat || this.cornerPinch || this.leftHandedA) return false;
+    const { next, overlay: { current, seat } } = arrival;
+    const entry = next.entry;
+    if (!entry || entry.hand !== seat.hand || entry.hand === side || !seat.upperSideNail
+      || current.axis !== 'z' || !sameLayers(current.layers, [2]) || current.quarters !== 1
+      || current.annotation?.finger !== 'thumb' || this.lessonSeat?.entry.hand !== side
+      || next.pin || next.push || next.explicitPath || next.annotation?.contact !== 'nail') return false;
+    const grips = this.gripNames();
+    return grips[side] === 'home' && !needsLessonGrip(entry, side, grips) && !needsLessonGrip(entry, seat.hand, grips)
+      && this.upperIndexTouches(seat.hand, next.dir, true)
+      && this.fixedGripWithoutDriver(seat.hand, next, this.matrixWorld.clone().invert());
+  }
+
   private seatedColumnNail(): boolean {
     const arrival = this.arriving, column = this.wideSupport;
     if (!arrival || arrival.release || !arrival.overlay.stationaryColumnNail || arrival.overlay.weight < .999
       || arrival.next.wideColumnHold || !column?.pinchColumns || !column.returning || column.shift.lengthSq()
       || this.singleMarkSeat || this.cornerPinch || this.leftHandedA || this.lessonSeat?.restore.length) return false;
     return this.upperIndexTouches(column.hand, arrival.next.dir, true);
+  }
+
+  /** A half-grip wrist can finish settling during the opposite nail stroke.
+   * The ring can still be in the upper cut after the receiving nail touches. */
+  private canOverlapColumnLanding(hands: Record<HandSide, HandState>) {
+    const arrival = this.arriving, driver = this.wideSupport?.hand;
+    if (!driver || this.wholeRegrip || this.active || this.cube?.order !== 3 || !arrival
+      || !arrival.overlay.stationaryColumnNail || arrival.next.entry
+      || !plainQuarter(arrival.next, 'y', [2], arrival.next.dir)
+      || hands[driver].recoverT < 1) return false;
+    const wrist = hands[driver === 'R' ? 'L' : 'R'];
+    if (!wrist.halfSeatRelease || !atHalfTurn(wrist.gripAngle) || !this.seatedColumnNail()) return false;
+    const surface = this.layerContact(wrist.model);
+    return !!surface && this.fixedGripWithoutDriver(driver, arrival.next, this.matrixWorld.clone().invert())
+      && FINGER_NAMES.every(name => surface.clearsTurnStart('y', [2], arrival.next.dir, 3, name));
+  }
+
+  private canStartDownFront(axis: Axis, layers: number[], dir: 1 | -1, quarters: number) {
+    const column = this.wideSupport, arrival = this.arriving;
+    // In the first half of the crossing the old thumb still touches the
+    // wide column. Only accept the new fixed grip on the landing side.
+    if (!column?.pinchColumns || !column.returning || column.progress > .5 || column.shift.lengthSq() || column.frontIndexPose
+      || !arrival || arrival.release || arrival.overlay.weight < .999 || this.cube?.order !== 3
+      || axis !== 'z' || quarters !== 1 || !sameLayers(layers, [2]) || !plainQuarter(arrival.next, axis, layers, dir)
+      || this.singleMarkSeat || this.lessonSeat || this.cornerPinch || !this.hands) return false;
+    const driver = dir > 0 ? 'R' : 'L', seat = arrival.overlay.seat;
+    if (column.hand === driver || this.gripNames()[driver] !== 'down'
+      || seat.hand !== driver || seat.finger !== 'index' || seat.nail || !seat.sticker) return false;
+    const inverse = this.matrixWorld.clone().invert();
+    const hit = preparedSticker(this.hands[driver].model, 'index', arrival.next, 3, false, seat.sticker, inverse);
+    if (!hit || hit.hovering || !this.fixedGripWithoutDriver(driver, arrival.next, inverse)) return false;
+    for (const side of ['R', 'L'] as const) {
+      const surface = this.layerContact(this.hands[side].model);
+      if (!surface || FINGER_NAMES.some(n => !(side === driver && n === 'index')
+        && !surface.clearsTurnStart(axis, layers, dir, 3, n))) return false;
+    }
+    return true;
   }
 
   private upperIndexTouches(side: HandSide, dir: 1 | -1, sidePush: boolean) {
@@ -3513,11 +4474,12 @@ export default class HandsRig extends THREE.Group {
   private needsReach(g: HandGesture, axis: Axis, layers: readonly number[]): boolean {
     if (g.kind !== "flick") return false;
     if (g.style === 'downPush') return this.cube?.order === 3 && axis === 'z' && layers.length === 1 && layers[0] === 2 && !g.finger2;
-    return g.style === 'backWideSeam' || g.style === 'bottomCornerPad' || g.style === 'downFrontIndexNail' || g.style === 'frontIndexNail' || g.style === 'frontThumbPad' || g.style === 'homeThumbLift' || g.style === 'backThumbPad' || g.style === 'upperRingRelay' || isHomePushStyle(g.style) || g.style === 'lowerHook' || g.style === 'pocketThumbLift' || g.style === "reverseIndexHook" || g.style === "reverseRingHook" || isMiddleSliceStroke(g.style) || isMixedPush(g.style) || g.style === "topPush" || (g.style === "hook" && g.finger === "pinky");
+    return g.style === 'equatorNail' || g.style === 'backWideSeam' || g.style === 'bottomCornerPad' || g.style === 'downFrontIndexNail' || g.style === 'frontIndexNail' || g.style === 'frontThumbPad' || g.style === 'homeThumbLift' || g.style === 'backThumbPad' || g.style === 'upperRingRelay' || isHomePushStyle(g.style) || g.style === 'lowerHook' || g.style === 'pocketThumbLift' || g.style === "reverseIndexHook" || g.style === "reverseRingHook" || isMiddleSliceStroke(g.style) || isMixedPush(g.style) || g.style === "topPush" || (g.style === "hook" && g.finger === "pinky");
   }
 
   private upperSupportFor(axis: Axis, layers: readonly number[], quarters: number, driver: HandSide | undefined): HandSide | undefined {
-    if (!driver || this.leftHandedA || this.cube?.order !== 3 || axis !== 'y' || quarters !== 1
+    if (!driver || this.leftHandedA || this.cube?.order !== 3 || axis !== 'y'
+      || !(quarters === 1 || quarters === 2 && layers.length === 1)
       || !layers.includes(2) || layers.includes(0)) return;
     const side = driver === 'L' ? 'R' : 'L';
     const grip = this.hands?.[side].grip;
@@ -3575,12 +4537,15 @@ export default class HandsRig extends THREE.Group {
 
   private prepareWideDuringUpper(current: FollowingTurn, next: FollowingTurn) {
     const stroke = this.active, g = stroke?.gesture;
-    if (this.cube?.order !== 3 || !stroke?.dir || g?.kind !== 'flick' || g.style !== 'indexHook'
-      || g.finger !== 'index' || g.finger2 || !stroke.upperEntry || !plainQuarter(current, 'y', [2], stroke.dir)
+    if (this.cube?.order !== 3 || !stroke?.dir || g?.kind !== 'flick' || g.finger !== 'index'
       || current.entry || this.leftHandedA || this.singleMarkSeat || this.leftRelaySeat || this.lessonSeat || this.markedMotion
       || this.cornerPinch || this.supportTransition || this.isRegripping || this.cube.table.groups.y[2].isDragging) return;
     if (!isWidePair(next) || next.entry || next.push || next.pin || next.explicitPath
       || next.annotation?.finger || next.annotation?.contact) return;
+    const single = g.style === 'indexHook' && !g.finger2 && stroke.upperEntry
+      && plainQuarter(current, 'y', [2], stroke.dir);
+    const relay = stroke.halfTurn && columnAfterUpperRelay(current, next, g);
+    if (!single && !relay) return;
     const high = next.layers.includes(2);
     const front = next.axis === 'z' && high && next.quarters === 1;
     if (next.axis !== 'x' && !front) return;
@@ -3588,7 +4553,10 @@ export default class HandsRig extends THREE.Group {
     const support = driver === 'R' ? 'L' : 'R';
     const sliding = front ? support : driver;
     // An index on the sliding palm keeps its wrist frame until it unloads.
-    const start = sliding === g.hand ? HOME_U_RELEASE_DEGREES : HOME_U_NAIL_DEGREES;
+    // During a double flick the index and middle keep their wrist frame.
+    // The other palm can take both columns once the middle owns the second stroke.
+    if (relay && (stroke.fixedSupport === sliding || stroke.landing || this.pairedLayers)) return;
+    const start = relay ? 90 : sliding === g.hand ? HOME_U_RELEASE_DEGREES : HOME_U_NAIL_DEGREES;
     const degrees = THREE.MathUtils.radToDeg(Math.abs(stroke.lastAngle));
     if (degrees <= start) return;
     let seat = this.wideSupport;
@@ -3602,6 +4570,11 @@ export default class HandsRig extends THREE.Group {
       if (grips[g.hand] !== 'home' || grips[support] !== 'home' || !isBasicGrip(grips[driver])
         || front && grips[driver] !== 'home' || hand.pinFinger
         || sliding !== g.hand && hand.flickFinger && !withdrawingFront) return;
+      if (relay) {
+        const model = this.hands![support].model, inverse = this.matrixWorld.clone().invert();
+        const opposed = opposedThumbFaces(model, inverse, current, stroke.lastAngle);
+        if (!(supportFaces(model, 'ring', inverse, current, 3, stroke.lastAngle) & opposed)) return;
+      }
       seat = this.placeWideSupport(next.axis, high, front
         ? { kind: 'flick', hand: driver, finger: 'index', style: 'topPush' }
         : { kind: 'weld', hands: [driver] });
@@ -3612,7 +4585,7 @@ export default class HandsRig extends THREE.Group {
       seat.upperApproach = 'preparing';
     }
     if (seat.upperApproach === 'preparing')
-      seat.progress = THREE.MathUtils.inverseLerp(start, 90, Math.min(90, degrees));
+      seat.progress = THREE.MathUtils.clamp(THREE.MathUtils.inverseLerp(start, relay ? 180 : 90, degrees), 0, 1);
   }
 
   /** Detached snapshots in cube axes; safe to retain after turning or seeking. */
@@ -3660,7 +4633,7 @@ export default class HandsRig extends THREE.Group {
    * 调用方本轮不发 twist,等 isReachPreparing 落 false 再转。返回 false =
    * 无需前置或已到位。幂等,播放循环可 16ms 轮询重入。
    */
-  prepareTwist(axis: Axis, layers: number[], dir: 1 | -1, quarters = 1, push = false, pin?: PinSpec, nextIsU = false, writtenAnnotation?: FingerAnnotation, nextSupport?: MarkedTurnRequest | 'right-weld' | 'left-weld', explicitPath = false, lessonEntry = this.lessonSeat?.entry, wideColumnHold?: HandSide, writtenArc = false): boolean {
+  prepareTwist(axis: Axis, layers: number[], dir: 1 | -1, quarters = 1, push = false, pin?: PinSpec, nextUpper: boolean | "U'" = false, writtenAnnotation?: FingerAnnotation, nextSupport?: MarkedTurnRequest | 'right-weld' | 'left-weld', explicitPath = false, lessonEntry = this.lessonSeat?.entry, wideColumnHold?: HandSide, writtenArc = false): boolean {
     const hands = this.hands;
     const cube = this.cube;
     if (!cube || !this.enabled || this.disposed || this.loadedHands === 'left-thumb') return false;
@@ -3674,14 +4647,26 @@ export default class HandsRig extends THREE.Group {
       return explicit;
     }
     this.settleCompletedGesture();
-    if (this.released.length && cube.order !== 3) {
-      const requested = { axis, layers, dir, quarters, push, pin, annotation, explicitPath };
-      let wait = false;
-      for (const rest of this.released) {
-        if (!this.needsReleasedDigit(requested, rest.hand, rest.finger)) continue;
-        rest.releasing = wait = true;
+    if (layers.length < cube.order && !this.isRegripping) {
+      let seating = false;
+      for (const side of ['R', 'L'] as const) {
+        const h = hands[side];
+        const seat = layerSeatAfterYaw(h.grip, h.gripAngle);
+        if (seat) seating = this.startWristRegrip(h, seat, gripQuat(seat), gripWristAngle(seat), false) || seating;
       }
-      if (wait) return true;
+      if (seating) {
+        this.wholeRegrip = this.regripFlag = true;
+        return true;
+      }
+    }
+    const heldColumns = this.wideSupport;
+    if (heldColumns?.upperFingerReturn && (explicit || axis !== 'x' || layers.length !== 2
+      || !layers.includes(1) || !layers.includes(heldColumns.high ? 2 : 0))) {
+      // A different move was requested at the paused boundary. Finish the
+      // displayed withdrawal before giving those fingers a new assignment.
+      this.markedMotion = heldColumns.upperFingerReturn;
+      heldColumns.upperFingerReturn = undefined;
+      this.markedMotion.didDisplay();
     }
     if (this.lowerPushThumbsSeated && !(push && axis === 'y' && sameLayers(layers, [0]) && quarters === 1))
       this.lowerPushThumbsSeated = false;
@@ -3715,13 +4700,8 @@ export default class HandsRig extends THREE.Group {
         const seat = this.singleMarkSeat;
         const left = seat?.homeStroke && seat.hand === 'L' ? seat.original : grips.L;
         const right = seat?.homeStroke && seat.hand === 'R' ? seat.original : grips.R;
-        if (left && right) {
-          const quarter = { halfDown: -2, down: -1, home: 0, up: 1, half: 2 };
-          const target = axis === 'y' ? 0 : -1;
-          const diff = Math.abs(quarter[left] - target) - Math.abs(quarter[right] - target);
-          if (diff) dir = diff > 0 ? 1 : -1;
-        }
-      } else if (axis === 'x' || (cube.twister && !explicit)) dir = this.preferredHalfTurnDirection(axis, layers[0]) ?? dir;
+        dir = libraryRelayDirection(axis, left, right, dir);
+      } else if (axis === 'x' || (cube.twister && !explicit)) dir = this.preferredHalfTurnDirection(axis, layers[0], !explicit) ?? dir;
     }
     // Gate the layer itself, including native preparation when the preview
     // has not finished. A seated receiver alone does not clear the front sweep.
@@ -3752,9 +4732,21 @@ export default class HandsRig extends THREE.Group {
     const upperTurn = axis === 'y' && layers[0] === 2;
     const sliceTurn = quarters === 1 && layers[0] === 1 && (axis === 'z' || axis === 'x' && dir === 1);
     const upcoming = this.upcomingUpperMiddle?.motion;
-    const carriedUpperMiddle = !!(upcoming && annotation && !push && !pin && !explicitPath
-      && upcoming.matches({ axis, layers, dir, quarters, annotation }));
-    if (upcoming && !carriedUpperMiddle) this.upcomingUpperMiddle = undefined;
+    // An unmarked wide turn may resolve to the same calibrated middle-finger
+    // stroke. Keep its automatic selection distinct from a written finger mark.
+    const automaticApproach = !!upcoming?.plan.request.automatic;
+    const carriedUpperMiddle = !!(upcoming && !upcoming.finished && !push && !pin && !explicitPath
+      && (automaticApproach
+        ? !explicit && grips[upcoming.plan.hand] === 'home' && grips[upcoming.plan.hand === 'L' ? 'R' : 'L'] === 'down'
+        : !!annotation)
+      && upcoming.matches({ axis, layers, dir, quarters, annotation: annotation ?? {}, automatic: automaticApproach }));
+    if (upcoming && !carriedUpperMiddle) {
+      if (upcoming.plan.request.layers.length === 2 && upcoming !== this.markedMotion && upcoming.preparation > 0 && !upcoming.done) {
+        upcoming.finish();
+        return true;
+      }
+      this.upcomingUpperMiddle = undefined;
+    }
     if ((!explicit || carriedUpperMiddle) && cube.order === 3 && layers.length === 1 && (sideTurn || upperTurn || sliceTurn)
       && grips.L === 'home' && grips.R === 'home' && !this.cornerPinch && !this.singleMarkSeat && !this.leftHandedA) {
       const side = (sideTurn ? layers[0] === 2 : axis !== 'x' && dir > 0) ? 'L' : 'R';
@@ -3777,10 +4769,11 @@ export default class HandsRig extends THREE.Group {
       }
     }
     const sliceWrist = !explicit && sideTurn && layers.length === 1 && quarters === 1
-      && !(nextIsU && dir === 1 && layers[0] === 2 && hands.R.sliceWristNext && hands.R.flickDecay > 0)
+      && !(nextUpper === true && dir === 1 && layers[0] === 2 && hands.R.sliceWristNext && hands.R.flickDecay > 0)
       ? this.clearedSliceWrist({ axis, layers, dir, quarters }) : undefined;
     const oppositeRelease = this.clearedOppositeRelease();
-    if (this.isRegripping || this.waitsForRetreat(handoff, frontHandoff || upperHandoff, clearFrontIndex ?? sliceWrist ?? oppositeRelease)) return true;
+    const downFront = !explicit && this.canStartDownFront(axis, layers, dir, quarters);
+    if (this.isRegripping || this.waitsForRetreat(handoff, frontHandoff || upperHandoff || downFront, clearFrontIndex ?? sliceWrist ?? oppositeRelease)) return true;
     if (this.leftHandedA) {
       this.leftWideTarget = Number(axis === 'x' && layers.length === 2 && layers.includes(0));
       if (this.leftWideTarget !== this.leftWideSeat) return true;
@@ -3888,7 +4881,8 @@ export default class HandsRig extends THREE.Group {
     if (wide && cube.order === 3 && !explicit && !seat?.homeStroke && !nativeWide && axis !== 'x' && quarters === 1) {
       const candidate: MarkedTurnRequest = { axis, layers, dir, quarters, annotation: {}, automatic: true };
       const current = this.markedMotion;
-      automatic = current?.matches(candidate) ? current : this.createMarkedMotion(candidate);
+      automatic = current?.matches(candidate) ? current
+        : carriedUpperMiddle && automaticApproach ? upcoming! : this.createMarkedMotion(candidate);
     }
     const downFrontNail = lessonEntry?.downFrontNail && cube.order === 3 && nail && !push && !pin && !explicitPath
       && axis === 'z' && cls === 'high' && layers.length === 1 && dir === -1 && quarters === 1
@@ -3929,20 +4923,32 @@ export default class HandsRig extends THREE.Group {
         const original = grips[hand]!, wristAngle = hands[hand].gripAngle;
         if (wide && stroke && !this.upperSupportFor(axis, layers, quarters, stroke.gesture.hand) && !isUpperWideRelay(cube.order, axis, cls === 'high', stroke.gesture) && this.placeWideSupport(axis, cls === 'high', stroke.gesture).progress < 1) return true;
         this.regrip(targetGrip, hand, gripWristAngle(targetGrip), 'stroke-seat');
+        if (cube.order === 3 && stroke?.gesture.kind === 'flick' && stroke.gesture.style === 'lowerHook'
+          && stroke.gesture.finger === 'ring' && stroke.gesture.finger2 === 'pinky') {
+          // Entering the down grip for a back relay puts the index on
+          // the fixed top corner. Share the wrist motion with that brace.
+          if (axis === 'z' && targetGrip === 'down' && sameLayers(layers, [0])) {
+            const brace = this.released.find(rest => rest.hand === hand && rest.finger === 'index');
+            if (brace && !brace.awaitingClearance) brace.returnToGrip();
+          }
+          const lead = this.released.find(r => r.hand === hand && r.nextRingCorner?.axis === axis
+            && r.nextRingCorner.dir === dir && sameLayers(r.nextRingCorner.layers, layers));
+          if (lead && !lead.awaitingClearance) lead.releaseForReuse(3);
+        }
         if (seatBackMiddle && annotation?.contact === 'nail') this.backNailSeat = { hand, originalAngle: wristAngle };
         this.singleMarkSeat = { hand, original, wristAngle, style: seatStyle, wideMiddle: seatWideQuarter, homeStroke: !!stroke,
           selection: stroke?.candidates ? { dir, thumbOnly: markedThumb, stroke } : undefined, returning: false };
         return true;
       }
     }
-    const nailHint = nail && !markedEven && (quarters !== 2 || singleMark === 'sliceNailDouble' || axis === 'y' && cls === 'high' && cube.order === 3);
+    const nailHint = nail && !markedEven && (quarters !== 2 || singleMark === 'sliceNailDouble' || axis === 'y' && cube.order === 3 && (cls === 'high' || cls === 'mid' && layers.length === 1));
     const thumbHint = singleMark === 'thumbLift' || singleMark === 'homeThumbLift' || outerBackThumb;
     const g = gestureForLayers(axis, layers, dir, grips, { homeStroke: stroke, quarters, push, nail: nailHint, thumb: thumbHint, middleRelay }, cube.order);
     const nativeMark = markedEven || g.kind === 'flick' && (middleRelay && g.finger2 === 'middle' || nail && isNativeNailStroke(g.style) || (thumb || nail) && g.style === 'backThumbPad' || g.style === 'frontThumbPad' || (singleMark === 'thumbLift' || singleMark === 'homeThumbLift') && g.style === singleMark);
     const marked = !!(annotation?.finger || annotation?.contact) && !nativeMark;
     const request = marked && annotation ? { axis, layers, dir, quarters, annotation } : automatic?.plan.request ?? null;
-    if ((!request || cube.order !== 3) && this.readyDrivers(g, pin)) return true;
-    if (!this.ruPreparation) {
+    if ((!request || cube.order !== 3) && this.readyDrivers(g, pin, { axis, layers }, 'pending-seat')) return true;
+    if (!this.upperCornerPhase) {
       for (const side of ['L', 'R'] as const) {
         const h = hands[side];
         if (h.reachTarget !== 1 || (h.flickAxis !== 'z' && h.flickStyle !== 'lowerHook') || h.flickDecay || this.active?.gesture) continue;
@@ -3970,7 +4976,7 @@ export default class HandsRig extends THREE.Group {
       && wideColumnHold === (column.high ? 'R' : 'L');
     const fixedSupport = this.upperSupportFor(axis, layers, quarters, driver);
     const needsSupport = !fixedSupport && !this.leftHandedA && (wide || pocketSupport || backRelay);
-    if (this.wideSupport && !keepColumns && !frontHandoff && !upperHandoff && (!needsSupport || automatic?.plan.profile.nativeFront
+    if (this.wideSupport && !keepColumns && !frontHandoff && !upperHandoff && !downFront && (!needsSupport || automatic?.plan.profile.nativeFront
       || seatWideMiddle && grips.L === 'home' && grips.R === 'home'
       || marked && !markedWideUpper && !slidingBackSupport || this.wideSupport.hand === driver
       || this.wideSupport.axis !== axis || this.wideSupport.high !== (cls === 'high'))) {
@@ -4009,7 +5015,7 @@ export default class HandsRig extends THREE.Group {
       const bottomRowBrace = axis === 'y' && cls === 'high' && driver === 'L'
         && grips.L === 'home' && supportGrip === 'halfDown';
       const automaticWideSeat = !!automatic && !automatic.plan.profile.nativeFront && !bottomRowBrace;
-      this.releaseRUPreparation();
+      this.releaseUpperCorner();
       if ((['L', 'R'] as const).some(side => {
         const h = hands[side];
         return h.pinReachT > 0 || (!(carriedUpperMiddle && side === clearFrontIndex) && (h.flickDecay > 0 || h.reachT > 0));
@@ -4020,7 +5026,23 @@ export default class HandsRig extends THREE.Group {
         const motion = carriedUpperMiddle ? upcoming : automatic ?? this.createMarkedMotion(request);
         this.markedProblem = motion ? null : 'unsupported-grip';
         if (!motion) return true;
-        if (arrival?.upperFront && motion.plan.profile.singleUpper) motion.preparation = arrival.overlay.weight;
+        if (arrival?.upperFront && motion.plan.profile.singleUpper) {
+          motion.preparation = arrival.overlay.weight;
+          motion.carriesFrontIndex = true;
+        } else if (cube.order === 3 && motion.plan.profile.singleUpper && motion.plan.profile.finger === 'middle'
+          && arrival && !arrival.release && arrival.overlay.weight === 1 && !this.wideSupport && !this.isRegripping
+          && arrival.overlay.seat.hand === motion.plan.hand && arrival.overlay.seat.finger === 'middle'
+          && !arrival.overlay.seat.standbyOnly && !arrival.overlay.seat.beforeRegrip
+          && arrival.next.axis === axis && arrival.next.dir === dir && arrival.next.quarters === quarters
+          && sameLayers(arrival.next.layers, layers)) {
+          // A wrist turn can deliver the marked pad to its exact bearing.
+          // Replaying the native reach would drag it off that sticker again.
+          const hand = motion.plan.hand;
+          const hit = markedStartContact(hands[hand].model, this, motion.plan);
+          if (hit && hit.distance <= 3 && hit.facing <= -.9
+            && this.fixedGripWithoutDriver(hand, arrival.next, this.matrixWorld.clone().invert(), true, 'middle'))
+            motion.preparation = 1;
+        }
         motion.seatRightThumbOnB6 = !!automatic && bottomRowBrace;
         motion.deferSupportSlide = automaticWideSeat && supportGrip !== 'home';
         motion.supportReady = transition?.motion.plan.profile === motion.plan.profile && !transition.motion.finished;
@@ -4033,7 +5055,7 @@ export default class HandsRig extends THREE.Group {
       }
       const motion = this.markedMotion!;
       if (cube.order === 3 && this.readyDrivers({ kind: 'flick', hand: motion.plan.hand, finger: motion.plan.profile.finger },
-        undefined, undefined, motion.backMiddleNail)) return true;
+        undefined, undefined, motion.backMiddleNail ? 'back-nail' : undefined)) return true;
       this.lastActivityAt = performance.now();
       const supporting = hands[motion.plan.hand === 'R' ? 'L' : 'R'];
       // Half grips already have a bottom-row slide, including the Gc pinch transition.
@@ -4050,13 +5072,16 @@ export default class HandsRig extends THREE.Group {
     }
     this.markedProblem = null;
     if (this.markedMotion) { this.markedMotion.finish(); return true; }
-    const single = layers.length === 1 && layers[0] === cube.order - 1
-      && dir === 1 && quarters === 1 && !push && !pin;
-    const prepareRU = single && axis === 'x' && nextIsU && this.gripNames().R === 'home';
-    const continueRU = single && !explicit && axis === 'y' && this.gripNames().R === 'up'
-      && g.kind === 'flick' && g.hand === 'R' && g.finger === 'index' && g.style === 'topPush';
-    if (this.ruPreparation && !prepareRU && !continueRU) {
-      this.releaseRUPreparation();
+    const single = layers.length === 1 && quarters === 1 && !push && !pin;
+    const cornerHand = nextUpper === "U'" ? 'L' : 'R';
+    const prepareCorner = single && axis === 'x' && nextUpper && dir === 1 && !explicit
+      && layers[0] === (cornerHand === 'R' ? cube.order - 1 : 0) && grips[cornerHand] === 'home'
+      && (cornerHand === 'R' || cube.order === 3 && !this.leftHandedA);
+    const continueCorner = single && !explicit && axis === 'y' && layers[0] === cube.order - 1
+      && dir === (this.upperCornerHand === 'R' ? 1 : -1) && grips[this.upperCornerHand] === 'up'
+      && g.kind === 'flick' && g.hand === this.upperCornerHand && g.finger === 'index' && g.style === 'topPush';
+    if (this.upperCornerPhase && !prepareCorner && !continueCorner) {
+      this.releaseUpperCorner();
       return this.isReachRetreating;
     }
     this.pendingHint = { fixedSupport, writtenArc, homeStroke: stroke, axis, cls, layers, dir, quarters, push, nail: nailHint, thumb: thumbHint, middleRelay, explicit, indexHook: g.kind === "flick" && g.style === "indexHook", at: performance.now() };
@@ -4074,32 +5099,34 @@ export default class HandsRig extends THREE.Group {
       this.lastActivityAt = performance.now();
       return true;
     }
-    if (prepareRU) {
-      // A free right index can already be on U8 before the wrist takes over.
-      if (arrival?.overlay.seat.upperCorner && !arrival.release && arrival.overlay.weight >= .999) {
-        const contact = preparedSticker(hands.R.model, 'index', arrival.next, cube.order, false,
-          arrival.overlay.seat.sticker, this.matrixWorld.clone().invert());
-        if (contact && !contact.hovering) { hands.R.reachT = 1; this.arriving = undefined; }
+    if (prepareCorner) {
+      this.upperCornerHand = cornerHand;
+      const h = hands[cornerHand];
+      // Carry the seated pad on U8 (right) or U6 (left) through the wrist turn.
+      if (arrival?.overlay.seat.upperCorner && arrival.overlay.seat.hand === cornerHand && !arrival.release) {
+        if (arrival.overlay.weight < .999) {
+          // Continue the partial reach instead of replaying it from home.
+          h.reachT = Math.max(h.reachT, arrival.overlay.weight);
+        } else {
+          const contact = preparedSticker(h.model, 'index', arrival.next, cube.order, false,
+            arrival.overlay.seat.sticker, this.matrixWorld.clone().invert());
+          if (contact && !contact.hovering) { h.reachT = 1; this.arriving = undefined; }
+        }
       }
-      // 只提前摆指，R 仍使用原有整手随层转动；reach 保持到下一步 U。
-      this.ruPreparation = 'preparing';
-      const h = hands.R;
-      // This finger is needed for U even though R itself is a wrist turn.
+      // Carry the finger with the wrist until the upper flick takes ownership.
+      this.upperCornerPhase = 'preparing';
+      // The upcoming upper flick needs this digit during the wrist turn.
       // Blend a retained index directly onto the approach as reachT advances.
-      const releasingIndex = this.readyDrivers({ kind: 'flick', hand: 'R', finger: 'index' });
-      this.setRightUpperReach(h);
-      // The parked index is already above the cube. Blend its checked pose
-      // directly into the next pad contact instead of replaying the home reach.
-      const parked = this.released.find(rest => rest.hand === 'R' && rest.finger === 'index'
-        && rest.upperIndexPhase === 'parked' && !rest.cleared);
-      if (parked) {
-        parked.upperIndexPhase = 'approaching';
-        h.reachT = 1;
-      }
+      const parked = this.released.find(rest => rest.hand === cornerHand && rest.finger === 'index'
+        && rest.upperIndexPhase === 'parked' && (!rest.cleared || rest.wideStroke));
+      if (parked) parked.upperIndexPhase = 'approaching';
+      const releasingIndex = this.readyDrivers({ kind: 'flick', hand: cornerHand, finger: 'index' });
+      this.setUpperCornerReach(h);
+      if (parked) h.reachT = 1;
       this.lastActivityAt = performance.now();
       return h.reachT < 1 || releasingIndex;
     }
-    if (continueRU) this.ruPreparation = null;
+    if (continueCorner) this.upperCornerPhase = null;
     if (axis === "y" && cls === "high" && g.kind === "flick") {
       const other = hands[g.hand === "R" ? "L" : "R"];
       if (other.flickDecay > 0 && other.flickAxis === "y" && (other.flickStyle === "hook" || other.flickStyle === "indexHook") && other.flickFinger === "index") {
@@ -4125,10 +5152,10 @@ export default class HandsRig extends THREE.Group {
     const seatDriverFirst = cube.order === 3 && wide && !stroke?.slideUpper && !isUpperWideRelay(cube.order, axis, cls === 'high', g) && supportGrip !== 'home'
       && g.kind === 'flick' && this.needsReach(g, axis, layers) && hands[g.hand].reachT < 1;
     // In a home front-wide grip the opposite index braces the stationary
-    // back face. A parked front flick can still be on the far side of the
+    // back face. A parked flick can still be on the far side of the
     // corner after a wrist turn. Land that index before claiming the brace.
     const returningBrace = needsSupport && cube.order === 3 && axis === 'z' && cls === 'high' && supportGrip === 'home'
-      ? this.released.find(rest => rest.holdFrontExit && rest.finger === 'index' && rest.hand !== driver) : undefined;
+      ? this.released.find(rest => (rest.holdFrontExit || rest.upperIndexPhase === 'parked') && rest.finger === 'index' && rest.hand !== driver) : undefined;
     returningBrace?.returnToGrip();
     const widePreparing = !!returningBrace || seatDriverFirst || needsSupport && this.placeWideSupport(axis, cls === 'high', g, stroke?.slideUpper, backRelay).progress < 1;
     const fourPreparing = cube.order === 4 && !push && cls !== 'whole' && this.seatFour(axis, layers, dir, g).progress < 1;
@@ -4138,7 +5165,7 @@ export default class HandsRig extends THREE.Group {
         && !push && !pin && !explicit && g.kind === 'flick' && !g.finger2 && g.finger === 'index') {
         this.emitDiagnostic('prepare-u', undefined, g);
       }
-      return waitingForSupport;
+      return this.readyDrivers(g, pin, { axis, layers }) || waitingForSupport;
     }
     const h = hands[g.hand];
     // Retract before changing sticker, contact surface, or relay partner.
@@ -4162,14 +5189,37 @@ export default class HandsRig extends THREE.Group {
       return waitingForSupport;
     }
     this.seatFlick(g, axis, layers, dir, single);
+    // The idle pinky can take its own approach during the ring stroke.
+    // Only transfer it to the relay clock after the actual first pad lands.
+    if (cube.order === 3 && !explicit && !pin && !waitingForSupport && !this.leftHandedA
+      && quarters === 2 && (axis === 'y' || axis === 'z') && sameLayers(layers, [0])
+      && g.style === 'lowerHook' && g.finger === 'ring' && g.finger2 === 'pinky') {
+      const partner = this.released.find(rest => rest.hand === g.hand && rest.finger === 'pinky');
+      const turn: FollowingTurn = { axis, layers, dir, quarters };
+      const stroke = axis === 'y' ? bottomBackCornerStroke(dir) : backOuterStroke(3, dir, 2);
+      if (partner && !partner.releasing && !partner.awaitingClearance && !partner.cleared
+        && stroke.grip === grips[g.hand] && !h.pinFinger && !this.isRegripping) {
+        const inverse = this.matrixWorld.clone().invert();
+        const hit = preparedSticker(h.model, 'ring', turn, 3, false, stroke.bearing, inverse);
+        if (hit && !hit.hovering && !supportFaces(h.model, 'pinky', inverse, turn, 3, 0)
+          && (supportFaces(h.model, 'index', inverse, turn, 3, 0) & 63)
+          && this.layerContact(h.model)?.clearsTurnStart(axis, layers, dir, 3, 'pinky'))
+          partner.relayHandoff = turn;
+      }
+    }
+    const seatingReleased = this.readyDrivers(g, pin, { axis, layers });
     const held = this.arriving?.overlay, ready = held?.seat.readyHands;
     if (arrival && !arrival.release && held?.seat.frontReach && held.seat.hand === g.hand && held.seat.finger === g.finger) {
       // Resume at the sampled native reach, including when a fast wrist turn
       // ends before the pad lands. The normal gate finishes the remaining arc.
       const samples = held.seat.frontReach;
       const position = held.weight * (samples.length - 1), from = Math.floor(position);
-      h.reachT = Math.max(h.reachT, THREE.MathUtils.lerp(samples[from], samples[Math.min(from + 1, samples.length - 1)], position - from));
-      this.arriving = undefined;
+      if (!held.unloadedPose || held.weight >= 1) {
+        h.reachT = Math.max(h.reachT, THREE.MathUtils.lerp(samples[from], samples[Math.min(from + 1, samples.length - 1)], position - from));
+        this.arriving = undefined;
+      }
+      // A short carrier beat may finish with the index still curled. Keep its
+      // displayed pose while the native front reach takes over continuously.
     }
     if (arrival?.upperFront && held && held.seat.hand === g.hand && held.seat.finger === g.finger)
       h.reachT = Math.max(h.reachT, held.weight);
@@ -4184,7 +5234,7 @@ export default class HandsRig extends THREE.Group {
       && ((g.style === 'bottomCornerPad' || quarters === 2 && hasBottomBackRelay(h)) && grips[g.hand] === 'home'
         || axis === 'z' && cls === 'low' && layers.length === 1 && grips[g.hand] === 'down'
           && g.style === 'lowerHook' && g.finger === 'ring' && (quarters === 1 || g.finger2 === 'pinky'))) h.reachT = 1;
-    else if (arrival && held && ready && held.weight >= .98 && held.seat.hand === g.hand && held.seat.finger === g.finger) {
+    else if (arrival && held && ready && !arrival.release && (held.weight > 0 || cube.order === 3) && held.seat.hand === g.hand && held.seat.finger === g.finger) {
       const slicePress = held.seat.slicePress;
       const front = cube.order === 3 && !explicit && axis === 'z' && sameLayers(layers, [2])
         && quarters === 1 && g.style === 'topPush' && g.finger === 'index' && !g.finger2;
@@ -4197,19 +5247,47 @@ export default class HandsRig extends THREE.Group {
       // wrist may still be withdrawing below the cut during fast playback.
       const carriedNail = oppositeRelease && isSliceNail(hands[oppositeRelease].flickStyle) && held.seat.nail
         && matchesHandSeat(h.model, ready[g.hand]);
-      if (handsReady || carriedNail) {
-        const contact = slicePress && preparedSticker(h.model, g.finger, arrival.next, cube.order, false,
+      // A locked support keeps its displayed fingers during the upcoming U/u.
+      // Its parked index need not match the preview's neutral index. Verify
+      // the receiver, both wrist frames, and actual fixed-layer support.
+      const authored = held.seat.gesture;
+      if (held.weight >= .98 && !handsReady && cube.order === 3 && fixedSupport && fixedSupport !== g.hand
+        && authored?.kind === 'flick' && authored.style === g.style && authored.finger2 === g.finger2
+        && matchesHandSeat(h.model, ready[g.hand]) && matchesHandSeat(hands[fixedSupport].model, ready[fixedSupport], () => true)) {
+        const model = hands[fixedSupport].model, inverse = this.matrixWorld.clone().invert();
+        const contact = preparedSticker(h.model, g.finger, arrival.next, cube.order, held.seat.nail, held.seat.sticker, inverse);
+        if (contact && !contact.hovering && (Object.keys(model.fingers) as FingerName[]).some(name =>
+          (supportFaces(model, name, inverse, arrival.next, cube.order, 0) & 63) !== 0)) h.reachT = 1;
+      }
+      const authoredDriver = authored?.kind === 'flick' && authored.style === g.style && authored.finger2 === g.finger2;
+      const liveContact = () => {
+        const contact = preparedSticker(h.model, g.finger, arrival.next, cube.order, held.seat.nail,
           held.seat.sticker, this.matrixWorld.clone().invert());
-        if (!slicePress || contact && !contact.hovering) h.reachT = 1;
-      } else if (front && sides.every(side => matchesHandSeat(hands[side].model, ready[side], finger => parked(side, finger)))) {
-        // The other wrist may still carry a parked U2 index and middle. Only
-        // accept that difference when the receiving pad and fixed-layer contacts
-        // are physically present on the displayed mesh.
+        return !!contact && !contact.hovering;
+      };
+      // The thumb and its top brace have separate paths. Once both are
+      // seated, the back pads must still support the stationary block.
+      if (g.style === 'homeThumbLift' && authoredDriver && !seatingReleased && !waitingForSupport
+        && this.thumbAndBraceSeated()) h.reachT = 1;
+      // A blend approaching its last key may already be physically seated.
+      // Check the actual digit, including the relay partner, before taking over.
+      const seatedEarly = held.weight < .98 && authoredDriver && !held.seat.standbyOnly && !held.seat.beforeRegrip
+        && matchesHandSeat(h.model, ready[g.hand], finger => finger !== g.finger && finger !== g.finger2)
+        && liveContact();
+      if ((handsReady || carriedNail) && (held.weight >= .98 || seatedEarly)) {
+        if (!slicePress || liveContact()) h.reachT = 1;
+      } else if (cube.order === 3 && (held.weight >= .98 || seatedEarly) && authoredDriver && sides.every(side =>
+          matchesHandSeat(hands[side].model, ready[side], name => parked(side, name) && !this.drivesDigit(g, side, name)))) {
+        // A parked digit may differ from preflight when the authored bearings
+        // are still covered. Outside the calibrated front handoff also prove
+        // it clears the full swept volume of the receiving layer.
         const inverse = this.matrixWorld.clone().invert();
+        const clear = front || this.released.every(rest => !parked(rest.hand, rest.finger)
+          || clearsTurnSweep(hands[rest.hand].model, rest.finger, arrival.next, inverse));
         const contact = preparedSticker(h.model, g.finger, arrival.next, cube.order, held.seat.nail,
           held.seat.sticker, inverse);
-        const expected = held.seat.fixedFrontContacts;
-        if (contact && !contact.hovering && expected) {
+        const expected = held.seat.fixedContacts;
+        if (clear && contact && !contact.hovering && expected) {
           // A back pad and a top pad may be the authored brace after R′.
           // Preserve the fixed faces carried by each hand, including any
           // bearing normally supplied by a digit that is currently parked.
@@ -4245,7 +5323,7 @@ export default class HandsRig extends THREE.Group {
         arrival.overlay.seat.sticker, this.matrixWorld.clone().invert());
       if (!hit || hit.hovering) return true;
     }
-    if (arrival?.upperFront && h.reachT === 1) {
+    if ((arrival?.upperFront || arrival?.overlay.unloadedPose && arrival.overlay.seat.frontReach) && h.reachT === 1) {
       const contact = preparedSticker(h.model, g.finger, arrival.next, cube.order, false,
         arrival.overlay.seat.sticker, this.matrixWorld.clone().invert());
       if (!contact || contact.hovering) return true;
@@ -4258,7 +5336,38 @@ export default class HandsRig extends THREE.Group {
         arrival.overlay.seat.sticker, this.matrixWorld.clone().invert());
       if (!contact || contact.hovering) return true;
     }
-    return waitingForSupport || h.reachT < 1 || g.style === 'backThumbPad' && hands[g.hand === 'R' ? 'L' : 'R'].flickDecay > 0;
+    if (cube.order === 3 && !seatingReleased && !waitingForSupport && !this.isRegripping
+      && h.reachT < 1 && quarters === 1 && axis === 'y' && sameLayers(layers, [2])
+      && g.style === 'upPush' && g.finger === 'index' && !g.finger2
+      && held?.seat.upperSideNail && held.seat.hand === g.hand && held.weight >= .999
+      && arrival && !arrival.release && this.upperIndexTouches(g.hand, dir, true)
+      && this.fixedGripWithoutDriver(g.hand, arrival.next, this.matrixWorld.clone().invert(),
+        !this.wideSupport && held.current.axis === 'x')) {
+      h.reachT = 1;
+    }
+    if (cube.order === 3 && !explicit && !seatingReleased && !waitingForSupport && !this.isRegripping
+      && h.reachT < 1 && quarters === 1 && axis === 'z' && sameLayers(layers, [2])
+      && g.style === 'downPush' && g.finger === 'index' && !g.finger2 && grips[g.hand] === 'down') {
+      const turn: FollowingTurn = { axis, layers, dir, quarters };
+      const inverse = this.matrixWorld.clone().invert();
+      const bearing = { center: new THREE.Vector3(dir * SIZE, 1.5 * SIZE, SIZE), normal: new THREE.Vector3(0, 1, 0) };
+      const contact = preparedSticker(h.model, 'index', turn, 3, false, bearing, inverse);
+      if (contact && !contact.hovering && this.fixedGripWithoutDriver(g.hand, turn, inverse)) return false;
+    }
+    if (this.leftHandedA && cube.order === 3 && !seatingReleased && !waitingForSupport && !this.isRegripping
+      && h.reachT < 1 && quarters === 2 && axis === 'z' && sameLayers(layers, [0])
+      && g.hand === 'L' && g.style === 'lowerHook' && g.finger === 'pinky' && g.finger2 === 'ring') {
+      const turn: FollowingTurn = { axis, layers, dir, quarters };
+      const inverse = this.matrixWorld.clone().invert();
+      const bearing = { center: new THREE.Vector3(-SIZE, SIZE, -1.5 * SIZE), normal: new THREE.Vector3(0, 0, -1), sidePad: true };
+      const pad = preparedSticker(h.model, 'pinky', turn, 3, false, bearing, inverse);
+      if (pad && !pad.hovering) {
+        const thumb = supportFaces(h.model, 'thumb', inverse, turn, 3, 0) & 63;
+        const brace = supportFaces(h.model, 'index', inverse, turn, 3, 0) | supportFaces(h.model, 'ring', inverse, turn, 3, 0);
+        if (thumb && (brace & 63 & ~thumb)) return false;
+      }
+    }
+    return seatingReleased || waitingForSupport || h.reachT < 1 || g.style === 'backThumbPad' && hands[g.hand === 'R' ? 'L' : 'R'].flickDecay > 0;
   }
 
   /** 标定入口:编排参数的活引用(浏览器坐标下降现场改,数值烘回源码)。 */
@@ -4352,18 +5461,18 @@ export default class HandsRig extends THREE.Group {
       this.fourSeat = null;
       this.wideSupport = null;
       this.supportTransition = null;
-      this.releaseRUPreparation();
+      this.releaseUpperCorner();
       this.markedMotion = null;
       this.markedProblem = null;
     }
     // visible 无条件跟 on 拉起(不能挂在 enabled-diff 后面:dt=0 帧曾把
     // visible 误置 false,若 enabled 未变就再也拉不起来)。
-    if (on) this.visible = true;
+    if (on || this.fade === 0) this.visible = on;
     if (this.enabled === on) return;
     this.enabled = on;
     this.lastActivityAt = 0; // 让 tick 重新计 keepalive
     for (const mat of this.fadeMats()) {
-      mat.transparent = true; // 渐变期间开启;fade 达到 1 后关掉(省排序)
+      mat.transparent = !on || this.fade < 1; // A hidden fully faded-in rig can resume without another fade tick.
     }
   }
 
@@ -4377,9 +5486,13 @@ export default class HandsRig extends THREE.Group {
     return true;
   }
 
-  private preferredHalfTurnDirection(axis: string, layer: number): 1 | -1 | undefined {
+  private preferredHalfTurnDirection(axis: string, layer: number, ordinary = true): 1 | -1 | undefined {
     if (!this.isEnabled || !this.cube) return undefined;
     const { order } = this.cube;
+    if (axis === 'x' && (layer === 0 || layer === order - 1) && ordinary && this.hands
+      && !this.cornerPinch && !this.leftHandedA) {
+      return outerWristHalfDirection(this.hands[layer === 0 ? 'L' : 'R'].gripAngle);
+    }
     const current = this.gripNames(), seat = this.singleMarkSeat;
     const grips = seat?.homeStroke ? { ...current, [seat.hand]: seat.original } : current;
     if (axis === 'y' && order >= 2 && order <= 4 && layer === order - 1) {
@@ -4396,8 +5509,8 @@ export default class HandsRig extends THREE.Group {
     if (this.pairedLayers) return undefined;
     if (!this.isEnabled) return undefined;
     if (move === 'M' && (this.cube?.order === 3 || this.cube?.order === 4)) return 1;
-    // A queued keyboard turn may start between the preceding R/L drop and
-    // the next rig tick. Commit that wrist before selecting the U arc.
+    // A queued turn may start between the preceding R/L drop and the next rig tick.
+    if (axis === 'x' && (layer === 0 || layer === (this.cube?.order ?? 0) - 1)) this.settleCompletedGesture();
     if (axis === 'y' && layer === (this.cube?.order ?? 0) - 1) {
       if (this.cornerPinch?.driver('y', [layer], -1)) return undefined;
       this.settleCompletedGesture();
@@ -4415,7 +5528,11 @@ export default class HandsRig extends THREE.Group {
       delete relay.libraryArc;
       return direction;
     }
-    return this.preferredHalfTurnDirection(axis, layer);
+    const marked = this.markedMotion?.plan.request;
+    const markedHalf = marked?.axis === axis && marked.quarters === 2 && sameLayers(marked.layers, [layer]);
+    const explicitHalf = relay?.explicit && relay.axis === axis && relay.quarters === 2 && sameLayers(relay.layers, [layer])
+      && performance.now() - relay.at < 3000;
+    return this.preferredHalfTurnDirection(axis, layer, !markedHalf && !explicitHalf);
   };
 
   private readonly strokeEasing = (axis: string, layers: readonly number[], twist: number) => {
@@ -4542,6 +5659,7 @@ export default class HandsRig extends THREE.Group {
     }
     if (this.upcomingUpperMiddle && this.upcomingUpperMiddle.motion !== this.markedMotion) {
       this.upcomingUpperMiddle.motion.advance(dt);
+      if (this.upcomingUpperMiddle.motion.done) this.upcomingUpperMiddle = undefined;
       animating = true;
     }
     if (this.markedMotion) {
@@ -4642,6 +5760,8 @@ export default class HandsRig extends THREE.Group {
           // 同轴同类连发(U 接 U):角度从 ~π/2 跳回 ~0 = 新的一步。
           this.endGesture();
           this.active.gesture = null;
+          this.active.landingHand = undefined;
+          this.active.landing = undefined;
           this.active.dir = 0;
         }
         const act = this.active;
@@ -4658,8 +5778,8 @@ export default class HandsRig extends THREE.Group {
           && this.pendingHint?.axis === axis && this.pendingHint.cls === cls && this.pendingHint.dir === Math.sign(repAngle)
           && (this.pendingHint.indexHook || [hands.R, hands.L].some(h => h.reachTarget === 1 && h.flickAxis === axis && h.flickLayer === cls
             && (h.flickStyle === 'backThumbPad' || h.flickStyle === 'upPush')));
-        const preparedR = axis === 'x' && cls === 'high' && (this.ruPreparation === 'preparing'
-          || layers.length === 1 && this.supportTransition?.motion.topPinch === 1);
+        const preparedWrist = axis === 'x' && (this.upperCornerPhase === 'preparing' && cls === (this.upperCornerHand === 'R' ? 'high' : 'low')
+          || cls === 'high' && layers.length === 1 && this.supportTransition?.motion.topPinch === 1);
         // A seated half grip or a lateral two-layer pinch has the same driver
         // in either direction, including the first fraction of a degree.
         // Scripted wrists have a known direction before the drag dead zone.
@@ -4673,7 +5793,7 @@ export default class HandsRig extends THREE.Group {
         const markedPlan = this.markedMotion?.plan;
         const preparedMarked = markedPlan && markedPlan.request.axis === axis
           && markedPlan.request.layers.length === layers.length && layers.every(layer => markedPlan.request.layers.includes(layer));
-        const pocketHint = (pocketStroke || cube.order === 4 || this.pendingHint?.push || this.pendingHint?.homeStroke) && this.pendingHint?.axis === axis && this.pendingHint.cls === cls
+        const pocketHint = (pocketStroke || cube.order === 4 || this.pendingHint?.push || this.pendingHint?.homeStroke || axis === 'y' && cls === 'mid' && this.pendingHint?.nail) && this.pendingHint?.axis === axis && this.pendingHint.cls === cls
           && sameLayers(this.pendingHint.layers, layers) && this.pendingHint.dir === Math.sign(repAngle) && now - this.pendingHint.at < 3000;
         const preparedM = axis === 'x' && cls === 'mid' && isMiddleSliceStroke(hands.L.flickStyle)
           && this.pendingHint?.dir === Math.sign(repAngle);
@@ -4684,7 +5804,7 @@ export default class HandsRig extends THREE.Group {
           && !this.leftHandedA && !this.pendingHint?.explicit
           && (this.pendingHint?.homeStroke?.gesture.style === 'bottomCornerPad'
             || !this.pendingHint && hands[repAngle < 0 ? 'L' : 'R'].grip.angleTo(HandsRig._qIdent) < .01);
-        if (this.oppositePush?.driving || bottomQuarter || pinchDriver || innerSlice || preparedM || pocketHint || cls === "whole" || Math.abs(repAngle) >= COMMIT_ANGLE || preparedFront || preparedHook || preparedBack || preparedR || seatedOuter || preparedMarked) {
+        if (this.oppositePush?.driving || bottomQuarter || pinchDriver || innerSlice || preparedM || pocketHint || cls === "whole" || Math.abs(repAngle) >= COMMIT_ANGLE || preparedFront || preparedHook || preparedBack || preparedWrist || seatedOuter || preparedMarked) {
           const dir: 1 | -1 = repAngle > 0 ? 1 : -1;
           if (cls !== "whole" && act.gesture && act.dir !== 0 && act.dir !== dir && !(columnDrag && act.gesture.kind === 'weld')) {
             // 转向反转(拖拽回拉 / U 接 U'):换手重分类。
@@ -4769,6 +5889,20 @@ export default class HandsRig extends THREE.Group {
               this.placeWideSupport(axis, cls === 'high', act.gesture, hint?.homeStroke?.slideUpper, isBackWideRelay(cube.order, axis, layers, act.gesture));
             act.dir = dir;
             this.beginGesture(act.gesture, axis);
+            const planned = this.restPlan;
+            if (!group.isDragging && planned && layers.length === 1 && planned.turn.axis === axis
+              && sameLayers(planned.turn.layers, layers) && planned.turn.quarters === upperQuarters
+              && (planned.turn.dir === dir || upperQuarters === 2) && (axis === 'y' || axis === 'z' && cls === 'high')) {
+              const landing = this.upperLanding(planned.turn, act.gesture, planned.next);
+              if (landing) {
+                const { side, target } = landing;
+                act.landing = landing;
+                act.landingHand = side;
+                act.fixedSupport = undefined;
+                this.startWristRegrip(hands[side], target, gripQuat(target), gripWristAngle(target), false);
+                this.regripFlag = true;
+              }
+            }
             // Direct M half-turn input starts on a moving frame. Seat the lead pad as in preflight.
             if (timedStroke?.gesture.style === 'middleSlicePad' && timedStroke.gesture.finger2 === 'middle')
               hands[timedStroke.gesture.hand].reachT = 1;
@@ -4815,7 +5949,12 @@ export default class HandsRig extends THREE.Group {
         || isWidePair(next) && next.layers.includes(outer));
       // Keep the calibrated front handoff on its own release key. Otherwise
       // an idle index can stay curled even when the next driver is on a different layer.
-      const freeIndex = !laterFront && (rest.continuesWithoutLookahead || !!rest.nextGesture
+      // A marked front thumb may be waiting on its lesson grip before the
+      // preview can resolve. The opposite index has already unloaded.
+      const oppositeThumb = !rest.nextGesture && next?.axis === 'z' && sameLayers(next.layers, [2])
+        && next.quarters === 1 && !next.pin && !next.push && !next.explicitPath && next.annotation?.finger === 'thumb'
+        && next.entry?.hand === (side === 'L' ? 'R' : 'L');
+      const freeIndex = !laterFront && (!next || rest.continuesWithoutLookahead || oppositeThumb || !!rest.nextGesture
         && !this.needsReleasedDigit(next, side, 'index'));
       if (hands[side].grip.angleTo(HandsRig._qIdent) < .01 && (laterFront ? wrist && leftFrontRelay : wristCarriesIndex || freeIndex))
         rest.captureUpperIndex = side;
@@ -4883,6 +6022,9 @@ export default class HandsRig extends THREE.Group {
       }
     }
 
+    if (this.wideSupport?.upperFingerReturn && this.active?.axis === 'x' && this.active.gesture?.kind === 'weld') {
+      this.wideSupport.upperFingerReturn.followWristReturn(this.active.lastAngle);
+    }
     // —— 回位 / 残留衰减 / 待机微动 ——
     this.idleClock += dt;
     // F 层单指/双指动作包含前置与回撤:对侧手也保持握持,不能叠待机呼吸。
@@ -4931,7 +6073,7 @@ export default class HandsRig extends THREE.Group {
     if (frontSlice) { heldIndexSurfaces.L = {}; heldIndexSurfaces.R = {}; }
     for (const rest of this.released) {
       if ((preparingSlice || turningSlice) && rest.finger === 'index') rest.sliceIndexSkin ??= 'support';
-      if (rest.sliceIndexSkin || rest.holdHomeFrontExit || rest.waitingForFront) heldIndexSurfaces[rest.hand] ??= {};
+      if (rest.sliceIndexSkin || rest.holdHomeFrontExit || rest.waitingForFront || rest.upperIndexPhase === 'parked') heldIndexSurfaces[rest.hand] ??= {};
     }
     const finishBeforeReach = this.arriving?.overlay.wideHandoff || this.following?.wideHandoff
       || this.arriving?.overlay.seat.upperCorner || this.following?.overlay?.seat.upperCorner || preparingSlice || preparingHomeF;
@@ -4939,6 +6081,9 @@ export default class HandsRig extends THREE.Group {
     const finishSurfaces: (() => void)[] | undefined = this.following || this.arriving ? [] : undefined;
     // The D2 brace uses the driver's reach and release clocks in this frame.
     const driverFirst = cube?.order === 3 && !this.leftHandedA && hasBottomBackRelay(hands.L);
+    // A long formula playback frame must still show the intermediate hand
+    // poses. Direct manipulation and the preparation preview use elapsed time.
+    const returnDt = this.libraryRelay && !this.posePreview && cube?.order === 3 ? Math.min(dt, 32) : dt;
     for (const side of driverFirst ? ['L', 'R'] as const : ['R', 'L'] as const) {
       const h = hands[side];
       if (h.recoverT < 1 && (!this.wholeRegrip || side === returningHand)) {
@@ -4946,8 +6091,21 @@ export default class HandsRig extends THREE.Group {
         const angle = h.recoverQuat.angleTo(HandsRig._qIdent);
         const duration = staggeredYaw ? (side === 'R' ? 900 : 400) : this.wholeRegrip ? Math.max(RECOVER_MS, angle * 390)
           : this.isHalfBranchSwitch(h) ? 400 : RECOVER_MS;
-        h.recoverT = this.wideSupport?.regripLanding && !this.wideSupport.returning
-          ? this.wideSupport.progress : Math.min(this.wholeRegrip ? stop : 1, h.recoverT + dt / duration);
+        if (this.active?.landingHand === side) {
+          const quarters = this.restPlan?.turn.quarters ?? 1;
+          const progress = Math.min(1, Math.abs(this.active.lastAngle) / (quarters * HALF_PI));
+          // A bottom or front corner sweeps past the resting pad at the start
+          // of a double flick. Clear the edge early, then settle into the grip.
+          const fromHalf = this.active.landing?.original === 'halfDown' || this.active.landing?.original === 'half';
+          const towardWrist = (this.active.dir > 0) === (side === 'R');
+          const clearsCorner = this.active.axis === 'y' && (this.active.cls === 'low' && (quarters === 2 || fromHalf)
+            || this.active.cls === 'high' && fromHalf && towardWrist)
+            || this.active.axis === 'z' && quarters === 2;
+          h.recoverT = clearsCorner ? 1 - (1 - progress) ** 3 : progress;
+        } else {
+          h.recoverT = this.wideSupport?.regripLanding && !this.wideSupport.returning
+            ? this.wideSupport.progress : Math.min(this.wholeRegrip ? stop : 1, h.recoverT + returnDt / duration);
+        }
         if (h.recoverT === 1) h.halfSeatRelease = undefined;
         animating = true;
       }
@@ -4956,19 +6114,21 @@ export default class HandsRig extends THREE.Group {
       const middleHalfReturn = h.flickStyle === 'middleSlicePad' && h.flickFinger2 === 'middle';
       const returnMs = middleHalfReturn ? 330
         : (isSliceNail(h.flickStyle) || h.flickStyle === 'backThumbPad') && cube?.order === 3 ? 460 : RECOVER_MS;
-      const reachElapsed = withdrawingFront ? Math.max(0, dt - h.flickDecay * RECOVER_MS) : dt;
+      const reachElapsed = withdrawingFront ? Math.max(0, returnDt - h.flickDecay * RECOVER_MS) : returnDt;
       if (h.flickDecay > 0) {
         const parking = h.flickStyle === 'topPush' && this.released.some(r => r.hand === side && !r.releasing
-          && (h.flickAxis === 'y' && r.upperIndexPhase === 'unloading' || h.flickAxis === 'z' && r.parkedFrontIndex && r.awaitingClearance));
+          && (h.flickAxis === 'y' && r.upperIndexPhase === 'unloading'
+            || h.flickAxis === 'z' && (r.parkedFrontIndex && r.awaitingClearance
+              || r.wideStroke && r.upperIndexPhase === 'unloading' && h.flickDecay > UPPER_INDEX_PARK_DECAY)));
         const pocket = cube?.order === 2 && !h.flickFinger2 && h.flickLayer === 'low' && h.grip.angleTo(HandsRig._qIdent) < .01
           ? pocketWithdrawal[side] : undefined;
         const clock = pocket && (h.flickStyle === 'backHook' && h.flickAxis === 'z' && h.flickFinger === 'index' ? pocket.back
           : h.flickStyle === 'hook' && h.flickAxis === 'y' && h.flickFinger === 'ring' ? pocket.bottom : undefined);
-        const decay = clock ? clock(h.flickDecay, dt) : h.flickDecay - dt / returnMs;
+        const decay = clock ? clock(h.flickDecay, returnDt) : h.flickDecay - returnDt / returnMs;
         h.flickDecay = Math.max(parking ? UPPER_INDEX_PARK_DECAY : 0, decay);
         if (h.flickDecay === 0) {
           h.sliceWristNext = undefined;
-          if ((h.flickStyle === 'downPush' && !h.flickFinger2 && h.reachTarget) || h.flickStyle === 'backWideSeam' || h.flickStyle === 'bottomCornerPad' || h.flickStyle === 'frontIndexNail' || h.flickStyle === 'frontThumbPad' || h.flickStyle === 'homeThumbLift' || h.flickStyle === 'backThumbPad' || h.flickStyle === 'upperRingRelay' || isHomePushStyle(h.flickStyle) || h.flickStyle === 'lowerHook' || isMiddleSliceStroke(h.flickStyle) || isMixedPush(h.flickStyle)) {
+          if ((h.flickStyle === 'downPush' && !h.flickFinger2 && h.reachTarget) || h.flickStyle === 'equatorNail' || h.flickStyle === 'backWideSeam' || h.flickStyle === 'bottomCornerPad' || h.flickStyle === 'frontIndexNail' || h.flickStyle === 'frontThumbPad' || h.flickStyle === 'homeThumbLift' || h.flickStyle === 'backThumbPad' || h.flickStyle === 'upperRingRelay' || isHomePushStyle(h.flickStyle) || h.flickStyle === 'lowerHook' || isMiddleSliceStroke(h.flickStyle) || isMixedPush(h.flickStyle)) {
             h.reachT = h.reachTarget = 0;
             h.flickAmount = 0;
           } else if (h.flickStyle === "topPush" || h.reachT > 0) {
@@ -4986,9 +6146,13 @@ export default class HandsRig extends THREE.Group {
         animating = true;
       }
       // 前置伸指/收指(时间驱动);完全收回后才清 flick 状态。
-      if (h.reachT !== h.reachTarget && !(side === 'R' && this.ruPreparation === 'half-turn')) {
+      if (h.reachT !== h.reachTarget && !(side === 'R' && this.upperCornerPhase === 'half-turn')) {
         const reaching = h.reachTarget > h.reachT;
-        const elapsed = reaching ? dt : -reachElapsed;
+        // When the next seat and the held digit share this chain, advance
+        // both clocks together so the target cannot jump ahead of the return.
+        const sharedReturn = reaching && this.released.some(rest => rest.releasing && rest.hand === side
+          && (rest.finger === h.flickFinger || rest.finger === h.flickFinger2));
+        const elapsed = reaching ? (sharedReturn ? returnDt : dt) : -reachElapsed;
         const frontApproach = !this.active && h.flickStyle === "topPush" && h.flickAxis === "z" && h.flickLayer !== "mid";
         const upperDoubleReturn = !reaching && h.flickStyle === 'topPush' && h.flickAxis === 'y' && Math.abs(h.flickAmount) > HALF_PI;
         // Give the index time to approach the side face before the front layer starts.
@@ -5111,6 +6275,7 @@ export default class HandsRig extends THREE.Group {
       const side = plan.captureUpperIndex;
       const held = new ReleasedFinger(side, 'index', hands[side].model, false, 'formulaEnd');
       held.waitingForFront = plan.turn.upperFrontRelay === 'unload';
+      held.heldAcrossOppositeGrip = !!plan.turn.landingGrips?.length && plan.turn.landingGrips.every(mark => mark.side !== side);
       this.released.push(held);
       plan.captureUpperIndex = undefined;
       plan.sampled = true;
@@ -5146,14 +6311,17 @@ export default class HandsRig extends THREE.Group {
         for (const side of ['L', 'R'] as const) {
           const model = hands[side].model;
           const driver = pair.drivingFinger(side);
-          const releasedDriver = new ReleasedFinger(side, driver, model, false, 'paired');
+          const sliceExit = pair.homeFrontSlice && pair.handDrivers[side].face === 'S';
+          const releasedDriver = new ReleasedFinger(side, driver, model, false, sliceExit ? 'pairedSliceExit' : 'paired');
           if (pair.pair.family === 'FS' && driver === 'index') releasedDriver.sliceIndexSkin = 'driver';
           this.released.push(releasedDriver);
-          if (pair.homeFrontSlice) {
+          if (sliceExit) {
+            // Record the ordinary slice withdrawal underneath its retained index.
+            hands[side].reachTarget = 0;
+          } else if (pair.homeFrontSlice) {
             const hand = hands[side];
             hand.reachT = hand.reachTarget = hand.flickAmount = hand.flickDecay = 0;
             hand.flickFinger = hand.flickFinger2 = hand.flickStyle = hand.flickAxis = hand.flickLayer = null;
-
           }
         }
         this.stationaryRest = false;
@@ -5164,7 +6332,7 @@ export default class HandsRig extends THREE.Group {
     if (this.released.length) {
       const stationary = !animating && !active && !plan && !this.arriving && !this.following
         && !this.markedMotion && !this.supportTransition && !this.wideSupport && !this.singleMarkSeat && !this.fourSeat
-        && !this.released.some(r => r.releasing || r.awaitingClearance || r.releaseWhenGripSettles);
+        && !this.released.some(r => r.releasing || r.awaitingClearance);
       if (stationary && this.stationaryRest) {
         for (const rest of this.released) rest.restore();
       } else {
@@ -5173,8 +6341,17 @@ export default class HandsRig extends THREE.Group {
       }
       this.stationaryRest = stationary;
     }
+    // The S index has reached its next support. Its old walk back to the
+    // rear grip no longer owns a joint and must not block the thumb.
+    const thumb = this.arriving?.overlay;
+    if (!active && thumb?.thumbBrace && thumb.current.axis === 'z') {
+      const h = hands[thumb.seat.hand];
+      if (h.flickStyle === 'topPush' && h.flickLayer === 'mid' && !h.flickDecay && !h.reachTarget
+        && h.reachT > 0 && this.thumbAndBraceSeated()) h.reachT = 0;
+    }
     for (const side of ['L', 'R'] as const) {
-      const heldIndex = this.released.some(rest => rest.hand === side && (rest.sliceIndexSkin || rest.holdHomeFrontExit));
+      const heldIndex = this.released.some(rest => rest.hand === side
+        && (rest.sliceIndexSkin || rest.holdHomeFrontExit || rest.upperIndexPhase === 'parked'));
       heldIndexSurfaces[side]?.refresh?.(frontSlice ? pair?.weight : heldIndex ? 1 : undefined);
     }
     // The retained index surface is already present on the fixed hand.
@@ -5184,13 +6361,24 @@ export default class HandsRig extends THREE.Group {
     // onepiece 全身傀儡:两手姿态(applyHand 含 poseCorrective)全部落定后,
     // 手骨逐骨解析同步 —— 傀儡手区表面与活手表面逐点重合(见 smplxBody)。
     if (this.body && this.body.visible) this.body.syncHands(dt);
-    if (this.regripFlag && hands.R.recoverT >= 1 && hands.L.recoverT >= 1) {
+    if (this.regripFlag && (hands.R.recoverT >= 1 && hands.L.recoverT >= 1 || this.canOverlapColumnLanding(hands))) {
       this.regripFlag = false;
       this.wholeRegrip = false;
     }
     const seat = this.singleMarkSeat;
+    // The unloaded index can brace the back after U snaps. A middle pad
+    // on the same fixed face can supply that contact independently.
+    if (seat?.returning && seat.bottomBrace && !this.active && !this.isRegripping) {
+      const model = hands[seat.hand].model, next = seat.bottomBrace;
+      const inverse = this.matrixWorld.clone().invert();
+      const free = (name: FingerName) => !this.released.some(r => r.hand === seat.hand && r.finger === name);
+      const pads = supportFaces(model, 'index', inverse, next, 3, 0)
+        | (free('middle') ? supportFaces(model, 'middle', inverse, next, 3, 0) : 0);
+      if (free('thumb') && (opposedThumbFaces(model, inverse, next, 0) & pads)
+        && clearsTurnSweep(model, 'index', next, inverse)) this.singleMarkSeat = null;
+    }
     const returningUpperWide = this.wideSupport?.returning && (seat?.wideMiddle || this.wideSupport.upperRelay);
-    if (seat?.returning && !returningUpperWide && !this.active && !this.markedMotion && !this.fourSeat && !hands[seat.hand].flickDecay && !hands[seat.hand].reachT) {
+    if (seat?.returning && this.singleMarkSeat === seat && !returningUpperWide && !this.active && !this.markedMotion && !this.fourSeat && !hands[seat.hand].flickDecay && !hands[seat.hand].reachT) {
       this.regrip(seat.original, seat.hand, seat.wristAngle, 'stroke-return');
       animating = true;
     }
@@ -5204,7 +6392,8 @@ export default class HandsRig extends THREE.Group {
     if (lesson?.returning && !this.active && !this.isRegripping && !this.waitsForRetreat()
       && !this.markedMotion && !hands.L.flickDecay && !hands.R.flickDecay) {
       const previous = lesson.restore.pop();
-      if (previous) this.regrip(previous.grip, previous.side, previous.angle);
+      if (previous && (lesson.restore.length || !this.canKeepFrontThumbGrip(previous.side)))
+        this.regrip(previous.grip, previous.side, previous.angle);
       else this.lessonSeat = undefined;
       animating = true;
     }
@@ -5239,16 +6428,20 @@ export default class HandsRig extends THREE.Group {
     if (g.kind === 'flick') {
       for (let i = this.released.length - 1; i >= 0; i--) {
         const r = this.released[i];
-        if (r.hand === g.hand && (r.finger === g.finger || r.finger === g.finger2)) this.released.splice(i, 1);
+        if (r.hand !== g.hand || r.finger !== g.finger && r.finger !== g.finger2) continue;
+        const handoff = r.relayHandoff;
+        if (!r.releasing && r.finger === g.finger2 && handoff?.axis === axis && this.active?.halfTurn
+          && sameLayers(this.active.layers, handoff.layers)) continue;
+        this.released.splice(i, 1);
       }
     }
     const ahead = this.following;
     const active = this.active;
-    if (this.ruPreparation === 'half-turn') {
+    if (this.upperCornerPhase === 'half-turn') {
       if (axis === 'x' && active?.dir === 1 && sameLayers(active.layers, [2]) && g.kind === 'weld'
         && g.hands.includes('R') && !this.cube?.table.groups.x[2].isDragging)
-        this.setRightUpperReach(this.hands!.R);
-      else this.releaseRUPreparation();
+        this.setUpperCornerReach(this.hands!.R);
+      else this.releaseUpperCorner();
     }
     if (active) active.frontHandoff = false;
     if (active && this.cube?.order === 3 && g.kind === 'flick' && g.finger === 'index' && !g.finger2) {
@@ -5276,7 +6469,7 @@ export default class HandsRig extends THREE.Group {
     const hands = this.hands;
     if (!hands) return;
     if (g.kind === "weld") {
-      if (this.ruPreparation === 'preparing' && axis === 'x' && g.hands.includes('R')) this.ruPreparation = 'turning';
+      if (this.upperCornerPhase === 'preparing' && axis === 'x' && g.hands.includes(this.upperCornerHand)) this.upperCornerPhase = 'turning';
       for (const s of g.hands) {
         const h = hands[s];
         h.halfThumbReturn = 0;
@@ -5350,7 +6543,7 @@ export default class HandsRig extends THREE.Group {
         h.weldWhole = whole;
         h.weldAngle = weldAngle;
         h.weldRawAngle = angle;
-        if (s === 'R' && this.ruPreparation === 'half-turn')
+        if (s === 'R' && this.upperCornerPhase === 'half-turn')
           h.reachT = THREE.MathUtils.smootherstep(angle, Math.PI / 4, THREE.MathUtils.degToRad(165));
       }
     } else {
@@ -5393,25 +6586,22 @@ export default class HandsRig extends THREE.Group {
     }
     // These turns use one digit and retain the supporting grips.
     if (g.kind === 'flick' && (g.style === 'frontIndexNail' || g.style === 'frontThumbPad' || g.style === 'homeThumbLift' || g.style === 'backThumbPad' || g.style === 'backWideSeam')) return;
-    // The downward grip drives an outer F from its own side. Keep the other grip seated.
-    if (this.cube?.order === 3 && axis === 'z' && this.active?.cls === 'high'
-      && this.active.layers.length === 1 && g.kind === 'flick' && hands[g.hand].grip.angleTo(GRIP_Q_DOWN) < .01) {
+    // A down-grip support index rests on U6/U8. The same front corner passes
+    // under it whether the opposite index starts its stroke from home or down.
+    if (axis === 'z' && this.active?.cls === 'high' && g.kind === 'flick'
+      && (g.style === 'topPush' || g.style === 'downPush')) {
       const support = hands[g.hand === 'R' ? 'L' : 'R'];
-      if (g.style === 'downPush' && support.grip.angleTo(GRIP_Q_DOWN) < .01) {
-        // Lift only the resting index as the front corners sweep under its pad.
-        support.fEvadeTarget = Math.abs(Math.sin(2 * angle)) * 2;
+      if (support.grip.angleTo(GRIP_Q_DOWN) < .01) {
+        if (this.cube?.order === 3 && this.active.layers.length === 1) {
+          support.fEvadeTarget = Math.abs(Math.sin(2 * angle)) * 2;
+        } else if (this.cube?.order === 2 || isFourWide(this.cube?.order ?? 3, hands[g.hand].strokeLayers)) {
+          support.fEvadeTarget = Math.min(1, Math.abs(angle) / .09);
+        }
       }
       return;
     }
-    // Drive finger clearance from the displayed layer angle.
-    if (axis === 'z' && this.active?.cls === 'high' && g.kind === "flick"
-      && (g.style === "topPush" || g.style === "downPush")) {
-      const support = hands[g.hand === "R" ? "L" : "R"];
-      if ((this.cube?.order === 2 || isFourWide(this.cube?.order ?? 3, hands[g.hand].strokeLayers)) && support.grip.angleTo(GRIP_Q_DOWN) < .01) {
-        support.fEvadeTarget = Math.min(1, Math.abs(angle) / .09);
-      }
-      return;
-    }
+    if (this.cube?.order === 3 && axis === 'z' && this.active?.cls === 'high'
+      && this.active.layers.length === 1 && g.kind === 'flick' && hands[g.hand].grip.angleTo(GRIP_Q_DOWN) < .01) return;
     // U 族(y.high,含 hook 单/连拨与 upPush)静止手改食指单指避让(见
     // HOOK_INDEX_EVADE 注释):静止手食指尖在 B 面上部(BUL/BUR)正处 U 层
     // 扫掠带(upPush 真实播放 oracle 曾测 −1.7U,2026-07-08),整手 dodge 已
@@ -5482,6 +6672,41 @@ export default class HandsRig extends THREE.Group {
     return seat.axis === 'y' && seat.layers[0] === 1 && !!hand && hand.grip.angleTo(HandsRig._qIdent) < .01;
   }
 
+  /** Keep the two unloaded fingers on their return path while the opposite palm takes the columns. */
+  private carryMarkedUpperReturn(next: FollowingTurn) {
+    const motion = this.markedMotion;
+    if (this.cube?.order !== 3 || !motion?.started || !motion.plan.profile.singleUpper
+      || next.axis !== 'x' || !isWidePair(next) || next.entry || next.pin || next.push || next.explicitPath
+      || next.annotation?.finger || next.annotation?.contact || this.singleMarkSeat || this.lessonSeat?.restore.length
+      || this.leftHandedA || this.cornerPinch || this.supportTransition || this.isRegripping) return;
+    const high = next.layers.includes(2), wrist = high ? 'R' : 'L';
+    const side = motion.plan.hand;
+    if (side === wrist || this.gripNames()[side] !== 'home' || !isBasicGrip(this.gripNames()[wrist])) return;
+    const model = this.hands![side].model, inverse = this.matrixWorld.clone().invert();
+    for (const finger of ['index', 'middle'] as const) {
+      const segments = segmentBounds(model, finger, inverse);
+      if (!segments.length || segments.some(s => high ? s.max[0] >= -SIZE / 2 : s.min[0] <= SIZE / 2)) return;
+    }
+    const existing = this.wideSupport;
+    if (!existing) {
+      const opposed = opposedThumbFaces(model, inverse, next, 0);
+      if (!(supportFaces(model, 'ring', inverse, next, 3, 0) & opposed)) return;
+    }
+    const columns = existing ?? this.placeWideSupport('x', high, { kind: 'weld', hands: [wrist] });
+    if (!columns.pinchColumns || columns.hand !== side || columns.returning || !existing && columns.shift.lengthSq()) {
+      if (!existing) this.wideSupport = null;
+      return;
+    }
+    motion.completeTurn();
+    columns.upperFingerReturn = motion;
+    // The marked trajectory owns the middle until it lands. A deferred
+    // generic hold must not sample and pin that same finger on the way back.
+    const pending = this.released.findIndex(rest => rest.hand === side && rest.finger === 'middle' && rest.awaitingClearance);
+    if (pending >= 0) this.released.splice(pending, 1);
+    this.markedMotion = null;
+    this.lessonSeat = undefined;
+  }
+
   private endGesture(dropped = false): void {
     const hands = this.hands;
     const gesture = this.active?.gesture;
@@ -5496,23 +6721,59 @@ export default class HandsRig extends THREE.Group {
     const completed = plan && this.active?.axis === plan.turn.axis && sameLayers(this.active.layers, plan.turn.layers)
       && (Math.abs(this.active.lastAngle) >= plan.turn.quarters * HALF_PI - .22
         || this.cube?.order === 3 && dropped && this.active.scriptedQuarters === plan.turn.quarters);
+    if (this.active?.gesture?.kind === 'weld') {
+      for (const rest of this.released) rest.nextWrist = undefined;
+    }
+    if (!completed && this.active?.landing) {
+      const { side, original, angle } = this.active.landing;
+      this.startWristRegrip(hands[side], original, gripQuat(original), angle, false);
+      this.regripFlag = true;
+    }
+    if (!completed && plan?.turn.axis === 'x' && this.upcomingUpperMiddle && this.upcomingUpperMiddle.next === plan.next)
+      this.upcomingUpperMiddle.motion.finish();
+    let retainRelaySeat = false;
     if (completed) {
+      const mark = this.markedMotion;
+      if (mark?.carriesFrontIndex && gesture.kind === 'flick' && gesture.hand === mark.plan.hand
+        && !this.drivesDigit(plan.nextGesture, gesture.hand, 'index')
+        && !this.released.some(rest => rest.hand === gesture.hand && rest.finger === 'index')) {
+        // The middle finger has finished. Preserve the index's last safe
+        // clearance until its own next stroke or a measured support demand.
+        const rest = new ReleasedFinger(gesture.hand, 'index', hands[gesture.hand].model, false, 'formulaEnd');
+        rest.outgoingStroke = plan.turn;
+        this.released.push(rest);
+      }
+      if (this.active?.landing) {
+        this.finishUpperLanding(this.active.landing);
+      }
       if (this.wideSupport?.pinchColumns && gesture.kind === 'weld' && isWidePair(plan.turn)
         && this.cube?.order === 3 && plan.next && !plan.next.wideColumnHold && !plan.next.entry && plainQuarter(plan.next, 'y', [2], plan.next.dir)) {
         this.wideSupport.unloadIntoUpper = true;
       }
-      // R′ brings the upper right wrist home. Carry the just-finished U
-      // index with that wrist until the next driver actually needs the digit.
-      if (this.cube?.order === 3 && plainQuarter(plan.turn, 'y', [2], 1)
-        && plainQuarter(plan.next, 'x', [2], -1) && gesture.kind === 'flick' && gesture.hand === 'R'
+      // The next wrist carries this same index to its upper-layer stroke.
+      // Keep the unloaded front-wide bend through the supporting palm's
+      // withdrawal, then hand it directly to the native upper-corner reach.
+      const exit = this.cube?.order === 3 ? frontCornerExit(plan.turn, plan.next) : undefined;
+      if (exit && gesture.kind === 'flick' && gesture.hand === exit.hand
         && gesture.finger === 'index' && !gesture.finger2 && gesture.style === 'topPush'
-        && this.gripNames().R === 'up' && this.gripNames().L === 'home' && !this.singleMarkSeat && !this.cornerPinch && !this.leftHandedA) {
-        const rest = new ReleasedFinger('R', 'index', hands.R.model, true, 'formulaEnd');
+        && this.gripNames()[exit.hand] === 'home' && !this.leftHandedA && !this.singleMarkSeat
+        && !this.released.some(rest => rest.hand === exit.hand && rest.finger === 'index')) {
+        this.retainFrontCornerExit(exit);
+        plan.sampled = true;
+      }
+      // Carry the unloaded upper index back with its own wrist (U R′ or U′ L).
+      // Keep its local flexion until another stroke, brace or clearance needs it.
+      if (this.cube?.order === 3 && gesture.kind === 'flick' && gesture.style === 'topPush'
+        && gesture.finger === 'index' && !gesture.finger2 && !this.singleMarkSeat && !this.cornerPinch && !this.leftHandedA
+        && plainQuarter(plan.turn, 'y', [2], gesture.hand === 'R' ? 1 : -1)
+        && plainQuarter(plan.next, 'x', [gesture.hand === 'R' ? 2 : 0], -1)
+        && this.gripNames()[gesture.hand] === 'up' && this.gripNames()[gesture.hand === 'R' ? 'L' : 'R'] === 'home') {
+        const rest = new ReleasedFinger(gesture.hand, 'index', hands[gesture.hand].model, true, 'formulaEnd');
         rest.upperIndexPhase = 'unloading';
         this.released.push(rest);
         plan.sampled = true;
       }
-      this.takeReleasedPose(gesture);
+      retainRelaySeat = this.takeReleasedPose(gesture) === true;
       const next = plan.next;
       if (this.cube?.order === 3 && this.wideSupport?.pinchColumns && this.wideSupport.upperApproach === 'preparing'
         && gesture.kind === 'flick' && plainQuarter(plan.turn, 'y', [2], plan.turn.dir)
@@ -5529,13 +6790,12 @@ export default class HandsRig extends THREE.Group {
       }
     }
     if (plan && !plan.next && !plan.continuesWithoutLookahead) {
-      for (const rest of this.released) rest.returnToGrip();
       this.releaseFormulaSupports();
     }
     this.restPlan = undefined;
     const ahead = this.following;
     if (ahead?.started) {
-      if (ahead.overlay && ahead.overlay.weight > 0) {
+      if (ahead.overlay && (ahead.overlay.weight > 0 || ahead.overlay.unloadedPose && ahead.overlay.seat.frontReach)) {
         const { seat } = ahead.overlay;
         const upperFirst = ahead.current.axis === 'y';
         const upperFront = this.cube?.order === 3 && upperFrontPair(ahead.current, ahead.next)
@@ -5546,11 +6806,48 @@ export default class HandsRig extends THREE.Group {
       }
       this.following = undefined;
     }
-    if (this.singleMarkSeat && gesture.kind === 'flick' && gesture.hand === this.singleMarkSeat.hand
-      && gesture.style === this.singleMarkSeat.style) this.singleMarkSeat.returning = true;
+    const borrowed = this.singleMarkSeat;
+    if (borrowed && gesture.kind === 'flick' && gesture.hand === borrowed.hand && gesture.style === borrowed.style) {
+      const next = plan?.next;
+      // A top or bottom stroke may have borrowed the neutral grip. Keep that
+      // settled palm as the stationary brace for an independent outer wrist.
+      const canContinue = completed && this.cube?.order === 3 && borrowed.homeStroke
+        && !this.lessonSeat && !this.wideSupport && !this.leftHandedA && !this.cornerPinch
+        && next
+        && !next.entry && !next.pin && !next.explicitPath && !next.push && !next.annotation?.finger && !next.annotation?.contact;
+      const canKeep = canContinue && plan.turn.axis === 'y' && plan.turn.layers.length === 1 && plan.turn.layers[0] !== 1;
+      // F′ → B and its mirror can share one borrowed down grip. Transfer
+      // the return to the ring stroke, keeping its original wrist target.
+      const back = canContinue && gesture.style === 'downPush' && gesture.finger === 'index' && !gesture.finger2
+        && plainQuarter(plan.turn, 'z', [2], plan.turn.dir) && plainQuarter(next, 'z', [0], plan.turn.dir)
+        && this.gripNames()[borrowed.hand] === 'down'
+        && planHomeStroke(3, { ...this.gripNames(), [borrowed.hand]: borrowed.original }, next.axis, next.layers, next.dir, next.quarters);
+      const stationary = canKeep && next.axis === 'x'
+        && (sameLayers(next.layers, [gesture.hand === 'L' ? 2 : 0])
+          || plan.turn.layers[0] === 2 && gesture.finger2 === 'middle' && isWidePair(next)
+            && !next.layers.includes(gesture.hand === 'L' ? 0 : 2))
+        && plan.nextGesture?.kind === 'weld' && !plan.nextGesture.hands.includes(gesture.hand);
+      if (canKeep && plan.turn.layers[0] === 2 && gesture.finger === 'index' && !gesture.finger2
+        && plainQuarter(next, 'y', [0], next.dir) && this.gripNames()[gesture.hand] === 'home'
+        && (next.dir > 0 ? 'R' : 'L') !== gesture.hand) borrowed.bottomBrace = next;
+      const inverse = stationary && this.matrixWorld.clone().invert();
+      const model = hands[gesture.hand].model;
+      const stationaryPads = stationary ? FINGER_NAMES.filter(finger => finger !== gesture.finger && finger !== gesture.finger2
+        && !this.released.some(rest => rest.hand === gesture.hand && rest.finger === finger)) : undefined;
+      if (back && back.grip === 'down' && back.gesture.hand === borrowed.hand && back.gesture.style === 'lowerHook') {
+        borrowed.middleBrace = this.released.some(rest => rest.hand === borrowed.hand && rest.finger === 'ring' && rest.cleared);
+        borrowed.style = back.gesture.style;
+        borrowed.returning = false;
+      } else if (inverse && this.wristHasSupport(next, inverse, 0, 3, undefined, stationaryPads)
+        && clearsTurnSweep(model, gesture.finger, next, inverse)
+        && (!gesture.finger2 || clearsTurnSweep(model, gesture.finger2, next, inverse))) {
+        this.singleMarkSeat = null;
+      } else borrowed.returning = true;
+    }
     if (this.leftRelaySeat && gesture.kind === 'flick' && gesture.hand === 'L'
       && gesture.finger === 'index' && gesture.finger2 === 'middle') this.leftRelaySeat.returning = true;
     if (this.fourSeat) this.fourSeat.returning = true;
+    if (!this.wideSupport && dropped && completed && plan.next) this.carryMarkedUpperReturn(plan.next);
     if (this.wideSupport) {
       const next = plan?.next;
       // r′ from an upper right wrist lands in the native home F grip.
@@ -5560,8 +6857,7 @@ export default class HandsRig extends THREE.Group {
       const directFront = prepared && prepared.weight > .5 && prepared.seat.hand === 'R' && prepared.seat.finger === 'index'
         && gesture.kind === 'weld' && this.wideFrontContinuation(plan?.turn, next);
       if (directFront) this.wideSupport.frontIndexPose = fingerPose(hands.R.model, 'index');
-      const landed = this.wideSupport.upperApproach === 'preparing' && dropped && !!plan?.next
-        && Math.abs(this.active!.lastAngle) >= HALF_PI - .22;
+      const landed = this.wideSupport.upperApproach === 'preparing' && dropped && !!plan?.next && !!completed;
       if (this.wideSupport.upperApproach === 'preparing') this.wideSupport.finishUpperApproach(landed);
       const columns = this.wideSupport;
       const side = columns.high ? 'R' : 'L';
@@ -5569,8 +6865,11 @@ export default class HandsRig extends THREE.Group {
         && !next.pin && !next.push && !next.explicitPath && !next.annotation?.finger && !next.annotation?.contact;
       columns.betweenColumnTurns = !!(dropped && columns.pinchColumns && plan && next
         && (next.wideColumnHold === side || plan.turn.wideColumnHold === side && nextWide));
+      if (gesture.kind === 'weld') columns.upperFingerReturn = undefined;
+      if (completed && nextWide && columns.betweenColumnTurns && plan.turn.wideColumnHold === side)
+        this.carryMarkedUpperReturn(next);
       const carriedBrace = dropped && completed && plan.earlyBrace === columns;
-      columns.returning = !directFront && !landed && !carriedBrace && !columns.betweenColumnTurns;
+      columns.returning = !columns.upperFingerReturn && !directFront && !landed && !carriedBrace && !columns.betweenColumnTurns;
     }
     if (gesture.kind === 'flick' && gesture.style === 'marked') { this.markedMotion?.completeTurn(); return; }
     if (this.active?.axis === 'y' && this.active.cls === 'high' && this.active.dir === 1
@@ -5579,9 +6878,10 @@ export default class HandsRig extends THREE.Group {
     for (const side of ["R", "L"] as const) {
       const h = hands[side];
       if (h.weldAxis) {
-        // Outer x turns persist. Whole turns retain the last displayed rotation
-        // as a release offset; one hand supports the cube while the other returns.
-        if (h.weldWhole && Math.abs(h.weldAngle) > .01) {
+        // Formula rotations carry the displayed palms into the next step.
+        // Standalone drag recovery and z rotation retain their existing paths.
+        const carryWhole = completed && this.active?.dir === plan.turn.dir && h.weldWhole && h.weldAxis !== 'z' && plan.turn.layers.length === this.cube?.order;
+        if (h.weldWhole && !carryWhole && Math.abs(h.weldAngle) > .01) {
           this.wholeRegrip = true;
           this.regripFlag = true;
           h.regripArmWeight = h.appliedArmWeight;
@@ -5590,13 +6890,18 @@ export default class HandsRig extends THREE.Group {
         // it on the recovery clock along with the wrist.
         h.halfThumbReturn = h.weldAxis === 'x' && !h.weldWhole && atHalfTurn(h.gripAngle)
           ? carriedThumbWeight(h.gripAngle, h.weldAngle) : 0;
-        const snap = Math.round(h.weldRawAngle / HALF_PI);
-        if (side === 'R' && (this.ruPreparation === 'turning' || this.ruPreparation === 'half-turn')) {
-          const expected = this.ruPreparation === 'half-turn' ? 2 : 1;
-          if (snap === expected && h.weldAxis === 'x' && !h.weldWhole) this.ruPreparation = 'held';
-          else this.releaseRUPreparation();
+        const snap = carryWhole ? plan.turn.quarters * plan.turn.dir : Math.round(h.weldRawAngle / HALF_PI);
+        if (side === this.upperCornerHand && (this.upperCornerPhase === 'turning' || this.upperCornerPhase === 'half-turn')) {
+          const expected = this.upperCornerPhase === 'half-turn' ? 2 : 1;
+          if (snap === expected && h.weldAxis === 'x' && !h.weldWhole) this.upperCornerPhase = 'held';
+          else this.releaseUpperCorner();
         }
-        if (snap !== 0 && h.weldAxis === "x" && !h.weldWhole) {
+        if (carryWhole) {
+          h.grip.premultiply(HandsRig._qTmp2.setFromAxisAngle(AXIS_VEC[h.weldAxis], snap * HALF_PI));
+          if (h.weldAxis === 'x') h.gripAngle = wrapWristAngle(h.gripAngle + snap * HALF_PI);
+          h.recoverWristAngle = 0;
+          h.recoverQuat.identity();
+        } else if (snap !== 0 && h.weldAxis === "x" && !h.weldWhole) {
           const source = h.gripAngle;
           h.gripAngle = wrapWristAngle(source + snap * HALF_PI);
           if (atHalfTurn(source) || atHalfTurn(h.gripAngle)) {
@@ -5614,7 +6919,7 @@ export default class HandsRig extends THREE.Group {
           h.recoverWristAngle = h.weldAxis === "x" && !h.weldWhole ? h.weldAngle : 0;
           h.recoverQuat.setFromAxisAngle(AXIS_VEC[h.weldAxis], h.weldAngle);
         }
-        h.recoverT = 0;
+        h.recoverT = carryWhole ? 1 : 0;
         // Keep the displayed world orientation and settle directly into the
         // written grip. A hand already carried there by x/x′ stays in place.
         const landing = dropped && h.weldWhole && plan?.turn.axis === h.weldAxis
@@ -5624,11 +6929,12 @@ export default class HandsRig extends THREE.Group {
         if (landing) {
           const target = gripQuat(landing.grip);
           h.recoverQuat.multiply(h.grip).multiply(HandsRig._qTmp2.copy(target).invert());
-          const carriedAngle = h.gripAngle + (h.weldAxis === 'x' ? h.weldAngle : 0);
+          const carriedAngle = h.gripAngle + (!carryWhole && h.weldAxis === 'x' ? h.weldAngle : 0);
           h.grip.copy(target);
           h.gripAngle = gripWristAngle(landing.grip);
           h.recoverWristAngle = carriedAngle - h.gripAngle;
-          if (h.recoverQuat.angleTo(HandsRig._qIdent) < .01 && Math.abs(h.recoverWristAngle) < .01) h.recoverT = 1;
+          h.recoverT = h.recoverQuat.angleTo(HandsRig._qIdent) < .01 && Math.abs(h.recoverWristAngle) < .01 ? 1 : 0;
+          if (h.recoverT === 0) this.wholeRegrip = this.regripFlag = true;
         }
         h.weldAxis = null;
         h.weldAngle = 0;
@@ -5675,6 +6981,12 @@ export default class HandsRig extends THREE.Group {
           h.flickDecay = Math.max(0, (Math.PI - Math.abs(h.flickAmount)) / HALF_PI);
           if (h.flickDecay === 0) h.reachTarget = 0;
         }
+        if (retainRelaySeat && (h.flickStyle === 'middleSlicePad' || h.flickStyle === 'topPush')) {
+          // These relays need the seated palm and neighbouring braces to keep
+          // their unloaded fingers clear. A subsequent reach owns the change.
+          h.flickDecay = 0;
+          h.reachTarget = 1;
+        }
         // flickAmount 保留为残留幅度,由 flickDecay 衰减。
         // topPush:flickAmount 保留提交原角(退场姿态由 applyHand 的 effRaw
         // 统一推导,见 TOP_PUSH.retreatSplit 注释)。收指**串行**:reach 钳在 1,
@@ -5702,10 +7014,6 @@ export default class HandsRig extends THREE.Group {
   private static _armTurn = new THREE.Quaternion();
   private static readonly WRIST_COMFORT = THREE.MathUtils.degToRad(38);
   private static readonly HALF_WRIST_COMFORT = THREE.MathUtils.degToRad(24);
-
-  private recoveryProgress(t: number): number {
-    return this.regripFlag ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3;
-  }
 
   private homeYawQuarter(h: HandState): boolean {
     return this.cube?.order === 3 && Math.abs(h.recoverQuat.y) > .6 && Math.abs(h.recoverQuat.z) < .01
@@ -5737,7 +7045,8 @@ export default class HandsRig extends THREE.Group {
         return (phase + THREE.MathUtils.smoothstep(t * seats - phase, 0, 1)) / seats;
       }
     }
-    return this.recoveryProgress(t);
+    // Starting the next flick must not change the landing's easing curve.
+    return this.regripFlag || h.halfSeatRelease ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3;
   }
 
   private isLateralHandoff(right: HandState): boolean {
@@ -5871,7 +7180,9 @@ export default class HandsRig extends THREE.Group {
     const h = hands[side];
     const g = h.model.group;
     const upcoming = this.upcomingUpperMiddle?.motion;
-    const stagedMark = this.markedMotion ?? (upcoming?.plan.hand === side ? upcoming : null);
+    const columnReturn = this.wideSupport?.upperFingerReturn;
+    const stagedMark = this.markedMotion ?? (columnReturn?.plan.hand === side ? columnReturn : null)
+      ?? (upcoming?.plan.hand === side ? upcoming : null);
     const keepingSupport = stagedMark?.deferSupportSlide && stagedMark.plan.hand !== side && stagedMark.preparing
       && !this.wideSupport && !stagedMark.supportReady;
     const mark = keepingSupport || this.fixedUpperSupport === side ? null : stagedMark ?? (this.supportTransition?.motion.plan.hand === side ? this.supportTransition.motion : null);
@@ -6222,6 +7533,10 @@ export default class HandsRig extends THREE.Group {
     // support pads. Open those digits as the square's projected width grows.
     const pocketTurn = pocketPose && !backRingLead && !holdsBackRelay ? this.active : null;
     const pushDriver = pushFinger ? h : isHomePushStyle(partnerStyle) ? partner : null;
+    const equatorDriver = h.flickStyle === 'equatorNail' ? h : partnerStyle === 'equatorNail' ? partner : null;
+    const equatorGrip = equatorDriver ? settledGripName(h.grip, h.gripAngle) : null;
+    const equatorThumbWeight = equatorDriver && canBraceEquator(equatorGrip)
+      ? sm(equatorDriver.reachT) * (equatorDriver.flickDecay || 1) : 0;
     const pocketPushSeat = sm(this.pocketPushSupport);
     let lowerClearance = 0, frontClearance = 0, upperPhase: number | undefined;
     if (pocketTurn && pocketTurn.axis !== 'x' && pocketTurn.cls !== 'whole') {
@@ -6288,6 +7603,14 @@ export default class HandsRig extends THREE.Group {
       // 四指指柱滚转。topPush 叠加标定的食指 twist，其余动作保持姿态层值。
       let twist = (pose.twist ?? 0) * sideSign;
       let metaCurl = 0, metaSplay = 0, metaTwist = 0;
+      if (h.flickStyle === 'upperRingRelay' && name === 'middle') {
+        // Open the web as the index nail rounds the rear bevel. Share
+        // clearance with the palm so the middle misses the ring as well.
+        const lead = sm(h.reachT) * decayK * (1 - THREE.MathUtils.smoothstep(rawAbs, .14, .52));
+        splay -= .28 * sideSign * lead;
+        metaSplay -= .026 * lead;
+        metaCurl -= .08 * lead;
+      }
       // topPush 伸指是时间驱动(reachT),层角为零的前置/回收期间也要摆位。
       let hookPose: number[] | undefined;
       let pm = pose.mid;
@@ -6442,10 +7765,11 @@ export default class HandsRig extends THREE.Group {
       // 两手同走 tick 推进的 midEvade(role===0 兜重叠帧,同上)。
       if ((name === "thumb" || name === "middle") && role === 0 && h.midEvade > 0) {
         const ev = MID_EVADE[side][name];
-        c1 += ev.c1 * h.midEvade;
-        c2 += ev.c2 * h.midEvade;
-        c3 += ev.c3 * h.midEvade;
-        splay += ev.splay * h.midEvade;
+        const weight = h.midEvade * (name === 'thumb' ? 1 - equatorThumbWeight : 1);
+        c1 += ev.c1 * weight;
+        c2 += ev.c2 * weight;
+        c3 += ev.c3 * weight;
+        splay += ev.splay * weight;
       }
       // E 族弹指无名指扫掠抬离(见 MID_EVADE 注释):legacy 勾弯标定于旧整手
       // dodge=62 之下,dodge 归零后扫掠中段 / softClamp 保持段 / 回撤会探进
@@ -6491,7 +7815,7 @@ export default class HandsRig extends THREE.Group {
           hookPose = frontThumbPadPose(angle, sm(h.reachT), h.flickDecay);
         } else if (h.flickStyle === 'upperRingRelay' && (name === 'index' || name === 'ring')) {
           hookPose = upperRingRelayPose(name, angle, sm(h.reachT) * decayK, fingerChannels(pose));
-        } else if (h.flickStyle === 'bottomCornerPad' && name === 'ring' || h.flickStyle === 'backWideSeam' && (name === 'ring' || name === 'pinky')) {
+        } else if (h.flickStyle === 'equatorNail' && name === 'index' || h.flickStyle === 'bottomCornerPad' && name === 'ring' || h.flickStyle === 'backWideSeam' && (name === 'ring' || name === 'pinky')) {
           hookPose = fingerChannels(pose);
         } else if (h.flickStyle === 'lowerRingNail' && name === 'ring') {
           hookPose = nailPushPose('ring', angle, sm(h.reachT), decayK, fingerChannels(pose));
@@ -6578,7 +7902,7 @@ export default class HandsRig extends THREE.Group {
           const home = [pose.curl[0], pose.curl[1], pose.curl[2], pose.splay, 0, 0, 0, 0];
           const returning = h.flickDecay > 0 ? 1 - h.flickDecay
             : h.reachTarget === 0 && rawAbs > 0 ? 1 : 0;
-          const p = sliceIndexPose(rawAbs * 180 / Math.PI, returning, h.reachT, home, TOP_PUSH, order, h.sliceSideExit);
+          const p = sliceIndexPose(rawAbs * 180 / Math.PI, returning, h.reachT, home, TOP_PUSH, order, h.sliceSideExit, this.cube?.instancedRenderer?.stickerSurfaceHeight);
           [c1, c2, c3] = p;
           splay = p[3] * sideSign;
           twist = ((pose.twist ?? 0) + p[4]) * sideSign;
@@ -6597,7 +7921,11 @@ export default class HandsRig extends THREE.Group {
           const strokeAngle = secondTopPush ? sRaw2 * HALF_PI : rawAbs;
           const frontReturn = strokeAngle >= TOP_PUSH.retreatSplit
             && (strokeAngle > HALF_PI || h.flickDecay > 0 || h.reachTarget === 0);
-          const earlyExit = homeFront && strokeAngle >= THREE.MathUtils.degToRad(HOME_F_RELEASE_DEGREES);
+          const homeFrontRelease = homeFront || side === 'L' && order === 3 && frontStroke && !mark && !isDouble
+            && h.strokeDirection === -1 && sameLayers(h.strokeLayers, [2]) && h.grip.angleTo(HandsRig._qIdent) < .01
+            && (this.restPlan?.nextGesture?.kind === 'weld' && !this.restPlan.nextGesture.hands.includes(side)
+              || this.restPlan && !this.restPlan.next && !this.restPlan.continuesWithoutLookahead);
+          const earlyExit = homeFrontRelease && strokeAngle >= THREE.MathUtils.degToRad(HOME_F_RELEASE_DEGREES);
           const pathAngle = frontReturn ? Math.min(strokeAngle, HALF_PI) : secondTopPush ? strokeAngle : topEffRaw;
           const reach = frontReturn && h.reachTarget === 0 ? 1 : secondTopPush ? prep * h.reachT : h.reachT;
           // Start the front sweep while the finger is still rising. This keeps
@@ -6856,14 +8184,22 @@ export default class HandsRig extends THREE.Group {
         splay += clearance[1] * sideSign * weight;
       }
       const restingBackIndex = mark?.backMiddleNail && name === 'index';
-      const columnMiddle = wide?.betweenColumnTurns && mark?.plan.profile.singleUpper && mark.plan.hand === side && name === 'middle';
-      const markedPose = frontThumbSeat > 0 && name === 'thumb'
+      // The marked stroke moves the middle finger and lifts its neighbouring index.
+      // The thumb and ring retain the stationary column while these two follow the stroke.
+      const columnStrokeFinger = (wide?.betweenColumnTurns || wide?.upperFingerReturn) && mark?.plan.profile.singleUpper
+        && mark.plan.hand === side && (name === 'middle' || name === 'index');
+      let markedPose = equatorThumbWeight > 0 && equatorGrip === 'home' && name === 'thumb'
+        ? fingerChannels(pose).map((v, i) => THREE.MathUtils.lerp(v, widePinchRest.thumb[i], equatorThumbWeight))
+        : frontThumbSeat > 0 && name === 'thumb'
         ? fingerChannels(pose).map((v, i) => THREE.MathUtils.lerp(v, frontDownThumb[i], frontThumbSeat))
         : fixedRelay ? fixedRelay.fixedUpperPose(name, side !== fixedRelay.hand)
         : upper ? upperPose : backThumbBrace
           ? backThumbBracePose(name, pose, mark.backBraceWeight)
-          : wide && !columnMiddle || stillBackSupport || restingBackIndex ? undefined : mark?.pose(side, name, !!lowerSupport || pinch > 0);
-      if (wide && !(wide.betweenColumnTurns && h.flickAxis === 'y' && role) && !((wide.unloadIntoUpper || wide.upperApproach === 'preparing') && turn?.axis === 'y' && name === 'index')) {
+          : (wide && !columnStrokeFinger) || stillBackSupport || restingBackIndex ? undefined : mark?.pose(side, name, !!lowerSupport || pinch > 0);
+      // Keep both relay phalange chains on their authored paths through withdrawal.
+      const columnRelayFinger = wide?.pinchColumns && wide.upperApproach && role
+        && h.flickAxis === 'y' && h.flickStyle === 'downPush' && h.flickFinger2 === 'middle';
+      if (wide && !columnRelayFinger && !(wide.betweenColumnTurns && h.flickAxis === 'y' && role) && !((wide.unloadIntoUpper || wide.upperApproach === 'preparing') && turn?.axis === 'y' && name === 'index')) {
         const p = wide.pose(name);
         if (wide.frontHome && name === 'thumb') {
           splay += .004 * sideSign * wide.weight;
@@ -6883,6 +8219,19 @@ export default class HandsRig extends THREE.Group {
         [c1, c2, c3, splay, twist, metaCurl, metaSplay, metaTwist] = p;
         if (name === 'thumb') pm = [p[8], p[9]];
         if (side === 'R') { splay = -splay; twist = -twist; }
+      }
+      // The released front index and the marked upper middle share a lane.
+      // As the front reach unwinds, land directly in the middle stroke's
+      // calibrated index clearance and carry that clearance through its setup.
+      const entry = this.arriving;
+      if (name === 'index' && entry?.upperFront && !entry.release && entry.next.axis === 'y'
+        && entry.overlay.seat.hand === side && !this.active && !h.flickDecay && h.reachTarget === 0) {
+        const weight = THREE.MathUtils.smootherstep(1 - h.reachT, 0, 1);
+        if (weight > 0) {
+          const current = markedPose ?? [c1, c2, c3, splay * sideSign, twist * sideSign,
+            metaCurl + (pose.meta?.[0] ?? 0), metaSplay + (pose.meta?.[1] ?? 0), metaTwist + (pose.meta?.[2] ?? 0)];
+          markedPose = upperParkedIndex.map((value, i) => THREE.MathUtils.lerp(current[i] ?? value, value, weight));
+        }
       }
       if (markedPose) {
         [c1, c2, c3] = markedPose;
@@ -7009,6 +8358,18 @@ export default class HandsRig extends THREE.Group {
           f.meta.quaternion.identity();
         }
       }
+      if (this.leftHandedA && side === 'L' && name === 'pinky' && f.tipOffset && isDouble
+        && h.flickStyle === 'lowerHook' && h.flickAxis === 'z' && h.flickLayer === 'low') {
+        // Roll the pad onto the back surface while keeping its outer skin
+        // clear of the cubie. Blend back into the authored ring handoff.
+        const roll = leftBackPinkyRoll(THREE.MathUtils.radToDeg(rawAbs)) * sm(h.reachT) * decayK;
+        if (roll > 0) {
+          const reach = f.root.worldToLocal(f.tip.localToWorld(HandsRig._vTmp.copy(f.tipOffset))).normalize();
+          const back = HandsRig._vTmp2.set(0, 0, -1).transformDirection(this.matrixWorld)
+            .transformDirection(HandsRig._mTmp.copy(f.root.matrixWorld).invert());
+          f.root.rotateOnAxis(reach.cross(back).normalize(), roll);
+        }
+      }
       if (sliceBrace && (name === 'thumb' || name === 'index')) {
         // Extend to the static row after the palm clears the corner.
         const contactWeight = sliceBrace ** 5;
@@ -7072,6 +8433,23 @@ export default class HandsRig extends THREE.Group {
         applyPocketFingerPose(h.model.fingers.ring, backWideRingWait, weight * waiting, -sideSign);
       }
     }
+    if (equatorThumbWeight && equatorGrip === 'down') {
+      seatDownEquatorThumb(h.model.fingers.thumb, equatorThumbWeight, -sideSign);
+    }
+    if (h.flickStyle === 'equatorNail' && equatorGrip) {
+      const pose = equatorNailPose(equatorGrip, sliceDegrees, sm(h.reachT), !!turn?.halfTurn || sliceDegrees > 90);
+      applyPocketFingerPose(h.model.fingers.index, pose, decayK, -sideSign);
+    }
+    if (h.flickStyle === 'homeThumbLift') {
+      // Arch over the rear edge during placement and release. The pad holds
+      // the stationary top corner throughout the thumb stroke on the front.
+      const seat = sm(h.reachT) * decayK;
+      const arc = 4 * (1 - seat);
+      applyPocketFingerPose(h.model.fingers.index, [
+        -.2181 + .1207 * arc, -.2644 - .1185 * arc, -.0089 - .0199 * arc,
+        .0950 + .0465 * arc, .3474 - .0272 * arc,
+      ], seat, -sideSign);
+    }
     if (h.flickStyle === 'bottomCornerPad') {
       const weight = sm(h.reachT) * decayK;
       applyPocketFingerPose(h.model.fingers.ring, bottomCornerPadPose(THREE.MathUtils.radToDeg(rawAbs)),
@@ -7121,6 +8499,9 @@ export default class HandsRig extends THREE.Group {
       if (h.skinStroke.wideFrontNail) {
         const unloaded = THREE.MathUtils.smootherstep(THREE.MathUtils.radToDeg(rawAbs), releaseAngle, releaseAngle + 6);
         easeFingerKnuckle(h.model.fingers.index, sm(h.reachT) * decayK * (1 - unloaded));
+        const seated = THREE.MathUtils.smootherstep(sm(h.reachT), .59, .99);
+        const withdraw = 1 - THREE.MathUtils.smootherstep(THREE.MathUtils.radToDeg(rawAbs), releaseAngle, releaseAngle + 12);
+        sweepWideIndexBack(h.model.fingers.index, -sideSign * THREE.MathUtils.degToRad(35) * seated * withdraw * decayK);
       }
       // Carry the knuckle surface with the loaded proximal bone, easing out at detachment.
       h.skinStroke.frontIndexKnuckleLoad = h.flickDecay > 0
@@ -7176,7 +8557,7 @@ export default class HandsRig extends THREE.Group {
     // Keep the starting grip's correction; treating their wrist delta as a
     // new half grip applies a second bend and makes the free fingers cross.
     const palmWeight = h.weldWhole || nailStroke || backRingLead || mark?.plan.hand === side ? targetPalmWeight
-      : this.regripFlag && h.recoverT < 1
+      : (this.regripFlag || h.halfSeatRelease) && h.recoverT < 1
       ? THREE.MathUtils.lerp(h.regripArmWeight, targetPalmWeight, this.handRecoveryProgress(h))
       : displayedPalmWeight;
     const winding = THREE.MathUtils.clamp(wristAngle / Math.PI, -1, 1);
@@ -7366,7 +8747,11 @@ export default class HandsRig extends THREE.Group {
           middle.mid.rotateY(-.010 * unwind);
         }
         seatPocketFinger(middle, side === 'R' ? homeMiddle : leftMiddle, degrees, leftTopRelay ? 1.18 * decayK : decayK);
-        if (leftTopRelay && order === 4) seatPocketFinger(middle, FOUR_U_RELAY_MIDDLE, degrees, decayK);
+        if (order === 2 && side === 'L') seatPocketFinger(middle, pocketLeftUpperPad, degrees, decayK);
+        if (leftTopRelay && order === 4) {
+          seatPocketFinger(middle, FOUR_U_RELAY_MIDDLE, degrees, decayK);
+          seatPocketFinger(middle, FOUR_U_RELAY_PAD, degrees, decayK);
+        }
       }
     }
     if (sweep && halfAim > 0 && turn) {
@@ -7644,9 +9029,10 @@ export default class HandsRig extends THREE.Group {
       }
     }
     const rightUpperRelay = order === 4 && indexHookRelay && h.flickAxis === 'y' && side === 'R'
-      && h.strokeLayers.length === 1 && h.strokeLayers[0] === 3 && h.grip.angleTo(HandsRig._qIdent) < .01;
+      && (sameLayers(h.strokeLayers, [3]) || sameLayers(h.strokeLayers, [2, 3])) && h.grip.angleTo(HandsRig._qIdent) < .01;
     if (rightUpperRelay) {
       const degrees = THREE.MathUtils.radToDeg(rawAbs);
+      seatPocketFinger(h.model.fingers.middle, FOUR_RIGHT_UPPER_PAD, degrees, decayK);
       const release = THREE.MathUtils.smoothstep(degrees, 105, 118) * (1 - THREE.MathUtils.smoothstep(degrees, 134, 146));
       h.model.fingers.index.root.rotateY(-.055 * release * decayK);
     }
@@ -7660,7 +9046,10 @@ export default class HandsRig extends THREE.Group {
       gripStretchWeight = sm(h.reachT) * (slicePress ? 1 : decayK);
       h.skinStroke.index = gripStretchWeight;
     }
-    const upperCornerFade = 1 - THREE.MathUtils.smootherstep(upperIndexDegrees, 12, 32);
+    // Fade the seated web gradually as the carried pad rolls onto the nail.
+    const upperCornerFade = 1 - (h.upperIndexRoll === 'carried'
+      ? THREE.MathUtils.smootherstep(upperIndexDegrees, 20, 65)
+      : THREE.MathUtils.smootherstep(upperIndexDegrees, 8, 35));
     const foldRegion = homeFront || homeUpperIndex || sliceIndex ? 'knuckle' : frontPress && h.flickAxis === 'z' && h.flickStyle === 'topPush' ? 'proximal'
       : indexHookRelay || upperMiddleRelay && rawAbs > HALF_PI ? 'pip' : undefined;
     h.skinStroke.frontMiddleHinge = mark?.plan.hand === side && mark.plan.profile.id === 'middle-nail-front-wide'
@@ -7779,6 +9168,7 @@ export default class HandsRig extends THREE.Group {
       && h.flickStyle === 'middleSlicePad' && h.flickFinger === 'ring' && h.flickFinger2 === 'pinky'
       && h.grip.angleTo(HandsRig._qIdent) < .01;
     const finish = () => {
+      const turn = this.active;
       if (partnerHoldingBottom) {
         const grip = settledGripName(h.grip, h.gripAngle);
         if (grip) {
@@ -7796,7 +9186,7 @@ export default class HandsRig extends THREE.Group {
         }
       }
       // MANO and the knuckle skin must see the same local rotations as the rendered index.
-      if (upperIndexLoad > 0) alignUpperIndexRoll(h.model.fingers.index, upperIndexDegrees, upperIndexLoad, h.upperIndexRoll === 'carried');
+      if (upperIndexLoad > 0) alignUpperIndexRoll(h.model.fingers.index, upperIndexDegrees, upperIndexLoad, h.upperIndexRoll === 'carried', side);
       if (sharedCornerRelay && rawAbs > 0) {
         limitFingerHinges(h.model.fingers.pinky, false, true);
         limitFingerHinges(h.model.fingers.ring, false, true);
@@ -7807,7 +9197,6 @@ export default class HandsRig extends THREE.Group {
       }
       if (doubleHomeLead) limitFingerHinges(h.model.fingers.index, false);
       if (seatedHandoff || frontRelay) limitFingerHinges(h.model.fingers.middle, false);
-      const turn = this.active;
       if (doubleHomeLead && turn?.axis === 'y' && turn.layers.length === 1 && turn.layers[0] === 2
         && turn.gesture?.kind === 'flick' && turn.gesture.hand === side && turn.gesture.style === 'downPush'
         && turn.gesture.finger === 'index' && turn.gesture.finger2 === 'middle') {
@@ -7828,15 +9217,34 @@ export default class HandsRig extends THREE.Group {
           if (preparedIndex) stroke = { ...stroke, index: Math.max(stroke.index, preparedIndex) };
           if (frontIndexSpan || homeFrontHold) stroke = { ...stroke, frontIndexSpan: true };
           if (homeFrontHold) stroke = { ...stroke, homeFrontKnuckle: homeFrontHold, frontApproach };
-          const seat = this.arriving?.overlay.seat ?? this.following?.overlay?.seat;
+          const receiver = this.arriving?.overlay ?? this.following?.overlay;
+          const seat = receiver?.seat;
           const corner = seat?.upperCorner && seat.hand === side ? preparedIndex : 0;
+          // Carry the unloaded knuckle skin into the reach along with its bones.
+          const parkedLoad = preparedIndex && seat?.hand === side && receiver?.fromParkedUpperIndex
+            ? 1 - THREE.MathUtils.smootherstep(receiver.weight, 0, .35) : 0;
+          if (parkedLoad) stroke = { ...stroke, index: Math.max(stroke.index, parkedLoad) };
           // Engage the knuckle skin as the index clears the back edge, before the pad seats.
           if (corner) stroke = { ...stroke, upperCornerSeat: 1 - (1 - corner) ** 6,
             upperCornerSpan: THREE.MathUtils.smootherstep(corner, 0, .04), upperCornerApproach: corner };
+          // Once the lead index leaves the relay, its skin follows the new
+          // pose. Keep the middle finger's loaded skin and its support.
+          const relayShare = receiver?.fromUpperRelay ? (1 - corner) ** 3 : 1;
+          if (relayShare < 1) stroke = { ...stroke,
+            upperIndexWeb: (stroke.upperIndexWeb ?? 0) * relayShare,
+            upperRelayShape: (stroke.upperRelayShape ?? 0) * relayShare,
+            upperRelayUnload: (stroke.upperRelayUnload ?? 0) * relayShare,
+            homeUpperReturn: (stroke.homeUpperReturn ?? 0) * relayShare,
+            handoffKnuckles: (stroke.handoffKnuckles ?? 0) * relayShare,
+          };
           if (finger === 'ring' && weight && !stroke.ring)
             stroke = { ...stroke, ring: weight, preparingRing: weight };
-          h.halfPalm.contactSkin.apply(indexSkin, middleSkin, frontBlend, indexSkinRoll,
-            Math.max(gripStretchWeight, preparedIndex), stroke, preparedIndex ? 'knuckle' : foldRegion);
+          // A parked index arrives on U8 with its pad loaded for the wrist.
+          // Transfer the skin load along with the bones before the weld starts.
+          const seatedPad = corner && receiver?.current.axis === 'z' ? THREE.MathUtils.smootherstep(corner, .9, 1) : 0;
+          h.halfPalm.contactSkin.apply(Math.max(indexSkin * relayShare, seatedPad), middleSkin,
+            seatedPad ? Math.max(frontBlend ?? 0, seatedPad) : frontBlend, indexSkinRoll * relayShare,
+            Math.max(gripStretchWeight, parkedLoad, preparedIndex * (1 - seatedPad)), stroke, preparedIndex ? 'knuckle' : foldRegion);
         };
         let preparedIndexWeight = 0;
         if (wideSkin) wideSkin[side] = (finger, weight) => {
@@ -7923,7 +9331,7 @@ export default class HandsRig extends THREE.Group {
       const middleRelay = order === 3 && h.flickAxis === 'x' && h.flickStyle === 'middleSlicePad'
         && h.flickFinger === 'ring' && !!h.flickFinger2;
       const homeSlice = order === 3 && h.flickAxis === 'x' && !mark && side === 'L'
-        && h.grip.angleTo(HandsRig._qIdent) < .01 && opposite.grip.angleTo(HandsRig._qIdent) < .01;
+        && h.grip.angleTo(HandsRig._qIdent) < .01;
       const singleHomeM = homeSlice && h.flickStyle === 'middleSliceNail' && !isDouble;
       const degrees = THREE.MathUtils.radToDeg(rawAbs);
       if (singleHomeM) clearSingleMNeighbors(h.model, degrees, h.reachT * decayK);
@@ -8000,6 +9408,12 @@ export default class HandsRig extends THREE.Group {
           || name === 'middle' && (seatedHandoff || frontRelay) || name === 'index' && (doubleHomeLead || frontRelay)) continue;
         limitFingerHinges(h.model.fingers[name], name === 'thumb');
       }
+      if (rightUpperRelay && turn?.axis === 'y' && turn.gesture?.kind === 'flick' && turn.gesture.hand === side
+        && rawAbs > HALF_PI * .70 && rawAbs < HALF_PI * 1.78) {
+        const surface = this.layerContact(h.model);
+        if (rawAbs >= HALF_PI * .97 && rawAbs <= HALF_PI * 1.63) surface?.seatUpperRelayMiddle(turn.layers, turn.lastAngle);
+        else surface?.clearSurface({ axis: turn.axis, layers: turn.layers, angle: turn.lastAngle }, 4, 'middle', true, false, true);
+      }
       if (middlePrimeRelay) {
         seatMiddlePrimeFingers(h.model, sliceDegrees, primeSeat, order);
         const stroke = { axis: 'x' as const, layers: h.strokeLayers, angle: this.active?.axis === 'x' ? this.active.lastAngle : 0 };
@@ -8034,8 +9448,31 @@ export default class HandsRig extends THREE.Group {
           : 1 - THREE.MathUtils.smootherstep(Math.abs(turn.lastAngle) / HALF_PI, 80 / 90, 1)
         : !turn && this.arriving?.frontHandoff ? this.arriving.overlay.weight : 0;
       if (frontClearance) h.model.fingers.thumb.root.rotateY(.002 * frontClearance);
-      // Seat the support thumb on U5 as the up-grip index reaches for R5.
-      if (order === 3 && side === 'R' && h.flickStyle === 'upPush' && h.flickAxis === 'z' && h.flickLayer === 'low') {
+      // While the ring is unloaded after D, the free middle pad can
+      // take its share of the fixed slab on B (home) or U (down).
+      const arrival = !turn && this.arriving && !this.arriving.release ? this.arriving : undefined;
+      const receiver = arrival?.overlay.seat.gesture;
+      const approachingFront = arrival && receiver?.kind === 'flick' && receiver.hand === side
+        && receiver.style === 'topPush' && receiver.finger === 'index' && !receiver.finger2
+        && plainQuarter(arrival.next, 'z', [2], arrival.next.dir) && !arrival.next.entry
+        && h.grip.angleTo(GRIP_Q_HOME) < .01;
+      const frontBrace = (approachingFront || h.flickAxis === 'z' && h.flickLayer === 'high'
+        && h.flickFinger === 'index' && !h.flickFinger2 && h.strokeLayers.length === 1
+        && (h.flickStyle === 'topPush' && h.grip.angleTo(GRIP_Q_HOME) < .01
+          || h.flickStyle === 'downPush' && h.grip.angleTo(GRIP_Q_DOWN) < .01))
+        && this.released.some(rest => rest.hand === side && rest.finger === 'ring' && rest.cleared);
+      // U3/U5 is stationary through both cuts. Keep pressure while the
+      // index unloads and the ring comes forward for the back flick.
+      const sharedBrace = this.singleMarkSeat?.hand === side && this.singleMarkSeat.middleBrace;
+      if (order === 3 && !mark && !wide && (frontBrace || sharedBrace)
+        && !this.released.some(rest => rest.hand === side && rest.finger === 'middle')) {
+        const load = turn || sharedBrace && !this.singleMarkSeat?.returning ? 1
+          : approachingFront ? arrival.overlay.weight * (1 - h.flickDecay)
+          : h.flickDecay || THREE.MathUtils.smootherstep(h.reachT, 0, .30);
+        h.model.fingers.middle.root.rotateY(-.009 * load);
+      }
+      // Brace on U3/U5 as the up-grip index reaches for L3/R5.
+      if (order === 3 && h.flickStyle === 'upPush' && h.flickAxis === 'z' && h.flickLayer === 'low') {
         h.model.fingers.thumb.root.rotateY(-.009 * sm(h.reachT));
       }
       // With the left hand down, the right upper-grip back flick braces on U5.
@@ -8053,12 +9490,14 @@ export default class HandsRig extends THREE.Group {
       const upperPressure = !turn || turn.upperEntry || this.lowerPushThumbsSeated ? sm(this.upperThumbBrace) : 0;
       // The stationary thumb keeps its F3/F5 pressure when the next wrist starts turning.
       const columnPressure = wide?.pinchColumns && wide.upperApproach === 'seated' ? wide.weight : 0;
-      const thumbPressure = Math.max(columnPressure, upperPressure * (1 - (columnPinch?.upperApproach ? columnPinch.weight : 0)));
+      const relayBrace = order === 3 && turn?.gesture?.kind === 'flick' && turn.gesture.hand === side
+        && this.restPlan?.next && columnAfterUpperRelay(this.restPlan.turn, this.restPlan.next, turn.gesture);
+      const thumbPressure = Math.max(relayBrace ? 1 : 0, columnPressure, upperPressure * (1 - (columnPinch?.upperApproach ? columnPinch.weight : 0)));
       if (thumbPressure && (h.grip.angleTo(GRIP_Q_HOME) < .01 || h.grip.angleTo(GRIP_Q_DOWN) < .01))
         h.model.fingers.thumb.root.rotateY(-.0035 * thumbPressure * (1 - frontClearance));
       // Keep U5 still throughout the R-to-U transfer, turn and withdrawal.
       // Choose one clearance angle before the sweep, including a prepared R.
-      if (h.grip.angleTo(GRIP_Q_UP) < .01 && (h.upperIndexRoll && (h.reachT > 0 || h.flickDecay > 0 || this.ruPreparation) || turn?.upperEntry
+      if (h.grip.angleTo(GRIP_Q_UP) < .01 && (h.upperIndexRoll && (h.reachT > 0 || h.flickDecay > 0 || this.upperCornerPhase) || turn?.upperEntry
         || this.pendingHint?.homeStroke?.upperEntry || this.upperThumbBrace > 0))
         h.model.fingers.thumb.root.rotateY(.0035 * (1 - (columnPinch?.upperApproach ? columnPinch.weight : 0)));
       if (side === 'R' && this.upperThumbBrace && (!turn || turn.upperEntry)
@@ -8104,6 +9543,15 @@ export default class HandsRig extends THREE.Group {
       if ((columnPinch?.upperApproach === 'preparing' || columnPinch?.unloadIntoUpper) && turn?.upperEntry && turn.axis === 'y') {
         const surface = this.layerContact(h.model);
         const stroke = { axis: turn.axis, layers: turn.layers, angle: turn.lastAngle };
+        // When the working palm starts its two-column grip, its middle
+        // finger crosses the unloaded hook. Separate the MCPs only during
+        // that slide, before fitting the distal surface to the moving bevel.
+        if (columnPinch.upperApproach === 'preparing' && turn.gesture?.kind === 'flick'
+          && turn.gesture.hand === side && turn.gesture.style === 'indexHook' && !turn.gesture.finger2) {
+          const slide = columnPinch.weight;
+          const clearance = THREE.MathUtils.smootherstep(slide, 0, .20) * (1 - THREE.MathUtils.smootherstep(slide, .26, .55));
+          h.model.fingers.index.root.rotateZ((side === 'R' ? -.032 : .032) * clearance);
+        }
         if (columnPinch.unloadIntoUpper && turn.gesture?.kind === 'flick' && turn.gesture.hand === side) surface?.seatColumnUpperIndex(turn.lastAngle, side);
         else surface?.clearSurface(stroke, 3, 'index', true, false, true);
         surface?.clearSurface(stroke, 3, 'thumb', true, false, true);
@@ -8173,6 +9621,14 @@ export default class HandsRig extends THREE.Group {
           'index', seat.returning ? undefined : seat.dir);
       }
       const receivingSlice = turn && (turn.axis === 'x' || turn.axis === 'z') && sameLayers(turn.layers, [1]);
+      // The unloaded F index can still graze the stationary bevel while
+      // the opposite wrist turns. Fit just the root, in both players.
+      if (order === 3 && turn?.axis === 'x' && sameLayers(turn.layers, [side === 'L' ? 2 : 0])
+        && turn.gesture?.kind === 'weld' && !turn.gesture.hands.includes(side)
+        && h.flickAxis === 'z' && h.flickLayer === 'high' && h.flickStyle === 'topPush'
+        && h.flickFinger === 'index' && !h.flickFinger2 && (h.reachT || h.flickDecay)) {
+        this.layerContact(h.model)?.clearLoadedPad({ axis: turn.axis, layers: turn.layers, angle: turn.lastAngle }, order, 'index');
+      }
       if (order === 3 && turn && (receivingSlice || turn.axis === 'y' && sameLayers(turn.layers, [2])) && turn.gesture?.kind === 'flick'
         && turn.gesture.hand !== side && h.flickAxis === 'z' && h.flickLayer === 'high'
         && h.flickStyle === 'topPush' && h.flickFinger === 'index' && !h.flickFinger2 && (h.reachT || h.flickDecay)) {

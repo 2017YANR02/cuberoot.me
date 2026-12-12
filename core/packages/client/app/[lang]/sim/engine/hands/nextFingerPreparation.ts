@@ -127,23 +127,29 @@ function digitSurface(model: HandModel, finger: FingerName) {
 /** A quarter turn sweeps the corners out to the circumscribed radius.
  * Check the outgoing digit, including its nail, in the settled cube frame. */
 export function clearsOuterSweep(model: HandModel, finger: FingerName, axis: 'y' | 'z', toRig: Matrix4) {
+  return clearsTurnSweep(model, finger, { axis, layers: [2] }, toRig);
+}
+
+/** Three-layer cube in rig coordinates. Include the nail and the entire turning square. */
+export function clearsTurnSweep(model: HandModel, finger: FingerName, turn: Pick<FollowingTurn, 'axis' | 'layers'>, toRig: Matrix4) {
   const segments = hull(model, finger);
   if (!segments) return false;
   refreshSurface(model, segments);
+  const axis = axes.indexOf(turn.axis), u = axes[(axis + 1) % 3], v = axes[(axis + 2) % 3];
   const local = new Matrix4(), point = new Vector3();
   for (const segment of segments) {
     local.multiplyMatrices(toRig, segment.joint.matrixWorld);
     for (const mark of segment.surface) {
       point.copy(mark.p).applyMatrix4(local);
-      if (point[axis] >= SIZE / 2 - 1 && point[axis] <= half + 1
-        && Math.hypot(point.x, axis === 'y' ? point.z : point.y) <= half * Math.SQRT2 + 1) return false;
+      if (Math.hypot(point[u], point[v]) > half * Math.SQRT2 + 1) continue;
+      if (turn.layers.some(layer => point[turn.axis] >= (layer - 1.5) * SIZE - 1 && point[turn.axis] <= (layer - .5) * SIZE + 1))
+        return false;
     }
   }
   return true;
 }
 
-/** Ordinary rests retain three joint rotations. A parked upper index also
- * retains its metacarpal so the fingertip stays fixed relative to the palm. */
+/** Retain the complete unloaded digit in palm space until another action needs it. */
 export class ReleasedFinger {
   private readonly pose: Quaternion[];
   private readonly joints;
@@ -156,11 +162,12 @@ export class ReleasedFinger {
   showFrontSurface() { this.frontSurface?.(this.surfaceBlend); }
 
   private releaseMs = 0;
-  private settlingMs = 0;
   releasing = false;
   private finishing = false;
   private returningFromHold = false;
   private finalBraceFaces?: number;
+  movingToNewGrip = false;
+  private returningWithGrip = false;
   private returnSwing?: number;
   get finishingReturn() { return this.finishing; }
   returnToGrip() {
@@ -169,14 +176,47 @@ export class ReleasedFinger {
     this.finishing = true;
     this.releasing = true;
   }
-  releaseWhenGripSettles = false;
+  private directToSeat = false;
+  releaseForReuse(order?: number) {
+    if (!this.releasing) this.directToSeat = true;
+    // A parked upper flick needs the same rounded return as a held front
+    // flick. An index already approaching its next sticker stays on that path.
+    if (this.holdFrontExit || this.holdHomeFrontExit
+      || order === 3 && !this.hold && !this.awaitingClearance && !this.parkedFrontIndex
+      || this.untilFormulaEnd && !this.awaitingClearance && !this.waitingForFront && this.upperIndexPhase !== 'approaching') this.returnToGrip();
+    else this.releasing = true;
+  }
+  private clearanceRequested = false;
+  requestClearance() { this.clearanceRequested = true; }
+  preparingRelay = false;
+  relayHandoff?: FollowingTurn;
+  stagedRelayPose?: readonly Quaternion[];
+  private previousRelayPose?: Quaternion[];
+
+  /** Follow the second digit's own staged bend while the first digit prepares.
+   * apply() checks this candidate against the live turn and adjacent fingers. */
+  approachRelaySeat(target: readonly Quaternion[], dt: number, model: HandModel, toRig: Matrix4, turn: FollowingTurn,
+    order: number, angle: number, hasOtherSupport: (faces: number) => boolean) {
+    const faces = this.atHeldPose(() => supportFaces(model, this.finger, toRig, turn, order, angle));
+    if (faces >> 6 || faces && !hasOtherSupport(faces)) return;
+    const fraction = 1 - Math.exp(-Math.min(dt, 32) / 52);
+    this.previousRelayPose = this.pose.map(q => q.clone());
+    this.pose.forEach((joint, i) => joint.slerp(target[i], fraction));
+    this.preparingRelay = true;
+    return true;
+  }
   parkedFrontIndex = false;
   returnWithWrist = false;
   sliceIndexSkin?: 'driver' | 'support';
   waitingForFront = false;
+  heldAcrossOppositeGrip = false;
   upperIndexPhase?: 'unloading' | 'parked' | 'approaching';
   /** The two slabs this digit was driving before its authored withdrawal. */
   wideStroke?: FollowingTurn;
+  outgoingStroke?: FollowingTurn;
+  nextRingCorner?: FollowingTurn;
+  followingBrace?: FollowingTurn;
+  nextWrist?: FollowingTurn;
   forStep?: number;
   cleared = false;
 
@@ -192,18 +232,28 @@ export class ReleasedFinger {
   }
 
   get untilFormulaEnd() { return this.hold === 'formulaEnd'; }
-  get fromPair() { return this.hold === 'paired'; }
+  get terminalRelay() { return this.hold === 'terminalRelay'; }
+  get fromPair() { return this.hold === 'paired' || this.hold === 'pairedSliceExit'; }
   get holdHomeFrontExit() { return this.hold === 'homeFrontExit'; }
   get holdFrontExit() { return this.hold === 'frontExit'; }
-  get holdSliceExit() { return this.hold === 'sliceExit'; }
+  get holdSliceExit() { return this.hold === 'sliceExit' || this.hold === 'pairedSliceExit'; }
   constructor(readonly hand: HandSide, readonly finger: FingerName, model: HandModel,
-    public awaitingClearance: boolean, private readonly hold?: 'formulaEnd' | 'sliceExit' | 'handoff' | 'frontExit' | 'homeFrontExit' | 'paired') {
-    const { root, mid, tip } = model.fingers[finger];
-    this.joints = hold ? fingerJoints(model, finger) : [root, mid, tip];
+    public awaitingClearance: boolean, private readonly hold?: 'formulaEnd' | 'sliceExit' | 'handoff' | 'frontExit' | 'homeFrontExit' | 'paired' | 'pairedSliceExit' | 'terminalRelay') {
+    this.joints = fingerJoints(model, finger);
     this.pose = this.joints.map(j => j.quaternion.clone());
   }
 
   private sliceReturn?: { at: number; pose: Quaternion[] }[];
+
+  // The raised palm of an index/ring relay withdraws over the back
+  // corner. Curl the lead around it once, retaining both distal bends.
+  private palmClearance = 0;
+  clearReturningPalm(decay: number) {
+    const curl = .25 * (1 - MathUtils.smoothstep(decay, .12, .6));
+    if (curl <= this.palmClearance) return;
+    this.pose[this.pose.length - 3].multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), this.palmClearance - curl));
+    this.palmClearance = curl;
+  }
 
   private preparingDuringWithdrawal = false;
 
@@ -225,37 +275,75 @@ export class ReleasedFinger {
     this.joints.forEach((joint, i) => joint.quaternion.copy(this.pose[i]));
   }
 
+  /** The native pose underneath a hold may already be clear of the next cut. */
+  atHeldPose<T>(read: () => T): T {
+    const native = this.joints.map(joint => joint.quaternion.clone());
+    this.restore();
+    this.joints[0].updateWorldMatrix(true, true);
+    try {
+      return read();
+    } finally {
+      this.joints.forEach((joint, i) => joint.quaternion.copy(native[i]));
+      this.joints[0].updateWorldMatrix(true, true);
+    }
+  }
+
+  blocksTurnSweep(model: HandModel, toRig: Matrix4, next: FollowingTurn) {
+    return this.atHeldPose(() => !clearsTurnSweep(model, this.finger, next, toRig));
+  }
+
+  tryFinalReturn(model: HandModel, toRig: Matrix4, turn: FollowingTurn, order: number, angle: number,
+    hasOtherSupport: (faces: number) => boolean) {
+    const faces = this.atHeldPose(() => supportFaces(model, this.finger, toRig, turn, order, angle));
+    // Keep pressure on a moving slab. A stationary pad can leave once
+    // other seated digits cover all the faces it was holding.
+    if (!faces || !(faces >> 6) && hasOtherSupport(faces)) {
+      this.returningWithGrip = this.movingToNewGrip;
+      this.finalBraceFaces = faces;
+      this.returnToGrip();
+    }
+  }
+
   /** Apply after both native hands are seated. A rejected hold cannot become
    * active again on the next frame as a moving corner leaves the fingertip. */
   apply(model: HandModel, neighbors: readonly SegmentBounds[], toRig: Matrix4,
-    turn: FollowingTurn, order: number, angle: number, dt: number, dedicatedSupport = false, preparation = 0) {
+    turn: FollowingTurn, order: number, angle: number, dt: number, dedicatedSupport = false, preparation = 0, handoffAngle?: number, independentlyBraced = false, onNextBearing?: () => boolean) {
+    let previousPose = this.previousRelayPose;
+    this.previousRelayPose = undefined;
     const segments = hull(model, this.finger);
     if (!segments) return false;
     const native = this.joints.map(j => j.quaternion.clone());
-    // Ordinary rests ease out along the withdrawal. The wrist handoff has
-    // already reached its authored release pose and holds it immediately.
-    if (!this.hold && !this.parkedFrontIndex && !this.releasing && !this.cleared && this.settlingMs < 90 && dt > 0) {
-      const follow = 1 - MathUtils.smootherstep(this.settlingMs, 0, 90);
-      const share = 1 - (1 - follow) ** (dt / (1000 / 60));
-      this.pose.forEach((q, i) => q.slerp(native[i], share));
-      this.settlingMs += dt;
+    if (this.clearanceRequested) {
+      this.clearanceRequested = false;
+      if (!this.releasing && !dedicatedSupport) {
+        previousPose ??= this.pose.map(q => q.clone());
+        const fraction = 1 - Math.exp(-Math.min(dt, 32) / 90);
+        this.pose.forEach((q, i) => q.slerp(native[i], fraction));
+      }
     }
+    if (this.directToSeat && this.releasing && native.every((q, i) => this.pose[i].angleTo(q) < .001)) return false;
     if (order === 3 && this.returningFromHold && this.finger === 'index' && this.releaseMs === 0) {
       // An earlier moving layer may have shortened the hold. Its accepted
       // pose is now the starting point for a new path around the resting cube.
       this.cleared = false;
     }
     // The outward knuckle arc is calibrated for the parked upper index only.
-    const curved = this.untilFormulaEnd && this.returningFromHold && !this.cleared;
+    const curved = this.finger === 'index' && this.untilFormulaEnd && this.returningFromHold && !this.cleared;
     const approaching = this.upperIndexPhase === 'approaching';
-    const duration = this.holdSliceExit ? 380 : this.returningFromHold || approaching ? 300 : 145;
+    const withdrawalMs = 380;
+    const gripBlendMs = this.holdSliceExit && this.returningWithGrip ? 240 : 0;
+    const duration = this.holdSliceExit ? withdrawalMs + gripBlendMs : this.returningFromHold || approaching ? 300 : 145;
     const landingFrontBrace = (this.holdHomeFrontExit || this.holdFrontExit)
       && turn.axis === 'z' && turn.layers.length === 1 && turn.layers[0] === order - 1;
     if (this.releasing) {
-      const elapsed = this.releaseMs + (this.finishing ? Math.min(dt, 32) : dt);
+      // A parked index needed by the next stroke shares the carrier's clock.
+      // Preserve intermediate poses even at the highest playback speed.
+      const reuseOnWrist = this.untilFormulaEnd && this.forStep !== undefined && turn.axis === 'x';
+      const boundedReturn = this.finishing || order === 3;
+      const elapsed = this.releaseMs + (boundedReturn ? Math.min(dt, reuseOnWrist ? duration / 5 : 32) : dt);
       // In slow playback the support index returns alongside the opposite
       // front flick. Resume the same clock if the layer finishes first.
-      const travel = Math.abs(angle) / (Math.PI / 4);
+      const travel = Math.abs(angle) / MathUtils.degToRad(48);
       // A home F carried through R′ starts farther outside. Its calibrated
       // time-based arc clears the corner before the front slab swings into it.
       this.releaseMs = this.returningFromHold && this.holdFrontExit && landingFrontBrace
@@ -266,24 +354,29 @@ export class ReleasedFinger {
     const onWrist = (this.parkedFrontIndex || this.returnWithWrist) && this.releasing && turn.axis === 'x'
       && (turn.layers.length === 1 || this.returnWithWrist && turn.layers.length === 2);
     const columnReturn = onWrist && turn.layers.length === 2;
-    const remaining = 1 - (onWrist ? MathUtils.smootherstep(Math.abs(angle), columnReturn ? 0 : .06, columnReturn ? .60 : 1.40)
+    const remaining = 1 - (handoffAngle !== undefined ? MathUtils.smootherstep(handoffAngle, Math.PI / 4, Math.PI / 2)
+      : onWrist ? MathUtils.smootherstep(Math.abs(angle), columnReturn ? 0 : .06, columnReturn ? .60 : 1.40)
       : this.holdSliceExit ? Math.min(1, this.releaseMs / duration) : MathUtils.smootherstep(this.releaseMs, 0, duration));
     // After a clearance correction the captured pose is already partway home.
     // Apply only the remaining fraction of the return to that displayed pose.
     const weight = Math.min(1, remaining / this.remainingAtCapture);
     this.surfaceBlend = this.retainedSurface * weight;
     if (!weight) return false;
-    const place = (w: number) => {
+    const place = (w: number, direct = false) => {
       const path = this.sliceReturn;
-      if (path && !this.cleared && w < 1) {
-        const at = 1 - w;
+      if (!direct && path && !this.cleared && w < 1) {
+        const progress = 1 - w;
+        const at = gripBlendMs ? Math.min(progress * duration / withdrawalMs, path[path.length - 1].at) : progress;
         const next = path.findIndex(row => row.at > at);
         const from = path[next < 0 ? path.length - 1 : next - 1];
         const to = path[next];
         const t = (at - from.at) / ((to?.at ?? 1) - from.at);
         // When the index has another stroke, leave the homeward path as the
         // new seat becomes ready, before the fingertip passes that seat.
-        const towardSeat = this.preparingDuringWithdrawal ? preparation * MathUtils.smootherstep(at, .05, .5) : 0;
+        // During a regrip follow the withdrawal around the corner, then
+        // blend into the new wrist's seat before the old grip path runs out.
+        const towardSeat = gripBlendMs ? MathUtils.smoothstep(progress * duration, withdrawalMs * .7, duration)
+          : this.preparingDuringWithdrawal ? preparation * MathUtils.smootherstep(at, .05, .5) : 0;
         this.joints.forEach((joint, i) => joint.quaternion.slerpQuaternions(from.pose[i], (to?.pose ?? native)[i], t)
           .slerp(native[i], towardSeat));
       } else {
@@ -291,13 +384,13 @@ export class ReleasedFinger {
       }
       // The straight joint blend cuts through the stationary cube corner.
       // Open the knuckle outward and tuck the distal joints through mid-return.
-      if (this.returnSwing && !this.cleared) {
+      if (!direct && this.returnSwing && !this.cleared) {
         const f = model.fingers.index, lift = Math.sin(Math.PI * w) ** .65;
         // Swing the unloaded index around the edge, then close on its seat.
         const swing = this.returnSwing * lift;
         f.root.quaternion.multiply(new Quaternion().setFromEuler(new Euler(
           -.5 * model.side * swing, .8 * swing, model.side * swing, 'YZX')));
-      } else if (curved || approaching) {
+      } else if (!direct && (curved || approaching)) {
         const f = model.fingers.index, lift = Math.sin(Math.PI * w), side = model.side;
         f.root.quaternion.multiply(new Quaternion().setFromEuler(new Euler(
           -.12 * side * lift, (approaching ? .65 : .34) * lift, .24 * side * lift, 'YZX')));
@@ -326,7 +419,14 @@ export class ReleasedFinger {
     // During preparation the target pad becomes a brace only after it lands.
     let support = approaching && !dedicatedSupport && turn.layers.length === order ? 0
       : supportFaces(model, this.finger, toRig, turn, order, angle, true) & (freeUpper ? 63 : 4095);
-    if (order === 3 && this.returningFromHold && !dedicatedSupport && (turn.layers.length === order || landingFrontBrace)) {
+    // Between turns or during a supported wrist turn, the grip underneath a parked
+    // index can touch a face the displayed digit never held. Preserve its
+    // actual contacts without pulling it back to that hypothetical brace.
+    if (independentlyBraced && !dedicatedSupport) {
+      place(1);
+      support &= supportFaces(model, this.finger, toRig, turn, order, angle);
+    }
+    if (order === 3 && this.returningFromHold && !dedicatedSupport && (this.finalBraceFaces !== undefined || turn.layers.length === order || landingFrontBrace)) {
       // A pad that is still in the air cannot be a brace for the landing
       // grip yet. Keep existing braces during withdrawal, and let the pad
       // approach any new support face on the normal return clock.
@@ -337,6 +437,7 @@ export class ReleasedFinger {
       support &= this.finalBraceFaces;
     }
     const obstacles = new Map<SegmentBounds['digit'], FingerObstacle>();
+    const wideToCorner = order === 3 && approaching && !!this.wideStroke;
     const safe = () => {
       if (depth() > Math.max(-.15, before) + 1e-5) return false;
       const lostFaces = support & ~supportFaces(model, this.finger, toRig, turn, order, angle, true);
@@ -361,6 +462,9 @@ export class ReleasedFinger {
         const flex = (f.restBend?.[i] ?? 0) - new Euler().setFromQuaternion(joint.quaternion, 'YZX').y;
         if (flex < low - 1e-6 || flex > high + 1e-6) return false;
       }
+      // The palm opens from its wide grip as the parked index approaches U8/U6.
+      // The middle finger's web deforms with the candidate, so sample it live.
+      if (wideToCorner && new FingerObstacle(digitSurface(model, 'middle')).intersections(digitSurface(model, 'index'))) return false;
       const after = segmentBounds(model, this.finger, toRig);
       const checked = new Set<SegmentBounds['digit']>();
       let skin: ReturnType<typeof digitSurface> | undefined;
@@ -369,13 +473,31 @@ export class ReleasedFinger {
         checked.add(n.digit);
         skin ??= digitSurface(model, this.finger);
         let obstacle = obstacles.get(n.digit);
-        if (!obstacle) {
+        // Adjacent knuckle skin is weighted to both fingers. Re-sample the
+        // marked driver's index neighbour at the candidate middle pose.
+        const sharedKnuckle = this.cleared && this.finger === 'middle' && n.digit.model === model && n.digit.name === 'ring'
+          || this.finger === 'middle' && this.untilFormulaEnd && this.outgoingStroke?.axis === 'y'
+          && n.digit.model === model && n.digit.name === 'index';
+        if (!obstacle || sharedKnuckle) {
           obstacle = new FingerObstacle(digitSurface(n.digit.model, n.digit.name));
           obstacles.set(n.digit, obstacle);
         }
         return !obstacle.intersections(skin);
       }));
     };
+    if (this.directToSeat) {
+      place(weight, true);
+      if (safe()) {
+        // The finger can take load just before the final fraction of a
+        // degree settles. Keep the displayed pose for the handoff frame.
+        const tolerance = MathUtils.degToRad(this.finger === 'index' ? .30 : .25);
+        const seated = onNextBearing && this.releasing
+          && this.joints.every((joint, i) => joint.quaternion.angleTo(native[i]) < tolerance)
+          && onNextBearing();
+        return !seated;
+      }
+      if (weight < 1) this.directToSeat = false;
+    }
     if (!this.holdSliceExit && order === 3 && (this.returningFromHold || onWrist) && this.finger === 'index' && !this.cleared && this.returnSwing === undefined) {
       // Test the withdrawal in the landing grip, before the first visible
       // sample. Keep the direct path when it already clears the cube.
@@ -401,6 +523,55 @@ export class ReleasedFinger {
     }
     place(weight);
     if (safe()) return true;
+    const sliceCorner = order === 3 && this.untilFormulaEnd && this.finger === 'index'
+      && turn.axis === 'z' && turn.layers.length === 1 && turn.layers[0] === 1;
+    const upperPartner = this.finger === 'middle' && this.outgoingStroke?.axis === 'y'
+      && this.outgoingStroke.layers.includes(order - 1) && (order === 3 ? this.untilFormulaEnd : independentlyBraced);
+    if ((sliceCorner || upperPartner) && !this.releasing && !dedicatedSupport) {
+      // Clear the corner (or the lead index alongside it) at the MCP. Keep
+      // both interphalangeal joints at their actual unloaded bend.
+      const digit = model.fingers[this.finger];
+      const local = toRig.clone().multiply(digit.root.matrixWorld);
+      const tip = digit.tip.localToWorld(digit.tipOffset?.clone() ?? new Vector3()).applyMatrix4(toRig);
+      const direction = tip.clone().applyMatrix4(local.clone().invert()).normalize();
+      const outward = sliceCorner ? new Vector3(tip.x, tip.y, 0) : new Vector3(tip.x, 0, tip.z).normalize();
+      if (upperPartner) {
+        const index = model.fingers.index;
+        const otherTip = index.tip.localToWorld(index.tipOffset?.clone() ?? new Vector3()).applyMatrix4(toRig);
+        outward.add(tip.clone().sub(otherTip).normalize());
+      }
+      const lift = direction.cross(outward.transformDirection(local.invert())).normalize();
+      for (let i = 1; i <= 6; i++) {
+        digit.root.rotateOnAxis(lift, .025);
+        digit.root.updateWorldMatrix(true, true);
+        if (safe()) {
+          this.capture();
+          this.cleared = true;
+          return true;
+        }
+      }
+    }
+    if (previousPose && !this.releasing) {
+      // A blocked advance need not discard the last accepted bend. Recheck
+      // it against this frame's moving slab and supporting fingers first.
+      const candidate = this.pose.map(q => q.clone());
+      const tryFraction = (t: number) => {
+        this.pose.forEach((q, i) => q.slerpQuaternions(previousPose[i], candidate[i], t));
+        place(weight);
+      };
+      tryFraction(0);
+      if (safe()) {
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 6; i++) {
+          const mid = (lo + hi) / 2;
+          tryFraction(mid);
+          if (safe()) lo = mid; else hi = mid;
+        }
+        tryFraction(lo);
+        return true;
+      }
+      // The turn has entered even the previous pose. Trim its occupied part.
+    }
     if (this.returnSwing !== undefined && !this.cleared) {
       // The other hand may still be withdrawing. Allow a small extra
       // lateral swing around its moving knuckle or the corner of the cube.
@@ -422,6 +593,19 @@ export class ReleasedFinger {
       if (safe()) lo = mid; else hi = mid;
     }
     place(lo);
+    if ((wideToCorner || upperPartner && order === 3 && turn.layers.length === order) && !safe()) {
+      // Keep the accepted flexion and try the smallest lateral clearance first.
+      const root = model.fingers[this.finger].root, trimmed = root.quaternion.clone();
+      const offsets = wideToCorner ? [.025, .05, .075, .10, .125, .15, .175, .20, .225] : [.025, .05, .075];
+      for (const splay of offsets.flatMap(offset => [-offset, offset])) {
+        root.quaternion.copy(trimmed);
+        root.rotateZ(splay);
+        root.updateWorldMatrix(true, true);
+        if (safe()) break;
+        root.quaternion.copy(trimmed);
+        root.updateWorldMatrix(true, true);
+      }
+    }
     this.remainingAtCapture = remaining;
     this.retainedSurface *= lo;
     this.surfaceBlend = this.retainedSurface;
@@ -429,7 +613,7 @@ export class ReleasedFinger {
     // A scheduled release has a fixed deadline even if the swept surface moves.
     // During a wrist handoff a passing corner can require the entire native
     // pose for this frame. Keep that accepted bend as the new rest.
-    return lo > .02 || this.untilFormulaEnd && !this.releasing;
+    return lo > .02 || (this.untilFormulaEnd || this.terminalRelay) && !this.releasing;
   }
 }
 
@@ -448,7 +632,7 @@ export function calibratedSticker(point: Vector3, normal: Vector3, turn: Followi
 }
 
 /** Locate the first load-bearing surface in the completed turn's cube frame. */
-export function preparedSticker(model: HandModel, name: FingerName, next: FollowingTurn, order: number, nail: boolean, bearing?: { center: Vector3; normal: Vector3 }, toRig?: Matrix4) {
+export function preparedSticker(model: HandModel, name: FingerName, next: FollowingTurn, order: number, nail: boolean, bearing?: { center: Vector3; normal: Vector3; sidePad?: boolean }, toRig?: Matrix4) {
   const segments = hull(model, name);
   if (!segments) return;
   refreshSurface(model, segments);
@@ -457,6 +641,8 @@ export function preparedSticker(model: HandModel, name: FingerName, next: Follow
   const direction = new Vector3(0, 0, nail ? -1 : 1).transformDirection(matrix);
   // Some calibrated strokes start a short distance above their known sticker.
   // That pose is a valid standby position; the actual stroke must still seat it.
+  const opposedThumb = order === 3 && name === 'thumb' && !nail && bearing?.normal.y === -1
+    && next.axis === 'z' && next.layers.length === 1 && next.layers[0] === 2;
   let best: Sticker | undefined, gap = bearing ? Math.min(pitch / 5, 12) : 3;
   for (const landmark of distal.surface) {
     if (nail ? landmark.vertex !== undefined : !landmark.pad) continue;
@@ -467,13 +653,15 @@ export function preparedSticker(model: HandModel, name: FingerName, next: Follow
     if (!next.layers.includes(Math.round((center[next.axis] + half) / pitch - .5))) continue;
     for (const axis of axes) {
       const normal = axisVector[axis].clone().multiplyScalar(Math.sign(point[axis]));
-      if (direction.dot(normal) > -.15) continue;
+      // The opposed thumb can bear on the side of its curved pad. Its distal
+      // bone normal alone cannot reject a pad vertex on the calibrated face.
+      if (direction.dot(normal) > -.15 && !opposedThumb && !bearing?.sidePad) continue;
       const face = center.clone();
       face[axis] = normal[axis] * half;
       if (bearing && (normal.dot(bearing.normal) < .95 || axes.some(a => a !== axis && Math.abs(face[a] - bearing.center[a]) > pitch / 2))) continue;
       const outside = point.clone().sub(face);
       for (const along of axes) if (along !== axis) outside[along] = Math.max(0, Math.abs(outside[along]) - pitch * 28 / 64);
-      if (toRig && outside.dot(normal) < 0) continue;
+      if ((toRig || opposedThumb) && outside.dot(normal) < 0) continue;
       const hovering = outside.lengthSq() >= (toRig ? 2.5 ** 2 : 9);
       if (hovering && (!bearing || outside.dot(normal) <= 0 || axes.some(a => a !== axis && outside[a] !== 0))) continue;
       if (outside.lengthSq() >= gap * gap) continue;
@@ -487,7 +675,7 @@ export function preparedSticker(model: HandModel, name: FingerName, next: Follow
 // Six bits per slab record opposing pad contacts. A single pad bridging an edge
 // cannot count as both sides of the pinch.
 export function supportFaces(model: HandModel, name: FingerName, toRig: Matrix4,
-  current: FollowingTurn, order: number, angle: number, refreshed = false) {
+  current: FollowingTurn, order: number, angle: number, refreshed = false, faceTolerance = 2.5) {
   const distal = hull(model, name)?.[2];
   if (!distal) return 0;
   const local = toRig.clone().multiply(distal.joint.matrixWorld), point = new Vector3();
@@ -509,7 +697,7 @@ export function supportFaces(model: HandModel, name: FingerName, toRig: Matrix4,
     if (moving) point.applyAxisAngle(axisVector[current.axis], angle);
     for (let i = 0; i < axes.length; i++) {
       const a = axes[i];
-      if (Math.abs(Math.abs(point[a]) - half) > 2.5) continue;
+      if (Math.abs(Math.abs(point[a]) - half) > faceTolerance) continue;
       if (axes.some(t => t !== a && Math.abs(point[t]) > half - 2)) continue;
       mask |= 1 << ((moving ? 6 : 0) + 2 * i + Number(point[a] > 0));
     }
@@ -537,12 +725,15 @@ export function matchesHandSeat(model: HandModel, expected: ReturnType<typeof ha
 }
 
 export interface FingerSeat {
+  thumbBracePose?: Quaternion[];
+  topBrace?: boolean;
   gesture?: HandGesture;
+  relayPartner?: { hand: HandSide; finger: FingerName; pose: Quaternion[]; atHandoff?: boolean };
   hand: HandSide;
   finger: FingerName;
   approach: Quaternion[][];
   readyHands?: Record<HandSide, ReturnType<typeof handSeat>>;
-  fixedFrontContacts?: Record<HandSide, Partial<Record<FingerName, number>>>;
+  fixedContacts?: Record<HandSide, Partial<Record<FingerName, number>>>;
   wideBrace?: boolean;
   beforeRegrip?: boolean;
   standbyOnly?: boolean;
@@ -559,10 +750,16 @@ export interface FingerSeat {
 
 /** Overlay one free digit. The current gesture continues to own the wrist and every supporting digit. */
 export class FingerPreparation {
+  thumbBrace?: FingerPreparation;
   weight = 0;
   fromSliceRest = false;
-  unloadedIndex?: Quaternion[];
+  unloadedPose?: Quaternion[];
+  fromParkedUpperIndex = false;
+  // The relay's lead index is already beside the upper corner after its first flick.
+  fromUpperRelay = false;
+  private outsideSideFace = false;
   private unusedReachMs = 0;
+  private readonly clearanceNeeded = new Map<FingerName, boolean>();
   private readonly slabs = new TurningSlabs();
   private readonly local = new Matrix4();
   private readonly point = new Vector3();
@@ -579,8 +776,10 @@ export class FingerPreparation {
       && !!seat.upperSideNail && !seat.beforeRegrip && seat.sticker.normal.x === (fixed === 0 ? -1 : 1);
   }
 
-  apply(model: HandModel, others: readonly SegmentBounds[], toRig: Matrix4, angle: number, desired: number, dt: number, remainingSupport: () => { faces: number; pinches: number; loadedFaces: number; loadedPinches: number }, nativeShare = 0, coordinatedReach = false) {
+  apply(model: HandModel, others: readonly SegmentBounds[], toRig: Matrix4, angle: number, desired: number, dt: number, remainingSupport: () => { faces: number; pinches: number; loadedFaces: number; loadedPinches: number }, nativeShare = 0, coordinatedReach = false,
+    releaseIfUnloaded?: ReadonlyMap<FingerName, () => boolean>) {
     const { finger, approach, sticker, nail } = this.seat;
+    const thumbApproach = this.order === 3 && this.seat.gesture?.kind === 'flick' && this.seat.gesture.style === 'homeThumbLift';
     const segments = hull(model, finger);
     if (!segments) return;
     const joints = fingerJoints(model, finger), base = joints.map(joint => joint.quaternion.clone());
@@ -602,7 +801,7 @@ export class FingerPreparation {
         this.local.multiplyMatrices(toRig, segment.joint.matrixWorld);
         for (const mark of segment.surface) {
           this.point.copy(mark.p).applyMatrix4(this.local);
-          const localDepth = this.slabs.depth(this.point);
+          const localDepth = thumbApproach || this.seat.topBrace ? this.slabs.cubeletDepth(this.point) : this.slabs.depth(this.point);
           depth = Math.max(depth, localDepth);
           if (remaining && !wrongContact && localDepth >= -contactBand - .2 && movingSlot(this.point)) {
             this.delta.copy(this.point).applyAxisAngle(rotation, -remaining);
@@ -640,7 +839,25 @@ export class FingerPreparation {
       return [Math.min(value, low), Math.max(value, high)];
     });
     const native = inspect();
-    const originalFaces = supportFaces(model, finger, toRig, this.current, this.order, angle, true);
+    // A released digit can be clear while its underlying grip is on a sticker.
+    // Measure the skin at the displayed pose before deciding which brace is lost.
+    const held = nativeShare < 1 && (this.order === 3 || finger === 'ring' && axis === 'y') && this.unloadedPose;
+    if (held) {
+      const previous = this.previous ?? held;
+      joints.forEach((joint, i) => joint.quaternion.copy(previous[i]));
+      joints[0].updateWorldMatrix(true, true);
+    }
+    const originalFaces = supportFaces(model, finger, toRig, this.current, this.order, angle, !held);
+    if (held) {
+      // An unloaded nail already outside the side face can approach its
+      // sticker directly. The rear-bevel lift belongs to a back-face start.
+      if (!this.previous && this.seat.upperSideNail && digit.tipOffset) {
+        const tip = this.point.copy(digit.tipOffset).applyMatrix4(digit.tip.matrixWorld).applyMatrix4(toRig);
+        this.outsideSideFace = tip.x * sticker.normal.x >= half && Math.abs(tip.z) < half;
+      }
+      joints.forEach((joint, i) => joint.quaternion.copy(base[i]));
+      joints[0].updateWorldMatrix(true, true);
+    }
     const upperToRing = this.order === 3 && this.seat.lowerPush && axis === 'y' && layers.length === 1 && layers[0] === 2
       && !this.current.push && !this.current.annotation?.finger && !this.current.annotation?.contact
       && !this.current.pin && !this.current.explicitPath
@@ -650,35 +867,59 @@ export class FingerPreparation {
     const oppositeNail = this.order === 3 && this.current.axis === 'x' && this.current.layers.length === 1
       && this.current.layers[0] === (model.side === 1 ? 2 : 0) && nail && finger === 'index'
       && sticker.normal.x === -model.side && sticker.center.y > 0 && sticker.center.z === 0;
+    const bottomNail = this.order === 3 && axis === 'x' && layers.length === 1
+      && layers[0] === (model.side === 1 ? 2 : 0) && this.seat.gesture?.kind === 'flick'
+      && this.seat.gesture.style === 'lowerRingNail' && finger === 'ring';
     const slicePad = this.seat.slicePress;
+    const backCorner = this.order === 3 && axis === 'x' && layers.length === 1
+      && layers[0] === (model.side === 1 ? 2 : 0) && this.seat.gesture?.kind === 'flick'
+      && this.seat.gesture.style === 'topPush' && finger === 'index' && sticker.normal.z === -1;
     const sliceApproach = oppositeNail && quarters === 1 && !this.current.push && !this.current.pin
       && !this.current.explicitPath && !this.current.annotation?.finger && !this.current.annotation?.contact
       && this.seat.gesture?.kind === 'flick' && this.seat.gesture.style === 'sliceNail';
     const targetPose = new Quaternion();
-    const apply = (weight: number) => {
+    const apply = (weight: number, preview = false) => {
       const position = weight * (approach.length - 1);
       const from = Math.floor(position), to = Math.min(from + 1, approach.length - 1);
       // The wrist-to-front path starts at the displayed pose and already
       // contains the lift over the back edge. Blending it twice cuts the corner.
-      const blend = this.seat.frontReach ? 1 : approach.length === 1 ? weight : MathUtils.smoothstep(weight, 0, .45);
+      const blend = this.seat.frontReach || thumbApproach ? 1 : approach.length === 1 ? weight : MathUtils.smoothstep(weight, 0, .45);
       joints.forEach((joint, i) => {
-        if (this.unloadedIndex) {
-          targetPose.slerpQuaternions(this.unloadedIndex[i], approach[approach.length - 1][i], weight);
-          joint.quaternion.copy(targetPose).slerp(base[i], nativeShare);
+        if (this.unloadedPose) {
+          if (!this.outsideSideFace && (stationaryColumnNail || oppositeNail || bottomNail) && approach.length > 1) {
+            // Follow the demonstrated lift around the back edge from the actual
+            // released bend; a chord to the final nail pose cuts across the pad.
+            targetPose.slerpQuaternions(approach[from][i], approach[to][i], position - from);
+            joint.quaternion.slerpQuaternions(this.unloadedPose[i], targetPose, blend);
+          } else {
+            joint.quaternion.slerpQuaternions(this.unloadedPose[i], approach[approach.length - 1][i], weight);
+          }
+          joint.quaternion.slerp(base[i], nativeShare);
         } else {
           targetPose.slerpQuaternions(approach[from][i], approach[to][i], position - from);
+          if (this.fromUpperRelay) targetPose.slerp(approach[approach.length - 1][i],
+            .25 * MathUtils.smootherstep(weight, .25, .50));
           joint.quaternion.copy(base[i]).slerp(targetPose, blend * (1 - nativeShare));
         }
         // The front-corner approach is already paced along one sampled path.
         // Independent angular caps can send the DIP and MCP to different path times.
-        if (!this.unloadedIndex && !coordinatedReach && !this.seat.frontReach && !this.seat.frontRelayIndex && !oppositeNail && !stationaryColumnNail && !this.seat.upperCorner && !slicePad && this.previous && weight > 0 && nativeShare < 1) {
+        if (!preview && !this.unloadedPose && !thumbApproach && !coordinatedReach && !backCorner && !this.seat.frontReach && !this.seat.frontRelayIndex && !oppositeNail && !stationaryColumnNail && !this.seat.upperCorner && !slicePad && this.previous && weight > 0 && nativeShare < 1) {
           targetPose.copy(joint.quaternion);
           joint.quaternion.copy(this.previous[i]).rotateTowards(targetPose, dt * .012);
         }
       });
       // The free index passes around the side before seating its nail. The
       // clearance vanishes at both endpoints of the calibrated approach.
-      if (this.unloadedIndex && !this.seat.upperCorner) {
+      // Swing the parked hook around the outside edge before opening onto U8/U6.
+      if (this.unloadedPose && (this.seat.frontReach || this.seat.topBrace)) {
+        const lift = Math.sin(Math.PI * weight) * (1 - nativeShare);
+        const direction = digit.root.worldToLocal(digit.tip.getWorldPosition(this.point)).normalize();
+        const outward = this.target.set(-model.side * (this.seat.topBrace && axis === 'z' ? 2 : 1), 1, 0).transformDirection(
+          this.local.multiplyMatrices(toRig, digit.root.matrixWorld).invert());
+        const amplitude = this.seat.topBrace ? (axis === 'z' ? .47 : .24) : .55;
+        digit.root.rotateOnAxis(this.delta.crossVectors(direction, outward).normalize(), amplitude * lift);
+      }
+      if (this.unloadedPose && this.current.upperFrontRelay === 'prepare' && !this.seat.upperCorner) {
         // Clear the back edge on the way from the released hook to U6.
         digit.root.rotateZ(.50 * Math.sin(Math.PI * weight) * (1 - .4 * weight) * (1 - nativeShare));
       }
@@ -687,11 +928,18 @@ export class FingerPreparation {
         const clearance = MathUtils.smoothstep(weight, .2, .7) * (1 - MathUtils.smoothstep(weight, .82, 1));
         digit.root.rotateOnAxis(axisVector.x, -.08 * clearance * (1 - nativeShare));
       }
+      if (this.fromUpperRelay) {
+        // Clear the passing middle finger with the two distal hinges. The
+        // single-hook approach starts behind the cube and would lift the MCP twice.
+        const clearance = Math.sin(Math.PI * weight) * (1 - nativeShare);
+        digit.mid.rotateY(-.08 * clearance);
+        digit.tip.rotateY(-.16 * clearance);
+      }
       if (this.seat.upperCorner) {
         // Withdraw from the back face before crossing the upper rim to U8.
         const lift = Math.sin(Math.PI * weight) * (1 - nativeShare);
         const curl = lift * (1 - MathUtils.smoothstep(weight, .25, .55));
-        if (this.unloadedIndex) {
+        if (this.unloadedPose) {
           // A parked index starts beside the right face. Tuck it around the
           // side of the moving corner before opening the pad onto U8.
           digit.mid.rotateY(-.43 * lift);
@@ -707,6 +955,16 @@ export class FingerPreparation {
         digit.mid.rotateY(-.05 * curl);
         digit.tip.rotateY(-.085 * curl);
       }
+      if (backCorner) {
+        // Swing outside the back bevel as the pad leaves the underside;
+        // at either endpoint the authored finger pose owns the contact.
+        const direction = digit.root.worldToLocal(digit.tip.getWorldPosition(this.point)).normalize();
+        const outward = this.target.copy(sticker.normal);
+        outward.y -= 1.8 * (1 - MathUtils.smoothstep(weight, .08, .43));
+        outward.transformDirection(this.local.multiplyMatrices(toRig, digit.root.matrixWorld).invert());
+        const swing = this.delta.crossVectors(direction, outward).normalize();
+        digit.root.rotateOnAxis(swing, .48 * Math.sin(Math.PI * weight) * (1 - nativeShare));
+      }
       if (slicePad) {
         // Clear the corner on approach to U5/U3, whether the wrist carries
         // the sticker or stays still. The lift vanishes on the seated pad.
@@ -716,7 +974,7 @@ export class FingerPreparation {
         digit.mid.rotateY(-.025 * lift);
         digit.tip.rotateY(-.05 * lift);
       }
-      if (oppositeNail || stationaryColumnNail) {
+      if (!this.outsideSideFace && (oppositeNail || stationaryColumnNail)) {
         const lift = Math.sin(Math.PI * weight) * (1 - nativeShare);
         // Seat clearance starts at the back bevel. Curl once the nail is above it.
         const curl = lift * MathUtils.smoothstep(weight, .1, .4);
@@ -730,8 +988,9 @@ export class FingerPreparation {
     // Near a wide-turn seam a short attempted advance can still touch the
     // old column. Retain one frame of unused search distance for the next
     // contact check instead of restarting that same blocked step at 144 Hz.
-    const reachMs = this.seat.upperCorner ? 420 : this.seat.frontReach ? 260 : upperToRing && desired > this.weight ? 115 : 145;
-    const step = (dt + this.unusedReachMs) / reachMs;
+    const reachMs = thumbApproach ? 320 : this.fromUpperRelay ? 620 : this.seat.upperCorner ? 420 : this.seat.frontReach ? 260 : upperToRing && desired > this.weight ? 115 : 145;
+    const duration = this.seat.topBrace ? (axis === 'z' ? 350 : 260) : reachMs;
+    const step = (dt + this.unusedReachMs) / duration;
     // With the palm still in its old grip, only pre-shape the free digit.
     // The native wrist preparation owns final sticker contact.
     const reach = this.seat.standbyOnly ? Math.min(desired, .24 * MathUtils.smootherstep(Math.abs(angle), 0, Math.PI / 4))
@@ -740,16 +999,57 @@ export class FingerPreparation {
     // The receiving pad waits above the front corner while the middle finger
     // sweeps past. Close the last part of the reach as the top layer aligns.
     let allowedReach = this.seat.frontReach ? Math.min(reach, MathUtils.smootherstep(Math.abs(angle), 0, Math.PI * .45)) : reach;
+    const alignedAngle = .001;
+    if (this.seat.upperCorner && axis === 'z' && remaining) {
+      // Keep clearance for the last part of the corner's sweep. The parked
+      // pad can finish landing as the moving sticker reaches its final slot.
+      const sweep = Math.abs(remaining);
+      const clearance = Math.min(.04, sweep) + .01 * MathUtils.smoothstep(sweep, 0, alignedAngle);
+      allowedReach = Math.min(allowedReach, 1 - clearance);
+    }
+    if (this.fromUpperRelay) {
+      // Keep the pad just outside the approaching corner until its physical
+      // sticker aligns. Seating early would make clearance unseat it again.
+      allowedReach = Math.min(allowedReach, .94 + .06 * MathUtils.smootherstep(Math.abs(angle),
+        MathUtils.degToRad(155), MathUtils.degToRad(178)));
+    }
     if (this.seat.frontRelayIndex) {
       const degrees = MathUtils.radToDeg(Math.abs(angle));
       const approach = this.seat.hand === 'R' ? MathUtils.smoothstep(degrees, 0, 55)
         : .82 * MathUtils.smoothstep(degrees, 0, 40) + .18 * MathUtils.smootherstep(degrees, 75, 85);
       allowedReach = Math.min(reach, approach);
     }
+    if (this.seat.topBrace && remaining) {
+      allowedReach = Math.min(allowedReach, 1 - .16 * MathUtils.smootherstep(Math.abs(remaining), 0, .22));
+    }
     const trial = this.weight + MathUtils.clamp(allowedReach - this.weight, -step, step);
+    // A parked neighbour may block the middle of the reach even though
+    // its first frame is clear. Probe in the free palm's frame, then restore
+    // the displayed bones before asking any finger to unload its support.
+    if (releaseIfUnloaded && trial > this.weight) {
+      for (const [name, release] of releaseIfUnloaded) {
+        if (!this.clearanceNeeded.has(name)) {
+          let blocked = false;
+          const end = this.seat.standbyOnly ? .24 : this.seat.beforeRegrip ? .35 : 1;
+          for (const fraction of [.25, .5, .75, 1]) {
+            apply(MathUtils.lerp(this.weight, end, fraction), true);
+            joints[0].updateWorldMatrix(true, true);
+            const obstacle = new FingerObstacle(digitSurface(model, name));
+            if (obstacle.intersections(digitSurface(model, finger))) { blocked = true; break; }
+          }
+          joints.forEach((joint, i) => joint.quaternion.copy(base[i]));
+          joints[0].updateWorldMatrix(true, true);
+          this.clearanceNeeded.set(name, blocked);
+        }
+        if (this.clearanceNeeded.get(name) && release()) this.clearanceNeeded.delete(name);
+      }
+    }
     apply(trial);
     let support: ReturnType<typeof remainingSupport> | undefined;
     const obstacles = new Map<SegmentBounds['digit'], FingerObstacle>();
+    // Only the first attempted advance may request a neighbour's release.
+    // Smaller trial poses below are probes for the safe position of this frame.
+    let probeClearance = trial > this.weight;
     const clearNeighbors = (depths: number[]) => {
       let surface: ReturnType<typeof digitSurface> | undefined;
       const checked = new Set<SegmentBounds['digit']>();
@@ -757,17 +1057,20 @@ export class FingerPreparation {
         if (this.wideHandoff ? depth < -1 : depth <= Math.max(0, native.overlaps[i]) + .03) return true;
         // Neighboring hulls overlap on the ring's withdrawal and on the
         // opposite index's approach to S. Test the skin and nail surfaces.
-        if (!this.wideHandoff && !sliceApproach && !slicePad && !this.seat.frontRelayIndex && !this.unloadedIndex && (finger !== 'ring' || !nail || this.order !== 3 || axis !== 'y' || layers.length !== 1 || layers[0] !== 2)) return false;
         const neighbor = others[i % others.length].digit;
+        const release = neighbor.model === model ? releaseIfUnloaded?.get(neighbor.name) : undefined;
+        if (!release && !this.wideHandoff && !sliceApproach && !slicePad && !backCorner && !this.seat.frontRelayIndex && !this.unloadedPose && (finger !== 'ring' || !nail || this.order !== 3 || axis !== 'y' || layers.length !== 1 || layers[0] !== 2)) return false;
         if (checked.has(neighbor)) return true;
         checked.add(neighbor);
         let obstacle = obstacles.get(neighbor);
         // Skin weights cross the web between adjacent digits. Moving one
         // digit changes the neighbor's mesh even when its bones are fixed.
-        if ((this.wideHandoff || sliceApproach || slicePad || this.seat.frontRelayIndex) && neighbor.model === model) obstacle = new FingerObstacle(digitSurface(model, neighbor.name));
+        if ((release || this.wideHandoff || sliceApproach || slicePad || backCorner || this.seat.frontRelayIndex) && neighbor.model === model) obstacle = new FingerObstacle(digitSurface(model, neighbor.name));
         else if (!obstacle) obstacles.set(neighbor, obstacle = new FingerObstacle(digitSurface(neighbor.model, neighbor.name)));
         surface ??= digitSurface(model, finger);
-        return obstacle.intersections(surface) === 0;
+        const clear = obstacle.intersections(surface) === 0;
+        if (!clear && probeClearance) release?.();
+        return clear;
       });
     };
     const safe = (progress: number) => {
@@ -779,7 +1082,7 @@ export class FingerPreparation {
       if ((this.seat.beforeRegrip || this.seat.standbyOnly) && progress > 0 && test.gap >= native.gap - 1e-6) return false;
       if (progress > .5 && test.wrongContact && !native.wrongContact) return false;
       // Wait above an occupied slot until the actual incoming sticker reaches it.
-      if (Math.abs(remaining) > .001 && test.gap > 2.5 ** 2
+      if (Math.abs(remaining) > alignedAngle && test.gap > 2.5 ** 2
         && (progress > .96 || progress > .5 && test.padDepth > -7)
         && (test.padDepth >= -2.5 || Math.sqrt(test.gap) > -test.padDepth + 2.5)) return false;
       if (originalFaces) {
@@ -802,17 +1105,21 @@ export class FingerPreparation {
         && clearNeighbors(test.overlaps)
         // A pad lifting off the stationary block can move away from its next
         // sticker while improving clearance on this frame.
-        && (test.depth < -2 || test.gap <= 9 || test.gap <= native.gap || ((leavingSupport || this.seat.upperCorner) && test.depth < native.depth));
+        && (test.depth < -2 || test.gap <= 9 || test.gap <= native.gap || ((leavingSupport || backCorner || this.seat.upperCorner) && test.depth < native.depth));
     };
     if (safe(trial)) this.weight = trial;
     else {
+      probeClearance = false;
       // A moving corner can enter a previously clear corridor. Find the nearest safe blend back to the authored pose.
       let lo = 0, hi = trial;
       if (this.weight < trial) {
         apply(this.weight);
         if (safe(this.weight)) lo = this.weight;
       }
-      for (let i = 0; i < 5; i++) {
+      // A rollback searches the entire pose range, not just one frame of
+      // travel. Resolve it finely enough to avoid a visible quantization step.
+      const refinements = this.weight > lo && hi - lo > step ? 12 : 5;
+      for (let i = 0; i < refinements; i++) {
         const mid = (lo + hi) / 2;
         apply(mid);
         if (safe(mid)) lo = mid; else hi = mid;
@@ -831,6 +1138,11 @@ export class FingerPreparation {
         }
         retain(hold);
         lo = this.weight * hold;
+        // A rejected zero may keep 63/64 of the previous pose indefinitely.
+        // Finish a cancelled overlay once every joint matches the native
+        // pose to within 0.006 degrees. Display the tested blend this frame.
+        if (desired === 0 && trial === 0 && lo < .001
+          && joints.every((joint, i) => joint.quaternion.angleTo(base[i]) < .0001)) lo = 0;
       }
       this.weight = lo;
     }
