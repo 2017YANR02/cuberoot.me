@@ -75,9 +75,18 @@ export default class CubeGroup extends THREE.Group {
     this.cube.dirty = true;
   }
 
-  /** Present for a timed turn. A free drag acquires its target only on release. */
-  get targetAngle(): number | undefined { return this.tween?.end; }
-  get isDragging(): boolean { return this.holding && !this.tween; }
+  // A scrubbed turn has a known destination like a timed turn. No tween
+  // runs until playback takes the held layer over.
+  private previewTarget?: number;
+  get isPreviewing(): boolean { return this.previewTarget !== undefined && !this.tween; }
+  get targetAngle(): number | undefined { return this.tween?.end ?? this.previewTarget; }
+  get isDragging(): boolean { return this.holding && this.targetAngle === undefined; }
+
+  holdPreview(angle: number): boolean {
+    if (this.holding || !Number.isFinite(angle) || !this.hold()) return false;
+    this.previewTarget = angle;
+    return true;
+  }
 
   get angle(): number {
     return this._angle;
@@ -234,6 +243,7 @@ export default class CubeGroup extends THREE.Group {
   }
 
   drop(): void {
+    this.previewTarget = undefined;
     this.holding = false;
     this.tween = undefined;
     while (true) {

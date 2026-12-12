@@ -6,10 +6,10 @@
  * mipmap 缩级不吃黑边。左右手 UV 布局不一致(实测 max diff 0.042),两手各烘。
  *
  * 特征清单:
- *  - albedo:基础肤色(0xd9af94 同前臂平色,接缝连续)+ 双频斑驳 + 关节微暗;
- *  - bump:毛孔颗粒 + 指背关节皱纹环带(横纹×高斯包络)+ 掌侧屈痕线(凹陷);
+ *  - albedo:连续肤色、指节和掌纹明暗；
+ *  - bump:毛孔、指背细纹、掌侧屈痕；近景的细沟和隆起由 handDetail 按实际皮肤伸缩调节；
  *  - roughness:直接画物理值(材质 roughness=1 不再乘系数),皮肤 ~0.54。
- *  血色 / 掌背明暗仍走顶点色(低频,与贴图相乘复合,见 handModelGltf
+ *  掌背明暗仍走顶点色(低频,与贴图相乘复合,见 handModelGltf
  *  bakeVertexTint),贴图只管中高频。
  *
  * 指甲不画进贴图:立体甲片(handModelGltf 蒙皮薄壳)是唯一指甲 —— 画甲与
@@ -20,11 +20,10 @@
  */
 import * as THREE from "three";
 import { SIZE } from "../define";
-import { HAND_SCALE, type FingerName, type HandModel } from "./handModel";
+import { HAND_DIGITS, HAND_SCALE, WRIST_LOCAL, type HandModel } from "./handModel";
 import { JOINT_CHAINS } from "./handModelGltf";
 
 const U = (SIZE / 64) * HAND_SCALE;
-const FINGERS: FingerName[] = ["thumb", "index", "middle", "ring", "pinky"];
 
 // ---------- 确定性值噪声(imul 哈希,无随机状态 —— 跨运行可复现,测试锁死) ----------
 
@@ -57,71 +56,106 @@ const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 /** 手、融合前臂、全身皮肤共用。颜色为 sRGB，bump/roughness 为线性数据。
  * 细颗粒负责微表面，低频只轻微改变肤色，避免远看像泥斑。返回 pores 供皱纹使用。 */
 function sampleSkinSurface(x: number, y: number, z: number, acc: Float32Array): number {
-  const pores = fbm2(x, y, z, 1 / (0.72 * U));
-  const mottle = fbm2(x, y, z, 1 / (9.5 * U));
-  const blood = vnoise3(x / (4.8 * U) + 71.3, y / (4.8 * U) + 13.9, z / (4.8 * U) + 47.1) - 0.5;
-  const mv = 1 + (mottle - 0.5) * 0.045;
-  acc[0] = 0.851 * mv * (1 + blood * 0.025);
-  acc[1] = 0.686 * mv * (1 - blood * 0.035);
-  acc[2] = 0.580 * mv * (1 - blood * 0.045);
-  acc[3] = 0.5 + (pores - 0.5) * 0.24;
-  acc[4] = 0.54 + (pores - 0.5) * 0.12 + (mottle - 0.5) * 0.045;
+  const pores = fbm2(x, y, z, 1 / (.94 * U));
+  const mottle = fbm2(x, y, z, 1 / (11 * U)) - .5;
+  const tone = vnoise3(x / (5 * U) + 71.3, y / (5 * U) + 13.9, z / (5 * U) + 47.1) - .5;
+  const grain = pores - .5;
+  const value = 1 + mottle * .068 + grain * .048;
+  acc[0] = .86 * value * (1 + tone * .014);
+  acc[1] = .692 * value * (1 - mottle * .012);
+  acc[2] = .596 * value * (1 - tone * .024);
+  acc[3] = .5 + grain * .23 - .11 * clamp01((-grain - .12) * 5);
+  acc[4] = .535 + grain * .085 + mottle * .062;
   return pores;
 }
 
 // ---------- 特征定义(烘焙前从骨骼/蒙皮一次性推导) ----------
 
-/** 关节皱纹环带:指背横纹(cos×高斯包络)+ 可选掌侧屈痕线。手系 3D 域定义;
- *  onepiece 全身烘焙把体空间像素映进手系后复用同一列表(导出)。 */
+/** Each field uses an orthonormal basis in the unposed hand. The thumb has
+ * its own opposition plane. A global palm/back normal swaps its creases. */
 export interface WrinkleJoint {
   px: number; py: number; pz: number;
-  ax: number; ay: number; az: number; // 皱纹排布轴 ≈ 该关节处指轴
-  w: number;      // 轴向包络半宽
-  period: number; // 横纹周期
-  amp: number;
-  rad: number;    // 径向包络(限制到本指圆柱,防串到邻指)
-  volar: number[]; // 掌侧屈痕线的轴向偏移(空 = 无)
+  axis: THREE.Vector3;
+  across: THREE.Vector3;
+  dorsal: THREE.Vector3;
+  kind: 'knuckle' | 'middle' | 'distal' | 'palm';
+  width: number;
+  radius: number;
+  seed: number;
   reach2: number;
 }
 
-/** 逐像素皱纹叠加(手系 3D 域;verbatim 自手部烘焙核抽出,手/全身共用防漂移)。
- *  acc = [r, g, b, bump, rough] 就地修改;pores 抖横纹相位。 */
+// Broad depression, narrow trough and raised lip. Colour survives minification
+// even when a grazing highlight can no longer resolve the height gradient.
+function fold(acc: Float32Array, offset: number, width: number, weight: number): void {
+  const d = offset / width;
+  if (Math.abs(d) > 3.8 || weight < .005) return;
+  const valley = weight * (.72 * Math.exp(-d * d) + .28 * Math.exp(-.21 * d * d));
+  const lip = weight * Math.exp(-1.3 * (d - 1.55) ** 2);
+  const shade = 1 - .145 * valley + .03 * lip;
+  acc[0] *= shade;
+  acc[1] *= shade;
+  acc[2] *= shade;
+  acc[3] += .09 * lip - .29 * valley;
+  acc[4] += .075 * valley - .026 * lip;
+}
+
+/** Skin detail in bind coordinates, shared by the animated hands and body. */
 export function applyWrinkles(
   wrinkles: WrinkleJoint[], hx: number, hy: number, hz: number,
-  dm: number, pm: number, pores: number, acc: Float32Array,
+  nz: number, pores: number, acc: Float32Array,
 ): void {
   for (const wj of wrinkles) {
     const dwx = hx - wj.px, dwy = hy - wj.py, dwz = hz - wj.pz;
     const d2 = dwx * dwx + dwy * dwy + dwz * dwz;
     if (d2 > wj.reach2) continue;
-    const s = dwx * wj.ax + dwy * wj.ay + dwz * wj.az;
-    const rad2 = Math.max(0, d2 - s * s);
-    const radFall = Math.exp(-rad2 / (wj.rad * wj.rad * 1.8));
-    if (radFall < 0.02) continue;
-    if (dm > 0) {
-      const axFall = Math.exp(-(s * s) / (wj.w * wj.w));
-      if (axFall > 0.02) {
-        // 窄而不规则的屈纹；旧正弦的宽明暗环让关节像橡胶软管。
-        const variation = vnoise3(hx / (3 * U), hy / (3 * U), hz / (3 * U));
-        const wave = 0.5 + 0.5 * Math.cos((s * Math.PI * 2) / wj.period + (variation - 0.5) * 1.8);
-        const wr = (0.08 - Math.pow(wave, 6)) * axFall * radFall * dm * wj.amp * (0.65 + variation * 0.35);
-        acc[3] += wr * 0.12;
-        const dk = Math.max(0, -wr) * 0.028;
-        acc[0] *= 1 - dk; acc[1] *= 1 - dk * 1.3; acc[2] *= 1 - dk * 1.4;
-        acc[4] += Math.abs(wr) * 0.035;
-        // 关节区整体微暗微糙(皮肤增厚)
-        acc[4] += axFall * radFall * dm * 0.04;
-        acc[1] *= 1 - axFall * radFall * dm * 0.02;
+    const { axis, across, dorsal, width, radius, kind, seed } = wj;
+    const s = dwx * axis.x + dwy * axis.y + dwz * axis.z;
+    const t = (dwx * across.x + dwy * across.y + dwz * across.z) / radius;
+    if (Math.abs(s) > 2.6 * width || Math.abs(t) > 1.35) continue;
+    const variation = vnoise3(hx / (4 * U), hy / (4 * U), hz / (4 * U)) - .5;
+    const jitter = (variation * 1.65 + (pores - .5) * .65) * U;
+    if (kind === 'palm') {
+      // s runs wrist → knuckles, t runs little finger → thumb.
+      const u = s / width;
+      const palm = .55 * clamp01(nz * 1.7) * clamp01((1 - Math.abs(t)) * 5)
+        * clamp01((1 - Math.abs(u)) * 5);
+      if (palm > 0) {
+        const x = s + jitter;
+        fold(acc, x - width * (.56 - .10 * t - .28 * t * t), .85 * U, palm * clamp01(.78 - t));
+        fold(acc, x - width * (.03 + .21 * t + .19 * t * t), .68 * U, palm * clamp01(.86 + t));
+        fold(acc, (t - .11 - .78 * (u + .22) ** 2) * radius + jitter, .9 * U, .78 * palm * clamp01((.45-u)*3));
+        fold(acc, x - width * (.13 + .26 * t), .46 * U, .36 * palm * clamp01(.9 + t));
       }
+      continue;
     }
-    if (pm > 0 && wj.volar.length > 0) {
-      for (const ofs of wj.volar) {
-        const ds = s - ofs + (pores - 0.5) * 0.4 * U;
-        const line = Math.exp(-(ds * ds) / (0.38 * U * 0.38 * U)) * radFall * pm;
-        if (line < 0.02) continue;
-        acc[3] -= line * 0.13;
-        acc[0] *= 1 - line * 0.035; acc[1] *= 1 - line * 0.07; acc[2] *= 1 - line * 0.08;
-        acc[4] += line * 0.06;
+    const h = (dwx * dorsal.x + dwy * dorsal.y + dwz * dorsal.z) / radius;
+    const edge = clamp01((1.28 - Math.abs(t)) * 3.5) * clamp01((1.8 - Math.abs(h)) * 3);
+    if (!edge) continue;
+    const zone = edge * Math.exp(-.76 * (s / width) ** 2);
+    // Preserve the skin hue across joints. The curved surface and roughness
+    // carry the broad highlight, the individual folds carry the shadows.
+    acc[4] -= zone * .024;
+    const back = edge * clamp01(.32 + h * 1.35);
+    const pad = .29 * edge * clamp01(.12 - h * 1.35);
+    const arc = width * (.25 * t * t + seed * .16 * t);
+    const x = s + jitter;
+    if (back > 0) {
+      const weight = .25 * back * (kind === 'knuckle' ? .48 : kind === 'middle' ? .94 : .77)
+        * (.88 + variation * .5);
+      fold(acc, x - arc + .18 * width, .66 * U, weight);
+      fold(acc, x + arc - .34 * width, .56 * U, weight * (.78 - .16 * t));
+      fold(acc, x - 1.5 * arc + .72 * width, .47 * U, weight * clamp01(.58 + seed * t));
+      fold(acc, x + arc - .88 * width, .41 * U, weight * clamp01(.47 - seed * t));
+      fold(acc, x - width * (.09 + .45 * t), .36 * U, weight * .36);
+    }
+    if (pad > 0) {
+      const crease = x - arc * 1.25;
+      if (kind === 'middle') {
+        fold(acc, crease + .29 * width, .79 * U, pad * 1.12);
+        fold(acc, crease - .32 * width, .61 * U, pad * .8);
+      } else {
+        fold(acc, crease - (kind === 'knuckle' ? width : 0), .75 * U, pad);
       }
     }
   }
@@ -130,7 +164,7 @@ export function applyWrinkles(
 export interface HandMapsData {
   size: number;
   albedo: Uint8ClampedArray<ArrayBuffer>; // RGBA(sRGB)
-  bump: Uint8ClampedArray<ArrayBuffer>;   // RGBA 灰度
+  bump: Uint8ClampedArray<ArrayBuffer>;   // R height
   rough: Uint8ClampedArray<ArrayBuffer>;  // RGBA 灰度(物理值)
   /** 光栅化直接覆盖的像素占比(外扩前)—— 测试判据。 */
   coverage: number;
@@ -156,6 +190,8 @@ export function buildHandWrinkles(model: HandModel): WrinkleJoint[] {
       P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z;
     }
   }
+  // Keep the material anchored even while MANO writes pose offsets to position.
+  geo.setAttribute('bindHand', new THREE.BufferAttribute(P, 3));
   const boneNames = mesh.skeleton.bones.map((b) => b.name);
   const domBone = new Int32Array(nVert);
   for (let i = 0; i < nVert; i++) {
@@ -191,36 +227,95 @@ export function buildHandWrinkles(model: HandModel): WrinkleJoint[] {
     return n > 0 ? sum / n : 7 * U;
   };
 
+  // Two local frames in millimetres. fingerPad.xy runs along/across the
+  // finger, z masks the fingertip, w seeds the pattern. ridgeFlow.xy runs
+  // from the wrist towards the fingers and thumb, zw masks the rest of the
+  // finger and the palm. Fade each field before its frame becomes invalid.
+  const pad = new THREE.BufferAttribute(new Float32Array(nVert * 4), 4);
+  const flow = new THREE.BufferAttribute(new Float32Array(nVert * 4), 4);
+  const mm = model.unitScale / 1000;
+  const point = new THREE.Vector3();
+  const normals = geo.getAttribute('normal');
+  const outward = new THREE.Vector3();
+  const { smoothstep, lerp } = THREE.MathUtils;
+  for (let k = 0; k < nVert; k++) {
+    point.fromArray(P, k * 3).sub(WRIST_LOCAL).divideScalar(mm);
+    outward.fromBufferAttribute(normals, k).transformDirection(toHand);
+    const palm = smoothstep(outward.z, -.34, .54) * smoothstep(point.z, -4, 5)
+      * smoothstep(point.x, 1, 17) * (1 - smoothstep(point.x, 92, 104));
+    flow.setXYZW(k, point.x, point.y * model.side, 0, palm);
+  }
   const wrinkles: WrinkleJoint[] = [];
-  const mkWrinkle = (
-    p: THREE.Vector3, axis: THREE.Vector3, w: number, period: number, amp: number, rad: number, volar: number[],
-  ): WrinkleJoint => {
-    const reach = Math.max(2.2 * w, 3 * rad);
-    return { px: p.x, py: p.y, pz: p.z, ax: axis.x, ay: axis.y, az: axis.z, w, period, amp, rad, volar, reach2: reach * reach };
-  };
-
-  for (const name of FINGERS) {
+  for (const [i, name] of HAND_DIGITS.entries()) {
     const chain = JOINT_CHAINS[name];
     const p1 = jointPos(chain.drive[0]);
     const p2 = jointPos(chain.drive[1]);
     const p3 = jointPos(chain.drive[2]);
     const p4 = jointPos(chain.end);
-    const rMid = boneRadius(chain.drive[1], p2, p3);
-    const rDist = boneRadius(chain.drive[2], p3, p4);
-
-    if (name === "thumb") {
-      // 拇指链 = 掌骨/近节/末节:可见皱纹在 MCP(p2)与 IP(p3);CMC 埋在掌里。
-      wrinkles.push(mkWrinkle(p2, p3.clone().sub(p1).normalize(), 5.5 * U, 2.4 * U, 0.9, rMid * 1.45, [0]));
-      wrinkles.push(mkWrinkle(p3, p4.clone().sub(p2).normalize(), 4 * U, 2 * U, 0.8, rDist * 1.5, [0]));
-    } else {
-      const rProx = boneRadius(chain.drive[0], p1, p2);
-      // MCP 指背大关节(握拳突出),PIP 双屈痕,DIP 单屈痕。
-      wrinkles.push(mkWrinkle(p1, p2.clone().sub(p1).normalize(), 6.5 * U, 2.7 * U, 1.0, rProx * 1.35, []));
-      wrinkles.push(mkWrinkle(p2, p3.clone().sub(p1).normalize(), 5 * U, 2.2 * U, 1.0, rMid * 1.4, [-1.2 * U, 1.2 * U]));
-      wrinkles.push(mkWrinkle(p3, p4.clone().sub(p2).normalize(), 3.6 * U, 1.9 * U, 0.75, rDist * 1.5, [0]));
+    const finger = model.fingers[name];
+    const back = new THREE.Vector3(0, 0, -1).applyQuaternion(finger.rootBase);
+    const addJoint = (p: THREE.Vector3, direction: THREE.Vector3, kind: WrinkleJoint['kind'], radius: number) => {
+      const axis = direction.normalize();
+      const across = new THREE.Vector3().crossVectors(back, axis).normalize();
+      const dorsal = new THREE.Vector3().crossVectors(axis, across);
+      const width = radius * (kind === 'knuckle' ? .91 : kind === 'middle' ? .71 : .59);
+      wrinkles.push({ px: p.x, py: p.y, pz: p.z, axis, across, dorsal, kind, width, radius,
+        seed: Math.sin((i + 1) * 17 + width), reach2: (3 * radius) ** 2 });
+    };
+    // The thumb's first pivot is inside the thenar eminence.
+    if (name !== 'thumb') addJoint(p1, p2.clone().sub(p1), 'knuckle', boneRadius(chain.drive[0], p1, p2));
+    addJoint(p2, p3.clone().sub(p1), 'middle', boneRadius(chain.drive[1], p2, p3));
+    const radius = boneRadius(chain.drive[2], p3, p4);
+    addJoint(p3, p4.clone().sub(p2), 'distal', radius);
+    const along = p4.clone().sub(p3);
+    const length = along.length();
+    along.normalize();
+    const across = new THREE.Vector3().crossVectors(along, back).normalize();
+    const normal = new THREE.Vector3().crossVectors(along, across);
+    const base = name === 'thumb' ? p2 : p1;
+    const shaft = p3.clone().sub(base);
+    const span = shaft.length();
+    shaft.normalize();
+    const lateral = new THREE.Vector3().crossVectors(shaft, back).normalize();
+    const inside = new THREE.Vector3().crossVectors(shaft, lateral);
+    for (let k = 0; k < nVert; k++) {
+      const bone = domName(k);
+      if (bone !== chain.drive[0] && bone !== chain.drive[1] && bone !== chain.drive[2] && bone !== chain.end) continue;
+      point.fromArray(P, k*3).sub(p3);
+      const u = point.dot(shaft);
+      const distal = smoothstep(u / length, -.28, .11);
+      const x = lerp(u, point.dot(along), distal);
+      const y = lerp(point.dot(lateral), point.dot(across), distal);
+      const facing = lerp(point.dot(inside), point.dot(normal), distal) / radius;
+      const skin = smoothstep(facing, -.19, .57);
+      const fingerWeight = smoothstep((u + span) / mm, -3, 10);
+      const tip = smoothstep(x / length, .04, .31);
+      pad.setXYZW(k, (x - .66*length) / mm, y / mm, skin * tip, (i+1)*model.side);
+      flow.setZ(k, skin * fingerWeight * (1 - tip));
+      flow.setW(k, flow.getW(k) * (1 - fingerWeight));
     }
   }
+
+  geo.setAttribute('fingerPad', pad);
+  geo.setAttribute('ridgeFlow', flow);
+
+  const row = jointPos(JOINT_CHAINS.index.drive[0]).sub(jointPos(JOINT_CHAINS.pinky.drive[0]));
+  const palm = jointPos(JOINT_CHAINS.middle.drive[0]).sub(WRIST_LOCAL);
+  const center = WRIST_LOCAL.clone().addScaledVector(palm, .55);
+  wrinkles.push({ px: center.x, py: center.y, pz: center.z, kind: 'palm', seed: 0,
+    width: palm.length() * .48, radius: row.length() * .63, reach2: palm.lengthSq(),
+    axis: palm.normalize(), across: new THREE.Vector3(0, model.side, 0), dorsal: new THREE.Vector3(0, 0, -1) });
   return wrinkles;
+}
+
+function writeSkinPixel(albedo: Uint8ClampedArray, bump: Uint8ClampedArray, rough: Uint8ClampedArray,
+  mask: Uint8Array, i: number, acc: Float32Array) {
+  const o = i * 4;
+  albedo[o] = acc[0] * 255; albedo[o + 1] = acc[1] * 255; albedo[o + 2] = acc[2] * 255;
+  bump[o] = bump[o + 1] = bump[o + 2] = acc[3] * 255;
+  rough[o] = rough[o + 1] = rough[o + 2] = Math.max(.455, acc[4]) * 255;
+  albedo[o + 3] = bump[o + 3] = rough[o + 3] = 255;
+  mask[i] = 1;
 }
 
 /**
@@ -265,7 +360,7 @@ export async function computeHandMaps(model: HandModel, size: number, yieldEvery
   const rough = new Uint8ClampedArray(S * S * 4);
   const mask = new Uint8Array(S * S);
 
-  const acc = new Float32Array(5); // [r,g,b,bump,rough] — applyWrinkles 就地累加
+  const acc = new Float32Array(5);
 
   const index = geo.getIndex();
   const triCount = (index ? index.count : nVert) / 3;
@@ -314,19 +409,9 @@ export async function computeHandMaps(model: HandModel, size: number, yieldEvery
         // ===== 逐像素特征求值(全部 3D 域) =====
         const pores = sampleSkinSurface(hx, hy, hz, acc);
 
-        const dm = clamp01((-nz - 0.15) / 0.5); // 指背/手背
-        const pm = clamp01((nz - 0.15) / 0.5);  // 掌侧
+        applyWrinkles(wrinkles, hx, hy, hz, nz, pores, acc);
 
-        // ---- 关节皱纹环带 + 掌侧屈痕(共享核,onepiece 全身烘焙同款) ----
-        applyWrinkles(wrinkles, hx, hy, hz, dm, pm, pores, acc);
-
-        const o = (py * S + px) * 4;
-        albedo[o] = clamp01(acc[0]) * 255; albedo[o + 1] = clamp01(acc[1]) * 255; albedo[o + 2] = clamp01(acc[2]) * 255; albedo[o + 3] = 255;
-        const bb = clamp01(acc[3]) * 255;
-        bump[o] = bb; bump[o + 1] = bb; bump[o + 2] = bb; bump[o + 3] = 255;
-        const rr = clamp01(acc[4]) * 255;
-        rough[o] = rr; rough[o + 1] = rr; rough[o + 2] = rr; rough[o + 3] = 255;
-        mask[py * S + px] = 1;
+        writeSkinPixel(albedo, bump, rough, mask, py * S + px, acc);
       }
     }
   }
@@ -419,13 +504,7 @@ export function computeLimbMaps(geo: THREE.BufferGeometry, size: number): {
 
         sampleSkinSurface(hx, hy, hz, acc);
 
-        const o = (py * S + px) * 4;
-        albedo[o] = clamp01(acc[0]) * 255; albedo[o + 1] = clamp01(acc[1]) * 255; albedo[o + 2] = clamp01(acc[2]) * 255; albedo[o + 3] = 255;
-        const bb = clamp01(acc[3]) * 255;
-        bump[o] = bb; bump[o + 1] = bb; bump[o + 2] = bb; bump[o + 3] = 255;
-        const rr = clamp01(acc[4]) * 255;
-        rough[o] = rr; rough[o + 1] = rr; rough[o + 2] = rr; rough[o + 3] = 255;
-        mask[py * S + px] = 1;
+        writeSkinPixel(albedo, bump, rough, mask, py * S + px, acc);
       }
     }
   }
@@ -445,7 +524,7 @@ export function applyBakedSkinMaps(material: THREE.MeshStandardMaterial, maps: H
   material.color.setRGB(1, 1, 1);
   material.map = maps.albedo;
   material.bumpMap = maps.bump;
-  material.bumpScale = 0.48;
+  material.bumpScale = 1.12;
   material.roughnessMap = maps.rough;
   material.roughness = 1;
   material.needsUpdate = true;
@@ -495,7 +574,7 @@ export interface BodyBakeInput {
  * onepiece 全身烘焙纯计算核:与手同一套「UV 光栅化 + 3D 手系域特征」。
  * 基肤(毛孔/斑驳)一律在**右手系**求值 —— 单一相似映射下噪声场全网格连续
  * (含左手区),不存在任何拼接线;皱纹特征各在其手系域求值(reach 有限,
- * 远离该手自动归零)。dm/pm(背/掌半球)取该特征所属手系的法线 z。
+ * 远离该手自动归零)。掌纹按各自的手系法线 z 淡出。
  */
 export async function computeBodyMaps(input: BodyBakeInput, size: number, yieldEveryTris = 0, signal?: AbortSignal): Promise<HandMapsData> {
   signal?.throwIfAborted();
@@ -572,23 +651,17 @@ export async function computeBodyMaps(input: BodyBakeInput, size: number, yieldE
         const pores = sampleSkinSurface(hx, hy, hz, acc);
 
         if (wrR.length > 0) {
-          applyWrinkles(wrR, hx, hy, hz, clamp01((-nzR - 0.15) / 0.5), clamp01((nzR - 0.15) / 0.5), pores, acc);
+          applyWrinkles(wrR, hx, hy, hz, nzR, pores, acc);
         }
         if (wrL.length > 0) {
           const lx = lerp3(PL, ia, ib, ic, w0, w1, w2, 0);
           const ly = lerp3(PL, ia, ib, ic, w0, w1, w2, 1);
           const lz = lerp3(PL, ia, ib, ic, w0, w1, w2, 2);
           const nzL = lerp3(NL, ia, ib, ic, w0, w1, w2, 2);
-          applyWrinkles(wrL, lx, ly, lz, clamp01((-nzL - 0.15) / 0.5), clamp01((nzL - 0.15) / 0.5), pores, acc);
+          applyWrinkles(wrL, lx, ly, lz, nzL, pores, acc);
         }
 
-        const o = (py * S + px) * 4;
-        albedo[o] = clamp01(acc[0]) * 255; albedo[o + 1] = clamp01(acc[1]) * 255; albedo[o + 2] = clamp01(acc[2]) * 255; albedo[o + 3] = 255;
-        const bb = clamp01(acc[3]) * 255;
-        bump[o] = bb; bump[o + 1] = bb; bump[o + 2] = bb; bump[o + 3] = 255;
-        const rr = clamp01(acc[4]) * 255;
-        rough[o] = rr; rough[o + 1] = rr; rough[o + 2] = rr; rough[o + 3] = 255;
-        mask[py * S + px] = 1;
+        writeSkinPixel(albedo, bump, rough, mask, py * S + px, acc);
       }
     }
   }

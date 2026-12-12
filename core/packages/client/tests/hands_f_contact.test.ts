@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { indexSkeletonContained, firstWebContour, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
+import { indexShaftProfile, indexSkeletonContained, firstWebContour, jointSkinContour, knuckleStrain } from './handKnuckleStrain';
 import HandsRig, { gripQuat, type HandsCubeLike } from '@/app/[lang]/sim/engine/hands/handsRig';
 import { buildManoHand, type ManoHandData } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { IndexSkinSampler, measureIndexContact, type FingerPoint } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
 import { fingerBearing } from '@/app/[lang]/sim/engine/hands/strokeGeometry';
+import { measureFinalHandPose } from '@/app/[lang]/sim/engine/hands/finalHandPose';
 import { segmentAxialRotation, type FingerName, type HandModel } from '@/app/[lang]/sim/engine/hands/handModel';
 import { FingerSurfaceSampler, FingerObstacle, FINGER_NAMES } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import type Cube from '@/app/[lang]/sim/engine/nxn/cube';
@@ -276,12 +277,13 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     rig.prepareTwist('z', [2], sign, quarters);
     rig.tick(0);
     const strain = moving.map(name => knuckleStrain(models[side], name));
-    const clearanceShape = quarters === 2 ? {
+    const clearanceShape = quarters === 2 || workingGrip === 'home' ? {
       root: jointSkinContour(models[side], 'index', 'root'),
       pip: jointSkinContour(models[side], 'index', 'mid'),
       contained: indexSkeletonContained(models[side]),
     } : null;
     const folds = workingGrip === 'home' && quarters === 1 ? indexFoldAngles(models[side], side) : null;
+    const shaftProfile = workingGrip === 'home' ? indexShaftProfile(models[side]) : null;
     const gripFold = folds?.().at(-1) ?? 0;
     const checkFingers = (phase: string, withdrawing = false) => {
       if (folds) {
@@ -359,6 +361,8 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
     };
     const sid = side === 'R' ? 'U8' : 'U6';
     const depthSamples: number[][] = [[], []];
+    const knuckleZ: number[] = [], surfaceZ: number[] = [];
+    let crown: number[] = [];
     const tip = models[side].fingers.index.tip, tipPosition = new THREE.Vector3();
     const nailHandoff = quarters === 2 ? 40 : 60;
     const padRelease = quarters === 2 ? 40.3 : 75;
@@ -374,6 +378,41 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
       cube.table.groups.z[2].angle = angle; rig.tick(0);
       const points = sample();
       if (workingGrip === 'home') {
+        // The index base used to buckle around 50–65 degrees while the
+        // fingertip still made perfect contact. Check the surface separately.
+        if (clearanceShape && shaftProfile && Number.isInteger(degrees)) {
+          const profile = shaftProfile();
+          expect(profile.hollow, `index shaft hollow at ${degrees}°`).toBeLessThan(.018);
+          expect(profile.bulge, `index shaft bulge at ${degrees}°`).toBeLessThan(.05);
+          expect(profile.depth, `inside of index base at ${degrees}°`).toBeGreaterThan(.08);
+          expect(clearanceShape.contained(), `index inside skin at ${degrees}°`).toBe(true);
+          const root = clearanceShape.root();
+          expect(root.fold, `index MCP fold at ${degrees}°`).toBeLessThan(45);
+          expect(root.minAreaRatio, `index MCP collapse at ${degrees}°`).toBeGreaterThan(.30);
+        }
+        // In both F′ views the distal joint stays flexed through the push, even
+        // as the contact rolls from the pad onto the nail. Check the posed bones.
+        if (degrees % 5 === 0) {
+          const index = measureFinalHandPose(models[side], 0, null).fingers.index;
+          // Track the same material points on the exposed MCP throughout
+          // the push. The skeleton alone can move under a stationary web.
+          const pivot = new THREE.Vector3(...index.centers[1]);
+          if (degrees === 0) {
+            const length = models[side].fingers.index.segLens[0];
+            crown = points.flatMap(({ point }, i) => point.distanceTo(pivot) < .45 * length
+              && sign * (point.x - pivot.x) > .06 * length && point.y > pivot.y - .16 * length ? [i] : []);
+            expect(crown.length).toBeGreaterThan(0);
+          }
+          knuckleZ.push(pivot.z);
+          surfaceZ.push(crown.reduce((sum, i) => sum + points[i].point.z, 0) / crown.length);
+          expect(index.distal.flex, `DIP at ${degrees}°`).toBeGreaterThan(20);
+          expect(index.middle.flex, `PIP at ${degrees}°`).toBeGreaterThan(30);
+          if (degrees === 45) {
+            // A distinct middle hinge and a flexed distal link at mid-push.
+            expect(Math.abs(index.middle.flex - 59), 'mid-push PIP error in degrees').toBeLessThan(4);
+            expect(Math.abs(index.distal.flex - 41), 'mid-push DIP error in degrees').toBeLessThan(4);
+          }
+        }
         const depth = tip.getWorldPosition(tipPosition).z;
         if (degrees >= 18 && degrees <= 42) depthSamples[0].push(depth);
         if (degrees >= 58 && degrees <= 82) depthSamples[1].push(depth);
@@ -410,6 +449,12 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('F-layer MANO cont
       expect(models[side].group.matrixWorld.elements).toEqual(palm.elements);
     }
     if (workingGrip === 'home') {
+      for (const trace of [knuckleZ, surfaceZ]) {
+        expect(trace[9] - trace[0], 'MCP towards F by mid-turn').toBeGreaterThan(10);
+        expect(trace.at(-1)! - trace[0], 'MCP towards F by release').toBeGreaterThan(26);
+        for (let i = 1; i < trace.length; i++)
+          expect(trace[i] - trace[i - 1], 'MCP reversing towards B').toBeGreaterThan(-.25);
+      }
       // Z is tangent to this sticker throughout an F turn. Excess travel
       // catches a reversal even when every frame still touches the sticker.
       for (const [phase, depths] of depthSamples.entries()) {

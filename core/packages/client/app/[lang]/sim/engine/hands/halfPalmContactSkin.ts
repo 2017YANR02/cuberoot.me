@@ -13,7 +13,7 @@ type SkinEdge = { a: number; b: number; rest: number; gripRest?: number; share: 
 
 const strokeFingers = ['index', 'middle', 'ring'] as const;
 type StrokeFinger = typeof strokeFingers[number];
-export type SkinStroke = Record<StrokeFinger, number> & { middleSlice?: boolean; pinkyRelay?: boolean; backRingReturn?: number; bottomRelayLoad?: number; bottomRingHold?: number; bottomLayerRadians?: number; backCornerFrame?: boolean; upperIndexWeb?: number; frontIndexClearance?: number; relayWebRelease?: number; frontMiddleHinge?: number; frontDistalHinge?: number; crease?: CreaseRegion; creaseLoad?: number; frontKnuckleCarry?: number; upperRelayShape?: number; upperRelayUnload?: number; handoffKnuckles?: number; mixedUpperHandoff?: boolean; homeUpperReturn?: number; homeUpperReturnMs?: number };
+export type SkinStroke = Record<StrokeFinger, number> & { middleSlice?: boolean; pinkyRelay?: boolean; backRingReturn?: number; bottomRelayLoad?: number; bottomRingHold?: number; bottomLayerRadians?: number; backCornerFrame?: boolean; upperIndexWeb?: number; frontIndexPress?: number; frontIndexClearance?: number; relayWebRelease?: number; frontMiddleHinge?: number; frontDistalHinge?: number; crease?: CreaseRegion; creaseLoad?: number; frontKnuckleCarry?: number; upperRelayShape?: number; upperRelayUnload?: number; handoffKnuckles?: number; mixedUpperHandoff?: boolean; homeUpperReturn?: number; homeUpperReturnMs?: number };
 const surfaceRegion = { arch: 1, index: 2, middle: 4, ring: 8, middleSlice: 16, upperIndexWeb: 32, ulnar: 64, frontMiddleHinge: 128, relayJoints: 256, firstWeb: 512, bottomRelay: 8192 } as const;
 const creaseBits = { web: 1024, frontWeb: 16384, index: 2048, ring: 4096 } as const;
 const edgeLimits = {
@@ -116,6 +116,10 @@ export class HalfPalmContactSkin {
   private readonly relayJointPatch = { positions: [] as number[], normals: [] as number[] };
   private readonly upperIndexEdges: SkinEdge[] = [];
   private readonly upperIndexPatch = { positions: [] as number[], normals: [] as number[] };
+  private readonly pressWeb: { offset: number; radial: THREE.Vector3; weight: number }[] = [];
+  private readonly pressShaftEdges: SkinEdge[] = [];
+  // Three outer extents, three dorsal extents, then the palmar depth at MCP.
+  private readonly pressSections = new Float64Array(7);
   private readonly palmEdges: SkinEdge[] = [];
   private readonly palmStrips: SkinEdge[] = [];
   private readonly archEdges: SkinEdge[] = [];
@@ -302,6 +306,8 @@ export class HalfPalmContactSkin {
           if (a + b <= 0) continue;
           const edge = { a: i * 3, b: j * 3, rest, share: a / (a + b) };
           this.knuckleEdges[name].push(edge);
+          if (name === 'index' && Math.max(knuckles.index[i], knuckles.index[j]) > .48)
+            this.pressShaftEdges.push(edge);
           const midpoint = this.current.fromBufferAttribute(this.position, i)
             .lerp(this.skinPosition.fromBufferAttribute(this.position, j), .5).applyMatrix4(handFrame);
           if (midpoint.distanceTo(centers[name]) < lengths[name] * .75) this.gripEdges[name].push(edge);
@@ -771,6 +777,7 @@ export class HalfPalmContactSkin {
       }
     }
     this.upperIndexShaft.length = 0;
+    this.pressWeb.length = 0;
     this.relayWebReach.length = 0;
     const middle = this.model.fingers.middle;
     const middleRoot = this.mesh.worldToLocal(middle.root.getWorldPosition(new THREE.Vector3()));
@@ -798,6 +805,12 @@ export class HalfPalmContactSkin {
       }
       if (this.mesh.skeleton.bones[this.influenceBones[dominant]].name.startsWith('index-')
         && material.distanceTo(root) < .60 * length) indexKnuckleVertices.add(offset);
+      if (this.welded[vertex] === vertex) {
+        const extent = material.distanceTo(root) / length;
+        const weight = (1 - THREE.MathUtils.smootherstep(extent, .42, 1.1))
+          * (1 - THREE.MathUtils.smoothstep(middleOwnership, .08, .62));
+        if (weight) this.pressWeb.push({ offset, radial: material.clone().sub(root), weight });
+      }
       if (ownership > .12 && middleOwnership > .12 && point(offset).distanceTo(root) < .65 * length)
         this.relayWebReach.push({ offset, rest: point(offset).distanceTo(hinge) });
       const facing = THREE.MathUtils.smoothstep(along / length, .24, .54)
@@ -1002,7 +1015,8 @@ export class HalfPalmContactSkin {
     const webRelease = stroke?.relayWebRelease ?? 0;
     const crease = stroke?.crease && this.strokeCreases[stroke.crease];
     const creaseLoad = crease ? stroke?.creaseLoad ?? 0 : 0;
-    const hasStroke = stroke && (stroke.index || stroke.middle || stroke.ring || stroke.bottomRelayLoad);
+    const indexPress = stroke?.frontIndexPress ?? 0;
+    const hasStroke = stroke && (stroke.index || stroke.middle || stroke.ring || stroke.bottomRelayLoad || indexPress);
     if ((!this.active && !hasStroke && !creaseLoad && !webRelease && !frontHinge && frontIndex === 0 && frontMiddle === 0 && !arch) || !this.mesh || !this.position || !this.normal) return;
     const mesh = this.mesh;
     this.model.group.updateMatrixWorld(true);
@@ -1354,6 +1368,10 @@ export class HalfPalmContactSkin {
       this.bottomRelay.apply(posedPositions, bottomLoad, stroke?.bottomRingHold ?? 0, stroke?.bottomLayerRadians, stroke?.backCornerFrame);
       this.model.surfacePatch!.active |= surfaceRegion.bottomRelay;
     }
+    if (indexPress) {
+      this.model.surfacePatch!.active |= surfaceRegion.upperIndexWeb;
+      this.followIndexPress(posedPositions, indexPress);
+    }
     this.closeWebSeams(posedPositions);
     this.updateNormals!();
     kernels!.encode();
@@ -1379,11 +1397,11 @@ export class HalfPalmContactSkin {
         for (const i of this.relayJointPatch.normals) for (let k = i; k < i + 3; k++)
           this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], Math.max(relayShape ?? 0, clearance));
       }
-      if (relayShape || upperWeb) {
+      if (relayShape || upperWeb || indexPress) {
         for (const i of this.upperIndexPatch.positions)
           for (let k = i; k < i + 3; k++) this.position.array[k] = buffers.positions[k];
         for (const i of this.upperIndexPatch.normals) for (let k = i; k < i + 3; k++)
-          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], Math.max(relayShape ?? 0, upperWeb));
+          this.normal.array[k] = THREE.MathUtils.lerp(this.savedNormal![k], buffers.normals[k], Math.max(relayShape ?? 0, upperWeb, indexPress));
       }
       if (webRelease && !clearance) {
         for (const i of this.firstWebPatch.positions)
@@ -1447,6 +1465,115 @@ export class HalfPalmContactSkin {
       positions[i + 1] += (p.y - positions[i + 1]) * weight;
       positions[i + 2] += (p.z - positions[i + 2]) * weight;
     }
+  }
+
+  /** Transfer the missing forward travel of the MCP to the surrounding web.
+   * Keep each point's posed cross-section. Reconstructing it from the grip
+   * would bunch the proximal phalanx into a bulge as the index flexes. */
+  private followIndexPress(positions: Float32Array, load: number): void {
+    const rig = this.model.group.parent, mesh = this.mesh!;
+    if (!rig || !this.pressWeb.length) return;
+    const pivot = mesh.worldToLocal(this.model.fingers.index.root.getWorldPosition(this.shaftBase));
+    const forward = this.skinPosition.set(0, 0, 1).applyQuaternion(rig.getWorldQuaternion(this.rollRotation))
+      .applyQuaternion(mesh.getWorldQuaternion(this.creaseRotation).invert());
+    const shift = this.shaftHinge.setScalar(0);
+    let sum = 0;
+    for (const { offset, radial, weight } of this.pressWeb) {
+      const w = weight ** 4;
+      shift.addScaledVector(this.current.fromArray(positions, offset).sub(pivot).sub(radial), w);
+      sum += w;
+    }
+    // Follow the MCP towards F. Share just enough transverse motion to
+    // keep the bone inside the skin at peak flexion, around 60 degrees.
+    shift.multiplyScalar(-load / sum);
+    const travel = shift.dot(forward);
+    shift.multiplyScalar(.32).addScaledVector(forward, .63 * travel);
+    for (const { offset, weight } of this.pressWeb)
+      this.current.fromArray(positions, offset).addScaledVector(shift, weight).toArray(positions, offset);
+    const tension = Math.min(1, 2 * load);
+    for (let pass = 0; pass < 9; pass++)
+      this.limitStretch(positions, this.upperIndexKnuckle, 1.24, tension, false, true);
+    this.relaxEdges(positions, this.upperIndexKnuckle, tension, 'grip');
+    this.supportIndexShaft(positions, pivot, load);
+  }
+
+  private measurePressSection(i: number, side: number, back: number, falloff: number): void {
+    const h = this.pressSections;
+    h[i] = Math.max(h[i], side - falloff);
+    h[i + 3] = Math.max(h[i + 3], back - falloff);
+    if (i === 0) h[6] = Math.max(h[6], -Math.SQRT1_2 * (side + back) - falloff);
+  }
+
+  /** At deep flexion the moving MCP and the PIP can pull the skin in
+   * opposite directions, leaving a hollow halfway along the straight bone.
+   * Slice the posed triangles perpendicular to the proximal phalanx. The
+   * outer and dorsal profiles are measured separately in the finger frame. */
+  private supportIndexShaft(positions: Float32Array, base: THREE.Vector3, load: number): void {
+    const mesh = this.mesh!, finger = this.model.fingers.index;
+    const length = mesh.worldToLocal(finger.mid.getWorldPosition(this.shaftHinge)).distanceTo(base);
+    const frame = mesh.getWorldQuaternion(this.creaseRotation).invert()
+      .multiply(finger.root.getWorldQuaternion(this.rollRotation));
+    const axis = this.shaftAxis.set(1, 0, 0).applyQuaternion(frame);
+    const side = this.skinPosition.set(0, this.model.side, 0).applyQuaternion(frame);
+    const back = this.shaftHinge.set(0, 0, -1).applyQuaternion(frame);
+    const p = this.current, q = this.rollAxis;
+    // Stop before the rounded PIP head. Cap the profile slope so an edge
+    // grazing a slice cannot pop in or out. Along a linear edge the maximum
+    // of height - slope * distance is at an endpoint or the exact crossing.
+    const step = .36 * length;
+    const sections = this.pressSections.fill(-Infinity);
+    for (const { a, b } of this.pressShaftEdges) {
+      p.fromArray(positions, a).sub(base);
+      q.fromArray(positions, b).sub(base);
+      const x = p.dot(axis), span = q.dot(axis) - x;
+      const y0 = p.dot(side), y1 = q.dot(side), z0 = p.dot(back), z1 = q.dot(back);
+      for (let i = 0; i < 3; i++) {
+        const dx = i * step - x;
+        this.measurePressSection(i, y0, z0, 1.15 * Math.abs(dx));
+        this.measurePressSection(i, y1, z1, 1.15 * Math.abs(dx - span));
+        if (dx * (dx - span) >= 0) continue;
+        const t = dx / span;
+        this.measurePressSection(i, THREE.MathUtils.lerp(y0, y1, t), THREE.MathUtils.lerp(z0, z1, t), 0);
+      }
+    }
+    if (!sections.every(Number.isFinite)) return;
+    const lateral = THREE.MathUtils.clamp(.5 * (sections[0] + sections[2]) - sections[1], 0, .11 * length);
+    // The dorsal vertices have less mobility near the two joint creases.
+    const dorsal = 1.52 * THREE.MathUtils.clamp(.5 * (sections[3] + sections[5]) - sections[4], 0, .11 * length);
+    const fill = THREE.MathUtils.clamp((.17 * length - sections[6]) * .66, 0, .08 * length);
+    if (!lateral && !dorsal && !fill) return;
+
+    // Fill only the hollow. A parabolic profile with soft ends blends
+    // into both joints without moving the palm-side fold or contact pad.
+    for (const { center, weight } of this.knuckleRings.index) {
+      p.fromArray(positions, center).sub(base);
+      const x = p.dot(axis);
+      const t = (x - step) / (.372 * length);
+      const arc = 1 - t * t;
+      if (arc <= -.3) continue;
+      const gain = (arc < .3 ? (arc + .3) ** 2 / 1.2 : arc) * 1.19 * load * weight;
+      const y = p.dot(side) / length, z = p.dot(back) / length;
+      const outer = THREE.MathUtils.smoothstep(y, -.055, .18) * THREE.MathUtils.smoothstep(z, -.25, -.035);
+      // At the MCP the back faces away from F. Ramp up from zero there
+      // so the correction cannot pull the knuckle back during the push.
+      const dorsum = THREE.MathUtils.smoothstep(x, 0, step) * THREE.MathUtils.smoothstep(z, -.07, .14);
+      p.add(base).addScaledVector(side, gain * lateral * outer)
+        .addScaledVector(back, gain * dorsal * dorsum)
+        .toArray(positions, center);
+    }
+    // At peak pressure the opposite edge can pinch against the bone. Give
+    // the inside of the base some depth, fading out into the first web.
+    if (fill > 0) for (const { offset, weight } of this.pressWeb) {
+      p.fromArray(positions, offset).sub(base);
+      const x = p.dot(axis) / length;
+      const across = (p.dot(side) + p.dot(back)) * Math.SQRT1_2 / length;
+      const inner = 1 - THREE.MathUtils.smoothstep(across, -.04, .20);
+      const root = 1 - THREE.MathUtils.smoothstep(Math.abs(x + .07), .05, .46);
+      const shift = -fill * load * weight * inner * root * Math.SQRT1_2;
+      p.add(base).addScaledVector(side, shift).addScaledVector(back, shift).toArray(positions, offset);
+    }
+    for (let pass = 0; pass < 4; pass++)
+      this.limitStretch(positions, this.upperIndexKnuckle, 1.31, Math.min(1, 2 * load), false, true);
   }
 
   /** Carry the proximal skin along the index. Smooth the shift itself so that

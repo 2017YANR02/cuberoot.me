@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { sampleFingerPose } from './markedFingerMotion';
-import type { FingerJoints } from './handModel';
+import type { FingerJoints, FingerName } from './handModel';
 
 const angle = new Euler(0, 0, 0, 'YZX');
 const middle = new Quaternion(), distal = new Quaternion(), tip = new Quaternion();
@@ -18,22 +18,66 @@ export function relieveDistalExtension(f: FingerJoints): void {
   if (excess > 0) flexDistalAtContact(f, excess);
 }
 
-const distalBounds = [MathUtils.degToRad(-10), MathUtils.degToRad(100)] as const;
-const pipBounds = [MathUtils.degToRad(-10), MathUtils.degToRad(130)] as const;
-const thumbMcpBounds = [MathUtils.degToRad(-30), MathUtils.degToRad(95)] as const;
+const rad = MathUtils.degToRad;
+function terminalLimits(degrees: number) {
+  const distalMax = rad(degrees);
+  return { distalMax, distal: [rad(-10), distalMax] as const };
+}
 
-export function fingerHingeBounds(thumb: boolean, distal: boolean): readonly [number, number] {
-  return distal ? distalBounds : thumb ? thumbMcpBounds : pipBounds;
+function profile(mcp: readonly [number, number] | null, middle: number, distal: number, coupling: number) {
+  return {
+    knuckle: mcp && [rad(mcp[0]), rad(mcp[1])] as const,
+    // The authored lower stops include the scan's rest curvature. Apply the
+    // final extension guard below in the physical hinge frame.
+    middleMin: mcp ? .03 : -.5, middleMax: rad(middle),
+    middle: [rad(mcp ? -10 : -30), rad(middle)] as const,
+    ...terminalLimits(distal),
+    coupling,
+  };
+}
+
+// Four fingers: rounded active flexion mean + one SD (Ibrahim et al.,
+// doi:10.1055/s-0044-1788593, table 2). These are animation guard bands.
+// Thumb root is CMC opposition, then MCP and IP (PMID 14507504, PMC3653006).
+// Unloaded DIP/PIP slopes: Mentzel et al., PMID 21452110. A loaded pad or
+// nail can extend independently (PMC9541616), so never couple those strokes.
+export const fingerMotion = {
+  thumb: profile(null, 77, 90, 0),
+  index: profile([-33, 95], 114, 96, .77),
+  middle: profile([-31, 97], 112, 98, .75),
+  ring: profile([-29, 93], 112, 97, .75),
+  pinky: profile([-33, 93], 105, 98, .57),
+};
+// The calibrated index nail hooks over the U/F edge at 99° DIP. Using
+// that stop for every reach would allow an unloaded finger to curl too far.
+const loadedIndex = { ...fingerMotion.index, ...terminalLimits(100) };
+export function strokeLimits(name: FingerName, frontNail: boolean) {
+  return frontNail && name === 'index' ? loadedIndex : fingerMotion[name];
+}
+
+/** Limit unloaded flexion relative to the moving metacarpal, preserving
+ * lateral spread and axial roll. Calibrated contacts have their own MCP path. */
+export function limitFreeKnuckle(f: FingerJoints, name: FingerName): void {
+  const bounds = fingerMotion[name].knuckle;
+  if (!bounds || !f.metaBase) return;
+  local.copy(f.mid.position).applyQuaternion(f.root.quaternion).applyQuaternion(palm.copy(f.metaBase).invert());
+  const flex = Math.atan2(local.z, local.x);
+  const excess = flex - MathUtils.clamp(flex, bounds[0], bounds[1]);
+  if (excess) f.root.quaternion.premultiply(bend.setFromAxisAngle(local.copy(y).applyQuaternion(f.metaBase), excess));
+}
+
+export function fingerHingeBounds(name: FingerName, distal: boolean): readonly [number, number] {
+  return distal ? fingerMotion[name].distal : fingerMotion[name].middle;
 }
 
 /** Enforce the final displayed hinge angles in the rig's authored YZX frame.
  * Try to retain the pad frame on extension. Unreachable contacts yield to ROM. */
-export function limitFingerHinges(f: FingerJoints, thumb: boolean, fixedMetacarpal = false): void {
+export function limitFingerHinges(f: FingerJoints, name: FingerName, contact?: 'fixedMetacarpal' | 'frontNail'): void {
   angle.setFromQuaternion(f.tip.quaternion, 'YZX');
   const rest = f.restBend?.[1] ?? 0;
   const flex = rest - angle.y;
-  const [minHinge, maxDistal] = distalBounds;
-  if (flex < minHinge && !fixedMetacarpal) {
+  const [minHinge, maxDistal] = strokeLimits(name, contact === 'frontNail').distal;
+  if (flex < minHinge && contact !== 'fixedMetacarpal') {
     flexDistalAtContact(f, minHinge - flex);
     angle.setFromQuaternion(f.tip.quaternion, 'YZX');
   }
@@ -43,7 +87,7 @@ export function limitFingerHinges(f: FingerJoints, thumb: boolean, fixedMetacarp
   }
   angle.setFromQuaternion(f.mid.quaternion, 'YZX');
   const midRest = f.restBend?.[0] ?? 0, midFlex = midRest - angle.y;
-  const [low, high] = fingerHingeBounds(thumb, false);
+  const [low, high] = fingerMotion[name].middle;
   if (midFlex < low || midFlex > high) {
     angle.y = midRest - MathUtils.clamp(midFlex, low, high);
     f.mid.quaternion.setFromEuler(angle);

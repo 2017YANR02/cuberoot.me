@@ -34,7 +34,8 @@ import { frontIndexNailPose } from './frontIndexNail';
 import { backThumbNailPose } from './backThumbNail';
 import { frontThumbNailPose } from './frontThumbNail';
 import { upperRingRelayPose } from './upperRingRelay';
-import { seatFrontFlick, flexUpperWideMiddle, limitFingerHinges, relieveDistalExtension } from "./distalContact";
+import { poseFrontIndex } from "./frontIndexPress";
+import { fingerMotion, strokeLimits, limitFreeKnuckle, seatFrontFlick, flexUpperWideMiddle, limitFingerHinges, relieveDistalExtension } from "./distalContact";
 import { coordinateUpperLead } from "./coordinatedStroke";
 import { HOME_U_RELEASE_DEGREES, homeIndexHook } from "./homeIndexHook";
 import { HalfPalmPose } from "./halfPalmPose";
@@ -57,7 +58,7 @@ import { seatMiddleRelay, clearReverseMPinky, clearSingleMNeighbors, steadySingl
 import { sliceIndexPose } from "./sliceIndexMotion";
 import { frontDownPose } from "./frontDownMotion";
 import { innerUpperSupportReturn, lowerInnerSupportReturn } from './fourLayerSlicePoses';
-import { FourLayerContact, innerRingApproachOffset, innerBraceProfile, isEquatorBand, isUpperInnerRelayLayer, type InnerBraceProfile, type FourLayerStroke } from './fourLayerContact';
+import { FourLayerContact, TurningSlabs, innerRingApproachOffset, innerBraceProfile, isEquatorBand, isUpperInnerRelayLayer, type InnerBraceProfile, type FourLayerStroke } from './fourLayerContact';
 import { SIZE } from "../define";
 import { measureFinalHandPose } from './finalHandPose';
 import { ForearmRotation, WRIST_BEND_MAX, WRIST_RADIAL_SIN, WRIST_ULNAR_SIN } from "./armKinematics";
@@ -65,7 +66,10 @@ import { buildForearm, makeSkinDetailTexture, segmentAxialRotation, HAND_SCALE, 
 import { loadManoHand } from "./handModelMano";
 import { paintNailPolish, type NailPolishSpec } from "./handModelGltf";
 import { SmplxBody, loadSmplxOnePiece } from "./smplxBody";
-import { applyBakedSkinMaps, bakeHandTextures } from "./bakeHandTexture";
+import { applyBakedSkinMaps, bakeHandTextures, buildHandWrinkles } from "./bakeHandTexture";
+import { DEFAULT_SKIN_TONE, SKIN_TONES, type SkinTone } from "./skinTone";
+import { lightHandMaterial } from './handSurface';
+import { subdivideHand } from './handSubdivision';
 import { addHandSkeleton, makeHandSkeletonMats, type SkeletonMatKey } from "./handSkeleton";
 import { homeLeft, homeRight, POCKET_MIDDLE_CURL, POCKET_MIDDLE_SPLAY, type HandPose } from "./handPoses";
 import { FingerPreparation, ReleasedFinger, fingerPose, handSeat, matchesHandSeat, preparedSticker, segmentBounds, supportFaces, type FingerSeat, type FollowingTurn } from './nextFingerPreparation';
@@ -82,7 +86,7 @@ import { FRONT_MIDDLE_CLEARANCE, MARKED_CLEARANCE, MARKED_FINGER_PROFILES } from
 /** 只读 duck-type,避免运行时 import NxN Cube(rig 只碰 groups 的 angle)。 */
 export interface HandsCubeLike {
   order: number;
-  table: { groups: Record<"x" | "y" | "z", { angle: number; targetAngle?: number; isDragging?: boolean }[]> };
+  table: { groups: Record<"x" | "y" | "z", { angle: number; targetAngle?: number; isDragging?: boolean; isPreviewing?: boolean }[]> };
   twister?: {
     backlog?: number;
     halfTurnDirection?: (axis: string, layer: number) => 1 | -1 | undefined;
@@ -603,13 +607,14 @@ export function simulateGrips(steps: GripSimStep[], order: number, initial?: { R
   return { ...grips, wristAngles };
 }
 
-// Engineering envelopes around active motion, including inter-person variation
-// (Ibrahim et al., doi:10.1055/s-0044-1788593). Lower stops retain the rig's
-// pad-contact calibration. Thumb limits are separate model tuning values.
-// Rig guard bands around measured active wrist deviations (PMID 24322647).
-
-const FINGER_HINGES = { middleMin: .03, middleMax: 130 * Math.PI / 180, distalMax: 100 * Math.PI / 180 };
-const THUMB_HINGES = { middleMin: -.5, middleMax: 95 * Math.PI / 180, distalMax: 100 * Math.PI / 180 };
+// Half-palm IK shares one search window. Each finger's own stops are
+// enforced on the authored motion and again when finalizing the pose.
+const FINGER_HINGES = {
+  middleMin: fingerMotion.index.middleMin,
+  middleMax: Math.max(...Object.values(fingerMotion).map(f => f.middleMax)),
+  distalMax: Math.max(...Object.values(fingerMotion).map(f => f.distalMax)),
+};
+const THUMB_HINGES = fingerMotion.thumb;
 const FADE_MS = 240;
 // Reach the sticker once, then lift the pad slightly between the two taps.
 const REFERENCE_THUMB_TAP = [[0, 0], [170, 1], [190, 1], [280, .84], [370, 1], [390, 1], [550, 0]] as const;
@@ -1264,9 +1269,11 @@ export interface HandsLoadState {
 function disposeHandModel(model: HandModel): void {
   // 骨架连线共享几何，只释放一次；SkinnedMesh 的骨骼纹理不由 geometry 管理。
   for (const geo of new Set(model.meshes.map((mesh) => mesh.geometry))) geo.dispose();
+  const skeletons = new Set<THREE.Skeleton>();
   for (const mesh of model.meshes) {
-    if (mesh instanceof THREE.SkinnedMesh) mesh.skeleton.dispose();
+    if (mesh instanceof THREE.SkinnedMesh) skeletons.add(mesh.skeleton);
   }
+  for (const skeleton of skeletons) skeleton.dispose();
   for (const mat of model.extraMats ?? []) mat.dispose();
   model.group.removeFromParent();
 }
@@ -1892,6 +1899,7 @@ export default class HandsRig extends THREE.Group {
   /** 两手各自的烘焙贴图材质(UV 布局左右不一致,各烘各的);烘焙失败为空,
    *  手退回平色 skinMat 仍可用。 */
   private readonly handMats: THREE.MeshPhysicalMaterial[] = [];
+  private readonly shadowSlabs = new TurningSlabs();
   /** MediaPipe 风格骨架叠加层材质(透明常开,fade 只驱动 opacity)。 */
   private readonly skelMats: THREE.MeshBasicMaterial[];
   private readonly skelMatMap: Record<HandSide, Record<SkeletonMatKey, THREE.MeshBasicMaterial>>;
@@ -1939,12 +1947,12 @@ export default class HandsRig extends THREE.Group {
   constructor(private readonly loadedHands: 'both' | 'left' | 'left-thumb' = 'both', private readonly posePreview = false) {
     super();
     this.name = "handsRig";
-    // 皮肤(前臂 + 烘焙失败时的手部回退):物理材质 + 顶点血色(几何侧烘)+
+    // 皮肤(前臂 + 烘焙失败时的手部回退):物理材质 + 顶点明暗(几何侧烘)+
     // 程序噪声 bump/roughness(毛孔颗粒);手本体正常路径用 initAsync 里的
     // 烘焙贴图材质(handMats)。低强度高光保留皮肤油脂感，不用织物 sheen 模拟透光。
     const detail = posePreview ? null : makeSkinDetailTexture();
     const skin = new THREE.MeshPhysicalMaterial({
-      color: 0xd9af94, // 降饱和肤色 —— 偏橘的高饱和基色是「橘蜡假人」主因(评审 #8)
+      color: SKIN_TONES[DEFAULT_SKIN_TONE],
       roughness: 0.85, // 有 roughnessMap 时为乘数:0.85 × 贴图(均值 ~0.66)≈ 实效 0.56
       metalness: 0,
       vertexColors: true,
@@ -2033,7 +2041,9 @@ export default class HandsRig extends THREE.Group {
         }
         const mat = this.skinMat.clone();
         applyBakedSkinMaps(mat, maps);
+        lightHandMaterial(mat, model, this, this.shadowSlabs);
         model.meshes[0].material = mat;
+        subdivideHand(model);
         this.handMats.push(mat);
       }
     } catch (e) {
@@ -2096,6 +2106,7 @@ export default class HandsRig extends THREE.Group {
       for (const m of this.hands[s].model.meshes) m.layers.enable(1);
     }
     this.setNailsVisible(this.nailsVisible); // 手模晚于设置到位,补应用「指甲」显隐
+    this.applySkinTone();
     this.setNailPolish(this.nailPolish);     // 同上,补应用「指甲配色」
     if (this.bodyWanted) this.ensureBody();  // 「全身人物」早于手模到位的回放
     // 加载期间开关已开 → 从 0 重新淡入(否则 fade 早到 1,手会瞬间蹦出来)。
@@ -2160,6 +2171,7 @@ export default class HandsRig extends THREE.Group {
         const hands = this.hands;
         if (this.disposed || !hands) { this.bodyLoading = false; return; }
         const body = new SmplxBody(data, { R: hands.R.model, L: hands.L.model }, this.skinMat);
+        lightHandMaterial(body.mat, hands.R.model, this, this.shadowSlabs, hands.L.model);
         const homeWrist = (side: HandSide) => WRIST_LOCAL.clone()
           .applyQuaternion(hands[side].home.quat).add(hands[side].home.pos);
         body.placeFromWrists(homeWrist("R"), homeWrist("L"));
@@ -2179,6 +2191,7 @@ export default class HandsRig extends THREE.Group {
           .catch((e: unknown) => { if (!this.disposed) console.warn("[sim hands] body texture bake failed:", e); })
           .finally(() => {
             if (this.body !== body) return;
+            this.applySkinTone();
             this.lastActivityAt = performance.now();
             this.updateLoadState('body', 'ready');
           });
@@ -2210,6 +2223,30 @@ export default class HandsRig extends THREE.Group {
     if (!this.hands) return;
     for (const s of ["R", "L"] as const) {
       for (const m of this.hands[s].model.nailMeshes ?? []) m.visible = v;
+    }
+  }
+
+  private skinTone: SkinTone = DEFAULT_SKIN_TONE;
+  setSkinTone(tone: SkinTone = DEFAULT_SKIN_TONE): void {
+    if (tone === this.skinTone) return;
+    this.skinTone = tone;
+    this.applySkinTone();
+    this.lastActivityAt = performance.now();
+  }
+
+  // Multiply the baked albedo in linear light. Always start with the original
+  // reference, so switching repeatedly never accumulates colour shifts.
+  private applySkinTone(): void {
+    const color = this.skinMat.color.set(SKIN_TONES[this.skinTone]);
+    const base = new THREE.Color(SKIN_TONES[DEFAULT_SKIN_TONE]);
+    const tint = new THREE.Color(color.r / base.r, color.g / base.g, color.b / base.b);
+    for (const mat of this.handMats) mat.color.copy(tint);
+    if (this.body) this.body.mat.color.copy(this.body.mat.map ? tint : color);
+    if (!this.hands) return;
+    for (const side of ["R", "L"] as const) {
+      const [nail, bed] = this.hands[side].model.extraMats ?? [];
+      nail?.userData.skinTint?.value.copy(tint);
+      if (bed instanceof THREE.MeshStandardMaterial) bed.color.copy(tint);
     }
   }
 
@@ -2304,12 +2341,20 @@ export default class HandsRig extends THREE.Group {
       const supportProxy = side === 'R' && this.loadedHands !== 'both' && rebound.includes('L');
       const model = supportProxy ? rightHandPoseFrom(this.hands.L.model) : bindHandForOrder(old.model, order);
       if (model === old.model) continue;
-      this.add(model.group);
       if (model.meshes.length) {
-        model.meshes[0].material = old.model.meshes[0].material;
+        const mat = old.model.meshes[0].material;
+        model.meshes[0].material = mat;
+        if (old.model.bakeWrinkles && mat instanceof THREE.MeshStandardMaterial) {
+          model.bakeWrinkles = buildHandWrinkles(model);
+          // Recompile the shared material with the new bind-space joint uniforms.
+          mat.dispose();
+          lightHandMaterial(mat, model, this, this.shadowSlabs);
+          subdivideHand(model);
+        }
         if (!this.posePreview) addHandSkeleton(model, this.skelMatMap[side]);
         for (const mesh of model.meshes) mesh.layers.enable(1);
       }
+      this.add(model.group);
       old.forearm?.removeFromParent();
       const arm = model.forearm || supportProxy ? null : buildForearm(this.skinMat);
       if (arm) {
@@ -2330,6 +2375,7 @@ export default class HandsRig extends THREE.Group {
       else this.updateLoadState('body', 'idle');
     }
     this.setNailsVisible(this.nailsVisible);
+    this.applySkinTone();
     this.setNailPolish(this.nailPolish);
     this.syncLiveSkin();
     return rebound;
@@ -2458,6 +2504,12 @@ export default class HandsRig extends THREE.Group {
       this.lastActivityAt = performance.now();
     }
     this.emitDiagnostic('grip-request', { name, ...(reason && { reason }), sides: only ? [only] : ['R', 'L'], ...((name === 'half' || name === 'halfDown') ? { halfDirection } : {}) });
+  }
+
+  /** The timeline owns the clock for an explicit grip mark while scrubbing. */
+  seekRegrip(side: HandSide, progress: number): void {
+    const hand = this.hands?.[side];
+    if (hand && this.regripFlag) hand.recoverT = progress;
   }
 
   /** 瞬时设定两手握姿基座(跳步 / 拖进度条的静态摆位,配 simulateGrips)。 */
@@ -3325,8 +3377,7 @@ export default class HandsRig extends THREE.Group {
     return true;
   }
 
-  /** 每帧驱动;返回 true = 画面有变化需要重渲。 */
-  tick(dtMs: number, holdReferenceThumb = false, allowIdleMotion = true): boolean {
+  tickFade(dtMs: number): boolean {
     if (!this.visible) return false;
     const dt = Math.min(dtMs, 100); // 掉帧保护
     let animating = false;
@@ -3344,6 +3395,14 @@ export default class HandsRig extends THREE.Group {
       animating = true;
       this.lastActivityAt = performance.now();
     }
+    return animating;
+  }
+
+  /** 每帧驱动;返回 true = 画面有变化需要重渲。 */
+  tick(dtMs: number, holdReferenceThumb = false, allowIdleMotion = true): boolean {
+    if (!this.visible) return false;
+    const dt = Math.min(dtMs, 100);
+    let animating = this.tickFade(dt);
     if (!this.visible) return true;
     const hands = this.hands;
     if (!hands) return animating; // GLTF 加载中:fade 照走,姿态等模型
@@ -3446,7 +3505,7 @@ export default class HandsRig extends THREE.Group {
         if (!this.active || this.active.axis !== axis || this.active.cls !== cls || !sameLayers(this.active.layers, layers)) {
           this.endGesture();
           this.active = { axis, cls, layers, dir: 0, gesture: null, lastAngle: 0 };
-        } else if (this.active.gesture && !columnDrag && !((pocketUpper || cube.order === 4) && group.isDragging) && Math.abs(repAngle) < Math.abs(this.active.lastAngle) - 0.8) {
+        } else if (this.active.gesture && !group.isPreviewing && !columnDrag && !((pocketUpper || cube.order === 4) && group.isDragging) && Math.abs(repAngle) < Math.abs(this.active.lastAngle) - 0.8) {
           // 同轴同类连发(U 接 U):角度从 ~π/2 跳回 ~0 = 新的一步。
           this.endGesture();
           this.active.gesture = null;
@@ -3802,6 +3861,8 @@ export default class HandsRig extends THREE.Group {
       animating ||= !!this.arriving?.release;
     }
     const plan = this.restPlan, active = this.active;
+    if (active && cube) this.shadowSlabs.set({ axis: active.axis, layers: active.layers, angle: active.lastAngle }, cube.order);
+    else { this.shadowSlabs.sin = 0; this.shadowSlabs.cos = 1; }
     if (plan && !plan.sampled && !plan.leadSampled && cube?.order === 3 && active?.gesture?.kind === 'flick'
       && active.gesture.finger2 && plan.turn.quarters === 2 && Math.abs(active.lastAngle) >= HALF_PI
       && active.axis === plan.turn.axis && sameLayers(active.layers, plan.turn.layers)) {
@@ -3848,6 +3909,10 @@ export default class HandsRig extends THREE.Group {
       }
       this.stationaryRest = stationary;
     }
+    // Late collision relief and release can still move hinges after the
+    // pose corrective. Refit only their bones, retaining solved skin offsets.
+    hands.L.model.refreshFingerBones?.();
+    hands.R.model.refreshFingerBones?.();
     if (this.skelMatMap.L.line.visible) for (const hand of Object.values(hands)) hand.model.updatePalmLinks?.();
     // onepiece 全身傀儡:两手姿态(applyHand 含 poseCorrective)全部落定后,
     // 手骨逐骨解析同步 —— 傀儡手区表面与活手表面逐点重合(见 smplxBody)。
@@ -5310,16 +5375,11 @@ export default class HandsRig extends THREE.Group {
         const handoff = THREE.MathUtils.smoothstep(rawAbs, 1.45, 1.54) * (1 - THREE.MathUtils.smoothstep(rawAbs, 1.64, 1.76));
         metaSplay += .070 * handoff * decayK;
       }
-      // Give free sweeps a weak distal response to PIP flexion. Contact
-      // trajectories and support fingers keep their individually fitted DIP.
-      if (role && !h.flickStyle && !markedPose && name !== 'thumb') {
-        const coupled = pose.curl[2] + .65 * (c2 - pose.curl[1]);
-        c3 = THREE.MathUtils.lerp(c3, coupled, .2);
-      }
+      const limits = strokeLimits(name, h.flickStyle === 'frontIndexNail');
+      const freeSweep = role && !h.flickStyle && !markedPose && !hookPose && name !== 'thumb';
       // Flexion acts in the binding segment's x/z plane. Use its measured
       // rest bend when applying these rig envelopes (radians). CMC opposition
       // and thumb MCP out-of-plane rotation have separate calibrated channels.
-      const limits = name === 'thumb' ? THUMB_HINGES : FINGER_HINGES;
       // When the middle slab turns too, its leading corner reaches the
       // resting thumb early and the middle finger late in each quarter.
       if (order === 3 && h.strokeLayers.length === 2 && !upperMiddleRelay && (h.flickStyle === 'downPush' || h.flickStyle === 'lowerHook')) {
@@ -5337,6 +5397,12 @@ export default class HandsRig extends THREE.Group {
       const middleMin = downRing ? -THREE.MathUtils.degToRad(3) - middleRest : limits.middleMin;
       const distalMin = downRing ? -THREE.MathUtils.degToRad(10) - distalRest : .03;
       c2 = THREE.MathUtils.clamp(c2, middleMin, limits.middleMax - middleRest);
+      // Couple excursions from the resting grip, leaving each calibrated
+      // contact and support finger's independently fitted DIP intact.
+      if (freeSweep) {
+        const coupled = pose.curl[2] + limits.coupling * (c2 - pose.curl[1]);
+        c3 = THREE.MathUtils.lerp(c3, coupled, .2);
+      }
       c3 = THREE.MathUtils.clamp(c3, distalMin, limits.distalMax - distalRest);
       // Transport the surface only as far as this finger has articulated
       // away from its resting grip. A wrist rotation alone has zero weight.
@@ -5353,6 +5419,7 @@ export default class HandsRig extends THREE.Group {
       // twist=0 时两序等价(Ry·Rz),历史姿态逐位不变。
       HandsRig._eTmp.set(twist, -c1, splay, "YZX");
       f.root.quaternion.setFromEuler(HandsRig._eTmp).premultiply(f.rootBase);
+      if (freeSweep) limitFreeKnuckle(f, name);
       // Light thumb opposition on the stationary block during left-only flicks.
       // Fade into the separately fitted L/M clamp as the wrist seats for l.
       if (this.leftHandedA && side === 'L' && name === 'thumb') {
@@ -6112,15 +6179,24 @@ export default class HandsRig extends THREE.Group {
       // MANO and the knuckle skin must see the same local rotations as the rendered index.
       if (upperIndexLoad > 0) alignUpperIndexRoll(h.model.fingers.index, upperIndexDegrees, upperIndexLoad);
       if (sharedCornerRelay && rawAbs > 0) {
-        limitFingerHinges(h.model.fingers.pinky, false, true);
-        limitFingerHinges(h.model.fingers.ring, false, true);
+        limitFingerHinges(h.model.fingers.pinky, 'pinky', 'fixedMetacarpal');
+        limitFingerHinges(h.model.fingers.ring, 'ring', 'fixedMetacarpal');
+      }
+      h.skinStroke.frontIndexPress = 0;
+      if (order === 3 && frontPress && h.flickAxis === 'z' && h.flickStyle === 'topPush'
+        && h.flickFinger === 'index' && !isDouble && !mark && h.strokeLayers.length === 1
+        && h.grip.angleTo(GRIP_Q_HOME) < .01) {
+        // Keep the rear-edge clearance of the approach. Blend into the
+        // loaded index as it reaches U6/U8, then ease out with the release.
+        h.skinStroke.frontIndexPress = h.reachTarget ? THREE.MathUtils.smootherstep(h.reachT, .48, 1) * sm(decayK) : 0;
+        poseFrontIndex(h.model.fingers.index, THREE.MathUtils.radToDeg(rawAbs), h.skinStroke.frontIndexPress, side);
       }
       if (frontRelay) {
-        limitFingerHinges(h.model.fingers.index, false);
+        limitFingerHinges(h.model.fingers.index, 'index');
         seatFrontFlick(h.model.fingers.index, THREE.MathUtils.radToDeg(rawAbs), decayK, side === 'R' ? 1 : -1);
       }
-      if (doubleHomeLead) limitFingerHinges(h.model.fingers.index, false);
-      if (seatedHandoff || frontRelay) limitFingerHinges(h.model.fingers.middle, false);
+      if (doubleHomeLead) limitFingerHinges(h.model.fingers.index, 'index');
+      if (seatedHandoff || frontRelay) limitFingerHinges(h.model.fingers.middle, 'middle');
       const turn = this.active;
       if (doubleHomeLead && turn?.axis === 'y' && turn.layers.length === 1 && turn.layers[0] === 2
         && turn.gesture?.kind === 'flick' && turn.gesture.hand === side && turn.gesture.style === 'downPush'
@@ -6264,7 +6340,7 @@ export default class HandsRig extends THREE.Group {
       for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky'] as const) {
         if (sharedCornerRelay && (name === 'pinky' || name === 'ring')
           || name === 'middle' && (seatedHandoff || frontRelay) || name === 'index' && (doubleHomeLead || frontRelay)) continue;
-        limitFingerHinges(h.model.fingers[name], name === 'thumb');
+        limitFingerHinges(h.model.fingers[name], name, h.flickStyle === 'frontIndexNail' ? 'frontNail' : undefined);
       }
       if (homeMiddleRelay) {
         seatMiddleRelay(h.model, THREE.MathUtils.radToDeg(rawAbs), h.reachT, decayK);

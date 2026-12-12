@@ -27,7 +27,9 @@ export function segmentAxialRotation(rotation: THREE.Quaternion, segment: THREE.
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-export type FingerName = "thumb" | "index" | "middle" | "ring" | "pinky";
+/** Shared order for fingerPad IDs, skin anchors and posed joint uniforms. */
+export const HAND_DIGITS = ["thumb", "index", "middle", "ring", "pinky"] as const;
+export type FingerName = typeof HAND_DIGITS[number];
 
 /** 一根手指的三段关节链。root=掌指关节(拇指为腕掌基),mid/tip=远端两关节。
  *  rig 每帧写各关节 rotation 摆姿态;几何/骨骼由加载层挂进来。 */
@@ -83,11 +85,15 @@ export interface HandModel {
   nailMeshes?: THREE.Mesh[];
   /** Immutable MANO material positions, shared with the full-body hand surface. */
   bindSurface?: Float32Array;
+  /** Original material vertices for the one-piece body, before fitting the little finger. */
+  unfittedSurface?: () => Float32Array;
   /** 姿态修正 blendshape 更新器(MANO posedirs:LBS 之外的修正场,对掌时的
    *  鱼际隆起等全靠它)。rig / 探针改完指关节姿态后调用;内部按关节局部旋转
    *  算系数并重写 geometry.position(系数不变时零开销早退 —— 待机呼吸只动
    *  手根,不触发)。 */
   poseCorrective?: (positionsOnly?: boolean, pinkyDetail?: number) => void;
+  /** 贴块和避让完成后，只更新转心，不覆盖接触面上已经解出的位移。 */
+  refreshFingerBones?: () => void;
   /** 皮肤烘焙时缓存的皱纹环带(bind 手系;computeHandMaps 写入)。onepiece
    *  全身烘焙复用 —— 体烘焙晚于摆姿,bind 关节位届时已不可重建。 */
   bakeWrinkles?: WrinkleJoint[];
@@ -114,42 +120,6 @@ export const HAND_SCALE = 2.6;
 const U = (SIZE / 64) * HAND_SCALE;
 
 const noRaycast = (): void => { /* 手不可拾取 — 拖拽/点击穿透到魔方 */ };
-
-/** 给几何烘顶点色(皮肤材质 vertexColors:true,所有肤色网格必须带 color 属性,
- *  否则 shader 读到未定义)。tint 不传 = 全白(不改基色)。 */
-function paintVerts(
-  geo: THREE.BufferGeometry,
-  tint?: (p: THREE.Vector3, out: THREE.Color) => void,
-): THREE.BufferGeometry {
-  const pos = geo.getAttribute("position");
-  const colors = new Float32Array(pos.count * 3);
-  const v = new THREE.Vector3();
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    c.setRGB(1, 1, 1);
-    if (tint) {
-      v.fromBufferAttribute(pos, i);
-      tint(v, c);
-    }
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
-  }
-  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  return geo;
-}
-
-/** 锥形骨两端(关节处)微红 — 血色。骨轴 x 跨 [0,len],两关节在 x≈0 与 x≈len。 */
-function boneTint(len: number): (p: THREE.Vector3, out: THREE.Color) => void {
-  return (p, c) => {
-    // 血色向远端集中 —— 均匀的关节环带是「均色蜡手」tell;远端偏红配 rim
-    // 背光 = 廉价次表面散射。
-    const fTip = Math.max(0, 1 - Math.abs(p.x - len) / (len * 0.55));
-    const fRoot = Math.max(0, 1 - Math.abs(p.x) / (len * 0.5));
-    const f = Math.min(1, fTip * 1.35 + fRoot * 0.5);
-    c.setRGB(1, 1 - 0.09 * f, 1 - 0.14 * f);
-  };
-}
 
 /**
  * 扁椭圆截面的锥形骨:沿 +x 从 rBase(根端)收到 rTip(尖端),两端圆帽。
@@ -178,7 +148,8 @@ function taperedBoneAlongX(rBase: number, rTip: number, len: number, flattenZ: n
   geo.rotateZ(-Math.PI / 2); // lathe 轴 Y → 骨轴 X
   geo.scale(1, 1, flattenZ); // 掌背向压扁成椭圆截面
   geo.computeVertexNormals();
-  paintVerts(geo, boneTint(len));
+  // The shared skin material expects a neutral vertex colour on the fallback arm.
+  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
   return geo;
 }
 

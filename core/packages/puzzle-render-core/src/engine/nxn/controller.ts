@@ -88,8 +88,14 @@ export default class Controller {
     return this._disable;
   }
   set disable(value: boolean) {
+    this.setDisabled(value);
+  }
+
+  setDisabled(value: boolean, forPinch = false) {
     this.handleUp();
-    this.clearFrozen(); // releasing the cube (puzzle switch etc.) drops any frozen turn
+    // Temporarily suspending one-finger gestures for a camera pinch must
+    // not rewind a timeline frame. Puzzle switches always release it.
+    if (!forPinch || !this.releasePlaybackFrame) this.clearFrozen();
     this._disable = value;
   }
 
@@ -114,8 +120,14 @@ export default class Controller {
   public holdPartial = false;
   /** 被 holdPartial 冻结、仍 holding(锁着)的那一层;非空 = 当前有冻结的半转。 */
   private frozenGroup: CubeGroup | null = null;
+  /** A timeline frame can hold several layers. Release them together before
+   *  a real turn, while keeping orbit and camera controls available. */
+  releasePlaybackFrame: (() => void) | null = null;
   /** 释放冻结的半转:角度归零 + drop()(烘焙 0° = 无逻辑变化,解锁、清 slice)。 */
   clearFrozen(): void {
+    const release = this.releasePlaybackFrame;
+    this.releasePlaybackFrame = null;
+    release?.();
     if (!this.frozenGroup) return;
     this.frozenGroup.angle = 0;
     this.frozenGroup.drop();
@@ -156,6 +168,9 @@ export default class Controller {
   /** Stop this controller permanently when its view is disposed. */
   stop(): void {
     this._loopStopped = true;
+    // The scene can be torn down before the playback controls unmount.
+    // Release held layers while they still have a cube and a renderer.
+    this.clearFrozen();
   }
 
   update(): void {

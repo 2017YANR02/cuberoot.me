@@ -15,7 +15,8 @@ import { computeHandMaps } from '@/app/[lang]/sim/engine/hands/bakeHandTexture';
 import { createPalmKernels, type PalmBuffers } from '@/wasm/half-palm/accelerator';
 import { WRIST_LOCAL, type FingerName } from '@/app/[lang]/sim/engine/hands/handModel';
 import { bindSkeletonEnvelope } from '@/app/[lang]/sim/engine/hands/handSkeletonEnvelope';
-import { limitFingerHinges } from '@/app/[lang]/sim/engine/hands/distalContact';
+import { limitFingerHinges, limitFreeKnuckle } from '@/app/[lang]/sim/engine/hands/distalContact';
+import { bindFingerAnatomy, functionalLengths } from '@/app/[lang]/sim/engine/hands/fingerAnatomy';
 import { addHandSkeleton, makeHandSkeletonMats, skeletonTipOffset } from '@/app/[lang]/sim/engine/hands/handSkeleton';
 
 const FILES = {
@@ -141,6 +142,40 @@ it('retains the width across a joint beside a crease and restores its round shap
   expect(dot.scale.x).toBeCloseTo(.8 * radius);
 });
 
+it('keeps the fitted hinge continuous as the proximal pole vanishes under a curled fingertip', () => {
+  const root = new THREE.Group(), mid = new THREE.Group(), tip = new THREE.Group();
+  root.add(mid); mid.add(tip);
+  mid.position.x = 40;
+  tip.position.x = 27;
+  const f = { root, mid, tip, rootBase: new THREE.Quaternion(),
+    tipOffset: new THREE.Vector3(31, 0, 0), segLens: [40, 27, 31] as [number, number, number] };
+  const [a, b, c] = functionalLengths('index', f);
+  expect(a + b + c).toBeCloseTo(98, 10);
+  expect(a).toBeGreaterThan(40);
+  expect(c).toBeLessThan(31);
+  const middle = new THREE.Bone();
+  mid.add(middle);
+  const update = bindFingerAnatomy('index', f, middle);
+  tip.rotation.y = -.8;
+  // Place the fitted DIP exactly on the MCP axis. This still leaves a
+  // non-zero circle of possible PIP locations because the distal is bent.
+  const aligned = -Math.atan2((31 - c) * Math.sin(-.8), 27 + (31 - c) * Math.cos(-.8));
+  let last: THREE.Quaternion | undefined;
+  for (const delta of [-1e-5, 0, 1e-5, 0, -1e-5]) {
+    mid.rotation.y = aligned + delta;
+    const point = tip.localToWorld(f.tipOffset.clone());
+    update();
+    expect(tip.localToWorld(f.tipOffset.clone()).distanceTo(point)).toBeLessThan(1e-10);
+    const pip = middle.localToWorld(new THREE.Vector3(a - mid.position.x, 0, 0));
+    const dip = middle.localToWorld(new THREE.Vector3(a + b - mid.position.x, 0, 0));
+    expect(pip.length()).toBeCloseTo(a, 6);
+    expect(dip.distanceTo(pip)).toBeCloseTo(b, 6);
+    expect(point.distanceTo(dip)).toBeCloseTo(c, 6);
+    if (last) expect(middle.quaternion.angleTo(last)).toBeLessThan(1e-4);
+    last = middle.quaternion.clone();
+  }
+});
+
 describe.skipIf(!HAVE)('mano hand adapter', () => {
   it.each([['right', -1], ['left', 1]] as const)('%s: the final limit keeps the bound bones rigid', async (name, side) => {
     const data = JSON.parse(await readFile(FILES[name], 'utf8')) as ManoHandData;
@@ -156,7 +191,9 @@ describe.skipIf(!HAVE)('mano hand adapter', () => {
       expect(span / (scale * originalLength(chain[i], chain[i + 1]))).toBeCloseTo(1.12, 6);
     }
     const rotation = new THREE.Euler();
-    for (const name of ['thumb', 'index', 'ring', 'pinky'] as const) {
+    const stops = { thumb: [0, 77, 90], index: [95, 114, 96], middle: [97, 112, 98],
+      ring: [93, 112, 97], pinky: [93, 105, 98] };
+    for (const name of FINGERS) {
       const digit = model.fingers[name];
       const bones = [digit.root, digit.mid, digit.tip];
       const offsets = bones.map(bone => bone.position.clone());
@@ -164,13 +201,21 @@ describe.skipIf(!HAVE)('mano hand adapter', () => {
         const radians = THREE.MathUtils.degToRad(extreme);
         digit.mid.rotation.set(0, (digit.restBend?.[0] ?? 0) - radians, 0, 'YZX');
         digit.tip.rotation.set(0, (digit.restBend?.[1] ?? 0) - radians, 0, 'YZX');
-        limitFingerHinges(digit, name === 'thumb');
+        limitFingerHinges(digit, name);
         for (const [i, joint] of [digit.mid, digit.tip].entries()) {
           const flex = THREE.MathUtils.radToDeg((digit.restBend?.[i] ?? 0) - rotation.setFromQuaternion(joint.quaternion, 'YZX').y);
           expect(flex).toBeGreaterThanOrEqual((i === 0 && name === 'thumb' ? -30 : -10) - 1e-6);
-          expect(flex).toBeLessThanOrEqual((i === 1 ? 100 : name === 'thumb' ? 95 : 130) + 1e-6);
+          expect(flex).toBeLessThanOrEqual(stops[name][i + 1] + 1e-6);
         }
         bones.forEach((bone, i) => expect(bone.position).toEqual(offsets[i]));
+      }
+      if (digit.metaBase) {
+        digit.root.quaternion.copy(digit.metaBase);
+        digit.root.rotateY(-2);
+        limitFreeKnuckle(digit, name);
+        const direction = digit.mid.position.clone().applyQuaternion(digit.root.quaternion)
+          .applyQuaternion(digit.metaBase.clone().invert());
+        expect(THREE.MathUtils.radToDeg(Math.atan2(direction.z, direction.x))).toBeCloseTo(stops[name][0], 5);
       }
     }
   });

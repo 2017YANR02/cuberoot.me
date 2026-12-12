@@ -141,7 +141,7 @@ export function useBackViewMotion(
 }
 
 export default function PlaybackBar({
-  step, total, playing, disabled = false,
+  step, total, playing, disabled = false, continuous = false,
   onScrub, onSkipStart, onStepBack, onTogglePlay, onStepForward, onSkipEnd,
   leading, trailing, labels, stepMarkers, layout = 'compact', segmentEnds, segmentCounts, scrubValueText,
 }: {
@@ -152,6 +152,8 @@ export default function PlaybackBar({
   segmentCounts?: readonly number[];
   playing: boolean;
   disabled?: boolean;
+  /** Accept positions within a move only when the renderer supports them. */
+  continuous?: boolean;
   onScrub?: (n: number) => void;
   onSkipStart: () => void;
   onStepBack: () => void;
@@ -186,7 +188,7 @@ export default function PlaybackBar({
           </span>;
         })}
         <PlaybackScrubber step={step} total={total} segmentEnds={segmentEnds} onScrub={onScrub}
-          disabled={empty} ariaLabel={L.scrub} ariaValueText={scrubValueText} part="seek" />
+          continuous={continuous} disabled={empty} ariaLabel={L.scrub} ariaValueText={scrubValueText} part="seek" />
         {stepMarkers && !empty && <div className="playback-bar-markers" aria-hidden="true">
           {stepMarkers.map(position => <span
             key={position}

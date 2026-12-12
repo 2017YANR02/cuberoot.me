@@ -29,7 +29,7 @@ import { useTranslation } from 'react-i18next';
 import SimMenuSelect from './SimMenuSelect';
 import { PuzzleTypeSelect } from './PuzzleTypeSelect';
 import { persistItem } from '@/lib/safe-storage';
-import { isTrackpadSwipe, trackpadPinchFactor } from '@/lib/cube-trackpad';
+import { bindWorldZoom, MIN_VIEW_SCALE } from './engine/viewZoom';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
 import { NXN_ORDER_DEFAULT, NXN_ORDER_MAX, NXN_ORDER_MIN } from '@/lib/nxn-order';
 // THREE is type-only at module scope — runtime instance is dynamically imported
@@ -552,18 +552,6 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       lesson.dirty = false;
       lesson.cube.dirty = false;
     };
-    const zoom = (event: WheelEvent) => {
-      event.preventDefault();
-      const pinch = trackpadPinchFactor(event);
-      if (pinch === null && isTrackpadSwipe(event)) {
-        lesson.controller.onOrbit?.(-event.deltaX, -event.deltaY);
-        return;
-      }
-      const factor = pinch ?? (event.deltaY > 0 ? 0.92 : 1.08);
-      lesson.scale = Math.max(0.5, Math.min(1.5, lesson.scale * factor));
-      lesson.resize();
-    };
-    host.addEventListener('wheel', zoom, { passive: false });
     practiceCube.twister.setAnimationPaused(true);
     lessonFrame.current = draw;
     return {
@@ -573,7 +561,6 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           lessonFrame.current = null;
           practice.dirty = true;
         }
-        host.removeEventListener('wheel', zoom);
         practiceCube.twister.setAnimationPaused(false);
         lesson.controller.stop();
         lesson.disposeNxnCubes();
@@ -1029,6 +1016,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       const turn = (axis: 'x' | 'y'): BodyTurn => ({
         quantum: Math.PI / 2,
         commit: (positive) => {
+          world.controller.clearFrozen();
           const action = new TwistAction(axis, positive, 1);
           cube.twister.twist(action, true, true);
           userMoveRef.current?.(action);
@@ -1060,6 +1048,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       // 自定义阶段编辑中:这一下是「选贴纸」,不是转层。
       const pick = customPickRef.current;
       if (pick) { pick(idx, face); return; }
+      world.controller.clearFrozen();
       // 「动画」关 → 单击表面转动也瞬切(fast=true),与拖层 / 键盘一致。
       const fast = settingsRef.current.animatePlayback === false;
       const N = cube.order;
@@ -1148,11 +1137,6 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     cleanups.push(() => ro.disconnect());
     ro.observe(container);
 
-    // 全身模式下 world.resize 已把缩放域整体重映射进后拉段(×0.07,任何档位
-    // 都看到整个人),滚轮下限不再需要 0.04 特例(旧特例在重映射后 = 有效
-    // 0.0028,人缩成一个点)。
-    const scaleMin = (): number => 0.3;
-    const SCALE_MAX = Infinity;
     const settingsFromScale = (s: number) => Math.round((s - 0.5) * 100);
     let scaleSyncTimer: number | null = null;
     cleanups.push(() => { if (scaleSyncTimer !== null) window.clearTimeout(scaleSyncTimer); });
@@ -1166,49 +1150,6 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         setSettings((prev) => prev.scale === v ? prev : { ...prev, scale: v });
       }, 250);
     };
-    const onWheel = (e: WheelEvent) => {
-      const pinchFactor = trackpadPinchFactor(e);
-      if (pinchFactor !== null) {
-        e.preventDefault();
-        // Scale in place, including while wheel zoom and panning are locked.
-        const oldScale = world.scale;
-        const min = Math.min(0.5, oldScale);
-        const max = Math.max(1.5, oldScale);
-        const nextScale = Math.max(min, Math.min(max, oldScale * pinchFactor));
-        if (nextScale !== oldScale) {
-          world.scale = nextScale;
-          world.resize();
-          syncScaleToSettings();
-        }
-        return;
-      }
-      if (isTrackpadSwipe(e)) {
-        e.preventDefault();
-        orbitView(-e.deltaX, -e.deltaY, true);
-        return;
-      }
-      if (settingsRef.current.lockView || e.deltaY === 0) return;
-      e.preventDefault();
-      const w = worldRef.current;
-      if (!w) return;
-      const oldScale = w.scale;
-      const newScale = Math.max(scaleMin(), Math.min(SCALE_MAX, oldScale * (e.deltaY > 0 ? 0.92 : 1.08)));
-      if (newScale === oldScale) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-      const minDim = Math.min(w.width, w.height);
-      const halfH = (SIZE * 3 * w.height) / (minDim * oldScale);
-      const halfW = halfH * (w.width / w.height);
-      const tFac = 1 - oldScale / newScale;
-      w.panX += nx * halfW * tFac;
-      w.panY += ny * halfH * tFac;
-      w.scale = newScale;
-      w.resize();
-      syncScaleToSettings();
-    };
-    renderer.domElement.addEventListener('wheel', onWheel, { passive: false, signal: listeners.signal });
-
     const screenDeltaToWorld = (dxPx: number, dyPx: number) => {
       const w = worldRef.current;
       if (!w) return { x: 0, y: 0 };
@@ -1225,6 +1166,12 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     let pinchStartCenter = { x: 0, y: 0 };
     let pinchStartPan = { x: 0, y: 0 };
     let pinching = false;
+    cleanups.push(bindWorldZoom(renderer.domElement, world, {
+      locked: () => settingsRef.current.lockView,
+      touching: () => activePointers.size > 0,
+      orbit: (dx, dy) => orbitView(dx, dy, true),
+      onZoom: syncScaleToSettings,
+    }));
     let mousePanning = false;
     let panLastX = 0;
     let panLastY = 0;
@@ -1320,7 +1267,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         pinching = true;
         sq1Rotating = false;
         cornerGestureFor(worldRef.current?.puzzleKind)?.onPinchStart();
-        world.controller.disable = true;
+        world.controller.setDisabled(true, true);
       }
     };
 
@@ -1443,7 +1390,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         if (settingsRef.current.lockView) return;
         const [a, b] = [...activePointers.values()];
         const ratio = dist(a, b) / Math.max(pinchStartDist, 1);
-        world.scale = Math.max(scaleMin(), Math.min(SCALE_MAX, pinchStartScale * ratio));
+        world.scale = Math.max(MIN_VIEW_SCALE, pinchStartScale * ratio);
         const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         const d = screenDeltaToWorld(center.x - pinchStartCenter.x, center.y - pinchStartCenter.y);
         world.panX = pinchStartPan.x + d.x;
@@ -1517,7 +1464,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       activePointers.delete(e.pointerId);
       if (pinching && activePointers.size < 2) {
         pinching = false;
-        world.controller.disable = asNxN(world) === null;
+        world.controller.setDisabled(asNxN(world) === null, true);
         syncScaleToSettings();
       }
     };
@@ -1594,8 +1541,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       let hintsAnimating = false;
       for (const h of allHints) if (h.tick(dt, h === activeHints ? world.camera : undefined)) hintsAnimating = true;
       if (hintsAnimating) world.dirty = true;
-      // 二、三阶的手部指法 rig:轮询转层角度驱动手势,动着就重渲。
-      if (world.hands && world.hands.tick(dt)) world.dirty = true;
+      // Scrubbed poses are evaluated synchronously. Keep visibility fades
+      // working while inspecting a frame or toggling the hand model.
+      if (world.hands && (world.controller.releasePlaybackFrame ? world.hands.tickFade(dt) : world.hands.tick(dt))) {
+        world.dirty = true;
+      }
       if (world.dirty || world.cube.dirty) {
         // 让 U 面中心 logo 贴片跟住它所贴的实体中心块(转层动画 + 整方旋转都跟手)。
         // 仅 NxN/镜面 Cube 有此方法,duck-type 调用,其它拼图自动跳过。
@@ -1837,7 +1787,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     if (typeof window === 'undefined') return;
     const reapply = () => {
       const w = worldRef.current;
-      if (w) applySettings(w, renderSettings);
+      if (w) applySettings(w, renderSettings, renderSettings);
     };
     const mo = new MutationObserver(reapply);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -1850,15 +1800,17 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     if (query.stickering === CUSTOM_STICKERING && typeof puzzleParam === 'number') { undoCustomMask(); return; }
     const world = worldRef.current;
     if (!world) return;
+    clearPartialFreeze();
     world.cube.twister.undo();
-  }, [query.stickering, puzzleParam, undoCustomMask]);
+  }, [query.stickering, puzzleParam, undoCustomMask, clearPartialFreeze]);
 
   const handleRedo = useCallback(() => {
     if (query.stickering === CUSTOM_STICKERING && typeof puzzleParam === 'number') { redoCustomMask(); return; }
     const world = worldRef.current;
     if (!world) return;
+    clearPartialFreeze();
     world.cube.twister.redo();
-  }, [query.stickering, puzzleParam, redoCustomMask]);
+  }, [query.stickering, puzzleParam, redoCustomMask, clearPartialFreeze]);
 
   // Swap the main view with the back-view mini window: spin the camera 180°
   // about the vertical axis so the face that was behind comes to the front
@@ -1903,6 +1855,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             y: {
               quantum: Math.PI / 2,
               commit: (positive) => {
+                w.controller.clearFrozen();
                 const action = new TwistAction('y', positive, 1);
                 cube.twister.twist(action, true, true);
                 userMoveRef.current?.(action);
@@ -1948,6 +1901,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (cube) {
         if (world.puzzleKind === 2 && !pocketKeyboardMove(k.sign)) return;
         e.preventDefault();
+        world.controller.clearFrozen();
         const action = new TwistAction(k.sign, k.reverse, 1);
         cube.twister.twist(action, false, true);
         userMoveRef.current?.(action);
@@ -1961,6 +1915,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         const moves = parseGearMoves(new TwistAction(k.sign, k.reverse, 1).value);
         if (moves.length !== 1) return;
         e.preventDefault();
+        clearPartialFreeze();
         if (gear.twister.twist(moves[0], false, true)) {
           userMoveRef.current?.(gearMoveToString(moves[0]));
         }
@@ -1969,7 +1924,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, animationMode, handleUndo, handleRedo]);
+  }, [active, animationMode, handleUndo, handleRedo, clearPartialFreeze]);
 
   const onAlgChange = useCallback((alg: string, algHtml?: string) => {
     return setQuery({ alg: alg || null, algHtml: algHtml || null });

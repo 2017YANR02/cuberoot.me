@@ -78,14 +78,15 @@ describe('sim playback across active cube changes', () => {
     vi.unstubAllGlobals();
   });
 
-  async function mount(initial: SimPuzzle = 3, cold = false, onAlgChange: () => void | Promise<void> = () => {}, hands = DEFAULT_SETTINGS.hands) {
+  async function mount(initial: SimPuzzle = 3, cold = false, onAlgChange: () => void | Promise<void> = () => {}, hands = DEFAULT_SETTINGS.hands, holdPartialTurn = false) {
+    world.controller.holdPartial = holdPartialTurn;
     function Harness() {
       const [active, changeActive] = useState(true);
       setActive = changeActive;
       const [kind, changeKind] = useState(initial);
       const [readyWorld, setReadyWorld] = useState<World | null>(cold ? null : world);
       const [activeCube, setActiveCube] = useState<World['cube'] | null>(null);
-      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, animatePlayback: false, hands });
+      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, animatePlayback: false, hands, holdPartialTurn });
       const [alg, changeAlg] = useState('U F');
       publishAlg = changeAlg;
       setPuzzle = changeKind;
@@ -128,6 +129,51 @@ describe('sim playback across active cube changes', () => {
     expect(host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Scramble"]')?.value).toBe('R');
     expect(host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Solution"]')?.value).toBe('U F');
   }
+
+  async function scrub(value: number) {
+    const input = host.querySelector<HTMLInputElement>('.playback-scrubber')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, String(value));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.valueAsNumber).toBeCloseTo(value);
+  }
+
+  it('holds a fractional frame without recording a move and releases every layer when seeking or resuming', async () => {
+    await mount(3, false, undefined, false, true);
+    await act(async () => publishAlg("U F' r2"));
+    const cube = world.cube as Cube;
+    const { y, z, x } = cube.table.groups;
+    await scrub(.38);
+    expect(y[2].angle).toBeCloseTo(.38 * Math.PI / 2);
+    expectState('R');
+    await scrub(.11);
+    expect(y[2].angle).toBeCloseTo(.11 * Math.PI / 2);
+    await scrub(1.5);
+    expect(y[2].angle).toBe(0);
+    expect(z[2].angle).toBeCloseTo(-Math.PI / 4);
+    await act(async () => button('Step back').click());
+    expect(cube.busy).toBe(false);
+    expectState('R U');
+    await scrub(2.25);
+    expect(x[2].angle).toBeCloseTo(Math.PI / 4);
+    expect(x[1].angle).toBeCloseTo(x[2].angle);
+    await act(async () => button('Step forward').click());
+    expect(cube.busy).toBe(false);
+    expectState("R U F' r2");
+    await scrub(.62);
+    await act(async () => world.controller.clearFrozen());
+    expect(cube.busy).toBe(false);
+    expectState('R');
+    expect(host.querySelector<HTMLInputElement>('.playback-scrubber')!.value).toBe('0');
+    // SimPage stops the controller and disposes the cube before the child
+    // controls unmount on scene replacement (including Fast Refresh).
+    await scrub(1.5);
+    await act(async () => world.controller.stop());
+    expect(world.controller.releasePlaybackFrame).toBeNull();
+    expect(cube.busy).toBe(false);
+    expectState('R U');
+  });
 
   it('keeps FTO edge drags at the visible step when further moves are still unplayed', async () => {
     await mount('fto');

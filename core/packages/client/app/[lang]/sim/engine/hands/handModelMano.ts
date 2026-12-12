@@ -6,7 +6,7 @@
  * **WebXR 25 关节同名骨骼** + 蒙皮网格 —— 这里只负责把 JSON 解码回
  * THREE.Bone/SkinnedMesh(平铺层级,同 generic-hand GLB 风格),然后整包交给
  * `adaptGltfHand` 走与 generic-hand 完全相同的适配(手系对齐 / 等比缩放 /
- * 代理关节 / meta 掌骨 / 立体甲片 / 顶点血色)。rig、姿态通道、求解探针全部
+ * 代理关节 / meta 掌骨 / 立体甲片 / 顶点明暗)。rig、姿态通道、求解探针全部
  * 零分叉复用;逐资产差异只剩两个标定值(拇指绑定滚转 / 甲宽比例表)。
  *
  * MANO vs generic-hand 的真实差异(为什么值得做):参数化人手扫描模型,
@@ -17,10 +17,12 @@
  * 图集布局无要求、只要求单射)与 generic 同路径烘焙,MANO 同享皮肤贴图。
  */
 import { bindPalmArch } from './palmArch';
+import { blendWristSurface } from './wristSurface';
 import * as THREE from "three";
 import { createNormalKernel, loadPalmModule } from '@/wasm/half-palm/accelerator';
 import { staticUrl } from "@/lib/stats-base";
-import { adaptGltfHand } from "./handModelGltf";
+import { adaptGltfHand, JOINT_CHAINS } from "./handModelGltf";
+import { bindFingerAnatomy, controlRotation } from './fingerAnatomy';
 import { type FingerName, type HandModel } from "./handModel";
 
 /** scripts/convert-mano.py 的输出格式(@2:盒式投影无重叠 UV 图集 + 接缝顶点
@@ -136,6 +138,11 @@ export function buildManoHand(data: ManoHandData, side: 1 | -1, skinMat: THREE.M
     bones.push(bone);
   }
 
+  if (data.handFrame) {
+    const frame = data.handFrame;
+    const palm = new THREE.Vector3(frame[0][2], frame[1][2], frame[2][2]);
+    blendWristSurface(pos, idx, bones[0].position, new THREE.Vector3(...data.forearmDir).negate(), palm);
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   // 法线用转换器给的(接缝复制前的平滑法线)—— computeVertexNormals 会沿
@@ -163,10 +170,21 @@ export function buildManoHand(data: ManoHandData, side: 1 | -1, skinMat: THREE.M
     handFrame: data.handFrame,
   });
   model.extendedLittleFinger = extendedLittle;
+  if (extendedLittle) model.unfittedSurface = () => new Float32Array(b64ToArrayBuffer(data.position));
   model.withLittleFingerFit = extended => buildManoHand(data, side, skinMat, label, extended);
   const updatePalm = attachPalm(model);
+  const fingers = (['index', 'middle', 'ring', 'pinky'] as const).map(name => {
+    const [, mid] = JOINT_CHAINS[name].drive;
+    return bindFingerAnatomy(name, model.fingers[name], model.group.getObjectByName(mid) as THREE.Bone);
+  });
   const correct = makePoseCorrective(model, geo, data, n);
-  model.poseCorrective = (positionsOnly, pinkyDetail) => { updatePalm(); correct(positionsOnly, pinkyDetail); };
+  const refresh = () => { for (const update of fingers) update(); };
+  model.refreshFingerBones = refresh;
+  model.poseCorrective = (positionsOnly, pinkyDetail) => {
+    updatePalm();
+    refresh();
+    correct(positionsOnly, pinkyDetail);
+  };
   return model;
 }
 
@@ -282,7 +300,7 @@ export function createPoseNormalUpdater(geo: THREE.BufferGeometry, movingVertice
  *  全骨世界四元数 = align(attach 保世界),故 qp⁻¹·qj 直接给出模板系局部旋转
  *  (align 共轭抵消,手根位姿同理)。活手修正与 onepiece 傀儡修正共用。 */
 export function manoPoseCoeffs(bones: THREE.Object3D[], c: Float32Array): void {
-  for (let j = 0; j < MANO_JOINT_BONES.length; j++) bones[j].getWorldQuaternion(_jointRotations[j]);
+  for (let j = 0; j < MANO_JOINT_BONES.length; j++) controlRotation(bones[j], _jointRotations[j]);
   for (let j = 1; j <= 15; j++) {
     const _qj = _jointRotations[j], _qp = _jointRotations[MANO_JOINT_PARENT[j]];
     _qr.copy(_qp).invert().multiply(_qj);
@@ -342,6 +360,7 @@ function makePoseCorrective(model: HandModel, geo: THREE.BufferGeometry, data: M
   const display = makeCache();
   let captured: ReturnType<typeof makeCache> | undefined;
   const updateNormals = createPoseNormalUpdater(geo, movingVertices);
+  if (data.handFrame) updateNormals();
   let normalsPending = false;
   let previousPinkyDetail = 0;
   const pinkyStart = (MANO_JOINT_BONES.indexOf("pinky-finger-phalanx-proximal") - 1) * 9;

@@ -18,7 +18,7 @@ import {
 } from '@/lib/native-pg-software-view';
 import { tr } from '@/i18n/tr';
 import { applyFreeOrbitDelta, ORBIT_K } from '@/app/[lang]/sim/engine/viewControls';
-import { trackpadPinchFactor } from '@/lib/cube-trackpad';
+import { bindTrackpadZoom, wheelZoomFactor } from '@/lib/cube-trackpad';
 import { useT } from '@/hooks/useT';
 import './TwistySection.css';
 
@@ -116,8 +116,7 @@ export interface TwistySettings {
   backView?: boolean;
   /** 'moves' (默认) = cubing.js setupAnchor 'start';'algorithm' = 'end' (从 setup·alg⁻¹ 播到 setup) */
   playbackMode?: 'moves' | 'algorithm';
-  /** 锁定大小位置:true → 禁滚轮 / 双指捏合缩放(cubing.js 无平移,旋转视角 / 转动仍可用)。
-   *  对齐 NxN/engine 路径(SimPage onWheel 的 lockView 提前 return)。 */
+  /** 锁定滚轮、触屏缩放。模拟页的触控板捏合仍可调整大小。 */
   lockView?: boolean;
   /** 常显方位字母:true → FaceOverlay 字母常驻,false → 完全不显示(拖动也不浮现)。
    *  字母的唯一开关,对齐引擎路径。仅有 FACE_TABLES 的拼图(skewb / pyraminx / megaminx)生效。 */
@@ -1326,25 +1325,20 @@ export default function TwistySection({
       scaleSyncTimer = window.setTimeout(() => { onScaleChangeRef.current?.(distToScale(liveDistRef.current)); }, 200);
     };
 
+    const pts = new Map<number, { x: number; y: number }>();
     const onWheel = (e: WheelEvent): void => {
-      const pinchFactor = trackpadZoom ? trackpadPinchFactor(e) : null;
-      if (pinchFactor !== null) {
-        e.preventDefault();
-        if (pinchFactor !== 1) {
-          setDist(liveDistRef.current / pinchFactor);
-          syncScale();
-        }
-        return;
-      }
-      // 锁定:不缩放,也不拦默认(让页面照常滚动,对齐 NxN/engine 路径的 lockView 提前 return)。
-      if (lockViewRef.current) return;
+      if (lockViewRef.current || !e.deltaY) return;
       e.preventDefault();
-      setDist(liveDistRef.current * (e.deltaY > 0 ? 1.08 : 0.92));
+      setDist(liveDistRef.current * (trackpadZoom ? 1 / wheelZoomFactor(e) : e.deltaY > 0 ? 1.08 : 0.92));
       syncScale();
     };
-    host.addEventListener('wheel', onWheel, { passive: false });
+    const detachZoom = trackpadZoom ? bindTrackpadZoom(host, factor => {
+      if (pts.size) return; // Touchscreen pinch is already handled by pointer events.
+      setDist(liveDistRef.current / factor);
+      syncScale();
+    }, onWheel) : undefined;
+    if (!trackpadZoom) host.addEventListener('wheel', onWheel, { passive: false });
 
-    const pts = new Map<number, { x: number; y: number }>();
     let startFingerDist = 0, startCamDist = 0;
     const fingerDist = (): number => {
       const [a, b] = [...pts.values()];
@@ -1352,10 +1346,9 @@ export default function TwistySection({
     };
     const onDown = (e: PointerEvent): void => {
       if (e.pointerType !== 'touch') return;
-      // 锁定:不进捏合缩放(不追踪手指 → onMove/onUp 自然 no-op,pinchingRef 不置位;
-      // 双指落到 cubing.js orbit,旋转视角仍可用)。
-      if (lockViewRef.current) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // Even when locked, distinguish iOS touch gestures from a trackpad pinch.
+      if (lockViewRef.current) return;
       if (pts.size === 2) {
         pinchingRef.current = true;
         startFingerDist = fingerDist();
@@ -1389,7 +1382,8 @@ export default function TwistySection({
     host.addEventListener('pointercancel', onUp, true);
     return () => {
       if (scaleSyncTimer) window.clearTimeout(scaleSyncTimer);
-      host.removeEventListener('wheel', onWheel);
+      if (detachZoom) detachZoom();
+      else host.removeEventListener('wheel', onWheel);
       host.removeEventListener('pointerdown', onDown, true);
       host.removeEventListener('pointermove', onMove, true);
       host.removeEventListener('pointerup', onUp, true);

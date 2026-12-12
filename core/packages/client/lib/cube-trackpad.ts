@@ -12,6 +12,7 @@ export function bindTrackpadZoom(
   handle: HTMLElement,
   onPinch: (factor: number, point: { clientX?: number; clientY?: number }) => void,
   onScroll: (event: WheelEvent) => void,
+  accepts?: (event: Event) => boolean,
 ) {
   let gestureScale: number | null = null;
   function consumeZoom(event: Event) {
@@ -19,16 +20,19 @@ export function bindTrackpadZoom(
     event.stopPropagation();
   }
   function onWheel(event: WheelEvent) {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || accepts?.(event) === false) return;
     const factor = trackpadPinchFactor(event);
-    if (factor !== null) {
+    // WebKit can also send scroll deltas during a native pinch. Neither orbit
+    // nor a second zoom should leak through while gesturechange owns it.
+    if (gestureScale !== null || factor !== null) {
       consumeZoom(event);
-      if (gestureScale === null && factor !== 1) onPinch(factor, event);
+      if (gestureScale === null && factor !== null && factor !== 1) onPinch(factor, event);
       return;
     }
     onScroll(event);
   }
   function startGesture(event: Event) {
+    if (event.defaultPrevented || accepts?.(event) === false) return;
     consumeZoom(event);
     gestureScale = 1;
   }
@@ -56,4 +60,11 @@ export function bindTrackpadZoom(
     handle.removeEventListener('gesturechange', changeGesture);
     handle.removeEventListener('gestureend', endGesture);
   };
+}
+
+/** Normalize mouse notches and high-resolution wheels into reciprocal zoom
+ * steps. One large event should not throw the puzzle out of the frame. */
+export function wheelZoomFactor(event: WheelEvent): number {
+  const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1);
+  return Number.isFinite(pixels) ? Math.exp(-Math.max(-120, Math.min(120, pixels)) / 1000) : 1;
 }

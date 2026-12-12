@@ -8,7 +8,7 @@ import HandsRig, { gripQuat, simulateGrips, type Axis, type HandDiagnosticFrame 
 import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { FINGER_NAMES, FingerObstacle, FingerSurfaceSampler } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { measureIndexContact, readDiagnosticPieces } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
-import { segmentBounds, supportFaces, type FollowingTurn } from '@/app/[lang]/sim/engine/hands/nextFingerPreparation';
+import { FingerPreparation, fingerPose, segmentBounds, supportFaces, type FollowingTurn } from '@/app/[lang]/sim/engine/hands/nextFingerPreparation';
 import { TurningSlabs } from '@/app/[lang]/sim/engine/hands/fourLayerContact';
 import { nailPoints } from '@/app/[lang]/sim/engine/hands/gestureContactTrace';
 
@@ -46,6 +46,40 @@ function prepare(rig: HandsRig, t: FollowingTurn) {
 }
 
 describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the first finger of the following turn', () => {
+  it('paces the whole index by its fingertip travel on approach and cancellation', () => {
+    const model = buildManoHand(JSON.parse(readFileSync(asset(-1), 'utf8')), -1, new THREE.MeshStandardMaterial());
+    // Isolate the free reach from the collision and support gates.
+    model.group.position.x = 1000;
+    const index = model.fingers.index, start = fingerPose(model, 'index');
+    const joints = [index.meta!, index.root, index.mid, index.tip];
+    // Each isolated hinge can finish in 145 ms, but together they would
+    // sweep the fingertip too far at the start of the reach.
+    const bends = [0, 1.25, 1.5, 1.2], axis = new THREE.Vector3(0, 1, 0);
+    const target = start.map((q, i) => q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, -bends[i])));
+    const reach = new FingerPreparation({
+      hand: 'R', finger: 'index', approach: [target], nail: false, lowerPush: false,
+      sticker: { center: new THREE.Vector3(0, 96, 0), normal: new THREE.Vector3(0, 1, 0), halfWidth: 28, hovering: true },
+    }, { axis: 'y', layers: [0], dir: 1, quarters: 1 }, 3);
+    const toRig = new THREE.Matrix4();
+    const tip = () => index.tip.localToWorld(index.tipOffset!.clone());
+    const span = model.fingers.middle.segLens.reduce((sum, length) => sum + length, 0);
+    const noSupport = () => ({ faces: 0, pinches: 0, loadedFaces: 0, loadedPinches: 0 });
+    for (const goal of [1, 0]) {
+      for (let i = 0; i < 60 && reach.weight !== goal; i++) {
+        const dt = [5, 11, 7, 16][i % 4], before = tip();
+        // As in HandsRig, the current gesture places the hand before the overlay.
+        joints.forEach((j, k) => j.quaternion.copy(start[k]));
+        reach.apply(model, [], toRig, 0, goal, dt, noSupport);
+        const pose = fingerPose(model, 'index');
+        const phases = [1, 2, 3].map(j => pose[j].angleTo(start[j]) / bends[j]);
+        expect(Math.max(...phases) - Math.min(...phases)).toBeLessThan(1e-5);
+        expect(tip().distanceTo(before)).toBeLessThanOrEqual(span * .012 * dt + 1e-5);
+      }
+      expect(reach.weight).toBe(goal);
+      joints.forEach((j, k) => expect(j.quaternion.angleTo((goal ? target : start)[k])).toBeLessThan(1e-6));
+    }
+  });
+
   it.each([
     ['U2', 'R', 'middle'], ["U2'", 'L', 'middle'],
     ['D', 'L', 'ring'], ["D'", 'R', 'ring'],

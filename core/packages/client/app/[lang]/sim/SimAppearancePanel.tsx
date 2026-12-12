@@ -13,6 +13,7 @@ import type World from './engine/world';
 import { speedCubeExtent, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import type HandsRig from './engine/hands/handsRig';
 import type { HandsLoadState } from './engine/hands/handsRig';
+import { SKIN_TONES, type SkinTone } from './engine/hands/skinTone';
 import { GHOST_DEFAULT_FACE_COLORS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
 import { Slider, ValueField, OrbitPad, Toggle, resetWorldView, DEFAULT_FACE_COLORS, MIRROR_DEFAULT_COLOR, persistPictureFaces, saveSettings, cuberLightingActive, type SimSettings, type SimBoardBg, type SliderUnit } from './SettingDrawer';
 import { CUBER_APPEARANCE } from './engine/define';
@@ -172,6 +173,29 @@ function ModeColorSelect({
           ))}
         </>
       )}
+    </SwatchPopup>
+  );
+}
+
+export function SkinToneSelect({ tone, onChange, t }: {
+  tone: SkinTone;
+  onChange: (tone: SkinTone) => void;
+  t: (zh: string, en: string) => string;
+}) {
+  const title = t('肤色', 'Skin tone');
+  const names: Record<SkinTone, string> = {
+    fair: t('浅瓷', 'Fair'), beige: t('暖米', 'Warm beige'), honey: t('小麦', 'Honey'),
+    chestnut: t('栗棕', 'Chestnut'), deep: t('深棕', 'Deep brown'),
+  };
+  return (
+    <SwatchPopup floating title={title} trigger={<>
+      <span>{title}</span>
+      <span className="sim-swatch-box" style={{ background: SKIN_TONES[tone] }} />
+    </>}>
+      {close => (Object.keys(SKIN_TONES) as SkinTone[]).map(key => (
+        <SwatchCell key={key} color={SKIN_TONES[key]} title={names[key]} active={key === tone}
+          onClick={() => { onChange(key); close(); }} />
+      ))}
     </SwatchPopup>
   );
 }

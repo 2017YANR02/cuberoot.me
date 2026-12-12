@@ -110,6 +110,48 @@ export function indexShaftSpan(model: HandModel) {
   return fingerShaftSpan(model, 'index');
 }
 
+// Inspect the visible silhouette obliquely, between the back and outer side.
+// A bone can be fully enclosed even when this outline caves in halfway along.
+export function indexShaftProfile(model: HandModel) {
+  const mesh = model.meshes[0] as THREE.SkinnedMesh, finger = model.fingers.index;
+  const { skinIndex, skinWeight } = mesh.geometry.attributes, faces = mesh.geometry.index!;
+  const shaft = mesh.skeleton.bones.findIndex(b => b.name === 'index-finger-phalanx-proximal');
+  const proximal = (i: number) => {
+    for (let k = 0; k < 4; k++)
+      if (skinIndex.getComponent(i, k) === shaft && skinWeight.getComponent(i, k) > .5) return true;
+    return false;
+  };
+  const vertices = new Map<number, THREE.Vector3>();
+  const edges: [THREE.Vector3, THREE.Vector3][] = [];
+  for (let i = 0; i < faces.count; i += 3) {
+    const ids = [faces.getX(i), faces.getX(i + 1), faces.getX(i + 2)];
+    if (!ids.some(proximal)) continue;
+    for (const id of ids) if (!vertices.has(id)) vertices.set(id, new THREE.Vector3());
+    const [a, b, c] = ids.map(id => vertices.get(id)!);
+    edges.push([a, b], [b, c], [c, a]);
+  }
+  const up = new THREE.Vector3(0, .6 * model.side, -.8);
+  const length = finger.mid.position.length(), inverse = new THREE.Matrix4();
+  return () => {
+    inverse.copy(finger.root.matrixWorld).invert().multiply(mesh.matrixWorld);
+    for (const [i, p] of vertices) mesh.getVertexPosition(i, p).applyMatrix4(inverse).divideScalar(length);
+    let depth = -Infinity;
+    const high = Array.from({ length: 5 }, (_, k) => {
+      const x = .03 + .175 * k;
+      let top = -Infinity;
+      for (const [a, b] of edges) {
+        if ((a.x - x) * (b.x - x) > 0 || a.x === b.x) continue;
+        const h = THREE.MathUtils.lerp(a.dot(up), b.dot(up), (x - a.x) / (b.x - a.x));
+        top = Math.max(top, h);
+        if (!k) depth = Math.max(depth, -h);
+      }
+      return top;
+    });
+    const sag = high.slice(1, 4).map((h, i) => THREE.MathUtils.lerp(high[0], high[4], (i + 1) / 4) - h);
+    return { hollow: Math.max(...sag), bulge: -Math.min(...sag), depth };
+  };
+}
+
 // Check the rendered faces on either side of a crease. A fixed bone length
 // alone still allows one triangle of the skin to fold back over its neighbour.
 export function jointSkinContour(model: HandModel, name: FingerName, joint: 'root' | 'mid' | 'tip') {

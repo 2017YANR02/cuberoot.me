@@ -382,6 +382,8 @@
   min-width: 0;
 }
 .sim-playback-under {
+  /* The divider's 24px hit area otherwise covers the thumb at the end. */
+  z-index: 44;
   flex-shrink: 0;
   display: flex;
   justify-content: center;

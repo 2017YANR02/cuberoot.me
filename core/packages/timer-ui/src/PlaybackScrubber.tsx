@@ -7,12 +7,13 @@ import './PlaybackScrubber.css';
  *  ReconPlayerBase, /sim's engine-mode playback bar) renders the same control
  *  instead of each hand-rolling its own. */
 export default function PlaybackScrubber({
-  step, total, onScrub, disabled, className, ariaLabel, ariaValueText, part, segmentEnds,
+  step, total, onScrub, continuous, disabled, className, ariaLabel, ariaValueText, part, segmentEnds,
 }: {
   step: number;
   total: number;
   segmentEnds?: readonly number[];
   onScrub: (n: number) => void;
+  continuous?: boolean;
   disabled?: boolean;
   className?: string;
   ariaLabel?: string;
@@ -36,6 +37,7 @@ export default function PlaybackScrubber({
       style={{ ['--pct' as string]: pct, ['--segment-gaps' as string]: stops.length ? `linear-gradient(to right, transparent, ${stops.join(', ')}, transparent)` : 'linear-gradient(transparent, transparent)' }}
       min={0}
       max={max}
+      step={continuous ? 'any' : 1}
       value={step}
       disabled={disabled ?? total === 0}
       onChange={(e) => onScrub(Number(e.target.value))}

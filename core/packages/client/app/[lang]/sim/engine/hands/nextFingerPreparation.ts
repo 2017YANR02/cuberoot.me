@@ -132,7 +132,7 @@ export class ReleasedFinger {
     // Leave a quarter of the authored flexion range in reserve when selecting
     // a resting pose. A deeply tucked lead digit must first open out of the web.
     return [finger.mid, finger.tip].every((joint, i) => {
-      const [low, high] = fingerHingeBounds(name === 'thumb', i === 1);
+      const [low, high] = fingerHingeBounds(name, i === 1);
       const flex = (finger.restBend?.[i] ?? 0) - hinge.setFromQuaternion(joint.quaternion, 'YZX').y;
       return flex >= low && flex <= .75 * high;
     });
@@ -223,7 +223,7 @@ export class ReleasedFinger {
       }
       const f = model.fingers[this.finger];
       for (const i of [0, 1] as const) {
-        const [low, high] = fingerHingeBounds(this.finger === 'thumb', i === 1);
+        const [low, high] = fingerHingeBounds(this.finger, i === 1);
         const joint = i === 0 ? f.mid : f.tip;
         const flex = (f.restBend?.[i] ?? 0) - new Euler().setFromQuaternion(joint.quaternion, 'YZX').y;
         if (flex < low - 1e-6 || flex > high + 1e-6) return false;
@@ -372,9 +372,38 @@ export class FingerPreparation {
   private readonly point = new Vector3();
   private readonly delta = new Vector3();
   private readonly target = new Vector3();
+  private readonly turn = new Quaternion();
+  private readonly lever = new Vector3();
+  private readonly turnAxis = new Vector3();
   private previous?: Quaternion[];
 
   constructor(readonly seat: FingerSeat, readonly current: FollowingTurn, readonly order: number) {}
+
+  /** Bound the angular travel of each joint and the combined sweep of the
+   * fingertip. Walk back along the bent finger so an axial roll has much
+   * less leverage than flexion. All distances stay in the hand's own frame. */
+  private reachTravel(model: HandModel, joints: ReturnType<typeof fingerJoints>, start: Quaternion[]) {
+    const digit = model.fingers[this.seat.finger];
+    const { lever, turn, turnAxis } = this;
+    if (digit.tipOffset) lever.copy(digit.tipOffset);
+    else lever.set(digit.segLens[2], 0, 0);
+    let largestAngle = 0, tipArc = 0;
+    for (let i = joints.length - 1; i >= 0; i--) {
+      turn.copy(start[i]).invert().multiply(joints[i].quaternion);
+      turnAxis.set(turn.x, turn.y, turn.z);
+      const sine = turnAxis.length();
+      if (sine > 1e-8) {
+        const angle = 2 * Math.atan2(sine, Math.abs(turn.w));
+        largestAngle = Math.max(largestAngle, angle);
+        tipArc += angle * turnAxis.cross(lever).length() / sine;
+      }
+      lever.applyQuaternion(start[i]).add(joints[i].position);
+    }
+    // The middle finger is the model's scale reference. Give each fingertip
+    // the same travel budget as that finger swinging at the MCP.
+    const [a, b, c] = model.fingers.middle.segLens;
+    return Math.max(largestAngle, tipArc / (a + b + c));
+  }
 
   apply(model: HandModel, others: readonly SegmentBounds[], toRig: Matrix4, angle: number, desired: number, dt: number, remainingSupport: () => { faces: number; pinches: number; loadedFaces: number; loadedPinches: number }, nativeShare = 0, coordinatedReach = false) {
     const { finger, approach, sticker, nail } = this.seat;
@@ -433,7 +462,7 @@ export class FingerPreparation {
       - hinge.setFromQuaternion(i === 0 ? digit.mid.quaternion : digit.tip.quaternion, 'YZX').y;
     const initialBends = [bend(0), bend(1)];
     const ranges = initialBends.map((value, i) => {
-      const [low, high] = fingerHingeBounds(finger === 'thumb', i === 1);
+      const [low, high] = fingerHingeBounds(finger, i === 1);
       return [Math.min(value, low), Math.max(value, high)];
     });
     const native = inspect();
@@ -445,20 +474,16 @@ export class FingerPreparation {
     const oppositeNail = this.order === 3 && this.current.axis === 'x' && this.current.layers.length === 1
       && this.current.layers[0] === (model.side === 1 ? 2 : 0) && nail && finger === 'index'
       && sticker.normal.x === -model.side && sticker.center.y > 0 && sticker.center.z === 0;
+    const layerPaced = coordinatedReach || oppositeNail;
     const targetPose = new Quaternion();
     const apply = (weight: number) => {
       const position = weight * (approach.length - 1);
       const from = Math.floor(position), to = Math.min(from + 1, approach.length - 1);
-      const blend = approach.length === 1 ? weight : MathUtils.smoothstep(weight, 0, .45);
+      const blend = approach.length > 1 ? MathUtils.smoothstep(weight, 0, .45)
+        : layerPaced ? weight : MathUtils.smoothstep(weight, 0, 1);
       joints.forEach((joint, i) => {
         targetPose.slerpQuaternions(approach[from][i], approach[to][i], position - from);
         joint.quaternion.copy(base[i]).slerp(targetPose, blend * (1 - nativeShare));
-        // The front-corner approach is already paced along one sampled path.
-        // Independent angular caps can send the DIP and MCP to different path times.
-        if (!coordinatedReach && !oppositeNail && this.previous && weight > 0 && nativeShare < 1) {
-          targetPose.copy(joint.quaternion);
-          joint.quaternion.copy(this.previous[i]).rotateTowards(targetPose, dt * .012);
-        }
       });
       // The free index passes around the side before seating its nail. The
       // clearance vanishes at both endpoints of the calibrated approach.
@@ -469,8 +494,25 @@ export class FingerPreparation {
       }
     };
     const step = dt / 145;
-    const trial = this.weight + MathUtils.clamp(desired - this.weight, -step, step);
+    let trial = this.weight + MathUtils.clamp(desired - this.weight, -step, step);
     apply(trial);
+    // Keep all joints on one sampled path, including the first frame after a
+    // pause. The two layer-paced approaches already have a shared clock.
+    if (!layerPaced && nativeShare < 1 && trial !== this.weight) {
+      const start = this.previous ?? base;
+      const budget = dt * .012; // 12 rad/s, also used for the normalized fingertip sweep.
+      if (this.reachTravel(model, joints, start) > budget) {
+        let accepted = this.weight, rejected = trial;
+        for (let i = 0; i < 8; i++) {
+          const mid = (accepted + rejected) / 2;
+          apply(mid);
+          if (this.reachTravel(model, joints, start) <= budget) accepted = mid;
+          else rejected = mid;
+        }
+        trial = accepted;
+        apply(trial);
+      }
+    }
     let support: ReturnType<typeof remainingSupport> | undefined;
     const obstacles = new Map<SegmentBounds['digit'], FingerObstacle>();
     const clearNeighbors = (depths: number[]) => {

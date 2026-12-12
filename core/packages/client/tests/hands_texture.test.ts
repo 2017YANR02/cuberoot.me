@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { buildManoHand, type ManoHandData } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { computeHandMaps, type HandMapsData } from '@/app/[lang]/sim/engine/hands/bakeHandTexture';
+import { subdivideHand } from '@/app/[lang]/sim/engine/hands/handSubdivision';
 import type { HandModel } from '@/app/[lang]/sim/engine/hands/handModel';
 
 const S = 192;
@@ -34,6 +35,37 @@ describe.skipIf(!existsSync(RIGHT))('computeHandMaps 皮肤贴图烘焙', () => 
   beforeAll(async () => {
     model = await loadRight();
     maps = await computeHandMaps(model, S);
+  });
+
+  it('keeps five fingerprints anchored while the subdivided display follows the corrected skin', async () => {
+    const hand = await loadRight();
+    await computeHandMaps(hand, S);
+    const skin = hand.meshes[0] as THREE.SkinnedMesh;
+    const original = skin.geometry;
+    const pad = original.getAttribute('fingerPad');
+    const digits = new Set<number>();
+    for (let i = 0; i < pad.count; i++) if (pad.getZ(i) > .8) digits.add(Math.abs(pad.getW(i)));
+    expect([...digits].sort()).toEqual([1, 2, 3, 4, 5]);
+    const count = original.index!.count;
+    subdivideHand(hand);
+    const display = hand.meshes.at(-1) as THREE.SkinnedMesh;
+    expect(display.skeleton).toBe(skin.skeleton);
+    expect(display.geometry.index!.count).toBe(count * 4);
+    expect(original.index!.count).toBe(count);
+    const { position, endPosition, bindHand, fingerPad } = display.geometry.attributes;
+    const stable = fingerPad.array.slice();
+    const rest = bindHand.array.slice();
+    const i = original.index!.getX(0), j = original.index!.getX(1);
+    const midpoint = display.geometry.index!.getX(1);
+    const base = original.getAttribute('position') as THREE.BufferAttribute;
+    base.setX(i, base.getX(i) + .0004);
+    base.setX(j, base.getX(j) - .0002);
+    base.needsUpdate = true;
+    hand.refreshFingerBones!();
+    expect(position.getX(midpoint)).toBe(base.getX(Math.min(i, j)));
+    expect(endPosition.getX(midpoint)).toBe(base.getX(Math.max(i, j)));
+    expect(Buffer.from(fingerPad.array.buffer).equals(Buffer.from(stable.buffer))).toBe(true);
+    expect(Buffer.from(bindHand.array.buffer).equals(Buffer.from(rest.buffer))).toBe(true);
   });
 
   it('光栅化覆盖率合理,外扩后全图无空洞', () => {

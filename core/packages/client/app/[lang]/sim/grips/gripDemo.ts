@@ -10,6 +10,7 @@ import { attachEmbeddedSimInteraction } from '@/components/sim-embed/attachEmbed
 import { elapsedMsToSimTicks } from '@/lib/sim_timing';
 import { pushRule } from '@/lib/push-notation';
 import { HOME_SCENE_ROT } from '../engine/viewControls';
+import { bindWorldZoom } from '../engine/viewZoom';
 import HandsRig, { gestureForLayers, planHomeStroke, simulateGrips, type Axis, type GripName, type HandGesture } from '../engine/hands/handsRig';
 import { findGripMarks, stripGripMarks } from '@cuberoot/shared/alg-notation';
 import { playbackFingerAnnotations, type FingerAnnotation } from '@/lib/alg-finger-marks';
@@ -224,6 +225,7 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
     mount.dispose();
     throw error;
   }
+  const detachZoom = bindWorldZoom(mount.interactionTarget, world);
   const rig = world.hands!;
 
   const trace = new GestureContactTrace();
@@ -391,6 +393,7 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
       unsubscribe?.();
       if (axes) { axes.removeFromParent(); axes.dispose(); }
       for (const label of axisLabels) label.element.remove();
+      detachZoom();
       detach();
       releaseHands();
       mount.dispose();

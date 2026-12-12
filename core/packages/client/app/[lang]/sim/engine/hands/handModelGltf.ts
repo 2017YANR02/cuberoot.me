@@ -2,7 +2,7 @@
  * /sim 手部模型 — 蒙皮手资产适配层(WebXR 25 关节命名契约)。历史上服务
  * generic-hand GLB(2026-07-11 内置手模退役,GLB 资产与 loadGltfHand 已删);
  * 现由 handModelMano 喂 MANO 转换资产走同一适配:手系对齐 / 等比缩放 /
- * 代理关节 / meta 掌骨 / 立体甲片 / 顶点血色。
+ * 代理关节 / meta 掌骨 / 立体甲片 / 顶点明暗。
  *
  * 与 rig 的契约(同 handModel.HandModel):
  *  - fingers[name].root/mid/tip 是「代理关节组」,作者系 = +x 指尖向 / +z 掌心
@@ -21,6 +21,7 @@
 import * as THREE from "three";
 import { SIZE } from "../define";
 import { HAND_SCALE, WRIST_LOCAL, type FingerName, type FingerJoints, type HandModel } from "./handModel";
+import { lightHandMaterial, lightNailMaterial } from "./handSurface";
 
 const U = (SIZE / 64) * HAND_SCALE;
 
@@ -78,7 +79,8 @@ export function nailFrame(
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 // 顶点色必须在线性空间。自然甲与甲油共用，避免自然甲被当成线性值而泛白。
 const srgbToLinear = (x: number): number => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
-const NAIL_ROOT_COLOR = [srgbToLinear(0.851), srgbToLinear(0.686) * 0.91, srgbToLinear(0.580) * 0.86];
+// Retain the slight occlusion where the plate slides under the cuticle.
+const NAIL_ROOT_COLOR = [srgbToLinear(.851), srgbToLinear(.686) * .91, srgbToLinear(.58) * .86];
 const sstep = (a: number, b: number, x: number): number => {
   const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -126,7 +128,7 @@ const NAIL_TH = 0.22 * U;
  */
 function buildNailGeometry(args: {
   p3: THREE.Vector3; axis: THREE.Vector3; dorsal: THREE.Vector3; lat: THREE.Vector3;
-  len: number;
+  len: number; rigPerMm: number;
   /** 甲片半宽(s = 沿末节轴绝对距离)—— 解析收锥,禁跟逐点噪声(会抖成
    *  不规则 blob,踩过);等宽甲片前段侧缘会悬伸出指侧(细白条,踩过)。 */
   halfWAt: (s: number) => number;
@@ -137,9 +139,7 @@ function buildNailGeometry(args: {
   uCenter: number;
   /** 甲板前缘终点(末节段分数,每指动态 = 1 + REACH·rCap/len,见 NAIL_REACH)。 */
   t1: number;
-  /** 甲板抬升量(adaptGltfHand 解出):崖深随之加深,保证抬高后崖仍扎穿皮面。 */
-  lift: number;
-}): THREE.BufferGeometry {
+}) {
   const { p3, axis, dorsal, lat, len } = args;
   const T0 = NAIL_T0, T1 = args.t1;
   const TH = NAIL_TH;           // 甲片厚度(薄;游离缘侧壁可见即可)
@@ -157,12 +157,16 @@ function buildNailGeometry(args: {
   // 没有甲沟可埋,继续压 3U 会把游离缘两角卷成下垂唇(可见);淡出后游离缘
   // 天然比贴背段略宽,正是真甲从甲襞里探出的观感。颜色白化同锚此处。
   const qTip = (1 - tc) / th;
+  const taper = (q: number) => Math.pow(1 - Math.pow(Math.abs(q), 2.7), 1 / 2.4);
+  const tuck = (q: number, w: number) => sstep(TUCK_S, TUCK_E, Math.abs(w)) * (1 - sstep(qTip - 0.05, qTip + 0.4, q));
+  const sink = (q: number, w: number) => sstep(-.67, -.96, q - .05 * w*w);
 
   const pos: number[] = [];
   const col: number[] = [];
   // 甲油重涂参数(paintNailPolish 用):(轴向 t 甲根 0→游离缘 1, 阴影乘数, 根部融肤)。
   // 建甲时烘死 —— 重涂只换基色,侧壁压暗 / 甲根渐入肤色(盖皮∩甲交线)与自然甲同款。
   const pol: number[] = [];
+  const coords: number[] = [];
   const P = new THREE.Vector3();
   for (let layer = 0; layer < 2; layer++) {
     for (let i = 0; i < NR; i++) {
@@ -170,22 +174,19 @@ function buildNailGeometry(args: {
       const sAbs = (tc + th * q) * len;
       // 方圆甲轮廓:|q|^2.7 让中段近等宽、只在两端圆角收窄。旧 (1-q²)^(1/2.2)
       // 从中点就开始收,两端尖 → 读成水滴/血滴(2026-07-10 用户抓的)。
-      const w2 = Math.pow(1 - Math.pow(Math.abs(q), 2.7), 1 / 2.4);
+      const w2 = taper(q);
       // 甲根带渐变融入肤色(r6):甲根埋皮后,可见白界 = 低模皮肤多边形剪影
       // 压在甲板上的折线(撕纸感,踩过)。把甲根两行的颜色 lerp 到肤色,白甲
       // 的视觉边界改为甲板自身 q 向解析渐变(平滑弧),皮∩甲折线隐进同色里。
-      const rootBlend = sstep(-0.70, -0.92, q);
+      const rootBlend = sstep(-0.76, -0.94, q);
       for (let j = 0; j < NC; j++) {
         const w = -1 + (2 * j) / (NC - 1);
         // 月牙与游离缘随横向弯曲，避免横贯整个甲面的白色直条。
-        const free = sstep(0.80 - 0.12 * w * w, 0.97 - 0.06 * w * w, q);
-        const lun = (1 - sstep(-0.78, -0.48, q + 0.24 * w * w)) * (1 - rootBlend);
+        const free = sstep(.846, .91, q + .10 * w * w);
+        const lun = (1 - sstep(-.58, -.51, q + .55 * w * w)) * (1 - rootBlend);
         const u = args.uCenter + w * w2 * args.halfWAt(sAbs);
-        // 埋皮 ramp 只留窄边(侧缘最外一列 / 甲根最后两行):可见轮廓 =
-        // 「皮 ∩ 甲」交线,宽软坡会让交线随皮面噪声大幅横移,读成锯齿 blob(踩过)
-        const tuckK = sstep(TUCK_S, TUCK_E, Math.abs(w)) * (1 - sstep(qTip - 0.05, qTip + 0.4, q));
-        // 甲根角部豁免:sink 与 tuck 在根角叠加会掐出台阶剪影,角上让 sink 退掉
-        const sinkK = sstep(-0.74, -0.94, q) * (1 - 0.7 * sstep(0.5, 0.9, Math.abs(w)));
+        const tuckK = tuck(q, w);
+        const sinkK = sink(q, w);
         const hu = args.surf(sAbs, u) - BASE_SINK * sinkK - EDGE_TUCK * tuckK;
         // 甲面=甲底+厚度(中央极轻微加厚;穹顶感主要来自甲底跟皮面圆度)
         const h = layer === 0 ? hu + TH * (0.94 + 0.06 * Math.sqrt(Math.max(0, 1 - w * w))) : hu;
@@ -194,14 +195,16 @@ function buildNailGeometry(args: {
         // 边缘轻微压暗(下卷面),甲底略暗。
         const groove = Math.max(0, 1 - 0.15 * tuckK - 0.10 * sinkK);
         const shade = (layer === 0 ? 1 : 0.9) * groove;
-        let r = srgbToLinear(0.84 + 0.025 * lun + 0.09 * free) * shade;
-        let g = srgbToLinear(0.65 + 0.045 * lun + 0.22 * free) * shade;
-        let b = srgbToLinear(0.60 + 0.05 * lun + 0.23 * free) * shade;
-        // 甲根带 lerp 到肤色(bakeVertexTint 远端血色的近似值)
+        const blush = (1 - w * w) * (1 - q * q);
+        let r = srgbToLinear(.883 + .029 * lun + .076 * free) * shade;
+        let g = srgbToLinear(.686 - .024 * blush + .11 * lun + .213 * free) * shade;
+        let b = srgbToLinear(.657 - .012 * blush + .096 * lun + .182 * free) * shade;
+        // 甲根渐变到周围肤色。
         r += (NAIL_ROOT_COLOR[0] - r) * rootBlend;
         g += (NAIL_ROOT_COLOR[1] - g) * rootBlend;
         b += (NAIL_ROOT_COLOR[2] - b) * rootBlend;
         col.push(Math.min(1, r), Math.min(1, g), Math.min(1, b));
+        coords.push(sAbs / args.rigPerMm, (u - args.uCenter) / args.rigPerMm, q, w * w2);
         pol.push((q + 0.97) / 1.94, shade, rootBlend);
       }
     }
@@ -232,9 +235,54 @@ function buildNailGeometry(args: {
   geo.userData.freeEdgeVertexStart = at(1, NR - 2, 0);
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute("nailCoords", new THREE.Float32BufferAttribute(coords, 4));
   geo.setAttribute("polish", new THREE.Float32BufferAttribute(pol, 3));
   geo.setIndex(idx);
-  return geo;
+  // The scan models the fingertip as a rounded cap. Beneath the rigid
+  // plate a tapered volume of living tissue fills the gap to that cap.
+  // Recess it from the free edge, and keep it out of polish and nail-contact
+  // sampling. The deepest ring ends inside the fingertip.
+  const bed = new THREE.BufferGeometry();
+  const bedPos: number[] = [], tint: number[] = [], faces: number[] = [];
+  const rows = [
+    // Depth in mm, radial inset, shade
+    [.04, .018, .65], [.18, .002, .78], [.44, .004, .92], [.9, .042, 1.],
+    [1.8, .13, .97], [3.3, .32, .92], [5.2, .54, .88],
+  ];
+  for (const [i,j] of ring) {
+    // Fit the wall under the *visible* outline in nailNormals. The wider
+    // contact grid is trimmed in the fragment shader and would leave a
+    // detached, skin-coloured crescent beside the plate in a side view.
+    const base = at(0, i, j) * 4;
+    const q = .059 + .90 * coords[base + 2];
+    const transverse = .83 * coords[base + 3];
+    const w = transverse / taper(q);
+    const dist = (tc + th * q) * len;
+    const offset = transverse * args.halfWAt(dist);
+    const rise = args.surf(dist, args.uCenter + offset) + .8 * TH - BASE_SINK * sink(q, w) - EDGE_TUCK * tuck(q, w);
+    const free = sstep(.58, .96, q);
+    for (const [depth, inset, shade] of rows) {
+      const x = THREE.MathUtils.lerp(dist, tc*len, inset) - free * args.rigPerMm * .32;
+      const y = offset * (1 - inset);
+      // Stay under the curved cross-section, including the turned-down lip.
+      const z = rise - depth * args.rigPerMm + inset * Math.abs(w) * U;
+      P.copy(p3).addScaledVector(axis, x).addScaledVector(dorsal, z).addScaledVector(lat, y + args.uCenter);
+      bedPos.push(P.x, P.y, P.z);
+      tint.push(.68*shade, .39*shade, .285*shade);
+    }
+  }
+  for (let k = 0; k < ring.length; k++) {
+    for (let r = 0; r < rows.length - 1; r++) {
+      const a = k * rows.length + r, b = ((k + 1) % ring.length) * rows.length + r;
+      // As on the plate wall, advance in depth before stepping around the rim.
+      // Reversing this winding exposes the far wall through the cuticle.
+      faces.push(a,a+1,b, b,a+1,b+1);
+    }
+  }
+  bed.setAttribute('position', new THREE.Float32BufferAttribute(bedPos, 3));
+  bed.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+  bed.setIndex(faces);
+  return { geo, bed };
 }
 
 /** 甲油规格(SimSettings.nailColor* 驱动):color = 底色 hex(#rrggbb);tip 非空 =
@@ -302,6 +350,7 @@ export function paintNailPolish(model: HandModel, polish: NailPolishSpec | null)
   }
   const nailMat = model.extraMats?.[0] as THREE.MeshPhysicalMaterial | undefined;
   if (nailMat?.isMeshPhysicalMaterial) {
+    if (nailMat.userData.naturalNail) nailMat.userData.naturalNail.value = polish ? 0 : 1;
     nailMat.roughness = polish ? 0.26 : 0.32;
     nailMat.clearcoat = polish ? 0.38 : 0.12;
     nailMat.clearcoatRoughness = polish ? 0.4 : 0.5;
@@ -312,17 +361,9 @@ export function paintNailPolish(model: HandModel, polish: NailPolishSpec | null)
  *  绕魔方的包络与旧标定同数量级(整体缩放钩子,不追单指等长)。 */
 const TARGET_MIDDLE_LEN = 115 * U;
 
-/** 每骨「血色分数」:越远端越红(皮肤薄血管近),同程序化手 boneTint 的
- *  远端加权;顶点色 = Σ 蒙皮权重 × 分数 → 指尖聚血、掌根素净。onepiece 傀儡
- *  层(smplxBody)手区顶点色同源,导出共用。 */
-export function boneBloodScore(name: string): number {
-  if (/-tip$/.test(name)) return 1.0;
-  if (/phalanx-distal/.test(name)) return 0.85;
-  if (/phalanx-intermediate/.test(name)) return 0.5;
-  if (/thumb-phalanx-proximal/.test(name)) return 0.45;
-  if (/phalanx-proximal/.test(name)) return 0.3;
-  if (/metacarpal/.test(name)) return 0.08;
-  return 0;
+/** Keep the palm slightly lighter, independently of individual bone weights. */
+export function palmBrightness(z: number, blend = 1): number {
+  return .97 + .03 * blend * THREE.MathUtils.clamp(z / (6 * U), -1, 1);
 }
 
 const noRaycast = (): void => { /* 手不可拾取 — 拖拽/点击穿透到魔方 */ };
@@ -530,7 +571,10 @@ export function adaptGltfHand(src: THREE.Object3D, side: 1 | -1, skinMat: THREE.
     clearcoat: 0.12, // 高清漆会读成「乒乓球贴片」,压低
     clearcoatRoughness: 0.5,
   });
-  const nailMeshes: THREE.Mesh[] = [];
+  lightNailMaterial(nailMat, s / 1000);
+  const bedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .59 });
+  lightHandMaterial(bedMat);
+  const nailMeshes: THREE.Mesh[] = [], nailBeds: THREE.Mesh[] = [];
   {
     const posA = mesh.geometry.getAttribute("position");
     const skinIndexA = mesh.geometry.getAttribute("skinIndex");
@@ -671,7 +715,7 @@ export function adaptGltfHand(src: THREE.Object3D, side: 1 | -1, skinMat: THREE.
       // MANO 随形拱下保留小幅覆盖余量；薄甲片贴近甲床，避免浮在指背上。
       const lift = Math.min(need + 0.25 * U, 1.15 * U);
       const bed = (sq: number, uq: number): number => bed0(sq, uq) + lift;
-      const geo = buildNailGeometry({ p3: q3, axis: nf.axis, dorsal: nf.dorsal, lat: nf.lat, len: nf.len, halfWAt, surf: bed, uCenter: uC, t1, lift });
+      const { geo, bed: nailBed } = buildNailGeometry({ p3: q3, axis: nf.axis, dorsal: nf.dorsal, lat: nf.lat, len: nf.len, rigPerMm: s / 1000, halfWAt, surf: bed, uCenter: uC, t1 });
       // 刚挂 tip 代理:甲片区域(t≥0.42)皮肤 ≥97% 由末节/端点骨主导(与
       // tip 代理刚体同动),姿态漂移 ≤~1U,由 BASE_SINK/EDGE_TUCK 埋皮余量
       // 吸收。试过抄皮肤骨权重做成蒙皮甲片 —— 弯指时格网被相邻权重差撕出
@@ -684,12 +728,18 @@ export function adaptGltfHand(src: THREE.Object3D, side: 1 | -1, skinMat: THREE.
       nm.raycast = noRaycast;
       nm.castShadow = nm.receiveShadow = false;
       nm.userData.nail = { finger: name };
+      nailBed.applyMatrix4(tipInv);
+      nailBed.computeVertexNormals();
+      const tissue = new THREE.Mesh(nailBed, bedMat);
+      tissue.raycast = noRaycast;
+      nm.add(tissue);
+      nailBeds.push(tissue);
       fj.tip.add(nm);
       nailMeshes.push(nm);
     }
   }
 
-  // ---- 顶点血色烘焙(skinMat vertexColors:true 契约:所有肤色网格必须带
+  // ---- 顶点明暗烘焙(skinMat vertexColors:true 契约:所有肤色网格必须带
   //      color 属性)+ 掌亮背深:按蒙皮权重聚血到远端,按手系 z 分掌背。 ----
   bakeVertexTint(mesh);
 
@@ -704,32 +754,20 @@ export function adaptGltfHand(src: THREE.Object3D, side: 1 | -1, skinMat: THREE.
   radialAxis.z = 0;
   const neutral = forearm?.bindDir ?? new THREE.Vector3(-1, 0, 0);
   radialAxis.addScaledVector(neutral, -neutral.dot(radialAxis)).normalize();
-  return { group, side, radialAxis, unitScale: s, fingers, meshes: [mesh as THREE.Mesh, ...nailMeshes], extraMats: [nailMat], nailMeshes, forearm };
+  return { group, side, radialAxis, unitScale: s, fingers, meshes: [mesh as THREE.Mesh, ...nailMeshes, ...nailBeds], extraMats: [nailMat, bedMat], nailMeshes, forearm };
 }
 
 function bakeVertexTint(mesh: THREE.SkinnedMesh): void {
   const geo = mesh.geometry;
   const pos = geo.getAttribute("position");
-  const skinIndex = geo.getAttribute("skinIndex");
-  const skinWeight = geo.getAttribute("skinWeight");
-  const jointScores = mesh.skeleton.bones.map((b) => boneBloodScore(b.name));
   const colors = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
   mesh.updateMatrixWorld(true);
   for (let i = 0; i < pos.count; i++) {
-    let f = 0;
-    for (let k = 0; k < 4; k++) {
-      f += (jointScores[skinIndex.getComponent(i, k)] ?? 0) * skinWeight.getComponent(i, k);
-    }
-    f = Math.min(1, f * 1.2);
     // 掌/背分区:绑定姿态顶点在手系的 z(掌心 +z 亮暖,手背 -z 沉一点)。
     // mesh 在 inner(对齐变换)之下,matrixWorld 直接给出手系坐标。
     v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-    const palm = THREE.MathUtils.clamp(v.z / (12 * U) + 0.5, 0, 1);
-    const base = 0.94 + 0.06 * palm;
-    colors[i * 3] = Math.min(1, base + 0.06);
-    colors[i * 3 + 1] = base * (1 - 0.09 * f);
-    colors[i * 3 + 2] = base * (1 - 0.14 * f);
+    colors.fill(palmBrightness(v.z), i * 3, i * 3 + 3);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 }

@@ -903,6 +903,39 @@ export default class Twister {
     }
   };
 
+  private turnAngle(axis: string, layer: number, twist: number, single: boolean): number {
+    const direction = single && Math.abs(twist) === 2 ? this.halfTurnDirection?.(axis, layer) : undefined;
+    return (Math.PI / 2) * (direction === undefined ? twist : 2 * direction);
+  }
+
+  /** Hold the same layers and signed arcs as playback, without recording a move.
+   *  Calling twist on these held layers resumes the turn from the displayed angle. */
+  previewTurn(action: TwistAction) {
+    const turns = this.cube.table.convert(action);
+    const held: typeof turns = [];
+    const release = () => {
+      for (const { group } of held) {
+        group.angle = 0;
+        group.drop();
+      }
+      held.length = 0;
+    };
+    for (const turn of turns) {
+      const { group, twist } = turn;
+      if (!group.holdPreview(this.turnAngle(group.axis, group.layer, twist, turns.length === 1))) {
+        release();
+        return null;
+      }
+      held.push(turn);
+    }
+    return {
+      seek(progress: number) {
+        for (const { group } of held) group.angle = progress * group.targetAngle!;
+      },
+      release,
+    };
+  }
+
   twist(
     action: TwistAction,
     fast: boolean,
@@ -963,9 +996,7 @@ export default class Twister {
       easing = this.strokeEasing(list[0].group.axis, list.map(r => r.group.layer), list[0].twist) ?? easing;
     }
     for (const rotate of list) {
-      const direction = !fast && list.length === 1 && Math.abs(rotate.twist) === 2
-        ? this.halfTurnDirection?.(rotate.group.axis, rotate.group.layer) : undefined;
-      const angle = (Math.PI / 2) * (direction === undefined ? rotate.twist : 2 * direction);
+      const angle = this.turnAngle(rotate.group.axis, rotate.group.layer, rotate.twist, !fast && list.length === 1);
       success = rotate.group.twist(
         angle,
         fast,

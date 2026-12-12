@@ -26,7 +26,7 @@
  * 腕骨由活手驱动，体前臂保留沿肘腕轴的扭转。
  *
  * posedirs(对掌鱼际隆起 / 关节鼓包)在手区同源移植(转换器已把位移场映到体
- * 空间,系数仍由活手骨局部旋转驱动);顶点血色 / 掌背明暗同源(β 沿臂淡出);
+ * 空间,系数仍由活手骨局部旋转驱动);掌背明暗同源(β 沿臂淡出);
  * 全身贴图 bakeTextures() 异步烘(基肤噪声在右手系全局单场求值 —— 全网格
  * 连续无拼接线;双手皱纹各在其手系域求值),烘完热替换材质,烘前平色可用。
  *
@@ -39,7 +39,8 @@ import { staticUrl } from "@/lib/stats-base";
 import { SIZE } from "../define";
 import { HAND_SCALE, WRIST_LOCAL, type HandModel } from "./handModel";
 import { MANO_JOINT_BONES, createPoseNormalUpdater, manoPoseCoeffs } from "./handModelMano";
-import { boneBloodScore } from "./handModelGltf";
+import { blendWristSurface } from './wristSurface';
+import { palmBrightness } from "./handModelGltf";
 import { applyBakedSkinMaps, bakeBodyTextures, type HandBakedMaps, type WrinkleJoint } from "./bakeHandTexture";
 
 import { BodyAppearance } from "./bodyAppearance";
@@ -172,7 +173,7 @@ export class SmplxBody extends THREE.Group {
   private readonly framePlacement = new THREE.Vector3();
   private readonly restPlacement = new THREE.Vector3();
   private readonly sync: Record<"R" | "L", SideSync>;
-  /** 体空间 → 各侧手系(= relLive·T;顶点血色 + 全身烘焙共用)。 */
+  /** 体空间 → 各侧手系(= relLive·T;顶点明暗 + 全身烘焙共用)。 */
   private readonly toFrame: Record<"R" | "L", THREE.Matrix4>;
   private baked: HandBakedMaps | null = null;
   private baking = false;
@@ -247,7 +248,6 @@ export class SmplxBody extends THREE.Group {
     geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(Array.from(si), 4));
     geo.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    this.updatePoseNormals = createPoseNormalUpdater(geo);
 
     // 材质:克隆手部平色皮肤材质(肤色/反射参数同源)。onepiece 带 UV 图集
     // 与顶点色(下方烘),vertexColors 保留;贴图先剥(噪声细节图纹素密度对
@@ -300,6 +300,7 @@ export class SmplxBody extends THREE.Group {
       const z0 = side === "R" ? I.clone().cross(P) : P.clone().cross(I);
       z0.addScaledVector(x0, -z0.dot(x0)).normalize();
       const y0 = z0.clone().cross(x0);
+      blendWristSurface(pos, idx, W, x0, z0, metaBySide[side].map.k);
       const qXInv = new THREE.Quaternion()
         .setFromRotationMatrix(_m1.makeBasis(x0, y0, z0))
         .invert();
@@ -329,6 +330,8 @@ export class SmplxBody extends THREE.Group {
       };
     };
     this.arm = { R: mk("R"), L: mk("L") };
+    this.updatePoseNormals = createPoseNormalUpdater(geo);
+    this.updatePoseNormals();
     for (const side of ["R", "L"] as const) {
       const { radialAxis, forearm } = hands[side];
       const arm = this.arm[side];
@@ -342,6 +345,7 @@ export class SmplxBody extends THREE.Group {
     this.bones[N.head]?.quaternion.setFromAxisAngle(_v1.set(1, 0, 0), 0.15);
 
     // ---- 傀儡同步预算(每侧 16 骨常量 K_j + 稀疏 posedirs 解码) ----
+    const padOffsets: Partial<Record<"R" | "L", Int32Array>> = {};
     const mkSync = (side: "R" | "L"): SideSync => {
       const meta = metaBySide[side];
       const live = hands[side];
@@ -405,21 +409,26 @@ export class SmplxBody extends THREE.Group {
       // Both assets use the same subdivided MANO hand with different UV seams.
       // Pair coincident material vertices once. The separately welded wrist
       // ring falls back to the body's original pose correctives.
-      const liveOffsets = new Int32Array(m).fill(-1);
-      if (live.bindSurface) {
+      const matchSurface = (source?: Float32Array) => {
+        const offsets = new Int32Array(m).fill(-1);
+        if (!source) return offsets;
         const material = new Map<string, number>();
         const key = (x: number, y: number, z: number) =>
           Math.round(x * 1e4) + '/' + Math.round(y * 1e4) + '/' + Math.round(z * 1e4);
-        const source = live.bindSurface;
         for (let j = 0; j < source.length; j += 3)
           material.set(key(source[j], source[j+1], source[j+2]), j);
         for (let j = 0; j < m; j++) {
           _v1.fromArray(pos, pdIdx[j] * 3).applyMatrix4(T);
           const offset = material.get(key(_v1.x, _v1.y, _v1.z));
           if (offset !== undefined && _v2.fromArray(source, offset).distanceToSquared(_v1) < 1e-12)
-            liveOffsets[j] = offset;
+            offsets[j] = offset;
         }
-      }
+        return offsets;
+      };
+      const liveOffsets = matchSurface(live.bindSurface);
+      // The body preserves the original little finger. Only texture coordinates
+      // follow vertex identity across the fit. Do not transfer its displacement.
+      if (live.unfittedSurface && live.bakeWrinkles) padOffsets[side] = matchSurface(live.unfittedSurface());
       // Transfer only material vertices driven by a palm support. Seam and
       // forearm vertices keep their independently authored whole-body weights.
       const liveIds = liveMesh.geometry.getAttribute('skinIndex'), liveWeights = liveMesh.geometry.getAttribute('skinWeight');
@@ -446,7 +455,7 @@ export class SmplxBody extends THREE.Group {
     this.sync = { R: mkSync("R"), L: mkSync("L") };
 
     // 体空间 → 手系(relLive = 活手组⁻¹·活手网格,静态相对变换,与当前摆姿
-    // 无关):顶点血色的掌背分区 + 全身烘焙的特征域映射共用。
+    // 无关):顶点明暗的掌背分区 + 全身烘焙的特征域映射共用。
     const mkFrame = (side: "R" | "L"): THREE.Matrix4 => {
       const live = hands[side];
       live.group.updateMatrixWorld(true);
@@ -465,14 +474,37 @@ export class SmplxBody extends THREE.Group {
       return rel.multiply(T2);
     };
     this.toFrame = { R: mkFrame("R"), L: mkFrame("L") };
+    // The full-body mesh replaces both hands. Match their bind-space relief
+    // across the different UV seams. W selects the joint set and fades at
+    // the wrist. Position remains fixed while pose correctives run.
+    if (hands.R.bakeWrinkles && hands.L.bakeWrinkles) {
+      const rest = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
+      const pad = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
+      const flow = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
+      for (const side of ['R', 'L'] as const) {
+        const { liveMesh, pdIdx, liveOffsets } = this.sync[side];
+        const offsets = padOffsets[side] ?? liveOffsets;
+        const coords = liveMesh.geometry.getAttribute('fingerPad');
+        const ridges = liveMesh.geometry.getAttribute('ridgeFlow');
+        for (let j = 0; j < pdIdx.length; j++) {
+          const i = pdIdx[j];
+          _v1.fromArray(pos, 3*i).applyMatrix4(this.toFrame[side]);
+          rest.setXYZW(i, _v1.x, _v1.y, _v1.z, side === 'R' ? 1 : -1);
+          const v = offsets[j] / 3;
+          if (v >= 0) {
+            pad.setXYZW(i, coords.getX(v), coords.getY(v), coords.getZ(v), coords.getW(v));
+            flow.setXYZW(i, ridges.getX(v), ridges.getY(v), ridges.getZ(v), ridges.getW(v));
+          }
+        }
+      }
+      geo.setAttribute('bindHand', rest);
+      geo.setAttribute('fingerPad', pad);
+      geo.setAttribute('ridgeFlow', flow);
+    }
 
-    // ---- 顶点血色 / 掌背明暗(活手 bakeVertexTint 同源;β 沿臂向肘淡出到
+    // ---- 掌背明暗(活手 bakeVertexTint 同源;β 沿臂向肘淡出到
     //      中性,躯干 = 中性 —— 权重与几何都连续,不存在色阶线) ----
     {
-      const scores = new Float32Array(data.counts.joints);
-      for (const side of ["R", "L"] as const) {
-        metaBySide[side].jointIdx.forEach((ji, i2) => { scores[ji] = boneBloodScore(MANO_JOINT_BONES[i2]); });
-      }
       const wR = metaBySide.R.map.wristBody;
       const wL = metaBySide.L.map.wristBody;
       const colors = new Float32Array(n * 3);
@@ -480,19 +512,11 @@ export class SmplxBody extends THREE.Group {
       const bx1 = WRIST_LOCAL.x - 10 * U;
       const p = new THREE.Vector3();
       for (let i = 0; i < n; i++) {
-        let f = 0;
-        for (let c = 0; c < 4; c++) f += scores[si[i * 4 + c]] * sw[i * 4 + c];
-        f = Math.min(1, f * 1.2);
         const dR = (pos[i * 3] - wR[0]) ** 2 + (pos[i * 3 + 1] - wR[1]) ** 2 + (pos[i * 3 + 2] - wR[2]) ** 2;
         const dL = (pos[i * 3] - wL[0]) ** 2 + (pos[i * 3 + 1] - wL[1]) ** 2 + (pos[i * 3 + 2] - wL[2]) ** 2;
         p.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(this.toFrame[dR <= dL ? "R" : "L"]);
         const beta = sstep(bx0, bx1, p.x);
-        const palm = Math.min(1, Math.max(0, p.z / (12 * U) + 0.5));
-        const palmB = 0.5 + (palm - 0.5) * beta;
-        const base = 0.94 + 0.06 * palmB;
-        colors[i * 3] = Math.min(1, base + 0.06);
-        colors[i * 3 + 1] = base * (1 - 0.09 * f);
-        colors[i * 3 + 2] = base * (1 - 0.14 * f);
+        colors.fill(palmBrightness(p.z, beta), i * 3, i * 3 + 3);
       }
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     }

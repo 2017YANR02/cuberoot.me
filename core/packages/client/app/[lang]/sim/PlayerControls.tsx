@@ -28,7 +28,7 @@ import { trackFeatureUse } from '@/lib/analytics-signal';
  *    random-move (cheap, no solver needed).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useT } from '@/hooks/useT';
@@ -38,6 +38,7 @@ import { FlipHorizontal2, FlipVertical2, Eraser, Link2, Keyboard, Grid3x3, Penci
 import { Alg, Commutator, Conjugate, Grouping, Move, Pause } from 'cubing/alg';
 import type { TwistyPlayer } from 'cubing/twisty';
 import World from './engine/world';
+import { previewPieceTurns, type TurnPreview } from './engine/turnPreview';
 import AlgTransformPanel from './AlgTransformPanel';
 import { hasHandNotation, PUSH_TOKEN, simFingerMarkSource } from './alg-manipulation';
 import { correctOllFrontFlickHtml } from '@cuberoot/shared/alg-html';
@@ -46,7 +47,7 @@ import { inComment } from '@/lib/alg-autospace';
 import { isPushOrder, pushRule } from '@/lib/push-notation';
 import { evenFingerExamples, evenMarkFitsGrip, evenMarkedStroke } from './evenFingerNotation';
 import { fingerMarkTargets, hasFingerMarks, playbackFingerAnnotations, pushSuffixAt, selectedFingerMark, sliceAlgHtml, toggleFingerMark, type FingerAnnotation, type FingerMark } from '@/lib/alg-finger-marks';
-import SimAppearancePanel, { HandModelStatus, NailColorSelect, useHandsLoadState } from './SimAppearancePanel';
+import SimAppearancePanel, { HandModelStatus, NailColorSelect, SkinToneSelect, useHandsLoadState } from './SimAppearancePanel';
 import type { SimPuzzle } from './puzzleOptions';
 import { TwistAction } from './engine/nxn/twister';
 import { timing } from './engine/tweenTiming';
@@ -1029,6 +1030,12 @@ export default function PlayerControls({
   const algStm = useMemo(() => (is3x3 ? stm(algDraft) : 0), [algDraft, is3x3]);
   const [setupDraft, setSetupDraft] = useState(() => initialPlayback?.setup ?? formatIncomingSquareText(setup ?? ''));
   const [step, setStep] = useState(initialPlayback?.step ?? 0);
+  // Keep move indexing, text selection and saved playback positions integral.
+  // Only the debug slider and the transient 3D pose use a fractional position.
+  const [scrubPosition, setScrubPosition] = useState<number | null>(null);
+  const previewRef = useRef<{
+    start: number; end: number; seek(value: number): void; resume(ticks: number, instant: boolean): boolean;
+  } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pendingHandStep, setPendingHandStep] = useState<'forward' | 'back' | null>(null);
   useEffect(() => { setHandPlaybackError(null); }, [puzzleKind, htmlDraft, algDraft, step, handsOn]);
@@ -1634,6 +1641,7 @@ export default function PlayerControls({
         : nxnItems.length;
 
   const jumpToStep = useCallback(async (n: number) => {
+    setScrubPosition(null);
     setPendingHandStep(null);
     if (isTwistyMode) {
       await twistyPlaybackRef.current?.seek(n);
@@ -1641,6 +1649,7 @@ export default function PlayerControls({
     }
     if (!world || !engineReady || world.cube !== activeCube) return;
     if (invalidLayers) {
+      clearFrozen();
       replayRequestRef.current++;
       replayPendingRef.current = false;
       setReplayPending(false);
@@ -1764,6 +1773,114 @@ export default function PlayerControls({
     }
     setStep(target);
   }, [world, activeCube, engineReady, clearFrozen, setupDraft, algDraft, nxnItems, squareActions, squareFamilyAlgMoves, squareFamilySpec, squareFamilyCanPlay, ivyActions, cornerActions, corner, toEngineText, isSquarePuzzle, isSq1, isIvy, isTwistyMode, ivyCanPlay, cornerCanPlay, playbackMode, invalidLayers, invertCubeAlg, pinchHand]);
+
+  const continuous = settings.holdPartialTurn && caps.supports.holdPartialTurn && !isTwistyMode;
+  const scrub = async (value: number) => {
+    setCaretChar(null);
+    if (!continuous || !world || !engineReady || world.cube !== activeCube) return jumpToStep(value);
+    setPlaying(false);
+    setPendingHandStep(null);
+    setHandPlaybackError(null);
+    // Stop the poller before awaiting setup, including a scrub during playback.
+    if (playTimerRef.current !== null) {
+      window.clearInterval(playTimerRef.current);
+      playTimerRef.current = null;
+    }
+    const current = previewRef.current;
+    if (current && value > current.start && value < current.end) {
+      current.seek(value);
+      return;
+    }
+    // R M' is one physical wide stroke with two written tokens.
+    let start = Math.floor(value);
+    if (hasWidePair(start - 1)) start--;
+    const end = start + (hasWidePair(start) ? 2 : 1);
+    if (value === start || start >= totalSteps) return jumpToStep(start);
+    const replay = jumpToStep(start);
+    const request = replayRequestRef.current;
+    setScrubPosition(value);
+    await replay;
+    if (request !== replayRequestRef.current || world.cube !== activeCube) return;
+    if (!world.controller.holdPartial) { setScrubPosition(null); return; }
+    const pieces = isSquarePuzzle ? [squareActions[start]] : isIvy ? [ivyActions[start]]
+      : corner ? cornerActions[start] : null;
+    const cube = world.cube as import('./engine/nxn/cube').default;
+    let frame: TurnPreview;
+    if (pieces) {
+      frame = previewPieceTurns(world.cube as unknown as Parameters<typeof previewPieceTurns>[0], pieces);
+    } else {
+      const item = followingItem(start);
+      const hands = world.hands;
+      if (item.kind === 'grip') {
+        hands?.regrip(item.grip, item.side);
+        frame = {
+          seek: progress => hands?.seekRegrip(item.side, progress),
+          release() {},
+          resume: () => true,
+        };
+      } else {
+        // Run the normal approach once on entry to the move. A marked turn
+        // can be unreachable, so never wait indefinitely for the hand solver.
+        if (hands?.isEnabled) {
+          const next = followingItem(end);
+          const pinch = pinchHand ? { hand: pinchHand, step: start } : undefined;
+          for (let i = 0; i < 40 && gateHandsReach(world, cube, item.action, item, next, pinch, end); i++) {
+            if (hands.getMarkedMotionProblem()) break;
+            hands.tick(40, false, false);
+          }
+        }
+        const turn = cube.twister.previewTurn(item.action);
+        if (!turn) { setScrubPosition(null); return; }
+        frame = { ...turn, resume: (ticks, instant) => cube.twister.twist(item.action, instant, false, ticks) };
+      }
+    }
+    let progress = 0;
+    const seek = (n: number) => {
+      progress = (n - start) / (end - start);
+      frame.seek(progress);
+      world.hands?.tick(0, false, false);
+      world.dirty = true;
+      setScrubPosition(n);
+    };
+    const detach = () => {
+      previewRef.current = null;
+      world.controller.releasePlaybackFrame = null;
+      setScrubPosition(null);
+    };
+    world.controller.releasePlaybackFrame = () => {
+      detach();
+      frame.release();
+      if (!pieces && world.cube === cube) {
+        restoreHandGrips(world, cube, nxnItems, start);
+        if (pinchHand) world.hands?.bindCornerPinch(cube, start, pinchHand);
+        world.hands?.tick(0, false, false);
+      }
+      world.dirty = true;
+    };
+    previewRef.current = {
+      start, end, seek,
+      resume(ticks, instant) {
+        if (!frame.resume) return false;
+        detach();
+        return frame.resume(Math.max(1, ticks * (1 - progress)), instant);
+      },
+    };
+    seek(value);
+  };
+
+  useEffect(() => () => {
+    replayRequestRef.current++;
+    if (previewRef.current) world?.controller.clearFrozen();
+  }, [world, activeCube]);
+
+  const resumePreview = useCallback(() => {
+    const preview = previewRef.current;
+    if (!preview?.resume(playbackFrames, settings.animatePlayback === false)) return false;
+    stepRef.current = preview.end;
+    setStep(preview.end);
+    setPendingHandStep(null);
+    return true;
+  }, [playbackFrames, settings.animatePlayback]);
 
   // Notation guide (engine skewb): play ONE token on the main cube from solved so the
   // user sees which corner a letter turns. It only borrows the cube — setup/alg text is
@@ -1940,6 +2057,7 @@ export default function PlayerControls({
       return;
     }
     if (!engineReady || world?.cube !== activeCube || replayPendingRef.current) return;
+    if (resumePreview()) return;
     clearFrozen();
     setCaretChar(null); // hand the highlight back to the playback position
     const animate = settings.animatePlayback !== false;
@@ -1973,7 +2091,7 @@ export default function PlayerControls({
       return;
     }
     jumpToStep(nextStep);
-  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, hasWidePair, followingItem, pinchHand]);
+  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, hasWidePair, followingItem, pinchHand, resumePreview]);
 
   const stepBack = useCallback(() => {
     if (pendingHandStep === 'forward') setPendingHandStep(null);
@@ -1983,6 +2101,7 @@ export default function PlayerControls({
       return;
     }
     if (!engineReady || world?.cube !== activeCube || replayPendingRef.current) return;
+    if (previewRef.current) { clearFrozen(); setPendingHandStep(null); return; }
     clearFrozen();
     setCaretChar(null); // hand the highlight back to the playback position
     const animate = settings.animatePlayback !== false;
@@ -2041,6 +2160,7 @@ export default function PlayerControls({
     }
     if (playing) { setPlaying(false); return; }
     if (!engineReady || world?.cube !== activeCube || replayPendingRef.current) return;
+    if (resumePreview()) { setPlaying(true); return; }
     clearFrozen();
     setCaretChar(null); // playback owns the highlight from here
     if (step >= totalSteps) {
@@ -2049,7 +2169,7 @@ export default function PlayerControls({
       stepRef.current = 0;
     }
     setPlaying(true);
-  }, [activeCube, engineReady, world, playing, step, totalSteps, jumpToStep, clearFrozen, isTwistyMode]);
+  }, [activeCube, engineReady, world, playing, step, totalSteps, jumpToStep, clearFrozen, isTwistyMode, resumePreview]);
 
   useEffect(() => {
     if (!active || showLesson || !playing || !engineReady) {
@@ -2821,6 +2941,19 @@ export default function PlayerControls({
     : null;
 
   const handLoad = useHandsLoadState(world, handsOn);
+  // A paused preview only ticks the fade. If the rig loads or is enabled
+  // while paused, seat it on the displayed move once, at the same fraction.
+  const refreshHeldPose = useEffectEvent((held: NonNullable<typeof previewRef.current>) => {
+    if (previewRef.current !== held || scrubPosition === null) return;
+    clearFrozen();
+    void scrub(scrubPosition);
+  });
+  useEffect(() => {
+    const held = previewRef.current;
+    if (!held || !handsOn || handLoad.hands !== 'ready') return;
+    const frame = requestAnimationFrame(() => refreshHeldPose(held));
+    return () => cancelAnimationFrame(frame);
+  }, [handsOn, handLoad.hands, handLoad.body, settings.fullBody]);
   const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
   const nailsVisible = !skeletonVisible && settings.showNails !== false;
   const hasTransformPanel = typeof puzzleKind === 'number' || puzzleKind === 'mirror' || puzzleKind === 'mirror2' || puzzleKind === 'sphere';
@@ -2898,11 +3031,12 @@ export default function PlayerControls({
     const playbackBar = (
       <div className="sim-stage-controls">
         <PlaybackBar layout={compactPlayback ? 'wide' : 'balanced'}
-          disabled={!isTwistyMode && (!engineReady || replayPending)}
-          step={isTwistyMode ? (totalSteps > 0 ? twistyPlayback.step : 0) : step}
+          continuous={continuous && !lessonTransport}
+          disabled={!isTwistyMode && (!engineReady || replayPending && scrubPosition === null)}
+          step={isTwistyMode ? (totalSteps > 0 ? twistyPlayback.step : 0) : scrubPosition ?? step}
           total={totalSteps}
           playing={isTwistyMode ? totalSteps > 0 && twistyPlayback.playing : playing}
-          onScrub={(n) => { setCaretChar(null); jumpToStep(n); }}
+          onScrub={scrub}
           onSkipStart={() => { setCaretChar(null); jumpToStep(0); }}
           onStepBack={waitForHandStep ? () => setPendingHandStep('back') : stepBack}
           onTogglePlay={handleTogglePlay}
@@ -3209,6 +3343,8 @@ export default function PlayerControls({
           {caps.supports.hands && <>
             <Toggle label={t('手指', 'Hands')} value={settings.hands === true} onChange={(v) => onSettingsChange({ ...settings, hands: v })} />
             {settings.hands && <>
+              <SkinToneSelect tone={settings.skinTone} t={t}
+                onChange={skinTone => onSettingsChange({ ...settings, skinTone })} />
               <Toggle label={t('指甲', 'Nails')} value={nailsVisible} disabled={skeletonVisible} onChange={(v) => onSettingsChange({ ...settings, showNails: v })} />
               {nailsVisible && <NailColorSelect color={settings.nailColor} t={t}
                 onChange={nailColor => onSettingsChange({ ...settings, nailColor })} />}

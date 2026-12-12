@@ -16,6 +16,7 @@ import GhostCube from '@cuberoot/puzzle-render-core/engine/ghost/GhostCube';
 import { GHOST_DEFAULT_FACE_COLORS, GHOST_FACE_LABELS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
 import { persistItem } from '@/lib/safe-storage';
 import World from './engine/world';
+import { DEFAULT_SKIN_TONE, isSkinTone, type SkinTone } from './engine/hands/skinTone';
 import { puzzleCaps, resolveCaps, type IsolateKind } from './simCaps';
 import { timing } from './engine/tweenTiming';
 import { SIM_DEFAULT_TPS, simSpeedToTicks, simTpsToSpeed } from '@/lib/sim_timing';
@@ -183,6 +184,7 @@ export interface SimSettings {
   handsSkeleton: boolean;
   /** 手指的立体甲片显隐(调试区,mesh.visible 显隐不拆几何)。默认开。 */
   showNails: boolean;
+  skinTone: SkinTone;
   /** 指甲配色(甲油):'' = 自然甲(默认);#rrggbb = 甲油底色(重涂甲片顶点色)。 */
   nailColor: string;
   /** 甲油渐变第二色(甲根→游离缘渐变的尖端色):'' = 不渐变。仅 nailColor 非空生效。 */
@@ -225,7 +227,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   pointerTurns: true,
   faceLabels: true,
   boardBg: 'auto',
-  lockView: true,
+  lockView: false,
   backView: false,
   viewMode: 'cube',
   playbackMode: 'moves',
@@ -258,6 +260,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   bodyAvatarZoom: 50,
   handsSkeleton: false,
   showNails: true,
+  skinTone: DEFAULT_SKIN_TONE,
   nailColor: '',
   nailColorTip: '',
   nailShade: 50,
@@ -351,6 +354,7 @@ export function loadSettings(): SimSettings {
     }
     if (typeof merged.fullBody !== 'boolean') merged.fullBody = false;
     if (typeof merged.bodyAvatar !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(merged.bodyAvatar) || merged.bodyAvatar.length > 600000) merged.bodyAvatar = '';
+    if (!isSkinTone(merged.skinTone)) merged.skinTone = DEFAULT_SKIN_TONE;
     // 指甲配色:非法值兜回默认(色值细校验在 paintNailPolish 入口,这里只保类型)。
     if (typeof merged.nailColor !== 'string') merged.nailColor = '';
     if (typeof merged.nailColorTip !== 'string') merged.nailColorTip = '';
@@ -445,6 +449,7 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
   const skeletonVisible = supports.handsSkeleton && s.handsSkeleton === true;
   world.hands?.setSkeletonVisible(skeletonVisible);
   world.hands?.setNailsVisible(!skeletonVisible && s.showNails !== false);
+  world.hands?.setSkinTone(s.skinTone);
   // 指甲配色(甲油):'' = 自然甲。rig 内部存最后值,手模晚加载时回放。
   world.hands?.setNailPolish(
     s.nailColor ? { color: s.nailColor, tip: s.nailColorTip || '', shade: s.nailShade ?? 50 } : null,
@@ -457,12 +462,10 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
   world.controller.turnsLocked = s.pointerTurns === false;
   // 「动画」关 → 手动拖层瞬间吸附(无中间角度);见 Controller.instantTurns。
   world.controller.instantTurns = !s.animatePlayback;
-  // scale 由滚轮直接改 world.scale + 防抖反算 settings (round 损失 ≤0.005),
-  // 这里如果差距在 round 误差内就别回写,避免滚动途中突跳
+  // 手势能超出滑杆范围。只有初始化或滑杆值变化时才同步，避免旋转视角、
+  // 切换指甲等无关设置把特写拉回。忽略手势回写滑杆的取整误差。
   const targetScale = mapScale(s.scale);
-  // Wheel zoom can exceed the slider range. Keep it across assembly changes.
-  const keepZoom = s.speedCube && prev?.speedCube && prev.scale === s.scale;
-  if (!keepZoom && Math.abs(world.scale - targetScale) > 0.006) {
+  if (prev?.scale !== s.scale && Math.abs(world.scale - targetScale) > 0.006) {
     world.scale = targetScale;
   }
   world.perspective = mapPerspective(s.perspective);
