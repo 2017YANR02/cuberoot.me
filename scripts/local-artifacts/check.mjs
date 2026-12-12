@@ -34,7 +34,14 @@ export function checkRepository(staged=false){
  const args=staged?['diff','--cached','--name-only','--diff-filter=ACMR','-z']:['ls-files','--cached','--others','--exclude-standard','-z'];
  const files=execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:32*1024**2}).split('\0').filter(Boolean);
  const violations=[];
- for(const file of files){if(!source.test(file)||excluded.test(file))continue;
+ for(const file of files){
+  if(staged && /(?:^|\/)\.?tmp\//.test(file)){
+   const reason=temporaryWrite(file);
+   if(reason){violations.push({file,reason});continue;}
+   const entry=execFileSync('git',['--literal-pathspecs','ls-files','--stage','--',file],{cwd:root,encoding:'utf8'});
+   if(entry.startsWith('120000 ')){violations.push({file,reason:'Temporary symlinks cannot hide durable dependencies'});continue;}
+  }
+  if(!source.test(file)||excluded.test(file))continue;
   const text=staged?execFileSync('git',['show',':'+file],{cwd:root,encoding:'utf8',maxBuffer:8*1024**2}):fs.readFileSync(resolve(root,file),'utf8');
   violations.push(...temporaryReferences(file,text));
  }
