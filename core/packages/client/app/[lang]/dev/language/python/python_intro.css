@@ -43,7 +43,7 @@ main { position: relative; z-index: 1; }
 }
 .sec-num {
   font-family: var(--mono);
-  font-size: 13px; color: var(--py-yellow); letter-spacing: .2em;
+  font-size: 13px; color: var(--py-bright); letter-spacing: .2em;
   display: block; margin-bottom: 12px;
 }
 .sec-title code {
@@ -854,7 +854,7 @@ main { position: relative; z-index: 1; }
   letter-spacing: -.01em;
   color: var(--text);
 }
-.future-card.big h3 { font-size: 24px; color: #fff; }
+.future-card.big h3 { font-size: 24px; color: var(--foreground); }
 .future-card p {
   color: var(--text-dim);
   font-size: 14.5px;

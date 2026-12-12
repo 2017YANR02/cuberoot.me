@@ -37,7 +37,7 @@ function HeroArt() {
         key={i}
         x1={q(cx + Math.cos(a) * r1)} y1={q(cy + Math.sin(a) * r1)}
         x2={q(cx + Math.cos(a) * r2)} y2={q(cy + Math.sin(a) * r2)}
-        stroke={coral ? '#CC785C' : '#141413'}
+        stroke={coral ? 'var(--s5-coral)' : 'var(--s5-ink)'}
         strokeWidth={i % 2 ? 1.3 : 2.4}
         strokeLinecap="round"
         opacity={coral ? 0.9 : 0.95}
@@ -54,16 +54,16 @@ function HeroArt() {
         </radialGradient>
       </defs>
       {rays}
-      <circle cx={cx} cy={cy} r={r0 + 6} fill="none" stroke="#141413" strokeWidth="1" opacity="0.25" />
-      <circle cx={cx} cy={cy} r={r0} fill="url(#s5Core)" stroke="#141413" strokeWidth="2.5" />
+      <circle cx={cx} cy={cy} r={r0 + 6} fill="none" stroke="var(--s5-ink)" strokeWidth="1" opacity="0.25" />
+      <circle cx={cx} cy={cy} r={r0} fill="url(#s5Core)" stroke="var(--s5-ink)" strokeWidth="2.5" />
       <circle cx={cx} cy={cy} r={r0 - 13} fill="none" stroke="#FAF9F5" strokeWidth="1.4" opacity="0.5" />
       {/* abstract emblem inside core — two chevrons in forward motion, agent/exec glyph */}
       <path d={`M ${cx - 18} ${cy - 20} L ${cx + 2} ${cy} L ${cx - 18} ${cy + 20}`} fill="none" stroke="#FAF9F5" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.94" />
       <path d={`M ${cx} ${cy - 20} L ${cx + 20} ${cy} L ${cx} ${cy + 20}`} fill="none" stroke="#FAF9F5" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.6" />
       {/* sparkle accents */}
-      <path d="M 58 76 l 5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5 z" fill="#CC785C" />
-      <path d="M 362 290 l 4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4 z" fill="#141413" />
-      <path d="M 346 84 l 3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 z" fill="#141413" opacity="0.5" />
+      <path d="M 58 76 l 5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5 z" fill="var(--s5-coral)" />
+      <path d="M 362 290 l 4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4 z" fill="var(--s5-ink)" />
+      <path d="M 346 84 l 3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 z" fill="var(--s5-ink)" opacity="0.5" />
     </svg>
   );
 }

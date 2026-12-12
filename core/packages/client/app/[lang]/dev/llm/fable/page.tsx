@@ -32,7 +32,7 @@ function HeroArt() {
         key={i}
         x1={q(cx + Math.cos(a) * r1)} y1={q(cy + Math.sin(a) * r1)}
         x2={q(cx + Math.cos(a) * r2)} y2={q(cy + Math.sin(a) * r2)}
-        stroke={coral ? '#CC785C' : '#141413'}
+        stroke={coral ? 'var(--fb-coral)' : 'var(--fb-ink)'}
         strokeWidth={i % 2 ? 1.4 : 2.6}
         strokeLinecap="round"
         opacity={coral ? 0.9 : 1}
@@ -49,16 +49,16 @@ function HeroArt() {
         </radialGradient>
       </defs>
       {rays}
-      <circle cx={cx} cy={cy} r={r0 + 6} fill="none" stroke="#141413" strokeWidth="1" opacity="0.25" />
-      <circle cx={cx} cy={cy} r={r0} fill="url(#fbCore)" stroke="#141413" strokeWidth="2.5" />
+      <circle cx={cx} cy={cy} r={r0 + 6} fill="none" stroke="var(--fb-ink)" strokeWidth="1" opacity="0.25" />
+      <circle cx={cx} cy={cy} r={r0} fill="url(#fbCore)" stroke="var(--fb-ink)" strokeWidth="2.5" />
       <circle cx={cx} cy={cy} r={r0 - 13} fill="none" stroke="#FAF9F5" strokeWidth="1.4" opacity="0.5" />
       {/* abstract emblem inside core — bookmark/page glyph, no face */}
       <path d={`M ${cx} ${cy - 30} L ${cx + 26} ${cy + 22} L ${cx} ${cy + 8} L ${cx - 26} ${cy + 22} Z`} fill="#FAF9F5" opacity="0.92" />
       <path d={`M ${cx} ${cy - 30} L ${cx} ${cy + 8} L ${cx - 26} ${cy + 22} Z`} fill="#141413" opacity="0.14" />
       {/* sparkle accents */}
-      <path d="M 60 70 l 5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5 z" fill="#CC785C" />
-      <path d="M 366 296 l 4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4 z" fill="#141413" />
-      <path d="M 350 78 l 3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 z" fill="#141413" opacity="0.5" />
+      <path d="M 60 70 l 5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5 z" fill="var(--fb-coral)" />
+      <path d="M 366 296 l 4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4 z" fill="var(--fb-ink)" />
+      <path d="M 350 78 l 3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 z" fill="var(--fb-ink)" opacity="0.5" />
     </svg>
   );
 }
@@ -93,15 +93,15 @@ function TierLadder() {
 function TwinArt() {
   return (
     <svg className="fable-twin-svg" viewBox="0 0 480 230" role="img" aria-hidden="true">
-      <circle cx="170" cy="115" r="92" fill="#D97757" opacity="0.16" stroke="#CC785C" strokeWidth="2" />
-      <circle cx="310" cy="115" r="92" fill="none" stroke="#141413" strokeWidth="2" strokeDasharray="6 5" />
-      <circle cx="240" cy="115" r="34" fill="#D97757" stroke="#141413" strokeWidth="2.5" />
-      <text x="240" y="120" textAnchor="middle" fontSize="13" fontWeight="600" fill="#141413">Mythos</text>
-      <text x="124" y="110" textAnchor="middle" fontSize="15" fontWeight="600" fill="#CC785C">Fable 5</text>
-      <text x="124" y="130" textAnchor="middle" fontSize="11" fill="#87827B">{tr({ zh: '安全防护开启', en: 'safeguards on'
+      <circle cx="170" cy="115" r="92" fill="var(--fb-coral)" opacity="0.16" stroke="var(--fb-coral)" strokeWidth="2" />
+      <circle cx="310" cy="115" r="92" fill="none" stroke="var(--fb-ink)" strokeWidth="2" strokeDasharray="6 5" />
+      <circle cx="240" cy="115" r="34" fill="var(--fb-coral)" stroke="var(--fb-ink)" strokeWidth="2.5" />
+      <text x="240" y="120" textAnchor="middle" fontSize="13" fontWeight="600" fill="var(--accent-foreground)">Mythos</text>
+      <text x="124" y="110" textAnchor="middle" fontSize="15" fontWeight="600" fill="var(--fb-coral)">Fable 5</text>
+      <text x="124" y="130" textAnchor="middle" fontSize="11" fill="var(--fb-ink-soft)">{tr({ zh: '安全防护开启', en: 'safeguards on'
     })}</text>
-      <text x="358" y="110" textAnchor="middle" fontSize="15" fontWeight="600" fill="#141413">Mythos 5</text>
-      <text x="358" y="130" textAnchor="middle" fontSize="11" fill="#87827B">{tr({ zh: '仅受信研究者', en: 'trusted access'
+      <text x="358" y="110" textAnchor="middle" fontSize="15" fontWeight="600" fill="var(--fb-ink)">Mythos 5</text>
+      <text x="358" y="130" textAnchor="middle" fontSize="11" fill="var(--fb-ink-soft)">{tr({ zh: '仅受信研究者', en: 'trusted access'
     })}</text>
     </svg>
   );
@@ -111,32 +111,32 @@ function TwinArt() {
 function SafetyFlow() {
   return (
     <svg className="fable-safety-svg" viewBox="0 0 760 190" role="img" aria-hidden="true">
-      <rect x="10" y="70" width="130" height="50" rx="14" fill="none" stroke="#CFC9BA" strokeWidth="1.5" />
-      <text x="75" y="100" textAnchor="middle" fontSize="14" fill="#141413">{tr({ zh: '用户请求', en: 'Request'
+      <rect x="10" y="70" width="130" height="50" rx="14" fill="none" stroke="var(--fb-line-strong)" strokeWidth="1.5" />
+      <text x="75" y="100" textAnchor="middle" fontSize="14" fill="var(--fb-ink)">{tr({ zh: '用户请求', en: 'Request'
     })}</text>
 
-      <line x1="140" y1="95" x2="218" y2="95" stroke="#87827B" strokeWidth="1.5" />
-      <path d="M 218 95 l -8 -4.5 v 9 z" fill="#87827B" />
+      <line x1="140" y1="95" x2="218" y2="95" stroke="var(--fb-ink-soft)" strokeWidth="1.5" />
+      <path d="M 218 95 l -8 -4.5 v 9 z" fill="var(--fb-ink-soft)" />
 
-      <rect x="226" y="62" width="170" height="66" rx="14" fill="#FAF9F5" stroke="#141413" strokeWidth="1.8" />
-      <text x="311" y="90" textAnchor="middle" fontSize="14" fontWeight="600" fill="#141413">{tr({ zh: '安全分类器', en: 'Safety classifiers'
+      <rect x="226" y="62" width="170" height="66" rx="14" fill="var(--fb-bg-raised)" stroke="var(--fb-ink)" strokeWidth="1.8" />
+      <text x="311" y="90" textAnchor="middle" fontSize="14" fontWeight="600" fill="var(--fb-ink)">{tr({ zh: '安全分类器', en: 'Safety classifiers'
     })}</text>
-      <text x="311" y="110" textAnchor="middle" fontSize="11.5" fill="#87827B">{tr({ zh: '独立 AI 系统实时检测', en: 'separate AI systems'
-    })}</text>
-
-      <line x1="396" y1="80" x2="500" y2="44" stroke="#CC785C" strokeWidth="2" />
-      <path d="M 500 44 l -9.2 -1 4 8 z" fill="#CC785C" />
-      <line x1="396" y1="112" x2="500" y2="148" stroke="#87827B" strokeWidth="1.5" strokeDasharray="5 4" />
-      <path d="M 500 148 l -8.7 -3 1.6 8.8 z" fill="#87827B" />
-
-      <rect x="508" y="14" width="240" height="58" rx="14" fill="#D97757" opacity="0.14" stroke="#CC785C" strokeWidth="1.8" />
-      <text x="628" y="38" textAnchor="middle" fontSize="14" fontWeight="600" fill="#CC785C">Claude Fable 5</text>
-      <text x="628" y="58" textAnchor="middle" fontSize="11.5" fill="#534F4A">{tr({ zh: '≥ 95% 的会话', en: '≥ 95% of sessions'
+      <text x="311" y="110" textAnchor="middle" fontSize="11.5" fill="var(--fb-ink-soft)">{tr({ zh: '独立 AI 系统实时检测', en: 'separate AI systems'
     })}</text>
 
-      <rect x="508" y="118" width="240" height="58" rx="14" fill="none" stroke="#CFC9BA" strokeWidth="1.5" />
-      <text x="628" y="142" textAnchor="middle" fontSize="14" fill="#141413">{tr({ zh: '回退 Claude Opus 4.8', en: 'Fallback to Opus 4.8' })}</text>
-      <text x="628" y="162" textAnchor="middle" fontSize="11.5" fill="#87827B">{tr({ zh: '高风险命中,< 5% 的会话', en: 'flagged, < 5% of sessions'
+      <line x1="396" y1="80" x2="500" y2="44" stroke="var(--fb-coral)" strokeWidth="2" />
+      <path d="M 500 44 l -9.2 -1 4 8 z" fill="var(--fb-coral)" />
+      <line x1="396" y1="112" x2="500" y2="148" stroke="var(--fb-ink-soft)" strokeWidth="1.5" strokeDasharray="5 4" />
+      <path d="M 500 148 l -8.7 -3 1.6 8.8 z" fill="var(--fb-ink-soft)" />
+
+      <rect x="508" y="14" width="240" height="58" rx="14" fill="var(--fb-coral)" opacity="0.14" stroke="var(--fb-coral)" strokeWidth="1.8" />
+      <text x="628" y="38" textAnchor="middle" fontSize="14" fontWeight="600" fill="var(--fb-coral)">Claude Fable 5</text>
+      <text x="628" y="58" textAnchor="middle" fontSize="11.5" fill="var(--fb-ink-soft)">{tr({ zh: '≥ 95% 的会话', en: '≥ 95% of sessions'
+    })}</text>
+
+      <rect x="508" y="118" width="240" height="58" rx="14" fill="none" stroke="var(--fb-line-strong)" strokeWidth="1.5" />
+      <text x="628" y="142" textAnchor="middle" fontSize="14" fill="var(--fb-ink)">{tr({ zh: '回退 Claude Opus 4.8', en: 'Fallback to Opus 4.8' })}</text>
+      <text x="628" y="162" textAnchor="middle" fontSize="11.5" fill="var(--fb-ink-soft)">{tr({ zh: '高风险命中,< 5% 的会话', en: 'flagged, < 5% of sessions'
     })}</text>
     </svg>
   );

@@ -1222,163 +1222,173 @@ const INLINE_CSS = `
   max-width: 920px;
   margin: 0 auto;
   padding: 1.25rem 1rem 3rem;
-  color: var(--text);
+  color: var(--foreground);
   /* overflow-x: hidden 会把 overflow-y 隐式改算成 auto(CSS 组合规则),
      裁掉往上弹的 event-btn tooltip(第一排图标离容器顶部太近);clip 无此副作用。 */
   overflow-x: clip;
 }
-.cubeopt-header {
+.cubeopt-page .cubeopt-header {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 0.25rem;
 }
-.cubeopt-header h1 { margin: 0; font-size: 1.6rem; font-weight: 600; }
-.row-spacer { flex: 1; }
-.cubeopt-advanced { padding-bottom: 0.25rem; }
-.cubeopt-warn {
-  background: #3a2912; border: 1px solid #ff8800; color: #ffcc88;
+.cubeopt-page .cubeopt-header h1 { margin: 0; font-size: 1.6rem; font-weight: 600; }
+.cubeopt-page .row-spacer { flex: 1; }
+.cubeopt-page .cubeopt-advanced { padding-bottom: 0.25rem; }
+.cubeopt-page .cubeopt-warn {
+  background: color-mix(in srgb, var(--signal-warning) 14%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--signal-warning) 55%, var(--border-default));
+  color: var(--foreground);
   padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 0.75rem;
   font-size: 0.9rem;
 }
-.cubeopt-info {
-  background: #18242a; border: 1px solid #2b6a8a; color: #88d4ff;
+.cubeopt-page .cubeopt-info {
+  background: color-mix(in srgb, var(--signal-info) 12%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--signal-info) 45%, var(--border-default));
+  color: var(--foreground);
   padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 0.75rem;
   font-size: 0.9rem;
   display: flex; align-items: center; gap: 0.5rem;
 }
-.cubeopt-info > span { flex: 1; }
-.cubeopt-info-stack { flex-direction: column; align-items: stretch; gap: 0.4rem; }
-.cubeopt-info-stack .ci-line { display: flex; align-items: center; gap: 0.5rem; }
-.cubeopt-info-stack .ci-msg { flex: 1; }
-.cloud-progress-inline {
+.cubeopt-page .cubeopt-info > span { flex: 1; }
+.cubeopt-page .cubeopt-info-stack { flex-direction: column; align-items: stretch; gap: 0.4rem; }
+.cubeopt-page .cubeopt-info-stack .ci-line { display: flex; align-items: center; gap: 0.5rem; }
+.cubeopt-page .cubeopt-info-stack .ci-msg { flex: 1; }
+.cubeopt-page .cloud-progress-inline {
   display: inline-flex; width: fit-content; margin-bottom: 0; padding: 0.35rem 0.55rem;
   white-space: nowrap;
 }
-.cloud-progress-inline .ci-msg { flex: 0 1 auto; }
-.btn-cancel {
+.cubeopt-page .cloud-progress-inline .ci-msg { flex: 0 1 auto; }
+.cubeopt-page .btn-cancel {
   display: inline-flex; align-items: center; gap: 0.3rem;
-  background: #4a1f1f; border: 1px solid #8a3a3a; color: #ffaaaa;
+  background: color-mix(in srgb, var(--destructive) 14%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--destructive) 55%, var(--border-default));
+  color: var(--destructive);
   border-radius: 5px; cursor: pointer;
   font-weight: 600;
   padding: 0.35rem 0.8rem; font-size: 0.85rem;
 }
-.btn-cancel:hover { background: #5a2a2a; border-color: #c14747; }
-.cubeopt-card {
+.cubeopt-page .btn-cancel:hover {
+  background: color-mix(in srgb, var(--destructive) 22%, var(--card));
+  border-color: var(--destructive);
+}
+.cubeopt-page .cubeopt-card {
   margin-bottom: 0.75rem;
 }
-.row {
+.cubeopt-page .row {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
   margin-bottom: 0.5rem;
 }
-.lbl {
-  width: fit-content; font-size: 0.85rem; color: var(--text-muted, #999);
+.cubeopt-page .lbl {
+  width: fit-content; font-size: 0.85rem; color: var(--muted-foreground);
 }
-.ctl, .ctl-sm {
-  background: var(--panel-sub, #2a2a2a); border: 1px solid var(--border, #444);
-  color: var(--text); padding: 0.3rem 0.5rem; border-radius: 5px; font-size: 0.9rem;
+.cubeopt-page .ctl, .cubeopt-page .ctl-sm {
+  background: var(--secondary); border: 1px solid var(--border-default);
+  color: var(--foreground); padding: 0.3rem 0.5rem; border-radius: 5px; font-size: 0.9rem;
   max-width: 100%; box-sizing: border-box;
 }
-.ctl { flex: 0 1 auto; width: fit-content; min-width: 0; }
-.ctl-sm { flex: 0 1 auto; min-width: 4.5rem; }
-.btn, .btn-primary, .btn-icon {
-  background: var(--panel-sub, #2a2a2a); border: 1px solid var(--border, #444);
-  color: var(--text); padding: 0.35rem 0.7rem; border-radius: 5px; font-size: 0.85rem;
+.cubeopt-page .ctl { flex: 0 1 auto; width: fit-content; min-width: 0; }
+.cubeopt-page .ctl-sm { flex: 0 1 auto; min-width: 4.5rem; }
+.cubeopt-page .btn, .cubeopt-page .btn-primary, .cubeopt-page .btn-icon {
+  background: var(--secondary); border: 1px solid var(--border-default);
+  color: var(--foreground); padding: 0.35rem 0.7rem; border-radius: 5px; font-size: 0.85rem;
   cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
   transition: border-color 0.12s ease;
 }
-.btn:hover, .btn-primary:hover, .btn-icon:hover { border-color: var(--accent, #ff8800); }
-.btn-primary {
-  background: var(--accent, #ff8800); color: #000; border-color: var(--accent, #ff8800);
+.cubeopt-page .btn:hover, .cubeopt-page .btn-primary:hover, .cubeopt-page .btn-icon:hover {
+  border-color: var(--accent);
+}
+.cubeopt-page .btn-primary {
+  background: var(--accent); color: var(--accent-foreground); border-color: var(--accent);
   font-weight: 600;
 }
-.btn-primary:disabled, .btn:disabled {
+.cubeopt-page .btn-primary:disabled, .cubeopt-page .btn:disabled {
   opacity: 0.45; cursor: not-allowed;
 }
-.btn-icon { padding: 0.35rem 0.45rem; }
-.btn-icon.is-active { border-color: var(--accent, #ff8800); color: var(--accent, #ff8800); }
-.busy-marker {
+.cubeopt-page .btn-icon { padding: 0.35rem 0.45rem; }
+.cubeopt-page .btn-icon.is-active { border-color: var(--accent); color: var(--accent); }
+.cubeopt-page .busy-marker {
   display: inline-flex; align-items: center; gap: 0.35rem;
-  color: var(--text-muted, #aaa); font-size: 0.85rem;
+  color: var(--muted-foreground); font-size: 0.85rem;
 }
-.progress {
-  height: 6px; background: var(--panel-sub, #2a2a2a); border-radius: 3px;
+.cubeopt-page .progress {
+  height: 6px; background: var(--secondary); border-radius: 3px;
   margin: 0.5rem 0; overflow: hidden;
 }
-.progress-bar {
-  height: 100%; background: var(--accent, #ff8800);
+.cubeopt-page .progress-bar {
+  height: 100%; background: var(--accent);
   transition: width 0.2s ease;
 }
-.logs-area {
+.cubeopt-page .logs-area {
   width: 100%; box-sizing: border-box;
-  background: var(--panel-sub, #1c1c1c); border: 1px solid var(--border, #444);
-  color: var(--text); padding: 0.5rem; border-radius: 5px;
+  background: var(--card); border: 1px solid var(--border-default);
+  color: var(--foreground); padding: 0.5rem; border-radius: 5px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 0.85rem; resize: vertical;
+  white-space: pre; overflow-x: auto;
 }
-.logs-area { white-space: pre; overflow-x: auto; }
-.cloud-timer {
+.cubeopt-page .cloud-timer {
   flex: 0 0 auto;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem; font-weight: 600;
-  color: var(--accent, #ff8800);
+  color: var(--accent);
 }
-.cubeopt-foot {
-  margin-top: 1rem; color: var(--text-muted, #888); font-size: 0.8rem;
+.cubeopt-page .cubeopt-foot {
+  margin-top: 1rem; color: var(--muted-foreground); font-size: 0.8rem;
 }
-.cubeopt-foot a { color: var(--accent, #ff8800); }
-.paint-wrap {
+.cubeopt-page .cubeopt-foot a { color: var(--accent); }
+.cubeopt-page .paint-wrap {
   display: flex; justify-content: center;
 }
-.paint-view-toggle {
+.cubeopt-page .paint-view-toggle {
   width: fit-content; max-width: 100%; margin: 0 auto 0.75rem;
 }
 /* 视图切换器:下拉贴合内容(默认 min-width:220px 是给带国旗/搜索的长列表的,这里 4 个短项不需要) */
-.paint-view-toggle .list-select-popup {
+.cubeopt-page .paint-view-toggle .list-select-popup {
   min-width: 0; width: max-content; right: auto;
 }
-.move-input {
+.cubeopt-page .move-input {
   display: flex; flex-direction: column; gap: 0.6rem;
   width: 100%; max-width: 34rem;
 }
-.move-input-area {
+.cubeopt-page .move-input-area {
   width: 100%; box-sizing: border-box; min-height: 4.5rem;
-  background: var(--panel-sub, #1c1c1c); border: 1px solid var(--border, #444);
-  color: var(--text); padding: 0.5rem 0.6rem; border-radius: 5px;
+  background: var(--card); border: 1px solid var(--border-default);
+  color: var(--foreground); padding: 0.5rem 0.6rem; border-radius: 5px;
   font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
   font-size: 0.95rem; line-height: 1.5; resize: vertical;
 }
-
-.move-input-hint { font-size: 0.8rem; color: var(--text-muted, #888); line-height: 1.4; }
-.move-input-err { font-size: 0.82rem; color: #ff8866; line-height: 1.4; }
-.move-input-actions {
+.cubeopt-page .move-input-hint { font-size: 0.8rem; color: var(--muted-foreground); line-height: 1.4; }
+.cubeopt-page .move-input-err { font-size: 0.82rem; color: var(--destructive); line-height: 1.4; }
+.cubeopt-page .move-input-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
 }
-.solve-source-control {
+.cubeopt-page .solve-source-control {
   display: inline-flex; align-items: center; gap: 0.25rem;
 }
-.auto-dl {
+.cubeopt-page .auto-dl {
   display: inline-flex; align-items: center; gap: 0.35rem;
-  font-size: 0.8rem; color: var(--text-muted, #aaa); cursor: pointer;
+  font-size: 0.8rem; color: var(--muted-foreground); cursor: pointer;
   user-select: none;
 }
-.auto-dl input { margin: 0; cursor: pointer; }
-.save-dir {
+.cubeopt-page .auto-dl input { margin: 0; cursor: pointer; }
+.cubeopt-page .save-dir {
   display: inline-flex; align-items: center; gap: 0.3rem;
-  font-size: 0.8rem; color: var(--text-muted, #aaa);
+  font-size: 0.8rem; color: var(--muted-foreground);
 }
-.save-dir code {
-  font-size: 0.78rem; color: var(--text, #ddd);
+.cubeopt-page .save-dir code {
+  font-size: 0.78rem; color: var(--foreground);
   max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 @media (max-width: 480px) {
   .cubeopt-page { padding: 0.75rem 0.5rem 2rem; }
-  .cubeopt-header h1 { font-size: 1.2rem; flex: 1; min-width: 0; }
-  .lbl { font-size: 0.78rem; }
-  .ctl, .ctl-sm { font-size: 0.8rem; padding: 0.25rem 0.35rem; }
-  .auto-dl { font-size: 0.75rem; }
-  .auto-dl span { white-space: nowrap; }
-  .btn, .btn-primary, .btn-cancel { font-size: 0.78rem; padding: 0.3rem 0.5rem; }
-  .row { gap: 0.35rem; }
+  .cubeopt-page .cubeopt-header h1 { font-size: 1.2rem; flex: 1; min-width: 0; }
+  .cubeopt-page .lbl { font-size: 0.78rem; }
+  .cubeopt-page .ctl, .cubeopt-page .ctl-sm { font-size: 0.8rem; padding: 0.25rem 0.35rem; }
+  .cubeopt-page .auto-dl { font-size: 0.75rem; }
+  .cubeopt-page .auto-dl span { white-space: nowrap; }
+  .cubeopt-page .btn, .cubeopt-page .btn-primary, .cubeopt-page .btn-cancel { font-size: 0.78rem; padding: 0.3rem 0.5rem; }
+  .cubeopt-page .row { gap: 0.35rem; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
