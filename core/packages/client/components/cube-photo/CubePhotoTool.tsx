@@ -183,7 +183,8 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
   function enhancement(auto: boolean) {
     if (!photo || !result || modified || editing || busy) return null;
     if (result.enhanced) return <div className="cube-photo-enhance cube-photo-note">
-      <span>{tr({ zh: '已增强识别', en: 'Enhanced recognition' })} · {result.enhanced.elapsedMs} ms</span>
+      <span>{tr(result.enhanced.source === 'cloud' ? { zh: '已用云端增强', en: 'Enhanced in the cloud' }
+        : { zh: '已用本地增强', en: 'Enhanced on device' })} · {result.enhanced.elapsedMs} ms</span>
       <button type="button" className="cube-photo-retry" onClick={() => {
         // A user can confirm a different size after the model fixed the
         // original guess. Re-run CV for that size without jumping back here.
@@ -217,7 +218,8 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
     <header className="cube-photo-header">
       <div><Link href="/alg" prefetch={false}>{tr({ zh: '公式库', en: 'Algorithms' })}</Link><h1>{tr({ zh: '拍照查公式', en: 'Photo algorithm lookup' })}
         {!otherPuzzle && <InfoTooltip icon={HelpCircle} iconSize={19} ariaLabel={tr({ zh: '拍摄说明', en: 'Photo requirements' })}
-          content={puzzleSize === 4 ? tr({ zh: '中心已完成、棱已配对、下三层已复原。普通识别需拍清顶面和两个侧面的顶行。增强识别请拍全三个面。针对 PPLL，默认有 P 特。照片仅在本机处理。', en: 'Centers must be solved, edges paired and the lower three layers solved. Show the full top and the top row of two side faces. For enhanced recognition, show all three faces in full. For PPLL, PLL parity is assumed. Photos stay on your device.' }) : puzzleSize === 2 ? tr({ zh: '二阶拍到完整顶面和两个完整侧面。底面同色选 CLL / EG；底面三格同色选 TEG / LS。存在多个可能状态时请换个角度拍摄。照片仅在本机处理。', en: 'For 2×2, show the full top and both full side faces. Choose CLL / EG for a monochrome bottom, or TEG / LS for three bottom stickers of one color. Take another angle if the state is ambiguous. Photos stay on your device.' }) : tr({ zh: '标准配色、前两层已复原。拍到完整顶面和两个侧面的顶层，普通识别时可遮挡前两层。增强识别请拍全三个面。照片仅在本机处理。', en: 'Use a standard color scheme with F2L solved. Show the full top face and the top row of both side faces for standard recognition. For enhanced recognition, show all three faces in full. Photos stay on your device.' })} />}
+          content={<>{puzzleSize === 4 ? tr({ zh: '中心已完成、棱已配对、下三层已复原。普通识别需拍清顶面和两个侧面的顶行。增强识别请拍全三个面。针对 PPLL，默认有 P 特。', en: 'Centers must be solved, edges paired and the lower three layers solved. Show the full top and the top row of two side faces. For enhanced recognition, show all three faces in full. For PPLL, PLL parity is assumed.' }) : puzzleSize === 2 ? tr({ zh: '二阶拍到完整顶面和两个完整侧面。底面同色选 CLL / EG。底面三格同色选 TEG / LS。存在多个可能状态时请换个角度拍摄。', en: 'For 2×2, show the full top and both full side faces. Choose CLL / EG for a monochrome bottom, or TEG / LS for three bottom stickers of one color. Take another angle if the state is ambiguous.' }) : tr({ zh: '标准配色、前两层已复原。拍到完整顶面和两个侧面的顶层，普通识别时可遮挡前两层。增强识别请拍全三个面。', en: 'Use a standard color scheme with F2L solved. Show the full top face and the top row of both side faces for standard recognition. For enhanced recognition, show all three faces in full.' })}{' '}
+            {tr({ zh: '普通识别和本地增强在本机完成。只有点击「云端增强」才会上传缩略图。', en: 'Standard recognition and on-device enhancement run locally. Only the cloud enhancement button uploads a thumbnail.' })}</>} />}
       </h1></div>
       {!topbar && <HeaderToggles />}
     </header>

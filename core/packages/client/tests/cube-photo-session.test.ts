@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PhotoWorkers } from '@/lib/cube-photo/workers';
+import { detectPhotoCloud } from '@/lib/cube-photo/cloud-detection';
+import { apiUrl } from '@/lib/api-base';
 import { PhotoCatalogCache } from '@/lib/cube-photo/catalog-cache';
 import PhotoModelAssist from '@/components/cube-photo/PhotoModelAssist';
 import { loadModelBytes, ModelCacheMiss } from '@/lib/video-recon/engine/model-cache';
@@ -60,10 +62,10 @@ afterEach(async () => {
   FakeWorker.instances = []; document.body.replaceChildren(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
 
-async function photoPage() {
+async function photoPage(cached = true) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('Worker', FakeWorker);
-  vi.spyOn(PhotoWorkers.prototype, 'modelReady').mockResolvedValue(true);
+  vi.spyOn(PhotoWorkers.prototype, 'modelReady').mockResolvedValue(cached);
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host); roots.push(root);
   await act(async () => root.render(createElement(NuqsTestingAdapter, {
@@ -77,6 +79,137 @@ async function photoPage() {
     upload: () => act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); }),
   };
 }
+
+function cloudMocks() {
+  const encoded = new Blob(['thumbnail'], { type: 'image/webp' });
+  const image = { data: new Uint8ClampedArray(4) };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    createImageData: () => image, putImageData: vi.fn(),
+  } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => done(encoded));
+  const detection = { box: [0, 0, 1, 1], stickers: [{ x: .5, y: .5, color: 'blue', score: .99 }] };
+  const response = { status: 200, json: async () => detection };
+  const fetch = vi.fn().mockResolvedValue(response);
+  vi.stubGlobal('fetch', fetch);
+  return { encode, encoded, image, detection, fetch, response };
+}
+
+it('uploads only a fresh thumbnail per cloud click and fits using the selected size and stage', async () => {
+  const { fetch, encoded, image, detection } = cloudMocks();
+  const local = vi.spyOn(PhotoWorkers.prototype, 'enhance');
+  const { click, upload, host } = await photoPage(false);
+  await click('[data-event="222"]');
+  await click('[aria-label="二阶识别阶段"]');
+  await upload();
+  const [detector, analyzer] = FakeWorker.instances;
+  const noGrid = () => act(async () => detector.reply(detector.request.id, { puzzleSize: 2, detection: { candidates: [] } }));
+  await noGrid();
+  expect(host.querySelector('.cube-photo-primary')?.textContent).toBe('云端增强');
+  expect(host.textContent).toContain('640');
+  expect(host.textContent).toContain('不保存');
+  expect(fetch).not.toHaveBeenCalled();
+  await click('.cube-photo-primary');
+  expect(image.data).toEqual(input.pixels.data);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(apiUrl('/v1/alg/photo/detect'), expect.objectContaining({
+    method: 'POST', headers: { 'Content-Type': 'image/webp' }, credentials: 'omit', redirect: 'error',
+    cache: 'no-store', referrerPolicy: 'no-referrer',
+  }));
+  expect(fetch.mock.calls[0][1].body).toBe(encoded);
+  const model = FakeWorker.instances[2];
+  expect(model.request).toMatchObject({ cloud: detection, input: { lockedSize: 2, pocketStage: 'last-slot' } });
+  const pose = { puzzleSize: 2, corners: input.corners };
+  await act(async () => model.reply(model.request.id, { type: 'fit', source: 'cloud', pose, elapsedMs: 4 }));
+  expect(analyzer.request.input).toMatchObject({ model: pose, puzzleSize: 2, pocketStage: 'last-slot' });
+  await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
+  expect(host.textContent).toContain('已用云端增强');
+  await upload();
+  await noGrid();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(local).not.toHaveBeenCalled();
+});
+
+it('enforces thumbnail limits and rejects out-of-range server observations before fitting', async () => {
+  const { encode, fetch } = cloudMocks();
+  const signal = new AbortController().signal;
+  const oversized = new Blob([new Uint8Array(512 * 1024 + 1)], { type: 'image/png' });
+  const jpeg = new Blob(['fallback'], { type: 'image/jpeg' });
+  await expect(detectPhotoCloud({ ...input.pixels, width: 641, data: new Uint8ClampedArray(641 * 4) }, signal)).rejects.toThrow();
+  encode.mockImplementation(done => done(oversized));
+  await expect(detectPhotoCloud(input.pixels, signal)).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+  encode.mockImplementationOnce(done => done(oversized)).mockImplementationOnce(done => done(jpeg));
+  fetch.mockResolvedValueOnce({ status: 200, json: async () => ({ box: [0, 0, 1, 1], stickers: [{ x: 2, y: 0, color: 'red', score: 1 }] }) });
+  await expect(detectPhotoCloud(input.pixels, signal)).rejects.toThrow('invalid-photo-stickers');
+  expect(fetch.mock.calls[0][1].body).toBe(jpeg);
+  expect(fetch.mock.calls[0][1].headers['Content-Type']).toBe('image/jpeg');
+});
+
+it('returns a cloud miss from the model worker without loading the local inference module', async () => {
+  const worker = { postMessage: vi.fn(), onmessage: undefined as ((event: MessageEvent) => Promise<void>) | undefined };
+  vi.stubGlobal('self', worker);
+  const loadLocal = vi.fn(() => ({ detectPhotoModel: vi.fn() }));
+  vi.doMock('@/lib/cube-photo/model-detector', loadLocal);
+  try {
+    await import('@/lib/cube-photo/model.worker');
+    await worker.onmessage!(new MessageEvent('message', { data: { id: 1, input: input.pixels, cloud: { box: null, stickers: [] } } }));
+    expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ id: 1, message: { type: 'miss' } });
+    expect(loadLocal).not.toHaveBeenCalled();
+  } finally { vi.doUnmock('@/lib/cube-photo/model-detector'); }
+});
+
+it('cancels a cloud request on manual correction and never fits its late response', async () => {
+  const { fetch, response } = cloudMocks();
+  let release!: (value: typeof response) => void;
+  fetch.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+  const { click, upload } = await photoPage(false);
+  await upload();
+  const [detector, analyzer] = FakeWorker.instances;
+  await act(async () => detector.reply(detector.request.id, { puzzleSize: 3, detection: { candidates: [{ corners: input.corners }] } }));
+  await act(async () => {
+    analyzer.reply(analyzer.request.id, { type: 'state', recognition: { status: 'invalid',
+      samples: classifyPhotoColors([COLOR_RGB.blue]), candidates: [] } });
+    analyzer.reply(analyzer.request.id, { type: 'done' });
+  });
+  await click('.cube-photo-primary');
+  await click('.cube-photo-color-grid button');
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async () => release(response));
+  expect(FakeWorker.instances).toHaveLength(2);
+  expect(analyzer.request.input.corrections).toEqual({ 0: 'red' });
+});
+
+it('aborts canceled and timed-out uploads, ignores late responses and allows retry or local enhancement', async () => {
+  vi.useFakeTimers();
+  const workers = session(), receive = vi.fn();
+  const { fetch, response } = cloudMocks();
+  let release!: (value: typeof response) => void;
+  fetch.mockReturnValueOnce(new Promise(resolve => { release = resolve; })).mockReturnValueOnce(new Promise(() => {}));
+  const cancel = workers.enhanceCloud(input.pixels, receive);
+  await vi.advanceTimersByTimeAsync(0);
+  cancel();
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  workers.enhanceCloud(input.pixels, receive);
+  release(response);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+  expect(receive).toHaveBeenCalledExactlyOnceWith({ type: 'timeout' });
+  for (const status of [429, 503, 504]) {
+    fetch.mockResolvedValueOnce({ status });
+    workers.enhanceCloud(input.pixels, receive);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(receive).toHaveBeenLastCalledWith({ type: status === 504 ? 'timeout' : 'overloaded' });
+  }
+  expect(FakeWorker.instances).toHaveLength(0);
+  workers.enhanceCloud(input.pixels, receive);
+  await vi.advanceTimersByTimeAsync(0);
+  const model = FakeWorker.instances[0];
+  model.reply(model.request.id, { type: 'miss' });
+  expect(receive).toHaveBeenLastCalledWith({ type: 'miss' });
+  workers.enhance(input.pixels, receive);
+  expect(model.request.cloud).toBeUndefined();
+  expect(model.request.cacheOnly).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
 
 it('locks an explicit size before and after upload and discards an old 2×2 stage even without a grid', async () => {
   const { click, upload } = await photoPage();
@@ -272,7 +405,7 @@ it('waits for consent on a cold cache and cancels when edits hide the control', 
   await act(async () => root.render(createElement(PhotoModelAssist, props)));
   expect(host.textContent).toContain('108 MB');
   expect(FakeWorker.instances).toHaveLength(0);
-  await act(async () => host.querySelector('button')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.cube-photo-action:not(.cube-photo-primary)')!.click());
   const cold = FakeWorker.instances[0];
   expect(cold.request.cacheOnly).toBe(false);
   await act(async () => root.render(null));

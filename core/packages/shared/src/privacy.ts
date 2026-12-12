@@ -240,6 +240,15 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
+            "zh": "网站的「拍照查公式」默认在设备上识别。只有点按「云端增强」时，浏览器才会把当前照片重新编码为最长边不超过 640 像素的缩略图并发送到 CubeRoot 服务器。服务器仅在内存中检测魔方和色块，不保存图片，也不把图片转交给第三方 AI 服务。选择「本地增强」时，照片留在设备上。",
+            "en": "Photo algorithm lookup on the website runs on your device by default. Only when you select Cloud enhancement does your browser re-encode the current photo and send a thumbnail of up to 640 pixels on its longest side to CubeRoot. Our server detects the cube and its stickers in memory without storing the image or passing it to third-party AI services. Enhance on device keeps the photo on your device."
+          }
+        ]
+      },
+      {
+        "tag": "li",
+        "children": [
+          {
             "zh": "App 会读取网络连接状态，用于显示在线或离线状态以及安排比赛打乱刷新。",
             "en": "The app reads network connection status to show whether the device is online or offline and to schedule competition-scramble refreshes."
           }
