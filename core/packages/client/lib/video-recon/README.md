@@ -1,5 +1,10 @@
 # Video reconstruction engine
 
+For local Blender training images and time-aligned synthetic solves, see the
+[offline dataset generator](../../scripts/video-recon-data/README.md).
+It uses a separately pinned Magic Stew training pipeline and leaves the browser
+model and search tables unchanged.
+
 The engine is imported from Magic Stew at
 [04cf401](https://github.com/joongpa/magic-stew/tree/04cf40174a9f8c7f5dc26e5785b48cb883ab9f1d).
 `engine/` contains the browser workers, media pipeline, pose and search adapters,
