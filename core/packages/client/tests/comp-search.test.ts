@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCnProvince } from '@/lib/city-localize';
-import { competitionMatchesQuery, loadComps, searchComps, type Comp } from '@/lib/comp-search';
+import { isCancelledComp, competitionMatchesQuery, loadComps, searchComps, type Comp } from '@/lib/comp-search';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -108,4 +108,12 @@ describe('competition index loading', () => {
     await expect(loadComps()).rejects.toThrow('competition indexes unavailable');
     await expect(loadComps()).resolves.toMatchObject([{ id: 'Recovered2026' }]);
   });
+});
+
+it('only suspects cancellation for an explicitly empty historical event list past the cutoff', () => {
+  const cutoff = '2013-09-23';
+  expect(isCancelledComp(COMPS[0], cutoff)).toBe(false);
+  expect(isCancelledComp({ ...COMPS[0], events: ['3'] }, cutoff)).toBe(false);
+  expect(isCancelledComp({ ...COMPS[0], events: [] }, '2013-09-22')).toBe(false);
+  expect(isCancelledComp({ ...COMPS[0], events: [] }, cutoff)).toBe(true);
 });

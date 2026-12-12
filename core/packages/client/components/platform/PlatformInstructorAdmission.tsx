@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, BookOpen, GraduationCap, UserRound, Wallet } from '@app-foundation/icons/lucide';
+import { ArrowRight, BookOpen, Building2, CalendarDays, GraduationCap, UserRound, UsersRound, Wallet } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
@@ -8,25 +8,65 @@ import { nextQuery } from '@/lib/auth-store';
 
 export const INSTRUCTOR_APPLICATION_START = '/platform/teachers/apply/start';
 
-export function InstructorAdmissionIntro({ signedIn }: { signedIn: boolean }) {
-  const t=useT(), lang=useLang();
-  const benefits=[
-    {icon:BookOpen,title:t('发布自己的课程','Publish your courses'),body:t('自主安排课程内容、课时和定价，将教学经验沉淀为系统化课程。','Organize lessons, content and pricing to turn your experience into structured courses.')},
-    {icon:UserRound,title:t('建立讲师个人主页','Create your teaching profile'),body:t('展示擅长方向与教学简介，自主决定是否加入公开讲师名录。','Show your expertise and biography, and choose whether to appear in the public directory.')},
-    {icon:GraduationCap,title:t('管理学员与学习进度','Support your learners'),body:t('在讲师工作台查看有效学员、学习进度和结课证书。','Track enrolled learners, their progress and completion certificates in your workspace.')},
-    {icon:Wallet,title:t('获得课程收益','Earn from your courses'),body:t('查看真实交易与课程分成，按平台结算规则配置收款和申请提现。','Review transactions and revenue share, then set up payouts under the platform’s settlement rules.')},
+function AdmissionOverview({ organization = false, href, action }: { organization?: boolean; href: string; action: string }) {
+  const t = useT();
+  const steps = organization ? [
+    [t('创建企业', 'Create an enterprise'), t('填写企业名称与基本资料。', 'Enter your organization’s name and details.')],
+    [t('申请认证', 'Apply for verification'), t('提交企业认证资料，等待审核。', 'Submit the required documents for review.')],
+    [t('开始排课', 'Schedule classes'), t('认证通过后，添加校区、班级和学员，安排第一节课。', 'Once verified, add campuses, classes and learners, then schedule your first lesson.')],
+  ] : [
+    [t('填写申请', 'Apply'), t('填写课程署名、擅长项目、教学经历和联系方式。线下授课还需填写城市。', 'Provide a course byline, puzzles, teaching experience and contact details. Include your city for in-person lessons.')],
+    [t('查看审核结果', 'Check the decision'), t('审核结果会发到站内消息。需要补充资料时，可按审核意见修改后再提交。', 'Check your inbox for the decision. If changes are needed, edit your application and submit it again.')],
+    [t('发布第一门课', 'Publish your first course'), t('申请通过后，在工作台创建课程、添加课时。课程资料和课时需分别通过审核。', 'Once approved, create a course and add lessons in the studio. Course details and lessons are reviewed separately.')],
   ];
-  const steps=[
-    [t('填写申请','Apply'),t('填写基本资料、教学经历和审核联系方式。','Enter your basic details, teaching experience and contact information for review.')],
-    [t('等待审核','Get reviewed'),t('管理员审核后，通过站内消息通知结果。','Our team reviews your application and sends the result in-site.')],
-    [t('开始教学','Start teaching'),t('通过后进入讲师工作台，完善主页并创建课程。','Once approved, access your instructor workspace to complete your profile and create courses.')],
+  const benefits = organization ? [
+    { icon: Building2, title: t('机构与校区', 'Schools and campuses'), body: t('统一管理校区和成员权限。', 'Manage campuses and member permissions.') },
+    { icon: UsersRound, title: t('学员与班级', 'Learners and classes'), body: t('管理学员、班级和家长责任关系。', 'Manage learners, classes and guardian relationships.') },
+    { icon: CalendarDays, title: t('课包与排课', 'Packages and scheduling'), body: t('安排课次，管理课时权益和请假。', 'Schedule lessons and manage credits and leave.') },
+    { icon: BookOpen, title: t('训练与教学反馈', 'Training and feedback'), body: t('发布训练任务、教学周报及课后反馈。', 'Publish assignments, weekly reports and lesson feedback.') },
+  ] : [
+    { icon: BookOpen, title: t('课程与定价', 'Courses and pricing'), body: t('上传视频或图文，自主设置价格和试看范围。', 'Upload videos or articles, set prices and choose preview lessons.') },
+    { icon: UserRound, title: t('讲师主页', 'Teaching profile'), body: t('自行决定是否在讲师名录公开展示。', 'Decide whether to appear in the public directory.') },
+    { icon: GraduationCap, title: t('学员管理', 'Learners'), body: t('查看学习进度，签发结课证书。', 'Track progress and issue certificates.') },
+    { icon: Wallet, title: t('收益结算', 'Earnings'), body: t('查看分成明细，设置收款方式并申请提现。', 'View your share of sales, set up payouts and withdraw earnings.') },
   ];
-  const href=signedIn?INSTRUCTOR_APPLICATION_START:`/account${nextQuery(`${lang==='zh'?'/zh':''}${INSTRUCTOR_APPLICATION_START}`)}`;
   return <div className="platform-admission-intro">
-    <section className="platform-admission-hero" data-site-surface="panel">
-      <div className="platform-admission-hero-copy"><span className="platform-admission-eyebrow">{t('魔方根讲师计划','CubeRoot Instructor Program')}</span><h2>{t('让你的魔方经验，成为别人的进步。','Turn your cubing experience into someone else’s progress.')}</h2><p>{t('分享教学经验，建立自己的课程与教学品牌。','Share your expertise and build your own courses and teaching presence on CubeRoot.')}</p><AppLink className="platform-button platform-button-primary platform-admission-start" href={href} prefetch={false}>{t('申请成为讲师','Apply as an instructor')}<ArrowRight aria-hidden size={18}/></AppLink></div>
+    <div className="platform-admission-hero-copy">
+      <p>{organization
+        ? t('从校区排课到课后反馈，老师和教务人员可以在同一个工作台管理班级、学员和课包。', 'Teachers and staff can manage class schedules, learners, lesson packages and feedback in one workspace.')
+        : t('用现有账号开设视频课或图文课。可以先申请，之后再决定是否公开讲师主页。', 'Teach with video or written lessons using your existing account. Decide later whether to publish your teaching profile.')}</p>
+      <div className="platform-admission-actions">
+        <AppLink className="platform-button platform-button-primary platform-admission-start" href={href} prefetch={false}>
+          {action}<ArrowRight aria-hidden size={18} />
+        </AppLink>
+        {organization && <AppLink href="/contact" prefetch={false}>{t('咨询机构合作', 'Contact us about partnerships')}</AppLink>}
+      </div>
+    </div>
+    <section className="platform-admission-process">
+      <h2>{organization ? t('入驻流程', 'Onboarding') : t('从申请到开课', 'From application to first course')}</h2>
+      <ol>{steps.map(([title, description], index) => <li key={title}>
+        <span className="platform-admission-step-number" aria-hidden>{String(index + 1).padStart(2, '0')}</span>
+        <div><h3>{title}</h3><p>{description}</p></div>
+      </li>)}</ol>
     </section>
-    <section className="platform-admission-benefits"><h2>{t('成为讲师后，你可以','What you can do as an instructor')}</h2><div className="platform-admission-benefit-grid">{benefits.map(({icon:Icon,title,body})=><article key={title}><span className="platform-admission-benefit-icon"><Icon size={25} aria-hidden /></span><h3>{title}</h3><p>{body}</p></article>)}</div></section>
-    <section className="platform-admission-process"><h2>{t('从申请到开课','From application to your first course')}</h2><ol>{steps.map(([title,description],index)=><li key={title}><span className="platform-admission-step-number">{index+1}</span><div><h3>{title}</h3><p>{description}</p></div></li>)}</ol></section>
+    <section className="platform-admission-benefits">
+      <h2>{organization ? t('机构工作台', 'Organization workspace') : t('讲师工作台', 'Instructor studio')}</h2>
+      <div className="platform-admission-benefit-grid">{benefits.map(({ icon: Icon, title, body }) => <article key={title}>
+        <Icon size={21} aria-hidden /><h3>{title}</h3><p>{body}</p>
+      </article>)}</div>
+    </section>
   </div>;
+}
+
+export function InstructorAdmissionIntro({ signedIn, resume = false }: { signedIn: boolean; resume?: boolean }) {
+  const t = useT();
+  const lang = useLang();
+  const href = signedIn ? INSTRUCTOR_APPLICATION_START
+    : `/account${nextQuery(`${lang === 'zh' ? '/zh' : ''}${INSTRUCTOR_APPLICATION_START}`)}`;
+  return <AdmissionOverview href={href} action={!signedIn ? t('登录后申请', 'Sign in to apply') : resume ? t('继续填写申请', 'Resume application') : t('填写讲师申请', 'Start application')} />;
+}
+
+export function PlatformOrganizationAdmission() {
+  const t = useT();
+  return <AdmissionOverview organization href="/platform/org" action={t('开始机构入驻', 'Get started')} />;
 }

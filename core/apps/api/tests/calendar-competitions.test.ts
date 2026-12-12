@@ -83,6 +83,20 @@ describe.skipIf(process.env.CALENDAR_TEST_DATABASE !== '1')('personal calendar (
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ title: '我的比赛', description, reminders: '30,60', calendar_id: cal.id });
   });
+  it('finds an edited event across dates by its owner and competition ID, even after the link was removed', async () => {
+    const { event } = await (await add(true)).json();
+    const description = 'Personal notes';
+    await query("UPDATE calendar_events SET description = ?, reminders = '30' WHERE id = ?", [description, event.id]);
+    await query("INSERT INTO calendar_guests VALUES (?, '2018TEST01', 'accepted', 1)", [event.id]);
+    const changed = { ...input, startDate: '2027-04-20', endDate: '2027-04-20' };
+    const lookup = () => calendarRoutes.request(`/calendar/competitions/${input.id}`);
+    expect(await (await lookup()).json()).toEqual({ event });
+    expect(await (await add(true, [changed])).json()).toEqual({ ok: true, event });
+    expect(await query('SELECT description, reminders FROM calendar_events')).toEqual([{ description, reminders: '30' }]);
+    expect(await query('SELECT status FROM calendar_guests')).toEqual([{ status: 'accepted' }]);
+    await query("UPDATE calendar_events SET owner_key = '2018ROOT01'");
+    expect(await (await lookup()).json()).toEqual({ event: null });
+  });
   it('respects deletion until explicitly added again', async () => {
     await add();
     await query('DELETE FROM calendar_events');

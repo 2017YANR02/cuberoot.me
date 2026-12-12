@@ -152,6 +152,8 @@ export const PLATFORM_ACCOUNT_DELETE_TABLES = [
 export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
   weekly_arena_entries: '周赛报名与榜单行随账号外键级联删除，单把成绩和设备记录继续随报名级联删除（0372）',
   platform_learning_stage_preferences: '私人推荐阶段通过 user_id 外键随 app_users 级联删除（0350），不保留账号偏好',
+  platform_learning_practice_preferences: '主练项目偏好随账号外键级联删除（0412）',
+  platform_timer_assignment_attempts: '学员的逐把作业成绩随账号外键级联删除（0412）',
   comp_absences: '管理员维护的公开赛事出席更正，WCA ID 不是站内账号归属；注销保留更正，updated_by 外键置空',
   recon_captures: '私有视频采集引用通过 owner_user_id 外键随 app_users 级联删除；原视频随 Drive 清理',
   recon_capture_revisions: '随 capture_id 级联删除采集修订；其他采集上的 actor_user_id 随账号删除置空',

@@ -66,7 +66,7 @@ platformCompetitionSettlementRoutes.post('/platform/competitions/:id/settlement-
     const rows = await platformQuery(db, `UPDATE platform_competitions c
       SET commission_bps=$2,settlement_days=$3,settlement_anchor=$4
       WHERE c.event_id=$1 AND (c.commission_bps IS NULL OR c.settlement_days IS NULL OR c.settlement_anchor IS NULL)
-        AND EXISTS(SELECT 1 FROM platform_event_ticket_types t WHERE t.event_id=c.event_id AND t.amount_minor>0)
+        AND (c.base_fee_minor>0 OR EXISTS(SELECT 1 FROM platform_event_ticket_types t WHERE t.event_id=c.event_id AND t.status='active' AND t.amount_minor>0))
         AND NOT EXISTS(SELECT 1 FROM platform_competition_settlement_ledger l WHERE l.event_id=c.event_id)
       RETURNING c.event_id`, [id, commissionBps, settlementDays, settlementAnchor]);
     if (!rows.length) conflict('Terms are already configured or the competition has no paid tickets');

@@ -2,11 +2,13 @@ import { type PlatformActor } from '../auth.js';
 import { reconcileCompetitionSettlement } from '../competition_settlement.js';
 import { type PlatformDb, platformQuery, enqueuePlatformEvent, lockUserMemberships } from '../db.js';
 import { notFound, PlatformApiError, conflict } from '../errors.js';
+import { checkCompetitionRefund } from './competition-fees.js';
+import { lockCompetitionTickets } from './reservations.js';
 import { safeMoney } from './amounts.js';
 import { type OrderRow, type FulfillmentType } from './types.js';
 
 /** Caller supplies an authenticated successful provider refund or external-payment evidence. */
-export async function completePlatformFullRefund(db: PlatformDb, actor: PlatformActor, id: string, refundId: string, evidenceReferenceHash: string): Promise<void> {
+export async function completePlatformFullRefund(db: PlatformDb, actor: PlatformActor, id: string, refundId: string, evidenceReferenceHash: string) {
   const evidenceReason = `evidence_sha256:${evidenceReferenceHash}`;
     const competitionEvents=await platformQuery<{event_id:string}>(db,`SELECT c.event_id::text FROM platform_competitions c WHERE NOT c.is_test AND EXISTS(SELECT 1 FROM platform_event_registrations r JOIN platform_order_items i ON i.id=r.order_item_id WHERE r.event_id=c.event_id AND i.order_id=$1::uuid) ORDER BY c.event_id FOR UPDATE OF c`,[id]);
     const orders = await platformQuery<OrderRow>(db, `SELECT id::text, order_number, buyer_user_id, status, currency, total_amount_minor FROM platform_orders WHERE id = $1::uuid FOR UPDATE`, [id]);
@@ -75,18 +77,38 @@ export async function completePlatformFullRefund(db: PlatformDb, actor: Platform
       await enqueuePlatformEvent(db, 'platform.order.physical_return_required', 'platform_order', id,
         `order:${id}:refund:${refundId}:physical-return`, { orderId: id, refundId, items: shippedItems });
     }
-    const fulfillment = await platformQuery<{ id: string; order_item_id: string; delta_quantity: number }>(db, `
-      SELECT source.id::text, source.order_item_id::text, source.delta_quantity
+    // A zero-valued add-on stays fulfilled as a historical order. Reverse
+    // only its live, unused grants in the same transaction as the base refund.
+    const additions = competitionEvents.length ? await checkCompetitionRefund(db, id, 'complete') : [];
+    const withdrawn = additions.filter(entry => entry.unused);
+    const withdrawnItemIds = withdrawn.map(entry => entry.order_item_id);
+    const used = additions.filter(entry => !entry.unused).map(entry => entry.id);
+    if (used.length) {
+      // The provider already moved money while the entrant began competing.
+      // Preserve participation/results and flag the exceptional case for review.
+      const metadata = { orderId: id, refundId, registrationIds: used, reasonCode: 'registration_used_during_refund' };
+      await platformQuery(db, `INSERT INTO platform_audit_events
+        (actor_user_id, actor_key, action, resource_type, resource_id, outcome, reason_code, metadata)
+        VALUES ($1,$2,'commerce.refund.registration_review','platform_refund',$3,'failed',$4,$5::jsonb)`,
+      [actor.userId, actor.ownerKey, refundId, metadata.reasonCode, metadata]);
+      await enqueuePlatformEvent(db, 'platform.payment.reconciliation_required', 'platform_order', id,
+        `order:${id}:refund:${refundId}:registration-review`, metadata);
+    }
+    const fulfillment = await platformQuery<{ id: string; order_id: string; order_item_id: string; delta_quantity: number }>(db, `
+      SELECT source.id::text, source.order_id::text, source.order_item_id::text, source.delta_quantity
       FROM platform_fulfillment_ledger source
-      WHERE source.order_id = $1::uuid AND source.entry_type = 'grant'
+      WHERE (source.order_id = $1::uuid OR source.order_item_id=ANY($2::uuid[])) AND source.entry_type = 'grant'
         AND NOT EXISTS (
           SELECT 1 FROM platform_fulfillment_ledger reversal
           WHERE reversal.reversal_of_ledger_id = source.id
         )
       ORDER BY source.created_at DESC, source.id DESC FOR UPDATE OF source
-    `, [id]);
+    `, [id, withdrawnItemIds]);
+    if (withdrawnItemIds.some(itemId => !fulfillment.some(entry => entry.order_item_id === itemId))) {
+      conflict('Inconsistent competition entry');
+    }
     for (const entry of fulfillment) {
-      await platformQuery(db, `INSERT INTO platform_fulfillment_ledger (order_id, order_item_id, entry_type, delta_quantity, refund_id, reversal_of_ledger_id, metadata, actor_user_id) VALUES ($1::uuid, $2::uuid, 'reversal', $3, $4::uuid, $5::uuid, $6::jsonb, $7)`, [id, entry.order_item_id, -entry.delta_quantity, refundId, entry.id, { evidenceReferenceHash }, actor.userId]);
+      await platformQuery(db, `INSERT INTO platform_fulfillment_ledger (order_id, order_item_id, entry_type, delta_quantity, refund_id, reversal_of_ledger_id, metadata, actor_user_id) VALUES ($1::uuid, $2::uuid, 'reversal', $3, $4::uuid, $5::uuid, $6::jsonb, $7)`, [entry.order_id, entry.order_item_id, -entry.delta_quantity, refundId, entry.id, { evidenceReferenceHash }, actor.userId]);
     }
     const entitlements = await platformQuery<{ id: string; entitlement_id: string; valid_from: string; valid_until: string | null }>(db, `SELECT l.id::text, l.entitlement_id::text, l.valid_from, l.valid_until FROM platform_entitlement_ledger l JOIN platform_order_items i ON i.id = l.order_item_id WHERE i.order_id = $1::uuid AND l.entry_type = 'purchase' FOR UPDATE OF l`, [id]);
     for (const entry of entitlements) {
@@ -202,18 +224,27 @@ export async function completePlatformFullRefund(db: PlatformDb, actor: Platform
       }
       await platformQuery(db, `INSERT INTO platform_instructor_revenue_ledger (instructor_id, order_id, refund_id, entry_type, delta_amount_minor, currency, reversal_of_ledger_id, reason, actor_user_id) VALUES ($1::uuid, $2::uuid, $3::uuid, 'reversal', $4, $5, $6::uuid, $7, $8)`, [entry.instructor_id, id, refundId, -safeMoney(entry.delta_amount_minor), entry.currency, entry.id, evidenceReason, actor.userId]);
     }
+    if (competitionEvents.length) await lockCompetitionTickets(db, [id, ...withdrawn.map(entry => entry.order_id)]);
     await platformQuery(db, `WITH changed AS (
-      UPDATE platform_event_registrations registration SET status = 'refunded', cancelled_at = NOW(),competition_video_generation=gen_random_uuid()
-      WHERE registration.order_item_id IN (SELECT item.id FROM platform_order_items item WHERE item.order_id = $1::uuid)
+      UPDATE platform_event_registrations registration
+      SET status = CASE WHEN registration.order_item_id=ANY($2::uuid[]) THEN 'cancelled' ELSE 'refunded' END,
+        cancelled_at = NOW(),competition_video_generation=gen_random_uuid()
+      WHERE (registration.order_item_id=ANY($2::uuid[]) OR registration.order_item_id IN
+        (SELECT item.id FROM platform_order_items item WHERE item.order_id = $1::uuid))
         AND registration.status IN ('confirmed','attended')
       RETURNING registration.ticket_type_id, registration.quantity
     ), totals AS (
       SELECT ticket_type_id, SUM(quantity)::integer AS quantity FROM changed GROUP BY ticket_type_id
     ) UPDATE platform_event_ticket_types ticket SET sold_quantity = ticket.sold_quantity - totals.quantity,
-      capacity_revision = ticket.capacity_revision + 1 FROM totals WHERE ticket.id = totals.ticket_type_id`, [id]);
+      capacity_revision = ticket.capacity_revision + 1 FROM totals WHERE ticket.id = totals.ticket_type_id`, [id, withdrawnItemIds]);
+    for (const entry of withdrawn) {
+      await enqueuePlatformEvent(db, 'platform.competition.withdrawn', 'competition_registration', entry.id,
+        `competition:${entry.id}:withdrawn`, { orderId: entry.order_id, registrationId: entry.id, refundId });
+    }
     await platformQuery(db, `UPDATE platform_payment_attempts SET status = 'refunded' WHERE id = $1::uuid`, [attempt.id]);
     await platformQuery(db, `UPDATE platform_orders SET status = 'refunded' WHERE id = $1::uuid`, [id]);
     for(const competition of competitionEvents)await reconcileCompetitionSettlement(db,competition.event_id,actor);
     await platformQuery(db, `INSERT INTO platform_audit_events (actor_user_id, actor_key, action, resource_type, resource_id, outcome, metadata) VALUES ($1, $2, 'commerce.refund.completed', 'platform_refund', $3, 'allowed', $4::jsonb)`, [actor.userId, actor.ownerKey, refundId, { evidenceReferenceHash }]);
     await enqueuePlatformEvent(db, 'platform.order.refunded', 'platform_order', id, `order:${id}:refund:${refundId}`, { orderId: id, refundId });
+    if (withdrawn.length) return withdrawn.map(({ id, generation }) => ({ id, generation }));
 }

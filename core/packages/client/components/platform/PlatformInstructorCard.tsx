@@ -19,6 +19,8 @@ function CatalogInstructorCard({ teacher, heading }: { teacher: TeacherDirectory
   const tags = sortDirectoryTags(localDirectoryTags(teacher.specialtiesZh, teacher.specialtiesEn));
   const location = localDirectoryText(teacher.locationZh.trim(), teacher.locationEn.trim());
   const extra = tags.length - 3;
+  const biography = !teacher.profileLayout || teacher.profileLayout.displayMode === 'classic'
+    ? localDirectoryText(teacher.descriptionZh, teacher.descriptionEn).trim() : '';
   return <PlatformCatalogCard instructor href={`/platform/teachers/${teacher.id}`} title={name} heading={heading}
     badge={teacher.instructorStatus === 'active' && <span className="platform-catalog-verified" role="img" aria-label={t('认证讲师', 'Verified instructor')}>
       <BadgeCheck size={16} aria-hidden />
@@ -35,10 +37,13 @@ function CatalogInstructorCard({ teacher, heading }: { teacher: TeacherDirectory
       {tags.slice(0, 3).map(tag => <span className="platform-course-card-label" key={tag}>{tag}</span>)}
       {extra > 0 && <span className="platform-course-card-label" aria-label={t(`另有 ${extra} 项擅长方向`, `${extra} more specialties`)}>+{extra}</span>}
     </>}
-    footer={<div className="platform-catalog-instructor-facts">
-      {teacher.teachingMode && <span><GraduationCap size={14} aria-hidden />{directoryModeLabel(teacher.teachingMode)}</span>}
-      {location && <span><MapPin size={14} aria-hidden />{location}</span>}
-    </div>}
+    footer={<>
+      <div className="platform-catalog-instructor-facts">
+        {teacher.teachingMode && <span><GraduationCap size={14} aria-hidden />{directoryModeLabel(teacher.teachingMode)}</span>}
+        {location && <span><MapPin size={14} aria-hidden />{location}</span>}
+      </div>
+      {biography && <p className="platform-instructor-intro">{biography}</p>}
+    </>}
   />;
 }
 

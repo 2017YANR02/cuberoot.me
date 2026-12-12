@@ -3,17 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
+import { competitionRefundText } from './competition-registration';
 import { competitionErrorMessage } from './competition-error';
-import { useLang } from '@/i18n/tr';
 import { competitionDateTime as date } from '@/lib/competition-date';
 import { competitionHref, competitionTitle } from '@/lib/competition-links';
-import { eventDisplayName } from '@/lib/wca-events';
 import { listCompetitionReviewQueue, reviewCompetition, type OnlineCompetition, type CompetitionSupervisor } from '@/lib/online-competition-api';
 import { CompetitionWorkspaceSplit } from './CompetitionWorkspaceSplit';
-import { CompetitionSettlementFields, competitionDeviceName, competitionFormatName, competitionModeName, parseCompetitionSettlementTerms } from './CompetitionDraftForm';
+import { CompetitionFeePreview, CompetitionSettlementFields, competitionFormatName, competitionModeName, parseCompetitionSettlementTerms } from './CompetitionDraftForm';
 
 export function CompetitionReviewQueue() {
   const t = useT();
@@ -65,7 +63,6 @@ export function CompetitionReviewQueue() {
 
 function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition; supervisors: CompetitionSupervisor[]; onSaved: () => void }) {
   const t = useT();
-  const lang = useLang();
   const { id } = item;
   const [note, setNote] = useState('');
   const [terms, setTerms] = useState({
@@ -76,7 +73,7 @@ function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition
   const [assignments, setAssignments] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const paid = item.projects.some(p => p.amountMinor > 0);
+  const paid = (item.baseFeeMinor ?? 0) > 0 || item.projects.some(p => p.amountMinor > 0);
   const settlement = parseCompetitionSettlementTerms(terms);
   const needsAssignment = item.supervisorPool ? [] : item.sessions.filter(s => s.assistanceRequested && !s.staffed);
   async function decide(decision: 'approve' | 'reject') {
@@ -92,11 +89,13 @@ function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition
   return <>
     <p>{competitionModeName(item.supervisionMode ?? 'supervised', t)} ({competitionFormatName(item.format ?? 'average', t)})</p>
     <p>{t('报名时间', 'Registration')} {date(item.registrationOpensAt)} – {date(item.registrationClosesAt)}</p>
-    <ul className="competition-review-projects">{item.projects.map(p => <li key={p.id}>
-      <EventIcon event={p.project} /> {eventDisplayName(p.project, lang === 'zh')} ({competitionDeviceName(p.device, t)}){' '}{t(`${p.capacity} 位`, `${p.capacity} places`)}{' '}{new Intl.NumberFormat(lang, { style: 'currency', currency: p.currency }).format(p.amountMinor / 100)}
-    </li>)}</ul>
+    <CompetitionFeePreview baseFeeMinor={item.baseFeeMinor ?? 0} projects={item.projects} />
     {item.offlineVenue && <p>{[item.offlineVenue.city, item.offlineVenue.address, item.offlineVenue.contact, item.offlineVenue.checkinGuide].filter(Boolean).join(t('，', ', '))}</p>}
-    <p className="competition-review-policy">{item.refundPolicy}</p>
+    {paid && <>
+      <h3>{t('退款规则', 'Refund policy')}</h3>
+      <p className="competition-review-policy">{competitionRefundText(item, t)}</p>
+    </>}
+    <h3>{t('成绩申诉说明', 'Result appeal policy')}</h3>
     <p className="competition-review-policy">{item.recordingPolicy}</p>
     <AppLink className="competition-secondary" href={competitionHref(id)} prefetch={false} target="_blank" rel="noopener noreferrer">
       {t('预览报名页', 'Preview registration')} <ArrowUpRight size={15} aria-hidden />
@@ -111,7 +110,7 @@ function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition
         </select>
       </label>}
     </div>)}
-    {paid && <CompetitionSettlementFields terms={terms} onChange={setTerms} />}
+    {paid && <><h3>{t('结算条款', 'Settlement terms')}</h3><CompetitionSettlementFields terms={terms} onChange={setTerms} /></>}
     <label className="competition-field">{t('审核意见', 'Review note')}<textarea className="platform-field-control" rows={3} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} /></label>
     <div className="competition-toolbar">
       <button type="button" className="competition-primary" disabled={busy || (paid && !settlement) || needsAssignment.some(s => !assignments[s.id])} onClick={() => void decide('approve')}>{t('批准并正式发布', 'Approve and publish')}</button>

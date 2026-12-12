@@ -1,4 +1,4 @@
-import { platformQuery, platformDb, platformTransaction, enqueuePlatformEvent } from '../db.js';
+import { lockUserMemberships, platformQuery, platformDb, platformTransaction, enqueuePlatformEvent } from '../db.js';
 import { PlatformApiError } from '../errors.js';
 import {
   type PlatformPaymentProvider,
@@ -7,7 +7,7 @@ import {
   type VerifiedPaymentEvent,
 } from '../payment.js';
 import { safeMoney } from './amounts.js';
-import { releaseOrder } from './reservations.js';
+import { competitionOrderPayable, hasCompetitionItems, lockCompetitionTickets, releaseOrder } from './reservations.js';
 import { settlePaidOrder } from './settlement.js';
 import { type OrderRow } from './types.js';
 import { createHash } from 'node:crypto';
@@ -57,15 +57,15 @@ export async function applyVerifiedPayment(event: VerifiedPaymentEvent): Promise
     if (!locatedAttempt || safeMoney(locatedAttempt.amount_minor) !== event.amountCents || locatedAttempt.currency !== event.currency) {
       throw new PlatformApiError('PROVIDER_VERIFICATION_FAILED', 403, 'Payment order, amount, or currency mismatch');
     }
-    const orders = await platformQuery<OrderRow & { reservation_expired: boolean }>(db, `
+    // Take the competition lock before the order, as in refund and withdrawal.
+    await platformQuery(db, `SELECT c.event_id FROM platform_competitions c
+      JOIN platform_event_registrations r ON r.event_id=c.event_id
+      JOIN platform_order_items i ON i.id=r.order_item_id WHERE i.order_id=$1
+      ORDER BY c.event_id FOR UPDATE OF c`, [locatedAttempt.order_id]);
+    const orders = await platformQuery<OrderRow & { reservation_expired: boolean; competition_order: boolean }>(db, `
       SELECT id::text, order_number, buyer_user_id, status, currency, total_amount_minor,
-        created_at + INTERVAL '30 minutes' <= NOW() OR EXISTS (
-          SELECT 1 FROM platform_event_registrations r JOIN platform_order_items i ON i.id=r.order_item_id
-          JOIN platform_competition_sessions s ON s.id=r.competition_session_id
-          JOIN platform_events e ON e.id=r.event_id JOIN platform_competitions c ON c.event_id=e.id
-          JOIN organizations o ON o.id=c.organization_id
-          WHERE i.order_id=platform_orders.id AND (s.ends_at<=NOW() OR e.status<>'published' OR o.status<>'active')
-        ) AS reservation_expired
+        created_at + INTERVAL '30 minutes' <= clock_timestamp() AS reservation_expired,
+        ${hasCompetitionItems} AS competition_order
       FROM platform_orders WHERE id = $1::uuid FOR UPDATE
     `, [locatedAttempt.order_id]);
     const order = orders[0];
@@ -154,6 +154,13 @@ export async function applyVerifiedPayment(event: VerifiedPaymentEvent): Promise
       SET status = 'cancelled', failure_code = 'order_cancelled'
       WHERE order_id = $1::uuid AND id <> $2::uuid AND status IN ('initiated', 'pending')
     `, [order.id, attempt.id]);
+    if (order.status === 'pending_payment' && order.competition_order && !order.reservation_expired) {
+      // Match checkout lock order. Serialize the final decision with registration,
+      // the draw and close-out. NOW() predates any waits for the locks above.
+      if (order.buyer_user_id != null) await lockUserMemberships(db, order.buyer_user_id);
+      await lockCompetitionTickets(db, [order.id]);
+      order.reservation_expired = !await competitionOrderPayable(db, order.id);
+    }
     // A delayed callback must not resurrect a seat even if the expiry job has not run.
     // Keep the real provider payment recorded, then queue reconciliation for the money.
     if (order.status === 'pending_payment' && order.reservation_expired) {

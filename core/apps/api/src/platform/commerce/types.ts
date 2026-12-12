@@ -14,7 +14,9 @@ export interface PricedItem {
   productVariantId: string | null;
   eventTicketTypeId: string | null;
   membershipPlanId: string | null;
-  snapshot: Record<string, unknown>;
+  snapshot: Record<string, unknown> & {
+    competition?: { sessionId: string; project: string; baseFeeMinor: number; projectFeeMinor: number };
+  };
   revenueShare: Array<{ instructorId: string; shareBps: number }>;
 }
 

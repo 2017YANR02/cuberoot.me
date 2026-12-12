@@ -8,10 +8,24 @@ export const COMPETITION_SCRAMBLE_CONFIRM_MS = 1_300;
 export const COMPETITION_INSPECTION_MS = 15_000;
 export const COMPETITION_OBSERVATION_WINDOW_MS = COMPETITION_SCRAMBLE_CONFIRM_MS + COMPETITION_INSPECTION_MS;
 export const COMPETITION_CHECK_IN_LEAD_MS = 5 * 60_000;
+// The commerce checkout reserves each paid ticket for 30 minutes. Leave one
+// additional minute for the bracket scheduler before check-in opens.
+export const COMPETITION_RESERVATION_MS = 30 * 60_000;
+export const COMPETITION_PAID_BRACKET_LEAD_MS = COMPETITION_RESERVATION_MS + 60_000 + COMPETITION_CHECK_IN_LEAD_MS;
 export const COMPETITION_MATCH_NO_SHOW_MS = 5 * 60_000;
 export const COMPETITION_STREAM_MBPS = 0.75;
 export const COMPETITION_START_BUFFER_MS = 5_000;
 export const COMPETITION_INTERMISSION_MS = 7_000;
+
+export function competitionProjectSupported(mode: string, format: string | null, device: string) {
+  if (format === 'advancement') return mode !== 'self_service' || device === 'smart';
+  return mode !== 'offline' || device !== 'smart';
+}
+
+export const COMPETITION_REFUND_TEMPLATES = {
+  before_24h: { zh: '全额退款申请截至开赛前 24 小时', en: 'Request a full refund up to 24 hours before the competition starts' },
+  before_start: { zh: '须在开赛前申请全额退款', en: 'Request a full refund before the competition starts' },
+} as const;
 
 export type CompetitionDnfReason = 'scramble_timeout' | 'solve_timeout' | 'disconnected' | 'abandoned';
 

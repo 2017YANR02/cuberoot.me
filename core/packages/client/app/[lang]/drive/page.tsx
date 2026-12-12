@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBytes } from '@/lib/format-bytes';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -182,14 +183,6 @@ function DriveShareDialog({ node, url, busy, onVisibilityChange, onClose }: Driv
       </div>
     </div>
   );
-}
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  const value = bytes / (1024 ** index);
-  return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
 }
 
 function compressionStatus(job: DriveCompression, t: ReturnType<typeof useT>): string {

@@ -352,7 +352,9 @@ export function regCardPill(
   c: { start_date: string; end_date?: string; registration_open?: string | null; registration_close?: string | null; event_change_deadline?: string | null },
   todayStart: Date,
   zone: string,
+  suspectedCancellation = false,
 ): { when: string; word: string; tone: 'open' | 'close' | 'urgent' | 'closed' } | null {
+  if (suspectedCancellation) return { when: '', word: tr({ zh: '疑似取消', en: 'Possibly cancelled' }), tone: 'closed' };
   if (parseLocalDate(c.end_date || c.start_date) < todayStart) {
     return { when: '', word: tr({ zh: '比赛已结束', en: 'Ended' }), tone: 'closed' };
   }
@@ -740,10 +742,10 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
             <>
               {(() => {
                 // 比赛已结束(今天在比赛最后一天之后)→ 一律「比赛已结束」,盖过报名状态。
-                if (endDate < (todayForComp?.(c) ?? todayIso)) {
+                if (cancelled || endDate < (todayForComp?.(c) ?? todayIso)) {
                   return (
                     <span className="cl-reg-cell cl-reg-cell--closed">
-                      <span className="cl-reg-word">{tr({ zh: '比赛已结束', en: 'Ended' })}</span>
+                      <span className="cl-reg-word">{cancelled ? tr({ zh: '疑似取消', en: 'Possibly cancelled' }) : tr({ zh: '比赛已结束', en: 'Ended' })}</span>
                     </span>
                   );
                 }

@@ -12,7 +12,6 @@ import { nextQuery, useAuthUser } from '@/lib/auth-store';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 import { loadPlatformResource } from '@/lib/platform-gateway';
 import type { PlatformEntity } from '@/lib/platform-types';
-import { PlatformPurchaseForm } from './PlatformPurchaseForm';
 import { type DomainFormSpec, type CommonProps } from './PlatformActionTypes';
 import { text, field } from './PlatformFormDefinitions';
 import { DomainForm, ActionButton } from './PlatformForm';
@@ -235,7 +234,6 @@ export function PlatformLearningActions(props: CommonProps) {
             {t('登录后免费报名', 'Sign in to enroll')}
           </AppLink>)}
         {mode === 'admin_grant' && <p>{t('这门课程由管理员或机构授予，请联系课程运营方。', 'This course is granted by an administrator or organization; contact the course operator.')}</p>}
-        {mode === 'purchase' && <PlatformPurchaseForm entity={entity} kind="course" busy={busy} runAction={runAction} />}
       </div>
     );
   }

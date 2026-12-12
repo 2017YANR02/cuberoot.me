@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Check, LockKeyhole, UserRound } from '@app-foundation/icons/lucide';
+import { ArrowDown, Check, GraduationCap, LockKeyhole, Mail, UserRound } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
@@ -24,9 +24,22 @@ const teachingModes = [
   { value: 'both', label: { zh: '线上与线下', en: 'Both' } },
 ] as const;
 
+function applicationDraftKey(owner: string) {
+  return owner ? `cuberoot:platform:instructor-apply:v1:${owner}` : '';
+}
+
+function savedApplication(key: string): (Partial<Draft> & { custom?: unknown }) | null {
+  if (!key) return null;
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null'); }
+  catch { return null; }
+}
+
+export function hasApplicationDraft(owner: string): boolean {
+  return Boolean(savedApplication(applicationDraftKey(owner))?.values);
+}
+
 function readDraft(key: string, entity: PlatformEntity): { draft: Draft; restored: boolean } {
-  let saved: (Partial<Draft> & { custom?: unknown }) | null = null;
-  try { saved = key ? JSON.parse(localStorage.getItem(key) ?? 'null') : null; } catch { /* Storage may be unavailable. */ }
+  const saved = savedApplication(key);
   const values = Object.fromEntries(INSTRUCTOR_APPLICATION_FIELDS.map(field => {
     const value = saved?.values?.[field.key];
     return [field.key, typeof value === 'string' ? value : String(initialValue(field, entity))];
@@ -66,7 +79,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
   const t = useT();
   const isZh = useLang() === 'zh';
   const owner = useOwnerKey();
-  const draftKey = owner ? `cuberoot:platform:instructor-apply:v1:${owner}` : '';
+  const draftKey = applicationDraftKey(owner);
   const [initial] = useState(() => readDraft(draftKey, entity));
   const [draft, setDraft] = useState(initial.draft);
   const [saved, setSaved] = useState<boolean | null>(initial.restored ? true : null);
@@ -87,12 +100,20 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
   const hasName = Boolean(primaryName);
   const validPuzzles = puzzles.length > 0 && puzzles.length <= specialtyLimit && puzzles.every(tag => tag.length <= specialtyLength);
   const progress = [
-    { label: t('基本信息', 'Basic information'), field: hasName && hasCity && !values.city.trim() ? 'city' : primaryNameKey, done: hasName && (!hasCity || Boolean(values.city.trim())) },
+    { label: t('姓名', 'Name'), field: primaryNameKey, done: hasName },
+    ...(hasCity ? [{ label: t('所在城市', 'City'), field: 'city' as const, done: Boolean(values.city.trim()) }] : []),
     { label: t('擅长项目', 'Puzzles'), field: 'specialties', done: validPuzzles },
     { label: t('教学经历', 'Teaching experience'), field: 'experience', done: Boolean(values.experience.trim()) },
     { label: t('联系方式', 'Contact'), field: 'contact', done: Boolean(values.contact.trim()) },
   ] as const;
+  const nextRequired = progress.find(item => !item.done);
   const done = progress.filter(item => item.done).length;
+  const remaining = progress.length - done;
+  const progressText = t(`必填项 ${done} / ${progress.length}`, `${done} of ${progress.length} required fields complete`);
+  const saveHint = saved === null ? null : saved
+    ? t('草稿已自动保存到此设备', 'Draft saved automatically on this device')
+    : t('草稿未能保存到此设备，请在离开前提交。', 'Could not save on this device. Submit before leaving.');
+  const progressMeter = <progress aria-label={progressText} value={done} max={progress.length} />;
   const mode = teachingModes.find(item => item.value === values.teachingMode);
   const teachingDetails = [hasCity ? values.city.trim() : '', mode ? t(mode.label.zh, mode.label.en) : ''].filter(Boolean).join(' · ');
 
@@ -164,6 +185,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
       'aria-invalid': Boolean(fieldErrors[key]),
       'aria-describedby': fieldErrors[key] ? errorId(key) : undefined,
       'aria-required': !options.optional,
+      disabled: busy,
       value: values[key], maxLength, placeholder,
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change(key, event.target.value),
     };
@@ -179,52 +201,69 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
 
   return <div className="platform-application-edit">
     <header className="platform-application-edit-header">
-      <p className="platform-application-eyebrow">{t('讲师申请', 'Instructor application')}</p>
       <h1>{returning ? t('重新提交申请', 'Reapply as an instructor') : t('申请成为讲师', 'Apply as an instructor')}</h1>
-      <p className="platform-application-intro">{t('填写基本资料与教学背景，通常需要 2–3 分钟。', 'Share your details and teaching background — usually takes 2–3 minutes.')}</p>
       {(name || wcaId) && <div className="platform-application-applicant">
-        <ApplicantMark name={name || wcaId || ''} />{name && <strong>{name}</strong>}{wcaId && <span>{t(`WCA ID: ${wcaId}`, `WCA ID: ${wcaId}`)}</span>}
+        <ApplicantMark name={name || wcaId || ''} />
+        <span>{t('当前账号', 'Signed in as')}</span><strong>{name || wcaId}</strong>
+        {name && wcaId && <span>{wcaId}</span>}
       </div>}
-      <p className="platform-application-mobile-progress" role="status">{t(`必填进度 ${done} / 4`, `${done} of 4 required sections ready`)}</p>
+      <p className="platform-application-intro">{t('姓名将用于课程署名。教学经历、作品和联系方式仅供审核。', 'Your name is your course byline. Only reviewers see your teaching experience, portfolio and contact details.')}</p>
+      {saveHint && <small className="platform-application-save-state" role="status" data-failed={!saved || undefined}>{saveHint}</small>}
+      <div className="platform-application-mobile-progress">
+        <span role="status">{progressText}</span>
+        {nextRequired ? <button type="button" className="platform-text-button" onClick={() => focusField(formRef.current, nextRequired.field)}>
+          {t(`填写${nextRequired.label}`, `Go to ${nextRequired.label}`)}<ArrowDown size={14} aria-hidden />
+        </button> : <span><Check size={15} aria-hidden />{t('可提交', 'Ready to submit')}</span>}
+        {progressMeter}
+      </div>
     </header>
     {feedback && <aside className="platform-application-previous-feedback">
       <strong>{t('上次审核意见', 'Previous review feedback')}</strong><p>{feedback}</p>
     </aside>}
     <div className="platform-application-columns">
       <form className="platform-application-form" ref={formRef} noValidate onSubmit={submit}>
-        <section className="platform-application-form-section" aria-labelledby={`${ids}-basic`}>
-          <h2 id={`${ids}-basic`}><span aria-hidden="true">01</span>{t('基本信息', 'Basic information')}</h2>
-          <div className="platform-application-names">
-            {field(primaryNameKey, t('姓名', 'Name'), t('常用名或真实姓名', 'Preferred or full name'))}
-          </div>
-          <div className="platform-application-field">
-            <span>{t('授课方式', 'Teaching mode')}</span>
-            <LiquidGlassChips items={teachingModes.map(mode => ({ value: mode.value, label: t(mode.label.zh, mode.label.en) }))} value={values.teachingMode as typeof teachingModes[number]['value']} ariaLabel={t('授课方式', 'Teaching mode')} onChange={value => change('teachingMode', value)} />
-          </div>
-          {values.teachingMode !== 'online' && field('city', t('所在城市', 'City'), t('例如：上海、深圳', 'e.g. London, New York, Singapore'))}
-        </section>
-        <section className="platform-application-form-section" aria-labelledby={`${ids}-teaching`}>
-          <h2 id={`${ids}-teaching`}><span aria-hidden="true">02</span>{t('教学能力', 'Teaching background')}</h2>
-          <PlatformInstructorSpecialties value={values.specialties}
-            onChange={value => change('specialties', value)} error={fieldErrors.specialties} errorId={errorId('specialties')} />
-          {field('experience', t('教学经历', 'Teaching experience'), t('简述教学时长、授课形式及带课情况（仅用于审核，不公开）', 'Briefly describe your teaching background and approach (for review only)'), { rows: 5, count: true })}
-          {field('achievements', t('成绩与作品', 'Results & portfolio'), t('WCA 成绩、教学案例或个人视频链接（仅用于审核）', 'WCA results, teaching highlights, or video links (for review only)'), { optional: true, rows: 3, count: true })}
-        </section>
-        <section className="platform-application-form-section" aria-labelledby={`${ids}-review`}>
-          <h2 id={`${ids}-review`}><span aria-hidden="true">03</span>{t('审核联系', 'Contact for review')}</h2>
-          {field('contact', t('联系方式', 'Contact'), t('微信号、手机号或邮箱，仅用于审核沟通，不会公开', 'Email, Discord, WhatsApp, or phone — used for review only, never published'), { rows: 2 })}
-        </section>
+        <fieldset className="platform-application-inputs" disabled={busy}>
+          <section className="platform-application-form-section" aria-labelledby={`${ids}-basic`}>
+            <h2 id={`${ids}-basic`}><UserRound size={18} aria-hidden />{t('基本信息', 'Basic information')}</h2>
+            <div className="platform-application-names">
+              {field(primaryNameKey, t('姓名', 'Name'), t('常用名或真实姓名', 'Preferred or full name'))}
+            </div>
+            <div className="platform-application-mode">
+              <div className="platform-application-field">
+                <span>{t('授课方式', 'Teaching mode')}</span>
+                <LiquidGlassChips items={teachingModes.map(mode => ({ value: mode.value, label: t(mode.label.zh, mode.label.en) }))}
+                  value={values.teachingMode as typeof teachingModes[number]['value']} ariaLabel={t('授课方式', 'Teaching mode')}
+                  onChange={value => change('teachingMode', value)} />
+              </div>
+              {hasCity && field('city', t('所在城市', 'City'), t('例如：上海、深圳', 'e.g. London, New York, Singapore'))}
+            </div>
+          </section>
+          <section className="platform-application-form-section" aria-labelledby={`${ids}-teaching`}>
+            <h2 id={`${ids}-teaching`}><GraduationCap size={19} aria-hidden />{t('教学能力', 'Teaching background')}</h2>
+            <PlatformInstructorSpecialties value={values.specialties}
+              onChange={value => change('specialties', value)} error={fieldErrors.specialties} errorId={errorId('specialties')} />
+            {field('experience', t('教学经历', 'Teaching experience'), t('你教过哪些学员？教了多久？可以举一个教学实例。', 'Who have you taught, and for how long? Include an example of how you teach.'), { rows: 5, count: true })}
+            {field('achievements', t('成绩与作品', 'Results & portfolio'), t('WCA 成绩、教学案例或作品链接', 'WCA results, teaching examples or portfolio links'), { optional: true, rows: 3, count: true })}
+          </section>
+          <section className="platform-application-form-section" aria-labelledby={`${ids}-review`}>
+            <h2 id={`${ids}-review`}><Mail size={18} aria-hidden />{t('审核联系', 'Contact for review')}</h2>
+            {field('contact', t('联系方式', 'Contact'), t('微信号、手机号或邮箱，仅用于审核沟通，不会公开', 'Email, Discord, WhatsApp, or phone — used for review only, never published'), { rows: 2 })}
+          </section>
+        </fieldset>
         <footer className="platform-application-form-footer">
           <div>
-            {saved !== null && <small role="status">{saved ? t('草稿已自动保存', 'Draft saved automatically') : t('草稿未能保存到此设备', 'Draft could not be saved on this device')}</small>}
-            <p>{t('提交后将由管理员审核，结果通过站内消息通知。', 'Applications are reviewed by our team, and you will be notified in-site.')}</p>
+            {saveHint && <small>{saveHint}</small>}
+            {nextRequired ? <button type="button" className="platform-text-button platform-application-missing"
+              onClick={() => focusField(formRef.current, nextRequired.field)}>
+              {t(`还差 ${remaining} 项，去填写${nextRequired.label}`, `${remaining} remaining · Go to ${nextRequired.label}`)}
+            </button> : <p>{t('必填项已齐。提交后，管理员会通过站内消息通知审核结果。', 'All required fields are complete. Check your inbox for the review decision after submitting.')}</p>}
             {actionError && <p className="platform-application-field-error" role="alert">{actionError}</p>}
           </div>
-          <button type="submit" className="platform-button platform-button-primary" disabled={busy}>{busy ? t('正在提交…', 'Submitting…') : t('提交申请', 'Submit application')}</button>
+          <button type="submit" className="platform-button platform-button-primary platform-application-submit" disabled={busy}>{busy ? t('正在提交…', 'Submitting…') : t('提交申请', 'Submit application')}</button>
         </footer>
       </form>
       <aside className="platform-application-aside" aria-labelledby={`${ids}-preview`}>
-        <div className="platform-application-preview" data-site-surface="panel">
+        <div className="platform-application-preview">
           <h2 id={`${ids}-preview`}>{t('申请资料预览', 'Application preview')}</h2>
           <div className="platform-application-preview-identity">
             <ApplicantMark name={previewName} />
@@ -235,19 +274,28 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
           </div>
           <p>{teachingDetails}</p>
           {puzzles.length ? <InstructorPuzzleTags values={puzzles} /> : <p>{t('尚未选择擅长项目', 'No puzzles selected yet')}</p>}
+          <div className="platform-application-meter">
+            <span role="status">{progressText}</span>
+            {progressMeter}
+          </div>
           <ul className="platform-application-checklist" aria-label={t('必填进度', 'Required sections')}>
             {progress.map(item => <li key={item.field}>
-              <button type="button" className="platform-application-check-item" onClick={() => focusField(formRef.current, item.field)}>
+              <button type="button" className="platform-application-check-item" data-next={item === nextRequired || undefined} onClick={() => focusField(formRef.current, item.field)}>
                 <span className="platform-application-checkmark" data-complete={item.done} aria-hidden="true">
                   {item.done && <Check size={12} />}
                 </span>
                 {item.label}
+                {item === nextRequired && <small>{t('去填写', 'Fill in')}</small>}
                 <span className="sr-only">{item.done ? t('，已完成', ', complete') : t('，待填写', ', incomplete')}</span>
               </button>
             </li>)}
           </ul>
+          {!nextRequired && <button type="button" className="platform-button platform-application-jump"
+            onClick={() => formRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus()} disabled={busy}>
+            {t('前往提交', 'Go to submission')}<ArrowDown size={16} aria-hidden />
+          </button>}
           <p className="platform-application-preview-privacy"><LockKeyhole size={15} aria-hidden />
-            {t('教学经历与联系方式仅用于审核，不会公开展示。', 'Teaching experience and contact details are for review only and never published.')}
+            {t('入驻后可在工作台单独设置公开主页。', 'You can manage your public profile separately in Instructor Studio after approval.')}
           </p>
         </div>
       </aside>

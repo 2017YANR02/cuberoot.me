@@ -1,4 +1,101 @@
+import { platformDrills } from './platform-drills';
+export { platformDrills, type PlatformDrill } from './platform-drills';
+import { WCA_TIMED_EVENT_ORDER } from './wca_events';
+import type { AssessmentSolve } from './timer/stage-assessment';
+
 /** Shared request contracts for the main-site Platform domain. */
+export const PLATFORM_TIMER_EVENTS: readonly string[] = WCA_TIMED_EVENT_ORDER;
+
+export const PLATFORM_MAX_LESSON_TASKS = 20;
+
+export interface PlatformTimerTask {
+  /** Opaque source reference for editing an existing rule, never a score. */
+  taskKey?: string;
+  eventId: string;
+  targetCount: number;
+  /** Inclusive per-solve limit, or null to count all valid solves. */
+  maxMs: number | null;
+  /** Older lessons without a drill always time a full solve. */
+  drill?: string;
+  maxGapMs?: number;
+  maxTps?: number;
+}
+
+export interface PlatformTimerAssignment {
+  courseId: string;
+  courseTitleZh?: string;
+  courseTitleEn?: string;
+  taskIndex?: number;
+  taskCount?: number;
+  completedAt?: string | null;
+  lessonId: string;
+  titleZh: string;
+  titleEn: string;
+  taskVersion: string;
+  /** Issued per learner and attempt for move-verified slow solves. */
+  continuityScramble?: string;
+  timerTask: PlatformTimerTask;
+  attemptCount: number;
+  qualifiedCount: number;
+  completed: boolean;
+}
+
+export function isPlatformTimerTask(value: unknown): value is PlatformTimerTask {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { eventId, targetCount, maxMs, drill = 'full', maxTps, maxGapMs } = value as PlatformTimerTask;
+  if (!platformDrills(eventId).some(item => item.id === drill)) return false;
+  if (drill === 'slow') {
+    if (maxMs !== null || typeof maxGapMs !== 'number' || maxGapMs < 200 || maxGapMs > 5000 || maxGapMs % 10 !== 0
+      || typeof maxTps !== 'number' || maxTps < 1 || maxTps > 8 || !Number.isInteger(maxTps * 10)
+      || maxGapMs * maxTps <= 1000) return false;
+  } else if (maxGapMs !== undefined || maxTps !== undefined) return false;
+  return PLATFORM_TIMER_EVENTS.includes(eventId)
+    && Number.isInteger(targetCount) && targetCount >= 1 && targetCount <= 1000
+    && (maxMs === null || (Number.isInteger(maxMs) && maxMs > 0 && maxMs <= 86_400_000 && maxMs % 10 === 0));
+}
+
+/** Authoring and classroom projections may still be from a single-task lesson. */
+export function platformLessonTasks(value: { timerTasks?: unknown; timerTask?: unknown }): PlatformTimerTask[] {
+  if (Array.isArray(value.timerTasks)) return value.timerTasks.filter(isPlatformTimerTask);
+  return isPlatformTimerTask(value.timerTask) ? [value.timerTask] : [];
+}
+
+export function platformContinuityTurnValid(order: number, token: string) {
+  return typeof token === 'string' && token.length <= 4 && (
+    /^[URFDLB]['2]?$/.test(token)
+    || (order >= 4 && /^[URFDLB]w['2]?$/.test(token))
+    || (order >= 6 && /^3[URFDLB]w['2]?$/.test(token))
+  );
+}
+
+export interface PlatformMoveTrace {
+  moves: string[];
+  moveTimesMs: number[];
+  scramble: string;
+}
+
+export function platformContinuity(ms: number, times: readonly number[]) {
+  if (!Array.isArray(times) || times.length < 2 || times.length > 2000 || times[0] !== 0
+    || times[times.length - 1] !== ms) return null;
+  let longestGapMs = 0;
+  for (let i = 1; i < times.length; i++) {
+    if (!Number.isInteger(times[i]) || times[i] <= times[i - 1]) return null;
+    longestGapMs = Math.max(longestGapMs, times[i] - times[i - 1]);
+  }
+  return { longestGapMs, tps: (times.length - 1) * 1000 / ms };
+}
+
+/** Compare the actual elapsed time including inspection penalties, never a rounded display or average. */
+export function platformTaskQualifies(task: PlatformTimerTask, { ms, penalty }: AssessmentSolve, times?: readonly number[]): boolean {
+  if (task.drill === 'slow') {
+    const metrics = times && platformContinuity(ms, times);
+    return !!metrics && penalty === 'ok' && ms <= 86_400_000
+      && metrics.longestGapMs <= task.maxGapMs! && metrics.tps <= task.maxTps!;
+  }
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 86_400_000 && (penalty === 'ok' || penalty === '+2')
+    && (task.maxMs === null || ms + (penalty === '+2' ? 2000 : 0) <= task.maxMs);
+}
+
 export const PLATFORM_CURRENCIES = ['CNY', 'USD'] as const;
 export const PLATFORM_COURSE_STATUSES = ['draft', 'published', 'unlisted', 'archived'] as const;
 export const PLATFORM_EVENT_STATUSES = ['draft', 'published', 'cancelled', 'completed', 'archived'] as const;

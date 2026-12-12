@@ -50,6 +50,9 @@ import { ClientLoadStatus } from '@/components/StartupStatus';
 // 只在真的切到 players>=2 / net 时才下载 —— 静态 import 会把它们焊进首屏那个 chunk。
 const BattleView = dynamic(() => import('./BattleView'), { ssr: false });
 const NetBattleView = dynamic(() => import('./NetBattleView'), { ssr: false });
+const LessonTaskView = dynamic(() => import('./LessonTaskView'), {
+  ssr: false, loading: () => <ClientLoadStatus />,
+});
 const StageAssessmentView = dynamic(() => import('./StageAssessmentView'), {
   ssr: false, loading: () => <ClientLoadStatus />,
 });
@@ -74,6 +77,7 @@ export default function TimerShell() {
   const douyin = useDouyinToolSurface();
   const search = useSearchParams();
   const pathname = usePathname();
+  const lessonTask = search.get('lessonTask');
   const assessing = !douyin && search.get('assess') === 'stage';
   const router = useRouter();
   const [training] = useQueryState('training', parseAsString.withOptions({ history: 'push' }));
@@ -95,7 +99,7 @@ export default function TimerShell() {
   );
   // ?room=CODE 邀请链接:没带 players 也进联机模式(链接可能被裁剪只剩 room)
   const [roomParam, setRoomParam] = useQueryState('room');
-  const isNet = !assessing && !communityDisabled && !training && (playersParam === 'net' || (!!roomParam && typeof playersParam === 'number' && playersParam === 1));
+  const isNet = lessonTask === null && !assessing && !communityDisabled && !training && (playersParam === 'net' || (!!roomParam && typeof playersParam === 'number' && playersParam === 1));
   const playerCount = typeof playersParam === 'number' ? Math.max(1, Math.min(4, playersParam)) : 1;
 
   // 联机模式下 ?event= 没有意义(项目属于房间,各人在房里各自切)—— 清掉 Solo / Battle
@@ -148,12 +152,13 @@ export default function TimerShell() {
   // A training deep link must never briefly mount Solo/Battle: those views own
   // keyboard and device listeners. Training has its own sole input owner.
   if (!mounted) return <ClientLoadStatus />;
+  if (lessonTask !== null && !douyin) return <LessonTaskView lessonId={lessonTask} version={search.get('taskVersion') ?? undefined} />;
   if (assessing) return <StageAssessmentView returnTo={stageAssessmentReturn(search.get('return'))} />;
   if (communityDisabled && isInstalledCommunityHref('/timer?' + search.toString())) return <main role="status">
     <p>{tr({ zh: '此内容暂不在 App 中提供。', en: 'This content is not available in the app.' })}</p>
     <AppLink href="/timer">{tr({ zh: '计时', en: 'Timer' })}</AppLink>
   </main>;
-  if (douyin && !douyinContentAvailable('/timer?' + search.toString())) return <main role="status">
+  if (douyin && (lessonTask !== null || !douyinContentAvailable('/timer?' + search.toString()))) return <main role="status">
     <p>{tr({ zh: '抖音小程序提供基础计时，此训练模式暂不提供。', en: 'Douyin offers basic timing; this training mode is unavailable.' })}</p>
     <AppLink href="/timer">{tr({ zh: '基础计时', en: 'Basic timer' })}</AppLink>
   </main>;

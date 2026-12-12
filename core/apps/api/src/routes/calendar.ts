@@ -18,6 +18,8 @@ import {
  *   GET    /calendar/bootstrap             首屏:我的日历列表 + 分享设置(首次访问自动建主日历)
  *   POST   /calendar/calendars             新建日历        PATCH/DELETE /calendar/calendars/:id
  *   GET    /calendar/events?from&to        窗口内事件(含受邀事件;重复事件整取,由前端展开)
+ *   GET    /calendar/competitions/:id      按比赛 ID 查本人已有日程
+ *   POST   /calendar/competitions          同步比赛，手动添加时返回实际日程
  *   POST   /calendar/events                新建事件
  *   PATCH  /calendar/events/:id            改事件(?scope=this|following|all)
  *   DELETE /calendar/events/:id            删事件(同上 scope)
@@ -566,6 +568,41 @@ async function syncGuests(
   }
 }
 
+const COMPETITION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+type CompetitionEventRow = Pick<EventRow, 'id' | 'start_ms' | 'end_ms' | 'all_day' | 'tz'>;
+
+function competitionEventRef(row: CompetitionEventRow) {
+  return { id: Number(row.id), start: Number(row.start_ms), end: Number(row.end_ms), allDay: row.all_day, tz: row.tz };
+}
+
+// Legacy imports can be on another date or calendar. Match a complete URL line,
+// never another user's invitation or a row already assigned to another competition.
+async function importedCompetitionEvent(run: QueryRunner, owner: string, id: string, lock: boolean) {
+  const [event] = await run<CompetitionEventRow>(
+    `SELECT e.id, e.start_ms, e.end_ms, e.all_day, e.tz FROM calendar_events e
+      WHERE e.owner_key = ? AND e.rrule = '' AND e.series_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM calendar_competitions c WHERE c.event_id = e.id)
+        AND ARRAY[?, ?, ?]::text[] && string_to_array(replace(e.description, chr(13), ''), chr(10))
+      ORDER BY e.id LIMIT 1 ${lock ? 'FOR UPDATE' : ''}`,
+    [owner, competitionCalendarUrl(id), `https://www.worldcubeassociation.org/competitions/${id}`, `https://cuberoot.me/wca/comp/${id}`]);
+  return event;
+}
+
+calendarRoutes.get('/calendar/competitions/:id', async (c) => {
+  c.header('Cache-Control', NO_STORE);
+  checkRateLimit(getIp(c), { bucket: 'calendar-competition-lookup', max: 120 });
+  const me = await requireAuth(c);
+  const id = c.req.param('id');
+  if (!COMPETITION_ID.test(id)) return c.json({ error: 'invalid competition' }, 400);
+  const [linked] = await query<CompetitionEventRow>(
+    `SELECT e.id, e.start_ms, e.end_ms, e.all_day, e.tz FROM calendar_competitions c
+      LEFT JOIN calendar_events e ON e.id = c.event_id AND e.owner_key = c.owner_key
+      WHERE c.owner_key = ? AND c.competition_id = ?`, [me.wcaId, id]);
+  // A row with a NULL event is a deliberate deletion. Do not revive a legacy copy.
+  const event = linked ?? await importedCompetitionEvent(query, me.wcaId, id, false);
+  return c.json({ event: event?.id != null ? competitionEventRef(event) : null });
+});
+
 /** Persist competition sources as ordinary personal events. The transaction lock and
  * identity cover tabs/devices; a deleted event leaves a NULL identity, so automatic
  * imports cannot undo a user's deletion. Only the explicit Add button restores it. */
@@ -584,7 +621,7 @@ calendarRoutes.post('/calendar/competitions', async (c) => {
   const inputs = body.competitions.map((value: unknown) => {
     if (!value || typeof value !== 'object') throw new Error('Validation: invalid competition');
     const v = value as Record<string, unknown>;
-    if (typeof v.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(v.id)
+    if (typeof v.id !== 'string' || !COMPETITION_ID.test(v.id)
       || typeof v.startDate !== 'string' || typeof v.endDate !== 'string') {
       throw new Error('Validation: invalid competition');
     }
@@ -598,32 +635,34 @@ calendarRoutes.post('/calendar/competitions', async (c) => {
       rrule: '', exdates: '', color: 'banana', reminders: '', status: 'confirmed',
     } satisfies EventInput };
   });
-  await withTransaction(async (run) => {
+  const event = await withTransaction(async (run) => {
     await run('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [`calendar-competitions:${me.wcaId}`]);
     const counts = await run<{ n: number }>('SELECT COUNT(*)::int AS n FROM calendar_events WHERE owner_key = ?', [me.wcaId]);
     let count = counts[0]?.n ?? 0;
     for (const { id, input } of inputs) {
       const linked = await run<{ event_id: string | null }>(
         'SELECT event_id FROM calendar_competitions WHERE owner_key = ? AND competition_id = ?', [me.wcaId, id]);
-      if (linked.length && (linked[0].event_id != null || !restore)) continue;
-      // Adopt previously saved/imported events across every owned calendar and date;
-      // never overwrite their title, notes, reminders, guests or calendar choice.
-      const previous = await run<{ id: string }>(
-        `SELECT id FROM calendar_events WHERE owner_key = ? AND rrule = '' AND series_id IS NULL
-          AND ARRAY[?, ?, ?]::text[] && string_to_array(replace(description, chr(13), ''), chr(10))
-          ORDER BY id LIMIT 1 FOR UPDATE`,
-        [me.wcaId, input.description, `https://www.worldcubeassociation.org/competitions/${id}`, `https://cuberoot.me/wca/comp/${id}`]);
-      let eventId = previous[0]?.id;
-      if (!eventId) {
+      if (linked.length && !restore) continue;
+      if (linked[0]?.event_id != null) {
+        const [saved] = await run<CompetitionEventRow>(
+          'SELECT id, start_ms, end_ms, all_day, tz FROM calendar_events WHERE id = ? AND owner_key = ?',
+          [linked[0].event_id, me.wcaId]);
+        if (!saved) throw new Error('Validation: calendar event unavailable');
+        return competitionEventRef(saved);
+      }
+      // An existing personal event always wins, even if its dates or notes were edited.
+      let saved = await importedCompetitionEvent(run, me.wcaId, id, true);
+      if (!saved) {
         if (count >= MAX_EVENTS_PER_USER) throw new Error('Validation: too many events');
-        eventId = String((await insertEvent(me.wcaId, input, undefined, null, run)).id);
+        saved = await insertEvent(me.wcaId, input, undefined, null, run);
         count++;
       }
       await run(`INSERT INTO calendar_competitions (owner_key, competition_id, event_id) VALUES (?, ?, ?)
-        ON CONFLICT (owner_key, competition_id) DO UPDATE SET event_id = EXCLUDED.event_id`, [me.wcaId, id, eventId]);
+        ON CONFLICT (owner_key, competition_id) DO UPDATE SET event_id = EXCLUDED.event_id`, [me.wcaId, id, saved.id]);
+      if (restore) return competitionEventRef(saved);
     }
   });
-  return c.json({ ok: true });
+  return c.json({ ok: true, event });
 });
 
 calendarRoutes.post('/calendar/events', async (c) => {

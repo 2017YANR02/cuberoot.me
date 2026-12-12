@@ -141,7 +141,7 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(read('app/[lang]/platform/page.tsx')).toContain('<PlatformLanding');
     expect(routeView).not.toContain("import('./PlatformLanding')");
     expect(home).toContain('useAuthUser()');
-    expect(home).toContain('usePlatformLearningState(user)');
+    expect(home).toContain('usePlatformLearningState(user, eventId)');
     // Administration lives in the permission-gated account menu, not the homepage body.
     expect(shell).toContain('useIsAdmin()');
     expect(home).not.toContain('href="/platform/admin"');

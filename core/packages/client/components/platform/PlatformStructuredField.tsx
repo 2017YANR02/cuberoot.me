@@ -75,13 +75,13 @@ function CourseCoverUpload({ label, value, onChange, onPending }: {
   </div>;
 }
 
-function CourseTags({ value, onChange }: { value: unknown; onChange: (tags: string[]) => void }) {
+function CourseTags({ value, onChange, inDialog }: { value: unknown; onChange: (tags: string[]) => void; inDialog: boolean }) {
   const t = useT(); const isZh = t('zh', 'en') === 'zh';
   const tags = Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string') : [];
   const puzzles = new Set(tags.filter(tag => tag.startsWith('puzzle:') && isCourseCatalogTag(tag)).map(tag => tag.slice(7)));
   const toggle = (tag: string) => onChange(tags.includes(tag) ? tags.filter(value => value !== tag) : [...tags, tag]);
   return <div className="platform-course-tag-editor">
-    <div><span>{t('课程项目', 'Course puzzles')}</span><div className="platform-course-tag-options"><PuzzlePicker isZh={isZh} wcaEvents={courseWcaEvents} availableEvents={CSTIMER_SOLVABLE_IDS} selectedEvents={puzzles} onToggle={id => toggle(`puzzle:${id}`)} placeholderLabel={t('选择项目', 'Choose puzzles')} showTriggerLabel showArrow triggerVariant="pill" />
+    <div><span>{t('课程项目', 'Course puzzles')}</span><div className="platform-course-tag-options"><PuzzlePicker inDialog={inDialog} isZh={isZh} wcaEvents={courseWcaEvents} availableEvents={CSTIMER_SOLVABLE_IDS} selectedEvents={puzzles} onToggle={id => toggle(`puzzle:${id}`)} placeholderLabel={t('选择项目', 'Choose puzzles')} showTriggerLabel showArrow triggerVariant="pill" />
       {[...puzzles].map(id => <button key={id} type="button" className="platform-filter-option" aria-pressed="true" onClick={() => toggle(`puzzle:${id}`)}>{eventDisplayName(id, isZh)} ×</button>)}</div></div>
     <div><span>{t('学习方向', 'Learning topics')}</span><div className="platform-filter-chips platform-course-tag-options">{COURSE_TOPIC_IDS.map(id => <button type="button" key={id} className="platform-filter-option" aria-pressed={tags.includes(`topic:${id}`)} onClick={() => toggle(`topic:${id}`)}>{t(COURSE_TOPICS[id].zh, COURSE_TOPICS[id].en)}</button>)}</div></div>
     <div><span>{t('难度标签', 'Difficulty tag')}</span><div className="platform-filter-chips platform-course-tag-options">
@@ -175,7 +175,7 @@ export function PlatformStructuredField({ fieldKey, label, value, onChange, rout
       </div>
       <section className="platform-course-field-group platform-course-classification">
         <h3>{courseCopy.creating ? t('课程分类（选填）', 'Course classification (optional)') : t('课程分类', 'Course classification')}</h3>
-        <CourseTags value={object.tags} onChange={next => updateCourseField('tags', next)} />
+        <CourseTags inDialog={courseCopy.creating} value={object.tags} onChange={next => updateCourseField('tags', next)} />
       </section>
     </>;
     return <fieldset className="platform-structured-editor"><legend>{label}</legend>{cover}</fieldset>;

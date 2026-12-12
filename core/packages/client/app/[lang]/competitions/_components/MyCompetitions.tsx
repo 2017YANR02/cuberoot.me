@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight } from '@app-foundation/icons/lucide';
 import { COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
 import type { CompetitionLobbyRecommendation } from '@/components/competitions/OnlineCompetitions';
+import { competitionProjectBookable } from '@/components/competitions/competition-registration';
 import { CompetitionDeadline } from '@/components/competitions/CompetitionPriority';
 import { competitionDeviceName, competitionModeName } from '@/components/competitions/CompetitionDraftForm';
 import { CompetitionTestBadge } from '@/components/competitions/CompetitionTestActions';
@@ -14,6 +15,7 @@ import { eventDisplayName } from '@/lib/wca-events';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { competitionDateTime } from '@/lib/competition-date';
+import { competitionResultsHref } from '@/lib/competition-status';
 import { competitionHref, competitionTitle } from '@/lib/competition-links';
 import { listMyCompetitionEntries, type MyCompetitionEntry } from '@/lib/online-competition-api';
 
@@ -37,8 +39,29 @@ function needsAction(entry: MyCompetitionEntry, now: number) {
   return ['pay', 'check_in', 'enter', 'enter_bracket'].includes(entryAction(entry, now));
 }
 
+type EntrySummary = MyCompetitionEntry & { paymentItems?: MyCompetitionEntry[] };
+
+function groupPendingOrders(entries: MyCompetitionEntry[]) {
+  const pending = new Map<string, MyCompetitionEntry[]>();
+  const rows: EntrySummary[] = [];
+  for (const entry of entries) {
+    if (entry.action !== 'pay' || !entry.orderId) {
+      rows.push(entry);
+      continue;
+    }
+    const items = pending.get(entry.orderId);
+    if (items) items.push(entry);
+    else {
+      const paymentItems = [entry];
+      pending.set(entry.orderId, paymentItems);
+      rows.push({ ...entry, paymentItems });
+    }
+  }
+  return rows;
+}
+
 export function useMyCompetitions(enabled: boolean) {
-  const [entries, setEntries] = useState<MyCompetitionEntry[]>([]);
+  const [entries, setEntries] = useState<EntrySummary[]>([]);
   const [revision, setRevision] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -54,7 +77,7 @@ export function useMyCompetitions(enabled: boolean) {
         const { entries: next } = await listMyCompetitionEntries();
         if (active) {
           setNow(Date.now());
-          setEntries(next);
+          setEntries(groupPendingOrders(next));
           setLoadFailed(false);
           setLoaded(true);
         }
@@ -112,19 +135,22 @@ function EntryAction({ entry, state, featured }: { entry: MyCompetitionEntry; st
   const detail = competitionHref(entry.competitionId);
   const target = action === 'pay' ? `/platform/orders/${encodeURIComponent(entry.orderId)}`
     : action === 'enter' || action === 'check_in' ? roomHref(entry)
+    : action === 'results' ? competitionResultsHref(detail, entry.format)
     : action === 'enter_bracket' ? `${detail}#competition-bracket` : detail;
   const className = featured || needsAction(entry, state.now) ? 'competition-primary' : 'competition-secondary';
   const arrow = featured && <ArrowRight size={15} aria-hidden="true" />;
   return <AppLink href={target} className={className} prefetch={false}>{labels[action]}{arrow}</AppLink>;
 }
 
-function EntryMeta({ entry, featured }: { entry: MyCompetitionEntry; featured: boolean }) {
+function EntryMeta({ entry, featured }: { entry: EntrySummary; featured: boolean }) {
   const t = useT();
   const lang = useLang();
   return <p className="my-competition-meta">
-    {entry.project && <span>{!featured && <EventIcon event={entry.project} aria-hidden />}{eventDisplayName(entry.project, lang === 'zh')}</span>}
-    {entry.device && <span>{competitionDeviceName(entry.device, t)}</span>}
-    {featured && entry.sessionKind && <span>{competitionModeName(entry.sessionKind, t, true)}</span>}
+    {(entry.paymentItems ?? [entry]).map(item => <span key={item.registrationId}>
+      {item.project && !featured && <EventIcon event={item.project} aria-hidden />}
+      {[item.project && eventDisplayName(item.project, lang === 'zh'), item.device && competitionDeviceName(item.device, t)].filter(Boolean).join(' · ')}
+    </span>)}
+    {featured && entry.sessionKind && <span>{competitionModeName(entry.sessionKind, t)}</span>}
     {entry.status === 'refunded' && <span>{t('已退款', 'Refunded')}</span>}
   </p>;
 }
@@ -195,19 +221,14 @@ export function FeaturedCompetition({ state, recommendation, loadingEntries }: {
   if (loadingEntries || recommendation === undefined) {
     return <FeaturedCard title={<span role="status" className="competition-muted">{t('正在加载比赛…', 'Loading competitions…')}</span>} />;
   }
-  if (!recommendation) {
-    return <FeaturedCard title={t('暂无可报名的比赛', 'No competitions open for registration')}
-      action={<AppLink href="#competition-catalog" prefetch={false} className="competition-primary">
-        {t('查看赛事', 'Browse competitions')}<ArrowRight size={15} aria-hidden="true" />
-      </AppLink>} />;
-  }
+  if (!recommendation) return null;
   const { competition, registrationOpen } = recommendation;
   const href = competitionHref(competition.id);
-  const projects = competition.projects.filter(project => project.available !== 0);
+  const projects = competition.projects.filter(project => project.available !== 0 && competitionProjectBookable(competition, project, recommendation.now));
   const names = [...new Set(projects.map(project => eventDisplayName(project.project, lang === 'zh')))].join(' / ');
   const equipment = [...new Set(projects.map(project => competitionDeviceName(project.device, t)))].join(' / ');
   return <FeaturedCard title={<AppLink href={href} prefetch={false}>{competitionTitle(competition, t)}</AppLink>}
-    meta={<p className="my-competition-meta"><span>{names}</span><span>{equipment}</span><span>{competitionModeName(competition.supervisionMode ?? 'supervised', t, true)}</span></p>}
+    meta={<p className="my-competition-meta"><span>{names}</span><span>{equipment}</span><span>{competitionModeName(competition.supervisionMode ?? 'supervised', t)}</span></p>}
     status={registrationOpen ? t('报名中', 'Registration open') : t('即将报名', 'Registration opens soon')}
     time={{ value: competition.startsAt, label: t('比赛开始', 'Competition starts') }}
     action={<AppLink href={href} prefetch={false} className="competition-primary">
@@ -215,7 +236,7 @@ export function FeaturedCompetition({ state, recommendation, loadingEntries }: {
     </AppLink>} />;
 }
 
-function EntryRow({ entry, state }: { entry: MyCompetitionEntry; state: MyCompetitionsState }) {
+function EntryRow({ entry, state }: { entry: EntrySummary; state: MyCompetitionsState }) {
   const t = useT();
   const title = competitionTitle(entry, t);
   const checkInAt = Date.parse(entry.sessionStartsAt) - COMPETITION_CHECK_IN_LEAD_MS;

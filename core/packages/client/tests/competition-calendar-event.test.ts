@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addCompetitionToCalendar, competitionCalendarRange, isCompetitionInCalendar } from '@/lib/competition-calendar-event';
-import { syncCalendarCompetitions, fetchBootstrap, fetchEvents } from '@/lib/calendar-api';
+import { addCompetitionToCalendar, competitionCalendarRange } from '@/lib/competition-calendar-event';
+import { syncCalendarCompetitions } from '@/lib/calendar-api';
 import { calendarCompetitionId, competitionCalendarColor, competitionCalendarDescription } from '@cuberoot/shared/calendar';
-vi.mock('@/lib/calendar-api', () => ({ syncCalendarCompetitions: vi.fn(), fetchBootstrap: vi.fn(), fetchEvents: vi.fn() }));
+vi.mock('@/lib/calendar-api', () => ({ syncCalendarCompetitions: vi.fn() }));
 
 const input = { id: 'LishuiOpen2026', title: '丽水公开赛2026', startDate: '2026-12-06', endDate: '2026-12-06', location: '丽水' };
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(fetchBootstrap).mockResolvedValue({ calendars: [{ id: 7, isDefault: true, tz: 'Asia/Shanghai' }] } as Awaited<ReturnType<typeof fetchBootstrap>>);
-  vi.mocked(fetchEvents).mockResolvedValue({ events: [], invitedIds: [] });
+  vi.mocked(syncCalendarCompetitions).mockResolvedValue({ id: 9, start: 1, end: 2, allDay: true, tz: 'UTC' });
 });
 describe('competition calendar', () => {
   it('uses local calendar midnights with an exclusive end, including DST and multi-day competitions', () => {
@@ -26,10 +25,8 @@ describe('competition calendar', () => {
     'https://www.worldcubeassociation.org/competitions/LishuiOpen2026',
     'https://cuberoot.me/zh/wca/comp/LishuiOpen2026',
     'https://cuberoot.me/wca/comp/LishuiOpen2026',
-  ])('recognizes a saved competition by either link: %s', async (description) => {
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [{ id: 9, calendarId: 7, description }], invitedIds: [] } as unknown as Awaited<ReturnType<typeof fetchEvents>>);
-    expect(await isCompetitionInCalendar(input)).toBe(true);
-    expect(syncCalendarCompetitions).not.toHaveBeenCalled();
+  ])('recognizes a saved competition by either link: %s', (description) => {
+    expect(calendarCompetitionId(description)).toBe(input.id);
   });
   it('replaces legacy links without changing notes, competition identity or banana color', () => {
     const description = 'Travel notes\r\nhttps://www.worldcubeassociation.org/competitions/NingboOpen2026\r\nBring timer';
@@ -39,6 +36,10 @@ describe('competition calendar', () => {
     expect(calendarCompetitionId(normalized)).toBe('NingboOpen2026');
     expect(competitionCalendarColor(normalized, 'peacock')).toBe('banana');
     expect(calendarCompetitionId('https://example.com/zh/wca/comp/NingboOpen2026')).toBeUndefined();
+  });
+  it('never claims success without a persisted event identity', async () => {
+    vi.mocked(syncCalendarCompetitions).mockResolvedValueOnce(undefined);
+    await expect(addCompetitionToCalendar('test', input)).rejects.toThrow('Calendar event unavailable');
   });
   it('allows retry after the atomic import fails', async () => {
     vi.mocked(syncCalendarCompetitions).mockRejectedValueOnce(new Error('offline'));

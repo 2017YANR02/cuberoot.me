@@ -3,13 +3,13 @@ import { requirePlatformActor } from '../auth.js';
 import { platformDb, platformQuery, requireCourseEntitlement } from '../db.js';
 import { badRequest, notFound, PlatformApiError } from '../errors.js';
 import { privateNoStore } from '../http.js';
-import { verifyPlatformMediaToken, servePlatformMedia, checkedPlatformMediaFile, createPlatformMediaToken, platformLessonCoverToken } from '../media_access.js';
+import { verifyPlatformMediaToken, servePlatformMedia, checkedPlatformMediaFile, createPlatformMediaToken } from '../media_access.js';
 import { resourceId } from '../validation.js';
 import { type Context, type Hono } from 'hono';
 
 const PLAYBACK_TTL_SECONDS = 45 * 60;
 
-async function lessonMediaContext(c: Context) {
+async function lessonMediaContext(c: Context, resource: 'media' | 'cover') {
   const lessonKey = c.req.param('lessonId');
   if (!lessonKey) badRequest('lessonId is required');
   const lessonId = resourceId(lessonKey, 'lessonId');
@@ -35,13 +35,17 @@ async function lessonMediaContext(c: Context) {
       ON media.id = revision.media_id AND media.status = 'ready' AND media.access_scope IN ('public', 'entitled')
     LEFT JOIN platform_media_assets cover
       ON cover.id = revision.cover_media_id AND cover.status = 'ready' AND cover.access_scope IN ('public', 'entitled')
+      AND cover.mime_type IN ('image/jpeg', 'image/png', 'image/webp')
     WHERE lesson.id = $1::uuid AND lesson.current_revision IS NOT NULL
       AND (course.is_public OR $3::int IS NOT NULL)
       AND ($2::boolean OR (lesson.status = 'published' AND course.status IN ('published', 'unlisted')))
-  `, [lessonId, token != null, previewRevision ?? null]);
+      AND (NOT $4::boolean OR (course.current_revision IS NOT NULL AND revision.status='published'))
+  `, [lessonId, previewRevision !== undefined || (resource === 'media' && token != null),
+    previewRevision ?? null, resource === 'cover' && previewRevision === undefined]);
   const lesson = lessons[0];
   if (!lesson) notFound('Lesson');
-  if (token == null && lesson.access_scope !== 'public') {
+  // Published thumbnails are directory metadata. Only playback requires a grant.
+  if (resource === 'media' && token == null && lesson.access_scope !== 'public') {
     await requireCourseEntitlement(db, await requirePlatformActor(c), lesson.course_id, lessonId);
   }
   return { lessonId, token, lesson, preview: previewRevision !== undefined };
@@ -49,7 +53,7 @@ async function lessonMediaContext(c: Context) {
 
 export function registerMediaRoutes(platformLearningRoutes: Hono): void {
   platformLearningRoutes.get('/lessons/:lessonId/media', async (c) => {
-    const { lessonId, token, lesson, preview } = await lessonMediaContext(c);
+    const { lessonId, token, lesson, preview } = await lessonMediaContext(c, 'media');
     const revision = lesson.current_revision;
     if (!lesson.media_id || !lesson.media_storage_key || !lesson.media_mime_type || lesson.media_size_bytes == null) notFound('Lesson media');
     const asset = {
@@ -73,13 +77,10 @@ export function registerMediaRoutes(platformLearningRoutes: Hono): void {
     const accessUrl = new URL(c.req.url);
     accessUrl.search = '';
     accessUrl.searchParams.set('token', signed.token);
-    const posterToken = lesson.poster_id && platformLessonCoverToken(lessonId, revision, lesson.poster_id);
-    let posterUrl: string | null = null;
-    if (posterToken) {
-      const url = new URL(c.req.url);
-      url.pathname = url.pathname.replace(/\/media$/, '/cover');
-      url.search = new URLSearchParams({ token: posterToken }).toString();
-      posterUrl = url.toString();
+    const posterUrl = lesson.poster_id ? new URL(c.req.url) : null;
+    if (posterUrl) {
+      posterUrl.pathname = posterUrl.pathname.replace(/\/media$/, '/cover');
+      posterUrl.search = '';
     }
     privateNoStore(c);
     return c.json({
@@ -88,12 +89,12 @@ export function registerMediaRoutes(platformLearningRoutes: Hono): void {
       sizeBytes: Number(asset.size_bytes),
       accessUrl: accessUrl.toString(),
       expiresAt: signed.expiresAt,
-      posterUrl,
+      posterUrl: posterUrl?.toString() ?? null,
     });
   });
 
   platformLearningRoutes.get('/lessons/:lessonId/cover', async (c) => {
-    const { lessonId, token, lesson, preview } = await lessonMediaContext(c);
+    const { lessonId, token, lesson, preview } = await lessonMediaContext(c, 'cover');
     const posterId = lesson.poster_id;
     if (!posterId) notFound('Lesson cover');
     const binding = `${preview ? 'lesson-review-cover' : 'lesson-cover'}:${lessonId}:${lesson.current_revision}`;

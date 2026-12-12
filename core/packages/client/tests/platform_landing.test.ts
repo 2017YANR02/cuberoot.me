@@ -7,6 +7,7 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 const mocks = vi.hoisted(() => ({
   stage: vi.fn(),
+  learning: vi.fn(),
   user: { uid: 1, name: '学员' } as { uid: number; name: string } | null,
   teachers: vi.fn(),
   sessionToken: vi.fn(),
@@ -17,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   saveSettings: vi.fn(),
 }));
 
+vi.mock('@/lib/platform-learning', async original => ({
+  ...await original<typeof import('@/lib/platform-learning')>(), platformLearningRequest: mocks.learning,
+}));
 vi.mock('@/lib/platform-timer-stage', () => ({ readTimerStage: vi.fn(async () => null) }));
 vi.mock('@/lib/platform-stage-preference', () => ({ accountLearningStage: mocks.stage }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
@@ -43,6 +47,7 @@ function landingWithQueryState(searchParams?: string, onUrlUpdate?: () => void) 
 beforeEach(() => {
   mocks.user = { uid: 1, name: '学员' };
   mocks.stage.mockReset().mockImplementation(async (_signal, stage) => ({ stage: stage ?? null }));
+  mocks.learning.mockReset().mockResolvedValue({ items: [] });
   mocks.teachers.mockReset().mockResolvedValue([]);
   mocks.sessionToken.mockReset().mockReturnValue(null);
   mocks.learningContexts.mockReset().mockResolvedValue([]);
@@ -91,13 +96,13 @@ const publicCourse = {
 const accountCourse = { ...publicCourse, status: 'active', data: { ...publicCourse.data, courseStatus: 'published', continueLessonId: 'trial-1' } };
 const measuredAt = new Date().toISOString();
 
-async function withHome(verify: (host: HTMLDivElement) => void, query?: string) {
+async function withHome(verify: (host: HTMLDivElement) => void | Promise<void>, query?: string) {
   const host = document.createElement('div');
   const root = createRoot(host);
   document.body.append(host);
   try {
     await act(async () => root.render(landingWithQueryState(query)));
-    verify(host);
+    await verify(host);
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -186,6 +191,20 @@ it('keeps an enrolled lesson and practice in the plan when there is no homework'
   });
 });
 
+it('skips a removed lesson in recent progress and links to the current lesson', async () => {
+  mocks.load.mockImplementation(async resource => ({
+    items: resource === 'account-courses' ? [accountCourse] : resource === 'account-progress'
+      ? [{ id: 'old', title: '已移除课时', data: { courseId: accountCourse.id, lessonId: 'old', status: 'in_progress' } }]
+      : [],
+  }));
+  await withHome(host => {
+    const task = host.querySelector('.study-task');
+    expect(task?.querySelector('a')?.getAttribute('href')).toBe('/platform/courses/course-1/learn/trial-1');
+    expect(task?.textContent).toContain('第一课');
+    expect(task?.textContent).not.toContain('已移除课时');
+  });
+});
+
 it('puts institutional work first, hides recommendations and keeps the organization private', async () => {
   mocks.sessionToken.mockReturnValue('session');
   mocks.learningContexts.mockResolvedValue([{ organization: { name: '机构名称' } }]);
@@ -204,5 +223,83 @@ it('shows an inline recovery state when progress fails', async () => {
   await withHome(host => {
     expect(host.querySelector('.study-training [role="status"]')?.textContent).toContain('学习进度暂时无法读取');
     expect(host.querySelector('.study-task')?.textContent).toContain('层先法入门');
+  });
+});
+
+
+it('filters recommendations and training by the saved event while retaining other lesson tasks', async () => {
+  const four = { ...publicCourse, id: 'four', title: '四阶降阶', data: {
+    ...publicCourse.data, firstTrialLessonId: 'trial-4', presentation: { tags: ['puzzle:444'] },
+  } };
+  mocks.load.mockImplementation(async resource => ({ items: resource === 'courses' ? [publicCourse, four] : [] }));
+  const task = { lessonId: 'cross', courseId: 'course-1', titleZh: '底层十字', titleEn: 'Cross', taskVersion: 'first',
+    timerTask: { eventId: '333', maxMs: 20000, targetCount: 5 }, qualifiedCount: 2, attemptCount: 4, completed: false };
+  mocks.learning.mockImplementation(async path => path === '/me/practice-event' ? { eventId: '444' }
+    : path === '/me/lesson-tasks' ? { items: [task] } : {});
+  await withHome(host => {
+    expect(host.querySelector('.study-stage')).toBeNull();
+    expect(host.querySelector('.study-courses')?.textContent).toContain('四阶降阶');
+    expect(host.querySelector('.study-courses')?.textContent).not.toContain('三阶入门');
+    expect(host.querySelector('.study-event-focus a[href="/timer?event=444"]')).not.toBeNull();
+    expect(host.querySelector('a[href*="assess=stage"]')).toBeNull();
+    const homework = host.querySelector('.platform-home-tasks')!;
+    expect(homework.textContent).toContain('已达标 2 / 5');
+    expect(homework.querySelector('a[href="/timer?event=333&lessonTask=cross&taskVersion=first"]')).not.toBeNull();
+    expect(homework.querySelector('button, input[type=checkbox]')).toBeNull();
+  });
+});
+
+it('keeps guest practice preferences local and separate from account homework', async () => {
+  mocks.user = null;
+  localStorage.setItem('cuberoot:platform:practice-event:v1:guest', 'pyram');
+  await withHome(host => {
+    expect(host.querySelector('.study-task a[href="/timer?event=pyram"]')).not.toBeNull();
+    expect(host.querySelector('.platform-home-tasks')).toBeNull();
+    expect(mocks.learning).not.toHaveBeenCalled();
+  });
+});
+
+it('shows one lesson and its ordered assignments, without an unrelated trial or manual drills', async () => {
+  const item = { courseId: 'training', lessonId: 'lesson', courseTitleZh: '三阶速拧', titleZh: '十字与首组',
+    timerTask: { eventId: '333', targetCount: 5, maxMs: 20000 }, qualifiedCount: 1, attemptCount: 2, completed: false };
+  const rows = [
+    { ...item, taskIndex: 1, taskVersion: 'second' },
+    { ...item, taskIndex: 2, taskVersion: 'third' },
+    { ...item, taskIndex: 0, taskVersion: 'first', qualifiedCount: 5, completed: true },
+    { ...item, courseId: 'other', courseTitleZh: '其他课程', lessonId: 'other', titleZh: '顶层专项', taskIndex: 0, taskVersion: 'fourth' },
+  ];
+  mocks.learning.mockImplementation(async path => path === '/me/lesson-tasks' ? { items: rows } : {});
+  mocks.load.mockImplementation(async resource => ({ items: resource === 'courses' ? [publicCourse] : [] }));
+  await withHome(async host => {
+    const area = host.querySelector('.study-training')!;
+    expect(host.querySelectorAll('.study-training')).toHaveLength(1);
+    expect(area.textContent).toContain('今日练习');
+    expect(area.textContent).toContain('已完成 1 / 3 项');
+    expect(area.textContent).not.toMatch(/其他课程|免费试看|测 5 把|三阶入门|今日训练/);
+    expect(area.querySelectorAll('.platform-home-lesson')).toHaveLength(1);
+    expect(area.querySelectorAll('.platform-lesson-task')).toHaveLength(3);
+    expect(area.querySelector('li')?.textContent).toContain('已完成');
+    expect([...area.querySelectorAll('.platform-lesson-task a')].map(link => link.getAttribute('href'))).toEqual([
+      '/timer?event=333&lessonTask=lesson&taskVersion=second', '/timer?event=333&lessonTask=lesson&taskVersion=third',
+    ]);
+    await act(async () => area.querySelector<HTMLButtonElement>('button[aria-label="切换课时"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role=option]')].find(node => node.textContent?.includes('顶层专项'))!.click());
+    expect(area.textContent).toContain('其他课程');
+    expect(area.textContent).not.toContain('十字与首组');
+    expect(area.querySelectorAll('.platform-lesson-task')).toHaveLength(1);
+    expect(area.querySelector('.platform-home-lesson')?.getAttribute('href')).toBe('/platform/courses/other/learn/other');
+  });
+});
+
+
+it('does not grant a new daily check-in for homework finished yesterday', async () => {
+  const task = { lessonId: 'cross', courseId: 'course-1', titleZh: '底层十字', taskVersion: 'v1',
+    timerTask: { eventId: '333', maxMs: 20000, targetCount: 5 }, qualifiedCount: 5, attemptCount: 6, completed: true,
+    completedAt: new Date(Date.now() - 36 * 3600_000).toISOString() };
+  mocks.learning.mockImplementation(async path => path === '/me/lesson-tasks' ? { items: [task] } :
+    path.startsWith('/me/checkins?') ? { current: 0, checkedToday: false } : {});
+  await withHome(host => {
+    expect(host.querySelector('.study-training')?.textContent).toContain('已完成 1 / 1 项');
+    expect(mocks.learning.mock.calls.some(([path]) => path === '/me/checkins')).toBe(false);
   });
 });

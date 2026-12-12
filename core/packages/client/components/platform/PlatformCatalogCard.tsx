@@ -12,7 +12,7 @@ export function PlatformCatalogCard({ href, title, heading: Heading = 'h3', cove
   badge?: ReactNode;
   instructor?: boolean;
 }) {
-  return <article className={`platform-course-card${instructor ? ' platform-catalog-instructor' : ''}`} data-site-surface="panel">
+  return <article className={`platform-course-card${instructor ? ' platform-catalog-instructor' : ''}`} data-site-surface={instructor ? 'panel' : undefined}>
     {cover}
     <div className="platform-course-card-body">
       <div className="platform-course-card-title">

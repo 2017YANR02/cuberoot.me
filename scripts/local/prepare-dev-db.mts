@@ -26,6 +26,9 @@ const upgrades = [
     SELECT FROM pg_trigger WHERE tgrelid='public.notifications'::regclass AND tgname='notification_push_insert')`],
   ['0387_teacher_profile_layout.sql', column('teacher_directory_entries', 'profile_layout')],
   ['0388_teacher_profile_mcp_tokens.sql', relation('teacher_profile_mcp_tokens')],
+  ['0412_platform_timer_assignments.sql', relation('platform_timer_assignment_attempts')],
+  ['0413_platform_continuity_metrics.sql', column('platform_timer_assignment_attempts', 'trace_digest')],
+  ['0414_competition_base_fee.sql', column('platform_competitions', 'base_fee_minor')],
 ] as const;
 
 export async function prepareDevDatabase(container: string) {

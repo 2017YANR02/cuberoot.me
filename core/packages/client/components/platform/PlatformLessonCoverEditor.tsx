@@ -21,6 +21,7 @@ interface Props {
   currentVideo?: boolean;
   videoElement?: HTMLVideoElement | null;
   onDraftCover?: (file?: File) => void;
+  draftCover?: File;
   draftCoverStatus?: string;
   canClearDraftCover?: boolean;
   onCoverUpdated?: (posterUrl: string | null) => void;
@@ -34,6 +35,7 @@ export function PlatformLessonCoverEditor({
   videoElement,
   onCoverUpdated,
   onDraftCover,
+  draftCover,
   draftCoverStatus,
   canClearDraftCover,
 }: Props) {
@@ -41,6 +43,16 @@ export function PlatformLessonCoverEditor({
   const fileInput = useRef<HTMLInputElement>(null);
   const [pickerVideo, setPickerVideo] = useState<HTMLVideoElement | null>(null);
   const previewObjectUrl = useRef<string | null>(null);
+  const [draftPreview, setDraftPreview] = useState<string>();
+  useEffect(() => {
+    if (!draftCover || typeof URL.createObjectURL !== 'function') {
+      setDraftPreview(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(draftCover);
+    setDraftPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [draftCover]);
   const [opened, setOpened] = useState(false);
   const [media, setMedia] = useState<PlatformManagedLessonMedia | null>(null);
   const [loading, setLoading] = useState(false);
@@ -146,6 +158,8 @@ export function PlatformLessonCoverEditor({
         <div className="platform-video-cover-editor-content">
           {loading ? <p className="platform-domain-note"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : (
             <>
+              {draftCover && draftPreview && <img className="platform-video-cover-editor-preview" data-draft=""
+                src={draftPreview} alt={t('待上传的视频封面', 'Selected video cover')} />}
               {!currentVideo && (media?.posterUrl
                 ? <img className="platform-video-cover-editor-preview" src={platformMediaBrowserUrl(media.posterUrl)} alt={t('当前视频封面', 'Current video cover')} />
                 : <p className="platform-domain-note">{t('当前没有自定义封面。', 'No custom cover yet.')}</p>)}

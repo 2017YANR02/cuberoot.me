@@ -16,6 +16,7 @@ vi.mock('@/lib/platform-checkout', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/platform-checkout')>(),
   quotePlatformOrder: mocks.quote,
 }));
+import { canCheckoutCourse } from '@/lib/platform-course-catalog';
 import { PlatformPurchaseForm } from '@/components/platform/PlatformPurchaseForm';
 import { PlatformOrderPayment } from '@/components/platform/PlatformOrderPayment';
 
@@ -41,6 +42,92 @@ describe('order checkout controls', () => {
     expect(mocks.pay).toHaveBeenCalledWith('start-payment', 'order', { provider: 'wechat', clientType: 'pc', lang: 'zh' });
     expect(host.querySelector('.platform-pay-qr img')?.getAttribute('src')).toBe(attempt.qrCodeDataUrl);
   });
+  const eventTicket = (rule: Record<string, unknown>) => ({ sellableType: 'event_ticket', snapshot: { competition: rule } });
+  const agreement = () => host.querySelector<HTMLInputElement>('.platform-pay-policy input')!;
+  it('requires one checkout agreement for all selected events and resets it if the terms change', async () => {
+    const policy = { refundTemplate: 'before_24h', startsAt: '2099-01-03T02:00:00Z', baseFeeMinor: 5000 };
+    entity.data = { ...entity.data, items: [eventTicket(policy), eventTicket({ ...policy, baseFeeMinor: 0 })] };
+    await render();
+    expect(host.querySelectorAll('.platform-pay-policy')).toHaveLength(1);
+    expect(host.textContent).toContain('2099-01-02 10:00 北京时间');
+    expect(host.textContent).toContain('整单退款');
+    expect(host.textContent).toContain('基础报名费');
+    await click();
+    expect(mocks.pay).not.toHaveBeenCalled();
+    await act(async () => agreement().click());
+    await render();
+    expect(agreement().checked).toBe(true);
+    entity.data = { ...entity.data, items: [eventTicket({refundTemplate: 'custom', refundPolicy: '报名截止前可申请退款'})] };
+    await render();
+    expect(agreement().checked).toBe(false);
+    expect(host.textContent).toContain('报名截止前可申请退款');
+    await act(async () => agreement().click());
+    await click();
+    expect(mocks.pay).toHaveBeenCalledTimes(1);
+  });
+
+  it('only reveals an existing competition QR code after acknowledging the refund deadline', async () => {
+    entity.data = { ...entity.data, activePayment: attempt, items: [
+      eventTicket({ refundTemplate: 'before_24h', startsAt: '2020-01-01T03:00:00Z' }),
+    ] };
+    await render();
+    expect(host.textContent).toContain('退款申请已截止');
+    expect(host.querySelector('.platform-pay-qr')).toBeNull();
+    await act(async () => agreement().click());
+    expect(host.querySelector('.platform-pay-qr img')).not.toBeNull();
+    expect(mocks.pay).not.toHaveBeenCalled();
+  });
+
+  it('removes a newly issued payment QR code when a refreshed order no longer has an active attempt', async () => {
+    entity = { ...entity, data: { ...entity.data, activePayment: null, items: [
+      eventTicket({ refundTemplate: 'before_24h', startsAt: '2099-01-03T02:00:00Z' }),
+    ] } };
+    await render();
+    await act(async () => agreement().click());
+    await click();
+    expect(host.querySelector('.platform-pay-qr img')).not.toBeNull();
+
+    entity = { ...entity, data: { ...entity.data, activePayment: null } };
+    await render();
+    expect(host.querySelector('.platform-pay-qr img')).toBeNull();
+  });
+
+  it('requires a new confirmation when the refund deadline passes during checkout', async () => {
+    vi.useFakeTimers();
+    try {
+      const startsAt = new Date(Date.now() + 2000).toISOString();
+      entity.data = { ...entity.data, items: [eventTicket({refundTemplate: 'before_start', startsAt})] };
+      await render();
+      await act(async () => agreement().click());
+      await act(async () => vi.advanceTimersByTime(2001));
+      expect(host.textContent).toContain('退款申请已截止');
+      expect(agreement().checked).toBe(false);
+      await click();
+      expect(mocks.pay).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('leaves confirmation to native checkout and never shows terms for free orders', async () => {
+    mocks.embedded = true;
+    entity.data = { ...entity.data, paymentChannels: { wechatMiniProgram: true },
+      items: [eventTicket({ refundTemplate: 'custom', refundPolicy: '本场可全额退款' })] };
+    await render();
+    expect(host.textContent).toContain('本场可全额退款');
+    expect(agreement()).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('.platform-pay-submit')?.disabled).toBe(false);
+    entity.data = { ...entity.data, totalAmountMinor: 0 };
+    await render();
+    expect(host.textContent).toBe('');
+  });
+
+  it('keeps a previously issued non-competition QR visible without a competition agreement', async () => {
+    mocks.embedded = true;
+    entity.data = { ...entity.data, activePayment: attempt, items: [{ sellableType: 'course' }] };
+    await render();
+    expect(agreement()).toBeNull();
+    expect(host.querySelector('.platform-pay-qr img')).not.toBeNull();
+  });
+
   it('allows Alipay selection before starting a payment', async () => {
     await render(); await act(async () => host.querySelector<HTMLInputElement>('input[value=alipay]')!.click()); await click();
     expect(mocks.pay).toHaveBeenCalledWith('start-payment', 'order', { provider: 'alipay', clientType: 'pc', lang: 'zh' });
@@ -94,6 +181,10 @@ it('automatically quotes a single course, reprices a coupon, and keeps the retry
     await act(async () => vi.advanceTimersByTimeAsync(400));
     expect(mocks.quote).toHaveBeenLastCalledWith([{ courseId: 'course-1', quantity: 1 }], 'CUT5', expect.any(AbortSignal));
     expect(host.querySelector('.platform-quote strong')?.textContent).toContain('15.00');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    input.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(order).not.toHaveBeenCalled();
     const placeOrder = () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await act(async () => { placeOrder(); placeOrder(); });
     expect(order).toHaveBeenCalledTimes(1);
@@ -105,4 +196,19 @@ it('automatically quotes a single course, reprices a coupon, and keeps the retry
       sellableType: 'course', sellableId: 'course-1', quantity: 1, couponCode: 'CUT5', requestKey: expect.any(String),
     });
   } finally { await act(async () => root.unmount()); vi.useRealTimers(); }
+});
+
+it('only offers checkout for paid courses that still have locked lessons', () => {
+  const canOpen = (enrollmentMode: string, access: string[], includePaid = true) => canCheckoutCourse({
+    id: 'course', title: 'Course', data: {
+      enrollmentMode, lessonAccess: access.map(id => ({ id })),
+      lessons: [{ id: 'trial', accessScope: 'public' },
+        ...(includePaid ? [{ id: 'one', accessScope: 'entitled' }, { slug: 'two', accessScope: 'entitled' }] : [])],
+    },
+  });
+  expect(canOpen('purchase', [])).toBe(true);
+  expect(canOpen('purchase', ['one'])).toBe(true);
+  expect(canOpen('purchase', ['one', 'two'])).toBe(false);
+  expect(canOpen('purchase', [], false)).toBe(false);
+  for (const mode of ['free', 'invite', 'admin_grant']) expect(canOpen(mode, [])).toBe(false);
 });

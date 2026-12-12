@@ -40,7 +40,8 @@ function snapshot(url: URL): string | null {
   for (const [key, value] of url.searchParams) {
     const recentFilter = pathname === '/scramble' && RECENT_SCRAMBLE_KEYS.has(key);
     const algFilter = pathname.startsWith('/alg/') && ALG_LIBRARY_KEYS.has(key);
-    const competitionFilter = pathname === '/wca/comp' && (key === 'month' || key === 'cuber');
+    const competitionFilter = (pathname === '/wca/comp' && (key === 'month' || key === 'cuber'))
+      || (pathname === '/competitions' && ['mode', 'device', 'status', 'mine'].includes(key));
     const coursePageSize = key === 'pageSize' && pathname.replace(/\/$/, '') === '/platform/courses';
     const teacherFilter = pathname.replace(/\/$/, '') === '/platform/teachers' && TEACHER_CATALOG_KEYS.has(key);
     const videoMode = key === 'mode' && VIDEO_TOOL_DOCUMENT.test(pathname)

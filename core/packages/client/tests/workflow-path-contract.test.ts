@@ -193,7 +193,7 @@ const CORE_PATHS = [
   packagePath('server', '**'),
   appPath('api', '**'),
   corePath('vendor', 'app-foundation', 'app-foundation-employee-workspace-*.tgz'),
-  ...([...workspaceDependencyInputs('server'), packagePath('puzzle-solvers', '**')].sort()),
+  ...workspaceDependencyInputs('server'),
   corePath('cube555-daemon', 'Daemon.java'),
   corePath('package.json'),
   corePath('pnpm-lock.yaml'),

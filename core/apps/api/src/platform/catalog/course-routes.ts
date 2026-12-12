@@ -1,3 +1,4 @@
+import { presentLessonTasks } from './lesson-tasks.js';
 import { requirePlatformAdmin, requirePlatformActor } from '../auth.js';
 import {
   platformDb,
@@ -126,6 +127,8 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
   for (const row of rows) {
     if (!Array.isArray(row.lessons)) continue;
     row.lessons = row.lessons.map(({ posterId, posterRevision, ...lesson }) => {
+      presentLessonTasks(lesson, true);
+      if (lesson.reviewBase) presentLessonTasks(lesson.reviewBase, true);
       if (!posterId || !posterRevision) return lesson;
       const token = platformLessonCoverToken(lesson.id, posterRevision, posterId, true);
       return token ? { ...lesson, posterUrl: `/v1/platform/lessons/${encodeURIComponent(lesson.id)}/cover?${new URLSearchParams({ token, revision: String(posterRevision) })}` } : lesson;

@@ -1,4 +1,4 @@
-import { closeEndedCompetitionBrackets, generateCompetitionBrackets } from './competition_brackets.js';
+import { COMPETITION_MATCH_CAN_CLOSE, closeEndedCompetitionBrackets, generateCompetitionBrackets } from './competition_brackets.js';
 import { COMPETITION_REGISTRATION_CLOSED } from './competition_checkin.js';
 import { validateCompetitionAttempts } from './competitions.js';
 import { platformQuery, type PlatformDb } from './db.js';
@@ -11,24 +11,40 @@ const openMatches = `m.event_id=c.event_id AND m.status NOT IN ('completed','bye
 export async function closeElapsedAo5Sessions(
   db: PlatformDb, eventId: string, actorId: number | null, limit: number | null = null,
 ) {
-  const rows = await platformQuery<{ id: string; endsAt: Date; generation: string; supervised: boolean; automatic: boolean }>(db, `
-    SELECT r.id::text,s.ends_at AS "endsAt",r.competition_video_generation::text AS generation,
-      s.session_kind='supervised' AS supervised,c.auto_finish AS automatic
+  // Follow the arena's lock order (round, registration, attempts). Use the same
+  // transaction cutoff for both scans, even if another session ends while waiting.
+  await platformQuery(db, `UPDATE platform_competition_arena_rounds ar SET completed_at=s.ends_at
+    FROM platform_competition_sessions s
+    WHERE s.event_id=$1::uuid AND s.ends_at<=NOW() AND ar.session_id=s.id AND ar.completed_at IS NULL`, [eventId]);
+  const rows = await platformQuery<{ id: string; generation: string; retire: boolean }>(db, `
+    SELECT r.id::text,r.competition_video_generation::text AS generation,
+      s.session_kind='supervised' AND c.auto_finish AS retire
     FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id
     JOIN platform_competitions c ON c.event_id=r.event_id
-    WHERE ${missingAverageResults} AND c.event_id=$1::uuid AND s.ends_at<=clock_timestamp()
+    WHERE ${missingAverageResults} AND c.event_id=$1::uuid AND s.ends_at<=NOW()
     ORDER BY s.ends_at,r.id LIMIT $2 FOR UPDATE OF r`, [eventId, limit]);
-  const rooms: CompetitionRoomToRetire[] = [];
-  for (const row of rows) {
-    const attempts = await platformQuery(db, `SELECT a.centiseconds,
-      CASE WHEN a.recorded_at IS NOT NULL THEN a.penalty WHEN a.issued_at IS NOT NULL THEN 'DNF' ELSE 'DNS' END AS penalty
-      FROM generate_series(1,5) n LEFT JOIN platform_competition_attempts a ON a.registration_id=$1::uuid AND a.attempt_number=n ORDER BY n`, [row.id]);
-    await platformQuery(db, `UPDATE platform_event_registrations SET competition_attempts=$2::jsonb,
-      result_recorded_by=$3,result_recorded_at=COALESCE($4::timestamptz,NOW()),status='attended',
-      competition_video_generation=gen_random_uuid() WHERE id=$1::uuid`,
-    [row.id, validateCompetitionAttempts(attempts), actorId, row.automatic ? row.endsAt : null]);
-    if (row.supervised && row.automatic) rooms.push({ id: row.id, generation: row.generation, duel: false });
-  }
+  if (!rows.length) return { closed: 0, rooms: [] };
+  const ids = rows.map(row => row.id);
+  await platformQuery(db, `UPDATE platform_competition_attempts a SET centiseconds=NULL,
+      penalty=CASE WHEN a.arena_round_id IS NOT NULL AND a.issued_at>=s.ends_at THEN 'DNS' ELSE 'DNF' END,
+      recorded_at=s.ends_at,recorded_by=$2
+    FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id
+    WHERE a.registration_id=r.id AND r.id=ANY($1::uuid[]) AND a.recorded_at IS NULL`, [ids, actorId]);
+  // Preserve reviewed attempts. Unissued slots exist only in the five-result summary.
+  const results = await platformQuery<{ id: string; attempts: unknown }>(db, `
+    SELECT entry.id::text,jsonb_agg(jsonb_build_object('centiseconds',a.centiseconds,
+      'penalty',COALESCE(a.penalty,'DNS')) ORDER BY n) AS attempts
+    FROM unnest($1::uuid[]) entry(id) CROSS JOIN generate_series(1,5) n
+    LEFT JOIN platform_competition_attempts a ON a.registration_id=entry.id AND a.attempt_number=n
+    GROUP BY entry.id`, [ids]);
+  await platformQuery(db, `UPDATE platform_event_registrations r SET competition_attempts=result.attempts,
+      result_recorded_by=$2,result_recorded_at=CASE WHEN c.auto_finish THEN s.ends_at ELSE NOW() END,
+      status='attended',competition_video_generation=gen_random_uuid()
+    FROM jsonb_to_recordset($1::jsonb) result(id uuid, attempts jsonb),
+      platform_competition_sessions s JOIN platform_competitions c ON c.event_id=s.event_id
+    WHERE r.id=result.id AND r.competition_session_id=s.id AND ${missingAverageResults}`,
+  [results.map(row => ({ id: row.id, attempts: validateCompetitionAttempts(row.attempts) })), actorId]);
+  const rooms = rows.filter(row => row.retire).map(({ id, generation }) => ({ id, generation, duel: false }));
   return { closed: rows.length, rooms };
 }
 
@@ -70,15 +86,19 @@ export async function sweepCompetitionCompletion(db: PlatformDb) {
     FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id
     WHERE c.auto_finish AND c.finished_at IS NULL AND e.status='published' AND e.starts_at<=clock_timestamp()
       AND ${COMPETITION_REGISTRATION_CLOSED}
-      AND (e.ends_at<=clock_timestamp() OR CASE WHEN c.competition_format='advancement' THEN
-        c.brackets_generated_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM platform_competition_matches m WHERE ${openMatches})
-          AND EXISTS(SELECT 1 FROM platform_competition_matches m WHERE m.event_id=c.event_id AND m.finished_at IS NOT NULL)
+      AND CASE WHEN c.competition_format='advancement' THEN
+        (e.ends_at<=NOW() AND (c.brackets_generated_at IS NULL OR EXISTS(
+          SELECT 1 FROM platform_competition_matches m WHERE m.event_id=c.event_id AND ${COMPETITION_MATCH_CAN_CLOSE})))
+        OR (c.brackets_generated_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM platform_competition_matches m WHERE ${openMatches})
+          AND (e.ends_at<=NOW() OR EXISTS(SELECT 1 FROM platform_competition_matches m
+            WHERE m.event_id=c.event_id AND m.finished_at IS NOT NULL)))
       ELSE
         EXISTS(SELECT 1 FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id
-          WHERE ${missingAverageResults} AND s.ends_at<=clock_timestamp())
+          WHERE ${missingAverageResults} AND s.ends_at<=NOW())
         OR (NOT EXISTS(SELECT 1 FROM platform_event_registrations r WHERE ${missingAverageResults})
-          AND EXISTS(SELECT 1 FROM platform_event_registrations r WHERE r.event_id=c.event_id AND r.status='attended' AND r.result_recorded_at IS NOT NULL))
-      END)
+          AND (e.ends_at<=NOW() OR EXISTS(SELECT 1 FROM platform_event_registrations r
+            WHERE r.event_id=c.event_id AND r.status='attended' AND r.result_recorded_at IS NOT NULL)))
+      END
     ORDER BY e.ends_at,c.event_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED`);
   if (!event) return [];
   let rooms: CompetitionRoomToRetire[] = [];
@@ -86,11 +106,8 @@ export async function sweepCompetitionCompletion(db: PlatformDb) {
     ({ rooms } = await closeElapsedAo5Sessions(db, event.id, null, 64));
   } else if (event.cutoff) {
     if (!event.generated) await generateCompetitionBrackets(db, event.id);
-    if (event.supervised) {
-      rooms = await platformQuery<CompetitionRoomToRetire>(db, `SELECT id::text,video_generation::text AS generation,TRUE AS duel
-        FROM platform_competition_matches WHERE event_id=$1::uuid AND status IN ('ready','in_progress')`, [event.id]);
-    }
-    await closeEndedCompetitionBrackets(db, event.id);
+    const matches = await closeEndedCompetitionBrackets(db, event.id);
+    if (event.supervised) rooms = matches.map(row => ({ id: row.id, generation: row.video_generation, duel: true }));
   }
   await recordCompetitionCompletion(db, event.id);
   return rooms;

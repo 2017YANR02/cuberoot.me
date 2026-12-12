@@ -42,6 +42,7 @@
     "@app-foundation/workspace-policy": "https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz",
     "@apple/app-store-server-library": "^3.1.0",
     "@cuberoot/puzzle-render-core": "workspace:*",
+    "@cuberoot/puzzle-solvers": "workspace:*",
     "@cuberoot/shared": "workspace:*",
     "@cuberoot/vendor-sr-puzzlegen": "workspace:*",
     "@cuberoot/visualcube": "workspace:*",
@@ -76,7 +77,6 @@
     "@app-foundation/employee-workspace": "file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz"
   },
   "devDependencies": {
-    "@cuberoot/puzzle-solvers": "workspace:*",
     "@types/jsonwebtoken": "^9.0.0",
     "@types/node": "^22.0.0",
     "@types/opentype.js": "^1.3.10",

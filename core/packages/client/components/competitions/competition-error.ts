@@ -1,5 +1,7 @@
+import { COMPETITION_PAID_BRACKET_LEAD_MS } from '@cuberoot/shared/timer';
 import { tr, type Msg } from '@/i18n/tr';
 
+const leadMinutes = COMPETITION_PAID_BRACKET_LEAD_MS / 60_000;
 const messages: Record<string, Msg> = {
   'Official competition authorization is required': { zh: '请从正式比赛官网发起操作。', en: 'Open the competition on the official website to continue.' },
   'Official competition session required. Refresh this page or sign in again.': {
@@ -7,6 +9,11 @@ const messages: Record<string, Msg> = {
   },
   'Invalid or expired competition authorization': { zh: '比赛请求已失效，请重试。', en: 'Competition authorization expired. Retry the request.' },
   'Competition signing is unavailable': { zh: '比赛服务暂时不可用。', en: 'The competition service is temporarily unavailable.' },
+  'An active non-competing chief judge is required': { zh: '请先安排一位未参赛的机构所有者或管理员担任主裁。', en: 'Keep a non-competing owner or administrator available as chief judge.' },
+  'In-person Ao5 only supports standard cubes': { zh: '线下 Ao5 仅支持普通魔方。', en: 'In-person Ao5 only supports standard cubes.' },
+  [`Paid elimination registration must close at least ${leadMinutes} minutes before the competition starts`]: {
+    zh: `收费双败须至少提前 ${leadMinutes} 分钟截止报名。`, en: `Close paid double elimination registration at least ${leadMinutes} minutes before the start.`,
+  },
   'The host organization needs an active referee': { zh: '主办机构至少需要一名有监督权限的有效成员。', en: 'The host organization needs at least one active member with referee permissions.' },
   'Only eligible referees from the host organization may claim supervision': { zh: '领取监督任务需要主办机构的监督权限，且本场未报名参赛。', en: 'Claiming requires referee access in the host organization and no entry in this event.' },
   'Finish or release your current supervision assignment first': { zh: '请先完成或释放当前监督任务。', en: 'Finish or release your current assignment first.' },
@@ -32,6 +39,9 @@ const messages: Record<string, Msg> = {
     zh: '请将场次安排在报名截止后，并指定监督员或申请协助。', en: 'Schedule sessions after registration closes and assign or request supervisors.',
   },
   'An offline venue is required': { zh: '请填写线下比赛的城市和场馆地址。', en: 'Enter the city and venue address for the in-person competition.' },
+  'Recording policy is required': {
+    zh: '请填写成绩申诉说明。', en: 'Enter the result appeal policy.',
+  },
   'Refund and recording policies are required': {
     zh: '请填写退款规则和成绩申诉说明。', en: 'Enter the refund and result appeal policies.',
   },
@@ -60,8 +70,8 @@ const messages: Record<string, Msg> = {
   'Complete the outstanding result reviews before finalization': {
     zh: '先处理待复核的成绩，再定稿。', en: 'Resolve pending result reviews before finalizing.',
   },
-  'Online elimination competitions require video supervision': {
-    zh: '线上淘汰赛需要视频监考。', en: 'Online elimination competitions require video supervision.',
+  'Self-service elimination competitions require a smart cube': {
+    zh: '线上自助双败赛仅支持智能三阶。', en: 'Self-service double elimination requires a smart 3×3 cube.',
   },
   'This seat changed. Refresh before making a ruling': {
     zh: '这个席位的成绩已更新，请重新核对后裁决。', en: 'This seat has changed. Check the updated result before ruling.',

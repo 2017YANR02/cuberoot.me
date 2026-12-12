@@ -312,11 +312,7 @@
 .competition-list-layout .comp-list-row.is-cancelled {
     opacity: 0.55;
 }
-.competition-list-layout .comp-list-row.is-cancelled .comp-list-name,
-.competition-list-layout .comp-list-row.is-cancelled .comp-list-date {
-    text-decoration: line-through;
-    text-decoration-thickness: 1px;
-}
+
 
 @media (max-width: 768px) {
     /* 虚拟列表：行高固定，移动端横向滚动以保留项目列对齐 */

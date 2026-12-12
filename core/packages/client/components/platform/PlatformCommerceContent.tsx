@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, CalendarDays, MapPin } from '@app-foundation/icons/lucide';
+import MoreToggle from '@/components/MoreToggle';
 import AppLink from '@/components/AppLink';
 import { productHref } from '@/lib/shop';
 import { useT } from '@/hooks/useT';
@@ -47,14 +49,25 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
     return () => window.clearInterval(timer);
   }, [definition.id]);
   const local = (item: Record<string, unknown>, key: string) => commerceText(item, key, t);
+  if (!entity) return null;
   if (definition.id === 'news-detail') {
     const zh = bodyText(data.bodyZh); const en = bodyText(data.bodyEn);
-    return <article className="platform-commerce-content platform-prose">
-      <p>{String(data.category ?? '')}{data.publishedAt ? ` · ${String(data.publishedAt).slice(0,10)}` : ''}</p>
-      {local(data, 'excerpt') ? <p>{local(data, 'excerpt')}</p> : null}
-      {renderArticleMarkdown(t(zh || en, en || zh))}
+    const excerpt = local(data, 'excerpt');
+    return <article className="platform-news-story">
+      <div className="platform-news-meta">
+        {Boolean(data.category) && <strong>{String(data.category)}</strong>}
+        {Boolean(data.publishedAt) && <time dateTime={String(data.publishedAt)}>{String(data.publishedAt).slice(0, 10)}</time>}
+      </div>
+      {excerpt && excerpt !== entity.summary && <p>{excerpt}</p>}
+      <div className="platform-prose">{renderArticleMarkdown(t(zh || en, en || zh))}</div>
       <nav className="platform-commerce-related" aria-label={t('继续阅读', 'Continue reading')}>
-        {(['previous','next'] as const).map(key => { const item=commerceRecord(data[key]); return item.id ? <AppLink key={key} href={`/platform/news/${encodeURIComponent(String(item.slug ?? item.id))}`} prefetch={false}>{key === 'previous' ? t('上一篇：', 'Previous: ') : t('下一篇：', 'Next: ')}{local(item,'title')}</AppLink> : null; })}
+        {(['previous', 'next'] as const).map(key => {
+          const item = commerceRecord(data[key]);
+          return item.id ? <AppLink key={key} href={`/platform/news/${encodeURIComponent(String(item.slug ?? item.id))}`} prefetch={false}>
+            <small>{key === 'previous' ? <><ArrowLeft aria-hidden size={15} />{t('上一篇', 'Previous')}</> : <>{t('下一篇', 'Next')}<ArrowRight aria-hidden size={15} /></>}</small>
+            {local(item, 'title')}
+          </AppLink> : null;
+        })}
       </nav>
       {Array.isArray(data.related) && data.related.length ? <section><h2>{t('相关资讯', 'Related articles')}</h2>{data.related.map(raw => { const item=commerceRecord(raw); return <p key={String(item.id)}><AppLink href={`/platform/news/${encodeURIComponent(String(item.slug ?? item.id))}`} prefetch={false}>{local(item,'title')}</AppLink></p>; })}</section> : null}
     </article>;
@@ -73,17 +86,55 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
     </section>;
   }
   if (definition.id === 'event-detail') {
-    const venue=commerceRecord(data.venue);
-    const date=(value:unknown)=> { if(!value)return '—'; try{return new Intl.DateTimeFormat(t('zh-CN','en-US'),{dateStyle:'medium',timeStyle:'short',timeZone:String(data.timezone??'UTC')}).format(new Date(String(value)));}catch{return String(value);} };
-    return <section className="platform-commerce-content"><dl className="platform-commerce-facts"><div><dt>{t('时间','Time')}</dt><dd>{date(data.startsAt)} – {date(data.endsAt)} ({String(data.timezone??'UTC')})</dd></div><div><dt>{t('地点','Venue')}</dt><dd>{[venue.city,venue.name,venue.address].filter(Boolean).map(String).join(' · ') || t('待公布','To be announced')}</dd></div></dl>
-      {Array.isArray(data.program) && data.program.length ? <p>{t('活动项目：','Program: ')}{data.program.map(String).join(' · ')}</p> : null}
-      <div className="platform-commerce-grid">{Array.isArray(data.tickets) ? data.tickets.map(raw=>{const item=commerceRecord(raw);const status=ticketAvailability(item,now);const labels={available:t('报名中','Registration open'),closed:t('报名已结束','Registration closed'),upcoming:t('报名尚未开放','Registration opens later'),'sold-out':t('已满员','Sold out')};return <article key={String(item.id)} data-site-surface="panel"><h3>{local(item,'title')}</h3><strong className="platform-commerce-price">{commerceMoney(item.amountMinor,item.currency)}</strong><p>{labels[status]}</p><p>{t(`余 ${item.available} / ${item.capacity} 个名额`,`${item.available} of ${item.capacity} places available`)}</p><progress max={Number(item.capacity)||1} value={Math.max(0,Number(item.capacity)-Number(item.available))} aria-label={t('报名进度','Registration progress')} />{item.salesStartAt ? <p>{t('开放：','Opens: ')}{date(item.salesStartAt)}</p> : null}{item.salesEndAt ? <p>{t('截止：','Closes: ')}{date(item.salesEndAt)}</p> : null}</article>;}) : null}</div>
+    const venue = commerceRecord(data.venue);
+    const zone = String(data.timezone ?? 'UTC');
+    const date = (value: unknown) => {
+      if (!value) return '—';
+      try {
+        return new Intl.DateTimeFormat('sv-SE', {
+          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: zone,
+        }).format(new Date(String(value)));
+      } catch { return String(value); }
+    };
+    const labels = {
+      available: t('报名中', 'Registration open'), closed: t('报名已结束', 'Registration closed'),
+      upcoming: t('报名尚未开放', 'Registration opens later'), 'sold-out': t('已满员', 'Sold out'),
+    };
+    return <section className="platform-event-info">
+      <dl className="platform-commerce-facts">
+        <div>
+          <dt><CalendarDays size={18} aria-hidden />{t('时间', 'Time')}</dt>
+          <dd>{date(data.startsAt)} – {date(data.endsAt)} <small>{zone}</small></dd>
+        </div>
+        <div>
+          <dt><MapPin size={18} aria-hidden />{t('地点', 'Venue')}</dt>
+          <dd>{[venue.city, venue.name, venue.address].filter(Boolean).map(String).join(' · ') || t('待公布', 'To be announced')}</dd>
+        </div>
+      </dl>
+      {Array.isArray(data.program) && data.program.length > 0 && <p>{t('活动项目', 'Program')} · {data.program.map(String).join(' · ')}</p>}
+      {typeof data.competitionId === 'string' && <p>{t('基础报名费', 'Base registration fee')} {commerceMoney(data.baseFeeMinor, 'CNY')}</p>}
+      {Array.isArray(data.tickets) && data.tickets.map(raw => {
+        const item = commerceRecord(raw);
+        const status = ticketAvailability(item, now);
+        return <article key={String(item.id)} className="platform-event-ticket" data-status={status}>
+          <div>
+            <h2>{local(item, 'title')}</h2>
+            {Boolean(item.salesStartAt) && <small>{t('开放', 'Opens')} {date(item.salesStartAt)}</small>}
+            {Boolean(item.salesEndAt) && <small>{t('截止', 'Closes')} {date(item.salesEndAt)}</small>}
+          </div>
+          <div>
+            <strong>{labels[status]}</strong>
+            <small>{t(`余 ${item.available} / ${item.capacity} 个名额`, `${item.available} of ${item.capacity} places available`)}</small>
+            <progress max={Number(item.capacity) || 1} value={Math.max(0, Number(item.capacity) - Number(item.available))} aria-label={t('报名进度', 'Registration progress')} />
+          </div>
+          <strong className="platform-commerce-price">{typeof data.competitionId === 'string' ? '+' : ''}{commerceMoney(item.amountMinor, item.currency)}</strong>
+        </article>;
+      })}
     </section>;
   }
   if (definition.id === 'admin' || definition.id === 'admin-event-analytics') {
     const summary=commerceRecord(data.summary);
     const labels: Record<string,string>={publishedCourses:t('在售课程','Published courses'),activeEntitlements:t('有效课程权益','Active course access'),orders:t('创建订单','Orders created'),paidOrders:t('付款订单','Orders paid')};
-    if (!entity) return null;
     const tasks = [
       { key: 'pendingInstructorApplications', label: t('待审讲师申请', 'Instructor applications'), href: '/platform/admin/teacher-applications?category=pending' },
       { key: 'pendingContentReviews', label: t('待审课程、课时与测验', 'Course, lesson and quiz reviews'), href: '/platform/admin/courses?pending=1' },
@@ -93,15 +144,27 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
     return <section className="platform-commerce-content">
       {definition.id === 'admin' && <section>
         <h2>{t('运营待办', 'Operations to-do')}</h2>
-        <div className="platform-commerce-grid">{tasks.map(task => <article key={task.key} data-site-surface="panel">
-          <h3><AppLink href={task.href} prefetch={false}>{task.label}</AppLink></h3>
-          <strong className="platform-commerce-price">{String(summary[task.key] ?? '—')}</strong>
-        </article>)}</div>
+        <div className="platform-operations-tasks">
+          {tasks.map(task => <AppLink key={task.key} href={task.href} prefetch={false}>
+            <strong data-pending={Number(summary[task.key]) > 0}>{String(summary[task.key] ?? '—')}</strong>
+            {task.label}<ArrowRight size={16} aria-hidden />
+          </AppLink>)}
+        </div>
       </section>}
-      <p>{t(`最近 ${data.days??30} 天，按 UTC 统计。数据来自订单和退款记录。`,`Last ${data.days??30} days in UTC, based on order and refund records.`)}</p><div className="platform-commerce-grid">{Object.entries(labels).map(([key,label])=><article key={key} data-site-surface="panel"><h3>{label}</h3><strong className="platform-commerce-price">{String(summary[key]??0)}</strong></article>)}</div>
+      <section>
+        <h2>{t('业务概况', 'Business overview')}</h2>
+        <p>{t(`最近 ${data.days ?? 30} 天，按 UTC 统计。数据来自订单和退款记录。`, `Last ${data.days ?? 30} days in UTC, based on order and refund records.`)}</p>
+        <dl className="platform-operations-metrics">
+          {Object.entries(labels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(summary[key] ?? 0)}</dd></div>)}
+        </dl>
       {Array.isArray(data.money) ? data.money.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.currency)}><strong>{String(row.currency)}</strong> · {t('付款金额','Payments')}: {commerceMoney(row.paidAmountMinor,row.currency)} · {t('退款金额','Refunds')}: {commerceMoney(row.refundedAmountMinor,row.currency)} · {t('净额','Net')}: {commerceMoney(Number(row.paidAmountMinor)-Number(row.refundedAmountMinor),row.currency)}</p>;}) : null}
-      <PlatformOrderTrend rows={Array.isArray(data.daily)?data.daily:[]}/><h2>{t('每日订单','Daily orders')}</h2><p>{t('按订单创建日期分组；已付款和金额表示这些订单目前的付款情况。','Grouped by order creation date; paid counts and amounts reflect the current payment state of those orders.')}</p><div className="sticky-scroll"><table className="sticky-thead"><thead><tr><th>{t('日期','Date')}</th><th>{t('币种','Currency')}</th><th>{t('订单','Orders')}</th><th>{t('已付款','Paid')}</th><th>{t('金额','Amount')}</th></tr></thead><tbody>{Array.isArray(data.daily) ? data.daily.map(raw=>{const row=commerceRecord(raw);return <tr key={`${row.date}-${row.currency}`}><td>{String(row.date)}</td><td>{String(row.currency)}</td><td>{String(row.orders)}</td><td>{String(row.paidOrders)}</td><td>{commerceMoney(row.paidAmountMinor,row.currency)}</td></tr>;}) : null}</tbody></table></div>
-      <h2>{t('最近订单','Recent orders')}</h2>{Array.isArray(data.recent) ? data.recent.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.id)}><AppLink href={`/platform/admin/orders/${encodeURIComponent(String(row.id))}`} prefetch={false}>{String(row.orderNumber)}</AppLink> · {commerceMoney(row.totalAmountMinor,row.currency)}</p>;}) : null}
+      </section>
+      <PlatformOrderTrend rows={Array.isArray(data.daily) ? data.daily : []} />
+      <details className="platform-daily-orders" open={definition.id === 'admin-event-analytics'}>
+        <MoreToggle as="summary">{t('每日订单', 'Daily orders')}</MoreToggle><p>{t('按订单创建日期分组；已付款和金额表示这些订单目前的付款情况。','Grouped by order creation date; paid counts and amounts reflect the current payment state of those orders.')}</p><div className="sticky-scroll"><table className="sticky-thead"><thead><tr><th>{t('日期','Date')}</th><th>{t('币种','Currency')}</th><th>{t('订单','Orders')}</th><th>{t('已付款','Paid')}</th><th>{t('金额','Amount')}</th></tr></thead><tbody>{Array.isArray(data.daily) ? data.daily.map(raw=>{const row=commerceRecord(raw);return <tr key={`${row.date}-${row.currency}`}><td>{String(row.date)}</td><td>{String(row.currency)}</td><td>{String(row.orders)}</td><td>{String(row.paidOrders)}</td><td>{commerceMoney(row.paidAmountMinor,row.currency)}</td></tr>;}) : null}</tbody></table></div>
+      </details>
+      <section><h2>{t('最近订单','Recent orders')}</h2>{Array.isArray(data.recent) ? data.recent.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.id)}><AppLink href={`/platform/admin/orders/${encodeURIComponent(String(row.id))}`} prefetch={false}>{String(row.orderNumber)}</AppLink> · {commerceMoney(row.totalAmountMinor,row.currency)}</p>;}) : null}
+      </section>
     </section>;
   }
   return null;

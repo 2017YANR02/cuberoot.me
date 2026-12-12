@@ -83,6 +83,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     await db.unsafe(migration('0224_online_competitions.sql'));
     await db.unsafe(migration('0225_competition_evidence.sql'));
     await db.unsafe(migration('0227_competition_device_reports.sql'));
+    await db.unsafe(migration('0228_platform_provider_refunds.sql'));
     await db.unsafe(migration('0229_organizer_applications.sql'));
     await db.unsafe(migration('0260_platform_commerce_completion.sql'));
     await db.unsafe(migration('0354_competition_draft_setup.sql'));
@@ -99,6 +100,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     await db.unsafe(migration('0379_competition_late_cube_connection.sql'));
     await db.unsafe(migration('0381_competition_result_verification.sql'));
     await db.unsafe(migration('0383_competition_supervisor_pool.sql'));
+    await db.unsafe(migration('0414_competition_base_fee.sql'));
     await db.unsafe(migration('0401_platform_course_visibility.sql'));
     await db.unsafe(`CREATE TABLE legacy_bracket_fixture(event_id UUID PRIMARY KEY);
       CREATE FUNCTION preserve_legacy_game_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -337,23 +339,39 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     });
     const scores = Array.from({ length: 5 }, (_, index) => ({ centiseconds: 1200 + index * 100, penalty: 'none' }));
     for (const mode of ['self_service', 'offline'] as const) {
-      const created = await post(base + '/drafts', {
+      const fields = {
         titleZh: mode, organizationId: org, slug: mode, format: 'average', supervisionMode: mode,
         registrationOpensAt: time(-2), registrationClosesAt: time(1), startsAt: time(2), endsAt: time(4),
         refundPolicy: 'Refund policy', recordingPolicy: 'Recording policy',
         offlineVenue: { city: 'Shanghai', address: 'Venue' },
         projects: [{ project: '333', device: 'ordinary', amountMinor: 0, capacity: 8 },
           { project: '333', device: 'smart', amountMinor: 0, capacity: 8 }],
-      }, 1, true);
+      };
+      if (mode === 'offline') {
+        expect((await post(base + '/drafts', fields, 1, true)).status).toBe(400);
+        fields.projects.pop();
+      }
+      const created = await post(base + '/drafts', fields, 1, true);
       const draft = await created.json();
       expect(created.status, JSON.stringify(draft)).toBe(201);
+      if (mode === 'offline') {
+        // Simulate an older unsupported draft, then fix it before publication.
+        await db.unsafe("UPDATE platform_event_ticket_types SET competition_device='smart' WHERE event_id=$1", [draft.id]);
+        expect((await post(base + '/' + draft.id + '/submit', {}, 1, true)).status).toBe(409);
+        await db.unsafe("UPDATE platform_event_ticket_types SET competition_device='ordinary' WHERE event_id=$1", [draft.id]);
+      }
       const publish = await post(base + '/' + draft.id + '/submit', {}, 1, true);
       expect(publish.status, await publish.text()).toBe(200);
       const detail = await (await app.request(base + '/' + draft.id)).json();
-      expect(detail.competition.sessions).toMatchObject([{ kind: mode, capacity: 16 }]);
+      expect(detail.competition.sessions).toMatchObject([{ kind: mode, capacity: fields.projects.length * 8 }]);
       const orderFor = (p: { id: string; device: string }) => post('/v1/platform/orders', {
         clientOrderKey: randomUUID(), items: [{ sellableType: 'event_ticket', eventTicketTypeId: p.id, quantity: 1, device: p.device }],
       });
+      if (mode === 'offline') {
+        await db.unsafe("UPDATE platform_event_ticket_types SET competition_device='smart' WHERE event_id=$1", [draft.id]);
+        expect((await orderFor({ id: detail.competition.projects[0].id, device: 'smart' })).status).toBe(409);
+        await db.unsafe("UPDATE platform_event_ticket_types SET competition_device='ordinary' WHERE event_id=$1", [draft.id]);
+      }
       for (const p of detail.competition.projects) {
         const order = await orderFor(p);
         expect(order.status, await order.text()).toBe(201);
@@ -377,9 +395,6 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
       expect((await watchSeat()).status).toBe(404);
       if (mode === 'offline') {
         expect((await post(registration + '/check-in', {})).status).toBe(409);
-        const [smartEntry] = await db.unsafe(`SELECT r.id FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
-          WHERE r.event_id=$1 AND t.competition_device='smart'`, [draft.id]);
-        expect((await post(base + '/' + draft.id + '/offline-results', { results: [{ registrationId: smartEntry.id, attempts: scores }] }, 1)).status).toBe(409);
         expect((await post(base + '/' + draft.id + '/offline-results', { results: [{ registrationId: entry.id, attempts: scores }] })).status).toBe(403);
         const result = await post(base + '/' + draft.id + '/offline-results', { results: [{ registrationId: entry.id, attempts: scores }] }, 1);
         expect(result.status, await result.text()).toBe(200);
@@ -618,7 +633,9 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         'Test-User': String(user), ...(admin ? { 'Test-Admin': '1' } : {}) }, body: JSON.stringify(body),
     });
     const create = await post(base + '/drafts', {
-      titleEn: 'Bracket test', organizationId: org, slug, format: 'advancement', supervisionMode: 'self_service',
+      titleEn: 'Bracket test', organizationId: org, slug, format: 'advancement',
+      supervisionMode: device === 'smart' ? 'self_service' : 'offline',
+      ...(device === 'ordinary' ? { offlineVenue: { city: 'Shanghai', address: 'Venue' } } : {}),
       registrationOpensAt: time(-2), registrationClosesAt: time(1), startsAt: time(2), endsAt: time(4),
       refundPolicy: 'Refund policy', recordingPolicy: 'Recording policy',
       projects: [{ project: '333', device, amountMinor: 0, capacity: 16 }],
@@ -626,11 +643,9 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const draft = await create.json();
     expect(create.status, JSON.stringify(draft)).toBe(201);
     const path = base + '/' + draft.id;
-    // Exercise historic, already-published self-service brackets with pre-verification games.
-    expect((await post(path + '/submit', {}, 1, true)).status).toBe(409);
-    await db.unsafe("UPDATE platform_events SET status='published',published_at=NOW() WHERE id=$1", [draft.id]);
-    await db.unsafe("UPDATE platform_competitions SET review_status='approved' WHERE event_id=$1", [draft.id]);
-    await db.unsafe('INSERT INTO legacy_bracket_fixture VALUES($1)', [draft.id]);
+    const published = await post(path + '/submit', {}, 1, true);
+    expect(published.status, await published.clone().text()).toBe(200);
+    expect(await published.json()).toMatchObject({ status: 'published' });
     expect((await post(path + '/brackets/generate', {}, 1)).status).toBe(409);
     const detail = (await (await app.request(path)).json()).competition;
     for (const user of users) {
@@ -638,6 +653,13 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         items: [{ sellableType: 'event_ticket', eventTicketTypeId: detail.projects[0].id, quantity: 1, device }],
       }, user);
       expect(order.status, await order.text()).toBe(201);
+    }
+    if (device === 'ordinary') {
+      // Restore historical ordinary self-service seats only after registration.
+      // New smart self-service games always use production verification defaults.
+      await db.unsafe("UPDATE platform_competitions SET supervision_mode='self_service', offline_venue=NULL WHERE event_id=$1", [draft.id]);
+      await db.unsafe("UPDATE platform_competition_sessions SET session_kind='self_service' WHERE event_id=$1", [draft.id]);
+      await db.unsafe('INSERT INTO legacy_bracket_fixture VALUES($1)', [draft.id]);
     }
     await db.unsafe(`UPDATE platform_competitions SET registration_closes_at=NOW()-INTERVAL '2 minutes' WHERE event_id=$1`, [draft.id]);
     const startOffset = lobby ? '3 minutes' : '-1 minute';
@@ -1240,7 +1262,90 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(attempts.map(row => Number(row.user_id))).toEqual(entrants);
   });
 
+  it('rechecks organizer authority for the original host on every test action and replay', async () => {
+    const host = randomUUID(), alternate = randomUUID();
+    const headers = { ...testMemberHeaders, 'Test-User': '5' };
+    const create = competitionBase + '/test';
+    const options = (id: string) => app.request(create + '/options?organizationId=' + id, { headers });
+    await db.unsafe(`INSERT INTO organizations(id,slug,name,created_by_user_id,competition_organizer_approved_at)
+      VALUES($1,'quick-host','Test host',5,NOW()),($2,'other-quick-host','Other host',5,NULL)`, [host, alternate]);
+    await db.unsafe(`INSERT INTO organization_members(organization_id,user_id,role,joined_at)
+      VALUES($1,5,'admin',NOW()),($2,5,'owner',NOW())`, [host, alternate]);
+    for (const denied of [org, alternate]) {
+      expect((await options(denied)).status).toBe(403);
+      expect((await postTest(create, { organizationId: denied }, headers)).status).toBe(403);
+    }
+    expect(await (await options(host)).json()).toMatchObject({ organizationId: host, supervisors: [{ id: 5 }] });
+    expect((await postTest(create, { supervisionMode: 'supervised', supervisorUserId: 1 }, headers)).status).toBe(400);
+    const createKey = randomUUID(), startKey = randomUUID(), cleanupKey = randomUUID();
+    const body = { device: 'ordinary', supervisionMode: 'self_service' };
+    const response = await postTest(create, body, headers, createKey);
+    expect(response.status, await response.clone().text()).toBe(201);
+    const created = await response.json();
+    const path = competitionBase + '/' + created.id;
+    const detail = () => app.request(competitionBase + '/' + created.slug, { headers }).then(r => r.json());
+    expect(await detail()).toMatchObject({ competition: { organizationId: host, canManage: true } });
+    expect((await postTest(path + '/test/start-now', {}, headers, startKey)).status).toBe(409);
+    const ticket = (await detail()).competition.projects[0].id;
+    expect((await postTest('/v1/platform/orders', { items: [{ eventTicketTypeId: ticket, quantity: 1, device: 'ordinary' }] }, testMemberHeaders)).status).toBe(201);
+    expect((await postTest(path + '/test/start-now', {}, headers, startKey)).status).toBe(200);
+    await db.unsafe('UPDATE organizations SET competition_organizer_approved_at=NOW() WHERE id=$1', [alternate]);
+    await db.unsafe("UPDATE organization_members SET role='teacher' WHERE organization_id=$1", [host]);
+    expect((await options(host)).status).toBe(403);
+    expect((await options(alternate)).status).toBe(200);
+    expect((await postTest(create, body, headers, createKey)).status).toBe(403);
+    expect(await detail()).toMatchObject({ competition: { canManage: false } });
+    expect(await (await app.request(competitionBase + '/manage', { headers })).json()).toMatchObject({ competitions: [] });
+    expect((await postTest(path + '/test/start-now', {}, headers, startKey)).status).toBe(403);
+    expect((await postTest(path + '/test/cleanup', {}, headers)).status).toBe(403);
+    expect((await postTest(path + '/close-sessions', {}, headers)).status).toBe(403);
+    await db.unsafe("UPDATE organization_members SET role='admin' WHERE organization_id=$1", [host]);
+    expect((await postTest(path + '/test/cleanup', {}, headers, cleanupKey)).status).toBe(200);
+    await db.unsafe('UPDATE organizations SET competition_organizer_approved_at=NULL WHERE id=$1', [host]);
+    expect((await postTest(path + '/test/cleanup', {}, headers, cleanupKey)).status).toBe(403);
+  });
+
+  it('assigns an external site administrator to supervise their test without entering it', async () => {
+    const headers = { ...testAdminHeaders, 'Test-User': '4' };
+    const created = await (await postTest(competitionBase + '/test', {
+      organizationId: org, supervisionMode: 'supervised', device: 'ordinary',
+    }, headers)).json();
+    const path = competitionBase + '/' + created.id;
+    const { competition } = await (await app.request(path, { headers })).json();
+    expect(competition).toMatchObject({ canManage: true, canSupervise: true, supervisorPool: false,
+      sessions: [{ supervisorUserId: 4, staffed: true }] });
+    expect((await postTest('/v1/platform/orders', { items: [{ sellableType: 'event_ticket',
+      eventTicketTypeId: competition.projects[0].id, device: 'ordinary' }] }, headers)).status).toBe(409);
+    expect((await postTest(path + '/test/cleanup', {}, headers)).status).toBe(200);
+  });
+
+  it.each([
+    ['average', 'ordinary'], ['advancement', 'ordinary'], ['advancement', 'smart'],
+  ])('runs a free in-person %s test with a %s cube for invited competitors', async (format, device) => {
+    const owner = { ...testMemberHeaders, 'Test-User': '1' };
+    const response = await postTest(competitionBase + '/test', { format, device, supervisionMode: 'offline', organizationId: org }, owner);
+    expect(response.status, await response.clone().text()).toBe(201);
+    const created = await response.json();
+    const path = competitionBase + '/' + created.id;
+    const { competition } = await (await app.request(competitionBase + '/' + created.slug, { headers: testMemberHeaders })).json();
+    expect(competition).toMatchObject({ format, isTest: true, canManage: false, supervisionMode: 'offline',
+      offlineVenue: { city: expect.any(String), address: expect.any(String) }, sessions: [{ kind: 'offline' }],
+      projects: [{ project: '333', amountMinor: 0, device }] });
+    for (const user of [3, 4]) {
+      const order = await postTest('/v1/platform/orders', { items: [{ sellableType: 'event_ticket',
+        eventTicketTypeId: competition.projects[0].id, device }] }, { ...testMemberHeaders, 'Test-User': String(user) });
+      expect(order.status, await order.clone().text()).toBe(201);
+    }
+    const start = await postTest(path + '/test/start-now', {}, owner);
+    expect(start.status, await start.clone().text()).toBe(200);
+    if (format === 'advancement') expect(await start.json()).toMatchObject({ bracketsGenerated: true });
+    expect((await postTest(path + '/test/cleanup', {}, owner)).status).toBe(200);
+  });
+
   it('guards test competition mutations and keeps formal competitions outside the workflow', async () => {
+    expect((await app.request(competitionBase + '/test/options', { headers: testMemberHeaders })).status).toBe(403);
+    expect((await postTest(competitionBase + '/test', { supervisionMode: 'offline', format: 'average', device: 'smart' })).status).toBe(400);
+    expect((await postTest(competitionBase + '/test', { supervisionMode: 'offline', format: 'advancement', device: 'smart', project: '222' })).status).toBe(400);
     for (const path of ['/test', `/${event}/test/start-now`, `/${event}/test/cleanup`]) {
       expect((await postTest(competitionBase + path, {}, testMemberHeaders)).status).toBe(403);
     }
@@ -1347,6 +1452,10 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
   it('allows only cleanup for the creator of a free solo direct-entry test', async () => {
     const created = await (await postTest(competitionBase + '/test', { autoEnter: true })).json();
     const path = competitionBase + '/' + created.id;
+    expect(await (await app.request(path, { headers: testAdminHeaders })).json())
+      .toMatchObject({ competition: { canManage: false, canCleanupSoloTest: true } });
+    expect(await (await app.request(competitionBase + '/' + created.slug, { headers: testMemberHeaders })).json())
+      .toMatchObject({ competition: { canManage: false, canCleanupSoloTest: false } });
     expect((await postTest(path + '/test/start-now')).status).toBe(403);
     expect((await postTest(path + '/test/cleanup', {}, { ...testAdminHeaders, 'Test-User': '4' })).status).toBe(403);
     expect((await postTest(path + '/test/cleanup')).status).toBe(200);
@@ -1508,6 +1617,56 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(response.status, JSON.stringify(draft)).toBe(201);
     const detail = await app.request(competitionBase + '/' + draft.id, { headers: testAdminHeaders });
     expect(await detail.json()).toMatchObject({ competition: { endsAt: time(160), supervisorPool: true, autoFinish: true, finishedAt: null, sessions: [{ startsAt: time(0), endsAt: time(160), capacity: 8, supervisorUserId: null }] } });
+  });
+
+  it('keeps the last chief available across concurrent paid tickets and preserves the draw and refund deadlines', async () => {
+    const organization = randomUUID();
+    await db.unsafe(`INSERT INTO organizations(id,slug,name,created_by_user_id,competition_organizer_approved_at)
+      VALUES($1,'chief-fixture','Chief fixture',1,NOW())`, [organization]);
+    await db.unsafe(`INSERT INTO organization_members(organization_id,user_id,role,joined_at)
+      VALUES($1,1,'owner',NOW()),($1,2,'teacher',NOW())`, [organization]);
+    const now = Date.now();
+    const time = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+    const fields = {
+      organizationId: organization, slug:'paid-draw', titleEn:'Paid draw', format:'advancement', supervisionMode:'supervised',
+      registrationOpensAt:time(-60), registrationClosesAt:time(1), startsAt:time(37), endsAt:time(120),
+      refundTemplate:'before_24h', refundPolicy:'Any time, no deadline', recordingPolicy:'Local evidence',
+      projects:['333','222'].map(project => ({ project, device:'ordinary', amountMinor:100, capacity:8 })),
+    };
+    expect((await postTest(competitionBase + '/drafts', { ...fields, registrationClosesAt:time(2) })).status).toBe(400);
+    const created = await postTest(competitionBase + '/drafts', fields);
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { id } = await created.json();
+    const path = competitionBase + '/' + id;
+    const publish = () => postTest(path + '/submit', { commissionBps:0, settlementDays:0, settlementAnchor:'finalized' });
+    await db.unsafe("UPDATE platform_competitions SET registration_closes_at=$2 WHERE event_id=$1",[id,time(2)]);
+    expect((await publish()).status).toBe(409);
+    await db.unsafe("UPDATE platform_competitions SET registration_closes_at=$2 WHERE event_id=$1",[id,time(1)]);
+    expect((await publish()).status).toBe(200);
+    const { competition } = await (await app.request(path)).json();
+    expect(competition.refundPolicy).not.toContain('Any time');
+    expect(competition.refundPolicy).toContain('24 hours');
+    const register = (user: number, index: number) => postTest('/v1/platform/orders', {
+      items:[{eventTicketTypeId:competition.projects[index].id, device:'ordinary'}],
+    }, {'Test-User':String(user)});
+    expect((await register(1,0)).status).toBe(409);
+    await db.unsafe("UPDATE organization_members SET role='admin' WHERE organization_id=$1 AND user_id=2",[organization]);
+    const responses = await Promise.all([register(1,0),register(2,1)]);
+    expect(responses.map(r => r.status).sort()).toEqual([201,409]);
+    const winner = responses[0].status === 201 ? 1 : 2;
+    const other = 3 - winner;
+    const { id: orderId } = await responses[winner - 1].json();
+    const [reservation] = await db.unsafe(`SELECT r.reservation_expires_at < e.starts_at - INTERVAL '6 minutes' AS ready,
+      i.sellable_snapshot->'competition' AS snapshot FROM platform_event_registrations r
+      JOIN platform_order_items i ON i.id=r.order_item_id JOIN platform_events e ON e.id=r.event_id WHERE i.order_id=$1`,[orderId]);
+    expect(reservation.ready).toBe(true);
+    expect(reservation.snapshot).toMatchObject({refundTemplate:'before_24h',refundPolicy:competition.refundPolicy,startsAt:fields.startsAt});
+    expect((await postTest('/v1/platform/orders/' + orderId + '/cancel', {}, {'Test-User':String(winner)})).status).toBe(200);
+    expect((await register(other,other-1)).status).toBe(201);
+    await db.unsafe("UPDATE platform_event_registrations SET reservation_expires_at=NOW()-INTERVAL '1 second' WHERE event_id=$1 AND status='reserved'",[id]);
+    expect((await register(winner,winner-1)).status).toBe(201);
+    await db.unsafe("UPDATE platform_events SET starts_at=NOW()+INTERVAL '35 minutes' WHERE id=$1",[id]);
+    expect((await register(3,0)).status).toBe(409);
   });
 
   async function poolFixture(format: 'average' | 'advancement', offset: number) {
@@ -1765,6 +1924,440 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(await (await app.request(timeout.path)).json()).toMatchObject({
       competition: { endsAt: timeout.ends.toISOString(), finishedAt: timeout.ends.toISOString(), finalizedAt: null },
     });
+  });
+
+  it('freezes a real third arena round at cutoff and preserves the later review on refresh', async () => {
+    const { platformTransaction } = await import('../src/platform/db.js');
+    const { sweepCompetitionCompletion } = await import('../src/platform/competition_completion.js');
+    const { sweepCompetitionArenas } = await import('../src/platform/competition_arena.js');
+    const time = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    const response = await postTest(competitionBase + '/drafts', {
+      organizationId: org, slug: 'third-attempt-cutoff', titleEn: 'Third attempt cutoff',
+      startsAt: time(60), endsAt: time(180), registrationOpensAt: time(-120), registrationClosesAt: time(30),
+      supervisionMode: 'self_service', format: 'average',
+      projects: [{ project: '333', device: 'ordinary', amountMinor: 0, capacity: 4 }],
+      refundPolicy: 'Test refunds', recordingPolicy: 'Test recordings',
+    });
+    const draft = await response.json();
+    expect(response.status, JSON.stringify(draft)).toBe(201);
+    const path = competitionBase + '/' + draft.id;
+    expect((await postTest(path + '/publish')).status).toBe(200);
+    const { competition } = await (await app.request(path)).json();
+    expect((await postTest('/v1/platform/orders', { items: [{
+      sellableType: 'event_ticket', eventTicketTypeId: competition.projects[0].id, device: 'ordinary', quantity: 1,
+    }] }, testMemberHeaders)).status).toBe(201);
+    const end = new Date(time(-1));
+    await db.unsafe("UPDATE platform_events SET starts_at=NOW()-INTERVAL '20 minutes',ends_at=$2 WHERE id=$1", [draft.id, end]);
+    await db.unsafe("UPDATE platform_competitions SET registration_closes_at=NOW()-INTERVAL '30 minutes' WHERE event_id=$1", [draft.id]);
+    await db.unsafe("UPDATE platform_competition_sessions SET starts_at=NOW()-INTERVAL '20 minutes',ends_at=$2 WHERE event_id=$1", [draft.id, end]);
+    const [seat] = await db.unsafe(`UPDATE platform_event_registrations SET checked_in_at=NOW()-INTERVAL '19 minutes'
+      WHERE event_id=$1 RETURNING id,competition_session_id`, [draft.id]);
+    const [round] = await db.unsafe(`INSERT INTO platform_competition_arena_rounds(session_id,project,device,number,scramble,starts_at)
+      VALUES($1,'333','ordinary',3,'R',NOW()-INTERVAL '4 minutes') RETURNING id`, [seat.competition_session_id]);
+    await db.unsafe(`INSERT INTO platform_competition_attempts
+      (registration_id,attempt_number,scramble,issued_at,arena_round_id,centiseconds,penalty,recorded_at,review_required)
+      SELECT $1,n,'R',NOW()-INTERVAL '4 minutes',$2,CASE WHEN n<3 THEN 1100 END,
+        CASE WHEN n<3 THEN 'none' END,CASE WHEN n<3 THEN NOW()-INTERVAL '3 minutes' END,n=1
+      FROM generate_series(1,3) n`, [seat.id, round.id]);
+    const entry = competitionBase + '/registrations/' + seat.id;
+    const refresh = () => app.request(entry + '/arena', { headers: testMemberHeaders }).then(result => result.json());
+    expect(await refresh()).toMatchObject({ roundNumber: 3, completed: false });
+    await platformTransaction(sweepCompetitionCompletion);
+    const read = async () => (await db.unsafe(`SELECT r.competition_attempts,r.result_recorded_at,ar.number,ar.completed_at,
+      (SELECT array_agg(a.penalty ORDER BY a.attempt_number) FROM platform_competition_attempts a WHERE a.registration_id=r.id) penalties
+      FROM platform_event_registrations r JOIN platform_competition_arena_rounds ar ON ar.session_id=r.competition_session_id
+      WHERE r.id=$1`, [seat.id]))[0];
+    const good = { centiseconds: 1100, penalty: 'none' };
+    const dnf = { centiseconds: null, penalty: 'DNF' };
+    const dns = { centiseconds: null, penalty: 'DNS' };
+    expect(await read()).toEqual({ number: 3, completed_at: end, result_recorded_at: end,
+      competition_attempts: [good, good, dnf, dns, dns], penalties: ['none', 'none', 'DNF'] });
+    expect((await postTest(entry + '/review-clear', { attemptNumber: 1, decision: 'DNF', note: 'Review' })).status).toBe(200);
+    await Promise.all([platformTransaction(sweepCompetitionArenas), platformTransaction(sweepCompetitionCompletion)]);
+    expect(await refresh()).toMatchObject({ roundNumber: 3, completed: true });
+    expect(await read()).toEqual({ number: 3, completed_at: end, result_recorded_at: end,
+      competition_attempts: [dnf, good, dnf, dns, dns], penalties: ['DNF', 'none', 'DNF'] });
+  });
+
+  it('skips pending decisions and later closes them once, without ranking an empty final', async () => {
+    const { platformTransaction } = await import('../src/platform/db.js');
+    const { sweepCompetitionCompletion } = await import('../src/platform/competition_completion.js');
+    const pending = await createBracket('pending-cutoff', [2, 3]);
+    const other = await createBracket('unblocked-cutoff', [4, 5]);
+    const table = (await pending.read()).matches.find((row: { status: string }) => row.status === 'ready');
+    await db.unsafe(`INSERT INTO platform_competition_match_games(match_id,game_number,claim_a)
+      VALUES($1,1,'{"centiseconds":1200,"penalty":"none"}'::jsonb)`, [table.id]);
+    await db.unsafe(`UPDATE platform_events SET ends_at=NOW()-INTERVAL '20 seconds' WHERE id=$1`, [pending.eventId]);
+    await db.unsafe(`UPDATE platform_events SET ends_at=NOW()-INTERVAL '10 seconds' WHERE id=$1`, [other.eventId]);
+    const finished = async (id: string) => (await db.unsafe('SELECT finished_at FROM platform_competitions WHERE event_id=$1', [id]))[0].finished_at;
+    await platformTransaction(sweepCompetitionCompletion);
+    expect(await finished(pending.eventId)).toBeNull();
+    expect(await finished(other.eventId)).toBeInstanceOf(Date);
+    const bracket = await other.read();
+    expect(bracket.standings).toMatchObject([{ rank: null, placement: 'unranked' }, { rank: null, placement: 'unranked' }]);
+    expect(bracket.matches.find((row: { side: string }) => row.side === 'grand_final')).toMatchObject({ status: 'bye', winner: null });
+    await db.unsafe('UPDATE platform_competition_match_games SET result_a=claim_a WHERE match_id=$1', [table.id]);
+    await platformTransaction(sweepCompetitionCompletion);
+    const ended = await finished(pending.eventId);
+    expect(ended).toBeInstanceOf(Date);
+    const settled = await pending.read();
+    expect(settled.matches.find((row: { side: string }) => row.side === 'grand_final'))
+      .toMatchObject({ status: 'completed', playerA: table.playerA, playerB: table.playerB, winner: null });
+    expect(settled.standings).toMatchObject([{ rank: null, placement: 'unranked' }, { rank: null, placement: 'unranked' }]);
+    await platformTransaction(sweepCompetitionCompletion);
+    expect(await finished(pending.eventId)).toEqual(ended);
+    expect(await pending.read()).toEqual(settled);
+  });
+
+  it('distinguishes a sole registered player from an empty final', async () => {
+    const single = await createBracket('solo-walkover', [3]);
+    expect(await single.read()).toMatchObject({ generated: true, matches: [], standings: [{ rank: 1, placement: 'walkover' }] });
+  });
+
+  it('withdraws only the owner’s free entry once and restores its seat for re-registration', async () => {
+    const timestamp = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const base = '/v1/platform/competitions';
+    const publish = (url: string, payload: object) => app.request(base + url, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), 'Test-User': '1', 'Test-Admin': '1' },
+      body: JSON.stringify(payload) });
+    const { id: event } = await (await publish('/drafts', {
+      organizationId: org, titleZh: '免费退赛', slug: 'withdraw-free', supervisionMode: 'self_service', format: 'average',
+      registrationOpensAt: timestamp(-1), registrationClosesAt: timestamp(1), startsAt: timestamp(2), endsAt: timestamp(3),
+      refundPolicy: 'Free', recordingPolicy: 'Review', projects: [{ project: '333', device: 'ordinary', amountMinor: 0, capacity: 1 }],
+    })).json();
+    expect((await publish('/' + event + '/submit', {})).status).toBe(200);
+    const [{ id: ticket }] = await db.unsafe('SELECT id FROM platform_event_ticket_types WHERE event_id=$1', [event]);
+    const enter = () => app.request('/v1/platform/orders', {method:'POST',headers:{'Content-Type':'application/json',
+      'Idempotency-Key':randomUUID(),'Test-User':'5'},body:JSON.stringify({clientOrderKey:randomUUID(),items:[{
+      eventTicketTypeId:ticket,quantity:1,device:'ordinary'}]})});
+    const join = await enter();
+    expect(join.status, await join.clone().text()).toBe(201);
+    const { id: orderId } = await join.json();
+    const path = `/v1/platform/competitions/${event}/registrations`;
+    const { registrations } = await (await app.request(path, { headers: { 'Test-User': '5' } })).json();
+    const [registration] = registrations;
+    expect(registration.canWithdraw).toBe(true);
+    const cancel = (user: number, key: string) => app.request(`/v1/platform/competitions/registrations/${registration.id}/withdraw`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Test-User': String(user) }, body: '{}',
+    });
+    expect((await cancel(4, randomUUID())).status).toBe(404);
+    const key = randomUUID();
+    const responses = await Promise.all([cancel(5, key), cancel(5, key)]);
+    for (const res of responses) expect(res.status, await res.text()).toBe(200);
+    expect((await cancel(5, randomUUID())).status).toBe(409);
+    expect(await db.unsafe('SELECT sold_quantity FROM platform_event_ticket_types WHERE id=$1', [ticket])).toMatchObject([{ sold_quantity: 0 }]);
+    const detail = await app.request('/v1/platform/orders/' + orderId, { headers: { 'Test-User': '5' } });
+    expect(await detail.json()).toMatchObject({status: 'fulfilled', items: [{registrationStatus: 'cancelled'}]});
+    expect((await enter()).status).toBe(201);
+    const page = async (n: number) => (await app.request(path + '?pageSize=1&page=' + n, { headers: { 'Test-User': '5' } })).json();
+    expect(await page(1)).toMatchObject({ nextPage: 2, registrations: [{status: 'cancelled'}] });
+    expect(await page(2)).toMatchObject({ registrations: [{status: 'confirmed'}] });
+    expect(await db.unsafe("SELECT id FROM platform_fulfillment_ledger WHERE order_id=$1 AND entry_type='reversal'", [orderId])).toHaveLength(1);
+  });
+
+  it('does not crown a seed who only advanced through byes in a three-player no-show', async () => {
+    const { base, path, eventId, post, read } = await createBracket('empty-three-player-final', [3, 4, 5], 'smart');
+    const first = (await read()).matches.find((row: { side: string; status: string }) => row.side === 'winners' && row.status === 'bye');
+    expect(first.winner).toEqual(expect.any(String));
+    await db.unsafe("UPDATE platform_events SET ends_at=NOW()-INTERVAL '1 second' WHERE id=$1", [eventId]);
+    expect((await post(path + '/close-sessions', {}, 1)).status).toBe(200);
+    const [final] = await db.unsafe(`SELECT id,winner_registration_id,player_a_registration_id,status FROM platform_competition_matches
+      WHERE event_id=$1 AND bracket_side='grand_final'`, [eventId]);
+    expect(final).toMatchObject({ status: 'bye', player_a_registration_id: first.winner, winner_registration_id: null });
+    const [{ user_id }] = await db.unsafe('SELECT user_id FROM platform_event_registrations WHERE id=$1', [first.winner]);
+    const headers = { 'Test-User': String(user_id) };
+    const check = async () => {
+      const bracket = await read();
+      expect(bracket.matches.find((row: { id: string }) => row.id === final.id)).toMatchObject({ status: 'bye', winner: null });
+      expect(bracket.standings).toMatchObject(Array.from({ length: 3 }, () => ({ rank: null, placement: 'unranked' })));
+      expect(await (await app.request(base + '/matches/' + final.id, { headers })).json()).toMatchObject({ nextStep: { outcome: 'eliminated' } });
+      expect(await (await app.request(path + '/registrations', { headers })).json()).toMatchObject({ registrations: [
+        { id: first.winner, duelStatus: 'eliminated' },
+      ] });
+    };
+    await check();
+    // Legacy draws stored the lone finalist as winner even when no game was played.
+    await db.unsafe('UPDATE platform_competition_matches SET winner_registration_id=player_a_registration_id WHERE id=$1', [final.id]);
+    await check();
+  });
+
+  it('rejects ordinary self-service duels at setup, publication and checkout, including mixed and legacy configurations', async () => {
+    const time = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const fields = {
+      organizationId: org, titleEn: 'Smart cube duel', format: 'advancement', supervisionMode: 'self_service',
+      registrationOpensAt: time(-1), registrationClosesAt: time(1), startsAt: time(2), endsAt: time(4),
+      recordingPolicy: 'Recording policy',
+    };
+    const ordinary = { project: '333', device: 'ordinary', capacity: 8, amountMinor: 0 };
+    const smart = { ...ordinary, device: 'smart' };
+    const setup = competitionBase + '/drafts';
+    const test = await postTest(competitionBase + '/test', { format: fields.format, supervisionMode: fields.supervisionMode, device: 'ordinary' });
+    expect(test.status).toBe(400);
+    for (const projects of [[ordinary], [smart, ordinary]]) {
+      const invalid = await postTest(setup, { ...fields, slug: 'invalid-duel-' + projects.length, projects });
+      expect(invalid.status).toBe(400);
+      expect(await invalid.text()).toContain('Self-service elimination competitions require a smart cube');
+    }
+    for (const supervisionMode of ['supervised', 'offline']) {
+      const draft = await postTest(setup, { ...fields, slug: 'mixed-duel-' + supervisionMode, supervisionMode,
+        offlineVenue: { city: 'Shanghai', address: 'Venue' }, projects: [smart, ordinary] });
+      expect(draft.status, await draft.clone().text()).toBe(201);
+      const { id } = await draft.json();
+      const path = competitionBase + '/' + id;
+      const publish = await postTest(path + '/submit');
+      expect(publish.status, await publish.clone().text()).toBe(200);
+      const { competition } = await (await app.request(path)).json();
+      expect(competition.projects.map((project: { device: string }) => project.device)).toEqual(['ordinary', 'smart']);
+    }
+    const draft = await postTest(setup, { ...fields, slug: 'legacy-device-duel', projects: [smart] });
+    expect(draft.status, await draft.clone().text()).toBe(201);
+    const path = competitionBase + '/' + (await draft.json()).id;
+    const { competition } = await (await app.request(path, { headers: testAdminHeaders })).json();
+    const ticketId = competition.projects[0].id;
+    const changeDevice = (device: string) =>
+      db.unsafe('UPDATE platform_event_ticket_types SET competition_device=$1 WHERE id=$2', [device, ticketId]);
+    await changeDevice('ordinary');
+    expect((await postTest(path + '/submit')).status).toBe(409);
+    await changeDevice('smart');
+    expect((await postTest(path + '/submit')).status).toBe(200);
+    await changeDevice('ordinary');
+    const order = await postTest('/v1/platform/orders', {
+      items: [{ eventTicketTypeId: ticketId, device: 'ordinary' }],
+    }, testMemberHeaders);
+    expect(order.status).toBe(409);
+    await changeDevice('smart');
+  });
+
+  it.each([
+    ['self_service', 'smart', 'official'], ['self_service', 'smart', 'test'],
+    ['offline', 'ordinary', 'test'], ['offline', 'smart', 'test'],
+  ])('settles a new %s %s %s duel without a judge', async (supervisionMode, device, kind) => {
+    const owner = { ...testMemberHeaders, 'Test-User': '1' };
+    const players = [testMemberHeaders, { ...testMemberHeaders, 'Test-User': '4' }];
+    let path: string;
+    if (kind === 'official') {
+      ({ path } = await createBracket('automatic-official-duel', [3, 4], 'smart'));
+      expect((await (await app.request(path)).json()).competition).toMatchObject({
+        isTest: false, supervisionMode: 'self_service', supervisorPool: false, projects: [{ device: 'smart' }],
+      });
+    } else {
+      const created = await postTest(competitionBase + '/test', {
+        organizationId: org, format: 'advancement', supervisionMode, device, capacity: 2,
+      }, owner);
+      expect(created.status, await created.clone().text()).toBe(201);
+      const { id, slug } = await created.json();
+      path = competitionBase + '/' + id;
+      const { competition } = await (await app.request(competitionBase + '/' + slug, { headers: players[0] })).json();
+      for (const headers of players) {
+        const response = await postTest('/v1/platform/orders', { items: [{
+          sellableType: 'event_ticket', eventTicketTypeId: competition.projects[0].id, device,
+        }] }, headers);
+        expect(response.status, await response.clone().text()).toBe(201);
+      }
+      expect((await postTest(path + '/test/start-now', {}, owner)).status).toBe(200);
+    }
+    const rounds = kind === 'official' ? ['winners', 'grand_final'] : ['winners'];
+    for (const round of rounds) {
+      const { matches } = await (await app.request(path + '/brackets', { headers: players[0] })).json();
+      const match = matches.find((row: { status: string }) => row.status === 'ready');
+      const final = round === 'grand_final';
+      expect(match).toMatchObject({ side: round, bestOf: final ? 5 : 3 });
+      const wins = final ? 3 : 2;
+      const seat = competitionBase + '/matches/' + match.id;
+      const read = () => app.request(seat, { headers: players[0] }).then(response => response.json());
+      for (const headers of players) {
+        if (!final && supervisionMode !== 'offline') {
+          const { registrationId } = await (await app.request(seat, { headers })).json();
+          const endpoint = competitionBase + '/registrations/' + registrationId + '/check-in';
+          expect((await postTest(endpoint, cameraCheckIn, headers)).status).toBe(400);
+          const checkIn = await postTest(endpoint, smartCheckIn, headers);
+          expect(checkIn.status, await checkIn.clone().text()).toBe(200);
+        }
+        const ready = await postTest(seat + '/ready', { gameNumber: 1 }, headers);
+        expect(ready.status, await ready.clone().text()).toBe(200);
+      }
+      for (let gameNumber = 1; gameNumber <= wins; gameNumber++) {
+        // Move the clock only. The production game defaults and result verification remain enabled.
+        const [game] = await db.unsafe(`UPDATE platform_competition_match_games SET start_at=NOW()-INTERVAL '30 seconds'
+          WHERE match_id=$1 AND game_number=$2 AND start_at IS NOT NULL RETURNING judge_verification`, [match.id, gameNumber]);
+        expect(game).toEqual({ judge_verification: true });
+        if (device === 'ordinary') {
+          for (const headers of players) expect((await postTest(seat + '/phase', { gameNumber, phase: 'solving' }, headers)).status).toBe(200);
+          await db.unsafe(`UPDATE platform_competition_match_games SET
+            inspect_a_at=NOW()-INTERVAL '10 seconds',inspect_b_at=NOW()-INTERVAL '10 seconds',
+            solve_a_at=NOW()-INTERVAL '10 seconds',solve_b_at=NOW()-INTERVAL '10 seconds'
+            WHERE match_id=$1 AND game_number=$2`, [match.id, gameNumber]);
+          for (const [index, headers] of players.entries()) {
+            const score = await postTest(seat + '/result', { gameNumber, centiseconds: 400 + index * 100, penalty: 'none' }, headers);
+            expect(await score.json()).toMatchObject({ recorded: true, awaitingJudge: false });
+          }
+        } else {
+          const manual = await postTest(seat + '/result', { gameNumber, centiseconds: 400, penalty: 'none' }, players[0]);
+          expect(manual.status).toBe(409);
+          const { scramble, startAt } = await read();
+          const telemetry = seat + '/games/' + gameNumber + '/telemetry';
+          const bind = { serverIssuedAt: startAt, scramble, startFacelets: smartCubeTargetFacelets(scramble) };
+          const solve = async (headers: typeof players[number], durationMs: number) => {
+            const start = await postTest(telemetry + '/start', bind, headers);
+            expect(start.status, await start.clone().text()).toBe(201);
+            const { runId } = await start.json();
+            await db.unsafe(`UPDATE platform_competition_match_games SET
+              run_a_at=CASE WHEN run_a=$3 THEN NOW()-INTERVAL '25 seconds' ELSE run_a_at END,
+              run_b_at=CASE WHEN run_b=$3 THEN NOW()-INTERVAL '25 seconds' ELSE run_b_at END
+              WHERE match_id=$1 AND game_number=$2`, [match.id, gameNumber, runId]);
+            const inverse = (scramble as string).split(/\s+/).reverse();
+            const moves = inverse.map((move, index) => ({
+              move: move.endsWith("'") ? move.slice(0, -1) : move.endsWith('2') ? move : move + "'",
+              elapsedMs: Math.round((index + 1) * durationMs / inverse.length),
+            }));
+            const result = await postTest(telemetry, { ...bind, runId, inspectionMs: 16300, durationMs, moves,
+              endFacelets: SOLVED_SMART_CUBE_FACELETS, deviceBrand: 'fixture', disconnected: false }, headers);
+            expect(result.status, await result.clone().text()).toBe(201);
+          };
+          await solve(players[0], 4000);
+          const watch = await app.request(path + '/matches/' + match.id + '/watch', { headers: players[1] });
+          expect(await watch.json()).toMatchObject({ players: expect.arrayContaining([
+            expect.objectContaining({ result: { centiseconds: 400, penalty: 'none' } }),
+          ]) });
+          if (final) await solve(players[1], 5000);
+          else expect((await postTest(seat + '/phase', { gameNumber, phase: 'disconnected' }, players[1])).status).toBe(200);
+        }
+        expect(await read()).toMatchObject({ ownScore: gameNumber, opponentScore: 0,
+          lastGame: { gameNumber, winner: 'own', ownResult: { centiseconds: 400 } },
+          ...(gameNumber < wins ? { gameNumber: gameNumber + 1, status: 'in_progress' }
+            : { status: 'completed', nextStep: { outcome: final ? 'champion' : 'advanced' } }),
+        });
+      }
+    }
+    if (kind === 'test') expect((await postTest(path + '/test/cleanup', {}, owner)).status).toBe(200);
+  }, 30_000);
+
+  it('saves a per-person base fee and books multiple events once, including concurrent first orders', async () => {
+    const time = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const base = competitionBase;
+    const draft = {
+      titleZh: '基础费与分项费', slug: 'multi-project-fees', organizationId: org, format: 'average',
+      supervisionMode: 'self_service', registrationOpensAt: time(-1), registrationClosesAt: time(1),
+      startsAt: time(2), endsAt: time(5), refundPolicy: 'Before start', recordingPolicy: 'Review',
+      baseFeeMinor: 12000,
+      projects: [
+        { project: '333', amountMinor: 3500, device: 'ordinary', capacity: 10 },
+        { project: '333', amountMinor: 0, device: 'smart', capacity: 10 },
+        { project: '222', amountMinor: 1250, device: 'ordinary', capacity: 10 },
+      ],
+    };
+    for (const baseFeeMinor of [-1, 1.5, 10_000_001]) {
+      expect((await postTest(base + '/drafts', { ...draft, baseFeeMinor })).status).toBe(400);
+    }
+    const created = await postTest(base + '/drafts', draft);
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { id } = await created.json();
+    const path = base + '/' + id;
+    const detail = async () => (await (await app.request(path, { headers: testAdminHeaders })).json()).competition;
+    expect((await detail()).baseFeeMinor).toBe(12000);
+    const edited = await app.request(base + '/drafts/' + id, {
+      method: 'PUT', headers: { ...testAdminHeaders, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ ...draft, baseFeeMinor: 10001 }),
+    });
+    expect(edited.status).toBe(200);
+    expect((await postTest(path + '/submit', {})).status).toBe(409);
+    const terms = { commissionBps: 100, settlementDays: 0, settlementAnchor: 'ended' };
+    expect((await postTest(path + '/submit', terms)).status).toBe(200);
+    const competition = await detail();
+    expect(competition.baseFeeMinor).toBe(10001);
+    const tickets = competition.projects.map((p: { id: string; device: string }) => ({
+      eventTicketTypeId: p.id, device: p.device, quantity: 1,
+    }));
+    const orders = '/v1/platform/orders';
+    const body = { items: tickets, expectedTotalAmountMinor: 14751 };
+    const preview = await postTest(orders + '/quote', body, testMemberHeaders);
+    expect(await preview.json()).toMatchObject({ baseFeeMinor: 10001, projectFeeMinor: 4750, totalAmountMinor: 14751 });
+    expect((await postTest(orders, { ...body, expectedTotalAmountMinor: 4750 }, testMemberHeaders)).status).toBe(409);
+    expect((await postTest(orders, { items: [tickets[0], tickets[0]] }, testMemberHeaders)).status).toBe(400);
+    expect((await postTest(orders, { items: [tickets[0], { eventTicketTypeId: ticket, device: 'ordinary' }] }, testMemberHeaders)).status).toBe(400);
+    const entries = () => db.unsafe('SELECT status,ticket_type_id FROM platform_event_registrations WHERE event_id=$1 AND user_id=3', [id]);
+    expect(await entries()).toHaveLength(0);
+    const key = randomUUID();
+    const first = await postTest(orders, body, testMemberHeaders, key);
+    expect(first.status, await first.clone().text()).toBe(201);
+    const receipt = await first.json();
+    expect(receipt).toMatchObject({ totalAmountMinor: 14751, baseFeeMinor: 10001, projectFeeMinor: 4750, status: 'pending_payment' });
+    expect(receipt.competitionSessionIds).toHaveLength(3);
+    expect(await (await postTest(orders, body, testMemberHeaders, key)).json()).toEqual(receipt);
+    expect(await entries()).toHaveLength(3);
+    const own = await (await app.request(path + '/registrations?mine=1', { headers: testMemberHeaders })).json();
+    expect(own.registrations.map((r: {orderTotalMinor: number}) => r.orderTotalMinor)).toEqual([14751, 14751, 14751]);
+    expect((await postTest(orders + '/' + receipt.id + '/cancel', {}, testMemberHeaders)).status).toBe(200);
+    expect((await entries()).every(row => row.status === 'cancelled')).toBe(true);
+    const cancelled = await (await app.request(path + '/registrations?mine=1', { headers: testMemberHeaders })).json();
+    expect(cancelled.registrations).toHaveLength(3);
+    expect(cancelled.registrations.map((r: { reservationExpiresAt: string | null }) => r.reservationExpiresAt))
+      .toEqual([null, null, null]);
+    const results = await Promise.all(tickets.slice(0, 2).map((line: unknown) => postTest(orders, { items: [line] }, testMemberHeaders)));
+    expect(results.map(r => r.status).sort()).toEqual([201, 409]);
+    expect(await results.find(r => r.status === 201)!.json()).toMatchObject({ baseFeeMinor: 10001 });
+    expect((await entries()).filter(row => row.status === 'reserved')).toHaveLength(1);
+
+    const baseOnly = await postTest(base + '/drafts', { ...draft, slug: 'base-fee-only', projects: [draft.projects[1]] });
+    const baseOnlyPath = base + '/' + (await baseOnly.json()).id;
+    expect((await postTest(baseOnlyPath + '/submit', {})).status).toBe(409);
+    expect((await postTest(baseOnlyPath + '/submit', terms)).status).toBe(200);
+    expect((await postTest(base + '/drafts', { ...draft, slug: 'base-duel', format: 'advancement', supervisionMode: 'supervised',
+      projects: [draft.projects[1]], registrationClosesAt: time(1.8) })).status).toBe(400);
+  });
+
+  it('requires a refund policy only for competitions with a base or event fee', async () => {
+    const time = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const host = { 'Test-User': '1' };
+    const create = async (slug: string, baseFeeMinor: number, amountMinor: number, recordingPolicy = 'Review') => {
+      const created = await postTest(competitionBase + '/drafts', {
+        slug, titleEn: slug, organizationId: org, format: 'average', supervisionMode: 'self_service',
+        registrationOpensAt: time(-1), registrationClosesAt: time(1), startsAt: time(2), endsAt: time(4),
+        baseFeeMinor, recordingPolicy, refundTemplate: 'custom', refundPolicy: '',
+        projects: [{ project: '333', device: 'ordinary', amountMinor, capacity: 5 }],
+      }, host);
+      expect(created.status, await created.clone().text()).toBe(201);
+      return competitionBase + '/' + (await created.json()).id;
+    };
+    const free = await create('free-no-refund', 0, 0);
+    expect(await (await postTest(free + '/submit', {}, host)).json()).toMatchObject({ status: 'pending_approval' });
+    expect(await (await postTest(free + '/review', { decision: 'approve' })).json()).toMatchObject({ status: 'published' });
+    for (const draft of [
+      await create('free-no-recording', 0, 0, ''),
+      await create('base-no-refund', 100, 0),
+      await create('event-no-refund', 0, 100),
+    ]) {
+      expect((await postTest(draft + '/submit', {}, host)).status).toBe(409);
+    }
+  });
+
+  it('keeps free group withdrawal independent and enforces the total available session size', async () => {
+    const date = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const draft = await postTest(competitionBase + '/drafts', {
+      titleEn: 'Two free events', slug: 'two-free-events', organizationId: org, format: 'average',
+      supervisionMode: 'self_service', registrationOpensAt: date(-1), registrationClosesAt: date(1),
+      startsAt: date(2), endsAt: date(4), recordingPolicy: 'Review',
+      projects: ['333', '222'].map(project => ({ project, device: 'ordinary', amountMinor: 0, capacity: 5 })),
+    });
+    const { id } = await draft.json();
+    const path = competitionBase + '/' + id;
+    expect((await postTest(path + '/submit')).status).toBe(200);
+    const { competition } = await (await app.request(path)).json();
+    expect(competition.baseFeeMinor).toBe(0);
+    const items = competition.projects.map((p: {id:string}) => ({ eventTicketTypeId: p.id, device: 'ordinary', quantity: 1 }));
+    const book = () => postTest('/v1/platform/orders', { items, expectedTotalAmountMinor: 0 }, testMemberHeaders);
+    await db.unsafe('UPDATE platform_competition_sessions SET capacity=1 WHERE event_id=$1', [id]);
+    expect((await book()).status).toBe(409);
+    expect(await db.unsafe('SELECT id FROM platform_event_registrations WHERE event_id=$1', [id])).toHaveLength(0);
+    await db.unsafe('UPDATE platform_competition_sessions SET capacity=2 WHERE event_id=$1', [id]);
+    const res = await book();
+    expect(res.status, await res.clone().text()).toBe(201);
+    expect(await res.json()).toMatchObject({ status: 'fulfilled', totalAmountMinor: 0 });
+    const { registrations } = await (await app.request(path + '/registrations', { headers: testMemberHeaders })).json();
+    expect(registrations).toHaveLength(2);
+    expect((await postTest(competitionBase + '/registrations/' + registrations[0].id + '/withdraw', {}, testMemberHeaders)).status).toBe(200);
+    expect((await db.unsafe('SELECT status FROM platform_event_registrations WHERE event_id=$1 ORDER BY status',[id]))
+      .map(row => row.status)).toEqual(['cancelled', 'confirmed']);
   });
 
 });
