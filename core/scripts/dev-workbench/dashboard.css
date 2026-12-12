@@ -106,3 +106,31 @@ nav .platform-link:hover {color:var(--accent);}
 #work-hours-status:empty { display:none; }
 #work-hours-link { font-size:13px; }
 @media (max-width:650px) { .team-columns { grid-template-columns:1fr; gap:12px; } }
+
+#scramble-stats { border-top:1px solid var(--rule); padding:18px 0 0; margin:20px 0 0; }
+#scramble-stats .section-head { border-bottom:0; padding-bottom:4px; }
+#scramble-stats .section-head h2 { font-size:17px; }
+#stats-state { margin:6px 0 8px; font-size:13px; color:var(--muted); }
+#stats-state:empty { display:none; }
+.stats-disclosure { margin-top:4px; }
+.stats-toggle {
+  display:inline-flex; align-items:center; gap:6px; padding:4px 8px 4px 2px; margin-inline-start:-2px;
+  background:transparent; color:var(--muted); font-size:13px; font-weight:500; border-radius:6px;
+  transition:color 160ms ease, background-color 160ms ease;
+}
+.stats-toggle:hover:enabled { background:color-mix(in srgb,var(--foreground) 6%,transparent); color:var(--foreground); }
+.stats-chevron {
+  flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;
+  transform:rotate(-90deg); transition:transform 220ms cubic-bezier(.22,1,.36,1);
+}
+.stats-toggle[aria-expanded="true"] .stats-chevron { transform:rotate(0deg); }
+.stats-panel {
+  display:grid; grid-template-rows:0fr; opacity:0;
+  transition:grid-template-rows 220ms cubic-bezier(.22,1,.36,1), opacity 180ms ease;
+}
+.stats-panel[data-open="true"] { grid-template-rows:1fr; opacity:1; }
+.stats-panel-inner { min-height:0; overflow:hidden; }
+.stats-panel-inner pre { margin:8px 0 0; padding:10px 12px; border-radius:8px; background:color-mix(in srgb,var(--foreground) 4%,transparent); }
+@media (prefers-reduced-motion:reduce) {
+  .stats-toggle, .stats-chevron, .stats-panel { transition:none; }
+}

@@ -326,6 +326,14 @@ async function readStats() {
     byId('stats-state').textContent = error.message;
   } finally { readingStats = false; }
 }
+const statsToggle = byId('stats-toggle');
+const statsOutputPanel = byId('stats-output-panel');
+statsToggle.onclick = () => {
+  const open = statsToggle.getAttribute('aria-expanded') !== 'true';
+  statsToggle.setAttribute('aria-expanded', String(open));
+  statsOutputPanel.dataset.open = open ? 'true' : 'false';
+  statsOutputPanel.inert = !open;
+};
 for (const action of ['start', 'log']) byId('stats-' + action).onclick = async () => {
   if (statsAction) return;
   statsAction = true;
