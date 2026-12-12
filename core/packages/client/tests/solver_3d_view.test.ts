@@ -39,8 +39,12 @@ describe('unbounded 3D puzzle view controls', () => {
       'utf8',
     );
 
-    expect(simPage).toContain("settingsRef.current.dragEmpty === 'view'");
-    expect(simPage).toContain('orbitSceneFree(world, dx, dy, k)');
+    for (const handler of ['const orbitView =', 'world.controller.onOrbit =']) {
+      const body = simPage.split(handler)[1]?.split('syncViewToSettings();')[0];
+      expect(body, handler).toMatch(
+        /renderSettingsRef\.current\.dragEmpty === 'view' \|\| renderSettingsRef\.current\.pointerTurns === false\) \{\s*orbitSceneFree\(world, dx, dy, k\)/,
+      );
+    }
     expect(simPage).toContain('orbit: orbitView');
     expect(twistySection).toContain("dragEmptyRef.current === 'view'");
     expect(twistySection).toContain('applyFreeOrbitDelta(');
