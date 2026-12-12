@@ -1,6 +1,14 @@
-import { ShaderMaterial, type Matrix4 } from 'three';
+import { Color, DataTexture, FloatType, RGBAFormat, ShaderMaterial, type Matrix4 } from 'three';
 import { SIZE, STICKER_OUTLINE_WIDTH, type SpeedOrder } from '../define';
 import { BRUSHED, RESIN, speedDimensions } from './speedMold';
+
+import { CUBE_FILL } from '../../support/cube-colors';
+
+// Only map the stock diagram inks to moulded ABS. User palettes, solver masks
+// and individual painted stickers come straight from the normal renderer.
+export const abs = new Map(Object.entries({
+  L: 0xff7818, R: 0xf62439, U: 0xf8fafc, D: 0xfeed16, B: 0x0756e9, F: 0x04d76f,
+}).map(([key, hex]) => [new Color(CUBE_FILL[key as keyof typeof CUBE_FILL]).getHex(), new Color(hex)]));
 
 // A camera-relative product lighting rig. All inputs, shading and reflections
 // here are linear. Let Three do the single conversion to the output colour space.
@@ -14,11 +22,18 @@ const vertexShader = /* glsl */ `
   attribute float rimDistance;
   uniform float spread;
   uniform float mm;
-  uniform mat4 neighbors[BODY_COUNT];
+  #if ORDER >= 5
+    uniform highp sampler2D nearby;
+  #else
+    uniform mat4 neighbors[BODY_COUNT];
+  #endif
   centroid varying vec4 vPaint;
   centroid varying vec3 vNormal, vEye, vLocal, vLocalN, vPosition;
   centroid varying float vRim;
   centroid varying vec3 vSurface;
+  #if ORDER >= 6
+    flat varying vec4 vPadX, vPadY;
+  #endif
 
   float distanceToBody(vec3 p, vec3 home, float radius) {
     vec3 extent = mix(vec3(INNER_HALF), vec3(OUTER_HALF), abs(home));
@@ -35,8 +50,15 @@ const vertexShader = /* glsl */ `
     if (bodyInfo.w < 0.) return 1.;
     vec2 nearest = vec2(8.);
     for (int i = 0; i < BODY_COUNT; ++i) {
-      if (i == int(bodyInfo.w)) continue;
-      mat4 body = neighbors[i];
+      #if ORDER >= 5
+        vec4 indices = texelFetch(nearby, ivec2(4 + i / 4, int(bodyInfo.w)), 0);
+        int j = int(indices[i % 4]);
+        mat4 body = mat4(texelFetch(nearby, ivec2(0, j), 0), texelFetch(nearby, ivec2(1, j), 0),
+                         texelFetch(nearby, ivec2(2, j), 0), texelFetch(nearby, ivec2(3, j), 0));
+      #else
+        if (i == int(bodyInfo.w)) continue;
+        mat4 body = neighbors[i];
+      #endif
       vec3 d = p - body[3].xyz;
       if (dot(d,d) > AO_RANGE_SQ) continue;
       vec3 q = d * mat3(body), n = normalInCube * mat3(body);
@@ -49,9 +71,9 @@ const vertexShader = /* glsl */ `
 
   void main() {
     vec3 p = position;
-    bool center = ORDER == 3 && bodyInfo.w >= 0. && bodyInfo.x == 0. && bodyInfo.y == 0.;
+    bool center = (ORDER % 2 == 1) && bodyInfo.w >= 0. && bodyInfo.x == 0. && bodyInfo.y == 0.;
     // Lift only the lid on the centre. The tension dial stays on its carriage.
-    if (surface.x == 2.0 && center) p.z += 12.0 * spread;
+    if (surface.x == 2.0 && center) p.z += (ORDER == 3 ? 12. : 9.) * spread;
     vec4 block = instanceMatrix * vec4(p, 1.);
     vec4 pos = modelViewMatrix * block;
     vRim = rimDistance;
@@ -76,6 +98,12 @@ const vertexShader = /* glsl */ `
     vNormal = normalMatrix * mat3(instanceMatrix) * coat;
     vEye = -pos.xyz;
     vPaint = surface.x == 0.0 ? paintX : surface.x == 1.0 ? paintY : paintZ;
+    #if ORDER >= 6
+      // All pads have a Z cap. Wings also have X, corners both X and Y.
+      vec2 activeCaps = step(vec2(OUTER_MID - .01), bodyInfo.xy);
+      vPadX = vec4(paintX.rgb, activeCaps.x);
+      vPadY = vec4(paintY.rgb, activeCaps.y);
+    #endif
     gl_Position = projectionMatrix * pos;
   }
 `;
@@ -88,6 +116,9 @@ const fragmentShader = /* glsl */ `
   centroid varying vec3 vNormal, vEye, vLocal, vLocalN, vPosition;
   centroid varying float vRim;
   centroid varying vec3 vSurface;
+  #if ORDER >= 6
+    flat varying vec4 vPadX, vPadY;
+  #endif
 
   // Rounded softbox with a feathered skirt and a narrower reflecting strip.
   float panel(vec3 r, vec3 axis, vec2 size, float blur, float angle) {
@@ -121,6 +152,11 @@ const fragmentShader = /* glsl */ `
     vec3 a = abs(n);
     vec2 q = (a.x > max(a.y, a.z) ? p.yz : a.y > a.z ? p.xz : p.xy) / 1.65;
     bool cylinder = vSurface.z > .5 && a.z < .4;
+    #ifdef CORNER_TURN
+      vec3 normalUnit = normalize(n);
+      vec3 tangent = normalize(cross(normalUnit, abs(normalUnit.y) > .9 ? vec3(1,0,0) : vec3(0,1,0)));
+      q = vec2(dot(p,tangent), dot(p,cross(normalUnit,tangent))) / 1.65;
+    #endif
     if (cylinder) q = vec2(atan(p.y,p.x)*5.411268, p.z / 1.65);
     vec2 period = vec2(1.,1.7320508);
     vec2 b = mod(q, period) - period*.5;
@@ -129,8 +165,12 @@ const fragmentShader = /* glsl */ `
     float d = max(abs(u.x), dot(abs(u),vec2(.5,.8660254)));
     float w = clamp(fwidth(d),.014,.25);
     float edge = smoothstep(.40-w,.40+w,d) - smoothstep(.475-w,.475+w,d);
-    return (edge * (.16 + .32*u.y) - .04) * (1.-smoothstep(.12,.25,w))
-      * (cylinder ? 1. : smoothstep(.83,.99,max(a.x,max(a.y,a.z))));
+    float relief = (edge * (.16 + .32*u.y) - .04) * (1.-smoothstep(.12,.25,w));
+    #ifdef CORNER_TURN
+      return relief;
+    #else
+      return relief * (cylinder ? 1. : smoothstep(.83,.99,max(a.x,max(a.y,a.z))));
+    #endif
   }
 
   void main() {
@@ -151,12 +191,24 @@ const fragmentShader = /* glsl */ `
       if (id == 5.) base = vec3(.49,.53,.61);
       if (id == 6.) base = vec3(.012,.305,.46);
       if (id == 7.) base = vec3(.78,.51,.228);
-      if (id == 8.) base *= 1. + cells(vLocal, vLocalN);
+      if (id == 8.) {
+        #if ORDER >= 6
+          // The mould split crosses triangles. Resolve it in millimetres per
+          // fragment so a pad cannot interpolate between two plastic colours.
+          vec2 reach = mix(vec2(-100.), vLocal.xy, vec2(vPadX.w, vPadY.w));
+          vec2 seam = vec2(reach.x - reach.y, max(reach.x, reach.y) - vLocal.z);
+          vec2 aa = max(.5 * fwidth(seam), .001);
+          vec2 side = smoothstep(-aa, aa, seam);
+          base = mix(vPaint.rgb, mix(vPadY.rgb, vPadX.rgb, side.x), side.y);
+        #endif
+        base *= 1. + cells(vLocal, vLocalN);
+      }
       if (id == 9.) base = vec3(.015);
     }
 
     float ao = vSurface.y;
     if (shell) {
+      #ifndef CORNER_TURN
       // The fine parting line between two injections shares one continuous
       // fillet. Filter the groove over the pixel footprint when zooming out.
       vec3 q = id == 0. ? vLocal.xyz : id == 1. ? vLocal.yzx : vLocal.zxy;
@@ -164,6 +216,7 @@ const fragmentShader = /* glsl */ `
       vec2 grad = vec2(dFdx(seam),dFdy(seam));
       float width = sqrt(.028*.028 + dot(grad,grad)/12.);
       ao *= 1. - .48 * exp(-.5*seam*seam/(width*width)) * (.028/width);
+      #endif
       base *= 1. - .165 * smoothstep(.7,.96,min(min(base.x,base.y),base.z));
     }
     vec3 key = normalize(vec3(-.50,.82,.56));
@@ -184,7 +237,7 @@ const fragmentShader = /* glsl */ `
       diffuse = base * (.31 + .93*sky + .24*n.y);
       specular = base*studio*.47;
     }
-    #if ORDER == 4
+    #if ORDER >= 4
     // Camera light on a circular brushed finish. Reuse the cap rim field
     // for the disc radius and filter the two lobes below pixel scale.
     if (id == ${BRUSHED}.0) {
@@ -209,27 +262,106 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder): ShaderMaterial {
+// A 7x7 has 218 exposed pieces. Its full matrix array would overflow many
+// mobile GPUs' uniform limits. Each texture row stores one world pose and
+// the eight closest neighbours, shared by every vertex of that moulding.
+export class BodyTexture extends DataTexture {
+  private readonly rows: Float32Array;
+  private readonly distances = new Float32Array(8);
+
+  constructor(count: number) {
+    const rows = new Float32Array(24 * count);
+    super(rows, 6, count, RGBAFormat, FloatType);
+    this.rows = rows;
+  }
+
+  refresh(poses: Matrix4[]) {
+    const { rows, distances } = this;
+    for (let i = 0; i < poses.length; i++) {
+      const p = poses[i].elements;
+      rows.set(p, i * 24);
+      const offset = i * 24 + 16;
+      distances.fill(Infinity);
+      for (let j = 0; j < poses.length; j++) {
+        if (i === j) continue;
+        const q = poses[j].elements;
+        const d = (p[12] - q[12]) ** 2 + (p[13] - q[13]) ** 2 + (p[14] - q[14]) ** 2;
+        if (d >= distances[7]) continue;
+        let k = 7;
+        while (k > 0 && d < distances[k - 1]) {
+          distances[k] = distances[k - 1];
+          rows[offset + k] = rows[offset + k - 1];
+          k--;
+        }
+        distances[k] = d;
+        rows[offset + k] = j;
+      }
+    }
+    this.needsUpdate = true;
+  }
+}
+
+export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder, nearby?: BodyTexture): ShaderMaterial {
   const { half, cut, gap } = speedDimensions[order];
   const pitch = 2 * half / order;
   const mm = pitch / SIZE;
   const outer = (half - cut - gap) / 2;
-  const inner = order === 2 ? outer : (order === 3 ? cut : cut / 2) - gap / 2;
+  const inner = order === 2 ? outer : cut / (order - 2) - gap / 2;
   return new ShaderMaterial({
     name: 'SpeedCube/ABS',
-    // 56 bodies at most. One mat4 per body also fits the WebGL2 minimum
-    // vertex uniform budget, with room left for the camera and model.
     defines: {
-      ORDER: order, BODY_COUNT: neighbors.length, PITCH: pitch.toFixed(6),
+      ORDER: order, BODY_COUNT: nearby ? 8 : neighbors.length, PITCH: pitch.toFixed(6),
+      OUTER_MID: ((half + cut) / 2).toFixed(6),
       INNER_HALF: inner.toFixed(6), OUTER_HALF: outer.toFixed(6),
       AO_RANGE_SQ: ((order === 2 ? 33 : order === 3 ? 25 : 22) ** 2).toFixed(1),
       DEPTH_SCALE: (28 / half).toFixed(6),
     },
     uniforms: {
       mm: { value: mm }, gloss: { value: 1 }, spread: { value: 0 },
-      neighbors: { value: neighbors }, outlineColor: { value: null },
+      ...(nearby ? { nearby: { value: nearby } } : { neighbors: { value: neighbors } }),
+      outlineColor: { value: null },
       outlineWidth: { value: STICKER_OUTLINE_WIDTH * mm },
     },
     vertexShader, fragmentShader,
+  });
+}
+
+/** Vertex-turning puzzles have rigid pivot meshes, sloping cuts and no
+ * rectangular neighbour grid. Use their mould normals and joint distances,
+ * and share the entire lighting / clear-coat / material pass with NxN. */
+export function cornerMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    name: 'SpeedCube/CornerABS',
+    defines: { CORNER_TURN: 1, ORDER: 0 },
+    uniforms: {
+      gloss: { value: 1 }, spread: { value: 0 },
+      outlineColor: { value: new Color() }, outlineWidth: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 ink;
+      attribute vec2 surface;
+      attribute float rimDistance;
+      uniform float spread;
+      centroid varying vec4 vPaint;
+      centroid varying vec3 vNormal, vEye, vLocal, vLocalN, vPosition, vSurface;
+      centroid varying float vRim;
+      void main() {
+        vec4 p = modelViewMatrix * vec4(position, 1.);
+        vPosition = mat3(modelViewMatrix) * position / ${SIZE.toFixed(1)};
+        vLocal = position;
+        vLocalN = normal;
+        vNormal = normalMatrix * normal;
+        vEye = -p.xyz;
+        vRim = rimDistance;
+        vPaint = vec4(ink, 0.);
+        float opening = smoothstep(0., .55, spread);
+        float ao = mix(surface.y, 1., .72 * opening);
+        if (surface.x < 2.5) ao *= mix(.74 + .26*smoothstep(0., 1.3, rimDistance), 1., opening);
+        else ao *= mix(.51, .99, opening);
+        vSurface = vec3(surface.x, ao, 0.);
+        gl_Position = projectionMatrix * p;
+      }
+    `,
+    fragmentShader,
   });
 }

@@ -1,14 +1,18 @@
 import {
   Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3, type Object3D,
 } from 'three';
-import { FACE, SIZE, supportsSpeedCube, type SpeedOrder } from '../define';
-import { CUBE_FILL } from '../../support/cube-colors';
+import { FACE, SIZE, supportsSpeedOrder, type SpeedOrder } from '../define';
+import { CornerAssembly } from '../speedAssembly';
+import type PyraCube from '../pyra/PyraCube';
+import type SkewbCube from '../skewb/SkewbCube';
+import { buildSpeedPyra } from '../pyra/speedPyra';
+import { buildSpeedSkewb } from '../skewb/speedSkewb';
 import type Cube from './cube';
 import {
   makeSpeedGeometry, speedBasis, speedDirection, speedKind, type SpeedMold,
 } from './speedCubeGeometry';
 import { speedDimensions } from './speedMold';
-import { speedMaterial } from './speedCubeMaterial';
+import { abs, BodyTexture, speedMaterial } from './speedCubeMaterial';
 
 export interface SpeedCubeOptions {
   finish: 'uv' | 'matte';
@@ -18,11 +22,6 @@ export interface SpeedCubeOptions {
 
 const axes = ['x', 'y', 'z'] as const;
 const paint = ['paintX', 'paintY', 'paintZ'];
-// Only map the stock diagram inks to moulded ABS. User palettes, solver masks
-// and individual painted stickers come straight from the normal renderer.
-const abs = new Map(Object.entries({
-  L: 0xff7818, R: 0xf62439, U: 0xf8fafc, D: 0xfeed16, B: 0x0756e9, F: 0x04d76f,
-}).map(([key, hex]) => [new Color(CUBE_FILL[key as keyof typeof CUBE_FILL]).getHex(), new Color(hex)]));
 
 function binding(cube: Cube, order: SpeedOrder, index: number, bodyId: number) {
   const basis = speedBasis(index, order);
@@ -36,11 +35,12 @@ function binding(cube: Cube, order: SpeedOrder, index: number, bodyId: number) {
   const kind = speedKind(index, order);
   const active = (v: number) => Math.abs(v) === (order - 1) / 2;
   const p = speedDirection(index, order);
-  const coord = (v: number) => Math.sign(v) * (active(v) ? half + cut : cut) / 2;
+  const pitch = 2 * cut / Math.max(1, order - 2);
+  const coord = (v: number) => active(v) ? Math.sign(v) * (half + cut) / 2 : v * pitch;
   const home = new Vector3(coord(p.x), coord(p.y), coord(p.z));
   const outer = (v: number) => active(v) ? Math.sign(v) : 0;
   return {
-    index, basis, slots, bodyId, home, direction: home.clone().normalize(),
+    kind, index, basis, slots, bodyId, home, direction: home.clone().normalize(),
     localCenter: home.clone().applyMatrix4(basis.clone().transpose()),
     faces: new Vector3(outer(p.x), outer(p.y), outer(p.z)),
     radius: order === 3 ? (kind === 'center' ? 7.94 : kind === 'edge' ? 5.79 : 4.29)
@@ -72,6 +72,7 @@ type Batch = {
 // partially completed turns. One instance batch for each distinct mould.
 class SpeedCube extends Group {
   private readonly neighbors: Matrix4[];
+  private readonly nearby?: BodyTexture;
   private readonly material: ReturnType<typeof speedMaterial>;
   private readonly unit: Vector3;
   private readonly settledCore = new Quaternion();
@@ -101,19 +102,28 @@ class SpeedCube extends Group {
     const surface = Array.from(cube.initials.keys()).filter(i => speedKind(i, order) !== 'core')
       .map((i, id) => binding(cube, order, i, id));
     this.neighbors = surface.map(() => new Matrix4());
-    this.material = speedMaterial(this.neighbors, order);
-    const parts: SpeedMold[] = ['core'];
-    if (order !== 3) parts.push('guide');
-    if (order !== 2) parts.push('center', 'edge');
-    parts.push('corner');
-    this.batches = parts.map(kind => {
-      const geometry = makeSpeedGeometry(kind, order);
-      // The two even mechanisms use a hidden 3x3 skeleton. Its guide seats
-      // have the same signed axes as the twelve edges of a normal 3x3.
-      const bindings = kind === 'core' ? [binding(cube, 3, 13, -1)]
-        : kind === 'guide' ? Array.from({ length: 27 }, (_, i) => i)
-          .filter(i => speedKind(i) === 'edge').map(i => binding(cube, 3, i, -1))
-        : surface.filter(b => speedKind(b.index, order) === kind);
+    if (order > 4) this.nearby = new BodyTexture(surface.length);
+    this.material = speedMaterial(this.neighbors, order, this.nearby);
+
+    // Even cubes have a concealed belt at the twelve edge positions.
+    const families = new Map<string, ReturnType<typeof binding>[]>([
+      ['core', [binding(cube, 3, 13, -1)]],
+    ]);
+    if (order % 2 === 0) {
+      families.set('guide', Array.from({ length: 27 }, (_, i) => i)
+        .filter(i => speedKind(i) === 'edge').map(i => binding(cube, 3, i, -1)));
+    }
+    // Distinct rails of a high-order cube have distinct stems. Only group
+    // pieces congruent under proper rotations, including paired wings.
+    for (const b of surface) {
+      const key = b.kind + ':' + b.localCenter.x + ':' + b.localCenter.y;
+      const family = families.get(key);
+      if (family) family.push(b);
+      else families.set(key, [b]);
+    }
+    this.batches = Array.from(families, ([key, bindings]) => {
+      const kind: SpeedMold = key === 'guide' ? 'guide' : bindings[0].kind;
+      const geometry = makeSpeedGeometry(kind, order, bindings[0].localCenter);
       geometry.setAttribute('bodyInfo', new InstancedBufferAttribute(
         Float32Array.from(bindings.flatMap(b => [...b.localCenter.toArray(), b.bodyId])), 4));
       const colors = paint.map(name => {
@@ -132,12 +142,13 @@ class SpeedCube extends Group {
     const { flags, color } = r.getStickerOutline();
     this.outlines = flags;
     this.material.uniforms.outlineColor.value = color;
-    if (order === 4) {
+    if (order >= 4) {
       const border = cut / (2 * half);
+      const pitch = 2 * border / (order - 2);
       r.sliceModel = {
-        layerAt: p => p < -border ? 0 : p < 0 ? 1 : p < border ? 2 : 3,
+        layerAt: p => p < -border ? 0 : p >= border ? order - 1 : 1 + Math.floor((p + border) / pitch),
         settle: group => {
-          if (group.layer === this.keyedLayer(group.axis)) {
+          if (order % 2 === 0 && group.layer === this.keyedLayer(group.axis)) {
             this.settledCore.premultiply(group.quaternion).normalize();
           }
         },
@@ -158,7 +169,7 @@ class SpeedCube extends Group {
     this.spread = Math.max(0, Math.min(1, options.spread || 0));
     this.material.uniforms.gloss.value = options.finish === 'matte' ? 0 : 1;
     this.material.uniforms.spread.value = this.spread;
-    this.scale.setScalar(1 / (1 + this.spread * (this.order === 2 ? 0.58 : 0.81)));
+    this.scale.setScalar(1 / (1 + this.spread * (this.order === 2 ? 0.58 : this.order > 4 ? 0.99 : 0.81)));
     this.cube.dirty = true;
   }
 
@@ -178,21 +189,23 @@ class SpeedCube extends Group {
     for (const attr of colors) attr.needsUpdate = true;
   }
 
-  // A concealed corner keys the 4x4 hub to one of each pair of inner
+  // A concealed corner keys the even-order hub to one of each pair of inner
   // slices. Its side on the next axis changes when the hub turns.
   private keyedLayer(axis: string) {
     const p = this.offset.set(-1, -1, -1).applyQuaternion(this.settledCore);
-    return (axis === 'x' ? p.x : axis === 'y' ? p.y : p.z) > 0 ? 2 : 1;
+    return this.order / 2 - ((axis === 'x' ? p.x : axis === 'y' ? p.y : p.z) > 0 ? 0 : 1);
   }
 
-  // The hub stays put on face turns of a 3x3. Its three positive centre
+  // The hub stays put on face turns of an odd cube. Its three positive centre
   // positions capture whole-cube and slice turns without centre spin.
   private alignCore() {
     const { instancedRenderer: r, table } = this.cube;
     const pose = this.corePose.identity();
-    if (this.order === 3) {
+    if (this.order % 2 === 1) {
+      const origin = (this.order ** 3 - 1) / 2;
       for (let a = 0; a < 3; a++) {
-        if (r.getCubeletRenderMatrix(13 + 3 ** a, this.transform)) {
+        const center = origin + (this.order - 1) / 2 * this.order ** a;
+        if (r.getCubeletRenderMatrix(center, this.transform)) {
           this.coreAxes[a].setFromMatrixPosition(this.transform).normalize();
         }
       }
@@ -244,6 +257,7 @@ class SpeedCube extends Group {
       || this.outlines.version !== this.outlineVersion;
     const m = this.transform;
     const axis = this.alignCore();
+    let moved = false;
     for (const batch of this.batches) {
       if (recolor && batch.kind !== 'core' && batch.kind !== 'guide') this.syncPaint(batch);
       const { mesh, bindings } = batch;
@@ -257,7 +271,7 @@ class SpeedCube extends Group {
         } else {
           if (!r.getCubeletRenderMatrix(b.index, m)) continue;
           m.setPosition(0, 0, 0);
-          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * (this.order === 4 ? 26 : 21));
+          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * (this.order > 4 ? 34 : this.order === 4 ? 26 : 21));
           this.center.copy(b.home).applyMatrix4(m).add(this.offset);
           const body = this.neighbors[b.bodyId].copy(m).setPosition(this.center);
           // The fourth row is free in this rotation + centre representation.
@@ -270,8 +284,12 @@ class SpeedCube extends Group {
         }
         if (setPose(mesh, i, m.scale(this.unit))) changed = true;
       }
-      if (changed) mesh.instanceMatrix.needsUpdate = true;
+      if (changed) {
+        mesh.instanceMatrix.needsUpdate = true;
+        moved = true;
+      }
     }
+    if (moved) this.nearby?.refresh(this.neighbors);
     this.colorVersion = colorVersion;
     this.stickerVersion = stickerVersion;
     this.outlineVersion = this.outlines.version;
@@ -280,7 +298,8 @@ class SpeedCube extends Group {
 
   dispose = () => {
     const r = this.cube.instancedRenderer;
-    if (this.order === 4) r.sliceModel = undefined;
+    if (this.order >= 4) r.sliceModel = undefined;
+    this.nearby?.dispose();
     r.staticFrame.removeEventListener('dispose', this.dispose);
     this.removeFromParent();
     for (const { mesh, visible } of this.hidden) mesh.visible = visible;
@@ -294,17 +313,25 @@ class SpeedCube extends Group {
   };
 }
 
-const enabled = new WeakMap<Cube, SpeedCube>();
+export type SpeedPuzzle = Cube | PyraCube | SkewbCube;
+const enabled = new WeakMap<SpeedPuzzle, SpeedCube | CornerAssembly>();
 
-/** Opt-in presentation layer for ordinary two-, three- and four-layer cubes. */
-export function setSpeedCube(cube: Cube, options: SpeedCubeOptions | null): void {
+/** Replace only the visuals. Logical pieces, notation and timelines stay live. */
+export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null): void {
   let model = enabled.get(cube);
-  if (!options || !supportsSpeedCube(cube.order) || cube.isMirror || cube.isSphere) {
+  if (!options) {
     model?.dispose();
+    enabled.delete(cube);
     return;
   }
   if (!model) {
-    model = new SpeedCube(cube, cube.order);
+    if ('puzzleType' in cube) {
+      const assembly = cube.puzzleType === 'skewb' ? buildSpeedSkewb(cube) : buildSpeedPyra(cube);
+      model = new CornerAssembly(cube, assembly);
+    } else {
+      if (!supportsSpeedOrder(cube.order) || cube.isMirror || cube.isSphere) return;
+      model = new SpeedCube(cube, cube.order);
+    }
     enabled.set(cube, model);
   }
   model.configure(options);

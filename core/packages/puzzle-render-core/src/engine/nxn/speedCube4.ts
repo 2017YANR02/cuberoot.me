@@ -77,7 +77,7 @@ function insert(m: Mold, piece: Piece) {
 // Section along a key or stalk: travel, two half-widths, lateral displacement.
 // Keep sharp transitions between retaining shoulders and smooth their perimeters.
 type Section = [number, number, number, number?];
-function carrier(m: Mold, axis: Vector3, u: Vector3, shape: Section[], lobed = false) {
+export function carrier(m: Mold, axis: Vector3, u: Vector3, shape: Section[], lobed = false) {
   const v = axis.clone().cross(u);
   const count = lobed ? 18 : 12;
   const rings = shape.map(([h, a, b, offset = 0]) => {
@@ -106,7 +106,7 @@ function carrier(m: Mold, axis: Vector3, u: Vector3, shape: Section[], lobed = f
 
 // The polished rim catches a narrow highlight around the recessed magnet.
 // The small internal seats are normally hidden and use a simpler profile.
-function capsule(m: Mold, axis: Vector3, seat: Vector3, radius: number) {
+export function capsule(m: Mold, axis: Vector3, seat: Vector3, radius: number) {
   const exposed = radius > 1.8;
   const segments = exposed ? 20 : 12;
   turn(m, axis, RESIN, [[-.49, radius], [.04, radius], [.13, radius * .91],

@@ -7,6 +7,11 @@ export const speedDimensions = {
   2: { half: 25.5, cut: 0,    gap: 0.30, cap: 4.70, rim: 0.77, shoulder: 1.98, corner: 6.80, wing: 0,    center: 0 },
   3: { half: 28,   cut: 28 / 3, gap: 0.27, cap: 4.20, rim: 0.64, shoulder: 1.62, corner: 3.96, wing: 5.72, center: 8.18 },
   4: { half: 30,   cut: 14.4, gap: 0.30, cap: 3.55, rim: 0.53, shoulder: 1.31, corner: 3.15, wing: 5.42, center: 3.03 },
+  // Measured overall sizes. The pitch ratios are estimated from front views
+  // of the GAN562, AoShi V4 and AoFu V5, including their wider outer layers.
+  5: { half: 31, cut: 17.4, gap: 0.25, cap: 3.25, rim: 0.45, shoulder: 1.16, corner: 2.75, wing: 3.76, center: 2.69 },
+  6: { half: 30.75, cut: 17.6, gap: 0.25, cap: 2.95, rim: 0.39, shoulder: 1.10, corner: 2.42, wing: 2.79, center: 2.01 },
+  7: { half: 31, cut: 18.25, gap: 0.25, cap: 2.70, rim: 0.34, shoulder: 1.04, corner: 2.18, wing: 2.32, center: 1.62 },
 } as const;
 
 export const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);

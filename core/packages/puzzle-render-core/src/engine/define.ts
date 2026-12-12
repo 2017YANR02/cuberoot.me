@@ -13,9 +13,12 @@ export type FACE = 0 | 1 | 2 | 3 | 4 | 5;
 export const SIZE = 64;
 
 /** Only physical models available to both the simulator and its renderer. */
-export type SpeedOrder = 2 | 3 | 4;
-export function supportsSpeedCube(order: unknown): order is SpeedOrder {
-  return order === 2 || order === 3 || order === 4;
+export type SpeedOrder = 2 | 3 | 4 | 5 | 6 | 7;
+export function supportsSpeedOrder(order: unknown): order is SpeedOrder {
+  return typeof order === 'number' && Number.isInteger(order) && order >= 2 && order <= 7;
+}
+export function supportsSpeedCube(kind: unknown): kind is SpeedOrder | 'pyraminx' | 'skewb' {
+  return supportsSpeedOrder(kind) || kind === 'pyraminx' || kind === 'skewb';
 }
 
 /** Sticker 内缩几何 —— 彩色贴片每边从 cubelet 面内缩 BORDER + ½·EDGE,露出的深色 frame 即
@@ -57,4 +60,3 @@ export const COLORS: { [key: string]: string } = {
   Gray: "#808080",
   High: "#FF0080",
 };
-

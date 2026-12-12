@@ -44,7 +44,7 @@ import HandsRig from './engine/hands/handsRig';
 import { loadSmplxFullBody } from './engine/hands/handModelMano';
 import { bspSceneAudit, exportSimSvgBsp } from './sim_svg_export_bsp';
 import { exportSimSvg, simSceneSignature, type SimSvgView } from './sim_svg_export';
-import { setSpeedCube } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { setSpeedCube, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { RoomCube } from './room-cube';
 import { lightRoomCube } from './room-lighting';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
@@ -292,7 +292,7 @@ const SIM_QUERY_PARSERS = {
   // = the cubing.js TwistyPlayer. Default 'group' → omitted; 'cubing' is written
   // explicitly. 'engine' is the retired engine-without-panel mode — still parsed so old
   // links degrade to the engine view (treated as 'group' everywhere), no longer in the UI.
-  // 'speed' is a physical model on the same NxN engine.
+  // 'speed' changes the physical model and keeps the active puzzle engine.
   renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
   finish: parseAsStringEnum(['uv', 'matte'] as const),
   spread: parseAsInteger,
@@ -1229,7 +1229,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const cornerCtx: CornerGestureCtx = {
       world,
       dom: renderer.domElement,
-      settings: () => ({ ...settingsRef.current, holdPartialTurn: resolveCaps(world.puzzleKind, 'engine').supports.holdPartialTurn && settingsRef.current.holdPartialTurn }),
+      settings: () => ({ ...renderSettingsRef.current, holdPartialTurn: resolveCaps(world.puzzleKind, 'engine').supports.holdPartialTurn && settingsRef.current.holdPartialTurn }),
       pinching: () => pinching,
       emitMove: (token) => userMoveRef.current?.(token),
       orbit: orbitView,
@@ -1785,13 +1785,13 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   useEffect(() => {
     const world = worldRef.current;
     if (!speedActive || !world || world.puzzleKind !== puzzleParam) return;
-    const cube = world.cube as Cube;
+    const cube = world.cube as SpeedPuzzle;
     return () => { setSpeedCube(cube, null); };
   }, [speedActive, puzzleParam, worldTick]);
   useEffect(() => {
     const world = worldRef.current;
     if (!speedCube || !world || world.puzzleKind !== puzzleParam) return;
-    setSpeedCube(world.cube as Cube, { finish: speedCube.finish, spread: speedCube.spread / 100 });
+    setSpeedCube(world.cube as SpeedPuzzle, { finish: speedCube.finish, spread: speedCube.spread / 100 });
     world.dirty = true;
   }, [speedCube, puzzleParam, worldTick]);
 

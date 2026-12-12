@@ -4,6 +4,7 @@ import {
   type Profile, Mold, turn, pole, X, Y, Z, axes, POM, GRAPHITE, STEEL, TEAL, MAGNET, PAD, SEAM,
   speedDimensions,
 } from './speedMold';
+import { bigBody, bigCore, bigGuide } from './speedBig';
 import { pocketCorner, pocketCore, pocketGuide } from './speedCube2';
 import { revengeBody, revengeCore, revengeGuide } from './speedCube4';
 
@@ -30,14 +31,14 @@ export function speedKind(index: number, order: SpeedOrder = 3): SpeedPart {
 
 export function speedBasis(index: number, order: SpeedOrder = 3): Matrix4 {
   const p = speedDirection(index, order);
-  const signed = axes.map(a => a.clone().multiplyScalar(Math.sign(a.dot(p))));
+  const signed = axes.map(a => a.clone().multiplyScalar(Math.sign(a.dot(p)) || 1));
   const active = signed.filter(a => a.dot(p) === (order - 1) / 2);
   if (!active.length) return new Matrix4();
-  if (order === 4) {
+  if (order >= 4) {
     // Templates use the positive octant. On the wing the offset is +Y, on
     // a centre both offsets are positive. Swap only equivalent outer axes
     // (or the two centre tangents) to avoid reflecting the physical part.
-    const inner = signed.filter(a => a.dot(p) === 0.5);
+    const inner = signed.filter(a => a.dot(p) < (order - 1) / 2);
     let [z, x, y] = [...active, ...inner];
     if (x.clone().cross(y).dot(z) < 0) {
       if (active.length === 2) [x, z] = [z, x];
@@ -60,13 +61,14 @@ type OutlinePoint = { u: number; v: number; nx: number; ny: number; join: number
 // The inboard corners are circular cutaways. At a two-colour seam the two
 // mouldings instead meet at a 45° mitre under a continuous outside radius.
 function outline(order: SpeedOrder, uOuter: boolean, vOuter: boolean, depth: number,
-                 inset: number, radius: number): OutlinePoint[] {
+                 inset: number, radius: number, uMid: number, vMid: number): OutlinePoint[] {
   const { half, cut, gap, shoulder } = speedDimensions[order];
-  const innerMin = order === 4 ? 0 : -cut;
-  const u0 = (uOuter ? cut : innerMin) + gap / 2 + inset;
-  const v0 = (vOuter ? cut : innerMin) + gap / 2 + inset;
-  const u1 = uOuter ? half - depth : cut - gap / 2 - inset;
-  const v1 = vOuter ? half - depth : cut - gap / 2 - inset;
+  const innerHalf = cut / Math.max(1, order - 2);
+  const u0 = (uOuter ? cut : uMid - innerHalf) + gap / 2 + inset;
+  const v0 = (vOuter ? cut : vMid - innerHalf) + gap / 2 + inset;
+  const u1 = uOuter ? half - depth : uMid + innerHalf - gap / 2 - inset;
+  const v1 = vOuter ? half - depth : vMid + innerHalf - gap / 2 - inset;
+  const segments = order < 5 ? 10 : 6;
   const pts: OutlinePoint[] = [];
   const corners: OutlinePoint[][] = [];
   for (let c = 0; c < 4; c++) {
@@ -80,8 +82,8 @@ function outline(order: SpeedOrder, uOuter: boolean, vOuter: boolean, depth: num
       // The small centre has a tighter arc where all four centres meet.
       const correction = order === 4 && !uOuter && !vOuter ? [0.68, 0, -0.37, 0][c] : 0;
       const r = Math.max(0.01, radius + correction - inset);
-      for (let j = 0; j <= 10; j++) {
-        const theta = (c + j / 10) * Math.PI / 2;
+      for (let j = 0; j <= segments; j++) {
+        const theta = (c + j / segments) * Math.PI / 2;
         const nx = Math.cos(theta), ny = Math.sin(theta);
         arc.push({ u: u + r * (nx - (right ? 1 : -1)),
           v: v + r * (ny - (high ? 1 : -1)), nx, ny, join });
@@ -110,21 +112,24 @@ function outline(order: SpeedOrder, uOuter: boolean, vOuter: boolean, depth: num
   return pts;
 }
 
-function face(m: Mold, id: number, active: number[], order: SpeedOrder): void {
+function face(m: Mold, id: number, active: number[], order: SpeedOrder, localCenter: Vector3): void {
   const { half: H, cut, cap, rim, shoulder, corner, wing, center } = speedDimensions[order];
   const ui = (id + 1) % 3, vi = (id + 2) % 3;
   const uOuter = active.includes(ui), vOuter = active.includes(vi);
-  const innerMid = order === 4 ? cut / 2 : 0;
+  const innerHalf = cut / Math.max(1, order - 2);
   const outerMid = (H + cut) / 2;
-  const uMid = uOuter ? outerMid : innerMid, vMid = vOuter ? outerMid : innerMid;
-  const halfU = uOuter ? H - outerMid : cut - innerMid;
-  const halfV = vOuter ? H - outerMid : cut - innerMid;
+  const uMid = uOuter ? outerMid : localCenter.getComponent(ui);
+  const vMid = vOuter ? outerMid : localCenter.getComponent(vi);
+  const halfU = uOuter ? H - outerMid : innerHalf;
+  const halfV = vOuter ? H - outerMid : innerHalf;
   const U = axes[ui], V = axes[vi], W = axes[id];
-  const radius = active.length === 1 ? center : active.length === 2 ? wing : corner;
+  // The fixed centre on odd cubes is rounder than the satellites on its rails.
+  const hub = order >= 5 && uMid === 0 && vMid === 0;
+  const radius = hub ? innerHalf * .77 : active.length === 1 ? center : active.length === 2 ? wing : corner;
   let prev: number[] = [];
   function ring(d: number, inset: number, angle: number, ao: number, top = 0) {
     const side = Math.sin(angle), front = Math.cos(angle);
-    const contour = outline(order, uOuter, vOuter, d + top, inset + top, radius);
+    const contour = outline(order, uOuter, vOuter, d + top, inset + top, radius, uMid, vMid);
     const row = contour.map(({ u, v, nx, ny }) => {
       // Project the silhouette onto a rounded box shared by the adjacent faces.
       const p = W.clone().multiplyScalar(H - d).addScaledVector(U, u).addScaledVector(V, v);
@@ -156,11 +161,12 @@ function face(m: Mold, id: number, active: number[], order: SpeedOrder): void {
     }
     prev = row;
   }
-  for (const offset of [3.2, 1.62, 1.28, 0.91, 0.59, 0.29, 0]) {
-    ring(0, rim, 0, 1, offset * (shoulder / 1.62));
-  }
-  for (let i = 1; i <= 6; i++) {
-    const a = i * Math.PI / 12;
+  // Small caps still need the moulded lip but less tessellation in the crown.
+  const stops = order >= 5 ? [2.4, 1.62, 0.91, 0.38, 0] : [3.2, 1.62, 1.28, 0.91, 0.59, 0.29, 0];
+  for (const offset of stops) ring(0, rim, 0, 1, offset * (shoulder / 1.62));
+  const segments = order >= 5 ? 4 : 6;
+  for (let i = 1; i <= segments; i++) {
+    const a = i * Math.PI / (2 * segments);
     ring(rim * (1 - Math.cos(a)), rim * (1 - Math.sin(a)), a, 1 - 0.32 * Math.sin(a) ** 4);
   }
   ring(rim + 0.41, 0.012, Math.PI / 2, 0.5);
@@ -277,20 +283,27 @@ function core(m: Mold) {
   }
 }
 
-export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3): BufferGeometry {
+export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3, localCenter?: Vector3): BufferGeometry {
   const m = new Mold();
   if (kind === 'core') {
     if (order === 2) pocketCore(m);
     else if (order === 4) revengeCore(m);
-    else core(m);
+    else if (order === 3) core(m);
+    else bigCore(m, order);
   } else if (kind === 'guide') {
     if (order === 4) revengeGuide(m);
+    else if (order === 6) bigGuide(m);
     else pocketGuide(m);
   } else {
     const active = kind === 'center' ? [2] : kind === 'edge' ? [0, 2] : [0, 1, 2];
-    for (const axis of active) face(m, axis, active, order);
+    const { half, cut } = speedDimensions[order];
+    const outer = (half + cut) / 2;
+    const inner = order > 2 && order % 2 === 0 ? cut / (order - 2) : 0;
+    const local = localCenter ?? new Vector3(kind === 'center' ? inner : outer, kind === 'corner' ? outer : inner, outer);
+    for (const axis of active) face(m, axis, active, order, local);
     if (order === 2) pocketCorner(m);
     else if (order === 4) revengeBody(m, kind);
+    else if (order !== 3) bigBody(m, order, kind, local.x, local.y);
     else if (kind === 'center') centerMechanism(m);
     else {
       carriage(m, active, kind === 'edge' ? 3.32 : 2.68);
