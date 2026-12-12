@@ -6,7 +6,7 @@ import { applyFreeOrbitDelta, ORBIT_K } from '@cuberoot/puzzle-render-core/engin
 import type { TwistySettings } from '../TwistySection';
 import type { NativeDragDepth } from '../NativePuzzleControls';
 import type { NativePgSoftwareView } from '../../lib/native-pg-software-view';
-import { trackpadPinchFactor } from '../../lib/cube-trackpad';
+import { bindTrackpadZoom, wheelZoomFactor } from '../../lib/cube-trackpad';
 import { createNativePgScene, type NativePgScenePosition } from './nativePgScene';
 import { attachNativePgPointer } from './gestures/nativePgPointer';
 
@@ -386,17 +386,9 @@ export async function attachNativePgSvgView(
     if (captures.has(event.pointerId)) release(event.pointerId);
   };
   const onWheel = (event: WheelEvent): void => {
-    if (!current() || !viewAt(event)) return;
-    const pinchFactor = options.trackpadZoom ? trackpadPinchFactor(event) : null;
-    if (pinchFactor !== null) {
-      event.preventDefault();
-      if (pinchFactor !== 1) zoom(distance / pinchFactor, true);
-      return;
-    }
-    if (options.settings()?.lockView) return;
+    if (!current() || !viewAt(event) || options.settings()?.lockView || !event.deltaY) return;
     event.preventDefault();
-    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? main.height : 1);
-    zoom(distance * Math.exp(pixels * 0.001));
+    zoom(distance / wheelZoomFactor(event));
   };
   const listen = (target: EventTarget, name: string, listener: EventListener, capture = false): void => {
     target.addEventListener(name, listener, { capture, passive: false });
@@ -459,7 +451,11 @@ export async function attachNativePgSvgView(
     listen(host, 'pointerup', onUp as EventListener);
     listen(host, 'pointercancel', onCancel as EventListener);
     listen(host, 'lostpointercapture', onCancel as EventListener);
-    listen(host, 'wheel', onWheel as EventListener);
+    if (options.trackpadZoom) {
+      disconnect.push(bindTrackpadZoom(host, factor => {
+        if (!touches.size) zoom(distance / factor, true);
+      }, onWheel, event => current() && !!viewAt(event)));
+    } else listen(host, 'wheel', onWheel as EventListener);
     listen(window, 'pointerup', (event) => { touchEnd(event as PointerEvent); onCancel(event as PointerEvent); });
     listen(window, 'pointercancel', (event) => { touchEnd(event as PointerEvent); onCancel(event as PointerEvent); });
     if (typeof ResizeObserver !== 'undefined') {

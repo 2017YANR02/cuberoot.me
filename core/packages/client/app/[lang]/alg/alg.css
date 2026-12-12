@@ -2878,7 +2878,6 @@ button.alg-mirror-line { padding: 0; border: 0; background: none; color: inherit
   }
 
   body[data-site-scenery] .alg-pdf-menu,
-  body[data-site-scenery] .alg-case:not(.af-glass-surface),
   body[data-site-scenery] .alg-admin-modal {
     background: var(--glass-surface-bg);
     box-shadow: var(--glass-shadow);
