@@ -12,7 +12,6 @@ import {
 import { dirname, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { startResult, finishResult } from './recon-ground-truth-results.mts';
 import { runSnapshotGroundTruth, verifyStagedSnapshot } from './recon-staged-snapshot.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -190,7 +189,7 @@ function readStamp() {
   }
 }
 
-function checkStaged({ preflight = false, allowRun = true } = {}) {
+async function checkStaged({ preflight = false, allowRun = true } = {}) {
   const staged = gitLines([
     'diff', '--cached', '--name-status', '--find-renames=100%', '--diff-filter=ACMRD',
   ]);
@@ -238,7 +237,7 @@ function checkStaged({ preflight = false, allowRun = true } = {}) {
     process.stdout.write('Reconstruction changes detected: automatically checking all ground-truth cases.\n');
     // Never fetch/rewrite a staged fixture or stage files as a side effect of a
     // commit. Explicit `run` still supports syncing newly confirmed cases.
-    const status = runGroundTruth({ sync: false, trigger: 'commit' });
+    const status = await runGroundTruth({ sync: false, trigger: 'commit' });
     if (status !== 0) return status;
     return checkStaged({ allowRun: false });
   }
@@ -272,7 +271,8 @@ function clearStamp() {
   }
 }
 
-function runGroundTruth({ sync = true, trigger = process.env.CI ? 'ci' : 'manual' } = {}) {
+async function runGroundTruth({ sync = true, trigger = process.env.CI ? 'ci' : 'manual' } = {}) {
+  const { startResult, finishResult } = await import('./recon-ground-truth-results.mts');
   clearStamp();
   const context = startResult(REPO_ROOT, computeFingerprint(), trigger);
   const finish = (status, message = '') => {
@@ -371,5 +371,5 @@ export function runGroundTruthGate() {
 }
 
 if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
-  process.exitCode = runGroundTruthGate();
+  process.exitCode = await runGroundTruthGate();
 }
