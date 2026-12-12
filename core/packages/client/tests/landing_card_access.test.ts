@@ -289,12 +289,9 @@ describe('homepage development cards', () => {
       }
       expect(host.querySelectorAll('.landing-card-lock').length > 0).toBe(admin);
       const adminArea = host.querySelector('#landing-admin-content');
-      expect(host.querySelector('#card-admin') !== null).toBe(admin);
+      expect(host.querySelector('#card-admin')).toBeNull();
       if (admin) {
-        const dashboard = adminArea?.querySelector('#card-admin');
-        expect(dashboard?.getAttribute('href')).toBe('/zh/admin');
-        expect(dashboard?.textContent).toContain('管理后台');
-        expect(adminArea?.querySelector('.cards-container')?.firstElementChild).toBe(dashboard);
+        expect(adminArea?.querySelector('a[href="/zh/admin"]')).toBeNull();
         const contactDetails = host.querySelector('.landing-contact-details');
         expect(contactDetails).not.toBeNull();
         const footer = host.querySelector('.landing-footer-layout');
