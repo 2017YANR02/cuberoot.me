@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ort from 'onnxruntime-node';
@@ -186,10 +185,6 @@ export function photoServer(detector: Detector) {
 
 if (process.argv[1] && await realpath(process.argv[1]).catch(() => '') === fileURLToPath(import.meta.url)) {
   const detector = await loadDetector(resolve('models'));
-  if (process.env.PHOTO_LOCK_MEMORY === '1') {
-    // Fail closed: an unsuccessful lock must trigger deployment rollback.
-    createRequire(import.meta.url)('./lock-memory.node');
-  }
   const server = photoServer(detector);
   server.listen(3076, '127.0.0.1', () => console.log('Cube photo detector ready'));
   process.once('SIGTERM', () => server.close(() => process.exit(0)));

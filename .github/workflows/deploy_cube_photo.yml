@@ -62,16 +62,20 @@ jobs:
           set -euo pipefail
           stage="$RUNNER_TEMP/photo"
           mkdir -p "$stage/models"
-          headers="$(node -p 'require("node:path").resolve(process.execPath,"../../include/node")')"
-          cc -O2 -Wall -Wextra -Werror -fPIC -shared -I"$headers" lock-memory.c -o "$stage/lock-memory.node"
           cp package.json pnpm-lock.yaml pnpm-workspace.yaml dist/server.mjs ../systemd/cuberoot-photo.service "$stage/"
           cp "$(command -v node)" "$stage/node"
           cp "$GITHUB_WORKSPACE"/detector-assets/docs/models/{*.onnx,detector.json} "$stage/models/"
           cd "$stage"
           pnpm install --prod --frozen-lockfile --ignore-scripts
-          ./node --input-type=module -e 'import {loadDetector} from "./server.mjs"; const d=await loadDetector("models"); await d.close()'
-          # An insufficient per-process limit must fail startup, never silently skip locking.
-          (ulimit -l 0; ./node -e 'require("node:assert/strict").throws(() => require("./lock-memory.node"), {code: "ERR_PHOTO_LOCK"})')
+          # Exercise inference after V8 reclaims memory from the warmup.
+          ./node --max-old-space-size=128 --expose-gc --input-type=module <<'JS'
+          import { loadDetector } from './server.mjs';
+          const detector = await loadDetector('models');
+          global.gc();
+          await detector.probe({ width: 640, height: 480, data: new Uint8ClampedArray(640 * 480 * 4) });
+          global.gc();
+          await detector.close();
+          JS
           tar --exclude='*/bin/napi-v6/darwin' --exclude='*/bin/napi-v6/win32' --exclude='*/bin/napi-v6/linux/arm64' -czf ../photo.tgz .
       - name: Install on the API host with rollback
         env:
@@ -92,5 +96,5 @@ jobs:
           }
           trap cleanup EXIT
           ssh -i ~/.ssh/id "$host" "install -d -m755 /opt/cuberoot-photo && mkdir -m700 '$stage' && tar xzf - -C '$stage'" < "$RUNNER_TEMP/photo.tgz"
-          ssh -i ~/.ssh/id "$host" bash -s -- "$RELEASE_ID" < ops/cube-photo/activate.sh
+          ssh -o ServerAliveInterval=20 -i ~/.ssh/id "$host" bash -s -- "$RELEASE_ID" < ops/cube-photo/activate.sh
           trap - EXIT
