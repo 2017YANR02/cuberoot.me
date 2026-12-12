@@ -62,12 +62,16 @@ jobs:
           set -euo pipefail
           stage="$RUNNER_TEMP/photo"
           mkdir -p "$stage/models"
+          headers="$(node -p 'require("node:path").resolve(process.execPath,"../../include/node")')"
+          cc -O2 -Wall -Wextra -Werror -fPIC -shared -I"$headers" lock-memory.c -o "$stage/lock-memory.node"
           cp package.json pnpm-lock.yaml pnpm-workspace.yaml dist/server.mjs ../systemd/cuberoot-photo.service "$stage/"
           cp "$(command -v node)" "$stage/node"
           cp "$GITHUB_WORKSPACE"/detector-assets/docs/models/{*.onnx,detector.json} "$stage/models/"
           cd "$stage"
           pnpm install --prod --frozen-lockfile --ignore-scripts
           ./node --input-type=module -e 'import {loadDetector} from "./server.mjs"; const d=await loadDetector("models"); await d.close()'
+          # An insufficient per-process limit must fail startup, never silently skip locking.
+          (ulimit -l 0; ./node -e 'require("node:assert/strict").throws(() => require("./lock-memory.node"), {code: "ERR_PHOTO_LOCK"})')
           tar --exclude='*/bin/napi-v6/darwin' --exclude='*/bin/napi-v6/win32' --exclude='*/bin/napi-v6/linux/arm64' -czf ../photo.tgz .
       - name: Install on the API host with rollback
         env:

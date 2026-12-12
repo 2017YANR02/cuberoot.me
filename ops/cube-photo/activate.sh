@@ -7,7 +7,7 @@ unit=cuberoot-photo.service
 live="/etc/systemd/system/$unit"
 stage="$root/stage-$1"
 release="$root/release-$1"
-test -f "$stage/server.mjs" && test -x "$stage/node" && test -f "$stage/$unit" || exit 2
+test -f "$stage/server.mjs" && test -f "$stage/lock-memory.node" && test -x "$stage/node" && test -f "$stage/$unit" || exit 2
 test ! -e "$release"
 previous=
 if test -f "$live"; then
@@ -58,6 +58,8 @@ mv -f "$live.new" "$live"
 systemctl daemon-reload
 systemctl restart "$unit"
 wait_ready
+pid=$(systemctl show -p MainPID --value "$unit")
+awk '/^VmLck:/ {locked=($2 > 0)} END {exit !locked}' "/proc/$pid/status"
 systemctl enable "$unit"
 systemctl is-active "$unit"
 trap - ERR
