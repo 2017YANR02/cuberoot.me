@@ -21,8 +21,8 @@ export function CubeRootLogoImage({
 }: LogoProps) {
   const isDark = useEffectiveTheme() === 'dark';
   const src = variant === 'mark'
-    ? (isDark ? '/icons/CubeRoot-mark-dark.svg' : '/icons/CubeRoot-mark.svg')
-    : (isDark ? '/icons/CubeRoot-dark.png' : '/icons/CubeRoot.png');
+    ? (isDark ? '/icons/CubeRoot-mark-dark.svg?v=r21' : '/icons/CubeRoot-mark.svg?v=r21')
+    : (isDark ? '/icons/CubeRoot-dark.png?v=r21' : '/icons/CubeRoot.png?v=r21');
   return <img className={className} src={src} alt="" height={height} width={variant === 'lockup' ? height : undefined} />;
 }
 

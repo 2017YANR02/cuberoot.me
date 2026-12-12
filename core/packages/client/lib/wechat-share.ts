@@ -41,7 +41,7 @@ export async function configureWeChatShare(data: WeChatShareData): Promise<void>
   if (sessionDisabled || !isInWeChat() || !data.title) return;
   // 签名的 URL 必须与前端 location.href.split('#')[0] 逐字节一致。
   const link = data.link || window.location.href.split('#')[0];
-  const imgUrl = data.imgUrl || `${window.location.origin}/icons/CubeRoot.png`;
+  const imgUrl = data.imgUrl || `${window.location.origin}/icons/CubeRoot.png?v=r21`;
 
   let res: Response;
   try {

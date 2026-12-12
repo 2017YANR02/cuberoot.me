@@ -31,7 +31,7 @@ describe('first-release installed content exclusions', () => {
     vi.stubGlobal('window', { parent: {}, name: 'cuberoot-mobile-account' });
     expect(installedPetAvailable('clawd')).toBe(false);
     expect(installedPetAvailable('rootbeast')).toBe(true);
-    expect(resolveAccountAvatar(null, null).src).toBe('/icons/CubeRoot.png');
+    expect(resolveAccountAvatar(null, null).src).toBe('/icons/CubeRoot.png?v=r21');
     expect(resolveAccountAvatar('/deskpet/clawd.svg', null, 'clawd').isClawd).toBe(false);
     expect(resolveAccountAvatar('/uploads/avatar.webp', null, 'upload').src).toBe('/uploads/avatar.webp');
     vi.unstubAllGlobals();

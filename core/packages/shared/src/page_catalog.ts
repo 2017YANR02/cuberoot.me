@@ -82,7 +82,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Find practical CLL, EG, TCLL, and LS solutions for any 2×2 scramble, with bottom-color and build-depth filters plus ergonomic ranking.',
     },
   },
-  'competition-verify': { title: { zh: '输入验证码', en: 'Enter the image code' } },
+  'competition-verify': { title: { zh: '人机验证', en: 'Human Verification' } },
   'about': {
     title: { zh: '关于魔方根', en: 'About CubeRoot' },
     description: {
@@ -545,7 +545,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'frame-count-about': { title: { zh: '数帧工具说明', en: 'Frame Count Guide' } },
-  'icon': { title: { zh: '图标', en: 'Icons' } },
+  'icon': {
+    title: { zh: '品牌标志与魔方图标库', en: 'Logo & Cube Icons' },
+    description: {
+      zh: '了解魔方根的名字和红色 T 的来历，下载适合深浅背景的纯图形与带字版 Logo，以及各类魔方的 SVG 图标。',
+      en: 'Discover the story behind the red T. Download the CubeRoot logo with or without lettering for light and dark backgrounds, and browse SVG puzzle icons.',
+    },
+  },
   'math': {
     title: { zh: '魔方数学', en: 'Cubing Mathematics' },
     description: {

@@ -41,7 +41,7 @@ export const PUBLISHER = {
   '@type': 'Organization',
   name: SITE_NAME,
   url: SITE_URL,
-  logo: `${SITE_URL}/icons/CubeRoot.png`,
+  logo: `${SITE_URL}/icons/CubeRoot.png?v=r21`,
 } as const;
 
 /** Article node for a long-form page. `lang` is the [lang] route param. */

@@ -1,4 +1,27 @@
 {
+  "logoStory": {
+    "nameTitle": "From cube root to CubeRoot",
+    "name": "I studied mathematics, so that’s where I went looking for a name. I wanted the Chinese name to include 魔方, the word for a Rubik’s Cube, and to be no more than four characters long. It had to be easy to remember and search for. Ideally, both names would tell the same story.",
+    "translation": "Then I thought of “cube root.” In Chinese, that’s 立方根. Swap the first character, 立, for 魔 and you get 魔方根.",
+    "cuber": "There’s another way to read CubeRoot. Stop at the fifth letter and you get CubeR, or “cuber.” A cube and someone who loves solving it are all you need to start a cubing community.",
+    "root": "As a noun, “root” can mean an origin or an ancestor. I hoped this site would be the first place cubers turned to look up an algorithm or find an answer. As a verb, it captures another wish of mine. If this is where someone first discovers cubing, I hope their interest takes root here.",
+    "markTitle": "One face under the radical",
+    "mark": "I wanted to keep the drawing simple. The little 3 on the radical, together with the name CubeRoot, points to the familiar 3×3. The radical also connects the formulas I learned in math class with the algorithms I use to solve a cube.",
+    "check": "The left half of the radical looks like a check mark, √. It made me think of getting a solve right, then doing it exceptionally well, and finally of those two letters every cuber knows, WR, for world record.",
+    "flat": "I ruled out a three-dimensional cube early on. I’d seen so many cube logos from that angle that it was hard to tell them apart. I drew just one face and left out the black backing. Whatever the logo sits on shows through the gaps between the nine stickers.",
+    "ollTitle": "Two o’s, one red T",
+    "oll": "Two cases in orientation of the last layer (OLL) show a T on top. The yellow stickers on the left and right tell them apart. Setting aside the cases where only the corners need orienting (OCLL), these are among the simplest 3×3 OLL algorithms I know. I use six moves for T1 and eight for T2.",
+    "letters": "I liked the symmetry of the T and how easy it was to recognize. The two o’s in CubeRoot stand for those two T cases. And what letter ends the name? Another t.",
+    "perm": "There’s a little joke here, too. T Perm is one of my favorite algorithms for permuting the last layer (PLL). Fellow cuber Dylan Wang named his YouTube channel J Perm. I like to think his J Perm and my T Perm make a pair.",
+    "layerTitle": "An upside-down T",
+    "layer": "You can spot the T long before you learn OLL. Solve the first layer of a 3×3 using the layer-by-layer method and hold it on the bottom. On each of the four sides, the three stickers in the bottom row and the matching center above them form an upside-down T.",
+    "layerCheck": "Look for all four T’s as a quick check. Even if the bottom face is entirely white, the first layer is still unfinished if any bottom row doesn’t match its center.",
+    "layerAlt": "Solved first layer with a blue upside-down T in front and a red one on the right",
+    "colorTitle": "Why red and blue?",
+    "color": "I wanted two of the six standard cube colors. CubeRoot began in China, and the first color that comes to mind when I think of China is red. That settled the T.",
+    "choice": "For the other four stickers, I worked by elimination. Orange sits opposite red on a cube, but the two look too similar side by side. White and yellow can get lost on a light background. That left green and blue.",
+    "blue": "I saw blue more often than green on cubing mats, clothing and backdrops. It also happens to be my favorite of the two. That’s how the red T got its four blue stickers."
+  },
   "timerAccuracy": {
     "timer": "Timer",
     "title": "Smart-cube timing accuracy",

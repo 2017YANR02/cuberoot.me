@@ -31,7 +31,7 @@ const SEP = ' — ';
 // openGraph per segment rather than deep-merging, so a page that sets its own
 // og:title without an image would lose the share thumbnail and unfurl as plain
 // text (notably on WeChat).
-const SHARE_IMAGE = '/icons/CubeRoot.png';
+const SHARE_IMAGE = '/icons/CubeRoot.png?v=r21';
 function pick(lang: string): 'zh' | 'en' {
   return lang === 'zh' ? 'zh' : 'en';
 }

@@ -66,9 +66,9 @@ export function sessionAvatarUrl(
     const legacy = CLAWD_AVATAR_PRESETS.find(preset => preset.id === presetId);
     if (gallery && (allowClawd || !gallery[1])) src = gallery[0];
     else if (legacy && allowClawd) src = '/deskpet/' + legacy.file;
-    else src = '/icons/CubeRoot.png';
+    else src = '/icons/CubeRoot.png?v=r21';
   }
-  if (!allowClawd && /\/deskpet\/clawd[^/]*\.svg(?:[?#]|$)/.test(src)) src = '/icons/CubeRoot.png';
+  if (!allowClawd && /\/deskpet\/clawd[^/]*\.svg(?:[?#]|$)/.test(src)) src = '/icons/CubeRoot.png?v=r21';
   if (src.startsWith('/') && !src.startsWith('//')) return siteOrigin + src;
   return /^https:\/\//i.test(src) ? src : '';
 }

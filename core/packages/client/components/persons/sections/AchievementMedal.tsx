@@ -170,7 +170,7 @@ export const AchievementMedal = memo(function AchievementMedal({ kind, event, re
             <path d="M73 35H127L157 67V121L126 155H74L43 121V67Z" fill={paint('pearl')} stroke="#effbff" strokeWidth="3" />
             <path d="M51 65Q100 40 149 65M52 126Q100 146 148 126" stroke="#afcbe8" strokeWidth="1.5" />
             {/* Canonical brand artwork, embedded unchanged on the pearl face. */}
-            <image href="/icons/CubeRoot-mark.svg" x="48" y="66" width="104" height="60" preserveAspectRatio="xMidYMid meet" />
+            <image href="/icons/CubeRoot-mark.svg?v=r21" x="48" y="66" width="104" height="60" preserveAspectRatio="xMidYMid meet" />
             <path d="m100 28 7 9-7 9-7-9Z" fill={paint('ocean')} stroke="#f0fcff" strokeWidth="2" />
             <path d="M74 151 66 181 82 176 93 188 100 159 107 188 118 176 134 181 126 151Z" fill={paint('ocean')} stroke="#d6f3ff" strokeWidth="2" />
             <path d="M78 151Q100 158 122 151" stroke="#f0fcff" strokeWidth="2" />
@@ -185,7 +185,7 @@ export const AchievementMedal = memo(function AchievementMedal({ kind, event, re
             <path d="M41 132H159V141H41Z" fill={paint('gold')} stroke="#ffe5b0" strokeWidth="2" />
             <path d="M50 71H150V129H50Z" fill="#1a2948" />
             {/* White-root variant preserves the red and blue CubeRoot brand colors. */}
-            <image href="/icons/CubeRoot-mark-dark.svg" x="50" y="73" width="100" height="57" preserveAspectRatio="xMidYMid meet" />
+            <image href="/icons/CubeRoot-mark-dark.svg?v=r21" x="50" y="73" width="100" height="57" preserveAspectRatio="xMidYMid meet" />
             <path d="M75 149 100 163 125 149" stroke={paint('gold')} strokeWidth="2" />
             <path d="m100 47 4 5-4 5-4-5Z" fill={paint('ruby')} stroke="#ffdfb5" strokeWidth="1" />
             <path d="m100 143 5 7-5 7-5-7Z" fill={paint('ocean')} stroke="#ffdfb5" strokeWidth="1.5" />

@@ -13,6 +13,7 @@
 import { useMemo } from 'react';
 import { useQueryState, parseAsString } from 'nuqs';
 import { Search, ExternalLink } from '@app-foundation/icons/lucide';
+import BrandLogos from './_BrandLogos';
 import BackHome from '@/components/BackHome';
 import { SearchInput } from '@/components/SearchInput';
 import { useLang, tr } from '@/i18n/tr';
@@ -85,8 +86,10 @@ export default function IconGalleryPage() {
     <div className="icon-page">
       <BackHome />
 
-      <header className="icon-header">
-        <h1>{tr({ zh: '魔方图标库', en: 'Cube Icons' })}</h1>
+      <BrandLogos />
+
+      <header className="icon-header" id="cube-icons">
+        <h2>{tr({ zh: '魔方图标库', en: 'Cube Icons' })}</h2>
         <a className="icon-credit" href="https://github.com/cubing/icons" target="_blank" rel="noopener noreferrer">
           <ExternalLink size={13} aria-hidden="true" />
           <span>{tr({ zh: '上游图标：cubing/icons', en: 'Upstream icons: cubing/icons' })}</span>

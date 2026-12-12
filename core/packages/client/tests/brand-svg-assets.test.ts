@@ -67,7 +67,7 @@ describe('CubeRoot brand SVG assets', () => {
 
     it('root layout 发了 apple-touch-icon + manifest,主屏名字不取长标题', () => {
       const layout = readFileSync(join(ICONS, '..', '..', 'app', 'layout.tsx'), 'utf8');
-      expect(layout).toMatch(/rel="apple-touch-icon"[^>]*href="\/icons\/apple-touch-icon\.png"/);
+      expect(layout).toMatch(/rel="apple-touch-icon"[^>]*href="\/icons\/apple-touch-icon\.png\?v=r21"/);
       expect(layout).toMatch(/rel="manifest"/);
       expect(layout).toMatch(/name="apple-mobile-web-app-title"/);
     });
@@ -75,7 +75,7 @@ describe('CubeRoot brand SVG assets', () => {
     it('manifest 里引到的图标都真的在盘上', () => {
       const m = JSON.parse(readFileSync(join(ICONS, '..', 'manifest.json'), 'utf8'));
       expect(m.icons.length).toBeGreaterThan(0);
-      for (const i of m.icons) expect(existsSync(join(ICONS, '..', i.src)), i.src).toBe(true);
+      for (const i of m.icons) expect(existsSync(join(ICONS, '..', i.src.split('?')[0])), i.src).toBe(true);
       expect(m.icons.some((i: { purpose: string }) => i.purpose === 'maskable')).toBe(true);
     });
   });

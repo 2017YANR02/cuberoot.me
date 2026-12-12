@@ -66,7 +66,7 @@ export async function generateMetadata({ params }: {
     // Next replaces the parent openGraph per segment, so re-include an image or
     // this page's share card loses the site-wide default thumbnail (→ text-only
     // on WeChat). Reuse the brand mark; a per-solve image can replace it later.
-    openGraph: { title: shareTitle, description, url: canonical, type: 'article', images: ['/icons/CubeRoot.png'] },
+    openGraph: { title: shareTitle, description, url: canonical, type: 'article', images: ['/icons/CubeRoot.png?v=r21'] },
   };
 }
 

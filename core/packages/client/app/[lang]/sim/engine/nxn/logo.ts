@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 
 /** 本站 logo 资源(public/icons/CubeRoot.png,∛ + 红蓝 3×3 格,透明底深色符号,贴白色中心块清晰)。 */
-export const SITE_LOGO_SRC = '/icons/CubeRoot.png';
+export const SITE_LOGO_SRC = '/icons/CubeRoot.png?v=r21';
 
 const _cache = new Map<string, THREE.Texture>();
 

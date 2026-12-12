@@ -97,7 +97,7 @@ export function ClientLoadStatus({
 /** Reuse the original SVG without duplicating or modifying its brand geometry. */
 export function LoadingBrandMark() {
   const theme = useEffectiveTheme();
-  const src = theme === 'dark' ? '/icons/CubeRoot-mark-dark.svg' : '/icons/CubeRoot-mark.svg';
+  const src = theme === 'dark' ? '/icons/CubeRoot-mark-dark.svg?v=r21' : '/icons/CubeRoot-mark.svg?v=r21';
   return <SharedLoadingBrandMark src={src} />;
 }
 

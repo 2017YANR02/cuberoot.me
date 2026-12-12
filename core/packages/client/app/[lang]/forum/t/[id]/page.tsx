@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: {
     alternates: { canonical },
     robots: { index: false, follow: true },
     // Per-segment openGraph replaces the site default, so re-include images.
-    openGraph: { title: `CubeRoot — ${seo.title}`, description, url: canonical, type: 'article', images: ['/icons/CubeRoot.png'] },
+    openGraph: { title: `CubeRoot — ${seo.title}`, description, url: canonical, type: 'article', images: ['/icons/CubeRoot.png?v=r21'] },
   };
 }
 

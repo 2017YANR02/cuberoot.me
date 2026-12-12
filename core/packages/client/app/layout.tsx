@@ -47,7 +47,7 @@ import "@/components/sticky-table.css";
 // a page that sets its OWN `openGraph` MUST re-include `images` (Next replaces
 // the openGraph object per segment, it does not deep-merge the default image in).
 const SHARE_DESCRIPTION = "Cubing toolkit — solver, recon, training, WCA statistics.";
-const SHARE_IMAGE = "/icons/CubeRoot.png"; // 640×640 brand mark, resolved absolute via metadataBase
+const SHARE_IMAGE = "/icons/CubeRoot.png?v=r21"; // 640×640 brand mark, resolved absolute via metadataBase
 export const metadata: Metadata = {
   metadataBase: new URL("https://cuberoot.me"),
   description: SHARE_DESCRIPTION,
@@ -81,13 +81,13 @@ export default function RootLayout({
         {/* Hide prerendered route content in installed surfaces until their content boundary has checked it. */}
         <script dangerouslySetInnerHTML={{ __html: `if(window.parent!==window&&${JSON.stringify([...Object.values(MOBILE_EMBED_FRAME_NAMES), ...Object.values(MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES)])}.includes(window.name))document.documentElement.dataset.installedSurface='true';` }} />
         <style>{`[data-installed-route]{display:contents}html[data-douyin-surface="true"] [data-installed-route]:not([data-douyin-checked="true"]){display:none}html[data-installed-surface="true"] [data-installed-route]:not([data-installed-reviewed="true"]){display:none}`}</style>
-        <link rel="icon" href="/icons/CubeRoot.png" />
-        <link rel="icon" href="/icons/CubeRoot-dark.png" media="(prefers-color-scheme: dark)" />
+        <link rel="icon" href="/icons/CubeRoot.png?v=r21" />
+        <link rel="icon" href="/icons/CubeRoot-dark.png?v=r21" media="(prefers-color-scheme: dark)" />
         {/* iOS「添加到主屏幕」的图标。Safari 只认 apple-touch-icon —— 缺这条它就
             截一张页面缩略图当图标(这正是主屏图标不是 logo 的原因),rel="icon" 不顶用。
             必须是不透明 PNG:iOS 会把 alpha 合成到黑底上。生成脚本见 core/scripts/gen-brand-assets.mjs。
             不做主题切换:web clip 图标在添加那一刻就烘焙进主屏,之后改 DOM 无效。 */}
-        <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=r21" />
         {/* 主屏图标下的名字 —— 不写就取 document.title(那串很长的页面标题)。 */}
         <meta name="apple-mobile-web-app-title" content="CubeRoot" />
         <link rel="manifest" href="/manifest.json" />

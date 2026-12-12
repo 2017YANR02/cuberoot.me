@@ -55,7 +55,7 @@ export default function NotFound() {
           <section key={lang} lang={lang} className={styles[lang]}>
             <header className={styles.header}>
               <AppLink href={{ pathname: prefix || '/' }} prefetch={false} className={styles.brand}>
-                <img src="/icons/CubeRoot-dark.png" width={32} height={32} alt="" />
+                <img src="/icons/CubeRoot-dark.png?v=r21" width={32} height={32} alt="" />
                 <span>CubeRoot</span>
               </AppLink>
               <p className={styles.aside}>{copy.aside}</p>

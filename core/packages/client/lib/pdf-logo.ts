@@ -38,7 +38,7 @@ export function loadPdfLogo(kind: PdfLogoKind, dark = false): Promise<PdfLogo | 
 
 async function fetchLogo(key: string): Promise<PdfLogo | null> {
   if (typeof document === 'undefined') return null;
-  const res = await fetch(`/icons/CubeRoot-${key}.svg`);
+  const res = await fetch(`/icons/CubeRoot-${key}.svg?v=r21`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const svg = await res.text();
   const vb = /viewBox="([\d.\-\s]+)"/.exec(svg);

@@ -10,7 +10,7 @@
 .icon-header {
   margin: 8px 0 20px;
 }
-.icon-header h1 {
+.icon-header h2 {
   margin: 0;
   font-size: 1.6rem;
   font-weight: 650;
@@ -151,4 +151,121 @@
     width: 34px;
     height: 34px;
   }
+}
+
+.brand-logos {
+  margin: 16px 0 32px;
+  color: var(--foreground);
+}
+.brand-downloads, .brand-logos figcaption, .brand-logos a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand-logos h1 {
+  font-size: clamp(1.55rem, 4vw, 2rem);
+  letter-spacing: -.035em;
+  margin: 0;
+}
+.brand-logos a {
+  font-size: .875rem;
+  color: inherit;
+  font-weight: 550;
+  min-height: 40px;
+  text-decoration: none;
+}
+.brand-logos a:is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.brand-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0 12px;
+}
+.brand-logos figure { margin: 0; }
+/* Proof backgrounds stay fixed so both ink variants are visible in every theme. */
+.brand-sample {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.32;
+  background: var(--classic-light-background);
+  border-radius: 12px;
+}
+.brand-sample[data-dark="true"] { background: var(--classic-dark-card); }
+.brand-sample img { width: 69%; }
+.brand-logos figcaption {
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: .8125rem;
+  padding-top: 4px;
+}
+.brand-logos figcaption span { margin-right: auto; }
+.brand-logos figcaption a { font-size: .8125rem; }
+.brand-downloads { justify-content: flex-end; }
+.brand-downloads a { width: 44px; height: 44px; justify-content: center; }
+.brand-story {
+  margin: 24px 0 0;
+  padding-bottom: 44px;
+  border-bottom: 1px solid var(--border-default);
+}
+.brand-story > section {
+  display: grid;
+  grid-template-columns: minmax(196px, 27%) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 48px);
+}
+.brand-story > section + section { margin-top: 44px; }
+.brand-story h2 {
+  font-size: 1.25rem;
+  line-height: 1.5;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+  margin: 0;
+}
+.brand-story p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.85;
+  text-wrap: pretty;
+}
+.brand-story p + p { margin-top: .8em; }
+#cube-icons { scroll-margin-top: 72px; }
+@media (max-width: 880px) {
+  .brand-logos figcaption { justify-content: center; gap: 0 20px; }
+  .brand-logos figcaption span { width: 100%; text-align: center; margin-top: 6px; }
+}
+@media (max-width: 700px) {
+  .brand-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .brand-story { margin-top: 12px; padding-bottom: 32px; }
+  .brand-story > section { grid-template-columns: 1fr; gap: 12px; }
+  .brand-story > section + section { margin-top: 32px; }
+  .brand-story p { line-height: 1.75; }
+}
+
+.brand-first-layer {
+  display: flex;
+  margin-top: 8px;
+  line-height: 0;
+}
+
+.brand-oll-pair {
+  display: flex;
+  justify-content: flex-start;
+  gap: 24px;
+  margin-top: 16px;
+  text-align: center;
+  font-size: .8125rem;
+  color: var(--muted-foreground);
+}
+
+/* Turn the case and its side stickers together to match the upright T in the logo. */
+.brand-oll-diagram {
+  line-height: 0;
+  transform: rotate(-90deg);
+}
+
+@media (max-width: 700px) {
+  .brand-oll-pair, .brand-first-layer { justify-content: center; }
 }

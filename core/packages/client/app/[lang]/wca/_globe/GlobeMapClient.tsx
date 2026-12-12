@@ -2800,7 +2800,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
     if (!logoImgRef.current) {
       try {
         const img = new Image();
-        img.src = '/CubeRoot-dark.png';
+        img.src = '/CubeRoot-dark.png?v=r21';
         await img.decode();
         logoImgRef.current = img;
       } catch { /* ignore */ }
