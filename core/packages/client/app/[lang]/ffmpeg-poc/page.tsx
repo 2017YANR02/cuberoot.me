@@ -7,6 +7,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL } from '@ffmpeg/util';
+import { Play } from '@app-foundation/icons/lucide';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { tr } from '@/i18n/tr';
+import './ffmpeg-poc.css';
 
 interface PocResult {
   sabAvailable: boolean;
@@ -17,13 +21,17 @@ interface PocResult {
 }
 
 export default function FfmpegPocPage() {
-  const [status, setStatus] = useState<string>('Click Load FFmpeg to start');
+  const [status, setStatus] = useState<string>('');
+  const [failed, setFailed] = useState(false);
+  const [running, setRunning] = useState(false);
   const [result, setResult] = useState<PocResult | null>(null);
   const ffmpegRef = useRef<FFmpeg | null>(null);
 
   const runPoc = useCallback(async () => {
     setResult(null);
-    setStatus('Creating FFmpeg instance…');
+    setFailed(false);
+    setRunning(true);
+    setStatus(tr({ zh: '正在创建 FFmpeg 实例…', en: 'Creating FFmpeg instance…' }));
     const ff = new FFmpeg();
     ffmpegRef.current = ff;
 
@@ -32,20 +40,17 @@ export default function FfmpegPocPage() {
       logs.push(message);
     });
 
-    setStatus('Resolving core via toBlobURL…');
+    setStatus(tr({ zh: '正在加载核心脚本与 WASM…', en: 'Resolving core via toBlobURL…' }));
     const t0 = performance.now();
     const coreURL = await toBlobURL('/ffmpeg/ffmpeg-core.js', 'text/javascript');
     const wasmURL = await toBlobURL('/ffmpeg/ffmpeg-core.wasm', 'application/wasm');
     const workerURL = await toBlobURL('/ffmpeg/ffmpeg-core.worker.js', 'text/javascript');
 
-    setStatus('Calling ff.load()…');
-    // classWorkerURL: bypass Turbopack module-worker bundling. See public/ffmpeg/ffmpeg-classworker.js.
-    // The pinned @ffmpeg/ffmpeg patch passes this absolute URL to Worker directly;
-    // Turbopack must not try resolving a dynamic URL as a bundled module.
+    setStatus(tr({ zh: '正在初始化多线程 FFmpeg 核心…', en: 'Calling ff.load()…' }));
     const classWorkerURL = new URL('/ffmpeg/ffmpeg-classworker.js', window.location.origin).href;
     await ff.load({ classWorkerURL, coreURL, wasmURL, workerURL });
 
-    setStatus('Running -version probe…');
+    setStatus(tr({ zh: '正在探测版本信息…', en: 'Running -version probe…' }));
     const beforeProbe = logs.length;
     await ff.exec(['-version']);
     const probeLogs = logs.slice(beforeProbe);
@@ -58,94 +63,82 @@ export default function FfmpegPocPage() {
       logTailLines: logs.slice(-8),
       versionLine,
     });
-    setStatus('Done.');
+    setStatus(tr({ zh: '加载并检测完成。', en: 'Done.' }));
   }, []);
 
+  const handleRun = () => {
+    runPoc()
+      .catch((e: unknown) => {
+        const dump =
+          e instanceof Error
+            ? `${e.name}: ${e.message}\n${e.stack}`
+            : typeof e === 'string'
+              ? e
+              : (() => { try { return JSON.stringify(e); } catch { return String(e); } })();
+        setFailed(true);
+        setStatus(`${tr({ zh: '异常：', en: 'Caught: ' })}${dump}`);
+        console.error('[ffmpeg-poc caught]', e);
+      })
+      .finally(() => {
+        setRunning(false);
+      });
+  };
+
   return (
-    <main style={{ padding: 24, fontFamily: 'var(--font-sans)' }}>
-      <h1>FFmpeg WASM POC (Next.js 16)</h1>
-      <p style={{ color: '#666' }}>
-        Verifies @ffmpeg/ffmpeg + multi-threaded core load via toBlobURL inside a Next.js App Router
-        client component with COOP/COEP cross-origin isolation.
-      </p>
+    <main className="ffmpeg-poc-page">
+      <header className="ffmpeg-poc-head">
+        <h1>{tr({ zh: 'FFmpeg 多线程加载验证', en: 'FFmpeg WASM verification' })}</h1>
+        <p>
+          {tr({
+            zh: '验证浏览器内多线程 FFmpeg WASM 核心在跨源隔离环境（COOP / COEP）下能否正常加载并执行版本探测。',
+            en: 'Verifies that the multi-threaded FFmpeg WASM core loads via toBlobURL under COOP/COEP cross-origin isolation.',
+          })}
+        </p>
+      </header>
 
-      <button
-        type="button"
-        onClick={() => {
-          runPoc().catch((e: unknown) => {
-            const dump =
-              e instanceof Error
-                ? `${e.name}: ${e.message}\n${e.stack}`
-                : typeof e === 'string'
-                  ? e
-                  : (() => { try { return JSON.stringify(e); } catch { return String(e); } })();
-            setStatus(`Caught: ${dump}`);
-            console.error('[ffmpeg-poc caught]', e);
-          });
-        }}
-        style={{ marginTop: 16, padding: '8px 16px' }}
-      >
-        Load FFmpeg
-      </button>
+      <div className="ffmpeg-poc-actions">
+        <button type="button" className="ffmpeg-poc-btn" disabled={running} onClick={handleRun}>
+          {running
+            ? <LoadingIndicator>{tr({ zh: '正在加载…', en: 'Loading…' })}</LoadingIndicator>
+            : <><Play size={15} aria-hidden="true" />{tr({ zh: '加载 FFmpeg 核心', en: 'Load FFmpeg' })}</>}
+        </button>
+      </div>
 
-      <div
-        style={{
-          marginTop: 16,
-          padding: 12,
-          background: '#f4f4f5',
-          borderRadius: 6,
-          fontFamily: 'ui-monospace, monospace',
-          fontSize: 13,
-        }}
-      >
-        <strong>Status:</strong> {status}
+      <div className={failed ? 'ffmpeg-poc-status is-error' : 'ffmpeg-poc-status'} role={failed ? 'alert' : 'status'}>
+        <strong>{tr({ zh: '状态：', en: 'Status:' })}</strong>
+        {status || tr({ zh: '点击上方按钮开始检测', en: 'Click Load FFmpeg to start' })}
       </div>
 
       {result && (
-        <table
-          style={{
-            marginTop: 16,
-            borderCollapse: 'collapse',
-            fontFamily: 'ui-monospace, monospace',
-            fontSize: 13,
-          }}
-        >
-          <tbody>
-            <tr>
-              <td style={{ padding: '4px 12px 4px 0', color: '#666' }}>crossOriginIsolated</td>
-              <td>{String(result.crossOriginIsolated)}</td>
-            </tr>
-            <tr>
-              <td style={{ padding: '4px 12px 4px 0', color: '#666' }}>SharedArrayBuffer</td>
-              <td>{String(result.sabAvailable)}</td>
-            </tr>
-            <tr>
-              <td style={{ padding: '4px 12px 4px 0', color: '#666' }}>loadMs</td>
-              <td>{result.loadMs}</td>
-            </tr>
-            <tr>
-              <td style={{ padding: '4px 12px 4px 0', color: '#666' }}>version</td>
-              <td>{result.versionLine ?? '(not found in log)'}</td>
-            </tr>
-          </tbody>
-        </table>
+        <dl className="ffmpeg-poc-metrics">
+          <div>
+            <dt>crossOriginIsolated</dt>
+            <dd className={result.crossOriginIsolated ? 'is-ok' : 'is-bad'}>
+              {String(result.crossOriginIsolated)}
+            </dd>
+          </div>
+          <div>
+            <dt>SharedArrayBuffer</dt>
+            <dd className={result.sabAvailable ? 'is-ok' : 'is-bad'}>
+              {String(result.sabAvailable)}
+            </dd>
+          </div>
+          <div>
+            <dt>{tr({ zh: '加载耗时', en: 'Load time' })}</dt>
+            <dd>{result.loadMs} ms</dd>
+          </div>
+          <div>
+            <dt>{tr({ zh: '版本信息', en: 'Version' })}</dt>
+            <dd>{result.versionLine ?? tr({ zh: '（日志中未检测到）', en: '(not found in log)' })}</dd>
+          </div>
+        </dl>
       )}
 
       {result && (
-        <pre
-          style={{
-            marginTop: 16,
-            padding: 12,
-            background: '#1f1f23',
-            color: '#e4e4e7',
-            borderRadius: 6,
-            fontSize: 12,
-            overflow: 'auto',
-            maxWidth: '100%',
-          }}
-        >
-          {result.logTailLines.join('\n')}
-        </pre>
+        <section className="ffmpeg-poc-log-section">
+          <h2>{tr({ zh: '最近日志输出', en: 'Recent log output' })}</h2>
+          <pre className="ffmpeg-poc-log">{result.logTailLines.join('\n')}</pre>
+        </section>
       )}
     </main>
   );

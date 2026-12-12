@@ -1,0 +1,391 @@
+@reference "../../../../components/glass-utilities.css";
+
+.sketch-page {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 20px 48px;
+  color: var(--foreground);
+}
+
+.sketch-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  backdrop-filter: var(--glass-filter);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.sketch-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sketch-title-tag {
+  color: var(--muted-foreground);
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.sketch-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sketch-btn-secondary {
+  padding: 8px 16px;
+  background: transparent;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.sketch-btn-secondary:hover {
+  border-color: var(--border-strong);
+  background: var(--muted);
+}
+
+.sketch-btn-primary {
+  padding: 8px 20px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: var(--accent-foreground);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+
+.sketch-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.sketch-split {
+  --sketch-gap: 24px;
+  --sketch-preview-size: clamp(320px, var(--sketch-preview-width, 440px), calc(100% - 420px));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--sketch-preview-size);
+  gap: var(--sketch-gap);
+  align-items: start;
+}
+
+.sketch-divider {
+  inset-inline-end: calc(var(--sketch-preview-size) + var(--sketch-gap) / 2 - 12px);
+}
+
+.sketch-form-col {
+  min-width: 0;
+}
+
+.sketch-hero-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sketch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sketch-field--span-2 {
+  grid-column: span 2;
+}
+
+.sketch-field-label {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.sketch-field-required {
+  color: var(--destructive);
+  margin-left: 2px;
+}
+
+.sketch-fake-input {
+  min-height: 36px;
+  padding: 6px 10px;
+  background: var(--muted);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sketch-fake-input.is-big {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 17px;
+  font-weight: 550;
+}
+
+.sketch-fake-input.is-empty {
+  color: var(--faint-foreground);
+}
+
+.sketch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border-default));
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sketch-pill-close {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.sketch-stats-strip {
+  margin: 12px 0 14px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--signal-success) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--signal-success) 32%, var(--border-default));
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--foreground);
+}
+
+.sketch-stats-sep {
+  color: var(--faint-foreground);
+}
+
+.sketch-section {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.sketch-section-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 12px 2px;
+  background: transparent;
+  border: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sketch-section-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sketch-section-badge {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.sketch-section-body {
+  padding: 6px 0 18px;
+}
+
+.sketch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sketch-solution-box {
+  min-height: 140px;
+  padding: 12px;
+  background: var(--muted);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.sketch-kbd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  color: var(--foreground);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.sketch-kbd-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--muted);
+}
+
+.sketch-kbd-btn.is-active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-default));
+  color: var(--accent);
+}
+
+.sketch-kbd-placeholder {
+  margin-top: 8px;
+  padding: 14px;
+  background: var(--muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: center;
+}
+
+.sketch-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sketch-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sketch-preview {
+  position: sticky;
+  top: 76px;
+  align-self: start;
+  min-width: 0;
+}
+
+.sketch-preview-panel {
+  background: var(--card);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.sketch-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted-foreground);
+}
+
+.sketch-player-box {
+  aspect-ratio: 1 / 1;
+  background: var(--muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.sketch-splits-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted-foreground);
+  margin-bottom: 8px;
+}
+
+.sketch-splits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.sketch-split-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  padding: 6px 10px;
+  background: var(--muted);
+  border-radius: 6px;
+}
+
+.sketch-split-moves {
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 1024px) {
+  .sketch-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sketch-divider {
+    display: none;
+  }
+  .sketch-preview {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .sketch-page {
+    padding: 12px 14px 36px;
+  }
+  .sketch-hero-grid,
+  .sketch-grid-4,
+  .sketch-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sketch-field--span-2 {
+    grid-column: auto;
+  }
+}
+
+@media screen {
+  body[data-site-scenery] .sketch-preview-panel {
+    @apply site-glass-panel;
+  }
+}

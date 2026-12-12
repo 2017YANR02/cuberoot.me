@@ -1,0 +1,159 @@
+@reference "../../../components/glass-utilities.css";
+
+.ffmpeg-poc-page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 28px 20px 56px;
+  color: var(--foreground);
+}
+
+.ffmpeg-poc-head {
+  margin-bottom: 20px;
+}
+
+.ffmpeg-poc-head h1 {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ffmpeg-poc-head p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.ffmpeg-poc-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.ffmpeg-poc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+
+.ffmpeg-poc-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.ffmpeg-poc-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ffmpeg-poc-status {
+  padding: 12px 14px;
+  background: var(--muted);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ffmpeg-poc-status.is-error {
+  background: color-mix(in srgb, var(--destructive) 10%, var(--card));
+  border-color: color-mix(in srgb, var(--destructive) 40%, var(--border-default));
+  color: var(--destructive);
+}
+
+.ffmpeg-poc-status strong {
+  color: var(--muted-foreground);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.ffmpeg-poc-status.is-error strong {
+  color: var(--destructive);
+}
+
+.ffmpeg-poc-metrics {
+  margin: 20px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  padding: 16px 0;
+  border-block: 1px solid var(--border-default);
+}
+
+.ffmpeg-poc-metrics dt {
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--muted-foreground);
+  margin-bottom: 4px;
+}
+
+.ffmpeg-poc-metrics dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ffmpeg-poc-metrics dd.is-ok {
+  color: var(--signal-success);
+  font-weight: 600;
+}
+
+.ffmpeg-poc-metrics dd.is-bad {
+  color: var(--destructive);
+  font-weight: 600;
+}
+
+.ffmpeg-poc-log-section {
+  margin-top: 20px;
+}
+
+.ffmpeg-poc-log-section h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.ffmpeg-poc-log {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .ffmpeg-poc-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen {
+  body[data-site-scenery] .ffmpeg-poc-log {
+    @apply site-glass-panel;
+  }
+}
