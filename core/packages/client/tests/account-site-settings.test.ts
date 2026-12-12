@@ -43,13 +43,13 @@ it('imports device settings only for a new account, restores guests and applies 
   expect(remote.get(1)?.timeZone).toBe('Asia/Shanghai');
   const personal: SiteSettings = { ...DEFAULT_SITE_SETTINGS, locale: 'en', theme: 'dark', contrast: 'soft',
     accent: '#123456', timeZone: '', deskPetVisible: false, lightBackground: '02', darkBackground: '05',
-    lastLightBackground: '02', lastDarkBackground: '05' };
+    lastLightBackground: '02', lastDarkBackground: '05', homeScene: 'tiles' };
   siteSettingEdited(personal);
   await vi.advanceTimersByTimeAsync(100);
   expect(remote.get(1)).toEqual(personal);
   expect(readDeviceSettings()).toEqual(personal);
   login(null);
-  expect(readDeviceSettings()).toMatchObject({ locale: 'zh', theme: 'system', deskPetVisible: true, timeZone: 'Asia/Shanghai' });
+  expect(readDeviceSettings()).toMatchObject({ locale: 'zh', theme: 'system', deskPetVisible: true, timeZone: 'Asia/Shanghai', homeScene: 'tide' });
 
   stop(); localStorage.clear();
   setDisplayTimeZone('Asia/Tokyo');

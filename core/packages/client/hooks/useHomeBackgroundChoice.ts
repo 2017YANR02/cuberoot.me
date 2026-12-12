@@ -3,11 +3,14 @@
 import { siteSettingEdited } from '@/lib/site-setting-change';
 import { useEffect, useSyncExternalStore } from 'react';
 import { persistItem } from '@/lib/safe-storage';
+import { DEFAULT_SITE_SETTINGS, type HomeScene } from '@cuberoot/shared/appearance';
 import { readEffective, type EffectiveTheme } from '@/lib/theme';
 import { HOME_BACKGROUND_KEY, isHomeBackgroundChoice, resolveHomeBackground, type HomeBackgroundChoice } from '@/lib/home-backgrounds';
 
 export const HOME_BACKGROUND_CHANGE_EVENT = 'home-background-change';
 const DEFAULT_BACKGROUND = 'transparent';
+const SCENE_KEY = `${HOME_BACKGROUND_KEY}.scene`;
+let visitScene: HomeScene | undefined;
 const visitChoice: Partial<Record<EffectiveTheme, HomeBackgroundChoice>> = {};
 const visitLastImage: Partial<Record<EffectiveTheme, HomeBackgroundChoice>> = {};
 
@@ -38,6 +41,7 @@ export function readHomeBackgroundChoice(theme: EffectiveTheme): HomeBackgroundC
 function subscribe(notify: () => void) {
   const sync = (event: StorageEvent) => {
     if (event.key?.startsWith(HOME_BACKGROUND_KEY) || event.key === null) {
+      if (event.key === SCENE_KEY || event.key === null) visitScene = undefined;
       delete visitChoice.light;
       delete visitChoice.dark;
       delete visitLastImage.light;
@@ -51,6 +55,30 @@ function subscribe(notify: () => void) {
     window.removeEventListener(HOME_BACKGROUND_CHANGE_EVENT, notify);
     window.removeEventListener('storage', sync);
   };
+}
+
+/** The homepage effect is independent of the light/dark wallpaper slots. */
+export function readHomeScene(): HomeScene {
+  if (visitScene) return visitScene;
+  try {
+    const saved = localStorage.getItem(SCENE_KEY);
+    if (saved === 'tide' || saved === 'tiles') return saved;
+  } catch { /* Fall back to the default when storage is disabled. */ }
+  return DEFAULT_SITE_SETTINGS.homeScene;
+}
+
+export function restoreHomeScene(scene: HomeScene) {
+  visitScene = persistItem(SCENE_KEY, scene) ? undefined : scene;
+  window.dispatchEvent(new Event(HOME_BACKGROUND_CHANGE_EVENT));
+}
+
+export function useHomeScene() {
+  const scene = useSyncExternalStore(subscribe, readHomeScene, () => DEFAULT_SITE_SETTINGS.homeScene);
+  return [scene, (value: HomeScene) => {
+    if (value === scene) return;
+    restoreHomeScene(value);
+    siteSettingEdited({ homeScene: value });
+  }] as const;
 }
 
 function setChoice(theme: EffectiveTheme, value: HomeBackgroundChoice, edited = true) {

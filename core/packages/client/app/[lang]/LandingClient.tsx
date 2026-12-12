@@ -31,7 +31,7 @@ import { CubingIcon } from '@cuberoot/event-icon';
 import HeaderToggles from '@/components/HeaderToggles';
 import PageNoticeBar from '@/components/PageNoticeBar';
 import HomeNavigation from '@/components/HomeNavigation';
-import HomeLiquidHorizon from '@/components/HomeLiquidHorizon';
+import HomeBackground from '@/components/HomeBackground';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
 import { Tooltip } from '@/components/Tooltip';
 import { ClearButton } from '@/components/ClearButton';
@@ -662,11 +662,10 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     {renderCardGrid('tools', SECTIONS.flatMap(section => section.cards), 'cards-container')}
   </div>;
 
-  const showHorizon = activeSection === 'home';
   return (
     <>
-    <div className={`landing-page landing-page--navigation${showHorizon ? ' landing-page--horizon' : ''}`} data-home-section={activeSection}>
-      <HomeLiquidHorizon active={showHorizon} />
+    <div className="landing-page landing-page--navigation" data-home-section={activeSection}>
+      {activeSection === 'home' && <HomeBackground />}
       <HomeNavigation selected={activeSection} onSelect={selectSection} isAdmin={isAdmin} flyouts={navigationFlyouts}
         sections={SECTIONS} brand={<span className="brand-line">
         <CubeRootLogoImage className="brand-logo" />

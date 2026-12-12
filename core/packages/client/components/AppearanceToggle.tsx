@@ -23,17 +23,31 @@ import { AppearanceThemeControl, AppearanceBackdropControls } from '@cuberoot/ap
 import { SiteBackgroundControl } from '@/components/SiteBackground';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { DisplayTimeZoneSelect } from './DisplayTimeZoneSelect';
 import LangToggle from '@/components/LangToggle';
 import AccentColorSelect from '@/components/AccentColorSelect';
 import { useDeskPetVisible } from '@/hooks/useDeskPetVisible';
-import { useHomeBackgroundChoice } from '@/hooks/useHomeBackgroundChoice';
+import { useHomeBackgroundChoice, useHomeScene } from '@/hooks/useHomeBackgroundChoice';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { openInstalledAppearance, useInlineInstalledAccountSettings, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
 
 const HOVER_CLOSE_DELAY_MS = 120;
+
+function HomeSceneSetting({ hasWallpaper }: { hasWallpaper: boolean }) {
+  const t = useT();
+  const [scene, setScene] = useHomeScene();
+  const title = t('首页背景', 'Home background');
+  return <div className="home-scene-setting">
+    <span>{title}{hasWallpaper && <small>{t('底图设为「纯色」时显示', 'Shown when Backdrop is set to Solid color')}</small>}</span>
+    <LiquidGlassChips ariaLabel={title} value={scene} onChange={setScene} items={[
+      { value: 'tide', label: t('水光', 'Water') },
+      { value: 'tiles', label: t('方糖', 'Tiles') },
+    ] as const} />
+  </div>;
+}
 
 export default function AppearanceToggle({ className, triggerClassName, triggerLabel, labelClassName = 'toolbar-label', showLabel = false, menuContent, column = false, embedded = false, section = 'all', open: controlledOpen, onOpenChange }: { className?: string; triggerClassName?: string; triggerLabel?: string; labelClassName?: string; showLabel?: boolean; menuContent?: ReactNode; column?: boolean; embedded?: boolean; section?: 'all' | 'general' | 'appearance'; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const t = useT();
@@ -230,6 +244,7 @@ export default function AppearanceToggle({ className, triggerClassName, triggerL
                 onChange={setPetVisible}
                 label={t('桌宠', 'Desk pet')}
               />}
+              {embedded && section !== 'general' && <HomeSceneSetting hasWallpaper={showBackgrounds} />}
               {section !== 'general' && <AppearanceBackdropControls language={language} enabled={showBackgrounds}
                 contrast={contrast} onEnabledChange={setBackgroundEnabled} onContrastChange={pickContrast} />}
             </div>
