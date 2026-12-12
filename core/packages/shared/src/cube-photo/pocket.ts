@@ -1,6 +1,6 @@
 import { CORNER_FACELET } from '../cube_facelet';
 import { solved, type CubeFaces, type FaceArr } from '../timer/reconstruct/state';
-import { classifyPhotoColors, sampleFace, standardColorFrames, type CubeColor, type PhotoRecognition, type RecoveredState, type StickerSample } from './recognize';
+import { classifyPhotoColors, measureStickers, sampleFace, type StickerEvidence, standardColorFrames, type CubeColor, type PhotoRecognition, type RecoveredState, type StickerSample } from './recognize';
 import type { CubeCorners } from './geometry';
 import type { PhotoPixels } from './detect';
 
@@ -74,10 +74,9 @@ export function recoverPocket(samples: StickerSample[], up?: CubeColor, minimumB
   };
 }
 
-export function recognizePocket(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor>, up?: CubeColor, minimumBottomStickers: 3 | 4 = 4): PhotoRecognition {
+export function recognizePocket(image: PhotoPixels, corners: CubeCorners, corrections: Record<number, CubeColor>, up?: CubeColor, minimumBottomStickers: 3 | 4 = 4, model?: StickerEvidence): PhotoRecognition {
   const colors = (['top', 'left', 'right'] as const).flatMap(face => sampleFace(image, corners, face, 2));
-  const samples = classifyPhotoColors(colors).map((sample, i) => corrections[i]
-    ? { ...sample, color: corrections[i], corrected: true, reliable: true } : sample);
+  const samples = measureStickers(classifyPhotoColors(colors), corrections, model);
   return recoverPocket(samples, up, minimumBottomStickers);
 }
 

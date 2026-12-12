@@ -12,7 +12,7 @@ export interface PhotoAnalysisInput {
   up?: CubeColor;
   pixels: PhotoPixels;
   corners: CubeCorners;
-  /** Optional measurements for this exact 3×3 grid. Never retained across manual grid edits. */
+  /** Optional measurements for this exact image, puzzle size and grid. Never retained across manual grid edits. */
   model?: Omit<PhotoPose, 'corners'>;
   corrections: Record<number, CubeColor>;
   front?: CubeColor;
@@ -29,9 +29,10 @@ export interface PhotoAnalysis {
 export async function analyzeCubePhoto(input: PhotoAnalysisInput, load: (set: PhotoAlgSet) => Promise<AlgFile>,
   emit: (message: PhotoAnalysisMessage) => void = () => {}, signal?: AbortSignal): Promise<PhotoAnalysis> {
   signal?.throwIfAborted();
-  const recognition = input.puzzleSize === 2 ? recognizePocket(input.pixels, input.corners, input.corrections, input.up, input.pocketStage === 'last-slot' ? 3 : 4)
+  if (input.model && input.model.puzzleSize !== (input.puzzleSize ?? 3)) throw new Error('mismatched-model-size');
+  const recognition = input.model ? recognizePose(input.pixels, { ...input.model, corners: input.corners }, input)
+    : input.puzzleSize === 2 ? recognizePocket(input.pixels, input.corners, input.corrections, input.up, input.pocketStage === 'last-slot' ? 3 : 4)
     : input.puzzleSize === 4 ? recognizeFour(input.pixels, input.corners, input.corrections, input.front)
-    : input.model ? recognizePose(input.pixels, { ...input.model, corners: input.corners }, input.corrections, input.front)
     : recognizePhoto(input.pixels, input.corners, input.corrections, input.front);
   emit({ type: 'state', recognition });
   const target = photoRecognitionInput(recognition);

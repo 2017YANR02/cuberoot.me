@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PhotoWorkers } from '@/lib/cube-photo/workers';
 import { PhotoCatalogCache } from '@/lib/cube-photo/catalog-cache';
 import PhotoModelAssist from '@/components/cube-photo/PhotoModelAssist';
 import { loadModelBytes, ModelCacheMiss } from '@/lib/video-recon/engine/model-cache';
 import PhotoResults from '@/components/cube-photo/PhotoResults';
+import { CubePhotoTool } from '@/components/cube-photo/CubePhotoTool';
 import type { AlgFile } from '@cuberoot/shared/alg';
 import type { PhotoAnalysisInput, PhotoAnalysisMessage } from '@cuberoot/shared/cube-photo/analyze';
 import type { CubeCorners } from '@cuberoot/shared/cube-photo/geometry';
@@ -14,8 +16,23 @@ import { findPhotoAlg } from '@cuberoot/shared/cube-photo/lookup';
 import { classifyPhotoColors, COLOR_RGB } from '@cuberoot/shared/cube-photo/recognize';
 import fixture from '@cuberoot/shared/testing/cube-photo-algs';
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({}) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'zh' } }) }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ zh }: { zh: string }) => zh }));
+vi.mock('@/components/AppLink', () => ({ default: () => null }));
+vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
+vi.mock('@/components/InfoTooltip/InfoTooltip', () => ({ InfoTooltip: () => null }));
+vi.mock('@/components/VisualCube', () => ({ VisualCube: () => null }));
+vi.mock('@/lib/site-assistant-images', () => ({ loadAssistantAttachment: vi.fn() }));
+vi.mock('@/lib/cube-photo/image', () => ({ readPhoto: async () => ({ src: 'test.jpg', width: 1, height: 1, pixels: input.pixels }) }));
+vi.mock('@/components/WcaEventSelector', () => ({
+  default: ({ onSelect, selectedEvent }: { onSelect: (value: string) => void; selectedEvent: string }) =>
+    ['222', '333', '444'].map(id => createElement('button', { key: id, 'data-event': id,
+      'aria-pressed': selectedEvent === id, onClick: () => onSelect(id) }, id)),
+}));
+vi.mock('@/components/CompactSelect', () => ({
+  CompactSelect: ({ onChange, value, ariaLabel }: { onChange: (value: string) => void; value: string; ariaLabel: string }) =>
+    createElement('button', { 'aria-label': ariaLabel, onClick: () => onChange(value === 'eg' ? 'last-slot' : value === 'last-slot' ? 'eg' : 'red') }, value),
+}));
 vi.mock('@/components/CaseThumb', () => ({ CaseThumb: () => createElement('svg') }));
 vi.mock('@/components/ReconCaseLink', () => ({ default: ({ children, ...props }: any) => createElement('a', props, children) }));
 
@@ -40,7 +57,129 @@ const input: PhotoAnalysisInput = { pixels: { width: 1, height: 1, data: new Uin
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   sessions.splice(0).forEach(s => s.dispose());
-  FakeWorker.instances = []; document.body.replaceChildren(); vi.useRealTimers(); vi.unstubAllGlobals();
+  FakeWorker.instances = []; document.body.replaceChildren(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+});
+
+async function photoPage() {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.spyOn(PhotoWorkers.prototype, 'modelReady').mockResolvedValue(true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host); roots.push(root);
+  await act(async () => root.render(createElement(NuqsTestingAdapter, {
+    hasMemory: true, children: createElement(CubePhotoTool, {}),
+  })));
+  const file = host.querySelector<HTMLInputElement>('input[type=file]')!;
+  Object.defineProperty(file, 'files', { value: [new File(['test'], 'test.jpg')] });
+  return {
+    host,
+    click: (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click()),
+    upload: () => act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); }),
+  };
+}
+
+it('locks an explicit size before and after upload and discards an old 2×2 stage even without a grid', async () => {
+  const { click, upload } = await photoPage();
+  await click('[data-event="333"]');
+  await upload();
+  const [detector, analyzer] = FakeWorker.instances;
+  const noGrid = (puzzleSize: number) => act(async () => detector.reply(detector.request.id, { puzzleSize, detection: { candidates: [] } }));
+  expect(detector.request.input).toMatchObject({ puzzleSize: 3, lockSize: true });
+  await noGrid(3);
+  const three = FakeWorker.instances[2];
+  expect(three.request.input.lockedSize).toBe(3);
+  await click('[data-event="222"]');
+  expect(three.terminate).toHaveBeenCalledOnce();
+  expect(detector.request.input).toMatchObject({ puzzleSize: 2, lockSize: true });
+  await noGrid(2);
+  const eg = FakeWorker.instances[3];
+  expect(eg.request.input).toMatchObject({ lockedSize: 2, pocketStage: 'eg' });
+  await click('[aria-label="二阶识别阶段"]');
+  expect(eg.terminate).toHaveBeenCalledOnce();
+  const lastSlot = FakeWorker.instances[4];
+  expect(lastSlot.request.input).toMatchObject({ lockedSize: 2, pocketStage: 'last-slot' });
+  const fit = { type: 'fit', pose: { puzzleSize: 2, corners: input.corners }, elapsedMs: 9 };
+  await act(async () => eg.reply(eg.request.id, fit));
+  expect(analyzer.postMessage).not.toHaveBeenCalled();
+  await act(async () => lastSlot.reply(lastSlot.request.id, fit));
+  expect(analyzer.request.input).toMatchObject({ puzzleSize: 2, pocketStage: 'last-slot', model: fit.pose });
+  await click('[aria-label="二阶识别阶段"]');
+  expect(analyzer.request.input).toMatchObject({ pocketStage: 'eg', model: fit.pose });
+  expect(lastSlot.postMessage).toHaveBeenCalledOnce();
+  await upload();
+  expect(detector.request.input.lockSize).toBe(false);
+});
+
+it('corrects an unlocked size with a cached model and restores the same photo without re-running it', async () => {
+  const { click, upload, host } = await photoPage();
+  await upload();
+  const [detector, analyzer] = FakeWorker.instances;
+  await act(async () => detector.reply(detector.request.id, { puzzleSize: 3, detection: { candidates: [{ corners: input.corners }] } }));
+  await act(async () => {
+    analyzer.reply(analyzer.request.id, { type: 'state', recognition: { status: 'invalid', samples: [], candidates: [] } });
+    analyzer.reply(analyzer.request.id, { type: 'done' });
+  });
+  const model = FakeWorker.instances[2];
+  expect(model.request.cacheOnly).toBe(true);
+  expect(model.request.input.lockedSize).toBeUndefined();
+  const pose = { puzzleSize: 4, corners: input.corners };
+  await act(async () => model.reply(model.request.id, { type: 'fit', pose, elapsedMs: 3 }));
+  expect(host.querySelector('[data-event="444"]')?.getAttribute('aria-pressed')).toBe('true');
+  expect(analyzer.request.input).toMatchObject({ puzzleSize: 4, model: pose });
+  await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
+  await click('.cube-photo-enhance button');
+  expect(analyzer.request.input.puzzleSize).toBe(3);
+  expect(analyzer.request.input.model).toBeUndefined();
+  await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
+  expect(model.postMessage).toHaveBeenCalledOnce();
+  expect(detector.postMessage).toHaveBeenCalledOnce();
+  await click('[data-event="333"]');
+  expect(model.request.input.lockedSize).toBe(3);
+});
+
+it('keeps an explicitly confirmed model size on return to standard recognition', async () => {
+  const { click, upload } = await photoPage();
+  await upload();
+  const [detector, analyzer] = FakeWorker.instances;
+  const noGrid = (puzzleSize: number) => act(async () => detector.reply(detector.request.id, { puzzleSize, detection: { candidates: [] } }));
+  await noGrid(3);
+  const model = FakeWorker.instances[2];
+  const pose = { puzzleSize: 2, corners: input.corners };
+  await act(async () => model.reply(model.request.id, { type: 'fit', pose, elapsedMs: 3 }));
+  await click('[aria-label="二阶识别阶段"]');
+  await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
+  await click('.cube-photo-enhance button');
+  expect(detector.request.input).toMatchObject({ puzzleSize: 2, lockSize: true });
+  await noGrid(2);
+  expect(model.postMessage).toHaveBeenCalledOnce();
+  await upload();
+  expect(detector.request.input.lockSize).toBe(false);
+});
+
+it('keeps a verified answer until requested and gives manual corrections priority over a late fit', async () => {
+  const { click, upload, host } = await photoPage();
+  await upload();
+  const [detector, analyzer] = FakeWorker.instances;
+  await act(async () => detector.reply(detector.request.id, { puzzleSize: 3, detection: { candidates: [{ corners: input.corners }] } }));
+  const match = findPhotoAlg(fixture.states.cross, 'oll', fixture.libraries.oll as AlgFile)!;
+  await act(async () => {
+    analyzer.reply(analyzer.request.id, { type: 'state', recognition: { status: 'ok',
+      samples: classifyPhotoColors([COLOR_RGB.blue]), candidates: [{ facelet: fixture.states.cross }] } });
+    analyzer.reply(analyzer.request.id, { type: 'alg', result: { set: 'oll', status: 'found', match } });
+    analyzer.reply(analyzer.request.id, { type: 'done' });
+  });
+  expect(host.querySelector('code')?.textContent).toBe(match.alg);
+  expect(FakeWorker.instances).toHaveLength(2);
+  await click('details .cube-photo-enhance button');
+  const model = FakeWorker.instances[2];
+  expect(model.request.cacheOnly).toBe(false);
+  await click('.cube-photo-color-grid button');
+  expect(model.terminate).toHaveBeenCalledOnce();
+  await act(async () => model.reply(model.request.id, { type: 'fit', pose: { puzzleSize: 4, corners: input.corners } }));
+  expect(analyzer.request.input).toMatchObject({ puzzleSize: 3, corrections: { 0: 'red' } });
+  await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
+  expect(host.querySelector('.cube-photo-enhance')).toBeNull();
+  expect(FakeWorker.instances).toHaveLength(3);
 });
 
 it('keeps successful workers, rejects obsolete replies, recovers after timeout/crash and disposes on exit', () => {

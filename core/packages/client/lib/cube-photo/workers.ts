@@ -9,6 +9,7 @@ export type PhotoWorkerRequest<T> = { id: number; input: T; fresh?: boolean; cac
 export interface PhotoWorkerReply<T> { id: number; message: T }
 export type PhotoDetectionInput = PhotoPixels & { puzzleSize?: 2 | 3 | 4; lockSize?: boolean };
 export type PhotoDetectionMessage = { detection: CubePhotoDetection; puzzleSize: 2 | 3 | 4; elapsedMs: number } | { error: 'detection_failed' };
+export type PhotoModelInput = PhotoPixels & { lockedSize?: 2 | 3 | 4; pocketStage?: PhotoAnalysisInput['pocketStage'] };
 export type PhotoFit = { type: 'fit'; pose: PhotoPose; elapsedMs: number };
 export type PhotoModelMessage = { type: 'progress'; percent: number } | PhotoFit | { type: 'uncached' } | { type: 'miss' } | { type: 'error' };
 
@@ -40,7 +41,7 @@ class PhotoWorkerChannel<Output> {
     worker.onmessageerror = () => { if (this.worker === worker) this.fail(); };
   }
 
-  start(input: PhotoDetectionInput | PhotoAnalysisInput, receive: (message: Output) => void, options: { fresh?: boolean; cacheOnly?: boolean } = {}): () => void {
+  start(input: (PhotoDetectionInput & PhotoModelInput) | PhotoAnalysisInput, receive: (message: Output) => void, options: { fresh?: boolean; cacheOnly?: boolean } = {}): () => void {
     this.cancel();
     const id = ++this.sequence;
     this.active = { id, receive, timer: setTimeout(() => this.fail(), this.timeout) };
@@ -50,7 +51,9 @@ class PhotoWorkerChannel<Output> {
       const data = new Uint8ClampedArray(pixels.data);
       // ImageData dimensions are prototype accessors, so do not spread it.
       const copy = { width: pixels.width, height: pixels.height, data };
-      const payload = 'pixels' in input ? { ...input, pixels: copy } : { ...copy, puzzleSize: input.puzzleSize, lockSize: input.lockSize };
+      const payload = 'pixels' in input ? { ...input, pixels: copy }
+        : this.mode === 'model' ? { ...copy, lockedSize: input.lockedSize, pocketStage: input.pocketStage }
+        : { ...copy, puzzleSize: input.puzzleSize, lockSize: input.lockSize };
       this.worker!.postMessage({ id, input: payload, ...options }, [data.buffer]);
     } catch { this.fail(); }
     return () => { if (this.active?.id === id) this.cancel(); };
@@ -105,7 +108,7 @@ export class PhotoWorkers {
     const pose = manifest.variants.find(v => v.size === manifest.defaultSize);
     return !!pose && hasCachedModels(new URL(VIDEO_RECON_ASSETS, location.origin).href, [manifest.bbox.file, pose.file]);
   }
-  enhance(input: PhotoPixels, receive: (message: PhotoModelMessage) => void, cacheOnly = false) {
+  enhance(input: PhotoModelInput, receive: (message: PhotoModelMessage) => void, cacheOnly = false) {
     this.loaded = false;
     return this.model.start(input, message => {
       if (message.type === 'error' || message.type === 'uncached') this.model.dispose();
@@ -113,6 +116,7 @@ export class PhotoWorkers {
       receive(message);
     }, { cacheOnly });
   }
+  cancelEnhancement() { this.model.cancel(); }
   cancel() { this.detector.cancel(); this.analyzer.cancel(); this.model.cancel(); }
   dispose() { this.detector.dispose(); this.analyzer.dispose(); this.model.dispose(); this.loaded = false; }
 }

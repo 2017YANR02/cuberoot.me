@@ -60,7 +60,7 @@ describe('photo last-layer state and formulas', () => {
     const { pixels, corners } = await sampledPhoto(reflectedOrangePhoto);
     const original = recognizePhoto(pixels, corners);
     const { frame } = original.candidates[0];
-    const model = { visible: original.samples.map(s => s.color), front: frame.F, right: frame.F };
+    const model = { puzzleSize: 3 as const, visible: original.samples.map(s => s.color), front: frame.F, right: frame.F };
     const analyze = (corrections = {}, front?: typeof frame.F) =>
       analyzeCubePhoto({ pixels, corners, model, corrections, front, sets: [] }, async set => libraries[set]);
     expect((await analyze()).recognition.status).toBe('invalid');

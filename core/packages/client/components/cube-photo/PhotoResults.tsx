@@ -24,7 +24,7 @@ const STATUS = {
 const POCKET_STATUS = {
   ...STATUS,
   ambiguous: { zh: '状态不唯一，请核对完整顶面和两个完整侧面的颜色。', en: 'The state is ambiguous. Check the colors on the full top and both full side faces.' },
-  invalid: { zh: '未找到符合底面同色条件的二阶状态。请确认底面同色，并核对色块与网格。', en: 'No 2×2 state matches a monochrome bottom face. Check that the bottom is one color, then verify the stickers and grid.' },
+  invalid: { zh: '未找到底面同色的二阶状态。若底面只有三格同色，请切换到 TEG / LS，否则请核对色块和网格。', en: 'No 2×2 state matches a monochrome bottom. If three bottom stickers share a color, select TEG / LS. Otherwise, check the colors and grid.' },
 };
 
 export default function PhotoResults({ workers, pixels, corners, width, height, puzzleSize = 3, pocketStage = 'eg', onRecognized, model, enhancement }: {
@@ -45,7 +45,8 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
   const current = snapshot?.request === request ? snapshot : null;
   const recognition = current?.recognition;
   const recovered = recognition?.status === 'ok' ? recognition.candidates[0] : recognition?.status === 'corners-only' ? recognition.cornerCandidates?.[0] : null;
-  const sets = recognition ? photoRecognitionSets(recognition).filter(set => (recognition.status !== 'partial' && puzzleSize !== 2) || current?.results[set]?.status !== 'missing') : [];
+  const eligible = recognition ? photoRecognitionSets(recognition) : [];
+  const sets = eligible.filter(set => (recognition?.status !== 'partial' && puzzleSize !== 2) || current?.results[set]?.status !== 'missing');
   const pending = !current?.done && !current?.error;
   const statusMessages = puzzleSize === 4 ? {
     ...STATUS,
@@ -89,9 +90,9 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
 
   const lookupError = current?.error || Object.values(current?.results ?? {}).some(r => r?.status === 'error');
   const edited = !!request.front || Object.keys(request.corrections).length > 0;
-  // A solved 3×3 legitimately has no algorithm. A different inferred size
-  // with no matches can still be the result of a missed 3×3 grid.
-  const noAnswer = (puzzleSize !== 3 || recognition?.status !== 'ok')
+  // Solved cubes need no algorithm. Distinguish them from a wrong inferred
+  // size with eligible sets whose entries all failed to match.
+  const noAnswer = !(recognition?.status === 'ok' && !eligible.length)
     && !Object.values(current?.results ?? {}).some(r => r?.status === 'found');
   const assist = !edited && (model || (current?.done && !lookupError)) ? enhancement?.(noAnswer) : null;
   const inDetails = !model && !noAnswer && recognition?.status === 'ok';
