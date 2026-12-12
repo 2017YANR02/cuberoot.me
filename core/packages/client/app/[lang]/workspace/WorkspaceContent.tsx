@@ -20,7 +20,7 @@ import Schedules from './Schedules';
 import { WorkspaceButton as Button } from './WorkspaceControls';
 import WorkspaceHost from './WorkspaceHost';
 import WorkspaceMembers from './WorkspaceMembers';
-import { WorkspaceRoleBadge, useWorkspaceRole, useWorkspaceRoleLabel } from './WorkspaceIdentity';
+import { isWorkspaceSuperAdmin, WorkspaceRoleBadge, useWorkspaceRole, useWorkspaceRoleLabel } from './WorkspaceIdentity';
 import { reportDevCommunicationReady, requestDevCommunicationLogin, useDevCommunicationAccountToolbar, useDevCommunicationSession, useDevGitSyncBridge } from './DevCommunicationSession';
 import WorkspaceMine from './WorkspaceMine';
 
@@ -64,7 +64,7 @@ function SignedInWorkspace() {
   useEffect(() => {
     if (nativeCommunication && session.error) reportDevCommunicationReady();
   }, [nativeCommunication, session.error]);
-  const isSuperAdmin = actor?.kind === 'admin' && actor.canManageReports === true;
+  const isSuperAdmin = isWorkspaceSuperAdmin(actor);
   const userId = actor?.kind === 'admin' ? actor.id : user?.uid;
   if (!(sections as readonly string[]).includes(section)) notFound();
   if (section === 'members' && actor && !isSuperAdmin) notFound();

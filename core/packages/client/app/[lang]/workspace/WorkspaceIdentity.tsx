@@ -11,9 +11,13 @@ export const WorkspaceSidebarHrefs = createContext<ReadonlySet<string>>(new Set(
 
 export const WorkspaceRoleContext = createContext<((role: WorkspaceRole | null) => void) | null>(null);
 
+export function isWorkspaceSuperAdmin(actor: StaffActor | undefined) {
+  return actor?.kind === 'admin' && actor.canManageReports === true;
+}
+
 export function useWorkspaceRole(actor: (StaffActor & Delegation) | undefined): WorkspaceRole | null {
   const setRole = useContext(WorkspaceRoleContext);
-  const role = !actor ? null : actor.kind === 'admin' ? (actor.canManageReports ? 'superadmin' : 'admin') : actor.grants?.length ? 'admin' : 'member';
+  const role = !actor ? null : actor.kind === 'admin' ? (isWorkspaceSuperAdmin(actor) ? 'superadmin' : 'admin') : actor.grants?.length ? 'admin' : 'member';
   useEffect(() => {
     setRole?.(role);
     return () => setRole?.(null);

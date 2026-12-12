@@ -11,7 +11,7 @@ import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
 import { useT } from '@/hooks/useT';
 import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { fetchDocuments } from '@/lib/document-api';
-import { WorkspaceSidebarHrefs } from './WorkspaceIdentity';
+import { isWorkspaceSuperAdmin, WorkspaceSidebarHrefs } from './WorkspaceIdentity';
 import { workspaceApi } from './WorkspaceHost';
 import '@app-foundation/employee-workspace/hub.css';
 
@@ -56,12 +56,13 @@ export default function EmployeeHub({ actor }: { actor: StaffActor & Delegation 
   }
   entry('tasks', t('项目任务','Project tasks'), team + 'tasks', 'task', 'work',
     settings.data ? t(`${settings.data.outstandingTasks} 项待处理`, `${settings.data.outstandingTasks} to do`) : undefined);
-  if (actor.canManageReports) {
-    entry('approvals', t('员工入职审批','Employee access requests'), team + 'members', 'bell', 'work',
+  entry('checklists', t('清单', 'Checklists'), team + 'checklists', 'task');
+  entry('schedule', t('团队排期', 'Team schedule'), team + 'schedule', 'calendar');
+  if (actor.kind === 'admin') entry('work-calendar', t('工作日历', 'Work calendar'), team + 'work-calendar', 'calendar');
+  if (isWorkspaceSuperAdmin(actor)) {
+    entry('members', t('成员', 'Members'), team + 'members', 'tools', 'work',
       settings.data ? t(`${settings.data.pendingRequests} 项待审批`, `${settings.data.pendingRequests} pending`) : undefined);
   }
-  entry('schedule', t('团队排期','Team schedule'), team + 'schedule', 'calendar');
-  if (actor.kind === 'admin') entry('calendar', t('工作日历','Work calendar'), team + 'work-calendar', 'calendar');
   entry('dm', t('好友私聊','Direct messages'), '/friends?view=chats', 'chat');
   entry('room', t('项目群聊','Project chats'), rooms + 'chat', 'chat');
   entry('mine', t('我的日报','My daily reports'), team + 'mine', 'report');
@@ -72,7 +73,6 @@ export default function EmployeeHub({ actor }: { actor: StaffActor & Delegation 
   entry('doc', t('协作文档','Documents'), '/docs', 'doc','library');
   entry('sheet', t('协作表格','Spreadsheets'), '/sheets', 'sheet','library');
   entry('html', t('分享 HTML','Publish HTML'), '/admin/share-pages', 'html','library');
-  entry('lists', t('团队清单','Team checklists'), team + 'checklists', 'task','library');
   const templates = [
     { title: t('项目简报模板','Project brief template'), href: '/api/workspace-template?lang=' + lang },
     { title: t('团队开发手册','Development handbook'), href: prefix + team + 'sop' },

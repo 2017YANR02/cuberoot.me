@@ -3,7 +3,7 @@
 import { Suspense, useState, type ReactNode, type MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
-import { Activity, BookOpen, CalendarDays, ClipboardList, FileText, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
+import { Activity, BookOpen, FileText, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
 import '@app-foundation/workspace-ui/workspace.css';
 import AppLink from '@/components/AppLink';
@@ -18,8 +18,8 @@ import { workspaceSection } from './workspace-section';
 import './workspace.css';
 import '../admin/admin.css';
 
-// CubeRoot Dev keeps Collaboration and Schedule in its native sidebar.
-const desktopSidebarHrefs = new Set(['/admin/team?section=communication', '/admin/team?section=schedule']);
+// CubeRoot Dev keeps Collaboration in its native sidebar.
+const desktopSidebarHrefs = new Set(['/admin/team?section=communication']);
 
 function Navigation({ children }: { children: ReactNode }) {
   const t = useT();
@@ -33,7 +33,8 @@ function Navigation({ children }: { children: ReactNode }) {
   const [view] = useQueryState('view', parseAsString);
   const framed = useDevDashboardFrame();
   const employeeDesktop = useEmployeeWorkspaceDesktop();
-  const hubChild = pathname === '/admin/team-room' || pathname === '/admin/share-pages' || pathname === '/admin/team' && section === 'tasks';
+  const hubChild = pathname === '/admin/team-room' || pathname === '/admin/share-pages'
+    || (pathname === '/admin/team' && ['tasks', 'checklists', 'schedule', 'work-calendar', 'members'].includes(section ?? ''));
   const inAdmin = !hubChild && (pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team'));
   const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
   const roleLabel = useWorkspaceRoleLabel(inAdmin ? accountRole : workspaceRole ?? accountRole);
@@ -48,14 +49,10 @@ function Navigation({ children }: { children: ReactNode }) {
   const teamSection = hubChild ? 'hub' : workspaceSection(section, view);
   const teamItems = [
     { id: 'hub', label: t('控制台', 'Console'), Icon: LayoutDashboard },
+    { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
     { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
-    { id: 'checklists', label: t('清单', 'Checklists'), Icon: ClipboardList },
-    { id: 'schedule', label: t('排期', 'Schedule'), Icon: FolderKanban },
-    ...(admin ? [{ id: 'work-calendar', label: t('日历', 'Calendar'), Icon: CalendarDays }] : []),
-    ...(superAdmin ? [{ id: 'members', label: t('成员', 'Members'), Icon: ShieldCheck }] : []),
     { id: 'contracts', label: t('合同', 'Contracts'), Icon: FileText },
-    { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
   ].map(({ id, label, Icon }) => ({ id, label, href: `/admin/team?section=${id}`, icon: <Icon size={18} aria-hidden />, active: !inAdmin && teamSection === id }));
   const adminItems = [
     { id: 'overview', label: t('总览', 'Overview'), Icon: LayoutDashboard, href: '/admin' },

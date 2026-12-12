@@ -24,16 +24,23 @@ it('separates team and administrator navigation and follows localized management
   await act(async () => root.render(createElement(WorkspaceNavigation, null, 'Content')));
   expect(node.textContent).toContain('Team collaboration');
   expect(node.querySelector('a[href*="section=communication"]')?.textContent).toBe('Collaboration');
-  expect(node.querySelector('a[href*="section=contracts"]')).toBeNull();
+  expect(node.querySelector('a[href*="section=contracts"]')?.textContent).toBe('Contracts');
   expect(node.querySelector('.workspace-navigation-brand')?.getAttribute('href')).toBe('/');
   expect(node.textContent).not.toContain('Site management');
   expect(node.querySelector('a[href*="section=work-calendar"]')).toBeNull();
   expect(node.querySelector('a[href*="projects"]')).toBeNull();
   expect(node.querySelector('[aria-current="page"]')?.textContent).toBe('Mine');
+  state.admin = true;
+  for (const section of ['checklists', 'schedule', 'work-calendar', 'members']) {
+    state.section = section;
+    await act(async () => root.render(createElement(WorkspaceNavigation, null, 'Content')));
+    expect(node.querySelector(`a[href*="section=${section}"]`)).toBeNull();
+    expect(node.querySelector('[aria-current="page"]')?.textContent).toBe('Console');
+  }
   state.admin = true; state.pathname = '/zh/admin/releases';
   await act(async () => root.render(createElement(WorkspaceNavigation, null, 'Content')));
   expect(node.textContent).toContain('Site management');
-  expect(node.querySelector('a[href*="section=work-calendar"]')?.textContent).toBe('Calendar');
+  expect(node.querySelector('a[href*="section=work-calendar"]')).toBeNull();
   expect(node.querySelector('.workspace-navigation-brand')?.getAttribute('href')).toBe('/zh');
   expect(node.querySelector('a[href*="projects"]')).toBeNull();
   expect(node.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('/admin/disk');

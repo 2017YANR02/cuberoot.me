@@ -183,7 +183,6 @@ private struct WorkbenchSidebar: View {
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, 5)
-                resource("排期", "Schedule", "/zh/admin/team?section=schedule")
                 resource("管理后台", "Admin Dashboard", "/zh/admin")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
