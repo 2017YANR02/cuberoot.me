@@ -1828,7 +1828,8 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
 .platform-application-applicant { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; margin-top: 8px; overflow-wrap: anywhere; }
 .platform-application-applicant > span { color: var(--muted-foreground); }
 .platform-admission-intro { display:grid; gap:clamp(28px,5vw,52px); min-width:0; padding-block:8px 16px; }
-.platform-admission-hero { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(180px,.8fr); align-items:center; gap:32px; padding:clamp(24px,5vw,54px); border-radius:22px; background:var(--muted); }
+.platform-admission-hero { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:24px; padding:clamp(24px,5vw,54px); border-radius:22px; }
+.platform-admission-hero:not([data-site-surface]) { background:var(--muted); }
 .platform-admission-hero-copy { display:grid; gap:14px; }
 .platform-admission-eyebrow { width:fit-content; color:var(--accent); font-weight:650; font-size:.875rem; }
 .platform-admission-hero h2 { margin:0; font-size:clamp(1.8rem,3.7vw,3rem); line-height:1.28; max-width:700px; letter-spacing:-.025em; }
@@ -3370,7 +3371,8 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 .platform-shell--shared .platform-main .forum-page { max-width: none; width: 100%; padding-inline: 0; }
 .platform-catalog-action { justify-content: center; }
 .platform-catalog-note { color: var(--platform-home-secondary-text); margin: 20px 0; font-size: .9375rem; }
-.platform-shell .platform-admission-hero { grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--border-default); border-radius: var(--platform-home-radius); }
+.platform-shell .platform-admission-hero { grid-template-columns: minmax(0, 1fr); border-radius: var(--platform-home-radius); }
+.platform-shell .platform-admission-hero:not([data-site-surface]) { background: var(--card); border: 1px solid var(--border-default); }
 .platform-admission-start { justify-self: start; min-height: var(--platform-home-touch-size); }
 .platform-shell #create-enterprise .org-form label { align-content: start; }
 .platform-shell #create-enterprise .org-form-control { box-sizing: border-box; height: 44px; min-width: 0; }

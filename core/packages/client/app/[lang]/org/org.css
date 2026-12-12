@@ -59,6 +59,8 @@
 .org-admin-checklist li::marker { color: var(--accent); font-weight: 600; }
 .org-admin-checklist li span { display: block; color: var(--muted-foreground); margin-top: 4px; line-height: 1.6; }
 #create-enterprise { padding: 24px; border: 1px solid var(--border-default); border-radius: 16px; }
+.org-create-steps { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-inline-start: 22px; color: var(--muted-foreground); font-size: .875rem; }
+.org-create-steps [aria-current] { color: var(--foreground); font-weight: 650; }
 
 /* Enterprise materials and long authorization labels must fit narrow screens. */
 .enterprise-verification > * + * { margin-top: 16px; }

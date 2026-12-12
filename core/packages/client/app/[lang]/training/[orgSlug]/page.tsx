@@ -47,8 +47,12 @@ export default function LearnerTrainingPage() {
                 {!!item.goals.length && <div className="org-compact-list">{item.goals.map((goal) => <span key={goal.id}>{formatTrainingGoal(goal, language)}</span>)}</div>}
                 <p className="org-help">{t(`已回传 ${item.target.evidenceCount} 条证据`, `${item.target.evidenceCount} evidence records submitted`)}</p>
               </div>
-              {item.assignment.scheduleKind === 'daily' && <button type="button" className="org-secondary-button" onClick={() => void setAssignmentId(item.assignment.id)}>{t('每日打卡与排名', 'Daily check-in and ranking')}</button>}
-              {item.assignment.status === 'published' && <AppLink className="org-primary-link" href={trainingToolHref(item.templateVersion.source, params.orgSlug, item.assignment.id)} prefetch={false}>{t('开始训练', 'Start training')}</AppLink>}
+              {(item.assignment.scheduleKind === 'daily' || item.assignment.status === 'published') && (
+                <div className="org-row-action">
+                  {item.assignment.scheduleKind === 'daily' && <button type="button" className="org-secondary-button" onClick={() => void setAssignmentId(item.assignment.id)}>{t('每日打卡与排名', 'Daily check-in and ranking')}</button>}
+                  {item.assignment.status === 'published' && <AppLink className="org-primary-link" href={trainingToolHref(item.templateVersion.source, params.orgSlug, item.assignment.id)} prefetch={false}>{t('开始训练', 'Start training')}</AppLink>}
+                </div>
+              )}
             </section>
           ))}
         </div>
