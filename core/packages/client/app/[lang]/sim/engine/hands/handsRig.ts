@@ -4555,7 +4555,7 @@ export default class HandsRig extends THREE.Group {
     // An index on the sliding palm keeps its wrist frame until it unloads.
     // During a double flick the index and middle keep their wrist frame.
     // The other palm can take both columns once the middle owns the second stroke.
-    if (relay && (stroke.fixedSupport === sliding || stroke.landing || this.pairedLayers)) return;
+    if (relay && (stroke.landing || this.pairedLayers)) return;
     const start = relay ? 90 : sliding === g.hand ? HOME_U_RELEASE_DEGREES : HOME_U_NAIL_DEGREES;
     const degrees = THREE.MathUtils.radToDeg(Math.abs(stroke.lastAngle));
     if (degrees <= start) return;
