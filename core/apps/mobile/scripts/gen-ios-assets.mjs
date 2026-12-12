@@ -34,28 +34,14 @@ await sharp(join(BRAND_ASSETS, 'icon-512.png'))
   .toFile(APP_ICON);
 
 async function renderSplash(source, background, output) {
-  const mark = await sharp(Buffer.from(source), { density: 512 })
-    .resize({ width: SPLASH_MARK_WIDTH, fit: 'inside' })
-    .png()
-    .toBuffer();
-  const metadata = await sharp(mark).metadata();
-  const width = metadata.width ?? 0;
-  const height = metadata.height ?? 0;
-  if (width === 0 || height === 0) throw new Error('Could not size CubeRoot launch mark');
-
-  await sharp({
-    create: {
-      width: SPLASH_SIZE,
-      height: SPLASH_SIZE,
-      channels: 3,
-      background,
-    },
-  })
-    .composite([{
-      input: mark,
-      left: Math.round((SPLASH_SIZE - width) / 2),
-      top: Math.round((SPLASH_SIZE - height) / 2),
-    }])
+  // Rasterize the opaque field and centered mark together. A separate
+  // floating-point alpha composite can round differently on ARM and x64.
+  const inset = (SPLASH_SIZE - SPLASH_MARK_WIDTH) / 2;
+  const mark = source.replace('<svg ', `<svg x="${inset}" y="${inset}" width="${SPLASH_MARK_WIDTH}" height="${SPLASH_MARK_WIDTH}" preserveAspectRatio="xMidYMid meet" `);
+  const canvas = `<svg xmlns="http://www.w3.org/2000/svg" width="${SPLASH_SIZE}" height="${SPLASH_SIZE}">
+    <rect width="100%" height="100%" fill="${background}"/>${mark}</svg>`;
+  await sharp(Buffer.from(canvas))
+    .removeAlpha()
     .png({ compressionLevel: 9 })
     .toFile(output);
 }
