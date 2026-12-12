@@ -13,9 +13,12 @@ import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
 import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 import { ADMIN_SECTION_LABELS } from '../admin/sections';
-import { useWorkspaceRoleLabel, WorkspaceRoleContext, type WorkspaceRole } from './WorkspaceIdentity';
+import { useWorkspaceRoleLabel, WorkspaceRoleContext, WorkspaceSidebarHrefs, type WorkspaceRole } from './WorkspaceIdentity';
 import './workspace.css';
 import '../admin/admin.css';
+
+// CubeRoot Dev keeps Collaboration and Schedule in its native sidebar.
+const desktopSidebarHrefs = new Set(['/admin/team?section=communication', '/admin/team?section=schedule']);
 
 function Navigation({ children }: { children: ReactNode }) {
   const t = useT();
@@ -37,12 +40,13 @@ function Navigation({ children }: { children: ReactNode }) {
     return <div className="staff-workspace workspace-communication-native">{children}</div>;
   }
   if (framed || !user || isContractReaderPath(pathname)) return <>{children}</>;
-  if (employeeDesktop) return <div className="staff-workspace workspace-desktop-content"><div className="staff-main">{children}</div></div>;
+  if (employeeDesktop) return <div className="staff-workspace workspace-desktop-content"><div className="staff-main">
+    <WorkspaceSidebarHrefs.Provider value={desktopSidebarHrefs}>{children}</WorkspaceSidebarHrefs.Provider>
+  </div></div>;
 
   const teamSection = hubChild ? 'hub' : section === 'offboarding' ? 'onboarding' : section ?? 'mine';
-  const showingHub = pathname === '/admin/team' && section === 'hub' && workspaceRole !== null;
   const teamItems = [
-    { id: 'hub', label: t('员工工作台', 'Employee workspace'), Icon: LayoutDashboard },
+    { id: 'hub', label: t('控制台', 'Console'), Icon: LayoutDashboard },
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
     { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
     { id: 'checklists', label: t('清单', 'Checklists'), Icon: ClipboardList },
@@ -82,15 +86,19 @@ function Navigation({ children }: { children: ReactNode }) {
     });
   };
   return <div onClickCapture={onGroupClick}><WorkspaceNavigationShell className="staff-workspace cuberoot-workspace-navigation" mainClassName={`staff-main${inAdmin ? ' admin-navigation__content' : ''}`} contentAs="div"
-    items={showingHub ? teamItems.filter(item => item.id === 'hub') : []} groups={[
-      ...(showingHub ? [] : [{ id: 'team', label: t('团队协作', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin }]),
+    items={[]} groups={[
+      { id: 'team', label: t('团队协作', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin },
       ...(admin ? [{ id: 'admin', label: t('网站管理', 'Site management'), icon: <ShieldCheck size={18} aria-hidden />, items: adminItems, defaultOpen: inAdmin }] : []),
     ]}
     labels={{ navigation: t('工作台导航', 'Workspace navigation'), show: t('显示侧边栏', 'Show sidebar'), hide: t('隐藏侧边栏', 'Hide sidebar'), openMobile: t('打开导航', 'Open navigation'), closeMobile: t('关闭导航', 'Close navigation') }}
     renderLink={props => <AppLink {...props} prefetch={false} />}
     account={{ name: user.name, roleLabel }}>
     {inAdmin ? <div className="admin-navigation__page" key={pathname === '/admin' ? `${pathname}:${section ?? 'overview'}:${section === 'system' ? view ?? 'tools' : ''}` : pathname}>{children}</div>
-      : <WorkspaceRoleContext.Provider value={setWorkspaceRole}>{children}</WorkspaceRoleContext.Provider>}
+      : <WorkspaceRoleContext.Provider value={setWorkspaceRole}>
+        <WorkspaceSidebarHrefs.Provider value={new Set(teamItems.map(item => item.href))}>
+          {children}
+        </WorkspaceSidebarHrefs.Provider>
+      </WorkspaceRoleContext.Provider>}
   </WorkspaceNavigationShell></div>;
 }
 

@@ -45,7 +45,7 @@ function WorkspaceContent() {
     if (!nativeCommunication || !requestDevCommunicationLogin()) authActions.login();
   };
   if (restoring) return null;
-  return user ? <SignedInWorkspace key={user.uid ?? user.wcaId} /> : <WorkspaceLoginFrame brand="CubeRoot"><h1>{section === 'communication' ? t('协作', 'Collaboration') : t('员工工作台','Employee workspace')}</h1><Button onClick={login}>{t('登录 CubeRoot','Sign in to CubeRoot')}</Button></WorkspaceLoginFrame>;
+  return user ? <SignedInWorkspace key={user.uid ?? user.wcaId} /> : <WorkspaceLoginFrame brand="CubeRoot"><h1>{section === 'communication' ? t('协作', 'Collaboration') : t('控制台','Console')}</h1><Button onClick={login}>{t('登录 CubeRoot','Sign in to CubeRoot')}</Button></WorkspaceLoginFrame>;
 }
 function SignedInWorkspace() {
   const user = useAuthUser();
@@ -68,14 +68,14 @@ function SignedInWorkspace() {
   const userId = actor?.kind === 'admin' ? actor.id : user?.uid;
   if (!(sections as readonly string[]).includes(section)) notFound();
   if (section === 'members' && actor && !isSuperAdmin) notFound();
-  const items=[{key:'hub',label:t('员工工作台','Employee workspace')},{key:'tasks',label:t('项目任务','Project tasks')},{key:'mine',label:t('我的','Mine')},{key:'communication',label:t('协作','Collaboration')},{key:'checklists',label:t('清单','Checklists')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')}]:[]),...(isSuperAdmin?[{key:'members',label:t('成员','Members')}]:[])];
+  const items=[{key:'hub',label:t('控制台','Console')},{key:'tasks',label:t('项目任务','Project tasks')},{key:'mine',label:t('我的','Mine')},{key:'communication',label:t('协作','Collaboration')},{key:'checklists',label:t('清单','Checklists')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')}]:[]),...(isSuperAdmin?[{key:'members',label:t('成员','Members')}]:[])];
   const lifecycle = section === 'onboarding' || section === 'offboarding';
   const showContracts = section === 'onboarding' && view === 'contracts';
   const handbookItems = [{ key: 'onboarding', label: t('入/离职','Onboarding / Offboarding') }, { key: 'sop', label: t('开发规范','Development standards') }, { key: 'offboarding', label: t('入/离职','Onboarding / Offboarding') }];
   const handbook = handbookItems.some(item => item.key === section);
   return <main className={handbook ? 'staff-handbook-main' : nativeCommunication ? 'communication-native-main' : undefined} data-native-account-toolbar={nativeAccountToolbar ? '' : undefined}>
     {employeeDesktop && section === 'hub' ? <div className="workspace-desktop-account">
-      <h1 className="sr-only">{t('员工工作台','Employee workspace')}</h1>
+      <h1 className="sr-only">{t('控制台','Console')}</h1>
       <AppLink href="/account" prefetch={false}>{accountName || t('我的账号','My account')}</AppLink>
     </div> : nativeAccountToolbar ? <h1 className="sr-only">{t('协作', 'Collaboration')}</h1> : section === 'tasks' && actor ? null : <div className="staff-page-heading page-back-heading">
       {!nativeCommunication && <PageBackLink contextOnly />}<h1>{[...items,...handbookItems].find(i=>i.key===section)?.label??t('工作记录','Work report')}</h1>
@@ -107,7 +107,7 @@ function SignedInWorkspace() {
     {handbook&&!showContracts&&<div className="staff-start staff-workspace-handbook">{section==='offboarding'?<Offboarding />:section==='sop'?<Sop canViewTeam={!!actor} />:<Onboarding />}</div>}
     {actor&&<>
       {section==='hub'&&<EmployeeHub actor={actor} />}
-      {section==='tasks'&&<ProjectTasks />}
+      {section==='tasks'&&<ProjectTasks canManageOwn={isSuperAdmin} />}
       {section==='mine'&&employee&&<WorkspaceMine
         actor={actor}
         employee={employee}

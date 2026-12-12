@@ -153,3 +153,5 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 ### 比赛提醒
 
 - `0406_competition_milestone_reminders.sql` 保存访客设备订阅的比赛提醒类型，以及比赛报名是否暂停和暂停时间。已有访客设备默认保留报名开始提醒。
+
+- `0407_workspace_admin_grants.sql` 记录按员工分配的管理权限。权限不改变网站全权管理员标志，停用和注销时清空。

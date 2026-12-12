@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { AccessSummary } from '@app-foundation/employee-workspace/access-ui';
+import { granted, type Delegation, type SiteOverview } from '@app-foundation/employee-workspace/access';
 import { WorkspaceHub, type HubEntry, type HubResult } from '@app-foundation/employee-workspace/hub';
 import type { ExpenseConfig } from '@app-foundation/employee-workspace/expense';
 import { ErrorNotice, useResource, useWorkspace, type StaffActor } from '@app-foundation/workspace-ui';
@@ -8,6 +10,7 @@ import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { fetchDocuments } from '@/lib/document-api';
+import { WorkspaceSidebarHrefs } from './WorkspaceIdentity';
 import { workspaceApi } from './WorkspaceHost';
 import '@app-foundation/employee-workspace/hub.css';
 
@@ -18,14 +21,14 @@ const category = {
   report: ['日报', 'Daily report'], post: ['团队动态', 'Team update'], html: ['HTML 分享页', 'HTML page'],
 } as const;
 
-export default function EmployeeHub({ actor }: { actor: StaffActor }) {
+export default function EmployeeHub({ actor }: { actor: StaffActor & Delegation }) {
   const { api } = useWorkspace();
   const t = useT();
   const lang = useLang();
   const explicitEnglish = useExplicitEnglishPath();
   const prefix = lang === 'zh' ? '/zh' : explicitEnglish ? '/en' : '';
   const settings = useResource<{
-    config: ExpenseConfig; version: number; outstandingTasks: number; pendingRequests: number;
+    siteOverview?: SiteOverview; config: ExpenseConfig; version: number; outstandingTasks: number; pendingRequests: number;
   }>('hub-overview');
   const search = useCallback(async (query: string, signal: AbortSignal): Promise<HubResult[]> => {
     const [content, documents] = await Promise.all([
@@ -44,6 +47,8 @@ export default function EmployeeHub({ actor }: { actor: StaffActor }) {
   }, [prefix, t]);
   const team = '/admin/team?section=';
   const rooms = '/admin/team-room?view=';
+  const sidebarHrefs = useContext(WorkspaceSidebarHrefs);
+  const outsideSidebar = ({ href }: { href: string }) => !sidebarHrefs.has(href.replace(/^\/(?:zh|en)(?=\/)/, ''));
   const entries: HubEntry[] = [];
   function entry(id: string, title: string, href: string, icon: HubEntry['icon'], group: HubEntry['group'] = 'work', description?: string) {
     entries.push({id, title, href: prefix + href, icon, group, description});
@@ -65,7 +70,7 @@ export default function EmployeeHub({ actor }: { actor: StaffActor }) {
   entry('inbox', t('通知','Notifications'), '/notifications', 'bell');
   entry('doc', t('协作文档','Documents'), '/docs', 'doc','library');
   entry('sheet', t('协作表格','Spreadsheets'), '/sheets', 'sheet','library');
-  entry('html', t('分享 HTML 页面','Publish HTML'), '/admin/share-pages', 'html','library');
+  entry('html', t('分享 HTML','Publish HTML'), '/admin/share-pages', 'html','library');
   entry('lists', t('团队清单','Team checklists'), team + 'checklists', 'task','library');
   const templates = [
     { title: t('项目简报模板','Project brief template'), href: '/api/workspace-template?lang=' + lang },
@@ -74,8 +79,9 @@ export default function EmployeeHub({ actor }: { actor: StaffActor }) {
   ];
   return <>
     <ErrorNotice error={settings.error} retry={settings.reload} />
-    <WorkspaceHub lang={lang} entries={entries} templates={templates} search={search} expense={settings.data?.config ?? {}}
-      onSaveExpense={actor.kind === 'admin' && settings.data && !settings.error ? async config => {
+    {!!actor.grants?.length && <AccessSummary site="cuberoot" grants={actor.grants} overview={settings.data?.siteOverview} t={t} />}
+    <WorkspaceHub lang={lang} entries={entries.filter(outsideSidebar)} templates={templates.filter(outsideSidebar)} search={search} expense={settings.data?.config ?? {}}
+      onSaveExpense={(actor.kind === 'admin' || granted(actor, 'expense')) && settings.data && !settings.error ? async config => {
         await api('expense-settings', { config, version: settings.data!.version });
         settings.reload();
       } : undefined} />

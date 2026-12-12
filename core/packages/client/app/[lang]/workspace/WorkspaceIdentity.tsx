@@ -1,16 +1,19 @@
 'use client';
 
+import type { Delegation } from '@app-foundation/employee-workspace/access';
 import { createContext, useContext, useEffect } from 'react';
 import type { StaffActor } from '@app-foundation/workspace-ui';
 import { useT } from '@/hooks/useT';
 
 export type WorkspaceRole = 'superadmin' | 'admin' | 'member' | 'user';
 
+export const WorkspaceSidebarHrefs = createContext<ReadonlySet<string>>(new Set());
+
 export const WorkspaceRoleContext = createContext<((role: WorkspaceRole | null) => void) | null>(null);
 
-export function useWorkspaceRole(actor: StaffActor | undefined): WorkspaceRole | null {
+export function useWorkspaceRole(actor: (StaffActor & Delegation) | undefined): WorkspaceRole | null {
   const setRole = useContext(WorkspaceRoleContext);
-  const role = !actor ? null : actor.kind === 'admin' ? (actor.canManageReports ? 'superadmin' : 'admin') : 'member';
+  const role = !actor ? null : actor.kind === 'admin' ? (actor.canManageReports ? 'superadmin' : 'admin') : actor.grants?.length ? 'admin' : 'member';
   useEffect(() => {
     setRole?.(role);
     return () => setRole?.(null);

@@ -53,7 +53,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
-        case .workspace: localized("员工工作台", "Employee workspace")
+        case .workspace: localized("控制台", "Console")
         case .communication: localized("协作", "Collaboration")
         case .overview: localized("设备", "Devices")
         case .ci: "CI/CD"
@@ -172,9 +172,7 @@ private struct WorkbenchSidebar: View {
             }
         )) {
             ForEach(WorkbenchPage.allCases) { page in
-                if page != .communication || selection.page != .workspace {
-                    Label(page.name, systemImage: page.icon).tag(page)
-                }
+                Label(page.name, systemImage: page.icon).tag(page)
             }
         }
         .listStyle(.sidebar)
@@ -185,9 +183,7 @@ private struct WorkbenchSidebar: View {
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, 5)
-                if selection.page != .workspace {
-                    resource("排期", "Schedule", "/zh/admin/team?section=schedule")
-                }
+                resource("排期", "Schedule", "/zh/admin/team?section=schedule")
                 resource("管理后台", "Admin Dashboard", "/zh/admin")
             }
             .frame(maxWidth: .infinity, alignment: .leading)

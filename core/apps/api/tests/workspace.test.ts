@@ -34,11 +34,52 @@ suite('independent CubeRoot workspace',()=>{
     await sql.unsafe(readFileSync(new URL('../migrations/0281_workspace.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0282_workspace_account_deletion.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0284_workspace_admin_access.sql',import.meta.url),'utf8'));
-    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins', '0392_workspace_message_images', '0393_workspace_employee_role', '0394_workspace_daily_goals', '0396_workspace_git_activity', '0405_workspace_shared_html','0249_friend_chat','0344_workspace_project_tasks','0403_workspace_team_rooms','0404_workspace_expense_settings']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins', '0392_workspace_message_images', '0393_workspace_employee_role', '0394_workspace_daily_goals', '0396_workspace_git_activity', '0405_workspace_shared_html','0407_workspace_admin_grants','0249_friend_chat','0344_workspace_project_tasks','0403_workspace_team_rooms','0404_workspace_expense_settings']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
     // A separate application's account record is not in CubeRoot app_users.
     await q('CREATE SCHEMA other_application');await q('CREATE TABLE other_application.employees(id INT PRIMARY KEY,name TEXT)');await q("INSERT INTO other_application.employees VALUES (99,'External employee')");
     aliceId=(await service.post(root,'member',{userId:2,name:'Alice',role:'member',active:true})).id as number;
     bobId=(await service.post(root,'member',{userId:3,name:'Bob',role:'member',active:true})).id as number;
+  });
+  it('delegates only selected actions and clears access on disable', async () => {
+    const read = (action:string) => service.get(alice,action,new URLSearchParams());
+    const change = {id:aliceId,previous:[],grants:['overview','tasks']};
+    await expect(service.post(admin,'member-grants',change)).rejects.toMatchObject({status:403});
+    await expect(service.post(root,'member-grants',{...change,grants:['root']})).rejects.toMatchObject({status:400});
+    await service.post(root,'member-grants',change);
+    await expect(read('session')).resolves.toMatchObject({actor:{kind:'staff',grants:change.grants}});
+    await expect(read('project-tasks')).resolves.toMatchObject({canManage:true});
+    await expect(read('members')).rejects.toMatchObject({status:403});
+    await expect(service.post(alice,'expense-settings',{})).rejects.toMatchObject({status:403});
+    await expect(service.post(root,'member-grants',change)).rejects.toMatchObject({status:409});
+    for (const active of [false,true]) await service.post(root,'member',{userId:2,name:'Alice',active});
+    await expect(read('project-tasks')).resolves.toMatchObject({canManage:false});
+  });
+  it('keeps delegated managers from setting or approving their own pay', async () => {
+    const grant = (previous:string[], grants:string[]) => service.post(root,'member-grants',{id:aliceId,previous,grants});
+    await grant([], ['tasks']);
+    const own = {id:randomUUID(),userId:alice.uid,title:'Delivery',criteria:'Done',dueDate:'2026-12-11',amountCents:100,bonusCents:50,version:0};
+    const other = {...own,id:randomUUID(),userId:bob.uid};
+    const decide = (who:Identity,id:string,version:number,decision:string) => service.post(who,'project-task-status',{id,version,decision});
+    try {
+      const list = await service.get(alice,'project-tasks',new URLSearchParams()) as {assignees:{userId:number}[]};
+      expect(list.assignees.map(row=>row.userId)).not.toContain(alice.uid);
+      expect(list.assignees.map(row=>row.userId)).toContain(bob.uid);
+      await expect(service.post(alice,'project-task',own)).rejects.toMatchObject({status:403});
+      await service.post(root,'project-task',own);
+      await expect(service.post(alice,'project-task',{...own,version:1,amountCents:999})).rejects.toMatchObject({status:403});
+      await decide(alice,own.id,1,'agree');
+      await decide(alice,own.id,2,'submit');
+      for (const decision of ['accept','return']) await expect(decide(alice,own.id,3,decision)).rejects.toMatchObject({status:403});
+      await expect(service.get(alice,'hub-overview',new URLSearchParams())).resolves.toMatchObject({outstandingTasks:0});
+      await decide(root,own.id,3,'accept');
+      await service.post(alice,'project-task',other);
+      await decide(bob,other.id,1,'agree');
+      await decide(bob,other.id,2,'submit');
+      await decide(alice,other.id,3,'accept');
+    } finally {
+      await grant(['tasks'], []);
+      await q('DELETE FROM workspace_project_tasks WHERE id IN (?,?)',[own.id,other.id]);
+    }
   });
   it('limits employee expense settings to staff and rejects stale edits', async () => {
     const get = (as: Identity) => service.get(as,'expense-settings',new URLSearchParams());

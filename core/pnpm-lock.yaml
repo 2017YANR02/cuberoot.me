@@ -75,8 +75,8 @@ importers:
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.4.0/app-foundation-account-policy-0.1.0.tgz
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.4.0/app-foundation-account-policy-0.1.0.tgz
       '@app-foundation/employee-workspace':
-        specifier: file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz
-        version: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz(react@19.2.4)
+        specifier: file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz
+        version: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz(react@19.2.4)
       '@app-foundation/face-verification':
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz
@@ -655,8 +655,8 @@ importers:
         specifier: file:../../vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz
         version: file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz(342a3675186d66dc364da0969974cebb)
       '@app-foundation/employee-workspace':
-        specifier: file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz
-        version: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz(react@19.2.4)
+        specifier: file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz
+        version: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz(react@19.2.4)
       '@app-foundation/icons':
         specifier: file:../../vendor/app-foundation/app-foundation-icons-0.1.0.tgz
         version: file:vendor/app-foundation/app-foundation-icons-0.1.0.tgz(lucide-react@1.8.0(react@19.2.4))(react@19.2.4)
@@ -1418,9 +1418,9 @@ packages:
     version: 0.1.0
     engines: {node: '>=24'}
 
-  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz':
-    resolution: {integrity: sha512-ZwBXF4nsli2GIPEUOExHdaGM7WVOyMYTOOzQw/kVBkDCKIPAfAa8euGI0Mvmvf8ECNhAlcKEGVvtJRESXeCyEA==, tarball: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz}
-    version: 0.1.2
+  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz':
+    resolution: {integrity: sha512-46bdvMx9tS4GkKjiKOvwwh4hLmS1T1/mi1sRI0XEo6ruG7GXG+bhuKvhh66YawhPTJ/db09WHpWmSlZKxoLnAg==, tarball: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz}
+    version: 0.1.5
     peerDependencies:
       react: '>=19'
 
@@ -7081,7 +7081,7 @@ snapshots:
 
   '@app-foundation/devsite@file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz': {}
 
-  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.2.tgz(react@19.2.4)':
+  '@app-foundation/employee-workspace@file:vendor/app-foundation/app-foundation-employee-workspace-0.1.5.tgz(react@19.2.4)':
     dependencies:
       lucide-react: 1.43.0(react@19.2.4)
       react: 19.2.4

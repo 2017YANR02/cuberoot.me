@@ -13,7 +13,7 @@ import { formatCnyCents, parseCnyCents } from './workspace-money';
 
 type EditTarget = { id: string; task?: ProjectTask };
 
-export default function ProjectTasks({ onAccepted }: { onAccepted?: () => void }) {
+export default function ProjectTasks({ onAccepted, canManageOwn }: { onAccepted?: () => void; canManageOwn: boolean }) {
   const t = useT();
   const lang = useLang();
   const { api, formatName = name => name } = useWorkspace();
@@ -32,7 +32,7 @@ export default function ProjectTasks({ onAccepted }: { onAccepted?: () => void }
       <PageBackLink contextOnly />
       <h1>{t('项目任务', 'Project tasks')}</h1>
       {selected && <Button variant="secondary" onClick={() => {setPage(1); void setSelected(null);}}>{t('全部任务', 'All tasks')}</Button>}
-      {data?.canManage && !error && <Button action="add" iconOnly={false} onClick={() => setEditing({ id: crypto.randomUUID() })}>
+      {data?.canManage && data.assignees.length > 0 && !error && <Button action="add" iconOnly={false} onClick={() => setEditing({ id: crypto.randomUUID() })}>
         {t('新建项目任务', 'New project task')}
       </Button>}
     </header>
@@ -42,8 +42,9 @@ export default function ProjectTasks({ onAccepted }: { onAccepted?: () => void }
     {!error && <div className="staff-feed">
       {data?.tasks.map(task => {
         const own = task.userId === data.viewerUserId;
-        const canEdit = data.canManage && (task.status === 'proposed' || task.status === 'in_progress');
-        const canReview = data.canManage && task.status === 'submitted';
+        const canManageTask = data.canManage && (!own || canManageOwn);
+        const canEdit = canManageTask && (task.status === 'proposed' || task.status === 'in_progress');
+        const canReview = canManageTask && task.status === 'submitted';
         const canSubmit = own && task.status === 'in_progress';
         const canAgree = own && task.status === 'proposed';
         return <article key={task.id} className="staff-panel">

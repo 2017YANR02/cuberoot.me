@@ -185,7 +185,7 @@ export default function AdminPage() {
       <main className="admin-hub">
         <h1>{t('管理后台', 'Administration')}</h1>
         <p className="admin-hub__status">{t('只有管理员可以进入此页面。', 'Only administrators can access this page.')}</p>
-        <AppLink className="admin-hub__account-link" href="/admin/team?section=hub" prefetch={false}>{t('进入员工工作台', 'Open employee workspace')}</AppLink>
+        <AppLink className="admin-hub__account-link" href="/admin/team?section=hub" prefetch={false}>{t('进入控制台', 'Open console')}</AppLink>
         <AppLink className="admin-hub__account-link" href="/account" prefetch={false}>{t('前往账号页', 'Go to account')}</AppLink>
       </main>
     );
@@ -201,7 +201,7 @@ export default function AdminPage() {
         <h1>{section === 'system' ? t(...SYSTEM_VIEW_LABELS[view]) : t(...ADMIN_SECTION_LABELS[section])}</h1>
       </header>
       {section === 'overview' && <>
-        {!framed && <AppLink className="admin-hub__account-link" href="/admin/team?section=hub" prefetch={false}>{t('员工工作台', 'Employee workspace')}</AppLink>}
+        {!framed && <AppLink className="admin-hub__account-link" href="/admin/team?section=hub" prefetch={false}>{t('控制台', 'Console')}</AppLink>}
         <Dashboard />
       </>}
       {section !== 'overview' && (section !== 'system' || view === 'tools' || view === 'workspace') && <nav className="admin-hub__nav" aria-label={t('管理工具', 'Administration tools')}>

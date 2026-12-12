@@ -117,7 +117,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'team': { title: { zh: '团队手册', en: 'Team Handbook' }, description: { zh: '入职、离职与 AI 协作 SOP。', en: 'Onboarding, offboarding and AI collaboration SOP.' } },
   'admin/team-room': { title: { zh: '项目协作', en: 'Team collaboration' } },
   'admin/share-pages': { title: { zh: 'HTML 分享页', en: 'HTML pages' } },
-  'workspace': { title: { zh: 'Workspace', en: 'Workspace' }, description: { zh: 'CubeRoot 员工工作台。', en: 'CubeRoot employee workspace.' } },
+  'workspace': { title: { zh: '控制台', en: 'Console' }, description: { zh: 'CubeRoot 控制台。', en: 'CubeRoot console.' } },
   'admin/team/contract': { title: { zh: '合同详情', en: 'Contract details' } },
   'dev/team': { title: { zh: '团队手册', en: 'Team Handbook' }, description: { zh: '入职、离职与 AI 协作 SOP。', en: 'Onboarding, offboarding and AI collaboration SOP.' } },
   'account/sop': { title: { zh: 'AI 协作 SOP', en: 'AI Collaboration SOP' }, description: { zh: '团队 AI 协作的工作流程、质量标准与交接规范。', en: 'Workflow, quality standards and handoff guidelines for team AI collaboration.' } },

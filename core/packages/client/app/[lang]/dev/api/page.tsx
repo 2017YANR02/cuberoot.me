@@ -157,6 +157,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'account', m: 'POST', p: '/v1/workspace/git-activity-sync', g: 'login', c: 'no-store', zh: '接收 Dev App 上报的脱敏仓库 90 天按作者提交汇总与今日提交摘要', en: 'Receive sanitized 90-day per-author commit summaries and today’s commit digest synced from the Dev App' },
   { d: 'account', m: 'GET', p: '/v1/workspace/development-urls', g: 'login', c: 'no-store', zh: '工作台成员查看已批准的开发网址及所属成员姓名', en: 'Workspace members read approved development URLs and their owners’ names' },
   { d: 'account', m: 'POST', p: '/v1/workspace/announcement', g: 'admin', c: 'no-store', zh: '管理员按版本保存公告，冲突返回 409 并保留原内容', en: 'Administrators save announcements by version; conflicts return 409 without overwriting' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/member-grants', g: 'login', c: 'no-store', zh: '超级管理员分配或撤销员工管理权限', en: 'Super administrators grant or revoke delegated permissions' },
   { d: 'account', m: 'GET', p: '/v1/workspace/member-request', g: 'login', c: 'no-store', zh: '读取本人申请及员工权限状态', en: 'Read own employee access and request status' },
   { d: 'account', m: 'POST', p: '/v1/workspace/member-request', g: 'login', c: 'no-store', zh: '按登录账号申请员工权限，重复提交复用待审批申请', en: 'Request employee access for the signed-in account; repeated submissions reuse the pending request' },
   { d: 'account', m: 'GET', p: '/v1/workspace/member-requests', g: 'admin', c: 'no-store', zh: '超级管理员查看待审批的员工权限申请', en: 'Super administrators list pending employee access requests' },
