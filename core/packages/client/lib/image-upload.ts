@@ -3,6 +3,7 @@ import { apiUrl, publicApiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
 
 export interface UploadedImage {
+  aiCheck?: import('./forum-media-check').MediaCheck;
   id: number;
   url: string;
 }

@@ -27,7 +27,7 @@ vi.mock('../src/utils/notify.js', () => ({
 }));
 
 vi.mock('../src/utils/account.js', () => ({
-  publicUserIdsForOwnerKeys: vi.fn(),
+  publicUserIdsForOwnerKeys: async () => new Map(),
   getAccountBasicProfile: profileMock,
   findUserByWcaId: findUserMock,
 }));
@@ -169,7 +169,7 @@ describe('forum API reply', () => {
     expect(response.status).toBe(200);
     expect(requireAdminOrApiKeyMock).toHaveBeenCalledOnce();
     expect(queryMock.mock.calls[3][1]).toEqual([
-      43, '2017TEST01', 'Test Admin', 'Fixed and deployed.',
+      43, '2017TEST01', 'Test Admin', 'Fixed and deployed.', false, '',
       '2017TEST01', 'Test Admin', 43,
     ]);
     expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -177,6 +177,123 @@ describe('forum API reply', () => {
       actorKey: '2017TEST01',
       recipients: ['2020USER01'],
     }));
-    expect(await response.json()).toEqual({ ok: true, id: 44, postNo: 2, status: 'approved' });
+    expect(await response.json()).toEqual({ ok: true, id: 44, postNo: 2, status: 'approved', aiGenerated: false, aiDetected: false });
+  });
+
+  const write = (path: string, body: object, method = 'POST') => forumRoutes.request(path, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+
+  it.each([
+    ['POST', '/forum/threads', 'false'], ['POST', '/forum/posts', 1],
+    ['PATCH', '/forum/posts/44', null], ['PATCH', '/forum/threads/43', []],
+  ])('rejects non-boolean declarations on %s %s', async (method, path, aiGenerated) => {
+    const res = await write(path, { forumSlug: 'help', title: 'Test', threadId: 43, content: 'Test', aiGenerated }, method);
+    expect(res.status).toBe(400);
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 33])('declares the first post atomically with video %s', async videoId => {
+    queryMock.mockResolvedValueOnce([{ id: '1', admin_only: false }]).mockResolvedValueOnce([{ thread_id: '43' }]);
+    const res = await write('/forum/threads', { forumSlug: 'help', title: 'Topic', content: videoId ? '' : 'Text', videoId, aiGenerated: true });
+    expect(await res.json()).toMatchObject({ aiGenerated: true });
+    const [sql, values] = queryMock.mock.calls[1];
+    expect(sql).toContain('content, status, ai_generated');
+    expect(values.at(videoId ? -3 : -2)).toBe(true);
+    expect(sql.match(/\?/g)).toHaveLength(values.length);
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ excerpt: expect.stringContaining('AI-generated') }));
+  });
+
+  it('stores and labels the reply separately from the topic', async () => {
+    queryMock.mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ is_locked: false, is_deleted: false, title: 'Thread', author_id: 'u8', status: 'approved' }])
+      .mockResolvedValueOnce([{ id: '44' }]).mockResolvedValueOnce([{ n: 2 }]);
+    const response = await write('/forum/posts', { threadId: 43, content: 'Reply', aiGenerated: true });
+    expect(await response.json()).toMatchObject({ aiGenerated: true });
+    expect(queryMock.mock.calls[2][1][4]).toBe(true);
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ excerpt: expect.stringContaining('AI-generated') }));
+  });
+
+  it.each([undefined, false])('preserves omitted declarations and allows explicit false (%s)', async aiGenerated => {
+    queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ author_id: 'u7', is_locked: false }]).mockResolvedValueOnce([{ ai_generated: aiGenerated ?? true }]);
+    const res = await write('/forum/posts/44', { content: 'Revised', aiGenerated }, 'PATCH');
+    expect(await res.json()).toEqual({ ok: true, aiGenerated: aiGenerated ?? true, aiDetected: false });
+    expect(queryMock.mock.calls[3][0]).toContain('COALESCE(?, ai_generated)');
+    expect(queryMock.mock.calls[3][1]).toEqual(['Revised', aiGenerated ?? null, '', 44]);
+  });
+
+  it('allows declaration-only edits on a video thread without changing text or moderation', async () => {
+    queryMock.mockResolvedValueOnce([{ id: '43' }]).mockResolvedValueOnce([{ author_id: 'u7' }]).mockResolvedValueOnce([{ id: '44' }]);
+    expect((await write('/forum/threads/43', { aiGenerated: true }, 'PATCH')).status).toBe(200);
+    expect(queryMock.mock.calls[2][0]).toContain('SELECT MIN(id) FROM forum_posts');
+    expect(queryMock.mock.calls[2][0]).toContain('AND author_id = ?');
+    expect(queryMock.mock.calls[2][1]).toEqual([true, 43, 'u7']);
+    expect(queryMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([{ author_id: 'u8' }, { author_id: 'u7', is_locked: true }])('forbids declaration edits on protected threads %j', async row => {
+    queryMock.mockResolvedValueOnce([{ id: '43' }]).mockResolvedValueOnce([row]);
+    expect((await write('/forum/threads/43', { aiGenerated: true }, 'PATCH')).status).toBe(403);
+    expect(queryMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ title: 'Revised' }, { isPinned: true, isLocked: true }])('leaves the first post untouched for %j', async fields => {
+    requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
+    queryMock.mockResolvedValueOnce([{ id: '43' }]).mockResolvedValueOnce([{ author_id: 'u7' }]).mockResolvedValueOnce([]);
+    expect((await write('/forum/threads/43', fields, 'PATCH')).status).toBe(200);
+    expect(queryMock.mock.calls[2][0]).toContain('UPDATE forum_threads');
+    expect(queryMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('exposes declarations to reviewers for the specific posts under review and report', async () => {
+    requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
+    const row = { author_id: 'u8', created_at: new Date(), content: 'Test' };
+    queryMock.mockResolvedValueOnce([{ ...row, id: '43', ai_generated: true }])
+      .mockResolvedValueOnce([{ ...row, id: '44', thread_id: '42', ai_generated: false }])
+      .mockResolvedValueOnce([{ ...row, post_id: '45', ai_generated: true }]);
+    const review = await (await forumRoutes.request('/forum/review')).json();
+    expect(review.items).toMatchObject([{ type: 'thread', aiGenerated: true }, { type: 'post', aiGenerated: false }]);
+    const reports = await (await forumRoutes.request('/forum/reports')).json();
+    expect(reports.reports).toMatchObject([{ postId: 45, aiGenerated: true }]);
+  });
+
+  it.each(['approve', 'reject'])('labels only a quoted reply on %s, never an admin reason', async action => {
+    requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
+    queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ title: 'Topic', author_id: 'u9' }])
+      .mockResolvedValueOnce([{ content: 'Reply', author_id: 'u8', ai_generated: true }]);
+    const res = await write('/forum/review/post/44/' + action, { reason: 'Moderator feedback' });
+    expect(res.status).toBe(200);
+    expect(queryMock.mock.calls[2][0]).toContain("status = 'approved'");
+    if (action === 'approve') {
+      expect(notifyMock).toHaveBeenCalledTimes(2);
+      for (const [input] of notifyMock.mock.calls) expect(input.excerpt).toMatch(/^\[作者声明.*AI-generated.*\] Reply$/);
+    } else {
+      expect(notifyMock).toHaveBeenCalledOnce();
+      expect(notifyMock.mock.calls[0][0]).toMatchObject({ recipients: ['u8'], excerpt: 'Moderator feedback' });
+    }
+  });
+
+  it.each([true, false])('rejects a moderator setting another author’s declaration to %s on either edit route', async aiGenerated => {
+    requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
+    queryMock.mockResolvedValueOnce([{ id: '43' }]).mockResolvedValueOnce([{ author_id: 'u8' }])
+      .mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }]).mockResolvedValueOnce([{ author_id: 'u8' }]);
+    expect((await write('/forum/threads/43', { title: 'Title', aiGenerated }, 'PATCH')).status).toBe(403);
+    expect((await write('/forum/posts/44', { content: 'Text', aiGenerated }, 'PATCH')).status).toBe(403);
+    expect(queryMock).toHaveBeenCalledTimes(5);
+    for (const [sql] of queryMock.mock.calls) expect(sql).toMatch(/^SELECT /);
+  });
+
+  it('allows moderation of others’ locked content without overwriting their declaration', async () => {
+    requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
+    const owner = { author_id: 'u8', is_locked: true };
+    queryMock.mockResolvedValueOnce([{ id: '43' }]).mockResolvedValueOnce([owner]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }]).mockResolvedValueOnce([owner])
+      .mockResolvedValueOnce([{ ai_generated: true }]);
+    expect((await write('/forum/threads/43', { title: 'Title', isPinned: true }, 'PATCH')).status).toBe(200);
+    const response = await write('/forum/posts/44', { content: 'Text' }, 'PATCH');
+    expect(await response.json()).toEqual({ ok: true, aiGenerated: true, aiDetected: false });
+    expect(queryMock.mock.calls[6][1]).toEqual(['Text', null, '', 44]);
   });
 });

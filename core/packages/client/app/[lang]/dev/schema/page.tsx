@@ -552,7 +552,9 @@ const TABLES: Table[] = [
 
   // ── community & ops ─────────────────────────────────────
   { name: 'article', domain: 'community', origin: '0026', purpose: { zh: '/article 社区长文正文', en: 'Community long-form article body' } },
-  { name: 'article_image', domain: 'community', origin: '0026', purpose: { zh: '长文配图', en: 'Article images' } },
+  { name: 'article_image', domain: 'community', origin: '0026', purpose: { zh: '长文配图', en: 'Article images' }, cols: [
+    { name: 'ai_check', note: { zh: '服务端原文件核验结果。marked 检出标识，none 未检出，unreadable 未能完整读取，旧文件为 NULL。', en: 'Server check of original bytes. marked means a marker was found, none means none found, unreadable indicates an incomplete check. Legacy uploads are NULL.' } },
+  ] },
   { name: 'article_report', domain: 'community', origin: '0027', purpose: { zh: '长文举报 / 审核(防滥用)', en: 'Article reports / moderation queue' } },
   { name: 'comments', domain: 'community', origin: 'snapshot', purpose: { zh: '评论', en: 'Comments' } },
   { name: 'recon_featured_solves', domain: 'community', origin: '0263', purpose: { zh: '管理员精选复盘，与首页置顶独立管理', en: 'Administrator-featured solves, independent of homepage pins' } },
@@ -568,8 +570,13 @@ const TABLES: Table[] = [
   { name: 'forum_categories', domain: 'community', origin: '0066', purpose: { zh: '/forum 论坛分类(首页分组标题)', en: 'Forum categories (index group headers)' } },
   { name: 'forum_forums', domain: 'community', origin: '0066', purpose: { zh: '论坛子版(发帖目的地,seed 16 版)', en: 'Forum boards (16 seeded)' } },
   { name: 'forum_threads', domain: 'community', origin: '0066', purpose: { zh: '论坛主题(置顶 / 锁帖 / 软删 + 末帖缓存)', en: 'Forum threads (pin / lock / soft-delete + last-post cache)' } },
-  { name: 'forum_posts', domain: 'community', origin: '0066', purpose: { zh: '论坛帖子(markdown 正文,软删保楼层号)', en: 'Forum posts (markdown body, soft-delete keeps post numbers)' } },
-  { name: 'forum_videos', domain: 'community', origin: '0163', purpose: { zh: '论坛短视频上传元数据，发布前归属账号，发布时原子绑定首帖', en: 'Forum short-video upload metadata, owned before publishing and atomically attached to the first post' } },
+  { name: 'forum_posts', domain: 'community', origin: '0066', purpose: { zh: '论坛帖子（Markdown 正文，软删保留楼层号）', en: 'Forum posts (Markdown body, soft deletion preserves post numbers)' }, cols: [
+    { name: 'ai_generated', note: { zh: 'BOOLEAN NOT NULL DEFAULT FALSE。作者声明本帖含 AI 生成内容。主题沿用首帖声明，回复各自声明。', en: 'BOOLEAN NOT NULL DEFAULT FALSE. The author declares AI-generated content in this post. A thread uses its first post’s disclosure. Each reply has its own.' } },
+    { name: 'ai_detected', note: { zh: 'BOOLEAN NOT NULL DEFAULT FALSE。发布或编辑正文时根据附件核验记录计算，独立于作者声明。', en: 'BOOLEAN NOT NULL DEFAULT FALSE. Derived from attachment checks on publication or body edits, independently of the author disclosure.' } },
+  ] },
+  { name: 'forum_videos', domain: 'community', origin: '0163', purpose: { zh: '论坛短视频上传元数据，发布前归属账号，发布时原子绑定首帖', en: 'Forum short-video upload metadata, owned before publishing and atomically attached to the first post' }, cols: [
+    { name: 'ai_check', note: { zh: '服务端原文件核验结果。marked 检出标识，none 未检出，unreadable 未能完整读取，旧文件为 NULL。', en: 'Server check of original bytes. marked means a marker was found, none means none found, unreadable indicates an incomplete check. Legacy uploads are NULL.' } },
+  ] },
   { name: 'forum_reactions', domain: 'community', origin: '0066', purpose: { zh: '帖子反应(一人一帖一条,可换类型)', en: 'Post reactions (one per user per post)' } },
   { name: 'forum_reports', domain: 'community', origin: '0066', purpose: { zh: '帖子举报(一人一帖一条,resolved_at 空 = 待处理)', en: 'Post reports (one per user per post, null resolved_at = open)' } },
   { name: 'quiz_questions', domain: 'community', origin: '0100', purpose: { zh: '/quiz 社区题:登录用户自己出的题,直接上线,与内置题库同池出场', en: '/quiz community questions — written by members, live immediately, drawn alongside the built-in bank' }, cols: [
@@ -658,6 +665,8 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
   { n: 407, slug: 'workspace_admin_grants', desc: { zh: '员工账号的分项管理员权限。', en: 'Delegated administrator permissions for employees.' } },
   { n: 409, slug: 'android_huawei_getui', desc: { zh: '允许华为 Android 独立包登记个推设备。', en: 'Allow Getui device registration for the Huawei Android package.' } },
+  { n: 411, slug: 'forum_media_ai_check', desc: { zh: '记录图片和论坛视频的服务端 AI 标识核验结果，分开保存帖子附件命中状态和作者声明。', en: 'Store server checks for image and video markers separately from forum author disclosures.' } },
+  { n: 410, slug: 'forum_ai_generated', desc: { zh: '新增 forum_posts.ai_generated，记录每层作者的 AI 生成声明，已有帖子默认为 false。', en: 'Add forum_posts.ai_generated for each author’s AI disclosure. Existing posts default to false.' } },
   { n: 406, slug: 'competition_milestone_reminders', desc: { zh: '保存游客设备的比赛提醒选项与赛事报名暂停状态。', en: 'Store guest milestone choices and observed registration pauses.' } },
   { n: 405, slug: 'workspace_shared_html', desc: { zh: '员工发布的 HTML、版本及撤下状态，两站共享同一公开版本。', en: 'Employee HTML publications, versions and withdrawals served on both sites.' } },
   { n: 404, slug: 'workspace_expense_settings', desc: { zh: '保存本公司员工报销助手的设置及版本。', en: 'Store company expense assistant settings and revision.' } },

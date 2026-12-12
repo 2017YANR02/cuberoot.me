@@ -23,10 +23,12 @@ import {
   Video as VideoIcon, X,
 } from '@app-foundation/icons/lucide';
 import type { EditorView } from '@codemirror/view';
+import { forumImageUrls } from '@cuberoot/shared/forum-attachments';
 import { FORUM_VIDEO_MAX_DURATION_SECONDS } from '@cuberoot/shared/forum';
 import { ForumVideoPlayer } from '@/components/forum/ForumVideoPlayer';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
+import { checkForumMedia, type MediaCheck } from '@/lib/forum-media-check';
 import { uploadImageBlob } from '@/lib/image-upload';
 import {
   deleteForumVideo,
@@ -84,6 +86,12 @@ const ACCEPTED_IMAGE = /^image\/(png|jpeg|webp)$/;
 const ACCEPTED_VIDEO = /^video\/(mp4|webm|quicktime)$/;
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 
+function mergeMediaCheck(local: MediaCheck, server?: MediaCheck): MediaCheck {
+  if (local === 'marked' || server === 'marked') return 'marked';
+  if (local === 'unreadable' || server === 'unreadable') return 'unreadable';
+  return 'none';
+}
+
 function probeVideo(file: File): Promise<{ durationMs: number; previewUrl: string }> {
   return new Promise((resolve, reject) => {
     const previewUrl = URL.createObjectURL(file);
@@ -125,19 +133,40 @@ interface ForumMarkdownEditorProps {
   video?: ForumVideoDraft | null;
   onVideoChange?: (video: ForumVideoDraft | null) => void;
   onUploadStateChange?: (busy: boolean) => void;
+  canDeclare?: boolean;
   compact?: boolean;
 }
 
 export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEditorProps>(function ForumMarkdownEditor({
-  value, onChange, placeholder, video = null, onVideoChange, onUploadStateChange, compact = false,
+  value, onChange, placeholder, video = null, onVideoChange, onUploadStateChange, canDeclare = true, compact = false,
 }, ref) {
   const tt = useT();
 
-  const [uploading, setUploading] = useState(false);
+  const [pendingBatches, setPendingBatches] = useState(0);
+  const uploading = pendingBatches > 0;
+  const [imageChecks, setImageChecks] = useState<Map<string, MediaCheck>>(() => new Map());
+  // Keep results for undo, but only prompt for media still attached to this draft.
+  const checks = useMemo(() => {
+    const active = new Set<MediaCheck>();
+    if (imageChecks.size) {
+      for (const url of forumImageUrls(value)) {
+        const result = imageChecks.get(url);
+        if (result) active.add(result);
+      }
+    }
+    if (video?.aiCheck && video.aiCheck !== 'none') active.add(video.aiCheck);
+    return active;
+  }, [value, imageChecks, video?.aiCheck]);
   const [videoUploading, setVideoUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  // A cancelled edit may be followed immediately by an edit of another post.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const viewRef = useRef<EditorView | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -259,12 +288,18 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
           `Video cannot exceed ${FORUM_VIDEO_MAX_DURATION_SECONDS} seconds`,
         ));
       }
+      const result = await checkForumMedia(file);
+      if (!mounted.current) return;
       const uploaded = await uploadForumVideo(file);
+      if (!mounted.current) {
+        void deleteForumVideo(uploaded.id).catch(() => {});
+        return;
+      }
       if (video) {
         URL.revokeObjectURL(video.previewUrl);
         void deleteForumVideo(video.id).catch(() => {});
       }
-      onVideoChange({ ...uploaded, fileName: file.name, previewUrl });
+      onVideoChange({ ...uploaded, aiCheck: mergeMediaCheck(result, uploaded.aiCheck), fileName: file.name, previewUrl });
       previewUrl = '';
     } catch (e) {
       setError(e instanceof Error && e.message !== 'duration unavailable'
@@ -297,22 +332,32 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
         return;
       }
       setError(null);
+      // Reserve the video slot synchronously, before any image reads yield.
+      const videoTask = videos.length ? handleVideo(videos[0]) : undefined;
       if (images.length > 0) {
-        setUploading(true);
+        setPendingBatches(n => n + 1);
         try {
           for (const file of images) {
+            if (file.size > 8 * 1024 * 1024) {
+              throw new Error(tt('图片不能超过 8 MB', 'Images cannot exceed 8 MB'));
+            }
+            const result = await checkForumMedia(file);
             const { dataB64, mime } = await fileToBase64(file);
+            if (!mounted.current) return;
             const img = await uploadImageBlob(dataB64, mime);
+            if (!mounted.current) return;
             const alt = file.name.replace(/\.[^.]+$/, '');
-            insertImageMarkdown(img?.url ?? '', alt);
+            const check = mergeMediaCheck(result, img.aiCheck);
+            if (check !== 'none') setImageChecks(prev => new Map(prev).set(img.url, check));
+            insertImageMarkdown(img.url, alt);
           }
         } catch (e) {
           setError(e instanceof Error ? e.message : String(e));
         } finally {
-          setUploading(false);
+          setPendingBatches(n => n - 1);
         }
       }
-      if (videos.length > 0) await handleVideo(videos[0]);
+      await videoTask;
       if (videos.length > 1) {
         setError(tt('每个主题最多上传一个视频', 'Each thread can have one video'));
       }
@@ -464,6 +509,19 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
         </div>
       )}
 
+      {checks.size > 0 && <div className="forum-editor-ai" role="status">
+        {checks.has('marked') && <div>{tt(
+          '在附件中检测到 AI 生成合成标识。',
+          'An attachment contains an AI generation or synthesis marker.',
+        )}</div>}
+        {checks.has('unreadable') && <div>{tt(
+          '未能完整检查部分附件的 AI 标识，请手动核对来源。',
+          'Could not fully check some attachments for AI markers. Check their origin manually.',
+        )}</div>}
+        {canDeclare
+          ? tt('请核对内容，如含 AI 生成或合成内容，请勾选下方声明。', 'Review the content and check the box below if it includes AI-generated or synthesized material.')
+          : tt('仅原作者可修改 AI 声明。', 'Only the original author can change the AI disclosure.')}
+      </div>}
       {error && <div className="forum-editor-error">{error}</div>}
     </div>
   );

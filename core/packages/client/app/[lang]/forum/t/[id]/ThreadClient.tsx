@@ -3,6 +3,7 @@
 // /forum/t/[id] — thread view: posts + reply composer + moderation.
 // Sentinel shell: real id from window.location (see page.tsx).
 
+import { ForumAiDisclosure, ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
@@ -55,9 +56,13 @@ export default function ThreadClient() {
   const [data, setData] = useState<ThreadPageData | null>(null);
   const [error, setError] = useState('');
   const [reply, setReply] = useState('');
+  const [replyAi, setReplyAi] = useState(false);
+  const [titleAi, setTitleAi] = useState(false);
   const [editingPost, setEditingPost] = useState<ForumPost | null>(null);
   const [editText, setEditText] = useState('');
-  const [editingTitle, setEditingTitle] = useState(false);
+  const [editingTitle, setEditingTitle] = useState<{ title: string; aiGenerated?: boolean } | null>(null);
+  const [editMediaBusy, setEditMediaBusy] = useState(false);
+  const [editAi, setEditAi] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const composerRef = useRef<ForumComposerHandle>(null);
   const viewedRef = useRef(0);
@@ -131,6 +136,7 @@ export default function ThreadClient() {
     const post = data.posts.find(post => post.id === editId);
     if (post && !post.isDeleted && (isAdmin || (post.authorId === myKey && !locked))) {
       setEditingPost(post);
+      setEditAi(!!post.aiGenerated);
       setEditText(post.content);
     }
     void setEditId(null);
@@ -151,13 +157,15 @@ export default function ThreadClient() {
     const quoted = post.content.split('\n').map(l => `> ${l}`).join('\n');
     // Blank "> " line keeps the attribution its own paragraph inside the quote.
     const block = `> **${post.authorName}** ([#${post.postNo}](${link}))\n> \n${quoted}\n\n`;
+    if (post.aiGenerated) setReplyAi(true);
     setReply(r => (r ? `${r.replace(/\n*$/, '\n\n')}${block}` : block));
     composerRef.current?.focus();
   };
 
   const handleReplySubmit = async () => {
     if (!data) return;
-    const res = await createPost(data.thread.id, reply.trim());
+    const res = await createPost(data.thread.id, reply.trim(), replyAi);
+    setReplyAi(false);
     setReply('');
     const lastPage = Math.max(1, Math.ceil(res.postNo / size));
     if (lastPage !== page) {
@@ -174,12 +182,24 @@ export default function ThreadClient() {
 
   const handleEdit = (post: ForumPost) => {
     setEditingPost(post);
+    setEditAi(!!post.aiGenerated);
     setEditText(post.content);
   };
 
+  // Compare against the original draft so a refresh from the other editor
+  // cannot silently undo an author disclosure.
+  const editedDisclosure = editingPost && myKey && editingPost.authorId === myKey
+    && editAi !== !!editingPost.aiGenerated ? editAi : undefined;
+  const onlyFirstPostDisclosure = editingPost?.postNo === 1 && editedDisclosure !== undefined
+    && editText === editingPost.content;
+
   const handleEditSave = async () => {
-    if (!editingPost || !data) return;
-    await updatePost(editingPost.id, editText.trim());
+    if (editMediaBusy || !editingPost || !data || !data.posts.some(post => post.id === editingPost.id)) return;
+    if (onlyFirstPostDisclosure) {
+      await updateThread(data.thread.id, { aiGenerated: editedDisclosure });
+    } else {
+      await updatePost(editingPost.id, editText.trim(), editedDisclosure);
+    }
     setEditingPost(null);
     await load(data.thread.id, page, size);
   };
@@ -235,12 +255,16 @@ export default function ThreadClient() {
   };
 
   const handleTitleSave = async () => {
-    if (!data) return;
+    if (!data || !editingTitle) return;
     const title = titleDraft.trim();
-    if (!title || title === data.thread.title) { setEditingTitle(false); return; }
+    const aiChanged = isOwner && titleAi !== !!editingTitle.aiGenerated;
+    if (!title || (title === editingTitle.title && !aiChanged)) { setEditingTitle(null); return; }
     try {
-      await updateThread(data.thread.id, { title });
-      setEditingTitle(false);
+      await updateThread(data.thread.id, {
+        title: title === editingTitle.title ? undefined : title,
+        aiGenerated: aiChanged ? titleAi : undefined,
+      });
+      setEditingTitle(null);
       await load(data.thread.id, page, size);
     } catch (e) {
       alert((e as Error).message);
@@ -328,7 +352,7 @@ export default function ThreadClient() {
                 <button type="button" className="forum-btn-primary" onClick={handleTitleSave}>
                   <T zh="保存" en="Save" />
                 </button>
-                <button type="button" className="forum-btn-text" onClick={() => setEditingTitle(false)}>
+                <button type="button" className="forum-btn-text" onClick={() => setEditingTitle(null)}>
                   <T zh="取消" en="Cancel" />
                 </button>
               </div>
@@ -343,7 +367,9 @@ export default function ThreadClient() {
                 {data.thread.title}
               </h1>
             )}
+            {editingTitle && isOwner && <ForumAiDisclosure checked={titleAi} onChange={setTitleAi} />}
             <div className="forum-thread-headmeta">
+              {!editingTitle && !data.posts.some(post => post.postNo === 1) && <ForumAiNotice declared={data.thread.aiGenerated} detected={data.thread.aiDetected} />}
               <span>
                 {formatCount(data.thread.viewCount, lang)}{tr({ zh: ' 次查看', en: ' views' })}
               </span>
@@ -351,7 +377,7 @@ export default function ThreadClient() {
               {(isAdmin || (isOwner && !locked)) && !editingTitle && (
                 <ForumIconButton
                   icon={Pencil} label={tr({ zh: '改标题', en: 'Rename thread' })}
-                  onClick={() => { setTitleDraft(data.thread.title); setEditingTitle(true); }}
+                  onClick={() => { setTitleDraft(data.thread.title); setTitleAi(!!data.thread.aiGenerated); setEditingTitle(data.thread); }}
                 />
               )}
               {isAdmin && (
@@ -438,13 +464,18 @@ export default function ThreadClient() {
                 onReact={handleReact}
                 onReport={handleReport}
                 onToggleBan={isAdmin && post.authorId !== myKey ? handleToggleBan : undefined}
-                onModerate={isAdmin ? (p, action) => handleModerate('post', p.id, action) : undefined}
+                onModerate={isAdmin && data.thread.status === 'approved' && post.postNo !== 1 ? (p, action) => handleModerate('post', p.id, action) : undefined}
                 bodyOverride={editingPost?.id === post.id ? (
                   <div className="forum-post-editwrap">
                     <ForumMarkdownEditor
                       value={editText}
+                      canDeclare={!!myKey && post.authorId === myKey}
+                      onUploadStateChange={setEditMediaBusy}
                       onChange={setEditText}
                     />
+                    {!!myKey && post.authorId === myKey && <ForumAiDisclosure
+                      checked={editAi} onChange={setEditAi}
+                    />}
                     <div className="forum-composer-actions">
                       <span className="forum-composer-spacer" />
                       <button type="button" className="forum-btn-text" onClick={() => setEditingPost(null)}>
@@ -453,7 +484,7 @@ export default function ThreadClient() {
                       <button
                         type="button" className="forum-btn-primary"
                         onClick={() => handleEditSave().catch(e => alert((e as Error).message))}
-                        disabled={!editText.trim()}
+                        disabled={editMediaBusy || (!editText.trim() && !onlyFirstPostDisclosure)}
                       >
                         <T zh="保存" en="Save" />
                       </button>
@@ -497,6 +528,8 @@ export default function ThreadClient() {
                   ref={composerRef}
                   value={reply}
                   onChange={setReply}
+                  aiGenerated={replyAi}
+                  onAiChange={setReplyAi}
                   onSubmit={handleReplySubmit}
                   submitLabel={tr({ zh: '回复', en: 'Reply' })}
                   placeholder={tr({ zh: '写下你的回复…', en: 'Write your reply…' })}

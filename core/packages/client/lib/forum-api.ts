@@ -16,6 +16,8 @@ export const REACTION_EMOJI: Record<ReactionKind, string> = {
 };
 
 export interface ForumLastThread {
+  aiGenerated?: boolean;
+  aiDetected?: boolean;
   id: number;
   title: string;
   lastPostAt: string;
@@ -66,6 +68,8 @@ export interface ForumIndexData {
 export type ForumReviewStatus = 'approved' | 'pending' | 'rejected';
 
 export interface ForumThread {
+  aiGenerated?: boolean;
+  aiDetected?: boolean;
   id: number;
   title: string;
   authorId: string;
@@ -108,6 +112,7 @@ export interface PostReaction {
 }
 
 export interface ForumVideo {
+  aiCheck?: import('./forum-media-check').MediaCheck;
   id: number;
   token: string;
   mime: string;
@@ -121,6 +126,8 @@ export interface ForumVideoDraft extends ForumVideo {
 }
 
 export interface ForumPost {
+  aiGenerated?: boolean;
+  aiDetected?: boolean;
   id: number;
   authorId: string;
   authorName: string;
@@ -150,6 +157,8 @@ export interface PostAuthor {
 }
 
 export interface ThreadDetail {
+  aiGenerated?: boolean;
+  aiDetected?: boolean;
   id: number;
   forumId: number;
   title: string;
@@ -205,7 +214,7 @@ export interface ForumFeedData {
 
 export type ForumMineKind = 'threads' | 'replies';
 export interface ForumMineThread extends ForumFeedThread {
-  personalPost: { id: number; postNo: number; status: ForumReviewStatus; canManage: boolean };
+  personalPost: { aiGenerated?: boolean; aiDetected?: boolean; id: number; postNo: number; status: ForumReviewStatus; canManage: boolean };
 }
 export interface ForumMineData {
   threads: ForumMineThread[];
@@ -217,6 +226,8 @@ export interface ForumMineData {
 
 export interface SearchThread extends LatestThread {
   snippet: string | null;
+  snippetAiGenerated?: boolean;
+  snippetAiDetected?: boolean;
 }
 
 export interface SearchData {
@@ -296,9 +307,9 @@ export async function searchForum(q: string, page: number, size: number, signal?
 }
 
 export async function createThread(
-  forumSlug: string, title: string, content: string, videoId?: number,
+  forumSlug: string, title: string, content: string, videoId?: number, aiGenerated = false,
 ): Promise<{ ok: boolean; id: number; status: ForumReviewStatus }> {
-  return apiSend('POST', '/threads', { forumSlug, title, content, videoId });
+  return apiSend('POST', '/threads', { forumSlug, title, content, videoId, aiGenerated });
 }
 
 export async function uploadForumVideo(file: File): Promise<ForumVideo> {
@@ -318,13 +329,13 @@ export function forumVideoUrl(token: string): string {
 }
 
 export async function createPost(
-  threadId: number, content: string,
+  threadId: number, content: string, aiGenerated = false,
 ): Promise<{ ok: boolean; id: number; postNo: number; status: ForumReviewStatus }> {
-  return apiSend('POST', '/posts', { threadId, content });
+  return apiSend('POST', '/posts', { threadId, content, aiGenerated });
 }
 
-export async function updatePost(id: number, content: string): Promise<{ ok: boolean }> {
-  return apiSend('PATCH', `/posts/${id}`, { content });
+export async function updatePost(id: number, content: string, aiGenerated?: boolean): Promise<{ ok: boolean }> {
+  return apiSend('PATCH', `/posts/${id}`, { content, aiGenerated });
 }
 
 export async function deletePost(id: number): Promise<{ ok: boolean }> {
@@ -336,7 +347,7 @@ export async function deleteThread(id: number): Promise<{ ok: boolean }> {
 }
 
 export async function updateThread(
-  id: number, patch: { title?: string; isPinned?: boolean; isLocked?: boolean },
+  id: number, patch: { aiGenerated?: boolean; title?: string; isPinned?: boolean; isLocked?: boolean },
 ): Promise<{ ok: boolean }> {
   return apiSend('PATCH', `/threads/${id}`, patch);
 }
@@ -355,6 +366,8 @@ export async function trackThreadView(id: number): Promise<void> {
 }
 
 export interface ForumReport {
+  aiGenerated?: boolean;
+  aiDetected?: boolean;
   id: number;
   postId: number;
   threadId: number;
@@ -385,6 +398,8 @@ export async function resolveReport(id: number): Promise<{ ok: boolean }> {
 
 // ── 审核队列(管理员)─────────────────────────────────────────────────────────
 export interface ReviewItem {
+  aiGenerated?: boolean;
+  aiDetected?: boolean;
   type: 'thread' | 'post';
   /** thread 时 = 主题 id;post 时 = 帖子 id */
   id: number;

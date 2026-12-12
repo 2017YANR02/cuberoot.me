@@ -1,4 +1,5 @@
 'use client';
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { assistantAuthContinuation, assistantReturnPath, canUseAssistant } from '@/lib/assistant-auth-continuation';
 import { installedGenerativeAiDisabled, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
@@ -1007,8 +1008,12 @@ export default function LandingSearch({
                   className="af-glass-surface landing-search-item"
                   onClick={closeAfter}
                 >
+                  <ForumAiNotice declared={thread.aiGenerated} detected={thread.aiDetected} />
                   <span className="landing-search-item-name">{thread.title}</span>
-                  {thread.snippet && <span className="landing-search-item-meta">{thread.snippet}</span>}
+                  {thread.snippet && <>
+                    <ForumAiNotice declared={thread.snippetAiGenerated} detected={thread.snippetAiDetected} snippet />
+                    <span className="landing-search-item-meta">{thread.snippet}</span>
+                  </>}
                 </Link>)}
               </div>
             </section>

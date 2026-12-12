@@ -1,5 +1,6 @@
 'use client';
 
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { ChevronRight, Eye, Heart, MessageCircle } from '@app-foundation/icons/lucide';
@@ -118,6 +119,7 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
                 <Link href={`/forum/f/${thread.forumSlug}`} prefetch={false} className="community-feed-board">
                   {tr({ zh: thread.forumNameZh, en: thread.forumNameEn })}
                 </Link>
+                <ForumAiNotice declared={thread.aiGenerated} detected={thread.aiDetected} />
                 {renderBylineEnd?.(thread)}
               </div>
               {/* allow-nested-link: Content and media links below are siblings; neither wraps the other. */}

@@ -4,6 +4,7 @@
 // latest-activity block all render the same row anatomy.
 // title (+pin/lock) / starter + created / replies / views / last post.
 
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { Pin, Lock, MessageSquare, Eye } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { tr, useLang } from '@/i18n/tr';
@@ -20,7 +21,7 @@ function lastPostPage(t: ForumThread): number {
 }
 
 type RowThread = ForumThread & Partial<Pick<LatestThread, 'forumSlug' | 'forumNameEn' | 'forumNameZh'>>
-  & Partial<Pick<SearchThread, 'snippet'>>;
+  & Partial<Pick<SearchThread, 'snippet' | 'snippetAiGenerated' | 'snippetAiDetected'>>;
 
 export function ThreadRow({ thread }: { thread: RowThread }) {
   const lang = useLang();
@@ -46,9 +47,13 @@ export function ThreadRow({ thread }: { thread: RowThread }) {
         </div>
         <div className="forum-thread-sub">
           <UserContactLink userId={thread.authorUserId} className="forum-thread-starter">{starter}</UserContactLink>
+          <ForumAiNotice declared={thread.aiGenerated} detected={thread.aiDetected} />
           <span>{formatRelativeTime(thread.createdAt, lang)}</span>
         </div>
-        {thread.snippet && <div className="forum-thread-snippet">{thread.snippet}</div>}
+        {thread.snippet && <>
+          <ForumAiNotice declared={thread.snippetAiGenerated} detected={thread.snippetAiDetected} snippet />
+          <div className="forum-thread-snippet">{thread.snippet}</div>
+        </>}
       </div>
       <div className="forum-thread-counts">
         <span className="forum-thread-count" title={tr({ zh: '回复', en: 'Replies' })}>

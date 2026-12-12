@@ -161,3 +161,8 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 ### Android 华为渠道通知
 
 - `0409_android_huawei_getui.sql` 允许 `me.cuberoot.app.huawei` 使用生产环境个推，设备绑定仍按提供方、环境、包名和客户端标识隔离。鸿蒙和 APNs 的允许范围保持不变。
+
+### 论坛内容声明
+
+- `0410_forum_ai_generated.sql` 在每个楼层记录作者的 AI 生成合成声明，主题使用首楼的声明。默认值 false 表示未声明，旧客户端编辑未传该字段时保留原值。
+- `0411_forum_media_ai_check.sql` 在 `article_image` 和 `forum_videos` 保存上传原文件的检查结果，旧附件为 NULL，未重新扫描。新增 `forum_posts.ai_detected` 独立于作者声明，按发帖及正文编辑时使用的附件计算。

@@ -333,6 +333,7 @@
 
 .forum-thread-sub {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: var(--forum-type-meta);
   color: var(--faint-foreground);

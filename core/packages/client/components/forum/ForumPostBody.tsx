@@ -1,5 +1,6 @@
 'use client';
 
+import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { tr } from '@/i18n/tr';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import type { ForumPost } from '@/lib/forum-api';
@@ -21,6 +22,7 @@ export function ForumPostBody({ post }: { post: ForumPost }) {
   return (
     <div className="forum-post-body">
       {placeholder ? <p>{placeholder}</p> : <>
+        <ForumAiNotice declared={post.aiGenerated} detected={post.aiDetected} />
         {post.status === 'rejected' && post.reviewNote && (
           <div className="forum-review-note">
             {tr({ zh: '驳回原因:', en: 'Reason: ' })}{post.reviewNote}

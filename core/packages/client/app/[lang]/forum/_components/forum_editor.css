@@ -193,6 +193,16 @@
 .forum-editor-video-remove:hover { color: var(--destructive); }
 
 /* ─── error ─── */
+.forum-editor-ai {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+.forum-editor-ai > div {
+  font-weight: 600;
+  color: var(--accent);
+}
+
 .forum-editor-error {
   font-size: 14px;
   color: var(--destructive);

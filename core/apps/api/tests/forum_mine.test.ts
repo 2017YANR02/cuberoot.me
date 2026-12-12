@@ -54,7 +54,9 @@ it('binds the authenticated owner, includes private states and applies stable pa
 
 it('groups replies by thread without exposing other owners’ private threads, even for admins', async () => {
   mocks.auth.mockResolvedValue({ uid: 7, wcaId: 'u7', isAdmin: true });
-  await forumRoutes.request('/forum/mine?kind=replies&authorId=u99');
+  mocks.query.mockResolvedValueOnce([{ n: 1 }]).mockResolvedValueOnce([{ ...row, ai_generated: false, own_post_ai_generated: true }]);
+  const res = await forumRoutes.request('/forum/mine?kind=replies&authorId=u99');
+  expect((await res.json()).threads[0]).toMatchObject({ aiGenerated: false, personalPost: { aiGenerated: true } });
   const [count, list] = mocks.query.mock.calls;
   expect(count[1]).toEqual(['u7', 'u7', 'u7']);
   expect(list[1]).toEqual(['u7', 'u7', 'u7', 20, 0]);

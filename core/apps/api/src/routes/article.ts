@@ -19,6 +19,7 @@ import { getIp } from '../utils/analytics_helpers.js';
 import { bodyLimit } from 'hono/body-limit';
 import { query } from '../db/connection.js';
 import { canThumbnailWebp, imageThumbnail, THUMBNAIL_WIDTHS } from '../utils/image_thumbnail.js';
+import { checkImageAi } from '../utils/forum_media_check.js';
 import { apiOrigin } from '../utils/api_origin.js';
 import { hasActiveMembership } from '../utils/membership.js';
 import { GALLERY_IS_PUBLIC, GALLERY_OWNER_JOIN } from '../utils/gallery.js';
@@ -327,15 +328,16 @@ async function uploadArticleImage(c: Context) {
   }
 
   const dims = parseImageDimensions(buf, mime);
+  const aiCheck = checkImageAi(buf);
 
   const inserted = await query<{ id: number | string }>(
-    `INSERT INTO article_image (data, mime, width, height, size_bytes, owner_wca_id, gallery_status)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO article_image (data, mime, width, height, size_bytes, owner_wca_id, gallery_status, ai_check)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING id`,
-    [buf, mime, dims.width, dims.height, buf.length, user.wcaId, gallery ? 'private' : null],
+    [buf, mime, dims.width, dims.height, buf.length, user.wcaId, gallery ? 'private' : null, aiCheck],
   );
   const id = Number(inserted[0].id);
-  return c.json({ id, url: `${apiOrigin(c)}/v1/article/img/${id}` });
+  return c.json({ id, url: `${apiOrigin(c)}/v1/article/img/${id}`, aiCheck });
 }
 articleRoutes.post('/article/img', imgBodyLimit, uploadArticleImage);
 // Distinct path fails closed against an older API during rolling deployment.
