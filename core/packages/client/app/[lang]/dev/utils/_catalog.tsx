@@ -336,7 +336,7 @@ export const CATALOG: UtilEntry[] = [
   },
   {
     name: 'useHomeScene',
-    sig: 'useHomeScene(): readonly [HomeScene, (value: HomeScene) => void]',
+    sig: 'useHomeScene(theme: EffectiveTheme): readonly [HomeScene, (value: HomeScene) => void]',
     imp: "import { useHomeScene } from '@/hooks/useHomeBackgroundChoice';",
     category: 'hook',
     zh: '切换首页的水光或方糖动效。选择会同步到其他标签页，深色和浅色主题共用同一动效。',

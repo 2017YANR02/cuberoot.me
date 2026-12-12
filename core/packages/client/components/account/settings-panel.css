@@ -125,9 +125,7 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .settings-panel-p
   box-shadow: none;
   background: transparent;
 }
-.display-time-zone-row, .home-scene-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.home-scene-setting { flex-wrap: wrap; }
-.home-scene-setting small { display: block; margin-top: 4px; color: var(--muted-foreground); }
+.display-time-zone-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .display-time-zone-row .display-time-zone {
   align-self: center;
   max-width: 75%;

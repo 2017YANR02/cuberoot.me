@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { persistItem } from '@/lib/safe-storage';
 import { DEFAULT_SITE_SETTINGS, type HomeScene } from '@cuberoot/shared/appearance';
 import { readEffective, type EffectiveTheme } from '@/lib/theme';
-import { HOME_BACKGROUND_KEY, isHomeBackgroundChoice, resolveHomeBackground, type HomeBackgroundChoice } from '@/lib/home-backgrounds';
+import { HOME_BACKGROUND_KEY, isHomeBackgroundChoice, type HomeBackgroundChoice } from '@/lib/home-backgrounds';
 
 export const HOME_BACKGROUND_CHANGE_EVENT = 'home-background-change';
 const DEFAULT_BACKGROUND = 'transparent';
@@ -14,8 +14,13 @@ let visitScene: HomeScene | undefined;
 const visitChoice: Partial<Record<EffectiveTheme, HomeBackgroundChoice>> = {};
 const visitLastImage: Partial<Record<EffectiveTheme, HomeBackgroundChoice>> = {};
 
+// The existing transparent layer exposes the interactive scene on the homepage.
+function hasBackground(choice: HomeBackgroundChoice) {
+  return choice !== 'none';
+}
+
 function rememberImage(theme: EffectiveTheme, choice: HomeBackgroundChoice) {
-  if (!resolveHomeBackground(choice, theme)) return;
+  if (!hasBackground(choice)) return;
   if (persistItem(`${HOME_BACKGROUND_KEY}.last-image.${theme}`, choice)) delete visitLastImage[theme];
   else visitLastImage[theme] = choice;
 }
@@ -24,7 +29,7 @@ export function restoreImage(theme: EffectiveTheme): HomeBackgroundChoice {
   if (visitLastImage[theme] !== undefined) return visitLastImage[theme];
   try {
     const saved = localStorage.getItem(`${HOME_BACKGROUND_KEY}.last-image.${theme}`);
-    if (isHomeBackgroundChoice(saved) && resolveHomeBackground(saved, theme)) return saved;
+    if (isHomeBackgroundChoice(saved) && hasBackground(saved)) return saved;
   } catch { /* A first-time selection uses the theme's default image. */ }
   return 'auto';
 }
@@ -67,29 +72,30 @@ export function readHomeScene(): HomeScene {
   return DEFAULT_SITE_SETTINGS.homeScene;
 }
 
-export function restoreHomeScene(scene: HomeScene) {
+function persistScene(scene: HomeScene) {
   visitScene = persistItem(SCENE_KEY, scene) ? undefined : scene;
+}
+
+export function restoreHomeScene(scene: HomeScene) {
+  persistScene(scene);
   window.dispatchEvent(new Event(HOME_BACKGROUND_CHANGE_EVENT));
 }
 
-export function useHomeScene() {
+export function useHomeScene(theme: EffectiveTheme) {
   const scene = useSyncExternalStore(subscribe, readHomeScene, () => DEFAULT_SITE_SETTINGS.homeScene);
-  return [scene, (value: HomeScene) => {
-    if (value === scene) return;
-    restoreHomeScene(value);
-    siteSettingEdited({ homeScene: value });
-  }] as const;
+  return [scene, (value: HomeScene) => setChoice(theme, 'transparent', true, value)] as const;
 }
 
-function setChoice(theme: EffectiveTheme, value: HomeBackgroundChoice, edited = true) {
+function setChoice(theme: EffectiveTheme, value: HomeBackgroundChoice, edited = true, scene?: HomeScene) {
   if (!isHomeBackgroundChoice(value)) return;
   rememberImage(theme, readHomeBackgroundChoice(theme));
   rememberImage(theme, value);
   if (persistItem(`${HOME_BACKGROUND_KEY}.${theme}`, value)) delete visitChoice[theme];
   else visitChoice[theme] = value;
-  if (edited) siteSettingEdited(theme === 'light'
+  if (scene) persistScene(scene);
+  if (edited) siteSettingEdited({ ...(scene && { homeScene: scene }), ...(theme === 'light'
     ? { lightBackground: value, lastLightBackground: restoreImage(theme) }
-    : { darkBackground: value, lastDarkBackground: restoreImage(theme) });
+    : { darkBackground: value, lastDarkBackground: restoreImage(theme) }) });
   window.dispatchEvent(new Event(HOME_BACKGROUND_CHANGE_EVENT));
 }
 
@@ -115,8 +121,8 @@ export function useHomeBackgroundChoice(theme: EffectiveTheme) {
     } catch { /* The default remains usable without storage. */ }
   }, []);
   return [choice, (value: HomeBackgroundChoice) => setChoice(theme, value),
-    Boolean(resolveHomeBackground(choice, theme)), (enabled: boolean) => {
-      if (enabled === Boolean(resolveHomeBackground(readHomeBackgroundChoice(theme), theme))) return;
+    hasBackground(choice), (enabled: boolean) => {
+      if (enabled === hasBackground(readHomeBackgroundChoice(theme))) return;
       setChoice(theme, enabled ? restoreImage(theme) : 'none');
     }] as const;
 }

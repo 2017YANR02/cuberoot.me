@@ -18,13 +18,6 @@
   background: var(--background);
 }
 
-.home-scene[data-scene='tiles'] {
-  background:
-    radial-gradient(ellipse 58% 48% at 86% 21%, color-mix(in srgb, var(--signal-info) 21%, transparent), transparent),
-    radial-gradient(ellipse 44% 49% at 8% 43%, color-mix(in srgb, var(--signal-danger) 13%, transparent), transparent),
-    var(--background);
-}
-
 html[data-contrast='soft'] .home-scene { opacity: 0.65; }
 body[data-site-scenery]:not([data-site-scenery='transparent']) .home-scene { display: none; }
 @media print, (forced-colors: active) {
