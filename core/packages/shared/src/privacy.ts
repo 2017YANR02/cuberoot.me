@@ -176,6 +176,15 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
+            "zh": "网站的「拍照查公式」默认在设备上识别。只有点按「云端增强」时，浏览器才会把当前照片重新编码为最长边不超过 640 像素的缩略图并发送到 CubeRoot 服务器。服务器仅在内存中检测魔方和色块，不保存图片，也不把图片转交给第三方 AI 服务。选择「本地增强」时，照片留在设备上。",
+            "en": "Photo algorithm lookup on the website runs on your device by default. Only when you select Cloud enhancement does your browser re-encode the current photo and send a thumbnail of up to 640 pixels on its longest side to CubeRoot. Our server detects the cube and its stickers in memory without storing the image or passing it to third-party AI services. Enhance on device keeps the photo on your device."
+          }
+        ]
+      },
+      {
+        "tag": "li",
+        "children": [
+          {
             "zh": "App 会读取网络连接状态，用于显示在线或离线状态以及安排比赛打乱刷新。",
             "en": "The app reads network connection status to show whether the device is online or offline and to schedule competition-scramble refreshes."
           }
@@ -244,15 +253,6 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
       {
         "zh": "Android 使用每日互动股份有限公司的个推消息推送 SDK 及核心组件，配置相应通道时也使用手机厂商推送 SDK，以投递通知并统计投递结果。SDK 会处理推送标识、设备与应用信息、网络信息；具体字段以及可选的设备标识和位置相关信息以个推隐私政策及实际系统授权为准。个推还附带中互智安（北京）科技有限公司的卓信 ID SDK，用于设备识别与安全风控，可能处理设备特征和应用信息。CubeRoot 关闭个推的智能、应景、应急推送和跨应用链路合并扩展。开启系统通知后，对应的推送服务会处理通知标题及正文，例如比赛纪录、评论和好友消息。发送者和消息内容可能显示在锁屏上，具体取决于系统通知预览设置。",
         "en": "Android uses the Getui push SDK and core component from Daily Interactive Co., Ltd., plus manufacturer push SDKs when those channels are configured, to deliver notifications and report delivery results. The SDK processes push identifiers, device and application information, and network information. Specific fields and optional device identifiers or location-related information depend on Getui’s policy and system permissions. Getui also bundles the ZX ID SDK from Zhonghu Zhian (Beijing) Technology Co., Ltd. for device identification and security checks, which may process device characteristics and application information. CubeRoot disables Getui’s personalized, location-based and emergency push extensions and cross-app link merging. When system notifications are enabled, the corresponding push service processes the notification title and body, including competition records, comments and messages from friends. The sender and message text may appear on the lock screen depending on system preview settings."
-      },
-      {
-        "tag": "li",
-        "children": [
-          {
-            "zh": "网站的「拍照查公式」默认在设备上识别。只有点按「云端增强」时，浏览器才会把当前照片重新编码为最长边不超过 640 像素的缩略图并发送到 CubeRoot 服务器。服务器仅在内存中检测魔方和色块，不保存图片，也不把图片转交给第三方 AI 服务。选择「本地增强」时，照片留在设备上。",
-            "en": "Photo algorithm lookup on the website runs on your device by default. Only when you select Cloud enhancement does your browser re-encode the current photo and send a thumbnail of up to 640 pixels on its longest side to CubeRoot. Our server detects the cube and its stickers in memory without storing the image or passing it to third-party AI services. Enhance on device keeps the photo on your device."
-          }
-        ]
       },
       {
         "zh": " ",
