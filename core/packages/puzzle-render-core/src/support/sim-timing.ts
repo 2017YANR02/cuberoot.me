@@ -4,6 +4,14 @@ export const SIM_MIN_TPS = 0.5;
 export const SIM_MAX_TPS = 6;
 export const SIM_DEFAULT_TPS = 1.0;
 
+// Limit standalone hand updates outside continuous formula playback.
+export const MAX_HAND_FRAME_MS = 2 * 1000 / SIM_TICKS_PER_SECOND;
+
+/** Preparation and rotation share one beat per notation token. */
+export function formulaTurnTicks(tokens: number, preparationTicks: number): number {
+  return Math.max(SIM_TICKS_PER_SECOND / 6, tokens * SIM_TICKS_PER_SECOND - preparationTicks);
+}
+
 function finiteOr(value: number, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
