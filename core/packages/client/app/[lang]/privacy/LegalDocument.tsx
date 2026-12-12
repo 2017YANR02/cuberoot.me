@@ -11,7 +11,7 @@ export default function LegalDocument({ kind, lang }: { kind: 'terms' | 'privacy
   const terms = kind === 'terms';
   const sections = terms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
   const revision = terms
-    ? { date: '2026-11-23', zh: '更新于 2026 年 11 月 23 日', en: 'Updated November 23, 2026' }
+    ? { date: '2026-12-12', zh: '更新于 2026 年 12 月 12 日', en: 'Updated December 12, 2026' }
     : { date: '2026-12-12', zh: '更新于 2026 年 12 月 12 日', en: 'Updated December 12, 2026' };
   const related = terms ? 'privacy' : 'terms';
   function render(node: PrivacyNode, key: number): ReactNode {
