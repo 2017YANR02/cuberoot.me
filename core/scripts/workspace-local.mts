@@ -61,11 +61,6 @@ async function ready(url:string) {
 }
 export async function startLocalWorkspace() {
   if(process.platform==='win32') throw Error('Run this isolated PostgreSQL workspace under macOS or Linux (including WSL).');
-  const mira = new URL(process.env.WORKSPACE_MIRA_ORIGIN || 'http://127.0.0.1:4300');
-  if (mira.protocol !== 'http:' || !['localhost','127.0.0.1','[::1]'].includes(mira.hostname) ||
-      mira.username || mira.password || !mira.port || mira.href !== mira.origin + '/') {
-    throw Error('WORKSPACE_MIRA_ORIGIN must be an HTTP loopback origin with an explicit port.');
-  }
   await Promise.all([assertAvailable(3040),assertAvailable(3041)]);
   const bin=pgBin();
   mkdirSync(socket,{recursive:true,mode:0o700});chmodSync(store,0o700);chmodSync(socket,0o700);
@@ -140,7 +135,6 @@ export async function startLocalWorkspace() {
     run([join(client,'node_modules/next/dist/bin/next'),'dev','--hostname','127.0.0.1','--port','3040'],client,{
       ...env,NEXT_PUBLIC_LOCAL_WORKSPACE:'1',NEXT_PUBLIC_API_ORIGIN:apiOrigin,NEXT_DEV_DIST_DIR:'.next-workspace',
       NEXT_TELEMETRY_DISABLED:'1',NEXT_PUBLIC_SHARE_LOCAL_CUBE_WEB:web,SHARE_LOCAL_CUBE_API:apiOrigin,
-      NEXT_PUBLIC_SHARE_LOCAL_MIRA_WEB:mira.origin,SHARE_LOCAL_MIRA_WEB:mira.origin,
     });
     await ready(web+'/zh/admin/team?section=hub');
     console.log('Local employee workspace:',web+'/zh/admin/team?section=hub');

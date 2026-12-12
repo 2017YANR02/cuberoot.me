@@ -36,7 +36,7 @@ devsite add cuberoot "C:/实际项目目录/core" http://127.0.0.1:3000/zh -- "C
 
 网页在 3040，API 在 3041，均监听 IPv4 回环地址。PostgreSQL 通过当前系统用户的私有 Unix socket 连接。项目、消息和文档保存在 `.local-data/employee-workspace/`，退出后仍可继续使用。Ctrl+C 结束这一组本机服务。
 
-验证员工发布的 HTML 能在两个站点打开时，保留上述工作台，在 MiraFans 仓库根目录使用项目指定的 Node 24，运行 `SHARE_LOCAL_CUBE_API=http://127.0.0.1:3041 SHARE_LOCAL_CUBE_WEB=http://127.0.0.1:3040 SHARE_LOCAL_MIRA_WEB=http://127.0.0.1:4300 pnpm dev:demo`。Mira 隔离站地址为 `http://127.0.0.1:4300/admin/share-pages`，使用自己的演示库。魔方根侧如需使用其他隔离 Mira 端口，可在启动前设置 `WORKSPACE_MIRA_ORIGIN` 为对应的 HTTP 回环地址。
+验证 HTML 分享时，在隔离工作台发布测试页，仅生成本站链接。MiraFans 隔离站可在其仓库根目录使用 Node 24 运行 `SHARE_LOCAL_MIRA_WEB=http://127.0.0.1:4300 pnpm dev:demo`，打开 `http://127.0.0.1:4300/admin/share-pages`。两个站点分别验证本站链接可打开、替换保留原地址、撤下返回 404。保留分享路径并换成另一站的域名，应返回 404。
 
 ### 使用本地数据库
 
