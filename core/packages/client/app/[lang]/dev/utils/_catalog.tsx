@@ -335,6 +335,14 @@ export const CATALOG: UtilEntry[] = [
     en: 'Per-theme background preferences. Disabling the background keeps the last image for re-enabling. Site materials stay transparent; background choices sync across menus and tabs, with a stable image-free server snapshot.',
   },
   {
+    name: 'useHomeScene',
+    sig: 'useHomeScene(): readonly [HomeScene, (value: HomeScene) => void]',
+    imp: "import { useHomeScene } from '@/hooks/useHomeBackgroundChoice';",
+    category: 'hook',
+    zh: '切换首页的水光或方糖动效。选择会同步到其他标签页，深色和浅色主题共用同一动效。',
+    en: 'Choose Water or Tiles for the homepage. The choice syncs across tabs and applies to both light and dark themes.',
+  },
+  {
     name: 'useAlgTextField',
     sig: 'useAlgTextField(setValue: (v: string) => void): { ref, lang, onChange, onCompositionEnd }',
     imp: "import { useAlgTextField } from '@/hooks/useAlgTextField';",
