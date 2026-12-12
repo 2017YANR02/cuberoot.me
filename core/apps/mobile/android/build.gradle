@@ -1,14 +1,57 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
 buildscript {
+    // Validate before resolving the AGC plugin. Other channels need no Huawei repository or config.
+    def hms = System.getenv('ANDROID_HMS_PUSH') ?: 'false'
+    if (!(hms in ['true', 'false'])) {
+        throw new GradleException('ANDROID_HMS_PUSH must be true or false')
+    }
+    if (hms == 'true') {
+        if (project.findProperty('mobileDistribution') != 'huawei') {
+            throw new GradleException('ANDROID_HMS_PUSH requires mobileDistribution=huawei')
+        }
+        if (!System.getenv('GETUI_HUAWEI_APP_ID')?.trim()) {
+            throw new GradleException('HMS push requires GETUI_HUAWEI_APP_ID')
+        }
+        def configFile = project.file('app/agconnect-services.json')
+        if (!configFile.isFile()) {
+            throw new GradleException('HMS push requires app/agconnect-services.json from AppGallery Connect')
+        }
+        def config
+        try {
+            config = new groovy.json.JsonSlurper().parse(configFile)
+        } catch (Exception ignored) {
+            // Parser exceptions can include private configuration values.
+            throw new GradleException('Cannot read app/agconnect-services.json')
+        }
+        def packageName = 'me.cuberoot.app.huawei'
+        def appId = '120167535'
+        def matchesApp = { entry ->
+            entry instanceof Map && entry.package_name == packageName && entry.app_id?.toString() == appId
+        }
+        def appInfos = config instanceof Map ? config.appInfos : null
+        def selected = appInfos instanceof List ? appInfos.findAll { it instanceof Map && it.package_name == packageName } : []
+        if (!(config instanceof Map) || !matchesApp(config.client) ||
+                (config.app_info != null && !matchesApp(config.app_info)) ||
+                (appInfos != null && (selected.size() != 1 || !(selected[0].client instanceof Map) ||
+                        selected[0].client.app_id?.toString() != appId ||
+                        (selected[0].app_info != null && !matchesApp(selected[0].app_info))))) {
+            throw new GradleException("Expected AppGallery Connect configuration for ${packageName} (${appId})")
+        }
+        project.ext.hmsPushAppId = appId
+    }
 
     repositories {
         google()
         mavenCentral()
+        if (hms == 'true') {
+            maven { url 'https://developer.huawei.com/repo/'; content { includeGroupByRegex 'com\\.huawei\\..*' } }
+        }
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath 'com.google.gms:google-services:4.4.4'
+        if (hms == 'true') classpath 'com.huawei.agconnect:agcp:1.9.6.300'
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files
@@ -24,6 +67,9 @@ allprojects {
             content { includeGroupByRegex 'com\\.getui.*'; includeGroup 'com.assist-v3'; includeGroup 'com.zxid.sdk' }
         }
         maven { url 'https://developer.hihonor.com/repo/'; content { includeGroup 'com.hihonor.mcs' } }
+        if (rootProject.ext.has('hmsPushAppId')) {
+            maven { url 'https://developer.huawei.com/repo/'; content { includeGroupByRegex 'com\\.huawei\\..*' } }
+        }
         google()
         mavenCentral()
     }

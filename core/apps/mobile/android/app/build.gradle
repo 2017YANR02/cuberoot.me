@@ -15,12 +15,19 @@ if (!(mobileDistribution in ['play', 'direct', 'huawei'])) {
     throw new GradleException('mobileDistribution must be play, direct or huawei')
 }
 def huaweiApk = mobileDistribution == 'huawei'
+def hmsPush = huaweiApk && rootProject.ext.has('hmsPushAppId')
 def releasePushPrefix = huaweiApk ? 'GETUI_HUAWEI_' : 'GETUI_'
 if (mobileDistribution != 'play') {
     layout.buildDirectory = file("build/${mobileDistribution}")
     if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('bundle') }) {
         throw new GradleException('Non-Play distribution produces APKs only; build Play bundles with mobileDistribution=play')
     }
+}
+
+if (hmsPush) {
+    apply plugin: 'com.huawei.agconnect'
+    // This AGC application is bound to the signed Huawei release package, never .debug.
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType('debug')) { it.enable = false }
 }
 
 def mobilePackage = new JsonSlurper().parse(file('../../package.json'))
@@ -63,11 +70,14 @@ android {
         cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' }
     }
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/reviewAssets')
+    sourceSets.main.java.srcDir(hmsPush ? 'src/hms/java' : 'src/noHms/java')
+    if (hmsPush) sourceSets.release.manifest.srcFile 'src/hms/AndroidManifest.xml'
     androidResources { noCompress += ['bin'] }
     namespace = "me.cuberoot.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         buildConfigField 'String', 'DISTRIBUTION', groovy.json.JsonOutput.toJson(mobileDistribution)
+        buildConfigField 'boolean', 'HMS_PUSH', hmsPush.toString()
         manifestPlaceholders.GETUI_APPID = ''
         buildConfigField 'String', 'GETUI_APP_ID', '""'
         applicationId "me.cuberoot.app"
@@ -105,6 +115,7 @@ android {
         }
         release {
             if (huaweiApk) applicationIdSuffix ".huawei"
+            if (hmsPush) manifestPlaceholders.HUAWEI_APP_ID = rootProject.ext.hmsPushAppId
             def pushAppId = System.getenv(releasePushPrefix + 'APP_ID') ?: ''
             manifestPlaceholders.GETUI_APPID = pushAppId
             buildConfigField 'String', 'GETUI_APP_ID', groovy.json.JsonOutput.toJson(pushAppId)
@@ -126,6 +137,10 @@ dependencies {
     implementation 'com.google.android.play:app-update:2.1.0'
     implementation 'com.getui:gtsdk:3.3.15.0'
     implementation 'com.getui:gtc:3.3.3.0'
+    if (hmsPush) {
+        releaseImplementation 'com.getui.opt:hwp:3.1.4'
+        releaseImplementation 'com.huawei.hms:push:6.12.0.300'
+    }
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

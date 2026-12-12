@@ -16,6 +16,8 @@ import androidx.core.splashscreen.SplashScreen;
 /** Keep the public component used by existing Getui intents. Only start WebView after the local choice. */
 public final class MainActivity extends Activity {
     private static final int NOTIFICATIONS = 1;
+    // An earlier Getui-only opt-in never grants permission for Huawei Push Kit.
+    static final String CONSENT_KEY = BuildConfig.HMS_PUSH ? "consent_hms_v1" : "consent";
     static volatile boolean deferred;
 
     @Override protected void onCreate(Bundle state) {
@@ -25,12 +27,12 @@ public final class MainActivity extends Activity {
         if (requesting) return;
         var prefs = getSharedPreferences("record_push", MODE_PRIVATE);
         if (BuildConfig.GETUI_APP_ID.isEmpty() || deferred ||
-                prefs.getBoolean("stopped", false) || prefs.getBoolean("consent", false)) {
+                prefs.getBoolean("stopped", false) || prefs.getBoolean(CONSENT_KEY, false)) {
             openTimer();
             return;
         }
         prompt(this, () -> {
-            prefs.edit().putBoolean("consent", true).apply();
+            prefs.edit().putBoolean(CONSENT_KEY, true).apply();
             if (Build.VERSION.SDK_INT >= 33 &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requesting = true;
@@ -75,9 +77,11 @@ public final class MainActivity extends Activity {
 
     static void prompt(Activity activity, Runnable accept, Runnable skip) {
         Runnable later = () -> { deferred = true; skip.run(); };
+        String message = activity.getString(R.string.record_push_consent);
+        if (BuildConfig.HMS_PUSH) message += "<br><br>" + activity.getString(R.string.record_push_hms_consent);
         AlertDialog dialog = new AlertDialog.Builder(activity)
             .setTitle(R.string.record_push_title)
-            .setMessage(Html.fromHtml(activity.getString(R.string.record_push_consent), Html.FROM_HTML_MODE_LEGACY))
+            .setMessage(Html.fromHtml(message, Html.FROM_HTML_MODE_LEGACY))
             .setPositiveButton(R.string.record_push_enable, (d, which) -> accept.run())
             .setNegativeButton(R.string.record_push_later, (d, which) -> later.run())
             .setOnCancelListener(d -> later.run())

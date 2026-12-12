@@ -242,49 +242,8 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
     "tag": "p",
     "children": [
       {
-        "zh": "开启 Android 推送后，即使你没有操作 App 或已切到后台，CubeRoot 也可能根据你绑定的 WCA 身份、订阅的纪录及比赛提醒设置，向对应设备发送通知。为匹配收件设备，CubeRoot 将安装标识和推送标识与账号或访客订阅设置关联。下列推送服务可能在后台使用推送标识、设备和应用信息、网络连接状态来接收消息、恢复连接和反馈送达结果。选择「暂不」或拒绝通知不影响计时。真题打乱和在线工具仍会按需联网。",
-        "en": "When you enable Android notifications, CubeRoot may send alerts based on your linked WCA identity, record subscriptions and competition reminders even while the app is idle or in the background. CubeRoot links installation and push identifiers to your account or guest preferences to route notifications. The services below may use push identifiers, device and app information, and network status in the background to receive messages, reconnect and report delivery. Choosing “Not now” or denying notifications does not affect timing. Competition scrambles and online tools still use the network as needed."
-      }
-    ]
-  },
-  {
-    "tag": "p",
-    "children": [
-      {
-        "zh": "Android 使用每日互动股份有限公司的个推消息推送 SDK 及核心组件，配置相应通道时也使用手机厂商推送 SDK，以投递通知并统计投递结果。SDK 会处理推送标识、设备与应用信息、网络信息；具体字段以及可选的设备标识和位置相关信息以个推隐私政策及实际系统授权为准。个推还附带中互智安（北京）科技有限公司的卓信 ID SDK，用于设备识别与安全风控，可能处理设备特征和应用信息。CubeRoot 关闭个推的智能、应景、应急推送和跨应用链路合并扩展。开启系统通知后，对应的推送服务会处理通知标题及正文，例如比赛纪录、评论和好友消息。发送者和消息内容可能显示在锁屏上，具体取决于系统通知预览设置。",
-        "en": "Android uses the Getui push SDK and core component from Daily Interactive Co., Ltd., plus manufacturer push SDKs when those channels are configured, to deliver notifications and report delivery results. The SDK processes push identifiers, device and application information, and network information. Specific fields and optional device identifiers or location-related information depend on Getui’s policy and system permissions. Getui also bundles the ZX ID SDK from Zhonghu Zhian (Beijing) Technology Co., Ltd. for device identification and security checks, which may process device characteristics and application information. CubeRoot disables Getui’s personalized, location-based and emergency push extensions and cross-app link merging. When system notifications are enabled, the corresponding push service processes the notification title and body, including competition records, comments and messages from friends. The sender and message text may appear on the lock screen depending on system preview settings."
-      },
-      {
-        "zh": " ",
-        "en": " "
-      },
-      {
-        "tag": "a",
-        "href": "https://docs.getui.com/privacy/",
-        "target": "_blank",
-        "rel": "noopener noreferrer",
-        "children": [
-          {
-            "zh": "个推隐私政策",
-            "en": "Getui privacy policy"
-          }
-        ]
-      },
-      {
-        "zh": " ",
-        "en": " "
-      },
-      {
-        "tag": "a",
-        "href": "https://zxid.mobileservice.cn/privacy",
-        "target": "_blank",
-        "rel": "noopener noreferrer",
-        "children": [
-          {
-            "zh": "卓信 ID 隐私政策",
-            "en": "ZX ID privacy policy"
-          }
-        ]
+        "zh": "开启 Android 推送后，即使你没有操作 App 或已切到后台，CubeRoot 也可能根据你绑定的 WCA 身份、订阅的纪录及比赛提醒设置，向对应设备发送通知。为匹配收件设备，CubeRoot 将安装标识和推送标识与账号或访客订阅设置关联。推送服务可能在后台使用推送标识、设备和应用信息、网络连接状态来接收消息、恢复连接和反馈送达结果。选择「暂不」或拒绝通知不影响计时。真题打乱和在线工具仍会按需联网。",
+        "en": "When you enable Android notifications, CubeRoot may send alerts based on your linked WCA identity, record subscriptions and competition reminders even while the app is idle or in the background. CubeRoot links installation and push identifiers to your account or guest preferences to route notifications. Push services may use push identifiers, device and app information, and network status in the background to receive messages, reconnect and report delivery. Choosing “Not now” or denying notifications does not affect timing. Competition scrambles and online tools still use the network as needed."
       }
     ]
   },
@@ -330,6 +289,88 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
       {
         "zh": "Android App 的 Stackmat 音频计时功能在你主动连接时申请麦克风权限。该功能的输入音频用于在本机解码计时器信号，不上传音频；断开音频计时器时停止采集并释放音频输入。拒绝麦克风权限不影响触摸普通计时和本地历史记录。",
         "en": "The Android app requests microphone permission for Stackmat audio timing when you choose to connect an audio timer. Audio captured by this feature is decoded on your device to read timer signals and is not uploaded. Disconnecting the audio timer stops capture and releases the audio input. Denying microphone permission does not affect ordinary touch timing or local solve history."
+      }
+    ]
+  },
+  {
+    "tag": "h2",
+    "id": "android-push-sdks",
+    "children": [
+      {
+        "zh": "Android 推送 SDK 清单",
+        "en": "Android push SDKs"
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "支持推送的 Android 版本在你同意推送说明并允许系统通知后启用相应服务。安装包配置了手机厂商推送通道时，还会使用对应厂商的推送 SDK 投递通知并反馈送达结果。这些服务会处理推送令牌或标识、消息编号，以及登录时用于核对收件账号的标识。通知可能包含发送者、标题和正文。你可以在 App 的「消息」中调整订阅，或在系统设置中关闭通知。",
+        "en": "On Android builds that support push, the relevant services start after you accept the push notice and allow system notifications. Builds with a manufacturer push channel also use the manufacturer’s SDK to deliver alerts and report delivery. These services process push tokens or identifiers, notification IDs and, when you are signed in, an identifier to match the recipient account. Alerts may include the sender, title and message. Manage subscriptions in Notifications or turn off notifications in system settings."
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "个推消息推送 SDK 及核心组件由每日互动股份有限公司提供。为识别接收设备、投递通知和反馈结果，个推会处理推送标识（CID）、设备标识（GID）、设备品牌和型号、系统版本、OAID、Android ID，以及运营商、Wi-Fi 连接、SSID、BSSID 和 DHCP 等网络信息。可选设备标识和位置相关信息的处理范围取决于应用配置和系统授权。应用关闭了个推的智能推送、应景推送、应急推送和跨应用链路合并功能。 ",
+        "en": "The Getui push SDK and its core component from Daily Interactive Co., Ltd. identify the receiving device, deliver alerts and report delivery. They process push identifiers (CID), device identifiers (GID), device brand and model, OS version, OAID, Android ID and network details such as carrier, Wi-Fi connection, SSID, BSSID and DHCP data. Processing of optional device identifiers and location-related data depends on the app configuration and system permissions. CubeRoot disables Getui’s personalized, location-based and emergency push features and cross-app connection sharing. "
+      },
+      {
+        "tag": "a",
+        "href": "https://docs.getui.com/privacy/",
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "children": [
+          {
+            "zh": "个推隐私政策",
+            "en": "Getui privacy policy"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "个推附带中互智安（北京）科技有限公司的卓信 ID SDK。它在被调用时生成用于防范欺诈的可变匿名标识，可能处理设备厂商、型号、系统、联网方式和状态、屏幕亮度、电池状态、所在地区，以及常见应用的名称、包名、版本、安装和更新时间。 ",
+        "en": "Getui includes the ZX ID SDK from Zhonghu Zhian (Beijing) Technology Co., Ltd. When called, it generates a rotating anonymous identifier to help prevent fraud. It may process the device manufacturer, model, OS, network type and status, screen brightness, battery status, region, and the names, package names, versions, installation details and update times of common apps. "
+      },
+      {
+        "tag": "a",
+        "href": "https://zxid.mobileservice.cn/privacy",
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "children": [
+          {
+            "zh": "卓信 ID 隐私政策",
+            "en": "ZX ID privacy policy"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "华为渠道的 Android 版启用离线推送时，还会使用华为软件技术有限公司的华为推送 SDK（HMS Push Kit）。即使应用已与个推断开连接，个推也可通过该通道投递通知并接收送达回执。华为推送 SDK 处理应用基本信息、设备型号、操作系统和网络信息。系统设置、应用匿名标识（AAID）、运营商、Wi-Fi 名称（SSID）和 IP 地址由华为推送 SDK 在本机处理，不会由该 SDK 上传至华为服务器。在非华为设备上，SDK 可能启动 HMS Core。 ",
+        "en": "Android builds distributed through Huawei also use Huawei Push Kit from Huawei Software Technologies Co., Ltd. when offline push is enabled. Getui can use this channel to deliver alerts and receive delivery receipts even when the app is disconnected from Getui. The SDK processes basic app information, device model, operating system and network information. It processes system settings, the anonymous app identifier (AAID), carrier, Wi-Fi name (SSID) and IP address only on the device. It may start HMS Core on non-Huawei devices. "
+      },
+      {
+        "tag": "a",
+        "href": "https://developer.huawei.com/consumer/cn/doc/HMSCore-Guides/sdk-data-security-0000001050042177/",
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "children": [
+          {
+            "zh": "华为推送 SDK 隐私声明",
+            "en": "Huawei Push SDK privacy statement (Chinese)"
+          }
+        ]
       }
     ]
   },

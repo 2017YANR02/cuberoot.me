@@ -23,7 +23,7 @@ public class RecordPushPlugin extends Plugin {
 
     private boolean configured() { return !BuildConfig.GETUI_APP_ID.isEmpty(); }
     private boolean consented() {
-        return getContext().getSharedPreferences("record_push", 0).getBoolean("consent", false);
+        return getContext().getSharedPreferences("record_push", 0).getBoolean(MainActivity.CONSENT_KEY, false);
     }
     private boolean permitted() {
         return NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
@@ -52,7 +52,7 @@ public class RecordPushPlugin extends Plugin {
         if (consented()) { completeConsent(call); return; }
         getActivity().runOnUiThread(() -> MainActivity.prompt(getActivity(), () -> {
             if (!requested) { resolveStatus(call); return; }
-            getContext().getSharedPreferences("record_push", 0).edit().putBoolean("consent", true).apply();
+            prefs.edit().putBoolean(MainActivity.CONSENT_KEY, true).apply();
             if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
                 requestPermissionForAlias("notifications", call, "permissionResult");
             } else { completeConsent(call); }
@@ -69,6 +69,7 @@ public class RecordPushPlugin extends Plugin {
     }
     private void initialize(PluginCall call) {
         if (requested && consented() && permitted()) {
+            PushVendor.initialize(getContext().getApplicationContext());
             PushManager manager = PushManager.getInstance();
             manager.setIndividuationPush(getContext(), false);
             manager.setLinkMerge(getContext(), false);

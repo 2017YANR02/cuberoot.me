@@ -8,7 +8,7 @@ export const pushVendors: { name: string; keys: string[] }[] = JSON.parse(
 type Env = Record<string, string | undefined>;
 export type PushVariant = 'debug' | 'release' | 'huawei';
 const suffixes = ['APP_ID', ...pushVendors.flatMap(vendor => vendor.keys)];
-const allowedKeys = new Set(['ANDROID_PUSH_REQUIRED', 'ANDROID_PUSH_VENDORS',
+const allowedKeys = new Set(['ANDROID_HMS_PUSH', 'ANDROID_PUSH_REQUIRED', 'ANDROID_PUSH_VENDORS',
   ...['GETUI_', 'GETUI_DEBUG_', 'GETUI_HUAWEI_'].flatMap(prefix => suffixes.map(key => prefix + key))]);
 
 // Explicit local file only. Never load the API's .env or print parser errors/values.
@@ -28,6 +28,9 @@ export function checkPushConfig(env: Env, variant: PushVariant) {
   const errors: string[] = [];
   const required = env.ANDROID_PUSH_REQUIRED ?? 'false';
   if (!['true', 'false'].includes(required)) errors.push('ANDROID_PUSH_REQUIRED must be true or false');
+  const hms = env.ANDROID_HMS_PUSH ?? 'false';
+  if (!['true', 'false'].includes(hms)) errors.push('ANDROID_HMS_PUSH must be true or false');
+  if (hms === 'true' && variant !== 'huawei') errors.push('ANDROID_HMS_PUSH requires the huawei release target');
   const vendors = (env.ANDROID_PUSH_VENDORS ?? '').split(',').map(value => value.trim()).filter(Boolean);
   if (vendors.some(name => !pushVendors.some(vendor => vendor.name === name))) {
     errors.push('ANDROID_PUSH_VENDORS contains an unsupported vendor');
@@ -40,7 +43,7 @@ export function checkPushConfig(env: Env, variant: PushVariant) {
       // Reject accidental whitespace/control characters without guessing provider key formats.
       if (/[\s\u0000-\u001f\u007f]/.test(env[key]!)) errors.push(`${key}: invalid credential format`);
     }
-    const mustExist = group.name === 'getui' ? required === 'true' || vendors.length > 0 : vendors.includes(group.name);
+    const mustExist = group.name === 'getui' ? required === 'true' || hms === 'true' || vendors.length > 0 : vendors.includes(group.name);
     if ((mustExist || present.length > 0) && missing.length > 0) errors.push(`Missing: ${missing.join(', ')}`);
     if (group.name !== 'getui' && present.length > 0 && !env[prefix + 'APP_ID']) {
       errors.push(`Missing: ${prefix}APP_ID (required by ${group.name})`);
