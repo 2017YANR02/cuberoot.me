@@ -74,17 +74,26 @@ function diagnostics(rows: Row[], before?: Pairs) {
 function hybridTable(rows: Row[]) {
   if (!rows.every(r => r.assisted)) return '';
   const used = rows.filter(r => r.assisted!.used);
+  const fitted = used.filter(r => r.assisted!.fitted);
+  const sized = fitted.filter(r => r.assisted!.detectedSize != null);
+  const predictions = [2, 3, 4].map(n => `${n} 阶 ${sized.filter(r => r.assisted!.detectedSize === n).length} 张`).join('、');
+  const sizeSummary = [
+    fitted.length && `模型在 ${fitted.length} 张图上拟合出网格，其中 ${fitted.filter(r => r.assisted!.gridOk).length} 张通过真实投影复核。`,
+    sized.length && `模型判定为 ${predictions}，共 ${sized.filter(r => r.assisted!.detectedSize !== r.size).length} 张判错阶数。`,
+    sized.length < fitted.length && `有 ${fitted.length - sized.length} 张旧记录未保存判阶结果。`,
+  ].filter(Boolean).join('');
   const output = rows.map(r => r.assisted!);
   const no = output.filter(a => a.outcome === 'wrong').length;
   const yes = output.filter(a => a.outcome === 'correct').length;
   return `<h2>CV 未答时再用 YOLO</h2>
-    <p>本地实验。仅在没有指定类别答案的 ${used.length} 张图上尝试模型补识别。模型根据自己找到的色块拟合三阶网格，不读取真实角点。三面共需匹配至少 21 格，手遮住下两层可能导致重试失败。</p>
+    <p>只对 CV 没有返回指定公式的 ${used.length} 张图尝试补识别。模型只根据图像拟合网格，评测程序不向它提供真实阶数、角点或颜色。网页自动重试会考虑所有类别的结果。</p>
+    ${sizeSummary ? `<p>${sizeSummary}</p>` : ''}
     <p>合并后答对 <b>${ratio(yes, rows.length)}</b>，答错 ${no} 张，未答 ${rows.length - no - yes} 张。自动流程合计耗时 P50 / P95 为 ${times(output.map(a => a.elapsedMs))}，不含首次加载模型。</p>
-    ${table(['光照', '仅 CV 答对', '触发补识别', '拟合通过', '合并后答对', '答错', '未答'],
+    ${table(['光照', '仅 CV 答对', '触发补识别', '拟合出网格', '合并后答对', '答错', '未答'],
       [...unique(rows.map(r => r.light)), null].map(light => {
         const set = light === null ? rows : rows.filter(r => r.light === light);
         const a = set.map(r => r.assisted!);
-        return [light ?? '合计', ratio(set.filter(correct).length, set.length), a.filter(v => v.used).length,
+        return [light === null ? '合计' : escape(light), ratio(set.filter(correct).length, set.length), a.filter(v => v.used).length,
           a.filter(v => v.fitted).length, ratio(a.filter(v => v.outcome === 'correct').length, set.length),
           a.filter(v => v.outcome === 'wrong').length, a.filter(v => v.outcome === 'no-answer').length];
       }), 'comparison')}`;
@@ -198,7 +207,17 @@ function sample(row: Row, before?: Row) {
     return truth.flatMap((c, i) => read[i] && read[i] !== c ? [`${mode}-${colors.indexOf(c)}-${colors.indexOf(read[i])}`] : []);
   });
   const categories: string[] = ['all', row.outcome];
-  if (row.assisted?.used) categories.push('assist-' + row.assisted.outcome);
+  const a = row.assisted;
+  let model = '';
+  if (a?.used) {
+    categories.push('assist-' + a.outcome);
+    if (!a.fitted) categories.push('assist-no-grid');
+    if (a.detectedSize != null && a.detectedSize !== size) categories.push('assist-wrong-size');
+    const info = !a.fitted ? '未拟合出网格' : a.detectedSize != null && a.detectedSize !== size
+      ? `误判为 ${a.detectedSize} 阶`
+      : `${a.detectedSize != null ? a.detectedSize + ' 阶 · ' : ''}${a.gridOk ? '网格通过' : '网格偏移'}`;
+    model = `<p>模型补识别　<strong class="${a.outcome}">${outcome[a.outcome]}</strong> · ${info}</p>${a.alg ? '<code>' + escape(a.alg) + '</code>' : ''}`;
+  }
   if (!correct(row)) categories.push('failed', row.oracle === 'correct' ? 'rescued' : 'unresolved');
   if (!row.gridOk) categories.push('grid');
   if (before && correct(before) !== correct(row)) categories.push(correct(row) ? 'improved' : 'regressed');
@@ -209,7 +228,7 @@ function sample(row: Row, before?: Row) {
       <p>${grid} · 给定角点${outcome[row.oracle]}${before ? ` · 基线${outcome[before.outcome]}` : ''}</p>
       ${raw.length ? `<p>${errors.length ? `自动初判误差　${errors.join('、')}` : '自动初判全部相符'}</p>` : ''}
       ${alg ? `<code>${escape(alg)}</code>` : ''}
-      ${row.assisted?.used ? `<p>模型补识别　<strong class="${row.assisted.outcome}">${outcome[row.assisted.outcome]}</strong>${!row.assisted.fitted ? '（网格未通过）' : ''}</p>${row.assisted.alg ? '<code>' + escape(row.assisted.alg) + '</code>' : ''}` : ''}
+      ${model}
       <p class="caption"><span>${escape(id)}</span><button type="button" data-group="${escape(group)}">查看同组</button></p>
     </figcaption></figure>`;
 }
@@ -217,13 +236,18 @@ function sample(row: Row, before?: Row) {
 function gallery(rows: Row[], baseline?: Row[]) {
   const matched = pairs(rows, baseline ?? []);
   const categories = { failed: 'CV 未答对', wrong: 'CV 答错', 'no-answer': 'CV 未答',
-    ...(rows.some(r => r.assisted) ? { 'assist-correct': '补识别答对', 'assist-wrong': '补识别答错', 'assist-no-answer': '补识别仍未答' } : {}),
+    ...(rows.some(r => r.assisted) ? { 'assist-correct': '补识别答对', 'assist-wrong': '补识别答错', 'assist-no-answer': '补识别仍未答',
+      'assist-no-grid': '模型未拟合出网格', 'assist-wrong-size': '模型判错阶数' } : {}),
     rescued: '给定角点后答对', unresolved: '给定角点仍未答对',
     grid: '网格未通过', ...(matched.size ? { regressed: '由答对变为未答对', improved: '由未答对变为答对' } : {}), correct: '答对', all: '全部结果' };
   const order = ['wrong', 'no-answer', 'correct'];
+  const ranges = [...new Set(rows.map(r => r.size))].map(n => {
+    const side = n === 2 ? 4 : n;
+    return `${n} 阶取 U1–U${n * n}、F1–F${side}、R1–R${side}`;
+  });
   return `<section id="samples">
     <h2>样本复查</h2>
-    <p>误差按真实颜色到自动初判颜色排列，低置信度标为“低”。U、F、R 分别表示顶面、前面、右面，编号按行从 1 开始。</p>
+    <p>误差按真实颜色到 CV 初判颜色排列，低置信度标为“低”。U、F、R 分别表示顶面、前面、右面，各面按行从 1 起编号。${ranges.join('。')}。</p>
     <div class="controls">
       <label>结果 <select id="filter">${Object.entries(categories).map(([k, v]) => option(k, v)).join('')}</select></label>
       <label>光照 <select id="light">${option('', '全部光照')}${unique(rows.map(r => r.light)).map(l => option(l, l)).join('')}</select></label>

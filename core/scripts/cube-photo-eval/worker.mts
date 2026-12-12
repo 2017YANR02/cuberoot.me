@@ -32,7 +32,7 @@ function verify(row: Scene) {
 }
 if (o.action === 'render') {
   for (const sub of ['images', 'labels']) mkdirSync(join(dir, sub), {recursive:true});
-  const library = catalogs(o.size), shape = mold(o.size);
+  const library = catalogs(o.size, o.lastSlot), shape = mold(o.size);
   const rows = scenes(o, library);
   const data = { size: o.size, seed: o.seed, groups: o.groups, mold: digest(JSON.stringify(shape)),
     renderer: digest(readFileSync(join(import.meta.dirname, 'render.py'))), catalog: digest(JSON.stringify(library)), rows };
@@ -60,7 +60,6 @@ if (o.action === 'render') {
 } else if (o.action === 'score') {
   const dataset = load(manifest), library = load(join(dir, 'catalog.json'));
   if (dataset.catalog !== digest(JSON.stringify(library))) throw Error('Mismatched catalog');
-  if (o.assist && dataset.size !== 3) throw Error('--assist requires a 3x3 dataset');
   const rows = (dataset.rows as Scene[]).filter(row => o.split === 'all' || row.split === o.split);
   if (!rows.length || !rows.every(verify)) throw Error('Missing images for this split');
   const { score } = await import('./score.mts');

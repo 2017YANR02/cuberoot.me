@@ -43,8 +43,9 @@ function cells(corners: CubeCorners, size: Scene['size']) {
   });
 }
 
-function judge(scene: Scene, alg?: string): Outcome {
+function judge(scene: Scene, predictedSize: Scene['size'], alg?: string): Outcome {
   if (!alg) return 'no-answer';
+  if (predictedSize !== scene.size) return 'wrong';
   const moves = scene.setup + ' ' + alg;
   const final = scene.size === 4 ? applyMoves(solved(4), 4, parseFourMoves(moves)) : applyScramble(scene.size, moves);
   return photoAlgGoal(scene.target, final) ? 'correct' : 'wrong';
@@ -64,7 +65,7 @@ async function measure(o: Options, scene: Scene, library: Record<string, AlgFile
   const pixels = resizePhotoPixels({ width: info.width, height: info.height, data: new Uint8ClampedArray(data) });
   const analyze = async (corners: CubeCorners, puzzleSize: Scene['size'], evidence?: ReturnType<typeof fitPose>) => {
     const { recognition, results } = await analyzeCubePhoto({
-      pixels, corners, puzzleSize, corrections: {}, sets: [target], model: evidence,
+      pixels, corners, puzzleSize, pocketStage: scene.pocketStage, corrections: {}, sets: [target], model: evidence,
     }, async set => library[set]);
     if (results.some(r => r.status === 'error')) throw Error('Lookup error for ' + id);
     return { recognition, alg: results[0]?.match?.alg };
@@ -80,7 +81,7 @@ async function measure(o: Options, scene: Scene, library: Record<string, AlgFile
   const probe = o.yolo || used ? await model!.probe(pixels) : undefined;
   // Fit in image coordinates BEFORE reading any ground-truth projection.
   const fit = used && probe ? fitPose(probe, pixels) : undefined;
-  const fallback = fit ? await analyze(fit.corners, 3, fit) : undefined;
+  const fallback = fit ? await analyze(fit.corners, fit.puzzleSize, fit) : undefined;
   const hybridMs = used ? performance.now() - start : elapsedMs;
 
   const label = load(join(dir, 'labels', id + '.json'));
@@ -97,17 +98,17 @@ async function measure(o: Options, scene: Scene, library: Record<string, AlgFile
   const row: Row = {
     id, group, split, size, light, target, caseName, detectedSize: corners ? puzzleSize : null, elapsedMs,
     status: !corners ? 'no-grid' : !r ? 'wrong-size' : r.status,
-    outcome: judge(scene, actual?.alg), alg: actual?.alg, exactState: exact(scene, r),
+    outcome: judge(scene, puzzleSize, actual?.alg), alg: actual?.alg, exactState: exact(scene, r),
     gridOk: !!corners && puzzleSize === size && cells(corners, size).every((cell, i) => expected[i].contains(cell.center)),
     truth, raw: observed(r), reliable: r?.samples.map(s => s.reliable) ?? [],
-    oracle: judge(scene, oracle.alg), oracleRaw: observed(oracle.recognition),
+    oracle: judge(scene, size, oracle.alg), oracleRaw: observed(oracle.recognition),
     yolo: o.yolo && probe ? { box: !!probe.box, elapsedMs: probe.elapsedMs, colors: expected.map(cell =>
       probe.stickers.filter(cell.contains).sort((a, b) => b.score - a.score)[0]?.color as Color ?? null) } : undefined,
   };
-  if (o.assist) row.assisted = { used, fitted: !!fit, elapsedMs: hybridMs,
-    outcome: fallback ? judge(scene, fallback.alg) : row.outcome, alg: fallback?.alg ?? row.alg,
-    gridOk: fit ? size === 3 && cells(fit.corners, 3).every((cell, i) => expected[i].contains(cell.center)) : row.gridOk,
-    exactState: fallback ? exact(scene, fallback.recognition) : row.exactState };
+  if (o.assist) row.assisted = { used, fitted: !!fit, detectedSize: fit?.puzzleSize ?? null, elapsedMs: hybridMs,
+    outcome: fit ? judge(scene, fit.puzzleSize, fallback?.alg) : row.outcome, alg: fallback?.alg ?? row.alg,
+    gridOk: fit ? fit.puzzleSize === size && cells(fit.corners, fit.puzzleSize).every((cell, i) => expected[i].contains(cell.center)) : row.gridOk,
+    exactState: fit ? fit.puzzleSize === size && exact(scene, fallback?.recognition) : row.exactState };
   if (row.oracleRaw.length !== truth.length || (r && row.raw.length !== truth.length)) throw Error('Wrong cell count ' + id);
   return { row, corners, recognition: actual?.recognition, referenceGrid: oracle.recognition, probe, fit, fallback };
 }

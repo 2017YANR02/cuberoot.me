@@ -3,21 +3,22 @@ import { join } from 'node:path';
 import type { AlgFile } from '../../packages/shared/src/alg_types.ts';
 import { applyMoves, applyScramble, solved, toFaceletString } from '../../packages/shared/src/timer/reconstruct/state.ts';
 import { invertMoveString, toMoveStringStrict } from '../../packages/shared/src/alg_notation.ts';
-import { findPhotoAlg, photoAlgGoal, photoAlgSets, type PhotoAlgSet } from '../../packages/shared/src/cube-photo/lookup.ts';
+import { findPhotoAlg, photoAlgGoal, photoAlgSets, POCKET_EXTENDED_PHOTO_ALG_SETS, type PhotoAlgSet } from '../../packages/shared/src/cube-photo/lookup.ts';
 import { standardColorFrames, type ColorFrame } from '../../packages/shared/src/cube-photo/recognize.ts';
 import { parseFourMoves } from '../../packages/shared/src/cube-photo/four.ts';
 import type { Color } from './types.mts';
 
 export type Size = 2 | 3 | 4;
 export type Options = { dir: string; action: 'render' | 'score'; name: string; groups: number; seed: number;
-  size: Size; split: 'dev' | 'holdout' | 'all'; yolo: boolean; assist: boolean };
+  size: Size; split: 'dev' | 'holdout' | 'all'; yolo: boolean; assist: boolean; lastSlot: boolean };
 export type Scene = {
   id: string; group: string; light: string; mode: string; seed: number; split: 'dev' | 'holdout';
-  size: Size; caseName: string; target: PhotoAlgSet; facelet: string; frame: ColorFrame; colors: Color[]; setup: string;
+  size: Size; pocketStage?: 'last-slot'; caseName: string; target: PhotoAlgSet; facelet: string; frame: ColorFrame; colors: Color[]; setup: string;
 };
 
 const read = (file: string) => JSON.parse(readFileSync(join(import.meta.dirname, '../../packages', file), 'utf8'));
-export function catalogs(n: Size): Record<string, AlgFile> {
+export function catalogs(n: Size, lastSlot = false): Record<string, AlgFile> {
+  if (n === 2 && lastSlot) return read('client/tests/fixtures/cube-photo-2x2-extended-algs.json');
   if (n !== 3) return read('client/tests/fixtures/cube-photo-' + n + 'x' + n + '-algs.json');
   const files = read('shared/test-fixtures/cube-photo-algs.json').libraries;
   // Extend the small API snapshot with the repository's offline reference algorithms.
@@ -40,7 +41,8 @@ export const lights = { soft: '柔和日光', warm: '暖黄灯', cool: '冷白�
 // the frozen library before rendering so a missing case cannot count as a vision failure.
 export function scenes(o: Options, library: Record<string, AlgFile>): Scene[] {
   const sets: PhotoAlgSet[] = o.size === 3 ? ['oll','pll','zbll','cmll','oll','pll','zbll','ollcp']
-    : o.size === 2 ? ['cll','ortega-oll','eg1','eg2','ortega-pbl'] : ['pll-parity','oll-parity'];
+    : o.size === 4 ? ['pll-parity','oll-parity']
+    : o.lastSlot ? [...POCKET_EXTENDED_PHOTO_ALG_SETS] : ['cll','ortega-oll','eg1','eg2','ortega-pbl'];
   const result: Scene[] = [], frames = standardColorFrames();
   const used = new Map<string, number>();
   for (let g = 0; g < o.groups; g++) {
@@ -69,7 +71,7 @@ export function scenes(o: Options, library: Record<string, AlgFile>): Scene[] {
       const colors = Array.from(facelet, f => frame[f as keyof ColorFrame]);
       for (const [mode, light] of Object.entries(lights)) result.push({
         id: group + '-' + mode, group, mode, light, seed, split: g % 5 === 4 ? 'holdout' : 'dev',
-        size: o.size, caseName: c.name, target, setup, facelet, frame, colors,
+        size: o.size, pocketStage: o.lastSlot ? 'last-slot' : undefined, caseName: c.name, target, setup, facelet, frame, colors,
       });
       used.set(target, index + 1);
       found = true;

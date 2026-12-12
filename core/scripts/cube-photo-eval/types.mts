@@ -20,6 +20,15 @@ export interface Row {
   reliable: boolean[];
   oracle: Outcome; // 给真实角点，不给颜色
   oracleRaw: Color[];
-  assisted?: { used: boolean; fitted: boolean; outcome: Outcome; alg?: string; elapsedMs: number; gridOk: boolean; exactState: boolean };
+  assisted?: {
+    used: boolean;
+    fitted: boolean;
+    detectedSize?: 2 | 3 | 4 | null; // 模型独立判阶。未尝试或未拟合为 null，旧版记录缺少此字段
+    outcome: Outcome;
+    alg?: string;
+    elapsedMs: number;
+    gridOk: boolean;
+    exactState: boolean;
+  };
   yolo?: { box: boolean; colors: (Color | null)[]; elapsedMs: number }; // 只做检测，与已知投影匹配后的格色，未检出为 null
 }
