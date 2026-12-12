@@ -107,7 +107,9 @@ const AXIS_VEC: Record<"x" | "y" | "z", THREE.Vector3> = {
 };
 
 export type HandSide = "L" | "R";
-type WidePreparationSkin = Partial<Record<HandSide, (finger: FingerName, weight: number) => void>>;
+type WidePreparationSkin = Partial<Record<HandSide, (finger: FingerName, weight: number) => void>> & {
+  afterRelease?: () => void;
+};
 export type Axis = "x" | "y" | "z";
 export type LayerClass = "high" | "low" | "mid" | "whole";
 
@@ -3183,7 +3185,13 @@ export default class HandsRig extends THREE.Group {
       }
     }
     overlay.apply(model, neighbors, inverse, angle, weight, dt, remainingSupport, nativeShare, !!frontApproach, releaseIfUnloaded);
-    if (wasPreparing || overlay.weight > 0) refreshSkin?.[hand]?.(finger, overlay.weight * (1 - nativeShare));
+    if (refreshSkin && (wasPreparing || overlay.weight > 0)) {
+      const load = overlay.weight * (1 - nativeShare);
+      // The middle finger finishes unloading after the index seats on U8.
+      // Fit the shared web only once, against the final pose of both fingers.
+      if (overlay.fromUpperRelay) refreshSkin.afterRelease = () => refreshSkin[hand]?.(finger, load);
+      else refreshSkin[hand]?.(finger, load);
+    }
   }
 
   private setUpperCornerReach(h: HandState) {
@@ -6360,6 +6368,7 @@ export default class HandsRig extends THREE.Group {
         && (rest.sliceIndexSkin || rest.holdHomeFrontExit || rest.upperIndexPhase === 'parked'));
       heldIndexSurfaces[side]?.refresh?.(frontSlice ? pair?.weight : heldIndex ? 1 : undefined);
     }
+    wideSkin?.afterRelease?.();
     // The retained index surface is already present on the fixed hand.
     // Blending it again on a frozen mesh progressively creases the web.
     for (const rest of this.released) if (rest.hand !== this.fixedUpperSupport) rest.showFrontSurface();
