@@ -166,16 +166,18 @@ function makeLetterTexture(label: string): { tex: THREE.CanvasTexture; aspect: n
 const LETTER_OPACITY_FULL = 1;
 const FADE_MS = 200;
 
-/** 该面的外法线是否朝向相机。必须从魔方中心算视线,不能从悬浮字母算:
- * 字母比面浮得更远,用它自己的位置会误杀本已可见的斜视面。侧对相机(dot = 0)
- * 当背面,免得字母在轮廓线上忽明忽暗。 */
+/** Test visibility from the actual face plane, independently of how far its label floats.
+ * Corner/edge hints use a plane through the puzzle center. All arguments use the same frame. */
 export function hintFacesCamera(
-  outwardWorld: THREE.Vector3,
-  puzzleWorldCenter: THREE.Vector3,
-  cameraWorldPosition: THREE.Vector3,
+  outward: THREE.Vector3,
+  center: THREE.Vector3,
+  cameraPosition: THREE.Vector3,
+  facePlaneDistance = 0,
 ): boolean {
-  return outwardWorld.dot(cameraWorldPosition) - outwardWorld.dot(puzzleWorldCenter) > 0;
+  return outward.dot(cameraPosition) - outward.dot(center) > facePlaneDistance;
 }
+
+const LOCAL_CENTER = new THREE.Vector3();
 
 export default class FaceHints extends THREE.Group {
   private letterMats: THREE.SpriteMaterial[] = [];
@@ -183,10 +185,7 @@ export default class FaceHints extends THREE.Group {
   private _alpha = 0;
   private _target = 0;
   private cameraOverlay = false;
-  private readonly worldQuat = new THREE.Quaternion();
-  private readonly worldOutward = new THREE.Vector3();
-  private readonly puzzleWorldCenter = new THREE.Vector3();
-  private readonly cameraWorldPosition = new THREE.Vector3();
+  private readonly localCameraPosition = new THREE.Vector3();
 
   /** unit = 1 个 cubelet 的边长。NxN/SQ1 用 SIZE (默认 64);
    *  cubing.js puzzle (skewb 等) bbox 半径 ~1,传 ~0.6。 */
@@ -200,6 +199,7 @@ export default class FaceHints extends THREE.Group {
     hints: OrientationHint[] = FACE_HINTS,
     distanceMul = 2.6,
     sizeMul = 1.2,
+    private readonly facePlaneDistance = 0,
   ) {
     super();
     const distance = unit * distanceMul;
@@ -261,13 +261,11 @@ export default class FaceHints extends THREE.Group {
     if (!this.cameraOverlay) return false;
     this.updateWorldMatrix(true, false);
     camera.updateWorldMatrix(true, false);
-    this.getWorldQuaternion(this.worldQuat);
-    this.getWorldPosition(this.puzzleWorldCenter);
-    camera.getWorldPosition(this.cameraWorldPosition);
+    camera.getWorldPosition(this.localCameraPosition);
+    this.worldToLocal(this.localCameraPosition);
     let changed = false;
     for (const { sprite, outward } of this.letters) {
-      this.worldOutward.copy(outward).applyQuaternion(this.worldQuat);
-      const next = hintFacesCamera(this.worldOutward, this.puzzleWorldCenter, this.cameraWorldPosition);
+      const next = hintFacesCamera(outward, LOCAL_CENTER, this.localCameraPosition, this.facePlaneDistance);
       if (sprite.visible !== next) {
         sprite.visible = next;
         changed = true;

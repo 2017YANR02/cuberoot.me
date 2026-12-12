@@ -76,13 +76,19 @@ describe('buildSimQuery', () => {
     expect(buildExternalLinks('fto', 'R', "R'").cubedbUrl).toBeNull();
   });
 
-  it('cleans reconstruction annotations without splitting FTO EIF roots', () => {
+  it('hands simulator setup and solution to the EIF reconstruction in its own frame', () => {
+    const query = new URLSearchParams(buildReconSubmitQuery('fto', "U R F'", 'F BL U', { fromSimulator: true }));
+    expect(decodeUrlAlg(query.get('scramble')!)).toBe("B Br U'");
+    expect(decodeUrlAlg(query.get('alg')!)).toBe('U L B');
+  });
+
+  it('translates FTO reconstruction faces after cleaning annotations', () => {
     const solution = "(Bl Rw)2 // first pair\nT’ Br' // finish";
     const query = new URLSearchParams(buildSimQuery('fto', '', solution));
 
     expect(Object.fromEntries(query)).toEqual({
       puzzle: 'fto',
-      alg: "Bl Rw Bl Rw\nT’ Br'",
+      alg: "L Brw L Brw\nT’ R'",
       anchor: 'end',
     });
   });

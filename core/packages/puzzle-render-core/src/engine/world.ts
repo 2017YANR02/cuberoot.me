@@ -21,6 +21,7 @@ import SkewbCube from "@cuberoot/puzzle-render-core/engine/skewb/SkewbCube";
 import PyraCube from "@cuberoot/puzzle-render-core/engine/pyra/PyraCube";
 import MegaminxCube from "@cuberoot/puzzle-render-core/engine/mega/MegaminxCube";
 import FtoCube from "./fto/FtoCube";
+import { R_IN as FTO_INRADIUS } from "./fto/ftoGeometry";
 import GhostCube from "./ghost/GhostCube";
 import { GHOST_DISPLAY_QUATERNION } from "./ghost/ghostModel";
 import ClockBoard from "./clock/clockBoard";
@@ -193,9 +194,8 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
       SIZE, MEGA_FACE_HINTS, MEGA_HINT_LAYOUT.distanceMul, MEGA_HINT_LAYOUT.sizeMul,
     );
     this.scene.add(this.megaHints);
-    // FTO: 8 face labels at the octahedron face centers (inradius ≈1.85·SIZE). The solid
-    // reaches ≈3.2·SIZE at its vertices, so float the labels past them (3.4) + shrink.
-    this.ftoHints = new FaceHints(SIZE, FTO_FACE_HINTS, 3.4, 0.95);
+    // Anchor each letter just above its face so it still identifies the hit surface at an oblique angle.
+    this.ftoHints = new FaceHints(SIZE, FTO_FACE_HINTS, FTO_INRADIUS / SIZE + 0.07, 0.65, FTO_INRADIUS);
     this.scene.add(this.ftoHints);
     this.ghostHints = new FaceHints(SIZE, undefined, 3.0);
     this.ghostHints.quaternion.copy(GHOST_DISPLAY_QUATERNION);
@@ -528,6 +528,7 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
     }
     if (this.hands) {
       this.hands.setEnabled(active);
+      if (this.smplxBodyOn) this.hands.visible = false;
       this.hands.attachCube(active ? (this.cube as unknown as HandsCubeLike) : null);
       this.dirty = true;
     }
@@ -599,7 +600,7 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
     const on = this.smplxBodyOn;
     if (this.smplxBody) this.smplxBody.visible = on;
     if (this.cube) this.cube.visible = !on;
-    if (this.hands) this.hands.visible = !on;
+    if (this.hands) this.hands.visible = !on && this.hands.isEnabled;
     this.dirty = true;
   }
 

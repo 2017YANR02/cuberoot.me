@@ -6,11 +6,13 @@
 import TweenTwister from '@cuberoot/puzzle-render-core/engine/TweenTwister';
 import type FtoCube from './FtoCube';
 import type { FtoAnimationMove } from './ftoAnimation';
-import { parseFtoMoves, type FtoMove } from './ftoState';
+import { parseFtoEifMoveGroups } from './ftoEifMoves';
 
 export default class FtoTwister extends TweenTwister<FtoAnimationMove> {
   constructor(cube: FtoCube) { super(cube); }
-  protected parse(scramble: string): FtoMove[] { return parseFtoMoves(scramble); }
+  protected parse(scramble: string): FtoAnimationMove[] {
+    return parseFtoEifMoveGroups(scramble, 'simulator').groups.flat();
+  }
 
   /** Reset and apply already-parsed EIF moves without losing their extra layer semantics. */
   setupMoves(moves: readonly FtoAnimationMove[], init = ''): void {

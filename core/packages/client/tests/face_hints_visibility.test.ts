@@ -26,6 +26,13 @@ describe('FaceHints camera-facing visibility', () => {
     expect(hintFacesCamera(shallowFacing, new Vector3(0, 0, 0), camera)).toBe(true);
   });
 
+  it('hides an occluded FTO side even when its normal points slightly toward the camera', () => {
+    const outward = new Vector3(0, Math.sqrt(0.99), 0.1);
+    const origin = new Vector3();
+    expect(hintFacesCamera(outward, origin, camera, 1.85)).toBe(false);
+    expect(hintFacesCamera(outward, origin, new Vector3(0, 0, 20), 1.85)).toBe(true);
+  });
+
   it('hides back-facing and exactly edge-on labels as whole glyphs', () => {
     expect(hintFacesCamera(
       new Vector3(0, 0, -1),
