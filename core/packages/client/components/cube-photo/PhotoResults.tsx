@@ -2,7 +2,7 @@
 
 import PhotoAlgorithmCards, { Swatch } from './PhotoAlgorithmCards';
 import PhotoLoading from './PhotoLoading';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, RotateCcw } from 'lucide-react';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -11,6 +11,7 @@ import { COLOR_NAMES, COLOR_ORDER, type CubeColor, type PhotoRecognition } from 
 import type { CubeCorners } from '@/lib/cube-photo/geometry';
 import type { PhotoPixels } from '@/lib/cube-photo/detect';
 import type { PhotoAnalysisInput } from '@cuberoot/shared/cube-photo/analyze';
+import type { PhotoPose } from '@cuberoot/shared/cube-photo/pose';
 import type { PhotoWorkers } from '@/lib/cube-photo/workers';
 import { photoRecognitionSets, type PhotoAlgResult, type PhotoAlgSet } from '@/lib/cube-photo/lookup';
 
@@ -26,16 +27,20 @@ const POCKET_STATUS = {
   invalid: { zh: '未找到符合底面同色条件的二阶状态。请确认底面同色，并核对色块与网格。', en: 'No 2×2 state matches a monochrome bottom face. Check that the bottom is one color, then verify the stickers and grid.' },
 };
 
-export default function PhotoResults({ workers, pixels, corners, width, height, puzzleSize = 3, pocketStage = 'eg', onRecognized }: { puzzleSize?: 2 | 3 | 4; pocketStage?: 'eg' | 'last-slot'; workers: PhotoWorkers; pixels: PhotoPixels; corners: CubeCorners; width: number; height: number; onRecognized?: (recognized: boolean) => void }) {
+export default function PhotoResults({ workers, pixels, corners, width, height, puzzleSize = 3, pocketStage = 'eg', onRecognized, model, enhancement }: {
+  model?: PhotoPose;
+  enhancement?: (auto: boolean) => ReactNode;
+  puzzleSize?: 2 | 3 | 4; pocketStage?: 'eg' | 'last-slot'; workers: PhotoWorkers; pixels: PhotoPixels; corners: CubeCorners; width: number; height: number; onRecognized?: (recognized: boolean) => void }) {
   useTranslation();
   const [adjustments, setAdjustments] = useState<{ corners: CubeCorners; colors: Record<number, CubeColor>; front?: CubeColor } | null>(null);
   const [retry, setRetry] = useState(0), [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const previousRequest = useRef<{ pixels: PhotoPixels; corners: CubeCorners; retry: number } | null>(null);
   const request = useMemo<PhotoAnalysisInput>(() => ({ pixels, puzzleSize, pocketStage, up: puzzleSize === 2 && adjustments?.corners === corners ? adjustments.front : undefined,
-    corners: corners.map(p => ({ x: p.x * pixels.width / width, y: p.y * pixels.height / height })) as CubeCorners,
+    model,
+    corners: model?.corners ?? corners.map(p => ({ x: p.x * pixels.width / width, y: p.y * pixels.height / height })) as CubeCorners,
     corrections: adjustments?.corners === corners ? adjustments.colors : {},
     front: adjustments?.corners === corners ? adjustments.front : undefined,
-  }), [pixels, corners, width, height, adjustments, puzzleSize, pocketStage]);
+  }), [pixels, corners, width, height, adjustments, puzzleSize, pocketStage, model]);
   // Never show an old state's algorithms while new geometry/colors are pending.
   const current = snapshot?.request === request ? snapshot : null;
   const recognition = current?.recognition;
@@ -59,7 +64,7 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
   useEffect(() => {
     let active = true, cancel: (() => void) | undefined;
     const previous = previousRequest.current;
-    const debounceCorners = previous?.pixels === pixels && previous.corners !== corners;
+    const debounceCorners = !model && previous?.pixels === pixels && previous.corners !== corners;
     const fresh = retry !== (previous?.retry ?? 0);
     previousRequest.current = { pixels, corners, retry };
     const start = () => {
@@ -80,8 +85,16 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
     const debounce = debounceCorners ? setTimeout(start, 250) : undefined;
     if (!debounceCorners) start();
     return () => { active = false; clearTimeout(debounce); cancel?.(); };
-  }, [request, pixels, corners, retry, workers]);
+  }, [request, pixels, corners, retry, workers, model]);
 
+  const lookupError = current?.error || Object.values(current?.results ?? {}).some(r => r?.status === 'error');
+  const edited = !!request.front || Object.keys(request.corrections).length > 0;
+  // A solved 3×3 legitimately has no algorithm. A different inferred size
+  // with no matches can still be the result of a missed 3×3 grid.
+  const noAnswer = (puzzleSize !== 3 || recognition?.status !== 'ok')
+    && !Object.values(current?.results ?? {}).some(r => r?.status === 'found');
+  const assist = !edited && (model || (current?.done && !lookupError)) ? enhancement?.(noAnswer) : null;
+  const inDetails = !model && !noAnswer && recognition?.status === 'ok';
   const colorOptions = COLOR_ORDER.map(color => ({ value: color, label: <><Swatch color={color} />{tr(COLOR_NAMES[color])}</> }));
   function adjustColor(index: number, color: CubeColor) {
     setAdjustments({ corners, colors: { ...request.corrections, [index]: color }, front: request.front });
@@ -92,11 +105,13 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
       {recognition && recognition.status !== 'ok' && recognition.status !== 'corners-only'
         && (recognition.status !== 'partial' || !sets.length) && <p className="cube-photo-error">{tr(statusMessages[recognition.status === 'partial' ? 'uncertain-colors' : recognition.status])}</p>}
     </div>
+    {!inDetails && assist}
     <PhotoAlgorithmCards stateKey={recognition?.status === 'partial' ? JSON.stringify(recognition.candidates) : recovered && ('facelet' in recovered ? recovered.facelet : JSON.stringify(recovered)) || undefined} sets={sets} results={current?.results ?? {}} error={current?.error} />
     {current?.error && !sets.length && <p className="cube-photo-error" role="alert">{tr({ zh: '识别未完成，请重试。', en: 'Analysis did not finish. Please retry.' })}</p>}
-    {(current?.error || Object.values(current?.results ?? {}).some(r => r?.status === 'error')) && <button className="cube-photo-retry" onClick={() => setRetry(v => v + 1)}><RotateCcw size={15} />{tr({ zh: '重试检索', en: 'Retry lookup' })}</button>}
+    {lookupError && <button className="cube-photo-retry" onClick={() => setRetry(v => v + 1)}><RotateCcw size={15} />{tr({ zh: '重试检索', en: 'Retry lookup' })}</button>}
     {recognition && <details className="cube-photo-details" open={recognition.status !== 'ok' || undefined}>
       <summary><ChevronDown size={16} />{tr({ zh: '颜色校正', en: 'Color correction' })}</summary>
+      {inDetails && assist}
       <div className="cube-photo-color-grids">{(puzzleSize === 4 ? [{ face: 'U', start: 0, count: 16 }, { face: 'F', start: 16, count: 4 }, { face: 'R', start: 20, count: 4 }] : puzzleSize === 2 ? [{ face: 'U', start: 0, count: 4 }, { face: 'F', start: 4, count: 4 }, { face: 'R', start: 8, count: 4 }] : [{ face: 'U', start: 0, count: 9 }, { face: 'F', start: 9, count: 3 }, { face: 'R', start: 12, count: 3 }]).map(({ face, start, count }) => <div key={face}>
         <h4>{face}</h4><div className="cube-photo-color-grid" style={{ gridTemplateColumns: `repeat(${puzzleSize}, 28px)` }}>{recognition.samples.slice(start, start + count).map((sample, offset) => <CompactSelect key={offset}
           className={`cube-photo-color${sample.reliable ? '' : ' is-uncertain'}${sample.corrected ? ' is-corrected' : ''}`}
@@ -108,7 +123,7 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
         label={<>{tr(puzzleSize === 2 ? { zh: '顶面颜色', en: 'Top color' } : { zh: 'F 中心', en: 'F center' })} · {request.front ? tr(COLOR_NAMES[request.front]) : tr({ zh: '自动', en: 'Auto' })}</>}
         items={[{ value: 'auto', label: tr({ zh: '自动', en: 'Auto' }) }, ...colorOptions]}
         onChange={value => setAdjustments({ corners, colors: request.corrections, front: value === 'auto' ? undefined : value })} />
-      {(request.front || Object.keys(request.corrections).length > 0) && <button className="cube-photo-action" onClick={() => setAdjustments(null)}>{tr({ zh: '恢复自动取色', en: 'Restore sampled colors' })}</button>}
+      {edited && <button className="cube-photo-action" onClick={() => setAdjustments(null)}>{tr({ zh: '恢复自动取色', en: 'Restore sampled colors' })}</button>}
     </details>}
     </div>}
   </section>;
