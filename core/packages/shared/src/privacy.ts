@@ -533,6 +533,33 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
+            "zh": "为帮助读者识别 AI 生成或合成的内容，论坛编辑器会在你上传图片或视频时，在设备上检查文件元数据中的 AI 标识。服务器会独立检查收到的文件，也会检查通过文章配图和会员图库入口上传的图片。检出标识或未能完整核验时，编辑器会提醒你核对。核验不分析画面或声音，也不会为此将附件发送给第三方 AI 服务。文件经过转码等处理后可能丢失标识，未检出标识不能证明内容由人创作。",
+            "en": "To help readers recognize AI-generated or synthesized content, the forum editor checks image and video metadata on your device when you upload a file. Our server independently checks the file it receives. It also checks images uploaded for articles or to the member gallery. The editor prompts you to review the file if a marker is found or the check is incomplete. We do not analyze images or sound or send attachments to a third-party AI service for this check. Processing such as transcoding can remove markers. Finding no marker does not establish that a person created the content."
+          }
+        ]
+      },
+      {
+        "tag": "li",
+        "children": [
+          {
+            "zh": "服务器记录每个附件的核验结果，包括检出标识、未检出标识或未能完整核验。结果与附件记录的保存期限相同。上传的原文件本身可能包含元数据，核验功能不会另存一份完整元数据。发布或编辑论坛正文时，我们根据帖子实际引用的站内公开图片和绑定的视频，记录是否检出标识。我们将这一结果与你的声明分开保存，两者都随帖子记录保留。从正文移除图片会更新帖子提示，但不会自动删除已上传的图片及其核验记录。",
+            "en": "For each attachment, the server records whether it found a marker, found none or could not complete the check. We keep this result for as long as we keep the attachment record. The original file may contain metadata. We do not keep a separate copy of the full metadata for this check. When you publish or edit a forum post or reply, we record whether any public image embedded from CubeRoot or any attached video has a marker. We keep this result and your disclosure separately for as long as we keep the post record. Removing an image from the post updates the notice but does not automatically delete the uploaded image or its check result."
+          }
+        ]
+      },
+      {
+        "tag": "li",
+        "children": [
+          {
+            "zh": "发布或编辑论坛主题和回复时，你可以勾选或更改 AI 内容声明。你作出声明后，公开的帖子会显示“作者声明含 AI 生成内容”。如果你没有声明，但服务器检出了标识，读者会看到“附件含 AI 生成合成标识”。这项提示只说明文件中有标识，不代表你作了声明。相关提示也可能出现在动态、搜索结果、分享和通知摘要中。审核人员处理待审内容或举报时也可看到相应提示。",
+            "en": "You can make or change your AI disclosure when posting or editing a topic or reply. Once the content is public, readers see “Author disclosed AI-generated content” if you made a disclosure. Otherwise, if the server found a marker, readers see “An attachment contains an AI generation or synthesis marker”. This describes the file and does not attribute a disclosure to you. Notices may also appear in feeds, search results, shared previews and notification summaries. Moderators can see the relevant notices when reviewing submissions or reports."
+          }
+        ]
+      },
+      {
+        "tag": "li",
+        "children": [
+          {
             "zh": "音视频交流：主动加入音视频房间并启用摄像头、麦克风或屏幕分享时，媒体通过实时通信服务传输给房间参与者。实时传输不等于自动录制；当前通话流程没有自动录制存档。你另行上传的音视频文件则会保存到服务器，参与者也可能自行保存其接收到的内容。",
             "en": "Audio/video communication: when you join a room and enable your camera, microphone or screen sharing, media is transmitted to room participants through the real-time communication service. Live transmission is not automatic recording; the current call flow does not automatically archive recordings. Audio/video files you separately upload are stored on the server, and participants may independently save content they receive."
           }
