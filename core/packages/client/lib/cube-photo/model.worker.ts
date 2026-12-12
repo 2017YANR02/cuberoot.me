@@ -1,7 +1,6 @@
 /// <reference lib="webworker" />
 import { fitPose, recognizePose } from '@cuberoot/shared/cube-photo/pose';
 import { photoRecognitionSets } from '@cuberoot/shared/cube-photo/lookup';
-import { ModelCacheMiss } from '../video-recon/engine/model-cache';
 import type { PhotoModelInput, PhotoModelMessage, PhotoWorkerReply, PhotoWorkerRequest } from './workers';
 
 self.onmessage = async (event: MessageEvent<PhotoWorkerRequest<PhotoModelInput>>) => {
@@ -10,17 +9,7 @@ self.onmessage = async (event: MessageEvent<PhotoWorkerRequest<PhotoModelInput>>
   const send = (message: PhotoModelMessage) => self.postMessage({ id, message } satisfies PhotoWorkerReply<PhotoModelMessage>);
   try {
     const start = performance.now();
-    // Cloud mode provides the detections, so it never imports the local inference runtime.
-    let detection = event.data.cloud;
-    if (!('cloud' in event.data)) {
-      const { detectPhotoModel } = await import('./model-detector');
-      let last = -1;
-      detection = await detectPhotoModel(input, !!event.data.cacheOnly, (bytes, total) => {
-        const percent = Math.floor(100 * bytes / total);
-        if (percent !== last) send({ type: 'progress', percent });
-        last = percent;
-      });
-    }
+    const detection = event.data.cloud;
     if (!detection) throw new Error('missing-photo-detection');
     const pose = fitPose(detection, input, input.lockedSize);
     if (pose && (input.lockedSize === undefined || pose.puzzleSize === input.lockedSize)) {
@@ -32,10 +21,10 @@ self.onmessage = async (event: MessageEvent<PhotoWorkerRequest<PhotoModelInput>>
       const showPocketGrid = !usable && pose.puzzleSize === 2
         && recognizePose(input, pose, { pocketStage: otherStage }).candidates.length > 0;
       if (usable || showPocketGrid) {
-        send({ type: 'fit', source: event.data.cloud ? 'cloud' : 'local', pose, elapsedMs: Math.round(performance.now() - start) });
+        send({ type: 'fit', pose, elapsedMs: Math.round(performance.now() - start) });
         return;
       }
     }
     send({ type: 'miss' });
-  } catch (error) { send(error instanceof ModelCacheMiss ? { type: 'uncached' } : { type: 'error' }); }
+  } catch { send({ type: 'error' }); }
 };

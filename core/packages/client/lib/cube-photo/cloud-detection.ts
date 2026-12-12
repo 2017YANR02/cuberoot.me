@@ -36,7 +36,7 @@ function inside(value: number, max: number) {
   return Number.isFinite(value) && value >= 0 && value <= max;
 }
 
-/** One explicit action per request. Only detection runs on the server. */
+/** Only upload the re-encoded thumbnail when local recognition has failed. */
 export async function detectPhotoCloud(pixels: PhotoPixels, signal: AbortSignal): Promise<CloudDetection> {
   signal.throwIfAborted();
   const body = await thumbnail(pixels, signal);

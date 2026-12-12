@@ -1,19 +1,16 @@
 import type { CubePhotoDetection, PhotoPixels } from '@cuberoot/shared/cube-photo/detect';
 import type { PhotoAnalysisInput, PhotoAnalysisMessage } from '@cuberoot/shared/cube-photo/analyze';
 import type { PhotoPose } from '@cuberoot/shared/cube-photo/pose';
-import manifest from '../../public/vendor/video-recon/models/detector.json';
-import { hasCachedModels } from '../video-recon/engine/model-cache';
-import { VIDEO_RECON_ASSETS } from '../video-recon/engine/worker-assets';
 import { CloudBusy, CloudTimeout, detectPhotoCloud, type CloudDetection } from './cloud-detection';
 
-interface WorkerOptions { fresh?: boolean; cacheOnly?: boolean; cloud?: CloudDetection }
+interface WorkerOptions { fresh?: boolean; cloud?: CloudDetection }
 export type PhotoWorkerRequest<T> = ({ id: number; input: T } & WorkerOptions) | { id: number; cancel: true };
 export interface PhotoWorkerReply<T> { id: number; message: T }
 export type PhotoDetectionInput = PhotoPixels & { puzzleSize?: 2 | 3 | 4; lockSize?: boolean };
 export type PhotoDetectionMessage = { detection: CubePhotoDetection; puzzleSize: 2 | 3 | 4; elapsedMs: number } | { error: 'detection_failed' };
 export type PhotoModelInput = PhotoPixels & { lockedSize?: 2 | 3 | 4; pocketStage?: PhotoAnalysisInput['pocketStage'] };
-export type PhotoFit = { type: 'fit'; source: 'local' | 'cloud'; pose: PhotoPose; elapsedMs: number };
-export type PhotoModelMessage = { type: 'progress'; percent: number } | PhotoFit | { type: 'uncached' | 'miss' | 'error' | 'timeout' | 'overloaded' };
+export type PhotoFit = { type: 'fit'; pose: PhotoPose; elapsedMs: number };
+export type PhotoModelMessage = PhotoFit | { type: 'miss' | 'error' | 'timeout' | 'overloaded' };
 
 /** One active request per worker; successful requests keep the worker and its cache. */
 class PhotoWorkerChannel<Output> {
@@ -32,11 +29,6 @@ class PhotoWorkerChannel<Output> {
       const active = this.active;
       if (this.worker !== worker || !active || event.data.id !== active.id) return;
       if (this.finished(event.data.message)) { clearTimeout(active.timer); this.active = undefined; }
-      else if (this.mode === 'model') {
-        // Time out stalled downloads, not slow downloads that are making progress.
-        clearTimeout(active.timer);
-        active.timer = setTimeout(() => this.fail(), this.timeout);
-      }
       active.receive(event.data.message);
     };
     worker.onerror = () => { if (this.worker === worker) this.fail(); };
@@ -91,11 +83,12 @@ export class PhotoWorkers {
   private analyzer = new PhotoWorkerChannel<PhotoAnalysisMessage>(
     () => new Worker(new URL('./analyze.worker.ts', import.meta.url), { type: 'module' }), 30000,
     { type: 'error' }, message => message.type === 'done' || message.type === 'error');
-  // A synchronous WASM run cannot process a cancel message until it finishes.
+  // A grid fit runs synchronously, so cancellation terminates the worker.
   private model = new PhotoWorkerChannel<PhotoModelMessage>(
-    () => new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' }), 120000,
-    { type: 'error' }, message => message.type !== 'progress', 'model');
-  private loaded = false;
+    () => new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' }), 15000,
+    { type: 'error' }, () => true, 'model');
+  // Only the detections are reusable across grid sizes and 2×2 stages.
+  private cloudAttempt?: { data: PhotoPixels['data']; detection?: CloudDetection };
   private stopCloud?: () => void;
 
   warmup() {
@@ -106,22 +99,20 @@ export class PhotoWorkers {
   }
   detect(input: PhotoDetectionInput, receive: (message: PhotoDetectionMessage) => void) { return this.detector.start(input, receive); }
   analyze(input: PhotoAnalysisInput, receive: (message: PhotoAnalysisMessage) => void, fresh = false) { return this.analyzer.start(input, receive, { fresh }); }
-  async modelReady() {
-    if (this.loaded) return true;
-    const pose = manifest.variants.find(v => v.size === manifest.defaultSize);
-    return !!pose && hasCachedModels(new URL(VIDEO_RECON_ASSETS, location.origin).href, [manifest.bbox.file, pose.file]);
-  }
-  enhance(input: PhotoModelInput, receive: (message: PhotoModelMessage) => void, cacheOnly = false) {
-    this.stopCloud?.();
-    this.loaded = false;
-    return this.model.start(input, message => {
-      if (message.type === 'error' || message.type === 'uncached') this.model.dispose();
-      this.loaded = message.type === 'fit' || message.type === 'miss';
-      receive(message);
-    }, { cacheOnly });
+  beginPhoto() {
+    this.cancel();
+    this.cloudAttempt = undefined;
   }
   enhanceCloud(input: PhotoModelInput, receive: (message: PhotoModelMessage) => void) {
     this.cancelEnhancement();
+    const previous = this.cloudAttempt?.data === input.data ? this.cloudAttempt : undefined;
+    if (previous && !previous.detection) {
+      // The user canceled, or the upload failed. Never resend the same photo.
+      receive({ type: 'miss' });
+      return () => {};
+    }
+    const attempt: NonNullable<typeof this.cloudAttempt> = previous ?? { data: input.data };
+    this.cloudAttempt = attempt;
     const start = performance.now(), controller = new AbortController();
     let cancelFit: (() => void) | undefined;
     const finish = (message?: PhotoModelMessage) => {
@@ -130,7 +121,7 @@ export class PhotoWorkers {
       clearTimeout(timer);
       if (!message || message.type === 'timeout') {
         controller.abort();
-        if (cancelFit) { cancelFit(); this.loaded = false; }
+        cancelFit?.();
       }
       if (message) receive(message.type === 'fit' ? { ...message, elapsedMs: Math.round(performance.now() - start) } : message);
     };
@@ -138,16 +129,15 @@ export class PhotoWorkers {
     const stop = () => finish();
     this.stopCloud = stop;
     const timer = setTimeout(() => finish({ type: 'timeout' }), 15000);
-    void detectPhotoCloud(input, controller.signal).then(cloud => {
+    const observations = previous?.detection ? Promise.resolve(previous.detection) : detectPhotoCloud(input, controller.signal);
+    void observations.then(cloud => {
       if (controller.signal.aborted) return;
-      cancelFit = this.model.start(input, message => {
-        if (message.type === 'error') this.loaded = false;
-        finish(message);
-      }, { cloud });
+      attempt.detection = cloud;
+      cancelFit = this.model.start(input, finish, { cloud });
     }, error => finish({ type: error instanceof CloudBusy ? 'overloaded' : error instanceof CloudTimeout ? 'timeout' : 'error' }));
     return stop;
   }
   cancelEnhancement() { this.stopCloud?.(); this.model.cancel(); }
   cancel() { this.detector.cancel(); this.analyzer.cancel(); this.cancelEnhancement(); }
-  dispose() { this.stopCloud?.(); this.detector.dispose(); this.analyzer.dispose(); this.model.dispose(); this.loaded = false; }
+  dispose() { this.stopCloud?.(); this.detector.dispose(); this.analyzer.dispose(); this.model.dispose(); this.cloudAttempt = undefined; }
 }

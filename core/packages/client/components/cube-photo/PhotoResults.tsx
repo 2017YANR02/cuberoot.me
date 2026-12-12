@@ -29,7 +29,7 @@ const POCKET_STATUS = {
 
 export default function PhotoResults({ workers, pixels, corners, width, height, puzzleSize = 3, pocketStage = 'eg', onRecognized, model, enhancement }: {
   model?: PhotoPose;
-  enhancement?: (auto: boolean) => ReactNode;
+  enhancement?: () => ReactNode;
   puzzleSize?: 2 | 3 | 4; pocketStage?: 'eg' | 'last-slot'; workers: PhotoWorkers; pixels: PhotoPixels; corners: CubeCorners; width: number; height: number; onRecognized?: (recognized: boolean) => void }) {
   useTranslation();
   const [adjustments, setAdjustments] = useState<{ corners: CubeCorners; colors: Record<number, CubeColor>; front?: CubeColor } | null>(null);
@@ -94,8 +94,8 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
   // size with eligible sets whose entries all failed to match.
   const noAnswer = !(recognition?.status === 'ok' && !eligible.length)
     && !Object.values(current?.results ?? {}).some(r => r?.status === 'found');
-  const assist = !edited && (model || (current?.done && !lookupError)) ? enhancement?.(noAnswer) : null;
-  const inDetails = !model && !noAnswer && recognition?.status === 'ok';
+  // An early missing result is not a failure: another set may still match.
+  const assist = !edited && (model || (current?.done && recognition && !lookupError && noAnswer)) ? enhancement?.() : null;
   const colorOptions = COLOR_ORDER.map(color => ({ value: color, label: <><Swatch color={color} />{tr(COLOR_NAMES[color])}</> }));
   function adjustColor(index: number, color: CubeColor) {
     setAdjustments({ corners, colors: { ...request.corrections, [index]: color }, front: request.front });
@@ -106,13 +106,12 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
       {recognition && recognition.status !== 'ok' && recognition.status !== 'corners-only'
         && (recognition.status !== 'partial' || !sets.length) && <p className="cube-photo-error">{tr(statusMessages[recognition.status === 'partial' ? 'uncertain-colors' : recognition.status])}</p>}
     </div>
-    {!inDetails && assist}
+    {assist}
     <PhotoAlgorithmCards stateKey={recognition?.status === 'partial' ? JSON.stringify(recognition.candidates) : recovered && ('facelet' in recovered ? recovered.facelet : JSON.stringify(recovered)) || undefined} sets={sets} results={current?.results ?? {}} error={current?.error} />
     {current?.error && !sets.length && <p className="cube-photo-error" role="alert">{tr({ zh: '识别未完成，请重试。', en: 'Analysis did not finish. Please retry.' })}</p>}
     {lookupError && <button className="cube-photo-retry" onClick={() => setRetry(v => v + 1)}><RotateCcw size={15} />{tr({ zh: '重试检索', en: 'Retry lookup' })}</button>}
     {recognition && <details className="cube-photo-details" open={recognition.status !== 'ok' || undefined}>
       <summary><ChevronDown size={16} />{tr({ zh: '颜色校正', en: 'Color correction' })}</summary>
-      {inDetails && assist}
       <div className="cube-photo-color-grids">{(puzzleSize === 4 ? [{ face: 'U', start: 0, count: 16 }, { face: 'F', start: 16, count: 4 }, { face: 'R', start: 20, count: 4 }] : puzzleSize === 2 ? [{ face: 'U', start: 0, count: 4 }, { face: 'F', start: 4, count: 4 }, { face: 'R', start: 8, count: 4 }] : [{ face: 'U', start: 0, count: 9 }, { face: 'F', start: 9, count: 3 }, { face: 'R', start: 12, count: 3 }]).map(({ face, start, count }) => <div key={face}>
         <h4>{face}</h4><div className="cube-photo-color-grid" style={{ gridTemplateColumns: `repeat(${puzzleSize}, 28px)` }}>{recognition.samples.slice(start, start + count).map((sample, offset) => <CompactSelect key={offset}
           className={`cube-photo-color${sample.reliable ? '' : ' is-uncertain'}${sample.corrected ? ' is-corrected' : ''}`}

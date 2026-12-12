@@ -240,8 +240,8 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
-            "zh": "网站的「拍照查公式」默认在设备上识别。只有点按「云端增强」时，浏览器才会把当前照片重新编码为最长边不超过 640 像素的缩略图并发送到 CubeRoot 服务器。服务器仅在内存中检测魔方和色块，不保存图片，也不把图片转交给第三方 AI 服务。选择「本地增强」时，照片留在设备上。",
-            "en": "Photo algorithm lookup on the website runs on your device by default. Only when you select Cloud enhancement does your browser re-encode the current photo and send a thumbnail of up to 640 pixels on its longest side to CubeRoot. Our server detects the cube and its stickers in memory without storing the image or passing it to third-party AI services. Enhance on device keeps the photo on your device."
+            "zh": "网站的「拍照查公式」先在本机识别二阶、三阶和四阶魔方。如果无法确定魔方状态或未找到匹配公式，浏览器会自动将当前照片重新编码为最长边不超过 640 像素的缩略图，发送到 CubeRoot 服务器。服务器仅在内存中检测魔方和色块，不保存图片，也不把图片转交给第三方 AI 服务。",
+            "en": "Photo algorithm lookup on the website first analyzes 2×2, 3×3 and 4×4 cubes on your device. If it cannot determine the cube state or find a matching algorithm, your browser automatically re-encodes the current photo as a thumbnail up to 640 pixels on its longest side and sends it to CubeRoot. Our server detects the cube and its stickers in memory without saving the image or sending it to third-party AI services."
           }
         ]
       },
