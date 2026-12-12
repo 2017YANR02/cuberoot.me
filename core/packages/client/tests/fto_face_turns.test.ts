@@ -4,6 +4,7 @@ import FtoCube from '@/app/[lang]/sim/engine/fto/FtoCube';
 import { parseFtoEifMoveGroups } from '@/app/[lang]/sim/engine/fto/ftoEifMoves';
 import { ftoPickHit, ftoResolveMove } from '@/app/[lang]/sim/engine/fto/ftoDrag';
 import { ftoAnimationMoveToString } from '@cuberoot/puzzle-render-core/engine/fto/ftoAnimation';
+import { setSpeedCube } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { worldToScreenPx } from '@/app/[lang]/sim/engine/cuberDrag';
 
 const colors = { U: 'ffffff', F: '44ee00', R: 'ff0000', L: '8800dd', B: '2266ff', BL: 'ff8000', BR: '888888', D: 'f4f400' };
@@ -36,7 +37,10 @@ const planes = Object.entries(colors).map(([face, color]) => {
 });
 
 describe('physical FTO face turns', () => {
-  afterAll(() => cube.dispose());
+  afterAll(() => {
+    setSpeedCube(cube, null);
+    cube.dispose();
+  });
 
   it.each(planes)('$face rotates exactly the stickers on its side of the cut', ({ face }) => {
     cube.reset();
@@ -68,7 +72,9 @@ describe('physical FTO face turns', () => {
     positions().forEach((p, i) => expect(p.distanceTo(afterBoth[i])).toBeLessThan(0.001));
   });
 
-  it.each(planes)('swipes along the three edges of $face turn the row containing the grabbed sticker', ({ normal, radius }) => {
+  const swipes = ['group', 'speed'].flatMap(renderer => planes.map(plane => ({ ...plane, renderer })));
+  it.each(swipes)('$renderer swipes along the edges of $face turn the grabbed row', ({ renderer, normal, radius }) => {
+    setSpeedCube(cube, renderer === 'speed' ? { finish: 'uv', spread: 0 } : null);
     cube.reset();
     for (const move of parseFtoEifMoveGroups("R' F' Bl'", 'simulator').groups.flat()) cube.applyMoveSilent(move);
     const side = new THREE.Vector3(1, 0, 0).cross(normal).normalize();

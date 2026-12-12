@@ -3,6 +3,7 @@ import {
   type Object3D, type Vector3,
 } from 'three';
 import type { SpeedCubeOptions } from './nxn/speedCube';
+import { paintSurface } from './nxn/speedMold';
 import { abs, cornerMaterial } from './nxn/speedCubeMaterial';
 
 /** Moulds share the puzzle's original pivots, in its unturned local basis.
@@ -92,8 +93,9 @@ export class SpeedAssemblyGroup extends Group {
         if (!('color' in cap) || !(cap.color instanceof Color) || cap.color.equals(last)) continue;
         last.copy(cap.color);
         const colour = abs.get(last.getHex()) ?? last;
+        const id = paintSurface(channel);
         for (let i = 0; i < surface.count; i++) {
-          if (surface.getX(i) === channel) ink.setXYZ(i, colour.r, colour.g, colour.b);
+          if (surface.getX(i) === id) ink.setXYZ(i, colour.r, colour.g, colour.b);
         }
         ink.needsUpdate = true;
       }

@@ -1,6 +1,6 @@
 import { Color, DataTexture, FloatType, RGBAFormat, ShaderMaterial, type Matrix4 } from 'three';
 import { SIZE, STICKER_OUTLINE_WIDTH, type SpeedOrder } from '../define';
-import { BRUSHED, RESIN, speedDimensions } from './speedMold';
+import { BLACK_PAD, BRUSHED, RESIN, speedDimensions, VIOLET_RESIN } from './speedMold';
 
 import { CUBE_FILL } from '../../support/cube-colors';
 
@@ -204,6 +204,9 @@ const fragmentShader = /* glsl */ `
         base *= 1. + cells(vLocal, vLocalN);
       }
       if (id == 9.) base = vec3(.015);
+      #ifdef CORNER_TURN
+        if (id == ${BLACK_PAD}.0) base = vec3(.019,.023,.031) * (1. + 3.2*cells(vLocal, vLocalN));
+      #endif
     }
 
     float ao = vSurface.y;
@@ -248,9 +251,10 @@ const fragmentShader = /* glsl */ `
       diffuse = vec3(.37,.44,.53) * (.35 + .74*sky + .66*(spoke*spoke - .5)*visible);
       specular = studio * .21;
     }
-    if (id == ${RESIN}.0) {
+    if (id == ${RESIN}.0 || id == ${VIOLET_RESIN}.0) {
       float facing = clamp(dot(n, v), 0., 1.);
       diffuse = mix(vec3(.012,.055,.28), vec3(.025,.36,.94), facing) * (.4 + sky);
+      if (id == ${VIOLET_RESIN}.0) diffuse = mix(vec3(.13,.02,.21), vec3(.58,.17,.82), facing) * (.4 + sky);
       specular = studio * (.12 + .52*grazing) + vec3(.03,.11,.19)*grazing;
     }
     #endif

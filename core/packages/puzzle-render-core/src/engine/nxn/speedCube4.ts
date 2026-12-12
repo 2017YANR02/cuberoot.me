@@ -106,10 +106,10 @@ export function carrier(m: Mold, axis: Vector3, u: Vector3, shape: Section[], lo
 
 // The polished rim catches a narrow highlight around the recessed magnet.
 // The small internal seats are normally hidden and use a simpler profile.
-export function capsule(m: Mold, axis: Vector3, seat: Vector3, radius: number) {
+export function capsule(m: Mold, axis: Vector3, seat: Vector3, radius: number, sleeve = RESIN) {
   const exposed = radius > 1.8;
   const segments = exposed ? 20 : 12;
-  turn(m, axis, RESIN, [[-.49, radius], [.04, radius], [.13, radius * .91],
+  turn(m, axis, sleeve, [[-.49, radius], [.04, radius], [.13, radius * .91],
     [.13, radius * .69], [.067, radius * .62]], segments, seat, .74);
   if (!exposed) {
     turn(m, axis, STEEL, [[.065, radius * .64], [.088, radius * .48], [.088, 0]], segments, seat, .68);

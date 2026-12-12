@@ -43,7 +43,16 @@ export function ftoPickHit(
   const hits = _raycaster.intersectObject(cube, true);
   if (hits.length === 0) return null;
   let pivot = hits[0].object;
-  while (pivot.parent && pivot.parent !== cube) pivot = pivot.parent;
+  // The speed mesh is a sibling of the logical pivots and is posed by
+  // matrix. Read the live quaternion from the original piece after turns.
+  const sourceId = pivot.userData.simPivotId;
+  if (typeof sourceId === 'number') {
+    const source = cube.pieces.find(p => p.pivot.id === sourceId);
+    if (!source) return null;
+    pivot = source.pivot;
+  } else {
+    while (pivot.parent && pivot.parent !== cube) pivot = pivot.parent;
+  }
   if (!pivot.userData.ftoStickerFaces?.length) return null;
   const point = hits[0].point;
   const face = cube.nearestFace(cube.worldToLocal(point.clone()));

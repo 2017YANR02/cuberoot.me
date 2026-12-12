@@ -5,6 +5,8 @@ import { FACE, SIZE, supportsSpeedOrder, type SpeedOrder } from '../define';
 import { SpeedAssemblyGroup } from '../speedAssembly';
 import type ClockBoard from '../clock/clockBoard';
 import { SpeedClock } from '../clock/speedClock';
+import type FtoCube from '../fto/FtoCube';
+import { buildSpeedFto } from '../fto/speedFto';
 import type Sq1Cube from '../sq1/Sq1Cube';
 import { buildSpeedSq1 } from '../sq1/speedSq1';
 import type MegaminxCube from '../mega/MegaminxCube';
@@ -318,7 +320,7 @@ class SpeedCube extends Group {
   };
 }
 
-export type SpeedPuzzle = Cube | PyraCube | SkewbCube | MegaminxCube | Sq1Cube | ClockBoard;
+export type SpeedPuzzle = Cube | PyraCube | SkewbCube | MegaminxCube | FtoCube | Sq1Cube | ClockBoard;
 export { CLOCK_FACE_Z, CLOCK_PITCH } from '../clock/speedClock';
 const enabled = new WeakMap<SpeedPuzzle, SpeedCube | SpeedAssemblyGroup | SpeedClock>();
 
@@ -357,6 +359,16 @@ export function speedCubeExtent(cube: SpeedPuzzle, camera: Camera): number {
   return extent;
 }
 
+function buildAssembly(cube: Exclude<SpeedPuzzle, Cube | ClockBoard>) {
+  switch (cube.puzzleType) {
+    case 'fto': return buildSpeedFto(cube);
+    case 'sq1': return buildSpeedSq1(cube);
+    case 'megaminx': return buildSpeedMega(cube);
+    case 'skewb': return buildSpeedSkewb(cube);
+    case 'pyraminx': return buildSpeedPyra(cube);
+  }
+}
+
 /** Replace only the visuals. Logical pieces, notation and timelines stay live. */
 export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null): void {
   let model = enabled.get(cube);
@@ -370,10 +382,7 @@ export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null
       model = new SpeedClock(cube);
       cube.add(model);
     } else if ('puzzleType' in cube) {
-      const assembly = cube.puzzleType === 'sq1' ? buildSpeedSq1(cube)
-        : cube.puzzleType === 'megaminx' ? buildSpeedMega(cube)
-        : cube.puzzleType === 'skewb' ? buildSpeedSkewb(cube) : buildSpeedPyra(cube);
-      model = new SpeedAssemblyGroup(cube, assembly);
+      model = new SpeedAssemblyGroup(cube, buildAssembly(cube));
     } else {
       if (!supportsSpeedOrder(cube.order) || cube.isMirror || cube.isSphere) return;
       model = new SpeedCube(cube, cube.order);

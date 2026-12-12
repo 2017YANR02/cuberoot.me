@@ -20,7 +20,13 @@ export const axes = [X, Y, Z];
 // surface.x is X/Y/Z ABS (0–2), POM, graphite, steel, anodised core, magnet,
 // textured contact pad or a split line. surface.y is baked cavity occlusion.
 export const POM = 3, GRAPHITE = 4, STEEL = 5, TEAL = 6, MAGNET = 7, PAD = 8, SEAM = 9;
-export const BRUSHED = 10, RESIN = 11;
+export const BRUSHED = 10, RESIN = 11, BLACK_PAD = 12, VIOLET_RESIN = 13;
+
+// Positive IDs from 3 upwards are hardware. A fourth ABS injection (FTO
+// corners) uses -1, keeping all paints in the shader's surface.x < 2.5 range.
+export function paintSurface(channel: number) {
+  return channel < 3 ? channel : 2 - channel;
+}
 
 export class Mold {
   private position: number[] = [];

@@ -17,9 +17,9 @@ export type SpeedOrder = 2 | 3 | 4 | 5 | 6 | 7;
 export function supportsSpeedOrder(order: unknown): order is SpeedOrder {
   return typeof order === 'number' && Number.isInteger(order) && order >= 2 && order <= 7;
 }
-export function supportsSpeedCube(kind: unknown): kind is SpeedOrder | 'pyraminx' | 'skewb' | 'megaminx' | 'sq1' | 'clock' {
+export function supportsSpeedCube(kind: unknown): kind is SpeedOrder | 'pyraminx' | 'skewb' | 'megaminx' | 'fto' | 'sq1' | 'clock' {
   return supportsSpeedOrder(kind) || kind === 'pyraminx' || kind === 'skewb' || kind === 'megaminx'
-    || kind === 'sq1' || kind === 'clock';
+    || kind === 'fto' || kind === 'sq1' || kind === 'clock';
 }
 
 /** Sticker 内缩几何 —— 彩色贴片每边从 cubelet 面内缩 BORDER + ½·EDGE,露出的深色 frame 即

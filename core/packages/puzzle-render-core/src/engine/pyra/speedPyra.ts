@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from 'three';
-import { axes, GRAPHITE, MAGNET, Mold, PAD, POM, SEAM, STEEL, TEAL, turn, X, Y } from '../nxn/speedMold';
+import { axes, GRAPHITE, MAGNET, Mold, POM, SEAM, STEEL, TEAL, turn, X, Y } from '../nxn/speedMold';
 import { speedPaints, type SpeedAssembly } from '../speedAssembly';
+import { triangularShell } from '../speedShell';
 import type PyraCube from './PyraCube';
 import { EDGE_PAIRS, PYRA_A, vertexAxis } from './pyraGeometry';
 
@@ -12,77 +13,7 @@ const dirs = [0, 1, 2, 3].map(vertexAxis);
 const up = dirs[0];
 const outside = dirs.map(d => d.clone().negate());
 type Kind = 'tip' | 'corner' | 'edge';
-type Sample = { p: Vector3; n: Vector3; id: number; index?: number };
 
-// Split the skin at the actual colour boundaries, including across the rounded
-// ridges. A triangle straddling a mitre gets a separate set of vertices on
-// each side. The three ABS injections wrap 1.95 mm onto the rubbing faces.
-function skin(m: Mold, paint: Vector3[], axis: Vector3, clearance: number) {
-  const ids = [...paint.keys(), PAD];
-  const depth = (p: Vector3, i: number) => i === PAD ? 0 : paint[i].dot(p) - (R - gap - 1.95);
-  function sample(p: Vector3, n: Vector3): Sample {
-    // Scoop a spherical track out of the back of the centre/edge. Moving
-    // parallel to its radial axis keeps the piece inside all its cut planes.
-    if (clearance && p.lengthSq() < (clearance + .7) ** 2) {
-      const h = axis.dot(p);
-      const delta = Math.sqrt(Math.max(0, clearance ** 2 - p.lengthSq() + h * h)) - h;
-      if (delta > -.65) {
-        const t = Math.min(1, (delta + .65) / 1.3);
-        p.addScaledVector(axis, delta > .65 ? delta : .65 * t * t);
-        n = n.clone().lerp(p.clone().normalize().negate(), t).normalize();
-      }
-    }
-    let id = PAD;
-    for (let i = 0; i < paint.length; i++) if (depth(p, i) > depth(p, id)) id = i;
-    return { p, n, id };
-  }
-  function index(v: Sample, id: number) {
-    if (v.id === id && v.index !== undefined) return v.index;
-    const lit = id === PAD ? .55 : .46 + .54 * Math.max(0, v.n.dot(paint[id])) ** 2;
-    let rim = 2;
-    if (id !== PAD) for (const j of ids) if (j !== id) rim = Math.min(rim, depth(v.p, id) - depth(v.p, j));
-    const k = m.vertex(v.p, v.n, id, lit, Math.max(0, rim));
-    if (id === v.id) v.index = k;
-    return k;
-  }
-  function triangle(a: Sample, b: Sample, c: Sample) {
-    if (a.id === b.id && b.id === c.id) {
-      m.triangle(index(a, a.id), index(b, a.id), index(c, a.id));
-      return;
-    }
-    for (const id of ids) {
-      let poly = [a, b, c];
-      for (const j of ids) {
-        if (j === id || !poly.length) continue;
-        const next: Sample[] = [];
-        for (let i = 0; i < poly.length; i++) {
-          const u = poly[i], v = poly[(i + 1) % poly.length];
-          const f = depth(u.p, id) - depth(u.p, j), g = depth(v.p, id) - depth(v.p, j);
-          if (f >= 0) next.push(u);
-          if ((f < 0) !== (g < 0)) {
-            const t = f / (f - g);
-            next.push({ p: u.p.clone().lerp(v.p, t), n: u.n.clone().lerp(v.n, t).normalize(), id });
-          }
-        }
-        poly = next;
-      }
-      const row = poly.map(v => index(v, id));
-      for (let k = 2; k < row.length; k++) m.triangle(row[0], row[k - 1], row[k]);
-    }
-  }
-  function strip(a: Sample[], b: Sample[], loop = false) {
-    for (let j = 0; j < a.length - (loop ? 0 : 1); j++) {
-      const k = (j + 1) % a.length;
-      triangle(a[j], a[k], b[k]);
-      triangle(a[j], b[k], b[j]);
-    }
-  }
-  return { sample, strip };
-}
-
-// Build the hull of balls tangent to the cut planes. The tip and edge use
-// four balls, the octahedral centre uses six. Smaller outside fillets keep
-// the silhouette crisp, larger inside fillets form the six-way openings.
 function shell(m: Mold, kind: Kind) {
   const edge = kind === 'edge', oct = kind === 'corner';
   const axis = edge ? X : up;
@@ -96,80 +27,29 @@ function shell(m: Mold, kind: Kind) {
     return { r, center, normal: d.clone().normalize(), touches: (n: Vector3) => n.dot(d) > .9 };
   });
   const paint = outside.slice(edge ? 2 : 1);
-  const { sample, strip } = skin(m, paint, axis, edge ? 17.7 : oct ? 18.85 : 0);
-  const segments = 9;
-  for (const n of faces) {
-    const tri = balls.filter(b => b.touches(n)).map(b => b.center.clone().addScaledVector(n, b.r));
-    const center = tri[0].clone().add(tri[1]).add(tri[2]).multiplyScalar(1 / 3);
-    const cap = paint.includes(n);
-    const socket = !edge && n === (oct ? up : outside[0]);
-    const bore = oct && n === outside[0];
-    const perimeter: Vector3[] = [];
-    for (let j = 0; j < 3; j++) for (let k = 0; k < segments; k++) {
-      perimeter.push(tri[j].clone().lerp(tri[(j + 1) % 3], k / segments));
-    }
-    const ring = perimeter.map(p => p.clone().sub(center).normalize());
-    let prev: Sample[] = [];
-    const count = cap ? 5 : socket ? 3 : 11;
-    for (let i = 0; i <= count; i++) {
-      const t = i / count;
-      const row = perimeter.map((v, j) => {
-        const p = center.clone().lerp(v, t);
-        if (socket || bore) p.addScaledVector(ring[j], (1 - t) * (socket ? 6.12 : 2.67));
-        if (!cap) return sample(p, n);
-        // Crown each panel, with a tangent return onto the perimeter.
-        const bulge = .066 * (1 - t * t) ** 2;
-        const tilt = .264 * t * (1 - t * t) / v.distanceTo(center);
-        return sample(p.addScaledVector(n, bulge), n.clone().addScaledVector(ring[j], tilt).normalize());
-      });
-      if (i) strip(prev, row, true);
-      prev = row;
-    }
-    if (socket) {
-      // Open bearing seat under the cap, with a small turned lead-in.
-      let last: number[] = [];
-      const seat = [[0, 6.12, 0], [-.22, 5.91, .8], [-.45, 5.85, 1],
-        [-5.55, 5.85, 1], [-5.7, 5.65, 0], [-5.7, oct ? 2.61 : 0, 0]];
-      // The spindle passes right through the centre, including while the
-      // assembly slides off it. Only the socket in the tip has a closed end.
-      if (oct) seat.push([-5.88, 2.39, 1], [12.8 - center.dot(n), 2.39, 1]);
-      for (const [h, r, side] of seat) {
-        const row = ring.map(d => m.vertex(center.clone().addScaledVector(d, r).addScaledVector(n, h),
-          n.clone().multiplyScalar(1 - side).addScaledVector(d, -side).normalize(), POM, .44));
-        if (last.length) m.link(last, row);
-        last = row;
-      }
+  function buildSeat(center: Vector3, ring: Vector3[]) {
+    const n = oct ? up : outside[0];
+    // Open bearing seat under the cap, with a small turned lead-in.
+    let last: number[] = [];
+    const seat = [[0, 6.12, 0], [-.22, 5.91, .8], [-.45, 5.85, 1],
+      [-5.55, 5.85, 1], [-5.7, 5.65, 0], [-5.7, oct ? 2.61 : 0, 0]];
+    // The spindle passes right through the centre, including while the
+    // assembly slides off it. Only the socket in the tip has a closed end.
+    if (oct) seat.push([-5.88, 2.39, 1], [12.8 - center.dot(n), 2.39, 1]);
+    for (const [h, r, side] of seat) {
+      const row = ring.map(d => m.vertex(center.clone().addScaledVector(d, r).addScaledVector(n, h),
+        n.clone().multiplyScalar(1 - side).addScaledVector(d, -side).normalize(), POM, .44));
+      if (last.length) m.link(last, row);
+      last = row;
     }
   }
-
-  // A common tangent of unequal balls is a cone. Its normals lie on a
-  // small circle, so arcs meet both spheres without a crease or clearance gap.
-  for (const [i, a] of faces.entries()) for (const b of faces.slice(i + 1)) {
-    const ends = balls.filter(o => o.touches(a) && o.touches(b));
-    if (ends.length !== 2) continue;
-    const [u, v] = ends;
-    const rail = v.center.clone().sub(u.center);
-    const shift = rail.clone().multiplyScalar((u.r - v.r) / rail.lengthSq());
-    const arc = Array.from({ length: 11 }, (_, k) => a.clone().lerp(b, k / 10)
-      .sub(shift).setLength(Math.sqrt(1 - shift.lengthSq())).add(shift));
-    let prev: Sample[] = [];
-    for (let i = 0; i <= segments; i++) {
-      const t = i / segments;
-      const row = arc.map(n => sample(u.center.clone().lerp(v.center, t).addScaledVector(n, u.r + t * (v.r - u.r)), n));
-      if (i) strip(prev, row);
-      prev = row;
-    }
-    for (const ball of ends) {
-      for (let i = 0; i <= 5; i++) {
-        const row = arc.map(d => {
-          const n = d.clone().lerp(ball.normal, i / 5).normalize();
-          return sample(ball.center.clone().addScaledVector(n, ball.r), n);
-        });
-        if (i) strip(prev, row);
-        prev = row;
-      }
-    }
-  }
+  triangularShell(m, {
+    faces, balls, paint, axis, clearance: edge ? 17.7 : oct ? 18.85 : 0, join: R - gap - 1.95,
+    opening(n) {
+      if (!edge && n === (oct ? up : outside[0])) return { radius: 6.12, seat: buildSeat };
+      if (oct && n === outside[0]) return { radius: 2.67 };
+    },
+  });
 }
 
 // Each pair shares the same point on a turning plane. The white retaining lip
