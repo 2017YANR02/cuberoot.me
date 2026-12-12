@@ -205,10 +205,12 @@ it('aborts canceled and timed-out uploads, ignores late responses and allows ret
   const model = FakeWorker.instances[0];
   model.reply(model.request.id, { type: 'miss' });
   expect(receive).toHaveBeenLastCalledWith({ type: 'miss' });
+  expect(fetch).toHaveBeenCalledTimes(6);
+  fetch.mockClear();
   workers.enhance(input.pixels, receive);
   expect(model.request.cloud).toBeUndefined();
   expect(model.request.cacheOnly).toBe(false);
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('locks an explicit size before and after upload and discards an old 2×2 stage even without a grid', async () => {
