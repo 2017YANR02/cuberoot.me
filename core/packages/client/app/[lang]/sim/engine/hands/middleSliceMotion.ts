@@ -5,7 +5,7 @@ import { segmentAxialRotation, type HandModel } from './handModel';
 import { sampleFingerPose } from './markedFingerMotion';
 import {
   threePinkyHandoff, markedRingNail, markedRingApproach, downRing, backRing, ringPad, relayRing, relayPinky, downApproach, backApproach, padApproach, relayRingApproach,
-  middlePrimeRing, middlePrimeMiddle, middlePrimeSupport, padReturn, relayPinkyApproach, relayPinkyReturn, relayGrip,
+  middlePrimeRing, middlePrimeMiddle, middlePrimeSupport, threeMiddlePad, threeRingPad, padReturn, relayPinkyApproach, relayPinkyReturn, relayGrip,
 } from './middleSlicePoses';
 
 export const M_RELAY_SHIFT = { x: 36, y: 34 };
@@ -68,7 +68,13 @@ export function seatMiddlePrimeFingers(model: HandModel, degrees: number, weight
       pose[0] += pose[8];
       pose[1] += pose[9];
     }
-    applyPocketFingerPose(model.fingers[name], pose, weight, 1);
+    const finger = model.fingers[name];
+    applyPocketFingerPose(finger, pose, weight, 1);
+    if (order === 3) {
+      const seat = name === 'ring' ? threeRingPad : threeMiddlePad;
+      if (degrees > seat[0][0] && degrees < seat[seat.length - 1][0])
+        applyPocketFingerPose(finger, sampleFingerPose(seat, degrees, 2), weight, 1);
+    }
   }
   if (degrees >= 90 && weight < 1) {
     // Round the fixed bottom edge on the way home. Blend the two axes

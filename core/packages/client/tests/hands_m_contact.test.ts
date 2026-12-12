@@ -137,6 +137,25 @@ describe.skipIf(!existsSync(asset(1)))('3×3 M in the two-hand home grip', () =>
       };
       expect(onLowerEdge('thumb', 0)).toBe(true);
       expect(onLowerEdge('ring', 0)).toBe(true);
+      // At a sticker edge two neighbouring vertices may straddle the rectangle.
+      // Subdivide the actual skin and nail triangles only if the pad/plate samples
+      // missed it. A nearby stationary corner cannot substitute for B7 or U1.
+      function touchesMovingSticker(name: 'ring' | 'middle', degrees: number) {
+        const sticker = name === 'ring' ? 'B7' : 'U1';
+        const moving = readDiagnosticPieces(cube).filter(piece => Math.abs(piece.matrix.elements[12]) < .01);
+        const touches = (points: ReturnType<typeof skin.samplePoints>) =>
+          measureIndexContact(points, moving).contacts.some(c => c.stickerId === sticker);
+        const surface = degrees >= 107.5 ? nailPoints(left, name, identity, true) : skin.samplePoints(name);
+        if (touches(surface)) return true;
+        const samples: ReturnType<typeof skin.samplePoints> = [];
+        for (const { triangle: { a, b, c } } of skin.sampleWithNail(name)) {
+          for (let i = 1; i < 10; i++) for (let j = 0; j < 10 - i; j++) {
+            const point = a.clone().multiplyScalar(i / 10).addScaledVector(b, j / 10).addScaledVector(c, 1 - (i + j) / 10);
+            samples.push({ vertex: -1, pad: true, point });
+          }
+        }
+        return touches(samples);
+      }
       const lastTips = { ring: tipOf(ring), middle: tipOf(middle) };
       for (let i = 0; cube.busy && i < 1200; i++) {
         // Densely sample the moving corner where the pad used to clip at 114°.
@@ -181,6 +200,8 @@ describe.skipIf(!existsSync(asset(1)))('3×3 M in the two-hand home grip', () =>
         }
         expect(left.group.position.distanceTo(seatedPalm), 'steady wrist during the relay').toBeLessThan(.02);
         expect(left.group.quaternion.angleTo(seatedOrientation)).toBeLessThan(.001);
+        if (angle <= 28) expect(touchesMovingSticker('ring', angle), 'ring / B7 at ' + angle).toBe(true);
+        if (angle >= 90 && angle <= 110) expect(touchesMovingSticker('middle', angle), 'middle / U1 at ' + angle).toBe(true);
         if (angle >= 12 && angle < 23) sawLead ||= onLowerEdge('ring', layer.angle);
         if (angle >= 90 && angle < 96) sawHandoff ||= onLowerEdge('middle', layer.angle);
         if (angle >= 89 && angle < 91) expect(onLowerEdge('thumb', layer.angle)).toBe(true);
@@ -206,12 +227,11 @@ describe.skipIf(!existsSync(asset(1)))('3×3 M in the two-hand home grip', () =>
       expect(cube.busy).toBe(false);
 
       const pieces = readDiagnosticPieces(cube);
-      const previousRing = tipOf(ring);
+      const restingRing = tipOf(ring), restingMiddle = tipOf(middle);
       for (let elapsed = 0; elapsed < 350; elapsed += 4) {
         rig.tick(4);
-        const tip = tipOf(ring);
-        expect(tip.distanceTo(previousRing), 'ring travel in a 4 ms return frame').toBeLessThan(6);
-        previousRing.copy(tip);
+        expect(tipOf(ring).distanceTo(restingRing), 'unloaded ring stays parked').toBeLessThan(.05);
+        expect(tipOf(middle).distanceTo(restingMiddle), 'unloaded middle stays parked').toBeLessThan(.05);
         const ringObstacle = new FingerObstacle(skin.sampleWithNail('ring'));
         const middleSurface = skin.sampleWithNail('middle');
         expect(ringObstacle.intersections(middleSurface), 'ring / middle returning').toBe(0);
@@ -222,8 +242,8 @@ describe.skipIf(!existsSync(asset(1)))('3×3 M in the two-hand home grip', () =>
           expect(measureIndexContact(surface, pieces).penetration.depthU, name + ' returning').toBeLessThan(.01);
         }
       }
-      expect(left.group.quaternion.angleTo(orientation)).toBeLessThan(.001);
-      expect(Math.abs(left.group.position.y - homePalm.y)).toBeLessThan(SIZE * .03);
+      expect(left.group.quaternion.angleTo(seatedOrientation)).toBeLessThan(.001);
+      expect(left.group.position.distanceTo(seatedPalm)).toBeLessThan(.05);
     } finally { rig.dispose(); cube.dispose(); }
   });
 
