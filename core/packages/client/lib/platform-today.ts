@@ -19,7 +19,7 @@ export function buildTodayTasks({ institutional, lesson, fallbackLesson, homewor
   fallbackLesson?: TodayTask;
   homework?: TodayTask[];
   practice: TodayTask[];
-  assessment: TodayTask;
+  assessment?: TodayTask;
   checked: readonly string[];
   preview: boolean;
 }): TodayTask[] {
@@ -32,7 +32,7 @@ export function buildTodayTasks({ institutional, lesson, fallbackLesson, homewor
   if (first) tasks.push(first);
   if (!preview && lesson && homework.length) tasks.push(...homework);
   else tasks.push(...practice);
-  tasks.push(assessment);
+  if (assessment) tasks.push(assessment);
   return tasks.map(task => ({
     ...task,
     done: !preview && (task.completion === 'manual' ? checked.includes(task.id) : task.done),

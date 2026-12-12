@@ -4,11 +4,16 @@ import { authHeaders, handleApi } from './admin-api';
 import { persistItem } from './safe-storage';
 
 export async function platformLearningRequest<T>(path: string, body?: Record<string, unknown>, method = 'POST', signal?: AbortSignal, idempotencyKey?: string, keepalive = false): Promise<T> {
-  return handleApi<T>(await sessionFetch(apiUrl(`/v1/platform${path}`), {
+  const response = await sessionFetch(apiUrl(`/v1/platform${path}`), {
     method: body === undefined ? 'GET' : method,
     headers: { ...authHeaders(), ...(body === undefined ? {} : { 'Idempotency-Key': idempotencyKey ?? crypto.randomUUID() }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal, keepalive,
-  }));
+  });
+  try { return await handleApi<T>(response); }
+  catch (error) {
+    if (error instanceof Error) Object.assign(error, { status: response.status });
+    throw error;
+  }
 }
 /** Managed course responses and public directories expose different media fields. */
 export function platformLessonHasVideo(lesson: Record<string, unknown> | undefined): boolean | undefined {

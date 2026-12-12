@@ -9,6 +9,7 @@ import { detectBluetoothEnv, mayUseMiniProgramBridge, useBluetoothCube, type Con
 import { installedBleAvailable, subscribeInstalledBleBridge } from '@/lib/installed-ble-bridge';
 import type { CompetitionDevice, CompetitionMode } from '@/lib/online-competition-api';
 import dynamic from 'next/dynamic';
+import { competitionEquipment } from './competition-registration';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 
 const BluetoothModal = dynamic(() => import('@/components/BluetoothModal'), {
@@ -26,8 +27,7 @@ export function CompetitionPreflight({ mode, device, onReady, inline = false, on
   mode: CompetitionMode; device: CompetitionDevice; onReady?: () => void; inline?: boolean; onIssue?: (value: string) => void;
 }) {
   const t = useT();
-  const camera = mode !== 'offline' && (mode === 'supervised' || device === 'ordinary');
-  const smart = mode !== 'offline' && device === 'smart';
+  const { camera, smart } = competitionEquipment(mode, device);
   const [cameraVerified, setCameraVerified] = useState(false);
   const [cubeVerified, setCubeVerified] = useState(false);
   useEffect(() => { if ((!camera || cameraVerified) && (!smart || cubeVerified)) onReady?.(); },

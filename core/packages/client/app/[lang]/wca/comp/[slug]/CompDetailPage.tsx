@@ -1824,6 +1824,26 @@ function Competition({ rawSlug, pathname, resultPath }: {
       eventFilter={schedSelectedSet}
     />
   );
+  const cancellation = compInfo?.cancelled_at && (
+    <div className="comp-cancelled-banner" role="alert">
+      <Ban size={18} strokeWidth={2} className="comp-cancelled-icon" />
+      <span className="comp-cancelled-text">
+        <span className="comp-cancelled-title">
+          {tr({ zh: 'WCA 已确认取消此比赛。', en: 'WCA has confirmed this competition was cancelled.' })}
+        </span>
+        <span className="comp-cancelled-date">
+          {tr({
+            zh: `取消于 ${compInfo.cancelled_at.slice(0, 10)}`,
+            en: `Cancelled on ${compInfo.cancelled_at.slice(0, 10)}`,
+          })}
+        </span>
+      </span>
+      <CompetitionCalendarButton key={slug} cancelled competition={{
+        id: slug, title: compInfo.name, location: compInfo.city,
+        startDate: compInfo.start_date, endDate: compInfo.end_date,
+      }} />
+    </div>
+  );
   if (loading || !data) {
     const showPublicSchedule = isSchedule && !!slug;
     const publicInfo = compInfo && (
@@ -1851,6 +1871,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
       <div className="comp-detail-page">
         <div className="comp-table-section">
           {publicInfo}
+          {cancellation}
           {compInfo && <CompInfoPanel zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
           {(compInfo || showPublicSchedule) && (
             <div className="comp-view-tabs">
@@ -2019,13 +2040,13 @@ function Competition({ rawSlug, pathname, resultPath }: {
                     loggedIn={followLoggedIn}
                     onRequireLogin={login}
                   />
-                  <CompetitionCalendarButton key={slug} competition={{
+                  {!compInfo?.cancelled_at && <CompetitionCalendarButton key={slug} competition={{
                     id: slug,
                     title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
                     startDate: compInfo?.start_date ?? '',
                     endDate: compInfo?.end_date ?? '',
                     location: resolveCompLocation(compInfo, cubingZh, isZh).text,
-                  }} />
+                  }} />}
                   <DisplayTimeZoneSelect compact venueZone={venue?.slug === slug ? venue?.zone : undefined}
                     onOpen={() => setZoneMenuSlug(slug)} />
                   {myRegistrationNumber !== null && (
@@ -2080,22 +2101,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
           </div>
         </header>
 
-        {compInfo?.cancelled_at && (
-          <div className="comp-cancelled-banner" role="alert">
-            <Ban size={18} strokeWidth={2} className="comp-cancelled-icon" />
-            <span className="comp-cancelled-text">
-              <span className="comp-cancelled-title">
-                {tr({ zh: '此比赛已取消,未曾举办。', en: 'This competition was cancelled and never took place.' })}
-              </span>
-              <span className="comp-cancelled-date">
-                {tr({
-                  zh: `取消于 ${compInfo.cancelled_at.slice(0, 10)}`,
-                  en: `Cancelled on ${compInfo.cancelled_at.slice(0, 10)}`,
-                })}
-              </span>
-            </span>
-          </div>
-        )}
+        {cancellation}
 
         {compInfo && <CompInfoPanel zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
 

@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from '@app-foundation/icons/lucide';
 import { PLATFORM_HOME_AUTO_SECTIONS, PLATFORM_HOME_CONTENT_TYPES, type PlatformHomeContentType, type PlatformHomeContent, type PlatformHomepageSettings, type PlatformHomeFeaturedItem } from '@cuberoot/shared/platform';
 import { useT } from '@/hooks/useT';
+import MoreToggle from '@/components/MoreToggle';
+import './platform-commerce.css';
 import BoolToggle from '@/components/BoolToggle';
 import SearchInput from '@/components/SearchInput';
 import AppLink from '@/components/AppLink';
@@ -89,11 +91,16 @@ export function PlatformHomepageAdmin() {
               <button className="platform-button" type="button" aria-label={t('移除推荐', 'Remove recommendation')} onClick={() => update({ ...settings, featuredItems: settings.featuredItems.filter((_, i) => i !== index) })}><Trash2 aria-hidden /></button>
             </div>
           </header>
-          <div className="platform-form-grid">
-            <label className="platform-form-wide">{t('自定义封面（可选）', 'Custom cover (optional)')}<input autoComplete="off" className="platform-field-control" value={item.coverUrl ?? ''} maxLength={2048} onChange={event => patchItem(index, { coverUrl: event.target.value || null })} placeholder={source?.coverUrl ?? t('站内路径或图片网址', 'Site path or image URL')} /></label>
-            <label>{t('开始时间（本地时间，可选）', 'Start (local time, optional)')}<input type="datetime-local" className="platform-field-control" value={platformLocalDateTime(item.startsAt)} onChange={event => patchItem(index, { startsAt: event.target.value ? new Date(event.target.value).toISOString() : null })} /></label>
-            <label>{t('结束时间（本地时间，可选）', 'End (local time, optional)')}<input type="datetime-local" className="platform-field-control" value={platformLocalDateTime(item.endsAt)} onChange={event => patchItem(index, { endsAt: event.target.value ? new Date(event.target.value).toISOString() : null })} /></label>
-          </div>
+          <details className="platform-feature-settings">
+            <MoreToggle as="summary">{t('封面与展示时间', 'Cover and schedule')}
+              {(item.startsAt || item.endsAt) && <small>{platformLocalDateTime(item.startsAt).replace('T', ' ') || '…'} – {platformLocalDateTime(item.endsAt).replace('T', ' ') || '…'}</small>}
+            </MoreToggle>
+            <div className="platform-form-grid">
+              <label className="platform-form-wide">{t('自定义封面（可选）', 'Custom cover (optional)')}<input autoComplete="off" className="platform-field-control" value={item.coverUrl ?? ''} maxLength={2048} onChange={event => patchItem(index, { coverUrl: event.target.value || null })} placeholder={source?.coverUrl ?? t('站内路径或图片网址', 'Site path or image URL')} /></label>
+              <label>{t('开始时间（本地时间，可选）', 'Start (local time, optional)')}<input type="datetime-local" className="platform-field-control" value={platformLocalDateTime(item.startsAt)} onChange={event => patchItem(index, { startsAt: event.target.value ? new Date(event.target.value).toISOString() : null })} /></label>
+              <label>{t('结束时间（本地时间，可选）', 'End (local time, optional)')}<input type="datetime-local" className="platform-field-control" value={platformLocalDateTime(item.endsAt)} onChange={event => patchItem(index, { endsAt: event.target.value ? new Date(event.target.value).toISOString() : null })} /></label>
+            </div>
+          </details>
         </div>;
       })}
     </fieldset>

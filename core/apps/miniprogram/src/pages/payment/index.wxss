@@ -1,3 +1,7 @@
 .payment-page { padding-top: 72rpx; }
 .payment-amount { display: block; font-size: 72rpx; font-weight: 650; letter-spacing: -0.04em; margin-top: 48rpx; }
 .payment-actions { display: flex; flex-direction: column; gap: 12rpx; margin-top: 48rpx; }
+.payment-policy { margin-top: 36rpx; }
+.payment-policy-title { display: block; font-weight: 600; }
+.payment-policy .page-intro { white-space: pre-wrap; overflow-wrap: anywhere; }
+.payment-policy checkbox-group { margin-top: 24rpx; }

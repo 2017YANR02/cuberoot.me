@@ -4,10 +4,10 @@ import { loadPlatformResource } from '@/lib/platform-gateway';
 import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
 import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
 import type { PlatformEntity } from '@/lib/platform-types';
-import { courseLessonAccess } from '@/lib/platform-course-catalog';
+import { courseLessonAccess, matchesPracticeEvent } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 
-export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>) {
+export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, eventId: string) {
   const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean; trialHistory?: boolean } | null>(null);
   const [contexts, setContexts] = useState<{ owner: typeof user; items: TeachingLearningContext[] }>();
   const [currentDetail, setCurrentDetail] = useState<PlatformEntity>();
@@ -19,7 +19,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>) {
     const options = { params: {}, signal: controller.signal };
     void Promise.allSettled([
       loadPlatformResource('account-courses', options).then(async result => {
-        const active = result.items.filter(item => item.status == null || item.status === 'active');
+        const active = result.items.filter(item => (item.status == null || item.status === 'active') && item.data?.hasCurrentGrant !== false);
         const unknown = active.some(item => item.data?.courseStatus == null);
         const publicIds = unknown
           ? new Set((await loadPlatformResource('courses', { ...options, page: 1, pageSize: 60 })).items.map(item => item.id))
@@ -71,13 +71,13 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>) {
 
   const current = personal?.owner === user ? personal : null;
   const excludedCourseIds = useMemo(() => new Set([...(current?.courses.map(item => item.id) ?? []), ...(current?.progress.filter(item => item.data?.status === 'in_progress' || item.data?.status === 'completed').flatMap(item => typeof item.data?.courseId === 'string' ? [item.data.courseId] : []) ?? [])]), [current]);
-  const accessible = current?.courses ?? [];
+  const accessible = useMemo(() => current?.courses.filter(course => matchesPracticeEvent(course, eventId)) ?? [], [current, eventId]);
   const progress = useMemo(() => {
     if (!current) return [];
     const accessibleIds = new Set(current.courses.map(course => course.id));
     return current.progress.filter(item => typeof item.data?.courseId === 'string' && accessibleIds.has(item.data.courseId));
   }, [current]);
-  const next = progress.find(item => item.data?.status === 'in_progress');
+  const next = progress.find(item => item.data?.status === 'in_progress' && accessible.some(course => course.id === item.data?.courseId));
   const course = accessible.find(item => item.id === next?.data?.courseId) ?? accessible.find(item => item.data?.progressBps !== 10000);
   const courseId = course?.id;
   const resumeProgress = next ?? (courseId && current && !current.accountCourseIds.has(courseId) ? progress.find(item => item.data?.courseId === courseId && item.data?.status === 'completed') : undefined);
@@ -117,7 +117,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>) {
     setCurrentDetail(undefined);
     if (!courseId || hasLessonRows) return;
     const controller = new AbortController();
-    void loadPlatformResource('courses', { params: { id: courseId }, signal: controller.signal }).then(result => {
+    void loadPlatformResource('courses', { params: { id: courseId }, includeCourseAccess: true, signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setCurrentDetail(result.items[0]);
     }).catch(() => {});
     return () => controller.abort();
@@ -128,7 +128,6 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>) {
     failed: current?.failed ?? false,
     course,
     detail: currentDetail?.id === courseId ? currentDetail : undefined,
-    resumeProgress,
     accessible,
     records: current?.progress ?? [],
     excludedCourseIds,

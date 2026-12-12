@@ -24,6 +24,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { useParams } from 'next/navigation';
 import { ChevronDown } from '@app-foundation/icons/lucide';
 import { TimerPuzzlePicker, type TimerPuzzlePickerProps } from '@cuberoot/timer-ui/puzzle-picker';
+import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
 import AppLink from '../AppLink';
 import { CubingIcon } from '../EventIcon/EventIcon';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
@@ -70,6 +71,8 @@ interface Props {
   onSelect?: (id: string) => void;
   /** 多选模式回调;点击后不关闭弹层。 */
   onToggle?: (id: string) => void;
+  /** Keep the multi-select menu above a scrolling native dialog. */
+  inDialog?: boolean;
   /** 链接模式;求解页传(跨 COEP 边界 hard=原生 <a>)。返回 null = 退回 button。 */
   linkFor?: (id: string) => { href: string; hard?: boolean } | null;
   /** 页面自己的项目 catalog。传入后不再生成默认 WCA + csTimer 家族分组。 */
@@ -104,7 +107,7 @@ const nameOf = (e: CstimerEvent, isZh: boolean): string => [e.en, e.zh][Number(i
 const menuLabel = (label: string): string => label.replaceAll('魔方', '').replace(/(\d+)\s*[×xX]\s*(\d+)\s*[×xX]\s*(\d+)/g, '$1$2$3').trim();
 
 export default function PuzzlePicker({
-  isZh = false, selectedEvent, selectedEvents, wcaEvents, availableEvents, onSelect, onToggle, linkFor,
+  isZh = false, selectedEvent, selectedEvents, wcaEvents, availableEvents, onSelect, onToggle, linkFor, inDialog = false,
   discovery, groups: suppliedGroups, additionalGroups, leadingGroups, placeholderLabel, triggerLabel: fixedTriggerLabel, showArrow = false, showTriggerIcon: triggerIcon, showTriggerLabel = false, triggerVariant, openSubmenuOnHover, showItemIcons = true, popupFooter, itemAction, dataNoTimer,
 }: Props) {
   const showTriggerIcon = triggerIcon ?? true;
@@ -115,7 +118,7 @@ export default function PuzzlePicker({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const popupId = useId();
-  usePanelClamp(open, panelRef, triggerRef);
+  usePanelClamp(open && !inDialog, panelRef, triggerRef);
 
   const wcaIds = wcaEvents ? ALL_EVENT_IDS.filter((id) => wcaEvents.has(id)) : [];
   const ids = availableEvents
@@ -161,6 +164,7 @@ export default function PuzzlePicker({
   const triggerLabel = fixedTriggerLabel ?? (hasSelection
     ? selectedItems.map(item => menuLabel(item.label)).join(separator)
     : menuLabel(placeholderLabel ?? (suppliedGroups ? tr({ zh: '项目', en: 'Puzzle' }) : placeholder)));
+  const panelStyle = usePopoverPosition({ open: open && inDialog, panelRef, triggerRef, contentKey: triggerLabel });
 
   const close = (restoreFocus = false) => {
     setOpen(false);
@@ -174,6 +178,8 @@ export default function PuzzlePicker({
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // Stopping propagation alone still lets Escape cancel the native dialog.
+      if (inDialog) e.preventDefault();
       e.stopPropagation();
       setOpen(false);
       requestAnimationFrame(() => triggerRef.current?.focus());
@@ -184,7 +190,7 @@ export default function PuzzlePicker({
       document.removeEventListener('pointerdown', onDoc);
       document.removeEventListener('keydown', onEsc);
     };
-  }, [open]);
+  }, [open, inDialog]);
 
   if (groups.length === 0 && !popupFooter) return null;
 
@@ -289,7 +295,8 @@ export default function PuzzlePicker({
         {showArrow && <ChevronDown size={14} className="pp-trigger-chevron" />}
       </button>
       {open && (
-        <div ref={panelRef} className="pp-popup" id={popupId} role="menu" data-site-surface="popover">
+        <div ref={panelRef} className="pp-popup" id={popupId} role="menu" data-site-surface="popover"
+          popover={inDialog ? 'manual' : undefined} style={panelStyle}>
           {groups.map((group) => (
             <div key={group.id} className="pp-group">
               {group.label && <div className="pp-group-title">{menuLabel(group.label)}</div>}

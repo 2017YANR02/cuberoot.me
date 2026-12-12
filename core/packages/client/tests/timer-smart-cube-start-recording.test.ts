@@ -144,6 +144,7 @@ describe('Web solo attempt recording lifecycle', () => {
     };
     const context: Record<string, unknown> = {
       syncedCameraAttempt: ref(false),
+      timingOn: () => true, assessmentRef: ref(undefined),
       timer, phaseSnapshotRef, scrambleAtStartRef,
       event: 'pll', isPllChain: false, supportsSmartCube: true,
       attemptCanStartRef: ref(true), layoutEditingRef: ref(false), multiEnabledRef: ref(false),
@@ -217,5 +218,27 @@ describe('Web solo attempt recording lifecycle', () => {
     });
     expect(byEvent.pll[0].trainingStartMode).toBeUndefined();
     expect(cube.move({ facelets: null, move: 'U', timestamp: 2_500 }).recorded).toBe(false);
+
+    // The same hardware callbacks must route stage solves only to the test.
+    const stage = { solves: [] as Solve[], blocked: false, onSolve: vi.fn() };
+    context.assessmentRef = ref(stage);
+    context.event = '333';
+    const before = { ...byEvent };
+    vi.mocked(context.nextScramble as () => void).mockClear();
+    run();
+    stop(12_345);
+    expect(stage.onSolve).toHaveBeenCalledWith(expect.objectContaining({ event: '333', timeMs: 12_345 }));
+    expect(context.nextScramble).toHaveBeenCalledTimes(1);
+    stage.solves = Array(4).fill(stage.onSolve.mock.calls[0][0]);
+    run();
+    stop(12_346);
+    expect(stage.onSolve).toHaveBeenCalledTimes(2);
+    expect(context.nextScramble).toHaveBeenCalledTimes(1);
+    stage.blocked = true;
+    run();
+    stop(12_347);
+    expect(stage.onSolve).toHaveBeenCalledTimes(2);
+    expect(context.submitTimerTrainingEvidence).toHaveBeenCalledTimes(1);
+    expect(byEvent).toEqual(before);
   });
 });

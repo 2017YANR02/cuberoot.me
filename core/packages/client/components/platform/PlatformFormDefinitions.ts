@@ -1,4 +1,4 @@
-import type { PlatformCourseWrite, PlatformEventWrite, PlatformNewsWrite, PlatformPathWrite, PlatformProductWrite } from '@cuberoot/shared/platform';
+import type { PlatformCourseWrite, PlatformEventWrite, PlatformNewsWrite, PlatformPathWrite, PlatformProductWrite, PlatformTimerTask } from '@cuberoot/shared/platform';
 import type { PlatformLocaleText } from '@/lib/platform-types';
 import { SHOP_CATEGORIES, SHOP_CATEGORY } from '@/lib/shop';
 import { type FieldSpec, type DomainFormSpec, type ContractFields } from './PlatformActionTypes';
@@ -23,6 +23,7 @@ interface PlatformLessonPayload {
   bodyEn: Record<string, unknown>;
   durationSeconds?: number | null;
   videoChapters?: unknown[];
+  timerTasks?: PlatformTimerTask[];
   driveVideo?: string | null;
   status: 'draft' | 'published' | 'archived';
   accessScope: 'public' | 'entitled';
@@ -158,6 +159,7 @@ export const LESSON_FIELDS = [
   field('videoChapters', '视频章节', 'Video chapters', { kind: 'json', defaultValue: '[]' }),
   field('status', '状态', 'Status', { kind: 'select', defaultValue: 'draft', options: [option('draft', '草稿', 'Draft'), option('published', '已发布', 'Published'), option('archived', '已归档', 'Archived')] }),
   field('accessScope', '观看权限', 'Viewing access', { kind: 'select', defaultValue: 'entitled', options: LESSON_ACCESS_OPTIONS }),
+  field('timerTasks', '计时作业', 'Timed assignments', { kind: 'json', defaultValue: '[]' }),
 ] satisfies ContractFields<PlatformLessonPayload>;
 
 export const QUIZ_FIELDS = [

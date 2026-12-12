@@ -299,7 +299,8 @@ export default function MobileEmbedBridge() {
               const onlyTracking = [...next.searchParams.keys()].every(key => /^utm_/.test(key) || ['gclid', 'fbclid', 'msclkid'].includes(key));
               if (onlyTracking && !next.hash) destination = 'timer';
               // The installed practice picker also uses the Tools surface for online training.
-              else if (surface !== 'tools' || (!isTimerTraining(next.searchParams) && next.searchParams.get('assess') !== 'stage')) destination = 'timer-external';
+              else if (surface !== 'tools' || (!isTimerTraining(next.searchParams)
+                && next.searchParams.get('assess') !== 'stage' && !next.searchParams.get('lessonTask'))) destination = 'timer-external';
             }
             else if (path === '/appearance' || !inlineAccount() && path === '/account'
               && ['appearance', 'general'].includes(next.searchParams.get('settings') ?? next.searchParams.get('view') ?? '')) destination = 'appearance';

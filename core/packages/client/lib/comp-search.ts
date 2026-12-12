@@ -46,12 +46,13 @@ export function defaultCancelledCutoffIso(): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Historical heuristic only. A missing event list is unknown, not evidence of cancellation. */
 export function isCancelledComp(
   c: { end_date?: string; start_date: string; events?: string[] },
   cutoffIso: string = defaultCancelledCutoffIso(),
 ): boolean {
   const endIso = c.end_date || c.start_date;
-  return !!endIso && endIso < cutoffIso && (c.events ?? []).length === 0;
+  return !!endIso && endIso < cutoffIso && c.events?.length === 0;
 }
 
 let cache: Comp[] | null = null;

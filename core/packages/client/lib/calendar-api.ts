@@ -226,11 +226,20 @@ export function icsFeedUrl(token: string): string {
   return publicApiUrl(`/v1/calendar/public/${encodeURIComponent(token)}/ics`);
 }
 
+export type CompetitionEventRef = Pick<CalEvent, 'id' | 'start' | 'end' | 'allDay' | 'tz'>;
+
+export async function fetchCalendarCompetition(id: string): Promise<CompetitionEventRef | null> {
+  const response = await sessionFetch(apiUrl(`/v1/calendar/competitions/${encodeURIComponent(id)}?v=1`), {
+    headers: authHeaders(false), cache: 'no-store',
+  });
+  return (await handleApi<{ event: CompetitionEventRef | null }>(response)).event;
+}
+
 /** All competition sources create ordinary personal events through one idempotent endpoint. */
-export async function syncCalendarCompetitions(competitions: CompetitionCalendarInput[], restore = false, owner?: string): Promise<void> {
-  const r = await sessionFetch(apiUrl('/v1/calendar/competitions'), {
+export async function syncCalendarCompetitions(competitions: CompetitionCalendarInput[], restore = false, owner?: string): Promise<CompetitionEventRef | undefined> {
+  const r = await sessionFetch(apiUrl('/v1/calendar/competitions?v=2'), {
     method: 'POST', headers: authHeaders(),
     body: JSON.stringify({ competitions, restore, owner, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   });
-  await handleApi<{ ok: boolean }>(r);
+  return (await handleApi<{ ok: boolean; event?: CompetitionEventRef }>(r)).event;
 }

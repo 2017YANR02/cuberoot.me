@@ -46,6 +46,8 @@ devsite add cuberoot "C:/实际项目目录/core" http://127.0.0.1:3000/zh -- "C
 
 首次启动会创建本地测试机构、示范讲师和课程。账号页支持 `admin1`–`admin5`（管理员）、`teacher1`–`teacher5`（讲师）及 `user1`–`user5`（普通参赛账号），密码均为 `password`。本地账号清单保存在 `.local-data/local-dev/accounts.json`。线上支付、通知供应商和真实线上账号需要各自的独立配置。
 
+未单独上传封面的课时用视频首帧作封面，需要带 `libwebp` 编码器的 FFmpeg。本地 API 优先使用 `DRIVE_FFMPEG_BIN_DIR` 指定的绝对目录。未指定时，依次检查仓库的 `.local-data/local-dev/bin/` 和系统 `PATH` 中的绝对目录。安装或更换后重启本地 API 即可，已有视频无需重新上传。
+
 同一局域网的设备可用 `cuberoot local --lan` 联调。启动器默认选取本机局域网地址，也可加 `--lan-address 本机IPv4` 指定网卡。终端会显示 HTTPS 地址和两个证书下载链接。网站证书随局域网 IP 变化重新签发，使用同一个本地根证书。
 
 在 iPhone 或 iPad 的 Safari 打开终端显示的 `.mobileconfig` 下载链接，在「设置 → 通用 → VPN 与设备管理」安装配置描述文件，再到「设置 → 通用 → 关于本机 → 证书信任设置」启用 **CubeRoot Local Development CA** 的完全信任。其他设备可下载 `.cer` 并导入受信任的根证书。完成后打开终端显示的 HTTPS 网址。证书下载端口为 3444，HTTPS 端口为 3443，视频媒体使用本机局域网的 TCP 7881 和 UDP 7882。 [Apple 的证书信任说明](https://support.apple.com/zh-cn/102390)

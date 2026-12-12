@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { useT } from '@/hooks/useT';
@@ -10,11 +10,12 @@ import type { PlatformActionId, PlatformActionResult, PlatformEntity } from '@/l
 import { commerceMoney, commerceRecord, commerceText, ticketAvailability } from './PlatformCommerceContent';
 
 type Quote = PlatformQuote;
+export type OrderAttempt = { quoteKey: string; key: string; active: boolean };
 const NO_ADDRESSES: PlatformEntity[] = [];
 type RunAction = (action:PlatformActionId,id?:string,payload?:Record<string,unknown>)=>Promise<PlatformActionResult|undefined>;
 
 /** A quote is advisory; creation applies the same server pricing again under its inventory locks. */
-export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,runAction}:{entity?:PlatformEntity;kind:'product_variant'|'event_ticket'|'course';addresses?:PlatformEntity[];busy:string|null;runAction:RunAction}) {
+export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,runAction,orderRequest: sharedRequest}:{orderRequest?:RefObject<OrderAttempt | null>;entity?:PlatformEntity;kind:'product_variant'|'event_ticket'|'course';addresses?:PlatformEntity[];busy:string|null;runAction:RunAction}) {
   const t=useT(); const user=useAuthUser();
   const data=entity?.data??{};
   const [now,setNow]=useState(0);
@@ -27,7 +28,8 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
   const [quoted, setQuote] = useState<{ key: string; value: Quote } | null>(null);
   const quote = quoted?.key === quoteKey ? quoted.value : null;const [quoting,setQuoting]=useState(false);const [error,setError]=useState('');
   const request=useRef<AbortController|null>(null);
-  const orderRequest = useRef<{ quoteKey: string; key: string; active: boolean } | null>(null);
+  const localRequest = useRef<OrderAttempt | null>(null);
+  const orderRequest = sharedRequest ?? localRequest;
   useEffect(()=>{if (!coursePurchase) setSelected(String(options[0]?.id??''));},[coursePurchase,options]);
   useEffect(()=>{if(!addresses.some(item=>item.id===address))setAddress(addresses.find(item=>item.data?.isDefault)?.id??addresses[0]?.id??'');},[addresses,address]);
   useEffect(()=>{request.current?.abort();setQuote(null);setError('');setQuoting(false);return()=>request.current?.abort();},[quoteKey]);
@@ -44,9 +46,21 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
     try {
       const next=await quotePlatformOrder([{[key]:selected,quantity:Number(quantity)}],coupon,controller.signal);
       if(!controller.signal.aborted)setQuote({ key: quoteKey, value: next });
-    } catch(reason) {if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:t('报价未完成，请重试。','Could not calculate the price. Try again.'));}
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      const message = reason instanceof Error ? reason.message : '';
+      if (coursePurchase && /coupon/i.test(message)) {
+        setError(/minimum/i.test(message) ? t('课程金额未达到优惠码的使用门槛。', 'This course costs less than the coupon minimum.')
+          : /member/i.test(message) ? t('此优惠码仅限有效会员使用。', 'Only active members can use this code.')
+            : /limit/i.test(message) ? t('此优惠码的使用次数已达上限。', 'This coupon has reached its usage limit.')
+              : /invalid|inactive/i.test(message) ? t('优惠码无效或已失效，请核对后重试。', 'This code is invalid or inactive. Check the code and try again.')
+                : t('此优惠码不适用于这门课程。', 'This code does not apply to this course.'));
+      } else {
+        setError(!coursePurchase && message || t('报价未完成，请重试。', 'Could not calculate the price. Try again.'));
+      }
+    }
     finally{if(!controller.signal.aborted)setQuoting(false);}
-  }, [canQuote, kind, selected, quantity, coupon, quoteKey, t]);
+  }, [canQuote, coursePurchase, kind, selected, quantity, coupon, quoteKey, t]);
   useEffect(() => {
     if (!coursePurchase || !canQuote) return;
     const delay = coupon.trim() ? 400 : 0;
@@ -55,7 +69,7 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
   }, [coursePurchase, canQuote, coupon, preview]);
   async function purchase(event: FormEvent) {
     event.preventDefault();
-    if (!quote || !canQuote || orderRequest.current?.active) return;
+    if (!quote || !canQuote || busy || orderRequest.current?.active) return;
     if (orderRequest.current?.quoteKey !== quoteKey) {
       orderRequest.current = { quoteKey, key: crypto.randomUUID(), active: false };
     }
@@ -69,10 +83,15 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
       });
     } finally { attempt.active = false; }
   }
-  return <form className="platform-domain-form" onSubmit={purchase}><h2>{t('确认购买','Review purchase')}</h2>
+  return <form className="platform-domain-form" onSubmit={purchase}>{!coursePurchase && <h2>{t('确认购买','Review purchase')}</h2>}
     <div className="platform-form-grid">{!coursePurchase && <><label><span>{t('选择规格或票种','Choose an option')}</span><select className="platform-field-control" value={selected} onChange={event=>setSelected(event.target.value)}>{options.map(item=><option key={String(item.id)} value={String(item.id)}>{commerceText(item,'title',t)} · {commerceMoney(item.amountMinor,item.currency)}</option>)}</select></label>
       <label><span>{t('数量','Quantity')}</span><input className="platform-field-control" type="number" min={1} max={Math.min(99,stock||99)} step={1} value={quantity} onChange={event=>setQuantity(event.target.value)} required /></label></>}
-      <label><span>{t('优惠码（可选）','Coupon code (optional)')}</span><div className="platform-write-actions"><input autoComplete="off" className="platform-field-control" value={coupon} maxLength={64} onChange={event=>setCoupon(event.target.value)} />{coupon?<ClearButton onClick={()=>setCoupon('')} />:null}</div></label>
+      <label><span>{t('优惠码（可选）','Coupon code (optional)')}</span><div className="platform-write-actions platform-coupon-field"><input autoComplete="off" className="platform-field-control" value={coupon} maxLength={64}
+        disabled={coursePurchase && !!busy}
+        onKeyDown={event => {
+          if (coursePurchase && event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
+        }}
+        onChange={event=>setCoupon(event.target.value)} />{coupon && !(coursePurchase && busy)?<ClearButton onClick={()=>setCoupon('')} />:null}</div></label>
       {physical?<label><span>{t('收货地址','Shipping address')}</span><select className="platform-field-control" value={address} onChange={event=>setAddress(event.target.value)} required>{addresses.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label>:null}
     </div>
     {unavailable?<p role="status">{t('此规格或票种当前不可购买，请选择其他选项。','This option is currently unavailable. Choose another option.')}</p>:null}
@@ -82,9 +101,14 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
         : error ? <button type="button" className="platform-button" disabled={!canQuote || !!busy} onClick={() => void preview()}>{t('重新计算价格', 'Retry price calculation')}</button> : null)
         : <button type="button" className="platform-button" disabled={!canQuote || quoting || !!busy} onClick={() => void preview()}>{quoting ? t('计算中…','Calculating…') : t('应用优惠并确认金额','Apply coupon and confirm total')}</button>}
     {error?<p role="alert">{error}</p>:null}
-    {quote?<div className="platform-quote" aria-live="polite"><span>{t('商品金额','Subtotal')}: {commerceMoney(quote.subtotalAmountMinor,quote.currency)}</span><span>{t('优惠','Discount')}: {commerceMoney(quote.discountAmountMinor,quote.currency)}</span><strong>{t('应付','Total')}: {commerceMoney(quote.totalAmountMinor,quote.currency)}</strong>{quote.member?<span>{t('已按当前会员权益计价。','Your current membership pricing has been applied.')}</span>:null}<span>{t('下单时再次核对价格与库存。','Price and availability are checked again when you place the order.')}</span></div>:null}
+    {coursePurchase && quote ? <div className="platform-quote" aria-live="polite">
+      <div><span>{t('课程金额', 'Course price')}</span><span>{commerceMoney(quote.subtotalAmountMinor, quote.currency)}</span></div>
+      {quote.discountAmountMinor > 0 && <div><span>{t('优惠', 'Discount')}</span><span>−{commerceMoney(quote.discountAmountMinor, quote.currency)}</span></div>}
+      {quote.member && <span>{t('已按当前会员权益计价。', 'Your current membership pricing has been applied.')}</span>}
+      <div className="platform-checkout-total"><span>{t('应付金额', 'Total due')}</span><strong>{commerceMoney(quote.totalAmountMinor, quote.currency)}</strong></div>
+    </div> : quote?<div className="platform-quote" aria-live="polite"><span>{t('商品金额','Subtotal')}: {commerceMoney(quote.subtotalAmountMinor,quote.currency)}</span><span>{t('优惠','Discount')}: {commerceMoney(quote.discountAmountMinor,quote.currency)}</span><strong>{t('应付','Total')}: {commerceMoney(quote.totalAmountMinor,quote.currency)}</strong>{quote.member?<span>{t('已按当前会员权益计价。','Your current membership pricing has been applied.')}</span>:null}<span>{t('下单时再次核对价格与库存。','Price and availability are checked again when you place the order.')}</span></div>:null}
     <div className="platform-write-actions platform-form-actions">
-      <button type="submit" className="platform-button platform-button-primary" disabled={!quote||!canQuote||!!busy}>{busy?t('处理中…','Working…'):coursePurchase ? t('立即购买', 'Buy now') : t('创建订单','Place order')}</button>
+      <button type="submit" className="platform-button platform-button-primary" disabled={!quote||!canQuote||!!busy}>{busy?t('处理中…','Working…'):coursePurchase ? t('提交订单', 'Place order') : t('创建订单','Place order')}</button>
     </div>
   </form>;
 }

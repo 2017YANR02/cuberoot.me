@@ -207,7 +207,8 @@
   max-width: calc(100vw - 32px);
   text-align: center;
 }
-.comp-calendar-error { font-size: 0.8rem; font-weight: normal; }
+.comp-calendar-note { margin-inline-start: 4px; white-space: normal; }
+.comp-calendar-note, .comp-calendar-error { font-size: 0.8rem; font-weight: normal; }
 .comp-title-icon:hover {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
@@ -225,6 +226,7 @@
 /* 已取消比赛横幅 — 详情页顶部显著提示(权威源:WCA competitions API 的 cancelled_at) */
 .comp-cancelled-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin: 0 0 16px;

@@ -45,16 +45,21 @@ export function ao5ReportData(competition: OnlineCompetition, row: CompetitionRe
 
 export function useCompetitionResults(id: string, revision: number, enabled = true) {
   const t = useT();
-  const [results, setResults] = useState<CompetitionResult[]>([]);
-  const [error, setError] = useState('');
+  const [snapshot, setSnapshot] = useState<{
+    id: string; results: CompetitionResult[]; error: string;
+  } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    void listCompetitionResults(id).then(result => { if (active) { setResults(result.results); setError(''); } })
-      .catch(error => { if (active) setError(competitionErrorMessage(error, t('成绩加载失败，请刷新后重试。', 'Could not load results. Refresh to try again.'))); });
+    void listCompetitionResults(id).then(result => {
+      if (active) setSnapshot({ id, results: result.results, error: '' });
+    }).catch(cause => {
+      const error = competitionErrorMessage(cause, t('成绩加载失败，请刷新后重试。', 'Could not load results. Refresh to try again.'));
+      if (active) setSnapshot({ id, results: [], error });
+    });
     return () => { active = false; };
   }, [enabled, id, revision, t]);
-  return { results, error };
+  return enabled && snapshot?.id === id ? snapshot : { results: [], error: '' };
 }
 
 const width = 760;

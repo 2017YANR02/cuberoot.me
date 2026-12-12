@@ -1,8 +1,33 @@
 import { useEffect, useState } from 'react';
 import { competitionDateTime } from '@/lib/competition-date';
-import type { CompetitionRegistration, CompetitionSession, OnlineCompetition } from '@/lib/online-competition-api';
+import { COMPETITION_PAID_BRACKET_LEAD_MS, COMPETITION_REFUND_TEMPLATES, COMPETITION_RESERVATION_MS, competitionProjectSupported } from '@cuberoot/shared/timer';
+import type { CompetitionDevice, CompetitionMode, CompetitionProject, OnlineCompetitionSummary, CompetitionRegistration, CompetitionSession, OnlineCompetition } from '@/lib/online-competition-api';
 
-export const COMPETITION_RESERVATION_MS = 30 * 60 * 1000;
+export function competitionProjectBookable(
+  competition: Pick<OnlineCompetitionSummary, 'format' | 'supervisionMode' | 'startsAt' | 'baseFeeMinor'> & { hasChief?: boolean },
+  project: Pick<CompetitionProject, 'device' | 'amountMinor'>,
+  now = 0,
+) {
+  return competition.hasChief !== false
+    && competitionProjectSupported(competition.supervisionMode ?? 'supervised', competition.format ?? 'average', project.device)
+    && !(competition.format === 'advancement' && (project.amountMinor > 0 || (competition.baseFeeMinor ?? 0) > 0) && now >= Date.parse(competition.startsAt) - COMPETITION_PAID_BRACKET_LEAD_MS);
+}
+
+type Translate = (zh: string, en: string) => string;
+
+export function competitionEquipment(mode: CompetitionMode, device: CompetitionDevice) {
+  return { camera: mode === 'supervised' || (mode === 'self_service' && device === 'ordinary'), smart: device === 'smart' };
+}
+
+export function competitionEquipmentText(mode: CompetitionMode, device: CompetitionDevice, t: Translate) {
+  const { camera, smart } = competitionEquipment(mode, device);
+  return [
+    camera && (mode === 'supervised'
+      ? t('视频监督需摄像头和支持视频通话的浏览器。', 'Video supervision requires a camera and a browser that supports video calls.')
+      : t('检录需开启摄像头，请允许浏览器访问。', 'Allow your browser to use your camera for check-in.')),
+    smart && t('需连接智能魔方，请使用支持网页蓝牙的浏览器或支持蓝牙的客户端。', 'Connect a smart cube through a Web Bluetooth browser or a Bluetooth-enabled app.'),
+  ].filter(Boolean).join(' ');
+}
 
 export const competitionMoney = (minor: number, currency = 'CNY') =>
   new Intl.NumberFormat('zh-CN', { style: 'currency', currency }).format(minor / 100);
@@ -82,10 +107,25 @@ export function competitionPriceWithCurrency(minor: number, currency: string) {
   return `${competitionMoney(minor, currency)} ${currency}`;
 }
 
-/** The two published refund templates have a known cutoff. Custom policies do not. */
-export function competitionRefundRestricted(competition: Pick<OnlineCompetition, 'startsAt' | 'refundTemplate'>, now: number) {
+type RefundRule = Pick<OnlineCompetition, 'startsAt' | 'refundTemplate'>;
+
+export function refundDeadline(competition: RefundRule) {
   const starts = Date.parse(competition.startsAt);
-  if (!now || !Number.isFinite(starts)) return false;
-  if (competition.refundTemplate === 'before_24h') return now > starts - 86_400_000;
-  return competition.refundTemplate === 'before_start' && now >= starts;
+  if (competition.refundTemplate === 'before_24h') return starts - 86_400_000;
+  return competition.refundTemplate === 'before_start' ? starts : NaN;
+}
+
+export function competitionRefundText(competition: RefundRule & { refundPolicy: string }, t: Translate) {
+  const template = competition.refundTemplate;
+  if (template !== 'before_24h' && template !== 'before_start') return competition.refundPolicy || t('尚未公布', 'Not yet published');
+  const rule = COMPETITION_REFUND_TEMPLATES[template];
+  const deadline = refundDeadline(competition);
+  if (!Number.isFinite(deadline)) return t(rule.zh, rule.en);
+  const time = competitionDateTime(new Date(deadline).toISOString());
+  return t(`${rule.zh}（${time} 北京时间）`, `${rule.en} (${time} UTC+8)`);
+}
+
+export function competitionRefundRestricted(competition: RefundRule, now: number) {
+  const deadline = refundDeadline(competition);
+  return competition.refundTemplate === 'before_24h' ? now > deadline : now >= deadline;
 }

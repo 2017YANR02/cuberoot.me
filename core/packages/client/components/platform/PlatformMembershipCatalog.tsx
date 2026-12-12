@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CheckCircle2 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { useAuthUser } from '@/lib/auth-store';
@@ -69,7 +70,6 @@ export function PlatformMembershipCatalog({ definition, entities, busy, runActio
   const [memberships, setMemberships] = useState<PlatformMembership[] | null>(null);
   const [planError, setPlanError] = useState<Error | null>(null);
   const [membershipError, setMembershipError] = useState<Error | null>(null);
-  const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -107,24 +107,23 @@ export function PlatformMembershipCatalog({ definition, entities, busy, runActio
   }, [definition.id, revision, routeEntities, user]);
   const activePlanIds = new Set((memberships ?? []).filter((membership) => membership.isActive).map((membership) => membership.planId));
   const purchase = async (plan: PlatformMembershipPlan) => {
-    const response = await runAction('create-order', undefined, {
+    await runAction('create-order', undefined, {
       sellableType: 'platform_membership',
       sellableId: plan.id,
       quantity: 1,
     });
-    if (typeof response?.id === 'string') setCreatedOrderId(response.id);
   };
   return (
-    <div className="platform-domain-stack">
+    <div className="platform-membership">
       {definition.id === 'me-membership' ? (
-        <section className="platform-domain-actions">
+        <section>
           <h2>{t('当前课程会员', 'Current course memberships')}</h2>
-          {memberships === null ? <PlatformState kind="loading" /> : memberships.length === 0 ? <PlatformState kind="empty" message={t('当前没有课程会员，可从下面的套餐开始购买。', 'You do not have a course membership yet. Choose a plan below to get started.')} /> : (
-            <div className="platform-detail-list">
+          {memberships === null ? <PlatformState kind="loading" /> : memberships.length === 0 ? <p className="platform-domain-note">{t('当前没有课程会员。', 'You do not have a course membership yet.')}</p> : (
+            <div className="platform-membership-current">
               {memberships.map((membership) => (
-                <div key={membership.id}>
+                <div key={membership.id} data-active={membership.isActive}>
                   <strong>{t(membership.planNameZh, membership.planNameEn)}</strong>
-                  <span>{membership.isActive ? t('生效中', 'Active') : membership.status === 'active' && Date.parse(membership.validFrom) > Date.now() ? t('尚未生效', 'Not active yet') : t('已失效', 'Inactive')}</span>
+                  <span className="platform-member-status">{membership.isActive && <CheckCircle2 aria-hidden size={16} />}{membership.isActive ? t('生效中', 'Active') : membership.status === 'active' && Date.parse(membership.validFrom) > Date.now() ? t('尚未生效', 'Not active yet') : t('已失效', 'Inactive')}</span>
                   <span>{t('有效期', 'Validity')}: {membership.validFrom.slice(0, 10)} – {membership.validUntil?.slice(0, 10) ?? t('永久', 'Lifetime')}</span>
                 </div>
               ))}
@@ -132,11 +131,12 @@ export function PlatformMembershipCatalog({ definition, entities, busy, runActio
           )}
         </section>
       ) : null}
-      <section className="platform-domain-actions">
+      <section>
         {definition.id !== 'membership' ? <h2>{t('课程权益套餐', 'Course entitlement plans')}</h2> : null}
         {membershipError ? <PlatformState kind="error" message={t('暂时无法确认现有会员状态，购买操作已停用。', 'Your current membership status could not be confirmed, so purchasing is temporarily disabled.')} onRetry={() => setRevision((value) => value + 1)} /> : null}
-        {planError ? <PlatformState kind="error" message={planError.message} onRetry={() => setRevision((value) => value + 1)} /> : plans === null ? <PlatformState kind="loading" /> : plans.length === 0 ? <PlatformState kind="empty" message={t('当前没有在售课程权益套餐。', 'There are no course entitlement plans on sale.')} /> : (
-          <div className="platform-detail-list">
+        {planError ? <PlatformState kind="error" message={planError.message} onRetry={() => setRevision((value) => value + 1)} /> : plans === null ? <PlatformState kind="loading" /> : plans.length === 0 ? <PlatformState kind="empty" title={t('当前没有在售课程权益套餐。', 'There are no course entitlement plans on sale.')}
+          action={{ href: '/platform/courses', label: t('浏览课程', 'Browse courses') }} /> : (
+          <div className="platform-plan-list">
             {plans.map((plan) => {
               const active = activePlanIds.has(plan.id);
               const name = t(plan.nameZh, plan.nameEn);
@@ -149,10 +149,15 @@ export function PlatformMembershipCatalog({ definition, entities, busy, runActio
                     ? t(`${plan.periodCount} 个月`, `${plan.periodCount} month${plan.periodCount === 1 ? '' : 's'}`)
                     : t(`${plan.periodCount} 年`, `${plan.periodCount} year${plan.periodCount === 1 ? '' : 's'}`);
               return (
-                <div key={plan.id}>
-                  <strong>{name}</strong>
-                  {description ? <span>{description}</span> : null}
-                  <span>{period}　{formatMinor(plan.amountMinor, plan.currency)}</span>
+                <article key={plan.id}>
+                  <div>
+                    <h3>{name}</h3>
+                    {description && <p>{description}</p>}
+                  </div>
+                  <div className="platform-plan-price">
+                    <strong>{formatMinor(plan.amountMinor, plan.currency)}</strong>
+                    <span>{period}</span>
+                  </div>
                   {user ? (
                     <button
                       type="button"
@@ -163,12 +168,11 @@ export function PlatformMembershipCatalog({ definition, entities, busy, runActio
                       {busy === 'create-order' ? t('处理中…', 'Working…') : active ? t('续期', 'Renew') : t('购买', 'Purchase')}
                     </button>
                   ) : <AppLink className="platform-button platform-button-primary" href="/platform/login" prefetch={false}>{t('登录后购买', 'Sign in to purchase')}</AppLink>}
-                </div>
+                </article>
               );
             })}
           </div>
         )}
-        {createdOrderId ? <AppLink className="platform-button" href={`/platform/orders/${encodeURIComponent(createdOrderId)}`} prefetch={false}>{t('继续支付新订单', 'Continue to payment')}</AppLink> : null}
       </section>
     </div>
   );

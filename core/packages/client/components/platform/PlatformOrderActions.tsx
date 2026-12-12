@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { competitionRefundText } from '@/components/competitions/competition-registration';
+import { useCompetitionRefundTerms } from './useCompetitionRefundTerms';
 import BoolToggle from '@/components/BoolToggle';
 import { useT } from '@/hooks/useT';
 import { approveCompetitionOrderRefund, listCompetitionOrderRefunds, refreshCompetitionOrderRefund, rejectCompetitionOrderRefund, requestCompetitionOrderRefund, type CompetitionRefund } from '@/lib/online-competition-api';
@@ -25,14 +27,10 @@ function PlatformOrderRefunds({ entity, orderId, admin = false, manualFallback, 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
-  const rawItems = Array.isArray(entity?.data?.items) ? entity.data.items : [];
-  const competitionOrder = rawItems.length > 0 && rawItems.every(raw => {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
-    const item = raw as Record<string, unknown>;
-    return item.sellableType === 'event_ticket' && !!item.snapshot && typeof item.snapshot === 'object' && 'competition' in item.snapshot;
-  });
-  const enabled = !!orderId && !!entity?.data && Number(entity.data.totalAmountMinor) > 0 && (admin || competitionOrder);
   const status = typeof entity?.data?.status === 'string' ? entity.data.status : entity?.status;
+  const paid = !!orderId && Number(entity?.data?.totalAmountMinor) > 0 && (admin || status !== 'pending_payment');
+  const { competitionOrder, policy, expired, includesBase, withdrawn } = useCompetitionRefundTerms(entity?.data?.items, paid);
+  const enabled = paid && (admin || competitionOrder);
   const shouldPoll = items.some(item => item.status === 'requested' || item.status === 'pending' || (item.status === 'failed' && !!item.approvedAt));
   useEffect(() => { if (status !== 'refunded' && items.some(item => item.status === 'succeeded')) onSaved?.(); }, [items, onSaved, status]);
   useEffect(() => {
@@ -51,18 +49,31 @@ function PlatformOrderRefunds({ entity, orderId, admin = false, manualFallback, 
     const interval = shouldPoll ? window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 10000) : undefined;
     return () => { active = false; window.clearInterval(interval); };
   }, [enabled, orderId, revision, shouldPoll, t]);
-  if (!enabled) return null;
+  if (!enabled) return withdrawn && status === 'fulfilled'
+    ? <p role="status">{t('已退出该组比赛。', 'You withdrew from this division.')}</p> : null;
   const activeRefund = items.some(item => item.approvedAt || ['requested', 'pending', 'succeeded', 'chargeback'].includes(item.status));
-  const canRequest = competitionOrder && !loading && !error && !activeRefund && Number(entity?.data?.totalAmountMinor ?? 0) > 0 && ['paid', 'partially_fulfilled', 'fulfilled'].includes(status ?? '');
+  const canRequest = competitionOrder && !expired && !loading && !error && !activeRefund && Number(entity?.data?.totalAmountMinor ?? 0) > 0 && ['paid', 'partially_fulfilled', 'fulfilled'].includes(status ?? '');
   async function act(action: () => Promise<CompetitionRefund>) {
     if (busy) return;
     setBusy(true); setError('');
     try { const result = await action(); setItems(current => [result, ...current.filter(item => item.id !== result.id)]); setConfirmedId(''); setRevision(value => value + 1); }
-    catch (error) { setError(error instanceof Error ? error.message : t('退款操作未完成，请重试。', 'Could not complete the refund action. Try again.')); }
+    catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      setError(message === 'Cancel or refund paid additional registrations first'
+        ? t('请先取消待付款的增报订单，或完成已付款增报订单的退款。', 'Cancel pending additions or refund paid additions first.')
+        : message === 'A free additional registration is already in use'
+          ? t('免费增报的项目已使用，请联系主办方核对。', 'A free additional entry is already in use. Contact the organizer.')
+          : message || t('退款操作未完成，请重试。', 'Could not complete the refund action.'));
+    }
     finally { setBusy(false); }
   }
   const labels: Record<string, string> = { requested: t('等待平台审核', 'Awaiting platform review'), pending: t('支付渠道处理中', 'Payment provider processing'), succeeded: t('退款成功', 'Refund completed'), failed: t('退款异常，需平台处理', 'Refund issue: platform review required'), cancelled: t('退款申请已拒绝', 'Refund request declined'), chargeback: t('支付争议处理中', 'Payment dispute in progress') };
-  return <section className="platform-domain-actions"><h2>{t('退款', 'Refunds')}</h2>
+  return <section className="platform-domain-actions platform-refunds"><h2>{t('退款', 'Refunds')}</h2>
+    {policy && <p className="platform-domain-note">{competitionRefundText(policy, t)}</p>}
+    {includesBase && !expired && !activeRefund && <p className="platform-domain-note">
+      {t('退还基础报名费前，须先处理其他付费增报订单。未使用的免费增报会一并取消。', 'Paid additions must be resolved before the base fee is refunded. Unused free additions will be cancelled with it.')}
+    </p>}
+    {expired && !activeRefund && <p>{t('已过退款申请截止时间。', 'The refund request deadline has passed.')}</p>}
     {loading ? <p role="status" className="platform-domain-note"><LoadingIndicator>{t('正在查询退款状态…', 'Loading refund status…')}</LoadingIndicator></p> : null}
     {items.map(item => <div key={item.id} className="platform-domain-stack"><p><strong>{labels[item.status] ?? t('等待确认', 'Awaiting confirmation')}</strong> {new Intl.NumberFormat(undefined, { style: 'currency', currency: item.currency }).format(Number(item.amountMinor) / 100)}</p><p className="platform-domain-note">{item.reasonCode}</p>{item.rejectionReason ? <p>{t('拒绝原因：', 'Declined because: ')}{item.rejectionReason}</p> : null}
       {item.approvedAt && item.status !== 'succeeded' ? <p className="platform-domain-note">{t('已批准的退款正在核对支付渠道结果。收到成功结果前，不视为退款完成。', 'The approved refund is being reconciled with the payment provider. It is complete only after success is confirmed.')}</p> : null}
@@ -135,7 +146,7 @@ export function PlatformAdminOrderActions(props: CommonProps) {
   const canReturn = status === 'partially_refunded' || status === 'refunded';
   const canRefund = ['paid', 'partially_fulfilled', 'fulfilled'].includes(status ?? '');
   return (
-    <div className="platform-domain-stack">
+    <div className="platform-domain-stack platform-fulfillment">
       <PlatformOrderRefunds key={orderId} entity={entity} orderId={orderId} admin onSaved={props.onSaved} manualFallback={canRefund ? <DomainForm definition={definition} entity={entity} resourceId={orderId} busy={busy} runAction={runAction} spec={{
         title: text('登记已完成的全额退款', 'Record a completed full refund'),
         action: 'admin-refund',

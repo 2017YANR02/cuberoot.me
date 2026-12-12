@@ -38,7 +38,7 @@ describe.skipIf(!databaseUrl)('competition migration and concurrent registration
     db=postgres(databaseUrl!,{max:4,connection:{search_path:schema}});
     await db.unsafe(`
       CREATE TABLE app_users(id BIGINT PRIMARY KEY);
-      CREATE TABLE organizations(id UUID PRIMARY KEY,status TEXT NOT NULL);
+      CREATE TABLE organizations(id UUID PRIMARY KEY,status TEXT NOT NULL,competition_organizer_approved_at TIMESTAMPTZ);
       CREATE TABLE organization_members(organization_id UUID,user_id BIGINT,status TEXT,role TEXT);
       CREATE TABLE platform_events(id UUID PRIMARY KEY,status TEXT,starts_at TIMESTAMPTZ,ends_at TIMESTAMPTZ,created_by_user_id BIGINT);
       CREATE TABLE platform_event_ticket_types(
@@ -59,6 +59,7 @@ describe.skipIf(!databaseUrl)('competition migration and concurrent registration
       '0357_competition_double_elimination.sql',
       '0365_competition_test_mode.sql',
       '0383_competition_supervisor_pool.sql',
+      '0414_competition_base_fee.sql',
     ]) {
       await db.unsafe(readFileSync(new URL('../migrations/' + migration, import.meta.url), 'utf8'));
     }

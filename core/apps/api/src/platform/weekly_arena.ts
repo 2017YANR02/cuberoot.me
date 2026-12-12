@@ -34,7 +34,7 @@ const RANK_COLUMNS = `${SCORE_COLUMNS}, u.display_name AS "displayName", u.wca_i
   e.country_iso2 AS "countryCode", e.region_code AS "regionCode"`;
 const ATTEMPT_COLUMNS = `a.id::text AS "attemptId", a.attempt_number AS "attemptNumber", a.centiseconds,
   a.penalty, a.effective_cs AS "effectiveCs", a.recorded_at AS "recordedAt", a.review_required AS "reviewRequired",
-  (r.report IS NOT NULL AND a.effective_cs IS NOT NULL) AS "hasReplay"`;
+  (r.report IS NOT NULL AND a.effective_cs IS NOT NULL AND a.invalidated_at IS NULL) AS "hasReplay"`;
 
 function standingsScope({ week, project, country, region, continent }: WeeklyScope) {
   const params: unknown[] = [week, project];
@@ -160,7 +160,7 @@ export async function weeklyMe(db: PlatformDb, scope: WeeklyScope, userId: numbe
   const [position, top20Attempts, recentAttempts, open] = await Promise.all([
     entry.qualified && !entry.disqualified ? weeklyPosition(db, scope, entry.entryId) : empty,
     snapshotAttempts(db, entry.entryId),
-    platformQuery<WeeklyArenaAttempt>(db, `SELECT ${ATTEMPT_COLUMNS},a.dnf_reason AS "dnfReason" FROM weekly_arena_attempts a
+    platformQuery<WeeklyArenaAttempt>(db, `SELECT ${ATTEMPT_COLUMNS},a.invalidated_at IS NOT NULL AS invalidated,a.dnf_reason AS "dnfReason" FROM weekly_arena_attempts a
       LEFT JOIN weekly_arena_device_reports r ON r.attempt_id=a.id
       WHERE a.entry_id=$1 AND a.recorded_at IS NOT NULL ORDER BY a.attempt_number DESC LIMIT 20`, [entry.entryId]),
     withinWeeklyArenaGrace(window.endsAt, now) ? findOpen(db, entry.entryId) : [],

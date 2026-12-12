@@ -1,5 +1,6 @@
 'use client';
 import MoreToggle from '@/components/MoreToggle';
+import { Tooltip } from '@/components/Tooltip';
 import { SettingsPopover } from '@/components/TrainingSettings';
 import PersonLink from '@/components/PersonLink';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -49,7 +50,7 @@ import {
 } from '@/lib/comp-records';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { loadFlagData, personFlagIso2, countryToIso2 } from '@/lib/country-flags';
-import { defaultCancelledCutoffIso, isCancelledComp, competitionCountryOptions, competitionMatchesQuery } from '@/lib/comp-search';
+import { CANCELLED_BUFFER_DAYS, defaultCancelledCutoffIso, isCancelledComp, competitionCountryOptions, competitionMatchesQuery } from '@/lib/comp-search';
 import { countryName } from '@/lib/country-name';
 import { expandCountrySelection } from '@/lib/continent';
 import { fetchCompRounds } from '@/lib/comp-wcif';
@@ -398,7 +399,7 @@ function CompModal({ comp, isZh, onClose, t, cancelled, loggedIn, followed, onTo
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   // 报名状态 pill — 与卡片/列表同口径(已结束→「比赛已结束」;否则下一个里程碑;已过且无字段补「报名已截止」)
   const { zone } = useDisplayTimeZone();
-  const reg = regCardPill(comp, todayStart, zone);
+  const reg = regCardPill(comp, todayStart, zone, cancelled);
 
   // 单场弹窗 = 一张卡片(CompCard 同款),底部嵌纪录区(过去比赛才有);轮次缺省时单场可懒拉 WCIF。
   return (
@@ -936,7 +937,7 @@ function CalendarPageInner() {
         const d = daysBetween(parseLocalDate(comp.start_date), parseLocalDate(comp.end_date || comp.start_date)) + 1;
         if (d !== daysFilter) return false;
       }
-      if (validYM(dateFrom) || validYM(dateTo)) {
+      if (viewMode === 'list' && (validYM(dateFrom) || validYM(dateTo))) {
         const ym = comp.start_date.slice(0, 7);
         if (validYM(dateFrom) && ym < dateFrom) return false;
         if (validYM(dateTo) && ym > dateTo) return false;
@@ -947,7 +948,7 @@ function CalendarPageInner() {
       if (h2hOnly && !(comp.h2h_events && comp.h2h_events.length > 0)) return false;
       return true;
     },
-    [compQuery, selectedCuberCompIds, countryFilterSet, eventFilters, daysFilter, dateFrom, dateTo, cancelledFilter, cancelledCutoffIso, debutIds, dualOnly, h2hOnly],
+    [compQuery, selectedCuberCompIds, countryFilterSet, eventFilters, daysFilter, viewMode, dateFrom, dateTo, cancelledFilter, cancelledCutoffIso, debutIds, dualOnly, h2hOnly],
   );
 
   // 中国内地比赛 WCA WCIF 多无报名数据(报名走 cubing.com),用 cn_upcoming_registrations(compId→WCA ID 列表)
@@ -1246,16 +1247,18 @@ function CalendarPageInner() {
               {filtersOpen && (
                 /* anchored-panel: clamped (usePanelClamp) */
                 <div className="comp-filters-panel" ref={filtersPanelRef}>
-                  <div
-                    className="comp-filters-row"
-                    title={tr({ zh: '只看已取消的比赛', en: 'Show only cancelled competitions' })}
-                  >
-                    <BoolToggle
-                      value={cancelledFilter === 'only'}
-                      onChange={(v) => setCancelledFilter(v ? 'only' : 'all')}
-                      label={tr({ zh: '已取消', en: 'Cancelled only' })}
-                    />
-                  </div>
+                  <Tooltip content={tr({
+                    zh: `比赛结束已超过 ${CANCELLED_BUFFER_DAYS} 天，历史记录中没有比赛项目。是否取消以 WCA 公告为准。`,
+                    en: `The event list is empty more than ${CANCELLED_BUFFER_DAYS} days after the end date. Check WCA for confirmation.`,
+                  })}>{tip => (
+                    <div {...tip} className="comp-filters-row">
+                      <BoolToggle
+                        value={cancelledFilter === 'only'}
+                        onChange={(v) => setCancelledFilter(v ? 'only' : 'all')}
+                        label={tr({ zh: '历史疑似取消', en: 'Possibly cancelled' })}
+                      />
+                    </div>
+                  )}</Tooltip>
                   <div
                     className="comp-filters-row"
                     title={tr({ zh: '双轮赛制：只显示含双轮项目的比赛（WCA Reg 9v，2026 新规，前两轮合并排名、不淘汰）。含双轮的项目在下方列表里带强调色圈', en: 'Dual rounds: show only competitions with a dual-round event (WCA Reg 9v, new in 2026 — first two rounds combined, no elimination). Dual events are ringed in the list below' })}
@@ -1343,6 +1346,7 @@ function CalendarPageInner() {
 
       <div className="month-bar">
         <CompetitionViewToggle view={viewMode} onViewChange={next => {
+          setPickerOpen(null);
           if (next === 'list') setMode('all');
           if (next === 'globe') void setViewMode(next);
           else void setViewMode(next, { history: viewMode === 'globe' ? 'push' : 'replace' });
@@ -1654,7 +1658,8 @@ function CalendarPageInner() {
             <div className="reg-cards">
               {cardComps.map((c) => {
                 // 已结束→「比赛已结束」;已开赛无字段补「报名已截止」灰胶囊,避免卡片裸着没胶囊(与列表/首页同口径)。
-                const reg = regCardPill(c, cardTodayStart, zone);
+                const suspected = isCancelledComp(c, cancelledCutoffIso);
+                const reg = regCardPill(c, cardTodayStart, zone, suspected);
                 return (
                   <CompCardWithRounds
                     key={c.id}
@@ -1662,7 +1667,7 @@ function CalendarPageInner() {
                     isZh={isZh}
                     lang={isZh ? 'zh' : 'en'}
                     pill={reg ? { when: reg.when, word: reg.word, tone: reg.tone } : null}
-                    dimmed={isCancelledComp(c, cancelledCutoffIso)}
+                    dimmed={suspected}
                     follow={{ followed: follows.has(c.id), onToggle: toggleFollow, loggedIn: followLoggedIn, onRequireLogin: login }}
                     roundsSeed={wcaRoundsSeed(c.rounds)}
                   />
@@ -1741,7 +1746,7 @@ function CalendarPageInner() {
                       })()}
                       <Flag iso2={bar.comp.country} />
                       {follows.has(bar.comp.id) && <FollowMark />}
-                      <span className="event-bar-name">{displayName}</span>
+                      <span className="event-bar-name">{cancelled && tr({ zh: '疑似取消 · ', en: 'Possibly cancelled · ' })}{displayName}</span>
                     </button>
                   );
                 })}
@@ -1819,6 +1824,7 @@ function CalendarPageInner() {
                           }}
                           onMouseEnter={prefetchRounds}
                           onFocus={prefetchRounds}
+                          aria-label={tile.allCancelled ? tr({ zh: `疑似取消 · ${titleText}`, en: `Possibly cancelled · ${titleText}` }) : titleText}
                           title={titleText}
                         >
                           <Flag iso2={c.country} />
@@ -1869,7 +1875,7 @@ function CalendarPageInner() {
           isZh={isZh}
         />
       )}
-      {(pickerOpen === 'from' || pickerOpen === 'to') && (() => {
+      {viewMode === 'list' && (pickerOpen === 'from' || pickerOpen === 'to') && (() => {
         const cur = pickerOpen === 'from' ? dateFrom : dateTo;
         const validYears = [...yearMonthsMap.keys()].sort((a, b) => a - b);
         const fallbackY = validYears.length > 0 ? validYears[validYears.length - 1] : new Date().getFullYear();
@@ -1925,7 +1931,8 @@ function CalendarPageInner() {
                 })
                 .map((c) => {
                   // 与卡片视图同口径:已结束→「比赛已结束」;已开赛无字段补「报名已截止」灰胶囊
-                  const reg = regCardPill(c, cardTodayStart, zone);
+                  const suspected = isCancelledComp(c, cancelledCutoffIso);
+                  const reg = regCardPill(c, cardTodayStart, zone, suspected);
                   return (
                     <CompCardWithRounds
                       key={c.id}
@@ -1933,7 +1940,7 @@ function CalendarPageInner() {
                       isZh={isZh}
                       lang={isZh ? 'zh' : 'en'}
                       pill={reg ? { when: reg.when, word: reg.word, tone: reg.tone } : null}
-                      dimmed={isCancelledComp(c, cancelledCutoffIso)}
+                      dimmed={suspected}
                       follow={{ followed: follows.has(c.id), onToggle: toggleFollow, loggedIn: followLoggedIn, onRequireLogin: login }}
                       roundsSeed={wcaRoundsSeed(c.rounds)}
                       topCubers={dayListShowCubers ? c.top_cubers : null}

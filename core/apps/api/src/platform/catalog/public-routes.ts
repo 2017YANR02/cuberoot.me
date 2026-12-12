@@ -1,16 +1,22 @@
+import { presentLessonTasks } from './lesson-tasks.js';
+import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH } from '@cuberoot/shared/wca-events';
 import { requirePlatformActor } from '../auth.js';
 import { platformQuery, platformDb, courseEntitlementPredicate, findCourseReviewEntitlement, type PlatformDb } from '../db.js';
 import { badRequest, notFound } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { pagination, resourceId, positiveIntegerParam } from '../validation.js';
-import { platformLessonCoverToken } from '../media_access.js';
 import { courseKey, isCoursePublisher } from './course-access.js';
 import { COURSE_PRESENTATION, COURSE_PROJECTION, LESSON_FIRST_PUBLICATION } from './course-fields.js';
 import { type Hono } from 'hono';
 
+const puzzleSearchLabels = Object.fromEntries(Object.keys(EVENT_DISPLAY_ZH).map(id => {
+  const en = EVENT_DISPLAY_EN[id] ?? '';
+  return [`puzzle:${id}`, [EVENT_DISPLAY_ZH[id], en, en.replaceAll('×', 'x')].join(' ')];
+}));
+
 const REVIEW_PAGE_SIZE = 10;
 const MAX_REVIEW_PAGE = 10000;
-type CourseOutlineLesson = { id: string; accessScope: string; coverId: string | null; revision: number };
+type CourseOutlineLesson = { id: string; hasPoster: boolean };
 // Keep the list and detail views on the same public instructor identity.
 // A published course uses the chosen author name even when its teaching
 // directory page is hidden; hidden profiles never receive a public link.
@@ -36,11 +42,12 @@ const PUBLIC_COURSE_FALLBACK_COVER = `
     SELECT '/v1/platform/lessons/' || l.id::text || '/cover'
     FROM platform_lessons l
     JOIN platform_lesson_revisions lr ON lr.lesson_id=l.id AND lr.revision=l.current_revision
-    WHERE l.course_id=c.id AND l.status='published' AND l.access_scope='public'
+    WHERE l.course_id=c.id AND l.status='published' AND lr.status='published'
       AND EXISTS (SELECT 1 FROM platform_media_assets m
         WHERE m.status='ready' AND m.access_scope IN ('public', 'entitled')
-          AND (m.id=lr.cover_media_id OR (m.id=lr.media_id AND m.mime_type LIKE 'video/%')))
-    ORDER BY l.ordinal, l.id LIMIT 1
+          AND ((m.id=lr.cover_media_id AND m.mime_type IN ('image/jpeg', 'image/png', 'image/webp'))
+            OR (m.id=lr.media_id AND m.mime_type LIKE 'video/%')))
+    ORDER BY (l.access_scope='public') DESC, l.ordinal, l.id LIMIT 1
   ) AS "fallbackCoverUrl"
 `;
 const PUBLIC_COURSE_BY_KEY = `
@@ -72,7 +79,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     const puzzle = c.req.query('puzzle')?.slice(0, 40) ?? '';
     const category = c.req.query('category')?.slice(0, 40) ?? '';
     const trialOnly = c.req.query('trial') === '1';
-    const params = [terms, puzzle, category, trialOnly];
+    const params = [terms, puzzle, category, trialOnly, puzzleSearchLabels];
     const catalog = `
       FROM platform_courses c
       JOIN platform_course_revisions r ON r.course_id = c.id AND r.revision = c.current_revision
@@ -89,7 +96,11 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         AND (NOT $4::boolean OR trial."firstTrialLessonId" IS NOT NULL)
         AND NOT EXISTS (
           SELECT 1 FROM unnest($1::text[]) term
-          WHERE strpos(lower(concat_ws(' ', r.title_zh, r.title_en, r.summary_zh, r.summary_en,
+          WHERE strpos(lower(concat_ws(' ', r.title_zh, r.title_en, r.summary_zh, r.summary_en, r.description_zh, r.description_en,
+            c.presentation_defaults->>'summaryZh', c.presentation_defaults->>'summaryEn',
+            (SELECT string_agg($5::jsonb->>tag, ' ') FROM jsonb_array_elements_text(
+              CASE WHEN jsonb_typeof(${COURSE_PRESENTATION}->'tags')='array' THEN ${COURSE_PRESENTATION}->'tags' ELSE '[]'::jsonb END
+            ) tags(tag)),
             ${COURSE_PRESENTATION}->>'level', ${COURSE_PRESENTATION}->>'levelZh', ${COURSE_PRESENTATION}->>'levelEn',
             ${COURSE_PRESENTATION}->>'tags',
             (SELECT string_agg(concat_ws(' ', i.display_name_snapshot, t.name_zh, t.name_en), ' ')
@@ -104,8 +115,8 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         SELECT ${COURSE_PROJECTION}, ${PUBLIC_COURSE_INSTRUCTORS}, ${PUBLIC_COURSE_LESSON_COUNT},
           ${PUBLIC_COURSE_FALLBACK_COVER}, trial."firstTrialLessonId"
         ${catalog}
-        ORDER BY CASE WHEN $5='title' THEN COALESCE(NULLIF(r.title_zh,''),r.title_en) END, c.updated_at DESC, c.id
-        LIMIT $6 OFFSET $7
+        ORDER BY CASE WHEN $6='title' THEN COALESCE(NULLIF(r.title_zh,''),r.title_en) END, c.updated_at DESC, c.id
+        LIMIT $7 OFFSET $8
       `, [...params, c.req.query('sort') ?? 'updated', pageSize, offset]),
       platformQuery<{ total: number }>(db, `SELECT COUNT(*)::int AS total ${catalog}`, params),
       c.req.query('facets') === '1' ? platformQuery<{ tag: string; puzzle: string | null }>(db, `
@@ -158,14 +169,15 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
           'id', l.id::text, 'slug', l.slug, 'ordinal', l.ordinal, 'lessonType', l.lesson_type,
           'titleZh', lr.title_zh, 'titleEn', lr.title_en, 'publishedAt', publication.first_published_at,
           'durationSeconds', lr.duration_seconds, 'accessScope', l.access_scope,
-          'hasVideo', lr.media_id IS NOT NULL, 'coverId', COALESCE(cover.id, video.id)::text, 'revision', lr.revision,
+          'hasVideo', lr.media_id IS NOT NULL,
+          'hasPoster', lr.status='published' AND (cover.id IS NOT NULL OR video.id IS NOT NULL),
           'hasQuiz', EXISTS (SELECT 1 FROM platform_quizzes q WHERE q.lesson_id = l.id AND q.status = 'published' AND q.current_revision IS NOT NULL)
         ) ORDER BY l.ordinal)
         FROM platform_lessons l
         JOIN platform_lesson_revisions lr ON lr.lesson_id = l.id AND lr.revision = l.current_revision
         CROSS JOIN LATERAL (SELECT ${LESSON_FIRST_PUBLICATION} AS first_published_at) publication
         LEFT JOIN platform_media_assets video ON video.id = lr.media_id AND video.status = 'ready' AND video.mime_type LIKE 'video/%' AND video.access_scope IN ('public', 'entitled')
-        LEFT JOIN platform_media_assets cover ON cover.id = lr.cover_media_id AND cover.status = 'ready' AND cover.access_scope IN ('public', 'entitled')
+        LEFT JOIN platform_media_assets cover ON cover.id = lr.cover_media_id AND cover.status = 'ready' AND cover.mime_type IN ('image/jpeg', 'image/png', 'image/webp') AND cover.access_scope IN ('public', 'entitled')
         WHERE l.course_id = c.id AND l.status = 'published'), '[]'::jsonb) AS lessons,
         ${PUBLIC_COURSE_INSTRUCTORS}, ${PUBLIC_COURSE_LESSON_COUNT}, ${PUBLIC_COURSE_FALLBACK_COVER}
       ${PUBLIC_COURSE_BY_KEY}
@@ -200,14 +212,9 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       `, [actor.userId, course.id]) : null,
       actor ? isCoursePublisher(db, course.id, actor.userId) : false,
     ]);
-    const accessibleLessons = new Set(lessonAccess?.map(lesson => lesson.id));
-    const lessons = (course.lessons ?? []).map(({ coverId, revision, ...lesson }) => {
-      if (!coverId) return lesson;
-      const path = `/v1/platform/lessons/${encodeURIComponent(lesson.id)}/cover`;
-      if (lesson.accessScope === 'public') return { ...lesson, posterUrl: path };
-      const token = accessibleLessons.has(lesson.id) ? platformLessonCoverToken(lesson.id, revision, coverId) : undefined;
-      return token ? { ...lesson, posterUrl: `${path}?${new URLSearchParams({ token })}` } : lesson;
-    });
+    const lessons = (course.lessons ?? []).map(({ hasPoster, ...lesson }) => hasPoster
+      ? { ...lesson, posterUrl: `/v1/platform/lessons/${encodeURIComponent(lesson.id)}/cover` }
+      : lesson);
     const result: Record<string, unknown> = { ...course, lessons, ...reviews, reviewSummary: summary[0] };
     if (lessonAccess) result.lessonAccess = lessonAccess;
     if (actor) {
@@ -228,7 +235,8 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       SELECT l.course_id::text, l.access_scope,
         l.id::text AS id, l.slug, l.ordinal, l.status, l.lesson_type AS "lessonType", l.access_scope AS "accessScope",
         lr.revision, lr.title_zh AS "titleZh", lr.title_en AS "titleEn",
-        lr.body_zh AS "bodyZh", lr.body_en AS "bodyEn", lr.body_zh->'videoChapters' AS "videoChapters",
+        lr.body_zh AS "bodyZh", lr.body_en AS "bodyEn",
+        lr.body_zh->'videoChapters' AS "videoChapters",
         lr.media_id::text AS "mediaId", lr.duration_seconds AS "durationSeconds",
         q.id::text AS "quizId", qr.title_zh AS "quizTitleZh", qr.title_en AS "quizTitleEn",
         qr.passing_score_bps AS "passingScoreBps", qr.max_attempts AS "maxAttempts",
@@ -255,6 +263,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     }
     // Trial access can be revoked by the instructor at any time.
     privateNoStore(c);
+    presentLessonTasks(row);
     return c.json({ lesson: row });
   });
 

@@ -41,8 +41,8 @@ export function validResult(attempt?: Pick<CompetitionArenaAttempt, 'centisecond
   return attempt?.penalty ? { centiseconds: attempt.centiseconds, penalty: attempt.penalty } : null;
 }
 
-// During intermission each seat is ranked from the same completed-round history.
-export function rankArena(players: CompetitionArenaPlayer[], number: number, project: string) {
+// Published standings already arrive in division order. Only the live arena reorders seats.
+export function arenaMetrics(players: CompetitionArenaPlayer[], number: number, project: string) {
   const sortable = (value: number) => value > 0 ? value : Infinity;
   return players.map(player => {
     const current = player.attempts.find(attempt => attempt.attemptNumber === number);
@@ -59,7 +59,11 @@ export function rankArena(players: CompetitionArenaPlayer[], number: number, pro
         : history.length >= 3 ? sortable(historicalMetrics.bpa) : mean,
       historyBest: sortable(historicalMetrics.best),
     };
-  }).sort((a, b) => a.currentRank - b.currentRank || a.historyRank - b.historyRank
+  });
+}
+
+export function rankArena(players: CompetitionArenaPlayer[], number: number, project: string) {
+  return arenaMetrics(players, number, project).sort((a, b) => a.currentRank - b.currentRank || a.historyRank - b.historyRank
     || a.historyBest - b.historyBest || a.player.name.localeCompare(b.player.name) || a.player.id.localeCompare(b.player.id));
 }
 

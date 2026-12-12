@@ -1,7 +1,9 @@
 'use client';
 
 import { useT } from '@/hooks/useT';
+import MoreToggle from '@/components/MoreToggle';
 import AppLink from '@/components/AppLink';
+import { competitionHref } from '@/lib/competition-links';
 import { apiUrl } from '@/lib/api-base';
 import { PlatformQrMetadataEditor } from './PlatformQrMetadataEditor';
 import { PlatformPurchaseForm } from './PlatformPurchaseForm';
@@ -22,13 +24,12 @@ import { PlatformInstructorReview } from './PlatformInstructorApplication';
 export function PlatformEventActions(props: CommonProps) {
   const { definition, entity, busy, runAction } = props;
   const t = useT();
-  if (definition.id !== 'event-detail') return null;
+  if (definition.id !== 'event-detail' || !entity) return null;
+  if (typeof entity.data?.competitionId === 'string') return <AppLink className="platform-button platform-button-primary"
+    href={competitionHref(entity.data.competitionId)} prefetch={false}>{t('查看比赛与报名', 'View competition and register')}</AppLink>;
   return (
-    <div className="platform-domain-stack">
-      <section className="platform-domain-actions">
-        <h2>{t('活动收藏', 'Event favorite')}</h2>
-        <PlatformFavoriteButton definition={definition} targetType="event" entityId={entity?.id} />
-      </section>
+    <div className="platform-event-purchase">
+      <PlatformFavoriteButton definition={definition} targetType="event" entityId={entity.id} />
       <PlatformPurchaseForm entity={entity} kind="event_ticket" busy={busy} runAction={runAction} />
     </div>
   );
@@ -109,17 +110,25 @@ export function PlatformAdminActions(props: CommonProps) {
   }
   if (definition.id === 'admin-reconcile') {
     return (
-      <div className="platform-domain-stack">
-        <DomainForm definition={definition} busy={busy} runAction={runAction} spec={{
-          title: text('导入渠道对账单', 'Import provider statement'),
-          action: 'admin-reconcile-run',
-          fields: [
-            field('provider', '支付渠道', 'Payment provider', { kind: 'select', options: [option('wechat', '微信支付', 'WeChat Pay'), option('alipay', '支付宝', 'Alipay')] }),
-            field('statementDate', '账单日期', 'Statement date', { kind: 'date', required: true }),
-            field('records', '交易记录 JSON 数组', 'Transaction record JSON array', { kind: 'json', rows: 10, required: true, placeholder: text('[{"providerTransactionId":"…","amountMinor":100,"currency":"CNY"}]', '[{"providerTransactionId":"…","amountMinor":100,"currency":"CNY"}]') }),
-          ],
-        }} />
-        {(entities??[]).filter(item=>!['matched','resolved'].includes(item.status??'')).map(item=><DomainForm key={item.id} definition={definition} entity={item} resourceId={item.id} busy={busy} runAction={runAction} spec={{ title:text(`处理差异：${item.data?.providerTransactionId??item.title}`,`Resolve: ${item.data?.providerTransactionId??item.title}`),action:'admin-reconcile',fields:[field('resolutionNote','处理说明','Resolution note',{kind:'textarea',rows:3,required:true,maxLength:4000})] }}/>) }
+      <div className="platform-records">
+        <details>
+          <MoreToggle as="summary">{t('导入渠道对账单', 'Import provider statement')}</MoreToggle>
+          <DomainForm definition={definition} busy={busy} runAction={runAction} spec={{
+            titleHidden: true, title: text('导入渠道对账单', 'Import provider statement'),
+            action: 'admin-reconcile-run',
+            fields: [
+              field('provider', '支付渠道', 'Payment provider', { kind: 'select', options: [option('wechat', '微信支付', 'WeChat Pay'), option('alipay', '支付宝', 'Alipay')] }),
+              field('statementDate', '账单日期', 'Statement date', { kind: 'date', required: true }),
+              field('records', '交易记录 JSON 数组', 'Transaction record JSON array', { kind: 'json', rows: 10, required: true, placeholder: text('[{"providerTransactionId":"…","amountMinor":100,"currency":"CNY"}]', '[{"providerTransactionId":"…","amountMinor":100,"currency":"CNY"}]') }),
+            ],
+          }} />
+        </details>
+        {(entities??[]).filter(item=>!['matched','resolved'].includes(item.status??'')).map(item => (
+          <details key={item.id}>
+            <MoreToggle as="summary">{t('处理差异', 'Resolve difference')} · {String(item.data?.providerTransactionId ?? item.title)}</MoreToggle>
+            <DomainForm definition={definition} entity={item} resourceId={item.id} busy={busy} runAction={runAction} spec={{ titleHidden: true, title:text(`处理差异：${item.data?.providerTransactionId??item.title}`,`Resolve: ${item.data?.providerTransactionId??item.title}`),action:'admin-reconcile',fields:[field('resolutionNote','处理说明','Resolution note',{kind:'textarea',rows:3,required:true,maxLength:4000})] }} />
+          </details>
+        ))}
       </div>
     );
   }
@@ -148,7 +157,7 @@ export function PlatformDomainActions(props: CommonProps) {
   if (props.definition.id === 'account-invites') return <PlatformLearningActions {...props} />;
   if (props.definition.id === 'event-detail') return <PlatformEventActions {...props} />;
   if (props.definition.area === 'learning') return <PlatformLearningActions {...props} />;
-  if (props.definition.area === 'commerce') return <PlatformCommerceActions {...props} />;
+  if (props.definition.area === 'commerce' || props.definition.id === 'me-membership') return <PlatformCommerceActions {...props} />;
   if (props.definition.area === 'instructor') return <PlatformInstructorActions {...props} />;
   if (props.definition.area === 'admin') return <PlatformAdminActions {...props} />;
   if (props.definition.resource === 'qr' || props.definition.resource === 'certificate') return <PlatformQrCertificateActions {...props} />;
