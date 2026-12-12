@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<title>CubeRoot Dev · 本地拖放检查</title>
+<style>
+:root{font-family:-apple-system,system-ui,sans-serif;color-scheme:light dark}
+body{padding:28px;margin:0;display:grid;place-items:center;min-height:calc(100vh - 56px)}
+main{box-sizing:border-box;width:min(100%,660px);border:2px dashed #8d94a188;border-radius:20px;text-align:center;padding:36px 16px}
+main.active{border-color:#288aff;background:#288aff11}header{font-size:13px;opacity:.6}
+h1{font-size:23px;margin:16px 0 10px}p{font-size:14px;opacity:.75;margin:0;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
+</style><main><header>CubeRoot Dev</header><h1>将文件拖到这里</h1><p>只显示名称和大小。不会读取文件内容，也不会上传。</p></main>
+<script>
+const area=document.querySelector("main");
+for(const event of ["dragenter","dragover","dragleave","drop"])document.addEventListener(event,e=>{
+ e.preventDefault();area.classList.toggle('active',event==='dragenter'||event==='dragover');
+ if(event==='dragover')e.dataTransfer.dropEffect='copy';
+ if(event!=='drop')return;
+ const files=Array.from(e.dataTransfer.files);
+ document.querySelector('h1').textContent=files.length?'已收到 '+files.length+' 项':'未收到文件';
+ document.querySelector('p').textContent=files.map(f=>f.name+'  ·  '+f.size.toLocaleString()+' 字节').join('\n');
+});
+</script></html>

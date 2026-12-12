@@ -234,7 +234,10 @@ export const EQUIPMENT_GROUPS: readonly EquipmentGroup[] = [
       },
       {
         name: { zh: 'Alienware M17 R4', en: 'Alienware M17 R4' },
-        detail: { zh: 'Windows 11 笔记本电脑', en: 'Windows 11 laptop' },
+        detail: {
+          zh: 'Intel 酷睿 i9-10980HK（8 核 16 线程）、NVIDIA GeForce RTX 3080 笔记本 GPU（16GB 显存）；32GB 内存、2×2TB + 512GB NVMe 固态硬盘；17.3 英寸 1920×1080 屏幕，最高 360Hz，支持 G-SYNC；2.5Gb 以太网、Wi-Fi 6；Windows 11',
+          en: 'Intel Core i9-10980HK (8 cores, 16 threads), NVIDIA GeForce RTX 3080 Laptop GPU (16GB VRAM), 32GB RAM, 2 × 2TB + 512GB NVMe SSDs, 17.3-inch 1920×1080 display with up to 360Hz and G-SYNC, 2.5Gb Ethernet, Wi-Fi 6, Windows 11',
+        },
         amount: 25000,
         imageSrc: '/images/dev/infrastructure/alienware-m17-r4.webp',
       },

@@ -48,13 +48,14 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, communication, overview, ci, links
+    case dashboard, workspace, communication, overview, desktopDevices, ci, links
     var id: Self { self }
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
         case .workspace: localized("控制台", "Console")
         case .communication: localized("协作", "Collaboration")
+        case .desktopDevices: localized("桌面联动", "Desktop Devices")
         case .overview: localized("设备", "Devices")
         case .ci: "CI/CD"
         case .links: localized("网址", "Links")
@@ -65,6 +66,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .dashboard: "rectangle.3.group"
         case .workspace: "square.grid.2x2"
         case .communication: "text.bubble"
+        case .desktopDevices: "display.2"
         case .overview: "iphone"
         case .ci: "arrow.triangle.branch"
         case .links: "link"
@@ -301,6 +303,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private var pendingAppearance: WorkbenchAppearance?
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
+    private var desktopPanel: NSHostingView<DesktopDevices>?
     private var workbenchView: WKWebView?
     private static let employeeWorkspacePath = (prefersChinese ? "/zh" : "") + "/admin/team?section=hub"
     private static let workspaceProductionKey = "CubeRootEmployeeWorkspaceUsesProduction"
@@ -504,6 +507,9 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             if communicationPreviewURL != nil {
                 selection.page = .communication
                 open(.communication)
+            } else if CommandLine.arguments.contains("--desktop-devices") {
+                selection.page = .desktopDevices
+                open(.desktopDevices)
             } else if CommandLine.arguments.contains("--employee-workspace") {
                 selection.page = .workspace
                 open(.workspace)
@@ -1109,6 +1115,10 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             clearAppearanceTransition(applyPending: true)
         }
         updateCommunicationToolbar()
+        if page != .desktopDevices {
+            desktopPanel?.removeFromSuperview()
+            desktopPanel = nil
+        }
         if page != .workspace {
             if employeeWorkspace.isViewLoaded { employeeWorkspace.view.isHidden = true }
             clearWorkspaceLoading()
@@ -1119,6 +1129,15 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
+            if page == .desktopDevices {
+                let panel = desktopPanel ?? NSHostingView(rootView: DesktopDevices())
+                panel.frame = container.bounds
+                panel.autoresizingMask = [.width, .height]
+                if panel.superview == nil { container.addSubview(panel, positioned: .above, relativeTo: nil) }
+                desktopPanel = panel
+                workbenchView.isHidden = true
+                return
+            }
             if page == .workspace {
                 let panel = employeeWorkspace.view
                 if panel.superview == nil {
@@ -1420,8 +1439,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             }
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
-                if selection.page != .communication, selection.page != .workspace,
-                   let page = WorkbenchPage(rawValue: raw) {
+                if selection.page != .communication, selection.page != .workspace, selection.page != .desktopDevices,
+                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices {
                     selection.page = page
                 }
             } else if message.name == "workbenchHoursRequest",
@@ -1641,7 +1660,13 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         return true
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window else { return true }
+        sender.orderOut(nil)
+        return false
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) {
         communicationView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         cachedCommunication?.view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
@@ -1665,6 +1690,9 @@ do {
     applicationMenu.addItem(withTitle: localized("退出 CubeRoot Dev", "Quit CubeRoot Dev"),
                             action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     parent.submenu = applicationMenu
+    let windowMenu = NSMenu(title: localized("窗口", "Window"))
+    windowMenu.addItem(withTitle: localized("关闭窗口", "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    menu.addItem(withTitle: windowMenu.title, action: nil, keyEquivalent: "").submenu = windowMenu
 
     let editMenu = NSMenu(title: localized("编辑", "Edit"))
     editMenu.addItem(withTitle: localized("粘贴", "Paste"),
