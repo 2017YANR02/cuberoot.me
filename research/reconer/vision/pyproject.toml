@@ -10,5 +10,8 @@ dependencies = [
     "pillow==13.0.0",
 ]
 
+[project.optional-dependencies]
+registration = ["opencv-python-headless==4.11.0.86"]
+
 [tool.uv]
 package = false
