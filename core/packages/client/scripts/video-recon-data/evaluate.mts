@@ -1,5 +1,5 @@
 /** Compare frozen pose checkpoints at fixed thresholds. A sparse real check only measures recall. */
-import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -26,7 +26,16 @@ const settings = v.real || realOnly ? read(join(real, 'point-check.json')) :
   { minBoxConfidence: .25, minKeypointConfidence: .5, radiusFraction: .055, nmsIoU: .5, maxPredictions: 36 };
 const sources = ['stew','sim'];
 if (test && pair.puzzle !== '333') throw new Error('Expected a paired 3x3 holdout');
-if (v.real || realOnly) execFileSync('shasum', ['-a','256','-c','manifest.sha256'], {cwd:real});
+if (v.real || realOnly) {
+  const manifest = readFileSync(join(real, 'manifest.sha256'), 'utf8').trimEnd();
+  for (const line of manifest.split(/\r?\n/)) {
+    const entry = /^([a-f0-9]{64}) [ *](.+)$/.exec(line);
+    if (!entry || entry[2].startsWith('/') || entry[2].split('/').includes('..'))
+      throw new Error('Invalid real-set SHA-256 manifest');
+    const digest = createHash('sha256').update(readFileSync(join(real, entry[2]))).digest('hex');
+    if (digest !== entry[1]) throw new Error(`Checksum mismatch: ${entry[2]}`);
+  }
+}
 let classes: string[] | undefined = pair?.classes;
 const tasks = v.runs.split(',').flatMap(run => {
   const dir = runDirectory(join(job,'runs'), run);
