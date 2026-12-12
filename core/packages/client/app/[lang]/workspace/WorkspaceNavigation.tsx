@@ -34,7 +34,7 @@ function Navigation({ children }: { children: ReactNode }) {
   const framed = useDevDashboardFrame();
   const employeeDesktop = useEmployeeWorkspaceDesktop();
   const hubChild = pathname === '/admin/team-room' || pathname === '/admin/share-pages'
-    || (pathname === '/admin/team' && ['tasks', 'checklists', 'schedule', 'work-calendar', 'members'].includes(section ?? ''));
+    || (pathname === '/admin/team' && ['tasks', 'reviews', 'checklists', 'schedule', 'work-calendar', 'members'].includes(section ?? ''));
   const inAdmin = !hubChild && (pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team'));
   const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
   const roleLabel = useWorkspaceRoleLabel(inAdmin ? accountRole : workspaceRole ?? accountRole);

@@ -1,16 +1,19 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
-import { ErrorNotice, useResource, useWorkspace } from '@app-foundation/workspace-ui';
+import { ErrorNotice, useResource, useWorkspace, type StaffActor } from '@app-foundation/workspace-ui';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
-import AppLink from '@/components/AppLink';
+import dynamic from 'next/dynamic';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
+import PageBackLink from '@/components/PageBackLink';
 import { DateInput } from '@/components/DateInput';
 import { useT } from '@/hooks/useT';
 import { authActions, useAuthUser } from '@/lib/auth-store';
 import WorkspaceHost from '../../workspace/WorkspaceHost';
 import './team-room.css';
+
+const ProjectTasks = dynamic(() => import('../../workspace/ProjectTasks'));
 
 type Project = {id:string;title:string};
 type Member = {id:number;name:string};
@@ -185,19 +188,28 @@ function WeeklyPage() {
       {result.data.reports.every(row=>row.userId===result.data?.viewer)&&<Empty>{t('本周还没有其他可见的周报。','No other reports are visible this week.')}</Empty>}
     </>:<Empty>{t('正在加载…','Loading…')}</Empty>}</>;
 }
+function TeamTasks() {
+  const { data } = useResource<{ actor: StaffActor }>('session');
+  return <ProjectTasks embedded canManageOwn={data?.actor.kind === 'admin' && data.actor.canManageReports === true} />;
+}
+
 function TeamContent() {
   const t=useT();const [selected,setView]=useQueryState('view',query);
-  const tabs=[['chat',t('项目群聊','Project chat')],['weekly',t('周报','Weekly reports')],['summary',t('项目总结','Project summaries')]];
-  const view=tabs.some(([key])=>key===selected)?selected:'chat';
-  return <main className="team-room"><header className="tr-heading"><h1>{t('项目协作','Project collaboration')}</h1>
-    <AppLink href="/friends?view=chats">{t('好友私聊','Direct messages')}</AppLink></header>
-    <div className="tr-views"><LiquidGlassChips role="tablist" ariaLabel={t('项目协作','Project collaboration')}
+  const tabs=[
+    ['tasks',t('项目任务','Project tasks')],
+    ['chat',t('项目群聊','Project chats')],
+    ['weekly',t('团队周报','Weekly reports')],
+    ['summary',t('项目总结','Project summaries')],
+  ];
+  const view=tabs.some(([key])=>key===selected)?selected:'tasks';
+  return <main className="team-room"><header className="tr-heading page-back-heading"><PageBackLink contextOnly /><h1>{t('项目管理','Project management')}</h1></header>
+    <div className="tr-views"><LiquidGlassChips role="tablist" ariaLabel={t('项目管理','Project management')}
       value={view} items={tabs.map(([value,label])=>({value,label}))} onChange={value=>void setView(value)}/></div>
-    {view==='weekly'?<WeeklyPage/>:<Projects view={view}/>}</main>;
+    {view==='tasks'?<TeamTasks/>:view==='weekly'?<WeeklyPage/>:<Projects view={view}/>}</main>;
 }
 export default function TeamRoom() {
   const t=useT();const user=useAuthUser();
-  if (!user) return <main className="team-room"><h1>{t('项目协作','Team collaboration')}</h1>
+  if (!user) return <main className="team-room"><h1>{t('项目管理','Project management')}</h1>
     <button className="tr-button" onClick={()=>authActions.login()}>{t('登录工作台','Sign in to the workspace')}</button></main>;
   return <WorkspaceHost key={user.uid??user.wcaId}><TeamContent/></WorkspaceHost>;
 }

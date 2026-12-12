@@ -74,10 +74,27 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
 
 private final class SidebarSelection: ObservableObject {
     @Published var page: WorkbenchPage? = .dashboard
+    @Published var emphasized = true
 }
 
 private final class ThemeSnapshotView: NSImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+private final class SelectionPillBackdropView: NSView {
+    private let cornerRadius: CGFloat
+
+    init(frame: NSRect, cornerRadius: CGFloat) {
+        self.cornerRadius = cornerRadius
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.unemphasizedSelectedContentBackgroundColor.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+    }
 }
 
 private struct WorkbenchCommunicationLoading: View {
@@ -123,32 +140,93 @@ private enum WorkbenchAppearance: String {
     }
 }
 
-private struct WorkbenchAccountControls: View {
-    let name: String
-    let role: String
-    let signOut: () -> Void
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Text(role)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(.quaternary, in: Capsule())
-                .fixedSize()
-            Text(name)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .frame(maxWidth: 170)
-            Button(localized("退出登录", "Sign out"), action: signOut)
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-        }
-        .frame(height: 24)
-        .fixedSize()
+private final class RoleBadgeBackgroundView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 9
     }
+    required init?(coder: NSCoder) { nil }
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
+        }
+    }
+}
+
+private final class WorkbenchAccountView: NSStackView {
+    private let openAccountHandler: (() -> Void)?
+    private let signOutHandler: () -> Void
+
+    init(name: String, role: String, openAccount: (() -> Void)?, signOut: @escaping () -> Void) {
+        self.openAccountHandler = openAccount
+        self.signOutHandler = signOut
+        super.init(frame: .zero)
+        orientation = .horizontal
+        alignment = .centerY
+        spacing = 8
+        translatesAutoresizingMaskIntoConstraints = false
+
+        let badge = RoleBadgeBackgroundView(frame: .zero)
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        let roleLabel = NSTextField(labelWithString: role)
+        roleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        roleLabel.textColor = .secondaryLabelColor
+        roleLabel.translatesAutoresizingMaskIntoConstraints = false
+        badge.addSubview(roleLabel)
+        NSLayoutConstraint.activate([
+            roleLabel.leadingAnchor.constraint(equalTo: badge.leadingAnchor, constant: 7),
+            roleLabel.trailingAnchor.constraint(equalTo: badge.trailingAnchor, constant: -7),
+            roleLabel.topAnchor.constraint(equalTo: badge.topAnchor, constant: 2),
+            roleLabel.bottomAnchor.constraint(equalTo: badge.bottomAnchor, constant: -2),
+        ])
+
+        let nameView: NSView
+        if openAccount != nil {
+            let button = NSButton(title: "", target: self, action: #selector(handleOpenAccount))
+            button.isBordered = false
+            button.attributedTitle = NSAttributedString(string: name, attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                .foregroundColor: NSColor.labelColor,
+            ])
+            button.lineBreakMode = .byTruncatingTail
+            button.toolTip = localized("我的账号", "My account")
+            button.setAccessibilityLabel(name)
+            button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            nameView = button
+        } else {
+            let label = NSTextField(labelWithString: name)
+            label.font = .systemFont(ofSize: 13, weight: .medium)
+            label.textColor = .labelColor
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            nameView = label
+        }
+
+        let signOutTitle = localized("退出登录", "Sign out")
+        let signOutButton = NSButton(title: "", target: self, action: #selector(handleSignOut))
+        signOutButton.isBordered = false
+        signOutButton.attributedTitle = NSAttributedString(string: signOutTitle, attributes: [
+            .font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+        signOutButton.toolTip = signOutTitle
+        signOutButton.setAccessibilityLabel(signOutTitle)
+
+        for child in [badge, nameView, signOutButton] {
+            addArrangedSubview(child)
+        }
+        NSLayoutConstraint.activate([
+            nameView.widthAnchor.constraint(lessThanOrEqualToConstant: 170),
+            heightAnchor.constraint(equalToConstant: 24),
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func handleOpenAccount() { openAccountHandler?() }
+    @objc private func handleSignOut() { signOutHandler() }
 }
 
 private struct CachedCommunication {
@@ -172,7 +250,15 @@ private struct WorkbenchSidebar: View {
             }
         )) {
             ForEach(WorkbenchPage.allCases) { page in
-                Label(page.name, systemImage: page.icon).tag(page)
+                let emphasized = selection.page == page && selection.emphasized
+                Label {
+                    Text(page.name)
+                        .foregroundStyle(emphasized ? Color.white : Color(nsColor: .labelColor))
+                } icon: {
+                    Image(systemName: page.icon)
+                        .foregroundStyle(emphasized ? Color.white : Color.accentColor)
+                }
+                .tag(page)
             }
         }
         .listStyle(.sidebar)
@@ -180,7 +266,7 @@ private struct WorkbenchSidebar: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(localized("团队入口", "Team Resources"))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, 5)
                 resource("管理后台", "Admin Dashboard", "/zh/admin")
@@ -195,6 +281,7 @@ private struct WorkbenchSidebar: View {
         Link(destination: URL(string: "https://cuberoot.me" + path)!) {
             Label {
                 Text(localized(zh, en))
+                    .foregroundStyle(Color(nsColor: .labelColor))
             } icon: {
                 Image(systemName: "arrow.up.right").foregroundStyle(Color.accentColor)
             }
@@ -206,7 +293,7 @@ private struct WorkbenchSidebar: View {
     }
 }
 
-final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolbarDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: NSWindow?
     private let control = Pipe()
     private let host = Process()
@@ -215,12 +302,36 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
     private var workbenchView: WKWebView?
-    private lazy var employeeWorkspace = EmployeeWorkspacePanel(
-        local: URL(string: "http://127.0.0.1:3040")!,
-        production: URL(string: "https://cuberoot.me")!,
-        path: "/zh/admin/team?section=hub",
-        preference: "CubeRootEmployeeWorkspaceUsesProduction"
-    )
+    private static let employeeWorkspacePath = (prefersChinese ? "/zh" : "") + "/admin/team?section=hub"
+    private static let workspaceProductionKey = "CubeRootEmployeeWorkspaceUsesProduction"
+    private var employeeWorkspaceConfigured = false
+    private weak var workspaceBackButton: NSButton?
+    private weak var workspaceHomeButton: NSButton?
+    private weak var workspaceReloadButton: NSButton?
+    private weak var workspaceSourceControl: NSSegmentedControl?
+    private var workspaceBackObservation: NSKeyValueObservation?
+    private var workspaceLoadingObservation: NSKeyValueObservation?
+    private var workspaceLoading: NSView?
+    private var workspaceReady = false
+    private var workspaceRevealID = 0
+    private var workspaceFallbackWork: DispatchWorkItem?
+    private var workspaceAccount: (name: String, role: String)?
+    private lazy var employeeWorkspace: EmployeeWorkspacePanel = {
+        UserDefaults.standard.set(!useLocalCommunication, forKey: Self.workspaceProductionKey)
+        return EmployeeWorkspacePanel(
+            local: URL(string: "http://localhost:3000")!,
+            production: URL(string: "https://cuberoot.me")!,
+            path: Workbench.employeeWorkspacePath,
+            preference: Self.workspaceProductionKey
+        )
+    }()
+    private var employeeWorkspaceView: WKWebView? {
+        guard employeeWorkspace.isViewLoaded else { return nil }
+        return employeeWorkspace.view.subviews.first { $0 is WKWebView } as? WKWebView
+    }
+    private var activeSiteOrigin: URL {
+        URL(string: useLocalCommunication ? "http://localhost:3000" : "https://cuberoot.me")!
+    }
     private var communicationView: WKWebView?
     private var communicationLocation: NSKeyValueObservation?
     private var communicationNavigation: WKNavigation?
@@ -232,12 +343,33 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     private var cachedCommunication: CachedCommunication?
     private var lastGitSyncAt: Date?
     private var gitSyncInFlight = false
+    private let workspaceBackToolbarItem = NSToolbarItem.Identifier("CubeRootDevWorkspaceBack")
+    private let workspaceHomeToolbarItem = NSToolbarItem.Identifier("CubeRootDevWorkspaceHome")
+    private let workspaceReloadToolbarItem = NSToolbarItem.Identifier("CubeRootDevWorkspaceReload")
     private let accountToolbarItem = NSToolbarItem.Identifier("CubeRootDevAccount")
+    private let accountSpacerToolbarItem = NSToolbarItem.Identifier("CubeRootDevAccountSpacer")
+    private let appearanceSpacerToolbarItem = NSToolbarItem.Identifier("CubeRootDevAppearanceSpacer")
     private let sourceToolbarItem = NSToolbarItem.Identifier("CubeRootDevCommunicationSource")
+    private weak var sourcePopup: NSPopUpButton?
+    private weak var workspaceBackItem: NSToolbarItem?
+    private var renderedAccountSignature: String?
     private var staffLogin: NSWindow?
     private var staffGuest = false
-    private let disableSiteChrome = WKUserScript(source: "window.name = 'cuberoot-dev-window';",
-        injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    private let disableSiteChrome = WKUserScript(source: """
+      window.name = 'cuberoot-dev-window';
+      (() => {
+        const sync = () => {
+          const root = document.documentElement;
+          if (!root || !root.hasAttribute('data-workbench-appearance')) return;
+          root.removeAttribute('data-theme');
+          root.removeAttribute('data-palette');
+          root.removeAttribute('data-palette-scheme');
+          if (root.style.colorScheme) root.style.colorScheme = '';
+        };
+        window.addEventListener('theme-change', sync);
+        window.addEventListener('pageshow', sync);
+      })();
+      """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
     private let communicationPreviewURL: URL? = {
         let value = ProcessInfo.processInfo.environment["CUBEROOT_DEV_COMMUNICATION_PREVIEW_PORT"]
             ?? UserDefaults.standard.string(forKey: "CubeRootDevCommunicationPreviewPort")
@@ -259,6 +391,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     private static let hoursCacheKey = "CubeRootDevWorkHours"
     private static let dashboardCacheKey = "CubeRootDevDashboard"
     private var workbenchCheckout: String?
+    private weak var sidebarView: NSView?
+    private var responderObservation: NSKeyValueObservation?
     private let selection = SidebarSelection()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -307,11 +441,13 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             workbenchView = view
             view.navigationDelegate = self
             let split = NSSplitViewController()
-            let sidebar = NSSplitViewItem(sidebarWithViewController: NSHostingController(rootView:
+            let sidebarController = NSHostingController(rootView:
                 WorkbenchSidebar(selection: selection) { [weak self] page in
                     self?.open(page)
                 }
-            ))
+            )
+            sidebarView = sidebarController.view
+            let sidebar = NSSplitViewItem(sidebarWithViewController: sidebarController)
             sidebar.minimumThickness = 160
             sidebar.maximumThickness = 260
             let content = NSViewController()
@@ -335,6 +471,10 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             panel.center()
             panel.setFrameAutosaveName("CubeRootDevSplitWorkspace")
             panel.isReleasedWhenClosed = false
+            panel.delegate = self
+            responderObservation = panel.observe(\.firstResponder, options: [.initial, .new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.updateSidebarEmphasis() }
+            }
             window = panel
             loadWorkbench(view, at: url, in: panel)
         } catch {
@@ -411,18 +551,87 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         UserDefaults.standard.set(["checkout": workbenchCheckout, "entries": entries], forKey: Self.dashboardCacheKey)
     }
 
+    private var activeToolbarAccount: (name: String, role: String)? {
+        switch selection.page {
+        case .workspace:
+            return workspaceAccount ?? communicationAccount
+        case .communication:
+            return communicationReady ? (communicationAccount ?? workspaceAccount) : nil
+        default:
+            return nil
+        }
+    }
+
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, sourceToolbarItem, accountToolbarItem, WorkbenchAppearance.toolbarItem]
+        [
+            .sidebarTrackingSeparator,
+            workspaceBackToolbarItem, workspaceHomeToolbarItem, workspaceReloadToolbarItem,
+            .flexibleSpace,
+            sourceToolbarItem, accountSpacerToolbarItem, accountToolbarItem, appearanceSpacerToolbarItem,
+            WorkbenchAppearance.toolbarItem,
+        ]
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.flexibleSpace, WorkbenchAppearance.toolbarItem]
     }
 
+    private func makeToolbarSpacer(_ identifier: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        let spacer = NSView(frame: NSRect(x: 0, y: 0, width: 6, height: 1))
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            spacer.widthAnchor.constraint(equalToConstant: 6),
+            spacer.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        item.view = spacer
+        item.isBordered = false
+        return item
+    }
+
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if identifier == accountSpacerToolbarItem || identifier == appearanceSpacerToolbarItem {
+            return makeToolbarSpacer(identifier)
+        }
+        if identifier == workspaceBackToolbarItem {
+            let label = localized("后退", "Back")
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = label
+            item.toolTip = label
+            item.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: label)
+            item.isBordered = true
+            item.autovalidates = false
+            item.isEnabled = workspaceBackButton?.isEnabled ?? false
+            item.target = self
+            item.action = #selector(workspaceGoBack)
+            workspaceBackItem = item
+            return item
+        }
+        if identifier == workspaceHomeToolbarItem {
+            let label = localized("控制台首页", "Console home")
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = label
+            item.toolTip = label
+            item.image = NSImage(systemSymbolName: "house", accessibilityDescription: label)
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(workspaceGoHome)
+            return item
+        }
+        if identifier == workspaceReloadToolbarItem {
+            let label = localized("重新加载", "Reload")
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = label
+            item.toolTip = label
+            item.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: label)
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(workspaceReload)
+            return item
+        }
         if identifier == sourceToolbarItem {
-            let label = localized("协作页面来源", "Collaboration page source")
+            let label = localized("页面来源", "Page source")
             let source = NSPopUpButton(frame: .zero, pullsDown: false)
             source.addItems(withTitles: [localized("线上", "Online"), localized("本地", "Local")])
             source.selectItem(at: useLocalCommunication ? 1 : 0)
@@ -431,19 +640,23 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             source.action = #selector(switchCommunicationSource(_:))
             source.toolTip = label
             source.setAccessibilityLabel(label)
+            sourcePopup = source
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.label = label
             item.view = source
             return item
         }
-        if identifier == accountToolbarItem, let account = communicationAccount {
+        if identifier == accountToolbarItem, let account = activeToolbarAccount {
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.label = localized("当前账号", "Current account")
-            item.view = NSHostingView(rootView: WorkbenchAccountControls(name: account.name, role: account.role) { [weak self] in
-                guard let self, self.selection.page == .communication,
-                      let view = self.communicationView, let url = view.url, self.isCommunicationPage(url) else { return }
-                view.evaluateJavaScript("window.workbenchSignOut?.()")
-            })
+            item.isBordered = false
+            let openAccount: (() -> Void)? = selection.page == .workspace ? { [weak self] in
+                guard let self else { return }
+                self.employeeWorkspace.open((prefersChinese ? "/zh" : "") + "/account")
+            } : nil
+            item.view = WorkbenchAccountView(name: account.name, role: account.role, openAccount: openAccount) { [weak self] in
+                self?.signOutActiveAccount()
+            }
             return item
         }
         guard identifier == WorkbenchAppearance.toolbarItem else { return nil }
@@ -460,26 +673,94 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         return item
     }
 
+    @objc private func workspaceGoBack() { workspaceBackButton?.performClick(nil) }
+    @objc private func workspaceGoHome() { workspaceHomeButton?.performClick(nil) }
+    @objc private func workspaceReload() {
+        workspaceReady = false
+        workspaceRevealID += 1
+        workspaceFallbackWork?.cancel()
+        workspaceFallbackWork = nil
+        if selection.page == .workspace, let container = workbenchView?.superview {
+            showWorkspaceLoading(in: container)
+        }
+        workspaceReloadButton?.performClick(nil)
+    }
+
+    private func signOutActiveAccount() {
+        if selection.page == .communication, let view = communicationView, let url = view.url, isCommunicationPage(url) {
+            view.evaluateJavaScript("window.workbenchSignOut?.()")
+            return
+        }
+        if selection.page == .workspace, let view = employeeWorkspaceView {
+            view.callAsyncJavaScript(
+                "if (typeof window.workbenchSignOut === 'function') { window.workbenchSignOut(); return true; } return false;",
+                arguments: [:], in: nil, in: .page
+            ) { [weak self] result in
+                guard let self else { return }
+                if case .success(let handled) = result, handled as? Bool == true {
+                    return
+                }
+                if let comm = self.communicationView, let url = comm.url, self.isCommunicationPage(url) {
+                    comm.evaluateJavaScript("window.workbenchSignOut?.()")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                        self?.workspaceAccount = nil
+                        self?.updateCommunicationToolbar()
+                        self?.employeeWorkspace.open(Self.employeeWorkspacePath)
+                    }
+                } else {
+                    self.employeeWorkspace.open((prefersChinese ? "/zh" : "") + "/account")
+                }
+            }
+        }
+    }
+
     private func updateCommunicationToolbar() {
         guard let toolbar = window?.toolbar else { return }
-        let showSource = selection.page == .communication && communicationPreviewURL == nil
-        if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == sourceToolbarItem }) {
-            if !showSource { toolbar.removeItem(at: index) }
-        } else if showSource, let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == WorkbenchAppearance.toolbarItem }) {
-            toolbar.insertItem(withItemIdentifier: sourceToolbarItem, at: index)
+        let showWorkspaceNav = selection.page == .workspace
+        let showSource = (selection.page == .communication || selection.page == .workspace) && communicationPreviewURL == nil
+        let account = activeToolbarAccount
+        let accountSignature = account.map { "\($0.role)|\($0.name)|\(selection.page == .workspace)" }
+
+        var desired: [NSToolbarItem.Identifier] = []
+        if showWorkspaceNav {
+            desired += [.sidebarTrackingSeparator, workspaceBackToolbarItem, workspaceHomeToolbarItem, workspaceReloadToolbarItem]
         }
-        if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == accountToolbarItem }) {
-            toolbar.removeItem(at: index)
+        desired.append(.flexibleSpace)
+        if showSource {
+            desired.append(sourceToolbarItem)
         }
-        if selection.page == .communication, communicationReady, communicationAccount != nil,
-           let appearanceIndex = toolbar.items.firstIndex(where: { $0.itemIdentifier == WorkbenchAppearance.toolbarItem }) {
-            toolbar.insertItem(withItemIdentifier: accountToolbarItem, at: appearanceIndex)
+        if account != nil {
+            if showSource { desired.append(accountSpacerToolbarItem) }
+            desired.append(accountToolbarItem)
+            desired.append(appearanceSpacerToolbarItem)
+        } else if showSource {
+            desired.append(appearanceSpacerToolbarItem)
         }
+        desired.append(WorkbenchAppearance.toolbarItem)
+
+        let current = toolbar.items.map(\.itemIdentifier)
+        if current == desired && renderedAccountSignature == accountSignature {
+            sourcePopup?.selectItem(at: useLocalCommunication ? 1 : 0)
+            workspaceBackItem?.isEnabled = workspaceBackButton?.isEnabled ?? false
+            return
+        }
+        renderedAccountSignature = accountSignature
+        for index in stride(from: toolbar.items.count - 1, through: 0, by: -1) {
+            if toolbar.items[index].itemIdentifier != WorkbenchAppearance.toolbarItem {
+                toolbar.removeItem(at: index)
+            }
+        }
+        for (index, identifier) in desired.dropLast().enumerated() {
+            toolbar.insertItem(withItemIdentifier: identifier, at: index)
+        }
+        sourcePopup?.selectItem(at: useLocalCommunication ? 1 : 0)
+        workspaceBackItem?.isEnabled = workspaceBackButton?.isEnabled ?? false
     }
 
     @objc private func switchCommunicationSource(_ sender: NSPopUpButton) {
         let local = sender.indexOfSelectedItem == 1
-        guard selection.page == .communication, communicationPreviewURL == nil, local != useLocalCommunication else { return }
+        guard (selection.page == .communication || selection.page == .workspace),
+              communicationPreviewURL == nil, local != useLocalCommunication else { return }
         let returning = cachedCommunication
         cachedCommunication = nil
         if let view = communicationView {
@@ -501,59 +782,158 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         communicationNavigation = nil
         communicationReady = returning != nil
         communicationAccount = returning?.account
+        workspaceAccount = nil
+        workspaceReady = false
+        workspaceRevealID += 1
+        workspaceFallbackWork?.cancel()
+        workspaceFallbackWork = nil
         staffGuest = returning?.guest ?? false
         useLocalCommunication = local
         UserDefaults.standard.set(local, forKey: Self.localCommunicationKey)
-        open(.communication)
+        UserDefaults.standard.set(!local, forKey: Self.workspaceProductionKey)
+        if selection.page == .workspace, let container = workbenchView?.superview {
+            showWorkspaceLoading(in: container)
+        }
+        if let sourceControl = workspaceSourceControl {
+            sourceControl.selectedSegment = local ? 0 : 1
+            if let action = sourceControl.action {
+                sourceControl.sendAction(action, to: sourceControl.target)
+            }
+        }
+        if selection.page == .communication {
+            open(.communication)
+        } else {
+            updateCommunicationToolbar()
+        }
     }
 
-    @objc private func toggleAppearance(_ sender: NSButton) {
-        let current = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
-        let dark = pendingAppearance.map { $0 == .dark } ?? (current == .darkAqua)
-        let next: WorkbenchAppearance = dark ? .light : .dark
-        UserDefaults.standard.set(next.rawValue, forKey: WorkbenchAppearance.preferenceKey)
+    private func clearAppearanceTransition(applyPending: Bool) {
         appearanceRequest += 1
-        let request = appearanceRequest
         appearanceOverlay?.removeFromSuperview()
         appearanceOverlay = nil
-        pendingAppearance = next
-        let visibleView = selection.page == .communication ? communicationView : workbenchView
-        guard let view = visibleView, communicationLoading == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        if applyPending, let pending = pendingAppearance {
             pendingAppearance = nil
+            pending.apply()
+        } else {
+            pendingAppearance = nil
+        }
+    }
+
+    private func activeWebViewForTransition() -> WKWebView? {
+        switch selection.page {
+        case .workspace:
+            guard workspaceLoading == nil, employeeWorkspace.isViewLoaded, !employeeWorkspace.view.isHidden,
+                  let view = employeeWorkspaceView, !view.isHidden, view.alphaValue > 0 else { return nil }
+            return view
+        case .communication:
+            guard communicationLoading == nil, communicationStatus == nil,
+                  let view = communicationView, !view.isHidden, view.alphaValue > 0 else { return nil }
+            return view
+        default:
+            guard let view = workbenchView, !view.isHidden, view.alphaValue > 0 else { return nil }
+            return view
+        }
+    }
+
+    private func updateSidebarEmphasis() {
+        guard let window, let sidebarView else { return }
+        let focused = (window.firstResponder as? NSView)?.isDescendant(of: sidebarView) == true
+        let next = window.isKeyWindow && focused
+        if selection.emphasized != next { selection.emphasized = next }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) { updateSidebarEmphasis() }
+    func windowDidResignKey(_ notification: Notification) { updateSidebarEmphasis() }
+
+    private func collectUnemphasizedSelectionEffects(in view: NSView, out: inout [(NSTableRowView, NSVisualEffectView)]) {
+        if let row = view as? NSTableRowView, row.isSelected, !row.isEmphasized {
+            for sub in row.subviews {
+                if let effect = sub as? NSVisualEffectView, !effect.isHidden {
+                    out.append((row, effect))
+                }
+            }
+        }
+        for sub in view.subviews { collectUnemphasizedSelectionEffects(in: sub, out: &out) }
+    }
+
+    private func captureWindowSnapshot(themeFrame: NSView, appearance: NSAppearance,
+                                       webView: WKWebView?, webImage: NSImage?) -> NSImage? {
+        let bounds = themeFrame.bounds
+        guard bounds.width > 0, bounds.height > 0,
+              let rep = themeFrame.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        var selectionEffects: [(NSTableRowView, NSVisualEffectView)] = []
+        collectUnemphasizedSelectionEffects(in: themeFrame, out: &selectionEffects)
+        var fallbacks: [(NSVisualEffectView, NSView)] = []
+        for (row, effect) in selectionEffects {
+            let radius = max(effect.layer?.cornerRadius ?? 0, 10)
+            let backdrop = SelectionPillBackdropView(frame: effect.frame, cornerRadius: radius)
+            row.addSubview(backdrop, positioned: .below, relativeTo: effect)
+            effect.isHidden = true
+            fallbacks.append((effect, backdrop))
+        }
+        appearance.performAsCurrentDrawingAppearance {
+            themeFrame.cacheDisplay(in: bounds, to: rep)
+        }
+        for (effect, backdrop) in fallbacks {
+            effect.isHidden = false
+            backdrop.removeFromSuperview()
+        }
+        if let webView, let webImage, let context = NSGraphicsContext(bitmapImageRep: rep) {
+            let rect = webView.convert(webView.bounds, to: themeFrame)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            webImage.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    private func runWindowAppearanceReveal(request: Int, next: WorkbenchAppearance, sender: NSButton,
+                                           webView: WKWebView?, webImage: NSImage?) {
+        guard appearanceRequest == request else { return }
+        pendingAppearance = nil
+        if webView != nil, webImage == nil {
             next.apply()
             return
         }
-        view.takeSnapshot(with: nil) { [weak self] image, _ in
-            guard let self, self.appearanceRequest == request else { return }
-            self.pendingAppearance = nil
-            guard let image, !view.isHidden, view.alphaValue > 0, let container = view.superview else {
-                next.apply()
-                return
-            }
-            // Restrict the old-theme snapshot to the page. AppKit updates the toolbar in place.
-            let overlay = ThemeSnapshotView(frame: view.frame)
-            overlay.image = image
-            overlay.imageScaling = .scaleAxesIndependently
-            overlay.autoresizingMask = [.width, .height]
-            overlay.wantsLayer = true
-            container.addSubview(overlay, positioned: .above, relativeTo: view)
-            let bounds = overlay.bounds
-            self.appearanceOverlay = overlay
-            let center = overlay.convert(NSPoint(x: sender.bounds.midX, y: sender.bounds.midY), from: sender)
-            let radius = hypot(max(center.x, bounds.width - center.x),
-                               max(center.y, bounds.height - center.y)) + 1
-            func maskPath(_ radius: CGFloat) -> CGPath {
-                let path = CGMutablePath()
-                path.addRect(bounds)
-                path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius,
-                                           width: 2 * radius, height: 2 * radius))
-                return path
-            }
-            let mask = CAShapeLayer()
-            mask.frame = bounds
-            mask.fillRule = .evenOdd
-            mask.path = maskPath(radius)
-            overlay.layer?.mask = mask
+        guard let window, let themeFrame = window.contentView?.superview,
+              let snapshot = captureWindowSnapshot(themeFrame: themeFrame, appearance: window.effectiveAppearance,
+                                                   webView: webView, webImage: webImage) else {
+            next.apply()
+            return
+        }
+        let overlay = ThemeSnapshotView(frame: themeFrame.bounds)
+        overlay.image = snapshot
+        overlay.imageScaling = .scaleAxesIndependently
+        overlay.autoresizingMask = [.width, .height]
+        overlay.wantsLayer = true
+        let bounds = overlay.bounds
+        let center = overlay.convert(NSPoint(x: sender.bounds.midX, y: sender.bounds.midY), from: sender)
+        let radius = hypot(max(center.x, bounds.width - center.x),
+                           max(center.y, bounds.height - center.y)) + 1
+        func maskPath(_ r: CGFloat) -> CGPath {
+            let path = CGMutablePath()
+            path.addRect(bounds)
+            path.addEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
+            return path
+        }
+        let mask = CAShapeLayer()
+        mask.frame = bounds
+        mask.fillRule = .evenOdd
+        mask.path = maskPath(0.01)
+        overlay.layer?.mask = mask
+        themeFrame.addSubview(overlay, positioned: .above, relativeTo: nil)
+        appearanceOverlay = overlay
+
+        next.apply()
+        window.displayIfNeeded()
+
+        var started = false
+        let startReveal = { [weak self] in
+            guard !started, let self, self.appearanceRequest == request, self.appearanceOverlay === overlay else { return }
+            started = true
             let reveal = CAKeyframeAnimation(keyPath: "path")
             reveal.values = WebsiteThemeMotion.radii.map { maskPath(max(0.01, $0 * radius)) }
             reveal.keyTimes = WebsiteThemeMotion.keyTimes
@@ -564,19 +944,175 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
                 overlay.removeFromSuperview()
                 if self?.appearanceOverlay === overlay { self?.appearanceOverlay = nil }
             }
-            next.apply()
+            mask.path = maskPath(radius)
             mask.add(reveal, forKey: "appearanceReveal")
             CATransaction.commit()
+        }
+        if let webView {
+            webView.callAsyncJavaScript(
+                "return await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));",
+                arguments: [:], in: nil, in: .page
+            ) { _ in
+                startReveal()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { startReveal() }
+        } else {
+            DispatchQueue.main.async { startReveal() }
+        }
+    }
+
+    @objc private func toggleAppearance(_ sender: NSButton) {
+        let currentIsDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let dark = pendingAppearance.map { $0 == .dark } ?? currentIsDark
+        let next: WorkbenchAppearance = dark ? .light : .dark
+        UserDefaults.standard.set(next.rawValue, forKey: WorkbenchAppearance.preferenceKey)
+        let hadOverlay = appearanceOverlay != nil
+        clearAppearanceTransition(applyPending: false)
+        if hadOverlay { window?.displayIfNeeded() }
+        let request = appearanceRequest
+        guard next != (currentIsDark ? .dark : .light),
+              let window, window.contentView?.superview != nil,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            next.apply()
+            return
+        }
+        pendingAppearance = next
+        if let webView = activeWebViewForTransition() {
+            webView.takeSnapshot(with: nil) { [weak self] image, _ in
+                self?.runWindowAppearanceReveal(request: request, next: next, sender: sender,
+                                                webView: webView, webImage: image)
+            }
+        } else {
+            runWindowAppearanceReveal(request: request, next: next, sender: sender, webView: nil, webImage: nil)
+        }
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard appearanceOverlay != nil || pendingAppearance != nil else { return }
+        clearAppearanceTransition(applyPending: true)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard appearanceOverlay != nil else { return }
+        clearAppearanceTransition(applyPending: true)
+    }
+
+    private func configureEmployeeWorkspaceAppearance() {
+        guard !employeeWorkspaceConfigured, let web = employeeWorkspaceView else { return }
+        employeeWorkspaceConfigured = true
+        let panel = employeeWorkspace.view
+        if let bar = panel.subviews.first(where: { $0 is NSStackView }) as? NSStackView {
+            let arranged = bar.arrangedSubviews
+            if arranged.count >= 3 {
+                workspaceBackButton = arranged[0] as? NSButton
+                workspaceHomeButton = arranged[1] as? NSButton
+                workspaceReloadButton = arranged[2] as? NSButton
+            }
+            workspaceSourceControl = arranged.last as? NSSegmentedControl
+            bar.isHidden = true
+            for constraint in panel.constraints where (constraint.firstItem === web && constraint.firstAttribute == .top)
+                || (constraint.secondItem === web && constraint.secondAttribute == .top) {
+                constraint.isActive = false
+            }
+            web.topAnchor.constraint(equalTo: panel.topAnchor).isActive = true
+            if let backButton = workspaceBackButton {
+                workspaceBackObservation = backButton.observe(\.isEnabled, options: [.initial, .new]) { [weak self] button, _ in
+                    DispatchQueue.main.async { self?.workspaceBackItem?.isEnabled = button.isEnabled }
+                }
+            }
+        }
+        web.stopLoading()
+        let controller = web.configuration.userContentController
+        controller.add(self, name: "workbenchStaffSession")
+        controller.addUserScript(disableSiteChrome)
+        controller.addUserScript(WKUserScript(
+            source: "window.workbenchAccountToolbar = true;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true
+        ))
+        workspaceLoadingObservation = web.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
+            DispatchQueue.main.async {
+                guard let self, view === self.employeeWorkspaceView, !self.workspaceReady else { return }
+                self.workspaceFallbackWork?.cancel()
+                guard !view.isLoading else { return }
+                let work = DispatchWorkItem { [weak self] in
+                    self?.workspaceFinished()
+                }
+                self.workspaceFallbackWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.85, execute: work)
+            }
+        }
+        employeeWorkspace.open(Self.employeeWorkspacePath)
+        updateCommunicationToolbar()
+    }
+
+    private func showWorkspaceLoading(in container: NSView) {
+        if let workspaceLoading {
+            workspaceLoading.alphaValue = 1
+            if workspaceLoading.superview !== container {
+                workspaceLoading.frame = container.bounds
+                container.addSubview(workspaceLoading, positioned: .above, relativeTo: nil)
+            }
+        } else {
+            let loading = NSHostingView(rootView: WorkbenchCommunicationLoading())
+            loading.frame = container.bounds
+            loading.autoresizingMask = [.width, .height]
+            container.addSubview(loading, positioned: .above, relativeTo: nil)
+            workspaceLoading = loading
+            window?.makeFirstResponder(nil)
+        }
+        workbenchView?.isHidden = true
+    }
+
+    private func clearWorkspaceLoading() {
+        workspaceLoading?.removeFromSuperview()
+        workspaceLoading = nil
+    }
+
+    private func revealWorkspace(animated: Bool = true) {
+        workbenchView?.isHidden = true
+        if employeeWorkspace.isViewLoaded { employeeWorkspace.view.isHidden = false }
+        guard animated, let loading = workspaceLoading, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            clearWorkspaceLoading()
+            return
+        }
+        let revealID = workspaceRevealID
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            loading.animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            guard let self, self.workspaceRevealID == revealID else { return }
+            self.clearWorkspaceLoading()
+        }
+    }
+
+    private func workspaceFinished() {
+        workspaceFallbackWork?.cancel()
+        workspaceFallbackWork = nil
+        guard !workspaceReady else { return }
+        workspaceReady = true
+        if selection.page == .workspace {
+            let revealID = workspaceRevealID
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.workspaceRevealID == revealID, self.selection.page == .workspace else { return }
+                self.updateCommunicationToolbar()
+                self.revealWorkspace()
+            }
         }
     }
 
     private func open(_ page: WorkbenchPage) {
         guard let workbenchView, let container = workbenchView.superview else { return }
         communicationRevealID += 1
-        appearanceOverlay?.removeFromSuperview()
-        appearanceOverlay = nil
+        workspaceRevealID += 1
+        if appearanceOverlay != nil || pendingAppearance != nil {
+            clearAppearanceTransition(applyPending: true)
+        }
         updateCommunicationToolbar()
-        if page != .workspace, employeeWorkspace.isViewLoaded { employeeWorkspace.view.isHidden = true }
+        if page != .workspace {
+            if employeeWorkspace.isViewLoaded { employeeWorkspace.view.isHidden = true }
+            clearWorkspaceLoading()
+        }
         guard page == .communication else {
             if let communicationView {
                 setCommunicationVisible(communicationView, false)
@@ -589,9 +1125,15 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
                     panel.frame = container.bounds
                     panel.autoresizingMask = [.width, .height]
                     container.addSubview(panel, positioned: .above, relativeTo: nil)
+                    configureEmployeeWorkspaceAppearance()
                 }
                 workbenchView.isHidden = true
                 panel.isHidden = false
+                if workspaceReady {
+                    revealWorkspace(animated: false)
+                } else {
+                    showWorkspaceLoading(in: container)
+                }
                 return
             }
             workbenchView.isHidden = false
@@ -832,6 +1374,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
                     staffGuest = true
                     if useLocalCommunication { UserDefaults.standard.removeObject(forKey: Self.hoursCacheKey) }
                     communicationAccount = nil
+                    workspaceAccount = nil
                     communicationFinished(communicationView)
                     updateCommunicationToolbar()
                     showStaffLogin()
@@ -846,6 +1389,33 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             } else if let account = message.body as? [String: String], account["type"] == "account",
                       let name = account["name"], !name.isEmpty, let role = account["role"], !role.isEmpty {
                 communicationAccount = (name, role)
+                updateCommunicationToolbar()
+            } else if let account = message.body as? [String: String], account["type"] == "account-clear" {
+                communicationAccount = nil
+                updateCommunicationToolbar()
+            }
+        } else if let workspaceWeb = employeeWorkspaceView, message.webView === workspaceWeb,
+                  message.name == "workbenchStaffSession", sameOrigin(url, activeSiteOrigin) {
+            if let state = message.body as? String {
+                switch state {
+                case "ready", "unavailable":
+                    workspaceFinished()
+                case "guest":
+                    workspaceAccount = nil
+                    communicationAccount = nil
+                    workspaceFinished()
+                    updateCommunicationToolbar()
+                default:
+                    break
+                }
+            } else if let account = message.body as? [String: String], account["type"] == "account",
+               let name = account["name"], !name.isEmpty, let role = account["role"], !role.isEmpty {
+                workspaceAccount = (name, role)
+                workspaceFinished()
+                updateCommunicationToolbar()
+            } else if let account = message.body as? [String: String], account["type"] == "account-clear" {
+                workspaceAccount = nil
+                communicationAccount = nil
                 updateCommunicationToolbar()
             }
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
@@ -1075,6 +1645,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     func applicationWillTerminate(_ notification: Notification) {
         communicationView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         cachedCommunication?.view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
+        employeeWorkspaceView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchPage")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchHoursRequest")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchDashboardCache")

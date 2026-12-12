@@ -13,7 +13,7 @@ import { formatCnyCents, parseCnyCents } from './workspace-money';
 
 type EditTarget = { id: string; task?: ProjectTask };
 
-export default function ProjectTasks({ onAccepted, canManageOwn }: { onAccepted?: () => void; canManageOwn: boolean }) {
+export default function ProjectTasks({ onAccepted, canManageOwn, embedded = false }: { canManageOwn: boolean; onAccepted?: () => void; embedded?: boolean }) {
   const t = useT();
   const lang = useLang();
   const { api, formatName = name => name } = useWorkspace();
@@ -27,15 +27,16 @@ export default function ProjectTasks({ onAccepted, canManageOwn }: { onAccepted?
     submitted: t('待验收', 'Awaiting review'),
     accepted: t('已验收', 'Accepted'),
   };
+  const hasActions = Boolean(selected || (data?.canManage && !error));
   return <section className="staff-panel">
-    <header className="staff-actions workspace-mine-heading">
-      <PageBackLink contextOnly />
-      <h1>{t('项目任务', 'Project tasks')}</h1>
+    {(!embedded || hasActions) && <header className="staff-actions workspace-mine-heading">
+      {!embedded && <PageBackLink contextOnly />}
+      {!embedded && <h1>{t('项目任务', 'Project tasks')}</h1>}
       {selected && <Button variant="secondary" onClick={() => {setPage(1); void setSelected(null);}}>{t('全部任务', 'All tasks')}</Button>}
       {data?.canManage && data.assignees.length > 0 && !error && <Button action="add" iconOnly={false} onClick={() => setEditing({ id: crypto.randomUUID() })}>
         {t('新建项目任务', 'New project task')}
       </Button>}
-    </header>
+    </header>}
     <ErrorNotice error={error} retry={reload} />
     {loading && <p role="status">{t('正在加载…', 'Loading…')}</p>}
     {!loading && !error && data?.tasks.length === 0 && <p className="staff-empty">{t('暂无项目任务', 'No project tasks')}</p>}

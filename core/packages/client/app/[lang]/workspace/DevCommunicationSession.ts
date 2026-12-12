@@ -8,7 +8,7 @@ import { exchangeWebSessionTicket } from '@/lib/web-session-handoff';
 import type { WorkspaceGitSyncPayload } from '@cuberoot/shared/workspace-planning';
 
 type NativeWindow = Window & {
-  webkit?: { messageHandlers?: { workbenchStaffSession?: { postMessage: (state: string | { type: 'account'; name: string; role: string }) => void } } };
+  webkit?: { messageHandlers?: { workbenchStaffSession?: { postMessage: (state: string | { type: 'account'; name: string; role: string } | { type: 'account-clear' }) => void } } };
   workbenchExchangeLogin?: (ticket: string) => Promise<boolean>;
   workbenchSyncGitSnapshot?: (snapshot: WorkspaceGitSyncPayload) => Promise<boolean>;
   workbenchAccountToolbar?: true;
@@ -19,9 +19,23 @@ type NativeWindow = Window & {
 const subscribeToolbar = () => () => {};
 const hasToolbar = () => (window as NativeWindow).workbenchAccountToolbar === true;
 
+export function clearDevAccountToolbar(enabled: boolean) {
+  if (!enabled || !hasToolbar()) return;
+  (window as NativeWindow).webkit?.messageHandlers?.workbenchStaffSession?.postMessage({ type: 'account-clear' });
+}
+
 export function useDevCommunicationAccountToolbar(enabled: boolean, name: string | undefined, role: string | null) {
   const supported = useSyncExternalStore(subscribeToolbar, hasToolbar, () => false);
   const managed = enabled && supported;
+  useEffect(() => {
+    if (!managed) return;
+    const nativeWindow = window as NativeWindow;
+    const signOut = () => authActions.logout();
+    nativeWindow.workbenchSignOut = signOut;
+    return () => {
+      if (nativeWindow.workbenchSignOut === signOut) delete nativeWindow.workbenchSignOut;
+    };
+  }, [managed]);
   useEffect(() => {
     if (!managed || !name || !role) return;
     (window as NativeWindow).webkit?.messageHandlers?.workbenchStaffSession?.postMessage({ type: 'account', name, role });

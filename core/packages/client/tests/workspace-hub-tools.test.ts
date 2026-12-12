@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { WorkspaceProvider, workspaceText, type WorkspaceHost } from '@app-foundation/workspace-ui';
+import EmployeeHub from '@/app/[lang]/workspace/EmployeeHub';
+import PendingReviews from '@/app/[lang]/workspace/PendingReviews';
+import { WorkspaceSidebarHrefs } from '@/app/[lang]/workspace/WorkspaceIdentity';
+
+const fetchAdminDashboard = vi.fn();
+const fetchAdminUnreadSubmissions = vi.fn();
+
+vi.mock('@/hooks/useT', () => ({ useT: () => (_zh: string, en: string) => en }));
+vi.mock('@/i18n/tr', () => ({ useLang: () => 'en' }));
+vi.mock('@/hooks/useExplicitEnglishPath', () => ({ useExplicitEnglishPath: () => false }));
+vi.mock('@/components/AppLink', () => ({
+  default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => {
+    const rest = { ...props };
+    delete rest.prefetch;
+    return h('a', { href, ...rest }, children);
+  },
+}));
+vi.mock('@/lib/admin-dashboard-api', () => ({ fetchAdminDashboard: (...args: unknown[]) => fetchAdminDashboard(...args) }));
+vi.mock('@/lib/alg_api', () => ({ fetchAdminUnreadSubmissions: () => fetchAdminUnreadSubmissions() }));
+vi.mock('@/lib/document-api', () => ({ fetchDocuments: vi.fn(async () => []) }));
+
+let container: HTMLDivElement;
+let root: Root;
+
+const baseHost: WorkspaceHost = {
+  api: async <T>(action: string): Promise<T> => {
+    if (action === 'hub-overview') {
+      return { config: {}, version: 1, outstandingTasks: 2, pendingRequests: 1 } as T;
+    }
+    return [] as T;
+  },
+  navigate: vi.fn(),
+  t: text => workspaceText('en', text),
+  Link: props => h('a', props),
+  Button: props => h('button', props),
+};
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  fetchAdminDashboard.mockReset();
+  fetchAdminUnreadSubmissions.mockReset();
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+it('folds project tools into Project management and shows live Pending reviews for admins', async () => {
+  fetchAdminDashboard.mockResolvedValue({
+    pending: { feedback: 2, threads: 1, posts: 1, reports: 1, sponsorClaims: 1 },
+  });
+  fetchAdminUnreadSubmissions.mockResolvedValue(3);
+
+  const onReady = vi.fn();
+
+  await act(async () => {
+    root.render(
+      h(
+        WorkspaceProvider,
+        {
+          host: baseHost,
+          children: h(
+            WorkspaceSidebarHrefs.Provider,
+            { value: new Set(['/admin/team?section=communication']) },
+            h(EmployeeHub, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Admin' }, onReady }),
+          ),
+        },
+      ),
+    );
+  });
+
+  expect(onReady).toHaveBeenCalled();
+
+  const links = [...container.querySelectorAll<HTMLAnchorElement>('.af-hub-link')];
+  const titles = links.map(link => link.querySelector('strong')?.textContent);
+
+  expect(titles).toContain('Project management');
+  expect(titles).toContain('Pending reviews');
+  expect(titles).not.toContain('Members');
+  expect(titles).not.toContain('Project tasks');
+  expect(titles).not.toContain('Project chats');
+  expect(titles).not.toContain('Weekly reports');
+  expect(titles).not.toContain('Project summaries');
+  expect(links.slice(2, 5).map(link => link.getAttribute('href'))).toEqual([
+    '/admin/team?section=checklists', '/admin/team?section=schedule', '/admin/team?section=work-calendar',
+  ]);
+
+  const projectsLink = links.find(link => link.querySelector('strong')?.textContent === 'Project management');
+  expect(projectsLink?.getAttribute('href')).toBe('/admin/team-room?view=tasks');
+  expect(projectsLink?.querySelector('small')?.textContent).toBe('2 open tasks');
+
+  const reviewsLink = links.find(link => link.querySelector('strong')?.textContent === 'Pending reviews');
+  expect(reviewsLink?.getAttribute('href')).toBe('/admin/team?section=reviews');
+  expect(reviewsLink?.querySelector('small')?.textContent).toBe('9 pending');
+});
+
+it('hides Pending reviews and skips admin review APIs for non-admin staff', async () => {
+  await act(async () => {
+    root.render(
+      h(
+        WorkspaceProvider,
+        {
+          host: baseHost,
+          children: h(EmployeeHub, { actor: { kind: 'staff', id: 2, role: 'member', name: 'Staff' } }),
+        },
+      ),
+    );
+  });
+
+  const titles = [...container.querySelectorAll('.af-hub-link strong')].map(node => node.textContent);
+  expect(titles).toContain('Project management');
+  expect(titles).not.toContain('Pending reviews');
+  expect(titles).toContain('Checklists');
+  expect(titles).toContain('Team schedule');
+  expect(titles).not.toContain('Work calendar');
+  expect(titles).not.toContain('Members');
+  expect(fetchAdminDashboard).not.toHaveBeenCalled();
+  expect(fetchAdminUnreadSubmissions).not.toHaveBeenCalled();
+});
+
+it('opens Members from the console for super administrators', async () => {
+  fetchAdminDashboard.mockResolvedValue({ pending: {} });
+  fetchAdminUnreadSubmissions.mockResolvedValue(0);
+  await act(async () => {
+    root.render(h(WorkspaceProvider, {
+      host: baseHost,
+      children: h(EmployeeHub, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Root', canManageReports: true } }),
+    }));
+  });
+  expect(container.querySelector('a[href="/admin/team?section=members"] strong')?.textContent).toBe('Members');
+});
+
+it('renders tracked pending review queues and onboarding approvals on PendingReviews', async () => {
+  fetchAdminDashboard.mockResolvedValue({
+    pending: { feedback: 2, threads: 1, posts: 2, reports: 1, sponsorClaims: 0 },
+  });
+  fetchAdminUnreadSubmissions.mockResolvedValue(4);
+
+  await act(async () => {
+    root.render(
+      h(
+        WorkspaceProvider,
+        {
+          host: baseHost,
+          children: h(PendingReviews, {
+            actor: { kind: 'admin', id: 1, role: 'admin', name: 'Root', canManageReports: true },
+          }),
+        },
+      ),
+    );
+  });
+
+  expect(container.querySelector('.workspace-reviews-status')?.textContent).toContain('11 items waiting for review');
+  expect(container.querySelector('a[href="/forum/review"]')?.textContent).toContain('3 to review · 1 reports');
+  expect(container.querySelector('a[href="/feedback/admin"]')?.textContent).toContain('2');
+  expect(container.querySelector('a[href="/account?view=submissions"]')?.textContent).toContain('4');
+  expect(container.querySelector('a[href="/admin/team?section=members"]')?.textContent).toContain('1');
+  expect(container.querySelector('a[href="/music/manage"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/quiz/manage"]')).not.toBeNull();
+});

@@ -1,6 +1,6 @@
 .team-room {width:min(100%,52rem);margin-inline:auto;padding:clamp(1rem,4vw,3rem);color:var(--foreground);overflow-wrap:anywhere}
 .team-room .tr-heading,.team-room .tr-row,.team-room li header,.team-room article header{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
-.team-room .tr-heading {justify-content:space-between}
+.team-room .tr-heading {justify-content:flex-start}
 .team-room h1 {font-size:clamp(1.8rem,4vw,2.6rem);font-weight:650;letter-spacing:-.035em}
 .team-room h2 {font-size:1.35rem;margin-block:1.6rem .7rem}
 .team-room .tr-views {margin:1rem 0 1.6rem}
@@ -19,6 +19,6 @@
 .team-room .tr-members {margin:.75rem 0 1.25rem}
 .team-room .tr-members li {display:flex;align-items:center;gap:.75rem;margin-block:.5rem}
 .team-room .tr-messages,.team-room .tr-members ul {padding:0;list-style:none}
-.team-room .tr-messages li,.team-room article {border-top:1px solid var(--border-default);padding:.75rem 0}
-.team-room li p,.team-room article p {white-space:pre-wrap;margin:.4rem 0 0}
+.team-room .tr-messages li,.team-room article:not(.staff-panel) {border-top:1px solid var(--border-default);padding:.75rem 0}
+.team-room li p,.team-room article:not(.staff-panel) p {white-space:pre-wrap;margin:.4rem 0 0}
 .team-room a {text-decoration:underline;text-underline-offset:.2em}
