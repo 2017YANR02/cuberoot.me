@@ -567,7 +567,7 @@ export default function SimAppearancePanel({
                   >
                     <option value="original">{t('原版', 'Original')}</option>
                     <option value="uv">{t('亮面 UV', 'Glossy UV')}</option>
-                    <option value="matte">{t('磨砂', 'Matte')}</option>
+                    <option value="matte">{t('磨砂（雾面）', 'Matte')}</option>
                   </select>
                 )}
               </div>
