@@ -2609,7 +2609,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     } else if (drawMode) {
       void setQuery({ tool: 'draw', drawPuzzle: String(puzzle) });
     } else {
-      void setQuery({ puzzle: String(puzzle) });
+      handlePuzzle(puzzle);
     }
   };
   const workspaceMode = animationMode ? 'sim' : 'draw';
