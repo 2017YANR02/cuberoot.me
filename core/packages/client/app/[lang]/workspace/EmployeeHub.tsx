@@ -7,6 +7,7 @@ import { WorkspaceHub, type HubEntry, type HubResult } from '@app-foundation/emp
 import type { ExpenseConfig } from '@app-foundation/employee-workspace/expense';
 import { ErrorNotice, useResource, useWorkspace, type StaffActor } from '@app-foundation/workspace-ui';
 import { useLang } from '@/i18n/tr';
+import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
 import { useT } from '@/hooks/useT';
 import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { fetchDocuments } from '@/lib/document-api';
@@ -75,7 +76,7 @@ export default function EmployeeHub({ actor }: { actor: StaffActor & Delegation 
   const templates = [
     { title: t('项目简报模板','Project brief template'), href: '/api/workspace-template?lang=' + lang },
     { title: t('团队开发手册','Development handbook'), href: prefix + team + 'sop' },
-    { title: t('入职与合同','Onboarding and contracts'), href: prefix + team + 'onboarding' },
+    { title: t('合同','Contracts'), href: prefix + CONTRACT_LIST_HREF },
   ];
   return <>
     <ErrorNotice error={settings.error} retry={settings.reload} />

@@ -3,7 +3,7 @@
 import { Suspense, useState, type ReactNode, type MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
-import { Activity, BookOpen, CalendarDays, ClipboardList, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, UserRoundPlus, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
+import { Activity, BookOpen, CalendarDays, ClipboardList, FileText, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
 import '@app-foundation/workspace-ui/workspace.css';
 import AppLink from '@/components/AppLink';
@@ -14,6 +14,7 @@ import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-das
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 import { ADMIN_SECTION_LABELS } from '../admin/sections';
 import { useWorkspaceRoleLabel, WorkspaceRoleContext, WorkspaceSidebarHrefs, type WorkspaceRole } from './WorkspaceIdentity';
+import { workspaceSection } from './workspace-section';
 import './workspace.css';
 import '../admin/admin.css';
 
@@ -44,7 +45,7 @@ function Navigation({ children }: { children: ReactNode }) {
     <WorkspaceSidebarHrefs.Provider value={desktopSidebarHrefs}>{children}</WorkspaceSidebarHrefs.Provider>
   </div></div>;
 
-  const teamSection = hubChild ? 'hub' : section === 'offboarding' ? 'onboarding' : section ?? 'mine';
+  const teamSection = hubChild ? 'hub' : workspaceSection(section, view);
   const teamItems = [
     { id: 'hub', label: t('控制台', 'Console'), Icon: LayoutDashboard },
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
@@ -53,7 +54,7 @@ function Navigation({ children }: { children: ReactNode }) {
     { id: 'schedule', label: t('排期', 'Schedule'), Icon: FolderKanban },
     ...(admin ? [{ id: 'work-calendar', label: t('日历', 'Calendar'), Icon: CalendarDays }] : []),
     ...(superAdmin ? [{ id: 'members', label: t('成员', 'Members'), Icon: ShieldCheck }] : []),
-    { id: 'onboarding', label: t('入/离职', 'Onboarding / Offboarding'), Icon: UserRoundPlus },
+    { id: 'contracts', label: t('合同', 'Contracts'), Icon: FileText },
     { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
   ].map(({ id, label, Icon }) => ({ id, label, href: `/admin/team?section=${id}`, icon: <Icon size={18} aria-hidden />, active: !inAdmin && teamSection === id }));
   const adminItems = [

@@ -34,6 +34,7 @@ import AppLink from '@/components/AppLink';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Tooltip } from '@/components/Tooltip';
+import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
 import { useT } from '@/hooks/useT';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import { WorkspaceRoleBadge, type WorkspaceRole } from './WorkspaceIdentity';
@@ -257,7 +258,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
         </div>
       </div>
       <nav className="mine-header-links" aria-label={t('个人入口', 'Personal shortcuts')}>
-        <AppLink href="/admin/team?section=onboarding&view=contracts" prefetch={false}>{t('合同', 'Contracts')}</AppLink>
+        <AppLink href={CONTRACT_LIST_HREF} prefetch={false}>{t('合同', 'Contracts')}</AppLink>
         <AppLink href="/account" prefetch={false}>{t('账号设置', 'Account settings')}</AppLink>
       </nav>
     </header>
