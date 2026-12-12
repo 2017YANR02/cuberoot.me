@@ -15,7 +15,7 @@ import { TIMER_RADIAL_POINTER_PROFILES, timerShouldStopFromExternalPointer } fro
 import { TIMER_STATS_DATE_RANGES } from '@cuberoot/shared/timer/stats-buckets';
 import { isNativeTimerStatisticsTab, NATIVE_TIMER_STATISTICS_COMPACT_WIDTH, nativeTimerStatistics,
   type NativeTimerStatisticsOptions } from './native-timer-statistics';
-import { DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYOUT_COPY, TIMER_SOLO_LAYOUT_REGIONS, timerSoloDragValue, timerSoloRegionPatch, timerSoloRegionValue, timerSoloStatRailRows,
+import { moveSoloRegions, type SoloMoveBox, DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYOUT_COPY, TIMER_SOLO_LAYOUT_REGIONS, timerSoloDragValue, timerSoloRegionPatch, timerSoloRegionValue, timerSoloStatRailRows,
   type TimerSoloLayoutGesture, type TimerSoloLayoutRegion, type TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import { BLUETOOTH_TIMER_DIALOG_COPY, TIMER_DEVICE_CENTER_LABELS, TIMER_SMART_CUBE_DEVICE_COPY, timerSmartCubeBatteryPercent } from '@cuberoot/shared/timer/device-contract';
 import { normalizeTimerWcaDifficultySettings, reconcileTimerWcaDifficultySettings, timerInclusiveRange, timerWcaDifficultyUiModel,
@@ -471,7 +471,7 @@ interface NativePage {
   layoutEditing?: boolean;
   layoutDrag?: {
     region: TimerSoloLayoutRegion; mode: TimerSoloLayoutGesture; identifier: number; y: number; value: number;
-    height: number; minimum: number; maximum: number; lastY: number; measuring: boolean; ended: boolean;
+    height: number; boxes?: SoloMoveBox[]; stage?: SoloMoveBox; lastY: number; measuring: boolean; ended: boolean;
   };
   layoutDraft?: Partial<TimerSoloLayoutSettings>;
   difficultyPress?: {
@@ -2222,33 +2222,24 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const drag: NonNullable<NativePage['layoutDrag']> = p.layoutDrag = {
         region, mode, identifier: touch.identifier, y, lastY: y, ended: false, measuring: Boolean(query),
         value: timerSoloRegionValue(t.settings, region, mode, true), height: 100,
-        minimum: -Infinity, maximum: Infinity,
       };
       if (!query) return;
       const target = docked ? '#nt-layout-docked-cubeGap' : `#nt-layout-${region.gap}`;
-      if (mode === 'size') {
-        query.select(target).boundingClientRect();
-      } else {
-        // Limit the active region against its neighbors without moving them.
-        query.select(target).boundingClientRect();
+      const others = TIMER_SOLO_LAYOUT_REGIONS.filter(other => other !== region);
+      query.select(target).boundingClientRect();
+      if (mode === 'move') {
         query.select('.nt-solo-stage').boundingClientRect();
-        for (const other of TIMER_SOLO_LAYOUT_REGIONS) {
-          if (other !== region) query.select(`#nt-layout-${other.gap}`).boundingClientRect();
-        }
+        for (const other of others) query.select(`#nt-layout-${other.gap}`).boundingClientRect();
+        query.select('.nt-layout-tools').boundingClientRect();
       }
       query.exec(([bounds, stage, ...neighbors]) => {
         if (p.layoutDrag !== drag) return;
         if (bounds?.height) drag.height = bounds.height;
         if (mode === 'move' && bounds?.height && stage?.height) {
-          drag.minimum = Math.min(0, Math.ceil(stage.top - bounds.top));
-          drag.maximum = Math.max(0, Math.floor(stage.bottom - bounds.bottom));
-          for (const neighbor of neighbors) {
-            if (!neighbor?.height || neighbor.right <= bounds.left || neighbor.left >= bounds.right) continue;
-            if (neighbor.top + neighbor.bottom <= bounds.top + bounds.bottom) {
-              drag.minimum = Math.max(drag.minimum, Math.min(0, Math.ceil(neighbor.bottom - bounds.top)));
-            } else {
-              drag.maximum = Math.min(drag.maximum, Math.max(0, Math.floor(neighbor.top - bounds.bottom)));
-            }
+          drag.stage = stage;
+          drag.boxes = [{ ...bounds, offset: region.offset }];
+          for (const [index, neighbor] of neighbors.entries()) {
+            if (neighbor?.height) drag.boxes.push({ ...neighbor, offset: others[index]?.offset });
           }
         }
         drag.measuring = false;
@@ -2267,9 +2258,11 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     applyLayoutDrag() {
       const p = this as unknown as NativePage, drag = p.layoutDrag, t = p.nativeTimer;
       if (!p.layoutEditing || !drag || !t || drag.measuring) return;
-      const distance = Math.max(drag.minimum, Math.min(drag.maximum, drag.lastY - drag.y));
+      const distance = drag.lastY - drag.y;
       const value = timerSoloDragValue(drag.mode, drag.value, distance, drag.height);
-      const patch = timerSoloRegionPatch(t.settings, drag.region, drag.mode, value, true);
+      const patch = drag.boxes && drag.stage
+        ? { soloLayout: moveSoloRegions(t.settings.soloLayout, drag.region.offset, distance, drag.boxes, drag.stage) }
+        : timerSoloRegionPatch(t.settings, drag.region, drag.mode, value, true);
       if (drag.ended) {
         if (Object.keys(patch).length) t.updateSettings(patch);
         this.cancelLayoutDrag();

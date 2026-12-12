@@ -156,10 +156,10 @@ html[data-theme='dark'] .stsv {
 .stsv-method-controls { display: flex; align-items: center; gap: 2px; }
 .stsv-stage-control .pp-trigger { color: var(--foreground); }
 .stsv-stage-control .pp-item:is(:hover, .pp-item--active) {
-  background: transparent;
   color: var(--foreground);
   font-weight: 700;
 }
+.stsv-stage-control .pp-item:hover:not(.pp-item--active) { background: transparent; }
 .stsv-control { display: flex; flex-direction: column; gap: 4px; }
 .stsv-control > span { font-size: 12px; color: var(--sv-text-sub); }
 /* 直接子 select 才套工具栏外观;嵌套的「底色」picker(孙级 .subset-picker-mode)保留自带样式。 */

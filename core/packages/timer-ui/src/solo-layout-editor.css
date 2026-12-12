@@ -7,6 +7,7 @@
 .timer-stage-preview .solo-layout-handle--move { display: none; }
 .timer-stage-preview .solo-layout-handles { inset: 0; }
 .timer-stage-preview .solo-layout-handle--size { right: 0; bottom: 0; }
+.timer-solo-main .timing-surface--solo .solo-layout-handles { inset-block: 0; }
 .solo-layout-handles {
   position: absolute;
   inset: -5px;

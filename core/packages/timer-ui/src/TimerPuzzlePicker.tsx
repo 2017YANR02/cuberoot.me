@@ -1,10 +1,11 @@
+import { insideFlyoutTriangle, MENU_AIM_DELAY, type HoverPoint } from './menu-aim';
 import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { methodStageLabel, variantLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
 import { CubingIcon } from '@cuberoot/event-icon';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
 import { Boxes, ChevronDown, ChevronRight, Star } from 'lucide-react';
 import type { NativeTimerMenu } from './native-timer-menu';
-import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 import {
   TIMER_OVERLAY_IDS,
@@ -175,6 +176,41 @@ export function TimerPuzzlePicker({
   useEffect(() => cancelHoverClose, []);
   const submenuRef = useRef<HTMLDivElement>(null);
   const parentRefs = useRef(new Map<string, HTMLButtonElement>());
+  const hoverOrigin = useRef<HoverPoint | null>(null);
+  const pendingSwitch = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelSwitch = useCallback(() => {
+    if (pendingSwitch.current !== null) clearTimeout(pendingSwitch.current);
+    pendingSwitch.current = null;
+  }, []);
+  const resetAim = useCallback(() => {
+    cancelSwitch();
+    hoverOrigin.current = null;
+  }, [cancelSwitch]);
+  useLayoutEffect(() => resetAim, [open, query, openSubmenuOnHover, resetAim]);
+
+  const preview = (id: string | null, event: PointerEvent<HTMLButtonElement>) => {
+    if (!openSubmenuOnHover || event.pointerType !== 'mouse' || event.currentTarget.disabled) return;
+    // Scaling the popup under a stationary cursor also fires pointerenter.
+    // Real pointer movement still previews rows during the opening animation.
+    if (event.type === 'pointerenter' && panelRef.current?.style.scale) return;
+    cancelSwitch();
+    const point = { x: event.clientX, y: event.clientY };
+    if (id === submenuId) {
+      hoverOrigin.current = point;
+      return;
+    }
+    const activate = () => {
+      pendingSwitch.current = null;
+      hoverOrigin.current = point;
+      focusSubmenu.current = false;
+      setSubmenuId(id);
+    };
+    const column = submenuRef.current;
+    if (column && hoverOrigin.current && insideFlyoutTriangle(hoverOrigin.current, point, column.getBoundingClientRect(), 'right')) {
+      pendingSwitch.current = setTimeout(activate, MENU_AIM_DELAY);
+    } else activate();
+  };
+
   const hasSubmenus = !query.trim() && availableItems.some(item => item.children?.length);
   const leaves = groups.flatMap(group => group.items.flatMap(item => item.children?.length
     ? item.children.map(child => ({ ...child, detail: `${group.label} / ${item.label}` }))
@@ -261,6 +297,34 @@ export function TimerPuzzlePicker({
     scrollColumnSelector: hasSubmenus ? '.pp-cascade-column' : undefined,
   });
 
+  // Keep short submenus near their parent without moving the main column.
+  useLayoutEffect(() => {
+    const column = submenuRef.current;
+    const parent = submenuId && parentRefs.current.get(submenuId);
+    const main = column?.previousElementSibling;
+    const first = column?.firstElementChild as HTMLElement | null;
+    const last = column?.querySelector<HTMLButtonElement>('button:last-of-type');
+    const choice = column?.querySelector('button');
+    if (!open || !openSubmenuOnHover || !parent || !main || !column || !first || !last || !choice) return;
+    const align = () => {
+      const bounds = column.getBoundingClientRect();
+      if (!bounds.height) return;
+      const scale = column.offsetHeight / bounds.height;
+      const target = (parent.getBoundingClientRect().top - bounds.top) * scale - (choice.offsetTop - first.offsetTop);
+      const space = column.clientHeight - (last.offsetTop - first.offsetTop + last.offsetHeight);
+      first.style.marginTop = Math.max(0, Math.min(target, space)) + 'px';
+    };
+    align();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(align) : null;
+    observer?.observe(column);
+    main.addEventListener('scroll', align);
+    return () => {
+      observer?.disconnect();
+      main.removeEventListener('scroll', align);
+      first.style.marginTop = '';
+    };
+  }, [open, openSubmenuOnHover, submenuId, submenu?.children?.length, showSubmenuHeading]);
+
   if (groups.length === 0) return null;
 
   const renderIcon = (item: TimerPuzzlePickerItem, trigger = false) => {
@@ -285,6 +349,9 @@ export function TimerPuzzlePicker({
   return (
     <>
     <div className={`pp${compact ? ' pp--compact' : ''}${pill ? ' pp--pill' : ''}`} data-no-timer={dataNoTimer ? '' : undefined} ref={rootRef}
+      onPointerDownCapture={resetAim}
+      onKeyDownCapture={resetAim}
+      onClickCapture={resetAim}
       onPointerEnter={cancelHoverClose}
       onPointerLeave={event => {
         if (!openOnHover || event.pointerType !== 'mouse') return;
@@ -345,7 +412,7 @@ export function TimerPuzzlePicker({
       )}
       <TimerMenuPresence>{open && !useSystemPicker && (
         <TimerMenuSurface anchorRef={triggerRef} className={`pp-popup${hasSubmenus ? ' pp-popup--nested' : ''}${discovery ? ' pp-popup--discovery' : ''}${searchOnly ? ' pp-popup--search-only' : ''}`} id={popupId} ref={panelRef} role="menu"
-          popover="manual" style={panelStyle}
+          popover="manual" style={panelStyle} onScrollCapture={resetAim}
           data-site-surface={hasSubmenus || searchOnly ? 'popover' : undefined}
           onKeyDown={event => {
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -393,11 +460,9 @@ export function TimerPuzzlePicker({
                       className={`pp-item${active ? ' pp-item--active' : ''}`}
                       key={item.id}
                       ref={node => { if (node) parentRefs.current.set(item.id, node); else parentRefs.current.delete(item.id); }}
-                      onPointerEnter={event => {
-                        if (!openSubmenuOnHover || item.disabled || event.pointerType !== 'mouse') return;
-                        focusSubmenu.current = false;
-                        setSubmenuId(hasChildren ? item.id : null);
-                      }}
+                      onPointerEnter={event => preview(hasChildren ? item.id : null, event)}
+                      onPointerMove={event => preview(hasChildren ? item.id : null, event)}
+                      onPointerLeave={cancelSwitch}
                       onKeyDown={event => {
                         if (hasChildren && event.key === 'ArrowRight') {
                           event.preventDefault();
@@ -413,7 +478,7 @@ export function TimerPuzzlePicker({
                       type="button"
                     >
                       {showItemIcons && item.id && (!hasSubmenus || item.iconClass || item.textLabel) && renderIcon(item)}
-                      <span className="pp-item-label">{item.label}{needle && item.detail && <small className="pp-item-path">{item.detail}</small>}</span>
+                      <span className="pp-item-label" data-width-label={hasSubmenus ? item.label : undefined}>{item.label}{needle && item.detail && <small className="pp-item-path">{item.detail}</small>}</span>
                       {hasChildren && <ChevronRight className="pp-submenu-arrow" size={14} aria-hidden="true" />}
                     </button>
                   );
@@ -423,8 +488,8 @@ export function TimerPuzzlePicker({
           ))}
           </>)}
           </div>
-          {submenu && <div className="pp-cascade-column pp-cascade-options" ref={submenuRef}
-            id={`${popupId}-submenu`} role="menu" aria-label={submenuLabel ?? submenu.label}
+          {submenu && <div key={submenu.id} className="pp-cascade-column pp-cascade-options" ref={submenuRef}
+            onPointerEnter={resetAim} id={`${popupId}-submenu`} role="menu" aria-label={submenuLabel ?? submenu.label}
             onKeyDown={event => {
               if (event.key === 'ArrowLeft') { event.preventDefault(); closeSubmenu(); }
             }}>
@@ -438,6 +503,20 @@ export function TimerPuzzlePicker({
                 <span className="pp-item-label">{item.label}</span>
               </button>
             ))}
+            <div className="timer-menu-width" aria-hidden="true" inert>
+              {groups.flatMap(group => group.items.map(parent => parent.children?.length ? (
+                <div key={group.id + ':' + parent.id}>
+                  {showSubmenuHeading && <div className="pp-width-title" data-width-label={submenuLabel ?? parent.label} />}
+                  {parent.children.map(child => (
+                    <span key={child.id} className="pp-width-item" data-width-label={child.label}>
+                      {showItemIcons && (child.iconClass
+                        ? <span className="cubing-icon pp-item-icon" />
+                        : child.textLabel && renderIcon(child))}
+                    </span>
+                  ))}
+                </div>
+              ) : null))}
+            </div>
           </div>}
         </TimerMenuSurface>
       )}</TimerMenuPresence>
@@ -511,6 +590,6 @@ export function MethodMenu(props: ReturnType<typeof methodStageMenu> & {
   disabled?: boolean;
   openOnHover?: boolean;
 }) {
-  return <TimerPuzzlePicker openSelectedSubmenu showArrow={false} showItemIcons={false}
+  return <TimerPuzzlePicker openSelectedSubmenu openSubmenuOnHover showArrow={false} showItemIcons={false}
     showMenuHeadings={false} showSubmenuHeading={false} {...props} />;
 }

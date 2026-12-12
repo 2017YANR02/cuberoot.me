@@ -163,6 +163,9 @@ img.list-select-flag { object-fit: cover; }
   transition: background 0.12s;
 }
 .list-select-item:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.list-select-columns .list-select-item[aria-expanded="true"] {
+  background-color: var(--lg-selection, color-mix(in srgb, var(--foreground) 14%, transparent));
+}
 .list-select-item--active { background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .list-select-item--disabled {
   color: var(--muted-foreground);

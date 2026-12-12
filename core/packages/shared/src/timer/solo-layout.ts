@@ -64,6 +64,57 @@ export function timerSoloDragValue(mode: TimerSoloLayoutGesture, startValue: num
   return startValue + (mode === 'move' ? distance : distance / Math.max(40, height) * startValue);
 }
 
+type Offset = TimerSoloLayoutRegion['offset'];
+export interface SoloMoveBox {
+  offset?: Offset; // Omit for fixed controls, e.g. a docked preview.
+  top: number; bottom: number; left: number; right: number;
+}
+
+/** Resolve from the gesture's initial geometry so reversing a drag also
+ * restores displaced neighbors. Coordinates and offsets are CSS pixels. */
+export function moveSoloRegions(layout: SoloLayout, active: Offset, distance: number,
+  boxes: readonly SoloMoveBox[], stage: Pick<SoloMoveBox, 'top' | 'bottom'>): SoloLayout {
+  const delta = Math.round(distance);
+  if (!delta) return layout;
+  const direction = Math.sign(delta);
+  const ordered = boxes.map(box => ({
+    ...box, start: delta > 0 ? box.top : -box.bottom, end: delta > 0 ? box.bottom : -box.top,
+    room: 0, shift: 0,
+  })).sort((a, b) => (a.start + a.end) - (b.start + b.end));
+  const first = ordered.findIndex(box => box.offset === active);
+  if (first < 0) return layout;
+  const edge = delta > 0 ? stage.bottom : -stage.top;
+  const gap = (a: typeof ordered[number], b: typeof ordered[number]) =>
+    a.right <= b.left || b.right <= a.left ? Infinity : Math.max(0, Math.floor(b.start - a.end));
+
+  // Work back from the boundary. Each row can use its free gap plus
+  // whatever space the next row can make by moving in the same direction.
+  for (let i = ordered.length - 1; i >= first; i--) {
+    const row = ordered[i];
+    if (!row.offset) continue;
+    row.room = Math.max(0, Math.floor(Math.min(edge - row.end, 240 - direction * layout[row.offset])));
+    for (let j = i + 1; j < ordered.length; j++) {
+      row.room = Math.min(row.room, gap(row, ordered[j]) + ordered[j].room);
+    }
+  }
+
+  const result = { ...layout };
+  const travel = Math.min(Math.abs(delta), ordered[first].room);
+  for (let i = first; i < ordered.length; i++) {
+    const row = ordered[i];
+    if (!row.offset) continue;
+    // Pull the whole stack down with its top scramble until a row reaches
+    // the edge. Other handles only push neighbors once their gap is used.
+    let shift = i === first || (active === 'scrambleOffsetY' && delta > 0) ? travel : 0;
+    for (let j = first; j < i; j++) {
+      shift = Math.max(shift, ordered[j].shift - gap(ordered[j], row));
+    }
+    row.shift = Math.min(shift, row.room);
+    result[row.offset] += direction * row.shift;
+  }
+  return result;
+}
+
 export function normalizeSoloLayout(value: unknown): SoloLayout {
   const input = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const result = { ...defaultSoloGeometry };

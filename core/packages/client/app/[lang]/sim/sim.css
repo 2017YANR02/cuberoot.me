@@ -791,6 +791,7 @@ body:has(.sim-page:not([hidden])) {
   gap: 8px;
 }
 .sim-project-controls { min-width: 0; flex-wrap: wrap; }
+.sim-project-controls .pp-trigger--active { color: var(--foreground); }
 .sim-order-label { flex-shrink: 0; white-space: nowrap; font-size: 13px; color: var(--muted-foreground); }
 .nxn-order-input.sim-order-input {
   height: 32px;

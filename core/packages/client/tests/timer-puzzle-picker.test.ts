@@ -138,6 +138,50 @@ describe('shared timer puzzle picker', () => {
     expect(host.querySelector('.pp-popup')).toBeNull();
   });
 
+  it.each([true, false])('protects diagonal travel and allows deliberate switches (openOnHover=%s)', openOnHover => {
+    vi.useFakeTimers();
+    try {
+      act(() => root.render(createElement(MethodStagePicker, {
+        openOnHover, method: 'std', stage: 'cross', methods: ['std', 'pseudo'], isZh: true,
+        stagesOf: () => ['cross', 'xcross'], onSelect: vi.fn(),
+      })));
+      const point = (element: Element, x: number, y: number, type = 'pointerover') => act(() => {
+        const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+        element.dispatchEvent(event);
+      });
+      const trigger = host.querySelector<HTMLButtonElement>('.pp-trigger')!;
+      point(trigger, 10, 0);
+      if (!openOnHover) {
+        expect(host.querySelector('.pp-popup')).toBeNull();
+        act(() => trigger.click());
+      }
+      const [a, b] = host.querySelectorAll<HTMLButtonElement>('.pp-group-items > button');
+      const panel = host.querySelector<HTMLElement>('.pp-popup')!;
+      panel.style.scale = '0.5';
+      point(b, 40, 60);
+      expect(a.getAttribute('aria-expanded')).toBe('true');
+      panel.style.scale = '';
+      const column = host.querySelector<HTMLElement>('.pp-cascade-options')!;
+      vi.spyOn(column, 'getBoundingClientRect').mockReturnValue(new DOMRect(200, 0, 120, 250));
+      point(a, 40, 20);
+      point(b, 100, 60);
+      expect(a.getAttribute('aria-expanded')).toBe('true');
+      point(column, 210, 100);
+      act(() => vi.advanceTimersByTime(350));
+      expect(a.getAttribute('aria-expanded')).toBe('true');
+      point(a, 40, 20);
+      point(b, 100, 60);
+      point(b, 130, 80, 'pointermove');
+      act(() => vi.advanceTimersByTime(300));
+      expect(b.getAttribute('aria-expanded')).toBe('true');
+      point(a, 130, 20);
+      expect(a.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('highlights only the expanded family when browsing away from the selected family', () => {
     const onSelect = vi.fn();
     act(() => root.render(createElement(TimerPuzzlePicker, {

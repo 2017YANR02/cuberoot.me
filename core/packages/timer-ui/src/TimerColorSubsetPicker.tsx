@@ -6,7 +6,7 @@
 // 主题无关:边框/文字走 currentColor 派生 + var(--accent) 选中态;菜单面板背景走局部 token
 // --sp-surface(默认 var(--popover),light-locked 的 stats / StageSolver 在各自 CSS 里覆盖成页内 surface)。
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { usePanelClamp } from './usePanelClamp';
+import { usePopoverPosition } from './usePopoverPosition';
 import {
   TIMER_COLOR_DUAL_PAIRS,
   TIMER_COLOR_MODE_ORDER,
@@ -277,7 +277,10 @@ export function SubsetColorPicker({ sel, language, className, allOption, ariaLab
   const rootRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  usePanelClamp(open, panelRef); // 触发钮靠右时面板右缘可能越出视口 → 实测左移
+  const panelStyle = usePopoverPosition({
+    open, triggerRef: btnRef, panelRef, allowAnchorOverlap: true,
+    contentKey: language + (allOption ? '-all' : ''),
+  });
 
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -335,7 +338,8 @@ export function SubsetColorPicker({ sel, language, className, allOption, ariaLab
       </button>
 
       {open && (
-        <div ref={panelRef} className="subset-picker-panel" data-site-surface="popover" role="group" aria-label={pickerLabel}>
+        <div ref={panelRef} className="subset-picker-panel" popover="manual" style={panelStyle}
+          data-site-surface="popover" role="group" aria-label={pickerLabel}>
           {/* 「综合」整行(仅概率视图传 allOption):横跨两列,合并全部底色档。 */}
           {allOption && (
             <button

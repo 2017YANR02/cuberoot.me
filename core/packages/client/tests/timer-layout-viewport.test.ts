@@ -2,12 +2,13 @@
 import { act, createElement as h, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { moveSoloRegions, type SoloMoveBox } from '@cuberoot/shared/timer/solo-layout';
 import { DEFAULT_SOLO_LAYOUT } from '@cuberoot/shared/timer';
 import { TimerSoloLayoutEditor, type TimerSoloLayoutSettings } from '@cuberoot/timer-ui';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-function mountEditor(rotated = false, fitted = false) {
+function mountEditor(rotated = false, fitted = false, zoomed = false) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('innerWidth', 600);
   vi.stubGlobal('innerHeight', 400);
@@ -18,6 +19,15 @@ function mountEditor(rotated = false, fitted = false) {
   // an opposite-facing player whose top edge moves upward when digits grow.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const surface = this.closest<HTMLElement>('[data-scale]');
+    if (zoomed) {
+      // At fractional zoom two edges translated together can round differently.
+      const offset = (key: 'scramble' | 'source' | 'timer' | 'cube') =>
+        parseFloat(surface?.style.getPropertyValue(`--solo-${key}-offset-y`) || '') || settings.soloLayout[`${key}OffsetY`];
+      if (this.matches('.scramble-text')) return new DOMRect(0, 20 + offset('scramble'), 400, 80);
+      if (this.matches('.scramble-src-row')) return new DOMRect(0, 113 + offset('source'), 400, 44);
+      if (this.matches('.timer-display-wrap')) return new DOMRect(100, (offset('timer') ? 156.493 : 156.498) + offset('timer'), 200, 60);
+      if (this.matches('.timing-surface-cube-frame')) return new DOMRect(100, 216.5 + offset('cube'), 200, 80);
+    }
     const previewGap = Number.parseFloat(surface?.style.getPropertyValue('--solo-timer-gap') || '');
     const gap = Number.isFinite(previewGap) ? previewGap : settings.soloLayout.timerGap;
     if (this.matches('.timing-surface-cube-frame')) {
@@ -46,6 +56,8 @@ function mountEditor(rotated = false, fitted = false) {
     return h('div', { ref: surfaceRef, 'data-scale': value.timerFontScale,
       className: fitted ? 'timer-solo-main' : undefined, 'data-spacing-flow': fitted ? '' : undefined,
       style: fitted ? { '--solo-timer-gap': '40px' } as React.CSSProperties : undefined },
+      zoomed && h('div', { className: 'scramble-text' }),
+      zoomed && h('div', { className: 'scramble-src-row' }),
       h('div', { 'data-flipped': rotated ? true : undefined }, h('div', { className: 'timer-display-wrap' },
         h('div', { className: 'timer-display', style: { fontSize: `${40 * value.timerFontScale}px` } }, '0.000'))),
       h('div', { key: docked ? 'footer' : 'inline', className: docked ? 'timer-stage-preview' : undefined },
@@ -60,7 +72,7 @@ function mountEditor(rotated = false, fitted = false) {
   document.body.append(host);
   const root = createRoot(host);
   act(() => root.render(h(Harness)));
-  const handle = (mode: 'move' | 'size') => host.querySelector<HTMLButtonElement>(`.timer-display-wrap .solo-layout-handle--${mode}`)!;
+  const handle = (mode: 'move' | 'size') => host.querySelector<HTMLButtonElement>(`${zoomed ? ".scramble-text" : ".timer-display-wrap"} .solo-layout-handle--${mode}`)!;
   const drag = (mode: 'move' | 'size', y: number) => {
     const button = handle(mode);
     button.setPointerCapture = vi.fn();
@@ -206,5 +218,28 @@ it('rebinds resize handles when rotation remounts the preview in the footer', as
     act(() => preview.querySelector('.solo-layout-handle--size')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     expect(editor.settings().soloLayout.cubeScale).toBe(1.05);
     expect(editor.writes).toHaveBeenCalledTimes(1);
+  } finally { editor.close(); }
+});
+
+it('moves a packed scramble stack, then consumes only remaining gaps before the toolbar', () => {
+  const row = (top: number, bottom: number, offset?: SoloMoveBox['offset']) =>
+    ({ left: 0, right: 200, top, bottom, offset });
+  const boxes = [row(20, 100, 'scrambleOffsetY'), row(100, 130, 'sourceOffsetY'),
+    row(140, 210, 'timerOffsetY'), row(220, 300, 'cubeOffsetY'), row(350, 395)];
+  const move = (dy: number) => moveSoloRegions(DEFAULT_SOLO_LAYOUT, 'scrambleOffsetY', dy, boxes, { top: 0, bottom: 400 });
+  expect(move(30)).toMatchObject({ scrambleOffsetY: 30, sourceOffsetY: 30, timerOffsetY: 30, cubeOffsetY: 30 });
+  expect(move(500)).toMatchObject({ scrambleOffsetY: 70, sourceOffsetY: 70, timerOffsetY: 60, cubeOffsetY: 50 });
+  expect(move(0)).toEqual(DEFAULT_SOLO_LAYOUT);
+  expect(moveSoloRegions(DEFAULT_SOLO_LAYOUT, 'cubeOffsetY', -200, boxes, { top: 0, bottom: 400 }))
+    .toMatchObject({ cubeOffsetY: -40, timerOffsetY: -30, sourceOffsetY: -20, scrambleOffsetY: -20 });
+});
+
+it('does not block the scramble stack on subpixel rounding at fractional zoom', () => {
+  const editor = mountEditor(false, true, true);
+  try {
+    editor.drag('move', 36);
+    expect(editor.settings().soloLayout).toMatchObject({
+      scrambleOffsetY: 36, sourceOffsetY: 36, timerOffsetY: 36, cubeOffsetY: 36,
+    });
   } finally { editor.close(); }
 });

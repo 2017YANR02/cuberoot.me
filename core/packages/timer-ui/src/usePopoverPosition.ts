@@ -93,11 +93,13 @@ export function usePopoverPosition({
       const anchor = (contentAnchorRef?.current ?? trigger).getBoundingClientRect();
       const rightLeft = Math.max(safeLeft, Math.min(anchor.right + POPOVER_GAP, safeRight));
       const safeWidth = Math.max(0, safeRight - (side === 'right' ? rightLeft : safeLeft));
-      // A previous search may have shrunk the menu. Measure without that cap:
-      // nested flex/scroll containers otherwise report the old, clipped height.
+      // Cascade columns expose their full scrollHeight even under the cap.
+      // Removing it collapses their scroll range on every submenu hover.
+      const columns = scrollColumnSelector ? [...panel.querySelectorAll<HTMLElement>(scrollColumnSelector)] : [];
       const previousMaxHeight = panel.style.maxHeight;
       const previousMaxWidth = panel.style.maxWidth;
-      panel.style.maxHeight = 'none';
+      // Flat search results may still be clipped by a previous query.
+      if (!columns.length) panel.style.maxHeight = 'none';
       if (align === 'end') {
         panel.style.maxWidth = `min(${safeWidth}px, var(--popover-max-width, 100%))`;
       }
@@ -119,13 +121,12 @@ export function usePopoverPosition({
       const panelCss = getComputedStyle(panel);
       const borderHeight = (parseFloat(panelCss.borderTopWidth) || 0) + (parseFloat(panelCss.borderBottomWidth) || 0);
       // scrollHeight includes padding, but the border-box height also needs both borders.
-      const columns = scrollColumnSelector ? [...panel.querySelectorAll<HTMLElement>(scrollColumnSelector)] : [];
       const columnHeight = columns.length ? Math.max(...columns.map(column => column.scrollHeight))
         + (parseFloat(panelCss.paddingTop) || 0) + (parseFloat(panelCss.paddingBottom) || 0) : 0;
       const contentHeight = columnHeight || panel.scrollHeight;
       const desiredHeight = side === 'overlap-start' || !contentHeight
         ? panelRect.height : contentHeight + borderHeight;
-      panel.style.maxHeight = previousMaxHeight;
+      if (!columns.length) panel.style.maxHeight = previousMaxHeight;
       if (align === 'end') panel.style.maxWidth = previousMaxWidth;
       const placeBelow = side === 'top'
         ? aboveSpace < Math.min(desiredHeight, belowSpace)

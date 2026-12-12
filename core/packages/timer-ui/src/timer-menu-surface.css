@@ -1,3 +1,13 @@
+/* Let the browser size the column from every group without adding rows to
+   its scroll range or duplicating interactive controls. */
+.timer-menu-width {
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 /* Geometry stays on the host panel. Glisse draws the same optical surface as Menu. */
 body .timer-glisse-panel.timer-glisse-panel {
   isolation: isolate;

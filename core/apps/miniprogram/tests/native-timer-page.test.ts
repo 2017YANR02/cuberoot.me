@@ -531,7 +531,7 @@ describe('native timer source sheet lifecycle', () => {
     page.endLayoutDrag(touch(160));
     expect(timer.settings.soloLayout).toEqual(original);
     measure?.(bounds);
-    expect(timer.settings.soloLayout).toEqual({ ...original, timerOffsetY: 35 });
+    expect(timer.settings.soloLayout).toEqual({ ...original, timerOffsetY: 40, cubeOffsetY: 5 });
     page.toggleLayout();
     expect(page.data.layoutEditing).toBe(false);
   });

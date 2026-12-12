@@ -46,7 +46,7 @@ export function difficultyMethod(props: Parameters<typeof methodStageMenu>[0], s
   return {
     id: 'method', value: menu.selectedEvent, caption: menu.triggerLabel, ariaLabel: menu.puzzleLabel,
     options: menu.groups[0].items, onSelect,
-    render: disabled => <MethodMenu {...menu} openOnHover disabled={disabled} onSelect={onSelect} />,
+    render: disabled => <MethodMenu {...menu} disabled={disabled} onSelect={onSelect} />,
   };
 }
 

@@ -14,7 +14,7 @@
 .nt-scramble { display: block; padding: 24rpx 8rpx; min-height: 88rpx; font-size: 36rpx; line-height: 1.5; overflow-wrap: break-word; }
 .nt-layout-region { position: relative; }
 .nt-clock-region, .nt-clock-region > .nt-layout-region { display: flex; flex: 1; width: 100%; }
-.nt-layout-handles { position: absolute; inset: -5px; z-index: 5; border: 1px solid var(--cr-line); border-radius: 16px; pointer-events: none; }
+.nt-layout-handles { position: absolute; inset: 0 -5px; z-index: 5; border: 1px solid var(--cr-line); border-radius: 16px; pointer-events: none; }
 .nt-layout-handle { position: absolute; display: flex; justify-content: center; margin: 0; padding: 0; background: transparent; pointer-events: auto; touch-action: none; }
 .nt-layout-move { inset: 0; align-items: flex-start; }
 .nt-layout-move image { width: 16px; height: 16px; margin-top: -9px; }
@@ -26,9 +26,9 @@
 .native-timer--layout-editing .nt-clock-region { justify-content: center; }
 .native-timer--layout-editing #nt-layout-timerGap { flex: 0 1 auto; width: max-content; max-width: 100%; }
 .nt-layout-preview-frame > .nt-layout-handles {
-  inset: -5px auto auto 50%;
+  inset: 0 auto auto 50%;
   width: min(100%, calc(var(--nt-layout-preview-height) * 1.5 + 10px));
-  height: calc(var(--nt-layout-preview-height) + 10px);
+  height: var(--nt-layout-preview-height);
   transform: translateX(-50%);
 }
 .nt-solo-docked-preview > .nt-layout-handles { inset: 0; }

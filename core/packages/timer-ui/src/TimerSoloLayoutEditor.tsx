@@ -4,7 +4,7 @@ import { getUsableViewport } from './host-viewport';
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, GripHorizontal, MoveDiagonal2, RotateCcw, X } from 'lucide-react';
-import { DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYOUT_COPY, TIMER_SOLO_LAYOUT_REGIONS, timerSoloDragValue, timerSoloRegionPatch, timerSoloRegionValue,
+import { moveSoloRegions, type SoloMoveBox, DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYOUT_COPY, TIMER_SOLO_LAYOUT_REGIONS, timerSoloDragValue, timerSoloRegionPatch, timerSoloRegionValue,
   type SoloLayout, type TimerSoloHideableRegion, type TimerSoloLayoutRegion, type TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import './solo-layout-editor.css';
 import { fitSoloSpacing } from './solo-spacing-fit';
@@ -91,6 +91,13 @@ function layoutPreview(surface: HTMLElement, before: TimerSoloLayoutSettings, po
   };
 }
 
+// Fractional browser zoom rounds each DOM edge independently. Allow two
+// layout units of drift when comparing existing contact, well below the
+// one CSS pixel step used for moves.
+function fitsBaseline(next: number, baseline: number) {
+  return next <= Math.max(0.5, baseline + 1 / 32);
+}
+
 function regionOverlaps(elements: Element[]) {
   const rects = elements.map(element => element.getBoundingClientRect());
   return rects.flatMap((first, index) => rects.slice(index + 1).map(second => {
@@ -129,6 +136,27 @@ export function TimerSoloLayoutEditor({ surfaceRef, contentKey, onDone, getSetti
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [onDone]);
+  const beginMove = (region: TimerSoloLayoutRegion) => {
+    const surface = surfaceRef.current!;
+    const layout = { ...getSettings().soloLayout };
+    const stage = surface.getBoundingClientRect();
+    const viewport = getUsableViewport(stage);
+    const bounds = {
+      top: Math.max(viewport.offsetTop, stage.height ? stage.top : -Infinity),
+      bottom: Math.min(viewport.offsetTop + viewport.height, stage.height ? stage.bottom : Infinity),
+    };
+    const boxes: SoloMoveBox[] = [];
+    const add = (element: Element, offset?: SoloMoveBox['offset']) => {
+      const { top, bottom, left, right, height } = element.getBoundingClientRect();
+      if (height && element.isConnected) boxes.push({ top, bottom, left, right, offset });
+    };
+    targets.forEach((elements, index) => {
+      for (const element of elements) add(element, element.closest('.timer-stage-preview')
+        ? undefined : TIMER_SOLO_LAYOUT_REGIONS[index].offset);
+    });
+    for (const fixed of surface.querySelectorAll('.solo-layout-toolbar, .timer-stage-statistics, .timer-stage-devices')) add(fixed);
+    return (value: number) => moveSoloRegions(layout, region.offset, value - layout[region.offset], boxes, bounds);
+  };
   const updateWithinViewport = (patch: Partial<TimerSoloLayoutSettings>, positionOnly = false) => {
     const surface = surfaceRef.current;
     if (!surface) return;
@@ -147,8 +175,8 @@ export function TimerSoloLayoutEditor({ surfaceRef, contentKey, onDone, getSetti
     const preview = layoutPreview(surface, before, positionOnly);
     const fits = () => viewportOverflow(elements, stage?.height ? stage : undefined).every((edges, index) => edges.every((overflow, edge) =>
       // Existing long content can be brought back in, but never pushed farther out.
-      overflow <= Math.max(baseline[index][edge], 0.5)))
-      && (!limitOverlap || regionOverlaps(regions).every((overlap, index) => overlap <= Math.max(overlaps[index], 0.5)));
+      fitsBaseline(overflow, baseline[index][edge])))
+      && (!limitOverlap || regionOverlaps(regions).every((overlap, index) => fitsBaseline(overlap, overlaps[index])));
     let accepted = before;
     try {
       preview.apply(requested);
@@ -178,7 +206,7 @@ export function TimerSoloLayoutEditor({ surfaceRef, contentKey, onDone, getSetti
     } : undefined;
     return (targets[index] ?? []).map((target, targetIndex) =>
       createPortal(<RegionHandles target={target} region={region} getSettings={getSettings}
-        updateSettings={updateWithinViewport} language={language} onHide={onHide} />, target, `${region.gap}-${targetIndex}`));
+        updateSettings={updateWithinViewport} beginMove={beginMove} language={language} onHide={onHide} />, target, `${region.gap}-${targetIndex}`));
   })}
     {surfaceRef.current && createPortal(
       <div className="solo-layout-toolbar" role="toolbar" aria-label={tr(TIMER_SOLO_LAYOUT_COPY.edit)} data-no-timer data-site-surface="popover">
@@ -194,17 +222,20 @@ export function TimerSoloLayoutEditor({ surfaceRef, contentKey, onDone, getSetti
   </>;
 }
 
-function RegionHandles({ target, region, getSettings, updateSettings, language, onHide }: Omit<LayoutHost, 'updateSettings'> & {
+function RegionHandles({ target, region, beginMove, getSettings, updateSettings, language, onHide }: Omit<LayoutHost, 'updateSettings'> & {
   target: Element; region: TimerSoloLayoutRegion;
+  beginMove(region: TimerSoloLayoutRegion): (value: number) => SoloLayout;
   updateSettings(patch: Partial<TimerSoloLayoutSettings>, positionOnly: boolean): void;
   onHide?: () => void;
 }) {
   const tr = (value: { en: string; zh: string }) => value[language];
-  const drag = useRef<{ y: number; value: number; size: number; direction: number; mode: 'move' | 'size' } | null>(null);
+  const drag = useRef<{ y: number; value: number; size: number; direction: number; mode: 'move' | 'size'; move?: (value: number) => SoloLayout } | null>(null);
   const isSoloRegion = Boolean(target.closest('.timer-solo-main'));
   const current = (mode: 'move' | 'size') => timerSoloRegionValue(getSettings(), region, mode, isSoloRegion);
   const apply = (mode: 'move' | 'size', requested: number) => {
-    const patch = timerSoloRegionPatch(getSettings(), region, mode, requested, isSoloRegion);
+    const patch = isSoloRegion && mode === 'move'
+      ? { soloLayout: (drag.current?.move ?? beginMove(region))(requested) }
+      : timerSoloRegionPatch(getSettings(), region, mode, requested, isSoloRegion);
     if (!Object.keys(patch).length) return false;
     updateSettings(patch, isSoloRegion && mode === 'move');
     return true;
@@ -271,6 +302,7 @@ function RegionHandles({ target, region, getSettings, updateSettings, language, 
     event.stopPropagation();
     const regionElement = event.currentTarget.parentElement?.parentElement;
     drag.current = { y: event.clientY, value: current(mode), mode,
+      move: isSoloRegion && mode === 'move' ? beginMove(region) : undefined,
       direction: regionElement?.closest('[data-flipped="true"]') ? -1 : 1,
       size: Math.max(40, regionElement?.getBoundingClientRect().height ?? 100) };
     event.currentTarget.setPointerCapture(event.pointerId);

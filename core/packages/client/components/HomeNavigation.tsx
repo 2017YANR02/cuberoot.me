@@ -2,6 +2,7 @@
 
 import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { NavigationMenu } from '@app-foundation/navigation-ui';
+import { insideFlyoutTriangle, MENU_AIM_DELAY, type HoverPoint } from '@cuberoot/timer-ui/menu-aim';
 import { Glass } from '@cuberoot/app-ui/appearance';
 import AppLink from '@/components/AppLink';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
@@ -14,16 +15,6 @@ import './home-navigation.css';
 
 // Keep this complementary to the mobile breakpoint in home-navigation.css.
 const DESKTOP_NAV_QUERY = '(width > 900px)';
-
-type HoverPoint = { x: number; y: number };
-
-function insideFlyoutTriangle(origin: HoverPoint, point: HoverPoint, panel: DOMRect) {
-  if (point.y <= origin.y || point.y > panel.top) return false;
-  const progress = (point.y - origin.y) / (panel.top - origin.y);
-  const left = origin.x + (panel.left - origin.x) * progress;
-  const right = origin.x + (panel.right - origin.x) * progress;
-  return point.x >= left && point.x <= right;
-}
 
 export default function HomeNavigation({ selected, onSelect, isAdmin = false, sections, brand, actions, drawerActions = actions, flyouts, className, navigationLabel, navigationKey }: {
   selected: string | null;
@@ -140,7 +131,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
     const panel = contentRef.current;
     if (panel && hoverOrigin.current && insideFlyoutTriangle(hoverOrigin.current, point, panel.getBoundingClientRect())) {
       // Keep the original apex while crossing other triggers. A pause selects the hovered one.
-      hoverTimer.current = setTimeout(activate, 300);
+      hoverTimer.current = setTimeout(activate, MENU_AIM_DELAY);
     } else {
       activate();
     }

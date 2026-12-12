@@ -329,7 +329,7 @@ export function TimerScrambleSourceSelect<
                 aria-haspopup={item.children ? 'listbox' : undefined}
                 aria-expanded={hasSubmenu ? groupId === item.value : undefined}
                 className={['timer-scramble-source-option', hasSubmenu && 'timer-scramble-source-group',
-                  item.active && 'active'].filter(Boolean).join(' ')}
+                  (submenuOpen ? groupId === item.value : item.active) && 'active'].filter(Boolean).join(' ')}
                 ref={element => {
                   if (!hasSubmenu) return;
                   if (element) groupTriggerRefs.current.set(item.value, element);
@@ -364,6 +364,11 @@ export function TimerScrambleSourceSelect<
                 type="button"
               >{item.label}</button>
             ))}
+            {activeGroup && <div className="timer-menu-width" aria-hidden="true" inert>
+              {groups.flatMap(group => group.items.map(item => (
+                <span key={item.value} className="timer-scramble-source-width">{item.label}</span>
+              )))}
+            </div>}
           </div>}
         </TimerMenuSurface>,
         triggerRef.current?.closest('dialog, [role="dialog"]') ?? document.body,
