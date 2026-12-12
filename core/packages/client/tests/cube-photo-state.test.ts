@@ -56,6 +56,39 @@ async function sampledPhoto(colors: RGB[]) {
 }
 
 describe('photo last-layer state and formulas', () => {
+  it('corroborates warm white only from visible stickers, keeping hand edits authoritative', async () => {
+    // Warm-light PLL, median samples from the Blender development set.
+    const colors: RGB[] = [
+      [235,193,155], [240,196,157], [244,200,159], [241,198,158], [244,200,160],
+      [246,200,161], [245,199,160], [246,200,161], [247,201,162],
+      [31,67,137], [240,95,37], [40,151,27], [212,25,9], [19,135,17], [19,62,134],
+      [230,90,21], [24,129,16],
+    ];
+    const { pixels, corners } = await sampledPhoto(colors);
+    const result = recognizePhoto(pixels, corners);
+    expect(result.status).toBe('ok');
+    expect(result.samples[4]).toMatchObject({ color: 'white', reliable: true, corrected: false });
+    expect(recognizePhoto(pixels, corners, { 4: 'yellow' }).samples[4]).toMatchObject({ color: 'yellow', corrected: true });
+    const isolated = await sampledPhoto(colors.map((rgb, i) => i < 9 && i !== 4 ? [12,12,12] : i === 15 ? colors[4] : rgb));
+    expect(recognizePhoto(isolated.pixels, isolated.corners).samples[4].reliable).toBe(false);
+    const pair = await sampledPhoto(colors.map((rgb, i) => i < 9 && i !== 4 && i !== 5 ? [12,12,12] : rgb));
+    expect(recognizePhoto(pair.pixels, pair.corners).samples[4].reliable).toBe(true);
+    expect(recognizePhoto(pair.pixels, pair.corners, { 5: 'yellow' }).samples[4].reliable).toBe(false);
+  });
+
+  it('separates dark saturated orange from red without lifting near-black patches', async () => {
+    const colors: RGB[] = [
+      [108,3,7], [1,91,31], [132,127,2], [1,91,31], [2,96,34], [1,98,35], [118,116,114], [2,99,35], [1,103,37],
+      [101,6,1], [104,7,1], [98,92,85], [103,44,1], [107,46,1], [3,72,7], [98,8,1], [84,77,68],
+    ];
+    const { pixels, corners } = await sampledPhoto(colors);
+    const r = recognizePhoto(pixels, corners);
+    expect(r.status).toBe('ok');
+    expect(r.samples.slice(12, 14).map(s => s.color)).toEqual(['orange', 'orange']);
+    const dark = await sampledPhoto(colors.map((rgb, i) => i === 13 ? [14,6,0] : rgb));
+    expect(recognizePhoto(dark.pixels, dark.corners).samples[13].reliable).toBe(false);
+  });
+
   it('does not mistake a reflected orange edge for reliable red and fall back to CMLL only', async () => {
     // Anonymous patch medians from the report; no private photograph in Git.
     const colors: RGB[] = [
