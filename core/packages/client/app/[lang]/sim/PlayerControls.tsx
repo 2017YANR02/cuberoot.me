@@ -118,7 +118,7 @@ import ResetDefaultsButton from '@/components/ResetDefaultsButton';
 
 import { isPgPuzzleId } from './pgCatalog';
 import { isTwistyPuzzle } from './twistyPuzzles';
-import { resolveCaps, type SimRenderer, type SpeedCubeControls } from './simCaps';
+import { resolveCaps, type SimRenderer, type SimRendererChange, type SpeedCubeControls } from './simCaps';
 import StickeringSelect from './StickeringSelect';
 
 import type { PickGrain, CustomTreatment, CustomBrush } from '@/components/sim-embed/customStickering';
@@ -812,7 +812,7 @@ interface Props {
   onCopyLink?: (setup: string, alg: string, algHtml?: string, algRef?: string) => Promise<void>;
   /** Scoped renderer and the URL-backed controls for the realistic speedcube. */
   renderer?: SimRenderer;
-  onRendererChange?: (r: SimRenderer) => void;
+  onRendererChange?: SimRendererChange;
   speedCube?: SpeedCubeControls | null;
   /** DOM node below the cube canvas to portal the playback control row into
    *  (twizzle-style bar under the puzzle). Falls back to inline when absent. */
@@ -2835,7 +2835,7 @@ export default function PlayerControls({
     <ResetDefaultsButton
       onReset={() => {
         onSettingsChange(DEFAULT_SETTINGS);
-        speedCube?.onChange({ finish: 'uv', spread: 0 });
+        if (speedCube) onRendererChange?.('group');
         getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
         if (world) resetWorldView(world, DEFAULT_SETTINGS);
       }}

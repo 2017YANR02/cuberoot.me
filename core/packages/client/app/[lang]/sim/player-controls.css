@@ -1491,7 +1491,8 @@
 .sim-settings-section .sim-section-content > .sim-appearance-presets { margin: 0 12px 12px; }
 .sim-appearance-presets > summary,
 .sim-puzzle-debug > summary { padding: 8px 0; font-size: 13px; font-weight: 500; color: var(--muted-foreground); }
-.sim-renderer-row { display: flex; align-items: center; gap: 12px; }
+.sim-renderer-row { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.sim-renderer-row .sim-puzzle-select { min-width: 0; padding-inline-end: 18px; }
 .sim-renderer-row .sim-puzzle-section-title { font-size: 13px; }
 .sim-view-settings { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 16px; }
 .sim-view-settings > .sim-puzzle-sliders { grid-template-columns: minmax(0, 1fr); gap: 8px; }

@@ -22,8 +22,11 @@ export interface SpeedCubeView {
   spread: number;
 }
 export interface SpeedCubeControls extends SpeedCubeView {
-  onChange: (patch: Partial<SpeedCubeView>) => void;
+  onSpreadChange: (spread: number) => void;
 }
+
+/** Only the two engines are selectable. The physical model is a cuberoot.js finish. */
+export type SimRendererChange = (engine: 'group' | 'cubing', finish?: SpeedCubeView['finish']) => void;
 
 /** Which element a puzzle turns — sets the debug "carve" toggle's label/semantics. */
 export type CarveElement = 'corner' | 'face' | 'edge';
@@ -213,6 +216,7 @@ export interface ResolvedCaps {
    *  isn't built yet (a forward placeholder; selecting an unimplemented renderer is a safe
    *  no-op, the rendering pipeline keeps the puzzle's only working path). */
   hasRendererChoice: boolean;
+  hasFinishChoice: boolean;
   /** Per-control support — false → gray the control out (see ControlSupport). */
   supports: ControlSupport;
 }
@@ -220,7 +224,8 @@ export interface ResolvedCaps {
 /** Capabilities resolved against the active renderer. */
 export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = false): ResolvedCaps {
   const c = puzzleCaps(kind);
-  const speedCube = supportsSpeedCube(kind) && renderer === 'speed';
+  const hasModel = supportsSpeedCube(kind);
+  const speedCube = hasModel && renderer === 'speed';
   const exploded = speedCube && separated;
   const flat = c.flat === true && !speedCube;
   // 平面拼图没有 3D 场景 → 一切"引擎三维特性"就地为假(挖块 / 立体贴片 / 内核色 …),
@@ -241,7 +246,8 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
     flat,
     carve,
     isolate,
-    hasRendererChoice: !flat || supportsSpeedCube(kind),
+    hasRendererChoice: !flat || hasModel,
+    hasFinishChoice: hasModel && renderer !== 'cubing',
     supports: {
       sensitivity: engineActive,
       perspective: engineActive,

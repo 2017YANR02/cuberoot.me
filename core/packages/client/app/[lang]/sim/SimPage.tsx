@@ -128,7 +128,7 @@ import { resolveStageMaskFn, visualcubeMaskForStickering } from './engine/nxn/vc
 import { isPresetMask, presetMaskFn } from './engine/nxn/maskConfig';
 import { useSimMasks } from './useSimMasks';
 import { resolveEngineArrows } from './engine/nxn/vcArrowBridge';
-import { resolveCaps, SIM_RENDERERS, type SimRenderer, type SpeedCubeView } from './simCaps';
+import { resolveCaps, SIM_RENDERERS, type SimRendererChange, type SpeedCubeView } from './simCaps';
 import SimCubeNet from './_SimCubeNet';
 import ClockBoard from './engine/clock/clockBoard';
 import { ClockGesture } from './engine/clock/clockGesture';
@@ -1648,8 +1648,15 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   // The speedcube reuses the active World and playback. Only a change of the
   // twisty path above needs to create or release the WebGL scene.
-  const handleRendererChange = useCallback((r: SimRenderer) => {
-    void setQuery({ renderer: r === 'group' ? null : r });
+  const handleRendererChange = useCallback<SimRendererChange>((engine, finish) => {
+    // Keep 'speed' as the serialized form for existing links and drawings.
+    // Apply both fields together so choosing matte never flashes a UV frame.
+    const surface = engine === 'group' ? finish : undefined;
+    void setQuery({
+      renderer: engine === 'cubing' ? 'cubing' : surface ? 'speed' : null,
+      finish: surface ?? null,
+      ...(!surface && { spread: null }),
+    });
   }, [setQuery]);
 
   // Controls read the URL puzzle directly. Always sync engine puzzles, even when
@@ -2881,7 +2888,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             onKilominxNotationChange={setKilominxNotation}
             onCopyLink={copySimLink}
             renderer={selectedRenderer}
-            speedCube={speedCube && { ...speedCube, onChange: patch => { void setQuery(patch); } }}
+            speedCube={speedCube && { ...speedCube, onSpreadChange: spread => { void setQuery({ spread }); } }}
             onRendererChange={handleRendererChange}
             showLesson={showLesson}
             onLessonActive={setShowLesson}

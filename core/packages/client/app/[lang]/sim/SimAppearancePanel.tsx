@@ -15,13 +15,13 @@ import type HandsRig from './engine/hands/handsRig';
 import type { HandsLoadState } from './engine/hands/handsRig';
 import { GHOST_DEFAULT_FACE_COLORS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
 import { Slider, ValueField, OrbitPad, Toggle, resetWorldView, DEFAULT_FACE_COLORS, MIRROR_DEFAULT_COLOR, persistPictureFaces, saveSettings, cuberLightingActive, type SimSettings, type SimBoardBg, type SliderUnit } from './SettingDrawer';
-import { CUBER_APPEARANCE, supportsSpeedCube } from './engine/define';
+import { CUBER_APPEARANCE } from './engine/define';
 import { useRequireMembership } from '@/hooks/useRequireMembership';
 import { useAuthUser } from '@/lib/auth-store';
 import { defaultPlatonicColorSchemes } from '@/lib/puzzle-geometry/colors';
 import { fileToLogoDataUrl } from './engine/nxn/logo';
 import { countPictureFaces, fileToPictureFaceDataUrl, type PictureFaces } from './engine/nxn/pictureCube';
-import { resolveCaps, type SimRenderer, type SpeedCubeControls } from './simCaps';
+import { resolveCaps, type SimRenderer, type SimRendererChange, type SpeedCubeControls } from './simCaps';
 import SwatchCell, { SwatchPopup } from './SwatchCell';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
 import type { SimPuzzle } from './puzzleOptions';
@@ -309,7 +309,7 @@ export default function SimAppearancePanel({
   order: number;
   puzzleKind: SimPuzzle;
   renderer: SimRenderer;
-  onRendererChange?: (r: SimRenderer) => void;
+  onRendererChange?: SimRendererChange;
   speedCube?: SpeedCubeControls | null;
   settings: SimSettings;
   onSettingsChange: (s: SimSettings) => void;
@@ -543,44 +543,41 @@ export default function SimAppearancePanel({
       {bgSlot && createPortal(<div className="sim-bg-overlay-inner">{bgSelector}</div>, bgSlot)}
         <div className="sim-puzzle-body">
           <div className="sim-puzzle-row">
-            {/* The legacy 'group' value selects our engine. Research panels are
-                controlled independently from this renderer selector. */}
             {caps.hasRendererChoice && onRendererChange && (
               <div className="sim-renderer-row">
                 <div className="sim-puzzle-section-title">{t('渲染', 'Renderer')}</div>
                 <select
                   className="sim-puzzle-select"
-                  value={renderer === 'engine' ? 'group' : renderer}
-                  onChange={(e) => onRendererChange(e.target.value as SimRenderer)}
+                  value={renderer === 'cubing' ? 'cubing' : 'group'}
+                  onChange={e => onRendererChange(e.target.value === 'cubing' ? 'cubing' : 'group')}
                   aria-label={t('渲染引擎', 'Rendering engine')}
                 >
-                  <option value="group">{puzzleKind === 'clock' ? t('二维魔表', '2D clock') : CUBEROOT_RENDERER_NAME}</option>
-                  {supportsSpeedCube(puzzleKind) && <option value="speed">{puzzleKind === 'clock'
-                    ? t('拟真竞速魔表', 'Realistic clock') : t('拟真竞速魔方', 'Realistic speedcube')}</option>}
+                  <option value="group">{CUBEROOT_RENDERER_NAME}</option>
                   {puzzleKind !== 'clock' && <option value="cubing">cubing.js</option>}
                 </select>
+                {caps.hasFinishChoice && (
+                  <select
+                    className="sim-puzzle-select"
+                    aria-label={t('表面工艺', 'Finish')}
+                    value={speedCube?.finish ?? 'original'}
+                    onChange={e => {
+                      const finish = e.target.value;
+                      onRendererChange('group', finish === 'uv' || finish === 'matte' ? finish : undefined);
+                    }}
+                  >
+                    <option value="original">{t('原版', 'Original')}</option>
+                    <option value="uv">{t('亮面 UV', 'Glossy UV')}</option>
+                    <option value="matte">{t('磨砂', 'Matte')}</option>
+                  </select>
+                )}
               </div>
-            )}
-
-            {speedCube && (
-              <label className="sim-renderer-row">
-                <span className="sim-puzzle-section-title">{t('表面工艺', 'Finish')}</span>
-                <select
-                  className="sim-puzzle-select"
-                  value={speedCube.finish}
-                  onChange={e => speedCube.onChange({ finish: e.target.value as SpeedCubeControls['finish'] })}
-                >
-                  <option value="uv">{t('亮面 UV', 'Glossy UV')}</option>
-                  <option value="matte">{t('磨砂', 'Matte')}</option>
-                </select>
-              </label>
             )}
           </div>
 
           <div className="sim-view-settings" data-speed-cube={speedCube ? true : undefined}>
           <div className="sim-puzzle-sliders">
             {speedCube && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}
-              onChange={spread => speedCube.onChange({ spread })} unit={UNIT_SPREAD}
+              onChange={speedCube.onSpreadChange} unit={UNIT_SPREAD}
               title={t('拆开查看内部结构', 'Separate the pieces to inspect the mechanism')} />}
             {caps.supports.sensitivity && (<Slider label={t('灵敏度', 'Sensitivity')} value={settings.sensitivity} onChange={(v) => set('sensitivity', v)} disabled={!caps.supports.sensitivity} unit={UNIT_SENS}
               title={hint(caps.supports.sensitivity) ?? (exploded || settings.pointerTurns === false
