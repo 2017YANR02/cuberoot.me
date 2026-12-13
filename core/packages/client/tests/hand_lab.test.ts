@@ -55,13 +55,27 @@ it('preserves contact, bone lengths and hinge stops during direct and unreachabl
   }
 });
 
+it('turns a hinge in one-degree increments without adding sideways rotation or sliding the pin', () => {
+  const { chain } = finger();
+  const degree = Math.PI / 180;
+  const { angles } = chain.rotate(neutral, 'mid', 1, degree, true);
+  expect(angles[5]).toBeCloseTo(degree, 5);
+  expect(chain.sample(angles).pin.distanceTo(chain.original.pin)).toBeLessThan(.12);
+  expect(chain.rotate(angles, 'mid', 2, degree, true).angles).toEqual(angles);
+});
+
 it('round trips keyed adjustments without leaking across fingers, hands or moves', () => {
-  const keys: Frame[] = [ { track: 'tLL1', time: 500, angles: [0, 0, .11234, 0, 0, 0, 0] },
-    { track: 'tLL1', time: 1000, angles: [0, 0, .2, 0, 0, 0, 0] } ];
+  const keys: Frame[] = [ { track: 'tLL1', time: 500, angles: [0, 0, .11234, 0, 0, 0, 0], pinned: true },
+    { track: 'tLL1', time: 1000, angles: [0, 0, .2, 0, 0, 0, 0], pinned: true } ];
   const decoded = editParsers.frames.parse(editParsers.frames.serialize(keys));
   expect(decoded).toEqual(keys);
-  expect(sampleTrack(keys, 'tLL1', 750)[2]).toBeCloseTo(.15617);
-  expect(sampleTrack(keys, 'tLL1', 1000)).toEqual(keys[1].angles);
-  for (const track of ['tRL1', 'tLR1', 'tLL2', 'pLL1']) expect(sampleTrack(keys, track, 500)).toEqual(neutral);
+  const { angles, project } = sampleTrack(keys, 'tLL1', 750);
+  expect(angles[2]).toBeCloseTo(.15617);
+  const { chain } = finger();
+  const p = chain.sample(chain.interpolate(angles, project));
+  expect(p.pin.distanceTo(chain.original.pin)).toBeLessThan(.12);
+  expect(p.mid.distanceTo(chain.original.mid)).toBeGreaterThan(1);
+  expect(sampleTrack(keys, 'tLL1', 1000).angles).toEqual(keys[1].angles);
+  for (const track of ['tRL1', 'tLR1', 'tLL2', 'pLL1']) expect(sampleTrack(keys, track, 500).angles).toEqual(neutral);
   expect(editParsers.frames.parse('tLL1.0.0.0.NaN.0.0.0.0')).toBeNull();
 });

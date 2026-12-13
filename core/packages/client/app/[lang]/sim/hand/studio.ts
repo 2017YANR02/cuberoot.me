@@ -5,6 +5,9 @@ import HandsRig, { gripQuat, type HandsLoadState } from '../engine/hands/handsRi
 import { HAND_DIGITS, type HandModel } from '../engine/hands/handModel';
 import { inspectHandSurface } from '../engine/hands/handSurface';
 import type { StudyState } from './studyState';
+import { editControls, type EditorEvents } from './editControls';
+import { EditSession, focusWeights } from './editSession';
+import { guideColors, layout, views } from './editViews';
 
 // Manual inspection uses the same local hinge axes, rest bends, corrective
 // shapes and subdivided display mesh as a driven turn. No cube contact solve.
@@ -45,12 +48,14 @@ function poseHand(model: HandModel, state: StudyState) {
   model.updatePalmLinks?.();
 }
 
-export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoadState['hands']) => void,
-  saveView: (view: StudyState['view']) => void) {
+export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement, report: (phase: HandsLoadState['hands']) => void,
+  saveView: (view: StudyState['view']) => void, events: EditorEvents) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(31, 1, 1, 12000);
   const orbit = new OrbitControls(camera, canvas);
+  const controls = editControls(canvas, guides, events, invalidate);
+  let session: EditSession | undefined;
   orbit.minDistance = 55;
   orbit.maxDistance = 6000;
   orbit.zoomToCursor = true;
@@ -68,6 +73,7 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
 
   const shading = {
     lightRotation: new THREE.Matrix3(),
+    focusDigit: { value: 0 },
     padWarmth: { value: 0 }, isolated: { value: true }, clay: { value: false },
   };
   const surfaces = new Set<THREE.MeshStandardMaterial>();
@@ -79,26 +85,44 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
   function draw() {
     frame = 0;
     if (!ready || !state) return;
-    if (state.material !== 'wire') {
-      renderer.render(scene, camera);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    const panes = views(camera, w, h, session);
+    if (session) session.ghost.material.color.setStyle(guideColors(guides).muted);
+    renderer.setScissorTest(panes.length > 1);
+    for (const pane of panes) {
+      renderer.setViewport(pane.x, h - pane.y - pane.h, pane.w, pane.h);
+      renderer.setScissor(pane.x, h - pane.y - pane.h, pane.w, pane.h);
+      renderView(pane.camera, state.material === 'wire');
+    }
+    renderer.setScissorTest(false);
+    controls.paint(session, panes);
+  }
+  function renderView(eye: THREE.Camera, wire: boolean) {
+    if (!wire && !shading.focusDigit.value) {
+      renderer.render(scene, eye);
       return;
     }
     // Fill the depth buffer with the same posed geometry first, so edges on
     // the far side of a bent finger don't show through its near surface.
     for (const m of surfaces) {
       m.colorWrite = false;
-      m.polygonOffset = true;
+      m.polygonOffset = wire;
       m.polygonOffsetFactor = 1;
       m.polygonOffsetUnits = 1;
     }
-    renderer.render(scene, camera);
+    const ghost = session?.ghost;
+    const visible = ghost?.visible;
+    if (ghost) ghost.visible = false;
+    renderer.render(scene, eye);
+    if (ghost) ghost.visible = Boolean(visible);
     for (const m of surfaces) {
       m.colorWrite = true;
       m.polygonOffset = false;
-      m.wireframe = true;
+      m.wireframe = wire;
     }
     renderer.autoClear = false;
-    renderer.render(scene, camera);
+    renderer.render(scene, eye);
     renderer.autoClear = true;
     for (const m of surfaces) m.wireframe = false;
   }
@@ -136,7 +160,11 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
     if (!width || !height) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
     renderer.setSize(width, height, false);
-    camera.aspect = width / height;
+    const [main] = layout(width, height, !!state?.edit && state.multi);
+    // OrbitControls normalizes cursor zoom against its whole DOM element.
+    // Split views orbit the shared target instead of the adjacent viewport.
+    orbit.zoomToCursor = main.w === width && main.h === height;
+    camera.aspect = main.w / main.h;
     camera.updateProjectionMatrix();
     fit(state?.view ?? null);
   }
@@ -149,10 +177,21 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
     const prev = state;
     state = next;
     const switched = prev?.mode !== next.mode || prev.side !== next.side;
-    if (switched || next.view !== prev.view) fit(next.view);
+    if ((prev?.edit && prev.multi) !== (next.edit && next.multi)) resize();
+    else if (switched || next.view !== prev.view) fit(next.view);
     const models = rig.inspectionModels;
     if (!models || !ready) return;
     const turn = next.mode === 'turn';
+    const changed = switched || (turn ? prev.progress !== next.progress : HAND_DIGITS.some(d => prev[d] !== next[d]));
+    const rebuild = changed || prev?.edit !== next.edit || (next.edit && (
+      prev.hand !== next.hand || prev.finger !== next.finger || prev.joint !== next.joint || prev.frames !== next.frames ||
+      prev.tool !== next.tool || prev.spin !== next.spin || prev.skeleton !== next.skeleton || prev.pin !== next.pin || prev.multi !== next.multi ||
+      prev.ghost !== next.ghost || prev.dim !== next.dim));
+    if (rebuild && session) {
+      controls.set();
+      session.dispose();
+      session = undefined;
+    }
     const dir = next.side === 'L' ? -1 : 1;
     // A zero angle ends a gesture in the simulator. Re-seat the driver
     // before sampling zero, otherwise the previous press survives a rewind.
@@ -173,7 +212,7 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
       }
       front.angle = dir * Math.PI / 2 * (next.progress / 100);
       rig.tick(0, false, false);
-    } else if (!turn && (switched || HAND_DIGITS.some(digit => next[digit] !== prev[digit]))) {
+    } else if (!turn && changed) {
       poseHand(models[next.side], next);
     }
     if (!prev || prev.skeleton !== next.skeleton) {
@@ -181,6 +220,23 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
       rig.setNailsVisible(!next.skeleton);
     }
     if (!prev || prev.tone !== next.tone) rig.setSkinTone(next.tone);
+    if (next.edit && !session) {
+      session = new EditSession(next, models, turn ? front.angle : null);
+      scene.add(session.ghost);
+      controls.set(session);
+    }
+    const digit = session && next.dim
+      ? (HAND_DIGITS.indexOf(next.finger) + 1) * models[session.side].side : 0;
+    if (digit && session && digit !== shading.focusDigit.value) {
+      for (const model of Object.values(models)) focusWeights(model, model === models[session.side] ? next.finger : undefined);
+    }
+    shading.focusDigit.value = digit;
+    for (const mat of surfaces) {
+      if (mat.transparent !== !!shading.focusDigit.value) {
+        mat.transparent = !!shading.focusDigit.value;
+        mat.needsUpdate = true;
+      }
+    }
     cube.visible = turn && next.cube;
     shading.isolated.value = !cube.visible;
     shading.clay.value = next.material !== 'skin';
@@ -199,6 +255,7 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
     const models = rig.inspectionModels;
     if (!models) return;
     for (const model of Object.values(models)) {
+      focusWeights(model);
       for (const mat of [model.meshes[0].material, ...model.extraMats ?? []]) {
         if (mat instanceof THREE.MeshStandardMaterial) surfaces.add(mat);
       }
@@ -213,10 +270,24 @@ export function mountStudio(canvas: HTMLCanvasElement, report: (phase: HandsLoad
   resize();
   return {
     update, currentView,
+    nudge: controls.nudge, key: controls.key,
+    snapshot: () => session?.snapshot(),
+    focusFinger() {
+      if (!session) return;
+      const { root, mid, tip, end } = session.points;
+      const center = root.add(mid).add(tip).add(end).multiplyScalar(.25);
+      const axis = camera.position.clone().sub(orbit.target).normalize();
+      orbit.target.copy(center);
+      camera.position.copy(center).addScaledVector(axis, Math.max(690, 700 / camera.aspect));
+      orbit.update();
+      saveView(currentView());
+    },
     resetView() { fit(null); saveView(null); },
     dispose() {
       unsubscribe();
       observer.disconnect();
+      controls.dispose();
+      session?.dispose();
       orbit.dispose();
       cancelAnimationFrame(frame);
       rig.dispose();

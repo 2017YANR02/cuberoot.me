@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQueryStates } from 'nuqs';
-import { Check, Fingerprint, Link2, Maximize, Minimize, Move3d, Pause, Play, RotateCcw, Sun, ZoomIn } from '@app-foundation/icons/lucide';
+import { Axis3d, Check, Diamond, Fingerprint, Focus, Hand, Link2, Maximize, Minimize, Move3d, Pause, Pencil, Play, Rotate3d, RotateCcw, Sun, ZoomIn } from '@app-foundation/icons/lucide';
+import { Tooltip } from '@/components/Tooltip';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import '@app-foundation/navigation-ui/resize-divider.css';
 import PageBackLink from '@/components/PageBackLink';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BoolToggle from '@/components/BoolToggle';
@@ -12,6 +15,9 @@ import { HAND_DIGITS } from '../engine/hands/handModel';
 import { SKIN_TONES } from '../engine/hands/skinTone';
 import type { HandsLoadState } from '../engine/hands/handsRig';
 import { mountStudio } from './studio';
+import { EditPanel } from './EditPanel';
+import { selection } from './editTrack';
+import type { Reading } from './editSession';
 import { poses, studyLink, studyParsers, tones, type StudyState } from './studyState';
 import './hand-lab.css';
 
@@ -58,20 +64,56 @@ export default function HandLab() {
   const [focus, setFocus] = useState(false);
   const [playing, setPlaying] = useState<number | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const guides = useRef<HTMLCanvasElement>(null);
   const studio = useRef<ReturnType<typeof mountStudio> | null>(null);
+  const [reading, setReading] = useState<Reading | null>(null);
+  const [panelWidth, setPanelWidth] = useState<number>();
+  const [past, setPast] = useState<Partial<StudyState>[]>([]);
+  const [future, setFuture] = useState<Partial<StudyState>[]>([]);
   const { copy, copied, feedback } = useCopy();
   const turn = query.mode === 'turn';
   const progress = playing ?? query.progress;
   const ready = phase === 'ready';
+  const { track } = selection(query);
+  const samples = query.frames.filter(f => f.track === track);
+  const snapshot = () => ({ frames: query.frames, side: query.side, hand: query.hand, mode: query.mode,
+    finger: query.finger, joint: query.joint, progress });
   const update = (change: Partial<StudyState>) => {
     setPlaying(null);
+    if (change.frames) {
+      setPast(prev => [...prev.slice(-79), snapshot()]);
+      setFuture([]);
+    }
     void setQuery({ progress, ...change });
   };
+  function restore(undo: boolean) {
+    const from = undo ? past : future;
+    const item = from.at(-1);
+    if (!item) return;
+    setPlaying(null);
+    (undo ? setFuture : setPast)(prev => [...prev, snapshot()]);
+    (undo ? setPast : setFuture)(from.slice(0, -1));
+    void setQuery({ ...item, ...(item.side !== query.side || item.mode !== query.mode ? { view: null } : {}) });
+  }
+  const change = useRef(update);
+  useEffect(() => { change.current = update; });
+  useEffect(() => {
+    if (!query.edit) return;
+    function shortcut(e: KeyboardEvent) {
+      if (e.key.toLowerCase() !== 'z' || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+      e.preventDefault();
+      restore(!e.shiftKey);
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  });
 
   useEffect(() => {
-    if (!canvas.current) return;
+    if (!canvas.current || !guides.current) return;
     try {
-      studio.current = mountStudio(canvas.current, setPhase, view => void setQuery({ view }));
+      studio.current = mountStudio(canvas.current, guides.current, setPhase, view => void setQuery({ view }), {
+        change: patch => change.current(patch), read: setReading,
+      });
     } catch (error) {
       console.error('[hand studio]', error);
       setPhase('webgl');
@@ -107,6 +149,15 @@ export default function HandLab() {
   const hide = focus ? t('显示面板', 'Show controls') : t('隐藏面板', 'Hide controls');
   const reset = t('重置视角', 'Reset view');
   const motion = running ? t('暂停', 'Pause') : t('播放', 'Play');
+  const zoom = t('聚焦所选手指', 'Focus on finger');
+  const tools = {
+    drag: [Hand, t('拖动', 'Drag')], pole: [Rotate3d, t('弯向', 'Bend')], axes: [Axis3d, t('三轴', 'Axes')],
+  } as const;
+  const materialControl = <LiquidGlassChips ariaLabel={t('显示材质', 'Surface')} value={query.material}
+    items={(['skin', 'clay', 'wire'] as const).map(value => ({
+      value, label: <><i className={'hl-ball hl-' + value} />{
+        { skin: t('皮肤', 'Skin'), clay: t('素模', 'Clay'), wire: t('线框', 'Wire') }[value]}</>,
+    }))} onChange={material => update({ material })} />;
   function share() {
     if (running) update({ progress });
     const url = studyLink(window.location.origin + window.location.pathname, {
@@ -116,13 +167,18 @@ export default function HandLab() {
   }
 
   return (
-    <main className="hand-lab" data-focus={focus || undefined}>
+    <main className="hand-lab" data-focus={focus || undefined} data-edit={query.edit || undefined}
+      data-multi={query.edit && query.multi || undefined}
+      style={panelWidth ? { '--hl-chosen': panelWidth + 'px' } as CSSProperties : undefined}>
       <header className="hl-header">
         <PageBackLink fallback="/sim" />
         <h1><Fingerprint size={28} />{t('手部调试', 'Hand Studio')}</h1>
+        <button className="hl-action hl-edit-toggle" aria-pressed={query.edit} onClick={() => update({ edit: !query.edit })}>
+          <Pencil size={16} />{query.edit ? t('退出编辑', 'Exit edit') : t('编辑', 'Edit')}
+        </button>
         <button className="hl-action hl-share" onClick={share} aria-live="polite">
           {copied ? <Check size={17} /> : <Link2 size={17} />}
-          {copied ? t('已复制', 'Copied') : feedback ? t('复制失败', 'Copy failed') : t('复制链接', 'Copy link')}
+          {copied ? t('已复制', 'Copied') : feedback ? t('复制失败', 'Copy failed') : query.edit ? t('复制调整链接', 'Share edits') : t('复制链接', 'Copy link')}
         </button>
         <button className="hl-action" title={hide} aria-label={hide} onClick={() => setFocus(v => !v)}>
           {focus ? <Minimize size={17} /> : <Maximize size={17} />}
@@ -130,7 +186,9 @@ export default function HandLab() {
       </header>
       <div className="hl-stage">
         <canvas ref={canvas} aria-label={turn ? t('三阶魔方手指转动演示', '3×3 turn preview') : t('手部模型', 'Hand model')}
-          onDoubleClick={() => studio.current?.resetView()} />
+          onPointerDownCapture={() => { if (running && query.edit) update({ progress }); }}
+          onDoubleClick={() => { if (!query.edit) studio.current?.resetView(); }} />
+        <canvas ref={guides} className="hl-guides" aria-hidden="true" />
         {!ready && <div role="status" className="hl-status">
           {phase === 'error' || phase === 'webgl' ? <>
             <span>{phase === 'error' ? t('手部模型加载失败', 'Could not load the hand model') : t('无法启动 3D 预览', '3D preview unavailable')}</span>
@@ -139,12 +197,19 @@ export default function HandLab() {
         </div>}
         {!focus && <>
           <div className="hl-tools" data-site-surface="panel">
-            <LiquidGlassChips ariaLabel={t('显示材质', 'Surface')} value={query.material}
-              items={(['skin', 'clay', 'wire'] as const).map(value => ({
-                value, label: <><i className={'hl-ball hl-' + value} />{
-                  { skin: t('皮肤', 'Skin'), clay: t('素模', 'Clay'), wire: t('线框', 'Wire') }[value]}</>,
-              }))} onChange={material => update({ material })} />
-            <button className="hl-icon" aria-label={reset} title={reset} onClick={() => studio.current?.resetView()}><RotateCcw size={17} /></button>
+            {query.edit ? <>
+              <LiquidGlassChips ariaLabel={t('编辑工具', 'Edit tool')} value={query.tool}
+                items={(['drag', 'pole', 'axes'] as const).map(value => {
+                  const [Icon, label] = tools[value];
+                  return { value, label: <><Icon size={15} />{label}</> };
+                })} onChange={tool => update({ tool, ...(tool === 'pole' ? { joint: 'mid' } : {}) })} />
+              <Tooltip content={zoom}>{tip =>
+                <button {...tip} className="hl-icon" aria-label={zoom} onClick={() => studio.current?.focusFinger()}><Focus size={17} /></button>}
+              </Tooltip>
+            </> : materialControl}
+            <Tooltip content={reset}>{tip =>
+              <button {...tip} className="hl-icon" aria-label={reset} onClick={() => studio.current?.resetView()}><RotateCcw size={17} /></button>}
+            </Tooltip>
           </div>
           <div className="hl-hint">
             <Move3d size={15} />{t('拖动旋转 · Shift 拖动平移', 'Drag to orbit · Shift-drag to pan')}
@@ -152,17 +217,25 @@ export default function HandLab() {
           </div>
         </>}
       </div>
+      {!focus && <ResizeDivider label={t('调节面板宽度', 'Resize controls')} className="hl-divider" direction={-1}
+        getSize={el => el.nextElementSibling?.getBoundingClientRect().width ?? 0}
+        onResize={(_, requested) => {
+          const value = Math.max(320, Math.min(requested, 510, window.innerWidth * .47));
+          setPanelWidth(value);
+          return value;
+        }} />}
       {!focus && <aside className="hl-panel" data-site-surface="panel">
         <LiquidGlassChips className="hl-mode" ariaLabel={t('调试模式', 'Mode')} value={query.mode}
           items={[{ value: 'pose', label: t('手势', 'Pose') }, { value: 'turn', label: t('魔方转动', 'Cube turn') }] as const}
-          onChange={mode => update({ mode, view: null })} />
+          onChange={mode => update({ mode, hand: null, view: null })} />
+        {query.edit && <BoolToggle label={t('三视图', 'Three views')} value={query.multi} onChange={multi => update({ multi })} />}
         <section>
           <div className="hl-row">
-            <h2>{turn ? t('前层转动', 'Front layer') : t('手指弯曲', 'Finger curl')}</h2>
+            <h2>{turn ? t('前层转动', 'Front layer') : query.edit ? t('选择手', 'Select hand') : t('手指弯曲', 'Finger curl')}</h2>
             <LiquidGlassChips className="hl-side" ariaLabel={turn ? t('转动', 'Move') : t('选择手', 'Select hand')} value={query.side}
               items={[{ value: 'L', label: turn ? 'F′' : t('左手', 'Left') },
                 { value: 'R', label: turn ? 'F' : t('右手', 'Right') }] as const}
-              onChange={side => update({ side, view: null })} />
+              onChange={side => update({ side, hand: null, view: null })} />
           </div>
           {turn ? <div className="hl-turn">
             <div className="hl-row">
@@ -172,10 +245,14 @@ export default function HandLab() {
               {query.side === 'L' ? t('左手食指', 'Left index') : t('右手食指', 'Right index')}
             </div>
             <Slider label={t('进度', 'Progress')} step={.1} value={progress} onChange={value => update({ progress: value })} />
+            {query.edit && samples.length > 0 && <div className="hl-keys" aria-label={t('本指关键帧', 'Finger keyframes')}>
+              {samples.map(k => <button key={k.time} aria-pressed={k.time === Math.round(progress * 10)}
+                onClick={() => update({ progress: k.time / 10 })}><Diamond size={11} fill="currentColor" />{k.time / 10}%</button>)}
+            </div>}
             <div className="hl-presets">{[0, 50, 98.5, 100].map(p =>
               <button key={p} aria-pressed={progress === p} onClick={() => update({ progress: p })}>{p}%</button>)}</div>
             <BoolToggle label={t('显示魔方', 'Show cube')} value={query.cube} onChange={cube => update({ cube })} />
-          </div> : <>
+          </div> : !query.edit && <>
             {HAND_DIGITS.map(d => <Slider key={d} label={digits[d]} value={query[d]} onChange={v => update({ [d]: v })} />)}
             <div className="hl-presets">
               {(Object.keys(poses) as (keyof typeof poses)[]).map(pose => (
@@ -186,6 +263,8 @@ export default function HandLab() {
             </div>
           </>}
         </section>
+        {query.edit && <EditPanel state={{ ...query, progress }} studio={studio.current} update={update} digits={digits}
+          reading={reading} undo={past.length ? () => restore(true) : undefined} redo={future.length ? () => restore(false) : undefined} />}
         <section>
           <div className="hl-row">
             <h2><Sun size={17} />{t('光照与材质', 'Lighting & surface')}</h2>
@@ -193,6 +272,7 @@ export default function HandLab() {
               {t('重置', 'Reset')}
             </button>
           </div>
+          {query.edit && materialControl}
           <Slider label={t('光源角度', 'Light')} value={query.light} min={-180} max={180} unit="°" onChange={light => update({ light })} />
           {query.material === 'skin' && <>
             <Slider label={t('指腹红润', 'Blush')} value={query.warmth} onChange={warmth => update({ warmth })} />

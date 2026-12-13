@@ -1,8 +1,9 @@
 .hand-lab {
   --pad: clamp(16px, 2.6vw, 48px);
+  --hl-width: clamp(320px, var(--hl-chosen, min(28vw, 375px)), min(510px, 47vw));
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 375px);
+  grid-template-columns: minmax(0, 1fr) var(--hl-width);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100dvh;
   padding: max(env(safe-area-inset-top), var(--pad)) var(--pad) max(env(safe-area-inset-bottom), var(--pad)) 0;
@@ -19,7 +20,8 @@
 .hl-header { grid-column: 1/-1; z-index: 1; margin-left: var(--pad); margin-bottom: 16px; }
 .hl-header h1 { font-size: clamp(1.15rem, 2vw, 1.55rem); font-weight: 650; letter-spacing: -.035em; }
 .hl-header h1 svg { color: var(--accent); }
-.hl-share { margin-inline-start: auto; font-weight: 500; }
+.hl-edit-toggle { margin-inline-start: auto; }
+.hl-share { font-weight: 500; }
 .hl-action {
   min-width: 38px;
   min-height: 38px;
@@ -33,6 +35,17 @@
 .hand-lab button:enabled { cursor: pointer; }
 .hand-lab :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .hl-action:hover, .hl-icon:hover, .hl-presets button:hover { background: var(--muted); }
+.hl-edit-toggle[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+.hl-stage canvas.hl-guides { pointer-events: none; }
+.hand-lab .hl-divider {
+  right: calc(var(--pad) + var(--hl-width) - 10px);
+  top: 10%;
+  bottom: 10%;
+  width: 20px;
+  z-index: 1;
+}
+.hl-divider::before { content: ""; display: block; width: 3px; height: 40px; margin: auto; border-radius: 2px; background: var(--border-strong); }
+.hl-divider:is(:hover, :focus-visible, .is-dragging)::before { background: var(--accent); }
 .hl-stage { position: relative; min-width: 0; min-height: 0; margin-bottom: calc(-1 * var(--pad)); }
 .hl-stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .hl-stage canvas:active { cursor: grabbing; }
@@ -114,6 +127,50 @@
 .hl-turn strong { font-size: 1.3rem; margin-right: auto; }
 .hl-play { width: 38px; height: 38px; justify-content: center; border-radius: 50%; color: var(--accent-foreground); background: var(--accent); }
 .hl-play:disabled { opacity: .5; }
+.hand-lab[data-edit] .hl-panel { gap: 13px; align-self: stretch; align-content: start; }
+.hand-lab[data-edit] .hl-turn { gap: 5px; }
+.hand-lab[data-edit] .hl-turn .hl-row { margin: 0; }
+.hand-lab[data-edit] .hl-turn .hl-presets { margin: 0; }
+.hand-lab[data-edit] .hl-panel section { gap: 7px; }
+.hand-lab[data-edit] .hl-panel section + section { padding-top: 12px; }
+.hl-panel section, .hl-turn { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.hl-ed-actions, .hl-keys, .hl-keys button, .hl-inline, .hl-readout, .hl-readout div, .hl-readout div span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hl-inline, .hl-keys button { min-height: 30px; font-size: .83rem; color: var(--muted-foreground); justify-content: center; }
+.hl-inline:hover, .hl-keys button:hover { color: var(--foreground); }
+.hl-key, .hl-keys button[aria-pressed=true] { color: var(--accent); }
+.hl-keys { overflow-x: auto; scrollbar-width: thin; gap: 14px; }
+.hl-keys button { flex: none; font-variant-numeric: tabular-nums; }
+.hl-ed-actions button:disabled, .hl-readout button:disabled { opacity: .4; cursor: default; background: transparent; }
+.hand-lab[data-edit] .hl-tools { gap: 3px; }
+.hand-lab[data-edit] .hl-tools .lg-segmented { --lg-tab-width: 76px; }
+.hand-lab[data-edit] .hl-tools .hl-icon { width: 30px; }
+.hand-lab[data-edit] .hl-panel .hl-turn .hl-play { width: 31px; height: 31px; }
+.hand-lab[data-edit] .hl-presets button { padding-block: 5px; }
+.hand-lab[data-edit] .hl-hint { bottom: 14px; }
+.hl-digit .lg-segmented { --lg-tab-width: 100px; }
+.hl-joint .lg-segmented, .hl-tool-select .lg-segmented { --lg-tab-width: 160px; }
+.hl-editor .lg-segmented { font-size: .83rem; }
+.hl-readout, .hl-pole, .hl-edit-note { color: var(--muted-foreground); font-size: .78rem; }
+.hl-edit-note[data-limited] { color: var(--signal-warning); }
+.hl-readout { justify-content: space-between; padding-block: 4px; font-variant-numeric: tabular-nums; }
+.hl-readout > div { flex-direction: column; flex: 1; color: var(--foreground); }
+.hl-readout > div > div { gap: 3px; }
+.hl-readout b { font-weight: 650; }
+.hl-readout [data-axis=x] b { color: var(--destructive); }
+.hl-readout [data-axis=y] b { color: var(--signal-success); }
+.hl-readout [data-axis=z] b { color: var(--signal-info); }
+.hl-readout .hl-icon, .hl-pole .hl-icon { background: var(--muted); width: 28px; height: 28px; }
+.hl-readout .hl-icon:hover, .hl-pole .hl-icon:hover { background: var(--accent-soft); }
+.hand-lab[data-multi] .hl-hint { display: none; }
+.hand-lab[data-multi] .hl-tools { bottom: 14px; left: 34%; }
+.hand-lab[data-multi] .hl-stage { container-type: size; }
+@container (max-width: 580px) or (max-aspect-ratio: 24/25) {
+  .hand-lab[data-multi] .hl-tools { left: 50%; top: 5px; bottom: auto; }
+}
 .hand-lab[data-focus] { grid-template-columns: 1fr; padding: 0; }
 .hand-lab[data-focus] .hl-header { position: absolute; inset: var(--pad) var(--pad) auto 0; }
 .hand-lab[data-focus] .hl-stage { grid-row: 1 / -1; margin: 0; }
@@ -130,9 +187,11 @@
     background-position: center;
   }
   .hl-header { margin: 0 12px; gap: 6px; }
+  .hand-lab .hl-divider { display: none; }
   .hl-header h1 { gap: 6px; }
   .hl-header h1 svg { width: 21px; }
   .hl-action.hl-share { padding: 0 10px; font-size: .8rem; }
+  .hl-action.hl-edit-toggle { font-size: .8rem; padding: 0 8px; }
   .hl-stage { margin: 0; }
   .hl-panel {
     align-self: stretch;
@@ -143,6 +202,18 @@
   .hl-panel section { gap: 8px; }
   .hl-mode { justify-self: center; }
   .hl-tools { bottom: 10px; }
+}
+@media (max-width: 520px) {
+  .hand-lab[data-edit] .hl-tools .lg-segmented { --lg-tab-width: 71px; }
+  .hand-lab[data-edit] .hl-tools .lg-segmented svg { display: none; }
+  .hl-header h1 svg, .hl-share svg, .hl-edit-toggle svg { display: none; }
+  .hl-header h1 { font-size: 1rem; }
+  .hl-header .hl-action { min-height: 34px; min-width: 31px; }
+  .hl-header { margin-inline: 7px; gap: 4px; }
+  .hl-header .hl-action.hl-share { padding-inline: 7px; }
+}
+@media (max-width: 370px) {
+  .hl-header h1 { display: none; }
 }
 @media (max-height: 600px) and (min-width: 631px) {
   .hand-lab { --pad: 10px; }

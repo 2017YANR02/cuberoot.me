@@ -14,6 +14,7 @@ const pageChoices = new Map<string, boolean>();
 export function deskPetQuietPage(pathname: string): string | null {
   const path = pathname.replace(/^\/(zh|en)(?=\/|$)/, '').replace(/\/$/, '') || '/';
   if (/^\/(calc|frame-count|mosaic|paint|wb|notation|recon)(\/|$)/.test(path)
+    || path === '/sim/hand'
     || /^\/wca\/(results|records|comp)(\/|$)/.test(path)
     || /^\/scramble\/(solver|analyzer)(\/|$)/.test(path)
     || /^\/tutorial\/(lbl|f2l)(\/|$)/.test(path)

@@ -13,6 +13,7 @@ export function inspectHandSurface(material: THREE.MeshStandardMaterial, control
   padWarmth: { value: number };
   isolated: { value: boolean };
   clay: { value: boolean };
+  focusDigit: { value: number };
 }) {
   const compile = material.onBeforeCompile;
   const cacheKey = material.customProgramCacheKey();
@@ -27,6 +28,14 @@ export function inspectHandSurface(material: THREE.MeshStandardMaterial, control
     shader.vertexShader = header + shader.vertexShader;
     shader.fragmentShader = header + 'uniform mat3 lightRotation; uniform float padWarmth; uniform bool clay;\n'
       + shader.fragmentShader;
+    // Interpolate a weight, never a numeric finger ID. Interpolating IDs
+    // makes bright stripes across the web between unrelated digits.
+    shader.uniforms.focusDigit = controls.focusDigit;
+    shader.vertexShader = 'attribute float editWeight; varying float vEditWeight;\n'
+      + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vEditWeight = editWeight;');
+    shader.fragmentShader = 'uniform float focusDigit; varying float vEditWeight;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>', `#include <opaque_fragment>
+        if (focusDigit != 0.) gl_FragColor.a *= mix(.36, 1., smoothstep(.0, .94, vEditWeight));`);
   };
   material.needsUpdate = true;
 }

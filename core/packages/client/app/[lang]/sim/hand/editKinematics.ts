@@ -68,12 +68,13 @@ export function captureFinger(f: FingerJoints, name: FingerName, front: boolean,
     const frame = parent.clone().multiply(palm);
     const a = f.meta ? add(origin, frame, lengths[0]) : origin.clone();
     const q = frame.clone().multiply(proximal);
+    const dorsal = new Vector3(0, 0, -1).applyQuaternion(q);
     const b = add(a, q, lengths[1]);
     const c = add(b, q.multiply(middle), lengths[2]);
     q.multiply(distal);
     const end = add(c, q, lengths[3]);
     const pin = add(c, q, anchor);
-    return { root: a, mid: b, tip: c, end, pin, frame };
+    return { root: a, mid: b, tip: c, end, pin, frame, dorsal };
   }
   function apply(d: Adjustment) {
     const q = rotations(d);
@@ -104,6 +105,75 @@ export function captureFinger(f: FingerJoints, name: FingerName, front: boolean,
       } else high = t;
     }
     return { angles: best, limited: low < .999 || Math.abs(radians) > Math.PI / 2 };
+  }
+  // Reproject interpolated keys and clamped steps onto the contact
+  // constraint. Near a limit, prefer moving the free joints.
+  function anchorTo(d: Adjustment, pin: Vector3, fixed = -1) {
+    const eps = 1e-5;
+    let current = d;
+    for (let pass = 0; pass < 8; pass++) {
+      const position = sample(current).pin;
+      const offset = pin.clone().sub(position);
+      if (offset.lengthSq() < 1e-6) break;
+      const jacobian = current.map((v, i) => {
+        if (i === fixed || bounds[i][0] === bounds[i][1]) return [0, 0, 0];
+        const trial = current.slice() as Adjustment;
+        trial[i] = v + eps;
+        return sample(trial).pin.sub(position).divideScalar(eps).toArray();
+      });
+      const repair = step(jacobian, offset.toArray(), [24, 24, 10, 4, 4, 4, 4]);
+      current = bound(current.map((a, i) => a + repair[i]) as Adjustment);
+    }
+    return current;
+  }
+  const original = sample(neutral);
+  function interpolate(d: Adjustment, pinned: boolean) {
+    const angles = bound(d);
+    if (!pinned) return angles;
+    let scale = 1;
+    for (let k = 0; k < 8; k++, scale *= .5) {
+      const fixed = anchorTo(angles.map(x => x * scale) as Adjustment, original.pin);
+      if (sample(fixed).pin.distanceTo(original.pin) < .12) return fixed;
+    }
+    return neutral;
+  }
+  // Root rotation has three channels. The two distal joints are hinges,
+  // so their only editable axis is flexion (the local negative Y axis).
+  function axesAt(d: Adjustment, joint: Joint) {
+    const { frame } = sample(d);
+    const [, proximal, middle] = rotations(d);
+    const y = new Vector3(0, -1, 0);
+    if (joint === 'root') {
+      const flex = frame.clone().multiply(f.rootBase);
+      const fan = flex.clone().multiply(new Quaternion().setFromAxisAngle(y, -root.y + d[3]));
+      return [new Vector3(1, 0, 0).applyQuaternion(frame.multiply(proximal)),
+        y.applyQuaternion(flex), new Vector3(0, 0, 1).applyQuaternion(fan)];
+    }
+    frame.multiply(proximal);
+    if (joint !== 'mid') frame.multiply(middle);
+    return [null, y.applyQuaternion(frame), null];
+  }
+  function rotate(d: Adjustment, joint: Joint, axis: number, radians: number, pinned: boolean) {
+    const channel = rotationChannel(joint, axis);
+    if (channel < 0) return { angles: d, limited: true };
+    const pin = sample(d).pin;
+    const target = d[channel] + radians;
+    let low = 0, high = 1, best = d;
+    // Back off to the nearest reachable rotation if the locked tip
+    // leaves too few free channels to make the entire change.
+    for (let i = 0; i < 10; i++) {
+      const t = i === 0 ? 1 : (low + high) * .5;
+      const next = d.slice() as Adjustment;
+      next[channel] = clamp(d[channel] + radians * t, bounds[channel][0], bounds[channel][1]);
+      const result = pinned ? anchorTo(next, pin, channel) : next;
+      if (pinned && sample(result).pin.distanceTo(pin) > .12) high = t;
+      else {
+        best = result;
+        low = t;
+        if (low === 1) break;
+      }
+    }
+    return { angles: best, limited: Math.abs(target - best[channel]) > 1e-4 };
   }
   // End-lock is a high-priority positional constraint, never a stretch.
   // Finite differences evaluate the actual local hinge axes, including the
@@ -152,18 +222,7 @@ export function captureFinger(f: FingerJoints, name: FingerName, front: boolean,
       current = bound(current.map((a, i) => a + gain * delta[i]) as Adjustment);
       // At a limit, clamping one channel invalidates the linearized pin.
       // Reproject onto the contact constraint before evaluating this step.
-      if (pinned) for (let pass = 0; pass < 5; pass++) {
-        const pin = sample(current).pin;
-        const offset = start.pin.clone().sub(pin);
-        if (offset.lengthSq() < 1e-6) break;
-        const jacobian = current.map((v, i) => {
-          const trial = current.slice() as Adjustment;
-          trial[i] = v + eps;
-          return sample(trial).pin.sub(pin).divideScalar(eps).toArray();
-        });
-        const repair = step(jacobian, offset.toArray(), damping.map(x => x * .4));
-        current = bound(current.map((a, i) => a + repair[i]) as Adjustment);
-      }
+      if (pinned) current = anchorTo(current, start.pin);
       const p = sample(current);
       const residual = residualOf(p[joint]).length();
       if (residual < distance && (!pinned || p.pin.distanceTo(start.pin) < .12)) {
@@ -173,7 +232,12 @@ export function captureFinger(f: FingerJoints, name: FingerName, front: boolean,
     }
     return { angles: best, limited: distance > 1.6 };
   }
-  return { sample, apply, bound, drag, swivel, rotations, original: sample(neutral) };
+  return { sample, apply, interpolate, drag, swivel, rotate, rotations, axesAt, original };
+}
+
+export function rotationChannel(joint: Joint, axis: number) {
+  if (joint === 'root') return 2 + axis;
+  return axis === 1 ? (joint === 'mid' ? 5 : 6) : -1;
 }
 
 export type FingerChain = ReturnType<typeof captureFinger>;
@@ -187,7 +251,7 @@ export function bendPlane(points: FingerPoints, pinned: boolean) {
   pole.addScaledVector(axis, -pole.dot(axis));
   // A fully straight finger has no unique plane. Use the dorsal direction.
   if (pole.lengthSq() < 1) {
-    pole.set(0, 0, -1).applyQuaternion(points.frame);
+    pole.copy(points.dorsal);
     if (Math.abs(pole.dot(axis)) > .99) pole.set(0, 1, 0).applyQuaternion(points.frame);
     pole.addScaledVector(axis, -pole.dot(axis));
   }
