@@ -109,6 +109,17 @@ export function addHandSkeleton(model: HandModel, mats: Record<SkeletonMatKey, T
   // cube, other hand and body. It also works when the one-piece skin is visible.
   const skin = model.meshes[0] as THREE.SkinnedMesh;
   const mask = skin.clone(false);
+  // Subdivision leaves the contact mesh (and its clone) with a zero draw
+  // range. Write the stencil on the actual curved surface. A second draw
+  // of the coarse triangles would fail the depth test between vertices.
+  const display = skin.children.find(child => child instanceof THREE.SkinnedMesh);
+  if (display) {
+    display.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => {
+      material.stencilWrite = mats.mask.visible;
+      material.stencilRef = mats.mask.stencilRef;
+      material.stencilZPass = THREE.ReplaceStencilOp;
+    };
+  }
   mask.material = mats.mask;
   mask.raycast = noRaycast;
   mask.renderOrder = ORDER_LINE - 1;
