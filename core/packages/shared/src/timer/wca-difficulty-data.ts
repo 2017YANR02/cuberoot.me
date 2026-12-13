@@ -108,10 +108,15 @@ export function createTimerWcaDifficultyDataAdapter(
     expires: number;
   } | undefined;
 
+  let lastDrawStarted = -Infinity;
   function prepareRandom(query: string) {
+    // A single tap can be followed by Apply within 40 ms. Coalesce the
+    // two thumb updates, but debounce a sustained drag after its first draw.
+    const delay = Date.now() - lastDrawStarted < 120 ? 60 : 10;
     const timer = setTimeout(() => {
       if (draft?.query === query && draft.expires > Date.now()) return;
       draft?.controller.abort();
+      lastDrawStarted = Date.now();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4000);
       const response = (async () => {
@@ -128,7 +133,7 @@ export function createTimerWcaDifficultyDataAdapter(
       })();
       draft = { query, controller, response, expires: Date.now() + 30_000 };
       void response.then(res => { if (!res && draft?.controller === controller) draft = undefined; });
-    }, 60);
+    }, delay);
     // Applying closes the editor before the pool starts. Leave an already
     // started request available for that handoff, including while in flight.
     return () => clearTimeout(timer);

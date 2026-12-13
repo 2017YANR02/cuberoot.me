@@ -43,8 +43,11 @@ it('takes a parsed draft on the first synchronous history read without a blank s
   const adapter = createTimerWcaDifficultyDataAdapter({ apiUrl: p => p, statsUrl: p => p, fetcher });
   const p = pool(fetcher, { difficulty: adapter });
   adapter.prepareRandom!(draftQuery);
-  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(20);
   expect(p.wcaPoolProgress(half)).toBeNull();
+  const cancelDrag = adapter.prepareRandom!(draftQuery + '&from=2025-01-01');
+  await vi.advanceTimersByTimeAsync(20);
+  cancelDrag();
   expect(adapter.takeReadyRandom!(draftQuery + '&from=2025-01-01')).toBeUndefined();
   expect(p.peekWcaRow(half)?.meta?.n).toBe(1);
   expect(p.wcaPoolProgress(half)).toEqual({ total: 2, seen: 1 });
