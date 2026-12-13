@@ -88,7 +88,7 @@ export function InstructorOverview({ data }: {data: Row}) {
         {courses.length ? <ul className="platform-studio-course-list">{courses.map(course => {
           const title = commerceText(course, 'title', t) || t('未命名课程', 'Untitled course');
           const details = courseCatalogDetails({ id: String(course.id), title, data: course });
-          const status = course.status === 'unlisted' ? t('不公开列出', 'Unlisted') : entityStatusLabel(text(course.status), t);
+          const status = entityStatusLabel(course.status === 'unlisted' ? 'published' : text(course.status), t);
           return <li key={String(course.id)}>
             <AppLink href={`${root}/courses/${course.id}`} prefetch={false}>
               <PlatformCourseCover {...details} sizes="124px" />

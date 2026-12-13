@@ -37,10 +37,9 @@ async function lessonMediaContext(c: Context, resource: 'media' | 'cover') {
       ON cover.id = revision.cover_media_id AND cover.status = 'ready' AND cover.access_scope IN ('public', 'entitled')
       AND cover.mime_type IN ('image/jpeg', 'image/png', 'image/webp')
     WHERE lesson.id = $1::uuid AND lesson.current_revision IS NOT NULL
-      AND (course.is_public OR $3::int IS NOT NULL)
       AND ($2::boolean OR (lesson.status = 'published' AND course.status IN ('published', 'unlisted')))
       AND (NOT $4::boolean OR (course.current_revision IS NOT NULL AND revision.status='published'))
-  `, [lessonId, previewRevision !== undefined || (resource === 'media' && token != null),
+  `, [lessonId, previewRevision !== undefined,
     previewRevision ?? null, resource === 'cover' && previewRevision === undefined]);
   const lesson = lessons[0];
   if (!lesson) notFound('Lesson');

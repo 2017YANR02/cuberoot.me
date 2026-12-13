@@ -92,7 +92,7 @@ describe('Platform authentication adapter', () => {
     expect(['draft', 'published', 'unlisted', 'archived'].map(status => requiresContentReview(false, status))).toEqual([false, true, true, false]);
     expect(requiresContentReview(true, 'published')).toBe(false);
     expect(contentReviewIntent({ status: 'pending_review', targetStatus: 'published' }, false)).toMatchObject({ status: 'published' });
-    expect(() => contentReviewIntent({ status: 'pending_review', targetStatus: 'unlisted' }, false, true)).toThrow();
+    expect(() => contentReviewIntent({ status: 'pending_review', targetStatus: 'unlisted' }, false)).toThrow();
     const app = platformRouter();
     registerContentReviewRoutes(app);
     const response = await app.request(`/platform/admin/courses/${randomUUID()}/content-reviews/${randomUUID()}/decision`, {
@@ -107,6 +107,9 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
   const schema = `platform_media_${randomUUID().replaceAll('-', '')}`;
   const courseId = randomUUID();
   const legacyCourseId = randomUUID();
+  const historicalVideo = randomUUID();
+  const historicalLesson = randomUUID();
+  const bindingInstructorId = 'f3bce704-6ef3-4b37-8ef2-5f907827fa24';
   const lessons = [randomUUID(), randomUUID(), randomUUID()];
   const mediaId = randomUUID();
   const coverId = randomUUID();
@@ -191,10 +194,26 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
       VALUES($1,'grant',1,NOW(),ARRAY[$2::uuid],'Acceptance fixture',5)`, [entitlement, lessons[0]]);
     for (const user of [3, 4]) {
       await db.unsafe(`INSERT INTO teacher_directory_entries(id,kind,is_visible,name_en) VALUES($1,'teacher',TRUE,'Fixture instructor')`, [user]);
-      const instructor = (await db.unsafe(`INSERT INTO platform_instructors(user_id,teacher_entry_id,status,display_name_snapshot)
-        VALUES($1,$1,'active','Fixture instructor') RETURNING id`, [user]))[0].id;
+      const instructor = (await db.unsafe(`INSERT INTO platform_instructors(user_id,teacher_entry_id,status,display_name_snapshot,id)
+        VALUES($1,$1,'active','Fixture instructor',$2) RETURNING id`, [user, user === 4 ? bindingInstructorId : randomUUID()]))[0].id;
       if (user === 3) await db.unsafe(`INSERT INTO platform_course_owners(course_id,instructor_id,role) VALUES($1,$2,'owner')`, [courseId, instructor]);
     }
+    // Pre-0415 data: an unlisted course with real grants and a separate draft
+    // whose only video passed review before course publication was automatic.
+    await db`UPDATE platform_courses SET status='unlisted', is_public=false WHERE id=${courseId}`;
+    await db`INSERT INTO platform_courses(id,slug,is_public,enrollment_mode) VALUES(${historicalVideo},'pll-history',false,'invite')`;
+    await db`INSERT INTO platform_course_revisions(course_id,revision,title_en,summary_en,content_hash)
+      VALUES(${historicalVideo},1,'PLL history','Unreviewed',decode(repeat('ab',32),'hex'))`;
+    await db`UPDATE platform_courses SET current_revision=1 WHERE id=${historicalVideo}`;
+    await db`INSERT INTO platform_lessons(id,course_id,slug,ordinal,current_revision,access_scope)
+      VALUES(${historicalLesson},${historicalVideo},'pll',1,NULL,'entitled')`;
+    await db`INSERT INTO platform_lesson_revisions(lesson_id,revision,title_en,media_id,content_hash)
+      VALUES(${historicalLesson},1,'Approved PLL video',${mediaId},decode(repeat('cd',32),'hex'))`;
+    await db`UPDATE platform_lessons SET current_revision=1 WHERE id=${historicalLesson}`;
+    await db`INSERT INTO platform_content_reviews(course_id,lesson_id,base_revision,candidate_revision,target_status,metadata,
+      status,submitted_by_user_id,decided_by_user_id,decided_at)
+      VALUES(${historicalVideo},${historicalLesson},1,1,'published','{"slug":"pll","accessScope":"entitled"}','approved',3,5,NOW())`;
+    await db.unsafe(await readFile(new URL('../migrations/0415_platform_video_publication.sql', import.meta.url), 'utf8'));
   }, 30_000);
 
   afterAll(async () => {
@@ -203,6 +222,21 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     if (mediaDirectory) await rm(mediaDirectory, { recursive: true, force: true });
     await rm(state.driveDirectory, { recursive: true, force: true });
     vi.unstubAllEnvs();
+  });
+
+  it('lists existing hidden and video-approved courses without exposing drafts or changing grants', async () => {
+    const listed = (await (await app.request('/platform/courses')).json()).courses;
+    expect(listed).toContainEqual(expect.objectContaining({ id: courseId, status: 'published' }));
+    expect(listed).toContainEqual(expect.objectContaining({ id: historicalVideo, titleEn: 'PLL history', summaryEn: '',
+      enrollmentMode: 'invite', lessonCount: 1 }));
+    expect(listed).not.toContainEqual(expect.objectContaining({ id: legacyCourseId }));
+    const path = `/platform/courses/${historicalVideo}`;
+    const { course } = await (await app.request(path)).json();
+    expect(course.lessons).toMatchObject([{ id: historicalLesson, accessScope: 'entitled' }]);
+    expect((await app.request(`/lessons/${historicalLesson}/media`)).status).toBe(401);
+    expect(await db`SELECT status FROM platform_course_entitlements WHERE course_id=${courseId}`).toEqual([{ status: 'active' }]);
+    expect(await db`SELECT summary_en FROM platform_course_revisions WHERE course_id=${historicalVideo} AND revision=1`)
+      .toEqual([{ summary_en: 'Unreviewed' }]);
   });
 
   it('enforces exact lesson grants, instructor ownership, and administrator access', async () => {
@@ -437,50 +471,19 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     ]));
   });
 
-  it('closes the entire course to guests and entitled learners while preserving management, approvals and entitlements', async () => {
-    const path = `/platform/courses/${courseId}`;
+  it('rejects legacy hiding requests without changing access or progress', async () => {
     const owner = `/platform/instructor/courses/${courseId}`;
-    const toggle = (actor: number, isPublic: boolean) => app.request(`${owner}/visibility`, {
-      method: 'PUT', headers: { ...headers(actor), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
-      body: JSON.stringify({ isPublic }),
-    });
-    const publicLesson = `${path}/lessons/${lessons[2]}`;
-    const paidLesson = `${path}/lessons/${lessons[0]}`;
-    const oldMedia = await (await descriptor(0, 1)).json();
-    const previews = await (await app.request(`${owner}/lessons/${lessons[0]}/media`, { headers: headers(3) })).json();
+    const path = `/platform/courses/${courseId}/lessons/${lessons[0]}`;
     const ledger = () => db.unsafe('SELECT id,status FROM platform_course_entitlements WHERE course_id=$1 ORDER BY id', [courseId]);
     const before = await ledger();
-    expect((await app.request(paidLesson, { headers: headers(1) })).status).toBe(200);
-    expect((await toggle(1, false)).ok).toBe(false);
-    try {
-      expect(await (await toggle(3, false)).json()).toMatchObject({ course: { id: courseId, isPublic: false } });
-      for (const actor of [undefined, 1]) {
-        for (const url of [path, '/platform/courses/media-course', publicLesson, paidLesson, `/lessons/${lessons[2]}/cover`]) {
-          expect((await app.request(url, { headers: headers(actor) })).status).toBe(404);
-        }
-      }
-      expect((await app.request(`/learning/lessons/${lessons[0]}/state`, { headers: headers(1) })).status).toBe(404);
-      expect((await app.request(`${path}?includeAccess=1`, { headers: headers(1) })).status).toBe(404);
-      expect((await requestUrl(oldMedia.accessUrl)).status).toBe(404);
-      expect((await requestUrl(oldMedia.posterUrl)).status).toBe(404);
-      const managedCover = new URL(previews.posterUrl);
-      expect((await app.request(`/lessons/${lessons[0]}/cover${managedCover.search}`)).status).toBe(200);
-      expect((await (await app.request('/platform/courses')).json()).courses).not.toContainEqual(expect.objectContaining({ id: courseId }));
-      expect((await (await app.request(owner, { headers: headers(3) })).json()).course).toMatchObject({ status: 'published', isPublic: false });
-      expect(await ledger()).toEqual(before);
-    } finally { expect((await toggle(3, true)).ok).toBe(true); }
-    expect((await app.request(paidLesson, { headers: headers(1) })).status).toBe(200);
-    expect((await app.request(paidLesson, { headers: headers(2) })).status).toBe(403);
-  });
-
-  it('keeps a private course private when its publication is approved', async () => {
-    const id = await createFlowCourse('hidden-before-approval', { status: 'private_draft' });
-    const owner = `/platform/instructor/courses/${id}`;
-    expect((await (await app.request(owner, { headers: headers(3) })).json()).course).toMatchObject({ isPublic: false, status: 'draft' });
-    expect((await writeCourseFlow(owner, 'PATCH', 3, submitPublication)).status).toBe(200);
-    expect((await writeCourseFlow(`/platform/admin/courses/${id}/content-reviews/approve-all`, 'POST', 5, {})).status).toBe(200);
-    expect((await (await app.request(owner, { headers: headers(3) })).json()).course).toMatchObject({ isPublic: false, status: 'published' });
-    expect((await app.request(`/platform/courses/${id}`)).status).toBe(404);
+    expect((await writeCourseFlow(`${owner}/visibility`, 'PUT', 3, { isPublic: false })).status).toBe(404);
+    expect((await writeCourseFlow(owner, 'PATCH', 3, { status: 'unlisted' })).status).toBe(400);
+    expect((await writeCourseFlow('/platform/instructor/courses', 'POST', 3,
+      { slug: 'formerly-private', titleEn: 'Draft', status: 'private_draft' })).status).toBe(400);
+    expect((await writeCourseFlow(`/platform/admin/courses/${courseId}`, 'PATCH', 5, { status: 'draft' })).status).toBe(409);
+    expect(await ledger()).toEqual(before);
+    expect((await app.request(path, { headers: headers(1) })).status).toBe(200);
+    expect((await app.request(path, { headers: headers(2) })).status).toBe(403);
   });
 
   it('requires administrator approval for publication and preserves the live revision during review', async () => {
@@ -568,9 +571,7 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
       expect(listed).toContainEqual(expect.objectContaining({ id }));
       const hiddenProfileDetail = (await (await app.request(`/platform/courses/${id}`)).json()).course;
       expect(hiddenProfileDetail.instructors).toContainEqual(expect.objectContaining({ teacherEntryId: null }));
-      expect((await write(`${ownerCourse}/visibility`, 'PUT', 4, { isPublic: false })).status).toBe(200);
-      expect((await app.request(`/platform/courses/${id}`)).status).toBe(404);
-      expect((await write(`${ownerCourse}/visibility`, 'PUT', 4, { isPublic: true })).status).toBe(200);
+      expect((await app.request(`/platform/courses/${id}`)).status).toBe(200);
       const changed = await write(ownerCourse, 'PATCH', 4, { titleEn: 'Course edit', status: 'pending_review', targetStatus: 'published' });
       expect(changed.status).toBe(200);
       expect((await decide((await changed.json()).course.reviewId)).status).toBe(200);
@@ -627,9 +628,9 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     expect((await queue.json()).courses).not.toContainEqual(expect.objectContaining({ id }));
     expect((await writeCourseFlow(instructor, 'PATCH', 3, submitPublication)).status).toBe(409);
     expect((await writeCourseFlow(`${instructor}/lessons`, 'POST', 3, { ...lesson, slug: 'second', ordinal: 2 })).status).toBe(409);
-    expect((await writeCourseFlow(instructor, 'PATCH', 3, { status: 'draft' })).status).toBe(200);
-    expect((await writeCourseFlow(instructor, 'PATCH', 3, submitPublication)).status).toBe(200);
-    expect((await writeCourseFlow(`${admin}/content-reviews/approve-all`, 'POST', 5, {})).status).toBe(200);
+    expect((await writeCourseFlow(instructor, 'PATCH', 3, { status: 'draft' })).status).toBe(409);
+    expect((await writeCourseFlow(admin, 'PATCH', 5, { status: 'published' })).status).toBe(409);
+    expect((await app.request(`/platform/courses/${id}`)).status).toBe(404);
   });
 
   it('restores archived lessons and quizzes to draft before instructor submission', async () => {
@@ -1122,15 +1123,15 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
   });
 
   it('hides new media access for draft or archived courses, including public lessons', async () => {
+    const signed = await (await descriptor(0, 1)).json();
     try {
       for (const status of ['draft', 'archived']) {
         await db.unsafe('UPDATE platform_courses SET status=$2,archived_at=NOW() WHERE id=$1', [courseId, status]);
         expect((await descriptor(0, 1)).status).toBe(404);
         expect((await descriptor(2)).status).toBe(404);
+        expect((await requestUrl(signed.accessUrl)).status).toBe(404);
         expect((await app.request(`/lessons/${lessons[0]}/cover`)).status).toBe(404);
       }
-      await db.unsafe(`UPDATE platform_courses SET status='unlisted',archived_at=NULL WHERE id=$1`, [courseId]);
-      expect((await descriptor(0, 1)).status).toBe(200);
     } finally {
       await db.unsafe(`UPDATE platform_courses SET status='published',archived_at=NULL WHERE id=$1`, [courseId]);
     }
@@ -1237,6 +1238,85 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
       frame.mockRestore();
     }
   });
+
+  it.each(['linked', 'standalone', 'independent-price', 'resubmitted', 'late-edit', 'batch'])(
+    'publishes the first approved video (%s) without approving unrelated course edits', async mode => {
+      const id = await createFlowCourse(`video-publish-${mode}`, { enrollmentMode: 'free', summaryEn: 'Initial details' });
+      const owner = `/platform/instructor/courses/${id}`;
+      const admin = `/platform/admin/courses/${id}`;
+      const decide = (rid: string) => writeCourseFlow(`${admin}/content-reviews/${rid}/decision`, 'POST', 5, { decision: 'approved' });
+      const linked = mode === 'linked' || mode === 'resubmitted';
+      if (mode === 'independent-price') {
+        const edit = await writeCourseFlow(owner, 'PATCH', 3, { ...submitPublication,
+          enrollmentMode: 'purchase', baseAmountMinor: 1000, titleEn: 'Pending price edit' });
+        expect(edit.status).toBe(200);
+      }
+      const node = randomUUID();
+      const key = driveStorageKey(node);
+      const file = driveStoredPath(key);
+      const clip = Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex');
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, clip);
+      await db`INSERT INTO drive_nodes(id,owner_user_id,kind,name,mime_type,size_bytes,storage_key)
+        VALUES(${node},3,'file',${mode + '.mp4'},'video/mp4',${clip.length},${key})`;
+      const res = await writeCourseFlow(`${owner}/lessons`, 'POST', 3, {
+        ...submitPublication, publishCourseWithLesson: linked, slug: 'video', titleEn: 'Video', ordinal: 1, driveVideo: node,
+      });
+      expect(res.status, await res.clone().text()).toBe(201);
+      const { lesson } = await res.json();
+      const page = async () => (await (await app.request(`${admin}?reviewOnly=1`, { headers: headers(5) })).json()).course;
+      const initial = await page();
+      if (mode === 'late-edit') {
+        expect((await writeCourseFlow(owner, 'PATCH', 3, { status: 'draft', titleEn: 'Later edit', enrollmentMode: 'invite' })).status).toBe(200);
+      }
+      if (mode === 'resubmitted') {
+        const withdraw = await writeCourseFlow(`${owner}/content-reviews/${initial.lessons[0].reviewId}/withdraw`, 'POST', 3, {});
+        expect(withdraw.status).toBe(200);
+        expect((await writeCourseFlow(`${owner}/lessons/${lesson.id}`, 'PATCH', 3, { ...submitPublication, titleEn: 'Revision' })).status).toBe(200);
+      }
+      expect((await app.request(`/platform/courses/${id}`)).status).toBe(404);
+      const approved = mode === 'batch' ? await writeCourseFlow(`${admin}/content-reviews/approve-all`, 'POST', 5, {})
+        : await decide((await page()).lessons[0].reviewId);
+      expect(approved.status, await approved.clone().text()).toBe(200);
+      const listed = (await (await app.request('/platform/courses')).json()).courses;
+      expect(listed).toContainEqual(expect.objectContaining({ id, status: 'published', lessonCount: 1,
+        summaryEn: mode === 'linked' ? 'Initial details' : '' }));
+      const detail = await page();
+      if (mode === 'late-edit') {
+        expect(listed).toContainEqual(expect.objectContaining({ id, titleEn: 'Video', enrollmentMode: 'admin_grant' }));
+        const edited = await (await app.request(owner, { headers: headers(3) })).json();
+        expect(edited.course).toMatchObject({ titleEn: 'Later edit', reviewStatus: 'draft', reviewMetadata: { enrollmentMode: 'invite' } });
+      }
+      if (mode === 'independent-price' || mode === 'resubmitted') {
+        expect(detail.reviewId).toBe(initial.reviewId);
+        expect(detail.reviewStatus).toBe('pending');
+        if (mode === 'independent-price') {
+          expect((await writeCourseFlow(`/courses/${id}/enrollment`, 'POST', 2, {})).status).toBe(403);
+          expect(JSON.stringify(listed)).not.toContain('Pending price edit');
+          expect(listed).toContainEqual(expect.objectContaining({ id, titleEn: 'Video', enrollmentMode: 'admin_grant' }));
+        }
+        expect((await decide(initial.reviewId)).status).toBe(200);
+      } else expect(detail.reviewId).toBeNull();
+      if (mode === 'independent-price') {
+        expect((await page()).enrollmentMode).toBe('purchase');
+        expect((await writeCourseFlow(`${owner}/lessons/${lesson.id}`, 'DELETE', 3)).status).toBe(409);
+      } else {
+        const lessonPath = `${owner}/lessons/${lesson.id}`;
+        const quiz = await writeCourseFlow(`${lessonPath}/quizzes`, 'POST', 3, {
+          ...submitPublication, titleEn: 'Video quiz', passingScoreBps: 6000,
+          questions: [{ type: 'boolean', promptEn: 'Read the lesson?', answerKey: true }],
+        });
+        expect(quiz.status, await quiz.clone().text()).toBe(201);
+        const removed = mode === 'linked' ? await writeCourseFlow(lessonPath, 'PATCH', 3, { status: 'archived' })
+          : await writeCourseFlow(lessonPath, 'DELETE', 3);
+        expect(removed.status).toBe(200);
+        expect(await db`SELECT status FROM platform_content_reviews WHERE lesson_id=${lesson.id} AND quiz_id IS NOT NULL`)
+          .toEqual([{ status: 'withdrawn' }]);
+        expect((await writeCourseFlow(lessonPath, 'PATCH', 3, { status: 'draft' })).status).toBe(409);
+      }
+      expect((await writeCourseFlow(owner, 'DELETE', 3)).status).toBe(200);
+      expect((await app.request(`/platform/courses/${id}`)).status).toBe(404);
+    });
 
   it('leaves approval pending when a submitted video goes missing and publishes it when a retry can serve it', async () => {
     const id = await createFlowCourse('approval-video-retry', submitPublication);
@@ -1549,5 +1629,58 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     await db.unsafe(`UPDATE platform_course_owners SET status='inactive' WHERE course_id=$1 AND role='owner'`, [courseId]);
     expect(await editorKey(3)).toBeUndefined();
     expect((await put(3)).status).toBe(403);
+  });
+
+  it('scopes the temporary course binding to one admin operation and preserves publication and revenue', async () => {
+    const id = '638caa4e-50f4-49d6-9683-f33f75436aab';
+    const instructorId = bindingInstructorId;
+    const admin = `/platform/admin/courses/${id}`;
+    const assign = (body: object, actor = 5, course = id, key = randomUUID()) =>
+      app.request(`/platform/admin/courses/${course}/temporary-instructor-binding`, {
+        method: 'POST', headers: { ...headers(actor), 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body),
+      });
+    const detail = async () => (await (await app.request(`${admin}?reviewOnly=1`, { headers: headers(5) })).json()).course;
+    const owner = { instructorId, role: 'owner' };
+    const co = { instructorId, role: 'co_instructor' };
+    expect((await assign(owner, 3)).status).toBe(403);
+    expect((await assign(owner, 5, courseId)).status).toBe(404);
+    expect((await assign({ ...owner, instructorId: randomUUID() })).status).toBe(400);
+    expect((await assign({ ...owner, revenueShareBps: 10000 })).status).toBe(400);
+    await db`UPDATE teacher_directory_entries SET name_zh='小朱老师' WHERE id=4`;
+    await db`INSERT INTO platform_courses(id,slug,status) VALUES(${id},'pll-binding','draft')`;
+    await db`INSERT INTO platform_course_revisions(course_id,revision,title_en,status,content_hash)
+      VALUES(${id},1,'PLL','draft',decode(repeat('ab',32),'hex'))`;
+    await db`UPDATE platform_courses SET current_revision=1 WHERE id=${id}`;
+    const lesson = randomUUID();
+    await db`INSERT INTO platform_lessons(id,course_id,slug,ordinal) VALUES(${lesson},${id},'pll',1)`;
+    await db`INSERT INTO platform_content_reviews(course_id,lesson_id,base_revision,candidate_revision,target_status,metadata,status,submitted_by_user_id)
+      VALUES(${id},${lesson},1,2,'published','{}','approved',4)`;
+    const all = await app.request('/platform/admin/courses?reviewOnly=1&q=PLL', { headers: headers(5) });
+    expect((await all.json()).courses).toContainEqual(expect.objectContaining({ id, hasTemporaryInstructorBinding: true }));
+    expect((await detail()).temporaryInstructorBinding).toMatchObject({ ...owner, status: 'available' });
+    await db`UPDATE platform_instructors SET status='suspended' WHERE id=${instructorId}`;
+    expect((await assign(owner)).status).toBe(409);
+    await db`UPDATE platform_instructors SET status='active' WHERE id=${instructorId}`;
+    await db`INSERT INTO platform_course_owners(course_id,instructor_id,role,revenue_share_bps)
+      SELECT ${id},id,'owner',10000 FROM platform_instructors WHERE user_id=3`;
+    expect((await assign(owner)).status).toBe(409);
+    await db`INSERT INTO platform_course_owners(course_id,instructor_id,role,revenue_share_bps,status)
+      VALUES(${id},${instructorId},'co_instructor',500,'inactive')`;
+    expect((await assign(co)).status).toBe(409);
+    await db`DELETE FROM platform_course_owners WHERE course_id=${id} AND instructor_id=${instructorId}`;
+    await db`UPDATE platform_courses SET status='published',published_at=NOW() WHERE id=${id}`;
+    const key = randomUUID();
+    const responses = await Promise.all([assign(co, 5, id, key), assign(co)]);
+    for (const response of responses) {
+      expect(response.status, await response.clone().text()).toBe(200);
+      expect(await response.json()).toMatchObject({ temporaryInstructorBinding: { ...co, status: 'bound' } });
+    }
+    expect((await assign(co, 5, id, key)).headers.get('Idempotency-Replayed')).toBe('true');
+    expect(await detail()).toMatchObject({ status: 'published', temporaryInstructorBinding: { status: 'bound' } });
+    expect(await db`SELECT role,revenue_share_bps FROM platform_course_owners WHERE course_id=${id} ORDER BY role`)
+      .toEqual([{ role: 'co_instructor', revenue_share_bps: 0 }, { role: 'owner', revenue_share_bps: 10000 }]);
+    expect(await db`SELECT id FROM platform_audit_events WHERE resource_id=${id}`).toHaveLength(1);
+    await db`UPDATE platform_course_owners SET status='inactive' WHERE course_id=${id} AND instructor_id=${instructorId}`;
+    expect((await assign(co)).status).toBe(409);
   });
 });

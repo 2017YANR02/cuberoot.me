@@ -132,7 +132,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           const partial = active && typeof course.availableLessons === 'number' && course.availableLessons < total;
           const lessonId = active && text(course.continueLessonId);
           const href = `/platform/courses/${encodeURIComponent(courseId)}`;
-          const status = unavailable ? t('课程已下架', 'Course unavailable')
+          const status = unavailable ? t('课程暂不可用', 'Course unavailable')
             : course.status === 'expired' ? t('权益已到期', 'Access expired')
             : !active ? t('暂无有效权益', 'Access inactive')
               : !total ? t('暂无课时', 'No lessons yet')

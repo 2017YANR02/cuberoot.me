@@ -212,7 +212,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
     <ApplicationOverview state="unavailable" title={t('讲师权限已暂停', 'Instructor access suspended')} description={t('如有疑问，请联系管理员协助处理。', 'Contact an administrator for assistance.')} />
   </div>;
   if (role === 'active') return <div className="platform-application-flow platform-application-status-page">
-    <ApplicationOverview state="approved" progress="approved" title={t('已成为讲师', 'You are an instructor')} description={t('在课程管理中创建课程，再添加视频或图文课时。课程资料和课时都通过审核后，学员才能学习。', 'Create a course and add video or written lessons. Learners need both the course and the relevant lesson to be approved.')}>
+    <ApplicationOverview state="approved" progress="approved" title={t('已成为讲师', 'You are an instructor')} description={t('在课程管理中创建课程，再添加视频或图文课时。视频审核通过后，课程会显示在首页。', 'Create a course and add video or written lessons. The course will appear on the homepage once a video is approved.')}>
       <AppLink className="platform-button platform-button-primary" href="/platform/instructor/courses" prefetch={false}>{t('管理课程', 'Manage courses')}<ArrowRight aria-hidden /></AppLink>
       <AppLink className="platform-text-button" href="/platform/instructor" prefetch={false}>{t('进入讲师工作台', 'Open instructor studio')}</AppLink>
       <AppLink className="platform-button" href="/platform/instructor/videos/new" prefetch={false}>{t('发布视频', 'Publish video')}</AppLink>

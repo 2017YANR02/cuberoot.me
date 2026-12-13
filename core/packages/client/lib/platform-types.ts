@@ -124,7 +124,6 @@ export type PlatformActionId =
   | 'archive-instructor'
   | 'link-instructor-profile'
   | 'initialize-instructor-profile'
-  | 'set-course-visibility'
   | 'save-instructor-course'
   | 'approve-course-reviews'
   | 'hide-course-review'
@@ -197,7 +196,7 @@ export interface PlatformActionResult {
   teacherEntryId?: number;
   message?: string;
   entity?: PlatformEntity;
-  course?: { id?: string; slug?: string; isPublic?: boolean; reviewStatus?: string | null; unchanged?: boolean };
+  course?: { id?: string; slug?: string; reviewStatus?: string | null; unchanged?: boolean };
   event?: { id: string };
   lesson?: { id?: string; reviewStatus?: string | null; courseReviewId?: string | null; unchanged?: boolean };
   quiz?: { id?: string; reviewStatus?: string | null; unchanged?: boolean };

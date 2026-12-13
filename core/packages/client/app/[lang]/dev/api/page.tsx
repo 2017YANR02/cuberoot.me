@@ -802,7 +802,6 @@ const ENDPOINTS: Ep[] = [
   { d: 'platform', m: 'GET', p: '/v1/platform/instructor/courses', g: 'login', c: 'no-store', zh: '讲师自有课程', en: 'Instructor-owned courses' },
   { d: 'platform', m: 'GET', p: '/v1/platform/instructor/courses/:id', g: 'login', c: 'no-store', zh: '讲师课程详情', en: 'Instructor course detail' },
   { d: 'platform', m: 'POST', p: '/v1/platform/instructor/courses', g: 'login', c: 'no-store', zh: '讲师新建课程', en: 'Create an instructor course' },
-  { d: 'platform', m: 'PUT', p: '/v1/platform/instructor/courses/:id/visibility', g: 'login', c: 'no-store', zh: '设置整门自有课程是否允许学员访问', en: 'Set learner access for an entire owned course' },
   { d: 'platform', m: 'PATCH', p: '/v1/platform/instructor/courses/:id', g: 'login', c: 'no-store', zh: '版本化编辑自有课程', en: 'Versioned update of an owned course' },
   { d: 'platform', m: 'POST', p: '/v1/platform/instructor/courses/:courseId/content-reviews/:reviewId/withdraw', g: 'login', c: 'no-store', zh: '撤回自有课程、课时或测验的发布审核', en: 'Withdraw an owned course, lesson or quiz publication review' },
   { d: 'platform', m: 'DELETE', p: '/v1/platform/instructor/courses/:id', g: 'login', c: 'no-store', zh: '归档自有课程', en: 'Archive an owned course' },
@@ -839,6 +838,7 @@ const ENDPOINTS: Ep[] = [
   // ---- platform: administrator ----
   { d: 'platform', m: 'GET', p: '/v1/platform/admin/courses', g: 'admin', c: 'no-store', zh: '管理课程，pending=1 可筛选待审课程与课时', en: 'Manage courses with pending=1 to filter pending course or lesson reviews' },
   { d: 'platform', m: 'GET', p: '/v1/platform/admin/courses/:id', g: 'admin', c: 'no-store', zh: '课程详情、待审测验、审核前版本与评价治理列表', en: 'Administrative course detail with pending quizzes, previous revisions and paginated moderation' },
+  { d: 'platform', m: 'POST', p: '/v1/platform/admin/courses/:id/temporary-instructor-binding', g: 'admin', c: 'no-store', zh: '临时核对并绑定指定课程与讲师，仅限管理员账号', en: 'One-time instructor assignment for a designated course by a signed-in administrator' },
   { d: 'platform', m: 'POST', p: '/v1/platform/admin/courses', g: 'admin', c: 'no-store', zh: '后台新建课程', en: 'Administratively create a course' },
   { d: 'platform', m: 'PATCH', p: '/v1/platform/admin/courses/:id', g: 'admin', c: 'no-store', zh: '后台版本化编辑课程', en: 'Administratively version a course' },
   { d: 'platform', m: 'POST', p: '/v1/platform/admin/courses/:courseId/content-reviews/approve-all', g: 'admin', c: 'no-store', zh: '原子通过该课程及全部待审课时与测验', en: 'Atomically approve the course and all pending lessons and quizzes' },

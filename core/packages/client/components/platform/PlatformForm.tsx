@@ -137,8 +137,6 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       const restored = storedDraft?.values[item.key];
       return [item.key, typeof restored === 'string' || typeof restored === 'boolean' ? restored : initialValue(item, entity)];
     }));
-    if (instructorPublishing && entity?.status === 'unlisted') fields.listPublicly = entity.data?.reviewTargetStatus === 'published';
-    if (courseCreate) fields.isPublic = storedDraft?.values.isPublic !== false;
     if (courseForm) {
       const title = String(fields[preferredTitleKey] ?? '').trim() || String(fields[otherTitleKey] ?? '').trim();
       fields[preferredTitleKey] = title || entity?.title || '';
@@ -148,7 +146,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       if (!hasFormCopy(fields[primary.key])) fields[primary.key] = fields[other.key];
     }
     return fields;
-  }, [copyPairs, courseCreate, courseForm, instructorPublishing, entity, lang, otherTitleKey, preferredTitleKey, spec.fields, storedDraft, summaryKey]);
+  }, [copyPairs, courseForm, entity, lang, otherTitleKey, preferredTitleKey, spec.fields, storedDraft, summaryKey]);
   const formResource = `${definition.id}:${resourceId ?? entity?.id ?? ''}`;
   const { values, setValues: updateValues, submission, isCurrent, accept } = usePlatformFormDraft(formResource, initial);
   const taskDrafts: LessonTimerTaskDraft[] = lessonPublishing && values.timerTasks ? JSON.parse(String(values.timerTasks)) : [];
@@ -198,10 +196,9 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     || samePublicationField(key, values[key], baseline[key]));
   const quizNeedsContent = newQuiz && (!hasFormCopy(values[preferredTitleKey]) || !JSON.parse(String(values.questions || '[]')).length);
   const quizBaselineMissing = publishedQuiz && entity?.data?.revision !== entity?.data?.currentRevision && !live;
-  const listPublicly = instructorPublishing && publicationStatus === 'unlisted' && values.listPublicly === true;
   const unchangedPublication = (publishedCourse || publishedLesson || publishedQuiz) && !candidateOnlyChange
-    && !listPublicly && !quizBaselineMissing && !spec.payloadBase?.driveVideo && matchesForm(liveFields);
-  const unchangedDraft = (publishedCourse || publishedLesson) && !spec.payloadBase?.driveVideo && matchesForm(initial) && values.listPublicly === initial.listPublicly;
+    && !quizBaselineMissing && !spec.payloadBase?.driveVideo && matchesForm(liveFields);
+  const unchangedDraft = (publishedCourse || publishedLesson) && !spec.payloadBase?.driveVideo && matchesForm(initial);
   const [validation, setValidation] = useState<string | null>(null);
   const [pendingUploads, setPendingUploads] = useState<ReadonlySet<string>>(() => new Set());
   const submittedResourceId = spec.resourceIdField ? String(values[spec.resourceIdField] ?? '').trim() : resourceId;
@@ -274,11 +271,9 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
           payload[otherTitleKey] = payload[preferredTitleKey];
         }
       }
-      if (instructorPublishing || childPublishing) payload.status = requestReview ? (instructorPublishing && publicationStatus === 'unlisted' && !listPublicly ? 'unlisted' : 'published') : 'draft';
-      if (instructorPublishing && publicationStatus === 'unlisted' && !requestReview) payload.draftPublicationTarget = listPublicly ? 'published' : 'unlisted';
+      if (instructorPublishing || childPublishing) payload.status = requestReview ? 'published' : 'draft';
       if (publishedLesson && !requestReview) payload.status = 'working_draft';
       if (courseCreate) {
-        if (values.isPublic === false) payload.status = 'private_draft';
         payload.presentation ??= {};
         if (values.enrollmentMode !== 'purchase') payload.baseAmountMinor = 0;
       }
@@ -510,18 +505,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     return <form className={`platform-domain-form platform-course-fields${instructorCourse ? ' platform-course-fields-expanded' : ''}${courseCreate ? ' platform-course-create' : ''}`}
       onSubmit={submit}>
       {!courseCreate && <h2 id={instructorPublishing ? 'course-publication-settings' : undefined}>{t(spec.title.zh, spec.title.en)}</h2>}
-      {instructorPublishing && publicationStatus === 'unlisted' && entity?.data?.isPublic === true && <div className="platform-course-visibility">
-        <BoolToggle label={t('在公开目录列出', 'List in the public catalog')} value={listPublicly} disabled={blocked}
-          onChange={enabled => setValues(current => ({ ...current, listPublicly: enabled }))} />
-        <small>{t('提交审核并通过后，课程将出现在全部课程中。', 'Submit for review to add this course to the public catalog after approval.')}</small>
-      </div>}
       {renderCourseBasics()}
-      {courseCreate && <div className="platform-course-field-group">
-        <BoolToggle label={t('允许学员访问', 'Allow learner access')} value={values.isPublic !== false} disabled={blocked}
-          onChange={isPublic => setValues(current => ({ ...current, isPublic }))} />
-        <small>{values.isPublic === false ? t('关闭后，即使审核通过，学员也无法打开课程。', 'When off, learners cannot open the course even after approval.')
-          : t('课程审核通过后向学员开放。', 'Learners can access the course after approval.')}</small>
-      </div>}
       {enrollment.length > 0 && <section className="platform-course-field-group">
         <h3>{t('报名与定价', 'Enrollment and pricing')}</h3>
         <div className="platform-form-grid">{enrollment.map(renderField)}</div>

@@ -16,17 +16,17 @@ export function courseKey(c: Context): string {
   return resourceId(value, 'courseId');
 }
 
-async function courseId(db: PlatformDb, key: string): Promise<string> {
+async function courseId(db: PlatformDb, key: string, lock = false): Promise<string> {
   const rows = await platformQuery<{ id: string }>(db, `
     SELECT id::text AS id FROM platform_courses
-    WHERE id::text = $1 OR slug = $1
+    WHERE id::text = $1 OR slug = $1 ORDER BY (id::text=$1) DESC LIMIT 1 ${lock ? 'FOR UPDATE' : ''}
   `, [key]);
   if (!rows[0]) notFound('Course');
   return rows[0].id;
 }
 
-export async function authorizeCourseWrite(db: PlatformDb, actor: PlatformActor, key: string): Promise<string> {
-  const id = await courseId(db, key);
+export async function authorizeCourseWrite(db: PlatformDb, actor: PlatformActor, key: string, lock = false): Promise<string> {
+  const id = await courseId(db, key, lock);
   if (!actor.isAdmin) await requireCourseOwner(db, actor, id);
   return id;
 }
@@ -36,7 +36,7 @@ export async function requireUnarchivedCourse(db: PlatformDb, id: string, lock =
     SELECT status FROM platform_courses WHERE id=$1::uuid ${lock ? 'FOR UPDATE' : ''}
   `, [id]);
   if (!course) notFound('Course');
-  if (course.status === 'archived') conflict('Restore the archived course to draft first');
+  if (course.status === 'archived') conflict('Deleted courses cannot be restored');
 }
 
 export async function assertCourseSlugAvailable(db: PlatformDb, slug: string, id: string | null, checkPending = true): Promise<void> {

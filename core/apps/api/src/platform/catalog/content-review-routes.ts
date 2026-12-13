@@ -8,7 +8,7 @@ import { checkedPlatformMediaFile } from '../media_access.js';
 import { readJsonObject, enumField, stringField } from '../validation.js';
 import { assertCourseSlugAvailable, authorizeCourseWrite, requiredParam, requirePublishedLessonForPaidCourse, rethrowCourseSlugConflict } from './course-access.js';
 import { hashJson } from './course-fields.js';
-import { instructorReviewLink, nextContentRevision } from './content-review.js';
+import { instructorReviewLink, nextContentRevision, publishVideoCourse } from './content-review.js';
 import { saveCourseTrialLessonSelection } from './course-routes.js';
 
 interface ContentReview extends Record<string, unknown> {
@@ -30,6 +30,7 @@ async function lockReviewCourse(db: PlatformDb, courseId: string) {
 
 async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseId: string,
   course: Awaited<ReturnType<typeof lockReviewCourse>>, review: ContentReview, decision: ReviewDecision, note: string) {
+  let approvedVideo = false;
   if (decision === 'approved') {
     if (!course || course.status === 'archived') conflict('Archived courses cannot be published by a review');
     const owners = await platformQuery(db, `
@@ -88,6 +89,7 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
           throw error;
         });
         if (!available) conflict('The submitted lesson video is unavailable');
+        approvedVideo = true;
       }
       await platformQuery(db, `
         UPDATE platform_lessons SET slug=$2,ordinal=$3,access_scope=$4,status='published',current_revision=$5,lesson_type=COALESCE($6,lesson_type) WHERE id=$1::uuid
@@ -97,7 +99,7 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
     } else {
       if (Number(course.revision) !== review.baseRevision) conflict('The course changed after submission');
       await assertCourseSlugAvailable(db, String(meta.slug), courseId, false);
-      await requirePublishedLessonForPaidCourse(db, courseId, review.targetStatus, meta.enrollmentMode, meta.baseAmountMinor);
+      await requirePublishedLessonForPaidCourse(db, courseId, 'published', meta.enrollmentMode, meta.baseAmountMinor);
       const next = await nextContentRevision(db, courseId);
       const [candidate] = await platformQuery<{ presentation: Record<string, unknown> } & Record<string, unknown>>(db, `
         SELECT title_zh AS "titleZh", title_en AS "titleEn", summary_zh AS "summaryZh", summary_en AS "summaryEn",
@@ -125,9 +127,9 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
       await platformQuery(db, `
         UPDATE platform_courses SET slug=$2,status=$3,current_revision=$4,base_amount_minor=$5,member_amount_minor=$6,
           currency=$7,enrollment_mode=$8,published_at=COALESCE(published_at,NOW()),archived_at=NULL WHERE id=$1::uuid
-      `, [courseId, meta.slug, review.targetStatus, next, meta.baseAmountMinor, meta.memberAmountMinor, meta.currency, meta.enrollmentMode]);
+      `, [courseId, meta.slug, 'published', next, meta.baseAmountMinor, meta.memberAmountMinor, meta.currency, meta.enrollmentMode]);
       await enqueuePlatformEvent(db, 'platform.course.updated', 'course', courseId,
-        `course:${courseId}:revision:${next}`, { courseId, revision: next, status: review.targetStatus });
+        `course:${courseId}:revision:${next}`, { courseId, revision: next, status: 'published' });
     }
   }
   await platformQuery(db, `
@@ -153,6 +155,7 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
         instructorReviewLink(courseId, review.lessonId, review.quizId), `content-review:${review.id}:${decision}`]);
     }
   }
+  return approvedVideo;
 }
 
 const REVIEW_PROJECTION = `
@@ -179,7 +182,20 @@ async function decideReview(c: Context, admin: boolean) {
     const review = reviews[0];
     if (!review) notFound('Content review');
     if (review.status !== 'pending') conflict('This submission has already been decided or withdrawn');
-    await applyReviewDecision(db, actor, courseId, course, review, decision, note);
+    const video = await applyReviewDecision(db, actor, courseId, course, review, decision, note);
+    if (video && course?.status === 'draft') {
+      // Only the exact initial details submitted alongside this video are part of its approval.
+      // Separately submitted edits retain their own decision and never block the video.
+      const [linked] = await platformQuery<ContentReview>(db, `
+        SELECT ${REVIEW_PROJECTION} FROM platform_content_reviews
+        WHERE course_id=$1::uuid AND lesson_id IS NULL AND status='pending'
+          AND metadata->>'linkedLessonId'=$2 AND submitted_by_user_id=$3
+          AND base_revision=$4 AND candidate_revision=base_revision
+          AND metadata->>'linkedLessonRevision'=$5 FOR UPDATE
+      `, [courseId, review.lessonId, review.submittedBy, course.revision, String(review.candidateRevision)]);
+      if (linked) await applyReviewDecision(db, actor, courseId, course, linked, 'approved', '');
+      else await publishVideoCourse(db, courseId, actor.userId);
+    }
     return { status: 200, body: { review: { id: review.id, status: decision } }, resourceType: 'course', resourceId: courseId };
   }).catch(rethrowCourseSlugConflict);
   return sendMutation(c, result);
@@ -197,7 +213,13 @@ async function approveCourseReviews(c: Context) {
       WHERE course_id=$1::uuid AND status='pending'
       ORDER BY CASE WHEN quiz_id IS NOT NULL THEN 2 WHEN lesson_id IS NOT NULL THEN 0 ELSE 1 END, submitted_at, id FOR UPDATE
     `, [courseId]);
-    for (const review of reviews) await applyReviewDecision(db, actor, courseId, course, review, 'approved', '');
+    let video = false;
+    for (const review of reviews) {
+      if (await applyReviewDecision(db, actor, courseId, course, review, 'approved', '')) video = true;
+    }
+    if (video && course?.status === 'draft' && !reviews.some(review => !review.lessonId)) {
+      await publishVideoCourse(db, courseId, actor.userId);
+    }
     return { status: 200, body: { approvedCount: reviews.length }, resourceType: 'course', resourceId: courseId };
   }).catch(rethrowCourseSlugConflict);
   return sendMutation(c, result);

@@ -104,7 +104,7 @@
 @media (max-width: 1023px) {
   .study-first { grid-template-columns: minmax(0, 1fr); gap: var(--platform-section-gap); }
   .study-stage-details { grid-template-columns: minmax(140px, 2fr) minmax(0, 3fr); }
-  .study-home :is(.study-courses, .study-teachers) .platform-course-catalog-grid:not([data-single]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .study-home :is(.study-courses, .study-teachers) .platform-course-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 759px) {
   .study-greeting { margin-block-end: 8px; }
@@ -123,8 +123,7 @@
   .study-task-copy small { font-size: .8125rem; }
   .study-task > .platform-button { padding-inline: 8px; }
   .study-task > a svg { display: none; }
-  .study-home :is(.study-courses, .study-teachers) .platform-course-catalog-grid:not([data-single]),
-  .study-home .study-courses .platform-course-catalog-grid[data-single] { grid-template-columns: minmax(0, 1fr); }
+  .study-home :is(.study-courses, .study-teachers) .platform-course-catalog-grid { grid-template-columns: minmax(0, 1fr); }
   .study-course-skeleton > * { min-height: 100px; }
 }
 @media (max-width: 440px) {

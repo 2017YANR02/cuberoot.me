@@ -1,3 +1,4 @@
+import { bindTemporaryInstructor, REPAIR_COURSE_ID, temporaryInstructorBinding } from './temporary-instructor-binding.js';
 import { presentLessonTasks } from './lesson-tasks.js';
 import { requirePlatformAdmin, requirePlatformActor } from '../auth.js';
 import {
@@ -14,7 +15,7 @@ import { isPlatformIntroductionLesson, platformCoursePresentationKey, platformTr
 import { notFound, badRequest, conflict } from '../errors.js';
 import { platformLessonCoverToken } from '../media_access.js';
 import { privateNoStore } from '../http.js';
-import { booleanField, enumField, pagination, positiveIntegerParam, readJsonObject, stringField } from '../validation.js';
+import { booleanField, pagination, positiveIntegerParam, readJsonObject, stringField } from '../validation.js';
 import { requiredParam, assertCourseSlugAvailable, authorizeCourseWrite, requirePublishedLessonForPaidCourse, rethrowCourseSlugConflict } from './course-access.js';
 import { COURSE_PRESENTATION, effectiveCoursePresentation, courseProjection, courseFields, requireBilingualTitle, hashJson } from './course-fields.js';
 import { requiresContentReview, contentReviewIntent, instructorReviewLink, nextContentRevision, submitContentReview, withdrawPendingContentReview, assertNoPendingContentReview } from './content-review.js';
@@ -39,7 +40,7 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
   const rows = await platformQuery(db, `
     SELECT ${courseProjection(`CASE WHEN review.status IN ('draft','pending','rejected','withdrawn') THEN ${COURSE_PRESENTATION}
       ELSE ${COURSE_PRESENTATION} - 'trialLessonIds' END`)}, COUNT(*) OVER()::int AS "resultTotal",
-      ${COURSE_EDIT_VERSION} AS "editVersion", c.is_public AS "isPublic",
+      ${COURSE_EDIT_VERSION} AS "editVersion",
       (SELECT COUNT(*)::int FROM platform_content_reviews qr
         WHERE qr.course_id=c.id AND qr.status='pending' AND qr.quiz_id IS NOT NULL) AS "pendingQuizCount",
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', q.id::text, 'lessonId', q.lesson_id::text,
@@ -112,17 +113,17 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
       SELECT 1 FROM platform_course_owners co WHERE co.course_id = c.id AND co.instructor_id = $1::uuid AND co.status = 'active'
     )) AND ($2::text IS NULL OR c.id::text = $2 OR c.slug = $2)
     AND ($5='' OR r.title_zh ILIKE '%'||$5||'%' OR r.title_en ILIKE '%'||$5||'%')
-    AND (NOT $8::boolean OR c.status IN ('published','unlisted') OR (c.status='archived' AND c.published_at IS NOT NULL)
+    AND (NOT $8::boolean OR c.status = 'published' OR (c.status='archived' AND c.published_at IS NOT NULL)
       OR review.id IS NOT NULL OR EXISTS (
         SELECT 1 FROM platform_content_reviews child WHERE child.course_id=c.id AND child.lesson_id IS NOT NULL
-          AND (child.status='pending' OR ($2::text IS NOT NULL AND c.status='draft' AND child.status IN ('approved','rejected')))
+          AND (child.status='pending' OR (($2::text IS NOT NULL OR c.id=$9::uuid) AND c.status='draft' AND child.status IN ('approved','rejected')))
       ))
     AND (NOT $7::boolean OR (c.status<>'archived' AND EXISTS (
       SELECT 1 FROM platform_content_reviews pending WHERE pending.course_id=c.id AND pending.status='pending'
     )))
     ORDER BY CASE WHEN $1::uuid IS NULL AND (review.status='pending' OR EXISTS (SELECT 1 FROM platform_content_reviews pending WHERE pending.course_id=c.id AND pending.status='pending')) THEN 0 ELSE 1 END,
       CASE WHEN $6='title' THEN COALESCE(NULLIF(r.title_zh,''),r.title_en) END ASC, c.updated_at DESC, c.id LIMIT $3 OFFSET $4
-  `, [instructorId, id, pageSize, offset,q,c.req.query('sort')??'updated', pendingOnly, reviewOnly]);
+  `, [instructorId, id, pageSize, offset,q,c.req.query('sort')??'updated', pendingOnly, reviewOnly, admin && !actor.viaApiKey ? REPAIR_COURSE_ID : null]);
   if (id && !rows[0]) notFound('Course');
   for (const row of rows) {
     if (!Array.isArray(row.lessons)) continue;
@@ -133,6 +134,13 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
       const token = platformLessonCoverToken(lesson.id, posterRevision, posterId, true);
       return token ? { ...lesson, posterUrl: `/v1/platform/lessons/${encodeURIComponent(lesson.id)}/cover?${new URLSearchParams({ token, revision: String(posterRevision) })}` } : lesson;
     });
+  }
+  if (admin && !actor.viaApiKey) {
+    const repairCourse = rows.find(row => row.id === REPAIR_COURSE_ID);
+    if (repairCourse) {
+      if (id) repairCourse.temporaryInstructorBinding = await temporaryInstructorBinding(db);
+      else repairCourse.hasTemporaryInstructorBinding = true;
+    }
   }
   if (!admin && id && rows[0]) {
     const courseId = String(rows[0].id);
@@ -178,15 +186,14 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
 async function createCourse(c: Context, admin: boolean): Promise<Response> {
   const actor = admin ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
   const body = await readJsonObject(c);
-  const isPublic = body.status !== 'private_draft';
-  const input = courseFields(isPublic ? contentReviewIntent(body, admin) : { ...body, status: 'draft' }, true);
+  const input = courseFields(contentReviewIntent(body, admin), true);
   if (platformTrialLessonIds(input.presentation)?.length) badRequest('Select trial lessons after creating the course');
   const title = requireBilingualTitle(input.titleZh, input.titleEn);
   if (input.presentation) delete input.presentation.trialLessonIds;
   const requestedStatus = input.status ?? 'draft';
   const reviewRequired = requiresContentReview(admin, requestedStatus);
   const status = reviewRequired ? 'draft' : requestedStatus;
-  const revisionStatus = status === 'published' || status === 'unlisted' ? 'published' : 'draft';
+  const revisionStatus = status === 'published' ? 'published' : 'draft';
   if (input.memberAmountMinor != null && input.baseAmountMinor != null && input.memberAmountMinor > input.baseAmountMinor) {
     badRequest('memberAmountMinor cannot exceed baseAmountMinor');
   }
@@ -198,13 +205,13 @@ async function createCourse(c: Context, admin: boolean): Promise<Response> {
       const rows = await platformQuery<{ id: string; slug: string }>(db, `
         INSERT INTO platform_courses (
           slug, status, current_revision, base_amount_minor, member_amount_minor, currency,
-          enrollment_mode, created_by_user_id, published_at, archived_at, is_public
+          enrollment_mode, created_by_user_id, published_at, archived_at
         ) VALUES ($1, $2, 1, $3, $4, $5, $6, $7,
-          CASE WHEN $2::varchar IN ('published', 'unlisted') THEN NOW() ELSE NULL END,
-          CASE WHEN $2::varchar = 'archived' THEN NOW() ELSE NULL END, $8)
+          CASE WHEN $2::varchar = 'published' THEN NOW() ELSE NULL END,
+          CASE WHEN $2::varchar = 'archived' THEN NOW() ELSE NULL END)
         RETURNING id::text AS id, slug
       `, [input.slug, status, input.baseAmountMinor ?? 0, input.memberAmountMinor ?? null,
-        input.currency ?? 'CNY', input.enrollmentMode ?? 'purchase', actor.userId, isPublic]);
+        input.currency ?? 'CNY', input.enrollmentMode ?? 'purchase', actor.userId]);
       const row = rows[0];
       const revision = {
         ...title, summaryZh: input.summaryZh ?? '',
@@ -275,13 +282,11 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
   const actor = admin ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
   const key = requiredParam(c, 'id');
   const body = await readJsonObject(c);
-  const draftPublicationTarget = enumField(body, 'draftPublicationTarget', ['published', 'unlisted'] as const);
   const editVersion = stringField(body, 'editVersion', { min: 1, max: 128 });
   const input = courseFields(contentReviewIntent(body, admin), false);
   const result = await withIdempotency(c, actor, `platform.${admin ? 'admin' : 'instructor'}.course.update:${key}`, body, async (db) => {
-    const id = await authorizeCourseWrite(db, actor, key);
+    const id = await authorizeCourseWrite(db, actor, key, true);
     // Read revisions and review rows in a new statement after acquiring the same lock used by approvals.
-    await platformQuery(db, 'SELECT id FROM platform_courses WHERE id=$1::uuid FOR UPDATE', [id]);
     const existing = await platformQuery<Record<string, unknown>>(db, `
       SELECT c.slug, c.status, c.base_amount_minor AS "baseAmountMinor", c.member_amount_minor AS "memberAmountMinor",
         c.currency, c.enrollment_mode AS "enrollmentMode", c.current_revision AS "currentRevision",
@@ -305,12 +310,9 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
     if (editVersion !== undefined && editVersion !== current.editVersion) courseEditConflict();
     const status = input.status ?? (current.editingReviewStatus === 'draft' ? 'draft' : String(current.status));
     if (input.status === 'archived') return archiveCourseWrite(db, id);
-    if (current.status === 'archived') {
-      if (status !== 'draft') conflict('Restore the archived course to draft first');
-      await withdrawPendingContentReview(db, id, null, true);
-    } else {
-      await assertNoPendingContentReview(db, id, null);
-    }
+    if (current.status === 'archived') conflict('Deleted courses cannot be restored');
+    if (admin && status === 'draft' && current.status === 'published') conflict('Published courses cannot return to draft');
+    await assertNoPendingContentReview(db, id, null);
     const old = { ...current, ...(current.status !== 'archived' && current.candidateMetadata && typeof current.candidateMetadata === 'object' ? current.candidateMetadata : {}) };
     // A legacy editor always sent both titles and the enrollment mode, including for title-only edits.
     // Sparse API patches carry explicit field intent and retain their existing behavior.
@@ -323,7 +325,7 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
       || (input.enrollmentMode !== undefined && input.enrollmentMode !== old.enrollmentMode)
     )) courseEditConflict();
     const reviewRequired = requiresContentReview(admin, status);
-    const keepLive = !admin && status === 'draft' && ['published', 'unlisted'].includes(String(current.status));
+    const keepLive = !admin && status === 'draft' && current.status === 'published';
     const slug = input.slug ?? String(old.slug);
     if (slug !== current.slug) await assertCourseSlugAvailable(db, slug, id);
     const historicalSelection = platformTrialLessonIds(old.livePresentation);
@@ -385,7 +387,7 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
     }
     if (!reviewRequired) await requirePublishedLessonForPaidCourse(db, id, status, metadata.enrollmentMode, baseAmountMinor);
     const nextRevision = await nextContentRevision(db, id);
-    const revisionStatus = !reviewRequired && (status === 'published' || status === 'unlisted') ? 'published' : 'draft';
+    const revisionStatus = !reviewRequired && status === 'published' ? 'published' : 'draft';
     await platformQuery(db, `
       INSERT INTO platform_course_revisions (
         course_id, revision, title_zh, title_en, summary_zh, summary_en, description_zh, description_en,
@@ -398,7 +400,7 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
       await platformQuery(db, `
         INSERT INTO platform_content_reviews (course_id,base_revision,candidate_revision,target_status,metadata,status,submitted_by_user_id)
         VALUES ($1::uuid,$2,$3,$4,$5::jsonb,'draft',$6)
-      `, [id, current.currentRevision, nextRevision, draftPublicationTarget ?? current.status, metadata, actor.userId]);
+      `, [id, current.currentRevision, nextRevision, 'published', metadata, actor.userId]);
       return { status: 200, body: { course: { id, status: current.status, revision: nextRevision, reviewStatus: 'draft' } }, resourceType: 'course', resourceId: id };
     }
     if (reviewRequired) {
@@ -409,7 +411,7 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
     await platformQuery(db, `
       UPDATE platform_courses SET slug = $2, status = $3, current_revision = $4,
         base_amount_minor = $5, member_amount_minor = $6, currency = $7, enrollment_mode = $8,
-        published_at = CASE WHEN $3::varchar IN ('published', 'unlisted') THEN COALESCE(published_at, NOW()) ELSE published_at END,
+        published_at = CASE WHEN $3::varchar = 'published' THEN COALESCE(published_at, NOW()) ELSE published_at END,
         archived_at = NULL
       WHERE id = $1::uuid
     `, [id, slug, status, nextRevision, baseAmountMinor, memberAmountMinor,
@@ -435,24 +437,9 @@ async function archiveCourse(c: Context, admin: boolean): Promise<Response> {
   const actor = admin ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
   const key = requiredParam(c, 'id');
   const result = await withIdempotency(c, actor, `platform.${admin ? 'admin' : 'instructor'}.course.archive:${key}`, {}, async (db) => {
-    const id = await authorizeCourseWrite(db, actor, key);
-    await platformQuery(db, 'SELECT id FROM platform_courses WHERE id=$1::uuid FOR UPDATE', [id]);
+    const id = await authorizeCourseWrite(db, actor, key, true);
     return archiveCourseWrite(db, id);
   });
-  return sendMutation(c, result);
-}
-
-async function setCourseVisibility(c: Context): Promise<Response> {
-  const actor = await requirePlatformActor(c);
-  const key = requiredParam(c, 'id');
-  const body = await readJsonObject(c);
-  const isPublic = booleanField(body, 'isPublic');
-  if (isPublic === undefined) badRequest('isPublic is required');
-  const result = await withIdempotency(c, actor, `platform.course.visibility:${hashJson(key)}`, body, async db => {
-    const id = await authorizeCourseWrite(db, actor, key);
-    await platformQuery(db, 'UPDATE platform_courses SET is_public=$2 WHERE id=$1::uuid AND is_public IS DISTINCT FROM $2', [id, isPublic]);
-    return { status: 200, body: { course: { id, isPublic } }, resourceType: 'course', resourceId: id };
-  }, db => authorizeCourseWrite(db, actor, key));
   return sendMutation(c, result);
 }
 
@@ -467,9 +454,9 @@ export function registerCourseRoutes(platformCatalogRoutes: Hono): void {
 
   platformCatalogRoutes.post('/platform/instructor/courses', (c) => createCourse(c, false));
 
-  platformCatalogRoutes.put('/platform/instructor/courses/:id/visibility', setCourseVisibility);
   platformCatalogRoutes.patch('/platform/instructor/courses/:id', (c) => updateCourse(c, false));
 
+  platformCatalogRoutes.post('/platform/admin/courses/:id/temporary-instructor-binding', bindTemporaryInstructor);
   platformCatalogRoutes.post('/platform/admin/courses', (c) => createCourse(c, true));
 
   platformCatalogRoutes.patch('/platform/admin/courses/:id', (c) => updateCourse(c, true));

@@ -122,9 +122,6 @@
     justify-content: center;
     white-space: normal;
   }
-  .platform-instructor-course-management > .platform-course-visibility {
-    padding-block-end: 12px;
-  }
 }
 
 .platform-lesson-task-editor {

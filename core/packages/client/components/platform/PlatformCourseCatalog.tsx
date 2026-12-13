@@ -1,8 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { excerptFromMarkdown } from '@cuberoot/shared/forum';
-import { ArrowRight, BookOpen, Check, GraduationCap } from '@app-foundation/icons/lucide';
+import { BookOpen, Check, GraduationCap, Play } from '@app-foundation/icons/lucide';
 import { useState, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -143,12 +142,11 @@ export function PlatformCourseLabels({ details, limit }: { details: CourseDetail
   </div>;
 }
 
-export function PlatformCourseCards({ courses, definition, ownedCourses, showTrial = false, featureSingle = true }: {
+export function PlatformCourseCards({ courses, definition, ownedCourses, showTrial = false }: {
   courses: { course: PlatformEntity; details: ReturnType<typeof courseCatalogDetails> }[];
   definition: PlatformRouteDefinition;
   ownedCourses: ReadonlyMap<string, PlatformEntity>;
   showTrial?: boolean;
-  featureSingle?: boolean;
 }) {
   const t = useT();
   const isZh = useLang() === 'zh';
@@ -180,8 +178,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
     return { kind: 'unavailable', label: '' } as const;
   }
 
-  const single = featureSingle && courses.length === 1;
-  return <div className="platform-course-catalog-grid platform-course-catalog-courses" data-single={single || undefined}
+  return <div className="platform-course-catalog-grid platform-course-catalog-courses"
     aria-label={t('课程', 'Courses')}>
     {courses.map(({ course, details }) => {
       const href = course.href?.startsWith('/') ? course.href : localDetailHref(definition, course);
@@ -201,15 +198,22 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
         labels.push(t(zh, en));
       }
       const owned = ownedCourses.get(course.id);
-      const trialLabel = showTrial && !owned && firstPlatformTrialLessonId(course) ? t('可试听', 'Free preview') : undefined;
+      const hasTrial = showTrial && Boolean(firstPlatformTrialLessonId(course));
+      const trialLabel = hasTrial && !owned ? t('可试听', 'Free preview') : undefined;
       if (trialLabel) labels.push(trialLabel);
-      const summary = single && course.summary ? excerptFromMarkdown(course.summary) : '';
       const state = catalogCardState(course, owned);
+      // Keep the label row when the trial was the course's only tag.
+      const replaceTrial = owned && hasTrial && labels.length === 0;
+      const meta = state.label && <div className={`platform-course-card-meta platform-catalog-state-${state.kind}${replaceTrial ? ' platform-course-card-label' : ''}`}>
+        {state.kind === 'progress' && <progress className="platform-catalog-progress" max={100} value={state.progress} aria-label={t('课程进度', 'Course progress')} />}
+        {state.kind === 'complete' && <Check size={13} aria-hidden />}
+        <span aria-hidden={state.kind === 'progress' || undefined}>{state.label}</span>
+      </div>;
       const lessonId = owned?.data?.continueLessonId;
       const continueHref = typeof lessonId === 'string' && lessonId
         ? platformCourseLessonHref(course.id, lessonId) : href;
       return <PlatformCatalogCard key={course.id} href={href} title={title}
-        cover={<PlatformCourseCover {...details} catalog sizes={single ? '(max-width: 600px) 100vw, (max-width: 1100px) 42vw, 460px' : courseCatalogCoverSizes}
+        cover={<PlatformCourseCover {...details} catalog sizes={courseCatalogCoverSizes}
           artwork={<span className="platform-catalog-course-art" aria-hidden="true">
             {puzzle && eventIconClass(puzzle) ? <EventIcon event={puzzle} /> : <GraduationCap />}
           </span>}
@@ -217,23 +221,17 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
         >
           {puzzle && <span className="platform-course-cover-puzzle">{eventDisplayName(puzzle, isZh)}</span>}
         </PlatformCourseCover>}
-        labels={labels.map(label => <span className="platform-course-card-label" data-trial={label === trialLabel || undefined} key={label}>{label}</span>)}
-        byline={<>
-          {instructors && <p className="platform-course-card-byline">
-            {instructors}{moreInstructors > 0 && t(` 等 ${instructorNames.size} 位`, ` +${moreInstructors}`)}
-          </p>}
-          {summary && summary !== title.trim() && <p className="platform-single-course-summary">{summary}</p>}
-        </>}
+        labels={replaceTrial ? meta : labels.map(label => <span className="platform-course-card-label" data-trial={label === trialLabel || undefined} key={label}>{label}</span>)}
+        byline={instructors && <p className="platform-course-card-byline">
+          {instructors}{moreInstructors > 0 && t(` 等 ${instructorNames.size} 位`, ` +${moreInstructors}`)}
+        </p>}
         footer={<>
-          {state.label && <div className={`platform-course-card-meta platform-catalog-state-${state.kind}`}>
-            {state.kind === 'progress' && <progress className="platform-catalog-progress" max={100} value={state.progress} aria-label={t('课程进度', 'Course progress')} />}
-            {state.kind === 'complete' && <Check size={13} aria-hidden />}
-            <span aria-hidden={state.kind === 'progress' || undefined}>{state.label}</span>
-          </div>}
-          {single && !owned && <span className="platform-course-open">{t('查看课程', 'View course')}<ArrowRight size={16} aria-hidden /></span>}
-          {'actionLabel' in state && <AppLink className="platform-button platform-button-primary platform-catalog-card-actions"
+          {!replaceTrial && meta}
+          {'actionLabel' in state && <AppLink className="platform-catalog-card-actions"
             data-action="learn" href={continueHref} prefetch={false}
-            aria-label={`${state.actionLabel} · ${title}`}>{state.actionLabel}</AppLink>}
+            aria-label={`${state.actionLabel} · ${title}`}>
+            <Play size={12} fill="currentColor" aria-hidden /><span>{state.actionLabel}</span>
+          </AppLink>}
         </>}
       />;
     })}
