@@ -128,7 +128,13 @@ private final class DifficultyEditor: UIViewController {
                                             low: low, high: high, accent: accent, zh: zh)
                 range.isEnabled = enabled
                 range.accessibilityLabel = row["ariaLabel"] as? String
-                range.changed = { [weak self] a, b in self?.low = a; self?.high = b }
+                let preview = row["preview"] as? Bool == true
+                range.changed = { [weak self] a, b in
+                    guard let self, self.low != a || self.high != b else { return }
+                    self.low = a
+                    self.high = b
+                    if preview { self.send("preview") }
+                }
                 range.heightAnchor.constraint(equalToConstant: 52).isActive = true
                 stack.addArrangedSubview(range)
             case "actions":

@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { createTimerWcaDifficultyDataAdapter, timerWcaDraftQuery } from '@cuberoot/shared/timer/wca-difficulty-data';
+import { DEFAULT_TIMER_WCA_SOURCE_SETTINGS } from '@cuberoot/shared/timer/wca-source-config';
 import { createWcaScramblePool, type WcaPoolDependencies, type WcaSourceSpec } from '@cuberoot/timer-ui/wca-scramble-pool';
 const spec: WcaSourceSpec = { event: '333', mode: 'date', comp: '', compName: '', round: '', group: '', from: '', to: '', optimal: false };
 const item = (n: number) => ({ scramble: 'R U', ci: 'Same2026', cn: 'Same', e: '333', r: '1', g: 'A', n, x: 0 });
@@ -10,6 +12,58 @@ function pool(fetcher: typeof fetch, extra: Partial<WcaPoolDependencies> = {}) {
   pools.push(value); return value;
 }
 afterEach(() => { pools.splice(0).forEach(p => p.dispose()); vi.useRealTimers(); });
+const half: WcaSourceSpec = { ...spec, optimal: true,
+  diff: { variant: 'half_xcross', stage: 'half_cross', colors: 'BGORWY', steps: [0], merged: true } };
+const draftQuery = timerWcaDraftQuery('333', { ...DEFAULT_TIMER_WCA_SOURCE_SETTINGS,
+  wcaScrambleMode: 'date', wcaDifficultyOn: true, wcaUseOptimal: true, wcaDiffVariant: 'half_xcross',
+  wcaDiffStage: 'half_cross', wcaDiffColors: 'BGORWY', wcaDiffSteps: [0], wcaDiffMerged: true });
+it('hands off one pending draft draw without serving slots until Apply', async () => {
+  vi.useFakeTimers();
+  let deliver!: (value: Response) => void;
+  const fetcher = vi.fn(() => new Promise<Response>(resolve => { deliver = resolve; }));
+  const adapter = createTimerWcaDifficultyDataAdapter({ apiUrl: p => p, statsUrl: p => p, fetcher });
+  const p = pool(fetcher, { difficulty: adapter });
+  adapter.prepareRandom!(draftQuery + '&from=2025-01-01')();
+  const close = adapter.prepareRandom!(draftQuery);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(p.wcaPoolProgress(half)).toBeNull();
+  close();
+  const first = p.nextWcaRow(half);
+  expect(fetcher).toHaveBeenCalledOnce();
+  deliver(response([item(1), item(2)]));
+  expect((await first)?.meta?.n).toBe(1);
+  expect(p.wcaPoolProgress(half)).toEqual({ total: 2, seen: 1 });
+  expect(adapter.takePreparedRandom!(draftQuery, new AbortController().signal)).toBeUndefined();
+});
+it('keeps different dates separate and retries a failed speculative request normally', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(async () => response([item(2)]))
+    .mockResolvedValueOnce(new Response('', { status: 503 }));
+  const adapter = createTimerWcaDifficultyDataAdapter({ apiUrl: p => p, statsUrl: p => p, fetcher });
+  const p = pool(fetcher, { difficulty: adapter });
+  adapter.prepareRandom!(draftQuery);
+  await vi.advanceTimersByTimeAsync(100);
+  expect((await p.nextWcaRow(half))?.meta?.n).toBe(2);
+  fetcher.mockResolvedValueOnce(response([item(3)]));
+  adapter.prepareRandom!(draftQuery);
+  await vi.advanceTimersByTimeAsync(100);
+  expect((await p.nextWcaRow({ ...half, from: '2025-01-01' }))?.meta?.n).toBe(2);
+  expect(fetcher).toHaveBeenCalledTimes(4);
+});
+it('falls back promptly if a preview transport ignores cancellation', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(async () => response([item(4)]))
+    .mockImplementationOnce(() => new Promise<Response>(() => {}));
+  const adapter = createTimerWcaDifficultyDataAdapter({ apiUrl: p => p, statsUrl: p => p, fetcher });
+  const p = pool(fetcher, { difficulty: adapter });
+  adapter.prepareRandom!(draftQuery);
+  await vi.advanceTimersByTimeAsync(100);
+  const first = p.nextWcaRow(half);
+  await vi.advanceTimersByTimeAsync(200);
+  expect((await first)?.meta?.n).toBe(4);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
 it('a cancelled waiter cannot eat an official slot or abort another waiter sharing its fill', async () => {
   let deliver!: (value: Response) => void;
   const fetcher = vi.fn(() => new Promise<Response>(resolve => { deliver = resolve; }));

@@ -62,7 +62,7 @@ interface Range {
 interface Notice { text: string; help?: { text: string; label: string } }
 
 export function TimerDifficultyEditor({ nativeDifficulty, anchorRef, language, variant, fields, range, notice,
-  disabled = false, canApply = true, onRange, onApply, onClear, onClose }: {
+  disabled = false, canApply = true, onRange, onPreviewRange, onApply, onClear, onClose }: {
   nativeDifficulty?: DifficultyHost;
   anchorRef: RefObject<HTMLButtonElement | null>;
   language: TimerUiLanguage;
@@ -73,13 +73,14 @@ export function TimerDifficultyEditor({ nativeDifficulty, anchorRef, language, v
   disabled?: boolean;
   canApply?: boolean;
   onRange(value: Interval): void;
+  onPreviewRange?(value: Interval): void;
   onApply(value?: Interval): void;
   onClear(): void;
   onClose(): void;
 }) {
   const rows = [
     { kind: 'fields' as const, fields, close: difficultyCloseLabel[language] },
-    ...(range ? [{ kind: 'range' as const, ...range, values: range.allowed ?? timerInclusiveRange(range.min, range.max) }] : []),
+    ...(range ? [{ kind: 'range' as const, ...range, preview: !!onPreviewRange, values: range.allowed ?? timerInclusiveRange(range.min, range.max) }] : []),
     ...(notice ? [{ kind: 'notice' as const, ...notice }] : []),
     { kind: 'actions' as const, actions: difficultyActions(language, disabled, canApply) },
   ];
@@ -95,7 +96,9 @@ export function TimerDifficultyEditor({ nativeDifficulty, anchorRef, language, v
         && (event.lo !== range.value[0] || event.hi !== range.value[1]);
       const value: Interval | undefined = moved ? [event.lo!, event.hi!] : undefined;
       if (event.action === 'cancel') onClose();
-      else if (event.action === 'field') {
+      else if (event.action === 'preview') {
+        if (!disabled && event.lo !== undefined && event.hi !== undefined) onPreviewRange?.([event.lo, event.hi]);
+      } else if (event.action === 'field') {
         const field = fields.find(item => item.id === event.field);
         if (!field || field.disabled || disabled || event.value === undefined) return;
         if (value) onRange(value);

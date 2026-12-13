@@ -1,6 +1,7 @@
 import {
   parseTimerWcaByDifficultyResult,
   timerWcaByDifficultyQuery,
+  timerWcaSupportsMerge,
   type TimerWcaByDifficultyRequest,
   type TimerWcaByDifficultyResult,
   type TimerWcaDifficultyCatalog,
@@ -9,11 +10,25 @@ import {
   type TimerWcaEventLengths,
 } from './wca-difficulty';
 
-import type { TimerHttpFetch } from './http';
+import { timerWcaRandomRequestQuery, type TimerWcaSourceSettings } from './wca-source-config';
+import type { TimerHttpFetch, TimerHttpResponse } from './http';
 export type { TimerHttpResponse as TimerWcaHttpResponse } from './http';
 export type TimerWcaHttpFetch = TimerHttpFetch;
 
+// The API caps a draw at 50. A shorter, unbounded draw can represent a
+// complete finite pool, so the preview and the queue must request the same size.
+export const TIMER_WCA_BATCH_SIZE = 50;
+
+export function timerWcaDraftQuery(event: string | null | undefined, source: TimerWcaSourceSettings) {
+  if (!event || !timerWcaSupportsMerge(event) || source.wcaScrambleMode !== 'date'
+    || !source.wcaDifficultyOn || !source.wcaDiffSteps.length) return '';
+  return timerWcaRandomRequestQuery(event, source, TIMER_WCA_BATCH_SIZE).toString();
+}
+
 export interface TimerWcaDifficultyDataAdapter {
+  /** A draft owns at most one speculative response. Only the real pool may consume it. */
+  prepareRandom?(query: string): () => void;
+  takePreparedRandom?(query: string, signal: AbortSignal): Promise<TimerHttpResponse | null> | undefined;
   /** Invalid/unpublished resources resolve to null; callers use static variant definitions. */
   loadCatalog(): Promise<TimerWcaDifficultyCatalog>;
   loadDistribution(): Promise<TimerWcaDifficultyDistribution | null>;
@@ -84,6 +99,56 @@ export function createTimerWcaDifficultyDataAdapter(
   const inflight = new Map<CatalogPart, Promise<unknown>>();
   const coverage = new Map<string, boolean>();
   const coverageInflight = new Map<string, Promise<boolean | null>>();
+  let draft: {
+    query: string;
+    controller: AbortController;
+    response: Promise<TimerHttpResponse | null>;
+    expires: number;
+  } | undefined;
+
+  function prepareRandom(query: string) {
+    const timer = setTimeout(() => {
+      if (draft?.query === query && draft.expires > Date.now()) return;
+      draft?.controller.abort();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const response = (async () => {
+        try {
+          const res = await options.fetcher(options.apiUrl('/v1/wca/scrambles/random?' + query),
+            { signal: controller.signal });
+          if (!res.ok || controller.signal.aborted) return null;
+          const body = await res.json();
+          return { ok: true, status: res.status, json: async () => body };
+        } catch { return null; }
+        finally { clearTimeout(timeout); }
+      })();
+      draft = { query, controller, response, expires: Date.now() + 30_000 };
+      void response.then(res => { if (!res && draft?.controller === controller) draft = undefined; });
+    }, 60);
+    // Applying closes the editor before the pool starts. Leave an already
+    // started request available for that handoff, including while in flight.
+    return () => clearTimeout(timer);
+  }
+
+  function takePreparedRandom(query: string, signal: AbortSignal) {
+    if (!draft || draft.query !== query || draft.expires <= Date.now() || signal.aborted) return;
+    const { controller, response } = draft;
+    draft = undefined;
+    if (controller.signal.aborted) return;
+    const cancel = () => controller.abort();
+    // Some hosts don't stop an in-flight HTTP read when aborted. Never
+    // make a failed preview block the regular queue's request timeout.
+    let abandon!: () => void;
+    const interrupted = new Promise<null>(resolve => { abandon = () => resolve(null); });
+    const timeout = setTimeout(cancel, 160);
+    controller.signal.addEventListener('abort', abandon, { once: true });
+    signal.addEventListener('abort', cancel, { once: true });
+    return Promise.race([response, interrupted]).finally(() => {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', cancel);
+      controller.signal.removeEventListener('abort', abandon);
+    });
+  }
 
   async function loadPart<T>(
     part: CatalogPart,
@@ -166,6 +231,8 @@ export function createTimerWcaDifficultyDataAdapter(
   }
 
   return {
+    prepareRandom,
+    takePreparedRandom,
     async loadCatalog() {
       const [distribution, eventLengths, layout] = await Promise.all([
         loadDistribution(), loadEventLengths(), loadLayout(),

@@ -5,7 +5,7 @@ import { TimerWcaFinitePoolProgressTracker } from './wca-practice';
 import { timerWcaScrambleEventId } from './event-catalog';
 import { LENGTH_VARIANT, usesStepsIndex } from './scramble-variants';
 import { TIMER_WCA_MERGE_EVENTS } from './wca-difficulty';
-import type { TimerWcaDifficultyDataAdapter, TimerWcaHttpFetch } from './wca-difficulty-data';
+import { TIMER_WCA_BATCH_SIZE as FETCH_COUNT, type TimerWcaDifficultyDataAdapter, type TimerWcaHttpFetch } from './wca-difficulty-data';
 import { isTimer222StepMetric, type Timer222StepMetric, type TimerByStepsFilter } from './by-steps';
 import type { TimerNon222StepPuzzle } from './by-steps-worker';
 import type { EventId } from './types';
@@ -43,10 +43,6 @@ const wantOptimal = (spec: WcaSourceSpec, wcaEventId: string): boolean => (
   timerWcaOptimalRequested(wcaEventId, sourceSettings(spec))
 );
 
-// 一次向 /random 要几条。服务端把 count 钳在 SERVER_MAX_COUNT 内,本值必须 <= 它,
-// 否则「回得比要的少」不再等价于「已穷尽」,封闭集判定(见 closedFor)会误判。
-const SERVER_MAX_COUNT = 50; // 与 server routes/wca_scrambles.ts 的 Math.min(50, ...) 对齐
-const FETCH_COUNT = Math.min(50, SERVER_MAX_COUNT);
 const REFILL_AT = 8;
 const META_CAP = 1000; // 元数据 Map 软上限,超出按插入序丢最旧。
 
@@ -642,9 +638,6 @@ async function fillDate(spec: WcaSourceSpec, key: string, signal: AbortSignal): 
   const w = wev(spec);
   if (!w) return;
   const useOptimal = wantOptimal(spec, w);
-  const buildQs = () => {
-    return timerWcaRandomRequestQuery(w, sourceSettings(spec), FETCH_COUNT);
-  };
   const q = (pools[key] ??= []);
   const hasLocalFilter = !!spec.stepFilter || !!spec.typeFilter;
   // 封闭集已确认(该 spec 的真题就这几条)→ 本地洗牌灌回,零网络。稀有难度档常态走这条。
@@ -675,9 +668,13 @@ async function fillDate(spec: WcaSourceSpec, key: string, signal: AbortSignal): 
   // 封闭集只在「全时段 + 无本地过滤」时可判(见 closedFor):有 from/to 走 comp-sampling(抽 30 场,
   // 回得少不代表穷尽);本地过滤有自己的预计算桶 + 多批采样路径,回条数与匹配数不对应。
   const canClose = !hasLocalFilter && !spec.from && !spec.to;
+  const query = timerWcaRandomRequestQuery(w, sourceSettings(spec), FETCH_COUNT).toString();
   let totalAdded = 0;
   for (let batch = 0; batch < maxBatches; batch++) {
-    const res = await fetcher(apiUrl(`/v1/wca/scrambles/random?${buildQs().toString()}`), { signal });
+    const prepared = !hasLocalFilter && spec.diff ? difficultyAdapter.takePreparedRandom?.(query, signal) : undefined;
+    const preview = prepared ? await prepared : null;
+    assertActive(signal);
+    const res = preview ?? await fetcher(apiUrl(`/v1/wca/scrambles/random?${query}`), { signal });
     assertActive(signal);
     // 难度无匹配时端点回 404 → 确认空(非瞬时错误),让 UI 显式提示。有预计算则不判空。
     if (res.status === 404) { if (!hasPrecomputed) knownEmpty.add(key); return; }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { RefObject } from 'react';
-type Event = { session: string; action: 'cancel' | 'apply' | 'clear' | 'field'; field?: string; value?: string; lo?: number; hi?: number };
+type Event = { session: string; action: 'cancel' | 'apply' | 'clear' | 'field' | 'preview'; field?: string; value?: string; lo?: number; hi?: number };
 export interface DifficultyHost {
   update(config: object): Promise<void>;
   dismiss(session: string): Promise<void>;

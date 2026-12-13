@@ -8,12 +8,14 @@ import {
   reconcileTimerWcaDifficultySettings,
   timerColorSubsetOption,
   timerInclusiveRange,
+  timerWcaDraftQuery,
   timerWcaDifficultyUiModel,
   timerWcaSupportsDifficulty,
   type TimerWcaDifficultyCatalog,
   type TimerWcaDifficultyCoverage,
   type TimerWcaDifficultyDataAdapter,
   type TimerWcaDifficultySettings,
+  type TimerWcaSourceSettings,
 } from '@cuberoot/shared/timer';
 import {
   useEffect,
@@ -51,11 +53,7 @@ export interface TimerWcaDifficultyConfigProps {
   /** Reports the exact coverage state used by pool identity/filtering. */
   onCoverageChange?(coverage: TimerWcaDifficultyCoverage): void;
   onChange(patch: Partial<TimerWcaDifficultySettings>): void;
-  settings: TimerWcaDifficultySettings & {
-    wcaComp: string;
-    wcaCompName: string;
-    wcaScrambleMode: 'date' | 'comp';
-  };
+  settings: TimerWcaSourceSettings;
   /** Optional source-row destination for Merge + Difficulty controls. */
   topControlsSlot?: HTMLElement | null;
   /** Optional timer-topbar destination for Difficulty only. */
@@ -164,6 +162,15 @@ export function TimerWcaDifficultyConfig({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelSignature, settingsSignature]);
 
+  const preview = draft && !disabled && model.canDifficulty && !model.locked
+    ? timerWcaDraftQuery(wcaEventId, { ...settings, ...reconcileTimerWcaDifficultySettings(normalized, model) })
+    : '';
+  const cancelPreview = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    if (preview) cancelPreview.current = adapter.prepareRandom?.(preview);
+    return () => { cancelPreview.current?.(); cancelPreview.current = undefined; };
+  }, [adapter, preview]);
+
   if (!model.canDifficulty) return null;
 
   const colorOption = timerColorSubsetOption(normalized.wcaDiffColors);
@@ -223,6 +230,13 @@ export function TimerWcaDifficultyConfig({
             ariaLabel: model.isLength ? labels.scrambleLengthRangeAriaLabel : labels.rangeAriaLabel } : undefined}
           notice={model.locked ? { text: labels.unindexedCompetition } : undefined}
           onRange={value => onChange(rangePatch(value))}
+          onPreviewRange={nativeDifficulty && preview ? value => {
+            // UIKit owns the moving thumb. Updating the dialog mid-drag would
+            // replace its native view, so just pass the pending range to HTTP.
+            cancelPreview.current?.();
+            const query = timerWcaDraftQuery(wcaEventId, { ...settings, ...rangePatch(value) });
+            if (query) cancelPreview.current = adapter.prepareRandom?.(query);
+          } : undefined}
           onApply={value => persist({ ...draft, ...rangePatch(value) })}
           onClear={() => persist({ wcaDifficultyOn: false })} onClose={() => setDraft(null)} />
       )}</TimerMenuPresence>
