@@ -1,4 +1,5 @@
 import {loadRoutes,addRoutes} from './route_store.js';
+import {switchPreference} from './core.js';
 import {uiText,uiHTML,uiAttr,uiInsertHTML,uiRemove,t} from './i18n.js';
 import {presentX} from '/assets/x_presentation.js';
 import {ScheduleStage} from './stage.js';
@@ -875,6 +876,54 @@ function showEngine(){
   uiAttr(box,'title','推論はこの端末のブラウザ内で実行します');
 }
 engineReady().then(showEngine,showEngine);
+
+// A model change may re-rank an ordinary search. Keep shared routes, user edits
+// and multi-line reconstructions intact until the user explicitly searches.
+let pendingPreference=null;
+function autoRank(){
+  return searchRequest&&route?.provenance==='model-search'&&!route.recon&&!state.imported&&!state.history.length&&!state.redo.length;
+}
+function paintPreference(note){
+  const box=$('#finger-preference');
+  if(!box)return;
+  for(const input of box.querySelectorAll('input')){
+    input.checked=input.value===(pendingPreference||engineStatus().preference);
+    input.disabled=!!pendingPreference;
+  }
+  uiText($('#preference-note'),note||(pendingPreference?'切り替え中…':autoRank()?'選ぶと現在の手順を再探索します。':'次の探索から適用します。'));
+}
+async function changePreference(event){
+  const input=event.target;
+  if(!input.matches('input[type=checkbox]')||pendingPreference)return;
+  if(searchBusy||editBusy||applying||recording||(!stage&&engineStatus().backend==='loading')){
+    paintPreference('処理が終わってから切り替えてください。');return;
+  }
+  const choice=input.checked?input.value:(input.value==='cfop'?'bld':'cfop');
+  const rerank=autoRank();
+  pendingPreference=choice;editBusy=true;paintPreference();
+  let note;
+  try{
+    await switchPreference(choice,async()=>{
+      if(!rerank)return;
+      const request={...searchRequest,prefix:clone(state.prefix),constraints:clone(state.pins),exclude:[]};
+      const found=await querySearch(request);
+      if(!found)throw Error('Search failed');
+      const available=filterRoutes(found.available,request.constraints,[]);
+      if(!available.length||!await setRoute(available[0],{commit:()=>{
+        bank=found.available;routes=available;searchRequest=request;state.order=null;
+      }}))throw Error('Could not apply new ranking');
+    });
+    displayCache.clear();showEngine();
+    note=rerank?'候補を更新しました。':'次の探索から適用します。';
+  }catch(error){
+    console.error('Finger preference',error);
+    note='切り替えに失敗しました。元の設定を維持しています。';
+    message(note,true);
+  }finally{
+    pendingPreference=null;editBusy=false;paintPreference(note);
+  }
+  if(!stage&&engineStatus().backend==='wasm')await init();
+}
 /* 表示の設定。キューブの配色はU面とF面だけを選び、残り4面は24通りの向きから導く。
    選んだ色は layout.cubeU / layout.cubeF として localStorage の fingerweight.ui-v5.layout に残り、
    次回の起動時に applyLayout → paintCube で戻る。 */
@@ -889,6 +938,11 @@ function swatchRow(face,current,disabledFor){
 function settingsDialog(){
   dialog('表示の設定',
     '<p><label>Language / 言語 <select data-locale-select aria-label="Language / 言語"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select></label></p>'
+    +'<fieldset id="finger-preference" aria-describedby="preference-note"><legend>指遣いの選好</legend>'
+    +'<div class="preference-options">'
+    +'<label><input type="checkbox" id="preference-cfop" value="cfop"> CFOP</label>'
+    +'<label><input type="checkbox" id="preference-bld" value="bld"> BLD</label>'
+    +'</div><div role="status" class="small muted" id="preference-note"></div></fieldset>'
     +'<p class="small">キューブの配色。U面とF面を選ぶと、残りの4面は向きから決まります（白⇔黄・赤⇔橙・緑⇔青）。</p>'
     +'<div class="swatchrow"><span class="small">U面</span><span id="cube-up" class="swatches"></span></div>'
     +'<div class="swatchrow"><span class="small">F面</span><span id="cube-front" class="swatches"></span></div>'
@@ -898,6 +952,8 @@ function settingsDialog(){
     +'<p class="small muted">スクランブルと解法を行ごとに入れて、ソルブ全体の指遣いを探索します。再生に「実時間」（入力したタイムに合わせた速さ）が加わります。</p>'
     +'<p class="small muted">推論はこの端末のブラウザ内で実行します。</p>'
     +'<button id="open-credits">クレジット・ライセンス</button>');
+  $('#finger-preference').onchange=changePreference;
+  paintPreference();
   $('#recon-mode').checked=reconOn();
   $('#recon-mode').onchange=e=>{layout.recon=e.target.checked;saveLayout();applyRecon();};
   if(new URLSearchParams(location.search).has('cubeCompare'))uiInsertHTML($('#cube-style'),'beforeend','<option value="legacy">旧モデル（接触比較用）</option>');

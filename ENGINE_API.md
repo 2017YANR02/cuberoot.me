@@ -9,6 +9,12 @@
 - ソース: `engine-src/`（ビルド方法は末尾）
 - Worker で動かす薄いラッパー: `engine/releases/<hash>/ui/engine.js`, `engine.worker.js`（`fetch('/api/…')` と同じ形で呼べる）
 
+## 指遣いの選好
+
+GUI は初期値が CFOP です。アダプタを直接使う場合は `createEngineFetch({preference:'cfop'})` または `createEngineFetch({preference:'bld'})` で指定できます。既存の API 利用者向けに、引数を省略した場合と `new Engine(bundle_json)` に元の bundle を渡した場合は従来の BLD になります。
+
+アダプタをコピーする場合は `engine/preference.js` を含め、CFOP を使う場合は `engine/models/cfop-<SHA-256>.bin` も相対パスを維持して配信してください。CFOP は元の bundle の順位付け用の3配列を置き換えます。保存形式はリトルエンディアンの float32 で、入力層の重み、バイアス、出力層の重みの順です。カタログ、物理パラメータ、候補生成は共通です。`model_version.preference_model` から採点に使ったモデルを識別できます。
+
 ## 使い方
 
 ```js

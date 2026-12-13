@@ -1,12 +1,10 @@
 import init, {Engine} from '../dist/yubi_engine.js';
+import {loadBundle} from '../../../preference.js';
 
 let engine, failed=false;
 const ready = (async () => {
   const [bundle] = await Promise.all([
-    fetch(new URL('../dist/bundle.json', import.meta.url)).then(r => {
-      if (!r.ok) throw new Error(`Bundle load failed (${r.status})`);
-      return r.text();
-    }),
+    loadBundle(new URL('../dist/bundle.json', import.meta.url),new URL(import.meta.url).searchParams.get('preference')||'bld'),
     init(),
   ]);
   engine = new Engine(bundle);

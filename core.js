@@ -109,22 +109,27 @@ export async function readJSON(response,source){
 export const ENGINE_KEY='fingerweight.ui-v5.engine';
 export const ENGINE_MODES=['wasm'];
 export function engineMode(){return 'wasm';}
+export const PREFERENCE_KEY='yubi-gui.finger-preference.v1';
+let preference='cfop';
+try{if(localStorage.getItem(PREFERENCE_KEY)==='bld')preference='bld';}catch{}
 let enginePromise=null,engineBackend={backend:'loading'};
-export function engineStatus(){return {...engineBackend};}
-function makeEngine(){
+export function engineStatus(){return {...engineBackend,preference};}
+function makeEngine(choice){
   return import('/engine/releases/b085f498da8f32959316285f686a3fe95b1df10980f7397e71b24fef8f06a7d4/ui/engine.js')
-    .then(module=>module.createEngineFetch())
-    .then(engineFetch=>{
-      engineBackend={backend:'wasm'};
-      return engineFetch;
-    },error=>{
-      engineBackend={backend:'error',fallbackReason:String(error?.message||error)};
-      throw error;
-    });
+    .then(module=>module.createEngineFetch({preference:choice}));
 }
 function readyEngineFetch(){
   if(!enginePromise){
-    const pending=makeEngine().catch(error=>{if(enginePromise===pending)enginePromise=null;throw error;});
+    const pending=makeEngine(preference).then(api=>{
+      if(enginePromise===pending)engineBackend={backend:'wasm'};
+      return api;
+    },error=>{
+      if(enginePromise===pending){
+        enginePromise=null;
+        engineBackend={backend:'error',fallbackReason:String(error?.message||error)};
+      }
+      throw error;
+    });
     enginePromise=pending;
   }
   const pending=enginePromise;
@@ -132,6 +137,19 @@ function readyEngineFetch(){
     if(engineFetch.disposed){if(enginePromise===pending)enginePromise=null;return readyEngineFetch();}
     return engineFetch;
   });
+}
+// Keep the working engine until the replacement has loaded and the view accepts its results.
+export async function switchPreference(choice,refresh){
+  if(choice===preference)return;
+  const next=await makeEngine(choice);
+  const previous=enginePromise;
+  enginePromise=Promise.resolve(next);
+  try{await refresh();}
+  catch(error){enginePromise=previous;next.dispose();throw error;}
+  preference=choice;
+  engineBackend={backend:'wasm'};
+  try{localStorage.setItem(PREFERENCE_KEY,choice);}catch{}
+  previous?.then(api=>api.dispose(),()=>{});
 }
 export function engineReady(){return readyEngineFetch().then(engineStatus,engineStatus);}
 export function apiFetch(url,init){return readyEngineFetch().then(engineFetch=>engineFetch(url,init));}

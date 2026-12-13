@@ -3,19 +3,17 @@
  * const response = await apiFetch('/api/search', {method:'POST', body:JSON.stringify({alg})});
  * Browser-only inference. HTTP inference and fallback are disabled.
  */
+import {loadBundle} from '../../../preference.js';
 const endpoints = new Map([
   ['/api/search','POST'],['/api/normalize','POST'],['/api/refresh-schedule','POST'],
   ['/api/display-schedule','POST'],['/api/catalog','GET'],['/api/action-lanes','GET'],['/api/label-tasks','GET'],
 ]);
 
 // WebViews that cannot start module Workers can still run the same WASM locally.
-export async function createLocalEngineWorker() {
+export async function createLocalEngineWorker(preference='bld') {
   const {default:init,Engine}=await import('../dist/yubi_engine.js');
   const [bundle]=await Promise.all([
-    fetch(new URL('../dist/bundle.json',import.meta.url)).then(r=>{
-      if(!r.ok)throw new Error(`Bundle load failed (${r.status})`);
-      return r.text();
-    }), init(),
+    loadBundle(new URL('../dist/bundle.json',import.meta.url),preference), init(),
   ]);
   const engine=new Engine(bundle);
   const methods={'/api/search':'search','/api/normalize':'normalize',
@@ -48,12 +46,15 @@ export async function createLocalEngineWorker() {
   };
 }
 
-export async function createEngineFetch({mode='wasm',fetchImpl=globalThis.fetch.bind(globalThis),WorkerImpl=globalThis.Worker,localEngineFactory=createLocalEngineWorker,startupTimeoutMs=15000}={}) {
+export async function createEngineFetch({mode='wasm',preference='bld',fetchImpl=globalThis.fetch.bind(globalThis),WorkerImpl=globalThis.Worker,localEngineFactory=createLocalEngineWorker,startupTimeoutMs=15000}={}) {
   if (mode!=='wasm') throw new TypeError('Only browser WASM inference is supported');
+  if (!['cfop','bld'].includes(preference)) throw new TypeError('Unknown finger preference');
   let worker,sequence=0,disposed=false,execution='worker';
   const pending = new Map();
   try {
-    worker = new WorkerImpl(new URL('./engine.worker.js',import.meta.url),{type:'module'});
+    const workerURL=new URL('./engine.worker.js',import.meta.url);
+    workerURL.searchParams.set('preference',preference);
+    worker = new WorkerImpl(workerURL,{type:'module'});
     await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>fail(new Error('WASM worker startup timed out')),startupTimeoutMs);
       const succeed=()=>{clearTimeout(timer);resolve();};
@@ -66,7 +67,7 @@ export async function createEngineFetch({mode='wasm',fetchImpl=globalThis.fetch.
     });
   } catch(error) {
     worker?.terminate();
-    try {worker=await localEngineFactory();execution='main-thread';}
+    try {worker=await localEngineFactory(preference);execution='main-thread';}
     catch(localError) {
       const reason=`Worker: ${error.message}; browser WASM: ${localError.message}`;
       throw new Error(reason);

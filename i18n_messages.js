@@ -490,6 +490,34 @@ export const messages = [
     "en": "F face"
   },
   {
+    "ja": "指遣いの選好",
+    "en": "Finger trick preference"
+  },
+  {
+    "ja": "選ぶと現在の手順を再探索します。",
+    "en": "Changing this setting reruns the current search."
+  },
+  {
+    "ja": "次の探索から適用します。",
+    "en": "Applies to your next search."
+  },
+  {
+    "ja": "切り替え中…",
+    "en": "Switching…"
+  },
+  {
+    "ja": "候補を更新しました。",
+    "en": "Candidates updated."
+  },
+  {
+    "ja": "処理が終わってから切り替えてください。",
+    "en": "Wait for the current operation to finish, then try again."
+  },
+  {
+    "ja": "切り替えに失敗しました。元の設定を維持しています。",
+    "en": "Could not switch. Your previous setting is still active."
+  },
+  {
     "ja": "キューブの種類",
     "en": "Cube style"
   },

@@ -455,6 +455,14 @@ body.recon .plain-only{display:none!important}
 .locale-control{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .locale-control select{max-width:100px}
 #dialog-content [data-locale-select]{margin-left:8px}
+#finger-preference{margin:14px 0 16px;padding:0;border:0;min-width:0}
+#finger-preference legend{padding:0;font-size:13px;font-weight:600}
+.preference-options{display:flex;gap:8px;margin:7px 0}
+.preference-options label{display:flex;flex:1;align-items:center;justify-content:center;gap:7px;min-height:42px;border:1px solid var(--line);border-radius:7px;cursor:pointer;font-size:13px;font-weight:600}
+.preference-options label:has(:checked){background:#4da3ff18;color:#a2d2ff;border-color:var(--acc)}
+.preference-options label:has(:focus-visible){outline:2px solid var(--fg);outline-offset:2px}
+.preference-options input{margin:0}
+#preference-note{min-height:1.5em;line-height:1.5}
 html[lang="en"] #dialog-content{overflow-wrap:anywhere}
 html[lang="en"] .save-actions{flex-wrap:wrap}
 html[lang="en"] .top .initial{white-space:normal;flex-wrap:wrap;max-width:150px;flex:0 1 150px;row-gap:3px}
