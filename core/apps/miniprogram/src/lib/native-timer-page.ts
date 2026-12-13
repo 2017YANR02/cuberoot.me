@@ -55,6 +55,7 @@ import { nativeTimerMetronomeAvailable } from './native-timer-metronome';
 import { nativeTimerSoundAvailable, nativeTimerVoiceAvailable } from './native-timer-sound';
 import { planTimerImport } from '@cuberoot/shared/timer/import-timer';
 import { createNativeWcaPool, nativeCompetitionCatalog, loadNativeCompetitionCountry, loadNativeCompetitionScrambles, nativeWcaDifficulty } from './native-timer-wca';
+import { timerWcaDraftQuery } from '@cuberoot/shared/timer/wca-difficulty-data';
 import { TIMER_SCRAMBLE_SOURCE_COPY, TIMER_WCA_COMPETITION_PERIODS, availableTimerWcaCompetitions, resolveTimerWcaSourceCore, timerWcaCompetitionPeriodStart,
   timerWcaCompetitionSuggestions, timerWcaRoundGroupOptions, timerWcaRoundShortLabel,
   type TimerWcaCompetition, type TimerWcaCompetitionPeriod, type TimerWcaCompetitionScramble } from '@cuberoot/shared/timer/wca-source-config';
@@ -479,6 +480,7 @@ interface NativePage {
     track?: { left: number; width: number }; bound?: 'low' | 'high';
   };
   difficultyDraft?: TimerWcaDifficultySettings;
+  cancelDifficultyPreview?: () => void;
   randomDifficultyDraft?: TimerRandomDifficultySettings;
   trainerCase?: NativeTimer['randomDifficultyResult'];
   trainerController?: AbortController;
@@ -566,6 +568,12 @@ function refreshDifficulty(p: NativePage, patch?: Partial<TimerWcaDifficultySett
   const settings = normalizeTimerWcaDifficultySettings({ ...p.difficultyDraft, ...patch });
   const model = difficultyModel(p, settings);
   p.difficultyDraft = { ...settings, ...reconcileTimerWcaDifficultySettings(settings, model) };
+  p.cancelDifficultyPreview?.();
+  const t = p.nativeTimer;
+  if (t && !model.locked && model.canDifficulty) {
+    const query = timerWcaDraftQuery(timerWcaScrambleEventId(t.event), { ...t.settings, ...p.difficultyDraft });
+    if (query) p.cancelDifficultyPreview = nativeWcaDifficulty.prepareRandom?.(query);
+  }
   const isZh = getMiniProgramLocale() === 'zh';
   p.setData({
     difficultyModel: model, difficultySlider: difficultySlider(model.stepMin, model.stepMax, ...model.selectedRange, model.marks),
@@ -1644,6 +1652,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.layoutDrag = undefined;
       p.layoutDraft = undefined;
       p.difficultyPress = undefined;
+      p.cancelDifficultyPreview?.();
+      p.cancelDifficultyPreview = undefined;
       p.netBattle?.setVisible(false);
       p.nativeTimer?.hide(); p.generation = (p.generation ?? 0) + 1;
       p.competitionSourceFlagId = undefined;
@@ -2003,6 +2013,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       }
       stopNativeSolver(p, true);
       stopNativeBulkScrambles(p);
+      p.cancelDifficultyPreview?.();
+      p.cancelDifficultyPreview = undefined;
       // A selection may hand focus straight to the manual editor or device picker.
       const closingMenu = e && p.sheet && nativeToolbarMenus[p.sheet];
       p.sheet = ''; p.nativeTimer?.setAutoReadyBlocked(Boolean(p.localBattle || p.netMode || p.layoutEditing || p.manualEditing)); p.sheetGeneration = (p.sheetGeneration ?? 0) + 1;
