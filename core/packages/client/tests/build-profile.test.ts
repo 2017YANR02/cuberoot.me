@@ -14,6 +14,18 @@ describe('build profiling', () => {
     expect(() => buildStages({ build: 'pnpm run build:deps', 'build:deps': 'pnpm run build:deps' })).toThrow();
   });
 
+  it('runs Vercel compilation and generation separately without dropping any release checks', () => {
+    const read = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+    const { scripts } = read('../package.json');
+    expect(read('../vercel.json').buildCommand).toMatch(/pnpm run build:profile$/);
+    const expected = buildStages(scripts).map(parts => parts.join(' '));
+    const index = expected.indexOf('next build');
+    expect(index).toBeGreaterThan(-1);
+    expected.splice(index, 1, 'next build --experimental-build-mode compile', 'next build --experimental-build-mode generate');
+    expect(buildStages(scripts, { splitNext: true }).map(parts => parts.join(' '))).toEqual(expected);
+    expect(() => buildStages({ build: 'next start' }, { splitNext: true })).toThrow('Expected a next build stage');
+  });
+
   it('passes Turbo dependency selectors intact while rejecting shell operators', () => {
     expect(buildStages({ build: 'turbo run build:ci --filter=@cuberoot/client^...' }))
       .toEqual([['turbo', 'run', 'build:ci', '--filter=@cuberoot/client^...']]);
