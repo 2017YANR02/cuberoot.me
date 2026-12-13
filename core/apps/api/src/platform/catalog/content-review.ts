@@ -16,11 +16,11 @@ export function requiresContentReview(admin: boolean, status: string): boolean {
 
 // Explicit submission intent fails closed against older API versions, which
 // do not accept 'pending_review' as a publication status.
-export function contentReviewIntent(body: JsonObject, admin: boolean, lesson = false): JsonObject {
+export function contentReviewIntent(body: JsonObject, admin: boolean): JsonObject {
   if (body.status !== 'pending_review') return body;
   if (admin) badRequest('Use the administrator publication status directly');
-  const target = enumField(body, 'targetStatus', ['published', 'unlisted'] as const);
-  if (!target || (lesson && target !== 'published')) badRequest('Invalid publication review target');
+  const target = enumField(body, 'targetStatus', ['published'] as const);
+  if (!target) badRequest('Invalid publication review target');
   return { ...body, status: target };
 }
 
@@ -68,7 +68,7 @@ export async function saveLessonWorkingDraft(db: PlatformDb, input: {
 }
 
 // Called under the same course lock and transaction as the lesson submission.
-export async function submitDraftCourseWithLesson(db: PlatformDb, courseId: string, userId: number | null) {
+export async function submitDraftCourseWithLesson(db: PlatformDb, courseId: string, userId: number | null, lessonId: string, lessonRevision: number) {
   const [course] = await platformQuery<{
     currentRevision: number; slug: string; baseAmountMinor: number | string;
     memberAmountMinor: number | string | null; currency: string; enrollmentMode: string;
@@ -86,7 +86,7 @@ export async function submitDraftCourseWithLesson(db: PlatformDb, courseId: stri
   const courseReviewId = await submitContentReview(db, {
     courseId, baseRevision: currentRevision, candidateRevision: currentRevision, targetStatus: 'published', userId,
     metadata: {
-      ...metadata,
+      ...metadata, linkedLessonId: lessonId, linkedLessonRevision: lessonRevision,
       baseAmountMinor: Number(baseAmountMinor),
       memberAmountMinor: memberAmountMinor == null ? null : Number(memberAmountMinor),
     },
@@ -99,4 +99,9 @@ export async function assertNoPendingContentReview(db: PlatformDb, courseId: str
     SELECT id FROM platform_content_reviews WHERE course_id=$1::uuid AND lesson_id IS NOT DISTINCT FROM $2::uuid AND quiz_id IS NOT DISTINCT FROM $3::uuid AND status='pending'
   `, [courseId, lessonId, quizId]);
   if (rows.length) conflict('Content is awaiting review; withdraw or decide the submission first');
+}
+
+// Call under the parent lock, after the lesson and any explicitly approved course revision.
+export async function publishVideoCourse(db: PlatformDb, courseId: string, actor: number | null) {
+  await platformQuery(db, 'SELECT platform_publish_video_course($1::uuid,$2::bigint)', [courseId, actor]);
 }

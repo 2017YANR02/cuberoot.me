@@ -119,6 +119,8 @@ function readPath(resource: PlatformResource, options: PlatformLoadOptions): str
   const version = resource === 'courses' ? (reviewsOnly ? 6 : !id && (options.facets || options.trialOnly || options.puzzle) ? 8 : 7)
     : resource === 'events' ? 4
     : ['paths', 'news', 'products', 'search'].includes(resource) ? 3
+    : resource === 'admin-courses' ? 3
+    : resource === 'instructor-courses' ? 2
     : resource === 'account-courses' ? 3
     : resource === 'account-progress' && options.includeTrialHistory ? 2
     : id && (resource === 'orders' || resource === 'admin-orders') ? 4
@@ -502,6 +504,34 @@ async function write(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', 
   return handleApi<PlatformActionResult>(response);
 }
 
+export interface TemporaryInstructorBinding {
+  instructorId: string;
+  displayName: string;
+  role: 'owner' | 'co_instructor' | null;
+  status: 'available' | 'bound' | 'blocked';
+  currentInstructors: string[];
+}
+
+export function parseTemporaryInstructorBinding(value: unknown): TemporaryInstructorBinding | null {
+  const item = asRecord(value);
+  if (!item) return null;
+  const { instructorId, displayName, role, status, currentInstructors } = item;
+  if (typeof instructorId !== 'string' || typeof displayName !== 'string' || !displayName.trim()
+    || (role !== 'owner' && role !== 'co_instructor' && role !== null)
+    || (status !== 'available' && status !== 'bound' && status !== 'blocked')
+    || !Array.isArray(currentInstructors) || !currentInstructors.every(name => typeof name === 'string')) return null;
+  return { instructorId, displayName, role, status, currentInstructors };
+}
+
+export async function bindTemporaryCourseInstructor(courseId: string, instructorId: string, role: NonNullable<TemporaryInstructorBinding['role']>) {
+  const result = await write(`/v1/platform/admin/courses/${encodeURIComponent(courseId)}/temporary-instructor-binding`, 'POST', { instructorId, role });
+  const binding = parseTemporaryInstructorBinding(asRecord(result)?.temporaryInstructorBinding);
+  if (binding?.status !== 'bound' || binding.instructorId !== instructorId || binding.role !== role) {
+    throw new Error('Could not confirm course instructor binding.');
+  }
+  return binding;
+}
+
 function requiredId(input: PlatformActionInput): string {
   if (!input.resourceId) throw new Error('A resource id is required for this action.');
   return encodeURIComponent(input.resourceId);
@@ -542,7 +572,7 @@ function courseManagementScope(route: PlatformRouteDefinition): 'admin' | 'instr
 
 function publicationReviewPayload(payload: Record<string, unknown>): Record<string, unknown> {
   return payload.status === 'published' || payload.status === 'unlisted'
-    ? { ...payload, status: 'pending_review', targetStatus: payload.status }
+    ? { ...payload, status: 'pending_review', targetStatus: 'published' }
     : payload;
 }
 
@@ -627,7 +657,6 @@ export async function executePlatformAction(
     case 'archive-instructor': return write('/v1/platform/instructor/archive', 'POST', {});
     case 'link-instructor-profile': return write('/v1/platform/instructor/profile-link', 'POST', payload);
     case 'initialize-instructor-profile': return write('/v1/platform/instructor/profile', 'POST', {});
-    case 'set-course-visibility': return write(`/v1/platform/instructor/courses/${requiredId(input)}/visibility`, 'PUT', { isPublic: payload.isPublic });
     case 'save-instructor-course': {
       if (id) return write(`/v1/platform/instructor/courses/${encodeURIComponent(id)}`, 'PATCH', publicationReviewPayload(payload));
       const { requestKey, ...course } = payload;
@@ -738,13 +767,12 @@ export const PLATFORM_ACTION_LABELS: Record<PlatformActionId, { zh: string; en: 
   'archive-instructor': { zh: '注销讲师身份', en: 'Deactivate instructor account' },
   'link-instructor-profile': { zh: '关联讲师资料', en: 'Link teaching profile' },
   'initialize-instructor-profile': { zh: '创建个人主页', en: 'Create personal profile' },
-  'set-course-visibility': { zh: '设置课程可见性', en: 'Set course visibility' },
   'save-instructor-course': { zh: '保存讲师课程', en: 'Save instructor course' },
   'approve-course-reviews': { zh: '通过本课程全部待审内容', en: 'Approve all pending content' },
   'hide-course-review': { zh: '隐藏评价', en: 'Hide review' },
   'decide-content-review': { zh: '审核发布', en: 'Review publication' },
   'withdraw-content-review': { zh: '撤回审核', en: 'Withdraw review' },
-  'delete-course': { zh: '归档课程', en: 'Archive course' },
+  'delete-course': { zh: '删除课程', en: 'Delete course' },
   'save-course-lesson': { zh: '保存课时', en: 'Save lesson' },
   'delete-course-lesson': { zh: '归档课时', en: 'Archive lesson' },
   'save-course-quiz': { zh: '保存测验', en: 'Save quiz' },

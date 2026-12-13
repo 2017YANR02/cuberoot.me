@@ -8,7 +8,7 @@ import { courseLessonAccess, matchesPracticeEvent } from '@/lib/platform-course-
 import { commerceRecord } from '@/lib/platform-commerce-format';
 
 export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, eventId: string) {
-  const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean; trialHistory?: boolean } | null>(null);
+  const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; ownedCourses: Map<string, PlatformEntity>; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean; trialHistory?: boolean } | null>(null);
   const [contexts, setContexts] = useState<{ owner: typeof user; items: TeachingLearningContext[] }>();
   const [currentDetail, setCurrentDetail] = useState<PlatformEntity>();
 
@@ -26,21 +26,23 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
           : null;
         return {
           courses: active.filter(item => item.data?.courseStatus === 'published' || (item.data?.courseStatus == null && publicIds?.has(item.id))),
+          // Catalog cards already come from the public endpoint. Trial history alone never unlocks one.
+          ownedCourses: new Map(active.map(item => [item.id, item])),
           accountCourseIds: new Set(result.items.map(item => item.id)),
         };
       }),
       loadPlatformResource('account-progress', { ...options, includeTrialHistory: true }),
     ]).then(async ([courses, progress]) => {
-      const owned = courses.status === 'fulfilled' ? courses.value.courses : [];
-      const accountCourseIds = courses.status === 'fulfilled' ? courses.value.accountCourseIds : new Set<string>();
+      const { courses: resumable, ownedCourses, accountCourseIds } = courses.status === 'fulfilled' ? courses.value
+        : { courses: [] as PlatformEntity[], ownedCourses: new Map<string, PlatformEntity>(), accountCourseIds: new Set<string>() };
       const records = progress.status === 'fulfilled' ? progress.value.items : [];
       // A learner can have saved progress from a free trial before enrollment.
       // Only include it if the existing public course API confirms both the
       // course's publication and the lesson's public access scope.
       const recent = records.find(item => item.data?.status === 'in_progress' && typeof item.data?.courseId === 'string')
-        ?? (owned.length === 0 ? records.find(item => item.data?.status === 'completed' && typeof item.data?.courseId === 'string') : undefined);
+        ?? (resumable.length === 0 ? records.find(item => item.data?.status === 'completed' && typeof item.data?.courseId === 'string') : undefined);
       const recentCourseId = recent?.data?.courseId;
-      if (typeof recentCourseId === 'string' && !owned.some(item => item.id === recentCourseId) && !controller.signal.aborted) {
+      if (typeof recentCourseId === 'string' && !resumable.some(item => item.id === recentCourseId) && !controller.signal.aborted) {
         try {
           const candidate = (await loadPlatformResource('courses', { params: { id: recentCourseId }, signal: controller.signal })).items[0];
           const lessons = Array.isArray(candidate?.data?.lessons) ? candidate.data.lessons.map(commerceRecord) : [];
@@ -50,11 +52,11 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
           if (candidate?.id === recentCourseId && candidate.status === 'published' && watched && (!completedPreview || (watched.accessScope === 'public' && lessons.some(lesson => lesson.accessScope === 'entitled')))) {
             const recordByLesson = new Map<unknown, unknown>(records.filter(item => item.data?.courseId === candidate.id).map(item => [item.data?.lessonId ?? item.id, item.data?.progressBps]));
             const totalBps = lessons.reduce((sum, lesson) => { const value = recordByLesson.get(lesson.id); return sum + (typeof value === 'number' && Number.isFinite(value) ? Math.min(10000, Math.max(0, value)) : 0); }, 0);
-            owned.push({ ...candidate, data: { ...candidate.data, progressBps: Math.round(totalBps / lessons.length) } });
+            resumable.push({ ...candidate, data: { ...candidate.data, progressBps: Math.round(totalBps / lessons.length) } });
           }
-        } catch { /* A missing or private course is never recommended. */ }
+        } catch { /* Do not resume an unavailable course from history. */ }
       }
-      if (!controller.signal.aborted) setPersonal({ owner: user, courses: owned, accountCourseIds, progress: records,
+      if (!controller.signal.aborted) setPersonal({ owner: user, courses: resumable, ownedCourses, accountCourseIds, progress: records,
         failed: courses.status === 'rejected' || progress.status === 'rejected',
         trialHistory: progress.status === 'fulfilled' ? progress.value.trialHistory : undefined });
     });
@@ -130,6 +132,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
     detail: currentDetail?.id === courseId ? currentDetail : undefined,
     accessible,
     records: current?.progress ?? [],
+    ownedCourses: current?.ownedCourses,
     excludedCourseIds,
     institutional: contexts?.owner === user && Boolean(contexts?.items.length),
     trialOnly: trialHint?.personal === current && trialHint?.courseId === courseId,

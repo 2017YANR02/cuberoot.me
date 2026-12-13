@@ -19,7 +19,6 @@ import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { instructorApplicationStatus, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
-import BoolToggle from '@/components/BoolToggle';
 import { ContentReviewBadge, reviewPublicationLabel } from './PlatformContentReview';
 import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
 
@@ -164,9 +163,9 @@ function platformStatusLabel(status: string, t: ReturnType<typeof useT>) {
     unpaid: ['待付款', 'Unpaid'], refunded: ['已退款', 'Refunded'], partially_refunded: ['部分退款', 'Partially refunded'],
     paid_out: ['已结算', 'Paid out'], reconciled: ['已对账', 'Reconciled'], unresolved: ['待核对', 'Unresolved'],
     resolved: ['已处理', 'Resolved'], disabled: ['已停用', 'Disabled'], sold_out: ['已售罄', 'Sold out'],
-    issued: ['已签发', 'Issued'], not_started: ['未开始', 'Not started'], unlisted: ['不公开列出', 'Unlisted'],
+    issued: ['已签发', 'Issued'], not_started: ['未开始', 'Not started'],
   };
-  return labels[status] ? t(...labels[status]) : entityStatusLabel(status, t);
+  return labels[status] ? t(...labels[status]) : entityStatusLabel(status === 'unlisted' ? 'published' : status, t);
 }
 
 function entityDisplayFields(item: PlatformEntity, t: ReturnType<typeof useT>): { label: string; value: string }[] {
@@ -247,13 +246,13 @@ export function PlatformEntityList({
   };
   const instructorCourses = definition.id === 'instructor-courses';
   const renderActions = (item: PlatformEntity) => quickActions.length && !(definition.id === 'admin-teachers' && item.status === 'unverified') ? (
-    <div className="platform-row-actions">
+    <div className={instructorCourses ? undefined : 'platform-row-actions'}>
       {quickActions.map((action) => (
         <button key={action} type="button" className="platform-text-button"
-          disabled={actionBusy === `${action}:${item.id}`}
+          aria-label={action === 'delete-course' ? t(`删除课程「${item.title}」`, `Delete course “${item.title}”`) : undefined}
+          disabled={instructorCourses ? Boolean(actionBusy) : actionBusy === `${action}:${item.id}`}
           onClick={() => {
             if (action === 'admin-delete' && !window.confirm(t('确定归档这条记录吗？', 'Archive this record?'))) return;
-            if (action === 'delete-course' && !window.confirm(t('确定归档这门课程吗？', 'Archive this course?'))) return;
             if (action === 'cancel-order' && !window.confirm(t('确定取消这笔订单吗？', 'Cancel this order?'))) return;
             if (action === 'delete-note' && !window.confirm(t('确定删除这条笔记吗？', 'Delete this note?'))) return;
             const payload = action === 'favorite'
@@ -295,12 +294,13 @@ export function PlatformEntityList({
         }
         if (definition.id === 'admin-courses' && href) {
           const lessons = Array.isArray(item.data?.lessons) ? item.data.lessons.map(commerceRecord) : [];
-          const publication = item.data?.isPublic === false ? t('已关闭学员访问', 'Learner access paused') : reviewPublicationLabel(item.status, t);
+          const publication = reviewPublicationLabel(item.status, t);
           const pendingLessons = lessons.filter(lesson => lesson.status !== 'archived' && lesson.reviewStatus === 'pending');
           const pendingQuizzes = Number(item.data?.pendingQuizCount) || 0;
           const pendingCourse = item.data?.reviewStatus === 'pending';
           const count = Number(pendingCourse) + pendingLessons.length + pendingQuizzes;
-          if (item.status === 'draft' && !count && item.data?.reviewStatus !== 'rejected') return null;
+          const binding = item.data?.hasTemporaryInstructorBinding === true;
+          if (!binding && item.status === 'draft' && !count && item.data?.reviewStatus !== 'rejected') return null;
           const scope = [
             pendingCourse ? t('课程资料', 'Course details') : '',
             pendingLessons.length ? t(`${pendingLessons.length} 节课时`, `${pendingLessons.length} ${pendingLessons.length === 1 ? 'lesson' : 'lessons'}`) : '',
@@ -324,7 +324,8 @@ export function PlatformEntityList({
                 </div>}
               </div>
               {count > 0 ? <strong className="platform-review-list-count">{t(`${count} 项待审`, `${count} to review`)}</strong>
-                : item.data?.reviewStatus === 'rejected' ? <ContentReviewBadge entity={item} /> : null}
+                : item.data?.reviewStatus === 'rejected' ? <ContentReviewBadge entity={item} />
+                  : binding ? <span>{t('讲师绑定', 'Instructor assignment')}</span> : null}
               <ArrowRight size={16} aria-hidden />
             </AppLink>
           </article>;
@@ -345,7 +346,6 @@ export function PlatformEntityList({
                 <div className="platform-instructor-course-card-title">
                   <h2>{title}</h2>
                   {item.status && <span className="platform-status" data-course-status={item.status}>{platformStatusLabel(item.status, t)}</span>}
-                  {item.data?.isPublic === false && <span className="platform-status">{t('不公开', 'Private')}</span>}
                   <ContentReviewBadge entity={item} />
                 </div>
                 <PlatformCourseLabels details={details} />
@@ -356,10 +356,8 @@ export function PlatformEntityList({
               </div>
             </AppLink>
             {item.status !== 'archived' && <div className="platform-instructor-course-card-actions">
-              <BoolToggle label={t('允许学员访问', 'Allow learner access')} ariaLabel={t(`允许学员访问：${title}`, `Allow learner access: ${title}`)}
-                value={item.data?.isPublic !== false} disabled={Boolean(actionBusy)}
-                onChange={isPublic => onAction('set-course-visibility', item.id, { isPublic })} />
               <AppLink className="platform-button" href={`${href}/lessons/new`} prefetch={false}>{t('新增课时', 'Add lesson')}<Plus aria-hidden /></AppLink>
+              {renderActions(item)}
             </div>}
           </article>;
         }

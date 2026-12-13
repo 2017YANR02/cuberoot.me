@@ -333,12 +333,6 @@
 }
 .platform-instructor-course-toolbar > div:first-child { min-width: 0; flex: 1 1 16rem; }
 .platform-instructor-course-toolbar > .platform-write-actions:empty { display: none; }
-.platform-instructor-course-management > .platform-course-visibility {
-  border-block-end: 1px solid var(--border-default);
-  padding-block-end: 18px;
-  gap: 8px 20px;
-}
-.platform-instructor-course-management > .platform-course-visibility small { font-size: .85rem; line-height: 1.55; }
 .platform-instructor-course-management > .segment-viewport { align-self: flex-start; max-width: 100%; }
 .platform-instructor-lesson-manager .platform-instructor-editor-title {
   display: flex;
@@ -374,12 +368,6 @@
 .platform-application-review .platform-application-note .platform-form-error { margin-block: 0; }
 .platform-application-details .platform-application-meta time { font-variant-numeric: tabular-nums; }
 .platform-application-details .platform-application-detail-group h3 { font-size: 1rem; }
-@media (min-width: 701px) {
-  .platform-instructor-course-management > .platform-course-visibility {
-    grid-template-columns: auto minmax(0,1fr);
-    align-items: center;
-  }
-}
 @media (max-width: 640px) {
   .platform-instructor-lesson-manager .platform-instructor-lesson-link {
     grid-template-columns: 20px minmax(0,1fr) 16px;

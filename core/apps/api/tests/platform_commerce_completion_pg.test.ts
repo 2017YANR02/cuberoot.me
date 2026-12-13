@@ -197,6 +197,12 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
       VALUES($1,1,'课程','Course','published',decode(repeat('ab',32),'hex'),NOW())`, [courseId]);
    });
    const payload = { items: [{ courseId }] };
+   if (mode === 'purchase') {
+    await db`UPDATE platform_courses SET base_amount_minor=1000 WHERE id=${courseId}`;
+    expect((await write('/v1/platform/orders/quote', payload)).status).toBe(404);
+    expect((await write('/v1/platform/orders', payload)).status).toBe(404);
+    await db`UPDATE platform_courses SET base_amount_minor=0 WHERE id=${courseId}`;
+   }
    const quote = await write('/v1/platform/orders/quote', payload);
    const order = await write('/v1/platform/orders', payload);
    if (mode === 'purchase') {

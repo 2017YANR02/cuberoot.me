@@ -10,7 +10,7 @@ export const LESSON_FIRST_PUBLICATION = `(SELECT MIN(history.published_at)
 
 const CURRENCY = /^[A-Z]{3}$/;
 
-const COURSE_STATUSES = ['draft', 'published', 'unlisted', 'archived'] as const;
+const COURSE_STATUSES = ['draft', 'published', 'archived'] as const;
 
 const ENROLLMENT_MODES = ['free', 'purchase', 'invite', 'admin_grant'] as const;
 

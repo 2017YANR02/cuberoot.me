@@ -124,7 +124,7 @@ export function registerPathRoutes(platformCatalogRoutes: Hono): void {
           'courseSlug', c.slug, 'lessonSlug', l.slug, 'lessonCourseId', l.course_id::text,
           'totalLessons', CASE WHEN i.lesson_id IS NOT NULL THEN 1 ELSE (SELECT COUNT(*) FROM platform_lessons pl WHERE pl.course_id=i.course_id AND pl.status='published') END,
           'titleZh', COALESCE(cr.title_zh, lr.title_zh), 'titleEn', COALESCE(cr.title_en, lr.title_en)
-        ) ORDER BY i.ordinal) FILTER (WHERE i.ordinal IS NOT NULL AND COALESCE(c.is_public,lesson_course.is_public,FALSE)), '[]'::jsonb) AS items
+        ) ORDER BY i.ordinal) FILTER (WHERE i.ordinal IS NOT NULL AND (c.status='published' OR (lesson_course.status='published' AND l.status='published'))), '[]'::jsonb) AS items
       FROM platform_learning_paths p
       LEFT JOIN platform_learning_path_items i ON i.path_id = p.id
       LEFT JOIN platform_courses c ON c.id = i.course_id

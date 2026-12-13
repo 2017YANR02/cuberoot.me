@@ -1,12 +1,12 @@
 import { requestedLessonTasks, withTimerTasks } from './lesson-tasks.js';
 import { requirePlatformAdmin, requirePlatformActor } from '../auth.js';
-import { withIdempotency, platformQuery, isPostgresConflict, sendMutation } from '../db.js';
+import { withIdempotency, platformQuery, isPostgresConflict, sendMutation, type PlatformDb } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { type JsonObject, isObject, stringField, integerField, enumField, booleanField, readJsonObject } from '../validation.js';
 import { courseKey, requiredParam, authorizeCourseWrite, requireUnarchivedCourse } from './course-access.js';
 import { SLUG, requireBilingualTitle, hashJson } from './course-fields.js';
 import { driveVideoNodeId, driveVideoMediaId, cleanupUnattachedCourseVideo, previewCourseUpload } from './drive-media.js';
-import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, submitDraftCourseWithLesson, assertNoPendingContentReview, saveLessonWorkingDraft, withdrawPendingContentReview } from './content-review.js';
+import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, submitDraftCourseWithLesson, publishVideoCourse, assertNoPendingContentReview, saveLessonWorkingDraft, withdrawPendingContentReview } from './content-review.js';
 import { courseDriveUploadHandlers } from '../../routes/drive.js';
 import { type Context, type Hono } from 'hono';
 import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
@@ -53,6 +53,24 @@ function lessonBodyWithVideoChapters(body: unknown, source: unknown, hasVideo: b
   return content;
 }
 
+// The caller holds the course lock. Never leave a paid listing with nothing to watch.
+async function archiveLessonWrite(db: PlatformDb, courseId: string, lessonId: string) {
+  const [last] = await platformQuery(db, `
+    SELECT 1 FROM platform_courses c JOIN platform_lessons l ON l.course_id=c.id
+    WHERE c.id=$1::uuid AND c.status='published' AND c.enrollment_mode='purchase' AND c.base_amount_minor>0
+      AND l.id=$2::uuid AND l.status='published'
+      AND NOT EXISTS (SELECT 1 FROM platform_lessons other
+        WHERE other.course_id=c.id AND other.status='published' AND other.id<>l.id)
+  `, [courseId, lessonId]);
+  if (last) conflict('Cannot remove the last published lesson of a paid course');
+  await platformQuery(db, "UPDATE platform_lessons SET status='archived' WHERE id=$1::uuid AND course_id=$2::uuid", [lessonId, courseId]);
+  await platformQuery(db, `
+    UPDATE platform_content_reviews SET status='withdrawn', decided_at=NOW()
+    WHERE course_id=$1::uuid AND lesson_id=$2::uuid AND status='pending'
+  `, [courseId, lessonId]);
+  return { status: 200 as const, body: { lesson: { id: lessonId, status: 'archived' } }, resourceType: 'lesson', resourceId: lessonId };
+}
+
 async function saveLesson(c: Context, admin: boolean, creating: boolean): Promise<Response> {
   const actor = admin ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
   const courseKeyValue = courseKey(c);
@@ -63,15 +81,15 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
   if (moveAfterLessonId !== undefined && (creating || move)) badRequest('Invalid lesson reorder');
   const workingDraft = body.status === 'working_draft';
   if (workingDraft && (admin || creating || move || moveAfterLessonId !== undefined)) badRequest('Invalid lesson draft intent');
-  const input = lessonFields(workingDraft ? { ...body, status: 'draft' } : contentReviewIntent(body, admin, true), creating);
+  const input = lessonFields(workingDraft ? { ...body, status: 'draft' } : contentReviewIntent(body, admin), creating);
   const newTitle = creating ? requireBilingualTitle(input.titleZh, input.titleEn) : undefined;
   let stagedVideo: string | undefined;
   const onStage = (nodeId: string) => { stagedVideo = nodeId; };
   const scope = `platform.${admin ? 'admin' : 'instructor'}.lesson.${creating ? 'create' : 'update'}:${courseKeyValue}${lessonKey ? `:${lessonKey}` : ''}`;
   const result = await withIdempotency(c, actor, scope, body, async (db) => {
-    const id = await authorizeCourseWrite(db, actor, courseKeyValue);
+    const id = await authorizeCourseWrite(db, actor, courseKeyValue, true);
     // Serialize creation and reordering within the course.
-    await requireUnarchivedCourse(db, id, true);
+    await requireUnarchivedCourse(db, id);
     if (move || moveAfterLessonId !== undefined) {
       const rows = await platformQuery<{ id: string; ordinal: number; slug: string }>(db, `
         SELECT id::text, ordinal, slug FROM platform_lessons
@@ -108,8 +126,8 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       }
       return { status: 200, body: { lesson: { id: selected.id } }, resourceType: 'lesson', resourceId: selected.id };
     }
-    const submitLinkedCourse = () => !admin && input.status === 'published' && input.publishCourseWithLesson
-      ? submitDraftCourseWithLesson(db, id, actor.userId) : { courseReviewId: null };
+    const submitLinkedCourse = (lessonId: string, revision: number) => !admin && input.status === 'published' && input.publishCourseWithLesson
+      ? submitDraftCourseWithLesson(db, id, actor.userId, lessonId, revision) : { courseReviewId: null };
     if (creating) {
       const requestedStatus = input.status ?? 'draft';
       const reviewRequired = requiresContentReview(admin, requestedStatus);
@@ -137,7 +155,8 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
             CASE WHEN $8::varchar = 'published' THEN $10::bigint ELSE NULL END, CASE WHEN $8::varchar = 'published' THEN NOW() ELSE NULL END)
         `, [rows[0].id, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn,
           mediaId, input.durationSeconds ?? null, revisionStatus, hashJson(revision), actor.userId]);
-        const linkedCourse = await submitLinkedCourse();
+        if (admin && status === 'published' && mediaId) await publishVideoCourse(db, id, actor.userId);
+        const linkedCourse = await submitLinkedCourse(rows[0].id, 1);
         if (reviewRequired) await submitContentReview(db, { courseId: id, lessonId: rows[0].id, baseRevision: 1, candidateRevision: 1,
           targetStatus: requestedStatus, userId: actor.userId, metadata: { slug: input.slug, ordinal, accessScope, lessonType: input.lessonType ?? null } });
         return { status: 201, body: { lesson: { ...rows[0], status, reviewStatus: reviewRequired ? 'pending' : null, ...linkedCourse } }, resourceType: 'lesson', resourceId: rows[0].id };
@@ -166,10 +185,13 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       ) review ON true
       JOIN platform_lesson_revisions r ON r.lesson_id = l.id AND r.revision =
         CASE WHEN review.status IN ('draft','rejected','withdrawn') THEN review.candidate_revision ELSE l.current_revision END
-      WHERE l.course_id = $1::uuid AND (l.id::text = $2 OR l.slug = $2) FOR UPDATE OF l
+      WHERE l.course_id = $1::uuid AND (l.id::text = $2 OR l.slug = $2) ORDER BY (l.id::text=$2) DESC LIMIT 1 FOR UPDATE OF l
     `, [id, lessonKey, admin]);
     const old = found[0];
     if (!old) notFound('Lesson');
+    if (input.status === 'archived') return archiveLessonWrite(db, id, String(old.id));
+    if (old.status === 'archived' && old.mediaId) conflict('Deleted videos must be submitted as new lessons');
+    if (admin && old.status === 'published' && input.status === 'draft') conflict('Published lessons cannot return to draft');
     if (workingDraft && old.status !== 'published') conflict('This lesson is no longer published; refresh and try again');
     if (!admin && old.status === 'archived' && input.status !== 'draft') {
       conflict('Restore the archived lesson to draft first');
@@ -215,7 +237,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       `, [old.id, old.currentRevision, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn, mediaId, coverMediaId, duration]);
       if (match) return { status: 200, body: { lesson: { id: old.id, status, unchanged: true } }, resourceType: 'lesson', resourceId: String(old.id) };
     }
-    const linkedCourse = await submitLinkedCourse();
+    const linkedCourse = await submitLinkedCourse(String(old.id), nextRevision);
     const revisionWithMedia = { ...revision, mediaId, coverMediaId };
     await platformQuery(db, `
       INSERT INTO platform_lesson_revisions (
@@ -243,6 +265,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       UPDATE platform_lessons SET slug=$2, ordinal=$3, status=$4, access_scope=$5, current_revision=$6, lesson_type=$7
       WHERE id=$1::uuid
     `, [old.id, slug, ordinal, status, accessScope, nextRevision, lessonType]);
+    if (admin && status === 'published' && mediaId) await publishVideoCourse(db, id, actor.userId);
     return { status: 200, body: { lesson: { id: old.id, revision: nextRevision, status } }, resourceType: 'lesson', resourceId: String(old.id) };
   }).catch(async error => {
     if (stagedVideo) await cleanupUnattachedCourseVideo(stagedVideo).catch(cleanupError => console.error('[platform] failed to clean unattached course media', cleanupError));
@@ -257,18 +280,14 @@ async function archiveLesson(c: Context, admin: boolean): Promise<Response> {
   const lessonKey = requiredParam(c, 'lessonId');
   const scope = `platform.${admin ? 'admin' : 'instructor'}.lesson.archive:${courseKeyValue}:${lessonKey}`;
   const result = await withIdempotency(c, actor, scope, {}, async (db) => {
-    const id = await authorizeCourseWrite(db, actor, courseKeyValue);
-    await requireUnarchivedCourse(db, id, true);
-    const rows = await platformQuery<{ id: string }>(db, `
-      UPDATE platform_lessons SET status='archived'
-      WHERE course_id=$1::uuid AND (id::text=$2 OR slug=$2) RETURNING id::text AS id
+    const id = await authorizeCourseWrite(db, actor, courseKeyValue, true);
+    await requireUnarchivedCourse(db, id);
+    const [lesson] = await platformQuery<{ id: string }>(db, `
+      SELECT id::text FROM platform_lessons WHERE course_id=$1::uuid AND (id::text=$2 OR slug=$2)
+      ORDER BY (id::text=$2) DESC LIMIT 1 FOR UPDATE
     `, [id, lessonKey]);
-    if (!rows[0]) notFound('Lesson');
-    await platformQuery(db, `
-      UPDATE platform_content_reviews SET status='withdrawn', decided_at=NOW()
-      WHERE course_id=$1::uuid AND lesson_id=$2::uuid AND status='pending'
-    `, [id, rows[0].id]);
-    return { status: 200, body: { lesson: { ...rows[0], status: 'archived' } }, resourceType: 'lesson', resourceId: rows[0].id };
+    if (!lesson) notFound('Lesson');
+    return archiveLessonWrite(db, id, lesson.id);
   });
   return sendMutation(c, result);
 }

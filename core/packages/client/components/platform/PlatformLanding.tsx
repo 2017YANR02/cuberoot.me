@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryState, parseAsString } from 'nuqs';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import AppLink from '@/components/AppLink';
@@ -16,7 +16,7 @@ import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { asAssessmentStage, stageAssessmentHref } from '@/lib/platform-stage-assessment';
 import { buildTodayTasks, checkInOnce, readTodayChecks, saveTodayChecks, type TodayTask } from '@/lib/platform-today';
 import type { PlatformEntity } from '@/lib/platform-types';
-import { HomeExplore, StageCourses, StageTeachers, useStageCourses, useStageTrial } from './home/HomeExplore';
+import { HomeExplore, StageCourses, StageTeachers, useHomeCourses, useStageTrial } from './home/HomeExplore';
 import { EventFocus, PracticeEventPicker, usePracticeEvent } from './home/PracticeEvent';
 import { LessonHomework, RetryTask, useTodayHomework } from './PlatformLessonTask';
 import { StageSummary } from './home/StageSummary';
@@ -102,13 +102,10 @@ export function PlatformLanding() {
 
   const category = isThree ? stage.course.category : '';
   const query = isThree ? stage.course.query : '';
-  const assignmentCourse = homework.selected[0]?.courseId;
-  const excludedIds = useMemo(() => assignmentCourse
-    ? new Set([...personal.excludedCourseIds, assignmentCourse]) : personal.excludedCourseIds,
-  [personal.excludedCourseIds, assignmentCourse]);
-  const { courses, matched } = useStageCourses(eventId, category, query, excludedIds,
-    (!isThree || !result.loading) && !personal.loading && !personal.institutional);
-  const trial = useStageTrial(eventId, courses, category, query);
+  const catalog = useHomeCourses();
+  const trial = useStageTrial(eventId, category, query, personal.excludedCourseIds,
+    (!isThree || !result.loading) && !personal.loading && !personal.institutional && !hasHomework
+      && (!personal.course || personal.failed || Boolean(preview)));
   const directory = personal.detail?.data ?? personal.course?.data;
   const lessonRows = Array.isArray(directory?.lessons) ? directory.lessons.map(commerceRecord) : [];
   const { canWatch } = courseLessonAccess(directory ?? {});
@@ -218,7 +215,7 @@ export function PlatformLanding() {
       {!isThree && <EventFocus eventId={eventId} />}
       <div className="study-agenda">{practice}</div>
     </div>
-    {!personal.institutional && <StageCourses eventId={eventId} courses={courses} matched={matched} enrolled={Boolean(course && !preview)} />}
+    <StageCourses {...catalog} ownedCourses={personal.ownedCourses} />
     <StageTeachers eventId={eventId} />
     <HomeExplore now={now} />
   </div>;

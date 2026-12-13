@@ -22,9 +22,8 @@ import { courseCatalogDetails, COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, 
 import { eventDisplayName } from '@/lib/wca-events';
 
 export function reviewPublicationLabel(status: string | null | undefined, t: ReturnType<typeof useT>) {
-  if (status === 'unlisted') return t('仅凭链接访问', 'Unlisted');
   if (status === 'archived') return t('已归档', 'Archived');
-  return status === 'published' ? t('已发布', 'Published') : t('未发布', 'Unpublished');
+  return status === 'published' || status === 'unlisted' ? t('已发布', 'Published') : t('未发布', 'Unpublished');
 }
 
 export function ContentReviewBadge({ entity }: { entity: PlatformEntity }) {
@@ -117,7 +116,6 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
     const fields = commerceRecord(value);
     return displayText(fields.markdown ?? fields.text ?? fields.content);
   };
-  const visibility = (value: unknown) => value === 'unlisted' ? t('不公开列出', 'Unlisted') : value === 'published' ? t('公开发布', 'Public') : '';
   const enrollment = (row: Record<string, unknown>) => {
     switch (row.enrollmentMode) {
       case 'free': return t('免费', 'Free');
@@ -206,7 +204,6 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
       .map(chapter => `${learningTime(chapter.startSeconds)}  ${localized(chapter.titleZh, chapter.titleEn)}`).join('\n');
     field(t('视频章节', 'Video chapters'), chapters(candidate.videoChapters), chapters(before.videoChapters));
   } else {
-    field(t('发布方式', 'Publication'), visibility(candidate.status), visibility(before.status), 'text', true);
     field(t('报名与定价', 'Enrollment and pricing'), enrollment(candidate), enrollment(before), 'text', true);
     field(t('权益价格', 'Entitlement price'), price(candidate), price(before), 'text', Boolean(price(candidate) || price(before)));
     const overview = courseSummary(candidate, t('zh', 'en'));
@@ -295,9 +292,7 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
   const submitting = busy === `decide-content-review:${courseId}`;
   const decision = admin ? <div className="platform-review-decision" aria-busy={submitting}>
     {remainingReviews > 0 && <p className="platform-review-scope">
-      {t(`仅处理当前项，另有 ${remainingReviews} 项需单独审核。`,
-        remainingReviews === 1 ? 'One other submission needs a separate decision.'
-          : `${remainingReviews} other submissions need separate decisions.`)}
+      {t(`另有 ${remainingReviews} 项待审核。`, remainingReviews === 1 ? 'One other submission is pending.' : `${remainingReviews} other submissions are pending.`)}
     </p>}
     {requestingChanges ? <>
       <label className="platform-review-note">

@@ -175,3 +175,4 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 ### 线上比赛费用
 
 - `0414_competition_base_fee.sql` 新增每人每场的基础报名费，按分保存，存量比赛默认 0。原项目票价和历史订单保持不变。
+- `0415_platform_video_publication.sql` 将已发布和原仅凭链接访问的课程统一列入目录。为已有已发布视频的草稿课程补齐发布版本，保留课时权限、原有课程编号、学员权益和待审修改，不恢复已删除课程。

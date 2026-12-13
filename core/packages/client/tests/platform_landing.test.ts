@@ -139,6 +139,39 @@ it('shows a guest onboarding, a sample plan, a trial, and upcoming events', asyn
   });
 });
 
+it('pages through the unfiltered guest catalog without changing the stage preview', async () => {
+  mocks.user = null;
+  const all = Array.from({ length: 9 }, (_, i) => ({ id: String(i), title: 'Course ' + i, status: 'published' }));
+  mocks.load.mockImplementation(async (resource, options) => {
+    if (resource !== 'courses') return { items: [] };
+    if (options.trialOnly) return { items: [publicCourse] };
+    if (options.category || options.query || options.puzzle || options.owned) return { items: [] };
+    const start = (options.page - 1) * options.pageSize;
+    return { items: all.slice(start, start + options.pageSize), total: all.length, pageSize: options.pageSize };
+  });
+  await withHome(async host => {
+    const links = () => [...host.querySelectorAll('.study-courses .platform-course-card-link')].map(a => a.textContent);
+    expect(links()).toEqual(all.slice(0, 8).map(c => c.title));
+    await act(async () => host.querySelector<HTMLButtonElement>('.study-courses .platform-pagination button:last-child')!.click());
+    expect(links()).toEqual(['Course 8']);
+    expect(host.querySelector('.study-training a[href="/platform/courses/course-1/learn/trial-1"]')).not.toBeNull();
+  });
+});
+
+it('lets learners retry the catalog without blocking their training plan', async () => {
+  let unavailable = true;
+  mocks.load.mockImplementation(async (resource, options) => {
+    if (resource === 'courses' && !options.trialOnly && unavailable) throw new Error('unavailable');
+    return { items: resource === 'courses' ? [publicCourse] : [] };
+  });
+  await withHome(async host => {
+    expect(host.querySelector('.study-training a[href="/platform/courses/course-1/learn/trial-1"]')).not.toBeNull();
+    unavailable = false;
+    await act(async () => host.querySelector<HTMLButtonElement>('.study-courses [role="status"] button')!.click());
+    expect(host.querySelector('.study-courses .platform-course-card-link')?.textContent).toBe('三阶入门');
+  });
+});
+
 it('uses a public lesson frame for courses without a working authored cover', async () => {
   mocks.user = null;
   const fallbackCoverUrl = '/v1/platform/lessons/97391393-6844-4f03-bcfc-f6cec7c56139/cover';
@@ -178,16 +211,36 @@ it('shows a legacy stage from the account and keeps other stages read-only', asy
   }, '?stage=sub20');
 });
 
-it('keeps an enrolled lesson and practice in the plan when there is no homework', async () => {
+it('keeps enrolled lessons in the plan and in the full catalog with a direct continue action', async () => {
   mocks.stage.mockResolvedValue({ stage: 'sub20' });
   mocks.load.mockImplementation(async resource => ({
-    items: resource === 'account-courses' ? [accountCourse] : resource === 'courses' ? [{ ...publicCourse, id: 'course-2' }] : [],
+    items: resource === 'account-courses' ? [{ ...accountCourse, data: { ...accountCourse.data, progressBps: 5600 } }]
+      : resource === 'courses' ? [publicCourse, { id: 'course-2', title: 'PLL01#', status: 'published' }] : [],
   }));
   await withHome(host => {
     const task = host.querySelector('.study-task');
     expect(task?.querySelector('a')?.getAttribute('href')).toBe('/platform/courses/course-1/learn/trial-1');
     expect(host.querySelectorAll('.study-task')).toHaveLength(4);
-    expect(host.querySelector('.study-courses h2')?.textContent).toBe('下一门推荐课');
+    expect([...host.querySelectorAll('.study-courses .platform-course-card-link')].map(a => a.textContent)).toEqual(['三阶入门', 'PLL01#']);
+    const action = host.querySelector('.study-courses [data-action="learn"]');
+    expect(action?.textContent).toBe('继续学习');
+    expect(action?.getAttribute('href')).toBe('/platform/courses/course-1/learn/trial-1');
+  });
+});
+
+it('allows resuming a preview without treating the course as unlocked', async () => {
+  const trial = { ...publicCourse, data: {
+    ...publicCourse.data, lessons: [{ ...publicCourse.data.lessons[0], accessScope: 'public' }],
+  } };
+  mocks.load.mockImplementation(async resource => ({
+    items: resource === 'account-progress'
+      ? [{ id: 'trial-1', data: { courseId: trial.id, status: 'in_progress', progressBps: 2500 } }]
+      : resource === 'courses' ? [trial] : [],
+  }));
+  await withHome(host => {
+    expect(host.querySelector('.study-task a')?.getAttribute('href')).toBe('/platform/courses/course-1/learn/trial-1');
+    expect(host.querySelector('.study-courses')?.textContent).toContain('可试听');
+    expect(host.querySelector('.study-courses [data-action="learn"]')).toBeNull();
   });
 });
 
@@ -205,12 +258,13 @@ it('skips a removed lesson in recent progress and links to the current lesson', 
   });
 });
 
-it('puts institutional work first, hides recommendations and keeps the organization private', async () => {
+it('puts institutional work first while keeping public courses visible and the organization private', async () => {
+  mocks.load.mockImplementation(async resource => ({ items: resource === 'courses' ? [publicCourse] : [] }));
   mocks.sessionToken.mockReturnValue('session');
   mocks.learningContexts.mockResolvedValue([{ organization: { name: '机构名称' } }]);
   await withHome(host => {
     expect(host.querySelector('.study-task a')?.getAttribute('href')).toBe('/learn');
-    expect(host.querySelector('.study-courses')).toBeNull();
+    expect(host.querySelector('.study-courses')?.textContent).toContain('三阶入门');
     expect(host.textContent).not.toContain('机构名称');
   });
 });
@@ -227,7 +281,7 @@ it('shows an inline recovery state when progress fails', async () => {
 });
 
 
-it('filters recommendations and training by the saved event while retaining other lesson tasks', async () => {
+it('keeps all courses and assigned tasks visible when the saved practice event changes', async () => {
   const four = { ...publicCourse, id: 'four', title: '四阶降阶', data: {
     ...publicCourse.data, firstTrialLessonId: 'trial-4', presentation: { tags: ['puzzle:444'] },
   } };
@@ -239,7 +293,8 @@ it('filters recommendations and training by the saved event while retaining othe
   await withHome(host => {
     expect(host.querySelector('.study-stage')).toBeNull();
     expect(host.querySelector('.study-courses')?.textContent).toContain('四阶降阶');
-    expect(host.querySelector('.study-courses')?.textContent).not.toContain('三阶入门');
+    expect(host.querySelector('.study-courses')?.textContent).toContain('三阶入门');
+    expect(host.querySelector('.study-courses .study-heading a')?.getAttribute('href')).toBe('/platform/courses');
     expect(host.querySelector('.study-event-focus a[href="/timer?event=444"]')).not.toBeNull();
     expect(host.querySelector('a[href*="assess=stage"]')).toBeNull();
     const homework = host.querySelector('.platform-home-tasks')!;

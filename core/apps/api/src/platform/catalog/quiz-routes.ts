@@ -193,7 +193,7 @@ async function saveQuiz(c: Context, admin: boolean, creating: boolean): Promise<
   const lessonKey = requiredParam(c, 'lessonId');
   const quizKey = creating ? null : requiredParam(c, 'quizId');
   const body = await readJsonObject(c);
-  const input = quizFields(contentReviewIntent(body, admin, true), creating);
+  const input = quizFields(contentReviewIntent(body, admin), creating);
   const scope = quizWriteScope(admin, creating ? 'create' : 'update', courseKeyValue, lessonKey, quizKey ?? 'new');
   const result = await withIdempotency(c, actor, scope, body, async (db) => {
     const { courseId, lessonId, lessonStatus } = await writableLessonId(db, actor, courseKeyValue, lessonKey, true);

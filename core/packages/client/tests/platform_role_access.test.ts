@@ -607,13 +607,14 @@ it('restores the name, summary, and old cover from a device draft and keeps it u
   state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'Instructor', data: { instructorStatus: 'active' } }] });
   localStorage.setItem('cuberoot:platform:course-create:v1:1', JSON.stringify({ step: 6, values: {
     titleZh: '草稿课程', titleEn: 'Draft Course', summaryZh: '中文介绍', summaryEn: 'English introduction',
-    enrollmentMode: 'purchase', baseAmountMinor: '12.34', currency: 'USD', slug: 'old-wizard', status: 'published',
+    enrollmentMode: 'purchase', baseAmountMinor: '12.34', currency: 'USD', slug: 'old-wizard', status: 'published', isPublic: false,
     presentation: JSON.stringify({ levelZh: '入门', outline: [{ label: '' }], mobileCoverUrl: 'https://api.example.com/old-cover.webp' }),
   } }));
   await render('instructor-courses');
   await openCourseCreate();
   expect(host.querySelector<HTMLInputElement>('input[name="titleZh"]')?.value).toBe('草稿课程');
   expect(host.querySelector('.platform-course-create details')).toBeNull();
+  expect(host.querySelector('.platform-course-create')?.textContent).not.toContain('允许学员访问');
   expect(host.querySelector('.platform-cover-preview img')?.getAttribute('src')).toBe('https://api.example.com/old-cover.webp');
   state.execute.mockResolvedValue({ course: { id: 'migrated-course' } });
   await submitCourse();
@@ -636,23 +637,48 @@ const chooseEditorTab = async (label: string) => {
   await act(async () => tab!.click());
 };
 
-it.each(['published', 'unlisted'])('makes the impact of closing a %s course explicit before sending a write', async status => {
-  state.load.mockResolvedValue({ items: [{ id: 'course-live', title: '现有课程', status, data: { isPublic: true, lessons: [] } }] });
-  state.execute.mockResolvedValue({ course: { isPublic: false } });
+it('offers deletion in the instructor list and ignores legacy visibility flags', async () => {
+  const { PlatformEntityList } = await vi.importActual<typeof import('@/components/platform/PlatformEntityList')>('@/components/platform/PlatformEntityList');
+  const definition = PLATFORM_ROUTES.find(route => route.id === 'instructor-courses')!;
+  const items = [
+    { id: 'listed', title: '原链接课程', status: 'unlisted', data: { isPublic: false } },
+    { id: 'deleted', title: '旧课程', status: 'archived' },
+  ];
+  const onAction = vi.fn();
+  await act(async () => root.render(createElement(PlatformEntityList, { definition, items, onAction, actionBusy: null, redeemedCourseIds: new Set<string>() })));
+  expect(host.textContent).toContain('已发布');
+  expect(host.textContent).not.toMatch(/不公开|允许学员访问|恢复为草稿|Unlisted/);
+  const buttons = [...host.querySelectorAll('button')].filter(button => button.textContent === '删除课程');
+  expect(buttons).toHaveLength(1);
+  await act(async () => buttons[0].click());
+  expect(onAction).toHaveBeenCalledExactlyOnceWith('delete-course', 'listed', undefined);
+});
+
+it.each(['published', 'unlisted'])('requires confirmation to delete a %s course and offers no visibility or restore action', async status => {
+  const course = { id: 'course-live', title: '现有课程', status, data: { isPublic: false, lessons: [] } };
+  state.load.mockResolvedValue({ items: [course] });
+  state.execute.mockImplementation(async () => {
+    state.load.mockResolvedValue({ items: [{ ...course, status: 'archived' }] });
+    return { course: { id: course.id, status: 'archived' } };
+  });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {
-    await renderInShell('instructor-course', { id: 'course-live' });
+    await renderInShell('instructor-course', { id: course.id });
     await act(async () => { await vi.dynamicImportSettled(); });
-    const toggle = host.querySelector<HTMLButtonElement>('.platform-course-visibility [role="switch"]')!;
-    await act(async () => toggle.click());
+    expect(host.textContent).not.toMatch(/允许学员访问|不公开|仅凭链接/);
+    expect(host.querySelector('.platform-authoring-state')?.textContent).toContain('已发布');
+    await chooseEditorTab('课程资料');
+    const remove = [...host.querySelectorAll('button')].find(button => button.textContent === '删除课程')!;
+    await act(async () => remove.click());
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('已购或已兑换'));
     expect(state.execute).not.toHaveBeenCalled();
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    await act(async () => toggle.click());
+    await act(async () => remove.click());
     expect(state.execute).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
-      action: 'set-course-visibility', resourceId: 'course-live', payload: { isPublic: false },
+      action: 'delete-course', resourceId: course.id, payload: {},
     });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(host.textContent).toContain('新建课程并送审');
+    expect(host.textContent).not.toMatch(/恢复为草稿|新增课时/);
+    expect(host.querySelector('.platform-course-fields')).toBeNull();
   } finally { confirm.mockRestore(); }
 });
 
@@ -838,7 +864,7 @@ it('offers review only while approved course details differ from the live versio
   expect(state.execute).not.toHaveBeenCalled();
 });
 
-it('can submit an existing link-only course for public listing explicitly', async () => {
+it('treats legacy link-only courses as published and submits only real edits', async () => {
   state.load.mockResolvedValue({ items: [{ id: 'old-link-course', title: '链接课程', status: 'unlisted', data: {
     isPublic: true, titleZh: '链接课程', titleEn: 'Link course', currency: 'CNY', enrollmentMode: 'free', lessons: [],
   } }] });
@@ -847,11 +873,13 @@ it('can submit an existing link-only course for public listing explicitly', asyn
   await chooseEditorTab('课程资料');
   const form = host.querySelector<HTMLFormElement>('.platform-course-fields')!;
   expect(form.querySelector('[value="publish"]')).toBeNull();
-  await act(async () => form.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+  expect(form.textContent).not.toContain('在公开目录列出');
+  await fillCourseField('课程摘要', '修改后摘要');
   const submitter = form.querySelector<HTMLButtonElement>('[value="publish"]')!;
   expect(submitter).not.toBeNull();
   await act(async () => form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter })));
-  expect(state.execute.mock.calls[0][1].payload.status).toBe('published');
+  expect(state.execute.mock.calls[0][1].payload).toMatchObject({ status: 'published', summaryZh: '修改后摘要' });
+  expect(state.execute.mock.calls[0][1].payload).not.toHaveProperty('draftPublicationTarget');
 });
 
 it('publishes a course with the default public target without a separate visibility choice', async () => {
@@ -930,7 +958,7 @@ it('renders the public course summary before legacy descriptions in either langu
 
 it('links from stage recommendations to the full public catalog', async () => {
   const { StageCourses } = await import('@/components/platform/home/HomeExplore');
-  await act(async () => root.render(createElement(StageCourses, { enrolled: false,
+  await act(async () => root.render(createElement(StageCourses, { ownedCourses: new Map(),
     courses: [{ id: 'beginner', title: '入门', status: 'published', data: { presentation: { tags: ['topic:beginner'] } } }],
   })));
   expect(host.querySelector('.study-heading a')?.getAttribute('href')).toBe('/platform/courses');
@@ -950,6 +978,30 @@ it('keeps mixed lesson decisions available after the final review of an unpublis
   expect(rows[1].textContent).toContain('审核未通过');
   await act(async () => rows[1].click());
   expect(host.querySelector('.platform-admin-review-detail')?.textContent).toContain('请修改讲义。');
+});
+
+it('lets admins publish a first video directly and inspect course details before approving', async () => {
+  const { PlatformAdminCourseReview } = await import('@/components/platform/PlatformCourseManager');
+  const definition = PLATFORM_ROUTES.find(route => route.id === 'admin-course')!;
+  const entity = { id: 'video', title: '视频课程', status: 'draft', data: {
+    isPublic: false, reviewId: 'details', reviewStatus: 'pending', reviewTargetStatus: 'unlisted',
+    enrollmentMode: 'purchase', baseAmountMinor: 1500, currency: 'CNY', lessons: [
+      { id: 'first', titleZh: '第一节', hasVideo: true, status: 'draft', reviewStatus: 'pending', reviewId: 'video-review' },
+    ],
+  } };
+  state.managedLessonMedia.mockResolvedValue({ accessUrl: '/video/example.mp4' });
+  const runAction = vi.fn().mockResolvedValue({});
+  await act(async () => root.render(createElement(PlatformAdminCourseReview, { definition, entity, params: { id: entity.id }, busy: null, runAction })));
+  const detail = host.querySelector('.platform-admin-review-detail')!;
+  expect(detail.textContent).toContain('课程会自动显示在首页');
+  expect(host.textContent).not.toMatch(/仍待审核|单独审核|已关闭学员访问|不公开/);
+  const byText = (label: string) => [...detail.querySelectorAll('button')].find(button => button.textContent === label)!;
+  await act(async () => byText('查看课程资料').click());
+  expect(detail.textContent).toContain('报名与定价');
+  expect(detail.textContent).not.toContain('发布方式');
+  await act(async () => byText('审核待办中的课时').click());
+  await act(async () => byText('通过并发布课时').click());
+  expect(runAction).toHaveBeenCalledExactlyOnceWith('decide-content-review', entity.id, { reviewId: 'video-review', decision: 'approved', note: '' });
 });
 
 it('counts each pending course, lesson and quiz, shows just the selected review, and restores queue focus', async () => {
@@ -1102,6 +1154,7 @@ it('keeps the staged video while creating a course in the shared dialog', async 
     action: 'save-course-lesson', resourceId: 'course-for-video', payload: { titleZh: '第一段示范', status: 'published', driveVideo: 'node-fixture' },
   });
   expect(host.querySelector('[role="status"]')?.textContent).toContain('课程和课时已提交审核。');
+  expect(host.textContent).toContain('视频审核通过后，课程会自动显示在首页');
   expect(host.querySelector('.platform-lesson-create a')?.getAttribute('href')).toBe('/platform/instructor/courses/course-for-video');
   expect(state.replace).not.toHaveBeenCalled();
 });
@@ -1109,7 +1162,7 @@ it('keeps the staged video while creating a course in the shared dialog', async 
 it('uploads a video before submitting an independent lesson and keeps its course scope', async () => {
   const key = 'cuberoot:platform:lesson-create:v1:1:course-upload-test';
   localStorage.setItem(key, JSON.stringify({ slug: 'lesson-draft', ordinal: 1, accessScope: 'public', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '', mode: 'video' }));
-  state.load.mockResolvedValue({ items: [{ id: 'course-upload-test', title: '测试课程', data: { enrollmentMode: 'purchase', lessons: [{ ordinal: 2 }, { ordinal: 9 }, { ordinal: 4 }] } }] });
+  state.load.mockResolvedValue({ items: [{ id: 'course-upload-test', title: '测试课程', status: 'draft', data: { isPublic: false, enrollmentMode: 'purchase', lessons: [{ ordinal: 2 }, { ordinal: 9 }, { ordinal: 4 }] } }] });
   state.createUpload.mockResolvedValue({ id: 'upload-fixture', nodeId: 'node-fixture', receivedBytes: 0, chunkBytes: 4 });
   state.chunk.mockResolvedValue({ offset: 4, complete: true, nodeId: 'node-fixture' });
   state.execute.mockResolvedValue({ lesson: { id: 'new-lesson', reviewStatus: 'pending', courseReviewId: null } });
@@ -1144,6 +1197,8 @@ it('uploads a video before submitting an independent lesson and keeps its course
   expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ id: 'instructor-lesson-new' }), expect.objectContaining({ action: 'save-course-lesson', resourceId: 'course-upload-test', payload: expect.objectContaining({ titleZh: '新课时', titleEn: '新课时', ordinal: 10, appendToCourse: true, driveVideo: 'node-fixture', status: 'published' }) }));
   expect(state.execute.mock.calls.at(-1)?.[1].payload).toMatchObject({ accessScope: 'public', bodyZh: { markdown: '**讲义**' } });
   expect(host.querySelector('.platform-lesson-create [role="status"]')?.textContent).toBe('课时已提交审核。');
+  expect(host.textContent).toContain('视频审核通过后，课程会自动显示在首页');
+  expect(host.textContent).not.toMatch(/课程资料尚未送审|允许学员访问/);
   expect(host.querySelector('.platform-lesson-create a')?.getAttribute('href')).toBe('/platform/instructor/courses/course-upload-test');
   expect(state.replace).not.toHaveBeenCalled();
   expect(localStorage.getItem(key)).toBeNull();

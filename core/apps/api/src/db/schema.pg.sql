@@ -1201,7 +1201,8 @@ CREATE TABLE platform_courses (
   CHECK (member_amount_minor IS NULL OR member_amount_minor <= base_amount_minor),
   -- 0361_platform_course_presentation_defaults.sql
   presentation_defaults JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(presentation_defaults) = 'object'),
-  is_public BOOLEAN NOT NULL DEFAULT TRUE
+  is_public BOOLEAN NOT NULL DEFAULT TRUE,
+  CONSTRAINT platform_courses_listed_only CHECK (is_public AND status <> 'unlisted')
 );
 CREATE INDEX idx_platform_courses_public ON platform_courses(status, published_at DESC, id)
   WHERE status IN ('published', 'unlisted');
@@ -2655,6 +2656,88 @@ CREATE INDEX idx_platform_outbox_events_dispatch ON platform_outbox_events(statu
   WHERE status IN ('pending', 'processing');
 CREATE TRIGGER platform_outbox_events_set_updated_at BEFORE UPDATE ON platform_outbox_events
   FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
+
+-- An independently reviewed video may have no approved course description.
+-- Create a minimal catalog revision; never expose a pending edit, draft cover,
+-- rejected copy or draft trial selection. Keep the original for its editor.
+CREATE OR REPLACE FUNCTION platform_publish_video_course(p_course UUID, p_actor BIGINT)
+RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE
+  parent platform_courses%ROWTYPE;
+  original platform_course_revisions%ROWTYPE;
+  video platform_lesson_revisions%ROWTYPE;
+  next_rev INTEGER;
+  edited_after_submission BOOLEAN;
+  title_from_lesson BOOLEAN;
+  policy_pending BOOLEAN;
+BEGIN
+  SELECT * INTO parent FROM platform_courses WHERE id=p_course FOR UPDATE;
+  IF NOT FOUND OR parent.status <> 'draft' THEN RETURN; END IF;
+  SELECT lr.* INTO video FROM platform_lessons l
+    JOIN platform_lesson_revisions lr ON lr.lesson_id=l.id AND lr.revision=l.current_revision
+    JOIN platform_media_assets m ON m.id=lr.media_id AND m.status='ready'
+      AND m.mime_type LIKE 'video/%' AND m.access_scope IN ('public','entitled')
+    WHERE l.course_id=p_course AND l.status='published' AND lr.status='published'
+    ORDER BY l.ordinal,l.id LIMIT 1;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  SELECT * INTO STRICT original FROM platform_course_revisions
+    WHERE course_id=p_course AND revision=parent.current_revision;
+  SELECT MAX(revision)+1 INTO next_rev FROM platform_course_revisions WHERE course_id=p_course;
+  -- Keep the course name shown to the reviewer. If that version was never
+  -- visible during review, only the approved lesson title is safe to show.
+  edited_after_submission := original.created_at > COALESCE((
+    SELECT MAX(r.submitted_at) FROM platform_content_reviews r
+    WHERE r.lesson_id=video.lesson_id AND r.quiz_id IS NULL AND r.status='approved'
+  ), video.published_at);
+  title_from_lesson := edited_after_submission OR EXISTS (
+    SELECT 1 FROM platform_content_reviews WHERE course_id=p_course AND lesson_id IS NULL
+      AND base_revision=parent.current_revision AND status<>'approved'
+  );
+  -- A draft may still say "free" while a separate price or access change
+  -- awaits review. List it now without opening a checkout or new free grants.
+  SELECT EXISTS (
+    SELECT 1 FROM platform_content_reviews r
+    WHERE r.course_id=p_course AND r.lesson_id IS NULL AND r.base_revision=parent.current_revision
+      AND r.status IN ('pending','rejected','withdrawn','draft') AND (
+        r.metadata->>'enrollmentMode' IS DISTINCT FROM parent.enrollment_mode
+        OR (parent.enrollment_mode='purchase' AND (
+          r.metadata->>'baseAmountMinor' IS DISTINCT FROM parent.base_amount_minor::text OR
+          r.metadata->>'memberAmountMinor' IS DISTINCT FROM parent.member_amount_minor::text OR
+          r.metadata->>'currency' IS DISTINCT FROM parent.currency)))
+  ) OR edited_after_submission INTO policy_pending;
+  IF title_from_lesson THEN
+    original.title_zh := video.title_zh;
+    original.title_en := video.title_en;
+  END IF;
+
+  INSERT INTO platform_course_revisions(course_id,revision,title_zh,title_en,status,content_hash,
+    created_by_user_id,published_by_user_id,published_at)
+  VALUES (p_course,next_rev,original.title_zh,original.title_en,'published',
+    sha256(convert_to(jsonb_build_array(original.title_zh,original.title_en)::text,'UTF8')),
+    original.created_by_user_id,p_actor,NOW());
+
+  -- An outstanding course change can still be decided against the new live revision.
+  UPDATE platform_content_reviews SET base_revision=next_rev
+    WHERE course_id=p_course AND lesson_id IS NULL AND base_revision=parent.current_revision
+      AND status IN ('pending','draft','rejected','withdrawn');
+  IF NOT FOUND AND (title_from_lesson OR original.summary_zh<>'' OR original.summary_en<>'' OR original.description_zh<>''
+      OR original.description_en<>'' OR original.presentation<>'{}'::jsonb OR original.cover_media_id IS NOT NULL) THEN
+    INSERT INTO platform_content_reviews(course_id,base_revision,candidate_revision,target_status,
+      metadata,status,submitted_by_user_id)
+    VALUES(p_course,next_rev,parent.current_revision,'published',jsonb_build_object(
+      'slug',parent.slug,'baseAmountMinor',parent.base_amount_minor,'memberAmountMinor',parent.member_amount_minor,
+      'currency',parent.currency,'enrollmentMode',parent.enrollment_mode),'draft',original.created_by_user_id);
+  END IF;
+
+  UPDATE platform_courses SET current_revision=next_rev,status='published',
+    enrollment_mode=CASE WHEN policy_pending THEN 'admin_grant' ELSE enrollment_mode END,
+    published_at=COALESCE(published_at,NOW()) WHERE id=p_course;
+  INSERT INTO platform_outbox_events(event_type,aggregate_type,aggregate_id,dedupe_key,payload)
+    VALUES('platform.course.updated','course',p_course::text,'course:'||p_course||':revision:'||next_rev,
+      jsonb_build_object('courseId',p_course,'revision',next_rev,'status','published'));
+END;
+$$;
 
 CREATE TABLE platform_idempotency_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

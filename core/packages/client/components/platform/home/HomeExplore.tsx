@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { parseAsInteger, useQueryState } from 'nuqs';
 import { ArrowRight } from '@app-foundation/icons/lucide';
 import { formatDateRangeIso, toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import AppLink from '@/components/AppLink';
+import Paginator from '@/components/wca-stats/Paginator';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
@@ -17,68 +19,91 @@ import { PlatformCourseCards } from '../PlatformCourseCatalog';
 
 const courseRoute = matchPlatformRoute(['courses'])!.definition;
 const noOwnedCourses = new Map<string, PlatformEntity>();
+const coursesPerPage = 8;
 
-export function useStageCourses(eventId: string, category: string, query: string, exclude: ReadonlySet<string>, enabled: boolean) {
-  const [result, setResult] = useState<{ eventId: string; category: string; query: string; exclude: ReadonlySet<string>; courses: PlatformEntity[]; matched: boolean }>();
+export function useHomeCourses() {
+  const [rawPage, setPage] = useQueryState('page', parseAsInteger.withDefault(1));
+  const page = Math.max(1, rawPage);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ page: number; courses?: PlatformEntity[]; totalPages?: number; failed?: boolean }>();
   useEffect(() => {
-    if (!enabled) return;
     const controller = new AbortController();
-    const options = { params: {}, page: 1, pageSize: 8, puzzle: eventId, signal: controller.signal };
-    const eligible = (items: PlatformEntity[]) => items.filter(course => course.status === 'published' && !exclude.has(course.id) && matchesPracticeEvent(course, eventId));
-    void (async () => {
-      const filtered = category ? eligible((await loadPlatformResource('courses', { ...options, category, query })).items) : [];
-      let courses = filtered.length ? filtered : eligible((await loadPlatformResource('courses', options)).items);
-      if (!courses.length && eventId === '333' && !controller.signal.aborted) {
-        courses = eligible((await loadPlatformResource('courses', { ...options, puzzle: undefined })).items);
-      }
-      if (!controller.signal.aborted) setResult({ eventId, category, query, exclude, courses, matched: filtered.length > 0 });
-    })().catch(() => {
-      if (!controller.signal.aborted) setResult({ eventId, category, query, exclude, courses: [], matched: false });
-    });
+    void loadPlatformResource('courses', { params: {}, page, pageSize: coursesPerPage, sort: 'updated', signal: controller.signal })
+      .then(({ items, total, pageSize }) => {
+        if (controller.signal.aborted) return;
+        const totalPages = Math.max(1, Math.ceil((total ?? items.length) / (pageSize ?? coursesPerPage)));
+        if (page > totalPages) { void setPage(totalPages); return; }
+        setResult({ page, courses: items, totalPages });
+      }).catch(() => {
+        if (!controller.signal.aborted) setResult({ page, failed: true });
+      });
     return () => controller.abort();
-  }, [eventId, category, query, exclude, enabled]);
-  return enabled && result?.eventId === eventId && result.category === category && result.query === query && result.exclude === exclude
-    ? result : { courses: undefined, matched: undefined };
+  }, [page, setPage, attempt]);
+  const current = result?.page === page ? result : undefined;
+  return {
+    courses: current?.courses,
+    pagination: current?.totalPages && current.totalPages > 1
+      ? { page, totalPages: current.totalPages, onPageChange: (value: number) => { void setPage(value); } }
+      : undefined,
+    retry: current?.failed ? () => { setResult(undefined); setAttempt(value => value + 1); } : undefined,
+  };
 }
 
-export function StageCourses({ eventId = '333', courses, enrolled, matched }: { eventId?: string; courses?: PlatformEntity[]; enrolled: boolean; matched?: boolean }) {
+export function StageCourses({ courses, ownedCourses = noOwnedCourses, pagination, retry }: {
+  courses?: PlatformEntity[];
+  ownedCourses?: ReadonlyMap<string, PlatformEntity>;
+  pagination?: { page: number; totalPages: number; onPageChange: (page: number) => void };
+  retry?: () => void;
+}) {
   const t = useT();
   const lang = useLang();
   if (courses?.length === 0) return null;
-  const limit = enrolled ? 1 : 4;
-  const event = eventDisplayName(eventId, lang === 'zh');
-  const catalog = eventId === '333' ? '/platform/courses' : `/platform/courses?puzzle=${encodeURIComponent(eventId)}`;
-  return <section className="study-courses" aria-labelledby="study-courses-title" aria-busy={!courses || undefined}>
-    <div className="study-heading"><h2 id="study-courses-title">{eventId !== '333' ? t(`${event}推荐课程`, `Recommended ${event} courses`)
-      : enrolled ? t('下一门推荐课', 'Next course')
-      : matched ? t('本阶段课程', 'Courses for this stage') : t('推荐课程', 'Recommended courses')}</h2>
-      <AppLink className="platform-home-secondary" href={catalog}>{t('全部课程', 'All courses')}<ArrowRight aria-hidden /></AppLink></div>
-    {courses ? <PlatformCourseCards showTrial courses={courses.slice(0, limit).map(item => {
+  return <section className="study-courses" aria-labelledby="study-courses-title" aria-busy={(!courses && !retry) || undefined}>
+    <div className="study-heading"><h2 id="study-courses-title">{t('课程', 'Courses')}</h2>
+      <AppLink className="platform-home-secondary" href="/platform/courses">{t('全部课程', 'All courses')}<ArrowRight aria-hidden /></AppLink></div>
+    {retry ? <div className="platform-task-retry" role="status">{t('课程暂时无法加载', 'Courses unavailable')}
+      <button type="button" className="platform-text-button" onClick={retry}>{t('重试', 'Retry')}</button>
+    </div> : courses ? <PlatformCourseCards showTrial courses={courses.map(item => {
       const course = localizePlatformEntity(item, lang);
       return { course, details: courseCatalogDetails(course) };
-    })} definition={courseRoute} ownedCourses={noOwnedCourses} />
+    })} definition={courseRoute} ownedCourses={ownedCourses} />
       : <div className="platform-course-catalog-grid platform-course-catalog-courses study-course-skeleton">
-        {Array.from({ length: limit }, (_, index) => <SkeletonBlock key={index} />)}
+        {Array.from({ length: 4 }, (_, index) => <SkeletonBlock key={index} />)}
       </div>}
+    {pagination && <Paginator className="platform-pagination" {...pagination} />}
   </section>;
 }
 
-export function useStageTrial(eventId: string, courses: PlatformEntity[] | undefined, category: string, query: string) {
-  const [trial, setTrial] = useState<{ courses: PlatformEntity[]; item?: PlatformEntity }>();
-  const match = courses?.find(firstPlatformTrialLessonId);
+// Only today's practice depends on the selected puzzle, stage and learning history.
+export function useStageTrial(eventId: string, category: string, query: string, exclude: ReadonlySet<string>, enabled: boolean) {
+  const [trial, setTrial] = useState<{ eventId: string; category: string; query: string; exclude: ReadonlySet<string>; item?: PlatformEntity }>();
   useEffect(() => {
-    if (!courses || match) return;
+    if (!enabled) return;
     const controller = new AbortController();
     const options = { params: {}, signal: controller.signal, trialOnly: true, pageSize: 8, puzzle: eventId };
-    const eligible = (course: PlatformEntity) => matchesPracticeEvent(course, eventId) && Boolean(firstPlatformTrialLessonId(course));
+    let previous: PlatformEntity | undefined;
+    const eligible = (course: PlatformEntity) => {
+      if (!matchesPracticeEvent(course, eventId) || !firstPlatformTrialLessonId(course)) return false;
+      if (!exclude.has(course.id)) return true;
+      previous ??= course;
+      return false;
+    };
+    const finish = (item?: PlatformEntity) => {
+      if (!controller.signal.aborted) setTrial({ eventId, category, query, exclude, item });
+    };
     void (async () => {
-      const matching = category ? (await loadPlatformResource('courses', { ...options, category, query })).items.find(eligible) : undefined;
-      const item = matching ?? (await loadPlatformResource('courses', options)).items.find(eligible);
-      if (!controller.signal.aborted) setTrial({ courses, item });
-    })().catch(() => { if (!controller.signal.aborted) setTrial({ courses }); });
+      let item = category ? (await loadPlatformResource('courses', { ...options, category, query })).items.find(eligible) : undefined;
+      if (!item && !controller.signal.aborted) item = (await loadPlatformResource('courses', options)).items.find(eligible);
+      // Legacy 3×3 courses may lack a puzzle tag.
+      if (!item && eventId === '333' && !controller.signal.aborted) {
+        item = (await loadPlatformResource('courses', { ...options, puzzle: undefined })).items.find(eligible);
+      }
+      finish(item ?? previous);
+    })().catch(() => finish(previous));
     return () => controller.abort();
-  }, [eventId, courses, match, category, query]);
-  return { item: match ?? (trial?.courses === courses ? trial?.item : undefined), loading: !match && trial?.courses !== courses };
+  }, [eventId, category, query, exclude, enabled]);
+  const current = enabled && trial?.eventId === eventId && trial.category === category && trial.query === query && trial.exclude === exclude;
+  return { item: current ? trial.item : undefined, loading: enabled && !current };
 }
 
 export function StageTeachers({ eventId }: { eventId: string }) {

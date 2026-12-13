@@ -38,6 +38,13 @@ async function priceItem(db: PlatformDb, raw: unknown, member: boolean, userId: 
     const row = rows[0];
     if (!row) notFound('Course');
     const base = safeMoney(row.base_amount_minor);
+    // A historical listing may have lost its last lesson before listing became automatic.
+    if (base > 0) {
+      const [lesson] = await platformQuery(db, `
+        SELECT 1 FROM platform_lessons WHERE course_id=$1::uuid AND status='published' LIMIT 1
+      `, [courseId]);
+      if (!lesson) notFound('Course');
+    }
     const amount = member && row.member_amount_minor != null ? safeMoney(row.member_amount_minor) : base;
     const shares = await platformQuery<{ instructor_id: string; revenue_share_bps: number }>(db, `
       SELECT instructor_id::text, revenue_share_bps FROM platform_course_owners

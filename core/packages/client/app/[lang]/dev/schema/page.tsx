@@ -673,6 +673,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
   { n: 414, slug: 'competition_base_fee', desc: { zh: '每位选手每场比赛只收一次基础报名费，分项费用沿用项目票价。', en: 'Charge the base fee once per competitor and competition, with separate event fees.' } },
+  { n: 415, slug: 'platform_video_publication', desc: { zh: '视频审核通过后自动发布课程，保留原课时权限和学员权益。', en: 'List courses after video approval while preserving lesson access and learner entitlements.' } },
   { n: 413, slug: 'platform_continuity_metrics', desc: { zh: '保存慢拧步数、最长停顿和轨迹摘要。', en: 'Store slow-turn move counts, longest gaps and trace digests.' } },
   { n: 412, slug: 'platform_timer_assignments', desc: { zh: '学习首页主练项目和按课时作业版本去重的计时记录。', en: 'Practice preferences and versioned, deduplicated lesson timer results.' } },
   { n: 407, slug: 'workspace_admin_grants', desc: { zh: '员工账号的分项管理员权限。', en: 'Delegated administrator permissions for employees.' } },

@@ -17,7 +17,7 @@ function AdmissionOverview({ organization = false, href, action }: { organizatio
   ] : [
     [t('填写申请', 'Apply'), t('填写课程署名、擅长项目、教学经历和联系方式。线下授课还需填写城市。', 'Provide a course byline, puzzles, teaching experience and contact details. Include your city for in-person lessons.')],
     [t('查看审核结果', 'Check the decision'), t('审核结果会发到站内消息。需要补充资料时，可按审核意见修改后再提交。', 'Check your inbox for the decision. If changes are needed, edit your application and submit it again.')],
-    [t('发布第一门课', 'Publish your first course'), t('申请通过后，在工作台创建课程、添加课时。课程资料和课时需分别通过审核。', 'Once approved, create a course and add lessons in the studio. Course details and lessons are reviewed separately.')],
+    [t('发布第一门课', 'Publish your first course'), t('申请通过后，在工作台创建课程、添加课时。视频审核通过后，课程会显示在首页。', 'Once approved, create a course and add lessons in the studio. The course will appear on the homepage once a video is approved.')],
   ];
   const benefits = organization ? [
     { icon: Building2, title: t('机构与校区', 'Schools and campuses'), body: t('统一管理校区和成员权限。', 'Manage campuses and member permissions.') },

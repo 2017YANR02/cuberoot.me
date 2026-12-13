@@ -370,11 +370,12 @@ export function PlatformResourceRouteView({
     const isMounted = () => actionScope.current.active && actionScope.current.epoch === epoch;
     const isCurrent = () => isMounted() && (action !== 'create-order' || checkoutEpoch.current === orderEpoch);
     if (!isCurrent()) return undefined;
-    if (action === 'set-course-visibility' && payload.isPublic === false) {
+    if (action === 'delete-course') {
       const course = sortedItems.find(item => item.id === id);
-      if (course && (course.status === 'published' || course.status === 'unlisted')
-        && !window.confirm(t(`关闭「${course.title}」的学员访问？已购或已兑换的学员也将无法继续学习，直到你重新公开课程。`,
-          `Close learner access to “${course.title}”? Even learners who paid or redeemed a code will lose access until you reopen the course.`))) return undefined;
+      if (!course || course.status === 'archived' || !window.confirm(t(
+        `确定删除「${course.title}」吗？课程将归档，已购或已兑换的学员也将无法继续学习。重新发布需新建课程并送审。`,
+        `Delete “${course.title}”? The course will be archived. Even learners who paid or redeemed a code will lose access. To publish again, create a new course and submit it for review.`,
+      ))) return undefined;
     }
     if(action==='apply-instructor'&&applicationStart&&result?.instructorHomepageDraft===false){
       setActionMessage(t('新版讲师申请需要更新服务后才能提交。已填写资料暂时保留，请联系管理员。','The service must be updated before this application can be submitted. Your entries remain available; contact an administrator.'));
@@ -414,12 +415,6 @@ export function PlatformResourceRouteView({
         } : item) } : previous);
         return response;
       }
-      if (action === 'set-course-visibility' && typeof response.course?.isPublic === 'boolean') {
-        const isPublic = response.course.isPublic;
-        setResult(current => current && { ...current, items: current.items.map(item => item.id === id
-          ? { ...item, data: { ...item.data, isPublic } } : item) });
-        return response;
-      }
       if (action === 'redeem-invite') {
         let courseId = response.courseId;
         if (!courseId && response.entitlementId) {
@@ -434,6 +429,7 @@ export function PlatformResourceRouteView({
       }
       if (action === 'submit-review') setReviewMessage({ text: t('评价已保存。', 'Review saved.') });
       else setActionMessage(['start-payment', 'enroll', 'decide-content-review'].includes(action) || instructorApplicationFlow || (instructorAuthoring && action === 'save-course-lesson') ? null
+        : action === 'delete-course' ? t('课程已删除并归档。', 'Course deleted and archived.')
         : response.course?.unchanged || response.lesson?.unchanged || response.quiz?.unchanged ? t('与已发布版本一致，无需审核。', 'Matches the published version. No review needed.')
         : [response.course, response.lesson, response.quiz].some(item => item?.reviewStatus === 'pending') ? t('已提交发布审核。', 'Submitted for publication review.')
         : response.course?.reviewStatus === 'draft' || response.lesson?.reviewStatus === 'draft' ? t('修改已保存为草稿，学员仍可查看当前发布版本。', 'Changes saved as a draft. Learners can still view the published version.')
@@ -485,12 +481,18 @@ export function PlatformResourceRouteView({
           setActionMessage(t('请先通过一节课时，再审核这门付费课程。', 'Approve a lesson before approving this paid course.'));
         } else if (reason instanceof Error && reason.message === 'The submitted lesson video is unavailable') {
           setActionMessage(t('本次提交的视频无法读取。请恢复文件后重试，或退回给讲师重新上传。', 'The submitted video cannot be read. Restore the file and try again, or return the submission so the instructor can upload it again.'));
-        } else if (reason instanceof Error && reason.message === 'Restore the archived course to draft first') {
-          setActionMessage(t('请先将归档课程恢复为草稿。', 'Restore the archived course to draft first.'));
+        } else if (reason instanceof Error && ['Deleted courses cannot be restored', 'Restore the archived course to draft first'].includes(reason.message)) {
+          setActionMessage(t('课程已归档。如需重新发布，请新建课程并送审。', 'This course is archived. To publish again, create a new course and submit it for review.'));
+        } else if (reason instanceof Error && reason.message === 'Cannot remove the last published lesson of a paid course') {
+          setActionMessage(t('这是付费课程最后一节已发布的课。请先发布其他课时，或删除整门课程。', 'This is the last published lesson in a paid course. Publish another lesson first or delete the course.'));
+        } else if (reason instanceof Error && reason.message === 'Deleted videos must be submitted as new lessons') {
+          setActionMessage(t('视频课时已删除，请新建课时并送审。', 'This video lesson was deleted. Create a new lesson and submit it for review.'));
         } else if (reason instanceof Error && reason.message === 'Restore the archived lesson to draft first') {
           setActionMessage(t('请先将归档课时恢复为草稿。', 'Restore the archived lesson to draft first.'));
         } else if (reason instanceof Error && reason.message === 'Restore the archived quiz to draft first') {
           setActionMessage(t('请先将归档测验恢复为草稿。', 'Restore the archived quiz to draft first.'));
+        } else if (action === 'delete-course') {
+          setActionMessage(t('无法确认删除结果，请刷新课程列表后重试。', 'Could not confirm deletion. Refresh the course list before trying again.'));
         } else if ((instructorAuthoring || instructorCourseList)
           && (reason instanceof TypeError || (reason instanceof Error && /^API error 5\d\d$/.test(reason.message)))) {
           setActionMessage(action === 'save-instructor-course'
@@ -768,7 +770,7 @@ export function PlatformResourceRouteView({
               permissionHref={courseClassroom && error.status !== 403 ? courseSectionLoginHref : undefined}
             />
           ) : courseDetail && error?.message === 'Course not found' ? (
-            <PlatformState kind="empty" title={t('课程暂不可访问', 'Course unavailable')} message={t('课程可能尚未发布或已下架。', 'The course may be unpublished or no longer available.')} />
+            <PlatformState kind="empty" title={t('课程暂不可访问', 'Course unavailable')} message={t('课程可能尚未发布或已删除。', 'The course may be unpublished or no longer available.')} />
           ) : error && definition.id === 'teacher-apply' ? (
             <section className="platform-application-status-page platform-application-load-error" aria-busy={applicationRefreshing}>
               <h2>{t('暂未获取到讲师状态', 'Could not confirm instructor status')}</h2>
@@ -795,7 +797,7 @@ export function PlatformResourceRouteView({
               onQueryChange={(value) => { void setQuery(value || null); }}
             />
           ) : courseCatalog ? (
-            visibleCourses.length > 0 ? <PlatformCourseCards showTrial featureSingle={!hasCourseFilters && page === 1 && courseTotal === 1} definition={definition} ownedCourses={ownedCourses} courses={visibleCourses} />
+            visibleCourses.length > 0 ? <PlatformCourseCards showTrial definition={definition} ownedCourses={ownedCourses} courses={visibleCourses} />
               : hasCourseFilters ? <PlatformState kind="empty" message={t('没有符合条件的课程。试试清除筛选或更换关键词。', 'No courses match. Clear a filter or try another search.')} /> : <PlatformEmptyView id="courses" />
           ) : eventCatalog ? (
             visibleEvents.length > 0 ? <EventCards events={visibleEvents} showGroups={showEventGroups} />

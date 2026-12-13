@@ -466,15 +466,16 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     ? t('无法将当前编辑保存到此设备', 'Could not save the current edits on this device')
     : saved || draft.video || draft.timerTasks.length || draft.titleZh || draft.titleEn || draft.bodyZh || draft.bodyEn
       ? t('编辑内容已暂存到此设备', 'Edits saved on this device') : null);
-  const privateCourse = course?.data?.isPublic === false;
-  const privateNote = t('课程未公开。审核通过后，需在课程管理中开启「允许学员访问」才可供学员学习。', 'The course is private. After approval, turn on Allow learner access in course management to give learners access.');
-  const reviewNote = courseStatus !== 'draft'
-    ? t('仅提交本节课时，审核通过后发布。', 'Only this lesson will be submitted. It will publish after approval.')
-    : courseReview === 'pending'
-      ? t('课程已在审核中，本次只提交课时。', 'Course details are already in review. Only this lesson will be submitted.')
-      : courseReview === 'rejected' || courseReview === 'withdrawn'
-        ? t('本次只提交课时。课程资料需在课程管理中单独重新送审。', 'Only this lesson will be submitted. Resubmit the course details separately in course management.')
-        : t('本次一并提交课程资料和这节课时，两项都需要审核。', 'The course details and this lesson will be submitted together. Both need approval.');
+  const firstVideo = draft.mode === 'video' && courseStatus === 'draft';
+  const reviewNote = firstVideo
+    ? firstVideoPublicationNote(t)
+    : courseStatus !== 'draft'
+      ? t('仅提交本节课时，审核通过后发布。', 'Only this lesson will be submitted. It will publish after approval.')
+      : courseReview === 'pending'
+        ? t('课程已在审核中，本次只提交课时。', 'Course details are already in review. Only this lesson will be submitted.')
+        : courseReview === 'rejected' || courseReview === 'withdrawn'
+          ? t('本次只提交课时。课程资料需在课程管理中单独重新送审。', 'Only this lesson will be submitted. Resubmit the course details separately in course management.')
+          : t('本次一并提交课程资料和这节课时，两项都需要审核。', 'The course details and this lesson will be submitted together. Both need approval.');
   function readinessNote() {
     if (draft.mode === 'video' && !video) return t('请选择视频文件，上传完成后即可提交。', 'Choose a video and wait for the upload to finish.');
     if (!courseId) return t('请选择或新建所属课程，随后会自动上传。', 'Choose or create a course to start the upload.');
@@ -532,7 +533,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
 
   const receipt = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (reviewResult) receipt.current?.focus(); }, [reviewResult]);
-  const needsCourseReview = courseStatus === 'draft' && !reviewResult?.courseSubmitted && courseReview !== 'pending';
+  const needsCourseReview = !firstVideo && courseStatus === 'draft' && !reviewResult?.courseSubmitted && courseReview !== 'pending';
   if (reviewResult) return <div className="platform-lesson-create platform-submission-receipt">
     <h2 ref={receipt} tabIndex={-1}>
       <Check size={20} aria-hidden />
@@ -542,7 +543,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     </h2>
     <p className="platform-submission-name">{course?.title && <>{course.title} · </>}<strong>{draft[primaryTitleKey].trim()}</strong></p>
     {needsCourseReview && <p>{t('课程资料尚未送审。课程和课时都通过审核后，学员才能学习。', 'The course details still need review. Both the course and the lesson need approval.')}</p>}
-    {privateCourse && <p>{privateNote}</p>}
+    {firstVideo && <p>{reviewNote}</p>}
     <div className="platform-form-actions">
       <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}${needsCourseReview ? '?tab=details' : ''}`}
         className="platform-button platform-button-primary" prefetch={false}>{needsCourseReview ? t('核对课程资料', 'Review course details') : t('管理课程', 'Manage course')}</AppLink>
@@ -598,8 +599,8 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
           items={LESSON_ACCESS_OPTIONS.map(({ value, label }) => ({ value, label: t(label.zh, label.en), disabled: savingOrBusy }))}
           value={draft.accessScope ?? 'entitled'} onChange={accessScope => update({ accessScope })} />
         <small>{draft.accessScope === 'public'
-          ? t('课程开放后，访客无需登录即可观看本节。', 'When the course is available, guests can view this lesson without signing in.')
-          : t('课程开放后，只有已解锁本节的学员可以观看。', 'When the course is available, learners need access to this lesson to view it.')}</small>
+          ? t('访客无需登录即可观看本节。', 'Guests can view this lesson without signing in.')
+          : t('只有已解锁本节的学员可以观看。', 'Learners need access to this lesson to view it.')}</small>
       </fieldset>
       <PlatformLessonTimerTaskEditor key={`task-${draft.slug}`} tasks={draft.timerTasks} disabled={savingOrBusy}
         onChange={timerTasks => update({ timerTasks })} />
@@ -628,7 +629,6 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       {error && <p className="platform-form-error" role="alert">{error}</p>}
       <div className="platform-authoring-readiness">
         {draftLabel}
-        {privateCourse && <p className="platform-form-action-note">{privateNote}</p>}
       </div>
       <footer className="platform-lesson-create-footer platform-form-actions" data-site-surface="heading">
         <p id={noteId} className="platform-form-action-note" aria-live="polite">{readinessNote()}</p>
@@ -658,6 +658,15 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   </div>;
 }
 
+export function firstVideoPublicationNote(t: ReturnType<typeof useT>) {
+  return t('视频审核通过后，课程会自动显示在首页。', 'The course will appear on the homepage once a video is approved.');
+}
+
+export function ArchivedCourseNotice() {
+  const t = useT();
+  return <p>{t('课程已归档。如需重新发布，请新建课程并送审。', 'This course is archived. To publish again, create a new course and submit it for review.')}</p>;
+}
+
 export function PlatformInstructorLessonCreate(props: CommonProps & { renderCoursePicker?: RenderCoursePicker }) {
   const user = useAuthUser();
   const owner = user?.uid ?? user?.wcaId;
@@ -666,6 +675,7 @@ export function PlatformInstructorLessonCreate(props: CommonProps & { renderCour
     const key = `cuberoot:platform:video-publish:v1:${owner}`;
     return <LessonCreator key={key} draftKey={key} nextOrdinal={1} {...props} />;
   }
+  if (props.entity?.status === 'archived') return <ArchivedCourseNotice />;
   const courseId = props.entity?.id ?? props.params.id;
   if (!courseId) return null;
   const lessons = Array.isArray(props.entity?.data?.lessons) ? props.entity.data.lessons : [];

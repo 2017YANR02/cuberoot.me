@@ -997,7 +997,7 @@ it('retries the cover on the existing lesson draft before submitting it for revi
       entity: { id: 'course', title: 'Course', status: 'draft', data: { reviewStatus: 'pending' } },
       params: { id: 'course' }, busy: null, runAction,
     })));
-    expect(host.textContent).toContain('课程已在审核中，本次只提交课时。');
+    expect(host.textContent).toContain('视频审核通过后，课程会自动显示在首页。');
     const editor = host.querySelector<HTMLDetailsElement>('.platform-video-cover-editor')!;
     await act(async () => {
       editor.open = true;
