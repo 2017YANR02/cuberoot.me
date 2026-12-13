@@ -13,6 +13,7 @@ const MAX_SLOTS = 360;
 const MAX_BYTES = 800 * 1024 * 1024;
 const BATCH = 4096;
 const MAX_PROBES = 8192;
+const MAX_SMALL_POOLS = 1024;
 
 export type StepsLayout = {
   revision: string;
@@ -63,7 +64,15 @@ interface Block {
   text: Buffer;
   byStep?: Uint16Array[];
 }
-interface Index { revision: string; blocks: Block[]; count: number; bytes: number }
+interface Index {
+  revision: string;
+  blocks: Block[];
+  count: number;
+  bytes: number;
+  // Only complete sets of official row IDs. Never store an individual's
+  // draw order, history or progress. Replacing the snapshot drops all keys.
+  smallPools?: Map<string, readonly number[]>;
+}
 let ready: Index | undefined;
 let building: Promise<void> | undefined;
 let retryAfter = 0;
@@ -275,6 +284,13 @@ function decode(block: Block, i: number) {
   return JSON.parse(block.text.toString('utf8', block.offsets[i], block.offsets[i + 1]));
 }
 
+function shuffle(result: number[]) {
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+}
+
 export function sampleDifficulty(input: DifficultySelection, count: number): unknown[] | null {
   const index = ready;
   if (!index || index.revision !== input.revision) {
@@ -312,8 +328,16 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
     return bins[best] === 1;
   };
   const get = (row: number) => decode(index.blocks[Math.floor(row / BATCH)], row % BATCH);
+  const key = JSON.stringify([events, metric, input.bins, input.from, input.to, input.optimal]);
+  const pool = index.smallPools?.get(key);
+  if (pool) {
+    const order = pool.slice();
+    shuffle(order);
+    return order.slice(0, count).map(get);
+  }
   // Sampling common bins stops as soon as a complete batch is available.
   // Sparse matches must be exhaustive so the timer can track finite pools.
+  const lastBin = Math.max(...input.bins);
   const grouped = allColors || typeof metric === 'string';
   const hits = new Set<number>();
   for (let i = 0; i < MAX_PROBES; i++) {
@@ -323,7 +347,7 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
     if (hits.size === count) return Array.from(hits, get);
     // A cold bin is cheaper to read from its row lists. Discard the probes
     // and draw afresh, so the switch does not bias the successful sample.
-    if (i === 255 && hits.size < 2 && grouped && index.blocks.at(-1)?.byStep) break;
+    if (i === 255 && hits.size < 2 && index.blocks.at(-1)?.byStep) break;
   }
   // Reservoir sample without replacement. Start over on the first preferred
   // row if we were collecting originals in case no equivalent exists.
@@ -343,11 +367,18 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
   };
   for (let b = 0; b < index.blocks.length; b++) {
     const block = index.blocks[b], base = b * BATCH;
-    const rows = grouped && block.byStep?.[group];
-    if (rows) {
+    const rows = block.byStep?.[group];
+    if (rows && grouped) {
       for (const bin of input.bins) {
         const end = rows[bin + 1];
         for (let pos = rows[bin]; pos < end; pos++) collect(block, base, rows[pos]);
+      }
+    } else if (rows && rows[lastBin + 1] - rows[0] < block.size / 2) {
+      // The minimum across all colours cannot exceed the selected subset's
+      // minimum. Test that subset precisely on just the possible rows.
+      for (let pos = rows[0]; pos < rows[lastBin + 1]; pos++) {
+        const i = rows[pos];
+        if (matches(block, i)) collect(block, base, i);
       }
     } else {
       for (let i = 0; i < block.size; i++) {
@@ -355,9 +386,13 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
       }
     }
   }
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
+  // A truncated reservoir is a random sample, never evidence of a closed
+  // pool. Only retain all matches after the exhaustive preference pass.
+  if (seen === result.length && seen <= 50) {
+    const pools = index.smallPools ??= new Map<string, readonly number[]>();
+    if (pools.size >= MAX_SMALL_POOLS) pools.delete(pools.keys().next().value!);
+    pools.set(key, result.slice());
   }
+  shuffle(result);
   return result.map(get);
 }
