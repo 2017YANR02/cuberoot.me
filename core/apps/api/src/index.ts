@@ -507,8 +507,9 @@ const server = serve({ fetch: app.fetch, port: PORT, hostname }, () => {
   console.log(`Trainer API running on port ${PORT}`);
 });
 const stopRuntimeDiagnostics = startRuntimeDiagnostics();
-// Stagger the streaming read behind initial startup. The SQL fallback
-// remains available during startup and while a new snapshot is being built.
+// Restore an existing snapshot immediately. Stagger a full rebuild behind
+// startup to avoid competing for disk with the other cold services.
+void warmWcaDifficultyIndex(true);
 setTimeout(() => void warmWcaDifficultyIndex(), 30_000).unref();
 const stopAssistantWorker = durableAssistantWorker.start();
 server.once('close', () => { void stopRuntimeDiagnostics(); void stopAssistantWorker(); void stopProductAnalyticsReports(); });
