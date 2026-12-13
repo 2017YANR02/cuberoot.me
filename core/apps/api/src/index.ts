@@ -83,6 +83,7 @@ import { timerLiveSharesRoutes, timerLiveRelay } from './routes/timer_live_share
 import { calendarRoutes, startCalendarReminderSweep } from './routes/calendar.js';
 import { wcaScheduleRoutes } from './routes/wca_schedule.js';
 import { wcaScramblesRoutes } from './routes/wca_scrambles.js';
+import { warmWcaDifficultyIndex } from './utils/wca-difficulty-index.js';
 import { scrambleMarksRoutes } from './routes/scramble_marks.js';
 import { announcedCompsRoutes, startAnnouncedCompsPoller } from './routes/announced_comps.js';
 import { sponsorsRoutes } from './routes/sponsors.js';
@@ -506,6 +507,9 @@ const server = serve({ fetch: app.fetch, port: PORT, hostname }, () => {
   console.log(`Trainer API running on port ${PORT}`);
 });
 const stopRuntimeDiagnostics = startRuntimeDiagnostics();
+// Stagger the streaming read behind initial startup. The SQL fallback
+// remains available during startup and while a new snapshot is being built.
+setTimeout(() => void warmWcaDifficultyIndex(), 30_000).unref();
 const stopAssistantWorker = durableAssistantWorker.start();
 server.once('close', () => { void stopRuntimeDiagnostics(); void stopAssistantWorker(); void stopProductAnalyticsReports(); });
 injectWebSocket(server);

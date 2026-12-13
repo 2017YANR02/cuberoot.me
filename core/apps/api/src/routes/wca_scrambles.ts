@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { FAMILY_333, sampleDifficulty } from '../utils/wca-difficulty-index.js';
 import { query } from '../db/connection.js';
 
 /**
@@ -35,30 +36,29 @@ const OPT_JOIN = `LEFT JOIN wca_scramble_optimal o
 
 // ── 按难度筛选(wca_scramble_steps,migration 0057/0061/0062)────────────────
 // 每条 3x3 真题存 steps[] 数组 = 各 (方法,阶段,底色) 最优步数;槽位偏移见 wca_scramble_steps_meta.layout
-// (随管道重灌,内存缓存 10min)。子集 bin = 对所选底色槽取 LEAST。三层查询计划:
+// (随管道重灌)。子集 bin = 对所选底色槽取 LEAST。/random 优先按阶段投影抽样,以下 SQL 路径兼作回退:
 //   1) std 六色 cross/xcross 走预算 gm_cross6/gm_xcross6 列索引、深阶段走 LEAST 表达式索引(飞镖 ~1ms);
 //   2) 稀有档(所选各底色槽的该步数值全库计数 ≤ K,尾部值表 = layout.tails)按色拆分支直查
 //      wca_scramble_steps_rare 侧表((slot,val) PK 直达,候选 ≤ 6×K;先 LIMIT 再 join 取文本);
 //   3) 其余走 (event_id,rnd) 覆盖索引 index-only 飞镖扫描(0062;常见 bin LIMIT 提前停,ms 级)。
 type StepsLayout = {
+  revision: string;
   variants?: Record<string, Record<string, Record<string, number>>>;
   tails?: Record<string, number[]>; // 1-based slot → 侧表覆盖的步数值(与 rare 表同事务替换)
   rare_k?: number;
 };
-let _stepsLayout: { at: number; v: StepsLayout | null } | null = null;
-const LAYOUT_TTL_MS = 10 * 60 * 1000;
 async function getStepsLayout(): Promise<StepsLayout | null> {
-  const now = Date.now();
-  if (_stepsLayout && now - _stepsLayout.at < LAYOUT_TTL_MS) return _stepsLayout.v;
-  let v: StepsLayout | null = null;
+  // Validate the revision even on cache hits. A newly published stage must
+  // never be interpreted using the preceding generation's column offsets.
   try {
-    const rows = await query<{ layout: StepsLayout }>('SELECT layout FROM wca_scramble_steps_meta WHERE id = 1');
-    v = rows[0]?.layout ?? null;
+    const [row] = await query<{ layout: Omit<StepsLayout, 'revision'>; revision: string }>(
+      'SELECT layout, xmin::text AS revision FROM wca_scramble_steps_meta WHERE id = 1',
+    );
+    return row ? { ...row.layout, revision: row.revision } : null;
   } catch (err) {
     console.error('[wca-scrambles] steps layout read failed:', err);
+    return null;
   }
-  _stepsLayout = { at: now, v };
-  return v;
 }
 
 const VARIANT_RE = /^[a-z0-9_]{1,24}$/;
@@ -71,11 +71,11 @@ const STEP_COLORS6 = ['B', 'G', 'O', 'R', 'W', 'Y'] as const;
 // 分项目查会把它们全筛掉,与 /scramble/stats 难度 tab 的合并口径也对不上(用户看图有、计时器查无)。
 // 333mbf 不在 wca_scramble_steps 里(build_scramble_steps.ts 的 EXCLUDE_EVENTS:多盲拆子打乱会
 // 撞自然键主键),且多盲要成组出题,故不列入 —— 传 family=1 对它是无操作。
-const FAMILY_333 = ['333', '333oh', '333bf', '333ft', '333fm'];
 /** 合并开启且该 event 属 3x3 族 → 整族;否则单查原 event(合并对其它项目无意义)。 */
 function poolEvents(event: string, merged: boolean): string[] {
   return merged && FAMILY_333.includes(event) ? FAMILY_333 : [event];
 }
+const FAMILY_SQL = `s.event_id IN ('${FAMILY_333.join("','")}')`;
 // steps s ↔ wca_scrambles ws 自然键 join(steps 表无 scramble 文本,需 join 取文本/optimal)。
 const STEPS_WS_JOIN = `JOIN wca_scrambles ws
     ON ws.competition_id = s.competition_id AND ws.event_id = s.event_id
@@ -142,6 +142,9 @@ function planDifficulty(layout: StepsLayout | null, variant: string, stage: stri
 //   稀有侧表 / gm 前过滤 / 逐底色 cols 列 → 均不适用(前者是 steps 专属,后者整解无底色)
 const WHOLE_VARIANT = '333';
 const isWholeSolve = (variant: string, stage: string) => variant === WHOLE_VARIANT && stage === WHOLE_VARIANT;
+function validColors(variant: string, stage: string, colors: string) {
+  return COLORS_RE.test(colors) || (isWholeSolve(variant, stage) && colors === 'ALL');
+}
 const STEPS_TABLE = 'wca_scramble_steps';
 const WHOLE_TABLE = 'wca_scramble_optimal';
 
@@ -160,6 +163,13 @@ function rareCovers(layout: StepsLayout | null, plan: DiffPlan, bins: number[]):
   const tails = layout?.tails;
   if (!tails || bins.length === 0) return false;
   return bins.every((v) => plan.subsetSlots.every((slot) => tails[String(slot)]?.includes(v)));
+}
+
+// Every half slot requires a standard cross. When one face has zero hits
+// it is absent from tails. Bound low bins by the indexed six-colour cross
+// first, then check the actual half-slot metric for the requested colours.
+function lowHalfCross(variant: string, maxStep: number): boolean {
+  return variant === 'half_xcross' && maxStep <= 2;
 }
 
 // min(所选底色) = v 按色拆不重不漏分支:第 i 色 = v,且前面的色 > v、后面的色 ≥ v
@@ -309,10 +319,58 @@ function toScrambleMeta(r: RandomRow) {
   };
 }
 
+// Resolve only the sampled (event, rnd) keys. Recheck their exact stage
+// and the publication revision in SQL. Collisions, changed source data or a
+// partial optimal sample must fall back, never be reported as a closed pool.
+async function indexedRandom(
+  plan: DiffPlan, revision: string, bins: number[], events: string[], count: number,
+  optimal: boolean, from: string, to: string,
+): Promise<RandomRow[] | null> {
+  const sample = await sampleDifficulty({ slots: plan.subsetSlots, revision, bins, events, from, to, optimal }, count)
+    .catch(err => { console.error('[wca-scrambles] index read failed', err); return null; });
+  if (!sample) return null;
+  if (!sample.keys.length) return [];
+  const params: unknown[] = [];
+  const keys = sample.keys.map(({ event, rnd }, i) => {
+    params.push(event, rnd);
+    return `(?::varchar, ?::float8, ${i})`;
+  });
+  params.push(revision);
+  if (from) params.push(from);
+  if (to) params.push(to);
+  const rows = await query<RandomRow & { pos: number }>(
+    `SELECT ${RANDOM_COLS}, k.pos
+       FROM (VALUES ${keys.join(',')}) k(event_id, rnd, pos)
+       CROSS JOIN LATERAL (
+         SELECT competition_id, event_id, round_type_id, group_id, is_extra, scramble_num
+           FROM wca_scramble_steps s
+          WHERE s.event_id = k.event_id AND s.rnd = k.rnd
+            AND ${plan.predCol} IN (${bins.join(',')}) LIMIT 2
+       ) s
+       CROSS JOIN LATERAL (
+         SELECT w.* FROM wca_scrambles w
+          WHERE w.competition_id = s.competition_id AND w.event_id = s.event_id
+            AND w.round_type_id = s.round_type_id AND w.group_id = s.group_id
+            AND w.is_extra = s.is_extra AND w.scramble_num = s.scramble_num
+          ORDER BY w.rnd, w.id LIMIT 1
+       ) ws
+       LEFT JOIN wca_competitions c ON c.id = s.competition_id
+       ${OPT_JOIN}
+      WHERE EXISTS (SELECT FROM wca_scramble_steps_meta WHERE id = 1 AND xmin::text = ?)
+        ${from ? 'AND c.start_date >= ?' : ''} ${to ? 'AND c.start_date <= ?' : ''}
+      ORDER BY k.pos`, params,
+  );
+  if (rows.length !== sample.keys.length || rows.some((row, i) => row.pos !== i)) return null;
+  if (!optimal) return rows;
+  const preferred = rows.filter(row => row.optimal_scramble);
+  if (preferred.length < count && !sample.complete) return null;
+  return (preferred.length ? preferred : rows).slice(0, count);
+}
+
 wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
   const event = c.req.query('event') ?? '';
   if (!/^[0-9a-z]{2,6}$/.test(event)) return c.json({ error: 'invalid event' }, 400);
-  const count = Math.min(50, Math.max(1, Number(c.req.query('count')) || 1));
+  const count = Math.min(50, Math.max(1, Math.trunc(Number(c.req.query('count'))) || 1));
   const from = c.req.query('from') ?? '';
   const to = c.req.query('to') ?? '';
   const hasFrom = DATE_RE.test(from);
@@ -327,7 +385,7 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
   const dColors = c.req.query('colors') ?? '';
   const dSteps = parseStepList(c.req.query('steps') ?? '');
   const wantDifficulty = !!dVariant && !!dStage && !!dColors && dSteps.length > 0
-    && VARIANT_RE.test(dVariant) && STAGE_RE.test(dStage) && COLORS_RE.test(dColors);
+    && VARIANT_RE.test(dVariant) && STAGE_RE.test(dStage) && validColors(dVariant, dStage, dColors);
   // family=1:难度筛跨整个 3x3 族取题(见 FAMILY_333)。只作用于难度分支 —— 不筛难度时按项目出题
   // 本来就是对的,合并没有意义。
   const events = poolEvents(event, c.req.query('family') === '1');
@@ -345,13 +403,28 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
       // 客户端据此重试而不是误判为空(404 专留给查询成功但 0 行的「确实无匹配」,见末尾)。
       if (derived && !plan) return c.json({ error: 'difficulty data not available', event }, 503);
 
+      const maxStep = Math.max(...dSteps);
+      const lowHalf = lowHalfCross(dVariant, maxStep);
+      const rare = plan && rareCovers(layout, plan, dSteps);
+      if (plan && layout && !rare && !lowHalf) {
+        const rows = await indexedRandom(plan, layout.revision, dSteps, events, count, !!optFilter,
+          hasFrom ? from : '', hasTo ? to : '');
+        if (rows) {
+          c.header('Cache-Control', 'no-store');
+          if (!rows.length) return c.json({ error: 'no scrambles for difficulty', event }, 404);
+          return c.json({ event, scrambles: rows.map(toScrambleMeta) });
+        }
+      }
+
       // 稀有档:所选 bins 全部命中侧表尾部 → 直查侧表(候选 ≤ 6×K×|bins|,先 LIMIT 再 join 取文本)。
       // tails 按全 event 合并计数 → 按 events 过滤后 0 行 = 该(些)项目在此难度档确实无真题(可靠 404)。
       // 侧表主键是 (slot,val,...),event_id 不是前导列 —— 合并与否都走同一段 (slot,val) 直达,代价相同。
       // 整解不走侧表(rare 是 steps 槽位专属):整解每个 bin 都有 (event_id,htm,rnd) 索引直达,
       // 稀有档(12 步全库 2 条)同样是一次索引区间扫描,不需要额外的尾部物化表。
-      if (plan && rareCovers(layout, plan, dSteps)) {
-        const cond = rareBranchSql(plan, dSteps);
+      if (plan && (rare || lowHalf)) {
+        const table = rare ? 'wca_scramble_steps_rare' : STEPS_TABLE;
+        const cond = rare ? rareBranchSql(plan, dSteps)
+          : `r.gm_cross6 <= ${maxStep} AND ${plan.predCol.replaceAll('s.', 'r.')} IN (${dSteps.join(',')})`;
         const rWhere: string[] = [`r.event_id IN (${events.map(() => '?').join(',')})`, `(${cond})`];
         const rParams: unknown[] = [...events];
         if (hasFrom) { rWhere.push('cd.start_date >= ?'); rParams.push(from); }
@@ -360,7 +433,7 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
         const runRare = (withOpt: boolean) => query<RandomRow>(
           `SELECT ${RANDOM_COLS}
              FROM (SELECT r.competition_id, r.event_id, r.round_type_id, r.group_id, r.is_extra, r.scramble_num
-                     FROM wca_scramble_steps_rare r
+                     FROM ${table} r
                      ${needDates ? 'JOIN wca_competitions cd ON cd.id = r.competition_id' : ''}
                      ${withOpt ? RARE_OPT_JOIN : ''}
                     WHERE ${rWhere.join(' AND ')}
@@ -402,7 +475,6 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
         // 8.5ms 退化成 3.1s 的全表 parallel seq scan。归并结果精确而非近似:全局按 rnd 的前 count 条
         // 必然是各 event 各自前 count 条的子集。单 event 时退化成一次索引扫描,不比原来贵。
         // 另外先在 steps 表 LIMIT、再 join 文本/比赛表,比原先平铺 join 更快(全热实测 26ms → 6ms)。
-        const evPlaceholders = events.map(() => '?').join(',');
         // 整解同理再按 htm 值展开一层:索引是 (event_id, htm, rnd),htm 一旦写成 IN(…) 就不再是等值
         // 前导列,ORDER BY rnd 只能落回 Sort(18 步一档 88 万行)。每个 (项目, 步数) 各取前 count 条
         // 再归并,同样精确。阶段筛没有这层 —— 它的谓词是 LEAST(槽位),本来就靠 (event_id,rnd) 边扫边过滤。
@@ -411,14 +483,18 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
         // 各取前 count 条再归并,同样精确。阶段筛没有这层 —— 它的谓词是 LEAST(槽位),本来就靠
         // (event_id,rnd) 边扫边过滤。
         const binJoin = plan ? '' : `CROSS JOIN unnest(ARRAY[${dSteps.join(',')}]::int[]) AS hv(h)`;
+        // The length index is partial. An outer LATERAL variable alone
+        // does not prove its predicate to PostgreSQL.
+        const lengthScope = byLength && events.every(e => FAMILY_333.includes(e))
+          ? ` AND ${FAMILY_SQL}` : '';
         const rowPred = plan ? `${gmPrefilter} AND ${diffWhere}`
-          : byLength ? ` AND ${LEN_EXPR('s')} = hv.h`
+          : byLength ? `${lengthScope} AND ${LEN_EXPR('s')} = hv.h`
             : ' AND s.htm = hv.h';
         // 长度源没有自然键那几列可带出来(也不需要),用 id 串到外层 ws。
         const keyCols = (a: string) => (byLength ? `${a}.id` : `${a}.competition_id, ${a}.event_id, ${a}.round_type_id, ${a}.group_id, ${a}.is_extra, ${a}.scramble_num`);
         const dartSql = (cmp: '>=' | '<', withOpt: boolean) => `SELECT ${RANDOM_COLS}
              FROM (SELECT ${keyCols('m')}, m.rnd
-                     FROM unnest(ARRAY[${evPlaceholders}]::varchar[]) AS ev(e)
+                     FROM unnest(?::varchar[]) AS ev(e)
                      ${binJoin}
                      CROSS JOIN LATERAL (
                        SELECT ${keyCols('s')}, s.rnd
@@ -432,10 +508,15 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
              ${OPT_JOIN}
             ORDER BY s.rnd, ws.id LIMIT ?`;
         const runDart = async (withOpt: boolean): Promise<RandomRow[]> => {
-          let r = await query<RandomRow>(dartSql('>=', withOpt), [...events, dart, count, count, count]);
+          // No equivalent scrambles exist for 333bf (0047). Scanning the
+          // entire blindfolded partition for every merged draw defeats LIMIT.
+          // The unfiltered retry below still includes its official slots.
+          const pool = withOpt || whole ? events.filter(e => e !== '333bf') : events;
+          if (!pool.length) return [];
+          let r = await query<RandomRow>(dartSql('>=', withOpt), [pool, dart, count, count, count]);
           if (r.length < count) {
             const need = count - r.length;
-            const more = await query<RandomRow>(dartSql('<', withOpt), [...events, dart, need, need, need]);
+            const more = await query<RandomRow>(dartSql('<', withOpt), [pool, dart, need, need, need]);
             r = r.concat(more);
           }
           return r;
@@ -533,7 +614,7 @@ wcaScramblesRoutes.get('/wca/scrambles/by-difficulty', async (c) => {
   const stage = c.req.query('stage') ?? '';
   const colors = c.req.query('colors') ?? '';
   const bin = Number(c.req.query('bin'));
-  if (!VARIANT_RE.test(variant) || !STAGE_RE.test(stage) || !COLORS_RE.test(colors)
+  if (!VARIANT_RE.test(variant) || !STAGE_RE.test(stage) || !validColors(variant, stage, colors)
       || !Number.isInteger(bin) || bin < 0 || bin > 60) {
     return c.json({ error: 'invalid params' }, 400);
   }
@@ -638,6 +719,10 @@ wcaScramblesRoutes.get('/wca/scrambles/by-difficulty', async (c) => {
     if (plan?.gmCol && plan.predCol !== plan.gmCol) where.push(`${plan.gmCol} <= ${bin}`);
     const params: unknown[] = [];
     if (hasEvent) { where.push('s.event_id = ?'); params.push(event); }
+    if (plan && lowHalfCross(variant, bin)) {
+      if (!hasEvent) where.push(FAMILY_SQL);
+      where.push(`s.gm_cross6 <= ${bin}`);
+    }
 
     // facet=country:该 (变体,阶段,底色,步数[,项目]) 下各国真题计数(与列表同源,前端下拉计数用)。
     // 只按 bin/subset/event 聚合(忽略 q/from/to/country),GROUP BY 比赛所属国。确定性 → 可缓存。
