@@ -10,7 +10,7 @@ import {
   type TimerWcaEventLengths,
 } from './wca-difficulty';
 
-import { timerWcaRandomRequestQuery, type TimerWcaSourceSettings } from './wca-source-config';
+import { resolveTimerWcaSourceCore, timerWcaRandomRequestQuery, type TimerWcaSourceSettings } from './wca-source-config';
 import type { TimerHttpFetch, TimerHttpResponse } from './http';
 export type { TimerHttpResponse as TimerWcaHttpResponse } from './http';
 export type TimerWcaHttpFetch = TimerHttpFetch;
@@ -20,7 +20,7 @@ export type TimerWcaHttpFetch = TimerHttpFetch;
 export const TIMER_WCA_BATCH_SIZE = 50;
 
 export function timerWcaDraftQuery(event: string | null | undefined, source: TimerWcaSourceSettings) {
-  if (!event || !timerWcaSupportsMerge(event) || source.wcaScrambleMode !== 'date'
+  if (!event || !timerWcaSupportsMerge(event) || resolveTimerWcaSourceCore(source).mode !== 'date'
     || !source.wcaDifficultyOn || !source.wcaDiffSteps.length) return '';
   return timerWcaRandomRequestQuery(event, source, TIMER_WCA_BATCH_SIZE).toString();
 }

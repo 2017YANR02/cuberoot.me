@@ -15,7 +15,8 @@ afterEach(() => { pools.splice(0).forEach(p => p.dispose()); vi.useRealTimers();
 const half: WcaSourceSpec = { ...spec, optimal: true,
   diff: { variant: 'half_xcross', stage: 'half_cross', colors: 'BGORWY', steps: [0], merged: true } };
 const draftQuery = timerWcaDraftQuery('333', { ...DEFAULT_TIMER_WCA_SOURCE_SETTINGS,
-  wcaScrambleMode: 'date', wcaDifficultyOn: true, wcaUseOptimal: true, wcaDiffVariant: 'half_xcross',
+  wcaScrambleMode: 'comp', wcaComp: '', wcaDateFrom: '2025-01-01', wcaDifficultyOn: true,
+  wcaUseOptimal: true, wcaDiffVariant: 'half_xcross',
   wcaDiffStage: 'half_cross', wcaDiffColors: 'BGORWY', wcaDiffSteps: [0], wcaDiffMerged: true });
 it('hands off one pending draft draw without serving slots until Apply', async () => {
   vi.useFakeTimers();
