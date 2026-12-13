@@ -130,7 +130,7 @@ export default function HandLab() {
     }
     return () => { studio.current?.dispose(); studio.current = null; };
   }, [attempt, setQuery]);
-  useEffect(() => { studio.current?.update({ ...query, progress, cams: cameras }); }, [query, progress, cameras, attempt]);
+  useEffect(() => { studio.current?.update({ ...query, progress, cams: cameras, mirrorPose: planner.mirror }); }, [query, progress, cameras, planner.mirror, attempt]);
   const running = playing !== null;
   useEffect(() => {
     if (!running) return;
@@ -216,7 +216,7 @@ export default function HandLab() {
         </button>
       </header>
       <div className="hl-stage">
-        <canvas ref={canvas} aria-label={shoot ? t('三机位同步预览', 'Synchronized camera previews')
+        <canvas ref={canvas} aria-label={shoot ? t('双机位同步预览', 'Two synchronized camera previews')
           : turn ? t('三阶魔方手指转动演示', '3×3 turn preview') : t('手部模型', 'Hand model')}
           onPointerDownCapture={() => { if (running && editing) update({ progress }); }}
           onDoubleClick={() => { if (!query.edit && !shoot) studio.current?.resetView(); }} />

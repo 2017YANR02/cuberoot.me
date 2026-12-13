@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { SIZE } from '../engine/define';
 import Cube from '../engine/nxn/cube';
 import HandsRig, { gripQuat, type HandsLoadState } from '../engine/hands/handsRig';
@@ -9,8 +10,10 @@ import type { StudyState } from './studyState';
 import { editControls, type EditorEvents } from './editControls';
 import { EditSession, focusWeights } from './editSession';
 import { guideColors, layout, views } from './editViews';
-import { cubeMm, horizontalFov, positionCm, slots, type CameraPlan } from './cameraPlan';
+import { cubeMm, horizontalFov, mirrorCm, monitorAspect, positionCm, slots, verticalFov, type CameraPlan, type MirrorSetup } from './cameraPlan';
 import { turnPreview } from './turnPreview';
+
+type StudioState = StudyState & { mirrorPose?: MirrorSetup };
 
 // Manual inspection uses the same local hinge axes, rest bends, corrective
 // shapes and subdivided display mesh as a driven turn. No cube contact solve.
@@ -56,9 +59,8 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(31, 1, 1, 12000);
-  const eye = new THREE.PerspectiveCamera(1, 16 / 9, 1, 12000);
-  eye.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(horizontalFov / 2)) / eye.aspect));
-  eye.updateProjectionMatrix();
+  const eye = new THREE.PerspectiveCamera(1, monitorAspect, 1, 12000);
+  let mirror: ReturnType<typeof createMirror> | undefined;
   const orbit = new OrbitControls(camera, canvas);
   const controls = editControls(canvas, guides, events, invalidate);
   let session: EditSession | undefined;
@@ -84,7 +86,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     padWarmth: { value: 0 }, isolated: { value: true }, clay: { value: false },
   };
   const surfaces = new Set<THREE.MeshStandardMaterial>();
-  let state: StudyState | undefined;
+  let state: StudioState | undefined;
   let frame = 0;
   let distance = 1;
   let ready = false;
@@ -95,7 +97,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     if (state.mode === 'shoot' && state.cams) {
-      renderCameras(state.cams, state.material === 'wire');
+      renderCameras(state.cams, state.material === 'wire', state.mirrorPose);
       return;
     }
     const panes = views(camera, w, h, session);
@@ -109,10 +111,29 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     renderer.setScissorTest(false);
     controls.paint(session, panes);
   }
+  // The mirror shares A's crop and depth buffer. Hands can obscure the glass.
+  function createMirror(cm: number) {
+    const plane = new THREE.PlaneGeometry(mirrorCm.width * cm, mirrorCm.height * cm);
+    const glass = new Reflector(plane, { textureWidth: 1024, textureHeight: 576, multisample: 0,
+      color: new THREE.Color().setScalar(.5) });
+    const rim = new THREE.MeshBasicMaterial({ color: guideColors(guides).y });
+    const frame = new THREE.Mesh(plane, rim);
+    frame.position.z = -.05 * cm;
+    frame.scale.set(1.025, 1.03, 1);
+    glass.add(frame);
+    scene.add(glass);
+    return { glass, dispose() {
+      scene.remove(glass);
+      rim.dispose();
+      glass.dispose();
+      plane.dispose();
+    } };
+  }
   // The overlay owns the responsive 16:9 frames. Use their actual CSS bounds
   // so the hit areas and crops agree even when the side panel is being resized.
-  function renderCameras(plan: CameraPlan, wire: boolean) {
+  function renderCameras(plan: CameraPlan, wire: boolean, setup?: MirrorSetup) {
     const bounds = canvas.getBoundingClientRect();
+    const cm = SIZE * cube.order * 10 / cubeMm;
     renderer.clear();
     renderer.setScissorTest(true);
     const monitors = canvas.parentElement!.querySelectorAll<HTMLElement>('[data-monitor]');
@@ -123,9 +144,23 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
       const x = box.left - bounds.left, y = bounds.bottom - box.bottom;
       renderer.setViewport(x, y, box.width, box.height);
       renderer.setScissor(x, y, box.width, box.height);
-      eye.position.fromArray(positionCm(plan[i])).multiplyScalar(SIZE * cube.order * 10 / cubeMm);
-      eye.lookAt(0, 0, 0);
+      eye.position.fromArray(positionCm(plan[i])).multiplyScalar(cm);
+      const reflection = i === 0 ? setup : undefined;
+      eye.fov = verticalFov(reflection?.fov ?? horizontalFov);
+      eye.updateProjectionMatrix();
+      if (reflection) {
+        const { glass } = mirror ??= createMirror(cm);
+        glass.position.copy(reflection.center).multiplyScalar(cm);
+        glass.lookAt(glass.position.clone().add(reflection.normal));
+        glass.visible = true;
+        eye.up.copy(reflection.up);
+        eye.lookAt(eye.position.clone().add(reflection.direction));
+      } else {
+        eye.up.set(0, 1, 0);
+        eye.lookAt(0, 0, 0);
+      }
       renderView(eye, wire);
+      if (mirror) mirror.glass.visible = false;
     }
     renderer.setScissorTest(false);
   }
@@ -170,7 +205,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     const height = turn ? Math.max(485, 846 / camera.aspect) : Math.max(818, 665 / camera.aspect);
     distance = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     if (state.mode === 'shoot') {
-      // Keep the studio lights in one fixed world frame across all three cameras.
+      // Keep the studio lights in one fixed world frame across both cameras.
       orbit.target.set(0, 0, 0);
       camera.position.set(0, .75, 1).normalize();
     } else if (view) {
@@ -208,7 +243,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
   orbit.addEventListener('change', invalidate);
   orbit.addEventListener('end', () => saveView(currentView()));
 
-  function update(next: StudyState) {
+  function update(next: StudioState) {
     const prev = state;
     state = next;
     const shoot = next.mode === 'shoot';
@@ -322,6 +357,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
       orbit.dispose();
       cancelAnimationFrame(frame);
       preview.release();
+      mirror?.dispose();
       rig.dispose();
       cube.dispose();
       renderer.dispose();

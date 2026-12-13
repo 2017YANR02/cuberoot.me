@@ -37,29 +37,28 @@
 .hl-cameras .hl-slider { grid-template-columns: 4.5em 1fr 4.9em; gap: .4em; }
 .hand-lab :is([data-slot=A], [data-monitor=A]) { --cam: var(--accent); }
 .hand-lab :is([data-slot=B], [data-monitor=B]) { --cam: var(--signal-info); }
-.hand-lab :is([data-slot=C], [data-monitor=C]) { --cam: var(--signal-success); }
 .hand-lab [data-slot] { color: var(--cam); }
 .hl-floor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-}
-.hl-floor svg { width: 100%; max-width: 155px; justify-self: center; }
-.hl-floor text { fill: var(--muted-foreground); font-size: 11px; text-anchor: middle; }
-.hl-floor text.hl-marker { fill: var(--background); font-weight: 700; }
-.hl-floor button {
-  display: flex;
   width: 100%;
-  gap: 9px;
-  text-align: start;
-  font-size: .86rem;
-  align-items: center;
-  min-height: 38px;
+  align-self: center;
+  aspect-ratio: 16 / 9;
+  user-select: none;
 }
-.hl-floor button b { font-size: .94rem; }
-.hl-floor button span { color: var(--muted-foreground); }
-.hl-floor button:is([aria-pressed=true], :hover, :focus-visible) span { color: var(--foreground); }
+.hl-floor text { fill: var(--muted-foreground); font-size: 12px; }
+.hl-floor .hl-marker { fill: var(--background); font-weight: 700; }
+.hl-floor .hl-glass { color: var(--signal-success); }
+.hl-floor .hl-glass text { fill: currentColor; font-weight: 600; }
+.hl-positions { display: grid; gap: 2px; }
+.hl-positions button {
+  display: flex;
+  gap: 10px;
+  font-size: .88rem;
+  align-items: center;
+  min-height: 30px;
+}
+.hl-positions button b { width: 1.3em; font-weight: 600; }
+.hl-positions button span { color: var(--muted-foreground); }
+.hl-positions button:is([aria-pressed=true], :hover, :focus-visible) span { color: var(--foreground); }
 .hl-cameras p { color: var(--muted-foreground); font-size: .86rem; line-height: 1.6; }
 .hl-plan-notes, .hl-tuning > summary { font-size: .8rem; color: var(--muted-foreground); }
 .hl-plan-notes button { color: var(--accent); }
@@ -69,8 +68,6 @@
 .hl-tuning > :is(section, .bool-toggle) { margin-top: 14px; }
 .hl-tuning .hl-cameras h2 { font-size: .88rem; }
 @container (max-width: 290px) {
-  .hl-floor { gap: 8px; }
-  .hl-floor button { gap: 6px; font-size: .81rem; }
   .hl-camera-tabs .lg-segmented { --lg-tab-width: 38px; }
 }
 
@@ -130,6 +127,8 @@
 @container (max-width: 520px) or (max-height: 470px) {
   .hl-monitors { --reserve: 10px; }
   .hand-lab[data-shoot] .hl-hint { display: none; }
+  .hl-floor text { font-size: 17px; }
+  .hl-floor .hl-marker { font-size: 15px; }
 }
 @container (max-aspect-ratio: 4/5) {
   .hl-monitors, .hand-lab[data-focus] .hl-monitors {
@@ -151,6 +150,9 @@
 @media (max-width: 715px) and (orientation: portrait), (max-width: 630px) {
   .hand-lab[data-shoot]:not([data-focus]) { grid-template-rows: auto minmax(0, min(90vw, 50dvh)) minmax(0, 1fr); }
   .hand-lab[data-shoot] .hl-panel { gap: 10px; }
+  .hand-lab[data-shoot] .hl-panel section + section { padding-top: 8px; }
+  .hl-positions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .hl-positions button { gap: 4px; font-size: .8rem; line-height: 1.25; }
 }
 .hl-shot-pick .hl-mirror-note {
   grid-column: 1 / -1;
