@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { FAMILY_333, sampleDifficulty } from '../utils/wca-difficulty-index.js';
+import { FAMILY_333, getStepsLayout, sampleDifficulty, type StepsLayout } from '../utils/wca-difficulty-index.js';
 import { query } from '../db/connection.js';
 
 /**
@@ -41,26 +41,6 @@ const OPT_JOIN = `LEFT JOIN wca_scramble_optimal o
 //   2) 稀有档(所选各底色槽的该步数值全库计数 ≤ K,尾部值表 = layout.tails)按色拆分支直查
 //      wca_scramble_steps_rare 侧表((slot,val) PK 直达,候选 ≤ 6×K;先 LIMIT 再 join 取文本);
 //   3) 其余走 (event_id,rnd) 覆盖索引 index-only 飞镖扫描(0062;常见 bin LIMIT 提前停,ms 级)。
-type StepsLayout = {
-  revision: string;
-  variants?: Record<string, Record<string, Record<string, number>>>;
-  tails?: Record<string, number[]>; // 1-based slot → 侧表覆盖的步数值(与 rare 表同事务替换)
-  rare_k?: number;
-};
-async function getStepsLayout(): Promise<StepsLayout | null> {
-  // Validate the revision even on cache hits. A newly published stage must
-  // never be interpreted using the preceding generation's column offsets.
-  try {
-    const [row] = await query<{ layout: Omit<StepsLayout, 'revision'>; revision: string }>(
-      'SELECT layout, xmin::text AS revision FROM wca_scramble_steps_meta WHERE id = 1',
-    );
-    return row ? { ...row.layout, revision: row.revision } : null;
-  } catch (err) {
-    console.error('[wca-scrambles] steps layout read failed:', err);
-    return null;
-  }
-}
-
 const VARIANT_RE = /^[a-z0-9_]{1,24}$/;
 const STAGE_RE = /^[a-z0-9_]{1,32}$/;
 const COLORS_RE = /^[BGORWY]{1,6}$/;
@@ -319,54 +299,6 @@ function toScrambleMeta(r: RandomRow) {
   };
 }
 
-// Resolve only the sampled (event, rnd) keys. Recheck their exact stage
-// and the publication revision in SQL. Collisions, changed source data or a
-// partial optimal sample must fall back, never be reported as a closed pool.
-async function indexedRandom(
-  plan: DiffPlan, revision: string, bins: number[], events: string[], count: number,
-  optimal: boolean, from: string, to: string,
-): Promise<RandomRow[] | null> {
-  const sample = await sampleDifficulty({ slots: plan.subsetSlots, revision, bins, events, from, to, optimal }, count)
-    .catch(err => { console.error('[wca-scrambles] index read failed', err); return null; });
-  if (!sample) return null;
-  if (!sample.keys.length) return [];
-  const params: unknown[] = [];
-  const keys = sample.keys.map(({ event, rnd }, i) => {
-    params.push(event, rnd);
-    return `(?::varchar, ?::float8, ${i})`;
-  });
-  params.push(revision);
-  if (from) params.push(from);
-  if (to) params.push(to);
-  const rows = await query<RandomRow & { pos: number }>(
-    `SELECT ${RANDOM_COLS}, k.pos
-       FROM (VALUES ${keys.join(',')}) k(event_id, rnd, pos)
-       CROSS JOIN LATERAL (
-         SELECT competition_id, event_id, round_type_id, group_id, is_extra, scramble_num
-           FROM wca_scramble_steps s
-          WHERE s.event_id = k.event_id AND s.rnd = k.rnd
-            AND ${plan.predCol} IN (${bins.join(',')}) LIMIT 2
-       ) s
-       CROSS JOIN LATERAL (
-         SELECT w.* FROM wca_scrambles w
-          WHERE w.competition_id = s.competition_id AND w.event_id = s.event_id
-            AND w.round_type_id = s.round_type_id AND w.group_id = s.group_id
-            AND w.is_extra = s.is_extra AND w.scramble_num = s.scramble_num
-          ORDER BY w.rnd, w.id LIMIT 1
-       ) ws
-       LEFT JOIN wca_competitions c ON c.id = s.competition_id
-       ${OPT_JOIN}
-      WHERE EXISTS (SELECT FROM wca_scramble_steps_meta WHERE id = 1 AND xmin::text = ?)
-        ${from ? 'AND c.start_date >= ?' : ''} ${to ? 'AND c.start_date <= ?' : ''}
-      ORDER BY k.pos`, params,
-  );
-  if (rows.length !== sample.keys.length || rows.some((row, i) => row.pos !== i)) return null;
-  if (!optimal) return rows;
-  const preferred = rows.filter(row => row.optimal_scramble);
-  if (preferred.length < count && !sample.complete) return null;
-  return (preferred.length ? preferred : rows).slice(0, count);
-}
-
 wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
   const event = c.req.query('event') ?? '';
   if (!/^[0-9a-z]{2,6}$/.test(event)) return c.json({ error: 'invalid event' }, 400);
@@ -397,25 +329,27 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
       const byLength = isLengthFilter(dVariant, dStage);
       const derived = !whole && !byLength;   // 只有阶段筛要查 steps 布局
       const srcTable = whole ? WHOLE_TABLE : byLength ? SCRAMBLES_TABLE : STEPS_TABLE;
-      const layout = derived ? await getStepsLayout() : null;
+      const layout = await getStepsLayout();
       const plan = derived ? planDifficulty(layout, dVariant, dStage, dColors) : null;
       // 布局未就绪(冷启动 / meta 读取失败)是「暂态不可用」,非「该难度无真题」。用 503 而非 404,
       // 客户端据此重试而不是误判为空(404 专留给查询成功但 0 行的「确实无匹配」,见末尾)。
       if (derived && !plan) return c.json({ error: 'difficulty data not available', event }, 503);
 
-      const maxStep = Math.max(...dSteps);
-      const lowHalf = lowHalfCross(dVariant, maxStep);
-      const rare = plan && rareCovers(layout, plan, dSteps);
-      if (plan && layout && !rare && !lowHalf) {
-        const rows = await indexedRandom(plan, layout.revision, dSteps, events, count, !!optFilter,
-          hasFrom ? from : '', hasTo ? to : '');
-        if (rows) {
+      if (layout) {
+        const scrambles = sampleDifficulty({
+          revision: layout.revision, metric: plan ? plan.subsetSlots : byLength ? 'length' : 'htm',
+          bins: dSteps, events, optimal: !!optFilter, from: hasFrom ? from : '', to: hasTo ? to : '',
+        }, count);
+        if (scrambles) {
           c.header('Cache-Control', 'no-store');
-          if (!rows.length) return c.json({ error: 'no scrambles for difficulty', event }, 404);
-          return c.json({ event, scrambles: rows.map(toScrambleMeta) });
+          if (!scrambles.length) return c.json({ error: 'no scrambles for difficulty', event }, 404);
+          return c.json({ event, scrambles });
         }
       }
 
+      const maxStep = Math.max(...dSteps);
+      const lowHalf = lowHalfCross(dVariant, maxStep);
+      const rare = plan && rareCovers(layout, plan, dSteps);
       // 稀有档:所选 bins 全部命中侧表尾部 → 直查侧表(候选 ≤ 6×K×|bins|,先 LIMIT 再 join 取文本)。
       // tails 按全 event 合并计数 → 按 events 过滤后 0 行 = 该(些)项目在此难度档确实无真题(可靠 404)。
       // 侧表主键是 (slot,val,...),event_id 不是前导列 —— 合并与否都走同一段 (slot,val) 直达,代价相同。
