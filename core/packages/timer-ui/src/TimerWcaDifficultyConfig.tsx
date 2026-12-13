@@ -155,8 +155,11 @@ export function TimerWcaDifficultyConfig({
     normalized.wcaDiffMerged,
   ]);
 
+  // While editing, reuse the same correction for preview, native thumb moves
+  // and Apply. A closed dialog only needs it when the signatures change.
+  const draftPatch = draft && reconcileTimerWcaDifficultySettings(normalized, model);
   useEffect(() => {
-    const patch = reconcileTimerWcaDifficultySettings(normalized, model);
+    const patch = draftPatch ?? reconcileTimerWcaDifficultySettings(normalized, model);
     if (Object.keys(patch).length) onChange(patch);
     // Primitive signatures prevent a host-created settings object from
     // retriggering normalization with no semantic change.
@@ -166,7 +169,7 @@ export function TimerWcaDifficultyConfig({
   const canPreview = draft !== null && !disabled && model.canDifficulty && !model.locked;
   const selection = (value?: [number, number]) => ({
     ...draft,
-    ...reconcileTimerWcaDifficultySettings(normalized, model),
+    ...draftPatch,
     ...timerWcaDifficultyRangePatch(settings, model, value),
   });
   const preview = canPreview ? timerWcaDraftQuery(wcaEventId, { ...settings, ...selection() }, savedSettings) : '';

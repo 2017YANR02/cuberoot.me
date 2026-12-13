@@ -70,7 +70,7 @@ describe('mini program build graph state', () => {
     const pool = context.NativeWca.createNativeWcaPool();
     try {
       const row = await pool.nextWcaRow({ event: '333', mode: 'date', comp: '', compName: '', round: '', group: '', from: '', to: '', optimal: false });
-      expect(requests).toEqual(['https://api.cuberoot.me/v1/wca/scrambles/random?event=333&count=50']);
+      expect(requests).toEqual(['https://api.cuberoot.me/v1/wca/scrambles/random?event=333&count=50&reserve=1']);
       expect(row).toMatchObject({ scramble: 'R U', meta: { ci: 'Fixture2026', n: 1 } });
     } finally { pool.dispose(); }
   });
