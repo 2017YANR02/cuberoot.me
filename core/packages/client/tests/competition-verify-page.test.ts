@@ -77,13 +77,14 @@ vi.mock('next/script', async () => {
 
 it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('handles Turnstile %s without a redirect loop', async scenario => {
   const replace = vi.fn();
+  const reload = vi.fn();
   const render = vi.fn().mockReturnValue('widget');
   const remove = vi.fn();
-  vi.stubGlobal('window', { location: { replace }, turnstile: { render, remove } });
+  vi.stubGlobal('window', { location: { replace, reload }, turnstile: { render, remove } });
   const denied = () => Response.json({ scope: 'competition' }, { status: 403 });
   const fetcher = vi.fn().mockResolvedValueOnce(denied())
     .mockResolvedValueOnce(Response.json({ id: 'nonce', sitekey: 'site', action: 'competition_access' }));
-  if (scenario !== 'script-error') fetcher.mockResolvedValueOnce(Response.json({}, { status: scenario === 'provider-down' ? 503 : 200 }));
+  if (scenario !== 'script-error') fetcher.mockResolvedValueOnce(Response.json({}, { status: scenario === 'provider-down' ? 503 : 200, headers: { 'x-request-id': '0123456789abcdef0123456789abcdef' } }));
   fetcher.mockResolvedValueOnce(scenario === 'pass' ? new Response(null, { status: 204 }) : denied())
     .mockResolvedValueOnce(Response.json({ id: 'image', image: 'data:image/svg+xml;base64,PHN2Zy8+' }));
   vi.stubGlobal('fetch', fetcher);
@@ -109,8 +110,18 @@ it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('h
       expect(replace).not.toHaveBeenCalled();
       if (scenario === 'blocked-cookie') expect(host.textContent).toContain('Cookie');
       else {
+        expect(host.querySelector('input')).toBeNull();
+        expect(fetcher).toHaveBeenCalledTimes(scenario === 'script-error' ? 2 : 3);
+        if (scenario === 'provider-down') expect(host.textContent).toContain('查询编号 456789abcdef');
+        else expect(host.textContent).not.toContain('查询编号');
+        const [retry, image] = host.querySelectorAll('button');
+        expect(retry.textContent).toContain('重新自动验证');
+        await act(async () => retry.click());
+        expect(reload).toHaveBeenCalledTimes(1);
+        await act(async () => image.click());
         expect(fetcher.mock.lastCall![0]).toBe('/v1/competition-access/challenge');
         expect(host.querySelector('img')).not.toBeNull();
+        expect(host.textContent).not.toContain('查询编号');
       }
     }
   } finally { await act(async () => root.unmount()); }

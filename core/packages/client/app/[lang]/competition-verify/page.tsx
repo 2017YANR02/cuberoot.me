@@ -20,6 +20,14 @@ export default function CompetitionVerifyPage() {
   const [error, setError] = useState('');
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [showImage, setShowImage] = useState(false);
+  const [autoFailure, setAutoFailure] = useState<{ reference?: string } | null>(null);
+  function automaticFailure(response?: Response) {
+    const id = response?.headers.get('x-request-id');
+    const reference = id && /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)
+      ? id.slice(-12) : undefined;
+    setBusy(false);
+    setAutoFailure({ reference });
+  }
   const [siteWideProtection, setSiteWideProtection] = useState(false);
   function blockedMessage(response: Response) {
     const seconds = Number(response.headers.get('retry-after'));
@@ -30,6 +38,7 @@ export default function CompetitionVerifyPage() {
     return t('当前网络 IP 被临时限制，验证码也暂时不可用。请稍后重试或联系站点管理员。', 'This network IP is temporarily blocked, including verification. Try again later or contact the site administrator.');
   }
   async function refresh(imageOnly = false, signal?: AbortSignal) {
+    setAutoFailure(null);
     setShowImage(imageOnly);
     setBusy(true); setError(''); setChallenge(null); setAnswer(''); setNeedsRefresh(false);
     try {
@@ -48,8 +57,10 @@ export default function CompetitionVerifyPage() {
       const path = imageOnly ? '/v1/competition-access/challenge' : '/v1/competition-access/challenge?v=2';
       const response = await fetch(apiUrl(path), { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15_000) });
       if (signal?.aborted) return;
-      if (!response.ok) setShowImage(true);
-      if (response.status === 403) throw new Error(blockedMessage(response));
+      if (response.status === 403) {
+        setShowImage(true);
+        throw new Error(blockedMessage(response));
+      }
       if (!response.ok) throw new Error(response.status === 429 ? t('操作太频繁，请一分钟后重试。', 'Too many attempts. Try again in one minute.') : t('验证码暂时无法加载，请重试。', 'Could not load the image. Please retry.'));
       const next: ImageChallenge | TurnstileChallenge = await response.json();
       if (signal?.aborted) return;
@@ -77,11 +88,11 @@ export default function CompetitionVerifyPage() {
         if (!automatic) throw error;
         return null;
       });
-      if (!response) return refresh(true);
+      if (!response) return automaticFailure();
       if (!response.ok) {
         const failure = await response.json().catch(() => null);
         if (response.status === 429) throw new Error(t('操作太频繁，请一分钟后重试。', 'Too many attempts. Try again in one minute.'));
-        if (automatic && response.status !== 403) return refresh(true);
+        if (automatic && response.status !== 403) return automaticFailure(response);
         if (failure?.code === 'captcha_incorrect') {
           const remaining = failure.attemptsRemaining;
           throw new Error(remaining === 1 || remaining === 2
@@ -116,7 +127,17 @@ export default function CompetitionVerifyPage() {
           : error ? <>
             <p role="alert">{error}</p>
             <button className="competition-verification-action" type="button" onClick={() => void refresh()}>{t('重试', 'Retry')}</button>
-          </> : <Turnstile challenge={challenge} onToken={token => void submit(token)} onFallback={() => void refresh(true)} />}
+          </> : <>
+            {autoFailure ? <>
+              <h1>{t('自动验证未完成', 'Verification could not finish')}</h1>
+              <p role="alert">{t('请重试，或改用图片验证码。', 'Try again or use an image code.')}</p>
+              {autoFailure.reference && <p className="competition-verification-note">{t('查询编号', 'Reference')} {autoFailure.reference}</p>}
+            </> : <Turnstile challenge={challenge} onToken={token => void submit(token)} onError={automaticFailure} />}
+            <div className="competition-verification-options">
+              {autoFailure && <button className="competition-verification-action" type="button" onClick={() => window.location.reload()}>{t('重新自动验证', 'Retry automatic verification')}</button>}
+              <button className="competition-verification-action" type="button" onClick={() => void refresh(true)}>{t('改用图片验证码', 'Use an image code instead')}</button>
+            </div>
+          </>}
       </> : !showImage ? <>
         <h1>{t('正在确认访问状态…', 'Checking access…')}</h1>
         <p role="status">{error || t('请稍候，正在返回原页面。', 'Please wait while we return to your page.')}</p>

@@ -8,6 +8,8 @@
 
 验证页先检查访问状态，仅在需要验证时请求 `/v1/competition-access/challenge?v=2`。API 使用 [Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) 核验令牌、页面域名、用途和一次性随机编号，成功后沿用现有浏览器凭证。上线时在主域及 next 线路确认自动回跳、跨比赛通行、禁用第三方脚本时的图片验证，以及未通过验证时拒绝读取。官方测试组件只用于隔离预览，不能证明生产密钥、真实风险判断或大陆网络可用性。
 
+新版验证页在自动验证未完成时提供重试和手动切换图片的选项。遇到 503 或直接出现图片，按[Turnstile 故障排查](request-observability.md#turnstile-故障排查)用查询编号或时间查服务端记录。
+
 ## 比赛成绩验证
 
 2026-11-27 对 03:53–04:08（洛杉矶时间）日志中确认要封的 425 个来源，阿里云按连接 IP 加入 `/etc/nginx/cuberoot-permanent-comp-bans.conf`。Vercel 原有 WAF 名单接近容量上限，这批地址另外存放在项目 CDN 的三条 `Competition source denial 2026-11-27` 路由中。路由在成绩回源规则前按平台写入的客户端地址精确匹配，拒绝比赛详情和成绩相关路径并返回 403。核对两端名单时，Vercel 侧合并 WAF 与已发布的 CDN 路由后去重。两端各覆盖 20,587 个地址，当中 5 个在本批追加前已封。

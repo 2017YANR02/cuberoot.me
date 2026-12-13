@@ -14,3 +14,4 @@
 .competition-verification .competition-verification-submit { width: 100%; background: var(--primary); color: var(--primary-foreground); padding: 12px; }
 .competition-verification-note { font-size: 13px; margin-bottom: 0; }
 .competition-verification-widget { display: flex; justify-content: center; margin: 16px 0; }
+.competition-verification-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
