@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { SIZE } from '../engine/define';
 import Cube from '../engine/nxn/cube';
 import HandsRig, { gripQuat, type HandsLoadState } from '../engine/hands/handsRig';
 import { HAND_DIGITS, type HandModel } from '../engine/hands/handModel';
@@ -8,6 +9,8 @@ import type { StudyState } from './studyState';
 import { editControls, type EditorEvents } from './editControls';
 import { EditSession, focusWeights } from './editSession';
 import { guideColors, layout, views } from './editViews';
+import { cubeMm, horizontalFov, positionCm, slots, type CameraPlan } from './cameraPlan';
+import { turnPreview } from './turnPreview';
 
 // Manual inspection uses the same local hinge axes, rest bends, corrective
 // shapes and subdivided display mesh as a driven turn. No cube contact solve.
@@ -49,10 +52,13 @@ function poseHand(model: HandModel, state: StudyState) {
 }
 
 export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement, report: (phase: HandsLoadState['hands']) => void,
-  saveView: (view: StudyState['view']) => void, events: EditorEvents) {
+  saveView: (view: StudyState['view']) => void, events: EditorEvents & { unavailable(value: boolean): void }) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(31, 1, 1, 12000);
+  const eye = new THREE.PerspectiveCamera(1, 16 / 9, 1, 12000);
+  eye.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(horizontalFov / 2)) / eye.aspect));
+  eye.updateProjectionMatrix();
   const orbit = new OrbitControls(camera, canvas);
   const controls = editControls(canvas, guides, events, invalidate);
   let session: EditSession | undefined;
@@ -63,6 +69,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
   const cube = new Cube(3, false, { useStackKernel: false });
   const front = cube.table.groups.z[2];
   const rig = new HandsRig();
+  const preview = turnPreview(cube, rig);
   const { x, y, z } = cube.table.groups;
   rig.attachCube({ order: cube.order, instancedRenderer: cube.instancedRenderer, table: { groups: { x, y, z } } });
   rig.setEnabled(true);
@@ -87,6 +94,10 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     if (!ready || !state) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    if (state.mode === 'shoot' && state.cams) {
+      renderCameras(state.cams, state.material === 'wire');
+      return;
+    }
     const panes = views(camera, w, h, session);
     if (session) session.ghost.material.color.setStyle(guideColors(guides).muted);
     renderer.setScissorTest(panes.length > 1);
@@ -97,6 +108,26 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     }
     renderer.setScissorTest(false);
     controls.paint(session, panes);
+  }
+  // The overlay owns the responsive 16:9 frames. Use their actual CSS bounds
+  // so the hit areas and crops agree even when the side panel is being resized.
+  function renderCameras(plan: CameraPlan, wire: boolean) {
+    const bounds = canvas.getBoundingClientRect();
+    renderer.clear();
+    renderer.setScissorTest(true);
+    const monitors = canvas.parentElement!.querySelectorAll<HTMLElement>('[data-monitor]');
+    for (const monitor of monitors) {
+      const i = slots.indexOf(monitor.dataset.monitor as typeof slots[number]);
+      const box = monitor.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      const x = box.left - bounds.left, y = bounds.bottom - box.bottom;
+      renderer.setViewport(x, y, box.width, box.height);
+      renderer.setScissor(x, y, box.width, box.height);
+      eye.position.fromArray(positionCm(plan[i])).multiplyScalar(SIZE * cube.order * 10 / cubeMm);
+      eye.lookAt(0, 0, 0);
+      renderView(eye, wire);
+    }
+    renderer.setScissorTest(false);
   }
   function renderView(eye: THREE.Camera, wire: boolean) {
     if (!wire && !shading.focusDigit.value) {
@@ -134,11 +165,15 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
   }
   function fit(view: StudyState['view']) {
     if (!state) return;
-    const turn = state.mode === 'turn';
+    const turn = state.mode !== 'pose';
     const side = state.side === 'L' ? -1 : 1;
     const height = turn ? Math.max(485, 846 / camera.aspect) : Math.max(818, 665 / camera.aspect);
     distance = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-    if (view) {
+    if (state.mode === 'shoot') {
+      // Keep the studio lights in one fixed world frame across all three cameras.
+      orbit.target.set(0, 0, 0);
+      camera.position.set(0, .75, 1).normalize();
+    } else if (view) {
       orbit.target.fromArray(view);
       camera.position.fromArray(view, 3);
     } else {
@@ -160,7 +195,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     if (!width || !height) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
     renderer.setSize(width, height, false);
-    const [main] = layout(width, height, !!state?.edit && state.multi);
+    const [main] = layout(width, height, !!state?.edit && state.multi && state.mode !== 'shoot');
     // OrbitControls normalizes cursor zoom against its whole DOM element.
     // Split views orbit the shared target instead of the adjacent viewport.
     orbit.zoomToCursor = main.w === width && main.h === height;
@@ -176,13 +211,16 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
   function update(next: StudyState) {
     const prev = state;
     state = next;
+    const shoot = next.mode === 'shoot';
+    orbit.enabled = !shoot;
     const switched = prev?.mode !== next.mode || prev.side !== next.side;
-    if ((prev?.edit && prev.multi) !== (next.edit && next.multi)) resize();
+    if ((prev?.edit && prev.multi && prev.mode !== 'shoot') !== (next.edit && next.multi && !shoot)) resize();
     else if (switched || next.view !== prev.view) fit(next.view);
     const models = rig.inspectionModels;
     if (!models || !ready) return;
-    const turn = next.mode === 'turn';
-    const changed = switched || (turn ? prev.progress !== next.progress : HAND_DIGITS.some(d => prev[d] !== next[d]));
+    const turn = next.mode !== 'pose';
+    const changed = switched || (shoot && (prev.move !== next.move || prev.trick !== next.trick))
+      || (turn ? prev.progress !== next.progress : HAND_DIGITS.some(d => prev[d] !== next[d]));
     const rebuild = changed || prev?.edit !== next.edit || (next.edit && (
       prev.hand !== next.hand || prev.finger !== next.finger || prev.joint !== next.joint || prev.frames !== next.frames ||
       prev.tool !== next.tool || prev.spin !== next.spin || prev.skeleton !== next.skeleton || prev.pin !== next.pin || prev.multi !== next.multi ||
@@ -192,40 +230,33 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
       session.dispose();
       session = undefined;
     }
-    const dir = next.side === 'L' ? -1 : 1;
-    // A zero angle ends a gesture in the simulator. Re-seat the driver
-    // before sampling zero, otherwise the previous press survives a rewind.
-    if (switched || (turn && next.progress === 0 && prev.progress !== 0)) {
-      if (front.isPreviewing) {
-        front.angle = 0;
-        front.drop();
-      }
-      rig.setGrips(gripQuat('home'), gripQuat('home'));
+    if (switched) {
+      preview.release();
+      if (!turn) rig.setGrips(gripQuat('home'), gripQuat('home'));
       for (const side of ['L', 'R'] as const) models[side].group.visible = turn || next.side === side;
     }
-    if (turn && (switched || prev.progress !== next.progress)) {
-      // Keep the group in preview even at 90°. The real rig sees the
-      // intended turn sign when scrubbing backwards or jumping to the end.
-      if (!front.isPreviewing) {
-        for (let i = 0; i < 60 && rig.prepareTwist('z', [2], dir, 1); i++) rig.tick(16, false, false);
-        front.holdPreview(dir * Math.PI / 2);
-      }
-      front.angle = dir * Math.PI / 2 * (next.progress / 100);
-      rig.tick(0, false, false);
-    } else if (!turn && changed) {
-      poseHand(models[next.side], next);
+    if (changed) {
+      const move = shoot ? next.move : next.side === 'L' ? "F'" : 'F';
+      events.unavailable(turn && !preview.sample(move, shoot ? next.trick : 'auto', next.progress));
+      if (!turn) poseHand(models[next.side], next);
     }
     if (!prev || prev.skeleton !== next.skeleton) {
       rig.setSkeletonVisible(next.skeleton);
       rig.setNailsVisible(!next.skeleton);
     }
     if (!prev || prev.tone !== next.tone) rig.setSkinTone(next.tone);
-    if (next.edit && !session) {
+    if (shoot && next.edit && next.trick === 'auto' && (next.move === 'F' || next.move === "F'") && !session) {
+      // Preview existing F/F' edits without enabling handles or writing keyframes.
+      const side = next.move === 'F' ? 'R' : 'L';
+      if (next.frames.some(f => f.track.startsWith('t' + side))) {
+        session = new EditSession({ ...next, mode: 'turn', side, ghost: false }, models, front.angle);
+      }
+    } else if (!shoot && next.edit && !session) {
       session = new EditSession(next, models, turn ? front.angle : null);
       scene.add(session.ghost);
       controls.set(session);
     }
-    const digit = session && next.dim
+    const digit = !shoot && session && next.dim
       ? (HAND_DIGITS.indexOf(next.finger) + 1) * models[session.side].side : 0;
     if (digit && session && digit !== shading.focusDigit.value) {
       for (const model of Object.values(models)) focusWeights(model, model === models[session.side] ? next.finger : undefined);
@@ -237,7 +268,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
         mat.needsUpdate = true;
       }
     }
-    cube.visible = turn && next.cube;
+    cube.visible = shoot || (turn && next.cube);
     shading.isolated.value = !cube.visible;
     shading.clay.value = next.material !== 'skin';
     shading.padWarmth.value = next.warmth / 100;
@@ -290,6 +321,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
       session?.dispose();
       orbit.dispose();
       cancelAnimationFrame(frame);
+      preview.release();
       rig.dispose();
       cube.dispose();
       renderer.dispose();

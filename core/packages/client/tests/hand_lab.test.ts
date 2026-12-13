@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
 import { Group, MathUtils, Quaternion, Vector3 } from 'three';
+import {
+  cameraParsers, choices, initialPlan, moves, positionCm, recordingMove, recordingMoves, reflectPlan, shot,
+} from '@/app/[lang]/sim/hand/cameraPlan';
 import { captureFinger } from '@/app/[lang]/sim/hand/editKinematics';
 import { editParsers, neutral, sampleTrack, type Frame } from '@/app/[lang]/sim/hand/editTrack';
 import { strokeLimits } from '@/app/[lang]/sim/engine/hands/distalContact';
@@ -78,4 +81,43 @@ it('round trips keyed adjustments without leaking across fingers, hands or moves
   expect(sampleTrack(keys, 'tLL1', 1000).angles).toEqual(keys[1].angles);
   for (const track of ['tRL1', 'tLR1', 'tLL2', 'pLL1']) expect(sampleTrack(keys, track, 500).angles).toEqual(neutral);
   expect(editParsers.frames.parse('tLL1.0.0.0.NaN.0.0.0.0')).toBeNull();
+});
+
+it('records each left-right pair once while keeping wrist direction, wide layers and finger tricks', () => {
+  expect(['L', "L'", 'Lw2', "U'", "U2'", 'F', "M'", "x'"].map(recordingMove))
+    .toEqual(["R'", 'R', "Rw2'", 'U', 'U2', "F'", "M'", "x'"]);
+  const recordings = recordingMoves.flatMap(move => choices(move).map(trick => shot(move, trick).key));
+  expect(new Set(recordings).size).toBe(50);
+  for (const move of moves) {
+    for (const trick of choices(move)) {
+      const take = shot(move, trick), source = shot(take.recording, trick);
+      expect(recordings).toContain(source.key);
+      expect(source.trick).toBe(trick);
+      if (move === source.move) continue;
+      expect(source.mirror).toBe(move);
+      expect(take.axis).toBe(source.axis);
+      // L and R' turn about +X in the same signed direction at opposite depths.
+      expect(take.dir).toBe(source.axis === 'x' ? source.dir : -source.dir);
+      expect(take.quarters).toBe(source.quarters);
+      expect(take.layers).toEqual(source.axis === 'x' ? source.layers.map(n => 2 - n).reverse() : source.layers);
+      if (source.driver.kind === 'flick' && take.driver.kind === 'flick') {
+        expect(take.driver.hand).not.toBe(source.driver.hand);
+        expect(take.driver.finger).toBe(source.driver.finger);
+        expect(take.driver.finger2).toBe(source.driver.finger2);
+      }
+    }
+  }
+});
+
+it('mirrors the camera bearing only and validates all three positions on link import', () => {
+  const { cams } = cameraParsers;
+  const plan = cams.parse('-12,44,31,-8,76,36,-65,14,34')!;
+  const mirrored = reflectPlan(plan);
+  expect(cams.serialize(mirrored)).toBe('12,44,31,8,76,36,65,14,34');
+  expect(reflectPlan(mirrored)).toEqual(plan);
+  expect(positionCm([0, 0, 30])).toEqual([0, 0, 30]);
+  expect(positionCm([90, 0, 30])[0]).toBeCloseTo(30);
+  expect(initialPlan(shot("U'", 'middle'))).toEqual(reflectPlan(initialPlan(shot('U', 'middle'))));
+  expect(cams.parse('-12,44,31,-8,76,36')).toBeNull();
+  expect(cams.parse('-12,44,31,-8,76,36,-65,91,34')).toBeNull();
 });

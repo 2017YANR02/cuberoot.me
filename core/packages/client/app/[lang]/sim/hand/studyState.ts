@@ -1,6 +1,7 @@
 import { createParser, createSerializer, parseAsBoolean, parseAsStringEnum, type inferParserType } from 'nuqs';
 import { SKIN_TONES, DEFAULT_SKIN_TONE, type SkinTone } from '../engine/hands/skinTone';
 import { editParsers } from './editTrack';
+import { cameraParsers } from './cameraPlan';
 
 export const poses = {
   pinch: { thumb: 61, index: 65, middle: 8, ring: 14, pinky: 20 },
@@ -35,7 +36,8 @@ const view = createParser({
 
 export const studyParsers = {
   ...editParsers,
-  mode: parseAsStringEnum(['pose', 'turn'] as const).withDefault('pose'),
+  ...cameraParsers,
+  mode: parseAsStringEnum(['pose', 'turn', 'shoot'] as const).withDefault('pose'),
   side: parseAsStringEnum(['L', 'R'] as const).withDefault('L'),
   material: parseAsStringEnum(['skin', 'clay', 'wire'] as const).withDefault('skin'),
   tone: parseAsStringEnum(tones).withDefault(DEFAULT_SKIN_TONE),
