@@ -194,7 +194,7 @@ it('uses an ordinary draw’s reserve for 2–9 and 3–8 without a request, a f
       steps: [1, 1, 1, 1, ...([0, 11].includes(i) ? [1, 2] : i === 12 ? [9, 9] : i === 13 ? [255, 255] : [4, 6])],
     })),
   };
-  const fetcher = vi.fn(async (_url: string) => new Response(JSON.stringify({ scrambles: [item(100)], reserve })));
+  const fetcher = vi.fn(async (_url: unknown) => new Response(JSON.stringify({ scrambles: [item(100)], reserve })));
   const adapter = createTimerWcaDifficultyDataAdapter({ apiUrl: p => p, statsUrl: p => p, fetcher });
   const p = pool(fetcher, { difficulty: adapter });
   await p.nextWcaRow(spec);
