@@ -870,6 +870,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     title: { zh: '起手与手法', en: 'Grip & Turn Atlas' },
     description: { zh: '逐项回放二阶至四阶在不同双手起手组合下的转动，观察换握、发力手指和双指接力。', en: 'Replay 2×2, 3×3 and 4×4 turns from each pair of starting grips and inspect regrips, driving fingers and relays.' },
   },
+  'sim/hand': {
+    title: { zh: '手部调试', en: 'Hand Studio' },
+    description: {
+      zh: '逐指调整手势、肤色和光照，放大检查三阶魔方 F 与 F′ 转动中的关节和指腹接触。',
+      en: 'Pose each finger, tune the skin and lighting, and inspect hand contact during 3×3 F and F′ turns.',
+    },
+  },
   'sim/embed': {
     title: { zh: '魔方嵌入', en: 'Cube Embed' },
   },

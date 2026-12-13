@@ -3287,6 +3287,13 @@ export default class HandsRig extends THREE.Group {
   private readonly pendingWristAngles = { R: 0, L: 0 };
 
   getLoadState = (): HandsLoadState => this.loadState;
+
+  /** Live bindings for the standalone hand inspector. Resume driven motion
+   * with setGrips so a manual pose never becomes a cached contact pose. */
+  get inspectionModels() {
+    return this.hands && { L: this.hands.L.model, R: this.hands.R.model };
+  }
+
   subscribeLoadState = (listener: () => void): (() => void) => {
     this.loadListeners.add(listener);
     return () => { this.loadListeners.delete(listener); };

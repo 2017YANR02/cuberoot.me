@@ -6,12 +6,41 @@ import { HAND_DIGITS, type HandModel } from './handModel';
 import { microSurface, nailNormals, nailReflection, skinField, skinNormals } from './handDetail';
 import type { TurningSlabs } from './fourLayerContact';
 
+// The lab keeps the rig's vertex shader (posed folds and curved edge
+// midpoints) in every view. An overrideMaterial would lose both of them.
+export function inspectHandSurface(material: THREE.MeshStandardMaterial, controls: {
+  lightRotation: THREE.Matrix3;
+  padWarmth: { value: number };
+  isolated: { value: boolean };
+  clay: { value: boolean };
+}) {
+  const compile = material.onBeforeCompile;
+  const cacheKey = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => cacheKey + '-inspection';
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.uniforms.lightRotation = { value: controls.lightRotation };
+    shader.uniforms.padWarmth = controls.padWarmth;
+    shader.uniforms.isolated = controls.isolated;
+    shader.uniforms.clay = controls.clay;
+    const header = '#define HAND_INSPECTION\nuniform bool isolated;\n';
+    shader.vertexShader = header + shader.vertexShader;
+    shader.fragmentShader = header + 'uniform mat3 lightRotation; uniform float padWarmth; uniform bool clay;\n'
+      + shader.fragmentShader;
+  };
+  material.needsUpdate = true;
+}
+
 // Only the skin and nail programs change. In Three, lights in a layer enabled
 // on the camera still illuminate every lit object, including the stickers.
 const studio = /* glsl */`
   vec3 eye = normalize(vViewPosition);
   vec3 key = normalize(vec3(-.62, .73, .52));
   vec3 strip = normalize(vec3(.95, .38, -.46));
+  #ifdef HAND_INSPECTION
+    key = lightRotation * key;
+    strip = lightRotation * strip;
+  #endif
   float facing = max(dot(normal, eye), 0.);
   float grazing = pow(1. - min(facing, 1.), 3.);
   float softKey = clamp((dot(normal, key) + .30) / 1.30, 0., 1.);
@@ -26,6 +55,16 @@ const studio = /* glsl */`
   reflectedLight.indirectDiffuse *= vec3(.293, .274, .268);
   reflectedLight.directDiffuse *= .56;
   reflectedLight.directDiffuse += diffuseColor.rgb * wrap;
+  #if defined(HAND_INSPECTION) && defined(HAND_COUNT)
+    // A broad near-camera bounce lifts the underside of a curled finger.
+    // Localised warmth stays on the pads rather than ringing the joints.
+    if (!clay) {
+      float pad = smoothstep(.01, .94, vPad.z);
+      vec3 bounce = vec3(.20, .110, .107) * (.48 + .52*facing);
+      bounce += pad * padWarmth * vec3(.47, .12, .20);
+      reflectedLight.directDiffuse += diffuseColor.rgb * bounce;
+    }
+  #endif
   reflectedLight.directSpecular *= .68;
   reflectedLight.directSpecular += (.62 + .9 * gloss) *
     (vec3(1., .97, .90) * sheen * .125 + vec3(.78, .88, 1.) * rim * (.12 + .19 * grazing));
@@ -93,6 +132,9 @@ const cubeDistance = /* glsl */`
     return length(max(distances, vec3(0.)));
   }
   float contactGap(vec3 p) {
+    #ifdef HAND_INSPECTION
+      if (isolated) return 1.e4;
+    #endif
     vec3 spun = p * layerSpan.w + cross(layerAxis, p) * layerSpan.z
       + layerAxis * dot(layerAxis, p) * (1. - layerSpan.w);
     return min(slabGap(spun, layerSpan.x, layerSpan.y),
@@ -119,6 +161,16 @@ function pixelFootprint(target: THREE.Vector2, renderer: THREE.WebGLRenderer, ca
   const size = 2 / Math.max(1.e-6, units * height * projection[5]);
   target.set(-projection[11]*size, projection[15]*size);
 }
+
+const inspectionSurface = /* glsl */`
+  #ifdef HAND_INSPECTION
+    if (clay) {
+      diffuseColor.rgb = vec3(.61, .625, .64);
+      roughnessFactor = .78;
+      normal = nonPerturbedNormal;
+    }
+  #endif
+`;
 
 export function lightHandMaterial(mat: THREE.MeshStandardMaterial, model?: HandModel,
   rig?: THREE.Group, slabs?: TurningSlabs, second?: HandModel) {
@@ -182,7 +234,9 @@ export function lightHandMaterial(mat: THREE.MeshStandardMaterial, model?: HandM
         '#include <skinning_vertex>', '#include <skinning_vertex>\n' + curveEdge);
       shader.vertexShader = prefix + fingerShade + cubeDistance + jointSurface + vertex.replace('#include <project_vertex>',
         poseJointSurface + '\n#include <project_vertex>\n' + evaluateShade);
-      shader.fragmentShader = prefix + surface + cubeDistance + microSurface + skinField + shader.fragmentShader.replace('#include <normal_fragment_maps>', skinNormals);
+      shader.fragmentShader = prefix + surface + cubeDistance + microSurface + skinField + shader.fragmentShader.replace('#include <normal_fragment_maps>', skinNormals + inspectionSurface);
+    } else {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + inspectionSurface);
     }
     shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>',
       '#include <aomap_fragment>\n' + studio + (skin ? occlusion : ''));
@@ -208,7 +262,7 @@ export function lightNailMaterial(mat: THREE.MeshPhysicalMaterial, rigPerMm: num
     shader.vertexShader = 'attribute vec4 nailCoords; varying vec4 vNail;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vNail = nailCoords;');
     shader.fragmentShader = 'varying vec4 vNail; uniform float naturalNail; uniform vec3 skinTint; uniform float rigPerMm;\n'
-      + microSurface + shader.fragmentShader.replace('#include <normal_fragment_maps>', nailNormals)
+      + microSurface + shader.fragmentShader.replace('#include <normal_fragment_maps>', nailNormals + inspectionSurface)
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + studio + nailReflection);
   };
 }

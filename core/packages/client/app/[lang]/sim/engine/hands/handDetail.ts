@@ -192,6 +192,36 @@ export const skinField = /* glsl */`
     float ripple = tissue(.64*p);
     float fine = tissue(p*2.53 + 14.) * (1. - smoothstep(.17, .54, px));
     vec3 folds = jointRelief(p, px, ripple, fine);
+    #ifdef HAND_INSPECTION
+      // Extend the baked transverse and thenar lines into sub-millimetre
+      // relief. Wrist-space coordinates stay fixed through poses and UV seams.
+      if (vFlow.w > .01 && px < .68) {
+        float u = (vFlow.x - 52.2) / 45.5;
+        float t = vFlow.y / 42.;
+        float fade = vFlow.w * (1. - smoothstep(.67, 1., abs(t))) *
+          (1. - smoothstep(.69, .99, abs(u))) * (1. - smoothstep(.30, .68, px));
+        float warp = .42 * ripple + .19 * fine + .82 * tissue(p * .29);
+        float top = 45.5 * (u - .56 + .10*t + .28*t*t) + warp;
+        float center = 45.5 * (u - .03 - .21*t - .19*t*t) + warp;
+        float thumb = 42. * (t - .11 - .78*(u+.22)*(u+.22)) - warp;
+        float volume = .73 + .54 * tissue(.13*p);
+        vec3 palm = furrow(top, .42, px) * smoothstep(-.63, .37, -t)
+          + furrow(center, .35, px) * smoothstep(-.85, -.03, t)
+          + furrow(thumb, .39, px) * (1. - smoothstep(.09, .38, u));
+        palm *= volume;
+        // Secondary broken branches and oblique crossing lines.
+        palm += .41 * furrow(center - 2.5 + 7.*t + .5*warp, .14, px) * smoothstep(-.75,.2,t);
+        palm += .37 * furrow(thumb + 2. - 4.*u + .42*warp, .13, px);
+        palm += .35 * furrow(top + 1.8 - 4.*t + .3*warp, .16, px) * (1. - smoothstep(-.4,.3,t));
+        vec2 grainUV = vec2(u + .57*t, t - .39*u) + .006 * warp;
+        float strand = tissue(vec3(grainUV * vec2(4.4, 31.), 43.));
+        float crossCut = tissue(vec3((grainUV.yx + .35 * grainUV) * vec2(5., 22.), 12.));
+        float fineCut = (bell(12.*strand) + .79 * bell(15.*crossCut))
+          * smoothstep(-.29, .21, tissue(.34*p)) * (1. - smoothstep(.12,.37,px));
+        palm += vec3(-.27, .38, 0.) * fineCut;
+        folds += .78 * fade * palm;
+      }
+    #endif
     float height = 0.;
     float grain = 0.;
     if (px < .76) {
@@ -235,6 +265,12 @@ export const skinNormals = /* glsl */`
     // Palmar skin retains a lighter, slightly warmer value at darker tones.
     float palmar = smoothstep(.0, 1., vPad.z + vFlow.z + vFlow.w);
     diffuseColor.rgb *= 1. + vec3(.88,.75,.68)*palmar*max(0., 1. - diffuse.r);
+    #ifdef HAND_INSPECTION
+      float flush = smoothstep(.01, 1., vPad.z) * padWarmth
+        * (.89 + .11*sin(vPad.w*3.7) + .19*tissue(rest*.37));
+      diffuseColor.rgb *= 1. + vec3(.15, -.52, -.32) * flush;
+      roughnessFactor -= .09 * flush + .046 * palmar;
+    #endif
     diffuseColor.rgb *= 1. - .236*trough + .052*shoulder + .091*sculpt.w;
     roughnessFactor = clamp(roughnessFactor + .107*trough - .037*shoulder - .107*sculpt.w, .4, .82);
     float base = texture2D(bumpMap, vBumpMapUv).x - .5;
@@ -295,9 +331,15 @@ export const nailNormals = /* glsl */`
 export const nailReflection = /* glsl */`
   reflectedLight.directSpecular *= 1. - .76 * cuticle;
   vec3 reflected = reflect(-eye, normal);
+  #ifdef HAND_INSPECTION
+    reflected = transpose(lightRotation) * reflected;
+  #endif
   float windowLight = dot(reflected, normalize(vec3(-.44,.77,.54)));
   float stripe = dot(reflected, normalize(vec3(.82,.11,.52)));
   float beam = smoothstep(.81,.97,windowLight) * bell((stripe-.016)*8.);
+  #ifdef HAND_INSPECTION
+    if (clay) beam = 0.;
+  #endif
   reflectedLight.directSpecular += (1.-cuticle) *
     (vec3(1.,.992,.96)*.54*beam + vec3(.81,.907,1.)*.155*pow(rim, 2.4));
 `;
