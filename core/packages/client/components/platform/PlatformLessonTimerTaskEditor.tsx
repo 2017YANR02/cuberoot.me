@@ -9,7 +9,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { useT } from '@/hooks/useT';
-import { platformTaskGoal } from '@/lib/platform-timer-task';
+import { PlatformTaskGoal } from './PlatformLessonTask';
 import { lessonTaskRateEnabled, lessonTimerTaskValue, type LessonTimerTaskDraft } from './PlatformFormValues';
 
 const events = new Set<string>(PLATFORM_TIMER_EVENTS);
@@ -25,7 +25,6 @@ export function PlatformLessonTimerTaskEditor({ tasks, disabled, onChange }: {
   onChange: (next: LessonTimerTaskDraft[]) => void;
 }) {
   const t = useT();
-  const isZh = t('zh', 'en') === 'zh';
   const [open, setOpen] = useState(() => Math.max(0, tasks.findIndex(task => !lessonTimerTaskValue(task))));
   const active = useRef<HTMLButtonElement>(null);
   const adding = useRef(false);
@@ -63,8 +62,9 @@ export function PlatformLessonTimerTaskEditor({ tasks, disabled, onChange }: {
       return <div key={draft.taskKey ?? draft.editorKey ?? index}>
         <div className="platform-lesson-task-heading">
           <MoreToggle ref={expanded ? active : undefined} expanded={expanded} onToggle={() => setOpen(expanded ? -1 : index)}>
-            <span>{index + 1}. {task ? platformTaskGoal(task, isZh) :
-              <span className="platform-form-error">{t('请检查作业设置', 'Check assignment settings')}</span>}</span>
+            <span className="platform-task-number">{t(`作业 ${index + 1}`, `Task ${index + 1}`)}</span>
+            {task ? <PlatformTaskGoal task={task} /> :
+              <span className="platform-form-error">{t('请检查作业设置', 'Check assignment settings')}</span>}
           </MoreToggle>
           <button type="button" className="platform-text-button" aria-label={t(`移除作业 ${index + 1}`, `Remove assignment ${index + 1}`)}
             onClick={() => remove(index)}>{t('移除', 'Remove')}</button>

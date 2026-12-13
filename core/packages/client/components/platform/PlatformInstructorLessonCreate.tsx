@@ -17,7 +17,7 @@ import { formatBytes } from '@/lib/format-bytes';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useSignedLessonMedia } from './useSignedLessonMedia';
 import { loadLessonUploadPreview, platformMediaBrowserUrl, uploadPlatformLessonCover } from '@/lib/platform-gateway';
-import type { PlatformEntity } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import dynamic from 'next/dynamic';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
 import { PlatformLessonChapterEditor, type LessonVideoChapterDraft } from './PlatformLessonChapterEditor';
@@ -525,7 +525,10 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
         ? t('课程和课时已发布。', 'Course and lesson published.')
         : t('课时已发布。', 'Lesson published.')}</span>
     </h2>
-    <p className="platform-submission-name">{course?.title && <>{course.title} · </>}<strong>{draft[primaryTitleKey].trim()}</strong></p>
+    <p className="platform-submission-name">
+      {course?.title && <span>{platformDisplayText(course.title)}</span>}
+      <strong>{platformDisplayText(draft[primaryTitleKey].trim())}</strong>
+    </p>
     <div className="platform-form-actions">
       <AppLink href={`/platform/instructor/courses/${encodeURIComponent(publishedCourseId)}`}
         className="platform-button platform-button-primary" prefetch={false}>{t('管理课程', 'Manage course')}</AppLink>
@@ -538,7 +541,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const form = <form ref={lessonForm} className="platform-lesson-create" noValidate onSubmit={submit}
     data-video={!publishVideo && draft.mode === 'video' || undefined}>
     {!publishVideo && <div className="platform-lesson-context">
-      {entity?.title && <p>{entity.title}</p>}
+      {entity?.title && <p>{platformDisplayText(entity.title)}</p>}
       <fieldset disabled={savingOrBusy || bodyUploading || Boolean(draft.lessonId)} className="segment-fieldset">
         <LiquidGlassChips
           ariaLabel={t('课时类型', 'Lesson type')}

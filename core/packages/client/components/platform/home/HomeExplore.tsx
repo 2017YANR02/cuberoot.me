@@ -99,7 +99,7 @@ export function StageTeachers({ eventId }: { eventId: string }) {
   }, []);
   const names = [eventDisplayName(eventId, true), eventDisplayName(eventId, false), eventId].map(name => name.toLowerCase());
   const relevant = teachers.filter(teacher => [...teacher.specialtiesZh, ...teacher.specialtiesEn].some(specialty => {
-    const puzzle = specialty.trim().split(/[：:·，,]/)[0].trim();
+    const puzzle = specialty.trim().split(/[：:\u00b7，,]/)[0].trim();
     return toWcaEventId(puzzle) === eventId || names.includes(puzzle.toLowerCase())
       || (eventId === '333' && /^(三阶魔方|三阶速拧|速拧|speedsolving)$/i.test(puzzle));
   })).slice(0, 3);

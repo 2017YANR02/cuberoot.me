@@ -13,7 +13,7 @@ import { useLang } from '@/i18n/tr';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { instructorLessonEditHref, isPlatformInstructorApplication } from '@/lib/platform-routes';
 import { loadPlatformResource, localizePlatformEntity } from '@/lib/platform-gateway';
-import type { PlatformEntity } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import { text, INSTRUCTOR_COURSE_FIELDS } from './PlatformFormDefinitions';
 import { ActionButton, DomainForm } from './PlatformForm';
 import { InstructorPublicationState, PlatformCourseContentManager, PlatformInstructorLessonEditPage } from './PlatformCourseManager';
@@ -135,11 +135,11 @@ function InstructorCourseManagement(props: CommonProps) {
     className={`platform-button${!hasLessons ? ' platform-button-primary' : ''}`} prefetch={false}>{t('新增课时', 'Add lesson')}</AppLink>;
   return <div className="platform-domain-stack platform-instructor-course-management">
     <header className="platform-instructor-course-toolbar">
-      <div><h2>{entity.title}</h2>
+      <div><h2>{platformDisplayText(entity.title)}</h2>
         {!archived && <p className="platform-authoring-state">
-          {draft ? t('课程草稿', 'Course draft') : entity.status === 'published' || entity.status === 'unlisted' ? t('已发布', 'Published') : null}
-          {!draft && entity.data?.isPublic === false && t(' · 已下架', ' · Taken down')}
-          {!draft && entity.data?.editStatus === 'draft' && t(' · 有未发布的修改', ' · Unpublished edits')}
+          {draft ? <span>{t('课程草稿', 'Course draft')}</span> : (entity.status === 'published' || entity.status === 'unlisted') && <span>{t('已发布', 'Published')}</span>}
+          {!draft && entity.data?.isPublic === false && <span>{t('已下架', 'Taken down')}</span>}
+          {!draft && entity.data?.editStatus === 'draft' && <span>{t('有未发布的修改', 'Unpublished edits')}</span>}
         </p>}
       </div>
       {!archived && hasLessons && query.tab === 'lessons' && <div className="platform-write-actions">{newLesson}</div>}

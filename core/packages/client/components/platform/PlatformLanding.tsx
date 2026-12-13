@@ -7,7 +7,7 @@ import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
-import { courseLessonAccess } from '@/lib/platform-course-catalog';
+import { courseLessonAccess, platformLessonTitle } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 import { localizePlatformEntity } from '@/lib/platform-gateway';
 import { eventPractice, learningStage } from '@/lib/platform-learning-path';
@@ -111,7 +111,7 @@ export function PlatformLanding() {
   const status = checkin ? t(`连续打卡 ${checkin.current} 天`, `${checkin.current}-day streak`) : undefined;
   const onboarding = !pendingHomework && (!isThree || result.source === 'untested') && !course && !personal.institutional && !preview;
   const lesson = available.find(row => row.id === lessonId);
-  const lessonTitle = t(String(lesson?.titleZh || lesson?.titleEn || ''), String(lesson?.titleEn || lesson?.titleZh || ''));
+  const lessonTitle = lesson && platformLessonTitle(lesson, t);
   const resume = !preview && !hasHomework && !homework.loading && course && typeof lessonId === 'string';
   const showAgenda = preview || hasHomework || homework.failed || personal.failed || personal.institutional || resume;
   const hour = now?.getHours() ?? 12;
@@ -126,7 +126,7 @@ export function PlatformLanding() {
           if (event !== eventId && previewParam) void setPreview(null);
           preference.select(event);
         }} />
-        {today && <time dateTime={today}>{today} · {weekday}</time>}
+        {today && <time dateTime={today}>{today} {weekday}</time>}
         {!user && <AppLink className="platform-home-secondary" href={`/account${nextQuery(home)}`}>{t('登录后同步进度', 'Sign in to sync progress')}</AppLink>}</div>
     </header>
     <div className="study-first" data-onboarding={onboarding || undefined}>
@@ -137,7 +137,7 @@ export function PlatformLanding() {
         onboarding={onboarding} assessmentHref={assessmentHref} onBeginner={() => { void setPreview(null); }} />
       {showAgenda && <div className="study-agenda">
         {preview ? <div className="study-preview" role="status">
-          {t(`正在预览「${localizedStage}」· 不会改变你的阶段`, `Previewing ${localizedStage}. Your stage stays the same.`)}
+          {t(`正在预览「${localizedStage}」，不会改变你的阶段`, `Previewing ${localizedStage}. Your stage stays the same.`)}
           <button type="button" className="platform-home-secondary" onClick={() => void setPreview(null)}>{t('回到我的阶段', 'Back to my stage')}</button>
         </div> : <>
           {personal.failed && <p className="study-source" role="status">{t('学习进度暂时无法读取', 'Your learning progress is temporarily unavailable.')}</p>}

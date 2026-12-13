@@ -3,7 +3,7 @@ import { ALL_EVENT_IDS } from './event-constants';
 import { CSTIMER_SOLVABLE_IDS } from './cstimer-scramble';
 import { commerceRecord } from './platform-commerce-format';
 import { loadPlatformResource } from './platform-gateway';
-import type { PlatformEntity, PlatformResourceResult } from './platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformResourceResult } from './platform-types';
 import { eventDisplayName } from './wca-events';
 import { inferPlatformCoursePuzzle, platformTrialLessonIds } from '@cuberoot/shared/platform';
 
@@ -127,7 +127,7 @@ export function platformLessonTitle(
 ): string {
   const zh = nonEmptyText(lesson.titleZh);
   const en = nonEmptyText(lesson.titleEn);
-  return t(zh || en, en || zh) || nonEmptyText(lesson.title) || t('未命名课时', 'Untitled lesson');
+  return platformDisplayText(t(zh || en, en || zh) || nonEmptyText(lesson.title)) || t('未命名课时', 'Untitled lesson');
 }
 
 export function courseLessonAccess(data: Record<string, unknown>) {

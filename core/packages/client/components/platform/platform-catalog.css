@@ -18,7 +18,7 @@
   line-height: 1.4;
   text-wrap: pretty;
 }
-.platform-main .platform-course-catalog-courses .platform-course-card-label,
+.platform-main .platform-course-catalog-courses .platform-catalog-card-labels .platform-course-card-label,
 .platform-course-overview .platform-course-overview-labels .platform-course-card-label {
   padding: 0;
   background: none;
@@ -28,11 +28,10 @@
   font-weight: 450;
   color: var(--muted-foreground);
 }
-.platform-course-catalog-courses .platform-course-card-label + .platform-course-card-label::before,
-.platform-course-overview-labels .platform-course-card-label + .platform-course-card-label::before {
-  content: '·';
-  margin-inline-end: 6px;
-  color: var(--faint-foreground);
+.platform-main .platform-course-catalog-courses .platform-catalog-card-labels,
+.platform-course-overview-labels .platform-course-card-labels {
+  gap: 3px 12px;
+  flex-wrap: wrap;
 }
 .platform-main .platform-course-catalog-courses .platform-course-card-label[data-trial] {
   color: var(--accent);
@@ -52,7 +51,7 @@
     width: clamp(100px, 34vw, 144px);
     border-radius: 10px;
   }
-  .platform-main .platform-course-catalog-courses .platform-course-card-label { font-size: .75rem; }
+  .platform-main .platform-course-catalog-courses .platform-catalog-card-labels .platform-course-card-label { font-size: .75rem; }
   .platform-main .platform-course-catalog-courses .platform-course-card-body .platform-course-card-byline { font-size: .8125rem; }
 }
 

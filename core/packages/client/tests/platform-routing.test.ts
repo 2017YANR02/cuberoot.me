@@ -135,6 +135,27 @@ const actionContracts: ActionContract[] = [
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Platform route conservation', () => {
+  it('keeps uncached detail reads outside the static fallback and drops hidden course titles', async () => {
+    const course = await import('@/app/[lang]/platform/courses/[id]/page');
+    const teacher = await import('@/app/[lang]/platform/teachers/[id]/page');
+    for (const route of [course, teacher]) {
+      expect(route.dynamic).toBe('force-dynamic');
+      expect(route).not.toHaveProperty('generateStaticParams');
+    }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ course: { titleZh: '三阶入门' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', fetcher);
+    const params = Promise.resolve({ lang: 'zh', id: 'course-1' });
+    expect((await course.generateMetadata({ params })).title).toBe('三阶入门');
+    expect((await course.generateMetadata({ params })).title).toBe('课程详情');
+    expect((await course.default({ params })).props).toMatchObject({
+      definition: { id: 'course-detail' }, params: { id: 'course-1' },
+    });
+    expect((await teacher.default({ params: Promise.resolve({ lang: 'zh', id: 'apply' }) })).props)
+      .toMatchObject({ definition: { id: 'teacher-apply' } });
+  });
+
   it('resolves course creation before the instructor course detail route', () => {
     expect(matchPlatformRoute(['instructor', 'courses', 'new'])).toBeNull();
     expect(matchPlatformRoute(['instructor', 'courses', 'course-1'])?.definition.id).toBe('instructor-course');

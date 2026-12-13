@@ -57,7 +57,12 @@ function LearningCenterAccountPage({ user }: { user: ReturnType<typeof useAuthUs
       </header>
       {contexts.some(context => context.relationships.some(relationship => relationship.kind === 'student')) && <section className="teaching-list">
         <h2>{t('每日训练打卡', 'Daily training check-in')}</h2>
-        {contexts.filter(context => context.relationships.some(relationship => relationship.kind === 'student')).map(context => <AppLink className="teaching-row teaching-row-link" key={context.organization.slug} href={`/training/${context.organization.slug}`} prefetch={false}>{context.organization.name} · {t('进入班级训练与排名', 'Open class training and ranking')}</AppLink>)}
+        {contexts.filter(context => context.relationships.some(relationship => relationship.kind === 'student')).map(context => <AppLink className="teaching-row teaching-row-link" key={context.organization.slug} href={`/training/${context.organization.slug}`} prefetch={false}>
+          <div className="teaching-row-main">
+            <div className="teaching-row-title">{context.organization.name}</div>
+            <div className="teaching-row-meta">{t('进入班级训练与排名', 'Open class training and ranking')}</div>
+          </div>
+        </AppLink>)}
       </section>}
       {loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载学习档案…', 'Loading learning profiles…')}</LoadingIndicator></p> : error ? (
         <MutationMessage message={error} error />

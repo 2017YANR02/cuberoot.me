@@ -239,8 +239,13 @@ it('cleans legacy instructor examples while preserving an instructor-edited bloc
   const original = createStandardTeacherProfileLayout({});
   const layout = withoutInstructorProfileExamples({
     ...original,
-    blocks: original.blocks.map(block => 'id' in block && block.id === 'turn-studio'
-      ? { ...block, href: 'https://example.test/real-studio' } : block),
+    blocks: original.blocks.map(block => {
+      if (!('id' in block)) return block;
+      if (block.id === 'turn-studio') return { ...block, href: 'https://example.test/real-studio' };
+      if (block.id === 'contact-wechat') return { ...block, titleZh: '微信 \u00b7 课程咨询（示例）', titleEn: 'WeChat \u00b7 Lesson enquiries (example)' };
+      if (block.id === 'student-results') return { ...block, eyebrowZh: '虚构奖项 \u00b7 演示', eyebrowEn: 'Fictional awards \u00b7 Demo' };
+      return block;
+    }),
   });
   expect(layout.blocks).toHaveLength(3);
   expect(layout.blocks).toEqual(expect.arrayContaining([

@@ -103,7 +103,7 @@ export function StageSummary({ eventId, count, coursesHref, result, loading, pro
         <div className="study-stage-metrics">
           {measured && <div className="study-stage-score">
             <strong>{formatAo5(measured.ao5Ms)}{measured.ao5Ms !== null && <span>{t('秒', 's')}</span>}</strong>
-            <small>Ao5 · <time dateTime={measured.measuredAt}>{measuredDate}</time></small>
+            <small className="platform-inline-facts"><span>Ao5</span><time dateTime={measured.measuredAt}>{measuredDate}</time></small>
           </div>}
           <div className="study-stage-selection">
             <StagePicker stage={stage} {...picker} />

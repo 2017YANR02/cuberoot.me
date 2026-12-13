@@ -1,8 +1,7 @@
-import { platformDrills, type PlatformDrill, type PlatformMoveTrace, isPlatformTimerTask, type PlatformTimerAssignment, type PlatformTimerTask } from '@cuberoot/shared/platform';
+import { type PlatformDrill, type PlatformMoveTrace, isPlatformTimerTask, type PlatformTimerAssignment, type PlatformTimerTask } from '@cuberoot/shared/platform';
 import type { AssessmentSolve } from '@cuberoot/shared/timer/stage-assessment';
 import { persistItem } from './safe-storage';
 import { tr } from '@/i18n/tr';
-import { eventDisplayName } from './wca-events';
 import { platformLearningRequest } from './platform-learning';
 
 export function platformTaskLimits(task: PlatformTimerTask, isZh: boolean) {
@@ -13,26 +12,14 @@ export function platformTaskLimits(task: PlatformTimerTask, isZh: boolean) {
     maxGapMs !== undefined && tr({ zh: `停顿 ≤ ${maxGapMs / 1000} 秒`, en: `Gaps ≤ ${maxGapMs / 1000}s` }, lang),
     minTps !== undefined && tr({ zh: `平均 ≥ ${minTps} TPS`, en: `Avg ≥ ${minTps} TPS` }, lang),
     maxTps !== undefined && tr({ zh: `平均 ≤ ${maxTps} TPS`, en: `Avg ≤ ${maxTps} TPS` }, lang),
-  ].filter(Boolean).join(' · ');
+  ].filter((limit): limit is string => typeof limit === 'string');
 }
 
 export function platformDrillName(drill: PlatformDrill, isZh: boolean) {
   const lang = isZh ? 'zh' : 'en';
   const label = tr(drill, lang);
   const method = drill.method === 'Roux' ? tr({ zh: '桥式', en: 'Roux' }, lang) : drill.method;
-  return method && !label.startsWith(method) ? `${method} · ${label}` : label;
-}
-
-export function platformTaskGoal(task: PlatformTimerTask, isZh: boolean, showDrill = true): string {
-  const count = task.targetCount;
-  const lang = isZh ? 'zh' : 'en';
-  const drill = platformDrills(task.eventId).find(row => row.id === task.drill);
-  return [
-    eventDisplayName(task.eventId, isZh),
-    showDrill && drill && drill.id !== 'full' && platformDrillName(drill, isZh),
-    tr({ zh: `${count} 把`, en: `${count} ${count === 1 ? 'solve' : 'solves'}` }, lang),
-    platformTaskLimits(task, isZh),
-  ].filter(Boolean).join(' · ');
+  return method && !label.startsWith(method) ? `${method} ${label}` : label;
 }
 
 // Invalidate instead of broadcasting account data. Each view reads its own authorized projection.

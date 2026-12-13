@@ -7,7 +7,7 @@ import AppLink from '@/components/AppLink';
 import { productHref } from '@/lib/shop';
 import { useT } from '@/hooks/useT';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
-import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import './platform-commerce.css';
 
 import { commerceRecord, commerceMoney, commerceText } from '@/lib/platform-commerce-format';
@@ -48,11 +48,11 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
     const timer = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, [definition.id]);
-  const local = (item: Record<string, unknown>, key: string) => commerceText(item, key, t);
+  const title = (item: Record<string, unknown>) => platformDisplayText(commerceText(item, 'title', t));
   if (!entity) return null;
   if (definition.id === 'news-detail') {
     const zh = bodyText(data.bodyZh); const en = bodyText(data.bodyEn);
-    const excerpt = local(data, 'excerpt');
+    const excerpt = commerceText(data, 'excerpt', t);
     return <article className="platform-news-story">
       <div className="platform-news-meta">
         {Boolean(data.category) && <strong>{String(data.category)}</strong>}
@@ -65,28 +65,32 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
           const item = commerceRecord(data[key]);
           return item.id ? <AppLink key={key} href={`/platform/news/${encodeURIComponent(String(item.slug ?? item.id))}`} prefetch={false}>
             <small>{key === 'previous' ? <><ArrowLeft aria-hidden size={15} />{t('上一篇', 'Previous')}</> : <>{t('下一篇', 'Next')}<ArrowRight aria-hidden size={15} /></>}</small>
-            {local(item, 'title')}
+            {title(item)}
           </AppLink> : null;
         })}
       </nav>
-      {Array.isArray(data.related) && data.related.length ? <section><h2>{t('相关资讯', 'Related articles')}</h2>{data.related.map(raw => { const item=commerceRecord(raw); return <p key={String(item.id)}><AppLink href={`/platform/news/${encodeURIComponent(String(item.slug ?? item.id))}`} prefetch={false}>{local(item,'title')}</AppLink></p>; })}</section> : null}
+      {Array.isArray(data.related) && data.related.length ? <section><h2>{t('相关资讯', 'Related articles')}</h2>{data.related.map(raw => { const item=commerceRecord(raw); return <p key={String(item.id)}><AppLink href={`/platform/news/${encodeURIComponent(String(item.slug ?? item.id))}`} prefetch={false}>{title(item)}</AppLink></p>; })}</section> : null}
     </article>;
   }
   if (definition.id === 'product-detail') {
     const presentation = commerceRecord(data.presentation);
+    const attributes = [data.category, presentation.brand].filter(Boolean).map(String);
     const features = t('zh','en') === 'en' ? presentation.featuresEn ?? presentation.featuresZh : presentation.featuresZh ?? presentation.featuresEn;
     const image = typeof presentation.imageUrl === 'string' && /^(https?:\/\/|\/[^/])/.test(presentation.imageUrl) ? presentation.imageUrl : null;
     return <section className="platform-commerce-content">
-      {image ? <img className="platform-product-image" src={image} alt={local(data,'title')} /> : null}
-      <p>{[data.category,presentation.brand].filter(Boolean).map(String).join(' · ')}</p>
+      {image ? <img className="platform-product-image" src={image} alt={title(data)} /> : null}
+      {attributes.length > 0 && <p className="platform-inline-facts">
+        {attributes.map((value, index) => <span key={index}>{value}</span>)}
+      </p>}
       {data.memberOnly === true ? <p>{t('此商品仅限有效会员购买。', 'An active membership is required to purchase this product.')} <AppLink href="/platform/membership">{t('查看会员', 'View memberships')}</AppLink></p> : null}
       {Array.isArray(features) && features.length ? <ul>{features.map((feature,index)=><li key={index}>{String(feature)}</li>)}</ul> : null}
-      <div className="platform-commerce-grid">{Array.isArray(data.variants) ? data.variants.map(raw => { const item=commerceRecord(raw);return <article key={String(item.id)} data-site-surface="panel"><h3>{local(item,'title')}</h3><strong className="platform-commerce-price">{commerceMoney(item.amountMinor,item.currency)}</strong>{presentation.originalAmountMinor != null && Number(presentation.originalAmountMinor)>Number(item.amountMinor) ? <del>{commerceMoney(presentation.originalAmountMinor,item.currency)}</del> : null}{item.memberAmountMinor != null ? <p>{t('会员价', 'Member price')}: {commerceMoney(item.memberAmountMinor,item.currency)}</p> : null}<p>{Number(item.availableQuantity)>0 && item.status==='active' ? t(`可购买 ${item.availableQuantity} 件`, `${item.availableQuantity} available`) : t('暂时缺货', 'Out of stock')}</p></article>; }) : null}</div>
-      {Array.isArray(data.related) && data.related.length ? <section><h2>{t('同类商品', 'Related products')}</h2>{data.related.map(raw=>{const item=commerceRecord(raw);return <p key={String(item.id)}><AppLink href={productHref({ id: String(item.id), title: '', data: item })} prefetch={false}>{local(item,'title')}</AppLink></p>;})}</section> : null}
+      <div className="platform-commerce-grid">{Array.isArray(data.variants) ? data.variants.map(raw => { const item=commerceRecord(raw);return <article key={String(item.id)} data-site-surface="panel"><h3>{title(item)}</h3><strong className="platform-commerce-price">{commerceMoney(item.amountMinor,item.currency)}</strong>{presentation.originalAmountMinor != null && Number(presentation.originalAmountMinor)>Number(item.amountMinor) ? <del>{commerceMoney(presentation.originalAmountMinor,item.currency)}</del> : null}{item.memberAmountMinor != null ? <p>{t('会员价', 'Member price')}: {commerceMoney(item.memberAmountMinor,item.currency)}</p> : null}<p>{Number(item.availableQuantity)>0 && item.status==='active' ? t(`可购买 ${item.availableQuantity} 件`, `${item.availableQuantity} available`) : t('暂时缺货', 'Out of stock')}</p></article>; }) : null}</div>
+      {Array.isArray(data.related) && data.related.length ? <section><h2>{t('同类商品', 'Related products')}</h2>{data.related.map(raw=>{const item=commerceRecord(raw);return <p key={String(item.id)}><AppLink href={productHref({ id: String(item.id), title: '', data: item })} prefetch={false}>{title(item)}</AppLink></p>;})}</section> : null}
     </section>;
   }
   if (definition.id === 'event-detail') {
     const venue = commerceRecord(data.venue);
+    const address = [venue.city, venue.name, venue.address].filter(Boolean).map(String);
     const zone = String(data.timezone ?? 'UTC');
     const date = (value: unknown) => {
       if (!value) return '—';
@@ -108,17 +112,24 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
         </div>
         <div>
           <dt><MapPin size={18} aria-hidden />{t('地点', 'Venue')}</dt>
-          <dd>{[venue.city, venue.name, venue.address].filter(Boolean).map(String).join(' · ') || t('待公布', 'To be announced')}</dd>
+          <dd className="platform-inline-facts">
+            {address.length ? address.map((part, index) => <span key={index}>{part}</span>) : t('待公布', 'To be announced')}
+          </dd>
         </div>
       </dl>
-      {Array.isArray(data.program) && data.program.length > 0 && <p>{t('活动项目', 'Program')} · {data.program.map(String).join(' · ')}</p>}
+      {Array.isArray(data.program) && data.program.length > 0 && <p>
+        <span className="platform-inline-facts">
+          <strong>{t('活动项目', 'Program')}</strong>
+          {data.program.map((item, index) => <span key={index}>{platformDisplayText(String(item))}</span>)}
+        </span>
+      </p>}
       {typeof data.competitionId === 'string' && <p>{t('基础报名费', 'Base registration fee')} {commerceMoney(data.baseFeeMinor, 'CNY')}</p>}
       {Array.isArray(data.tickets) && data.tickets.map(raw => {
         const item = commerceRecord(raw);
         const status = ticketAvailability(item, now);
         return <article key={String(item.id)} className="platform-event-ticket" data-status={status}>
           <div>
-            <h2>{local(item, 'title')}</h2>
+            <h2>{title(item)}</h2>
             {Boolean(item.salesStartAt) && <small>{t('开放', 'Opens')} {date(item.salesStartAt)}</small>}
             {Boolean(item.salesEndAt) && <small>{t('截止', 'Closes')} {date(item.salesEndAt)}</small>}
           </div>
@@ -156,13 +167,29 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
         <dl className="platform-operations-metrics">
           {Object.entries(labels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(summary[key] ?? 0)}</dd></div>)}
         </dl>
-      {Array.isArray(data.money) ? data.money.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.currency)}><strong>{String(row.currency)}</strong> · {t('付款金额','Payments')}: {commerceMoney(row.paidAmountMinor,row.currency)} · {t('退款金额','Refunds')}: {commerceMoney(row.refundedAmountMinor,row.currency)} · {t('净额','Net')}: {commerceMoney(Number(row.paidAmountMinor)-Number(row.refundedAmountMinor),row.currency)}</p>;}) : null}
+        {Array.isArray(data.money) && data.money.map(raw => {
+          const row = commerceRecord(raw);
+          return <p key={String(row.currency)}><span className="platform-inline-facts">
+            <strong>{String(row.currency)}</strong>
+            <span>{t('付款金额', 'Payments')} {commerceMoney(row.paidAmountMinor, row.currency)}</span>
+            <span>{t('退款金额', 'Refunds')} {commerceMoney(row.refundedAmountMinor, row.currency)}</span>
+            <span>{t('净额', 'Net')} {commerceMoney(Number(row.paidAmountMinor) - Number(row.refundedAmountMinor), row.currency)}</span>
+          </span></p>;
+        })}
       </section>
       <PlatformOrderTrend rows={Array.isArray(data.daily) ? data.daily : []} />
       <details className="platform-daily-orders" open={definition.id === 'admin-event-analytics'}>
         <MoreToggle as="summary">{t('每日订单', 'Daily orders')}</MoreToggle><p>{t('按订单创建日期分组；已付款和金额表示这些订单目前的付款情况。','Grouped by order creation date; paid counts and amounts reflect the current payment state of those orders.')}</p><div className="sticky-scroll"><table className="sticky-thead"><thead><tr><th>{t('日期','Date')}</th><th>{t('币种','Currency')}</th><th>{t('订单','Orders')}</th><th>{t('已付款','Paid')}</th><th>{t('金额','Amount')}</th></tr></thead><tbody>{Array.isArray(data.daily) ? data.daily.map(raw=>{const row=commerceRecord(raw);return <tr key={`${row.date}-${row.currency}`}><td>{String(row.date)}</td><td>{String(row.currency)}</td><td>{String(row.orders)}</td><td>{String(row.paidOrders)}</td><td>{commerceMoney(row.paidAmountMinor,row.currency)}</td></tr>;}) : null}</tbody></table></div>
       </details>
-      <section><h2>{t('最近订单','Recent orders')}</h2>{Array.isArray(data.recent) ? data.recent.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.id)}><AppLink href={`/platform/admin/orders/${encodeURIComponent(String(row.id))}`} prefetch={false}>{String(row.orderNumber)}</AppLink> · {commerceMoney(row.totalAmountMinor,row.currency)}</p>;}) : null}
+      <section>
+        <h2>{t('最近订单', 'Recent orders')}</h2>
+        {Array.isArray(data.recent) && data.recent.map(raw => {
+          const row = commerceRecord(raw);
+          return <p key={String(row.id)}><span className="platform-inline-facts">
+            <AppLink href={`/platform/admin/orders/${encodeURIComponent(String(row.id))}`} prefetch={false}>{String(row.orderNumber)}</AppLink>
+            <span>{commerceMoney(row.totalAmountMinor, row.currency)}</span>
+          </span></p>;
+        })}
       </section>
     </section>;
   }

@@ -61,7 +61,7 @@ export function useEventCatalog(items: PlatformEntity[], enabled: boolean) {
     const offlineVenue = competition?.offlineVenue;
     const location = [...new Set([offlineVenue?.city || venue.city, venue.name, offlineVenue?.address || venue.address]
       .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
-      .map(value => value.trim()))].join(' · ');
+      .map(value => value.trim()))].join(' ');
     const start = typeof data.startsAt === 'string' ? data.startsAt : '';
     const starts = Date.parse(start);
     const ends = typeof data.endsAt === 'string' ? Date.parse(data.endsAt) : NaN;
@@ -105,7 +105,7 @@ function EventCard({ event }: { event: CatalogEvent }) {
       <div className="platform-event-meta">
         {date && <time dateTime={start}>{date}</time>}
         <span className="platform-event-format">{online ? <Trophy size={13} aria-hidden /> : <MapPin size={13} aria-hidden />}
-          <span>{format}{venueDetail && ` · ${venueDetail}`}</span>
+          <span>{format}</span>{venueDetail && <> <span>{venueDetail}</span></>}
         </span>
         {organizer && <span className="platform-event-organizer">{t('主办方', 'Organizer')}{' '}{organizer}</span>}
       </div>

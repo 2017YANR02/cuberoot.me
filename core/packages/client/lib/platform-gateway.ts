@@ -2,6 +2,7 @@ import { optionalSessionGet, sessionFetch } from '@/lib/session-fetch';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { apiUrl } from '@/lib/api-base';
 import { createPlatformOrder } from './platform-checkout';
+import { platformDisplayText } from './platform-types';
 import type { PlatformOrderWrite } from '@cuberoot/shared';
 import type {
   PlatformActionId,
@@ -210,7 +211,7 @@ function entity(value: unknown, index: number): PlatformEntity | null {
     .map(([label, field]) => ({ label, value: String(field) }));
   return {
     id,
-    title,
+    title: platformDisplayText(title),
     summary: stringValue(item.summary) ?? stringValue(item.summaryZh) ?? stringValue(item.summaryEn)
       ?? stringValue(item.description) ?? stringValue(item.descriptionZh) ?? stringValue(item.descriptionEn),
     status: stringValue(item.status),
@@ -269,7 +270,8 @@ export function localizePlatformEntity(item: PlatformEntity, lang: string): Plat
     }
     return undefined;
   };
-  return { ...item, title: pick(['title', 'name', 'planName']) ?? item.title,
+  const title = pick(['title', 'name', 'planName']);
+  return { ...item, title: title ? platformDisplayText(title) : item.title,
     summary: pick(['summary', 'excerpt', 'description']) ?? item.summary };
 }
 

@@ -125,6 +125,7 @@
 
 .teacher-ai-actions,
 .teacher-ai-row,
+.teacher-ai-token-details,
 .teacher-ai-token-name {
   display: flex;
   flex-wrap: wrap;
@@ -276,7 +277,8 @@
 .teacher-ai-success { background: color-mix(in srgb, var(--signal-success) 10%, var(--card)); }
 .teacher-ai-success svg, .teacher-ai-check svg { flex: none; color: var(--signal-success); }
 .teacher-ai-warning { background: color-mix(in srgb, var(--signal-warning) 12%, var(--card)); }
-.teacher-ai-errors { margin: 4px 0; padding-inline-start: 18px; }
+.teacher-ai-errors { display: grid; gap: 4px; list-style: none; margin: 4px 0; padding: 0; }
+.teacher-ai-errors code { display: block; }
 
 .teacher-ai-photo-list,
 .teacher-ai-token-list {

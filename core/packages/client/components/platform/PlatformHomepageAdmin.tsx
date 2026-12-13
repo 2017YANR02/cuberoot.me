@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from '@app-foundation/icons/lucide';
 import { PLATFORM_HOME_AUTO_SECTIONS, PLATFORM_HOME_CONTENT_TYPES, type PlatformHomeContentType, type PlatformHomeContent, type PlatformHomepageSettings, type PlatformHomeFeaturedItem } from '@cuberoot/shared/platform';
+import { platformDisplayText } from '@/lib/platform-types';
 import { useT } from '@/hooks/useT';
 import MoreToggle from '@/components/MoreToggle';
 import './platform-commerce.css';
@@ -42,7 +43,7 @@ export function PlatformHomepageAdmin() {
   }, [revision]);
   if (!settings) return error ? <PlatformState kind="error" message={error} onRetry={() => setRevision(value => value + 1)} /> : <PlatformState kind="loading" />;
   const update = (next: PlatformHomepageSettings) => { setSettings(next); setMessage(''); };
-  const titleOf = (item: PlatformHomeContent) => t(item.titleZh || item.titleEn, item.titleEn || item.titleZh);
+  const titleOf = (item: PlatformHomeContent) => platformDisplayText(t(item.titleZh || item.titleEn, item.titleEn || item.titleZh));
   const enabled = new Set(settings.featuredItems.map(homeContentKey));
   const candidates = content.filter(item => item.type === type && !enabled.has(homeContentKey(item))
     && `${item.titleZh} ${item.titleEn}`.toLowerCase().includes(query.trim().toLowerCase()));

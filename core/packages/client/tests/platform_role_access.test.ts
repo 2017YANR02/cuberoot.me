@@ -1323,12 +1323,12 @@ it('groups events, enriches competitions and applies inline filters across API p
   await vi.waitFor(async () => {
     await act(async () => { await vi.dynamicImportSettled(); });
     expect(host.querySelector('[data-event-state="ended"] .platform-event-organizer')?.textContent).toBe('主办方 魔方协会');
-    expect(host.querySelector('[data-event-state="upcoming"] .platform-event-format')?.textContent).toBe('线下活动 · 北京 · 先锋场馆');
+    expect(host.querySelector('[data-event-state="upcoming"] .platform-event-format')?.textContent).toBe('线下活动 北京 先锋场馆');
   }, { timeout: 2000 });
   const pastCard = host.querySelector('[data-event-state="ended"]')!;
   expect(pastCard.querySelector('time')?.textContent).toBe('2020-01-02 00:05');
   expect(pastCard.querySelectorAll('time')).toHaveLength(1);
-  expect(pastCard.querySelector('.platform-event-format')?.textContent).toBe('线上赛 · 视频监考');
+  expect(pastCard.querySelector('.platform-event-format')?.textContent).toBe('线上赛 视频监考');
   expect(pastCard.querySelectorAll('.platform-event-projects svg')).toHaveLength(4);
   expect(pastCard.querySelector('.platform-event-projects li:last-child')?.textContent).toBe('+1');
   expect(pastCard.querySelector('a')?.getAttribute('href')).toBe('/competitions/past#competition-results');
@@ -1338,7 +1338,7 @@ it('groups events, enriches competitions and applies inline filters across API p
   expect(host.querySelector('.platform-catalog-header [role="status"]')?.textContent).toBe('找到 1 场活动');
   expect(host.querySelector('.platform-event-group-label')).toBeNull();
   expect(host.querySelector('.platform-event-card h2')?.textContent).toBe('魔方聚会');
-  expect(host.querySelector('.platform-event-format')?.textContent).toBe('线下活动 · 北京 · 先锋场馆');
+  expect(host.querySelector('.platform-event-format')?.textContent).toBe('线下活动 北京 先锋场馆');
 
   const input = host.querySelector<HTMLInputElement>('input[aria-label="搜索活动名称或地点"]')!;
   await act(async () => {

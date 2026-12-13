@@ -23,7 +23,7 @@ const basics: Module = {
       script: [
         l('欢迎来到层先法课程。正式学习复原之前，我们先用三分钟认识手里的三阶魔方是怎样诞生的。', 'Welcome to the beginner-method course. Before learning the solve, let us spend three minutes on how the 3×3 began.'),
         l('【镜头展示一个复原好的魔方，再展示一个打乱的魔方】', '[Show a solved cube, then a scrambled cube.]'),
-        l('1974 年，匈牙利建筑学教授厄尔诺·鲁比克做出了最早的魔方模型。他面对的难题是：怎样让许多小块自由转动，同时又不散开。', 'In 1974, Hungarian architecture professor Ernő Rubik built the first cube prototype. The challenge was to let many small pieces turn freely without falling apart.'),
+        l('1974 年，匈牙利建筑学教授鲁比克（Ernő Rubik）做出了最早的魔方模型。他面对的难题是：怎样让许多小块自由转动，同时又不散开。', 'In 1974, Hungarian architecture professor Ernő Rubik built the first cube prototype. The challenge was to let many small pieces turn freely without falling apart.'),
         l('1975 年，这套转动结构获得了专利。鲁比克也把魔方用于帮助学员理解立体空间和运动。', 'In 1975, the turning mechanism was patented. Rubik also used the cube to help learners understand three-dimensional space and movement.'),
         l('1980 年，它以“鲁比克魔方”这个名字走向世界。越来越多人开始研究怎样复原，以及怎样复原得更快。', 'In 1980, it reached the world under the name Rubik’s Cube. More people began studying how to solve it and how to solve it faster.'),
         l('1982 年，第一届世界魔方锦标赛在布达佩斯举行，三阶项目的冠军成绩是 22.95 秒。', 'In 1982, the first Rubik’s Cube World Championship was held in Budapest, and the winning 3×3 time was 22.95 seconds.'),

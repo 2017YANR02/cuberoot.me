@@ -11,10 +11,11 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { eventDisplayName } from '@/lib/wca-events';
 import { nextQuery, useOwnerKey } from '@/lib/auth-store';
+import { platformDisplayText } from '@/lib/platform-types';
 import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { platformLearningRequest } from '@/lib/platform-learning';
 import {
-  lastHomeworkKey, loadLessonTasks, lessonTaskHref, platformDrillName, platformTaskGoal,
+  lastHomeworkKey, loadLessonTasks, lessonTaskHref, platformDrillName,
   platformTaskLimits, rememberHomework, subscribeHomework,
 } from '@/lib/platform-timer-task';
 import { StudyLessonThumbnail } from './home/StudyLessonThumbnail';
@@ -121,14 +122,29 @@ export function useTodayHomework(owner: string, eventId: string, today: string, 
   return { lessons, selected: selected ?? [], completedToday: !!selected && completedToday(selected), select, ...request };
 }
 
+export function PlatformTaskGoal({ task, showCount = true }: { task: PlatformTimerTask; showCount?: boolean }) {
+  const t = useT();
+  const isZh = t('zh', 'en') === 'zh';
+  const drill = platformDrills(task.eventId).find(row => row.id === (task.drill ?? 'full'));
+  const limits = platformTaskLimits(task, isZh);
+  const count = task.targetCount;
+  return <span className="platform-task-target">
+    <span className="platform-inline-facts platform-task-subject">
+      <span>{eventDisplayName(task.eventId, isZh)}</span>
+      {drill && <span>{platformDrillName(drill, isZh)}</span>}
+      {showCount && <span>{t(`${count} 把`, `${count} ${count === 1 ? 'solve' : 'solves'}`)}</span>}
+    </span>
+    {limits.length > 0 && <small className="platform-inline-facts">
+      {limits.map(limit => <span key={limit}>{limit}</span>)}
+    </small>}
+  </span>;
+}
+
 function TaskRow({ task, lessonId, assignment, primary, classroom, index }: {
   task: PlatformTimerTask; lessonId: string; assignment?: PlatformTimerAssignment; primary: boolean; classroom: boolean; index: number;
 }) {
   const t = useT();
-  const isZh = useLang() === 'zh';
-  const drill = platformDrills(task.eventId).find(row => row.id === (task.drill ?? 'full'));
-  const label = drill ? platformDrillName(drill, isZh) : '';
-  const limit = platformTaskLimits(task, isZh);
+  const drill = classroom && platformDrills(task.eventId).find(row => row.id === (task.drill ?? 'full'));
   const action = assignment?.attemptCount ? t('继续计时', 'Resume') : t('开始计时', 'Start timer');
   const content = <>
     <span className="platform-task-puzzle" aria-hidden>
@@ -137,11 +153,8 @@ function TaskRow({ task, lessonId, assignment, primary, classroom, index }: {
     </span>
     <div className="platform-task-copy">
       {assignment && <span className="sr-only">{t(`作业 ${index + 1}`, `Task ${index + 1}`)}</span>}
-      {assignment ? <div className="platform-task-target">
-        <strong>{eventDisplayName(task.eventId, isZh)} · {label}</strong>
-        {limit && <small>{limit}</small>}
-      </div> : <strong>{platformTaskGoal(task, isZh)}</strong>}
-      {classroom && drill && <small>{t(drill.hintZh, drill.hintEn)}</small>}
+      <PlatformTaskGoal task={task} showCount={!assignment} />
+      {drill && <small>{t(drill.hintZh, drill.hintEn)}</small>}
       {assignment && <div className="platform-task-meter">
         <progress aria-label={t(`作业 ${index + 1} 已达标把数`, `Task ${index + 1} qualifying solves`)} max={task.targetCount} value={assignment.qualifiedCount} />
         <span>{t(`已达标 ${assignment.qualifiedCount} / ${task.targetCount} 把`, `${assignment.qualifiedCount} / ${task.targetCount} qualified`)}</span>
@@ -215,19 +228,21 @@ export function LessonHomework({ homework, pending, status }: {
   const t = useT();
   const first = selected[0];
   if (!first) return null;
-  const title = (item: PlatformTimerAssignment) => t(item.titleZh || item.titleEn, item.titleEn || item.titleZh);
-  const course = (item: PlatformTimerAssignment) => t(item.courseTitleZh || item.courseTitleEn || '', item.courseTitleEn || item.courseTitleZh || '');
-  const label = (item: PlatformTimerAssignment) => [course(item), title(item)].filter(Boolean).join(' · ');
+  const title = (item: PlatformTimerAssignment) => platformDisplayText(t(item.titleZh || item.titleEn || '', item.titleEn || item.titleZh || ''));
+  const course = (item: PlatformTimerAssignment) => platformDisplayText(t(item.courseTitleZh || item.courseTitleEn || '', item.courseTitleEn || item.courseTitleZh || ''));
   const switchLabel = t('切换课时', 'Switch lesson');
   return <section className="platform-home-tasks" data-pending={pending || undefined} aria-labelledby="homework-title">
     <div className="study-heading">
       <h2 id="homework-title">{t('课时作业', 'Lesson tasks')}</h2>
       <div className="platform-task-heading">
         <CompletionCount items={selected} />
-        {lessons.length > 1 && <CompactSelect ariaLabel={switchLabel} label={switchLabel} valueText={label(first)}
+        {lessons.length > 1 && <CompactSelect ariaLabel={switchLabel} label={switchLabel} valueText={[course(first), title(first)].filter(Boolean).join(' ')}
           variant="plain" align="end" showArrow keyboardListNavigation popupClassName="platform-home-lesson-menu"
           items={lessons.map(group => ({ value: group[0].lessonId,
-            label: `${label(group[0])} · ${group.filter(row => row.completed).length}/${group.length}` }))}
+            label: <>
+              <span>{course(group[0]) && <small>{course(group[0])}</small>}{title(group[0])}</span>
+              <span>{group.filter(row => row.completed).length}/{group.length}</span>
+            </> }))}
           value={first.lessonId} onChange={select} />}
       </div>
     </div>

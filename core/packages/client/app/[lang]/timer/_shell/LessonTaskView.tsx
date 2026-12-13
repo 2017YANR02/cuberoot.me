@@ -15,6 +15,7 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { getOwnerKey, loginHref, useOwnerKey } from '@/lib/auth-store';
 import { uuidV4 } from '@/lib/training-evidence';
+import { platformDisplayText } from '@/lib/platform-types';
 import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { completeLessonTask, notifyHomework, subscribeHomework, lessonTaskHref, loadLessonTask, loadLessonTasks, platformDrillName, rememberHomework, submitLessonAttempt } from '@/lib/platform-timer-task';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -120,7 +121,7 @@ function ContinuityResult({ task, attempt, previous = false }: { task: PlatformT
   const rate = `${displayTps(stats.tps, task.timerTask)} TPS`;
   const gap = attempt.trace?.estimatedTime ? '—' : `${stats.longestGapMs / 1000} s`;
   if (previous) return <div className="lesson-last">
-    <strong data-qualified={qualifies}>{t(`上把${verdict}`, `Last solve · ${verdict}`)}</strong>
+    <strong data-qualified={qualifies}>{t('上把', 'Last solve')} <span>{verdict}</span></strong>
     <span data-qualified={timeOk}>{time}</span>
     <span data-qualified={!fast && !slow}>{rate}</span>
     <span data-qualified={gapOk}>{t('最长停顿', 'Longest gap')} {gap}</span>
@@ -304,12 +305,14 @@ function LessonRun({ initial, owner, event, reload, version }: {
   const selfReported = task.selfReportedCount
     ? t(`其中 ${task.selfReportedCount} 把由你确认达标`, `Self-assessed passes: ${task.selfReportedCount}`) : null;
   const drill = platformDrills(timerTask.eventId).find(item => item.id === (timerTask.drill ?? 'full'));
-  const title = t(task.titleZh || task.titleEn, task.titleEn || task.titleZh);
-  const subject = [eventDisplayName(timerTask.eventId, language === 'zh'),
-    drill && platformDrillName(drill, language === 'zh')].filter(Boolean).join(' · ');
+  const title = platformDisplayText(t(task.titleZh || task.titleEn, task.titleEn || task.titleZh));
+  const subject = <>
+    <span>{eventDisplayName(timerTask.eventId, language === 'zh')}</span>
+    {drill && <span>{platformDrillName(drill, language === 'zh')}</span>}
+  </>;
   const position = (task.taskCount ?? 1) > 1 ? `${(task.taskIndex ?? 0) + 1}/${task.taskCount}` : '';
   const countLabel = t(`已达标 ${qualifiedCount} / ${timerTask.targetCount} 把`, `${qualifiedCount} of ${timerTask.targetCount} qualified`);
-  const attempts = t(`共计时 ${attemptCount} 把`, `Attempts · ${attemptCount}`);
+  const attempts = t(`共计时 ${attemptCount} 把`, `${attemptCount} ${attemptCount === 1 ? 'attempt' : 'attempts'}`);
   if (completed) return <main className="stage-test lesson-timer-finished">
     <div className="lesson-result">
       <div className="lesson-result-check"><Check size={30} strokeWidth={2.5} aria-hidden /></div>
@@ -343,8 +346,8 @@ function LessonRun({ initial, owner, event, reload, version }: {
     <strong className="lesson-verdict" data-qualified={qualifies} role="status">{qualifies ? <>
       <CircleCheck size={17} aria-hidden />{t('本把达标', 'Qualifies')}</> : <>
       <CircleMinus size={17} aria-hidden />{attempt.penalty === 'dnf'
-        ? t('DNF，本把不计入达标把数', 'DNF · This solve won’t count')
-        : !platformTimeQualifies(timerTask, attempt) ? t('超出限时，本把不计入达标把数', 'Over the time limit · This solve won’t count')
+        ? t('DNF，本把不计入达标把数', 'A DNF won’t count toward the goal.')
+        : !platformTimeQualifies(timerTask, attempt) ? t('超出限时，本把不计入达标把数', 'This solve exceeded the time limit and won’t count.')
         : t('本把未达标，已有进度保留', 'This solve won’t count. Previous progress is saved.')}</>}</strong>);
   const actions = attempt && <div className="lesson-timer-actions">
     {!attempt.trace && <div className="course-penalty"><span>{t('罚时', 'Penalty')}</span><TimerPenaltyActions value={attempt.penalty} language={language} disabled={attempt.submitted}
@@ -409,7 +412,7 @@ function LessonRun({ initial, owner, event, reload, version }: {
       controls: reset => sensor && !blocked && <LessonContinuity rule={timerTask} sensor={sensor} onReset={reset} />,
     },
     devices: !blocked && <div className="lesson-timer-devices" data-no-timer>
-      {practice ? <span className="lesson-timer-help">{t('加练中，不影响作业成绩', 'Extra practice · Homework unchanged')}</span> :
+      {practice ? <span className="lesson-timer-help">{t('加练中，不影响作业成绩', 'Extra practice won’t affect your homework.')}</span> :
         <button type="button" className="course-quiet-action" onClick={() => { setManualError(false); setConfirming(true); }}>
           <CircleCheck size={16} aria-hidden />{t('手动标记完成', 'Mark complete manually')}
         </button>}

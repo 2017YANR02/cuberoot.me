@@ -83,7 +83,7 @@ export function PlatformSearchFilter({ filters }: { filters: PlatformSearchFilte
     setDraft(next);
   };
   return <div className="platform-filter-control">
-    <button ref={trigger} type="button" className="platform-filter-trigger" aria-label={t('筛选', 'Filters') + (count ? ` · ${count}` : '')}
+    <button ref={trigger} type="button" className="platform-filter-trigger" aria-label={count ? t(`筛选，已选 ${count} 项`, `Filters, ${count} selected`) : t('筛选', 'Filters')}
       aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
       data-active={count > 0 || undefined} onClick={() => { if (open) close(); else { setDraft({}); setOpen(true); } }}>
       <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />

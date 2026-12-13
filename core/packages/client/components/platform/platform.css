@@ -13,6 +13,15 @@
 
 body[data-site-scenery] .platform-shell { background: transparent; }
 
+.platform-inline-facts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25em .9em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 body[data-site-scenery] :is(
   .platform-button:not(.platform-button-primary),
   .platform-answer-option:not([aria-pressed='true'])
@@ -3349,17 +3358,23 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 }
 .platform-course-card-meta.platform-catalog-state-price { color: var(--foreground); font-size: .9375rem; }
 .platform-course-catalog-courses .platform-course-card-body { container-type: inline-size; }
-.platform-course-catalog-courses .platform-catalog-card-labels { flex-wrap: nowrap; }
 .platform-course-catalog-courses .platform-catalog-card-labels .platform-course-card-meta {
   min-height: 0;
   line-height: 1.35;
 }
 .platform-course-catalog-courses .platform-course-card-label[data-trial] { flex: none; }
-.platform-course-catalog-courses .platform-course-card-label,
 .platform-course-catalog-courses .platform-course-card-byline {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-wrap: pretty;
+}
+@container (width < 13.5rem) {
+  .platform-course-catalog-courses .platform-course-card-body > div:has(> .platform-course-card-byline) {
+    grid-column: 1 / -1;
+  }
+  .platform-main .platform-course-catalog-courses .platform-catalog-card-footer {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
 }
 .platform-catalog-progress {
   width: 3rem;

@@ -104,6 +104,8 @@
   }
 }
 
+.platform-submission-name { display: grid; gap: 3px; }
+
 .platform-lesson-task-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -122,16 +124,19 @@
 .platform-lesson-task-heading > .platform-text-button { flex: none; min-height: 44px; padding-inline-end: 0; }
 .platform-lesson-task-heading > .platform-lesson-task-add { color: var(--accent); }
 .platform-lesson-task-heading > .more-toggle {
+  flex: 1;
+  min-width: 0;
   min-height: 44px;
+  gap: 10px;
   padding-inline: 0;
   font-size: .9375rem;
   text-align: start;
   overflow-wrap: anywhere;
 }
-.platform-lesson-task-heading > .more-toggle > span {
-  word-break: keep-all;
-  text-wrap: balance;
-}
+.platform-lesson-task-heading .platform-task-target { flex: 1; }
+.platform-task-number { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.platform-preview-tasks { display: grid; gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
+.platform-preview-tasks li { display: flex; align-items: baseline; gap: 10px; }
 .platform-lesson-task-heading > .more-toggle.is-open { color: var(--foreground); font-weight: 550; }
 .platform-lesson-task-heading > .more-toggle:is(:hover, :focus-visible) { color: var(--accent); }
 .platform-lesson-task-fields {

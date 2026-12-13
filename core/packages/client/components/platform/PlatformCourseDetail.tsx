@@ -13,7 +13,7 @@ import { useLang } from '@/i18n/tr';
 import { commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
 import { courseCatalogDetails, courseLessonAccess, platformLessonTitle } from '@/lib/platform-course-catalog';
 import { platformCourseCheckoutHref, platformCourseLessonHref } from '@/lib/platform-routes';
-import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
 import { PlatformCourseSummary } from './PlatformLearningWorkspace';
 import { PlatformFavoriteButton } from './PlatformFavoriteButton';
@@ -104,7 +104,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
   const focusStudy = !freeEnrollment && (!showUnlock || continuing || (!previewOnly && Boolean(unfinished)));
   const instructors = Array.isArray(data.instructors) ? data.instructors.map(commerceRecord) : [];
   const instructorLinks = instructors.map((instructor, index) => {
-    const name = commerceText(instructor, 'displayName', t);
+    const name = platformDisplayText(commerceText(instructor, 'displayName', t));
     const teacherId = instructor.teacherEntryId;
     const key = String(instructor.id ?? index);
     return teacherId != null
@@ -151,7 +151,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
             sizes={preview ? '(max-width: 680px) calc(100vw - 60px), (max-width: 860px) 237px, 300px'
               : '(max-width: 600px) 38vw, (width < 1024px) 216px, (max-width: 1200px) 31vw, 360px'} />
           <div className="platform-course-overview-details">
-            <Title>{course.title}</Title>
+            <Title>{platformDisplayText(course.title)}</Title>
             <div className="platform-course-overview-labels"><PlatformCourseLabels details={details} /></div>
             {instructorLinks.length > 0 ? <div className="platform-course-instructors">
               {instructorLinks[0]}
@@ -160,7 +160,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
                 <div>{instructorLinks.slice(1)}</div>
               </details>}
             </div> : details.instructors.length > 0 && <div className="platform-course-instructors">
-              {t(details.instructors.join('、'), details.instructorsEn.join(', '))}
+              {platformDisplayText(t(details.instructors.join('、'), details.instructorsEn.join(', ')))}
             </div>}
           </div>
         </div>

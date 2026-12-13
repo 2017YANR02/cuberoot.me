@@ -173,7 +173,7 @@
 .study-home .study-teachers .platform-catalog-card-labels {
   min-height: 0;
   margin: 0;
-  gap: 4px 6px;
+  gap: 4px 12px;
 }
 .study-home .study-teachers .platform-catalog-card-labels .platform-course-card-label {
   padding: 0;
@@ -181,11 +181,6 @@
   color: var(--muted-foreground);
   font-size: .875rem;
   font-weight: 450;
-}
-.study-teachers .platform-course-card-label + .platform-course-card-label::before {
-  content: '·';
-  margin-inline-end: 6px;
-  color: var(--faint-foreground);
 }
 .study-home .study-teachers .platform-catalog-card-footer {
   min-height: 0;
@@ -215,7 +210,9 @@
   gap: 14px;
   min-height: 22px;
   line-height: 1.4;
-  margin-block-start: 6px;
+  margin-block-start: 2px;
+  padding: 0;
+  flex-wrap: wrap;
 }
 @container (width >= 12rem) {
   .study-home .study-courses .platform-catalog-progress {
@@ -225,8 +222,9 @@
     clip-path: none;
   }
 }
-@container (width < 14rem) {
-  .study-courses .platform-course-card-byline .platform-course-topics { display: none; }
+.study-home .study-courses .platform-catalog-card-labels {
+  min-height: 0;
+  margin: 0;
 }
 .study-home .study-courses .platform-catalog-card-actions { font-size: .875rem; }
 .study-course-skeleton .platform-course-card-body > span { height: .875rem; width: 56%; }

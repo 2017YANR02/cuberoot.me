@@ -13,7 +13,7 @@ import { nextQuery, useOwnerKey } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
 import { courseCatalogDetails, courseLessonAccess, platformLessonTitle } from '@/lib/platform-course-catalog';
 import { loadPlatformLessonMedia, platformMediaBrowserUrl, PlatformPermissionError } from '@/lib/platform-gateway';
-import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { isPlatformCourseClassroom, platformCourseCheckoutHref, platformLessonShareUrl } from '@/lib/platform-routes';
 import { PlatformQrLanding } from './PlatformQrLanding';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
@@ -68,7 +68,7 @@ function DomainList({ title, items, href, showStatus = true }: {
       {items.map((raw, index) => {
         const item = record(raw) ?? {};
         const id = string(item.id) ?? string(item.slug) ?? String(index + 1);
-        const label = localized(item, 'title', english) ?? string(item.displayName) ?? string(item.name) ?? string(item.label) ?? string(item.code) ?? id;
+        const label = platformDisplayText(localized(item, 'title', english) ?? string(item.displayName) ?? string(item.name) ?? string(item.label) ?? string(item.code) ?? id);
         const detail = localized(item, 'summary', english) ?? (showStatus ? string(item.status) ?? string(item.sku) : null);
         const target = href?.(item) ?? null;
         return (
@@ -188,7 +188,10 @@ function OrderItems({ items, status, learner }: { items: unknown[]; status?: str
           const division = record(snapshot.competition);
           const competitionId = division && string(snapshot.eventId);
           const eventLabel = division && typeof division.project === 'string'
-            ? eventDisplayName(division.project, !english) + ' · ' + (division.device === 'smart' ? t('智能魔方', 'Smart cube') : t('普通魔方', 'Standard cube'))
+            ? <strong className="platform-inline-facts">
+                {eventDisplayName(division.project, !english)}
+                <span>{division.device === 'smart' ? t('智能魔方', 'Smart cube') : t('普通魔方', 'Standard cube')}</span>
+              </strong>
             : null;
           const fulfillment = record(item.fulfillment) ?? {};
           const events = Array.isArray(fulfillment.events) ? fulfillment.events : [];
@@ -199,7 +202,7 @@ function OrderItems({ items, status, learner }: { items: unknown[]; status?: str
           const returned = Number(fulfillment.returnedQuantity ?? 0);
           return (
             <div key={string(item.id) ?? String(index)}>
-              <strong>{eventLabel ?? label}</strong>
+              {eventLabel ?? <strong>{platformDisplayText(label)}</strong>}
               {division && typeof division.projectFeeMinor === 'number' && <span>
                 {Number(division.baseFeeMinor) > 0 && <>{t('基础报名费', 'Base fee')} {competitionFeeText(Number(division.baseFeeMinor))} + </>}
                 {t('分项费', 'Event fee')} {competitionFeeText(division.projectFeeMinor)}

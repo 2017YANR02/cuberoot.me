@@ -28,6 +28,7 @@
   align-items: center;
 }
 .lesson-objective { justify-content: space-between; flex-wrap: wrap; gap: 6px 20px; }
+.lesson-objective strong, .lesson-result-subject { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px .8em; }
 .lesson-objective strong { font-size: 1rem; font-weight: 600; line-height: 1.45; }
 .lesson-targets { flex-wrap: wrap; gap: 4px 18px; font-size: .875rem; }
 .lesson-targets span { gap: 5px; font-weight: 500; white-space: nowrap; }
@@ -90,7 +91,7 @@
   background: color-mix(in srgb, var(--signal-success) 12%, transparent);
 }
 .lesson-result h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 650; text-wrap: balance; }
-.lesson-result-subject { font-size: 1rem; margin: 10px 0; }
+.lesson-result-subject { justify-content: center; font-size: 1rem; margin: 10px 0; }
 .lesson-result .lesson-targets { justify-content: center; color: var(--muted-foreground); }
 .lesson-result-progress { margin-block: 28px; }
 .lesson-result-progress .course-progress-track { margin-bottom: 8px; }

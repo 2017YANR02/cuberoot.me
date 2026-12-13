@@ -33,6 +33,8 @@
 :is(.teaching-help, .org-help) { margin: 6px 0 0; font-size: .88rem; }
 :is(.teaching-rich-text, .org-rich-text) { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.training-daily-board .training-goals { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
 :is(.teaching-summary, .org-summary) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 180px));

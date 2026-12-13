@@ -6,7 +6,7 @@ import PageBackLink from '@/components/PageBackLink';
 import SortableCard from '@/components/SortableCard';
 import SortableList, { replaceSortableItems } from '@/components/SortableList';
 import { platformLessonTasks } from '@cuberoot/shared/platform';
-import { platformTaskGoal } from '@/lib/platform-timer-task';
+import { PlatformTaskGoal } from './PlatformLessonTask';
 import { learningTime, platformLessonHasVideo } from '@/lib/platform-learning';
 import { platformPathname } from '@/lib/platform-navigation';
 import MoreToggle from '@/components/MoreToggle';
@@ -17,7 +17,7 @@ import { commerceText, commerceRecord } from '@/lib/platform-commerce-format';
 import { entityStatusLabel } from '@/components/teaching/TeachingUi';
 import { useT } from '@/hooks/useT';
 import { loadPlatformManagedQuizzes } from '@/lib/platform-gateway';
-import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformLessonPreview } from './PlatformLessonPreview';
 import { ArchivedCourseNotice, PlatformLessonVideoUpload } from './PlatformInstructorLessonCreate';
 import { PlatformLessonThumbnail } from './PlatformLessonThumbnail';
@@ -111,7 +111,7 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
             <div className="platform-course-editor-item" key={quiz.id} id={`quiz-${quiz.id}`}
               ref={requestedQuiz === quiz.id ? quizTarget : undefined} tabIndex={requestedQuiz === quiz.id ? -1 : undefined}>
               {quiz.status === 'archived' ? <>
-                <h4>{quiz.title}</h4>
+                <h4>{platformDisplayText(quiz.title)}</h4>
                 <p>{entityStatusLabel(quiz.status, t)}</p>
                 <ActionButton action="save-course-quiz" resourceId={courseId}
                   payload={{ lessonId, quizId: quiz.id, status: 'draft' }}
@@ -125,7 +125,7 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
                   busy={busy}
                   runAction={refreshingAction}
                   spec={{
-                    title: text(`编辑测验：${quiz.title}`, `Edit quiz: ${quiz.title}`),
+                    title: text(`编辑测验：${platformDisplayText(quiz.title)}`, `Edit quiz: ${platformDisplayText(quiz.title)}`),
                     action: 'save-course-quiz',
                     payloadBase: { lessonId, quizId: quiz.id },
                     fields,
@@ -207,7 +207,7 @@ function PlatformManagedLessonEditor({ definition, course, lesson, busy, runActi
     <DomainForm definition={definition} entity={lesson} resourceId={courseId}
       busy={replaceVideo && !upload?.nodeId ? `save-course-lesson:${courseId}` : busy} runAction={runAction}
       onResult={() => { setReplaceVideo(false); setUpload(undefined); }}
-      spec={{ title: text(`编辑课时：${lesson.title}`, `Edit lesson: ${lesson.title}`), titleHidden: true, action: 'save-course-lesson',
+      spec={{ title: text(`编辑课时：${platformDisplayText(lesson.title)}`, `Edit lesson: ${platformDisplayText(lesson.title)}`), titleHidden: true, action: 'save-course-lesson',
         payloadBase: { lessonId: lesson.id, ...(replaceVideo && upload?.nodeId ? { driveVideo: upload.nodeId, durationSeconds: duration } : {}) },
         fields: INSTRUCTOR_LESSON_EDIT_FIELDS }} />
     <PlatformLessonCoverEditor scope="instructor" courseId={courseId} lessonId={lesson.id} onCoverUpdated={() => onSaved?.()} />
@@ -237,13 +237,16 @@ export function PlatformInstructorLessonEditPage(props: CommonProps) {
   const index = lessons.findIndex(item => item.id === params.lessonId);
   const lesson = lessons[index];
   const directory = `/platform/instructor/courses/${encodeURIComponent(entity.id)}`;
-  const title = lesson && (commerceText(lesson.data ?? {}, 'title', t) || lesson.title);
+  const title = lesson && platformDisplayText(commerceText(lesson.data ?? {}, 'title', t) || lesson.title);
   return <>
     <header className="platform-route-header page-heading platform-authoring-header platform-lesson-edit-heading">
       <PageBackLink fallback={directory} label={t('返回课时目录', 'Back to lesson list')}
         acceptEntry={href => platformPathname(href) === directory && !href.includes('#lesson-') && !new URLSearchParams(href.split('?')[1]).has('lesson')} />
       <div>
-        <small>{entity.title}{lesson && t(` · 第 ${index + 1} 节`, ` · Lesson ${index + 1}`)}</small>
+        <small className="platform-inline-facts">
+          <span>{platformDisplayText(entity.title)}</span>
+          {lesson && <span>{t(`第 ${index + 1} 节`, `Lesson ${index + 1}`)}</span>}
+        </small>
         <h1 className="page-heading-title">{title || t('编辑课时', 'Edit lesson')}</h1>
       </div>
     </header>
@@ -290,19 +293,19 @@ export function PlatformCourseContentManager(props: CommonProps) {
 
   if (!courseId || lessons.length === 0) return null;
   const archived = lessons.length - active.length;
-  const summary = [
-    t(`共 ${active.length} 个课时`, `${active.length} ${active.length === 1 ? 'lesson' : 'lessons'}`),
-    archived > 0 && t(`另有 ${archived} 节已归档`, `${archived} archived`),
-  ].filter(Boolean).join(' · ');
   return <section className="platform-course-editor platform-instructor-lesson-manager">
     <div className="platform-course-editor-heading">
-      <div className="platform-instructor-editor-title"><h2>{t('课时与测验', 'Lessons and quizzes')}</h2><span>{summary}</span></div>
+      <div className="platform-instructor-editor-title">
+        <h2>{t('课时与测验', 'Lessons and quizzes')}</h2>
+        <span>{t(`共 ${active.length} 个课时`, `${active.length} ${active.length === 1 ? 'lesson' : 'lessons'}`)}</span>
+        {archived > 0 && <span>{t(`另有 ${archived} 节已归档`, `${archived} archived`)}</span>}
+      </div>
     </div>
     <SortableList items={ordered} disabled={Boolean(busy)} onReorder={(next, moved) => { void saveOrder(next, moved); }}>
       <ol className="platform-instructor-lesson-list">
         {visible.map((lesson, index) => {
           const data = lesson.data ?? {};
-          const title = t(String(data.titleZh || data.titleEn || lesson.title), String(data.titleEn || data.titleZh || lesson.title));
+          const title = platformDisplayText(t(String(data.titleZh || data.titleEn || lesson.title), String(data.titleEn || data.titleZh || lesson.title)));
           const scope = LESSON_ACCESS_OPTIONS.find(option => option.value === data.accessScope)?.label;
           const tasks = platformLessonTasks(data);
           const seconds = Number(data.durationSeconds);
@@ -318,9 +321,12 @@ export function PlatformCourseContentManager(props: CommonProps) {
                     sizes="72px" video={platformLessonHasVideo(data) === true} />
                   <span className="platform-instructor-lesson-title">
                     <strong>{title}</strong>
-                    <small>{[lessonFormatLabel(data, t), scope && t(scope.zh, scope.en),
-                      Number.isFinite(seconds) && seconds > 0 && learningTime(seconds)].filter(Boolean).join(' · ')}</small>
-                    {tasks.length === 1 && <small>{platformTaskGoal(tasks[0], t('zh', 'en') === 'zh')}</small>}
+                    <small className="platform-inline-facts">
+                      <span>{lessonFormatLabel(data, t)}</span>
+                      {scope && <span>{t(scope.zh, scope.en)}</span>}
+                      {Number.isFinite(seconds) && seconds > 0 && <span>{learningTime(seconds)}</span>}
+                    </small>
+                    {tasks.length === 1 && <small><PlatformTaskGoal task={tasks[0]} /></small>}
                     {tasks.length > 1 && <small>{t(`${tasks.length} 项计时作业`, `${tasks.length} timed assignments`)}</small>}
                   </span>
                 </span>
@@ -349,10 +355,16 @@ function LearnerReview({ review, courseId, runAction, busy }: {
   const title = typeof review.title === 'string' && review.title;
   const body = typeof review.body === 'string' && review.body;
   return <li className="platform-review-item">
-    <strong>{String(review.authorName || t('学员', 'Learner'))} · {String(review.rating)} / 5</strong>
+    <strong className="platform-inline-facts">
+      <span>{String(review.authorName || t('学员', 'Learner'))}</span>
+      <span>{String(review.rating)} / 5</span>
+    </strong>
     {title && <h4>{title}</h4>}
     {body && <p>{body}</p>}
-    {hidden ? <p>{t('已隐藏', 'Hidden')} · {String(review.moderationNote ?? '')}</p> :
+    {hidden ? <p className="platform-inline-facts">
+      <span>{t('已隐藏', 'Hidden')}</span>
+      {Boolean(review.moderationNote) && <span>{String(review.moderationNote)}</span>}
+    </p> :
       <details>
         <MoreToggle as="summary">{t('隐藏评价', 'Hide review')}</MoreToggle>
         <form className="platform-write-actions" onSubmit={event => {
@@ -377,7 +389,7 @@ function AdminLesson({ courseId, lesson }: { courseId: string; lesson: PlatformE
   const t = useT();
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <MoreToggle as="summary">{commerceText(lesson.data ?? {}, 'title', t) || lesson.title}</MoreToggle>
+    <MoreToggle as="summary">{platformDisplayText(commerceText(lesson.data ?? {}, 'title', t) || lesson.title)}</MoreToggle>
     {open && <PlatformLessonPreview courseId={courseId} lesson={lesson} admin />}
   </details>;
 }
@@ -391,7 +403,7 @@ export function PlatformAdminCourseManager({ entity, busy, runAction }: CommonPr
   const listed = data.isPublic === true;
   return <div className="platform-admin-course-workspace">
     <section className="platform-domain-stack">
-      <h2>{entity.title}</h2>
+      <h2>{platformDisplayText(entity.title)}</h2>
       {entity.summary && <p>{entity.summary}</p>}
       <div className="platform-write-actions">
         {entity.status === 'published' && typeof data.isPublic === 'boolean'

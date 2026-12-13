@@ -9,7 +9,7 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
-import type { PlatformEntity } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import { signedInstructorPledge } from '@cuberoot/shared/platform';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { platformLocalDateTime } from '@/lib/platform-commerce-fields';
@@ -56,8 +56,8 @@ export function InstructorApplicationDetails({ entity, admin = false, embedded =
     : valueText(application.specialties), isZh);
   const publicName = valueText(application.publicName).trim();
   const publicNameEn = valueText(application.publicNameEn).trim();
-  const displayName = t(publicName, publicNameEn) || publicName || publicNameEn;
-  const profileText = (zh: unknown, en: unknown) => t(valueText(zh), valueText(en)) || valueText(zh) || valueText(en);
+  const displayName = platformDisplayText(t(publicName, publicNameEn) || publicName || publicNameEn);
+  const profileText = (zh: unknown, en: unknown) => platformDisplayText(t(valueText(zh), valueText(en)) || valueText(zh) || valueText(en));
   const groups: { title: string; fields: (readonly [string, ReactNode])[] }[] = [
     { title: admin ? t('讲师公开资料', 'Public teaching profile') : t('公开资料', 'Public profile'), fields: [[t('姓名', 'Name'), displayName], [t('公开简介', 'Public biography'), profileText(homepage.descriptionZh, homepage.descriptionEn) || valueText(application.publicBio)], [t('地点','Location'),profileText(homepage.locationZh, homepage.locationEn)],[t('擅长方向','Specialties'), profileText(list(homepage.specialtiesZh), list(homepage.specialtiesEn))],[t('个人网站','Website'),valueText(homepage.website)],...CONTACT_FIELDS.map(field => [t(field.label.zh, field.label.en), valueText(publicContacts[field.key])] as const), [t('名录展示', 'Directory visibility'), application.profileDeferred === true ? t('暂不公开', 'Hidden for now'):typeof application.profileVisible === 'boolean' ? application.profileVisible ? t('公开', 'Public') : t('隐藏', 'Hidden') : '']] },
     { title: t('授课信息', 'Teaching details'), fields: [[t('所在城市', 'City'), valueText(application.city)], [t('授课方式', 'Teaching mode'), teachingMode]] },
@@ -83,7 +83,7 @@ export function InstructorApplicationDetails({ entity, admin = false, embedded =
   }
   return <section className="platform-domain-content platform-application-details">
     {!embedded && <div className="platform-application-detail-head">
-      <h2>{admin ? valueText(data.applicantDisplayName) || t('未知申请人', 'Unknown applicant') : t('申请资料', 'Application details')}</h2>
+      <h2>{admin ? platformDisplayText(valueText(data.applicantDisplayName)) || t('未知申请人', 'Unknown applicant') : t('申请资料', 'Application details')}</h2>
       {admin && <span className="platform-status platform-application-status" data-application-state={entity.status}>{instructorApplicationStatus(entity.status ?? '', t)}</span>}
     </div>}
     <div className="platform-application-meta">
@@ -299,7 +299,7 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
   const chooseProfile = entity.data?.currentTeacherEntryId == null && (profiles.length > 1 || profiles.some(profile => profile.owned === false));
   const options = profiles.map(profile => {
     const name = t(valueText(profile.nameZh) || valueText(profile.nameEn), valueText(profile.nameEn) || valueText(profile.nameZh));
-    return { value: String(profile.id), label: `${name} · #${profile.id}` };
+    return { value: String(profile.id), label: `${platformDisplayText(name)} #${profile.id}` };
   });
   const selected = options.find(option => option.value === selectedProfile);
   const decide = async (decision: 'approved' | 'rejected') => {
@@ -307,7 +307,7 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
     if (decision === 'rejected' && !note.trim()) { setValidation('note'); noteRef.current?.focus(); return; }
     if (decision === 'approved' && chooseProfile && !selectedProfile) { setValidation('profile'); document.getElementById(profileId)?.focus(); return; }
     setValidation('');
-    const applicant = valueText(entity.data?.applicantDisplayName) || entity.title;
+    const applicant = platformDisplayText(valueText(entity.data?.applicantDisplayName) || entity.title);
     const association = selected ? t(`将关联讲师资料「${selected.label}」。`, `This links the teaching profile “${selected.label}”.`) : '';
     const confirmation = decision === 'approved'
       ? t(`确认通过「${applicant}」的申请并开通讲师权限？${association}`, `Approve “${applicant}” and grant instructor access? ${association}`)

@@ -20,10 +20,10 @@ export function createStandardTeacherProfileLayout(contacts: DirectoryContacts) 
     ...layout,
     blocks: layout.blocks.map(block => {
       if (block.kind === 'embed' && block.id === 'contact-wechat' && publicWeChat) {
-        return { ...block, source: publicWeChat.src, titleZh: '微信 · 课程咨询', titleEn: 'WeChat · Lesson enquiries' };
+        return { ...block, source: publicWeChat.src, titleZh: '微信咨询课程', titleEn: 'Lesson enquiries via WeChat' };
       }
       if (block.kind === 'embed' && block.id === 'contact-email' && publicEmail) {
-        return { ...block, source: publicEmail.src, titleZh: '邮箱 · 合作联系', titleEn: 'Email · Collaborations' };
+        return { ...block, source: publicEmail.src, titleZh: '邮件联系合作', titleEn: 'Collaborations via email' };
       }
       if (block.kind === 'card' && block.id === 'contact-heading' && contactCopy) {
         return { ...block, titleZh: '联系方式', titleEn: 'Contact details', bodyZh: contactCopy.zh, bodyEn: contactCopy.en };
@@ -42,6 +42,20 @@ export function createInstructorProfileStarter(): TeacherProfileLayout {
   ] };
 }
 
+// Match only the original stock text. Punctuation edits to other labels belong to the instructor.
+const legacySamples = new Map([
+  ['虚构奖项（演示）', '虚构奖项 \u00b7 演示'],
+  ['Fictional awards (demo)', 'Fictional awards \u00b7 Demo'],
+  ['微信咨询课程（示例）', '微信 \u00b7 课程咨询（示例）'],
+  ['Lesson enquiries via WeChat (example)', 'WeChat \u00b7 Lesson enquiries (example)'],
+  ['邮件联系合作（示例）', '邮箱 \u00b7 合作联系（示例）'],
+  ['Collaborations via email (example)', 'Email \u00b7 Collaborations (example)'],
+]);
+
+function matchesSampleLabel(label?: string, sample?: string) {
+  return label === sample || (label != null && sample != null && legacySamples.get(sample) === label);
+}
+
 /** Retain authored edits and remove the untouched example text and sources. */
 export function withoutInstructorProfileExamples(layout: TeacherProfileLayout): TeacherProfileLayout {
   const sample = createStandardTeacherProfileLayout({});
@@ -53,11 +67,11 @@ export function withoutInstructorProfileExamples(layout: TeacherProfileLayout): 
     if (!isTeacherProfileCustomBlock(block)) return [block];
     const example = sample.blocks.find(item => isTeacherProfileCustomBlock(item) && item.id === block.id);
     if (!example || !isTeacherProfileCustomBlock(example) ||
-      block.titleZh !== example.titleZh || block.titleEn !== example.titleEn ||
+      !matchesSampleLabel(block.titleZh, example.titleZh) || !matchesSampleLabel(block.titleEn, example.titleEn) ||
       (block.bodyZh ?? '') !== (example.bodyZh ?? '') || (block.bodyEn ?? '') !== (example.bodyEn ?? '') ||
       block.kind !== example.kind || block.source !== example.source || block.href !== example.href ||
       block.labelZh !== example.labelZh || block.labelEn !== example.labelEn ||
-      block.eyebrowZh !== example.eyebrowZh || block.eyebrowEn !== example.eyebrowEn ||
+      !matchesSampleLabel(block.eyebrowZh, example.eyebrowZh) || !matchesSampleLabel(block.eyebrowEn, example.eyebrowEn) ||
       block.metric !== example.metric || block.illustration !== example.illustration ||
       block.imageId != null || block.coverImageId != null || block.imageIds?.length) return [block];
     if (block.id === 'online-courses') return [{ ...block, titleZh: '在线课程', titleEn: 'Online courses' }];

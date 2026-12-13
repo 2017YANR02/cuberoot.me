@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
 import { useT } from '@/hooks/useT';
 import { platformLessonTasks } from '@cuberoot/shared/platform';
-import { platformTaskGoal } from '@/lib/platform-timer-task';
+import { PlatformTaskGoal } from './PlatformLessonTask';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 import { platformLessonHasVideo } from '@/lib/platform-learning';
 import { loadPlatformManagedLessonMedia, platformMediaBrowserUrl, type PlatformManagedLessonMedia } from '@/lib/platform-gateway';
@@ -55,7 +55,10 @@ export function PlatformLessonPreview({ lesson, courseId, admin = false }: {
       <PlatformLessonMarkdown courseId={courseId} body={body} />
     </div>}
     {tasks.length > 0 && <div><h4>{t('计时作业', 'Timed assignments')}</h4>
-      <ol>{tasks.map((task, index) => <li key={task.taskKey ?? index}>{platformTaskGoal(task, t('zh', 'en') === 'zh')}</li>)}</ol>
+      <ol className="platform-preview-tasks">{tasks.map((task, index) => <li key={task.taskKey ?? index}>
+        <span className="platform-task-number">{t(`作业 ${index + 1}`, `Task ${index + 1}`)}</span>
+        <PlatformTaskGoal task={task} />
+      </li>)}</ol>
     </div>}
   </div>;
 }

@@ -32,7 +32,7 @@ export function homepageCatalogSlide(item: PlatformEntity): PlatformHomeSlide {
   return { type: 'course', section: 'catalog', id: item.id,
     titleZh: String(item.data?.titleZh || item.title), titleEn: String(item.data?.titleEn || item.title),
     summaryZh: String(item.data?.summaryZh || item.summary || ''), summaryEn: String(item.data?.summaryEn || item.summary || ''),
-    coverUrl: details.coverUrl ?? null, instructorNames: details.instructors.join(' · ') || null };
+    coverUrl: details.coverUrl ?? null, instructorNames: details.instructors.join('、') || null };
 }
 
 export async function loadHomepageSlides(signal: AbortSignal): Promise<PlatformHomeSlide[]> {

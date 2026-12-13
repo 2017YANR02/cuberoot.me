@@ -148,6 +148,24 @@ it('shows a guest onboarding, course previews, and upcoming events', async () =>
   });
 });
 
+it('keeps the instructor, lesson count and course labels separate in recommendations', async () => {
+  mocks.user = null;
+  const name = 'Zihao Yan (闫子豪)';
+  const course = { ...publicCourse, title: 'SQ1 \u00b7 入门', data: {
+    ...publicCourse.data, lessonCount: 1, instructors: [{ displayName: name }],
+    presentation: { tags: ['puzzle:sq1', 'topic:beginner'] },
+  } };
+  mocks.load.mockImplementation(async resource => ({ items: resource === 'courses' ? [course] : [] }));
+  await withHome(host => {
+    const card = host.querySelector('.study-courses .platform-course-card')!;
+    expect(card.querySelector('.platform-course-cover-count')?.textContent).toBe('1 课时');
+    expect(card.querySelector('.platform-course-card-byline')?.textContent).toBe(name);
+    expect([...card.querySelectorAll('.platform-course-card-label')].map(label => label.textContent))
+      .toEqual(['SQ1', '入门复原', '可试听']);
+    expect(card.textContent).not.toMatch(/[\u00b7\u2022]/u);
+  });
+});
+
 it('limits recommendations to four distinct courses and keeps the complete catalog link and trial', async () => {
   mocks.user = null;
   const all = Array.from({ length: 9 }, (_, i) => ({ id: String(i), title: 'Course ' + i, status: 'published' }));

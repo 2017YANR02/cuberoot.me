@@ -209,7 +209,7 @@ function Assessment({ owner, returnTo }: { owner: string; returnTo: string }) {
     {complete && ui !== 'exit' && <SettingsDialog label={t('定档结果', 'Stage test results')} heading dismissDisabled mobileSheet={mobile}
       surface="solid" panelClassName="course-timer-dialog stage-test-results" renderCloseButton={() => null} onClose={() => {}}>
       <div className="stage-test-average" role="status">
-        <small>{t('五次平均', 'Average of 5')} · Ao5</small>
+        <small>{t('五次平均（Ao5）', 'Average of 5 (Ao5)')}</small>
         <div><strong>{session.ao5Label}</strong>{ao5Ms !== null && <span>{t('秒', 's')}</span>}</div>
         <b>{t(name.zh, name.en)}</b>
         <p>{gap}</p>

@@ -2,6 +2,7 @@ import { TEACHER_PROFILE_CANVAS_BUILTINS, isTeacherProfileLink, isTeacherProfile
 import { tr, type Lang } from '@/i18n/tr';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { COURSE_LEVELS } from '@/lib/platform-course-catalog';
+import { platformDisplayText } from '@/lib/platform-types';
 import { eventDisplayName, eventProseName } from '@/lib/wca-events';
 import type {
   DirectoryContactKey,
@@ -45,15 +46,17 @@ export function directoryTagEvent(tag: string, exact = false) {
 
 export function sortDirectoryTags(tags: string[]) {
   const order = (tag: string) => directoryTagEvent(tag) ? 0 : levelTags.has(tag.toLowerCase()) ? 2 : 1;
-  return [...new Set(tags.map(tag => tag.trim()).filter(Boolean))].sort((a, b) => order(a) - order(b));
+  return [...new Set(tags.map(platformDisplayText).filter(Boolean))].sort((a, b) => order(a) - order(b));
 }
 
 // Some older preview records appended the teaching method to the name.
 export function catalogInstructorName(name: string, specialties: readonly string[] = []) {
-  const parts = name.trim().split(' · ');
-  if (parts.length !== 2) return name.trim();
-  const [person, suffix] = parts;
-  return /^(?:测试讲师|Demo Instructor) \d+$/u.test(person) || specialties.includes(suffix) ? person : name.trim();
+  const parts = name.trim().split(' \u00b7 ');
+  if (parts.length === 2) {
+    const [person, suffix] = parts;
+    if (/^(?:测试讲师|Demo Instructor) \d+$/u.test(person) || specialties.includes(suffix)) return platformDisplayText(person);
+  }
+  return platformDisplayText(name.trim());
 }
 
 export function directoryProfileNames(entry: TeacherDirectoryEntry) {
@@ -94,7 +97,7 @@ export const EMPTY_DIRECTORY_DRAFT: TeacherDirectoryDraft = {
 };
 
 export function localDirectoryText(zh: string, en: string, lang?: Lang): string {
-  return tr({ zh: zh || en, en: en || zh }, lang);
+  return platformDisplayText(tr({ zh: zh || en, en: en || zh }, lang));
 }
 
 export function localDirectoryTags(zh: string[], en: string[], lang?: Lang): string[] {

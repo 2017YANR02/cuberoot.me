@@ -10,7 +10,7 @@ import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
 import { useLang } from '@/i18n/tr';
 import { useOwnerKey } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
-import type { PlatformEntity } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import type { RunAction } from './PlatformActionTypes';
 import { INSTRUCTOR_APPLICATION_FIELDS } from './PlatformFormDefinitions';
 import { formLines, initialValue, payloadValue } from './PlatformFormValues';
@@ -103,7 +103,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
   });
   const secondaryNameKey = primaryNameKey === 'publicName' ? 'publicNameEn' : 'publicName';
   const primaryName = values[primaryNameKey].trim();
-  const previewName = primaryName;
+  const previewName = platformDisplayText(primaryName);
   const hasName = Boolean(primaryName);
   const validPuzzles = puzzles.length > 0 && puzzles.length <= specialtyLimit && puzzles.every(tag => tag.length <= specialtyLength);
   const progress = [
@@ -123,7 +123,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
     : t('草稿未能保存到此设备，请在离开前提交。', 'Could not save on this device. Submit before leaving.');
   const progressMeter = <progress aria-label={progressText} value={done} max={progress.length} />;
   const mode = teachingModes.find(item => item.value === values.teachingMode);
-  const teachingDetails = [hasCity ? values.city.trim() : '', mode ? t(mode.label.zh, mode.label.en) : ''].filter(Boolean).join(' · ');
+  const city = hasCity && values.city.trim();
 
   useEffect(() => {
     if (!draftKey || draft === initial.draft || completed.current) return;
@@ -218,7 +218,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
       <h1>{returning ? t('重新提交申请', 'Reapply as an instructor') : t('申请成为讲师', 'Apply as an instructor')}</h1>
       {(name || wcaId) && <div className="platform-application-applicant">
         <ApplicantMark name={name || wcaId || ''} />
-        <span>{t('当前账号', 'Signed in as')}</span><strong>{name || wcaId}</strong>
+        <span>{t('当前账号', 'Signed in as')}</span><strong>{name ? platformDisplayText(name) : wcaId}</strong>
         {name && wcaId && <span>{wcaId}</span>}
       </div>}
       <p className="platform-application-intro">{t('姓名将用于课程署名。教学经历、作品和联系方式仅供审核。', 'Your name is your course byline. Only reviewers see your teaching experience, portfolio and contact details.')}</p>
@@ -278,7 +278,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
             {saveHint && <small>{saveHint}</small>}
             {nextRequired ? <button type="button" className="platform-text-button platform-application-missing"
               onClick={() => focusField(formRef.current, nextRequired.field)}>
-              {t(`还差 ${remaining} 项，去填写${nextRequired.label}`, `${remaining} remaining · Go to ${nextRequired.label}`)}
+              {t(`还差 ${remaining} 项，去填写${nextRequired.label}`, `${remaining} remaining. Go to ${nextRequired.label}`)}
             </button> : <p>{t('必填项已齐。提交后，管理员会通过站内消息通知审核结果。', 'All required fields are complete. Check your inbox for the review decision after submitting.')}</p>}
             {actionError && <p className="platform-application-field-error" role="alert">{actionError}</p>}
           </div>
@@ -295,7 +295,10 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
               {wcaId && <small>{t(`WCA ID: ${wcaId}`, `WCA ID: ${wcaId}`)}</small>}
             </div>
           </div>
-          <p>{teachingDetails}</p>
+          {(city || mode) && <p className="platform-inline-facts">
+            {city && <span>{platformDisplayText(city)}</span>}
+            {mode && <span>{t(mode.label.zh, mode.label.en)}</span>}
+          </p>}
           {puzzles.length ? <InstructorPuzzleTags values={puzzles} /> : <p>{t('尚未选择擅长项目', 'No puzzles selected yet')}</p>}
           <div className="platform-application-meter">
             <span role="status">{progressText}</span>

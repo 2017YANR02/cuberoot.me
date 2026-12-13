@@ -25,7 +25,7 @@ async function readContent(db: PlatformDb, refs: PlatformHomeReference[] | null)
       SELECT 'course'::text AS type, c.id::text AS id, r.title_zh AS "titleZh", r.title_en AS "titleEn",
         LEFT(r.summary_zh, 480) AS "summaryZh", LEFT(r.summary_en, 480) AS "summaryEn",
         COALESCE(NULLIF(r.presentation->>'coverUrl', ''), NULLIF(r.presentation->>'mobileCoverUrl', '')) AS "coverUrl",
-        (SELECT string_agg(COALESCE(NULLIF(t.name_zh,''),NULLIF(t.name_en,''),i.display_name_snapshot), ' · ' ORDER BY i.display_name_snapshot)
+        (SELECT string_agg(COALESCE(NULLIF(t.name_zh,''),NULLIF(t.name_en,''),i.display_name_snapshot), '、' ORDER BY i.display_name_snapshot)
          FROM platform_course_owners co JOIN platform_instructors i ON i.id=co.instructor_id
          LEFT JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id AND t.kind='teacher'
          WHERE co.course_id=c.id AND co.status='active' AND co.role IN ('owner', 'co_instructor') AND i.status='active' AND i.user_id IS NOT NULL) AS "instructorNames"

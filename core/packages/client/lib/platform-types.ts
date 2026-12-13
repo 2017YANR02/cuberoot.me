@@ -1,5 +1,11 @@
 export type PlatformLocaleText = Readonly<{ zh: string; en: string }>;
 
+/** Older course titles included separators. Keep the original fields for editing. */
+export function platformDisplayText(value: string): string {
+  if (!value) return '';
+  return value.split(/[\u00b7\u2022\u2027\u30fb]/u).map(part => part.trim()).filter(Boolean).join(' ');
+}
+
 export type PlatformArea =
   | 'discover'
   | 'learning'

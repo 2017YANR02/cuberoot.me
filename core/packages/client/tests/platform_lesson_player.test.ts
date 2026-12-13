@@ -667,7 +667,7 @@ it.each([
       params: { id: 'course', lessonId: 'first' },
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '试听 · 右桥衔接' }] } } as PlatformEntity,
     })));
-    expect(host.querySelector('.platform-classroom-stage-heading h2')?.textContent).toBe('试听 · 右桥衔接');
+    expect(host.querySelector('.platform-classroom-stage-heading h2')?.textContent).toBe('试听 右桥衔接');
     const materials = host.querySelector('.platform-learning-materials > .platform-prose');
     expect([...materials!.querySelectorAll('h2, h3')].map(heading => heading.textContent)).toEqual(headings);
     expect(materials?.textContent).toContain('观察棱块方向。');

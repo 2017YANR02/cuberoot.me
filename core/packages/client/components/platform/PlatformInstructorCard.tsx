@@ -4,14 +4,14 @@ import { BadgeCheck, GraduationCap, MapPin, UserRound } from '@app-foundation/ic
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { teacherPortrait, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
-import { catalogInstructorName, directoryModeLabel, localDirectoryTags, localDirectoryText, sortDirectoryTags } from '@/lib/teacher-directory-presentation';
+import { platformDisplayText } from '@/lib/platform-types';
+import { directoryProfileNames, directoryModeLabel, localDirectoryTags, localDirectoryText, sortDirectoryTags } from '@/lib/teacher-directory-presentation';
 import { PlatformCatalogCard } from './PlatformCatalogCard';
 
 function CatalogInstructorCard({ teacher, heading, featured }: { teacher: TeacherDirectoryEntry; heading: 'h2' | 'h3'; featured: boolean }) {
   const t = useT();
-  const name = catalogInstructorName(localDirectoryText(teacher.nameZh.trim(), teacher.nameEn.trim()), [
-    ...teacher.specialtiesZh, ...teacher.specialtiesEn,
-  ]);
+  const names = directoryProfileNames(teacher);
+  const name = t(names.zh, names.en);
   const initial = [...name][0]?.toLocaleUpperCase();
   const portrait = teacherPortrait(teacher);
   const teaching = teacher.images.find(item => item.kind === 'teaching');
@@ -52,12 +52,10 @@ export function PlatformInstructorCard({ teacher, heading: Heading = 'h3', catal
   if (catalog || featured) return <CatalogInstructorCard teacher={teacher} heading={Heading} featured={featured} />;
   const photo = teacher.images.find(item => item.kind === 'teaching')
     ?? teacherPortrait(teacher) ?? teacher.images.find(image => image.kind !== 'portrait');
-  const specialties = t(
-    teacher.specialtiesZh.join(' · ') || teacher.specialtiesEn.join(' · '),
-    teacher.specialtiesEn.join(' · ') || teacher.specialtiesZh.join(' · '),
-  );
-  const name = t(teacher.nameZh || teacher.nameEn, teacher.nameEn || teacher.nameZh);
-  const summary = specialties || t(teacher.descriptionZh || teacher.descriptionEn, teacher.descriptionEn || teacher.descriptionZh);
+  const names = directoryProfileNames(teacher);
+  const name = t(names.zh, names.en);
+  const specialties = localDirectoryTags(teacher.specialtiesZh, teacher.specialtiesEn);
+  const summary = specialties.map(platformDisplayText).join(t('、', ', ')) || localDirectoryText(teacher.descriptionZh, teacher.descriptionEn);
   return <AppLink className="platform-instructor-card" href={`/platform/teachers/${teacher.id}`} prefetch={false}>
     <div className="platform-instructor-cover">
       <UserRound aria-hidden />

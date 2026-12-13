@@ -12,7 +12,7 @@ import { useAuthUser } from '@/lib/auth-store';
 import { apiUrl } from '@/lib/api-base';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import { platformLearningRequest, learningTime, type LearningNote } from '@/lib/platform-learning';
-import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { PLATFORM_INSTRUCTOR_PAGE_SIZES, platformCourseLessonHref } from '@/lib/platform-routes';
 import { courseCatalogDetails, courseSummary } from '@/lib/platform-course-catalog';
 import { PlatformCourseCover } from './PlatformCourseCatalog';
@@ -97,8 +97,11 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
     const checkinBar = checkin && <section className="platform-study-checkin">
       <div>
         <h2>{t('学习打卡', 'Study check-in')}</h2>
-        <p>{t(`连续 ${checkin.current} 天 · 最长 ${checkin.longest} 天 · ${checkin.balance} 积分`,
-          `Streak ${checkin.current}d · Best ${checkin.longest}d · ${checkin.balance} pts`)}</p>
+        <p>
+          <span>{t(`连续 ${checkin.current} 天`, `Streak ${checkin.current}d`)}</span>
+          <span>{t(`最长 ${checkin.longest} 天`, `Best ${checkin.longest}d`)}</span>
+          <span>{t(`${checkin.balance} 积分`, `${checkin.balance} pts`)}</span>
+        </p>
       </div>
       <div className="platform-write-actions">
         <button className="platform-button platform-study-checkin-action" type="button" disabled={busy || Boolean(checkin.checkedToday)}
@@ -120,7 +123,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
       </div> : <div className="platform-my-courses" data-progress={showProgress || undefined}>
         {items.map(course => {
           const courseId = String(course.id);
-          const title = localized(course, 'title', english);
+          const title = platformDisplayText(localized(course, 'title', english));
           const total = Number(course.totalLessons) || 0;
           const complete = Number(course.completedLessons) || 0;
           const bps = Number(course.progressBps) || 0;
@@ -155,7 +158,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
             <div className="platform-my-course-actions">
               {!unavailable && <AppLink className={`platform-button${lessonId ? ' platform-button-primary' : ''}`}
                 href={lessonId ? platformCourseLessonHref(courseId, lessonId) : href}
-                aria-label={`${action} · ${title}`} prefetch={false}>{action}</AppLink>}
+                aria-label={`${action} ${title}`} prefetch={false}>{action}</AppLink>}
               {certificate?.verificationCode
                 ? <AppLink className="platform-button" href={`/platform/cert/${certificate.verificationCode}`} prefetch={false}>{t('查看结课证书', 'View certificate')}</AppLink>
                 : active && !partial && finished && Array.isArray(data.certificates) && !certificate &&
@@ -187,7 +190,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
       {error && <p role="alert">{error}</p>}
       {[...groups].map(([courseId, notes]) => <section key={courseId}>
         <h2><AppLink href={`/platform/courses/${encodeURIComponent(courseId)}`} prefetch={false}>
-          {localized(notes[0] as unknown as Row, 'courseTitle', english) || t('课程', 'Course')}
+          {platformDisplayText(localized(notes[0] as unknown as Row, 'courseTitle', english)) || t('课程', 'Course')}
         </AppLink></h2>
         {notes.map(note => {
           const href = note.lessonId && courseId ? platformCourseLessonHref(courseId, note.lessonId)
@@ -195,9 +198,9 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           const timed = note.positionSeconds != null;
           return <article key={note.id}>
             <div className="platform-note-meta">
-              <h3>{note.title || t('课堂笔记', 'Class notes')}</h3>
+              <h3>{platformDisplayText(note.title || t('课堂笔记', 'Class notes'))}</h3>
               {href && <AppLink href={href} prefetch={false}>
-                {timed ? <><Clock3 size={15} aria-hidden />{learningTime(note.positionSeconds ?? 0)} · {t('回到视频', 'Return to video')}</>
+                {timed ? <><Clock3 size={15} aria-hidden /><span>{learningTime(note.positionSeconds ?? 0)}</span><span>{t('回到视频', 'Return to video')}</span></>
                   : <><NotebookPen size={15} aria-hidden />{t('回到课堂', 'Open lesson')}</>}
               </AppLink>}
             </div>
@@ -239,14 +242,16 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           const { item, threshold, progress } = row;
           const earned = Boolean(item.awardedAt);
           const Icon = earned ? Award : row === closest ? Medal : LockKeyhole;
-          const title = localized(item, 'title', english);
+          const title = platformDisplayText(localized(item, 'title', english));
           return <article key={String(item.id)} data-earned={earned} data-nearest={row === closest}>
             <Icon aria-hidden size={21} />
             <div>
               <h3>{title}</h3>
               <p>{localized(item, 'description', english)}</p>
-              <small>{earned ? t('已解锁', 'Unlocked') : row === closest ? t('最接近解锁', 'Closest to unlocking') : t('尚未解锁', 'Locked')}
-                {' · +'}{Number(item.pointReward)} {t('积分', 'pts')}</small>
+              <small className="platform-inline-facts">
+                <span>{earned ? t('已解锁', 'Unlocked') : row === closest ? t('最接近解锁', 'Closest to unlocking') : t('尚未解锁', 'Locked')}</span>
+                <span>+{Number(item.pointReward)} {t('积分', 'pts')}</span>
+              </small>
               {earned ? <time>{toLocalIsoDate(new Date(String(item.awardedAt)))}</time> :
                 <div className="platform-badge-progress">{progress > 0 && <progress aria-label={title} value={progress} max={threshold} />}
                   <span>{progress}/{threshold}</span></div>}
@@ -284,7 +289,7 @@ function InstructorLearners({items,pager,pageUnavailable}:{items:Row[];pager:Rea
     const completed=Math.max(0,Number(student.completedLessons)||0);const total=Math.max(0,Number(student.totalLessons)||0);
     const certificate=student.hasCertificate===true||Object.hasOwn(issued,id);
     return <article className="platform-instructor-learner-row" key={id}>
-      <div className="platform-instructor-learner-identity"><h3>{named?name:t('未设置姓名','Unnamed learner')}</h3><p>{localized(student,'courseTitle',english)}</p></div>
+      <div className="platform-instructor-learner-identity"><h3>{named?name:t('未设置姓名','Unnamed learner')}</h3><p>{platformDisplayText(localized(student,'courseTitle',english))}</p></div>
       <div className="platform-instructor-learner-progress"><span>{t('完成课时','Completed lessons')} {completed}/{total}</span>{total>0&&<progress value={Math.min(completed,total)} max={total} aria-label={t('课程进度','Course progress')}/>}<small>{[text(student.validFrom), text(student.validUntil)].filter(date => Number.isFinite(Date.parse(date))).map(date => toLocalIsoDate(new Date(date))).join(' – ')}{!student.validUntil && t(' 长期有效', ' No expiry')}</small></div>
       <div className="platform-instructor-learner-actions">{certificate?<><span role="status">{t('已签发证书','Certificate issued')}</span>{issued[id]&&<AppLink className="platform-button" href={`/platform/cert/${encodeURIComponent(issued[id])}`} prefetch={false}>{t('查看证书','View certificate')}</AppLink>}</>:<button type="button" className="platform-button" disabled={Boolean(busy)||student.status!=='active'||!named} onClick={()=>void issue(student,name)}>{busy===id?t('签发中…','Issuing…'):failure?.id===id?t('重试签发','Retry issuance'):t('签发证书','Issue certificate')}</button>}{!named && !certificate && <small>{t('设置姓名后可签发', 'A learner name is required')}</small>}{failure?.id===id&&<p role="alert">{failure.message}</p>}</div>
     </article>;
@@ -312,11 +317,11 @@ export function PlatformLearningPath({entity}:{entity:PlatformEntity}){
       : course && Number(course.totalLessons) > 0 && Number(course.completedLessons) >= Number(course.totalLessons);
     const href = item.lessonId ? platformCourseLessonHref(String(item.lessonCourseId ?? item.courseId), String(item.lessonId))
       : `/platform/courses/${encodeURIComponent(String(item.courseId))}`;
-    return { course, done, href, title: localized(item, 'title', english) };
+    return { course, done, href, title: platformDisplayText(localized(item, 'title', english)) };
   });
   const current = steps.findIndex(step => !step.done);
   return <section className="platform-learning-workspace platform-path-detail">
-    {error && <p role="alert">{t('学习进度加载失败', 'Could not load your progress')} · {error}</p>}
+    {error && <p role="alert">{t('学习进度加载失败。', 'Could not load your progress. ')}{error}</p>}
     {user && !error && total > 0 && <div className="platform-path-total">
       <span>{t('整体进度', 'Overall progress')} {complete}/{total}</span>
       <progress value={complete} max={total} aria-label={t('整体进度', 'Overall progress')} />
@@ -334,5 +339,5 @@ export function PlatformLearningPath({entity}:{entity:PlatformEntity}){
 }
 
 export function PlatformCertificate({entity,code}:{entity:PlatformEntity;code:string}){
-  const t=useT();const { copied, copy, feedback } = useCopy({ scope: code, persist: 'all' });const data=entity.data??{};const valid=data.status==='issued';return <section className="platform-learning-workspace"><h2>{valid?t('证书有效','Valid certificate'):t('证书已撤销','Certificate revoked')}</h2><p>{text(data.recipientName)} · {entity.title}</p><time>{text(data.issuedAt)?.slice(0,10)}</time>{valid?<><img className="platform-learning-certificate" src={apiUrl(`/v1/platform/certificates/${encodeURIComponent(code)}/image?v=3`)} alt={t('结课证书','Certificate of completion')}/><div className="platform-write-actions"><a className="platform-button" href={apiUrl(`/v1/platform/certificates/${encodeURIComponent(code)}/image?v=3`)} download>{t('下载证书','Download certificate')}</a><button className="platform-button" type="button" onClick={() => copy(window.location.href)}>{copied?t('已复制','Copied'):t('复制验证链接','Copy verification link')}</button></div>{feedback?.copied === false ? <p role="alert">{t('复制失败，请从地址栏复制链接。', 'Copy failed. Copy the link from the address bar.')}</p> : null}</>:null}</section>;
+  const t=useT();const { copied, copy, feedback } = useCopy({ scope: code, persist: 'all' });const data=entity.data??{};const valid=data.status==='issued';return <section className="platform-learning-workspace"><h2>{valid?t('证书有效','Valid certificate'):t('证书已撤销','Certificate revoked')}</h2><p className="platform-inline-facts"><span>{text(data.recipientName)}</span><span>{entity.title}</span></p><time>{text(data.issuedAt)?.slice(0,10)}</time>{valid?<><img className="platform-learning-certificate" src={apiUrl(`/v1/platform/certificates/${encodeURIComponent(code)}/image?v=3`)} alt={t('结课证书','Certificate of completion')}/><div className="platform-write-actions"><a className="platform-button" href={apiUrl(`/v1/platform/certificates/${encodeURIComponent(code)}/image?v=3`)} download>{t('下载证书','Download certificate')}</a><button className="platform-button" type="button" onClick={() => copy(window.location.href)}>{copied?t('已复制','Copied'):t('复制验证链接','Copy verification link')}</button></div>{feedback?.copied === false ? <p role="alert">{t('复制失败，请从地址栏复制链接。', 'Copy failed. Copy the link from the address bar.')}</p> : null}</>:null}</section>;
 }

@@ -116,7 +116,7 @@ function OrganizationsAccountPage({ user }: { user: ReturnType<typeof useAuthUse
             {organizations.map((organization) => (
               <AppLink className="org-tool-link org-enterprise-card" data-site-surface="panel" href={`/org/${organization.slug}`} key={organization.id} prefetch={false}>
                 <span><strong>{organization.name}</strong><span className="org-enterprise-meta">{t('你的身份：', 'Your role: ')}{teachingRoleLabel(organization.role, t)}</span></span>
-                <span className="org-enterprise-action">{['owner', 'admin'].includes(organization.role) ? t('进入企业 · 认证与管理', 'Open enterprise · verification & management') : t('进入企业', 'Open enterprise')}<ArrowRight size={18} aria-hidden="true" /></span>
+                <span className="org-enterprise-action">{['owner', 'admin'].includes(organization.role) ? t('进入企业认证与管理', 'Manage and verify enterprise') : t('进入企业', 'Open enterprise')}<ArrowRight size={18} aria-hidden="true" /></span>
               </AppLink>
             ))}
           </div>

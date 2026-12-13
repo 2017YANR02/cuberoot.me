@@ -332,11 +332,16 @@ it('saves time only, TPS only, combined limits and an unrestricted step in one l
   await toggle('gap');
   expect(field('maxGapSeconds')?.value).toBe('1');
   expect(active().textContent).toContain('每把须同时满足已开启的条件');
+  const limits = host.querySelectorAll('.platform-lesson-task-heading [aria-expanded="true"] .platform-task-target small > span');
+  expect(Array.from(limits, item => item.textContent)).toEqual(['每把 ≤ 10 秒', '停顿 ≤ 1 秒', '平均 ≥ 5 TPS']);
   await add();
   await toggle('time');
   await chooseDrill('333', 'f2l');
   await chooseDrill('333', 'fb');
-  expect(host.textContent).toContain('桥式 · 左桥 FB');
+  const summary = host.querySelector('.platform-lesson-task-heading [aria-expanded="true"]')!;
+  expect(summary.querySelector('.platform-task-number')?.textContent).toBe('作业 4');
+  expect(summary.querySelector('.platform-task-subject')?.textContent).toContain('桥式 左桥 FB');
+  expect(summary.textContent).not.toMatch(/[·•]/);
   await chooseDrill('333', 'zzleft');
   await segment('整把复原');
   expect(active().querySelector('.compact-select-trigger')).toBeNull();
