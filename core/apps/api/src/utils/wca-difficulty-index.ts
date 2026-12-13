@@ -13,7 +13,10 @@ const MAX_SLOTS = 360;
 const MAX_BYTES = 800 * 1024 * 1024;
 const BATCH = 4096;
 const MAX_PROBES = 8192;
+// At most 1 MiB of 32-bit row IDs in addition to keys and Map overhead.
+// Keeping more than a 50-item draw lets us re-sample the same rare filter.
 const MAX_SMALL_POOLS = 1024;
+const SMALL_POOL_LIMIT = 256;
 
 export type StepsLayout = {
   revision: string;
@@ -71,7 +74,7 @@ interface Index {
   bytes: number;
   // Only complete sets of official row IDs. Never store an individual's
   // draw order, history or progress. Replacing the snapshot drops all keys.
-  smallPools?: Map<string, readonly number[]>;
+  smallPools?: Map<string, Uint32Array>;
 }
 let ready: Index | undefined;
 let building: Promise<void> | undefined;
@@ -331,7 +334,7 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
   const key = JSON.stringify([events, metric, input.bins, input.from, input.to, input.optimal]);
   const pool = index.smallPools?.get(key);
   if (pool) {
-    const order = pool.slice();
+    const order = Array.from(pool);
     shuffle(order);
     return order.slice(0, count).map(get);
   }
@@ -352,6 +355,7 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
   // Reservoir sample without replacement. Start over on the first preferred
   // row if we were collecting originals in case no equivalent exists.
   const result: number[] = [];
+  const capacity = Math.max(SMALL_POOL_LIMIT, count);
   let seen = 0, preferred = false;
   const collect = (block: Block, base: number, i: number) => {
     if (!(events & block.event[i])) return;
@@ -361,8 +365,8 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
         if (!preferred) { result.length = 0; seen = 0; preferred = true; }
       } else if (preferred) return;
     }
-    const position = seen < count ? seen : Math.floor(Math.random() * (seen + 1));
-    if (position < count) result[position] = base + i;
+    const position = seen < capacity ? seen : Math.floor(Math.random() * (seen + 1));
+    if (position < capacity) result[position] = base + i;
     seen++;
   };
   for (let b = 0; b < index.blocks.length; b++) {
@@ -388,11 +392,11 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
   }
   // A truncated reservoir is a random sample, never evidence of a closed
   // pool. Only retain all matches after the exhaustive preference pass.
-  if (seen === result.length && seen <= 50) {
-    const pools = index.smallPools ??= new Map<string, readonly number[]>();
+  if (seen === result.length && seen <= SMALL_POOL_LIMIT) {
+    const pools = index.smallPools ??= new Map<string, Uint32Array>();
     if (pools.size >= MAX_SMALL_POOLS) pools.delete(pools.keys().next().value!);
-    pools.set(key, result.slice());
+    pools.set(key, Uint32Array.from(result));
   }
   shuffle(result);
-  return result.map(get);
+  return result.slice(0, count).map(get);
 }
