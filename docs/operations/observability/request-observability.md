@@ -111,6 +111,31 @@ cookies, request/response bodies, SQL text/parameters, or arbitrary error messag
 Only endpoint categories/templates, validated IDs, static labels and metrics are
 recorded. No telemetry is sent to an additional external service.
 
+## Turnstile 故障排查
+
+API、网页、Nginx 分别发布后生效。自动验证提交失败且收到带有效 `X-Request-ID` 的响应时，验证页的“查询编号”显示该编号最后 12 位。浏览器脚本加载失败或网络中断时可能没有编号。只需获取发生时间和编号，不收集用户的 Cookie、令牌或验证码。
+
+在 API 主机上用实际编号替换示例。查询涵盖当前文件和轮换文件。按时间和完整 `requestId` 确认同一次请求，注意两个 PM2 文件的输出顺序不代表执行顺序。
+
+```bash
+ref=012345abcdef
+zgrep -hiF -- "$ref" /root/.pm2/logs/core-api-{error,out}.log* /www/wwwlogs/timing.api.cuberoot.me.log* |
+  grep -E '"(event|endpoint)"'
+```
+
+没有编号时，可按 UTC 分钟查该时段的校验和直接回退记录。
+
+```bash
+minute=2026-12-13T07:54
+zgrep -hF '"event":"turnstile_' /root/.pm2/logs/core-api-{error,out}.log* | grep -F "$minute"
+```
+
+- Nginx 的 `competition-verify` 和 API 的 `api_request` 记录提交状态。Nginx 的 `upstreamStatus` 指向本站 API。只有 `turnstile_siteverify` 的 `upstreamStatus` 来自 Cloudflare，未收到响应头时为 `null`。
+- 每次调用 [Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) 都记录 `attempt`、单次 `durationMs`、累计 `totalMs` 和 `outcome`。第一次的 `retry` 表示将用同一幂等键重试一次，每次最多 5 秒。第二次的 `ok` 表示已恢复，`invalid` 表示未通过，`unavailable` 表示服务不可用。重试和不可用写入 error，其余写入 out。
+- 先查 `reason`。网络异常看 `networkCode`，如 DNS 解析失败、连接重置。另有超时、HTTP 异常、无效 JSON、响应结构异常、服务拒绝和域名、用途、随机编号不匹配。仅保留已知错误码 `codes`、规范的 [Ray ID](https://developers.cloudflare.com/fundamentals/reference/cloudflare-ray-id/) 和固定分类，未知错误码归入 `unknown`。不记录原始错误、响应正文、令牌、挑战内容或幂等键。
+- 若新版页面申请自动验证时直接收到图片，查 `turnstile_image_fallback` 的 `not_configured`、`rate_limited` 或 `capacity`。主动选择图片和旧客户端不产生此事件。组件脚本未加载、用户未完成或 API 提交前即失败时，没有 Siteverify 记录。
+- API 进程内的近期诊断仅提供数值样本。持久排查使用下面的日志轮换策略，超过留存窗口或上线前未记录的细节无法补查。
+
 ## Retention and rollout
 
 The nginx timing log is covered by the existing seven-rotation logrotate policy.

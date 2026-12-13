@@ -4,11 +4,12 @@ import type { Context } from 'hono';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { DEV_PREVIEW_HOSTS } from '@cuberoot/shared/dev-preview';
 import { COMPETITION_ACCESS_COOKIE, COMPETITION_ACCESS_TTL, createCompetitionProof } from '@cuberoot/shared/competition-access';
+import { currentDiagnosticRequestId, diagnosticLog } from '../observability/request.js';
+import { TURNSTILE_ACTION, verifyTurnstile } from './competition_turnstile.js';
 import monoTtf from '../platform/card-assets/jetbrains-mono-500.ttf?inline';
 
 const TTL = 120_000;
 const TURNSTILE_TTL = 300_000;
-const TURNSTILE_ACTION = 'competition_access';
 const TURNSTILE_HOSTS = new Set(['cuberoot.me', 'www.cuberoot.me', 'next.cuberoot.me', ...DEV_PREVIEW_HOSTS]);
 export const VERIFICATION_BODY_LIMIT = 3072;
 const MAX_CHALLENGES = 5000;
@@ -106,32 +107,22 @@ function turnstileConfig() {
   if (!sitekey || !secret || /^[123]x0{10}/.test(sitekey) || /^[123]x0{10}/.test(secret)) return null;
   return { sitekey, secret };
 }
-async function verifyTurnstile(secret: string, token: string, id: string, origin: string) {
-  try {
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
-      body: new URLSearchParams({ secret, response: token }),
-    });
-    if (!response.ok) return 'unavailable';
-    const result = await response.json();
-    if (result?.success !== true || result.hostname !== new URL(origin).hostname
-      || result.action !== TURNSTILE_ACTION || result.cdata !== id
-      || result.metadata?.result_with_testing_key) return 'invalid';
-    return 'ok';
-  } catch { return 'unavailable'; }
-}
 export function issueCompetitionCaptcha(c: Context) {
   if (!ready(c)) return c.json({ code: 'verification_unavailable' }, 503);
   const { ip, browser } = identity(c);
   // Old clients and explicit image fallbacks retain the original response.
-  const config = c.req.query('v') === '2' ? turnstileConfig() : null;
-  if (config && store.allow('turnstile:' + ip, 6)) {
-    const id = store.issueTurnstile(browser);
-    if (id) return c.json({ id, sitekey: config.sitekey, action: TURNSTILE_ACTION, expiresIn: TURNSTILE_TTL / 1000 });
-  }
+  const automatic = c.req.query('v') === '2';
+  const config = automatic ? turnstileConfig() : null;
+  const allowed = config && store.allow('turnstile:' + ip, 6);
+  const id = allowed && store.issueTurnstile(browser);
+  if (config && id) return c.json({ id, sitekey: config.sitekey, action: TURNSTILE_ACTION, expiresIn: TURNSTILE_TTL / 1000 });
   if (!store.allow('issue:' + ip, 6)) { c.header('Retry-After', '60'); return c.json({ code: 'captcha_rate_limited' }, 429); }
   const challenge = store.issue(browser);
   if (!challenge) return c.json({ code: 'verification_unavailable' }, 503);
+  if (automatic) diagnosticLog('turnstile_image_fallback', {
+    requestId: currentDiagnosticRequestId(),
+    reason: !config ? 'not_configured' : !allowed ? 'rate_limited' : 'capacity',
+  });
   return c.json({ id: challenge.id, image: 'data:image/svg+xml;base64,' + Buffer.from(renderCompetitionCaptcha(challenge.answer)).toString('base64'), expiresIn: TTL / 1000 });
 }
 export async function submitCompetitionCaptcha(c: Context) {

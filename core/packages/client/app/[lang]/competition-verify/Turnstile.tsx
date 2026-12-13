@@ -9,16 +9,16 @@ interface TurnstileApi {
   remove(widget: string): void;
 }
 
-export function Turnstile({ challenge, onToken, onFallback }: {
+export function Turnstile({ challenge, onToken, onError }: {
   challenge: TurnstileChallenge;
   onToken: (token: string) => void;
-  onFallback: () => void;
+  onError: () => void;
 }) {
   const t = useT();
   const container = useRef<HTMLDivElement>(null);
   const [script, setScript] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [interactive, setInteractive] = useState(false);
-  const finish = useEffectEvent((token?: string) => token ? onToken(token) : onFallback());
+  const finish = useEffectEvent((token?: string) => token ? onToken(token) : onError());
 
   useEffect(() => {
     let active = true;
@@ -28,8 +28,9 @@ export function Turnstile({ challenge, onToken, onFallback }: {
       clearTimeout(timer);
       finish(token);
     }
-    // Do not time out a visitor while the checkbox is on screen.
-    const timer = setTimeout(() => settle(), 8000);
+    // Allow slow connections to finish. The visitor can choose an image at
+    // any time, and the watchdog stops once a checkbox is shown.
+    const timer = setTimeout(() => settle(), 20_000);
     const api = (window as Window & { turnstile?: TurnstileApi }).turnstile;
     let widget: string | undefined;
     if (script === 'failed') return settle();
@@ -68,8 +69,5 @@ export function Turnstile({ challenge, onToken, onFallback }: {
     <h1>{interactive ? t('请完成人机验证', 'Verify you’re human') : t('正在自动验证…', 'Verifying…')}</h1>
     {!interactive && <LoadingIndicator>{t('验证通过后将自动返回', 'You’ll return automatically after verification')}</LoadingIndicator>}
     <div ref={container} className="competition-verification-widget" />
-    <button className="competition-verification-action" type="button" onClick={onFallback}>
-      {t('改用图片验证码', 'Use an image code instead')}
-    </button>
   </>;
 }

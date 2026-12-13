@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     signal: AbortSignal.timeout(15_000),
   });
   const responseHeaders = new Headers({ 'cache-control': 'private, no-store' });
-  for (const name of ['content-type', 'retry-after']) {
+  for (const name of ['content-type', 'retry-after', 'x-request-id']) {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }

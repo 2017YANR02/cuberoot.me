@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
+import { requestDiagnostics } from '../src/observability/request.js';
+import { apiCors } from '../src/api_cors.js';
 import { CompetitionCaptchaStore, renderCompetitionCaptcha, issueCompetitionCaptcha, submitCompetitionCaptcha } from '../src/utils/competition_captcha';
 import { verifyCompetitionProof, COMPETITION_ACCESS_COOKIE } from '@cuberoot/shared/competition-access';
 const secret = 'test-only-secret-with-more-than-32-characters';
@@ -94,24 +96,36 @@ function turnstileFixture() {
   vi.spyOn(CompetitionCaptchaStore.prototype, 'allow').mockReturnValue(true);
   const siteverify = vi.fn();
   vi.stubGlobal('fetch', siteverify);
-  const app = new Hono();
+  const app = new Hono().use('*', requestDiagnostics).use('*', apiCors);
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const records = () => [...warn.mock.calls, ...log.mock.calls].map(call => JSON.parse(call[0]));
   app.get('/challenge', issueCompetitionCaptcha);
-  app.post('/verify', submitCompetitionCaptcha);
+  app.post('/v1/competition-access/verify', submitCompetitionCaptcha);
   const headers = { origin: 'https://cuberoot.me', 'user-agent': 'browser', 'content-type': 'application/json' };
   const issue = async (query = '?v=2') => (await app.request('/challenge' + query, { headers })).json();
-  const submit = (id: string, token = 'token', ua = 'browser') => app.request('/verify', {
+  const submit = (id: string, token = 'token', ua = 'browser') => app.request('/v1/competition-access/verify', {
     method: 'POST', headers: { ...headers, 'user-agent': ua }, body: JSON.stringify({ id, turnstileToken: token }),
   });
-  return { siteverify, issue, submit };
+  return { siteverify, issue, submit, records };
 }
 
 it('offers Turnstile only to updated clients with both keys and keeps the image fallback', async () => {
-  const { issue } = turnstileFixture();
+  const { issue, records } = turnstileFixture();
   expect(await issue('')).toHaveProperty('image');
+  expect(records()).toHaveLength(0);
   vi.stubEnv('TURNSTILE_SECRET_KEY', '');
   expect(await issue()).toHaveProperty('image');
   vi.stubEnv('TURNSTILE_SECRET_KEY', '1x0000000000000000000000000000000AA');
   expect(await issue()).toHaveProperty('image');
+  vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-private-key');
+  vi.spyOn(CompetitionCaptchaStore.prototype, 'allow').mockImplementation(key => !key.startsWith('turnstile:'));
+  expect(await issue()).toHaveProperty('image');
+  vi.spyOn(CompetitionCaptchaStore.prototype, 'allow').mockReturnValue(true);
+  vi.spyOn(CompetitionCaptchaStore.prototype, 'issueTurnstile').mockReturnValue(null);
+  expect(await issue()).toHaveProperty('image');
+  expect(records().filter(row => row.event === 'turnstile_image_fallback').map(row => row.reason))
+    .toEqual(['not_configured', 'not_configured', 'rate_limited', 'capacity']);
 });
 
 it('binds a Turnstile challenge to one browser and consumes it before Siteverify returns', async () => {
@@ -140,9 +154,76 @@ it('never issues a cookie on provider errors or mismatched challenge data', asyn
   for (const mismatch of [{ success: false }, { hostname: 'dev.cuberoot.me' }, { action: 'other' }, { cdata: 'other' }, null]) {
     const { id, action } = await issue();
     if (mismatch) siteverify.mockResolvedValueOnce(Response.json({ success: true, action, hostname: 'cuberoot.me', cdata: id, ...mismatch }));
-    else siteverify.mockRejectedValueOnce(new Error('timeout'));
+    else siteverify.mockRejectedValue(new Error('timeout'));
+    siteverify.mockClear();
     const response = await submit(id);
+    expect(siteverify).toHaveBeenCalledTimes(mismatch ? 1 : 2);
     expect(response.status).toBe(mismatch ? 400 : 503);
     expect(response.headers.has('set-cookie')).toBe(false);
   }
+});
+
+it.each(['network', 'http', 'internal'])('retries transient Siteverify %s failures with the same idempotency key', async failure => {
+  const { issue, submit, siteverify, records } = turnstileFixture();
+  const { id, action } = await issue();
+  if (failure === 'network') siteverify.mockRejectedValueOnce(new TypeError('network'));
+  if (failure === 'http') siteverify.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  if (failure === 'internal') siteverify.mockResolvedValueOnce(Response.json({ success: false, 'error-codes': ['internal-error'] }));
+  siteverify.mockResolvedValueOnce(Response.json({ success: true, hostname: 'cuberoot.me', action, cdata: id }));
+  const response = await submit(id, 'private-token');
+  expect(response.status).toBe(200);
+  expect(response.headers.has('set-cookie')).toBe(true);
+  expect((await submit(id, 'private-token')).status).toBe(400);
+  expect(siteverify).toHaveBeenCalledTimes(2);
+  const keys = siteverify.mock.calls.map(([, init]) => init.body.get('idempotency_key'));
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  const requestId = response.headers.get('x-request-id');
+  const reason = { network: 'network_error', http: 'http_error', internal: 'provider_error' }[failure];
+  expect(records().filter(row => row.event === 'turnstile_siteverify')).toMatchObject([
+    { requestId, attempt: 1, outcome: 'retry', reason },
+    { requestId, attempt: 2, outcome: 'ok', reason: 'verified', upstreamStatus: 200 },
+  ]);
+  const logs = JSON.stringify(records());
+  expect(logs).not.toMatch(/private-token|test-private-key/);
+  expect(logs).not.toContain(keys[0]);
+  expect(logs).not.toContain(id);
+});
+
+it('correlates the final 503 with both Siteverify attempts without exposing raw error data', async () => {
+  const { issue, submit, siteverify, records } = turnstileFixture();
+  const { id } = await issue();
+  siteverify.mockRejectedValueOnce(new TypeError('private-message', { cause: { code: 'ECONNRESET' } }))
+    .mockResolvedValueOnce(Response.json({ 'error-codes': ['internal-error', 'private-token'], message: 'private-body' },
+      { status: 502, headers: { 'cf-ray': '0123456789abcdef-SJC' } }));
+  const response = await submit(id, 'private-token');
+  expect(response.status).toBe(503);
+  expect(response.headers.get('access-control-expose-headers')).toContain('X-Request-ID');
+  expect(response.headers.has('set-cookie')).toBe(false);
+  expect(await response.json()).toEqual({ code: 'turnstile_unavailable' });
+  const requestId = response.headers.get('x-request-id');
+  expect(requestId).toBeTruthy();
+  expect(records()).toMatchObject([
+    { event: 'turnstile_siteverify', requestId, attempt: 1, outcome: 'retry', upstreamStatus: null,
+      reason: 'network_error', networkCode: 'ECONNRESET', durationMs: expect.any(Number) },
+    { event: 'turnstile_siteverify', requestId, attempt: 2, outcome: 'unavailable', upstreamStatus: 502,
+      reason: 'http_error', codes: ['internal-error', 'unknown'], rayId: '0123456789abcdef-SJC', totalMs: expect.any(Number) },
+    { event: 'api_request', requestId, status: 503 },
+  ]);
+  expect(JSON.stringify(records())).not.toContain('private-');
+});
+
+it('distinguishes timeout, malformed JSON and token rejection without trusting upstream text', async () => {
+  const { issue, submit, siteverify, records } = turnstileFixture();
+  siteverify.mockRejectedValueOnce(new DOMException('private-message', 'TimeoutError'))
+    .mockResolvedValueOnce(new Response('private-body', { headers: { 'cf-ray': 'private-header' } }))
+    .mockResolvedValueOnce(Response.json({ success: false, 'error-codes': ['timeout-or-duplicate'] }));
+  expect((await submit((await issue()).id)).status).toBe(503);
+  expect((await submit((await issue()).id)).status).toBe(400);
+  expect(records().filter(row => row.event === 'turnstile_siteverify')).toMatchObject([
+    { reason: 'timeout', outcome: 'retry' },
+    { reason: 'invalid_json', upstreamStatus: 200, outcome: 'unavailable' },
+    { reason: 'provider_rejected', codes: ['timeout-or-duplicate'], outcome: 'invalid' },
+  ]);
+  expect(JSON.stringify(records())).not.toContain('private-');
 });

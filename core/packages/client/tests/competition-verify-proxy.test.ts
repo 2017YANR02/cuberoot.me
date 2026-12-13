@@ -68,10 +68,11 @@ it('preserves failed answers and rate limits instead of granting access', async 
   vi.stubEnv('NODE_ENV', 'development');
   const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
   for (const status of [400, 429, 503]) {
-    fetcher.mockResolvedValueOnce(Response.json({ code: 'failure' }, { status, headers: { 'retry-after': '60' } }));
+    fetcher.mockResolvedValueOnce(Response.json({ code: 'failure' }, { status, headers: { 'retry-after': '60', 'x-request-id': 'a'.repeat(32) } }));
     const result = await POST(request('http://localhost:3000'));
     expect(result.status).toBe(status);
     expect(await result.json()).toEqual({ code: 'failure' });
+    expect(result.headers.get('x-request-id')).toBe('a'.repeat(32));
     expect(result.headers.get('retry-after')).toBe('60');
     expect(result.headers.has('set-cookie')).toBe(false);
   }
