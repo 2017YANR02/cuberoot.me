@@ -671,15 +671,25 @@ async function fillDate(spec: WcaSourceSpec, key: string, signal: AbortSignal): 
   const query = timerWcaRandomRequestQuery(w, sourceSettings(spec), FETCH_COUNT).toString();
   let totalAdded = 0;
   for (let batch = 0; batch < maxBatches; batch++) {
-    const prepared = !hasLocalFilter && spec.diff ? difficultyAdapter.takePreparedRandom?.(query, signal) : undefined;
-    const preview = prepared ? await prepared : null;
+    // Do not yield on an already parsed preview. The synchronous history
+    // reader can then take the actual first slot instead of inserting a blank.
+    const canUseDraft = !hasLocalFilter && spec.diff;
+    const ready = canUseDraft ? difficultyAdapter.takeReadyRandom?.(query) : undefined;
+    let body: unknown;
+    if (ready) body = ready.body;
+    else {
+      const prepared = canUseDraft ? difficultyAdapter.takePreparedRandom?.(query, signal) : undefined;
+      const preview = prepared ? await prepared : null;
+      assertActive(signal);
+      const res = preview ?? await fetcher(apiUrl(`/v1/wca/scrambles/random?${query}`), { signal });
+      assertActive(signal);
+      // Only a confirmed 404 can mark a source empty.
+      if (res.status === 404) { if (!hasPrecomputed) knownEmpty.add(key); return; }
+      if (!res.ok) return;
+      body = await res.json();
+    }
     assertActive(signal);
-    const res = preview ?? await fetcher(apiUrl(`/v1/wca/scrambles/random?${query}`), { signal });
-    assertActive(signal);
-    // 难度无匹配时端点回 404 → 确认空(非瞬时错误),让 UI 显式提示。有预计算则不判空。
-    if (res.status === 404) { if (!hasPrecomputed) knownEmpty.add(key); return; }
-    if (!res.ok) return; // 其它失败(5xx / 网络)= 瞬时,不标空,稍后重取
-    const data = (await res.json()) as { scrambles?: RandomItem[] };
+    const data = body as { scrambles?: RandomItem[] };
     const items = Array.isArray(data.scrambles) ? data.scrambles : [];
     if (items.length === 0) return; // 200 + 空批没有全集证明:保持 transient,下次重试。
     const candidates: Array<{
@@ -697,7 +707,7 @@ async function fillDate(spec: WcaSourceSpec, key: string, signal: AbortSignal): 
         usedOptimal,
       });
     }
-    const accepted = await localFilterRows(spec, candidates, signal);
+    const accepted = hasLocalFilter ? await localFilterRows(spec, candidates, signal) : candidates;
     assertActive(signal);
     const got: CompRow[] = [];
     const slots = new Set<string>();
@@ -857,6 +867,8 @@ function peekWcaRow(spec: WcaSourceSpec): WcaDispensedScramble | null {
   const key = specKey(spec);
   if (!key) return null;
   hydrateSource(spec, key);
+  // fillDate can populate a prepared difficulty queue before its first await.
+  if (spec.mode === 'date' && spec.diff && !queuedCount(spec, key)) void fill(spec);
   const row = shiftQueued(spec, key);
   if (row) { noteServed(key, row.slot); persist(); } // 反映已消费,避免重开时端出同一条
   if (queuedCount(spec, key) < REFILL_AT) void fill(spec);

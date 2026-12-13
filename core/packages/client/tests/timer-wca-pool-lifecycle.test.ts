@@ -37,6 +37,21 @@ it('hands off one pending draft draw without serving slots until Apply', async (
   expect(p.wcaPoolProgress(half)).toEqual({ total: 2, seen: 1 });
   expect(adapter.takePreparedRandom!(draftQuery, new AbortController().signal)).toBeUndefined();
 });
+it('takes a parsed draft on the first synchronous history read without a blank slot', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(async () => response([item(1), item(2)]));
+  const adapter = createTimerWcaDifficultyDataAdapter({ apiUrl: p => p, statsUrl: p => p, fetcher });
+  const p = pool(fetcher, { difficulty: adapter });
+  adapter.prepareRandom!(draftQuery);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(p.wcaPoolProgress(half)).toBeNull();
+  expect(adapter.takeReadyRandom!(draftQuery + '&from=2025-01-01')).toBeUndefined();
+  expect(p.peekWcaRow(half)?.meta?.n).toBe(1);
+  expect(p.wcaPoolProgress(half)).toEqual({ total: 2, seen: 1 });
+  expect(adapter.takeReadyRandom!(draftQuery)).toBeUndefined();
+  expect(p.peekWcaRow(half)?.meta?.n).toBe(2);
+  expect(fetcher).toHaveBeenCalledOnce();
+});
 it('keeps different dates separate and retries a failed speculative request normally', async () => {
   vi.useFakeTimers();
   const fetcher = vi.fn(async () => response([item(2)]))

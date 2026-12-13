@@ -28,6 +28,7 @@ export function timerWcaDraftQuery(event: string | null | undefined, source: Tim
 export interface TimerWcaDifficultyDataAdapter {
   /** A draft owns at most one speculative response. Only the real pool may consume it. */
   prepareRandom?(query: string): () => void;
+  takeReadyRandom?(query: string): { body: unknown } | undefined;
   takePreparedRandom?(query: string, signal: AbortSignal): Promise<TimerHttpResponse | null> | undefined;
   /** Invalid/unpublished resources resolve to null; callers use static variant definitions. */
   loadCatalog(): Promise<TimerWcaDifficultyCatalog>;
@@ -103,6 +104,7 @@ export function createTimerWcaDifficultyDataAdapter(
     query: string;
     controller: AbortController;
     response: Promise<TimerHttpResponse | null>;
+    ready?: { body: unknown };
     expires: number;
   } | undefined;
 
@@ -118,6 +120,8 @@ export function createTimerWcaDifficultyDataAdapter(
             { signal: controller.signal });
           if (!res.ok || controller.signal.aborted) return null;
           const body = await res.json();
+          if (controller.signal.aborted) return null;
+          if (draft?.controller === controller) draft.ready = { body };
           return { ok: true, status: res.status, json: async () => body };
         } catch { return null; }
         finally { clearTimeout(timeout); }
@@ -128,6 +132,13 @@ export function createTimerWcaDifficultyDataAdapter(
     // Applying closes the editor before the pool starts. Leave an already
     // started request available for that handoff, including while in flight.
     return () => clearTimeout(timer);
+  }
+
+  function takeReadyRandom(query: string) {
+    if (!draft?.ready || draft.query !== query || draft.expires <= Date.now() || draft.controller.signal.aborted) return;
+    const { ready } = draft;
+    draft = undefined;
+    return ready;
   }
 
   function takePreparedRandom(query: string, signal: AbortSignal) {
@@ -232,6 +243,7 @@ export function createTimerWcaDifficultyDataAdapter(
 
   return {
     prepareRandom,
+    takeReadyRandom,
     takePreparedRandom,
     async loadCatalog() {
       const [distribution, eventLengths, layout] = await Promise.all([
