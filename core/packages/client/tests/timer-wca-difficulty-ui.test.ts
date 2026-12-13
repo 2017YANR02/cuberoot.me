@@ -121,6 +121,34 @@ describe('shared WCA difficulty UI', () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions [data-primary]')!.click());
   };
 
+  it('skips a full-range draw and resumes difficulty previews when narrowed', async () => {
+    const sourceAdapter = adapter();
+    const prepare = vi.fn(() => vi.fn());
+    sourceAdapter.prepareRandom = prepare;
+    await act(async () => root.render(createElement(Harness, { sourceAdapter })));
+    await open();
+    const max = () => document.querySelector<HTMLInputElement>('input[aria-label="Difficulty range — max"]')!;
+    prepare.mockClear();
+    await act(async () => setRangeValue(max(), '8'));
+    expect(prepare).not.toHaveBeenCalled();
+    await apply();
+    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
+      wcaDifficultyOn: false, wcaDiffSteps: [4, 5, 6, 7, 8],
+    });
+    await open();
+    expect(max().value).toBe('8');
+    expect(prepare).not.toHaveBeenCalled();
+    await act(async () => setRangeValue(max(), '7'));
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining('steps=4%2C5%2C6%2C7'));
+    await apply();
+    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
+      wcaDifficultyOn: true, wcaDiffSteps: [4, 5, 6, 7],
+    });
+    prepare.mockClear();
+    await open();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
   it('edits colors, stage and range as a draft, including the last range input', async () => {
     await act(async () => root.render(createElement(Harness, { sourceAdapter: adapter() })));
     expect(host.querySelector('select[aria-label="Difficulty switch"]')).toBeNull();

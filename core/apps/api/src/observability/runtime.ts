@@ -5,7 +5,7 @@ import { databaseSettings } from '../db/settings.js';
 import { databaseLoad, diagnosticLog } from './request.js';
 
 /** Independent, read-only observer: a saturated business pool cannot queue it. */
-export function startRuntimeDiagnostics(): () => Promise<void> {
+export function startRuntimeDiagnostics(extraMetrics?: () => Record<string, number>): () => Promise<void> {
   let observer: ReturnType<typeof postgres> | undefined;
   const lag = monitorEventLoopDelay({ resolution: 20 });
   lag.enable();
@@ -23,6 +23,7 @@ export function startRuntimeDiagnostics(): () => Promise<void> {
     const cpu = process.cpuUsage();
     const loopMaxMs = Math.round(lag.max / 1e6);
     diagnosticLog('api_runtime', {
+      ...extraMetrics?.(),
       uptimeSeconds: Math.round(process.uptime()), rssMiB: Math.round(process.memoryUsage().rss / 1048576),
       cpuPercent: Math.round((cpu.user + cpu.system - previousCpu.user - previousCpu.system) / (now - previousTime) / 10),
       eventLoopMaxMs: loopMaxMs, eventLoopP99Ms: Math.round(lag.percentile(99) / 1e6), database: databaseLoad(),

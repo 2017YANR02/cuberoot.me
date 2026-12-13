@@ -681,12 +681,15 @@ async function fillDate(spec: WcaSourceSpec, key: string, signal: AbortSignal): 
       const prepared = canUseDraft ? difficultyAdapter.takePreparedRandom?.(query, signal) : undefined;
       const preview = prepared ? await prepared : null;
       assertActive(signal);
-      const res = preview ?? await fetcher(apiUrl(`/v1/wca/scrambles/random?${query}`), { signal });
+      const request = difficultyAdapter.withRandomReserve?.(query) ?? query;
+      const res = preview ?? await fetcher(apiUrl(`/v1/wca/scrambles/random?${request}`), { signal });
       assertActive(signal);
       // Only a confirmed 404 can mark a source empty.
       if (res.status === 404) { if (!hasPrecomputed) knownEmpty.add(key); return; }
       if (!res.ok) return;
       body = await res.json();
+      assertActive(signal);
+      if (!preview) difficultyAdapter.rememberRandomReserve?.(body);
     }
     assertActive(signal);
     const data = body as { scrambles?: RandomItem[] };
@@ -727,7 +730,7 @@ async function fillDate(spec: WcaSourceSpec, key: string, signal: AbortSignal): 
     const added = got.length;
     // 要 FETCH_COUNT 条却回得更少 = 服务端已扫完全集 → 这批就是匹配全集,登记后不再联网。
     // 常见档恒回满 FETCH_COUNT,永远不会进这里;只有稀有档(全库个位数)才封闭。
-    if (canClose && items.length < FETCH_COUNT && got.length > 0) {
+    if (canClose && !ready?.partial && items.length < FETCH_COUNT && got.length > 0) {
       const closed = [...new Map(got.map((row) => [row.slot, row])).values()];
       closedFor.set(key, closed);
       finitePoolProgress.registerClosedSet(key, closed.map((row) => row.slot));

@@ -1,5 +1,6 @@
 import {
   parseTimerWcaByDifficultyResult,
+  timerInclusiveRange,
   timerWcaByDifficultyQuery,
   timerWcaSupportsMerge,
   type TimerWcaByDifficultyRequest,
@@ -7,9 +8,11 @@ import {
   type TimerWcaDifficultyCatalog,
   type TimerWcaDifficultyDistribution,
   type TimerWcaDifficultyStepsLayout,
+  type TimerWcaDifficultyUiModel,
   type TimerWcaEventLengths,
 } from './wca-difficulty';
 
+import { LENGTH_VARIANT, WHOLE_VARIANT } from './scramble-variants';
 import { resolveTimerWcaSourceCore, timerWcaRandomRequestQuery, type TimerWcaSourceSettings } from './wca-source-config';
 import type { TimerHttpFetch, TimerHttpResponse } from './http';
 export type { TimerHttpResponse as TimerWcaHttpResponse } from './http';
@@ -18,17 +21,41 @@ export type TimerWcaHttpFetch = TimerHttpFetch;
 // The API caps a draw at 50. A shorter, unbounded draw can represent a
 // complete finite pool, so the preview and the queue must request the same size.
 export const TIMER_WCA_BATCH_SIZE = 50;
+// Enough for an immediate history read without triggering a refill.
+const RESERVE_DRAW = 10;
 
-export function timerWcaDraftQuery(event: string | null | undefined, source: TimerWcaSourceSettings) {
+/** Use only for preview and Apply. A draft must stay editable at both endpoints. */
+export function timerWcaDifficultyRangePatch(
+  source: TimerWcaSourceSettings,
+  model: TimerWcaDifficultyUiModel,
+  [lo, hi]: readonly [number, number] = model.selectedRange,
+) {
+  // Fixed-competition Length uses the local list of original scrambles, not
+  // the difficulty endpoint. Preserve its original-text display mode.
+  const localLength = model.isLength && resolveTimerWcaSourceCore(source).mode === 'comp';
+  return {
+    wcaDiffSteps: timerInclusiveRange(lo, hi),
+    wcaDifficultyOn: localLength || lo !== model.stepMin || hi !== model.stepMax,
+  };
+}
+
+export function timerWcaDraftQuery(
+  event: string | null | undefined, source: TimerWcaSourceSettings, active?: TimerWcaSourceSettings,
+) {
   if (!event || !timerWcaSupportsMerge(event) || resolveTimerWcaSourceCore(source).mode !== 'date'
     || !source.wcaDifficultyOn || !source.wcaDiffSteps.length) return '';
-  return timerWcaRandomRequestQuery(event, source, TIMER_WCA_BATCH_SIZE).toString();
+  const query = timerWcaRandomRequestQuery(event, source, TIMER_WCA_BATCH_SIZE).toString();
+  // Reopening an active range must not fetch the same batch again.
+  return active?.wcaDifficultyOn && query === timerWcaRandomRequestQuery(event, active, TIMER_WCA_BATCH_SIZE).toString()
+    ? '' : query;
 }
 
 export interface TimerWcaDifficultyDataAdapter {
   /** A draft owns at most one speculative response. Only the real pool may consume it. */
   prepareRandom?(query: string): () => void;
-  takeReadyRandom?(query: string): { body: unknown } | undefined;
+  takeReadyRandom?(query: string): { body: unknown; partial?: boolean } | undefined;
+  withRandomReserve?(query: string): string;
+  rememberRandomReserve?(body: unknown): void;
   takePreparedRandom?(query: string, signal: AbortSignal): Promise<TimerHttpResponse | null> | undefined;
   /** Invalid/unpublished resources resolve to null; callers use static variant definitions. */
   loadCatalog(): Promise<TimerWcaDifficultyCatalog>;
@@ -108,6 +135,73 @@ export function createTimerWcaDifficultyDataAdapter(
     expires: number;
   } | undefined;
 
+  // A random reserve is independent of the main draw. Keep it in memory only.
+  // A partial batch is never proof that the user has seen the entire pool.
+  let reserve: { variants: Record<string, unknown>; rows: unknown[]; expires: number } | undefined;
+  function withRandomReserve(query: string) {
+    if (reserve && reserve.expires > Date.now()) return query;
+    const params = new URLSearchParams(query);
+    return timerWcaSupportsMerge(params.get('event')) && !params.has('from') && !params.has('to')
+      ? query + '&reserve=1' : query;
+  }
+  function rememberRandomReserve(body: unknown) {
+    const extra = isRecord(body) && body.reserve;
+    if (!isRecord(extra) || !isRecord(extra.variants) || !Array.isArray(extra.rows)
+      || extra.rows.length < RESERVE_DRAW || extra.rows.length > TIMER_WCA_BATCH_SIZE) return;
+    reserve = { variants: extra.variants, rows: extra.rows.slice(), expires: Date.now() + 60_000 };
+  }
+  function reserveMatch(query: string, consume: boolean) {
+    if (!reserve || reserve.expires <= Date.now()) return;
+    const params = new URLSearchParams(query);
+    const event = params.get('event'), variant = params.get('variant'), stage = params.get('stage');
+    if (!variant || !stage || !event || !timerWcaSupportsMerge(event) || params.has('from') || params.has('to')) return;
+    const selected = params.get('steps');
+    if (!selected) return;
+    const bins = new Set(selected.split(',').map(Number));
+    const optimal = params.get('optimal') === '1', merged = params.get('family') === '1';
+    const method = reserve.variants[variant];
+    const slots = isRecord(method) && method[stage];
+    const indices: number[] = [];
+    if (variant !== WHOLE_VARIANT && variant !== LENGTH_VARIANT) {
+      if (!isRecord(slots)) return;
+      for (const color of params.get('colors') ?? '') {
+        const slot = slots[color];
+        if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1) return;
+        indices.push(slot - 1);
+      }
+      if (!indices.length) return;
+    }
+    const scrambles = [];
+    let checked = 0;
+    for (const row of reserve.rows) {
+      checked++;
+      if (!isRecord(row) || !isRecord(row.item) || !Array.isArray(row.steps)) continue;
+      const item = row.item;
+      if (typeof item.e !== 'string' || !(merged ? timerWcaSupportsMerge(item.e) : item.e === event)
+          || (optimal && !item.o)) continue;
+      let value = variant === WHOLE_VARIANT ? row.htm : row.length;
+      if (indices.length) {
+        let min = 255;
+        for (const i of indices) {
+          const step = row.steps[i];
+          if (!Number.isInteger(step) || step < 0 || step > 255) return;
+          min = Math.min(min, step);
+        }
+        value = min;
+      }
+      if (typeof value === 'number' && value >= 0 && value <= 60 && bins.has(value)) scrambles.push(item);
+      if (scrambles.length === RESERVE_DRAW) break;
+    }
+    // Leave enough inventory above the queue's low-water mark. Discard
+    // rejected rows with the batch so later ranges get an unbiased sample.
+    if (scrambles.length < RESERVE_DRAW) return;
+    if (consume) {
+      reserve.rows.splice(0, checked);
+      if (reserve.rows.length < RESERVE_DRAW) reserve = undefined;
+    }
+    return { body: { scrambles }, partial: true };
+  }
+
   let lastDrawStarted = -Infinity;
   function prepareRandom(query: string) {
     // A single tap can be followed by Apply within 40 ms. Coalesce the
@@ -115,17 +209,19 @@ export function createTimerWcaDifficultyDataAdapter(
     const delay = Date.now() - lastDrawStarted < 120 ? 60 : 10;
     const timer = setTimeout(() => {
       if (draft?.query === query && draft.expires > Date.now()) return;
+      if (reserveMatch(query, false)) return;
       draft?.controller.abort();
       lastDrawStarted = Date.now();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4000);
       const response = (async () => {
         try {
-          const res = await options.fetcher(options.apiUrl('/v1/wca/scrambles/random?' + query),
+          const res = await options.fetcher(options.apiUrl('/v1/wca/scrambles/random?' + withRandomReserve(query)),
             { signal: controller.signal });
           if (!res.ok || controller.signal.aborted) return null;
           const body = await res.json();
           if (controller.signal.aborted) return null;
+          rememberRandomReserve(body);
           if (draft?.controller === controller) draft.ready = { body };
           return { ok: true, status: res.status, json: async () => body };
         } catch { return null; }
@@ -140,7 +236,9 @@ export function createTimerWcaDifficultyDataAdapter(
   }
 
   function takeReadyRandom(query: string) {
-    if (!draft?.ready || draft.query !== query || draft.expires <= Date.now() || draft.controller.signal.aborted) return;
+    if (!draft?.ready || draft.query !== query || draft.expires <= Date.now() || draft.controller.signal.aborted) {
+      return reserveMatch(query, true);
+    }
     const { ready } = draft;
     draft = undefined;
     return ready;
@@ -248,6 +346,8 @@ export function createTimerWcaDifficultyDataAdapter(
 
   return {
     prepareRandom,
+    withRandomReserve,
+    rememberRandomReserve,
     takeReadyRandom,
     takePreparedRandom,
     async loadCatalog() {

@@ -83,7 +83,7 @@ import { timerLiveSharesRoutes, timerLiveRelay } from './routes/timer_live_share
 import { calendarRoutes, startCalendarReminderSweep } from './routes/calendar.js';
 import { wcaScheduleRoutes } from './routes/wca_schedule.js';
 import { wcaScramblesRoutes } from './routes/wca_scrambles.js';
-import { warmWcaDifficultyIndex } from './utils/wca-difficulty-index.js';
+import { warmWcaDifficultyIndex, wcaDifficultyMemory } from './utils/wca-difficulty-index.js';
 import { scrambleMarksRoutes } from './routes/scramble_marks.js';
 import { announcedCompsRoutes, startAnnouncedCompsPoller } from './routes/announced_comps.js';
 import { sponsorsRoutes } from './routes/sponsors.js';
@@ -506,7 +506,7 @@ const hostname = localDevelopment ? '127.0.0.1' : '0.0.0.0';
 const server = serve({ fetch: app.fetch, port: PORT, hostname }, () => {
   console.log(`Trainer API running on port ${PORT}`);
 });
-const stopRuntimeDiagnostics = startRuntimeDiagnostics();
+const stopRuntimeDiagnostics = startRuntimeDiagnostics(wcaDifficultyMemory);
 // Restore an existing snapshot immediately. Stagger a full rebuild behind
 // startup to avoid competing for disk with the other cold services.
 void warmWcaDifficultyIndex(true);

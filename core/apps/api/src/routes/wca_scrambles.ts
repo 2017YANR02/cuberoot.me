@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { FAMILY_333, getStepsLayout, sampleDifficulty, type StepsLayout } from '../utils/wca-difficulty-index.js';
+import { FAMILY_333, getStepsLayout, sampleDifficulty, sampleWcaReserve, type StepsLayout } from '../utils/wca-difficulty-index.js';
 import { query } from '../db/connection.js';
 
 /**
@@ -321,6 +321,7 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
   // family=1:难度筛跨整个 3x3 族取题(见 FAMILY_333)。只作用于难度分支 —— 不筛难度时按项目出题
   // 本来就是对的,合并没有意义。
   const events = poolEvents(event, c.req.query('family') === '1');
+  const reserve = c.req.query('reserve') === '1' && count === 50 && !hasFrom && !hasTo && FAMILY_333.includes(event);
 
   try {
     if (wantDifficulty) {
@@ -343,7 +344,7 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
         if (scrambles) {
           c.header('Cache-Control', 'no-store');
           if (!scrambles.length) return c.json({ error: 'no scrambles for difficulty', event }, 404);
-          return c.json({ event, scrambles });
+          return c.json({ event, scrambles, reserve: reserve ? sampleWcaReserve() : undefined });
         }
       }
 
@@ -529,7 +530,8 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
     }
     if (rows.length === 0) return c.json({ error: 'no scrambles for event', event }, 404);
     c.header('Cache-Control', 'no-store');
-    return c.json({ event, scrambles: rows.map(toScrambleMeta) });
+    return c.json({ event, scrambles: rows.map(toScrambleMeta),
+      reserve: reserve ? sampleWcaReserve() : undefined });
   } catch (err) {
     console.error('[wca-scrambles] random failed:', err);
     return c.json({ error: 'query failed' }, 500);

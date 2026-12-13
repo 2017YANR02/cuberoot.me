@@ -55,7 +55,7 @@ import { nativeTimerMetronomeAvailable } from './native-timer-metronome';
 import { nativeTimerSoundAvailable, nativeTimerVoiceAvailable } from './native-timer-sound';
 import { planTimerImport } from '@cuberoot/shared/timer/import-timer';
 import { createNativeWcaPool, nativeCompetitionCatalog, loadNativeCompetitionCountry, loadNativeCompetitionScrambles, nativeWcaDifficulty } from './native-timer-wca';
-import { timerWcaDraftQuery } from '@cuberoot/shared/timer/wca-difficulty-data';
+import { timerWcaDifficultyRangePatch, timerWcaDraftQuery } from '@cuberoot/shared/timer/wca-difficulty-data';
 import { TIMER_SCRAMBLE_SOURCE_COPY, TIMER_WCA_COMPETITION_PERIODS, availableTimerWcaCompetitions, resolveTimerWcaSourceCore, timerWcaCompetitionPeriodStart,
   timerWcaCompetitionSuggestions, timerWcaRoundGroupOptions, timerWcaRoundShortLabel,
   type TimerWcaCompetition, type TimerWcaCompetitionPeriod, type TimerWcaCompetitionScramble } from '@cuberoot/shared/timer/wca-source-config';
@@ -571,7 +571,9 @@ function refreshDifficulty(p: NativePage, patch?: Partial<TimerWcaDifficultySett
   p.cancelDifficultyPreview?.();
   const t = p.nativeTimer;
   if (t && !model.locked && model.canDifficulty) {
-    const query = timerWcaDraftQuery(timerWcaScrambleEventId(t.event), { ...t.settings, ...p.difficultyDraft });
+    const query = timerWcaDraftQuery(timerWcaScrambleEventId(t.event), {
+      ...t.settings, ...p.difficultyDraft, ...timerWcaDifficultyRangePatch(t.settings, model),
+    }, t.settings);
     if (query) p.cancelDifficultyPreview = nativeWcaDifficulty.prepareRandom?.(query);
   }
   const isZh = getMiniProgramLocale() === 'zh';
@@ -2467,7 +2469,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (t.currentSource === 'random' && canTrainerDifficulty(t.event) && p.randomDifficultyDraft) {
         t.updateSettings(p.randomDifficultyDraft);
       } else if (t.currentSource === 'wca' && draft && timerWcaSupportsDifficulty(timerWcaScrambleEventId(t.event)) && !difficultyModel(p, draft).locked) {
-        t.updateSettings(draft);
+        t.updateSettings({ ...draft, ...timerWcaDifficultyRangePatch(t.settings, difficultyModel(p, draft)) });
       } else return;
       this.closeSheet();
       refresh(p, true);
