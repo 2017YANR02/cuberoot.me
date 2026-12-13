@@ -37,7 +37,7 @@ export function decodeHandModel(buffer){
 let pending;
 export function loadHandModel(){
   return pending??=(async()=>{
-    const r=await fetch('/assets/hand_model.bin.gz?v=4');
+    const r=await fetch('/assets/hand_model.bin.gz?v=5');
     if(!r.ok)throw Error('手モデルの読込に失敗しました');
     return decodeHandModel(await unpackModelBytes(await r.arrayBuffer()));
   })().catch(e=>{pending=null;throw e;});
