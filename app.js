@@ -1,6 +1,6 @@
 import {loadRoutes,addRoutes} from './route_store.js';
 import {switchPreference,replayAliases} from './core.js';
-import {bindMassan,loadMassan,replayMassan} from './massan.js';
+import {bindMassan,loadMassan,massanDescriptionHTML,replayMassan} from './massan.js';
 import {uiText,uiHTML,uiAttr,uiInsertHTML,uiRemove,t} from './i18n.js';
 import {presentX} from '/assets/x_presentation.js';
 import {ScheduleStage} from './stage.js';
@@ -951,8 +951,8 @@ function settingsDialog(){
     +'<label><input type="checkbox" id="preference-cfop" value="cfop"> CFOP</label>'
     +'<label><input type="checkbox" id="preference-bld" value="bld"> BLD</label>'
     +'</div><div role="status" class="small muted" id="preference-note"></div></fieldset>'
-    +'<p><label class="check"><input type="checkbox" id="settings-massan" data-massan>まっさんの指遣いを表示</label></p>'
-    +'<p class="small muted">ケース一覧から選んだときに、本人が記録した指遣いをそのまま再生します。自由入力には上の選好を使います。</p>'
+    +'<p><label class="check"><input type="checkbox" id="settings-massan" data-massan aria-describedby="massan-note">まっさんの指遣いを表示</label></p>'
+    +'<p class="small muted" id="massan-note">'+massanDescriptionHTML+'<br>ケース一覧から選んだ手順に適用します。自由入力には上の選好を使います。</p>'
     +'<p class="small">キューブの配色。U面とF面を選ぶと、残りの4面は向きから決まります（白⇔黄・赤⇔橙・緑⇔青）。</p>'
     +'<div class="swatchrow"><span class="small">U面</span><span id="cube-up" class="swatches"></span></div>'
     +'<div class="swatchrow"><span class="small">F面</span><span id="cube-front" class="swatches"></span></div>'

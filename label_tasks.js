@@ -1,5 +1,5 @@
 import {uiText,uiHTML} from './i18n.js';
-import {bindMassan,massanEnabled,loadMassan} from './massan.js';
+import {bindMassan,massanEnabled,loadMassan,massanDescriptionHTML} from './massan.js';
 import {escapeHTML as esc, stripLeadingY, apiFetch} from './core.js';
 
 /* tribox 手順票のスイッチ。false のあいだは出どころの切り替えも行も出さず、
@@ -234,6 +234,9 @@ if(typeof document!=='undefined') {
     $('label-query').disabled=busy;
     $('label-massan').disabled=busy;
   }
+  function showMassanNote(){
+    uiHTML($('label-status'),massanDescriptionHTML+'<br>記録が複数ある場合は新しい順に表示します。');
+  }
   async function refresh(){
     if(source==='tribox'){render();uiText($('label-status'),'tribox の手順票です。選ぶとモデルで指使いを探索します。');return;}
     const g=++generation;uiText($('label-status'),'ケース一覧を読み込み中…');
@@ -243,7 +246,8 @@ if(typeof document!=='undefined') {
       if(g!==generation)return;
       const r=await apiFetch('/api/label-tasks?scope='+scope);const result=await r.json();if(!r.ok)throw Error(result.error||'読み込み失敗');
       if(g!==generation)return;data=result;render();
-      uiText($('label-status'),showRecorded()?'記録された手順と持ち方を再生します。複数ある場合は新しい順です。':'ケースを選ぶ → 指使いを調整 → 上部の「保存」で端末に保存');
+      if(showRecorded())showMassanNote();
+      else uiText($('label-status'),'ケースを選ぶ → 指使いを調整 → 上部の「保存」で端末に保存');
     }catch(e){if(g===generation){data=null;uiText($('label-status'),e.message+'。パネルを開き直すと再試行します。');uiText($('label-count'),'');}}
   }
   async function open(task){
@@ -255,7 +259,8 @@ if(typeof document!=='undefined') {
     try{
       await new Promise((resolve,reject)=>window.dispatchEvent(new CustomEvent('open-label-task',{detail:{task,recorded,resolve,reject}})));
       $('tab-search').click();$('label-current').scrollIntoView({block:'nearest'});
-      uiText($('label-status'),recorded?'まっさんの記録を表示中です。':'読み込みました。指使いを調整して「保存」で端末に保存できます。');
+      if(recorded)showMassanNote();
+      else uiText($('label-status'),'読み込みました。指使いを調整して「保存」で端末に保存できます。');
     }catch(e){uiText($('label-status'),e.message);}
     finally{busy=false;render();}
   }

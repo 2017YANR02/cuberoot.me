@@ -1,5 +1,7 @@
 // An independent list option. It never changes the model selected for free input.
 const KEY='yubi-gui.massan.v1';
+export const massanDescriptionHTML='<a class="massan-profile" href="https://www.worldcubeassociation.org/persons/2019FUJI07" target="_blank" rel="noopener noreferrer" title="WCAプロフィール（新しいタブで開く）">2019FUJI07</a>'
+  +'の指遣いそのものを表示します。本人の記録の一部をモデルの学習に使用しました。';
 let enabled=false,book;
 try{enabled=localStorage.getItem(KEY)==='1';}catch{}
 export const massanEnabled=()=>enabled;

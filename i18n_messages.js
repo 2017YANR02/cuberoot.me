@@ -506,12 +506,20 @@ export const messages = [
     "en": "Massan"
   },
   {
-    "ja": "ケース一覧から選んだときに、本人が記録した指遣いをそのまま再生します。自由入力には上の選好を使います。",
-    "en": "Cases opened from the list use Massan’s recorded moves and grips. Typed algorithms use the preference above."
+    "ja": "WCAプロフィール（新しいタブで開く）",
+    "en": "WCA profile (opens in a new tab)"
   },
   {
-    "ja": "記録された手順と持ち方を再生します。複数ある場合は新しい順です。",
-    "en": "Play recorded moves and grips. When there are multiple recordings, the newest appears first."
+    "ja": "の指遣いそのものを表示します。本人の記録の一部をモデルの学習に使用しました。",
+    "en": "’s finger tricks are shown exactly as recorded. We used some of these recordings to train the model."
+  },
+  {
+    "ja": "ケース一覧から選んだ手順に適用します。自由入力には上の選好を使います。",
+    "en": "This applies to cases selected from the list. Typed algorithms use the preference above."
+  },
+  {
+    "ja": "記録が複数ある場合は新しい順に表示します。",
+    "en": "If there are multiple recordings, the newest appears first."
   },
   {
     "ja": "別手順",
