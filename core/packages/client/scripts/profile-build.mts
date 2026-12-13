@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Read the existing build plan instead of maintaining a second command list.
 // Reject shell syntax we cannot split faithfully before executing any stage.
-export function buildStages(scripts: Record<string, string>): string[][] {
+export function buildStages(scripts: Record<string, string>, { splitNext = false } = {}): string[][] {
   const expand = (script: string, expandingDeps = false): string[][] => script.split('&&').flatMap(part => {
     const command = part.trim();
     if (command === 'pnpm run build:deps' && !expandingDeps) return expand(scripts['build:deps'], true);
@@ -14,7 +14,32 @@ export function buildStages(scripts: Record<string, string>): string[][] {
     }
     return [command.split(/\s+/)];
   });
-  return expand(scripts.build);
+  const stages = expand(scripts.build);
+  if (splitNext) {
+    // Turbopack's native allocations and loader processes can outlive compilation.
+    // On the 8 GB Vercel builder, exit that process before collecting page data.
+    const index = stages.findIndex(parts => parts.join(' ') === 'next build');
+    if (index < 0) throw new Error('Expected a next build stage for the Vercel build');
+    stages.splice(index, 1,
+      ['next', 'build', '--experimental-build-mode', 'compile'],
+      ['next', 'build', '--experimental-build-mode', 'generate'],
+    );
+  }
+  return stages;
+}
+
+// Cumulative container peak, including other build processes and file cache.
+// Read only between stages. Some build machines don't expose cgroup counters.
+function logContainerPeak() {
+  for (const file of ['/sys/fs/cgroup/memory.peak', '/sys/fs/cgroup/memory/memory.max_usage_in_bytes']) {
+    try {
+      const bytes = Number(readFileSync(file, 'utf8'));
+      if (bytes > 0) {
+        console.log(`[build-profile] Container peak so far: ${Math.round(bytes / 1048576)} MiB`);
+        return;
+      }
+    } catch { /* Optional diagnostics must not fail a build. */ }
+  }
 }
 
 export function profileBuild(
@@ -37,6 +62,7 @@ export function profileBuild(
     if (result.error) console.error(result.error.message);
     rows.push(`| \`${label}\` | ${seconds} | ${signal ?? (status === 0 ? 'OK' : `exit ${status}`)} |`);
     console.log(`[build-profile] ${seconds}s: ${label}`);
+    if (process.env.VERCEL === '1' && process.platform === 'linux') logContainerPeak();
     if (status !== 0 || signal) break;
   }
   rows.push(`| **Total wall time** | **${((performance.now() - started) / 1000).toFixed(2)}** | |`);
@@ -49,7 +75,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   // cmd.exe treats a bare ^ as an escape; keep validated arguments literal.
   const windows = process.platform === 'win32';
-  const result = profileBuild(buildStages(scripts), (command, args) => spawnSync(command, windows ? args.map(arg => `"${arg}"`) : args, {
+  const stages = buildStages(scripts, { splitNext: process.env.VERCEL === '1' });
+  const result = profileBuild(stages, (command, args) => spawnSync(command, windows ? args.map(arg => `"${arg}"`) : args, {
     cwd,
     stdio: 'inherit',
     shell: windows,
