@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { SIZE } from '../engine/define';
-import Cube from '../engine/nxn/cube';
-import HandsRig, { gripQuat, type HandsLoadState } from '../engine/hands/handsRig';
+import { handScene } from './handScene';
+import { gripQuat, type HandsLoadState } from '../engine/hands/handsRig';
 import { HAND_DIGITS, type HandModel } from '../engine/hands/handModel';
-import { inspectHandSurface } from '../engine/hands/handSurface';
 import type { StudyState } from './studyState';
 import { editControls, type EditorEvents } from './editControls';
 import { EditSession, focusWeights } from './editSession';
@@ -57,7 +56,6 @@ function poseHand(model: HandModel, state: StudyState) {
 export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement, report: (phase: HandsLoadState['hands']) => void,
   saveView: (view: StudyState['view']) => void, events: EditorEvents & { unavailable(value: boolean): void }) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true });
-  const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(31, 1, 1, 12000);
   const eye = new THREE.PerspectiveCamera(1, monitorAspect, 1, 12000);
   let mirror: ReturnType<typeof createMirror> | undefined;
@@ -68,24 +66,9 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
   orbit.maxDistance = 6000;
   orbit.zoomToCursor = true;
   orbit.screenSpacePanning = true;
-  const cube = new Cube(3, false, { useStackKernel: false });
+  const { scene, cube, rig, shading, surfaces, light, prepare } = handScene(camera);
   const front = cube.table.groups.z[2];
-  const rig = new HandsRig();
   const preview = turnPreview(cube, rig);
-  const { x, y, z } = cube.table.groups;
-  rig.attachCube({ order: cube.order, instancedRenderer: cube.instancedRenderer, table: { groups: { x, y, z } } });
-  rig.setEnabled(true);
-  const key = new THREE.DirectionalLight(0xfff3e6, 2.15);
-  const rim = new THREE.DirectionalLight(0xc4dcff, 1.4);
-  camera.add(key, rim, key.target, rim.target);
-  scene.add(rig, cube, camera, new THREE.HemisphereLight(0xfff8ef, 0xacbad0, 1.95));
-
-  const shading = {
-    lightRotation: new THREE.Matrix3(),
-    focusDigit: { value: 0 },
-    padWarmth: { value: 0 }, isolated: { value: true }, clay: { value: false },
-  };
-  const surfaces = new Set<THREE.MeshStandardMaterial>();
   let state: StudioState | undefined;
   let frame = 0;
   let distance = 1;
@@ -307,10 +290,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     shading.isolated.value = !cube.visible;
     shading.clay.value = next.material !== 'skin';
     shading.padWarmth.value = next.warmth / 100;
-    const angle = THREE.MathUtils.degToRad(next.light);
-    shading.lightRotation.setFromMatrix4(new THREE.Matrix4().makeRotationY(angle));
-    key.position.set(-.62, .73, .52).applyMatrix3(shading.lightRotation);
-    rim.position.set(.95, .38, -.46).applyMatrix3(shading.lightRotation);
+    light(next.light);
     invalidate();
   }
 
@@ -318,16 +298,7 @@ export function mountStudio(canvas: HTMLCanvasElement, guides: HTMLCanvasElement
     const phase = rig.getLoadState().hands;
     report(phase);
     if (phase !== 'ready' || ready) return;
-    const models = rig.inspectionModels;
-    if (!models) return;
-    for (const model of Object.values(models)) {
-      focusWeights(model);
-      for (const mat of [model.meshes[0].material, ...model.extraMats ?? []]) {
-        if (mat instanceof THREE.MeshStandardMaterial) surfaces.add(mat);
-      }
-    }
-    for (const mat of surfaces) inspectHandSurface(mat, shading);
-    while (rig.tickFade(100)) { /* complete the simulator's entrance fade before framing */ }
+    prepare();
     ready = true;
     const initial = state;
     state = undefined;

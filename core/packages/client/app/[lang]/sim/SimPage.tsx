@@ -2636,6 +2636,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             {panelExpanded ? t('收起面板', 'Collapse panel') : t('展开面板', 'Expand panel')}
           </MoreToggle>
         )}
+        {animationMode && puzzleKind === 3 && <AppLink className="sim-open-recon" prefetch={false}
+          href={algParam ? '/sim/fingertricks?' + new URLSearchParams({ alg: algParam, ...(query.algHtml && { algHtml: query.algHtml }) }) : '/sim/fingertricks'}>
+          {t('指法搜索', 'Finger tricks')}
+        </AppLink>}
         {animationMode && (puzzleKind === 2 || puzzleKind === 3 || puzzleKind === 4) && <AppLink href={puzzleKind === 3 ? '/sim/grips' : '/sim/grips?order=' + puzzleKind} prefetch={false} className="sim-open-recon">
           {t('起手与手法', 'Grip & turn atlas')}
         </AppLink>}

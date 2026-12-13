@@ -866,6 +866,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Read a right-turn annotation, locate its stickers on a cube net, and learn finger numbers, contact paths, relay timing and technique suffixes.',
     },
   },
+  'sim/fingertricks': {
+    title: { zh: '指法搜索', en: 'Finger Trick Search' },
+    description: {
+      zh: '输入三阶公式，比较不同起手和指法，锁定某一步后重新搜索，用三维双手逐步回放。',
+      en: 'Compare starting grips and finger tricks for a 3×3 algorithm, pin individual strokes and replay the sequence with 3D hands.',
+    },
+  },
   'sim/grips': {
     title: { zh: '起手与手法', en: 'Grip & Turn Atlas' },
     description: { zh: '逐项回放二阶至四阶在不同双手起手组合下的转动，观察换握、发力手指和双指接力。', en: 'Replay 2×2, 3×3 and 4×4 turns from each pair of starting grips and inspect regrips, driving fingers and relays.' },
