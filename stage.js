@@ -54,7 +54,7 @@ export class ScheduleStage extends HandViewer {
     ]);
     if(hash!==model.skeleton_sha256)throw Error('表示メッシュと製品骨格の版が一致しません');
     this.product=product;this.skeleton=rig;this.homes=homes;this.naturalMotion=motion;
-    const texture=await new THREE.TextureLoader().loadAsync('/assets/hand_skin.webp');
+    const texture=await new THREE.TextureLoader().loadAsync('/assets/hand_skin.webp?v=2');
     texture.colorSpace=THREE.SRGBColorSpace;
     this.initializationResources?.add(texture);
     if(this.disposed)throw Error('3D viewer is disposed');

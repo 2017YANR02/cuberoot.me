@@ -37,8 +37,22 @@ test('one shared mesh, normalized influences and a smaller combined payload',()=
     assert.equal(model.weights.slice(i,i+4).reduce((s,w)=>s+w,0),255);
   }
   const total=raw.length+read('assets/natural_motion.bin.gz').length+read('assets/hand_skin.webp').length;
-  assert.ok(total<689134+289950,'stay under the previous mesh + texture budget');
+  assert.ok(total<500_000,`combined mesh + texture + motion is ${total} bytes`);
   geo.dispose();
+});
+
+test('motion residuals follow uneven key times and reset for each curve',()=>{
+  const header=Buffer.from(JSON.stringify({version:2,bones:Array(19).fill(''),counts:[4,1]}));
+  const size=Buffer.alloc(4);
+  size.writeUInt32LE(header.length);
+  // X residuals 0, 10, -3, -31 and -1, with Y/Z zero. The third interval
+  // uses the maximum prediction ratio of 2. The second curve starts fresh.
+  const stream=Buffer.from([0,0,2,0,3,0,12,0,0,0, 0,20,5,61,1]);
+  const data=decodeNaturalMotion(bytes(Buffer.concat([size,header,stream,Buffer.alloc(25)])));
+  const a=data.curve(0,0);
+  assert.deepEqual([0,5,10,15].map(i=>a[i]),[0,2,5,17]);
+  assert.deepEqual([1,6,11,16].map(i=>a[i]),[0,10,22,15].map(x=>Math.fround(x/14000)));
+  assert.equal(data.curve(1,0)[1],Math.fround(-1/14000));
 });
 
 test('all 292 grips and the demo have complete, monotone tracks for both hands',()=>{

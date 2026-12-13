@@ -7,13 +7,13 @@ const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 let pending;
 export function loadNaturalMotion(){
   return pending??=(async()=>{
-    const response=await fetch('/assets/natural_motion.bin.gz');
+    const response=await fetch('/assets/natural_motion.bin.gz?v=2');
     if(!response.ok)throw Error('指遣いデータを読み込めませんでした');
     return decodeNaturalMotion(await unpackModelBytes(await response.arrayBuffer()));
   })().catch(e=>{pending=null;throw e;});
 }
 
-// Byte planes of four 16-bit delta streams. Each key stores time, the
+// Time increments followed by byte planes of signed XYZ residuals. Each key stores time, the
 // index of the omitted quaternion component, and three signed coordinates.
 // Only unpack the curves actually used by this route, sharing mirrored keys.
 export function decodeNaturalMotion(buffer){
@@ -22,17 +22,28 @@ export function decodeNaturalMotion(buffer){
   const bytes=new Uint8Array(buffer,4+size),n=bytes.length/8;
   let top=0;
   const offsets=counts.map(count=>{const start=top;top+=count;return start;});
-  if(version!==1||bones.length!==19||top!==n)throw Error('指遣いデータの形式が不正です');
+  if(version!==2||bones.length!==19||top!==n)throw Error('指遣いデータの形式が不正です');
   const decoded=new Array(counts.length);
   function curve(id,col){
     if(decoded[id])return decoded[id];
     const len=counts[id],start=offsets[id],values=new Float32Array(len*5);
     const prev=new Uint16Array(4),xyz=new Int16Array(prev.buffer);
     const unit=1/(col===0?14000:col===1?16384:4096);
+    const velocity=new Int16Array(4);
+    let lastDt=1;
     for(let i=0;i<len;i++){
-      for(let j=0;j<4;j++){
-        const p=2*j*n+start+i;
-        prev[j]+=bytes[p]+256*bytes[p+n];
+      const p=start+i;
+      const tick=bytes[2*p]+256*bytes[2*p+1];
+      prev[0]+=tick;
+      const dt=tick&16383;
+      const ratio=i<2?0:Math.min(2,dt/lastDt);
+      lastDt=dt;
+      for(let j=1;j<4;j++){
+        const at=2*j*n+p;
+        const v=bytes[at]+256*bytes[at+n];
+        const residual=(v>>>1)^-(v&1);
+        velocity[j]=residual+Math.floor(velocity[j]*ratio+.5);
+        prev[j]+=velocity[j];
       }
       const k=i*5,skip=col===0?3:prev[0]>>>14;
       values[k]=prev[0]&16383;
