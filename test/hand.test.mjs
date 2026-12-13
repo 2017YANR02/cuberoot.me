@@ -22,6 +22,9 @@ test('static hosts may send raw gzip or transparently decompressed assets',async
   assert.deepEqual(await unpackModelBytes(bytes(raw)),plain);
   assert.equal(await unpackModelBytes(plain),plain);
   assert.throws(()=>decodeHandModel(plain.slice(0,-2)));
+  const badCount=plain.slice(0);
+  new DataView(badCount).setUint32(16,0,true);
+  assert.throws(()=>decodeHandModel(badCount));
   assert.equal(model.skeleton_sha256,createHash('sha256').update(rig).digest('hex'));
 });
 
@@ -38,6 +41,37 @@ test('one shared mesh, normalized influences and a smaller combined payload',()=
   }
   const total=raw.length+read('assets/natural_motion.bin.gz').length+read('assets/hand_skin.webp').length;
   assert.ok(total<500_000,`combined mesh + texture + motion is ${total} bytes`);
+  geo.dispose();
+});
+
+test('welded skin is closed across UV seams and each fingertip has a separate nail',()=>{
+  const {skinCount,lookup,indices,bones}=model;
+  const geo=createHandGeometry(THREE,model);
+  const flags=geo.getAttribute('nail').array;
+  const edges=new Map(),nails=new Set();
+  for(let i=0;i<indices.length;i+=3){
+    const tri=[indices[i],indices[i+1],indices[i+2]];
+    const isNail=flags[tri[0]];
+    for(let k=0;k<3;k++){
+      const a=lookup[tri[k]],b=lookup[tri[(k+1)%3]];
+      assert.notEqual(a,b);
+      assert.equal(Number(a>=skinCount),isNail);
+      if(isNail){
+        nails.add(bones[4*a]);
+      }else{
+        const edge=Math.min(a,b)*skinCount+Math.max(a,b);
+        const pair=edges.get(edge)??[0,0];
+        pair[a<b?0:1]++;
+        edges.set(edge,pair);
+      }
+    }
+  }
+  assert.ok(edges.size>0);
+  for(const [forward,backward] of edges.values()){
+    assert.equal(forward,1);
+    assert.equal(backward,1);
+  }
+  assert.deepEqual(nails,new Set([3,8,13,18,23]));
   geo.dispose();
 });
 

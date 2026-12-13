@@ -26,18 +26,22 @@ python -m http.server 8000
 
 手の形状は掌、指、前腕の断面から作った一体の表面に、指先ごとの爪を加えたものです。関節の基準姿勢、変形用の重み、UVも新たに作成しました。肌はこのモデル用に生成した手の甲と掌の画像を投影しています。
 
-- 左右で1つの形状と肌の画像を共有します。片手の描画には爪込みで8,291頂点、14,280三角形を使います。各頂点には最大4関節の重みがあり、GPUで双対クォータニオンを使って変形します。肌の画像は1,024×1,024画素です。指の丸みと、キューブに近づいたときの陰影を同じ描画処理で表現します。
+- 左右で1つの形状と肌の画像を共有します。片手の描画には爪込みで8,688頂点、14,520三角形を使います。各頂点には最大4関節の重みがあり、GPUで双対クォータニオンを使って変形します。肌の画像は1,088×1,088画素で、掌・指先・爪に多くの画素を割り当てています。肌の色から細かな凹凸を推定し、指が重なったときの陰影と爪の光沢を同じ描画処理で表現します。
 - `assets/natural_motion.bin.gz` は292配置と連続デモの手首・関節の曲線です。左右共通の曲線をまとめ、前の2点から予測した値との差を保存します。再生時に使う動作だけを展開します。探索で決まった手順と回転順を保ち、隣の動作へ補間します。指腹とキューブの接触は近似です。
-- `assets/hand_model.bin.gz` は頂点座標・UV・インデックスを差分で保存し、 `product/dist/skeleton.json` のSHA-256を保持しています。骨格を変更する場合は両ファイルを合わせて更新してください。
+- `assets/hand_model.bin.gz` は頂点座標・UV・インデックスを差分で保存し、`product/dist/skeleton.json` のSHA-256を保持しています。骨格を変更する場合は両ファイルを合わせて更新してください。UVを変更する場合はモデルと `assets/hand_skin.webp` を一緒に更新し、読み込みURLの版も進めてください。
 
-Node.js 22.7以降で `node --test test/hand.test.mjs` を実行すると、データの整合性、圧縮サイズ、左右のM2などを確認できます。
+Node.js 22.7以降で `node --test test/hand.test.mjs` を実行すると、データの整合性、圧縮サイズ、表面の閉じ方、爪と肌の区別、左右のM2などを確認できます。
 
 ## 以前の版を使う
 
-今回の軽量化直前の版は [before-skin-refinement-20261213](https://github.com/ms3bf/yubi-gui/tree/before-skin-refinement-20261213) に、新しい手を導入する前の版は [pre-natural-hand-20261213](https://github.com/ms3bf/yubi-gui/tree/pre-natural-hand-20261213) に保存しています。元の作業フォルダを保ったまま別フォルダで起動できます。
+各タグから別フォルダに復元できます。
+
+- [before-hand-detail-20261213](https://github.com/ms3bf/yubi-gui/tree/before-hand-detail-20261213) は肌・爪と関節の変形を調整する直前の版です。
+- [before-skin-refinement-20261213](https://github.com/ms3bf/yubi-gui/tree/before-skin-refinement-20261213) は手の軽量化を進める前の版です。
+- [pre-natural-hand-20261213](https://github.com/ms3bf/yubi-gui/tree/pre-natural-hand-20261213) は新しい手を導入する前の版です。
 
 ```sh
-git clone --branch before-skin-refinement-20261213 https://github.com/ms3bf/yubi-gui.git yubi-gui-previous
+git clone --branch before-hand-detail-20261213 https://github.com/ms3bf/yubi-gui.git yubi-gui-previous
 cd yubi-gui-previous
 python -m http.server 8000
 ```
