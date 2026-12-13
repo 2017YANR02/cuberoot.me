@@ -132,3 +132,17 @@
   .platform-course-toolbar .platform-filter-trigger { min-width: 44px; min-height: 44px; }
   .platform-course-toolbar .platform-filter-panel { box-sizing: border-box; }
 }
+
+/* Short puzzle lists fit in the sheet without a second scrolling area. */
+.platform-filter-chips.platform-filter-scroll {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  max-height: none;
+}
+.platform-filter-chips.platform-filter-scroll .platform-filter-option {
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 6px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}

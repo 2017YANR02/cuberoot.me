@@ -1,24 +1,30 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ComponentProps, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PlatformTimerAssignment } from '@cuberoot/shared/platform';
+import type { Penalty } from '@cuberoot/shared/timer';
+import type SoloView from '@/app/[lang]/timer/_shell/SoloView';
 import LessonTaskView from '@/app/[lang]/timer/_shell/LessonTaskView';
 
-const api = vi.hoisted(() => ({ owner: '', load: vi.fn(), submit: vi.fn(), generate: vi.fn() }));
-// jsdom has no adoptedStyleSheets. Keep the real timer dispatcher and stub its WebGL host.
-vi.mock('cubing/twisty', () => {
-  class LessonPuzzle extends HTMLElement {
-    constructor(options: { puzzle: string; visualization: string }) {
-      super();
-      this.dataset.puzzle = options.puzzle;
-      this.dataset.view = options.visualization;
-    }
-    set experimentalSetupAlg(value: string) { this.dataset.scramble = value; }
-  }
-  customElements.define('lesson-puzzle', LessonPuzzle);
-  return { TwistyPlayer: LessonPuzzle };
-});
+const api = vi.hoisted(() => ({ owner: '', load: vi.fn(), submit: vi.fn() }));
+type SoloProps = ComponentProps<typeof SoloView>;
+
+// Exercise the assignment boundary. SoloView owns devices, previews, and timing input.
+let session: NonNullable<SoloProps['assessment']> | undefined;
+vi.mock('@/app/[lang]/timer/_shell/SoloView', () => ({
+  default: ({ assessment }: SoloProps) => {
+    if (!assessment?.lesson) throw new Error('Expected a lesson session on the main Solo timer');
+    session = assessment;
+    return createElement(Fragment, null, assessment.progress, assessment.statistics, assessment.devices, assessment.lesson.feedback, assessment.actions);
+  },
+}));
+
+function solo() {
+  if (!session?.lesson) throw new Error('Lesson session missing');
+  return { ...session, lesson: session.lesson };
+}
+
 vi.mock('@/lib/auth-store', () => ({ getOwnerKey: () => api.owner, useOwnerKey: () => api.owner, loginHref: () => '/account' }));
 vi.mock('@/lib/platform-learning', () => ({
   platformLearningRequest: (path: string, body: unknown, method: string, signal: AbortSignal, key?: string) =>
@@ -29,12 +35,6 @@ vi.mock('@/components/AppLink', () => ({ default: ({ href, children }: { href: s
 vi.mock('@/components/StartupStatus', () => ({ ClientLoadStatus: () => null }));
 vi.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle: vi.fn() }));
 vi.mock('@/i18n/tr', () => ({ useLang: () => 'en', tr: (message: { en: string }) => message.en }));
-vi.mock('@cuberoot/timer-ui/random-scramble', () => ({ createRandomScrambleClient: () => ({ generate: api.generate }) }));
-vi.mock('@/app/[lang]/timer/_lib/settings', () => {
-  const settings = { showCubePreview: true, prefer3D: false, soloLayout: { hideCubePreview: false },
-    timerFontScale: 1, scrambleFontScale: 1, scrambleFont: 'mono', inspectionSec: 0, holdMs: 300, timerFont: 'mono', timerDisplayMode: 'digits', runningPrecision: 2 };
-  return { getSettings: () => settings, useSettings: () => settings, updateSettings: vi.fn() };
-});
 
 const task: PlatformTimerAssignment = {
   lessonId: 'lesson', courseId: 'course', taskVersion: 'first', titleZh: '', titleEn: 'Homework',
@@ -51,9 +51,11 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   vi.clearAllMocks();
+  api.submit.mockReset();
+  api.load.mockReset();
   api.owner = 'u1';
+  session = undefined;
   api.load.mockResolvedValue(task);
-  api.generate.mockResolvedValue({ ok: true, scramble: 'R U' });
   sessionStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
@@ -66,49 +68,33 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function solve(ms: number, touch = false) {
-  const pad = container.querySelector<HTMLElement>('[data-timer-pad]')!;
-  container.querySelector<HTMLElement>('.timer-solo-main')!.setPointerCapture = vi.fn();
-  function press(direction: 'down' | 'up') {
-    if (!touch) window.dispatchEvent(new KeyboardEvent('key' + direction, { code: 'Space' }));
-    else pad.dispatchEvent(Object.assign(new Event('pointer' + direction, { bubbles: true }), { pointerId: 2, button: 0 }));
-  }
-  await act(async () => {
-    press('down');
-    vi.advanceTimersByTime(300);
-    press('up');
-    vi.advanceTimersByTime(ms);
-    press('down');
-    press('up');
-  });
+async function solve(timeMs: number, penalty: Penalty = 'ok') {
+  expect(solo().blocked).toBe(false);
+  const { event, scramble = 'R U' } = solo().lesson;
+  await act(async () => solo().onSolve({ id: 'solo-result', ts: 1000, event, scramble, timeMs, penalty }));
+  expect(solo().blocked).toBe(true);
+  expect(solo().solves).toMatchObject([{ timeMs, penalty, scramble, event }]);
 }
 
-it('uses the assigned event and real timer, retains progress on a +2 miss, then finishes by touch', async () => {
+it('pins the project on Solo, retains progress on a +2 miss, and advances the round on confirmation', async () => {
   await show();
   expect(api.load.mock.calls[0][0]).toBe('/learning/lessons/lesson/timer-task');
-  expect(api.generate.mock.calls[0][0].event).toBe('pyra');
-  await act(async () => { await vi.dynamicImportSettled(); });
-  expect(container.querySelector('.timer-workspace .timer-solo-main .timing-surface--solo')).toBeTruthy();
-  expect(container.querySelector('.timer-solo-topbar')).toBeTruthy();
-  expect(container.querySelector('lesson-puzzle')?.getAttribute('data-puzzle')).toBe('pyraminx');
-  await solve(18001);
+  expect(solo().lesson).toMatchObject({ event: 'pyra', round: 6, rule: task.timerTask });
+  expect(solo().solves).toEqual([]);
+  await solve(18001, '+2');
   expect(api.submit).not.toHaveBeenCalled();
-  await click('+2');
-  expect(container.textContent).toContain('20.001+');
   expect(container.textContent).toContain('won’t count');
   api.submit.mockResolvedValueOnce({ ...task, attemptCount: 7 });
   await click('Confirm result');
   expect(api.submit.mock.calls[0][1]).toMatchObject({ taskVersion: 'first', eventId: 'pyram', ms: 18001, penalty: '+2' });
   expect(container.textContent).toContain('4 of 5');
-  expect(api.generate).toHaveBeenCalledTimes(2);
-  await solve(20000, true);
+  expect(solo().lesson.round).toBe(7);
+  await solve(20000);
   expect(container.textContent).toContain('Qualifies');
   api.submit.mockResolvedValueOnce({ ...task, qualifiedCount: 5, attemptCount: 8, completed: true });
   await click('Confirm result');
   expect(container.textContent).toContain('Task complete');
-  expect(container.querySelector('[data-timer-pad]')).toBeNull();
   expect([...container.querySelectorAll('a')].map(node => node.getAttribute('href'))).toEqual(['/platform', '/platform/courses/course/learn/lesson']);
-  expect(api.generate).toHaveBeenCalledTimes(2);
   expect(api.submit.mock.calls[1][1].solveId).not.toBe(api.submit.mock.calls[0][1].solveId);
 });
 
@@ -116,6 +102,7 @@ it('keeps one immutable attempt across retry, refresh and account or revision ch
   await show();
   await solve(11000);
   await click('DNF');
+  expect(solo().solves[0].penalty).toBe('DNF');
   api.submit.mockRejectedValueOnce(new Error('offline'));
   await click('Confirm result');
   expect(button('OK').disabled).toBe(true);
@@ -124,10 +111,11 @@ it('keeps one immutable attempt across retry, refresh and account or revision ch
   expect(api.submit.mock.calls[0][3]).toBe(attempt.solveId);
   api.owner = 'u2';
   await show();
-  expect(container.querySelector('[data-timer-pad]')).not.toBeNull();
+  expect(solo().blocked).toBe(false);
   api.owner = 'u1';
   await show();
   expect(button('Retry')).toBeTruthy();
+  expect(solo().solves).toMatchObject([{ scramble: 'R U', timeMs: 11000, penalty: 'DNF' }]);
   api.submit.mockRejectedValueOnce({ status: 409 });
   await click('Retry');
   expect(api.submit.mock.calls[1][1]).toEqual(attempt);
@@ -135,7 +123,7 @@ it('keeps one immutable attempt across retry, refresh and account or revision ch
   api.load.mockResolvedValueOnce({ ...task, taskVersion: 'second', qualifiedCount: 0, attemptCount: 0 });
   await click('Reload');
   expect(container.textContent).toContain('0 of 5');
-  expect(container.querySelector('[data-timer-pad]')).not.toBeNull();
+  expect(solo().blocked).toBe(false);
 });
 
 it('does not attach the timer for guests or completed tasks', async () => {
@@ -145,8 +133,16 @@ it('does not attach the timer for guests or completed tasks', async () => {
   api.owner = 'u1';
   api.load.mockResolvedValueOnce({ ...task, completed: true, qualifiedCount: 5 });
   await show();
-  expect(api.generate).not.toHaveBeenCalled();
-  expect(container.querySelector('[data-timer-pad]')).toBeNull();
+  expect(session).toBeUndefined();
+});
+
+it('routes Solo’s exit action to the assignment links without submitting a solve', async () => {
+  await show();
+  await act(async () => solo().onExit());
+  expect(solo().blocked).toBe(true);
+  const links = [...document.querySelectorAll('[role=dialog] a')].map(link => link.getAttribute('href'));
+  expect(links).toEqual(['/platform', '/platform/courses/course/learn/lesson']);
+  expect(api.submit).not.toHaveBeenCalled();
 });
 
 it('aborts a pending submission on a lesson switch and preserves the original retry', async () => {
@@ -160,7 +156,7 @@ it('aborts a pending submission on a lesson switch and preserves the original re
   api.load.mockResolvedValueOnce({ ...task, lessonId: 'other' });
   await act(async () => root.render(createElement(LessonTaskView, { lessonId: 'other' })));
   expect(signal.aborted).toBe(true);
-  expect(container.querySelector('[data-timer-pad]')).not.toBeNull();
+  expect(solo().blocked).toBe(false);
   await act(async () => finish({ ...task, completed: true, qualifiedCount: 5 }));
   await show();
   api.submit.mockResolvedValueOnce({ ...task, completed: true, qualifiedCount: 5 });
@@ -169,48 +165,85 @@ it('aborts a pending submission on a lesson switch and preserves the original re
   expect(container.textContent).toContain('Task complete');
 });
 
-it('uses the assigned F2L start instead of the full event and submits its drill identity', async () => {
-  const step = { ...task, timerTask: { eventId: '333', drill: 'f2l', targetCount: 5, maxMs: 12000 } };
+it('auto-submits the verified smart cube trace against the assigned scramble and round', async () => {
+  const step = { ...task, continuityScramble: "F R U R' U' F' L U L'", timerTask: { eventId: '333', drill: 'f2l', targetCount: 5, maxMs: 12000 } };
   api.load.mockResolvedValueOnce(step);
-  api.generate.mockResolvedValueOnce({ ok: true, scramble: "R U R'" });
   await show();
-  await act(async () => { await vi.dynamicImportSettled(); });
-  expect(api.generate.mock.calls[0][0].event).toBe('f2l');
-  expect(container.querySelector('lesson-puzzle')?.getAttribute('data-puzzle')).toBe('3x3x3');
-  expect(container.textContent).toContain('cross solved');
-  await solve(12000);
-  api.submit.mockResolvedValueOnce({ ...step, completed: true, qualifiedCount: 5 });
-  await click('Confirm result');
-  expect(api.submit.mock.calls[0][1]).toMatchObject({ drill: 'f2l', eventId: '333', ms: 12000 });
+  expect(solo().lesson).toMatchObject({ event: '333', rule: step.timerTask, scramble: step.continuityScramble });
+  expect(solo().lesson.sensor).toBeDefined();
+  const trace = { moves: ['L', "U'", "L'"], moveTimesMs: [0, 6000, 12000], estimatedTime: true };
+  api.submit.mockResolvedValueOnce({ ...step, completed: true, qualifiedCount: 5, attemptCount: 7 });
+  await act(async () => solo().lesson.onFinish({ ms: 12000, ...trace }));
+  expect(api.submit).toHaveBeenCalledTimes(1);
+  expect(api.submit.mock.calls[0][1]).toMatchObject({
+    drill: 'f2l', eventId: '333', ms: 12000, penalty: 'ok',
+    trace: { ...trace, scramble: step.continuityScramble, attemptIndex: step.attemptCount },
+  });
+  expect(api.submit.mock.calls[0][1]).not.toHaveProperty('selfQualified');
+  expect(container.textContent).toContain('Task complete');
 });
 
-it('requires move timing for slow solves and distinguishes a long pause from excess speed', async () => {
-  const slow = { ...task, timerTask: { eventId: '333', drill: 'slow', targetCount: 5, maxMs: null, maxTps: 2, maxGapMs: 1000 },
-    continuityScramble: 'R U F' };
-  api.load.mockResolvedValueOnce(slow);
+it.each([
+  { eventId: '333', drill: 'slow', maxMs: null, maxTps: 2, maxGapMs: 1000 },
+  { eventId: '333', drill: 'f2l', maxMs: 10000, minTps: 5 },
+  { eventId: '444', drill: 'centers', maxMs: null, maxGapMs: 500 },
+])('times $drill on a regular cube and preserves the learner’s choice on retry', async rule => {
+  const { platformDrillScramble } = await import('@cuberoot/shared/platform-drill-state');
+  const { rngFor } = await import('@cuberoot/shared/timer/seeded/seeded_rng');
+  const slow = { ...task, timerTask: { ...rule, targetCount: 5 },
+    continuityScramble: platformDrillScramble(rule.eventId, rule.drill, rngFor('self-assess', 0)) };
+  api.load.mockResolvedValue(slow);
   await show();
-  await act(async () => { await vi.dynamicImportSettled(); });
-  expect(container.querySelector('[data-timer-pad]')).toBeNull();
-  expect(api.generate).not.toHaveBeenCalled();
-  const turn = async (key: string, ms: number) => act(async () => {
-    vi.advanceTimersByTime(ms);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: true }));
-  });
-  expect(container.querySelector('.timer-solo-main lesson-puzzle')?.getAttribute('data-scramble')).toBe('R U F');
-  await turn('F', 0);
-  expect(container.querySelector('lesson-puzzle')?.getAttribute('data-scramble')).toBe("R U F F'");
-  await turn('U', 1100);
-  await turn('R', 600);
-  expect(container.textContent).toContain('Gap limit exceeded');
-  expect(button('+2')).toBeUndefined();
-  api.submit.mockResolvedValueOnce({ ...slow, continuityScramble: 'U R', attemptCount: 7 });
-  await click('Confirm result');
-  expect(api.submit.mock.calls[0][1]).toMatchObject({ drill: 'slow', ms: 1700, penalty: 'ok',
-    trace: { moves: ["F'", "U'", "R'"], moveTimesMs: [0, 1100, 1700], scramble: 'R U F' } });
-  await turn('R', 0);
-  await turn('U', 499);
-  expect(container.textContent).toContain('Average speed above limit');
+  expect(solo().lesson).toMatchObject({ scramble: slow.continuityScramble, rule: slow.timerTask });
+  expect(Boolean(solo().lesson.sensor)).toBe(rule.eventId === '333');
+  await solve(9000);
+  expect(container.querySelector('.lesson-verdict')?.textContent).toBe(rule.maxGapMs == null
+    ? 'Did you meet the average TPS target?' : rule.maxTps == null
+      ? 'Did you stay within the pause limit?' : 'Did you meet both the TPS and pause targets?');
+  await click('DNF');
+  expect(button('Confirm pass')).toBeUndefined();
+  await click('+2');
+  if (rule.maxMs) expect(button('Confirm pass')).toBeUndefined();
+  await click('OK');
+  api.submit.mockResolvedValueOnce({ ...slow, attemptCount: 7 });
+  await click('Missed target');
+  expect(api.submit.mock.calls[0][1]).toMatchObject({ selfQualified: false, ms: 9000, drill: rule.drill });
+  expect(api.submit.mock.calls[0][1]).not.toHaveProperty('trace');
   expect(container.textContent).toContain('4 of 5');
+  await solve(5000);
+  api.submit.mockRejectedValueOnce(new Error('offline'));
+  await click('Confirm pass');
+  expect(api.submit.mock.calls[1][1]).toMatchObject({ selfQualified: true, ms: 5000 });
+  expect(api.submit.mock.calls[1][1]).not.toHaveProperty('trace');
+  api.submit.mockResolvedValueOnce({ ...slow, attemptCount: 8, qualifiedCount: 5, selfReportedCount: 1, completed: true });
+  await click('Retry');
+  expect(api.submit.mock.calls[2][1]).toEqual(api.submit.mock.calls[1][1]);
+  expect(container.textContent).toContain('Self-assessed passes: 1');
+  await click('Practise again');
+  await solve(4000);
+  await click('Confirm pass');
+  expect(container.textContent).toContain('1 of 5');
+  expect(api.submit).toHaveBeenCalledTimes(3);
+});
+
+it('keeps the active and unconfirmed round across refreshes and closes on external completion', async () => {
+  const row = { ...task, timerTask: { eventId: '333', drill: 'slow', maxMs: null, targetCount: 5, minTps: 3 },
+    continuityScramble: 'R U F' };
+  api.load.mockResolvedValue(row);
+  await show();
+  solo().lesson.onActiveChange(true);
+  api.load.mockResolvedValue({ ...row, attemptCount: 7, continuityScramble: 'B L F' });
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(solo().lesson).toMatchObject({ round: 6, scramble: 'R U F' });
+  await solve(9000);
+  solo().lesson.onActiveChange(false);
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(solo().lesson).toMatchObject({ round: 6, scramble: 'R U F' });
+  expect(button('Confirm pass')).toBeTruthy();
+  api.load.mockResolvedValue({ ...row, completed: true, completionMethod: 'manual' });
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(container.textContent).toContain('Completed manually');
+  expect(api.submit).not.toHaveBeenCalled();
 });
 
 it('loads and submits only the chosen task version and offers the next unfinished task in this lesson', async () => {
@@ -226,6 +259,85 @@ it('loads and submits only the chosen task version and offers the next unfinishe
   expect(api.submit.mock.calls[0][1].taskVersion).toBe('two');
   expect(container.querySelector('a')?.getAttribute('href')).toBe('/timer?event=pyram&lessonTask=lesson&taskVersion=three');
   await act(async () => root.render(createElement(LessonTaskView, { lessonId: task.lessonId, version: 'gone' })));
-  expect(container.querySelector('[data-timer-pad]')).toBeNull();
+  expect(button('Mark complete manually')).toBeUndefined();
   expect(container.querySelector('[role=alert]')).toBeTruthy();
+});
+
+it('uses a fresh local set after manual completion and never overwrites official results', async () => {
+  const single = { ...task, timerTask: { ...task.timerTask, targetCount: 1 }, qualifiedCount: 0 };
+  api.load.mockResolvedValueOnce(single);
+  await show();
+  await click('Mark complete manually');
+  expect(api.submit).not.toHaveBeenCalled();
+  expect(solo().blocked).toBe(true);
+  api.submit.mockResolvedValueOnce({ ...single, completed: true, completionMethod: 'manual' });
+  const confirm = document.querySelector<HTMLButtonElement>('[role=dialog] button[data-primary]')!;
+  await act(async () => confirm.click());
+  expect(api.submit.mock.calls[0][1]).toEqual({ taskVersion: single.taskVersion, completionMethod: 'manual' });
+  expect(container.textContent).toContain('Completed manually');
+  await click('Practise again');
+  await solve(1200);
+  await click('Confirm result');
+  expect(container.textContent).toContain('Practice set complete');
+  expect(api.submit).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.length).toBe(0);
+});
+
+it.each([['333', 'cross'], ['333', 'f2l'], ['444', 'edges'], ['pyram', 'v']])(
+  'passes the assigned %s/%s scramble to Solo and accepts both penalty actions', async (eventId, drill) => {
+    const { platformDrillScramble } = await import('@cuberoot/shared/platform-drill-state');
+    const { rngFor } = await import('@cuberoot/shared/timer/seeded/seeded_rng');
+    const continuityScramble = platformDrillScramble(eventId, drill, rngFor('ordinary', 0));
+    const step = { ...task, continuityScramble, timerTask: { eventId, drill, targetCount: 5, maxMs: 10000 } };
+    api.load.mockResolvedValueOnce(step);
+    await show();
+    expect(solo().lesson.scramble).toBe(continuityScramble);
+    await solve(8000);
+    await click('DNF');
+    expect(container.textContent).toContain('won’t count');
+    await click('+2');
+    expect(container.textContent).toContain('Qualifies');
+    api.submit.mockResolvedValueOnce({ ...step, qualifiedCount: 5, attemptCount: 7, completed: true });
+    await click('Confirm result');
+    expect(api.submit.mock.calls[0][1]).toMatchObject({ eventId, drill, ms: 8000, penalty: '+2' });
+    expect(api.submit.mock.calls[0][1]).not.toHaveProperty('trace');
+    expect(container.textContent).toContain('Task complete');
+    await click('Practise again');
+    expect(container.textContent).toContain('0 of 5');
+    expect(solo().blocked).toBe(false);
+  },
+);
+
+it('separates the assignment index from qualifying solves and groups all turn targets', async () => {
+  api.load.mockResolvedValueOnce({ ...task, taskCount: 12, taskIndex: 3, timerTask: {
+    eventId: '333', targetCount: 5, maxMs: 10000, minTps: 3, maxTps: 5, maxGapMs: 500,
+  } });
+  await show();
+  const header = container.querySelector('.lesson-timer-goal')!;
+  expect(header.querySelector('small')?.textContent).toBe('4/12');
+  expect(header.querySelector('[role=status]')?.textContent).toBe('4 of 5 qualified');
+  expect(header.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('4');
+  expect(header.querySelectorAll('[data-filled]')).toHaveLength(4);
+  expect([...header.querySelectorAll('.lesson-targets span')].map(item => item.textContent))
+    .toEqual(['≤ 10s per solve', 'Avg 3–5 TPS', 'Pause ≤ 0.5s']);
+});
+
+it('keeps a single proportional progress track for long assignments', async () => {
+  api.load.mockResolvedValueOnce({ ...task, timerTask: { ...task.timerTask, targetCount: 1000 }, qualifiedCount: 250, attemptCount: 300 });
+  await show();
+  const track = container.querySelector('[role=progressbar]')!;
+  expect(track.children).toHaveLength(1);
+  expect(track.querySelector('i')?.style.width).toBe('25%');
+});
+
+it('shows the missed smart-cube target alongside its value after advancing the round', async () => {
+  const rule = { eventId: '333', targetCount: 5, maxMs: 10000, minTps: 4, maxGapMs: 1000 };
+  const current = { ...task, timerTask: rule, continuityScramble: 'R U F' };
+  api.load.mockResolvedValueOnce(current);
+  api.submit.mockResolvedValueOnce({ ...current, attemptCount: 7, continuityScramble: 'U R B' });
+  await show();
+  await act(async () => solo().lesson.onFinish({ ms: 1000, moves: ["F'", "U'", "R'"], moveTimesMs: [0, 500, 1000] }));
+  expect(container.querySelector('.lesson-last strong')?.textContent).toContain('TPS too low');
+  expect(container.querySelector('.lesson-last span[data-qualified=false]')?.textContent).toBe('2.00 TPS');
+  expect(container.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('4');
 });

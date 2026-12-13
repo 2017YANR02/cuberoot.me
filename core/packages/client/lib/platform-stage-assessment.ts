@@ -9,7 +9,9 @@ export function asAssessmentStage(value: string | null | undefined): AssessmentS
 
 export function resolveStageSource(account?: AccountStage, local?: MeasuredStage, reference?: AssessmentStage | null) {
   if (account?.assessment) {
-    return { source: 'assessed', stage: stageFromAo5(account.assessment.ao5Ms), assessment: account.assessment } as const;
+    const measured = stageFromAo5(account.assessment.ao5Ms);
+    const stage = asAssessmentStage(account.stage) ?? measured;
+    return { source: stage === measured ? 'assessed' : 'manual', stage, assessment: account.assessment } as const;
   }
   if (local) return { source: 'assessed', stage: local.stage, assessment: local } as const;
   const legacy = asAssessmentStage(account?.stage);

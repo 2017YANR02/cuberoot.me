@@ -14,6 +14,7 @@ vi.mock('../src/db/connection.js', () => {
     if (statement.includes('SELECT lesson.id::text AS id, progress.status AS status')) {
       return [{ id: 'unlocked-lesson', status: 'in_progress' }];
     }
+    if (statement.includes('AS instructors')) return [{ id: COURSE, isPublic: true, lessons: [], instructors: [] }];
     if (statement.includes('FROM platform_course_entitlements')) return state.entitled ? [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }] : [];
     if (statement.includes('INSERT INTO platform_course_reviews')) return [{ id: 'review', rating: parameters[3], body: parameters[4], title: parameters[5] }];
     if (statement.includes('AVG(rating)')) return [{ count: state.count, average: state.average, distribution: [0, 0, 0, 0, state.count] }];
@@ -110,7 +111,7 @@ it('only returns personal course lesson access when explicitly requested', async
   expect(state.queries.filter(item => item.statement.includes('FROM platform_course_reviews review')).at(-1)?.parameters)
     .toEqual([COURSE, 11, 10]);
   const query = state.queries.find(item => item.statement.includes('progress.status AS status'))!;
-  expect(query.parameters).toEqual([7, COURSE, false]);
+  expect(query.parameters).toEqual([7, COURSE, false, true]);
   expect(query.statement).toContain('lesson.id = ANY(grant_entry.lesson_ids)');
   expect(query.statement).toContain("lesson.access_scope = 'public'");
 });

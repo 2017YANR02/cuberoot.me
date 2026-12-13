@@ -1,3 +1,4 @@
+import { PLATFORM_INSTRUCTOR_PLEDGE_VERSION } from '@cuberoot/shared/platform';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Context } from 'hono';
 import { platformRouter } from '../src/platform/http.js';
@@ -25,7 +26,8 @@ import { registerInstructorRoutes } from '../src/platform/catalog/instructor-rou
 const app = platformRouter();
 registerInstructorRoutes(app);
 const post = (path: string, body: object = {}) => app.request(`/platform/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'fixture' }, body: JSON.stringify(body) });
-const form = { experience: 'Three years', specialties: ['333'], contact: 'demo@example.test', city: 'Shanghai', teachingMode: 'both' };
+const consent = { pledgeAccepted: true, pledgeVersion: PLATFORM_INSTRUCTOR_PLEDGE_VERSION };
+const form = { ...consent, experience: 'Three years', specialties: ['333'], contact: 'demo@example.test', city: 'Shanghai', teachingMode: 'both' };
 
 it('allows legacy embeds to keep their photos while limiting new associations', () => {
   const layout = (imageIds: number[]) => ({ template: 'bento', blocks: [{
@@ -165,6 +167,7 @@ it('keeps the homepage template and block order through approval and rejects uns
 });
 
 it('does not guess among multiple legacy profiles and never switches a canonical link', async () => {
+  state.snapshot = { ...consent, pledgeAcceptedAt: new Date().toISOString() };
   state.status = 'pending'; state.profile = 42; state.extraProfile = 43; state.admin = true;
   const path = `admin/instructor-applications/${id}/decision`;
   expect((await post(path, { decision:'approved' })).status).toBe(409);
@@ -210,6 +213,8 @@ it('requires an administrator and a rejection reason, then approves once and lin
   expect((await post(path, { decision: 'rejected', note: 'Add examples' })).status).toBe(200);
   expect(state.note).toBe('Add examples');
   state.status = 'pending'; state.profile = 42;
+  expect((await post(path, { decision: 'approved' })).status).toBe(409);
+  state.snapshot = { ...consent, pledgeAcceptedAt: new Date().toISOString() };
   expect((await post(path, { decision: 'approved', note: 'Complete' })).status).toBe(200);
   expect(state.instructor).toBe('active'); expect(state.status).toBe('approved');
   expect(state.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO platform_instructors'))?.[1][1]).toBe(42);
@@ -263,6 +268,7 @@ it('lets an archived instructor reapply, then reactivates the same instructor wi
 
 it('does not use a pending application to restore a suspended instructor', async () => {
   state.instructor = 'suspended'; state.status = 'pending'; state.admin = true;
+  state.snapshot = { ...consent, pledgeAcceptedAt: new Date().toISOString() };
   expect((await post(`admin/instructor-applications/${id}/decision`, { decision: 'approved' })).status).toBe(409);
   expect(state.instructor).toBe('suspended');
   expect(state.status).toBe('pending');
@@ -277,4 +283,19 @@ it('validates the independent avatar even when the album is empty', async () => 
   state.imageOwner = 'u7';
   expect((await post('instructor/applications', { ...form, homepage })).status).toBe(201);
   expect(state.snapshot).toMatchObject({ homepage });
+});
+
+it('accepts only the current pledge and records its server timestamp without trusting submitted dates', async () => {
+  for (const invalid of [{ pledgeAccepted: undefined }, { pledgeAccepted: false }, { pledgeAccepted: 'true' },
+    { pledgeVersion: undefined }, { pledgeVersion: 'old' }]) {
+    expect((await post('instructor/applications', { ...form, ...invalid })).status).toBe(400);
+  }
+  expect(state.status).toBe('');
+  const start = Date.now();
+  expect((await post('instructor/applications', { ...form, pledgeAcceptedAt: '2000-01-01' })).status).toBe(201);
+  expect(state.snapshot).toMatchObject(consent);
+  const signedAt = Date.parse(String(state.snapshot.pledgeAcceptedAt));
+  expect(signedAt).toBeGreaterThanOrEqual(start);
+  expect(signedAt).toBeLessThanOrEqual(Date.now());
+  expect(state.status).toBe('pending');
 });

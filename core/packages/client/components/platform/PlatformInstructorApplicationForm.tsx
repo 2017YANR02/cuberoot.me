@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, Check, GraduationCap, LockKeyhole, Mail, UserRound } from '@app-foundation/icons/lucide';
+import { PLATFORM_INSTRUCTOR_PLEDGE_VERSION } from '@cuberoot/shared/platform';
+import { InstructorPledge } from './PlatformInstructorAdmission';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
@@ -52,7 +54,7 @@ function readDraft(key: string, entity: PlatformEntity): { draft: Draft; restore
   return { draft: { values }, restored: Boolean(saved?.values) };
 }
 
-function focusField(form: HTMLFormElement | null, key: FieldKey) {
+function focusField(form: HTMLFormElement | null, key: FieldKey | 'pledge') {
   const field = form?.querySelector<HTMLElement>(`[data-application-field="${key}"]`);
   field?.focus({ preventScroll: true });
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -77,11 +79,13 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
   actionError?: string | null;
 }) {
   const t = useT();
-  const isZh = useLang() === 'zh';
+  const lang = useLang();
   const owner = useOwnerKey();
   const draftKey = applicationDraftKey(owner);
   const [initial] = useState(() => readDraft(draftKey, entity));
   const [draft, setDraft] = useState(initial.draft);
+  // Consent belongs to a single submission, never to a restored draft.
+  const [pledgeAccepted, setPledgeAccepted] = useState(false);
   const [saved, setSaved] = useState<boolean | null>(initial.restored ? true : null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [firstInvalid, setFirstInvalid] = useState<{ key: FieldKey } | null>(null);
@@ -90,10 +94,13 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
   const completed = useRef(false);
   const ids = useId();
   const { values } = draft;
-  const puzzles = instructorPuzzleValues(values.specialties, isZh);
+  const puzzles = instructorPuzzleValues(values.specialties, lang === 'zh');
   const hasCity = values.teachingMode !== 'online';
-  const [primaryNameKey] = useState(() => editableCopyKey(initial.draft.values,
-    isZh ? 'publicName' : 'publicNameEn', isZh ? 'publicNameEn' : 'publicName'));
+  const [primaryNameKey] = useState(() => {
+    const keys = { zh: ['publicName', 'publicNameEn'], en: ['publicNameEn', 'publicName'] } as const;
+    const [preferred, alternate] = keys[lang];
+    return editableCopyKey(initial.draft.values, preferred, alternate);
+  });
   const secondaryNameKey = primaryNameKey === 'publicName' ? 'publicNameEn' : 'publicName';
   const primaryName = values[primaryNameKey].trim();
   const previewName = primaryName;
@@ -105,6 +112,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
     { label: t('擅长项目', 'Puzzles'), field: 'specialties', done: validPuzzles },
     { label: t('教学经历', 'Teaching experience'), field: 'experience', done: Boolean(values.experience.trim()) },
     { label: t('联系方式', 'Contact'), field: 'contact', done: Boolean(values.contact.trim()) },
+    { label: t('承诺书', 'Pledge'), field: 'pledge', done: pledgeAccepted },
   ] as const;
   const nextRequired = progress.find(item => !item.done);
   const done = progress.filter(item => item.done).length;
@@ -160,12 +168,18 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
       return;
     }
 
+    if (!pledgeAccepted) {
+      focusField(formRef.current, 'pledge');
+      return;
+    }
     next.specialties = puzzles.join('\n');
     next.publicName = next.publicName.trim() || primaryName;
     const payload = Object.fromEntries(INSTRUCTOR_APPLICATION_FIELDS.map(field => [field.key, payloadValue(field, next[field.key])]));
     submitting.current = true;
     try {
-      const result = await runAction('apply-instructor', undefined, { ...payload, profileDeferred: true });
+      const result = await runAction('apply-instructor', undefined, {
+        ...payload, profileDeferred: true, pledgeAccepted, pledgeVersion: PLATFORM_INSTRUCTOR_PLEDGE_VERSION,
+      });
       if (!result) return;
       completed.current = true;
       try { if (draftKey) localStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ }
@@ -249,6 +263,15 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
             <h2 id={`${ids}-review`}><Mail size={18} aria-hidden />{t('审核联系', 'Contact for review')}</h2>
             {field('contact', t('联系方式', 'Contact'), t('微信号、手机号或邮箱，仅用于审核沟通，不会公开', 'Email, Discord, WhatsApp, or phone — used for review only, never published'), { rows: 2 })}
           </section>
+          <div className="platform-pledge-signature">
+            <InstructorPledge />
+            <label>
+              {/* allow-checkbox: explicit agreement submitted with the instructor application */}
+              <input type="checkbox" className="platform-pledge-checkbox" required data-application-field="pledge" checked={pledgeAccepted}
+                onChange={event => setPledgeAccepted(event.currentTarget.checked)} />
+              {t('我已阅读并同意上述承诺书', 'I have read and agree to the pledge above')}
+            </label>
+          </div>
         </fieldset>
         <footer className="platform-application-form-footer">
           <div>
@@ -259,7 +282,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
             </button> : <p>{t('必填项已齐。提交后，管理员会通过站内消息通知审核结果。', 'All required fields are complete. Check your inbox for the review decision after submitting.')}</p>}
             {actionError && <p className="platform-application-field-error" role="alert">{actionError}</p>}
           </div>
-          <button type="submit" className="platform-button platform-button-primary platform-application-submit" disabled={busy}>{busy ? t('正在提交…', 'Submitting…') : t('提交申请', 'Submit application')}</button>
+          <button type="submit" className="platform-button platform-button-primary platform-application-submit" disabled={busy || !pledgeAccepted}>{busy ? t('正在提交…', 'Submitting…') : t('提交申请', 'Submit application')}</button>
         </footer>
       </form>
       <aside className="platform-application-aside" aria-labelledby={`${ids}-preview`}>

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { platformDrillComplete, platformDrillStart } from '@cuberoot/shared/platform-drill-state';
+import type { PlatformTimerAssignment } from '@cuberoot/shared/platform';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -15,16 +17,22 @@ import { platformRouter } from '../src/platform/http.js';
 import { registerCourseRoutes } from '../src/platform/catalog/course-routes.js';
 import { registerLessonRoutes } from '../src/platform/catalog/lesson-routes.js';
 import { registerPublicRoutes } from '../src/platform/catalog/public-routes.js';
-import { registerContentReviewRoutes } from '../src/platform/catalog/content-review-routes.js';
 import { registerTimerTaskRoutes } from '../src/platform/learning/timer-task-routes.js';
+import { withContinuityScramble } from '../src/platform/learning/lesson-continuity.js';
+import { registerEnrollmentRoutes } from '../src/platform/learning/enrollment-routes.js';
+import { registerStageRoutes } from '../src/platform/learning/stage-routes.js';
+import { registerProgressRoutes } from '../src/platform/learning/progress-routes.js';
 
 const app = platformRouter();
 registerCourseRoutes(app);
 registerLessonRoutes(app);
 registerPublicRoutes(app);
-registerContentReviewRoutes(app);
 registerTimerTaskRoutes(app);
+registerEnrollmentRoutes(app);
+registerStageRoutes(app);
+registerProgressRoutes(app);
 const url = process.env.PLATFORM_LEARNING_TEST_DATABASE_URL;
+const browserFixture = process.env.PLATFORM_HOMEWORK_BROWSER_FIXTURE === '1';
 
 describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
   const schema = `timer_homework_${randomUUID().replaceAll('-', '')}`;
@@ -41,6 +49,19 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     ({ eventId: '333', ms, penalty, taskVersion, solveId: randomUUID() });
   const dashboard = '/me/lesson-tasks';
   const preference = '/me/practice-event';
+
+  function replay(assignment: PlatformTimerAssignment, ms: number, penalty = 'ok') {
+    const { eventId, drill } = assignment.timerTask;
+    const scramble = assignment.continuityScramble!;
+    const moves: string[] = [];
+    for (const move of scramble.split(' ').reverse()) {
+      moves.push(move.endsWith('2') ? move : move.endsWith("'") ? move.slice(0, -1) : move + "'");
+      const state = platformDrillStart(eventId, [scramble, ...moves].join(' '));
+      if (platformDrillComplete(eventId, drill, state)) break;
+    }
+    const moveTimesMs = moves.map((_, i) => Math.round(ms * i / (moves.length - 1)));
+    return { ...solve(ms, penalty, assignment.taskVersion), eventId, drill, trace: { scramble, moves, moveTimesMs, attemptIndex: assignment.attemptCount } };
+  }
 
   async function request(user: number, path: string, body?: object, status = 200, method?: string) {
     const key = body && 'solveId' in body ? String(body.solveId) : randomUUID();
@@ -64,23 +85,24 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     await db.unsafe(`
       CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN NEW.updated_at = NOW(); RETURN NEW; END $$;
-      CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT);
-      CREATE TABLE teacher_directory_entries (id BIGINT PRIMARY KEY);
+      CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, display_name TEXT);
+      CREATE TABLE teacher_directory_entries (id BIGINT PRIMARY KEY, kind TEXT, is_visible BOOLEAN, name_zh TEXT, name_en TEXT);
     `);
     for (const file of [
       '0070_notifications.sql', '0167_platform_core.sql', '0168_platform_account_deletion.sql',
-      '0219_platform_lesson_grants.sql', '0244_platform_lesson_covers.sql', '0259_platform_learning_completion.sql',
+      '0219_platform_lesson_grants.sql', '0220_platform_review_titles.sql', '0244_platform_lesson_covers.sql', '0259_platform_learning_completion.sql',
       '0349_platform_content_reviews.sql', '0350_platform_learning_stage_preferences.sql',
       '0360_platform_lesson_type_and_order.sql', '0361_platform_course_presentation_defaults.sql', '0362_platform_quiz_content_reviews.sql',
       '0397_platform_stage_assessment.sql', '0398_platform_course_working_drafts.sql', '0399_platform_lesson_working_drafts.sql',
       '0401_platform_course_visibility.sql', '0412_platform_timer_assignments.sql', '0413_platform_continuity_metrics.sql',
+      '0415_platform_video_publication.sql', '0416_platform_timer_manual_completions.sql', '0417_platform_course_distribution.sql',
     ]) await db.unsafe(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
 
     await db.begin(async tx => {
       await tx`ALTER TABLE notifications ADD COLUMN dedupe_key VARCHAR(200)`;
-      await tx`INSERT INTO app_users SELECT generate_series(1, 9)`;
-      await tx`INSERT INTO platform_courses(id, slug, status, current_revision, published_at)
-        VALUES (${course}, 'timed-course', 'published', 1, NOW())`;
+      await tx`INSERT INTO app_users SELECT generate_series(1, 11)`;
+      await tx`INSERT INTO platform_courses(id, slug, status, current_revision, published_at, enrollment_mode)
+        VALUES (${course}, 'timed-course', 'published', 1, NOW(), 'free')`;
       await tx`INSERT INTO platform_course_revisions(course_id, revision, title_zh, status, content_hash, published_at)
         VALUES (${course}, 1, '测试课程', 'published', decode(repeat('ab',32), 'hex'), NOW())`;
       await tx`INSERT INTO platform_instructors(user_id,display_name_snapshot)
@@ -111,6 +133,88 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     }
   });
 
+  // Playwright starts this fixture alone on an ephemeral loopback port. Only the disposable
+  // schema above is reachable, and HTTP requests always act as the same learner.
+  if (browserFixture) it('browser fixture', async () => {
+    const { serve } = await import('@hono/node-server');
+    const { registerQuizRoutes } = await import('../src/platform/learning/quiz-routes.js');
+    registerQuizRoutes(app);
+    await db`UPDATE platform_lessons SET status='archived' WHERE course_id=${course}`;
+    const base = { eventId: '333', targetCount: 1, maxMs: null };
+    const timerTasks = [
+      { ...base, maxMs: 10000, targetCount: 5 },
+      { ...base, drill: 'slow', minTps: 3 },
+      { ...base, maxMs: 10000, minTps: 5 },
+      { ...base, drill: 'cross' }, { ...base, drill: 'f2l' }, { ...base, drill: 'fb' },
+      { ...base, eventId: '222', drill: 'face' }, base, { ...base, drill: 'slow', maxGapMs: 500 },
+      { ...base, eventId: 'pyram', drill: 'v' }, { ...base, eventId: '444', drill: 'centers' },
+      { ...base, drill: 'cross' }, { ...base, drill: 'cross' }, { ...base, drill: 'cross' },
+      { ...base, drill: 'eoline' }, { ...base, drill: 'cross', maxMs: 10000 },
+      { ...base, drill: 'f2l', maxMs: 10000 }, { ...base, eventId: '444', drill: 'edges' },
+      { ...base, eventId: 'pyram', drill: 'v' },
+      { ...base, drill: 'f2l', minTps: 3, maxMs: 10000, maxGapMs: 500 },
+    ];
+    const { lesson: created } = await request(9, `/platform/instructor/courses/${course}/lessons`, {
+      status: 'published', titleZh: '专项练习', titleEn: 'Practice',
+      slug: 'practice', ordinal: 2, timerTasks,
+    }, 201);
+    const { lesson: later } = await request(9, `/platform/instructor/courses/${course}/lessons`, {
+      status: 'published', titleZh: '后续课时', titleEn: 'Later lesson',
+      slug: 'later', ordinal: 3, timerTasks: [base],
+    }, 201);
+    const { items } = await request(1, path(created.id) + '?all=1');
+    const tasks = items.map((item: PlatformTimerAssignment) => withContinuityScramble(item, 3));
+    expect(tasks).toHaveLength(timerTasks.length);
+    expect((await request(3, dashboard)).items).toEqual([]);
+    const router = platformRouter();
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    router.get('/fixture', c => c.json({ courseId: course, lessonId: created.id, laterId: later.id, tasks }));
+    router.post('/fixture/close', c => {
+      resolve();
+      return c.json({ ok: true });
+    });
+    router.all('*', c => {
+      c.req.raw.headers.set('X-Fixture-User', '3');
+      return app.fetch(c.req.raw);
+    });
+    const server = serve({ fetch: router.fetch, hostname: '127.0.0.1', port: 0 }, address => {
+      console.log(`HOMEWORK_FIXTURE_READY=${address.port}`);
+    });
+    server.once('error', reject);
+    const timeout = setTimeout(() => reject(new Error('Browser fixture not closed')), 30 * 60_000);
+    try {
+      await promise;
+    } finally {
+      clearTimeout(timeout);
+      server.close();
+    }
+  }, 31 * 60_000);
+  if (browserFixture) return;
+
+  it('shows untouched lessons immediately on enrollment and completes manually without inventing results', async () => {
+    const manual = { taskVersion: original, completionMethod: 'manual' };
+    expect((await request(10, dashboard)).items).toEqual([]);
+    await request(10, path(lesson), manual, 403);
+    await request(10, `/courses/${course}/enrollment`, {}, 201);
+    expect((await request(10, dashboard)).items).toMatchObject([
+      { lessonId: lesson, qualifiedCount: 0, completionMethod: null }, { lessonId: other, qualifiedCount: 0 },
+    ]);
+    expect(await db`SELECT 1 FROM platform_lesson_progress WHERE user_id=10`).toHaveLength(0);
+    await request(10, path(lesson), { ...manual, userId: 1, qualifiedCount: 2 }, 400);
+    await request(10, path(lesson), { ...manual, completionMethod: 'automatic' }, 400);
+    await request(10, path(lesson), { ...manual, taskVersion: unlimited }, 409);
+    await request(10, path(lesson), solve(10000));
+    const [first, second] = await Promise.all([request(10, path(lesson), manual), request(10, path(lesson), manual)]);
+    expect(second).toEqual(first);
+    const outcome = { completed: true, completionMethod: 'manual', completedAt: expect.any(String), qualifiedCount: 1, attemptCount: 1 };
+    expect(first).toMatchObject(outcome);
+    expect(first.continuityScramble).toBeUndefined();
+    await request(10, path(lesson), solve(10001), 409);
+    expect((await request(10, path(lesson) + '?all=1')).items).toEqual([first]);
+    expect((await request(10, dashboard)).items).toMatchObject([{ lessonId: other, completed: false }, outcome]);
+    expect((await request(1, path(lesson))).completed).toBe(false);
+  });
+
   it('isolates and clears event preferences without altering assessments', async () => {
     await db`INSERT INTO platform_learning_stage_preferences(user_id,stage) VALUES(1,'sub30')`;
     expect(await request(1, preference)).toEqual({ eventId: null });
@@ -123,8 +227,62 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     expect((await db`SELECT stage FROM platform_learning_stage_preferences WHERE user_id=1`)[0].stage).toBe('sub30');
   });
 
-  it('shows only started lessons covered by a current grant and rechecks access on replay', async () => {
-    expect(await request(2, dashboard)).toEqual({ items: [] });
+  it('keeps manual stage choices and measured scores independent until a newer assessment arrives', async () => {
+    const endpoint = '/me/learning-stage';
+    const put = (body: object, status = 200) => request(5, endpoint, body, status, 'PUT');
+    const assessment = (ms: number, measuredAt: string) => ({
+      ao5Ms: ms, measuredAt, solves: Array.from({ length: 5 }, () => ({ ms, penalty: 'ok' })),
+    });
+    expect(await put({ stage: 'sub20', manual: true })).toEqual({ stage: 'sub20', assessment: null });
+    const first = { stage: 'sub60', assessment: assessment(34280, '2026-01-01T00:00:00.000Z') };
+    expect(await put(first)).toEqual(first);
+    const selected = { stage: 'sub15', assessment: first.assessment };
+    expect(await put({ stage: 'sub15', manual: true, userId: 4 })).toEqual(selected);
+    expect(await request(4, endpoint)).toEqual({ stage: null, assessment: null });
+    await put({ ...first, manual: true }, 400);
+    await put({ stage: 'sub30', manual: true, initializeOnly: true }, 400);
+    expect(await request(5, endpoint)).toEqual(selected);
+    expect(await put({ stage: 'sub30' })).toEqual(selected);
+    expect(await put(first)).toEqual(selected);
+    const retest = { stage: 'sub30', assessment: assessment(24500, '2026-01-02T00:00:00.000Z') };
+    expect(await put(retest)).toEqual(retest);
+    expect(await request(5, endpoint)).toEqual(retest);
+  });
+
+  it('keeps delisted homework within the current lesson grant, even after a previous trial', async () => {
+    const learner = 12;
+    await db`INSERT INTO app_users(id) VALUES(${learner})`;
+    await db`UPDATE platform_lessons SET access_scope='public' WHERE id=${other}`;
+    try {
+      await request(learner, path(other), solve(12000, 'ok', unlimited));
+      expect((await request(learner, dashboard)).items).toMatchObject([{ lessonId: other, isPublic: true }]);
+      await db`UPDATE platform_courses SET is_public=false WHERE id=${course}`;
+      expect((await request(learner, dashboard)).items).toEqual([]);
+      await request(learner, path(other), undefined, 403);
+
+      const [grant] = await db`INSERT INTO platform_course_entitlements(user_id, course_id, valid_from)
+        VALUES(${learner}, ${course}, NOW() - INTERVAL '1 day') RETURNING id`;
+      await db`INSERT INTO platform_entitlement_ledger(entitlement_id, entry_type, delta_access, valid_from, lesson_ids, reason, actor_user_id)
+        VALUES(${grant.id}, 'grant', 1, NOW(), ARRAY[${lesson}::uuid], 'First lesson only', 1)`;
+      const visible = { lessonId: lesson, courseId: course, isPublic: false };
+      expect((await request(learner, dashboard)).items).toMatchObject([{ ...visible, qualifiedCount: 0 }]);
+      await request(learner, path(other), solve(9000, 'ok', unlimited), 403);
+      const result = await request(learner, path(lesson), solve(11000));
+      const progress = { ...visible, taskVersion: original, qualifiedCount: 1, attemptCount: 1, completed: false };
+      expect(result).toMatchObject(progress);
+      expect((await request(learner, dashboard)).items).toMatchObject([progress]);
+
+      await db`UPDATE platform_course_entitlements SET valid_until=NOW() WHERE id=${grant.id}`;
+      expect((await request(learner, dashboard)).items).toEqual([]);
+      await request(learner, path(lesson), undefined, 403);
+    } finally {
+      await db`UPDATE platform_courses SET is_public=true WHERE id=${course}`;
+      await db`UPDATE platform_lessons SET access_scope='entitled' WHERE id=${other}`;
+    }
+  });
+
+  it('discovers only covered lessons without activity and rechecks access on replay', async () => {
+    expect((await request(2, dashboard)).items).toMatchObject([{ lessonId: lesson, qualifiedCount: 0 }]);
     await db`INSERT INTO platform_lesson_progress(user_id,lesson_id,lesson_revision,status)
       SELECT 2,id,1,'in_progress' FROM platform_lessons`;
     expect((await request(2, dashboard)).items).toMatchObject([{ lessonId: lesson, qualifiedCount: 0 }]);
@@ -171,8 +329,12 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     expect(await submit({ ...solve(18001, '+2'), qualified: true, qualifiedCount: 2, completed: true }))
       .toMatchObject({ attemptCount: 3, qualifiedCount: 1, completed: false });
     expect(await submit(solve(20000))).toMatchObject({ attemptCount: 4, qualifiedCount: 2, completed: true });
+    expect(await submit({ taskVersion: original, completionMethod: 'manual' }))
+      .toMatchObject({ attemptCount: 4, qualifiedCount: 2, completionMethod: 'automatic' });
     await submit(solve(10000), 409);
-    expect((await request(1, dashboard)).items).toMatchObject([{ lessonId: lesson, completed: true }]);
+    expect((await request(1, dashboard)).items).toMatchObject([
+      { lessonId: other, completed: false }, { lessonId: lesson, completed: true, completionMethod: 'automatic' },
+    ]);
     expect(await request(4, path(lesson))).toMatchObject({ attemptCount: 0, qualifiedCount: 0 });
   });
 
@@ -202,27 +364,46 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     ]);
   });
 
-  it('cascades both private tables on account deletion', async () => {
+  it('serializes manual completion against the last solve and preserves the same winner on retries', async () => {
+    const endpoint = path(other);
+    await request(11, `/courses/${course}/enrollment`, {}, 201);
+    await request(11, endpoint, solve(14000, 'ok', unlimited));
+    const manual = { taskVersion: unlimited, completionMethod: 'manual' };
+    const timed = solve(12000, 'ok', unlimited);
+    const race = await Promise.all([manual, timed].map(body => app.request(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Fixture-User': '11', 'Idempotency-Key': 'solveId' in body ? body.solveId : randomUUID() },
+      body: JSON.stringify(body),
+    })));
+    const result = await request(11, endpoint);
+    const automatic = result.completionMethod === 'automatic';
+    expect(race.map(row => row.status)).toEqual([200, automatic ? 200 : 409]);
+    expect(await race[0].json()).toEqual(result);
+    expect(result).toMatchObject({ completed: true, completionMethod: automatic ? 'automatic' : 'manual',
+      attemptCount: automatic ? 2 : 1, qualifiedCount: automatic ? 2 : 1 });
+    expect(await request(11, endpoint, manual)).toEqual(result);
+  });
+
+  it('cascades private homework records on account deletion', async () => {
     await request(6, path(lesson), solve(12000));
+    await request(6, path(lesson), { taskVersion: original, completionMethod: 'manual' });
     await request(6, preference, { eventId: '333' });
     await db`DELETE FROM app_users WHERE id=6`;
     expect(await db`SELECT 1 FROM platform_timer_assignment_attempts WHERE user_id=6`).toHaveLength(0);
+    expect(await db`SELECT 1 FROM platform_timer_manual_completions WHERE user_id=6`).toHaveLength(0);
     expect(await db`SELECT 1 FROM platform_learning_practice_preferences WHERE user_id=6`).toHaveLength(0);
   });
 
-  it('publishes only approved tasks, retaining counts through editorial changes but not new rules', async () => {
+  it('publishes tasks directly, retaining counts through editorial changes but not new rules', async () => {
     const owner = `/platform/instructor/courses/${course}`;
-    const reviews = `/platform/admin/courses/${course}/content-reviews`;
-    const submit = { status: 'pending_review', targetStatus: 'published' };
+    const submit = { status: 'published' };
     const create = { ...submit, titleZh: '练习', slug: 'practice', ordinal: 2 };
     await request(9, `${owner}/lessons`, { ...create, timerTask: { ...task, targetCount: 0 } }, 400);
     const { lesson: created } = await request(9, `${owner}/lessons`, { ...create, timerTask: task }, 201);
     const endpoint = path(created.id);
     const edit = async (changes: object) => (await request(9, `${owner}/lessons/${created.id}`,
       { ...submit, ...changes }, 200, 'PATCH')).lesson;
-    const approve = (id: string) => request(7, `${reviews}/${id}/decision`, { decision: 'approved' });
-    await request(5, endpoint, undefined, 404);
-    expect(await request(7, `${reviews}/approve-all`, {})).toMatchObject({ approvedCount: 1 });
+    expect(created.status).toBe('published');
     const initial = await request(5, endpoint);
     expect(initial).toMatchObject({ timerTask: task, qualifiedCount: 0 });
     const { lesson: classroom } = await request(5, `/platform/courses/${course}/lessons/${created.id}`);
@@ -231,21 +412,18 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     expect(classroom.bodyZh).toEqual({});
     const first = solve(13000, 'ok', initial.taskVersion);
     await request(5, endpoint, first);
-    await approve((await edit({ titleZh: '新版', bodyZh: { markdown: '新内容' } })).reviewId);
+    await edit({ titleZh: '新版', bodyZh: { markdown: '新内容' } });
     const unchanged = { titleZh: '新版', taskVersion: initial.taskVersion, qualifiedCount: 1 };
     expect(await request(5, endpoint)).toMatchObject(unchanged);
     const replacement = { ...task, targetCount: 5 };
     await edit({ status: 'working_draft', timerTask: replacement });
-    await approve((await edit({ timerTask: task, bodyZh: { markdown: '修订正文，目标不变' } })).reviewId);
+    await edit({ timerTask: task, bodyZh: { markdown: '修订正文，目标不变' } });
     expect(await request(5, endpoint)).toMatchObject(unchanged);
     await edit({ status: 'working_draft', timerTask: replacement });
-    const pending = await edit({ timerTask: replacement });
     expect(await request(5, endpoint)).toMatchObject(unchanged);
-    await request(9, `${owner}/content-reviews/${pending.reviewId}/withdraw`, {});
-    expect(await request(5, endpoint)).toMatchObject(unchanged);
-    await approve((await edit({ timerTask: replacement })).reviewId);
+    await edit({ timerTask: replacement });
     await request(5, endpoint, first, 409);
-    const updated = (await request(5, dashboard)).items;
+    const updated = (await request(5, dashboard)).items.filter((item: { lessonId: string }) => item.lessonId === created.id);
     expect(updated).toMatchObject([{ lessonId: created.id, timerTask: replacement, qualifiedCount: 0 }]);
     expect(updated[0].taskVersion).not.toBe(initial.taskVersion);
     const recordSolve = (ms: number, penalty = 'ok') => request(5, endpoint, solve(ms, penalty, updated[0].taskVersion));
@@ -258,23 +436,21 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     expect(await recordSolve(18001, '+2')).toMatchObject({ qualifiedCount: 4, completed: false });
     await recordSolve(19500);
     expect((await request(5, dashboard)).items).toMatchObject([
-      { lessonId: created.id, attemptCount: 8, qualifiedCount: 5, completed: true },
+      { lessonId: lesson }, { lessonId: other }, { lessonId: created.id, attemptCount: 8, qualifiedCount: 5, completed: true },
     ]);
-    await approve((await edit({ timerTask: null })).reviewId);
+    await edit({ timerTask: null });
     await request(5, endpoint, undefined, 404);
-    expect(await request(5, dashboard)).toEqual({ items: [] });
+    expect((await request(5, dashboard)).items).toMatchObject([{ lessonId: lesson }, { lessonId: other }]);
   });
 
   it('checks the assigned drill and replays actual slow solves with independent gap and rate limits', async () => {
     const owner = `/platform/instructor/courses/${course}/lessons`;
-    const draft = { status: 'pending_review', targetStatus: 'published' };
+    const draft = { status: 'published' };
     const slow = { ...task, maxMs: null, drill: 'slow', maxTps: 2, maxGapMs: 1000 };
     const create = { ...draft, titleZh: '连贯练习', slug: 'slow-turns', ordinal: 3 };
-    await request(9, owner, { ...create, timerTask: { ...slow, maxGapMs: 500 } }, 400);
+    await request(9, owner, { ...create, timerTask: { ...slow, maxGapMs: 490 } }, 400);
     await request(9, owner, { ...create, timerTask: { ...task, drill: 'edges' } }, 400);
     const { lesson: created } = await request(9, owner, { ...create, timerTask: slow }, 201);
-    const approve = (id: string) => request(7, `/platform/admin/courses/${course}/content-reviews/${id}/decision`, { decision: 'approved' });
-    expect(await request(7, `/platform/admin/courses/${course}/content-reviews/approve-all`, {})).toMatchObject({ approvedCount: 1 });
     const endpoint = path(created.id);
     const first = await request(5, endpoint);
     expect(first.timerTask).toEqual(slow);
@@ -285,6 +461,8 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
       return { ...solve(moveTimesMs.at(-1)!, 'ok', first.taskVersion), drill: 'slow', trace: { scramble, moves, moveTimesMs } };
     };
     await request(5, endpoint, solve(12000, 'ok', first.taskVersion), 400);
+    const recovered = run(first.continuityScramble, 600);
+    await request(5, endpoint, { ...recovered, trace: { ...recovered.trace, estimatedTime: true } }, 400);
     const malformed = run(first.continuityScramble, 600);
     malformed.trace.moves[0] = 'X';
     await request(5, endpoint, malformed, 400);
@@ -309,7 +487,7 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     expect(await request(5, endpoint, next)).toMatchObject({ qualifiedCount: 2, attemptCount: 4, completed: true });
     const change = async (timerTask: object) => {
       const result = await request(9, owner + '/' + created.id, { ...draft, timerTask }, 200, 'PATCH');
-      await approve(result.lesson.reviewId);
+      expect(result.lesson.status).toBe('published');
       return request(5, endpoint);
     };
     const changed = await change({ ...slow, maxTps: 2.1 });
@@ -317,16 +495,128 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     const oll = await change({ ...task, drill: 'oll' });
     const attempt = solve(15700, 'ok', oll.taskVersion);
     await request(5, endpoint, { ...attempt, drill: 'pll' }, 400);
-    expect(await request(5, endpoint, { ...attempt, drill: 'oll' })).toMatchObject({ qualifiedCount: 1 });
+    const ordinary = await request(5, endpoint, { ...attempt, drill: 'oll' });
+    expect(ordinary).toMatchObject({ qualifiedCount: 1, attemptCount: 1 });
+    expect(await request(5, endpoint, replay(ordinary, 1200))).toMatchObject({ qualifiedCount: 2, completed: true });
     const pll = await change({ ...task, drill: 'pll' });
     expect(pll.taskVersion).not.toBe(oll.taskVersion);
     expect(pll.qualifiedCount).toBe(0);
   });
 
-  it('tracks duplicate goals independently through review, reorder, replacement and removal', async () => {
+  it('replays full, TPS-only and time + TPS solves and stops at the first selected step', async () => {
+    const owner = `/platform/instructor/courses/${course}/lessons`;
+    const draft = { status: 'published' };
+    const rule = { eventId: '333', targetCount: 1, maxMs: null };
+    const rules = [
+      { ...rule, maxMs: 10000, targetCount: 5 }, { ...rule, drill: 'slow', minTps: 1 },
+      { ...rule, maxMs: 7800, minTps: 3 }, { ...rule, drill: 'slow', maxMs: 7800, minTps: 3 },
+      ...['cross', 'f2l', 'fb', 'eoline'].map(drill => ({ ...rule, drill, minTps: 1, maxGapMs: 500, maxMs: 5000 })),
+      { ...rule, eventId: '222', drill: 'face' }, { ...rule, eventId: '444', drill: 'centers' },
+      { ...rule, eventId: 'pyram', drill: 'v' },
+    ];
+    const { lesson: created } = await request(9, owner, { ...draft, titleZh: '转动练习', slug: 'replays', ordinal: 7, timerTasks: rules }, 201);
+    const endpoint = path(created.id);
+    const all = async (): Promise<PlatformTimerAssignment[]> => (await request(5, endpoint + '?all=1')).items;
+    const submit = (task: PlatformTimerAssignment, ms: number, penalty?: string) => request(5, endpoint, replay(task, ms, penalty));
+    const rows = await all();
+    expect(rows.map(row => row.timerTask)).toEqual(rules);
+    let full = rows[0];
+    const wrongRound = replay(full, 7000);
+    wrongRound.trace.attemptIndex++;
+    await request(5, endpoint, wrongRound, 409);
+    for (const [ms, penalty, expected] of [
+      [8000, '+2', 1], [10001, 'ok', 1], [8001, '+2', 1], [5000, 'dnf', 1], [10000, 'ok', 2],
+      [9000, 'ok', 3], [9000, 'ok', 4], [9000, 'ok', 5],
+    ] as const) {
+      full = await submit(full, ms, penalty);
+      expect(full).toMatchObject({ qualifiedCount: expected, completed: expected === 5 });
+    }
+    const slow = await submit(rows[1], 19001);
+    expect(slow.qualifiedCount).toBe(0);
+    expect(await submit(slow, 19000)).toMatchObject({ completed: true, attemptCount: 2 });
+    for (const combined of rows.slice(2, 4)) {
+      await request(5, endpoint, { ...replay(combined, 7600), selfQualified: true }, 400);
+      const lowRate = await submit(combined, 7600);
+      expect(lowRate.qualifiedCount).toBe(0);
+      const overtime = await submit(lowRate, 5801, '+2');
+      expect(overtime.qualifiedCount).toBe(0);
+      expect(await submit(overtime, 5800, '+2')).toMatchObject({ completed: true, attemptCount: 3 });
+    }
+    for (const step of rows.slice(4)) {
+      const late = replay(step, 400);
+      late.trace.moves.push('U', "U'");
+      late.trace.moveTimesMs.push(450, 500);
+      await request(5, endpoint, { ...late, ms: 500 }, 400);
+      expect(await submit(step, 400)).toMatchObject({ completed: true, attemptCount: 1, completionMethod: 'automatic' });
+    }
+    const replacement = rules.map((row, i) => i === 2 ? { ...row, minTps: 4 } : row);
+    await request(9, owner + '/' + created.id, { ...draft, timerTasks: replacement }, 200, 'PATCH');
+    const changed = await all();
+    expect(changed[2].taskVersion).not.toBe(rows[2].taskVersion);
+    expect(changed[2]).toMatchObject({ attemptCount: 0, completed: false, completionMethod: null });
+    expect(changed[3]).toMatchObject({ taskVersion: rows[3].taskVersion, completed: true });
+  });
+
+  it('accepts untethered step times with penalties, but still verifies supplied telemetry', async () => {
+    const timerTasks = [
+      ['333', 'cross'], ['333', 'f2l'], ['444', 'edges'], ['pyram', 'v'], ['666', 'oll-parity'], ['222', 'face'],
+    ].map(([eventId, drill]) => ({ eventId, drill, targetCount: 1, maxMs: 10000 }));
+    const { lesson: created } = await request(9, `/platform/instructor/courses/${course}/lessons`, {
+      status: 'published', titleZh: '手动计时', slug: 'manual-timing', ordinal: 14,
+      timerTasks: [...timerTasks, { ...task, minTps: 2, targetCount: 1 }],
+    }, 201);
+    const endpoint = path(created.id);
+    const { items } = await request(5, endpoint + '?all=1');
+    for (const { timerTask: rule, taskVersion } of items.slice(0, -1)) {
+      const result = (ms: number, penalty: string) => ({ ...solve(ms, penalty, taskVersion), eventId: rule.eventId, drill: rule.drill });
+      await request(5, endpoint, { ...result(100, 'ok'), trace: {} }, 400);
+      expect(await request(5, endpoint, result(500, 'dnf'))).toMatchObject({ qualifiedCount: 0 });
+      expect(await request(5, endpoint, result(8001, '+2'))).toMatchObject({ qualifiedCount: 0 });
+      expect(await request(5, endpoint, result(8000, '+2'))).toMatchObject({ qualifiedCount: 1, completed: true });
+    }
+    const tps = items.at(-1);
+    const timed = await request(5, endpoint, solve(2000, 'ok', tps.taskVersion));
+    expect(timed).toMatchObject({ attemptCount: 1, qualifiedCount: 0, completed: false });
+    const packet = replay(timed, 4000);
+    packet.trace.moveTimesMs[2] = packet.trace.moveTimesMs[1];
+    expect(await request(5, endpoint, { ...packet, trace: { ...packet.trace, estimatedTime: true } }))
+      .toMatchObject({ completed: true, qualifiedCount: 1 });
+  });
+
+  it('accepts ordinary self-assessment without synthesizing telemetry and enforces penalties on both modes', async () => {
+    const rules = [
+      { ...task, maxMs: null, drill: 'slow', maxTps: 3, maxGapMs: 500 },
+      { ...task, drill: 'f2l', minTps: 3 },
+      { ...task, eventId: '444', drill: 'centers', maxGapMs: 500 },
+    ];
+    const { lesson: created } = await request(9, `/platform/instructor/courses/${course}/lessons`, {
+      status: 'published', titleZh: '自行判断', slug: 'self-report', ordinal: 18, timerTasks: rules,
+    }, 201);
+    const endpoint = path(created.id);
+    const { items } = await request(5, endpoint + '?all=1');
+    for (const { timerTask: rule, taskVersion } of items) {
+      const attempt = (selfQualified: boolean, ms = 5000, penalty = 'ok') =>
+        ({ ...solve(ms, penalty, taskVersion), eventId: rule.eventId, drill: rule.drill, selfQualified });
+      await request(5, endpoint, { ...attempt(true), selfQualified: 'true' }, 400);
+      await request(5, endpoint, { ...attempt(true), trace: {} }, 400);
+      const first = attempt(true);
+      const started = await request(5, endpoint, first);
+      expect(started).toMatchObject({ attemptCount: 1, qualifiedCount: 1, selfReportedCount: 1, completed: false });
+      expect(await request(5, endpoint, first)).toEqual(started);
+      expect(await request(5, endpoint, attempt(false))).toMatchObject({ attemptCount: 2, qualifiedCount: 1 });
+      expect(await request(5, endpoint, attempt(true, 5000, 'dnf'))).toMatchObject({ qualifiedCount: 1 });
+      if (rule.maxMs) expect(await request(5, endpoint, attempt(true, 18001, '+2'))).toMatchObject({ qualifiedCount: 1 });
+      const finished = { completed: true, qualifiedCount: 2, selfReportedCount: 2 };
+      expect(await request(5, endpoint, attempt(true, 18000, '+2'))).toMatchObject(finished);
+      expect(await request(5, endpoint + '?taskVersion=' + taskVersion)).toMatchObject(finished);
+      expect(await db`SELECT move_count, longest_gap_ms, trace_digest FROM platform_timer_assignment_attempts
+        WHERE solve_id=${first.solveId}`).toMatchObject([{ move_count: null, longest_gap_ms: null, trace_digest: null }]);
+    }
+  });
+
+  it('tracks duplicate goals independently through drafts, reorder, replacement and removal', async () => {
     const owner = `/platform/instructor/courses/${course}`;
-    const reviews = `/platform/admin/courses/${course}/content-reviews`;
-    const submit = { status: 'pending_review', targetStatus: 'published' };
+    const submit = { status: 'published' };
     const create = { ...submit, titleZh: '组合练习', slug: 'combined', ordinal: 4 };
     const slow = { ...task, drill: 'slow', maxMs: null, maxGapMs: 1000, maxTps: 2 };
     for (const timerTasks of [task, [task, null], Array(21).fill(task)]) {
@@ -341,8 +631,6 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     const all = () => request(5, endpoint + '?all=1').then(row => row.items);
     const edit = async (changes: object) => (await request(9, `${owner}/lessons/${created.id}`,
       { ...submit, ...changes }, 200, 'PATCH')).lesson;
-    const approve = (id: string) => request(7, `${reviews}/${id}/decision`, { decision: 'approved' });
-    await request(7, reviews + '/approve-all', {});
     await request(3, endpoint + '?all=1', undefined, 403);
     await request(5, endpoint + '?taskVersion=invalid', undefined, 400);
     const { lesson: classroom } = await request(5, `/platform/courses/${course}/lessons/${created.id}`);
@@ -373,15 +661,15 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     ]);
 
     const expanded = [slow, task, task, slow, task];
-    const pending = await edit({ timerTasks: expanded });
+    await edit({ status: 'working_draft', timerTasks: expanded });
     const review = (await request(9, owner)).course.lessons.find((row: { id: string }) => row.id === created.id);
     expect(review.timerTasks).toMatchObject(expanded);
-    expect(review.reviewBase.timerTasks).toMatchObject(rules);
+    expect(review.editStatus).toBe('draft');
     expect(review.bodyZh).toEqual({ markdown: '正文' });
-    expect(review.reviewBase.bodyZh).toEqual({ markdown: '正文' });
+    expect((await all()).map((item: PlatformTimerAssignment) => item.timerTask)).toEqual(rules);
     expect(await all()).toHaveLength(4);
-    await approve(pending.reviewId);
-    await approve((await edit({ titleZh: '改名' })).reviewId);
+    await edit({});
+    await edit({ titleZh: '改名' });
     const reordered = await all();
     expect(reordered).toMatchObject([
       { taskVersion: versions[2], continuityScramble: initial[2].continuityScramble },
@@ -392,38 +680,33 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     ]);
     expect(versions).not.toContain(reordered[4].taskVersion);
     const changed = { ...task, targetCount: 3 };
-    await approve((await edit({ timerTasks: [slow, task, changed] })).reviewId);
+    await edit({ timerTasks: [slow, task, changed] });
     expect(await all()).toMatchObject([
       { taskVersion: versions[2] }, { taskVersion: versions[0], completedAt },
       { timerTask: changed, qualifiedCount: 0, completedAt: null },
     ]);
     await request(5, endpoint + '?taskVersion=' + versions[1], undefined, 409);
     await request(5, endpoint, second, 409);
-    await approve((await edit({ timerTask: null })).reviewId);
+    await edit({ timerTask: null });
     expect(await all()).toMatchObject([{ taskVersion: versions[0], completedAt }, { timerTask: changed }]);
-    await approve((await edit({ timerTasks: [] })).reviewId);
+    await edit({ timerTasks: [] });
     expect(await all()).toEqual([]);
     await request(5, endpoint, undefined, 404);
   });
 
   it('keeps the chosen duplicate when an earlier task is edited, restored, inserted or removed', async () => {
     const owner = `/platform/instructor/courses/${course}`;
-    const reviews = `/platform/admin/courses/${course}/content-reviews`;
-    const submit = { status: 'pending_review', targetStatus: 'published' };
+    const submit = { status: 'published' };
     const { lesson: created } = await request(9, owner + '/lessons', {
       ...submit, titleZh: '同目标作业', slug: 'duplicates', ordinal: 5, timerTasks: [task, task],
     }, 201);
     const edit = async (changes: object, status = 200) => (await request(9, `${owner}/lessons/${created.id}`,
       { ...submit, ...changes }, status, 'PATCH')).lesson;
-    const publish = async (changes: object) => {
-      const { reviewId } = await edit(changes);
-      await request(7, `${reviews}/${reviewId}/decision`, { decision: 'approved' });
-    };
+    const publish = (changes: object) => edit(changes);
     const managed = async (id = created.id) =>
       (await request(9, owner)).course.lessons.find((row: { id: string }) => row.id === id);
     const endpoint = path(created.id);
     const all = () => request(5, endpoint + '?all=1').then(row => row.items);
-    await request(7, reviews + '/approve-all', {});
     const initial = await managed();
     expect(initial.timerTasksRevision).toMatch(/^[0-9a-f]{64}$/);
     const [first, second] = initial.timerTasks;
@@ -440,8 +723,8 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     await edit({ status: 'working_draft', timerTasks: [changed, second] });
     const draft = await managed();
     expect(draft.timerTasks).toEqual([changed, second]);
-    expect(draft.reviewBase.timerTasks).toEqual([first, second]);
-    expect(draft.reviewBase.timerTasksRevision).toBe(initial.timerTasksRevision);
+    expect(draft.editStatus).toBe('draft');
+    expect(await all()).toMatchObject([{ taskVersion: a.taskVersion }, { taskVersion: b.taskVersion }]);
     expect(draft.timerTasksRevision).not.toBe(initial.timerTasksRevision);
     await publish({ titleZh: '恢复后的作业', timerTasks: [{ ...draft.timerTasks[0], ...task }, second] });
     const retained = { taskVersion: b.taskVersion, qualifiedCount: 1 };
@@ -472,9 +755,8 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
   it('checks the editable task revision under lock without blocking unrelated title edits', async () => {
     const owner = `/platform/instructor/courses/${course}`;
     const { lesson: created } = await request(9, owner + '/lessons', {
-      status: 'pending_review', targetStatus: 'published', titleZh: '保存测试', slug: 'task-revision', ordinal: 6,
+      status: 'published', titleZh: '保存测试', slug: 'task-revision', ordinal: 6,
     }, 201);
-    await request(7, `/platform/admin/courses/${course}/content-reviews/approve-all`, {});
     const managed = async () => (await request(9, owner)).course.lessons.find((row: { id: string }) => row.id === created.id);
     const { timerTasksRevision } = await managed();
     expect(timerTasksRevision).toMatch(/^[0-9a-f]{64}$/);
@@ -501,13 +783,13 @@ describe.skipIf(!url)('timer homework with isolated PostgreSQL', () => {
     expect((await managed()).timerTasks).toEqual([]);
   });
 
-  it('rejects new attempts even for administrators if the course is hidden', async () => {
-    await db`UPDATE platform_courses SET is_public=false WHERE id=${course}`;
+  it('rejects new attempts even for administrators if the course is archived', async () => {
+    await db`UPDATE platform_courses SET status='archived', archived_at=NOW() WHERE id=${course}`;
     try {
       await request(7, path(lesson), solve(10000), 404);
       expect(await request(7, dashboard)).toEqual({ items: [] });
     } finally {
-      await db`UPDATE platform_courses SET is_public=true WHERE id=${course}`;
+      await db`UPDATE platform_courses SET status='published', archived_at=NULL WHERE id=${course}`;
     }
   });
 });

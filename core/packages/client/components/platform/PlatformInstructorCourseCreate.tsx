@@ -33,7 +33,7 @@ function InstructorCourseCreateForm({ definition, busy, runAction, draftKey, onC
       payloadBase: { status: 'draft', enrollmentMode: 'free', currency: 'CNY', baseAmountMinor: 0 } }}
     onResult={result => {
       const id = result.course?.id ?? result.courseId ?? result.id;
-      if (typeof id === 'string' && id) onCreated({ id, title: lastCreation.current?.title ?? '', status: 'draft' });
+      if (typeof id === 'string' && id) onCreated({ id, title: lastCreation.current?.title ?? '', status: result.course?.status ?? 'draft' });
     }} />;
 }
 
@@ -65,8 +65,8 @@ export function InstructorCourseCreateDialog({ onClose, error, ...props }: Cours
         <div>
           <h2 id={titleId}>{t('创建课程', 'Create course')}</h2>
           <p className="platform-form-action-note">{props.selectAfterCreate
-            ? t('创建后自动上传已选视频。视频审核通过后，课程会显示在首页。', 'Your video will start uploading when you create the course. The course will appear on the homepage once the video is approved.')
-            : t('填写课程名称即可创建草稿。添加第一节课时后，可一起提交审核。', 'Start with a course name. You can submit the course and your first lesson together for review.')}</p>
+            ? t('创建草稿后自动上传已选视频，发布课时将同时发布课程。', 'Your video uploads after the draft is created. Publishing the lesson also publishes the course.')
+            : t('可直接发布，也可保存草稿后添加课时。付费课程需先发布一节课时。', 'Publish now or save a draft to add lessons. Paid courses need a published lesson first.')}</p>
         </div>
         <ClearButton variant="standalone" onClick={dismiss} disabled={disabled} ariaLabel={t('关闭', 'Close')} />
       </header>

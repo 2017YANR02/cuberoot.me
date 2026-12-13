@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { ArrowRight, ChevronDown, RotateCcw } from '@app-foundation/icons/lucide';
+import { ArrowRight, Check, RotateCcw, Trophy } from '@app-foundation/icons/lucide';
 import { stageProgress, type AssessmentStage, type StageAssessment } from '@cuberoot/shared/timer/stage-assessment';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import AppLink from '@/components/AppLink';
+import { CompactSelect } from '@/components/CompactSelect';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import { useT } from '@/hooks/useT';
+import { useLang } from '@/i18n/tr';
+import { eventDisplayName } from '@/lib/wca-events';
 import { learningStage, learningStages } from '@/lib/platform-learning-path';
-import type { resolveStageSource } from '@/lib/platform-stage-assessment';
+import type { useHomeStage } from './useHomeStage';
 
 const shortNames = ['60', '30', '20', '15', '10'];
 export const formatAo5 = (ms: number | null) => ms === null ? 'DNF' : (ms / 1000).toFixed(2);
@@ -22,77 +24,103 @@ export function useStageGap(stage: AssessmentStage, ms: number | null) {
   return t(`距「${next.zh}」还差 ${difference} 秒`, `${difference}s to ${next.en}`);
 }
 
-function StageLadder({ stage, assessment, preview, onPreview, animate }: {
-  stage: AssessmentStage; assessment?: StageAssessment; preview?: AssessmentStage; onPreview(stage: AssessmentStage): void; animate: boolean;
+type StageSelection = { saving: boolean; onSelect(stage: AssessmentStage): void };
+
+function StageLadder({ stage, assessment, preview, onSelect, saving, animate }: StageSelection & {
+  stage: AssessmentStage; preview?: AssessmentStage; assessment?: StageAssessment; animate: boolean;
 }) {
   const t = useT();
   const current = learningStages.findIndex(item => item.id === stage);
   const progress = stageProgress(stage, assessment?.ao5Ms ?? null);
-  return <ol className="study-ladder" role="list" data-promoted={animate || undefined}>
+  return <ol className="study-ladder" aria-label={t('选择学习阶段', 'Choose learning stage')} data-promoted={animate || undefined}>
     {learningStages.map((item, index) => <li key={item.id} data-reached={index <= current || undefined}>
       {index > 0 && <span className="study-ladder-line" aria-hidden><span style={{ width: `${index <= current ? 100 : index === current + 1 ? 100 * (progress?.progress ?? 0) : 0}%` }} /></span>}
-      <button type="button" className="study-ladder-step" aria-label={t(item.name.zh, item.name.en)} aria-current={index === current ? 'step' : undefined}
-        disabled={index === current} aria-pressed={item.id === preview || undefined} onClick={() => onPreview(item.id)}>
-        <span className="study-ladder-target">{index === current + 1 && progress ? `≤${formatAo5(progress.limit)}` : ''}</span>
-        <span className="study-ladder-dot" />
-        <span>{index === 0 ? t('入门', 'First') : shortNames[index - 1]}</span>
+      <button type="button" className="study-ladder-step" aria-label={t(item.name.zh, item.name.en)}
+        aria-current={index === current ? 'step' : undefined} aria-pressed={item.id === preview || undefined}
+        disabled={saving || (index === current && !preview)} onClick={() => onSelect(item.id)}>
+        <span className="study-ladder-dot" aria-hidden>{index === current && <Check size={12} strokeWidth={3} />}</span>
+        <span>{index === 0 ? t('入门', 'First') : shortNames[index - 1] + 's'}</span>
       </button>
     </li>)}
   </ol>;
 }
 
-export function HomeAssessmentSlots({ scores = [], active }: { scores?: string[]; active?: boolean }) {
-  return <ol className="study-assessment-slots" aria-hidden>
-    {Array.from({ length: 5 }, (_, index) => <li key={index} data-current={active && scores.length === index || undefined}>{scores[index] || <span />}</li>)}
-  </ol>;
+function StagePicker({ stage, saving, onSelect }: StageSelection & { stage?: AssessmentStage }) {
+  const t = useT();
+  const label = t('手动选择阶段', 'Choose stage');
+  const name = stage && learningStage(stage).name;
+  const value = name && t(name.zh, name.en);
+  return <CompactSelect<AssessmentStage> label={value || label} ariaLabel={label} valueText={value}
+    value={stage} onChange={onSelect} disabled={saving} unstyledTrigger showArrow keyboardListNavigation
+    triggerClassName={stage ? 'study-stage-choice' : 'study-stage-choose'} align={stage ? 'end' : 'start'}
+    items={learningStages.map(item => ({ value: item.id, label: t(item.name.zh, item.name.en) }))} />;
 }
 
-export function StageSummary({ result, loading, promoted, preview, onPreview, assessmentHref, onBeginner, onboarding }: {
-  result: ReturnType<typeof resolveStageSource>; loading: boolean; promoted?: AssessmentStage; preview?: AssessmentStage;
-  onPreview(stage: AssessmentStage): void; assessmentHref: string; onBeginner(): void; onboarding: boolean;
+export function StageSummary({ eventId, count, coursesHref, result, loading, promoted, preview, onSelect, assessmentHref, onBeginner, onboarding }: {
+  eventId: string; count: number; coursesHref: string;
+  result?: ReturnType<typeof useHomeStage>; loading: boolean; promoted?: AssessmentStage; preview?: AssessmentStage;
+  onSelect(stage: AssessmentStage): void; assessmentHref: string; onBeginner(): void; onboarding: boolean;
 }) {
   const t = useT();
-  const [expanded, setExpanded] = useState(false);
-  const { stage, source } = result;
-  const measured = source === 'assessed' ? result.assessment : undefined;
-  const name = learningStage(stage).name;
+  const event = eventDisplayName(eventId, useLang() === 'zh');
+  const stage = result?.stage ?? 'first-solve';
+  const source = result?.source ?? 'untested';
+  const measured = result?.assessment;
+  const manual = source === 'manual' || source === 'legacy';
+  const saving = !!result?.saving;
+  const picker = { saving, onSelect };
+  const selected = learningStage(stage);
+  const name = selected.name;
   const gap = useStageGap(stage, measured?.ao5Ms ?? null);
   const measuredDate = measured ? toLocalIsoDate(new Date(measured.measuredAt)) : '';
-  const compactGap = measured && stageProgress(stage, measured.ao5Ms)?.gap;
-  const gapText = typeof compactGap === 'number' ? t(`差 ${formatAo5(compactGap)}`, `−${formatAo5(compactGap)}s`) : '';
-  return <section className="study-stage" aria-labelledby="study-stage-title" aria-busy={loading || undefined}>
-    <h2 id="study-stage-title" className={source === 'untested' ? 'sr-only' : undefined}>{t('我的阶段', 'My stage')}</h2>
+  const intro = source === 'untested';
+  return <section className="study-stage" aria-labelledby="study-stage-title" aria-busy={loading || saving}>
+    <div className={intro ? 'sr-only' : 'study-stage-header'}>
+      <h2 id="study-stage-title">{t('我的阶段', 'My stage')}</h2>
+      {!intro && <AppLink className="study-stage-retest" href={assessmentHref}>
+        <RotateCcw size={15} aria-hidden />{measured ? t('重新测试', 'Retest') : t('测试成绩', 'Take the test')}
+      </AppLink>}
+    </div>
     {loading ? <div className="study-stage-skeleton"><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></div>
-      : source === 'untested' ? <div className="study-intro">
-        <h3>{t('测 5 把，找到你的起点', 'Do 5 solves to find your starting point')}</h3>
-        <p>{t('按 WCA 规则去掉最快和最慢一把，取中间 3 把平均（Ao5）。', 'Your best and worst solves are dropped, and the middle three are averaged (Ao5), as in WCA.')}</p>
+      : intro ? <div className="study-intro">
+        <h3>{t(`测 ${count} 把，找到你的起点`, `Do ${count} solves to find your starting point`)}</h3>
+        <p>{result
+          ? t('按 WCA 规则去掉最快和最慢一把，取中间 3 把平均（Ao5）。', 'Your best and worst solves are dropped, and the middle three are averaged (Ao5), as in WCA.')
+          : count === 5
+            ? t(`连续完成 5 把${event}，去掉最快和最慢一把，取中间 3 把平均（Ao5）。`, `Time 5 ${event} solves. Drop the fastest and slowest and average the other three (Ao5).`)
+            : t(`完成 ${count} 把${event}，记录其中最快的有效成绩。`, `Time ${count} ${event} attempts and record your fastest successful solve.`)}</p>
         <div className="study-intro-actions">
-          <AppLink className={onboarding ? 'platform-button platform-button-primary' : 'platform-button'} href={assessmentHref}>{t('去计时器测 5 把', 'Start 5 timed solves')}<ArrowRight aria-hidden /></AppLink>
-          <AppLink className="platform-home-secondary" href="/tutorial/lbl" onClick={onBeginner}>{t('还不会复原？从入门开始', "Can't solve yet? Start here")}</AppLink>
+          <AppLink className={onboarding ? 'platform-button platform-button-primary' : 'platform-button'} href={assessmentHref}>{t('测试成绩', 'Take the test')}<ArrowRight aria-hidden /></AppLink>
+          {result && <StagePicker {...picker} />}
+          {result
+            ? <AppLink className="platform-home-secondary" href="/tutorial/lbl" onClick={onBeginner}>{t('还不会复原？从入门开始', "Can't solve yet? Start here")}</AppLink>
+            : <AppLink className="platform-home-secondary" href={coursesHref}>
+              {t(`浏览${event}课程`, `Browse ${event} courses`)}<ArrowRight size={15} aria-hidden />
+            </AppLink>}
         </div>
-        {preview && <StageLadder stage={stage} preview={preview} onPreview={onPreview} animate={false} />}
-      </div> : <>
-        {measured && <div className="study-stage-compact">
-          <button className="study-disclosure" aria-controls="study-stage-details" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {t(name.zh, name.en)} · {formatAo5(measured.ao5Ms)}{gapText && ` · ${gapText}`} <ChevronDown size={16} aria-hidden />
-          </button>
-          <AppLink className="study-retest-icon" href={assessmentHref} aria-label={t('重新测试', 'Retest')}><RotateCcw size={19} aria-hidden /></AppLink>
-        </div>}
-        <div id="study-stage-details" className="study-stage-details" data-collapsible={Boolean(measured)} data-expanded={expanded}>
-          <div className="study-stage-score">
-            <h3>{t(name.zh, name.en)}</h3>
-            {measured ? <><strong>{formatAo5(measured.ao5Ms)}</strong><p>Ao5 · {t(`测于 ${measuredDate}`, `Measured ${measuredDate}`)}</p></>
-              : <p>{source === 'legacy' ? t('参考 · 这是你之前选择的阶段', 'Reference · You chose this stage earlier') : t('参考 · 根据你最近的计时估算', 'Estimate · based on your recent solves')}</p>}
+        {preview && <StageLadder stage={stage} preview={preview} {...picker} animate={false} />}
+      </div> : <div className="study-stage-details">
+        <div className="study-stage-metrics">
+          {measured && <div className="study-stage-score">
+            <strong>{formatAo5(measured.ao5Ms)}{measured.ao5Ms !== null && <span>{t('秒', 's')}</span>}</strong>
+            <small>Ao5 · <time dateTime={measured.measuredAt}>{measuredDate}</time></small>
+          </div>}
+          <div className="study-stage-selection">
+            <StagePicker stage={stage} {...picker} />
+            <small role="status">{saving ? t('正在保存…', 'Saving…') : manual ? t('手动选择', 'Selected manually')
+              : measured ? t('测试定档', 'Based on test') : t('根据最近计时估算', 'Based on recent solves')}</small>
           </div>
-          <div className="study-stage-path">
-            <StageLadder stage={stage} assessment={measured} preview={preview} onPreview={onPreview} animate={promoted === stage} />
-            {measured && <p>{gap}</p>}
-            <AppLink className="platform-button" href={assessmentHref}>
-              {measured ? t('重新测试', 'Retest') : t('测 5 把确认', 'Confirm with 5 solves')}
-            </AppLink>
-          </div>
+        </div>
+        <div className="study-stage-path">
+          <StageLadder stage={stage} assessment={manual ? undefined : measured} preview={preview} {...picker} animate={promoted === stage} />
+          <p>{manual || !measured ? t(selected.description.zh, selected.description.en) : <>
+            {stage === 'sub10' && <Trophy size={15} aria-hidden />}{gap}
+          </>}</p>
         </div>
         {promoted === stage && <p role="status">{t(`已达到「${name.zh}」`, `You've reached ${name.en}`)}</p>}
-      </>}
+      </div>}
+    {result?.saveFailed && <p className="study-stage-error" role="alert">
+      {t('未能保存，原阶段已保留。请重新选择。', 'Could not save your selection. Your stage is unchanged. Please try again.')}
+    </p>}
   </section>;
 }

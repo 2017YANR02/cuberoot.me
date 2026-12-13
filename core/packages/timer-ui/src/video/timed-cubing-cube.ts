@@ -12,7 +12,9 @@ type TwistyPosition = {
   movesInProgress: { move: Move; direction: 1; fraction: number }[];
 };
 
-function canSetPosition(object: TwistyObject): object is TwistyObject & { onPositionChange(position: TwistyPosition): void } {
+type PositionedCube = TwistyObject & { onPositionChange(position: TwistyPosition): void };
+
+function canSetPosition(object: TwistyObject): object is PositionedCube {
   return 'onPositionChange' in object && typeof object.onPositionChange === 'function';
 }
 
@@ -30,7 +32,14 @@ export function fractionForAngle(fraction: number) {
   return (low + high) / 2;
 }
 
-export async function mountTimedCubingCube(host: HTMLElement, signal: AbortSignal) {
+export async function mountTimedCubingCube(host: HTMLElement, signal: AbortSignal): Promise<{
+  object: PositionedCube;
+  vantages: Awaited<ReturnType<TwistyPlayer['experimentalCurrentVantages']>>;
+  solved: KPattern;
+  Move: typeof import('cubing/alg').Move;
+  setSolidFoundation(solid: boolean): void;
+  dispose(): void;
+}> {
   const [{ mountTwistyPlayer }, { cube3x3x3 }, { Move }] = await Promise.all([
     import('@cuberoot/timer-ui/mount-twisty-player'), import('cubing/puzzles'), import('cubing/alg'),
   ]);

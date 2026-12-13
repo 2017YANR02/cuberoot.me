@@ -1,5 +1,5 @@
 import { decryptPlatformPrivateData } from '../data_encryption.js';
-import { type PlatformDb, platformQuery } from '../db.js';
+import { type PlatformDb, platformQuery, publicCourse } from '../db.js';
 import { orderPaymentChannels } from '../payment.js';
 import { isObject } from '../validation.js';
 import { activePaymentAttempt, competitionOrderPayable, hasCompetitionItems } from './reservations.js';
@@ -23,7 +23,7 @@ export async function orderDetails(db: PlatformDb, predicate: string, parameters
                SELECT lesson.id::text FROM platform_lessons lesson
                JOIN platform_courses course ON course.id=lesson.course_id
                WHERE lesson.course_id=i.course_id AND lesson.status='published' AND lesson.current_revision IS NOT NULL
-                 AND course.is_public AND course.status IN ('published','unlisted')
+                 AND ${publicCourse('course')}
                ORDER BY lesson.ordinal, lesson.id LIMIT 1
              ) END,
              'unitAmountMinor', i.unit_amount_minor, 'lineTotalAmountMinor', i.line_total_amount_minor,

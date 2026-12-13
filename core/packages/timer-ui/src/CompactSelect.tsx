@@ -13,7 +13,7 @@ import {
 import { createPortal } from 'react-dom';
 
 import { usePopoverDismiss } from './usePopoverDismiss';
-import { POPOVER_GAP as PANEL_GAP, usePopoverPosition } from './usePopoverPosition';
+import { POPOVER_GAP as PANEL_GAP, usePopoverPosition, type PopoverAvoid } from './usePopoverPosition';
 import { Tooltip } from './Tooltip';
 
 export interface CompactSelectItem<T extends string | number> {
@@ -71,6 +71,8 @@ export interface CompactSelectProps<T extends string | number> {
   dismissOnMouseLeave?: boolean;
   /** Fixed content below the popup, such as Mobile's bottom navigation. */
   viewportBottomInset?: number;
+  /** Keep nearby form controls visible while the menu is open. */
+  avoid?: PopoverAvoid;
   /** Optional host control for modal/back-button coordination. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -113,6 +115,7 @@ export function CompactSelect<T extends string | number>({
   openOnHover = false,
   dismissOnMouseLeave = openOnHover,
   viewportBottomInset = 0,
+  avoid,
   open: controlledOpen,
   onOpenChange,
   panelContainer,
@@ -189,7 +192,7 @@ export function CompactSelect<T extends string | number>({
   }, [open, dismissOnMouseLeave, side]);
 
   const panelStyle = usePopoverPosition({
-    open: open && !panelContainer, triggerRef, panelRef, contentAnchorRef, align, side, viewportBottomInset,
+    open: open && !panelContainer, triggerRef, panelRef, contentAnchorRef, align, side, viewportBottomInset, avoid,
     contentKey: String(items.length) + ':' + hasPanelContent,
   });
 

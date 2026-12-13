@@ -10,6 +10,7 @@ import { useLang } from '@/i18n/tr';
 import { useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import type { PlatformEntity } from '@/lib/platform-types';
+import { signedInstructorPledge } from '@cuberoot/shared/platform';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { platformLocalDateTime } from '@/lib/platform-commerce-fields';
 import { useDialogMotion, useModalBackdrop } from '@/hooks/useModalDismiss';
@@ -55,10 +56,10 @@ export function InstructorApplicationDetails({ entity, admin = false, embedded =
     : valueText(application.specialties), isZh);
   const publicName = valueText(application.publicName).trim();
   const publicNameEn = valueText(application.publicNameEn).trim();
-  const displayName = isZh ? publicName || publicNameEn : publicNameEn || publicName;
-  const profileText = (zh: unknown, en: unknown) => isZh ? valueText(zh) || valueText(en) : valueText(en) || valueText(zh);
+  const displayName = t(publicName, publicNameEn) || publicName || publicNameEn;
+  const profileText = (zh: unknown, en: unknown) => t(valueText(zh), valueText(en)) || valueText(zh) || valueText(en);
   const groups: { title: string; fields: (readonly [string, ReactNode])[] }[] = [
-    { title: admin ? t('讲师公开资料', 'Public teaching profile') : t('公开资料', 'Public profile'), fields: [[t('姓名', 'Name'), displayName], [t('公开简介', 'Public biography'), profileText(homepage.descriptionZh, homepage.descriptionEn) || valueText(application.publicBio)], [t('地点','Location'),profileText(homepage.locationZh, homepage.locationEn)],[t('擅长方向','Specialties'), isZh ? list(homepage.specialtiesZh) || list(homepage.specialtiesEn) : list(homepage.specialtiesEn) || list(homepage.specialtiesZh)],[t('个人网站','Website'),valueText(homepage.website)],...CONTACT_FIELDS.map(field => [t(field.label.zh, field.label.en), valueText(publicContacts[field.key])] as const), [t('名录展示', 'Directory visibility'), application.profileDeferred === true ? t('暂不公开', 'Hidden for now'):typeof application.profileVisible === 'boolean' ? application.profileVisible ? t('公开', 'Public') : t('隐藏', 'Hidden') : '']] },
+    { title: admin ? t('讲师公开资料', 'Public teaching profile') : t('公开资料', 'Public profile'), fields: [[t('姓名', 'Name'), displayName], [t('公开简介', 'Public biography'), profileText(homepage.descriptionZh, homepage.descriptionEn) || valueText(application.publicBio)], [t('地点','Location'),profileText(homepage.locationZh, homepage.locationEn)],[t('擅长方向','Specialties'), profileText(list(homepage.specialtiesZh), list(homepage.specialtiesEn))],[t('个人网站','Website'),valueText(homepage.website)],...CONTACT_FIELDS.map(field => [t(field.label.zh, field.label.en), valueText(publicContacts[field.key])] as const), [t('名录展示', 'Directory visibility'), application.profileDeferred === true ? t('暂不公开', 'Hidden for now'):typeof application.profileVisible === 'boolean' ? application.profileVisible ? t('公开', 'Public') : t('隐藏', 'Hidden') : '']] },
     { title: t('授课信息', 'Teaching details'), fields: [[t('所在城市', 'City'), valueText(application.city)], [t('授课方式', 'Teaching mode'), teachingMode]] },
     { title: admin ? t('教学能力', 'Teaching experience') : t('教学能力', 'Teaching background'), fields: [[admin ? t('擅长方向', 'Specialties') : t('擅长项目', 'Puzzles'), admin ? list(application.specialties)
       : puzzles.length ? <InstructorPuzzleTags values={puzzles} /> : null], [t('教学经历', 'Teaching experience'), valueText(application.experience) || valueText(application.introduction)], [admin ? t('教学成果及作品', 'Achievements and portfolio') : t('成绩与作品', 'Results & portfolio'), valueText(application.achievements)]] },
@@ -70,6 +71,16 @@ export function InstructorApplicationDetails({ entity, admin = false, embedded =
     return admin ? platformLocalDateTime(value).replace('T', ' ') : toLocalIsoDate(parsed);
   };
   const submitted = date(data.createdAt), reviewed = date(data.decidedAt);
+  if (admin) {
+    const signedAt = date(application.pledgeAcceptedAt);
+    const version = valueText(application.pledgeVersion);
+    const signed = application.pledgeAccepted === true && signedAt && version;
+    groups.push({ title: t('内容合规与原创承诺书', 'Content compliance and originality pledge'), fields: [
+      [t('签署状态', 'Signature status'), signed ? t('已签署', 'Signed') : t('无签署记录', 'No signature on file')],
+      [t('版本', 'Version'), signed && version],
+      [t('签署时间', 'Signed at'), signed && signedAt],
+    ] });
+  }
   return <section className="platform-domain-content platform-application-details">
     {!embedded && <div className="platform-application-detail-head">
       <h2>{admin ? valueText(data.applicantDisplayName) || t('未知申请人', 'Unknown applicant') : t('申请资料', 'Application details')}</h2>
@@ -150,7 +161,7 @@ function ApplicationConfirmation({ action, onClose, onConfirm, error }: {
       <h2 id={titleId}>{archive ? t('退出讲师身份？', 'Deactivate instructor account?') : t('撤回本次申请？', 'Withdraw this application?')}</h2>
       {archive ? <ul id={bodyId}>
         <li>{t('关闭讲师工作台权限，并隐藏公开讲师主页', 'Revokes studio access and hides your public profile')}</li>
-        <li>{t('历史课程与记录会保留，但不再拥有管理权限', 'History is preserved, but course management access ends')}</li>
+        <li>{t('所授课程和视频停止公开展示，原有学习权益和历史记录保留', 'Your courses and videos leave public listings. Existing learner access and records are retained.')}</li>
         <li>{t('如有未结算收益请先处理；再次加入需重新审核', 'Settle pending earnings first; rejoining requires review')}</li>
       </ul> : <p id={bodyId}>{t('撤回后已填写的资料会保留，可随时修改并重新提交。', 'Your entered details will be kept so you can edit and submit again anytime.')}</p>}
       {attempted && error && <p className="platform-application-field-error" role="alert">{error}</p>}
@@ -190,8 +201,8 @@ export function PlatformInstructorApplication(props: CommonProps) {
     const hasEnglishPuzzles = Array.isArray(existing.specialtiesEn)
       && existing.specialtiesEn.some(tag => typeof tag === 'string' && tag.trim());
     const fields = {
-      publicName: valueText(existing.nameZh) || (isZh ? valueText(existing.nameEn) || defaultName : ''),
-      publicNameEn: valueText(existing.nameEn) || (!isZh ? defaultName : ''),
+      publicName: valueText(existing.nameZh) || t(valueText(existing.nameEn) || defaultName, ''),
+      publicNameEn: valueText(existing.nameEn) || t('', defaultName),
       city: (!isZh && valueText(existing.locationEn).trim()) || valueText(existing.locationZh),
       specialties: !isZh && hasEnglishPuzzles ? existing.specialtiesEn : existing.specialtiesZh,
       teachingMode: existing.teachingMode,
@@ -199,7 +210,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
     };
     if (!isZh && fields.publicName === fields.publicNameEn) fields.publicName = '';
     return { ...entity, id: entity?.id ?? 'application', title: entity?.title ?? '', data: fields };
-  }, [entity, isZh, user?.name]);
+  }, [entity, isZh, t, user?.name]);
 
   const refresh = <button type="button" className="platform-button" disabled={Boolean(busy) || applicationRefreshing} onClick={props.onSaved}>
     {applicationRefreshing ? t('刷新中…', 'Refreshing…') : t('刷新状态', 'Refresh status')}
@@ -212,7 +223,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
     <ApplicationOverview state="unavailable" title={t('讲师权限已暂停', 'Instructor access suspended')} description={t('如有疑问，请联系管理员协助处理。', 'Contact an administrator for assistance.')} />
   </div>;
   if (role === 'active') return <div className="platform-application-flow platform-application-status-page">
-    <ApplicationOverview state="approved" progress="approved" title={t('已成为讲师', 'You are an instructor')} description={t('在课程管理中创建课程，再添加视频或图文课时。视频审核通过后，课程会显示在首页。', 'Create a course and add video or written lessons. The course will appear on the homepage once a video is approved.')}>
+    <ApplicationOverview state="approved" progress="approved" title={t('已成为讲师', 'You are an instructor')} description={t('可在课程管理中直接发布课程、视频或图文课时，也可先保存草稿。', 'Publish courses, videos and written lessons directly from the studio, or save a draft.')}>
       <AppLink className="platform-button platform-button-primary" href="/platform/instructor/courses" prefetch={false}>{t('管理课程', 'Manage courses')}<ArrowRight aria-hidden /></AppLink>
       <AppLink className="platform-text-button" href="/platform/instructor" prefetch={false}>{t('进入讲师工作台', 'Open instructor studio')}</AppLink>
       <AppLink className="platform-button" href="/platform/instructor/videos/new" prefetch={false}>{t('发布视频', 'Publish video')}</AppLink>
@@ -228,7 +239,9 @@ export function PlatformInstructorApplication(props: CommonProps) {
     {!confirmation && applicationActionError && <p className="platform-application-field-error" role="alert">{applicationActionError}</p>}
   </div>;
   if (entity && status === 'pending') return <div className="platform-application-flow platform-application-status-page">
-    <ApplicationOverview state="pending" progress="pending" title={t('申请审核中', 'Application under review')} description={t('审核结果会发到站内消息。修改资料前请先撤回申请。', 'Check your inbox for the decision. To edit your details, withdraw the application first.')}>
+    <ApplicationOverview state="pending" progress="pending" title={t('申请审核中', 'Application under review')} description={signedInstructorPledge(data.application)
+      ? t('审核结果会发到站内消息。修改资料前请先撤回申请。', 'Check your inbox for the decision. To edit your details, withdraw the application first.')
+      : t('请撤回申请，签署新版承诺书后重新提交。', 'Withdraw this application and resubmit it after signing the current pledge.')}>
       {refresh}
       <button type="button" className="platform-text-button" disabled={Boolean(busy) || applicationRefreshing} onClick={() => setConfirmation('withdraw-instructor-application')}>{t('撤回申请', 'Withdraw application')}</button>
     </ApplicationOverview>
@@ -262,7 +275,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
   }
   if (!editing) return <InstructorAdmissionIntro signedIn resume={hasApplicationDraft(owner)} />;
   const accountName = valueText(user?.name).trim();
-  return <PlatformInstructorApplicationForm entity={formEntity} returning={Boolean(status || role === 'archived')}
+  return <PlatformInstructorApplicationForm key={owner} entity={formEntity} returning={Boolean(status || role === 'archived')}
     feedback={status === 'rejected' ? valueText(data.decisionNote).trim() : undefined}
     name={/^\d+$/.test(accountName) ? undefined : accountName} wcaId={user?.wcaId}
     busy={Boolean(busy)} runAction={runAction} onSubmitted={() => router.replace('/platform/teachers/apply')}
@@ -281,6 +294,7 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
   useEffect(() => {setSelectedProfile('');setNote('');setValidation('');},[entity?.id]);
   if (!entity) return null;
   if (entity.status !== 'pending') return <div className="platform-write-actions"><AppLink href="/platform/admin/teacher-applications" className="platform-button" prefetch={false}>{t('返回申请列表', 'Back to applications')}</AppLink>{typeof entity.data?.approvedInstructorId === 'string' && <AppLink href={`/platform/admin/teachers/${encodeURIComponent(entity.data.approvedInstructorId)}`} className="platform-button" prefetch={false}>{t('查看讲师资料', 'View instructor')}</AppLink>}</div>;
+  const signed = signedInstructorPledge(entity.data?.application);
   const profiles = Array.isArray(entity.data?.profiles) ? entity.data.profiles.map(record) : [];
   const chooseProfile = entity.data?.currentTeacherEntryId == null && (profiles.length > 1 || profiles.some(profile => profile.owned === false));
   const options = profiles.map(profile => {
@@ -289,6 +303,7 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
   });
   const selected = options.find(option => option.value === selectedProfile);
   const decide = async (decision: 'approved' | 'rejected') => {
+    if (decision === 'approved' && !signed) return;
     if (decision === 'rejected' && !note.trim()) { setValidation('note'); noteRef.current?.focus(); return; }
     if (decision === 'approved' && chooseProfile && !selectedProfile) { setValidation('profile'); document.getElementById(profileId)?.focus(); return; }
     setValidation('');
@@ -304,6 +319,7 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
   };
   return <section className="platform-domain-form platform-application-review">
     <h2>{t('审核决定', 'Review decision')}</h2>
+    {!signed && <p>{t('申请人需签署当前版本的承诺书后重新提交。', 'The applicant must sign the current pledge and resubmit.')}</p>}
     {chooseProfile && <div className="platform-application-note">
       <span>{t('确认历史讲师资料归属', 'Confirm legacy teaching profile')}</span>
       <CompactSelect id={profileId} showArrow keyboardListNavigation
@@ -326,7 +342,7 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
     </p>}
     <div className="platform-write-actions platform-form-actions">
       <button className="platform-button platform-application-review-action" type="button" disabled={Boolean(busy || decisionPending)} onClick={() => void decide('rejected')}>{decisionPending === 'rejected' ? t('正在拒绝…', 'Rejecting…') : t('拒绝申请', 'Reject application')}</button>
-      <button className="platform-button platform-button-primary platform-application-review-action" type="button" disabled={Boolean(busy || decisionPending)} onClick={() => void decide('approved')}>{decisionPending === 'approved' ? t('正在通过…', 'Approving…') : t('通过申请', 'Approve application')}</button>
+      <button className="platform-button platform-button-primary platform-application-review-action" type="button" disabled={!signed || Boolean(busy || decisionPending)} onClick={() => void decide('approved')}>{decisionPending === 'approved' ? t('正在通过…', 'Approving…') : t('通过申请', 'Approve application')}</button>
     </div>
   </section>;
 }

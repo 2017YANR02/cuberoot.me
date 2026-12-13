@@ -40,3 +40,20 @@ it('validates the WCA average and stage against the five solves before writing',
   expect(await (await put('sub60')).json()).toEqual({ stage: 'sub60', assessment });
   expect(mocks.query.mock.calls[0]?.slice(1)).toEqual([expect.stringContaining("assessment->>'measuredAt'"), [12, 'sub60', assessment]]);
 });
+
+it('rejects conflicting manual stage requests before writing any preference', async () => {
+  const app = platformRouter();
+  registerStageRoutes(app);
+  mocks.actor.mockResolvedValue({ userId: 12 });
+  mocks.query.mockClear();
+  const assessment = { ao5Ms: 27500, solves: Array.from({ length: 5 }, () => ({ ms: 27500, penalty: 'ok' })),
+    measuredAt: '2026-12-08T09:00:00.000Z' };
+  for (const fields of [{ initializeOnly: true }, { assessment }, { manual: 'true' }, { stage: 'invalid' }]) {
+    const response = await app.request('/me/learning-stage', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage: 'sub30', manual: true, ...fields }),
+    });
+    expect(response.status).toBe(400);
+  }
+  expect(mocks.query).not.toHaveBeenCalled();
+});

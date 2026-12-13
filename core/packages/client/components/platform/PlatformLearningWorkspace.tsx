@@ -40,7 +40,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
   const [period,setPeriod]=useQueryState('period',parseAsStringEnum(['week','month','all'] as const).withDefault('all'));
   const pageQuery=`?page=${Math.max(1,page)}&pageSize=${size}`;
   const accountCourses=['account-courses','progress','account-progress'].includes(id);
-  const requestPath=accountCourses?`/me/courses${pageQuery}&v=3`:id==='leaderboard'?`/leaderboard${pageQuery}&metric=${metric}&period=${period}&v=3`:id==='account-notes'?`/me/notes${pageQuery}`:id==='account-badges'?'/me/badges':id==='instructor-students'?`/instructor/students${pageQuery}&v=2`:`/instructor/dashboard?view=${id==='instructor'?'overview':'earnings'}&v=2`;
+  const requestPath=accountCourses?`/me/courses${pageQuery}&v=4`:id==='leaderboard'?`/leaderboard${pageQuery}&metric=${metric}&period=${period}&v=3`:id==='account-notes'?`/me/notes${pageQuery}`:id==='account-badges'?'/me/badges':id==='instructor-students'?`/instructor/students${pageQuery}&v=2`:`/instructor/dashboard?view=${id==='instructor'?'overview':'earnings'}&v=2`;
   const reload=()=>setRevision(value=>value+1);
   useEffect(()=>{const abort=new AbortController();setLoaded(null);setError('');void(async()=>{
     let result:Row;

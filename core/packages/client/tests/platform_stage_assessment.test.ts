@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { assessmentAverage, stageFromAo5, stageProgress, type AssessmentSolve } from '@cuberoot/shared/timer/stage-assessment';
 import { resolveStageSource, stageAssessmentReturn } from '@/lib/platform-stage-assessment';
-import { buildTodayTasks, checkInOnce, readTodayChecks, saveTodayChecks, type TodayTask } from '@/lib/platform-today';
+import { checkInOnce } from '@/lib/platform-today';
 
 it.each([[60000, 'sub60'], [60010, 'first-solve'], [30000, 'sub30'], [20000, 'sub20'], [15000, 'sub15'], [10000, 'sub10'], [null, 'first-solve']])(
   'assigns an Ao5 of %s to %s',
@@ -41,35 +41,6 @@ it.each(['//evil.com', 'https://evil.com', '/timer', '/platformish', '/platform/
 );
 it('keeps the localized platform return path, query and anchor', () => {
   expect(stageAssessmentReturn('/zh/platform/courses?category=speed#title')).toBe('/zh/platform/courses?category=speed#title');
-});
-
-const makeTask = (id: string, kind: TodayTask['kind'], completion: TodayTask['completion'] = 'auto'): TodayTask =>
-  ({ id, kind, completion, title: id, href: '/', done: true });
-const tasks = {
-  fallbackLesson: makeTask('preview-lesson', 'lesson'),
-  practice: [makeTask('practice', 'practice', 'manual')],
-  assessment: makeTask('assessment', 'assessment'),
-  checked: ['practice'],
-};
-
-it('uses the trial for a default plan, keeps a current lesson without homework, and prepends organization work', () => {
-  const lesson = makeTask('resume', 'lesson');
-  expect(buildTodayTasks({ ...tasks, institutional: false, preview: false }).map(task => task.id)).toEqual(['preview-lesson', 'practice', 'assessment']);
-  expect(buildTodayTasks({ ...tasks, lesson, institutional: false, preview: false }).map(task => task.id)).toEqual(['resume', 'practice', 'assessment']);
-  expect(buildTodayTasks({ ...tasks, lesson, institutional: true, preview: false }).map(task => task.id)).toEqual(['org-assignment', 'resume', 'practice', 'assessment']);
-  expect(buildTodayTasks({ ...tasks, lesson, homework: [makeTask('homework', 'homework')], institutional: false, preview: false }).map(task => task.id)).toEqual(['resume', 'homework', 'assessment']);
-});
-
-it('generates a clean preview without the actual learner’s progress or assignments', () => {
-  const list = buildTodayTasks({ ...tasks, lesson: makeTask('resume', 'lesson'), institutional: true, preview: true });
-  expect(list.map(task => [task.id, task.done])).toEqual([['preview-lesson', false], ['practice', false], ['assessment', false]]);
-});
-
-it('scopes manual completion by local date and owner', () => {
-  saveTodayChecks('guest', '2026-12-09', ['practice']);
-  expect(readTodayChecks('guest', '2026-12-09')).toEqual(['practice']);
-  expect(readTodayChecks('guest', '2026-12-10')).toEqual([]);
-  expect(readTodayChecks('u123', '2026-12-09')).toEqual([]);
 });
 
 it('coalesces concurrent check-ins and preserves a successful submission for the day', async () => {

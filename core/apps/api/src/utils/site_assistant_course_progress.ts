@@ -2,7 +2,7 @@ import { assistantDeadline, assistantStage } from './site_assistant_diagnostics.
 import { personalFormulaReviewRequest, readMyFormulaReviews } from './site_assistant_formula_reviews.js';
 import type { AssistantAnswer } from '@cuberoot/shared/site-assistant';
 import { query, type QueryRunner } from '../db/connection.js';
-import { courseEntitlementPredicate } from '../platform/db.js';
+import { courseEntitlementPredicate, publicCourse } from '../platform/db.js';
 
 export function personalCourseProgressRequest(question: string): boolean {
   const text = question.normalize('NFKC').trim();
@@ -50,7 +50,7 @@ export async function assistantCourseProgress(
         JOIN platform_lesson_revisions rev ON rev.lesson_id = lesson.id AND rev.revision = lesson.current_revision
         LEFT JOIN platform_lesson_progress p ON p.user_id = $1 AND p.lesson_id = lesson.id
        WHERE lesson.status = 'published' AND course.status IN ('published', 'unlisted')
-         AND (lesson.access_scope = 'public' OR (${courseEntitlementPredicate('lesson.course_id', 'lesson.id')}))
+         AND ((lesson.access_scope = 'public' AND ${publicCourse('course')}) OR (${courseEntitlementPredicate('lesson.course_id', 'lesson.id')}))
     ), recent AS (
       SELECT course_id FROM visible
        WHERE status IN ('in_progress', 'completed')

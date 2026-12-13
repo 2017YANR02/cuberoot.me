@@ -96,9 +96,12 @@ it('canonicalizes stage tests to 3×3 without inheriting an ordinary timer mode'
   expect(decode('assess=stage&return=%2F%2Fexample.org').get('return')).toBe('/platform');
 });
 
-it('keeps Solo overlays available in stage mode without admitting another puzzle or manual scramble', () => {
-  for (const overlay of ['video', 'hints']) {
-    const search = decode(`assess=stage&event=444&${overlay}=true&scramble=U&training=home`);
-    expect(encode(search).toString()).toBe(`event=333&assess=stage&return=%2Fplatform&${overlay}=true`);
-  }
+it.each([
+  ['stage', 'event=333&assess=stage&return=%2Fplatform'],
+  ['practice', 'event=444&assess=practice'],
+])('keeps %s tests free of solver sheets and other input owners', (mode, expected) => {
+  const search = decode(`assess=${mode}&event=444&hints=true&scramble=U&training=home&players=net&source=manual`);
+  expect(search.toString()).toBe(expected);
+  expect(encode(search).toString()).toBe(expected);
+  expect(canonical(expected + '&video=true').toString()).toBe(expected + '&video=true');
 });

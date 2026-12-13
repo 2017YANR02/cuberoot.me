@@ -161,12 +161,13 @@ export async function enqueuePlatformEvent(
   `, [eventType, aggregateType, aggregateId, dedupeKey, payload]);
 }
 
-export async function requireInstructor(db: PlatformDb, actor: PlatformActor): Promise<string> {
+export async function requireInstructor(db: PlatformDb, actor: PlatformActor, lock = false): Promise<string> {
   if (actor.userId == null) forbidden('A user-backed instructor account is required');
   const rows = await platformQuery<{ id: string }>(db, `
     SELECT id::text AS id
     FROM platform_instructors
     WHERE user_id = $1 AND status = 'active'
+    ${lock ? 'FOR SHARE' : ''}
   `, [actor.userId]);
   if (!rows[0]) forbidden('Active instructor access required');
   return rows[0].id;
@@ -176,13 +177,15 @@ export async function requireCourseOwner(
   db: PlatformDb,
   actor: PlatformActor,
   courseId: string,
+  lock = false,
 ): Promise<string> {
-  const instructorId = await requireInstructor(db, actor);
+  const instructorId = await requireInstructor(db, actor, lock);
   const rows = await platformQuery<{ role: string }>(db, `
     SELECT role
     FROM platform_course_owners
     WHERE course_id = $1::uuid AND instructor_id = $2::uuid AND status = 'active'
       AND role IN ('owner', 'co_instructor', 'editor')
+    ${lock ? 'FOR SHARE' : ''}
   `, [courseId, instructorId]);
   if (!rows[0]) notFound('Course');
   return instructorId;
@@ -209,6 +212,41 @@ export const ACTIVE_COURSE_LEARNER_PREDICATE = `
       AND teaching_owner.status='active' AND teaching_instructor.status='active'
   )
 `;
+
+type CourseAlias = 'c' | 'course' | 'lesson_course';
+
+/** A hidden profile can still teach. An editor alone cannot distribute a course. */
+export function hasActiveCourseInstructor(courseId: `${CourseAlias}.id`): string {
+  return `EXISTS (
+    SELECT 1 FROM platform_course_owners distribution_owner
+    JOIN platform_instructors distribution_instructor ON distribution_instructor.id=distribution_owner.instructor_id
+    WHERE distribution_owner.course_id=${courseId} AND distribution_owner.status='active'
+      AND distribution_owner.role IN ('owner', 'co_instructor')
+      AND distribution_instructor.status='active' AND distribution_instructor.user_id IS NOT NULL
+  )`;
+}
+
+// Do not distribute archived footage or footage from an inactive instructor.
+export function distributableCourseContent(courseId: `${CourseAlias}.id`): string {
+  return `(${hasActiveCourseInstructor(courseId)} AND NOT EXISTS (
+    SELECT 1 FROM platform_lessons video_lesson
+    JOIN platform_lesson_revisions video_revision ON video_revision.lesson_id=video_lesson.id
+      AND video_revision.revision=video_lesson.current_revision
+    JOIN platform_media_assets video_asset ON video_asset.id=video_revision.media_id
+    WHERE video_lesson.course_id=${courseId} AND video_lesson.status='published'
+      AND (video_asset.status='archived' OR EXISTS (
+        SELECT 1 FROM platform_instructors uploader
+        WHERE (uploader.id=video_asset.owner_instructor_id OR uploader.user_id=video_asset.owner_user_id)
+          AND uploader.status<>'active'
+      ))
+  ))`;
+}
+
+/** Direct links may include legacy unlisted courses. Catalogs pass listedOnly. */
+export function publicCourse(alias: CourseAlias, listedOnly = false): string {
+  const status = listedOnly ? "= 'published'" : "IN ('published', 'unlisted')";
+  return `(${alias}.is_public AND ${alias}.status ${status} AND ${distributableCourseContent(`${alias}.id`)})`;
+}
 
 /** Public directory and associated content share this eligibility rule.
  * t.is_visible is the user's preference; only an active instructor can publish
@@ -266,7 +304,7 @@ export async function requireCourseEntitlement(
 export async function findCourseReviewEntitlement(db: PlatformDb, userId: number | null, courseId: string): Promise<string | undefined> {
   const [entitlement] = await platformQuery<{ id: string }>(db, `
     SELECT id::text FROM platform_course_entitlements
-    WHERE EXISTS (SELECT 1 FROM platform_courses WHERE id=$2::uuid AND is_public) AND user_id = $1 AND course_id = $2::uuid AND status = 'active'
+    WHERE EXISTS (SELECT 1 FROM platform_courses c WHERE c.id=$2::uuid AND ${publicCourse('c')}) AND user_id = $1 AND course_id = $2::uuid AND status = 'active'
       AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until > NOW())
   `, [userId, courseId]);
   return entitlement?.id;

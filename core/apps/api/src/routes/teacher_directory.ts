@@ -106,7 +106,7 @@ const INSTRUCTOR_STATUS = `CASE WHEN t.kind='teacher' THEN COALESCE(
 const DIRECTORY_OWNER_PREDICATE = `NOT EXISTS (
   SELECT 1 FROM platform_instructors i LEFT JOIN app_users u ON u.id=i.user_id
   WHERE i.teacher_entry_id=t.id
-    AND COALESCE(NULLIF(u.wca_id,''),'u'||u.id::text) IS DISTINCT FROM ?
+    AND (i.status<>'active' OR COALESCE(NULLIF(u.wca_id,''),'u'||u.id::text) IS DISTINCT FROM ?)
 )`;
 const SCRIPT_CUE_KINDS: readonly ScriptCueKind[] = ['action', 'interaction', 'transition', 'optional'];
 const SCRIPT_COLUMNS = `s.id, s.teacher_entry_id, s.title_zh, s.title_en, s.summary_zh, s.summary_en,
@@ -308,8 +308,7 @@ teacherDirectoryRoutes.get('/teachers', async (c) => {
      ORDER BY is_curated DESC, created_at, id`,
     id === undefined ? [] : [id],
   );
-  if (id !== undefined || rows.length === 0) noStore(c);
-  else c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
+  noStore(c);
   return c.json({ entries: rows.map((row) => teacherDirectoryEntryJson(row)) });
 });
 
@@ -350,8 +349,7 @@ teacherDirectoryRoutes.get('/teachers/scripts', async (c) => {
      ORDER BY s.updated_at DESC, s.id DESC`,
     id === undefined ? [] : [id],
   );
-  if (rows.length === 0) noStore(c);
-  else c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
+  noStore(c);
   return c.json({ scripts: rows.map((row) => liveScriptToJson(row)) });
 });
 
@@ -401,7 +399,7 @@ teacherDirectoryRoutes.get('/teachers/scripts/:id', async (c) => {
     noStore(c);
     return c.json({ error: 'Live script not found' }, 404);
   }
-  c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
+  noStore(c);
   return c.json({ script: liveScriptToJson(rows[0]) });
 });
 

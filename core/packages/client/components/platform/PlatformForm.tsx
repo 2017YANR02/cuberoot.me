@@ -3,7 +3,7 @@
 import MoreToggle from '@/components/MoreToggle';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { ArrowRight, Star } from '@app-foundation/icons/lucide';
-import { normalizePlatformLessonVideoChapters, platformCoursePresentationKey, platformTrialAccessChanges, platformTrialLessonIds } from '@cuberoot/shared/platform';
+import { normalizePlatformLessonVideoChapters, platformCoursePresentationKey } from '@cuberoot/shared/platform';
 import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import { DateInput } from '@/components/DateInput';
@@ -105,9 +105,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   const lessonPublishing = lessonEditor && spec.action === 'save-course-lesson';
   const quizPublishing = lessonEditor && spec.action === 'save-course-quiz';
   const childPublishing = lessonPublishing || quizPublishing;
-  const resubmitting = entity?.data?.reviewStatus === 'rejected';
   const newQuiz = quizPublishing && !entity;
-  const submitForReview = newQuiz ? t('提交测验审核', 'Submit quiz for review') : resubmitting ? t('重新提交审核', 'Resubmit for review') : t('提交审核', 'Submit for review');
   const instructorCourse = courseCreate || instructorPublishing;
   const courseForm = instructorCourse;
   const newCourse = courseCreate;
@@ -165,40 +163,19 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   };
   const publicationStatus = entity?.status ?? entity?.data?.status;
   const publishedCourse = instructorPublishing && (publicationStatus === 'published' || publicationStatus === 'unlisted');
-  const live = entity?.data?.reviewBase as Record<string, unknown> | undefined;
-  const hasCandidate = ['draft', 'withdrawn', 'rejected'].includes(String(entity?.data?.reviewStatus));
   const publishedLesson = lessonPublishing && publicationStatus === 'published';
   const publishedQuiz = quizPublishing && publicationStatus === 'published';
-  let liveFields = initial;
-  if ((publishedCourse || publishedLesson || publishedQuiz) && live && entity) {
-    const liveEntity = { ...entity, data: live };
-    liveFields = Object.fromEntries(spec.fields.map(item => [item.key, initialValue(item, liveEntity)]));
-    if (publishedCourse) {
-      liveFields[summaryKey] = courseSummary(live, lang);
-      liveFields[preferredTitleKey] = String(live[preferredTitleKey] || live[otherTitleKey] || '');
-    }
-    for (const { primary, other } of copyPairs) {
-      if (!hasFormCopy(liveFields[primary.key])) liveFields[primary.key] = liveFields[other.key];
-    }
-  }
-  const trialSelection = publishedCourse && hasCandidate ? platformTrialLessonIds(entity?.data?.presentation) : undefined;
-  const changesTrialAccess = trialSelection && Array.isArray(entity?.data?.lessons) && platformTrialAccessChanges(
-    entity.data.lessons, trialSelection, platformTrialLessonIds({ trialLessonIds: entity.data.trialSelectionBase }));
-  // Preserve genuine candidate changes that are not represented by a text input.
-  const candidateOnlyChange = hasCandidate && (!live || (publishedCourse
-    ? (live.slug != null && entity?.data?.slug !== live.slug)
-      || ['descriptionZh', 'descriptionEn'].some(key => (entity?.data?.[key] ?? '') !== (live[key] ?? ''))
-      || changesTrialAccess
-    : ['mediaId', 'coverMediaId', 'lessonType', 'ordinal', 'slug', 'durationSeconds'].some(key =>
-        key in live && (entity?.data?.[key] ?? null) !== (live[key] ?? null))));
+  const published = publishedCourse || publishedLesson || publishedQuiz;
+  const canPublishNewCourse = courseCreate && definition.id === 'instructor-courses'
+    && !(values.enrollmentMode === 'purchase' && Number(values.baseAmountMinor) > 0);
+  const publishLabel = published ? t('发布更新', 'Publish changes')
+    : quizPublishing ? t('发布测验', 'Publish quiz') : lessonPublishing ? t('发布课时', 'Publish lesson') : t('发布课程', 'Publish course');
   const matchesForm = (baseline: FormValues) => spec.fields.every(({ key }) =>
     (COURSE_PRICE_FIELDS.has(key) && values.enrollmentMode !== 'purchase' && baseline.enrollmentMode !== 'purchase')
     || samePublicationField(key, values[key], baseline[key]));
   const quizNeedsContent = newQuiz && (!hasFormCopy(values[preferredTitleKey]) || !JSON.parse(String(values.questions || '[]')).length);
-  const quizBaselineMissing = publishedQuiz && entity?.data?.revision !== entity?.data?.currentRevision && !live;
-  const unchangedPublication = (publishedCourse || publishedLesson || publishedQuiz) && !candidateOnlyChange
-    && !quizBaselineMissing && !spec.payloadBase?.driveVideo && matchesForm(liveFields);
-  const unchangedDraft = (publishedCourse || publishedLesson) && !spec.payloadBase?.driveVideo && matchesForm(initial);
+  const unchangedDraft = published && !spec.payloadBase?.driveVideo && matchesForm(initial);
+  const unchangedPublication = unchangedDraft && entity?.data?.editStatus !== 'draft';
   const [validation, setValidation] = useState<string | null>(null);
   const [pendingUploads, setPendingUploads] = useState<ReadonlySet<string>>(() => new Set());
   const submittedResourceId = spec.resourceIdField ? String(values[spec.resourceIdField] ?? '').trim() : resourceId;
@@ -219,10 +196,10 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (timerTasks === undefined || pendingUploads.size || busy === actionKey || (courseCreate && (creating.current || completed.current))) return;
-    const requestReview = (instructorPublishing || childPublishing)
-      && (publishedQuiz || (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish');
-    if (requestReview && (unchangedPublication || quizNeedsContent)) return;
-    if (!requestReview && unchangedDraft) return;
+    const publish = (canPublishNewCourse || instructorPublishing || childPublishing)
+      && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish';
+    if (publish && (unchangedPublication || quizNeedsContent)) return;
+    if (!publish && unchangedDraft) return;
     const missingSelect = spec.fields.find(item => item.kind === 'select' && item.required && !values[item.key]);
     if (missingSelect) {
       setValidation(t(`请选择${missingSelect.label.zh}。`, `Select ${missingSelect.label.en}.`));
@@ -271,8 +248,8 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
           payload[otherTitleKey] = payload[preferredTitleKey];
         }
       }
-      if (instructorPublishing || childPublishing) payload.status = requestReview ? 'published' : 'draft';
-      if (publishedLesson && !requestReview) payload.status = 'working_draft';
+      if (courseCreate || instructorPublishing || childPublishing) payload.status = publish ? 'published' : 'draft';
+      if (publishedLesson && !publish) payload.status = 'working_draft';
       if (courseCreate) {
         payload.presentation ??= {};
         if (values.enrollmentMode !== 'purchase') payload.baseAmountMinor = 0;
@@ -514,18 +491,18 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       <div className="platform-write-actions platform-form-actions">
         {courseCreate && (validation || submissionError) && <p className="platform-form-error" role="alert">{validation || submissionError}</p>}
         {courseCreate && <span className="platform-lesson-draft-status platform-form-action-note" role="status">{draftSaved === null
-          ? t('课程会先保存为草稿', 'Your course starts as a draft')
+          ? t('课时可在创建课程后添加。', 'You can add lessons after creating the course.')
           : draftSaved ? t('已保存到此设备', 'Saved on this device') : t('无法保存本地草稿', 'Local draft unavailable')}</span>}
-        <button type="submit" className={instructorPublishing ? 'platform-button' : 'platform-button platform-button-primary'} disabled={blocked || unchangedDraft}>
+        <button type="submit" className={instructorPublishing || canPublishNewCourse ? 'platform-button' : 'platform-button platform-button-primary'} disabled={blocked || unchangedDraft}>
           {pendingUploads.size ? t('正在上传封面…', 'Uploading covers…')
             : busy === actionKey ? (courseCreate ? t('正在创建…', 'Creating…') : t('处理中…', 'Working…'))
             : courseCreate ? t(spec.submit?.zh ?? '创建课程', spec.submit?.en ?? 'Create course')
             : instructorPublishing ? t('保存草稿', 'Save draft') : t(spec.submit?.zh ?? PLATFORM_ACTION_LABELS[spec.action].zh, spec.submit?.en ?? PLATFORM_ACTION_LABELS[spec.action].en)}
-          {courseCreate && !blocked && <ArrowRight aria-hidden />}
+          {courseCreate && !canPublishNewCourse && !blocked && <ArrowRight aria-hidden />}
         </button>
-        {unchangedPublication && <span className="platform-form-action-note" role="status">{t('与已发布版本一致，无需审核。', 'Matches the published version. No review needed.')}</span>}
-        {instructorPublishing && !unchangedPublication && <button type="submit" value="publish" className="platform-button platform-button-primary" disabled={blocked}>
-          {submitForReview}
+        {unchangedPublication && <span className="platform-form-action-note" role="status">{t('与已发布版本一致。', 'Matches the published version.')}</span>}
+        {(instructorPublishing || canPublishNewCourse) && !unchangedPublication && <button type="submit" value="publish" className="platform-button platform-button-primary" disabled={blocked}>
+          {publishLabel}
         </button>}
       </div>
     </form>;
@@ -541,15 +518,15 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       </div>
       {validation ? <p className="platform-form-error" role="alert">{validation}</p> : null}
       <div className="platform-write-actions platform-form-actions">
-        {!publishedQuiz && <button type="submit" className={childPublishing ? 'platform-button' : 'platform-button platform-button-primary'}
+        <button type="submit" className={childPublishing ? 'platform-button' : 'platform-button platform-button-primary'}
           disabled={busy === actionKey || pendingUploads.size > 0 || unchangedDraft || timerTasks === undefined}>
           {pendingUploads.size ? t('正在上传图片…', 'Uploading image…') : busy === actionKey ? t('处理中…', 'Working…')
             : childPublishing ? t('保存草稿', 'Save draft') : t(spec.submit?.zh ?? PLATFORM_ACTION_LABELS[spec.action].zh, spec.submit?.en ?? PLATFORM_ACTION_LABELS[spec.action].en)}
-        </button>}
-        {(publishedLesson || publishedQuiz) && unchangedPublication && <span className="platform-form-action-note" role="status">{t('与已发布版本一致，无需审核。', 'Matches the published version. No review needed.')}</span>}
+        </button>
+        {(publishedLesson || publishedQuiz) && unchangedPublication && <span className="platform-form-action-note" role="status">{t('与已发布版本一致。', 'Matches the published version.')}</span>}
         {childPublishing && !unchangedPublication && !quizNeedsContent && <button type="submit" value="publish" className="platform-button platform-button-primary"
           disabled={busy === actionKey || pendingUploads.size > 0 || timerTasks === undefined}>
-          {submitForReview}
+          {publishLabel}
         </button>}
         {secondaryAction}
       </div>

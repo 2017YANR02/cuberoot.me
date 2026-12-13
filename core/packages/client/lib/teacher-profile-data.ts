@@ -19,9 +19,9 @@ export type TeacherProfileCourse = {
 
 export type TeacherProfileScript = Pick<TeacherLiveScript, 'id' | 'teacherEntryId' | 'titleZh' | 'titleEn' | 'isVisible'>;
 
-async function fetchPublic<T>(path: string, options: { cache: 'no-store' } | { next: { revalidate: number } }): Promise<T | null> {
+async function fetchPublic<T>(path: string): Promise<T | null> {
   try {
-    const response = await fetch(apiUrl(path), { ...options, signal: AbortSignal.timeout(4000) });
+    const response = await fetch(apiUrl(path), { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     return response.ok ? await response.json() as T : null;
   } catch {
     return null;
@@ -32,7 +32,7 @@ async function fetchPublic<T>(path: string, options: { cache: 'no-store' } | { n
 // stop appearing in server-rendered HTML as soon as the public API hides it.
 export const getTeacherProfile = cache(async (id: string) => {
   if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return null;
-  const directory = await fetchPublic<{ entries: TeacherDirectoryEntryWire[] }>(`/v1/teachers?v=8&id=${id}`, { cache: 'no-store' });
+  const directory = await fetchPublic<{ entries: TeacherDirectoryEntryWire[] }>(`/v1/teachers?v=9&id=${id}`);
   const entry = directory?.entries?.find(item => item.id === Number(id) && item.isVisible !== false
     && (item.kind === 'organization' || !item.instructorStatus || item.instructorStatus === 'active'));
   if (!entry) return null;
@@ -46,10 +46,9 @@ export const getTeacherProfile = cache(async (id: string) => {
 });
 
 export async function getTeacherProfileResources(id: number) {
-  const revalidate = { next: { revalidate: 60 } };
   const [catalog, library] = await Promise.all([
-    fetchPublic<{ items: TeacherProfileCourse[] }>(`/v1/platform/teachers/${id}/courses?v=2`, { cache: 'no-store' }),
-    fetchPublic<{ scripts: TeacherProfileScript[] }>(`/v1/teachers/scripts?v=3&teacher=${id}`, revalidate),
+    fetchPublic<{ items: TeacherProfileCourse[] }>(`/v1/platform/teachers/${id}/courses?v=3`),
+    fetchPublic<{ scripts: TeacherProfileScript[] }>(`/v1/teachers/scripts?v=4&teacher=${id}`),
   ]);
   return {
     courses: (catalog?.items ?? []).map(({ id, slug, titleZh, titleEn, summaryZh, summaryEn,

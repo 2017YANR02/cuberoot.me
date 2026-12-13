@@ -137,7 +137,7 @@ export function mergeTeacherDirectoryEntries(
 
 export async function fetchTeacherDirectory(): Promise<TeacherDirectoryEntry[]> {
   const data = await handleApi<{ entries: TeacherDirectoryEntryWire[] }>(
-    await sessionFetch(apiUrl('/v1/teachers?v=7')),
+    await sessionFetch(apiUrl('/v1/teachers?v=9'), { cache: 'no-store' }),
   );
   return data.entries.map(normalizeTeacherDirectoryEntry);
 }

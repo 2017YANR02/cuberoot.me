@@ -1,3 +1,5 @@
+import { fromWcaSpelling } from '@cuberoot/shared/timer/types';
+import { eventDefaultFormat } from '@cuberoot/shared/timer/stats';
 import type { AssessmentStage } from '@cuberoot/shared/timer/stage-assessment';
 
 // Editorial drills adapted from CubeSkills' Beginner's Method, Intermediate
@@ -56,8 +58,16 @@ export function learningStage(id: AssessmentStage) {
 }
 
 // These are practice prompts, never the teacher's graded lesson assignments.
-export function eventPractice(eventId: string): Entry[] {
-  const timer = `/timer?event=${encodeURIComponent(eventId)}`;
+export function eventPractice(eventId: string) {
+  const event = fromWcaSpelling(eventId);
+  const timer = `/timer?event=${encodeURIComponent(event)}`;
+  const format = eventDefaultFormat(event);
+  const drills = practiceDrills(eventId, timer);
+  const warmup = exercise('慢拧热身', 'Warm up slowly', '先慢速复原一遍，找出最容易停顿的地方。', 'Solve once slowly and notice where you pause.', timer);
+  return { timer, format, drills, warmup };
+}
+
+function practiceDrills(eventId: string, timer: string): Entry[] {
   switch (eventId) {
     case '222':
       return [exercise('预判第一面', 'Plan the first face', '观察时确定第一面的完整转法，开始后尽量一气呵成。', 'Plan the entire first face during inspection, then solve it without pausing.', timer)];

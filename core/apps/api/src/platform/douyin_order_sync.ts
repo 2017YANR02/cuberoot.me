@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { platformQuery, platformTransaction } from './db.js';
+import { publicCourse, platformQuery, platformTransaction } from './db.js';
 import { physicalBundleCredentialHash, revokePhysicalBundleInvite } from './physical_bundle.js';
 
 const API_BASE = 'https://openapi-fxg.jinritemai.com';
@@ -271,7 +271,7 @@ async function ensureOrderCredential(config: DouyinConfig, orderId: string): Pro
         external_order_reference, max_redemptions, benefit_snapshot
       )
       SELECT decode($1, 'hex'), $2, 'active', 'physical_bundle', $3, $4, 1, $5::jsonb
-      FROM platform_courses WHERE id = $6::uuid AND status IN ('published', 'unlisted')
+      FROM platform_courses c WHERE id = $6::uuid AND ${publicCourse('c')}
       ON CONFLICT (code_hash) DO NOTHING
       RETURNING id::text
     `, [
@@ -289,10 +289,15 @@ async function ensureOrderCredential(config: DouyinConfig, orderId: string): Pro
       SELECT distribution_type, batch_reference, benefit_snapshot
       FROM platform_invite_codes WHERE code_hash = decode($1, 'hex')
     `, [hash]);
-    if (!existing[0]) throw new Error('Configured Douyin course is missing or not published');
-    if (existing[0].distribution_type !== 'physical_bundle'
-      || existing[0].batch_reference !== `douyin:${config.shopId}:${config.productId}`
-      || existing[0].benefit_snapshot.courseId !== config.courseId) {
+    const invite = existing[0];
+    if (!invite) {
+      const [course] = await platformQuery(db, 'SELECT id FROM platform_courses WHERE id = $1::uuid', [config.courseId]);
+      if (!course) throw new Error('Configured Douyin course is missing');
+      return false;
+    }
+    if (invite.distribution_type !== 'physical_bundle'
+      || invite.batch_reference !== `douyin:${config.shopId}:${config.productId}`
+      || invite.benefit_snapshot.courseId !== config.courseId) {
       throw new Error('Douyin order number conflicts with an existing invitation credential');
     }
     return false;
@@ -323,13 +328,16 @@ async function syncOnce(config: DouyinConfig): Promise<void> {
   const window = { start: end - config.lookbackSeconds, end };
   let created = 0;
   let revoked = 0;
-  await searchOrders(config, window, undefined, async (raw) => {
-    const order = checkedOrder(raw, config.shopId);
-    if (order.paid && await ensureOrderCredential(config, order.orderId)) created += 1;
-  });
+  const refunded = new Set<string>();
+  // The general order query also returns paid orders that have since been refunded.
   await searchOrders(config, window, 'refund_success', async (raw) => {
     const order = checkedOrder(raw, config.shopId);
+    refunded.add(order.orderId);
     if (await revokeOrderCredential(config, order.orderId)) revoked += 1;
+  });
+  await searchOrders(config, window, undefined, async (raw) => {
+    const order = checkedOrder(raw, config.shopId);
+    if (order.paid && !refunded.has(order.orderId) && await ensureOrderCredential(config, order.orderId)) created += 1;
   });
   console.log(`[douyin-order-sync] completed: created=${created}, revoked=${revoked}`);
 }

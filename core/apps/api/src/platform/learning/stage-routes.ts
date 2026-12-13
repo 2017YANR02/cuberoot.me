@@ -24,6 +24,10 @@ export function registerStageRoutes(platformLearningRoutes: Hono) {
     const body = await readJsonObject(c);
     const stage = enumField(body, 'stage', assessmentStages, { required: true });
     const initialize = booleanField(body, 'initializeOnly');
+    const manual = booleanField(body, 'manual');
+    if (manual && (initialize || body.assessment !== undefined)) {
+      return badRequest('A manual stage selection cannot initialize or submit an assessment');
+    }
     if (body.assessment !== undefined) {
       if (!isStageAssessment(body.assessment) || stage !== stageFromAo5(body.assessment.ao5Ms)
         || Date.parse(body.assessment.measuredAt) > Date.now() + 300000) {
@@ -37,9 +41,14 @@ export function registerStageRoutes(platformLearningRoutes: Hono) {
           OR platform_learning_stage_preferences.assessment->>'measuredAt' < EXCLUDED.assessment->>'measuredAt'
       `, [actor.userId, stage, { ao5Ms, solves: solves.map(({ ms, penalty }) => ({ ms, penalty })), measuredAt }]);
     } else {
+      // Only an explicit choice can override an assessed stage. Keep the five
+      // solves and timestamp so replaying the same assessment cannot undo it.
+      const onConflict = initialize ? 'DO NOTHING'
+        : manual ? 'DO UPDATE SET stage = EXCLUDED.stage'
+        : 'DO UPDATE SET stage = EXCLUDED.stage WHERE platform_learning_stage_preferences.assessment IS NULL';
       await platformQuery(platformDb(), `
         INSERT INTO platform_learning_stage_preferences (user_id, stage) VALUES ($1, $2)
-        ON CONFLICT (user_id) ${initialize ? 'DO NOTHING' : 'DO UPDATE SET stage = EXCLUDED.stage WHERE platform_learning_stage_preferences.assessment IS NULL'}
+        ON CONFLICT (user_id) ${onConflict}
       `, [actor.userId, stage]);
     }
     return c.json(await readStage(actor.userId));

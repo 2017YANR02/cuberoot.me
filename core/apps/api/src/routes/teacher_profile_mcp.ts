@@ -11,6 +11,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { query, withTransaction, type QueryRunner } from '../db/connection.js';
+import { publicCourse } from '../platform/db.js';
 import { diagnosticLog } from '../observability/request.js';
 import { getIp } from '../utils/analytics_helpers.js';
 import { checkRateLimit, requireAuth } from '../utils/recon_helpers.js';
@@ -214,7 +215,7 @@ function makeTeacherMcp(grant: Grant) {
       query<{ id: string; slug: string; titleZh: string; titleEn: string; enrollmentMode: string }>(`
         SELECT c.id::text AS id, c.slug, r.title_zh AS "titleZh", r.title_en AS "titleEn", c.enrollment_mode AS "enrollmentMode"
         FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
-        WHERE c.is_public AND c.status='published' AND EXISTS (
+        WHERE ${publicCourse('c', true)} AND EXISTS (
           SELECT 1 FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
           WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor')
             AND i.status='active' AND i.user_id IS NOT NULL AND i.teacher_entry_id=?

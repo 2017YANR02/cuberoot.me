@@ -19,7 +19,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
     const options = { params: {}, signal: controller.signal };
     void Promise.allSettled([
       loadPlatformResource('account-courses', options).then(async result => {
-        const active = result.items.filter(item => (item.status == null || item.status === 'active') && item.data?.hasCurrentGrant !== false);
+        const active = result.items.filter(item => item.data?.isPublic !== false && (item.status == null || item.status === 'active') && item.data?.hasCurrentGrant !== false);
         const unknown = active.some(item => item.data?.courseStatus == null);
         const publicIds = unknown
           ? new Set((await loadPlatformResource('courses', { ...options, page: 1, pageSize: 60 })).items.map(item => item.id))
@@ -35,7 +35,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
     ]).then(async ([courses, progress]) => {
       const { courses: resumable, ownedCourses, accountCourseIds } = courses.status === 'fulfilled' ? courses.value
         : { courses: [] as PlatformEntity[], ownedCourses: new Map<string, PlatformEntity>(), accountCourseIds: new Set<string>() };
-      const records = progress.status === 'fulfilled' ? progress.value.items : [];
+      const records = progress.status === 'fulfilled' ? progress.value.items.filter(item => item.data?.isPublic !== false) : [];
       // A learner can have saved progress from a free trial before enrollment.
       // Only include it if the existing public course API confirms both the
       // course's publication and the lesson's public access scope.
@@ -49,7 +49,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
           const lessonId = recent?.data?.lessonId ?? recent?.id;
           const watched = lessons.find(lesson => lesson.id === lessonId && lesson.accessScope === 'public');
           const completedPreview = recent?.data?.status === 'completed';
-          if (candidate?.id === recentCourseId && candidate.status === 'published' && watched && (!completedPreview || (watched.accessScope === 'public' && lessons.some(lesson => lesson.accessScope === 'entitled')))) {
+          if (candidate?.id === recentCourseId && candidate.data?.isPublic !== false && candidate.status === 'published' && watched && (!completedPreview || (watched.accessScope === 'public' && lessons.some(lesson => lesson.accessScope === 'entitled')))) {
             const recordByLesson = new Map<unknown, unknown>(records.filter(item => item.data?.courseId === candidate.id).map(item => [item.data?.lessonId ?? item.id, item.data?.progressBps]));
             const totalBps = lessons.reduce((sum, lesson) => { const value = recordByLesson.get(lesson.id); return sum + (typeof value === 'number' && Number.isFinite(value) ? Math.min(10000, Math.max(0, value)) : 0); }, 0);
             resumable.push({ ...candidate, data: { ...candidate.data, progressBps: Math.round(totalBps / lessons.length) } });
@@ -72,7 +72,17 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
   }, [user]);
 
   const current = personal?.owner === user ? personal : null;
-  const excludedCourseIds = useMemo(() => new Set([...(current?.courses.map(item => item.id) ?? []), ...(current?.progress.filter(item => item.data?.status === 'in_progress' || item.data?.status === 'completed').flatMap(item => typeof item.data?.courseId === 'string' ? [item.data.courseId] : []) ?? [])]), [current]);
+  const studiedCourseIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const course of current?.ownedCourses.values() ?? []) {
+      if (Number(course.data?.progressBps) > 0 || Number(course.data?.completedLessons) > 0) ids.add(course.id);
+    }
+    for (const { data } of current?.progress ?? []) {
+      if (typeof data?.courseId === 'string' && (data.status === 'in_progress' || data.status === 'completed'
+        || Number(data.progressBps) > 0 || Number(data.positionSeconds) > 0)) ids.add(data.courseId);
+    }
+    return ids;
+  }, [current]);
   const accessible = useMemo(() => current?.courses.filter(course => matchesPracticeEvent(course, eventId)) ?? [], [current, eventId]);
   const progress = useMemo(() => {
     if (!current) return [];
@@ -133,7 +143,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
     accessible,
     records: current?.progress ?? [],
     ownedCourses: current?.ownedCourses,
-    excludedCourseIds,
+    studiedCourseIds,
     institutional: contexts?.owner === user && Boolean(contexts?.items.length),
     trialOnly: trialHint?.personal === current && trialHint?.courseId === courseId,
   };

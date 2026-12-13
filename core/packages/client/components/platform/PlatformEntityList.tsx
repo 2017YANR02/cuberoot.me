@@ -2,7 +2,6 @@
 
 import { ArrowRight, BookOpen, MapPin, Plus, Trophy } from '@app-foundation/icons/lucide';
 import { useEffect, useMemo, useState } from 'react';
-import { platformLocalDateTime } from '@/lib/platform-commerce-fields';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { isValidZone, wallPartsIn } from '@cuberoot/shared/tz';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
@@ -17,9 +16,8 @@ import { useT } from '@/hooks/useT';
 import { PLATFORM_ACTION_LABELS } from '@/lib/platform-gateway';
 import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
-import { instructorApplicationStatus, localDetailHref } from './PlatformRouteHelpers';
+import { instructorApplicationStatus, instructorRevocation, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
-import { ContentReviewBadge, reviewPublicationLabel } from './PlatformContentReview';
 import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
 
 type EventState = 'active' | 'upcoming' | 'ended';
@@ -245,14 +243,18 @@ export function PlatformEntityList({
     cancelled: t('已取消', 'Cancelled'), expired: t('已过期', 'Expired'), refunded: t('已退款', 'Refunded'),
   };
   const instructorCourses = definition.id === 'instructor-courses';
-  const renderActions = (item: PlatformEntity) => quickActions.length && !(definition.id === 'admin-teachers' && item.status === 'unverified') ? (
+  const instructors = definition.id === 'admin-teachers';
+  const renderActions = (item: PlatformEntity) => quickActions.length && !(instructors && item.status !== 'active' && item.status !== 'suspended') ? (
     <div className={instructorCourses ? undefined : 'platform-row-actions'}>
       {quickActions.map((action) => (
         <button key={action} type="button" className="platform-text-button"
           aria-label={action === 'delete-course' ? t(`删除课程「${item.title}」`, `Delete course “${item.title}”`) : undefined}
           disabled={instructorCourses ? Boolean(actionBusy) : actionBusy === `${action}:${item.id}`}
           onClick={() => {
-            if (action === 'admin-delete' && !window.confirm(t('确定归档这条记录吗？', 'Archive this record?'))) return;
+            if (action === 'admin-delete') {
+              const message = instructorRevocation(item.title);
+              if (!window.confirm(instructors ? t(message.zh, message.en) : t('确定归档这条记录吗？', 'Archive this record?'))) return;
+            }
             if (action === 'cancel-order' && !window.confirm(t('确定取消这笔订单吗？', 'Cancel this order?'))) return;
             if (action === 'delete-note' && !window.confirm(t('确定删除这条笔记吗？', 'Delete this note?'))) return;
             const payload = action === 'favorite'
@@ -263,6 +265,7 @@ export function PlatformEntityList({
           }}>
           {actionBusy === `${action}:${item.id}` ? t('处理中…', 'Working…') : action === 'favorite' && definition.id === 'account-favorites' ? t('取消收藏', 'Remove favorite')
             : action === 'wishlist' && definition.id === 'account-wishlist' ? t('移出心愿单', 'Remove from wishlist')
+            : instructors && action === 'admin-delete' ? t('撤销讲师权限', 'Revoke instructor access')
             : t(PLATFORM_ACTION_LABELS[action].zh, PLATFORM_ACTION_LABELS[action].en)}
         </button>
       ))}
@@ -294,38 +297,16 @@ export function PlatformEntityList({
         }
         if (definition.id === 'admin-courses' && href) {
           const lessons = Array.isArray(item.data?.lessons) ? item.data.lessons.map(commerceRecord) : [];
-          const publication = reviewPublicationLabel(item.status, t);
-          const pendingLessons = lessons.filter(lesson => lesson.status !== 'archived' && lesson.reviewStatus === 'pending');
-          const pendingQuizzes = Number(item.data?.pendingQuizCount) || 0;
-          const pendingCourse = item.data?.reviewStatus === 'pending';
-          const count = Number(pendingCourse) + pendingLessons.length + pendingQuizzes;
-          const binding = item.data?.hasTemporaryInstructorBinding === true;
-          if (!binding && item.status === 'draft' && !count && item.data?.reviewStatus !== 'rejected') return null;
-          const scope = [
-            pendingCourse ? t('课程资料', 'Course details') : '',
-            pendingLessons.length ? t(`${pendingLessons.length} 节课时`, `${pendingLessons.length} ${pendingLessons.length === 1 ? 'lesson' : 'lessons'}`) : '',
-            pendingQuizzes ? t(`${pendingQuizzes} 个测验`, `${pendingQuizzes} ${pendingQuizzes === 1 ? 'quiz' : 'quizzes'}`) : '',
-          ].filter(Boolean).join(t('、', ', '));
-          // Only label submissions that actually have a submitter or timestamp.
-          // Quiz-only rows expose a count, not a submission record.
-          const submissions = [...(pendingCourse && item.data ? [item.data] : []), ...pendingLessons];
-          const latest = submissions.filter(row => platformLocalDateTime(row.reviewSubmittedAt))
-            .sort((a, b) => Date.parse(String(b.reviewSubmittedAt)) - Date.parse(String(a.reviewSubmittedAt)))[0];
-          const submitter = latest?.reviewSubmittedBy ?? submissions[0]?.reviewSubmittedBy;
-          const submitted = platformLocalDateTime(latest?.reviewSubmittedAt).replace('T', ' ');
+          const published = lessons.filter(lesson => lesson.status === 'published').length;
+          const status = item.status === 'published' && item.data?.isPublic === false
+            ? t('已下架', 'Unlisted') : platformStatusLabel(item.status ?? 'draft', t);
           return <article className="platform-entity platform-admin-course-list-row" key={item.id}>
             <AppLink className="platform-admin-course-list-link" href={href} prefetch={false}>
               <div>
-                <div className="platform-review-list-title"><h2>{title}</h2><span>{publication}</span></div>
-                {scope && <p>{scope}</p>}
-                {(submitted || typeof submitter === 'string') && <div className="platform-review-submission">
-                  {typeof submitter === 'string' && <span>{t('提交人', 'Submitted by')} {submitter}</span>}
-                  {submitted && <time dateTime={String(latest?.reviewSubmittedAt)}>{submitted}</time>}
-                </div>}
+                <h2>{title}</h2>
+                <p>{t(`${published} 节已发布课时`, `${published} published lessons`)}</p>
               </div>
-              {count > 0 ? <strong className="platform-review-list-count">{t(`${count} 项待审`, `${count} to review`)}</strong>
-                : item.data?.reviewStatus === 'rejected' ? <ContentReviewBadge entity={item} />
-                  : binding ? <span>{t('讲师绑定', 'Instructor assignment')}</span> : null}
+              <span className="platform-status">{status}</span>
               <ArrowRight size={16} aria-hidden />
             </AppLink>
           </article>;
@@ -337,20 +318,19 @@ export function PlatformEntityList({
             : details.lessonCount;
           const courseFields = lessonCount !== undefined && item.data?.lessonCount == null
             ? [{ label: t('课时', 'Lessons'), value: String(lessonCount) }, ...fields] : fields;
-          const returnNote = item.data?.reviewStatus === 'rejected' && typeof item.data.reviewNote === 'string'
-            ? item.data.reviewNote.trim() : '';
           return <article key={item.id} className="platform-instructor-course-card">
             <AppLink className="platform-instructor-course-card-main" href={href} prefetch={false}>
               <PlatformCourseCover {...details} />
               <div className="platform-instructor-course-card-info">
                 <div className="platform-instructor-course-card-title">
                   <h2>{title}</h2>
-                  {item.status && <span className="platform-status" data-course-status={item.status}>{platformStatusLabel(item.status, t)}</span>}
-                  <ContentReviewBadge entity={item} />
+                  {item.status && <span className="platform-status" data-course-status={item.status}>{item.status === 'published' && item.data?.isPublic === false
+                    ? t('已下架', 'Unlisted') : platformStatusLabel(item.status, t)}</span>}
+                  {item.data?.editStatus === 'draft' && item.status === 'published' &&
+                    <span className="platform-status">{t('有未发布的修改', 'Unpublished edits')}</span>}
                 </div>
                 <PlatformCourseLabels details={details} />
-                {returnNote ? <p className="platform-course-return-note">{t('退回意见', 'Review feedback')} · {returnNote}</p>
-                  : item.summary && item.summary.trim() !== title.trim() && <p className="platform-course-card-summary">{item.summary}</p>}
+                {item.summary && item.summary.trim() !== title.trim() && <p className="platform-course-card-summary">{item.summary}</p>}
                 {courseFields.length > 0 && <dl>{courseFields.map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
                 <span className="platform-instructor-course-manage-link">{t('管理课程', 'Manage course')}<ArrowRight aria-hidden /></span>
               </div>

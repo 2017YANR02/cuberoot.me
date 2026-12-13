@@ -20,6 +20,7 @@ export function TimerPenaltyActions({ value, language, disabled = false, toggleO
         <button
           key={penalty}
           type="button"
+          className="timer-penalty-action"
           aria-pressed={value === penalty}
           disabled={disabled}
           onClick={() => onChange(toggleOnly && value === penalty ? 'ok' : penalty)}

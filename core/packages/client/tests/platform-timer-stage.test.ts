@@ -2,6 +2,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readTimerStage, stageFromTimerBackup } from '@/lib/platform-timer-stage';
 import { sessionFetch } from '@/lib/session-fetch';
+import { DEFAULTS } from '@/app/[lang]/timer/_lib/settings';
+import { assessmentSettings, fixedAssessmentSetting } from '@/app/[lang]/timer/_shell/assessmentSettings';
+import { usesStackmatPads } from '@/components/stackmat-catalog';
 
 vi.mock('@/lib/session-fetch', () => ({sessionFetch: vi.fn()}));
 vi.mock('@/lib/admin-api', () => ({authHeaders: () => ({})}));
@@ -32,4 +35,32 @@ it('falls back to an account snapshot only for signed-in users', async () => {
   vi.mocked(sessionFetch).mockResolvedValueOnce(Response.json(meta))
     .mockResolvedValueOnce(Response.json({...meta, blob: snapshot(Array(5).fill(15000))}));
   expect(await readTimerStage('42', signal)).toBe('sub15');
+});
+
+it('enables ordinary input and disables solution aids for tests without changing practice settings', () => {
+  const practice = Object.freeze({
+    ...DEFAULTS, timerDisplayMode: 'stackmat-g5', stackmatInputMode: '4-pad',
+    timingEnabled: false, hideTime: true, showCubePreview: true, autoOpenSolution: true,
+    liveSolutionAnalysis: true, scrambleSource: 'manual', manualScrambles: 'R U', holdMs: 300, inspectionSec: 15,
+  } as const);
+  const test = assessmentSettings(practice);
+  expect(usesStackmatPads(practice)).toBe(true);
+  expect(usesStackmatPads(test)).toBe(false);
+  expect(test).toMatchObject({ timingEnabled: true, hideTime: false, showCubePreview: true,
+    autoOpenSolution: false, liveSolutionAnalysis: false, scrambleSource: 'random', holdMs: 300, inspectionSec: 15 });
+  expect(fixedAssessmentSetting('showCubePreview')).toBe(false);
+  expect(fixedAssessmentSetting('autoOpenSolution')).toBe(true);
+  expect(fixedAssessmentSetting('inspectionSec')).toBe(false);
+  expect(practice).toMatchObject({ timingEnabled: false, showCubePreview: true, scrambleSource: 'manual' });
+});
+
+it('inherits Solo scramble preview visibility, visualization and layout without enabling solution hints', () => {
+  expect(assessmentSettings(DEFAULTS).showCubePreview).toBe(true);
+  for (const showCubePreview of [true, false]) {
+    for (const prefer3D of [true, false]) {
+      const soloLayout = { ...DEFAULTS.soloLayout, hideCubePreview: !showCubePreview };
+      const view = assessmentSettings({ ...DEFAULTS, showCubePreview, prefer3D, soloLayout, autoOpenSolution: true });
+      expect(view).toMatchObject({ showCubePreview, prefer3D, soloLayout, autoOpenSolution: false });
+    }
+  }
 });

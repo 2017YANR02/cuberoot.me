@@ -171,6 +171,8 @@ psql "$DATABASE_URL" -c 'SELECT filename, applied_at FROM _schema_migrations ORD
 
 - `0412_platform_timer_assignments.sql` 新增账号的主练项目和逐把作业成绩。成绩关联提交时的已发布课时修订，按作业版本累计达标次数，同一账号的同一把成绩只记一次。注销账号时两表均级联删除。
 - `0413_platform_continuity_metrics.sql` 保存慢拧实测步数、最长停顿和用于去重的轨迹摘要。原始转动记录只用于本次校验。
+- `0416_platform_timer_manual_completions.sql` 单独记录用户按课时和作业版本手动完成的时间，保留实际计时和达标把数。注销账号时级联删除。
+- `0417_platform_course_distribution.sql` 允许单独关闭课程公开展示，保留已发放的学习权益。历史待审内容转为已撤回，保留候选版本供讲师编辑，不自动发布。同步隐藏历史停用讲师的名片和关联课程，解除失效的课程归属。
 
 ### 线上比赛费用
 

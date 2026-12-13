@@ -1,7 +1,7 @@
 import { requirePlatformAdmin } from '../auth.js';
-import { platformQuery, platformDb, withIdempotency, sendMutation } from '../db.js';
+import { publicCourse, platformQuery, platformDb, withIdempotency, sendMutation } from '../db.js';
 import { notFound, badRequest } from '../errors.js';
-import { publicCache, privateNoStore } from '../http.js';
+import { privateNoStore } from '../http.js';
 import {
   pagination,
   resourceId,
@@ -106,11 +106,15 @@ export function registerPathRoutes(platformCatalogRoutes: Hono): void {
         p.description_zh AS "descriptionZh", p.description_en AS "descriptionEn",
         p.status, p.published_at AS "publishedAt", COUNT(i.ordinal)::int AS "itemCount"
       FROM platform_learning_paths p
-      LEFT JOIN platform_learning_path_items i ON i.path_id = p.id
+      LEFT JOIN platform_learning_path_items i ON i.path_id = p.id AND EXISTS (
+        SELECT 1 FROM platform_courses c
+        LEFT JOIN platform_lessons l ON l.course_id=c.id AND l.id=i.lesson_id AND l.status='published'
+        WHERE c.id=COALESCE(i.course_id, l.course_id) AND ${publicCourse('c', true)}
+      )
       WHERE p.status = 'published' AND ($3='' OR p.title_zh ILIKE '%'||$3||'%' OR p.title_en ILIKE '%'||$3||'%')
       GROUP BY p.id ORDER BY CASE WHEN $4='title' THEN COALESCE(NULLIF(p.title_zh,''),p.title_en) END ASC, p.updated_at DESC, p.id LIMIT $1 OFFSET $2
     `, [pageSize, offset,q,c.req.query('sort')??'updated']);
-    publicCache(c, rows.length > 0);
+    privateNoStore(c);
     return c.json({ paths: rows, page, pageSize, total:Number(rows[0]?.resultTotal??0) });
   });
 
@@ -124,7 +128,7 @@ export function registerPathRoutes(platformCatalogRoutes: Hono): void {
           'courseSlug', c.slug, 'lessonSlug', l.slug, 'lessonCourseId', l.course_id::text,
           'totalLessons', CASE WHEN i.lesson_id IS NOT NULL THEN 1 ELSE (SELECT COUNT(*) FROM platform_lessons pl WHERE pl.course_id=i.course_id AND pl.status='published') END,
           'titleZh', COALESCE(cr.title_zh, lr.title_zh), 'titleEn', COALESCE(cr.title_en, lr.title_en)
-        ) ORDER BY i.ordinal) FILTER (WHERE i.ordinal IS NOT NULL AND (c.status='published' OR (lesson_course.status='published' AND l.status='published'))), '[]'::jsonb) AS items
+        ) ORDER BY i.ordinal) FILTER (WHERE i.ordinal IS NOT NULL AND (${publicCourse('c', true)} OR (${publicCourse('lesson_course', true)} AND l.status='published'))), '[]'::jsonb) AS items
       FROM platform_learning_paths p
       LEFT JOIN platform_learning_path_items i ON i.path_id = p.id
       LEFT JOIN platform_courses c ON c.id = i.course_id

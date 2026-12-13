@@ -29,6 +29,11 @@ const upgrades = [
   ['0412_platform_timer_assignments.sql', relation('platform_timer_assignment_attempts')],
   ['0413_platform_continuity_metrics.sql', column('platform_timer_assignment_attempts', 'trace_digest')],
   ['0414_competition_base_fee.sql', column('platform_competitions', 'base_fee_minor')],
+  ['0415_platform_video_publication.sql', `to_regprocedure('public.platform_publish_video_course(uuid,bigint)') IS NOT NULL`],
+  ['0416_platform_timer_manual_completions.sql', relation('platform_timer_manual_completions')],
+  ['0417_platform_course_distribution.sql', `EXISTS (
+    SELECT FROM pg_constraint WHERE conrelid='public.platform_courses'::regclass
+    AND conname='platform_courses_listed_only' AND pg_get_constraintdef(oid) NOT LIKE '%is_public%')`],
 ] as const;
 
 export async function prepareDevDatabase(container: string) {

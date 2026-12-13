@@ -6,6 +6,13 @@ export function titleFor(t: ReturnType<typeof useT>, definition: PlatformRouteDe
   return t(definition.title.zh, definition.title.en);
 }
 
+export function instructorRevocation(name: string) {
+  return {
+    zh: `确定撤销「${name}」的讲师权限？其公开主页将隐藏，所授课程和视频将下架。已有学习权益和订单将保留。重新申请需经管理员审核。`,
+    en: `Revoke instructor access for “${name}”? Their public profile, courses and videos will be delisted. Existing learner access and orders will be kept. Reapplying requires administrator approval.`,
+  };
+}
+
 export function instructorApplicationStatus(status: string, t: ReturnType<typeof useT>): string {
   switch (status) {
     case 'pending': return t('待审核', 'Pending review');

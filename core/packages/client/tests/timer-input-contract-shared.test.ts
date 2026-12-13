@@ -505,7 +505,7 @@ describe('Web migration consumes the shared contract', () => {
           layoutEditingRef: { current: blocked === 'layout' },
           simulationFile: undefined,
           trainingTimingModeRef: { current: () => mode },
-          getSettings: () => ({ timingEnabled: blocked !== 'timing-disabled' }),
+          timingOn: () => blocked !== 'timing-disabled',
           attemptCanStartRef: { current: blocked !== 'unready' },
           smartCubeSoloController: { getGuidanceSnapshot: () => ({ match: blocked !== 'mismatch' }) },
           phaseSnapshotRef: { current: 'idle' },

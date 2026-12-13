@@ -188,6 +188,8 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
 
  it.each(['published', 'unlisted'])('enforces %s course enrollment mode before quoting or granting access', async status => {
   state.userId = 1;
+  await db`INSERT INTO app_users(id) VALUES(5000) ON CONFLICT DO NOTHING`;
+  await db`INSERT INTO platform_instructors(user_id,display_name_snapshot) VALUES(5000,'Publisher') ON CONFLICT DO NOTHING`;
   for (const mode of ['invite', 'admin_grant', 'free', 'purchase']) {
    const courseId = randomUUID();
    await db.begin(async tx => {
@@ -195,6 +197,7 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
       VALUES($1,$2,$3,1,$4,0,'CNY',NOW())`, [courseId, `mode-${mode}-${courseId}`, status, mode]);
     await tx.unsafe(`INSERT INTO platform_course_revisions(course_id,revision,title_zh,title_en,status,content_hash,published_at)
       VALUES($1,1,'课程','Course','published',decode(repeat('ab',32),'hex'),NOW())`, [courseId]);
+    await tx`INSERT INTO platform_course_owners(course_id,instructor_id,role) SELECT ${courseId}, id,'owner' FROM platform_instructors WHERE user_id=5000`;
    });
    const payload = { items: [{ courseId }] };
    if (mode === 'purchase') {
@@ -209,6 +212,9 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
     expect(quote.status, JSON.stringify(await quote.json())).toBe(200);
     expect(order.status, JSON.stringify(await order.json())).toBe(201);
     expect((await db.unsafe('SELECT status FROM platform_course_entitlements WHERE user_id=1 AND course_id=$1', [courseId]))[0].status).toBe('active');
+    await db`UPDATE platform_course_owners SET status='inactive' WHERE course_id=${courseId}`;
+    expect((await write('/v1/platform/orders/quote', payload)).status).toBe(404);
+    expect((await write('/v1/platform/orders', payload)).status).toBe(404);
    } else {
     expect(quote.status, `${mode}: ${JSON.stringify(await quote.json())}`).toBe(404);
     expect(order.status, `${mode}: ${JSON.stringify(await order.json())}`).toBe(404);

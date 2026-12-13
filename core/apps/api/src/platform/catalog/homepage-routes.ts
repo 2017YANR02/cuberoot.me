@@ -1,7 +1,7 @@
 import type { Hono } from 'hono';
 import { PLATFORM_HOME_AUTO_SECTIONS, PLATFORM_HOME_CONTENT_TYPES, isPlatformHomepageCover, type PlatformHomeAutoSection, type PlatformHomeContent, type PlatformHomeFeaturedItem, type PlatformHomepageSettings, type PlatformHomeReference, type PlatformHomeSlide } from '@cuberoot/shared/platform';
 import { requirePlatformAdmin } from '../auth.js';
-import { ACTIVE_COURSE_LEARNER_PREDICATE, PUBLIC_DIRECTORY_ENTRY_PREDICATE, platformDb, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../db.js';
+import { publicCourse, ACTIVE_COURSE_LEARNER_PREDICATE, PUBLIC_DIRECTORY_ENTRY_PREDICATE, platformDb, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../db.js';
 import { badRequest } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { enumField, isObject, isoTimestampField, nullableStringField, readJsonObject, stringArrayField, stringField } from '../validation.js';
@@ -28,9 +28,9 @@ async function readContent(db: PlatformDb, refs: PlatformHomeReference[] | null)
         (SELECT string_agg(COALESCE(NULLIF(t.name_zh,''),NULLIF(t.name_en,''),i.display_name_snapshot), ' · ' ORDER BY i.display_name_snapshot)
          FROM platform_course_owners co JOIN platform_instructors i ON i.id=co.instructor_id
          LEFT JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id AND t.kind='teacher'
-         WHERE co.course_id=c.id AND co.status='active' AND i.status='active') AS "instructorNames"
+         WHERE co.course_id=c.id AND co.status='active' AND co.role IN ('owner', 'co_instructor') AND i.status='active' AND i.user_id IS NOT NULL) AS "instructorNames"
       FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
-      WHERE c.is_public AND c.status='published'
+      WHERE ${publicCourse('c', true)}
       UNION ALL
       SELECT t.kind, t.id::text, t.name_zh, t.name_en, LEFT(t.description_zh, 480), LEFT(t.description_en, 480),
         (SELECT image->>'url' FROM jsonb_array_elements(t.images) image
@@ -60,7 +60,7 @@ async function readRankedContent(db: PlatformDb): Promise<RankedContent[]> {
       GROUP BY e.course_id
     ), ranked AS (
       SELECT c.id::text AS id, c.published_at, COALESCE(l.total, 0) AS total, COALESCE(l.weekly, 0) AS weekly
-      FROM platform_courses c LEFT JOIN learner_counts l ON l.course_id=c.id WHERE c.is_public AND c.status='published'
+      FROM platform_courses c LEFT JOIN learner_counts l ON l.course_id=c.id WHERE ${publicCourse('c', true)}
     )
     (SELECT 'popular' AS section, 'course' AS type, id FROM ranked WHERE total>0 ORDER BY total DESC, published_at DESC, id LIMIT 1)
     UNION ALL

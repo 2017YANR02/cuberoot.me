@@ -164,8 +164,8 @@ export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   route({ id: 'instructor', pattern: 'instructor', area: 'instructor', access: 'instructor', kind: 'dashboard', title: text('讲师工作台', 'Instructor workspace'), resource: 'instructor-courses' }),
   route({ id: 'instructor-courses', pattern: 'instructor/courses', area: 'instructor', access: 'instructor', kind: 'collection', title: text('讲师课程', 'Instructor courses'), resource: 'instructor-courses', actions: ['save-instructor-course', 'delete-course'] }),
   route({ id: 'instructor-video-new', pattern: 'instructor/videos/new', area: 'instructor', access: 'instructor', kind: 'form', title: text('发布视频', 'Publish video'), resource: 'instructor-application', actions: ['save-instructor-course', 'save-course-lesson'] }),
-  route({ id: 'instructor-course', pattern: 'instructor/courses/:id', area: 'instructor', access: 'instructor', kind: 'detail', title: text('管理课程', 'Manage course'), resource: 'instructor-courses', actions: ['save-instructor-course', 'delete-course', 'save-course-lesson', 'delete-course-lesson', 'save-course-quiz', 'delete-course-quiz', 'withdraw-content-review'] }),
-  route({ id: 'instructor-lesson-edit', pattern: 'instructor/courses/:id/lessons/:lessonId/edit', area: 'instructor', access: 'instructor', kind: 'detail', title: text('编辑课时', 'Edit lesson'), resource: 'instructor-courses', actions: ['save-course-lesson', 'delete-course-lesson', 'save-course-quiz', 'delete-course-quiz', 'withdraw-content-review'] }),
+  route({ id: 'instructor-course', pattern: 'instructor/courses/:id', area: 'instructor', access: 'instructor', kind: 'detail', title: text('管理课程', 'Manage course'), resource: 'instructor-courses', actions: ['save-instructor-course', 'delete-course', 'save-course-lesson', 'delete-course-lesson', 'save-course-quiz', 'delete-course-quiz'] }),
+  route({ id: 'instructor-lesson-edit', pattern: 'instructor/courses/:id/lessons/:lessonId/edit', area: 'instructor', access: 'instructor', kind: 'detail', title: text('编辑课时', 'Edit lesson'), resource: 'instructor-courses', actions: ['save-course-lesson', 'delete-course-lesson', 'save-course-quiz', 'delete-course-quiz'] }),
   route({ id: 'instructor-lesson-new', pattern: 'instructor/courses/:id/lessons/new', area: 'instructor', access: 'instructor', kind: 'form', title: text('新增课时', 'Add lesson'), resource: 'instructor-courses', actions: ['save-course-lesson'] }),
   route({ id: 'instructor-students', pattern: 'instructor/students', area: 'instructor', access: 'instructor', kind: 'collection', title: text('学员', 'Learners'), resource: 'instructor-students', actions: ['issue-certificate'] }),
   route({ id: 'instructor-earnings', pattern: 'instructor/earnings', area: 'instructor', access: 'instructor', kind: 'dashboard', title: text('收入与结算', 'Earnings and payouts'), resource: 'instructor-earnings' }),
@@ -196,8 +196,8 @@ export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   route({ id: 'admin-application', pattern: 'admin/teacher-applications/:id', area: 'admin', access: 'admin', kind: 'detail', title: text('讲师申请审核', 'Instructor application review'), resource: 'admin-applications', actions: ['admin-review'] }),
   route({ id: 'admin-applications', pattern: 'admin/teacher-applications', area: 'admin', access: 'admin', kind: 'collection', title: text('讲师申请', 'Instructor applications'), resource: 'admin-applications' }),
   route({ id: 'admin-coupons', pattern: 'admin/coupons', area: 'admin', access: 'admin', kind: 'collection', title: text('优惠券', 'Coupons'), resource: 'admin-coupons', actions: ['admin-save', 'admin-delete'] }),
-  route({ id: 'admin-course', pattern: 'admin/courses/:id', area: 'admin', access: 'admin', kind: 'detail', title: text('审核课程', 'Review course'), resource: 'admin-courses', actions: ['decide-content-review'] }),
-  route({ id: 'admin-courses', pattern: 'admin/courses', area: 'admin', access: 'admin', kind: 'collection', title: text('课程审核', 'Course reviews'), resource: 'admin-courses' }),
+  route({ id: 'admin-course', pattern: 'admin/courses/:id', area: 'admin', access: 'admin', kind: 'detail', title: text('管理课程', 'Manage course'), resource: 'admin-courses', actions: ['admin-save', 'hide-course-review'] }),
+  route({ id: 'admin-courses', pattern: 'admin/courses', area: 'admin', access: 'admin', kind: 'collection', title: text('课程管理', 'Course management'), resource: 'admin-courses' }),
   route({ id: 'admin-paths', pattern: 'admin/paths', area: 'admin', access: 'admin', kind: 'collection', title: text('学习路径管理', 'Learning path management'), resource: 'admin-paths', actions: ['admin-save'] }),
   route({ id: 'admin-event-new', pattern: 'admin/events/new', area: 'admin', access: 'admin', kind: 'form', title: text('新建活动', 'New event'), resource: 'admin-events', actions: ['admin-save'] }),
   route({ id: 'admin-event', pattern: 'admin/events/:id', area: 'admin', access: 'admin', kind: 'detail', title: text('编辑活动', 'Edit event'), resource: 'admin-events', actions: ['admin-save'] }),
@@ -205,7 +205,6 @@ export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   route({ id: 'admin-event-analytics', pattern: 'admin/analytics', area: 'admin', access: 'admin', kind: 'dashboard', title: text('业务分析', 'Business analytics'), resource: 'admin-analytics' }),
   route({ id: 'admin-logs', pattern: 'admin/logs', area: 'admin', access: 'admin', kind: 'collection', title: text('操作日志', 'Audit logs'), resource: 'admin-logs' }),
   route({ id: 'admin-payouts', pattern: 'admin/payouts', area: 'admin', access: 'admin', kind: 'collection', title: text('讲师结算', 'Instructor payouts'), resource: 'admin-payouts', actions: ['admin-payout-generate', 'admin-payout-approve', 'admin-payout-refresh', 'admin-payout'] }),
-  route({ id: 'admin-teacher-new', pattern: 'admin/teachers/new', area: 'admin', access: 'admin', kind: 'form', title: text('新建讲师', 'New instructor'), resource: 'admin-teachers', actions: ['admin-save'], description: text('把现有主站账号接入 Platform 讲师工作区，可同时关联公开讲师名录。', 'Connect an existing main-site account to the Platform instructor workspace and optionally link its public teacher profile.') }),
   route({ id: 'admin-teacher', pattern: 'admin/teachers/:id', area: 'admin', access: 'admin', kind: 'detail', title: text('编辑讲师', 'Edit instructor'), resource: 'admin-teachers', actions: ['admin-save', 'admin-delete'] }),
   route({ id: 'admin-teachers', pattern: 'admin/teachers', area: 'admin', access: 'admin', kind: 'collection', title: text('讲师管理', 'Instructor management'), resource: 'admin-teachers', actions: ['admin-delete'] }),
   route({ id: 'admin-invites', pattern: 'admin/invites', area: 'admin', access: 'admin', kind: 'collection', title: text('兑换码管理', 'Redemption code management'), resource: 'admin-invites', actions: ['admin-save', 'admin-delete', 'admin-invite-batch', 'admin-invite-order', 'admin-invite-revoke'] }),
@@ -246,7 +245,8 @@ function matchDefinition(definition: PlatformRouteDefinition, segments: readonly
 }
 
 export function matchPlatformRoute(segments: readonly string[]): PlatformRouteMatch | null {
-  // A retired creation URL must not resolve as a managed course slug.
+  // A retired creation URL must not resolve as an instructor ID or managed course slug.
+  if (segments[0] === 'admin' && segments[1] === 'teachers' && segments[2] === 'new') return null;
   if ((segments[0] === 'instructor' || segments[0] === 'admin') && segments[1] === 'courses' && segments[2] === 'new') return null;
   const candidates = PLATFORM_ROUTES
     .map((definition) => ({ definition, score: patternParts(definition.pattern).filter((part) => !part.startsWith(':')).length }))

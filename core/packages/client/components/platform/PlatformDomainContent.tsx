@@ -97,7 +97,7 @@ function LessonGate({ status, courseId, enrollmentMode, courseCover }: {
   if (status === 403) {
     const invite = enrollmentMode === 'invite';
     const action = invite ? t('兑换课程', 'Redeem course') : enrollmentMode === 'purchase' ? t('前往购买课程', 'Buy this course')
-      : enrollmentMode === 'free' ? t('前往免费报名', 'Enroll for free') : t('查看课程与解锁方式', 'View course and access options');
+      : enrollmentMode === 'free' ? t('前往免费报名', 'Enroll for free') : t('查看课程目录', 'View course lessons');
     return <div className="platform-locked-media">
       <div className="platform-locked-media-visual" aria-hidden="true">{courseCover ? <img src={courseCover} alt="" /> : <VisualCube view="iso" size={240} local alt="" />}</div>
       <AppLink className="platform-button platform-button-primary platform-locked-media-action" href={lessonUnlockHref(courseId, enrollmentMode)} prefetch={false}>
@@ -381,7 +381,8 @@ export function PlatformDomainContent({ definition, entity, params, previewRedir
     return <PlatformClassroom key={entity.id} courseId={entity.id} lessonId={active.id} title={active.title}
       lessons={directory} locked={active.locked} startTime={lessonStartTime} onSelectLesson={select}
       renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} courseId={entity.id}
-        enrollmentMode={string(data.enrollmentMode) ?? undefined} courseCover={courseCover}
+        lockedNext={data.isPublic !== false && mediaProps.lockedNext}
+        enrollmentMode={data.isPublic === false ? undefined : string(data.enrollmentMode) ?? undefined} courseCover={courseCover}
         canEditCover={canEditCover} autoContinue={autoContinue} onAutoContinueChange={updateAutoContinue}
         autoPlay={autoPlayLessonId === active.id} />} />;
   }

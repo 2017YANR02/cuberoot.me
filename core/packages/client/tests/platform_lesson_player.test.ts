@@ -43,6 +43,7 @@ vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string, en: string) => locale.
 vi.mock('@/components/AppLink', () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => createElement('a', { href, className }, children) }));
 vi.mock('@/components/platform/PlatformQrLanding', () => ({ PlatformQrLanding: () => null }));
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: vi.fn() }) }));
+import { notifyHomework } from '@/lib/platform-timer-task';
 import { PlatformDomainContent } from '@/components/platform/PlatformDomainContent';
 import { PlatformInstructorLessonCreate, PlatformLessonVideoUpload } from '@/components/platform/PlatformInstructorLessonCreate';
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
@@ -571,6 +572,27 @@ it('keeps legacy classroom links usable without advertising entitled lessons as 
   } finally { await act(async () => root.unmount()); }
 });
 
+it('keeps a partial grant playable without offering checkout for a delisted course', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  const render = (selectedLessonId: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+    definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+    entity: { id: 'delisted', title: '课程', data: {
+      isPublic: false, enrollmentMode: 'purchase', lessonAccess: [{ id: 'first' }],
+      lessons: [{ id: 'first', titleZh: '第一课', accessScope: 'entitled' }, { id: 'second', titleZh: '第二课', accessScope: 'public' }],
+    } },
+    params: { id: 'delisted' }, selectedLessonId,
+  })));
+  try {
+    await render('first');
+    expect(host.querySelector('video')).not.toBeNull();
+    expect(host.querySelector('.platform-classroom-unlock-next')).toBeNull();
+    await render('second');
+    expect(host.querySelector('video')).toBeNull();
+    expect(host.querySelector('.platform-locked-media-action')?.getAttribute('href')).toBe('/platform/courses/delisted');
+    expect(host.textContent).not.toContain('购买课程');
+  } finally { await act(async () => root.unmount()); }
+});
+
 it('opens instructor-selected trial lessons in the same public classroom and keeps the rest locked', async () => {
   const lessons = [
     { id: 'new-preview', slug: 'lesson-random-1', titleZh: '第一节立方体', accessScope: 'public' },
@@ -943,7 +965,7 @@ it('lets an instructor add optional video chapters when submitting an uploaded l
   }));
   const host = document.createElement('div'), root = createRoot(host);
   document.body.append(host);
-  const runAction = vi.fn().mockResolvedValue({ lesson: { id: 'new-lesson', reviewStatus: 'pending', courseReviewId: 'course-review' } });
+  const runAction = vi.fn().mockResolvedValue({ lesson: { id: 'new-lesson', status: 'published' } });
   try {
     await act(async () => root.render(createElement(PlatformInstructorLessonCreate, {
       definition: { id: 'instructor-lesson-new' } as PlatformRouteDefinition,
@@ -963,13 +985,13 @@ it('lets an instructor add optional video chapters when submitting an uploaded l
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, '动作演示');
       title.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    const submit = [...host.querySelectorAll('button')].find(button => button.textContent === '提交审核')!;
+    const submit = [...host.querySelectorAll('button')].find(button => button.textContent === '发布课时')!;
     await act(async () => submit.click());
     expect(runAction).toHaveBeenCalledWith('save-course-lesson', 'course', expect.objectContaining({
       driveVideo: 'uploaded-video', status: 'published', accessScope: 'public',
       videoChapters: [{ startSeconds: 0, titleZh: '动作演示', titleEn: '动作演示' }],
     }));
-    expect(host.textContent).toContain('课程和课时已提交审核。');
+    expect(host.textContent).toContain('课时已发布。');
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -977,7 +999,7 @@ it('lets an instructor add optional video chapters when submitting an uploaded l
   }
 });
 
-it('retries the cover on the existing lesson draft before submitting it for review', async () => {
+it('retries the cover on the existing lesson draft before publishing it', async () => {
   access.user = { id: 42, uid: 42 };
   const key = 'cuberoot:platform:lesson-create:v1:42:course';
   localStorage.setItem(key, JSON.stringify({
@@ -989,7 +1011,7 @@ it('retries the cover on the existing lesson draft before submitting it for revi
   const runAction = vi.fn()
     .mockResolvedValueOnce({ lesson: { id: 'new-lesson' } })
     .mockResolvedValueOnce(undefined)
-    .mockResolvedValueOnce({ lesson: { id: 'new-lesson', reviewStatus: 'pending', courseReviewId: null } });
+    .mockResolvedValueOnce({ lesson: { id: 'new-lesson', status: 'published' } });
   uploadCover.mockRejectedValueOnce(new TypeError('Connection interrupted'));
   try {
     await act(async () => root.render(createElement(PlatformInstructorLessonCreate, {
@@ -997,7 +1019,7 @@ it('retries the cover on the existing lesson draft before submitting it for revi
       entity: { id: 'course', title: 'Course', status: 'draft', data: { reviewStatus: 'pending' } },
       params: { id: 'course' }, busy: null, runAction,
     })));
-    expect(host.textContent).toContain('视频审核通过后，课程会自动显示在首页。');
+    expect(host.textContent).toContain('发布本节课时将同时发布课程。');
     const editor = host.querySelector<HTMLDetailsElement>('.platform-video-cover-editor')!;
     await act(async () => {
       editor.open = true;
@@ -1009,7 +1031,7 @@ it('retries the cover on the existing lesson draft before submitting it for revi
       Object.defineProperty(coverInput, 'files', { value: [cover] });
       coverInput.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    const submit = [...host.querySelectorAll('button')].find(button => button.textContent === '提交审核')!;
+    const submit = [...host.querySelectorAll('button')].find(button => button.textContent === '发布课时')!;
     await act(async () => submit.click());
     expect(host.textContent).toContain('课时已保存为草稿，封面上传未完成。');
     expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ lessonId: 'new-lesson', pendingCoverName: 'cover.png' });
@@ -1020,12 +1042,12 @@ it('retries the cover on the existing lesson draft before submitting it for revi
     expect(runAction).toHaveBeenNthCalledWith(2, 'save-course-lesson', 'course', expect.objectContaining({
       lessonId: 'new-lesson', status: 'published',
     }));
-    expect(host.textContent).toContain('未能确认送审结果。');
+    expect(host.textContent).toContain('未能确认发布结果。');
     await act(async () => submit.click());
     expect(runAction.mock.calls[2][2].requestKey).toBe(runAction.mock.calls[1][2].requestKey);
     expect(uploadCover).toHaveBeenCalledTimes(2);
     expect(localStorage.getItem(key)).toBeNull();
-    expect(host.textContent).toContain('课时已提交审核。');
+    expect(host.textContent).toContain('课程和课时已发布。');
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -1319,4 +1341,41 @@ it('can replace an unavailable completed upload with the same file without reusi
     expect(uploadSession.mock.calls[0][0].name).not.toBe('stale-name.mp4');
     expect(onVideoChange).toHaveBeenLastCalledWith(expect.objectContaining({ nodeId: 'fresh-node' }), true);
   } finally { await act(async () => root.unmount()); }
+});
+
+it.each([true, false])('syncs assignment progress between the outline and the entitled lesson (isPublic=%s)', async isPublic => {
+  access.user = { id: 5, uid: 5 };
+  const host = document.createElement('div'), root = createRoot(host);
+  const task = { eventId: '333', targetCount: 5, maxMs: 10000, minTps: 3 };
+  const row = { isPublic, courseId: 'course', lessonId: 'first', titleZh: '练习课', timerTask: task, attemptCount: 2, qualifiedCount: 2, completed: false };
+  const items = [{ ...row, taskVersion: 'a' }, { ...row, taskVersion: 'b' }];
+  lessonData.mockReturnValue({ mediaId: 'media', timerTasks: [task, task] });
+  learningRequest.mockImplementation(async path => path === '/me/lesson-tasks'
+    ? { items: [...items, { ...row, courseId: 'other', taskVersion: 'c' }] }
+    : path.endsWith('/timer-task?all=1') ? { items }
+      : { progress: { positionSeconds: 0, progressBps: 0, status: 'in_progress' }, notes: [], attempts: [], lessons: [] });
+  const entity = { id: 'course', title: 'Course', data: {
+    isPublic, lessonAccess: [{ id: 'first' }], lessons: [{ id: 'first', titleZh: '练习课', accessScope: 'entitled' }],
+  } };
+  const render = (id: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+    definition: { id } as PlatformRouteDefinition, entity, params: { id: 'course', lessonId: 'first' },
+  })));
+  try {
+    await render('course-detail');
+    expect(host.querySelectorAll('.platform-course-lesson-rows .platform-task-row')).toHaveLength(2);
+    expect(host.querySelector('.platform-course-lesson-rows .platform-task-meter')?.textContent).toContain('已达标 2 / 5 把');
+    Object.assign(items[0], { completed: true, completionMethod: 'manual' });
+    await act(async () => notifyHomework());
+    expect(host.querySelector('.platform-task-complete')?.textContent).toContain('已手动完成');
+    await render('course-lesson');
+    expect(host.querySelector('.platform-classroom-task .platform-task-complete')?.textContent).toContain('已手动完成');
+    Object.assign(items[1], { completed: true, qualifiedCount: 5, attemptCount: 6, completionMethod: 'automatic' });
+    await act(async () => notifyHomework());
+    const list = host.querySelector('.platform-classroom-task')!;
+    expect([...list.querySelectorAll('progress')].map(item => item.value)).toEqual([2, 5]);
+    expect(list.querySelector('.study-task-count')?.textContent).toBe('已完成 2 / 2 项');
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.removeItem('cuberoot:platform:last-task-lesson:u5');
+  }
 });

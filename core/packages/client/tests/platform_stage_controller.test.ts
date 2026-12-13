@@ -21,7 +21,7 @@ let session: StageAssessmentSession;
 vi.mock('@/app/[lang]/timer/_shell/SoloView', () => ({
   default: ({ assessment }: { assessment: StageAssessmentSession }) => {
     session = assessment;
-    return createElement('main', null, session.progress, session.actions);
+    return createElement('main', null, session.progress, session.statistics, session.devices, session.actions);
   },
 }));
 
@@ -80,6 +80,10 @@ it('resumes a legacy draft, scores five Solo results and syncs only assessment f
   expect(session.solves).toHaveLength(5);
   const average = document.querySelector('.stage-test-average strong')!;
   expect(average.textContent).toBe('4.33');
+  const result = document.querySelector('.stage-test-results')!;
+  expect(result.querySelectorAll('.stage-test-scores li')).toHaveLength(5);
+  expect(result.querySelectorAll('.stage-test-scores li[data-dropped]')).toHaveLength(2);
+  expect(result.querySelector('.course-penalty span')?.textContent).toBe('第 5 把罚时');
   act(() => button('DNF').click());
   expect(average.textContent).toBe('DNF');
   expect(readStageAssessment('u1')?.ao5Ms).toBeNull();
@@ -147,4 +151,18 @@ it('keeps the timer rail and assessment result on the same centisecond scoring r
   expect(document.querySelector('.stage-test-average strong')?.textContent).toBe(session.ao5Label);
   act(() => button('DNF').click());
   expect(session.ao5Label).toBe('DNF');
+});
+
+it('shows each timed solve and advances the active slot without exposing unrelated statistics', () => {
+  render();
+  const strip = host.querySelector('.stage-test-scores')!;
+  expect(strip.querySelector('[aria-current=step]')).toBe(strip.children[0]);
+  expect(strip.querySelectorAll('[data-filled]')).toHaveLength(0);
+  solve(1);
+  expect(strip.querySelectorAll('[data-filled]')).toHaveLength(1);
+  expect(strip.querySelector('[aria-current=step]')).toBe(strip.children[1]);
+  expect(strip.children[0].textContent).toContain('1.00');
+  act(() => button('+2').click());
+  expect(strip.children[0].textContent).toContain('3.00+');
+  expect(host.querySelector('.stage-test-controls')?.textContent).toContain('上把罚时');
 });

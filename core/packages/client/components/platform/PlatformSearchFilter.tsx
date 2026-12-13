@@ -25,7 +25,10 @@ function FilterGroup({ group, values, onSelect }: { group: PlatformFilterGroup; 
   const t = useT();
   const [search, setSearch] = useState('');
   const query = search.trim().toLocaleLowerCase();
-  const options = availableOptions(group, values).filter(option => !query
+  const available = availableOptions(group, values);
+  if (available.length === 1 && available[0].value === group.defaultValue && values[group.id] === group.defaultValue
+    && group.options.some(option => option.dependsOn)) return null;
+  const options = available.filter(option => !query
     || `${option.label} ${option.value} ${option.searchText ?? ''}`.toLocaleLowerCase().includes(query));
   return <fieldset className="platform-filter-group">
     <legend>{group.label}</legend>

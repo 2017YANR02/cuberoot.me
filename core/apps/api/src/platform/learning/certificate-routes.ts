@@ -73,7 +73,7 @@ export function registerCertificateRoutes(platformLearningRoutes: Hono): void {
     const recipientName = stringField(body, 'recipientName', { required: true, max: 200 })!;
     const imageMediaId = body.imageMediaId == null ? null : resourceId(stringField(body, 'imageMediaId', { max: 128 })!, 'imageMediaId');
     const result = await withIdempotency(c, actor, `learning.certificate:${courseId}:${userId}`, body, async (db) => {
-      const instructorId = await requireCourseOwner(db, actor, courseId);
+      const instructorId = await requireCourseOwner(db, actor, courseId, true);
       // Serialize issuance with the learner's own certificate claim.
       await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR NO KEY UPDATE', [userId]);
       const entitlements = await platformQuery<{ id: string; title: string }>(db, `

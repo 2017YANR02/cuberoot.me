@@ -1,5 +1,5 @@
 import { requirePlatformActor } from '../auth.js';
-import { platformQuery, platformDb, withIdempotency, sendMutation } from '../db.js';
+import { publicCourse, platformQuery, platformDb, withIdempotency, sendMutation } from '../db.js';
 import { notFound } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { resourceId, readJsonObject, enumField, booleanField } from '../validation.js';
@@ -14,7 +14,8 @@ async function mutateFavorite(c: Parameters<typeof requirePlatformActor>[0], for
   const column = targetType === 'course' ? 'course_id' : targetType === 'product' ? 'product_id' : targetType === 'news' ? 'news_article_id' : 'event_id';
   const table = targetType === 'course' ? 'platform_courses' : targetType === 'product' ? 'platform_products' : targetType === 'news' ? 'platform_news_articles' : 'platform_events';
   const result = await withIdempotency(c, actor, `learning.favorite:${targetType}:${targetId}`, body, async (db) => {
-    const exists = await platformQuery(db, `SELECT id::text FROM ${table} WHERE id = $1::uuid`, [targetId]);
+    const exists = await platformQuery(db, `SELECT id::text FROM ${table} c WHERE id = $1::uuid
+      ${enabled && targetType === 'course' ? `AND ${publicCourse('c')}` : ''}`, [targetId]);
     if (!exists[0]) notFound(targetType);
     if (enabled) {
       await platformQuery(db, `
@@ -46,7 +47,7 @@ export function registerFavoriteRoutes(platformLearningRoutes: Hono): void {
       LEFT JOIN platform_products product ON product.id = f.product_id
       LEFT JOIN platform_events event ON event.id = f.event_id
       LEFT JOIN platform_news_articles news ON news.id=f.news_article_id
-      WHERE f.user_id = $1 AND (f.course_id IS NULL OR course.status='published')
+      WHERE f.user_id = $1 AND (f.course_id IS NULL OR ${publicCourse('course', true)})
       ORDER BY f.created_at DESC
     `, [actor.userId]);
     privateNoStore(c);

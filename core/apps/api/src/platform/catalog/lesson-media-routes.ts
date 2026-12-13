@@ -7,25 +7,26 @@ import {
   COVER_EXT,
 } from '../../utils/music_upload.js';
 import { requirePlatformAdmin, requirePlatformActor } from '../auth.js';
-import { platformDb, platformQuery, withIdempotency, sendMutation } from '../db.js';
+import { platformDb, platformQuery, requireInstructor, withIdempotency, sendMutation } from '../db.js';
 import { notFound, badRequest, conflict } from '../errors.js';
 import { privateNoStore } from '../http.js';
-import { createPlatformMediaToken, platformMediaPath } from '../media_access.js';
+import { createPlatformMediaToken, lessonPreviewBinding, platformMediaPath } from '../media_access.js';
 import { authorizeCourseWrite, authorizePublishedCourseCover, courseKey, requiredParam, requireUnarchivedCourse } from './course-access.js';
 import { registerLessonImageRoutes } from './lesson-images.js';
 import { hashJson } from './course-fields.js';
-import { assertNoPendingContentReview, nextContentRevision, requiresContentReview, saveLessonWorkingDraft, submitContentReview } from './content-review.js';
+import { nextContentRevision, saveLessonWorkingDraft, withdrawPendingContentReview } from './content-review.js';
 import { type Context, type Hono } from 'hono';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, promises as fs } from 'node:fs';
 import path from 'node:path';
 
-function managedLessonAssetUrl(c: Context, lessonId: string, revision: number, asset: { id: string }, kind: 'media' | 'cover') {
-  const binding = `${kind === 'media' ? 'lesson-review' : 'lesson-review-cover'}:${lessonId}:${revision}`;
+function managedLessonAssetUrl(c: Context, lessonId: string, revision: number, asset: { id: string }, kind: 'media' | 'cover', instructorId: string | null) {
+  const binding = lessonPreviewBinding(kind, lessonId, revision, instructorId);
   const signed = createPlatformMediaToken({ mediaId: asset.id, binding });
   const url = new URL(`/v1/platform/lessons/${encodeURIComponent(lessonId)}/${kind}`, c.req.url);
   url.searchParams.set('token', signed.token);
   url.searchParams.set('revision', String(revision));
+  if (instructorId) url.searchParams.set('previewInstructor', instructorId);
   return { url: url.toString(), expiresAt: signed.expiresAt };
 }
 
@@ -46,7 +47,7 @@ async function managedLessonMedia(c: Context, admin: boolean): Promise<Response>
     LEFT JOIN LATERAL (
       SELECT candidate_revision,status FROM platform_content_reviews
       WHERE lesson_id=lesson.id AND quiz_id IS NULL AND base_revision=lesson.current_revision
-        AND lesson.status<>'archived' AND (NOT $3::boolean OR status<>'draft')
+        AND lesson.status<>'archived' AND NOT $3::boolean
       ORDER BY candidate_revision DESC,submitted_at DESC,id DESC LIMIT 1
     ) review ON true
     JOIN platform_lesson_revisions revision
@@ -61,9 +62,10 @@ async function managedLessonMedia(c: Context, admin: boolean): Promise<Response>
   `, [id, lessonKey, admin]);
   const row = rows[0];
   if (!row) notFound('Lesson');
-  const media = row.mediaId ? managedLessonAssetUrl(c, row.lessonId, row.revision, { id: row.mediaId }, 'media') : null;
+  const instructorId = actor.isAdmin ? null : await requireInstructor(db, actor);
+  const media = row.mediaId ? managedLessonAssetUrl(c, row.lessonId, row.revision, { id: row.mediaId }, 'media', instructorId) : null;
   const posterId = row.coverMediaId ?? (row.mediaMimeType?.startsWith('video/') ? row.mediaId : null);
-  const cover = posterId ? managedLessonAssetUrl(c, row.lessonId, row.revision, { id: posterId }, 'cover') : null;
+  const cover = posterId ? managedLessonAssetUrl(c, row.lessonId, row.revision, { id: posterId }, 'cover', instructorId) : null;
   privateNoStore(c);
   return c.json({
     mediaId: row.mediaId,
@@ -104,41 +106,33 @@ async function uploadLessonCover(c: Context, scope: 'admin' | 'instructor' | 'cl
       `platform.${scope}.lesson.cover:${courseKeyValue}:${lessonKey}`,
       { sha256, sizeBytes: received.sizeBytes, mimeType: received.mime }, async (db) => {
         const id = classroom ? await authorizePublishedCourseCover(db, actor, courseKeyValue, true)
-          : await authorizeCourseWrite(db, actor, courseKeyValue);
-        if (!classroom) await requireUnarchivedCourse(db, id, true);
+          : await authorizeCourseWrite(db, actor, courseKeyValue, true);
+        if (!classroom) await requireUnarchivedCourse(db, id);
         const rows = await platformQuery<{
-          id: string; currentRevision: number; status: string; slug: string; ordinal: number;
-          accessScope: string; lessonType: string | null;
+          id: string; currentRevision: number; status: string;
           titleZh: string; titleEn: string; bodyZh: unknown; bodyEn: unknown;
           mediaId: string | null; durationSeconds: number | null;
-          reviewMetadata: Record<string, unknown> | null; targetStatus: string | null; workingDraft: boolean;
-          liveCoverId: string | null; candidateCoverId: string | null; selectedRevision: number; sameLessonContent: boolean;
+          draftMetadata: Record<string, unknown> | null;
+          liveCoverId: string | null; candidateCoverId: string | null; selectedRevision: number;
         }>(db, `
           SELECT lesson.id::text AS id, lesson.current_revision AS "currentRevision",
             revision.title_zh AS "titleZh", revision.title_en AS "titleEn",
             revision.body_zh AS "bodyZh", revision.body_en AS "bodyEn",
             revision.media_id::text AS "mediaId", revision.duration_seconds AS "durationSeconds",
-            lesson.status, lesson.slug, lesson.ordinal, lesson.access_scope AS "accessScope", lesson.lesson_type AS "lessonType",
-            CASE WHEN $4::boolean AND review.status IN ('draft','rejected','withdrawn') THEN review.metadata END AS "reviewMetadata",
-            CASE WHEN $4::boolean AND review.status IN ('draft','rejected','withdrawn') THEN review.target_status END AS "targetStatus",
-            ($4::boolean AND review.status='draft') IS TRUE AS "workingDraft",
-            live_cover.id::text AS "liveCoverId",
-            candidate_cover.id::text AS "candidateCoverId", revision.revision AS "selectedRevision",
-            (ROW(revision.title_zh, revision.title_en, revision.body_zh, revision.body_en, revision.media_id, revision.duration_seconds)
-              IS NOT DISTINCT FROM
-              ROW(live.title_zh, live.title_en, live.body_zh, live.body_en, live.media_id, live.duration_seconds)) AS "sameLessonContent"
+            lesson.status,
+            review.metadata AS "draftMetadata",
+            live_cover.id::text AS "liveCoverId", candidate_cover.id::text AS "candidateCoverId",
+            revision.revision AS "selectedRevision"
           FROM platform_lessons lesson
           JOIN platform_lesson_revisions live ON live.lesson_id=lesson.id AND live.revision=lesson.current_revision
           LEFT JOIN LATERAL (
-            SELECT candidate_revision,status,target_status,metadata FROM platform_content_reviews
+            SELECT candidate_revision,metadata FROM platform_content_reviews
             WHERE lesson_id=lesson.id AND quiz_id IS NULL AND base_revision=lesson.current_revision
-              AND $4::boolean AND lesson.status<>'archived'
+              AND $4::boolean AND lesson.status<>'archived' AND status IN ('draft','pending','rejected','withdrawn')
             ORDER BY candidate_revision DESC,submitted_at DESC,id DESC LIMIT 1
           ) review ON true
           JOIN platform_lesson_revisions revision
-            ON revision.lesson_id = lesson.id AND revision.revision = CASE
-              WHEN $4::boolean AND review.status IN ('draft','rejected','withdrawn') THEN review.candidate_revision
-              ELSE lesson.current_revision END
+            ON revision.lesson_id = lesson.id AND revision.revision = COALESCE(review.candidate_revision,lesson.current_revision)
           LEFT JOIN platform_media_assets live_cover ON live_cover.id=live.cover_media_id
             AND live_cover.status='ready' AND live_cover.sha256=decode($5,'hex')
           LEFT JOIN platform_media_assets candidate_cover ON candidate_cover.id=revision.cover_media_id
@@ -150,19 +144,11 @@ async function uploadLessonCover(c: Context, scope: 'admin' | 'instructor' | 'cl
         const old = rows[0];
         if (!old) notFound('Lesson');
         if (instructor && old.status === 'archived') conflict('Restore the archived lesson to draft first');
-        await assertNoPendingContentReview(db, id, old.id);
-        const liveMetadata = { slug: old.slug, ordinal: old.ordinal, accessScope: old.accessScope, lessonType: old.lessonType, accessScopeChanged: false };
-        const metadata = old.reviewMetadata ?? liveMetadata;
-        const targetStatus = old.targetStatus ?? old.status;
-        const accessScope = metadata.accessScopeChanged === false ? old.accessScope : metadata.accessScope;
-        const sameLive = old.liveCoverId && targetStatus === old.status && old.sameLessonContent
-          && (metadata.slug ?? old.slug) === old.slug && (metadata.ordinal ?? old.ordinal) === old.ordinal
-          && (metadata.lessonType ?? old.lessonType) === old.lessonType && accessScope === old.accessScope;
-        const unchangedCoverId = old.workingDraft ? old.candidateCoverId : sameLive ? old.liveCoverId : null;
-        if (!classroom && unchangedCoverId) {
+        await withdrawPendingContentReview(db, id, old.id);
+        if (!classroom && old.candidateCoverId) {
           return {
             status: 200,
-            body: { lesson: { id: old.id, revision: old.workingDraft ? old.selectedRevision : old.currentRevision, coverMediaId: unchangedCoverId, unchanged: true } },
+            body: { lesson: { id: old.id, revision: old.selectedRevision, coverMediaId: old.candidateCoverId, unchanged: true } },
             resourceType: 'lesson', resourceId: old.id,
           };
         }
@@ -180,7 +166,6 @@ async function uploadLessonCover(c: Context, scope: 'admin' | 'instructor' | 'cl
           coverMediaId = assets[0]!.id;
         }
         const nextRevision = await nextContentRevision(db, id, old.id);
-        const reviewRequired = !old.workingDraft && instructor && requiresContentReview(false, targetStatus);
         const revision = {
           titleZh: old.titleZh, titleEn: old.titleEn, bodyZh: old.bodyZh, bodyEn: old.bodyEn,
           mediaId: old.mediaId ?? null, coverMediaId,
@@ -194,18 +179,26 @@ async function uploadLessonCover(c: Context, scope: 'admin' | 'instructor' | 'cl
             CASE WHEN $10::varchar = 'published' THEN $12::bigint ELSE NULL END,
             CASE WHEN $10::varchar = 'published' THEN NOW() ELSE NULL END)
         `, [old.id, nextRevision, old.titleZh, old.titleEn, old.bodyZh, old.bodyEn, old.mediaId ?? null,
-          coverMediaId, old.durationSeconds, old.workingDraft || reviewRequired || old.status !== 'published' ? 'draft' : 'published', hashJson(revision), actor.userId]);
-        const candidate = { courseId: id, lessonId: old.id, baseRevision: old.currentRevision,
-          candidateRevision: nextRevision, targetStatus, userId: actor.userId, metadata };
-        if (old.workingDraft) await saveLessonWorkingDraft(db, candidate);
-        else if (reviewRequired) await submitContentReview(db, candidate);
-        else await platformQuery(db, `UPDATE platform_lessons SET current_revision = $2 WHERE id = $1::uuid`, [old.id, nextRevision]);
+          coverMediaId, old.durationSeconds, old.draftMetadata || old.status !== 'published' ? 'draft' : 'published', hashJson(revision), actor.userId]);
+        if (old.draftMetadata) {
+          await saveLessonWorkingDraft(db, { courseId: id, lessonId: old.id, baseRevision: old.currentRevision,
+            candidateRevision: nextRevision, userId: actor.userId, metadata: old.draftMetadata });
+        } else {
+          await platformQuery(db, `UPDATE platform_lessons SET current_revision = $2 WHERE id = $1::uuid`, [old.id, nextRevision]);
+          // A classroom cover update must not discard an instructor's private text/video draft.
+          if (!instructor) await platformQuery(db, `
+            UPDATE platform_content_reviews SET base_revision=$3
+            WHERE lesson_id=$1::uuid AND quiz_id IS NULL AND base_revision=$2
+              AND status IN ('draft','rejected','withdrawn')
+          `, [old.id, old.currentRevision, nextRevision]);
+        }
         return {
           status: 200,
-          body: { lesson: { id: old.id, revision: nextRevision, coverMediaId, reviewStatus: old.workingDraft ? 'draft' : reviewRequired ? 'pending' : null } },
+          body: { lesson: { id: old.id, revision: nextRevision, coverMediaId, editStatus: old.draftMetadata ? 'draft' : old.status } },
           resourceType: 'lesson', resourceId: String(old.id),
         };
-      }, classroom ? (db) => authorizePublishedCourseCover(db, actor, courseKeyValue, true) : undefined);
+      }, db => classroom ? authorizePublishedCourseCover(db, actor, courseKeyValue, true)
+        : authorizeCourseWrite(db, actor, courseKeyValue, true));
     stored = false;
     return sendMutation(c, result);
   } catch (error) {
@@ -225,7 +218,6 @@ export function registerLessonMediaRoutes(platformCatalogRoutes: Hono): void {
   platformCatalogRoutes.put('/platform/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, 'classroom'));
 
   platformCatalogRoutes.put('/platform/instructor/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, 'instructor'));
-  platformCatalogRoutes.put('/platform/instructor/courses/:courseId/lessons/:lessonId/cover-review', (c) => uploadLessonCover(c, 'instructor'));
 
   platformCatalogRoutes.put('/platform/admin/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, 'admin'));
 }

@@ -310,12 +310,9 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const [bodyUploading, setBodyUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File>();
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
-  const [saving, setSaving] = useState<'draft' | 'cover' | 'review' | null>(null);
-  const [saveIntent, setSaveIntent] = useState<'draft' | 'another' | 'review'>('draft');
-  const [reviewResult, setReviewResult] = useState<{ courseId: string; courseSubmitted: boolean }>();
-  // The receipt only supersedes the course snapshot that was submitted.
-  // A fresh picker response may already contain a decision on that submission.
-  const [submittedCourse, setSubmittedCourse] = useState<PlatformEntity>();
+  const [saving, setSaving] = useState<'draft' | 'cover' | 'publish' | null>(null);
+  const [saveIntent, setSaveIntent] = useState<'draft' | 'another' | 'publish'>('draft');
+  const [publishedCourseId, setPublishedCourseId] = useState<string>();
   const noteId = useId();
   const lessonForm = useRef<HTMLFormElement>(null);
   const videoPublisher = useRef<HTMLDivElement>(null);
@@ -335,7 +332,6 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const courseId = fixedCourseId ?? draft.courseId;
   const course = fixedCourseId ? entity : selectedCourse?.id === courseId ? selectedCourse : undefined;
   const courseStatus = course?.status ?? course?.data?.status;
-  const courseReview = course && course === submittedCourse ? 'pending' : course?.data?.reviewStatus;
   const hasTitle = Boolean(draft[primaryTitleKey].trim());
   const emptyArticle = draft.mode === 'text' && !draft[primaryContentKey]?.trim();
   const missingCover = draft.mode === 'video' && Boolean(draft.pendingCoverName) && !cover;
@@ -371,7 +367,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     setPrimaryContentKey(contentKey);
     setSaved(null);
     setDraftMessage(message);
-    setReviewResult(undefined);
+    setPublishedCourseId(undefined);
   }
 
   async function save(status: 'draft' | 'published', addAnother = false) {
@@ -380,7 +376,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     const timerTasks = lessonTimerTaskValues(value.timerTasks);
     if (!chapters || timerTasks === undefined) return;
     submitting.current = true;
-    setSaveIntent(status === 'published' ? 'review' : addAnother ? 'another' : 'draft');
+    setSaveIntent(status === 'published' ? 'publish' : addAnother ? 'another' : 'draft');
     setError('');
     let lessonId = value.lessonId;
     const selectedCover = value.mode === 'video' ? cover : undefined;
@@ -392,7 +388,6 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       durationSeconds: value.mode === 'video' ? value.durationSeconds : undefined,
       videoChapters: chapters,
     };
-    let courseSubmitted = false;
     const draftPayload = JSON.stringify({ ...payload, timerTasks });
     function saveLesson(nextStatus: 'draft' | 'published') {
       const request = {
@@ -405,7 +400,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       writeAttempts.current[nextStatus] = { payload: signature, key };
       return runAction('save-course-lesson', courseId, { ...request, requestKey: key });
     }
-    let phase: NonNullable<typeof saving> = status === 'draft' || selectedCover ? 'draft' : 'review';
+    let phase: NonNullable<typeof saving> = status === 'draft' || selectedCover ? 'draft' : 'publish';
     try {
       setSaving(phase);
       if (selectedCover) {
@@ -428,18 +423,16 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
         update({ pendingCoverName: undefined, coverSaved: true });
       }
       if (!selectedCover || status === 'published') {
-        phase = status === 'draft' ? 'draft' : 'review';
+        phase = status === 'draft' ? 'draft' : 'publish';
         setSaving(phase);
         const result = await saveLesson(status);
         if (!alive.current) return;
         if (!result?.lesson?.id) throw new Error();
-        if (status === 'published' && result.lesson.reviewStatus !== 'pending') throw new Error();
-        courseSubmitted = Boolean(result.lesson.courseReviewId);
+        if (status === 'published' && result.lesson.status !== 'published') throw new Error();
       }
       try { localStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ }
       if (status === 'published') {
-        if (courseSubmitted) setSubmittedCourse(course);
-        setReviewResult({ courseId, courseSubmitted });
+        setPublishedCourseId(courseId);
       } else if (addAnother) {
         addNextLesson(t('课时已保存，可以添加下一节。', 'Lesson saved. Add the next lesson.'));
       } else {
@@ -448,8 +441,8 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     } catch {
       if (alive.current) setError(phase === 'cover'
         ? t('课时已保存为草稿，封面上传未完成。请重试或更换封面。', 'The lesson draft is saved. Retry the cover upload or choose another image.')
-        : phase === 'review'
-          ? t('未能确认送审结果。已填写的内容仍在，请重试。', 'The review submission could not be confirmed. Your entries are still here. Try again.')
+        : phase === 'publish'
+          ? t('未能确认发布结果。已填写的内容仍在，请重试。', 'Publication could not be confirmed. Your entries are still here. Try again.')
           : t('未能确认草稿已保存。已填写的内容仍在，请重试。', 'The draft save could not be confirmed. Your entries are still here. Try again.'));
     } finally {
       submitting.current = false;
@@ -466,30 +459,22 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     ? t('无法将当前编辑保存到此设备', 'Could not save the current edits on this device')
     : saved || draft.video || draft.timerTasks.length || draft.titleZh || draft.titleEn || draft.bodyZh || draft.bodyEn
       ? t('编辑内容已暂存到此设备', 'Edits saved on this device') : null);
-  const firstVideo = draft.mode === 'video' && courseStatus === 'draft';
-  const reviewNote = firstVideo
-    ? firstVideoPublicationNote(t)
-    : courseStatus !== 'draft'
-      ? t('仅提交本节课时，审核通过后发布。', 'Only this lesson will be submitted. It will publish after approval.')
-      : courseReview === 'pending'
-        ? t('课程已在审核中，本次只提交课时。', 'Course details are already in review. Only this lesson will be submitted.')
-        : courseReview === 'rejected' || courseReview === 'withdrawn'
-          ? t('本次只提交课时。课程资料需在课程管理中单独重新送审。', 'Only this lesson will be submitted. Resubmit the course details separately in course management.')
-          : t('本次一并提交课程资料和这节课时，两项都需要审核。', 'The course details and this lesson will be submitted together. Both need approval.');
+  const publishTogether = courseStatus === 'draft';
   function readinessNote() {
-    if (draft.mode === 'video' && !video) return t('请选择视频文件，上传完成后即可提交。', 'Choose a video and wait for the upload to finish.');
+    if (draft.mode === 'video' && !video) return t('请选择视频文件，上传完成后即可发布。', 'Choose a video and wait for the upload to finish.');
     if (!courseId) return t('请选择或新建所属课程，随后会自动上传。', 'Choose or create a course to start the upload.');
-    if (publishVideo && !course) return t('请先确认所属课程。', 'Confirm the course before submitting.');
-    if (!videoReady) return t('视频上传完成后即可保存或送审。', 'Finish uploading the video to save or submit.');
+    if (publishVideo && !course) return t('请先确认所属课程。', 'Confirm the course before publishing.');
+    if (!videoReady) return t('视频上传完成后即可保存或发布。', 'Finish uploading the video to save or publish.');
     if (!hasTitle) return t('请填写课时标题。', 'Enter a lesson title.');
     if (bodyUploading) return t('正在上传插图…', 'Uploading images…');
     if (invalidTask) return t('请检查计时作业。', 'Check the timed assignments.');
-    if (emptyArticle) return t('请先添加图文内容。也可以先保存为草稿。', 'Add lesson content before submitting, or save a draft.');
+    if (emptyArticle) return t('请先添加图文内容。也可以先保存为草稿。', 'Add lesson content before publishing, or save a draft.');
     if (missingCover) return t('请在视频封面中重新选择图片或取消选择。', 'In Video cover, reselect or clear the cover image.');
     if (!chapters) return t('请补全章节名称。起始时间需逐章递增，且早于视频结束时间。', 'Name each video chapter and enter increasing start times before the end of the video.');
-    return reviewNote;
+    return publishTogether ? t('发布本节课时将同时发布课程。', 'Publishing this lesson will also publish the course.')
+      : t('发布后立即生效。', 'Changes take effect immediately.');
   }
-  const savingLabel = saving === 'review' ? t('正在提交审核…', 'Submitting for review…')
+  const savingLabel = saving === 'publish' ? t('正在发布…', 'Publishing…')
     : saving === 'cover' ? t('正在上传封面…', 'Uploading cover…') : t('正在保存草稿…', 'Saving draft…');
 
   function selectVideo(next: VideoDraft, same: boolean) {
@@ -532,23 +517,18 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const Settings = publishVideo ? 'section' : 'details';
 
   const receipt = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { if (reviewResult) receipt.current?.focus(); }, [reviewResult]);
-  const needsCourseReview = !firstVideo && courseStatus === 'draft' && !reviewResult?.courseSubmitted && courseReview !== 'pending';
-  if (reviewResult) return <div className="platform-lesson-create platform-submission-receipt">
+  useEffect(() => { if (publishedCourseId) receipt.current?.focus(); }, [publishedCourseId]);
+  if (publishedCourseId) return <div className="platform-lesson-create platform-submission-receipt">
     <h2 ref={receipt} tabIndex={-1}>
       <Check size={20} aria-hidden />
-      <span role="status">{reviewResult.courseSubmitted
-        ? t('课程和课时已提交审核。', 'The course and lesson have been submitted for review.')
-        : t('课时已提交审核。', 'The lesson has been submitted for review.')}</span>
+      <span role="status">{publishTogether
+        ? t('课程和课时已发布。', 'Course and lesson published.')
+        : t('课时已发布。', 'Lesson published.')}</span>
     </h2>
     <p className="platform-submission-name">{course?.title && <>{course.title} · </>}<strong>{draft[primaryTitleKey].trim()}</strong></p>
-    {needsCourseReview && <p>{t('课程资料尚未送审。课程和课时都通过审核后，学员才能学习。', 'The course details still need review. Both the course and the lesson need approval.')}</p>}
-    {firstVideo && <p>{reviewNote}</p>}
     <div className="platform-form-actions">
-      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}${needsCourseReview ? '?tab=details' : ''}`}
-        className="platform-button platform-button-primary" prefetch={false}>{needsCourseReview ? t('核对课程资料', 'Review course details') : t('管理课程', 'Manage course')}</AppLink>
-      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(reviewResult.courseId)}?tab=history`}
-        className="platform-button" prefetch={false}>{t('查看审核记录', 'View review history')}</AppLink>
+      <AppLink href={`/platform/instructor/courses/${encodeURIComponent(publishedCourseId)}`}
+        className="platform-button platform-button-primary" prefetch={false}>{t('管理课程', 'Manage course')}</AppLink>
       <button type="button" className="platform-text-button" onClick={() => addNextLesson('')}>
         <Plus size={16} aria-hidden />{t('添加下一节', 'Add another lesson')}
       </button>
@@ -617,7 +597,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
               }}
               draftCover={cover}
               draftCoverStatus={cover
-                ? t('已选中封面，保存或送审时上传。', 'The selected cover will upload when you save or submit.')
+                ? t('已选中封面，保存或发布时上传。', 'The selected cover will upload when you save or publish.')
                 : missingCover ? t('请重新选择封面，或取消使用这张图片。', 'Reselect the cover image or clear the selection.')
                   : draft.coverSaved ? t('封面已上传到课时草稿。', 'Cover uploaded to the lesson draft.') : undefined}
               canClearDraftCover={Boolean(draft.pendingCoverName)} />}
@@ -639,7 +619,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
           {saving && saveIntent === 'draft' ? savingLabel : t('保存为草稿', 'Save as draft')}
         </button>
         <button type="button" className="platform-button platform-button-primary platform-lesson-save-action" aria-describedby={noteId} disabled={!canSave || emptyArticle} onClick={() => void save('published')}>
-          {saving && saveIntent === 'review' ? savingLabel : t('提交审核', 'Submit for review')}<ArrowRight aria-hidden />
+          {saving && saveIntent === 'publish' ? savingLabel : t('发布课时', 'Publish lesson')}<ArrowRight aria-hidden />
         </button>
       </footer>
     </div>
@@ -658,13 +638,9 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   </div>;
 }
 
-export function firstVideoPublicationNote(t: ReturnType<typeof useT>) {
-  return t('视频审核通过后，课程会自动显示在首页。', 'The course will appear on the homepage once a video is approved.');
-}
-
 export function ArchivedCourseNotice() {
   const t = useT();
-  return <p>{t('课程已归档。如需重新发布，请新建课程并送审。', 'This course is archived. To publish again, create a new course and submit it for review.')}</p>;
+  return <p>{t('课程已归档。如需重新发布，请新建课程。', 'This course is archived. To publish again, create a new course.')}</p>;
 }
 
 export function PlatformInstructorLessonCreate(props: CommonProps & { renderCoursePicker?: RenderCoursePicker }) {

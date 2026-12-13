@@ -24,7 +24,7 @@ export function PlatformTeacherCourses({ teacherId, inline = false, initialCours
     if (!load || initialCourses) return;
     const controller = new AbortController();
     setCourses(null); setFailed(false);
-    void fetch(apiUrl(`/v1/platform/teachers/${teacherId}/courses`), { signal: controller.signal }).then(async response => {
+    void fetch(apiUrl(`/v1/platform/teachers/${teacherId}/courses?v=3`), { signal: controller.signal, cache: 'no-store' }).then(async response => {
       if (!response.ok) throw new Error('courses_unavailable');
       const data = await response.json() as { items: TeacherCourse[] };
       if (!controller.signal.aborted) setCourses(data.items);

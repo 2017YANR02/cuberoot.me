@@ -48,7 +48,7 @@ function formulaRoute(path: string) {
 /** Read both generations of links into the existing engine contract. No data loading. */
 export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
   const params = new URLSearchParams(search.toString());
-  if (params.get('assess') === 'stage') return encodeTimerPracticeSearch(params);
+  if (params.get('assess') === 'stage' || params.get('assess') === 'practice') return encodeTimerPracticeSearch(params);
   // Old links are accepted verbatim; canonicalization is a separate write step.
   if (params.has('training')) return params;
   const content = params.get('content');
@@ -107,11 +107,14 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
 /** Serialize one canonical address from engine state; defaults never lengthen a link. */
 export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
   const params = new URLSearchParams(search.toString());
-  if (params.get('assess') === 'stage') {
-    const stage = new URLSearchParams({ event: '333', assess: 'stage', return: stageAssessmentReturn(params.get('return')) });
-    // Only the native Solo overlays may accompany this fixed three-by-three test.
-    for (const overlay of ['hints', 'video']) if (params.get(overlay) === 'true') stage.set(overlay, 'true');
-    return stage;
+  const assessment = params.get('assess');
+  if (assessment === 'stage' || assessment === 'practice') {
+    const test = assessment === 'stage'
+      ? new URLSearchParams({ event: '333', assess: 'stage', return: stageAssessmentReturn(params.get('return')) })
+      : new URLSearchParams({ event: params.get('event') || '333', assess: 'practice' });
+    // Solver sheets also block keyboard input, even if the panel isn't mounted.
+    if (params.get('video') === 'true') test.set('video', 'true');
+    return test;
   }
   const path = params.get('training')?.replace(/^\/(?:en|zh)(?=\/)/, '').replace(/\/+$/, '') ?? '';
   const formula = formulaRoute(path);

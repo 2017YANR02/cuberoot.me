@@ -2,16 +2,21 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Plus } from '@app-foundation/icons/lucide';
-import { PLATFORM_MAX_LESSON_TASKS, PLATFORM_TIMER_EVENTS, platformDrills } from '@cuberoot/shared/platform';
+import { PLATFORM_MAX_LESSON_TASKS, PLATFORM_TIMER_EVENTS, platformDrills, platformTraceSupported } from '@cuberoot/shared/platform';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { useT } from '@/hooks/useT';
 import { platformTaskGoal } from '@/lib/platform-timer-task';
-import { lessonTimerTaskValue, type LessonTimerTaskDraft } from './PlatformFormValues';
+import { lessonTaskRateEnabled, lessonTimerTaskValue, type LessonTimerTaskDraft } from './PlatformFormValues';
 
 const events = new Set<string>(PLATFORM_TIMER_EVENTS);
+const menuAvoid = {
+  scope: '.platform-lesson-task-fields',
+  selector: 'label.platform-task-field, .pp-trigger, .compact-select-trigger, [role="switch"]',
+};
 const defaultTask = { eventId: '333', targetCount: '5', maxSeconds: '20' };
 
 export function PlatformLessonTimerTaskEditor({ tasks, disabled, onChange }: {
@@ -80,94 +85,153 @@ function TaskFields({ value, disabled, onChange }: {
 }) {
   const t = useT();
   const isZh = t('zh', 'en') === 'zh';
-  const lastLimit = useRef(defaultTask.maxSeconds);
   const task = lessonTimerTaskValue(value);
   const drills = platformDrills(value.eventId);
+  const steps = drills.filter(item => item.id !== 'full' && item.id !== 'slow');
   const drill = drills.find(item => item.id === (value.drill ?? 'full'));
-  const drillName = drill ? t(drill.zh, drill.en) : t('选择练习', 'Choose a drill');
-  const slow = drill?.id === 'slow';
-  const limited = !slow && value.maxSeconds != null;
+  const byStep = !!drill && steps.includes(drill);
+  const methods = [...new Set(steps.flatMap(item => item.method ? [item.method] : []))];
+  const choices = steps.filter(item => item.method === drill?.method);
+  const supportsTrace = platformTraceSupported(value.eventId, drill?.id);
+  const limited = value.maxSeconds !== null;
+  const rate = lessonTaskRateEnabled(value);
+  const gap = value.maxGapSeconds !== undefined;
+  const emptyRate = rate && !value.minTps && !value.maxTps;
+  const scopeLabel = t('练习范围', 'Practice scope');
+  const methodLabel = t('解法分类', 'Method');
+  const stepLabel = t('练习步骤', 'Practice step');
   const count = Number(value.targetCount);
   const invalidCount = !Number.isInteger(count) || count < 1 || count > 1000;
-  const gap = Number(value.maxGapSeconds);
-  const invalidGap = gap < 0.2 || gap > 5 || Math.round(gap * 100) / 100 !== gap;
-  const tps = Number(value.maxTps);
-  const invalidTps = tps < 1 || tps > 8 || !Number.isInteger(tps * 10);
-  const incompatible = slow && !invalidGap && !invalidTps && Math.round(gap * 1000) * tps <= 1000;
-
+  const invalidSeconds = (text: string, max: number) => {
+    const seconds = Number(text);
+    return seconds < 0.01 || seconds > max || Math.round(seconds * 100) / 100 !== seconds;
+  };
+  const invalidTime = value.maxSeconds !== null && invalidSeconds(value.maxSeconds, 86400);
+  const invalidGap = value.maxGapSeconds !== undefined && invalidSeconds(value.maxGapSeconds, 60);
+  const invalidTps = (text?: string) => !!text &&
+    (Number(text) < 0.1 || Number(text) > 30 || !Number.isInteger(Number(text) * 10));
+  // A temporarily empty input is invalid on its own. Do not treat it as a
+  // numeric zero and mark the other end of the range or pause limit invalid.
+  const validCeiling = !!value.maxTps && !invalidTps(value.maxTps);
+  const maxTps = Number(value.maxTps);
+  const reversed = validCeiling && !!value.minTps && !invalidTps(value.minTps) && Number(value.minTps) > maxTps;
+  const incompatible = validCeiling && value.maxGapSeconds !== undefined && !invalidGap
+    && Math.round(Number(value.maxGapSeconds) * 1000) * maxTps < 1000;
   function validationError() {
     if (!events.has(value.eventId)) return t('请选择计时项目。', 'Choose an event.');
     if (!drill) return t('请选择该项目支持的练习。', 'Choose a drill available for this event.');
     if (invalidCount) return t('把数须为 1 到 1000 的整数。', 'Enter a whole number of solves from 1 to 1,000.');
-    if (!slow) return t('单把限时须为 0.01 到 86400 秒，最多两位小数。', 'Enter 0.01 to 86,400 seconds with up to two decimal places.');
-    if (invalidGap) return t('转动间隔须为 0.2 到 5 秒，最多两位小数。', 'Enter a gap from 0.2 to 5 seconds with up to two decimal places.');
-    if (invalidTps) return t('平均转速上限须为 1 到 8 TPS，最多一位小数。', 'Enter 1 to 8 TPS with up to one decimal place.');
-    const minGap = (Math.floor(100 / tps) + 1) / 100;
-    return t(`转速上限为 ${tps} TPS 时，最长转动间隔至少要设为 ${minGap} 秒。`,
-      `For a limit of ${tps} TPS, allow at least ${minGap} seconds between turns.`);
+    if (invalidTime) return t('单把限时须为 0.01 到 86400 秒，最多两位小数。', 'Enter 0.01 to 86,400 seconds with up to two decimal places.');
+    if (invalidGap) return t('转动间隔须为 0.01 到 60 秒，最多两位小数。', 'Enter a gap from 0.01 to 60 seconds with up to two decimal places.');
+    if (emptyRate) return t('请填写平均转速下限或上限。', 'Enter a minimum or maximum average TPS.');
+    if (invalidTps(value.minTps) || invalidTps(value.maxTps)) return t('平均转速须为 0.1 到 30 TPS，最多一位小数。', 'Enter 0.1 to 30 TPS with up to one decimal place.');
+    if (reversed) return t('平均转速下限不能高于上限。', 'Minimum average TPS cannot exceed the maximum.');
+    if (incompatible) {
+      const minGap = Math.ceil(100 / maxTps) / 100;
+      return t(`转速上限为 ${maxTps} TPS 时，最长转动间隔至少要设为 ${minGap} 秒。`,
+        `For a limit of ${maxTps} TPS, allow at least ${minGap} seconds between turns.`);
+    }
+    return t('请检查作业设置。', 'Check the assignment settings.');
   }
 
-  function changeDrill(eventId: string, id: string) {
-    if (value.eventId === eventId && drill?.id === id) return;
-    const base = { editorKey: value.editorKey, taskKey: value.taskKey, eventId, targetCount: value.targetCount };
-    if (id === 'slow') {
-      onChange({ ...base, drill: id, maxSeconds: null, maxGapSeconds: '1', maxTps: '2' });
-    } else {
-      onChange({ ...base, ...(id === 'full' ? {} : { drill: id }),
-        maxSeconds: slow ? defaultTask.maxSeconds : value.maxSeconds });
+  function changeDrill(eventId: string, id?: string) {
+    const next = { ...value, eventId, drill: id };
+    // Keep compatible goals as the instructor explores different methods.
+    if (!platformTraceSupported(eventId, id)) {
+      delete next.minTps;
+      delete next.maxTps;
+      delete next.maxGapSeconds;
     }
+    onChange(next);
+  }
+
+  function numberField(field: 'targetCount' | 'maxSeconds' | 'minTps' | 'maxTps' | 'maxGapSeconds',
+    label: string, invalid: boolean) {
+    const count = field === 'targetCount';
+    const tps = field === 'minTps' || field === 'maxTps';
+    const increment = count ? 1 : tps ? 0.1 : 0.01;
+    return <label className="platform-task-field">
+      <span>{label}</span>
+      <input className="platform-field-control" type="number" data-field={field}
+        inputMode={count ? 'numeric' : 'decimal'} min={increment} step={increment}
+        max={count ? 1000 : tps ? 30 : field === 'maxSeconds' ? 86400 : 60}
+        required={!tps} value={value[field] ?? ''} aria-invalid={invalid}
+        onChange={event => onChange({ ...value, [field]: event.currentTarget.value })} />
+    </label>;
   }
 
   return <div className="platform-lesson-task-fields">
-    <div className="platform-lesson-task-options">
-      <div className="platform-lesson-task-event">
-        <span>{t('计时项目', 'Event')}</span>
-        <WcaEventSelector showTriggerLabel availableEvents={events} onlyAvailable isZh={isZh}
-          selectedEvent={value.eventId} onSelect={eventId => {
-            if (eventId !== value.eventId) changeDrill(eventId, 'full');
-          }} />
+    <section className="platform-task-basics">
+      <h3>{t('基础设置', 'Basics')}</h3>
+      <div className="platform-task-main">
+        <div className="platform-task-field">
+          <span>{t('计时项目', 'Event')}</span>
+          <WcaEventSelector showTriggerLabel avoid={menuAvoid} availableEvents={events} onlyAvailable isZh={isZh}
+            selectedEvent={value.eventId} onSelect={eventId => {
+              if (eventId !== value.eventId) changeDrill(eventId);
+            }} />
+        </div>
+        {steps.length > 0 && <div className="platform-task-field">
+          <span>{scopeLabel}</span>
+          <LiquidGlassChips ariaLabel={scopeLabel} value={byStep ? 'step' : 'full'}
+            items={[
+              { value: 'full', label: t('整把复原', 'Full solve'), disabled },
+              { value: 'step', label: t('分步练习', 'Single step'), disabled },
+            ] as const}
+            onChange={scope => {
+              if ((scope === 'step') !== byStep) changeDrill(value.eventId, scope === 'step' ? steps[0].id : undefined);
+            }} />
+        </div>}
+        {numberField('targetCount', t('目标把数', 'Qualifying solves'), invalidCount)}
       </div>
-      {(drills.length > 1 || !drill) && <CompactSelect disabled={disabled} showArrow keyboardListNavigation
-        ariaLabel={t('练习类型', 'Drill')} label={drillName} valueText={drillName} value={drill?.id}
-        items={drills.map(item => ({ value: item.id, label: t(item.zh, item.en) }))}
-        onChange={id => changeDrill(value.eventId, id)} />}
-      {!slow && <LiquidGlassChips ariaLabel={t('达标条件', 'Completion rule')}
-        items={[
-          { value: 'count', label: t('只计把数', 'Count only'), disabled },
-          { value: 'limit', label: t('单把限时', 'Time limit'), disabled },
-        ] as const}
-        value={limited ? 'limit' : 'count'}
-        onChange={mode => {
-          if (value.maxSeconds !== null) lastLimit.current = value.maxSeconds;
-          onChange({ ...value, maxSeconds: mode === 'limit' ? lastLimit.current : null });
-        }} />}
-    </div>
-    {drill && drill.id !== 'full' && <small>{t(drill.hintZh, drill.hintEn)}</small>}
-    <div className="platform-lesson-task-settings">
-      <label>{t('目标把数', 'Solves')}
-        <input className="platform-field-control" type="number" inputMode="numeric" min={1} max={1000} step={1}
-          required value={value.targetCount} aria-invalid={invalidCount}
-          onChange={event => onChange({ ...value, targetCount: event.currentTarget.value })} />
-      </label>
-      {limited && <label>{t('每把不超过（秒）', 'Limit per solve (s)')}
-        <input className="platform-field-control" type="number" inputMode="decimal" min={0.01} max={86400} step={0.01}
-          required value={value.maxSeconds ?? ''} aria-invalid={!!drill && !invalidCount && !task}
-          onChange={event => onChange({ ...value, maxSeconds: event.currentTarget.value })} />
-      </label>}
-      {slow && <>
-        <label>{t('最长转动间隔（秒）', 'Max gap between turns (s)')}
-          <input className="platform-field-control" type="number" inputMode="decimal" min={0.2} max={5} step={0.01}
-            required value={value.maxGapSeconds ?? ''} aria-invalid={invalidGap || incompatible}
-            onChange={event => onChange({ ...value, maxGapSeconds: event.currentTarget.value })} />
-        </label>
-        <label>{t('平均转速上限（TPS）', 'Max average TPS')}
-          <input className="platform-field-control" type="number" inputMode="decimal" min={1} max={8} step={0.1}
-            required value={value.maxTps ?? ''} aria-invalid={invalidTps || incompatible}
-            onChange={event => onChange({ ...value, maxTps: event.currentTarget.value })} />
-        </label>
+      {byStep && <>
+        <div className="platform-task-steps">
+          {methods.length > 1 && <div className="platform-task-field">
+            <span>{methodLabel}</span>
+            <LiquidGlassChips ariaLabel={methodLabel} value={drill.method}
+              items={methods.map(method => ({
+                value: method, label: method === 'Roux' ? t('桥式', 'Roux') : method, disabled,
+              }))}
+              onChange={method => {
+                if (method !== drill.method) changeDrill(value.eventId, steps.find(item => item.method === method)!.id);
+              }} />
+          </div>}
+          <div className="platform-task-field">
+            <span>{stepLabel}</span>
+            <CompactSelect disabled={disabled} showArrow keyboardListNavigation avoid={menuAvoid}
+              ariaLabel={stepLabel} label={t(drill.zh, drill.en)} valueText={t(drill.zh, drill.en)} value={drill.id}
+              items={choices.map(item => ({ value: item.id, label: t(item.zh, item.en) }))}
+              onChange={id => changeDrill(value.eventId, id)} />
+          </div>
+        </div>
+        <small>{t(drill.hintZh, drill.hintEn)}</small>
       </>}
-    </div>
-    {!task ? <p className="platform-form-error" role="alert">{validationError()}</p>
-      : limited && <small>{t('超时不计，已达标的把数保留。', 'Slower solves do not count. Previous qualifying solves still count.')}</small>}
+    </section>
+
+    <section className="platform-task-conditions">
+      <h3>{t('单把达标条件', 'Requirements per solve')}</h3>
+      <BoolToggle disabled={disabled} label={t('限制单把用时', 'Limit solve time')} value={limited}
+        onChange={on => onChange({ ...value, maxSeconds: on ? defaultTask.maxSeconds : null })} />
+      {limited && numberField('maxSeconds', t('每把不超过（秒）', 'Maximum time (seconds)'), invalidTime)}
+      {supportsTrace && <>
+        <BoolToggle disabled={disabled} label={t('要求平均转速（TPS）', 'Set average TPS')} value={rate}
+          onChange={on => onChange({ ...value, minTps: on ? '3' : undefined, maxTps: undefined })} />
+        {rate && <div className="platform-task-tps">
+          {numberField('minTps', t('最低达到（TPS，选填）', 'Minimum TPS (optional)'),
+            emptyRate || invalidTps(value.minTps) || reversed)}
+          {numberField('maxTps', t('最高不超过（TPS，选填，控速慢拧用）', 'Maximum TPS (optional, for slow turns)'),
+            emptyRate || invalidTps(value.maxTps) || reversed || incompatible)}
+        </div>}
+        <BoolToggle disabled={disabled} label={t('限制单步最长停顿（连贯性）', 'Limit pauses between turns')} value={gap}
+          onChange={on => onChange({ ...value, maxGapSeconds: on ? '1' : undefined })} />
+        {gap && numberField('maxGapSeconds', t('最长转动间隔（秒）', 'Maximum pause (seconds)'), invalidGap || incompatible)}
+      </>}
+      {!task ? <p className="platform-form-error" role="alert">{validationError()}</p>
+        : <small>{limited || rate || gap
+          ? t('每把须同时满足已开启的条件。未达标不计入把数，已有进度保留。',
+            'Each solve must meet all enabled requirements. Misses don’t count or reset progress.')
+          : t('不限时间与转速，完成目标状态即计 1 把达标。',
+            'No time or speed limits. Reaching the target counts as one qualifying solve.')}</small>}
+    </section>
   </div>;
 }

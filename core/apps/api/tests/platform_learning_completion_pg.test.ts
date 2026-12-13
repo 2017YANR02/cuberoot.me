@@ -64,6 +64,9 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
    const users=await tx.unsafe("INSERT INTO app_users(display_name) VALUES('Learning fixture A'),('Learning fixture B'),('Learning outsider') RETURNING id");[first,second,outsider]=users.map(row=>Number(row.id));state.userId=first;
    await tx.unsafe("INSERT INTO platform_courses(id,slug,status,current_revision,published_at) VALUES($1,$2,'published',1,NOW())",[course,`test-${course}`]);
    await tx.unsafe("INSERT INTO platform_course_revisions(course_id,revision,title_en,status,content_hash,published_at) VALUES($1,1,'Learning test','published',decode(repeat('ab',32),'hex'),NOW())",[course]);
+   const [publisher] = await tx.unsafe("INSERT INTO app_users(display_name) VALUES('Publisher') RETURNING id");
+   await tx.unsafe("INSERT INTO platform_instructors(user_id,display_name_snapshot) VALUES($1,'Publisher')", [publisher.id]);
+   await tx.unsafe("INSERT INTO platform_course_owners(course_id,instructor_id,role) SELECT $1,id,'owner' FROM platform_instructors WHERE user_id=$2", [course,publisher.id]);
    for(const [index,id] of [lesson,otherLesson].entries()){
     await tx.unsafe("INSERT INTO platform_lessons(id,course_id,slug,ordinal,status,current_revision) VALUES($1,$2,$3,$4,'published',1)",[id,course,`lesson-${index}`,index]);
     await tx.unsafe("INSERT INTO platform_lesson_revisions(lesson_id,revision,title_en,status,content_hash,published_at) VALUES($1,1,'Lesson','published',decode(repeat('ab',32),'hex'),$2)",[id,index === 0 ? '2026-01-02T00:00:00Z' : '2026-01-01T00:00:00Z']);
@@ -87,6 +90,7 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   await db.begin(async tx => {
    await tx.unsafe("INSERT INTO platform_courses(id,slug,status,current_revision,enrollment_mode,published_at) VALUES($1,$2,'published',1,'free',NOW())", [id, slug]);
    await tx.unsafe("INSERT INTO platform_course_revisions(course_id,revision,title_en,status,content_hash,published_at) VALUES($1,1,'Free course','published',decode(repeat('ab',32),'hex'),NOW())", [id]);
+   await tx.unsafe("INSERT INTO platform_course_owners(course_id,instructor_id,role) SELECT $1,instructor_id,'owner' FROM platform_course_owners WHERE course_id=$2", [id,course]);
   });
   const responses = await Promise.all([slug, id, slug].map(key => write(`/courses/${key}/enrollment`, {})));
   const bodies = await Promise.all(responses.map(response => response.json()));
@@ -96,6 +100,8 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   const [ledger] = await db.unsafe('SELECT COUNT(*)::int AS count FROM platform_entitlement_ledger WHERE entitlement_id=$1', [bodies[0].id]);
   expect(ledger.count).toBe(1);
   await json(await write('/courses/nonexistent-course/enrollment', {}), 404);
+  await db`UPDATE platform_course_owners SET status='inactive' WHERE course_id=${id}`;
+  await json(await write(`/courses/${id}/enrollment`, {}), 404);
  });
  it('keeps historical courses but only selects lessons covered by a current grant', async () => {
   const user = (await db.unsafe("INSERT INTO app_users(display_name) VALUES('Limited learner') RETURNING id"))[0];
@@ -105,10 +111,19 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   state.userId = Number(user.id);
   try {
    const list = async () => (await json(await app.request('/me/courses'))).items[0];
-   expect(await list()).toMatchObject({ hasCurrentGrant: true, totalLessons: 2, availableLessons: 1, continueLessonId: otherLesson });
+   expect(await list()).toMatchObject({ isPublic: true, hasCurrentGrant: true, totalLessons: 2, availableLessons: 1, continueLessonId: otherLesson });
+   await db`UPDATE platform_lessons SET access_scope='public' WHERE id=${lesson}`;
+   await db`UPDATE platform_course_owners SET status='inactive' WHERE course_id=${course}`;
+   expect(await list()).toMatchObject({ isPublic: false, hasCurrentGrant: true, availableLessons: 1, continueLessonId: otherLesson });
+   await json(await app.request(`/learning/lessons/${lesson}/state`), 403);
+   await json(await app.request(`/learning/lessons/${otherLesson}/state`));
    await db.unsafe("UPDATE platform_course_entitlements SET valid_from=NOW()-INTERVAL '2 days',valid_until=NOW()-INTERVAL '1 day' WHERE id=$1", [entitlement.id]);
    expect(await list()).toMatchObject({ hasCurrentGrant: false, totalLessons: 2, availableLessons: 0, continueLessonId: null });
-  } finally { state.userId = first; }
+  } finally {
+   state.userId = first;
+   await db`UPDATE platform_lessons SET access_scope='entitled' WHERE id=${lesson}`;
+   await db`UPDATE platform_course_owners SET status='active' WHERE course_id=${course}`;
+  }
  });
  it('enforces completion, averages untouched lessons, and awards completion and certificate once',async()=>{
   await json(await write('/me/certificates',{courseId:course}),409);

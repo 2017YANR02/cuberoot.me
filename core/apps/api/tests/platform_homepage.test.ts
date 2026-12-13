@@ -62,6 +62,12 @@ it('serves public references only and ranks from distinct active learners and pu
   expect(sql).toContain("AT TIME ZONE 'Asia/Shanghai'");
   expect(sql).toContain('t.is_visible=TRUE');
   expect(sql).toContain("directory_instructor.status='active'");
+  const publicReads = state.query.mock.calls.map(call => call[0]).filter(statement => statement.includes('FROM platform_courses c'));
+  expect(publicReads).toHaveLength(2);
+  for (const statement of publicReads) {
+    expect(statement).toContain("distribution_owner.status='active'");
+    expect(statement).toContain("distribution_instructor.status='active'");
+  }
   expect(sql).toContain("e.status='published' AND e.ends_at>NOW()");
   expect(sql).not.toContain('FROM organizations');
 });

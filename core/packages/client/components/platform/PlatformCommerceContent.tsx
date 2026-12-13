@@ -137,7 +137,6 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
     const labels: Record<string,string>={publishedCourses:t('在售课程','Published courses'),activeEntitlements:t('有效课程权益','Active course access'),orders:t('创建订单','Orders created'),paidOrders:t('付款订单','Orders paid')};
     const tasks = [
       { key: 'pendingInstructorApplications', label: t('待审讲师申请', 'Instructor applications'), href: '/platform/admin/teacher-applications?category=pending' },
-      { key: 'pendingContentReviews', label: t('待审课程、课时与测验', 'Course, lesson and quiz reviews'), href: '/platform/admin/courses?pending=1' },
       { key: 'pendingPayouts', label: t('待处理讲师结算', 'Instructor payouts'), href: '/platform/admin/payouts?pending=1' },
       { key: 'unresolvedReconciliation', label: t('未解决对账差异', 'Reconciliation differences'), href: '/platform/admin/reconcile?pending=1' },
     ];
