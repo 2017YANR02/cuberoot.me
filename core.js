@@ -34,6 +34,12 @@ export function enrich(route, catalog) {
   });
   return result;
 }
+// Translate a fixed replay from the WASM scheduler into the timeline's field names.
+export function replayAliases(result,id){
+  return {...result,id,moves:result.moves.map((m,i)=>({...m,i})),
+    regrips:(result.regrips||[]).map(r=>({...r,hold_from:r.hold_before,hold_to:r.hold_after,
+      after_pos:result.moves.filter(m=>m.path_index<r.path_index).length-1}))};
+}
 export function validateRoute(route) {
   if(!route || !Array.isArray(route.moves) || !route.moves.length || route.moves.length>500 || !route.alg || !route.initial_holds?.R || !route.initial_holds?.L)throw Error('alg / moves / initial_holds が必要です');
   if(!Number.isFinite(route.cost)||!Number.isFinite(route.t_end)||route.t_end<0||!route.lanes||!route.end_state)throw Error('cost / t_end / lanes / end_state が必要です');

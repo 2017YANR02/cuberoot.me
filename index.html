@@ -38,6 +38,7 @@
         <span class="stage-label" id="main-stage-label">3Dビュー（全体再生）</span>
         <div class="hud">
           <div class="sym" id="hud-sym">—</div>
+          <div id="massan-badge" hidden>まっさん</div>
           <div class="sub" id="hud-sub"></div>
           <div class="hudholds"><div class="hb L">左<b id="hud-hold-L">—</b></div><div class="hb R">右<b id="hud-hold-R">—</b></div></div>
         </div>
@@ -71,6 +72,7 @@
         <div class="seg" id="label-source" aria-label="ケースの出どころ"><button type="button" data-source="registered" class="on">登録ケース</button><button type="button" data-source="tribox">tribox手順票</button></div>
         <select id="label-family" aria-label="種類"><option value="f2l">F2L</option><option value="oll">OLL</option><option value="pll">PLL</option><option value="edge">エッジ（3style）</option><option value="corner">コーナー（3style）</option><option value="parity">パリティ</option><option value="">すべて</option></select>
         <input id="label-query" type="search" placeholder="名前・手順・ケースID" aria-label="絞り込み">
+        <label class="massan-option"><input type="checkbox" id="label-massan" data-massan>まっさんの指遣いを表示</label>
       </div>
       <div class="pfilter" id="pfilter-saved" hidden>
         <input id="saved-query" type="search" placeholder="名前・手順で絞り込み" aria-label="保存済みの絞り込み">

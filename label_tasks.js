@@ -1,4 +1,5 @@
 import {uiText,uiHTML} from './i18n.js';
+import {bindMassan,massanEnabled,loadMassan} from './massan.js';
 import {escapeHTML as esc, stripLeadingY, apiFetch} from './core.js';
 
 /* tribox 手順票のスイッチ。false のあいだは出どころの切り替えも行も出さず、
@@ -196,9 +197,24 @@ if(typeof document!=='undefined') {
   }
   fillFamilies();
   try{const saved=localStorage.getItem(familyKey);if(saved!==null&&[...$('label-family').options].some(o=>o.value===saved))$('label-family').value=saved;}catch{}
-  const activeTasks=()=>source==='tribox'?TRIBOX_TASKS:(data?.tasks||[]).map(withoutLeadingY);
+  const showRecorded=()=>source==='registered'&&massanEnabled();
+  let recordings=null;
+  bindMassan($('label-massan'));
+  window.addEventListener('massan-mode-change',refresh);
+  const activeTasks=()=>{
+    if(source==='tribox')return TRIBOX_TASKS;
+    if(!showRecorded())return (data?.tasks||[]).map(withoutLeadingY);
+    if(!recordings)return [];
+    return data.tasks.map(t=>{
+      const rec=recordings.cases[t.id];
+      if(!rec)return {...t,missing:true,tag:'未登録'};
+      const alternate=rec.alg!==withoutLeadingY(t).alg&&rec.alg!==t.alg;
+      return {...t,alg:rec.alg,tag:alternate?'別手順':rec.paths.length>1?'2通り':''};
+    });
+  };
   /* 手順票の行は支持数も登録済みの印も持たないので、無い前提で組み立てる。 */
   function rowTitle(t){
+    if(showRecorded())return esc(t.id)+'&#10;'+esc(t.alg);
     if(!t.alg)return esc(t.id)+'&#10;手順が空のため開けません（盤面合わせの回転だけのケース）';
     if(source==='tribox')return esc(t.id)+'&#10;'+esc(t.alg)+'&#10;tribox 手順票 · モデル探索で指使いを出します';
     const known=['oll','pll','f2l'].includes(t.family);
@@ -212,27 +228,34 @@ if(typeof document!=='undefined') {
     shown=filterTasks(activeTasks(),$('label-family').value,$('label-query').value);
     uiText($('label-tab-count'),source==='tribox'?TRIBOX_TASKS.length:(data?.total??data?.tasks?.length??''));
     uiText($('label-count'),`表示 ${shown.length} 件`);
-    uiHTML($('label-list'),shown.map((t,i)=>`<button class="row" data-label-index="${i}" ${busy||!t.alg?'disabled':''} title="${rowTitle(t)}"><span class="fam">${esc(labels[t.family]||t.family)}</span><span class="nm" translate="no">${esc(t.name)}</span><span class="alg">${esc(t.alg)}</span></button>`).join('')||'<p class="saved-empty">条件に一致するケースがありません。</p>');
+    uiHTML($('label-list'),shown.map((t,i)=>`<button class="row" data-label-index="${i}" ${busy||!t.alg||t.missing?'disabled':''} title="${rowTitle(t)}"><span class="fam">${esc(labels[t.family]||t.family)}</span><span class="nm" translate="no">${esc(t.name)}</span>${t.tag?'<span class="massan-tag">'+esc(t.tag)+'</span>':''}<span class="alg">${esc(t.alg)}</span></button>`).join('')||'<p class="saved-empty">条件に一致するケースがありません。</p>');
     for(const b of document.querySelectorAll('#label-source button'))b.classList.toggle('on',b.dataset.source===source);
     $('label-family').disabled=busy;
     $('label-query').disabled=busy;
+    $('label-massan').disabled=busy;
   }
   async function refresh(){
     if(source==='tribox'){render();uiText($('label-status'),'tribox の手順票です。選ぶとモデルで指使いを探索します。');return;}
     const g=++generation;uiText($('label-status'),'ケース一覧を読み込み中…');
+    shown=[];uiHTML($('label-list'),'');
     try{
+      if(showRecorded())recordings=await loadMassan();
+      if(g!==generation)return;
       const r=await apiFetch('/api/label-tasks?scope='+scope);const result=await r.json();if(!r.ok)throw Error(result.error||'読み込み失敗');
       if(g!==generation)return;data=result;render();
-      uiText($('label-status'),'ケースを選ぶ → 指使いを調整 → 上部の「保存」で端末に保存');
+      uiText($('label-status'),showRecorded()?'記録された手順と持ち方を再生します。複数ある場合は新しい順です。':'ケースを選ぶ → 指使いを調整 → 上部の「保存」で端末に保存');
     }catch(e){if(g===generation){data=null;uiText($('label-status'),e.message+'。パネルを開き直すと再試行します。');uiText($('label-count'),'');}}
   }
   async function open(task){
     if(busy)return;
-    busy=true;render();uiHTML($('label-status'),`<span translate="no">${esc(task.name)}</span> の指使いを探索中…`);
+    const recorded=showRecorded();
+    busy=true;render();
+    if(recorded)uiText($('label-status'),'まっさんの記録を読み込み中…');
+    else uiHTML($('label-status'),`<span translate="no">${esc(task.name)}</span> の指使いを探索中…`);
     try{
-      await new Promise((resolve,reject)=>window.dispatchEvent(new CustomEvent('open-label-task',{detail:{task,resolve,reject}})));
+      await new Promise((resolve,reject)=>window.dispatchEvent(new CustomEvent('open-label-task',{detail:{task,recorded,resolve,reject}})));
       $('tab-search').click();$('label-current').scrollIntoView({block:'nearest'});
-      uiText($('label-status'),'読み込みました。指使いを調整して「保存」で端末に保存できます。');
+      uiText($('label-status'),recorded?'まっさんの記録を表示中です。':'読み込みました。指使いを調整して「保存」で端末に保存できます。');
     }catch(e){uiText($('label-status'),e.message);}
     finally{busy=false;render();}
   }

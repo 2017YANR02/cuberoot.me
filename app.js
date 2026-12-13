@@ -1,5 +1,6 @@
 import {loadRoutes,addRoutes} from './route_store.js';
-import {switchPreference} from './core.js';
+import {switchPreference,replayAliases} from './core.js';
+import {bindMassan,loadMassan,replayMassan} from './massan.js';
 import {uiText,uiHTML,uiAttr,uiInsertHTML,uiRemove,t} from './i18n.js';
 import {presentX} from '/assets/x_presentation.js';
 import {ScheduleStage} from './stage.js';
@@ -53,7 +54,7 @@ let displayPlan=null,pacePlan=null;
 const displayCache=new Map();
 function shownRoute(){return pacePlan||displayPlan||route;}
 async function prepareDisplay(next){
-  if(layout.timeMode==='base'||next.provenance==='synthetic-preview'||next.origin){
+  if(next.massanId||layout.timeMode==='base'||next.provenance==='synthetic-preview'||next.origin){
     return next;
   }
   const key=JSON.stringify([next.model_version,next.alg,next.path,next.initial_holds]);
@@ -365,7 +366,7 @@ async function travelHistory(redo=false){
 function chooseCandidate(next,pos=selected){return editTransaction(async()=>{if(!next||next.id===route.id)return false;return setRoute(next,{commit:()=>{selected=pos;}});});}
 function changeConditions(...args){return editTransaction(()=>changeConditionsNow(...args));}
 
-function activeSet(){const available=filterRoutes(bank,state.pins,state.exclude);return bank.every(r=>r.provenance==='model-search')?available:diverse(available);}
+function activeSet(){const available=filterRoutes(bank,state.pins,state.exclude);return bank.every(r=>r.massanId||r.provenance==='model-search')?available:diverse(available);}
 /* 譜面のセルは「次のセルが始まるまで」を占める。同じ時刻に2つ始まると前のセルが幅0になるので
    （x と、それを実現する持ち替えがまさにこれ）、その組だけは自分の長さで順に並べる。 */
 function selectionIntervals(source){
@@ -476,6 +477,7 @@ function hud(){
   if(!route)return;
   const m=route.moves[selected],r=m.row,holds=holdsAt(selected);
   uiText($('#hud-sym'),m.input_move||r.move);
+  $('#massan-badge').hidden=!route.massanId;
   const seg=route.recon?reconSegment(selected):null;
   uiHTML($('#hud-sub'),`<span class="pos">${selected+1} / ${route.moves.length}</span>`
     +(seg?`<span class="segnote" title="${esc(seg.alg)}">手順 ${seg.index+1}/${recon.segments.length}${seg.comment?' · <span class="user-text" translate="no">'+esc(seg.comment)+'</span>':''}</span>`:'')
@@ -507,7 +509,8 @@ function candidateList(){
     return `<button type="button" class="cellpair ${esc(m.hand)} ${sel?'sel':''} ${m.wait>1e-9?'wait':''} ${mark}" data-pick-route="${esc(p.id)}" data-pick-pos="${c.j}" title="${esc(m.action_id+' / '+holdText(m.hold_before)+' → '+holdText(m.hold_after)+(m.wait>1e-9?' / 止まり +'+number(m.wait):''))}"><span class="mv">${esc(m.input_move||m.row.move)}</span><span class="fg">${esc(tag(m.row))}</span></button>`;
   };
   const seg=route?.recon?reconSegment(selected):null;
-  uiHTML($('#candidate-heading'),seg?`手順 ${seg.index+1} / ${recon.segments.length} の候補 ${routes.length} 件 · <span translate="no">${esc(seg.comment||seg.alg)}</span>`:`候補 ${routes.length} 件${routes.length===8?'（上位8件）':''} · 評価値と時刻は相対値`);
+  if(route?.massanId)uiText($('#candidate-heading'),'まっさんの指遣い');
+  else uiHTML($('#candidate-heading'),seg?`手順 ${seg.index+1} / ${recon.segments.length} の候補 ${routes.length} 件 · <span translate="no">${esc(seg.comment||seg.alg)}</span>`:`候補 ${routes.length} 件${routes.length===8?'（上位8件）':''} · 評価値と時刻は相対値`);
   uiText($('#cand-tab-count'),routes.length||'');
   uiHTML($('#candidates'),routes.map((p,i)=>{
     const value=Number.isFinite(p.preference_score)?p.preference_score:p.t_end;
@@ -515,7 +518,8 @@ function candidateList(){
     const waits=p.moves.filter(m=>m.wait>1e-9).length;
     return `<article class="candidate-row ${p.id===currentId?'selected':''}" draggable="${!route.recon}" data-route="${esc(p.id)}">`
       +`<div class="candidate-head"><span class="rank-number">${i+1}</span><span class="candidate-name" ${state.labelTask?.name?'translate="no"':''}>${esc(seg?`手順 ${seg.index+1}`:(state.labelTask?.name||'自由入力の手順'))}</span>`
-      +`<span class="candidate-cost"><small>${Number.isFinite(p.preference_score)?'評価 ↓':'t_end'}</small>${number(value)}${equal?'<span class="equal-badge">ほぼ同等</span>':''}</span></div>`
+      +(p.massanId?`<span class="candidate-cost">まっさん · 左 ${esc(p.initial_holds.L)} / 右 ${esc(p.initial_holds.R)}</span></div>`
+        :`<span class="candidate-cost"><small>${Number.isFinite(p.preference_score)?'評価 ↓':'t_end'}</small>${number(value)}${equal?'<span class="equal-badge">ほぼ同等</span>':''}</span></div>`)
       +`<div class="candidate-alg">${esc(p.alg)}</div>`
       +`<div class="candidate-score">${candidateCells(p).map(c=>cell(p,c)).join('')}</div>`
       +`<div class="candidate-bottom"><span>${p.moves.length}手</span><span>持替 ${(p.regrips||[]).length}</span><span>止まり ${waits}</span>`
@@ -620,12 +624,16 @@ function labelContext(){
   window.dispatchEvent(new Event('label-case-change'));persist();
 }
 window.addEventListener('open-label-task',async e=>{
-  const {task,resolve,reject}=e.detail;
-  if(!catalog||!stage||searchBusy||applying){reject(Error('初期化・探索が完了してから選択してください。'));return;}
+  const {task,recorded,resolve,reject}=e.detail;
+  if(!catalog||!stage||searchBusy||applying||editBusy||recording){reject(Error('初期化・探索が完了してから選択してください。'));return;}
   const previous=$('#initial-state').value;
   $('#initial-state').value='none';
   try{
-    if(!await loadDataset(task.alg,true,clone(task)))throw Error('候補を探索できませんでした。ケースは未登録のままです。');
+    if(recorded){
+      const exact=await replayMassan(await loadMassan(),task.id,apiFetch);
+      const list=exact.map(r=>replayAliases(r,r.id));
+      await loadImported(list,'まっさんの記録を表示中です。',clone(task));
+    }else if(!await loadDataset(task.alg,true,clone(task)))throw Error('候補を探索できませんでした。ケースは未登録のままです。');
     resolve();
   }catch(error){$('#initial-state').value=previous;reject(error);}
 });
@@ -943,6 +951,8 @@ function settingsDialog(){
     +'<label><input type="checkbox" id="preference-cfop" value="cfop"> CFOP</label>'
     +'<label><input type="checkbox" id="preference-bld" value="bld"> BLD</label>'
     +'</div><div role="status" class="small muted" id="preference-note"></div></fieldset>'
+    +'<p><label class="check"><input type="checkbox" id="settings-massan" data-massan>まっさんの指遣いを表示</label></p>'
+    +'<p class="small muted">ケース一覧から選んだときに、本人が記録した指遣いをそのまま再生します。自由入力には上の選好を使います。</p>'
     +'<p class="small">キューブの配色。U面とF面を選ぶと、残りの4面は向きから決まります（白⇔黄・赤⇔橙・緑⇔青）。</p>'
     +'<div class="swatchrow"><span class="small">U面</span><span id="cube-up" class="swatches"></span></div>'
     +'<div class="swatchrow"><span class="small">F面</span><span id="cube-front" class="swatches"></span></div>'
@@ -953,6 +963,7 @@ function settingsDialog(){
     +'<p class="small muted">推論はこの端末のブラウザ内で実行します。</p>'
     +'<button id="open-credits">クレジット・ライセンス</button>');
   $('#finger-preference').onchange=changePreference;
+  bindMassan($('#settings-massan'));
   paintPreference();
   $('#recon-mode').checked=reconOn();
   $('#recon-mode').onchange=e=>{layout.recon=e.target.checked;saveLayout();applyRecon();};
@@ -988,7 +999,7 @@ function creditsDialog(){
 $('#settings').onclick=settingsDialog;
 $('#open-files').onclick=()=>dialog('スケジュール・手順リストを読み込む','<p>探索結果の JSON、または1行1手順の TXT を読み込めます。</p><p class="small">YUBI GUIから書き出した指遣いのJSONを選んでください。複数の候補を一緒に読み込む場合は、同じ手順のものを使います。</p><p class="small muted">入力ファイルは読み取りのみ。対応していない動作は丸めず、理由を表示します。</p><button class="primary" id="choose-file">ファイルを選ぶ</button><button id="export-request">探索への要求JSONを書き出す</button>');
 /* 読み込んだ経路の適用は、ファイル読込と「保存済み」からの復元で共有する。 */
-async function loadImported(list,note){
+async function loadImported(list,note,task=null){
   if(editBusy)throw Error('編集が終わるまでお待ちください。');
   const parsed=list.map((r,i)=>enrichWarped(validateRoute({...r,id:r.id||`import-${i}`,provenance:r.provenance==='synthetic-preview'?'synthetic-preview':'imported-schedule'}),catalog.rows));
   if(parsed.some(r=>r.alg!==parsed[0].alg||r.moves.length!==parsed[0].moves.length))throw Error('同一手順の候補をまとめて読み込んでください');
@@ -996,9 +1007,9 @@ async function loadImported(list,note){
   const tokens=normalized.split(/\s+/);
   if(parsed.some(r=>r.moves.length!==tokens.length||r.moves.some((m,i)=>!actionMatchesToken(m.row,tokens[i]))))throw Error('手順の回転と action_id の列が一致しません');
   const applied=await setRoute(parsed[0],{commit:()=>{
-    state.labelTask=null;state.pins=[];state.exclude=[];state.history=[];state.redo=[];state.prefix=null;state.imported=clone(list);
+    state.labelTask=task;state.order=null;state.pins=[];state.exclude=[];state.history=[];state.redo=[];state.prefix=null;state.imported=clone(list);
     recon=null;searchRequest=null;lastEnd=null;bank=parsed;routes=activeSet();selected=0;
-    $('#alg').value=parsed[0].alg;uiText($('#mode-note'),'読込スケジュール ／ 探索ボタンでモデル評価');labelContext();
+    $('#alg').value=parsed[0].alg;uiText($('#mode-note'),task?'まっさんの指遣い':'読込スケジュール ／ 探索ボタンでモデル評価');labelContext();
   }});
   if(!applied)throw Error('別の操作で読み込みが置き換えられました。');
   message(note);return parsed;
@@ -1221,7 +1232,7 @@ const shareTableNow=()=>shareTableCache??=shareTable(catalog.rows);
 /* 共有する文。1行目は「名前: 手順」（名前が無ければ手順だけ）、2行目は案内、3行目がリンク。 */
 function buildShare(name){
   if(!route.path?.length)throw Error('この指使いは共有リンクにできません（経路の情報が足りません）。一度「探索」してから共有してください。');
-  const code=encodeShareCode({path:route.path,initial_holds:route.initial_holds,start_holds:searchRequest?.start_holds||readStartHolds(),alg:route.alg},shareTableNow());
+  const code=encodeShareCode({path:route.path,initial_holds:route.initial_holds,start_holds:route.massanId?route.initial_holds:(searchRequest?.start_holds||readStartHolds()),alg:route.alg},shareTableNow());
   const url=`${location.origin}${location.pathname}#${SHARE_KEY}=${code}`;
   const title=name&&name!==route.alg?`${name}: ${route.alg}`:route.alg;
   const text=t('{0}\nYUBI GUIで指遣いを見る',{0:title});
@@ -1264,7 +1275,6 @@ $('#confirm-path').onclick=()=>{
 };
 /* 共有リンクを開く。最後の回転だけ固定・それより前を prefix にして探索し、共有元と同じ経路を1位に出す。
    開いた後はふつうの探索結果として編集できるよう、searchRequest は条件なしの探索として持つ。 */
-function replayAliases(result,id){return {...result,id,moves:result.moves.map((m,i)=>({...m,i})),regrips:(result.regrips||[]).map(r=>({...r,hold_from:r.hold_before,hold_to:r.hold_after,after_pos:result.moves.filter(m=>m.path_index<r.path_index).length-1}))};}
 async function openShared(code){
   try{
     const data=decodeShareCode(code,shareTableNow());
@@ -1662,7 +1672,15 @@ async function init(){
     const sharedCode=shareCodeFrom(location.hash);let sharedError=null;
     if(sharedCode&&!await openShared(sharedCode))sharedError=$('#message').textContent;
     if(sharedCode&&!sharedError){}
-    else if(state.imported?.length){state.labelTask=null;labelContext();bank=state.imported.map((r,i)=>enrichWarped(validateRoute({...r,id:r.id||`import-${i}`,provenance:r.provenance==='synthetic-preview'?'synthetic-preview':'imported-schedule'}),catalog.rows));routes=activeSet();$('#alg').value=bank[0].alg;uiText($('#mode-note'),'読込スケジュール ／ 探索ボタンでモデル評価');await setRoute(routes.find(r=>r.id===state.routeId)||routes[0]);}
+    else if(state.imported?.length){
+      const recorded=state.imported[0].massanId;
+      if(!recorded||state.labelTask?.id!==recorded)state.labelTask=null;
+      const savedId=state.routeId;
+      bank=state.imported.map((r,i)=>enrichWarped(validateRoute({...r,id:r.id||`import-${i}`,provenance:r.provenance==='synthetic-preview'?'synthetic-preview':'imported-schedule'}),catalog.rows));
+      routes=activeSet();$('#alg').value=bank[0].alg;
+      uiText($('#mode-note'),recorded?'まっさんの指遣い':'読込スケジュール ／ 探索ボタンでモデル評価');
+      await setRoute(routes.find(r=>r.id===savedId)||routes[0]);labelContext();
+    }
     else await loadDataset(state.alg||$('#alg').value,false);
     if(state.order?.length){routes.sort((a,b)=>{const x=state.order.indexOf(a.id),y=state.order.indexOf(b.id);return (x<0?999:x)-(y<0?999:y);});candidateList();}
     if(sharedError)message(sharedError,true);

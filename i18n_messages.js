@@ -490,6 +490,70 @@ export const messages = [
     "en": "F face"
   },
   {
+    "ja": "まっさんの指遣いを表示",
+    "en": "Show Massan’s finger tricks"
+  },
+  {
+    "ja": "まっさんの指遣い",
+    "en": "Massan’s finger tricks"
+  },
+  {
+    "ja": "まっさん · 左 {0} / 右 {1}",
+    "en": "Massan · L {0} / R {1}"
+  },
+  {
+    "ja": "まっさん",
+    "en": "Massan"
+  },
+  {
+    "ja": "ケース一覧から選んだときに、本人が記録した指遣いをそのまま再生します。自由入力には上の選好を使います。",
+    "en": "Cases opened from the list use Massan’s recorded moves and grips. Typed algorithms use the preference above."
+  },
+  {
+    "ja": "記録された手順と持ち方を再生します。複数ある場合は新しい順です。",
+    "en": "Play recorded moves and grips. When there are multiple recordings, the newest appears first."
+  },
+  {
+    "ja": "別手順",
+    "en": "Alternate"
+  },
+  {
+    "ja": "2通り",
+    "en": "2 versions"
+  },
+  {
+    "ja": "未登録",
+    "en": "No recording"
+  },
+  {
+    "ja": "まっさんの記録を読み込み中…",
+    "en": "Loading Massan’s recording…"
+  },
+  {
+    "ja": "まっさんの記録を表示中です。",
+    "en": "Showing Massan’s recording."
+  },
+  {
+    "ja": "記録を読み込めませんでした。",
+    "en": "Could not load the recordings."
+  },
+  {
+    "ja": "このケースには記録がありません。",
+    "en": "No recording is available for this case."
+  },
+  {
+    "ja": "記録の形式が正しくありません。",
+    "en": "Invalid recording format."
+  },
+  {
+    "ja": "記録を再生できませんでした。",
+    "en": "Could not replay the recording."
+  },
+  {
+    "ja": "記録と再生結果が一致しません。",
+    "en": "The replay does not match the recording."
+  },
+  {
     "ja": "指遣いの選好",
     "en": "Finger trick preference"
   },
