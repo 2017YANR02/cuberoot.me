@@ -268,7 +268,9 @@ jobs:
         if: inputs.platform == matrix.platform || inputs.platform == 'both'
         with:
           ref: ${{ inputs.source_commit }}
-          sparse-checkout: core/scripts/android-release
+          sparse-checkout: |
+            core/scripts/android-release
+            ops/ci
       # Missing/failed platform artifacts fail this job and keep that platform's old manifest.
       - uses: actions/download-artifact@v4
         if: inputs.platform == matrix.platform || inputs.platform == 'both'
@@ -295,8 +297,8 @@ jobs:
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "mkdir -m 700 '$stage'"
           scp -i ~/.ssh/app_release -o StrictHostKeyChecking=yes release-staging/* core/scripts/android-release/publish-server.mjs "$DEPLOY_HOST:$stage/"
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "mkdir -p /www/wwwroot/toolkit/downloads/$PLATFORM && flock /www/wwwroot/toolkit/downloads/$PLATFORM/.publish.lock node '$stage/publish-server.mjs' '$stage' '$PLATFORM'"
-          curl --fail --silent --show-error "https://static.cuberoot.me/downloads/$PLATFORM/latest.json" > published.json
-          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("release-staging/latest.json"));const b=JSON.parse(fs.readFileSync("published.json"));if(a.versionCode!==b.versionCode||a.commit!==b.commit)process.exit(1)'
+          bash ops/ci/probe-https.sh -o published.json "https://static.cuberoot.me/downloads/$PLATFORM/latest.json"
+          node -e 'require("node:assert/strict").deepEqual(require("./published.json"),require("./release-staging/latest.json"))'
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "rm -r -- '$stage'"
 
   publish-play:

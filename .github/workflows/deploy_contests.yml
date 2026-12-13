@@ -9,6 +9,7 @@ on:
     paths:
       - '.node-version'
       - 'ops/contests/**'
+      - 'ops/ci/probe-https.sh'
       - 'ops/systemd/contests-next.service'
       - '.github/workflows/deploy_contests.yml'
 
@@ -69,7 +70,10 @@ jobs:
           set +a
           importer=/www/wwwroot/contests-next/sync-public-data.sh
           # Do not pass a live overlay to a release predating freshness checks.
-          grep -q cuberoot-live-sync "$importer"
+          grep -q cuberoot-live-sync "$importer" || {
+            echo "ERROR: deployed importer lacks freshness checks. Deploy Contests with a published RecordRanks revision first." >&2
+            exit 1
+          }
           CONTESTS_UPSTREAM_EXPORT_FILE="$1" "$importer"
           REMOTE
 
@@ -83,13 +87,17 @@ jobs:
         with:
           sparse-checkout: |
             .node-version
+            ops/ci
             ops/contests
             ops/systemd/contests-next.service
           filter: blob:none
 
       - name: Read pinned RecordRanks revision
         id: recordranks
-        run: echo "sha=$(tr -d '[:space:]' < ops/contests/recordranks-ref.txt)" >> "$GITHUB_OUTPUT"
+        run: |
+          sha=$(cat ops/contests/recordranks-ref.txt)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Check out RecordRanks
         uses: actions/checkout@v4
@@ -101,6 +109,7 @@ jobs:
       - name: Verify CubeRoot public adapter in pinned fork
         run: |
           test -f recordranks/client/app/api/default/cuberoot/route.ts
+          grep -q 'person-bests' recordranks/client/app/api/default/cuberoot/route.ts
           test -f recordranks/client/helpers/current-records.ts
 
       - uses: pnpm/action-setup@v4
@@ -164,6 +173,7 @@ jobs:
           cp -r "$APP/server/db/drizzle" "$BUNDLE/migrations"
           cp ops/contests/apply-migrations.sh "$BUNDLE/apply-migrations.sh"
           cp ops/contests/sync-public-data.sh "$BUNDLE/sync-public-data.sh"
+          cp ops/ci/probe-https.sh "$BUNDLE/probe-https.sh"
           cp /tmp/contests-public/cc-public.zip "$BUNDLE/upstream-export.zip"
 
           cat > "$BUNDLE/start.sh" <<'EOF'
@@ -222,6 +232,7 @@ jobs:
           LIVE=/www/wwwroot/contests-next
           STAGE=/www/wwwroot/contests-next.new
           BACKUP=/www/wwwroot/contests-next.bak-$(date +%s)
+          PROBES=$(mktemp -d)
 
           cleanup_stage() {
             status=$?
@@ -231,6 +242,7 @@ jobs:
               rm -rf -- "$STAGE"
             fi
             rm -f -- /tmp/contests-next.tar.gz /tmp/contests-next.service
+            rm -rf -- "$PROBES"
             exit "$status"
           }
           trap cleanup_stage EXIT
@@ -243,6 +255,8 @@ jobs:
           test -x "$STAGE/start.sh"
           test -x "$STAGE/apply-migrations.sh"
           test -x "$STAGE/sync-public-data.sh"
+          bash -n "$STAGE/probe-https.sh"
+          grep -q cuberoot-live-sync "$STAGE/sync-public-data.sh"
 
           set -a
           . /etc/contests-next.env
@@ -267,31 +281,40 @@ jobs:
           systemctl enable contests-next >/dev/null
           systemctl restart contests-next
 
+          routes=(/ /default /about /competitions /records /rankings)
+          pages=()
+          for index in "${!routes[@]}"; do
+            pages+=(-o "$PROBES/$index" "https://contests.cuberoot.me${routes[index]}")
+          done
           for i in $(seq 1 30); do
-            PAGES_OK=true
-            FAILED_ROUTE=""
-            for ROUTE in / /default /about /competitions /records /rankings; do
-              PAGE="$(curl -fsSL "https://contests.cuberoot.me${ROUTE}" 2>/dev/null || true)"
-              if [[ "$PAGE" != *'<html'* || "$PAGE" == *'Internal Server Error'* || "$PAGE" == *'Error while loading'* ]]; then
-                PAGES_OK=false
-                FAILED_ROUTE="$ROUTE"
-                break
-              fi
-            done
-            READY="$(curl -fsS http://127.0.0.1:3005/api/healthcheck/ready 2>/dev/null || true)"
-            EVENTS="$(curl -fsS http://127.0.0.1:3005/api/default/events 2>/dev/null || true)"
-            CONTESTS="$(curl -fsS http://127.0.0.1:3005/api/default/competitions 2>/dev/null || true)"
+            READY="$(curl -fsS -m 5 http://127.0.0.1:3005/api/healthcheck/ready || true)"
+            EVENTS="$(curl -fsS -m 5 http://127.0.0.1:3005/api/default/events || true)"
+            CONTESTS="$(curl -fsS -m 5 http://127.0.0.1:3005/api/default/competitions || true)"
             READY_OK=false
             EVENTS_OK=false
             CONTESTS_OK=false
             [[ "$READY" == *'"status":"ready"'* ]] && READY_OK=true
             [[ "$EVENTS" == *'"eventId"'* ]] && EVENTS_OK=true
             [[ "$CONTESTS" == *'"competitionId"'* ]] && CONTESTS_OK=true
-            if [[ "$PAGES_OK" == true && "$READY_OK" == true && "$EVENTS_OK" == true && "$CONTESTS_OK" == true ]]; then
+            FAILED_ROUTE=local
+            if [[ "$READY_OK" == true && "$EVENTS_OK" == true && "$CONTESTS_OK" == true ]]; then
+              FAILED_ROUTE=public
+              if bash "$LIVE/probe-https.sh" -L "${pages[@]}"; then
+                FAILED_ROUTE=""
+                for index in "${!routes[@]}"; do
+                  PAGE=$(<"$PROBES/$index")
+                  if [[ "$PAGE" != *'<html'* || "$PAGE" == *'Internal Server Error'* || "$PAGE" == *'Error while loading'* ]]; then
+                    FAILED_ROUTE=${routes[index]}
+                    break
+                  fi
+                done
+              fi
+            fi
+            if [[ -z "$FAILED_ROUTE" ]]; then
               echo "OK: contests-next served all public routes, upstream data, and readiness checks"
               exit 0
             fi
-            echo "Health attempt $i: pages=$PAGES_OK failed_route=${FAILED_ROUTE:-none} readiness=$READY_OK events=$EVENTS_OK contests=$CONTESTS_OK"
+            echo "Health attempt $i: failed_route=$FAILED_ROUTE readiness=$READY_OK events=$EVENTS_OK contests=$CONTESTS_OK"
             sleep 1
           done
 

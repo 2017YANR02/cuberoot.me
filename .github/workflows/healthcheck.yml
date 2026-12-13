@@ -33,17 +33,23 @@ jobs:
 
       - name: Probe api.cuberoot.me/v1/health
         run: |
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
           for i in 1 2; do
-            response=$(curl -sS -m 10 https://api.cuberoot.me/v1/health 2>&1) || response="CURL_EXIT_$?"
-            if echo "$response" | grep -q connected; then
-              echo "attempt $i OK: $response"
-              exit 0
+            if code=$(curl -sS -m 10 -o "$body" -w '%{http_code}' https://api.cuberoot.me/v1/health); then
+              if [[ "$code" == 200 ]] && jq -es 'length == 1 and .[0].status == "ok" and .[0].db == "connected"' "$body" >/dev/null; then
+                echo "attempt $i OK"
+                exit 0
+              fi
+              response="HTTP $code, invalid or unhealthy API response"
+            else
+              response="CURL_EXIT_$?"
             fi
             echo "attempt $i failed: $response"
             [ $i -lt 2 ] && sleep 30
           done
           echo "::error::API health check failed twice"
-          echo "LAST_RESPONSE=$response" >> $GITHUB_ENV
+          echo "LAST_RESPONSE=$response" >> "$GITHUB_ENV"
           exit 1
 
       - name: Bark push on failure

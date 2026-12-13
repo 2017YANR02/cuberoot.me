@@ -21,7 +21,11 @@ test('Android promotion and retry keep both APK addresses on one inode', async t
     versionName: '1.0.2', versionCode: 2, commit: 'a'.repeat(40), size: data.length,
     sha256: createHash('sha256').update(data).digest('hex'), url: 'https://static.cuberoot.me/downloads/android/' + name,
   }));
-  t.mock.method(globalThis, 'fetch', async () => new Response(data));
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++requests === 1) throw new TypeError('fetch failed', { cause: { code: 'EAI_AGAIN' } });
+    return new Response(data);
+  });
   for (let attempt = 0; attempt < 2; attempt++) {
     await publish(source, 'android', base);
     const stored = await stat(join(output, name));
@@ -30,6 +34,7 @@ test('Android promotion and retry keep both APK addresses on one inode', async t
     assert.deepEqual(await readFile(alias), data);
     await assert.rejects(stat(alias + '.next'), { code: 'ENOENT' });
   }
+  assert.equal(requests, 3);
 });
 
 test('Windows promotion preserves the old manifest on public verification failure and never downgrades', async () => {

@@ -3,6 +3,20 @@ import { createHash } from 'node:crypto';
 import { link, mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+async function fetchArtifact(url) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(url, { signal: AbortSignal.timeout(120_000), cache: 'no-store', redirect: 'error' });
+    } catch (error) {
+      const code = error.cause?.code ?? error.code;
+      if (attempt >= 3 || !['EAI_AGAIN', 'ENOTFOUND'].includes(code)) throw error;
+      console.warn(`Artifact DNS lookup failed (${code}), retrying after attempt ${attempt}`);
+      await delay(1000 * attempt);
+    }
+  }
+}
 
 export async function publish(directory, platform, base = '/www/wwwroot/toolkit/downloads') {
   if (!['android', 'windows'].includes(platform)) throw new Error('Invalid platform');
@@ -32,7 +46,7 @@ export async function publish(directory, platform, base = '/www/wwwroot/toolkit/
     finally { await unlink(temporary); }
     const stored = await readFile(join(target, name));
     if (createHash('sha256').update(stored).digest('hex') !== file.sha256) throw new Error('Immutable artifact conflict');
-    const response = await fetch(file.url, { signal: AbortSignal.timeout(120_000), cache: 'no-store' });
+    const response = await fetchArtifact(file.url);
     if (!response.ok || createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex') !== file.sha256) throw new Error('Public artifact verification failed');
   }
   const archive = join(target, 'releases', String(metadata.versionCode));

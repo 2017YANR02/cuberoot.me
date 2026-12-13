@@ -144,6 +144,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ops/ci
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: sor-inputs
@@ -254,10 +258,13 @@ jobs:
         run: |
           set -euo pipefail
           YEAR=$(cat sor_data/year.txt)
+          base=https://api.cuberoot.me/v1/wca/sum-of-ranks
+          bash ops/ci/probe-https.sh \
+            -o best-0.json "$base/player-best?wcaId=2009ZEMD01&cancelled=0" \
+            -o best-1.json "$base/player-best?wcaId=2009ZEMD01&cancelled=1" \
+            -o census.json "$base/census?timeline=1"
           for c in 0 1; do
-            curl -fsS "https://api.cuberoot.me/v1/wca/sum-of-ranks/player-best?wcaId=2009ZEMD01&cancelled=$c" \
-              | jq -e '.best.single.rank >= 1 and .best.average.rank >= 1'
+            jq -e '[.best.single.rank, .best.average.rank] | all(type == "number" and . >= 1)' "best-$c.json"
           done
-          curl -fsS "https://api.cuberoot.me/v1/wca/sum-of-ranks/census?timeline=1" \
-            | jq -e --argjson y "$YEAR" '[.points[] | select(.year == $y)] | length == 1'
+          jq -e --argjson y "$YEAR" '[.points[] | select(.year == $y)] | length == 1' census.json
           echo "acceptance OK"
