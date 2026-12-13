@@ -184,3 +184,35 @@ it('keeps one competition queue when coverage changes from unknown to unindexed'
   expect((await p.nextWcaRow(filtered))?.meta?.n).toBe(3);
   expect(loadCompetition).toHaveBeenCalledOnce();
 });
+
+it('uses an ordinary draw’s reserve for 2–9 and 3–8 without a request, a false closed set or wrong colours', async () => {
+  vi.useFakeTimers();
+  const reserve = {
+    variants: { half_xcross: { half_xcross: { B: 1, G: 2, O: 3, R: 4, W: 5, Y: 6 } } },
+    rows: Array.from({ length: 24 }, (_, i) => ({
+      item: { ...item(i + 1), o: 'U R' },
+      steps: [1, 1, 1, 1, ...([0, 11].includes(i) ? [1, 2] : i === 12 ? [9, 9] : i === 13 ? [255, 255] : [4, 6])],
+    })),
+  };
+  const fetcher = vi.fn(async (_url: string) => new Response(JSON.stringify({ scrambles: [item(100)], reserve })));
+  const adapter = createTimerWcaDifficultyDataAdapter({ apiUrl: p => p, statsUrl: p => p, fetcher });
+  const p = pool(fetcher, { difficulty: adapter });
+  await p.nextWcaRow(spec);
+  expect(fetcher.mock.calls[0][0]).toContain('&reserve=1');
+  expect(fetcher.mock.calls[0][0]).not.toContain('steps=');
+  const xc = (steps: number[]) => ({ ...half, diff: { ...half.diff!, stage: 'half_xcross', colors: 'WY', steps } });
+  const wide = xc([2,3,4,5,6,7,8,9]), middle = xc([3,4,5,6,7,8]);
+  const query = timerWcaDraftQuery('333', { ...DEFAULT_TIMER_WCA_SOURCE_SETTINGS,
+    wcaDifficultyOn: true, wcaDiffVariant: 'half_xcross', wcaDiffStage: 'half_xcross',
+    wcaDiffColors: 'WY', wcaDiffSteps: wide.diff.steps });
+  adapter.prepareRandom!(query);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(adapter.takeReadyRandom!(query + '&from=2026-02-02')).toBeUndefined();
+  expect(adapter.takeReadyRandom!(query.replace('colors=WY', 'colors=BGORWY'))).toBeUndefined();
+  expect(p.peekWcaRow(wide)).toMatchObject({ scramble: 'U R', meta: { n: 2 } });
+  expect(p.peekWcaRow(middle)?.meta?.n).toBe(15);
+  expect(p.wcaPoolProgress(wide)).toBeNull();
+  expect(p.wcaPoolProgress(middle)).toBeNull();
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(adapter.takeReadyRandom!(query)).toBeUndefined();
+});

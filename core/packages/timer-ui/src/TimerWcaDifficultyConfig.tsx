@@ -8,6 +8,7 @@ import {
   reconcileTimerWcaDifficultySettings,
   timerColorSubsetOption,
   timerInclusiveRange,
+  timerWcaDifficultyRangePatch,
   timerWcaDraftQuery,
   timerWcaDifficultyUiModel,
   timerWcaSupportsDifficulty,
@@ -162,9 +163,13 @@ export function TimerWcaDifficultyConfig({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelSignature, settingsSignature]);
 
-  const preview = draft && !disabled && model.canDifficulty && !model.locked
-    ? timerWcaDraftQuery(wcaEventId, { ...settings, ...reconcileTimerWcaDifficultySettings(normalized, model) })
-    : '';
+  const canPreview = draft !== null && !disabled && model.canDifficulty && !model.locked;
+  const selection = (value?: [number, number]) => ({
+    ...draft,
+    ...reconcileTimerWcaDifficultySettings(normalized, model),
+    ...timerWcaDifficultyRangePatch(settings, model, value),
+  });
+  const preview = canPreview ? timerWcaDraftQuery(wcaEventId, { ...settings, ...selection() }, savedSettings) : '';
   const cancelPreview = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     if (preview) cancelPreview.current = adapter.prepareRandom?.(preview);
@@ -178,7 +183,6 @@ export function TimerWcaDifficultyConfig({
   const variantModel = (variant: string, stage?: string) => timerWcaDifficultyUiModel(wcaEventId, {
     ...normalized, wcaDiffVariant: variant, ...(stage && { wcaDiffStage: stage }),
   }, catalog, coverage);
-  const rangePatch = (value?: [number, number]) => value ? { wcaDiffSteps: timerInclusiveRange(...value) } : {};
 
   const difficultyToggle = (
     <button ref={difficultyTriggerRef} type="button" className="timer-difficulty-trigger" aria-haspopup="dialog"
@@ -229,15 +233,15 @@ export function TimerWcaDifficultyConfig({
             marks: model.marks, value: [...model.selectedRange],
             ariaLabel: model.isLength ? labels.scrambleLengthRangeAriaLabel : labels.rangeAriaLabel } : undefined}
           notice={model.locked ? { text: labels.unindexedCompetition } : undefined}
-          onRange={value => onChange(rangePatch(value))}
-          onPreviewRange={nativeDifficulty && preview ? value => {
+          onRange={value => onChange({ wcaDiffSteps: timerInclusiveRange(...value) })}
+          onPreviewRange={nativeDifficulty && canPreview ? value => {
             // UIKit owns the moving thumb. Updating the dialog mid-drag would
             // replace its native view, so just pass the pending range to HTTP.
             cancelPreview.current?.();
-            const query = timerWcaDraftQuery(wcaEventId, { ...settings, ...rangePatch(value) });
+            const query = timerWcaDraftQuery(wcaEventId, { ...settings, ...selection(value) }, savedSettings);
             if (query) cancelPreview.current = adapter.prepareRandom?.(query);
           } : undefined}
-          onApply={value => persist({ ...draft, ...rangePatch(value) })}
+          onApply={value => persist(selection(value))}
           onClear={() => persist({ wcaDifficultyOn: false })} onClose={() => setDraft(null)} />
       )}</TimerMenuPresence>
     </>

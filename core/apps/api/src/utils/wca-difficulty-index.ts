@@ -13,10 +13,14 @@ const MAX_SLOTS = 360;
 const MAX_BYTES = 800 * 1024 * 1024;
 const BATCH = 4096;
 const MAX_PROBES = 8192;
-// At most 1 MiB of 32-bit row IDs in addition to keys and Map overhead.
-// Keeping more than a 50-item draw lets us re-sample the same rare filter.
+// At most (1024 + 512) × 2048 × 4 = 12 MiB of retained IDs per snapshot,
+// in addition to keys and Map overhead. Each range stores just one side.
 const MAX_SMALL_POOLS = 1024;
-const SMALL_POOL_LIMIT = 256;
+const SMALL_POOL_LIMIT = 2048;
+const MAX_RANGE_PLANS = 512;
+const RANGE_WORK_SLICE = 32_768;
+const PAGE_ROWS = 128;
+const RESERVE_ROWS = 32;
 
 export type StepsLayout = {
   revision: string;
@@ -25,6 +29,10 @@ export type StepsLayout = {
   tails?: Record<string, number[]>;
   rare_k?: number;
 };
+
+// Only a recently checked snapshot may supply optional timer inventory.
+// Never trigger a layout read just for an unfiltered draw.
+let lastLayout: { value: StepsLayout; expires: number } | undefined;
 
 // The steps manifest and its data are published atomically. The official
 // mirror and the optimal solutions also have independent delta imports.
@@ -39,8 +47,11 @@ export async function getStepsLayout(): Promise<StepsLayout | null> {
                                   'wca_competitions'::regclass]) source(id))) AS revision
          FROM wca_scramble_steps_meta WHERE id = 1`,
     );
-    return row ? { ...row.layout, revision: row.revision } : null;
+    const value = row ? { ...row.layout, revision: row.revision } : null;
+    lastLayout = value ? { value, expires: Date.now() + 60_000 } : undefined;
+    return value;
   } catch (err) {
+    lastLayout = undefined;
     console.error('[wca-scrambles] steps layout read failed:', err);
     return null;
   }
@@ -66,7 +77,9 @@ interface Block {
   offsets: Uint32Array;
   text: Buffer;
   byStep?: Uint16Array[];
+  pageMax?: Uint8Array[];
 }
+type RangePlan = { include: Uint32Array; preferred: number } | { exclude: Uint32Array };
 interface Index {
   revision: string;
   blocks: Block[];
@@ -75,6 +88,8 @@ interface Index {
   // Only complete sets of official row IDs. Never store an individual's
   // draw order, history or progress. Replacing the snapshot drops all keys.
   smallPools?: Map<string, Uint32Array>;
+  // A complete small side before optimal preference, or null for normal sampling.
+  ranges?: Map<string, RangePlan | null>;
 }
 let ready: Index | undefined;
 let building: Promise<void> | undefined;
@@ -236,15 +251,29 @@ async function groupSteps(index: Index) {
   const minimum = new Uint8Array(BATCH);
   for (const block of index.blocks) {
     await new Promise<void>(resolve => setImmediate(resolve));
-    const bytes = (block.stages.length + 2) * (STEP_LIMIT + 1 + block.size) * 2;
+    const pages = Math.ceil(block.size / PAGE_ROWS);
+    const bytes = (block.stages.length + 2) * (STEP_LIMIT + 1 + block.size) * 2
+      + block.stages.length * pages;
     if (ready !== index || index.bytes + bytes > MAX_BYTES) return;
+    const pageMax: Uint8Array[] = [];
     const groups = block.stages.map(data => {
       for (let i = 0, j = 0; i < block.size; i++, j += COLORS) {
         minimum[i] = Math.min(data[j], data[j + 1], data[j + 2], data[j + 3], data[j + 4], data[j + 5]);
       }
-      return groupRows(minimum, block.size);
+      const rows = groupRows(minimum, block.size);
+      // Any subset minimum lies between the six-colour minimum and maximum.
+      // Bound the high end in small pages in group order. A missing colour
+      // raises the bound to 255, forcing exact verification of that page.
+      const high = new Uint8Array(pages);
+      for (let p = rows[0]; p < rows[STEP_LIMIT]; p++) {
+        const j = rows[p] * COLORS, page = Math.floor((p - rows[0]) / PAGE_ROWS);
+        high[page] = Math.max(high[page], data[j], data[j + 1], data[j + 2], data[j + 3], data[j + 4], data[j + 5]);
+      }
+      pageMax.push(high);
+      return rows;
     });
     groups.push(groupRows(block.htm, block.size), groupRows(block.length, block.size));
+    block.pageMax = pageMax;
     block.byStep = groups;
     index.bytes += bytes;
   }
@@ -287,11 +316,140 @@ function decode(block: Block, i: number) {
   return JSON.parse(block.text.toString('utf8', block.offsets[i], block.offsets[i + 1]));
 }
 
-function shuffle(result: number[]) {
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
+// Independent, unfiltered sample for the next slider edits. Never reuse a
+// filtered batch as the population for a different method, colour or range.
+export function sampleWcaReserve() {
+  const layout = lastLayout && lastLayout.expires > Date.now() ? lastLayout.value : null;
+  const index = ready;
+  if (!index || index.revision !== layout?.revision || !layout.variants || index.count < RESERVE_ROWS) return;
+  const ids = new Set<number>();
+  for (let i = 0; ids.size < RESERVE_ROWS && i < RESERVE_ROWS * 8; i++) ids.add(Math.floor(Math.random() * index.count));
+  if (ids.size !== RESERVE_ROWS) return;
+  const rows = Array.from(ids, id => {
+    const block = index.blocks[Math.floor(id / BATCH)], i = id % BATCH;
+    const steps = new Uint8Array(layout.length);
+    for (const [stage, data] of block.stages.entries()) {
+      steps.set(data.subarray(i * COLORS, (i + 1) * COLORS), stage * COLORS);
+    }
+    return { item: decode(block, i), steps: Array.from(steps), htm: block.htm[i], length: block.length[i] };
+  });
+  return { variants: layout.variants, rows };
+}
+
+// Numeric counters for the existing 30-second diagnostics. Count only
+// buffer payloads; the process RSS also includes JS objects and allocator slack.
+export function wcaDifficultyMemory() {
+  const index = ready;
+  let wcaIndexBytes = 0, wcaPoolBytes = 0, wcaIncludeBytes = 0, wcaExcludeBytes = 0;
+  if (index) {
+    for (const b of index.blocks) {
+      wcaIndexBytes += b.event.byteLength + b.day.byteLength + b.htm.byteLength
+        + b.length.byteLength + b.offsets.byteLength + b.text.byteLength;
+      for (const stage of b.stages) wcaIndexBytes += stage.byteLength;
+      for (const rows of b.byStep ?? []) wcaIndexBytes += rows.byteLength;
+      for (const pages of b.pageMax ?? []) wcaIndexBytes += pages.byteLength;
+    }
+    for (const pool of index.smallPools?.values() ?? []) wcaPoolBytes += pool.byteLength;
+    for (const plan of index.ranges?.values() ?? []) {
+      if (!plan) continue;
+      if ('include' in plan) wcaIncludeBytes += plan.include.byteLength;
+      else wcaExcludeBytes += plan.exclude.byteLength;
+    }
   }
+  return { wcaIndexBytes, wcaPoolBytes, wcaIncludeBytes, wcaExcludeBytes };
+}
+
+// Partial Fisher-Yates on a private copy. Even a full 2048-row cache needs
+// only one random choice per requested row, not a shuffle of the whole pool.
+function drawRows(ids: Uint32Array | number[], count: number, get: (id: number) => unknown) {
+  const order = ids.slice();
+  const result: unknown[] = [];
+  for (let end = order.length; end && result.length < count; end--) {
+    const pick = Math.floor(Math.random() * end);
+    result.push(get(order[pick]));
+    order[pick] = order[end - 1];
+  }
+  return result;
+}
+
+function containsId(sorted: Uint32Array, id: number) {
+  let lo = 0, hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid] === id) return true;
+    if (sorted[mid] < id) lo = mid + 1;
+    else hi = mid;
+  }
+  return false;
+}
+
+// Measure the whole slider interval and its complement (both tails together).
+// An optimal-only draw may omit original rows, so never subtract previous draws.
+function rangePlan(
+  index: Index, group: number, subset: boolean, key: string, bins: number[],
+  inScope: (block: Block, i: number) => boolean,
+  matchesStep: (block: Block, i: number) => boolean,
+) {
+  if (!bins.length || !index.blocks.at(-1)?.byStep) return;
+  const lo = bins[0], hi = bins[bins.length - 1];
+  if (lo < 0 || hi >= STEP_LIMIT || !bins.every((bin, i) => bin === lo + i)) return;
+  const cache = index.ranges ??= new Map<string, RangePlan | null>();
+  if (cache.has(key)) return cache.get(key);
+  if (cache.size >= MAX_RANGE_PLANS) cache.delete(cache.keys().next().value!);
+  cache.set(key, null);
+
+  // Record up to SMALL_POOL_LIMIT IDs per side. Once one side overflows, skip pages
+  // guaranteed to be on that side. No need to count a million common rows.
+  let inside: number[] | null = [], outside: number[] | null = [];
+  let b = 0;
+  function scan(): RangePlan | null {
+    let budget = RANGE_WORK_SLICE;
+    for (; b < index.blocks.length; b++) {
+      if (budget <= 0) {
+        // A narrow date window or incomplete colours can require more work.
+        // Keep the request on the exact sampler while completing in slices.
+        setImmediate(() => {
+          if (ready === index && cache.has(key)) cache.set(key, scan());
+        });
+        return null;
+      }
+      const block = index.blocks[b], base = b * BATCH;
+      const rows = block.byStep![group], end = rows[STEP_LIMIT];
+      const high = subset ? block.pageMax![group] : null;
+      for (let start = rows[0], page = 0; start < end; start += PAGE_ROWS, page++) {
+        const stop = Math.min(start + PAGE_ROWS, end);
+        // A subset minimum cannot be less than the six-colour minimum.
+        const above = start >= rows[hi + 1];
+        const below = high ? high[page] < lo : stop <= rows[lo];
+        const within = start >= rows[lo] && (high ? high[page] <= hi : stop <= rows[hi + 1]);
+        if ((!outside && (above || below)) || (!inside && within)) continue;
+        budget -= stop - start;
+        for (let p = start; p < stop; p++) {
+          const i = rows[p];
+          if (!inScope(block, i)) continue;
+          const match = within || (!above && !below &&
+            (subset ? matchesStep(block, i) : p >= rows[lo] && p < rows[hi + 1]));
+          if (match) {
+            if (inside && inside.push(base + i) > SMALL_POOL_LIMIT) inside = null;
+          } else if (outside && outside.push(base + i) > SMALL_POOL_LIMIT) outside = null;
+          if (!inside && !outside) return null;
+        }
+      }
+    }
+    if (!inside) return outside ? { exclude: Uint32Array.from(outside).sort() } : null;
+    // Store both preferences in one array. Prefer equivalent scrambles only
+    // when at least one exists, without rescanning the whole pool per draw.
+    const include = new Uint32Array(inside.length);
+    let preferred = 0, tail = inside.length;
+    for (const id of inside) {
+      const optimal = index.blocks[Math.floor(id / BATCH)].htm[id % BATCH] !== MISSING;
+      include[optimal ? preferred++ : --tail] = id;
+    }
+    return { include, preferred };
+  }
+  const plan = scan();
+  cache.set(key, plan);
+  return plan;
 }
 
 export function sampleDifficulty(input: DifficultySelection, count: number): unknown[] | null {
@@ -316,9 +474,9 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
   const from = input.from ? Date.parse(input.from) / 86400000 : -Infinity;
   const to = input.to ? Date.parse(input.to) / 86400000 : Infinity;
   const dated = !!(input.from || input.to);
-  const matches = (block: Block, i: number) => {
-    if (!(events & block.event[i])) return false;
-    if (dated && (block.day[i] === NO_DATE || block.day[i] < from || block.day[i] > to)) return false;
+  const inScope = (block: Block, i: number) => !!(events & block.event[i])
+    && (!dated || (block.day[i] !== NO_DATE && block.day[i] >= from && block.day[i] <= to));
+  const matchesStep = (block: Block, i: number) => {
     if (metric === 'length') return bins[block.length[i]] === 1;
     if (metric === 'htm') return bins[block.htm[i]] === 1;
     const data = block.stages[stage];
@@ -331,22 +489,35 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
     return bins[best] === 1;
   };
   const get = (row: number) => decode(index.blocks[Math.floor(row / BATCH)], row % BATCH);
-  const key = JSON.stringify([events, metric, input.bins, input.from, input.to, input.optimal]);
+  const rangeKey = JSON.stringify([events, metric, input.bins, input.from, input.to]);
+  const key = rangeKey + (input.optimal ? '/optimal' : '/original');
   const pool = index.smallPools?.get(key);
-  if (pool) {
-    const order = Array.from(pool);
-    shuffle(order);
-    return order.slice(0, count).map(get);
-  }
+  if (pool) return drawRows(pool, count, get);
   // Sampling common bins stops as soon as a complete batch is available.
   // Sparse matches must be exhaustive so the timer can track finite pools.
   const lastBin = Math.max(...input.bins);
   const grouped = allColors || typeof metric === 'string';
+  const plan = rangePlan(index, group, !grouped, rangeKey, input.bins, inScope, matchesStep);
+  if (plan && 'include' in plan) {
+    const ids = input.optimal && plan.preferred ? plan.include.subarray(0, plan.preferred) : plan.include;
+    return drawRows(ids, count, get);
+  }
+  const excluded = plan?.exclude;
   const hits = new Set<number>();
   for (let i = 0; i < MAX_PROBES; i++) {
     const row = Math.floor(Math.random() * index.count);
-    const block = index.blocks[Math.floor(row / BATCH)], j = row % BATCH;
-    if ((!input.optimal || block.htm[j] !== MISSING) && matches(block, j)) hits.add(row);
+    const block = index.blocks[Math.floor(row / BATCH)], offset = row % BATCH;
+    let j = offset;
+    if (excluded) {
+      // The grouped list is a permutation of valid rows. Reject its unused
+      // tail, keeping the same probability for every official row.
+      const rows = block.byStep![group];
+      j = rows[0] + offset < rows[STEP_LIMIT] ? rows[rows[0] + offset] : -1;
+    }
+    if (j >= 0 && (!input.optimal || block.htm[j] !== MISSING) && inScope(block, j)) {
+      const id = row - offset + j;
+      if (excluded ? !containsId(excluded, id) : matchesStep(block, j)) hits.add(id);
+    }
     if (hits.size === count) return Array.from(hits, get);
     // A cold bin is cheaper to read from its row lists. Discard the probes
     // and draw afresh, so the switch does not bias the successful sample.
@@ -358,8 +529,7 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
   const capacity = Math.max(SMALL_POOL_LIMIT, count);
   let seen = 0, preferred = false;
   const collect = (block: Block, base: number, i: number) => {
-    if (!(events & block.event[i])) return;
-    if (dated && (block.day[i] === NO_DATE || block.day[i] < from || block.day[i] > to)) return;
+    if (!inScope(block, i)) return;
     if (input.optimal) {
       if (block.htm[i] !== MISSING) {
         if (!preferred) { result.length = 0; seen = 0; preferred = true; }
@@ -382,11 +552,11 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
       // minimum. Test that subset precisely on just the possible rows.
       for (let pos = rows[0]; pos < rows[lastBin + 1]; pos++) {
         const i = rows[pos];
-        if (matches(block, i)) collect(block, base, i);
+        if (matchesStep(block, i)) collect(block, base, i);
       }
     } else {
       for (let i = 0; i < block.size; i++) {
-        if (matches(block, i)) collect(block, base, i);
+        if (matchesStep(block, i)) collect(block, base, i);
       }
     }
   }
@@ -397,6 +567,5 @@ export function sampleDifficulty(input: DifficultySelection, count: number): unk
     if (pools.size >= MAX_SMALL_POOLS) pools.delete(pools.keys().next().value!);
     pools.set(key, Uint32Array.from(result));
   }
-  shuffle(result);
-  return result.slice(0, count).map(get);
+  return drawRows(result, count, get);
 }
