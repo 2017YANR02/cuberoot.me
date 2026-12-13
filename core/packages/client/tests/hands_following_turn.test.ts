@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import tweener from '@cuberoot/puzzle-render-core/engine/tweener';
 import { TwistAction } from '@cuberoot/puzzle-render-core/engine/nxn/twister';
-import HandsRig, { gripQuat, simulateGrips, type Axis, type HandDiagnosticFrame } from '@/app/[lang]/sim/engine/hands/handsRig';
+import HandsRig, { finalFrontPress, gripQuat, simulateGrips, type Axis, type HandDiagnosticFrame } from '@/app/[lang]/sim/engine/hands/handsRig';
 import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { FINGER_NAMES, FingerObstacle, FingerSurfaceSampler } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { measureIndexContact, readDiagnosticPieces } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
@@ -1963,6 +1963,56 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('preparing the 
       expect(contact.contacts.map(c => c.currentSlot)).toContain('B7');
       expect(cube.twister.twist(new TwistAction("M'"), false, false, 42)).toBe(true);
       while (cube.busy) tick();
+    } finally { rig.dispose(); cube.dispose(); }
+  });
+
+  it.each([["F'", 'L'], ['F', 'R']] as const)('keeps the whole final %s press seated after the layer stops', async (token, side) => {
+    const cube = new Cube(3), rig = new HandsRig();
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(f => { if (f.event === 'frame') frame = f; });
+      rig.tick(0);
+      const model = frame.models[side], contour = jointSkinContour(model, 'index', 'root');
+      const fingers = (['index', 'middle', 'ring', 'pinky'] as const).map(name => model.fingers[name]);
+      const roots = () => fingers.map(f => f.root.getWorldPosition(new THREE.Vector3()));
+      const home = roots(), turn = move(cube, token);
+      prepare(rig, turn);
+      rig.stageFollowing(turn);
+      const preview = cube.twister.previewTurn(new TwistAction(token))!;
+      preview.seek(.98);
+      rig.tick(0);
+      preview.seek(1);
+      rig.tick(0);
+      const seated = roots();
+      seated.forEach((p, i) => expect(p.z).toBeGreaterThan(home[i].z));
+      const checkHold = () => {
+        roots().forEach((p, i) => expect(p.distanceTo(seated[i])).toBeLessThan(.01));
+        expect(contour().fold).toBeLessThan(45);
+      };
+      // The old return started only once the cube had committed the layer.
+      z[2].drop();
+      for (let i = 0; i < 40; i++) {
+        rig.tick(16, false, false);
+        checkHold();
+      }
+      expect(rig.finishingPlayback).toBe(false);
+      // Seeking straight to the end must rebuild the same pose without a live stroke.
+      rig.setGrips(gripQuat('home'), gripQuat('home'), undefined, false, undefined, finalFrontPress(turn));
+      rig.tick(0);
+      checkHold();
+      const reverse = move(cube, token === 'F' ? "F'" : 'F');
+      expect(rig.prepareTwist(reverse.axis, reverse.layers, reverse.dir)).toBe(true);
+      rig.tick(16);
+      expect(roots()[0].distanceTo(seated[0])).toBeLessThan(5);
+      prepare(rig, reverse);
+      expect(roots()[0].distanceTo(home[0])).toBeLessThan(.01);
+      rig.setGrips(gripQuat('home'), gripQuat('home'));
+      rig.tick(0);
+      roots().forEach((p, i) => expect(p.distanceTo(home[i])).toBeLessThan(.01));
     } finally { rig.dispose(); cube.dispose(); }
   });
 

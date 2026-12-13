@@ -556,7 +556,13 @@ function plainQuarter(turn: FollowingTurn | undefined, axis: Axis, layers: numbe
 }
 
 type FrontCornerExit = { front: FollowingTurn; wrist: FollowingTurn; hand: HandSide };
-type IndexSeat = boolean | 'upper-corner' | FollowingTurn['upperFrontRelay'] | FrontCornerExit;
+type FinalFrontPress = { finalFront: FollowingTurn; hand: HandSide };
+type IndexSeat = boolean | 'upper-corner' | FollowingTurn['upperFrontRelay'] | FrontCornerExit | FinalFrontPress;
+
+export function finalFrontPress(turn?: FollowingTurn): FinalFrontPress | undefined {
+  if (!turn || turn.entry || !plainQuarter(turn, 'z', [2], turn.dir)) return;
+  return { finalFront: turn, hand: turn.dir > 0 ? 'R' : 'L' };
+}
 
 export function frontCornerExit(front?: FollowingTurn, wrist?: FollowingTurn): FrontCornerExit | undefined {
   if (!front || !wrist?.prepareUpperCorner || !plainQuarter(front, 'z', [1, 2], front.dir)) return;
@@ -3879,6 +3885,7 @@ export default class HandsRig extends THREE.Group {
       return;
     }
     this.settleCompletedGesture();
+    this.releaseFinalFront();
     const neutralHandoff = this.isLateralHandoff(hands.R)
       && Math.abs(hands.R.gripAngle) < .01 && Math.abs(hands.L.gripAngle) < .01;
     let any = false;
@@ -4035,6 +4042,7 @@ export default class HandsRig extends THREE.Group {
     this.lessonSeat = undefined;
     this.restPlan = undefined;
     this.released.length = 0;
+    this.heldFrontHand = undefined;
     this.stationaryRest = false;
     this.pendingOpeningMove = openingMove;
     this.pairedLayers = undefined;
@@ -4139,9 +4147,11 @@ export default class HandsRig extends THREE.Group {
         driver.reachT = driver.reachTarget = 1;
       }
     }
-    const exit = typeof indexSeat === 'object' && !this.leftHandedA && this.gripNames()[indexSeat.hand] === 'home'
+    const exit = this.cube?.order === 3 && typeof indexSeat === 'object' && !this.leftHandedA && this.gripNames()[indexSeat.hand] === 'home'
       ? indexSeat : undefined;
-    if ((indexSeat === true || exit) && this.cube?.order === 3) {
+    if (exit && 'finalFront' in exit) {
+      this.holdFinalFront(exit);
+    } else if ((indexSeat === true || exit) && this.cube?.order === 3) {
       // Scrubbing to the end of the first f samples its ordinary withdrawal
       // at the same point as live playback, using the loaded hand model.
       const side = exit?.hand ?? 'R';
@@ -4710,6 +4720,7 @@ export default class HandsRig extends THREE.Group {
       return explicit;
     }
     this.settleCompletedGesture();
+    this.releaseFinalFront();
     if (layers.length < cube.order && !this.isRegripping) {
       let seating = false;
       for (const side of ['R', 'L'] as const) {
@@ -6508,7 +6519,28 @@ export default class HandsRig extends THREE.Group {
     h.reachTarget = 1;
   }
 
+  private heldFrontHand?: HandSide;
+
+  // The press poses all four metacarpals and fits their shared skin together.
+  // Holding just the index while the palm returns pinches the web at its root.
+  private holdFinalFront({ hand, finalFront }: FinalFrontPress) {
+    this.seatFlick({ kind: 'flick', hand, finger: 'index', style: 'topPush' }, 'z', finalFront.layers, finalFront.dir, true);
+    const h = this.hands![hand];
+    h.reachT = 1;
+    h.flickAmount = finalFront.dir * HALF_PI;
+    this.heldFrontHand = hand;
+  }
+
+  // Only a new command (including a backwards step) starts the usual
+  // withdrawal. A seek instead replaces the entire pose in setGrips.
+  private releaseFinalFront() {
+    if (!this.heldFrontHand || !this.hands) return;
+    this.hands[this.heldFrontHand].flickDecay = 1;
+    this.heldFrontHand = undefined;
+  }
+
   private beginGesture(g: HandGesture, axis: Axis): void {
+    this.releaseFinalFront();
     // Direct drags can bypass preflight. The actual driver owns its joints
     // from the first driven frame, even when it interrupts a paused formula.
     if (g.kind === 'flick') {
@@ -6836,15 +6868,18 @@ export default class HandsRig extends THREE.Group {
         && this.cube?.order === 3 && plan.next && !plan.next.wideColumnHold && !plan.next.entry && plainQuarter(plan.next, 'y', [2], plan.next.dir)) {
         this.wideSupport.unloadIntoUpper = true;
       }
-      // The next wrist carries this same index to its upper-layer stroke.
-      // Keep the unloaded front-wide bend through the supporting palm's
-      // withdrawal, then hand it directly to the native upper-corner reach.
-      const exit = this.cube?.order === 3 ? frontCornerExit(plan.turn, plan.next) : undefined;
+      // A following wrist carries just the index out of a wide turn. At the
+      // end of a single front press the whole grip can stay on the cube.
+      const exit = this.cube?.order === 3
+        ? dropped && !plan.next && !plan.continuesWithoutLookahead
+          ? finalFrontPress(plan.turn) : frontCornerExit(plan.turn, plan.next)
+        : undefined;
       if (exit && gesture.kind === 'flick' && gesture.hand === exit.hand
         && gesture.finger === 'index' && !gesture.finger2 && gesture.style === 'topPush'
         && this.gripNames()[exit.hand] === 'home' && !this.leftHandedA && !this.singleMarkSeat
         && !this.released.some(rest => rest.hand === exit.hand && rest.finger === 'index')) {
-        this.retainFrontCornerExit(exit);
+        if ('finalFront' in exit) this.holdFinalFront(exit);
+        else this.retainFrontCornerExit(exit);
         plan.sampled = true;
       }
       // Carry the unloaded upper index back with its own wrist (U R′ or U′ L).
@@ -7051,6 +7086,7 @@ export default class HandsRig extends THREE.Group {
         if (h.pinFinger) h.pinReachTarget = 0;
       }
       if (gesture.kind === 'flick' && gesture.hand === side && h.flickFinger) {
+        if (this.heldFrontHand === side) continue;
         // The slice snaps to 180° between render frames. Start the withdrawal
         // from that same endpoint at both slow scrub and normal playback speeds.
         if (this.cube?.order === 3 && gesture.style === 'middleSlicePad' && gesture.finger2 === 'middle'

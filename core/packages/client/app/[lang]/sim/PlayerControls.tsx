@@ -129,7 +129,7 @@ import StickeringSelect from './StickeringSelect';
 
 import type { PickGrain, CustomTreatment, CustomBrush } from '@/components/sim-embed/customStickering';
 import type { FollowingTurn } from './engine/hands/nextFingerPreparation';
-import { ordinaryUnderlinedU2Prime, settledGripName, frontCornerExit, simulateGrips, type GripSimStep, type HandSide, type MarkedMotionProblem } from './engine/hands/handsRig';
+import { ordinaryUnderlinedU2Prime, settledGripName, finalFrontPress, frontCornerExit, simulateGrips, type GripSimStep, type HandSide, type MarkedMotionProblem } from './engine/hands/handsRig';
 import { flattenAlg, stm, stripGripMarks, GRIP_MARK_SPLIT, parseGripMark, findGripMarks } from '@cuberoot/shared/alg-notation';
 import { canonicalFtoEifAlgorithm, invertFtoEifAlgorithm, reduceFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
 import { stripFtnBlocks } from './engine/hands/ftn';
@@ -268,8 +268,11 @@ function restoreHandGrips(world: World, cube: import('./engine/nxn/cube').defaul
     ?? (previous?.kind === 'move' && previous.wideColumnHold && cube.table.convert(previous.action).length === 1
       ? previous.wideColumnHold : undefined);
   const heldCorner = cube.order === 3 && upperCornerPair(items, target - 1, strokes);
-  const frontExit = cube.order === 3 && upperCornerPair(items, target, strokes)
-    ? frontCornerExit(followingHandTurn(cube, previous), followingHandTurn(cube, opening, target, true)) : undefined;
+  const lastSingle = target === items.length && !strokes.ends.has(target) && !strokes.fingerPairs.has(target - 2);
+  const frontExit = cube.order === 3 && lastSingle && previous?.kind === 'move' && previous.action.sign === 'F'
+    ? finalFrontPress(followingHandTurn(cube, previous))
+    : cube.order === 3 && upperCornerPair(items, target, strokes)
+      ? frontCornerExit(followingHandTurn(cube, previous), followingHandTurn(cube, opening, target, true)) : undefined;
   hands.setGrips(g.R, g.L, g.wristAngles, next?.kind === 'move' && !!next.push, unmarked ? opening.action.value : undefined,
     heldCorner ? 'upper-corner' : frontExit ?? (previous?.kind === 'move' && (previous.upperFrontRelay ?? (previous.wristConnection === 'hold-front-index'))), columns);
   if (previous?.kind === 'move' && previous.wristStroke === undefined && canLandGripDuring(cube.order, previous.action) && opening) {
