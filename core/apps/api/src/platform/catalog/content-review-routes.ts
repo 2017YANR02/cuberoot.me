@@ -151,7 +151,7 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
         INSERT INTO notifications (user_key, kind, actor_name, title, excerpt, link, dedupe_key)
         VALUES ($1, 'teaching_message', 'CubeRoot', LEFT($2, 200), $3, $4, $5) ON CONFLICT DO NOTHING
       `, [ownerKey(review.submittedBy, account.wcaId),
-        `${subject} · ${outcome}`, [name?.title, note].filter(Boolean).join('\n'),
+        `${subject} ${outcome}`, [name?.title, note].filter(Boolean).join('\n'),
         instructorReviewLink(courseId, review.lessonId, review.quizId), `content-review:${review.id}:${decision}`]);
     }
   }

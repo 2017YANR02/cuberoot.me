@@ -10,7 +10,7 @@ describe('teacher public signature', () => {
   it('uses only the selected public attribution', () => {
     expect(formatTeacherSignature('颜瑞民', { mode: 'name', organization: '魔方根' })).toBe('颜瑞民');
     expect(formatTeacherSignature('颜瑞民', { mode: 'organization', organization: '魔方根' })).toBe('魔方根');
-    expect(formatTeacherSignature('颜瑞民', { mode: 'both', organization: '魔方根' })).toBe('颜瑞民 · 魔方根');
+    expect(formatTeacherSignature('颜瑞民', { mode: 'both', organization: '魔方根' })).toBe('颜瑞民 魔方根');
   });
   it('normalizes short names and rejects ambiguous or oversized input', () => {
     expect(parseTeacherSignature({ mode: 'both', organization: ' 魔方根 ' })).toEqual({ mode: 'both', organization: '魔方根' });

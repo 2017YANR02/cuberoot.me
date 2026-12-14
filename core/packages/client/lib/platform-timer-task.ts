@@ -9,18 +9,18 @@ export function platformTaskGoal(task: PlatformTimerTask, isZh: boolean, showDri
   const event = eventDisplayName(task.eventId, isZh);
   const count = task.targetCount;
   const drill = platformDrills(task.eventId).find(row => row.id === task.drill);
-  const label = showDrill && drill && drill.id !== 'full' ? ' · ' + tr(drill, isZh ? 'zh' : 'en') : '';
+  const label = showDrill && drill && drill.id !== 'full' ? ' ' + tr(drill, isZh ? 'zh' : 'en') : '';
   if (task.drill === 'slow') {
     const gap = task.maxGapMs! / 1000;
     return tr({
-      zh: `${event}${label} · ${count} 把 · 停顿 ≤ ${gap} 秒 · 平均 ≤ ${task.maxTps} TPS`,
-      en: `${event}${label} · ${count} ${count === 1 ? 'solve' : 'solves'} · Gaps ≤ ${gap}s · Avg ≤ ${task.maxTps} TPS`,
+      zh: `${event}${label} ${count} 把 停顿 ≤ ${gap} 秒 平均 ≤ ${task.maxTps} TPS`,
+      en: `${event}${label} ${count} ${count === 1 ? 'solve' : 'solves'} Gaps ≤ ${gap}s Avg ≤ ${task.maxTps} TPS`,
     }, isZh ? 'zh' : 'en');
   }
   const limit = task.maxMs === null ? null : task.maxMs / 1000;
   return tr({
-    zh: `${event}${label} · ${count} 把${limit === null ? '' : ` · 每把 ≤ ${limit} 秒`}`,
-    en: `${event}${label} · ${count} ${count === 1 ? 'solve' : 'solves'}${limit === null ? '' : ` · ≤ ${limit}s each`}`,
+    zh: `${event}${label} ${count} 把${limit === null ? '' : ` 每把 ≤ ${limit} 秒`}`,
+    en: `${event}${label} ${count} ${count === 1 ? 'solve' : 'solves'}${limit === null ? '' : ` ≤ ${limit}s each`}`,
   }, isZh ? 'zh' : 'en');
 }
 

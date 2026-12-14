@@ -139,7 +139,7 @@ export function PlatformLanding() {
   const localTitle = (item: PlatformEntity) => localizePlatformEntity(item, lang).title;
   const lesson: TodayTask | undefined = course ? {
     id: `lesson:${String(lessonId ?? course.id)}`, kind: 'lesson',
-    title: [localTitle(course), lessonTitle || (lessonOrdinal > 0 ? t(`第 ${lessonOrdinal} 课`, `Lesson ${lessonOrdinal}`) : '')].filter(Boolean).join(' · '),
+    title: [localTitle(course), lessonTitle || (lessonOrdinal > 0 ? t(`第 ${lessonOrdinal} 课`, `Lesson ${lessonOrdinal}`) : '')].filter(Boolean).join(' '),
     meta: remaining !== undefined && remaining > 0 ? t(`剩 ${learningTime(remaining)}`, `${learningTime(remaining)} left`) : undefined,
     href: typeof lessonId === 'string' && !(personal.trialOnly && completed)
       ? platformCourseLessonHref(course.id, lessonId) : `/platform/courses/${encodeURIComponent(course.id)}`,
@@ -177,8 +177,8 @@ export function PlatformLanding() {
     ? homework.completedToday
     : !homework.failed && !loading && tasks.length > 0 && tasks.every(task => task.done);
   const checkin = useCheckin(owner, today, Boolean(user), allDone, Boolean(preview));
-  const status = allDone && !user ? t('今日练习完成 · 登录后保留连续打卡', 'Training done · Sign in to keep your streak')
-    : allDone && checkin?.checkedToday ? t('今日练习完成 · 已打卡', 'Training done · Checked in')
+  const status = allDone && !user ? t('今日练习完成，登录后保留连续打卡', 'Training done Sign in to keep your streak')
+    : allDone && checkin?.checkedToday ? t('今日练习完成，已打卡', 'Training done Checked in')
     : checkin ? t(`连续打卡 ${checkin.current} 天`, `${checkin.current}-day streak`) : undefined;
   const onboarding = !hasHomework && isThree && result.source === 'untested' && !course && !personal.institutional && !preview;
   const previewCourse = !course && trial.item ? courseCatalogDetails(trial.item) : undefined;
@@ -206,7 +206,7 @@ export function PlatformLanding() {
           if (event !== eventId && previewParam) void setPreview(null);
           preference.select(event);
         }} />
-        {today && <time dateTime={today}>{today} · {weekday}</time>}
+        {today && <time dateTime={today}>{today}&ensp;{weekday}</time>}
         {!user && <AppLink className="platform-home-secondary" href={`/account${nextQuery(home)}`}>{t('登录后同步进度', 'Sign in to sync progress')}</AppLink>}</div>
     </header>
     <div className="study-first" data-onboarding={onboarding || undefined}>

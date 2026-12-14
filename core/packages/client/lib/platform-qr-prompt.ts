@@ -2,7 +2,7 @@ import { sessionFetch } from '@/lib/session-fetch';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { apiUrl } from '@/lib/api-base';
 
-export const QR_PROMPT_PREAMBLE = `【魔方主体·必须准确】标准 WCA 配色三阶魔方：六面为白 / 黄 / 红 / 橙 / 蓝 / 绿，白对黄、红对橙、蓝对绿；黑色本体，鲜艳哑光贴纸，色块间黑色缝隙清晰，方块排布工整准确。
+export const QR_PROMPT_PREAMBLE = `【魔方主体，必须准确】标准 WCA 配色三阶魔方：六面为白 / 黄 / 红 / 橙 / 蓝 / 绿，白对黄、红对橙、蓝对绿；黑色本体，鲜艳哑光贴纸，色块间黑色缝隙清晰，方块排布工整准确。
 【通用】竖版构图 1:2（实际 2×4 cm 卡片正面），满版出血无白边，画面中下方留干净负空间用于后期叠文字，不要文字 / logo / 水印，印刷级超清。
 【主色】品牌蓝 #2A5DF4；点缀魔方六色。
 负面词：text, words, letters, watermark, blurry, low-res, cluttered

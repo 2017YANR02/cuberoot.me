@@ -78,7 +78,7 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
     const image = typeof presentation.imageUrl === 'string' && /^(https?:\/\/|\/[^/])/.test(presentation.imageUrl) ? presentation.imageUrl : null;
     return <section className="platform-commerce-content">
       {image ? <img className="platform-product-image" src={image} alt={local(data,'title')} /> : null}
-      <p>{[data.category,presentation.brand].filter(Boolean).map(String).join(' · ')}</p>
+      <p>{[data.category,presentation.brand].filter(Boolean).map(String).join(' ')}</p>
       {data.memberOnly === true ? <p>{t('此商品仅限有效会员购买。', 'An active membership is required to purchase this product.')} <AppLink href="/platform/membership">{t('查看会员', 'View memberships')}</AppLink></p> : null}
       {Array.isArray(features) && features.length ? <ul>{features.map((feature,index)=><li key={index}>{String(feature)}</li>)}</ul> : null}
       <div className="platform-commerce-grid">{Array.isArray(data.variants) ? data.variants.map(raw => { const item=commerceRecord(raw);return <article key={String(item.id)} data-site-surface="panel"><h3>{local(item,'title')}</h3><strong className="platform-commerce-price">{commerceMoney(item.amountMinor,item.currency)}</strong>{presentation.originalAmountMinor != null && Number(presentation.originalAmountMinor)>Number(item.amountMinor) ? <del>{commerceMoney(presentation.originalAmountMinor,item.currency)}</del> : null}{item.memberAmountMinor != null ? <p>{t('会员价', 'Member price')}: {commerceMoney(item.memberAmountMinor,item.currency)}</p> : null}<p>{Number(item.availableQuantity)>0 && item.status==='active' ? t(`可购买 ${item.availableQuantity} 件`, `${item.availableQuantity} available`) : t('暂时缺货', 'Out of stock')}</p></article>; }) : null}</div>
@@ -108,10 +108,10 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
         </div>
         <div>
           <dt><MapPin size={18} aria-hidden />{t('地点', 'Venue')}</dt>
-          <dd>{[venue.city, venue.name, venue.address].filter(Boolean).map(String).join(' · ') || t('待公布', 'To be announced')}</dd>
+          <dd>{[venue.city, venue.name, venue.address].filter(Boolean).map(String).join(' ') || t('待公布', 'To be announced')}</dd>
         </div>
       </dl>
-      {Array.isArray(data.program) && data.program.length > 0 && <p>{t('活动项目', 'Program')} · {data.program.map(String).join(' · ')}</p>}
+      {Array.isArray(data.program) && data.program.length > 0 && <p>{t('活动项目', 'Program')}&ensp;{data.program.map(String).join(' ')}</p>}
       {typeof data.competitionId === 'string' && <p>{t('基础报名费', 'Base registration fee')} {commerceMoney(data.baseFeeMinor, 'CNY')}</p>}
       {Array.isArray(data.tickets) && data.tickets.map(raw => {
         const item = commerceRecord(raw);
@@ -157,13 +157,13 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
         <dl className="platform-operations-metrics">
           {Object.entries(labels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(summary[key] ?? 0)}</dd></div>)}
         </dl>
-      {Array.isArray(data.money) ? data.money.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.currency)}><strong>{String(row.currency)}</strong> · {t('付款金额','Payments')}: {commerceMoney(row.paidAmountMinor,row.currency)} · {t('退款金额','Refunds')}: {commerceMoney(row.refundedAmountMinor,row.currency)} · {t('净额','Net')}: {commerceMoney(Number(row.paidAmountMinor)-Number(row.refundedAmountMinor),row.currency)}</p>;}) : null}
+      {Array.isArray(data.money) ? data.money.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.currency)}><strong>{String(row.currency)}</strong>&ensp;{t('付款金额','Payments')}: {commerceMoney(row.paidAmountMinor,row.currency)}&ensp;{t('退款金额','Refunds')}: {commerceMoney(row.refundedAmountMinor,row.currency)}&ensp;{t('净额','Net')}: {commerceMoney(Number(row.paidAmountMinor)-Number(row.refundedAmountMinor),row.currency)}</p>;}) : null}
       </section>
       <PlatformOrderTrend rows={Array.isArray(data.daily) ? data.daily : []} />
       <details className="platform-daily-orders" open={definition.id === 'admin-event-analytics'}>
         <MoreToggle as="summary">{t('每日订单', 'Daily orders')}</MoreToggle><p>{t('按订单创建日期分组；已付款和金额表示这些订单目前的付款情况。','Grouped by order creation date; paid counts and amounts reflect the current payment state of those orders.')}</p><div className="sticky-scroll"><table className="sticky-thead"><thead><tr><th>{t('日期','Date')}</th><th>{t('币种','Currency')}</th><th>{t('订单','Orders')}</th><th>{t('已付款','Paid')}</th><th>{t('金额','Amount')}</th></tr></thead><tbody>{Array.isArray(data.daily) ? data.daily.map(raw=>{const row=commerceRecord(raw);return <tr key={`${row.date}-${row.currency}`}><td>{String(row.date)}</td><td>{String(row.currency)}</td><td>{String(row.orders)}</td><td>{String(row.paidOrders)}</td><td>{commerceMoney(row.paidAmountMinor,row.currency)}</td></tr>;}) : null}</tbody></table></div>
       </details>
-      <section><h2>{t('最近订单','Recent orders')}</h2>{Array.isArray(data.recent) ? data.recent.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.id)}><AppLink href={`/platform/admin/orders/${encodeURIComponent(String(row.id))}`} prefetch={false}>{String(row.orderNumber)}</AppLink> · {commerceMoney(row.totalAmountMinor,row.currency)}</p>;}) : null}
+      <section><h2>{t('最近订单','Recent orders')}</h2>{Array.isArray(data.recent) ? data.recent.map(raw=>{const row=commerceRecord(raw);return <p key={String(row.id)}><AppLink href={`/platform/admin/orders/${encodeURIComponent(String(row.id))}`} prefetch={false}>{String(row.orderNumber)}</AppLink>&ensp;{commerceMoney(row.totalAmountMinor,row.currency)}</p>;}) : null}
       </section>
     </section>;
   }

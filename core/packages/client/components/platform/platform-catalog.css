@@ -28,12 +28,6 @@
   font-weight: 450;
   color: var(--muted-foreground);
 }
-.platform-course-catalog-courses .platform-course-card-label + .platform-course-card-label::before,
-.platform-course-overview-labels .platform-course-card-label + .platform-course-card-label::before {
-  content: '·';
-  margin-inline-end: 6px;
-  color: var(--faint-foreground);
-}
 .platform-main .platform-course-catalog-courses .platform-course-card-label[data-trial] {
   color: var(--accent);
   font-weight: 600;

@@ -193,8 +193,8 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
       let title = course.title;
       if (level) {
         const { zh, en } = COURSE_LEVELS[level];
-        const suffix = [` · ${zh}`, ` · ${en}`].find(value => title.endsWith(value));
-        if (suffix && title.length > suffix.length) title = title.slice(0, -suffix.length);
+        const suffix = [` ${zh}`, ` ${en}`].find(value => title.endsWith(value));
+        if (suffix && title.length > suffix.length) title = title.slice(0, -suffix.length).replace(/\s+·$/, '');
         labels.push(t(zh, en));
       }
       const owned = ownedCourses.get(course.id);
@@ -229,7 +229,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
           {!replaceTrial && meta}
           {'actionLabel' in state && <AppLink className="platform-catalog-card-actions"
             data-action="learn" href={continueHref} prefetch={false}
-            aria-label={`${state.actionLabel} · ${title}`}>
+            aria-label={`${state.actionLabel} ${title}`}>
             <Play size={12} fill="currentColor" aria-hidden /><span>{state.actionLabel}</span>
           </AppLink>}
         </>}

@@ -20,10 +20,10 @@ export function createStandardTeacherProfileLayout(contacts: DirectoryContacts) 
     ...layout,
     blocks: layout.blocks.map(block => {
       if (block.kind === 'embed' && block.id === 'contact-wechat' && publicWeChat) {
-        return { ...block, source: publicWeChat.src, titleZh: '微信 · 课程咨询', titleEn: 'WeChat · Lesson enquiries' };
+        return { ...block, source: publicWeChat.src, titleZh: '微信 课程咨询', titleEn: 'WeChat, Lesson enquiries' };
       }
       if (block.kind === 'embed' && block.id === 'contact-email' && publicEmail) {
-        return { ...block, source: publicEmail.src, titleZh: '邮箱 · 合作联系', titleEn: 'Email · Collaborations' };
+        return { ...block, source: publicEmail.src, titleZh: '邮箱 合作联系', titleEn: 'Email, Collaborations' };
       }
       if (block.kind === 'card' && block.id === 'contact-heading' && contactCopy) {
         return { ...block, titleZh: '联系方式', titleEn: 'Contact details', bodyZh: contactCopy.zh, bodyEn: contactCopy.en };

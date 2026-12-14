@@ -53,8 +53,8 @@ export function PlatformInstructorCard({ teacher, heading: Heading = 'h3', catal
   const photo = teacher.images.find(item => item.kind === 'teaching')
     ?? teacherPortrait(teacher) ?? teacher.images.find(image => image.kind !== 'portrait');
   const specialties = t(
-    teacher.specialtiesZh.join(' · ') || teacher.specialtiesEn.join(' · '),
-    teacher.specialtiesEn.join(' · ') || teacher.specialtiesZh.join(' · '),
+    teacher.specialtiesZh.join(' ') || teacher.specialtiesEn.join(' '),
+    teacher.specialtiesEn.join(' ') || teacher.specialtiesZh.join(' '),
   );
   const name = t(teacher.nameZh || teacher.nameEn, teacher.nameEn || teacher.nameZh);
   const summary = specialties || t(teacher.descriptionZh || teacher.descriptionEn, teacher.descriptionEn || teacher.descriptionZh);

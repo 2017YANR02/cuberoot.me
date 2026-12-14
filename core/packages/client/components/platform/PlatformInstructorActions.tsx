@@ -126,11 +126,11 @@ function InstructorReviewHistory({ entity }: { entity: PlatformEntity }) {
           const decided = date(record.decidedAt);
           return <li key={String(record.id)}>
             <div className="platform-review-heading">
-              <strong>{title ? `${type} · ${title}` : type}</strong>
+              <strong>{title ? `${type} ${title}` : type}</strong>
               <span className="platform-status" data-review-status={String(record.status)}>{labels[String(record.status)]}</span>
             </div>
             <small>{submitted && t(`提交于 ${submitted}`, `Submitted ${submitted}`)}
-              {decided && ` · ${t(`处理于 ${decided}`, `Decided ${decided}`)}`}</small>
+              {decided && ` ${t(`处理于 ${decided}`, `Decided ${decided}`)}`}</small>
             {typeof record.note === 'string' && record.note && <p className="platform-content-review-copy">{record.note}</p>}
             {typeof record.link === 'string' && <AppLink href={record.link} prefetch={false}>
               {record.status === 'rejected' ? t('查看并修改', 'Review and edit') : t('查看当前内容', 'Open current content')}

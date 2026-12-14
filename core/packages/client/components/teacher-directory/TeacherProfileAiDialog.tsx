@@ -65,7 +65,7 @@ function describeValidationError(error: string, t: ReturnType<typeof useT>) {
       .replace(/^expected at most (\d+) blocks plus identity$/, '最多 $1 个内容块，另加个人名片')
       .replace(/^duplicate block (.+)$/, '组件重复：$1')
       .replace(/^expected (.+)$/, '应为 $1');
-  return <><code>{field}</code>{' · '}{t(messageZh === reason ? '字段值有误' : messageZh, reason === 'invalid profile' ? 'Invalid value' : reason)}</>;
+  return <><code>{field}</code>{' '}{t(messageZh === reason ? '字段值有误' : messageZh, reason === 'invalid profile' ? 'Invalid value' : reason)}</>;
 }
 
 const isActive = (record: TeacherMcpToken, time: number) => !record.revokedAt && Date.parse(record.expiresAt) > time;
@@ -275,7 +275,7 @@ function TeacherProfileTemplates({ draft, busy, onApply, onClose }: {
         {result && <div className="teacher-ai-preview">
           <p className="teacher-ai-status teacher-ai-success" role="status">
             <Check size={16} aria-hidden />
-            {t(`格式有效 · 共 ${result.draft.profileLayout.blocks.length} 个组件`, `Valid format · ${result.draft.profileLayout.blocks.length} blocks`)}
+            {t(`格式有效 共 ${result.draft.profileLayout.blocks.length} 个组件`, `Valid format ${result.draft.profileLayout.blocks.length} blocks`)}
           </p>
           {result.missingPhotos.length ? <>
             <h4>{t(`待补照片（${result.missingPhotos.length} 处）`, `Photos to add (${result.missingPhotos.length})`)}</h4>
@@ -284,7 +284,7 @@ function TeacherProfileTemplates({ draft, busy, onApply, onClose }: {
               const hint = localDirectoryText(slot.hintZh ?? '', slot.hintEn ?? '');
               return <li key={`${slot.blockId}-${slot.slot ?? ''}-${index}`}>
                 <div className="teacher-ai-row">
-                  <strong>{block ? blockLabel(block) : slot.blockId}{slot.slot && ` · ${slotLabels[slot.slot]}`}</strong>
+                  <strong>{block ? blockLabel(block) : slot.blockId}{slot.slot && ` ${slotLabels[slot.slot]}`}</strong>
                   <span className="teacher-ai-badge">{slot.ratioLabel}</span>
                 </div>
                 <p className="teacher-ai-note">{t('建议', 'Suggested')}{' '}{slot.recommendedPx.join(' × ')} px</p>
@@ -379,7 +379,7 @@ function TeacherProfileMcpKeys({ teacherId, active, onBusyChange }: {
     const contents = formatTeacherProfileMcpConfig(target, endpoint, secret);
     if (kind === 'config') return contents;
     return [
-      `## ${t('MCP 连接配置', 'MCP configuration')} · ${formats[target]}`,
+      `## ${t('MCP 连接配置', 'MCP configuration')} ${formats[target]}`,
       '```' + target + '\n' + contents + '\n```',
       `## ${t('发给 AI 的开场指令', 'Opening instructions for AI')}`,
       prompt,
@@ -397,7 +397,7 @@ function TeacherProfileMcpKeys({ teacherId, active, onBusyChange }: {
 
     const key = !replace && issued && Date.parse(issued.record.expiresAt) > Date.now() ? issued : undefined;
     const material = key ? Promise.resolve(key) : createTeacherMcpToken(teacherId, {
-      label: label.trim() || `MCP ${formats[target]} · ${platformLocalDateTime(new Date()).slice(5, 10)}`,
+      label: label.trim() || `MCP ${formats[target]} ${platformLocalDateTime(new Date()).slice(5, 10)}`,
       scope, expiresInDays: days,
     }).then(result => {
       setNow(Date.now());
@@ -481,9 +481,9 @@ function TeacherProfileMcpKeys({ teacherId, active, onBusyChange }: {
           <span className="teacher-ai-badge">{record.scopes.includes('profile:write') ? t('读写', 'Read / write') : t('只读', 'Read only')}</span>
         </div>
         <p className="teacher-ai-note">
-          <code>{record.tokenPrefix}…</code>{' · '}{t(`到期 ${expiry}`, `Expires ${expiry}`)}
-          {' · '}{lastUsed ? t(`最近使用 ${lastUsed}`, `Last used ${lastUsed}`) : t('尚未使用', 'Unused')}
-          {historical && <> · {record.revokedAt ? t('已吊销', 'Revoked') : t('已过期', 'Expired')}</>}
+          <code>{record.tokenPrefix}…</code>{' '}{t(`到期 ${expiry}`, `Expires ${expiry}`)}
+          {' '}{lastUsed ? t(`最近使用 ${lastUsed}`, `Last used ${lastUsed}`) : t('尚未使用', 'Unused')}
+          {historical && <>&ensp;{record.revokedAt ? t('已吊销', 'Revoked') : t('已过期', 'Expired')}</>}
         </p>
       </div>
       {!historical && <div className="teacher-ai-actions teacher-ai-revoke">

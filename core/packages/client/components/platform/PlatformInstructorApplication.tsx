@@ -285,7 +285,7 @@ export function PlatformInstructorReview({ entity, params, busy, runAction }: Co
   const chooseProfile = entity.data?.currentTeacherEntryId == null && (profiles.length > 1 || profiles.some(profile => profile.owned === false));
   const options = profiles.map(profile => {
     const name = t(valueText(profile.nameZh) || valueText(profile.nameEn), valueText(profile.nameEn) || valueText(profile.nameZh));
-    return { value: String(profile.id), label: `${name} · #${profile.id}` };
+    return { value: String(profile.id), label: `${name} #${profile.id}` };
   });
   const selected = options.find(option => option.value === selectedProfile);
   const decide = async (decision: 'approved' | 'rejected') => {

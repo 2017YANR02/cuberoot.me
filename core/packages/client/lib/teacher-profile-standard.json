@@ -226,8 +226,8 @@
       "id": "student-results",
       "titleZh": "学员成果",
       "titleEn": "Student results",
-      "eyebrowZh": "虚构奖项 · 演示",
-      "eyebrowEn": "Fictional awards · Demo",
+      "eyebrowZh": "虚构奖项 演示",
+      "eyebrowEn": "Fictional awards Demo",
       "bodyZh": "拧方杯二阶公开组第 2 名\n角块挑战赛青少年组第 3 名\n周末练习赛小队协作奖",
       "bodyEn": "2nd, Cube Turn Cup 2×2 Open\n3rd, Corner Challenge Junior Division\nTeamwork Award, Weekend Practice Meet",
       "grid": {
@@ -269,8 +269,8 @@
       "kind": "embed",
       "id": "contact-wechat",
       "source": "wechat:demo_cube_teacher",
-      "titleZh": "微信 · 课程咨询（示例）",
-      "titleEn": "WeChat · Lesson enquiries (example)",
+      "titleZh": "微信，课程咨询（示例）",
+      "titleEn": "WeChat Lesson enquiries (example)",
       "bodyZh": "",
       "bodyEn": "",
       "grid": {
@@ -290,8 +290,8 @@
       "kind": "embed",
       "id": "contact-email",
       "source": "mailto:hello@turningpoint.example",
-      "titleZh": "邮箱 · 合作联系（示例）",
-      "titleEn": "Email · Collaborations (example)",
+      "titleZh": "邮箱，合作联系（示例）",
+      "titleEn": "Email Collaborations (example)",
       "bodyZh": "",
       "bodyEn": "",
       "grid": {

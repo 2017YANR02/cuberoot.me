@@ -130,7 +130,7 @@ describe('one canonical first-identity choice UI', () => {
   it('requires two explicit clicks even when a browser account is already signed in', async () => {
     mocks.user = { uid: 42, name: 'Existing' }; await render();
     await act(async () => button('Sign in to an existing account').click());
-    expect(host.textContent).toContain('Existing · ID 42');
+    expect(host.textContent).toContain('Existing ID 42');
     expect(mocks.completeIdentityChoice).not.toHaveBeenCalled();
     await act(async () => button('Confirm linking').click());
     expect(mocks.completeIdentityChoice).toHaveBeenCalledExactlyOnceWith(identityHandle, 'link', 42, expect.any(AbortSignal), undefined);

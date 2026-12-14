@@ -125,7 +125,7 @@ export function PlatformAdminActions(props: CommonProps) {
         </details>
         {(entities??[]).filter(item=>!['matched','resolved'].includes(item.status??'')).map(item => (
           <details key={item.id}>
-            <MoreToggle as="summary">{t('处理差异', 'Resolve difference')} · {String(item.data?.providerTransactionId ?? item.title)}</MoreToggle>
+            <MoreToggle as="summary">{t('处理差异', 'Resolve difference')}&ensp;{String(item.data?.providerTransactionId ?? item.title)}</MoreToggle>
             <DomainForm definition={definition} entity={item} resourceId={item.id} busy={busy} runAction={runAction} spec={{ titleHidden: true, title:text(`处理差异：${item.data?.providerTransactionId??item.title}`,`Resolve: ${item.data?.providerTransactionId??item.title}`),action:'admin-reconcile',fields:[field('resolutionNote','处理说明','Resolution note',{kind:'textarea',rows:3,required:true,maxLength:4000})] }} />
           </details>
         ))}

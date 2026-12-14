@@ -74,15 +74,15 @@ export function StageSummary({ result, loading, promoted, preview, onPreview, as
       </div> : <>
         {measured && <div className="study-stage-compact">
           <button className="study-disclosure" aria-controls="study-stage-details" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {t(name.zh, name.en)} · {formatAo5(measured.ao5Ms)}{gapText && ` · ${gapText}`} <ChevronDown size={16} aria-hidden />
+            {t(name.zh, name.en)}&ensp;{formatAo5(measured.ao5Ms)}{gapText && ` ${gapText}`} <ChevronDown size={16} aria-hidden />
           </button>
           <AppLink className="study-retest-icon" href={assessmentHref} aria-label={t('重新测试', 'Retest')}><RotateCcw size={19} aria-hidden /></AppLink>
         </div>}
         <div id="study-stage-details" className="study-stage-details" data-collapsible={Boolean(measured)} data-expanded={expanded}>
           <div className="study-stage-score">
             <h3>{t(name.zh, name.en)}</h3>
-            {measured ? <><strong>{formatAo5(measured.ao5Ms)}</strong><p>Ao5 · {t(`测于 ${measuredDate}`, `Measured ${measuredDate}`)}</p></>
-              : <p>{source === 'legacy' ? t('参考 · 这是你之前选择的阶段', 'Reference · You chose this stage earlier') : t('参考 · 根据你最近的计时估算', 'Estimate · based on your recent solves')}</p>}
+            {measured ? <><strong>{formatAo5(measured.ao5Ms)}</strong><p>Ao5 {t(`测于 ${measuredDate}`, `Measured ${measuredDate}`)}</p></>
+              : <p>{source === 'legacy' ? t('参考，这是你之前选择的阶段', 'Reference You chose this stage earlier') : t('参考，根据你最近的计时估算', 'Estimate based on your recent solves')}</p>}
           </div>
           <div className="study-stage-path">
             <StageLadder stage={stage} assessment={measured} preview={preview} onPreview={onPreview} animate={promoted === stage} />

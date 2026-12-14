@@ -63,7 +63,7 @@ export function useEventCatalog(items: PlatformEntity[], enabled: boolean) {
     const offlineVenue = competition?.offlineVenue;
     const location = [...new Set([offlineVenue?.city || venue.city, venue.name, offlineVenue?.address || venue.address]
       .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
-      .map(value => value.trim()))].join(' · ');
+      .map(value => value.trim()))].join(' ');
     const start = typeof data.startsAt === 'string' ? data.startsAt : '';
     const starts = Date.parse(start);
     const ends = typeof data.endsAt === 'string' ? Date.parse(data.endsAt) : NaN;
@@ -107,7 +107,7 @@ function EventCard({ event }: { event: CatalogEvent }) {
       <div className="platform-event-meta">
         {date && <time dateTime={start}>{date}</time>}
         <span className="platform-event-format">{online ? <Trophy size={13} aria-hidden /> : <MapPin size={13} aria-hidden />}
-          <span>{format}{venueDetail && ` · ${venueDetail}`}</span>
+          <span>{format}{venueDetail && ` ${venueDetail}`}</span>
         </span>
         {organizer && <span className="platform-event-organizer">{t('主办方', 'Organizer')}{' '}{organizer}</span>}
       </div>
@@ -349,7 +349,7 @@ export function PlatformEntityList({
                   <ContentReviewBadge entity={item} />
                 </div>
                 <PlatformCourseLabels details={details} />
-                {returnNote ? <p className="platform-course-return-note">{t('退回意见', 'Review feedback')} · {returnNote}</p>
+                {returnNote ? <p className="platform-course-return-note">{t('退回意见', 'Review feedback')}&ensp;{returnNote}</p>
                   : item.summary && item.summary.trim() !== title.trim() && <p className="platform-course-card-summary">{item.summary}</p>}
                 {courseFields.length > 0 && <dl>{courseFields.map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
                 <span className="platform-instructor-course-manage-link">{t('管理课程', 'Manage course')}<ArrowRight aria-hidden /></span>

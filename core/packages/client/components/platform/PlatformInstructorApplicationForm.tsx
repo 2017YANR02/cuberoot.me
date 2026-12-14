@@ -115,7 +115,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
     : t('草稿未能保存到此设备，请在离开前提交。', 'Could not save on this device. Submit before leaving.');
   const progressMeter = <progress aria-label={progressText} value={done} max={progress.length} />;
   const mode = teachingModes.find(item => item.value === values.teachingMode);
-  const teachingDetails = [hasCity ? values.city.trim() : '', mode ? t(mode.label.zh, mode.label.en) : ''].filter(Boolean).join(' · ');
+  const teachingDetails = [hasCity ? values.city.trim() : '', mode ? t(mode.label.zh, mode.label.en) : ''].filter(Boolean).join(' ');
 
   useEffect(() => {
     if (!draftKey || draft === initial.draft || completed.current) return;
@@ -255,7 +255,7 @@ export function PlatformInstructorApplicationForm({ entity, returning, feedback,
             {saveHint && <small>{saveHint}</small>}
             {nextRequired ? <button type="button" className="platform-text-button platform-application-missing"
               onClick={() => focusField(formRef.current, nextRequired.field)}>
-              {t(`还差 ${remaining} 项，去填写${nextRequired.label}`, `${remaining} remaining · Go to ${nextRequired.label}`)}
+              {t(`还差 ${remaining} 项，去填写${nextRequired.label}`, `${remaining} remaining Go to ${nextRequired.label}`)}
             </button> : <p>{t('必填项已齐。提交后，管理员会通过站内消息通知审核结果。', 'All required fields are complete. Check your inbox for the review decision after submitting.')}</p>}
             {actionError && <p className="platform-application-field-error" role="alert">{actionError}</p>}
           </div>

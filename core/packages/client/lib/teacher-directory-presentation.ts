@@ -50,7 +50,7 @@ export function sortDirectoryTags(tags: string[]) {
 
 // Some older preview records appended the teaching method to the name.
 export function catalogInstructorName(name: string, specialties: readonly string[] = []) {
-  const parts = name.trim().split(' · ');
+  const parts = name.trim().split(/ · /);
   if (parts.length !== 2) return name.trim();
   const [person, suffix] = parts;
   return /^(?:测试讲师|Demo Instructor) \d+$/u.test(person) || specialties.includes(suffix) ? person : name.trim();

@@ -16,7 +16,7 @@ function paymentMessage(order: PaidMembershipNotice) {
   const method = order.channel === 'wechat_papay'
     ? order.renewalCycle === 0 ? '微信订阅首笔付款 / WeChat subscription first payment' : '微信自动续费 / WeChat auto-renewal'
     : methods[order.channel] || order.channel;
-  const title = `会员收款 / Membership payment · ${(order.amountMinor / 100).toFixed(2)} ${order.currency}`;
+  const title = `会员收款 / Membership payment ${(order.amountMinor / 100).toFixed(2)} ${order.currency}`;
   const body = `${order.name} (${order.memberKey})\n${order.plan}\n${method}\n订单 / Order: ${order.orderNo}`;
   return { title, body };
 }

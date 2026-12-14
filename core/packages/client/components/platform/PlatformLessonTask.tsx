@@ -119,7 +119,7 @@ function TaskRow({ task, lessonId, assignment, primary, classroom, index }: {
   const drill = platformDrills(task.eventId).find(row => row.id === (task.drill ?? 'full'));
   const label = drill ? t(drill.zh, drill.en) : '';
   const limit = task.drill === 'slow'
-    ? t(`停顿 ≤ ${task.maxGapMs! / 1000} 秒 · 平均 ≤ ${task.maxTps} TPS`, `Gap ≤ ${task.maxGapMs! / 1000}s · Avg ≤ ${task.maxTps} TPS`)
+    ? t(`停顿 ≤ ${task.maxGapMs! / 1000} 秒 平均 ≤ ${task.maxTps} TPS`, `Gap ≤ ${task.maxGapMs! / 1000}s Avg ≤ ${task.maxTps} TPS`)
     : task.maxMs === null ? '' : t(`每把 ≤ ${task.maxMs / 1000} 秒`, `≤ ${task.maxMs / 1000}s each`);
   const action = assignment?.attemptCount ? t('继续计时', 'Resume') : t('开始计时', 'Start timer');
   return <li className="platform-lesson-task">
@@ -129,7 +129,7 @@ function TaskRow({ task, lessonId, assignment, primary, classroom, index }: {
     </span>
     <div className="platform-task-copy">
       {assignment ? <div className="platform-task-target">
-        <strong>{eventDisplayName(task.eventId, isZh)} · {label}</strong>
+        <strong>{eventDisplayName(task.eventId, isZh)}&ensp;{label}</strong>
         {limit && <small>{limit}</small>}
       </div> : <strong>{goal}</strong>}
       {classroom && drill && <small>{t(drill.hintZh, drill.hintEn)}</small>}
@@ -140,7 +140,7 @@ function TaskRow({ task, lessonId, assignment, primary, classroom, index }: {
     </div>
     {assignment?.completed ? <span className="platform-task-complete"><Check size={16} aria-hidden />{t('已完成', 'Completed')}</span>
       : assignment && <AppLink className={primary ? 'platform-button platform-button-primary' : 'platform-home-secondary'} prefetch={false}
-        aria-label={t(`${action} · 作业 ${index + 1} · ${goal}`, `${action} · Task ${index + 1} · ${goal}`)}
+        aria-label={t(`${action} 作业 ${index + 1} ${goal}`, `${action} Task ${index + 1} ${goal}`)}
         href={lessonTaskHref(lessonId, task, assignment.taskVersion)}>
         {action}<ArrowRight size={15} aria-hidden />
       </AppLink>}
@@ -199,7 +199,7 @@ export function LessonHomework({ homework, status, institutional }: {
   if (!first) return null;
   const title = (item: PlatformTimerAssignment) => t(item.titleZh || item.titleEn, item.titleEn || item.titleZh);
   const course = (item: PlatformTimerAssignment) => t(item.courseTitleZh || item.courseTitleEn || '', item.courseTitleEn || item.courseTitleZh || '');
-  const label = (item: PlatformTimerAssignment) => [course(item), title(item)].filter(Boolean).join(' · ');
+  const label = (item: PlatformTimerAssignment) => [course(item), title(item)].filter(Boolean).join(' ');
   const switchLabel = t('切换课时', 'Switch lesson');
   return <section className="study-training platform-home-tasks" aria-labelledby="study-training-title">
     <div className="study-heading">
@@ -209,7 +209,7 @@ export function LessonHomework({ homework, status, institutional }: {
         {lessons.length > 1 && <CompactSelect ariaLabel={switchLabel} label={switchLabel} valueText={label(first)}
           variant="plain" align="end" showArrow keyboardListNavigation popupClassName="platform-home-lesson-menu"
           items={lessons.map(group => ({ value: group[0].lessonId,
-            label: `${label(group[0])} · ${group.filter(row => row.completed).length}/${group.length}` }))}
+            label: `${label(group[0])} ${group.filter(row => row.completed).length}/${group.length}` }))}
           value={first.lessonId} onChange={select} />}
       </div>
     </div>

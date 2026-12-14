@@ -62,7 +62,7 @@ export function eventPractice(eventId: string): Entry[] {
     case '222':
       return [exercise('预判第一面', 'Plan the first face', '观察时确定第一面的完整转法，开始后尽量一气呵成。', 'Plan the entire first face during inspection, then solve it without pausing.', timer)];
     case '333oh':
-      return [exercise('单手指法', 'One-handed turns', '慢转一遍，找出需要换握的位置，再用同一只手完成整次复原。', 'Find regrips at a slow pace, then use the same hand for a full solve.', timer)];
+      return [exercise('单手指法', 'One-handed turns', '慢转一遍，找出需要换手的位置，再用同一只手完成整次复原。', 'Find regrips at a slow pace, then use the same hand for a full solve.', timer)];
     case '444': case '555': case '666': case '777':
       return [
         exercise('中心块衔接', 'Connect the centers', '每完成一条中心条，提前观察下一条所需的色块。', 'As you finish each center bar, locate the pieces for the next one.', timer),

@@ -541,7 +541,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
         ? t('课程和课时已提交审核。', 'The course and lesson have been submitted for review.')
         : t('课时已提交审核。', 'The lesson has been submitted for review.')}</span>
     </h2>
-    <p className="platform-submission-name">{course?.title && <>{course.title} · </>}<strong>{draft[primaryTitleKey].trim()}</strong></p>
+    <p className="platform-submission-name">{course?.title && <>{course.title}&ensp;</>}<strong>{draft[primaryTitleKey].trim()}</strong></p>
     {needsCourseReview && <p>{t('课程资料尚未送审。课程和课时都通过审核后，学员才能学习。', 'The course details still need review. Both the course and the lesson need approval.')}</p>}
     {firstVideo && <p>{reviewNote}</p>}
     <div className="platform-form-actions">

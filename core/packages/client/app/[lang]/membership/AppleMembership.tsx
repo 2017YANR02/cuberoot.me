@@ -122,7 +122,7 @@ export default function StoreMembership({ store, refresh, benefits, manageOnly =
         {available && uid && <button type="button" className="mem-store-secondary" disabled={!!action} onClick={() => void run('restore')}>{tr({ zh: '恢复购买', en: 'Restore purchases' })}</button>}
         {available && uid
           ? <button type="button" className="mem-store-secondary" disabled={!!action} onClick={() => void run('manage')}>{tr({ zh: '管理订阅', en: 'Manage subscriptions' })}</button>
-          : <a className="mem-store-secondary" href={storeSubscriptionUrls[store]} target="_blank" rel="noreferrer">{storeName} · {tr({ zh: '管理订阅', en: 'Manage subscriptions' })}</a>}
+          : <a className="mem-store-secondary" href={storeSubscriptionUrls[store]} target="_blank" rel="noreferrer">{storeName}&ensp;{tr({ zh: '管理订阅', en: 'Manage subscriptions' })}</a>}
       </div>
       <p className="mem-store-message" role="status">{action && action !== 'purchase' ? tr({ zh: '正在处理…', en: 'Processing…' }) : message}</p>
       {benefits && <details className="mem-store-benefits">

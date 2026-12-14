@@ -210,7 +210,7 @@ export function parseTeacherSignature(value: unknown): TeacherSignature | null {
 export function formatTeacherSignature(name: string, signature?: TeacherSignature | null): string {
   const organization = signature?.organization.trim();
   if (!organization || !signature || signature.mode === 'name') return name;
-  return signature.mode === 'organization' ? organization : `${name} · ${organization}`;
+  return signature.mode === 'organization' ? organization : `${name} ${organization}`;
 }
 
 /** Saved private profile required for forum replies; unavailable location inputs are exempt. */

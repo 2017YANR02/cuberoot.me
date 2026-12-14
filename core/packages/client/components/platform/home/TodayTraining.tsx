@@ -57,7 +57,7 @@ function TodayTaskRow({ task, onToggle, current, preview, lessonPoster }: {
       : <span className="study-task-thumb"><Icon size={19} aria-hidden /></span>}
     <span className="study-task-copy"><span><small>{kind}</small> <strong>{title}</strong></span>{meta && <small>{meta}</small>}</span>
     {preview ? <span /> : <AppLink className={current ? 'platform-button platform-button-primary' : 'platform-home-secondary'}
-      aria-label={`${action} · ${title}`} href={task.href}>{action}<ArrowRight size={15} aria-hidden /></AppLink>}
+      aria-label={`${action} ${title}`} href={task.href}>{action}<ArrowRight size={15} aria-hidden /></AppLink>}
   </li>;
 }
 
@@ -71,7 +71,7 @@ export function TodayTraining({ tasks, loading, preview, source, minutes, failed
   const done = tasks.filter(task => task.done).length;
   return <section className="study-training" aria-labelledby="study-training-title" aria-busy={loading || undefined}>
     {preview && <div className="study-preview" role="status">
-      {t(`正在预览「${preview}」· 不会改变你的阶段`, `Previewing ${preview}. Your stage stays the same.`)}
+      {t(`正在预览「${preview}」，不会改变你的阶段`, `Previewing ${preview}. Your stage stays the same.`)}
       <button type="button" className="platform-home-secondary" onClick={onClearPreview}>{t('回到我的阶段', 'Back to my stage')}</button>
     </div>}
     <div className="study-heading">
@@ -82,7 +82,7 @@ export function TodayTraining({ tasks, loading, preview, source, minutes, failed
       </span>}
     </div>
     {failed && <p className="study-source" role="status">{t('学习进度暂时无法读取，先按阶段安排', 'Your learning progress is temporarily unavailable. Here is a plan for your stage.')}</p>}
-    {!loading && minutes && <p className="study-source">{source && `${source} · `}{t(`建议 ${minutes} 分钟`, `About ${minutes} min`)}</p>}
+    {!loading && minutes && <p className="study-source">{source && `${source} `}{t(`建议 ${minutes} 分钟`, `About ${minutes} min`)}</p>}
     <ol className="study-task-list">
       {loading ? Array.from({ length: 3 }, (_, index) => <li className="study-task" key={index}><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></li>)
         : tasks.map(task => <TodayTaskRow key={task.id} task={task} onToggle={onToggle}

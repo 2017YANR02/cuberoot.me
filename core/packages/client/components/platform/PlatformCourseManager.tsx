@@ -272,7 +272,7 @@ export function PlatformInstructorLessonEditPage(props: CommonProps) {
       <PageBackLink fallback={directory} label={t('返回课时目录', 'Back to lesson list')}
         acceptEntry={href => platformPathname(href) === directory && !href.includes('#lesson-') && !new URLSearchParams(href.split('?')[1]).has('lesson')} />
       <div>
-        <small>{entity.title}{lesson && t(` · 第 ${index + 1} 节`, ` · Lesson ${index + 1}`)}</small>
+        <small>{entity.title}{lesson && t(` 第 ${index + 1} 节`, ` Lesson ${index + 1}`)}</small>
         <h1 className="page-heading-title">{title || t('编辑课时', 'Edit lesson')}</h1>
       </div>
     </header>
@@ -329,7 +329,7 @@ export function PlatformCourseContentManager(props: CommonProps) {
     returned > 0 && t(`${returned} 节待修改`, `${returned} to revise`),
     inReview > 0 && t(`${inReview} 节待审核`, `${inReview} in review`),
     archived > 0 && t(`另有 ${archived} 节已归档`, `${archived} archived`),
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' ');
   return <section className="platform-course-editor platform-instructor-lesson-manager">
     <div className="platform-course-editor-heading">
       <div className="platform-instructor-editor-title"><h2>{t('课时与测验', 'Lessons and quizzes')}</h2><span>{summary}</span></div>
@@ -355,7 +355,7 @@ export function PlatformCourseContentManager(props: CommonProps) {
                   <span className="platform-instructor-lesson-title">
                     <strong>{title}</strong>
                     <small>{[lessonFormatLabel(data, t), scope && t(scope.zh, scope.en),
-                      Number.isFinite(seconds) && seconds > 0 && learningTime(seconds)].filter(Boolean).join(' · ')}</small>
+                      Number.isFinite(seconds) && seconds > 0 && learningTime(seconds)].filter(Boolean).join(' ')}</small>
                     {tasks.length === 1 && <small>{platformTaskGoal(tasks[0], t('zh', 'en') === 'zh')}</small>}
                     {tasks.length > 1 && <small>{t(`${tasks.length} 项计时作业`, `${tasks.length} timed assignments`)}</small>}
                     {data.reviewStatus === 'rejected' && typeof data.reviewNote === 'string' && data.reviewNote &&
@@ -588,7 +588,7 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
         <span>
           <strong>{itemLabel(item)}</strong>
           <small>
-            {item.kind !== 'course' && <>{typeLabel(item)} · </>}
+            {item.kind !== 'course' && <>{typeLabel(item)}&ensp;</>}
             {item.lesson ? adminReviewTitle(item.lesson, t)
               : isPending ? (item.entity.data?.reviewBase ? t('更新', 'Update') : t('首次发布', 'First publication'))
                 : item.entity.data?.reviewStatus === 'rejected' ? t('审核未通过', 'Review rejected') : reviewPublicationLabel(item.entity.status, t)}
@@ -610,7 +610,7 @@ export function PlatformAdminCourseReview({ entity, busy, runAction }: CommonPro
         <h1 className="page-heading-title">{courseTitle}</h1>
         <span>{reviewPublicationLabel(entity.status, t)}</span>
         {completed && <strong role="status">{completed.message}
-          {pending.length === 0 && t(' · 本课程已无待审项', ' · No more pending items for this course')}
+          {pending.length === 0 && t(' 本课程已无待审项', ' No more pending items for this course')}
         </strong>}
       </div>
     </header>

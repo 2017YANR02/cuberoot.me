@@ -426,7 +426,7 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey, compa
               aria-description={t('方向键移动，Shift 加方向键调整尺寸。', 'Use arrow keys to move, or Shift and an arrow key to resize.')} aria-label={t(`移动${title}`, `Move ${title}`)}
               onPointerDown={e => start(e, id, null, true)} onKeyDown={e => keyboard(e, id)} onClick={editingContent ? undefined : open}><GripVertical size={17} /></button>}
             {!showEditor && !heading && <span className="bento-resize-corner" aria-hidden />}
-            {live && <output className="bento-resize-label">{size.w} × {size.h} · {sizeLabel}</output>}
+            {live && <output className="bento-resize-label">{size.w} × {size.h}&ensp;{sizeLabel}</output>}
             {edges.map(edge => <span key={edge} aria-hidden="true" className="teacher-bento-edge" data-edge={edge}
               onPointerDown={e => start(e, id, edge)} />)}
           </>}

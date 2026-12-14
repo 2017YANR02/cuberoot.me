@@ -11,7 +11,7 @@ export function TeacherInlinePhotoControls({ label, onAdd, onRemove, otherCount 
   const removeLabel = t('移除此比例照片', 'Remove photo for this ratio');
   return <>
     {onAdd && <Tooltip content={otherCount
-      ? t(`${label} · 另有 ${otherCount} 个尺寸已配图`, `${label} · ${otherCount} other slots have photos`) : label}>
+      ? t(`${label} 另有 ${otherCount} 个尺寸已配图`, `${label} ${otherCount} other slots have photos`) : label}>
       {trigger => <button {...trigger} type="button" className="platform-button" onClick={onAdd} aria-label={label}>
         <ImagePlus size={16} aria-hidden />{otherCount ? <span>+{otherCount}</span> : null}
       </button>}

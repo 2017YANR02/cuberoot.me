@@ -14,7 +14,7 @@
 }
 /* Match timer settings, including appearance options rendered in a portal. */
 body:has(.settings-panel) .settings-typography { font-size: 16px !important; }
-.settings-panel-page { height: 100dvh; }
+.settings-panel-page { height: 100dvh; isolation: isolate; }
 body[data-site-scenery]:not([data-site-scenery='transparent']) .settings-panel-page { background: transparent; }
 .settings-panel-header {
   grid-column: 1;
@@ -57,16 +57,12 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .settings-panel-p
   justify-self: center;
   align-self: center;
   z-index: 1;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
+  min-width: 0;
   margin-block: max(10px, var(--sat)) 10px;
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
 }
-.settings-panel-nav-item {
+.settings-panel-appearance {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -84,14 +80,8 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .settings-panel-p
   cursor: pointer;
   transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-.settings-panel-nav-item svg { flex-shrink: 0; width: 16px; height: 16px; }
-.settings-panel-nav-item:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); color: var(--foreground); }
-.settings-panel-nav-item[aria-current="page"] {
-  background: var(--card);
-  color: var(--foreground);
-  font-weight: 600;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 10%, transparent);
-}
+.settings-panel-appearance svg { flex-shrink: 0; width: 16px; height: 16px; }
+.settings-panel-appearance:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); color: var(--foreground); }
 .settings-panel-content {
   grid-column: 1;
   grid-row: 2;
@@ -105,8 +95,20 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .settings-panel-p
 .settings-panel-content > * { width: 100%; max-width: 800px; margin-inline: auto; }
 .settings-panel-content > [hidden] { display: none; }
 .settings-general h2 { margin: 0 0 28px; font-size: 1.65rem; font-weight: 600; letter-spacing: -.02em; }
+.settings-general .settings-section {
+  --timer-settings-section-bg: transparent;
+  position: relative;
+  isolation: isolate;
+}
+.settings-section > .settings-section-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
 .settings-general .lang-toggle-wrap { display: block; width: 100%; }
-.settings-panel-content .appearance-menu-embedded {
+.settings-panel-content .appearance-menu.appearance-menu-embedded {
   position: static;
   inset: auto;
   transform: none;
@@ -125,6 +127,7 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .settings-panel-p
   box-shadow: none;
   background: transparent;
 }
+.settings-language-row,
 .display-time-zone-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .display-time-zone-row .display-time-zone {
   align-self: center;
@@ -192,22 +195,10 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .settings-panel-p
     grid-column: 2;
     grid-row: 1;
     justify-self: stretch;
-    align-self: stretch;
-    display: grid;
-    align-items: center;
-    overflow: visible;
     margin-block: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
   }
-  .settings-panel-embedded > .settings-panel-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: max(10px, var(--sat)) max(12px, env(safe-area-inset-right)) 10px 0; }
+  .settings-panel-embedded > .settings-panel-nav { padding: max(10px, var(--sat)) max(12px, env(safe-area-inset-right)) 10px 0; }
   .settings-panel-embedded:has(.settings-panel-close) .settings-panel-nav { padding-right: max(56px, env(safe-area-inset-right)); }
-  .settings-panel-nav-item { justify-content: center; min-width: 0; min-height: 44px; padding: 10px 4px; box-shadow: none; }
-  .settings-panel-nav-item[aria-current="page"] { background: color-mix(in srgb, var(--foreground) 9%, transparent); box-shadow: none; }
-  .settings-panel-nav-item > span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-  .settings-panel-nav-item svg { width: 18px; height: 18px; }
   .settings-panel-content { grid-column: 1 / -1; grid-row: 2; padding: 24px max(20px, env(safe-area-inset-right)) calc(24px + max(var(--sab), var(--installed-chrome-bottom, 0px))) max(20px, env(safe-area-inset-left)); }
   .settings-general h2 { font-size: 1.4rem; margin-bottom: 16px; }
   .settings-panel-content .account-name { font-size: 1.25rem; }

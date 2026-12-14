@@ -64,7 +64,7 @@ function teacherProfileMetadata(entry: TeacherDirectoryEntry, lang: string): Met
   const name = directoryProfileNames(entry);
   const excerpt = (description: string) => Array.from(description.trim().replace(/\s+/g, ' ')).slice(0, 120).join('');
   const metadata = metadataFromEntry({
-    title: { zh: `${name.zh} · 魔方讲师`, en: `${name.en} · Cube Instructor` },
+    title: { zh: `${name.zh} 魔方讲师`, en: `${name.en} Cube Instructor` },
     ...(teacherProfileStory(entry).intro && {
       description: { zh: excerpt(entry.descriptionZh || entry.descriptionEn), en: excerpt(entry.descriptionEn || entry.descriptionZh) },
     }),

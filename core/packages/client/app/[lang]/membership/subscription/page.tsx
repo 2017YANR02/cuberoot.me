@@ -200,7 +200,7 @@ export default function SubscriptionPage() {
       {commerceRestricted === true && <p>{t('小程序内暂不提供订阅管理。', 'Subscription management is unavailable in the Mini Program.')}</p>}
       {commerceRestricted === false && <>
         <p>{t('商店订阅：', 'Store subscriptions: ')}
-          {!directApp && <><a href={storeSubscriptionUrls.apple} target="_blank" rel="noreferrer">App Store</a>{' · '}</>}
+          {!directApp && <><a href={storeSubscriptionUrls.apple} target="_blank" rel="noreferrer">App Store</a>{' '}</>}
           <a href={storeSubscriptionUrls.google} target="_blank" rel="noreferrer">Google Play</a>
         </p>
         <p>{t('在此管理通过微信支付开通的网站自动续费。', 'Manage website subscriptions billed through WeChat Pay.')}</p>

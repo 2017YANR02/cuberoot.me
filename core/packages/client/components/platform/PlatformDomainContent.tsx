@@ -188,7 +188,7 @@ function OrderItems({ items, status, learner }: { items: unknown[]; status?: str
           const division = record(snapshot.competition);
           const competitionId = division && string(snapshot.eventId);
           const eventLabel = division && typeof division.project === 'string'
-            ? eventDisplayName(division.project, !english) + ' · ' + (division.device === 'smart' ? t('智能魔方', 'Smart cube') : t('普通魔方', 'Standard cube'))
+            ? eventDisplayName(division.project, !english) + ' ' + (division.device === 'smart' ? t('智能魔方', 'Smart cube') : t('普通魔方', 'Standard cube'))
             : null;
           const fulfillment = record(item.fulfillment) ?? {};
           const events = Array.isArray(fulfillment.events) ? fulfillment.events : [];

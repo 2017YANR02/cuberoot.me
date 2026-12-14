@@ -1,16 +1,22 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { parseAsStringEnum, useQueryStates } from 'nuqs';
 import { Settings, Sun, ShieldCheck, UserRound, X } from '@app-foundation/icons/lucide';
+import { Glass } from '@cuberoot/app-ui/appearance';
 import AppearanceToggle from '@/components/AppearanceToggle';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageBackLink from '@/components/PageBackLink';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useT } from '@/hooks/useT';
 import { openInstalledAppearance, useInlineInstalledAccountSettings, useInstalledAccountDetailNavigation, useInstalledShellNavigation, useInstalledShellSurface } from '@/lib/installed-shell-navigation';
 import '@cuberoot/timer-ui/timer-settings-panel.css';
 import './settings-panel.css';
+
+type SettingsCategory = 'general' | 'space' | 'security';
+
+const SettingsBackground = lazy(() => import('@/components/HomeBackground'));
 
 // Account forms depend on the browser session and render an empty shell on the
 // server. Load them after hydration instead of preloading their admin-only graph.
@@ -47,15 +53,23 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
   if (!general && !accountVisited) setAccountVisited(true);
   useEffect(() => { contentRef.current?.scrollTo?.({ top: 0 }); }, [settings, view]);
 
-  const select = (section: 'space' | 'security' | 'general') => {
-    if (section === 'general') void setQuery({ settings: section });
-    else {
+  const categories = [
+    { value: 'general', label: t('设置', 'Settings'), Icon: Settings },
+    { value: 'space', label: t('我的空间', 'My space'), Icon: UserRound },
+    { value: 'security', label: t('账号与安全', 'Account & security'), Icon: ShieldCheck },
+  ] as const;
+  const select = (section: SettingsCategory) => {
+    if (section === 'general') {
+      if (delegateSettings && openInstalledAppearance()) return;
+      void setQuery({ settings: section });
+    } else {
       void setQuery({ settings: embedded ? 'account' : null, view: section === 'security' ? 'signin' : null });
     }
   };
 
   return <section className={`settings-panel${embedded ? ' settings-panel-embedded' : ' settings-panel-page'}${accountDetail ? ' settings-panel-account-detail' : ''}`} aria-labelledby={showHeader ? titleId : undefined} aria-label={showHeader ? undefined : accountDetail && !general
       ? (security ? t('账号与安全', 'Account & security') : t('我的空间', 'My space')) : t('设置', 'Settings')}>
+    {general && !embedded && !delegateSettings && <Suspense fallback={null}><SettingsBackground /></Suspense>}
     {showHeader && <header className="settings-panel-header">
       <div className="settings-panel-heading">
         {!embedded && !accountShell && <PageBackLink className="settings-panel-back" label={t('返回', 'Back')} miniProgramTarget="account"
@@ -71,17 +85,30 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
       {onClose && <button type="button" className="settings-panel-close" aria-label={t('关闭设置', 'Close settings')} onClick={onClose}><X size={20} aria-hidden="true" /></button>}
     </header>}
     {!accountDetail && <nav className="settings-panel-nav" aria-label={t('设置分类', 'Settings categories')}>
-      {(!accountShell || inlineSettings) && <button type="button" data-mobile-open-settings={inlineSettings ? undefined : 'appearance'} className="settings-panel-nav-item" aria-current={general ? 'page' : undefined} onClick={() => select('general')}><Settings size={18} aria-hidden="true" /><span>{t('设置', 'Settings')}</span></button>}
-      <button type="button" className="settings-panel-nav-item" aria-current={!general && !security ? 'page' : undefined} onClick={() => select('space')}><UserRound size={18} aria-hidden="true" /><span>{t('我的空间', 'My space')}</span></button>
-      <button type="button" className="settings-panel-nav-item" aria-current={security ? 'page' : undefined} onClick={() => select('security')}><ShieldCheck size={18} aria-hidden="true" /><span>{t('账号与安全', 'Account & security')}</span></button>
+      <LiquidGlassChips<SettingsCategory>
+        ariaLabel={t('设置分类', 'Settings categories')}
+        value={general ? (showHeader ? 'general' : null) : security ? 'security' : 'space'}
+        onChange={select}
+        items={categories.filter(({ value }) => value !== 'general' || showHeader).map(({ value, label, Icon }) => ({
+          value,
+          label: <><Icon size="1.15em" aria-hidden="true" /><span className="max-md:sr-only">{label}</span></>,
+        }))}
+      />
     </nav>}
     <div className="settings-panel-content" ref={contentRef}>
       {general && !delegateSettings && <section aria-label={t('设置', 'Settings')} className="settings-general settings-modal">
         <h2>{t('设置', 'Settings')}</h2>
-        <section className="settings-section" data-site-surface="panel"><div className="settings-section-head"><h4>{t('通用', 'General')}</h4></div><AppearanceToggle embedded section="general" /></section>
-        <section className="settings-section" data-site-surface="panel"><div className="settings-section-head"><h4>{t('外观', 'Appearance')}</h4></div><AppearanceToggle embedded section="appearance" /></section>
+        {(['general', 'appearance'] as const).map(section => (
+          <section key={section} className="settings-section">
+            <Glass className="settings-section-glass" variant="regular" aria-hidden="true" />
+            <div className="settings-section-head">
+              <h4>{section === 'general' ? t('通用', 'General') : t('外观', 'Appearance')}</h4>
+            </div>
+            <AppearanceToggle embedded section={section} />
+          </section>
+        ))}
       </section>}
-      {general && delegateSettings && <button type="button" className="settings-panel-nav-item" data-mobile-open-settings="appearance"><Sun size={18} aria-hidden="true" /><span>{t('外观', 'Appearance')}</span></button>}
+      {general && delegateSettings && <button type="button" className="settings-panel-appearance" data-mobile-open-settings="appearance"><Sun size={18} aria-hidden="true" /><span>{t('外观', 'Appearance')}</span></button>}
       {(accountVisited || !general) && <div hidden={general}><AccountSettings embedded={embedded} /></div>}
     </div>
   </section>;
