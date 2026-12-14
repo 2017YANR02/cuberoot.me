@@ -1,3 +1,4 @@
+import { edgePairs } from './edge-pairs';
 import { edgePositionGallery } from './edge-position-gallery';
 import { PAGE_META } from '@/lib/page-meta';
 import type { Phase, PieceFocus, Text } from '../components/course-template/lesson';
@@ -280,6 +281,156 @@ const priority = sectionFromDemo('priority', {
   ],
 }, { captionMode: 'narration', independentStages: true });
 
+const offsetCross = frontBottom + " D'";
+const alignmentFocus = { centers: ['w', 'r', 'g', 'o', 'b'], wings: ['w'] } satisfies PieceFocus;
+const colorPairs = t('反色与邻色', 'Opposite and adjacent colors');
+const colorOrder = t('颜色顺序', 'Color order');
+const pseudoCross = t('伪十字', 'Pseudo Cross');
+
+function centerPair(centers: string[], message: Text): Phase {
+  return {
+    title: message, moves: '', note: t('', ''), focus: { centers }, revealFocus: true,
+    openingCalloutMs: 2600, beforeTurnCallouts: [{ targetStickers: [], message }],
+  };
+}
+
+function revealSide(colors: string[], face: string, message: Text, x: number, y: number): Phase {
+  return {
+    title: message, moves: '', note: t('', ''), revealFocus: true,
+    focus: { centers: ['w', ...colors], wings: colors.map(color => 'w' + color) },
+    openingCalloutMs: 3400,
+    beforeTurnCallouts: [{ targetStickers: [face + '4', face + '1'], message, position: { tail: 'bottom', x, y } }],
+  };
+}
+
+const relativePositions = sectionFromDemo('relative', {
+  title: relative,
+  intro: t('', ''), setup: frontBottom, focus: { centers: ['r', 'o'] },
+  sceneRot: { x: Math.PI / 5, y: -Math.PI / 7, z: 0 },
+  phases: [
+    {
+      ...centerPair(['r', 'o'], t('红橙互为反色', 'Red and orange are opposite colors')),
+      stageTitle: { label: colorPairs, showOnCube: false, summary: t(
+        '位置相对的两种颜色称为反色，位置相邻的两种颜色称为邻色。',
+        'Colors on opposite faces are opposite colors. Colors on faces that share an edge are adjacent colors.') },
+    },
+    centerPair(['b', 'g'], t('蓝绿互为反色', 'Blue and green are opposite colors')),
+    centerPair(['r', 'g'], t('红绿互为邻色', 'Red and green are adjacent colors')),
+    centerPair(['g', 'o'], t('绿橙互为邻色', 'Green and orange are adjacent colors')),
+    centerPair(['o', 'b'], t('橙蓝互为邻色', 'Orange and blue are adjacent colors')),
+    centerPair(['b', 'r'], t('蓝红互为邻色', 'Blue and red are adjacent colors')),
+    {
+      title: colorOrder, moves: '', setup: frontBottom, focus: { centers: ['w'] },
+      note: t('', ''), openingCalloutMs: 2600, observationPauses: [],
+      stageTitle: { label: colorOrder, showOnCube: false, summary: t(
+        '白底朝下时，逆时针方向观察，侧面中心颜色顺序是红、绿、橙、蓝。',
+        'With white on the bottom, look down from above. Going counterclockwise, the side centers are red, green, orange, and blue.') },
+      beforeTurnCallouts: [{ targetStickers: [], message: t('白色中心朝下，逆时针记忆颜色顺序',
+        'Keep the white center on the bottom and memorize the colors counterclockwise') }],
+    },
+    revealSide(['r'], 'R', t('从红色开始', 'Start with red'),
+      0.38501324989623575, 0.563582291034769),
+    revealSide(['r', 'g'], 'F', t('红的右边是绿', 'Green is to the right of red'),
+      0.7354490597362792, 0.4859347063471792),
+    revealSide(['r', 'g', 'o'], 'L', t('绿的右边是橙', 'Orange is to the right of green'),
+      0.6082819833338655, 0.30407588957887677),
+    revealSide(['r', 'g', 'o', 'b'], 'B', t('橙的右边是蓝', 'Blue is to the right of orange'),
+      0.27317135468216214, 0.3592465418569011),
+    {
+      title: t('转动底层', 'Turn the bottom layer'), note: t('', ''),
+      moves: 'D', showAlg: true, setup: offsetCross, focus: alignmentFocus,
+      stageTitle: { label: pseudoCross, showOnCube: false, summary: t(
+        '四条白棱的相对位置正确，侧色没对齐中心，叫伪十字。这个例子中，转底层（D）或转上两层（u）都能完成ADF（底层调整，Adjust D Face）。',
+        'In a pseudo cross, the four white edges are in the correct order but their side colors don’t match the centers. In this example, you can make the final adjustment (ADF, Adjust D Face) by turning the bottom layer (D) or the top two layers (u).') },
+      openingCalloutMs: 12000,
+      beforeTurnCallouts: [
+        {
+          targetStickers: [],
+          message: t('回忆刚刚记忆的顺序，红绿橙蓝', 'Recall the color order you just learned: red, green, orange, blue'),
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.125 },
+          },
+        },
+        {
+          targetStickers: [],
+          message: t('从红色棱块开始，逆时针检查顺序', 'Start with the red edge and check the order counterclockwise'),
+          position: { tail: 'bottom', x: 0.27336291944701635, y: 0.4941081363142939 },
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.125 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.25 },
+          },
+        },
+      ],
+      teachingCues: [
+        {
+          id: 'a838f6c9-08c2-4fef-b31f-026c779b6304', start: 0, end: 1, targetStickers: [], kind: 'callout',
+          message: t('红', 'Red'),
+          position: { tail: 'left', x: 0.3327492437182722, y: 0.5245043261709397 },
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.25 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.375 },
+          },
+        },
+        {
+          id: '1db79adc-7aca-4733-bb6b-06f90b7bff73', start: 0, end: 1, targetStickers: [], kind: 'callout',
+          message: t('绿', 'Green'),
+          position: { tail: 'left', x: 0.46761083817566496, y: 0.8044443025446186 },
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.375 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.5 },
+          },
+        },
+        {
+          id: '29e66a51-e909-4f89-ac18-d0a5589b0a74', start: 0, end: 1, targetStickers: [], kind: 'callout',
+          message: t('橙', 'Orange'),
+          position: { tail: 'left', x: 0.772039176989879, y: 0.6695827080872258 },
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.5 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.625 },
+          },
+        },
+        {
+          id: '9f606be9-fc5c-4ba3-ad16-c0616d1c7263', start: 0, end: 1, targetStickers: [], kind: 'callout',
+          message: t('蓝', 'Blue'),
+          position: { tail: 'left', x: 0.6678598723699755, y: 0.5122441812202676 },
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.625 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.75 },
+          },
+        },
+        {
+          id: 'pseudo-cross-summary', start: 0, end: 1, targetStickers: [], kind: 'callout',
+          message: t('棱块相对位置正确，与中心块颜色未对齐，是伪十字',
+            'The edges are in order but don’t match the centers yet, so this is a pseudo cross'),
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.75 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.875 },
+          },
+        },
+        {
+          id: 'pseudo-cross-align-bottom', start: 0, end: 1, targetStickers: [], kind: 'callout',
+          message: t('可转动底层对齐中心', 'Turn the bottom layer to align the edges with the centers'),
+          timing: {
+            start: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 0.875 },
+            end: { sceneId: 'relative-scene-12', kind: 'opening', move: 0, fraction: 1 },
+          },
+        },
+      ],
+    },
+    {
+      title: t('转动上两层', 'Turn the top two layers'), note: t('', ''),
+      moves: 'u', showAlg: true, setup: offsetCross, focus: alignmentFocus,
+      openingCalloutMs: 3900,
+      beforeTurnCallouts: [{
+        targetStickers: [],
+        message: t('回到同一个伪十字，这次转上两层，把绿中心移到白绿棱上方',
+          'From the same pseudo cross, turn the top two layers to bring the green center above the white–green edge'),
+      }],
+    },
+  ],
+}, { captionMode: 'narration', independentStages: true });
+
 const cards: OverviewCard[] = [
   { id: 'practice', chapterId: 'collection', sectionId: 'feliks-observe', title: t('跟做一条比赛解法', 'Follow a competition solve'), setup: fiveTurnSetup, focus: yellow,
     note: t('用 Feliks 的五步十字，看清每一步对四条棱的影响。', 'Track what each of Feliks’s five moves does to the four cross edges.') },
@@ -309,8 +460,8 @@ export const crossDocument: StudioDocument = {
       priority,
     ] },
     { id: 'relative', title: t('位置关系', 'Position relationships'), sections: [
-      outline('relative', '相对位置', 'Relative positions'),
-      outline('pairs', '两块关系', 'Edge pairs'),
+      relativePositions,
+      edgePairs,
       outline('seesaw', '跷跷板', 'Seesaw'),
       outline('v-shape', 'V 形', 'V shape'),
     ] },
