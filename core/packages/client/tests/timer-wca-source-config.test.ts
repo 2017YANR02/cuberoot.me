@@ -220,7 +220,7 @@ describe('shared controlled WCA source UI', () => {
     const competitionFilters = { from: '2026-08-24', country: 'US', render: () => null };
     await act(async () => root.render(createElement(Harness, { sourceAdapter, competitionFilters })));
     expect([...document.querySelectorAll('[role="option"]')].map((el) => el.textContent))
-      .toEqual(['usRecent Open · 2026-08-29~30', 'USBoundary Open · 2026-08-23~24']);
+      .toEqual(['usRecent Open 2026-08-29~30', 'USBoundary Open 2026-08-23~24']);
     expect(host.querySelector('select[aria-label="Real-scramble range"]')).toBeNull();
     const input = host.querySelector<HTMLInputElement>('input[aria-label="Search competition"]')!;
     await act(async () => setSearchValue(input, 'OtherCountry'));

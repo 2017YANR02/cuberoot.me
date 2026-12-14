@@ -12,4 +12,5 @@ export interface TimerMenuChoice {
 export type NativeTimerMenu = (anchor: HTMLElement, config: {
   groups: readonly { label: string; items: readonly TimerMenuChoice[] }[];
   selected?: string;
+  orderInput?: { label: string; cancel: string; apply: string; min: number; max: number; value: number };
 }) => Promise<string | undefined>;

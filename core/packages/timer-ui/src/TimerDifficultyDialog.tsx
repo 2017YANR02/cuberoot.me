@@ -3,6 +3,7 @@ import { getUsableViewport } from './host-viewport';
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { Button } from 'glisse';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import { modalFocusableElements } from './modal-focus';
 import './timer-difficulty-dialog.css';
@@ -25,9 +26,11 @@ export function DifficultyFooter({ actions, select }: {
   actions: ReturnType<typeof difficultyActions>;
   select(id: 'clear' | 'apply'): void;
 }) {
-  return <footer className="timer-difficulty-actions">{actions.map(action =>
-    <button key={action.id} type="button" disabled={action.disabled} onClick={() => select(action.id)}
-      data-primary={action.primary || undefined}>{action.label}</button>
+  return <footer className="timer-difficulty-actions">{actions.map(action => action.primary
+    ? <Button key={action.id} variant="filled" size="lg" tint="var(--accent)" data-primary
+        disabled={action.disabled} onClick={() => select(action.id)}>{action.label}</Button>
+    : <button key={action.id} type="button" disabled={action.disabled}
+        onClick={() => select(action.id)}>{action.label}</button>
   )}</footer>;
 }
 

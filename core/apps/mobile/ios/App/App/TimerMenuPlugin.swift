@@ -103,7 +103,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["id": id])
             }
             let selection = call.getString("selected")
-            let sections: [UIMenuElement] = groups.flatMap { group -> [UIMenuElement] in
+            var sections: [UIMenuElement] = groups.flatMap { group -> [UIMenuElement] in
                 let items = (group["items"] as? [[String: Any]] ?? []).compactMap {
                     Self.element($0, selection: selection, choose: choose)
                 }
@@ -111,6 +111,43 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 let label = group["label"] as? String ?? ""
                 if groups.count == 1 && label.isEmpty { return items }
                 return [UIMenu(title: label, options: .displayInline, children: items)]
+            }
+            if let input = call.getObject("orderInput"), let label = input["label"] as? String,
+               let lower = input["min"] as? Int, let upper = input["max"] as? Int,
+               let value = input["value"] as? Int {
+                let selected = selection == "nxn\(value)"
+                let action = UIAction(title: selected ? "\(label) (\(value))" : label,
+                                      image: UIImage(systemName: "number"), state: selected ? .on : .off) { [weak self, weak button] _ in
+                    guard !delivered, let button else { return }
+                    delivered = true
+                    self?.closingButton = button
+                    button.afterDismissal.append { [weak self] in
+                        guard let host = self?.bridge?.viewController, host.presentedViewController == nil else {
+                            call.resolve()
+                            return
+                        }
+                        let alert = UIAlertController(title: label, message: "\(lower)–\(upper)", preferredStyle: .alert)
+                        alert.addTextField { field in
+                            field.keyboardType = .numberPad
+                            field.text = String(value)
+                        }
+                        let apply = UIAlertAction(title: input["apply"] as? String, style: .default) { [weak alert] _ in
+                            guard let text = alert?.textFields?.first?.text, let n = Int(text), (lower...upper).contains(n) else {
+                                call.resolve()
+                                return
+                            }
+                            call.resolve(["id": "nxn\(n)"])
+                        }
+                        alert.textFields?.first?.addAction(UIAction { [weak apply] action in
+                            let n = Int((action.sender as? UITextField)?.text ?? "")
+                            apply?.isEnabled = n.map { (lower...upper).contains($0) } ?? false
+                        }, for: .editingChanged)
+                        alert.addAction(UIAlertAction(title: input["cancel"] as? String, style: .cancel) { _ in call.resolve() })
+                        alert.addAction(apply)
+                        host.present(alert, animated: true) { alert.textFields?.first?.selectAll(nil) }
+                    }
+                }
+                sections.insert(action, at: 0)
             }
             guard !sections.isEmpty else {
                 button.finish()

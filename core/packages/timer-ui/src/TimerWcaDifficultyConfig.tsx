@@ -10,6 +10,7 @@ import {
   timerInclusiveRange,
   timerWcaDifficultyRangePatch,
   timerWcaDraftQuery,
+  timerWcaDifficultyStagesOf,
   timerWcaDifficultyUiModel,
   timerWcaSupportsDifficulty,
   type TimerWcaDifficultyCatalog,
@@ -224,10 +225,7 @@ export function TimerWcaDifficultyConfig({
             ...(model.showColors ? [{ ...difficultyColor(colorOption.key, language, wcaDiffColors => onChange({ wcaDiffColors }),
               labels.colorSubsetAriaLabel), disabled: model.locked }] : []),
             difficultyMethod({ method: model.uiVariant, stage: model.dataStage, methods: model.variantOptions,
-              isZh: language === 'zh', stagesDisabled: model.locked, stagesOf: variant => {
-                const next = variantModel(variant);
-                return next.showStage ? next.stageOptions : [];
-              } }, (variant, stage) => {
+              isZh: language === 'zh', stagesDisabled: model.locked, stagesOf: timerWcaDifficultyStagesOf }, (variant, stage) => {
                 const next = variantModel(variant, stage);
                 onChange({ wcaDiffVariant: next.dataVariant, wcaDiffStage: next.dataStage });
               }),

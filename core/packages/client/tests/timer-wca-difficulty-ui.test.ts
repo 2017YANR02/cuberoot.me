@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_TIMER_WCA_SOURCE_SETTINGS,
+  timerWcaDifficultyMethods, timerWcaDifficultyStagesOf, variantLabel, stageMenuLabel,
   type TimerWcaDifficultyDataAdapter,
   type TimerWcaDifficultySettings,
   type TimerWcaSourceSettings,
@@ -120,6 +121,66 @@ describe('shared WCA difficulty UI', () => {
   const apply = async () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions [data-primary]')!.click());
   };
+
+  it('renders the shared order and arrows and sends the same children to UIKit', async () => {
+    const expected = timerWcaDifficultyMethods('333').map(method => ({
+      id: JSON.stringify([method, '']), label: variantLabel(method, false),
+      children: timerWcaDifficultyStagesOf(method).map(stage => ({
+        id: JSON.stringify([method, stage]), label: stageMenuLabel(stage, false), disabled: false,
+      })),
+    }));
+    await act(async () => root.render(createElement(Harness, { sourceAdapter: adapter() })));
+    await open();
+    await act(async () => document.querySelector<HTMLButtonElement>('.pp-trigger')!.click());
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.pp-group-items > button')];
+    expect(buttons.map(button => button.textContent)).toEqual(expected.map(item => item.label));
+    for (const [index, button] of buttons.entries()) {
+      const children = expected[index].children;
+      expect(!!button.querySelector('.pp-submenu-arrow')).toBe(children.length > 0);
+      if (!children.length) continue;
+      await act(async () => button.click());
+      expect([...document.querySelectorAll('.pp-cascade-options > button')].map(child => child.textContent))
+        .toEqual(children.map(child => child.label));
+    }
+
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({
+      fillRect() {}, getImageData: () => ({ data: [0, 0, 0, 255] }),
+    }));
+    try {
+      const update = vi.fn(async (_config: object) => {});
+      await act(async () => root.render(createElement(TimerWcaDifficultyConfig, {
+        adapter: adapter(), language: 'en', labels, onChange: vi.fn(), wcaEventId: '333',
+        settings: { ...DEFAULT_TIMER_WCA_SOURCE_SETTINGS, wcaDifficultyOn: true },
+        nativeDifficulty: { update, dismiss: async () => {}, listen: async () => ({ remove: async () => {} }) },
+      })));
+      await open();
+      const payload = update.mock.lastCall?.[0] as { rows: { fields: { id: string; options: unknown }[] }[] };
+      expect(payload.rows[0].fields.find(field => field.id === 'method')?.options).toEqual(expected);
+    } finally {
+      canvas.mockRestore();
+    }
+  });
+
+  it('keeps half-slot stages and the final Length action with stale or missing catalogs', async () => {
+    const sourceAdapter = adapter();
+    sourceAdapter.loadCatalog = async () => ({
+      distribution: null, eventLengths: null,
+      layout: { variants: { std: { cross: { W: 0 } }, half_xcross: { xc0_5: { W: 1 } } } },
+    });
+    await act(async () => root.render(createElement(Harness, { sourceAdapter })));
+    await open();
+    await choose('Half slot', 'XXC');
+    await apply();
+    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
+      wcaDiffVariant: 'half_xcross', wcaDiffStage: 'half_xxcross',
+    });
+    await open();
+    await choose('Length');
+    await apply();
+    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
+      wcaDiffVariant: 'length', wcaDiffStage: 'length', wcaDiffSteps: expect.arrayContaining([18, 20]),
+    });
+  });
 
   it('skips a full-range draw and resumes difficulty previews when narrowed', async () => {
     const sourceAdapter = adapter();

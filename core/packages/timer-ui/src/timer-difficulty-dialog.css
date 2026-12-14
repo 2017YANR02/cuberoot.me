@@ -22,7 +22,9 @@
   position: fixed;
   z-index: 80;
   visibility: hidden;
-  width: min(380px, calc(100vw - 16px));
+  width: min(360px, calc(100vw - 16px));
+  font-size: 16px;
+  line-height: 1.4;
   max-height: calc(100dvh - 16px);
   box-sizing: border-box;
   background: transparent;
@@ -30,7 +32,11 @@
 }
 .timer-difficulty-dialog :is(.timer-random-difficulty-options, .timer-wca-difficulty-options)
   + :is(.timer-random-difficulty-range, .timer-wca-difficulty-range) {
-  margin-block-start: 16px;
+  margin-block-start: 12px;
+}
+.timer-difficulty-dialog :is(.pp-trigger, .timer-random-difficulty-select, .timer-wca-difficulty-select) {
+  font-size: 16px;
+  line-height: 1.3;
 }
 .timer-difficulty-dialog .pp-trigger--active {
   color: var(--foreground);
@@ -59,22 +65,68 @@
 }
 .timer-difficulty-actions {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 16px;
 }
-.timer-difficulty-actions button {
-  min-height: 40px;
-  padding: 8px 14px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+body .timer-room-dialog.timer-difficulty-dialog .timer-difficulty-actions button {
+  font-size: 17px;
+  line-height: 1.25;
+}
+.timer-difficulty-dialog .timer-difficulty-actions button:not([data-primary]) {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
   background: transparent;
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-weight: 400;
+}
+.timer-difficulty-actions button:not([data-primary]):enabled { cursor: pointer; }
+.timer-difficulty-actions button:not([data-primary]):is(:hover, :focus-visible):enabled {
   color: var(--foreground);
-  font: inherit;
-  cursor: pointer;
 }
-.timer-difficulty-actions button[data-primary] {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: var(--accent);
+.timer-difficulty-actions button:not([data-primary]):active:enabled { opacity: .6; }
+.timer-difficulty-dialog .timer-difficulty-actions button[data-primary] {
+  min-width: 84px;
+  color: var(--accent-foreground);
+  font-weight: 600;
 }
+
+/* Two Glisse sliders share one bed. Glisse 1.0's resting thumb is 36px
+   wide. Only split the transparent native hit areas, never the lenses. */
+.timer-difficulty-slider {
+  --lg-fill: var(--muted-foreground);
+  --travel: calc(100% - 36px);
+  --split: calc(18px + var(--travel) * (var(--low) + var(--high)) / 2);
+  display: grid;
+  position: relative;
+  isolation: isolate;
+}
+.timer-difficulty-slider .lg-slider { grid-area: 1 / 1; pointer-events: none; }
+.timer-difficulty-slider .lg-slider input { pointer-events: auto; }
+.timer-difficulty-slider .is-low input { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.timer-difficulty-slider .is-high input { clip-path: inset(0 0 0 var(--split)); }
+/* The handles swap low/high roles when they cross. Keep the shared track
+   on the first slider so it always paints before both thumbs. */
+.timer-difficulty-slider .lg-slider + .lg-slider .lg-slider-bed:not(.lg-slider-magnified) { visibility: hidden; }
+.timer-difficulty-slider .lg-slider .lg-slider-fill {
+  margin-left: calc(18px + var(--travel) * var(--low));
+  width: calc(var(--travel) * (var(--high) - var(--low)));
+}
+.timer-difficulty-slider .lg-slider:focus-within .lg-slider-thumb { z-index: 2; }
+.timer-difficulty-slider[data-collapsed]:focus-within .lg-slider:not(:focus-within) .lg-slider-thumb {
+  visibility: hidden;
+}
+.timer-difficulty-labels {
+  position: absolute;
+  inset: 38px 18px auto;
+  font-size: 14px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.timer-difficulty-labels > div { position: absolute; transform: translateX(-50%); }
+.timer-difficulty-labels > [data-selected] { color: var(--foreground); font-weight: 600; }

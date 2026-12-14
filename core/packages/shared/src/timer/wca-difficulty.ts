@@ -4,7 +4,7 @@ import {
   dataVariantOfStage,
   uiStagesOf,
   uiVariantOf,
-  uiVariantOptions,
+  VARIANT_ORDER,
   usesStepsIndex,
   variantDataRef,
 } from './scramble-variants';
@@ -176,6 +176,13 @@ function validHistogramBounds(value: unknown): readonly [number, number] | null 
     : null;
 }
 
+// Observed WCA scramble lengths while event_lengths.json is pending or unavailable.
+// Keep the length filter independent of the solver's 0–14 step fallback.
+const fallbackLengths: Readonly<Record<typeof TIMER_WCA_DIFFICULTY_EVENTS[number], readonly [number, number]>> = {
+  '333': [12, 23], '333oh': [13, 21], '333bf': [15, 23],
+  '333fm': [15, 27], '333ft': [14, 21], '333mbf': [14, 23],
+};
+
 function lengthBounds(
   eventIds: readonly string[],
   eventLengths: TimerWcaEventLengths | null,
@@ -189,6 +196,13 @@ function lengthBounds(
       lo = Math.min(lo, value);
       hi = Math.max(hi, value);
     }
+  }
+  if (hi >= lo) return [lo, hi];
+  for (const eventId of TIMER_WCA_DIFFICULTY_EVENTS) {
+    if (!eventIds.includes(eventId)) continue;
+    const [min, max] = fallbackLengths[eventId];
+    lo = Math.min(lo, min);
+    hi = Math.max(hi, max);
   }
   return hi >= lo ? [lo, hi] : null;
 }
@@ -213,15 +227,20 @@ function difficultyBounds(
   return hi >= lo ? [lo, hi] : null;
 }
 
-function difficultyMarks(min: number, max: number): number[] {
-  const span = max - min;
-  if (span <= 0) return [min];
-  const stride = [1, 2, 5, 10, 20, 50]
-    .find((step) => Math.floor(span / step) + 1 <= 16) ?? span;
-  const marks: number[] = [];
-  for (let value = min; value <= max; value += stride) marks.push(value);
-  if (marks[marks.length - 1] !== max) marks.push(max);
-  return marks;
+// Menu structure is a local product contract. Remote catalogs only supply
+// statistics and coverage, never the presence or order of actions.
+export function timerWcaDifficultyMethods(event: string | null | undefined): string[] {
+  if (!timerWcaSupportsDifficulty(event)) return [];
+  return [
+    ...VARIANT_ORDER.filter(method => method !== WHOLE_VARIANT || timerWcaSupportsOptimal(event)),
+    LENGTH_VARIANT,
+  ];
+}
+
+export function timerWcaDifficultyStagesOf(method: string): string[] {
+  // Length is a direct action. Second layer requires a pre-solved first layer.
+  if (method === LENGTH_VARIANT) return [];
+  return uiStagesOf(method).filter(stage => stage !== 'second_layer');
 }
 
 export function timerWcaDifficultyUiModel(
@@ -234,32 +253,17 @@ export function timerWcaDifficultyUiModel(
   const canDifficulty = timerWcaSupportsDifficulty(wcaEventId);
   const canMerge = timerWcaSupportsMerge(wcaEventId);
   const canWhole = timerWcaSupportsOptimal(wcaEventId);
-  const lenCounts = wcaEventId ? catalog.eventLengths?.events?.[wcaEventId]?.counts : undefined;
-  const canLength = Object.keys(lenCounts ?? {}).length > 1;
-  const hasStage = (variant: string, stage: string): boolean => {
-    if (variant === WHOLE_VARIANT) return canWhole;
-    if (variant === LENGTH_VARIANT) return canLength;
-    const reference = variantDataRef(variant, stage);
-    return catalog.layout ? !!catalog.layout.variants[reference.variant]?.[reference.stage] : true;
-  };
-  const hasVariant = (variant: string): boolean => (
-    variant === WHOLE_VARIANT
-      ? canWhole
-      : catalog.layout ? !!catalog.layout.variants[variant] : true
-  );
-  const variantOptions = [
-    ...uiVariantOptions(hasVariant),
-    ...(canLength ? [LENGTH_VARIANT] : []),
-  ];
+  const canLength = canDifficulty;
+  const variantOptions = timerWcaDifficultyMethods(wcaEventId);
   const requestedUiVariant = uiVariantOf(settings.wcaDiffVariant);
   const uiVariant = variantOptions.includes(requestedUiVariant)
     ? requestedUiVariant
     : variantOptions[0] ?? 'std';
-  const stageOptions = uiStagesOf(uiVariant)
-    .filter((stage) => hasStage(dataVariantOfStage(uiVariant, stage), stage));
-  const dataStage = stageOptions.includes(settings.wcaDiffStage)
-    ? settings.wcaDiffStage
-    : stageOptions[0] ?? settings.wcaDiffStage;
+  const stageOptions = timerWcaDifficultyStagesOf(uiVariant);
+  const dataStage = uiVariant === LENGTH_VARIANT ? LENGTH_VARIANT
+    : stageOptions.includes(settings.wcaDiffStage)
+      ? settings.wcaDiffStage
+      : stageOptions[0] ?? settings.wcaDiffStage;
   const dataVariant = dataVariantOfStage(uiVariant, dataStage);
   const isWhole = dataVariant === WHOLE_VARIANT;
   const isLength = dataVariant === LENGTH_VARIANT;
@@ -307,7 +311,7 @@ export function timerWcaDifficultyUiModel(
     isLength,
     isWhole,
     locked,
-    marks: difficultyMarks(stepMin, stepMax),
+    marks: [...new Set([stepMin, ...selectedRange, stepMax])],
     selectedRange,
     showColors: !isWhole && !isLength,
     showStage: !isLength,

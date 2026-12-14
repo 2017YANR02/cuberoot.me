@@ -8,7 +8,7 @@ import { SubsetColorPicker, type TimerUiLanguage } from './TimerColorSubsetPicke
 import { MethodMenu, methodStageMenu } from './TimerPuzzlePicker';
 import { DifficultyClose, DifficultyFooter, DifficultySurface, difficultyActions, difficultyCloseLabel } from './TimerDifficultyDialog';
 import { TimerDifficultyHelp } from './TimerDifficultyHelp';
-import { TimerRangeSlider } from './TimerRangeSlider';
+import { TimerDifficultySlider, type TimerDifficultyRange } from './TimerRangeSlider';
 
 type Option = { id: string; label: string; disabled?: boolean; children?: readonly Option[]; colors?: string[]; group?: string };
 interface Field {
@@ -29,10 +29,10 @@ export function difficultyColor(value: string, language: TimerUiLanguage, onSele
   return {
     id: 'color', value: current.key, colors: swatch(current.colors), ariaLabel, onSelect,
     options: timerColorSubsetGroups(language).flatMap(group => group.options.map(option => ({
-      id: option.key, group: group.label, label: option.colors.map(c => TIMER_COLOR_NAMES[c][language]).join(' · '),
+      id: option.key, group: group.label, label: option.colors.map(c => TIMER_COLOR_NAMES[c][language]).join(' '),
       colors: swatch(option.colors),
     }))),
-    render: disabled => <SubsetColorPicker language={language} ariaLabel={ariaLabel} disabled={disabled}
+    render: disabled => <SubsetColorPicker glassOptics="frosted" language={language} ariaLabel={ariaLabel} disabled={disabled}
       sel={{ colorMode: current.mode, selectedColors: [...current.colors], subsetKey: current.key, selectByKey: onSelect }} />,
   };
 }
@@ -51,14 +51,6 @@ export function difficultyMethod(props: Parameters<typeof methodStageMenu>[0], s
 }
 
 type Interval = [number, number];
-interface Range {
-  value: Interval;
-  min: number;
-  max: number;
-  allowed?: number[];
-  marks: number[];
-  ariaLabel: string;
-}
 interface Notice { text: string; help?: { text: string; label: string } }
 
 export function TimerDifficultyEditor({ nativeDifficulty, anchorRef, language, variant, fields, range, notice,
@@ -68,7 +60,7 @@ export function TimerDifficultyEditor({ nativeDifficulty, anchorRef, language, v
   language: TimerUiLanguage;
   variant: 'random' | 'wca';
   fields: Field[];
-  range?: Range;
+  range?: TimerDifficultyRange;
   notice?: Notice;
   disabled?: boolean;
   canApply?: boolean;
@@ -120,7 +112,7 @@ export function TimerDifficultyEditor({ nativeDifficulty, anchorRef, language, v
           )}</div>}
         </Fragment>;
         case 'range': return <div key={row.kind} className={prefix + '-range'}>
-          <TimerRangeSlider {...row} onChange={onRange} disabled={disabled} /></div>;
+          <TimerDifficultySlider {...row} onChange={onRange} disabled={disabled} /></div>;
         case 'notice': return <div key={row.kind} className={prefix + (row.help ? '-hint' : '-warning')} role="status">
           {row.text}{row.help && <TimerDifficultyHelp content={row.help.text} label={row.help.label} />}</div>;
         case 'actions': return <DifficultyFooter key={row.kind} actions={row.actions} select={act} />;

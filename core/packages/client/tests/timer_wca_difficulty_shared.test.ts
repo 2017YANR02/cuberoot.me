@@ -5,6 +5,8 @@ import {
   createTimerWcaDifficultyDataAdapter,
   normalizeTimerWcaSourceSettings,
   parseTimerWcaByDifficultyResult,
+  TIMER_WCA_DIFFICULTY_EVENTS,
+  timerWcaDifficultyStagesOf,
   timerWcaDifficultyFilter,
   timerWcaDifficultyUiModel,
   timerWcaRandomRequestQuery,
@@ -95,6 +97,49 @@ describe('shared timer WCA difficulty contract', () => {
       wcaDiffVariant: 'std',
       wcaDiffStage: 'cross',
     }, { competitionUnindexed: true })).toBeNull();
+  });
+
+  it('preserves every WCA menu while loading, offline, or reading incomplete and obsolete catalogs', async () => {
+    const offline = await createTimerWcaDifficultyDataAdapter({
+      apiUrl: path => path, statsUrl: path => path,
+      fetcher: async () => { throw new Error('offline'); },
+    }).loadCatalog();
+    const stages: Record<string, string[]> = {
+      333: ['333'],
+      std: ['cross', 'xcross', 'xxcross', 'xxxcross', 'xxxxcross'],
+      half_xcross: ['half_cross', 'half_xcross', 'half_xxcross', 'half_xxxcross'],
+      lbl: ['daisy', 'first_face', 'first_layer'],
+      pseudo: ['pseudo_cross', 'pseudo_xcross', 'pseudo_xxcross', 'pseudo_xxxcross'],
+      pair: ['cross_pair', 'xcross_pair', 'xxcross_pair', 'xxxcross_pair'],
+      pseudo_pair: ['pseudo_cross_pseudo_pair', 'pseudo_xcross_pseudo_pair', 'pseudo_xxcross_pseudo_pair', 'pseudo_xxxcross_pseudo_pair'],
+      eo: ['eo', 'eoline', 'eo_cross', 'eo_xcross', 'eo_xxcross', 'eo_xxxcross', 'eo_xxxxcross'],
+      f2leo: ['f2leo_cross', 'f2leo_xcross', 'f2leo_xxcross', 'f2leo_xxxcross'],
+      pseudo_f2leo: ['pseudo_f2leo_cross', 'pseudo_f2leo_xcross', 'pseudo_f2leo_xxcross', 'pseudo_f2leo_xxxcross'],
+      block: ['fbsquare', 'rouxs1', 'block222', 'block223', 'f2b'],
+      dr: ['dr'],
+      length: [],
+    };
+    for (const event of TIMER_WCA_DIFFICULTY_EVENTS) {
+      const methods = Object.keys(stages).filter(key => key !== '333' || !['333bf', '333mbf'].includes(event));
+      for (const catalog of [
+        { distribution: null, layout: null, eventLengths: null },
+        offline,
+        { ...offline, layout: { variants: {} }, eventLengths: { events: {} } },
+        { ...offline, layout: { variants: { std: { cross: { W: 0 } }, half_xcross: { xc0_5: { W: 1 } } } } },
+      ]) {
+        for (const method of methods) {
+          const model = timerWcaDifficultyUiModel(event, {
+            ...DEFAULT_TIMER_WCA_SOURCE_SETTINGS, wcaDiffVariant: method,
+          }, catalog);
+          expect(model.variantOptions).toEqual(methods);
+          expect(model.uiVariant).toBe(method);
+          expect(model.showStage).toBe(method !== 'length');
+          expect(model.stageOptions).toEqual(stages[method]);
+          expect(timerWcaDifficultyStagesOf(method)).toEqual(stages[method]);
+          expect(model.dataStage).toBe(stages[method][0] ?? 'length');
+        }
+      }
+    }
   });
 
   it('treats steps-layout 404 as a cached static fallback, never a fake error state', async () => {

@@ -66,7 +66,7 @@ export async function initializeTimerMenuAnchors() {
 export const presentTimerMenu: NativeTimerMenu = async (anchor, config) => {
   if (!anchor.isConnected) return;
   const rect = anchor.getBoundingClientRect();
-  const result = await plugin.present({ key: anchorKeys.get(anchor), groups: config.groups, selected: config.selected,
+  const result = await plugin.present({ key: anchorKeys.get(anchor), groups: config.groups, selected: config.selected, orderInput: config.orderInput,
     dark: isDark(anchor),
     x: rect.x, y: rect.y, width: rect.width, height: rect.height });
   return result.id;

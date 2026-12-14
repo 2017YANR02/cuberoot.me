@@ -183,7 +183,6 @@ export function timerRandomDifficultyUiModel(settings: TimerRandomDifficultySett
     : { god: 0, allowed: [] as number[] };
   const stepMax = bounds.god;
   const allowed = bounds.allowed;
-  const marks = rangeOf([stepMin, stepMax]);
   const rawLo = settings.genDiffSteps[0] ?? caps?.band[0] ?? 0;
   const rawHi = settings.genDiffSteps[settings.genDiffSteps.length - 1] ?? caps?.band[1] ?? 0;
   const lo = snapAllowed(Math.min(rawLo, rawHi), allowed);
@@ -192,8 +191,9 @@ export function timerRandomDifficultyUiModel(settings: TimerRandomDifficultySett
   return {
     methods, stages, method, stage, variant, body, pureEo, eoAxis,
     showColors: !pureEo || eoAxis === 'best',
-    showSlots, slotNames, slot, allowed, marks, stepMin, stepMax, lo, hi,
-    gapText: body ? describeGaps(marks, allowed) : '',
+    showSlots, slotNames, slot, allowed, stepMin, stepMax, lo, hi,
+    marks: [...new Set([stepMin, lo, hi, stepMax])],
+    gapText: body ? describeGaps(rangeOf([stepMin, stepMax]), allowed) : '',
   };
 }
 

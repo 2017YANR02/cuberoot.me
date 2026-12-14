@@ -664,10 +664,10 @@ export function TimerWcaSourceConfig({
                             <span className="timer-wca-competition-option-meta">
                               {!competitionFilters && competition.id}
                               {competition.displayCity || competition.city
-                                ? `${competitionFilters ? '' : ' · '}${competition.displayCity || competition.city}`
+                                ? `${competitionFilters ? '' : ' '}${competition.displayCity || competition.city}`
                                 : ''}
                               {competition.startDate
-                                ? ` · ${formatDateRangeIso(competition.startDate, competition.endDate)}`
+                                ? ` ${formatDateRangeIso(competition.startDate, competition.endDate)}`
                                 : ''}
                             </span>
                           </span>

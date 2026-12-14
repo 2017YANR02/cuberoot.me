@@ -125,7 +125,7 @@ private final class DifficultyEditor: UIViewController {
                 low = steps.firstIndex(of: value[0]) ?? 0
                 high = steps.firstIndex(of: value[1]) ?? steps.count - 1
                 let range = DifficultyRange(steps: steps, marks: row["marks"] as? [Int] ?? steps,
-                                            low: low, high: high, accent: accent, zh: zh)
+                                            low: low, high: high, zh: zh)
                 range.isEnabled = enabled
                 range.accessibilityLabel = row["ariaLabel"] as? String
                 let preview = row["preview"] as? Bool == true
@@ -135,7 +135,7 @@ private final class DifficultyEditor: UIViewController {
                     self.high = b
                     if preview { self.send("preview") }
                 }
-                range.heightAnchor.constraint(equalToConstant: 52).isActive = true
+                range.heightAnchor.constraint(equalToConstant: 56).isActive = true
                 stack.addArrangedSubview(range)
             case "actions":
                 stack.addArrangedSubview(actionRow(row["actions"] as? [[String: Any]] ?? [], accent: accent))
@@ -211,17 +211,16 @@ private final class DifficultyEditor: UIViewController {
         for action in actions {
             guard let id = action["id"] as? String, let label = action["label"] as? String else { continue }
             let primary = action["primary"] as? Bool == true
-            var config: UIButton.Configuration = primary ? .tinted() : .plain()
-            config.cornerStyle = .fixed
-            config.background.cornerRadius = 8
-            config.background.strokeWidth = 0.6
-            config.background.strokeColor = primary ? accent : .separator
-            config.background.backgroundColor = primary ? accent.withAlphaComponent(0.13) : .clear
-            config.baseForegroundColor = primary ? accent : .label
-            config.contentInsets = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
+            var config: UIButton.Configuration = primary ? .filled() : .plain()
+            config.cornerStyle = .capsule
+            config.baseBackgroundColor = primary ? accent : .clear
+            config.baseForegroundColor = primary ? .systemBackground : .secondaryLabel
+            let inset: CGFloat = primary ? 16 : 8
+            config.contentInsets = .init(top: 8, leading: inset, bottom: 8, trailing: inset)
             let button = UIButton(configuration: config, primaryAction: UIAction(title: label) { [weak self] _ in self?.send(id) })
             button.isEnabled = action["disabled"] as? Bool != true
-            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            if primary { button.widthAnchor.constraint(greaterThanOrEqualToConstant: 84).isActive = true }
             footer.addArrangedSubview(button)
         }
         return footer
@@ -243,7 +242,6 @@ private final class DifficultyEditor: UIViewController {
         panel.spacing = max(0, rowGap - 4)
         panel.isLayoutMarginsRelativeArrangement = true
         panel.layoutMargins = .init(top: 8, left: 10, bottom: 8, right: 10)
-        panel.backgroundColor = .secondarySystemBackground
         panel.layer.cornerRadius = 10
         panel.layer.borderWidth = 0.5
         panel.layer.borderColor = UIColor.separator.cgColor
@@ -288,6 +286,12 @@ private final class DifficultyEditor: UIViewController {
         panel.frame = CGRect(x: max(4, min(point.minX, overlay.bounds.width-size.width-4)),
                              y: max(2, min(point.maxY+4, overlay.bounds.height-size.height-2)),
                              width: size.width, height: size.height)
+        let frost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        frost.frame = panel.frame
+        frost.layer.cornerRadius = panel.layer.cornerRadius
+        frost.clipsToBounds = true
+        frost.isUserInteractionEnabled = false
+        overlay.insertSubview(frost, belowSubview: panel)
         overlay.panel = panel
         overlay.underlay = stack.superview
         overlay.setNeedsLayout()
@@ -336,79 +340,117 @@ private final class SwatchOverlay: UIControl {
     }
 }
 
-private final class RangeEndpoint: UIAccessibilityElement {
+// Use UIKit's own thumb, tracking and lift animation. VoiceOver moves by
+// one available step, including ranges with gaps.
+private final class RangeEndpoint: UISlider {
     var adjust: ((Int) -> Void)?
     override func accessibilityIncrement() { adjust?(1) }
     override func accessibilityDecrement() { adjust?(-1) }
+    func centerX(_ value: Int) -> CGFloat {
+        thumbRect(forBounds: bounds, trackRect: trackRect(forBounds: bounds), value: Float(value)).midX
+    }
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        // Keep taps on the track working on systems that only grab the thumb.
+        let point = touch.location(in: self).x
+        let start = centerX(Int(minimumValue)), end = centerX(Int(maximumValue))
+        if end > start && abs(point - centerX(Int(value))) > 18 {
+            value = minimumValue + Float((point-start)/(end-start)) * (maximumValue-minimumValue)
+            sendActions(for: .valueChanged)
+        }
+        return super.beginTracking(touch, with: event)
+    }
 }
 
 private final class DifficultyRange: UIControl {
-    let steps: [Int], marks: [Int], accent: UIColor
-    var low: Int, high: Int
+    private let steps: [Int], first: Int, last: Int, zh: Bool
+    private var low: Int, high: Int
+    private var lower = RangeEndpoint(), upper = RangeEndpoint()
     var changed: ((Int, Int) -> Void)?
-    private var lowerHandle = true
-    private var endpoints: [RangeEndpoint] = []
-    private var first: Int { min(steps.first!, marks.first ?? steps.first!) }
-    private var last: Int { max(steps.last!, marks.last ?? steps.last!) }
-    private func x(_ value: Int) -> CGFloat {
-        9 + (bounds.width - 18) * CGFloat(value - first) / CGFloat(max(1, last - first))
+    override var isEnabled: Bool {
+        didSet { lower.isEnabled = isEnabled; upper.isEnabled = isEnabled }
     }
 
-    init(steps: [Int], marks: [Int], low: Int, high: Int, accent: UIColor, zh: Bool) {
-        self.steps = steps; self.marks = marks; self.low = low; self.high = high; self.accent = accent
+    init(steps: [Int], marks: [Int], low: Int, high: Int, zh: Bool) {
+        self.steps = steps; self.low = low; self.high = high; self.zh = zh
+        first = marks.first ?? steps.first!
+        last = marks.last ?? steps.last!
         super.init(frame: .zero)
         backgroundColor = .clear
-        for lower in [true, false] {
-            let item = RangeEndpoint(accessibilityContainer: self)
-            item.accessibilityLabel = lower ? (zh ? "下限" : "Minimum") : (zh ? "上限" : "Maximum")
-            item.accessibilityTraits = .adjustable
-            item.adjust = { [weak self] delta in
-                guard let self else { return }
-                self.move(lower: lower, index: (lower ? self.low : self.high) + delta)
+        contentMode = .redraw
+        for slider in [lower, upper] {
+            slider.semanticContentAttribute = .forceLeftToRight
+            slider.minimumValue = Float(first)
+            slider.maximumValue = Float(last)
+            slider.minimumTrackTintColor = .clear
+            slider.maximumTrackTintColor = .clear
+            slider.addTarget(self, action: #selector(drag(_:)), for: .valueChanged)
+            slider.adjust = { [weak self, weak slider] delta in
+                guard let self, let slider else { return }
+                let index = (slider === self.lower ? self.low : self.high) + delta
+                if self.steps.indices.contains(index) { self.move(slider, to: index) }
             }
-            endpoints.append(item)
+            addSubview(slider)
         }
-        accessibilityElements = endpoints
+        syncHandles()
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private func syncHandles() {
+        lower.accessibilityLabel = zh ? "下限" : "Minimum"
+        upper.accessibilityLabel = zh ? "上限" : "Maximum"
+        for (slider, index) in [(lower, low), (upper, high)] {
+            slider.value = Float(steps[index])
+            slider.accessibilityValue = String(steps[index])
+        }
+        accessibilityElements = [lower, upper]
+        setNeedsDisplay()
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
-        for (item, index) in zip(endpoints, [low, high]) {
-            item.accessibilityValue = String(steps[index])
-            item.accessibilityFrameInContainerSpace = CGRect(x: x(steps[index])-14, y: 0, width: 28, height: 44)
+        for slider in [lower, upper] {
+            slider.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 44)
         }
     }
+    private func x(_ value: Int) -> CGFloat { lower.centerX(value) }
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard isEnabled, super.hitTest(point, with: event) != nil else { return nil }
+        return point.x < (x(steps[low]) + x(steps[high]))/2 ? lower : upper
+    }
+    @objc private func drag(_ slider: RangeEndpoint) {
+        guard let index = steps.indices.min(by: {
+            abs(Float(steps[$0])-slider.value) < abs(Float(steps[$1])-slider.value)
+        }) else { return }
+        move(slider, to: index)
+    }
+    private func move(_ slider: RangeEndpoint, to index: Int) {
+        let anchor = slider === lower ? high : low
+        if slider === lower ? index > anchor : index < anchor { swap(&lower, &upper) }
+        low = min(index, anchor)
+        high = max(index, anchor)
+        syncHandles()
+        changed?(low, high)
+    }
     override func draw(_ rect: CGRect) {
-        let y: CGFloat = 16
+        let y = lower.bounds.midY
         func bar(_ start: CGFloat, _ end: CGFloat, _ color: UIColor) {
             color.setFill()
             UIBezierPath(roundedRect: CGRect(x: start, y: y-3, width: end-start, height: 6), cornerRadius: 3).fill()
         }
-        bar(x(first), x(last), .tertiaryLabel)
-        bar(x(steps[low]), x(steps[high]), accent)
-        for index in [low, high] {
-            let circle = UIBezierPath(ovalIn: CGRect(x: x(steps[index])-8, y: y-8, width: 16, height: 16))
-            accent.setFill(); circle.fill()
-            UIColor.systemBackground.setStroke(); circle.lineWidth = 1.5; circle.stroke()
-        }
-        let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: UIColor.secondaryLabel]
-        for value in marks {
+        bar(x(first), x(last), .tertiarySystemFill)
+        bar(x(steps[low]), x(steps[high]), .secondaryLabel)
+        // The native control owns the draft until Apply. Recompute labels on every move.
+        let labels = Set([first, steps[low], steps[high], last]).sorted()
+        var nextX = x(first)
+        for (i, value) in labels.enumerated() {
+            let selected = value == steps[low] || value == steps[high]
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedDigitSystemFont(ofSize: 14, weight: selected ? .semibold : .regular),
+                .foregroundColor: selected ? UIColor.label : UIColor.secondaryLabel
+            ]
             let text = String(value) as NSString
-            text.draw(at: CGPoint(x: x(value)-text.size(withAttributes: attributes).width/2, y: y+9), withAttributes: attributes)
+            let center = min(max(nextX, x(value)), x(last) - CGFloat(labels.count - i - 1) * 24)
+            text.draw(at: CGPoint(x: center-text.size(withAttributes: attributes).width/2, y: y+15), withAttributes: attributes)
+            nextX = center + 24
         }
     }
-    private func move(lower: Bool, index: Int) {
-        if lower { low = max(0, min(index, high)) } else { high = min(steps.count-1, max(low, index)) }
-        setNeedsDisplay(); setNeedsLayout(); changed?(low, high)
-    }
-    private func track(_ touch: UITouch, start: Bool) {
-        let point = touch.location(in: self).x
-        let a = x(steps[low]), b = x(steps[high])
-        if start || a == b { lowerHandle = a == b ? point < a : abs(point-a) < abs(point-b) }
-        let closest = steps.indices.min { abs(x(steps[$0])-point) < abs(x(steps[$1])-point) } ?? 0
-        move(lower: lowerHandle, index: closest)
-    }
-    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool { track(touch, start: true); return true }
-    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool { track(touch, start: false); return true }
 }

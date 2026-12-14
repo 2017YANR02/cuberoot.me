@@ -2,7 +2,7 @@
   min-width: 0;
   margin: 4px 0 10px;
   color: var(--foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .timer-wca-source-toprow {
@@ -53,7 +53,7 @@
 .timer-wca-source-select,
 .timer-wca-competition-input {
   box-sizing: border-box;
-  height: calc(1.2em + 10px);
+  min-height: 36px;
   line-height: 1.2;
 }
 
@@ -162,7 +162,7 @@
   background: var(--popover);
   color: var(--foreground);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   -webkit-overflow-scrolling: touch;
   box-shadow: 0 12px 28px color-mix(in srgb, var(--foreground) 18%, transparent);
 }
@@ -216,12 +216,15 @@
 }
 
 .timer-wca-competition-option-name {
+  line-height: 1.4;
+  font-weight: 500;
+  margin-bottom: 2px;
   overflow-wrap: anywhere;
 }
 
 .timer-wca-competition-option-meta {
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
   white-space: normal;
 }
