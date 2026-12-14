@@ -27,6 +27,6 @@ export function renderMagicSvg(puzzle: MagicPuzzle, scramble = ''): string {
     const paths = art[tile][side].map(ink => `<path fill="${ink.color}" d="${ink.polygons.map(poly => `M${poly.map(p => `${n(p[0])},${n(p[1])}`).join('L')}Z`).join('')}"/>`).join('');
     return `<g data-tile="${tile + 1}" data-side="${side}" transform="${transform}"><rect x="-.491" y="-.491" width=".982" height=".982" rx=".025" fill="${MAGIC_TILE_COLOR}" stroke="${MAGIC_TILE_EDGE}" stroke-width=".012"/>${paths}</g>`;
   }).join('');
-  const title = `${puzzle === 'magic' ? 'Rubik’s Magic · 8 tiles' : 'Master Magic · 12 tiles'} · ${direction}`;
+  const title = `${puzzle === 'magic' ? 'Rubik’s Magic, 8 tiles' : 'Master Magic, 12 tiles'}, ${direction}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width * 100)}" height="${n(height * 100)}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%" role="img" aria-label="${title}"><title>${title}</title>${tiles}</svg>`;
 }

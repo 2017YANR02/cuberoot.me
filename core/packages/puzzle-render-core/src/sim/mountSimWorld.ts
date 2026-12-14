@@ -72,6 +72,8 @@ export interface SimMountOpts<W extends World = World> {
    * 用 —— 目前是 recon 播放器右下角那个 backView 小窗。
    */
   onRendered?: (world: W) => void;
+  /** Optional multi-pass renderer for the simulator's hand and skeleton overlays. */
+  drawScene?: (world: W, renderer: THREE.WebGLRenderer) => void;
   /**
    * 画布尺寸。默认取 host 的 client box;可返回自定义尺寸用于局部画布。
    */
@@ -166,6 +168,7 @@ export function mountSimWorld<W extends World = World>(opts: SimMountOpts<W>): S
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
+      stencil: !!opts.drawScene,
       preserveDrawingBuffer,
     });
     cleanups.push(() => renderer.forceContextLoss?.());
@@ -246,7 +249,8 @@ export function mountSimWorld<W extends World = World>(opts: SimMountOpts<W>): S
       if (world.dirty || world.cube.dirty) {
         syncHintBackdrop();
         renderer.clear();
-        renderer.render(world.scene, world.camera);
+        if (opts.drawScene) opts.drawScene(world, renderer);
+        else renderer.render(world.scene, world.camera);
         onRendered?.(world);
         world.dirty = false;
         world.cube.dirty = false;

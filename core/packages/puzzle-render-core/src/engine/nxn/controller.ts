@@ -120,6 +120,12 @@ export default class Controller {
   public holdPartial = false;
   /** 被 holdPartial 冻结、仍 holding(锁着)的那一层;非空 = 当前有冻结的半转。 */
   private frozenGroup: CubeGroup | null = null;
+  private cutPending = false;
+  private heldOffset?: number;
+  private cutLoad = 0;
+  private sampleAt = 0;
+  private sampleAngle = 0;
+  private velocity = 0;
   /** A timeline frame can hold several layers. Release them together before
    *  a real turn, while keeping orbit and camera controls available. */
   releasePlaybackFrame: (() => void) | null = null;
@@ -128,6 +134,7 @@ export default class Controller {
     const release = this.releasePlaybackFrame;
     this.releasePlaybackFrame = null;
     release?.();
+    this.heldOffset = undefined;
     if (!this.frozenGroup) return;
     this.frozenGroup.angle = 0;
     this.frozenGroup.drop();
@@ -174,6 +181,9 @@ export default class Controller {
   }
 
   update(): void {
+    // Resume the actual pointer stroke when the preceding magnetic snap
+    // clears the shoulder, even if the finger has stopped moving.
+    if (this.cutPending && !this.frozenGroup && this.dragging) this.handleMove();
     const angle = this.contingle + this.angle;
     if (!Number.isFinite(angle)) return;
     // 动画关:拖动期间不让层/整体实时跟手转(保持在 rest),松手时由 handleUp fast 吸附到 90°,
@@ -265,6 +275,10 @@ export default class Controller {
       this.handleUp();
     }
     this.dragging = true;
+    this.cutPending = false;
+    this.cutLoad = 0;
+    this.sampleAt = Date.now();
+    this.sampleAngle = this.velocity = 0;
     const hit = this.wholeCubeOnly ? null : this.hitTest(this.down);
     this.holder.index = hit?.index ?? -1;
     if (hit) this.holder.plane = hit.plane;
@@ -365,6 +379,36 @@ export default class Controller {
     return hit;
   }
 
+  /** Test the two contacting outer faces before acquiring a perpendicular
+   * slice. A blocked stroke must not force-finish a tween or become a tap. */
+  private canStartLayer(next: CubeGroup, distance: number): boolean {
+    const cube = next.cube;
+    const response = cube.instancedRenderer.turnResponse;
+    if (!response || this.downAlt || next.layer === 1) return true;
+    const previous = this.frozenGroup ?? Object.keys(cube.table.groups)
+      .filter(axis => axis !== next.axis)
+      .flatMap(axis => cube.table.groups[axis])
+      .find(g => g.isSettling && g.layer !== 1);
+    if (!previous || previous.axis === next.axis || previous.layer === 1) return true;
+
+    const held = previous === this.frozenGroup;
+    const offset = held ? (this.heldOffset ??= previous.angle) : previous.angle - (previous.targetAngle ?? 0);
+    const cut = response.cut(previous.layer === 0 ? -offset : offset, next.layer === 0 ? -distance : distance);
+    this.cutLoad = Math.min(1.5, cut.load);
+    if (held) {
+      // In partial-hold mode let the next finger cam the first face back
+      // into alignment. Beyond the limit it yields only a few degrees.
+      const push = Math.min(1, Math.abs(distance) / (.025 + .16 * this.cutLoad));
+      previous.angle = offset * (1 - push * (cut.allowed ? 1 : .06));
+      return cut.allowed && push >= 1;
+    }
+    if (!cut.allowed) return false;
+    // The old logical move is already recorded. Seat it before reusing the
+    // shared corner pieces, and carry its contact resistance into the new drag.
+    previous.finish();
+    return true;
+  }
+
   handleMove(): void {
     if (this.disable) {
       return;
@@ -404,10 +448,8 @@ export default class Controller {
       }
       this.dragging = false;
       this.rotating = true;
-      // Starting a real turn (not orbit — orbit returned above): release any
-      // held-partial frozen layer first, else its lock makes group.drag() below
-      // spin forever. Orbiting keeps the freeze (inspect from other angles).
-      this.clearFrozen();
+      // Preserve a held magnetic layer until the new drag direction is known.
+      if (this.holder.index === -1 || !this.frozenGroup?.cube.instancedRenderer.turnResponse) this.clearFrozen();
       if (this.holder.index === -1) {
         if (dx * dx > dy * dy) {
           this.axis = "y";
@@ -487,6 +529,18 @@ export default class Controller {
           this.rotating = false;
           return;
         }
+        this.vector.crossVectors(this.holder.vector, this.holder.plane.normal);
+        this.holder.vector.multiplyScalar(this.vector.x + this.vector.y + this.vector.z);
+        const distance = (end.sub(start).dot(this.holder.vector) / Cubelet.SIZE) * Math.PI * this.sensitivity;
+        if (!this.canStartLayer(this.group, distance)) {
+          this.cutPending = true;
+          this.group = null;
+          this.dragging = true;
+          this.rotating = false;
+          return;
+        }
+        this.cutPending = false;
+        if (this.frozenGroup) this.clearFrozen();
         let success = this.group.drag();
         let guard = 8;
         while (!success && guard-- > 0) {
@@ -515,8 +569,6 @@ export default class Controller {
           }
         }
         this.contingle = this.group.angle;
-        this.vector.crossVectors(this.holder.vector, this.holder.plane.normal);
-        this.holder.vector.multiplyScalar(this.vector.x + this.vector.y + this.vector.z);
       }
     }
     if (this.rotating) {
@@ -526,11 +578,24 @@ export default class Controller {
         if (!start || !end) return;
         this.vector.subVectors(end, start).multiply(this.holder.vector);
         const vector = CubeGroup.AXIS_VECTOR[this.group.axis];
-        const angle =
+        let angle =
           ((-(this.vector.x + this.vector.y + this.vector.z) * (vector.x + vector.y + vector.z)) / Cubelet.SIZE) *
           Math.PI *
           this.sensitivity;
         if (Number.isFinite(angle)) {
+          const response = this.group.cube.instancedRenderer.turnResponse;
+          if (response) {
+            // The corner unloads after the first part of the stroke.
+            angle /= 1 + .55 * this.cutLoad * Math.exp(-Math.abs(angle) * 3);
+            angle = response.drag(angle, this.contingle);
+            const now = Date.now();
+            const elapsed = Math.max(4, now - this.sampleAt);
+            const velocity = (angle - this.sampleAngle) * 1000 / elapsed;
+            const weight = elapsed > 75 || velocity * this.velocity < 0 ? 1 : 1 - Math.exp(-elapsed / 24);
+            this.velocity += weight * (velocity - this.velocity);
+            this.sampleAngle = angle;
+            this.sampleAt = now;
+          }
           const blocked = this.allowLayerTurn?.(new TwistAction(this.wideSign || this.group.name, angle + this.contingle < 0).value) === false;
           this.angle = blocked ? Math.max(-Math.PI / 6, Math.min(Math.PI / 6, angle)) : angle;
         }
@@ -559,6 +624,13 @@ export default class Controller {
   }
 
   handleUp(): void {
+    if (this.cutPending) {
+      if (this.frozenGroup && this.heldOffset != null) this.frozenGroup.angle = this.heldOffset;
+      this.heldOffset = undefined;
+      this.cutPending = this.dragging = false;
+      this.holder.index = -1;
+      return;
+    }
     // 手拧锁:单击(dragging 无位移)本会派 taps 转层 —— 吞掉。paintMode 不受影响
     // (它靠 taps 涂色),两者不同时开。
     if (this.dragging && this.turnsLocked && !this.paintMode) {
@@ -616,14 +688,17 @@ export default class Controller {
       }
       let angle = this.angle;
       if (!this.lock) {
-        if (Math.abs(angle) < Math.PI / 4) {
-          const tick = new Date().getTime();
-          const speed = (Math.abs(angle) / (tick - this.tick)) * 1000;
-          if (speed > 0.2) {
-            angle = angle == 0 ? 0 : ((angle / Math.abs(angle)) * Math.PI) / 2;
+        const response = this.group?.cube.instancedRenderer.turnResponse;
+        if (response) {
+          const velocity = this.velocity * Math.exp(-(Date.now() - this.sampleAt) / 42);
+          angle = response.release(angle + this.contingle, velocity);
+        } else {
+          if (Math.abs(angle) < Math.PI / 4) {
+            const speed = (Math.abs(angle) / (Date.now() - this.tick)) * 1000;
+            if (speed > .2) angle = Math.sign(angle) * Math.PI / 2;
           }
+          angle += this.contingle;
         }
-        angle = angle + this.contingle;
       } else {
         angle = 0;
       }

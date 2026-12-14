@@ -5,7 +5,7 @@ import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 // Shell profiles and internal clearances are visual approximations.
 export const speedDimensions = {
   2: { half: 25.5, cut: 0,    gap: 0.30, cap: 4.70, rim: 0.77, shoulder: 1.98, corner: 6.80, wing: 0,    center: 0 },
-  3: { half: 28,   cut: 28 / 3, gap: 0.27, cap: 4.20, rim: 0.64, shoulder: 1.62, corner: 3.96, wing: 5.72, center: 8.18 },
+  3: { half: 28,   cut: 28 / 3, gap: 0.27, cap: 1.26, rim: 0.48, shoulder: 1.26, corner: 1.45, wing: 4.90, center: 5.86 },
   4: { half: 30,   cut: 14.4, gap: 0.30, cap: 3.55, rim: 0.53, shoulder: 1.31, corner: 3.15, wing: 5.42, center: 3.03 },
   // Measured overall sizes. The pitch ratios are estimated from front views
   // of the GAN562, AoShi V4 and AoFu V5, including their wider outer layers.

@@ -208,7 +208,8 @@ export default class Cube extends THREE.Group {
     // 高度必须用块的实际 y 向缩放:镜面 U 中心块矮于标准块,顶面在 HALF·scaleY 处而非 HALF,
     // 否则 logo 悬空在标准块高度上。普通方 scaleY=1 → 退化回 HALF + lift,行为不变。
     m.decompose(this._logoPos, this._logoQuat, this._logoScl);
-    this.logoLocalMat.elements[13] = HALF * Math.abs(this._logoScl.y) + this.logoLift;
+    this.logoLocalMat.elements[13] = HALF * Math.abs(this._logoScl.y)
+      + (this.instancedRenderer.centerCapOffset ?? this.logoLift);
     this._logoRT.compose(this._logoPos, this._logoQuat, ONE);
     mesh.matrix.multiplyMatrices(this._logoRT, this.logoLocalMat);
     mesh.matrixWorldNeedsUpdate = true;

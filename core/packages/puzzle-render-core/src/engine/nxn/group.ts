@@ -57,6 +57,8 @@ export default class CubeGroup extends THREE.Group {
   axis: string;
   layer: number;
   private holding = false;
+  private magneticSnap = false;
+  get isSettling(): boolean { return this.magneticSnap && !!this.tween; }
   private tween: Tween | undefined = undefined;
   private panel: THREE.Mesh | undefined = undefined;
   /** 原核专用的扇形彩色横截面几何(惰性建,每层一份);非原核走 Cubelet._PANEL 深色盒。 */
@@ -323,9 +325,12 @@ export default class CubeGroup extends THREE.Group {
       this.drop();
     } else {
       const d = Math.abs(delta) / (Math.PI / 2);
-      // Parsed notation is TPS-based: U/U2/M/x each take one beat. Pointer drag
-      // settling is not a formula token, so it keeps scaling by remaining angle.
-      const duration = formulaStep ? formulaDurationTicks : tweenDuration(d);
+      // Pointer release has its own short physical timescale. Never derive
+      // that from playback TPS or apply spring overshoot to a written move.
+      const whole = this.cube.locks.get(this.axis)?.size === this.cube.order;
+      const response = formulaStep || whole ? undefined : this.cube.instancedRenderer.turnResponse;
+      this.magneticSnap = !!response;
+      const duration = formulaStep ? formulaDurationTicks : response?.duration(d) ?? tweenDuration(d);
       this.tween = tweener.tween(this.angle, angle, duration, (value: number) => {
         this.angle = value;
         if (Math.abs(this.angle - angle) < 1e-6) {
@@ -333,7 +338,7 @@ export default class CubeGroup extends THREE.Group {
           return true;
         }
         return false;
-      }, easing, startedAtMs);
+      }, response?.spring ?? easing, startedAtMs);
       this.tween.setPaused(this.animationPaused);
     }
     return true;

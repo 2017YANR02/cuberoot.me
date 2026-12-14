@@ -18,15 +18,21 @@ import { buildSpeedSkewb } from '../skewb/speedSkewb';
 import { SpeedMirror } from '../mirror/speedMirror';
 import type Cube from './cube';
 import {
-  makeSpeedGeometry, speedBasis, speedDirection, speedKind, type SpeedMold,
+  makeSpeedGeometry, speedBasis, speedDirection, speedKind, type SpeedMold, type SpeedPart,
 } from './speedCubeGeometry';
+import { camLevel, gan16Mechanism } from './gan16';
+import { maglevResponse, maglevSettings, type MaglevSettings } from './maglev';
+export { MAGLEV_DEFAULT, maglevClearance, maglevSettings, type MaglevSettings } from './maglev';
 import { speedDimensions } from './speedMold';
-import { abs, BodyTexture, speedMaterial } from './speedCubeMaterial';
+import { abs, BodyTexture, gan16Abs, speedMaterial } from './speedCubeMaterial';
 
 export interface SpeedCubeOptions {
   finish: 'uv' | 'matte';
   /** 0 is assembled, 1 fully separated. */
   spread: number;
+  maglev?: MaglevSettings;
+  uncap?: boolean;
+  part?: SpeedPart;
 }
 
 const axes = ['x', 'y', 'z'] as const;
@@ -52,8 +58,7 @@ function binding(cube: Cube, order: SpeedOrder, index: number, bodyId: number) {
     kind, index, basis, slots, bodyId, home, direction: home.clone().normalize(),
     localCenter: home.clone().applyMatrix4(basis.clone().transpose()),
     faces: new Vector3(outer(p.x), outer(p.y), outer(p.z)),
-    radius: order === 3 ? (kind === 'center' ? 7.94 : kind === 'edge' ? 5.79 : 4.29)
-      : kind === 'center' ? center : kind === 'edge' ? wing : corner,
+    radius: kind === 'center' ? center : kind === 'edge' ? wing : corner,
   };
 }
 
@@ -75,6 +80,7 @@ type Batch = {
   mesh: InstancedMesh;
   bindings: ReturnType<typeof binding>[];
   colors: InstancedBufferAttribute[];
+  adjust?: ReturnType<typeof gan16Mechanism>;
 };
 
 // Keep the existing NxN state machine authoritative, including queued and
@@ -83,6 +89,7 @@ class SpeedCube extends Group {
   private readonly neighbors: Matrix4[];
   private readonly nearby?: BodyTexture;
   private readonly material: ReturnType<typeof speedMaterial>;
+  private readonly clearCore?: ReturnType<typeof speedMaterial>;
   private readonly unit: Vector3;
   private readonly travel: number;
   private centerCaps?: InstancedMesh;
@@ -99,6 +106,9 @@ class SpeedCube extends Group {
   private readonly ink = new Color();
   private readonly coreAxes = [new Vector3(), new Vector3(), new Vector3()];
   private spread = 0;
+  private clearance = 0;
+  private part?: SpeedPart;
+  private readonly isolated = new Matrix4();
   private colorVersion = -1;
   private stickerVersion = -1;
   private outlineVersion = -1;
@@ -116,6 +126,14 @@ class SpeedCube extends Group {
     this.neighbors = surface.map(() => new Matrix4());
     if (order > 4) this.nearby = new BodyTexture(surface.length);
     this.material = speedMaterial(this.neighbors, order, this.nearby);
+    if (order === 3) {
+      // Draw only the spindle assembly after the opaque pieces. Reuse the
+      // same shader inputs so the two passes stay in sync during turns.
+      this.clearCore = this.material.clone();
+      this.clearCore.name = 'SpeedCube/Polycarbonate';
+      this.clearCore.uniforms = this.material.uniforms;
+      this.clearCore.transparent = true;
+    }
 
     // Even cubes have a concealed belt at the twelve edge positions.
     const families = new Map<string, ReturnType<typeof binding>[]>([
@@ -143,14 +161,16 @@ class SpeedCube extends Group {
         geometry.setAttribute(name, a);
         return a;
       });
-      const mesh = new InstancedMesh(geometry, this.material, bindings.length);
+      const material = kind === 'core' && this.clearCore ? this.clearCore : this.material;
+      const mesh = new InstancedMesh(geometry, material, bindings.length);
       const { x, y } = bindings[0].localCenter;
       if (kind === 'center' && x === 0 && y === 0) this.centerCaps = mesh;
       mesh.name = 'SpeedCube/' + kind;
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       this.add(mesh);
-      return { kind, mesh, bindings, colors };
+      const adjust = order === 3 && kind !== 'core' ? gan16Mechanism(geometry, kind) : undefined;
+      return { kind, mesh, bindings, colors, adjust };
     });
     const r = cube.instancedRenderer;
     const { flags, color } = r.getStickerOutline();
@@ -183,25 +203,85 @@ class SpeedCube extends Group {
     this.spread = Math.max(0, Math.min(1, options.spread || 0));
     this.material.uniforms.gloss.value = options.finish === 'matte' ? 0 : 1;
     this.material.uniforms.spread.value = this.spread;
-    this.material.uniforms.lidLift.value = (this.order === 3 ? 12 : 9) * this.spread;
+    const gap = this.order === 3 && options.part === 'center' ? this.spread * 12 : 0;
+    this.material.uniforms.lidLift.value = (this.order === 3 ? 20.5 : 9) * this.spread + gap;
+    if (this.order === 3) {
+      const settings = maglevSettings(options.maglev);
+      this.material.uniforms.magnet.value = settings.magnet;
+      this.material.uniforms.uncap.value = options.uncap ? 1 : 0;
+      this.part = options.part;
+      this.material.uniforms.isolated.value = this.part ? 1 : 0;
+      this.isolatePart(!!options.uncap);
+      for (const batch of this.batches) {
+        if (batch.kind !== 'center') batch.adjust?.(settings, this.spread, gap);
+      }
+      this.poseDials(settings);
+      this.cube.instancedRenderer.turnResponse = maglevResponse(settings);
+    }
     this.cube.dirty = true;
+  }
+
+  // Update the shared centre mesh only. Pointer travel between detents
+  // must not change turn physics or invalidate the other moulds.
+  poseDials(settings: MaglevSettings) {
+    if (this.order !== 3) return;
+    this.clearance = camLevel(settings.travel, 6) * .09;
+    this.cube.instancedRenderer.centerCapOffset = this.unit.y * (
+      this.clearance + this.travel * this.spread + this.material.uniforms.lidLift.value + .055
+    );
+    const gap = this.part === 'center' ? this.spread * 12 : 0;
+    for (const batch of this.batches) {
+      if (batch.kind === 'center') batch.adjust?.(settings, this.spread, gap);
+    }
+    this.cube.dirty = true;
+  }
+
+  // Reuse the actual moving mould, not a preview copy. Its axial centre
+  // stays on the orbit pivot as the rod slides out or the lid lifts off.
+  private isolatePart(uncap: boolean) {
+    const { part, spread } = this;
+    for (const { mesh, bindings, kind } of this.batches) {
+      mesh.visible = !part || kind === part;
+      mesh.count = part ? 1 : bindings.length;
+    }
+    if (!part) return;
+    const m = this.isolated.identity();
+    const mid = new Vector3();
+    let scale = 1.8;
+    if (part === 'center') {
+      mid.z = uncap ? 16.8 + 13.85 * spread : 19.05 + 16.25 * spread;
+      scale = 39 / (13.1 + (uncap ? 11.6 : 14.7) * spread);
+      // Present the scale face-on, then tip the stack to show ring spacing.
+      m.makeRotationX(-Math.min(1, spread * 1.75) * Math.PI / 2);
+    } else if (part !== 'core') {
+      const corner = part === 'corner';
+      const up = new Vector3(-1, corner ? -1 : 0, -1).normalize();
+      const side = new Vector3(1, 0, -1).normalize();
+      m.makeBasis(side, up, side.clone().cross(up)).transpose();
+      mid.copy(up).multiplyScalar(corner ? -28.7 + 5.6 * spread : -24.3 + 3.4 * spread);
+      scale = 39 / (corner ? 20.2 + 5.6 * spread : 18.5 + 3.4 * spread);
+    }
+    m.scale(this.unit.clone().multiplyScalar(scale));
+    m.setPosition(mid.negate().applyMatrix4(m));
   }
 
   // Only the six coaxial lids are lifted in the shader. Use the same
   // travel for the on-demand fit, including straight-on camera angles.
-  lidLift(mesh: Mesh): number {
-    return mesh === this.centerCaps ? this.material.uniforms.lidLift.value : 0;
+  lidLift(mesh: Mesh): number | null {
+    if (mesh !== this.centerCaps) return 0;
+    return this.order === 3 && this.material.uniforms.uncap.value ? null : this.material.uniforms.lidLift.value;
   }
 
   private syncPaint({ colors, bindings }: Batch) {
     const r = this.cube.instancedRenderer;
+    const pigments = this.order === 3 ? gan16Abs : abs;
     for (let i = 0; i < bindings.length; i++) {
       for (let j = 0; j < 3; j++) {
         const slot = bindings[i].slots[j];
         if (slot >= 0) {
           if (r.stickerSlots[slot].visible) r.staticSticker.getColorAt(slot, this.ink);
           else this.ink.set(0x404249);
-          const color = abs.get(this.ink.getHex()) ?? this.ink;
+          const color = pigments.get(this.ink.getHex()) ?? this.ink;
           colors[j].setXYZW(i, color.r, color.g, color.b, this.outlines.getX(slot));
         }
       }
@@ -281,6 +361,10 @@ class SpeedCube extends Group {
     for (const batch of this.batches) {
       if (recolor && batch.kind !== 'core' && batch.kind !== 'guide') this.syncPaint(batch);
       const { mesh, bindings } = batch;
+      if (this.part) {
+        if (mesh.visible && setPose(mesh, 0, this.isolated)) mesh.instanceMatrix.needsUpdate = true;
+        continue;
+      }
       let changed = false;
       for (let i = 0; i < bindings.length; i++) {
         const b = bindings[i];
@@ -291,7 +375,7 @@ class SpeedCube extends Group {
         } else {
           if (!r.getCubeletRenderMatrix(b.index, m)) continue;
           m.setPosition(0, 0, 0);
-          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * this.travel);
+          this.offset.copy(b.direction).applyMatrix4(m).multiplyScalar(this.spread * this.travel + this.clearance * b.faces.length());
           this.center.copy(b.home).applyMatrix4(m).add(this.offset);
           const body = this.neighbors[b.bodyId].copy(m).setPosition(this.center);
           // The fourth row is free in this rotation + centre representation.
@@ -319,6 +403,10 @@ class SpeedCube extends Group {
   dispose = () => {
     const r = this.cube.instancedRenderer;
     if (this.order >= 4) r.sliceModel = undefined;
+    if (this.order === 3) {
+      r.turnResponse = undefined;
+      r.centerCapOffset = undefined;
+    }
     this.nearby?.dispose();
     r.staticFrame.removeEventListener('dispose', this.dispose);
     this.removeFromParent();
@@ -328,6 +416,7 @@ class SpeedCube extends Group {
       mesh.dispose();
     }
     this.material.dispose();
+    this.clearCore?.dispose();
     enabled.delete(this.cube);
     this.cube.dirty = true;
   };
@@ -336,6 +425,11 @@ class SpeedCube extends Group {
 export type SpeedPuzzle = Cube | PyraCube | SkewbCube | MegaminxCube | FtoCube | Sq1Cube | ClockBoard;
 export { CLOCK_FACE_Z, CLOCK_PITCH } from '../clock/speedClock';
 const enabled = new WeakMap<SpeedPuzzle, SpeedCube | SpeedAssemblyGroup | SpeedClock | SpeedMirror>();
+
+export function previewMaglevDials(cube: SpeedPuzzle, pose: MaglevSettings) {
+  const model = enabled.get(cube);
+  if (model instanceof SpeedCube) model.poseDials(pose);
+}
 
 /** Pick in the physical frame, including the current y2 rotation. */
 export function speedClockRotor(board: ClockBoard) {
@@ -357,7 +451,7 @@ export function speedCubeExtent(cube: SpeedPuzzle, camera: Camera): number {
     if (!(mesh instanceof Mesh)) return;
     const positions = mesh.geometry.getAttribute('position');
     const lift = model instanceof SpeedCube ? model.lidLift(mesh) : 0;
-    const surface = lift && mesh.geometry.getAttribute('surface');
+    const surface = lift !== 0 && mesh.geometry.getAttribute('surface');
     const count = mesh instanceof InstancedMesh ? mesh.count : 1;
     for (let i = 0; i < count; i++) {
       transform.multiplyMatrices(projection, mesh.matrixWorld);
@@ -367,7 +461,10 @@ export function speedCubeExtent(cube: SpeedPuzzle, camera: Camera): number {
       }
       for (let j = 0; j < positions.count; j++) {
         point.fromBufferAttribute(positions, j);
-        if (surface && surface.getX(j) === 2) point.z += lift;
+        if (surface && surface.getX(j) === 2) {
+          if (lift === null) continue;
+          point.z += lift;
+        }
         point.applyMatrix4(transform);
         extent = Math.max(extent, Math.abs(point.x), Math.abs(point.y));
       }

@@ -101,6 +101,12 @@ export default class InstancedRenderer extends THREE.Group {
     reset: () => void;
   };
 
+  /** Offset of the physical U cap from the standard face, in scene units. */
+  centerCapOffset?: number;
+
+  /** Optional response model for layer dragging and release only. */
+  turnResponse?: ReturnType<typeof import('./maglev').maglevResponse>;
+
   cube: Cube;
 
   /** 反查: instance idx → cubelet.initial (用于 endSlice 拿 cubelet) */

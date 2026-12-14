@@ -2,13 +2,19 @@ import { Color, DataTexture, FloatType, RGBAFormat, ShaderMaterial, type Matrix4
 import { SIZE, STICKER_OUTLINE_WIDTH, type SpeedOrder } from '../define';
 import { BLACK_PAD, BRUSHED, RESIN, speedDimensions, VIOLET_RESIN } from './speedMold';
 
+import { GES, sideMagnet } from './gan16';
 import { CUBE_FILL } from '../../support/cube-colors';
 
 // Only map the stock diagram inks to moulded ABS. User palettes, solver masks
 // and individual painted stickers come straight from the normal renderer.
-export const abs = new Map(Object.entries({
-  L: 0xff7818, R: 0xf62439, U: 0xf8fafc, D: 0xfeed16, B: 0x0756e9, F: 0x04d76f,
-}).map(([key, hex]) => [new Color(CUBE_FILL[key as keyof typeof CUBE_FILL]).getHex(), new Color(hex)]));
+const mouldedInk = (colors: Record<keyof typeof CUBE_FILL, number>) =>
+  new Map((Object.keys(colors) as (keyof typeof CUBE_FILL)[]).map(key =>
+    [new Color(CUBE_FILL[key]).getHex(), new Color(colors[key])]));
+const stock = { L: 0xff7818, R: 0xf62439, U: 0xf8fafc, D: 0xfeed16, B: 0x0756e9, F: 0x04d76f };
+export const abs = mouldedInk(stock);
+// Colour match under the studio light using the MAX corner and cap photos.
+// Only the three pigments with a clear mismatch need a different albedo.
+export const gan16Abs = mouldedInk({ ...stock, R: 0xec170c, B: 0x117bff, F: 0x04d42d });
 
 // A camera-relative product lighting rig. All inputs, shading and reflections
 // here are linear. Let Three do the single conversion to the output colour space.
@@ -22,6 +28,12 @@ const vertexShader = /* glsl */ `
   attribute float rimDistance;
   uniform float spread;
   uniform float lidLift;
+  #if ORDER == 3
+    uniform float uncap;
+    uniform float isolated;
+    centroid varying vec4 vBodyView;
+    flat varying vec3 vShaft;
+  #endif
   uniform float mm;
   #if ORDER >= 5
     uniform highp sampler2D nearby;
@@ -48,6 +60,9 @@ const vertexShader = /* glsl */ `
   // Rounded proxies move with the actual layers, including mid-turn and
   // exploded poses. No depth texture, screen-space halo or extra render pass.
   float occlusion(vec3 p, vec3 normalInCube) {
+    #if ORDER == 3
+      if (isolated > .5) return 1.;
+    #endif
     if (bodyInfo.w < 0.) return 1.;
     vec2 nearest = vec2(8.);
     for (int i = 0; i < BODY_COUNT; ++i) {
@@ -75,6 +90,9 @@ const vertexShader = /* glsl */ `
     bool center = (ORDER % 2 == 1) && bodyInfo.w >= 0. && bodyInfo.x == 0. && bodyInfo.y == 0.;
     // Lift only the lid on the centre. The tension dial stays on its carriage.
     if (surface.x == 2.0 && center) p.z += lidLift;
+    #if ORDER == 3
+      if (center && surface.x == 2. && uncap > .5) p = vec3(0.);
+    #endif
     vec4 block = instanceMatrix * vec4(p, 1.);
     vec4 pos = modelViewMatrix * block;
     vRim = rimDistance;
@@ -85,6 +103,9 @@ const vertexShader = /* glsl */ `
     vec3 bounds = abs(block.xyz * mm);
     float depth = max(bounds.x,max(bounds.y,bounds.z)) * DEPTH_SCALE;
     float opening = max(smoothstep(0.,.63,spread), smoothstep(27.95,31.2,depth));
+    #if ORDER == 3
+      if (isolated > .5 || (center && uncap > .5)) opening = 1.;
+    #endif
     float ao = mix(surface.y,1.,.78*opening)*occlusion(block.xyz * mm,cubeN);
     if (surface.x >= 3.) ao *= mix(.41,.98,max(opening,smoothstep(19.,27.,depth)));
     vSurface = vec3(surface.x, ao, center ? 1. : 0.);
@@ -98,6 +119,24 @@ const vertexShader = /* glsl */ `
     }
     vNormal = normalMatrix * mat3(instanceMatrix) * coat;
     vEye = -pos.xyz;
+    #if ORDER == 3
+      // Eye ray in millimetre mould axes. Only the direction is used, so
+      // the uniform scale of the exploded or isolated pose cancels out.
+      vec3 ray = vEye * mat3(modelViewMatrix) * mat3(instanceMatrix);
+      float faces = bodyInfo.w < 0. ? 0. : (center ? 1. : (bodyInfo.y == 0. ? 2. : 3.));
+      vBodyView = vec4(ray, faces);
+      vShaft = vec3(0.);
+      if (surface.x >= ${GES.shaftX}. && surface.x <= ${GES.socket}.) {
+        vec3 axis = vec3(0.);
+        if (surface.x == ${GES.socket}.) {
+          // Project back to the axis at the root where adjacent cups meet.
+          axis = sign(length(position) < 4. ? position - 2.45*normal : position);
+        } else {
+          axis[int(surface.x - ${GES.shaftX}.)] = 1.;
+        }
+        vShaft = normalize(normalMatrix * mat3(instanceMatrix) * axis);
+      }
+    #endif
     vPaint = surface.x == 0.0 ? paintX : surface.x == 1.0 ? paintY : paintZ;
     #if ORDER >= 6
       // All pads have a Z cap. Wings also have X, corners both X and Y.
@@ -113,6 +152,12 @@ const fragmentShader = /* glsl */ `
   uniform vec3 outlineColor;
   uniform float outlineWidth;
   uniform float gloss;
+  #if ORDER == 3
+    uniform float magnet;
+    uniform float spread;
+    centroid varying vec4 vBodyView;
+    flat varying vec3 vShaft;
+  #endif
   centroid varying vec4 vPaint;
   centroid varying vec3 vNormal, vEye, vLocal, vLocalN, vPosition;
   centroid varying float vRim;
@@ -174,6 +219,70 @@ const fragmentShader = /* glsl */ `
     #endif
   }
 
+  #if ORDER == 3
+  // Light returning through the milky pads is blurred by the textured
+  // skin. Displace the buried seat along the refracted ray so it stays
+  // behind the contact face when the user rotates a piece.
+  float backing(vec3 p, vec3 normal) {
+    vec3 a = abs(normal);
+    vec3 ray = refract(-normalize(vBodyView.xyz), normalize(normal), .67);
+    float path = ${sideMagnet.recess} / max(.62,abs(dot(ray,normalize(normal))));
+    vec3 q = p + path * ray;
+    vec2 uv = a.x > max(a.y,a.z) ? q.yz : a.y > a.z ? q.xz : q.xy;
+    vec2 d = abs(uv - vec2(${sideMagnet.center}));
+    float r = length(d);
+    float soft = .42 * path + min(.6, .5 * fwidth(r));
+    float disk = 1. - smoothstep(${sideMagnet.radius} - soft, ${sideMagnet.radius} + soft, r);
+    float collar = 1. - smoothstep(.04, soft + .15, abs(r - 1.71));
+    // Broad strengthening webs and the small boss visible through the
+    // stock corner. Fade the details before the joint rolls out of plane.
+    vec2 web = abs(d - 4.3);
+    float rib = 1. - smoothstep(.32, .88, min(web.x,web.y));
+    float boss = 1. - smoothstep(.7, 1.25, length(web));
+    float plane = smoothstep(.72,.982,max(a.x,max(a.y,a.z)));
+    float support = (1.-rib) * (1.-smoothstep(6.,9.,max(d.x,d.y)));
+    return 1. - plane * (.43*disk + .081*collar + .142*support + .194*boss);
+  }
+
+  // Local contact shadows inside a single moulding, where the other
+  // cubies' occlusion proxies cannot see the seat, neck or retaining lip.
+  float seatLight(float id) {
+    vec3 p = vLocal;
+    if (vBodyView.w == 1.) {
+      float radius = length(p.xy);
+      if (id == 8.) return 1. - .22 * smoothstep(19.4,21.2,p.z) * (1.-smoothstep(8.,10.9,radius));
+      if (id == ${GES.cavity}.) {
+        float height = smoothstep(19.,26.7,p.z);
+        float bore = 1. - smoothstep(.63,1.02,length(abs(p.xy)-6.194));
+        float floorShade = 1. - smoothstep(19.3,22.6,p.z);
+        return (.30 + .65*height) * (1. - .53*bore - .23*floorShade);
+      }
+      if (id == ${GES.clear}.) {
+        vec2 xy = p.xy / max(radius, .001);
+        float c2 = xy.x*xy.x - xy.y*xy.y;
+        float crest = 19.65 + 1.42*c2*c2;
+        return .94 - .25*exp(-abs(p.z-crest)*1.2) - .24*smoothstep(24.9,26.4,p.z);
+      }
+      if (id == ${GES.tension}. || id == ${GES.travel}.) {
+        float wall = smoothstep(5.78,7.25,radius) * (1. - smoothstep(23.85,26.8,p.z));
+        return .99 - .45*wall - .23*(1.-smoothstep(2.55,3.07,radius));
+      }
+      return 1.;
+    }
+    if (vBodyView.w < 1.5) return 1.;
+    bool corner = vBodyView.w > 2.5;
+    vec3 axis = corner ? vec3(.57735027) : vec3(.70710678,0.,.70710678);
+    float h = dot(p,axis);
+    float r = length(p - axis*h);
+    float shoulder = corner ? 23.9 : 17.73;
+    float hub = corner ? 14.25 : 14.5;
+    float joint = exp(-abs(h-shoulder)*.78) * (1.-smoothstep(2.,6.6,r));
+    float socket = exp(-abs(h-hub)*.86) * (1.-smoothstep(1.94,4.35,r));
+    float skirt = smoothstep(24.8,26.45,max(p.x,max(p.y,p.z)));
+    return 1. - .35*joint - .32*socket - .19*skirt;
+  }
+  #endif
+
   void main() {
     float id = vSurface.x;
     vec3 n = normalize(vNormal);
@@ -205,12 +314,60 @@ const fragmentShader = /* glsl */ `
         base *= 1. + cells(vLocal, vLocalN);
       }
       if (id == 9.) base = vec3(.015);
+      #if ORDER == 3
+        if (id == 3. || id == 8.) {
+          base = vec3(.797,.794,.687);
+          if (id == 8.) {
+            base *= 1. + (vBodyView.w == 1. ? 1. : .39)*cells(vLocal,vLocalN);
+            if (vBodyView.w > 1.5) base *= backing(vLocal,vLocalN);
+          }
+        }
+        if (id == ${GES.clear}.) {
+          // The centre wall transmits some colour from the recessed dial.
+          base = mix(vec3(.66,.63,.57), vec3(.88,.86,.79), pow(1.-max(0.,dot(v,n)), 2.));
+        }
+        if (id == ${GES.cavity}.) {
+          // Once the stack lifts off, daylight reaches the floor of the cup.
+          float open = smoothstep(.1,.74,spread);
+          base = mix(vec3(.32,.167,.077),vec3(.85,.805,.682),open);
+        }
+        if (id == ${GES.travel}. || id == ${GES.tension}. || id == ${GES.ramp}.)
+          base = vec3(.83,.804,.693);
+        if (id == ${GES.innerInk}. || id == ${GES.outerInk}.) base = vec3(.097,.076,.05);
+        if (id == ${GES.cross}.) {
+          // The drive travels with the screw, including the shadowed floor.
+          base = length(vLocal.xy) < 1. ? vec3(.037,.033,.026) : vec3(.008);
+        }
+        if (id == ${GES.clear}. && vSurface.z > .5 && vLocal.z < 19.4)
+          base *= 1. + .6*cells(vLocal, vLocalN);
+        if (id == ${GES.pole}.) base = vec3(.72,.701,.638);
+        if ((vBodyView.w == 0. && id == 4.) || id == ${GES.rodMagnet}.) {
+          metal = true;
+          base = id == 4. ? vec3(.047,.039,.031) : vec3(.54,.492,.409);
+        }
+        if (id == ${GES.tabs}. || id == ${GES.edgeRod}. || id == ${GES.edgeTip}.)
+          base = vec3(.86,.852,.765);
+        if (id == ${GES.rodTip}. || id == ${GES.cornerRod}.)
+          base = magnet < 1.5 ? vec3(.235,.711,1.)
+            : magnet > 2.5 ? vec3(.231,.887,.51) : vec3(.88,.868,.74);
+        if (id == ${GES.lowerRing}. || id == ${GES.upperRing}. || id == ${GES.screw}. || id == ${GES.disc}.) {
+          metal = true;
+          base = id == ${GES.screw}. ? vec3(.144,.14,.109) : vec3(.38,.41,.45);
+          if (id == ${GES.disc}.) base = vec3(.204,.181,.148);
+        }
+      #endif
       #ifdef CORNER_TURN
         if (id == ${BLACK_PAD}.0) base = vec3(.019,.023,.031) * (1. + 3.2*cells(vLocal, vLocalN));
       #endif
     }
 
     float ao = vSurface.y;
+    #if ORDER == 3
+      if (!shell) ao *= seatLight(id);
+      // Recessed cover catches are shaded by the four lip openings.
+      if (shell && vBodyView.w == 1. && vLocal.z < 25.9)
+        ao *= .32 + .22*smoothstep(22.55,24.4,vLocal.z);
+    #endif
     if (shell) {
       #ifndef CORNER_TURN
       // The fine parting line between two injections shares one continuous
@@ -232,6 +389,9 @@ const fragmentShader = /* glsl */ `
     irradiance *= clamp(1.012 + vPosition.y*.047 - vPosition.x*.029,.84,1.14);
     float footprint = clamp(.36*length(fwidth(r)),0.,.48);
     float roughness = shell ? mix(.39,.078,gloss) : (metal ? .14 : .31);
+    #if ORDER == 3
+      if (id == 3. || id == 8. || id == ${GES.clear}.) roughness = .185;
+    #endif
     vec3 studio = radiance(r,roughness + footprint);
     float grazing = pow(1.-clamp(dot(n,v),0.,1.),4.);
     float fresnel = .041 + .43*grazing;
@@ -269,6 +429,99 @@ const fragmentShader = /* glsl */ `
       diffuse = base * (.31 + .93*sky + .24*n.y);
       specular = base*studio*.47;
     }
+    float alpha = 1.;
+    #if ORDER == 3
+    if (shell) {
+      // The clear coat rolls over the coloured insert, with more internal
+      // return near the rim. Preserve the actual paint and user palette.
+      float rim = 1. - smoothstep(.15,1.58,vRim);
+      float facing = max(dot(n,v),0.);
+      float edgeReturn = rim * (1.-smoothstep(.38,.98,facing));
+      diffuse *= .93 + .15*rim*gloss + .19*edgeReturn;
+      // Light passing back through the thin colour insert picks up the
+      // edge of the milky liner. The change is confined to the bevel.
+      float bevel = 1. - smoothstep(.12,.64,vRim);
+      diffuse += bevel * (.057 + .062*gloss) * (base + .12);
+      if (vBodyView.w > 1.5) {
+        vec3 axis = abs(vLocalN);
+        float facingPad = smoothstep(.93,.998,max(axis.x,max(axis.y,axis.z)));
+        diffuse *= mix(1., backing(vLocal,vLocalN), facingPad * .32);
+      }
+      specular *= mix(1., .43 + 1.19*rim + .29*edgeReturn, gloss);
+      // A broad reflection from above the cube and a narrow strip along
+      // the cap bevel. Keep both moving continuously over the UV finish.
+      float box = panel(r, normalize(vec3(-.38,.65,.67)),vec2(.69,.24),.16+footprint,-.23);
+      float strip = panel(r, normalize(vec3(.16,.96,-.11)),vec2(.81,.04),.058+footprint,.31);
+      specular += gloss * (vec3(.059,.063,.071)*box + vec3(.17)*strip)*(.4 + .6*rim);
+    } else if (id == 3. || id == 8. || id == ${GES.clear}. || id == ${GES.edgeTip}.
+        || id == ${GES.rodTip}. || id == ${GES.cornerRod}.) {
+      float wrap = pow(1.-clamp(dot(n,v),0.,1.),2.);
+      diffuse = mix(diffuse, base * vec3(.86,.845,.78), .22 + .37*wrap);
+      diffuse += base * vec3(.161,.157,.124)*wrap;
+      float band = panel(r, normalize(vec3(.45,.83,.32)),vec2(.48,.08),.079+footprint,.24);
+      specular = specular * 1.72 + vec3(.145*band);
+      if (id == ${GES.edgeTip}. || id == ${GES.rodTip}.) {
+        // Small polished bosses stand out from the satin running surfaces.
+        specular += .104 * radiance(r, .071 + footprint);
+      }
+    } else if (id == ${GES.lowerRing}. || id == ${GES.upperRing}. || id == ${GES.screw}.) {
+      // Machined metal picks up the light along the circular tool path.
+      vec2 t = normalize(vLocal.xy + vec2(.0001));
+      float phase = clamp(dot(t, vec2(.764,.645)), -1., 1.);
+      float streak = pow(abs(phase), 8.);
+      float face = abs(vLocalN.z);
+      float stripe = .5 + .5*dot(t,vec2(-.851,.525));
+      float glint = smoothstep(.75,.88,stripe) * (1.-smoothstep(.88,.98,stripe));
+      float ring = smoothstep(2.3,2.6,length(vLocal.xy));
+      glint *= ring + .36;
+      specular += .24 * (1.-face) * (1.-ring);
+      diffuse *= .42 + .34*face + .24*phase + .29*streak;
+      specular += base * (face * (.62*streak + .23*pow(abs(1.-phase*phase),12.)) + .71*glint);
+    }
+    if ((vBodyView.w == 0. && id == 4.) || id == ${GES.rodMagnet}.) {
+      // A polished face reflects the light source head on, going almost
+      // black when the magnetic cup occludes the source at a glancing angle.
+      float alignment = max(0.,dot(n,v));
+      float returnLight = smoothstep(.962,.998,alignment);
+      specular += vec3(.72,.68,.52) * (.63*returnLight + .23*pow(returnLight,6.));
+    }
+    if (id == ${GES.polycarbonate}. || id == ${GES.socket}. || (id >= ${GES.shaftX}. && id <= ${GES.shaftZ}.)) {
+      // Approximate each turned section by its local cylinder. The chord
+      // in the transverse plane gives the normal at the second interface.
+      // Flat ribs and end faces use parallel interfaces.
+      const float eta = 1. / 1.585;
+      vec3 inside = refract(-v, n, eta);
+      vec3 chord = inside - vShaft * dot(inside,vShaft);
+      vec3 side = n - vShaft * dot(n,vShaft);
+      vec3 farSide = side - 2.*chord * dot(chord,side) / max(.0001,dot(chord,chord));
+      vec3 back = dot(side,side) > .35 && id != ${GES.polycarbonate}. ? normalize(farSide) : -n;
+      vec3 exitRay = refract(inside, -back, 1./eta);
+      bool trapped = dot(exitRay,exitRay) < .01;
+      vec3 light = radiance(trapped ? reflect(inside,back) : exitRay, .054 + footprint);
+      float rim = pow(1.-clamp(dot(inside,back),0.,1.),3.);
+      float reflection = trapped ? .44 : .12 + .47*rim;
+      float occluded = 0.;
+      if (id == ${GES.socket}.) {
+        // Trace the ray through the clear cup to the buried magnet. Use
+        // the same axial limits and radius as the opaque insert.
+        vec3 ray = refract(-normalize(vBodyView.xyz),normalize(vLocalN),eta);
+        vec3 axis = sign(vLocal) * .57735027;
+        vec3 transverse = ray - axis*dot(ray,axis);
+        float t = clamp(-dot(vLocal,transverse)/max(.001,dot(transverse,transverse)),0.,4.5);
+        vec3 hit = vLocal + ray*t;
+        float z = dot(hit,axis);
+        float d = length(hit - axis*z);
+        occluded = (1.-smoothstep(1.39,1.67,d))*smoothstep(6.7,6.98,z)*(1.-smoothstep(8.43,8.68,z));
+      }
+      float root = 1. - smoothstep(5.6,11.,length(vLocal));
+      // The thicker junction scatters more light from the ivory shells.
+      vec3 tint = mix(vec3(1.,.961,.89), vec3(1.,.81,.62),root);
+      diffuse = tint * (.066 + .118*sky*sky + .19*grazing + .094*root + light*reflection);
+      diffuse = mix(diffuse, vec3(.027,.025,.022), occluded);
+      specular = radiance(r, .034 + footprint) * (.163 + .56*grazing);
+      alpha = clamp(.315 + .51*grazing + .65*specular.g + .36*diffuse.g + .36*occluded - .047*root, .19, 1.);
+    }
+    #endif
     #if ORDER >= 4 || defined(CORNER_TURN)
     // Camera light on a circular brushed finish. Reuse the cap rim field
     // for the disc radius and filter the two lobes below pixel scale.
@@ -290,7 +543,7 @@ const fragmentShader = /* glsl */ `
     vec3 col = (diffuse * (1.-.16*grazing) + specular)*ao;
     vec3 excess = max(col - .73, 0.);
     col = min(col, .73) + .27 * excess / (.27 + excess);
-    gl_FragColor = vec4(col, 1.);
+    gl_FragColor = vec4(col, alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -350,6 +603,7 @@ export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder, nearby?: 
       DEPTH_SCALE: (28 / half).toFixed(6),
     },
     uniforms: {
+      ...(order === 3 ? { magnet: { value: 2 }, uncap: { value: 0 }, isolated: { value: 0 } } : {}),
       mm: { value: mm }, gloss: { value: 1 }, spread: { value: 0 }, lidLift: { value: 0 },
       ...(nearby ? { nearby: { value: nearby } } : { neighbors: { value: neighbors } }),
       outlineColor: { value: null },

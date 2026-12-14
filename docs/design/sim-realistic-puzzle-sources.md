@@ -1,6 +1,6 @@
 # 模拟器拟真魔方的参考资料与资源来源
 
-`REFERENCE` · 2026-12-12 核对 · 15 款模型
+`REFERENCE` · 2026-12-13 核对 · 15 款模型
 
 在 `/sim` 的「外观与操作 → 渲染」选择 **cuberoot.js**，右侧的「亮面 UV」和「磨砂」共用下列结构。「原版」沿用原有模型。调高「拆解程度」可以对照零件，超出画面时点「完整显示」。入口见 [SimAppearancePanel.tsx](../../core/packages/client/app/%5Blang%5D/sim/SimAppearancePanel.tsx)，支持范围以 [supportsSpeedCube](../../core/packages/puzzle-render-core/src/engine/define.ts) 和 [simCaps.ts](../../core/packages/client/app/%5Blang%5D/sim/simCaps.ts) 为准。
 
@@ -11,7 +11,7 @@
 | 项目 | 主要实物参照 | 模型尺度 | 零件实现 |
 | --- | --- | --- | --- |
 | [二阶](#二阶) | GAN251 M 系列 | 51 | [speedCube2.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedCube2.ts) |
-| [三阶](#三阶) | GAN16 Maglev MAX 资料册 | 56 | [speedCubeGeometry.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedCubeGeometry.ts) |
+| [三阶](#三阶) | GAN16 Maglev MAX | 56 | [外壳与卡脚](../../core/packages/puzzle-render-core/src/engine/nxn/speedCubeGeometry.ts)、[磁悬浮调节组件](../../core/packages/puzzle-render-core/src/engine/nxn/gan16.ts) |
 | [四阶](#四阶) | GAN460 M V2 | 60 | [speedCube4.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedCube4.ts) |
 | [五阶](#五阶) | GAN562 M | 62 | [speedBig.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedBig.ts) |
 | [六阶](#六阶) | 魔域傲世 AoShi V4 | 61.5 | [speedBig.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedBig.ts) |
@@ -30,7 +30,7 @@
 
 - **结构依据**来自源码注释列明的专利、型号和拆解文章。图号按专利附图编号，页码按 PDF 从 1 起算。专利说明零件关系。一个模型可能同时参考不同厂商和代际的资料，不能由此认定某款量产产品使用了列出的专利。
 - **原图**或**原册**表示复核时链接文件与开发期留存件的 SHA-256 一致，见[原始文件校验值](#原始文件校验值)。商品页用于查型号和图集，标为**补查**的资料用于交叉核对。部分散图未留下载地址，文中保留能辨认它们的图题和特征。
-- **模型参数**以当前代码为准。图中可见的轨道、卡脚、磁座与色壳提供形状依据。未标尺寸的圆角、壁厚、螺纹、间隙、磁杯深度和光泽均按视觉效果拟合。模型展示转动和拆解关系，不计算磁力、摩擦或材料形变。
+- **模型参数**以当前代码为准。图中可见的轨道、卡脚、磁座与色壳提供形状依据。未标尺寸的圆角、壁厚、螺纹、间隙、磁杯深度和光泽均按视觉效果拟合。模型展示转动和拆解关系。三阶手拧用经验曲线近似磁吸和摩擦，未逐颗求解磁场或材料形变。
 
 ## 二至九阶
 
@@ -43,8 +43,13 @@
 
 ### 三阶
 
-- **原册**　[GAN16 Maglev MAX 英文资料册](https://rubik.bg/img/gan-16-maglev-max-uv-booklet-en.pdf) 第 5–6 页展示中心轮廓、蜂窝接触面与三道轨道，第 7 页展示转动时的让位空间，第 8–9 页展示调节件和磁杆，第 12 页标明边长 56 mm 和 UV 表面。补查 [GAN 产品页](https://www.gancube.com/products/gan16-maglev-max-speed-cube) 可辨认版本。
-- **对应零件**　`foot` 生成棱角脚和三道同心承托轨，`centerMechanism` 生成中心调节座，`core` 生成六向轴杆、球核和磁位。资料册能追溯到开发期，源码没有指定单一量产型号。球轴比例、调节环配色和圆角属于本站设计。
+- **量产版**　[GAN 产品页](https://www.gancube.com/products/gan16-maglev-max-speed-cube)和[英文资料册](https://rubik.bg/img/gan-16-maglev-max-uv-booklet-en.pdf)第 3–4、5–7、8–9、12 页分别展示三层磁路、蜂窝面与三道轨道、调节件和规格。按图册的 28＋48＋48 个磁位及 12 个磁环布置。
+- **实物对照**　[tribox 角块双视角](https://storage.googleapis.com/tribox/product_image/2025/08/GAN16%20MAX/1800GAN16-Maglev-MAX-UV-Coated_corner.jpg)用于核对薄盖、内侧切口、长颈和角脚卷边。[小丸號的 MAX 与普通版对照](https://store.maru.tw/index.php?product_id=3167&route=product%2Fproduct)中，取[原图](https://imgur.com/Tt87Rsf)左侧 MAX 版核对棱棒和棱脚双磁位。[拆件照片](https://i.ebayimg.com/images/g/BPoAAeSwjlJprfiA/s-l1200.jpg)可见中心扣、起伏的裙边和部分轴心。开盖刻度参考 [tribox 的 MAX 对照图](https://storage.googleapis.com/tribox/product_image/2025/10/1800GAN16-compare.webp)，磁力棒参考 [Kewbz 的替换棒实拍](https://kewbz.co.uk/cdn/shop/files/GAN16MaxMaglevStalks.jpg?v=1773606940&width=768)。[拆装演示 2 分 35 秒](https://www.youtube.com/watch?v=aHERJMt1Txw&t=155s)可见轴心磁座的正面反光，[9 分 58 秒](https://www.youtube.com/watch?v=aHERJMt1Txw&t=598s)可见角脚轮廓与中心块开盖后的侧窗。裸轴及双磁环的完整形状参考图册与专利，树脂的透光效果由着色器近似。
+- **调校**　[官网说明书入口](https://www.gancube.com/pages/manual-download)中的 [GAN16 Maglev MAX 英文说明书](https://cdn.shopify.com/s/files/1/0703/2389/6537/files/GAN16_Maglev_MAX_User_Manual.pdf?v=1788147054)列出 6 档轴距、12 档弹力和蓝弱、白中、绿强 3 组角轴磁力棒。内圈三组 1–6，外圈 1–12，顺时针每次各进 20°、30°。角棒先旋转 60° 再抽出。图册第 9 页还标明棱脚斥力棒可拆。216 种组合未计入这项装卸。
+- **中心与轴心**　淦源的 [CN219579845U](https://patents.google.com/patent/CN219579845U/zh) 图 1、3–8、11 展示独立调节及指示结构，[CN214512655U](https://patents.google.com/patent/CN214512655U/zh) 图 1 展示双磁环。[CN220989608U](https://patents.google.com/patent/CN220989608U/zh) 图 6–9 展示变距盘、磁环和轴端，图 10–11 展示棱角件。[CN217724543U](https://patents.google.com/patent/CN217724543U/zh) 图 1–3 展示六向轴臂与八个磁座。按权利要求 3、4 的连接关系，模型从每个磁座向相邻三根轴臂延伸加强筋，并在座内加定位凸台。专利用于核对机构和装配关系，具体档位与外观以量产说明书和实拍为准。
+- **实现边界**　[调校面板](../../core/packages/client/app/%5Blang%5D/sim/MaglevControls.tsx)统一调整六个中心、八根角棒或十二根棱棒。「查看零件」复用整机网格，可单独旋转观察。外壳以 56 mm 为基准，轴距改变装配间隙。角脚沿体对角线布置细颈，三瓣薄托盘带贯通开口。三条弧形轨道位于棱脚。内部尺寸、拆解行程与[手拧阻力和回正模型](../../core/packages/puzzle-render-core/src/engine/nxn/maglev.ts)为视觉和交互估算。本站起始轴距 3、弹力 6，说明书只明确标注白棒为默认配置。公式和键盘播放按原时间轴执行。
+- **正逆容错**　[MCubes 的商品说明](https://themcubes.com/shop/mcubes-gan16-maglev-max-uv-3x3-cube-magnetic/)给出正向 55°、逆向 30°。模拟器把这对角度用作最松档的参考上限，其他档位按轴距和弹力估算，缺少逐档实测。角轴磁力和棱脚斥力会改变起转、惯性和回正表现。「半转停」允许将一层留在偏角上，再试拧相邻层。
+- **转动声**　[实机评测录音](https://www.youtube.com/watch?v=EAQOSw3D0-E&t=69s)中 69–79 秒和 293–308 秒的转动片段用于估算频带与衰减。分别比较慢拧、快拧的 800 Hz 至 11 kHz 相对频谱，以及碰撞峰值前 24 毫秒至后 75 毫秒的包络，调整滑轨摩擦、落位冲击和尾音。[网页音效](../../core/packages/client/app/%5Blang%5D/sim/turnSound.ts)随转角、速度和调校参数实时合成滑动与归位声。录音未打包进应用，缺少同一台实物在各档位的对照录音。
 
 ### 四阶
 
@@ -136,12 +141,13 @@
 ## 原始文件校验值
 
 <details>
-<summary>展开查看 29 张图片和 1 份资料册的 SHA-256</summary>
+<summary>展开查看 29 张图片、1 份资料册和 1 份说明书的 SHA-256</summary>
 
 以下校验值对应正文中的原图与原册。网站更换图片尺寸、编码或版本都会改变校验值，更新记录前请比对图中内容。
 
 ```text
 84b2cd42c1fd130ae76911d67a6072d8b635d5633167641efc33ed08fb5f0e2a  三阶 GAN16 资料册
+790ef1fe8b385e34e4c9d5b726c53622b48f657f2df5c429c4fedd55746d6694  三阶 GAN16 Maglev MAX 英文说明书
 09eb4120772b158bb004227ebf9260712a7808561d956926c8df73e799560481  四阶 分层拆解
 20063fdbeeef78ba2eeb929bc5efc68b871469c488eff562b3abb285f8479c67  四阶 隐藏棱与层宽
 3901fb2096b770565b0e6a7456ea449f12bfea6d521afb199e88f1f3aa41c0c9  四阶 磁仓
