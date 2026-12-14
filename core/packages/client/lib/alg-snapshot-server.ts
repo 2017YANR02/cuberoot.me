@@ -1,4 +1,4 @@
-import { gzip } from 'node:zlib';
+import { gzip, gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { unstable_cache } from 'next/cache';
 import { apiUrl } from '@/lib/api-base';
@@ -7,6 +7,7 @@ import { fetchPublicApi } from '@/lib/public-api-fetch-server';
 // 1LLL exceeds Next's 2 MB fetch-cache item limit uncompressed. Store the
 // compressed public snapshot, not an uncached multi-megabyte JSON response.
 const compress = promisify(gzip);
+const decompress = promisify(gunzip);
 const snapshot = unstable_cache(async (url: string) => {
   try {
     const response = await fetchPublicApi(url, 60000);
@@ -17,6 +18,8 @@ const snapshot = unstable_cache(async (url: string) => {
   }
 }, ['alg-library-gzip-v1'], { revalidate: 60, tags: ['alg-library'] });
 
-export function loadCompressedAlgSnapshot(puzzle: string, set: string) {
-  return snapshot(apiUrl(`/v1/alg/sets/${encodeURIComponent(puzzle)}/${encodeURIComponent(set)}`));
+// Keep gzip internal to the cache. The HTTP layer handles transport compression.
+export async function loadAlgSnapshotJson(puzzle: string, set: string) {
+  const data = await snapshot(apiUrl(`/v1/alg/sets/${encodeURIComponent(puzzle)}/${encodeURIComponent(set)}`));
+  return (await decompress(Buffer.from(data, 'base64'))).toString('utf8');
 }

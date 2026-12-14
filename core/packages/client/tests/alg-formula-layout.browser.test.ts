@@ -84,7 +84,7 @@ it('warns before typing in a generated F2L row and keeps a signed half-turn draf
     })));
     const input = host.querySelector<HTMLElement>('[contenteditable="true"]')!;
     await act(async () => input.focus());
-    expect(host.textContent).toContain('Source algorithm · A+ · BL');
+    expect(host.textContent).toContain('Source algorithm A+ BL');
     expect(host.querySelector('[role="status"] code')?.textContent).toBe(views[2][0].alg);
     expect(editor!.hasPendingMirrorEdit()).toBe(false);
     await act(async () => {

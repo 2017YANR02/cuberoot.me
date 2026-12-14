@@ -98,7 +98,7 @@ export default function ReplayPracticeRetest({ target, owner, action, readOnly =
     : tr({zh:'专项总用时', en:'total drill time'});
   const caseName = group[0]?.caseName ?? '';
   const exercise = formulaSet ? caseName : tr({zh:`自选 case ${caseName}`, en:`selected case ${caseName}`});
-  const name = manual ? target.label : target.label + ' · ' + exercise;
+  const name = manual ? target.label : target.label + ' ' + exercise;
   let report: string | undefined;
   if (first.completed && last.completed) {
     const source = tr(manual ? {zh:'手工分段记录',en:'manually entered timings'} : {zh:'训练器记录',en:'trainer timings'});
@@ -123,8 +123,8 @@ export default function ReplayPracticeRetest({ target, owner, action, readOnly =
     const clock = tr(rows[0].practiceSample.clock === 'manual' ? {zh:'手动计时', en:'manual timer'} : {zh:'智能魔方计时', en:'smart cube timer'});
     drills.push({ name: rows[0].caseName, clock, valid: n, total: rows.length, medianMs,
       times: rows.slice(-20).map(r => r.penalty === 'DNF' ? 'DNF' : ((r.ms + (r.penalty === '+2' ? 2000 : 0)) / 1000).toFixed(3)) });
-    practiceNotes.push(tr({zh:`本局专项：${target.label} · ${rows[0].caseName}（${clock}），有效 ${n}/${rows.length} 次。`,
-      en:`This solve’s drill: ${target.label} · ${rows[0].caseName} (${clock}), ${n}/${rows.length} valid attempts.`})
+    practiceNotes.push(tr({zh:`本局专项：${target.label} ${rows[0].caseName}（${clock}），有效 ${n}/${rows.length} 次。`,
+      en:`This solve’s drill: ${target.label} ${rows[0].caseName} (${clock}), ${n}/${rows.length} valid attempts.`})
       + (median ? tr({zh:` 专项总用时中位数 ${median} 秒。`, en:` Median drill time ${median} s.`}) : ''));
   }
   if (report && !manual && plan.after?.length) {
@@ -143,7 +143,7 @@ export default function ReplayPracticeRetest({ target, owner, action, readOnly =
     ? {name: manual ? target.label : caseName, metric, before:baselineTimes, after:postTimes,
       beforeMs:first.medianMs, afterMs:last.medianMs, beforeValid:first.correct, afterValid:last.correct, extra:extraCount, manual} : undefined };
   if (readOnly) return <>{action(report, !manual && target.set === 'f2l' ? group[0]?.caseKey : undefined, training)}</>;
-  const count = (rows: string[]) => rows.length + '/5' + (rows.length ? ' · ' + rows.join(', ') : '');
+  const count = (rows: string[]) => rows.length + '/5' + (rows.length ? ' ' + rows.join(', ') : '');
   return <section className="cfop-retest" data-no-timer>
     <MoreToggle expanded={open} aria-controls={id} onToggle={() => setOpen(!open)} animate={false}>
       {tr({zh:'训练前后对比',en:'Compare practice and retest'})}
@@ -168,8 +168,8 @@ export default function ReplayPracticeRetest({ target, owner, action, readOnly =
         <p>{tr({zh:'先在计时训练中完成同一 case 的 5 次练前测量，错例标 DNF。保存练前组，完成专项练习后点「开始练后复测」，再测 5 次。比较同一计时来源与设置的专项总用时。',en:'Time five attempts on one case and mark mistakes DNF. Save the baseline, practise, then start the retest and time five more. Only total drill times with matching timing source and settings are compared.'})}</p>
         {!!groups.size && <label>{tr({zh:'训练样本组',en:'Practice group'})}{' '}
           <select className="native-select" disabled={!!plan.before} value={selected} onChange={e => update({group:e.target.value})}>
-            {[...groups].map(([groupId, rows], index) => <option key={groupId} value={groupId}>{rows[0].caseName} · {tr(rows[0].practiceSample.clock === 'manual'
-              ? {zh:'手动计时',en:'Manual timer'} : {zh:'智能魔方计时',en:'Smart cube timer'})} · {tr({zh:`设置组 ${index + 1}（${rows.length} 次）`,en:`setup ${index + 1} (${rows.length} reps)`})}</option>)}
+            {[...groups].map(([groupId, rows], index) => <option key={groupId} value={groupId}>{rows[0].caseName}&ensp;{tr(rows[0].practiceSample.clock === 'manual'
+              ? {zh:'手动计时',en:'Manual timer'} : {zh:'智能魔方计时',en:'Smart cube timer'})}&ensp;{tr({zh:`设置组 ${index + 1}（${rows.length} 次）`,en:`setup ${index + 1} (${rows.length} reps)`})}</option>)}
           </select></label>}
         <table className="cfop-retest-times">
           <caption>{tr({zh:'专项用时（秒）', en:'Drill times (seconds)'})}</caption>
@@ -190,7 +190,7 @@ export default function ReplayPracticeRetest({ target, owner, action, readOnly =
           update({group:undefined, before:undefined, after:undefined, afterAt:undefined, since:now, previous});
         }}>{tr({zh:'保留本轮，重新测量',en:'Keep this round and measure again'})}</button>}
         {!!plan.previous?.length && <details><MoreToggle as="summary" animate={false}>{tr({zh:'以往复测',en:'Previous rounds'})}</MoreToggle>
-          {plan.previous.map(round => <p key={round.at}>{round.caseName} · {toLocalIsoDate(new Date(round.at))}<br/>
+          {plan.previous.map(round => <p key={round.at}>{round.caseName}&ensp;{toLocalIsoDate(new Date(round.at))}<br/>
             {tr({zh:'练前',en:'Before'})} {count(round.before)}<br/>{tr({zh:'练后',en:'After'})} {count(round.after)}</p>)}
         </details>}
       </>}

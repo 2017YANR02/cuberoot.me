@@ -111,8 +111,8 @@ export function StagePractice({stage, origin, retestKey, goal, exact, practiceRo
   const query = new URLSearchParams({cases:String(target.id), mode:'train'});
   if (token) query.set('replayPractice', token+'.'+role);
   return <><AppLink className="site-assistant-action" target="_blank" rel="noopener noreferrer"
-    href={'/alg/3x3/'+target.set+'/run?'+query}>{goal ? t('练 '+target.name+' · '+goalLabels[goal].zh,'Practise '+target.name+' · '+goalLabels[goal].en) : retestKey ? t('重练复测公式','Repeat retest case') : t('练 '+stage.label,'Practise '+stage.label)}{!goal && ' · '+target.name}</AppLink>
-    {executionHit && execution && <small>{executionHit.label} · {executionHit.slot}</small>}
+    href={'/alg/3x3/'+target.set+'/run?'+query}>{goal ? t('练 '+target.name+' '+goalLabels[goal].zh,'Practise '+target.name+' '+goalLabels[goal].en) : retestKey ? t('重练复测公式','Repeat retest case') : t('练 '+stage.label,'Practise '+stage.label)}{!goal && ' '+target.name}</AppLink>
+    {executionHit && execution && <small>{executionHit.label}&ensp;{executionHit.slot}</small>}
     {token === null && <small>{t('设备存储不可用，本次练习无法关联复盘。','Device storage is unavailable. This attempt cannot be linked to the solve.')}</small>}
     {goal && attempts>0 && <small>{t('已记 '+attempts+' 次','Logged '+attempts+' attempts')}</small>}
     {!goal && attempts > 0 && <small>{t(`本局专项已练 ${attempts} 次`,`${attempts} linked attempts`)}</small>}</>;
@@ -125,11 +125,11 @@ export function GuidedResults({goals}:Pick<Transfer,'goals'>) {
   if (!goals?.length) return null;
   return <div>{goals.map(g=><p key={g.goal+g.variant}>
     <strong>{t(goalLabels[g.goal].zh,goalLabels[g.goal].en)}
-      {g.variant==='reference'?t(' · 参考解',' · reference'):g.variant==='recorded'?t(' · 原解',' · recorded'):''}</strong>
-    {' · '}{t('正确','Correct')} {g.correct}/{g.attempts} · {t('手动中位数','Manual median')} {g.medianMs==null?'—':seconds(g.medianMs)+' s'}
-    {g.entryMs!=null && ' · '+t('至目标段','To stage entry')+' '+seconds(g.entryMs)+' s'}
-    {g.deviceExecutionMs!=null && g.longestGapMs!=null && <small>{t('智能魔方','Smart cube')} · {g.deviceCount} {t('次','attempts')}
-      {' · '}{t('首末转动中位数','Median turn span')} {seconds(g.deviceExecutionMs)} s · {t('最长间隔中位数','Median longest gap')} {seconds(g.longestGapMs)} s</small>}
+      {g.variant==='reference'?t(' 参考解',' reference'):g.variant==='recorded'?t(' 原解',' recorded'):''}</strong>
+    {' '}{t('正确','Correct')} {g.correct}/{g.attempts}&ensp;{t('手动中位数','Manual median')} {g.medianMs==null?'—':seconds(g.medianMs)+' s'}
+    {g.entryMs!=null && ' '+t('至目标段','To stage entry')+' '+seconds(g.entryMs)+' s'}
+    {g.deviceExecutionMs!=null && g.longestGapMs!=null && <small>{t('智能魔方','Smart cube')}&ensp;{g.deviceCount} {t('次','attempts')}
+      {' '}{t('首末转动中位数','Median turn span')} {seconds(g.deviceExecutionMs)} s {t('最长间隔中位数','Median longest gap')} {seconds(g.longestGapMs)} s</small>}
   </p>)}</div>;
 }
 
@@ -164,10 +164,10 @@ function SavedStageRetests({stage, origin}: {stage:Stage; origin:ReplayPracticeO
     const before = result.beforeMs == null ? '—' : seconds(result.beforeMs);
     const after = result.afterMs == null ? '—' : seconds(result.afterMs);
     return <div className="rr-stage-retest">
-      <strong>{t('训练复测','Practice retest')} · {result.name}</strong>
-      <p>{result.metric} · {t('中位数','Median')} {before} → {after} {t('秒','s')}</p>
-      <small>{t(`有效成绩 · 练前 ${result.beforeValid}/${result.before.length}，练后 ${result.afterValid}/${result.after.length}`,
-        `Valid attempts · before ${result.beforeValid}/${result.before.length}, after ${result.afterValid}/${result.after.length}`)}</small>
+      <strong>{t('训练复测','Practice retest')}&ensp;{result.name}</strong>
+      <p>{result.metric}&ensp;{t('中位数','Median')} {before} → {after} {t('秒','s')}</p>
+      <small>{t(`有效成绩 练前 ${result.beforeValid}/${result.before.length}，练后 ${result.afterValid}/${result.after.length}`,
+        `Valid attempts before ${result.beforeValid}/${result.before.length}, after ${result.afterValid}/${result.after.length}`)}</small>
       {retestKey && <div className="rr-actions"><StagePractice stage={stage} origin={origin} retestKey={retestKey}/></div>}
     </div>;
   }}/>);
@@ -200,7 +200,7 @@ export default function ReplayStageCard({id, stage: source, origin, playing, tog
   const unit = t('秒','s');
   const original = stage.original, reference = stage.playbackReference;
   const hasPlayer = Boolean(original && stage.setup);
-  const title = [stage.label === 'Cross' ? t('十字','Cross') : stage.label, stage.slot].filter(Boolean).join(' · ');
+  const title = [stage.label === 'Cross' ? t('十字','Cross') : stage.label, stage.slot].filter(Boolean).join(' ');
   const timing = (label:string, ms:number|null) => ms != null && <span>{label} <b>{seconds(ms)} {unit}</b></span>;
   return <article id={id} className="rr-panel rr-stage" data-stage={stage.label} aria-label={title} data-site-surface="panel">
     <div className="rr-heading"><h4>{title}</h4>{stage.stepMs != null && <strong>{seconds(stage.stepMs)} {unit}</strong>}</div>
@@ -208,11 +208,11 @@ export default function ReplayStageCard({id, stage: source, origin, playing, tog
       {timing(t('起手前','Before execution'),stage.recognitionMs)}{timing(t('执行','Execution'),stage.executionMs)}
       {stage.turns != null && <span>{stage.turns} HTM</span>}
     </div>
-    {reference && stage.refUserTurns != null && stage.refTurns != null && <p>{t('原解','Recorded')} <b>{stage.refUserTurns}</b> {t('步','moves')} · {t(stage.slot ? '同槽参考' : '参考解',stage.slot ? 'Same-slot reference' : 'Reference')} <b>{stage.refTurns}</b> {t('步','moves')}</p>}
+    {reference && stage.refUserTurns != null && stage.refTurns != null && <p>{t('原解','Recorded')} <b>{stage.refUserTurns}</b> {t('步','moves')}&ensp;{t(stage.slot ? '同槽参考' : '参考解',stage.slot ? 'Same-slot reference' : 'Reference')} <b>{stage.refTurns}</b> {t('步','moves')}</p>}
     {stage.longestGap && <p className="rr-caption">{t(
-      `段内最长间隔 ${seconds(stage.longestGap.durationMs)} 秒 · 第 ${stage.longestGap.first}–${stage.longestGap.last} 个动作`,
-      `Longest gap ${seconds(stage.longestGap.durationMs)} s · moves ${stage.longestGap.first}–${stage.longestGap.last}`)}</p>}
-    {zbll && <p><strong>{zbll.caseName}</strong> · {zbll.disposition === 'executed' ? t('实录末层与公式库路线吻合。','The recorded last layer matches the library algorithm.')
+      `段内最长间隔 ${seconds(stage.longestGap.durationMs)} 秒 第 ${stage.longestGap.first}–${stage.longestGap.last} 个动作`,
+      `Longest gap ${seconds(stage.longestGap.durationMs)} s moves ${stage.longestGap.first}–${stage.longestGap.last}`)}</p>}
+    {zbll && <p><strong>{zbll.caseName}</strong>&ensp;{zbll.disposition === 'executed' ? t('实录末层与公式库路线吻合。','The recorded last layer matches the library algorithm.')
       : zbll.disposition === 'opportunity' ? t('本局分做 OLL 和 PLL。这个起点也可用 ZBLL 一次完成。','This solve used OLL and PLL. ZBLL is available from the same position.')
       : t('本局一次完成末层，执行公式未能唯一确认。可对照此 ZBLL。','The last layer was solved in one stage. Compare the recorded turns with this candidate ZBLL.')}</p>}
     {!!zbll?.sharedWith?.length && <p className="rr-caption">{t(`这条路线也收录在 ${zbll.sharedWith.join(' / ')}。单凭转动记录无法区分当时用哪种方法识别。`,
@@ -232,21 +232,21 @@ export default function ReplayStageCard({id, stage: source, origin, playing, tog
       <div className="rr-actions">{chooseGoal && (['recognition','execution','transition','routes'] as const)
         .filter(goal => goal==='routes' ? original && reference && stage.setup : goal==='transition' ? stage.clips?.some(c=>c.kind==='transition') : true)
         .map(goal=><StagePractice key={goal} stage={stage} origin={origin} goal={goal}/>)}</div></details>}
-    {!!stage.clips?.length && <details><summary>{t('衔接与停顿回放','Transitions and pauses')}{!!stage.gapCount && t(` · ${stage.gapCount} 处超过 0.5 秒`,` · ${stage.gapCount} gaps over 0.5 s`)}</summary>
+    {!!stage.clips?.length && <details><summary>{t('衔接与停顿回放','Transitions and pauses')}{!!stage.gapCount && t(` ${stage.gapCount} 处超过 0.5 秒`,` ${stage.gapCount} gaps over 0.5 s`)}</summary>
       <div className="rr-actions">{stage.clips.map(c => simulate(c.kind === 'transition' ? t('从上一段连做','Play from previous stage') :
-        t(`第 ${c.first}–${c.last} 步 · ${seconds(c.ms)} 秒`,`Moves ${c.first}–${c.last} · ${seconds(c.ms)} s`),c.setup,c.alg,c.startMs!=null && c.endMs!=null ? t(
-          `原记录 ${seconds(c.startMs)}–${seconds(c.endMs)} 秒 · ${c.kind==='transition'?'跨段衔接':c.beforeExecution?'起手前':'执行中'}`,
-          `Recorded ${seconds(c.startMs)}–${seconds(c.endMs)} s · ${c.kind==='transition'?'transition':c.beforeExecution?'stage entry':'during execution'}`) : undefined, stage.slot, true))}</div></details>}
+        t(`第 ${c.first}–${c.last} 步 ${seconds(c.ms)} 秒`,`Moves ${c.first}–${c.last} ${seconds(c.ms)} s`),c.setup,c.alg,c.startMs!=null && c.endMs!=null ? t(
+          `原记录 ${seconds(c.startMs)}–${seconds(c.endMs)} 秒 ${c.kind==='transition'?'跨段衔接':c.beforeExecution?'起手前':'执行中'}`,
+          `Recorded ${seconds(c.startMs)}–${seconds(c.endMs)} s ${c.kind==='transition'?'transition':c.beforeExecution?'stage entry':'during execution'}`) : undefined, stage.slot, true))}</div></details>}
     {!!stage.alternatives?.length && stage.setup && <details><summary>{t('比较其他空槽','Compare other open slots')}</summary>
       <p>{t('先从本段起点选一对，再查看各槽的路线。每条参考都保留十字和已完成的槽。','Choose your next pair from the stage start, then check the routes. Every line preserves the cross and completed slots.')}</p>
-      <div className="rr-actions">{stage.alternatives.map(a => simulate(`${a.slot} · ${a.turns} HTM`,stage.setup!,a.alg,undefined,a.slot))}</div>
+      <div className="rr-actions">{stage.alternatives.map(a => simulate(`${a.slot} ${a.turns} HTM`,stage.setup!,a.alg,undefined,a.slot))}</div>
       <small>{t('复做 5 次，每次先报出想选的槽，再看路线。记录所选路线的步数和下一对起手前用时。','Repeat five times. Name the slot before revealing the routes. Log its insertion count and the next pair’s entry time.')}</small></details>}
-    {stage.fullRoute && <div className="rr-actions">{simulate(t(`整局验证 · ${stage.fullRoute.originalTurns} → ${stage.fullRoute.turns} HTM`,
-      `Verified full solve · ${stage.fullRoute.originalTurns} → ${stage.fullRoute.turns} HTM`),stage.fullRoute.setup,stage.fullRoute.alg)}</div>}
+    {stage.fullRoute && <div className="rr-actions">{simulate(t(`整局验证 ${stage.fullRoute.originalTurns} → ${stage.fullRoute.turns} HTM`,
+      `Verified full solve ${stage.fullRoute.originalTurns} → ${stage.fullRoute.turns} HTM`),stage.fullRoute.setup,stage.fullRoute.alg)}</div>}
     {selected && <div className="rr-lines"><div><span><strong>{selected.label}</strong>{selected.note && <small>{selected.note}</small>}<code dir="ltr">{selected.alg}</code></span>
       <Player key={selected.label} puzzle="3x3" set="" sceneRot={cfop ? reviewCamera(selected.slot, stage.label) : undefined} setup={selected.setup} alg={selected.alg} size={170} moveDurationMs={450}/></div></div>}
-    {stage.transfer?.filter(row => !row.comparison).map(row => <div className="rr-stage-retest" key={row.role+row.name}><strong>{t('练后整局','Full solves after practice')} · {row.name}</strong>
-      <small>{row.role==='retest' ? t('复测公式','Retest case') : t('本局专项','Recorded case')} · {row.signal==='recognitionMs' ? t('起手前','Before execution') : t('执行','Execution')}</small>
+    {stage.transfer?.filter(row => !row.comparison).map(row => <div className="rr-stage-retest" key={row.role+row.name}><strong>{t('练后整局','Full solves after practice')}&ensp;{row.name}</strong>
+      <small>{row.role==='retest' ? t('复测公式','Retest case') : t('本局专项','Recorded case')}&ensp;{row.signal==='recognitionMs' ? t('起手前','Before execution') : t('执行','Execution')}</small>
       <p>{t(`近期新打乱中有 ${row.count} 局可比。`,`${row.count} comparable recent solves on new scrambles.`)}
       {row.medianMs!=null && t(` 中位数 ${seconds(row.medianMs)} 秒。`,` Median ${seconds(row.medianMs)} s.`)}
       {row.originalMs!=null && t(` 本局 ${seconds(row.originalMs)} 秒。`,` Original ${seconds(row.originalMs)} s.`)}</p>

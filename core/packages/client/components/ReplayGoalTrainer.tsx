@@ -83,12 +83,12 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
         conditions:JSON.stringify([goal,route,setup]),replay:{scope:session.scope,role:session.role}}});
     setAttempt(undefined);
     if(ok)setCompleted(n=>n+1);
-    const answer = goal==='recognition' && !correct ? ' · '+(aufs[(4-current.adjustment)%4] || t('原位','Aligned')) : '';
-    setFeedback(ok ? t(correct?'正确':'未完成或答错',correct?'Correct':'Missed')+' · '+(ms/1000).toFixed(3)+' s'+answer
+    const answer = goal==='recognition' && !correct ? ' '+(aufs[(4-current.adjustment)%4] || t('原位','Aligned')) : '';
+    setFeedback(ok ? t(correct?'正确':'未完成或答错',correct?'Correct':'Missed')+' '+(ms/1000).toFixed(3)+' s'+answer
       : t('未能保存成绩，请检查设备存储。','Could not save the attempt. Check device storage.'));
   }
   return <section className="replay-reply rr-panel rr-guided" data-no-timer aria-label={t('复盘专项练习','Guided replay practice')}>
-    <header><h3>{item?.name} · {t(goalLabels[goal].zh,goalLabels[goal].en)}{drill.sourceStage && ' · '+drill.sourceStage+' '+(session.slot ?? '')}</h3></header>
+    <header><h3>{item?.name}&ensp;{t(goalLabels[goal].zh,goalLabels[goal].en)}{drill.sourceStage && ' '+drill.sourceStage+' '+(session.slot ?? '')}</h3></header>
     {loadError ? <button className="rr-action" type="button" onClick={()=>setRetry(n=>n+1)}>{t('重新加载公式','Reload case')}</button> : !item ? <p role="status">{t('正在加载公式…','Loading case…')}</p> : setup ? <>
       <p>{goal==='recognition'?t('记住原位。开始后，选择让顶层回到原位的调整。','Study this orientation. Start, then choose the adjustment that restores it.')
         : goal==='transition'?t('按打乱摆好起点。从上一段末尾连做，进入目标段时标记一次，完成后停止。','Set up the position and start from the previous stage. Mark entry to the target stage, then finish.')
@@ -100,10 +100,10 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
       {goal!=='recognition' && line && !attempt && <div className="rr-actions"><button className="rr-action" type="button" aria-pressed={stepping}
         onClick={()=>{setStep(0);setStepping(!stepping);}}>{stepping?t('收起逐步跟练','Close walkthrough'):t('逐步跟练','Step through')}</button></div>}
       {goal!=='recognition' && <><details><summary>{t('起始打乱','Starting scramble')}</summary><code>{inViewerGrip(setup, session.slot) ?? setup}</code></details>
-        {line && <p>{route==='reference'?t('参考解','Reference'):route==='recorded'?t('原解','Recorded'):t('练习路线','Practice moves')}{session.slot && shownLine && t('（当前视角）',' (as viewed)')} · <code>{(shownLine ?? line).split(/\s+/).map((m,i)=><span key={i}>{i>0?' ':''}{drill.entryAfter===i && <b> | </b>}{stepping && step===i+1 ? <strong aria-current="step"><u>{m}</u></strong> : m}</span>)}</code>
-          {route==='recorded' && drill.recordedTurns!=null && ' · '+drill.recordedTurns+' HTM'}
-          {route==='reference' && drill.referenceTurns!=null && ' · '+drill.referenceTurns+' HTM'}
-          {drill.entryAfter!=null && <small>{t(' ｜ 后进入目标段',' · Target stage begins after |')}</small>}</p>}</>}
+        {line && <p>{route==='reference'?t('参考解','Reference'):route==='recorded'?t('原解','Recorded'):t('练习路线','Practice moves')}{session.slot && shownLine && t('（当前视角）',' (as viewed)')}&ensp;<code>{(shownLine ?? line).split(/\s+/).map((m,i)=><span key={i}>{i>0?' ':''}{drill.entryAfter===i && <b> | </b>}{stepping && step===i+1 ? <strong aria-current="step"><u>{m}</u></strong> : m}</span>)}</code>
+          {route==='recorded' && drill.recordedTurns!=null && ' '+drill.recordedTurns+' HTM'}
+          {route==='reference' && drill.referenceTurns!=null && ' '+drill.referenceTurns+' HTM'}
+          {drill.entryAfter!=null && <small>{t(' ｜ 后进入目标段',' Target stage begins after |')}</small>}</p>}</>}
       {goal!=='recognition' && <details><summary>{t('智能魔方转动间隔','Smart cube turn intervals')}</summary>
         <p>{t('连接后记录首末转动用时和最长相邻转动间隔。','Connect to measure first-to-last turn time and the longest gap between turns.')}</p>
         <button className="rr-action" type="button" disabled={!!attempt} onClick={()=>cube.status.connected?cube.disconnect():void cube.connect().catch(()=>
@@ -117,9 +117,9 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
         goal==='recognition' ? aufs.map((auf,i)=><button className="rr-action" key={i} type="button" onClick={()=>finish((attempt.adjustment+i)%4===0)}>{auf || t('原位','Aligned')}</button>) :
           <>{goal==='transition' && attempt.entryMs==null ? <button className="rr-action" type="button" onClick={()=>{
             const marked={...attempt,entryMs:Math.round(performance.now()-attempt.tick)};active.current=marked;setAttempt(marked);
-          }}>{t('进入目标段','Mark stage entry')}</button> : <button className="rr-action" type="button" onClick={()=>finish(true)}>{t('完成 · 正确','Finish · correct')}</button>}
+          }}>{t('进入目标段','Mark stage entry')}</button> : <button className="rr-action" type="button" onClick={()=>finish(true)}>{t('完成 正确','Finish correct')}</button>}
           <button className="rr-action" type="button" onClick={()=>finish(false)}>{t('记为失误','Mark missed')}</button></>}</div>
-      <small>{t('手动计时','Manual timing')} · {t('本次已记','Attempts saved')} {completed}</small>
+      <small>{t('手动计时','Manual timing')}&ensp;{t('本次已记','Attempts saved')} {completed}</small>
     </> : <p role="status">{t('此公式缺少经确认的起始局面。','A verified starting position is unavailable for this case.')}</p>}
     <p role="status">{feedback}</p><div className="rr-actions"><button className="rr-action" type="button" onClick={()=>returnToTrainingReplay(session.id,session.returnPath)}>{t('回到本局复盘','Return to this solve')}</button></div>
   </section>;

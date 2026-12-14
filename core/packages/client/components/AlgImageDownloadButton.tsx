@@ -129,7 +129,7 @@ function ImageDownloadDialog({ snapshot, batch, onClose }: { snapshot: CaseImage
         </div>
       </>}
     </fieldset>
-    <p>{tr({ zh: `${images.length} 张图片`, en: `${images.length} images` })}{zipped ? ' · ZIP' : ''}</p>
+    <p>{tr({ zh: `${images.length} 张图片`, en: `${images.length} images` })}{zipped ? ' ZIP' : ''}</p>
     <div className="alg-image-download-actions">
       <button className="alg-image-download-action" type="button" disabled={busy || !images.length} onClick={() => void run()}>{tr({ zh: '下载', en: 'Download' })}</button>
       {busy && <button className="alg-image-download-action" type="button" onClick={() => controller.current?.abort()}>{tr({ zh: '取消', en: 'Cancel' })}</button>}

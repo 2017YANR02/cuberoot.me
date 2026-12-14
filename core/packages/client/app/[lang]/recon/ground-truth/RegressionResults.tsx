@@ -183,7 +183,7 @@ export default function RegressionResults({ title: heading }: { title?: ReactNod
   const stale = !!run && !!history?.currentFingerprint && run.fingerprint !== history.currentFingerprint;
   const shortTitle = (sample: ReconTestCase) => {
     const m = source(sample)?.metadata;
-    return m?.person ? `${m.value || '—'} · ${displayCuberName(m.person, isZh)}`
+    return m?.person ? `${m.value || '—'} ${displayCuberName(m.person, isZh)}`
       : source(sample) ? `${tr({ zh: '来源', en: 'Source' })} #${source(sample)!.id}`
       : `${tr({ zh: '样例', en: 'Case' })} ${sample.id.startsWith('intake-') ? sample.id.slice(7, 15) : sample.id}`;
   };
@@ -198,7 +198,7 @@ export default function RegressionResults({ title: heading }: { title?: ReactNod
     </header>
     <div className="gt-regression-summary">
       {initialLoading && <SkeletonBlock style={{ width: 200, height: 16 }} />}
-      {history && !initialLoading && <span>{tr({ zh: '启用 ' + approvedCount + ' · 待办 ' + (catalog.length - approvedCount), en: approvedCount + ' active · ' + (catalog.length - approvedCount) + ' pending' })}</span>}
+      {history && !initialLoading && <span>{tr({ zh: '启用 ' + approvedCount + ' 待办 ' + (catalog.length - approvedCount), en: approvedCount + ' active ' + (catalog.length - approvedCount) + ' pending' })}</span>}
       {run && <strong data-result={run.status}>{tr(STATUS[run.status])}</strong>}
       {stale && <span className="gt-stale">{tr({ zh: '代码已变更', en: 'Code changed' })}<InfoTooltip iconSize={14} content={tr({ zh: '所选运行发生在代码修改之前，不能代表当前代码。', en: 'The selected run predates code changes and does not verify the current code.' })} /></span>}
       {history && !initialLoading && approvedCount === 0 && <span className="gt-stale">{tr({ zh: '暂无启用样例', en: 'No active cases' })}</span>}
@@ -211,15 +211,15 @@ export default function RegressionResults({ title: heading }: { title?: ReactNod
         <label className="gt-filter-label"><span>{tr({ zh: '检查历史', en: 'Check history' })}</span>
           <select className="gt-filter-select" value={run?.id ?? ''} onChange={e => { setRunId(e.target.value); setCasePage(1); }}>
             {!history?.runs.length && <option value="">{tr(!history && !error ? { zh: '加载中…', en: 'Loading…' } : { zh: '还没有检查记录', en: 'No checks recorded yet' })}</option>}
-            {history?.runs.map(item => <option key={item.id} value={item.id}>{new Date(item.startedAt).toLocaleString()} · {tr(STATUS[item.status])}</option>)}
+            {history?.runs.map(item => <option key={item.id} value={item.id}>{new Date(item.startedAt).toLocaleString()}&ensp;{tr(STATUS[item.status])}</option>)}
           </select>
         </label>
         <button className="gt-refresh" type="button" disabled={!offset || loading} onClick={() => { setOffset(Math.max(0, offset - 20)); setRunId(''); }}>{tr({ zh: '较新记录', en: 'Newer' })}</button>
         <button className="gt-refresh" type="button" disabled={loading || history?.hasMore === false || !history?.runs.length || history.runs.length < 20} onClick={() => { setOffset(offset + 20); setRunId(''); }}>{tr({ zh: '更早记录', en: 'Older' })}</button>
       </div>
       {run && <div className="gt-run-summary">
-        <span>{tr({ zh: '程序检查：通过 ' + run.passed + ' · 失败 ' + run.failed + ' · 跳过 ' + (run.skipped ?? 0), en: 'Program checks: ' + run.passed + ' passed · ' + run.failed + ' failed · ' + (run.skipped ?? 0) + ' skipped' })}</span>
-        <small>{run.commit.slice(0, 10) || '—'}{run.dirty && tr({ zh: ' + 本地修改', en: ' + local changes' })} · {run.fingerprint.slice(0, 12)}</small>
+        <span>{tr({ zh: '程序检查：通过 ' + run.passed + ' 失败 ' + run.failed + ' 跳过 ' + (run.skipped ?? 0), en: 'Program checks: ' + run.passed + ' passed ' + run.failed + ' failed ' + (run.skipped ?? 0) + ' skipped' })}</span>
+        <small>{run.commit.slice(0, 10) || '—'}{run.dirty && tr({ zh: ' + 本地修改', en: ' + local changes' })}&ensp;{run.fingerprint.slice(0, 12)}</small>
         {!!run.errors.length && <p className="gt-run-errors">{tr({ zh: `检查发现 ${run.errors.length} 项错误`, en: `Errors found: ${run.errors.length}` })}</p>}
       </div>}
       {history?.scope === 'local' && <p className="gt-run-note">{tr(syncState === 'done' ? { zh: '本机记录已同步', en: 'Local records synchronized' } : syncState === 'failed' ? { zh: '本机记录已保存，刷新重试同步。', en: 'Saved locally. Refresh to retry sync.' } : { zh: '正在同步本机记录…', en: 'Synchronizing local records…' })}</p>}
@@ -254,7 +254,7 @@ export default function RegressionResults({ title: heading }: { title?: ReactNod
         <div className="gt-section-head">{tr({ zh: '样例', en: 'Cases' })}<span>{initialLoading ? <SkeletonBlock style={{ width: 24 }} /> : cases.length}</span></div>
         {initialLoading ? <ContentSkeleton variant="table" rows={pageSize} columns={2} label={tr({ zh: '正在加载样例…', en: 'Loading cases…' })} /> : pageCases.map(sample => <button type="button" key={sample.id} className={'gt-candidate' + (selected?.id === sample.id ? ' is-selected' : '')} aria-pressed={selected?.id === sample.id} onClick={() => setCaseId(sample.id)}>
           <span className="gt-candidate-main"><strong>{shortTitle(sample)}</strong><span data-result={run?.cases.find(item => item.id === sample.id)?.status ?? 'not-run'}>{tr(STATUS[run?.cases.find(item => item.id === sample.id)?.status ?? 'not-run'])}</span></span>
-          <span className="gt-candidate-sub">{tr(CASE_STATUS[workflowStatus(sample)])} · {title(sample)}</span>
+          <span className="gt-candidate-sub">{tr(CASE_STATUS[workflowStatus(sample)])}&ensp;{title(sample)}</span>
         </button>)}
         {!initialLoading && <nav className="gt-pages" aria-label={tr({ zh: '样例分页', en: 'Case pages' })}>
           <button className="gt-page-button" type="button" disabled={page <= 1} aria-label={tr({ zh: '上一页样例', en: 'Previous cases' })} onClick={() => setCasePage(page - 1)}><ChevronLeft size={16} /></button>

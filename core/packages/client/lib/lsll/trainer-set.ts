@@ -165,7 +165,7 @@ export function lsllScopeLabel(scope: string | null): { en: string; zh: string }
   if (!category) return { en: 'with algs', zh: '已收录' };
   const letter = categoryBySlug(category)?.letter ?? category.toUpperCase();
   if (eoBad == null) return { en: letter, zh: letter };
-  return { en: `${letter} · ${eoBad}EO`, zh: `${letter} 翻${eoBad}棱` };
+  return { en: `${letter} ${eoBad}EO`, zh: `${letter} 翻${eoBad}棱` };
 }
 
 /** 「选 case」按钮的去处 —— 虚拟集没有 select 页,回它自己的浏览页挑范围。 */

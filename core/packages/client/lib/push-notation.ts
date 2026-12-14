@@ -1,4 +1,4 @@
-// Explicit quarter-turn pushes from a two-hand home grip.
+// Explicit quarter-turn pushes with the driving hand in its home grip.
 export const pushRules = [
   { token: "D'p", hand: 'L', finger: 'ring', label: ['左无名指', 'Left ring finger'], layer: 'low', dir: 1 },
   { token: 'Dp', hand: 'R', finger: 'ring', label: ['右无名指', 'Right ring finger'], layer: 'low', dir: -1 },

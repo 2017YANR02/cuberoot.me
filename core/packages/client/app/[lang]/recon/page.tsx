@@ -743,7 +743,7 @@ export default function ReconListPage() {
     filters.official ? officialItems.find(item => item.value === filters.official)?.label : '',
     recordKind !== 'all' ? recordKindItems.find(item => item.value === recordKind)?.label : '',
     unsolvedOnly ? tr({ zh: '未还原', en: 'Unsolved' }) : '',
-  ].filter(Boolean).join(' · ') || tr({ zh: '所有', en: 'All' });
+  ].filter(Boolean).join(' ') || tr({ zh: '所有', en: 'All' });
   const filterGroups = [
     {
       label: tr({ zh: '比赛类型', en: 'Competition type' }),

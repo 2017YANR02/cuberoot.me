@@ -14,8 +14,9 @@ import { type ReactNode, type RefObject } from 'react';
 import ReconEnginePlayer from './ReconEnginePlayer';
 
 export default function ReconPlayerCanvas({
-  event, scramble, displayText, playerRef, fillPane = false, hideControls = false, fullscreenButton, showScrambleNet = true,
+  solveSeconds, event, scramble, displayText, playerRef, fillPane = false, hideControls = false, fullscreenButton, showScrambleNet = true,
 }: {
+  solveSeconds?: number | null;
   event: string;
   showScrambleNet?: boolean;
   /** 原始打乱(各 player 内部自行处理紧凑/canonical 形) */
@@ -34,6 +35,7 @@ export default function ReconPlayerCanvas({
 
   return (
     <ReconEnginePlayer
+      solveSeconds={solveSeconds}
       event={event}
       showScrambleNet={showScrambleNet}
       scramble={scramble}

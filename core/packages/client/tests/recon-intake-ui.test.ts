@@ -39,7 +39,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 async function render() { await act(async () => root.render(createElement(ReconIntakeAction, { solve, snapshot, host }))); }
 async function click(text: string) { await act(async () => button(text).click()); }
 it('collects the confirmed snapshot without overwriting the original recording', async () => {
-  await render(); await click('Collect sample'); await click('Confirm correct · Queue tests');
+  await render(); await click('Collect sample'); await click('Confirm and queue tests');
   expect(mocks.submit).toHaveBeenCalledTimes(1);
   expect(mocks.submit.mock.calls[0][1]).toMatchObject({ verdict: 'correct', observed: snapshot,
     recording: { scramble: 'R', moves: solve.moves }, annotations: [] });
@@ -47,7 +47,7 @@ it('collects the confirmed snapshot without overwriting the original recording',
 it('keeps the selected source identity on the recorded solve when collecting', async () => {
   const linkedSolve = { ...solve, scrambleSource: { kind: 'manual' as const, identity: `recon-test:123:${'a'.repeat(32)}` } };
   await act(async () => root.render(createElement(ReconIntakeAction, { solve: linkedSolve, snapshot, host })));
-  await click('Collect sample'); await click('Confirm correct · Queue tests');
+  await click('Collect sample'); await click('Confirm and queue tests');
   expect(mocks.submit.mock.calls[0][1]).toMatchObject({ sourceReconId: 123,
     sourceReconHash: 'a'.repeat(32), source: 'https://cuberoot.me/recon/123', recording: { scramble: 'R' } });
 });
@@ -59,8 +59,8 @@ it('collects from the post-solve recap toolbar using that report’s snapshot', 
   })));
   await vi.waitFor(() => expect(container.querySelector('.shell-recap-head .ri-action')).not.toBeNull());
   await click('Collect sample');
-  await vi.waitFor(() => expect(button('Confirm correct · Queue tests').disabled).toBe(false));
-  await click('Confirm correct · Queue tests');
+  await vi.waitFor(() => expect(button('Confirm and queue tests').disabled).toBe(false));
+  await click('Confirm and queue tests');
   expect(mocks.submit).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({
     recording: expect.objectContaining({ scramble: solve.scramble, moves: solve.moves }),
     observed: snapshot, verdict: 'correct',
@@ -73,7 +73,7 @@ it('opens the shared replay, binds a step annotation to encoder indices and subm
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Rotation must follow this trigger');
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await click('Add annotation and continue'); await click('Submit annotations · Needs correction');
+  await click('Add annotation and continue'); await click('Submit annotations for correction');
   const input = mocks.submit.mock.calls[0][1];
   expect(input.verdict).toBe('needs-fix');
   expect(input.annotations[0]).toMatchObject({ range: { fromIdx: 0, toIdx: 0 }, problem: 'Rotation must follow this trigger' });

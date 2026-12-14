@@ -3,6 +3,7 @@
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import BoolToggle from '@/components/BoolToggle';
+import { HandSkeletonToggle } from '../../video-recon/HandSkeletonToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { CompactSelect } from '@/components/CompactSelect';
 import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
@@ -60,6 +61,8 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const [videoSource, setSource] = useState({ width: 0, height: 0, duration: 0 });
   const workspace = review?.workspace;
   const paintWireframe = review?.view.showWireframe ? workspace?.drawExportWireframe : undefined;
+  const handStatus = review?.view.handStatus;
+  const paintHands = handStatus === 'ready' ? workspace?.drawExportHands : undefined;
   const cubeEngine = review?.cubeEngine ?? 'three';
   const solidFoundation = cubeEngine === 'cubing' && !!review?.solidFoundation;
   const source = review ? { width: review.view.videoSize?.width ?? 0, height: review.view.videoSize?.height ?? 0, duration: review.view.duration } : videoSource;
@@ -228,7 +231,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   useEffect(() => { if (!canEditCaption) closeStyleEditor(); }, [canEditCaption, closeStyleEditor]);
   useEffect(() => { if (styleEditorVisible) stylePanel.current?.focus({ preventScroll: true }); }, [styleEditorVisible]);
   useEffect(closeStyleEditor, [file, closeStyleEditor]);
-  const ready = (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
+  const ready = typeof handStatus !== 'number' && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
   useEffect(() => {
     const url = workspace ? undefined : URL.createObjectURL(file);
     const faces = customFaces.current;
@@ -252,7 +255,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     setOutput(undefined);
     setProgress(undefined);
     return () => { task.current?.abort(); };
-  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe]);
+  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands]);
   const paint = useCallback((time: number) => {
     const layer = canvas.current, player = video.current;
     const ctx = layer?.getContext('2d');
@@ -420,7 +423,10 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       const overlays = selection?.captions !== false;
       const result = await renderReconVideo(file, overlays ? prepared : [], style, percent => {
         if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
-      }, controller.signal, overlays ? cube : undefined, selection ? selection.crop : crop, selection?.range, paintWireframe);
+      }, controller.signal, overlays ? cube : undefined, selection ? selection.crop : crop, selection?.range, paintHands ? (ctx, time, exportCrop) => {
+        paintWireframe?.(ctx, time, exportCrop);
+        paintHands(ctx, time, exportCrop);
+      } : paintWireframe);
       if (controller.signal.aborted) return;
       if (matchesPreview) setOutput(result);
       setProgress(100);
@@ -625,6 +631,8 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const playerSettings = <>
     {workspace?.setShowWireframe && <BoolToggle value={!!review?.view.showWireframe}
       onChange={workspace.setShowWireframe} disabled={busy} label={t('魔方追踪线框', 'Cube tracking wireframe')} />}
+    {workspace?.setShowHands && handStatus !== undefined && <HandSkeletonToggle status={handStatus}
+      onChange={enabled => workspace.setShowHands?.(file, enabled)} disabled={busy} />}
     {event === '3x3' && <BoolToggle value={useCube} onChange={setUseCube} disabled={busy}
       label={t('动画', 'Animation')} />}
     {detectedCrop && !manualCrop && <BoolToggle value={trimBars} onChange={setTrimBars} disabled={busy}

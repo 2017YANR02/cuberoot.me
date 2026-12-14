@@ -67,18 +67,18 @@ export default function ReconIntakeAction({ solve, snapshot, host }: {
   return <div className="ri-action">
     <button className="ri-button" ref={trigger} type="button" onClick={() => { setOpen(v => !v); setError(''); }}
       aria-expanded={open}>{tr({ zh: '收录样本', en: 'Collect sample' })}</button>
-    {saved && <Link href="/recon/ground-truth?view=smart" prefetch={false}>{tr({ zh: '已收录 · 查看样例', en: 'Saved · View case' })}</Link>}
+    {saved && <Link href="/recon/ground-truth?view=smart" prefetch={false}>{tr({ zh: '已收录 查看样例', en: 'Saved, View case' })}</Link>}
     {open && <div ref={panel} className="ri-popover" data-site-surface="popover">
       <label>{tr({ zh: '其他复盘链接（选填，留空使用当前复盘）', en: 'Another replay link (optional; blank uses this replay)' })}
         <span className="ri-input"><input autoComplete="off" className="ri-field ri-link-input" value={link} disabled={busy} onChange={e => { setLink(e.target.value); setTarget(null); }} />
           {link && <ClearButton onClick={() => { if (!busy) { setLink(''); setTarget(null); } }} />}</span>
       </label>
       {unresolvedLink && <button className="ri-button" type="button" disabled={busy} onClick={() => void resolveTarget()}>{tr({ zh: '读取链接', en: 'Load link' })}</button>}
-      {target && <p>{(target.solve.timeMs / 1000).toFixed(3)}s · {target.solve.scramble}</p>}
+      {target && <p>{(target.solve.timeMs / 1000).toFixed(3)}s {target.solve.scramble}</p>}
       <p>{tr({ zh: '确认后保存默认化简步骤为预期，自动测试尚未运行。', en: 'Confirmation saves the default simplified steps as expected output. Automated tests have not run yet.' })}</p>
       {!snapshot && !target && <p>{tr({ zh: '等待复盘完成；第一版支持标准三阶 CFOP。', en: 'Waiting for reconstruction. Version 1 supports standard 3×3 CFOP.' })}</p>}
       <button className="ri-button ri-primary" type="button" disabled={busy || unresolvedLink || (!snapshot && !target)} onClick={() => void choose('correct')}>
-        {tr({ zh: '确认正确并收录 · 待测试', en: 'Confirm correct · Queue tests' })}</button>
+        {tr({ zh: '确认收录并加入测试队列', en: 'Confirm and queue tests' })}</button>
       <button className="ri-button" type="button" disabled={busy || unresolvedLink} onClick={() => void choose('needs-fix')}>
         {tr({ zh: '批注问题并收录', en: 'Annotate and collect' })}</button>
       {error && <p role="alert">{error}</p>}
@@ -164,7 +164,7 @@ export function ReconIntakeEditor({ solve, host, mode, source, existing, onClose
       {error && <p role="alert">{error}</p>}
       <button className="ri-button ri-primary" type="button" disabled={saving || !snapshot || (mode === 'needs-fix' && !annotations.length && !problem.trim())} onClick={() => void save()}>
         {mode === 'correct' ? tr({ zh: '确认当前复盘正确并收录', en: 'Confirm this reconstruction and collect' })
-          : tr({ zh: '提交批注 · 待修正', en: 'Submit annotations · Needs correction' })}</button>
+          : tr({ zh: '提交批注并标为待修正', en: 'Submit annotations for correction' })}</button>
     </section>
   </div>;
 }

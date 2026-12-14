@@ -16,8 +16,21 @@
     pointer-events: none;
 }
 
-.cuber-recon-backview-control { display: inline-flex; }
+.cuber-recon-options .bool-toggle {
+    align-self: stretch;
+    justify-content: space-between;
+    gap: 24px;
+}
 
 .cuber-recon-preview .sim-stage-select .compact-select-trigger {
     font-size: inherit;
 }
+
+.recon-fingertricks {
+    --pad: 12px;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    --frost: var(--background);
+}
+
+.recon-fingertricks [data-side=R] { --hand: var(--accent); }
+.recon-fingertricks [data-side=L] { --hand: var(--signal-info); }

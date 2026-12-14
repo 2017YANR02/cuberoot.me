@@ -2155,7 +2155,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
         )}
 
         <div className="submit-form-pane">
-          {readOnly && <p className="submit-readonly-notice">{tr({ zh: '仅查看 · 只有添加者和管理员可以修改', en: 'Read only · Only the submitter and administrators can edit' })}</p>}
+          {readOnly && <p className="submit-readonly-notice">{tr({ zh: '仅查看，只有添加者和管理员可以修改', en: 'Read only, Only the submitter and administrators can edit' })}</p>}
           <fieldset className="submit-form" disabled={readOnly || saving} aria-label={tr({ zh: '复盘内容', en: 'Reconstruction content' })}>
             {!isEditing && !fromId && authUser && (
               <button type="button" className="submit-reuse-btn" onClick={() => setReuseOpen(true)}>
@@ -2372,7 +2372,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                             </button>
                           )}
                           {selectedRoundStyle === 'stage' && ROUNDS_FALLBACK.map(r => (
-                            <button type="button" key={r} className={`compact-select-option${form.round === r ? ' active' : ''}`}
+                            <button type="button" key={r} aria-pressed={form.round === r} className={`compact-select-option${form.round === r ? ' active' : ''}`}
                               onClick={() => { setField('round', r); close(); }}>
                               {localizeRound(r, t)}
                             </button>

@@ -33,11 +33,11 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
       const examples=executionExamples(comparison);
       function show(hit:F2lTransferHit) {
         setOpenPair(undefined);
-        setSelected(previous=>({hit,title:caseName+' · '+seconds(hit.timeMs)+' s · '+hit.label+' '+hit.slot,run:(previous?.run ?? 0)+1}));
+        setSelected(previous=>({hit,title:caseName+' '+seconds(hit.timeMs)+' s '+hit.label+' '+hit.slot,run:(previous?.run ?? 0)+1}));
       }
       return <article key={stage.key+role+name} className="rr-panel" data-case={name} data-site-surface="panel">
-        <small>{stage.label} · {role === 'recorded' ? t('本局专项','Recorded case') : t('复测公式','Retest case')}</small>
-        <h4>{caseName}{!!previousRounds?.length && <small> · {t('本轮','Current round')}</small>}</h4>
+        <small>{stage.label}&ensp;{role === 'recorded' ? t('本局专项','Recorded case') : t('复测公式','Retest case')}</small>
+        <h4>{caseName}{!!previousRounds?.length && <small>&ensp;{t('本轮','Current round')}</small>}</h4>
         {reading && <p>{reading}</p>}
         <table aria-label={caseName}><thead><tr><th scope="col">{t('指标','Metric')}</th>
           {periods.map(([key,,label]) => <th key={key} scope="col">{label}</th>)}</tr></thead><tbody>
@@ -47,32 +47,32 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
           <tr><th scope="row">{t('执行中位数（秒）','Median execution (s)')}</th><td>{seconds(before.executionMs)}</td><td>{seconds(after.executionMs)}</td></tr>
         </tbody></table>
         {periods.map(([key, period, label]) => period.count < MIN_TRANSFER_SOLVES && <p key={key}>
-          <strong>{t(label+'样本不足',label+' · limited sample')}</strong>
-          {t('，至少需要 '+MIN_TRANSFER_SOLVES+' 局同公式记录。',' · At least '+MIN_TRANSFER_SOLVES+' matching solves needed.')}</p>)}
+          <strong>{t(label+'样本不足',label+' limited sample')}</strong>
+          {t('，至少需要 '+MIN_TRANSFER_SOLVES+' 局同公式记录。',' At least '+MIN_TRANSFER_SOLVES+' matching solves needed.')}</p>)}
         {examples.length>0 && <div className="rr-actions"><button className="rr-action" type="button" aria-expanded={openPair===stage.key+role+name}
           onClick={()=>{setSelected(undefined);setOpenPair(openPair===stage.key+role+name ? undefined : stage.key+role+name);}}>
-          {openPair===stage.key+role+name ? t('收起对照','Close comparison') : t('并排回放','Compare replays')} · {examples[0].label} / {examples[1].label} · {examples[0].slot}
+          {openPair===stage.key+role+name ? t('收起对照','Close comparison') : t('并排回放','Compare replays')}&ensp;{examples[0].label} / {examples[1].label}&ensp;{examples[0].slot}
         </button></div>}
         {origin && set && caseId && openPair!==stage.key+role+name && (reading || after.count>=MIN_TRANSFER_SOLVES) && <div className="rr-actions"><StagePractice stage={stage} origin={origin} exact={{set,id:caseId,name}}
           executionHit={examples[1]} slot={examples[1]?.slot ?? stage.slot} practiceRole={role} goal={examples.length || after.executionMs!=null && before.executionMs!=null && after.executionMs>before.executionMs ? 'execution' : 'recognition'}/></div>}
         <GuidedResults goals={goals}/>
         {previousRounds?.map(({start,comparison:c},i)=><details key={start} className="rr-prior-round"><summary>
-          {t('第 '+(i+1)+' 轮','Round '+(i+1))} · {t('练后命中 '+c.after.count+' 局',c.after.count+' matching solves after practice')}</summary>
-          <p>{t('练前 → 练后','Before → after')} · {c.before.count} → {c.after.count} {t('局','solves')}</p>
+          {t('第 '+(i+1)+' 轮','Round '+(i+1))}&ensp;{t('练后命中 '+c.after.count+' 局',c.after.count+' matching solves after practice')}</summary>
+          <p>{t('练前 → 练后','Before → after')}&ensp;{c.before.count} → {c.after.count} {t('局','solves')}</p>
           <p>{t('起手前中位数','Median entry')} {seconds(c.before.recognitionMs)} → {seconds(c.after.recognitionMs)} s
-            {' · '}{t('执行中位数','Median execution')} {seconds(c.before.executionMs)} → {seconds(c.after.executionMs)} s</p>
+            {' '}{t('执行中位数','Median execution')} {seconds(c.before.executionMs)} → {seconds(c.after.executionMs)} s</p>
           {Math.min(c.before.count,c.after.count)<MIN_TRANSFER_SOLVES && <small>{t('样本不足','Limited sample')}</small>}
           <div className="rr-actions">{c.after.hits.map(hit=><button className="rr-action" type="button" key={hit.solveId+':'+hit.range.firstMoveIndex}
-            onClick={()=>show(hit)}>▷ {seconds(hit.timeMs)} s · {hit.label} {hit.slot}</button>)}</div>
+            onClick={()=>show(hit)}>▷ {seconds(hit.timeMs)} s {hit.label} {hit.slot}</button>)}</div>
         </details>)}
         {periods.map(([key, period, label]) => period.hits.length > 0 && <details key={key} open={key === 'after'}>
-          <summary>{t(label+'命中记录',label+' · matching segments')} · {period.hits.length}</summary>
+          <summary>{t(label+'命中记录',label+' matching segments')}&ensp;{period.hits.length}</summary>
           <div className="rr-actions">{period.hits.map(hit => {
-            const title = caseName+' · '+seconds(hit.timeMs)+' s · '+hit.label+' '+hit.slot;
+            const title = caseName+' '+seconds(hit.timeMs)+' s '+hit.label+' '+hit.slot;
             return <button className="rr-action" key={hit.solveId+':'+hit.range.firstMoveIndex} type="button"
               data-solve={hit.solveId} aria-label={t('回放 ','Play ')+title}
               onClick={() => show(hit)}>
-              ▷ {seconds(hit.timeMs)} s · {hit.label} {hit.slot}</button>;
+              ▷ {seconds(hit.timeMs)} s {hit.label} {hit.slot}</button>;
           })}</div></details>)}
       </article>;
     })}</div>
@@ -82,7 +82,7 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
     {selected && <div className="rr-panel rr-transfer-player" key={selected.run}>
       <div className="rr-heading"><strong>{selected.title}</strong><button type="button" onClick={() => setSelected(undefined)}>{t('收起回放','Close replay')}</button></div>
       <p>{t('整局时间轴','Full solve timeline')} {seconds(selected.hit.range.startMs)}–{seconds(selected.hit.range.endMs)} s
-        {' · '}{t('起手前','Entry')} {seconds(selected.hit.recognitionMs)} s · {t('执行','Execution')} {seconds(selected.hit.executionMs)} s</p>
+        {' '}{t('起手前','Entry')} {seconds(selected.hit.recognitionMs)} s {t('执行','Execution')} {seconds(selected.hit.executionMs)} s</p>
       <SegmentPlayer hit={selected.hit}/>
     </div>}
   </section>;

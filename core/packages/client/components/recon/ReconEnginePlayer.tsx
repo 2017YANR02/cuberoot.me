@@ -44,8 +44,9 @@ import './recon-engine-player.css';
 const NXN_RE = /^[2-7]x[2-7]x[2-7]$/;
 
 export default function ReconEnginePlayer({
-  event, scramble, solution, anchorAtEnd = false, playerRef, fillPane = false, backView, hideControls = false, fullscreenButton, showScrambleNet = true,
+  solveSeconds, event, scramble, solution, anchorAtEnd = false, playerRef, fillPane = false, backView, hideControls = false, fullscreenButton, showScrambleNet = true,
 }: {
+  solveSeconds?: number | null;
   event: string;
   showScrambleNet?: boolean;
   scramble: string;
@@ -97,7 +98,7 @@ export default function ReconEnginePlayer({
   }
   if (NXN_RE.test(puzzleId) || puzzleId === 'mirror' || puzzleId === 'mirror2') {
     return (
-      <CuberReconPlayer showPlaybackOptions
+      <CuberReconPlayer showPlaybackOptions solveSeconds={solveSeconds}
         backView={backView}
         showScrambleNet={showScrambleNet}
         reconText={solution}

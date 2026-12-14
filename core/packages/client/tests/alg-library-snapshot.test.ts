@@ -1,4 +1,4 @@
-import { gunzipSync } from 'node:zlib';
+import { loadLibrarySource } from '@/lib/alg-library-cache';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 import { GET, generateStaticParams } from '@/app/api/alg/snapshot/[puzzle]/[set]/route';
@@ -6,15 +6,26 @@ import { loadAlg } from '@cuberoot/shared/alg';
 
 afterEach(() => vi.unstubAllGlobals());
 describe('public algorithm snapshots', () => {
-  it('serves a lossless compressed snapshot and prebuilds large sets', async () => {
+  it('serves directly readable JSON and prebuilds large sets', async () => {
     const data = { puzzle: '3x3', set: '1lll', cases: [], source: 'public', scrapedAt: '' };
     const fetcher = vi.fn(async () => Response.json(data));
     vi.stubGlobal('fetch', fetcher);
     const response = await GET(new Request('http://localhost/api/alg/snapshot/3x3/1lll'), { params: Promise.resolve({ puzzle: '3x3', set: '1lll' }) });
-    expect(response.headers.get('Content-Encoding')).toBe('gzip');
-    expect(JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())).toString())).toEqual(data);
+    expect(response.headers.has('Content-Encoding')).toBe(false);
+    expect(await response.json()).toEqual(data);
     expect(generateStaticParams()).toContainEqual({ puzzle: '3x3', set: '1lll' });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it.each(['pll', 'oll'])('loads %s from the snapshot when the live API fails', async set => {
+    const data = { puzzle: '3x3', set, cases: [], source: 'snapshot', scrapedAt: '' };
+    vi.stubGlobal('fetch', async () => Response.json(data));
+    const path = `/api/alg/snapshot/3x3/${set}`;
+    const snapshot = await GET(new Request(`https://localhost${path}`), { params: Promise.resolve({ puzzle: '3x3', set }) });
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url === path) return snapshot;
+      throw new TypeError('Live API unreachable');
+    });
+    expect(await loadLibrarySource('3x3', set)).toMatchObject({ set, source: 'snapshot' });
   });
   it('does not turn a failed upstream read into a cached empty set', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));

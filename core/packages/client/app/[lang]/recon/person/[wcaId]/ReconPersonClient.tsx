@@ -129,7 +129,7 @@ export default function ReconPersonClient() {
   const displayName = identity.name ? displayCuberName(identity.name, isZh) : wcaId;
   useDocumentTitle(
     `${identity.name ? displayCuberName(identity.name, true) : wcaId} 的复盘`,
-    `${identity.name ? displayCuberName(identity.name, false) : wcaId} · Reconstructions`,
+    `${identity.name ? displayCuberName(identity.name, false) : wcaId} Reconstructions`,
   );
 
   // 自己的页面优先用登录头像

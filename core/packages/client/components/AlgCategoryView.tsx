@@ -403,7 +403,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
     const fallback = tr({ zh: '公式库', en: 'Algorithms'
     });
     if (!puzzleParam || !set) return fallback;
-    return `${puzzleParam} · ${setHeading}`;
+    return `${puzzleParam} ${setHeading}`;
   })();
   // Curated child routes own their server metadata; do not overwrite it after hydration.
   useDocumentTitle(algSetTitle, algSetTitle, !collection);
@@ -1001,7 +1001,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
   };
   const subgroupDisplay = (
     slugLevel === 'sub' && subParentSlug && subgroupSlug
-      ? `${dispToken(subParentSlug)} · ${dispToken(subgroupSlug)}`
+      ? `${dispToken(subParentSlug)} ${dispToken(subgroupSlug)}`
       : subgroupSlug
         ? dispToken(subgroupSlug)
         : ''

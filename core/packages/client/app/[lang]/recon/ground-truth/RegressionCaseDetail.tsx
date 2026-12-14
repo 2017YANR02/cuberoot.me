@@ -82,7 +82,7 @@ export default function RegressionCaseDetail({ intakeId, replaySource, onChange,
 
   return <div className="ri-case-detail">
     {renderHeader(item ? <InfoTooltip iconSize={16} ariaLabel={tr({ zh: '收录详情', en: 'Collection details' })} content={[
-      tr(statuses[item.status]) + ' · v' + item.revision,
+      tr(statuses[item.status]) + ' v' + item.revision,
       tr({ zh: '实录用时', en: 'Recorded time' }) + ' ' + (item.input.recording.timeMs / 1000).toFixed(3) + 's',
       new Date(item.createdAt).toLocaleString(),
       item.claimedBy && tr({ zh: 'AI 已领取', en: 'Claimed by AI' }),
@@ -96,9 +96,9 @@ export default function RegressionCaseDetail({ intakeId, replaySource, onChange,
       <details open={reportOpen} onToggle={event => setReportOpen(event.currentTarget.open)}><MoreToggle as="summary">{tr({ zh: '复盘播放与分析', en: 'Playback and analysis' })}</MoreToggle>
         <ReconstructReport solve={recordingSolve(item.input.recording, item.id)} host={{ ...host, renderIntakeAction: undefined }} isZh={isZh} hideActions hideDate />
       </details>
-      {!!item.input.annotations.length && <details><MoreToggle as="summary">{tr({ zh: '问题批注', en: 'Annotations' })} · {item.input.annotations.length}</MoreToggle>
+      {!!item.input.annotations.length && <details><MoreToggle as="summary">{tr({ zh: '问题批注', en: 'Annotations' })}&ensp;{item.input.annotations.length}</MoreToggle>
       {item.input.annotations.map(note => <div className="ri-note" key={note.id}>
-        <strong>{note.range ? `${note.range.fromIdx + 1}–${note.range.toIdx + 1}` : tr({ zh: '整条复盘', en: 'Whole replay' })} · {note.problem}</strong>
+        <strong>{note.range ? `${note.range.fromIdx + 1}–${note.range.toIdx + 1}` : tr({ zh: '整条复盘', en: 'Whole replay' })}&ensp;{note.problem}</strong>
         <pre>{note.observed}</pre><p>{note.expectedAlgorithm}</p><p>{note.expectedEffect}</p>
       </div>)}
       </details>}
@@ -111,11 +111,11 @@ export default function RegressionCaseDetail({ intakeId, replaySource, onChange,
       </div>
       <details><MoreToggle as="summary">{tr({ zh: '测试与修改历史', en: 'Test and revision history' })}</MoreToggle>
       <h3>{tr({ zh: '测试历史', en: 'Test history' })}</h3>
-        {detail!.runs.map((run, i) => <details key={run.payload?.id ?? i}><MoreToggle as="summary">v{run.revision} · {run.payload && tr(runStatuses[run.payload.status])} · {run.created_at}</MoreToggle>
+        {detail!.runs.map((run, i) => <details key={run.payload?.id ?? i}><MoreToggle as="summary">v{run.revision}&ensp;{run.payload && tr(runStatuses[run.payload.status])}&ensp;{run.created_at}</MoreToggle>
           <pre>{text(run.payload?.actual)}</pre>{!!run.payload?.errors.length && <p>{tr({zh:`检查发现 ${run.payload.errors.length} 项错误`, en:`Errors found: ${run.payload.errors.length}`})}</p>}</details>)}
       <h3>{tr({ zh: '批注与预期版本', en: 'Annotation and expectation history' })}</h3>
         {detail!.revisions.map(revision => <details key={revision.revision}>
-          <MoreToggle as="summary">v{revision.revision} · {new Date(revision.created_at).toLocaleString()}</MoreToggle>
+          <MoreToggle as="summary">v{revision.revision}&ensp;{new Date(revision.created_at).toLocaleString()}</MoreToggle>
           {revision.input.annotations.map(note => <div key={note.id}><p>{note.problem}</p><pre>{note.expectedAlgorithm}</pre><p>{note.expectedEffect}</p></div>)}
           <pre>{text(revision.expected ?? revision.input.observed)}</pre>
         </details>)}</details>

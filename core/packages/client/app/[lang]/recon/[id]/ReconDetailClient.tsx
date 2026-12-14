@@ -426,6 +426,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
         {/* 有解法 → 播放复盘;无解法(只录了 WCA 成绩 + 打乱)→ alg 为空,
             player 停在 setup(打乱)后的 3D 状态,至少能看到这个打乱。 */}
         <ReconPlayerCanvas
+          solveSeconds={isBldEvent(solve.event) ? solve.execTime : solve.rawTime}
           showScrambleNet={!scrambleCubeOrder}
           event={solve.event}
           scramble={scramble}

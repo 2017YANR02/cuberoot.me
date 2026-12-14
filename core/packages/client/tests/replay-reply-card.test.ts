@@ -24,7 +24,7 @@ it('preserves partial retest rows without inventing a median or a recurring targ
     await act(() => root.render(createElement(ReplayReplyCard, {report, children: '原始依据'})));
     expect(node.textContent).toContain('练前 2/5，练后 0/5');
     expect(node.querySelector('.rr-median')?.textContent).toContain('—');
-    expect(node.textContent).toContain('1.100 · DNF');
+    expect(node.textContent).toContain('1.100 DNF');
     expect(node.textContent).not.toContain('用时缩短');
     const analysis = [...node.querySelectorAll('button')].find(button => button.textContent === '本局分析')!;
     await act(() => analysis.click());

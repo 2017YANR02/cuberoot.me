@@ -257,7 +257,7 @@ function CaptureDialog({ owner, solve, onClose }: { owner: string; solve: Solve;
       data-site-surface="panel" onKeyDownCapture={event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
       <div className="ri-heading"><h2>{tr({ zh: '采集视频样本', en: 'Collect a video sample' })}</h2>
         <button className="ri-button" type="button" onClick={close}>{tr({ zh: '关闭', en: 'Close' })}</button></div>
-      <p className="rc-summary">{(shownRecording.timeMs / 1000).toFixed(3)} s · {shownRecording.model} · {moves.length} {tr({ zh: '条动作', en: 'moves' })}</p>
+      <p className="rc-summary">{(shownRecording.timeMs / 1000).toFixed(3)} s {shownRecording.model}&ensp;{moves.length} {tr({ zh: '条动作', en: 'moves' })}</p>
       <p className="rc-scramble">{shownRecording.scramble}</p>
       <div className="rc-controls">
         <input ref={fileInput} type="file" hidden accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" onChange={event => {
@@ -276,8 +276,8 @@ function CaptureDialog({ owner, solve, onClose }: { owner: string; solve: Solve;
         : stage === 'uploading' ? `${tr({ zh: '上传', en: 'Uploading' })} ${Math.round(progress * 100)}%`
         : stage === 'verifying' ? tr({ zh: '确认文件完整性…', en: 'Verifying the complete file…' })
         : stage === 'syncing' ? tr({ zh: '保存对齐点…', en: 'Saving alignment…' })
-        : ready ? capture.sync ? tr({ zh: '已保存 · 对齐点已记录 · 待审核', en: 'Saved · Alignment recorded · Awaiting review' })
-          : tr({ zh: '已保存 · 待对齐', en: 'Saved · Awaiting alignment' })
+        : ready ? capture.sync ? tr({ zh: '已保存，对齐点已记录，待审核', en: 'Saved, Alignment recorded, Awaiting review' })
+          : tr({ zh: '已保存 待对齐', en: 'Saved, Awaiting alignment' })
         : draft ? tr({ zh: '上传未完成，可选择同一原视频续传。', en: 'Upload incomplete. Select the same original to resume.' })
         : tr({ zh: '原片与这把的打乱、动作和姿态一起私有保存。', en: 'The original, scramble, moves and orientation are saved privately together.' })}</p>
       {draft && <p className="rc-filename">{draft.input.video.filename}</p>}
@@ -289,16 +289,16 @@ function CaptureDialog({ owner, solve, onClose }: { owner: string; solve: Solve;
           <button className="ri-button" type="button" disabled={busy} onClick={() => mark(0)}>{tr({ zh: '标记第一步', en: 'Mark first move' })}</button>
           <button className="ri-button" type="button" disabled={busy} onClick={() => mark(moves.length - 1)}>{tr({ zh: '标记最后一步', en: 'Mark last move' })}</button>
           <select className="ri-field" aria-label={tr({ zh: '选择动作', en: 'Select move' })} value={moveIndex} disabled={busy} onChange={event => setMoveIndex(Number(event.target.value))}>
-            {moves.map((move, index) => <option key={index} value={index}>{index + 1}. {move.m} · {(move.ts / 1000).toFixed(3)} s</option>)}
+            {moves.map((move, index) => <option key={index} value={index}>{index + 1}. {move.m}&ensp;{(move.ts / 1000).toFixed(3)} s</option>)}
           </select>
           <button className="ri-button" type="button" disabled={busy || (anchors.length >= 20 && !anchors.some(a => a.moveIndex === moveIndex))} onClick={() => mark(moveIndex)}>{tr({ zh: '标记所选动作', en: 'Mark selected move' })}</button>
         </div>
         <ul className="rc-anchors">{anchors.map(anchor => <li key={anchor.moveIndex}>
-          <span>{anchor.moveIndex + 1}. {moves[anchor.moveIndex]?.m} · {(anchor.videoTimeMs / 1000).toFixed(3)} s</span>
+          <span>{anchor.moveIndex + 1}. {moves[anchor.moveIndex]?.m}&ensp;{(anchor.videoTimeMs / 1000).toFixed(3)} s</span>
           <button className="ri-button" type="button" disabled={busy} onClick={() => setAnchors(points => points.filter(a => a.moveIndex !== anchor.moveIndex))}>{tr({ zh: '移除', en: 'Remove' })}</button>
         </li>)}</ul>
         {anchors.length >= 2 && !mapped && <p role="alert">{tr({ zh: '请检查动作顺序、视频时刻及重复的设备时间。', en: 'Check move order, video times and duplicate device timestamps.' })}</p>}
-        {mapped && <p className="rc-status">{tr({ zh: '最大对齐偏差', en: 'Maximum anchor error' })}: {mapped.maxResidualMs.toFixed(1)} ms · {mapped.warnings.map(syncWarningText).join(' · ')}</p>}
+        {mapped && <p className="rc-status">{tr({ zh: '最大对齐偏差', en: 'Maximum anchor error' })}: {mapped.maxResidualMs.toFixed(1)} ms {mapped.warnings.map(syncWarningText).join(' ')}</p>}
         <button className="ri-button" type="button" disabled={busy || !mapped} onClick={() => void saveSync()}>{tr({ zh: '保存对齐点', en: 'Save alignment' })}</button>
       </div>}
       {error && <p role="alert" className="rc-error">{error}</p>}

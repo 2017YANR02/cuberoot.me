@@ -51,5 +51,5 @@ export default function ReplayPairTraining({fingerprint, label, fallback, origin
   const query = new URLSearchParams({cases:String(result.id),mode:'train'});
   if (token) query.set('replayPractice',token+'.recorded');
   return <AppLink className="rc-action" prefetch={false} target="_blank" rel="noopener noreferrer"
-    href={`/alg/3x3/${result.set}/run?${query}`}>{tr({zh:`练 ${label} · ${result.name}`,en:`Practise ${label} · ${result.name}`})}</AppLink>;
+    href={`/alg/3x3/${result.set}/run?${query}`}>{tr({zh:`练 ${label} ${result.name}`,en:`Practise ${label} ${result.name}`})}</AppLink>;
 }

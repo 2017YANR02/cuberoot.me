@@ -342,7 +342,7 @@ const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '
             const sourceEntry = src && sourceViews?.[src.ori]?.[src.i];
             const sourceName = src && (src.id === selfId ? mirror?.selfName ?? caseContext?.caseObj.name
               : src.id === mirror?.partner.id ? mirror.partner.name : undefined);
-            const source = src && [sourceName, VIEWS[src.ori]].filter(Boolean).join(' · ');
+            const source = src && [sourceName, VIEWS[src.ori]].filter(Boolean).join(' ');
             return (
               <SortableAlgRow key={row.uid} id={row.uid} draggable={!!caseContext}>{dragHandle => <>
               <AlgFormulaRow tags={row.tags} selected={selectedAlgorithms?.[oi] === row.alg} actions={
@@ -444,7 +444,7 @@ const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '
                 />
               </AlgFormulaRow>
                 {reviewGenerated && row.gen && (isFocused || reviewing) && <div className="alg-alg-note alg-generated-notice" role="status">
-                  <div>{tr({ zh: '源公式', en: 'Source algorithm' })}{source && ` · ${source}`} {sourceEntry && !sourceEntry.gen
+                  <div>{tr({ zh: '源公式', en: 'Source algorithm' })}{source && ` ${source}`} {sourceEntry && !sourceEntry.gen
                     ? <code>{sourceEntry.alg}</code>
                     : tr({ zh: mirrorPending ? '正在加载…' : '暂时无法读取', en: mirrorPending ? 'Loading…' : 'Currently unavailable' })}</div>
                   <div>{tr({ zh: '保存时会根据这条源公式重新生成当前公式。', en: 'Saving regenerates this row from the source algorithm.' })}</div>
