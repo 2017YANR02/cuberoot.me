@@ -95,6 +95,20 @@
 .api-reference-starters svg { flex: none; }
 .api-reference-starters code { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
 
+.api-reference-heading { justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+.api-reference-scope-switch { flex: none; }
+.api-reference-lead { color: var(--muted-foreground); }
+.api-reference-notes { margin: 8px 0 16px; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.7; }
+.api-reference-inline-links { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 12px; }
+.api-reference-table-wrap { overflow-x: auto; margin: 10px 0 18px; }
+.api-reference-param-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.6; }
+.api-reference-param-table th,
+.api-reference-param-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-default); text-align: start; vertical-align: top; }
+.api-reference-param-table th { color: var(--muted-foreground); font-weight: 600; white-space: nowrap; }
+.api-reference-param-table td code { font-family: var(--font-mono); font-size: 13px; color: var(--foreground); }
+.api-reference-param-table td:first-child code { color: var(--accent); font-weight: 600; }
+.api-reference-required { display: inline-block; margin-inline-start: 6px; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+
 @media (min-width: 1050px) {
   .api-reference-examples { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }

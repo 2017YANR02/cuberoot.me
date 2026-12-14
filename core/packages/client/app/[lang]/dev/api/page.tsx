@@ -1,13 +1,21 @@
 'use client';
 
-import { useCopy } from '@/hooks/useCopy';
-import { ArrowRight, Copy } from '@app-foundation/icons/lucide';
+import { parseAsString, useQueryStates } from 'nuqs';
 import DevTopbar from '../_shared/DevTopbar';
 import MoreToggle from '@/components/MoreToggle';
 import Link from '@/components/AppLink';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
+import { useIsAdmin } from '@/lib/auth-store';
 import ReferenceCatalog from '../_shared/ReferenceCatalog';
 import { tr } from '@/i18n/tr';
+import { PUBLIC_SECTIONS, PUBLIC_TOPICS } from './public-catalog';
+import {
+  PhotoLookupGuide,
+  PUBLIC_CATALOG_ENTRIES,
+  PublicApiDetail,
+  PublicApiQuickStart,
+} from './PublicApiSections';
 import './api.css';
 
 const BASE = 'api.cuberoot.me';
@@ -1355,6 +1363,15 @@ const ENDPOINTS: Ep[] = [
   { d: 'system', m: 'GET', p: '/v1/geo/country', g: 'public', c: 'no-store', zh: '当前访客的 IP 国家代码；本地数据库查询，仅返回国家，失败返回 null，禁止共享缓存', en: 'Visitor IP country code from the local database; returns only the country, or null when unavailable; never shared-cached' },
   { d: 'system', m: 'GET', p: '/v1/geo/city', g: 'public', c: 'no-store', zh: '用本地 IP 库估算访客所在城市，无法定位到城市时返回 null，禁止共享缓存', en: 'Approximate visitor city from the local IP database. Returns null without city-level data. Never shared-cached.' },
   { d: 'system', m: 'GET', p: '/v1/visualcube.svg', g: 'public', c: 'cdn', zh: '服务端渲染魔方 SVG', en: 'Server-rendered cube SVG' },
+  { d: 'scramble', m: 'GET', p: '/v1/scramble/generate', g: 'public', c: 'no-store', zh: '按项目生成标准随机打乱（覆盖 WCA 与常见非 WCA 项目）', en: 'Generate standard random scrambles for WCA and popular non-WCA events' },
+  { d: 'scramble', m: 'GET', p: '/v1/scramble/stats', g: 'public', c: 'cdn', zh: '三阶打乱各方法与阶段难度分布统计', en: '3x3 scramble substep difficulty distributions across methods and stages' },
+  { d: 'scramble', m: 'GET', p: '/v1/solve/substep', g: 'public', c: 'cdn', zh: '轻量求解器：二阶、金字塔、斜转、魔表、枫叶及三阶分阶段求解', en: 'Lightweight solver for 2x2, Pyraminx, Skewb, Clock, Ivy and 3x3 substeps' },
+  { d: 'alg', m: 'GET', p: '/v1/alg/analyze', g: 'public', c: 'cdn', zh: '公式解析、求逆、镜像、旋转、化简与 HTM/QTM/STM/ETM 计步', en: 'Parse, invert, mirror, rotate, simplify and count HTM/QTM/STM/ETM moves' },
+  { d: 'alg', m: 'POST', p: '/v1/alg/analyze', g: 'public', c: 'no-store', zh: '以 JSON 请求体分析长公式并返回变换与计步结果', en: 'Analyze a longer algorithm via JSON body and return transforms and metrics' },
+  { d: 'recon', m: 'POST', p: '/v1/recon/analyze', g: 'public', c: 'no-store', zh: '三阶还原复盘自动校验与 CFOP/桥式/ZZ 分阶段拆解', en: 'Validate a 3x3 solve reconstruction and split stages for CFOP, Roux or ZZ' },
+  { d: 'wca-data', m: 'GET', p: '/v1/wca/world-bests', g: 'public', c: 'short', zh: '非官方世界纪录（UWR）按项目与赛制检索', en: 'Query Unofficial World Records (UWR) by tab, category, event and format' },
+  { d: 'wca-data', m: 'GET', p: '/v1/wca/regulations', g: 'public', c: 'cdn', zh: 'WCA 规则英中双语条款按编号、章节与关键词检索', en: 'Search aligned English and Chinese WCA Regulation clauses by ID, chapter or text' },
+  { d: 'comp', m: 'GET', p: '/v1/wca/upcoming-competitions', g: 'public', c: 'short', zh: '即将举办的 WCA 比赛分页目录（含中文名、城市与报名时间）', en: 'Paginated upcoming WCA competitions with localized Chinese names and registration dates' },
 ];
 
 const METHODS: Method[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -1400,7 +1417,6 @@ function pathParams(p: string): string[] {
 
 const CATEGORIES = DOMAINS.map(domain => ({ id: domain.key, zh: domain.zh, en: domain.en }));
 const ENTRIES = ENDPOINTS.map(endpoint => ({ ...endpoint, name: `${endpoint.m} ${endpoint.p}`, category: endpoint.d }));
-type ApiEntry = (typeof ENTRIES)[number];
 
 const TOPIC_SECTIONS = [
   { zh: '魔方与训练', en: 'Cubing & training', categories: ['scramble', 'alg', 'timer', 'recon', 'smart-cube', 'quiz'] },
@@ -1409,121 +1425,181 @@ const TOPIC_SECTIONS = [
   { zh: '账号与服务', en: 'Accounts & services', categories: ['auth', 'account', 'membership', 'platform', 'teaching-saas', 'enterprise-verification', 'wechat'] },
   { zh: '系统与运维', en: 'System & operations', categories: ['system', 'content'] },
 ];
-const STARTER_ENDPOINTS = ['/v1/alg/sets', '/v1/alg/photo', '/v1/wca/scrambles/random', '/v1/wca/persons-directory'].flatMap(path =>
-  ENTRIES.filter(entry => entry.p === path && entry.g === 'public'));
-const QUICK_START_COMMAND = `curl 'https://${BASE}/v1/alg/sets'`;
 
-function ApiQuickStart({ open }: { open: (entry: ApiEntry) => void }) {
+const PUBLIC_ENTRY_NAMES = new Set(PUBLIC_CATALOG_ENTRIES.map(entry => entry.name));
+const INTERNAL_ENTRY_NAMES = new Set(ENTRIES.map(entry => entry.name));
+
+type ApiScope = 'public' | 'internal';
+
+function InternalApiOverview() {
   const t = useT();
-  const { copied, copy, feedback } = useCopy({ persist: 'all' });
-  const copyCommand = () => copy(QUICK_START_COMMAND);
-
+  const byGate = GATES.map(gate => ({
+    gate,
+    count: ENTRIES.filter(entry => entry.g === gate).length,
+  }));
   return <>
-    <p>{t('用 CubeRoot API 查询 WCA 数据、获取打乱和读取公式集。公开接口无需登录。', 'Use the CubeRoot API to look up WCA data, retrieve scrambles, and read algorithm sets. Public endpoints require no sign-in.')}</p>
-    <h3>{t('发送第一个请求', 'Make your first request')}</h3>
-    <p>{t('获取公式集列表。响应是 JSON 数组，以下是首项的部分字段。', 'Fetch the list of algorithm sets. The response is a JSON array. Here are some fields from the first item.')}</p>
-    <div className="api-reference-examples">
-      <div className="api-reference-example">
-        <div><span>cURL</span>
-          <button type="button" className="api-reference-copy-command" onClick={() => void copyCommand()}><Copy size={14} aria-hidden />{t('复制命令', 'Copy command')}</button>
+    <p>{t(
+      '内部全量路由台账仅对管理员可见，与后端 Hono 挂载、工作台操作和 FMC 转发配置保持同步。对外面向第三方开发者的精简文档请切换至「开放 API」。',
+      'This full internal route ledger is visible to administrators only and stays drift-checked against Hono mounts, workspace actions and FMC proxy routes. Switch to "Public API" for the curated third-party developer catalog.',
+    )}</p>
+    <dl className="dev-reference-facts">
+      <div>
+        <dt>{t('接口总数', 'Total routes')}</dt>
+        <dd>{ENTRIES.length}</dd>
+      </div>
+      <div>
+        <dt>{t('业务域', 'Domains')}</dt>
+        <dd>{DOMAINS.length}</dd>
+      </div>
+      {byGate.map(({ gate, count }) => (
+        <div key={gate}>
+          <dt>{tr(GATE_LABEL[gate])}</dt>
+          <dd>{count}</dd>
         </div>
-        <pre><code>{QUICK_START_COMMAND}</code></pre>
-        {feedback && <p className="api-reference-copy-status" role="status">{copied
-          ? t('命令已复制。', 'Command copied.')
-          : t('复制失败，可手动选中命令复制。', 'Couldn’t copy. Select and copy the command manually.')}</p>}
-      </div>
-      <div className="api-reference-example">
-        <div><span>{t('响应示例', 'Example response')}</span></div>
-        <pre><code>{JSON.stringify([{ puzzle: '2x2', setSlug: 'cll', count: 40 }], null, 2)}</code></pre>
-      </div>
-    </div>
-    <h3>{t('常用公开接口', 'Common public endpoints')}</h3>
-    <ul className="api-reference-starters">
-      {STARTER_ENDPOINTS.map(entry => <li key={entry.name}>
-        <button type="button" className="api-reference-open-endpoint" onClick={() => open(entry)}>
-          <span><strong>{tr(entry)}</strong><code>{entry.name}</code></span>
-          <ArrowRight size={16} aria-hidden />
-        </button>
-      </li>)}
-    </ul>
-  </>;
-}
-
-function PhotoLookupGuide() {
-  const t = useT();
-  return <>
-    <h3>{t('上传一张照片', 'Upload one photo')}</h3>
-    <p>{t('拍清顶面、正面和右面。将 JPEG、PNG 或 WebP 文件直接作为请求体发送，Content-Type 与文件格式一致。浏览器跨域请求请省略凭据。',
-      'Show the top, front and right faces. Send the JPEG, PNG or WebP file as the raw body with its matching Content-Type. Omit credentials for cross-origin requests.')}</p>
-    <pre><code>{`curl 'https://${BASE}/v1/alg/photo?sets=oll,pll' -H 'Content-Type: image/jpeg' --data-binary @cube.jpg`}</code></pre>
-    <p>{t('省略 sets 时自动选择适用的公式集。可用英文逗号分隔多个标识。二阶默认先按底面同色识别。底面恰有三格同色时请指定二阶扩展集，与普通二阶集混选会返回 400。',
-      'Omit sets to select applicable sets automatically, or pass comma-separated IDs. For 2×2, a solid bottom is tried first. Request extended sets for exactly three matching bottom stickers. Mixing both 2×2 groups returns 400.')}</p>
-    <ul>
-      <li>2×2 · <code>ortega-oll, cll, eg1, eg2, ortega-pbl</code></li>
-      <li>{t('二阶扩展', 'Extended 2×2')} · <code>tcll-plus, tcll-minus, teg2-plus, ls1–ls9</code></li>
-      <li>3×3 · <code>pll, oll, cmll, coll, ell, zbll, ollcp, 1lll</code></li>
-      <li>4×4 · <code>oll-parity, pll-parity</code></li>
-    </ul>
-    <p>{t('使用标准配色。三阶通常要求前两层已复原，CMLL 可保留未复原的中层。四阶仅支持底下三层已复原的 PLL 特殊情况。',
-      'Use a standard color scheme. On 3×3, solve the first two layers first. CMLL allows an unsolved M slice. On 4×4, only PLL parity positions with the lower three layers solved are supported.')}</p>
-    <h3>{t('读取结果', 'Read the response')}</h3>
-    <p>{t('HTTP 200 返回 JSON。先检查 status。ok 表示识别出唯一状态，partial 表示多个可能状态，corners-only 表示仅确定角块。其他状态请重新拍摄。assumptions 列出阶数、配色和复原前提。',
-      'HTTP 200 returns JSON. Check status first. ok means one state, partial means multiple possible states, and corners-only means only the corners are known. Retake the photo for other statuses. See assumptions for cube size, color scheme and solve prerequisites.')}</p>
-    <p>{t('遍历 results。每项的 set 是公式集，status 为 found 时，match.alg 是含顶层调整的完整公式，match.href 是站内相对路径。missing 表示未匹配，error 表示该组查询失败。没有适用的公式集时数组为空。',
-      'Each item in results identifies a set. For status found, match.alg includes AUF and match.href is a site-relative path. missing means no match and error means the lookup failed for that set. The array is empty when no sets apply.')}</p>
-    <p>{t('仅需调整顶层时的部分返回字段', 'Selected fields when only AUF is needed')}</p>
-    <pre><code>{JSON.stringify({ status: 'ok', results: [
-      { set: 'pll', status: 'found', match: { name: 'AUF', alg: 'U', href: '/alg/3x3/pll' } },
-    ] }, null, 2)}</code></pre>
-    <h3>{t('限制与错误', 'Limits and errors')}</h3>
-    <p>{t('每张最多 1 MiB、1600 万像素，单边最多 4096 像素。每个 IP 每分钟最多 10 次。400 表示图片或 sets 无效，413 文件过大，415 格式不支持。遇到 429 按 Retry-After 指定的秒数等待，503 服务繁忙或不可用，504 识别超时。',
-      'Maximum 1 MiB, 16 million pixels and 4096 pixels per side. Up to 10 requests per IP per minute. 400 indicates an invalid image or sets, 413 an oversized file and 415 an unsupported format. For 429, wait the number of seconds in Retry-After. 503 indicates a busy or unavailable service and 504 a timeout.')}</p>
+      ))}
+    </dl>
+    <p>{t(
+      '可从左侧按业务域展开，或使用顶部搜索栏与方法、权限筛选项快速定位内部端点。',
+      'Expand a domain on the left or filter by method and access gate above to inspect any internal endpoint.',
+    )}</p>
   </>;
 }
 
 export default function ApiCatalogPage() {
   const t = useT();
+  const isAdmin = useIsAdmin();
+  const [nav, setNav] = useQueryStates({
+    scope: parseAsString.withDefault(''),
+    domain: parseAsString.withDefault(''),
+    entry: parseAsString.withDefault(''),
+    q: parseAsString.withDefault(''),
+    page: parseAsString.withDefault(''),
+    method: parseAsString.withDefault(''),
+    gate: parseAsString.withDefault(''),
+  });
+
+  const impliedInternal = isAdmin
+    && nav.scope !== 'public'
+    && !!nav.entry
+    && !PUBLIC_ENTRY_NAMES.has(nav.entry)
+    && INTERNAL_ENTRY_NAMES.has(nav.entry);
+  const scope: ApiScope = isAdmin && (nav.scope === 'internal' || impliedInternal) ? 'internal' : 'public';
+
+  function switchScope(next: ApiScope) {
+    if (next === scope) return;
+    void setNav({
+      scope: next === 'internal' ? 'internal' : null,
+      domain: null,
+      entry: null,
+      q: null,
+      page: null,
+      method: null,
+      gate: null,
+    });
+  }
+
   return <main className="dev-reference-page api-reference">
     <DevTopbar />
-    <header className="dev-reference-page-heading">
-      <h1>{t('API 端点目录', 'API endpoints')}</h1>
+    <header className="dev-reference-page-heading api-reference-heading">
+      <h1>{scope === 'internal'
+        ? t('内部 API 全量目录', 'Internal API directory')
+        : t('开放 API', 'Public API')}</h1>
+      {isAdmin && (
+        <LiquidGlassChips<ApiScope>
+          className="api-reference-scope-switch"
+          value={scope}
+          onChange={switchScope}
+          ariaLabel={t('切换接口视图', 'Switch API view')}
+          items={[
+            { value: 'public', label: t('开放 API', 'Public API') },
+            { value: 'internal', label: t('内部全量', 'Internal') },
+          ]}
+        />
+      )}
     </header>
-    <ReferenceCatalog entries={ENTRIES} categories={CATEGORIES} categoryParam="domain"
-      directoryLabel={t('端点目录', 'Endpoint directory')}
-      searchPlaceholder={t('搜索路径、参数或用途', 'Search paths, parameters or purposes')}
-      topics={{ sections: TOPIC_SECTIONS, overviewLabel: t('快速开始', 'Quick start'), overview: open => <ApiQuickStart open={open} /> }}
-      facets={[
-        { key: 'method', label: t('方法', 'Method'), options: METHODS.map(value => ({ value, label: value })), value: entry => entry.m },
-        { key: 'gate', label: t('权限', 'Access'), options: GATES.map(value => ({ value, label: tr(GATE_LABEL[value]) })), value: entry => entry.g, defaultValue: 'public' },
-      ]}
-      searchText={entry => {
-        const domain = DOMAINS.find(domain => domain.key === entry.d);
-        return `${entry.d} ${domain?.zh} ${domain?.en} ${entry.g} ${GATE_LABEL[entry.g].zh} ${GATE_LABEL[entry.g].en} ${entry.c ?? ''}`;
-      }}>
-      {entry => <>
-        <dl className="dev-reference-facts">
-          <div><dt>{t('领域', 'Domain')}</dt><dd>{tr(DOMAINS.find(domain => domain.key === entry.d)!)}</dd></div>
-          <div><dt>{t('请求方法', 'Method')}</dt><dd><code className="api-reference-method" data-method={entry.m}>{entry.m}</code></dd></div>
-          <div><dt>{t('权限', 'Access')}</dt><dd>{tr(GATE_LABEL[entry.g])}</dd></div>
-          {entry.c && <div><dt>{t('缓存', 'Cache')}</dt><dd>{tr(CACHE_LABEL[entry.c])}</dd></div>}
-        </dl>
-        <h3>{t('请求地址', 'Request URL')}</h3><pre><code>https://{BASE}{entry.p}</code></pre>
-        {entry.p === '/v1/alg/photo' && <PhotoLookupGuide />}
-        {pathParams(entry.p).length > 0 && <>
-          <h3>{t('路径参数', 'Path parameters')}</h3>
-          <p className="api-reference-params">{pathParams(entry.p).map(param => <code key={param}>:{param}</code>)}</p>
+
+    {scope === 'public' ? (
+      <ReferenceCatalog
+        key="public"
+        entries={PUBLIC_CATALOG_ENTRIES}
+        categories={PUBLIC_TOPICS}
+        categoryParam="domain"
+        directoryLabel={t('接口目录', 'API directory')}
+        searchPlaceholder={t('搜索接口、参数或用途', 'Search endpoints, parameters or purposes')}
+        topics={{
+          sections: PUBLIC_SECTIONS,
+          overviewLabel: t('快速开始', 'Quick start'),
+          overview: open => <PublicApiQuickStart open={open} />,
+        }}
+        searchText={entry => {
+          const topic = PUBLIC_TOPICS.find(item => item.id === entry.d);
+          const params = (entry.params ?? []).map(param => `${param.name} ${param.zh} ${param.en}`).join(' ');
+          return `${entry.d} ${topic?.zh ?? ''} ${topic?.en ?? ''} ${entry.descZh ?? ''} ${entry.descEn ?? ''} ${params}`;
+        }}
+      >
+        {entry => <PublicApiDetail entry={entry} />}
+      </ReferenceCatalog>
+    ) : (
+      <ReferenceCatalog
+        key="internal"
+        entries={ENTRIES}
+        categories={CATEGORIES}
+        categoryParam="domain"
+        directoryLabel={t('端点目录', 'Endpoint directory')}
+        searchPlaceholder={t('搜索路径、参数或用途', 'Search paths, parameters or purposes')}
+        topics={{
+          sections: TOPIC_SECTIONS,
+          overviewLabel: t('台账概览', 'Ledger overview'),
+          overview: () => <InternalApiOverview />,
+        }}
+        facets={[
+          { key: 'method', label: t('方法', 'Method'), options: METHODS.map(value => ({ value, label: value })), value: entry => entry.m },
+          { key: 'gate', label: t('权限', 'Access'), options: GATES.map(value => ({ value, label: tr(GATE_LABEL[value]) })), value: entry => entry.g },
+        ]}
+        searchText={entry => {
+          const domain = DOMAINS.find(domain => domain.key === entry.d);
+          return `${entry.d} ${domain?.zh} ${domain?.en} ${entry.g} ${GATE_LABEL[entry.g].zh} ${GATE_LABEL[entry.g].en} ${entry.c ?? ''}`;
+        }}
+      >
+        {entry => <>
+          <dl className="dev-reference-facts">
+            <div><dt>{t('领域', 'Domain')}</dt><dd>{tr(DOMAINS.find(domain => domain.key === entry.d)!)}</dd></div>
+            <div><dt>{t('请求方法', 'Method')}</dt><dd><code className="api-reference-method" data-method={entry.m}>{entry.m}</code></dd></div>
+            <div><dt>{t('权限', 'Access')}</dt><dd>{tr(GATE_LABEL[entry.g])}</dd></div>
+            {entry.c && <div><dt>{t('缓存', 'Cache')}</dt><dd>{tr(CACHE_LABEL[entry.c])}</dd></div>}
+          </dl>
+          <h3>{t('请求地址', 'Request URL')}</h3><pre><code>https://{BASE}{entry.p}</code></pre>
+          {entry.p === '/v1/alg/photo' && <PhotoLookupGuide />}
+          {pathParams(entry.p).length > 0 && <>
+            <h3>{t('路径参数', 'Path parameters')}</h3>
+            <p className="api-reference-params">{pathParams(entry.p).map(param => <code key={param}>:{param}</code>)}</p>
+          </>}
+          <h3>{t('鉴权要求', 'Authentication')}</h3><p>{tr(GATE_NOTE[entry.g])}</p>
+          {entry.c && <><h3>{t('缓存约定', 'Caching')}</h3><p>{tr(CACHE_NOTE[entry.c])}</p></>}
         </>}
-        <h3>{t('鉴权要求', 'Authentication')}</h3><p>{tr(GATE_NOTE[entry.g])}</p>
-        {entry.c && <><h3>{t('缓存约定', 'Caching')}</h3><p>{tr(CACHE_NOTE[entry.c])}</p></>}
-      </>}
-    </ReferenceCatalog>
+      </ReferenceCatalog>
+    )}
+
     <footer className="dev-reference-page-footer">
-      <Link href="/dev/schema">{t('数据库', 'Database')}</Link>
-      <Link href="/dev/architecture">{t('系统架构', 'Architecture')}</Link>
-      <details className="dev-reference-maintenance">
-        <MoreToggle as="summary">{t('调用与维护约定', 'Calling & maintaining the API')}</MoreToggle>
-        <p>{t('前端请求通过 apiUrl() 生成地址，避免硬编码域名。公开接口无需凭据；登录和管理员接口只在对应授权下调用，凭据不放进 URL。Hono 端点以 core/apps/api/src 的挂载和处理逻辑为准。FMC 由 nginx 转发到独立求解服务。新增或修改端点时同步本目录。', 'Build client request URLs with apiUrl() instead of hardcoding the origin. Public endpoints need no credentials; authenticated and admin calls require the corresponding authorization. Keep credentials out of URLs. Hono endpoint contracts follow the mounts and handlers in core/apps/api/src. Nginx forwards FMC requests to a separate solver service. Update this catalog when endpoints change.')}</p>
-      </details>
+      {scope === 'public' ? <>
+        <Link href="/dev/wca-rest-api">WCA REST API</Link>
+        <Link href="/dev/wcif">WCIF</Link>
+        <Link href="/dev/wca-export">{t('WST 数据导出', 'WST export')}</Link>
+        <details className="dev-reference-maintenance">
+          <MoreToggle as="summary">{t('使用说明', 'Usage notes')}</MoreToggle>
+          <p>{t(
+            '所有公开接口均挂在 https://api.cuberoot.me，无需账号登录，并已对外部网页开放无凭据跨域访问。请合理缓存响应并遵守限流与 Retry-After 提示。',
+            'All public endpoints are served from https://api.cuberoot.me without sign-in and support credential-less cross-origin browser requests. Cache responses responsibly and respect rate limits and Retry-After headers.',
+          )}</p>
+        </details>
+      </> : <>
+        <Link href="/dev/schema">{t('数据库', 'Database')}</Link>
+        <Link href="/dev/architecture">{t('系统架构', 'Architecture')}</Link>
+        <details className="dev-reference-maintenance">
+          <MoreToggle as="summary">{t('调用与维护约定', 'Calling & maintaining the API')}</MoreToggle>
+          <p>{t('前端请求通过 apiUrl() 生成地址，避免硬编码域名。公开接口无需凭据；登录和管理员接口只在对应授权下调用，凭据不放进 URL。Hono 端点以 core/apps/api/src 的挂载和处理逻辑为准。FMC 由 nginx 转发到独立求解服务。新增或修改端点时同步本目录。', 'Build client request URLs with apiUrl() instead of hardcoding the origin. Public endpoints need no credentials; authenticated and admin calls require the corresponding authorization. Keep credentials out of URLs. Hono endpoint contracts follow the mounts and handlers in core/apps/api/src. Nginx forwards FMC requests to a separate solver service. Update this catalog when endpoints change.')}</p>
+        </details>
+      </>}
     </footer>
   </main>;
 }

@@ -240,7 +240,38 @@ describe('/dev/schema migration ledger drift', () => {
   });
 });
 
+import { PUBLIC_ENDPOINTS, PUBLIC_SECTIONS, PUBLIC_TOPICS } from '../app/[lang]/dev/api/public-catalog';
+import { isPublicPostApiPath, isPublicReadApiPath } from '../../../apps/api/src/api_cors';
+
 describe('/dev/api endpoint catalog drift', () => {
+  it('keeps every curated public endpoint backed by a real public route and public CORS', () => {
+    const sourceEndpoints = new Set([...mountedEndpoints(indexTs, '', 'app').flatMap(dispatchedEndpoints), ...fmcEndpoints()]);
+    const topicIds = new Set(PUBLIC_TOPICS.map(topic => topic.id));
+    const sectionTopicIds = new Set<string>(PUBLIC_SECTIONS.flatMap(section => [...section.categories]));
+    expect([...topicIds].sort()).toEqual([...sectionTopicIds].sort());
+
+    const apiBlock = readFileSync(apiPage, 'utf8').split('const ENDPOINTS: Ep[] = [')[1].split('\n];')[0];
+    const apiRows = apiBlock.split('\n');
+    const seen = new Set<string>();
+    for (const ep of PUBLIC_ENDPOINTS) {
+      const key = `${ep.m} ${ep.p}`;
+      expect(topicIds.has(ep.d), `${key} uses unknown public topic ${ep.d}`).toBe(true);
+      expect(seen.has(key), `Duplicate public endpoint ${key}`).toBe(false);
+      seen.add(key);
+      expect(sourceEndpoints.has(key), `Public endpoint ${key} does not exist in backend`).toBe(true);
+      const ledgerRow = apiRows.find(line => line.includes(`m: '${ep.m}'`) && line.includes(`p: '${ep.p}'`));
+      expect(ledgerRow, `Public endpoint ${key} missing from internal ledger`).toBeDefined();
+      expect(ledgerRow, `Public endpoint ${key} must have g: 'public'`).toContain("g: 'public'");
+      if (ep.m === 'GET' && !ep.p.startsWith('/v1/fmc/')) {
+        const sample = (ep.examplePath ?? ep.p).split('?')[0];
+        expect(isPublicReadApiPath(sample), `Public GET ${sample} missing from publicReadCors`).toBe(true);
+      }
+      if (ep.m === 'POST') {
+        expect(isPublicPostApiPath(ep.p), `Public POST ${ep.p} missing from public POST CORS`).toBe(true);
+      }
+    }
+  });
+
   it('keeps every endpoint reachable through a declared category', () => {
     const src = readFileSync(apiPage, 'utf8');
     const start = src.indexOf('const DOMAINS');

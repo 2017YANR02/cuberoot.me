@@ -47,7 +47,7 @@ const FACES: DevFace[] = [
       { href: '/dev/stack', name: { zh: '技术栈', en: 'Stack' }, description: { zh: 'CubeRoot 使用的软件与工具', en: 'The software and tools used by CubeRoot' } },
       { href: '/dev/language', name: { zh: '语言', en: 'Languages' }, description: { zh: '编程语言的历史、特性与生态', en: 'Programming languages: history, features and ecosystems' } },
       { href: '/dev/utils', name: { zh: '速查', en: 'Hooks & utils' }, description: { zh: '共享 React Hooks 与工具函数', en: 'Shared React hooks and utility functions' } },
-      { href: '/dev/api', name: { zh: 'API', en: 'API' }, description: { zh: '按业务域组织的接口参考', en: 'Endpoint reference organized by domain' } },
+      { href: '/dev/api', name: { zh: 'API', en: 'API' }, description: { zh: '面向开发者的公开接口、参数与调用示例', en: 'Public API reference, parameters and examples for developers' } },
       { href: '/dev/schema', name: { zh: '数据模型', en: 'Database schema' }, description: { zh: 'PostgreSQL 数据表、关键列与迁移', en: 'PostgreSQL tables, key columns and migrations' } },
     ],
   },
