@@ -349,7 +349,60 @@ export function assistantOpenTarget(question:string):string|undefined {
   if (!scene || /[“”「」『』"'‘’]|不|别|没|假如|如果|要是|是否|知道|了解|问|怎么|如何|为什么|举例|解释|说|告诉|让|以为|教|翻译|引用|这句话|这句指令|听到|写下/.test(scene[1])) return;
   return command.exec(scene[2])?.[1];
 }
+/** Published itinerary. All timestamps are China-local YYYY-MM-DD HH:mm. */
+export { CompetitionTripCache, TRIP_CACHE_MS, type TripResult } from './competition_trip_cache';
+export interface CompetitionTripTrain {
+  code: string;
+  from: string;
+  to: string;
+  departure: string;
+  arrival: string;
+  durationMinutes: number;
+  sleeper: boolean;
+  fare?: string;
+  /** Minutes remaining after all buffers. A negative value misses the target. */
+  marginMinutes?: number;
+}
+export interface CompetitionTransfer { name: string; mins?: number; via?: string }
+/** A suggested search on 12306, independent of timetable availability. */
+export interface CompetitionRailQuery {
+  from: string;
+  to: string;
+  fromCode?: string;
+  toCode?: string;
+  date: string;
+}
+export interface CompetitionTrip {
+  id: string;
+  name: string;
+  nameZh?: string;
+  startDate: string;
+  endDate: string;
+  origin: string;
+  destination: string;
+  address: string;
+  schedule?: { arriveBy: string; leaveAt: string; finish: 'event' | 'day' | 'fallback' };
+  localDirections?: string;
+  rail?: {
+    hub: string;
+    transfer?: CompetitionTransfer;
+    arriveBy?: string;
+    departAfter?: string;
+    venueArrival?: string;
+    outbound?: CompetitionTripTrain;
+    inbound?: CompetitionTripTrain;
+    /** Oldest successful timetable read, Unix milliseconds. */
+    checkedAt?: number;
+    outboundQuery?: CompetitionRailQuery;
+    inboundQuery?: CompetitionRailQuery;
+    outboundStatus?: 'outside_window' | 'unavailable' | 'no_match';
+    inboundUnavailable?: boolean;
+  };
+  airport?: CompetitionTransfer & { departAfter?: string };
+  mode: 'air' | 'rail' | 'both';
+}
 export interface AssistantAnswer {
+  trip?: CompetitionTrip;
   clarificationOptions?: Array<{ label: string; reply: string; compose?: boolean }>;
   navigation?: 'choose' | 'link' | 'open';
   answer: string; sources: AssistantSource[]; artifacts?: AssistantArtifact[];
