@@ -40,7 +40,7 @@ export function MemberAccessApprovals({onReviewed}: {onReviewed: () => void}) {
     <ErrorNotice error={resource.error} retry={resource.reload} />
     {resource.loading && <p role="status">{t('正在加载…', 'Loading…')}</p>}
     {resource.data?.requests.map(request => <article key={request.id} className="workspace-member-row">
-      <div><h3>{formatName(request.name)}</h3><p className="staff-muted">CubeRoot ID · {request.userId}</p></div>
+      <div><h3>{formatName(request.name)}</h3><p className="staff-muted">CubeRoot ID {request.userId}</p></div>
       <Form submit={async (_, decision) => {
         await api('member-request-decision', {id: request.id, decision});
         resource.reload();

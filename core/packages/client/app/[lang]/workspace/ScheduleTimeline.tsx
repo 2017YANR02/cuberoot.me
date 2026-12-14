@@ -120,7 +120,7 @@ export default function ScheduleTimeline({ tasks, scale: requestedScale, editabl
               const done = phase.tasks.every(task => task.progress === 100);
               const status = done ? t('完成', 'Complete') : t('未完成', 'Incomplete');
               const taskNames = phase.tasks.map((task, index) => phase.tasks.length === 1 ? task.name : `${index < 20 ? String.fromCodePoint(0x2460 + index) : `(${index + 1})`} ${task.name}`).join('\n');
-              const label = `${taskNames}\n${phase.start} – ${phase.end} · ${status}`;
+              const label = `${taskNames}\n${phase.start} – ${phase.end} ${status}`;
               return <Fragment key={phase.tasks[0].id}><Tooltip content={label}>{tip => <button {...tip} type="button" aria-label={label} className={`workspace-gantt-bar workspace-gantt-phase${done ? ' is-done' : ''}`} onClick={() => toggle(group)} style={{ left: percent(offset), width: `max(2px, ${percent(duration)})` }}>
                 {duration * dayWidth >= 60 && <span className="workspace-gantt-bar-name">{name}</span>}
               </button>}</Tooltip>{done && completionMarker(offset)}</Fragment>;
@@ -134,7 +134,7 @@ export default function ScheduleTimeline({ tasks, scale: requestedScale, editabl
           const milestone = task.kind === 'milestone';
           const done = task.progress === 100;
           const status = done ? t('完成', 'Complete') : t('未完成', 'Incomplete');
-          const label = `${task.name}${task.owner ? ` · ${task.owner}` : ''} · ${task.start}${milestone ? '' : ` – ${task.end}`} · ${status}`;
+          const label = `${task.name}${task.owner ? ` ${task.owner}` : ''} ${task.start}${milestone ? '' : ` – ${task.end}`} ${status}`;
           return <div key={task.id} className={`workspace-gantt-row workspace-gantt-task${done ? ' is-done' : ''}`} style={{ '--gantt-color': colors[groupIndex % colors.length] } as CSSProperties}>
             <div className="workspace-gantt-label" />
             <div className="workspace-gantt-track">
@@ -144,7 +144,7 @@ export default function ScheduleTimeline({ tasks, scale: requestedScale, editabl
                 {!milestone && <span className="workspace-gantt-bar-name">{scheduleTaskLabel(task.name)}</span>}
               </button>}</Tooltip>
               {!milestone && done && completionMarker(offset)}
-              {milestone && <span className={`workspace-gantt-key-label${offset > visibleDays / 2 ? ' is-end' : ''}`} style={{ left: percent(offset + 0.5) }}>{task.start.slice(5)} · {scheduleTaskLabel(task.name)}</span>}
+              {milestone && <span className={`workspace-gantt-key-label${offset > visibleDays / 2 ? ' is-end' : ''}`} style={{ left: percent(offset + 0.5) }}>{task.start.slice(5)}&ensp;{scheduleTaskLabel(task.name)}</span>}
             </div>
           </div>;
         })}

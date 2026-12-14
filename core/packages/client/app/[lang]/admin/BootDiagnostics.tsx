@@ -68,7 +68,7 @@ export default function BootDiagnostics({ defaultOpen = false }: { defaultOpen?:
         <details key={event.eventId} className="admin-boot__event">
           <MoreToggle as="summary">
             <strong>{event.path}</strong>
-            <span>{browserNames[event.device.browser] ?? browserNames.other} {event.device.browserMajor} · {osNames[event.device.os] ?? osNames.other} {event.device.osMajor}</span>
+            <span>{browserNames[event.device.browser] ?? browserNames.other} {event.device.browserMajor}&ensp;{osNames[event.device.os] ?? osNames.other} {event.device.osMajor}</span>
             <time dateTime={event.receivedAt}>{new Date(event.receivedAt).toLocaleString()}</time>
             <span>{kinds[event.kind] ?? t('启动失败', 'Startup failed')}</span>
           </MoreToggle>

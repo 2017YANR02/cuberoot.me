@@ -440,7 +440,7 @@ function PostCard({ post, children, pinnedJump, ...actions }: PostActionsProps &
       {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
       {post.link && <a className="communication-link" href={post.link} target="_blank" rel="noopener noreferrer">{post.link}</a>}
       {post.workDate && <div className="communication-meta">{post.workDate}
-        {post.startHour != null && post.endHour != null && ` · ${String(post.startHour).padStart(2, '0')}:00–${String(post.endHour).padStart(2, '0')}:00`}
+        {post.startHour != null && post.endHour != null && ` ${String(post.startHour).padStart(2, '0')}:00–${String(post.endHour).padStart(2, '0')}:00`}
       </div>}
     </article>
     <div className="communication-card-actions"><PostActions post={post} {...actions} /></div>

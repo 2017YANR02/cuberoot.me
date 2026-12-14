@@ -117,7 +117,7 @@ function Members({room,reload}:{room:Room;reload:()=>void}) {
   function change(userId:number,add:boolean) {
     void mutation.run('room-member',{projectId:room.project.id,userId,add},()=>{setTarget('');reload();});
   }
-  return <details className="tr-members"><MoreToggle as="summary">{t('群成员','Members')} · {room.members.length}</MoreToggle>
+  return <details className="tr-members"><MoreToggle as="summary">{t('群成员','Members')}&ensp;{room.members.length}</MoreToggle>
     <ul>{room.members.map(m=><li key={m.id}>{m.name}
       {m.id===room.project.ownerId ? <small>{t('项目负责人','Owner')}</small> : room.project.canManage &&
         <button className="tr-button" disabled={mutation.busy} onClick={()=>change(m.id,false)}>{t('移出群聊','Remove')}</button>}</li>)}</ul>
@@ -171,7 +171,7 @@ function WeeklyEditor({week,own,reload}:{week:string;own?:Weekly;reload:()=>void
       {own?.status!=='submitted' && <button className="tr-button" type="button" disabled={!body.trim()||save.busy} onClick={()=>persist('draft')}>{t('保存草稿','Save draft')}</button>}
       <button className="tr-button tr-primary" disabled={!body.trim()||save.busy}>{own?.status==='submitted'?t('更新周报','Update report'):t('提交周报','Submit report')}</button>
     </div>
-    {own && <span className="tr-muted">{own.status==='draft'?t('已存草稿','Draft saved'):t('已提交','Submitted')} · {t('版本','Revision')} {own.version}</span>}
+    {own && <span className="tr-muted">{own.status==='draft'?t('已存草稿','Draft saved'):t('已提交','Submitted')}&ensp;{t('版本','Revision')} {own.version}</span>}
     <ErrorNotice error={save.error} retry={reload}/>
   </form>;
 }

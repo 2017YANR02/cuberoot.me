@@ -124,7 +124,7 @@ function ReviewApplication({ value, busy, run, refresh }: {
     void run(async () => { await reviewEnterpriseApplication(a.id, review); await refresh(); }, t('审核结果已保存。', 'Review saved.'));
   }
   return <section className="org-section enterprise-verification">
-    <h3>{a.legalName} · {verificationStatus(a.status, t)}</h3>
+    <h3>{a.legalName}&ensp;{verificationStatus(a.status, t)}</h3>
     <dl>
       <dt>{t('信用代码', 'Credit code')}</dt><dd>{a.creditCode}</dd>
       <dt>{t('法定代表人', 'Legal representative')}</dt><dd>{d.representative}</dd>

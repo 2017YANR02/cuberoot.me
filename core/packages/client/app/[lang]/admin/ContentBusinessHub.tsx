@@ -264,7 +264,7 @@ export default function ContentBusinessHub() {
 
       <details className="admin-hub__shortcuts">
         <MoreToggle as="summary" className="admin-hub__shortcuts-summary">
-          {t(`前台快捷编辑与工具 · ${shortcutCount}`, `In-page editing & tools · ${shortcutCount}`)}
+          {t(`前台快捷编辑与工具 ${shortcutCount}`, `In-page editing & tools ${shortcutCount}`)}
         </MoreToggle>
         <div className="admin-hub__shortcuts-body">
           <div className="admin-hub__shortcut-group">

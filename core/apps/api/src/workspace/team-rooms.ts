@@ -133,7 +133,7 @@ export async function searchRoomContent(q: QueryRunner, uid: number, actor: Acto
   return [
     ...groups.map(row => ({...row,id:'room:'+row.id,kind:'group' as const,href:'/admin/team-room?view=chat&project='+row.id})),
     ...summaries.map(row => ({...row,id:'summary:'+row.id,kind:'summary' as const,href:'/admin/team-room?view=summary&project='+row.id})),
-    ...weekly.map(row => ({id:'weekly:'+row.id+':'+row.week,title:row.name+' · '+row.week,excerpt:row.excerpt,
+    ...weekly.map(row => ({id:'weekly:'+row.id+':'+row.week,title:row.name+' '+row.week,excerpt:row.excerpt,
       kind:'weekly' as const,href:'/admin/team-room?view=weekly&week='+row.week+'#weekly-'+row.id})),
   ];
 }

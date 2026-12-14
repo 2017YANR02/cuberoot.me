@@ -53,7 +53,7 @@ export default function ApplicationForm({ position }: { position: CareerPosition
   return <main className="careers-page careers-application">
     <PageBackLink className="back-home" fallback={`/careers/${position.id}`} prefetch={false} />
     <article className="careers-application-card" data-site-surface="panel">
-      <header className="careers-application-header"><p>CubeRoot</p><h1>{tr(position.title)}</h1><p>{tr(position.category)} · {tr(careerLocation)}</p></header>
+      <header className="careers-application-header"><p>CubeRoot</p><h1>{tr(position.title)}</h1><p>{tr(position.category)}&ensp;{tr(careerLocation)}</p></header>
       <div className="careers-application-body">
         <div className="careers-application-content">
           <p className="careers-application-notice">{tr({ zh: '提交后，申请信息和附件将保存至 CubeRoot 管理后台，用于招聘评估。', en: 'After submission, your application and attachments will be stored in the CubeRoot administration system for recruitment review.' })}</p>
@@ -87,8 +87,8 @@ export default function ApplicationForm({ position }: { position: CareerPosition
               <label>{tr({ zh: '个人网站（选填）', en: 'Personal website (optional)' })}<input className="careers-field" type="url" maxLength={2000} placeholder="https://example.com" value={values.website} onChange={event => update('website', event.target.value)} /></label>
             </div></section>
             <section id="career-application-devices"><h2>{tr({ zh: '使用设备', en: 'Your devices' })}</h2><div className="careers-form-grid">
-              <label>{tr({ zh: '电脑系统与具体型号（没有请填“无”）', en: 'Computer OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 Windows 11 · 联想小新 Pro 16 2024；macOS · MacBook Air M3 13 英寸', en: 'e.g. Windows 11 · Lenovo Yoga Pro 7 14IMH9; macOS · MacBook Air M3 13-inch' })} value={values.computer} onChange={event => update('computer', event.target.value)} /></label>
-              <label>{tr({ zh: '手机系统与具体型号（没有请填“无”）', en: 'Phone OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 iOS · iPhone 16 Pro；Android · 小米 15', en: 'e.g. iOS · iPhone 16 Pro; Android · Xiaomi 15' })} value={values.mobile} onChange={event => update('mobile', event.target.value)} /></label>
+              <label>{tr({ zh: '电脑系统与具体型号（没有请填“无”）', en: 'Computer OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 Windows 11，联想小新 Pro 16 2024；macOS，MacBook Air M3 13 英寸', en: 'e.g. Windows 11, Lenovo Yoga Pro 7 14IMH9; macOS, MacBook Air M3 13-inch' })} value={values.computer} onChange={event => update('computer', event.target.value)} /></label>
+              <label>{tr({ zh: '手机系统与具体型号（没有请填“无”）', en: 'Phone OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 iOS，iPhone 16 Pro；Android，小米 15', en: 'e.g. iOS, iPhone 16 Pro; Android, Xiaomi 15' })} value={values.mobile} onChange={event => update('mobile', event.target.value)} /></label>
             </div></section>
             <section id="career-application-ai"><h2>{tr({ zh: 'AI 使用情况', en: 'AI usage' })}</h2><div className="careers-form-grid">
               <label>{tr({ zh: '使用的 AI 模型或工具（可填多个）', en: 'AI models or tools used (multiple allowed)' })}<textarea autoComplete="off" className="careers-field" required rows={3} maxLength={500} placeholder={tr({ zh: '如 Claude、Codex、ChatGPT，可用顿号或换行分隔；未使用请填“无”', en: 'e.g. Claude, Codex, ChatGPT. Separate with commas or new lines; enter “None” if unused.' })} value={values.aiTools} onChange={event => update('aiTools', event.target.value)} /></label>

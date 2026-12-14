@@ -79,7 +79,7 @@ function DayEditor({ data, draft, onSaved }: { data: WorkCalendarData; draft: Da
     if (next && !workSlotsValid(next)) throw new Error(t('时段无效或重叠。', 'Invalid or overlapping hours.'));
     await api('work-exception', { version: member.version, periodId: period.id, date: draft.date, slots: next }); onSaved();
   }}>
-    <p>{formatName(member.name)} · {draft.date} · {period.tz}</p>
+    <p>{formatName(member.name)}&ensp;{draft.date}&ensp;{period.tz}</p>
     {mine ? <SlotsEditor slots={slots} onChange={setSlots} weekday={weekdayOf(draft.date)} /> : <div>{slots.length ? slots.map((s, i) => <p key={i}>{clock(s.startHour)}–{clock(s.endHour)}</p>) : t('当天休息', 'Day off')}</div>}
     {mine && <div className="staff-actions"><Button action="save" iconOnly={false} type="submit">{t('仅保存当天', 'Save this day')}</Button><Button type="submit" name="action" value="cancel-day" variant="secondary">{t('当天休息', 'Day off')}</Button><Button type="submit" name="action" value="restore" variant="secondary">{t('恢复每周安排', 'Restore weekly hours')}</Button></div>}
   </Form>;

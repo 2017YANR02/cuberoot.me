@@ -160,7 +160,7 @@ it('renders tracked pending review queues and onboarding approvals on PendingRev
   });
 
   expect(container.querySelector('.workspace-reviews-status')?.textContent).toContain('11 items waiting for review');
-  expect(container.querySelector('a[href="/forum/review"]')?.textContent).toContain('3 to review · 1 reports');
+  expect(container.querySelector('a[href="/forum/review"]')?.textContent).toContain('3 to review 1 reports');
   expect(container.querySelector('a[href="/feedback/admin"]')?.textContent).toContain('2');
   expect(container.querySelector('a[href="/account?view=submissions"]')?.textContent).toContain('4');
   expect(container.querySelector('a[href="/admin/team?section=members"]')?.textContent).toContain('1');

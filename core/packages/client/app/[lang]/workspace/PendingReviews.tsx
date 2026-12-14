@@ -51,7 +51,7 @@ export default function PendingReviews({ actor }: { actor: StaffActor }) {
     ? [
       counts.forumThreadsAndPosts ? t(`${counts.forumThreadsAndPosts} 条待审`, `${counts.forumThreadsAndPosts} to review`) : null,
       counts.forumReports ? t(`${counts.forumReports} 条举报`, `${counts.forumReports} reports`) : null,
-    ].filter(Boolean).join(' · ')
+    ].filter(Boolean).join(' ')
     : t('审核社区主题、回帖与举报', 'Review threads, replies, and reports');
 
   const trackedQueues: ReviewQueueItem[] = [

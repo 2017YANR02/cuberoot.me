@@ -239,7 +239,7 @@ export default function ChecklistTasks({ list, itemStatus, completionStatus = 'a
         else await removeItems(deleting.ids, deleting.categoryId);
         setDeleting(null);
       }}>
-        <p><strong>{deleting.name}</strong> · {deleting.ids.length} {t('个事项', 'tasks')}</p>
+        <p><strong>{deleting.name}</strong>&ensp;{deleting.ids.length} {t('个事项', 'tasks')}</p>
         <p>{t('将永久删除，包含已完成和已归档的事项。', 'Permanently deletes these tasks, including completed and archived tasks.')}</p>
         <div className="staff-actions staff-form-actions"><Button variant="secondary" onClick={() => setDeleting(null)} disabled={busy}>{t('取消', 'Cancel')}</Button><Button action="delete" iconOnly={false} className="workspace-danger-action" type="submit" disabled={busy}>{t('全部删除', 'Delete all')}</Button></div>
       </Form>

@@ -192,7 +192,7 @@ function PayrollEditor({ edit, employee, month, today, money, onClose, onSaved }
       onSaved();
     }}>
       {edit.kind === 'pay' && <p>{t('已支付后，请核对本次登记的员工、月份和金额。', 'Once payment is made, verify the employee, month and amount for this record.')} <strong>
-        {formatName(employee.name)} · {month.month} · {money(employee.totalCents)}
+        {formatName(employee.name)}&ensp;{month.month}&ensp;{money(employee.totalCents)}
       </strong></p>}
       {edit.kind === 'rate' && <>
         <Field label={t('日薪（元）', 'Daily rate (CNY)')} width="medium">
