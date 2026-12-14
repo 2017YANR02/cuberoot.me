@@ -41,7 +41,7 @@ export function verifyUnsubToken(token: string): string | null {
 export type NotificationKind =
   | 'monitor_alert' | 'assistant_alert'
   | 'recon_alt' | 'recon_comment' | 'recon_reply'
-  | 'forum_thread' | 'forum_reply' | 'forum_report'
+  | 'forum_thread' | 'forum_reply' | 'forum_mention' | 'forum_report'
   | 'forum_review' | 'forum_approved' | 'forum_rejected'
   | 'comp_reg'
   | 'comp_announcement' | CompetitionMilestone
@@ -90,6 +90,7 @@ const KIND_TEXT: Record<NotificationKind, Record<MailLang, string>> = {
   recon_reply: { zh: '回复了你的评论', en: 'replied to your comment' },
   forum_thread: { zh: '发布了新主题', en: 'started a new thread' },
   forum_reply: { zh: '回复了你的主题', en: 'replied to your thread' },
+  forum_mention: { zh: '在论坛中提到了你', en: 'mentioned you in the forum' },
   forum_report: { zh: '举报了一个帖子', en: 'reported a post' },
   forum_review: { zh: '发布了待审核内容', en: 'posted content awaiting review' },
   forum_approved: { zh: '通过了你的帖子', en: 'approved your post' },

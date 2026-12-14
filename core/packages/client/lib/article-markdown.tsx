@@ -25,6 +25,7 @@ import ArticleAlgEmbed from '@/components/article/ArticleAlgEmbed';
 import ArticleCubeEmbed from '@/components/article/ArticleCubeEmbed';
 import ForumSimEmbed from '@/components/forum/ForumSimEmbed';
 import { parseForumSimLink } from '@/lib/forum-sim-link';
+import { unescapeForumMentionLabel } from '@cuberoot/shared/forum';
 
 // Derive the public types from the imported functions rather than importing `mdast` /
 // `hast-util-sanitize` directly (both are transitive deps, not in this package's dependencies).
@@ -135,6 +136,20 @@ function articleDirectives() {
           break;
         }
 
+        // :mention[Name]{id=123} — user mention pill linking to site contact lookup.
+        case 'mention': {
+          const label = unescapeForumMentionLabel(directiveLabel(n));
+          if (!label) break;
+          const id = typeof attrs.id === 'string' && /^[1-9]\d{0,17}$/.test(attrs.id) ? attrs.id : null;
+          n.children = [{ type: 'text', value: `@${label}` }];
+          if (id) {
+            setHast(n, 'a', { className: ['article-mention'], href: `/friends?q=${id}` });
+          } else {
+            setHast(n, 'span', { className: ['article-mention'] });
+          }
+          break;
+        }
+
         default:
           // Unknown directive: leave it. remark-directive leaves no hName, so react-markdown
           // renders its children as text. Nothing dangerous can be smuggled.
@@ -219,7 +234,7 @@ function wrapFigrow(container: DirectiveNode) {
 // Closed-list tagNames + attributes. className is ONLY allowed via a closed regex; data-*
 // only the documented alg/cube props; img keeps src/alt + fixed loading/decoding. The default
 // `clobberPrefix: 'user-content-'` (id/name prefixing, anti DOM-clobber) is preserved.
-const HL_CLASS_RE = /^article-(hl-red|hl-blue|figrow)$/;
+const HL_CLASS_RE = /^article-(hl-red|hl-blue|figrow|mention)$/;
 
 type AttrRule = string | [string, ...Array<string | RegExp | boolean | number>];
 

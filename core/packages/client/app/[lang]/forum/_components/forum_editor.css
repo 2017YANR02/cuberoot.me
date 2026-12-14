@@ -212,6 +212,58 @@
   padding: 10px 14px;
 }
 
+/* ─── @mention picker (in-flow directly under toolbar so it never clips on narrow viewports) ─── */
+.forum-mention-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--popover);
+}
+.forum-mention-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+.forum-mention-option:hover,
+.forum-mention-option.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.forum-mention-name {
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forum-mention-meta {
+  flex: none;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+.forum-mention-empty {
+  padding: 8px 10px;
+  font-size: 0.84rem;
+  color: var(--muted-foreground);
+}
+
 /* ─── 移动端:source 在上、preview 在下(不并排)─── */
 @media (max-width: 768px) {
   .forum-editor-split {

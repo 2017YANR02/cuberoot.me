@@ -2,6 +2,7 @@
 
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { forumDistributionUrl } from '@cuberoot/shared/forum';
+import AppLink from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import type { ForumPost } from '@/lib/forum-api';
@@ -30,6 +31,12 @@ export function ForumPostBody({ post }: { post: ForumPost }) {
           </div>
         )}
         {post.content && renderArticleMarkdown(post.content, {
+          linkComponent: ({ node: _node, href, children, ...props }) => {
+            if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
+              return <AppLink href={href} className={props.className} prefetch={false}>{children}</AppLink>;
+            }
+            return <a {...props} href={href}>{children}</a>;
+          },
           imageComponent: ({ node: _node, src, alt, ...props }) => (
             <img {...props} alt={alt ?? ''} src={typeof src === 'string'
               ? forumDistributionUrl(src, post.aiGenerated ? post.id : undefined) : src} />

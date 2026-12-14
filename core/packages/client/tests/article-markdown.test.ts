@@ -38,6 +38,18 @@ describe('article-markdown directives → whitelisted elements', () => {
     expect(html).toContain('article-hl-blue');
   });
 
+  it(':mention[Name]{id=42} → a.article-mention linking to /friends?q=42', () => {
+    const html = render('hi :mention[Alice]{id=42}');
+    expect(html).toMatch(/<a[^>]*href="\/friends\?q=42"[^>]*class="article-mention"[^>]*>@Alice<\/a>|<a[^>]*class="article-mention"[^>]*href="\/friends\?q=42"[^>]*>@Alice<\/a>/);
+  });
+
+  it(':mention with invalid id degrades to inert span without href', () => {
+    const html = render(':mention[Evil]{id=javascript:alert(1)}');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('<a');
+    expect(html).toMatch(/<span[^>]*class="article-mention"[^>]*>@Evil<\/span>/);
+  });
+
   it(':::figrow → div.article-figrow wrapping figure/img/figcaption', () => {
     const html = render(':::figrow\n![图1](/v1/article/img/1)\n:::');
     expect(html).toContain('article-figrow');
