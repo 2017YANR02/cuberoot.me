@@ -105,7 +105,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'achievements': {
-    title: { zh: '成就', en: 'Achievements' },
+    title: { zh: '项目成果', en: 'Milestones' },
     description: {
       zh: 'CubeRoot 从 0 到 1 的代表性原创工作：魔方求解器、LSLL 状态空间、打乱统计、复盘系统、3D 模拟与 WCA 数据产品。',
       en: 'Selected original work built for CubeRoot from zero: puzzle solvers, the LSLL state space, scramble statistics, reconstructions, 3D simulation and WCA data products.',
@@ -1062,7 +1062,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Kinch all-round rankings and per-event scores across all 17 current WCA events, using world, continental or national records.',
     },
   },
-  'wca/prediction': { title: { zh: '预测', en: 'Prediction' } },
+  'wca/prediction': { title: { zh: '纪录预测', en: 'Record Forecast' } },
   'wca/prediction-about': { title: { zh: '速拧极限预测说明', en: 'Speedcubing Prediction Guide' } },
   'wca/prediction/333': { title: { zh: '三阶成绩预测', en: '3×3 Prediction' } },
   'wca/prediction/lucky': { title: { zh: '幸运极限', en: 'Lucky Limit' } },

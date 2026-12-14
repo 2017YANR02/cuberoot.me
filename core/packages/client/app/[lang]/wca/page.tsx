@@ -40,7 +40,7 @@ const WCA_TOOLS: { path: string; zh: string; en: string; Icon: LucideIcon
  }[] = [
   // 比赛 / 排名(含纪录) 已上移到首页直达卡,这里不再重复
   // 成绩分布(原 /wca/viz)已退役,移入选手页「动态分布」子 tab
-  { path: '/wca/prediction', zh: '预测',     en: 'Prediction',   Icon: TrendingDown
+  { path: '/wca/prediction', zh: '纪录预测', en: 'Record Forecast', Icon: TrendingDown
 },
   { path: '/calc',           zh: '计算器',   en: 'Calculator',   Icon: Calculator
 },
