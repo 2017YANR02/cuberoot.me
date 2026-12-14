@@ -147,6 +147,13 @@ textarea.studio-inline { resize: vertical; min-height: 3rem; }
 .studio-timeline-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: .25rem .6rem; min-width: var(--timeline-width); }
 .studio-timeline-track { grid-column: 2; display: grid; grid-template-columns: var(--timeline-track-columns); grid-template-rows: 1fr; min-height: 2rem; }
 .studio-timeline-step { background: var(--muted); color: var(--foreground); border: 1px solid var(--background); border-radius: var(--radius-sm); font: inherit; font-size: .82rem; cursor: pointer; }
+.studio-timeline-step[data-sortable] { cursor: grab; touch-action: pan-y; user-select: none; }
+.studio-timeline-track[data-sorting] { position: relative; }
+.studio-timeline-track[data-sorting]::after {
+  content: ''; position: absolute; inset-block: 0; left: var(--drop-left); width: 3px;
+  background: var(--accent); z-index: 3; pointer-events: none;
+}
+.studio-timeline-step[data-dragging] { position: relative; z-index: 2; cursor: grabbing; opacity: .8; box-shadow: inset 0 0 0 2px var(--accent); }
 .studio-timeline-step[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .studio-timeline-cues { grid-row: 2; grid-template-rows: none; grid-auto-rows: minmax(2rem, auto); row-gap: .25rem; background: var(--background); }
 .studio-timeline-cue { z-index: 1; display: flex; min-width: 0; border-radius: var(--radius-sm); border: 1px solid var(--border-default); background: var(--muted); }

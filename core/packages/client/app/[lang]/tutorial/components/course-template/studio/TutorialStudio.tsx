@@ -7,6 +7,7 @@ import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlaye
 import StudioCallout, { positionWithTail } from './StudioCallout';
 import { removeHint, removeSegment } from './studio-deletion';
 import StudioSetupDialog from './StudioSetupDialog';
+import { initialCheckpoint, reorderStage } from './studio-reorder';
 import StudioTimeline, { cueLabel, type CueDragPreview, type TimelineCue } from './StudioTimeline';
 import { VisualCube } from '@/components/VisualCube';
 import { tr } from '@/i18n/tr';
@@ -481,6 +482,18 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     else editCallout(hint.localKey, false, { timing }, undefined, hint.sceneId);
   }
 
+  function reorderItem(from: number, boundary: number) {
+    if (!section) return;
+    const result = reorderStage(section.scenes.slice(stageStart, stageEnd), from, boundary);
+    if (!result) return;
+    editSection(item => ({ ...item, scenes: [
+      ...item.scenes.slice(0, stageStart), ...result.scenes, ...item.scenes.slice(stageEnd),
+    ] }));
+    choose({ ...selected, sceneId: result.sceneId });
+    setTimelineStep(result.step);
+    setSelectedItem(result.index >= 0 ? result.index : undefined);
+  }
+
   function deleteItem(index: number) {
     const part = segments[index];
     if (!part || part.kind === 'scene') return false;
@@ -685,8 +698,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
               {tr(t('跳到高亮起点选格', 'Jump to the highlight start to pick stickers'))}
             </button>)}
           <StudioTimeline key={stageTimeline.spans[0]?.scene.id}
-            startLabel={stageTimeline.spans[0]?.scene.setup !== undefined ? t('重设魔方状态', 'Reset cube state') : undefined}
-            items={stageTimeline.items} segments={segments} cues={stageHints}
+            startLabel={initialCheckpoint(stageTimeline.spans[0]?.scene)}
+            items={stageTimeline.items} segments={segments} cues={stageHints} onReorder={reorderItem}
             step={absoluteStep} cursor={cursor} selected={selectedHint?.key} preview={cueDragPreview}
             selectedItem={selectedItem} onSeek={at => seekStage(at, undefined, at ? at - 1 : undefined)} onSelect={selectHint} onDragPreview={setCueDragPreview} onRange={editHintRange}
             onPauseSeek={(at, index) => seekStage(at, stageTimeline.positions[index + 1]?.sceneId, index)}
