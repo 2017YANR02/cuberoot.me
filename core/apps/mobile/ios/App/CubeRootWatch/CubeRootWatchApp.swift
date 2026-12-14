@@ -314,7 +314,10 @@ private struct WatchReportNodeView: View {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow { Text(" "); ForEach(node.columns ?? []) { child($0).fixedSize() } }
                     ForEach(node.rows ?? []) { row in
-                        GridRow { Text(row.label); ForEach(row.cells) { child($0).fixedSize() } }
+                        GridRow {
+                            if let head = row.head { child(head).fixedSize() } else { Text(row.label) }
+                            ForEach(row.cells) { child($0).fixedSize() }
+                        }
                     }
                 }.font(.caption.monospacedDigit()).fixedSize()
             }.defaultScrollAnchor(.leading))

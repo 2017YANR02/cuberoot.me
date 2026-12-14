@@ -5,7 +5,6 @@ import { Copy, Forward, ThumbsUp, ThumbsDown, ChevronRight, SkipBack, SkipForwar
 import { CopySuccessIcon } from '../CopySuccessIcon';
 import '../recon/recon-cross-toggle.css';
 import BoolToggle from '../BoolToggle';
-import { TimerDifficultyHelp } from '../TimerDifficultyHelp';
 import CubeColorChip from '../CubeColorChip';
 import { useReconstructHost } from './ReconstructHost';
 import { getTextOffsetInElement, snapCaretToLine } from '../recon/text-cursor';
@@ -56,9 +55,7 @@ export default function ReportContent({node,dispatch,slots={}}:{node:ReportNode|
     }
     case 'bar':return <div className="sa-bar" role="img" aria-label={node.text}>{node.segments?.map(s=><span key={s.id} className="sa-bar-seg" data-tone={s.tone} style={{width:s.fraction*100+'%'}} title={s.label}/>)}</div>;
     case 'slot':return slots[node.id]??null;
-    case 'text':return node.icon==='info'&&node.title
-      ? <TimerDifficultyHelp content={node.title} label={node.text??''}/>
-      : node.tag==='fragment'?<>{node.text}</>:createElement(node.tag??'span',{className:node.className,title:node.title},node.text);
+    case 'text':return node.tag==='fragment'?<>{node.text}</>:createElement(node.tag??'span',{className:node.className,title:node.title},node.text);
     case 'button':{
       const Icon=node.icon?icons[node.icon as keyof typeof icons]:undefined;
       return <button type="button" className={node.className} disabled={node.disabled} aria-pressed={node.selected} title={node.title??node.text} aria-label={node.text} onClick={()=>node.action&&dispatch(node.action)}>{Icon?<Icon size={15}/>:node.text}{children}</button>;
@@ -66,7 +63,7 @@ export default function ReportContent({node,dispatch,slots={}}:{node:ReportNode|
     case 'toggle':return <Toggle value={Boolean(node.value)} label={node.text} onChange={value=>node.action&&dispatch({...node.action,value})}/>;
     case 'select':return <label className={node.className}>{node.text}<select value={String(node.value)} onChange={e=>node.action&&dispatch({...node.action,value:Number(e.target.value)})}>{node.options?.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
     case 'disclosure':return <div className={node.className}><MoreToggle type="button" className="reconstruct-section-header" expanded={Boolean(node.selected)} onClick={()=>node.action&&dispatch(node.action)}><span className="reconstruct-section-title reconstruct-section-title-inline">{node.text}</span></MoreToggle>{node.selected&&children}</div>;
-    case 'table':return <div className="sa-scroll"><table className={node.className}><thead><tr><th scope="col" className="sa-rowhead"/>{node.columns?.map(column=><th key={column.id} scope="col" data-tone={column.tone} data-open={column.selected?'':undefined} className={column.className==='sa-total-col'?'sa-total-col':undefined}>{render(column)}</th>)}</tr></thead><tbody>{node.rows?.map(row=><tr key={row.id} className={row.className}><th scope="row" className="sa-rowhead">{row.label}</th>{row.cells.map((cell,i)=><td key={cell.id} title={cell.title} data-open={node.columns?.[i]?.selected?'':undefined} className={i===row.cells.length-1?'sa-total-col':undefined}>{render(cell)}</td>)}</tr>)}</tbody></table></div>;
+    case 'table':return <div className="sa-scroll"><table className={node.className}><thead><tr><th scope="col" className="sa-rowhead"/>{node.columns?.map(column=><th key={column.id} scope="col" data-tone={column.tone} data-open={column.selected?'':undefined} className={column.className==='sa-total-col'?'sa-total-col':undefined}>{render(column)}</th>)}</tr></thead><tbody>{node.rows?.map(row=>{const clickable=Boolean(row.head?.action)&&!row.head?.disabled;const rowClass=[row.className,clickable?'sa-row-clickable':''].filter(Boolean).join(' ')||undefined;return <tr key={row.id} className={rowClass} data-tone={row.tone} data-open={row.selected?'':undefined} onClick={clickable?event=>{if(!(event.target as Element|null)?.closest('button, a'))dispatch(row.head!.action!);}:undefined}><th scope="row" className="sa-rowhead" data-tone={row.tone}>{row.head?render(row.head):row.label}</th>{row.cells.map((cell,i)=><td key={cell.id} title={cell.title} data-open={row.selected||node.columns?.[i]?.selected?'':undefined} className={node.columns?.[i]?.className}>{render(cell)}</td>)}</tr>;})}</tbody></table></div>;
     case 'group':return node.tag==='fragment'?<>{children}</>:createElement(node.tag??'div',{className:node.className,title:node.title,'data-state':node.state,'data-stage':node.stage},children);
   }
 }

@@ -60,7 +60,6 @@ import type { ReconTextLine } from '@cuberoot/shared/timer/reconstruct/recon-tex
 import type { SolveMove } from '@cuberoot/shared/timer/reconstruct/stage-segments';
 import type { ReconstructionType } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import SolveTimeline from './SolveTimeline';
-import StageTimeline, { stageReplayCaption, stageReplayRange } from './StageTimeline';
 import type { ReconstructAssistantSummary } from './ReconstructHost';
 import type { SolveTimelineHandle } from './SolveTimeline';
 import { reconstructedTrack, playbackIndexAt, playbackEndMs, rawPlaybackTarget, playbackFrame, type PlaybackMove } from './playback-track';
@@ -93,7 +92,7 @@ interface Props {
   viewRotation?: string;
   /** Initial frame of the simplified steps; raw gyro playback keeps its own frame. */
   inspection?: string;
-  stageTimeline?: { stages: ReconstructAssistantSummary['stages']; focus?: string };
+  stages?: ReconstructAssistantSummary['stages'];
   recordedView?: { rotation: string; slot?: string; label?: string };
   allowRearView?: boolean;
   replayRangeRef?: Ref<(range: CfopReplayRange) => void>;
@@ -103,7 +102,7 @@ interface Props {
 const formatSec = reportSeconds;
 
 export default function PlaybackPanel({
-  method, event, scramble, moves: rawMoves, totalMs, lines, rotations, side, gyro, deviceModel, viewRotation, inspection, replayRangeRef, allowRearView, stageTimeline, recordedView,
+  method, event, scramble, moves: rawMoves, totalMs, lines, rotations, side, gyro, deviceModel, viewRotation, inspection, replayRangeRef, allowRearView, stages, recordedView,
 }: Props) {
   const { localize: tr } = useReconstructHost();
   // /sim 只画 NxN;这里只有 3x3 会有动作流(智能魔方就这一种),别的项目退回预览图。
@@ -261,8 +260,8 @@ export default function PlaybackPanel({
     dispatchPlayer({type:'time',value:target.timeMs});
   };
   const playFrom=(i:number,atMs?:number)=>dispatchPlayer({type:'play-from',value:i,timeMs:atMs});
-  const playRange = (range: CfopReplayRange, stageLabel?: string) => {
-    stageLabel ??= stageTimeline?.stages.find(stage => stage.range && stage.range.first <= range.endMoveIndex + 1
+  const playRange = (range: CfopReplayRange) => {
+    const stageLabel = stages?.find(stage => stage.range && stage.range.first <= range.endMoveIndex + 1
       && stage.range.last >= range.endMoveIndex + 1)?.label;
     dispatchPlayer({ type: 'play-from', value: range.firstMoveIndex, timeMs: range.startMs, endMs: range.endMs }, stageLabel ? recordedTrack : moves);
     setSelectedStage(stageLabel);
@@ -273,12 +272,11 @@ export default function PlaybackPanel({
   // The inspection rotation is a fixed prefix before reconstructed notation.
   // New gestures append after it; recorded playback instead gets external pose.
   const rebuiltInspection = inspection ?? viewRotation ?? '';
-  const selected = stageTimeline?.stages.find(stage => stage.label === selectedStage);
+  const selected = stages?.find(stage => stage.label === selectedStage);
   const rotation = recordedView?.rotation;
   const teaching = rotation !== undefined && !posed;
   const rebuiltPoses = useMemo(() => rotation !== undefined && rebuilt
     ? reconstructedReviewPoses(rebuiltInspection, rebuilt, rotation) : undefined, [rotation, rebuilt, rebuiltInspection]);
-  const stages = stageTimeline?.stages;
   const active = selected?.range && rawIdx >= selected.range.first - 1 && rawIdx <= selected.range.last
     ? selected : stages?.find(stage => stage.range && rawIdx < stage.range.last) ?? stages?.at(-1);
   const camera = teaching ? reviewCamera(recordedView?.slot ?? active?.slot, recordedView?.label ?? active?.label) : undefined;
@@ -293,14 +291,7 @@ export default function PlaybackPanel({
   }, [teaching, rotation, scramble, useRebuilt, rebuiltInspection, moves, idx]);
   const simPose = teaching ? (useRebuilt ? rebuiltPoses?.[idx] : rotation)
     : !stageRecording && !useRebuilt && !posed ? viewRotation ?? '' : '';
-  const selectedRange = selected && stageReplayRange(selected);
-  return <>{stageTimeline && <StageTimeline totalMs={totalMs} stages={stageTimeline.stages} focus={stageTimeline.focus}
-    selected={selectedStage} tr={tr} onReplay={(stage,range)=>playRange(range,stage.label)}>
-    {selected && selectedRange && <small className="rr-time-selection" role="status">
-      {stageReplayCaption(selected.label,selected.slot,selectedRange,tr)}
-    </small>}
-  </StageTimeline>}
-  <ReportContent node={reportPlayback(playerRef.current,total,timelineMs,hasGyro,Boolean(side),tr,'menu')} dispatch={dispatchPlayer} slots={{
+  return <ReportContent node={reportPlayback(playerRef.current,total,timelineMs,hasGyro,Boolean(side),tr,'menu')} dispatch={dispatchPlayer} slots={{
     speeds: <>{allowRearView && <button type="button" aria-pressed={rear} onClick={()=>setRear(previous => !previous)}>{tr({zh:'背面视角',en:'Rear view'})}</button>}<PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })} value={speedMult}
       options={REPLAY_SPEEDS} onChange={value => dispatchPlayer({ type: 'speed', value })} /></>,
     cube:<div ref={cubeBoxRef} className={`reconstruct-playback-cube${gyroOn ? ' is-gyro' : ''}`}>
@@ -339,10 +330,10 @@ export default function PlaybackPanel({
           moves={rawMoves}
           totalMs={timelineMs}
           lines={lines ?? []}
-          showLabels={!stageTimeline}
+          showLabels
           currentIdx={rawIdx}
           onSeek={seekRaw}
         />,
     notation:side?.({idx:rawIdx,gesture:useRebuilt ? gestures?.[idx - 1] : undefined,seek:seekRaw,playFrom}),
-  }}/></>;
+  }}/>;
 }

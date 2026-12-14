@@ -528,30 +528,21 @@
 .sa-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
 
 .sa-table {
-  border-collapse: collapse; width: max-content; min-width: 100%;
+  border-collapse: collapse; width: 100%;
   font-variant-numeric: tabular-nums;
 }
 .sa-table th, .sa-table td {
-  padding: 5px 10px; text-align: right; white-space: nowrap;
+  padding: 6px 10px; text-align: right; white-space: nowrap;
   font-size: 13px; color: var(--foreground);
   border-bottom: 1px solid var(--border-default);  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 .sa-table thead th {
   text-align: right; font-weight: 600; font-size: 12px;
+  color: var(--muted-foreground);
+  background: transparent;
   border-bottom: 1px solid var(--border-default);
   padding-bottom: 7px;
 }
-.sa-table thead th[data-tone] .sa-col-name {
-  /* 列名带一枚同色圆点,和上面的条对上。 */
-  display: inline-flex; align-items: center; gap: 5px;
-}
-.sa-table thead th[data-tone] .sa-col-name::before {
-  content: ''; width: 7px; height: 7px; border-radius: 50%; flex: none;
-}
-.sa-table thead th[data-tone='0'] .sa-col-name::before { background: var(--rc-stage-cross); }
-.sa-table thead th[data-tone='1'] .sa-col-name::before { background: var(--rc-stage-f2l); }
-.sa-table thead th[data-tone='2'] .sa-col-name::before { background: var(--rc-stage-oll); }
-.sa-table thead th[data-tone='3'] .sa-col-name::before { background: var(--rc-stage-pll); }
 
 /* case / 情况标签。次要信息,压一档,单独一行免得把列撑宽。 */
 .sa-chip {
@@ -559,31 +550,32 @@
   font-size: 10px; font-weight: 400; color: var(--muted-foreground);
 }
 
-/* 行名列吸在左边,横向滚动时不跟着走。 */
+/* 行名列吸在左边,极窄屏横向滚动时不跟着走。 */
 .sa-rowhead {
   position: sticky; left: 0; z-index: 1;
-  text-align: left !important; font-weight: 500;
-  color: var(--muted-foreground); font-size: 12px;
+  text-align: left !important; font-weight: 600;
+  color: var(--foreground); font-size: 13px;
   background: transparent;
 }
-.sa-table thead th { background: transparent; }
-
-.sa-row-strong td, .sa-row-strong .sa-rowhead {
+.sa-table td.sa-col-strong {
   font-weight: 600; color: var(--foreground);
 }
-.sa-row-ref td, .sa-row-avg td { color: var(--muted-foreground); font-size: 12px; }
-
+.sa-row-total th, .sa-row-total td {
+  font-weight: 600; color: var(--foreground);
+  border-top: 1px solid var(--border-default);  border-top: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  border-bottom: 0;
+}
 .sa-total-col {
   font-weight: 600;
   border-left: 1px solid var(--border-default);  border-left: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 .sa-pct { margin-left: 5px; font-weight: 400; font-size: 11px; color: var(--muted-foreground); }
 
-.sa-delta { margin-left: 4px; font-size: 11px; }
+.sa-delta { margin-left: 5px; font-size: 11px; font-weight: 500; }
 .sa-delta.slower { color: var(--signal-warning); }
 .sa-delta.faster { color: var(--signal-success); }
 
-/* 列名是个真按钮:点开看这一步拧了什么。剥掉 UA 样式,继承表头的排版,
+/* 阶段名是个真按钮:点开看这一步拧了什么。剥掉 UA 样式,继承表格排版,
    只有 hover / 展开时才显形 —— 表格默认还是表格,不是一排按钮。 */
 .sa-col-btn {
   appearance: none; background: none; border: 0; padding: 0; margin: 0;
@@ -591,13 +583,20 @@
   cursor: pointer; border-radius: 4px;
 }
 .sa-col-btn:disabled { cursor: default; }
-.sa-col-btn:not(:disabled):hover .sa-col-name { color: var(--accent); }
+.sa-col-btn:not(:disabled):hover { color: var(--accent); }
 
-/* 展开的那一列整列点亮,免得横滚之后忘了在看哪一列。 */
+.sa-row-clickable { cursor: pointer; }
+.sa-row-clickable:hover th, .sa-row-clickable:hover td {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.sa-row-clickable:hover .sa-col-btn:not(:disabled) { color: var(--accent); }
+
+/* 展开的那一行整行点亮,一眼对上底下展开的还原步骤。 */
+.sa-table tr[data-open] th, .sa-table tr[data-open] td,
 .sa-table th[data-open], .sa-table td[data-open] {
   background: var(--muted);  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.sa-table th[data-open] .sa-col-name { color: var(--accent); }
+.sa-table tr[data-open] .sa-col-btn { color: var(--accent); }
 
 /* 追平参考时显示「最优」；比参考更短时直接显示负步数差，不再另造评价徽章。 */
 .sa-grade {
@@ -893,17 +892,25 @@
   display: flex; align-items: center; gap: 6px;
   margin: 8px 0 2px; font-size: 12px; color: var(--muted-foreground);
 }
-.rc-feedback-q { margin-right: 2px; }
-.rc-feedback-btn {
+.rc-feedback-btn,
+.sml-copy,
+.sml-head .recon-cross-toggle {
   appearance: none; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 24px; padding: 0; border-radius: 5px;
+  width: 26px; height: 26px; padding: 0; margin: 0; border-radius: 5px;
   background: transparent; color: var(--muted-foreground);
-  border: 1px solid transparent;
+  border: 0; opacity: 1;
 }
-.rc-feedback-btn:hover {
-  background: var(--muted);  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+.sml-head button svg { width: 16px; height: 16px; stroke-width: 2; }
+.rc-feedback-btn:hover,
+.sml-copy:hover,
+.sml-head .recon-cross-toggle:hover {
+  background: var(--muted); background: color-mix(in srgb, var(--foreground) 8%, transparent);
   color: var(--foreground);
+}
+.sml-head .recon-cross-toggle.active {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .rc-feedback-btn.is-on {
   color: var(--signal-success);
@@ -1007,18 +1014,6 @@ button.stl-track { cursor: ew-resize; touch-action: none; user-select: none; }
 }
 .sml-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sml-head > .rc-feedback { margin: 0; }
-.sml-copy {
-  appearance: none; cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 24px; padding: 0; border-radius: 5px;
-  background: transparent; border: 1px solid transparent;
-  color: var(--muted-foreground);
-}
-.sml-copy:hover {
-  background: var(--muted);  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  color: var(--foreground);
-}
-
 .sml-group + .sml-group { margin-top: 12px; }
 .sml-group-head {
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;

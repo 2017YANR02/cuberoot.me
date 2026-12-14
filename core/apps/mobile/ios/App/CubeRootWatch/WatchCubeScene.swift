@@ -46,7 +46,7 @@ struct ReportAction: Decodable {
     }
 }
 struct ReportNode: Decodable, Identifiable {
-    struct Row: Decodable, Identifiable { let id: String; let label: String; let cells: [ReportNode] }
+    struct Row: Decodable, Identifiable { let id: String; let label: String; var head: ReportNode?; var selected: Bool?; let cells: [ReportNode] }
     struct Token: Decodable { let token: String; let before: ReportAction; let after: ReportAction }
     struct BarSegment: Decodable, Identifiable { let id: String; let fraction: Double; let tone: Int; let label: String }
     struct Option: Decodable { let value: Double; let label: String }

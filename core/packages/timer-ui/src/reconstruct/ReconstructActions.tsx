@@ -25,7 +25,7 @@ export default function ReconstructActions({
   const actions = reportActions(solve, host.localize, ui, Boolean(onUseScramble), placement, 'copy', Boolean(host.replayUrl));
   if (host.onSubmitRecon && canSubmitSmartCubeRecon(solve)) {
     const submitClass = placement === 'recap' ? 'shell-recap-btn' : placement === 'detail' ? 'timer-solve-detail-action' : 'rc-action rc-action--ghost';
-    const submitNode = buttonNode('submit-recon', host.localize({ zh: '投稿复盘', en: 'Submit recon' }), { type: 'submit-recon' }, submitClass);
+    const submitNode = buttonNode('submit-recon', host.localize({ zh: '去复盘', en: 'Submit recon' }), { type: 'submit-recon' }, submitClass);
     const existing = actions.children ?? [];
     const useIdx = existing.findIndex((child) => child.id === 'use');
     actions.children = useIdx >= 0 ? [...existing.slice(0, useIdx), submitNode, ...existing.slice(useIdx)] : [...existing, submitNode];

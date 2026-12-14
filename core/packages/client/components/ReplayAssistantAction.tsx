@@ -1,5 +1,7 @@
 'use client';
 
+import { Sparkles } from '@app-foundation/icons/lucide';
+import { Tooltip } from '@/components/Tooltip';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { ReplayF2lCases } from '@cuberoot/shared/site-assistant-replay';
 import type { ReplayPairTrainingInput, ReconstructAssistantSummary } from '@cuberoot/timer-ui/reconstruct-report';
@@ -60,19 +62,25 @@ export default function ReplayAssistantAction({ owner, summary, followUp, pairPe
     return () => { active = false; };
   }, [owner, pairPending, waiting, fingerprint, set, caseName, retestCaseKey]);
 
-  return <div className="rc-actions" data-no-timer>
-    <button type="button" className="rc-action rc-action--ghost" disabled={!!waiting} aria-busy={!!waiting}
-      onClick={event => {
-        if (pairPending || pairTraining) setWaiting(event.currentTarget);
-        else openDraft(owner, summary, event.currentTarget, !!followUp);
-      }}>
-      {tr(waiting && summary.evidence?.wholeSolve ? {zh:'正在准备整局复盘…',en:'Preparing full solve report…'}
+  const label = tr(waiting && summary.evidence?.wholeSolve ? {zh:'正在准备整局复盘…',en:'Preparing full solve report…'}
         : waiting ? (['OLL','PLL','ZBLL','LL'].includes(summary.focus?.label ?? '')
         ? {zh:'正在确认本局公式…', en:'Identifying the recorded case…'}
         : { zh: '正在准备同槽对照…', en: 'Preparing the same-slot comparison…' })
         : summary.evidence?.wholeSolve ? {zh:'在 Agent 中查看整局复盘', en:'Open full solve report in Agent'}
         : followUp ? { zh: '在 Agent 里追问', en: 'Ask Agent a follow-up' }
-        : { zh: '用 Agent 分析这局', en: 'Analyze this solve with Agent' })}
-    </button>
+        : { zh: '用 Agent 分析这局', en: 'Analyze this solve with Agent' });
+  const open = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (pairPending || pairTraining) setWaiting(event.currentTarget);
+    else openDraft(owner, summary, event.currentTarget, !!followUp);
+  };
+  if (summary.evidence?.wholeSolve && !summary.focus) {
+    return <Tooltip content={label}>{tip => <button {...tip} type="button" className="sml-copy" data-no-timer
+      aria-label={label} disabled={!!waiting} aria-busy={!!waiting} onClick={open}>
+      <Sparkles size={16} aria-hidden />
+    </button>}</Tooltip>;
+  }
+  return <div className="rc-actions" data-no-timer>
+    <button type="button" className="rc-action rc-action--ghost" disabled={!!waiting} aria-busy={!!waiting}
+      onClick={open}>{label}</button>
   </div>;
 }

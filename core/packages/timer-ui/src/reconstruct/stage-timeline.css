@@ -34,8 +34,3 @@
   .rr-time-axis,.rr-time-row { grid-template-columns:3.6rem minmax(0,1fr) 3.8rem 13px; gap:5px; padding-inline:5px; }
   .rr-time-row { min-height:38px; }
 }
-
-.rr-time-selection { color:var(--muted-foreground); font-size:.85rem; }
-
-/* The player below the chart retains a continuous seek control. */
-.rr-timeline + .reconstruct-playback .stl-seg { display:none; }

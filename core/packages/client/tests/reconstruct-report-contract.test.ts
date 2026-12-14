@@ -18,19 +18,23 @@ describe('one report contract across renderers',()=>{
     expect(JSON.parse(JSON.stringify(document))).toEqual(document);
     expect(document.children!.at(-1)!.children).toEqual([slots['raw-list']]);
   });
-  it('keeps only one table column open, skips optimal badges for free steps and preserves percentages',()=>{
+  it('lists stages as rows, keeps only one stage open, folds reference deltas into turns and preserves percentages',()=>{
     const column:Col={key:'cross',label:'Cross',chip:null,tone:0,recognitionMs:100,executionMs:200,stepMs:300,cumulativeMs:300,turns:2,refTurns:2,refUserTurns:2,refDelta:0,refSolution:'R U',avgMs:400,skipped:false,endIdx:1};
     let ui=reduceReportUI(initialReportUI(),{type:'column',key:'cross'});
     ui=reduceReportUI(ui,{type:'column',key:'free'});
-    const content=reportStepTable([column,{...column,key:'free',label:'F1',skipped:true,turns:0,refTurns:0}],new Map([['cross',['R','U']],['free',[]]]),null,null,'cfop',ui,tr,true)!;
+    const content=reportStepTable([column,{...column,key:'free',label:'F1',skipped:true,turns:0,refTurns:0}],new Map([['cross',['R','U']],['free',[]]]),null,{stages:[],refTurns:2,userTurns:2,delta:0},'cfop',ui,tr,true)!;
     const table=content.children!.find(n=>n.kind==='table')!;
-    expect(table.columns!.map(c=>c.selected)).toEqual([false,true,undefined]);
-    expect(table.columns![1].disabled).toBe(true);
-    const reference=table.rows!.find(row=>row.id==='reference')!;
-    expect(JSON.stringify(reference.cells[0])).toContain('sa-grade optimal');
-    expect(JSON.stringify(reference.cells[1])).not.toContain('sa-grade optimal');
-    expect(table.rows!.find(row=>row.id==='average')!.cells[0].text).toBe('-25%');
+    expect(table.columns!.map(c=>c.id)).toEqual(['step','recognition','execution','turns']);
+    expect(table.rows!.map(r=>r.id)).toEqual(['cross','free','total']);
+    expect(table.rows!.map(r=>r.selected)).toEqual([false,true,undefined]);
+    expect(table.rows![1].head?.disabled).toBe(true);
+    expect(JSON.stringify(table.rows![0].cells[3])).toContain('sa-grade optimal');
+    expect(JSON.stringify(table.rows![1].cells[3])).not.toContain('sa-grade optimal');
+    expect(JSON.stringify(table.rows![2].cells[1])).toContain('33%');
+    expect(JSON.stringify(table.rows![2].cells[2])).toContain('67%');
     expect(reduceReportUI(ui,{type:'column',key:'free'}).openColumn).toBe(null);
+    const noSplit=reportStepTable([{...column,recognitionMs:null,executionMs:null}],new Map([['cross',['R','U']]]),null,null,'cfop',initialReportUI(),tr,true)!;
+    expect(noSplit.children!.find(n=>n.kind==='table')!.columns!.map(c=>c.id)).toEqual(['step','turns']);
   });
   it('retains paused sub-move time, repeated stepping, end replay and gyro continuation',()=>{
     const raw=solve.moves!,track=playbackTrack(raw,undefined,false).moves;

@@ -64,7 +64,7 @@ import CfopPairComparison from './CfopPairComparison';
 import { cfopIssueLabels, cfopPracticeInstruction } from './CfopAnalysisDetails';
 import type { ReplayReportEvidence, ReconstructAssistantSummary } from './ReconstructHost';
 import CfopReplayDiagnosis from './CfopReplayDiagnosis';
-import { reviewClips, wholeSolveCoaching } from './replay-coaching';
+import { reviewClips } from './replay-coaching';
 import { buildCfopDiagnosis, cfopPracticeSolveId, type CfopReplayRange } from './cfop-diagnosis';
 
 import { memoize3bld } from '@cuberoot/shared/timer/reconstruct/bld-helper';
@@ -408,9 +408,6 @@ function ReconstructReportBody({
             ? {startMs:cumulativeMs-stepMs, first:start+1, last:end+1} : undefined};
     });
   const wholeStages = makeReportStages(true);
-  const timeline = !live && wholeStages.some(stage => stage.range)
-    ? { stages: wholeStages, focus: wholeSolveCoaching(wholeStages, solve.timeMs, diagnosis?.freePairs ?? 0, tr).review?.label }
-    : undefined;
   const assistantDraft = (focus?: ReconstructAssistantSummary['focus'], trainingNotes: string[] = [], retestCaseKey?: string, practiceScope?: string, evidence?: ReplayReportEvidence) => {
     if (!assistantStages || !host.renderAssistantAction) return null;
     const pair = focus
@@ -445,7 +442,8 @@ function ReconstructReportBody({
       stages: whole ? wholeStages : makeReportStages(false,focus),
     }, true, pairPending, pairTraining);
   };
-  const assistantAction = diagnosis && host.renderAssistantTrainingLink ? <CfopReplayDiagnosis
+  const assistantAction = assistantDraft();
+  const training = diagnosis && host.renderAssistantTrainingLink ? <CfopReplayDiagnosis
     key={solve.id}
     diagnosis={diagnosis}
     tr={tr}
@@ -460,11 +458,11 @@ function ReconstructReportBody({
     renderFormula={host.renderAssistantFormula} renderPairTraining={host.renderPairTraining}
     followUp={assistantDraft}
     history={history} current={solve} renderRetest={host.renderPracticeRetest}
-  /> : assistantDraft();
+  /> : null;
 
   const extras=reportNotationExtras(solve,playbackRecon,initialReportUI(solve.reconOk),tr,{recordGyro:host.recordGyro,canEnableGyro:Boolean(host.onEnableGyro),canFeedback:Boolean(onReconFeedback)});
   const composition=reportComposition({solve,recon:reconText,analysis:analysis??null,hasAnalysis:Boolean(analysisInput),scoreable,state:reportUI,tr,
-    hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo),hasAssistantAction:Boolean(assistantAction)});
+    hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo),hasAssistantAction:Boolean(assistantAction && !playbackRecon)});
   const summary = reportSummary(solve, { stm: stmCount, tps: stmTps, fluency }, tr,
     hideDate ? undefined : { short: solveDate, full: `${solveDate} ${dt.toLocaleTimeString()}` });
   const document=resolveReportSlots(composition,{
@@ -482,6 +480,10 @@ function ReconstructReportBody({
     actions:<ReconstructActions host={host} solve={solve} onUseScramble={onUseScramble} placement="report" snapshot={reviewSnapshot}/>,
     'assistant-action':assistantAction,
     analysis:<>{analysisBlock}
+      {training && <details>
+        <summary>{tr({zh:'CFOP 分析与训练', en:'CFOP analysis and training'})}</summary>
+        {training}
+      </details>}
       {scoreable && method === 'cfop' && solve.penalty !== 'DNS' && solve.reconOk !== false && slots && host.renderPairPlayer &&
         stageSegs?.solvedEndIdx === moves.length - 1 &&
         <div ref={pairPanel} tabIndex={-1}><CfopPairComparison solve={solve} rotation={reviewRotation} slots={slots} references={analysis?.slotReference ?? null}
@@ -490,9 +492,9 @@ function ReconstructReportBody({
     </>,
     playback:<PlaybackPanel
           key={solve.id}
-          stageTimeline={timeline}
-          recordedView={captured || reviewRotation === undefined ? undefined : {rotation:reviewRotation}}
           replayRangeRef={replayRange}
+          stages={!live && wholeStages.some(stage => stage.range) ? wholeStages : undefined}
+          recordedView={captured || reviewRotation === undefined ? undefined : {rotation:reviewRotation}}
           method={method}
           event={solve.event}
           scramble={solve.scramble}
@@ -514,7 +516,10 @@ function ReconstructReportBody({
               currentIdx={idx} currentGesture={gesture}
               onSeek={playFrom}
               notice={<ReportContent node={extras.notice} dispatch={()=>host.onEnableGyro?.()}/>}
-              feedback={<ReportContent node={extras.feedback} dispatch={action=>onReconFeedback?.(reduceReportUI(initialReportUI(solve.reconOk),action).feedback??undefined)}/>}
+              feedback={<>
+                <ReportContent node={extras.feedback} dispatch={action=>onReconFeedback?.(reduceReportUI(initialReportUI(solve.reconOk),action).feedback??undefined)}/>
+                {assistantAction}
+              </>}
             />
           ) : undefined}
         />,

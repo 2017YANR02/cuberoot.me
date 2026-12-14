@@ -11,7 +11,7 @@ import type { TrainingStageMetrics, ReconTextResult } from '@cuberoot/shared/tim
 import type { MethodId } from '@cuberoot/shared/timer/reconstruct/methods';
 import { gradeForDelta } from '@cuberoot/shared/timer/reconstruct/reference';
 import type { ReferenceResult } from '@cuberoot/shared/timer/reconstruct/reference';
-import { columnTotals, stageAverageDelta, reportTableVisibility, type Col } from './report-columns';
+import { columnTotals, type Col } from './report-columns';
 import { projectReferenceRows, reportSeconds as sec } from './report-presentation';
 
 export type ReconstructLocalize = <T>(text: { en: T; zh: T }) => T;
@@ -24,7 +24,7 @@ export interface ReportNode {
   tag?: 'div'|'span'|'dl'|'dt'|'dd'|'fragment'; text?: string; className?: string; layout?: 'row' | 'flow'; title?: string; icon?: string;
   children?: ReportNode[]; action?: ReportAction; disabled?: boolean; selected?: boolean;
   value?: number | boolean | string; options?: { value: number; label: string }[];
-  columns?: ReportNode[]; rows?: { id: string; label: string; className?: string; cells: ReportNode[] }[];
+  columns?: ReportNode[]; rows?: { id: string; label: string; head?: ReportNode; tone?: number; selected?: boolean; className?: string; cells: ReportNode[] }[];
   tone?: number; href?: string; state?: string; stage?: string; colors?: string; fills?: string[];
   segments?: {id:string;fraction:number;tone:number;label:string}[];
   highlight?: [number, number];
@@ -110,34 +110,71 @@ export function reportTrainingSummary(solve: Solve,
     ], 'rc-training-statistics') : null,
   ], 'rc-training-summary');
 }
-export function reportStepTable(cols:Col[],sequences:Map<string,string[]>,rotations:number[]|null,reference:ReferenceResult|null,method:MethodId,state:ReportUIState,tr:ReconstructLocalize,hideBar=false) {
+export function reportStepTable(cols:Col[],sequences:Map<string,string[]>,_rotations:number[]|null,reference:ReferenceResult|null,_method:MethodId,state:ReportUIState,tr:ReconstructLocalize,hideBar=false) {
   if(!cols.length)return null;
-  const totals=columnTotals(cols),{hasRef,hasAvg}=reportTableVisibility(cols);
+  const totals=columnTotals(cols);
+  const hasSplit=totals.rec!==null||totals.exec!==null;
   const cell=(id:string,value:string,extra?:ReportNode,title?:string)=>({...groupNode(id,[textNode(id+'-value',value),extra],undefined,'flow'),title});
-  const rows:NonNullable<ReportNode['rows']>=[];
-  const row=(id:string,label:string,cells:ReportNode[],total:ReportNode,className?:string)=>rows.push({id,label,cells:[...cells,total],className});
   const pct=(id:string,n:number|null)=>n==null?undefined:textNode(id,`${n}%`,'sa-pct');
-  row('recognition',tr({zh:'识别',en:'Recognition'}),cols.map(c=>cell(c.key,sec(c.recognitionMs))),cell('total',sec(totals.rec),pct('pct',totals.recPct)));
-  row('execution',tr({zh:'执行',en:'Execution'}),cols.map(c=>cell(c.key,sec(c.executionMs))),cell('total',sec(totals.exec),pct('pct',totals.execPct)));
-  row('step',tr({zh:'本步',en:'Step time'}),cols.map(c=>cell(c.key,c.skipped?tr({zh:'跳过',en:'skip'}):sec(c.stepMs))),cell('total',sec(totals.step)),'sa-row-strong');
-  row('cumulative',tr({zh:'累计',en:'Total time'}),cols.map(c=>cell(c.key,sec(c.cumulativeMs))),cell('total',sec(totals.last)));
-  row('turns',tr({zh:'步数',en:'Turns'}),cols.map(c=>cell(c.key,num(c.turns))),cell('total',num(totals.turns)));
-  if(rotations)row('rotations',tr({zh:'转体',en:'Rotations'}),cols.map((c,i)=>cell(c.key,num(rotations[i]))),cell('total',num(rotations.reduce((a,b)=>a+b,0))));
-  if(hasRef)row('reference',tr({zh:'参考',en:'Reference'}),cols.map(c=>{
+  const columns:ReportNode[]=[
+    textNode('step',tr({zh:'用时',en:'Time'}),'sa-col-strong'),
+    ...(hasSplit?[
+      textNode('recognition',tr({zh:'识别',en:'Recognition'})),
+      textNode('execution',tr({zh:'执行',en:'Execution'})),
+    ]:[]),
+    textNode('turns',tr({zh:'步数',en:'Turns'})),
+  ];
+  const rows:NonNullable<ReportNode['rows']>=cols.map(c=>{
     const optimal=!c.skipped&&gradeForDelta(c.refDelta)==='optimal';
-    const extra=c.refTurns==null?undefined:optimal?{...textNode('grade',tr(c.key === 'cross' ? {zh:'最优',en:'Optimal'} : {zh:'等长',en:'Equal length'}),'sa-grade optimal'),title:tr({zh:'和参考解法一样短',en:'As short as the reference line'})}:c.refDelta?textNode('delta',`${c.refDelta>0?'+':''}${c.refDelta}`,`sa-delta ${c.refDelta>0?'slower':'faster'}`):undefined;
+    const refExtra=c.refTurns==null?undefined:optimal
+      ?{...textNode('grade',tr(c.key==='cross'?{zh:'最优',en:'Optimal'}:{zh:'等长',en:'Equal length'}),'sa-grade optimal'),title:tr({zh:'和参考解法一样短',en:'As short as the reference line'})}
+      :c.refDelta?textNode('delta',`${c.refDelta>0?'+':''}${c.refDelta}`,`sa-delta ${c.refDelta>0?'slower':'faster'}`):undefined;
     const cmp=c.refUserTurns;
-    return cell(c.key,num(c.refTurns),extra,cmp!=null&&c.turns!=null&&cmp!==c.turns?tr(c.key.startsWith('slot-') ? {zh:`从槽位起点单独计数为 ${cmp} HTM。整局计数会跨阶段合并同面动作。`,en:`The isolated slot takes ${cmp} HTM. Whole-solve counting merges same-face turns across boundaries.`} : {zh:`比的是执行步数 ${cmp}(不含起手 AUF)—— 参考公式本身没有 AUF`,en:`Compared against ${cmp} execution turns (the leading AUF is excluded — the reference alg has none)`}):undefined);
-  }),cell('total',num(reference?.refTurns)),'sa-row-ref');
-  if(hasAvg)row('average',method==='cfop'?tr({zh:'对比 ao12',en:'vs ao12'}):tr({zh:'对比近期阶段均值',en:'vs recent stage mean'}),cols.map(c=>{
-    const delta=stageAverageDelta(c);return delta==null?cell(c.key,'–'):textNode(c.key,`${delta>0?'+':''}${delta}%`,`sa-delta ${delta>0?'slower':'faster'}`);
-  }),cell('total','–'),'sa-row-avg');
+    const refTitle=c.refTurns==null?undefined:cmp!=null&&c.turns!=null&&cmp!==c.turns
+      ?tr(c.key.startsWith('slot-')
+        ?{zh:`参考 ${c.refTurns} 步。从槽位起点单独计数为 ${cmp} HTM，整局计数会跨阶段合并同面动作。`,en:`Reference ${c.refTurns} turns. The isolated slot takes ${cmp} HTM; whole-solve counting merges same-face turns across boundaries.`}
+        :{zh:`参考 ${c.refTurns} 步。比的是不含起手 AUF 的执行步数 ${cmp}，参考公式本身不含 AUF。`,en:`Reference ${c.refTurns} turns. Compared against ${cmp} execution turns without leading AUF.`})
+      :tr({zh:`参考 ${c.refTurns} 步`,en:`Reference ${c.refTurns} turns`});
+    const selected=state.openColumn===c.key;
+    const head=buttonNode(c.key,c.label,{type:'column',key:c.key},'sa-col-btn',{
+      disabled:!(sequences.get(c.key)?.length),selected,tone:c.tone,
+      children:c.chip?[textNode('chip',c.chip,'sa-chip')]:undefined,
+      title:tr({zh:'看这一步拧了什么',en:"Show this step's turns"}),
+    });
+    return {
+      id:c.key,label:c.label,head,tone:c.tone,selected,
+      cells:[
+        cell('step',c.skipped?tr({zh:'跳过',en:'skip'}):sec(c.stepMs)),
+        ...(hasSplit?[
+          cell('recognition',sec(c.recognitionMs)),
+          cell('execution',sec(c.executionMs)),
+        ]:[]),
+        cell('turns',num(c.turns),refExtra,refTitle),
+      ],
+    };
+  });
+  const totalRefExtra=reference?.refTurns!=null&&reference.delta
+    ?textNode('delta',`${reference.delta>0?'+':''}${reference.delta}`,`sa-delta ${reference.delta>0?'slower':'faster'}`)
+    :undefined;
+  const totalRefTitle=reference?.refTurns==null?undefined
+    :reference.userTurns!=null&&totals.turns!=null&&reference.userTurns!==totals.turns
+      ?tr({zh:`参考合计 ${reference.refTurns} 步（不含起手 AUF 对比步数 ${reference.userTurns}）`,en:`Reference total ${reference.refTurns} turns (compared against ${reference.userTurns} turns without leading AUF)`})
+      :tr({zh:`参考合计 ${reference.refTurns} 步`,en:`Reference total ${reference.refTurns} turns`});
+  rows.push({
+    id:'total',label:tr({zh:'合计',en:'Total'}),className:'sa-row-total',
+    cells:[
+      cell('step',sec(totals.step)),
+      ...(hasSplit?[
+        cell('recognition',sec(totals.rec),pct('pct',totals.recPct)),
+        cell('execution',sec(totals.exec),pct('pct',totals.execPct)),
+      ]:[]),
+      cell('turns',num(totals.turns),totalRefExtra,totalRefTitle),
+    ],
+  });
   const open=cols.find(c=>c.key===state.openColumn);
   return groupNode('analysis',[
     !hideBar&&cols.some(c=>(c.stepMs??0)>0)&&{id:'step-bar',kind:'bar',text:tr({zh:'各步用时占比',en:'Time per step'}),segments:cols.filter(c=>(c.stepMs??0)>0).map(c=>({id:c.key,fraction:(c.stepMs??0)/cols.reduce((sum,c)=>sum+Math.max(0,c.stepMs??0),0),tone:c.tone,label:c.label+' '+sec(c.stepMs)+'s'}))},
-    {id:'step-table',kind:'table',className:'sa-table',columns:[...cols.map(c=>buttonNode(c.key,c.label,{type:'column',key:c.key},'sa-col-btn',{
-      disabled:!(sequences.get(c.key)?.length),selected:state.openColumn===c.key,tone:c.tone,
-      children:c.chip?[textNode('chip',c.chip,'sa-chip')]:undefined,title:tr({zh:'看这一步拧了什么',en:'Show this step’s turns'})})),textNode('total',tr({zh:'合计',en:'Total'}),'sa-total-col')],rows},
+    {id:'step-table',kind:'table',className:'sa-table',columns,rows},
     open&&groupNode('sequence',[
       groupNode('actual',[textNode('label',open.label,'sa-seq-label'),textNode('moves',(sequences.get(open.key)??[]).join(' '),'sa-seq-moves')],'sa-seq-row','row'),
       !open.skipped&&Boolean(open.refSolution)&&groupNode('ref',[textNode('label',tr({zh:'参考',en:'Reference'}),'sa-seq-label'),textNode('moves',open.refSolution!,'sa-seq-moves')],'sa-seq-row is-ref','row'),
@@ -169,9 +206,7 @@ export function reportRawMoves(solve:Solve,wasted:ReadonlySet<number>,tr:Reconst
 }
 export function reportFeedback(state:ReportUIState,tr:ReconstructLocalize) {
   return groupNode('feedback',[
-    textNode('question',tr({zh:'复盘对不对?',en:'Reconstruction correct?'}),'rc-feedback-q'),
     ...[true,false].map(value=>buttonNode(String(value),value?tr({zh:'切分是对的',en:'The split is right'}):tr({zh:'切分不对',en:'The split is wrong'}),{type:'feedback',value},`rc-feedback-btn${state.feedback===value?value?' is-on':' is-off':''}`,{selected:state.feedback===value,icon:value?'thumb-up':'thumb-down'})),
-    {...textNode('hint',tr({zh:'复盘反馈说明',en:'About reconstruction feedback'})),icon:'info',title:tr({zh:'阶段边界是从动作流推出来的,不是魔方报的。推错了这里说一声 —— 不影响任何数字,只是留个记号。',en:'The stage boundaries are inferred from the turn stream, not reported by the cube. Say so if they are wrong — it changes no number, it just leaves a marker.'})},
   ],'rc-feedback','row');
 }
 export function reportNoGyro(recordGyro:boolean,canEnable:boolean,tr:ReconstructLocalize) {
@@ -217,11 +252,10 @@ export function resolveReportSlots(node:ReportNode,slots:Record<string,ReportNod
   if(node.kind==='disclosure'&&!node.selected)return {...node,children:[]};
   return {...node,children:node.children?.map(child=>resolveReportSlots(child,slots)).filter((n):n is ReportNode=>n!==null)};
 }
-export function reportMeta(inspectionMs:number|null,putDownMs:number|null,tr:ReconstructLocalize) {
-  const parts:string[]=[];
-  if(inspectionMs!=null&&inspectionMs>0)parts.push(`${tr({zh:'观察',en:'inspect'})} ${sec(inspectionMs)}s`);
-  if(putDownMs!=null&&putDownMs>0)parts.push(`${tr({zh:'放下',en:'put-down'})} ${sec(putDownMs)}s`);
-  return parts.length?textNode('meta',parts.join(' '),'reconstruct-stage-meta'):null;
+export function reportMeta(inspectionMs:number|null,_putDownMs:number|null,tr:ReconstructLocalize) {
+  return inspectionMs!=null&&inspectionMs>=5
+    ?textNode('meta',`${tr({zh:'观察',en:'inspect'})} ${sec(inspectionMs)}s`,'reconstruct-stage-meta')
+    :null;
 }
 export function reportBld(solve:Solve,autoMemoMs:number|null,memo: {parity:boolean;cornerPairs:string;edgePairs:string;twistedCorners:string[];flippedEdges:string[]}|null,executionMs:number,canApply:boolean,tr:ReconstructLocalize):Record<string,ReportNode|null> {
   const pair=(id:string,label:string,value:string):ReportNode=>({...groupNode(id,[textNode('key',label+':','reconstruct-bld-memo-key'),textNode('value',value,'reconstruct-bld-memo-val')],undefined,'row'),tag:'fragment'});

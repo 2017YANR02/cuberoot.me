@@ -80,11 +80,11 @@ describe('the complete shared reconstruction report', () => {
     await act(async () => root.render(createElement(ReconstructReport, { solve:value, history, isZh:false, host })));
     await vi.waitFor(async () => {
       await act(async () => undefined);
-      expect(container.querySelector('.sa-row-avg')?.textContent).toContain('vs recent stage mean');
+      expect(localStorage.getItem('cuberoot.reconstruction.stage-cache.v1')).toContain('previous-4');
+      expect([...container.querySelectorAll('.sa-table tbody tr .sa-rowhead')].map(el=>el.textContent)).toEqual(['FB','SB','CMLL','LSE','Total']);
     });
     expect(container.querySelector('.sa-method-select')).toBeNull();
-    expect([...container.querySelectorAll('.rr-time-name b')].map(el=>el.textContent)).toEqual(['FB','SB','CMLL','LSE']);
-    expect(localStorage.getItem('cuberoot.reconstruction.stage-cache.v1')).toContain('previous-4');
+    expect([...container.querySelectorAll('.sa-table thead th')].map(el=>el.textContent)).toEqual(['','Time','Recognition','Execution','Turns']);
   });
 
   it('keeps live steps visible across final remount while collapsed references load separately', async () => {
