@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ReconPlayerBase from '@cuberoot/timer-ui/recon/ReconPlayerBase';
 import CuberReconPlayer from '@cuberoot/timer-ui/CuberReconPlayer';
 import type { ReconPlayerAdapter } from '@/components/recon/ReconPlayerBase';
 import type World from '@/app/[lang]/sim/engine/world';
@@ -6,10 +9,13 @@ import Cube from '@/app/[lang]/sim/engine/nxn/cube';
 import { COLORS } from '@/app/[lang]/sim/engine/define';
 import { mirrorFaces } from '@/components/puzzle-models/mirror/mirrorGeometry';
 
-vi.mock('@/components/recon/ReconPlayerBase', () => ({ default: vi.fn() }));
+vi.mock('@cuberoot/timer-ui/recon/ReconPlayerBase', () => ({ default: vi.fn(() => null) }));
 
 function adapter(mirror: boolean): ReconPlayerAdapter<string> {
-  return CuberReconPlayer({ scramble: '', alg: '', order: 3, mirror }).props.adapter;
+  const base = vi.mocked(ReconPlayerBase);
+  base.mockClear();
+  renderToStaticMarkup(createElement(CuberReconPlayer, { scramble: '', alg: '', order: 3, mirror }));
+  return base.mock.calls[0][0].adapter as ReconPlayerAdapter<string>;
 }
 
 function stickerColors(cube: Cube) {
