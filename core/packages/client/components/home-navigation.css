@@ -120,7 +120,7 @@ body .landing-page.landing-page--navigation {
 }
 .landing-home-content { display: contents; }
 .landing-page--navigation [hidden] { display: none !important; }
-.landing-page--navigation .landing-footer-layout {
+.landing-page.landing-page--navigation > .landing-footer-layout {
   margin-top: auto;
   margin-bottom: 0;
   padding-top: 32px;
