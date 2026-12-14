@@ -56,7 +56,7 @@ import './live-cube.css';
 import { readDevQuatSource } from './dev-quat-source';
 import { FaceletsCube } from './FaceletsCube';
 import type { LiveSmartCubeDisplaySource } from '@cuberoot/shared/smart-cube/anchor';
-import { orientCubeFacelets } from '@cuberoot/shared/timer';
+import { orientCubeFacelets, type LiveCubeFinish } from '@cuberoot/shared/timer';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import { CUBE_FILL } from '@cuberoot/puzzle-render-core/support/cube-colors';
@@ -133,6 +133,7 @@ export interface LiveCubeStateProps {
    *       face-by-face against the cube in your hands (csTimer only has this one);
    * '2d'  the isometric still, where three faces are visible and three are not.
    */
+  finish?: LiveCubeFinish;
   mode?: '2d' | 'net' | '3d' | 'twizzle' | 'q2look';
   /** Latest orientation sample from the cube, or null when none has arrived. */
   quat?: Quat | null;
@@ -224,6 +225,7 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
       <div aria-busy={!algAnchored} style={{ height: '100%', position: 'relative', lineHeight: 1.5 }}>
       <Suspense fallback={<Spinner size={16} label={tr({ zh: '加载中', en: 'Loading' })} />}>
       <CubeView
+        finish={mode === '3d' ? props.finish : undefined}
         key={`${useGyro ? 'gyro' : 'no-gyro'}:${displayOrientation}`}
         language={language}
         allowViewDrag

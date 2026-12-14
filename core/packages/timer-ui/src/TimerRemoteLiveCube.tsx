@@ -2,8 +2,9 @@ import type { ComponentProps } from 'react';
 import LiveCubeState from './LiveCubeState';
 import type { NetBattleLiveCubePlayer } from './net-battle-live';
 import './net-live.css';
-export function TimerRemoteLiveCube({ playerId, live, ownerLabel, reconnecting = false, mode, language }: {
+export function TimerRemoteLiveCube({ playerId, live, ownerLabel, reconnecting = false, mode, finish, language }: {
   playerId: string; live: NetBattleLiveCubePlayer; ownerLabel?: string; reconnecting?: boolean;
+  finish?: ComponentProps<typeof LiveCubeState>['finish'];
   mode: ComponentProps<typeof LiveCubeState>['mode']; language: 'en' | 'zh';
 }) {
   const tr = (text: { en: string; zh: string }) => text[language];
@@ -22,7 +23,7 @@ export function TimerRemoteLiveCube({ playerId, live, ownerLabel, reconnecting =
             moves={[...live.moves]}
             algAnchored={live.algAnchored}
             liveSource={live.liveSource}
-            mode={mode} language={language}
+            mode={mode} finish={finish} language={language}
             useGyro={Boolean(live.quatRef?.current)}
             quatRef={live.quatRef}
             sensorBasis="identity"

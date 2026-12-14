@@ -198,7 +198,6 @@
 
 .timer-smart-cube-device__picker {
   min-width: 0;
-  border-top: 1px solid var(--border-default);
 }
 
 .timer-smart-cube-device__picker-header {
@@ -241,11 +240,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.timer-smart-cube-device__list li,
-.timer-smart-cube-device__list-item {
-  border-top: 1px solid var(--border-default);
 }
 
 .timer-smart-cube-device__device {
@@ -300,7 +294,6 @@
   min-height: 72px;
   margin: 0;
   padding: 22px 8px;
-  border-top: 1px solid var(--border-default);
   color: var(--muted-foreground);
   font-size: 13px;
   text-align: center;

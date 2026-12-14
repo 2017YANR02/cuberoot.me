@@ -1248,13 +1248,24 @@
             <view class="nt-setting"><text>{{recapFrame.index}} / {{recapFrame.total}} {{recapFrame.move}}</text>
               <button class="nt-control" bindtap="toggleRecapPlayback" hover-class="press-feedback">{{recapPlaying ? copy.solverPause : copy.solverPlay}}</button>
             </view>
-            <slider min="0" max="{{recapFrame.total}}" value="{{recapFrame.index}}" bindchange="seekRecap" aria-label="{{copy.solverPlay}}" />
+            <view wx:if="{{recapSegmented}}" class="nt-recap-position">
+              <view class="nt-recap-track" aria-hidden="true">
+                <view wx:for="{{recapStages}}" wx:key="key" class="nt-recap-tone-{{index}}" style="width:{{item.width}}%"></view>
+              </view>
+              <slider min="0" max="{{recapFrame.total}}" value="{{recapFrame.index}}" block-size="14" active-color="transparent" background-color="transparent" bindchange="seekRecap" aria-label="{{copy.solverPlay}}" />
+            </view>
+            <slider wx:else min="0" max="{{recapFrame.total}}" value="{{recapFrame.index}}" bindchange="seekRecap" aria-label="{{copy.solverPlay}}" />
+          </view>
+          <view wx:if="{{recapStages.length}}" class="nt-recap-labels">
+            <view wx:for="{{recapStages}}" wx:key="key">
+              <view class="nt-recap-tone-{{index}}"></view>
+              <text>{{item.label}}</text><text>{{item.result}}</text>
+            </view>
           </view>
           <view class="nt-actions">
             <button class="nt-control" bindtap="copyRecap" hover-class="press-feedback">{{copy.recapCopy}}</button>
             <button class="nt-control" bindtap="copyRecap" data-kind="link" hover-class="press-feedback">{{copy.recapLink}}</button>
           </view>
-          <view wx:for="{{recapStages}}" wx:key="key" class="nt-setting"><text>{{item.label}}</text><text>{{item.result}}</text></view>
           <button wx:for="{{recapRows}}" wx:key="index" class="nt-result nt-recap-row" bindtap="seekRecapRow" data-index="{{index}}" hover-class="press-feedback">
             <text>{{item.index}}</text><text>{{item.move}}</text><text>{{item.time}}</text><text>{{item.gapTime}}</text>
           </button>

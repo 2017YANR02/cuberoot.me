@@ -955,10 +955,10 @@ describe('installed app multiplayer modes', () => {
     const patches = vi.fn();
     function Fixture() {
       const [value, setValue] = useState<TimerNetBattleSettingsProps['value']>({
-        ...DEFAULT_TIMER_TIMING_SETTINGS, inspectionSec: 0, soundsEnabled: false, voiceInspection: 'none', volume: 0.5, liveCubeView: 'net',
+        ...DEFAULT_TIMER_TIMING_SETTINGS, inspectionSec: 0, soundsEnabled: false, voiceInspection: 'none', volume: 0.5, liveCubeView: 'net', liveCubeFinish: 'original',
       });
       return <NetBattleMode {...baseProps} capability={capability} holdMs={value.holdMs} inspectionSec={value.inspectionSec}
-        smartCubeSettings={{ liveCubeView: value.liveCubeView, gyroEnabled: true }}
+        smartCubeSettings={{ liveCubeView: value.liveCubeView, liveCubeFinish: value.liveCubeFinish, gyroEnabled: true }}
         timingSettings={{ value, voiceAvailable: true, onWarmup: vi.fn(), onPreview: vi.fn(),
           onChange: patch => { patches(patch); setValue(previous => ({ ...previous, ...patch })); } }} />;
     }

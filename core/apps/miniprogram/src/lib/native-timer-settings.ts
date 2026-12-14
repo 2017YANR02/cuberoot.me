@@ -5,6 +5,7 @@ import {
   TIMER_SETTING_CATEGORY_CONTRACTS,
   TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT,
   TIMER_SMART_CUBE_CORRECTION_HINT,
+  LIVE_CUBE_FINISH_COPY,
   TIMER_SMART_CUBE_LIVE_VIEW_COPY,
   TIMER_SMART_CUBE_LIVE_VIEW_LABEL,
   TIMER_SMART_CUBE_SECTION_COPY,
@@ -76,7 +77,7 @@ const controlKeys = new Set<string>([
   'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal',
   'timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale', 'compactScramble', 'showCubePreview',
   'scrambleClickAction', 'hideAllUiWhileRunning', 'autoBackupEvery', 'bluetoothAutoReady', 'autoRecap', 'smartCubeCorrectionLimit',
-  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveSolutionAnalysis', 'preScr',
+  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveSolutionAnalysis', 'preScr',
   'soundsEnabled', 'volume', 'voiceInspection', 'inspectionBeepAt', 'metronomeOn', 'metronomeBpm', 'cnMode',
 ] satisfies readonly (keyof TimerStoreSettings)[]);
 
@@ -86,6 +87,7 @@ const controlAvailability: Partial<Record<string, keyof NativeTimerSettingsConte
   gyroEnabled: 'smartCubeReadyAvailable',
   autoCalibrateGyro: 'smartCubeReadyAvailable',
   liveCubeView: 'smartCubeReadyAvailable',
+  liveCubeFinish: 'smartCubeReadyAvailable',
   liveSolutionAnalysis: 'liveAnalysisAvailable',
   smartCubeCorrectionLimit: 'correctionAvailable',
   autoRecap: 'recapAvailable',
@@ -122,6 +124,7 @@ const toolSheets: Partial<Record<TimerMoreActionId, 'bulk' | 'manual' | 'statist
 function settingFieldStates(timer: SettingsTimer, context: NativeTimerSettingsContext) {
   const settings = timer.settings;
   return timerSettingFieldStates({
+    liveCubeView: nativeTimerLiveView(settings.liveCubeView),
     event: timer.event,
     source: timer.currentSource,
     development: false,
@@ -146,6 +149,7 @@ function settingFieldStates(timer: SettingsTimer, context: NativeTimerSettingsCo
 }
 
 function optionLabel(field: TimerSettingFieldState, option: SettingOption, language: MiniProgramLocale) {
+  if (field.storagePath === 'liveCubeFinish') return tr(LIVE_CUBE_FINISH_COPY[option as TimerStoreSettings['liveCubeFinish']], language);
   if (field.storagePath === 'cnMode') return tr(TIMER_COLOR_NEUTRAL_MODE_COPY[option as TimerStoreSettings['cnMode']], language);
   if (field.storagePath === 'voiceInspection') {
     return tr(TIMER_INSPECTION_VOICE_COPY[option as TimerStoreSettings['voiceInspection']], language);
@@ -314,7 +318,7 @@ const soloSettingsSections = {
   ],
   'smart-cube': [
     { id: 'smart-cube-ready', title: TIMER_SMART_CUBE_SECTION_COPY.ready, keys: ['bluetoothAutoReady', 'smartCubeCorrectionLimit'] },
-    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveSolutionAnalysis'] },
+    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveSolutionAnalysis'] },
     { id: 'smart-cube-after-solve', title: TIMER_SMART_CUBE_SECTION_COPY.solved, keys: ['autoRecap'] },
   ],
   appearance: [

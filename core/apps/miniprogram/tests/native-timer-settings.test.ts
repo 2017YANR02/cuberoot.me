@@ -135,7 +135,8 @@ describe('native timer settings adapters', () => {
     expect(model.sections.find(section => section.id === 'smart-cube-live')?.rows).toMatchObject([
       { key: 'gyroEnabled', kind: 'switch', checked: true },
       { key: 'autoCalibrateGyro', kind: 'switch', checked: true, hint: '在打乱完成倒数第二步时进行朝向重置' },
-      { key: 'liveCubeView', kind: 'picker', index: 0, labels: ['three.js', 'q2Look', '展开图', '立体图'] },
+      { key: 'liveCubeView', kind: 'picker', index: 0, labels: ['cuberoot.js', 'q2Look', '展开图', '立体图'] },
+      { key: 'liveCubeFinish', kind: 'picker', index: 0, labels: ['原版', '亮面 UV', '磨砂（雾面）'] },
     ]);
     expect(nativeTimerSettingPatch(timer, 'smart-cube', 'gyroEnabled', false, capability)).toEqual({ gyroEnabled: false });
     expect(nativeTimerSettingPatch(timer, 'smart-cube', 'autoCalibrateGyro', false, capability)).toEqual({ autoCalibrateGyro: false });

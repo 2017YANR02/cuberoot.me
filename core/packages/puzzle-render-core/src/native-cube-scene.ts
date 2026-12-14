@@ -54,7 +54,7 @@ export function createNativeCubeScene(solverBackdrop?: string) {
   }
   const active = () => cube.twister.backlog > 0 || !!(target && smoothed && quatAngleTo(target, smoothed) > 1e-4);
   return {
-    root,
+    root, cube,
     tick(now: number) { advance(now); return active(); },
     assets() {
       return {

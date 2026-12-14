@@ -1,4 +1,5 @@
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { setSpeedCube } from './engine/nxn/speedCube';
 import { SIZE } from './engine/define';
 import tweener from './engine/tweener';
 import { createNativeCubeScene } from './native-cube-scene';
@@ -27,6 +28,7 @@ export function createNativeCubeWebgl(
       else clearTimeout(pending);
     }
     restoreTweenClock?.();
+    if (engine) setSpeedCube(engine.cube, null);
     engine?.dispose();
     // Three tears down its unused browser clock after releasing GPU resources.
     try { renderer?.dispose(); } catch (error) {
@@ -49,6 +51,9 @@ export function createNativeCubeWebgl(
     renderer = new WebGLRenderer({ canvas: rendererCanvas, context, alpha: true, antialias: true });
     renderer.setClearColor(0, 0);
     const cube = engine = createNativeCubeScene(options?.solverBackdrop);
+    if (options?.finish && options.finish !== 'original') {
+      setSpeedCube(cube.cube, { finish: options.finish, spread: 0 });
+    }
     const wasPaused = tweener.paused;
     tweener.paused = true;
     restoreTweenClock = () => { tweener.paused = wasPaused; };

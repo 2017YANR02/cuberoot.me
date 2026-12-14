@@ -2343,7 +2343,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       aria-label={tr({ zh: '已连接智能魔方实时状态，按连接顺序排列', en: 'Connected smart cubes in connection order' })}>
       {connectedCubes.map(({ id, cube, deviceName, number }) => <TrainingCubePreview key={id}
         id={id} number={number} cube={cube} name={deviceName} status={cubeDisplayStatus(id, true)}
-        orientation={trainingOrientation} mode={settings.liveCubeView} useGyro={settings.gyroEnabled}
+        orientation={trainingOrientation} mode={settings.liveCubeView} finish={settings.liveCubeFinish} useGyro={settings.gyroEnabled}
         calibrateToken={cubeCalibrateTokens[id] ?? 0}
         gyros={cubeGyrosRef} onSource={registerPreviewAnchor} />)}
     </div>
@@ -2364,7 +2364,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
         // 陀螺仪只决定这颗魔方**朝哪儿**,不决定它是什么状态 —— 没有姿态流
         // 的魔方照样该用 3D:贴纸一模一样准,而且每拧一手能把那一层转给你看,
         // 展开图做不到。没姿态就用引擎自己的等轴视角,不假装在跟手。
-        mode={settings.liveCubeView}
+        mode={settings.liveCubeView} finish={settings.liveCubeFinish}
         useGyro={settings.gyroEnabled}
         quatRef={settings.gyroEnabled ? gyroQuatRef : undefined}
         calibrateToken={calibrateNonce}

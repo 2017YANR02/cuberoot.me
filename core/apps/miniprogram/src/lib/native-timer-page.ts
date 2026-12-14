@@ -1036,7 +1036,9 @@ function refreshLiveCube(p: NativePage, timer: NativeTimer) {
   p.setData({ liveCanvas: true }, () => {
     if (!current()) return;
     const unavailable = () => { if (current()) { p.liveCubeFailed = true; stopLiveCube(p); } };
-    void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-live-cube-canvas', unavailable).then(view => {
+    void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-live-cube-canvas', unavailable, {
+      finish: timer.settings.liveCubeFinish,
+    }).then(view => {
       if (!current()) { view?.dispose(); return; }
       if (!view) { unavailable(); return; }
       p.liveCubeView = view;
@@ -3911,9 +3913,16 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         const report = p.recap = createNativeTimerRecap(solve, getMiniProgramLocale()) ?? undefined;
         if (!report) return;
         p.recapGyro = report.hasGyro && t?.settings.gyroEnabled === true;
+        // The native slider seeks by move count, including when several stages finish together.
+        let boundary = 0;
+        const recapStages = report.stages.map(stage => {
+          const start = boundary;
+          if (stage.endIndex != null) boundary = Math.max(start, Math.min(report.total, stage.endIndex + 1));
+          return { ...stage, result: formatMs(stage.stepMs), width: (boundary - start) * 100 / report.total };
+        });
         this.setData({ recapFrame: report.seek(0), recapRows: report.rows, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
           recapCanvas: false, recapCanvasReady: false,
-          recapStages: report.stages.map(stage => ({ ...stage, result: formatMs(stage.stepMs) })),
+          recapStages, recapSegmented: boundary > 0,
           recapSummary: { time: formatMs(effectiveMs(solve)), moves: report.summary.stm, tps: report.summary.tps.toFixed(2), fluency: report.summary.fluency },
           recapScramble: report.scramble, recapAlgorithm: report.algorithm,
         });

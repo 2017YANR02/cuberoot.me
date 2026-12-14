@@ -1,4 +1,6 @@
 import {
+  LIVE_CUBE_FINISHES,
+  LIVE_CUBE_FINISH_COPY,
   TIMER_SETTING_FIELD_CONTRACTS,
   TIMER_SMART_CUBE_AUTO_READY_MODES,
   TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT,
@@ -32,19 +34,26 @@ export const TIMER_SMART_CUBE_SETTING_FIELD_IDS = FIELDS.map(field => field.id);
 const field = (path: keyof TimerSmartCubeSettings): TimerSettingFieldContract => FIELDS.find((candidate) => candidate.storagePath === path)!;
 
 export function TimerSmartCubeLiveViewSetting({ value, localize, onChange }: {
-  value: TimerSmartCubeSettings['liveCubeView'];
+  value: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish'>;
   localize: TimerSmartCubeSettingsFieldsProps['localize'];
-  onChange(value: TimerSmartCubeSettings['liveCubeView']): void;
+  onChange(patch: Partial<typeof value>): void;
 }) {
   const liveView = field('liveCubeView');
-  return (
+  const finish = field('liveCubeFinish');
+  return <>
     <TimerSettingRow field={liveView} label={localize(liveView.copy)}>
-      <select className="settings-row-control-select" aria-label={localize(TIMER_SMART_CUBE_LIVE_VIEW_LABEL)} value={value}
-        onChange={(event) => onChange(normalizeTimerSmartCubeSettings({ liveCubeView: event.target.value }).liveCubeView)}>
+      <select className="settings-row-control-select" aria-label={localize(TIMER_SMART_CUBE_LIVE_VIEW_LABEL)} value={value.liveCubeView}
+        onChange={(event) => onChange({ liveCubeView: normalizeTimerSmartCubeSettings({ liveCubeView: event.target.value }).liveCubeView })}>
         {TIMER_SMART_CUBE_LIVE_VIEWS.map((view) => <option key={view} value={view}>{localize(TIMER_SMART_CUBE_LIVE_VIEW_COPY[view])}</option>)}
       </select>
     </TimerSettingRow>
-  );
+    {value.liveCubeView === '3d' && <TimerSettingRow field={finish} label={localize(finish.copy)}>
+      <select className="settings-row-control-select" aria-label={localize(finish.copy)} value={value.liveCubeFinish}
+        onChange={event => onChange({ liveCubeFinish: normalizeTimerSmartCubeSettings({ liveCubeFinish: event.target.value }).liveCubeFinish })}>
+        {LIVE_CUBE_FINISHES.map(key => <option key={key} value={key}>{localize(LIVE_CUBE_FINISH_COPY[key])}</option>)}
+      </select>
+    </TimerSettingRow>}
+  </>;
 }
 
 /** The shared smart-cube rows; hosts only persist patches. */
@@ -86,8 +95,7 @@ export function TimerSmartCubeSettingsFields({ value, localize, onChange, render
       <TimerBooleanSettingRow field={calibration} label={localize(calibration.copy)} value={settings.autoCalibrateGyro}
         onChange={(autoCalibrateGyro) => onChange({ autoCalibrateGyro })} renderBooleanControl={renderBooleanControl}
         hint={localize(TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT)} />
-      <TimerSmartCubeLiveViewSetting value={settings.liveCubeView} localize={localize}
-        onChange={liveCubeView => onChange({ liveCubeView })} />
+      <TimerSmartCubeLiveViewSetting value={settings} localize={localize} onChange={onChange} />
       {orientationControl}
       <TimerBooleanSettingRow field={liveAnalysis} label={localize(liveAnalysis.copy)} value={settings.liveSolutionAnalysis}
         onChange={(liveSolutionAnalysis) => onChange({ liveSolutionAnalysis })} renderBooleanControl={renderBooleanControl} />

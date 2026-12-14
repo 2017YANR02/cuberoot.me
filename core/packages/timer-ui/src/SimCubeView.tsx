@@ -183,6 +183,7 @@ function attachPointerController(host: HTMLElement, controller: Controller, prev
 }
 
 export interface SimCubeViewProps {
+  finish?: import('@cuberoot/shared/timer').LiveCubeFinish;
   language?: 'en' | 'zh';
   /** Allow dragging the cube area to orbit the view without turning layers. */
   allowViewDrag?: boolean;
@@ -535,6 +536,29 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
       mountRef.current = null;
     };
   }, [allowViewDrag, resetViewOnRelease, retainedOrbit, attempt, realtime]);
+
+  // The simulator disposes its model with the cube. Reconfigure it in place
+  // so changing the finish preserves the turn queue and gyro calibration.
+  const speedModel = useRef<typeof import('@cuberoot/puzzle-render-core/engine/nxn/speedCube').setSpeedCube | null>(null);
+  useEffect(() => {
+    const world = mountRef.current?.world;
+    if (!ready || !world) return;
+    const cube = world.cube as NxnCube;
+    const finish = props.finish;
+    if (!finish || finish === 'original') {
+      speedModel.current?.(cube, null);
+      world.dirty = true;
+      return;
+    }
+    let cancelled = false;
+    void import('@cuberoot/puzzle-render-core/engine/nxn/speedCube').then(({ setSpeedCube }) => {
+      if (cancelled) return;
+      speedModel.current = setSpeedCube;
+      setSpeedCube(cube, { finish, spread: 0 });
+      world.dirty = true;
+    }).catch(() => { /* Keep the original cube if the optional model cannot load. */ });
+    return () => { cancelled = true; };
+  }, [ready, props.finish]);
 
   // Update the viewing angle without remounting the cube or altering its moves.
   useEffect(() => {

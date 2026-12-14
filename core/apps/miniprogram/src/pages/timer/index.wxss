@@ -326,6 +326,16 @@
 .nt-live-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .nt-live-canvas--ready { opacity: 1; }
 .nt-recap-cube { margin-inline: auto; width: 270rpx; height: 210rpx; }
+.nt-recap-position { position: relative; margin: 8px 12px; }
+.nt-recap-position slider { position: relative; margin: 0; }
+.nt-recap-track { position: absolute; inset-inline: 0; top: 50%; transform: translateY(-50%); height: 8px; display: flex; overflow: hidden; border-radius: 4px; background: var(--cr-line); pointer-events: none; }
+.nt-recap-labels { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.nt-recap-labels > view { flex: 1 0 54px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.nt-recap-labels > view > view { width: 18px; height: 3px; border-radius: 2px; }
+.nt-recap-tone-0 { background: #d4b85a; }
+.nt-recap-tone-1 { background: #5aa8d4; }
+.nt-recap-tone-2 { background: #d4885a; }
+.nt-recap-tone-3 { background: #7ad45a; }
 .nt-recap-cube > image { width: 100%; height: 100%; }
 .nt-battle-grid { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .nt-battle-grid--2 { grid-template-columns: 1fr; }

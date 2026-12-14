@@ -60,6 +60,7 @@ const EXPECTED_FIELDS_BY_CATEGORY = {
     'settings.smart-cube.gyro',
     'settings.smart-cube.auto-calibrate',
     'settings.smart-cube.live-view',
+    'settings.smart-cube.live-finish',
     'settings.smart-cube.live-analysis',
     'settings.smart-cube.auto-recap',
     'settings.smart-cube.auto-solution',
@@ -153,13 +154,13 @@ const BASE_CONTEXT: TimerSettingFieldContext = {
 };
 
 describe('canonical timer settings surface manifest', () => {
-  it('locks all eight categories, all 69 reachable fields/commands, and their order', () => {
+  it('locks all eight categories, all 71 reachable fields/commands, and their order', () => {
     expect(TIMER_SETTING_CATEGORY_IDS).toEqual([
       'timer', 'smart-cube', 'scramble', 'training', 'appearance', 'sound', 'data', 'advanced',
     ]);
     expect(TIMER_SETTING_CATEGORY_CONTRACTS.map((category) => category.id))
       .toEqual(TIMER_SETTING_CATEGORY_IDS);
-    expect(new Set(TIMER_SETTING_FIELD_IDS).size).toBe(70);
+    expect(new Set(TIMER_SETTING_FIELD_IDS).size).toBe(71);
     expect(TIMER_SETTING_FIELD_IDS).toEqual(Object.values(EXPECTED_FIELDS_BY_CATEGORY).flat());
     for (const category of TIMER_SETTING_CATEGORY_IDS) {
       expect(TIMER_SETTING_FIELD_CONTRACTS

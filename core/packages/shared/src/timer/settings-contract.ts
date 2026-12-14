@@ -117,6 +117,7 @@ export interface TimerSettingValueContract {
 
 export type TimerSettingVisibility =
   | 'always'
+  | 'live-cube-3d'
   | 'admin-only'
   | 'event-not-222'
   | 'wca-source'
@@ -189,9 +190,17 @@ function normalizedBoolean(value: unknown, fallback: boolean): boolean {
 }
 
 export const TIMER_SMART_CUBE_AUTO_READY_MODES = ['scrambled', 'still', 'double-flick'] as const;
+export const LIVE_CUBE_FINISHES = ['original', 'uv', 'matte'] as const;
+export type LiveCubeFinish = (typeof LIVE_CUBE_FINISHES)[number];
+export const LIVE_CUBE_FINISH_COPY = {
+  original: { zh: '原版', en: 'Original' },
+  uv: { zh: '亮面 UV', en: 'Glossy UV' },
+  matte: { zh: '磨砂（雾面）', en: 'Matte' },
+} satisfies Record<LiveCubeFinish, TimerSettingCopy>;
+
 export const TIMER_SMART_CUBE_LIVE_VIEWS = ['3d', 'twizzle', 'q2look', 'net', '2d'] as const;
 export const TIMER_SMART_CUBE_LIVE_VIEW_COPY = {
-  '3d': { zh: 'three.js', en: 'three.js' },
+  '3d': { zh: 'cuberoot.js', en: 'cuberoot.js' },
   twizzle: { zh: 'cubing.js', en: 'cubing.js' },
   q2look: { zh: 'q2Look', en: 'q2Look' },
   net: { zh: '展开图', en: 'Net' },
@@ -226,6 +235,7 @@ export interface TimerSmartCubeSettings {
   /** Maximum remaining undo turns after adjacent face turns are merged. */
   smartCubeCorrectionLimit: number;
   /** 3D is available without a gyro; an unanchored state falls back to the net. */
+  liveCubeFinish: LiveCubeFinish;
   liveCubeView: (typeof TIMER_SMART_CUBE_LIVE_VIEWS)[number];
   /** Whether the live virtual cube consumes the device gyroscope pose. */
   gyroEnabled: boolean;
@@ -242,6 +252,7 @@ export const DEFAULT_TIMER_SMART_CUBE_SETTINGS: TimerSmartCubeSettings = {
   bluetoothAutoReady: 'scrambled',
   smartCubeCorrectionLimit: DEFAULT_SMART_CUBE_CORRECTION_LIMIT,
   liveCubeView: '3d',
+  liveCubeFinish: 'original',
   gyroEnabled: true,
   autoCalibrateGyro: true,
   recordGyro: true,
@@ -255,6 +266,7 @@ export function normalizeTimerSmartCubeSettings(value: Partial<Record<keyof Time
     smartCubeCorrectionLimit: normalizeSmartCubeCorrectionLimit(value.smartCubeCorrectionLimit),
     bluetoothAutoReady: TIMER_SMART_CUBE_AUTO_READY_MODES.includes(value.bluetoothAutoReady as TimerSmartCubeSettings['bluetoothAutoReady'])
       ? value.bluetoothAutoReady as TimerSmartCubeSettings['bluetoothAutoReady'] : DEFAULT_TIMER_SMART_CUBE_SETTINGS.bluetoothAutoReady,
+    liveCubeFinish: value.liveCubeFinish === 'uv' || value.liveCubeFinish === 'matte' ? value.liveCubeFinish : 'original',
     liveCubeView: TIMER_SMART_CUBE_LIVE_VIEWS.includes(value.liveCubeView as TimerSmartCubeSettings['liveCubeView'])
       ? value.liveCubeView as TimerSmartCubeSettings['liveCubeView'] : DEFAULT_TIMER_SMART_CUBE_SETTINGS.liveCubeView,
     gyroEnabled: normalizedBoolean(value.gyroEnabled, DEFAULT_TIMER_SMART_CUBE_SETTINGS.gyroEnabled),
@@ -334,6 +346,7 @@ export const TIMER_SETTING_FIELD_CONTRACTS = [
   { id: 'settings.smart-cube.gyro', category: 'smart-cube', copy: { en: 'Gyroscope', zh: '陀螺仪' }, storagePath: 'gyroEnabled', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-live-cube-gyro' },
   { id: 'settings.smart-cube.auto-calibrate', category: 'smart-cube', copy: { en: 'Auto-reset orientation', zh: '朝向自动重置' }, storagePath: 'autoCalibrateGyro', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-auto-calibrate-gyro' },
   { id: 'settings.smart-cube.live-view', category: 'smart-cube', copy: { en: 'Live cube', zh: '实况魔方' }, storagePath: 'liveCubeView', value: { kind: 'enum', values: TIMER_SMART_CUBE_LIVE_VIEWS }, visibility: 'always', disabledWhen: 'never', effect: 'persist-live-cube-view' },
+  { id: 'settings.smart-cube.live-finish', category: 'smart-cube', copy: { en: 'Finish', zh: '表面工艺' }, storagePath: 'liveCubeFinish', value: { kind: 'enum', values: LIVE_CUBE_FINISHES }, visibility: 'live-cube-3d', disabledWhen: 'never', effect: 'persist-live-cube-finish' },
   { id: 'settings.smart-cube.live-analysis', category: 'smart-cube', copy: { en: 'Live solution analysis', zh: '解法实时分析' }, storagePath: 'liveSolutionAnalysis', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-live-solution-analysis' },
   { id: 'settings.smart-cube.auto-recap', category: 'smart-cube', copy: { en: 'Open reconstruction', zh: '自动打开复盘' }, storagePath: 'autoRecap', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-auto-recap' },
   { id: 'settings.smart-cube.auto-solution', category: 'smart-cube', copy: { en: 'Open solution', zh: '自动打开解法' }, storagePath: 'autoOpenSolution', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-auto-solution' },
@@ -420,6 +433,7 @@ export function timerSettingFieldContract(id: TimerSettingFieldId): (typeof TIME
 }
 
 export interface TimerSettingFieldContext {
+  liveCubeView?: TimerSmartCubeSettings['liveCubeView'];
   event: EventId;
   source: TimerScrambleSourceKind;
   development: boolean;
@@ -461,6 +475,7 @@ function settingVisible(
   context: TimerSettingFieldContext,
 ): boolean {
   switch (visibility) {
+    case 'live-cube-3d': return (context.liveCubeView ?? DEFAULT_TIMER_SMART_CUBE_SETTINGS.liveCubeView) === '3d';
     case 'always': return true;
     case 'admin-only': return context.admin === true;
     case 'event-not-222': return context.event !== '222';

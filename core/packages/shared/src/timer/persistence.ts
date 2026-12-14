@@ -45,6 +45,7 @@ import {
   DEFAULT_TIMER_TIMING_SETTINGS,
   DEFAULT_TIMER_SMART_CUBE_SETTINGS,
   TIMER_SMART_CUBE_AUTO_READY_MODES,
+  LIVE_CUBE_FINISHES,
   TIMER_SMART_CUBE_LIVE_VIEWS,
   MAX_SMART_CUBE_CORRECTION_LIMIT,
   normalizeTimerScrambleClickAction,
@@ -494,6 +495,8 @@ function decodeSettings(value: unknown): TimerStoreSettings | null {
   // Accept the retired mode in historical backups; normalization migrates it.
   if (value.bluetoothAutoReady !== undefined && value.bluetoothAutoReady !== 'off'
     && !TIMER_SMART_CUBE_AUTO_READY_MODES.includes(value.bluetoothAutoReady as TimerSmartCubeSettings['bluetoothAutoReady'])) return null;
+  if (value.liveCubeFinish !== undefined
+    && !LIVE_CUBE_FINISHES.includes(value.liveCubeFinish as TimerSmartCubeSettings['liveCubeFinish'])) return null;
   if (value.liveCubeView !== undefined
     && !TIMER_SMART_CUBE_LIVE_VIEWS.includes(value.liveCubeView as TimerSmartCubeSettings['liveCubeView'])) return null;
   if (value.smartCubeCorrectionLimit !== undefined

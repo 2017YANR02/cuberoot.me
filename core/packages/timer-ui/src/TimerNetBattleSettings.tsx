@@ -9,7 +9,7 @@ import { TimerSoundSettings } from './TimerSoundSettings';
 import { TimerSettingsSection, TimerTimingSettingsSections } from './TimerTimingSettingsSections';
 import './timer-settings-panel.css';
 
-type Settings = TimerTimingSettings & Sound & Pick<TimerSmartCubeSettings, 'liveCubeView'>;
+type Settings = TimerTimingSettings & Sound & Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish'>;
 
 export interface TimerNetBattleSettingsProps {
   language: 'en' | 'zh';
@@ -32,8 +32,7 @@ export function TimerNetBattleSettings({ language, value, onChange, voiceAvailab
     <TimerSettingsSection>
       <TimerSoundSettings value={value} localize={localize} onChange={onChange}
         voiceAvailable={voiceAvailable} onWarmup={onWarmup} onPreview={onPreview} />
-      <TimerSmartCubeLiveViewSetting value={value.liveCubeView} localize={localize}
-        onChange={liveCubeView => onChange({ liveCubeView })} />
+      <TimerSmartCubeLiveViewSetting value={value} localize={localize} onChange={onChange} />
     </TimerSettingsSection>
   </TimerRoomDialog>;
 }

@@ -1069,7 +1069,7 @@ const emptySubscribe = () => () => { };
 const emptySnapshot = () => null;
 
 export interface NetBattleModeProps extends BattleModeBaseProps {
-  smartCubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'gyroEnabled'>;
+  smartCubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish' | 'gyroEnabled'>;
   sessionId?: string;
   recordGyro?: boolean;
   recordingOutbox?: NetRecordingOutbox;
@@ -1101,7 +1101,7 @@ const SILENT_BATTLE_SOUND: TimerSoundOutput = { play() {}, cancelVoice() {} };
 
 /** Shared-contract online room host; no room DTO, scoring or transport is reimplemented here. */
 export function NetBattleMode({
-  smartCubeSettings = { liveCubeView: 'net', gyroEnabled: true },
+  smartCubeSettings = { liveCubeView: 'net', liveCubeFinish: 'original', gyroEnabled: true },
   sessionId, recordGyro, onRecordSolve, recordingOutbox, renderRecordedSolve, historyReplays, renderAttemptReplay, timingSettings, sound = SILENT_BATTLE_SOUND,
   accountIdentity,
   capability,
@@ -1675,7 +1675,7 @@ export function NetBattleMode({
     <div className="shell-corner-net"><div className="shell-corner-net-imgbox"><div className="timer-live-cube" data-no-timer>
       <LiveCubeState facelets={smartCube?.facelets || lastCubeFaceletsRef.current}
         moves={[...liveAnchorSnapshot.moves]} algAnchored={liveAnchorSnapshot.algAnchored} liveSource={liveAnchor}
-        mode={smartCubeSettings.liveCubeView} language={language} useGyro={smartCubeSettings.gyroEnabled}
+        mode={smartCubeSettings.liveCubeView} finish={smartCubeSettings.liveCubeFinish} language={language} useGyro={smartCubeSettings.gyroEnabled}
         quatRef={smartCubeSettings.gyroEnabled ? liveQuatRef : undefined}
         sensorBasis={sensorBasisForBrand(smartCube?.model ?? cubeAttemptModelRef.current)}
         mirror={mirrorForBrand(smartCube?.model ?? cubeAttemptModelRef.current)} />
@@ -1686,7 +1686,7 @@ export function NetBattleMode({
   const remoteCubeSlot = selectedRemote?.connected && selectedRemote.smart && selectedRemote.round === room.round && selectedRemote.facelets
     ? <TimerRemoteLiveCube playerId={selectedRemote.playerId} live={selectedRemote}
       ownerLabel={room.players[selectedRemote.playerId] ? timerRoomPlayerName(room.players[selectedRemote.playerId], language) : undefined}
-      mode={smartCubeSettings.liveCubeView} language={language} /> : undefined;
+      mode={smartCubeSettings.liveCubeView} finish={smartCubeSettings.liveCubeFinish} language={language} /> : undefined;
   const liveCubeSlot = activePkLock ? ownLiveCubeSlot : remoteCubeSlot ?? ownLiveCubeSlot;
   const ownPkStatus = !cubeConnected || !liveRoomReady
     ? language === 'zh' ? '实况重连中…' : 'Reconnecting live feed…'
@@ -1866,7 +1866,7 @@ export function NetBattleMode({
       },
       renderStage: own => activePkLock ? <TimerNetPkArena room={room} pid={credentials.playerId}
         lock={activePkLock} liveCubePlayers={liveCubePlayers} ownStatus={ownPkStatus} onRename={openRename} language={language}
-        liveCubeView={smartCubeSettings.liveCubeView} timerFont={typographySettings.timerFont}
+        liveCubeView={smartCubeSettings.liveCubeView} liveCubeFinish={smartCubeSettings.liveCubeFinish} timerFont={typographySettings.timerFont}
         timerFontScale={typographySettings.timerFontScale} precision={precision} clockOffsetMs={offsetRef.current}>
         {own}
       </TimerNetPkArena> : own,

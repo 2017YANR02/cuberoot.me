@@ -12,7 +12,7 @@ import { useAutoReady as webAutoReady } from '@/app/[lang]/timer/_lib/bluetooth/
 
 describe('one smart-cube settings persistence contract', () => {
   it('supplies the exact Web defaults to new and old installed stores', () => {
-    expect(DEFAULT_TIMER_SMART_CUBE_SETTINGS).toEqual({ bluetoothAutoReady: 'scrambled', smartCubeCorrectionLimit: 6, liveCubeView: '3d', gyroEnabled: true, autoCalibrateGyro: true, recordGyro: true, liveSolutionAnalysis: true, autoRecap: true, autoOpenSolution: true });
+    expect(DEFAULT_TIMER_SMART_CUBE_SETTINGS).toEqual({ bluetoothAutoReady: 'scrambled', smartCubeCorrectionLimit: 6, liveCubeView: '3d', liveCubeFinish: 'original', gyroEnabled: true, autoCalibrateGyro: true, recordGyro: true, liveSolutionAnalysis: true, autoRecap: true, autoOpenSolution: true });
     const old = createTimerStoreData(0, 'session');
     for (const key of Object.keys(DEFAULT_TIMER_SMART_CUBE_SETTINGS)) delete (old.settings as unknown as Record<string, unknown>)[key];
     expect(decodeTimerStoreData(old)?.settings).toMatchObject(DEFAULT_TIMER_SMART_CUBE_SETTINGS);
@@ -31,7 +31,7 @@ describe('one smart-cube settings persistence contract', () => {
           for (const autoRecap of [false, true]) {
             for (const autoOpenSolution of [false, true]) {
               it(`round-trips ${bluetoothAutoReady}/${liveCubeView}/view-gyro=${gyroEnabled}/record-gyro=${recordGyro}/recap=${autoRecap}/solution=${autoOpenSolution}`, () => {
-                const choice = { bluetoothAutoReady, liveCubeView, gyroEnabled, recordGyro, autoRecap, autoOpenSolution };
+                const choice = { bluetoothAutoReady, liveCubeView, liveCubeFinish: 'uv', gyroEnabled, recordGyro, autoRecap, autoOpenSolution };
                 const data = createTimerStoreData(0, 'session');
                 Object.assign(data.settings, choice);
                 expect(parseTimerStoreJson(serializeTimerStoreData(data))?.settings).toMatchObject({ ...choice, recordGyro: true });
@@ -71,7 +71,7 @@ describe('one smart-cube settings persistence contract', () => {
     Object.assign(data.settings, { smartCubeCorrectionLimit });
     expect(decodeTimerStoreData(data)).toBeNull();
   });
-  it.each([{ bluetoothAutoReady: 'other' }, { liveCubeView: 'other' }, { gyroEnabled: 'false' }, { autoCalibrateGyro: 'false' }, { recordGyro: 'false' }, { autoRecap: 0 }, { autoRecap: null }, { autoOpenSolution: 0 }, { autoOpenSolution: null }])('rejects explicit corrupt imported choices %j', (bad) => {
+  it.each([{ bluetoothAutoReady: 'other' }, { liveCubeView: 'other' }, { liveCubeFinish: 'other' }, { gyroEnabled: 'false' }, { autoCalibrateGyro: 'false' }, { recordGyro: 'false' }, { autoRecap: 0 }, { autoRecap: null }, { autoOpenSolution: 0 }, { autoOpenSolution: null }])('rejects explicit corrupt imported choices %j', (bad) => {
     const data = createTimerStoreData(0, 'session');
     Object.assign(data.settings, bad);
     expect(decodeTimerStoreData(data)).toBeNull();
@@ -118,9 +118,13 @@ describe('shared smart-cube controls and auto-ready subscription', () => {
       renderBooleanControl: ({ label, value, onChange: toggle }) => createElement('button', { type: 'button', role: 'switch', 'aria-checked': value, 'aria-label': label, onClick: () => toggle(!value) }),
     })));
     expect([...host.querySelectorAll<HTMLElement>('[data-setting-id]')].map((row) => row.dataset.settingId)).toEqual(TIMER_SMART_CUBE_SETTING_FIELD_IDS);
-    const [ready, view] = [...host.querySelectorAll('select')];
+    const [ready, view, finish] = [...host.querySelectorAll('select')];
     expect([...ready.options].map((option) => option.value)).toEqual(TIMER_SMART_CUBE_AUTO_READY_MODES);
     expect([...view.options].map((option) => option.value)).toEqual(TIMER_SMART_CUBE_LIVE_VIEWS);
+    expect(view.options[0].text).toBe('cuberoot.js');
+    expect([...finish.options].map(option => option.value)).toEqual(['original', 'uv', 'matte']);
+    await act(async () => { finish.value = 'matte'; finish.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(onChange).toHaveBeenLastCalledWith({ liveCubeFinish: 'matte' });
     for (const value of TIMER_SMART_CUBE_AUTO_READY_MODES) {
       await act(async () => { ready.value = value; ready.dispatchEvent(new Event('change', { bubbles: true })); });
       expect(onChange).toHaveBeenLastCalledWith({ bluetoothAutoReady: value });
@@ -139,6 +143,11 @@ describe('shared smart-cube controls and auto-ready subscription', () => {
     expect(host.textContent).not.toContain('记录姿态用于回放');
     await act(async () => recap.click()); expect(onChange).toHaveBeenLastCalledWith({ autoRecap: false });
     await act(async () => solution.click()); expect(onChange).toHaveBeenLastCalledWith({ autoOpenSolution: false });
+    await act(async () => root.render(createElement(TimerSmartCubeSettingsFields, {
+      value: { ...DEFAULT_TIMER_SMART_CUBE_SETTINGS, liveCubeView: 'twizzle' },
+      localize: copy => copy[lang], onChange, renderBooleanControl: () => null,
+    })));
+    expect(host.querySelector('[data-setting-id="settings.smart-cube.live-finish"]')).toBeNull();
   });
   it('retains the Web hook as the identical shared implementation', () => { expect(webAutoReady).toBe(useAutoReady); });
 

@@ -10,7 +10,7 @@ import { useInstalledSmartCube } from './smart-cube/use-smart-cube';
 
 type Props = LocalBattleModeProps & {
   createExtraCubeTransport?: () => BleTransport;
-  liveCubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'gyroEnabled'>;
+  liveCubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish' | 'gyroEnabled'>;
 };
 
 export function InstalledLocalBattleMode({ createExtraCubeTransport, liveCubeSettings, ...props }: Props) {
@@ -63,7 +63,7 @@ function useLocalBattleCubeSlot(index: number, createTransport: () => BleTranspo
     renderLiveCube: (facelets: string) => <div className="timer-live-cube" data-no-timer>
       <LiveCubeState facelets={facelets} algAnchored={snapshot.algAnchored} moves={snapshot.moves}
         liveSource={anchor} calibrateToken={calibration} language={language}
-        mode={display?.liveCubeView} useGyro={display?.gyroEnabled}
+        mode={display?.liveCubeView} finish={display?.liveCubeFinish} useGyro={display?.gyroEnabled}
         quatRef={quatRef} sensorBasis={sensorBasisForBrand(cube.model)} mirror={mirrorForBrand(cube.model)} />
     </div>,
   };

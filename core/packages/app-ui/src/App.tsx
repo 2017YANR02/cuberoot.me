@@ -5623,7 +5623,7 @@ cornerSlot: smartCube.phase === 'connected' || smartCubeAttemptDeviceRef.current
                       calibrationReference={calibrationReferenceRef.current}
                       facelets={smartCube.facelets || (smartCubeAttemptDeviceRef.current ? smartCubeLastFaceletsRef.current : null)}
                       language={language}
-                      mode={store!.settings.liveCubeView}
+                      mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish}
                       moves={[...smartCubeAnchor.moves]}
                       liveSource={smartCubeAnchorController}
                       onViewChange={setSmartCubeRenderedView}
@@ -5894,7 +5894,7 @@ children: <>
               <LiveCubeState facelets={facelets} algAnchored={smartCubeAnchor.algAnchored} moves={smartCubeAnchor.moves}
                 liveSource={smartCubeAnchorController} calibrateToken={smartCubeCalibration}
                 calibrationReference={calibrationReferenceRef.current} language={language}
-                mode={store!.settings.liveCubeView} useGyro={store!.settings.gyroEnabled}
+                mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} useGyro={store!.settings.gyroEnabled}
                 quatRef={smartCubeQuatRef} sensorBasis={sensorBasisForBrand(smartCube.model)}
                 mirror={mirrorForBrand(smartCube.model)} />
             </div>}
