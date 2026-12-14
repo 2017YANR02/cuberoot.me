@@ -165,8 +165,8 @@ describe('LandingSearch placeholder hydration', () => {
     const host = document.createElement('div');
     host.innerHTML = renderToStaticMarkup(createElement(LandingSearch, { cards: [], lang, query: '耿暄一', persistentResults: true }));
     const meta = host.querySelector('.landing-search-item-meta')!;
-    expect(meta.textContent).toBe(expected + (date ? ` · ${date}` : ''));
-    expect(meta.querySelector('.landing-search-date')?.textContent ?? null).toBe(date ? ` · ${date}` : null);
+    expect(meta.textContent).toBe(expected + (date ? ` ${date}` : ''));
+    expect(meta.querySelector('.landing-search-date')?.textContent ?? null).toBe(date ? ` ${date}` : null);
     expect(hit.comp).toBe(comp);
   });
 

@@ -26,6 +26,7 @@ import type { AssistantDeliveryMode, AssistantQueueSnapshot, AssistantDurableInp
  *  - Browser speech recognition and smart paste reuse the shared hooks/utilities.
  */
 import { Tooltip } from '@/components/Tooltip';
+import { SiteGlassLayer } from '@/components/SiteGlassLayer';
 import { WcaPersonTeamBadge } from '@/components/WcaPersonTeamBadge';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import Link from '@/components/AppLink';
@@ -815,7 +816,7 @@ export default function LandingSearch({
             key={p.wcaId}
             href={`/wca/persons/${p.wcaId}`}
             prefetch={false}
-            className="af-glass-surface landing-search-item landing-search-item--rich"
+            className="landing-search-item landing-search-item--rich"
             onClick={closeAfter}
           >
             <WcaPersonTeamBadge wcaId={p.wcaId} linked={false} />
@@ -842,10 +843,10 @@ export default function LandingSearch({
                 {formulaMatches.map(hit => {
                   const meta = getAlgSetMeta(hit.puzzle, hit.set);
                   return <Link key={hit.href} href={hit.href} prefetch={false} onClick={closeAfter}
-                    className="af-glass-surface landing-search-item">
+                    className="landing-search-item">
                     <span className="landing-search-item-name">
                       <EventIcon event={hit.puzzle} />{' '}
-                      {meta?.short ?? (meta ? tr(meta) : hit.set)} · {hit.name}{hit.slot && ` · ${hit.slot}`}
+                      {meta?.short ?? (meta ? tr(meta) : hit.set)}&ensp;{hit.name}{hit.slot && ` ${hit.slot}`}
                     </span>
                     <span className="landing-search-item-meta">{hit.formula}</span>
                   </Link>;
@@ -870,7 +871,7 @@ export default function LandingSearch({
                     data-analytics-placement="search"
                     href={c.href}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item"
+                    className="landing-search-item"
                     onClick={closeAfter}
                   >
                     <span className="landing-search-item-name">{(isZh ? c.nameZh : c.nameEn)}</span>
@@ -887,11 +888,11 @@ export default function LandingSearch({
             {assistantBusy ? <p>{tr({ zh: '正在回答…', en: 'Preparing an answer…' })}</p>
               : assistantError ? <>
                 <p>{tr(ASSISTANT_ERROR_TEXT[assistantError])}</p>
-                {(assistantError === 'login_required' || assistantError === 'wca_link_required') && <button type="button" className="af-glass-surface landing-search-item" onClick={() => authActions.login()}>{tr({ zh: '前往账号页', en: 'Go to account' })}</button>}
-                {totalCount > 0 && <button type="button" className="af-glass-surface landing-search-item" onClick={goFirstResult}>{tr({ zh: '打开首个搜索结果', en: 'Open the first search result' })}</button>}
+                {(assistantError === 'login_required' || assistantError === 'wca_link_required') && <button type="button" className="landing-search-item" onClick={() => authActions.login()}>{tr({ zh: '前往账号页', en: 'Go to account' })}</button>}
+                {totalCount > 0 && <button type="button" className="landing-search-item" onClick={goFirstResult}>{tr({ zh: '打开首个搜索结果', en: 'Open the first search result' })}</button>}
               </> : assistantAnswer ? <>
                 <div className="landing-search-answer-text"><SiteAssistantAnswerText result={assistantAnswer}/></div>
-                <button type="button" className="af-glass-surface landing-search-item" onClick={() => setAssistantDialog(true)}>{tr({zh:'继续对话',en:'Continue conversation'})}</button>
+                <button type="button" className="landing-search-item" onClick={() => setAssistantDialog(true)}>{tr({zh:'继续对话',en:'Continue conversation'})}</button>
 
               </> : <p>{tr({ zh: `请把问题缩短到 ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} 字以内。`, en: `Please keep your question within ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} characters.` })}</p>}
           </section>
@@ -906,7 +907,7 @@ export default function LandingSearch({
                 <Link
                   href={hrefWithQuery('/wca/comp', `year=${yearMatch}`)}
                   prefetch={false}
-                  className="af-glass-surface landing-search-item"
+                  className="landing-search-item"
                   onClick={closeAfter}
                 >
                   <span className="landing-search-item-name">{(isZh ? `${yearMatch} 年比赛日历` : `${yearMatch} competitions`)}</span>
@@ -926,7 +927,7 @@ export default function LandingSearch({
               <div className="landing-search-grid">
                 <button
                   type="button"
-                  className="af-glass-surface landing-search-item"
+                  className="landing-search-item"
                   onClick={() => goPasteIntent(pasteIntent)}
                 >
                   <span className="landing-search-item-name">{(isZh ? pasteIntent.labelZh : pasteIntent.labelEn)}</span>
@@ -953,7 +954,7 @@ export default function LandingSearch({
               <div className="landing-search-grid">
                 {postMatches.slice(0, INITIAL_RENDER_CAP).map(post => (
                   <Link key={post.id} href={`/regulation/post/${post.id}`} prefetch={false}
-                    className="af-glass-surface landing-search-item" onClick={closeAfter}>
+                    className="landing-search-item" onClick={closeAfter}>
                     <span className="landing-search-item-name">{tr(post.title)}</span>
                     {post.snippet && <span className="landing-search-item-meta">{post.snippet}</span>}
                     <time className="landing-search-item-meta" dateTime={post.date}>{post.date}</time>
@@ -978,7 +979,7 @@ export default function LandingSearch({
                 {translationMatches.map(match => <Link
                   key={`${match.component}:${match.unitId}`}
                   href={`/regulation/translation/search?q=${encodeURIComponent(query.trim())}#translation-${match.component}-${match.unitId}`}
-                  prefetch={false} className="af-glass-surface landing-search-item" onClick={closeAfter}
+                  prefetch={false} className="landing-search-item" onClick={closeAfter}
                 >
                   <span className="landing-search-item-name" lang="en">{match.en}</span>
                   <span className="landing-search-item-meta" lang="zh-Hans">{match.zh}</span>
@@ -1005,7 +1006,7 @@ export default function LandingSearch({
                   key={thread.id}
                   href={`/forum/t/${thread.id}`}
                   prefetch={false}
-                  className="af-glass-surface landing-search-item"
+                  className="landing-search-item"
                   onClick={closeAfter}
                 >
                   <ForumAiNotice declared={thread.aiGenerated} detected={thread.aiDetected} />
@@ -1026,7 +1027,7 @@ export default function LandingSearch({
           {(platformMatches.length > 0 || platformSearchError) && <section className="landing-search-section">
             <div className="landing-search-section-header"><Library size={14} strokeWidth={1.75} /><h3>{tr({ zh: '课程、活动与商城', en: 'Courses, events and shop' })}</h3></div>
             {platformSearchError && <p role="status">{tr({ zh: '课程与商城搜索暂时不可用，其他结果仍可浏览。', en: 'Course and shop search is temporarily unavailable. Other results are still available.' })}</p>}
-            <div className="landing-search-grid">{platformMatches.slice(0, 12).map(item => <Link key={item.type + ':' + item.id} href={item.href} prefetch={false} className="af-glass-surface landing-search-item" onClick={closeAfter}>
+            <div className="landing-search-grid">{platformMatches.slice(0, 12).map(item => <Link key={item.type + ':' + item.id} href={item.href} prefetch={false} className="landing-search-item" onClick={closeAfter}>
               <span className="landing-search-item-name">{tr({ zh: item.titleZh || item.titleEn, en: item.titleEn || item.titleZh })}</span>
             </Link>)}</div>
             {platformMatches.length > 12 && <Link href={'/platform/search?q=' + encodeURIComponent(query.trim())} prefetch={false} onClick={closeAfter}>{tr({ zh: '查看全部内容结果', en: 'View all content results' })}</Link>}
@@ -1044,7 +1045,7 @@ export default function LandingSearch({
                     key={`${a.puzzle}/${a.setSlug}`}
                     href={a.path}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item landing-search-item--alg"
+                    className="landing-search-item landing-search-item--alg"
                     onClick={closeAfter}
                   >
                     <EventIcon event={a.puzzle} className="landing-search-event-icon" />
@@ -1070,7 +1071,7 @@ export default function LandingSearch({
                     key={it.path}
                     href={it.path}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item"
+                    className="landing-search-item"
                     onClick={closeAfter}
                   >
                     <span className="landing-search-item-name">{tr(it)}</span>
@@ -1093,7 +1094,7 @@ export default function LandingSearch({
                     key={`${it.path}|${it.extraQuery ?? ''}|${it.en}`}
                     href={hrefWithQuery(it.path, it.extraQuery)}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item"
+                    className="landing-search-item"
                     onClick={closeAfter}
                   >
                     <span className="landing-search-item-name">{tr(it)}</span>
@@ -1120,7 +1121,7 @@ export default function LandingSearch({
                           key={`s:${s.id}`}
                           href={`/wca/${s.id}`}
                           prefetch={false}
-                          className="af-glass-surface landing-search-item"
+                          className="landing-search-item"
                           onClick={closeAfter}
                         >
                           <span className="landing-search-item-name">{(isZh ? s.titleZh : s.titleEn)}</span>
@@ -1135,10 +1136,10 @@ export default function LandingSearch({
                         key={`m:${parent.id}:${metric.id}`}
                         href={`/wca/${parent.id}#metric=${metric.id}`}
                         prefetch={false}
-                        className="af-glass-surface landing-search-item"
+                        className="landing-search-item"
                         onClick={closeAfter}
                       >
-                        <span className="landing-search-item-name">{parentTitle} · {metricLabel}</span>
+                        <span className="landing-search-item-name">{parentTitle}&ensp;{metricLabel}</span>
                       </Link>
                     );
                   })}
@@ -1160,7 +1161,7 @@ export default function LandingSearch({
                     key={a.id}
                     href={`/wca/about/${a.id}`}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item"
+                    className="landing-search-item"
                     onClick={closeAfter}
                   >
                     <span className="landing-search-item-name">{(isZh ? a.titleZh : a.titleEn)}</span>
@@ -1183,7 +1184,7 @@ export default function LandingSearch({
                     key={s.slug}
                     href={`/dev/stack/${s.slug}`}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item"
+                    className="landing-search-item"
                     onClick={closeAfter}
                   >
                     <span className="landing-search-item-name">{s.name}</span>
@@ -1214,7 +1215,7 @@ export default function LandingSearch({
                     key={g.slug}
                     href={`/wiki#${g.slug}`}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item"
+                    className="landing-search-item"
                     onClick={closeAfter}
                   >
                     <span className="landing-search-item-name">{g.head}</span>
@@ -1250,7 +1251,7 @@ export default function LandingSearch({
                     <Link
                       key={c.id}
                       {...compLinkProps(c.id)}
-                      className="af-glass-surface landing-search-item landing-search-item--rich"
+                      className="landing-search-item landing-search-item--rich"
                       onClick={closeAfter}
                     >
                       <Flag iso2={c.country} className="country-flag" />
@@ -1260,7 +1261,7 @@ export default function LandingSearch({
                         </span>
                         <span className="landing-search-item-meta">
                           <span className="landing-search-date">{formatDateRangeIso(c.start_date, c.end_date)}</span>
-                          {cityStr ? ` · ${cityStr}` : ''}
+                          {cityStr ? ` ${cityStr}` : ''}
                         </span>
                       </span>
                     </Link>
@@ -1291,20 +1292,20 @@ export default function LandingSearch({
                     key={r.id}
                     href={`/recon/${reconPathSeg(r)}`}
                     prefetch={false}
-                    className="af-glass-surface landing-search-item landing-search-item--rich"
+                    className="landing-search-item landing-search-item--rich"
                     onClick={closeAfter}
                   >
                     {r.personIso2 && <Flag iso2={r.personIso2} className="country-flag" />}
                     <EventIcon event={r.event} className="landing-search-event-icon" />
                     <span className="landing-search-item-main">
                       <span className="landing-search-item-name">
-                        {displayCuberName(r.person, isZh)} · {r.valueStr}
+                        {displayCuberName(r.person, isZh)}&ensp;{r.valueStr}
                         {r.recordTag && <RecordBadge record={r.recordTag} variant="inline" iso2={r.personIso2} />}
-                        {r.aoType ? ` · ${r.aoType}` : ''}
+                        {r.aoType ? ` ${r.aoType}` : ''}
                       </span>
                       <span className="landing-search-item-meta">
                         {r.comp && <CompCell compId={r.compWcaId ?? ''} compName={r.comp} isZh={isZh} date={r.date ?? null} noFlag />}
-                        {r.date && <span className="landing-search-date">{r.comp ? ' · ' : ''}{r.date}</span>}
+                        {r.date && <span className="landing-search-date">{r.comp ? ' ' : ''}{r.date}</span>}
                       </span>
                     </span>
                   </Link>
@@ -1436,34 +1437,40 @@ export default function LandingSearch({
           </Link>
         )}
         {plusMenuOpen && (
-          <div ref={plusMenuRef} className="landing-search-plus-menu af-glass-surface" data-af-glass-role="menu" data-site-surface="popover" data-af-glass-optics="frosted" role="menu">
-            {!searchOnly && <button type="button" className="landing-search-plus-menu-btn" role="menuitem" aria-label={tr({zh:'图片提问',en:'Ask with images'})} onClick={() => {
-              if (workspaceEntry) { ensureAssistantConversation(owner); assistantConversations.setOpen(owner, true); router.push(`${langPrefix}/chat`); }
-              else { setAssistantDraft(query); setAssistantDialog(true); }
-              setPlusMenuOpen(false);
-            }}>
-              <ImagePlus size={14} strokeWidth={1.75} />
-              <span className="landing-search-plus-menu-title">{tr({ zh: '图片提问', en: 'Ask with images' })}{workspaceEntry && !!currentChat?.snapshot.images.length && ` (${currentChat.snapshot.images.length})`}</span>
-            </button>}
-            <button type="button" className="landing-search-plus-menu-btn" role="menuitem" onClick={onSmartPaste}>
-              <Clipboard size={14} strokeWidth={1.75} />
-              <div className="landing-search-plus-menu-text">
-                <span className="landing-search-plus-menu-title">{tr({ zh: '智能粘贴', en: 'Smart paste'
-                })}</span>
-                <span className="landing-search-plus-menu-sub">{tr({ zh: 'WCA URL / 打乱 / 公式', en: 'WCA URL / scramble / alg'
-                })}</span>
-              </div>
-            </button>
+          <div ref={plusMenuRef} className="landing-search-plus-menu" role="menu">
+            <SiteGlassLayer kind="menu" />
+            <div className="landing-search-plus-items" role="presentation">
+              {!searchOnly && <button type="button" className="landing-search-plus-menu-btn" role="menuitem" aria-label={tr({zh:'图片提问',en:'Ask with images'})} onClick={() => {
+                if (workspaceEntry) { ensureAssistantConversation(owner); assistantConversations.setOpen(owner, true); router.push(`${langPrefix}/chat`); }
+                else { setAssistantDraft(query); setAssistantDialog(true); }
+                setPlusMenuOpen(false);
+              }}>
+                <ImagePlus size={14} strokeWidth={1.75} />
+                <span className="landing-search-plus-menu-title">{tr({ zh: '图片提问', en: 'Ask with images' })}{workspaceEntry && !!currentChat?.snapshot.images.length && ` (${currentChat.snapshot.images.length})`}</span>
+              </button>}
+              <button type="button" className="landing-search-plus-menu-btn" role="menuitem" onClick={onSmartPaste}>
+                <Clipboard size={14} strokeWidth={1.75} />
+                <div className="landing-search-plus-menu-text">
+                  <span className="landing-search-plus-menu-title">{tr({ zh: '智能粘贴', en: 'Smart paste'
+                  })}</span>
+                  <span className="landing-search-plus-menu-sub">{tr({ zh: 'WCA URL / 打乱 / 公式', en: 'WCA URL / scramble / alg'
+                  })}</span>
+                </div>
+              </button>
+            </div>
           </div>
         )}
         {usesAssistantWorkspace && showDropdown && !assistantDialog && (
-          <div className="af-glass-surface landing-search-results-surface" data-af-glass-role="popover" data-af-glass-optics="frosted">{searchResults}</div>
+          <div className="landing-search-results-surface">
+            <SiteGlassLayer kind="menu" />
+            {searchResults}
+          </div>
         )}
       </div>
 
       {(micError || (listening && microphone)) && (
         <p className="landing-search-speech-status" role="status">
-          {microphone && <span>{tr({ zh: '麦克风：', en: 'Microphone: ' })}{microphone}{micError ? ' · ' : ''}</span>}
+          {microphone && <span>{tr({ zh: '麦克风：', en: 'Microphone: ' })}{microphone}{micError ? ' ' : ''}</span>}
           {micError && tr(speechInputError(micError))}
         </p>
       )}

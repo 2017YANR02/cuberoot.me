@@ -10,6 +10,8 @@ import { HOME_BACKGROUND_KEY, isHomeBackgroundChoice, type HomeBackgroundChoice 
 export const HOME_BACKGROUND_CHANGE_EVENT = 'home-background-change';
 const DEFAULT_BACKGROUND = 'transparent';
 const SCENE_KEY = `${HOME_BACKGROUND_KEY}.scene`;
+const SOUND_KEY = `${HOME_BACKGROUND_KEY}.water-sound`;
+let visitSound: boolean | undefined;
 let visitScene: HomeScene | undefined;
 const visitChoice: Partial<Record<EffectiveTheme, HomeBackgroundChoice>> = {};
 const visitLastImage: Partial<Record<EffectiveTheme, HomeBackgroundChoice>> = {};
@@ -47,6 +49,7 @@ function subscribe(notify: () => void) {
   const sync = (event: StorageEvent) => {
     if (event.key?.startsWith(HOME_BACKGROUND_KEY) || event.key === null) {
       if (event.key === SCENE_KEY || event.key === null) visitScene = undefined;
+      if (event.key === SOUND_KEY || event.key === null) visitSound = undefined;
       delete visitChoice.light;
       delete visitChoice.dark;
       delete visitLastImage.light;
@@ -60,6 +63,21 @@ function subscribe(notify: () => void) {
     window.removeEventListener(HOME_BACKGROUND_CHANGE_EVENT, notify);
     window.removeEventListener('storage', sync);
   };
+}
+
+// Sound is a preference for this device, independent of the account and theme.
+export function readDropSound() {
+  if (visitSound !== undefined) return visitSound;
+  try { return localStorage.getItem(SOUND_KEY) !== 'off'; }
+  catch { return true; }
+}
+
+export function useDropSound() {
+  const enabled = useSyncExternalStore(subscribe, readDropSound, () => true);
+  return [enabled, () => {
+    visitSound = persistItem(SOUND_KEY, enabled ? 'off' : 'on') ? undefined : !enabled;
+    window.dispatchEvent(new Event(HOME_BACKGROUND_CHANGE_EVENT));
+  }] as const;
 }
 
 /** The homepage effect is independent of the light/dark wallpaper slots. */

@@ -109,8 +109,8 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   color: var(--faint-foreground);
 }
 .landing-search-clear:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--menu-row-hover);
+  color: var(--foreground);
 }
 
 @property --landing-search-glow-angle {
@@ -166,11 +166,12 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   z-index: 60;
   width: max-content;
   max-width: calc(100vw - 16px);
+  border-radius: 20px;
+}
+
+.landing-search-plus-items {
   padding: 0.4rem;
-  background: var(--card);
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+  border-radius: inherit;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -192,9 +193,9 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   transition: background 0.12s, color 0.12s;
 }
 
-.landing-search-plus-menu .landing-search-plus-menu-btn:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+.landing-search-plus-menu .landing-search-plus-menu-btn:is(:hover, :focus-visible, :active) {
+  background: var(--lg-highlight, var(--menu-row-hover));
+  color: var(--foreground);
 }
 
 .landing-search-plus-menu .landing-search-plus-menu-btn > svg {
@@ -218,12 +219,6 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   font-size: 0.72rem;
   color: var(--faint-foreground);
   line-height: 1.2;
-}
-
-@media (prefers-color-scheme: dark) {
-  .landing-search-plus-menu {
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
-  }
 }
 
 .landing-search-input > svg {
@@ -250,17 +245,17 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 }
 
 .landing-search-plus:hover {
-  background: var(--accent-soft);
+  background: var(--menu-row-hover);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .landing-search-input .landing-search-plus:hover {
-    color: var(--accent);
+    color: var(--foreground);
   }
 }
 
 .landing-search-input .landing-search-plus[aria-expanded='true'] {
-  color: var(--accent);
+  color: var(--foreground);
 }
 
 .landing-search-plus:active {
@@ -402,7 +397,7 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 }
 
 .landing-search-section-header svg {
-  color: var(--accent);
+  color: var(--foreground);
   flex-shrink: 0;
 }
 
@@ -435,8 +430,8 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 }
 
 .landing-search-header-more:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--foreground);
+  background: var(--menu-row-hover);
 }
 
 .landing-search-grid {
@@ -463,10 +458,42 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   transition: all 0.12s;
 }
 
+/* Only the popover carries glass. Keep its results on a single, quiet surface. */
+@media (width > 640px) {
+  .landing-search-results-surface .landing-search-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.landing-search-results-surface .landing-search-section-header {
+  padding-bottom: 0;
+  margin-bottom: 0.35rem;
+}
+
+.landing-search-results-surface .landing-search-section-header svg,
+.landing-search-results-surface .landing-search-item-meta {
+  color: var(--muted-foreground);
+}
+
+.landing-search-results-surface .landing-search-section-header h3 {
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+:where(.landing-search-results-surface) .landing-search-item {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  border: 0;
+  border-radius: 11px;
+  transition: background-color 120ms ease;
+}
+
 .landing-search-item:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--menu-row-hover);
+  color: var(--foreground);
+}
+
+.landing-search-results-surface .landing-search-item:is(:hover, :active, :focus-visible) {
+  background: var(--lg-highlight, var(--menu-row-hover));
 }
 
 .landing-search-item-name {
@@ -489,7 +516,7 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 }
 
 .landing-search-item:hover .landing-search-item-meta {
-  color: var(--accent);
+  color: var(--foreground);
   opacity: 0.85;
 }
 
@@ -611,32 +638,49 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
     margin: 0.5rem 1rem 0;
 }
 
-:is(.landing-page, .miniprogram-search-host) > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface,
 :is(.landing-page, .miniprogram-search-host) > .landing-search .landing-search-plus-menu {
     /* anchored-panel: safe (bottom-fixed host; panels open upward within the viewport). */
     top: auto;
     bottom: calc(100% + 0.5rem);
 }
 :is(.landing-page, .miniprogram-search-host) > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface {
+    /* anchored-panel: safe (fixed bottom host, directly attached to the field). */
     position: absolute;
+    bottom: 100%;
     /* The results use the input's column; the chat link has its own column. */
     grid-area: 1 / 1 / 2 / 2;
     inset-inline: 0;
     z-index: 50;
-    border: 1px solid var(--border-default);
-    border-radius: 12px;
+    border-radius: 20px 20px 0 0;
+}
+/* Glisse mirrors the top-left radius into all four corners of its rim.
+   Let the browser trace the joined panel's asymmetric corners instead. */
+html:not([data-native-search-input]) .landing-search-results-surface {
+    --lg-rim-lit: along;
+    --lg-rim-shine: 0;
+    outline: 1px solid var(--lg-edge);
+    outline-offset: -1px;
+}
+.landing-search-controls:has(> .landing-search-results-surface) > .landing-search-input {
+    border-radius: 0 0 20px 20px;
+    --af-glass-width: 0px;
+    --af-glass-inset: -1px;
+}
+/* UIKit renders its field outside the web viewport. */
+html[data-native-search-input] .landing-page > .landing-search .landing-search-results-surface {
+    border-radius: 20px;
 }
 :is(.landing-page, .miniprogram-search-host) > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface > .landing-search-panel {
     position: relative;
     inset: auto;
     z-index: auto;
-    max-height: calc(min(60dvh, 100dvh - 10rem - var(--sat) - max(var(--sab), var(--installed-chrome-bottom, 0px))) - 2px);
+    max-height: min(60dvh, calc(100dvh - 10rem - var(--sat) - max(var(--sab), var(--installed-chrome-bottom, 0px))));
     border: 0;
     border-radius: inherit;
     background: transparent;
     box-shadow: none;
 }
-:is(.landing-page, .miniprogram-search-host) > .landing-search .landing-search-plus-menu {
+:is(.landing-page, .miniprogram-search-host) > .landing-search .landing-search-plus-items {
     max-height: min(60dvh, calc(100dvh - 10rem - var(--sat) - max(var(--sab), var(--installed-chrome-bottom, 0px))));
     overflow-y: auto;
 }

@@ -215,7 +215,7 @@ export default function AppearanceToggle({ className, triggerClassName, triggerL
           >
           <div className="appearance-settings">
             <div className="appearance-sec-label appearance-setting-rows">
-              {section !== 'appearance' && <LangToggle variant={embedded ? 'row' : 'menu'} showLabel />}
+              {section !== 'appearance' && <LangToggle variant={embedded ? 'segmented' : 'menu'} showLabel />}
               {section !== 'appearance' && embedded && <div className="display-time-zone-row">
                 <span>{t('显示时区', 'Display time zone')}</span><DisplayTimeZoneSelect settingsRow />
               </div>}

@@ -1,0 +1,41 @@
+.water-view {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--background) 24%, white);
+}
+
+.water-experiment {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.water-controls {
+  position: absolute;
+  inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  top: max(8px, env(safe-area-inset-top));
+  display: flex;
+  pointer-events: none;
+}
+
+.water-controls :is(.back-home, button) {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--foreground) 16%, black);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.water-controls .back-home { margin-inline-end: auto; }
+.water-controls :is(.back-home, button):is(:hover, :focus-visible) { color: var(--accent); }
+
+body:has(.water-view) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display: none; }

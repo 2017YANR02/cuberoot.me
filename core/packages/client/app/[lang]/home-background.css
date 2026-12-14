@@ -8,22 +8,6 @@
   body[data-site-scenery] .landing-page { background: transparent; }
 }
 
-.home-scene {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: -1;
-  background: var(--background);
-}
-
-html[data-contrast='soft'] .home-scene { opacity: 0.65; }
-body[data-site-scenery]:not([data-site-scenery='transparent']) .home-scene { display: none; }
-@media print, (forced-colors: active) {
-  .home-scene { display: none; }
-}
-
 /* Filter behind the card so its border is painted after refraction. */
 :root:has(.landing-page) :is(.landing-card, .card, .recon-card, .rc-card, .ongoing-comps-chip):not(:where(.af-glass-surface, .landing-calendar-link *)),
 :root:has(.landing-page) :is(.landing-card, .card, .recon-card, .rc-card, .ongoing-comps-chip):not(:where(.af-glass-surface, .landing-calendar-link *)):hover,
@@ -37,6 +21,56 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .home-scene { dis
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-shadow);
+}
+
+/* Use the segmented control's theme values on the other home surfaces too.
+   Only floating elements need the stronger frost over moving text. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media screen {
+    body[data-site-scenery]:not([data-site-scenery-failed]) .landing-page {
+      --home-glass-tint: var(--lg-field-glass, var(--glass-surface-bg));
+      --home-glass-finish: brightness(var(--lg-field-gain, 1)) saturate(var(--lg-field-saturate, 1.5));
+      --home-glass-filter: blur(var(--lg-blur, 3px)) var(--home-glass-finish);
+      --home-glass-blur: blur(16px);
+      --home-glass-overlay: var(--home-glass-blur) var(--home-glass-finish);
+
+      /* Keep the native selected thumb, without the extra grey track on light themes. */
+      .segment-viewport { --lg-segment-track: transparent; }
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  body[data-site-scenery]:not([data-site-scenery-failed]) .landing-page {
+    --home-glass-tint: var(--card);
+    --home-glass-filter: none;
+    --home-glass-blur: none;
+    --home-glass-overlay: none;
+  }
+}
+
+.landing-page .home-navigation-surface {
+  --lg-glass: var(--home-glass-tint, var(--glass-surface-bg));
+  --lg-blur: 16px;
+  --lg-gain: var(--lg-field-gain);
+  --lg-saturate: var(--lg-field-saturate);
+}
+
+.landing-page .landing-search-input.af-glass-surface:not(.is-drag-over) {
+  --af-glass-tint: var(--home-glass-tint, var(--glass-surface-bg));
+  --af-glass-frost: var(--home-glass-overlay, var(--glass-filter));
+}
+
+body[data-site-scenery] .landing-page :is(.rs-scard--home, .tr-recent),
+body[data-site-scenery] .landing-page .home-country-competitions .home-competition-search :is(.country-filter .region-picker-trigger, .comp-picker-input) {
+  background-color: var(--home-glass-tint, var(--glass-surface-bg));
+  -webkit-backdrop-filter: var(--home-glass-filter, var(--glass-filter));
+  backdrop-filter: var(--home-glass-filter, var(--glass-filter));
+}
+
+/* The shared text-input rule uses !important for legacy inline fills. */
+body[data-site-scenery] .landing-page .home-competition-search input.comp-picker-input {
+  background-color: var(--home-glass-tint, var(--glass-surface-bg)) !important;
 }
 
 /* Surface color comes entirely from the backdrop, without a painted highlight. */

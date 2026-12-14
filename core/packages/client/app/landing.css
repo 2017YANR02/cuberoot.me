@@ -516,8 +516,8 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     }
 }
 .landing-page :is(.landing-card, .rc-card, .recon-card, .ongoing-comps-chip).af-glass-surface {
-    --landing-card-light: 7%;
-    --landing-card-tint: color-mix(in srgb, var(--glass-popover-bg), var(--foreground) var(--landing-card-light));
+    --landing-card-tint: var(--home-glass-tint, var(--glass-surface-bg));
+    --af-glass-filter: var(--home-glass-filter, var(--glass-filter));
     --af-glass-tint: var(--landing-card-tint);
     position: relative;
     background: transparent;
@@ -525,7 +525,7 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     overflow: visible;
 }
 .landing-page :is(.landing-card, .rc-card, .recon-card, .ongoing-comps-chip).af-glass-surface:hover {
-    --landing-card-light: 11%;
+    --landing-card-tint: color-mix(in srgb, var(--home-glass-tint, var(--glass-surface-bg)), var(--foreground) 6%);
 }
 @media (prefers-reduced-motion: no-preference) {
     .landing-page :is(.landing-card, .rc-card, .recon-card, .ongoing-comps-chip).af-glass-surface::before { transition: background-color 180ms ease; }
@@ -1361,6 +1361,8 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     padding: 6px;
     overflow-x: auto;
 }
+.landing-page .landing-shortcuts-and-notices { row-gap: 0; }
+.landing-page .landing-personal-comps { margin-bottom: 0; }
 .landing-page .landing-personal-comps:empty { display: none; }
 .landing-page .landing-personal-comps .wp-upcoming-card { padding-inline: 0; }
 /* Atomic inline cards let the browser balance rows by their rendered widths. */

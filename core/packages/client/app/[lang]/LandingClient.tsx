@@ -659,7 +659,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
 
   return (
     <>
-    <div className="landing-page landing-page--navigation" data-home-section={activeSection}>
+    {/* Sample the composited backdrop throughout scrolling. Glisse otherwise swaps
+        the raw scenery image for CSS frost when a control crosses a viewport edge. */}
+    <div className="landing-page landing-page--navigation" data-home-section={activeSection} data-glisse-refraction="off">
       {activeSection === 'home' && <HomeBackground />}
       <HomeNavigation selected={activeSection} onSelect={selectSection} isAdmin={isAdmin} flyouts={navigationFlyouts}
         sections={SECTIONS} brand={<span className="brand-line">
@@ -752,17 +754,27 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       <LandingSearch cards={searchCards} lang={lang} workspaceEntry showChatLink />
       <div className="landing-home-content" hidden={activeSection !== 'home'}>
       <div className="landing-shortcuts-and-notices">
-        <div className="landing-records-training-row">
-          <RecentWorldRecords records={recentRecords} isZh={lang === 'zh'} />
-          <div className="landing-training-links">
-            <Link href="/alg/3x3/zbll/run" className="landing-card af-glass-surface" prefetch={false}>
-              <LandingCardContent label={tr({ zh: 'ZBLL 训练', en: 'ZBLL Training' })} />
-            </Link>
-            <Link href="/alg/3x3/lsll/run" className="landing-card af-glass-surface" prefetch={false}>
-              <LandingCardContent label={tr({ zh: 'LSLL 训练', en: 'LSLL Training' })} />
-            </Link>
+        <div className="scroll-panel-edges">
+          <div className="landing-records-training-row">
+            <RecentWorldRecords records={recentRecords} isZh={lang === 'zh'} />
+            <div className="landing-training-links">
+              <Link href="/alg/3x3/zbll/run" className="landing-card af-glass-surface" prefetch={false}>
+                <LandingCardContent label={tr({ zh: 'ZBLL 训练', en: 'ZBLL Training' })} />
+              </Link>
+              <Link href="/alg/3x3/lsll/run" className="landing-card af-glass-surface" prefetch={false}>
+                <LandingCardContent label={tr({ zh: 'LSLL 训练', en: 'LSLL Training' })} />
+              </Link>
+            </div>
           </div>
         </div>
+        {user && compFollows.loaded && <div className="landing-personal-comps">
+          <PersonUpcomingComps key={personalKey} wcaId={user.wcaId || undefined} isZh={lang === 'zh'}
+            onReady={onPersonalReady}
+            compactDetails
+            hideHomeCountryFlag
+            title={null}
+            followedIds={compFollows.follows} />
+        </div>}
       </div>
 
       {entryStatus}
@@ -781,15 +793,6 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           <RecentScrambles lang={lang} />
         </LazyVisible>
       )}
-
-      {user && compFollows.loaded && <div className="landing-personal-comps">
-        <PersonUpcomingComps key={personalKey} wcaId={user.wcaId || undefined} isZh={lang === 'zh'}
-          onReady={onPersonalReady}
-          compactDetails
-          hideHomeCountryFlag
-          title={null}
-          followedIds={compFollows.follows} />
-      </div>}
 
       <LazyVisible className="landing-widget landing-widget--comps" minHeight={0} rootMargin="120px 0px" initiallyVisible={visibleWidgets.comps} onVisible={() => rememberWidget('comps')}>
         <OngoingComps lang={lang} compFollows={compFollows} records={recentRecords} />

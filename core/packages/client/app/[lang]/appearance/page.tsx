@@ -49,7 +49,7 @@ function BackgroundPreview({ scene, onClose }: { scene: (typeof HOME_BACKGROUNDS
     <dialog ref={ref} className="ac-image-dialog" aria-label={tr(scene)} {...backdropProps}
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <figure className="ac-image-preview" data-af-glass-optics="frosted" data-site-surface="popover">
-        {/* eslint-disable-next-line @next/next/no-img-element -- Original landscape loads only when the preview opens. */}
+        {/* Only the enlarged preview requests the original PNG. */}
         <img src={`${HOME_BACKGROUND_ASSETS}/original/${scene.id}.png`} alt={tr(scene)} width={1672} height={941}
           onError={(event) => {
             const fallback = `${HOME_BACKGROUND_ASSETS}/${scene.id}.webp`;
@@ -101,37 +101,37 @@ export default function AppearancePage() {
           <AppLink href="/">{tr({ zh: '查看主页效果', en: 'See it on your homepage' })}</AppLink>
         </div>
 
-        <div className="site-background-grid ac-background-grid">
-          <DynamicBackgroundOptions />
-          <strong className="site-background-category">{tr({ zh: '静态', en: 'Static' })}</strong>
-        </div>
-        <div className="ac-background-grid">
-          {HOME_BACKGROUNDS.map((scene) => {
-            const selected = activeScene?.id === scene.id;
-            return <article key={scene.id} className={`ac-background-item${selected ? ' is-current' : ''}`}>
-              <button type="button" className="ac-background-image"
-                onPointerEnter={(event) => { if (event.pointerType !== 'touch') previewBackground({ theme: effectiveTheme, choice: scene.id }); }}
-                onPointerLeave={endBackgroundPreview}
-                onFocus={() => previewBackground({ theme: effectiveTheme, choice: scene.id })}
-                onBlur={endBackgroundPreview}
-                onClick={() => { endBackgroundPreview(); setPreview(scene); }} aria-haspopup="dialog"
-                aria-label={tr({ zh: `放大预览：${scene.zh}`, en: `Preview: ${scene.en}` })}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- Existing compact WebP previews; originals load only on demand. */}
-                <img src={`${HOME_BACKGROUND_ASSETS}/${scene.id}.webp`} alt={tr(scene)} width={1672} height={941} loading="lazy" />
-              </button>
-              <div className="ac-background-caption">
-                <h3>{tr(scene)}</h3>
-                <button type="button" className="ac-background-apply" aria-pressed={selected}
-                  aria-label={tr({ zh: `应用：${scene.zh}`, en: `Apply: ${scene.en}` })}
-                  onClick={() => setBackground(scene.id)}>
-                  {selected && <Check size={14} />}
-                  {selected ? tr({ zh: '已应用', en: 'Applied' }) : tr({ zh: '应用', en: 'Apply' })}
+        <div onPointerLeave={endBackgroundPreview}>
+          <div className="site-background-grid ac-background-grid">
+            <DynamicBackgroundOptions />
+            <strong className="site-background-category">{tr({ zh: '静态', en: 'Static' })}</strong>
+          </div>
+          <div className="ac-background-grid">
+            {HOME_BACKGROUNDS.map((scene) => {
+              const selected = activeScene?.id === scene.id;
+              return <article key={scene.id} className={`ac-background-item${selected ? ' is-current' : ''}`}
+                onPointerEnter={(event) => { if (event.pointerType !== 'touch') previewBackground({ theme: effectiveTheme, choice: scene.id }); }}>
+                <button type="button" className="ac-background-image"
+                  onFocus={() => previewBackground({ theme: effectiveTheme, choice: scene.id })}
+                  onBlur={endBackgroundPreview}
+                  onClick={() => { endBackgroundPreview(); setPreview(scene); }} aria-haspopup="dialog"
+                  aria-label={tr({ zh: `放大预览：${scene.zh}`, en: `Preview: ${scene.en}` })}>
+                  <img src={`${HOME_BACKGROUND_ASSETS}/${scene.id}.webp`} alt={tr(scene)} width={1672} height={941} loading="lazy" />
                 </button>
-              </div>
-              <p className="ac-background-family">{scene.family}</p>
-              <p className="ac-background-description">{tr(scene.description)}</p>
-            </article>;
-          })}
+                <div className="ac-background-caption">
+                  <h3>{tr(scene)}</h3>
+                  <button type="button" className="ac-background-apply" aria-pressed={selected}
+                    aria-label={tr({ zh: `应用：${scene.zh}`, en: `Apply: ${scene.en}` })}
+                    onClick={() => { setBackground(scene.id); endBackgroundPreview(); }}>
+                    {selected && <Check size={14} />}
+                    {selected ? tr({ zh: '已应用', en: 'Applied' }) : tr({ zh: '应用', en: 'Apply' })}
+                  </button>
+                </div>
+                <p className="ac-background-family">{scene.family}</p>
+                <p className="ac-background-description">{tr(scene.description)}</p>
+              </article>;
+            })}
+          </div>
         </div>
         <footer className="ac-background-credits">
           <p>{tr({ zh: 'AI 生成的原创场景。风格参考：', en: 'Original AI-generated scenes. Style references: ' })}

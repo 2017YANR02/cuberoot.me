@@ -5,12 +5,17 @@ import { usePathname } from 'next/navigation';
 import { AppearanceBackground, AppearanceBackgroundControl } from '@cuberoot/app-ui/appearance';
 import { Check } from '@app-foundation/icons/lucide';
 import type { HomeScene } from '@cuberoot/shared/appearance';
-import HomeSceneThumbnail from './HomeSceneThumbnail';
+import dynamic from 'next/dynamic';
 import { useHomeBackgroundChoice, useHomeScene } from '@/hooks/useHomeBackgroundChoice';
 import { HOME_BACKGROUND_ASSETS as ASSET_ROOT, type HomeBackgroundChoice } from '@/lib/home-backgrounds';
-import { useLang } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 import { useEffectiveTheme } from '@/lib/theme';
+import AppLink from './AppLink';
+import WaterSoundButton from './WaterSoundButton';
 import './site-background.css';
+
+// Keep the scene renderers out of the global shell until the gallery opens.
+const HomeSceneThumbnail = dynamic(() => import('./HomeSceneThumbnail'));
 
 const BACKGROUND_PREVIEW_EVENT = 'site-background-preview';
 type BackgroundPreview = { theme: 'light' | 'dark'; choice: HomeBackgroundChoice; scene?: HomeScene } | null;
@@ -47,22 +52,16 @@ export default function SiteBackground({ manageDocument = true }: { manageDocume
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(sync); };
     sync();
-    // CSS is the authority for palette previews and delayed dark-locked roots.
+    // Route changes and root palette updates are sufficient. List and counter
+    // updates elsewhere in the document must not trigger style recalculation.
     const rootObserver = new MutationObserver(schedule);
     rootObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'data-palette-scheme', 'data-contrast'] });
-    // Text updates (timers and counters) cannot change the page's color scheme.
-    const pageObserver = new MutationObserver(records => {
-      if (records.some(record => [...record.addedNodes, ...record.removedNodes]
-        .some(node => node instanceof Element && (node.classList.length > 0 || node.querySelector('[class]'))))) schedule();
-    });
-    pageObserver.observe(document.body, { childList: true, subtree: true });
     const media = matchMedia('(prefers-color-scheme: dark)');
     media.addEventListener('change', schedule);
     window.addEventListener('theme-change', schedule);
     return () => {
       cancelAnimationFrame(frame);
       rootObserver.disconnect();
-      pageObserver.disconnect();
       media.removeEventListener('change', schedule);
       window.removeEventListener('theme-change', schedule);
     };
@@ -82,13 +81,17 @@ export function DynamicBackgroundOptions() {
   const [scene, selectScene] = useHomeScene(theme);
   const [choice] = useHomeBackgroundChoice(theme);
   return <>
-    <strong className="site-background-category">{{ zh: '动态', en: 'Dynamic' }[language]}</strong>
+    <div className="site-background-category site-background-dynamic">
+      <strong>{tr({ zh: '动态', en: 'Dynamic' })}</strong>
+      <AppLink href="/water" onClick={endBackgroundPreview}>{tr({ zh: '双源干涉', en: 'Wave interference' })}</AppLink>
+      <WaterSoundButton />
+    </div>
     {(['tide', 'tiles'] as const).map(id => {
       const selected = choice === 'transparent' && scene === id;
       const preview = () => previewBackground({ theme, choice: 'transparent', scene: id });
       return <button key={id} type="button" className="site-background-option" aria-pressed={selected}
         onPointerEnter={event => { if (event.pointerType !== 'touch') preview(); }}
-        onPointerLeave={endBackgroundPreview} onFocus={preview} onBlur={endBackgroundPreview}
+        onFocus={preview} onBlur={endBackgroundPreview}
         onClick={() => { selectScene(id); endBackgroundPreview(); }}>
         <HomeSceneThumbnail scene={id} scheme={theme} />
         <span className="site-background-caption">{HOME_SCENES[id][language]}

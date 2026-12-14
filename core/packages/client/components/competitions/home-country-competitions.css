@@ -26,6 +26,10 @@
   font-size: var(--competition-type-secondary);
   line-height: var(--competition-leading-body);
 }
+.home-country-competitions .comp-picker-input::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+}
 .home-country-competitions .home-competition-search .competition-view-btn {
   font-size: var(--competition-type-secondary);
   border-radius: var(--competition-radius-small);
@@ -52,10 +56,24 @@
     z-index: 1;
     min-width: 100%;
     min-height: 2.4rem;
-    background: var(--background);
     border-bottom: 1px solid var(--border-default);
     color: var(--muted-foreground);
     font-size: 0.8rem;
+}
+body[data-site-scenery] .home-country-competitions .event-chips-grid[data-site-surface="heading"] {
+    --muted-foreground: color-mix(in srgb, var(--foreground) 88%, transparent);
+    --sticky-thead-background: var(--home-glass-tint, var(--glass-popover-bg));
+    --home-header-filter: var(--home-glass-filter, var(--glass-filter));
+    -webkit-backdrop-filter: var(--home-header-filter);
+    backdrop-filter: var(--home-header-filter);
+}
+body[data-site-scenery] .home-country-competitions-scroll[data-scrolled] .event-chips-grid[data-site-surface="heading"] {
+    --home-header-filter: var(--home-glass-overlay, var(--glass-filter));
+}
+@media (prefers-reduced-motion: no-preference) {
+    .home-country-competitions .event-chips-grid {
+        transition: -webkit-backdrop-filter 220ms ease, backdrop-filter 220ms ease;
+    }
 }
 .home-country-competitions .comp-list {
     overflow: visible;

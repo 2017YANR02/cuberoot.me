@@ -86,7 +86,7 @@ body .landing-page.landing-page--navigation {
   --af-nav-text: var(--foreground);
   --af-nav-active: var(--foreground);
   --af-nav-hover: var(--muted);
-  --af-nav-selected: var(--accent-soft);
+  --af-nav-selected: var(--menu-row-pressed);
 }
 .landing-page--navigation .home-navigation .landing-auth { flex: 0 0 auto; margin-inline-start: auto; }
 :is(.home-navigation, .home-navigation-drawer) .landing-auth :is(.landing-auth-icon, .landing-calendar-link .landing-card) { color: var(--muted-foreground); }
@@ -209,11 +209,11 @@ body .landing-page.landing-page--navigation {
   text-decoration: none;
   transition: background-color 160ms, border-color 160ms;
 }
-.home-navigation .home-navigation-card:hover { background: var(--accent-soft); --af-glass-edge: var(--accent); }
+.home-navigation .home-navigation-card:hover { background: var(--menu-row-hover); --af-glass-edge: var(--border-default); }
 .home-navigation .home-navigation-card .landing-card-icon {
   display: flex; align-items: center; justify-content: center;
   flex: 0 0 28px; width: 100%; height: 28px;
-  margin: 0; color: var(--accent); font-size: 24px; line-height: 1;
+  margin: 0; color: var(--foreground); font-size: 24px; line-height: 1;
 }
 .home-navigation .home-navigation-card .landing-card-icon svg { width: 26px; height: 26px; }
 .home-navigation .home-navigation-card .landing-card-icon img { width: auto; max-width: 100%; height: 28px; object-fit: contain; }
