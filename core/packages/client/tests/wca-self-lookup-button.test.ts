@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { NuqsAdapter } from 'nuqs/adapters/react';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,7 +72,7 @@ describe('WcaSelfLookupButton', () => {
     const onSelectSelf = vi.fn();
 
     await act(async () => {
-      root.render(createElement(WcaSelfLookupButton, { currentWcaId: '2020TEST01', onSelectSelf }));
+      root.render(createElement(NuqsAdapter, null, createElement(WcaSelfLookupButton, { currentWcaId: '2020TEST01', onSelectSelf })));
     });
 
     const button = host.querySelector<HTMLButtonElement>('.wca-self-lookup-btn')!;
@@ -88,7 +89,7 @@ describe('WcaSelfLookupButton', () => {
     const onSelectSelf = vi.fn();
 
     await act(async () => {
-      root.render(createElement(WcaSelfLookupButton, { currentWcaId: '', onSelectSelf }));
+      root.render(createElement(NuqsAdapter, null, createElement(WcaSelfLookupButton, { currentWcaId: '', onSelectSelf })));
     });
 
     await act(async () => host.querySelector<HTMLButtonElement>('.wca-self-lookup-btn')!.click());
@@ -112,7 +113,7 @@ describe('WcaSelfLookupButton', () => {
     const onSelectSelf = vi.fn();
 
     await act(async () => {
-      root.render(createElement(WcaSelfLookupButton, { currentWcaId: '', onSelectSelf }));
+      root.render(createElement(NuqsAdapter, null, createElement(WcaSelfLookupButton, { currentWcaId: '', onSelectSelf })));
     });
 
     await act(async () => host.querySelector<HTMLButtonElement>('.wca-self-lookup-btn')!.click());
@@ -133,11 +134,11 @@ describe('WcaSelfLookupButton', () => {
     const onSelectSelf = vi.fn();
 
     await act(async () => {
-      root.render(createElement(WcaSelfLookupButton, { currentWcaId: '', onSelectSelf }));
+      root.render(createElement(NuqsAdapter, null, createElement(WcaSelfLookupButton, { currentWcaId: '', onSelectSelf })));
     });
 
     expect(onSelectSelf).toHaveBeenCalledTimes(1);
     expect(onSelectSelf).toHaveBeenCalledWith('2020TEST01');
-    expect(window.location.search).toBe('?country=China');
+    await vi.waitFor(() => expect(window.location.search).toBe('?country=China'));
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { useQueryState } from 'nuqs';
 import { createPortal } from 'react-dom';
 import { User } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
@@ -36,6 +37,7 @@ export default function WcaSelfLookupButton({
   const dialogRef = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelectSelf);
   onSelectRef.current = onSelectSelf;
+  const [self, setSelf] = useQueryState('self');
   const consumedAutoSelfRef = useRef(false);
 
   const myWcaId = user?.wcaId && WCA_ID_RE.test(user.wcaId.trim().toUpperCase())
@@ -47,15 +49,11 @@ export default function WcaSelfLookupButton({
   // Auto-apply `?self=1` once after returning from sign-in or WCA account linking.
   useEffect(() => {
     if (!myWcaId || consumedAutoSelfRef.current || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('self') !== '1') return;
+    if (self !== '1') return;
     consumedAutoSelfRef.current = true;
-    params.delete('self');
-    const qs = params.toString();
-    const cleaned = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
-    window.history.replaceState(window.history.state, '', cleaned);
+    void setSelf(null);
     onSelectRef.current(myWcaId);
-  }, [myWcaId]);
+  }, [myWcaId, self, setSelf]);
 
   const backdrop = useModalDismiss(() => setPromptOpen(false));
 
