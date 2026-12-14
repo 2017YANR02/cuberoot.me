@@ -72,7 +72,8 @@ export async function waitForWebChecks(options: {
     }
   }
   let previousReason = '';
-  while (now() < deadline) {
+  let incomplete = 0;
+  poll: while (now() < deadline) {
     const data = await get<{ workflow_runs: Run[] }>(
       `actions/workflows/test.yml/runs?head_sha=${sha}&branch=main&event=push&per_page=100`,
     );
@@ -88,13 +89,22 @@ export async function waitForWebChecks(options: {
         const data = await get<{ jobs: Job[]; total_count: number }>(
           `actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100&page=${page}`,
         );
-        if (!Number.isSafeInteger(data.total_count) || jobs.length + data.jobs.length > data.total_count) {
+        if (!Number.isSafeInteger(data.total_count) || data.total_count < 0 || !Array.isArray(data.jobs)) {
           throw new Error('Invalid job inventory; cannot verify Web checks');
         }
         jobs.push(...data.jobs);
         if (jobs.length === data.total_count) break;
-        if (data.jobs.length === 0) throw new Error('Incomplete job list; cannot verify Web checks');
+        // GitHub may update total_count before newly scheduled jobs appear.
+        // Discard every page and resolve the exact run/attempt again on retry.
+        if (!data.jobs.length || jobs.length > data.total_count) {
+          if (data.total_count === 0) throw new Error('Invalid job inventory; cannot verify Web checks');
+          if (++incomplete > 5) throw new Error('Incomplete job list; cannot verify Web checks');
+          log(`Inconsistent Test job list (${jobs.length}/${data.total_count}), refreshing attempt (${incomplete}/5)`);
+          await sleep(Math.min(1000 * 2 ** (incomplete - 1), Math.max(0, deadline - now())));
+          continue poll;
+        }
       }
+      incomplete = 0;
     }
     const result = assessWebCheck(run, jobs);
     if (result.reason !== previousReason) log(result.reason);

@@ -54,8 +54,11 @@ it.each([
     Object.defineProperty(input, 'files', { value: [file] });
     await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
     expect(busy).toHaveBeenCalledWith(true);
-    await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toContain(expected));
-    expect(busy).toHaveBeenLastCalledWith(false);
+    // The notice is committed before the passive upload-state effect runs.
+    await vi.waitFor(() => {
+      expect(host.querySelector('[role=status]')?.textContent).toContain(expected);
+      expect(busy).toHaveBeenLastCalledWith(false);
+    });
     await act(async () => change('![example](</img/1> "title")'));
     expect(host.querySelector('[role=status]')?.textContent).toContain(expected);
     await act(async () => change('[link](/img/1)'));

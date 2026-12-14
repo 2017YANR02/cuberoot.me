@@ -86,3 +86,34 @@ test('retries only transient reads, never a failed web result or an incomplete i
   assert.ok(messages.some(line => line.includes('Test client shard') && line.includes('/actions/runs/1/job/23')));
   assert.equal(delays.length, 3);
 });
+
+test('an incomplete page during job creation restarts from the latest attempt, never the partial success', async () => {
+  for (const conclusion of ['success', 'failure']) {
+    const requests: string[] = [];
+    const delays: number[] = [];
+    const snapshots = [
+      { workflow_runs: [run] },
+      { jobs: [passed], total_count: 2 },
+      { jobs: [], total_count: 2 },
+      { workflow_runs: [{ ...run, run_attempt: 3 }] },
+      { jobs: [{ ...passed, conclusion }], total_count: 1 },
+    ];
+    const verify = waitForWebChecks({ repository: 'owner/repo', sha, token: 'test-only', log: () => {},
+      sleep: async ms => { delays.push(ms); },
+      fetch: async url => { requests.push(String(url)); return Response.json(snapshots.shift()); } });
+    if (conclusion === 'success') await verify;
+    else await assert.rejects(verify, /Web checks concluded failure/);
+    assert.deepEqual(delays, [1000]);
+    assert.match(requests[2], /attempts\/2\/jobs.*page=2$/);
+    assert.match(requests[4], /attempts\/3\/jobs.*page=1$/);
+  }
+});
+
+test('persistently incomplete GitHub pages never authorize deployment', async () => {
+  const delays: number[] = [];
+  await assert.rejects(waitForWebChecks({ repository: 'owner/repo', sha, token: 'test-only', log: () => {},
+    sleep: async ms => { delays.push(ms); }, fetch: async url =>
+      Response.json(String(url).includes('/jobs?') ? { jobs: [], total_count: 1 } : { workflow_runs: [run] }),
+  }), /Incomplete job list/);
+  assert.deepEqual(delays, [1000, 2000, 4000, 8000, 16000]);
+});
