@@ -152,7 +152,7 @@ function CaseTable({
           </span>
           {drillCandidates.map((r, i) => (
             <span key={r.id} style={{ marginRight: 8, fontVariantNumeric: 'tabular-nums' }}>
-              {i > 0 ? ' · ' : ''}
+              {i > 0 ? ' ' : ''}
               {r.id} <span style={{ opacity: 0.7 }}>({formatMs(r.avg)} × {r.count})</span>
             </span>
           ))}

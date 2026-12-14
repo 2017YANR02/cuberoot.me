@@ -24,7 +24,7 @@ export default function TimerAccuracyPage() {
 
   return <div className="accuracy-page">
     <header className="accuracy-header">
-      <div className="accuracy-header-start"><PageBackLink fallback="/timer" /><AppLink href="/timer" prefetch={false}>CubeRoot · {t('timer')}</AppLink></div>
+      <div className="accuracy-header-start"><PageBackLink fallback="/timer" /><AppLink href="/timer" prefetch={false}>CubeRoot {t('timer')}</AppLink></div>
       <HeaderToggles />
     </header>
     <main className="accuracy-main">

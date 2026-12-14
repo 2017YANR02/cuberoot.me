@@ -12,6 +12,6 @@ export function PllChainProgress({ order, completed, interrupted }: { order: rea
         {i < completed && <Check size={12} aria-hidden="true" />}<span>{pllCommentName(id)}</span>
       </li>)}
     </ol>
-    <span role="status">{completed} / 21{interrupted && <span className="pll-chain-warning"> · {tr({ zh: '动作不完整', en: 'Incomplete move stream' })}</span>}</span>
+    <span role="status">{completed} / 21{interrupted && <span className="pll-chain-warning">&ensp;{tr({ zh: '动作不完整', en: 'Incomplete move stream' })}</span>}</span>
   </div>;
 }

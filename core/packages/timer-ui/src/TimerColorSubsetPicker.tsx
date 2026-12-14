@@ -267,9 +267,10 @@ export function useUrlSubsetSelection(
 // allOption:可选的「综合」档(合并全部底色档)。仅首页概率视图传入 —— stats / StageSolver / 类型视图
 // 都是「选一个档」的语境,不传就完全不出现这一项(菜单/触发按钮均无变化)。active 时触发钮显示「综合」
 // 文字、菜单里该整行高亮,其余色块不高亮(调用方把 sel.subsetKey 置空即可)。
-export function SubsetColorPicker({ sel, language, className, allOption, ariaLabel, disabled = false }: {
+export function SubsetColorPicker({ sel, language, className, allOption, ariaLabel, glassOptics, disabled = false }: {
   sel: SubsetColorPickerSelection; language: TimerUiLanguage; className?: string;
   allOption?: { active: boolean; onSelect: () => void };
+  glassOptics?: 'frosted';
   ariaLabel?: string;
   disabled?: boolean;
 }) {
@@ -339,7 +340,7 @@ export function SubsetColorPicker({ sel, language, className, allOption, ariaLab
 
       {open && (
         <div ref={panelRef} className="subset-picker-panel" popover="manual" style={panelStyle}
-          data-site-surface="popover" role="group" aria-label={pickerLabel}>
+          data-site-surface="popover" data-af-glass-optics={glassOptics} role="group" aria-label={pickerLabel}>
           {/* 「综合」整行(仅概率视图传 allOption):横跨两列,合并全部底色档。 */}
           {allOption && (
             <button

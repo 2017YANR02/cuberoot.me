@@ -55,7 +55,7 @@ export async function downloadScrambleImages(sheets: ScrambleImageSheet[], missi
       }
       y += height;
     }
-    parts.push(`<text x="40" y="${y + 32}" font-size="16">CubeRoot · ${sheet.page}</text>`);
+    parts.push(`<text x="40" y="${y + 32}" font-size="16">CubeRoot ${sheet.page}</text>`);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="${y + 60}" font-family="sans-serif" fill="black"><rect width="100%" height="100%" fill="white"/>${parts.join('')}</svg>`;
     const blob = await svgToRasterBlob(svg, { width: 1040, height: y + 60 });
     const filename = `${index + 1}-${sheet.title.replace(/[^\w\u3400-\u9fff-]+/g, '_').slice(0, 80)}.png`;

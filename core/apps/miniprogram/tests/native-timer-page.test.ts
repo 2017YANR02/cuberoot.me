@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { timerWcaDifficultyMethods, timerWcaDifficultyStagesOf } from '@cuberoot/shared/timer/wca-difficulty';
 import { NativeTimer } from '../src/lib/native-timer';
 import { createNativeTimerPageOptions } from '../src/lib/native-timer-page';
 import { loadNativeCompetitionScrambles, nativeCompetitionCatalog } from '../src/lib/native-timer-wca';
@@ -573,6 +575,35 @@ describe('native timer source sheet lifecycle', () => {
     expect(timer.settings.wcaDifficultyOn).toBe(false);
     page.saveDifficulty();
     expect(timer.settings).toMatchObject({ wcaDifficultyOn: true, wcaDiffVariant: 'std', wcaDiffStage: 'cross', wcaDiffSteps: [5, 6] });
+  });
+
+  it('shows arrows for nested methods and keeps the last method reachable in both mini programs', () => {
+    const template = readFileSync(new URL('../src/templates/native-timer.wxml', import.meta.url), 'utf8');
+    const column = template.split('<template name="nt-method-stage-options">')[1].split('</scroll-view>')[0];
+    expect(column).toContain('<scroll-view scroll-y');
+    expect(column).toContain('wx:for="{{methods}}"');
+    expect(column).toContain('bindtap="chooseDifficultyMethod"');
+    expect(column).toMatch(/wx:if="{{!item.direct}}"[^>]*'chevron-right'/);
+  });
+
+  it('opens the complete shared WCA menu in order and selects length directly', () => {
+    const { page } = fixture(true);
+    page.openSheet(event({ sheet: 'difficulty' }));
+    page.toggleDifficultyMenu(event({ field: 'method' }));
+    const methods = timerWcaDifficultyMethods('333');
+    expect(page.data.difficultyMethodOptions).toEqual(methods.map(key =>
+      expect.objectContaining({ key, direct: key === 'length' })));
+    for (const method of methods) {
+      page.chooseDifficultyMethod(event({ method }));
+      if (method === 'length') {
+        expect(page.data.difficultyOptionPanel).toBe('');
+        expect(page.data.difficultySelectedMethod).toBe('length');
+      } else {
+        expect(page.data.difficultyOptionMethod).toBe(method);
+        expect(page.data.difficultyStageOptions).toEqual(timerWcaDifficultyStagesOf(method)
+          .map(key => expect.objectContaining({ key })));
+      }
+    }
   });
 
   it('keeps difficulty method browsing and selected colors separate from the saved settings', () => {

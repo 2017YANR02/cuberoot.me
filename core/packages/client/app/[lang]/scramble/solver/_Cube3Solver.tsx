@@ -1122,7 +1122,7 @@ export default function Cube3Solver() {
                 <div className="move-input-err">{reconState.err}</div>
               ) : reconState.moves > 0 ? (
                 <div className="move-input-hint">
-                  {t(`${reconState.moves} 步复盘 → 打乱取逆 · 已同步到方块`, `${reconState.moves}-move reconstruction → scramble is its inverse · synced to the cube`)}
+                  {t(`${reconState.moves} 步复盘 → 打乱取逆 已同步到方块`, `${reconState.moves}-move reconstruction → scramble is its inverse synced to the cube`)}
                 </div>
               ) : null}
               {renderStateActions(reconState.facelet)}

@@ -18,6 +18,8 @@
  *      4x4 pool is sized to keep every worker fed (worker_count + 2);
  *      other events stay at 3 since their solver is single-worker anyway.
  */
+import { randomMoveScrambleNxN, TIMER_ORDER_MAX } from '@cuberoot/shared/timer';
+export { randomMoveScrambleNxN };
 import { cstimerScramble444 } from './cstimer-444';
 import { cstimerScramble } from './cstimer-scramble';
 import { fetch555Scramble, fetch555ScrambleBatch } from './scramble-555-server';
@@ -94,25 +96,6 @@ export function isTnoodleSupportedEvent(event: string): boolean {
 }
 
 /**
- * NxN random-move scrambler for N>=8, modeled after cubing.js's 5/6/7
- * (which are also random-move per WCA, not random-state — there's no solver
- * for those sizes either).
- *
- * - Length: WCA arithmetic 60/80/100 for 5/6/7 → linear 20*(N-2) for N>=8.
- *   N=8 → 120, N=10 → 160, N=20 → 360, N=100 → 1960.
- * - Output: cubing.js / WCA wide notation (`R`, `Rw`, `3Rw'`, `5Rw2`).
- *   Compatible with cubing.js Alg parser AND huazhechen TwistNode parser.
- * - Reduction rules (same as tnoodle/cubing.js):
- *   - reject same face as previous (no `R R`)
- *   - reject same axis as previous *and* the one before (no `R L R` pattern,
- *     which is strictly equivalent to a shorter sequence)
- * - Depth uniform random 1..floor(N/2); suffix uniform '' / "'" / "2".
- */
-const SCRAMBLE_FACES = ['U', 'D', 'L', 'R', 'F', 'B'] as const;
-const SCRAMBLE_AXIS_OF: Record<string, number> = { U: 0, D: 0, L: 1, R: 1, F: 2, B: 2 };
-const SCRAMBLE_SUFFIXES = ['', "'", '2'] as const;
-
-/**
  * Random-move kilominx scrambler. Bypasses cubing.js's `randomKilominxScramble`
  * because that solver (xyzzy/kilosolver.js) needs ~1 minute + a few hundred MB
  * to build lookup tables on first call — completely unusable in a browser tab.
@@ -136,32 +119,6 @@ function randomMoveKilominxScramble(): string {
     lines.push(tokens.join(' '));
   }
   return lines.join('\n');
-}
-
-export function randomMoveScrambleNxN(N: number): string {
-  if (N < 1) return '';
-  const length = N >= 5 ? 20 * (N - 2) : Math.max(20, 9 * N);
-  const maxDepth = Math.max(1, Math.floor(N / 2));
-  const moves: string[] = [];
-  let prevAxis = -1;
-  let prevPrevAxis = -1;
-  let prevFace = '';
-  while (moves.length < length) {
-    const face = SCRAMBLE_FACES[Math.floor(Math.random() * 6)];
-    const axis = SCRAMBLE_AXIS_OF[face];
-    if (N === 1 && axis === prevAxis) continue;
-    if (face === prevFace) continue;
-    if (axis === prevAxis && axis === prevPrevAxis) continue;
-    const depth = 1 + Math.floor(Math.random() * maxDepth);
-    const suffix = SCRAMBLE_SUFFIXES[Math.floor(Math.random() * SCRAMBLE_SUFFIXES.length)];
-    const prefix = depth >= 3 ? String(depth) : '';
-    const wide = depth >= 2 ? 'w' : '';
-    moves.push(N === 1 ? `${['y', 'x', 'z'][axis]}${suffix}` : `${prefix}${face}${wide}${suffix}`);
-    prevPrevAxis = prevAxis;
-    prevAxis = axis;
-    prevFace = face;
-  }
-  return moves.join(' ');
 }
 
 // ── App-level pool ──────────────────────────────────────────────────────
@@ -376,7 +333,7 @@ export async function pooledScramble(event: string): Promise<string | null> {
   if (nxnHigh) {
     const n = parseInt(nxnHigh[1], 10);
     if (n >= 2 && n <= 7) return pooledScramble(String(n).repeat(3));
-    if (n >= 1 && n <= 300) return randomMoveScrambleNxN(n);
+    if (n >= 1 && n <= TIMER_ORDER_MAX) return randomMoveScrambleNxN(n);
     return null;
   }
   const wcaId = toWcaEventId(event);

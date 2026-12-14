@@ -14,7 +14,7 @@ import { applyColorNeutral, isCnEligible } from '../color-neutral';
 import { SCRAMBLE_222_TYPE_CATALOG } from '../scramble-222';
 import { timerScrambleAllowsEmptySlot, type TimerScrambleRequest } from '../scramble-runtime';
 import type { TimerSeedTicket } from '../sync-seed';
-import type { EventId } from '../types';
+import { isTimerCustomCube, type EventId } from '../types';
 import { generateTimerTrainingStateScramble, isTimerTrainingStateEvent } from '../training-state-scramble';
 import { applySequence, parseMoves, solvedCubie } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import { generateRouxTrainingCandidate, trainingScrambleFromState } from '../training-state-engine';
@@ -74,6 +74,7 @@ export function generateSeededTimerScramble(request: TimerSeedRequest): TimerSee
     if (isSeededBasicWcaEvent(id) && !(id === '222' && event === '222' && request.scramble222Type && request.scramble222Type !== 'full')) {
       return generateBasicWcaScramble(id, random, request.scramble222Mode);
     }
+    if (isTimerCustomCube(id)) return nx.randomMoveScrambleNxN(Number(id.slice(3)), random);
     if (isNativePuzzleId(id)) return generateNativePuzzleScramble(id, random);
     if (id === 'lse' || id === 'l10p') return generateTimerTrainingStateScramble(id, () =>
       generateRouxTrainingCandidate(id === 'lse' ? 'roux-lse' : 'roux-l10p', random));

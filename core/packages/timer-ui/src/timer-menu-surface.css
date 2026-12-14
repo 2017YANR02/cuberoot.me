@@ -44,7 +44,7 @@ body .timer-glisse-panel.timer-glisse-panel {
 }
 .shell-device-center:has(.lg-menu-card[data-phase="open"]) { z-index: 201; }
 .shell-device-center .lg-menu-card { width: max-content; max-width: calc(100vw - 16px); }
-.shell-device-center .lg-menu-item { min-height: 40px; }
+.shell-device-center .lg-menu-item { min-height: 42px; font-size: 15px; line-height: 1.35; }
 .shell-device-center .lg-button.shell-device-center-trigger {
   color: var(--bluetooth-blue);
   border: 0;

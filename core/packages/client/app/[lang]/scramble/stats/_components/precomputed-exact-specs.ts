@@ -135,14 +135,14 @@ export const PRECOMPUTED_EXACT_SPECS: Record<string, EnumSpec> = Object.fromEntr
       color: 'var(--accent)',
       seriesName: { zh: puzzle.zh, en: puzzle.en },
       spaceLabel: dataset.quotient
-        ? { zh: `精确陪集分布 · ${total} 个陪集`, en: `Exact coset distribution · ${total} cosets` }
+        ? { zh: `精确陪集分布 ${total} 个陪集`, en: `Exact coset distribution ${total} cosets` }
         : subgoal
-        ? { zh: `LSE 子阶段精确分布 · ${total} 态`, en: `Exact LSE sub-goal distribution · ${total} states` }
+        ? { zh: `LSE 子阶段精确分布 ${total} 态`, en: `Exact LSE sub-goal distribution ${total} states` }
         : subgroup
-        ? { zh: `子群精确分布 · ${total} 态`, en: `Exact subgroup distribution · ${total} states` }
+        ? { zh: `子群精确分布 ${total} 态`, en: `Exact subgroup distribution ${total} states` }
         : puzzle.id === 'ufo'
-        ? { zh: `项目模型精确分布 · ${total} 态`, en: `Exact project-model distribution · ${total} states` }
-        : { zh: `全空间精确分布 · ${total} 态`, en: `Exact full-space distribution · ${total} states` },
+        ? { zh: `项目模型精确分布 ${total} 态`, en: `Exact project-model distribution ${total} states` }
+        : { zh: `全空间精确分布 ${total} 态`, en: `Exact full-space distribution ${total} states` },
       moveUnitLabel: dataset.metric,
       meta: () => ({
         zh: `${dataset.scope.zh} ${dataset.deepestExamplesComplete

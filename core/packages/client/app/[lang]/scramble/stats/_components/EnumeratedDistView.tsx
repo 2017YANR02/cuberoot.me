@@ -304,7 +304,7 @@ export default function EnumeratedDistView({ spec, isZh }: { spec: EnumSpec; isZ
             {tr(spec.quotient
               ? { zh: '全部陪集代表 (CSV.gz)', en: 'All coset representatives (CSV.gz)' }
               : { zh: '全部状态 (CSV.gz)', en: 'All states (CSV.gz)' })}
-            {' · '}{assetSize(spec.downloads.allStates.bytes)}
+            {' '}{assetSize(spec.downloads.allStates.bytes)}
           </a>
         )}
       </div>
@@ -356,7 +356,7 @@ export default function EnumeratedDistView({ spec, isZh }: { spec: EnumSpec; isZ
                   ? { zh: '本档全部 {n} 个陪集代表 (TXT.gz)', en: 'All {n} coset representatives at this depth (TXT.gz)' }
                   : { zh: '本档全部 {n} 态 (TXT.gz)', en: 'All {n} states at this depth (TXT.gz)' })
                   .replace('{n}', binAsset.rows.toLocaleString())}
-                {' · '}{assetSize(binAsset.bytes)}
+                {' '}{assetSize(binAsset.bytes)}
               </a>
             )}
             {spec.downloadStates && (

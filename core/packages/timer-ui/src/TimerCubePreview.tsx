@@ -18,7 +18,7 @@
  *   other unsupported ids                               → blank "no preview"
  */
 
-import { timerEventNxnSize, timerRelayPreviewScramble, type EventId } from '@cuberoot/shared/timer';
+import { isTimerCustomCube, timerEventNxnSize, timerRelayPreviewScramble, type EventId } from '@cuberoot/shared/timer';
 import { isNativePuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
 import type { JSX } from 'react';
 
@@ -85,7 +85,7 @@ function baseNxnEvent(event: EventId): EventId | null {
 
 function previewEvent(event: EventId): EventId | null {
   // Keep independent native puzzles on their shared unfolded renderers.
-  if (event === 'sphere' || isNativePuzzleId(event)) return event;
+  if (isTimerCustomCube(event) || event === 'sphere' || isNativePuzzleId(event)) return event;
   const nxn = baseNxnEvent(event);
   if (nxn !== null) return nxn;
   switch (event) {

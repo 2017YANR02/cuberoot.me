@@ -171,8 +171,8 @@ function Panel({ buckets, title, width, height }: PanelProps) {
         const yTop = yCount(b.count);
         const h = padT + innerH - yTop;
         const tooltip = b.median !== null
-          ? `${b.label} · n=${b.count} · ${tr({ zh: '中位', en: 'median' })} ${formatMs(b.median)}`
-          : `${b.label} · n=${b.count}`;
+          ? `${b.label} n=${b.count} ${tr({ zh: '中位', en: 'median' })} ${formatMs(b.median)}`
+          : `${b.label} n=${b.count}`;
         return (
           <g key={`bar-${i}`}>
             {b.count > 0 ? (
@@ -201,7 +201,7 @@ function Panel({ buckets, title, width, height }: PanelProps) {
             cy={cy}
             r={2.8}
           >
-            <title>{`${b.label} · ${tr({ zh: '中位', en: 'median' })} ${formatMs(b.median)} · n=${b.count}`}</title>
+            <title>{`${b.label} ${tr({ zh: '中位', en: 'median' })} ${formatMs(b.median)} n=${b.count}`}</title>
           </circle>
         );
       })}

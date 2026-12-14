@@ -11,7 +11,8 @@ import {
   formatTimerCompoundScramble,
   type TimerCompoundScrambleEventId,
 } from './compound-scramble';
-import type { EventId } from './types';
+import { isTimerCustomCube, type EventId } from './types';
+import { randomMoveScrambleNxN } from './scramble';
 import { timerScrambleCapability, type TimerCubingScrambleEventId, type TimerScrambleProviderId, type TimerSharedScrambleProviderId } from './scramble-capabilities';
 
 export * from './scramble-capabilities';
@@ -186,6 +187,7 @@ async function defaultSharedScrambleGenerator(
       throw new Error(`Small-puzzle provider cannot generate event: ${requestedEvent}`);
     }
     case 'native-random-move': {
+      if (isTimerCustomCube(requestedEvent)) return randomMoveScrambleNxN(Number(requestedEvent.slice(3)), random);
       const { generateNativePuzzleScramble, isNativePuzzleId } = await import('@cuberoot/puzzle-solvers/native-puzzles');
       if (!isNativePuzzleId(requestedEvent)) {
         throw new Error(`Native random-move provider cannot generate event: ${requestedEvent}`);

@@ -64,7 +64,7 @@ export function TimerRoomHistory({ room, currentPlayerId, language, precision, o
                   return <div className="timer-room-history-result" key={id}>
                     <span>{round.winners.includes(id) && <Trophy size={14} aria-label={copy.wins} />}{name(id)}</span>
                     {inspect
-                      ? <button type="button" aria-label={copy.replay + ': ' + copy.round + ' ' + round.round + ' · ' + time}
+                      ? <button type="button" aria-label={copy.replay + ': ' + copy.round + ' ' + round.round + ' ' + time}
                           onClick={(event) => { event.currentTarget.focus(); onInspectAttempt(round.round); }}>{time}</button>
                       : <strong>{time}</strong>}
                   </div>;

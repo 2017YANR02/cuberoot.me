@@ -1,4 +1,4 @@
-import { EVENTS, type EventId } from './types';
+import { isTimerEventId, type EventId } from './types';
 import { DEFAULT_ROUND_CONFIG, type RoundConfig, type RoundFormat } from './round';
 import { TIMER_333_SCRAMBLE_TYPES } from './event-catalog';
 
@@ -56,9 +56,8 @@ export function normalizeTimerTrainingSettings(value: Record<string, unknown> = 
   const targetMsByEvent: Partial<Record<EventId, number>> = {};
   const targets = value.targetMsByEvent;
   if (targets && typeof targets === 'object' && !Array.isArray(targets)) {
-    for (const event of EVENTS) {
-      const target = (targets as Record<string, unknown>)[event.id];
-      if (typeof target === 'number' && Number.isSafeInteger(target) && target > 0) targetMsByEvent[event.id] = target;
+    for (const [event, target] of Object.entries(targets)) {
+      if (isTimerEventId(event) && typeof target === 'number' && Number.isSafeInteger(target) && target > 0) targetMsByEvent[event] = target;
     }
   }
   const raw = value.round && typeof value.round === 'object' && !Array.isArray(value.round)

@@ -30,7 +30,7 @@ function timerPreviewSvg(event: EventId, scramble: string): string | null {
   const wcaEvent = timerWcaScrambleEventId(event);
   if (wcaEvent) return renderWcaPreviewSvg({ event: wcaEvent, scramble });
   const order = timerEventNxnSize(event);
-  return order ? renderWcaPreviewSvg({ event: `nxn${order}`, scramble }) : null;
+  return order ? renderWcaPreviewSvg({ event: `nxn${order}`, scramble, mask: { compact: true } }) : null;
 }
 
 /** Adapt the shared renderer's output to a native image source. */

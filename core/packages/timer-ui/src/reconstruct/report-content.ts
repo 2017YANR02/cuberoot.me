@@ -97,7 +97,7 @@ export function reportTrainingSummary(solve: Solve,
       metric('total', tr({ zh: '总时间', en: 'Total' }), metrics.totalMs),
     ], 'rc-summary rc-training-times'), tag: 'dl' },
     statistics ? groupNode('case-statistics', [
-      textNode('sample', tr({ zh: `同情况 · 同计时方式 · 此前最近 ${statistics.count} 次`, en: `Same case and timing mode · ${statistics.count} previous attempts` }), 'rc-training-note'),
+      textNode('sample', tr({ zh: `同情况 同计时方式 此前最近 ${statistics.count} 次`, en: `Same case and timing mode ${statistics.count} previous attempts` }), 'rc-training-note'),
       { ...groupNode('case-means', [
         metric('observation-mean', tr({ zh: '观察均值', en: 'Mean observation' }), statistics.observationMs),
         metric('execution-mean', tr({ zh: '执行均值', en: 'Mean execution' }), statistics.executionMs),
@@ -221,14 +221,14 @@ export function reportMeta(inspectionMs:number|null,putDownMs:number|null,tr:Rec
   const parts:string[]=[];
   if(inspectionMs!=null&&inspectionMs>0)parts.push(`${tr({zh:'观察',en:'inspect'})} ${sec(inspectionMs)}s`);
   if(putDownMs!=null&&putDownMs>0)parts.push(`${tr({zh:'放下',en:'put-down'})} ${sec(putDownMs)}s`);
-  return parts.length?textNode('meta',parts.join(' · '),'reconstruct-stage-meta'):null;
+  return parts.length?textNode('meta',parts.join(' '),'reconstruct-stage-meta'):null;
 }
 export function reportBld(solve:Solve,autoMemoMs:number|null,memo: {parity:boolean;cornerPairs:string;edgePairs:string;twistedCorners:string[];flippedEdges:string[]}|null,executionMs:number,canApply:boolean,tr:ReconstructLocalize):Record<string,ReportNode|null> {
   const pair=(id:string,label:string,value:string):ReportNode=>({...groupNode(id,[textNode('key',label+':','reconstruct-bld-memo-key'),textNode('value',value,'reconstruct-bld-memo-val')],undefined,'row'),tag:'fragment'});
   return {
     'auto-memo':autoMemoMs==null?null:groupNode('auto-memo',[textNode('hint',`${tr({zh:'自动检测记忆时长',en:'auto-detected memo'})}: ${sec(autoMemoMs)}s`),canApply&&buttonNode('apply',tr({zh:'应用',en:'Apply'}),{type:'memo',value:autoMemoMs},'rc-action rc-action--ghost')],'reconstruct-auto-memo-hint'),
     'bld-memo':!memo?null:groupNode('bld-memo',[
-      groupNode('head',[textNode('title',tr({zh:'盲拧记忆 (Speffz)',en:'BLD memo (Speffz)'}),'reconstruct-bld-memo-title'),textNode('buffers',tr({zh:'缓冲块: 角 UFR / 棱 UF',en:'buffers: corner UFR / edge UF'})+(memo.parity?tr({zh:' · 奇偶',en:' · parity'}):''),'reconstruct-bld-memo-buffers')],'reconstruct-bld-memo-head'),
+      groupNode('head',[textNode('title',tr({zh:'盲拧记忆 (Speffz)',en:'BLD memo (Speffz)'}),'reconstruct-bld-memo-title'),textNode('buffers',tr({zh:'缓冲块: 角 UFR / 棱 UF',en:'buffers: corner UFR / edge UF'})+(memo.parity?tr({zh:' 奇偶',en:' parity'}):''),'reconstruct-bld-memo-buffers')],'reconstruct-bld-memo-head'),
       groupNode('pairs',[pair('corners',tr({zh:'角块',en:'Corners'}),memo.cornerPairs||tr({zh:'(无)',en:'(none)'})),pair('edges',tr({zh:'棱块',en:'Edges'}),memo.edgePairs||tr({zh:'(无)',en:'(none)'})),Boolean(memo.twistedCorners.length)&&pair('twisted',tr({zh:'角扭',en:'Twisted'}),memo.twistedCorners.join(' ')),Boolean(memo.flippedEdges.length)&&pair('flipped',tr({zh:'棱翻',en:'Flipped'}),memo.flippedEdges.join(' '))],'reconstruct-bld-memo-grid'),
     ],'reconstruct-bld-memo'),
     'memo-bar':solve.bld?.memoMs==null?null:groupNode('memo-bar',[textNode('memo',`${tr({zh:'记忆',en:'Memo'})} ${formatMs(solve.bld.memoMs)}`,'reconstruct-bld-seg memo'),textNode('exec',`${tr({zh:'执行',en:'Execution'})} ${formatMs(executionMs)}`,'reconstruct-bld-seg exec')],'reconstruct-bld-bar','row'),

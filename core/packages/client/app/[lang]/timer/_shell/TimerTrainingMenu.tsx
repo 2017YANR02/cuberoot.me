@@ -242,6 +242,7 @@ export default function TimerTrainingMenu({ assessment = false, currentEvent, di
     project={(showProject || training) && <span className="timer-practice-control">
       <TimerPuzzlePicker
         showArrow={false}
+        customOrderLanguage={tr({ zh: 'zh', en: 'en' }) as 'zh' | 'en'}
         readOnly={assessment} disabled={navigationDisabled} puzzleLabel={tr({ zh: '项目', en: 'Puzzle' })}
         selectedEvent={event} groups={TIMER_EVENT_PICKER_GROUPS.map(group => ({
           id: group.id, label: tr({ zh: group.nameZh, en: group.nameEn }),

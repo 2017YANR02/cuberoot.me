@@ -2,7 +2,7 @@ import { scramble444RandomState } from './scramble_444_rs';
 import type { Scramble222Mode } from '../scramble-222';
 import { wcaPocketScramble, optimalPocketScramble } from '../pocket-scramble';
 
-export { scramble333 } from '../scramble';
+export { randomMoveScrambleNxN, scramble333 } from '../scramble';
 
 /**
  * Random-move scrambles for NxN cubes (WCA-style face filtering).

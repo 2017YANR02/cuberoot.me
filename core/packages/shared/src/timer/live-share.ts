@@ -1,4 +1,4 @@
-import { EVENTS, type EventId, type Solve, type SolveMove, type Penalty } from './types';
+import { isTimerEventId as eventId, type EventId, type Solve, type SolveMove, type Penalty } from './types';
 import { decodeTimerSolve } from './persistence';
 import type { TimerPhase } from './machine';
 import type { Quat } from '../smart_cube/orientation';
@@ -103,8 +103,6 @@ export async function timerLiveShortId(token: string): Promise<string> {
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 9e15;
-const eventIds = new Set<string>(EVENTS.map(e => e.id));
-const eventId = (v: unknown): v is EventId => typeof v === 'string' && eventIds.has(v);
 const phases = new Set(['idle', 'holding', 'ready', 'inspecting', 'running', 'stopped']);
 function parseGuidance(v: unknown): TimerLiveState['guidance'] {
   if (!record(v) || typeof v.correctionActive !== 'boolean' || !(v.match === null || typeof v.match === 'boolean')) return;

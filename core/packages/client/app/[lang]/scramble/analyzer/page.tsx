@@ -731,7 +731,7 @@ function AnalyzePageInner() {
           {elapsedMs !== null && (
             <span className="analyze-elapsed">
               {(elapsedMs / 1000).toFixed(2)}s
-              {workerVariant === 'legacy' ? ` · ${t('遗留 worker', 'legacy worker')}` : ''}
+              {workerVariant === 'legacy' ? ` ${t('遗留 worker', 'legacy worker')}` : ''}
             </span>
           )}
         </div>

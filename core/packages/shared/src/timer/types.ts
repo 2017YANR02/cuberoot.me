@@ -16,7 +16,19 @@ export interface SolveMove {
   ts: number;
 }
 
+// Keep variable orders out of the fixed WCA and practice catalogs.
+export const TIMER_ORDER_MIN = 8;
+export const TIMER_ORDER_MAX = 300;
+export type TimerCustomCube = `nxn${number}`;
+
+export function isTimerCustomCube(value: unknown): value is TimerCustomCube {
+  if (typeof value !== 'string' || !/^nxn[1-9]\d{0,2}$/.test(value)) return false;
+  const order = Number(value.slice(3));
+  return order >= TIMER_ORDER_MIN && order <= TIMER_ORDER_MAX;
+}
+
 export type EventId =
+  | TimerCustomCube
   // NxN
   | '222' | '333' | '444' | '555' | '666' | '777'
   // 3x3 variants
@@ -323,7 +335,21 @@ export const EVENTS: EventInfo[] = [
 },
 ];
 
+const fixedEventIds = new Set<string>(EVENTS.map(event => event.id));
+export function isTimerEventId(value: unknown): value is EventId {
+  return typeof value === 'string' && (fixedEventIds.has(value) || isTimerCustomCube(value));
+}
+
+export function timerExportEventIds(byEvent: Partial<Record<EventId, Solve[]>>): EventId[] {
+  const orders = Object.keys(byEvent).filter(isTimerCustomCube).sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
+  return [...EVENTS.map(event => event.id), ...orders];
+}
+
 export function eventInfo(id: EventId): EventInfo {
+  if (isTimerCustomCube(id)) {
+    const n = id.slice(3);
+    return { id, nameEn: `${n}×${n}`, nameZh: `${n}阶`, group: 'nonwca', icon: 'event-777' };
+  }
   const info = EVENTS.find(e => e.id === id);
   if (!info) throw new Error(`Unknown timer event: ${id}`);
   return info;

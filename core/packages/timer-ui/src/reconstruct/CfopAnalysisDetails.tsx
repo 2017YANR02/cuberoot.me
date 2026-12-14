@@ -137,14 +137,14 @@ export function CfopStageTable({stages, tr}: {
   };
   const slowest = peak('stepMs'), longestStart = peak('recognitionMs');
   const describe = (rows: typeof slowest, field: 'stepMs' | 'recognitionMs') =>
-    rows.map(row => row.label).join(' / ') + ' · ' + time(rows[0][field]) + ' ' + tr({zh:'秒',en:'s'});
+    rows.map(row => row.label).join(' / ') + ' ' + time(rows[0][field]) + ' ' + tr({zh:'秒',en:'s'});
   return <><table className="cfop-retest-times"><caption>{tr({zh:'各阶段用时（秒）',en:'Stage times (seconds)'})}</caption>
     <thead><tr>{[{zh:'阶段',en:'Stage'}, {zh:'总用时',en:'Total'}, {zh:'起手前',en:'Before turning'},
       {zh:'执行',en:'Execution'}, {zh:'步数',en:'HTM'}].map(label => <th key={label.en} scope="col">{tr(label)}</th>)}</tr></thead>
     <tbody>{stages.map(stage => <tr key={stage.label}><th scope="row">{stage.label}</th><td>{time(stage.stepMs)}</td>
       <td>{time(stage.recognitionMs)}</td><td>{time(stage.executionMs)}</td><td>{stage.turns ?? '—'}</td></tr>)}</tbody>
   </table>
-    {!!slowest.length && <p>{tr({zh:'总用时最长',en:'Longest stage'})} · {describe(slowest, 'stepMs')}</p>}
-    {!!longestStart.length && <p>{tr({zh:'起手前用时最长',en:'Longest before turning'})} · {describe(longestStart, 'recognitionMs')}</p>}
+    {!!slowest.length && <p>{tr({zh:'总用时最长',en:'Longest stage'})}&ensp;{describe(slowest, 'stepMs')}</p>}
+    {!!longestStart.length && <p>{tr({zh:'起手前用时最长',en:'Longest before turning'})}&ensp;{describe(longestStart, 'recognitionMs')}</p>}
   </>;
 }

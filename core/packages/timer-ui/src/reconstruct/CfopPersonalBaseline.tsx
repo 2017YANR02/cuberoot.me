@@ -25,7 +25,7 @@ export function trainingPriorityName({ situation }: Pick<CfopTrainingPriority, '
       en: `Cross (${face} face, ${situation.freePairs} F2L pairs in place at completion)`,
     });
   }
-  if (situation.stage === 'f2l') return `F2L · ${tr(starts[situation.start])}`;
+  if (situation.stage === 'f2l') return `F2L ${tr(starts[situation.start])}`;
   return hideAnswer ? situation.stage.toUpperCase() : situation.caseName;
 }
 
@@ -93,7 +93,7 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
     <MoreTogglePanel expanded={open} id={panelId} animate={false} contentClassName="cfop-layout">
         {candidates.length ? <>
           <MoreToggle expanded={showSamples} aria-controls={samplePanelId} onToggle={() => setShowSamples(value => !value)} animate={false}>
-            {tr({ zh: `复盘样本 · 已选 ${chosen.length} / ${candidates.length} 局`, en: `Solves · ${chosen.length} of ${candidates.length} selected` })}
+            {tr({ zh: `复盘样本 已选 ${chosen.length} / ${candidates.length} 局`, en: `Solves ${chosen.length} of ${candidates.length} selected` })}
           </MoreToggle>
           <MoreTogglePanel expanded={showSamples} id={samplePanelId} animate={false} contentClassName="cfop-layout">
             <p className="cfop-note">{tr({
@@ -109,8 +109,8 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
                   else next.delete(solve.id);
                   updateSelection(next);
                 }}/>{' '}
-                {date?.format(solve.ts)} · {time(solve.timeMs)}
-                {solve.penalty === '+2' && ' (+2)'}{solve.id === current.id && ' · ' + tr({ zh: '本局', en: 'This solve' })}
+                {date?.format(solve.ts)}&ensp;{time(solve.timeMs)}
+                {solve.penalty === '+2' && ' (+2)'}{solve.id === current.id && ' ' + tr({ zh: '本局', en: 'This solve' })}
               </label>)}
             </div>
             <div className="cfop-actions">
@@ -143,8 +143,8 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
             ][]).map(([issue, count]) => <li key={issue}>
               <strong>{tr(cfopIssueLabels[issue])}</strong>
               <span>{tr(count.partial && count.excluded ? {
-                zh: `保留部分阶段 ${count.partial} 局 · 整局排除 ${count.excluded} 局`,
-                en: `${count.partial} partially used · ${count.excluded} fully excluded`,
+                zh: `保留部分阶段 ${count.partial} 局 整局排除 ${count.excluded} 局`,
+                en: `${count.partial} partially used ${count.excluded} fully excluded`,
               } : count.partial ? {
                 zh: `保留部分阶段 ${count.partial} 局`, en: `${count.partial} partially used`,
               } : {

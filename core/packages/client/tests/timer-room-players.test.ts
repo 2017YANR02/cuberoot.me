@@ -215,7 +215,7 @@ it('copies ranked standings and restores focus after opening only the local revi
     const copy = history.querySelector<HTMLButtonElement>('[aria-label="Copy standings"]')!;
     await act(async () => copy.click());
     expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith([
-      'Room 0427 · Round 2',
+      'Room 0427 Round 2',
       'Rank\tPlayer\tEvent\tWins\tBest\tao5\tao12\tMean',
       '1\tRival\t2×2\t3\t2.50\t—\t—\t3.25',
       '2\tGuest\t3×3\t2\t2.00\t—\t—\t2.50',

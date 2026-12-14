@@ -95,8 +95,8 @@ function FailureTimeline({ event, kind }: { event: Failure; kind: string }) {
   ];
   return <details className="admin-boot__event">
     <MoreToggle as="summary">
-      <strong>{event.path} · {kind}{recovery !== undefined && ' · ' + t('已恢复', 'Recovered')}</strong>
-      <span>{trace.browser} · {event.os} {event.os_major} · {trace.route} · {trace.release}</span>
+      <strong>{event.path}&ensp;{kind}{recovery !== undefined && ' ' + t('已恢复', 'Recovered')}</strong>
+      <span>{trace.browser}&ensp;{event.os} {event.os_major}&ensp;{trace.route}&ensp;{trace.release}</span>
       <time dateTime={event.attempted_at}>{new Date(event.attempted_at).toISOString().slice(0, 19).replace('T', ' ')} UTC</time>
     </MoreToggle>
     <ol className="admin-boot__timeline">
@@ -105,13 +105,13 @@ function FailureTimeline({ event, kind }: { event: Failure; kind: string }) {
     </ol>
     {d && <>
       <p>{d.hidden ? t('报错时在后台', 'Hidden at failure') : t('报错时在前台', 'Visible at failure')}
-        {' · '}{t('累计隐藏', 'Time hidden')} {ms(d.hiddenMs)} · {t('可见性变化', 'Visibility changes')} {d.changes}</p>
-      <p>{d.online ? t('在线', 'Online') : t('离线', 'Offline')} {d.net} · DNS {ms(d.dns)} · {t('连接', 'Connection')} {ms(d.connect)}
-        {d.worker && ' · Service Worker'}</p>
-      {d.count !== undefined && <p>{t('已记录资源', 'Recorded assets')} {d.count} · {t('缓存命中估计', 'Estimated cache hits')} {d.cached} · {t('传输量', 'Transferred')} {size(d.bytes)}</p>}
+        {' '}{t('累计隐藏', 'Time hidden')} {ms(d.hiddenMs)}&ensp;{t('可见性变化', 'Visibility changes')} {d.changes}</p>
+      <p>{d.online ? t('在线', 'Online') : t('离线', 'Offline')} {d.net} DNS {ms(d.dns)}&ensp;{t('连接', 'Connection')} {ms(d.connect)}
+        {d.worker && ' Service Worker'}</p>
+      {d.count !== undefined && <p>{t('已记录资源', 'Recorded assets')} {d.count}&ensp;{t('缓存命中估计', 'Estimated cache hits')} {d.cached}&ensp;{t('传输量', 'Transferred')} {size(d.bytes)}</p>}
       {!!d.slow?.length && <><strong>{t('耗时最长的资源', 'Slowest resources')}</strong>
-        {d.slow.map((asset, i) => <p key={i}><code>{asset.file}</code> · {ms(asset.ms)} · {size(asset.bytes)}</p>)}</>}
-      {!!d.missing?.length && <p>{t('未观察到完成的脚本（可能缺少性能记录）', 'Scripts without a completion entry (timing data may be missing)')} · {d.missing.join(', ')}</p>}
+        {d.slow.map((asset, i) => <p key={i}><code>{asset.file}</code>&ensp;{ms(asset.ms)}&ensp;{size(asset.bytes)}</p>)}</>}
+      {!!d.missing?.length && <p>{t('未观察到完成的脚本（可能缺少性能记录）', 'Scripts without a completion entry (timing data may be missing)')}&ensp;{d.missing.join(', ')}</p>}
     </>}
     <p>{event.diagnostic_code} {event.error_message}</p>
     {event.evidence?.map((item, index) => <p key={index}>{item.message} {item.url}</p>)}
@@ -180,10 +180,10 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
           <div><dt>{t('超时率', 'Timeout rate')}</dt><dd>{percent(total.timeouts, total.attempts)}</dd></div>
           <div><dt>{t('未收到结果', 'No outcome')}</dt><dd>{total.attempts - total.successes - total.failures}</dd></div>
         </dl>
-        <p>{t('超时', 'Timeouts')} {total.timeouts} · {t('计时器初始化前', 'Before timer initialization')} {total.early} · {t('加载计时器模块时', 'Loading timer module')} {total.loading}</p>
-        <p>{t('超时时在后台', 'Hidden at timeout')} {total.hidden} · {t('等待时离开', 'Left while waiting')} {total.exits} · {t('满 60 秒仍未启动', 'Still waiting at 60 s')} {total.pending} · {t('超时后恢复', 'Recovered after timeout')} {total.recovered}</p>
+        <p>{t('超时', 'Timeouts')} {total.timeouts}&ensp;{t('计时器初始化前', 'Before timer initialization')} {total.early}&ensp;{t('加载计时器模块时', 'Loading timer module')} {total.loading}</p>
+        <p>{t('超时时在后台', 'Hidden at timeout')} {total.hidden}&ensp;{t('等待时离开', 'Left while waiting')} {total.exits}&ensp;{t('满 60 秒仍未启动', 'Still waiting at 60 s')} {total.pending}&ensp;{t('超时后恢复', 'Recovered after timeout')} {total.recovered}</p>
         <p>{t('仅统计新版网页。分母为全部启动次数，超时后恢复仍计入首次失败。后续状态可重叠。', 'New web reports only. Rates use all attempts. Recovery does not erase the initial failure. Follow-up counts can overlap.')}</p>
-        <details open><MoreToggle as="summary">{t('每日趋势', 'Daily trends')} · UTC</MoreToggle>
+        <details open><MoreToggle as="summary">{t('每日趋势', 'Daily trends')} UTC</MoreToggle>
           <div className="admin-boot__table"><table><thead><tr>
             {[t('日期', 'Date'), t('启动', 'Attempts'), t('成功率', 'Success rate'), t('失败', 'Failures'), t('超时率', 'Timeout rate'), t('超时', 'Timeouts'), t('恢复', 'Recovered')].map(x => <th key={x}>{x}</th>)}
           </tr></thead><tbody>{data.daily.map(row => <tr key={row.day}>

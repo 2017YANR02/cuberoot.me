@@ -56,7 +56,7 @@ function PocketGuide() {
   const rows: Array<{ move: string; cost: string; zh: string; en: string }> = [
     { move: "R R'", cost: String(c.R), zh: '拇指自然拨,握位平移', en: 'natural thumb flick, grip shifts' },
     { move: 'R2', cost: String(c.R2), zh: '半转', en: 'half turn' },
-    { move: "U'", cost: String(c.U3), zh: '食指拨,不换握', en: 'index flick, no regrip' },
+    { move: "U'", cost: String(c.U3), zh: '食指拨,不换手', en: 'index flick, no regrip' },
     { move: 'U', cost: `${c.U} ~ ${c.regrip + c.U}`, zh: '需拇指在前;握位不对要先换手', en: 'needs thumb-on-front; regrip if not' },
     { move: 'U2', cost: String(c.U2), zh: '半转', en: 'half turn' },
     { move: "F'", cost: String(c.F3), zh: 'F 层较慢', en: 'F face is slower' },

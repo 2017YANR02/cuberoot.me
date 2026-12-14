@@ -319,10 +319,10 @@ export default function PracticeHeatmap({
     if (agg.best === null) {
       const noBest = tr({ zh: '无有效成绩', en: 'all DNF'
     });
-      return `${dateStr} · ${solvesPart} · ${noBest}`;
+      return `${dateStr} ${solvesPart} ${noBest}`;
     }
     const bestPart = tr({ zh: '最佳 ', en: 'best ' }) + formatMs(agg.best);
-    return `${dateStr} · ${solvesPart} · ${bestPart}`;
+    return `${dateStr} ${solvesPart} ${bestPart}`;
   };
 
   // ---- Week / month summary tooltip -------------------------------------
@@ -342,7 +342,7 @@ export default function PracticeHeatmap({
       agg.validCount === 0
         ? tr({ zh: '平均 -', en: 'avg -' })
         : tr({ zh: '平均 ', en: 'avg ' }) + formatMs(agg.validSum / agg.validCount);
-    return `${label} · ${solvesPart} · ${bestPart} · ${avgPart}`;
+    return `${label} ${solvesPart} ${bestPart} ${avgPart}`;
   };
 
   const showCalendar = !sparse || calendarExpanded;

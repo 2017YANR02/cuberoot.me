@@ -8,7 +8,7 @@ import { TIMER_MORE_ACTION_COPY } from '@cuberoot/shared/timer/more-actions';
 import { normalizeSolverScrambleDraft, TIMER_MANUAL_SCRAMBLE_EMPTY_COPY, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
 import { toggleTimerResultsPanel, TIMER_RESULTS_TABS_COPY, TIMER_HISTORY_QUICK_ACTION_IDS, TIMER_HISTORY_QUICK_ACTION_COPY, TIMER_HISTORY_PENALTIES, timerHistoryQuickActionPenalty, timerHistoryMoveTargets, timerSolveDetailStageRows, timerSolveDetailBldTimes } from '@cuberoot/shared/timer/history';
 import type { EventId, Solve } from '@cuberoot/shared/timer/types';
-import { BATTLE_EVENT_IDS, effectiveMs } from '@cuberoot/shared/timer/types';
+import { BATTLE_EVENT_IDS, effectiveMs, isTimerCustomCube, TIMER_ORDER_MIN, TIMER_ORDER_MAX } from '@cuberoot/shared/timer/types';
 import { timerScrambleClickEffect, timerSettingFieldContract, TIMER_SETTING_CATEGORY_CONTRACTS, TIMER_SETTING_FIELD_CONTRACTS } from '@cuberoot/shared/timer/settings-contract';
 import { timerHidesRunningUi } from '@cuberoot/shared/timer/display-settings';
 import { TIMER_RADIAL_POINTER_PROFILES, timerShouldStopFromExternalPointer } from '@cuberoot/shared/timer/input-contract';
@@ -18,7 +18,7 @@ import { isNativeTimerStatisticsTab, NATIVE_TIMER_STATISTICS_COMPACT_WIDTH, nati
 import { moveSoloRegions, type SoloMoveBox, DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYOUT_COPY, TIMER_SOLO_LAYOUT_REGIONS, timerSoloDragValue, timerSoloRegionPatch, timerSoloRegionValue, timerSoloStatRailRows,
   type TimerSoloLayoutGesture, type TimerSoloLayoutRegion, type TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import { BLUETOOTH_TIMER_DIALOG_COPY, TIMER_DEVICE_CENTER_LABELS, TIMER_SMART_CUBE_DEVICE_COPY, timerSmartCubeBatteryPercent } from '@cuberoot/shared/timer/device-contract';
-import { normalizeTimerWcaDifficultySettings, reconcileTimerWcaDifficultySettings, timerInclusiveRange, timerWcaDifficultyUiModel,
+import { normalizeTimerWcaDifficultySettings, reconcileTimerWcaDifficultySettings, timerWcaDifficultyStagesOf, timerInclusiveRange, timerWcaDifficultyUiModel,
   timerWcaSupportsDifficulty, type TimerWcaDifficultyCatalog, type TimerWcaDifficultyCoverage, type TimerWcaDifficultySettings } from '@cuberoot/shared/timer/wca-difficulty';
 import { canTrainerDifficulty, EO_AXIS_LABELS, normalizeTimerRandomDifficultySettings, reconcileTimerRandomDifficultySettings,
   TIMER_RANDOM_DIFFICULTY_COPY, TIMER_RANDOM_DIFFICULTY_CASE_COPY, timerRandomDifficultyCaseLabels, timerRandomDifficultyRangePatch, timerRandomDifficultySelection,
@@ -38,7 +38,7 @@ import { createNativeStageSolver, nativeStageSolverAvailability, nativeStageSolv
 import { startNativeTimerSolverComparison } from './native-timer-solver-comparison';
 import { NativeTimer, nativeTimerEvents } from './native-timer';
 import { createNativeTimerScrambleSource } from './native-timer-scramble-source';
-import { nativeTimerProjectGroups } from './native-timer-projects';
+import { nativeTimerProject, nativeTimerProjectGroups } from './native-timer-projects';
 import { confirmNativeTimerResetDefaults, nativeTimerOrientationOptions, nativeTimerSettingsModel, nativeTimerSettingPatch, nativeTimerSettingsActionSheet, nativeTimerSettingsMoreCommand, nativeTimerRollingStatsPatch, nativeTimerRollingStatsSettings, nativeTimerSyncSeedPatch, nativeTimerTrainingPatch } from './native-timer-settings';
 import { applyOrientationPrefix } from '@cuberoot/shared/timer/cube-orientation';
 import { preScrambleFor } from '@cuberoot/shared/timer/pre-scramble';
@@ -544,12 +544,13 @@ function difficultyStageOptions(stages: readonly string[]) {
   const isZh = getMiniProgramLocale() === 'zh';
   return stages.map(key => ({ key, label: stageMenuLabel(key, isZh) }));
 }
-function difficultySelection(method: string, stage: string, options: readonly string[], colors: unknown, isZh: boolean) {
+function difficultySelection(method: string, stage: string, options: readonly string[], colors: unknown, isZh: boolean,
+  stagesOf: (method: string) => readonly string[]) {
   const option = timerColorSubsetOption(colors);
   return {
     difficultySelectedMethod: method, difficultySelectedStage: stage,
     difficultyMethodLabel: methodStageLabel(method, stage, isZh),
-    difficultyMethodOptions: options.map(key => ({ key, label: variantLabel(key, isZh) })),
+    difficultyMethodOptions: options.map(key => ({ key, direct: stagesOf(key).length === 0, label: variantLabel(key, isZh) })),
     difficultyColorKey: option.key, difficultyColorSwatch: timerColorSwatchBackground(option.colors),
   };
 }
@@ -579,7 +580,7 @@ function refreshDifficulty(p: NativePage, patch?: Partial<TimerWcaDifficultySett
   const isZh = getMiniProgramLocale() === 'zh';
   p.setData({
     difficultyModel: model, difficultySlider: difficultySlider(model.stepMin, model.stepMax, ...model.selectedRange, model.marks),
-    ...difficultySelection(model.uiVariant, model.showStage ? model.dataStage : '', model.variantOptions, p.difficultyDraft.wcaDiffColors, isZh),
+    ...difficultySelection(model.uiVariant, model.showStage ? model.dataStage : '', model.variantOptions, p.difficultyDraft.wcaDiffColors, isZh, timerWcaDifficultyStagesOf),
   });
 }
 const randomAxes = ['best', 2, 1, 0] as const;
@@ -591,7 +592,7 @@ function refreshRandomDifficulty(p: NativePage, patch?: Partial<TimerRandomDiffi
   const isZh = getMiniProgramLocale() === 'zh';
   p.setData({
     randomDifficulty: model, difficultySlider: difficultySlider(model.stepMin, model.stepMax, model.lo, model.hi, model.marks),
-    ...difficultySelection(model.method, model.stage, model.methods, p.randomDifficultyDraft.genDiffColors, isZh),
+    ...difficultySelection(model.method, model.stage, model.methods, p.randomDifficultyDraft.genDiffColors, isZh, timerRandomDifficultyStagesOf),
     randomAxes: randomAxes.map(axis => axis === 'best' ? tr(TIMER_RANDOM_DIFFICULTY_COPY.bestAxis)
       : tr(TIMER_RANDOM_DIFFICULTY_COPY.fixedAxis).replace('{axis}', EO_AXIS_LABELS[axis])),
     randomAxisIndex: Math.max(0, randomAxes.indexOf(model.eoAxis)),
@@ -1323,7 +1324,11 @@ function refreshTimerLocale(page: NativePage) {
     const projectGroups = nativeTimerProjectGroups(language);
     page.locale = language;
     page.events = projectGroups.flatMap(group => group.items);
-    page.setData({ copy: copy(language), events: page.events, projectGroups });
+    const orderGroup = {
+      id: 'order', name: tr({ zh: '正阶魔方', en: 'NxN' }, language),
+      items: [{ id: 'custom-order', name: tr({ zh: '自定义阶数', en: 'Custom order' }, language), textLabel: 'NxN' }],
+    };
+    page.setData({ copy: copy(language), events: page.events, projectGroups: [orderGroup, ...projectGroups] });
   }
   miniProgramApi().setNavigationBarTitle({ title: copy(language).title });
 }
@@ -1355,7 +1360,7 @@ function refresh(page: NativePage, history = false) {
   const targetMs = t.settings.targetMsByEvent[t.event] ?? null;
   const targetPulse = t.state.phase === 'stopped' && targetMs !== null
     ? (t.displayMilliseconds() <= targetMs ? 'good' : 'bad') : '';
-  const project = (page.events ?? nativeTimerEvents(language)).find(e => e.id === t.event);
+  const project = nativeTimerProject(t.event, page.events ?? nativeTimerEvents(language), language);
   const previewScramble = applyOrientationPrefix(t.scramble, preScrambleFor(t.event, t.settings.preScr, t.settings.preScrT));
   const liveFacelets = t.cubeConnected ? t.facelets : null;
   const showPreview = !t.cubeConnected && t.settings.showCubePreview && !t.settings.soloLayout.hideCubePreview;
@@ -1448,7 +1453,7 @@ function showDetail(p: NativePage): boolean {
     detail: { id: solve.id, scramble: solve.scramble, comment: solve.comment ?? '', penalty: solve.penalty, result: formatSolveResult(solve, t.settings.precision),
       rawTime: formatEventMs(solve.event, solve.timeMs, t.settings.precision),
       date: new Date(solve.ts).toLocaleString(getMiniProgramLocale() === 'zh' ? 'zh-CN' : 'en-US'),
-      eventName: nativeTimerEvents().find(e => e.id === solve.event)?.name ?? solve.event,
+      eventName: nativeTimerProject(solve.event, nativeTimerEvents())?.name ?? solve.event,
       inspection: solve.inspectionMs === undefined ? '' : formatMs(solve.inspectionMs, t.settings.precision),
       source: solve.scrambleSource ? ({ random: labels.sourceLabels.random, manual: labels.manualScrambles, wca: labels.wca })[solve.scrambleSource.kind] : '',
       deviceName: solve.device?.name || solve.device?.model || '',
@@ -1473,7 +1478,7 @@ function refreshNativeStatistics(page: NativePage) {
 function generate(page: NativePage, event?: string) {
   const timer = page.nativeTimer;
   if (!timer || timer.busy) return;
-  const project = event ? (page.events ?? nativeTimerEvents(page.locale)).find(item => item.id === event) : null;
+  const project = event ? nativeTimerProject(event, page.events ?? nativeTimerEvents(page.locale), page.locale) : null;
   page.setData({ generating: true, ...(project ? {
     event: project.id, eventName: project.name, eventIcon: project.icon, eventTextLabel: project.textLabel,
   } : {}) });
@@ -1786,6 +1791,26 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     previousScramble() { const p = this as unknown as NativePage; p.nativeTimer?.previousScramble(); refresh(p, true); },
     selectProject(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage;
+      if (e.currentTarget.dataset.id === 'custom-order' && p.sheet === 'project' && p.nativeTimer && !p.nativeTimer.busy) {
+        const current = p.nativeTimer.event;
+        const range = `${TIMER_ORDER_MIN}–${TIMER_ORDER_MAX}`;
+        miniProgramApi().showModal({
+          title: tr({ zh: '自定义阶数', en: 'Custom order' }),
+          editable: true, placeholderText: range,
+          content: isTimerCustomCube(current) ? current.slice(3) : '',
+          success: result => {
+            if (!result.confirm || !p.active || p.sheet !== 'project' || !p.nativeTimer || p.nativeTimer.busy) return;
+            const next = `nxn${result.content?.trim()}`;
+            if (!isTimerCustomCube(next)) {
+              miniProgramApi().showToast({ title: tr({ zh: `请输入 ${range} 的整数`, en: `Enter an integer from ${range}` }), icon: 'none' });
+              return;
+            }
+            this.closeSheet(undefined, next === current);
+            if (next !== current) generate(p, next);
+          },
+        });
+        return;
+      }
       const event = nativeTimerEvents().find(item => item.id === e.currentTarget.dataset.id)?.id;
       if (p.sheet === 'bulk' && this.data.bulkProjectMenu && event && isTimerBulkScrambleEvent(event)) {
         const index = (this.data.bulkEvents as ReturnType<typeof nativeTimerEvents>).findIndex(item => item.id === event);

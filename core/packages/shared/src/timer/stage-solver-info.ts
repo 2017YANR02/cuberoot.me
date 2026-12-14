@@ -31,7 +31,7 @@ export function stageSolverInfoModel({ workers, totalMs, enumerationMs, tables, 
 }, language: 'zh' | 'en') {
   const tr = (copy: { zh: string; en: string }) => copy[language];
   const entries = [{ key: 'engine', label: tr({ zh: '引擎', en: 'Engine' }),
-    value: `Rust → WASM · ${tr({ zh: `${workers ?? '…'} 路并行`, en: `${workers ?? '…'}-way` })}` }];
+    value: `Rust → WASM ${tr({ zh: `${workers ?? '…'} 路并行`, en: `${workers ?? '…'}-way` })}` }];
   if (totalMs != null) entries.push({ key: 'grid', label: tr({ zh: '6 视角总耗时', en: '6-face total' }), value: formatStageSolverTime(totalMs) });
   if (enumerationMs != null) entries.push({ key: 'moves', label: tr({ zh: '当前解法枚举', en: 'This enumeration' }), value: formatStageSolverTime(enumerationMs) });
   const size = formatStageSolverBytes(tables.total);

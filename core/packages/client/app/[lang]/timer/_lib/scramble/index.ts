@@ -7,7 +7,7 @@
  * unknown events so the UI never produces an empty scramble.
  */
 
-import type { EventId } from '../types';
+import { isTimerCustomCube, randomMoveScrambleNxN, type EventId } from '../types';
 import {
   scramble222,
   scramble333,
@@ -72,6 +72,7 @@ export function getSeedCounter(): number {
 export function generateScramble(event: EventId, rng?: () => number): string {
   // Seed consumption belongs to the displayed async slot, never a preload.
   const useRng = rng ?? Math.random;
+  if (isTimerCustomCube(event)) return randomMoveScrambleNxN(Number(event.slice(3)), useRng);
   const gen = REG[event];
   const raw = gen ? gen(useRng) : scramble333(useRng);
   // Apply color-neutral rotation prefix for 3x3-shaped events.

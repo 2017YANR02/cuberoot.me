@@ -7,7 +7,7 @@
  */
 
 import type { EventId, Solve } from './types';
-import { EVENTS } from './types';
+import { isTimerEventId } from './types';
 import { findVerifiedReconstruction } from './replay-verified';
 import { TRAINING_START_MODES, type TrainingStartMode } from './training-settings';
 
@@ -33,7 +33,6 @@ function base64UrlDecode(input: string, decodeBase64: (value: string) => string)
   return decodeURIComponent(escape(bin));
 }
 
-const VALID_EVENTS = new Set<string>(EVENTS.map(e => e.id));
 
 export function decodeReplayParam(param: string, decodeBase64: (value: string) => string = value => atob(value)): DecodedReplay | null {
   if (!param || typeof param !== 'string') return null;
@@ -60,7 +59,7 @@ export function decodeReplayParam(param: string, decodeBase64: (value: string) =
   const r = obj.r;
   if (obj.a !== undefined && !TRAINING_START_MODES.includes(obj.a as TrainingStartMode)) return null;
   if (obj.c !== undefined && typeof obj.c !== 'string') return null;
-  if (typeof e !== 'string' || !VALID_EVENTS.has(e)) return null;
+  if (!isTimerEventId(e)) return null;
   if (typeof s !== 'string') return null;
   if (typeof t !== 'number' || !Number.isFinite(t) || t < 0) return null;
   if (!Array.isArray(m)) return null;

@@ -15,7 +15,7 @@ type Translate = (copy: {zh: string; en: string}) => string;
 export function stageReplayCaption(label: string, slot: string | undefined, range: CfopReplayRange, tr: Translate) {
   const first = range.firstMoveIndex + 1, last = range.endMoveIndex + 1;
   return [tr({zh:'实录',en:'Recorded'}), label, slot, sec(range.startMs)+'–'+sec(range.endMs)+' s',
-    tr({zh:`第 ${first}–${last} 个动作`,en:`Moves ${first}–${last}`})].filter(Boolean).join(' · ');
+    tr({zh:`第 ${first}–${last} 个动作`,en:`Moves ${first}–${last}`})].filter(Boolean).join(' ');
 }
 
 export function stageReplayRange(stage: Stage): CfopReplayRange | undefined {
@@ -49,18 +49,18 @@ export default function StageTimeline({totalMs, stages, focus, selected, onRepla
         const hasBar = stepMs!=null && stepMs>0 && cumulativeMs!=null && totalMs>0;
         const split = hasBar && recognitionMs!=null && executionMs!=null;
         const duration = stepMs==null ? '—' : sec(stepMs);
-        const label = [s.label, s.slot].filter(Boolean).join(' · ');
+        const label = [s.label, s.slot].filter(Boolean).join(' ');
         const detail = [
           hasBar && sec(Math.max(0,cumulativeMs-stepMs))+'–'+sec(cumulativeMs)+' s',
           recognitionMs!=null && t('观察 ','Observation ')+sec(recognitionMs)+' s',
           executionMs!=null && t('执行 ','Execution ')+sec(executionMs)+' s',
-        ].filter(Boolean).join(' · ');
+        ].filter(Boolean).join(' ');
         const range = stageReplayRange(s);
         const enabled = Boolean(onReplay && range);
         return <Tooltip key={s.label} content={detail || label}>{tip=><button {...tip} type="button" className="rr-time-row"
           onFocus={event=>{ if (event.currentTarget.matches(':focus-visible')) tip.onFocus?.(event); }}
           disabled={!enabled} data-review={s.label===focus || undefined} aria-pressed={selected===s.label}
-          aria-label={t('回放 ','Play ')+label+' · '+duration+' '+unit} onClick={()=>{if (range) onReplay?.(s,range);}}>
+          aria-label={t('回放 ','Play ')+label+' '+duration+' '+unit} onClick={()=>{if (range) onReplay?.(s,range);}}>
           <span className="rr-time-name"><b>{s.label}</b>{s.slot && <small>{s.slot}</small>}</span>
           <span className="rr-time-lane" aria-hidden="true">{hasBar && <span className="rr-time-span" data-split={split}
             style={{insetInlineStart:percent(cumulativeMs-stepMs),width:percent(stepMs)}}>

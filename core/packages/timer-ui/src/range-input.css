@@ -3,8 +3,9 @@
    ::-webkit-slider-thumb 或只写 accent-color,把手直径 14–22px 五个值并存;这里立一层
    基础皮肤收敛之。组件级更具体的选择器(.foo input[type=range]::…、RangeSlider 的
    .range-slider-*)特异度更高,仍可覆盖(如日历 scrubber 的渐变进度、calc 序列色)。
+   Glisse 自带原生输入的透明命中区域，不能叠加全站轨道与滑块。
    双把手用 components/RangeSlider;播放进度用 components/PlaybackScrubber。 */
-input[type='range'] {
+:where(:not(.lg-slider)) > input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
   height: 16px;
@@ -12,22 +13,22 @@ input[type='range'] {
   background: transparent;
   cursor: pointer;
 }
-input[type='range']:focus-visible {
+:where(:not(.lg-slider)) > input[type='range']:focus-visible {
   outline: none;
 }
-input[type='range']::-webkit-slider-runnable-track {
+:where(:not(.lg-slider)) > input[type='range']::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;
   background: var(--border-default);
   background: color-mix(in srgb, var(--foreground) 15%, transparent);
 }
-input[type='range']::-moz-range-track {
+:where(:not(.lg-slider)) > input[type='range']::-moz-range-track {
   height: 6px;
   border-radius: 999px;
   background: var(--border-default);
   background: color-mix(in srgb, var(--foreground) 15%, transparent);
 }
-input[type='range']::-webkit-slider-thumb {
+:where(:not(.lg-slider)) > input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   margin-top: -5px;
@@ -39,7 +40,7 @@ input[type='range']::-webkit-slider-thumb {
   box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 30%, transparent);
   cursor: pointer;
 }
-input[type='range']::-moz-range-thumb {
+:where(:not(.lg-slider)) > input[type='range']::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -48,7 +49,7 @@ input[type='range']::-moz-range-thumb {
   box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 30%, transparent);
   cursor: pointer;
 }
-input[type='range']:disabled {
+:where(:not(.lg-slider)) > input[type='range']:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

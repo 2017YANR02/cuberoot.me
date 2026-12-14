@@ -145,7 +145,7 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
         <p>{tr({ zh: `可分析 ${diagnosis.stages.length} 段，下列阶段不计入用时比较和训练推荐。`,
           en: `${diagnosis.stages.length} stages can be analyzed. The stages below are excluded from timing comparisons and training recommendations.` })}</p>
         <ul className="cfop-quality-list">{diagnosis.limited.map(({ label, issues, replay }) => <li key={label}>
-          <div><strong>{label}</strong><span> · {issues.map(issue => tr(cfopIssueLabels[issue])).join(tr({ zh: '；', en: '; ' }))}</span></div>
+          <div><strong>{label}</strong><span>&ensp;{issues.map(issue => tr(cfopIssueLabels[issue])).join(tr({ zh: '；', en: '; ' }))}</span></div>
           {replay && <div className="cfop-replay-row">
             <button className="rc-action rc-action--ghost" type="button"
               aria-label={tr({ zh: `回放 ${label} 的动作记录`, en: `Replay recorded ${label} moves` })}
@@ -173,13 +173,13 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
         </div>
 
         {phase === 'whole' ? <section className="cfop-result" data-site-surface="panel">
-          <h3>{tr({zh:'整局复盘',en:'Whole-solve review'})} · {seconds(current.timeMs)}</h3>
+          <h3>{tr({zh:'整局复盘',en:'Whole-solve review'})}&ensp;{seconds(current.timeMs)}</h3>
           <CfopStageTable stages={diagnosis.stages.map(stage => stage.column)} tr={tr} />
         </section> : selected ? (() => {
           const { stage, tied } = selected;
           const { column, training, startMs, endMs, finalAdjustmentOnly } = stage;
           const slot = column.key.startsWith('slot-') ? column.key.slice(5) : null;
-          const label = finalAdjustmentOnly ? tr({ zh: '末层调整（AUF）', en: 'Final U adjustment (AUF)' }) : slot ? `${column.label} · ${slot}` : column.label;
+          const label = finalAdjustmentOnly ? tr({ zh: '末层调整（AUF）', en: 'Final U adjustment (AUF)' }) : slot ? `${column.label} ${slot}` : column.label;
           const focus = goal === 'recognitionMs' ||
             (goal === 'stepMs' && (column.recognitionMs ?? 0) > (column.executionMs ?? 0)) ? 'recognition' : 'execution';
           const evidence = (Object.keys(goals) as CfopReplayGoal[]).flatMap(key => {

@@ -6,7 +6,8 @@ import { formatTimerCompoundScramble, TIMER_COMPOUND_SCRAMBLE_CHILDREN, type Tim
 import { isTimerOrdinaryEvent, TIMER_EVENT_PICKER_GROUPS } from '@cuberoot/shared/timer/event-catalog';
 import { generateTimedWcaScramble, isTimedWcaEvent } from '@cuberoot/shared/timer/seeded/wca';
 import type { TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
-import type { EventId } from '@cuberoot/shared/timer/types';
+import { eventInfo, isTimerCustomCube, type EventId } from '@cuberoot/shared/timer/types';
+import { randomMoveScrambleNxN } from '@cuberoot/shared/timer/seeded/nxnxn';
 import { getMiniProgramLocale, tr } from './i18n';
 
 export type NativeTimerEvent = EventId;
@@ -33,7 +34,14 @@ export function nativeTimerEvents(language = getMiniProgramLocale()) {
   return nativeTimerProjectGroups(language).flatMap(group => group.items);
 }
 
+export function nativeTimerProject(id: string, events: ReturnType<typeof nativeTimerEvents>, language = getMiniProgramLocale()) {
+  if (!isTimerCustomCube(id)) return events.find(item => item.id === id);
+  const info = eventInfo(id);
+  return { id, name: tr({ en: info.nameEn, zh: info.nameZh }, language), icon: null, textLabel: id.slice(3) };
+}
+
 export function generateNativeTimerScramble(event: NativeTimerEvent, mode: TimerStoreSettings['scramble222Mode']): string {
+  if (isTimerCustomCube(event)) return randomMoveScrambleNxN(Number(event.slice(3)));
   if (isTimedWcaEvent(event)) return generateTimedWcaScramble(event, Math.random, mode);
   if (event in TIMER_COMPOUND_SCRAMBLE_CHILDREN) {
     const compound = event as TimerCompoundScrambleEventId;

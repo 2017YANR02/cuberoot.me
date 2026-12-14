@@ -545,7 +545,7 @@ export default function CompareScramblePage() {
 
           <div className="compare-heading">
             <div className="compare-tag">
-              <L zh="// Scramble Parser · 17 Languages · 1 Algorithm" en="// Scramble Parser · 17 Languages · 1 Algorithm" />
+              <L zh="// Scramble Parser，17 Languages，1 Algorithm" en="// Scramble Parser, 17 Languages, 1 Algorithm" />
             </div>
             <h1 className="dev-page-title">
               <L
@@ -661,9 +661,7 @@ export default function CompareScramblePage() {
         <footer className="compare-foot">
           <div className="compare-foot-line">
             <L zh="想看更多对比示例?" en="Want more comparison examples?" />
-            <span className="compare-meta-dot">·</span>
             <Link href="/dev/language/compare"><L zh="去 Ao5 对比" en="See the Ao5 comparison" /></Link>
-            <span className="compare-meta-dot">·</span>
             <Link href="/dev/language"><L zh="回 /dev/language 主页" en="Back to /dev/language" /></Link>
           </div>
           <p className="compare-foot-note">

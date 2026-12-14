@@ -1326,7 +1326,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
           {loaded && <CopyAllScramblesButton text={allScramblesText} t={t} />}
           {loaded && <ScrambleImageDownload className="gen-btn" sheets={(sheets ?? []).map(sheet => ({
             event: sheet.event,
-            title: `${loadedCompId ? localizeCompName(loadedCompId, loadedCompName || loadedCompId, isZh) : compInput.trim() || 'CubeRoot'} · ${eventDisplayName(sheet.event, isZh)} · ${sheet.roundIdx + 1} / ${sheet.groupIdx + 1}`,
+            title: `${loadedCompId ? localizeCompName(loadedCompId, loadedCompName || loadedCompId, isZh) : compInput.trim() || 'CubeRoot'} ${eventDisplayName(sheet.event, isZh)} ${sheet.roundIdx + 1} / ${sheet.groupIdx + 1}`,
             rows: sheet.attempts.map(attempt => ({ label: attempt.label, scramble: attempt.scramble })),
           }))} />}
           {loaded && (

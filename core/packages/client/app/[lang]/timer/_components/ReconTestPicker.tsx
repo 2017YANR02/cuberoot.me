@@ -146,11 +146,11 @@ export default function ReconTestPicker({ canSelect, onSelect }: {
       {!loading && !error && items.length === 0 && <p>{tr({ zh: '没有符合条件的复盘。', en: 'No reconstructions found.' })}</p>}
       {!loading && <div className="recon-test-list">{items.map(item => <button key={item.id} type="button"
         className="recon-test-item" aria-pressed={selected?.id === item.id} onClick={() => setSelected(item)}>
-        <span>#{item.id} · {item.value || '—'} · {item.competition || item.competitionId
+        <span>#{item.id}&ensp;{item.value || '—'}&ensp;{item.competition || item.competitionId
           ? <CompCell compId={item.competitionId ?? ''} compName={item.competition} country={item.country} isZh={isZh} date={null} />
           : item.date || '—'}</span>
         <small>{item.intakeStatus ? tr(statusLabel[item.intakeStatus]) : item.truthStatus === 'confirmed' && !item.sourceChanged
-          ? tr({ zh: '已纳入', en: 'Included' }) : tr({ zh: '未收录', en: 'Not collected' })}{item.sourceChanged ? ` · ${tr({ zh: '来源已变化', en: 'Source changed' })}` : ''}</small>
+          ? tr({ zh: '已纳入', en: 'Included' }) : tr({ zh: '未收录', en: 'Not collected' })}{item.sourceChanged ? ` ${tr({ zh: '来源已变化', en: 'Source changed' })}` : ''}</small>
       </button>)}</div>}
       <div className="recon-test-pages"><button className="recon-test-control" type="button" disabled={offset === 0 || loading} onClick={() => setOffset(value => Math.max(0, value - 50))}>{tr({ zh: '上一页', en: 'Previous' })}</button>
         <button className="recon-test-control" type="button" disabled={!hasMore || loading} onClick={() => setOffset(value => value + 50)}>{tr({ zh: '下一页', en: 'Next' })}</button></div>
@@ -187,7 +187,7 @@ function ReconPersonSearch({ label, options, value, disabled, isZh, onChange }: 
       {!disabled && <ClearButton ariaLabel={tr({ zh: `清除${label}`, en: `Clear ${label}` })} onClick={() => { setQuery(''); onChange(''); }} />}
     </div> : <>
       <SearchInput value={query} onChange={setQuery} disabled={disabled} aria-label={label}
-        placeholder={tr({ zh: '全部 · 搜索姓名或 WCA ID', en: 'All · Search name or WCA ID' })} />
+        placeholder={tr({ zh: '全部，搜索姓名或 WCA ID', en: 'All, Search name or WCA ID' })} />
       {search && <div className="recon-test-list">
         {matches.map(person => <button key={person.id} type="button" className="recon-test-item" disabled={disabled}
           onClick={() => { setQuery(''); onChange(person.id); }}><span className="recon-test-person-value">{name(person)}</span><small>{person.id}</small></button>)}

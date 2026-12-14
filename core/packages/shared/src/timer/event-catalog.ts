@@ -1,4 +1,4 @@
-import { EVENTS, eventInfo, fromWcaSpelling, isBldEvent, toWcaSpelling, type EventId } from './types';
+import { isTimerCustomCube, isTimerEventId, eventInfo, fromWcaSpelling, isBldEvent, toWcaSpelling, type EventId } from './types';
 
 /**
  * 3x3 scramble types are choices within one puzzle, not separate puzzles.
@@ -216,7 +216,7 @@ export const TIMER_ORDINARY_EVENT_IDS: readonly EventId[] = Object.freeze(TIMER_
 const ordinaryEvents: ReadonlySet<string> = new Set(TIMER_ORDINARY_EVENT_IDS);
 
 export function isTimerOrdinaryEvent(value: string): value is EventId {
-  return ordinaryEvents.has(value);
+  return ordinaryEvents.has(value) || isTimerCustomCube(value);
 }
 
 /** Canonical two-group catalog shared by Web, Android, and iOS timer surfaces. */
@@ -304,6 +304,7 @@ const THREE_BY_THREE_PREVIEW_EVENTS = new Set<EventId>([
 
 /** Look up a picker item without making each app rebuild its own event map. */
 export function timerEventPickerItem(id: EventId): TimerEventPickerItem {
+  if (isTimerCustomCube(id)) return pickerItem({ id, group: 'other' });
   const item = PICKER_ITEM_BY_EVENT.get(id);
   if (!item) throw new Error(`Unknown timer event: ${id}`);
   return item;
@@ -326,11 +327,12 @@ export function timerEventSelectorId(id: EventId): string {
 /** Convert a picker/URL selector spelling back to a validated internal id. */
 export function timerEventIdFromSelector(id: string): EventId | null {
   const internal = fromWcaSpelling(id);
-  return EVENTS.some((event) => event.id === internal) ? internal : null;
+  return isTimerEventId(internal) ? internal : null;
 }
 
 /** NxN renderer size for timer modes whose scramble can be shown as one cube. */
 export function timerEventNxnSize(id: EventId): number | null {
+  if (isTimerCustomCube(id)) return Number(id.slice(3));
   if (id === '222' || id === 'eg1' || id === 'eg2') return 2;
   if (id === '444' || id === '444bld') return 4;
   if (id === '555' || id === '555bld') return 5;

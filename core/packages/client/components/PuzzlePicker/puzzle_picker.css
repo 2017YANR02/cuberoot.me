@@ -29,7 +29,7 @@
 }
 .pp-trigger:hover { color: var(--foreground); }
 .pp-trigger--active {
-  color: var(--accent);
+  color: var(--foreground);
 }
 .pp-trigger-icon { flex-shrink: 0; font-size: 1.05rem; }
 .pp-trigger-selection {
@@ -102,18 +102,11 @@
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
-.pp-item:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
-.pp-item--active {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-  font-weight: 600;
-}
 .pp-item-icon {
   flex-shrink: 0;
   font-size: 1.05rem;
   color: var(--muted-foreground);
 }
-.pp-item--active .pp-item-icon { color: var(--accent); }
 /* 无图标的非 WCA 魔方:短文本代号占同一图标槽,列表左沿对齐 */
 .pp-item-tag {
   display: inline-flex;

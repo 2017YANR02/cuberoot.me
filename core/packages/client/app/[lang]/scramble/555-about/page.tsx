@@ -16,7 +16,7 @@ export default function Scramble555AboutPage() {
     </header>
 
     <table className="report-table">
-      <thead><tr><th scope="col">{t('区别', 'Difference')}</th><th scope="col">{t('随机转动 · 默认', 'Random moves · default')}</th><th scope="col">{t('随机状态', 'Random states')}</th></tr></thead>
+      <thead><tr><th scope="col">{t('区别', 'Difference')}</th><th scope="col">{t('随机转动 默认', 'Random moves, default')}</th><th scope="col">{t('随机状态', 'Random states')}</th></tr></thead>
       <tbody>
         <tr><th scope="row">{t('生成方式', 'Method')}</th><td>{t('直接生成转动序列', 'Generate a move sequence')}</td><td>{t('采样目标，再反转解法', 'Sample a target, then invert a solution')}</td></tr>
         <tr><th scope="row">{t('打乱长度', 'Length')}</th><td>{t('60 步', '60 moves')}</td><td>{t('通常约 70 步，不固定', 'Typically about 70 moves; varies')}</td></tr>

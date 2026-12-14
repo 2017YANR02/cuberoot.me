@@ -36,7 +36,7 @@ export function TimerMetronomeSettings({ value, bpm, onChange, onBpmChange, onTa
       <span className="settings-metronome-tempo">
       <input type="range" min={BPM_MIN} max={BPM_MAX} step={1} className="settings-row-control-input"
         value={bpm} aria-label={tr(tempo.copy)} disabled={!value.metronomeOn} onChange={e => onBpmChange(Number(e.target.value))} />
-      <span className="hint settings-metronome-readout">{bpmToTps(bpm).toFixed(1)} TPS · {bpm} BPM</span>
+      <span className="hint settings-metronome-readout">{bpmToTps(bpm).toFixed(1)} TPS {bpm} BPM</span>
       <button type="button" className="hint-btn" style={{ minHeight: 44, minWidth: 44 }} disabled={!value.metronomeOn}
         title={tr(TIMER_METRONOME_COPY.tapHint)} onClick={() => {
           const next = onTap(); if (next !== null) { onBpmChange(next); setHint(next); }

@@ -91,7 +91,7 @@ export function LessonTimerWorkspace({ task, event, input, surfaceRef, phase, di
         statistics: <div className="lesson-timer-progress" role="status">
           <strong>{t(`已达标 ${task.qualifiedCount} / ${rule.targetCount} 把`, `${task.qualifiedCount} of ${rule.targetCount} qualified`)}</strong>
           <progress value={task.qualifiedCount} max={rule.targetCount} aria-label={t('作业进度', 'Task progress')} />
-          <span>{t(`共计时 ${task.attemptCount} 把`, `Attempts · ${task.attemptCount}`)}</span>
+          <span>{t(`共计时 ${task.attemptCount} 把`, `Attempts ${task.attemptCount}`)}</span>
         </div>,
         devices: <span className="lesson-timer-title" title={title}>{title}</span>,
       }}

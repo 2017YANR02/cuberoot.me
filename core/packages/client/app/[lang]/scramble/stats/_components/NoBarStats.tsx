@@ -39,7 +39,7 @@ export default function NoBarStats({ event, isZh }: { event: string; isZh: boole
     <details className="scramble-stats-examples">
       <MoreToggle as="summary">
         {tr({ zh: '无连色', en: 'No Bar' })}
-        {counts && ` · ${counts.matches.toLocaleString()} / ${counts.total.toLocaleString()}`}
+        {counts && ` ${counts.matches.toLocaleString()} / ${counts.total.toLocaleString()}`}
       </MoreToggle>
       <p>{tr({
         zh: '六个面内所有共边相邻色块均不同色，三阶包含中心块；对角相邻不计。',
@@ -64,10 +64,10 @@ export default function NoBarStats({ event, isZh }: { event: string; isZh: boole
             <ScramblePreview2D event={family ? '333' : '222'} scramble={example.scramble} size={26} />
             <div>
               <a href={`https://www.worldcubeassociation.org/competitions/${example.competition}`} target="_blank" rel="noopener noreferrer">{example.competition}</a>
-              {' · '}{eventDisplayName(example.event, isZh)}{' · '}
-              {tr({ zh: `轮次 ${example.round} · 组 ${example.group} · 第 ${example.number} 条`, en: `Round ${example.round} · Group ${example.group} · Scramble ${example.number}` })}
-              {(example.event === '333mbf' || example.event === '333mbo') && ` · ${tr({ zh: `第 ${example.cube} 颗`, en: `Cube ${example.cube}` })}`}
-              {example.extra && ` · ${tr({ zh: '备打', en: 'Extra' })}`}
+              {' '}{eventDisplayName(example.event, isZh)}{' '}
+              {tr({ zh: `轮次 ${example.round} 组 ${example.group} 第 ${example.number} 条`, en: `Round ${example.round} Group ${example.group} Scramble ${example.number}` })}
+              {(example.event === '333mbf' || example.event === '333mbo') && ` ${tr({ zh: `第 ${example.cube} 颗`, en: `Cube ${example.cube}` })}`}
+              {example.extra && ` ${tr({ zh: '备打', en: 'Extra' })}`}
               <p><code>{example.scramble}</code></p>
             </div>
           </li>

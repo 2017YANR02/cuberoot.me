@@ -113,7 +113,7 @@ export default function GroupScramblePicker({
                 t={t}
                 showPreview
                 analyzable={false}
-                titleSuffix={tr({ zh: `第 ${solveLabel} 把`, en: ` · scramble #${solveLabel}` })}
+                titleSuffix={tr({ zh: `第 ${solveLabel} 把`, en: ` scramble #${solveLabel}` })}
                 selectedLabel={currentGroup ?? null}
                 selectableLabels={selectableGroups?.length === 0 ? selectableGroups : undefined}
                 onSelectScramble={label => {

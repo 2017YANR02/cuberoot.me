@@ -310,7 +310,7 @@ function RegionHandles({ target, region, beginMove, getSettings, updateSettings,
   return <div className="solo-layout-handles" data-no-timer onClick={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}>
     {(['move', 'size'] as const).map(mode => <button key={mode} type="button"
       className={`solo-layout-handle solo-layout-handle--${mode}`}
-      aria-label={`${tr(region.label)} · ${tr(TIMER_SOLO_LAYOUT_COPY[mode])}`}
+      aria-label={`${tr(region.label)} ${tr(TIMER_SOLO_LAYOUT_COPY[mode])}`}
       onPointerDown={event => start(event, mode)}
       onPointerMove={event => {
         const active = drag.current;

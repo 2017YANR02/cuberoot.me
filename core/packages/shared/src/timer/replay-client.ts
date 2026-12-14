@@ -1,5 +1,5 @@
 import { decodeTimerSolve } from './persistence';
-import { EVENTS, type Solve } from './types';
+import { isTimerEventId, type Solve } from './types';
 import { decodeReplayParam, solveFromReplay } from './replay-decode';
 import { extractReplayParam, timerReplaySearchParams } from './replay-input';
 import type { TimerHttpRequest, TimerHttpResponse } from './http';
@@ -31,7 +31,7 @@ export async function fetchTimerReplayShare(id: string, transport: TimerReplayTr
   const data = await response.json() as { solve?: unknown };
   if (!data.solve || typeof data.solve !== 'object') return null;
   const event = (data.solve as Solve).event;
-  if (!EVENTS.some(item => item.id === event)) return null;
+  if (!isTimerEventId(event)) return null;
   return decodeTimerSolve(data.solve, event);
 }
 

@@ -4,6 +4,7 @@ import { act, createElement } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PuzzleTypeSelect } from '@/app/[lang]/sim/PuzzleTypeSelect';
 import PuzzlePicker, { type PuzzlePickerGroup } from '@/components/PuzzlePicker/PuzzlePicker';
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ lang: 'en' }) }));
@@ -235,4 +236,30 @@ it('uses the compact filter trigger, searches only available projects and clears
   expect(rows()[0].textContent).toBe('全部项目');
   act(() => rows()[0].click());
   expect(onSelect).toHaveBeenLastCalledWith('');
+});
+
+it('keeps NxN shortcuts distinct across presets and custom orders and filters them in drawing mode', () => {
+  const key = 'sim.puzzle-shortcuts';
+  localStorage.removeItem(key);
+  const onChange = vi.fn();
+  const render = (value: number, maxOrder = 400) => act(() => root.render(createElement(PuzzleTypeSelect, {
+    value, onChange, isZh: false, minOrder: maxOrder === 20 ? 2 : 1, maxOrder,
+  })));
+  const click = (selector: string) => act(() => host.querySelector<HTMLButtonElement>(selector)!.click());
+  render(32);
+  click('.pp-trigger');
+  click('.pp-favorite');
+  click('.pp-item[aria-haspopup="menu"]');
+  expect(host.querySelectorAll('.pp-cascade-options .pp-item')).toHaveLength(6);
+  click('.pp-cascade-options .pp-item');
+  expect(onChange).toHaveBeenCalledWith(2);
+  render(2);
+  click('.pp-trigger');
+  click('.pp-favorite');
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ favorites: ['32', '2'], recent: ['2'] });
+  expect(host.textContent).toContain('32×32');
+  render(2, 20);
+  expect(host.textContent).not.toContain('32×32');
+  expect(host.querySelector('.pp-favorite')?.getAttribute('aria-pressed')).toBe('true');
+  localStorage.removeItem(key);
 });

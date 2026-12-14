@@ -1,0 +1,47 @@
+.nxn-order-input {
+  box-sizing: border-box;
+  width: 72px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  appearance: textfield;
+}
+
+.nxn-order-input::-webkit-inner-spin-button,
+.nxn-order-input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.nxn-order-row, .nxn-order-row label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.nxn-order-row {
+  margin-top: 4px;
+  padding: 8px 4px 4px;
+  border-top: 1px solid var(--border-default);
+  font-size: 13px;
+}
+.nxn-order-row label { flex: 1; justify-content: space-between; flex-wrap: wrap; }
+.nxn-order-row .nxn-order-input { width: 46px; padding: 0 3px; flex-shrink: 0; }
+.nxn-order-row button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.nxn-order-row button:hover { background: var(--muted); }
+.nxn-order-row input:focus-visible { outline: 2px solid var(--accent); }

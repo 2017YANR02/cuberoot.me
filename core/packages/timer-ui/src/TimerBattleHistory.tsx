@@ -46,12 +46,12 @@ export function TimerBattleHistory({ rounds, playerCount, language, precision, w
       <h3>{copy.round} {rounds.indexOf(detail) + 1}</h3>
       <time dateTime={new Date(detail.ts).toISOString()}>{new Date(detail.ts).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')}</time>
       <div className="timer-battle-history-results">{detail.attempts.map(({ playerId, solve }) => <div key={playerId}>
-        <span>{copy.player} {playerId + 1} · {solve.event}</span><strong>{result(solve)}</strong>
+        <span>{copy.player} {playerId + 1}&ensp;{solve.event}</span><strong>{result(solve)}</strong>
         {detail.winners.includes(playerId) && <Trophy size={18} aria-label={copy.wins} />}
       </div>)}</div>
       {roundDetails?.(detail)}
       {detail.attempts.filter((attempt, index, all) => all.findIndex((other) => other.solve.event === attempt.solve.event && other.solve.scramble === attempt.solve.scramble) === index).map(({ solve }) => <section className="timer-battle-history-scramble" key={`${solve.event}:${solve.scramble}`}>
-        <h4>{copy.scramble} · {solve.event}</h4><p>{solve.scramble}</p>
+        <h4>{copy.scramble}&ensp;{solve.event}</h4><p>{solve.scramble}</p>
         <TimerCubePreview event={solve.event} scramble={solve.scramble} height="100px" visualization="2D" ariaLabel={copy.preview} />
       </section>)}
       <div className="timer-room-actions">
@@ -84,7 +84,7 @@ export function TimerBattleHistory({ rounds, playerCount, language, precision, w
           <button type="button" onClick={() => { setDetailId(round.id); setConfirm(null); }}>
             <span>{copy.round} {rounds.length - index}</span>
             <time dateTime={new Date(round.ts).toISOString()}>{new Date(round.ts).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US')}</time>
-            <span>{round.attempts.map(({ playerId, solve }) => `${copy.player} ${playerId + 1}: ${result(solve)}`).join(' · ')}</span>
+            <span>{round.attempts.map(({ playerId, solve }) => `${copy.player} ${playerId + 1}: ${result(solve)}`).join(' ')}</span>
           </button>
         </li>)}</ol>
       </>}

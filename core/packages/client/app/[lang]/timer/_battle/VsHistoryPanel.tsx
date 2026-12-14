@@ -97,8 +97,8 @@ export function useBattleHistoryProps({ onClose }: { onClose: () => void }): Rea
         {legacyHistory.records.toReversed().map((record, index) => {
           const effective = getEffectiveTimeFromEntry(record.entry);
           return <div className="history-item vs-round" key={`${record.event}:${record.playerId}:${record.entry.date}:${index}`}>
-            <span>P{record.playerId + 1} · {isWcaEvent(timerToBattleEvent(record.event)) && <EventIcon event={timerToBattleEvent(record.event)} />}
-              {isZh ? eventInfo(record.event).nameZh : eventInfo(record.event).nameEn} · {effective === Infinity ? 'DNF' : formatTimePlain(effective, store.timerPrecision)}</span>
+            <span>P{record.playerId + 1}&ensp;{isWcaEvent(timerToBattleEvent(record.event)) && <EventIcon event={timerToBattleEvent(record.event)} />}
+              {isZh ? eventInfo(record.event).nameZh : eventInfo(record.event).nameEn}&ensp;{effective === Infinity ? 'DNF' : formatTimePlain(effective, store.timerPrecision)}</span>
             <time>{formatDateOnly(record.entry.date)}</time><p>{record.entry.scramble}</p>
           </div>;
         })}

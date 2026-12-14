@@ -99,7 +99,7 @@ function Bar({ hist, gMin, gMax, selStep, onStep }: {
       weight: c,
       color: segColor(s, gMin, gMax),
       label: s,
-      title: `${s} · ${pct}% (${c}/${hist.total})`,
+      title: `${s} ${pct}% (${c}/${hist.total})`,
       dim: selStep != null && selStep !== s,
       selected: selStep === s,
       onClick: () => onStep(s),
@@ -203,7 +203,7 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
   const rowHead = (name: string, scr: number, groups: number) => (
     <div className="gen-cx-rowhead" title={`${t('打乱数', 'Scrambles')}: ${scr}　${t('组数', 'Groups')}: ${groups}`}>
       <span className="gen-cx-rowname">{name}</span>
-      <span className="gen-cx-rowsub">{scr} · {groups}{t('组', 'g')}</span>
+      <span className="gen-cx-rowsub">{scr}&ensp;{groups}{t('组', 'g')}</span>
     </div>
   );
 
@@ -299,7 +299,7 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
                   <div key={`${dr.key}-h`} className="gen-cx-hm-headcell">{rowHead(dr.name, dr.hist.total, dr.groups)}</div>,
                   ...legendSteps.map((s) => {
                     const c = dr.hist.count[s] ?? 0;
-                    if (!c) return <div key={`${dr.key}-${s}`} className="gen-cx-hm-cell is-empty">·</div>;
+                    if (!c) return <div key={`${dr.key}-${s}`} className="gen-cx-hm-cell is-empty">—</div>;
                     const alpha = Math.round(22 + 78 * (c / rowMax));
                     const cls = `gen-cx-hm-cell${selStep != null && selStep !== s ? ' is-dim' : ''}${selStep === s ? ' is-sel' : ''}`;
                     return (
@@ -307,7 +307,7 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
                         key={`${dr.key}-${s}`}
                         className={cls}
                         onClick={() => toggleStep(s)}
-                        title={`${s} ${t('步', '')} · ${Math.round((c / dr.hist.total) * 1000) / 10}% (${c}/${dr.hist.total})`}
+                        title={`${s} ${t('步', '')} ${Math.round((c / dr.hist.total) * 1000) / 10}% (${c}/${dr.hist.total})`}
                         style={{
                           background: `color-mix(in srgb, ${segColor(s, gMin, gMax)} ${alpha}%, transparent)`,
                           color: alpha > 55 ? '#fff' : 'var(--gen-text)',

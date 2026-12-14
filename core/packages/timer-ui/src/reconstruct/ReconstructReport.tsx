@@ -432,7 +432,7 @@ function ReconstructReportBody({
         ...(pair && analysisInput?.scoreable && !pairPending && pair.refTurns == null
           ? [tr({ zh: `${pair.label} 缺少可比较的同槽参考解。`, en: `No comparable same-slot reference is available for ${pair.label}.` })] : []),
         ...(diagnosis.issue ? [tr(cfopIssueLabels[diagnosis.issue])] : []),
-        ...diagnosis.limited.map(row => row.label + ' · ' + row.issues.map(issue => tr(cfopIssueLabels[issue])).join(', ')
+        ...diagnosis.limited.map(row => row.label + ' ' + row.issues.map(issue => tr(cfopIssueLabels[issue])).join(', ')
           + tr({zh:'（不计入用时比较）',en:' (excluded from timing comparisons)'})),
         ...(!diagnosis.issue && diagnosis.skipped.length ? [tr({ zh: `跳过 ${diagnosis.skipped.join(', ')}`, en: `Skipped ${diagnosis.skipped.join(', ')}` })] : []),
         ...(!diagnosis.issue && diagnosis.freePairs ? [tr({ zh: `十字带入 ${diagnosis.freePairs} 对`, en: `${diagnosis.freePairs} pairs solved with the cross` })] : []),

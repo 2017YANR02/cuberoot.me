@@ -81,7 +81,7 @@ function ContinuityResult({ task, attempt }: { task: PlatformTimerAssignment; at
         : !gapOk ? t('最长停顿超出上限', 'Gap limit exceeded') : t('平均转速过快', 'Average speed above limit');
       return <section className="lesson-continuity-result">
         <strong data-qualified={gapOk && rateOk} role="status">{verdict}</strong>
-        <p>{t(`${attempt.trace.moves.length} 步 · ${(attempt.ms / 1000).toFixed(3)} 秒`, `${attempt.trace.moves.length} moves · ${(attempt.ms / 1000).toFixed(3)} s`)}</p>
+        <p>{t(`${attempt.trace.moves.length} 步 ${(attempt.ms / 1000).toFixed(3)} 秒`, `${attempt.trace.moves.length} moves ${(attempt.ms / 1000).toFixed(3)} s`)}</p>
         <div>
           <span data-qualified={gapOk}>
             {t('最长停顿', 'Longest gap')} <b>{stats.longestGapMs / 1000} s</b>
@@ -167,7 +167,7 @@ function LessonRun({ initial, owner, event, reload, version }: {
     <h1>{(task.taskCount ?? 1) > 1 ? t(`第 ${(task.taskIndex ?? 0) + 1} 项作业已完成`, `Task ${(task.taskIndex ?? 0) + 1} complete`) : t('作业已完成', 'Task complete')}</h1>
     <p>{platformTaskGoal(timerTask, language === 'zh')}</p>
     <strong>{t(`已达标 ${qualifiedCount} / ${timerTask.targetCount} 把`, `${qualifiedCount} of ${timerTask.targetCount} qualified`)}</strong>
-    <p>{t(`共计时 ${attemptCount} 把`, `Attempts · ${attemptCount}`)}</p>
+    <p>{t(`共计时 ${attemptCount} 把`, `Attempts ${attemptCount}`)}</p>
     <TaskLinks task={task} />
   </main>;
 

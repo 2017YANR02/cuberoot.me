@@ -71,8 +71,17 @@ export interface ReconPlayerAdapter<M> {
   playbackDelayMs?(move: M): number;
 }
 
+/** An alternative scene drives the same transport and notation listeners. */
+export type PlaybackScene = (props: {
+  position: number;
+  playing: boolean;
+  playbackRun: number;
+  onReady(ready: boolean): void;
+  onAdvance(position: number, playing: boolean): void;
+}) => ReactNode;
+
 export default function ReconPlayerBase<M>({
-  scramble, alg, adapter, backViewAnchorRef, fillPane = false, hideControls = false, playerRef, fullscreenButton, ariaLabel, leadingControls, trailingControls, controlLabels, segmentEnds, segmentCounts, onPlaybackStart,
+  scramble, alg, adapter, backViewAnchorRef, fillPane = false, hideControls = false, playerRef, fullscreenButton, ariaLabel, leadingControls, trailingControls, controlLabels, segmentEnds, segmentCounts, onPlaybackStart, renderScene, sceneStart = 0, durationMs,
 }: {
   scramble: string;
   alg: string;
@@ -81,6 +90,9 @@ export default function ReconPlayerBase<M>({
   /** User-initiated playback only; hosts own optional product instrumentation. */
   onPlaybackStart?: () => void;
   adapter: ReconPlayerAdapter<M>;
+  renderScene?: PlaybackScene;
+  sceneStart?: number;
+  durationMs?: number;
   backViewAnchorRef?: RefObject<HTMLElement | null>;
   fillPane?: boolean;
   /** 隐藏底部完整控制条,改用画面内居中播放/暂停浮层(嵌成绩弹窗预览时用)。 */
@@ -116,7 +128,16 @@ export default function ReconPlayerBase<M>({
   useLayoutEffect(() => {
     if (adapter.backView && worldRef.current) worldRef.current.dirty = true;
   }, [adapter.backView]);
-  const [step, setStepState] = useState(0);
+  const customScene = !!renderScene;
+  const [sceneReady, setSceneReady] = useState(false);
+  useEffect(() => { setSceneReady(false); }, [alg, scramble, customScene]);
+  const [position, setStepState] = useState(0);
+  // The notation highlights the active move. Keep the precise playhead for
+  // resuming a paused animation, including partway through the final move.
+  // External text/caret positions include the inspection prefix. The scene
+  // and scrubber share zero at the first solve move.
+  const step = position <= sceneStart ? 0 : Math.ceil(position);
+  const scenePosition = Math.max(0, position - sceneStart);
   const [total, setTotal] = useState(movesRef.current.length);
   const [playing, setPlaying] = useState(false);
   const [playbackRun, setPlaybackRun] = useState(0);
@@ -142,9 +163,9 @@ export default function ReconPlayerBase<M>({
 
   const jumpToStep = useCallback((n: number) => {
     setPlaying(false);
-    const target = applyStep(n);
+    const target = customScene ? Math.max(0, Math.min(n, movesRef.current.length)) : applyStep(Math.max(sceneStart, n));
     if (target != null) setStep(target);
-  }, [applyStep, setStep]);
+  }, [applyStep, setStep, customScene, sceneStart]);
 
   const play = useCallback(() => {
     userPausedRef.current = false;
@@ -155,17 +176,23 @@ export default function ReconPlayerBase<M>({
   const togglePlay = useCallback(() => {
     if (playing) {
       userPausedRef.current = true;
-      jumpToStep(stepRef.current);
+      if (customScene) setPlaying(false);
+      else jumpToStep(stepRef.current);
     } else {
       play();
       if (movesRef.current.length > 0) onPlaybackStart?.();
     }
-  }, [playing, jumpToStep, play, onPlaybackStart]);
+  }, [playing, jumpToStep, play, onPlaybackStart, customScene]);
 
   // ── Mount: 共享的 /sim 嵌入生命周期(mountSimWorld:渲染器 / 尺寸 / 只在脏时渲染的
   //    rAF / 卸载)+ 共享的拖拽手势(attachOrbitTap,钳 pitch 的看图档),本文件只留
   //    「拼图怎么建」「小窗怎么摆」这两件自己的事 ──
   useEffect(() => {
+    if (customScene) {
+      setReady(false);
+      return;
+    }
+    setStep(Math.ceil(stepRef.current));
     let cancelled = false;
     let cleanup: (() => void) | null = null;
 
@@ -254,7 +281,7 @@ export default function ReconPlayerBase<M>({
       cleanup?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [customScene, setStep]);
 
   // ── deps change (e.g. NxN order) → rebuild the puzzle, re-apply baseline ──
   useEffect(() => {
@@ -280,14 +307,40 @@ export default function ReconPlayerBase<M>({
     const moves = adapterRef.current.parseMoves(alg);
     movesRef.current = moves;
     setTotal(moves.length);
+    if (customScene) {
+      setStep(Math.min(stepRef.current, moves.length));
+      return;
+    }
     if (!ready) return;
     const target = applyStep(Math.min(stepRef.current, moves.length));
     if (target != null) setStep(target);
-  }, [alg, ready, applyStep, setStep]);
+  }, [alg, ready, applyStep, setStep, customScene]);
+
+  // Run from elapsed time, never add a frame delay per move. The scene
+  // receives absolute positions so dropped frames cannot stretch a solve.
+  const canRun = customScene ? sceneReady : ready;
+  useEffect(() => {
+    if (!durationMs || !playing || !canRun) return;
+    const count = movesRef.current.length - sceneStart;
+    if (count <= 0) return;
+    const msPerMove = durationMs / count;
+    const origin = performance.now() - Math.max(0, stepRef.current - sceneStart) * msPerMove;
+    let frame: number;
+    function tick(now: number) {
+      const progress = Math.min(count, Math.max(0, now - origin) / msPerMove);
+      const next = sceneStart + progress;
+      if (!customScene) applyStep(next);
+      setStep(next);
+      if (progress >= count) setPlaying(false);
+      else frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [durationMs, playing, playbackRun, canRun, customScene, sceneStart, applyStep, setStep]);
 
   // ── Animated playback (push one notation step at a time) ──
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || customScene || durationMs || !ready) return;
     let cancelled = false;
     let timer: number | null = null;
     const advance = () => {
@@ -313,7 +366,7 @@ export default function ReconPlayerBase<M>({
       cancelled = true;
       if (timer != null) window.clearTimeout(timer);
     };
-  }, [playing, playbackRun, setStep]);
+  }, [playing, playbackRun, setStep, customScene, ready, durationMs]);
 
   // ── Expose imperative handle for caret-driven scrubbing / list-driven playback ──
   useEffect(() => {
@@ -323,7 +376,7 @@ export default function ReconPlayerBase<M>({
       __kind: kind,
       subscribeStep: listener => {
         stepListeners.current.add(listener);
-        listener(stepRef.current);
+        listener(stepRef.current <= sceneStart ? 0 : Math.ceil(stepRef.current));
         return () => { stepListeners.current.delete(listener); };
       },
       jumpToMoveCount: (n: number, autoplay = false) => {
@@ -337,11 +390,16 @@ export default function ReconPlayerBase<M>({
     };
     playerRef.current = handle;
     return () => { if (playerRef.current?.__kind === kind) playerRef.current = null; };
-  }, [playerRef, jumpToStep, play]);
+  }, [playerRef, jumpToStep, play, sceneStart]);
 
   return (
     <div className={`recon-player${fillPane ? ' recon-player--fill' : ''}`}>
-      <div ref={hostRef} className="recon-player-canvas" role={ariaLabel ? 'img' : undefined} aria-label={ariaLabel}>
+      {renderScene ? <div className="recon-player-canvas">
+        {renderScene({ position: scenePosition, playing: playing && !durationMs, playbackRun, onReady: setSceneReady, onAdvance: (pos, running) => {
+          setStep(pos + sceneStart);
+          setPlaying(running);
+        } })}
+      </div> : <div ref={hostRef} className="recon-player-canvas" role={ariaLabel ? 'img' : undefined} aria-label={ariaLabel}>
         {(adapter.faceHints ?? adapter.backView) && <div ref={backFrameRef} className="recon-player-backview"
           style={backViewAnchorRef
             ? { visibility: adapter.backView ? undefined : 'hidden' }
@@ -353,20 +411,21 @@ export default function ReconPlayerBase<M>({
             onToggle={togglePlay}
           />
         )}
-      </div>
+      </div>}
       {!hideControls && (
       <div className="recon-player-controls">
         <PlaybackBar layout={fillPane ? 'wide' : 'compact'}
-          step={step}
-          segmentEnds={segmentEnds}
+          step={scenePosition}
+          continuous={customScene || !!durationMs}
+          segmentEnds={sceneStart ? segmentEnds?.map(end => end - sceneStart) : segmentEnds}
           segmentCounts={segmentCounts}
-          total={total}
+          total={Math.max(0, total - sceneStart)}
           playing={playing}
-          onScrub={jumpToStep}
-          onSkipStart={() => jumpToStep(0)}
-          onStepBack={() => jumpToStep(step - 1)}
+          onScrub={n => jumpToStep(n + sceneStart)}
+          onSkipStart={() => jumpToStep(sceneStart)}
+          onStepBack={() => jumpToStep(Math.ceil(scenePosition) - 1 + sceneStart)}
           onTogglePlay={togglePlay}
-          onStepForward={() => jumpToStep(step + 1)}
+          onStepForward={() => jumpToStep(Math.floor(scenePosition) + 1 + sceneStart)}
           onSkipEnd={() => jumpToStep(total)}
           leading={<>{fullscreenButton}{leadingControls}</>}
           trailing={trailingControls}

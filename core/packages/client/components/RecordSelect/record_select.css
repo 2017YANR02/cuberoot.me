@@ -118,11 +118,3 @@
   font-family: inherit;
   transition: background 0.12s;
 }
-
-.record-select-item:hover {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-}
-
-.record-select-item--active {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-}

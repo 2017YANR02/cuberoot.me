@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   EVENTS,
-  TIMER_SCRAMBLE_CAPABILITIES,
+  timerScrambleCapability,
   TIMER_TRAINER_EVENT_IDS,
   TIMER_WCA_SCRAMBLE_EVENT_MAP,
   generateTimerScramble,
@@ -38,7 +38,8 @@ const CURRENT_MISSING_LOCAL_PROVIDERS: readonly EventId[] = [];
 function currentMobileOutcome(event: EventId, source: Source): RouteOutcome {
   if (source === 'manual') return 'manual-queue';
   if (source === 'real' && timerSupportsRealWcaScrambles(event)) return 'real-pool';
-  const capability = TIMER_SCRAMBLE_CAPABILITIES[event];
+  const capability = timerScrambleCapability(event);
+  if (!capability) return 'provider-missing';
   return capability.kind === 'cubing'
       || capability.kind === 'shared'
       || capability.kind === 'compound'

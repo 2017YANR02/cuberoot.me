@@ -19,8 +19,8 @@ describe('shared NxN order contract', () => {
   });
 
   it('keeps the simulator and notation explorer on the same input component', () => {
-    const simPage = readFileSync(
-      join(process.cwd(), 'app', '[lang]', 'sim', 'SimPage.tsx'),
+    const simPicker = readFileSync(
+      join(process.cwd(), 'app', '[lang]', 'sim', 'PuzzleTypeSelect.tsx'),
       'utf8',
     );
     const notationPage = readFileSync(
@@ -28,11 +28,11 @@ describe('shared NxN order contract', () => {
       'utf8',
     );
 
-    expect(simPage).toContain("from '@/components/NxNOrderInput'");
-    expect(simPage).toContain('<NxNOrderInput');
+    expect(simPicker).toContain("from '@/components/NxNOrderInput'");
+    expect(simPicker).toContain('<NxNOrderInput');
     expect(notationPage).toContain("from '@/components/NxNOrderInput'");
-    expect(simPage).not.toContain('commitOrderInput');
-    expect(simPage).not.toContain('sim-puzzle-order-input');
+    expect(simPicker).not.toContain('commitOrderInput');
+    expect(simPicker).not.toContain('sim-puzzle-order-input');
   });
 
   it('uses the selected order when mounting the shared NxN animation engine', () => {

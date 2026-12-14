@@ -18,7 +18,7 @@
 
 import { qtm } from '../alg_notation';
 import type { EventId, Solve } from './types';
-import { EVENTS, effectiveMs } from './types';
+import { timerExportEventIds, effectiveMs } from './types';
 
 
 const COLUMNS = [
@@ -176,8 +176,8 @@ export function exportTimerSolvesCsv(byEvent: Partial<Record<EventId, Solve[]>>)
   lines.push(COLUMNS.join(','));
 
   let total = 0;
-  for (const e of EVENTS) {
-    const arr = byEvent[e.id as EventId];
+  for (const event of timerExportEventIds(byEvent)) {
+    const arr = byEvent[event];
     if (!arr || arr.length === 0) continue;
     for (const s of arr) {
       lines.push(rowFor(s));

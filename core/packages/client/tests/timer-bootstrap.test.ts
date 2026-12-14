@@ -309,6 +309,50 @@ describe('app bootstrap early guard', () => {
     expect(sendBeacon).not.toHaveBeenCalled();
   });
 
+  it.each(['load', 'error', 'timeout'] as const)('retries a failed initial script once before showing a local diagnostic: %s', async outcome => {
+    window.history.replaceState({}, '', '/zh/account?settings=general');
+    document.documentElement.lang = 'zh-Hans';
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    const script = document.createElement('script');
+    script.setAttribute('async', '');
+    script.nonce = 'test-nonce';
+    script.src = '/_next/static/chunks/shared.js?private=token';
+    document.head.appendChild(script);
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.resetModules();
+    try {
+      const { APP_BOOT_EARLY_SCRIPT: localGuard } = await import('@/lib/app_boot_early');
+      window.eval(localGuard);
+      script.dispatchEvent(new Event('error'));
+      vi.advanceTimersByTime(0);
+      expect(window.__appBootDiagnostic).toBeUndefined();
+      const retry = document.head.querySelector<HTMLScriptElement>('script[src*="/chunks/shared.js"]')!;
+      expect(retry).not.toBe(script);
+      expect(retry.src).toBe(script.src);
+      expect(retry.nonce).toBe(script.nonce);
+      if (outcome !== 'timeout') retry.dispatchEvent(new Event(outcome));
+      vi.advanceTimersByTime(8_001);
+      expect(diagnosticRequests).toHaveLength(0);
+      const alert = document.querySelector('[data-app-bootstrap="error"]');
+      if (outcome === 'load') {
+        expect(alert).toBeNull();
+        expect(window.__appBootDiagnostic).toBeUndefined();
+      } else {
+        expect(retry.isConnected).toBe(true);
+        expect(alert?.textContent).toContain(APP_BOOT_COPY.resourceFailed.zh);
+        expect(alert?.textContent).toContain(APP_BOOT_COPY.reportDisabled.zh);
+        expect(alert?.textContent).toContain('shared.js');
+        expect(alert?.textContent).not.toContain('private');
+        expect(alert?.querySelectorAll('button')).toHaveLength(2);
+        expect(window.__appBootDiagnostic?.kind).toBe('chunk');
+      }
+    } finally {
+      document.head.querySelector('script[src*="/chunks/shared.js"]')?.remove();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it('recognizes immutable chunk resource failures at the early timeout', () => {
     window.eval(APP_BOOT_EARLY_SCRIPT);
     const script = document.createElement('script');

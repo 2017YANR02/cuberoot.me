@@ -20,7 +20,8 @@ import { renderMagicSvg, magicSvgAspect } from '@cuberoot/puzzle-render-core/mag
 import { renderSphereScrambleSvg } from '@cuberoot/puzzle-render-core/sphere-svg';
 import { renderNativePuzzleSvg, nativePuzzleSvgAspect } from '@cuberoot/puzzle-render-core/native-puzzle-svg';
 import { isPgInteractionPuzzleId, type PgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
-import { rediScrambleForCubing, toCubingKilominx } from '@cuberoot/shared/timer';
+import { renderUnfoldedSvgForEvent } from '@cuberoot/shared/cube-unfolded-svg';
+import { isTimerCustomCube, type TimerCustomCube, rediScrambleForCubing, toCubingKilominx } from '@cuberoot/shared/timer';
 
 export interface TimerScramblePreviewProps {
   /** Either a timer EventId or a WCA-style id (e.g. 'minx', 'pyram'). */
@@ -71,7 +72,7 @@ interface PuzzleSpec {
   /** cubing.js puzzle id (only used when we go through TwistyPlayer). */
   cubingPuzzle: string | null;
   /** Inline SVG renderer; overrides TwistyPlayer when present. */
-  inlineSvg?: 'ivy' | 'sq1' | 'mega' | 'pyraminx_duo' | 'magic' | 'mmagic' | 'sphere' | PgInteractionPuzzleId;
+  inlineSvg?: 'ivy' | 'sq1' | 'mega' | 'pyraminx_duo' | 'magic' | 'mmagic' | 'sphere' | TimerCustomCube | PgInteractionPuzzleId;
   /** Unit multipliers for width/height (units of `size`). */
   w: number;
   h: number;
@@ -83,6 +84,7 @@ interface PuzzleSpec {
  * through to the underlying NxN cube — the scramble alg is identical.
  */
 function planFor(event: string): PuzzleSpec | null {
+  if (isTimerCustomCube(event)) return { cubingPuzzle: null, inlineSvg: event, w: 28, h: 21 };
   if (isPgInteractionPuzzleId(event)) {
     return { cubingPuzzle: null, inlineSvg: event, w: 9 * nativePuzzleSvgAspect(event), h: 9 };
   }
@@ -132,6 +134,7 @@ export function timerScramblePreviewAspect(event: string, scramble = ''): number
 function inlinePreviewSvg(plan: PuzzleSpec | null, scramble: string): string | null {
     if (!plan?.inlineSvg) return null;
     try {
+      if (isTimerCustomCube(plan.inlineSvg)) return renderUnfoldedSvgForEvent(plan.inlineSvg, scramble, { compact: true });
       if (plan.inlineSvg === 'ivy') return renderIvyScrambleSvg(scramble ?? '');
       if (plan.inlineSvg === 'sq1')  return renderSq1ScrambleSvg(scramble ?? '', DEFAULT_SQ1_COLORS);
       if (plan.inlineSvg === 'mega') return renderMegaScrambleSvg(scramble ?? '', DEFAULT_MEGA_COLORS);

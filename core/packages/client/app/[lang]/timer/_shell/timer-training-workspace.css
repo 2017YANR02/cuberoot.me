@@ -356,21 +356,14 @@
 .timer-difficulty-dialog .range-slider-marks { height: auto; line-height: 1.2; }
 .timer-difficulty-dialog :is(.timer-random-difficulty-range, .timer-wca-difficulty-range) { padding-bottom: 1.2em; }
 
-/* One type scale for the solver, timer toolbars and their portalled menus. */
-.solver-panel,
-.solver-sheet,
-.solver-panel .solver-panel-head,
+/* Keep the heading scale on the visible toolbar controls only. */
 :is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation) :is(
   .shell-players-select, .timer-scramble-source-trigger, .timer-difficulty-trigger,
   .settings-row-tight-group, .solver-light-trigger, .timer-solo-control, .tb-btn,
   .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn, .pp-trigger-icon,
   .timer-practice-control, .pp-trigger, .pp-trigger-label, .compact-select-trigger,
-  .pp-popup, .pp-item, .pp-group-title, .timer-practice-settings__action
-),
-.compact-select-popup.timer-toolbar-menu :is(.compact-select-option, .compact-select-header),
-body :is(.timer-room-dialog.timer-difficulty-dialog, .timer-scramble-source-popup.shell-scramble-source-popup),
-body :is(.timer-room-dialog.timer-difficulty-dialog, .timer-scramble-source-popup.shell-scramble-source-popup)
-  :is(button, select, option, input, span, label, strong, small, p, .range-slider-marks) {
+  .timer-practice-settings__action
+) {
   font-size: var(--page-heading-font-size);
   font-weight: 300;
 }

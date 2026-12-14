@@ -349,7 +349,7 @@ function TimerHistoryQuickMenu({
           style={{ maxHeight: sheetMaxHeight ?? undefined }}
         >
           <div className="timer-history-quick-heading">
-            #{index + 1} · {formatSolveResult(solve)}
+            #{index + 1} {formatSolveResult(solve)}
           </div>
           {items}
         </div>

@@ -546,3 +546,19 @@
     .timer-workspace.timer-workspace[data-fit-viewport] .timer-solo-main[data-cube-preview] .timer-stage-footer:not([hidden]) .timer-stage-devices:empty { display: none; }
   }
 }
+
+/* A high-order net can be taller than 55% of the core. Reserve its real
+   height so it never intrudes into the clock above it. */
+.timer-workspace[data-fit-viewport] .timing-surface--high-order .timing-surface-sub {
+  max-height: none;
+  flex: none;
+}
+.timer-workspace[data-fit-viewport] .timing-surface--high-order .timing-surface-core {
+  height: auto;
+  gap: max(var(--solo-cube-gap, 8px), calc(12px + var(--solo-timer-offset-y, 0px) - var(--solo-cube-offset-y, 0px)));
+}
+/* Saved offsets move the painted regions without moving their grid tracks.
+   Keep the last line of a wrapped scramble clear of the readout. */
+.timer-workspace[data-fit-viewport] .timing-surface--solo.timing-surface--high-order {
+  row-gap: max(var(--solo-timer-gap, 20px), calc(12px + var(--solo-scramble-offset-y, 0px) - var(--solo-timer-offset-y, 0px)));
+}

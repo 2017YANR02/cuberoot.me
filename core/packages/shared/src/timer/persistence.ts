@@ -11,7 +11,7 @@ import { normalizeStackmatDisplaySettings, type StackmatDisplaySettings } from '
 import { normalizeTimerKeymap, type TimerKeymapOverrides } from './input-contract';
 import { normalizeTimerTrainingSettings, TRAINING_START_MODES, type TrainingStartMode, type TimerTrainingSettings } from './training-settings';
 import { DEFAULT_TIMER_TYPOGRAPHY, normalizeTimerTypography, type TimerTypographySettings } from './typography';
-import { EVENTS, type EventId, type Penalty, type Solve } from './types';
+import { isTimerEventId as isEventId, type EventId, type Penalty, type Solve } from './types';
 import {
   DEFAULT_SCRAMBLE_222_MODE,
   DEFAULT_SCRAMBLE_222_TYPE,
@@ -70,7 +70,6 @@ export const MAX_TIMER_BACKUP_BYTES = 10 * 1024 * 1024;
 
 const MAX_DATE_MS = 8_640_000_000_000_000;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const EVENT_IDS = new Set<string>(EVENTS.map((event) => event.id));
 const PENALTIES = new Set<Penalty>(['ok', '+2', 'DNF', 'DNS']);
 
 export interface TimerSessionMeta {
@@ -177,9 +176,6 @@ function isSafeKey(value: unknown): value is string {
     && !DANGEROUS_KEYS.has(value);
 }
 
-function isEventId(value: unknown): value is EventId {
-  return typeof value === 'string' && EVENT_IDS.has(value);
-}
 
 function isPenalty(value: unknown): value is Penalty {
   return typeof value === 'string' && PENALTIES.has(value as Penalty);

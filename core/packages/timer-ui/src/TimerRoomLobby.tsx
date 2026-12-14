@@ -23,7 +23,7 @@ export interface TimerRoomLobbyProps {
 export function TimerRoomLobby({ language, identity, event, code, busy, error, inviteCode, recentRooms, onCodeChange, onJoin, onCreate, onCancelInvite, onExit }: TimerRoomLobbyProps) {
   const copy = TIMER_ROOM_LOBBY_COPY[language];
   return <section className="timer-room-lobby" data-no-timer aria-label={copy.title}>
-    <h2>{copy.title}{inviteCode && ` · ${inviteCode}`}</h2>
+    <h2>{copy.title}{inviteCode && ` ${inviteCode}`}</h2>
     {!inviteCode && <>
       {identity}
       <div className="timer-room-lobby-options">

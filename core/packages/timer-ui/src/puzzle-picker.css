@@ -126,17 +126,21 @@
 .pp--compact .pp-popup { max-width: calc(100vw - 32px); }
 .pp--compact .pp-group-items { grid-template-columns: 1fr; }
 
-/* Both levels stay inside the same clamped panel, including on touch screens. */
-.pp-popup.pp-popup--nested {
+/* Keep the glass on a stationary panel. A native scrollbar on the panel
+   would shrink its absolute glass layer by the width of the gutter. */
+.pp-popup.timer-glisse-panel {
   display: flex;
   overflow: hidden;
 }
 
-.pp-popup--nested .pp-cascade-column {
+.pp-popup .pp-cascade-column {
   min-width: 0;
-  max-width: min(16rem, calc((100vw - 48px) / 2));
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.pp-popup--nested .pp-cascade-column {
+  max-width: min(16rem, calc((100vw - 48px) / 2));
 }
 
 .pp-popup--nested .pp-group-items {
@@ -220,3 +224,62 @@
 
 .timer-native-menu-trigger { -webkit-tap-highlight-color: transparent; }
 .timer-native-menu-trigger:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+
+/* Timer menus share their measurements with the invisible submenu sizer. */
+.pp-popup.pp-popup--timer {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.pp-popup--timer :is(.pp-item, .pp-width-item) {
+  min-height: 40px;
+  font-size: 15px;
+  gap: 9px;
+}
+.pp-popup--timer :is(.pp-group-title, .pp-width-title) {
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--muted-foreground);
+}
+.pp-popup--timer .pp-group + .pp-group { margin-top: 8px; }
+.pp-popup--timer .pp-item--active { font-weight: 600; }
+.pp-popup--orders .nxn-order-row {
+  margin: 0 6px 4px;
+  padding: 4px 0 8px 6px;
+  border-top: none;
+  border-bottom: 1px solid var(--border-default);
+  font-size: 15px;
+  gap: 8px;
+}
+.pp-popup--orders .nxn-order-row label { gap: 8px; }
+.pp-popup--orders .nxn-order-row small {
+  margin-inline-start: 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pp-popup--orders .nxn-order-row .nxn-order-input {
+  width: 60px;
+  height: 36px;
+  border-radius: 10px;
+}
+.pp-popup--orders .nxn-order-row button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.pp-popup--orders .nxn-order-row button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+.pp-popup--orders .pp-item-label { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .pp-popup--orders .nxn-order-row small { display: block; margin-inline-start: 0; }
+}
+@media (pointer: coarse) {
+  .pp-popup--timer :is(.pp-item, .pp-width-item),
+  .pp-popup--orders .nxn-order-row button { min-height: 44px; }
+}

@@ -42,6 +42,7 @@ import {
   type TimerTimingSettings,
   type TimerSmartCubeSettings,
   type TimerAttemptSplitOptions,
+  type TimerTrainingSettings,
   type TimerRandomDifficultySettings,
 } from '@cuberoot/shared/timer';
 import { useSyncExternalStore } from 'react';
@@ -244,7 +245,7 @@ export interface TimerSettings extends
    * Per-event target time (time-attack mode). Map keyed by EventId; missing or
    * null entries disable the indicator for that event. Positive integer ms only.
    */
-  targetMsByEvent: Record<string, number>;
+  targetMsByEvent: TimerTrainingSettings['targetMsByEvent'];
 
   /**
    * Daily solve-count goal. null / 0 / missing → disabled (no progress pill).

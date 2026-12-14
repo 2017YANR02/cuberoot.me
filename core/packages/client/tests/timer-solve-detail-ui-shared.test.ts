@@ -60,7 +60,7 @@ describe('shared timer solve detail UI', () => {
     })));
 
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(document.body.textContent).toContain('#3 · 10.00');
+    expect(document.body.textContent).toContain('#3 10.00');
     expect(document.body.textContent).toContain('Raw time: 10.00');
     expect(document.body.textContent).toContain('Nov 14, 2023, 10:13 PM');
     expect(document.body.textContent).toContain("R U R'");

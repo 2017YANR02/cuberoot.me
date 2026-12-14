@@ -155,10 +155,10 @@
 </template>
 <template name="nt-method-stage-options">
   <view class="nt-method-stage-options {{stages.length ? 'nt-method-stage-options--split' : ''}}">
-    <scroll-view scroll-y class="nt-method-stage-column" style="height: {{(methods.length > 5 ? 5 : methods.length) * 34}}px">
-      <button wx:for="{{methods}}" wx:key="key" class="nt-choice {{(activeMethod || selectedMethod) === item.key ? 'is-current' : ''}}" data-method="{{item.key}}" bindtap="chooseDifficultyMethod" hover-class="press-feedback" aria-pressed="{{(activeMethod || selectedMethod) === item.key}}">{{item.label}}</button>
+    <scroll-view scroll-y class="nt-method-stage-column" style="height: {{methods.length * 34}}px">
+      <button wx:for="{{methods}}" wx:key="key" class="nt-choice {{(activeMethod || selectedMethod) === item.key ? 'is-current' : ''}}" data-method="{{item.key}}" bindtap="chooseDifficultyMethod" hover-class="press-feedback" aria-pressed="{{(activeMethod || selectedMethod) === item.key}}"><text>{{item.label}}</text><template wx:if="{{!item.direct}}" is="nt-settings-icon" data="{{icon: 'chevron-right'}}" /></button>
     </scroll-view>
-    <scroll-view wx:if="{{stages.length}}" scroll-y class="nt-method-stage-column" style="height: {{(stages.length > 5 ? 5 : stages.length) * 34}}px">
+    <scroll-view wx:if="{{stages.length}}" scroll-y class="nt-method-stage-column" style="height: {{stages.length * 34}}px">
       <button wx:for="{{stages}}" wx:key="key" class="nt-choice {{activeMethod === selectedMethod && selectedStage === item.key ? 'is-current' : ''}}" data-stage="{{item.key}}" bindtap="chooseDifficultyStage" disabled="{{stagesDisabled}}" hover-class="press-feedback" aria-pressed="{{activeMethod === selectedMethod && selectedStage === item.key}}">{{item.label}}</button>
     </scroll-view>
   </view>

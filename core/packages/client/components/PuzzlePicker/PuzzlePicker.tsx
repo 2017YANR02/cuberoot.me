@@ -90,6 +90,8 @@ interface Props {
   showTriggerLabel?: boolean;
   triggerVariant?: TimerPuzzlePickerProps['triggerVariant'];
   openSubmenuOnHover?: boolean;
+  showSubmenuHeading?: boolean;
+  submenuFooter?: TimerPuzzlePickerProps['submenuFooter'];
   showArrow?: boolean;
   /** 是否显示每项的图标/文字徽标;纯文本 catalog 可关闭。 */
   showItemIcons?: boolean;
@@ -108,7 +110,7 @@ const menuLabel = (label: string): string => label.replaceAll('魔方', '').repl
 
 export default function PuzzlePicker({
   isZh = false, selectedEvent, selectedEvents, wcaEvents, availableEvents, onSelect, onToggle, linkFor, inDialog = false,
-  discovery, groups: suppliedGroups, additionalGroups, leadingGroups, placeholderLabel, triggerLabel: fixedTriggerLabel, showArrow = false, showTriggerIcon: triggerIcon, showTriggerLabel = false, triggerVariant, openSubmenuOnHover, showItemIcons = true, popupFooter, itemAction, dataNoTimer,
+  discovery, groups: suppliedGroups, additionalGroups, leadingGroups, placeholderLabel, triggerLabel: fixedTriggerLabel, showArrow = false, showTriggerIcon: triggerIcon, showTriggerLabel = false, triggerVariant, openSubmenuOnHover, showSubmenuHeading, submenuFooter, showItemIcons = true, popupFooter, itemAction, dataNoTimer,
 }: Props) {
   const showTriggerIcon = triggerIcon ?? true;
   const params = useParams();
@@ -220,6 +222,8 @@ export default function PuzzlePicker({
       showTriggerIcon={triggerIcon}
       triggerVariant={triggerVariant}
       openSubmenuOnHover={openSubmenuOnHover}
+      showSubmenuHeading={showSubmenuHeading}
+      submenuFooter={submenuFooter}
       selectedEvent={selectedEvent ?? ''}
       onSelect={onSelect}
       puzzleLabel={menuLabel(placeholderLabel ?? tr({ zh: '项目', en: 'Puzzle' }))}

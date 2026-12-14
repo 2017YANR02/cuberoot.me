@@ -83,7 +83,7 @@ export function TimerVideoReview({ scramble, cubeComparison, onComparisonWindow,
         disabled={busy} onClick={onSimulateCamera}>
         <Film size={18} aria-hidden /><span>{t('模拟', 'Simulate camera with a video')}</span>
       </button>}
-      {cubeComparison && <span className="review-cube-device" role="status">{t('智能魔方已连接', 'Smart cube connected')} · {cubeComparison.capture.device.name}</span>}
+      {cubeComparison && <span className="review-cube-device" role="status">{t('智能魔方已连接', 'Smart cube connected')}&ensp;{cubeComparison.capture.device.name}</span>}
     </ReviewSourceChooser></div>;
   return <div className="timer-video-review" data-source={mode} ref={reviewRegion} tabIndex={mode && -1}
     role={mode && 'region'} aria-label={mode && (mode === 'record' ? t('录制', 'Record') : t('视频复盘', 'Video reconstruction'))}>

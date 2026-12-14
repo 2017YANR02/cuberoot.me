@@ -452,7 +452,7 @@ export function timer333StepNotation(result: SolveResult, method: MethodId, lang
     moves.push(...stage.moves);
     const status = stage.failed ? TIMER_333_STEP_COPY.noSolution : stage.moves.length ? null : TIMER_333_STEP_COPY.skip;
     const name = timer333StageLabel(method, stage.head, language);
-    const label = status ? `${name} · ${status[language === 'en' ? 'en' : 'zh']}` : name;
+    const label = status ? `${name} ${status[language === 'en' ? 'en' : 'zh']}` : name;
     const moveText = stage.moves.join(' ');
     return { key: stage.head, label, fromIdx, toIdx: moves.length - 1, moves: stage.moves, moveText, text: `${moveText} // ${label}` };
   });

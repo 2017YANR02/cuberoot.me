@@ -270,12 +270,12 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
               </div>
               <div className="ff-node ff-node-key">
                 <span className="ff-n">{ffChain.nsub}</span>
-                <span className="ff-cap">{tr({ zh: '底面子状态 · 固定朝向', en: 'sub-states · fixed frame' })}</span>
+                <span className="ff-cap">{tr({ zh: '底面子状态，固定朝向', en: 'sub-states, fixed frame' })}</span>
               </div>
               <div className="ff-arr">
                 <span className="ff-op">{tr({ zh: '并整体旋转', en: 'fold rotations' })}</span>
                 <span className="ff-glyph" aria-hidden="true" />
-                <span className="ff-det">{tr({ zh: '24 朝向 · Burnside', en: '24 frames · Burnside' })}</span>
+                <span className="ff-det">{tr({ zh: '24 朝向，Burnside', en: '24 frames, Burnside' })}</span>
               </div>
               <div className="ff-node">
                 <span className="ff-n">{ffChain.reorient}</span>
@@ -284,7 +284,7 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
               <div className="ff-arr">
                 <span className="ff-op">{tr({ zh: '并镜像', en: 'fold mirror' })}</span>
                 <span className="ff-glyph" aria-hidden="true" />
-                <span className="ff-det">{tr({ zh: '+反射 · Burnside', en: '+reflection · Burnside' })}</span>
+                <span className="ff-det">{tr({ zh: '+反射，Burnside', en: '+reflection, Burnside' })}</span>
               </div>
               <div className="ff-node">
                 <span className="ff-n">{ffChain.mirror}</span>
@@ -307,7 +307,7 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
               zh: 'FF = 底面;FL = 底层(整层复原);Fixed = 单色底;CN = 六色底。',
               en: 'FF = first face; FL = first layer (a fully solved layer); Fixed = fixed reference color; CN = color-neutral (best over all 6 colors).',
             })}
-            {data.stat.note ? ` · ${data.stat.note}` : ''}
+            {data.stat.note ? ` ${data.stat.note}` : ''}
           </div>
         )}
         {/* fixff 专属:配套底面状态图库(258 去旋转 / 140 去镜像)。它与上面分布是同一子问题,

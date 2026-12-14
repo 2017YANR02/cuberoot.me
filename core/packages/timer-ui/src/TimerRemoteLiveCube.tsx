@@ -9,7 +9,7 @@ export function TimerRemoteLiveCube({ playerId, live, ownerLabel, reconnecting =
   const tr = (text: { en: string; zh: string }) => text[language];
   return (
     <div className="shell-corner-net net-remote-cube-slot">
-      {ownerLabel && <div className="net-cube-owner">{ownerLabel} · {tr({ zh: '实况', en: 'live' })}</div>}
+      {ownerLabel && <div className="net-cube-owner">{ownerLabel}&ensp;{tr({ zh: '实况', en: 'live' })}</div>}
       <div className="shell-corner-net-imgbox">
         <div
           className="timer-live-cube"

@@ -114,7 +114,7 @@ export function TimerDeviceCenter({
       </button> : nativeMenu ? <button type="button" ref={triggerRef} data-no-timer aria-haspopup="menu"
         aria-label={ariaLabel} className="shell-device-center-trigger timer-native-menu-trigger" onClick={async event => {
           const id = await nativeMenu(event.currentTarget, { groups: [{ label: '', items: rows.map(({ item, asset }) => ({
-            id: item.id, label: [item.label, item.detail].filter(Boolean).join(' · '), disabled: item.disabled,
+            id: item.id, label: [item.label, item.detail].filter(Boolean).join(' '), disabled: item.disabled,
             iconClass: asset,
           })) }] });
           items.find(item => item.id === id)?.onSelect();

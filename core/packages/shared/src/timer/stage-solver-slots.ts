@@ -93,7 +93,7 @@ export function halfSlotMenus(stage: number, face: number, sel: HalfSlotSelectio
     const edge = stageSlotColors(face, i);
     for (const [column, colors] of [bottoms[face] + edge, edge].entries()) {
       const value = [...colors].sort().join('');
-      options.push({ value, chips: [colors], label: slot, ariaLabel: slot + ' · ' + names(colors) + (column ? local('棱', ' edge') : local('角', ' corner')), row: i + 2, column: column + 2 });
+      options.push({ value, chips: [colors], label: slot, ariaLabel: slot + ' ' + names(colors) + (column ? local('棱', ' edge') : local('角', ' corner')), row: i + 2, column: column + 2 });
     }
   }
   if (exactPiece(sel.piece) && !options.some(o => o.value === sel.piece)) {

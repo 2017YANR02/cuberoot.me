@@ -57,7 +57,7 @@ describe('shared training state generators', () => {
     }
   }, 60_000);
   it.each([['cfzb', 'zbls'], ['eocp', 'll'], ['ollcp', 'll'], ['l10p', 'cmll']] as const)('exports %s through a supported csTimer type and restores its original identity', (event, key) => {
-    const exported = exportTimerCstimerJson({ [event]: [{ id: 'test', event, ts: 1000, timeMs: 500, scramble: 'R U', penalty: 'ok' }] });
+    const exported = exportTimerCstimerJson({ [event]: [{ id: 'test', event, ts: 1000, timeMs: 500, scramble: 'R U', penalty: 'ok' as const }] });
     const outer = JSON.parse(exported.json);
     const meta = JSON.parse(outer.properties.sessionData);
     expect(meta['1']).toMatchObject({ opt: { scrType: key }, cuberootEvent: event });

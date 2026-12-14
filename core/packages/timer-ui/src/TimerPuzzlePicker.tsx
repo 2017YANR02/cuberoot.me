@@ -2,8 +2,10 @@ import { insideFlyoutTriangle, MENU_AIM_DELAY, type HoverPoint } from './menu-ai
 import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { methodStageLabel, variantLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
 import { CubingIcon } from '@cuberoot/event-icon';
+import { NxNOrderInputRow } from './NxNOrderInput';
+import { TIMER_ORDER_MIN, TIMER_ORDER_MAX, isTimerCustomCube, eventInfo } from '@cuberoot/shared/timer/types';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
-import { Boxes, ChevronDown, ChevronRight, Star } from 'lucide-react';
+import { Boxes, Check, ChevronDown, ChevronRight, Star } from 'lucide-react';
 import type { NativeTimerMenu } from './native-timer-menu';
 import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
@@ -38,6 +40,8 @@ export interface TimerPuzzlePickerGroup {
 
 export interface TimerPuzzlePickerProps extends TimerOverlayControlProps {
   readOnly?: boolean;
+  /** Solo timer supports orders beyond the fixed WCA shortcuts. */
+  customOrderLanguage?: 'zh' | 'en';
   /** Present flat event catalogs in the host system picker. */
   nativeEventMenu?: import('./native-timer-menu').NativeTimerMenu;
   /** Optional catalog discovery; shared behavior, labels and storage scope supplied by host. */
@@ -46,6 +50,8 @@ export interface TimerPuzzlePickerProps extends TimerOverlayControlProps {
     clearLabel: string;
     emptyLabel: string;
     resultsLabel: string;
+    /** Resolve exact searches and saved IDs outside the visible presets. */
+    resolveItem?: (id: string) => (TimerPuzzlePickerItem & { parentId: string }) | undefined;
   } & ({
     storageKey: string;
     recentLabel: string;
@@ -72,6 +78,7 @@ export interface TimerPuzzlePickerProps extends TimerOverlayControlProps {
   showItemIcons?: boolean;
   showMenuHeadings?: boolean;
   showSubmenuHeading?: boolean;
+  submenuFooter?: (parentId: string, choose: (id: string) => void) => ReactNode;
   submenuLabel?: string;
   /** Mouse hover opens both levels at the current selection. Touch remains click-driven. */
   openOnHover?: boolean;
@@ -88,6 +95,7 @@ export interface TimerPuzzlePickerProps extends TimerOverlayControlProps {
  */
 export function TimerPuzzlePicker({
   readOnly = false,
+  customOrderLanguage,
   nativeEventMenu,
   dataNoTimer,
   discovery,
@@ -107,6 +115,7 @@ export function TimerPuzzlePicker({
   showItemIcons = true,
   showMenuHeadings = true,
   showSubmenuHeading = showMenuHeadings,
+  submenuFooter,
   submenuLabel,
   openOnHover = false,
   openSubmenuOnHover = openOnHover,
@@ -216,23 +225,32 @@ export function TimerPuzzlePicker({
     ? item.children.map(child => ({ ...child, detail: `${group.label} / ${item.label}` }))
     : [{ ...item, detail: group.label }]));
   const uniqueLeaves = [...new Map(leaves.map(item => [item.id, item])).values()];
-  const shortcutItems = (ids: string[]) => ids.flatMap(id => { const item = uniqueLeaves.find(item => item.id === id); return item ? [item] : []; });
+  const shortcutItems = (ids: string[]) => ids.flatMap(id => {
+    const item = uniqueLeaves.find(item => item.id === id) ?? discovery?.resolveItem?.(id);
+    return item ? [item] : [];
+  });
   const shortcuts: TimerPuzzlePickerGroup[] = shortcutsConfig ? [
     { id: 'picker-favorites', label: shortcutsConfig.favoritesLabel, items: shortcutItems(preferences.favorites) },
     { id: 'picker-recent', label: shortcutsConfig.recentLabel, items: shortcutItems(preferences.recent) },
   ].filter(group => group.items.length) : [];
   const normalizeSearch = (value: string) => value.normalize('NFKC').toLocaleLowerCase().replace(/[\s×_-]+/g, '');
   const needle = normalizeSearch(query);
+  const exact = needle && discovery?.resolveItem?.(query.normalize('NFKC').trim());
   const menuGroups: TimerPuzzlePickerGroup[] = needle && discovery
-    ? [{ id: 'picker-search', label: discovery.resultsLabel, items: uniqueLeaves.filter(item => normalizeSearch(`${item.id} ${item.label} ${item.searchText ?? ''} ${item.detail}`).includes(needle)) }]
+    ? [{ id: 'picker-search', label: discovery.resultsLabel, items: exact ? [exact] : uniqueLeaves.filter(item => normalizeSearch(`${item.id} ${item.label} ${item.searchText ?? ''} ${item.detail}`).includes(needle)) }]
     : [...groups.slice(0, groups[0]?.id === 'wca' ? 1 : 0), ...shortcuts, ...groups.slice(groups[0]?.id === 'wca' ? 1 : 0)];
   const submenu = availableItems.find(item => item.id === submenuId && item.children?.length);
+  const resolved = discovery?.resolveItem?.(selectedPuzzle);
   const selectedItem = groups
     .flatMap((group) => group.items)
-    .find((item) => item.id === selectedPuzzle || item.children?.some(child => child.id === selectedPuzzle));
+    .find((item) => item.id === resolved?.parentId || item.id === selectedPuzzle || item.children?.some(child => child.id === selectedPuzzle));
   const useSystemPicker = nativeEventMenu && !discovery;
   const selectedChild = selectedItem?.children?.find(item => item.id === selectedPuzzle);
-  const selectedChoice = selectedChild ?? selectedItem;
+  const custom = customOrderLanguage && isTimerCustomCube(selectedPuzzle) ? eventInfo(selectedPuzzle) : null;
+  const order = custom ? Number(custom.id.slice(3)) : TIMER_ORDER_MIN;
+  const selectedChoice = custom
+    ? { id: custom.id, label: customOrderLanguage === 'zh' ? custom.nameZh : custom.nameEn, textLabel: String(order) }
+    : selectedChild ?? resolved ?? selectedItem;
   const triggerText = triggerLabel ?? (selectedChild && !selectedChild.iconClass && !selectedChild.textLabel
     ? selectedChild.label : undefined);
 
@@ -242,6 +260,11 @@ export function TimerPuzzlePicker({
     changeOpen(false, reason);
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
   }, [changeOpen]);
+
+  const choose = (id: string) => {
+    select(id);
+    close('select', true);
+  };
 
   const closeSubmenu = useCallback(() => {
     const parent = submenuId;
@@ -294,7 +317,7 @@ export function TimerPuzzlePicker({
   const panelStyle = usePopoverPosition({
     open, triggerRef, panelRef, allowAnchorOverlap: true,
     contentKey: JSON.stringify([submenuId, query, compact, menuGroups.map(group => group.items.length)]),
-    scrollColumnSelector: hasSubmenus ? '.pp-cascade-column' : undefined,
+    scrollColumnSelector: searchOnly ? undefined : '.pp-cascade-column',
   });
 
   // Keep short submenus near their parent without moving the main column.
@@ -303,7 +326,8 @@ export function TimerPuzzlePicker({
     const parent = submenuId && parentRefs.current.get(submenuId);
     const main = column?.previousElementSibling;
     const first = column?.firstElementChild as HTMLElement | null;
-    const last = column?.querySelector<HTMLButtonElement>('button:last-of-type');
+    // The trailing width probe is invisible. Include any custom footer in the alignment.
+    const last = column?.querySelector<HTMLElement>(':scope > :nth-last-child(2)');
     const choice = column?.querySelector('button');
     if (!open || !openSubmenuOnHover || !parent || !main || !column || !first || !last || !choice) return;
     const align = () => {
@@ -371,6 +395,12 @@ export function TimerPuzzlePicker({
             const id = await nativeEventMenu(event.currentTarget, {
               groups,
               selected: selectedPuzzle,
+              ...(customOrderLanguage && { orderInput: {
+                label: customOrderLanguage === 'zh' ? '自定义阶数' : 'Custom order',
+                cancel: customOrderLanguage === 'zh' ? '取消' : 'Cancel',
+                apply: customOrderLanguage === 'zh' ? '应用' : 'Apply',
+                min: TIMER_ORDER_MIN, max: TIMER_ORDER_MAX, value: order,
+              } }),
             });
             if (id !== undefined) select(id);
           }}>{triggerContent}</button>
@@ -411,12 +441,12 @@ export function TimerPuzzlePicker({
       </button>
       )}
       <TimerMenuPresence>{open && !useSystemPicker && (
-        <TimerMenuSurface anchorRef={triggerRef} className={`pp-popup${hasSubmenus ? ' pp-popup--nested' : ''}${discovery ? ' pp-popup--discovery' : ''}${searchOnly ? ' pp-popup--search-only' : ''}`} id={popupId} ref={panelRef} role="menu"
+        <TimerMenuSurface anchorRef={triggerRef} className={`pp-popup${dataNoTimer ? ' pp-popup--timer' : ''}${customOrderLanguage ? ' pp-popup--orders' : ''}${hasSubmenus ? ' pp-popup--nested' : ''}${discovery ? ' pp-popup--discovery' : ''}${searchOnly ? ' pp-popup--search-only' : ''}`} id={popupId} ref={panelRef} role="menu"
           popover="manual" style={panelStyle} onScrollCapture={resetAim}
           data-site-surface={hasSubmenus || searchOnly ? 'popover' : undefined}
           onKeyDown={event => {
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-            if (event.target instanceof HTMLInputElement && event.key !== 'ArrowDown') return;
+            if (event.target instanceof HTMLInputElement && (!discovery || event.key !== 'ArrowDown')) return;
             const menu = (event.target as Element).closest('[role="menu"]');
             const items = [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
               .filter(item => item.closest('[role="menu"]') === menu);
@@ -428,12 +458,18 @@ export function TimerPuzzlePicker({
             items[next].focus();
           }}>
 
-          <div className={hasSubmenus ? 'pp-cascade-column' : searchOnly ? 'pp-search-column' : undefined}>
+          <div className={searchOnly ? 'pp-search-column' : 'pp-cascade-column'}>
           {discovery && <div className="pp-discovery">
             <SearchInput value={query} onChange={value => {
               setQuery(value); setSubmenuId(null);
               if (searchResultsRef.current) searchResultsRef.current.scrollTop = 0;
             }}
+              onKeyDown={event => {
+                if (exact && event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  choose(exact.id);
+                }
+              }}
               placeholder={discovery.searchLabel} clearLabel={discovery.clearLabel} />
             {shortcutsConfig && selectedChoice && <button type="button" className="pp-favorite" aria-pressed={preferences.favorites.includes(selectedPuzzle)}
               aria-label={preferences.favorites.includes(selectedPuzzle) ? shortcutsConfig.unfavoriteLabel : shortcutsConfig.favoriteLabel}
@@ -444,6 +480,9 @@ export function TimerPuzzlePicker({
           </div>}
           {wrapResults(<>
           {needle && !menuGroups[0]?.items.length && <p className="pp-empty" role="status">{discovery?.emptyLabel}</p>}
+          {customOrderLanguage && <NxNOrderInputRow showRange language={customOrderLanguage}
+            initial={order} min={TIMER_ORDER_MIN} max={TIMER_ORDER_MAX}
+            choose={value => choose(`nxn${value}`)} />}
           {menuGroups.map((group) => (
             <div className="pp-group" key={group.id}>
               {showMenuHeadings && group.label && <div className="pp-group-title">{group.label}</div>}
@@ -471,8 +510,7 @@ export function TimerPuzzlePicker({
                       }}
                       onClick={() => {
                         if (hasChildren) { openSubmenuWithFocus(item.id); return; }
-                        select(item.id);
-                        close('select', true);
+                        choose(item.id);
                       }}
                       role="menuitem"
                       type="button"
@@ -491,18 +529,20 @@ export function TimerPuzzlePicker({
           {submenu && <div key={submenu.id} className="pp-cascade-column pp-cascade-options" ref={submenuRef}
             onPointerEnter={resetAim} id={`${popupId}-submenu`} role="menu" aria-label={submenuLabel ?? submenu.label}
             onKeyDown={event => {
-              if (event.key === 'ArrowLeft') { event.preventDefault(); closeSubmenu(); }
+              if (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement)) { event.preventDefault(); closeSubmenu(); }
             }}>
             {showSubmenuHeading && <div className="pp-group-title">{submenuLabel ?? submenu.label}</div>}
             {submenu.children!.map(item => (
               <button key={item.id} type="button" role="menuitem" disabled={item.disabled}
                 aria-current={item.id === selectedPuzzle ? 'page' : undefined}
                 className={`pp-item${item.id === selectedPuzzle ? ' pp-item--active' : ''}`}
-                onClick={() => { onSelect(item.id); close('select', true); }}>
+                onClick={() => choose(item.id)}>
                 {showItemIcons && (item.iconClass || item.textLabel) && renderIcon(item)}
                 <span className="pp-item-label">{item.label}</span>
+                {resolved && item.id === selectedPuzzle && <Check className="pp-item-check" size={14} aria-hidden="true" />}
               </button>
             ))}
+            {submenuFooter?.(submenu.id, choose)}
             <div className="timer-menu-width" aria-hidden="true" inert>
               {groups.flatMap(group => group.items.map(parent => parent.children?.length ? (
                 <div key={group.id + ':' + parent.id}>

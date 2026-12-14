@@ -181,9 +181,9 @@ function subsetDotTitle(colors: ColorLetter[], winner?: ColorLetter): string {
 
 const baseExamples: { colors: ColorLetter[]; highlight?: ColorLetter; zh: string; en: string }[] = [
   { colors: ['W'], zh: '单色底', en: 'Single' },
-  { colors: ['W', 'Y'], highlight: 'Y', zh: '双色底 · 黄底最优', en: 'Dual · yellow is best' },
-  { colors: ['W', 'Y', 'R', 'O'], highlight: 'O', zh: '四色底 · 橙底最优', en: 'Four colors · orange is best' },
-  { colors: [...COLOR_LETTERS], highlight: 'G', zh: '六色底 · 绿底最优', en: 'All six · green is best' },
+  { colors: ['W', 'Y'], highlight: 'Y', zh: '双色底 黄底最优', en: 'Dual, yellow is best' },
+  { colors: ['W', 'Y', 'R', 'O'], highlight: 'O', zh: '四色底 橙底最优', en: 'Four colors, orange is best' },
+  { colors: [...COLOR_LETTERS], highlight: 'G', zh: '六色底 绿底最优', en: 'All six, green is best' },
 ];
 
 // 稀有卡顶标签:统一走方法+阶段菜单口径 + 步数。
@@ -298,7 +298,7 @@ function ScrambleCard({ event, scramble, m, lp, isZh, ssTarget, color, dotColors
         : analysis?.metric ? stageMenuLabel(analysis.metric, lang === 'zh') : '',
       analysis?.step != null ? `${analysis.step} ${{ zh: '步', en: 'moves' }[lang]}` : '',
     ].filter(Boolean).join(' ');
-    return condition + (analysis?.prob ? ` · ${analysis.prob}` : '');
+    return condition + (analysis?.prob ? ` ${analysis.prob}` : '');
   };
   const reconParams = buildReconSubmitQuery(wcaToReconEvent(m?.e || event), scramble, '', {
     practice: true, optimal, competition: m, sourceColors: dotList.join(''), sourceEn: describeSource('en'), sourceZh: describeSource('zh'),
@@ -646,7 +646,7 @@ function RecentScramblesBrowser({ data, dist, eventsJson, isZh, lp, groups, date
         const colors = subsetColorsOf(entry.subsetKey);
         const prob = Number.isFinite(entry.p) ? formatProb(entry.p) ?? '' : '';
         const tag = event === '333' ? rarityTag(entry.uiVariant, entry.metric, entry.step, isZh)
-          : tr({ zh: `${eventDifficulty ? '整解' : '打乱'} ${entry.step} 步`, en: `${eventDifficulty ? 'Optimal' : 'Scramble'} · ${entry.step} moves` });
+          : tr({ zh: `${eventDifficulty ? '整解' : '打乱'} ${entry.step} 步`, en: `${eventDifficulty ? 'Optimal' : 'Scramble'} ${entry.step} moves` });
         return <ScrambleCard key={entry.id} browse event={event} lp={lp} isZh={isZh}
           scramble={optimal ?? source?.scr[entry.id] ?? ''} optimal={!!optimal} m={source?.meta[entry.id]}
           color={entry.color || undefined} dotColors={colors} dotTitle={colors.length ? subsetDotTitle(colors, entry.color || undefined) : undefined}
@@ -687,7 +687,7 @@ function RecentArchiveResults({ variant, stage, colors, moves, method, metric, p
   </div>;
   const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
   return <>
-    <p className="rs-browser-note" role="status">{tr({ zh: `${result.total} 条打乱 · 第 ${page} / ${pages} 页`, en: `${result.total} scrambles · Page ${page} of ${pages}` })}</p>
+    <p className="rs-browser-note" role="status">{tr({ zh: `${result.total} 条打乱 第 ${page} / ${pages} 页`, en: `${result.total} scrambles Page ${page} of ${pages}` })}</p>
     {!result.scrambles.length && <p className="rs-browser-note">{tr({ zh: '这一页没有符合条件的打乱', en: 'No matching scrambles on this page' })}</p>}
     <div className="rs-cards rs-browser-cards">
       {result.scrambles.map(m => {

@@ -46,7 +46,7 @@ export function TimerRoomPlayers({ room, currentPlayerId, language, precision, n
         {player.id === room.admin && <ShieldCheck size={14} aria-label={copy.host} />}
         {player.iso2 && <Flag iso2={player.iso2} className="timer-room-player-flag" />}
         {mine && onRename ? <button className="timer-room-player-name" type="button" title={copy.rename} onClick={() => onRename(player.name)}>{name} {copy.me}</button>
-          : <span className="timer-room-player-name" title={player.wcaId ? `${name} · ${player.wcaId}` : name}>{name}{mine && ` ${copy.me}`}</span>}
+          : <span className="timer-room-player-name" title={player.wcaId ? `${name} ${player.wcaId}` : name}>{name}{mine && ` ${copy.me}`}</span>}
         <span className="timer-room-player-score" aria-label={copy.score}>{winners.includes(player.id) && <Trophy size={12} />}{room.scores[player.id] ?? 0}</span>
         <span className="timer-room-player-status">{status}</span>
         {canViewPlayer?.(player.id) && onViewPlayer && <button type="button" className="timer-room-player-view" aria-label={`${copy.view}: ${name}`} aria-pressed={viewedPlayerId === player.id} onClick={() => onViewPlayer(player.id)}><Eye size={16} /></button>}

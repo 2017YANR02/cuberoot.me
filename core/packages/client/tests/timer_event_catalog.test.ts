@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   EVENTS,
+  decodeTimerSolve,
+  exportTimerCstimerJson,
+  exportTimerSolvesCsv,
+  generateTimerScramble,
   TIMER_EVENT_PICKER_GROUPS,
   TIMER_333_SCRAMBLE_TYPES,
   timerPuzzleSelection,
@@ -22,6 +26,8 @@ import {
   toWcaSpelling,
   type EventId,
 } from '@cuberoot/shared/timer';
+import { generateSeededTimerScramble } from '@cuberoot/shared/timer/seeded/generate';
+import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
 import { nxnSizeForEvent } from '@/app/[lang]/timer/_lib/cube/colors';
 import { cstimerEvent } from '@/lib/cstimer-scramble';
 import { NATIVE_PUZZLES, NATIVE_PUZZLE_IDS } from '@cuberoot/puzzle-solvers/native-puzzles';
@@ -240,5 +246,32 @@ describe('shared timer event picker catalog', () => {
     expect(timerWcaScrambleEventId('333ni')).toBe('333');
     expect(timerWcaScrambleEventId('custom')).toBeNull();
     expect(timerWcaScrambleEventId('magic')).toBeNull();
+  });
+});
+
+describe('custom orders in the solo timer', () => {
+  it('keeps WCA shortcuts distinct and rejects invalid order IDs', () => {
+    for (const id of ['nxn7', 'nxn08', 'nxn8.5', 'nxn301', 'nxnInfinity']) expect(timerEventIdFromSelector(id)).toBeNull();
+    expect(timerEventIdFromSelector('nxn300')).toBe('nxn300');
+    expect(timerEventNxnSize('nxn8')).toBe(8);
+    expect(timerEventPickerName('nxn8', 'zh')).toBe('8阶');
+    expect(timerSupportsRealWcaScrambles('nxn8')).toBe(false);
+  });
+
+  it('uses the selected order for random moves, seeds and history exchange', async () => {
+    const event = 'nxn10';
+    const result = await generateTimerScramble({ event }, { random: () => .99 });
+    if (!result.ok) throw new Error(result.code);
+    expect(result.scramble.split(' ')).toHaveLength(160);
+    expect(result.scramble).toContain('5Bw');
+    const request = { event, ticket: { seed: 'order', index: 1, revision: 0 } } as const;
+    const seeded = generateSeededTimerScramble(request);
+    expect(seeded.scramble.split(' ')).toHaveLength(160);
+    expect(generateSeededTimerScramble(request)).toEqual(seeded);
+    const solve = { id: 'order', event, timeMs: 5000, ts: 1000, penalty: 'ok', scramble: result.scramble } as const;
+    expect(decodeTimerSolve(solve, event)?.event).toBe(event);
+    expect(exportTimerSolvesCsv({ [event]: [solve] }).solveCount).toBe(1);
+    const exported = exportTimerCstimerJson({ [event]: [solve] });
+    expect(parseCstimerExport(exported.json)[0].solves[0].event).toBe(event);
   });
 });

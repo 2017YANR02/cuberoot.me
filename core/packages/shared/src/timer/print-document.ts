@@ -86,5 +86,5 @@ export function timerPrintScrambleSource(
     : kind === 'random'
       ? copy.sourceRandom
       : copy.sourceManual;
-  return detail ? `${label} · ${detail}` : label;
+  return detail ? `${label} ${detail}` : label;
 }

@@ -7,7 +7,7 @@
  */
 
 import type { EventId, Solve } from './types';
-import { EVENTS, eventInfo } from './types';
+import { timerExportEventIds, eventInfo, isTimerCustomCube } from './types';
 
 /** Upstream has no dedicated generator for these goals; retain our identity separately. */
 export const CSTIMER_TRAINING_FALLBACKS = { cfzb: 'zbls', eocp: 'll', ollcp: 'll', l10p: 'cmll' } as const;
@@ -206,10 +206,10 @@ export function exportTimerCstimerJson(byEvent: Partial<Record<EventId, Solve[]>
   // Stable ordering: follow EVENTS list (WCA first, then BLD, etc.) so
   // session ids are deterministic across exports.
   const sessionsToEmit: Array<{ event: EventId; solves: Solve[] }> = [];
-  for (const e of EVENTS) {
-    const arr = byEvent[e.id];
+  for (const event of timerExportEventIds(byEvent)) {
+    const arr = byEvent[event];
     if (!arr || arr.length === 0) continue;
-    sessionsToEmit.push({ event: e.id, solves: arr });
+    sessionsToEmit.push({ event, solves: arr });
   }
 
   const outer: Record<string, unknown> = {};
@@ -223,9 +223,9 @@ export function exportTimerCstimerJson(byEvent: Partial<Record<EventId, Solve[]>
     const info = eventInfo(entry.event);
     sessionData[sid] = {
       name: info.nameEn,
-      opt: { scrType: EVENT_TO_CSTIMER_SCRTYPE[entry.event] },
+      opt: { scrType: isTimerCustomCube(entry.event) ? 'input' : EVENT_TO_CSTIMER_SCRTYPE[entry.event] },
       rank: idx + 1,
-      ...(Object.prototype.hasOwnProperty.call(CSTIMER_EVENT_FALLBACKS, entry.event) ? { cuberootEvent: entry.event } : {}),
+      ...(isTimerCustomCube(entry.event) || Object.prototype.hasOwnProperty.call(CSTIMER_EVENT_FALLBACKS, entry.event) ? { cuberootEvent: entry.event } : {}),
     };
     totalSolves += entry.solves.length;
   });

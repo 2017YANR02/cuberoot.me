@@ -1,4 +1,4 @@
-import type { EventId, TimerScrambleSourceKind } from './types';
+import { isTimerCustomCube, type EventId, type TimerScrambleSourceKind } from './types';
 
 /**
  * The cubing.js event ids used by the shared timer runtime.
@@ -166,8 +166,9 @@ export const TIMER_SCRAMBLE_CAPABILITIES = Object.freeze({
 
 /** Runtime-safe lookup for URL/import values that may only pretend to be EventId. */
 export function timerScrambleCapability(event: string): TimerScrambleCapability | null {
+  if (isTimerCustomCube(event)) return { kind: 'shared', provider: 'native-random-move' };
   if (!Object.prototype.hasOwnProperty.call(TIMER_SCRAMBLE_CAPABILITIES, event)) return null;
-  return TIMER_SCRAMBLE_CAPABILITIES[event as EventId];
+  return TIMER_SCRAMBLE_CAPABILITIES[event as keyof typeof TIMER_SCRAMBLE_CAPABILITIES];
 }
 
 /**

@@ -922,7 +922,7 @@ export function formatNetRoomStandings(
   const copy = TIMER_ROOM_HISTORY_COPY[language];
   const heading = TIMER_ROOM_TOOLBAR_COPY[language];
   return [
-    heading.room + ' ' + room.code + ' · ' + heading.round + ' ' + room.round,
+    heading.room + ' ' + room.code + ' ' + heading.round + ' ' + room.round,
     [copy.rank, copy.player, copy.event, copy.wins, copy.best, 'ao5', 'ao12', copy.mean].join('\t'),
     ...standings.map(({ rank, player, event, wins, stats }) => [
       rank, timerRoomPlayerName(player, language).replace(/\s+/g, ' ').trim(), timerEventPickerName(event, language), wins,

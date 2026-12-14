@@ -12,7 +12,7 @@ export function TimerTrainingTimingStatus({ mode, phase, matched, language }: {
   mode?: TimerTrainingSettings['trainingStartMode']; phase: string; matched: boolean; language: 'en' | 'zh';
 }) {
   const copy = mode && phase === 'inspecting'
-    ? { zh: '观察中 · 起手后自动记录分段', en: 'Observing · turn to record the attempt' }
+    ? { zh: '观察中，起手后自动记录分段', en: 'Observing, turn to record the attempt' }
     : mode === 'manual' && (phase === 'idle' || phase === 'stopped') && matched
       ? { zh: '按空格或点击计时区开始观察', en: 'Press Space or tap the timer to start observation' } : null;
   return copy ? <div className="timer-live-tps">{copy[language]}</div> : null;

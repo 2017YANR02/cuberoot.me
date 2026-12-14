@@ -242,9 +242,9 @@ export function TimerManualEntryModal({
                 role="status"
               >
                 {validation.mbld.result}
-                {' · '}
+                {' '}
                 {labels.mbldPoints(validation.mbld.points)}
-                {validation.mbld.dnf && <> · {labels.mbldDnf}</>}
+                {validation.mbld.dnf && <>&ensp;{labels.mbldDnf}</>}
               </div>
             ) : visibleError ? (
               <div className="timer-manual-entry__error" id={errorId} role="status">{visibleError}</div>

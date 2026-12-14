@@ -13,11 +13,16 @@
   align-items: center;
   min-width: 0;
 }
-/* The open rail and full-screen view share the title's type size, including
-   controls supplied by the stage solver and the step-by-step view. */
-:is(.solver-panel[data-open='true'], .solver-sheet) :is(button, select, input, textarea, label, code, span, small, strong, p, div, li, dt, dd, h2, h3):not([aria-hidden='true']) {
-  font-size: inherit !important;
-  font-weight: inherit !important;
+.solver-panel[data-open='true'], .solver-sheet {
+  font-size: 15px;
+  line-height: 1.4;
+}
+:is(.solver-panel, .solver-sheet) :is(.solver-view-select, .stsv-method-controls .pp-trigger) {
+  font-size: 15px;
+  font-weight: 500;
+}
+:is(.solver-panel, .solver-sheet) :is(.stsv-sol-len, .stsv-sols-count, .stsv-hint) {
+  font-size: 13px;
 }
 .solver-panel-head {
   display: inline-flex;

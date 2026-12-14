@@ -79,7 +79,7 @@ function StatisticsBody({ compId, scramble, optimalScramble, solutionScramble = 
       if (color) params.set('bottom', color);
     }
     const display = value ?? tr({ zh: '求解', en: 'Solve' });
-    return renderLink(`/timer?${params}`, `${variantLabel(variant, isZh)} · ${stageMenuLabel(stage, isZh)} · ${display}`, <b>{display}</b>);
+    return renderLink(`/timer?${params}`, `${variantLabel(variant, isZh)} ${stageMenuLabel(stage, isZh)} ${display}`, <b>{display}</b>);
   };
 
   const header = (
@@ -113,7 +113,7 @@ function StatisticsBody({ compId, scramble, optimalScramble, solutionScramble = 
             {COMP_STEP_STAGES.std.map((_, index) => <td key={index}>
               {index < COMP_STEP_STAGES[variant].length
                 ? renderValue(variant, index)
-                : <span aria-label={tr({ zh: '不适用', en: 'Not applicable' })}>·</span>}
+                : <span aria-label={tr({ zh: '不适用', en: 'Not applicable' })}>—</span>}
             </td>)}
           </tr>)}</tbody>
         </table>

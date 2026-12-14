@@ -84,7 +84,7 @@ export const TimerPrintController = forwardRef<
       if (cancelled) return;
 
       const copy = TIMER_PRINT_DOCUMENT_COPY[snapshot.language];
-      const title = `${copy.timer} · ${timerEventPickerName(snapshot.event, snapshot.language)}`;
+      const title = `${copy.timer} ${timerEventPickerName(snapshot.event, snapshot.language)}`;
       await snapshot.transport(title);
     };
 

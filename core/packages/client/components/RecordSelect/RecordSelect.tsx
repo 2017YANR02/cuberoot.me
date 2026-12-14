@@ -181,6 +181,7 @@ export function RecordSelect({ value, onChange, onFocus, className, records, pla
             <button
               key={code}
               type="button"
+              aria-pressed={value === code}
               className={`record-select-item${value === code ? ' record-select-item--active' : ''}`}
               onMouseDown={e => { e.preventDefault(); select(code); }}
             >

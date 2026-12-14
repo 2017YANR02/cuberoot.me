@@ -23,9 +23,9 @@ export default function CfopPairComparison({ solve, rotation, slots, references,
     <div className="cfop-pair-toolbar"><h4>{tr({ zh: 'F2L 同槽对照', en: 'Same-slot F2L comparison' })}</h4>
     <div className="rc-actions">{slots.slots.map(item =>
       <button type="button" key={item.slot} className="rc-action rc-action--ghost" aria-pressed={item.slot === active}
-        onClick={() => onSelect(item.slot === active ? null : item.slot)}>F{item.order} · {item.slot}</button>)}</div></div>
+        onClick={() => onSelect(item.slot === active ? null : item.slot)}>F{item.order}&ensp;{item.slot}</button>)}</div></div>
     {pair && <article key={pair.slot} data-site-surface="panel">
-      <h4>F{pair.order} · {pair.slot}</h4>
+      <h4>F{pair.order}&ensp;{pair.slot}</h4>
       {pair.free ? <p>{tr({ zh: '十字完成时已就位。', en: 'Already in place when the cross finished.' })}</p>
         : !preview ? <p>{tr(pending ? { zh: '正在核对原局和参考路线…', en: 'Checking the recorded and reference lines…' }
           : { zh: '没有可独立核对的同槽片段。', en: 'No independently verifiable segment for this slot.' })}</p>
@@ -36,7 +36,7 @@ export default function CfopPairComparison({ solve, rotation, slots, references,
             { title: tr({ zh: '原解', en: 'Recorded' }), alg: preview.original, count: reference.userTurns },
             { title: tr({ zh: '同槽参考', en: 'Same-slot reference' }), alg: reference.refSolution, count: reference.refTurns },
           ].map(line => <section key={line.title} aria-label={line.title}>
-            <strong>{line.title}{line.count != null && ` · ${line.count} HTM`}</strong>
+            <strong>{line.title}{line.count != null && ` ${line.count} HTM`}</strong>
             {line.alg ? <><p dir="ltr">{line.alg}</p>{renderPairPlayer?.(preview.setup, line.alg, pair.slot, rotation)}</>
               : <p>{tr(line.count === 0 ? { zh: '目标已满足。', en: 'Target already satisfied.' }
                 : { zh: '暂无可验证的参考路线。', en: 'No verified reference line available.' })}</p>}

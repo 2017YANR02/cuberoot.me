@@ -218,3 +218,14 @@ select {
 }
 .cube-orientation-fields { display: grid; gap: 12px; }
 .cube-orientation-fields > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+
+.compact-select-popup.timer-toolbar-menu .compact-select-option {
+  font-size: 15px;
+  line-height: 1.35;
+  min-height: 40px;
+}
+.compact-select-popup.timer-toolbar-menu .compact-select-header {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 12px 4px;
+}

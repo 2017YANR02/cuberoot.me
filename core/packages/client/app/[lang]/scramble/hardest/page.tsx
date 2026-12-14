@@ -419,7 +419,7 @@ export default function HardestPage() {
         <p className="hardest-source">
           {tr({ zh: '语料来源:', en: 'Corpora: ' })}
           <a href="https://kociemba.org/math/optman/20moves.zip" target="_blank" rel="noreferrer">20moves.zip</a>
-          {' · '}
+          {' '}
           <a href="https://cube20.org/distance20s/random1000.txt" target="_blank" rel="noreferrer">random1000.txt</a>
         </p>
 

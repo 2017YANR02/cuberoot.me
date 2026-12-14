@@ -105,7 +105,7 @@ export function TimerLiveWatch({ transport, credential, language, host, classNam
   </div>;
   const historyContent = <div className="timer-live-watch-history timer-workspace-panel-body" data-no-timer>
         <button type="button" className="hint-btn" onClick={() => setHistoryOpen(false)}>{tr({ en: 'Close history', zh: '关闭成绩' })}</button>
-        <p>{tr({ en: 'Current session · up to 200 recent solves', zh: '当前分组 · 最近最多 200 条成绩' })}</p>
+        <p>{tr({ en: 'Current session, up to 200 recent solves', zh: '当前分组，最近最多 200 条成绩' })}</p>
         <div>{history.slice().reverse().map((solve, i) => <SharedHistoryRow key={solve.id} solve={solve} index={history.length - i - 1} onActivate={openDetail} />)}</div>
       </div>;
   return <TimerWorkspace className={`timer-live-watch ${className}`} soloLayout={soloLayout}

@@ -271,7 +271,7 @@ export default function ScatterChart({
               cy={cy}
               r={3.5}
             >
-              <title>{`#${p.i} · DNF`}</title>
+              <title>{`#${p.i} DNF`}</title>
             </circle>
           );
         }
@@ -291,7 +291,7 @@ export default function ScatterChart({
             r={3}
           >
             <title>
-              {`#${p.i} · ${formatMs(p.ms)}${p.isPlus2 ? ' (+2)' : ''}`}
+              {`#${p.i} ${formatMs(p.ms)}${p.isPlus2 ? ' (+2)' : ''}`}
             </title>
           </circle>
         );

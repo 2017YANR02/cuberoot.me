@@ -284,7 +284,7 @@ function HalfSlotPicker({ menu, onChange }: { menu: HalfSlotMenu; onChange(value
   const current = items.find(o => o.value === menu.value) ?? items[0];
   return <div className="stsv-control" data-no-swipe><span>{menu.label}</span>
     {nativeMenu ? <button className="stsv-slotsel-btn timer-native-menu-trigger" type="button"
-      aria-label={menu.label + ' · ' + current.ariaLabel} aria-haspopup="menu" onClick={async e => {
+      aria-label={menu.label + ' ' + current.ariaLabel} aria-haspopup="menu" onClick={async e => {
         const id = await nativeMenu(e.currentTarget, { selected: 'option-' + menu.value,
           groups: [{ label: menu.label, items: menu.options.map(o => ({ id: 'option-' + o.value, label: o.label, accessibilityLabel: o.ariaLabel, colors: halfSlotChipColors(o)?.flat() })) }] });
         if (id !== undefined) onChange(id.slice(7));
@@ -1079,7 +1079,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     const title = inlineSolutions ? lead : undefined;
     return (
       <button type="button" className="stsv-sol-orientation stsv-sol-orientation-icon" title={title}
-        aria-label={title ? `${label} · ${title}` : label}
+        aria-label={title ? `${label} ${title}` : label}
         onClick={(event) => {
           if (!progressiveReveal) prepareInlineSelection(i, event.currentTarget);
           cycleRot(i);
@@ -1302,7 +1302,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
                   onClick={() => clickFace(i)}
                   data-empty={counts[i] == null}
                   style={{ '--face-bg': CUBE_FILL[f.face], '--face-fg': CUBE_ON_FILL[f.face] } as CSSProperties}
-                  title={incompatible ? t('此底色不满足所选半槽条件', 'This bottom cannot satisfy the half-slot filters') : `${faceDesc(f.face)}${t(' · 点击求解', ' · click to solve')}`}
+                  title={incompatible ? t('此底色不满足所选半槽条件', 'This bottom cannot satisfy the half-slot filters') : `${faceDesc(f.face)}${t(' 点击求解', ' click to solve')}`}
                 >
                   {counts[i] != null ? (
                     <span className="stsv-angle-n">{isTooBroad(counts[i]) ? '⋯' : isSentinel(counts[i]) ? '-' : counts[i]}</span>
@@ -1507,7 +1507,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
                 </div>
               )}
               <span className="stsv-prog-text">
-                {t('下载', 'Download')} {xProg.download === 'verifying' && t('校验中 · ', 'verifying · ')}
+                {t('下载', 'Download')} {xProg.download === 'verifying' && t('校验中 ', 'verifying ')}
                 {xProg.total > 0
                   ? `${(xProg.loaded / 1048576).toFixed(1)} / ${fmtBytes(xProg.total)} (${Math.min(100, Math.round((xProg.loaded / xProg.total) * 100))}%)`
                   : fmtBytes(xProg.loaded)}
@@ -1529,8 +1529,8 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
                 `${tableInfo.rows.length} tables ≈ ${fmtBytes(tableInfo.total)}`,
               )
               : t(
-                `共 ${tableInfo.rows.length} 张表 ≈ ${fmtBytes(tableInfo.total)} · ${poolSize} 路并行各一份`,
-                `${tableInfo.rows.length} tables ≈ ${fmtBytes(tableInfo.total)} · one copy per worker × ${poolSize}`,
+                `共 ${tableInfo.rows.length} 张表 ≈ ${fmtBytes(tableInfo.total)} ${poolSize} 路并行各一份`,
+                `${tableInfo.rows.length} tables ≈ ${fmtBytes(tableInfo.total)} one copy per worker × ${poolSize}`,
               )}
           </div>
           {elapsed >= 15 && (

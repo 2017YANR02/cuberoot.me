@@ -10,7 +10,7 @@
  * Tolerant: malformed entries are skipped, never thrown.
  */
 
-import type { EventId, Solve } from './types';
+import { isTimerCustomCube, type EventId, type Solve } from './types';
 import { CSTIMER_EVENT_FALLBACKS } from './export-cstimer';
 const newId = () => globalThis.crypto.randomUUID();
 import type { TimerImportSession } from './import-timer';
@@ -353,6 +353,10 @@ export function parseCstimerExport(jsonText: string, createId: () => string = ne
     const scrType = meta?.opt?.scrType ?? meta?.scrType;
     let { event, matched } = normalizeEventKey(scrType);
     const original = meta?.cuberootEvent;
+    if (scrType === 'input' && isTimerCustomCube(original)) {
+      event = original;
+      matched = true;
+    }
     if (typeof original === 'string' && Object.prototype.hasOwnProperty.call(CSTIMER_EVENT_FALLBACKS, original)
       && CSTIMER_EVENT_FALLBACKS[original as keyof typeof CSTIMER_EVENT_FALLBACKS] === scrType) {
       event = original as keyof typeof CSTIMER_EVENT_FALLBACKS;

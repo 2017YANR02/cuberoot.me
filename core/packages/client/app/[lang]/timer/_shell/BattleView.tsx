@@ -781,7 +781,7 @@ export default function BattleView({ playerCount, playersControl, presenceContro
     <BattlePresenceReporter playerCount={playerCount} cubes={cubes} onChange={onPresenceChange} />
     <TimerLocalBattlePage className="battle-container" surfaceRef={surfaceRef}
       error={Object.entries(cubeNotices).filter(([slot]) => Number(slot) < playerCount)
-        .map(([slot, notice]) => `P${Number(slot) + 1}: ${notice}`).join(' · ') || null}
+        .map(([slot, notice]) => `P${Number(slot) + 1}: ${notice}`).join(' ') || null}
       layoutEditor={{
         editing: layoutEditing,
         disabled: !layoutEditing && layoutBusy,
@@ -798,7 +798,7 @@ export default function BattleView({ playerCount, playersControl, presenceContro
         triggerLabel={tr({ en: 'Devices', zh: '设备' })}
         items={cubes.handles.slice(0, playerCount).map((cube, slot) => ({
           id: `player-${slot}`, kind: 'smart-cube', active: cubeConnected[slot],
-          label: `${battlePlayerLabel(slot + 1, language)} · ${tr({ en: 'Smart cube', zh: '智能魔方' })}`,
+          label: `${battlePlayerLabel(slot + 1, language)} ${tr({ en: 'Smart cube', zh: '智能魔方' })}`,
           detail: cubeNotices[slot] || cube.status.deviceName || undefined,
           disabled: layoutEditing || cube.status.connected && store.players[slot].isTiming,
           onSelect: () => openCube(slot),
@@ -827,7 +827,7 @@ export default function BattleView({ playerCount, playersControl, presenceContro
       history={vsHistoryOpen && historyProps}
       feedback={<>
         {cubeSlot !== null && <BluetoothModal anchorRef={cubeButtonRef} isZh={language === 'zh'}
-          title={`${battlePlayerLabel(cubeSlot + 1, language)} · ${tr({ en: 'Smart cube', zh: '智能魔方' })}`}
+          title={`${battlePlayerLabel(cubeSlot + 1, language)} ${tr({ en: 'Smart cube', zh: '智能魔方' })}`}
           cube={cubes.handles[cubeSlot]} connectAttempt={connectAttempt} macPrompt={macPrompt}
           onConnect={pick => connectCube(cubeSlot, pick)} onClose={closeCube}
           onSubmitMac={resolveMac} onCancelMac={() => resolveMac(null)}

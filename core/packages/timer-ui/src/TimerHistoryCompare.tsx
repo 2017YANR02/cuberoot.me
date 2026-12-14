@@ -139,7 +139,7 @@ function StageSide({ caseChanged, labels, value }: {
   return (
     <>
       <strong>{fmtStage(value.ms)}</strong>
-      <span>{value.htm === null ? '—' : `${value.htm} ${labels.htm} · ${fmtNumber(value.tps)} ${labels.tps}`}</span>
+      <span>{value.htm === null ? '—' : `${value.htm} ${labels.htm} ${fmtNumber(value.tps)} ${labels.tps}`}</span>
       {value.caseLabel && (
         <span className={caseChanged ? 'timer-history-compare-case--changed' : undefined}>
           {value.caseLabel}
@@ -182,7 +182,7 @@ function Summary({
 }) {
   return (
     <div className="timer-history-compare-summary">
-      <span>{label} · {event}</span>
+      <span>{label}&ensp;{event}</span>
       <strong>{result}</strong>
       <time dateTime={dateTime}>{date}</time>
     </div>

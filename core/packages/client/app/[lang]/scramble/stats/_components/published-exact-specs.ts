@@ -29,21 +29,21 @@ export const PUBLISHED_EXACT_PUZZLES = [
   { id: '15p-exact', zh: `${fifteen.zh}（公开完整分布）`, en: `${fifteen.en} (published full distribution)`, icon: fifteen.iconClass ?? '' },
   { id: 'sq1-twist', zh: `${eventDisplayName('sq1', true)}（切片计步）`, en: `${eventDisplayName('sq1', false)} (twist metric)`, icon: 'event-sq1' },
   { id: 'sq1-face', zh: `${eventDisplayName('sq1', true)}（面转计步）`, en: `${eventDisplayName('sq1', false)} (face-turn metric)`, icon: 'event-sq1' },
-  { id: '233-htm-exact', zh: `${domino.zh}（整转等价 · HTM）`, en: `${domino.en} (rotation quotient · HTM)`, icon: domino.iconClass ?? '' },
-  { id: '233-qtm-exact', zh: `${domino.zh}（整转等价 · QTM）`, en: `${domino.en} (rotation quotient · QTM)`, icon: domino.iconClass ?? '' },
+  { id: '233-htm-exact', zh: `${domino.zh}（整转等价 HTM）`, en: `${domino.en} (rotation quotient HTM)`, icon: domino.iconClass ?? '' },
+  { id: '233-qtm-exact', zh: `${domino.zh}（整转等价 QTM）`, en: `${domino.en} (rotation quotient QTM)`, icon: domino.iconClass ?? '' },
   { id: 'skewb-ultimate-exact', zh: 'Skewb Ultimate（公开完整分布）', en: 'Skewb Ultimate (published full distribution)', icon: 'puzzle-skewb-ultimate' },
   { id: 'redi-published', zh: `${redi.zh}（作者报告分布）`, en: `${redi.en} (author-reported distribution)`, icon: redi.iconClass ?? '' },
   { id: 'bic-qtm-exact', zh: `${bicube.zh}（QTM）`, en: `${bicube.en} (QTM)`, icon: bicube.iconClass ?? '' },
-  { id: 'cm2-neutral-htm', zh: `${cm2.zh}（同向目标 · HTM）`, en: `${cm2.en} (common orientation · HTM)`, icon: cm2.iconClass ?? '' },
-  { id: 'cm2-neutral-qtm', zh: `${cm2.zh}（同向目标 · QTM）`, en: `${cm2.en} (common orientation · QTM)`, icon: cm2.iconClass ?? '' },
-  { id: 'cm3-neutral-qtm', zh: `${cm3.zh}（同向目标 · QTM）`, en: `${cm3.en} (common orientation · QTM)`, icon: cm3.iconClass ?? '' },
+  { id: 'cm2-neutral-htm', zh: `${cm2.zh}（同向目标 HTM）`, en: `${cm2.en} (common orientation HTM)`, icon: cm2.iconClass ?? '' },
+  { id: 'cm2-neutral-qtm', zh: `${cm2.zh}（同向目标 QTM）`, en: `${cm2.en} (common orientation QTM)`, icon: cm2.iconClass ?? '' },
+  { id: 'cm3-neutral-qtm', zh: `${cm3.zh}（同向目标 QTM）`, en: `${cm3.en} (common orientation QTM)`, icon: cm3.iconClass ?? '' },
   { id: '223-qtm-exact', zh: `${cuboid223.zh}（QTM）`, en: `${cuboid223.en} (QTM)`, icon: cuboid223.iconClass ?? '' },
   { id: 'gear-single-exact', zh: `${gear.zh}（单次基础转动）`, en: `${gear.en} (single turns)`, icon: gear.iconClass ?? '' },
-  { id: 'sfl-qtm-exact', zh: `${superFloppy.zh}（仿制机制 · QTM）`, en: `${superFloppy.en} (imitation · QTM)`, icon: superFloppy.iconClass ?? '' },
+  { id: 'sfl-qtm-exact', zh: `${superFloppy.zh}（仿制机制 QTM）`, en: `${superFloppy.en} (imitation QTM)`, icon: superFloppy.iconClass ?? '' },
   { id: 'rubiks-ufo-ftm-exact', zh: 'Rubik’s UFO（面转计步）', en: 'Rubik’s UFO (face-turn metric)', icon: 'puzzle-rubiks-ufo' },
   { id: 'rubiks-ufo-stm-exact', zh: 'Rubik’s UFO（60° 计步）', en: 'Rubik’s UFO (sixth-turn metric)', icon: 'puzzle-rubiks-ufo' },
-  { id: 'netblock-ufo-ftm-exact', zh: 'Netblock UFO（等价类 · FTM）', en: 'Netblock UFO (equivalence classes · FTM)', icon: 'unofficial-ufo' },
-  { id: 'netblock-ufo-qtm-exact', zh: 'Netblock UFO（等价类 · QTM）', en: 'Netblock UFO (equivalence classes · QTM)', icon: 'unofficial-ufo' },
+  { id: 'netblock-ufo-ftm-exact', zh: 'Netblock UFO（等价类，FTM）', en: 'Netblock UFO (equivalence classes, FTM)', icon: 'unofficial-ufo' },
+  { id: 'netblock-ufo-qtm-exact', zh: 'Netblock UFO（等价类，QTM）', en: 'Netblock UFO (equivalence classes, QTM)', icon: 'unofficial-ufo' },
 ] as const;
 
 interface PublishedDistribution {
@@ -131,7 +131,7 @@ const distributions: Record<string, PublishedDistribution> = {
       zh: 'Stefan Pochmann 计算、Jaap 发布的完整表。目标接受 24 种全部球同向的配色；按统一颜色重标号取商，共 24⁸/2⁴ = 6,879,707,136 类。框架固定，并非整体旋转取商；不同于指定配色目标。',
       en: 'Complete table computed by Stefan Pochmann and published by Jaap. All 24 common ball orientations are targets; uniform colour relabelling gives 24⁸/2⁴ = 6,879,707,136 classes. The frame stays fixed, with no frame-rotation quotient or prescribed target colour.',
     },
-    references: [{ href: 'https://www.jaapsch.net/puzzles/cmetrick.htm', label: { zh: 'Pochmann 完整表 · Jaap', en: 'Pochmann’s complete table · Jaap' } }],
+    references: [{ href: 'https://www.jaapsch.net/puzzles/cmetrick.htm', label: { zh: 'Pochmann 完整表，Jaap', en: 'Pochmann’s complete table, Jaap' } }],
   },
   '223-qtm-exact': {
     histogram: CUBOID223_QTM_EXACT_HISTOGRAM,
@@ -195,7 +195,7 @@ const distributions: Record<string, PublishedDistribution> = {
       zh: 'Thanh Vinh Nguyen 计算、Jaap 发布的完整分布。保留全部角块及 6 个面块的可见朝向，以固定四角组为参考，不再除以 24 种整体朝向；这不是普通 Skewb 的状态域。',
       en: 'Complete distribution computed by Thanh Vinh Nguyen and published by Jaap. All corner and six face-piece orientations are visible. The fixed corner tetrad defines the reference frame; no further division by 24 rotations applies. This is not the ordinary Skewb state space.',
     },
-    references: [{ href: 'https://www.jaapsch.net/puzzles/ultimate.htm', label: { zh: 'Nguyen 完整表 · Jaap', en: 'Nguyen’s complete table · Jaap' } }, {
+    references: [{ href: 'https://www.jaapsch.net/puzzles/ultimate.htm', label: { zh: 'Nguyen 完整表，Jaap', en: 'Nguyen’s complete table, Jaap' } }, {
       href: 'https://oeis.org/A079758', label: { zh: 'OEIS A079758 计数核对表', en: 'OEIS A079758 count table' },
     }],
   },
@@ -208,7 +208,7 @@ const distributions: Record<string, PublishedDistribution> = {
     },
     references: [{
       href: 'https://ai.dmi.unibas.ch/_files/teaching/fs26/ai/material/ai-b06-korf-schultze-aaai2005.pdf',
-      label: { zh: '原论文 · 表 2', en: 'Original paper · Table 2' },
+      label: { zh: '原论文 表 2', en: 'Original paper, Table 2' },
     }, {
       href: 'https://kociemba.org/themen/fifteen/fifteensolver.html',
       label: { zh: 'Kociemba 计数核对表', en: 'Kociemba’s count table' },
@@ -221,7 +221,7 @@ const distributions: Record<string, PublishedDistribution> = {
       zh: 'Masonjones（2005）公开完整分布。相差顶底层转动的状态视为相同，保留中层状态；这不是 WCA 12c4 计步。',
       en: 'Masonjones’s published complete distribution (2005). States differing only by top or bottom layer turns are identified; the middle layer is retained. This is not the WCA 12c4 metric.',
     },
-    references: [{ href: 'https://www.jaapsch.net/puzzles/square1t.htm', label: { zh: 'Masonjones 完整表 · Jaap', en: 'Masonjones’s complete table · Jaap' } }],
+    references: [{ href: 'https://www.jaapsch.net/puzzles/square1t.htm', label: { zh: 'Masonjones 完整表，Jaap', en: 'Masonjones’s complete table, Jaap' } }],
   },
   'sq1-face': {
     histogram: FACE_DIST.map(row => row.count),
@@ -245,8 +245,8 @@ export const PUBLISHED_EXACT_SPECS: Record<string, EnumSpec> = Object.fromEntrie
     event: puzzle.id, color: 'var(--accent)', seriesName: puzzle,
     sourceStatus: distribution.sourceStatus,
     spaceLabel: distribution.sourceStatus === 'published-unverified'
-      ? { zh: `作者报告分布 · ${total.toLocaleString('en-US')} ${unit.zh}`, en: `Author-reported distribution · ${total.toLocaleString('en-US')} ${unit.en}` }
-      : { zh: `公开精确分布 · ${total.toLocaleString('en-US')} ${unit.zh}`, en: `Published exact distribution · ${total.toLocaleString('en-US')} ${unit.en}` },
+      ? { zh: `作者报告分布 ${total.toLocaleString('en-US')} ${unit.zh}`, en: `Author-reported distribution ${total.toLocaleString('en-US')} ${unit.en}` }
+      : { zh: `公开精确分布 ${total.toLocaleString('en-US')} ${unit.zh}`, en: `Published exact distribution ${total.toLocaleString('en-US')} ${unit.en}` },
     moveUnitLabel: distribution.metric,
     meta: () => ({
       zh: `${distribution.scope.zh} 完整计数可下载；全量状态打乱及逐档独立验证样例未导出，柱子不提供样例。`,

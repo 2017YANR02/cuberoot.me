@@ -1,4 +1,5 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { Slider } from 'glisse';
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 export const orderedDragRange = (anchor: number, moving: number): [number, number] => (
   moving <= anchor ? [moving, anchor] : [anchor, moving]
@@ -16,6 +17,72 @@ export interface TimerRangeSliderProps {
   ariaLabel?: string;
   disabled?: boolean;
   allowed?: number[];
+}
+
+function snapRangeValue(item: number, from: number, allowed?: number[]): number {
+  if (!allowed?.length || allowed.includes(item)) return item;
+  let best = from;
+  let bestDistance = Infinity;
+  for (const candidate of allowed) {
+    const distance = Math.abs(candidate - item) * 2
+      + ((candidate - item) * Math.sign(item - from) < 0 ? 1 : 0);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+export interface TimerDifficultyRange {
+  value: [number, number];
+  min: number;
+  max: number;
+  allowed?: number[];
+  marks: number[];
+  ariaLabel: string;
+}
+
+/** Glisse has single-value sliders. Keep each physical slider mounted as
+ * the handles cross so native dragging and the lifted lens stay together. */
+export function TimerDifficultySlider({ min, max, value, marks, allowed, disabled, ariaLabel, onChange }:
+  TimerDifficultyRange & Pick<TimerRangeSliderProps, 'disabled' | 'onChange'>) {
+  const [lowerHandle, setLowerHandle] = useState(0);
+  const [lo, hi] = value;
+  const fraction = (n: number) => max > min ? (n - min) / (max - min) : 0;
+  // Keep up to four labels legible when adjacent steps are less than 24px apart.
+  const labelLeft = (mark: number, index: number) => {
+    const x = `${fraction(mark) * 100}%`;
+    if (index === 0 || index === marks.length - 1) return x;
+    const previous = fraction(marks[index - 1]) * 100;
+    return `min(max(${x}, ${24 * index}px, ${previous}% + 24px), 100% - ${24 * (marks.length - index - 1)}px)`;
+  };
+  return (
+    <div className="timer-difficulty-slider" data-collapsed={lo === hi || undefined}
+      style={{ ['--low' as string]: fraction(lo), ['--high' as string]: fraction(hi) }}>
+      {[0, 1].map(handle => {
+        const lower = handle === lowerHandle;
+        const current = lower ? lo : hi;
+        const anchor = lower ? hi : lo;
+        return <Slider key={handle} className={lower ? 'is-low' : 'is-high'}
+          aria-label={`${ariaLabel} — ${lower ? 'min' : 'max'}`} aria-valuetext={String(current)}
+          aria-valuemin={allowed?.[0] ?? min} aria-valuemax={allowed?.at(-1) ?? max}
+          min={min} max={max} value={current} disabled={disabled}
+          onValueChange={next => {
+            const moving = snapRangeValue(next, current, allowed);
+            if (moving === current) return;
+            if (lower ? moving > anchor : moving < anchor) setLowerHandle(1 - lowerHandle);
+            onChange(orderedDragRange(anchor, moving));
+          }} />;
+      })}
+      <div className="timer-difficulty-labels" aria-hidden="true">
+        {marks.map((mark, i) => (
+          <div key={mark} data-selected={mark === lo || mark === hi || undefined}
+            style={{ left: labelLeft(mark, i) }}>{mark}</div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Accessible dual-thumb slider shared by Web, Android and iOS timer UI. */
@@ -39,20 +106,7 @@ export function TimerRangeSlider({
   const allowedSet = allowed?.length ? new Set(allowed) : null;
   const ceiling = allowedSet ? Math.min(Math.max(...allowed!), max) : max;
   const floor = allowedSet ? Math.max(Math.min(...allowed!), min) : min;
-  const snap = (item: number, from: number): number => {
-    if (!allowedSet || allowedSet.has(item)) return item;
-    let best = from;
-    let bestDistance = Infinity;
-    for (const candidate of allowed!) {
-      const distance = Math.abs(candidate - item) * 2
-        + ((candidate - item) * Math.sign(item - from) < 0 ? 1 : 0);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = candidate;
-      }
-    }
-    return best;
-  };
+  const snap = (item: number, from: number) => snapRangeValue(item, from, allowed);
   const setLo = (item: number) => onChange([Math.min(Math.max(snap(item, lo), floor), hi), hi]);
   const setHi = (item: number) => onChange([lo, Math.max(Math.min(snap(item, hi), ceiling), lo)]);
 

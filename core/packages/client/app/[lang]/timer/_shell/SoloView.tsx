@@ -66,7 +66,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import dynamic from 'next/dynamic';
 import { isMiniProgramWebView } from '@/lib/miniprogram-bridge';
 import { useTranslation } from 'react-i18next';
-import { useQueryState, parseAsBoolean, parseAsString, parseAsStringEnum } from 'nuqs';
+import { useQueryState, parseAsBoolean, parseAsString, createParser } from 'nuqs';
 import { AlertTriangle, ListOrdered, Video } from '@app-foundation/icons/lucide';
 import { petReact } from '@/lib/deskpet';
 import {
@@ -207,7 +207,7 @@ import { useTimer, type TimerPhase } from '../_shared/useTimer';
 import { inspectionPenalty } from '../_shared/inspection';
 import { formatMs, bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, summarize } from '../_lib/stats';
 import type { EventId, Penalty, Solve } from '../_lib/types';
-import { EVENTS, isBldEvent } from '../_lib/types';
+import { eventInfo, isBldEvent, isTimerCustomCube, isTimerEventId } from '../_lib/types';
 import {
   deleteTimerHistorySolve,
   restoreTimerHistorySolve,
@@ -579,7 +579,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   // localStorage)。history:'replace' 不污染后退(换项目很频繁,不该像换人数那样入栈)。
   const [queryEvent, setEvent] = useQueryState(
     'event',
-    parseAsStringEnum<EventId>(EVENTS.map(e => e.id) as EventId[])
+    createParser<EventId>({ parse: id => isTimerEventId(id) ? id : null, serialize: id => id })
       .withDefault('333')
       .withOptions({ history: 'replace', clearOnDefault: false }),
   );
@@ -2624,7 +2624,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
 
   const clearAll = useCallback(() => {
     if (!solves.length) return;
-    const evName = EVENTS.find(e => e.id === event);
+    const evName = eventInfo(event);
     const name = tr({ en: evName?.nameEn ?? event, zh: evName?.nameZh ?? event });
     if (!confirm(tr(timerClearCurrentEventConfirmation(name, solves.length)))) return;
     setByEvent(prev => ({ ...prev, [event]: [] }));
@@ -3471,7 +3471,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const trainingCubeLabel = (id: string | null) => {
     const index = listedCubes.findIndex(cube => cube.id === id);
     const name = listedCubes[index]?.deviceName ?? '';
-    return index < 0 ? '—' : `${index + 1} · ${name}`;
+    return index < 0 ? '—' : `${index + 1} ${name}`;
   };
   const preparingCube = multiSnapshot.cubes.find(cube => cube.id === multiSnapshot.scrambleId);
   const activeTrainingCube = multiSnapshot.cubes.find(cube => cube.id === multiSnapshot.activeId);
@@ -3538,7 +3538,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
           : timerPrintScrambleSource(
               effectiveScrambleSource,
               isZh ? 'zh' : 'en',
-              wcaSrcDisplay ? `${wcaSrcDisplay.name} · ${wcaSrcDisplay.meta}` : undefined,
+              wcaSrcDisplay ? `${wcaSrcDisplay.name} ${wcaSrcDisplay.meta}` : undefined,
             )}
         event={event}
         language={isZh ? 'zh' : 'en'}
@@ -3728,7 +3728,7 @@ digits: <TimerReadout text={digitsText} padHost={{
             }} />,
 digitsRef: digitsRef,
 surfaceRef: surfaceRef,
-className: targetFeedbackClass,
+className: isTimerCustomCube(event) ? `timing-surface--high-order ${targetFeedbackClass ?? ''}` : targetFeedbackClass,
 onMouseDown: onCenterMouseDown,
 onMouseUp: onCenterMouseUp,
 scrambleSlot: isPllChain ? <>
@@ -3898,7 +3898,7 @@ children: <>
         narrowRecap={liveSolutionPanel}
         capturePreview={<>
           {cameraMounted && <div className="timer-camera-preview" hidden={!cameraOpen || !cameraSupportedEvent}>
-            {simulationFile && timedCameraAllowed && <p>{simulationLabel} · <bdi>{simulationFile.name}</bdi></p>}
+            {simulationFile && timedCameraAllowed && <p>{simulationLabel}&ensp;<bdi>{simulationFile.name}</bdi></p>}
             <CameraTimerWorkspace
               mode={cameraOpen && timedCameraAllowed ? 'timer' : null}
               simulatedCamera={simulationFile && timedCameraAllowed ? { pick: chooseSimulationFile, disconnect: closeCamera } : undefined}

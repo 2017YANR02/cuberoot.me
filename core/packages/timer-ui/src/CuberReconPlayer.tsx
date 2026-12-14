@@ -13,13 +13,14 @@
  * so the form's caret handler can scrub the cube as the user clicks the solution.
  */
 
-import { type ReactNode, type RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 import type World from '@cuberoot/puzzle-render-core/engine/world';
 import { applyPuzzleTransparency } from '@cuberoot/puzzle-render-core/engine/coreOpacity';
+import { TwistAction } from '@cuberoot/puzzle-render-core/engine/nxn/twister';
 import type NxnCube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { mergeStickeringMaskFns, type StickeringMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import { resolveStageMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/vcStageMask';
-import ReconPlayerBase, { type ReconPlayerAdapter } from './recon/ReconPlayerBase';
+import ReconPlayerBase, { type ReconPlayerAdapter, type PlaybackScene } from './recon/ReconPlayerBase';
 import type { PlaybackBarLabels } from './PlaybackBar';
 import { htm } from '@cuberoot/shared/alg-notation';
 import { invertAlg } from '@cuberoot/shared/recon/cube3';
@@ -34,10 +35,13 @@ function tokenize(alg: string): string[] {
 export default function CuberReconPlayer({
   scramble, alg, order, fillPane = false, playerRef, hideControls = false, fullscreenButton,
   backView = true, backViewAnchorRef, hintFacelets, anchorAtEnd = false, mirror = false, stickering = '', stickeringOrientation = '',
-  stickeringMasks, transparent = false, ariaLabel, leadingControls, trailingControls, controlLabels, stickeringOverride, segmentEnds, onPlaybackStart,
+  stickeringMasks, transparent = false, ariaLabel, leadingControls, trailingControls, controlLabels, stickeringOverride, segmentEnds, onPlaybackStart, renderScene, sceneStart = 0, durationMs,
 }: {
   scramble: string;
   alg: string;
+  renderScene?: PlaybackScene;
+  sceneStart?: number;
+  durationMs?: number;
   segmentEnds?: readonly number[];
   onPlaybackStart?: () => void;
   /** Start from alg inverse and finish at the setup state. */
@@ -72,6 +76,7 @@ export default function CuberReconPlayer({
   stickeringOverride?: StickeringMaskFn | null;
 }) {
   const puzzleKind = mirror ? (order === 2 ? 'mirror2' : 'mirror') : order;
+  const preview = useRef<ReturnType<NxnCube['twister']['previewTurn']>>(null);
   const adapter: ReconPlayerAdapter<string> = {
     kind: 'nxn-cuber',
     backView,
@@ -79,7 +84,7 @@ export default function CuberReconPlayer({
     deps: [
       order, mirror, anchorAtEnd, stickering, stickeringOrientation,
       stickeringMasks?.map(({ name, orientation }) => `${name}:${orientation ?? ''}`).join('|') ?? '',
-      transparent, hintFacelets, stickeringOverride,
+      transparent, hintFacelets, stickeringOverride, durationMs, sceneStart,
     ],
     parseMoves: tokenize,
     setupPuzzle: (world: World) => {
@@ -99,18 +104,27 @@ export default function CuberReconPlayer({
       world.dirty = true;
     },
     cleanupPuzzle: (world) => {
+      preview.current?.release();
+      preview.current = null;
       (world.cube as NxnCube).instancedRenderer?.setFaceColorOverride(null);
       applyPuzzleTransparency(world.cube, false);
     },
     applyPrefix: (world, sc, moves, n) => {
       if (world.puzzleKind === 'sq1') return;
       const cube = world.cube as NxnCube;
-      const target = Math.max(0, Math.min(n, moves.length));
+      preview.current?.release();
+      preview.current = null;
+      const target = Math.min(moves.length, Math.max(sceneStart, durationMs ? n : Math.ceil(n)));
       const prefix = moves.slice(0, target).join(' ');
       const base = anchorAtEnd
         ? `${sc} ${invertAlg(moves.join(' '))}`.trim()
         : sc;
       cube.twister.setup(`${base} ${prefix}`.trim());
+      if (!Number.isInteger(target)) {
+        const i = Math.floor(target);
+        preview.current = cube.twister.previewTurn(new TwistAction(moves[i]));
+        preview.current?.seek(target - i);
+      }
       world.dirty = true;
       return target;
     },
@@ -129,6 +143,9 @@ export default function CuberReconPlayer({
       segmentCounts={segmentEnds?.map((end, index) =>
         htm(tokenize(alg).slice(segmentEnds[index - 1] ?? 0, end).join(' ')))}
       adapter={adapter}
+      renderScene={renderScene}
+      sceneStart={sceneStart}
+      durationMs={durationMs}
       backViewAnchorRef={backViewAnchorRef}
       fillPane={fillPane}
       hideControls={hideControls}

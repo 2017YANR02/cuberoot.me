@@ -8,7 +8,7 @@ import { useId, useMemo, useState, type CSSProperties } from 'react';
 import { BarChart3, CalendarDays, Layers, LayoutDashboard } from 'lucide-react';
 import type { EventId, Solve } from '@cuberoot/shared/timer';
 import { effectiveMs } from '@cuberoot/shared/timer';
-import { EVENTS } from '@cuberoot/shared/timer';
+import { eventInfo } from '@cuberoot/shared/timer';
 import {
   summarize,
   pbSingleIndex,
@@ -63,7 +63,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
     [rawSolves, range],
   );
 
-  const evInfo = EVENTS.find(e => e.id === event);
+  const evInfo = eventInfo(event);
   const evName = evInfo ? ((tr({zh: evInfo.nameZh, en: evInfo.nameEn}))) : event;
   const fmt = eventDefaultFormat(event);
 

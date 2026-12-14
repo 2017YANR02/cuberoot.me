@@ -340,7 +340,7 @@ export function TimerSolveDetailModal({
     <>
       {solve.pllChain && (
         <section className="timer-solve-detail-section">
-          <h3>{localize(COPY.pllChain)} · {localize(solve.pllChain.verified ? COPY.recognized : COPY.notVerified)}</h3>
+          <h3>{localize(COPY.pllChain)}&ensp;{localize(solve.pllChain.verified ? COPY.recognized : COPY.notVerified)}</h3>
           <SplitTable rows={solve.pllChain.order.map((id, i) => {
             const split = solve.pllChain!.splits[i];
             const previous = solve.pllChain!.splits[i - 1]?.elapsedMs ?? 0;
@@ -518,7 +518,7 @@ export function TimerSolveDetailModal({
         ) : (
           <>
             <h2 id={titleId}>
-              {title ?? `#${index + 1}`} · {formatSolveResult(solve)}
+              {title ?? `#${index + 1}`} {formatSolveResult(solve)}
               {solve.penalty === '+2' && ' (+2)'}
             </h2>
             <section className="timer-solve-detail-section">
