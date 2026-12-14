@@ -21,6 +21,24 @@
   },
   "manualContracts": [
     {
+      "id": "local-competition-trip-preview",
+      "from": "packages/client/app/api/local/competition-trip/route.ts",
+      "to": "apps/api/scripts/preview-competition-trip.ts",
+      "phase": "subprocess-native",
+      "mechanism": "In development, execute the fixed read-only CLI with validated arguments, a timeout and a bounded number of requests.",
+      "owner": "competition tools",
+      "rationale": "Preview the current API planner from the local competition page without a running database, chat or model credentials.",
+      "replacement": "Installed production clients call the public trip endpoint directly.",
+      "subprocessCalls": [
+        {"file":"packages/client/app/api/local/competition-trip/route.ts","mechanism":"exec","target":"<dynamic>","count":1}
+      ],
+      "evidence": [
+        {"file":"core/packages/client/app/api/local/competition-trip/route.ts","contains":"process.env.NODE_ENV !== 'development'"},
+        {"file":"core/packages/client/app/api/local/competition-trip/route.ts","contains":"process.execPath, ['--import', 'tsx', 'scripts/preview-competition-trip.ts'"},
+        {"file":"core/apps/api/scripts/preview-competition-trip.ts","contains":"serveCompetitionTrip(c,"}
+      ]
+    },
+    {
       "id": "admin-team-activity-git-snapshot",
       "from": "packages/client/lib/team-commits.server.ts",
       "to": "local Git history",

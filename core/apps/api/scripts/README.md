@@ -127,6 +127,26 @@ local domains keep their own service. Next reloads its config to apply the proxy
 Responses include `X-Draw-Backend: local`; competition and registration data come
 from the real CubingChina source. This does not deploy the API to production.
 
+## Local competition trip preview
+
+Start the normal `cuberoot` development server. Open an upcoming mainland
+China competition, click the train icon or the address, then choose **路线**
+(**Routes**) at the top of the menu. Edit the origin and choose **规划** (**Plan**) to check another city. Reopen the planner after one minute to pick up saved API changes for the same origin.
+
+In the default development setup, `/api/local/competition-trip` invokes
+[preview-competition-trip.ts](preview-competition-trip.ts) on cache misses.
+Successful plans for the same competition, origin and language are reused in
+memory for up to one minute. The timetable read time refers to Qunar.
+The 12306 link searches by boarding date and stations, including overnight services.
+The production server refreshes public station codes on demand after 24 hours.
+The local preview uses the bundled fallback, updated with
+[refresh-railway-stations.ts](refresh-railway-stations.ts).
+Look for `X-Trip-Backend: local`. Public schedule and timetable reads need
+network access. No local database, provider key or second server is required.
+With `cuberoot local`, the already running local API handles the standard trip
+endpoint instead. In production the same menu item calls the online
+`/v1/wca/comp/:id/trip` endpoint. Neither path uses the chat assistant.
+
 ## Local chat API verification
 
 `pnpm --filter @cuberoot/server exec tsx scripts/dev-assistant.ts` (from `core/`)

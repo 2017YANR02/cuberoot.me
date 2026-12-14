@@ -1,5 +1,6 @@
 import { isKnownCompetitionCity } from '@cuberoot/shared/city-localize';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
+import { TRIP_CACHE_MS } from '@cuberoot/shared/site-assistant';
 import { parseHTML } from 'linkedom';
 import { pinyin } from 'pinyin-pro';
 import { assistantDeadline, assistantStage } from './site_assistant_diagnostics.js';
@@ -17,7 +18,8 @@ export interface Train {
 }
 
 const host = 'https://train.qunar.com';
-const pages = new Map<string, ReturnType<typeof publicReadCache<Train[]>>>();
+type Snapshot = { trains: Train[]; checkedAt: number };
+const pages = new Map<string, ReturnType<typeof publicReadCache<Snapshot>>>();
 const stamp = /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::00)?\+08:00$/;
 const slug = (s: string) => pinyin(s, { toneType: 'none', separator: '' }).replaceAll('ü', 'v');
 
@@ -46,7 +48,7 @@ function parseTrains(html: string, url: string, date: string, city: string, hub:
 
 // Only public place names and dates go to a fixed host. No question, ID,
 // precise user location, search engine or authenticated booking endpoint.
-export async function railSnapshot(city: string, hub: string, date: string, returning: boolean, fetcher: typeof fetch, signal: AbortSignal) {
+export async function railSnapshot(city: string, hub: string, date: string, returning: boolean, fetcher: typeof fetch, signal: AbortSignal, refresh = false) {
   if (!isKnownCompetitionCity(city) || ![city, hub].every(v => /^[\p{Script=Han}]{2,14}$/u.test(v)) || !isValidIsoDate(date)) return;
   const [a, b] = returning ? [hub, city] : [city, hub];
   const route = slug(a) + '-to-' + slug(b);
@@ -54,8 +56,8 @@ export async function railSnapshot(city: string, hub: string, date: string, retu
   const href = host + '/train/tickets/' + route + '/' + date;
   const key = [href, city, hub, returning].join('|');
   let cached = pages.get(key);
-  if (!cached || fetcher !== fetch) {
-    cached = publicReadCache<Train[]>(15 * 60000);
+  if (!cached || refresh || fetcher !== fetch) {
+    cached = publicReadCache<Snapshot>(TRIP_CACHE_MS);
     if (fetcher === fetch) {
       if (pages.size >= 128) pages.delete(pages.keys().next().value!);
       pages.set(key, cached);
@@ -74,11 +76,12 @@ export async function railSnapshot(city: string, hub: string, date: string, retu
       // Do not cache transport failures as a successful empty timetable.
       throw new Error('Timetable unavailable');
     }
-    return parseTrains(await limitedText(res, 1_500_000), href, date, city, hub, returning);
+    const trains = parseTrains(await limitedText(res, 1_500_000), href, date, city, hub, returning);
+    return { trains, checkedAt: Date.now() };
   });
   try {
-    const trains = await assistantStage('data', () => assistantDeadline(() => cached(load), signal));
-    return { href, trains };
+    const snapshot = await assistantStage('data', () => assistantDeadline(() => cached(load), signal));
+    return { href, ...snapshot };
   } catch {
     signal.throwIfAborted();
     return;

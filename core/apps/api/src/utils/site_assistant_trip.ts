@@ -1,9 +1,10 @@
 import { isKnownCompetitionCity, localizeCity } from '@cuberoot/shared/city-localize';
-import { stripCompYear, stripWcaPrefix } from '@cuberoot/shared/comp-localize';
+import { localizeCompName, stripCompYear, stripWcaPrefix } from '@cuberoot/shared/comp-localize';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
-import type { AssistantAnswer, AssistantMessage, AssistantSource } from '@cuberoot/shared/site-assistant';
+import type { AssistantAnswer, AssistantMessage, AssistantSource, CompetitionRailQuery, CompetitionTrip, CompetitionTripTrain } from '@cuberoot/shared/site-assistant';
 import { parseHTML } from 'linkedom';
 import { z } from 'zod';
+import { refreshStations, stationCode } from './railway_stations.js';
 import { singleRoundEvent } from './site_assistant_event_scope.js';
 import { AssistantSteered } from './site_assistant_execution.js';
 import { publishedSchedule } from './site_assistant_competition_schedule.js';
@@ -21,7 +22,18 @@ const compact = (s: string) => s.toLowerCase().replace(/\s/g,'');
 const tripIntent = /参赛出行|参赛路线|往返路线|怎么前往|怎么过去|怎么坐|怎么安排交通|去程|返程|怎么(?:去|到达|走|坐车)|如何(?:去|到达|前往)|出行方案|交通(?:方案|攻略|指南|指引)|高铁|动卧|飞机|航班|机票|火车|规划.{0,6}(?:行程|路线)|从.{2,8}去.{1,15}赛.{0,8}(?:方便|划算|省钱)|competition trip|how (?:do|can) I get to|travel to|round trip|flights? to/i;
 const competitionHint = /赛|场馆|cubing\.com\/competition\/|\b(?:competition|open|championship|wca)\b|[a-z]{2,}20\d\d/i;
 const explicitId = /(?:^|[^a-z0-9])([a-z][a-z0-9_]{1,89}20\d\d)(?![a-z0-9])/i;
-const travelHeader = /^(?:参赛出行|Competition trip) · /m;
+const travelHeader = /^(?:参赛出行|Competition trip) /m;
+
+// Exact matches only. A guessed telecode can silently search the wrong city.
+function railQuery(train: CompetitionTripTrain | undefined, from: string, to: string, date: string): CompetitionRailQuery {
+  if (train) {
+    // These stamps are already in China time, including overnight departures.
+    from = train.from;
+    to = train.to;
+    date = train.departure.slice(0, 10);
+  }
+  return { from, to, date, fromCode: stationCode(from), toCode: stationCode(to) };
+}
 
 function tripRequest(question: string, history: AssistantMessage[]) {
   if (/翻译|怎么报名|交通费报销|translate|\bregistration fee\b/i.test(question)) return;
@@ -42,13 +54,14 @@ function tripRequest(question: string, history: AssistantMessage[]) {
   if (newTrip) return [question];
 }
 
-async function resolveTrip(text: string, read: JsonReader) {
+interface TripCompetition { id: string; name?: string; nameZh?: string }
+async function resolveTrip(text: string, read: JsonReader): Promise<TripCompetition[]> {
   const id = explicitId.exec(text)?.[1];
-  if (id) return [id];
+  if (id) return [{ id }];
   const slug = /cubing\.com\/competition\/([\w-]{1,100})/.exec(text)?.[1];
   if (slug && /^[a-z0-9-]+$/i.test(slug)) {
     const meta = await read('https://api.cubing.com/competitions/' + slug);
-    if (meta?.alias === slug && typeof meta.wcaCompetitionId === 'string' && /^[a-z0-9_]{1,100}$/i.test(meta.wcaCompetitionId)) return [String(meta.wcaCompetitionId)];
+    if (meta?.alias === slug && typeof meta.wcaCompetitionId === 'string' && /^[a-z0-9_]{1,100}$/i.test(meta.wcaCompetitionId)) return [{ id: meta.wcaCompetitionId }];
   }
   const [rows, names] = await Promise.all([
     read('https://static.cuberoot.me/stats/all_upcoming_comps.json'),
@@ -56,19 +69,22 @@ async function resolveTrip(text: string, read: JsonReader) {
   ]);
   if (!Array.isArray(rows)) return [];
   const q = compact(text);
-  const exact: string[] = [], cities: string[] = [];
+  const named: TripCompetition[] = [], exact: TripCompetition[] = [], cities: TripCompetition[] = [];
+  const menuName = menuMatch(text)?.[1];
   for (const row of rows) {
     if (row?.country !== 'CN' || typeof row.id !== 'string' || !/^[a-z0-9_]{1,100}$/i.test(row.id) || typeof row.name !== 'string') continue;
-    const zh = stripWcaPrefix(names?.[row.name] ?? '');
+    const comp = { id: row.id, name: row.name, nameZh: names?.[row.name] };
+    const zh = localizeCompName(row.id, row.name, true, { explicitNameZh: comp.nameZh });
+    if (menuName && [zh, row.name, stripWcaPrefix(row.name)].includes(menuName)) named.push(comp);
     const matches = [zh, row.name].some(name => {
       const short = compact(stripCompYear(name, row.start_date));
       return short.length >= 3 && q.includes(short) && (!/20\d{2}年/.test(text) || text.includes(row.start_date.slice(0,4)));
     });
-    if (matches) exact.push(row.id);
+    if (matches) exact.push(comp);
     const city = localizeCity(String(row.city || '').split(',')[0], true, 'CN').replace(/市$/, '');
-    if (city && [city+'的比赛',city+'比赛',city+'参赛',city+'的那场比赛'].some(key => q.includes(key))) cities.push(row.id);
+    if (city && [city+'的比赛',city+'比赛',city+'参赛',city+'的那场比赛'].some(key => q.includes(key))) cities.push(comp);
   }
-  return exact.length ? exact : cities;
+  return named.length ? named : exact.length ? exact : cities;
 }
 
 const planSchema = z.object({
@@ -116,12 +132,13 @@ function transfer(guide: string, name: string | null | undefined) {
 
 // Only the unmodified competition-page prompt has a known intent. Let the
 // model interpret edits such as a time constraint or a preferred connection.
-function menuOrigin(question: string, id: string) {
-  const zh = /^请规划参赛出行（([a-z0-9_]+)），结合赛程比较往返路线。我从([\p{Script=Han}]{2,14})出发。$/iu.exec(question.trim());
-  const en = /^Plan my competition trip to ([a-z0-9_]+)\. Compare round trips around the schedule\. Departing from ([a-z' -]+)\.$/i.exec(question.trim());
-  const match = zh ?? en;
-  if (match?.[1] !== id) return;
-  const city = localizeCity(match[2], true, 'CN').replace(/市$/, '');
+function menuMatch(question: string) {
+  return /^请规划参赛出行（([^\n]{1,180})），结合赛程比较往返路线。我从([\p{Script=Han}]{2,14})出发。$/u.exec(question.trim())
+    ?? /^Plan my competition trip to ([^\n]{1,180})\. Compare round trips around the schedule\. Departing from ([a-z' -]+)\.$/i.exec(question.trim());
+}
+
+export function tripCity(value: string) {
+  const city = localizeCity(value.trim(), true, 'CN').replace(/市$/, '');
   if (/^[\p{Script=Han}]{2,14}$/u.test(city) && isKnownCompetitionCity(city)) return city;
 }
 
@@ -138,7 +155,7 @@ function menuPlan(origin: string, guide: string) {
   };
   const rail = fastest(/(?:火车站|高铁站)$/);
   const airport = fastest(/机场$/);
-  if (rail && (airport || !guide.includes('机场'))) return { origin, rail, airport };
+  return { origin, rail, airport };
 }
 
 const clean = (value: unknown) => typeof value === 'string'
@@ -150,17 +167,35 @@ export async function competitionTrip(question: string, history: AssistantMessag
   if (!messages) return;
   const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const text = messages.join('\n');
-  const title = t('参赛出行','Competition trip') + ' · ';
+  const title = t('参赛出行','Competition trip') + ' ';
   const ask = (message: string): AssistantAnswer => ({ answer: title + message, sources: [] });
-  const ids = await resolveTrip(text, read).catch(() => { signal.throwIfAborted(); return []; });
-  if (ids.length !== 1) {
+  const matches = await resolveTrip(text, read).catch(() => { signal.throwIfAborted(); return []; });
+  if (matches.length !== 1) {
     const result = ask(t('请提供比赛全名或 WCA 比赛链接，以及出发城市。','Please give the full competition name or WCA link and your departure city.'));
-    if (ids.length > 1) result.clarificationOptions = ids.slice(0,5).map(id => ({
-      label: id, reply: t('规划参赛出行 ', 'Plan my competition trip to ') + id + t('，出发城市：',' from '), compose: true,
-    }));
+    if (matches.length > 1) result.clarificationOptions = matches.slice(0,5).map(({ id, name, nameZh }) => {
+      const label = localizeCompName(id, name || id, lang === 'zh', { explicitNameZh: nameZh });
+      return { label, reply: t(`请规划参赛出行（${label}），结合赛程比较往返路线。我从`,
+        `Plan my competition trip to ${label}. Compare round trips around the schedule. Departing from `), compose: true };
+    });
     return result;
   }
-  const id = ids[0];
+  const match = messages.length === 1 && menuMatch(question);
+  return buildTrip(matches[0], lang, read, fetcher, signal, match ? tripCity(match[2]) : undefined, messages, decide);
+}
+
+// Installed clients supply only structured input. No model, chat session or free-text fallback.
+export function standardCompetitionTrip(id: string, origin: string, lang: 'zh' | 'en',
+  read: JsonReader, fetcher: typeof fetch, signal: AbortSignal, refresh = false) {
+  return buildTrip({ id }, lang, read, fetcher, signal, origin, [], undefined, refresh);
+}
+
+async function buildTrip({ id, nameZh: catalogName }: TripCompetition, lang: 'zh'|'en', read: JsonReader, fetcher: typeof fetch,
+  signal: AbortSignal, preset: string | undefined, messages: string[], decide?: ReadAssistantIntent, refresh = false): Promise<AssistantAnswer> {
+  const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
+  const text = messages.join('\n');
+  const question = messages.at(-1) ?? '';
+  const title = t('参赛出行','Competition trip') + ' ';
+  const ask = (message: string): AssistantAnswer => ({ answer: title + message, sources: [] });
   const record = await read('https://www.worldcubeassociation.org/api/v0/competitions/' + id)
     .catch(() => { signal.throwIfAborted(); return null; });
   if (record?.id !== id || !isValidIsoDate(record.start_date) || !isValidIsoDate(record.end_date))
@@ -169,7 +204,6 @@ export async function competitionTrip(question: string, history: AssistantMessag
   const today = local(Date.now()).slice(0,10);
   if (record.cancelled_at || record.end_date < today)
     return ask(t('这场比赛已取消或结束，不再推荐车次。','This competition was cancelled or has ended.'));
-  const preset = messages.length === 1 ? menuOrigin(question, id) : undefined;
   // The default trip needs only the published start and end in the organizer metadata.
   const organizer = await readOrganizerCompetition(record, id, lang, read, false, !preset);
   signal.throwIfAborted();
@@ -184,22 +218,27 @@ export async function competitionTrip(question: string, history: AssistantMessag
     start: record.start_date, end: record.end_date, guide };
   const missing = /(?:我从这里出发|departing from)[:：]\s*$/i.test(question);
   const direct = missing ? { origin: '' } : preset && menuPlan(preset, guide);
-  const result = planSchema.safeParse(direct ?? await decide(instructions, context).catch(error => {
+  const result = planSchema.safeParse(direct ?? await decide?.(instructions, context).catch(error => {
     if (error instanceof AssistantSteered) throw error;
     signal.throwIfAborted();
     return null;
   }));
-  const sources: AssistantSource[] = [{ id: 'comp:'+id, title: clean(record.name) || id, href:'https://www.worldcubeassociation.org/competitions/'+id, read:true }];
+  const name = clean(record.name) || id;
+  const nameZh = clean(meta?.nameZh) || clean(catalogName) || undefined;
+  const displayName = localizeCompName(id, name, lang === 'zh', { explicitNameZh: nameZh });
+  const sources: AssistantSource[] = [{ id: 'comp:'+id, title: displayName, href:'https://www.worldcubeassociation.org/competitions/'+id, read:true }];
   if (organizer && guide) sources.push({ id:'trip:guide', title:t('赛场交通','Venue travel'), href:organizer.scheduleHref.replace(/\/schedule$/, '/travel'), read:true });
   if (!result.success) return { answer: title + address + '\n\n' + t('暂时无法比较往返路线，请稍后重试。','Route comparison is temporarily unavailable.'), sources };
   const plan = result.data;
   const origin = plan.origin.trim().replace(/市$/, '');
-  const supplied = origin && (text.includes(origin) || text.split(/[^a-z]+/i).some(word => word && localizeCity(word,true,'CN').replace(/市$/, '') === origin));
+  const supplied = origin && (origin === preset || text.includes(origin) || text.split(/[^a-z]+/i).some(word => word && localizeCity(word,true,'CN').replace(/市$/, '') === origin));
   if (!supplied || !/^[\p{Script=Han}]{2,14}$/u.test(origin)) {
-    return {answer: title + clean(record.name) + t('，你从哪个城市出发？',' — which city are you leaving from?'), sources,
+    return {answer: title + displayName + t('，你从哪个城市出发？',' — which city are you leaving from?'), sources,
       clarificationOptions:[{label:t('填写出发城市','Departure city'), reply:t('我从','Departing from '),compose:true}]};
   }
-  const lines = [title + origin + ' → ' + city + ' · ' + record.start_date + (record.start_date === record.end_date ? '' : ' – '+record.end_date),
+  const trip: CompetitionTrip = { id, name, nameZh, origin, destination: city, address, mode: plan.mode,
+    startDate: record.start_date, endDate: record.end_date };
+  const lines = [title + origin + ' → ' + city + ' ' + record.start_date + (record.start_date === record.end_date ? '' : ' – '+record.end_date),
     address + ' [[comp:' + id + ']]'];
   // Fall back to the same schedule as the competition page. Never combine
   // time boundaries from two calendars when they disagree.
@@ -225,12 +264,14 @@ export async function competitionTrip(question: string, history: AssistantMessag
   const scheduled = Number.isFinite(start) && Number.isFinite(finish) && finish > start
     && local(start).startsWith(record.start_date) && local(finish).startsWith(record.end_date);
   if (scheduled) {
+    trip.schedule = { arriveBy: local(start - 30 * minute), leaveAt: local(finish + 10 * minute),
+      finish: final.length ? 'event' : event ? 'fallback' : 'day' };
     const href = calendar || !organizer ? '/wca/comp/'+id+'?view=schedule' : organizer.scheduleHref;
     sources.push({ id:'trip:schedule', title:t('比赛赛程','Schedule'), href, read:true });
     lines.push(t('北京时间，按首项日程开始前 30 分钟到场，','China time. Arrive 30 min before the schedule, ') +
       (final.length ? t('按所选项目最后一轮结束','leave after the selected event') : t('按全部日程结束','leave after the full schedule')) +
       t('后 10 分钟离场。',' plus 10 min.') + ' [[trip:schedule]]\n' +
-      t('目标到场 ','Arrive by ') + clock(start-30*minute) + t('，预计离场 ',' · Leave at ') + clock(finish+10*minute));
+      t('目标到场 ','Arrive by ') + clock(start-30*minute) + t('，预计离场 ',', leave at ') + clock(finish+10*minute));
   } else lines.push(t('未核实完整赛程，先按比赛日期选站，请确认签到和离场时间。','Schedule unavailable. Confirm check-in and finish times before booking.'));
   const rail = plan.rail?.endsWith('站') ? transfer(guide, plan.rail) : undefined;
   if (event && !final.length) lines.push(t('未确认该项目决赛结束时间，暂按全天安排。','Final not verified. Using the full schedule.'));
@@ -242,34 +283,50 @@ export async function competitionTrip(question: string, history: AssistantMessag
   const outwardDay = Number.isFinite(depart) ? local(depart).slice(0,10) : local(startDay-day).slice(0,10);
   const summary: string[] = [];
   const insertion = lines.length;
-  const heading = (name: string, leg?: ReturnType<typeof transfer>) => name + (leg?.mins ? t('，接驳约 ',' · transfer ~') + leg.mins + t(' 分钟',' min') : '') +
+  const heading = (name: string, leg?: ReturnType<typeof transfer>) => name + (leg?.mins ? t('，接驳约 ',', transfer ~') + leg.mins + t(' 分钟',' min') : '') +
     (leg ? ' [[trip:guide]]' : '') + (leg?.via ? '\n' + clean(leg.via) : '');
   if (origin === city) {
     const localGuide = guide.split('\n').filter(row => /地铁|步行|公交/.test(row)).slice(0,3).map(clean).join(' ');
     lines.push(localGuide ? localGuide+' [[trip:guide]]' : t('同城出行，请按目标到场时间安排市内交通。','Plan local transport to arrive before check-in.'));
-    return { answer: lines.join('\n\n'), sources };
+    trip.localDirections = localGuide;
+    return { answer: lines.join('\n\n'), sources, trip };
   }
-  if (plan.mode !== 'air' && origin !== hub) {
+  if (plan.mode !== 'air') trip.rail = { hub, transfer: rail && { ...rail, via: clean(rail.via) } };
+  if (trip.rail && origin !== hub) {
+    const trainPlan = trip.rail;
+    // The local preview is a one-shot process. Only long-lived servers
+    // refresh the index, independently of the journey and the timetable.
+    if (process.env.NODE_ENV === 'production' && fetcher === fetch) void refreshStations(fetcher);
     lines.push('**'+t('铁路','Rail')+'**　' + heading(origin + ' ⇄ ' + hub, rail));
     const outboundLimit = scheduled && rail?.mins ? start - (30 + rail.mins + 10)*minute : undefined;
     const returnLimit = scheduled && rail?.mins ? finish + (10 + rail.mins + 30)*minute : undefined;
+    if (outboundLimit) trainPlan.arriveBy = local(outboundLimit);
+    if (returnLimit) trainPlan.departAfter = local(returnLimit);
     if (!rail?.mins) lines.push(t('没有可靠的车站接驳用时，暂不推断能否赶上比赛或回程。','Station transfer time unknown. Allow extra time and confirm connections.'));
     if (outboundLimit && returnLimit) lines.push(t('去程最晚到站 ','Arrive at station by ') + clock(outboundLimit) +
-      t('，返程选 ',' · Return from ') + clock(returnLimit) + t(' 以后发车。已留出站 10 分钟、返程进站 30 分钟。',' (10 min to exit, 30 min to board).'));
+      t('，返程选 ',', return from ') + clock(returnLimit) + t(' 以后发车。已留出站 10 分钟、返程进站 30 分钟。',' (10 min to exit, 30 min to board).'));
     const query = async (date: string, back: boolean) => {
       if (date < today || date > local(Date.now()+14*day).slice(0,10) || (!back && date > record.start_date)) return;
-      return railSnapshot(origin, hub, date, back, fetcher, signal);
+      return railSnapshot(origin, hub, date, back, fetcher, signal, refresh);
     };
     const sameDay = outboundLimit && outboundLimit >= startDay + 6*60*minute && outwardDay !== record.start_date;
     const [out, morning, back] = await Promise.all([query(outwardDay,false),
       sameDay ? query(record.start_date,false) : undefined, query(record.end_date,true)]);
+    const reads = [out, morning, back].flatMap(snapshot => snapshot ? [snapshot.checkedAt] : []);
+    if (reads.length) trainPlan.checkedAt = Math.min(...reads);
     const describe = (train: Train, url: string, back: boolean) => {
+      const limit = back ? returnLimit : outboundLimit;
+      trainPlan[back ? 'inbound' : 'outbound'] = {
+        ...train, departure: local(train.departure), arrival: local(train.arrival),
+        durationMinutes: Math.round((train.arrival - train.departure) / minute),
+        marginMinutes: limit ? Math.floor((back ? train.departure - limit : limit - train.arrival) / minute) : undefined,
+      };
       const key = back ? 'trip:in' : 'trip:out';
-      sources.push({id:key, title:train.code+' · '+t('去哪儿时刻表','Qunar timetable'),href:url,read:true});
+      sources.push({id:key, title:train.code+' '+t('去哪儿时刻表','Qunar timetable'),href:url,read:true});
       return (back ? t('返程','Return') : t('去程','Outbound')) + ' **' + train.code + '**　' +
         train.from + ' ' + clock(train.departure) + ' → ' + train.to + ' ' + clock(train.arrival) +
-        (train.sleeper ? t(' · 有卧铺席别',' · sleeper service') : '') +
-        (train.fare ? t(' · 页面起价 ',' · listed from ')+train.fare : '') + ' [['+key+']]';
+        (train.sleeper ? t('，有卧铺席别',', sleeper service') : '') +
+        (train.fare ? t('，页面起价 ',', listed from ')+train.fare : '') + ' [['+key+']]';
     };
     const choices = [out, morning].flatMap(page => page ? page.trains.map(train => ({train, href:page.href})) : [])
       .filter(({train}) => train.departure > Date.now() && (!Number.isFinite(depart) || train.departure >= depart)
@@ -279,15 +336,20 @@ export async function competitionTrip(question: string, history: AssistantMessag
       lines.push(describe(best.train,best.href,false));
       if (rail?.mins) {
         const arrival = best.train.arrival + (rail.mins+10)*minute;
+        trainPlan.venueArrival = local(arrival);
         summary.push(t(`去程可选 ${best.train.code}，预计 ${clock(arrival)} 到场。`,`Outbound ${best.train.code} reaches the venue around ${clock(arrival)}. `));
         if (outboundLimit && outboundLimit-best.train.arrival < 15*minute)
           lines.push(t('到场余量不足 15 分钟，赶早场更稳妥的选择是提前一晚到。','Less than 15 min to spare. Consider arriving the night before.'));
       }
     } else if (outwardDay > local(Date.now()+14*day).slice(0,10)) {
+      trainPlan.outboundStatus = 'outside_window';
       lines.push(t('超出近期时刻表范围，临近比赛再查车次。','Outside the timetable window. Check closer to the competition.'));
     } else if (!out && outwardDay >= today && outwardDay <= record.start_date && isKnownCompetitionCity(origin)) {
+      trainPlan.outboundStatus = 'unavailable';
       lines.push(t('去程时刻表暂时无法读取，请按上面的到站时间核对 12306。','Outbound timetable unavailable. Check arrival times on 12306.'));
     } else lines.push(t('去程未核实到合适直达车，建议优先查前一天抵达的方案。','No suitable direct train verified. Check arrival the day before.'));
+    if (!best) trainPlan.outboundStatus ??= 'no_match';
+    trainPlan.inboundUnavailable = !back && record.end_date <= local(Date.now()+14*day).slice(0,10);
     const returns = back?.trains.filter(r => r.departure > Date.now()).sort((a,b) => a.departure-b.departure);
     const inbound = returnLimit && returns?.find(r => r.departure >= returnLimit);
     if (inbound && back && returnLimit) {
@@ -300,10 +362,14 @@ export async function competitionTrip(question: string, history: AssistantMessag
       summary.push(airport && plan.mode !== 'rail' ? t(`返程赶 ${late.code} 偏紧，建议查${airport.name}晚班或次日返程。`,
         `Return on ${late.code} is tight. Check late flights from ${airport.name} or stay overnight.`)
         : t('返程时间紧，建议次日再走。','Consider returning the next day.'));
-      lines.push(describe(late,back.href,true) + t('，比预留时间少 ',' · short by ') + Math.ceil((returnLimit-late.departure)/minute) + t(' 分钟，不建议赶。',' min. Too tight.'));
+      lines.push(describe(late,back.href,true) + t('，比预留时间少 ',', short by ') + Math.ceil((returnLimit-late.departure)/minute) + t(' 分钟，不建议赶。',' min. Too tight.'));
     } else lines.push(t('未核实到满足返程条件的直达车。','No suitable direct return train verified.'));
+    trainPlan.outboundQuery = railQuery(trainPlan.outbound, origin, hub, outwardDay < today ? today : outwardDay);
+    trainPlan.inboundQuery = railQuery(trainPlan.inbound, hub, origin, trainPlan.departAfter?.slice(0, 10) ?? record.end_date);
   }
   if (plan.mode !== 'rail' && airport) {
+    trip.airport = { ...airport, via: clean(airport.via),
+      departAfter: scheduled && airport.mins ? local(finish+(10+airport.mins+120)*minute) : undefined };
     lines.push('**'+t('飞机','Air')+'**　' + heading(origin + ' ⇄ ' + airport.name, airport));
     if (scheduled && airport.mins) lines.push(t('优先查前一天抵达的航班。返程筛选 ','Check flights arriving the day before. Search returns from ') +
       clock(finish+(10+airport.mins+120)*minute) + t(' 以后起飞的航班，机场预留 2 小时。',' or later, allowing 2 h at the airport.'));
@@ -313,5 +379,5 @@ export async function competitionTrip(question: string, history: AssistantMessag
     + (sources.some(source => source.id === 'trip:out' || source.id === 'trip:in')
       ? t('列车起价不代表卧铺价格，购票前请核对 12306。',' Starting fares are not sleeper fares. Confirm on 12306.') : ''));
   if (summary.length) lines.splice(insertion, 0, '**'+summary.join('')+'**');
-  return {answer: lines.join('\n\n'), sources};
+  return {answer: lines.join('\n\n'), sources, trip};
 }

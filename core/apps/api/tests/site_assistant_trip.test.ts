@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { assistantAnswerHistory } from '@cuberoot/shared/site-assistant';
 import { answerSiteQuestion } from '../src/utils/site_assistant.js';
-import { competitionTrip } from '../src/utils/site_assistant_trip.js';
+import { competitionTrip, standardCompetitionTrip, tripCity } from '../src/utils/site_assistant_trip.js';
 
 const id = 'DongguanDecade2026';
 const question = '请规划参赛出行（DongguanDecade2026），结合赛程比较往返路线。我从这里出发：';
@@ -13,7 +13,7 @@ const read = async (url:string) => {
     external_registration_page:'https://cubing.com/competition/Dongguan-Decade-2026/registration?k=private'};
   if (url.endsWith('/schedule')) return [{id:4,competitionId:1,venueId:3,venue:{id:3,competitionLocationId:2,name:'Stage'},
     scheduleType:'event',eventId:'333',round:{eventId:'333',roundNumber:4},startTime:'2026-12-20T09:45:00Z',endTime:'2026-12-20T10:05:00Z'}];
-  if (url.endsWith('/Dongguan-Decade-2026')) return {id:1,alias:'Dongguan-Decade-2026',wcaCompetitionId:id,status:'active',
+  if (url.endsWith('/Dongguan-Decade-2026')) return {id:1,alias:'Dongguan-Decade-2026',wcaCompetitionId:id,status:'active',nameZh:'2026WCA东莞十年魔方赛',
     locations:[{id:2,regionIso2:'CN',venueZh:'厚街酒店'}],events:[{eventId:'333',roundCount:4}],
     firstScheduleStartTime:'2026-12-20T00:00:00Z',lastScheduleEndTime:'2026-12-20T10:40:00Z',
     i18nAttributes:[{key:'travel',locale:'zh',value:'<h3>虎门火车站</h3><p>约 25-30 分钟</p><h3>深圳宝安国际机场</h3><p>全程约70分钟</p>'}]};
@@ -107,6 +107,9 @@ it('retries a reset timetable connection once within the same deadline and prese
   expect(deadlines).toHaveLength(2);
   expect(deadlines[0]).toBe(deadlines[1]);
   expect(response?.answer).toContain('去程时刻表暂时无法读取');
+  expect(response?.trip?.rail?.outboundQuery).toEqual({
+    from: '上海', fromCode: 'SHH', to: '虎门', toCode: 'IUQ', date: '2026-12-19',
+  });
   expect(response?.answer).toContain('D933');
   expect(decide).not.toHaveBeenCalled();
 });
@@ -136,4 +139,61 @@ it('falls back to the published schedule without inventing connections when the 
   expect(answer?.answer).toContain('08:00');
   expect(answer?.answer).not.toMatch(/虎门|深圳|D931|D933/);
   expect(answer?.sources.some(s => s.href === '/wca/comp/'+id+'?view=schedule')).toBe(true);
+});
+
+it('matches the localized page draft and the installed planner without a model', async () => {
+  const q = '请规划参赛出行（东莞十年赛2026），结合赛程比较往返路线。我从上海出发。';
+  const requests: string[] = [];
+  const answer = await answerSiteQuestion(q, 'zh', { key: 'fixture', model: 'test', baseUrl: 'https://model.invalid' }, signal,
+    async input => {
+      const url = String(input);
+      requests.push(url);
+      if (url.startsWith('https://train.qunar.com/')) return rail(input);
+      return Response.json(await read(url));
+    });
+  expect(requests.some(url => url.includes('model.invalid'))).toBe(false);
+  expect(answer.sources[0].title).toBe('东莞十年赛2026');
+  expect(answer.trip).toMatchObject({
+    id, origin: '上海', destination: '东莞',
+    schedule: { arriveBy: '2026-12-20 07:30', leaveAt: '2026-12-20 18:50' },
+    rail: { outbound: { code: 'D931', marginMinutes: 6 }, venueArrival: '2026-12-20 07:24',
+      outboundQuery: { from: '上海虹桥', fromCode: 'AOH', to: '虎门', toCode: 'IUQ', date: '2026-12-19' },
+      inboundQuery: { from: '虎门', fromCode: 'IUQ', to: '上海虹桥', toCode: 'AOH', date: '2026-12-20' },
+      inbound: { code: 'D933', marginMinutes: -12 }, departAfter: '2026-12-20 19:50' },
+    airport: { name: '深圳宝安国际机场', departAfter: '2026-12-20 22:00' },
+  });
+  expect(tripCity('Shanghai')).toBe('上海');
+  const app = await standardCompetitionTrip(id, '上海', 'zh', read, rail, signal);
+  expect(app.trip).toEqual(answer.trip);
+});
+
+it('keeps the published schedule and skips route guesses when the travel guide is missing', async () => {
+  const q = '请规划参赛出行（东莞十年赛2026），结合赛程比较往返路线。我从上海出发。';
+  const answer = await competitionTrip(q, [], 'zh', async url => {
+    const data = await read(url);
+    if ('i18nAttributes' in data) return { ...data, i18nAttributes: [] };
+    return data;
+  }, rail, signal, decide);
+  expect(answer?.trip?.schedule?.arriveBy).toBe('2026-12-20 07:30');
+  expect(answer?.trip?.rail?.venueArrival).toBeUndefined();
+  expect(answer?.trip?.airport).toBeUndefined();
+  expect(decide).not.toHaveBeenCalled();
+});
+
+it('refreshes only station codes, deduplicates reads and retains the last valid table on error', async () => {
+  const { refreshStations, stationCode } = await import('../src/utils/railway_stations.js');
+  const initial = (await import('../src/generated/railway-stations.json')).default;
+  const list = Object.entries(initial).map(([name, code]) => '@x|' + name + '|' + code + '|').join('');
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(list + '@x|测试新站|XYZ|'))
+    .mockResolvedValueOnce(new Response('<html>unavailable</html>'));
+  await Promise.all([refreshStations(request), refreshStations(request)]);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(String(request.mock.calls[0][0])).toBe('https://kyfw.12306.cn/otn/resources/js/framework/station_name.js');
+  expect(stationCode('测试新站')).toBe('XYZ');
+  vi.advanceTimersByTime(86_400_000);
+  await refreshStations(request);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(stationCode('测试新站')).toBe('XYZ');
+  expect(stationCode('不存在的站')).toBeUndefined();
 });
