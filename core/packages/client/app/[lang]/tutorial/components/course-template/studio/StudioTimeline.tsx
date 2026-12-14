@@ -55,7 +55,7 @@ function timeAtPixel(segments: readonly StageSegment[], edges: readonly number[]
   return Math.round(start + (end - start) * (x - edges[index]) / (edges[index + 1] - edges[index]));
 }
 
-export default function StudioTimeline({ items, segments, startLabel, cues, step, cursor, selected, preview, onSeek, onSelect,
+export default function StudioTimeline({ items, segments, startLabel, cues, step, cursor, selected, selectedItem, preview, onSeek, onSelect,
   onRange, onDragPreview, onPause, onPauseSeek }: {
   items: readonly StageTimelineItem[];
   segments: readonly StageSegment[];
@@ -64,6 +64,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
   step: number;
   cursor: number;
   selected: string | undefined;
+  selectedItem?: number;
   preview: CueDragPreview | null;
   onSeek: (step: number) => void;
   onSelect: (cue: TimelineCue, time: number) => void;
@@ -78,7 +79,6 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
   const formulaTrack = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<number[]>([]);
-  const [chosenPause, setChosenPause] = useState<number>();
   const duration = segments.at(-1)?.end ?? 0;
   const columnSizes = [3.25, ...items.map(item => Math.max(3.25, (pauseDuration(item) ?? 0) / calloutReadingMs * 6))];
   const blocks = cues.map(cue => preview?.id === cue.key ? { ...cue, ...preview.range } : cue);
@@ -101,9 +101,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
     return () => observer.disconnect();
   }, [items]);
 
-  const pauseIndex = chosenPause !== undefined && (chosenPause === step || chosenPause === step - 1)
-    && pauseDuration(items[chosenPause]) !== undefined ? chosenPause
-    : items[step - 1]?.kind === 'opening-pause' || items[step]?.kind !== 'pause' ? step - 1 : step;
+  const pauseIndex = selectedItem ?? (items[step - 1]?.kind === 'opening-pause' || items[step]?.kind !== 'pause' ? step - 1 : step);
   const pause = items[pauseIndex];
   const durationMs = pauseDuration(pause);
   const minimumMs = pause?.kind === 'opening-pause' ? pause.fixedMs + pause.readings * 100 : 100;
@@ -202,7 +200,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
                 } else field.value = String(durationMs / 1000);
               }} />
           </label>
-          {pause.kind === 'pause' && <button type="button" className="studio-button" onClick={() => onPause(pauseIndex, true)}>{tr(t('删除停顿', 'Remove pause'))}</button>}
+          <button type="button" className="studio-button" onClick={() => onPause(pauseIndex, true)}>{tr(t('删除停顿', 'Remove pause'))}</button>
         </> : <button type="button" className="studio-button" onClick={() => onPause(step, false, 2000)}>
           {tr(t('插入停顿', 'Insert pause'))}
         </button>}
@@ -215,29 +213,27 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
       } as CSSProperties}>
         <span className="studio-timeline-name">{tr(t('公式', 'Algorithm'))}</span>
         <div className="studio-timeline-track" ref={formulaTrack}>
-          <button type="button" className="studio-timeline-step" aria-pressed={step === 0}
-            aria-label={tr(startLabel ?? stepLabel(0, items))} onClick={() => { setChosenPause(undefined); onSeek(0); }}>{tr(startLabel ?? t('起点', 'Start'))}</button>
+          <button type="button" className="studio-timeline-step" aria-pressed={!selected && selectedItem === undefined && step === 0}
+            aria-label={tr(startLabel ?? stepLabel(0, items))} onClick={() => onSeek(0)}>{tr(startLabel ?? t('起点', 'Start'))}</button>
           {items.map((item, index) => {
             const ms = pauseDuration(item);
             return ms !== undefined
             ? <button key={index} type="button" className="studio-timeline-step studio-timeline-pause"
-              aria-pressed={index === pauseIndex}
+              aria-pressed={!selected && index === selectedItem}
               aria-label={tr(t(`停顿 ${ms / 1000} 秒`, `Pause ${ms / 1000} s`))}
               onClick={() => {
-                setChosenPause(index);
                 onPauseSeek(item.kind === 'opening-pause' ? index + 1 : index, index);
               }}
               onKeyDown={event => {
                 if (item.kind !== 'pause' || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
                 event.preventDefault();
-                setChosenPause(index);
                 onPauseSeek(event.key === 'ArrowLeft' ? index : index + 1, index);
               }}>
               {tr(t(`停 ${ms / 1000} 秒`, `Wait ${ms / 1000} s`))}
             </button>
             : <button key={index} type="button" className="studio-timeline-step"
-              aria-pressed={index + 1 === step} aria-label={tr(stepLabel(index + 1, items))}
-              onClick={() => { setChosenPause(undefined); onSeek(index + 1); }}>
+              aria-pressed={!selected && index === selectedItem} aria-label={tr(stepLabel(index + 1, items))}
+              onClick={() => onSeek(index + 1)}>
               {item.kind === 'move' ? item.move : item.kind === 'checkpoint' ? tr(item.label) : null}
             </button>;
           })}

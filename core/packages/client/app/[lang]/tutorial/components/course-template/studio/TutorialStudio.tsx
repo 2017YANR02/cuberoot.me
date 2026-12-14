@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronDown, Copy, Download, Eye, FileDiff, FilePlus, Folder
 import { createPortal } from 'react-dom';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import StudioCallout, { positionWithTail } from './StudioCallout';
+import { removeHint, removeSegment } from './studio-deletion';
 import StudioSetupDialog from './StudioSetupDialog';
 import StudioTimeline, { cueLabel, type CueDragPreview, type TimelineCue } from './StudioTimeline';
 import { VisualCube } from '@/components/VisualCube';
@@ -92,6 +93,27 @@ function LearnerPreview({ document, selection, range, course, close }: {
   </main>;
 }
 
+function StudioShortcuts({ onDelete, onUndo }: { onDelete: () => boolean; onUndo: (redo: boolean) => void }) {
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      const target = event.target;
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat
+        || !(target instanceof HTMLElement) || target.isContentEditable
+        || target.closest('input, textarea, select, [role="textbox"], [role="dialog"]')) return;
+      if (event.ctrlKey || event.metaKey) {
+        if (event.key.toLowerCase() !== 'z') return;
+        event.preventDefault();
+        onUndo(event.shiftKey);
+      } else if (!event.shiftKey && (event.key === 'Delete' || event.key === 'Backspace') && onDelete()) {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [onDelete, onUndo]);
+  return null;
+}
+
 export default function TutorialStudio({ course, source, initialSelection, onExit }: {
   course: StudioCourse; source: StudioDocument; initialSelection: StudioSelection; onExit: () => void;
 }) {
@@ -103,6 +125,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   const [selection, select] = useState(initialSelection);
   const [collapsedChapterId, setCollapsedChapterId] = useState<string>();
   const [collapsedSectionId, setCollapsedSectionId] = useState<string>();
+  const [selectedItem, setSelectedItem] = useState<number>();
   const [timelineStep, setTimelineStep] = useState(0);
   const [cueDragPreview, setCueDragPreview] = useState<CueDragPreview | null>(null);
   const [cueCursor, setCueCursor] = useState<number>();
@@ -186,19 +209,26 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   function editScene(update: (item: Scene) => Scene, id = scene?.id, editGroup?: symbol) {
     if (id) editSection(current => ({ ...current, scenes: current.scenes.map(item => item.id === id ? update(item) : item) }), editGroup);
   }
-  function choose(next: StudioSelection) {
-    setTimelineStep(0); setCueCursor(undefined); setCueOwner(undefined); setCueDragPreview(null); setCueId(undefined); setBubbleKey(undefined); setCapture(null); setCaptured([]); select(next);
-  }
-  function seekStage(at: number, sceneId?: string) {
+  function clearTimelineSelection() {
+    setSelectedItem(undefined);
     setCueCursor(undefined);
+    setCueOwner(undefined);
+    setCueDragPreview(null);
+    setCueId(undefined);
+    setBubbleKey(undefined);
+  }
+  function choose(next: StudioSelection) {
+    clearTimelineSelection();
+    setTimelineStep(0); setCapture(null); setCaptured([]); select(next);
+  }
+  function seekStage(at: number, sceneId?: string, item?: number) {
+    clearTimelineSelection();
+    setSelectedItem(item);
     const position = stageTimeline.positions[at];
     const target = sceneId ?? position?.sceneId;
     const span = stageTimeline.spans.find(({ scene }) => scene.id === target);
     if (!span) return;
     if (target !== scene?.id) {
-      setCueOwner(undefined);
-      setCueId(undefined);
-      setBubbleKey(undefined);
       select({ ...selected, sceneId: target });
     }
     setTimelineStep(at - span.offset);
@@ -226,6 +256,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     choose({ ...selected, sceneId: item.id });
   }
   function undo(redo = false) {
+    clearTimelineSelection();
     setCapture(null); setCaptured([]);
     setHistory(current => {
       const item = redo ? current.future[0] : current.past.at(-1);
@@ -345,6 +376,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     };
     setCueCursor(undefined);
     setCueOwner(scene?.id);
+    setSelectedItem(undefined);
     setCueId(cue.id);
     setBubbleKey(undefined);
     editScene(item => ({ ...item, teachingCues: [...item.teachingCues ?? [], cue] }));
@@ -409,6 +441,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     ? [...(markers?.focusedStickers(cubeSetup, { at: bubble.cue.targetPieceSlots }) ?? [])] : bubble.cue.targetStickers);
 
   function selectCallout(key: string, timed: boolean, owner = scene?.id) {
+    setSelectedItem(undefined);
     setCueOwner(owner);
     setCueId(timed ? key : undefined);
     setBubbleKey(timed ? undefined : key);
@@ -448,6 +481,24 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     else editCallout(hint.localKey, false, { timing }, undefined, hint.sceneId);
   }
 
+  function deleteItem(index: number) {
+    const part = segments[index];
+    if (!part || part.kind === 'scene') return false;
+    editSection(item => removeSegment(item, part));
+    clearTimelineSelection();
+    if (part.sceneId === scene?.id && part.kind !== 'opening' && step > part.localStep) setTimelineStep(step - 1);
+    return true;
+  }
+
+  function deleteSelected() {
+    if (selectedHint) {
+      editScene(item => removeHint(item, selectedHint.localKey, selectedHint.timed), selectedHint.sceneId);
+      clearTimelineSelection();
+      return true;
+    }
+    return selectedItem !== undefined && deleteItem(selectedItem);
+  }
+
   const selectedPosition = selectedCallout && 'position' in selectedCallout.cue ? selectedCallout.cue.position : undefined;
   const introEditor = section && <div className="studio-intro">
     <InlineCopy multiline label={t('小节开头说明', 'Section introduction')} value={section.demo.intro} language={language}
@@ -456,6 +507,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   const caption = stage?.summary ?? scene?.note;
   const canvasTitle = stage?.label ?? scene?.title ?? section?.demo.title;
   return <main className="tutorial-studio">
+    {!capture && !showSetupDialog && !diagram && !cueDragPreview &&
+      <StudioShortcuts onDelete={deleteSelected} onUndo={undo} />}
     <header className="studio-header">
       <StudioIconButton onClick={onExit} label={isTemplate ? t('返回模板', 'Back to template') : t('返回教程', 'Back to tutorial')}><ArrowLeft size={19} /></StudioIconButton>
       <strong className="studio-brand">{tr(isTemplate ? t('模板编辑器', 'Template editor') : t('教程编辑器', 'Tutorial editor'))}</strong>
@@ -635,9 +688,10 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
             startLabel={stageTimeline.spans[0]?.scene.setup !== undefined ? t('重设魔方状态', 'Reset cube state') : undefined}
             items={stageTimeline.items} segments={segments} cues={stageHints}
             step={absoluteStep} cursor={cursor} selected={selectedHint?.key} preview={cueDragPreview}
-            onSeek={seekStage} onSelect={selectHint} onDragPreview={setCueDragPreview} onRange={editHintRange}
-            onPauseSeek={(at, index) => seekStage(at, stageTimeline.positions[index + 1]?.sceneId)}
+            selectedItem={selectedItem} onSeek={at => seekStage(at, undefined, at ? at - 1 : undefined)} onSelect={selectHint} onDragPreview={setCueDragPreview} onRange={editHintRange}
+            onPauseSeek={(at, index) => seekStage(at, stageTimeline.positions[index + 1]?.sceneId, index)}
             onPause={(at, existing, durationMs) => {
+              if (existing && durationMs === undefined) { deleteItem(at); return; }
               const pause = stageTimeline.items[at];
               if (existing && pause?.kind === 'opening-pause') {
                 if (durationMs !== undefined) editScene(item => ({
@@ -650,7 +704,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
               const localStep = existing ? at - span.offset : step;
               const beforeMove = span.items.slice(0, localStep).filter(item => item.kind === 'move').length;
               editScene(item => editObservationPause(item, span.moves.length, beforeMove, durationMs), span.scene.id);
-              if (span.scene.id === scene.id && durationMs === undefined && step > localStep) setTimelineStep(step - 1);
+              if (!existing) { clearTimelineSelection(); setSelectedItem(at); }
             }} />
 
         </>}
@@ -698,10 +752,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
               { message: { ...selectedMessage, [language]: event.target.value } }, calloutEditGroup.current, selectedCallout.sceneId)} />}
           {timelineCue?.kind === 'callout' && <span>{tr(t(
             `气泡已指向 ${timelineCue.targetStickers.length} 格`, `${timelineCue.targetStickers.length} anchor stickers selected`))}</span>}
-          {timelineCue && <button className="studio-button" onClick={() => {
-            editScene(item => ({ ...item, teachingCues: item.teachingCues?.filter(cue => cue.id !== timelineCue.id) }), ownerSpan?.scene.id);
-            setCueId(undefined);
-          }}>{tr(t('删除提示', 'Delete cue'))}</button>}
+          <button type="button" className="studio-button" onClick={deleteSelected}>{tr(t('删除提示', 'Delete cue'))}</button>
         </div>}
         <StudioProperties diagramOrder={puzzle === '4x4' ? 4 : 3} onEditDiagram={setEditingDiagram} isFto={puzzle === 'fto'} chapter={chapter} section={section} scene={scene} language={language}
           editChapter={editChapter} editSection={editSection} editScene={editScene}
