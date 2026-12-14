@@ -67,7 +67,7 @@ function CreditGroup({ id, title, summary }: CreditSection) {
         {creditsBySection.get(id)?.map((credit) => (
           <li key={`${credit.url}#${credit.name}`}>
             <a href={credit.url} target="_blank" rel="noopener noreferrer">{credit.name}</a>
-            {credit.demoUrl && <> · <a href={credit.demoUrl} target="_blank" rel="noopener noreferrer">
+            {credit.demoUrl && <>&ensp;<a href={credit.demoUrl} target="_blank" rel="noopener noreferrer">
               {tr({ zh: '在线演示', en: 'Live demo' })}
             </a></>}
             <p>{tr(credit)}</p>

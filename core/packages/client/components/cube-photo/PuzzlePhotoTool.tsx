@@ -110,8 +110,8 @@ export default function PuzzlePhotoTool({ puzzle }: { puzzle: PhotoPuzzle }) {
         : { zh: '拍摄四面，检索 L3E / L4E，包含尖块调整。', en: 'Photograph all four faces to look up L3E / L4E, including tip adjustments.' })}</p>
     <div className="cube-photo-toolbar">
       <CompactSelect<string> showArrow value={face} ariaLabel={tr({ zh: '拍摄面', en: 'Face to photograph' })}
-        label={`${face} · ${tr(PHOTO_FACE_NAMES[face])}`}
-        items={faces.map(f => ({ value: f, label: <>{f} · {tr(PHOTO_FACE_NAMES[f])}{shots[f]?.confirmed && <Check size={14} aria-label={tr({ zh: '已确认', en: 'Confirmed' })} />}</> }))} onChange={selectFace} />
+        label={`${face} ${tr(PHOTO_FACE_NAMES[face])}`}
+        items={faces.map(f => ({ value: f, label: <>{f}&ensp;{tr(PHOTO_FACE_NAMES[f])}{shots[f]?.confirmed && <Check size={14} aria-label={tr({ zh: '已确认', en: 'Confirmed' })} />}</> }))} onChange={selectFace} />
       <span className="cube-photo-note" role="status">{faces.filter(f => shots[f]?.confirmed).length} / {faces.length}</span>
       <button type="button" className="cube-photo-action" disabled={busy} onClick={() => setCamera(true)}><Camera size={17} />{tr({ zh: '拍照', en: 'Take photo' })}</button>
       <button type="button" className="cube-photo-action" disabled={busy} onClick={() => input.current?.click()}><ImagePlus size={17} />{tr({ zh: '选择照片', en: 'Choose photo' })}</button>

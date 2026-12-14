@@ -198,7 +198,7 @@ export default function WikiPage() {
     return (data?.sections ?? []).filter(group => group.entries.length).map(group => ({
       letter: group.letter,
       rows: group.entries.slice(0, 18).map(entry => ({
-        title: previewText(entry.headEn, entry.headZh, entry.head, ' · '),
+        title: previewText(entry.headEn, entry.headZh, entry.head, ' '),
         body: previewText(entry.bodyEn, entry.bodyZh, entry.body, '\n'),
       })),
     }));

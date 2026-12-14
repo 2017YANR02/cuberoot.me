@@ -53,7 +53,7 @@ export default function Toolbar() {
         const Icon = t.icon;
         const active = tool === t.id;
         const title = `${tr(t.label)}${t.key ? `  (${t.key})` : ''}${
-          t.stub ? `  · ${tr({ zh: '即将推出', en: 'coming soon' })}` : ''
+          t.stub ? ` ${tr({ zh: '即将推出', en: 'coming soon' })}` : ''
         }`;
         return (
           <button

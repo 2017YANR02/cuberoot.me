@@ -1054,7 +1054,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
         })}
       </div>;
     };
-    return <section id={`vault-account-${number}`} className="vault-account af-glass-surface" data-site-surface="panel" aria-label={nickname ? `${accountLabel} · ${nickname}` : accountLabel}>
+    return <section id={`vault-account-${number}`} className="vault-account af-glass-surface" data-site-surface="panel" aria-label={nickname ? `${accountLabel} ${nickname}` : accountLabel}>
         <div className="vault-account-heading">
           <VaultStatusPicker account key={draft?.localId} status={content.accountStatus ?? 'untested'} disabled={!editable || busy}
             onChange={(status) => updateDraft((item) => {
@@ -1161,7 +1161,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
               const metadata = [
                 item.ownerUserId !== payload.userId ? item.ownerName : '',
                 item.entry.mergedInto ? tr({ zh: '已合并', en: 'Merged' }) : '',
-              ].filter(Boolean).join(' · ');
+              ].filter(Boolean).join(' ');
               const status = entry.itemStatus;
               const canSetStatus = canEditVault && !showTrash && !item.entry.mergedInto && item.ownerUserId === payload.userId;
               return <>
@@ -1299,7 +1299,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
                 return {
                   value: String(friend.userId),
                   label: friend.name,
-                  description: [`#${friend.userId}`, friend.wcaId, status].filter(Boolean).join(' · '),
+                  description: [`#${friend.userId}`, friend.wcaId, status].filter(Boolean).join(' '),
                   disabled: added || friend.publicKey === null,
                 };
               })}

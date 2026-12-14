@@ -960,7 +960,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           {searchActive && (
             <div className="cal-results" data-site-surface="popover">
               <div className="cal-results-head">
-                <span>{searchLoading ? tr({ zh: '正在搜索…', en: 'Searching…' }) : tr({ zh: `搜索结果 ${results.length}`, en: `${results.length} results` })} · {searchDates.fromKey} – {searchDates.toKey}</span>
+                <span>{searchLoading ? tr({ zh: '正在搜索…', en: 'Searching…' }) : tr({ zh: `搜索结果 ${results.length}`, en: `${results.length} results` })}&ensp;{searchDates.fromKey} – {searchDates.toKey}</span>
                 <button type="button" className="cal-icon-btn" onClick={closeSearch} aria-label={tr({ zh: '关闭', en: 'Close' })}>
                   <X size={16} aria-hidden />
                 </button>

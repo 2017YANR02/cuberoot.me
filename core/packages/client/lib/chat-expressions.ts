@@ -22,7 +22,7 @@ export function getPetExpressionPacks(catalog: DeskPetCatalog | null): ChatExpre
       : group.anims.map(anim => ({
         token: `[pet:${entry.id}:${anim.file}]`,
         src: anim.src ?? `${group.base}${anim.file}${group.v ? `?v=${group.v}` : ''}`,
-        zh: `${label.zh} · ${anim.zh}`, en: `${label.en} · ${anim.en}`, large: true,
+        zh: `${label.zh} ${anim.zh}`, en: `${label.en} ${anim.en}`, large: true,
       }));
     return [{ id: `pet:${entry.id}`, ...label, items }];
   });

@@ -53,7 +53,7 @@ export function ShopCatalog() {
           <ViewTransition name={`shop-image-${design.slug}`} default="none" share="shop-image-morph"><div className="shop-design-art"><img src={design.image} width={2400} height={1200} alt={t(design.alt.zh, design.alt.en)} loading={index === 0 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : 'auto'} /></div></ViewTransition>
           <div className="shop-design-copy">
             <div className="shop-design-title"><h2>{t(design.title.zh, design.title.en)}</h2><ArrowRight size={20} strokeWidth={1.5} aria-hidden /></div>
-            <div className="shop-design-meta"><span>{t(SHOP_MAT_TYPE.zh, SHOP_MAT_TYPE.en)}</span><span>{t('待开售 · 价格待定', 'Coming soon · Price to be announced')}</span></div>
+            <div className="shop-design-meta"><span>{t(SHOP_MAT_TYPE.zh, SHOP_MAT_TYPE.en)}</span><span>{t('待开售 价格待定', 'Coming soon Price to be announced')}</span></div>
           </div>
         </AppLink>
       </article>)}</div>}

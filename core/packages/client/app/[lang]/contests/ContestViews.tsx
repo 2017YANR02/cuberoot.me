@@ -88,7 +88,7 @@ export function ResultTable({ rows, events, persons = [], contests = [], isZh, r
       const personLinks = people.filter(p => p.id !== profilePersonId).map(p => <PersonLink key={p.id} person={p} isZh={isZh} />);
       const contest = row.contest ?? contests.find(c => c.competitionId === row.competitionId);
       const attempts = <ol className="contests-attempts">{row.attemptsText.map((attempt, i) => <li key={i}>
-          {localizeResult(attempt)}{row.memoText?.[i] && <> · {t('记忆', 'Memo')}: {localizeResult(row.memoText[i]!)}</>}
+          {localizeResult(attempt)}{row.memoText?.[i] && <>&ensp;{t('记忆', 'Memo')}: {localizeResult(row.memoText[i]!)}</>}
         </li>)}</ol>;
       return <tr key={row.rankingId ?? row.id ?? index}>
         <td>{rankings || positions ? row.ranking : <ContestEventLink id={row.eventId} name={event ? contestEventName(event, isZh) : row.eventId} category={row.recordCategory} />}
@@ -113,7 +113,7 @@ export function CompetitionList({ rows, isZh }: { rows: ContestSummary[]; isZh: 
     <thead><tr><th>{t('比赛', 'Contest')}</th><th>{t('日期', 'Date')}</th><th>{t('地点', 'Location')}</th><th>{t('类型', 'Type')}</th><th>{t('人数', 'Competitors')}</th></tr></thead>
     <tbody>{rows.map(c => <tr key={c.competitionId}><td><ContestLink contest={c} /></td>
       <td className="contests-date">{formatDateRangeIso(c.startDate?.slice(0, 10) ?? '', c.endDate?.slice(0, 10))}</td>
-      <td>{countryName(c.regionCode, isZh)}{c.city && ` · ${c.city}`}</td><td>{CONTEST_TYPES[c.type] ? tr(CONTEST_TYPES[c.type]) : c.type}</td><td>{c.participants ?? '—'}</td></tr>)}</tbody>
+      <td>{countryName(c.regionCode, isZh)}{c.city && ` ${c.city}`}</td><td>{CONTEST_TYPES[c.type] ? tr(CONTEST_TYPES[c.type]) : c.type}</td><td>{c.participants ?? '—'}</td></tr>)}</tbody>
   </table></div>;
 }
 

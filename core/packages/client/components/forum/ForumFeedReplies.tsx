@@ -81,7 +81,6 @@ export default function ForumFeedReplies({ threadId, open, onCollapse }: {
                 : author?.wcaId
                   ? <PersonLink wcaId={author.wcaId} className="community-feed-author">{name}</PersonLink>
                   : <span className="community-feed-author">{name}</span>}
-              <span aria-hidden="true">·</span>
               <time dateTime={post.createdAt}>{formatPostTime(post.createdAt, lang)}</time>
               {post.status !== 'approved' && <span>{post.status === 'pending'
                 ? tr({ zh: '待审核', en: 'Pending review' })

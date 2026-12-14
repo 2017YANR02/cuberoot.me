@@ -26,7 +26,7 @@
     "timer": "Timer",
     "title": "Smart-cube timing accuracy",
     "intro": "Account for clock drift and batched messages, keeping results and recorded moves on one timeline.",
-    "date": "Software benchmark · {{date}} UTC",
+    "date": "Software benchmark {{date}} UTC",
     "resultsTitle": "{{count}} benchmark cases",
     "resultsIntro": "Identical simulated inputs; fixed CubeRoot and csTimer revisions.",
     "metric": "Metric",
@@ -683,7 +683,7 @@
     },
     "upload": {
       "title": "Drop an image here or click to choose",
-      "hint": "JPEG / PNG / WebP · max 15 MB",
+      "hint": "JPEG / PNG / WebP, max 15 MB",
       "errNotImage": "File is not an image",
       "errTooLarge": "File is too large (max 15 MB)",
       "errRead": "Failed to read file"

@@ -216,7 +216,7 @@ export default function LetteringPage() {
                 style={{ gridTemplateColumns: `repeat(${patternSize}, 1fr)` }}>
                 {pattern.flatMap((row, y) => [...row].map((pixel, x) => <span key={`${y}-${x}`} data-ink={pixel === '1'} />))}
               </div>
-              <p className="lettering-method">{tr({ zh: `${patternSize}×${patternSize} 目标点阵 · ${moveCount} 步`, en: `${patternSize}×${patternSize} target grid · ${moveCount} moves` })}<br />
+              <p className="lettering-method">{tr({ zh: `${patternSize}×${patternSize} 目标点阵 ${moveCount} 步`, en: `${patternSize}×${patternSize} target grid ${moveCount} moves` })}<br />
                 {custom?.source === 'font' ? tr({ zh: '字体自动采样；大小写保留，字形随设备字体略有差异。', en: 'Sampled from a local font. Case is preserved; appearance may vary by device.' }) : tr({ zh: '使用内置手工点阵。', en: 'Uses a hand-designed glyph.' })}
               </p>
             </div>

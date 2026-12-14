@@ -25,10 +25,10 @@ const chapters = [
 ] as const;
 
 const versions = [
-  { file: 'mark', zh: '纯图形 · 浅底', en: 'Symbol · Light' },
-  { file: 'mark-dark', zh: '纯图形 · 深底', en: 'Symbol · Dark' },
-  { file: 'lockup', zh: '带文字 · 浅底', en: 'With text · Light' },
-  { file: 'lockup-dark', zh: '带文字 · 深底', en: 'With text · Dark' },
+  { file: 'mark', zh: '纯图形 浅底', en: 'Symbol, Light' },
+  { file: 'mark-dark', zh: '纯图形 深底', en: 'Symbol, Dark' },
+  { file: 'lockup', zh: '带文字 浅底', en: 'With text, Light' },
+  { file: 'lockup-dark', zh: '带文字 深底', en: 'With text, Dark' },
 ];
 
 export default function BrandLogos() {

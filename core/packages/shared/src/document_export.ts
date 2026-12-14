@@ -352,7 +352,7 @@ export async function renderDocumentPdf(pdf:jsPDF,title:string,document:RichText
     const quoteIndent = block.quote ? 14 : 0;
     const x = margin + listIndent + quoteIndent;
     const prefix = block.list
-      ? `${block.list.type === 'bullet' ? '•' : `${block.list.index}.`} `
+      ? `${block.list.type === 'bullet' ? /* allow-middot: unordered list item */ '•' : `${block.list.index}.`} `
       : '';
     const prefixSegment: ExportSegment = { text: prefix, ...EMPTY_SEGMENT };
     const segments = prefix ? [prefixSegment, ...block.segments] : block.segments;

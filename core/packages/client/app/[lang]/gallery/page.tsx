@@ -93,7 +93,7 @@ export default function GalleryPage() {
             <a className="gallery-member-link" href={`/videos/stackmat/v1/${videoFilename}`} download={videoFilename}>
               {tr({ zh: '下载视频', en: 'Download video' })}
             </a>
-            <span>360p · MP4</span>
+            <span>360p MP4</span>
           </div>
         </figure>
         <figure className="gallery-artwork gallery-artwork-g5">

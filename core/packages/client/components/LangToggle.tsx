@@ -10,13 +10,14 @@
 import { siteSettingEdited } from '@/lib/site-setting-change';
 import type { MouseEvent } from 'react';
 import { tr } from '@/i18n/tr';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { APPEARANCE_CHANGE_EVENT } from '@cuberoot/app-ui/appearance';
 import { useRouter, usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage, normalizeAppLang, persistAppLanguage, syncLangToUrl, type AppLang } from '@/i18n/i18n-client';
 
 interface LangToggleProps {
-  variant?: 'inline' | 'fixed' | 'menu' | 'row';
+  variant?: 'inline' | 'fixed' | 'menu' | 'row' | 'segmented';
   className?: string;
   /** Switch language in place without a route navigation, so a host overlay
    *  (e.g. an open modal) keeps its React state. The choice still persists via
@@ -87,6 +88,24 @@ export default function LangToggle({ variant = 'inline', className, soft = false
     e.preventDefault();
     toggle();
   };
+
+  if (variant === 'segmented') {
+    const label = tr({ zh: '语言', en: 'Language' });
+    return (
+      <div className="settings-language-row">
+        {showLabel && <span>{label}</span>}
+        <LiquidGlassChips<AppLang>
+          ariaLabel={label}
+          value={current}
+          onChange={value => { if (value !== current) toggle(); }}
+          items={[
+            { value: 'zh', label: <span lang="zh-Hans">中</span>, title: '简体中文' },
+            { value: 'en', label: <span lang="zh-Hans">英</span>, title: 'English' },
+          ]}
+        />
+      </div>
+    );
+  }
 
   const row = variant === 'menu' || variant === 'row';
   const cls = [row ? 'lang-menu-item lang-menu-language' : 'lang-toggle', variant === 'fixed' ? 'lang-toggle--fixed' : '', className ?? '']

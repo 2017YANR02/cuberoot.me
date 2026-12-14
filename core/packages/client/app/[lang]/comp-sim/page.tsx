@@ -576,7 +576,7 @@ export default function CompSimPage() {
                 : eventDisplayName(session.eventId, isZh)}
             </h1>
             <p>
-              {sourceName(session)} ·{' '}
+              {sourceName(session)}{' '}
               {session.competition
                 ? roundTypeName(round.roundTypeId, isZh)
                 : tr({ zh: '一轮练习', en: 'Practice round' })}
@@ -609,7 +609,7 @@ export default function CompSimPage() {
                 {formatWcaResult(session.personalRecords.single ?? 0, session.eventId, 'single', {
                   zero: 'empty',
                 }) || '—'}{' '}
-                · {tr({ zh: '平均', en: 'Average' })}{' '}
+                {tr({ zh: '平均', en: 'Average' })}{' '}
                 {formatWcaResult(session.personalRecords.average ?? 0, session.eventId, 'average', {
                   zero: 'empty',
                 }) || '—'}
@@ -761,7 +761,7 @@ export default function CompSimPage() {
                     className="practice-primary"
                     onClick={() => updateSession({ stage: 'entry', inspectionAt: null })}
                   >
-                    {tr({ zh: '开始还原，停止提示', en: 'Begin solving · stop cues' })}
+                    {tr({ zh: '开始还原，停止提示', en: 'Begin solving, stop cues' })}
                     <ArrowRight size={18} aria-hidden="true" />
                   </button>
                 </>
@@ -909,7 +909,7 @@ export default function CompSimPage() {
                 : tr({ zh: '接着上次练', en: 'Pick up where you left off' })}
             </strong>
             <p>
-              {eventDisplayName(resume.eventId, isZh)} ·{' '}
+              {eventDisplayName(resume.eventId, isZh)}{' '}
               {tr({
                 zh: `已记录 ${resume.solves.length} 把`,
                 en: `${resume.solves.length} attempts recorded`,
@@ -1075,12 +1075,12 @@ export default function CompSimPage() {
             <p>
               {source === 'generated'
                 ? tr({
-                    zh: '新打乱 · 实体计时 · 本机记录',
-                    en: 'Fresh scrambles · physical timer · local history',
+                    zh: '新打乱，实体计时，本机记录',
+                    en: 'Fresh scrambles, physical timer, local history',
                   })
                 : tr({
-                    zh: '历史打乱 · 原轮次规则 · 成绩对照',
-                    en: 'Archived scrambles · round rules · result comparison',
+                    zh: '历史打乱，原轮次规则，成绩对照',
+                    en: 'Archived scrambles, round rules, result comparison',
                   })}
             </p>
             <ul className="practice-benefits">
@@ -1159,9 +1159,9 @@ export default function CompSimPage() {
               <li key={record.id}>
                 <button type="button" className="practice-history-button" onClick={() => setReview(record)}>
                   <span>
-                    <strong>{eventDisplayName(record.eventId, isZh)}</strong> · {sourceName(record)}
+                    <strong>{eventDisplayName(record.eventId, isZh)}</strong>&ensp;{sourceName(record)}
                     <small>
-                      {new Date(record.at).toLocaleString(isZh ? 'zh-CN' : 'en-US')} ·{' '}
+                      {new Date(record.at).toLocaleString(isZh ? 'zh-CN' : 'en-US')}{' '}
                       {record.competition
                         ? roundTypeName(record.roundTypeId, isZh)
                         : tr({ zh: '一轮练习', en: 'Practice round' })}
@@ -1199,7 +1199,7 @@ export default function CompSimPage() {
             <ul>
               {legacy.map((record) => (
                 <li key={record.key}>
-                  {record.competition} · {record.event} · {record.round} · {record.result}
+                  {record.competition}&ensp;{record.event}&ensp;{record.round}&ensp;{record.result}
                 </li>
               ))}
             </ul>
@@ -1215,7 +1215,7 @@ export default function CompSimPage() {
             </button>
           </div>
           <p>
-            {eventDisplayName(review.eventId, isZh)} · {sourceName(review)}
+            {eventDisplayName(review.eventId, isZh)}&ensp;{sourceName(review)}
           </p>
           <RoundReview record={review} />
         </section>

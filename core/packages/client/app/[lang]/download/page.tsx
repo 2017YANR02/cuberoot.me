@@ -56,7 +56,7 @@ export default function DownloadPage() {
   const apkUrl = release?.url ?? ANDROID_APK_URL;
   const platforms = [
     ...([
-      { id: 'ios', name: 'iOS', devices: 'iPhone · iPad · Apple Watch', version: appleVersions.ios, Icon: Smartphone, href: IOS_APP_STORE_URL, badge: 'app-store', store: 'App Store' },
+      { id: 'ios', name: 'iOS', devices: 'iPhone iPad Apple Watch', version: appleVersions.ios, Icon: Smartphone, href: IOS_APP_STORE_URL, badge: 'app-store', store: 'App Store' },
       { id: 'macos', name: 'macOS', devices: 'Mac', version: appleVersions.macos, Icon: Laptop, href: deviceOS === 'macos' ? MAC_APP_STORE_NATIVE_URL : MAC_APP_STORE_WEB_URL, badge: 'mac-app-store', store: 'Mac App Store' },
     ] as const).map(({ id, name, devices, version, Icon, href, badge, store }) => (
       <section key={id} className="download-platform-section" data-site-surface="panel" aria-labelledby={`download-${id}-title`}>
@@ -165,7 +165,7 @@ export default function DownloadPage() {
             <a className="download-button download-button-primary" download href={FRAME_COUNT_MAC_DMG}><Download size={18} aria-hidden />
               {tr({ zh: '下载 Mac 版 DMG', en: 'Download Mac DMG' })}
             </a>
-            <p className="download-requirement">{tr({ zh: 'Apple 芯片 · macOS 12 或以上。打开 DMG，将 LosslessCut 拖入「应用程序」。当前构建未经 Apple 公证。', en: 'Apple silicon · macOS 12 or later. Open the DMG and drag LosslessCut into Applications. This build is not notarized by Apple.' })}</p>
+            <p className="download-requirement">{tr({ zh: 'Apple 芯片，macOS 12 或以上。打开 DMG，将 LosslessCut 拖入「应用程序」。当前构建未经 Apple 公证。', en: 'Apple silicon, macOS 12 or later. Open the DMG and drag LosslessCut into Applications. This build is not notarized by Apple.' })}</p>
           </div>}
           <div>
             <a className="download-button download-button-primary" href={FRAME_COUNT_WINDOWS_ZIP}><Download size={18} aria-hidden />

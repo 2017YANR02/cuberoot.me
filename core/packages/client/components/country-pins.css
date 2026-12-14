@@ -24,8 +24,8 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.country-pin-button[aria-pressed="true"] { color: var(--accent); }
-.country-pin-button:hover { background: var(--accent-soft); }
+.country-pin-button[aria-pressed="true"] { color: var(--foreground); }
+.country-pin-button:hover { background: var(--menu-row-hover); }
 @media (pointer: coarse) {
   .country-pin-button { min-height: 44px; }
   .country-pin-row > .country-pin-button { flex-basis: 44px; width: 44px; }

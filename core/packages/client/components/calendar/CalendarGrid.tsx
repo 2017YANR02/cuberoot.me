@@ -366,7 +366,7 @@ const CalendarGrid = forwardRef<GridHandle, Props>(function CalendarGrid(props, 
               ? arg.event.formatRange(timeFormat)
               : arg.timeText;
             return (
-              <div className={cls} title={[timeText, arg.event.title, statusLabel].filter(Boolean).join(' · ')}>
+              <div className={cls} title={[timeText, arg.event.title, statusLabel].filter(Boolean).join(' ')}>
                 {dotted && (
                   <span
                     className="cal-chip-dot"

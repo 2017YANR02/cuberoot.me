@@ -112,7 +112,7 @@ export const LOOKUP_ITEMS: LookupItem[] = [
 },
   { path: '/wca/results',         extraQuery: 'events=all', zh: '全项目排名',   en: 'Sum of Ranks'
 },
-  { path: '/wca/results', extraQuery: 'events=all&hidePodium=1', zh: '全能但无牌', en: 'All-Around · No Podium'
+  { path: '/wca/results', extraQuery: 'events=all&hidePodium=1', zh: '全能但无牌', en: 'All-Around, No Podium'
 },
   // wr_metric 退役并入 /wca/results 后,把 13 个指标登记回搜索(单次/平均→排名,其余→指标视图),别丢可搜索性
   ...WR_METRICS.map((m): LookupItem => ({

@@ -46,7 +46,7 @@ export async function fetchThreadForSeo(id: string, isZh: boolean): Promise<Thre
     const label = forumAiLabel(first?.aiGenerated, first?.aiDetected)?.[isZh ? 'zh' : 'en'];
     return {
       title,
-      excerpt: [label, excerptFromMarkdown(first?.content ?? '')].filter(Boolean).join(' · '),
+      excerpt: [label, excerptFromMarkdown(first?.content ?? '')].filter(Boolean).join(' '),
       forumName: (isZh ? data.forum?.nameZh : data.forum?.nameEn) ?? '',
     };
   } catch {

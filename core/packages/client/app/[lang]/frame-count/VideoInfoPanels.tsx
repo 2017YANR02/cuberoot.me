@@ -216,7 +216,7 @@ export function LoadingProgressOverlay({ bytes, total }: { bytes: number; total:
     <div className="fc-loading-overlay">
       <div className="fc-loading-title">{t('frameCount.loading.title')}</div>
       <div className="fc-loading-stats">
-        {mb(bytes)} MB / {mb(total)} MB · {pct.toFixed(1)}%
+        {mb(bytes)} MB / {mb(total)} MB {pct.toFixed(1)}%
       </div>
       <div className="fc-loading-bar">
         <div className="fc-loading-bar-fill" style={{ width: `${pct}%` }} />

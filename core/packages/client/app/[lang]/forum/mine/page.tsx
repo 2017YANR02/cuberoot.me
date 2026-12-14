@@ -49,7 +49,7 @@ function MineThreadMenu({ thread, kind, onDeleted }: {
       {tr({ zh: '我的回复含 AI 生成内容', en: 'My reply includes AI-generated content' })}
     </span>}
     {kind === 'replies' && !post.aiGenerated && post.aiDetected && <span className="forum-mine-status">
-      {tr({ zh: '我的回复', en: 'My reply' })} · <ForumAiNotice detected />
+      {tr({ zh: '我的回复', en: 'My reply' })}&ensp;<ForumAiNotice detected />
     </span>}
     {post.status !== 'approved' && <span className="forum-mine-status">{kind === 'replies'
       ? tr(post.status === 'pending' ? { zh: '回复待审核', en: 'Reply pending review' } : { zh: '回复未通过', en: 'Reply rejected' })

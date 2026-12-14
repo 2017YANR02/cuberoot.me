@@ -20,6 +20,15 @@ let _compCountries: Record<string, string> | null = null;
 let _compNamesZh: Record<string, string> | null = null;
 let _personsPromise: Promise<void> | null = null;
 let _compsPromise: Promise<void> | null = null;
+let countriesPromise: Promise<void> | undefined;
+
+/** The detail page can request local venue data before the translated name catalogue arrives. */
+export function loadCompCountries(): Promise<void> {
+  return countriesPromise ??= fetch(statsUrl('/stats/comp_countries.json'))
+    .then(r => r.ok ? r.json() : {})
+    .then(countries => { _compCountries = countries; })
+    .catch(() => { _compCountries = {}; });
+}
 let _flagDataVersion = 0;
 
 function loadPersons(): Promise<void> {
@@ -35,10 +44,9 @@ function loadPersons(): Promise<void> {
 function loadComps(): Promise<void> {
   if (!_compsPromise) {
     _compsPromise = Promise.all([
-      fetch(statsUrl('/stats/comp_countries.json')).then(r => r.ok ? r.json() : {}).catch(() => ({})),
+      loadCompCountries(),
       fetch(statsUrl('/stats/comp_names_zh.json')).then(r => r.ok ? r.json() : {}).catch(() => ({})),
-    ]).then(async ([comps, compZh]) => {
-      _compCountries = comps;
+    ]).then(async ([, compZh]) => {
       _compNamesZh = compZh as Record<string, string>;
       await refreshCnCompNamesFallback();
       _flagDataVersion++;

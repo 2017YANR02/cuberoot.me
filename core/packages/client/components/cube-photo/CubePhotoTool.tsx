@@ -188,7 +188,7 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
     // detection result (including an empty grid) can start the upload.
     if (!photo || !result?.detection || modified || editing || busy) return null;
     if (result.enhanced) return <div className="cube-photo-enhance cube-photo-note">
-      <span>{tr({ zh: '已用云端增强', en: 'Enhanced in the cloud' })} · {result.enhanced.elapsedMs} ms</span>
+      <span>{tr({ zh: '已用云端增强', en: 'Enhanced in the cloud' })}&ensp;{result.enhanced.elapsedMs} ms</span>
       <button type="button" className="cube-photo-retry" onClick={() => {
         // A user can confirm a different size after the model fixed the
         // original guess. Re-run CV for that size without jumping back here.
@@ -239,10 +239,10 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
         </div>
         {!otherPuzzle && puzzleSize === 2 && <CompactSelect<'eg' | 'last-slot'> showArrow value={pocketStage} disabled={busy}
           ariaLabel={tr({ zh: '二阶识别阶段', en: '2×2 recognition stage' })}
-          label={tr(pocketStage === 'eg' ? { zh: '底面同色', en: 'Monochrome bottom' } : { zh: '缺一角 · TEG / LS', en: 'Last corner · TEG / LS' })}
+          label={tr(pocketStage === 'eg' ? { zh: '底面同色', en: 'Monochrome bottom' } : { zh: '缺一角，TEG / LS', en: 'Last corner, TEG / LS' })}
           items={[
-            { value: 'eg', label: tr({ zh: '底面同色 · CLL / EG', en: 'Monochrome bottom · CLL / EG' }) },
-            { value: 'last-slot', label: tr({ zh: '底面三格同色 · TEG / LS', en: 'Three bottom stickers of one color · TEG / LS' }) },
+            { value: 'eg', label: tr({ zh: '底面同色，CLL / EG', en: 'Monochrome bottom, CLL / EG' }) },
+            { value: 'last-slot', label: tr({ zh: '底面三格同色，TEG / LS', en: 'Three bottom stickers of one color, TEG / LS' }) },
           ]} onChange={selectStage} />}
         {!otherPuzzle && hasPhotoWorkspace && <>
         <button type="button" className="cube-photo-action" disabled={busy || !photo} onClick={() => setCameraOpen(true)}><Camera size={17} />{tr(recognized ? { zh: '下一张', en: 'Next photo' } : { zh: '重新拍摄', en: 'Retake photo' })}</button>

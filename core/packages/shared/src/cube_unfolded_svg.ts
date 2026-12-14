@@ -29,7 +29,7 @@ import { simulateNxN, simulateNxNIds, FACE_D, FACE_L, FACE_B, FACE_U, FACE_R, FA
 // carries no `@/…` client dependency. mask-core stays the client's authoring source.
 export type StickerId = string;
 export interface RenderMask { ids: Set<StickerId>; color: string; }
-export interface MaskRenderOptions { mask?: RenderMask; stickerIds?: boolean; }
+export interface MaskRenderOptions { mask?: RenderMask; stickerIds?: boolean; compact?: boolean; }
 
 // WCA scheme keyed by cstimer face id (D L B U R F = 0..5). Face→color mapping
 // follows tnoodle CubePuzzle.java defaultColorScheme; the hex values are the
@@ -151,6 +151,7 @@ function emitUnfolded(
   N: number,
   cell: (f: number, i: number, j: number) => { color: string; sid?: string },
   stickerShape: UnfoldedStickerShape = 'square',
+  compact = false,
 ): string {
   const { width: w, height: h, faces: FACE_OFFSETS } = unfoldedGrid(N);
 
@@ -159,6 +160,22 @@ function emitUnfolded(
 
   for (let f = 0; f < 6; f++) {
     const [ox, oy] = FACE_OFFSETS[f];
+    // Large timer previews would otherwise create up to 540,000 DOM nodes.
+    // Batch the exact same unit squares per color, retaining all sticker edges.
+    if (compact) {
+      const paths = new Map<string, string[]>();
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const { color } = cell(f, i, j);
+          if (!paths.has(color)) paths.set(color, []);
+          paths.get(color)!.push(`M${i} ${j}h1v1h-1z`);
+        }
+      }
+      parts.push(`<g transform="translate(${ox} ${oy})" stroke="${STROKE_COLOR}" stroke-width="${STROKE_W}">`);
+      for (const [color, path] of paths) parts.push(`<path fill="${color}" d="${path.join('')}"/>`);
+      parts.push('</g>');
+      continue;
+    }
     for (let i = 0; i < N; i++) {
       for (let j = 0; j < N; j++) {
         const { color, sid } = cell(f, i, j);
@@ -197,7 +214,7 @@ export function renderUnfoldedSvg(N: number, scramble: string, opts?: MaskRender
       color = WCA_COLORS[v];
     }
     return { color, sid: opts?.stickerIds ? cubeStickerId(N, f, j, i) : undefined };
-  });
+  }, 'square', !!opts?.compact && !tracked && N > 32);
 }
 
 /**

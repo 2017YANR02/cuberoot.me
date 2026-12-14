@@ -64,7 +64,7 @@ export default function WbPage() {
         <div className="wb-title">
           <Trophy size={20} className="wb-title-icon" />
           <h1>{t('非官方世界纪录', 'Unofficial World Records')}</h1>
-          <span className="wb-title-sub">UWR · World Bests</span>
+          <span className="wb-title-sub">UWR World Bests</span>
         </div>
         <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className="wb-source">
           <ExternalLink size={14} />
@@ -137,7 +137,7 @@ export default function WbPage() {
 
         {data && (
           <footer className="wb-footer">
-            {t('数据更新于', 'Updated')}: {data.scrapedAt.slice(0, 10)} ·{' '}
+            {t('数据更新于', 'Updated')}: {data.scrapedAt.slice(0, 10)}{' '}
             <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer">speedsolving.com wiki</a>
           </footer>
         )}

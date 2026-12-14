@@ -108,7 +108,7 @@ ${renderFields(account, labels)}
   });
   const title = entry.title || labels.untitled;
   return `<details data-entry-id="${html(entry.id)}" data-category="${html(vaultEntryCategory(entry))}"${trashedAt ? ` data-trashed-at="${html(trashedAt)}"` : ''}>
-<summary>${html(title)}${entry.itemStatus ? ` · ${statusText(entry.itemStatus, labels)}` : ''}${trashedAt ? ` · ${html(labels.trash)}` : ''}</summary>
+<summary>${html(title)}${entry.itemStatus ? ` ${statusText(entry.itemStatus, labels)}` : ''}${trashedAt ? ` ${html(labels.trash)}` : ''}</summary>
 <div>
 ${entry.mergedInto ? `<p>${html(labels.mergedInto)} ${html(entry.mergedInto.title)}</p>` : ''}
 ${information}

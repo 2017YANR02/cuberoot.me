@@ -42,7 +42,7 @@ export default function CountryShareBar({
       key: cid,
       weight: cnt,
       color: `color-mix(in srgb, var(--accent) ${Math.round((1 - f) * 100)}%, var(--signal-success))`,
-      title: `${display} · ${fmtPct(pct)} (${cnt.toLocaleString()})`,
+      title: `${display} ${fmtPct(pct)} (${cnt.toLocaleString()})`,
       selected: selected === cid,
       dim: !!selected && selected !== cid,
       onClick: () => onSelect(selected === cid ? null : cid),
@@ -64,7 +64,7 @@ export default function CountryShareBar({
       weight: others,
       dim: !!selected,
       color: 'color-mix(in srgb, var(--muted-foreground) 38%, transparent)',
-      title: `${tr({ zh: '其他', en: 'Others' })} · ${fmtPct(op)}`,
+      title: `${tr({ zh: '其他', en: 'Others' })} ${fmtPct(op)}`,
       label: <span className="csbar-name">{tr({ zh: '其他', en: 'Others' })}</span>,
     });
   }

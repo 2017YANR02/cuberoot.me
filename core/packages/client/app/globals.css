@@ -9,6 +9,7 @@
 @source "../components/**/*.{tsx,ts,jsx,js}";
 @import "@cuberoot/timer-ui/country-flag.css";
 @import "../public/tools/shared/site-corners.css";
+@import "../components/menu-selection.css";
 
 /* Keep pin and unpin icons consistent across the website. */
 svg.lucide-pin, svg.lucide-pin-off { rotate: 45deg; }
@@ -292,7 +293,7 @@ html[data-discrete-transition="appearance"] body {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 .lang-menu-item.is-active {
-  color: var(--accent);
+  color: var(--foreground);
 }
 .lang-menu-check {
   display: inline-flex;
@@ -326,11 +327,12 @@ html[data-discrete-transition="appearance"] body {
   white-space: nowrap;
 }
 .palette-menu-more:hover {
-  color: var(--accent);
+  color: var(--foreground);
 }
 
 /* 统一「外观」菜单(components/AppearanceToggle):明暗 + 配色一个单选。 */
-.appearance-menu {
+/* Only floating menus own their scroll. Embedded rows scroll with Settings. */
+.appearance-menu:not(:where(.appearance-menu-embedded)) {
   min-width: 184px;
   max-height: min(70vh, 460px);
   overflow-y: auto;

@@ -72,7 +72,7 @@ export default function TechnicalExperience() {
       </div>
       <div>
         <h3 className="ruimin-technical-role">
-          {tr({ zh: '魔方根（CubeRoot）· 创始人', en: 'CubeRoot · Founder' })}
+          {tr({ zh: '魔方根（CubeRoot），创始人', en: 'CubeRoot, Founder' })}
         </h3>
         <p className="ruimin-technical-summary">
           {tr({

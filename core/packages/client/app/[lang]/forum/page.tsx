@@ -49,7 +49,7 @@ export default function ForumIndexPage() {
                         <span className="forum-forum-main">
                           <span className="forum-forum-name">{t(f.nameZh, f.nameEn)}</span>
                           {description && <span className="forum-forum-desc">{description}</span>}
-                          <span className="forum-board-meta">{t(`${f.threadCount} 帖`, `${f.threadCount} threads`)} · {f.lastThread?.lastPostAt ? t('最近活动：', 'Last active: ') + new Date(f.lastThread.lastPostAt).toLocaleDateString(t('zh-CN', 'en-US')) : t('暂无活动', 'No activity yet')}</span>
+                          <span className="forum-board-meta">{t(`${f.threadCount} 帖`, `${f.threadCount} threads`)}&ensp;{f.lastThread?.lastPostAt ? t('最近活动：', 'Last active: ') + new Date(f.lastThread.lastPostAt).toLocaleDateString(t('zh-CN', 'en-US')) : t('暂无活动', 'No activity yet')}</span>
                         </span>
                       </Link>
                     );

@@ -26,7 +26,7 @@
     "timer": "计时器",
     "title": "智能魔方计时精度",
     "intro": "补偿魔方时钟的快慢，保留成批到达的转动时间，让成绩与动作记录保持一致。",
-    "date": "软件基准 · {{date}} UTC",
+    "date": "软件基准 {{date}} UTC",
     "resultsTitle": "{{count}} 例测试结果",
     "resultsIntro": "同一组模拟输入，对比 CubeRoot 与 csTimer 的固定版本。",
     "metric": "指标",
@@ -683,7 +683,7 @@
     },
     "upload": {
       "title": "拖拽图片到这里，或点击选择文件",
-      "hint": "JPEG / PNG / WebP · 最大 15 MB",
+      "hint": "JPEG / PNG / WebP，最大 15 MB",
       "errNotImage": "文件不是图片",
       "errTooLarge": "文件太大（上限 15 MB）",
       "errRead": "读取文件失败"

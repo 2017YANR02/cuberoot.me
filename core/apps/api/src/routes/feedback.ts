@@ -210,11 +210,11 @@ feedbackRoutes.post('/feedback', async (c) => {
   );
   const id = Number(inserted[0].id);
 
-  await notifyMonitorOwner(`新反馈 · ${kind}`, text, 'feedback:' + id, '/feedback/admin')
+  await notifyMonitorOwner(`新反馈 ${kind}`, text, 'feedback:' + id, '/feedback/admin')
     .catch(() => console.warn('[feedback] inbox notification failed'));
   // 新反馈推送(best-effort,门关/无 key 静默)。
   sendBark({
-    title: `新反馈 · ${kind}`,
+    title: `新反馈 ${kind}`,
     body: text.slice(0, 120),
     url: 'https://cuberoot.me/feedback/admin',
     group: 'Feedback',

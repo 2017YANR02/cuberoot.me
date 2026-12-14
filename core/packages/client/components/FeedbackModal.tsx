@@ -243,7 +243,7 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
                 <input type="file" accept="video/*" hidden disabled={!!video}
                   onChange={(e) => { if (e.target.files?.[0]) setVideoFile(e.target.files[0]); e.target.value = ''; }} />
               </label>
-              <span className="fb-add-note">{t('≤15秒 · 也可粘贴/拖拽', '≤15s · paste or drag too')}</span>
+              <span className="fb-add-note">{t('≤15秒，也可粘贴/拖拽', '≤15s paste or drag too')}</span>
             </div>
 
             {error && <p className="fb-error">{error}</p>}

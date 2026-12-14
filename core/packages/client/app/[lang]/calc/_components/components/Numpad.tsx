@@ -518,7 +518,7 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
     { content: '8', action: () => pressDigit('8'), cls: 'np-digit' },
     { content: '9', action: () => pressDigit('9'), cls: 'np-digit' },
     { content: enterIcon, action: pressEnter, cls: 'np-action np-enter' },
-    { content: '·:', action: pressDot, cls: 'np-digit' },
+    { content: '·:', /* allow-middot: decimal and time separator key */ action: pressDot, cls: 'np-digit' },
     { content: '0', action: () => pressDigit('0'), cls: 'np-digit' },
     { content: 'DNF', action: pressDnf, cls: 'np-op' },
   ];

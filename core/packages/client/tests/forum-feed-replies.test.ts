@@ -147,7 +147,7 @@ it('uses the same first-post disclosure priority in shared link previews', async
       }));
       const seo = await fetchThreadForSeo('1', true);
       const label = aiGenerated ? '作者声明含 AI 生成内容' : '附件含 AI 生成合成标识';
-      expect(seo?.excerpt).toBe(label + ' · body-1');
+      expect(seo?.excerpt).toBe(label + ' body-1');
     }
   } finally { vi.unstubAllGlobals(); }
 });

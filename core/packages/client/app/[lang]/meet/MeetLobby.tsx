@@ -91,14 +91,14 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
           <button className="meet-icon-button" type="button" disabled={loading} onClick={() => { void refresh(); }} aria-label={tr({ zh: '刷新预约', en: 'Refresh meetings' })}><RefreshCw size={18} /></button>
         </div>
       </header>
-      {now > 0 && <p className="meet-sub">{toLocalIsoDate(new Date(windowStart))} ~ {toLocalIsoDate(new Date(windowEnd))} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}
+      {now > 0 && <p className="meet-sub">{toLocalIsoDate(new Date(windowStart))} ~ {toLocalIsoDate(new Date(windowEnd))}&ensp;{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}
       {loading && <p className="meet-sub" role="status"><LoadingIndicator>{tr({ zh: '加载预约中…', en: 'Loading meetings…' })}</LoadingIndicator></p>}
       {loadError && <p className="vc-err" role="alert">{tr({ zh: '无法加载预约，请刷新重试。', en: 'Could not load meetings. Please refresh.' })}</p>}
       {!loading && !loadError && entries.length === 0 && <div className="meet-empty"><CalendarDays size={32} /><p>{tr({ zh: '这段时间没有预约会议', en: 'No meetings scheduled in this period' })}</p></div>}
       {!loadError && [...groups].map(([date, items]) => <section key={date} className="meet-agenda-day">
         <h3><CalendarDays size={16} />{date}</h3>
         {items.map(({ plan, start, end }) => <article className="meet-agenda-item" key={`${plan.id}:${start}`}>
-          <div className="meet-agenda-summary"><h4>{plan.title}</h4><p>{clock(start)}–{toLocalIsoDate(new Date(end)) !== date && `${toLocalIsoDate(new Date(end))} `}{clock(end)} · {plan.code}{plan.rrule && ` · ${describeRule(plan.rrule)}`}</p></div>
+          <div className="meet-agenda-summary"><h4>{plan.title}</h4><p>{clock(start)}–{toLocalIsoDate(new Date(end)) !== date && `${toLocalIsoDate(new Date(end))} `}{clock(end)}&ensp;{plan.code}{plan.rrule && ` ${describeRule(plan.rrule)}`}</p></div>
           <div className="meet-row">
             {!past && <button type="button" className="meet-go" onClick={() => onJoin(plan.code)}>{tr({ zh: '进入', en: 'Join' })}</button>}
             <button type="button" className="meet-icon-button" aria-label={tr({ zh: `复制邀请：${plan.title}`, en: `Copy invite: ${plan.title}` })} onClick={async () => {

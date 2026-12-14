@@ -193,9 +193,9 @@ export function SimButtons() {
                                                                                                                             <strong>需要两位选手都已加载</strong> — 请先点击头像按钮搜索 WCA 选手。KDE 使用该选手最近 100 把官方单次成绩。</p>
 
                                                                                                                           <p><strong>📈 进步滑杆（A / B）</strong> — 模拟假设的状态变化。范围：−20% 到 +100%。<br />
-                                                                                                                            • <strong>0%</strong> = 当前基线（Ao100 修剪均值）<br />
-                                                                                                                            • <strong>+N%</strong> = 朝目标进步 N% — 期望平均按比例缩小<br />
-                                                                                                                            • <strong>−N%</strong> = 较基线差 N% — 期望平均按比例增大</p>
+                                                                                                                            <strong>0%</strong> = 当前基线（Ao100 修剪均值）<br />
+                                                                                                                            <strong>+N%</strong> = 朝目标进步 N% — 期望平均按比例缩小<br />
+                                                                                                                            <strong>−N%</strong> = 较基线差 N% — 期望平均按比例增大</p>
 
                                                                                                                           <p><strong>👤 头像按钮（checkbox 右侧）</strong> — 搜索任何 WCA 选手以加载其个人数据。<br />
                                                                                                                             点击任一行的头像打开搜索弹窗。输入名字或 WCA ID 查找选手。加载其最近的官方单次成绩（最多 100 把）用于 KDE 采样，目标平均会被设为该选手的官方平均 PR。<br />
@@ -239,9 +239,9 @@ export function SimButtons() {
                                                                                                                                                                     for WCA players first. KDE uses each player's most recent 100 official singles.</p>
 
                                                                                                                                                                   <p><strong>📈 Improvement Slider (A / B)</strong> — Models hypothetical form change. Range: −20% to +100%.<br />
-                                                                                                                                                                    • <strong>0%</strong> = current baseline (Ao100 trimmed mean)<br />
-                                                                                                                                                                    • <strong>+N%</strong> = N% progress toward Target — expected avg shrinks proportionally<br />
-                                                                                                                                                                    • <strong>−N%</strong> = N% worse than baseline — expected avg grows proportionally</p>
+                                                                                                                                                                    <strong>0%</strong> = current baseline (Ao100 trimmed mean)<br />
+                                                                                                                                                                    <strong>+N%</strong> = N% progress toward Target — expected avg shrinks proportionally<br />
+                                                                                                                                                                    <strong>−N%</strong> = N% worse than baseline — expected avg grows proportionally</p>
 
                                                                                                                                                                   <p><strong>👤 Avatar Buttons (right of checkbox)</strong> — Search for any WCA player to load
                                                                                                                                                                     their personal data.<br />

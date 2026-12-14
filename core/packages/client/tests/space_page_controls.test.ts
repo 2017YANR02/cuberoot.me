@@ -120,7 +120,7 @@ it('keeps editing disabled through download and preparation, including a room st
     world.callbacks.assetProgress('room', { phase: 'download', loaded: 10_000_000, total: 50_000_000 });
     world.callbacks.assetProgress('city', { phase: 'download', loaded: 300_000_000, total: 600_000_000 });
   });
-  expect(host.querySelector('.space-load-status')?.textContent).toContain('Downloading city model 50% · 300.0 / 600.0 MB');
+  expect(host.querySelector('.space-load-status')?.textContent).toContain('Downloading city model 50% 300.0 / 600.0 MB');
   expect(button('Place a cube').disabled).toBe(true);
   await act(async () => world.callbacks.assetProgress('city', { phase: 'prepare', loaded: 600_000_000, total: 600_000_000 }));
   expect(host.querySelector('.space-load-status')?.textContent).toContain('Downloading room model 20%');

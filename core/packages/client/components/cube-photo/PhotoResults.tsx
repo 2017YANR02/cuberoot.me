@@ -115,12 +115,12 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
       <div className="cube-photo-color-grids">{(puzzleSize === 4 ? [{ face: 'U', start: 0, count: 16 }, { face: 'F', start: 16, count: 4 }, { face: 'R', start: 20, count: 4 }] : puzzleSize === 2 ? [{ face: 'U', start: 0, count: 4 }, { face: 'F', start: 4, count: 4 }, { face: 'R', start: 8, count: 4 }] : [{ face: 'U', start: 0, count: 9 }, { face: 'F', start: 9, count: 3 }, { face: 'R', start: 12, count: 3 }]).map(({ face, start, count }) => <div key={face}>
         <h4>{face}</h4><div className="cube-photo-color-grid" style={{ gridTemplateColumns: `repeat(${puzzleSize}, 28px)` }}>{recognition.samples.slice(start, start + count).map((sample, offset) => <CompactSelect key={offset}
           className={`cube-photo-color${sample.reliable ? '' : ' is-uncertain'}${sample.corrected ? ' is-corrected' : ''}`}
-          value={sample.color} items={colorOptions} ariaLabel={`${face}${offset + 1} ${tr(COLOR_NAMES[sample.color])}${sample.inferred ? tr({ zh: ' · 由唯一状态推导', en: ' · inferred from the unique state' }) : ''}`}
+          value={sample.color} items={colorOptions} ariaLabel={`${face}${offset + 1} ${tr(COLOR_NAMES[sample.color])}${sample.inferred ? tr({ zh: ' 由唯一状态推导', en: ', inferred from the unique state' }) : ''}`}
           label={<span title={sample.inferred ? tr({ zh: '由唯一状态推导', en: 'Inferred from the unique state' }) : undefined}><Swatch color={sample.color} /></span>} onChange={color => adjustColor(start + offset, color)} />)}</div>
       </div>)}</div>
       <CompactSelect<CubeColor | 'auto'> showArrow value={request.front ?? 'auto'}
         ariaLabel={tr(puzzleSize === 2 ? { zh: '顶面目标颜色', en: 'Target top color' } : { zh: '照片左侧面中心色', en: 'Center color of the left face in the photo' })}
-        label={<>{tr(puzzleSize === 2 ? { zh: '顶面颜色', en: 'Top color' } : { zh: 'F 中心', en: 'F center' })} · {request.front ? tr(COLOR_NAMES[request.front]) : tr({ zh: '自动', en: 'Auto' })}</>}
+        label={<>{tr(puzzleSize === 2 ? { zh: '顶面颜色', en: 'Top color' } : { zh: 'F 中心', en: 'F center' })}&ensp;{request.front ? tr(COLOR_NAMES[request.front]) : tr({ zh: '自动', en: 'Auto' })}</>}
         items={[{ value: 'auto', label: tr({ zh: '自动', en: 'Auto' }) }, ...colorOptions]}
         onChange={value => setAdjustments({ corners, colors: request.corrections, front: value === 'auto' ? undefined : value })} />
       {edited && <button className="cube-photo-action" onClick={() => setAdjustments(null)}>{tr({ zh: '恢复自动取色', en: 'Restore sampled colors' })}</button>}

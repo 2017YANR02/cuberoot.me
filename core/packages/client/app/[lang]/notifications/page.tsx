@@ -299,7 +299,7 @@ function NotificationsContent() {
               const Icon = KIND_ICON[n.kind] ?? MessageSquare;
               const application = n.kind === 'instructor_approved' || n.kind === 'instructor_rejected';
               const courseReview = n.kind === 'teaching_message' && n.link.startsWith('/platform/instructor/courses/')
-                ? /^(课程|课时|测验) \/ (Course|Lesson|Quiz) · (审核通过|审核驳回) \/ (Approved|Rejected)$/.exec(n.title)
+                ? /^(课程|课时|测验) \/ (Course|Lesson|Quiz) (?:· )?(审核通过|审核驳回) \/ (Approved|Rejected)$/.exec(n.title)
                 : null;
               const headline = application ? kindText(n.kind) : courseReview ? t(
                 `${courseReview[1]}${courseReview[3]}`, `${courseReview[2]} review ${courseReview[4].toLowerCase()}`,

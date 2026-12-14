@@ -64,7 +64,7 @@ export default function MemberProfileEditor({ profile, onSaved }: {
     private: { zh: '仅自己可见', en: 'Only me' },
     pending: { zh: '待管理员审核', en: 'Awaiting review' },
     public: { zh: '所有人可见', en: 'Public' },
-    rejected: { zh: '未通过 · 仅自己可见', en: 'Declined · Only me' },
+    rejected: { zh: '未通过 仅自己可见', en: 'Declined, Only me' },
   }[status]);
 
   const addImages = async (event: ChangeEvent<HTMLInputElement>) => {

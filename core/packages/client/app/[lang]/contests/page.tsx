@@ -46,7 +46,7 @@ function ScheduleView({ schedule, events, isZh }: { schedule: Schedule; events: 
     })}</ul>;
   }
   return <details className="contests-section"><MoreToggle as="summary">{t('赛程（举办地时间）', 'Schedule (venue local time)')}</MoreToggle>
-    {schedule.venues?.map(v => <section key={v.id}><h3>{v.name} · {v.timezone}</h3>{v.rooms.map(room => <div key={room.id}>
+    {schedule.venues?.map(v => <section key={v.id}><h3>{v.name}&ensp;{v.timezone}</h3>{v.rooms.map(room => <div key={room.id}>
       <h4>{room.name}</h4>{activities(room.activities, v.timezone)}
     </div>)}</section>)}
   </details>;
@@ -144,7 +144,7 @@ function ContestDirectory() {
       {['persons', 'competitions'].includes(view) && <SearchInput value={params.q} onChange={q => update({ q })} debounceMs={300} maxLength={100}
         ariaLabel={t('搜索', 'Search')} placeholder={view === 'persons' ? t('姓名或 WCA ID', 'Name or WCA ID') : t('比赛名称或城市', 'Contest name or city')} />}
     </div>}
-    {selectedEvent && ['rankings', 'records'].includes(view) && <details className="contests-section"><MoreToggle as="summary">{contestEventName(selectedEvent, isZh)} · {t('项目说明与规则', 'Description & rules')}</MoreToggle>
+    {selectedEvent && ['rankings', 'records'].includes(view) && <details className="contests-section"><MoreToggle as="summary">{contestEventName(selectedEvent, isZh)}&ensp;{t('项目说明与规则', 'Description & rules')}</MoreToggle>
       <p>{t('以下为来源网站的原文。', 'The following is the original source text.')}</p><Markdown>{selectedEvent.description || selectedEvent.rule || t('暂无项目说明。', 'No description available.')}</Markdown>
       {selectedEvent.description && selectedEvent.rule && <Markdown>{selectedEvent.rule}</Markdown>}
     </details>}
@@ -164,13 +164,13 @@ function ContestDirectory() {
         {!(response.data as ContestPerson[]).length && <p className="contests-empty">{t('未找到选手。', 'No competitors found.')}</p>}
         <Pagination offset={params.offset} size={50} more={(response.data as ContestPerson[]).length > 50} change={offset => update({ offset })} /></>}
       {detail && <><h2><Flag iso2={detail.contest.regionCode} /> {detail.contest.name}</h2>
-        <p className="contests-date">{formatDateRangeIso(detail.contest.startDate?.slice(0, 10) ?? '', detail.contest.endDate?.slice(0, 10))} · {countryName(detail.contest.regionCode, isZh)} · {detail.contest.city}</p>
+        <p className="contests-date">{formatDateRangeIso(detail.contest.startDate?.slice(0, 10) ?? '', detail.contest.endDate?.slice(0, 10))}&ensp;{countryName(detail.contest.regionCode, isZh)}&ensp;{detail.contest.city}</p>
         <p>{detail.contest.venue} {detail.contest.address}</p>
-        <p>{CONTEST_TYPES[detail.contest.type] ? tr(CONTEST_TYPES[detail.contest.type]) : detail.contest.type} · {detail.contest.participants ?? 0} {t('人', 'competitors')}</p>
+        <p>{CONTEST_TYPES[detail.contest.type] ? tr(CONTEST_TYPES[detail.contest.type]) : detail.contest.type}&ensp;{detail.contest.participants ?? 0} {t('人', 'competitors')}</p>
         {detail.contest.description && <details className="contests-section"><MoreToggle as="summary">{t('比赛说明（来源原文）', 'Contest description (source text)')}</MoreToggle><Markdown>{detail.contest.description}</Markdown></details>}
         {(detail.contest.schedule as Schedule | null)?.venues?.length ? <ScheduleView schedule={detail.contest.schedule as Schedule} events={detail.events} isZh={isZh} /> : null}
         <External href={`https://cubingcontests.com/competitions/${encodeURIComponent(detail.contest.competitionId)}`}>{t('来源比赛页', 'Source contest page')}</External>
-        {detail.rounds.map(round => <section key={round.id} className="contests-section"><h3>{round.roundTypeId === 'f' ? t('决赛', 'Final') : `${t('轮次', 'Round')} ${round.roundNumber}`} · {FORMATS[round.format] ?? round.format}</h3>
+        {detail.rounds.map(round => <section key={round.id} className="contests-section"><h3>{round.roundTypeId === 'f' ? t('决赛', 'Final') : `${t('轮次', 'Round')} ${round.roundNumber}`}&ensp;{FORMATS[round.format] ?? round.format}</h3>
           <ResultTable rows={detail.results.filter(r => r.roundId === round.id)} events={events} persons={detail.persons} isZh={isZh} positions />
         </section>)}
         {!detail.rounds.length && <p className="contests-empty">{t('尚无公开轮次或成绩。', 'No public rounds or results yet.')}</p>}

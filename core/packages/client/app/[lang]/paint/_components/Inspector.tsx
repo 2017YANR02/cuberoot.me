@@ -223,9 +223,9 @@ function EmptyState() {
         )}
       </p>
       <p className="paint-hint" style={{ marginTop: 8 }}>
-        <span className="paint-kbd">V</span> {t('选择', 'select')} ·{' '}
-        <span className="paint-kbd">R</span> {t('矩形', 'rect')} ·{' '}
-        <span className="paint-kbd">O</span> {t('椭圆', 'ellipse')} ·{' '}
+        <span className="paint-kbd">V</span> {t('选择', 'select')}{' '}
+        <span className="paint-kbd">R</span> {t('矩形', 'rect')}{' '}
+        <span className="paint-kbd">O</span> {t('椭圆', 'ellipse')}{' '}
         <span className="paint-kbd">H</span>/<span className="paint-kbd">Space</span>{' '}
         {t('平移', 'pan')}
       </p>

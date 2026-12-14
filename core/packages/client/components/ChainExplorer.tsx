@@ -659,7 +659,7 @@ export default function ChainExplorer({ scramble, lang }: Props) {
             {progress?.queued
               ? t('排队中…', 'Queued…')
               : progress?.limit
-                ? t(`深化中 · 宽度 ${progress.limit} · ${fmtMs(progress.elapsedMs)}`, `Deepening · width ${progress.limit} · ${fmtMs(progress.elapsedMs)}`)
+                ? t(`深化中 宽度 ${progress.limit} ${fmtMs(progress.elapsedMs)}`, `Deepening width ${progress.limit} ${fmtMs(progress.elapsedMs)}`)
                 : t('深化中…', 'Deepening…')}
           </span>
         )}

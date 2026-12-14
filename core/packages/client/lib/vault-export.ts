@@ -48,11 +48,11 @@ export async function buildVaultExport(
       return { id, name, path };
     });
     const status = trashedAt ? tr({ zh: '回收站', en: 'Trash' }) : entry.mergedInto ? tr({ zh: '已合并', en: 'Merged' }) : '';
-    const indexLine = `- [${title}](${markdownPath})${status ? ` · ${status}` : ''}`;
+    const indexLine = `- [${title}](${markdownPath})${status ? ` ${status}` : ''}`;
     const group = groups.get(category) ?? [];
     group.push(indexLine);
     groups.set(category, group);
-    const lines = [`# ${title}`, '', `${tr({ zh: '分类', en: 'Category' })} · ${options.categoryLabel(category)}`, ''];
+    const lines = [`# ${title}`, '', `${tr({ zh: '分类', en: 'Category' })} ${options.categoryLabel(category)}`, ''];
     if (status) lines.push(status, '');
     const appendAccount = (name: string, account: Pick<VaultAccount, 'fields' | 'notes' | 'privateNotes' | 'accountStatus'>) => {
       lines.push(`## ${markdownLabel(name)}`, '', tr(vaultAccountStatusLabels[account.accountStatus ?? 'untested']), '');

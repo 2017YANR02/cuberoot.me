@@ -605,8 +605,8 @@ export async function exportTop10Video(opts: ExportOptions): Promise<void> {
         const pctTxt = (pct * 100).toFixed(0);
         onProgress?.({
           phase: (isZh
-                        ? `编码中 ${pctTxt}% · ${fps.toFixed(0)} fps · 剩 ${eta.toFixed(0)}s`
-                        : `Encoding ${pctTxt}% · ${fps.toFixed(0)} fps · ETA ${eta.toFixed(0)}s`),
+                        ? `编码中 ${pctTxt}% ${fps.toFixed(0)} fps 剩 ${eta.toFixed(0)}s`
+                        : `Encoding ${pctTxt}% ${fps.toFixed(0)} fps ETA ${eta.toFixed(0)}s`),
           pct, framesDone: f + 1, framesTotal: totalFrames,
         });
         await new Promise<void>(r => setTimeout(r, 0));

@@ -39,7 +39,7 @@ afterEach(async () => { await act(async () => root.unmount()); setInstalledShell
 
 it('preserves account drafts and auth continuation parameters when visiting General', async () => {
   await render('?view=signin&next=%2Fauth%2Fmobile&link_provider=apple&expected_uid=66');
-  expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('账号与安全');
+  expect(host.querySelector('nav [role="radio"][aria-checked="true"]')?.textContent).toBe('账号与安全');
   const input = host.querySelector('input')!;
   input.value = '未保存';
   await click(nav('设置'));
@@ -65,7 +65,7 @@ it('does not start an account continuation for a direct General link', async () 
 
 it.each(['general', 'appearance'])('combines General and Appearance for the %s entry', async section => {
   await render(`?settings=${section}`);
-  expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('设置');
+  expect(host.querySelector('nav [role="radio"][aria-checked="true"]')?.textContent).toBe('设置');
   expect(nav('外观')).toBeUndefined();
   expect(host.querySelectorAll('.settings-section')).toHaveLength(2);
   expect(host.querySelector('[data-section="general"]')).not.toBeNull();
@@ -140,12 +140,12 @@ it('keeps all three Account categories in one panel for the installed shell', as
   expect(Array.from(host.querySelectorAll('nav button'), button => button.textContent)).toEqual(['设置', '我的空间', '账号与安全']);
 
   await click(nav('设置'));
-  expect(nav('设置').getAttribute('aria-current')).toBe('page');
+  expect(nav('设置').getAttribute('aria-checked')).toBe('true');
   expect(host.querySelector('[data-general]')).not.toBeNull();
   expect(open).not.toHaveBeenCalled();
 
   await click(nav('我的空间'));
-  expect(nav('我的空间').getAttribute('aria-current')).toBe('page');
+  expect(nav('我的空间').getAttribute('aria-checked')).toBe('true');
   await click(nav('账号与安全'));
   expect(host.querySelector('.settings-panel')).toBe(panel);
   expect(host.querySelector('input')).toBe(draft);

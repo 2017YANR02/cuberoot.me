@@ -112,11 +112,9 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
             <div className="community-feed-main">
               <div className="community-feed-byline">
                 {thread.author.userId ? <UserContactLink userId={thread.author.userId} className="community-feed-author">{displayName}</UserContactLink> : <PersonLink wcaId={thread.author.wcaId ?? thread.authorId} className="community-feed-author">{displayName}</PersonLink>}
-                <span aria-hidden="true">·</span>
                 <time dateTime={timestamp}>{showReplyTime
                   ? tr({ zh: `最近回复 ${displayTime}`, en: `Last reply ${displayTime}` })
                   : displayTime}</time>
-                <span aria-hidden="true">·</span>
                 <Link href={`/forum/f/${thread.forumSlug}`} prefetch={false} className="community-feed-board">
                   {tr({ zh: thread.forumNameZh, en: thread.forumNameEn })}
                 </Link>

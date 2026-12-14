@@ -194,8 +194,8 @@ export default function SharedCalendarClient() {
           <div className="cal-share-zone">
             <select className="native-select" aria-label={tr({ zh: '显示时区', en: 'Display time zone' })}
               value={timeZoneChoice} onChange={event => setTimeZoneChoice(event.currentTarget.value === 'source' ? 'source' : 'mine')}>
-              <option value="mine">{tr({ zh: `我的时区 · ${viewerOffset}`, en: `My time zone · ${viewerOffset}` })}</option>
-              <option value="source">{tr({ zh: `原始时区 · ${sourceOffset}`, en: `Original time zone · ${sourceOffset}` })}</option>
+              <option value="mine">{tr({ zh: `我的时区 ${viewerOffset}`, en: `My time zone ${viewerOffset}` })}</option>
+              <option value="source">{tr({ zh: `原始时区 ${sourceOffset}`, en: `Original time zone ${sourceOffset}` })}</option>
             </select>
             <ChevronDown size={14} aria-hidden />
           </div>

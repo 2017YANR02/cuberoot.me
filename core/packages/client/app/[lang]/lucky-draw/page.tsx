@@ -220,8 +220,8 @@ export default function DrawPage() {
                   {v.saved.map((s, i) => (
                     <div className="draw-actions draw-saved-row" key={s.name}>
                       <span>{s.name}</span>
-                      <DrawIconButton icon={FolderOpen} label={`${l.load} · ${s.name}`} onClick={() => act("load", i)} />
-                      <DrawIconButton icon={Trash2} label={`${l.remove} · ${s.name}`} onClick={() => act("remove", i)} />
+                      <DrawIconButton icon={FolderOpen} label={`${l.load} ${s.name}`} onClick={() => act("load", i)} />
+                      <DrawIconButton icon={Trash2} label={`${l.remove} ${s.name}`} onClick={() => act("remove", i)} />
                     </div>
                   ))}
                 </section>
@@ -246,10 +246,10 @@ export default function DrawPage() {
               {v.preview && (
                 <section className="draw-import-preview">
                   <h2>
-                    {l.preview} · {v.source}
+                    {l.preview}&ensp;{v.source}
                   </h2>
                   <p>
-                    {l.source} · {v.preview.split("\n").length}
+                    {l.source}&ensp;{v.preview.split("\n").length}
                   </p>
                   <pre>{v.preview}</pre>
                   <div className="draw-actions">
@@ -335,7 +335,7 @@ export default function DrawPage() {
                     {r.ticket.number && `#${r.ticket.number} `}
                     {r.ticket.name}
                     {r.known !== undefined &&
-                      ` · ${r.known ? l.known : l.unknown}`}
+                      ` ${r.known ? l.known : l.unknown}`}
                   </li>
                 ))}
             </ol>
