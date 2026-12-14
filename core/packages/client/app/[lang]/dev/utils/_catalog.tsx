@@ -327,6 +327,14 @@ export const CATALOG: UtilEntry[] = [
     en: 'Training pages start with the pet hidden and can show it locally. Closing saves the global preference and syncs across tabs immediately, while the current page finishes its exit animation.',
   },
   {
+    name: 'useDropSound',
+    sig: 'useDropSound(): readonly [enabled, toggle]',
+    imp: "import { useDropSound } from '@/hooks/useHomeBackgroundChoice';",
+    category: 'hook',
+    zh: '读取并切换首页水滴音效，在标签页间同步偏好。',
+    en: 'Read and toggle the homepage water sound preference across tabs.',
+  },
+  {
     name: 'useHomeBackgroundChoice',
     sig: 'useHomeBackgroundChoice(theme: EffectiveTheme): readonly [choice, setChoice, backgroundEnabled, setBackgroundEnabled]',
     imp: "import { useHomeBackgroundChoice } from '@/hooks/useHomeBackgroundChoice';",

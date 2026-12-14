@@ -510,6 +510,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'live', m: 'GET', p: '/v1/competition-access/challenge', g: 'public', c: 'no-store', zh: '获取图片验证码。v=2 时优先返回 Turnstile 验证参数', en: 'Get an image challenge or request Turnstile when available with v=2' },
   { d: 'live', m: 'POST', p: '/v1/competition-access/verify', g: 'public', c: 'no-store', zh: '核验 Turnstile 令牌或图片验证码并签发通行凭证', en: 'Validate a Turnstile token or image code and issue access' },
   { d: 'live', m: 'GET', p: '/v1/competition-access/check', g: 'public', c: 'no-store', zh: '检查比赛访问凭证及当前访问保护范围', en: 'Competition access proof check (mainland China IP exemption)' },
+  { d: 'live', m: 'GET', p: '/v1/competition-info/:slug', g: 'public', c: 'no-store', zh: '比赛详情与报名时间', en: 'Competition information and registration times' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug', g: 'proof', zh: '比赛实时成绩(L2 缓存)', en: 'Live comp results (L2 cache)' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/wca-round/:roundId', g: 'proof', c: 'no-store', zh: 'WCA Live 单轮成绩刷新', en: 'WCA Live round refresh' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/round/:event/:round', g: 'proof', zh: '粗饼单轮成绩刷新', en: 'Cubing China round refresh' },
