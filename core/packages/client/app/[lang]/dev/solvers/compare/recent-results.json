@@ -4,8 +4,8 @@
   "mac": {
     "id": "m5-max",
     "title": {
-      "zh": "Apple M5 Max · 128 GiB 内存",
-      "en": "Apple M5 Max · 128 GiB RAM"
+      "zh": "Apple M5 Max，128 GiB 内存",
+      "en": "Apple M5 Max, 128 GiB RAM"
     },
     "measuredAt": "2026-11-09T16:02:08.366Z",
     "sourceRange": [
@@ -29,8 +29,8 @@
         "threads": 16,
         "lanes": 8,
         "note": {
-          "zh": "原生 · 8 通道",
-          "en": "Native · 8 lanes"
+          "zh": "原生，8 通道",
+          "en": "Native, 8 lanes"
         },
         "verifiedSolutions": 1000,
         "optimalLengthsMatched": 1000,
@@ -49,8 +49,8 @@
         "threads": 16,
         "lanes": 32,
         "note": {
-          "zh": "原生 · 默认 32 通道",
-          "en": "Native · default 32 lanes"
+          "zh": "原生，默认 32 通道",
+          "en": "Native, default 32 lanes"
         },
         "verifiedSolutions": 1000,
         "optimalLengthsMatched": 1000,
@@ -69,8 +69,8 @@
         "threads": 16,
         "lanes": 24,
         "note": {
-          "zh": "原生 · 默认 24 通道",
-          "en": "Native · default 24 lanes"
+          "zh": "原生，默认 24 通道",
+          "en": "Native, default 24 lanes"
         },
         "verifiedSolutions": 1000,
         "optimalLengthsMatched": 1000,
@@ -89,8 +89,8 @@
         "threads": 16,
         "lanes": 32,
         "note": {
-          "zh": "历史参数对照 · 32 通道",
-          "en": "Historical parameter comparison · 32 lanes"
+          "zh": "历史参数对照，32 通道",
+          "en": "Historical parameter comparison, 32 lanes"
         },
         "verifiedSolutions": 1000,
         "optimalLengthsMatched": 1000,
@@ -110,8 +110,8 @@
   "aliyun": {
     "id": "aliyun-egg",
     "title": {
-      "zh": "阿里云 · 优化前的记录",
-      "en": "Alibaba Cloud · before optimization"
+      "zh": "阿里云，优化前的记录",
+      "en": "Alibaba Cloud, before optimization"
     },
     "measuredAt": "2026-11-10T04:42:47.492Z",
     "sourceRange": [
@@ -123,7 +123,7 @@
     "passes": 1,
     "warmupCases": 0,
     "casesSha256": "06124ee37fe96897fd81eb0f4af24442f2edba6d387a69ab0291316aef793e0c",
-    "cpu": "Intel Xeon Platinum · Linux · 4 vCPU",
+    "cpu": "Intel Xeon Platinum, Linux, 4 vCPU",
     "timing": "Adapters: sum of per-request TSV round-trip times. Original CLI: sequential whole-batch wall time at concurrency 1. Startup, HTTP and queueing excluded.",
     "baselineReused": true,
     "accepted": false,
@@ -154,8 +154,8 @@
         "threads": 4,
         "lanes": 8,
         "note": {
-          "zh": "线上原版 · 11 月 9 日已有成绩",
-          "en": "Production · existing Nov 9 result"
+          "zh": "线上原版，11 月 9 日已有成绩",
+          "en": "Production, existing Nov 9 result"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -182,8 +182,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "服务适配版 · AVX2 · 默认 40 通道",
-          "en": "Service adapter · AVX2 · default 40 lanes"
+          "zh": "服务适配版，AVX2，默认 40 通道",
+          "en": "Service adapter, AVX2, default 40 lanes"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -210,8 +210,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "原版命令行 · AVX2",
-          "en": "Original CLI · AVX2"
+          "zh": "原版命令行，AVX2",
+          "en": "Original CLI, AVX2"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -233,8 +233,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "原版命令行 · AVX-512",
-          "en": "Original CLI · AVX-512"
+          "zh": "原版命令行，AVX-512",
+          "en": "Original CLI, AVX-512"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -359,8 +359,8 @@
   "macH8": {
     "id": "m5-max-h8",
     "title": {
-      "zh": "Apple M5 Max · 8G 对照",
-      "en": "Apple M5 Max · 8G comparison"
+      "zh": "Apple M5 Max，8G 对照",
+      "en": "Apple M5 Max, 8G comparison"
     },
     "measuredAt": "2026-11-10T04:44:09.869Z",
     "sourceRange": [
@@ -387,8 +387,8 @@
         "threads": 4,
         "lanes": 8,
         "note": {
-          "zh": "生产配置 · 原生 NEON",
-          "en": "Production feature set · native NEON"
+          "zh": "生产配置，原生 NEON",
+          "en": "Production feature set, native NEON"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -409,8 +409,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "原版命令行 · 默认 40 通道",
-          "en": "Original CLI · default 40 lanes"
+          "zh": "原版命令行，默认 40 通道",
+          "en": "Original CLI, default 40 lanes"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -431,8 +431,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "服务适配版 · 默认 40 通道",
-          "en": "Service adapter · default 40 lanes"
+          "zh": "服务适配版，默认 40 通道",
+          "en": "Service adapter, default 40 lanes"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -457,8 +457,8 @@
   "aliyunOptimized": {
     "id": "aliyun-egg-t0",
     "title": {
-      "zh": "阿里云 · 预取优化后",
-      "en": "Alibaba Cloud · optimized prefetch"
+      "zh": "阿里云，预取优化后",
+      "en": "Alibaba Cloud, optimized prefetch"
     },
     "measuredAt": "2026-11-12T05:37:38.156Z",
     "sourceRange": [
@@ -470,7 +470,7 @@
     "passes": 1,
     "warmupCases": 0,
     "casesSha256": "532c82682d6525c86761ca90ca08e323b2f5b1788bd047e5e225f4a783d2276c",
-    "cpu": "Intel Xeon Platinum · Skylake · Linux · 4 vCPU",
+    "cpu": "Intel Xeon Platinum, Skylake, Linux, 4 vCPU",
     "timing": "Sum of sequential per-request TSV round-trip times; uninstrumented; startup, HTTP and queueing excluded.",
     "baselineReused": false,
     "instrumented": false,
@@ -504,7 +504,7 @@
         "lanes": 8,
         "note": {
           "zh": "同轮实测原线上版本",
-          "en": "Previous production engine · paired run"
+          "en": "Previous production engine, paired run"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -535,8 +535,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "AVX-512 · T0 预取 · 默认 40 通道",
-          "en": "AVX-512 · T0 prefetch · default 40 lanes"
+          "zh": "AVX-512，T0 预取，默认 40 通道",
+          "en": "AVX-512, T0 prefetch, default 40 lanes"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -576,8 +576,8 @@
   "aliyunFollowup": {
     "id": "aliyun-h8-followup",
     "title": {
-      "zh": "阿里云 · 搜索通道优化",
-      "en": "Alibaba Cloud · search lane tuning"
+      "zh": "阿里云，搜索通道优化",
+      "en": "Alibaba Cloud, search lane tuning"
     },
     "measuredAt": "2026-11-12T07:42:31.181Z",
     "sourceRange": [
@@ -589,7 +589,7 @@
     "passes": 1,
     "warmupCases": 0,
     "casesSha256": "532c82682d6525c86761ca90ca08e323b2f5b1788bd047e5e225f4a783d2276c",
-    "cpu": "Intel Xeon Platinum · Skylake · Linux · 4 vCPU",
+    "cpu": "Intel Xeon Platinum, Skylake, Linux, 4 vCPU",
     "timing": "Sum of sequential per-request TSV round-trip times; uninstrumented; startup, HTTP and queueing excluded.",
     "instrumented": false,
     "baselineReusedForIsa": true,
@@ -611,8 +611,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "旧版 · 40 通道",
-          "en": "Previous · 40 lanes"
+          "zh": "旧版，40 通道",
+          "en": "Previous, 40 lanes"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -645,8 +645,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "加载前触页 · 未通过",
-          "en": "Prefault loader · rejected"
+          "zh": "加载前触页，未通过",
+          "en": "Prefault loader, rejected"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -679,8 +679,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "T1 预取 · 未通过",
-          "en": "T1 prefetch · rejected"
+          "zh": "T1 预取，未通过",
+          "en": "T1 prefetch, rejected"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -713,8 +713,8 @@
         "threads": 4,
         "lanes": 24,
         "note": {
-          "zh": "T0 · 24 通道 · 通过",
-          "en": "T0 · 24 lanes · accepted"
+          "zh": "T0，24 通道，通过",
+          "en": "T0, 24 lanes, accepted"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -747,8 +747,8 @@
         "threads": 4,
         "lanes": 40,
         "note": {
-          "zh": "仅 AVX2 · 未通过",
-          "en": "AVX2 only · rejected"
+          "zh": "仅 AVX2，未通过",
+          "en": "AVX2 only, rejected"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,
@@ -781,8 +781,8 @@
         "threads": 4,
         "lanes": 24,
         "note": {
-          "zh": "AVX2 · 24 通道 · 未通过",
-          "en": "AVX2 · 24 lanes · rejected"
+          "zh": "AVX2，24 通道，未通过",
+          "en": "AVX2, 24 lanes, rejected"
         },
         "verifiedSolutions": 100,
         "optimalLengthsMatched": 100,

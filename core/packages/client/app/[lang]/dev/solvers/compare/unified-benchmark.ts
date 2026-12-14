@@ -1,8 +1,8 @@
 import type { Bilingual } from './comparison-data';
 export type MachineId = 'mac';
 export const BENCHMARK_MACHINES: readonly { id: MachineId; label: Bilingual; threads: number; note: Bilingual }[] = [
-  { id: 'mac', threads: 16, label: { zh: 'Mac · M5 Pro · 16 线程', en: 'Mac · M5 Pro · 16 threads' },
-    note: { zh: '1000 条 · 单轮 · 不预热', en: '1000 scrambles · one pass · no warmup' } },
+  { id: 'mac', threads: 16, label: { zh: 'Mac，M5 Pro，16 线程', en: 'Mac, M5 Pro, 16 threads' },
+    note: { zh: '1000 条，单轮，不预热', en: '1000 scrambles, one pass, no warmup' } },
 ];
 export type MultithreadResult = { id: string; machineId: MachineId; threads: number; seconds: number; peakRssBytes: number };
 /** Local 16-thread results only. Historical and server runs remain archived. */

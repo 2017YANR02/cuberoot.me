@@ -32,7 +32,7 @@ ${executable} init --memory ${tiers[variant - 1]}`;
       <li>
         <h3>{t('准备环境', 'Set up your environment')}</h3>
         <p>{t('本地建表需要 Git、Rust 和 Node.js 24 或更高版本。', 'Local table generation requires Git, Rust and Node.js 24 or later.')}{' '}
-          <a href="https://rustup.rs/" target="_blank" rel="noreferrer">{t('安装 Rust', 'Install Rust')}</a>{' · '}
+          <a href="https://rustup.rs/" target="_blank" rel="noreferrer">{t('安装 Rust', 'Install Rust')}</a>{' '}
           <a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">{t('安装 Node.js', 'Install Node.js')}</a>
         </p>
       </li>
@@ -41,7 +41,7 @@ ${executable} init --memory ${tiers[variant - 1]}`;
         <div className="solv-start-controls">
           <label>{t('表档位', 'Table size')}{' '}
             <select className="solv-start-tier" value={variant} onChange={event => setVariant(Number(event.target.value))}>
-              {tiers.map((tier, index) => <option key={tier} value={index + 1}>Opt{index + 1} · {tier}</option>)}
+              {tiers.map((tier, index) => <option key={tier} value={index + 1}>Opt{index + 1}&ensp;{tier}</option>)}
             </select>
           </label>
           <button type="button" className="solv-start-copy" onClick={() => copy(commands)}>

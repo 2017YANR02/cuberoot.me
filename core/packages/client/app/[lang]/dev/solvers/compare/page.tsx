@@ -26,13 +26,13 @@ function ServerComparisonSection({ result }: { result: ServerComparison }) {
   const summary = summarizeServerResults(result);
   const maximum = Math.max(...summary.rows.map(row => row.solvesPerSecond));
   return <section className="compare-server" aria-labelledby="compare-server-title">
-    <div className="compare-section-head"><h2 id="compare-server-title">{t('历史线上版本 · Opt8 原生迁移', 'Production history · native Opt8 migration')}</h2><time className="compare-date" dateTime={result.measuredAt}>{result.measuredAt.slice(0, 10)}</time></div>
+    <div className="compare-section-head"><h2 id="compare-server-title">{t('历史线上版本，Opt8 原生迁移', 'Production history, native Opt8 migration')}</h2><time className="compare-date" dateTime={result.measuredAt}>{result.measuredAt.slice(0, 10)}</time></div>
     <p className="compare-server-summary"><strong>{Math.abs(summary.timeReductionPercent).toFixed(1)}%</strong> {summary.timeReductionPercent >= 0 ? t('云端求解耗时减少', 'less server solve time') : t('云端求解耗时增加', 'more server solve time')}</p>
     <figure className="compare-chart">
-      <figcaption>{result.environment.os} · {result.environment.vcpus} vCPU · Opt8 · WCA {result.cases} · {result.threads} {t('线程', 'threads')} <InfoTooltip content={result.environment.cpu} iconSize={14} ariaLabel={t('服务器 CPU', 'Server CPU')} /></figcaption>
+      <figcaption>{result.environment.os}&ensp;{result.environment.vcpus} vCPU, Opt8, WCA {result.cases}&ensp;{result.threads} {t('线程', 'threads')} <InfoTooltip content={result.environment.cpu} iconSize={14} ariaLabel={t('服务器 CPU', 'Server CPU')} /></figcaption>
       <div className="compare-column-head"><span /><span>{t('每秒求解数', 'Solves per second')}</span><span>{t('100 条耗时', 'Time for 100 solves')}</span></div>
       {summary.rows.map(row => <div className="compare-chart-row" key={row.id}>
-        <div className="compare-row-name"><strong>{row.id === 'wasm' ? t('旧线上 WASM', 'Previous production WASM') : t('原生 Opt8', 'Native Opt8')}</strong><span>{row.id === 'wasm' ? t('原生迁移前 · 2026-10-14 发布', 'Before native migration · released 2026-10-14') : t('AVX2 + 预取', 'AVX2 + prefetch')}</span></div>
+        <div className="compare-row-name"><strong>{row.id === 'wasm' ? t('旧线上 WASM', 'Previous production WASM') : t('原生 Opt8', 'Native Opt8')}</strong><span>{row.id === 'wasm' ? t('原生迁移前，2026-10-14 发布', 'Before native migration, released 2026-10-14') : t('AVX2 + 预取', 'AVX2 + prefetch')}</span></div>
         <div className="compare-metric-cell" aria-label={t('每秒求解数', 'Solves per second')}>
           <div className="compare-bar-area"><div className="compare-bar" style={{ width: `${row.solvesPerSecond / maximum * 100}%` }} /></div>
           <div className="compare-row-value"><strong>{row.solvesPerSecond.toFixed(2)} <small>{t('条/秒', 'solves/s')}</small></strong></div>
@@ -58,7 +58,7 @@ function RecentComparisonSection({ result }: { result: typeof RECENT_RESULTS.mac
         : <>{t('优化前，最快实测 egg 用时增加', 'Before optimization, the fastest measured egg run took')} <strong>{((result.fastestMeasuredWallRatio - 1) * 100).toFixed(1)}%</strong> {t('，该轮未通过上线门槛', 'longer; that run did not qualify for promotion')}</>}
     </p>
     <figure className="compare-chart">
-      <figcaption>{'cpu' in result && <>{result.cpu} · </>}WCA {result.cases} · {result.threads} {t('线程', 'threads')}</figcaption>
+      <figcaption>{'cpu' in result && <>{result.cpu}&ensp;</>}WCA {result.cases}&ensp;{result.threads} {t('线程', 'threads')}</figcaption>
       <div className="compare-column-head"><span /><span>{t('每秒求解数', 'Solves per second')}</span><span>{t('总耗时', 'Total solve time')}</span></div>
       {result.rows.map(row => <div className="compare-chart-row" key={row.id}>
         <div className="compare-row-name"><strong>{row.name} {row.tableGB}G</strong><span>{tr(row.note)}</span></div>
@@ -109,7 +109,7 @@ export default function SolverComparisonPage() {
     {SERVER_RESULTS && <ServerComparisonSection result={SERVER_RESULTS} />}
 
     <section className="compare-results" aria-label={t('性能对比', 'Performance comparison')}>
-      <div className="compare-protocol-strip"><span>Apple M5 Pro</span><span>{t('单轮 · 不预热', 'One pass · no warmup')}</span></div>
+      <div className="compare-protocol-strip"><span>Apple M5 Pro</span><span>{t('单轮 不预热', 'One pass no warmup')}</span></div>
       <div className="compare-section-head">
         <div className="compare-controls">
           <label><span>{t('内存', 'Memory')}</span><select className="compare-filter-select" value={memory} onChange={e => { void setMemory(e.target.value as typeof memory); }}>{memoryTiers.map(value => <option value={value} key={value}>{value}G</option>)}</select></label>
@@ -121,7 +121,7 @@ export default function SolverComparisonPage() {
         const maximum = Math.max(1, ...groupRows.map(row => measuredValue(row.id) ?? 0));
         const nodeMaximum = Math.max(1, ...groupRows.map(row => (results.find(result => result.id === row.id)?.nodeCounter.value ?? 0) / nodeScale));
         return <figure className="compare-chart" key={cohort.id}>
-          <figcaption>WCA {cohort.cases} · {cohort.threads} {t('线程', 'threads')}</figcaption>
+          <figcaption>WCA {cohort.cases}&ensp;{cohort.threads} {t('线程', 'threads')}</figcaption>
           <div className="compare-column-head"><span /><span>{t('每秒求解数', 'Solves per second')}</span><span>{t('节点数', 'Node count')}</span></div>
         {groupRows.map(row => {
           const value = measuredValue(row.id);
@@ -150,7 +150,7 @@ export default function SolverComparisonPage() {
     <RecentComparisonSection result={RECENT_RESULTS.aliyun} />
 
     <details className="compare-history">
-      <summary><ChevronRight size={16} aria-hidden="true" />{t('此前的 Opt8 优化实验 · 阿里云 · 2026-11-09', 'Earlier Opt8 experiments · Alibaba Cloud · 2026-11-09')}</summary>
+      <summary><ChevronRight size={16} aria-hidden="true" />{t('此前的 Opt8 优化实验，阿里云，2026-11-09', 'Earlier Opt8 experiments, Alibaba Cloud, 2026-11-09')}</summary>
       <p className="compare-muted">{t('WCA 第 1–100 题，4 线程，每版一轮、不预热。原版', 'WCA cases 1–100, 4 threads, one pass per version, no warmup. Baseline:')} {RECENT_RESULTS.opt8Experiments.baselineSeconds.toFixed(2)} s{t('；下列候选均未上线。', '; none of these candidates was promoted.')}</p>
       <div className="compare-table-wrap"><table>
         <thead><tr><th>{t('候选', 'Candidate')}</th><th>{t('100 题耗时', 'Time for 100 cases')}</th><th>{t('耗时变化', 'Time change')}</th></tr></thead>

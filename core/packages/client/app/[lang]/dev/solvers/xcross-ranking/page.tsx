@@ -106,7 +106,7 @@ export default function XCrossRankingExperiment() {
           const value = Number(e.target.value); setStage(value); setStep(0);
           if (sampleIndex >= 0) loadExample(examples[sampleIndex].index, value); else setResult(null);
         }}><option value={1}>XCross</option><option value={2}>XXCross</option></select></label>
-        <span className="xcr-muted">{t('D 底 · 外层转动 · 最短 + 2 步', 'D cross · outer turns · optimum + 2 moves')}</span>
+        <span className="xcr-muted">{t('D 底，外层转动，最短 + 2 步', 'D cross, outer turns, optimum + 2 moves')}</span>
       </div>
       <label htmlFor="xcr-scramble">{t('打乱', 'Scramble')}</label>
       <div className="xcr-input">
@@ -120,20 +120,20 @@ export default function XCrossRankingExperiment() {
       </div>
       {error && <p className="xcr-error" role="alert">{error}</p>}
       {result && scores && <>
-        <p className="xcr-muted">{result.live ? t('现场计算', 'Live result') : t('2026-10-24 结果快照', '2026-10-24 result snapshot')} · {t('最短', 'Optimum')} {result.min} HTM · {t('实验候选', 'Experimental candidates')} {result.candidates}</p>
+        <p className="xcr-muted">{result.live ? t('现场计算', 'Live result') : t('2026-10-24 结果快照', '2026-10-24 result snapshot')}&ensp;{t('最短', 'Optimum')} {result.min} HTM {t('实验候选', 'Experimental candidates')} {result.candidates}</p>
         <div className="xcr-solutions">
           {(['old', 'current'] as const).map(v => <button className="xcr-button xcr-solution" type="button" key={v} aria-pressed={version === v} onClick={() => { setVersion(v); setStep(0); }}>
             <span>{v === 'old' ? t('原排序首选', 'Baseline first') : t('实验排序首选', 'Experimental first')}</span>
             <code>{result[v].m || t('无需转动', 'No moves')}</code>
-            <span className="xcr-muted">{scores[v].moves} HTM · {result[v].c} · {t('结构代价', 'Cost')} {number(scores[v].score)}</span>
+            <span className="xcr-muted">{scores[v].moves} HTM {result[v].c}&ensp;{t('结构代价', 'Cost')} {number(scores[v].score)}</span>
           </button>)}
         </div>
         <div className="xcr-player"><AlgPlayer key={`${result.scramble}|${selected?.m}|${selected?.c}`} puzzle="3x3" set="" setup={result.scramble} alg={selected?.m ?? ''}
           size={300} engine="sim" onStepChange={onStep} /></div>
-        {frame && <p className="xcr-frame" aria-live="polite">{t('第', 'Step')} {frame.step} · {frame.slots.map(s => {
+        {frame && <p className="xcr-frame" aria-live="polite">{t('第', 'Step')} {frame.step}&ensp;{frame.slots.map(s => {
           const facts = [s.pair && t('棱角成对', 'paired'), s.blockLinks > 0 && t('连接十字棱', 'bonded to cross edge'), s.edgeHome && t('棱归位', 'edge home'), s.cornerHome && t('角归位', 'corner home')].filter(Boolean);
           return `${s.name}: ${facts.join(' / ') || t('暂无可用结构', 'no anchor')}`;
-        }).join('；')} · {t('十字', 'Cross')} {frame.crossSolved}/4</p>}
+        }).join('；')}&ensp;{t('十字', 'Cross')} {frame.crossSolved}/4</p>}
         <div className="xcr-table"><table><caption>{t('原始指标 → 加权代价', 'Raw feature → weighted cost')}</caption><thead><tr><th>{t('代价分解', 'Cost breakdown')}</th><th>{t('权重', 'Weight')}</th><th>{t('原排序首选', 'Baseline first')}</th><th>{t('实验排序首选', 'Experimental first')}</th></tr></thead><tbody>
           {METRICS.map(m => <tr key={m.key}><th scope="row">{t(m.zh, m.en)}</th><td>× {XCROSS_EFFORT_WEIGHTS[m.key]}</td>{(['old', 'current'] as const).map(v => <td key={v}>{number(scores[v][m.key])} → {number(scores[v][m.key] * XCROSS_EFFORT_WEIGHTS[m.key])}</td>)}</tr>)}
           <tr><th>{t('合计（越低越优先）', 'Total (lower ranks first)')}</th><td></td><td>{number(scores.old.score)}</td><td>{number(scores.current.score)}</td></tr>
@@ -166,7 +166,7 @@ export default function XCrossRankingExperiment() {
         <li>{t('候选搜索受预算限制，并非把 d+2 内所有解都找全；仍可能漏掉更自然的路线。低分也可能来自几何关系巧合，不一定真能一眼看出。', 'Candidate search is budget-limited, not exhaustive through d+2, and can miss more natural routes. A low score may reflect incidental geometric relationships that are not obvious to a human.')}</li>
         <li>{t('目前没有完整基态目录、遮挡与可见性模型、真实指法与换手模型，也没有准确模拟选手如何把多步合成一个思考单元。XXC 的同时追踪成本只是近似。', 'There is no complete F2L case catalog, visibility model, real finger-trick/regrip model or accurate model of mental move chunks. Simultaneous XXC tracking cost is only an approximation.')}</li>
       </ul>
-      <p className="xcr-muted">{t('实现与复现入口', 'Implementation and reproduction')}: <a href="https://github.com/2017YANR02/cuberoot.me/blob/main/core/packages/timer-ui/src/stage-solver/xcross-ranking.ts" target="_blank" rel="noreferrer">{t('排序与诊断', 'Ranking and diagnostics')}</a> · <a href="https://github.com/2017YANR02/cuberoot.me/blob/main/solver/src/xcross_solver.rs" target="_blank" rel="noreferrer">{t('候选搜索', 'Candidate search')}</a> · <a href="https://github.com/2017YANR02/cuberoot.me/blob/main/core/packages/client/tests/xcross-ranking.test.ts" target="_blank" rel="noreferrer">{t('回归检查', 'Regression checks')}</a></p>
+      <p className="xcr-muted">{t('实现与复现入口', 'Implementation and reproduction')}: <a href="https://github.com/2017YANR02/cuberoot.me/blob/main/core/packages/timer-ui/src/stage-solver/xcross-ranking.ts" target="_blank" rel="noreferrer">{t('排序与诊断', 'Ranking and diagnostics')}</a>&ensp;<a href="https://github.com/2017YANR02/cuberoot.me/blob/main/solver/src/xcross_solver.rs" target="_blank" rel="noreferrer">{t('候选搜索', 'Candidate search')}</a>&ensp;<a href="https://github.com/2017YANR02/cuberoot.me/blob/main/core/packages/client/tests/xcross-ranking.test.ts" target="_blank" rel="noreferrer">{t('回归检查', 'Regression checks')}</a></p>
       <Link href="/dev/solvers" prefetch={false}>{t('求解器总览', 'Solver overview')}</Link>
     </section>
   </main>;

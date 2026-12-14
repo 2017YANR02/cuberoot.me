@@ -205,7 +205,7 @@ describe('multithread solver comparison evidence', () => {
     expect(CURRENT_RESULTS.find(row => row.id === 'rust-opt8-wasm-coset'))
       .toMatchObject({ cases: 100, threads: 4, seconds: 39.667527956000015, verifiedSolutions: 100 });
     expect(CANDIDATES.find(row => row.id === 'rust-opt8-wasm-coset')?.status?.en)
-      .toBe('Slower experiment · not promoted');
+      .toBe('Slower experiment, not promoted');
     expect(CANDIDATES.find(row => row.id === 'rust-opt8-wasm-coset')?.archived).toBe(true);
     expect(CURRENT_RESULTS.find(row => row.id === 'rust-opt9-wasm-coset')).toBeUndefined();
     expect(CANDIDATES.find(row => row.id === 'rust-opt9-wasm-coset')?.status?.en)

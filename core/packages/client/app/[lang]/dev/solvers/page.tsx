@@ -153,7 +153,7 @@ const TABLES: Record<string, SolverTbls> = {
     builtZh: '四档共享 8.70 MiB 角、棱投影。半槽十字和半槽 XC 用单槽表，半槽 XXC 和半槽 XXXC 加用标准多槽剪枝。128 GiB Mac 在资源充足时选 Deep 档，表与投影共 74.31 GiB。',
     builtEn: 'All four stages share 8.70 MiB of corner and edge projections. The first two use the single-slot table. The last two also use standard multi-slot pruning. On a 128 GiB Mac with sufficient memory, the Deep tables and projections total 74.31 GiB.',
     plan: {
-      profile: 'Base · 22.92 GiB', generated: true, replacesBase: true,
+      profile: 'Base 22.92 GiB', generated: true, replacesBase: true,
       move: HALF_MOVE_TABLES, prune: HALF_BASE_PRUNE,
       note: {
         zh: '64 GiB Mac 使用相邻和对角双槽表，总计含投影 22.92 GiB。128 GiB Mac 缺少 Deep 表或启动余量不足时也选择这一档。如果基础档也缺启动内存，四档仍可共用 78.31 MiB 小表求最短解。',
@@ -180,7 +180,7 @@ const TABLES: Record<string, SolverTbls> = {
     builtEn: 'DeepSeven covers all 128,755,722,240 canonical states, with maximum distance 13. Projection removes the 9.99 GiB old diagonal table: loaded files total 74.30 GiB, the RSS budget is 78.30 GiB, and startup requires 80.80 GiB reclaimable memory. Adding the 1.52 GiB Middle table was slower, so standard stages leave it off.',
     benchmarkTables: [{ n: 'pt_C4C5C6C7E0E1E2E3', b: 1636022656 }],
     plan: {
-      profile: 'Base · 22.91 GiB', generated: true, replacesBase: true,
+      profile: 'Base 22.91 GiB', generated: true, replacesBase: true,
       move: STD_MOVE_TABLES, prune: STD_BASE_PRUNE,
       note: {
         zh: '日常统计在物理内存至少 128 GiB、Deep 表已存在且启动内存充足时自动选上方 Deep 档；其余条件使用这组原表，结果仍然精确。显式模式优先；两档不同时加载，也不自动建表。',
@@ -254,12 +254,12 @@ const TABLES: Record<string, SolverTbls> = {
   '333': {
     // Daily selection and exact byte counts: solver/333opt/stats-engine.mts.
     move: [],
-    prune: [{ n: 'Egg h11/base10 · 64G', b: 62261825536 }],
+    prune: [{ n: 'Egg h11/base10 64G', b: 62261825536 }],
     benchmarkTables: [{ n: 'Opt9', b: 15565455360 }, { n: 'Opt10 v2', b: 31130911744 }, { n: 'nxopt22', b: 7809269764 }],
     plan: {
-      profile: 'Egg 32G · 64–<128 GiB RAM', generated: true, replacesBase: true,
+      profile: 'Egg 32G 64–<128 GiB RAM', generated: true, replacesBase: true,
       move: [],
-      prune: [{ n: 'Egg h10/base10 · 32G', b: 31130914816 }],
+      prune: [{ n: 'Egg h10/base10 32G', b: 31130914816 }],
       note: {
         zh: '物理总内存为 64–不足 128 GiB 时选用，替代 64G 档，不同时加载。低于 64 GiB 不自动启动；档位不随当前空闲内存降低。',
         en: 'Selected for 64 to below 128 GiB physical RAM, replacing the 64G tier; the two are never loaded together. Below 64 GiB there is no automatic start. Available memory does not change the selected tier.',
@@ -487,11 +487,11 @@ export default function SolversPage() {
       const done = typeof n === 'number' && n > 0;
       const foot = done
         ? (s.key === 'sq1'
-          ? (zh ? `${fmtInt(n)} 条真题已灌 · WCA 12c4 + slash 最优均可证最优 (0 残留)` : `${fmtInt(n)} scrambles poured · WCA 12c4 + slash-optimal both provably optimal (0 residual)`)
-          : (zh ? `${fmtInt(n)} 条真题已灌 · 全空间精确距离表, 逐条最优` : `${fmtInt(n)} scrambles poured · full-space exact distance table, each optimal`))
+          ? (zh ? `${fmtInt(n)} 条真题已灌 WCA 12c4 + slash 最优均可证最优 (0 残留)` : `${fmtInt(n)} scrambles poured WCA 12c4 + slash-optimal both provably optimal (0 residual)`)
+          : (zh ? `${fmtInt(n)} 条真题已灌 全空间精确距离表, 逐条最优` : `${fmtInt(n)} scrambles poured full-space exact distance table, each optimal`))
         : (zh
-          ? `非 3x3 独立 puzzle · 语料 = WCA ${s.event} 打乱, 走 puzzle_distribution.json 新管线, 不计入 3x3 目标`
-          : `standalone non-3x3 puzzle · corpus = WCA ${s.event} scrambles via the new puzzle_distribution.json pipeline`);
+          ? `非 3x3 独立 puzzle 语料 = WCA ${s.event} 打乱, 走 puzzle_distribution.json 新管线, 不计入 3x3 目标`
+          : `standalone non-3x3 puzzle corpus = WCA ${s.event} scrambles via the new puzzle_distribution.json pipeline`);
       return (
         <>
           <span className={`solv-badge ${done ? 'solv-badge-complete' : 'solv-badge-seed'}`}>
@@ -518,7 +518,7 @@ export default function SolversPage() {
         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '已回填 / 目标' : 'rows / target'}</span><span className="solv-tbl-sz">{fmtInt(rows)} / {fmtInt(target)}</span></div>
         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '覆盖率' : 'coverage'}</span><span className="solv-tbl-sz">{pct >= 99.95 ? '100' : pct < 0.1 ? pct.toFixed(2) : pct.toFixed(1)}%</span></div>
         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '阶段数' : 'stages'}</span><span className="solv-tbl-sz">{s.stages}</span></div>
-        <p className="solv-modal-p solv-dim">{zh ? '数据' : 'data'} {snapshot} · {live ? (zh ? '实时取自 distribution.json' : 'live from distribution.json') : (zh ? '回退内置快照' : 'fallback snapshot')}</p>
+        <p className="solv-modal-p solv-dim">{zh ? '数据' : 'data'} {snapshot}&ensp;{live ? (zh ? '实时取自 distribution.json' : 'live from distribution.json') : (zh ? '回退内置快照' : 'fallback snapshot')}</p>
       </>
     );
   }
@@ -557,7 +557,7 @@ export default function SolversPage() {
     const plannedFullTotal = t.plan ? (t.plan.replacesBase ? plannedBytes : tblFullTotal(t) + plannedBytes) : 0;
     return (
       <>
-        <div className="solv-tbl-item"><span className="solv-tbl-name">{tr({ zh: '128 GiB 主机 / full 档总和', en: '128 GiB host / full-tier total' })}</span><span className="solv-tbl-sz">{s.tier} · {total > 0 ? fmtBytes(total) : tr({ zh: '零盘（现场建）', en: 'in-RAM' })}</span></div>
+        <div className="solv-tbl-item"><span className="solv-tbl-name">{tr({ zh: '128 GiB 主机 / full 档总和', en: '128 GiB host / full-tier total' })}</span><span className="solv-tbl-sz">{s.tier}&ensp;{total > 0 ? fmtBytes(total) : tr({ zh: '零盘（现场建）', en: 'in-RAM' })}</span></div>
         {t.move.length > 0 && (
           <div className="solv-tbl-grp">
             <div className="solv-tbl-grp-h">{zh ? '移动表 mt_*' : 'move tables mt_*'}</div>
@@ -572,7 +572,7 @@ export default function SolversPage() {
         )}
         {(zh ? t.builtZh : t.builtEn) && <p className="solv-tbl-built">{zh ? t.builtZh : t.builtEn}</p>}
         {t.benchmarkTables && <div className="solv-tbl-grp">
-          <div className="solv-tbl-grp-h">{tr({ zh: '独立对照表 · 不计入当前引擎总和', en: 'Separate benchmark tables · excluded from this engine total' })}</div>
+          <div className="solv-tbl-grp-h">{tr({ zh: '独立对照表，不计入当前引擎总和', en: 'Separate benchmark tables, excluded from this engine total' })}</div>
           {t.benchmarkTables.map(tblItem)}
         </div>}
         {hasCond && <p className="solv-tbl-note">{tr({
@@ -618,8 +618,8 @@ export default function SolversPage() {
       title: zh ? '回填进度' : 'Backfill coverage',
       body: <>
         <p className="solv-modal-p">{zh
-          ? `目标 ${fmtInt(target)} 条 · ${live ? '实时取自 distribution.json (每次手动跑管道才刷新, 无定时)' : '回退内置快照'} (${snapshot})。`
-          : `Target ${fmtInt(target)} · ${live ? 'live from distribution.json (refreshes only when the pipeline is run by hand)' : 'fallback snapshot'} (${snapshot}).`}</p>
+          ? `目标 ${fmtInt(target)} 条 ${live ? '实时取自 distribution.json (每次手动跑管道才刷新, 无定时)' : '回退内置快照'} (${snapshot})。`
+          : `Target ${fmtInt(target)} ${live ? 'live from distribution.json (refreshes only when the pipeline is run by hand)' : 'fallback snapshot'} (${snapshot}).`}</p>
         <p className="solv-modal-p">{zh
           ? '3×3 子阶段按 3×3 池百分比; 独立小魔方 (222/pyraminx/skewb/sq1) 走 puzzle_distribution.json 新管线, 不计入 3×3 目标, 已灌注即标「已灌注」。点任一回填单元看该求解器明细。'
           : '3×3 sub-stages show a percentage of the 3×3 pool; standalone puzzles (222/pyraminx/skewb/sq1) use the puzzle_distribution.json pipeline, excluded from the 3×3 target, marked “poured” once loaded. Tap any backfill cell for that solver’s detail.'}</p>
@@ -634,7 +634,7 @@ export default function SolversPage() {
     }),
     mem: () => ({
       title: zh ? '内存与并行' : 'Memory & parallelism',
-      sub: tr({ zh: '验收主机：128 GiB · 18 线程', en: 'Validation host: 128 GiB · 18 threads' }),
+      sub: tr({ zh: '验收主机：128 GiB，18 线程', en: 'Validation host: 128 GiB, 18 threads' }),
       body: <>
         <div className="solv-mem-tier"><Cpu size={13} strokeWidth={2} /> huge</div>
         <div className="solv-mem-list">{MEM_LIST_HUGE}</div>
@@ -650,7 +650,7 @@ export default function SolversPage() {
     }),
     tbl: () => ({
       title: zh ? '每个求解器的表' : 'Tables per analyzer',
-      sub: tr({ zh: '源码核实 · 128 GiB 主机 · full 档', en: 'Source-verified · 128 GiB host · full tier' }),
+      sub: tr({ zh: '源码核实，128 GiB 主机，full 档', en: 'Source-verified, 128 GiB host, full tier' }),
       body: <p className="solv-modal-p">{tr({
         zh: '显示 128 GiB 主机、启动内存充足时实际加载的表文件总量。标准阶段包含已验收的 61.38 GiB Deep 表，合计 74.30 GiB；EO 包含 high-memory 表。三阶整解显示 Egg 64G 单表。替代档和独立对照表单列，不相加；现场生成的数据不算磁盘表。91.4 GiB 候选尚未建表。',
         en: 'Totals show files loaded on a 128 GiB host with sufficient startup memory. Standard stages include the accepted 61.38 GiB Deep table and total 74.30 GiB; EO includes high-memory tables. Whole-cube statistics show the Egg 64G table. Alternative tiers and separate benchmark tables are not added together; in-RAM data is excluded. The 91.4 GiB candidate remains unbuilt.',
@@ -669,7 +669,7 @@ export default function SolversPage() {
   const openCell = (s: NativeSolver, dim: 'cov' | 'rate' | 'mem' | 'tbl' | 'brow') => {
     const titleMap = { cov: zh ? '回填' : 'backfill', rate: zh ? '吞吐' : 'throughput', mem: zh ? '内存' : 'memory', tbl: zh ? '表' : 'tables', brow: zh ? '浏览器' : 'browser' };
     const bodyMap = { cov: covBody, rate: rateBody, mem: memBody, tbl: tblBody, brow: browBody };
-    setModal({ title: `${displayName(s)} · ${titleMap[dim]}`, body: bodyMap[dim](s) });
+    setModal({ title: `${displayName(s)} ${titleMap[dim]}`, body: bodyMap[dim](s) });
   };
 
   // 单元值渲染 (紧凑)
@@ -822,9 +822,9 @@ export default function SolversPage() {
                       <td className="solv-mx-cell"><span className="solv-mx-val solv-mx-detail solv-tone-dim">{s.gods ?? '—'}</span></td>
                       <td className="solv-mx-cell">
                         <button type="button" className="solv-mx-btn" onClick={() => setModal({
-                          title: `${zh ? s.zhName : s.enName} · ${zh ? '方法' : 'method'}`,
+                          title: `${zh ? s.zhName : s.enName} ${zh ? '方法' : 'method'}`,
                           body: <>
-                            <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '档位 / 质量' : 'tier / quality'}</span><span className="solv-tbl-sz">{zh ? TS_TIER_LABEL[s.tier].zh : TS_TIER_LABEL[s.tier].en} · {zh ? q.zh : q.en}</span></div>
+                            <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '档位 / 质量' : 'tier / quality'}</span><span className="solv-tbl-sz">{zh ? TS_TIER_LABEL[s.tier].zh : TS_TIER_LABEL[s.tier].en}&ensp;{zh ? q.zh : q.en}</span></div>
                             <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '态' : 'states'}</span><span className="solv-tbl-sz">{s.states}{stateNote ? ` ${stateNote}` : ''}</span></div>
                             {s.gods && <div className="solv-tbl-item"><span className="solv-tbl-name">God</span><span className="solv-tbl-sz">{s.gods}</span></div>}
                             <p className="solv-modal-p">{zh ? s.zhMethod : s.enMethod}</p>
@@ -842,7 +842,7 @@ export default function SolversPage() {
           <p className="solv-ts-planned">
             <span className="solv-ts-planned-h">{tr({ zh: "规划中", en: "Planned" })}</span>{' '}
             {NONWCA_TS_PLANNED.map((p, i) => (
-              <span key={p.event}>{i > 0 ? ' · ' : ''}{zh ? p.zh : p.en}</span>
+              <span key={p.event}>{i > 0 ? ' ' : ''}{zh ? p.zh : p.en}</span>
             ))}
           </p>
           <p className="solv-browser-note">
@@ -863,18 +863,18 @@ export default function SolversPage() {
                 <tr>
                   <th scope="row" className="solv-mx-name">
                     <span className="solv-mx-nm">{zh ? '2×2 四口径' : '2×2 four metrics'}</span>
-                    <span className="solv-mx-sub">{zh ? '底面 · 底层 · 魔方 · QTM' : 'face · layer · cube · QTM'}</span>
+                    <span className="solv-mx-sub">{zh ? '底面，底层，魔方，QTM' : 'face, layer, cube, QTM'}</span>
                   </th>
                   <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">{zh ? '查表 + IDA*' : 'tables + IDA*'}</span></td>
                   <td className="solv-mx-cell"><span className="solv-badge solv-q-optimal solv-mx-pad">{zh ? '可证精确' : 'provably exact'}</span></td>
                   <td className="solv-mx-cell"><span className="solv-mx-val">3,674,160</span></td>
-                  <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">0–5 · 0–7 · 0–11 · 0–14</span></td>
+                  <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">0–5, 0–7, 0–11, 0–14</span></td>
                   <td className="solv-mx-cell">
                     <button type="button" className="solv-mx-btn" onClick={() => setModal({
-                      title: zh ? '2×2 按步数度量 · 方法' : '2×2 by-steps metrics · method',
+                      title: zh ? '2×2 按步数度量，方法' : '2×2 by-steps metrics, method',
                       body: <>
                         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '态' : 'states'}</span><span className="solv-tbl-sz">3,674,160 = 7!·3⁶ {zh ? '(DBL 角固定 gauge, U/R/F 9 招 HTM)' : '(DBL corner fixed gauge, U/R/F 9 HTM moves)'}</span></div>
-                        <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '口径' : 'metrics'}</span><span className="solv-tbl-sz">{zh ? '底面 0–5(任一面同色) · 底层 0–7(任一整层) · 魔方 HTM 0–11 · QTM 0–14, 全部色中立' : 'first face 0–5 (any solid face) · first layer 0–7 · cube HTM 0–11 · QTM 0–14, all color-neutral'}</span></div>
+                        <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '口径' : 'metrics'}</span><span className="solv-tbl-sz">{zh ? '底面 0–5(任一面同色)，底层 0–7(任一整层)，魔方 HTM 0–11，QTM 0–14, 全部色中立' : 'first face 0–5 (any solid face), first layer 0–7, cube HTM 0–11, QTM 0–14, all color-neutral'}</span></div>
                         <p className="solv-modal-p">{zh
                           ? '浏览器(/timer 按步数生成):均匀随机态拒绝采样 + 子目标/整解 IDA*(双剪枝表惰性建, 零表下载), 接受态出 WCA 式最优等态打乱。离线(统计管道 build_puzzle_metrics.mts):create222MetricEvaluator 全空间 BFS 距离表 —— perm(5040)×ori(729) 坐标独立演化 → 两张 move 表, face/layer 多源 BFS + HTM BFS + QTM 四分转 BFS, 建表 ~2s 后每条 O(1);对 24 万条 IDA* 结果 0 mismatch。同一份预计算喂 /scramble 分布「度量」下拉 + /timer WCA 真题稀有区间(如底层=0)即时出题。lib/cube222-metric.ts。'
                           : 'Browser (/timer by-move-count generation): uniform random-state rejection sampling + subgoal/full-solve IDA* (two pruning tables built lazily, zero downloads); accepted states emit a WCA-style optimal-equivalent scramble. Offline (stats pipeline build_puzzle_metrics.mts): create222MetricEvaluator full-space BFS distance tables — perm(5040)×ori(729) coordinates evolve independently → two move tables; multi-source BFS for face/layer, HTM BFS, quarter-turn BFS for QTM; ~2s build then O(1) per scramble; 0 mismatches against 240k IDA*-computed rows. The same precompute feeds the /scramble metric dropdown and instant rare-range real scrambles (e.g. layer=0) on /timer. lib/cube222-metric.ts.'}</p>
@@ -887,18 +887,18 @@ export default function SolversPage() {
                 <tr>
                   <th scope="row" className="solv-mx-name">
                     <span className="solv-mx-nm">{zh ? '金字塔双口径' : 'Pyraminx two metrics'}</span>
-                    <span className="solv-mx-sub">{zh ? 'V · 魔方' : 'V · cube'}</span>
+                    <span className="solv-mx-sub">{zh ? 'V 魔方' : 'V cube'}</span>
                   </th>
                   <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">{zh ? '面片态 IDA*' : 'facelet IDA*'}</span></td>
                   <td className="solv-mx-cell"><span className="solv-badge solv-q-optimal solv-mx-pad">{zh ? '可证精确' : 'provably exact'}</span></td>
                   <td className="solv-mx-cell"><span className="solv-mx-val">933,120</span></td>
-                  <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">V 0–7 · {zh ? '魔方' : 'cube'} 0–11</span></td>
+                  <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">V 0–7 {zh ? '魔方' : 'cube'} 0–11</span></td>
                   <td className="solv-mx-cell">
                     <button type="button" className="solv-mx-btn" onClick={() => setModal({
-                      title: zh ? '金字塔 V/魔方度量 · 方法' : 'Pyraminx V/cube metrics · method',
+                      title: zh ? '金字塔 V/魔方度量，方法' : 'Pyraminx V/cube metrics, method',
                       body: <>
                         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '态' : 'states'}</span><span className="solv-tbl-sz">933,120 = 360·2⁵·3⁴ {zh ? '(body, tips 独立剥离)' : '(body; tips independent, stripped)'}</span></div>
-                        <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '口径' : 'metrics'}</span><span className="solv-tbl-sz">{zh ? 'V 步 0–7(4 面框架最短 V-solve 取 min) · 魔方 0–11(去 tips 整解最优)' : 'V 0–7 (min V-solve across the 4 face frames) · cube 0–11 (tips-excluded optimal full solve)'}</span></div>
+                        <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '口径' : 'metrics'}</span><span className="solv-tbl-sz">{zh ? 'V 步 0–7(4 面框架最短 V-solve 取 min)，魔方 0–11(去 tips 整解最优)' : 'V 0–7 (min V-solve across the 4 face frames), cube 0–11 (tips-excluded optimal full solve)'}</span></div>
                         <p className="solv-modal-p">{zh
                           ? 'cstimer gsolver pyraCube 移植:24 字符面片态(F R L D ×6)+ R U L B 四角 120° 招, IDA* 精确最优(~1000–3000 条/s, 零表下载)。同一求解器喂 /timer「按步数」(V/魔方生成与筛选)与统计管道 pyraminx_metrics.csv(/scramble 分布「度量」下拉 + 真题稀有桶)。timer/_lib/solver/pyra.ts。'
                           : 'Port of cstimer gsolver pyraCube: 24-char facelet state (F R L D ×6) + R U L B 120° corner moves, exact-optimal IDA* (~1000–3000 scrambles/s, zero downloads). The same solver powers /timer by-steps (V/cube generation + filtering) and the stats pipeline pyraminx_metrics.csv (the /scramble metric dropdown + rare real-scramble buckets). timer/_lib/solver/pyra.ts.'}</p>
@@ -934,7 +934,7 @@ export default function SolversPage() {
                   <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">{zh ? 'STM ∈ [18,20]' : 'STM ∈ [18,20]'}</span></td>
                   <td className="solv-mx-cell">
                     <button type="button" className="solv-mx-btn" onClick={() => setModal({
-                      title: zh ? '3×3×3 STM 最优 · 方法' : '3×3×3 STM optimal · method',
+                      title: zh ? '3×3×3 STM 最优，方法' : '3×3×3 STM optimal, method',
                       body: <>
                         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '态' : 'states'}</span><span className="solv-tbl-sz">~4.3×10¹⁹ {zh ? '(目标含 6 中心归位, 中心置换群 24 阶)' : '(goal includes 6 centers home; center-perm group 24)'}</span></div>
                         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '上帝之数' : "God's number"}</span><span className="solv-tbl-sz">STM ∈ [18,20]</span></div>
@@ -975,7 +975,7 @@ export default function SolversPage() {
                   <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">12</span></td>
                   <td className="solv-mx-cell">
                     <button type="button" className="solv-mx-btn" onClick={() => setModal({
-                      title: zh ? '魔表 · 方法' : "Rubik's Clock · method",
+                      title: zh ? '魔表 方法' : "Rubik's Clock, method",
                       body: <>
                         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '态' : 'states'}</span><span className="solv-tbl-sz">12¹⁴ = 1,283,918,464,548,864 {zh ? '(阿贝尔群 (Z₁₂)¹⁴)' : '(abelian, (Z₁₂)¹⁴)'}</span></div>
                         <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '上帝之数' : "God's number"}</span><span className="solv-tbl-sz">12 {zh ? '(Kogler 2014;全空间分布已知)' : '(Kogler 2014; full distribution known)'}</span></div>
