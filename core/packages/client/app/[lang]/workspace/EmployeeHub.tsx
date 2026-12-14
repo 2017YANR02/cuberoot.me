@@ -561,7 +561,7 @@ export default function EmployeeHub({ actor, onReady }: { actor: StaffActor & De
     <div className="af-hub workspace-console">
       <div className="af-hub-search" role="search">
         <Search size={18} aria-hidden="true" />
-        <input
+        <input data-hub-input
           ref={searchInputRef}
           id={searchInputId}
           type="text"
@@ -946,7 +946,7 @@ export default function EmployeeHub({ actor, onReady }: { actor: StaffActor & De
                   return (
                     <label key={key} className={wide ? 'hub-expense-field hub-expense-field--wide' : 'hub-expense-field'}>
                       <span>{t(EXPENSE_FIELDS[key].zh, EXPENSE_FIELDS[key].en)}</span>
-                      <input
+                      <input data-hub-input
                         name={key}
                         type="text"
                         defaultValue={expense[key] || ''}
@@ -964,7 +964,7 @@ export default function EmployeeHub({ actor, onReady }: { actor: StaffActor & De
                 {LINK_KEYS.map(key => (
                   <label key={key} className="hub-expense-field hub-expense-field--wide">
                     <span>{t(EXPENSE_FIELDS[key].zh, EXPENSE_FIELDS[key].en)}</span>
-                    <input
+                    <input data-hub-input
                       name={key}
                       type="url"
                       defaultValue={expense[key] || ''}

@@ -51,7 +51,7 @@
   flex: none;
 }
 
-.staff-workspace .af-hub .af-hub-search input {
+.staff-workspace .af-hub .af-hub-search [data-hub-input] {
   flex: 1;
   min-width: 0;
   padding: 0;
@@ -65,7 +65,7 @@
   text-overflow: ellipsis;
 }
 
-.staff-workspace .af-hub .af-hub-search input::placeholder {
+.staff-workspace .af-hub .af-hub-search [data-hub-input]::placeholder {
   color: var(--muted-foreground);
 }
 
@@ -564,7 +564,7 @@
   grid-column: 1 / -1;
 }
 
-.hub-expense-field input {
+.hub-expense-field [data-hub-input] {
   width: 100%;
   min-width: 0;
   min-height: 40px;
@@ -577,7 +577,7 @@
   font-size: 0.875rem;
 }
 
-.hub-expense-field input:focus {
+.hub-expense-field [data-hub-input]:focus {
   border-color: var(--accent);
 }
 
