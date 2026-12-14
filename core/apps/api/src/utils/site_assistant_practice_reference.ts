@@ -43,7 +43,7 @@ export function practiceReference(question:string,history:AssistantMessage[],lan
     const onlyOrdinary=/只算.*普通|剔除.*普通目标/.test(q);
     const onlyTwists=/只数辅助角扭转/.test(q);
     const answer=onlyTwists?'只计辅助角扭转是 2 个案例。':onlyOrdinary?'只计普通三循环是 18 条，6 个普通角各 3 个目标贴纸。':count+' '+reverse;
-    return {answer:answer+' [['+id+']]',sources:[{id,href,title:'Orozco method · Corners',read:false}]};
+    return {answer:answer+' [['+id+']]',sources:[{id,href,title:'Orozco method Corners',read:false}]};
   }
 
   // A link-only edit may refer to either destination of the previous answer.

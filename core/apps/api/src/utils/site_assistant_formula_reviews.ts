@@ -67,12 +67,12 @@ export async function readMyFormulaReviews(call: z.output<typeof formulaReviewCa
     name: row.name, set: row.set_slug.toUpperCase(), due: row.is_due,
     lapses: row.lapses, streak: row.streak,
     source: { id: `my-formula-review:${row.set_slug}:${row.id}`,
-      title: `${row.set_slug.toUpperCase()} · ${row.name}`,
+      title: `${row.set_slug.toUpperCase()} ${row.name}`,
       href: `/timer?content=${row.set_slug}&source=cases&method=recall&draw=random&train.cases=${row.id}`, read: false },
   }));
   const factualSummary = cases.length ? [
     { zh: `三阶 ${scope} 已同步记录里，可以先复习这些局面。`, en: `Start with these cases from your synced 3×3 ${scope} reviews.` }[lang],
-    ...cases.map(({ source, due, lapses, streak }) => `- ${source.title} · ${due
+    ...cases.map(({ source, due, lapses, streak }) => `- ${source.title} ${due
       ? { zh: '已到期', en: 'Due' }[lang]
       : { zh: '优先复习', en: 'Prioritize for review' }[lang]}${lapses ? {
         zh: `，曾忘记 ${lapses} 次，已连续记得 ${streak} 次`,

@@ -729,3 +729,43 @@ it('keeps ordinary replies and legacy citations free of inferred statistics',asy
   await render({answer:'这是一条说明。',sources});
   expect(document.querySelector('.assistant-answer-evidence')).toBeNull();
 });
+
+it('renders the overnight itinerary as linked cards and keeps the copy text out of the visible answer', async () => {
+  const id = 'DongguanDecade2026';
+  const train = { code: 'D931', from: '上海虹桥', to: '虎门', sleeper: true, durationMinutes: 644,
+    departure: '2026-12-19 20:00', arrival: '2026-12-20 06:44', marginMinutes: 6 };
+  await render({
+    answer: '复制用的纯文字行程', sources: [
+      { id: 'comp:' + id, href: '/wca/comp/' + id, title: 'Dongguan Decade 2026', read: true },
+      { id: 'trip:out', href: 'https://train.qunar.com/train/tickets/shanghai-to-humen/2026-12-19', title: 'D931', read: true },
+    ], trip: {
+      id, name: 'Dongguan Decade 2026', nameZh: '2026WCA东莞十年魔方赛', startDate: '2026-12-20', endDate: '2026-12-20',
+      address: '厚街酒店', origin: '上海', destination: '东莞', mode: 'both',
+      schedule: { arriveBy: '2026-12-20 07:30', leaveAt: '2026-12-20 18:50', finish: 'day' },
+      rail: { hub: '虎门', outbound: train, venueArrival: '2026-12-20 07:24', departAfter: '2026-12-20 19:50',
+        outboundQuery: { from: '上海虹桥', fromCode: 'AOH', to: '虎门', toCode: 'IUQ', date: '2026-12-19' },
+        inboundQuery: { from: '虎门', fromCode: 'IUQ', to: '上海虹桥', toCode: 'AOH', date: '2026-12-20' },
+        inbound: { ...train, from: '虎门', to: '上海虹桥', code: 'D933', marginMinutes: -12,
+          departure: '2026-12-20 19:38', arrival: '2026-12-21 06:47' },
+        transfer: { name: '虎门火车站', mins: 30, via: '▶ 乘地铁 → 步行' } },
+    },
+  });
+  const card = document.querySelector('.ct-trip')!;
+  expect(card.textContent).toContain('东莞十年赛');
+  expect(card.textContent).not.toContain('Dongguan');
+  expect(document.querySelector('.site-assistant-prose')).toBeNull();
+  expect(card.querySelector('[data-risk="tight"]')?.textContent).toContain('07:24 到场仅余 6 分钟');
+  expect(card.querySelector('[data-risk="miss"]')?.textContent).toContain('不建议赶差 12 分钟');
+  expect(card.querySelectorAll('sup')).toHaveLength(2);
+  expect(card.querySelector('a.ct-code')?.textContent).toBe('D931');
+  expect(card.querySelector('a.ct-code')?.getAttribute('href')).toContain('train.qunar.com');
+  expect([...card.querySelectorAll<HTMLAnchorElement>('.ct-rail-links a')].map(a => decodeURI(a.href))).toEqual([
+    'https://kyfw.12306.cn/otn/leftTicket/init?linktypeid=dc&fs=上海虹桥,AOH&ts=虎门,IUQ&date=2026-12-19&flag=N,N,Y',
+    'https://kyfw.12306.cn/otn/leftTicket/init?linktypeid=dc&fs=虎门,IUQ&ts=上海虹桥,AOH&date=2026-12-20&flag=N,N,Y',
+  ]);
+  const directions = card.querySelector('details')!;
+  expect(directions.open).toBe(false);
+  await act(async () => directions.querySelector('summary')!.click());
+  expect(directions.open).toBe(true);
+  expect(directions.querySelectorAll('li')).toHaveLength(2);
+});

@@ -39,7 +39,7 @@ describe('site assistant grounding', () => {
     ['U2怎么转？', 'zh', 'structure&section=notation', '只把这一层转半圈'],
     ['我刚才拧错一步怎么办？', 'zh', 'structure&section=notation', '哪一层动了'],
     ['How do I make the daisy on a 3×3 cube?', 'en', 'daisy&section=overview', 'yellow center'],
-    ['只给我白十字教程的链接', 'zh', 'cross&section=white-edge', '三阶层先法 · 白棱归位'],
+    ['只给我白十字教程的链接', 'zh', 'cross&section=white-edge', '三阶层先法 白棱归位'],
   ] as const)('answers a beginner question with the exact LBL lesson: %s', async (question, lang, destination, cue) => {
     const fetcher = vi.fn<typeof fetch>();
     const result = await answerSiteQuestion(question, lang, config, AbortSignal.timeout(5000), fetcher);
@@ -369,7 +369,7 @@ describe('site assistant grounding', () => {
       {id:'WC1982',name:"Rubik's Cube World Championship 1982",city:'Budapest',country:'HU',start_date:'1982-06-05',end_date:'1982-06-05'},
     ] : String(input).endsWith('/comp_names_zh.json') ? {} : []));
     const all=await answerSiteQuestion('历年世锦赛的日期是什么？','zh',config,AbortSignal.timeout(5000),fetcher);
-    expect(all.answer).toBe('世锦赛日期（1 届） · 匈牙利');
+    expect(all.answer).toBe('世锦赛日期（1 届） 匈牙利');
     expect(all.artifacts[0]).toMatchObject({rows:[['鲁比克世界锦标赛','布达佩斯','1982-06-05']]});
     const missing=await answerSiteQuestion('WC2021 的日期是什么？','zh',config,AbortSignal.timeout(5000),fetcher);
     expect(missing.answer).toContain('未找到 2021 年世锦赛的日期');
@@ -614,7 +614,7 @@ describe('site assistant grounding', () => {
       .mockResolvedValueOnce(modelResponse({answer:'两条均为练习复盘',sourceIds:['recon:1','recon:2']}));
     const result=await answerSiteQuestion('最近五条公开复盘','zh',config,AbortSignal.timeout(5000),withCatalog(fetcher));
     expect(result.answer).toBe('已列出 2 条公开复盘。比赛或练习场景以表格中的原始记录为准。 [[recon:1]] [[recon:2]]');
-    expect(result.sources[0].title).toBe('One · 5');
+    expect(result.sources[0].title).toBe('One 5');
   });
   it('uses the official DeepSeek key without changing the cube comparison provider', () => {
     vi.stubEnv('SITE_ASSISTANT_PROVIDER', 'bailian');

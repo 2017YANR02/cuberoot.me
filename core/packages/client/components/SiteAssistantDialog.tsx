@@ -1,6 +1,7 @@
 'use client';
 
 import { useAssistantTextReveal } from '@/hooks/useAssistantTextReveal';
+import { SiteGlassLayer } from '@/components/SiteGlassLayer';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useAssistantSearchJump } from '@/hooks/useAssistantSearchJump';
 import { turnSearchKey, type AssistantMessageLocation } from '@/lib/assistant-message-search';
@@ -27,6 +28,7 @@ import { ASSISTANT_ERROR_TEXT } from '@/lib/site-assistant-errors';
 import { authActions } from '@/lib/auth-store';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
+import { CompetitionTripCard } from './CompetitionTripCard';
 import { speechInputError } from '@/lib/speech-input-error';
 import { useSpeechToText } from '@/hooks/useSpeechToText';
 import { Tooltip } from '@/components/Tooltip';
@@ -259,6 +261,10 @@ function answerPresentation(result:AssistantAnswer,partial?:boolean) {
 }
 export function SiteAssistantAnswerText({result,partial,requestId,shared=false,animate=false,onRevealComplete}:{result:AssistantAnswer;partial?:boolean;requestId?:string;shared?:boolean;animate?:boolean;onRevealComplete?:(id:string,text:string)=>void}) {
   const lang=useLang();
+  if (result.trip && !partial) return <>
+    <CompetitionTripCard trip={result.trip} sources={result.sources}/>
+    <AssistantAnswerPaint text={result.answer} animate={animate} requestId={requestId} complete onComplete={onRevealComplete}/>
+  </>;
   const Markdown=readyMarkdown ?? DeferredMarkdown;
   const {sources,text,withFallback}=answerPresentation(result,partial);
   const resolveLink=assistantAnswerLinks(result);
@@ -407,7 +413,7 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
   };
   const quoteCard=(value:AssistantReference,removable=false)=><div className="site-assistant-quote">
     <button type="button" className="site-assistant-action site-assistant-quote-content" onClick={()=>jumpToQuote(value)}>
-      <span>{tr(value.role==='user'?{zh:'引用问题',en:'Quoted question'}:{zh:'引用回答',en:'Quoted answer'})}{value.sourceStatus!=='complete' && ' · '+tr({zh:'未完成',en:'Incomplete'})}</span>
+      <span>{tr(value.role==='user'?{zh:'引用问题',en:'Quoted question'}:{zh:'引用回答',en:'Quoted answer'})}{value.sourceStatus!=='complete' && ' '+tr({zh:'未完成',en:'Incomplete'})}</span>
       <span className="site-assistant-quote-text">{value.selectedText}</span>
     </button>
     {removable && <Tooltip content={tr({zh:'移除引用',en:'Remove quote'})}>{tip=><button {...tip} type="button" className="site-assistant-action" aria-label={tr({zh:'移除引用',en:'Remove quote'})} onClick={()=>setReference(null)}><X size={15}/></button>}</Tooltip>}
@@ -504,7 +510,7 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
     const needsImage=example.image && !images.length;
     const label=authSendLabel && example.image ? authPlaceholder : needsImage ? tr({zh:'选择图片',en:'Choose image'}) : authSendLabel;
     return <button className="site-assistant-action" type="button" key={example.en} disabled={submitting || stopping || stopUnconfirmed || processingImages}
-      aria-label={label ? label+' · '+question : undefined} onClick={()=>void submit(question)}>{example.image && <ImageIcon size={16} aria-hidden="true"/>}{question}</button>;
+      aria-label={label ? label+' '+question : undefined} onClick={()=>void submit(question)}>{example.image && <ImageIcon size={16} aria-hidden="true"/>}{question}</button>;
   };
   const unfinished=turns.findLast(turn=>!turn.targetId && (turn.deliveryState==='stopped' || turn.deliveryState==='error'));
   const latestRoot=turns.findLast(turn=>!turn.targetId);
@@ -549,7 +555,7 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
     {paused && !stopping && <p role="status">{tr({zh:'任务和队列已暂停',en:'Task and queue paused'})}</p>}
     {recoveryAction()}
   </div>;
-  const content=<div ref={dialog} className={`site-assistant-dialog${expanded ? ' is-expanded' : ''}${embedded ? ' site-assistant-embedded' : ''}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={embedded ? tr({zh:'聊天内容',en:'Conversation'}) : undefined} aria-labelledby={embedded ? undefined : titleId} data-site-surface={embedded ? undefined : "panel"} onKeyDown={event=>{
+  const content=<div ref={dialog} className={`site-assistant-dialog${expanded ? ' is-expanded' : ''}${embedded ? ' site-assistant-embedded' : ''}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={embedded ? tr({zh:'聊天内容',en:'Conversation'}) : undefined} aria-labelledby={embedded ? undefined : titleId} onKeyDown={event=>{
       if(embedded || event.key!=='Tab')return;
       const focusable=dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],textarea:not(:disabled),select:not(:disabled),summary');
       if(!focusable?.length)return;
@@ -557,6 +563,7 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
       if(event.shiftKey && document.activeElement===first){event.preventDefault();last.focus();}
       else if(!event.shiftKey && document.activeElement===last){event.preventDefault();first.focus();}
     }}>
+      {!embedded && <SiteGlassLayer kind="modal" />}
       {!embedded && <header className="site-assistant-header"><div><h2 id={titleId}>{tr({zh:'问 CubeRoot',en:'Ask CubeRoot'})}</h2><p>{tr({zh:'解答疑问、分析资料、探索魔方',en:'Ask, analyse and explore cubing'})}</p></div>
         <button className="site-assistant-action" type="button" onClick={()=>{imageJob.current++;processing.current=false;setProcessingImages(false);setImageError(null);stop();onNew();setEditing(null);setReference(null);setSelection(null);setDraft('');input.current?.focus();}} title={tr({zh:'新对话',en:'New conversation'})} aria-label={tr({zh:'新对话',en:'New conversation'})}><MessageSquarePlus size={20}/></button>
         <button className="site-assistant-action site-assistant-expand" type="button" onClick={()=>setExpanded(value=>!value)} title={tr(expanded?{zh:'退出全屏',en:'Exit full screen'}:{zh:'全屏',en:'Full screen'})} aria-label={tr(expanded?{zh:'退出全屏',en:'Exit full screen'}:{zh:'全屏',en:'Full screen'})}>{expanded?<Minimize2 size={19}/>:<Maximize2 size={19}/>}</button>

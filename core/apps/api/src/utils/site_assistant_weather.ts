@@ -84,7 +84,7 @@ export async function readForecast(req:WeatherRequest,read:ReadText,now:Date,lan
     const temp=lang==='zh'?(high?'最高 '+high+'℃':'日间最高温未列出')+'，最低 '+low+'℃':(high?'high '+high+'°C':'daytime high unavailable')+', low '+low+'°C';
     const umbrella=req.umbrella?(lang==='zh'?(/[雨雪]/.test(desc)?'，建议带伞':'，按这份预报可不带雨伞'):(/[雨雪]/.test(desc)?', take an umbrella':', no umbrella indicated by this forecast')):'';
     const wind=req.wind?'，'+directions.join(' / ')+' '+force:'';
-    return {answer:req.place+'（'+target+'）'+desc+rain+'，'+temp+wind+umbrella+'。',href,title:'中国天气网 · '+crumbs.join(' / ')};
+    return {answer:req.place+'（'+target+'）'+desc+rain+'，'+temp+wind+umbrella+'。',href,title:'中国天气网 '+crumbs.join(' / ')};
   }));
   const verified=matches.filter(v=>v!==undefined);
   return verified.length===1?verified[0]:undefined;

@@ -156,9 +156,9 @@ export async function attendanceLocationResult(call:Countries,location:Location,
   competitions.sort((a,b)=>a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const sorted=[...groups].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0],lang));
   const column=view==='competitions' ? (zh?'比赛':'Competition') : view==='cities' ? (zh?'城市':'City') : (zh?'省级地区':'Region');
-  const host=[labels[lang].of(country),location.region].filter(Boolean).join(zh?' · ':', ');
+  const host=[labels[lang].of(country),location.region].filter(Boolean).join(zh?' ':', ');
   const scope=[call.from,call.to].some(Boolean) ? [call.from ?? '…', call.to ?? '…'].join(' – ') : '';
-  const period=[scope,call.event && (zh?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[call.event]].filter(Boolean).join(' · ');
+  const period=[scope,call.event && (zh?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[call.event]].filter(Boolean).join(' ');
   const subject=call.wcaId+(period?' ('+period+')':'');
   const summary=zh ? subject+' 在'+host+'有 '+count+' 场可核实的 WCA 比赛。' : subject+' competed in '+count+' verified WCA competitions in '+host+'.';
   const notes=[
@@ -173,5 +173,5 @@ export async function attendanceLocationResult(call:Countries,location:Location,
   const columns=listing ? [column,zh?'举办地':'Host location',zh?'开始日期':'Start date'] : [column,zh?'比赛数':'Competitions'];
   const factualSummary=summary+notes;
   return {factualSummary,evidence:{wcaId:call.wcaId,country,count,event:call.event,from:call.from,to:call.to,groups:tableRows,unknownPlace,unknownScope,unposted},
-    sources:[{id,title:'WCA · '+call.wcaId,href,read:true}],artifacts:[{kind:'table',title:zh?'参赛地点明细':'Competition location details',columns,rows:tableRows,...(listing?{links:shown.map(c=>'https://www.worldcubeassociation.org/competitions/'+encodeURIComponent(c.id))}:{})}]};
+    sources:[{id,title:'WCA '+call.wcaId,href,read:true}],artifacts:[{kind:'table',title:zh?'参赛地点明细':'Competition location details',columns,rows:tableRows,...(listing?{links:shown.map(c=>'https://www.worldcubeassociation.org/competitions/'+encodeURIComponent(c.id))}:{})}]};
 }

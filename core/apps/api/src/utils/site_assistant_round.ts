@@ -117,7 +117,7 @@ function roundStatisticsSource(call: RoundCall, lang: Lang) {
 }
 
 function profile(row: RoundRow, lang:Lang) {
-  return {id:'wca-person:'+row.wca_id,title:displayCuberName(row.name,lang==='zh')+' · WCA',href:'https://www.worldcubeassociation.org/persons/'+row.wca_id,read:false};
+  return {id:'wca-person:'+row.wca_id,title:displayCuberName(row.name,lang==='zh')+' WCA',href:'https://www.worldcubeassociation.org/persons/'+row.wca_id,read:false};
 }
 export async function roundAnswer(call: RoundCall, lang:Lang, read:JsonReader): Promise<ToolResult> {
   const rows = await readCompetitionRound(call,read);
@@ -126,7 +126,7 @@ export async function roundAnswer(call: RoundCall, lang:Lang, read:JsonReader): 
   return {evidence:{compId:call.compId,event:call.event,round:call.round,rows},roundRows:rows,
     sources:[roundStatisticsSource(call, lang)],artifacts:[{kind:'table',title:call.compId,titleHref:'/wca/comp/'+call.compId,columns,
       rows:rows.map(row => [String(row.pos),displayCuberName(row.name,lang==='zh'),formatWcaResult(row.best,call.event,'single'),
-        formatWcaResult(row.average,call.event,'average'),...(call.details?[attemptCells(row,call.event).join(' · ') || '—']:[])]),
+        formatWcaResult(row.average,call.event,'average'),...(call.details?[attemptCells(row,call.event).join(' ') || '—']:[])]),
       cellLinks:rows.map(row => columns.map((_,index)=>index===1?'/wca/persons/'+row.wca_id:null))}]};
 }
 
@@ -211,7 +211,7 @@ function unavailableRound(call:RoundCall,lang:Lang):ToolResult {
   const summary=lang==='zh'?call.compId+' 的轮次成绩源暂时不可用，可在 WCA 官方成绩页核对。'
     :'Round results for '+call.compId+' are temporarily unavailable. Check the official WCA results page.';
   return {evidence:{notEvidence:true},outcome:{state:'temporary_failure'},factualSummary:summary,artifacts:[],
-    sources:[{id:'wca-results:'+call.compId,title:call.compId+' · WCA',href:'https://www.worldcubeassociation.org/competitions/'+call.compId+'/results/all',read:false}]};
+    sources:[{id:'wca-results:'+call.compId,title:call.compId+' WCA',href:'https://www.worldcubeassociation.org/competitions/'+call.compId+'/results/all',read:false}]};
 }
 
 export async function standingsAnswer(call:RoundCall,lang:Lang,read:JsonReader,profiles:boolean):Promise<ToolResult> {
@@ -226,14 +226,14 @@ export async function standingsAnswer(call:RoundCall,lang:Lang,read:JsonReader,p
     const withUnit=(value:string)=>timed && /^\d+\.\d{2}$/.test(value) ? value+(lang==='zh'?' 秒':' s') : value;
     const summary=lang==='zh'?'平均 '+withUnit(average)+'，最佳单次 '+withUnit(best):'average '+withUnit(average)+', best single '+withUnit(best);
     const attempts=call.details ? attemptCells(row,call.event) : [];
-    return row.pos+'. '+name+' — '+summary+(call.details?' · '+(attempts.join(' / ') || (lang==='zh'?'缺少逐把成绩':'Attempts unavailable')):'');
+    return row.pos+'. '+name+' — '+summary+(call.details?' '+(attempts.join(' / ') || (lang==='zh'?'缺少逐把成绩':'Attempts unavailable')):'');
   });
   if (call.details && rows.some(r=>r.format_id==='a' && r.average>0)) lines.push(lang==='zh'?'括号内的成绩不计入平均。':'Parentheses mark results discarded from the average.');
   if (profiles && rows.length<=10) result.sources.push(...rows.map(row=>profile(row,lang)));
   if (rows.length && call.round==='final') {
     const event=(lang==='zh'?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[call.event] ?? call.event;
     const title=worldId.test(call.compId) ? (lang==='zh'?call.compId.slice(2)+' 年世锦赛':call.compId.slice(2)+' World Championship') : call.compId;
-    lines.unshift(title+' · '+event+(lang==='zh'?'决赛':' final'));
+    lines.unshift(title+' '+event+(lang==='zh'?'决赛':' final'));
   }
   if (rows.length && worldId.test(call.compId)) result.sources.push({id:'wca-results:'+call.compId+':'+call.event,title:lang==='zh'?'WCA 官方成绩':'Official WCA results',
     href:'https://www.worldcubeassociation.org/competitions/'+call.compId+'/results/all?event='+call.event,read:false});
@@ -269,7 +269,7 @@ export async function medalComparison(call: RoundCall, lang: Lang, read: JsonRea
     : (lang==='zh'?'有效平均不足，无法计算差值。':'There are fewer than two valid averages.');
   if (call.details) {
     lines.push(lang==='zh'?'逐把成绩按比赛顺序排列，括号表示不计入有效平均的成绩。':'Attempts in competition order, with results discarded from a valid average in parentheses.');
-    for (const row of rows) lines.push(name(row)+' — '+(attemptCells(row,call.event).join(' · ') || (lang==='zh'?'缺少逐把成绩':'Attempts unavailable')));
+    for (const row of rows) lines.push(name(row)+' — '+(attemptCells(row,call.event).join(' ') || (lang==='zh'?'缺少逐把成绩':'Attempts unavailable')));
   }
   return {evidence:{compId:call.compId,rows},roundRows:rows,sources:[source,...(profiles?rows.map(row=>profile(row,lang)):[])],factualSummary:lines.join('\n'),artifacts:[]};
 }

@@ -21,7 +21,7 @@ export function introductoryAdvice(question:string,lang:'zh'|'en'):string|undefi
   if(zh && /(?:没|尚未|未)绑定\s*WCA/i.test(q) && /(?:知道|确定|识别).{0,12}(?:哪位|哪个|谁)/.test(q) && !/另外|比较|统计/.test(q))
     return '目前无法确认你的选手身份。请提供 WCA ID 或个人主页；也可以先登录并绑定 WCA 账号。';
   if(zh && /(?:词卡|全称|缩写|代表什么)/.test(q) && /\bPB\s*(?:和|与|、|及)\s*WR\b/i.test(q) && !/例子|举例|差值|怎么练|除了|另外|还要|哪些人/.test(q))
-    return 'PB · Personal Best · 个人最好成绩。\nWR · World Record · 世界纪录。';
+    return 'PB，Personal Best，个人最好成绩。\nWR，World Record，世界纪录。';
   const invitation=/招新|招募|invitation|recruiting/i.test(q) && /魔方社|cub(?:e|ing) club/i.test(q);
   if(invitation && invitationWords(q.toLowerCase()))return zh
     ? '想试试亲手还原一个魔方吗？欢迎来魔方社！第一次拿起魔方也可以来，喜欢琢磨手顺、想找人交流的同学也欢迎。带上你最好奇的那个问题，我们一起拧拧看。'

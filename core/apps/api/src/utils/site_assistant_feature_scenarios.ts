@@ -554,7 +554,7 @@ function namedWatchScenario(q: string, prior: string[], checkpoint?: WatchCheckp
   else if (showReceipts) result += '目前没有等待确认的编号。';
   if (/罚时|备注/.test(q)) result += '手机上保存的罚时或备注保持原值。';
   if (active.size && /(?:手机(?:给|把).{0,24}加了?|手机.{0,12}改为|在手机.{0,12}加了?)\s*\+2/.test(q)) result += '手机已加的 +2 仍然有效。';
-  if (/原组|原分组|恢复组/.test(q)) result += '原分组已删除时，首次收到的新编号会建立或使用「已恢复 · 原分组名」。';
+  if (/原组|原分组|恢复组/.test(q)) result += '原分组已删除时，首次收到的新编号会建立或使用「已恢复，原分组名」。';
   return result;
 }
 

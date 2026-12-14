@@ -28,7 +28,7 @@ describe('personal attendance scope', () => {
     expect(personalSeasonRequest('我想找二阶求解器。','2026-12-02',[],saved)).toBeUndefined();
   });
   it.each([
-    ['Which countries did I compete in during 2025?', 'en', 'China · 1'],
+    ['Which countries did I compete in during 2025?', 'en', 'China 1'],
     ['我2024年和2025年分别参加过多少场比赛？','zh','2024 年 0 场，2025 年 1 场'],
   ] as const)('answers a supported annual scope from the profile before planning: %s',async(q,lang,expected)=>{
     const fetcher=vi.fn<typeof fetch>(async input=>{

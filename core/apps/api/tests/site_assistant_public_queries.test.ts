@@ -109,7 +109,7 @@ describe('round details and retained attempts',()=>{
     const cfg={key:'unused',baseUrl:'https://model.invalid',model:'unused'},signal=AbortSignal.timeout(5000);
     try {
       const a=await answerSiteQuestion(first,'zh',cfg,signal,http);
-      expect(a.answer).toContain('(4.61) · 4.89 · 5.31 · 4.74 · (5.80)');
+      expect(a.answer).toContain('(4.61) 4.89 5.31 4.74 (5.80)');
       expect(a.answer).toContain('0.45 秒');
       expect(a.sources.map(s=>s.href)).toContain('https://www.worldcubeassociation.org/persons/2023CAOQ01');
       const ctx=parseAssistantContext(JSON.parse(JSON.stringify(assistantAnswerContext(a))));
@@ -201,7 +201,7 @@ describe('World Championship standings from natural questions',()=>{
           throw Error('Unexpected request: '+String(url));
         });
         const a=await answerSiteQuestion(question,'zh',{key:'unused',model:'unused',baseUrl:'https://model.invalid'},AbortSignal.timeout(3000),http);
-        expect(a.answer).toMatch(/2025 年世锦赛 · 三阶决赛[\s\S]*1\. 王艺衡 — 平均 4\.23 秒[\s\S]*2\. 耿暄一 — 平均 4\.49 秒[\s\S]*3\. Tymon Kolasiński — 平均 4\.98 秒/);
+        expect(a.answer).toMatch(/2025 年世锦赛 三阶决赛[\s\S]*1\. 王艺衡 — 平均 4\.23 秒[\s\S]*2\. 耿暄一 — 平均 4\.49 秒[\s\S]*3\. Tymon Kolasiński — 平均 4\.98 秒/);
         expect(a.answer).not.toContain('剔除');
         expect(a.sources.some(s=>s.href.includes('worldcubeassociation.org/competitions/WC2025/results'))).toBe(true);
         expect(http.mock.calls.map(([url])=>String(url))).toEqual([worldsDirectoryUrl,podiumUrl,...(incomplete?[eventUrl]:[])]);

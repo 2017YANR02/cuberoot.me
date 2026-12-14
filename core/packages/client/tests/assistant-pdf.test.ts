@@ -8,7 +8,7 @@ describe('assistant PDF Markdown', () => {
     const doc = await assistantPdfDocument('问题 **保持原文**', '# 标题\n\n**重点**和 `R U`\n\n1. 第一步\n2. 第二步\n\n> 引用\n\n```js\nconst x = 1;\n```\n\n[来源](https://cuberoot.me)', 'zh');
     const blocks = documentExportBlocks(doc);
     expect(documentExportText(doc)).toContain('用户\n问题 **保持原文**');
-    expect(documentExportText(doc)).toContain('CubeRoot · AI 助手');
+    expect(documentExportText(doc)).toContain('CubeRoot AI 助手');
     expect(blocks.find(b => b.segments.some(s => s.text === '标题'))?.level).toBe(1);
     expect(blocks.some(b => b.segments.some(s => s.text === '重点' && s.bold))).toBe(true);
     expect(blocks.some(b => b.quote)).toBe(true);

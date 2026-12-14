@@ -114,7 +114,7 @@ export async function scrambleFilterOpening(product:Product, question:string, la
     const bytes=Buffer.from(blob.content,'base64');
     const digest=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
     if (digest!==sha) return;
-    return {id:'product:blob:tnoodle:'+sha,title:'TNoodle v1.2.3 · '+path.split('/').at(-1),
+    return {id:'product:blob:tnoodle:'+sha,title:'TNoodle v1.2.3 '+path.split('/').at(-1),
       href:'https://github.com/thewca/tnoodle/blob/'+scrambleRelease+'/'+path,read:true};
   }));
   const [generator,matcher]=sources;
@@ -275,7 +275,7 @@ export async function productIssue(product:Product,question:string,read:(url:str
       }
     }
   }
-  return {source:{id:'product:issue:'+product.repo+':'+issue.number,title:product.name+' · '+issue.title,
+  return {source:{id:'product:issue:'+product.repo+':'+issue.number,title:product.name+' '+issue.title,
     href:'https://github.com/'+product.repo+'/issues/'+issue.number,read:true},reporter,statements:selected,duplicateResolution,implementation,reportBody:typeof issue.body==='string'?issue.body.slice(0,6000):undefined,
     reportTruncated:typeof issue.body==='string' && issue.body.length>6000,
     originalReport:!target && typeof issue.body==='string' && !!body.length && sameBody(body.join('\n'))===sameBody(issue.body),
@@ -361,7 +361,7 @@ export function issueOpening(issue: IssueEvidence, lang: 'en'|'zh'): AssistantAn
     const {signature,uses,targets,source}=issue.implementation;
     return {answer:(lang==='en'?'The contributor linked the implementation in the issue.':'项目参与者在工单中给出了实现记录。')+' [['+issue.source.id+']] '+
       (lang==='en'?'In '+source.title.split(' @ ')[0]+', the change uses the signature ':'在 '+source.title.split(' @ ')[0]+' 中，实际变更的函数签名为 ')+'`'+signature+'`'+(uses.length?
-      (lang==='en'?'. The added lines show how the parameters are used: ': '。新增代码中，参数的用法如下：')+uses.map(line=>'`'+line+'`').join(' · '):'')+(targets.length?(lang==='en'?'. One function accepts different goal patterns: ':'。同一个函数接受不同目标模板：')+targets.map(line=>'`'+line+'`').join(' / '):'')+' [['+source.id+']]',sources:[issue.source,source]};
+      (lang==='en'?'. The added lines show how the parameters are used: ': '。新增代码中，参数的用法如下：')+uses.map(line=>'`'+line+'`').join(' '):'')+(targets.length?(lang==='en'?'. One function accepts different goal patterns: ':'。同一个函数接受不同目标模板：')+targets.map(line=>'`'+line+'`').join(' / '):'')+' [['+source.id+']]',sources:[issue.source,source]};
   }
   if (issue.completeDiscussion && !issue.statements.some(s=>retracted(s.text))) {
     const exchange=discussionContext(issue,lang);
@@ -563,7 +563,7 @@ export function attributedIssueOpening(issue:IssueEvidence, question:string, lan
   const report=reportLines.filter((line,i)=>shortReport || i<2 || decision.test(line));
   if (!report.length) return;
   const attributed=(author:string,passage:string)=>'@'+author+(lang==='en'?' wrote, “':' 写道：“')+passage+'”'+ref;
-  const observation=(lang==='en'?'Original report · ':'原始报告 · ')+attributed(issue.reporter,report.join(' '));
+  const observation=(lang==='en'?'Original report ':'原始报告 ')+attributed(issue.reporter,report.join(' '));
   const points=issue.statements.flatMap(statement=>{
     if (!statement.author) return [];
     const sentences=prose(statement.summaryText ?? statement.text);
@@ -582,7 +582,7 @@ export function attributedIssueOpening(issue:IssueEvidence, question:string, lan
   // closing statement. A courtesy reply by itself cannot establish an outcome.
   if (/\bwhat was (?:decided|the outcome)\b/i.test(question) && points.length===issue.statements.length &&
       /\b(?:will do|will (?:implement|work)|merged|reverted|rolled back|on hold|we decided|on board|closed|deferred)\b/i.test(issue.statements.at(-1)?.text ?? '')) {
-    points[points.length-1]=(lang==='en'?'Outcome recorded in the discussion · ':'讨论记录的结果 · ')+points[points.length-1];
+    points[points.length-1]=(lang==='en'?'Outcome recorded in the discussion ':'讨论记录的结果 ')+points[points.length-1];
   }
   const paragraphs=[observation,...points];
   // Source rendering imposes a hard transport limit. An opening must always
@@ -605,7 +605,7 @@ export function requestsOnlyIssueDiscussion(issue:IssueEvidence,question:string)
   if (suffix===undefined || extra.length) return false;
   const before=prefix.trim().replace(/\s+(?:in|on|of|at)$/i,'');
   const lines=[before,...suffix.split(/\r?\n/)].map(line=>line.trim()).filter(Boolean);
-  if (issue.source.title.endsWith(' · '+lines[0])) lines.shift();
+  if (issue.source.title.endsWith(' '+lines[0])) lines.shift();
   const parts=lines.join(' ').toLowerCase().split(/[?.!]+/).map(s=>s.trim()).filter(Boolean);
   const report=/^what (?:was (?:originally )?(?:reported|requested)(?: or requested)?|did the (?:reporter|author) (?:report|observe|request))$/;
   const summary=/^(?:please )?(?:summari[sz]e|outline) (?:the |this )?(?:issue|thread|discussion)(?:,? (?:including|attributing) (?:the )?(?:proposals?|decisions?|outcome|suggestions?)(?: and (?:the )?(?:outcome|decisions?))?(?: to (?:their authors|the people who made them))?)?$/;

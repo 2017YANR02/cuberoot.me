@@ -31,12 +31,12 @@ export function assistantSelectedReplay(question: string) {
   if (!raw || !remainder.length) return;
   const details = new Map<string, { slot?: string; start: string; first: string; last: string; user?: string; ref?: string; alg?: string; original?: string }>();
   for (const line of lines.filter(line => line.startsWith('@ '))) {
-    const match = /^@ (Cross|F[1-4]|F2L|OLL|PLL|ZBLL|LL)(?: \[(FR|FL|BR|BL)\])? · (\d+\.\d{3}) s · #(\d+)–(\d+)(?: · HTM (\d+)\/(\d+)(?: · ([^|\r\n]{1,512}))?)?(?: \| ([URFDLB2' ]{1,1024}))?$/.exec(line);
+    const match = /^@ (Cross|F[1-4]|F2L|OLL|PLL|ZBLL|LL)(?: \[(FR|FL|BR|BL)\])? (?:· )?(\d+\.\d{3}) s (?:· )?#(\d+)–(\d+)(?: (?:· )?HTM (\d+)\/(\d+)(?: (?:· )?([^|\r\n]{1,512}))?)?(?: \| ([URFDLB2' ]{1,1024}))?$/.exec(line);
     if (!match) return;
     const [, label, slot, start, first, last, user, ref, alg, original] = match;
     details.set(label, {slot, start, first, last, user, ref, alg, original});
   }
-  const notes = lines.filter(line => line.startsWith('· ')).map(line => line.slice(2));
+  const notes = lines.filter(line => /^[*·] /.test(line)).map(line => line.slice(2));
   const focus = /^> (Cross|F[1-4]|F2L|OLL|PLL|ZBLL|LL) \/ (stepMs|recognitionMs|executionMs|turns)$/.exec(lines.find(line => line.startsWith('> ')) ?? '');
   const cases: ReplayF2lCases = {};
   for (const line of lines.filter(line => line.startsWith('@case '))) {
@@ -48,7 +48,7 @@ export function assistantSelectedReplay(question: string) {
       else if (role === 'recorded' && (set === 'oll' || set === 'pll') && label === set.toUpperCase()) cases.recorded = {set, id: Number(id)};
     }
   }
-  const stageLines = lines.filter(line => !/^(?:@case |[@·>] |逐段对照\(|Stage evidence \()/.test(line) && !/^STM \d+ · TPS \d+\.\d{2}$/.test(line));
+  const stageLines = lines.filter(line => !/^(?:@case |[@*·>] |逐段对照\(|Stage evidence \()/.test(line) && !/^STM \d+ (?:· )?TPS \d+\.\d{2}$/.test(line));
   const [label, ...rows] = stageLines;
   const request = remainder.join('\n\n').trim();
   if (!rows.length && unavailable.test(label ?? '')) return { request, rawTime: raw[1], penalty: raw[2], notes, stages: [] };
@@ -97,7 +97,7 @@ export function selectedReplayAnswer(replay: NonNullable<ReturnType<typeof assis
   }
   if (isWholePrompt(request) && stages.length) {
     const longest = stages.reduce((best, row) => Number(row.total) > Number(best.total) ? row : best);
-    const rows = stages.map(row => `${row.label} · ${row.total} ${lang === 'zh' ? '秒' : 's'}${row.turns ? ' · '+row.turns+' HTM' : ''}`);
+    const rows = stages.map(row => `${row.label} ${row.total} ${lang === 'zh' ? '秒' : 's'}${row.turns ? ' '+row.turns+' HTM' : ''}`);
     const conclusion = {zh:`先回看 ${longest.label}，它是用时最长的可比阶段之一（${longest.total} 秒）。`,
       en:`Review ${longest.label} first. It is among the longest measured stages at ${longest.total} s.`};
     return {answer: [{zh:`整局原始用时 ${rawTime} 秒`,en:`Whole solve: ${rawTime} s`}[lang]+(penalty ? ' ('+penalty+')' : ''), ...rows, ...(replay.notes.some(note => /^(先回看|Review .+ first)/.test(note)) ? [] : [conclusion[lang]])].join('\n') + notes, sources: []};
@@ -136,7 +136,7 @@ export function selectedReplayAnswer(replay: NonNullable<ReturnType<typeof assis
   }[lang];
   if (focus && focused && stage.detail) {
     const { slot, start, first, last, user, ref, alg } = stage.detail;
-    const label = stage.label + (slot ? ' · ' + slot : '');
+    const label = stage.label + (slot ? ' ' + slot : '');
     const metric = {stepMs: {zh:'阶段总用时', en:'stage time'}, recognitionMs:{zh:'起手前用时', en:'time before execution'},
       executionMs:{zh:'执行用时', en:'execution time'}, turns:{zh:'转动步数', en:'turn count'}}[focus[2]];
     answer = {

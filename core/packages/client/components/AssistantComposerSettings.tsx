@@ -51,7 +51,7 @@ export default function AssistantComposerSettings({ provider, thinking, provider
   const modeTitle = tr({ zh: '思考模式', en: 'Thinking mode' });
   const model = providers.includes(provider) ? modelNames[provider] : modelTitle;
   const mode = tr(modeNames[thinking]);
-  const combined = model + ' · ' + mode;
+  const combined = model + ' ' + mode;
   const selectModel = tr({ zh: '选择模型', en: 'Select model' });
   const modelList = (close?: () => void) => (
     <SettingsList title={selectModel} items={providers} value={provider}

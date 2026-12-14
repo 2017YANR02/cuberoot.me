@@ -13,7 +13,7 @@ export async function downloadAssistantPdf(question: string, result: AssistantAn
   const document = await assistantPdfDocument(question, prose, lang, linkedTables ? [] : result.artifacts);
   const date = createdAt ? new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {dateStyle:'medium', timeStyle:'short'}).format(createdAt) : '';
   const blob = await buildDocumentPdf(question || 'CubeRoot', document, {
-    brand: true, subtitle: [assistantNotice[lang], date].filter(Boolean).join(' · '),
+    brand: true, subtitle: [assistantNotice[lang], date].filter(Boolean).join(' '),
     xmp: assistantXmp(requestId),
   });
   const filename = documentExportFilename(question || 'CubeRoot', 'pdf');

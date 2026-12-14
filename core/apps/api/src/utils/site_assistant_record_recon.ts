@@ -44,7 +44,7 @@ export async function worldRecordRecon(lang:'zh'|'en', run:Run, signal:AbortSign
   const [holder] = holders;
   const time = holder.v / 100;
   const name = displayCuberName(holder.pn,lang==='zh');
-  const summary = t(`${name} · 三阶单次 ${time.toFixed(2)} 秒`,`${name} · 3×3 single ${time.toFixed(2)} s`) + ' [['+records.sources[0].id+']]';
+  const summary = t(`${name} 三阶单次 ${time.toFixed(2)} 秒`,`${name} 3×3 single ${time.toFixed(2)} s`) + ' [['+records.sources[0].id+']]';
   const partial = (reason:string) => ({answer:summary+'\n'+reason,sources:records.sources});
   try {
     const list = await run({tool:'recons',wcaId:holder.p,compId:holder.c,event:'333',value:time,limit:20});
@@ -58,7 +58,7 @@ export async function worldRecordRecon(lang:'zh'|'en', run:Run, signal:AbortSign
     const row = detail.evidence as {id:number;personId:string;compWcaId:string;official:string;event:string;value:string;solution?:string;method?:string;stm?:number;tps?:number;wcaScramble?:string;scramble?:string;optimalScramble?:string};
     if (row.id !== candidates[0].id || row.personId !== holder.p || row.compWcaId !== holder.c || row.official !== 'wca' || !['333','3x3'].includes(row.event) || Number(row.value) !== time)
       return partial(t('复盘详情与纪录身份不一致，无法确认这把解法。','The reconstruction details do not match the record attempt.'));
-    const facts = [row.method, row.stm && row.stm+' STM', row.tps && row.tps+' TPS'].filter(Boolean).join(' · ');
+    const facts = [row.method, row.stm && row.stm+' STM', row.tps && row.tps+' TPS'].filter(Boolean).join(' ');
     const scramble = row.wcaScramble ? t('官方打乱','Official scramble')+(lang==='zh'?'：':': ')+row.wcaScramble
       : row.scramble ? t('收录打乱','Recorded scramble')+(lang==='zh'?'：':': ')+row.scramble
       : row.optimalScramble ? t('等效打乱（原始打乱未收录）','Equivalent scramble (original not available)')+(lang==='zh'?'：':': ')+row.optimalScramble : '';

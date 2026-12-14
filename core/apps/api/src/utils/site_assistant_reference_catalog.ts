@@ -147,8 +147,8 @@ export async function readCatalog(req:CatalogRequest,read:ReadText,lang:'zh'|'en
     const matches=rows.filter(row=>row?.country?.id===country.iso && row.date===year && row.indicator?.id===indicator[0]);
     const row=matches[0];
     if(matches.length!==1 || !Number.isFinite(row.value))return;
-    title='World Bank · '+row.indicator.value;
-    return {href,title,answer:(zh?country.label:row.country.value)+' '+year+' · '+indicator[zh?2:3]+' '+row.value+' '+indicator[zh?4:5]};
+    title='World Bank '+row.indicator.value;
+    return {href,title,answer:(zh?country.label:row.country.value)+' '+year+' '+indicator[zh?2:3]+' '+row.value+' '+indicator[zh?4:5]};
   }
   if(loc.source==='rfc'){
     title='RFC '+loc.id;
@@ -165,7 +165,7 @@ export async function readCatalog(req:CatalogRequest,read:ReadText,lang:'zh'|'en
       values={title:record.title,page_count:record.pages};
     }
   }else if(loc.source==='doi'){
-    title='Crossref · '+loc.id;
+    title='Crossref '+loc.id;
     href='https://api.crossref.org/works/'+encodeURIComponent(loc.id);
     const record=workSchema.parse(JSON.parse(await read(href,2_000_000))).message;
     if(record.DOI.toLowerCase()!==loc.id.toLowerCase())return;
@@ -177,7 +177,7 @@ export async function readCatalog(req:CatalogRequest,read:ReadText,lang:'zh'|'en
     href='https://api.nobelprize.org/2.1/nobelPrize/'+category[0]+'/'+year;
     const [record]=prizeSchema.parse(JSON.parse(await read(href,120_000)));
     if(record.awardYear!==year || record.category.en!==category[2])return;
-    title='Nobel Prize · '+year+' · '+category[2];
+    title='Nobel Prize '+year+' '+category[2];
     const winners=record.laureates;
     const names=winners?.map(p=>(loc.fullName?p.fullName?.en:undefined) ?? p.knownName?.en ?? p.orgName?.en ?? p.fullName?.en);
     values={winners:names,count:winners?.length,date:record.dateAwarded,amount:record.prizeAmount===undefined?undefined:record.prizeAmount+(zh?' 瑞典克朗':' SEK'),
@@ -188,9 +188,9 @@ export async function readCatalog(req:CatalogRequest,read:ReadText,lang:'zh'|'en
     if(id==='winners' && req.fields.some(field=>field[0]==='shares'))continue;
     const v=values[id];
     if(Array.isArray(v) && v.every(item=>typeof item==='string' && item.trim())){
-      lines.push((zh?cn:en)+' · '+(v.join(zh?'、':', ') || (zh?'无':'None')));
+      lines.push((zh?cn:en)+' '+(v.join(zh?'、':', ') || (zh?'无':'None')));
     }else if(typeof v==='string' && v.trim() || typeof v==='number' && Number.isFinite(v)){
-      lines.push((zh?cn:en)+' · '+v);
+      lines.push((zh?cn:en)+' '+v);
     }else return;
   }
   return {answer:title+'\n'+lines.join('\n'),title,href};

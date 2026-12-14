@@ -33,7 +33,7 @@ describe('assistant workspace conversations', () => {
     for (const lang of ['zh', 'en'] as const) {
       const draft = formatReplayAssistantDraft(summary, entry => entry[lang]);
       const result = defaultReplayAnswer(draft, lang);
-      expect(result?.answer).toContain('F4 · FL');
+      expect(result?.answer).toContain('F4 FL');
       expect(result?.answer).toContain('7.271–9.978');
       expect(result?.answer).toContain(summary.stages[0].refSolution);
       expect(result?.answer).toContain('PLL · after-timer');
@@ -69,8 +69,8 @@ describe('assistant workspace conversations', () => {
     for (const lang of ['zh','en'] as const) {
       const question = formatReplayAssistantDraft(summary, text => text[lang]);
       const answer = defaultReplayAnswer(question, lang)?.answer;
-      expect(answer).toContain('Cross · 1.807');
-      expect(answer).toContain('F3 · 1.439');
+      expect(answer).toContain('Cross 1.807');
+      expect(answer).toContain('F3 1.439');
       expect(answer).not.toContain('F1');
     }
   });

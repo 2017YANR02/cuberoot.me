@@ -85,7 +85,7 @@ export async function runCubePhotoTool(call: { imageRef: string; sets: 'auto' | 
   const stage = result.status === 'partial' ? 'partial' : result.status === 'corners-only' ? 'corners-only' : result.status !== 'ok' ? 'needs-correction' : result.recognition?.puzzle === '2x2' ? (result.assumptions.pocketStage === 'last-slot' ? 'pocket-last-slot' : 'pocket-last-layer') : (applicableSets.includes('pll') || applicableSets.includes('pll-parity')) ? 'oriented-top'
     : applicableSets.includes('zbll') ? 'oriented-cross' : applicableSets.length ? 'unoriented-cross' : 'solved';
   const matches = result.results.flatMap(r => r.match ? [r.match] : []);
-  const sources = matches.map(match => ({ id: `photo:${call.imageRef}:${match.set}`, title: `${match.set.toUpperCase()} · ${match.name}`, href: match.href, read: true }));
+  const sources = matches.map(match => ({ id: `photo:${call.imageRef}:${match.set}`, title: `${match.set.toUpperCase()} ${match.name}`, href: match.href, read: true }));
   // One stable source also keeps a failed/solved result visible without inventing a case citation.
   sources.push({ id: `photo:${call.imageRef}`, title, href: '/alg/photo', read: true });
   return { sources, artifacts: [artifact], evidence: { status: result.status, puzzle: result.recognition?.puzzle ?? '3x3', stage, applicableSets, assumptions: result.assumptions,

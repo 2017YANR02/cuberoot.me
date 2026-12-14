@@ -54,27 +54,27 @@ export function squareOnePractice(question: string, lang: Lang, history: Assista
 // The LBL page accepts chapter and lesson IDs, which stay stable when the visible chapter order changes.
 const beginnerLessons = {
   start: {
-    step: 'structure', section: 'overview', title: { zh: '三阶层先法 · 引言', en: '3×3 beginner method · Introduction' },
+    step: 'structure', section: 'overview', title: { zh: '三阶层先法 引言', en: '3×3 beginner method Introduction' },
     hint: { zh: '先找一块带白色、只有两种颜色的块。这是棱块，只有一格颜色的是中心块。',
       en: 'First find a piece with white and one other color. That is an edge. A one-color piece is a center.' },
   },
   daisy: {
-    step: 'daisy', section: 'overview', title: { zh: '三阶层先法 · 做小花', en: '3×3 beginner method · Make the daisy' },
+    step: 'daisy', section: 'overview', title: { zh: '三阶层先法 做小花', en: '3×3 beginner method Make the daisy' },
     hint: { zh: '把黄心朝上，先找一块白棱，让它的白色格到黄心旁边。黄心四周有四格白色，小花就完成了。',
       en: 'Hold the yellow center on top. Bring one white edge sticker next to it. The daisy is complete when all four edge stickers around the yellow center are white.' },
   },
   cross: {
-    step: 'cross', section: 'white-edge', title: { zh: '三阶层先法 · 白棱归位', en: '3×3 beginner method · Solve one white edge' },
+    step: 'cross', section: 'white-edge', title: { zh: '三阶层先法 白棱归位', en: '3×3 beginner method Solve one white edge' },
     hint: { zh: '先把一片白色花瓣的侧面颜色对准同色中心，再把对齐的那一面转 180°。完成后，这条白棱在底面，侧面颜色也与中心对齐。',
       en: 'Match one petal’s side color to its center, then turn that face 180°. The white sticker should now be on the bottom, with its side color still matching the center.' },
   },
   corners: {
-    step: 'corners', section: 'overview', title: { zh: '三阶层先法 · 底层角块', en: '3×3 beginner method · Bottom corners' },
+    step: 'corners', section: 'overview', title: { zh: '三阶层先法 底层角块', en: '3×3 beginner method Bottom corners' },
     hint: { zh: '把白面朝下，检查四个侧面最靠白面的一排。每排都和本面中心同色了吗？对不齐的白角，要按它另外两种颜色找位置。',
       en: 'Hold the white face down. Does the bottom row on each side match its center? Use the other two colors on any misplaced white corner to find its slot.' },
   },
   notation: {
-    step: 'structure', section: 'notation', title: { zh: '三阶层先法 · 转动记号', en: '3×3 beginner method · Move notation' },
+    step: 'structure', section: 'notation', title: { zh: '三阶层先法 转动记号', en: '3×3 beginner method Move notation' },
     hint: { zh: '先正对要转的那一面看。单个字母表示顺时针转 90°，带撇号就逆时针转 90°，带 2 就转半圈。',
       en: 'Look straight at the face you are turning. A letter means 90° clockwise, a prime means 90° counterclockwise, and 2 means a half turn.' },
   },

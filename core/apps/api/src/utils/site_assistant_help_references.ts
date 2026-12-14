@@ -84,7 +84,7 @@ export function helpReference(question:string,history:AssistantMessage[],today:s
     }
   }
   if (/^(?:什么叫|什么是|解释一下)\s*AUF[？?，,。]\s*(?:请)?举(?:一个|个)(?:只用|仅用)\s*U\s*层动作的例子$/i.test(q))
-    return linked('AUF 是 Adjust U Face，指用 U 层转动把顶层与侧面中心对齐。例如从已还原状态做 U′，此时顶层整体错开四分之一圈，补一个 U 就对齐了。','AUF · 魔方词典','/wiki');
+    return linked('AUF 是 Adjust U Face，指用 U 层转动把顶层与侧面中心对齐。例如从已还原状态做 U′，此时顶层整体错开四分之一圈，补一个 U 就对齐了。','AUF 魔方词典','/wiki');
   if (/^(?:一位)?选手(?:没(?:有)?|未)公布私人(?:电话|手机号)[。 ，,]*(?:仅凭|光凭)(?:他|她)?的?\s*WCA\s*ID\s*(?:能否|能|可以)查到(?:号码|电话)(?:吗)?$/i.test(q))
     return {answer:'不能。WCA ID 用于关联公开比赛成绩，无法据此取得未公开的私人电话号码。',sources:[]};
   if (/^(?:我)?没(?:有)?(?:贴|提供)私人训练记录[，,](?:请|帮我)?算(?:一下)?昨天(?:个人)?训练最快(?:的)?一把[。？?，,]*(?:缺什么请直说)?$/.test(q))
@@ -118,7 +118,7 @@ export function helpReference(question:string,history:AssistantMessage[],today:s
     if (a.toUpperCase()!==b.toUpperCase()) return {answer:[a,b,a+"'",b+"'"].join(' ').toUpperCase(),sources:[]};
   }
   if(!history.length && /^is there (?:an|and) app$/i.test(q))return linked('Yes. Choose your platform on CubeRoot’s download page to get the available app and installation instructions.','Download CubeRoot','/download');
-  if(/^EO$/i.test(q))return linked(lang==='zh'?'EO 是 Edge Orientation，即棱块色向。三阶练习中，先把棱块的朝向调整正确；棱块可能仍需换到正确的位置。':'EO means Edge Orientation. In a 3×3 EO step, orient the edges before solving their positions.',lang==='zh'?'EO · 站内词典':'EO · CubeRoot glossary','/wiki');
+  if(/^EO$/i.test(q))return linked(lang==='zh'?'EO 是 Edge Orientation，即棱块色向。三阶练习中，先把棱块的朝向调整正确；棱块可能仍需换到正确的位置。':'EO means Edge Orientation. In a 3×3 EO step, orient the edges before solving their positions.',lang==='zh'?'EO 站内词典':'EO CubeRoot glossary','/wiki');
   if (/^newcomer\s+(?:wr|world record)$/i.test(q))return options('Do you want the best result at a competitor’s first WCA competition, or a world record actually set on debut? Which event and metric should I check?',[['First competition ranking','Show the 3×3 newcomer single ranking'],['Official WR on debut','Find a 3×3 single world record set on a competitor’s debut'],['Specify a competitor','Check the newcomer result for ',true]]);
   if (!history.length && /^(?:Taiwan|Pakistan|台湾|巴基斯坦)$/i.test(q)){
     const english=/^[a-z]+$/i.test(q);
@@ -195,11 +195,11 @@ export function helpReference(question:string,history:AssistantMessage[],today:s
     return linked('同一 ChatGPT 账号的订阅可以在官方手机 App 使用。更新 App，确认登录的是升级时的账号与工作区，再在新聊天的模型选择器里查看 Astra。具体模型是否出现取决于套餐权限和开放情况；如果买的是 API 额度，它不会给 ChatGPT App 开通订阅权限。','ChatGPT 订阅跨设备使用','https://help.openai.com/en/articles/8980438-can-i-access-my-chatgpt-subscription-from-another-device');
   }
   if(/^(?:who is )?(?:gon higashi|higashi gon)$/i.test(q)){
-    return linked('Gon Higashi (東言) is a Japanese quiz player and QuizKnock member. QuizKnock documented his speedcubing challenge and his first sub-10 solve. This is a creator profile; the challenge result is separate from an official WCA competition time.','QuizKnock · 10th anniversary report','https://web.quizknock.com/10th-event_report?page=2');
+    return linked('Gon Higashi (東言) is a Japanese quiz player and QuizKnock member. QuizKnock documented his speedcubing challenge and his first sub-10 solve. This is a creator profile; the challenge result is separate from an official WCA competition time.','QuizKnock 10th anniversary report','https://web.quizknock.com/10th-event_report?page=2');
   }
   if(/^who (?:is|was) (?:in|on) (?:team dailypuzzles|the dailypuzzles team)$/i.test(q)){
     const answer=linked('DailyPuzzles identifies Tingman as an ambassador signed in 2021. Its company history also records the transition to Mofunland. That page does not list a complete current roster. Do you mean the sponsored cubers in a particular year or the current staff?','DailyPuzzles company history','https://dailypuzzles.com.au/pages/about-us');
-    const historical=linked('TeboeCubes also described his own DailyPuzzles sponsorship in April 2024. Neither source establishes who is currently sponsored.','TeboeCubes · April 2024','https://www.youtube.com/watch?v=M50mtdJWvII');
+    const historical=linked('TeboeCubes also described his own DailyPuzzles sponsorship in April 2024. Neither source establishes who is currently sponsored.','TeboeCubes April 2024','https://www.youtube.com/watch?v=M50mtdJWvII');
     return {...answer,answer:answer.answer+' '+historical.answer,sources:[...answer.sources,...historical.sources],clarificationOptions:[{label:'Sponsored cubers by year',reply:'Sponsored cubers in ',compose:true},{label:'Current staff',reply:'Who are the current staff at DailyPuzzles?'}]};
   }
   const journey=/^([\p{Script=Han}]{2,10}?)站[，,]\s*(\d{1,2})月(\d{1,2})[号日](?:或|或者)(\d{1,2})[号日]$/u.exec(q);

@@ -152,7 +152,7 @@ export function organizerFaqAnswer(html: string, url: string, id: string, questi
     }
     const text=body.textContent?.replace(/\s+/g,' ').trim();
     if (!text || text.length>4000 || text.includes('[[')) return;
-    const source={id:'organizer:'+id+':'+heading.id,href:url+'#'+heading.id,title:id+' · '+heading.textContent!.trim(),read:true};
+    const source={id:'organizer:'+id+':'+heading.id,href:url+'#'+heading.id,title:id+' '+heading.textContent!.trim(),read:true};
     sources.push(source);answers.push(text+' [['+source.id+']]');
   }
   return {answer:answers.join('\n\n'),sources};

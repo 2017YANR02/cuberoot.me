@@ -104,7 +104,7 @@ describe('assistant build-time public content index',()=>{
     const xml='<urlset>'+['math/group/what-is-a-group','courses/secret','account','wiki','math/group/what-is-a-group'].map(p=>`<url><loc>https://cuberoot.me/${p}</loc></url>`).join('')+'<url><loc>https://evil.example/math</loc></url></urlset>';
     const pages=discoverPublicPages(xml,new Map([['/zh/math/group/what-is-a-group','什么是群']]),new Set(['/en/wiki','/zh/wiki']));
     expect(pages.map(({lang,href,title,text})=>({lang,href,title,text}))).toEqual([
-      {lang:'en',href:'/math/group/what-is-a-group',title:'math · group · what-is-a-group',text:''},
+      {lang:'en',href:'/math/group/what-is-a-group',title:'math group what-is-a-group',text:''},
       {lang:'zh',href:'/math/group/what-is-a-group',title:'什么是群',text:''},
     ]);
   });

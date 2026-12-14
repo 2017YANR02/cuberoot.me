@@ -184,7 +184,7 @@ describe('assistant public data adapters',()=>{
       {id:'WC2025',name:"Rubik's WCA World Championship 2025",city:'Seattle',country:'US',start_date:'2025-07-03',end_date:'2025-07-06'},
     ] : []);
     expect(result.sources.map(s=>s.id)).toEqual(['comp:WC2025']);
-    expect(result.artifacts[0]).toMatchObject({title:'Competitions · USA',rows:[["Rubik's World Championship",'Seattle','2025-07-03~06']]});
+    expect(result.artifacts[0]).toMatchObject({title:'Competitions USA',rows:[["Rubik's World Championship",'Seattle','2025-07-03~06']]});
   });
   it('groups all attended competitions by host country, deduplicates rounds and preserves missing-location limits',async()=>{
     const result=await runDataTool({tool:'person_countries',wcaId:'2017YANR02'},'en',async url=>url.includes('/meta')?{lastImportedAt:'2026-10-01'}:{
@@ -207,7 +207,7 @@ describe('assistant public data adapters',()=>{
     expect(total.evidence).toMatchObject({...filters,count:3,unknownDateCompetitions:1});
     expect(total.evidence).not.toHaveProperty('byYear');
     expect(total.artifacts).toEqual([]);
-    expect(total.factualSummary).toContain('2025 年 · 三阶');
+    expect(total.factualSummary).toContain('2025 年 三阶');
     const locations=await runDataTool({tool:'person_countries',...filters},'zh',read);
     expect(locations.evidence).toMatchObject({...filters,countries:[{iso2:'JP',competitions:1},{iso2:'US',competitions:1}],unknownCompetitions:1,unknownDateCompetitions:1});
     expect(locations.artifacts[0]).toMatchObject({rows:[['日本','1'],['美国','1']]});

@@ -64,7 +64,7 @@ export function discoverPublicPages(xml: string, labels: Map<string,string>, ren
       const route=`/${lang}${href}`;
       if (!isPublicRoute(route) || rendered.has(route)) continue;
       rendered.add(route);
-      pages.push({lang,href,title:labels.get(route) ?? href.split('/').filter(Boolean).join(' · '),text:'',sourceType:'reference',sourceVersion:undefined,sourceUpdated:undefined,sections:[]});
+      pages.push({lang,href,title:labels.get(route) ?? href.split('/').filter(Boolean).join(' '),text:'',sourceType:'reference',sourceVersion:undefined,sourceUpdated:undefined,sections:[]});
     }
   }
   return pages;
@@ -132,7 +132,7 @@ async function main() {
   for(const destination of metadataDestinations(staticRoutes)) destinations.set(destination.lang+destination.href,destination);
   for(const route of staticRoutes) for(const lang of ['en','zh']) {
     const href=`/${route}`;
-    if(!destinations.has(lang+href)) destinations.set(lang+href,{lang,href,title:route.split('/').join(' · ') || 'CubeRoot'});
+    if(!destinations.has(lang+href)) destinations.set(lang+href,{lang,href,title:route.split('/').join(' ') || 'CubeRoot'});
   }
   for(const destination of platformDestinations()) destinations.set(destination.lang+destination.href,destination);
   const {htmlFiles,sitemapFile}=await discoverBuildArtifacts(root);

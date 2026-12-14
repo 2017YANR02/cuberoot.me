@@ -109,7 +109,7 @@ export function quotedTableReply(question: string, text: string): string | undef
     const start=at(row,'日期').match(/^(\d{4}-\d{2}-\d{2})(?:$|[~～至])/u)?.[1];
     const rest=question.replace(/\s+/g,'').toLowerCase().replace(id?.toLowerCase() || '\0','')
       .replace(event || '\0','').replace(/不用说怎么操作日历|就用刚刚那条|替我拟|我要发|给一句|(?:可|能)贴进|改写为|保留|一句|一行|带|都写上|日历标题|行前提醒|日历|举办地|开赛日|哪天开赛|首日|什么比赛|比赛名|赛名|城市|在哪里|文字|就行|那场|和|及|的|把|[\p{P}]/gu,'');
-    if (id && event && city && start && !rest) return start+' 开赛 · '+event+'（'+city+'）。';
+    if (id && event && city && start && !rest) return start+' 开赛 '+event+'（'+city+'）。';
   }
   if (rows.length === 1 && /日历|提醒文案/.test(task) && /一句|文案|写成|做成/.test(task) &&
       /开赛|开始|首日/.test(task) && /举办地|地点|城市/.test(task) && !/截止|结束|赛程|项目|地址|几点|设置|添加到/.test(task)) {
@@ -143,5 +143,5 @@ export function transcribeRanking(question: string) {
     if (!match || !match[2].trim()) return;
     rows.push(match.slice(1));
   }
-  if (rows.length) return {kind:'table' as const,title:[question.slice(0,input.index).match(/(?:19|20)\d{2}年(?:末|底)?[\p{Script=Han}]{0,18}?(?:三阶单手|[二三四五六七]阶)(?:单次|平均)/u)?.[0], '按原顺序整理的成绩'].filter(Boolean).join(' · '),columns:['名次','选手','成绩（秒）'],rows};
+  if (rows.length) return {kind:'table' as const,title:[question.slice(0,input.index).match(/(?:19|20)\d{2}年(?:末|底)?[\p{Script=Han}]{0,18}?(?:三阶单手|[二三四五六七]阶)(?:单次|平均)/u)?.[0], '按原顺序整理的成绩'].filter(Boolean).join(' '),columns:['名次','选手','成绩（秒）'],rows};
 }

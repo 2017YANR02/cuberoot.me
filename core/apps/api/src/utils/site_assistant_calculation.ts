@@ -340,7 +340,7 @@ export function findCardMove(raw:string,move:string,lang:'zh'|'en',numberOnly=fa
     const [id,alg]=match[0];
     const count=alg.match(/[URFDLBMESxyzurfdlb]w?(?:2['′’]?|['′’])?/g)!.length;
     if(numberOnly)return String(count);
-    return id+' · '+alg+' ('+count+(lang==='zh'?' 步)':' moves)');
+    return id+' '+alg+' ('+count+(lang==='zh'?' 步)':' moves)');
   }
   if(move==='compare-lengths' || move==='compare-longer' || move==='shorter-formula') {
     if(rows.length!==2 || rows[0][0]===rows[1][0])return;
@@ -349,12 +349,12 @@ export function findCardMove(raw:string,move:string,lang:'zh'|'en',numberOnly=fa
     if(move==='shorter-formula')return diff===0?undefined:rows[diff<0?0:1][1];
     const longer=move==='compare-longer';
     const label=rows[(diff>0)===longer?0:1][0];
-    return rows.map(([label,alg],i)=>label+' · '+alg+' ('+lengths[i]+')').join('\n')+'\n'+
+    return rows.map(([label,alg],i)=>label+' '+alg+' ('+lengths[i]+')').join('\n')+'\n'+
       (!diff?(lang==='zh'?'两行步数相同。':'Both rows have equal length.'):lang==='zh'?label+(longer?' 行多 ':' 行少 ')+Math.abs(diff)+' 步。':'Row '+label+(longer?' is longer by ':' is shorter by ')+Math.abs(diff)+(Math.abs(diff)===1?' move.':' moves.'));
   }
   const matching=(rows as [string,string][]).filter(([,alg])=>alg.match(/[URFDLBMESxyzurfdlb]w?(?:2|['′’])?/g)?.includes(move));
   if(!matching.length)return lang==='zh'?`图中各行均没有 ${move}。`:`None of the rows contains ${move}.`;
-  return matching.map(([label,alg])=>label+' · '+alg).join('\n')+' ('+move+')';
+  return matching.map(([label,alg])=>label+' '+alg).join('\n')+' ('+move+')';
 }
 
 /** Locate a result by its printed metric; never search the other numeric column. */
@@ -381,7 +381,7 @@ export function findResultRow(raw:string,request:{value?:number;event?:string;co
   const matches=rows.filter(row=>seconds(row[request.column]) && Number(row[request.column])===request.value);
   if(!matches.length)return;
   const label=lang==='zh'?(request.column===1?'单次':'平均'):(request.column===1?'single':'average');
-  return matches.map(row=>row[0]+' · '+label+' '+row[request.column]+(lang==='zh'?' 秒':' s')).join('\n');
+  return matches.map(row=>row[0]+' '+label+' '+row[request.column]+(lang==='zh'?' 秒':' s')).join('\n');
 }
 
 type ResultsSheet = Extract<import('./site_assistant_context.js').QueryScope,{kind:'results-sheet'}>;

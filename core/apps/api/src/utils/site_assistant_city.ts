@@ -74,7 +74,7 @@ export async function personalCityAnswer(visit:Visit,viewer:string|undefined,lan
   if (visit.travel) return {answer:say('我没有你的私人行程记录，无法确认你实际去过'+city+'几次。WCA 成绩只能核对当地参赛场数。','I do not have your travel history. WCA results can only establish how many competitions you attended in '+city+'.'),sources:[]};
   const id=visit.wcaId ?? viewer;
   if (!id) return {answer:say('若要查你在'+city+'参加过几场 WCA 比赛，请提供或绑定你的 WCA ID。私人出行次数需要查自己的行程记录。','Please provide or link your WCA ID to count competitions in '+city+'. Actual visits require your travel history.'),sources:[]};
-  const source={id:'attendance:'+id,title:'WCA · '+id,href:'https://www.worldcubeassociation.org/persons/'+id};
+  const source={id:'attendance:'+id,title:'WCA '+id,href:'https://www.worldcubeassociation.org/persons/'+id};
   try {
     const {rows,href,unposted}=await publishedAttendance(id,read,signal);
     let count=0, unknown=0, undated=0;

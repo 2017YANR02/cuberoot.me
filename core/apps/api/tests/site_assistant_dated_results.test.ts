@@ -168,7 +168,7 @@ describe('dated records and latest competition wins',()=>{
       throw Error('Unexpected request '+path);
     });
     const answer=await answerSiteQuestion(id+'最近一次夺冠是哪场比赛？','zh',null,signal(),fetcher);
-    expect(answer.answer).toContain('Day Open · 三阶冠军（平均 4.14 秒）');
+    expect(answer.answer).toContain('Day Open 三阶冠军（平均 4.14 秒）');
     expect(answer.sources[0].href).toBe('https://www.worldcubeassociation.org/persons/'+id);
   });
 

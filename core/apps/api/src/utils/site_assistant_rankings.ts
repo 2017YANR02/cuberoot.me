@@ -217,7 +217,7 @@ function cellText(value:unknown) {
 }
 
 function sectionMatches(path:string,section:string) {
-  const leaf=path.split(' · ').at(-1)?.trim() ?? '';
+  const leaf=path.split(/ [›·] /).at(-1)?.trim() ?? '';
   return leaf.toLowerCase()===section.toLowerCase() || groupNames[leaf]===section ||
     (leaf.length>0 && leaf.replace(/魔方$/,'')===section.replace(/魔方$/,''));
 }
@@ -337,7 +337,7 @@ export async function answerRanking(question:string,history:AssistantMessage[],r
       const table=data.tables.find(t=>previousAnswer.startsWith(t.title+'\n'));
       const positions=[...previousAnswer.matchAll(/^第 (\d+) 行[：:]/gm)].map(m=>Number(m[1]));
       if(table && positions.length) {
-        const section=data.tables.length===1?'':table.title.split(' · ').at(-1)!;
+        const section=data.tables.length===1?'':table.title.split(/ [›·] /).at(-1)!;
         const prior=renderRankingOperation('',[],id,data,{op:'rows',section,start:positions[0],end:positions[positions.length-1]},[]);
         if(prior?.answer===previousAnswer)localOperation=continuedRows(question,history,section);
       }
@@ -361,7 +361,7 @@ export async function answerRanking(question:string,history:AssistantMessage[],r
   const cursor=data && sameTopic ? displayedRankingCursor(data,history.at(-1)!.content) : undefined;
   const contextual=cursor && (rankingReference(question) || wantsRows || rankingSections(id,question).length>0);
   if(contextual && !localOperation)localOperation=continuedRankingSelection(question,id,cursor);
-  const schema=data?.tables.map(t=>({section:t.title.includes(' · ')?t.title.split(' · ').at(-1):'',count:t.rows.length,
+  const schema=data?.tables.map(t=>({section:/ [›·] /.test(t.title)?t.title.split(/ [›·] /).at(-1):'',count:t.rows.length,
     columns:t.header.map(h=>h.labelZh||h.label||h.key)})).slice(0,100);
   const decision=localOperation ? '' : optionRequest?'TABLE {"op":"choices"}' : (await complete(schema?tableGuide:guide,{
     question,displayedRows:contextual?cursor:undefined,previousUserQuestion:(contextual || rankingReference(question))?previousQuestion:undefined,
@@ -413,7 +413,7 @@ export async function verifiedRankingSelection(question:string,id:string,read:Js
 type RankingCursor={section:string;positions:number[]};
 
 function rankingRowFormatter(table:PublishedRanking['tables'][number]) {
-  const group=groupNames[table.title.split(' · ').at(-1)??''];
+  const group=groupNames[table.title.split(/ [›·] /).at(-1)??''];
   const columns=table.header.map((h,i)=>({key:h.key,label:h.labelZh||h.label||'项目',i})).filter(h=>!['list','list_on_wca'].includes(h.key));
   if(group && columns[0] && !columns[0].key)columns[0].label=group;
   const formatRow=(row:unknown[],position:number)=>{
@@ -432,7 +432,7 @@ function displayedRankingCursor(data:PublishedRanking,previous:string):RankingCu
   const prose=previous.split('\n\nReferenced destinations:')[0].split('\n');
   const table=data.tables.find(t=>prose.includes(t.title));
   if(!table)return;
-  const section=data.tables.length===1?'':table.title.split(' · ').at(-1)!;
+  const section=data.tables.length===1?'':table.title.split(/ [›·] /).at(-1)!;
   const lines=prose.filter(line=>/^第 \d+ 行：/.test(line));
   if(!lines.length || lines.length>20)return;
   const {formatRow}=rankingRowFormatter(table);
@@ -571,7 +571,7 @@ function renderRankingOperation(question:string,history:AssistantMessage[],id:st
   const table=matching.length===1 ? matching[0] : undefined;
   if(!table || op.op==='choices') {
     if(op.op!=='choices' && op.section)return;
-    const options=[...new Set(tables.map(t=>t.title.split(' · ').slice(1).map(name=>groupNames[name]??name).join(' · ')).filter(Boolean))];
+    const options=[...new Set(tables.map(t=>t.title.split(/ [›·] /).slice(1).map(name=>groupNames[name]??name).join(' ')).filter(Boolean))];
     if(!options.length)return;
     return {answer:'这项榜单可按以下分表查看：'+options.slice(0,20).join('、')+'。你想看哪一项？'+cite,sources:[stat]};
   }

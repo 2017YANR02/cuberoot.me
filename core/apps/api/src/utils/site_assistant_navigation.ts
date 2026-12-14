@@ -550,7 +550,7 @@ export async function resolveTrainingLinks(question:string,history:AssistantMess
     const ordinary=/普通版|普通十字|standard cross/i.test(q) && menu?.indexOf('/cross_trainer');
     if(typeof ordinary==='number' && ordinary>=0) {
       const reply=output([menu![ordinary]]);
-      return {...reply,answer:(lang==='zh'?'第 '+(ordinary+1)+' 项':'Item '+(ordinary+1))+' · '+reply.answer};
+      return {...reply,answer:(lang==='zh'?'第 '+(ordinary+1)+' 项':'Item '+(ordinary+1))+' '+reply.answer};
     }
   }
   const crossMenu=shown.filter(paths=>paths.length>1).at(-1);

@@ -1,3 +1,4 @@
+import { countryName } from '@cuberoot/shared/country-name';
 import { competitionTrip } from './site_assistant_trip.js';
 import { assistantPublicReadUrl, publishedPageReader } from './site_assistant_published.js';
 import {resumePracticeOrCompetition} from './site_assistant_clarified_practice.js';
@@ -893,7 +894,7 @@ export async function answerSiteQuestion(
         const call={tool:'competitions' as const,query,upcoming:false,limit:20,to:domestic?end.toISOString().slice(0,10):undefined,country:shortCompetition||domestic?'CN':'',city:shortCompetition?.[1],from:domestic?timeContext.today:undefined};
         const matches=await runDataTool(call,lang,read,undefined,timeContext.today,timeZone).catch(()=>{signal.throwIfAborted();return undefined;});
         const table=matches?.artifacts.find(a=>a.kind==='table');
-        if(matches && table?.kind==='table' && table.rows.length)return withContext({answer:table.title+(domestic?' · '+timeContext.today+' 至 '+end.toISOString().slice(0,10):''),sources:matches.sources,artifacts:[table]});
+        if(matches && table?.kind==='table' && table.rows.length)return withContext({answer:table.title+(domestic?' '+timeContext.today+' 至 '+end.toISOString().slice(0,10):''),sources:matches.sources,artifacts:[table]});
       }
       if(!viewerWcaId && /^(?:我的WCAID是多少|我的WCA各个项目的排名分别是多少|我的wca金字塔成绩是多少|我分别在哪些地方参加过比赛|analy[sz]e my wca profile)[？?。]?$/i.test(question.replace(/WCA\s+ID/i,'WCAID').trim()) && !history.some(m=>/\b\d{4}[A-Z]{4}\d{2}\b/.test(m.content))){
         const zh=lang==='zh';
@@ -1259,7 +1260,7 @@ export async function answerSiteQuestion(
   }
   if (plainDirectAnswer && !presentationInstruction && !references.length && !usesExplicitContext &&
       /^(?:how many (?:algs|algorithms|cases) (?:are there (?:in|for)|does) orozco corners?(?: have| need)?|how many (?:orozco corner (?:algs|algorithms|cases)) (?:are there|do i need)|(?:orozco\s*角块|角块\s*orozco)(?:有|要学|需要学)?多少(?:条|个)?公式)[?？。.!\s]*$/iu.test(question.trim())) {
-    const source={id:'orozco-corners',title:'Orozco method · Corners',href:'https://www.speedsolving.com/wiki/index.php/Orozco_method#Corners',read:false};
+    const source={id:'orozco-corners',title:'Orozco method Corners',href:'https://www.speedsolving.com/wiki/index.php/Orozco_method#Corners',read:false};
     const answer=lang==='en'
       ? 'The UFR-buffer, URB-helper Orozco table lists 20 corner cases: 18 ordinary targets (6 other corners × 3 stickers) plus 2 twists of the helper. If you mean just the three-cycles, count 18. Reversing a cycle uses the inverse of its algorithm.'
       : '以 UFR 为缓冲、URB 为辅助角时，表中共 20 个角块案例。其余 6 个角各有 3 个目标贴纸，共 18 个普通三循环，另有 2 个辅助角扭转。只算普通三循环就是 18 个，反向循环可用原手顺的逆序列。';
@@ -1323,7 +1324,7 @@ export async function answerSiteQuestion(
         const records=await boundedScheduleRead(url).then(data=>newcomerHistory(data,people[0].wcaId)).catch(()=>{signal.throwIfAborted();return [];});
         const source={id:'stat:wr_newcomer',title:'Newcomer record history',href:'/wca/wr_newcomer',read:true};
         if (records.length) {
-          const lines=records.map(r=>r.date+' · '+r.compId+' · '+r.eventId+' '+r.type+' '+formatNewcomerResult(r.value,r.eventId,r.type)+' ('+(r.source==='1st-comp'?'first competition':'first attempt or first round')+')');
+          const lines=records.map(r=>r.date+' '+r.compId+' '+r.eventId+' '+r.type+' '+formatNewcomerResult(r.value,r.eventId,r.type)+' ('+(r.source==='1st-comp'?'first competition':'first attempt or first round')+')');
           return withContext({answer:'Yes. The CubeRoot newcomer record history lists '+subject+':\n'+lines.join('\n')+' [['+source.id+']]',sources:[source]});
         }
       }
@@ -1964,7 +1965,7 @@ export async function answerSiteQuestion(
       if (table?.rows.length) {
         const period = directory.from && directory.to ? directory.from+' – '+directory.to
           : lang==='zh' ? timeContext.today+' 起（含进行中）' : 'from '+timeContext.today+' (including ongoing events)';
-        const displayed = {...table,title:table.title+' · '+period};
+        const displayed = {...table,title:table.title+' '+period};
         const answer=withContext({answer:displayed.title,sources:result.sources,artifacts:[displayed]});
         return rememberQueryScope(answer,{kind:'calendar',ids:result.sources.map(source=>source.id.slice('comp:'.length))});
       }
@@ -2091,7 +2092,7 @@ export async function answerSiteQuestion(
         const charts=data.artifacts.filter(a=>a.kind==='progress');
         if(charts.length===2 && charts.every(a=>a.points.length)) {
           observations.push({call,result:data});
-          const endpoints=charts.map(a=>a.title+' · '+a.points[0].label+' → '+a.points.at(-1)!.label);
+          const endpoints=charts.map(a=>a.title+' '+a.points[0].label+' → '+a.points.at(-1)!.label);
           return withContext({answer:endpoints.join('\n')+' [['+data.sources[0].id+']]',sources:data.sources,artifacts:charts});
         }
       }
@@ -2125,7 +2126,7 @@ export async function answerSiteQuestion(
         signal.throwIfAborted();
         if (error instanceof AssistantFailure && !['source_unavailable','timeout'].includes(assistantFailureCode(error))) throw error;
         const href='https://www.worldcubeassociation.org/persons/'+call.wcaId;
-        return withContext({answer:lang==='zh'?'已定位到上一轮选手 '+call.wcaId+'，但暂时无法读取所选范围的逐场参赛记录，因此无法核实地点明细。':'The previous competitor is '+call.wcaId+', but the individual competition records for this scope could not be read to verify the locations.',sources:[{id:'attendance:'+call.wcaId,title:'WCA · '+call.wcaId,href,read:false}]});
+        return withContext({answer:lang==='zh'?'已定位到上一轮选手 '+call.wcaId+'，但暂时无法读取所选范围的逐场参赛记录，因此无法核实地点明细。':'The previous competitor is '+call.wcaId+', but the individual competition records for this scope could not be read to verify the locations.',sources:[{id:'attendance:'+call.wcaId,title:'WCA '+call.wcaId,href,read:false}]});
       }
     }
     const visit=personalCityRequest(question,history);
@@ -2599,7 +2600,7 @@ export async function answerSiteQuestion(
         && r.person.toLowerCase()===nameQuery.toLowerCase() && Number.isSafeInteger(r.id) && r.id>0 && /^\d+(?:\.\d+)?$/.test(String(r.value)) && /^[234567]x[234567]$/.test(r.event));
       if(practice){
         const id='recon:'+practice.id;
-        const source={id,title:practice.person+' · '+practice.event,href:'/recon/'+practice.id,read:true};
+        const source={id,title:practice.person+' '+practice.event,href:'/recon/'+practice.id,read:true};
         return withContext({answer:(lang==='zh'?'本站公开复盘将 '+practice.person+' 列为还原者。例如这条 '+practice.event+' 练习成绩为 '+practice.value+' 秒。':'CubeRoot credits '+practice.person+' as the solver in a public '+practice.event+' practice reconstruction, timed at '+practice.value+' seconds. This is a practice solve, separate from official WCA results.')+' [['+id+']]',sources:[source]});
       }
       return withContext({answer:lang==='en'?'I could not verify a WCA profile for “'+nameQuery+'”. Can you share their WCA ID, the spelling on a competition results page, or where you saw the name?':'未能核实「'+nameQuery+'」对应的 WCA 选手。请补充登记姓名、WCA ID 或看到这个名字的地方。',sources:[],clarificationOptions:(lang==='en'?['Enter WCA ID','Correct the name','Give context']:['填写 WCA ID','更正姓名','补充出处']).map(label=>({label,reply:label+'：',compose:true}))},true);
@@ -2626,15 +2627,16 @@ export async function answerSiteQuestion(
     const call={tool:'competitions' as const,query:['WC',...years].join(' '),country:'',upcoming:false,limit:20};
     const result=await assistantStage('tool',()=>runDataTool(call,lang,read),0,'competitions');
     observations.push({call,result});
-    const rows=(result.evidence as {competitions:Array<{id:string;start_date:string;end_date:string}>}).competitions;
+    const rows=(result.evidence as {competitions:Array<{id:string;country?:string;start_date:string;end_date:string}>}).competitions;
     const found=new Set(rows.map(c=>c.id.slice(2)));
     const missing=years.filter(year=>!found.has(year));
     const table=result.artifacts.find((a):a is AssistantTable=>a.kind==='table');
     const lines:string[]=[];
     if (table && rows.length) {
       const title=lang==='zh'?`世锦赛日期（${rows.length} 届）`:`World Championship dates (${rows.length})`;
-      const [,...scope]=table.title.split(' · ');
-      const dated={...table,title:[title,...scope].join(' · ')};
+      const host = rows[0].country;
+      const dated = { ...table, title: host && rows.every(row => row.country === host)
+        ? title + ' ' + countryName(host, lang === 'zh') : title };
       if (!missing.length) return withContext({answer:dated.title,sources:result.sources,artifacts:[dated]});
     }
     if(missing.length)lines.push({zh:`网站比赛记录中未找到 ${missing.join('、')} 年世锦赛的日期；不能据此推断是否举办或是否已公布。`,en:`No World Championship dates for ${missing.join(', ')} were found in the site's competition records. This does not establish whether an edition took place or has been announced.`}[lang]);
@@ -2939,7 +2941,7 @@ export async function answerSiteQuestion(
         const labels=acrossSheets?(lang==='zh'?['原表','新表']:['Original','Updated']):['3×3','3×3 OH'];
         const comparison=lang==='zh'?(delta===0?'用时相同。':labels[1]+(delta>0?'慢':'快')+Math.abs(delta)/100+' 秒。'):
           (delta===0?'Equal times.':labels[1]+' is '+Math.abs(delta)/100+' s '+(delta>0?'slower.':'faster.'));
-        return withContext({answer:labels[0]+' '+(left/100).toFixed(2)+' s · '+labels[1]+' '+(right/100).toFixed(2)+' s. '+comparison,sources:[]});
+        return withContext({answer:labels[0]+' '+(left/100).toFixed(2)+' s '+labels[1]+' '+(right/100).toFixed(2)+' s. '+comparison,sources:[]});
       }
       return withContext({answer:lang==='zh'?'未能读清用于比较的平均成绩。请补一张能看到项目和表头的清晰截图。':'I could not read both averages. Please send a clear image showing the event names and column headings.',sources:[]});
     }

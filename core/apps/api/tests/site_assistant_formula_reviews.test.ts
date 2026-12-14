@@ -54,8 +54,8 @@ describe('personal formula reviews', () => {
     expect(sql).toContain('HAVING COUNT(*) = 1');
     expect(values?.slice(1, 4)).toEqual(['2017YANR02', 'pll', 'pll']);
     expect(fetcher).not.toHaveBeenCalled();
-    expect(answer.answer).toContain('Ga · 已到期');
-    expect(answer.actions).toContainEqual({ id: 'my-formula-review:pll:4309', title: 'PLL · Ga',
+    expect(answer.answer).toContain('Ga 已到期');
+    expect(answer.actions).toContainEqual({ id: 'my-formula-review:pll:4309', title: 'PLL Ga',
       href: '/timer?content=pll&source=cases&method=recall&draw=random&train.cases=4309' });
   });
 

@@ -13,7 +13,7 @@ export function GET(request: Request) {
   const pages = routes.flatMap(route => {
     const meta = PAGE_META[route];
     if (!route || /[?#\\[\]]/.test(route) || !isPublicRoute('/en/' + route)) return [];
-    return (['zh','en'] as const).map(lang => ({lang, href:'/' + route, title:meta?.title[lang] ?? route.split('/').join(' · '), text:''}));
+    return (['zh','en'] as const).map(lang => ({lang, href:'/' + route, title:meta?.title[lang] ?? route.split('/').join(' '), text:''}));
   });
   const destinations = [...metadataDestinations(routes), ...platformDestinations(), ...solverDestinations()];
   const body = JSON.stringify({version:3, onDemand:true, updated, pages, destinations});

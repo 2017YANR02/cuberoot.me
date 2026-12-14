@@ -662,7 +662,7 @@ export async function inverseMoveAnswer(question: string, lang: 'en'|'zh', signa
     return;
   }
   const counts = requestedMetrics.map(metric => metric.toUpperCase() + ' ' + countMoves(algorithm, metric) + (lang === 'zh' ? ' 步' : ' moves')).join(', ');
-  const compact = [inverse, counts, detail].filter(Boolean).join(' · ');
+  const compact = [inverse, counts, detail].filter(Boolean).join(' ');
   if (movesOnly.test(question) && (noLinks.test(question) || !/链接|播放|模拟器|\b(?:links?|simulator|replay)\b/i.test(rest))) return {answer:compact,sources:[]};
   const actions = noLinks.test(question) ? [] : [
     moveAction(algorithm,'forward',{zh:'播放原动作',en:'Play original moves'}[lang]),

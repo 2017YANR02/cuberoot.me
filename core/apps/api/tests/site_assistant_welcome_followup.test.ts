@@ -31,7 +31,7 @@ describe('follow-ups from the new chat suggestions',()=>{
     expect(compareChartReadings( '[["a",38],["b",34],["c",33]]','intervals','zh' )).toContain('第一段降幅更大，两段相差 3 秒');
     expect(compareChartReadings( '[["a",12],["b",12],["c",12]]','intervals','en' )).toContain('equal');
     expect(compareChartReadings('[["w1",10],["w2",15],["w3",12]]','trend','zh')).toContain('最后慢了 2 秒');
-    expect(findCardMove('[["A","F2 U R2"],["B","B2 U2"]]','F2','en')).toBe('A · F2 U R2 (F2)');
+    expect(findCardMove('[["A","F2 U R2"],["B","B2 U2"]]','F2','en')).toBe('A F2 U R2 (F2)');
     expect(compareChartReadings('null','intervals','en')).toBeUndefined();
   });
 });

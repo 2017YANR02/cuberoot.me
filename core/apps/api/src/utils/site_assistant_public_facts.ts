@@ -103,7 +103,7 @@ async function registryFact(req:RegistryRequest,read:Read,lang:'zh'|'en'):Promis
     if(typeof range!=='string'||!range.trim()||range.length>160)return;
     fields.push((npm?'Node.js ':'Python ')+range);
   }
-  return {answer:fields.join(' · '),title:(npm?'npm':'PyPI')+' · '+info.name,href};
+  return {answer:fields.join(' '),title:(npm?'npm':'PyPI')+' '+info.name,href};
 }
 
 async function holidayFact(req:HolidayRequest,read:Read,lang:'zh'|'en'):Promise<Fact|undefined> {
@@ -116,7 +116,7 @@ async function holidayFact(req:HolidayRequest,read:Read,lang:'zh'|'en'):Promise<
   const month=req.year+'-'+String(req.month).padStart(2,'0');
   const items=events.filter(e=>e.date.startsWith(month+'-')).map(e=>e.date+' '+e.title);
   const label:Record<string,string>={'northern-ireland':'北爱尔兰','england-and-wales':'英格兰和威尔士',scotland:'苏格兰'};
-  return {answer:(lang==='zh'?label[req.area]:req.area)+' '+month+'\n'+(items.join('\n') || (lang==='zh'?'该月没有银行假日。':'No bank holidays this month.')),title:'GOV.UK · Bank holidays',href};
+  return {answer:(lang==='zh'?label[req.area]:req.area)+' '+month+'\n'+(items.join('\n') || (lang==='zh'?'该月没有银行假日。':'No bank holidays this month.')),title:'GOV.UK Bank holidays',href};
 }
 
 export async function answerPublicFact(req:Request,lang:'zh'|'en',fetcher:typeof fetch,signal:AbortSignal,now=new Date()):Promise<AssistantAnswer|undefined>{

@@ -12,12 +12,12 @@ describe('official reference lookups',()=>{
   });
   it('keeps the direction of RFC replacements and treats a verified empty list as empty',async()=>{
     const answer=await ask('RFC 7540 被哪份文档取代了？',async()=>Response.json({doc_id:'RFC7540',obsoletes:['RFC0000'],obsoleted_by:[]}));
-    expect(answer?.answer).toContain('被哪些文档取代 · 无');
+    expect(answer?.answer).toContain('被哪些文档取代 无');
     expect(answer?.answer).not.toContain('RFC0000');
   });
   it('switches to the IETF original for supported fields if the editor is unavailable',async()=>{
     const result=await ask('RFC 8446 的页数和题名是什么？',async url=>String(url).includes('rfc-editor.org')?new Response(null,{status:503}):Response.json({name:'rfc8446',rfc_number:8446,title:'TLS',pages:160}));
-    expect(result?.answer).toContain('页数 · 160');
+    expect(result?.answer).toContain('页数 160');
     expect(result?.sources[0]).toMatchObject({read:true,href:'https://datatracker.ietf.org/api/v1/doc/document/rfc8446/?format=json'});
   });
   it('selects the exact WDI series and year, including zero',async()=>{

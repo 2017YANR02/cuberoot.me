@@ -278,8 +278,8 @@ export async function readLatestWin(call:WinCall,lang:'zh'|'en',read:JsonReader,
   const ref=' [[person:'+call.wcaId+']]';
   const scope=[call.from,call.to].filter(Boolean).join(' – ');
   const event=call.event ? names[call.event] : label('所有项目','all events');
-  const lines=[label(`${person}（${[scope,event].filter(Boolean).join(' · ')}），按正式成绩中的有效决赛第一名查询最近夺冠赛事。`,
-    `${person} (${[scope,event].filter(Boolean).join(' · ')}), using latest wins from official finals.`)+ref];
+  const lines=[label(`${person}（${[scope,event].filter(Boolean).join(' ')}），按正式成绩中的有效决赛第一名查询最近夺冠赛事。`,
+    `${person} (${[scope,event].filter(Boolean).join(' ')}), using latest wins from official finals.`)+ref];
   if (!data.officialResults) lines.push(label('WCA 最新成绩暂时无法核验。以下仅是站内已导入的记录，可能有更新的比赛。','Current WCA results could not be verified. These are imported results; a newer competition may exist.'));
   for (const win of candidates) {
     const id='comp:'+win.id;
@@ -292,7 +292,7 @@ export async function readLatestWin(call:WinCall,lang:'zh'|'en',read:JsonReader,
     const day=win.verifiedDay ?? (win.end===win.date ? win.date : win.date+' – '+win.end);
     const unit=/^\d+\.\d+$/.test(value) && win.row.event_id!=='333fm' ? label(' 秒',' s')
       : /^\d+:.*\.\d{2}$/.test(value) ? label('，合 ',' = ')+formatWcaResult(raw,win.row.event_id,kind,{timeUnit:'seconds'})+label(' 秒',' s') : '';
-    lines.push(`${day} · ${win.name} · ${names[win.row.event_id] ?? win.row.event_id}${label('冠军',' winner')}（${win.average?label('平均','average'):label('最佳单次','best single')} ${value}${unit}）。 [[${id}]]${win.verifiedDay?' [['+scheduleId+']]':''}`);
+    lines.push(`${day} ${win.name} ${names[win.row.event_id] ?? win.row.event_id}${label('冠军',' winner')}（${win.average?label('平均','average'):label('最佳单次','best single')} ${value}${unit}）。 [[${id}]]${win.verifiedDay?' [['+scheduleId+']]':''}`);
   }
   if (new Set(candidates.map(w=>w.id)).size>1) lines.push(label('这些比赛的夺冠日期相同或赛期重叠，公开资料无法确定唯一最晚的一场。','The winning dates coincide or overlap; the public data do not establish one latest competition.')+ref);
   if (missing) lines.push(label('有夺冠记录缺少日期，无法确认哪场最晚。','Some wins are undated, so the latest cannot be confirmed.')+ref);
