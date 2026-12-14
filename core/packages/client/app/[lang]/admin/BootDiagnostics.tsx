@@ -60,7 +60,7 @@ export default function BootDiagnostics({ defaultOpen = false }: { defaultOpen?:
         </button>
       </div>
       <TimerBootTraces revision={revision} kinds={kinds} />
-      <h3>{t('全站最近 50 条启动错误（不受上方筛选影响）', 'Latest 50 site errors across all filters')}</h3>
+      <h3>{t('全站最近 50 条启动和运行错误（不受上方筛选影响）', 'Latest 50 startup and runtime errors across all filters')}</h3>
       {loading && <p role="status"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p>}
       {failed && <p role="alert">{t('错误记录加载失败，请刷新重试。', 'Could not load error reports. Refresh to retry.')}</p>}
       {!loading && !failed && events.length === 0 && <p>{t('暂无错误记录。', 'No error reports yet.')}</p>}

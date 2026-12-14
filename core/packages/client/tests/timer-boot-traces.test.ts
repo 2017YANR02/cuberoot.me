@@ -19,12 +19,13 @@ it('shows a recovered timeout once and sends the chosen browser filter', async (
     stages: [{ stage: 'total', outcome: 'failure', n: 1, percentiles: [20000, 20000, 20000, 20000] }],
     recent: [{ boot_id: 'example', attempted_at: '2026-12-10T04:00:00Z', path: '/timer', failure_kind: 'timeout',
       trace: { browser: 'edge 131', route: 'origin', release: 'abcdef123456',
-        failure: { ms: 20000, guard: 500, timeout: 20000, online: true, hiddenMs: 0, changes: 0 },
+        failure: { ms: 20000, guard: 500, timeout: 20000, online: true, hiddenMs: 2100, changes: 2 },
         success: { recovered: 23000, hydrate: 21000, imported: 22500 } } }],
   }));
   try {
     await act(async () => root.render(createElement(TimerBootTraces, { revision: 0, kinds: { timeout: 'Timeout' } })));
     expect(host.textContent).toContain('80.00%');
+    expect(host.textContent).toContain('Visible time since guard started 17400 ms');
     expect(host.textContent).toContain('10.00%');
     expect(host.querySelectorAll('.admin-boot__event')).toHaveLength(1);
     expect(Array.from(host.querySelectorAll('li time'), node => node.textContent))

@@ -75,6 +75,43 @@ describe('TimerBootstrap', () => {
     expect(telemetryReport).toHaveBeenCalledWith('success');
   });
 
+  it('only charges visible time while the timer module is loading without the inline guard', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    await act(async () => root.render(createElement(TimerBootstrap, {
+      loadTimerShell: () => new Promise<never>(() => {}), timeoutMs: 1000,
+    })));
+    vi.advanceTimersByTime(400);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await act(async () => vi.advanceTimersByTime(90_000));
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await act(async () => vi.advanceTimersByTime(599));
+    expect(telemetryReport).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(telemetryReport).toHaveBeenCalledWith('failure', 'timeout');
+  });
+
+  it('preserves success when a mounted timer later throws', async () => {
+    let fail = false;
+    const runtime = vi.fn();
+    const reporter = window.__timerBootTelemetry!;
+    reporter.runtime = runtime;
+    const loadTimerShell = async () => ({ default: () => {
+      if (fail) throw new Error('late render failure');
+      return createElement(ReadyTimer);
+    } });
+    await act(async () => root.render(createElement(TimerBootstrap, { loadTimerShell })));
+    reporter.outcome = 'success';
+    fail = true;
+    await act(async () => root.render(createElement(TimerBootstrap, { loadTimerShell })));
+    expect(host.textContent).toContain('Timer error');
+    expect(host.textContent).not.toContain(TIMER_BOOT_COPY.title.en);
+    expect(runtime).toHaveBeenCalledOnce();
+    expect(telemetryReport).toHaveBeenCalledExactlyOnceWith('success');
+    expect(window.__timerBootDiagnostic?.kind).toBe('runtime');
+  });
+
   it('shows a diagnostic code and retries after a startup timeout', async () => {
     const retry = vi.fn();
     await act(async () => {
@@ -209,6 +246,22 @@ describe('TimerBootstrap', () => {
 
     expect(host.textContent).toContain(TIMER_BOOT_COPY.message.en);
     expect(host.textContent).not.toContain(TIMER_BOOT_COPY.outdatedBrowserMessage.en);
+  });
+
+  it('recognizes an unsupported script during a stalled dynamic import', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(IOS_15_WECHAT_USER_AGENT);
+    await act(async () => root.render(createElement(TimerBootstrap, {
+      loadTimerShell: () => new Promise<never>(() => {}),
+    })));
+    await act(async () => {
+      window.dispatchEvent(new ErrorEvent('error', {
+        filename: 'https://cuberoot.me/_next/static/immutable/chunks/shell.js',
+        message: "SyntaxError: Unexpected token '{'",
+      }));
+    });
+    expect(host.textContent).toContain(TIMER_BOOT_COPY.outdatedIosMessage.en);
+    await act(async () => vi.advanceTimersByTime(25_000));
+    expect(telemetryReport).toHaveBeenCalledExactlyOnceWith('failure', 'script');
   });
 
   it('retains window error and unhandled rejection evidence for the timeout report', async () => {
@@ -351,6 +404,56 @@ describe('app bootstrap early guard', () => {
       vi.unstubAllEnvs();
       vi.resetModules();
     }
+  });
+
+  it('waits for 20 visible seconds even when opened hidden and suspended twice', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    vi.advanceTimersByTime(90_000);
+    expect(diagnosticRequests).toHaveLength(0);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(8000);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(120_000);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(11_999);
+    expect(diagnosticRequests).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(diagnosticRequests).toHaveLength(1);
+    expect(JSON.parse(sendBeacon.mock.calls[1]![1]).detail).toMatchObject({
+      hidden: false, hiddenMs: 210000, ms: 230000,
+    });
+  });
+
+  it('does not let a later runtime exception replace a recorded success', () => {
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    const reporter = window.__timerBootTelemetry!;
+    reporter.report('success');
+    reporter.runtime!();
+    reporter.report('failure', 'runtime');
+    expect(reporter.outcome).toBe('success');
+    expect(sendBeacon).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(sendBeacon.mock.calls[2]![1])).toMatchObject({
+      bootId: reporter.bootId, outcome: 'success', observation: 'runtime', failureKind: null,
+    });
+  });
+
+  it('immediately diagnoses a Safari 15 syntax failure on an immutable chunk', () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Macintosh Version/15.6 Safari/605.1.15');
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    window.dispatchEvent(new ErrorEvent('error', {
+      filename: 'https://cuberoot.me/_next/static/immutable/chunks/0sj8esgmy4zuo.js',
+      error: new SyntaxError("Unexpected token '{'"),
+    }));
+    vi.advanceTimersByTime(0);
+    expect(window.__timerBootDiagnostic?.kind).toBe('script');
+    expect(document.body.textContent).toContain(TIMER_BOOT_COPY.outdatedBrowserMessage.en);
+    const detail = JSON.parse(sendBeacon.mock.calls[1]![1]).detail;
+    expect(detail.incompatible).toBe(0);
+    expect(detail.timeout).toBeUndefined();
   });
 
   it('recognizes immutable chunk resource failures at the early timeout', () => {

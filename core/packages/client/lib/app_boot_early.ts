@@ -41,7 +41,10 @@ export type TimerBootTelemetryFailureKind =
 export interface TimerBootTelemetryReporter {
   bootId: string;
   outcome: TimerBootTelemetryOutcome;
-  mark?: (stage: 'hydrate' | 'imported' | 'timeout') => void;
+  watch?: (callback: () => void, limit: number) => () => void;
+  runtime?: () => void;
+  runtimeEventId?: string;
+  mark?: (stage: 'hydrate' | 'imported' | 'timeout' | 'incompatible') => void;
   dispose?: () => void;
   leave?: () => void;
   report: (outcome: TimerBootTelemetryOutcome, failureKind?: TimerBootTelemetryFailureKind) => void;
@@ -74,9 +77,13 @@ export async function reportAppBootDiagnostic(report: BootDiagnosticReport): Pro
   if (process.env.NODE_ENV !== 'test' && (process.env.NODE_ENV !== 'production' || !/^(www[.])?cuberoot[.]me$/.test(window.location.hostname))) return false;
   if (typeof fetch !== 'function') return false;
   const url = `${BROWSER_API_ORIGIN}${APP_BOOT_DIAGNOSTIC_PATH}`;
+  const telemetry = window.__timerBootTelemetry;
+  // The error boundary can render twice as the component stack becomes available.
+  const eventId = telemetry?.outcome === 'success'
+    ? (telemetry.runtimeEventId ??= diagnosticEventId()) : telemetry?.bootId ?? diagnosticEventId();
   const payload = JSON.stringify({
     version: 1,
-    eventId: window.__timerBootTelemetry?.bootId ?? diagnosticEventId(),
+    eventId,
     code: report.code,
     kind: report.kind,
     path: report.path,
@@ -246,8 +253,9 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
   var stopped = false;
   var rendered = false;
   var renderQueued = false;
+  var incompatible = false;
   var retriedScripts = {};
-  var timer = 0;
+  var cancelTimer = function () {};
   var graceTimer = 0;
   try { window.sessionStorage.setItem('${EARLY_STORAGE_KEY}', '[]'); } catch (_) {}
   function compact(value) {
@@ -296,6 +304,36 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
         hiddenMs += now() - hiddenAt;
         hiddenAt = null;
       }
+    }
+    // Only spend the timeout budget while this document is visible. Start a
+    // fresh budget for each stage, as before. Ignore callbacks queued on hide.
+    function watch(callback, limit) {
+      var remaining = limit;
+      var since = null;
+      var handle = 0;
+      var cancelled = false;
+      function cancel() {
+        cancelled = true;
+        window.clearTimeout(handle);
+        document.removeEventListener('visibilitychange', schedule);
+      }
+      function schedule() {
+        if (cancelled) return;
+        window.clearTimeout(handle);
+        var time = now();
+        if (since !== null) remaining -= Math.max(0, time - since);
+        since = document.hidden ? null : time;
+        if (since === null) return;
+        handle = window.setTimeout(function () {
+          if (cancelled || document.hidden || since === null) return;
+          if (now() - since < remaining) { schedule(); return; }
+          cancel();
+          callback();
+        }, Math.max(0, Math.ceil(remaining)));
+      }
+      document.addEventListener('visibilitychange', schedule);
+      schedule();
+      return cancel;
     }
     function snapshot() {
       var detail = {
@@ -355,7 +393,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
           route: ${JSON.stringify(process.env.NEXT_PUBLIC_BOOT_ROUTE || 'unknown')},
           release: ${JSON.stringify(process.env.NEXT_PUBLIC_BOOT_RELEASE || 'unknown')},
           observation: observation,
-          detail: observation ? snapshot() : undefined
+          detail: observation === 'runtime' ? { ms: elapsed() } : observation ? snapshot() : undefined
         });
         try {
           if (navigator.sendBeacon && navigator.sendBeacon(${TIMER_BOOT_TELEMETRY_URL_JSON}, payload)) return;
@@ -379,6 +417,12 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     }
     var reporter = {
       bootId: bootId, outcome: 'attempt', awaitingHydration: initial,
+      watch: watch,
+      runtime: function () {
+        if (!sent.success || sent.runtime) return;
+        sent.runtime = true;
+        send('success', null, 'runtime');
+      },
       dispose: dispose,
       leave: leave,
       mark: function (stage) {
@@ -386,7 +430,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
         if (marks[stage] === undefined) marks[stage] = elapsed();
       },
       report: function (outcome, failureKind) {
-        if (sent[outcome]) return;
+        if (sent[outcome] || sent.success) return;
         sent[outcome] = true;
         reporter.outcome = outcome;
         if (outcome === 'failure') {
@@ -394,8 +438,8 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
           send(outcome, failureKind, 'failure');
           if (marks.timeout !== undefined && !sent.success) {
             checkpoint = window.setTimeout(function () {
+              // Keep observing visibility for a later recovery.
               if (!sent.success) send('failure', failureKind, 'pending');
-              dispose();
             }, Math.max(0, 60000 - elapsed()));
           } else dispose();
         } else if (outcome === 'success') {
@@ -435,7 +479,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     } catch (_) { done(false); }
   }
   try { window.__startTimerBootTelemetry = startTimerBootTelemetry; } catch (_) {}
-  if (isTimer) startTimerBootTelemetry();
+  var initialReporter = isTimer ? startTimerBootTelemetry() : null;
   function safeUrl(value) {
     if (!value) return '';
     try {
@@ -450,7 +494,11 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     evidence.push(item);
     if (evidence.length > ${MAX_EVIDENCE}) evidence.shift();
     try { window.sessionStorage.setItem('${EARLY_STORAGE_KEY}', JSON.stringify(evidence)); } catch (_) {}
-    if (isFatal(item)) queueFailure();
+    if (isTimer && item.url && /[/]_next[/]static[/](?:immutable[/])?chunks[/]/.test(item.url)
+        && messageKey({ errorName: item.name, errorMessage: item.message, evidence: [], userAgent: navigator.userAgent }) !== 'message') {
+      incompatible = true;
+    }
+    if (incompatible || isFatal(item)) queueFailure();
   }
   function isFatal(item) {
     // React retries hydration on the client. A cancelled view transition also
@@ -486,14 +534,18 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
       if (script.crossOrigin !== null) retry.crossOrigin = script.crossOrigin;
       retry.referrerPolicy = script.referrerPolicy;
       retry.src = script.src;
-      var deadline = window.setTimeout(function () {
-        if (!stopped) remember(item);
-      }, 8000);
-      retry.onload = retry.onerror = function () { window.clearTimeout(deadline); };
+      function expired() { if (!stopped) remember(item); }
+      var cancelRetry;
+      if (initialReporter) cancelRetry = initialReporter.watch(expired, 8000);
+      else {
+        var deadline = window.setTimeout(expired, 8000);
+        cancelRetry = function () { window.clearTimeout(deadline); };
+      }
+      retry.onload = retry.onerror = cancelRetry;
       document.head.replaceChild(retry, script);
       return true;
     } catch (_) {
-      window.clearTimeout(deadline);
+      if (cancelRetry) cancelRetry();
       return false;
     }
   }
@@ -519,6 +571,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     });
   }
   function classify() {
+    if (incompatible) return 'script';
     if (navigator.onLine === false) return 'network';
     var combined = '';
     var hasScriptUrl = false;
@@ -656,7 +709,10 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     }
     try { window.sessionStorage.setItem(isTimer ? '${STORAGE_KEY}' : '${APP_STORAGE_KEY}', JSON.stringify(report)); } catch (_) {}
     if (window.console && console.error) console.error(isTimer ? '[timer-bootstrap]' : '[app-bootstrap]', report);
-    if (isTimer && window.__timerBootTelemetry) window.__timerBootTelemetry.report('failure', kind);
+    if (isTimer && window.__timerBootTelemetry) {
+      if (incompatible) window.__timerBootTelemetry.mark('incompatible');
+      window.__timerBootTelemetry.report('failure', kind);
+    }
 
     var language = document.documentElement.lang.indexOf('zh') === 0 ? 'zh' : 'en';
     function label(key) { return copy[key][language]; }
@@ -718,7 +774,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     stop: function () {
       if (stopped) return;
       stopped = true;
-      window.clearTimeout(timer);
+      cancelTimer();
       window.clearTimeout(graceTimer);
       window.removeEventListener('error', onError, true);
       window.removeEventListener('unhandledrejection', onRejection);
@@ -742,8 +798,8 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     if (document.readyState === 'complete') onLoad();
   } else {
     try { window.__timerBootEarly = capture; } catch (_) {}
-    timer = window.setTimeout(function () {
-      if (window.__timerBootTelemetry) window.__timerBootTelemetry.mark('timeout');
+    cancelTimer = initialReporter.watch(function () {
+      initialReporter.mark('timeout');
       renderFailure();
     }, ${DEFAULT_TIMEOUT_MS});
   }

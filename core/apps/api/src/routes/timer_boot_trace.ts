@@ -3,7 +3,7 @@ import { query } from '../db/connection.js';
 const fileName = /^[a-zA-Z0-9_-]{1,64}[.](js|css)$/;
 const release = /^(unknown|[a-f0-9]{7,12})$/;
 const numericKeys = new Set([
-  'ms', 'guard', 'hydrate', 'imported', 'timeout', 'recovered', 'hiddenMs', 'changes',
+  'ms', 'guard', 'hydrate', 'imported', 'timeout', 'incompatible', 'recovered', 'hiddenMs', 'changes',
   'ttfb', 'dns', 'connect', 'count', 'bytes', 'cached',
 ]);
 
@@ -33,6 +33,7 @@ export function parseTrace(body: Record<string, unknown>) {
   const trace = { route, release: body.release };
   if (observation === undefined && detail === undefined && body.outcome !== 'failure') return trace;
   if (typeof observation !== 'string' || !validDetail(detail)) return null;
+  if (body.outcome === 'success' && observation === 'runtime') return { ...trace, runtime: detail };
   if (body.outcome === 'success' && observation === 'success') return { ...trace, success: detail };
   if (body.outcome === 'failure' && ['failure', 'pending', 'exit'].includes(observation)) {
     return { ...trace, [observation]: detail };
@@ -66,6 +67,8 @@ export async function readBootTraces(days: number, filters: TraceFilters) {
       SELECT (attempted_at AT TIME ZONE 'UTC')::date AS day, count(*) AS attempts,
              count(*) FILTER (WHERE outcome = 'success') AS successes,
              count(*) FILTER (WHERE outcome = 'failure') AS failures,
+             count(*) FILTER (WHERE trace->'runtime' IS NOT NULL) AS runtime,
+             count(*) FILTER (WHERE trace->'failure'->>'incompatible' IS NOT NULL) AS incompatible,
              count(*) FILTER (WHERE timeout) AS timeouts,
              count(*) FILTER (WHERE timeout AND trace->'failure' IS NOT NULL AND trace->'failure'->>'hydrate' IS NULL) AS early,
              count(*) FILTER (WHERE timeout AND trace->'failure'->>'hydrate' IS NOT NULL) AS loading,
@@ -84,7 +87,9 @@ export async function readBootTraces(days: number, filters: TraceFilters) {
         ('hydrate', (detail->>'hydrate')::int - (detail->>'guard')::int),
         ('imported', (detail->>'imported')::int - (detail->>'hydrate')::int),
         ('render', (detail->>'ms')::int - (detail->>'imported')::int),
-        ('total', (detail->>'ms')::int)
+        ('total', (detail->>'ms')::int),
+        ('visible', CASE WHEN detail->>'hiddenMs' IS NOT NULL THEN
+          GREATEST(0, (detail->>'ms')::bigint - COALESCE((detail->>'guard')::bigint, 0) - (detail->>'hiddenMs')::bigint) END)
       ) AS times(stage, duration)
       WHERE duration >= 0 GROUP BY outcome, stage
     ), recent AS (

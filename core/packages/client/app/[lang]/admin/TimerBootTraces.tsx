@@ -14,6 +14,7 @@ interface Observation {
   hydrate?: number;
   imported?: number;
   timeout?: number;
+  incompatible?: number;
   recovered?: number;
   ttfb?: number;
   connect?: number;
@@ -59,6 +60,8 @@ interface Day {
   successes: number;
   failures: number;
   timeouts: number;
+  runtime?: number;
+  incompatible?: number;
   recovered: number;
   hidden: number;
   pending: number;
@@ -104,6 +107,7 @@ function FailureTimeline({ event, kind }: { event: Failure; kind: string }) {
         <li key={label}><time>{ms(time)}</time>{label}</li>)}
     </ol>
     {d && <>
+      <p>{t('启动检测后的前台耗时', 'Visible time since guard started')} {ms(Math.max(0, d.ms - (d.guard ?? 0) - d.hiddenMs))}</p>
       <p>{d.hidden ? t('报错时在后台', 'Hidden at failure') : t('报错时在前台', 'Visible at failure')}
         {' '}{t('累计隐藏', 'Time hidden')} {ms(d.hiddenMs)}&ensp;{t('可见性变化', 'Visibility changes')} {d.changes}</p>
       <p>{d.online ? t('在线', 'Online') : t('离线', 'Offline')} {d.net} DNS {ms(d.dns)}&ensp;{t('连接', 'Connection')} {ms(d.connect)}
@@ -126,7 +130,7 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
-    const query = new URLSearchParams({ view: 'trace', v: '2' });
+    const query = new URLSearchParams({ view: 'trace', v: '3' });
     for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
     setLoading(true);
     setFailed(false);
@@ -148,14 +152,16 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
   };
   const stages: Record<string, string> = {
     ttfb: t('首字节', 'First byte'), hydrate: t('启动检测至计时器初始化', 'Guard to timer initialization'),
+    visible: t('启动检测后的前台耗时', 'Visible time since guard started'),
     imported: t('加载计时器模块', 'Timer module load'), render: t('首次渲染', 'First render'), total: t('启动至结果', 'Time to outcome'),
   };
   const total = data?.daily.reduce((sum, row) => ({
     attempts: sum.attempts + row.attempts, successes: sum.successes + row.successes,
     failures: sum.failures + row.failures, timeouts: sum.timeouts + row.timeouts,
+    runtime: sum.runtime + (row.runtime ?? 0), incompatible: sum.incompatible + (row.incompatible ?? 0),
     early: sum.early + row.early, loading: sum.loading + row.loading, exits: sum.exits + row.exits,
     recovered: sum.recovered + row.recovered, pending: sum.pending + row.pending, hidden: sum.hidden + row.hidden,
-  }), { attempts: 0, successes: 0, failures: 0, timeouts: 0, recovered: 0, pending: 0, hidden: 0, early: 0, loading: 0, exits: 0 });
+  }), { runtime: 0, incompatible: 0, attempts: 0, successes: 0, failures: 0, timeouts: 0, recovered: 0, pending: 0, hidden: 0, early: 0, loading: 0, exits: 0 });
   return <section className="admin-boot__traces">
     <h3>{t('计时器启动分析', 'Timer startup analysis')}</h3>
     <div className="admin-boot__filters">
@@ -180,6 +186,8 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
           <div><dt>{t('超时率', 'Timeout rate')}</dt><dd>{percent(total.timeouts, total.attempts)}</dd></div>
           <div><dt>{t('未收到结果', 'No outcome')}</dt><dd>{total.attempts - total.successes - total.failures}</dd></div>
         </dl>
+        <p>{t('浏览器不兼容', 'Unsupported browser')} {total.incompatible}</p>
+        <p>{t('启动成功后发生运行错误的次数', 'Starts with a subsequent runtime error')} {total.runtime}</p>
         <p>{t('超时', 'Timeouts')} {total.timeouts}&ensp;{t('计时器初始化前', 'Before timer initialization')} {total.early}&ensp;{t('加载计时器模块时', 'Loading timer module')} {total.loading}</p>
         <p>{t('超时时在后台', 'Hidden at timeout')} {total.hidden}&ensp;{t('等待时离开', 'Left while waiting')} {total.exits}&ensp;{t('满 60 秒仍未启动', 'Still waiting at 60 s')} {total.pending}&ensp;{t('超时后恢复', 'Recovered after timeout')} {total.recovered}</p>
         <p>{t('仅统计新版网页。分母为全部启动次数，超时后恢复仍计入首次失败。后续状态可重叠。', 'New web reports only. Rates use all attempts. Recovery does not erase the initial failure. Follow-up counts can overlap.')}</p>
@@ -202,7 +210,7 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
         </details>
         <h3>{t('最近 50 次计时器启动失败', 'Latest 50 timer startup failures')}</h3>
         {data.recent.length === 0 && <p>{t('暂无失败记录。', 'No failures yet.')}</p>}
-        {data.recent.map(event => <FailureTimeline key={event.boot_id} event={event} kind={kinds[event.failure_kind] ?? t('启动失败', 'Startup failed')} />)}
+        {data.recent.map(event => <FailureTimeline key={event.boot_id} event={event} kind={event.trace.failure?.incompatible !== undefined ? t('浏览器不兼容', 'Unsupported browser') : kinds[event.failure_kind] ?? t('启动失败', 'Startup failed')} />)}
       </>}
   </section>;
 }

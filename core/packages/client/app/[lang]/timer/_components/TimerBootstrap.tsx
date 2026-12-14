@@ -151,6 +151,7 @@ function classifyFailure(
   evidence: TimerBootEvidence[],
   stage: FailureStage,
 ): TimerBootFailureKind {
+  if (stage === 'runtime' && typeof window !== 'undefined' && window.__timerBootTelemetry?.outcome === 'success') return 'runtime';
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'network';
 
   const combined = [reason.name, reason.message, ...evidence.flatMap(item => [item.name, item.message])]
@@ -220,7 +221,12 @@ export function buildTimerBootDiagnostic(
 
 function persistDiagnostic(diagnostic: TimerBootDiagnostic): void {
   if (typeof window === 'undefined') return;
-  window.__timerBootTelemetry?.report('failure', diagnostic.kind);
+  const telemetry = window.__timerBootTelemetry;
+  if (telemetry?.outcome === 'success') telemetry.runtime?.();
+  else {
+    if (bootFailureMessageKey(diagnostic) !== 'message') telemetry?.mark?.('incompatible');
+    telemetry?.report('failure', diagnostic.kind);
+  }
   try {
     window.__timerBootDiagnostic = diagnostic;
   } catch {
@@ -239,7 +245,7 @@ function diagnosticText(diagnostic: TimerBootDiagnostic): string {
     `Evidence ${index + 1}: ${item.source} | ${item.name} | ${item.message}${item.url ? ` | ${item.url}` : ''}`
   ));
   return [
-    'CubeRoot timer startup diagnostic',
+    diagnostic.kind === 'runtime' ? 'CubeRoot timer runtime diagnostic' : 'CubeRoot timer startup diagnostic',
     `Code: ${diagnostic.code}`,
     `Type: ${diagnostic.kind}`,
     `Time: ${diagnostic.occurredAt}`,
@@ -277,10 +283,10 @@ function TimerBootFailurePanel({
   return (
     <main className="timer-bootstrap timer-bootstrap-error" data-timer-bootstrap="error" role="alert">
       <h1 className="timer-bootstrap-title">
-        {tr(TIMER_BOOT_COPY.title)}
+        {tr(diagnostic.kind === 'runtime' ? { zh: '计时器运行出错', en: 'Timer error' } : TIMER_BOOT_COPY.title)}
       </h1>
       <p className="timer-bootstrap-message">
-        {tr(failureMessage(diagnostic))}
+        {tr(diagnostic.kind === 'runtime' ? { zh: '请重新加载计时器。', en: 'Reload the timer to try again.' } : failureMessage(diagnostic))}
       </p>
       <p className="timer-bootstrap-message" role="status">{tr(TIMER_BOOT_COPY[reportState])}</p>
       <p className="timer-bootstrap-diagnostic">
@@ -371,6 +377,14 @@ export default function TimerBootstrap({
       if (isNonCriticalBootResourceUrl(item.url)) return;
       evidence.push(item);
       if (evidence.length > MAX_EVIDENCE) evidence.shift();
+      // Older engines may reject a script without settling the import promise.
+      if (item.url && /[/]_next[/]static[/](?:immutable[/])?chunks[/]/.test(item.url)
+        && bootFailureMessageKey({ userAgent: navigator.userAgent, errorName: item.name, errorMessage: item.message, evidence: [] }) !== 'message') {
+        stopCapture();
+        const next = buildTimerBootDiagnostic(item.message, evidence, 'import');
+        persistDiagnostic(next);
+        setDiagnostic(next);
+      }
     };
     const onWindowError = (event: Event) => recordEvidence(evidenceFromWindowError(event));
     const onUnhandledRejection = (event: PromiseRejectionEvent) => recordEvidence(evidenceFromRejection(event));
@@ -378,20 +392,43 @@ export default function TimerBootstrap({
     window.addEventListener('error', onWindowError, true);
     window.addEventListener('unhandledrejection', onUnhandledRejection);
 
-    let timeoutId = 0;
+    let cancelTimer: () => void;
     const stopCapture = () => {
-      window.clearTimeout(timeoutId);
+      cancelTimer();
       window.removeEventListener('error', onWindowError, true);
       window.removeEventListener('unhandledrejection', onUnhandledRejection);
     };
-    timeoutId = window.setTimeout(() => {
+    const onTimeout = () => {
       if (!active) return;
       stopCapture();
       telemetry?.mark?.('timeout');
       const next = buildTimerBootDiagnostic(new Error('Timer shell import timed out.'), evidence, 'timeout');
       persistDiagnostic(next);
       setDiagnostic(next);
-    }, Math.max(1, timeoutMs));
+    };
+    const limit = Math.max(1, timeoutMs);
+    if (telemetry?.watch) cancelTimer = telemetry.watch(onTimeout, limit);
+    else {
+      // A blocked or older inline guard may leave React running on its own.
+      let remaining = limit;
+      let start: number | undefined;
+      let id = 0;
+      const schedule = () => {
+        window.clearTimeout(id);
+        const now = performance.now();
+        if (start !== undefined) remaining -= now - start;
+        start = document.hidden ? undefined : now;
+        if (!document.hidden) id = window.setTimeout(() => {
+          if (!document.hidden) onTimeout();
+        }, Math.max(0, remaining));
+      };
+      cancelTimer = () => {
+        window.clearTimeout(id);
+        document.removeEventListener('visibilitychange', schedule);
+      };
+      document.addEventListener('visibilitychange', schedule);
+      schedule();
+    }
 
     Promise.resolve()
       .then(loadTimerShell)
