@@ -8,7 +8,21 @@ struct VideoFPSSettings {
     static let agent = home.appendingPathComponent("Library/LaunchAgents/\(label).plist")
     static var helper: URL { Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("VideoFPS") }
 
-    var enabled = false
+    var fps = false
+    var videoSize = false
+    var imageSize = false
+    var enabled: Bool { fps || videoSize || imageSize }
+
+    static let all = Self(fps: true, videoSize: true, imageSize: true)
+    var flags: [String] {
+        [(fps, "--fps"), (videoSize, "--video-size"), (imageSize, "--image-size")].compactMap { $0 ? $1 : nil }
+    }
+
+    static func parse(_ flags: [String]) throws -> Self {
+        guard Set(flags).isSubset(of: all.flags) else { throw POSIXError(.EINVAL) }
+        return Self(fps: flags.contains("--fps"), videoSize: flags.contains("--video-size"),
+                    imageSize: flags.contains("--image-size"))
+    }
 
     static func load() throws -> Self {
         if FileManager.default.fileExists(atPath: agent.path) {
@@ -18,7 +32,10 @@ struct VideoFPSSettings {
                   let args = job["ProgramArguments"] as? [String],
                   args.first == helper.path || args == ["/usr/bin/python3", root.appendingPathComponent("tag.py").path] + (job["WatchPaths"] as? [String] ?? [])
             else { throw CocoaError(.fileReadCorruptFile) }
-            return Self(enabled: true)
+            // Existing active installations have no per-tag arguments.
+            if args.first != helper.path || args == [helper.path, "--visible"] { return .all }
+            guard args.dropFirst().first == "--visible" else { throw CocoaError(.fileReadCorruptFile) }
+            return try parse(Array(args.dropFirst(2)))
         }
         return Self()
     }
@@ -27,6 +44,7 @@ struct VideoFPSSettings {
 
 #if FPS_HELPER
 import AVFoundation
+import ImageIO
 import Darwin
 
 private typealias Settings = VideoFPSSettings
@@ -57,7 +75,8 @@ private func configure(_ settings: Settings, updateExtension: Bool = true) throw
         if settings.enabled {
             let job: [String: Any] = [
                 "Label": Settings.label, "ProcessType": "Background",
-                "ProgramArguments": [Settings.helper.path, "--visible"],
+                "ProgramArguments": [Settings.helper.path, "--visible"] + settings.flags,
+                "RunAtLoad": true,
                 "MachServices": [FPSBridge.service: true],
                 "StandardErrorPath": Settings.root.appendingPathComponent("errors.log").path
             ]
@@ -76,7 +95,7 @@ private func configure(_ settings: Settings, updateExtension: Bool = true) throw
         }
         throw error
     }
-    guard updateExtension else { return }
+    guard updateExtension, previous.enabled != settings.enabled else { return }
     let election = settings.enabled ? "use" : "ignore"
     guard try execute(["-e", election, "-i", FPSBridge.extensionID], tool: "/usr/bin/pluginkit") else {
         throw CocoaError(.executableLoad)
@@ -103,9 +122,34 @@ private func writeTags(_ tags: [String], to path: String) throws {
     guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 }
 
-private func nativeRate(_ url: URL) async throws -> Double {
+private struct VideoInfo {
+    let rate: Double?
+    let resolution: String?
+
+    init(rate: Double?, size: CGSize?) {
+        self.rate = rate
+        if let size, let width = Int(exactly: abs(size.width).rounded()),
+           let height = Int(exactly: abs(size.height).rounded()), width > 0, height > 0 {
+            resolution = "\(width)×\(height)"
+        } else {
+            resolution = nil
+        }
+    }
+
+    var fps: String? {
+        guard let rate else { return nil }
+        return rate.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).grouping(.never).precision(.fractionLength(0...3))) + " fps"
+    }
+}
+
+private func nativeInfo(_ url: URL, readFPS: Bool) async throws -> VideoInfo {
     let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
+    // Phone videos often store landscape pixels with a portrait display transform.
+    let size = try? await track.load(.naturalSize)
+    let transform = (try? await track.load(.preferredTransform)) ?? .identity
+    let displaySize = size?.applying(transform)
+    guard readFPS else { return VideoInfo(rate: nil, size: displaySize) }
     var rate = Double(try await track.load(.nominalFrameRate))
     // Count compressed samples without decoding pixels. The container duration can
     // be rounded to milliseconds, e.g. 523 frames at 30 fps becomes 17.434 s.
@@ -118,22 +162,23 @@ private func nativeRate(_ url: URL) async throws -> Double {
         }
     }
     guard rate.isFinite, rate > 0 else { throw CocoaError(.fileReadCorruptFile) }
-    return rate
+    return VideoInfo(rate: rate, size: displaySize)
 }
 
 // Some containers (notably Matroska) need an optional local reader. Never open
 // playlists, network protocols or external media references through ffprobe.
-private func frameRate(_ url: URL) async throws -> String {
-    let rate: Double
+private func videoInfo(_ url: URL, readFPS: Bool, readSize: Bool) async throws -> VideoInfo {
+    let native = try? await nativeInfo(url, readFPS: readFPS)
+    if let native, !readSize || native.resolution != nil { return native }
     do {
-        rate = try await nativeRate(url)
-    } catch {
+        let error = CocoaError(.fileReadCorruptFile)
         guard let tool = ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe"].first(where: fm.isExecutableFile) else { throw error }
         let probe = Process()
         probe.executableURL = URL(fileURLWithPath: tool)
         probe.arguments = ["-v","error","-protocol_whitelist","file","-format_whitelist",
                            "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,asf,flv,mxf,ogg",
-                           "-select_streams","V:0","-show_entries","stream=avg_frame_rate","-of","default=nw=1:nk=1",url.path]
+                           "-select_streams","V:0","-show_entries","stream=width,height,avg_frame_rate:stream_side_data=rotation",
+                           "-of","json",url.path]
         let pipe = Pipe()
         probe.standardOutput = pipe
         probe.standardError = FileHandle.nullDevice
@@ -143,17 +188,48 @@ private func frameRate(_ url: URL) async throws -> String {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         probe.waitUntilExit()
         timeout.cancel()
-        let terms = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/")
-        guard probe.terminationStatus == 0, terms.count == 2, let n = Double(terms[0]), let d = Double(terms[1]),
-              n > 0, d > 0, (n/d).isFinite else { throw error }
-        rate = n / d
+        guard probe.terminationStatus == 0,
+              let result = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let stream = (result["streams"] as? [[String: Any]])?.first else { throw error }
+        var rate = native?.rate
+        if readFPS, rate == nil, let fraction = stream["avg_frame_rate"] as? String {
+            let terms = fraction.split(separator: "/")
+            if terms.count == 2, let n = Double(terms[0]), let d = Double(terms[1]),
+               n > 0, d > 0, (n/d).isFinite { rate = n / d }
+        }
+        let sideData = stream["side_data_list"] as? [[String: Any]] ?? []
+        let rotation = sideData.compactMap { $0["rotation"] as? Int }.first ?? 0
+        var size: CGSize?
+        if let w = stream["width"] as? Int, let h = stream["height"] as? Int, w > 0, h > 0 {
+            size = rotation % 180 == 0 ? CGSize(width: w, height: h) : CGSize(width: h, height: w)
+        }
+        guard rate != nil || size != nil else { throw error }
+        return VideoInfo(rate: rate, size: size)
+    } catch {
+        if let native { return native }
+        throw error
     }
-    return rate.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).grouping(.never).precision(.fractionLength(0...3))) + " fps"
+}
+
+private func imageResolution(_ url: URL) throws -> String {
+    // Read the header, never decompress a full-size image or use its thumbnail.
+    let options = [kCGImageSourceShouldCache: false] as CFDictionary
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
+          let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), options) as? [CFString: Any],
+          let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int,
+          width > 0, height > 0 else { throw CocoaError(.fileReadCorruptFile) }
+    let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+    return (5...8).contains(orientation) ? "\(height)×\(width)" : "\(width)×\(height)"
 }
 
 private struct Record: Codable {
     var stamp: [Int64]
     var added: String?
+    var addedResolution: String?
+    // A file can change while one tag is paused. Its old value remains ours
+    // but is not necessarily current when that option is enabled again.
+    var checkedFPS: Bool?
+    var checkedSize: Bool?
 }
 
 private struct Identity: Equatable {
@@ -171,7 +247,7 @@ private struct Identity: Equatable {
     }
 }
 
-private enum VideoFiles {
+private enum MediaFiles {
     private static let packages = ["app","bundle","framework","plugin","appex","appbundle","photoslibrary",
                                    "imovielibrary","fcpbundle","photolibrary","backupbundle","sparsebundle"]
     private static let excluded = ["node_modules","Backups.backupdb","DerivedData","Pods"]
@@ -206,6 +282,9 @@ private enum VideoFiles {
 }
 
 private actor Tagger {
+    private let settings: Settings
+    init(settings: Settings) { self.settings = settings }
+
     private let cache = Settings.root.appendingPathComponent("files.json")
     private var records: [String: Record] = [:]
 
@@ -220,7 +299,7 @@ private actor Tagger {
     private var updates: [String: Task<Void, Never>] = [:]
 
     func openFolder(_ path: String, client: UUID) {
-        guard VideoFiles.localFolder(path) else { return }
+        guard MediaFiles.localFolder(path) else { return }
         folders[path, default: []].insert(client)
         if observers[path] == nil {
             let fd = open(path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -255,6 +334,11 @@ private actor Tagger {
         await drain()
     }
 
+    func recent(_ paths: [String], client: UUID) async {
+        for path in paths { pending[path, default: []].insert(client) }
+        await drain()
+    }
+
     func visible(_ path: String, client: UUID) async {
         pending[path, default: []].insert(client)
         await drain()
@@ -275,7 +359,7 @@ private actor Tagger {
             }
             var changed = 0
             while let path = pending.keys.first {
-                if VideoFiles.available(path) {
+                if MediaFiles.available(path) {
                     do {
                         try await process(URL(fileURLWithPath: path, isDirectory: false))
                     } catch {
@@ -313,6 +397,10 @@ private actor Tagger {
 
     private func process(_ url: URL) async throws {
         let path = url.path
+        let image = FPSBridge.images.contains(url.pathExtension.lowercased())
+        let wantsFPS = !image && settings.fps
+        let wantsSize = image ? settings.imageSize : settings.videoSize
+        guard wantsFPS || wantsSize else { return }
         let file = try Identity(path)
         if records[file.key] == nil, let legacy = records[file.legacyKey], legacy.stamp == file.stamp {
             records[file.key] = records.removeValue(forKey: file.legacyKey)
@@ -320,19 +408,42 @@ private actor Tagger {
         }
         let old = records[file.key]
         let original = try readTags(path)
-        let owned = old?.added.flatMap { original.contains($0) ? $0 : nil }
-        if old?.stamp == file.stamp && owned != nil { return }
-        var tags = original.filter { $0 != owned }
-        let label = try await frameRate(url)
+        // A disabled option pauses new writes and leaves previous tags in place.
+        let oldFPS = old?.added.flatMap { original.contains($0) ? $0 : nil }
+        let oldSize = old?.addedResolution.flatMap { original.contains($0) ? $0 : nil }
+        let current = old?.stamp == file.stamp
+        let fpsCurrent = current && oldFPS != nil && old?.checkedFPS != false
+        let sizeCurrent = current && oldSize != nil && old?.checkedSize != false
+        if (!wantsFPS || fpsCurrent) && (!wantsSize || sizeCurrent) { return }
+
+        let fps: String?
+        let resolution: String?
+        if image {
+            fps = nil
+            resolution = try imageResolution(url)
+        } else {
+            let info = try await videoInfo(url, readFPS: wantsFPS, readSize: wantsSize)
+            fps = wantsFPS ? info.fps : nil
+            resolution = wantsSize ? info.resolution : nil
+        }
         guard pending[path] != nil else { return }
-        let added = tags.contains(where: { $0.components(separatedBy: "\n").first == label }) ? nil : label
-        if let added { tags.append(added) }
+        var tags = original
+        func update(_ previous: String?, to label: String?) -> String? {
+            guard let label, label != previous else { return previous }
+            if let previous { tags.removeAll { $0 == previous } }
+            guard !tags.contains(where: { $0.components(separatedBy: "\n").first == label }) else { return nil }
+            tags.append(label)
+            return label
+        }
+        let added = update(oldFPS, to: fps)
+        let addedResolution = update(oldSize, to: resolution)
         guard try Identity(path) == file, try readTags(path) == original else { throw CocoaError(.fileWriteUnknown) }
         if tags != original {
             try writeTags(tags, to: path)
         }
-        if let added {
-            records[file.key] = Record(stamp: file.stamp, added: added)
+        if added != nil || addedResolution != nil {
+            records[file.key] = Record(stamp: file.stamp, added: added, addedResolution: addedResolution,
+                                       checkedFPS: fps != nil || fpsCurrent, checkedSize: resolution != nil || sizeCurrent)
             dirty = true
         } else if records.removeValue(forKey: file.key) != nil {
             dirty = true
@@ -358,7 +469,8 @@ private final class Client: NSObject, VideoFPSRequests {
 }
 
 private final class Service: NSObject, NSXPCListenerDelegate {
-    private let tagger = Tagger()
+    private let tagger: Tagger
+    init(tagger: Tagger) { self.tagger = tagger }
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         let client = Client(tagger)
@@ -370,24 +482,74 @@ private final class Service: NSObject, NSXPCListenerDelegate {
     }
 }
 
+// Recents is a virtual Finder view. Observe only indexed, previously opened
+// media in this user's home, using the same local-file safeguards as Finder.
+private final class RecentMedia: NSObject {
+    private let query = NSMetadataQuery()
+    private let client = UUID()
+    private let tagger: Tagger
+
+    init(tagger: Tagger, settings: Settings) {
+        self.tagger = tagger
+        super.init()
+        var types: [NSPredicate] = []
+        if settings.fps || settings.videoSize {
+            types.append(NSPredicate(format: "ANY kMDItemContentTypeTree == 'public.movie'"))
+        }
+        if settings.imageSize {
+            types.append(NSPredicate(format: "ANY kMDItemContentTypeTree == 'public.image'"))
+        }
+        query.searchScopes = [Settings.home]
+        query.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "kMDItemLastUsedDate >= %@", Date(timeIntervalSince1970: 0) as NSDate),
+            NSCompoundPredicate(orPredicateWithSubpredicates: types)
+        ])
+        for name in [Notification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
+            NotificationCenter.default.addObserver(self, selector: #selector(receive(_:)), name: name, object: query)
+        }
+        query.start()
+    }
+
+    @objc private func receive(_ note: Notification) {
+        query.disableUpdates()
+        defer { query.enableUpdates() }
+        let items: [NSMetadataItem]
+        if note.name == .NSMetadataQueryDidFinishGathering {
+            items = query.results.compactMap { $0 as? NSMetadataItem }
+        } else {
+            items = [NSMetadataQueryUpdateAddedItemsKey, NSMetadataQueryUpdateChangedItemsKey].flatMap {
+                note.userInfo?[$0] as? [NSMetadataItem] ?? []
+            }
+        }
+        let paths = items.compactMap { $0.value(forAttribute: NSMetadataItemPathKey) as? String }
+        if !paths.isEmpty { Task(priority: .utility) { await tagger.recent(paths, client: client) } }
+    }
+}
+
 @main private enum VideoFPS {
     static func main() {
         do {
             try fm.createDirectory(at: Settings.root, withIntermediateDirectories: true)
             let args = Array(CommandLine.arguments.dropFirst())
             switch args {
-            case ["--visible"]:
+            case _ where args.first == "--visible":
+                let settings = try Settings.load()
+                guard settings.enabled else { return }
                 let plugin = Settings.helper.deletingLastPathComponent().deletingLastPathComponent()
                     .appendingPathComponent("PlugIns/VideoFPSFinder.appex")
                 guard let requirement = FPSBridge.requirement(plugin) else { throw CocoaError(.executableLoad) }
-                let service = Service()
+                let tagger = Tagger(settings: settings)
+                let service = Service(tagger: tagger)
                 let listener = NSXPCListener(machServiceName: FPSBridge.service)
                 listener.setConnectionCodeSigningRequirement(requirement)
                 listener.delegate = service
                 listener.resume()
-                withExtendedLifetime((service, listener)) { dispatchMain() }
+                let recent = RecentMedia(tagger: tagger, settings: settings)
+                withExtendedLifetime((service, listener, recent)) { RunLoop.main.run() }
+            case _ where args.first == "--configure":
+                try configure(Settings.parse(Array(args.dropFirst())))
             case ["--enable"], ["--disable"]:
-                try configure(Settings(enabled: args[0] == "--enable"))
+                try configure(args[0] == "--enable" ? .all : Settings())
             case ["--refresh-service"]:
                 let settings = try Settings.load()
                 if settings.enabled { try configure(settings, updateExtension: false) }

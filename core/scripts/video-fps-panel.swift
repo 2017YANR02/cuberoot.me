@@ -30,7 +30,7 @@ struct VideoFPSPanel: View {
                     let output = pipe.fileHandleForReading.readDataToEndOfFile()
                     process.waitUntilExit()
                     guard process.terminationStatus != 0 else { return "" }
-                    return output.isEmpty ? localized("未能运行帧率工具。", "Could not run the frame rate tool.") :
+                    return output.isEmpty ? localized("未能更新访达标签设置。", "Could not update Finder tag settings.") :
                         String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 } catch { return error.localizedDescription }
             }.value
@@ -40,15 +40,26 @@ struct VideoFPSPanel: View {
         }
     }
 
+    private func option(_ title: String, _ key: WritableKeyPath<Settings, Bool>) -> some View {
+        Toggle(isOn: Binding(get: { settings[keyPath: key] }, set: { value in
+            var next = settings
+            next[keyPath: key] = value
+            run(["--configure"] + next.flags)
+        })) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .help(localized("关闭后停止自动添加，保留已有标签。", "Turning this off keeps existing tags."))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text(localized("视频工具", "Video Tools")).font(.largeTitle.bold())
-            HStack {
-                Text(localized("访达帧率标签", "Finder frame rate tags")).font(.headline)
-                Spacer()
-                Toggle(localized("在访达中按需标注帧率", "Tag videos as they appear in Finder"),
-                       isOn: Binding(get: { settings.enabled }, set: { run([$0 ? "--enable" : "--disable"]) }))
-                    .labelsHidden().toggleStyle(.switch)
+            VStack(alignment: .leading, spacing: 14) {
+                Text(localized("访达自动标签", "Automatic Finder Tags")).font(.headline)
+                option(localized("视频帧率", "Video frame rate"), \.fps)
+                option(localized("视频分辨率", "Video resolution"), \.videoSize)
+                option(localized("图片分辨率", "Image resolution"), \.imageSize)
             }
             if !errorText.isEmpty {
                 Text(errorText).font(.callout).textSelection(.enabled)

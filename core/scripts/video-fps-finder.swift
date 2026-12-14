@@ -12,8 +12,11 @@ import Security
 enum FPSBridge {
     static let service = "me.cuberoot.video-fps"
     static let extensionID = "me.cuberoot.mobile-live-launcher.VideoFPSFinder"
-    static let formats: Set<String> = ["mp4","m4v","mov","qt","mkv","avi","webm","m2ts","mpg","mpeg","3gp","3g2",
+    static let videos: Set<String> = ["mp4","m4v","mov","qt","mkv","avi","webm","m2ts","mpg","mpeg","3gp","3g2",
                                        "mxf","wmv","flv","f4v","vob","ogv","asf","m2v","mpv","dv","tod","mpe"]
+    static let images: Set<String> = ["jpg","jpeg","jpe","jfif","png","heic","heif","tif","tiff","webp","gif",
+                                      "bmp","avif","jxl","jp2","ico","icns","psd","dng","arw","cr2","cr3","nef","raf","orf","rw2"]
+    static let formats = videos.union(images)
 
     // Pin both ends to the installed binaries, including locally ad-hoc signed builds.
     static func requirement(_ url: URL) -> String? {
@@ -57,7 +60,12 @@ private let trace = Logger(subsystem: FPSBridge.service, category: "finder")
             link.invalidationHandler = { [weak self, weak link] in
                 self?.reset(link, retry: retry)
             }
-            link.interruptionHandler = { [weak link] in link?.invalidate() }
+            // An established service can restart after each settings change.
+            // Only failed connections consume the bounded retry.
+            link.interruptionHandler = { [weak self, weak link] in
+                self?.reset(link, retry: true)
+                link?.invalidate()
+            }
             link.resume()
             connection = link
         }
