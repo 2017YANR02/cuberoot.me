@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent, type Drag
 import { ArrowLeft, ChevronDown, Copy, Download, Eye, FileDiff, FilePlus, FolderOpen, MessageSquarePlus, Play, Plus, Redo2, Save, Scan, SkipBack, SkipForward, Undo2, Upload } from '@app-foundation/icons/lucide';
 import { createPortal } from 'react-dom';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
-import StudioCallout from './StudioCallout';
+import StudioCallout, { positionWithTail } from './StudioCallout';
 import StudioSetupDialog from './StudioSetupDialog';
 import StudioTimeline, { cueLabel, type CueDragPreview, type TimelineCue } from './StudioTimeline';
 import { VisualCube } from '@/components/VisualCube';
@@ -15,7 +15,7 @@ import { CourseCubeProvider, DiagramGallery, FtoDiagram, FtoStatePreview, SceneA
 import { courseDocumentChapters } from '../course-document-view';
 import InteractiveTutorial from '../../InteractiveTutorial';
 import { paintOverrides } from '../piece-focus';
-import { cueRange, observationPausesAt, teachingCuesAt, type CalloutPosition, type CueTiming, type StickerPaint, type Demo, type TeachingCue, type Text } from '../lesson';
+import { cueRange, observationPausesAt, teachingCuesAt, type CalloutPosition, type CalloutTail, type CueTiming, type StickerPaint, type Demo, type TeachingCue, type Text } from '../lesson';
 import { allPieces, bilingual as t, blankDocument, editObservationPause, makeScene, moveItem, newSection, readStudioDocument,
   dialogParent, sceneCheckpoint, sectionNavigationTitle, withStartingState, type StudioCourse, type CubeSnapshot, type Scene, type StudioChapter, type StudioDocument, type StudioSection, type StudioSelection } from './studio-model';
 import { InlineCopy, StudioIconButton, StudioProperties } from './StudioProperties';
@@ -448,6 +448,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     else editCallout(hint.localKey, false, { timing }, undefined, hint.sceneId);
   }
 
+  const selectedPosition = selectedCallout && 'position' in selectedCallout.cue ? selectedCallout.cue.position : undefined;
   const introEditor = section && <div className="studio-intro">
     <InlineCopy multiline label={t('小节开头说明', 'Section introduction')} value={section.demo.intro} language={language}
       onChange={intro => editSection(item => ({ ...item, demo: { ...item.demo, intro } }))} />
@@ -571,7 +572,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
         </div> : <div className="studio-paper">
           <div className="studio-cube" ref={cubePane}>
             <AlgPlayer key={canvasKey}
-              focusXray={markers?.focusXray && !capture} ref={player} puzzle={puzzle} set="" orientation={orientation} fillPane
+              focusXray={markers?.focusXray && !capture}
+              ref={player} puzzle={puzzle} set="" orientation={orientation} fillPane squareStage
               setup={cubeSetup} startSolved={!cubeSetup.trim()} alg={sceneAlg}
               setupCuts={!capture && timelineEnabled && pauseCuts.length ? pauseCuts : undefined} sceneRot={capture?.rotation ?? (markers ? rotation : checkpoint?.rotation)}
               controlMode="none" interactionMode={capture ? 'turn' : 'view'} showHands={false}
@@ -673,6 +675,20 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
       <aside className="studio-inspector" aria-label={tr(t('镜头属性', 'Scene properties'))}>
         {(timelineCue || selectedCallout) && scene && <div className="studio-cue-properties">
           <strong>{tr(cueLabel(timelineCue?.kind ?? 'callout'))}</strong>
+          {selectedCallout && <label className="studio-field">
+            {tr(t('尖角方向', 'Tail direction'))}
+            <select className="studio-input" value={selectedPosition?.tail ?? ''} onChange={event => {
+              const tail = event.target.value as CalloutTail;
+              const position = positionWithTail(cubePane.current, tail, selectedPosition);
+              editCallout(selectedCallout.localKey, selectedCallout.timed, { position }, undefined, selectedCallout.sceneId);
+            }}>
+              <option value="" disabled>{tr(t('自动', 'Auto'))}</option>
+              <option value="top">{tr(t('↑ 上', '↑ Up'))}</option>
+              <option value="bottom">{tr(t('↓ 下', '↓ Down'))}</option>
+              <option value="left">{tr(t('← 左', '← Left'))}</option>
+              <option value="right">{tr(t('→ 右', '→ Right'))}</option>
+            </select>
+          </label>}
           {selectedCallout && selectedMessage && <textarea className="studio-input studio-callout-editor" rows={4}
             key={JSON.stringify([scene.id, selectedCallout.timed, selectedCallout.key, language])}
             aria-label={tr(t('气泡文字', 'Callout text'))} lang={language === 'zh' ? 'zh-Hans' : 'en'}

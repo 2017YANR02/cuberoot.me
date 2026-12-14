@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import type { PreviewSetupCut } from '@/components/AlgPlayer/player-setup';
 import { T, tr } from '@/i18n/tr';
-import { CUBE_FRAMING_EDGE, LessonPane } from '../InteractiveTutorial';
+import { LessonPane } from '../InteractiveTutorial';
 import useTeachingFollow from '../useTeachingFollow';
 import { groupPhaseMoves, MoveGroups } from './CourseSections';
 import { algOf, type Demo } from './lesson';
@@ -72,7 +72,7 @@ export default function FtoPlayback({ demo, navigation, captionMode, showPhaseMa
         alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')} sceneRot={demo.sceneRot}
         ftoPieceFocus={active.ftoPieceFocus} ftoFocusStickers={active.ftoFocusStickers ?? demo.ftoFocusStickers}
         autoPlay={!!navigation && navigation.initialMove === undefined} onPlaybackEnd={navigation?.advance}
-        fillPane controlMode={total ? 'full' : 'none'} maxFramingEdge={CUBE_FRAMING_EDGE}
+        fillPane controlMode={total ? 'full' : 'none'} squareStage
         stepMarkers={markers}
         pauseAfterSteps={pauses} pauseAtStart sectionPauseMs={2200} moveDurationMs={550}
         stageOverlay={ready && overlay && <div className="four-reduction-stage-title" role="status"><T {...overlay.label} /></div>}

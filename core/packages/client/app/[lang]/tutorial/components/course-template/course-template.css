@@ -447,10 +447,6 @@
   .four-reduction-moves .four-reduction-button { min-width: 44px; min-height: 44px; }
 }
 
-@media (orientation: landscape) and (max-height: 500px) {
-  .chat-bubble.four-reduction-playback-callout { padding-block: .25em; }
-}
-
 @media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
   body:has(.tutorial-course:is([data-course-puzzle='4x4'], [data-course-puzzle='fto'])) :is(.clawd-deskpet, .deskpet-compact) {
     display: none;

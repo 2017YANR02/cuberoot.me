@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import ChatBubble, { type ChatBubbleProps, type ChatBubbleTail } from '@/components/ChatBubble';
 import type { AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import type { CalloutPosition, CalloutTail } from './course-template/lesson';
-import { calloutTipOffset } from './tutorial-callout-position';
+import { calloutTipOffset, fitCallout } from './tutorial-callout-position';
 import './tutorial-cube-callout.css';
 
 type Placement = 'left' | 'right' | 'above' | 'below' | 'hidden';
@@ -91,6 +91,19 @@ export default function TutorialCubeCallout({
         layer.style.top = `${y - origin.top}px`;
         setPlacement(next);
       };
+
+      layer.style.transform = '';
+      layer.style.removeProperty('--tutorial-tip');
+      if (fixedPosition?.tail && keepInsideCanvas) {
+        // Saved positions are canvas-relative. Scrolling the page or showing
+        // browser chrome must not change the anchor or the wrapping budget.
+        const box = fitCallout({ ...fixedPosition, tail: fixedPosition.tail }, cube, measure);
+        layer.style.transformOrigin = 'top left';
+        layer.style.transform = `scale(${box.scale})`;
+        layer.style.setProperty('--tutorial-tip', `${box.tip}px`);
+        place(placementByTail[fixedPosition.tail], cube.left + box.x, cube.top + box.y, box.width);
+        return;
+      }
 
       const placeInCanvas = (point: CalloutPosition) => {
         const minX = Math.max(left, cube.left + gutter);

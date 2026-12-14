@@ -17,13 +17,27 @@ function dragOrigin(handle: HTMLElement): DragOrigin | undefined {
   const canvas = handle.closest('.sim-stage')?.getBoundingClientRect();
   const tail = bubble?.dataset.tail;
   if (!bubble || !canvas?.width || !canvas.height || (tail !== 'left' && tail !== 'right' && tail !== 'top' && tail !== 'bottom')) return;
-  const bounds = bubble.getBoundingClientRect();
-  const tip = calloutTipOffset(tail, bounds.width, bounds.height);
+  // Use the rendered arrow, which can slide along the edge when text wraps.
+  const arrow = bubble.querySelector('svg path')?.getBoundingClientRect();
+  if (!arrow) return;
+  const x = tail === 'left' ? arrow.left : tail === 'right' ? arrow.right : arrow.left + arrow.width / 2;
+  const y = tail === 'top' ? arrow.top : tail === 'bottom' ? arrow.bottom : arrow.top + arrow.height / 2;
   return {
     canvas, tail,
-    x: (bounds.left + tip.x - canvas.left) / canvas.width,
-    y: (bounds.top + tip.y - canvas.top) / canvas.height,
+    x: (x - canvas.left) / canvas.width,
+    y: (y - canvas.top) / canvas.height,
   };
+}
+
+// Positions store the tip, so recompute it from the current box when switching sides.
+export function positionWithTail(pane: HTMLElement | null, tail: CalloutTail, fallback?: CalloutPosition): CalloutPosition {
+  const bubble = pane?.querySelector<HTMLElement>('.studio-bubble');
+  const canvas = bubble?.closest('.sim-stage')?.getBoundingClientRect();
+  if (!bubble || !canvas?.width || !canvas.height) return { x: fallback?.x ?? .5, y: fallback?.y ?? .2, tail };
+  const bounds = bubble.getBoundingClientRect();
+  const tip = calloutTipOffset(tail, bounds.width, bounds.height);
+  return offset({ canvas, tail, x: (bounds.left + tip.x - canvas.left) / canvas.width,
+    y: (bounds.top + tip.y - canvas.top) / canvas.height }, 0, 0);
 }
 
 function offset(origin: DragOrigin, dx: number, dy: number): CalloutPosition {

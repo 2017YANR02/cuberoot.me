@@ -13,7 +13,7 @@ import { VisualCube } from '@/components/VisualCube';
 import { T, tr } from '@/i18n/tr';
 import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_COLOR_NAMES, CUBE_FILL } from '@/lib/cube-colors';
 import { SectionDialogLinks } from './SectionDialogs';
-import { CUBE_FRAMING_EDGE, LessonPane } from '../InteractiveTutorial';
+import { LessonPane } from '../InteractiveTutorial';
 import SharedCourseOverview from '../CourseOverview';
 import TutorialCubeCallout from '../TutorialCubeCallout';
 import useTeachingFollow from '../useTeachingFollow';
@@ -690,7 +690,7 @@ export function Playback({ demo, section, navigation, captionMode = 'steps', sho
         set="" orientation={orientation} sceneRot={openingRotation} fillPane autoPlay={navigation?.initialMove === undefined}
         controlMode={still ? 'none' : 'full'}
         setup={demo.setup} startSolved={!demo.setup} alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')}
-        maxFramingEdge={CUBE_FRAMING_EDGE} stepMarkers={markers} moveDurationMs={moveDurationMs} stickeringAtStep={stickeringAtStep}
+        squareStage stepMarkers={markers} moveDurationMs={moveDurationMs} stickeringAtStep={stickeringAtStep}
         setupCuts={setupCuts.length ? setupCuts : undefined} setupCutFadeMs={narrated ? narrationFadeMs : undefined}
         setupCutFadeStickers={setupCutFadeStickers}
         fadeInStickeringSteps={fadeInStickeringSteps.length ? fadeInStickeringSteps : undefined}
