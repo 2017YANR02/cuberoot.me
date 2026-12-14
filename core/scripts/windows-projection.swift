@@ -197,7 +197,8 @@ final class WindowsProjection: ObservableObject {
     private var received = 0
     private var scaler: StudioScaler?
 
-    private var studio: NSScreen? {
+    var presenting: Bool { active && received > 0 }
+    static var studioDisplay: NSScreen? {
         NSScreen.screens.first { screen in
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
                   CGDisplayIsInMirrorSet(id) == 0 else { return false }
@@ -208,7 +209,7 @@ final class WindowsProjection: ObservableObject {
 
     func start(in directory: URL) {
         guard !active else { return }
-        guard let screen = studio else {
+        guard let screen = Self.studioDisplay else {
             message = localized("请先连接 Studio Display 并关闭镜像。", "Connect Studio Display and turn off mirroring first.")
             return
         }
@@ -276,7 +277,7 @@ final class WindowsProjection: ObservableObject {
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self, let panel = self.window else { return }
-            guard let target = self.studio else { self.stop(); return }
+            guard let target = Self.studioDisplay else { self.stop(); return }
             if self.scaler != nil && !panel.isVisible && Date().timeIntervalSince(self.last) > 0.6 {
                 panel.setFrame(target.frame, display: true)
                 panel.makeKeyAndOrderFront(nil)

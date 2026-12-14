@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.IO.Pipes;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Drawing.Drawing2D;
 using System.Threading;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -23,9 +24,9 @@ class Cross : Form {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("kernel32.dll")] static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe,out uint pid);
     [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int id);
-    static int Bridge() {
-        using(var replies=new NamedPipeClientStream(".",PipeName+"Ack",PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification))
-        using(var pipe=new NamedPipeClientStream(".",PipeName,PipeDirection.Out,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification)){
+    static int Bridge(string name) {
+        using(var replies=new NamedPipeClientStream(".",name+"Ack",PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification))
+        using(var pipe=new NamedPipeClientStream(".",name,PipeDirection.Out,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification)){
             pipe.Connect(4000);replies.Connect(4000);
             uint pid;
             if(!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out pid))return 2;
@@ -44,7 +45,7 @@ class Cross : Form {
         return 0;
     }
     [STAThread] static int Main(string[] args){
-        if(args.Length==1 && args[0]=="bridge"){try{return Bridge();}catch{return 1;}}
+        if(args.Length==1 && (args[0]=="bridge"||args[0]=="warm")){try{return Bridge(PipeName+(args[0]=="warm"?".Mini":""));}catch{return 1;}}
         bool created;
         using(var mutex=new Mutex(true,"Local\\CubeRoot.Cross.3",out created)){
             if(!created)return 0;
@@ -73,7 +74,27 @@ class Cross : Form {
         var b=Encoding.ASCII.GetBytes(line+"\n");
         lock(gate){try{if(channel!=null && connected && !projecting)channel.Write(b,0,b.Length);}catch(IOException){}catch(InvalidOperationException){}}
     }
-    void Decode(byte[] data,int count){
+    // DrawImageUnscaled still uses the physical size of a JPEG at the
+    // destination DPI. Keep all three steps in the wire's pixel coordinates.
+    internal static void DrawPixels(Graphics g,Image image,Rectangle dest){
+        g.PageUnit=GraphicsUnit.Pixel;
+        g.CompositingMode=CompositingMode.SourceCopy;
+        g.InterpolationMode=dest.Size==image.Size?InterpolationMode.NearestNeighbor:InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode=PixelOffsetMode.Half;
+        g.DrawImage(image,dest,0,0,image.Width,image.Height,GraphicsUnit.Pixel);
+    }
+    internal static Rectangle Fit(Size viewport,Size source){
+        if(viewport.Width<=0||viewport.Height<=0)return Rectangle.Empty;
+        double scale=Math.Min((double)viewport.Width/source.Width,(double)viewport.Height/source.Height);
+        int w=Math.Max(1,(int)Math.Round(source.Width*scale)),h=Math.Max(1,(int)Math.Round(source.Height*scale));
+        return new Rectangle((viewport.Width-w)/2,(viewport.Height-h)/2,w,h);
+    }
+    // Both streams use the same 1080p canvas. Only the selected pipe may
+    // replace it, starting with a complete frame. All draws run on the UI thread.
+    volatile bool switching;
+    int switchedAt;
+    void Decode(byte[] data,int count,bool mini=false,bool first=false){
+        bool painted=false;
         int pos=0;
         var pieces=new System.Collections.Generic.List<Tuple<int,int,int,int>>();
         while(pos<count){
@@ -88,30 +109,41 @@ class Cross : Form {
                 var p=pieces[i];
                 using(var src=new MemoryStream(data,p.Item3,p.Item4,false,true))
                 using(var img=Image.FromStream(src,false,false)){
-                    if(img.Width+p.Item1>1920||img.Height+p.Item2>1080)throw new InvalidDataException();
+                    if(p.Item1<0||img.Width+p.Item1>1920||img.Height+p.Item2>1080)throw new InvalidDataException();
                     patches[i]=new Bitmap(img.Width,img.Height,PixelFormat.Format32bppPArgb);
-                    using(var g=Graphics.FromImage(patches[i]))g.DrawImageUnscaled(img,0,0);
+                    using(var g=Graphics.FromImage(patches[i]))DrawPixels(g,img,new Rectangle(Point.Empty,img.Size));
                 }
             });
             Invoke((Action)(()=>{
-                if(state!=1&&state!=2)return;
+                if(mini ? state!=12 : (state!=1&&state!=2&&state!=10))return;
+                if(switching){
+                    // Parallel encoders can finish strips in any order.
+                    var coverage=new bool[1080];
+                    for(int i=0;i<patches.Length;i++){
+                        if(pieces[i].Item1!=0||patches[i].Width!=1920)throw new InvalidDataException();
+                        for(int y=pieces[i].Item2;y<pieces[i].Item2+patches[i].Height;y++)coverage[y]=true;
+                    }
+                    if(Array.IndexOf(coverage,false)>=0)throw new InvalidDataException();
+                }
                 Rectangle area=Rectangle.Empty;
                 using(var g=Graphics.FromImage(back)){
-                    g.CompositingMode=System.Drawing.Drawing2D.CompositingMode.SourceCopy;
                     for(int i=0;i<patches.Length;i++){
-                        var p=pieces[i];g.DrawImageUnscaled(patches[i],p.Item1,p.Item2);
+                        var p=pieces[i];
                         var rect=new Rectangle(p.Item1,p.Item2,patches[i].Width,patches[i].Height);
+                        DrawPixels(g,patches[i],rect);
                         area=area.IsEmpty?rect:Rectangle.Union(area,rect);
                     }
                 }
-                if(!shown){
-                    Bounds=Screen.PrimaryScreen.Bounds;Show();Activate();shown=true;
-                }
+                if(!shown || switching)PresentFullscreen();
                 if(ClientSize==back.Size)Invalidate(area);else Invalidate();
                 Update();
+                bool refresh=geometry==null;
+                painted=true;
+                switching=false;
+                if(refresh)RefreshCursor();
             }));
         }finally{foreach(var p in patches)if(p!=null)p.Dispose();}
-        Send("a");
+        if(mini)WarmSend(first&&painted?"painted":"a");else Send("a");
     }
     static void Report(string msg){
         try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"receiver.txt"),DateTime.Now.ToString()+" "+msg+"\r\n");}catch{}
@@ -619,10 +651,113 @@ class Cross : Form {
             if(h!=0)MouseFlag(0x1000,h);
         }
     }
-    void Listen(){
+    static PipeSecurity UserPipeSecurity(){
         var acl=new PipeSecurity();
         acl.SetAccessRuleProtection(true,false);
         acl.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,PipeAccessRights.FullControl,AccessControlType.Allow));
+        return acl;
+    }
+    readonly object warmGate=new object();
+    volatile NamedPipeServerStream warmReply;
+    volatile int warmBeat;
+    volatile bool warmInput;
+    bool MiniVisible { get { return state==10||state==12; } }
+    bool InputEnabled { get { return state==12 ? warmInput && warmReply!=null : input; } }
+    // Called on the UI thread. Switches are serialized here, so a Mini key
+    // can never be sent to the parked third-screen channel.
+    void Forward(string line){
+        if(state==12)WarmSend(line);else Send(line);
+    }
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr SetCursor(IntPtr cursor);
+    [StructLayout(LayoutKind.Sequential)]
+    struct CursorInfo { public int size,flags; public IntPtr cursor; public Point position; }
+    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
+    bool Foreground { get { return GetForegroundWindow()==Handle; } }
+    bool OverViewer { get { return WindowFromPoint(Cursor.Position)==Handle; } }
+    bool MiniPointer { get { return shown&&!switching&&connected&&MiniVisible; } }
+    void RefreshCursor(){
+        // A composited Mini pointer is present even in view-only mode. Only
+        // set the cursor over our client area. Do not hide a foreground app's cursor.
+        bool here=shown&&!switching&&connected&&OverViewer;
+        CursorMode(here&&!MiniVisible&&InputEnabled&&Foreground);
+        if(here&&MiniVisible)SetCursor(IntPtr.Zero);
+    }
+    void FocusViewer(){
+        if(!Foreground)SetForegroundWindow(Handle);
+        if(Foreground&&!Focused)Focus();
+    }
+    void WarmSend(string text){
+        byte[] b=Encoding.ASCII.GetBytes(text+"\n");
+        lock(warmGate){
+            try{if(warmReply!=null)warmReply.Write(b,0,b.Length);}
+            catch(IOException){}catch(InvalidOperationException){}
+        }
+    }
+    void ChangeSource(int next,bool enable){
+        if(state!=next&&(next==12||state==12)){
+            input=false;
+            Invoke((Action)(()=>{
+                CursorMode(false);
+                if(state==12){
+                    WarmSend("r");
+                    if(shown&&OverViewer)SetCursor(Cursors.Default.Handle);
+                }else Send("r");
+                warmInput=false;
+                switching=true;
+                switchedAt=Environment.TickCount;
+                state=next;
+            }));
+            WarmSend(next==12?"go":"pause");
+        }
+        state=next;input=enable&&next!=12;
+    }
+    // Same-user video pipe. Only the selected Mini can lease foreground input.
+    // A standby peer only sends heartbeats until the primary requests mode 12.
+    void ListenMini(){
+        var acl=UserPipeSecurity();
+        const string name=PipeName+".Mini";
+        while(!quitting){
+            try{
+                using(var replies=new NamedPipeServerStream(name+"Ack",PipeDirection.Out,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,65536,65536,acl))
+                using(var pipe=new NamedPipeServerStream(name,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,65536,65536,acl)){
+                    pipe.WaitForConnection();replies.WaitForConnection();
+                    lock(warmGate){
+                        warmBeat=Environment.TickCount;
+                        warmReply=replies;
+                        WarmSend("hello");WarmSend("mini-input");
+                        if(state==12)WarmSend("go");
+                    }
+                    bool first=false;
+                    byte[] buffer=null,h=new byte[4];
+                    while(!quitting){
+                        Read(pipe,h,4);
+                        int n=Number(h,0);
+                        warmBeat=Environment.TickCount;
+                        if(n==2||n==10||n==11){
+                            warmInput=n==11&&state==12&&!switching;
+                            continue;
+                        }
+                        if(n==9){first=true;continue;}
+                        if(n<=20||n>12000000)throw new InvalidDataException();
+                        if(buffer==null||buffer.Length<n)buffer=new byte[n];
+                        Read(pipe,buffer,n);
+                        if(state==12&&!projecting&&(!switching||first))Decode(buffer,n,true,first);
+                        else WarmSend("a");
+                        first=false;
+                    }
+                }
+            }catch(IOException){}catch(Exception e){Report(e.GetType().Name);}
+            finally{
+                lock(warmGate){warmInput=false;warmReply=null;}
+                if(!quitting)Invoke((Action)(()=>{if(state==12)Dismiss();}));
+            }
+            Thread.Sleep(30);
+        }
+    }
+    void Listen(){
+        var acl=UserPipeSecurity();
         var buffer=new byte[12000000];var h=new byte[4];
         while(!quitting){
             try{
@@ -633,6 +768,13 @@ class Cross : Form {
                     Send("hello");
                     while(!quitting){
                         Read(pipe,h,4);int n=Number(h,0);
+                        if(n==2 && state==0)Send("mini-input");
+                        // 10/11 identify a Mini with a composited cursor and
+                        // distinguish view-only from a live input grant.
+                        if(n==10||n==11){
+                            lastBeat=Environment.TickCount;
+                            ChangeSource(10,n==11);continue;
+                        }
                         if(n==5 && state==0){Project(pipe,replies);break;}
                         if(n==6){Read(pipe,buffer,20);PointerPacket(buffer);continue;}
                         if(n==8){
@@ -649,7 +791,8 @@ class Cross : Form {
                         }
                         if(n>0&&n<=20){
                             EndPointer();
-                            state=n&15;input=(n&16)!=0;lastBeat=Environment.TickCount;
+                            lastBeat=Environment.TickCount;
+                            ChangeSource(n&15,(n&16)!=0);
                             continue;
                         }
                         if(n<=20||n>buffer.Length)throw new InvalidDataException();
@@ -660,14 +803,88 @@ class Cross : Form {
             }catch(IOException){}catch(Exception e){Report(e.GetType().Name);}
             finally{
                 EndPointer();
+                if(state==12)WarmSend("pause");
+                switching=false;
                 lock(gate){channel=null;connected=false;projecting=false;state=0;input=false;}
                 if(!quitting)Invoke((Action)Dismiss);
             }
-            Thread.Sleep(300);
+            Thread.Sleep(30);
         }
     }
+    // Only mark our own viewer. Never hide Shell_TrayWnd or change the
+    // user's auto-hide setting. All Shell and window operations run on the STA.
+    [ComImport,Guid("602D4995-B13A-429B-A66E-1935E44F4317"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList2 {
+        void HrInit();
+        void AddTab(IntPtr hwnd);
+        void DeleteTab(IntPtr hwnd);
+        void ActivateTab(IntPtr hwnd);
+        void SetActiveAlt(IntPtr hwnd);
+        void MarkFullscreenWindow(IntPtr hwnd,[MarshalAs(UnmanagedType.Bool)] bool full);
+    }
+    bool marked;
+    string geometry;
+    void MarkFullscreen(bool full){
+        if(!IsHandleCreated||(!full&&!marked))return;
+        ITaskbarList2 shell=null;
+        try{
+            var cls=Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11D0-958A-006097C9A090"));
+            shell=(ITaskbarList2)Activator.CreateInstance(cls);
+            shell.HrInit();
+            shell.MarkFullscreenWindow(Handle,full);
+            marked=full;
+        }catch(COMException){marked=false;}
+         catch(InvalidCastException){marked=false;}
+        finally{if(shell!=null)Marshal.ReleaseComObject(shell);}
+    }
+    void PresentFullscreen(){
+        if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
+        Bounds=Screen.PrimaryScreen.Bounds;
+        if(!shown){Show();shown=true;Activate();}
+        geometry=null;
+        MarkFullscreen(true);
+        TopMost=true;
+        if(MiniVisible)FocusViewer();
+    }
+    void CheckFullscreen(){
+        if(!shown||switching||!Visible||WindowState==FormWindowState.Minimized)return;
+        var r=Screen.PrimaryScreen.Bounds;
+        if(Bounds!=r)Bounds=r;
+        // Probe actual window coverage, including the taskbar band. No pixels,
+        // titles or other application identifiers are stored.
+        bool covered=true,taskbar=false;
+        foreach(int x in new int[]{r.Left+5,r.Left+r.Width/2,r.Right-6}){
+            var owner=GetAncestor(WindowFromPoint(new Point(x,r.Bottom-10)),2);
+            if(owner==Handle)continue;
+            covered=false;
+            var cls=new StringBuilder(64);
+            GetClassName(owner,cls,cls.Capacity);
+            if(cls.ToString()=="Shell_TrayWnd"||cls.ToString()=="Shell_SecondaryTrayWnd")taskbar=true;
+        }
+        var pointer=new CursorInfo{size=Marshal.SizeOf(typeof(CursorInfo))};
+        bool hidden=GetCursorInfo(ref pointer)&&(pointer.flags&1)==0;
+        string info=" frame="+back.Size+" screen="+r+" window="+Bounds+" client="+ClientSize+
+            " fit="+Fit(ClientSize,back.Size)+" mode="+state+" fullscreen="+marked+" bottom="+covered+" taskbar="+taskbar+
+            " input="+InputEnabled+" foreground="+Foreground+" overViewer="+OverViewer+" localCursorHidden="+hidden;
+        if(geometry!=info){
+            geometry=info;
+            try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"display.txt"),
+                DateTime.Now.ToString("s")+info);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        // Restore only when Explorer has raised its bar above the active viewer.
+        // Never take focus back from Alt+Tab or another application.
+        if(taskbar&&(ActiveForm==this||TopMost)){
+            MarkFullscreen(true);
+            TopMost=false;TopMost=true;
+        }
+    }
+    void ReleaseFullscreen(){
+        if(TopMost)TopMost=false;
+        MarkFullscreen(false);
+    }
     void Dismiss(){
-        if(shown){Hide();shown=false;using(var g=Graphics.FromImage(back))g.Clear(Color.Black);}
+        if(shown&&OverViewer)SetCursor(Cursors.Default.Handle);
+        if(shown){shown=false;ReleaseFullscreen();Hide();using(var g=Graphics.FromImage(back))g.Clear(Color.Black);}
         CursorMode(false);
     }
     void CursorMode(bool hide){
@@ -678,13 +895,14 @@ class Cross : Form {
     void SelectMode(string mode){
         if(projecting){StopProject();return;}
         if(!connected){icon.ShowBalloonTip(1800,"CubeRoot","请检查 Mac、雷雳线和网线连接。",ToolTipIcon.Info);return;}
-        EndPointer();Send("r");Send(mode);
+        EndPointer();Forward("r");
+        if(state==12)WarmSend(mode);else Send(mode);
         if(mode=="off"){state=3;Dismiss();}
     }
     void Toggle(){SelectMode(shown?"off":"on");}
     Cross(){
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
-        AutoScaleMode=AutoScaleMode.None;BackColor=Color.Black;DoubleBuffered=true;
+        AutoScaleMode=AutoScaleMode.None;BackColor=Color.Black;DoubleBuffered=true;ResizeRedraw=true;
         Text=DisplayName;ShowInTaskbar=true;KeyPreview=true;
         var menu=new ContextMenuStrip();
         var status=menu.Items.Add("正在连接");status.Enabled=false;
@@ -703,58 +921,76 @@ class Cross : Form {
             if(connected&&unchecked(Environment.TickCount-lastBeat)>6500){
                 StopProject();try{if(channel!=null)channel.Dispose();}catch{}Dismiss();
             }
-            if(!connected||state==3||state==4)Dismiss();
+            if(warmReply!=null){
+                if(unchecked(Environment.TickCount-warmBeat)>4000){
+                    try{warmReply.Dispose();}catch{}
+                    if(state==12)Dismiss();
+                }else WarmSend("p");
+            }
+            if(!connected||state==3||state==4||(switching&&unchecked(Environment.TickCount-switchedAt)>2000))Dismiss();
+            RefreshCursor();
+            CheckFullscreen();
             stopCast.Visible=projecting;
             auto.Enabled=on.Enabled=off.Enabled=!projecting;
-            string text=projecting?"正在投屏到 Studio Display":!connected?"等待有线连接":state==3?(pointerEnabled?"独立 Windows · Mac 鼠标共享":"独立 Windows"):state==4?"等待 Mac 准备就绪":shown?"第三屏 · 1080p · 60 Hz"+(input?" · 键鼠已启用":" · 仅画面"):"正在连接";
+            string text=MiniVisible?(switching?"正在切换到 Mac mini":"Mac mini · 1080p"+(InputEnabled?" · 键鼠已启用":" · 仅画面")):projecting?"正在投屏到 Studio Display":!connected?"等待有线连接":state==3?(pointerEnabled?"独立 Windows · Mac 鼠标共享":"独立 Windows"):state==4?"等待 Mac 准备就绪":shown?"第三屏 · 1080p · 60 Hz"+(input?" · 键鼠已启用":" · 仅画面"):"正在连接";
             icon.Text=DisplayName+" · "+text;
             status.Text=text+(hotkey?"   Ctrl+Alt+F12":"");
             ((ToolStripMenuItem)auto).Checked=state==1;
             ((ToolStripMenuItem)on).Checked=state==2;
             ((ToolStripMenuItem)off).Checked=state==3;
-            CursorMode(shown&&input&&ActiveForm==this&&Bounds.Contains(Cursor.Position));
             if(connected&&!projecting)Send("p");
         };
         timer.Start();
-        Deactivate+=(s,e)=>{Send("r");CursorMode(false);};
+        Activated+=(s,e)=>{if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
+        MouseEnter+=(s,e)=>RefreshCursor();MouseLeave+=(s,e)=>CursorMode(false);
+        Deactivate+=(s,e)=>{Forward("r");CursorMode(false);if(shown)ReleaseFullscreen();};
         FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;SelectMode("off");}};
         InitDrag();
+        new Thread(ListenMini){IsBackground=true}.Start();
         var listener=new Thread(Listen){IsBackground=true};listener.Start();
     }
     protected override void Dispose(bool disposing){
         quitting=true;
-        if(disposing){EndPointer();spot.Dispose();dragTimer.Dispose();edge.Dispose();badge.Dispose();StopProject();if(hotkey)UnregisterHotKey(Handle,1);CursorMode(false);icon.Dispose();timer.Dispose();back.Dispose();}
+        if(disposing){if(shown)ReleaseFullscreen();EndPointer();spot.Dispose();dragTimer.Dispose();edge.Dispose();badge.Dispose();StopProject();if(hotkey)UnregisterHotKey(Handle,1);CursorMode(false);icon.Dispose();timer.Dispose();back.Dispose();}
         base.Dispose(disposing);
     }
     protected override void OnPaint(PaintEventArgs e){
-        if(ClientSize==back.Size)e.Graphics.DrawImageUnscaled(back,0,0);
-        else e.Graphics.DrawImage(back,ClientRectangle);
+        var dest=Fit(ClientSize,back.Size);
+        if(!dest.IsEmpty)DrawPixels(e.Graphics,back,dest);
     }
-    bool ActiveInput {get{return shown&&input&&connected&&ActiveForm==this;}}
+    bool ActiveInput {get{return shown&&!switching&&InputEnabled&&connected&&Foreground;}}
     int Mods {get{return (ModifierKeys.HasFlag(Keys.Shift)?1:0)|(ModifierKeys.HasFlag(Keys.Control)?2:0)|(ModifierKeys.HasFlag(Keys.Alt)?4:0);}}
     void MouseEvent(MouseEventArgs e,int type){
         if(!ActiveInput)return;
-        int x=Math.Min(1919,Math.Max(0,e.X*1920/ClientSize.Width)),y=Math.Min(1079,Math.Max(0,e.Y*1080/ClientSize.Height));
-        Send("m "+x+" "+y+" "+type+" "+Mods+" "+clickCount);
+        var dest=Fit(ClientSize,back.Size);
+        // Don't initiate a click in a letterbox. Always deliver button-up for drags.
+        if(dest.IsEmpty||((type==1||type==3)&&!dest.Contains(e.Location)))return;
+        int x=Math.Min(back.Width-1,Math.Max(0,(e.X-dest.Left)*back.Width/dest.Width));
+        int y=Math.Min(back.Height-1,Math.Max(0,(e.Y-dest.Top)*back.Height/dest.Height));
+        Forward("m "+x+" "+y+" "+type+" "+Mods+" "+clickCount);
     }
     protected override void OnMouseMove(MouseEventArgs e){MouseEvent(e,0);}
-    protected override void OnMouseDown(MouseEventArgs e){clickCount=e.Clicks;MouseEvent(e,e.Button==MouseButtons.Right?3:1);}
+    protected override void OnMouseDown(MouseEventArgs e){if(MiniPointer&&InputEnabled)FocusViewer();clickCount=e.Clicks;MouseEvent(e,e.Button==MouseButtons.Right?3:1);}
     protected override void OnMouseUp(MouseEventArgs e){MouseEvent(e,e.Button==MouseButtons.Right?4:2);}
-    protected override void OnMouseWheel(MouseEventArgs e){if(ActiveInput){MouseEvent(e,0);Send("w "+e.Delta+" 0 "+Mods);}}
+    protected override void OnMouseWheel(MouseEventArgs e){if(ActiveInput&&Fit(ClientSize,back.Size).Contains(e.Location)){MouseEvent(e,0);Forward("w "+e.Delta+" 0 "+Mods);}}
     protected override bool ProcessCmdKey(ref Message msg,Keys data){
         if(data==(Keys.Alt|Keys.F4)){SelectMode("off");return true;}
         if(ActiveInput&&data!=(Keys.Alt|Keys.Tab)){
             int key=(int)(data&Keys.KeyCode);
-            if(key!=123||Mods!=6)Send("k "+key+" 1 "+Mods);
+            if(key!=123||Mods!=6)Forward("k "+key+" 1 "+Mods);
             return true;
         }
         return base.ProcessCmdKey(ref msg,data);
     }
-    protected override void OnKeyDown(KeyEventArgs e){if(ActiveInput){Send("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
-    protected override void OnKeyUp(KeyEventArgs e){if(ActiveInput){Send("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
+    protected override void OnKeyDown(KeyEventArgs e){if(ActiveInput){Forward("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
+    protected override void OnKeyUp(KeyEventArgs e){if(ActiveInput){Forward("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
     protected override void WndProc(ref Message msg){
+        // WM_SETCURSOR, HTCLIENT. The next window supplies its own cursor.
+        if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&MiniPointer){
+            SetCursor(IntPtr.Zero);msg.Result=new IntPtr(1);return;
+        }
         if(msg.Msg==0x312&&msg.WParam.ToInt32()==1){Toggle();return;}
-        if(msg.Msg==0x20e&&ActiveInput){Send("w 0 "+(-(short)(msg.WParam.ToInt64()>>16))+" "+Mods);return;}
+        if(msg.Msg==0x20e&&ActiveInput&&Fit(ClientSize,back.Size).Contains(PointToClient(Cursor.Position))){Forward("w 0 "+(-(short)(msg.WParam.ToInt64()>>16))+" "+Mods);return;}
         base.WndProc(ref msg);
     }
 }

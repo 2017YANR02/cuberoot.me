@@ -1,4 +1,4 @@
-// Only mouse events. The parent grants short leases while Windows acknowledges independent mode.
+// Independent Windows uses mouse only. Mini keyboard routing is enabled only across the edge. The parent grants short leases while the selected destination is responsive.
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/Foundation.h>
 #include <fcntl.h>
@@ -7,8 +7,10 @@
 #include <poll.h>
 #include <dlfcn.h>
 
-static CFMachPortRef tap;
+static CFMachPortRef tap, miniKeys;
 static int side,buttons;
+static bool mini;
+static int clickCount=1;
 static const char *names[]={"left","right","top","bottom"};
 static CGRect origin;
 static CGPoint pos;
@@ -87,7 +89,9 @@ static void state(void){
 }
 static void move(int v,int h){
     char line[96];
-    snprintf(line,sizeof line,"m %d %d %d %d %d\n",(int)pos.x,(int)pos.y,buttons,v,h);sendLine(line);
+    if(mini){
+        snprintf(line,sizeof line,"m %d %d %d %d %d %d\n",(int)pos.x,(int)pos.y,buttons,v,h,clickCount);
+    }else snprintf(line,sizeof line,"m %d %d %d %d %d\n",(int)pos.x,(int)pos.y,buttons,v,h);sendLine(line);
 }
 static CGPoint landingPoint(void){
     double x=origin.origin.x+pos.x/1919*(origin.size.width-1);
@@ -99,6 +103,7 @@ static CGPoint landingPoint(void){
 static void releasePointer(void){
     if(!remote)return;
     remote=false;
+    if(miniKeys)CGEventTapEnable(miniKeys,false);
     CGWarpMouseCursorPosition(landingPoint());
     cursorLease(false);
     cooldown=now()+.35;
@@ -112,6 +117,24 @@ static void leave(void){
 }
 static bool control(void){
     return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState)&kCGEventFlagMaskControl)!=0;
+}
+// This separate tap stays disabled on the local desktop. Control is always
+// reserved for returning home, including if the remote stops responding.
+static CGEventRef miniKey(CGEventTapProxy proxy,CGEventType type,CGEventRef event,void *context){
+    if(!remote)return event;
+    if(type==kCGEventTapDisabledByTimeout || type==kCGEventTapDisabledByUserInput ||
+       now()-pulse>1.15 || control()){
+        leave();return event;
+    }
+    int code=(int)CGEventGetIntegerValueField(event,kCGKeyboardEventKeycode);
+    if(code==59||code==62){leave();return event;}
+    if(code<0||code>=128)return event;
+    int phase=type==kCGEventFlagsChanged?2:type==kCGEventKeyDown?1:0;
+    int repeat=phase==1&&CGEventGetIntegerValueField(event,kCGKeyboardEventAutorepeat)!=0;
+    char line[80];
+    snprintf(line,sizeof line,"k %d %d %llu %d\n",code,phase,(unsigned long long)CGEventGetFlags(event),repeat);
+    sendLine(line);
+    return NULL;
 }
 static bool enter(CGPoint p,int dx,int dy){
     CGDirectDisplayID id;uint32_t count;
@@ -130,6 +153,12 @@ static bool enter(CGPoint p,int dx,int dy){
     }
     // A neighbouring physical Mac display always wins.
     if(CGGetDisplaysWithPoint(outside,1,&id,&count)!=kCGErrorSuccess||count)return false;
+    if(mini){
+        if(miniKeys)CGEventTapEnable(miniKeys,true);
+        if(!miniKeys||!CGEventTapIsEnabled(miniKeys)){
+            sendLine("keyboard\n");cooldown=now()+1;return false;
+        }
+    }
     origin=r;
     pos=CGPointMake(side==0?1908:side==1?11:x*1919/(w-1),side==2?1068:side==3?11:y*1079/(h-1));
     remote=true;state();move(0,0);
@@ -159,7 +188,7 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
         if(!remote)return returnWindows(CGEventGetLocation(e),dx,dy)?NULL:e;
     }
     if(!remote){
-        if(t==kCGEventLeftMouseDragged&&!trackingLeft){trackingLeft=YES;dispatch_async(dispatch_get_main_queue(),^{edgesOn();});}
+        if(!mini&&t==kCGEventLeftMouseDragged&&!trackingLeft){trackingLeft=YES;dispatch_async(dispatch_get_main_queue(),^{edgesOn();});}
         if(t==kCGEventLeftMouseUp||t==kCGEventMouseMoved)trackingLeft=NO;
         if(t!=kCGEventMouseMoved||time<cooldown||CGEventGetFlags(e)&(kCGEventFlagMaskCommand|kCGEventFlagMaskAlternate|kCGEventFlagMaskShift))return e;
         return enter(CGEventGetLocation(e),dx,dy)?NULL:e;
@@ -174,6 +203,9 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
         });
         return e;
     }
+    if(mini&&(t==kCGEventLeftMouseDown||t==kCGEventRightMouseDown||t==kCGEventOtherMouseDown)){
+        clickCount=(int)MAX(1,MIN(3,CGEventGetIntegerValueField(e,kCGMouseEventClickState)));
+    }
     int v=0,h=0;
     switch(t){
     case kCGEventLeftMouseDown:buttons|=1;break;
@@ -187,6 +219,11 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
         break;
     case kCGEventScrollWheel:{
         bool smooth=CGEventGetIntegerValueField(e,kCGScrollWheelEventIsContinuous);
+        if(mini){
+            v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?1:12);
+            h=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?1:12);
+            break;
+        }
         v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?4:120);
         h=-(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?4:120);
         break;
@@ -208,7 +245,7 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
             leave();return NULL;
         }
         pos=CGPointMake(clamp(x,1919),clamp(y,1079));
-        if(buttons==1&&crossing&&time-edgeSent>.18){
+        if(!mini&&buttons==1&&crossing&&time-edgeSent>.18){
             edgeSent=time;move(0,0);
             dragSend([NSString stringWithFormat:@"edge %d",side]);return NULL;
         }
@@ -255,6 +292,8 @@ static int savedSide(void){
 }
 int main(int argc,char **argv){@autoreleasepool{
     if(argc==2&&!strcmp(argv[1],"--cursor-guard"))return cursorGuard();
+    mini=argc==2&&!strcmp(argv[1],"--mini");
+    if(argc!=1&&!mini)return 1;
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     copies=[NSOperationQueue new];copies.maxConcurrentOperationCount=3;
@@ -270,7 +309,18 @@ int main(int argc,char **argv){@autoreleasepool{
     startGuard();
     CFRunLoopSourceRef source=CFMachPortCreateRunLoopSource(NULL,tap,0);
     CFRunLoopAddSource(CFRunLoopGetCurrent(),source,kCFRunLoopCommonModes);
+    if(mini){
+        CGEventMask keys=CGEventMaskBit(kCGEventKeyDown)|CGEventMaskBit(kCGEventKeyUp)|CGEventMaskBit(kCGEventFlagsChanged);
+        miniKeys=CGEventTapCreate(kCGSessionEventTap,kCGHeadInsertEventTap,kCGEventTapOptionDefault,keys,miniKey,NULL);
+        if(miniKeys){
+            CGEventTapEnable(miniKeys,false);
+            CFRunLoopSourceRef keySource=CFMachPortCreateRunLoopSource(NULL,miniKeys,0);
+            CFRunLoopAddSource(CFRunLoopGetCurrent(),keySource,kCFRunLoopCommonModes);
+            CFRelease(keySource);
+        }
+    }
     state();
+    if(mini&&!miniKeys)sendLine("keyboard\n");
     __block double nextCheck=0;
     double started=now();
     NSMutableData *lines=[NSMutableData data];
@@ -285,12 +335,15 @@ int main(int argc,char **argv){@autoreleasepool{
             if(!end)break;
             NSString *line=[[NSString alloc]initWithBytes:start length:end-start encoding:NSASCIIStringEncoding];
             [lines replaceBytesInRange:NSMakeRange(0,end-start+1) withBytes:NULL length:0];
-            if(line)command(line);
+            if(mini){
+                if(![line isEqual:@"."])exit(1);
+                pulse=now();
+            }else if(line)command(line);
         }
         double time=now();
         if(time-MAX(started,pulse)>1.65)exit(0);
         if(time>=nextCheck){if(!safe())exit(0);nextCheck=time+.4;}
-        if(remote&&(control()||!CGEventTapIsEnabled(tap)||time-pulse>1.15))leave();
+        if(remote&&(control()||(miniKeys&&!CGEventTapIsEnabled(miniKeys))||!CGEventTapIsEnabled(tap)||time-pulse>1.15))leave();
         if(remote&&time>=renewAt)cursorLease(true);
         if(inbound){
             if(control()||time-pulse>1.15||time-acceptedAt>120)finishIncoming(NO);

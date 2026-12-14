@@ -1,0 +1,239 @@
+import SwiftUI
+import Combine
+
+/// Local controls for the signed Mini helper. No remote addresses or commands
+/// are accepted from the UI. The supervisor owns discovery and the video link.
+struct MiniStudioPanel: View {
+    var showsMap = false
+    var studio = false
+    @State private var expanded = false
+    @State private var previous: (enabled: Bool, paused: Bool)?
+    private static let folder = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/CubeRoot Mini/Studio")
+    static var installed: Bool { exists("display.json") }
+    private static func exists(_ file: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path)
+    }
+    private struct Report: Decodable {
+        let phase: String
+        let time: Double
+        let fps: Int?
+        let inputDenied: Bool?
+    }
+    @State private var enabled = !Self.exists("disabled")
+    @State private var paused = Self.exists("paused")
+    @State private var allowWithBook = Self.exists("allow-with-book")
+    @State private var windowsInput = Self.exists("windows-input")
+    @State private var mirror = Self.exists("mirror")
+    @State private var report: Report?
+    @State private var failure = ""
+    private let refresh = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private func update() {
+        enabled = !Self.exists("disabled")
+        paused = Self.exists("paused")
+        allowWithBook = Self.exists("allow-with-book")
+        windowsInput = Self.exists("windows-input")
+        mirror = Self.exists("mirror")
+        guard let data = try? Data(contentsOf: Self.folder.appendingPathComponent("status.json")),
+              let current = try? JSONDecoder().decode(Report.self, from: data),
+              Date().timeIntervalSince1970 - current.time < 20 else { report = nil; return }
+        if current.phase == "book" || current.phase == "display" { previous = nil }
+        report = current
+    }
+
+    private func mark(_ name: String, _ value: Bool) {
+        let flag = Self.folder.appendingPathComponent(name)
+        do {
+            if value { try Data().write(to: flag, options: .atomic) }
+            else if Self.exists(name) { try FileManager.default.removeItem(at: flag) }
+            failure = ""
+        } catch { failure = error.localizedDescription }
+        update()
+    }
+
+    private var status: String {
+        guard enabled else { return localized("已关闭", "Off") }
+        if paused { return localized("本次已停止", "Paused for this connection") }
+        switch report?.phase {
+        case "live": return mirror ? localized("正在镜像", "Mirroring") : localized("正在扩展", "Extending")
+        case "display": return localized("等待 Studio Display 接入 Mini", "Connect Studio Display to the Mini")
+        case "book": return allowWithBook ? localized("正在连接…", "Connecting…")
+            : localized("MacBook 已连接，可在「更多设置」中允许投屏", "Allow casting while MacBook is connected")
+        case "occupied": return localized("Windows 正被占用，请先在 MacBook 上切回 Alienware", "Windows is busy. Select Alienware on MacBook first.")
+        case "unreachable": return localized("无法与 MacBook 协调投屏，正在重试", "Cannot reach MacBook. Retrying…")
+        case "cable": return localized("等待 Windows 网线连接", "Waiting for Ethernet")
+        case "ready", "connecting": return localized("正在连接…", "Connecting…")
+        case "reverse": return localized("请关闭反向屏幕共享窗口", "Close reverse Screen Sharing")
+        case "screen": return localized("请检查 CubeRoot Mini 录屏权限", "Check CubeRoot Mini screen recording access")
+        case "retry": return localized("等待 Windows 接收程序，稍后重试", "Waiting for the Windows receiver")
+        case "busy": return localized("已有其他投屏", "Another cast is active")
+        case nil: return localized("投屏服务未响应", "Casting service unavailable")
+        default: return localized("等待设备就绪", "Waiting for devices")
+        }
+    }
+
+    // Only the local supervisor can confirm a live Windows stream. The physical
+    // Studio cable remains visible even when casting is paused or unavailable.
+    private var sources: [DesktopScreen: DesktopComputer] {
+        var result: [DesktopScreen: DesktopComputer] = [:]
+        if studio { result[.studio] = .mini }
+        switch report?.phase {
+        case "live": result[.windows] = .mini
+        case "paused", "disabled": result[.windows] = .windows
+        default: break
+        }
+        return result
+    }
+
+    private func detail(_ screen: DesktopScreen) -> String {
+        switch screen {
+        case .studio: return studio ? localized("Mac Mini · 直连", "Mac Mini · Direct") : status
+        case .windows: return sources[.windows] == .windows ? "Alienware" : status
+        case .builtIn: return localized("在 MacBook Pro 上管理", "Managed on MacBook Pro")
+        }
+    }
+
+    private func blocked(_ route: DisplayRoute) -> String? {
+        if route.screen == .builtIn || route.source == .book {
+            return detail(.builtIn)
+        }
+        if route.screen == .studio {
+            return studio && route.source == .mini ? nil : localized("请通过雷雳线连接 Studio Display", "Connect Studio Display via Thunderbolt")
+        }
+        if sources[.windows] == route.source { return nil }
+        guard studio else { return localized("请先连接 Studio Display", "Connect Studio Display first") }
+        guard let phase = report?.phase, ["live", "disabled", "paused", "ready", "connecting", "retry"].contains(phase) else { return status }
+        return nil
+    }
+
+    private func request(_ route: DisplayRoute) {
+        guard route.screen == .windows, blocked(route) == nil, sources[.windows] != route.source else { return }
+        previous = (enabled, paused)
+        if route.source == .mini {
+            mark("paused", false)
+            if !enabled && failure.isEmpty { mark("disabled", false) }
+        } else {
+            mark("paused", true)
+        }
+    }
+
+    private func disconnect(_ route: DisplayRoute) -> DesktopDeviceMap.Disconnect? {
+        guard route.screen == .windows, route.source == .mini, enabled, !paused else { return nil }
+        let target = DisplayRoute(source: .windows, screen: .windows)
+        return .init(fallback: target, label: localized("切回 Alienware", "Return to Alienware")) {
+            request(target)
+            return nil
+        }
+    }
+
+    private var undo: (() -> Void)? {
+        guard let saved = previous, studio, report != nil, report?.phase != "book" else { return nil }
+        return {
+            previous = nil
+            if enabled != saved.enabled { mark("disabled", !saved.enabled) }
+            if failure.isEmpty && paused != saved.paused { mark("paused", saved.paused) }
+        }
+    }
+
+    private func setting(_ title: String, value: Bool, set: @escaping (Bool) -> Void) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Toggle(title, isOn: Binding(get: { value }, set: set)).labelsHidden().toggleStyle(.switch)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if showsMap {
+                DesktopDeviceMap(disconnect: disconnect, sources: sources, detail: detail, blocked: blocked,
+                                 connect: request, undo: undo, summary: !expanded && sources[.windows] == nil ? status : "")
+                    .id(allowWithBook)
+                Divider()
+                DisclosureGroup(isExpanded: $expanded) {
+                    controls.padding(.top, 14)
+                } label: {
+                    Text(localized("更多设置", "More settings")).font(.headline)
+                }
+            } else { controls }
+            if !failure.isEmpty { Text(failure).foregroundStyle(.secondary) }
+        }
+        .onAppear {
+            update()
+            if report?.phase == "book" { expanded = true }
+        }
+        .onReceive(refresh) { _ in update() }
+        .onChange(of: studio) { _, _ in previous = nil }
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !showsMap {
+                Label("Mac Mini → Alienware", systemImage: "rectangle.on.rectangle").font(.title3.bold())
+            }
+            setting(localized("自动使用 Windows 屏幕", "Use the Windows display automatically"), value: enabled) { on in
+                previous = nil
+                if on { mark("paused", false) }
+                mark("disabled", !on)
+            }
+            setting(localized("MacBook 已连接时允许投屏", "Allow casting while MacBook is connected"), value: allowWithBook) { on in
+                previous = nil
+                mark("allow-with-book", on)
+            }
+            .help(localized("投屏期间暂停 MacBook 与 Windows 之间的跨屏鼠标。", "Pauses pointer sharing between MacBook and Windows while casting."))
+            if enabled {
+                setting(localized("使用 Alienware 键盘和触控板", "Use Alienware keyboard and trackpad"), value: windowsInput) {
+                    mark("windows-input", $0)
+                }
+                .help(localized("扩展模式下，请先点击 Windows 屏幕上的输入框。", "In extended mode, click a text field on the Windows display first."))
+                if windowsInput && report?.inputDenied == true {
+                    Text(localized("请检查 CubeRoot Mini 的设备控制权限。", "Check Accessibility access for CubeRoot Mini."))
+                        .foregroundStyle(.secondary)
+                }
+                setting(localized("镜像 Studio Display", "Mirror Studio Display"), value: mirror) { mark("mirror", $0) }
+            }
+            HStack {
+                Text(localized("当前状态", "Status"))
+                Spacer()
+                Text(report?.phase == "book" && !allowWithBook && enabled ? localized("已为 MacBook 暂停投屏", "Paused for MacBook") : status).foregroundStyle(report?.phase == "live" && enabled && !paused ? Color.accentColor : Color.secondary)
+            }
+            if enabled && (paused || ["ready", "connecting", "live", "retry", "occupied", "unreachable"].contains(report?.phase ?? "")) {
+                HStack {
+                    if !paused, report?.phase == "live", let fps = report?.fps {
+                        Text("1920 × 1080  ·  " + (fps == 0 ? localized("画面静止", "Static") : localized("\(fps) 帧/秒", "\(fps) fps")))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if !showsMap || paused || report?.phase != "live" {
+                        Button(paused ? localized("恢复投屏", "Resume casting") : localized("停止投屏", "Stop casting")) {
+                            previous = nil
+                            mark("paused", !paused)
+                        }
+                    }
+                }
+            }
+            Text(paused && enabled
+                 ? localized("本次连接保持停止。重新接入显示器或断开 MacBook 后可再次自动投屏。", "Paused until the next display or MacBook connection change.")
+                 : localized("Windows 默认作为左侧扩展屏。按 Ctrl + Alt + F12 可停止本次投屏。", "Windows extends the desktop on the left by default. Press Ctrl + Alt + F12 to stop this session."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+// The Mini checkout also builds this page on its own, without the MacBook's
+// third-screen, Windows input or recording components.
+struct LocalStudioSettings: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(localized("屏幕共享", "Screen Sharing")).font(.largeTitle.bold())
+                if MiniStudioPanel.installed {
+                    MiniStudioPanel()
+                } else {
+                    Text(localized("尚未配对 Studio Display。", "Studio Display is not paired."))
+                }
+            }.frame(maxWidth: 660, alignment: .leading).padding(28).frame(maxWidth: .infinity)
+        }
+    }
+}

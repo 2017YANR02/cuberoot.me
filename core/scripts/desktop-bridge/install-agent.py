@@ -7,6 +7,9 @@ domain='gui/'+str(os.getuid())
 exe=base/'CubeRoot Display.app/Contents/MacOS/CubeRootDisplay'
 os.chdir(Path(__file__).resolve().parent)
 assert exe.is_file()
+capture=base/'FastDisplay.next'
+subprocess.run(['zsh','build-display.sh',capture],check=True)
+capture.replace(base/'FastDisplay')
 mouse=base/'Pointer.next'
 subprocess.run(['xcrun','clang','-O2','-Wall','-fobjc-arc','pointer.m','-framework','AppKit','-framework','UniformTypeIdentifiers','-framework','ApplicationServices','-o',mouse],check=True)
 mouse.replace(base/'Pointer')
