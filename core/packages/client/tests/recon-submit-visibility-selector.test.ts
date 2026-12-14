@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const form = readFileSync(join(CLIENT, 'app/[lang]/recon/submit/ReconSubmitForm.tsx'), 'utf8');
+const visibilityHandler = form.indexOf("setField('visibility',");
 const visibilityRegion = form.slice(
-  form.indexOf('{/* 可见性:下拉选择'),
-  form.indexOf('{/* Submit buttons */'),
+  form.lastIndexOf('<label', visibilityHandler),
+  form.indexOf('</label>', visibilityHandler),
 );
 
 describe('recon submit visibility selector', () => {
