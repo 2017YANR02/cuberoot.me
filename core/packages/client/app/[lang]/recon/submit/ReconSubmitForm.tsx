@@ -53,6 +53,7 @@ import ReconPlayerPane from '@/components/ReconPlayerPane';
 import ReconSolutionField, { type ReconSolutionFieldHandle } from '@/components/ReconSolutionField';
 import ReconReuseModal from './ReconReuseModal';
 import GroupScramblePicker from './GroupScramblePicker';
+import { SubmitRequiredBadge, SubmitRequiredLegend } from './SubmitRequiredMark';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { ownerKey } from '@cuberoot/shared/account';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -484,6 +485,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   }, []);
 
   const timingOnly = !(form.solution || '').trim() && (form.pickupTime != null || form.putdownTime != null);
+  const timingPairRequired = form.pickupTime != null || form.putdownTime != null;
 
   const completionScramble = getReconScramble(form);
   const draftOwner = JSON.stringify([authUser?.uid, editId, fromId]);
@@ -530,6 +532,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     setForm(prev => ({ ...prev, [key]: value }));
     setSubmitError(error => error?.field === key
       || (error?.field === 'solution' && (key === 'pickupTime' || key === 'putdownTime'))
+      || ((error?.field === 'pickupTime' || error?.field === 'putdownTime') && (key === 'pickupTime' || key === 'putdownTime' || key === 'solution'))
       || (error?.field === 'submit' && (key === 'pickupTime' || key === 'putdownTime' || key === 'solution'))
       || (error?.field === 'scramble' && (key === 'wcaScramble' || key === 'optimalScramble')) ? null : error);
     pruneReused(key as string);
@@ -1821,7 +1824,14 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     }
     const timingError = validateReconTiming({ ...form, recordType: timingOnly ? 'timing' : 'reconstruction' });
     if (timingError) {
-      setSubmitError({ field: 'submit', message: tr(timingError) });
+      const isValidDuration = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 359999.999 && Math.abs(v * 1000 - Math.round(v * 1000)) <= 0.000001;
+      const timingField = !isValidDuration(form.pickupTime)
+        ? 'pickupTime'
+        : !isValidDuration(form.putdownTime)
+          ? 'putdownTime'
+          : 'submit';
+      setSubmitError({ field: timingField, message: tr(timingError) });
       return;
     }
     const notationError = timingOnly ? null : validateNotationFields(solution);
@@ -2173,12 +2183,16 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
         <div className="submit-form-pane">
           {readOnly && <p className="submit-readonly-notice">{tr({ zh: '仅查看 · 只有添加者和管理员可以修改', en: 'Read only · Only the submitter and administrators can edit' })}</p>}
           <fieldset className="submit-form" disabled={readOnly || saving} aria-label={tr({ zh: '复盘内容', en: 'Reconstruction content' })}>
-            {!isEditing && !fromId && authUser && (
-              <button type="button" className="submit-reuse-btn" onClick={() => setReuseOpen(true)}>
-                <History size={14} />
-                {tr({ zh: '复用以前的填写', en: 'Reuse a previous entry'
-                })}
-              </button>
+            {!readOnly && (
+              <div className="submit-form-top">
+                {!isEditing && !fromId && authUser && (
+                  <button type="button" className="submit-reuse-btn" onClick={() => setReuseOpen(true)}>
+                    <History size={14} />
+                    {tr({ zh: '复用以前的填写', en: 'Reuse a previous entry' })}
+                  </button>
+                )}
+                <SubmitRequiredLegend />
+              </div>
             )}
             {reuseOpen && authUser && (
               <ReconReuseModal
@@ -2202,8 +2216,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
             )}
             {/* Hero row: solver / event / time */}
               <div className="submit-hero">
-                <div className={`submit-field ${form.personId ? 'submit-field-shrink' : ''}${reusedCls('person')}`}>
-                  <span className="submit-label">{t('recon.solver')} *</span>
+                <div className={`submit-field ${form.personId ? 'submit-field-shrink' : ''}${reusedCls('person')}${submitError?.field === 'person' ? ' submit-field--invalid' : ''}`}>
+                  <span className="submit-label">
+                    {t('recon.solver')}
+                    <SubmitRequiredBadge />
+                  </span>
                   {solverLite ? (
                     <div className="submit-solver-pill">
                       <PersonLink flag={<><Flag iso2={solverLite.country_iso2} /></>} wcaId={solverLite.id} name={solverLite.name} isZh={isZh} className="submit-solver-name" />
@@ -2253,8 +2270,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     </div>
                   </div>
                 )}
-                <label className={`submit-field submit-field-fit${reusedCls('event')}`}>
-                  <span className="submit-label">{t('recon.event')} *</span>
+                <label className={`submit-field submit-field-fit${reusedCls('event')}${submitError?.field === 'event' ? ' submit-field--invalid' : ''}`}>
+                  <span className="submit-label">
+                    {t('recon.event')}
+                    <SubmitRequiredBadge />
+                  </span>
                   <EventSelect events={EVENTS} value={form.event ?? ''} onChange={(v) => setField('event', v)} />
                   {renderSubmitError('event')}
                 </label>
@@ -2460,8 +2480,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   </select>
                   )}
                 </label>
-                <label className={`submit-field${reusedCls('groupId')}`}>
-                  <span className="submit-label">{t('recon.group')}</span>
+                <label className={`submit-field${reusedCls('groupId')}${groupOptions && groupOptions.length > 1 && !form.groupId && !roundGroupPending ? ' submit-field--invalid' : ''}`}>
+                  <span className="submit-label">
+                    {t('recon.group')}
+                    {groupOptions && groupOptions.length > 1 && <SubmitRequiredBadge />}
+                  </span>
                   {(() => {
                     // 已公示 → 用真实分组(多分组强制选);未公示 / 非 WCA → 兜底 A~Z。
                     const published = !!groupOptions && groupOptions.length > 0;
@@ -2477,6 +2500,8 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                           value={form.groupId || ''}
                           onChange={e => selectGroup(e.target.value)}
                           disabled={groupMatchPending}
+                          aria-required={published && groupOptions!.length > 1 ? true : undefined}
+                          aria-invalid={needPick || undefined}
                           className={`submit-field-select${needPick ? ' submit-input-invalid' : ''}`}
                         >
                           {withPlaceholder && <option value="">{tr({ zh: '请选择', en: 'Select…' })}</option>}
@@ -2620,7 +2645,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
               </div>
 
             {/* 三类打乱共享一个输入区;下拉只切换视图,不清空其他类型已有的值。 */}
-            <div className="submit-field submit-block">
+            <div className={`submit-field submit-block${submitError?.field === 'scramble' ? ' submit-field--invalid' : ''}`}>
               <span className="submit-label submit-label-row">
                 <span>{t('recon.scramble')}</span>
                 <select
@@ -2694,13 +2719,14 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
             {/* 同选手 + 同打乱:不硬拒,要求二选一说明原因(值入 dupReason)。占位打乱 '?' 已豁免不会触发。 */}
             {dupId != null && (
-              <div className="submit-block submit-dup-reason">
+              <div className={`submit-block submit-dup-reason${submitError?.field === 'dupReason' ? ' submit-field--invalid' : ''}`}>
                 <div className="submit-dup-reason-head">
                   <AlertTriangle size={14} />
                   <span>
                     {tr({ zh: '已存在相同选手 + 相同打乱的复盘 ', en: 'Same player + scramble already exists ' })}
                     <Link href={`${langPrefix}/recon/${dupId}`} target="_blank" rel="noopener" className="submit-warning-link">#{dupId}</Link>
                     {tr({ zh: '。若确属有意,请选择原因:', en: '. If intentional, pick a reason:' })}
+                    <SubmitRequiredBadge />
                   </span>
                 </div>
                 <LiquidGlassChips ariaLabel={tr({ zh: '重复原因', en: 'Reason for duplicate' })}
@@ -2718,10 +2744,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
             )}
 
             {/* Solution */}
-            <div className="submit-field submit-block">
+            <div className={`submit-field submit-block${submitError?.field === 'solution' ? ' submit-field--invalid' : ''}`}>
               <span className="submit-label submit-label-row">
                 <span>
                   {t('recon.solution')}
+                  {!timingOnly && <SubmitRequiredBadge />}
                   {stats && stats.stm > 0 && (
                     <span className="submit-label-stats">
                       {' ('}{stats.stm} STM
@@ -2780,12 +2807,13 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                 const isPickup = field === 'pickupTime';
                 const inputId = `${timingFieldId}-${field}`;
                 return (
-                  <div className="submit-field submit-field-duration" key={field}>
+                  <div className={`submit-field submit-field-duration${submitError?.field === field ? ' submit-field--invalid' : ''}`} key={field}>
                     <div className="submit-label-row">
                       <label className="submit-label" htmlFor={inputId}>
                         {isPickup
                           ? tr({ zh: '起表到第一步刚刚开始做（秒）', en: 'Timer start to first move start (s)' })
                           : tr({ zh: '最后一步完全做完到拍表（秒）', en: 'Last move end to timer stop (s)' })}
+                        {timingPairRequired && <SubmitRequiredBadge />}
                       </label>
                       <InfoTooltip icon={HelpCircle} iconSize={14}
                         ariaLabel={isPickup ? tr({ zh: '起表用时说明', en: 'About pickup time' }) : tr({ zh: '拍表用时说明', en: 'About putdown time' })}
@@ -2794,15 +2822,22 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                           : tr({ zh: '如果最后一步做完后过了 250 毫秒才拍表，就填写 0.250。', en: 'Enter 0.250 if you stop the timer 250 milliseconds after finishing the last turn.' })} />
                     </div>
                     <input id={inputId} className="submit-field-input" type="number" inputMode="decimal" min="0" max="359999.999" step="0.001"
+                      required={timingPairRequired}
+                      aria-required={timingPairRequired || undefined}
+                      aria-invalid={submitError?.field === field || undefined}
                       value={form[field] ?? ''} onChange={e => setField(field, e.target.value === '' ? null : Number(e.target.value))} />
+                    {renderSubmitError(field)}
                   </div>
                 );
               })}
             </div>
 
             {needsUnsolvedReason && (
-              <label className="submit-field submit-block">
-                <span className="submit-label">{tr({ zh: '未复原原因', en: 'Reason the puzzle is not solved' })} *</span>
+              <label className={`submit-field submit-block${!form.unsolvedReason?.trim() ? ' submit-field--invalid' : ''}`}>
+                <span className="submit-label">
+                  {tr({ zh: '未复原原因', en: 'Reason the puzzle is not solved' })}
+                  <SubmitRequiredBadge />
+                </span>
                 <span className="submit-hint submit-hint-warn" role="alert">
                   {tr({
                     zh: '修复解法,或说明未还原理由',
@@ -2818,6 +2853,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   rows={2}
                   maxLength={1000}
                   required
+                  aria-invalid={!form.unsolvedReason?.trim() || undefined}
                 />
               </label>
             )}
