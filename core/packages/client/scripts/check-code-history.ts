@@ -10,7 +10,7 @@ import { atomicJson, calendarRows, commitRows, createEngine, dailyCommits, ENGIN
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const scratch = join(root, '.tmp/scratch');
-const sampleSource = 'export const n: number = 1;\n';
+const sampleSource = '// example\r\n\r\nexport const n: number = 1;';
 const sampleBytes = Buffer.byteLength(sampleSource);
 mkdirSync(scratch, { recursive: true });
 function invoke(command: string, args: string[], cwd = root, env = process.env) {
@@ -34,8 +34,8 @@ function fixture(t: { after(fn: () => void): void }) {
   return { dir, git, commit, a, b, output, checkpoint };
 }
 const rows: Row[] = [
-  { date: '2026-11-14', sha: 'a', languages: { Ruby: 4 } },
-  { date: '2026-11-16', sha: 'b', languages: { Ruby: 5 } },
+  { date: '2026-11-14', sha: 'a', lines: { Ruby: 1 }, languages: { Ruby: 4 } },
+  { date: '2026-11-16', sha: 'b', lines: { Ruby: 1 }, languages: { Ruby: 5 } },
 ];
 const expected: Day[] = rows.map(row => [row.date, row.sha]);
 const future: Day[] = [...expected, ['2026-11-17', 'c']];
@@ -43,7 +43,7 @@ const cachedState = { rows, sha: 'b', cache: { 'example.rb': ['Ruby', 5] } };
 const noAncestor = () => false;
 const quiet = () => {};
 const fakeEngine = (): Engine => ({
-  async analyze(sha) { return { languages: { TypeScript: sampleBytes }, cache: { 'source.ts': [sha, sampleBytes] } }; },
+  async analyze(sha) { return { lines: { TypeScript: 1 }, languages: { TypeScript: sampleBytes }, cache: { 'source.ts': [sha, sampleBytes] } }; },
   async close() {},
 });
 
@@ -53,13 +53,21 @@ test('reuse complete days, cold-cache prefix and valid official per-file cache',
   assert.equal(prepareState(future, cachedState, noAncestor).cached, true);
   assert.equal(prepareState(future, { ...cachedState, sha: 'wrong' }, noAncestor).bootstrap, true);
 });
-test('only an appended final-day commit can replace saved history', () => {
+test('same-day appends reuse the cache and unrelated history is rejected', () => {
   const updated = prepareState([expected[0], ['2026-11-16', 'b2']], cachedState, (old, next) => old === 'b' && next === 'b2');
   assert.deepEqual(updated, { rows: [rows[0]], cached: true, pending: [['2026-11-16', 'b2']], bootstrap: false });
   for (const changed of [[[expected[0][0], 'rewritten'], expected[1]], [expected[0], ['2026-11-16', 'unrelated']], expected.slice(0, 1)] as Day[][]) {
     assert.throws(() => prepareState(changed, cachedState, noAncestor), /Saved history changed/);
   }
   assert.equal(prepareState(expected, { rows: [] }, noAncestor).bootstrap, false);
+});
+test('late changes to multiple saved dates rebuild only the affected suffix', () => {
+  const prefix = { ...rows[0], date: '2026-11-13', sha: 'prefix' };
+  const days: Day[] = [[prefix.date, prefix.sha], [rows[0].date, 'a2'], [rows[1].date, 'b2'], future[2]];
+  const saved = { ...cachedState, rows: [prefix, ...rows] };
+  assert.deepEqual(prepareState(days, saved, (old, tip) => ['a', 'b'].includes(old) && tip === 'c'),
+    { rows: [prefix], cached: false, pending: days.slice(1), bootstrap: true });
+  assert.throws(() => prepareState(days, saved, old => old === 'a'), /Saved history changed/);
 });
 test('Los Angeles dates include midnight and DST boundaries, with the newest commit per day', () => {
   const log = [
@@ -98,7 +106,7 @@ test('unchanged rerun never starts Ruby and same-day refresh reuses the prior ca
   await runHistory({ root: f.dir, log: quiet, engineFactory: () => ({
     async analyze(sha, previous, cache) {
       calls++; assert.equal(sha, latest); assert.equal(previous, f.b); assert.ok(cache);
-      return { languages: { TypeScript: 19 }, cache: {} };
+      return { lines: { TypeScript: 1 }, languages: { TypeScript: 19 }, cache: {} };
     }, async close() {},
   }) });
   assert.equal(calls, 1);
@@ -125,11 +133,11 @@ test('failure preserves the old public chart and resumes from each completed day
 });
 test('cold-cache bootstrap verifies the last saved commit; mismatch never publishes', async t => {
   const f = fixture(t);
-  const published = { ...METADATA, rows: [{ date: '2026-11-14', sha: f.a, languages: { TypeScript: sampleBytes } }] };
+  const published = { ...METADATA, rows: [{ date: '2026-11-14', sha: f.a, lines: { TypeScript: 1 }, languages: { TypeScript: sampleBytes } }] };
   atomicJson(f.output, published);
   assert.equal(planHistory(f.dir).plan.cacheBootstrap, true);
   await assert.rejects(runHistory({ root: f.dir, log: quiet, engineFactory: () => ({
-    async analyze() { return { languages: { TypeScript: 999 }, cache: {} }; }, async close() {},
+    async analyze() { return { lines: { TypeScript: 1 }, languages: { TypeScript: 999 }, cache: {} }; }, async close() {},
   }) }), /baseline differs/);
   assert.equal(readFileSync(f.output, 'utf8'), JSON.stringify(published));
   assert.equal(existsSync(f.checkpoint), false);
@@ -139,10 +147,17 @@ test('cold-cache bootstrap verifies the last saved commit; mismatch never publis
   }) });
   assert.deepEqual(analyzed, [f.a, f.b]);
 });
-test('old Ruby checkpoint and legacy Git-directory cache retain their schema and provenance', async t => {
+test('a byte-only checkpoint cannot shadow a published snapshot with line counts', async t => {
+  const f = fixture(t);
+  await runHistory({ root: f.dir, log: quiet, engineFactory: fakeEngine });
+  atomicJson(f.checkpoint, { ...METADATA, rows: [{ date: '2026-11-14', sha: f.a, languages: { TypeScript: sampleBytes } }] });
+  assert.equal(planHistory(f.dir).source, f.output);
+  assert.equal(planHistory(f.dir).plan.analyzedDays, 0);
+});
+test('compatible Git-directory cache retains its provenance', async t => {
   const f = fixture(t);
   const legacy = join(f.dir, '.git/code-language-history.json');
-  const state = { rows: [{ date: '2026-11-14', sha: f.a, languages: { TypeScript: sampleBytes } }], sha: f.a, cache: { 'source.ts': ['TypeScript', sampleBytes] } };
+  const state = { rows: [{ date: '2026-11-14', sha: f.a, lines: { TypeScript: 1 }, languages: { TypeScript: sampleBytes } }], sha: f.a, cache: { 'source.ts': ['TypeScript', sampleBytes] } };
   atomicJson(legacy, state);
   await runHistory({ root: f.dir, log: quiet, engineFactory: fakeEngine });
   assert.equal(readFileSync(legacy, 'utf8'), JSON.stringify(state));
@@ -180,9 +195,11 @@ test('official Linguist bridge: full vs incremental counts, persisted cache and 
       const a = await engine.analyze(f.a);
       const incremental = await engine.analyze(f.b, f.a, a.cache);
       const full = await engine.analyze(f.b);
+      assert.deepEqual(full.lines, { TypeScript: 3 });
+      assert.deepEqual(incremental.lines, full.lines);
       assert.deepEqual(incremental.languages, full.languages);
       assert.deepEqual(full.languages, { TypeScript: sampleBytes });
-      atomicJson(f.checkpoint, { ...METADATA, rows: [{ date: '2026-11-14', sha: f.a, languages: a.languages }], sha: f.a, cache: a.cache });
+      atomicJson(f.checkpoint, { ...METADATA, rows: [{ date: '2026-11-14', sha: f.a, lines: a.lines, languages: a.languages }], sha: f.a, cache: a.cache });
     } finally { await engine.close(); }
     await runHistory({ root: f.dir, log: quiet });
     assert.deepEqual(JSON.parse(readFileSync(f.output, 'utf8')).rows.map((row: Row) => row.languages),

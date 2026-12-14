@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Pause, Play } from 'lucide-react';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { customAccentColor } from '@/lib/accent-colors';
 import history from './history.json';
@@ -22,13 +23,21 @@ const LANGUAGES = [
   { name: 'PHP', color: '#4F5D95' },
   { name: 'Other', color: 'var(--code-history-other)' },
 ];
-const DAYS = history.rows.map(row => {
-  const bytes: Record<string, number | undefined> = row.languages;
-  const total = Object.values(bytes).reduce<number>((sum, value) => sum + (value ?? 0), 0);
-  const values = LANGUAGES.slice(0, -1).map(({ name }) => bytes[name] ?? 0);
+function groupLanguages(counts: Record<string, number | undefined>) {
+  const total = Object.values(counts).reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const values = LANGUAGES.slice(0, -1).map(({ name }) => counts[name] ?? 0);
   values.push(total - values.reduce((sum, value) => sum + value, 0));
-  return { date: row.date, shares: values.map(value => value / total * 100) };
+  return { total, values };
+}
+const DAYS = history.rows.map(row => {
+  const bytes = groupLanguages(row.languages);
+  const lines = groupLanguages(row.lines);
+  return { date: row.date, lines, shares: bytes.values.map(value => value / (bytes.total || 1) * 100) };
 });
+const lineMax = Math.max(1, ...DAYS.map(point => point.lines.total));
+const tickUnit = 10 ** Math.floor(Math.log10(lineMax / 4));
+const lineScale = Math.ceil(lineMax / 4 / tickUnit) * tickUnit * 4;
+const lineNumber = new Intl.NumberFormat('en-US');
 const HEIGHT = 284;
 const TOP = 12;
 const LEFT = 76;
@@ -36,20 +45,32 @@ const RIGHT = 14;
 const plotHeight = HEIGHT - TOP;
 const y = (percentage: number) => TOP + (100 - percentage) / 100 * plotHeight;
 const percent = (value: number) => `${Number(value.toFixed(1))}%`;
-const SERIES = LANGUAGES.map((language, series) => {
-  const lower = DAYS.map(point => point.shares.slice(0, series).reduce((sum, value) => sum + value, 0));
-  const upper = DAYS.map((point, index) => lower[index] + point.shares[series]);
-  return { language, lower, upper };
-});
+// Use the same 0–100 plotting coordinates for both scales.
+function stack(rows: number[][]) {
+  let baseline = rows.map(() => 0);
+  return LANGUAGES.map((language, series) => {
+    const lower = baseline;
+    const upper = rows.map((values, index) => lower[index] + values[series]);
+    baseline = upper;
+    return { language, lower, upper };
+  });
+}
+const byteSeries = stack(DAYS.map(point => point.shares));
+const lineSeries = stack(DAYS.map(point => point.lines.values.map(value => value / lineScale * 100)));
 
 export default function CodeLanguageHistory() {
   const t = useT();
+  const [metric, setMetric] = useState<'bytes' | 'lines'>('bytes');
+  const byLines = metric === 'lines';
+  const series = byLines ? lineSeries : byteSeries;
+  const chartTitle = byLines ? t('各语言代码行数随日期变化', 'Lines of code by language over time')
+    : t('各语言字节占比随日期变化', 'Language shares by byte size over time');
   const [day, setDay] = useState(DAYS.length - 1);
   const [playing, setPlaying] = useState(false);
   const [width, setWidth] = useState(800);
   const chart = useRef<HTMLDivElement>(null);
   const cursorDrag = useRef<number | null>(null);
-  const labels = useMemo(() => SERIES.flatMap(({ language, lower, upper }) => {
+  const labels = useMemo(() => series.flatMap(({ language, lower, upper }) => {
     const plotWidth = width - LEFT - RIGHT;
     if (plotWidth <= 0) return [];
     // Find a continuous region wide and tall enough for the whole label.
@@ -67,7 +88,7 @@ export default function CodeLanguageHistory() {
     if (!best) return [];
     const index = Math.floor((best.start + best.end) / 2);
     return [{ language, index, y: centers.get(index)! }];
-  }), [width]);
+  }), [width, series]);
   useEffect(() => {
     const element = chart.current;
     if (!element) return;
@@ -101,13 +122,21 @@ export default function CodeLanguageHistory() {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
   const selected = DAYS[day];
-  // Round labels only; chart geometry and Other retain actual byte shares.
-  const displayShares = selected.shares.map(value => Number(value.toFixed(1)));
+  const formatLines = (count: number) => t(`${lineNumber.format(count)} 行`, `${lineNumber.format(count)} lines`);
+  const display = selected.shares.map((value, index) => byLines ? formatLines(selected.lines.values[index]) : percent(value));
+  const proportions = byLines ? selected.lines.values.map(value => value / (selected.lines.total || 1) * 100) : selected.shares;
 
   return <div className="code-history">
-    <section aria-label={t('每日语言占比堆积面积图', 'Daily stacked area chart of language shares')}>
+    <div className="code-history-controls">
+      <LiquidGlassChips ariaLabel={t('统计方式', 'Metric')} items={[
+        { value: 'bytes', label: t('字节占比', 'Byte share') },
+        { value: 'lines', label: t('代码行数', 'Lines of code') },
+      ] as const} value={metric} onChange={setMetric} />
+      <strong>{t('合计', 'Total')} {formatLines(selected.lines.total)}</strong>
+    </div>
+    <section aria-label={chartTitle}>
       <div className="code-history-chart" ref={chart}>
-        <svg className="code-history-interactive" width="100%" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={t('各语言占比随日期变化，总计 100%', 'Language shares over time, totaling 100%')}
+        <svg className="code-history-interactive" width="100%" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={chartTitle}
           onPointerDown={event => {
             if (!event.isPrimary || event.button !== 0 || cursorDrag.current !== null) return;
             event.preventDefault();
@@ -121,10 +150,10 @@ export default function CodeLanguageHistory() {
           onLostPointerCapture={endCursorDrag}
         >
           {[0, 25, 50, 75, 100].map(value => <g key={value} className="code-history-axis">
-            <text x={LEFT - 8} y={y(value) + 4} textAnchor="end">{value}%</text>
+            <text x={LEFT - 8} y={y(value) + 4} textAnchor="end">{byLines ? lineNumber.format(lineScale * value / 100) : `${value}%`}</text>
             {value !== 0 && <line x1={LEFT} x2={width - RIGHT} y1={y(value)} y2={y(value)} />}
           </g>)}
-          {SERIES.map(({ language, lower, upper }) => {
+          {series.map(({ language, lower, upper }) => {
             // Step boundaries preserve actual daily snapshots instead of inventing gradual migrations.
             const forward = upper.map((value, index) => index === 0 ? `M${x(index)},${y(value)}` : `H${x(index)}V${y(value)}`).join('');
             const reverse = lower.map((_, index) => DAYS.length - 1 - index).map((index, offset) => offset === 0 ? `L${x(index)},${y(lower[index])}` : `V${y(lower[index])}H${x(index)}`).join('');
@@ -142,13 +171,14 @@ export default function CodeLanguageHistory() {
         <output className="code-history-date" style={{ left: `clamp(5ch, ${x(day)}px, calc(100% - 5ch))` }} htmlFor="code-history-day">{selected.date}</output>
       </div>
     </section>
-    <div className="code-history-bar" style={{ marginLeft: LEFT, marginRight: RIGHT }} role="img" aria-label={LANGUAGES.map((language, index) => `${language.name} ${percent(displayShares[index])}`).join(', ')}>
-      {LANGUAGES.map((language, index) => <span key={language.name} style={{ width: `${selected.shares[index]}%`, background: language.color }} />)}
+    <div className="code-history-bar" style={{ marginLeft: LEFT, marginRight: RIGHT }} role="img" aria-label={LANGUAGES.map((language, index) => `${language.name} ${display[index]}`).join(', ')}>
+      {LANGUAGES.map((language, index) => <span key={language.name} style={{ width: `${proportions[index]}%`, background: language.color }} />)}
     </div>
     <ul className="code-history-legend">
-      {LANGUAGES.map((language, index) => <li key={language.name}><span className="code-history-dot" style={{ background: language.color }} /><span>{language.name}</span><span className="code-history-percentage">{percent(displayShares[index])}</span></li>)}
+      {LANGUAGES.map((language, index) => <li key={language.name}><span className="code-history-dot" style={{ background: language.color }} /><span>{language.name}</span><span className="code-history-percentage">{display[index]}</span></li>)}
     </ul>
     <p className="code-history-note code-history-source">
+      {t('按 GitHub Linguist 收录的文件统计，行数包含注释和空行。', 'Line counts include comments and blank lines in files counted by GitHub Linguist.')}{' '}
       <a href="https://github.com/github-linguist/linguist" target="_blank" rel="noreferrer">{history.engine}</a>
     </p>
   </div>;

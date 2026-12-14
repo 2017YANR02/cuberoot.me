@@ -13,10 +13,10 @@ export const OUTPUT = 'core/packages/client/app/[lang]/dev/architecture/_compone
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 type Languages = Record<string, number>;
 type Cache = Record<string, unknown>; // Official Linguist cache, never reinterpreted.
-export type Row = { date: string; sha: string; languages: Languages };
+export type Row = { date: string; sha: string; lines: Languages; languages: Languages };
 export type State = { rows: Row[]; sha?: string | null; cache?: Cache | null } & Partial<typeof METADATA>;
 export type Day = [date: string, sha: string];
-export type Analysis = { languages: Languages; cache: Cache };
+export type Analysis = { lines: Languages; languages: Languages; cache: Cache };
 export type Engine = {
   analyze(sha: string, previousSha?: string | null, cache?: Cache | null): Promise<Analysis>;
   close(): Promise<void>;
@@ -51,13 +51,14 @@ export function prepareState(expected: Day[], state: State, ancestor: (old: stri
   let matched = 0;
   while (matched < saved.length && expected[matched]?.[0] === saved[matched].date && expected[matched]?.[1] === saved[matched].sha) matched++;
   const last = saved.at(-1);
-  const replacement = expected[matched];
-  if (matched !== saved.length && !(matched === saved.length - 1 && replacement &&
-    last?.date === replacement[0] && ancestor(last.sha, replacement[1]))) {
-    throw new Error('Saved history changed before its final day; preserve the checkpoint and snapshot before rebuilding');
+  // Merges and late commits can change several daily tips. Rebuild from
+  // the first difference only when the previous tips still belong to main.
+  const head = expected.at(-1)?.[1];
+  if (matched < saved.length && (!head || saved.slice(matched).some(row => !ancestor(row.sha, head)))) {
+    throw new Error('Saved history changed outside main ancestry; preserve the checkpoint and snapshot before rebuilding');
   }
   const rows = saved.slice(0, matched);
-  const cached = !!(state.cache && state.sha === last?.sha);
+  const cached = matched >= saved.length - 1 && !!(state.cache && state.sha === last?.sha);
   const pending = expected.slice(rows.length);
   return { rows, cached, pending, bootstrap: !cached && rows.length > 0 && pending.length > 0 };
 }
@@ -109,14 +110,23 @@ export function createEngine(root: string, ruby = process.env.CODE_HISTORY_RUBY 
   };
 }
 
+function readHistory(candidates: string[]): { source?: string; savedJson?: string; state: State } {
+  for (const source of candidates) {
+    if (!existsSync(source)) continue;
+    const savedJson = readFileSync(source, 'utf8');
+    const state: State = JSON.parse(savedJson);
+    // Old CI caches have only byte counts. Prefer a newer published snapshot.
+    if (state.rows.every(row => row.lines)) return { source, savedJson, state };
+  }
+  return { state: { rows: [] } };
+}
+
 export function planHistory(root = ROOT) {
   const output = join(root, OUTPUT);
   const checkpoint = join(root, '.local-data/code-language-history/checkpoint.json');
   const legacy = resolve(root, git(root, 'rev-parse', '--git-path', 'code-language-history.json'));
   const candidates = [checkpoint, legacy, output];
-  const source = candidates.find(path => existsSync(path));
-  const savedJson = source ? readFileSync(source, 'utf8') : undefined;
-  const state: State = savedJson ? JSON.parse(savedJson) : { rows: [] };
+  const { source, savedJson, state } = readHistory(candidates);
   if (source && source !== legacy && Object.entries(METADATA).some(([key, value]) => state[key as keyof typeof METADATA] !== value)) {
     throw new Error(`Incompatible language history metadata: ${source}`);
   }
@@ -130,7 +140,7 @@ export function planHistory(root = ROOT) {
   const published: State | undefined = existsSync(output) ? JSON.parse(readFileSync(output, 'utf8')) : undefined;
   const plan = { ...METADATA, head, source: source ?? null, checkpoint, reusedDays: prepared.rows.length,
     analyzedDays: prepared.pending.length, cacheBootstrap: prepared.bootstrap,
-    sourceChanged: sourceChanged(root, published?.rows.at(-1)?.sha, head), lastDate: expected.at(-1)![0] };
+    sourceChanged: !published?.rows.at(-1)?.lines || sourceChanged(root, published.rows.at(-1)?.sha, head), lastDate: expected.at(-1)![0] };
   return { output, checkpoint, candidates, source, savedJson, state, prepared, expected, plan };
 }
 
@@ -144,7 +154,8 @@ export async function runHistory(options: {
   // Different from the former persistent flock file; reuse the repository's
   // exclusive owner lock and never steal a lock left by an interrupted writer.
   await withLocalLock(`${checkpoint}.writer.lock`, async () => {
-    if (candidates.find(path => existsSync(path)) !== source || (source && readFileSync(source, 'utf8') !== savedJson)) {
+    const current = readHistory(candidates);
+    if (current.source !== source || current.savedJson !== savedJson) {
       throw new Error('Language history changed while planning; run again using the new checkpoint');
     }
     const { rows, cached, pending, bootstrap } = prepared;
@@ -155,7 +166,7 @@ export async function runHistory(options: {
         if (bootstrap) {
           const last = rows.at(-1)!;
           const analysis = await engine.analyze(last.sha);
-          if (!isDeepStrictEqual(analysis.languages, last.languages)) throw new Error('Linguist baseline differs from the saved snapshot');
+          if (!isDeepStrictEqual(analysis.languages, last.languages) || !isDeepStrictEqual(analysis.lines, last.lines)) throw new Error('Linguist baseline differs from the saved snapshot');
           progress.sha = last.sha; progress.cache = analysis.cache;
           atomicJson(checkpoint, progress);
           log(`Restored cache at ${last.date}`);
@@ -163,9 +174,10 @@ export async function runHistory(options: {
         for (const [date, sha] of pending) {
           const started = performance.now();
           const analysis = await engine.analyze(sha, progress.sha, progress.cache);
-          const values = Object.values(analysis.languages);
+          const values = [...Object.values(analysis.languages), ...Object.values(analysis.lines)];
+          if (!isDeepStrictEqual(Object.keys(analysis.languages).sort(), Object.keys(analysis.lines).sort())) throw new Error(`Missing line counts for ${date}`);
           if (!values.length || values.some(value => !Number.isSafeInteger(value) || value < 0) || !analysis.cache) throw new Error(`Invalid analysis for ${date}`);
-          rows.push({ date, sha, languages: analysis.languages });
+          rows.push({ date, sha, lines: analysis.lines, languages: analysis.languages });
           progress.sha = sha; progress.cache = analysis.cache;
           atomicJson(checkpoint, progress);
           log(`${rows.length}/${expected.length} ${date} ${((performance.now() - started) / 1000).toFixed(2)}s`);

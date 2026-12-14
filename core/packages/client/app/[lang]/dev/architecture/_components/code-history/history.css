@@ -5,6 +5,8 @@
   color: var(--foreground);
 }
 .code-history-note { color: var(--muted-foreground); font-size: .875rem; margin: 0; }
+.code-history-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.code-history-controls strong { font-variant-numeric: tabular-nums; }
 .code-history-chart { position: relative; margin: 32px 0 0; width: 100%; }
 .code-history-chart svg { display: block; overflow: visible; }
 .code-history-axis text { fill: var(--muted-foreground); font-size: 12px; }
