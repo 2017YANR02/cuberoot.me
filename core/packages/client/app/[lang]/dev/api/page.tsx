@@ -1024,6 +1024,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'notification', m: 'GET', p: '/v1/notifications', g: 'login', zh: '我的通知(recon 另解 / 评论 / 回复)', en: 'My notifications (recon alternatives / comments / replies)' },
   { d: 'notification', m: 'GET', p: '/v1/notifications/unread', g: 'login', zh: '未读数(桌宠红点)', en: 'Unread count (desk-pet badge)' },
   { d: 'notification', m: 'POST', p: '/v1/notifications/read', g: 'login', zh: '标记已读(不传 ids = 全部)', en: 'Mark read (no ids = all)' },
+  { d: 'notification', m: 'POST', p: '/v1/notifications/unread', g: 'login', zh: '标记为未读(按 ids)', en: 'Mark unread (by ids)' },
   { d: 'notification', m: 'GET', p: '/v1/notifications/prefs', g: 'login', zh: '邮件通知开关', en: 'Email-notification preference' },
   { d: 'notification', m: 'PUT', p: '/v1/notifications/prefs', g: 'login', zh: '开 / 关邮件通知', en: 'Toggle email notifications' },
   { d: 'notification', m: 'GET', p: '/v1/notifications/records', g: 'login', zh: '纪录订阅、本人 WCA 身份和邮箱就绪状态', en: 'Record subscriptions, linked WCA identity, and email readiness' },

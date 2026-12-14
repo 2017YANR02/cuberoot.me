@@ -265,8 +265,20 @@ notificationRoutes.get('/notifications', async (c) => {
   const user = await requireAuth(c);
   const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 30)));
   const term = (c.req.query('q') ?? '').trim();
+  const unreadOnly = c.req.query('unread') === '1';
+  const categoryKinds = (c.req.query('categoryKinds') ?? '')
+    .split(',')
+    .map((k) => k.trim())
+    .filter((k) => /^[a-z0-9_]{1,32}$/.test(k));
   const params: unknown[] = [user.wcaId];
   let filter = '';
+  if (unreadOnly) {
+    filter += ' AND read_at IS NULL';
+  }
+  if (categoryKinds.length > 0) {
+    filter += ' AND kind = ANY(?::text[])';
+    params.push(categoryKinds);
+  }
   if (term) {
     const kinds = (c.req.query('kinds') ?? '').split(',').filter(Boolean);
     let zone = c.req.query('tz') || 'UTC';
@@ -275,7 +287,7 @@ notificationRoutes.get('/notifications', async (c) => {
     } catch {
       zone = 'UTC';
     }
-    filter = ` AND (strpos(lower(concat_ws(' ', actor_name, actor_key, title, excerpt, link,
+    filter += ` AND (strpos(lower(concat_ws(' ', actor_name, actor_key, title, excerpt, link,
       to_char(created_at AT TIME ZONE ?, 'YYYY-MM-DD HH24:MI'))), lower(?)) > 0
       OR kind = ANY(?::text[]))`;
     params.push(zone, term, kinds);
@@ -358,5 +370,29 @@ notificationRoutes.post('/notifications/read', async (c) => {
       [user.wcaId],
     );
   }
+  return c.json({ ok: true });
+});
+
+// POST /v1/notifications/unread — 将指定通知标回未读({ ids: [...] })
+notificationRoutes.post('/notifications/unread', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const user = await requireAuth(c);
+  const raw = await c.req.text();
+  let body: { ids?: number[] };
+  try {
+    const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return c.json({ error: 'Invalid unread request' }, 400);
+    body = parsed as { ids?: number[] };
+  } catch { return c.json({ error: 'Invalid unread request' }, 400); }
+  if (!Array.isArray(body.ids) || body.ids.length === 0 || body.ids.length > 100
+    || !body.ids.every(n => Number.isSafeInteger(n) && n > 0)) {
+    return c.json({ error: 'Invalid notification IDs' }, 400);
+  }
+  const holes = body.ids.map(() => '?').join(',');
+  await query(
+    `UPDATE notifications SET read_at = NULL
+      WHERE user_key = ? AND read_at IS NOT NULL AND id IN (${holes})`,
+    [user.wcaId, ...body.ids],
+  );
   return c.json({ ok: true });
 });
