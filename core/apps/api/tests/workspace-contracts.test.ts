@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import StarterKit from '@tiptap/starter-kit';
 import { TiptapTransformer } from '@hocuspocus/transformer';
 import { encodeStateAsUpdate } from 'yjs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
 import { createWorkspaceService, type Identity } from '../src/workspace/service';
 import type { QueryRunner } from '../src/db/connection';
@@ -26,7 +26,7 @@ suite('private employee contracts (PostgreSQL)', () => {
     await q('CREATE SCHEMA contracts_fixture'); await q('SET search_path TO contracts_fixture');
     await q('CREATE TABLE app_users(id BIGINT PRIMARY KEY,display_name TEXT,is_admin BOOLEAN,forum_banned BOOLEAN DEFAULT FALSE,merged_into_user_id BIGINT,wca_id TEXT)');
     await q("INSERT INTO app_users(id,display_name,is_admin,wca_id) VALUES (1,'Owner',TRUE,?),(2,'Alice',FALSE,NULL),(3,'Bob',FALSE,NULL),(4,'Ordinary admin',TRUE,NULL),(5,'Manager',FALSE,NULL),(6,'Role test: admin',TRUE,NULL)", [ADMIN_WCA_IDS[0]]);
-    for (const file of ['0217_role_preview','0281_workspace','0282_workspace_account_deletion','0284_workspace_admin_access','0339_workspace_contracts', '0340_workspace_member_requests','0342_workspace_contract_drafts','0344_workspace_project_tasks','0345_workspace_payroll','0396_workspace_git_activity','0407_workspace_admin_grants']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+    for (const file of ['0217_role_preview','0281_workspace','0282_workspace_account_deletion','0284_workspace_admin_access','0339_workspace_contracts', '0340_workspace_member_requests','0342_workspace_contract_drafts','0344_workspace_project_tasks','0345_workspace_payroll','0396_workspace_git_activity','0407_workspace_admin_grants','0295_career_applications','0418_workspace_employee_profiles']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
     await q("INSERT INTO role_preview_profiles (actor_user_id,role,user_id) VALUES (1,'admin',6)");
     for (const user of [alice,bob,manager]) await service.post(owner, 'member', {userId: user.uid, name: user.name, role: user.uid === 5 ? 'manager' : 'member', active: true});
   });
@@ -47,28 +47,63 @@ suite('private employee contracts (PostgreSQL)', () => {
     await save(owner, {...stats, id:moreId, title:'More complex project', amountCents:200000, bonusCents:0});
     for (const who of [bob, admin, manager]) {
       expect(await list(who)).toMatchObject({tasks:[], assignees:[], canManage:false});
-      await expect(move(who,'agree',1)).rejects.toMatchObject({status:404});
+      await expect(move(who,'submit',1)).rejects.toMatchObject({status:404});
     }
-    await expect(move(owner,'agree',1)).rejects.toMatchObject({status:404});
+    await expect(move(owner,'submit',1)).rejects.toMatchObject({status:404});
     await expect(move(owner,'accept',1)).rejects.toMatchObject({status:409});
-    await move(alice,'agree',1);
-    await expect(save(owner, {...stats, version:2, userId:bob.uid})).rejects.toMatchObject({status:409});
-    await save(owner, {...stats, version:2, dueDate:'2020-01-15'});
-    await expect(move(alice,'submit',2)).rejects.toMatchObject({status:409});
-    await expect(move(alice,'submit',3)).rejects.toMatchObject({status:409});
-    await move(alice,'agree',3);
+    await expect(list(alice)).resolves.toMatchObject({tasks:expect.arrayContaining([expect.objectContaining({id,status:'in_progress'})])});
+    await expect(save(owner, {...stats, version:1, userId:bob.uid})).rejects.toMatchObject({status:409});
+    await save(owner, {...stats, version:1, dueDate:'2020-01-15'});
+    await expect(move(alice,'submit',1)).rejects.toMatchObject({status:409});
+    await move(alice,'submit',2);
+    await expect(move(alice,'accept',3)).rejects.toMatchObject({status:403});
+    await move(owner,'return',3);
     await move(alice,'submit',4);
-    await expect(move(alice,'accept',5)).rejects.toMatchObject({status:403});
-    await move(owner,'return',5);
-    await move(alice,'submit',6);
-    await move(owner,'accept',7);
-    await expect(move(owner,'accept',7)).rejects.toMatchObject({status:409});
-    await expect(save(owner, {...stats, version:8})).rejects.toMatchObject({status:409});
+    await move(owner,'accept',5);
+    await expect(move(owner,'accept',5)).rejects.toMatchObject({status:409});
+    await expect(save(owner, {...stats, version:6})).rejects.toMatchObject({status:409});
     for (const who of [alice, owner]) expect(await list(who)).toMatchObject({tasks: expect.arrayContaining([
       expect.objectContaining({id, status:'accepted', dueDate:'2020-01-15', amountCents:100000, bonusCents:15000}),
-      expect.objectContaining({id:moreId, status:'proposed', amountCents:200000, bonusCents:0}),
+      expect.objectContaining({id:moreId, status:'in_progress', amountCents:200000, bonusCents:0}),
     ])});
     expect(await q('SELECT 1 FROM workspace_project_tasks WHERE id=? AND accepted_at IS NOT NULL', [id])).toHaveLength(1);
+  });
+  it('links only explicitly selected applications and isolates pending payout changes', async () => {
+    vi.stubEnv('PLATFORM_DATA_ENCRYPTION_KEY_V1', randomBytes(32).toString('base64'));
+    try {
+      const applicationId = randomUUID();
+      await q(`INSERT INTO career_applications(id,payload_hash,position_id,city,applicant_name,phone,email,resume_name,resume_ext,resume_data)
+        VALUES (?,'hash','development','Remote','Alice','123456','test@example.org','resume.txt','txt',?)`,[applicationId,Buffer.from('test')]);
+      const get = (who:Identity,action='employee-profile') => service.get(who,action,new URLSearchParams({userId:'2'}));
+      const link = {userId:2,applicationId,previous:null};
+      await expect(get(alice)).resolves.toMatchObject({fields:{email:''}});
+      await expect(get(admin,'application-link')).rejects.toMatchObject({status:403});
+      await expect(service.post(alice,'application-link',link)).rejects.toMatchObject({status:403});
+      await service.post(owner,'application-link',link);
+      await expect(get(owner,'application-link')).resolves.toMatchObject([{id:applicationId,linked:true}]);
+      await expect(service.post(owner,'application-link',{...link,userId:3})).rejects.toMatchObject({status:409});
+      await expect(get(alice)).resolves.toMatchObject({fields:{employeeName:'Alice',phone:'123456',email:'test@example.org'}});
+      await expect(get(bob)).resolves.toMatchObject({fields:{email:''}});
+      const payout={bank:'Test Bank',accountName:'Alice',accountNumber:'12345678'};
+      const details={employeeName:'Alice',identity:'private-id',email:'new@example.org',school:'',major:'',year:'',studentId:'',phone:'',emergencyContact:''};
+      await expect(service.post(alice,'employee-profile',{...details,userId:3,version:0})).rejects.toThrow();
+      await service.post(alice,'employee-profile',{...details,payout,version:0});
+      await expect(service.post(alice,'employee-profile',{...details,version:0})).rejects.toMatchObject({status:409});
+      expect((await q<{payload:Buffer}>('SELECT payload FROM workspace_employee_profiles WHERE user_id=2'))[0].payload.includes('private-id')).toBe(false);
+      await service.post(owner,'application-link',{userId:2,previous:applicationId,applicationId:null});
+      await expect(get(alice)).resolves.toMatchObject({fields:{email:'new@example.org',accountNumber:''},pending:payout});
+      await expect(get(owner,'contracts')).resolves.toMatchObject({payouts:[{userId:2}]});
+      await expect(get(owner,'payout-review')).resolves.toMatchObject({pending:payout});
+      await expect(get(bob,'payout-review')).rejects.toMatchObject({status:403});
+      const approval = {userId:2,version:1,approve:true};
+      await expect(service.post(admin,'payout-review',approval)).rejects.toMatchObject({status:403});
+      await service.post(owner,'payout-review',approval);
+      await expect(get(alice)).resolves.toMatchObject({fields:payout,pending:null});
+      await service.post(alice,'employee-profile',{...details,payout:{...payout,accountNumber:'9999'},version:2});
+      await expect(service.post(owner,'payout-review',approval)).rejects.toMatchObject({status:409});
+      await service.post(owner,'payout-review',{...approval,version:3,approve:false});
+      await expect(get(alice)).resolves.toMatchObject({fields:payout,pending:null,rejected:true});
+    } finally { vi.unstubAllEnvs(); }
   });
   it('filters metadata and bytes by account, with no ordinary-admin or manager bypass', async () => {
     const created = await service.post(owner, 'contract-upload', input) as {id: string};

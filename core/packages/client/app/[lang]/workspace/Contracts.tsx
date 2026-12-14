@@ -1,4 +1,5 @@
 'use client';
+import { PayoutReviews } from './EmployeeProfile';
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { ErrorNotice, Field, useResource, RequestError } from '@app-foundation/workspace-ui';
@@ -14,15 +15,16 @@ type Member = { userId: number; name: string };
 
 export default function Contracts() {
   const t = useT();
-  const resource = useResource<{ contracts: Contract[]; members: Member[]; canManage: boolean }>('contracts');
+  const resource = useResource<{ contracts: Contract[]; payouts?: Member[]; members: Member[]; canManage: boolean }>('contracts');
   const [editing, setEditing] = useState<Contract | 'new' | null>(null);
   return <>
     <ErrorNotice error={resource.error} retry={resource.reload} />
+    {resource.data?.canManage && <PayoutReviews members={resource.data.payouts ?? []} reload={resource.reload} />}
     {resource.data?.canManage && <ContractDrafts members={resource.data.members} onUpload={() => setEditing('new')} />}
     {resource.loading && <p role="status">{t('正在加载…', 'Loading…')}</p>}
     {resource.data?.contracts.length === 0 && <p className="staff-empty">{t('暂无合同', 'No contracts yet')}</p>}
     <div className="staff-feed">{resource.data?.contracts.map(contract => <article className="workspace-member-row" key={contract.id}>
-      <div><h2>{contract.title}</h2><p className="staff-muted">{contract.name} · {new Date(contract.createdAt * 1000).toISOString().slice(0,10)}</p></div>
+      <div><h2>{contract.title}</h2><p className="staff-muted">{contract.name}&ensp;{new Date(contract.createdAt * 1000).toISOString().slice(0,10)}</p></div>
       <div className="staff-actions"><AppLink href={`${CONTRACT_READER_PATH}?id=${encodeURIComponent(contract.id)}`} prefetch={false} className="btn btn-secondary workspace-action" data-emphasis="quiet">{t('查看合同', 'View contract')}</AppLink>
         {resource.data?.canManage && <Button action="edit" onClick={() => setEditing(contract)}>{t('上传新版本', 'Upload revision')}</Button>}</div>
     </article>)}</div>

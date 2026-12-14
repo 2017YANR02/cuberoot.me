@@ -1,4 +1,5 @@
 'use client';
+import { ProfileShortcut } from './EmployeeProfile';
 
 import { useMemo, useState } from 'react';
 import {
@@ -258,6 +259,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
         </div>
       </div>
       <nav className="mine-header-links" aria-label={t('个人入口', 'Personal shortcuts')}>
+        <ProfileShortcut />
         <AppLink href={CONTRACT_LIST_HREF} prefetch={false}>{t('合同', 'Contracts')}</AppLink>
         <AppLink href="/account" prefetch={false}>{t('账号设置', 'Account settings')}</AppLink>
       </nav>
@@ -275,7 +277,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
               {data.reports.todayReport.status === 'draft'
                 ? t('草稿', 'Draft')
                 : data.reports.todayReport.hours != null
-                  ? t(`已记录 · ${data.reports.todayReport.hours}h`, `Logged · ${data.reports.todayReport.hours}h`)
+                  ? t(`已记录 ${data.reports.todayReport.hours}h`, `Logged ${data.reports.todayReport.hours}h`)
                   : t('已记录', 'Logged')}
             </span>
             <span>{data.reports.todayReport.progress.split(/\r?\n/).find(s => s.trim()) ?? ''}</span>
@@ -398,8 +400,8 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
                 }
                 if (cell.commits > 0) parts.push(t(`${cell.commits} 次提交`, `${cell.commits} commits`));
                 const tip = cell.report?.snippet
-                  ? `${parts.join(' · ')}\n${cell.report.snippet}`
-                  : parts.length > 1 ? parts.join(' · ') : `${cell.date} · ${t('无记录', 'No activity')}`;
+                  ? `${parts.join(' ')}\n${cell.report.snippet}`
+                  : parts.length > 1 ? parts.join(' ') : `${cell.date} ${t('无记录', 'No activity')}`;
                 const cellClass = `mine-heat-cell level-${cell.level}`;
                 return <Tooltip key={cell.date} content={tip}>
                   {tipProps => cell.report ? (
@@ -408,10 +410,10 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
                       href={`/admin/team?section=detail&id=${encodeURIComponent(cell.report.reportId)}`}
                       prefetch={false}
                       className={cellClass}
-                      aria-label={parts.join(' · ')}
+                      aria-label={parts.join(' ')}
                     />
                   ) : (
-                    <span {...tipProps} tabIndex={0} className={cellClass} aria-label={parts.join(' · ')} />
+                    <span {...tipProps} tabIndex={0} className={cellClass} aria-label={parts.join(' ')} />
                   )}
                 </Tooltip>;
               }))}

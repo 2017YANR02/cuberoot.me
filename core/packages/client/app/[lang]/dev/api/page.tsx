@@ -128,14 +128,20 @@ const ENDPOINTS: Ep[] = [
   { d: 'account', m: 'POST', p: '/v1/workspace/contract-draft-delete', g: 'login', c: 'no-store', zh: '超级管理员按版本删除草稿', en: 'Super administrators delete a draft with version checking' },
   { d: 'account', m: 'POST', p: '/v1/workspace/contract-draft-publish', g: 'login', c: 'no-store', zh: '超级管理员归档指定员工的 Word 合同，可同步生效期及日薪约定，重复提交复用原归档', en: 'Super administrators file a Word contract for the assigned employee and can sync effective day-rate terms. Retries reuse the original filing.' },
   { d: 'account', m: 'GET', p: '/v1/workspace/contract-versions', g: 'login', c: 'no-store', zh: '按合同归属校验后读取版本元数据', en: 'Version metadata after checking contract ownership' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/payout-review', g: 'login', c: 'no-store', zh: '超级管理员确认或退回收款变更', en: 'Super administrators approve or decline payout changes' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/payout-review', g: 'login', c: 'no-store', zh: '超级管理员查看待审收款信息', en: 'Super administrators inspect pending payout changes' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/application-link', g: 'login', c: 'no-store', zh: '超级管理员绑定或解除员工应聘记录', en: 'Super administrators link or unlink applications' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/application-link', g: 'login', c: 'no-store', zh: '超级管理员查找可绑定记录和当前绑定', en: 'Super administrators find current and available applications' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/employee-profile', g: 'login', c: 'no-store', zh: '保存本人资料，收款变更待审核', en: 'Save own details and request payout review' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/employee-profile', g: 'login', c: 'no-store', zh: '读取本人资料，首次预填已绑定应聘信息', en: 'Read own profile or initial linked applicant details' },
   { d: 'account', m: 'GET', p: '/v1/workspace/project-tasks', g: 'login', c: 'no-store', zh: '指定员工与超级管理员可按权限查看有金额的项目任务卡', en: 'Private project task cards with amounts visible to the assigned employee and super administrators' },
   { d: 'account', m: 'GET', p: '/v1/workspace/payroll', g: 'login', c: 'no-store', zh: '本人或超级管理员查看指定月份的出勤、已验收项目和应发金额', en: 'Monthly attendance, accepted projects and gross amount for the employee or super administrators' },
   { d: 'account', m: 'POST', p: '/v1/workspace/payroll-rate', g: 'login', c: 'no-store', zh: '超级管理员设置日薪及生效日期', en: 'Super administrators set a day rate and its effective date' },
   { d: 'account', m: 'POST', p: '/v1/workspace/payroll-attendance', g: 'login', c: 'no-store', zh: '员工登记本人的半天或全天出勤，超级管理员确认或更正', en: 'Employees log their own half-day or full-day attendance and super administrators confirm or correct it' },
   { d: 'account', m: 'POST', p: '/v1/workspace/payroll-attendance-approve', g: 'login', c: 'no-store', zh: '超级管理员核对版本后一次确认当月待确认出勤', en: 'Super administrators confirm a reviewed month’s pending attendance after checking versions' },
   { d: 'account', m: 'POST', p: '/v1/workspace/payroll-paid', g: 'login', c: 'no-store', zh: '超级管理员校验应发金额并记录已付款状态', en: 'Super administrators verify the total and record payment confirmation' },
-  { d: 'account', m: 'POST', p: '/v1/workspace/project-task', g: 'login', c: 'no-store', zh: '超级管理员保存交付日期、验收要求、项目金额和奖金，修改后重新确认', en: 'Super administrators save deadlines, acceptance criteria, fees and bonuses; edits require renewed agreement' },
-  { d: 'account', m: 'POST', p: '/v1/workspace/project-task-status', g: 'login', c: 'no-store', zh: '员工确认和提交验收，超级管理员验收及确认奖金；校验版本', en: 'Employees agree and submit, super administrators accept and confirm bonuses, with version checks' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/project-task', g: 'login', c: 'no-store', zh: '超级管理员保存交付日期、验收要求、项目金额和奖金，分配和修改后直接进行', en: 'Super administrators save deadlines, acceptance criteria, fees and bonuses; work starts directly on assignment or edit' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/project-task-status', g: 'login', c: 'no-store', zh: '员工提交验收，超级管理员验收及确认奖金；校验版本', en: 'Employees submit, super administrators accept and confirm bonuses, with version checks' },
   { d: 'account', m: 'GET', p: '/v1/workspace/contract-preview', g: 'login', c: 'no-store', zh: '本人或超级管理员读取 DOCX 纯文本预览，不使用外部预览服务', en: 'Private DOCX text preview for the owner or super administrator, without external viewers' },
   { d: 'account', m: 'GET', p: '/v1/workspace/contract-file', g: 'login', c: 'no-store', zh: '本人或超级管理员下载指定合同版本的私有文件', en: 'Private file bytes for the owner or a super administrator' },
   { d: 'account', m: 'POST', p: '/v1/workspace/contract-upload', g: 'login', c: 'no-store', zh: '仅超级管理员上传 PDF/DOCX（最多 5 MB）及追加版本；归属不可变', en: 'Super administrators upload PDF/DOCX up to 5 MB or append versions; ownership is immutable' },
@@ -394,6 +400,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'wca-data', m: 'PUT', p: '/v1/wca/teachers/:studentId/:eventId', g: 'login', zh: '有效会员按项目登记自己；管理员可代填', en: 'Active member self-registration per event; admin assignment' },
   { d: 'wca-data', m: 'DELETE', p: '/v1/wca/teachers/:studentId/:eventId', g: 'login', zh: '老师本人或管理员按项目撤销关系', en: 'Teacher or admin removes an event relation' },
   { d: 'wca-data', m: 'GET', p: '/v1/wca/comp/:id/schedule', g: 'public', c: 'cdn', zh: '比赛赛程(服务端缓存)', en: 'Competition schedule (cached)' },
+  { d: 'wca-data', m: 'GET', p: '/v1/wca/comp/:id/trip', g: 'public', c: 'no-store', zh: '按出发城市和比赛赛程计算往返路线，不调用大模型', en: 'Plan round trips by origin city and competition schedule without model calls' },
   { d: 'wca-data', m: 'POST', p: '/v1/wca/format-record', g: 'public', zh: '成绩值格式化', en: 'Format a raw result value' },
   { d: 'wca-data', m: 'GET', p: '/v1/wca/result-watch/status', g: 'public', zh: '往期成绩监控状态', en: 'Result-watch status' },
   { d: 'wca-data', m: 'GET', p: '/v1/wca/result-watch/changes', g: 'public', zh: '已记录的成绩变更', en: 'Recorded result changes' },
@@ -1458,10 +1465,10 @@ function PhotoLookupGuide() {
     <p>{t('省略 sets 时自动选择适用的公式集。可用英文逗号分隔多个标识。二阶默认先按底面同色识别。底面恰有三格同色时请指定二阶扩展集，与普通二阶集混选会返回 400。',
       'Omit sets to select applicable sets automatically, or pass comma-separated IDs. For 2×2, a solid bottom is tried first. Request extended sets for exactly three matching bottom stickers. Mixing both 2×2 groups returns 400.')}</p>
     <ul>
-      <li>2×2 · <code>ortega-oll, cll, eg1, eg2, ortega-pbl</code></li>
-      <li>{t('二阶扩展', 'Extended 2×2')} · <code>tcll-plus, tcll-minus, teg2-plus, ls1–ls9</code></li>
-      <li>3×3 · <code>pll, oll, cmll, coll, ell, zbll, ollcp, 1lll</code></li>
-      <li>4×4 · <code>oll-parity, pll-parity</code></li>
+      <li>2×2 <code>ortega-oll, cll, eg1, eg2, ortega-pbl</code></li>
+      <li>{t('二阶扩展', 'Extended 2×2')}&ensp;<code>tcll-plus, tcll-minus, teg2-plus, ls1–ls9</code></li>
+      <li>3×3 <code>pll, oll, cmll, coll, ell, zbll, ollcp, 1lll</code></li>
+      <li>4×4 <code>oll-parity, pll-parity</code></li>
     </ul>
     <p>{t('使用标准配色。三阶通常要求前两层已复原，CMLL 可保留未复原的中层。四阶仅支持底下三层已复原的 PLL 特殊情况。',
       'Use a standard color scheme. On 3×3, solve the first two layers first. CMLL allows an unsolved M slice. On 4×4, only PLL parity positions with the lower three layers solved are supported.')}</p>

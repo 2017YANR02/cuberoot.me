@@ -1,4 +1,5 @@
 'use client';
+import ApplicationLink from './ApplicationLink';
 
 import { AccessEditor } from '@app-foundation/employee-workspace/access-ui';
 import type { Grant } from '@app-foundation/employee-workspace/access';
@@ -15,6 +16,7 @@ type Member = {
   name: string;
   gitAuthor?: string;
   active: boolean;
+  applicationLinked?: boolean;
   employeeAccess?: boolean;
   adminAccess: boolean;
   grants?: Grant[];
@@ -39,7 +41,7 @@ function AdministratorRoleDialog({ member, canChangeRole, onClose, onSaved }: {
       if (roleChanged) await api('member-role', { userId: member.userId, role });
       onSaved();
     }}>
-      <p><strong>{formatName(member.name)}</strong> · CubeRoot ID {member.userId}</p>
+      <p><strong>{formatName(member.name)}</strong> CubeRoot ID {member.userId}</p>
       <Field label={t('Git 作者署名', 'Git author')} width="wide">
         <input name="gitAuthor" autoComplete="off" maxLength={80} value={gitAuthor}
           onChange={event => setGitAuthor(event.target.value)}
@@ -133,12 +135,13 @@ export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdm
           <div>
             <h2>{formatName(member.name)}</h2>
             <p className="staff-muted">
-              CubeRoot ID · {member.userId}
-              {member.gitAuthor ? <> · Git · {member.gitAuthor}</> : null}
+              CubeRoot ID {member.userId}
+              {member.gitAuthor ? <> Git {member.gitAuthor}</> : null}
             </p>
           </div>
           <span>{role}</span>
           <span className="staff-muted">{member.active ? t('已启用', 'Active') : t('已停用', 'Inactive')}</span>
+          {canManageAdmins && member.active && !isRootAdmin && <ApplicationLink member={member} reload={resource.reload} />}
           {!isRootAdmin && (!member.adminAccess || canEditAdmin) && <Button action="edit" variant="secondary"
             onClick={() => setEditing(member)}>{member.adminAccess ? t('编辑管理员', 'Edit administrator') : t('编辑成员', 'Edit member')}</Button>}
           {canManageAdmins && member.active && !member.adminAccess && !isRootAdmin && <AccessEditor

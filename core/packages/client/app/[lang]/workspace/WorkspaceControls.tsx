@@ -1,7 +1,7 @@
 'use client';
 /** @module Workspace action buttons and modal editing, adapted to site primitives. */
 import { useEffect, useId, useRef, useState } from 'react';
-import { Plus, Check, Pencil, Trash2, X, RefreshCw, Search, Copy, Settings2, ChevronLeft, ChevronRight, ChevronUp, Send, Reply, CircleCheck, RotateCcw, Pin, PinOff } from '@app-foundation/icons/lucide';
+import { Plus, Check, Pencil, Trash2, X, RefreshCw, Search, Copy, Settings2, ChevronLeft, ChevronRight, ChevronUp, Send, Reply, CircleCheck, RotateCcw, Pin, PinOff, Download } from '@app-foundation/icons/lucide';
 import type { WorkspaceButtonProps, WorkspaceDialogProps } from '@app-foundation/workspace-ui';
 import { ClearButton } from '@/components/ClearButton';
 import { Tooltip } from '@/components/Tooltip';
@@ -12,7 +12,7 @@ const icons = {
   add: Plus, save: Check, edit: Pencil, delete: Trash2, cancel: X, reload: RefreshCw, filter: Search, copy: Copy,
   settings: Settings2, previous: ChevronLeft, next: ChevronRight, send: Send,
   reply: Reply, resolve: CircleCheck, reopen: RotateCcw, collapse: ChevronUp,
-  pin: Pin, unpin: PinOff,
+  pin: Pin, unpin: PinOff, download: Download,
 };
 export function WorkspaceButton({ action, iconOnly = true, showTooltip = true, variant, size, children, className = '', ...props }:
   Omit<WorkspaceButtonProps, 'action'> & { action?: keyof typeof icons; showTooltip?: boolean }) {

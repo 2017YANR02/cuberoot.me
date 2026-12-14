@@ -1,3 +1,4 @@
+import { employeeProfiles } from './employee-profile.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TiptapTransformer } from '@hocuspocus/transformer';
@@ -85,6 +86,17 @@ export function contractsService(q: QueryRunner, userId: number, fail: (message:
     return {id, version};
   }
   return {
+    async payoutReview(search: URLSearchParams) {
+      await requireSuperAdmin();
+      const id = ownerId.parse(Number(search.get('userId')));
+      const record = await employeeProfiles(q,userId,fail).read(id);
+      if (!record?.pending) return fail('无待审核资料 / No pending payout',404);
+      return {version:record.version, pending:record.pending};
+    },
+    async decidePayout(input: unknown) {
+      await requireSuperAdmin();
+      return employeeProfiles(q,userId,fail).decide(input);
+    },
     async list() {
       const canManage = Boolean(await superAdminKey());
       const contracts = await q(`SELECT c.id,c.user_id::int AS "userId",c.title,c.version,
@@ -98,7 +110,7 @@ export function contractsService(q: QueryRunner, userId: number, fail: (message:
       const members = canManage ? await q(`SELECT m.user_id::int AS "userId",m.name FROM workspace_members m
         JOIN app_users u ON u.id=m.user_id WHERE m.user_id IS NOT NULL
         AND ${eligibleRecipient} ORDER BY m.name,m.id`) : [];
-      return {contracts, canManage, members};
+      return {contracts, canManage, members, payouts:canManage ? await employeeProfiles(q,userId,fail).queue() : []};
     },
     async file(search: URLSearchParams) {
       const id = z.string().uuid().parse(search.get('id'));
@@ -133,9 +145,10 @@ export function contractsService(q: QueryRunner, userId: number, fail: (message:
     },
     async draft(search: URLSearchParams) {
       await requireSuperAdmin();
-      const [draft] = await q(`SELECT ${draftColumns},content FROM workspace_contract_drafts WHERE id=?`, [uuid.parse(search.get('id'))]);
+      const [draft] = await q<{userId:number}>(`SELECT ${draftColumns},content FROM workspace_contract_drafts WHERE id=?`, [uuid.parse(search.get('id'))]);
       if (!draft) return fail('草稿不存在 / Draft unavailable', 404);
-      return draft;
+      const profile = await employeeProfiles(q,userId,fail).read(draft.userId);
+      return {...draft, profile:profile?.fields ?? null};
     },
     async createDraft(input: unknown) {
       const key = await requireSuperAdmin();

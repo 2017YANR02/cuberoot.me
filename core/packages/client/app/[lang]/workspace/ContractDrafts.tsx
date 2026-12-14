@@ -7,6 +7,7 @@ import { useT } from '@/hooks/useT';
 import AppLink from '@/components/AppLink';
 import { contractDraftHref } from '@/lib/contract-reader-route';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
+import ContractDraftDownload, { draftEditorContent, type Draft } from './ContractDraftDownload';
 
 type Member = { userId: number; name: string };
 type Template = { id: string; title: string };
@@ -36,7 +37,14 @@ export default function ContractDrafts({members, onUpload}: {members: Member[]; 
       <h2>{t('合同草稿', 'Contract drafts')}</h2>
       {resource.data.drafts.map(draft => <article className="workspace-member-row" key={draft.id}>
         <div><h2>{draft.title}</h2><p className="staff-muted">{draft.name}</p></div>
-        <AppLink href={contractDraftHref(draft.id)} prefetch={false} className="btn btn-secondary workspace-action">{t('继续编辑', 'Continue editing')}</AppLink>
+        <div className="staff-actions">
+          <ContractDraftDownload snapshot={async () => {
+            const saved = await api<Draft>(`contract-draft?id=${encodeURIComponent(draft.id)}`);
+            const employee = members.find(member => member.userId === saved.userId);
+            return {title: saved.title, content: draftEditorContent(saved, employee?.name)};
+          }} />
+          <AppLink href={contractDraftHref(draft.id)} prefetch={false} className="btn btn-secondary workspace-action">{t('继续编辑', 'Continue editing')}</AppLink>
+        </div>
       </article>)}
     </section>}
     {creating && <WorkspaceDialog title={t('从模板创建', 'Create from template')} onClose={() => setCreating(false)}>

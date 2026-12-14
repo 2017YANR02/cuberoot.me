@@ -10285,6 +10285,17 @@ CREATE TABLE workspace_contract_drafts (
 CREATE INDEX workspace_contract_drafts_owner ON workspace_contract_drafts(user_id);
 
 -- Private employee project task cards, with amounts in CNY fen.
+CREATE TABLE workspace_application_links (
+  user_id BIGINT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  application_id UUID NOT NULL UNIQUE REFERENCES career_applications(id) ON DELETE CASCADE
+);
+CREATE TABLE workspace_employee_profiles (
+  user_id BIGINT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  payload BYTEA NOT NULL,
+  pending BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0)
+);
+
 CREATE TABLE workspace_project_tasks (
   id UUID PRIMARY KEY,
   user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -10293,7 +10304,7 @@ CREATE TABLE workspace_project_tasks (
   criteria TEXT NOT NULL CHECK (length(criteria) BETWEEN 1 AND 3000),
   amount_cents INTEGER NOT NULL CHECK (amount_cents BETWEEN 1 AND 100000000),
   bonus_cents INTEGER NOT NULL CHECK (bonus_cents BETWEEN 0 AND 100000000),
-  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'in_progress', 'submitted', 'accepted')),
+  status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('proposed', 'in_progress', 'submitted', 'accepted')),
   version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
   accepted_at TIMESTAMPTZ,
   CHECK ((status = 'accepted') = (accepted_at IS NOT NULL))

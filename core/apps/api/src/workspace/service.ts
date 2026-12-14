@@ -1,3 +1,4 @@
+import { employeeProfiles } from './employee-profile.js';
 import { granted, parseAccessUpdate, readGrants, type Delegation } from '@app-foundation/employee-workspace/access';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -171,6 +172,9 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       audit: (action, id) => audit(q, a, action, id),
       fail: (message, status) => { throw new WorkspaceError(message, status); } });
   }
+  function profiles(q: QueryRunner, identity: Identity) {
+    return employeeProfiles(q, identity.uid, (message, status) => { throw new WorkspaceError(message, status); });
+  }
   function contracts(q: QueryRunner, identity: Identity) {
     return contractsService(q, identity.uid, (message, status) => { throw new WorkspaceError(message, status); });
   }
@@ -253,6 +257,9 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         }
         case 'share-pages': return sharePages(query, identity.uid).list();
         case 'my-overview': return myOverview(query, a, identity).overview(search);
+        case 'employee-profile': return profiles(query,identity).mine();
+        case 'application-link': superAdmin(a); return profiles(query,identity).applications(search);
+        case 'payout-review': return contracts(query,identity).payoutReview(search);
         case 'contracts': return contracts(query, identity).list();
         case 'contract-drafts': return contracts(query, identity).drafts();
         case 'contract-draft': return contracts(query, identity).draft(search);
@@ -281,7 +288,8 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         case 'member-requests': superAdmin(a); return {requests: await pendingMemberRequests(query)};
         case 'members': {
           superAdmin(a);
-          const members = await query(`SELECT m.id,m.user_id::int AS "userId",m.name,m.role,m.admin_grants::json AS grants,m.git_author AS "gitAuthor",
+          const members = await query(`SELECT m.id,m.user_id::int AS "userId",m.name,m.role,m.admin_grants::json AS grants,
+            EXISTS(SELECT 1 FROM workspace_application_links l WHERE l.user_id=m.user_id) AS "applicationLinked",m.git_author AS "gitAuthor",
             (m.active OR m.admin_access) AS active,m.active AS "employeeAccess",m.admin_access AS "adminAccess",
             COALESCE(u.wca_id=ANY(?::text[]),FALSE) AS "isRootAdmin"
             FROM ${memberSource} m JOIN app_users u ON u.id=m.user_id WHERE ${eligibleRecipient}
@@ -331,6 +339,9 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
           case 'contract-draft-save': return contracts(q, identity).saveDraft(input);
           case 'contract-draft-delete': return contracts(q, identity).deleteDraft(input);
           case 'contract-draft-publish': return contracts(q, identity).publishDraft(input);
+          case 'application-link': superAdmin(a); return profiles(q,identity).bind(input);
+          case 'employee-profile': return profiles(q,identity).save(input);
+          case 'payout-review': return contracts(q,identity).decidePayout(input);
           case 'contract-upload': return contracts(q, identity).upload(input);
           case 'project-task': return projectTasks(q, a, identity).save(input);
           case 'project-task-status': return projectTasks(q, a, identity).changeStatus(input);

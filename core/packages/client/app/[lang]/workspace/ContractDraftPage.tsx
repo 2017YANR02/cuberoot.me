@@ -1,5 +1,6 @@
 'use client';
 
+
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNotice, useResource, useWorkspace } from '@app-foundation/workspace-ui';
 import { useEditor, type JSONContent } from '@tiptap/react';
@@ -13,15 +14,14 @@ import PageBackLink from '@/components/PageBackLink';
 import { DocumentCanvas, DocumentFormattingToolbar } from '@/components/collaboration/DocumentFormattingToolbar';
 import { useT } from '@/hooks/useT';
 import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
-import { extractChineseName } from '@/lib/cuber-name-display';
+import ContractDraftDownload, { draftEditorContent, type Draft } from './ContractDraftDownload';
 import InternshipFieldForm from './InternshipFieldForm';
-import { completeInternshipFields, fillInternshipTemplate, internshipDailyRateCents, prepareInternshipDraft, readInternshipTemplate, type InternshipFields } from './contract-template-fields';
+import { completeInternshipFields, fillInternshipTemplate, internshipDailyRateCents, readInternshipTemplate, type InternshipFields } from './contract-template-fields';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import '../docs/edit/editor.css';
 import './contract-draft.css';
 
 type Member = { userId: number; name: string };
-type Draft = { id: string; userId: number; title: string; version: number; content: JSONContent };
 type DraftAction = 'save' | 'publish' | 'delete';
 
 const extensions = [
@@ -66,11 +66,7 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
   const [fieldError, setFieldError] = useState('');
   const working = useRef(false);
   const mounted = useRef(false);
-  const [initialContent] = useState(() => {
-    if (draft.version !== 1) return draft.content;
-    const name = employee?.name ?? '';
-    return prepareInternshipDraft(draft.content, extractChineseName(name) ?? name, draft.title);
-  });
+  const [initialContent] = useState(() => draftEditorContent(draft, employee?.name));
   const [internship] = useState(() => Boolean(readInternshipTemplate(initialContent)));
   const label = t('合同正文', 'Contract body');
   const editor = useEditor({
@@ -177,8 +173,9 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
               setFieldError(current ? '' : t('正文的条款结构已变更，可以继续直接编辑正文。', 'The clause structure has changed. Continue editing the contract body directly.'));
               if (current) setFields(current.values);
             }}>{t('填写合同信息', 'Fill contract fields')}</Button>}
-            <Button variant="secondary" disabled={!canSave} onClick={() => void commit('save')}>{t('保存草稿', 'Save draft')}</Button>
+            <Button variant="secondary" disabled={!canSave} onClick={() => void commit('save')}>{t('保存', 'Save')}</Button>
             <Button disabled={!canSave} onClick={() => setConfirming('publish')}>{t('发布给员工', 'Publish to employee')}</Button>
+            <ContractDraftDownload disabled={!canSave} snapshot={() => ({title, content: editor!.getJSON()})} />
             <Button action="delete" variant="secondary" disabled={busy} onClick={() => setConfirming('delete')}>{t('删除草稿', 'Delete draft')}</Button>
           </>}
         </div>
@@ -195,7 +192,7 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
     </div>
     {editor && <DocumentCanvas editor={editor} zoom={zoom} />}
     {fields && editor && <WorkspaceDialog wide title={t('填写合同信息', 'Fill contract fields')} onClose={() => setFields(null)}>
-      <InternshipFieldForm initial={fields} title={title} canSave={canSave} onCancel={() => setFields(null)} onApply={values => {
+      <InternshipFieldForm profile={draft.profile} initial={fields} title={title} canSave={canSave} onCancel={() => setFields(null)} onApply={values => {
         editor.commands.setContent(fillInternshipTemplate(editor.getJSON(), values));
         setFields(null);
       }} onSave={values => commit('save', fillInternshipTemplate(editor.getJSON(), values))} />
