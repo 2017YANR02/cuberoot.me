@@ -232,8 +232,8 @@ export default function LandingSearch({
   const owner = assistantOwner(assistantUser);
   const workspace = useAssistantWorkspace(owner);
   const assistantAllowed = !searchOnly && canUseAssistant(assistantUser);
-  const authSendLabel = tr(assistantUser ? { zh: '绑定 WCA 并发送', en: 'Link WCA and send' } : { zh: '登录并发送', en: 'Sign in and send' });
-  const authPlaceholder = tr(assistantUser ? { zh: '绑定 WCA 后使用 Agent', en: 'Link WCA to chat' } : { zh: '登录后使用 Agent', en: 'Sign in to chat' });
+  const authSendLabel = tr({ zh: '登录并发送', en: 'Sign in and send' });
+  const authPlaceholder = tr({ zh: '登录后使用 Agent', en: 'Sign in to chat' });
   const [authNotice, setAuthNotice] = useState('');
   const saveAuthDraft = useCallback((text: string, send = false) => {
     const id = conversation?.id ?? ensureAssistantConversation(owner).id;
@@ -541,10 +541,7 @@ export default function LandingSearch({
     }
     if (listening) micCancel();
     setOpen(false);
-    if (assistantUser) {
-      sessionStorage.setItem('wca_oauth_intent', 'link');
-      authActions.loginWithWca(assistantReturnPath());
-    } else authActions.login();
+    authActions.login();
     return false;
   };
   const submitting=useRef(false);
@@ -575,8 +572,8 @@ export default function LandingSearch({
       assistantConversations.submit(owner,chat.id,question,attachments);router.push(`${langPrefix}/chat`);return true;
     }
     if((!question&&!images.length)||question.length>SITE_ASSISTANT_QUESTION_MAX_LENGTH)return false;
-    if(!assistantUser || !/^\d{4}[A-Z]{4}\d{2}$/.test(assistantUser.wcaId)) {
-      setAssistantError(assistantUser?'wca_link_required':'login_required');return false;
+    if(!canUseAssistant(assistantUser)) {
+      setAssistantError('login_required');return false;
     }
     if(!assistantConversation.current && !pendingDelivery.current && !turnsRef.current.length && !images.length && !references.length) {
       const result=defaultReplayAnswer(question,lang);
@@ -673,7 +670,7 @@ export default function LandingSearch({
   }, []);
 
   const {
-    q, localSearchError, formulaMatches, formulaSearchPending, formulaSearchError,
+    q, formulaMatches, formulaSearchPending, formulaSearchError,
     cardMatches, toolMatches, lookupMatches, statMatches,
     personMatches, compMatches,
     reconMatches, glossaryMatches, postMatches, aboutMatches, stackMatches, algSetMatches,
@@ -1313,9 +1310,6 @@ export default function LandingSearch({
               </div>
             </section>
           )}
-
-
-          {localSearchError && <div className="landing-search-empty" role="status">{tr({zh:'部分搜索资料加载失败，请重新输入以重试。',en:'Some search data could not load. Edit your search to retry.'})}</div>}
         </div>
   );
 

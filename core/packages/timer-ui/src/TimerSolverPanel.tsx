@@ -221,13 +221,13 @@ export default function TimerSolverPanel({
   const wideLayout = useTimerWideLayout();
   const isDesktopRail = Boolean(dockSelection) || (wideLayout && !suppressRail);
 
-  // 桌面左栏展开态(SSR 初值恒 false 避免 hydration mismatch,挂载后再同步)。默认展开:
-  // 仅当用户此前手动收起过('0')才保持收起,其余情况(无记录 / '1')一律展开。
+  // 桌面左栏展开态(SSR 初值恒 false 避免 hydration mismatch,挂载后再同步)。首次进入默认收起:
+  // 仅当用户此前手动展开过('1')才保持展开,首次访问或收起后('0')默认保持收起。
   const [railOpen, setRailOpen] = useState(false);
   useEffect(() => {
     try {
-      if (localStorage.getItem(LS_KEY) !== '0') setRailOpen(true);
-    } catch { setRailOpen(true); }
+      if (localStorage.getItem(LS_KEY) === '1') setRailOpen(true);
+    } catch { /* 默认收起 */ }
   }, []);
 
   // 浮层要 portal 到 document.body(见文件头注),预渲染时没有 body → 挂载后才画。

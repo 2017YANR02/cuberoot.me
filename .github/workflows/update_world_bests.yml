@@ -34,15 +34,10 @@ jobs:
         run: |
           node scripts/wca-data/snapshot-cli.ts hydrate-ci stats
           cp stats/world_bests.json "$RUNNER_TEMP/wb-baseline.json"
-      - name: Read wiki tables in Chrome
-        id: source
-        run: |
-          timeout 120 google-chrome --headless --disable-gpu --dump-dom \
-            'https://www.speedsolving.com/wiki/index.php?title=List_of_Unofficial_World_Records' > "$RUNNER_TEMP/world-bests.html"
-      - name: Parse and validate wiki tables
+      - name: Load and validate wiki tables in Chrome
         id: parse
         working-directory: core
-        run: pnpm --filter @cuberoot/wb-build scrape "$RUNNER_TEMP/world-bests.html"
+        run: xvfb-run -a pnpm --filter @cuberoot/wb-build scrape
       - name: Submit WB changes through the statistics release workflow
         id: publish
         env:
@@ -62,13 +57,13 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          STAGES: ${{ steps.baseline.outcome }}/${{ steps.source.outcome }}/${{ steps.parse.outcome }}/${{ steps.publish.outcome }}
+          STAGES: ${{ steps.baseline.outcome }}/${{ steps.parse.outcome }}/${{ steps.publish.outcome }}
         run: |
           fingerprint=$(printf '%s' "$STAGES" | sha256sum | cut -d' ' -f1)
           report="$RUNNER_TEMP/wb-report.md"
           cat > "$report" <<REPORT
           <!-- drift-source $fingerprint -->
-          WB 每周同步未完成。阶段顺序为读取线上基线、获取 Wiki、解析校验、发布。
+          WB 每周同步未完成。阶段顺序为读取线上基线、获取并校验 Wiki、发布。
           本次结果为 $STAGES。请检查[运行日志]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)。
           REPORT
           node core/scripts/drift-issue.mts wb-sync 'WB 非官方世界纪录每周同步' "$report"

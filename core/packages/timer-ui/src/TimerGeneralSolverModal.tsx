@@ -1,17 +1,38 @@
 'use client';
 import { useClipboardFeedback } from './browser-clipboard';
 import { useEffect, useRef, useState } from 'react';
+import { parseMoves } from '@cuberoot/puzzle-solvers/kociemba/cube';
+import type { EventId } from '@cuberoot/shared/timer';
 import { TimerRoomDialog } from './TimerRoomDialog';
 import { ClearButton } from './ClearButton';
 import { createGeneralSolver } from './scramble/general-solver';
 import type { TimerToolTransport } from './TimerTools';
 import './timer-tools.css';
 
-export default function TimerGeneralSolverModal({ language, onClose, transport }: {
-  language: 'en' | 'zh'; onClose(): void; transport: TimerToolTransport;
+const GENERAL_SOLVER_3X3_EVENTS = new Set<EventId>([
+  '333', '333oh', '333bld', '333ni', '333fm', '333mr', 'sphere',
+  'cross', 'f2l', 'll', 'oll', 'pll', 'pll-chain',
+  'coll', 'cmll', 'zbll', 'ell', 'eocp', '2gll', 'ollcp', 'zzll', 'zbls', 'cfzb', 'lse', 'l10p',
+  'custom',
+]);
+
+/** Auto-fill the timer's current scramble when it is a valid 3x3 face-turn maneuver. */
+export function prefillGeneralSolverScramble(event: EventId | undefined, scramble: string | undefined): string {
+  const trimmed = scramble?.trim();
+  if (!trimmed) return '';
+  if (event && !GENERAL_SOLVER_3X3_EVENTS.has(event)) return '';
+  try {
+    return parseMoves(trimmed).length > 0 ? trimmed : '';
+  } catch {
+    return '';
+  }
+}
+
+export default function TimerGeneralSolverModal({ language, event, initialScramble, onClose, transport }: {
+  language: 'en' | 'zh'; event?: EventId; initialScramble?: string; onClose(): void; transport: TimerToolTransport;
 }) {
   const tr = (copy: { en: string; zh: string }) => copy[language];
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => prefillGeneralSolverScramble(event, initialScramble));
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<{ solution: string; inverse: string } | null>(null);
   const [error, setError] = useState(false);

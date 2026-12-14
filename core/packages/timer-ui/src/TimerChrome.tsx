@@ -137,6 +137,7 @@ export interface TimerStatRailProps {
   className?: string;
   disabled?: boolean;
   language: 'en' | 'zh';
+  sessionName?: string;
   summary: {
     count: number;
     solved: number;
@@ -160,12 +161,14 @@ export function TimerStatRail({
   className,
   disabled = false,
   language,
+  sessionName,
   summary,
   trainingSummaries,
   panelActions,
 }: TimerStatRailProps) {
   const copy = STAT_RAIL_COPY[language];
   const items = timerSoloStatRailRows(summary);
+  const trimmedSession = sessionName?.trim() || '';
   return (
     <button
       aria-expanded={ariaExpanded}
@@ -176,6 +179,7 @@ export function TimerStatRail({
       title={copy.title}
       type="button"
     >
+      {trimmedSession && <span className="shell-stat-session">{trimmedSession}</span>}
       {trainingSummaries ? <span className="shell-stat-training">
         <span />
         {TIMER_SOLO_STAT_RAIL_KEYS.map(key =>

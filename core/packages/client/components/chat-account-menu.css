@@ -1,9 +1,20 @@
+.chat-account-select--expanded { width:100%; }
 .chat-account-trigger { display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:6px;border:0;border-radius:50%;background:transparent;color:var(--foreground);cursor:pointer; }
 .chat-account-trigger:hover,.chat-account-trigger[aria-expanded=true] { background:var(--muted); }
-.chat-account-trigger .compact-select-current { display:flex;align-items:center;justify-content:center; }
-.chat-account-trigger img,.chat-account-identity img { width:30px;height:30px;border-radius:50%;object-fit:cover; }
+.chat-account-trigger .compact-select-current { display:flex;align-items:center;justify-content:center;min-width:0; }
+.chat-account-trigger--expanded { width:100%;justify-content:flex-start;padding:6px 10px;border-radius:10px; }
+.chat-account-trigger--expanded .compact-select-current { width:100%;justify-content:flex-start;gap:10px; }
+.chat-account-trigger-avatar { display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;border-radius:50%;overflow:hidden;color:var(--muted-foreground); }
+.chat-account-trigger-name { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.875rem;font-weight:500;text-align:left; }
+.chat-account-trigger-more { flex:none;color:var(--muted-foreground); }
+.chat-account-dot { width:7px;height:7px;flex:none;border-radius:50%;background:var(--accent); }
+.chat-account-trigger img,.chat-account-identity img { width:28px;height:28px;border-radius:50%;object-fit:cover; }
 .compact-select-popup.chat-account-menu { z-index:100040;width:min(280px,calc(100vw - 24px));padding:8px;border-radius:16px; }
-.chat-account-identity { display:flex;align-items:center;gap:10px;padding:10px 8px 16px;min-width:0; }
+.chat-account-identity { display:flex;align-items:center;gap:10px;padding:10px 8px 12px;min-width:0; }
 .chat-account-identity strong { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem;font-weight:500; }
-.chat-account-menu-item { display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;padding:12px 10px;border:0;border-radius:8px;background:transparent;color:var(--foreground);text-decoration:none;text-align:left;font:inherit;cursor:pointer; }
-.chat-account-menu-item:hover { background:var(--muted); }
+.chat-account-menu-item { display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;min-height:44px;padding:10px;border:0;border-radius:8px;background:transparent;color:var(--foreground);text-decoration:none;text-align:left;font:inherit;cursor:pointer; }
+.chat-account-menu-item:hover,.chat-account-menu-item:focus-visible { background:var(--muted); }
+.chat-account-menu-icon { display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:none; }
+.chat-account-menu-icon img { width:18px;height:18px;object-fit:contain; }
+.chat-account-badge { margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--accent);color:var(--accent-foreground); }
+.chat-account-menu-divider { height:1px;margin:4px 8px;background:var(--border-default); }

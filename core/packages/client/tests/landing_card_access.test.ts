@@ -185,14 +185,14 @@ describe('homepage development cards', () => {
     const host = document.createElement('div');
     const root = createRoot(host);
     try {
-      await act(async () => root.render(renderLanding({ locks: { teaching: true }, orders: {} })));
+      await act(async () => root.render(renderLanding({ locks: { wiki: true }, orders: {} })));
       expect(host.querySelector('#card-timer')).not.toBeNull();
-      expect(host.querySelector('#card-teaching')).toBeNull();
+      expect(host.querySelector('#card-wiki')).toBeNull();
       expect(host.querySelector('[role="alert"]')).toBeNull();
       lockApi.getHomeCardLocks.mockResolvedValueOnce({ timer: true });
       await act(async () => { window.dispatchEvent(new Event('online')); });
       expect(host.querySelector('#card-timer')).toBeNull();
-      expect(host.querySelector('#card-teaching')).not.toBeNull();
+      expect(host.querySelector('#card-wiki')).not.toBeNull();
     } finally {
       await act(async () => root.unmount());
     }
@@ -221,7 +221,7 @@ describe('homepage development cards', () => {
       await act(async () => alert!.querySelector<HTMLButtonElement>('button')!.click());
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(host.querySelector('#card-timer')).toBeNull();
-      expect(host.querySelector('#card-teaching')).not.toBeNull();
+      expect(host.querySelector('#card-wiki')).not.toBeNull();
     } finally {
       await act(async () => root.unmount());
       vi.useRealTimers();
@@ -258,7 +258,7 @@ describe('homepage development cards', () => {
       await enterCardEditing(host);
       const admin = user?.wcaId === ADMIN_WCA_IDS[0];
       expect(host.querySelector('a[href="/zh/shop"]') !== null).toBe(admin);
-      for (const [id, href] of [['platform', '/zh/platform'], ['teaching-management', '/zh/org'], ['learning-center', '/zh/learn']]) {
+      for (const [id, href] of [['platform', '/zh/platform'], ['teaching-management', '/zh/org'], ['learning-center', '/zh/learn'], ['teaching', '/zh/courses']]) {
         const card = host.querySelector(`#card-${id}`)!;
         if (!admin) { expect(card).toBeNull(); continue; }
         expect(card.tagName).toBe('A');
@@ -268,7 +268,6 @@ describe('homepage development cards', () => {
         expect(card.querySelector('.coming-soon-badge')).toBeNull();
         expect(card.querySelector('.lucide-lock')).toBeNull();
       }
-      expect(host.querySelector('#card-teaching')?.getAttribute('href')).toBe('/zh/courses');
       const partnership = host.querySelector('#card-partnership');
       if (admin) {
         expect(partnership?.getAttribute('href')).toBe('/zh/bp');
@@ -312,7 +311,7 @@ describe('homepage development cards', () => {
       await act(async () => root.unmount());
     }
   });
-  it.each(['partnership', 'interview'])('treats %s as a default-locked card that can be unlocked for visitors', async (id) => {
+  it.each(['teaching', 'partnership', 'interview'])('treats %s as a default-locked card that can be unlocked for visitors', async (id) => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     auth.user = { wcaId: ADMIN_WCA_IDS[0] };
     const host = document.createElement('div');
@@ -352,15 +351,15 @@ describe('homepage development cards', () => {
     try {
       await act(async () => root.render(renderLanding()));
       await enterCardEditing(host);
-      const card = () => host.querySelector('#card-teaching')!;
+      const card = () => host.querySelector('#card-wiki')!;
       const button = () => card().parentElement!.querySelector<HTMLButtonElement>('.landing-card-lock')!;
       expect(card().closest('#landing-admin-content')).toBeNull();
       await act(async () => button().click());
       expect(card().closest('#landing-admin-content')).not.toBeNull();
-      expect(host.querySelectorAll('#card-teaching')).toHaveLength(1);
-      expect(lockApi.setHomeCardLock).toHaveBeenLastCalledWith('teaching', true);
+      expect(host.querySelectorAll('#card-wiki')).toHaveLength(1);
+      expect(lockApi.setHomeCardLock).toHaveBeenLastCalledWith('wiki', true);
       expect(card().classList.contains('is-disabled')).toBe(false);
-      expect(card().getAttribute('href')).toBe('/zh/courses');
+      expect(card().getAttribute('href')).toBe('/zh/wiki');
       expect(button().getAttribute('aria-pressed')).toBe('true');
       lockApi.setHomeCardLock.mockRejectedValueOnce(new Error('offline'));
       await act(async () => button().click());
@@ -370,7 +369,7 @@ describe('homepage development cards', () => {
       await act(async () => button().click());
       expect(card().classList.contains('is-disabled')).toBe(false);
       expect(card().closest('#landing-admin-content')).toBeNull();
-      lockApi.getHomeCardLocks.mockResolvedValue({ teaching: true, platform: false });
+      lockApi.getHomeCardLocks.mockResolvedValue({ wiki: true, platform: false });
       auth.user = null;
       await act(async () => { window.dispatchEvent(new Event('focus')); });
       expect(card()).toBeNull();
@@ -479,10 +478,10 @@ describe('homepage development cards', () => {
       expect(host.querySelector('#enterprise-members-title')).toBeNull();
       expect(host.querySelector('#individual-members-title')).toBeNull();
       await act(async () => resolveLocks({ contests: true, 'online-competitions': true, 'comp-sim': true }));
-      for (const id of ['contests', 'online-competitions', 'comp-sim', 'platform', 'teaching-management', 'learning-center']) {
+      for (const id of ['contests', 'online-competitions', 'comp-sim', 'platform', 'teaching-management', 'learning-center', 'teaching']) {
         expect(host.querySelector(`#card-${id}`)).toBeNull();
       }
-      expect(host.querySelector('#card-teaching')?.getAttribute('href')).toBe('/zh/courses');
+      expect(host.querySelector('#card-wiki')?.getAttribute('href')).toBe('/zh/wiki');
       expect(host.querySelector('#enterprise-members-title')).toBeNull();
       expect(host.querySelector('#individual-members-title')).toBeNull();
       lockApi.getHomeCardLocks.mockResolvedValueOnce({ contests: false, 'online-competitions': false, 'comp-sim': false });

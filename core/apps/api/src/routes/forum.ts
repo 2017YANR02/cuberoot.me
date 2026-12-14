@@ -19,11 +19,12 @@ import {
 } from '../utils/recon_helpers.js';
 import type { WcaUser } from '../utils/recon_helpers.js';
 import { notify, adminRecipients } from '../utils/notify.js';
-import { isForumReplyProfileComplete } from '@cuberoot/shared/account';
+import { isForumReplyProfileComplete, ownerKey } from '@cuberoot/shared/account';
 import { publicUserIdsForOwnerKeys, getAccountBasicProfile, findUserByWcaId } from '../utils/account.js';
 import {
   FORUM_VIDEO_MAX_DURATION_MS,
   excerptFromMarkdown,
+  extractMentionUserIds,
 } from '@cuberoot/shared/forum';
 import {
   readVideoDurationMs,
@@ -83,6 +84,42 @@ async function notifyBestEffort(input: Parameters<typeof notify>[0]): Promise<vo
     await notify(input);
   } catch (e) {
     console.warn('[forum] notify failed:', (e as Error).message);
+  }
+}
+
+async function notifyMentions(params: {
+  content: string;
+  actorKey: string;
+  actorName: string;
+  title: string;
+  excerpt: string;
+  link: string;
+  exclude?: readonly string[];
+}): Promise<void> {
+  const ids = extractMentionUserIds(params.content);
+  if (ids.length === 0) return;
+  try {
+    const holes = ids.map(() => '?').join(',');
+    const rows = await query<{ id: string; wca_id: string | null }>(
+      `SELECT id, wca_id FROM app_users WHERE merged_into_user_id IS NULL AND id IN (${holes})`,
+      ids,
+    );
+    const skip = new Set([params.actorKey, ...(params.exclude ?? [])]);
+    const recipients = rows
+      .map((row) => ownerKey(Number(row.id), row.wca_id))
+      .filter((key) => key && !skip.has(key));
+    if (recipients.length === 0) return;
+    await notifyBestEffort({
+      recipients,
+      kind: 'forum_mention',
+      actorKey: params.actorKey,
+      actorName: params.actorName,
+      title: params.title,
+      excerpt: params.excerpt,
+      link: params.link,
+    });
+  } catch (e) {
+    console.warn('[forum] notifyMentions failed:', (e as Error).message);
   }
 }
 
@@ -855,15 +892,28 @@ forumRoutes.post('/forum/threads', async (c) => {
 
   // 新主题 → 管理员。回帖不给管理员发(否则热帖会把收件箱淹了),回帖只找主题作者。
   // 待审核主题走 forum_review(链接直达审核队列)。
+  const admins = adminRecipients();
+  const threadExcerpt = forumExcerpt(content || title, body.aiGenerated, aiDetected);
   await notifyBestEffort({
-    recipients: adminRecipients(),
+    recipients: admins,
     kind: status === 'pending' ? 'forum_review' : 'forum_thread',
     actorKey: authUser.wcaId,
     actorName: authUser.name,
     title,
-    excerpt: forumExcerpt(content || title, body.aiGenerated, aiDetected),
+    excerpt: threadExcerpt,
     link: status === 'pending' ? '/forum/review' : `/forum/t/${threadId}`,
   });
+  if (status === 'approved') {
+    await notifyMentions({
+      content,
+      actorKey: authUser.wcaId,
+      actorName: authUser.name,
+      title,
+      excerpt: threadExcerpt,
+      link: `/forum/t/${threadId}`,
+      exclude: admins,
+    });
+  }
   return c.json({ ok: true, id: threadId, status, aiGenerated: body.aiGenerated ?? false, aiDetected });
 });
 
@@ -927,25 +977,38 @@ forumRoutes.post('/forum/posts', async (c) => {
   // 已发布回帖 → 主题作者 + 管理员(notify 内部去重 + 剔除 actor 自己:
   //   管理员正好是楼主只收一条,自己回自己的帖不通知)。
   // 待审回帖 → 管理员;过审时才通知主题作者(见 /forum/review 审核端点)。
+  const replyExcerpt = forumExcerpt(content, body.aiGenerated, aiDetected);
+  const admins = adminRecipients();
   await notifyBestEffort(status === 'pending'
     ? {
-        recipients: adminRecipients(),
+        recipients: admins,
         kind: 'forum_review',
         actorKey: authUser.wcaId,
         actorName: authUser.name,
         title: thread.title,
-        excerpt: forumExcerpt(content, body.aiGenerated, aiDetected),
+        excerpt: replyExcerpt,
         link: '/forum/review',
       }
     : {
-        recipients: [thread.author_id, ...adminRecipients()],
+        recipients: [thread.author_id, ...admins],
         kind: 'forum_reply',
         actorKey: authUser.wcaId,
         actorName: authUser.name,
         title: thread.title,
-        excerpt: forumExcerpt(content, body.aiGenerated, aiDetected),
-        link: `/forum/t/${threadId}`,
+        excerpt: replyExcerpt,
+        link: `/forum/t/${threadId}#post-${newId}`,
       });
+  if (status === 'approved') {
+    await notifyMentions({
+      content,
+      actorKey: authUser.wcaId,
+      actorName: authUser.name,
+      title: thread.title,
+      excerpt: replyExcerpt,
+      link: `/forum/t/${threadId}#post-${newId}`,
+      exclude: [thread.author_id, ...admins],
+    });
+  }
   return c.json({ ok: true, id: newId, postNo, status, aiGenerated: body.aiGenerated ?? false, aiDetected });
 });
 
@@ -1531,9 +1594,9 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
 
   if (type === 'thread') {
     const flipped = await withThreadWrite(id, async query => {
-      const changed = await query<{ author_id: string; title: string }>(
+      const changed = await query<{ author_id: string; author_name: string; title: string }>(
         `UPDATE forum_threads SET status = ?, review_note = ?
-         WHERE id = ? AND status = 'pending' AND NOT is_deleted RETURNING author_id, title`,
+         WHERE id = ? AND status = 'pending' AND NOT is_deleted RETURNING author_id, author_name, title`,
         [newStatus, action === 'reject' ? reason || null : null, id],
       );
       if (changed.length === 0) return null;
@@ -1543,10 +1606,10 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
         [newStatus, id],
       );
       await refreshThreadPosts(query, id);
-      const [first] = await query<{ ai_generated: boolean; ai_detected: boolean }>(
-        'SELECT ai_generated, ai_detected FROM forum_posts WHERE thread_id = ? ORDER BY id LIMIT 1', [id],
+      const [first] = await query<{ content: string; ai_generated: boolean; ai_detected: boolean }>(
+        'SELECT content, ai_generated, ai_detected FROM forum_posts WHERE thread_id = ? ORDER BY id LIMIT 1', [id],
       );
-      return { ...changed[0], aiGenerated: first?.ai_generated, aiDetected: first?.ai_detected };
+      return { ...changed[0], content: first?.content ?? '', aiGenerated: first?.ai_generated, aiDetected: first?.ai_detected };
     });
     if (!flipped) return c.json({ error: 'Not pending' }, 404);
     await notifyBestEffort({
@@ -1558,6 +1621,16 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
       excerpt: action === 'reject' && reason ? reason : forumExcerpt(flipped.title, flipped.aiGenerated, flipped.aiDetected),
       link: `/forum/t/${id}`,
     });
+    if (action === 'approve') {
+      await notifyMentions({
+        content: flipped.content,
+        actorKey: flipped.author_id,
+        actorName: flipped.author_name,
+        title: flipped.title,
+        excerpt: forumExcerpt(flipped.content || flipped.title, flipped.aiGenerated, flipped.aiDetected),
+        link: `/forum/t/${id}`,
+      });
+    }
     return c.json({ ok: true });
   }
 
@@ -1580,6 +1653,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
   const { post, thread, threadId } = result;
 
   if (action === 'approve') {
+    const approvedExcerpt = forumExcerpt(post.content, post.ai_generated, post.ai_detected);
     // 补发原本在发帖时压下的「回复了你的主题」(actor 是发帖人,不是管理员)
     await notifyBestEffort({
       recipients: [thread.author_id],
@@ -1587,8 +1661,17 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
       actorKey: post.author_id,
       actorName: post.author_name,
       title: thread.title,
-      excerpt: forumExcerpt(post.content, post.ai_generated, post.ai_detected),
-      link: `/forum/t/${threadId}`,
+      excerpt: approvedExcerpt,
+      link: `/forum/t/${threadId}#post-${id}`,
+    });
+    await notifyMentions({
+      content: post.content,
+      actorKey: post.author_id,
+      actorName: post.author_name,
+      title: thread.title,
+      excerpt: approvedExcerpt,
+      link: `/forum/t/${threadId}#post-${id}`,
+      exclude: [thread.author_id],
     });
   }
   await notifyBestEffort({

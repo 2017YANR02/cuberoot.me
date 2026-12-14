@@ -10,7 +10,16 @@ import AppLink from '@/components/AppLink';
 import { Key } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 import { useAuthUser, authActions } from '@/lib/auth-store';
-import { ForumMarkdownEditor, type ForumEditorHandle } from './ForumMarkdownEditor';
+import {
+  formatForumError,
+  useForumProfileStatus,
+  type FormattedForumError,
+} from '@/lib/forum-composer-helpers';
+import {
+  ForumMarkdownEditor,
+  type ForumEditorHandle,
+  type ForumMentionCandidate,
+} from './ForumMarkdownEditor';
 
 export interface ForumComposerHandle {
   focus: () => void;
@@ -26,13 +35,17 @@ export const ForumComposer = forwardRef<ForumComposerHandle, {
   onSubmit: () => Promise<void>;
   submitLabel: string;
   placeholder?: string;
+  mentionCandidates?: readonly ForumMentionCandidate[];
   /** Extra content rendered to the left of the submit button (e.g. cancel). */
   extraActions?: React.ReactNode;
-}>(function ForumComposer({ value, onChange, aiGenerated, onAiChange, onSubmit, submitLabel, placeholder, extraActions }, ref) {
+}>(function ForumComposer({
+  value, onChange, aiGenerated, onAiChange, onSubmit, submitLabel, placeholder, mentionCandidates, extraActions,
+}, ref) {
   const user = useAuthUser();
+  const profileStatus = useForumProfileStatus();
   const [mediaBusy, setMediaBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FormattedForumError | null>(null);
   const editorRef = useRef<ForumEditorHandle>(null);
 
   useImperativeHandle(ref, () => ({
@@ -52,23 +65,33 @@ export const ForumComposer = forwardRef<ForumComposerHandle, {
     );
   }
 
+  if (profileStatus === 'banned') {
+    return (
+      <p className="forum-login-hint forum-profile-hint" role="status">
+        {tr({
+          zh: '你的账号已被禁止在论坛发帖和评论。',
+          en: 'Your account is banned from posting and commenting in the forum.',
+        })}
+      </p>
+    );
+  }
+
   const handleSubmit = async () => {
     const text = value.trim();
     if (!text || submitting || mediaBusy) return;
     if (text.length > MAX_POST_LEN) {
-      setError(tr({ zh: `内容超过 ${MAX_POST_LEN} 字上限`, en: `Content exceeds ${MAX_POST_LEN} characters` }));
+      setError({
+        message: tr({ zh: `内容超过 ${MAX_POST_LEN} 字上限`, en: `Content exceeds ${MAX_POST_LEN} characters` }),
+        needsProfile: false,
+      });
       return;
     }
     setSubmitting(true);
-    setError('');
+    setError(null);
     try {
       await onSubmit();
     } catch (e) {
-      setError((e as Error).message === 'FORUM_BANNED'
-        ? tr({ zh: '你的账号已被禁止在论坛发帖和评论。', en: 'Your account is banned from posting and commenting in the forum.' })
-        : (e as Error).message === 'FORUM_PROFILE_INCOMPLETE'
-        ? tr({ zh: '请先完善并保存姓名、出生日期、性别、国家及可选的省份和城市，再提交评论。', en: 'Save your name, birth date, gender, country and available state and city selections before commenting.' })
-        : (e as Error).message);
+      setError(formatForumError(e));
     } finally {
       setSubmitting(false);
     }
@@ -76,22 +99,40 @@ export const ForumComposer = forwardRef<ForumComposerHandle, {
 
   return (
     <div className="forum-composer">
-      <p className="forum-login-hint forum-profile-hint">
-        {tr({ zh: '新参与论坛的用户，评论前请完整填写并保存个人资料；新规前已发帖或评论的用户不受影响。', en: 'New participants must complete and save their profile before commenting. Earlier contributors are exempt.' })}{' '}
-        <AppLink href="/account?view=signin" prefetch={false} target="_blank" rel="noopener noreferrer">
-          {tr({ zh: '完善个人资料', en: 'Complete profile' })}
-        </AppLink>
-      </p>
+      {profileStatus === 'needs_profile' && (
+        <p className="forum-login-hint forum-profile-hint" role="status">
+          {tr({
+            zh: '评论前请先完整填写并保存个人资料，保存后返回本页即可直接发布（当前输入内容会自动保留）。',
+            en: 'Complete and save your profile before commenting, then return to this page to post (your draft is kept automatically).',
+          })}{' '}
+          <AppLink href="/account?view=signin" prefetch={false} target="_blank" rel="noopener noreferrer">
+            {tr({ zh: '完善个人资料', en: 'Complete profile' })}
+          </AppLink>
+        </p>
+      )}
       <ForumMarkdownEditor
         ref={editorRef}
         value={value}
         onChange={onChange}
         onUploadStateChange={setMediaBusy}
         placeholder={placeholder}
+        mentionCandidates={mentionCandidates}
       />
       <ForumAiDisclosure checked={aiGenerated} onChange={onAiChange} disabled={submitting} />
       <div className="forum-composer-actions">
-        {error && <span className="forum-composer-error">{error}</span>}
+        {error && (
+          <span className="forum-composer-error" role="alert">
+            {error.message}
+            {error.needsProfile && (
+              <>
+                {' '}
+                <AppLink href="/account?view=signin" prefetch={false} target="_blank" rel="noopener noreferrer">
+                  {tr({ zh: '完善个人资料', en: 'Complete profile' })}
+                </AppLink>
+              </>
+            )}
+          </span>
+        )}
         <span className="forum-composer-spacer" />
         {extraActions}
         <button

@@ -672,6 +672,19 @@ a.forum-post-author-name:hover { color: var(--accent); }
   border-bottom: 1px solid color-mix(in srgb, var(--article-blue) 45%, transparent);
 }
 .forum-post-body a.article-hl-blue:hover { border-bottom-color: var(--article-blue); }
+.forum-post-body .article-mention {
+  display: inline-block;
+  padding: 0.04em 0.35em;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+.forum-post-body a.article-mention:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  text-decoration: none;
+}
 /* 交互嵌入(alg 播放器 / 静态魔方图) */
 .forum-post-body .article-alg-embed,
 .forum-post-body .article-cube-embed {

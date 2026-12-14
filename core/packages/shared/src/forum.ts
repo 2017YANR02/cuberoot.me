@@ -5,10 +5,45 @@
 export const FORUM_VIDEO_MAX_DURATION_SECONDS = 20;
 export const FORUM_VIDEO_MAX_DURATION_MS = FORUM_VIDEO_MAX_DURATION_SECONDS * 1000;
 
+export const FORUM_MENTION_MAX_RECIPIENTS = 20;
+
+const FORUM_MENTION_RE = /:mention\[((?:\\.|[^\]\r\n]){1,80})\]\{id=([1-9]\d{0,17})\}/g;
+
+/** Format an inline forum mention directive `:mention[Name]{id=123}` safely. */
+export function formatForumMention(name: string, userId: number): string {
+  const clean = name.replace(/[\r\n]/g, ' ').trim().slice(0, 50) || `ID ${userId}`;
+  const escaped = clean.replace(/[\\\]]/g, '\\$&');
+  return `:mention[${escaped}]{id=${userId}}`;
+}
+
+/** Decode escaped characters inside a `:mention[...]` label. */
+export function unescapeForumMentionLabel(raw: string): string {
+  return raw.replace(/\\([\\\]])/g, '$1').trim();
+}
+
+/** Extract unique mentioned app_users IDs from markdown outside code spans/fences. */
+export function extractMentionUserIds(markdown: string, limit = FORUM_MENTION_MAX_RECIPIENTS): number[] {
+  const cap = Number.isInteger(limit) && limit > 0 ? limit : FORUM_MENTION_MAX_RECIPIENTS;
+  const stripped = markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ');
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  for (const match of stripped.matchAll(FORUM_MENTION_RE)) {
+    const id = Number(match[2]);
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+    if (ids.length >= cap) break;
+  }
+  return ids;
+}
+
 /** Plain-text preview shared by forum API responses and server-rendered SEO. */
 export function excerptFromMarkdown(markdown: string, maxLength = 120): string {
   const limit = Number.isInteger(maxLength) && maxLength > 0 ? maxLength : 120;
-  const plain = stripMarkdownLinks(stripMarkdownLinks(markdown
+  const withMentions = markdown.replace(FORUM_MENTION_RE, (_, label: string) => `@${unescapeForumMentionLabel(label)}`);
+  const plain = stripMarkdownLinks(stripMarkdownLinks(withMentions
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`[^`]*`/g, ' '), true))
     .replace(/^\s{0,3}#{1,6}\s+/gm, ' ')

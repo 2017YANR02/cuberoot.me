@@ -13,6 +13,7 @@ import AppLink from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon';
 import { Flag } from '@/components/Flag';
 import { WcaPersonPicker } from '@/components/WcaPersonPicker';
+import WcaSelfLookupButton from '@/components/WcaSelfLookupButton';
 import Paginator from '@/components/wca-stats/Paginator';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
 import { useCountries } from '@/components/wca-stats/useCountries';
@@ -144,6 +145,13 @@ function KinchPageInner() {
             isZh={isZh}
           />
         </div>
+        <WcaSelfLookupButton
+          currentWcaId={wcaId}
+          onSelectSelf={id => {
+            setPickedPerson(null);
+            update({ wcaId: id });
+          }}
+        />
         <div role="group" aria-label={tr({ zh: '国家', en: 'Country' })}>
           <RegionCountrySelect
             countries={countries}

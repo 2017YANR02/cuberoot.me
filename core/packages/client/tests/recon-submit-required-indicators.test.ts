@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ReconSubmitForm from '@/app/[lang]/recon/submit/ReconSubmitForm';
+import { addRecon, checkDuplicate, getRecon, listRecons } from '@/lib/recon-api';
+import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
+
+const fixture = vi.hoisted(() => ({
+  user: { uid: 7, wcaId: '2025TEST01', name: 'Default Solver' } as null | { uid: number; wcaId: string; name: string; isAdmin?: boolean },
+  searchParams: new URLSearchParams(),
+  changeSolution: null as null | ((value: string) => void),
+}));
+
+vi.mock('@cuberoot/shared/recon-completion', async original => ({
+  ...await original<typeof import('@cuberoot/shared/recon-completion')>(),
+  checkReconCompletion: vi.fn(async () => ({ status: 'unchecked' })),
+}));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/zh/recon/submit',
+  useParams: () => ({ lang: 'zh' }),
+  useSearchParams: () => fixture.searchParams,
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock('@/app/[lang]/recon/revalidate-action', () => ({ revalidateRecon: vi.fn(async () => {}) }));
+vi.mock('@/lib/auth-store', async original => ({
+  ...await original<typeof import('@/lib/auth-store')>(),
+  getAuthUser: () => fixture.user,
+  authActions: { login: vi.fn() },
+  useAuthStore: Object.assign((selector: (state: unknown) => unknown) => selector({ user: fixture.user, login: vi.fn() }), { getState: () => ({ user: fixture.user }) }),
+  useAuthUser: () => fixture.user,
+}));
+vi.mock('@/lib/recon-api', async original => ({
+  ...await original<typeof import('@/lib/recon-api')>(),
+  addRecon: vi.fn(async () => ({ id: 42 })),
+  getRecon: vi.fn(),
+  listRecons: vi.fn(async () => []),
+  updateRecon: vi.fn(async () => ({ ok: true })),
+  deleteRecon: vi.fn(),
+  uploadReconVideo: vi.fn(),
+  checkDuplicate: vi.fn(async () => ({ exists: false })),
+  fetchMethodCubeHistory: vi.fn(async () => ({ methods: [], cubes: [] })),
+}));
+vi.mock('@/hooks/useMembership', () => ({ useMembership: () => ({ isMember: true }) }));
+vi.mock('@/hooks/useRequireMembership', () => ({ useRequireMembership: () => () => true }));
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
+vi.mock('@/lib/comp-search', async original => ({ ...await original<typeof import('@/lib/comp-search')>(), loadComps: vi.fn(async () => []) }));
+vi.mock('@/lib/comp-wcif', async original => ({
+  ...await original<typeof import('@/lib/comp-wcif')>(),
+  fetchCompRounds: vi.fn(async () => ({})),
+}));
+vi.mock('@/lib/wca-results-api', async original => ({
+  ...await original<typeof import('@/lib/wca-results-api')>(),
+  fetchAttempts: vi.fn(async () => null),
+  fetchResultRow: vi.fn(async () => null),
+  fetchScrambleGroups: vi.fn(async () => ['A', 'B']),
+  fetchMatchingScrambleGroup: vi.fn(async () => null),
+  fetchScrambles: vi.fn(async () => null),
+  fetchOptimalScrambles: vi.fn(async () => null),
+}));
+vi.mock('@/components/ReconPlayerPane', () => ({ default: () => null }));
+vi.mock('@/components/ReconSolutionField', () => ({
+  default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
+    fixture.changeSolution = onChange;
+    return createElement('textarea', {
+      'data-editor': true,
+      className: 'submit-field-textarea submit-solution-textarea',
+      value,
+      onChange: (event: { target: { value: string } }) => onChange(event.target.value),
+    });
+  },
+}));
+
+let host: HTMLDivElement;
+let root: Root;
+if (!HTMLElement.prototype.scrollIntoView) HTMLElement.prototype.scrollIntoView = vi.fn();
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  fixture.user = { uid: 7, wcaId: '2025TEST01', name: 'Default Solver' };
+  fixture.searchParams = new URLSearchParams();
+  vi.mocked(addRecon).mockReset().mockResolvedValue({ id: 42 } as Awaited<ReturnType<typeof addRecon>>);
+  vi.mocked(listRecons).mockReset().mockResolvedValue([]);
+  vi.mocked(checkDuplicate).mockReset().mockResolvedValue({ exists: false });
+  vi.mocked(checkReconCompletion).mockReset().mockResolvedValue({ status: 'unchecked' });
+  vi.mocked(getRecon).mockReset();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+const render = (editId?: string) => act(async () => {
+  root.render(createElement<{ editId?: string }>(ReconSubmitForm, { editId }));
+});
+
+function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+describe('ReconSubmitForm required indicators', () => {
+  it('shows red asterisk indicators on solver, event, and solution without a top legend', async () => {
+    await render();
+    expect(host.querySelector('.submit-required-legend')).toBeNull();
+
+    const solverField = host.querySelector('.submit-solver-pill')!.closest('.submit-field')!;
+    expect(solverField.querySelector('[data-required-badge="true"]')).not.toBeNull();
+
+    const eventField = host.querySelector('.submit-hero .submit-field-fit')!;
+    expect(eventField.querySelector('[data-required-badge="true"]')).not.toBeNull();
+
+    const solutionField = host.querySelector('[data-editor]')!.closest('.submit-field')!;
+    expect(solutionField.querySelector('[data-required-badge="true"]')).not.toBeNull();
+
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(solutionField.classList.contains('submit-field--invalid')).toBe(true);
+    expect(addRecon).not.toHaveBeenCalled();
+  });
+
+  it('highlights the solver field when submitting without a solver', async () => {
+    await render();
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-solver-pill button')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+
+    const solverField = host.querySelector('.submit-hero > .submit-field')!;
+    expect(solverField.classList.contains('submit-field--invalid')).toBe(true);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('switches required badges dynamically when entering timing-only durations', async () => {
+    await render();
+    const durationFields = [...host.querySelectorAll('.submit-field-duration')];
+    expect(durationFields).toHaveLength(2);
+    expect(durationFields.every(f => !f.querySelector('[data-required-badge="true"]'))).toBe(true);
+
+    const pickupInput = durationFields[0].querySelector<HTMLInputElement>('input')!;
+    await act(async () => setNativeValue(pickupInput, '0.25'));
+
+    // Solution becomes optional in timing-only mode; both pickup & putdown become required.
+    const solutionField = host.querySelector('[data-editor]')!.closest('.submit-field')!;
+    expect(solutionField.querySelector('[data-required-badge="true"]')).toBeNull();
+    expect(durationFields[0].querySelector('[data-required-badge="true"]')).not.toBeNull();
+    expect(durationFields[1].querySelector('[data-required-badge="true"]')).not.toBeNull();
+
+    // Submitting with only pickup filled highlights the missing putdown field directly.
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(durationFields[1].classList.contains('submit-field--invalid')).toBe(true);
+    expect(durationFields[1].querySelector('[role="alert"]')).not.toBeNull();
+    expect(addRecon).not.toHaveBeenCalled();
+  });
+
+  it('marks group required when a published WCA round has multiple groups', async () => {
+    fixture.searchParams = new URLSearchParams({
+      event: '3x3', round: '1', solveNum: '1', official: 'wca', compWcaId: 'Example2026', comp: 'Example 2026',
+      personId: '2025TEST01', person: 'Default Solver',
+    });
+    await render();
+
+    const groupField = host.querySelector('.submit-group-compare')?.closest('.submit-field');
+    expect(groupField).not.toBeNull();
+    expect(groupField?.querySelector('[data-required-badge="true"]')).not.toBeNull();
+    expect(groupField?.classList.contains('submit-field--invalid')).toBe(true);
+  });
+
+  it('shows the required badge and invalid state on unsolved reason when submitting an unsolved solve', async () => {
+    vi.mocked(checkReconCompletion).mockResolvedValue({ status: 'unsolved' });
+    await render();
+    await act(async () => fixture.changeSolution!('R'));
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+
+    const reasonField = host.querySelector('textarea[required]')?.closest('.submit-field');
+    expect(reasonField).not.toBeNull();
+    expect(reasonField?.querySelector('[data-required-badge="true"]')).not.toBeNull();
+    expect(reasonField?.classList.contains('submit-field--invalid')).toBe(true);
+    expect(addRecon).not.toHaveBeenCalled();
+  });
+});

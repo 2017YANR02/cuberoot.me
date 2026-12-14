@@ -74,7 +74,7 @@ export default function StandardMode({ isZh }: Props) {
 
   if (!person) {
     return (
-      <NemesizerPersonPicker showSelectedPerson
+      <NemesizerPersonPicker showSelectedPerson showSelfButton
         isZh={isZh}
         onPick={pick}
         placeholder={tr({ zh: '输入 WCA ID、姓名、国家或年份开始', en: 'Enter WCA ID, name, country or year'
@@ -86,7 +86,7 @@ export default function StandardMode({ isZh }: Props) {
   if (err) {
     if (err.startsWith('404')) {
       return (
-        <NemesizerPersonPicker showSelectedPerson
+        <NemesizerPersonPicker showSelectedPerson showSelfButton
           isZh={isZh}
           initialQuery={person}
           onPick={pick}
@@ -100,7 +100,7 @@ export default function StandardMode({ isZh }: Props) {
 
   return (
     <>
-      <NemesizerPersonPicker showSelectedPerson isZh={isZh} initialQuery={person} onPick={pick} />
+      <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} initialQuery={person} onPick={pick} />
       <div className="nemesizer-filters"><RelationPicker view={view} onChange={v => setParam('view', v)} />
       <ScopePicker scope={scope} onChange={s => setParam('scope', s)} isZh={isZh} />
       <ShowPicker mode={showMode} onChange={m => setParam('show', m)} isZh={isZh} />

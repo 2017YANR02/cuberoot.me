@@ -1,6 +1,14 @@
 .nemesizer-page { background: transparent; }
 .nemesizer-tabs { display: flex; margin-bottom: 16px; max-width: 100%; overflow-x: auto; }
 .nemesizer-picker-wrap { width: 100%; max-width: 520px; margin: 16px 0; }
+.nemesizer-picker-wrap.has-self-btn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 640px;
+}
+.nemesizer-picker-input { flex: 1 1 260px; min-width: 0; }
 .nemesizer-filters, .nemesizer-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .nemesizer-filters { margin: 16px 0; }
 .nemesizer-tabs + .nemesizer-picker-wrap,

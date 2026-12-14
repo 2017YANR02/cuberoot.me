@@ -94,6 +94,7 @@ export interface ReconstructHost {
   localize: ReconstructLocalize;
   writeClipboardText: (text: string) => Promise<void>;
   replayUrl?: (solve: Solve) => string | null | Promise<string | null>;
+  onSubmitRecon?: (solve: Solve, snapshot: ReconSnapshot | null) => void;
   renderIntakeAction?: (solve: Solve, snapshot: ReconSnapshot | null) => ReactNode;
   renderAssistantAction?: (summary: ReconstructAssistantSummary, followUp?: boolean, pairPending?: boolean, pairTraining?: ReplayPairTrainingInput) => ReactNode;
   renderPairTraining?: (fingerprint: string | undefined, label: string, fallback: ReactNode, origin?: ReplayPairTrainingInput['origin']) => ReactNode;

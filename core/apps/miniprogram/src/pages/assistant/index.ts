@@ -160,7 +160,7 @@ Page({
   async ask(raw:string) {
     const question=raw.trim(); if(this.data.busy || !question || question.length>SITE_ASSISTANT_QUESTION_MAX_LENGTH) return;
     const session=getStoredSession();
-    if(!session?.user.wcaId) { this.setData({error:tr(ASSISTANT_ERROR_TEXT[session?'wca_link_required':'login_required']),needsAccount:true}); return; }
+    if(!session?.token || !session.user?.uid) { this.setData({error:tr(ASSISTANT_ERROR_TEXT.login_required),needsAccount:true}); return; }
     const job=++this.job, token=session.token; this.controller=new AbortController();
     this.setData({busy:true,error:'',needsAccount:false});
     const history:AssistantMessage[]=this.records.flatMap(t=>[{role:'user' as const,content:t.question},{role:'assistant' as const,content:assistantAnswerHistory(t.result,SITE_ORIGIN)}]);

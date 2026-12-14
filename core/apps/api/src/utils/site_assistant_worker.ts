@@ -19,7 +19,7 @@ import { getUserById } from './account.js';
 export function createAssistantQueueWorker(deps:{
   store:ReturnType<typeof assistantQueueStore>; answer:typeof answerSiteQuestion; config:typeof assistantConfig;
   warmPublicRules?: () => Promise<string>;
-  authorize:(uid:number)=>Promise<string>; reserve:typeof reserveAssistantQuestion;
+  authorize:(uid:number)=>Promise<string | undefined>; reserve:typeof reserveAssistantQuestion;
   attachment?:typeof readAssistantAttachment; monitor?:typeof startAssistantMonitor;
 }) {
   let scans=0,rescan=false,closed=false;
@@ -202,7 +202,8 @@ export function createAssistantQueueWorker(deps:{
 export const durableAssistantStore=assistantQueueStore();
 export const durableAssistantWorker=createAssistantQueueWorker({warmPublicRules:readCurrentOfficialRules,store:durableAssistantStore,answer:answerSiteQuestion,config:assistantConfig,reserve:reserveAssistantQuestion,monitor:startAssistantMonitor,authorize:async uid=>{
   const account=await getUserById(uid);
-  if(!account?.wca_id || !/^\d{4}[A-Z]{4}\d{2}$/.test(account.wca_id))throw new AssistantFailure('wca_link_required');
-  if(BANNED_WCA_IDS.includes(account.wca_id))throw new AssistantFailure('account_forbidden');
-  return account.wca_id;
+  if(!account || account.id !== uid)throw new AssistantFailure('login_required');
+  const wcaId = account.wca_id && /^\d{4}[A-Z]{4}\d{2}$/.test(account.wca_id) ? account.wca_id : undefined;
+  if(wcaId && BANNED_WCA_IDS.includes(wcaId))throw new AssistantFailure('account_forbidden');
+  return wcaId;
 }});

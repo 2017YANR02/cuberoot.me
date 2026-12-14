@@ -56,6 +56,6 @@ export function TimerTools(props: TimerToolsProps) {
   return <Suspense fallback={<TimerRoomDialog title={title} language={language} onClose={onClose}><p role="status">{{ zh: '加载中…', en: 'Loading…' }[language]}</p></TimerRoomDialog>}>
     {tool === 'bulk' && <Bulk defaultEvent={props.event} language={language} onClose={onClose} onDismissChange={registerNested} transport={props.transport} randomOptions={props.randomOptions} />}
     {tool === 'bld-helper' && <Bld scramble={props.scramble} event={props.event} isZh={language === 'zh'} onClose={onClose} />}
-    {tool === 'solver' && <Solver language={language} onClose={onClose} transport={props.transport} />}
+    {tool === 'solver' && <Solver language={language} event={props.event} initialScramble={props.scramble} onClose={onClose} transport={props.transport} />}
   </Suspense>;
 }

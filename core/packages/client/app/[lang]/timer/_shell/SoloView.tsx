@@ -3797,6 +3797,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
           statistics: assessment ? assessment.statistics : <TimerStatRail
             ariaExpanded={panelTab != null}
             language={timerLanguage}
+            sessionName={activePrintSessionName}
             summary={stats}
             trainingSummaries={trainingStatistics}
             panelActions={{ openTimes: () => setPanelTab('times'), close: closeResultsPanel }}

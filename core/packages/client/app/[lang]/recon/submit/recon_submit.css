@@ -550,10 +550,26 @@
 }
 
 .submit-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
   font-size: 0.85rem;
   color: var(--faint-foreground);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+.submit-required-mark {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 3px;
+}
+
+.submit-required-star {
+  color: var(--destructive);
+  font-size: 1.05em;
+  font-weight: 700;
+  line-height: 1;
 }
 
 /* Field labels and inline controls. */
@@ -749,9 +765,26 @@
   color: var(--faint-foreground);
 }
 
-/* 必填未选(如多分组未选)→ 红框 + 红提示 */
+/* 必填未填或校验未通过 → 红色边框 + 红色标签提示 */
 .submit-field select.submit-input-invalid,
-.submit-field input.submit-input-invalid {
+.submit-field input.submit-input-invalid,
+.submit-field textarea.submit-input-invalid,
+.submit-field--invalid :is(
+  .submit-field-input,
+  .submit-field-select,
+  .submit-field-textarea,
+  .cuber-search-input,
+  .comp-picker-input,
+  .pp-trigger
+) {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--destructive) 16%, transparent);
+}
+.submit-field--invalid > .submit-label,
+.submit-field--invalid > .submit-label-row > .submit-label {
+  color: var(--destructive);
+}
+.submit-dup-reason.submit-field--invalid {
   border-color: var(--destructive);
 }
 .submit-hint-warn { color: var(--destructive); }
@@ -803,12 +836,14 @@
 }
 .submit-dup-reason-head svg { flex: none; margin-top: 2px; }
 
-/* —— 可见性下拉 —— */
-.submit-visibility { display: flex; flex-direction: column; gap: 8px; }
-.submit-visibility-select {
-  align-self: flex-start;
-  width: fit-content;
-  max-width: 100%;
+.submit-meta-row > .submit-field {
+  min-width: min(150px, 100%);
+}
+.submit-meta-row .submit-solver-pill {
+  align-self: stretch;
+}
+.submit-meta-row .submit-solver-name {
+  flex: 1;
 }
 
 /* --- 解法 label 后的 STM/TPS 内联显示 --- */

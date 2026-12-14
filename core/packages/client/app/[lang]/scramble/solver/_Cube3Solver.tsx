@@ -294,7 +294,11 @@ export default function Cube3Solver() {
   useEffect(() => {
     const scrParam = searchParams.get('scramble');
     if (scrParam) {
-      setScrambles(scrParam.replace(/\+/g, ' ').replace(/_/g, ' ').replace(/\\n/g, '\n').replace(/\|/g, '\n').trim());
+      const decoded = scrParam.replace(/\+/g, ' ').replace(/_/g, ' ').replace(/\\n/g, '\n').replace(/\|/g, '\n').trim();
+      if (decoded) {
+        setScrambles(decoded);
+        if (!searchParams.get('view')) void setViewMode('scramble');
+      }
     }
     const stateParam = searchParams.get('state');
     if (stateParam) {
@@ -970,7 +974,7 @@ export default function Cube3Solver() {
   return (
     <div className="cubeopt-page">
       <style>{INLINE_CSS}</style>
-      <SolveTabs puzzle="3x3" mode="solve" sub="optimal" />
+      <SolveTabs puzzle="3x3" mode="solve" sub="optimal" scramble={scrambleLines[0]} />
 
       {!cloudMode && mounted && !sabAvailable && (
         <div className="cubeopt-warn">

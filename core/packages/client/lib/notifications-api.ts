@@ -10,7 +10,7 @@ import type { CompetitionNotificationPreferences } from '@cuberoot/shared/compet
 export type NotificationKind =
   | 'monitor_alert' | 'assistant_alert'
   | 'recon_alt' | 'recon_comment' | 'recon_reply'
-  | 'forum_thread' | 'forum_reply' | 'forum_report'
+  | 'forum_thread' | 'forum_reply' | 'forum_mention' | 'forum_report'
   | 'forum_review' | 'forum_approved' | 'forum_rejected'
   | 'instructor_approved' | 'instructor_rejected'
   | 'comp_reg'
@@ -49,8 +49,13 @@ export interface SiteNotification {
   read: boolean;
 }
 
-export async function fetchNotifications(limit = 30, search?: { q: string; kinds: string[]; before?: number }): Promise<SiteNotification[]> {
+export async function fetchNotifications(
+  limit = 30,
+  search?: { q: string; kinds: string[]; before?: number; unreadOnly?: boolean; categoryKinds?: string[] },
+): Promise<SiteNotification[]> {
   const params = new URLSearchParams({ limit: String(limit) });
+  if (search?.unreadOnly) params.set('unread', '1');
+  if (search?.categoryKinds?.length) params.set('categoryKinds', search.categoryKinds.join(','));
   if (search?.q) {
     params.set('q', search.q);
     params.set('kinds', search.kinds.join(','));
@@ -91,6 +96,17 @@ export async function markNotificationsRead(ids?: number[]): Promise<void> {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify(ids?.length ? { ids } : {}),
+  });
+  await handleApi<{ ok: boolean }>(r);
+}
+
+/** 标记指定通知为未读。 */
+export async function markNotificationsUnread(ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  const r = await sessionFetch(apiUrl('/v1/notifications/unread'), {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ ids }),
   });
   await handleApi<{ ok: boolean }>(r);
 }

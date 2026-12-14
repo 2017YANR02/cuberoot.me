@@ -51,6 +51,14 @@
   display: flex;
   justify-content: flex-end;
 }
+.forum-new-draft-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.84rem;
+  color: var(--muted-foreground);
+}
 @media (max-width: 480px) {
   .forum-new-meta-row { grid-template-columns: 1fr; }
   .forum-new-meta-row .forum-sort-select { max-width: 100%; }

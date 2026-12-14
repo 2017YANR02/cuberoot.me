@@ -296,4 +296,37 @@ describe('forum API reply', () => {
     expect(await response.json()).toEqual({ ok: true, aiGenerated: true, aiDetected: false });
     expect(queryMock.mock.calls[6][1]).toEqual(['Text', null, '', 44]);
   });
+
+  it('notifies newly mentioned users while excluding self and already-notified thread author', async () => {
+    queryMock
+      .mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ is_locked: false, is_deleted: false, title: 'Mention Topic', author_id: 'u8', status: 'approved' }])
+      .mockResolvedValueOnce([{ id: '44' }])
+      .mockResolvedValueOnce([{ n: 2 }])
+      .mockResolvedValueOnce([
+        { id: '7', wca_id: null },
+        { id: '8', wca_id: null },
+        { id: '9', wca_id: '2022BOB01' },
+      ]);
+
+    const response = await write('/forum/posts', {
+      threadId: 43,
+      content: 'Hi :mention[Self]{id=7} :mention[Author]{id=8} :mention[Bob]{id=9}!',
+    });
+
+    expect(response.status).toBe(200);
+    expect(notifyMock).toHaveBeenCalledTimes(2);
+    expect(notifyMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      kind: 'forum_reply',
+      recipients: ['u8'],
+      link: '/forum/t/43#post-44',
+    }));
+    expect(notifyMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      kind: 'forum_mention',
+      actorKey: 'u7',
+      recipients: ['2022BOB01'],
+      title: 'Mention Topic',
+      link: '/forum/t/43#post-44',
+    }));
+  });
 });

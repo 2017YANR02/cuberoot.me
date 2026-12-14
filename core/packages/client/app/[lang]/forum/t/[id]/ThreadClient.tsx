@@ -4,16 +4,19 @@
 // Sentinel shell: real id from window.location (see page.tsx).
 
 import { ForumAiDisclosure, ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger } from 'nuqs';
 import { Pin, PinOff, Lock, LockOpen, Trash2, Pencil, Hourglass, CircleX, Check } from '@app-foundation/icons/lucide';
+import { formatForumMention } from '@cuberoot/shared/forum';
 import Paginator from '@/components/wca-stats/Paginator';
 import { tr, T, useLang } from '@/i18n/tr';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
-import { useIsAdmin, useOwnerKey, authActions } from '@/lib/auth-store';
+import { useAuthUser, useIsAdmin, useOwnerKey, authActions } from '@/lib/auth-store';
+import { ownerDisplayName } from '@/lib/cuber-name-display';
+import { clearForumDraft, readForumDraft, writeForumDraft } from '@/lib/forum-composer-helpers';
 import {
   setForumBan, fetchThread, createPost, updatePost, deletePost, deleteThread, updateThread,
   reactToPost, trackThreadView, reportPost, moderateReview,
@@ -22,7 +25,7 @@ import {
 import { ForumBreadcrumbs } from '../../_components/ForumBreadcrumbs';
 import { PostCard } from '../../_components/PostCard';
 import { ForumComposer, type ForumComposerHandle } from '../../_components/ForumComposer';
-import { ForumMarkdownEditor } from '../../_components/ForumMarkdownEditor';
+import { ForumMarkdownEditor, type ForumMentionCandidate } from '../../_components/ForumMarkdownEditor';
 import { formatCount } from '@/lib/forum-format';
 import '../../forum.css';
 import './forum_thread.css';
@@ -39,6 +42,7 @@ export default function ThreadClient() {
   const router = useRouter();
   const lang = useLang();
   const zh = lang === 'zh';
+  const user = useAuthUser();
   const isAdmin = useIsAdmin();
   const myKey = useOwnerKey();
 
@@ -57,6 +61,46 @@ export default function ThreadClient() {
   const [error, setError] = useState('');
   const [reply, setReply] = useState('');
   const [replyAi, setReplyAi] = useState(false);
+  const [replyDraftReady, setReplyDraftReady] = useState(false);
+  const replyDraftKey = myKey && threadId ? `cuberoot:forum-draft:reply:${myKey}:${threadId}` : '';
+
+  useEffect(() => {
+    setReplyDraftReady(false);
+    if (!replyDraftKey) return;
+    const saved = readForumDraft<{ content?: string; aiGenerated?: boolean }>(replyDraftKey);
+    if (saved) {
+      if (typeof saved.content === 'string' && saved.content) setReply(saved.content);
+      if (typeof saved.aiGenerated === 'boolean') setReplyAi(saved.aiGenerated);
+    }
+    setReplyDraftReady(true);
+  }, [replyDraftKey]);
+
+  useEffect(() => {
+    if (!replyDraftKey || !replyDraftReady) return;
+    if (!reply.trim() && !replyAi) {
+      clearForumDraft(replyDraftKey);
+      return;
+    }
+    writeForumDraft(replyDraftKey, { content: reply, aiGenerated: replyAi });
+  }, [replyDraftKey, replyDraftReady, reply, replyAi]);
+
+  const mentionCandidates = useMemo<ForumMentionCandidate[]>(() => {
+    if (!data) return [];
+    const seen = new Set<number>();
+    const list: ForumMentionCandidate[] = [];
+    for (const post of data.posts) {
+      const author = data.authors[post.authorId];
+      const uid = author?.userId;
+      if (!uid || uid === user?.uid || seen.has(uid)) continue;
+      seen.add(uid);
+      list.push({
+        userId: uid,
+        name: ownerDisplayName(post.authorId, author.name || post.authorName, zh),
+        wcaId: author.wcaId,
+      });
+    }
+    return list;
+  }, [data, user?.uid, zh]);
   const [titleAi, setTitleAi] = useState(false);
   const [editingPost, setEditingPost] = useState<ForumPost | null>(null);
   const [editText, setEditText] = useState('');
@@ -155,8 +199,13 @@ export default function ThreadClient() {
     if (!myKey) { authActions.login(); return; }
     const link = `${window.location.pathname}${canonicalQsFor(post)}`;
     const quoted = post.content.split('\n').map(l => `> ${l}`).join('\n');
+    const author = data?.authors[post.authorId];
+    const displayName = ownerDisplayName(post.authorId, author?.name || post.authorName, zh);
+    const authorLabel = author?.userId && author.userId !== user?.uid
+      ? formatForumMention(displayName, author.userId)
+      : `**${displayName}**`;
     // Blank "> " line keeps the attribution its own paragraph inside the quote.
-    const block = `> **${post.authorName}** ([#${post.postNo}](${link}))\n> \n${quoted}\n\n`;
+    const block = `> ${authorLabel} ([#${post.postNo}](${link}))\n> \n${quoted}\n\n`;
     if (post.aiGenerated) setReplyAi(true);
     setReply(r => (r ? `${r.replace(/\n*$/, '\n\n')}${block}` : block));
     composerRef.current?.focus();
@@ -165,6 +214,7 @@ export default function ThreadClient() {
   const handleReplySubmit = async () => {
     if (!data) return;
     const res = await createPost(data.thread.id, reply.trim(), replyAi);
+    if (replyDraftKey) clearForumDraft(replyDraftKey);
     setReplyAi(false);
     setReply('');
     const lastPage = Math.max(1, Math.ceil(res.postNo / size));
@@ -472,6 +522,7 @@ export default function ThreadClient() {
                       canDeclare={!!myKey && post.authorId === myKey}
                       onUploadStateChange={setEditMediaBusy}
                       onChange={setEditText}
+                      mentionCandidates={mentionCandidates}
                     />
                     {!!myKey && post.authorId === myKey && <ForumAiDisclosure
                       checked={editAi} onChange={setEditAi}
@@ -533,6 +584,7 @@ export default function ThreadClient() {
                   onSubmit={handleReplySubmit}
                   submitLabel={tr({ zh: '回复', en: 'Reply' })}
                   placeholder={tr({ zh: '写下你的回复…', en: 'Write your reply…' })}
+                  mentionCandidates={mentionCandidates}
                 />
               </>
             )}

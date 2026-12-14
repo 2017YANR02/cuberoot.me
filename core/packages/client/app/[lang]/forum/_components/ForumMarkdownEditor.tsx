@@ -19,16 +19,17 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  Bold, Heading, Highlighter, Info, Image as ImageIcon, Rows3, Play, Box,
+  AtSign, Bold, Heading, Highlighter, Info, Image as ImageIcon, Rows3, Play, Box,
   Video as VideoIcon, X,
 } from '@app-foundation/icons/lucide';
 import type { EditorView } from '@codemirror/view';
 import { forumImageUrls } from '@cuberoot/shared/forum-attachments';
-import { FORUM_VIDEO_MAX_DURATION_SECONDS } from '@cuberoot/shared/forum';
+import { FORUM_VIDEO_MAX_DURATION_SECONDS, formatForumMention } from '@cuberoot/shared/forum';
 import { ForumVideoPlayer } from '@/components/forum/ForumVideoPlayer';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import { checkForumMedia, type MediaCheck } from '@/lib/forum-media-check';
+import { searchFriendUsers } from '@/lib/friends-api';
 import { uploadImageBlob } from '@/lib/image-upload';
 import {
   deleteForumVideo,
@@ -126,6 +127,31 @@ export interface ForumEditorHandle {
   focus: () => void;
 }
 
+export interface ForumMentionCandidate {
+  userId: number;
+  name: string;
+  wcaId?: string | null;
+}
+
+interface MentionTrigger {
+  from: number;
+  to: number;
+  query: string;
+}
+
+function activeMentionAt(doc: string, pos: number): MentionTrigger | null {
+  const start = Math.max(0, pos - 34);
+  const slice = doc.slice(start, pos);
+  const atOffset = slice.lastIndexOf('@');
+  if (atOffset < 0) return null;
+  const from = start + atOffset;
+  if (from > 0 && !/[\s([{\u3000，。、：；！？]/.test(doc[from - 1])) return null;
+  const query = doc.slice(from + 1, pos);
+  if (/[\r\n[\]{}@]/.test(query)) return null;
+  if ((query.match(/\s/g)?.length ?? 0) > 1) return null;
+  return { from, to: pos, query };
+}
+
 interface ForumMarkdownEditorProps {
   value: string;
   onChange: (v: string) => void;
@@ -135,10 +161,12 @@ interface ForumMarkdownEditorProps {
   onUploadStateChange?: (busy: boolean) => void;
   canDeclare?: boolean;
   compact?: boolean;
+  mentionCandidates?: readonly ForumMentionCandidate[];
 }
 
 export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEditorProps>(function ForumMarkdownEditor({
   value, onChange, placeholder, video = null, onVideoChange, onUploadStateChange, canDeclare = true, compact = false,
+  mentionCandidates = [],
 }, ref) {
   const tt = useT();
 
@@ -160,6 +188,10 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
   const [videoUploading, setVideoUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [mentionTrigger, setMentionTrigger] = useState<MentionTrigger | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [remoteMentions, setRemoteMentions] = useState<ForumMentionCandidate[]>([]);
+  const [mentionSearching, setMentionSearching] = useState(false);
 
   // A cancelled edit may be followed immediately by an edit of another post.
   const mounted = useRef(false);
@@ -198,6 +230,99 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
   }, [onUploadStateChange, uploading, videoUploading]);
 
   const preview = useMemo(() => renderArticleMarkdown(value), [value]);
+
+  const mentionQuery = mentionTrigger?.query.trim() ?? '';
+  useEffect(() => {
+    if (!mentionTrigger) {
+      setRemoteMentions([]);
+      setMentionSearching(false);
+      return;
+    }
+    if (mentionQuery.length < 2 && !/^\d+$/.test(mentionQuery)) {
+      setRemoteMentions([]);
+      setMentionSearching(false);
+      return;
+    }
+    let active = true;
+    setMentionSearching(true);
+    const timer = window.setTimeout(() => {
+      void searchFriendUsers(mentionQuery)
+        .then((users) => {
+          if (!active) return;
+          setRemoteMentions(users.map((u) => ({ userId: u.userId, name: u.name, wcaId: u.wcaId })));
+        })
+        .catch(() => {
+          if (active) setRemoteMentions([]);
+        })
+        .finally(() => {
+          if (active) setMentionSearching(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [mentionTrigger, mentionQuery]);
+
+  const mentionOptions = useMemo(() => {
+    if (!mentionTrigger) return [];
+    const q = mentionQuery.toLowerCase();
+    const out: ForumMentionCandidate[] = [];
+    const seen = new Set<number>();
+    const matches = (item: ForumMentionCandidate) => !q
+      || item.name.toLowerCase().includes(q)
+      || (item.wcaId?.toLowerCase().includes(q) ?? false)
+      || String(item.userId) === q;
+    for (const item of mentionCandidates) {
+      if (seen.has(item.userId) || !matches(item)) continue;
+      seen.add(item.userId);
+      out.push(item);
+      if (out.length >= 8) return out;
+    }
+    for (const item of remoteMentions) {
+      if (seen.has(item.userId)) continue;
+      seen.add(item.userId);
+      out.push(item);
+      if (out.length >= 8) return out;
+    }
+    return out;
+  }, [mentionTrigger, mentionQuery, mentionCandidates, remoteMentions]);
+
+  useEffect(() => {
+    setMentionIndex(0);
+  }, [mentionQuery, mentionOptions.length]);
+
+  const insertMention = useCallback((candidate: ForumMentionCandidate) => {
+    const view = viewRef.current;
+    const trigger = mentionTrigger;
+    if (!view || !trigger) return;
+    const insert = `${formatForumMention(candidate.name, candidate.userId)} `;
+    view.dispatch({
+      changes: { from: trigger.from, to: trigger.to, insert },
+      selection: { anchor: trigger.from + insert.length },
+    });
+    view.focus();
+    setMentionTrigger(null);
+    onChange(view.state.doc.toString());
+  }, [mentionTrigger, onChange]);
+
+  const openMentionPrompt = useCallback(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    const prev = from > 0 ? view.state.sliceDoc(from - 1, from) : '';
+    const prefix = prev && !/[\s([{\u3000，。、：；！？]/.test(prev) ? ' ' : '';
+    const insert = `${prefix}@`;
+    const anchor = from + insert.length;
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor },
+    });
+    view.focus();
+    const nextDoc = view.state.doc.toString();
+    onChange(nextDoc);
+    setMentionTrigger(activeMentionAt(nextDoc, anchor));
+  }, [onChange]);
 
   // ── CodeMirror dispatch helpers ─────────────────────────────────────────────
   const dispatchReplace = useCallback(
@@ -419,6 +544,7 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
         {toolbarBtn('alg', tt('活动画 (alg)', 'Alg player'), Play, () =>
           wrap(':alg[', ']{puzzle=3x3x3}', "R U R' U'"))}
         {toolbarBtn('cube', tt('魔方图', 'Cube image'), Box, () => wrap(':cube[', ']{view=oll}', ''))}
+        {toolbarBtn('mention', tt('提及用户 (@)', 'Mention user (@)'), AtSign, openMentionPrompt)}
         <span className="forum-editor-tool-sep" aria-hidden="true" />
         <button
           type="button" className="forum-editor-tool"
@@ -448,10 +574,41 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
         )}
         <span className="forum-editor-tool-hint">
           {onVideoChange
-            ? tt(`图片 + 最长 ${FORUM_VIDEO_MAX_DURATION_SECONDS} 秒视频`, `Images + video up to ${FORUM_VIDEO_MAX_DURATION_SECONDS}s`)
-            : tt('支持 Markdown 与指令', 'Markdown + directives')}
+            ? tt(`图片 + 最长 ${FORUM_VIDEO_MAX_DURATION_SECONDS} 秒视频，输入 @ 可提及用户`, `Images + video up to ${FORUM_VIDEO_MAX_DURATION_SECONDS}s, type @ to mention`)
+            : tt('支持 Markdown、指令与 @提及', 'Markdown, directives & @mentions')}
         </span>
       </div>
+
+      {mentionTrigger && (
+        <div
+          className="forum-mention-menu"
+          data-site-surface="popover"
+          role="listbox"
+          aria-label={tt('提及用户', 'Mention user')}
+        >
+          {mentionOptions.length > 0 ? mentionOptions.map((item, idx) => (
+            <button
+              key={item.userId}
+              type="button"
+              role="option"
+              aria-selected={idx === mentionIndex}
+              className={`forum-mention-option${idx === mentionIndex ? ' is-active' : ''}`}
+              onMouseDown={(e) => { e.preventDefault(); insertMention(item); }}
+            >
+              <span className="forum-mention-name">{item.name}</span>
+              <span className="forum-mention-meta">{item.wcaId ?? `ID ${item.userId}`}</span>
+            </button>
+          )) : (
+            <div className="forum-mention-empty">
+              {mentionSearching
+                ? tt('正在查找用户…', 'Searching users…')
+                : mentionQuery.length < 2 && !/^\d+$/.test(mentionQuery)
+                  ? tt('输入至少 2 个字符或账号 ID 查找用户', 'Type at least 2 characters or a user ID to search')
+                  : tt('没有找到匹配的用户', 'No matching users found')}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="forum-editor-split">
         <div
@@ -460,14 +617,34 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onPaste={onPaste}
+          onKeyDownCapture={(e) => {
+            if (!mentionTrigger) return;
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setMentionTrigger(null);
+            } else if (e.key === 'ArrowDown' && mentionOptions.length > 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              setMentionIndex((i) => (i + 1) % mentionOptions.length);
+            } else if (e.key === 'ArrowUp' && mentionOptions.length > 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              setMentionIndex((i) => (i - 1 + mentionOptions.length) % mentionOptions.length);
+            } else if ((e.key === 'Enter' || e.key === 'Tab') && mentionOptions.length > 0 && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              insertMention(mentionOptions[mentionIndex] ?? mentionOptions[0]);
+            }
+          }}
         >
           <CodeMirror
             value={value}
             theme="none"
             height="100%"
             placeholder={placeholder ?? tt(
-              '在这里写 markdown… 工具栏可插入标红 / 标蓝 / 活动画等',
-              'Write markdown here… use the toolbar for highlights / alg players / images',
+              '在这里写 markdown… 工具栏可插入标红 / 标蓝 / 活动画 / @提及',
+              'Write markdown here… use the toolbar for highlights / alg players / @mentions',
             )}
             extensions={cmExtensions as never}
             basicSetup={{
@@ -477,7 +654,16 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
               highlightActiveLineGutter: false,
               syntaxHighlighting: false,
             }}
-            onChange={(v) => onChange(v)}
+            onChange={(v, viewUpdate) => {
+              onChange(v);
+              const head = viewUpdate?.state.selection.main.head ?? v.length;
+              setMentionTrigger(activeMentionAt(v, head));
+            }}
+            onUpdate={(viewUpdate) => {
+              if (!viewUpdate.selectionSet) return;
+              const { head, empty } = viewUpdate.state.selection.main;
+              setMentionTrigger(empty ? activeMentionAt(viewUpdate.state.doc.toString(), head) : null);
+            }}
             onCreateEditor={(view) => { viewRef.current = view; }}
           />
           {dragOver && (

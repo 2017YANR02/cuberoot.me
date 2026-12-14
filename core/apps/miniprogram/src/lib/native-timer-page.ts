@@ -1421,6 +1421,7 @@ function refresh(page: NativePage, history = false) {
       trainingGoal: t.settings.dailySolveGoal === null ? null : localizeTimerGoalProgress(timerGoalProgress(t.records, t.settings.dailySolveGoal), tr),
       trainingRound: timerRoundProgress(t.trainingRoundSolves, t.settings.round, targetMs, t.event, t.settings.precision, tr),
       sessions: t.sessions.sessions, sessionIndex: t.sessions.sessions.findIndex(s => s.id === t.sessions.activeSessionId),
+      activeSessionName: t.sessions.sessions.find(s => s.id === t.sessions.activeSessionId)?.name ?? '',
       ...(page.sheet === 'settings' ? nativeSettingsData(page, t, language) : {}) } : {}),
   });
   if (page.localBattle) {

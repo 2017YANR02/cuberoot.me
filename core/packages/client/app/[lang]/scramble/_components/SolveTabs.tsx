@@ -42,6 +42,14 @@ interface SolveTabsProps {
   mode: 'solve' | 'dist';
   /** 当前子标签(仅 puzzle==='3x3' && mode==='solve' 有效) */
   sub?: SolveSub;
+  /** 当前 3×3 打乱（切换 3×3 子标签时透传，避免输入丢失） */
+  scramble?: string;
+}
+
+export function withSolveTabScramble(href: string, scramble?: string): string {
+  const clean = scramble?.trim().replace(/\s+/g, '_');
+  if (!clean) return href;
+  return `${href}${href.includes('?') ? '&' : '?'}scramble=${encodeURIComponent(clean)}`;
 }
 
 // 求解模式 5 个项目统一走一个路由 /scramble/solver?event=<id>,由该路由按 event 分发到
@@ -79,7 +87,7 @@ const is333Href = (href: string) => {
   return ev === null || ev === '333';
 };
 
-export default function SolveTabs({ puzzle, mode, sub }: SolveTabsProps) {
+export default function SolveTabs({ puzzle, mode, sub, scramble }: SolveTabsProps) {
   const params = useParams();
   const lang = params?.lang;
   const prefix = lang === 'zh' ? '/zh' : '';
@@ -143,11 +151,11 @@ export default function SolveTabs({ puzzle, mode, sub }: SolveTabsProps) {
       {/* 子标签(仅 3×3):最优解 / 分布 / 阶段 / CFOP / DR */}
       {puzzle === '3x3' && (
         <div className="solve-tab-row solve-tab-subs">
-          {tab('optimal', SUB_ROUTE.optimal, sub === 'optimal', t('最优解', 'Optimal'), 'solve-tab-sub')}
-          {tab('distribution', SUB_ROUTE.distribution, sub === 'distribution', t('分布', 'Distribution'), 'solve-tab-sub')}
-          {tab('stage', SUB_ROUTE.stage, sub === 'stage', t('阶段', 'Stage'), 'solve-tab-sub')}
-          {tab('cfop', SUB_ROUTE.cfop, sub === 'cfop', 'CFOP', 'solve-tab-sub')}
-          {tab('fmc', SUB_ROUTE.fmc, sub === 'fmc', 'DR', 'solve-tab-sub')}
+          {tab('optimal', withSolveTabScramble(SUB_ROUTE.optimal, scramble), sub === 'optimal', t('最优解', 'Optimal'), 'solve-tab-sub')}
+          {tab('distribution', withSolveTabScramble(SUB_ROUTE.distribution, scramble), sub === 'distribution', t('分布', 'Distribution'), 'solve-tab-sub')}
+          {tab('stage', withSolveTabScramble(SUB_ROUTE.stage, scramble), sub === 'stage', t('阶段', 'Stage'), 'solve-tab-sub')}
+          {tab('cfop', withSolveTabScramble(SUB_ROUTE.cfop, scramble), sub === 'cfop', 'CFOP', 'solve-tab-sub')}
+          {tab('fmc', withSolveTabScramble(SUB_ROUTE.fmc, scramble), sub === 'fmc', 'DR', 'solve-tab-sub')}
         </div>
       )}
     </nav>

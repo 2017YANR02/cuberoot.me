@@ -1,27 +1,27 @@
 'use client';
 
 /**
- * /notifications — 站内消息。两个来源:recon(别人回复你的评论,或提了另解/评论 → 管理员收)
- * 和论坛(别人回复你的主题;新主题/举报 → 管理员收)。
- * 进页即把列出的未读标记已读(红点回落),但列表仍保留「新」高亮,免得用户还没看清就被清空。
+ * /notifications — 站内消息收件箱。
+ * 支持「全部 / 未读」切换、按类型筛选、单条点击自动已读、单条标回未读与一键全部已读。
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  MessageSquare, Reply, GitBranch, LogIn, Check, MessagesSquare, Flag,
+  AtSign, MessageSquare, Reply, GitBranch, LogIn, Check, CheckCheck, MessagesSquare, Flag,
   Hourglass, CircleCheck, CircleX, Plane, BellRing, CalendarPlus, CalendarCheck,
-  FilePenLine, UserPlus, UserCheck, Settings,
+  FilePenLine, UserPlus, UserCheck, Settings, Mail, MailOpen,
 } from '@app-foundation/icons/lucide';
 import SearchInput from '@/components/SearchInput';
 import PageBackLink from '@/components/PageBackLink';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Tooltip } from '@/components/Tooltip';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import { useInstalledAccountDetailNavigation } from '@/lib/installed-shell-navigation';
 import {
-  fetchNotifications, markNotificationsRead, fetchEmailNotifyPref, setEmailNotifyPref,
+  fetchNotifications, markNotificationsRead, markNotificationsUnread, fetchEmailNotifyPref, setEmailNotifyPref,
   type SiteNotification, type NotificationKind,
 } from '@/lib/notifications-api';
 import { refreshNotificationsUnread } from '@/lib/notifications-unread';
@@ -38,6 +38,7 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   recon_reply: Reply,
   forum_thread: MessagesSquare,
   forum_reply: Reply,
+  forum_mention: AtSign,
   forum_report: Flag,
   forum_review: Hourglass,
   forum_approved: CircleCheck,
@@ -78,6 +79,26 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   friend_message: MessagesSquare,
 };
 
+type NotificationCategory = 'all' | 'interactions' | 'friends' | 'competitions' | 'teaching' | 'system';
+
+const CATEGORY_KINDS: Record<Exclude<NotificationCategory, 'all'>, readonly NotificationKind[]> = {
+  interactions: ['forum_mention', 'forum_reply', 'forum_thread', 'recon_reply', 'recon_comment', 'recon_alt'],
+  friends: ['friend_request', 'friend_accepted', 'friend_message'],
+  competitions: [
+    'comp_reg', 'comp_announcement', 'comp_registration_open', 'comp_registration_close',
+    'comp_registration_pause', 'comp_registration_reopen', 'comp_withdraw_deadline', 'comp_start',
+    'wca_record', 'wca_result_change', 'competition_ready_reminder', 'competition_approved',
+    'competition_rejected', 'competition_organizer_pending', 'competition_organizer_approved',
+    'competition_organizer_rejected',
+  ],
+  teaching: ['teaching_message', 'cal_reminder', 'cal_invite', 'cal_rsvp', 'document_change', 'instructor_approved', 'instructor_rejected'],
+  system: [
+    'forum_report', 'forum_review', 'forum_approved', 'forum_rejected', 'quiz_report', 'quiz_hidden',
+    'sponsor_claim_pending', 'sponsor_claim_approved', 'sponsor_claim_rejected', 'sponsor_claim_revoked',
+    'monitor_alert', 'assistant_alert', 'career_application', 'membership_payment',
+  ],
+};
+
 /** TIMESTAMPTZ → 本地 `yyyy-mm-dd hh:mm`。 */
 function formatWhen(iso: string): string {
   const d = new Date(iso);
@@ -104,6 +125,10 @@ function NotificationsContent() {
   const [err, setErr] = useState<string | null>(null);
   const [emailNotify, setEmailNotify] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'unread'>('all');
+  const [category, setCategory] = useState<NotificationCategory>('all');
+  const [reloadSeq, setReloadSeq] = useState(0);
+  const [markingAll, setMarkingAll] = useState(false);
 
   useEffect(() => {
     setMode(new URLSearchParams(window.location.search).get('settings') === 'competition' ? 'competition' : 'inbox');
@@ -122,6 +147,7 @@ function NotificationsContent() {
     recon_reply: t('回复', 'Reply'),
     forum_thread: t('新主题', 'New thread'),
     forum_reply: t('回复', 'Reply'),
+    forum_mention: t('提及了你', 'Mentioned you'),
     forum_report: t('举报', 'Report'),
     forum_review: t('待审核', 'Pending review'),
     forum_approved: t('审核通过', 'Approved'),
@@ -164,6 +190,12 @@ function NotificationsContent() {
 
   const matchingKinds = Object.keys(KIND_ICON).filter(k =>
     kindText(k as NotificationKind).toLowerCase().includes(term.toLowerCase())).join(',');
+  const activeCategoryKinds = useMemo(
+    () => (category === 'all' ? [] : [...CATEGORY_KINDS[category]]),
+    [category],
+  );
+  const categoryKey = activeCategoryKinds.join(',');
+
   useEffect(() => {
     if (!user || !mounted || competitionOnly) return;
     let active = true;
@@ -175,7 +207,13 @@ function NotificationsContent() {
       if (fetching || (background && document.hidden)) return;
       fetching = true;
       try {
-        const rows = await fetchNotifications(51, { q: term, kinds: matchingKinds.split(',').filter(Boolean), before });
+        const rows = await fetchNotifications(51, {
+          q: term,
+          kinds: matchingKinds.split(',').filter(Boolean),
+          before,
+          unreadOnly: statusFilter === 'unread',
+          categoryKinds: categoryKey ? categoryKey.split(',') : undefined,
+        });
         if (!active) return;
         setErr(null);
         // Older API deployments ignore the cursor on an unfiltered inbox.
@@ -185,18 +223,7 @@ function NotificationsContent() {
         }
         setHasMore(rows.length > 50);
         const list = rows.slice(0, 50);
-        setItems(previous => {
-          if (before) return [...(previous ?? []), ...list];
-          if (!background) return list;
-          // Keep the new-message highlight while the reader stays on this page.
-          const highlighted = new Set(previous?.filter(row => !row.read).map(row => row.id));
-          return list.map(row => highlighted.has(row.id) ? { ...row, read: false } : row);
-        });
-        const unreadIds = list.filter(n => !n.read).map(n => n.id);
-        if (unreadIds.length && !document.hidden) {
-          await markNotificationsRead(unreadIds).catch(() => {});
-          if (active) await refreshNotificationsUnread();
-        }
+        setItems(previous => (before ? [...(previous ?? []), ...list] : list));
       } catch (e) {
         if (active && !background) setErr(e instanceof Error ? e.message : String(e));
       } finally {
@@ -216,12 +243,56 @@ function NotificationsContent() {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [user, mounted, term, matchingKinds, before, competitionOnly]);
+  }, [user, mounted, term, matchingKinds, before, competitionOnly, statusFilter, categoryKey, reloadSeq]);
 
   useEffect(() => {
     if (!user || !mounted || competitionOnly) return;
     fetchEmailNotifyPref().then(setEmailNotify).catch(() => {});
   }, [user, mounted, competitionOnly]);
+
+  // Apply client-side safety filtering so older API deployments still honor status & category filters.
+  const visibleItems = useMemo(() => {
+    if (!items) return null;
+    const allowed = category === 'all' ? null : new Set<NotificationKind>(CATEGORY_KINDS[category]);
+    return items.filter((n) => {
+      if (statusFilter === 'unread' && n.read) return false;
+      if (allowed && !allowed.has(n.kind)) return false;
+      return true;
+    });
+  }, [items, statusFilter, category]);
+
+  const hasUnreadInList = Boolean(items?.some((n) => !n.read));
+  const hasFilters = statusFilter !== 'all' || category !== 'all' || Boolean(term);
+
+  async function setReadState(id: number, read: boolean) {
+    const previous = items;
+    setItems((current) => current?.map((item) => (item.id === id ? { ...item, read } : item)) ?? null);
+    try {
+      if (read) await markNotificationsRead([id]);
+      else await markNotificationsUnread([id]);
+      await refreshNotificationsUnread();
+    } catch (e) {
+      setItems(previous);
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function markAllRead() {
+    if (markingAll) return;
+    const previous = items;
+    setMarkingAll(true);
+    setErr(null);
+    setItems((current) => current?.map((item) => ({ ...item, read: true })) ?? null);
+    try {
+      await markNotificationsRead();
+      await refreshNotificationsUnread();
+    } catch (e) {
+      setItems(previous);
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMarkingAll(false);
+    }
+  }
 
   // 乐观切换:失败回滚,免开关卡在错的位置。
   async function toggleEmail(next: boolean) {
@@ -285,17 +356,80 @@ function NotificationsContent() {
           <CompetitionPreferences key={`competitions:${user.uid ?? user.wcaId}`} />
           </SettingsDialog>}
           {appOwnsHeader ? <div className="ntf-app-controls">{search}{settingsButton}</div> : search}
-          {err && <div className="ntf-error">{err}</div>}
-          {!items && !err && <ContentSkeleton variant="list" />}
-          {items && items.length === 0 && (
+          <div className="ntf-toolbar">
+            <LiquidGlassChips<'all' | 'unread'>
+              ariaLabel={t('消息状态筛选', 'Filter by read status')}
+              value={statusFilter}
+              onChange={(next) => { setBefore(undefined); setHasMore(false); setStatusFilter(next); }}
+              items={[
+                { value: 'all', label: t('全部', 'All') },
+                { value: 'unread', label: t('未读', 'Unread') },
+              ]}
+            />
+            <select
+              className="native-select ntf-category-select"
+              aria-label={t('消息分类筛选', 'Filter by category')}
+              value={category}
+              onChange={(e) => { setBefore(undefined); setHasMore(false); setCategory(e.target.value as NotificationCategory); }}
+            >
+              <option value="all">{t('全部分类', 'All categories')}</option>
+              <option value="interactions">{t('互动与提及', 'Replies & mentions')}</option>
+              <option value="friends">{t('好友与私信', 'Friends & messages')}</option>
+              <option value="competitions">{t('比赛与纪录', 'Competitions & records')}</option>
+              <option value="teaching">{t('教学与日程', 'Teaching & calendar')}</option>
+              <option value="system">{t('系统与审核', 'System & moderation')}</option>
+            </select>
+            <button
+              type="button"
+              className="ntf-mark-all-btn"
+              disabled={markingAll || (!hasUnreadInList && statusFilter !== 'unread')}
+              onClick={() => void markAllRead()}
+            >
+              <CheckCheck size={15} aria-hidden="true" />
+              <span>{t('全部已读', 'Mark all read')}</span>
+            </button>
+          </div>
+          {err && (
+            <div className="ntf-error" role="alert">
+              <span>{err}</span>
+              <button type="button" className="ntf-login-btn" onClick={() => setReloadSeq(n => n + 1)}>
+                {t('重试', 'Retry')}
+              </button>
+            </div>
+          )}
+          {!visibleItems && !err && <ContentSkeleton variant="list" />}
+          {visibleItems && visibleItems.length === 0 && (
             <div className="ntf-empty">
-              <Check size={16} />
-              <span>{term ? t('没有找到匹配的消息。', 'No matching notifications.') : t('还没有新消息。', 'Nothing new yet.')}</span>
+              <Check size={16} aria-hidden="true" />
+              <span>
+                {term
+                  ? t('没有找到匹配的消息。', 'No matching notifications.')
+                  : statusFilter === 'unread'
+                    ? t('没有未读消息。', 'No unread notifications.')
+                    : category !== 'all'
+                      ? t('当前分类下暂无消息。', 'No notifications in this category.')
+                      : t('还没有新消息。', 'Nothing new yet.')}
+              </span>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="ntf-reset-btn"
+                  onClick={() => {
+                    setBefore(undefined);
+                    setHasMore(false);
+                    setQuery('');
+                    setStatusFilter('all');
+                    setCategory('all');
+                  }}
+                >
+                  {t('查看全部', 'Show all')}
+                </button>
+              )}
             </div>
           )}
 
           <div className="ntf-list">
-            {items?.map((n) => {
+            {visibleItems?.map((n) => {
               const Icon = KIND_ICON[n.kind] ?? MessageSquare;
               const application = n.kind === 'instructor_approved' || n.kind === 'instructor_rejected';
               const courseReview = n.kind === 'teaching_message' && n.link.startsWith('/platform/instructor/courses/')
@@ -304,26 +438,42 @@ function NotificationsContent() {
               const headline = application ? kindText(n.kind) : courseReview ? t(
                 `${courseReview[1]}${courseReview[3]}`, `${courseReview[2]} review ${courseReview[4].toLowerCase()}`,
               ) : null;
+              const toggleLabel = n.read ? t('标为未读', 'Mark as unread') : t('标为已读', 'Mark as read');
               return (
-                <AppLink
-                  key={n.id}
-                  href={n.link}
-                  className={`ntf-item${n.read ? '' : ' is-new'}`}
-                  prefetch={false}
-                >
-                  <span className="ntf-icon"><Icon size={15} /></span>
-                  <span className="ntf-main">
-                    {headline ? <strong className="ntf-review-headline">{headline}</strong> : <>
-                      <span className="ntf-line">
-                        <span className="ntf-action" data-kind={n.kind}>{kindText(n.kind)}</span>
-                        {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
-                      </span>
-                      <span className="ntf-target">{n.title}</span>
-                    </>}
-                    {n.excerpt && <span className="ntf-excerpt">{n.excerpt}</span>}
-                  </span>
-                  <span className="ntf-when">{formatWhen(n.createdAt)}</span>
-                </AppLink>
+                <div key={n.id} className={`ntf-row${n.read ? '' : ' is-new'}`}>
+                  <AppLink
+                    href={n.link}
+                    className="ntf-item"
+                    prefetch={false}
+                    onClick={() => { if (!n.read) void setReadState(n.id, true); }}
+                  >
+                    <span className="ntf-icon"><Icon size={15} /></span>
+                    <span className="ntf-main">
+                      {headline ? <strong className="ntf-review-headline">{headline}</strong> : <>
+                        <span className="ntf-line">
+                          <span className="ntf-action" data-kind={n.kind}>{kindText(n.kind)}</span>
+                          {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
+                        </span>
+                        <span className="ntf-target">{n.title}</span>
+                      </>}
+                      {n.excerpt && <span className="ntf-excerpt">{n.excerpt}</span>}
+                    </span>
+                    <span className="ntf-when">{formatWhen(n.createdAt)}</span>
+                  </AppLink>
+                  <Tooltip content={toggleLabel}>
+                    {(tip) => (
+                      <button
+                        {...tip}
+                        type="button"
+                        className="ntf-read-toggle"
+                        aria-label={toggleLabel}
+                        onClick={() => void setReadState(n.id, !n.read)}
+                      >
+                        {n.read ? <Mail size={15} aria-hidden="true" /> : <MailOpen size={15} aria-hidden="true" />}
+                      </button>
+                    )}
+                  </Tooltip>
+                </div>
               );
             })}
           </div>
