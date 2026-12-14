@@ -48,7 +48,7 @@ function SceneTile({ src, clip, label, description, scripted, zoom, onSelect }: 
   src: string; label: string; description?: string; scripted?: boolean; zoom?: CSSProperties; onSelect: () => void;
 }) {
   const descriptionId = useId();
-  return <button type="button" className="deskpet-gallery-tile" onClick={onSelect} aria-label={label}
+  return <button data-story-button type="button" className="deskpet-gallery-tile" onClick={onSelect} aria-label={label}
     aria-describedby={description ? descriptionId : undefined}>
     <figure>
       <LazyVisible className="deskpet-gallery-media" minHeight={0} rootMargin="0px" unmountWhenHidden>
@@ -151,7 +151,7 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
       <h1>{tr(scene)}</h1>
       <p className="deskpet-story-caption">{tr({ zh: scene.description, en: scene.descriptionEn })}</p>
       {failed && <p role="status">{tr({ zh: '动画加载失败，请重新打开。', en: 'The animation could not load. Please reopen it.' })}</p>}
-      {clip && <button type="button" className="deskpet-view-reset" disabled={!ready} onClick={() => {
+      {clip && <button data-story-button type="button" className="deskpet-view-reset" disabled={!ready} onClick={() => {
         player.current?.reset();
         if (clip.id === 'idle') control(true, 0);
       }}>
@@ -159,28 +159,28 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
           ? tr({ zh: '拖动旋转，点击回到标准姿势', en: 'Drag to rotate, tap to return to the reference pose' })
           : tr({ zh: '拖动旋转，点击此处重置视角', en: 'Drag to rotate, tap here to reset the view' })}
       </button>}
-      <input type="range" min={0} max={scene.durationMs} step={10} value={time} disabled={!ready}
+      <input data-story-input type="range" min={0} max={scene.durationMs} step={10} value={time} disabled={!ready}
         aria-label={tr({ zh: '动画进度', en: 'Animation progress' })}
         onChange={(event) => control(true, Number(event.target.value))} />
       <div className="deskpet-story-controls deskpet-story-playback">
         <Tooltip content={tr({ zh: '上一个', en: 'Previous' })}>{tip =>
-          <button {...tip} type="button" aria-label={tr({ zh: '上一个', en: 'Previous' })} onClick={() => onStep(-1)}><ArrowLeft size={15} aria-hidden="true" /></button>
+          <button data-story-button {...tip} type="button" aria-label={tr({ zh: '上一个', en: 'Previous' })} onClick={() => onStep(-1)}><ArrowLeft size={15} aria-hidden="true" /></button>
         }</Tooltip>
         <Tooltip content={paused ? tr({ zh: '播放', en: 'Play' }) : tr({ zh: '暂停', en: 'Pause' })}>{tip =>
-          <button {...tip} type="button" disabled={!ready} aria-label={paused ? tr({ zh: '播放', en: 'Play' }) : tr({ zh: '暂停', en: 'Pause' })} onClick={() => control(!paused)}>
+          <button data-story-button {...tip} type="button" disabled={!ready} aria-label={paused ? tr({ zh: '播放', en: 'Play' }) : tr({ zh: '暂停', en: 'Pause' })} onClick={() => control(!paused)}>
             {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
           </button>
         }</Tooltip>
         <Tooltip content={tr({ zh: '重播', en: 'Replay' })}>{tip =>
-          <button {...tip} type="button" disabled={!ready} aria-label={tr({ zh: '重播', en: 'Replay' })} onClick={() => control(false, 0)}><RotateCcw size={15} aria-hidden="true" /></button>
+          <button data-story-button {...tip} type="button" disabled={!ready} aria-label={tr({ zh: '重播', en: 'Replay' })} onClick={() => control(false, 0)}><RotateCcw size={15} aria-hidden="true" /></button>
         }</Tooltip>
         <Tooltip content={tr({ zh: '下一个', en: 'Next' })}>{tip =>
-          <button {...tip} type="button" aria-label={tr({ zh: '下一个', en: 'Next' })} onClick={() => onStep(1)}><ArrowRight size={15} aria-hidden="true" /></button>
+          <button data-story-button {...tip} type="button" aria-label={tr({ zh: '下一个', en: 'Next' })} onClick={() => onStep(1)}><ArrowRight size={15} aria-hidden="true" /></button>
         }</Tooltip>
       </div>
       <div className="deskpet-story-controls deskpet-story-actions">
         {shareButton}
-        {clip ? <button type="button" onClick={() => void download('png')} disabled={!ready || downloading}>
+        {clip ? <button data-story-button type="button" onClick={() => void download('png')} disabled={!ready || downloading}>
           <Download size={16} aria-hidden="true" />{tr({zh:'保存当前画面，PNG',en:'Save frame, PNG'})}
         </button> : <CompactSelect<'png' | 'svg'>
           className="deskpet-download" popupClassName="deskpet-gallery-collection-menu"
@@ -268,7 +268,7 @@ export default function DeskPetGallery({ character, characters, selected, setSel
   };
   return <div className="deskpet-gallery" ref={top}>
     {current ? <>
-      <button type="button" className="deskpet-story-back" aria-label={tr({zh:'返回图鉴',en:'Back to gallery'})}
+      <button data-story-button type="button" className="deskpet-story-back" aria-label={tr({zh:'返回图鉴',en:'Back to gallery'})}
         onClick={() => setSelected(null)}><ArrowLeft size={19}/></button>
       <div onTouchStart={event => {
         const touch=event.touches[0];
@@ -290,10 +290,10 @@ export default function DeskPetGallery({ character, characters, selected, setSel
             </div>
             <h1>{tr(current)}</h1>
             <div className="deskpet-story-controls deskpet-story-playback">
-              <button type="button" onClick={() => step(-1)} aria-label={tr({zh:'上一个',en:'Previous'})}><ArrowLeft size={16}/></button>
+              <button data-story-button type="button" onClick={() => step(-1)} aria-label={tr({zh:'上一个',en:'Previous'})}><ArrowLeft size={16}/></button>
               {shareButton}
               <a href={current.src} download={current.file}><Download size={16}/>{tr({zh:'下载',en:'Download'})}</a>
-              <button type="button" onClick={() => step(1)} aria-label={tr({zh:'下一个',en:'Next'})}><ArrowRight size={16}/></button>
+              <button data-story-button type="button" onClick={() => step(1)} aria-label={tr({zh:'下一个',en:'Next'})}><ArrowRight size={16}/></button>
             </div>
           </div>}
       </div>

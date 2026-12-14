@@ -26,7 +26,7 @@
   max-width: 370px;
   gap: 4px;
 }
-.ivy-63-choices select { min-width: 112px; }
+.ivy-63-choices [data-ivy-select] { min-width: 112px; }
 .ivy-63-result { text-align: center; }
 .ivy-63-result code { font-size: 1.05rem; }
 .ivy-63-cycles { border-collapse: collapse; width: 100%; margin-block: 16px 24px; }

@@ -67,7 +67,7 @@ export default function CompetitionTripDialog({ compId, initialOrigin, preview, 
       role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div className="ct-toolbar">
         <h2 id={titleId}>{t('路线', 'Routes')}</h2>
-        <button type="button" autoFocus={!!initialOrigin} onClick={close} aria-label={t('关闭','Close')}><X size={19}/></button>
+        <button data-ct-button type="button" autoFocus={!!initialOrigin} onClick={close} aria-label={t('关闭','Close')}><X size={19}/></button>
       </div>
       <form className="ct-origin" onSubmit={event => {
         event.preventDefault();
@@ -77,11 +77,11 @@ export default function CompetitionTripDialog({ compId, initialOrigin, preview, 
       }}>
         <div className="ct-field">
           <label htmlFor={originId}><MapPin size={17} aria-hidden="true"/>{t('出发城市','From')}</label>
-          <input id={originId} ref={input} type="text" value={city} onChange={event => setCity(event.target.value)} maxLength={64}
+          <input data-ct-input id={originId} ref={input} type="text" value={city} onChange={event => setCity(event.target.value)} maxLength={64}
             autoFocus={!initialOrigin} enterKeyHint="go" placeholder={t('例如上海', 'e.g. Shanghai')}/>
           {city && <ClearButton preserveFocus onClick={() => { setCity(''); input.current?.focus(); }}/>}
         </div>
-        {canSubmit && <button type="submit">
+        {canSubmit && <button data-ct-button type="submit">
           {sameOrigin ? t('重试','Retry') : t('规划','Plan')}<ArrowRight size={16}/>
         </button>}
       </form>

@@ -15,7 +15,7 @@
   overflow-wrap: anywhere;
 }
 .ct-trip *, .ct-dialog * { box-sizing: border-box; }
-.ct-trip svg, .ct-dialog button svg { flex: none; }
+.ct-trip svg, .ct-dialog [data-ct-button] svg { flex: none; }
 .ct-trip p { margin: 0; }
 .ct-trip a { text-decoration: none; color: var(--ct-blue); }
 .ct-trip a:hover { text-decoration: underline; }
@@ -169,16 +169,16 @@
   width: min(100%, 800px); max-height: 100%; border-radius: 27px; box-shadow: 0 16px 60px color-mix(in srgb,var(--foreground) 14%, transparent);
   --ct-pad: 20px;
 }
-.ct-toolbar, .ct-origin, .ct-field, .ct-origin label, .ct-dialog button:where(:not(.clear-btn)) { display: flex; align-items: center; gap: 8px; }
+.ct-toolbar, .ct-origin, .ct-field, .ct-origin label, .ct-dialog [data-ct-button]:where(:not(.clear-btn)) { display: flex; align-items: center; gap: 8px; }
 .ct-toolbar { padding: 14px var(--ct-pad) 10px; justify-content: space-between; }
 .ct-toolbar h2 { margin: 0; font-size: 19px; font-weight: 650; }
-.ct-dialog button:where(:not(.clear-btn)) { cursor: pointer; border: 0; border-radius: 99px; padding: 0; justify-content: center; font: inherit; }
-.ct-toolbar button { width: 36px; height: 36px; color: var(--foreground); background: var(--muted); }
+.ct-dialog [data-ct-button]:where(:not(.clear-btn)) { cursor: pointer; border: 0; border-radius: 99px; padding: 0; justify-content: center; font: inherit; }
+.ct-toolbar [data-ct-button] { width: 36px; height: 36px; color: var(--foreground); background: var(--muted); }
 .ct-origin { margin: 0 var(--ct-pad) 13px; }
 .ct-origin label svg { flex: none; }
 .ct-field { position: relative; flex: 1; font-size: 13px; min-width: 0; color: var(--muted-foreground); border-radius: 16px; padding-inline: 13px 26px; background: var(--muted); white-space: nowrap; }
-.ct-origin input { min-width: 0; width: 100%; height: 44px; font-size: 16px; color: var(--foreground); background: transparent; border: 0; }
-.ct-origin > button { height: 44px; padding: 0 17px; background: var(--primary); color: var(--primary-foreground); font-size: 14px; font-weight: 580; }
+.ct-origin [data-ct-input] { min-width: 0; width: 100%; height: 44px; font-size: 16px; color: var(--foreground); background: transparent; border: 0; }
+.ct-origin > [data-ct-button] { height: 44px; padding: 0 17px; background: var(--primary); color: var(--primary-foreground); font-size: 14px; font-weight: 580; }
 .ct-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--ct-pad) 20px; }
 .ct-message { font-size: 14px; text-align: center; color: var(--muted-foreground); margin: 52px 0; }
 @media (max-width: 600px) {

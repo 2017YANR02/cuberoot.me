@@ -668,7 +668,7 @@
   margin-top: 6px;
 }
 
-.review-issue-frames button {
+.review-issue-frames [data-review-button] {
   color: inherit;
   cursor: pointer;
   font-size: 0.8125rem;
@@ -683,6 +683,6 @@
   border-radius: 6px;
 }
 
-.review-issue-frames button:hover canvas {
+.review-issue-frames [data-review-button]:hover canvas {
   outline: 2px solid var(--accent);
 }

@@ -46,7 +46,7 @@ export default function IvyFinishFinder() {
     /></p>
     <label className="ivy-3y-select-label">
       <span><T zh="载入复盘" en="Load a replay" /></span>
-      <select className="ivy-3y-case-select" value={preset?.reading ?? ''} onChange={event => setReading(event.target.value)}>
+      <select data-ivy-select className="ivy-3y-case-select" value={preset?.reading ?? ''} onChange={event => setReading(event.target.value)}>
         <option disabled value="">{tr({ zh: '自选状态', en: 'Custom state' })}</option>
         {IVY_63_EXAMPLES.map(({ reading }, i) => <option key={reading} value={reading}>
           {tr({ zh: `第 ${i + 1} 例`, en: `Solve ${i + 1}` })} {printIvyReading(reading)}
@@ -63,7 +63,7 @@ export default function IvyFinishFinder() {
       <div className="ivy-3y-case-copy ivy-63-choices">
         {fields.map(({ label, choices }, i) => <label key={label.en} className="ivy-3y-select-label">
           <span>{tr(label)}</span>
-          <select className="ivy-3y-case-select" value={reading[i]} onChange={event => select(i, event.target.value)}>
+          <select data-ivy-select className="ivy-3y-case-select" value={reading[i]} onChange={event => select(i, event.target.value)}>
             {[...choices].filter(face => i < 2 || !reading.slice(2, i).includes(face)).map(face =>
               <option key={face} value={face}>{face} {tr(faces[face as keyof typeof faces])}</option>)}
           </select>

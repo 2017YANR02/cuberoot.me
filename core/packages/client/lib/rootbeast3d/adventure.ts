@@ -629,4 +629,3 @@ const adventures: Record<string, (r: Rig) => Animate> = {
 export function adventure(id: string, r: Rig): Animate | undefined {
   return adventures[id]?.(r);
 }
-
