@@ -4,7 +4,9 @@
 
 ## 通用约束
 
+- **魔方指法术语**统一用「换手」，英文保留 `regrip` / `regrips`。界面、文档、代码注释及回复均遵循本站词典的这一译法。
 - **撇号**统一使用英文半角直撇号 `'`（U+0027）。界面、文档、代码示例、复制内容和回复中的魔方记号一律写作 `F'`、`U'`、`R2'` 等，禁止使用弯撇号、全角撇号或数学 prime 符号。
+- **网站禁用装饰性中间点**。中英文界面、标题、按钮、元信息、提示、分享文案及服务端生成的展示文本均不得用 `·`、`•`、`‧` 等或其实体、转义、CSS 伪元素、圆点图形充当分隔或装饰。独立字段用分组、对齐和 `gap`，窄屏允许换行。连续文案按语义重写，日期用标准日期格式。移除分隔时同步清理空节点、占位和多余边距，检查复制文本、读屏及中英文窄屏显示。保留有实际含义的点，如指法记号、数学运算、姓名、原文引用、密码遮罩与状态标记。禁止对用户输入或原始数据全局替换。写入钩子与 CI 共用 `decorative-middot-guard.mts`，无法自动识别的必要用法可在同一行写 `/* allow-middot: 具体用途 */`，不得为整个指法页面或文件免检。
 - 账号文档仅在用户操作流程变化时更新。不要运行或恢复账号文档指纹校验，也不要把文档复核设为发布条件。
 
 - App 改动若需重新构建才能在设备上看到，交付时主动告知，并说明新版是否已装到目标设备；热加载可见的改动无需提醒。
@@ -30,12 +32,14 @@
 | 代码修改、命令、启动/预览、构建/测试、代码量、流量排查、智能魔方验证 | [开发与验证](docs/contributing/development.md)；安装环境另读[本地配置](docs/contributing/local-setup.md) |
 | 源码/模块归属、依赖、架构、upstream/fork | [架构边界](docs/contributing/architecture.md)；判断当前状态另读[跟踪表](docs/architecture/architecture-modernization-tracker.md) |
 | commit/push/PR、CI、部署、数据库迁移 | [发布契约](docs/contributing/release.md) |
+| DNS 分流、Nginx、`next.cuberoot.me` 的用途与依赖 | [生产域名与直连线路](docs/contributing/release.md#生产域名与直连线路) |
 | 审批、备案、主体迁移、商店送审与上架 | [合规入口与工作台更新规则](docs/compliance/README.md) |
 | React/CSS、组件/交互、[密码保存与自动填充](docs/contributing/frontend.md#密码保存与自动填充)、[分段选择器](docs/contributing/frontend.md#分段选择器)、身份展示、日期展示、主题、图片、导航 | [前端规范](docs/contributing/frontend.md) |
 | 投屏、外接显示器、iOS 场景与窗口、网页全屏、带叠层的视频播放 | [屏幕镜像与外屏验收](docs/contributing/frontend.md#屏幕镜像与外屏验收) |
 | URL/路由、SSR/SSG、标题/metadata/SEO、API 地址/缓存、nuqs | [网址与渲染](docs/contributing/routing.md) |
 | 中英文文案、魔方术语（双向先查本站 /wiki 词典）、WCA 翻译/规则引用、违禁词 | [多语言与翻译](docs/contributing/localization.md) |
 | 战队导入、WCA 统计、登录同步、指法、Space/Blender、论坛视频 | [业务专项](docs/contributing/domains.md) |
+| 根号兽桌宠、图鉴、插画、分镜、动画与三维建模 | [根号兽形象与动作规范](docs/design/rootbeast-character.md)，先看图鉴「待机」原画，再设计动作 |
 | 本地求解、建表、基准、长期/批量计算、打乱统计、求解器 loop | [计算保护](docs/contributing/compute.md)，启动前全文读取，按具体授权与资源保护执行 |
 | 创建、移动、清理本地产物，表/断点/证据的存放与交接 | [文件生命周期](docs/data/artifacts/local-artifact-lifecycle.md) |
 | 双机开发、同步、交接、共同发布 | [双机流程](docs/contributing/multi-machine.md) |

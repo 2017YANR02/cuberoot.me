@@ -113,6 +113,7 @@ function runTarget(target: string, payload: unknown, cwd: string): string {
 
 function mightMatch(target: string, content: string): boolean {
   const name = normalizePath(target).split('/').pop()?.toLowerCase() ?? '';
+  if (name.includes('decorative-middot')) return /[·•‧∙⋅・]|&(?:middot|bull|sdot|#)|\\(?:[ux]|0*[b2])/i.test(content);
   if (name.includes('raw-checkbox')) return /checkbox/.test(content);
   if (name.includes('unclamped-anchored-panel')) return /100%/.test(content);
   if (name.includes('handwritten-trad')) return /[㐀-䶿一-鿿豈-﫿]|i18n\.language|isZh/.test(content);

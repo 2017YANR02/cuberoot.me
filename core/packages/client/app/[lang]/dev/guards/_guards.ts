@@ -24,6 +24,15 @@ export const PAIRED_GUARDS: PairedGuard[] = [
     en: { title: 'No-swap startup check for large computations', desc: 'Blocks registered double ZBLL, H48 table generation, large-table analyzers (including half slots), scramble statistics and Reconer vision training/batch inference, video frame processing and observation search without verified OS swap protection by default. Reconer doctor, audit, help and video-entry --plan remain available for inspection. H10 solving uses monitoring under the 2026-10-12 authorization; Opt1–9, Rust H10 and generic H0–H10 research must use cube48opt-rust/guard.mts. Generic solve-h48/query-h48 require CUBEOPT_BACKEND=h48 and CUBEOPT_H=0..10 matching the CLI, actual table size and header. Resource locks, deadlines, Swapouts baselines and at least 2 GiB headroom remain mandatory; protection stops must not be bypassed by resetting baselines. Generalization grants no new table-generation, batch or long-running task authorization. CubeRoot Opt11 is currently source-only: both the CLI and guard reject execution, including with Opt10 receipts. Except for the authorized daily Egg solving with existing tables from 2026-11-10, H11 permits code, static checks and small arithmetic tests without accessing its table files; local generation, file loading or mapping, queries, solving and benchmarks are prohibited, including through the guard. Each shell segment is checked separately. AUF retains exact-command, code-hash and expiry restrictions. The 2026-11-10 full MBP statistics run has a one-use receipt for an exact SSH entry and pinned revision, with resource monitoring and no automatic retries; unused approval expires on November 12 at 00:00 UTC. Static inspection, small-table checks and ordinary development remain available. CI checks classification and registration; changed hooks still need trust and live interception verification in a new session. This does not establish OS swap enforcement or cover manual terminals, existing processes or arbitrary indirect scripts.' },
   },
   {
+    id: 'decorative-middot',
+    scope: 'project',
+    hook: 'block-decorative-middot.mts',
+    test: 'decorative-middot-guard.test.ts',
+    baseline: '0',
+    zh: { title: '用间距分组', desc: '检查中英文界面、样式和服务端展示文本里的装饰性中间点。保留指法记号与数学运算。必要的特殊用法可在同一行写 allow-middot 并注明原因。' },
+    en: { title: 'Group fields with spacing', desc: 'Checks display strings, styles and server labels for decorative middle dots. Finger notation and mathematical products are allowed. Document exceptional uses inline with allow-middot and a reason.' },
+  },
+  {
     id: 'puzzle-menu-label',
     scope: 'project',
     hook: 'block-puzzle-menu-label.mts',
