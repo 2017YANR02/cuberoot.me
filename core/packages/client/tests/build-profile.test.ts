@@ -17,11 +17,16 @@ describe('build profiling', () => {
   it('runs Vercel compilation and generation separately without dropping any release checks', () => {
     const read = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
     const { scripts } = read('../package.json');
-    expect(read('../vercel.json').buildCommand).toMatch(/pnpm run build:profile$/);
+    const command = read('../vercel.json').buildCommand;
+    expect(command).toMatch(/pnpm run build:profile$/);
+    expect(command).toContain('TURBO_TASKS_AVAILABLE_PARALLELISM=1');
     const expected = buildStages(scripts).map(parts => parts.join(' '));
     const index = expected.indexOf('next build');
     expect(index).toBeGreaterThan(-1);
     expected.splice(index, 1, 'next build --experimental-build-mode compile', 'next build --experimental-build-mode generate');
+    const typecheck = expected.indexOf('pnpm run typecheck');
+    expect(typecheck).toBeGreaterThan(index + 1);
+    expected[typecheck] = 'pnpm run typecheck --singleThreaded';
     expect(buildStages(scripts, { splitNext: true }).map(parts => parts.join(' '))).toEqual(expected);
     expect(() => buildStages({ build: 'next start' }, { splitNext: true })).toThrow('Expected a next build stage');
   });
