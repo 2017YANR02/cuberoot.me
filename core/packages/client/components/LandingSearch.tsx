@@ -669,7 +669,7 @@ export default function LandingSearch({
   }, []);
 
   const {
-    q, localSearchError, formulaMatches, formulaSearchPending, formulaSearchError,
+    q, formulaMatches, formulaSearchPending, formulaSearchError,
     cardMatches, toolMatches, lookupMatches, statMatches,
     personMatches, compMatches,
     reconMatches, glossaryMatches, postMatches, aboutMatches, stackMatches, algSetMatches,
@@ -1309,9 +1309,6 @@ export default function LandingSearch({
               </div>
             </section>
           )}
-
-
-          {localSearchError && <div className="landing-search-empty" role="status">{tr({zh:'部分搜索资料加载失败，请重新输入以重试。',en:'Some search data could not load. Edit your search to retry.'})}</div>}
         </div>
   );
 

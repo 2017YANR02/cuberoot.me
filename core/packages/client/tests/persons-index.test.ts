@@ -42,3 +42,47 @@ it('honors the same explicit local mode as other statistics', async () => {
   await index.loadPersonsIndex();
   expect(fetcher).toHaveBeenCalledExactlyOnceWith('/stats/persons_search.json.gz');
 });
+
+it('retries a short download and corrupt gzip without replaying the HTTP cache', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response('abc', { headers: { 'content-length': '50' } }))
+    .mockResolvedValueOnce(new Response('invalid gzip'))
+    .mockResolvedValueOnce(response());
+  vi.stubGlobal('fetch', fetcher);
+  const index = await import('@cuberoot/shared/persons-index');
+  const report = vi.fn();
+  await index.loadPersonsIndex(report);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(fetcher.mock.calls.slice(1).map(call => call[1])).toEqual([{ cache: 'reload' }, { cache: 'reload' }]);
+  expect(report.mock.calls.map(call => call[0])).toMatchObject([
+    { stage: 'download', attempt: 1, received: 3, expected: 50 },
+    { stage: 'decompress', attempt: 2 },
+  ]);
+  expect(index.searchLocalPersons('耿暄一')).toHaveLength(1);
+});
+
+it('uses the persistent snapshot across reloads and retains it when a refresh fails validation', async () => {
+  let saved: Response | undefined;
+  const cache = {
+    match: async () => saved?.clone(),
+    put: vi.fn(async (_url: string, value: Response) => { saved = value; }),
+  };
+  vi.stubGlobal('window', { caches: { open: async () => cache } });
+  const fetcher = vi.fn(async () => response());
+  vi.stubGlobal('fetch', fetcher);
+  await (await import('@cuberoot/shared/persons-index')).loadPersonsIndex();
+  vi.resetModules();
+  await (await import('@cuberoot/shared/persons-index')).loadPersonsIndex();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  saved!.headers.set('x-saved-at', '0');
+  vi.resetModules();
+  fetcher.mockImplementation(async () => new Response(gzipSync('[null]')));
+  const index = await import('@cuberoot/shared/persons-index');
+  const report = vi.fn();
+  await index.loadPersonsIndex(report);
+  expect(index.searchLocalPersons('耿暄一')).toHaveLength(1);
+  await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(3), { timeout: 3000 });
+  expect(report.mock.calls[2][0]).toMatchObject({ stage: 'parse', cached: true, attempt: 3 });
+  expect(cache.put).toHaveBeenCalledTimes(1);
+  expect(index.searchLocalPersons('耿暄一')).toHaveLength(1);
+});

@@ -4,7 +4,7 @@
 // Ported from packages/client-vite/src/utils/site_search.ts (1:1 data layer,
 // 调整路径到 client 别名 + 不依赖 react-router)。
 import { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
-import { loadPersonsIndex, searchLocalPersons } from '@cuberoot/shared/persons-index';
+import { loadPersonsIndex, searchLocalPersons, type IndexDiagnostic } from '@cuberoot/shared/persons-index';
 import type { WcaPerson } from '@cuberoot/shared/wca-search';
 import { loadComps, searchComps, type Comp } from '@/lib/comp-search';
 import { fetchWcaStatIndex, type StatEntry, type StatCategory, type StatIndex, type MetricEntry } from '@/lib/wca-stat-index';
@@ -20,6 +20,20 @@ import { buildFormulaLookup, isFormulaQuery, type FormulaHit, type FormulaSearch
 import { searchForum, type SearchData, type SearchThread } from '@/lib/forum-api';
 import { useWcaTranslationSearch, type TranslationMatch } from '@/lib/wca-translation-search';
 import { isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
+
+const localSources = ['posts', 'glossary', 'stack', 'about'] as const;
+const lastReport = new Map<string, number>();
+function reportSearchFailure(event: IndexDiagnostic | { stage: typeof localSources[number] }) {
+  // Limit repeated failures while typing. Never include the query or exception text.
+  const key = event.stage + ('attempt' in event ? event.attempt : '');
+  const now = Date.now();
+  if (now - (lastReport.get(key) ?? -Infinity) < 60_000) return;
+  lastReport.set(key, now);
+  void fetch(apiUrl('/v1/search/diagnostics'), {
+    method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),
+  }).catch(() => {});
+}
 
 export interface SiteSearchCard {
   id: string;
@@ -525,7 +539,13 @@ export function useSiteSearch(
       loadGlossaryEntries().then(entries => receive('glossary', entries)),
       loadStackEntries().then(entries => receive('stack', entries)),
       loadAboutEntries().then(entries => receive('about', entries)),
-    ]).then(results => { if (!cancelled) setLocalSearchError(results.some(result => result.status === 'rejected')); });
+    ]).then(results => {
+      if (cancelled) return;
+      results.forEach((result, i) => {
+        if (result.status === 'rejected') reportSearchFailure({ stage: localSources[i] });
+      });
+      setLocalSearchError(results.some(result => result.status === 'rejected'));
+    });
     return () => { cancelled = true; };
   }, [q]);
 
@@ -537,7 +557,7 @@ export function useSiteSearch(
     const kick = () => {
       if (cancelled) return;
       Promise.all([
-        loadPersonsIndex().catch(() => null),
+        loadPersonsIndex(reportSearchFailure).catch(() => null),
         loadComps().then(arr => { compsRef.current = arr; }).catch(() => null),
         loadReconRecords().then(arr => { reconsRef.current = arr; }).catch(() => null),
         loadAlgSets().then(arr => { algSetsRef.current = arr; }).catch(() => null),
@@ -580,7 +600,7 @@ export function useSiteSearch(
     if (!xSearchEnabled) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void loadPersonsIndex().then(() => {
+      void loadPersonsIndex(reportSearchFailure).then(() => {
         if (!cancelled) setPersonMatches(searchLocalPersons(qRaw, MATCH_HARD_CAP) ?? []);
       }).catch(() => {
         if (!cancelled) setPersonSearchError(true);
