@@ -1,6 +1,6 @@
-import { persistItem } from './safe-storage';
 'use client';
 
+import { persistItem } from './safe-storage';
 import { useEffect, useState } from 'react';
 import { isForumReplyProfileComplete, type AccountBasicProfile } from '@cuberoot/shared/account';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
