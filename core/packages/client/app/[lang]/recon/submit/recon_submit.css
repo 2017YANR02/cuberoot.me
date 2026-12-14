@@ -242,7 +242,7 @@
   --submit-control-height: 40px;
 }
 .submit-form .submit-field :is(
-  .submit-field-input, .submit-field-select,
+  .submit-field-input, .submit-field-select:where(:not(.submit-scramble-type-select)),
   .submit-field-textarea:not(.submit-solution-textarea, .submit-scramble-textarea),
   .comp-picker-input, .cuber-search-input,
   .record-select-input, .pp-trigger,
@@ -275,29 +275,61 @@
 
 .submit-field-wide { flex: 2; }
 .submit-field-narrow { flex: 0 0 120px; min-width: 0; }
-.submit-field-record { flex: 0 0 104px; min-width: 0; }
-/* Seven time characters (3:33.33), plus input padding and borders. */
-.submit-field-time {
-  flex: 0 1 auto;
+/* 两个成绩框和中间的间距对应上方一列，限制宽度避免大屏拉长。 */
+.submit-results-row {
+  display: grid;
+  row-gap: 0;
+  margin-bottom: 0;
+  grid-template-columns: repeat(auto-fill, min(100%, clamp(102px, (100% - 7 * 12px) / 8, 120px)));
+}
+.submit-results-row > .submit-field {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0;
+  margin-bottom: 12px;
   min-width: 0;
-  width: calc(7ch + 26px);
-  max-width: 100%;
-  font-size: 0.98rem;
 }
-/* Keep the longer label on one line; size the input for 3:33.333. */
-.submit-field-precise-time .submit-field-input {
-  width: calc(8ch + 26px);
-  max-width: 100%;
+.submit-results-row > .submit-field > * + * {
+  margin-top: 4px;
 }
-/* 3.333, plus input padding and borders. */
+.submit-results-row .submit-field-input {
+  width: 100%;
+  min-width: 0;
+}
+/* 对齐下方 1:1:2 布局的前两列，宽屏限制列宽，窄屏给时间标签留空间。 */
+.submit-duration-row,
+.submit-video-upload.submit-video-actions {
+  display: grid;
+  width: clamp(432px, 50% + 6px, 492px);
+  max-width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(150px, 50% - 6px)), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
 .submit-field-duration {
-  flex: 0 1 auto;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
   min-width: 0;
 }
 .submit-field-duration .submit-field-input {
-  width: calc(5ch + 26px);
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
 }
+.submit-video-actions .submit-reuse-btn {
+  align-self: stretch;
+  justify-content: center;
+  min-height: var(--submit-control-height);
+}
+.submit-video-actions .submit-video-filename {
+  grid-column: 1 / -1;
+}
+.submit-video-heading .submit-video-add {
+  margin-inline-start: auto;
+}
+
 /* pill 模式收缩到内容宽度，避免 flex:1 把已选 pill 撑满整列 */
 .submit-field-shrink { flex: 0 0 auto; min-width: 0; }
 /* 下拉类控件（项目 / WCA）按内容宽度收紧，不跟文本框一样铺满 */
@@ -572,17 +604,15 @@
   line-height: 1;
 }
 
-/* Field labels and inline controls. */
-.submit-label-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* 与上方成绩框的 12px 间距一致，标签行下方已有 4px gap。 */
+.submit-label-row:has(> .submit-scramble-type-select) {
+  margin-bottom: 8px;
 }
-.submit-scramble-type-select {
+.submit-field .submit-field-select.submit-scramble-type-select {
   width: fit-content;
   max-width: 100%;
-  padding: 4px 8px !important;
-  font-size: 0.82rem !important;
+  padding: 4px 8px;
+  font-size: 0.82rem;
 }
 
 /* 「不确定?对照各组打乱」触发按钮(分组下拉下方) */
@@ -1076,8 +1106,8 @@
 .submit-video-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-block: 8px;
+  gap: 4px;
+  margin-top: 8px;
 }
 
 .submit-form .submit-field .submit-video-group .submit-field-textarea {

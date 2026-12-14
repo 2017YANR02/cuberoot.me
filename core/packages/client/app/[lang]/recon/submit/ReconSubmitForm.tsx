@@ -2133,6 +2133,14 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   // 抑制刷新——一旦用户改了 比赛/项目/轮次/第几把,key 与快照不同 → 自动获取重新触发;
   // 各字段的 *UserTouched 标记保证手动编辑优先于自动填充。
 
+  const isPractice = form.official === 'practice';
+  const dateField = (
+    <label className={`submit-field${reusedCls('date')}`}>
+      <span className="submit-label">{t('recon.date')}</span>
+      <DateInput value={form.date || ''} onChange={(value) => setField('date', value)} />
+    </label>
+  );
+
   return (
     <div className="recon-page submit-page">
       <div className="submit-header">
@@ -2303,10 +2311,20 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   <select className="submit-field-select" value={form.official ?? 'wca'} onChange={e => {
                     const next = e.target.value as ReconOfficial;
                     setField('official', next);
-                    // 切到非 WCA(非WCA比赛 / 练习)且国家还没填 → 默认填登录用户所在国家。
-                    if (next !== 'wca' && !form.country) {
-                      const iso2 = (authUser?.country || personFlagIso2(authUser?.wcaId ?? '')).toLowerCase();
-                      if (iso2) setField('country', iso2);
+                    // 仅手动切换时分开比赛和练习地点，保留模拟器直接带入的打乱来源。
+                    const switchingPractice = next === 'practice' || form.official === 'practice';
+                    const resetPickedComp = switchingPractice && !!form.compWcaId;
+                    if (switchingPractice) {
+                      setField('comp', '');
+                      setField('compWcaId', '');
+                      setField('round', '');
+                      setField('solveNum', undefined);
+                      setField('groupId', '');
+                    }
+                    if (resetPickedComp) setField('date', toLocalIsoDate());
+                    if (resetPickedComp || (next !== 'wca' && !form.country)) {
+                      const iso2 = next === 'wca' ? '' : (authUser?.country || personFlagIso2(authUser?.wcaId ?? '')).toLowerCase();
+                      setField('country', iso2);
                     }
                     // 切换后原纪录码若不合该口径(R=官方 / B=非官方最佳)则清空,防残留不匹配的值。
                     const suffixOk = (v: string | undefined) => !v || (next === 'wca' ? v.endsWith('R') : v.endsWith('B'));
@@ -2319,8 +2337,10 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   </select>
                 </label>
                 <div className={`submit-field ${form.compWcaId ? 'submit-field-shrink' : ''}${reusedCls('comp')}`}>
-                  <span className="submit-label">{form.official === 'practice' && form.compWcaId
-                    ? tr({ zh: '打乱来源比赛', en: 'Scramble competition' })
+                  <span className="submit-label">{form.official === 'practice'
+                    ? form.compWcaId
+                      ? tr({ zh: '打乱来源比赛', en: 'Scramble competition' })
+                      : tr({ zh: '地点', en: 'Location' })
                     : t('recon.competition')}</span>
                   {form.compWcaId ? (
                     <div className="submit-comp-pill">
@@ -2333,7 +2353,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     <CompPicker
                       value={form.comp || ''}
                       onChange={(v) => setField('comp', v)}
-                      onUrlPaste={(id) => setField('comp', id)}
+                      onUrlPaste={form.official === 'practice' ? undefined : (id) => setField('comp', id)}
                       onPick={applyPickedComp}
                       isZh={isZh}
                       hideFuture
@@ -2371,164 +2391,164 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                       maxLength={100}
                     />
                   </label>
+                  {dateField}
                 </div>
               )}
 
-              <div className="submit-row">
-                <label className={`submit-field${reusedCls('round')}`}>
-                  <span className="submit-label">{t('recon.round')}</span>
-                  {form.official === 'non_wca' ? (
-                    <CompactSelect
-                      variant="plain"
-                      triggerClassName="submit-field-select"
-                      label={form.round ? (selectedRoundStyle === 'number' ? t('recon.roundOption.numbered', { n: form.round }) : localizeRound(form.round, t)) : tr({ zh: '请选择', en: 'Select…' })}
-                      ariaLabel={t('recon.round')}
-                      value={form.round || ''}
-                      items={[]}
-                      onChange={value => setField('round', value)}
-                      footer={close => (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          {!selectedRoundStyle ? (
-                            <>
-                              <button type="button" className="compact-select-option" onClick={() => setRoundStyle('stage')}>
-                                {tr({ zh: '初赛 / 复赛 / 半决赛 / 决赛', en: 'Named stages' })}
+              {!isPractice && (
+                <div className="submit-row">
+                  <label className={`submit-field${reusedCls('round')}`}>
+                    <span className="submit-label">{t('recon.round')}</span>
+                    {form.official === 'non_wca' ? (
+                      <CompactSelect
+                        variant="plain"
+                        triggerClassName="submit-field-select"
+                        label={form.round ? (selectedRoundStyle === 'number' ? t('recon.roundOption.numbered', { n: form.round }) : localizeRound(form.round, t)) : tr({ zh: '请选择', en: 'Select…' })}
+                        ariaLabel={t('recon.round')}
+                        value={form.round || ''}
+                        items={[]}
+                        onChange={value => setField('round', value)}
+                        footer={close => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {!selectedRoundStyle ? (
+                              <>
+                                <button type="button" className="compact-select-option" onClick={() => setRoundStyle('stage')}>
+                                  {tr({ zh: '初赛 / 复赛 / 半决赛 / 决赛', en: 'Named stages' })}
+                                </button>
+                                <button type="button" className="compact-select-option" onClick={() => setRoundStyle('number')}>
+                                  {tr({ zh: '数字轮次', en: 'Numbered rounds' })}
+                                </button>
+                              </>
+                            ) : (
+                              <button type="button" className="compact-select-option" onClick={() => { setRoundStyle(null); setField('round', ''); }}>
+                                {tr({ zh: '切换轮次形式', en: 'Change round format' })}
                               </button>
-                              <button type="button" className="compact-select-option" onClick={() => setRoundStyle('number')}>
-                                {tr({ zh: '数字轮次', en: 'Numbered rounds' })}
+                            )}
+                            {selectedRoundStyle === 'stage' && ROUNDS_FALLBACK.map(r => (
+                              <button type="button" key={r} aria-pressed={form.round === r} className={`compact-select-option${form.round === r ? ' active' : ''}`}
+                                onClick={() => { setField('round', r); close(); }}>
+                                {localizeRound(r, t)}
                               </button>
-                            </>
-                          ) : (
-                            <button type="button" className="compact-select-option" onClick={() => { setRoundStyle(null); setField('round', ''); }}>
-                              {tr({ zh: '切换轮次形式', en: 'Change round format' })}
+                            ))}
+                            {selectedRoundStyle === 'number' && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <input
+                              autoComplete="off"
+                              className="submit-field-input"
+                              style={{ minWidth: 0 }}
+                              size={12}
+                              type="text"
+                              inputMode="numeric"
+                              aria-label={tr({ zh: '其他轮次', en: 'Other round' })}
+                              placeholder={tr({ zh: '输入轮次数字', en: 'Enter round number' })}
+                              value={form.round === 'f' ? '' : form.round || ''}
+                              onChange={e => {
+                                const value = e.target.value.trim();
+                                if (value === '' || (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0)) {
+                                  setField('round', value === '' ? '' : String(Number(value)));
+                                }
+                              }}
+                              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); close(); } }}
+                            />
+                            {form.round && form.round !== 'f' && <ClearButton variant="standalone" onClick={() => setField('round', '')} />}
+                            </div>}
+                          </div>
+                        )}
+                      />
+                    ) : (
+                      <select className="submit-field-select" value={form.round || ''} onChange={e => setField('round', e.target.value)}>
+                        <option value="">{tr({ zh: '请选择', en: 'Select…' })}</option>
+                        {roundOptions.map(r => <option key={r} value={r}>{localizeRound(r, t)}</option>)}
+                      </select>
+                    )}
+                  </label>
+                  <label className="submit-field">
+                    <span className="submit-label">#</span>
+                    {form.official === 'non_wca' ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <input
+                          autoComplete="off"
+                          className="submit-field-input"
+                          style={{ flex: 1, minWidth: 0 }}
+                          type="text"
+                          inputMode="numeric"
+                          aria-label={tr({ zh: '第几把', en: 'Solve number' })}
+                          placeholder={tr({ zh: '输入数字', en: 'Enter a number' })}
+                          value={form.solveNum ?? ''}
+                          onChange={e => {
+                            const value = e.target.value.trim();
+                            if (value === '' || (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0)) {
+                              setField('solveNum', value === '' ? undefined : Number(value));
+                            }
+                          }}
+                        />
+                        {form.solveNum != null && <ClearButton variant="standalone" onClick={() => setField('solveNum', undefined)} />}
+                      </div>
+                    ) : (
+                      <select
+                      className="submit-field-select"
+                      value={form.solveNum ?? ''}
+                      onChange={e => setField('solveNum', e.target.value === '' ? undefined : Number(e.target.value))}
+                    >
+                      <option value="">{tr({ zh: '请选择', en: 'Select…' })}</option>
+                      {form.solveNum != null && !solveNumOptions.includes(form.solveNum) && (
+                        <option value={form.solveNum}>{form.solveNum}</option>
+                      )}
+                      {solveNumOptions.map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    )}
+                  </label>
+                  <label className={`submit-field${reusedCls('groupId')}${groupOptions && groupOptions.length > 1 && !form.groupId && !roundGroupPending ? ' submit-field--invalid' : ''}`}>
+                    <span className="submit-label">
+                      {t('recon.group')}
+                      {groupOptions && groupOptions.length > 1 && <SubmitRequiredBadge />}
+                    </span>
+                    {(() => {
+                      // 已公示 → 用真实分组(多分组强制选);未公示 / 非 WCA → 兜底 A~Z。
+                      const published = !!groupOptions && groupOptions.length > 0;
+                      const base = published ? groupOptions! : ALPHA_GROUPS;
+                      // 现有值(编辑/复用带入的非标准分组)不在列表里时也要可选,避免静默丢失。
+                      const opts = form.groupId && !base.includes(form.groupId) ? [form.groupId, ...base] : base;
+                      const needPick = published && groupOptions!.length > 1 && !form.groupId && !roundGroupPending;
+                      // 单一公示分组已自动填入、无需占位;其余情形给「请选择」占位。
+                      const withPlaceholder = !(published && groupOptions!.length === 1);
+                      return (
+                        <>
+                          <select
+                            value={form.groupId || ''}
+                            onChange={e => selectGroup(e.target.value)}
+                            disabled={groupMatchPending}
+                            aria-required={published && groupOptions!.length > 1 ? true : undefined}
+                            aria-invalid={needPick || undefined}
+                            className={`submit-field-select${needPick ? ' submit-input-invalid' : ''}`}
+                          >
+                            {withPlaceholder && <option value="">{tr({ zh: '请选择', en: 'Select…' })}</option>}
+                            {opts.map(g => <option key={g} value={g}>{g}</option>)}
+                          </select>
+                          {matchedGroup && rejectedGroupKey === groupMatchKey && <span className="submit-hint submit-hint-warn" role="alert">{tr({
+                            zh: `该分组与已有打乱不符，只能选择 ${matchedGroup} 组`,
+                            en: `This group does not match the existing scramble. Only group ${matchedGroup} can be selected.`,
+                          })}</span>}
+                          {needPick &&
+                            <span className="submit-hint submit-hint-warn">{tr({ zh: '请先选择分组', en: 'Select a group first' })}</span>}
+                          {published && groupOptions!.length > 1 && (
+                            <button
+                              type="button"
+                              className="submit-group-compare"
+                              onClick={e => { e.preventDefault(); setGroupCompareOpen(true); }}
+                            >
+                              <Rows3 size={12} /> {tr({ zh: '不确定?查打乱', en: 'Unsure? View scrambles' })}
                             </button>
                           )}
-                          {selectedRoundStyle === 'stage' && ROUNDS_FALLBACK.map(r => (
-                            <button type="button" key={r} aria-pressed={form.round === r} className={`compact-select-option${form.round === r ? ' active' : ''}`}
-                              onClick={() => { setField('round', r); close(); }}>
-                              {localizeRound(r, t)}
-                            </button>
-                          ))}
-                          {selectedRoundStyle === 'number' && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <input
-                            autoComplete="off"
-                            className="submit-field-input"
-                            style={{ minWidth: 0 }}
-                            size={12}
-                            type="text"
-                            inputMode="numeric"
-                            aria-label={tr({ zh: '其他轮次', en: 'Other round' })}
-                            placeholder={tr({ zh: '输入轮次数字', en: 'Enter round number' })}
-                            value={form.round === 'f' ? '' : form.round || ''}
-                            onChange={e => {
-                              const value = e.target.value.trim();
-                              if (value === '' || (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0)) {
-                                setField('round', value === '' ? '' : String(Number(value)));
-                              }
-                            }}
-                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); close(); } }}
-                          />
-                          {form.round && form.round !== 'f' && <ClearButton variant="standalone" onClick={() => setField('round', '')} />}
-                          </div>}
-                        </div>
-                      )}
-                    />
-                  ) : (
-                    <select className="submit-field-select" value={form.round || ''} onChange={e => setField('round', e.target.value)}>
-                      <option value="">{tr({ zh: '请选择', en: 'Select…' })}</option>
-                      {roundOptions.map(r => <option key={r} value={r}>{localizeRound(r, t)}</option>)}
-                    </select>
-                  )}
-                </label>
-                <label className="submit-field">
-                  <span className="submit-label">#</span>
-                  {form.official === 'non_wca' ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <input
-                        autoComplete="off"
-                        className="submit-field-input"
-                        style={{ minWidth: 0 }}
-                        type="text"
-                        inputMode="numeric"
-                        aria-label={tr({ zh: '第几把', en: 'Solve number' })}
-                        placeholder={tr({ zh: '输入数字', en: 'Enter a number' })}
-                        value={form.solveNum ?? ''}
-                        onChange={e => {
-                          const value = e.target.value.trim();
-                          if (value === '' || (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0)) {
-                            setField('solveNum', value === '' ? undefined : Number(value));
-                          }
-                        }}
-                      />
-                      {form.solveNum != null && <ClearButton variant="standalone" onClick={() => setField('solveNum', undefined)} />}
-                    </div>
-                  ) : (
-                    <select
-                    className="submit-field-select"
-                    value={form.solveNum ?? ''}
-                    onChange={e => setField('solveNum', e.target.value === '' ? undefined : Number(e.target.value))}
-                  >
-                    <option value="">{tr({ zh: '请选择', en: 'Select…' })}</option>
-                    {form.solveNum != null && !solveNumOptions.includes(form.solveNum) && (
-                      <option value={form.solveNum}>{form.solveNum}</option>
-                    )}
-                    {solveNumOptions.map(n => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                  )}
-                </label>
-                <label className={`submit-field${reusedCls('groupId')}${groupOptions && groupOptions.length > 1 && !form.groupId && !roundGroupPending ? ' submit-field--invalid' : ''}`}>
-                  <span className="submit-label">
-                    {t('recon.group')}
-                    {groupOptions && groupOptions.length > 1 && <SubmitRequiredBadge />}
-                  </span>
-                  {(() => {
-                    // 已公示 → 用真实分组(多分组强制选);未公示 / 非 WCA → 兜底 A~Z。
-                    const published = !!groupOptions && groupOptions.length > 0;
-                    const base = published ? groupOptions! : ALPHA_GROUPS;
-                    // 现有值(编辑/复用带入的非标准分组)不在列表里时也要可选,避免静默丢失。
-                    const opts = form.groupId && !base.includes(form.groupId) ? [form.groupId, ...base] : base;
-                    const needPick = published && groupOptions!.length > 1 && !form.groupId && !roundGroupPending;
-                    // 单一公示分组已自动填入、无需占位;其余情形给「请选择」占位。
-                    const withPlaceholder = !(published && groupOptions!.length === 1);
-                    return (
-                      <>
-                        <select
-                          value={form.groupId || ''}
-                          onChange={e => selectGroup(e.target.value)}
-                          disabled={groupMatchPending}
-                          aria-required={published && groupOptions!.length > 1 ? true : undefined}
-                          aria-invalid={needPick || undefined}
-                          className={`submit-field-select${needPick ? ' submit-input-invalid' : ''}`}
-                        >
-                          {withPlaceholder && <option value="">{tr({ zh: '请选择', en: 'Select…' })}</option>}
-                          {opts.map(g => <option key={g} value={g}>{g}</option>)}
-                        </select>
-                        {matchedGroup && rejectedGroupKey === groupMatchKey && <span className="submit-hint submit-hint-warn" role="alert">{tr({
-                          zh: `该分组与已有打乱不符，只能选择 ${matchedGroup} 组`,
-                          en: `This group does not match the existing scramble. Only group ${matchedGroup} can be selected.`,
-                        })}</span>}
-                        {needPick &&
-                          <span className="submit-hint submit-hint-warn">{tr({ zh: '请先选择分组', en: 'Select a group first' })}</span>}
-                        {published && groupOptions!.length > 1 && (
-                          <button
-                            type="button"
-                            className="submit-group-compare"
-                            onClick={e => { e.preventDefault(); setGroupCompareOpen(true); }}
-                          >
-                            <Rows3 size={12} /> {tr({ zh: '不确定?查打乱', en: 'Unsure? View scrambles' })}
-                          </button>
-                        )}
-                      </>
-                    );
-                  })()}
-                </label>
-                <label className={`submit-field${reusedCls('date')}`}>
-                  <span className="submit-label">{t('recon.date')}</span>
-                  <DateInput value={form.date || ''} onChange={(value) => setField('date', value)} />
-                </label>
-              </div>
+                        </>
+                      );
+                    })()}
+                  </label>
+                  {form.official === 'wca' && dateField}
+                </div>
+              )}
 
-              <div className="submit-row">
-                <label className="submit-field submit-field-shrink submit-field-precise-time">
+              <div className="submit-row submit-results-row">
+                <label className="submit-field">
                   <span className="submit-label">{tr(isFmc ? { zh: '原始成绩', en: 'Original moves' } : { zh: '原始成绩(千分位)', en: 'Original time (0.001s)' })}</span>
                   <input
                     autoComplete="off"
@@ -2553,7 +2573,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   />
                   {timeAutoSource ? <span className="submit-hint">{timeAutoSource}</span> : null}
                 </label>
-                <label className="submit-field submit-field-time">
+                <label className="submit-field">
                   <span className="submit-label">{t('recon.single')}</span>
                   <input
                     autoComplete="off"
@@ -2581,7 +2601,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     })}</span>
                     : singleAutoSource ? <span className="submit-hint">{singleAutoSource}</span> : null}
                 </label>
-                <label className="submit-field submit-field-record">
+                <label className="submit-field">
                   <span className="submit-label">{t('recon.badge.singleRecord')}</span>
                   <RecordSelect
                     value={form.regionalSingleRecord || ''}
@@ -2595,7 +2615,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     })}</span>
                     : (!singleRecordUserTouched && form.regionalSingleRecord && recordAutoSource) ? <span className="submit-hint">{recordAutoSource}</span> : null}
                 </label>
-                <label className="submit-field submit-field-time">
+                <label className="submit-field">
                   <span className="submit-label">{t('recon.average')}</span>
                   <input
                     autoComplete="off"
@@ -2623,7 +2643,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     })}</span>
                     : avgAutoSource ? <span className="submit-hint">{avgAutoSource}</span> : null}
                 </label>
-                <label className="submit-field submit-field-record">
+                <label className="submit-field">
                   <span className="submit-label">{t('recon.badge.averageRecord')}</span>
                   <RecordSelect
                     value={form.regionalAverageRecord || ''}
@@ -2797,7 +2817,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
               {renderSubmitError('solution')}
             </div>
 
-            <div className="submit-row">
+            <div className="submit-row submit-duration-row">
               {(['pickupTime', 'putdownTime'] as const).map(field => {
                 const isPickup = field === 'pickupTime';
                 const inputId = `${timingFieldId}-${field}`;
@@ -2858,7 +2878,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   <label className="submit-label" htmlFor="recon-video-urls">
                     {tr({ zh: '视频', en: 'Videos' })}
                   </label>
-                  <div className="submit-video-upload">
+                  <div className="submit-video-upload submit-video-actions">
                     {videoSourceControls}
                     {selectedVideo && <span className="submit-hint submit-video-filename" aria-live="polite">
                       {videoForSubmit && tr({ zh: '将随复盘提交：', en: 'Video to submit: ' })}
@@ -2874,20 +2894,21 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     </button>}
                   </div>
                   {videoLinkEntry}
-                  <span className="submit-hint">
-                    {tr({ zh: '同一视频的不同平台链接放在一起，每行一个；不同视频请点击“添加视频”。', en: 'Keep links to the same video together, one per line. Use “Add video” for a different video.' })}
-                  </span>
                   {splitReconVideoGroups(form.videoUrl || '').map((group, index, groups) => (
                     <div key={index} className="submit-video-group">
-                    <div className="submit-video-upload">
-                      <label className="submit-label" htmlFor={index === 0 ? 'recon-video-urls' : 'recon-video-urls-' + index}>
-                        {tr({ zh: '视频', en: 'Video' })} {index + 1}
-                      </label>
-                      {group && <ClearButton variant="standalone" onClick={() => setField('videoUrl', groups.map((value, i) => i === index ? '' : value).join('\n\n'))} />}
-                      {groups.length > 1 && <ClearButton variant="standalone"
-                        ariaLabel={tr({ zh: `移除视频 ${index + 1}`, en: `Remove video ${index + 1}` })}
-                        onClick={() => setField('videoUrl', groups.filter((_, i) => i !== index).join('\n\n'))} />}
-                    </div>
+                      <div className="submit-video-upload submit-video-heading">
+                        <label className="submit-label" htmlFor={index === 0 ? 'recon-video-urls' : 'recon-video-urls-' + index}>
+                          {tr({ zh: '视频', en: 'Video' })} {index + 1}
+                        </label>
+                        {group && <ClearButton variant="standalone" onClick={() => setField('videoUrl', groups.map((value, i) => i === index ? '' : value).join('\n\n'))} />}
+                        {groups.length > 1 && <ClearButton variant="standalone"
+                          ariaLabel={tr({ zh: `移除视频 ${index + 1}`, en: `Remove video ${index + 1}` })}
+                          onClick={() => setField('videoUrl', groups.filter((_, i) => i !== index).join('\n\n'))} />}
+                        {index === 0 && <button type="button" className="submit-reuse-btn submit-video-add"
+                          onClick={() => setField('videoUrl', (form.videoUrl || '') + '\n\n')}>
+                          {tr({ zh: '添加视频', en: 'Add video' })}
+                        </button>}
+                      </div>
                       <textarea
                         autoComplete="off"
                         id={index === 0 ? 'recon-video-urls' : 'recon-video-urls-' + index}
@@ -2923,10 +2944,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                       />
                     </div>
                   ))}
-                  <button type="button" className="submit-reuse-btn"
-                    onClick={() => setField('videoUrl', (form.videoUrl || '') + '\n\n')}>
-                    {tr({ zh: '添加视频', en: 'Add video' })}
-                  </button>
+                  <span className="submit-hint">
+                    {tr({ zh: '同一视频的不同平台链接放在一起，每行一个；不同视频请点击“添加视频”。', en: 'Keep links to the same video together, one per line. Use “Add video” for a different video.' })}
+                  </span>
                   {videoError}
                   {renderSubmitError('videoUrl')}
                 </div>

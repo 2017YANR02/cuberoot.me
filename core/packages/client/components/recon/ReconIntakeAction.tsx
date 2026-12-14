@@ -66,7 +66,7 @@ export default function ReconIntakeAction({ solve, snapshot, host }: {
   const unresolvedLink = !!link.trim() && !target;
   return <div className="ri-action">
     <button className="ri-button" ref={trigger} type="button" onClick={() => { setOpen(v => !v); setError(''); }}
-      aria-expanded={open}>{tr({ zh: '收录样本', en: 'Collect sample' })}</button>
+      aria-expanded={open}>{tr({ zh: '收录', en: 'Collect sample' })}</button>
     {saved && <Link href="/recon/ground-truth?view=smart" prefetch={false}>{tr({ zh: '已收录 查看样例', en: 'Saved, View case' })}</Link>}
     {open && <div ref={panel} className="ri-popover" data-site-surface="popover">
       <label>{tr({ zh: '其他复盘链接（选填，留空使用当前复盘）', en: 'Another replay link (optional; blank uses this replay)' })}
