@@ -1,3 +1,4 @@
+import { persistItem } from './safe-storage';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -111,7 +112,7 @@ export function readForumDraft<T>(key: string): T | null {
 
 export function writeForumDraft(key: string, value: unknown): void {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    persistItem(key, JSON.stringify(value));
   } catch {
     // Ignore private-mode or quota errors.
   }
