@@ -157,7 +157,8 @@
       ],
       "evidence": [
         { "file": "core/packages/client/scripts/build-code-history.ts", "contains": "./linguist-engine.rb" },
-        { "file": "core/packages/client/scripts/linguist-engine.rb", "contains": "Linguist::Repository.incremental" }
+        { "file": "core/packages/client/scripts/linguist-engine.rb", "contains": "class HistoryRepository < Linguist::Repository" },
+        { "file": "core/packages/client/scripts/linguist-engine.rb", "contains": "HistoryRepository.incremental" }
       ]
     },
     {

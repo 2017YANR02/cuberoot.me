@@ -1,14 +1,7 @@
 import ts from 'typescript';
 
-// Only first-party presentation code. Imported WCA posts, user data, vendored
-// assets and test inputs may contain literal punctuation that must be preserved.
-export const displayRoots = [
-  'core/packages/client/app', 'core/packages/client/components', 'core/packages/client/hooks',
-  'core/packages/client/i18n', 'core/packages/client/lib', 'core/packages/client/public',
-  'core/packages/timer-ui/src', 'core/packages/shared/src', 'core/apps/api/src',
-  'core/packages/puzzle-render-core/src', 'core/packages/puzzle-solvers/src',
-  'core/packages/app-ui/src',
-];
+import { displayRoots } from '../../../scripts/display-roots.mts';
+export { displayRoots };
 const markers = /[·•‧∙⋅・]|&(?:middot|bull|bullet|sdot|#0*(?:183|8226|8231|8729|8901|12539)|#x0*(?:b7|2022|2027|2219|22c5|30fb));|\\(?:xB7|u(?:00B7|2022|2027|2219|22c5|30fb)|u\{0*(?:b7|2022|2027|2219|22c5|30fb)\}|0{0,4}(?:b7|2022|2027|2219|22c5|30fb)\b)/i;
 
 const allMarkers = new RegExp(markers, 'gi');
