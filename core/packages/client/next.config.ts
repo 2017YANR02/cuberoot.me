@@ -86,6 +86,9 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["three", "maplibre-gl", "katex"],
     // On Vercel's 8 GB builder, two page workers exceed memory after compilation.
     ...(isProd && isVercel && {
+      // Avoid materializing thousands of server maps on the memory-limited
+      // builder. Keep minification, development and standalone diagnostics.
+      serverSourceMaps: false,
       turbopackFileSystemCacheForBuild: false,
       cpus: 1,
       staticGenerationMaxConcurrency: 2,

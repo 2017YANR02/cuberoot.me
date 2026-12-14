@@ -17,6 +17,13 @@ export function checkKey(base: string, head: string) {
     process.arch, statSync(installed, { throwIfNoEntry: false })?.mtimeMs])).digest('hex');
 }
 
+export function freshReceipt(file: string, key: string) {
+  try {
+    const age = Date.now() - statSync(file).mtimeMs;
+    return age >= 0 && age < ttl && readFileSync(file, 'utf8') === key;
+  } catch { return false; }
+}
+
 export async function gate(base: string, head: string, mode?: string) {
   if (![base, head].every(ref => /^[a-f0-9]{40}$/.test(ref))) throw new Error('Expected exact base and outgoing commit');
   const background = mode === '--warm';
@@ -37,12 +44,7 @@ export async function gate(base: string, head: string, mode?: string) {
   mkdirSync(cache, { recursive: true });
   const receipt = join(cache, 'verified');
   const lock = join(cache, key + '.running');
-  const valid = () => {
-    try {
-      const age = Date.now() - statSync(receipt).mtimeMs;
-      return age >= 0 && age < ttl && readFileSync(receipt, 'utf8') === key && current() && clean();
-    } catch { return false; }
-  };
+  const valid = () => freshReceipt(receipt, key) && current() && clean();
   if (existsSync(lock) && !background) {
     console.log('[check:push] Waiting for checks already running on this commit...');
     const start = Date.now();
@@ -68,7 +70,7 @@ export async function gate(base: string, head: string, mode?: string) {
     if (!pristine) {
       const edits = new Set(git('diff', '--name-only', '--no-renames', '-z', 'HEAD', '--').split('\0'));
       if (files.some(file => edits.has(file))) throw new Error('Uncommitted edits overlap the outgoing change. Check the intended revision before pushing.');
-      console.warn('[check:push] Unrelated edits are present. Checking the outgoing path list without reusing or saving a result.');
+      console.warn('[check:push] Unrelated edits are present. Rechecking all checks that read this checkout.');
     }
     // Hook environment variables must not leak into git fixtures created by CI tests.
     const env = { ...process.env };

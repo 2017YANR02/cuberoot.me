@@ -131,3 +131,33 @@ test('the push gate reuses only a successful clean range and fails closed on cha
   assert.match(run(base, next).stdout, /CHECKING/);
   assert.match(run(head, next).stdout, /CHECKING/);
 });
+
+test('only a successful archive of the same commit and settings can be reused amid local edits',
+  { skip: process.platform === 'win32' }, t => {
+    const scratch = process.env.GITHUB_ACTIONS ? tmpdir() : resolve(import.meta.dirname, '../../../.tmp/scratch');
+    mkdirSync(scratch, { recursive: true });
+    const cwd = mkdtempSync(join(scratch, 'snapshot-gate-'));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=ci@example.invalid',
+      '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', ...args], { cwd });
+    git('init', '-q');
+    mkdirSync(join(cwd, 'core/scripts/ci'), { recursive: true });
+    for (const file of ['push-gate.mts', 'build-snapshot.mts']) {
+      copyFileSync(join(import.meta.dirname, file), join(cwd, 'core/scripts/ci', file));
+    }
+    writeFileSync(join(cwd, 'ops'), 'fixture');
+    writeFileSync(join(cwd, '.node-version'), process.version);
+    git('add', 'ops', 'core', '.node-version');
+    git('commit', '-qm', 'fixture');
+    writeFileSync(join(cwd, 'pnpm'), '#!/bin/sh\ncase "$1" in --version) echo fixture;; install) exit 0;; *) echo BUILD; test "$FAIL_BUILD" = no;; esac\n', { mode: 0o755 });
+    const run = (fail = 'no', setting = 'a') => spawnSync(process.execPath, ['core/scripts/ci/build-snapshot.mts'], {
+      cwd, encoding: 'utf8', env: { ...process.env, PATH: cwd + ':' + process.env.PATH, FAIL_BUILD: fail, NEXT_PUBLIC_EXAMPLE: setting },
+    });
+    assert.notEqual(run('yes').status, 0);
+    assert.match(run().stdout, /BUILD/);
+    writeFileSync(join(cwd, 'core/unrelated'), 'uncommitted');
+    assert.match(run().stdout, /Reused/);
+    assert.match(run('no', 'b').stdout, /BUILD/);
+    git('commit', '--allow-empty', '-qm', 'next');
+    assert.match(run('no', 'b').stdout, /BUILD/);
+  });

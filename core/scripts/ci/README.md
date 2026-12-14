@@ -12,6 +12,10 @@ The planner shares Web, API and mini program patterns with CI. It adds file-read
 
 After cheap checks pass, changes to build configuration, dependency pins, top-level layouts or shared source structure also run the production build from a Git archive of the commit. The archive has its own offline frozen install in `.tmp/scratch/` and is discarded after the check. The running dev server and its build outputs are untouched. A missing offline dependency requires restoring the pinned dependencies in the normal checkout.
 
+Only the isolated build can reuse a success for 15 minutes despite unrelated edits. It uses the full outgoing commit, pnpm version, Node environment, dependency timestamp and build settings. The archive contains no loose files. The hook still reruns checkout-based checks, and neither local receipt affects CI.
+
+On Vercel, compile and generate run in separate processes. Keep production server source maps off on the 8 GiB builder. This trades original server stack locations for lower compiler memory usage. Reproduce server errors with maps in a standalone build. Compare the container peak after compile, generate and type checking in the deployment log. The peak is cumulative, so an unchanged reading does not measure the next stage's own usage.
+
 ## Single sources
 
 - Workspace dependencies come from existing package manifests and `resolve-workspace-path.mjs`.
