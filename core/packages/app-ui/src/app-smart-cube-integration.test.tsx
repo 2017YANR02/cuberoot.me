@@ -739,7 +739,7 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => edit.click());
     expect(document.querySelector('.settings-modal')).toBeNull();
     expect(container.querySelector('[data-layout-editing]')).not.toBeNull();
-    const handle = container.querySelector<HTMLButtonElement>('[aria-label="Timer digits · Drag vertically"]')!;
+    const handle = container.querySelector<HTMLButtonElement>('[aria-label="Timer digits Drag vertically"]')!;
     expect(handle).not.toBeNull();
     // jsdom has no layout. Give the movable region a visible box with room below it.
     const digits = handle.closest('.solo-layout-handles')!.parentElement!;

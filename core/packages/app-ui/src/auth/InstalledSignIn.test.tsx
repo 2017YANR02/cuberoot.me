@@ -171,7 +171,7 @@ describe('bundled Account sign-in', () => {
     expect(request).toHaveBeenLastCalledWith('/v1/auth/email/verify', {
       email: 'existing@example.invalid', code: '123456', existingOnly: true,
     });
-    expect(container.textContent).toContain(`${session.user.name} · ID ${session.user.uid}`);
+    expect(container.textContent).toContain(`${session.user.name} ID ${session.user.uid}`);
     expect(auth.installCredentialSession).not.toHaveBeenCalled();
     await act(async () => { button('Confirm linking').click(); });
     expect(request).toHaveBeenLastCalledWith('/v1/auth/identity/complete', {
