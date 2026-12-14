@@ -86,7 +86,7 @@ export default function WhatIfMode({ isZh }: Props) {
           {tr({ zh: '假设你在某些项目上的排名不同，看看新的宿敌关系。', en: 'Enter alternate ranks for one or more events to see the new you.'
         })}
         </p>
-        <NemesizerPersonPicker showSelectedPerson isZh={isZh} onPick={id => setParam('person', id)} />
+        <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} onPick={id => setParam('person', id)} />
       </div>
     );
   }
@@ -94,7 +94,7 @@ export default function WhatIfMode({ isZh }: Props) {
   if (personErr && personErr.startsWith('404')) {
     return (
       <div>
-        <NemesizerPersonPicker showSelectedPerson isZh={isZh} initialQuery={person} onPick={id => setParam('person', id)} />
+        <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} initialQuery={person} onPick={id => setParam('person', id)} />
       </div>
     );
   }
@@ -113,7 +113,7 @@ export default function WhatIfMode({ isZh }: Props) {
 
   return (
     <div>
-      <NemesizerPersonPicker showSelectedPerson isZh={isZh} initialQuery={person} onPick={id => setParam('person', id)} />
+      <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} initialQuery={person} onPick={id => setParam('person', id)} />
       <div className="nemesizer-whatif-layout">
       <div className="nemesizer-filters nemesizer-whatif-filter"><RelationPicker view={view} onChange={v => setParam('view', v)} /></div>
       {result && (<div className="nemesizer-results-summary nemesizer-whatif-summary">
