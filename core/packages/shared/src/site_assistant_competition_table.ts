@@ -141,7 +141,7 @@ export function competitionPlace(city:string, country:string, lang:'zh'|'en', lo
   if (!/^(CN|China)$/i.test(country)) return label;
   const province = resolveCnProvince(city)?.[lang];
   if (!province || label.toLowerCase().includes(province.toLowerCase())) return label;
-  return lang === 'zh' ? province + ' · ' + label : label + ', ' + province;
+  return lang === 'zh' ? province + ' ' + label : label + ', ' + province;
 }
 
 export function isCompetitionDirectoryTable(table: AssistantTable) {
@@ -159,7 +159,7 @@ export function presentCompetitionTable(table: AssistantTable, lang: 'zh' | 'en'
   const zh = lang === 'zh';
   return {
     ...table,
-    title: singleHost ? table.title + ' · ' + countryName(host, zh) : table.title,
+    title: singleHost ? table.title + ' ' + countryName(host, zh) : table.title,
     columns: visible(table.columns),
     columnKinds: visible(table.columnKinds!),
     ...(table.cellLinks && { cellLinks: table.cellLinks.map(visible) }),

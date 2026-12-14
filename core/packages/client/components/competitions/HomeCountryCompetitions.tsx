@@ -147,8 +147,14 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
       viewport.scrollLeft += distance;
     };
 
+    const syncHeader = () => viewport.toggleAttribute('data-scrolled', viewport.scrollTop > 0);
+    syncHeader();
+    viewport.addEventListener('scroll', syncHeader, { passive: true });
     viewport.addEventListener('wheel', panColumns, { passive: false });
-    return () => viewport.removeEventListener('wheel', panColumns);
+    return () => {
+      viewport.removeEventListener('scroll', syncHeader);
+      viewport.removeEventListener('wheel', panColumns);
+    };
   }, [hasRows]);
 
   const sortHeader = (
@@ -167,7 +173,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
         key={event}
         type="button"
         className={`cl-col-icon cl-col-sort ${className}${active ? ' is-active' : ''}`}
-        aria-label={active ? `${label} · ${currentDirection}` : label}
+        aria-label={active ? `${label} ${currentDirection}` : label}
         aria-pressed={active}
         title={label}
         onClick={() => {
@@ -257,7 +263,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
           : tr({ zh: '暂无匹配的近期比赛', en: 'No matching upcoming competitions' })}</p>
       ) : (
         <div
-          className="competition-list-layout"
+          className="competition-list-layout scroll-panel-edges"
           ref={listRef}
           style={{ '--cl-event-count': eventColumns.length } as CSSProperties}
           data-no-events={eventColumns.length === 0 ? '' : undefined}
@@ -265,14 +271,14 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
           data-hide-city=""
         >
           <div className="home-country-competitions-scroll" ref={scrollRef} tabIndex={0} role="region" aria-label={tr({ zh: '近期比赛列表', en: 'Upcoming competition list' })}>
-            <div className="event-chips-grid">
+            <div className="event-chips-grid" data-site-surface="heading">
               {sortHeader('reg', tr({ zh: '报名', en: 'Reg' }), { className: 'cl-reg-head' })}
               {sortHeader('date', tr({ zh: '日期', en: 'Date' }))}
               <span aria-hidden="true" />
               {sortHeader('name', tr({ zh: '比赛', en: 'Competition' }), { className: 'cl-text-sort cl-name-heading' })}
               {sortHeader('days', tr({ zh: '天数', en: 'Days' }), { icon: <CalendarDays size={15} />, className: 'home-competition-icon-sort' })}
               {sortHeader('comp', tr({ zh: '报名占比', en: 'Registration fill' }), { icon: <PieChart size={15} />, className: 'home-competition-icon-sort' })}
-              {eventColumns.map(event => sortHeader('event', `${eventDisplayName(event, isZh)} · ${roundsLabel}`, {
+              {eventColumns.map(event => sortHeader('event', `${eventDisplayName(event, isZh)} ${roundsLabel}`, {
                 event, icon: <EventIcon event={event} />, className: 'home-competition-icon-sort',
               }))}
             </div>

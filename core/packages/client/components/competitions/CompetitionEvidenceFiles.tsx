@@ -64,7 +64,7 @@ export function CompetitionEvidenceFiles({ registrationId, canUpload, attemptNum
     <MoreToggle as="summary">{t('复核录像', 'Review recordings')}</MoreToggle>
     {loading ? <LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator> : visible.length ? visible.map(file =>
       <div className="competition-toolbar" key={file.id}>
-        <span>{dateText(file.createdAt)} · {Math.ceil(file.sizeBytes / 1024 / 1024)} MiB
+        <span>{dateText(file.createdAt)}&ensp;{Math.ceil(file.sizeBytes / 1024 / 1024)} MiB
           {file.attemptNumber ? t(`（第 ${file.attemptNumber} 把）`, ` (Attempt ${file.attemptNumber})`)
             : file.gameNumber ? t(`（第 ${file.gameNumber} 局）`, ` (Game ${file.gameNumber})`) : ''}</span>
         <button type="button" className="competition-secondary" disabled={busy} onClick={() => void play(file)}>{t('播放录像', 'Play recording')}</button>

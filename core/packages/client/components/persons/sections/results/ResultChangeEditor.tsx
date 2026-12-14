@@ -232,7 +232,7 @@ export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }
           <button className="wp-rce-x" onClick={onClose} aria-label="close">×</button>
         </div>
         <div className="wp-rce-sub">
-          {[target.personName, target.compName, target.eventId, target.roundTypeId].filter(Boolean).join(' · ')}
+          {[target.personName, target.compName, target.eventId, target.roundTypeId].filter(Boolean).join(' ')}
         </div>
 
         {chain.length > 0 && (
@@ -244,7 +244,7 @@ export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }
                   {c.note && <span className="wp-rce-item-note">{c.note}</span>}
                   <span className="wp-rce-item-meta">
                     {(c.effectiveAt ?? c.detectedAt ?? '').slice(0, 10)}
-                    {c.source === 'manual' ? ' · ' + tr({ zh: '手动', en: 'manual' }) : ' · ' + tr({ zh: '自动', en: 'auto' })}
+                    {c.source === 'manual' ? ' ' + tr({ zh: '手动', en: 'manual' }) : ' ' + tr({ zh: '自动', en: 'auto' })}
                   </span>
                 </div>
                 <div className="wp-rce-item-actions">

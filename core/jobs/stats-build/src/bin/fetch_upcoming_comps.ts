@@ -31,7 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fetchCubingCompetitions, fetchCubingCompetitors } from '@cuberoot/shared/cubing-live';
 import { localizeCity } from '@cuberoot/shared/city-localize';
 import { enrichCompElevations } from '../elevation.js';
-import { fetchCompetitionPages, mergeSavedCatalog } from '../upcoming_catalog.js';
+import { applyCatalogVenue, fetchCompetitionPages, mergeSavedCatalog } from '../upcoming_catalog.js';
 import { IncrementalJson, type JsonReply } from '../incremental_json.js';
 import { mergeCompetitionNames } from '@cuberoot/shared/cubing-competitions';
 import { fetchMycsaRegistrations, type ExternalRoster } from '../mycsa_registrations.js';
@@ -644,6 +644,8 @@ export async function buildCnRegistrations(cnComps: CnComp[], loadRoster = fetch
 }
 
 interface AllComp {
+  venue_address?: string;
+  venue_details?: string;
   id: string;
   name: string;
   city: string;
@@ -1195,6 +1197,7 @@ async function main(): Promise<void> {
     const chgMap = await fetchChangeDeadlineBatch(allComps.map((c) => c.id).sort((a, b) => Number(changedCatalogIds.has(b)) - Number(changedCatalogIds.has(a))));
     for (const c of allComps) {
       if (chgMap[c.id] !== undefined) c.event_change_deadline = chgMap[c.id];
+      applyCatalogVenue(c, catalogInfo.get(c.id));
     }
   }
 

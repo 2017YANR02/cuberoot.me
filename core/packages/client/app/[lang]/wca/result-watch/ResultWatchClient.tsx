@@ -296,7 +296,7 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
         <div className="rw-card-actions">
           <span className="rw-proposer">
             {t('提议人 ', 'by ')}{c.createdBy ?? t('匿名', 'anon')}
-            {c.note ? ` · ${c.note}` : ''}
+            {c.note ? ` ${c.note}` : ''}
           </span>
           {admin && (
             <span className="rw-mod-buttons">

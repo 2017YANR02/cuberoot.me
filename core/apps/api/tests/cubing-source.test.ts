@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from './fixtures/cubing-live-xian.json';
 import { cubingHttp, fetchCubingJson, fetchCubingLiveRound, fetchCubingCompetitions, findCubingCompetition, cubingRecordInterval } from '../src/utils/cubing_source';
-import { fetchCubingMeta } from '../src/utils/cubing_live';
+import { collectCubingResults, fetchCubingMeta } from '../src/utils/cubing_live';
 import { openCubingStream } from '../src/utils/cubing_stream';
 import { competitionGroupAwardsRoutes } from '../src/routes/competition_group_awards';
 
@@ -49,6 +49,74 @@ describe('shared cubing source request budget', () => {
     await old;
     expect(await fetchCubingJson(slug, roundPath)).toEqual({ value: 'corrected' });
     expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['history', 'round', 'roster'])('keeps live corrections while a slow %s is loading', async slow => {
+    // Successive reads can complete in the same millisecond.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const blocked = Promise.withResolvers<void>();
+    const ready = Promise.withResolvers<void>();
+    const original = fixture.results['clock:3'];
+    let reads = 0;
+    const upstream = vi.fn(async (url: string) => {
+      if (url.endsWith(roundPath)) {
+        if (++reads === 1) {
+          if (slow === 'round') { ready.resolve(); await blocked.promise; }
+          return Response.json(original);
+        }
+        return Response.json({ round: { ...original.round, status: 'live' }, results: [
+          { ...original.results[0], best: 270, attempts: [270] },
+        ] });
+      }
+      if (url.endsWith('/competitors')) {
+        if (slow === 'roster') { ready.resolve(); await blocked.promise; }
+        return Response.json(fixture.roster);
+      }
+      if (slow === 'history') await blocked.promise;
+      return Response.json(fixture.results['clock:1']);
+    });
+    vi.stubGlobal('fetch', upstream);
+    const live = { e: 'clock', i: 'f', s: 2, liveId: '3' };
+    const job = collectCubingResults(slug, [{ rs: [live, { e: 'clock', i: '1', s: 1, liveId: '1' }] }],
+      () => { if (slow === 'history') ready.resolve(); });
+    try {
+      await ready.promise;
+      cubingHttp.invalidate(slug, 'clock', 3);
+      // The viewer and full snapshot may use different display keys for the same round.
+      const viewer = await fetchCubingLiveRound(slug, 'clock', 3, '3', undefined, true);
+      expect(viewer.results[0].b).toBe(270);
+      viewer.results[0].v[0] = 999;
+    } finally {
+      blocked.resolve();
+    }
+    const result = await job;
+    expect(result.resultsByRound['clock:f']).toMatchObject([{ b: 270, v: [270], r: 'f' }]);
+    expect(live).toMatchObject({ s: 2, rn: 1 });
+    expect(upstream).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps verified rows on failed or mismatched replacements but accepts a real deletion', async () => {
+    const original = fixture.results['clock:3'];
+    const upstream = vi.fn(async () => Response.json(original));
+    vi.stubGlobal('fetch', upstream);
+    const current = await cubingHttp.collectRound(slug, 'clock', 3, 'f');
+    const first = current();
+    for (const response of [
+      new Response(null, { status: 502 }),
+      Response.json(fixture.results['clock:1']),
+      Response.json({ round: { ...original.round, competitionId: 999 }, results: [] }),
+      Response.json({ round: original.round, results: [{}] }),
+    ]) {
+      cubingHttp.invalidate(slug, 'clock', 3);
+      upstream.mockResolvedValueOnce(response);
+      await fetchCubingJson(slug, roundPath).catch(() => {});
+      expect(current()).toBe(first);
+    }
+    cubingHttp.invalidate(slug, 'clock', 3);
+    upstream.mockResolvedValueOnce(Response.json({ ...original, results: [] }));
+    await round();
+    expect(current()).toMatchObject({ results: [], users: {}, round: { i: 'f', rn: 0 } });
+    expect(upstream).toHaveBeenCalledTimes(6);
   });
 
   it('caches nonexistent competitions and avoids their dependent round requests', async () => {

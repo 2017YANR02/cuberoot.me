@@ -210,13 +210,13 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
             })}
           </PageHeading>
           <p className="pred-subtitle">
-            {tr({ zh: '历史  方法  硬件  数学  生物力学  顶级选手  训练  统计 — 综合预测单次与平均', en: 'History · Methods · Hardware · Math · Biomech · Top Cubers · Training · Statistics — toward a single & average forecast.'
+            {tr({ zh: '历史  方法  硬件  数学  生物力学  顶级选手  训练  统计 — 综合预测单次与平均', en: 'History, Methods, Hardware, Math, Biomech, Top Cubers, Training, Statistics — toward a single & average forecast.'
             })}
           </p>
           <div className="pred-333-section-meta">
             {tr({ zh: '章节', en: 'Section'
             })} <strong>{(activeIdx + 1).toString().padStart(2, '0')}</strong> / {SECTIONS.length}
-            <span className="pred-333-section-meta-hint">{tr({ zh: '  ← → 切换', en: ' · ← → to navigate'
+            <span className="pred-333-section-meta-hint">{tr({ zh: '  ← → 切换', en: ', ← → to navigate'
             })}</span>
           </div>
 
@@ -813,7 +813,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
 
           <Section id="cubers" titleZh="顶级选手画像" titleEn="Top Cuber Profiles" isZh={isZh}>
             <CuberCard isZh={isZh} name="Feliks Zemdegs" nation="AU" born="1995-12-20"
-              accolades_en="121 all-time WRs · 228 continental records · WC2013 + WC2015 champion · longest Ao5 dominance (~9 years)"
+              accolades_en="121 all-time WRs, 228 continental records, WC2013 + WC2015 champion, longest Ao5 dominance (~9 years)"
               accolades_zh="121 项 WR,228 项洲纪录,2013/2015 双届世锦,Ao5 单人霸榜 ~9 年"
               method_en="Pure CFOP + intuitive F2L, lookahead pioneer. No ZBLL."
               method_zh="纯 CFOP + 直觉 F2L,lookahead 流派开山,不用 ZBLL。"
@@ -824,7 +824,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               current_en="Active competitor (Worlds 2025 semis), finance career, married 2026"
               current_zh="仍参赛 (2025 世锦半决),金融业,2026 年结婚" />
             <CuberCard isZh={isZh} name="Max Park" nation="US" born="2001-11-28"
-              accolades_en="Held 3x3 single WR 4 times (final 3.13) · Ao5 WR 4 times · WC2017 + WC2023 champion · big-cube specialist"
+              accolades_en="Held 3x3 single WR 4 times (final 3.13), Ao5 WR 4 times, WC2017 + WC2023 champion, big-cube specialist"
               accolades_zh="单次 WR 4 次 (终止于 3.13),Ao5 WR 4 次,2017/2023 双届世锦,大魔方专家"
               method_en="CFOP + partial ZBLL (Sune/Antisune subset)"
               method_zh="CFOP + 部分 ZBLL (Sune/Antisune 子集)"
@@ -835,7 +835,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               current_en="Active top-10, Netflix doc subject"
               current_zh="仍 top 10 现役,Netflix 纪录片主角" />
             <CuberCard isZh={isZh} name="Yiheng Wang (王艺衡)" nation="CN" born="2013-12-16"
-              accolades_en="Single WR 3.08 (Feb 2025) · 9 consecutive Ao5 WRs · WC2025 champion · highest verified WR TPS 14.61"
+              accolades_en="Single WR 3.08 (Feb 2025), 9 consecutive Ao5 WRs, WC2025 champion, highest verified WR TPS 14.61"
               accolades_zh="单次 WR 3.08 (2025-02),Ao5 WR 9 连,2025 世锦冠军,现役 WR 最高 TPS 14.61"
               method_en="CFOP with ZZ-style block building, partial ZBLL"
               method_zh="CFOP + ZZ 风格 block building + 部分 ZBLL"
@@ -846,7 +846,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               current_en="Age 12, ranked #2 average / #3 single in May 2026"
               current_zh="12 岁,2026-05 平均 #2,单次 #3" />
             <CuberCard isZh={isZh} name="Xuanyi Geng (耿暄一)" nation="CN" born="2017-03-21"
-              accolades_en="Current Ao5 WR 3.71 · single WR 3.05 (Apr 2025, age 7-8) · youngest WR holder ever · first Ao5 sub-4 ever"
+              accolades_en="Current Ao5 WR 3.71, single WR 3.05 (Apr 2025, age 7-8), youngest WR holder ever, first Ao5 sub-4 ever"
               accolades_zh="现 Ao5 WR 3.71,单次 WR 3.05 (2025-04, 7-8 岁),史上最年轻 WR,首次 Ao5 sub-4"
               method_en="Full ZB = ZBLS + full ZBLL"
               method_zh="全 ZB = ZBLS + 全 ZBLL"
@@ -857,7 +857,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               current_en="Age 8, dominant junior, full-ZB pioneer at WR speed"
               current_zh="8 岁,主导少年圈,WR 速度首批全 ZB 用户" />
             <CuberCard isZh={isZh} name="Teodor Zajder" nation="PL" born="~2016-2017"
-              accolades_en="Current single WR 2.76 (Feb 2026, age 9) · first sub-3 ever · largest PB-to-WR jump (4.09 → 2.76)"
+              accolades_en="Current single WR 2.76 (Feb 2026, age 9), first sub-3 ever, largest PB-to-WR jump (4.09 → 2.76)"
               accolades_zh="现单次 WR 2.76 (2026-02, 9 岁),史上首次 sub-3,现代 PB-to-WR 最大跳跃 (4.09 → 2.76)"
               method_en="CFOP + ZBLL"
               method_zh="CFOP + ZBLL"
@@ -868,7 +868,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               current_en="Before WR was ranked #378 globally with 4.09 PB. The 2.76 was his first sub-4 official solve."
               current_zh="WR 前世界 #378 排名,PB 4.09。2.76 是他官方首次 sub-4。" />
             <CuberCard isZh={isZh} name="Tymon Kolasiński" nation="PL" born="2005-06-21"
-              accolades_en="4x4/5x5 WR holder · Former 3x3 Ao5 WR (5.09, 4.86) · Knows full ZBLL · Euros 2024 4-event sweep"
+              accolades_en="4x4/5x5 WR holder Former 3x3 Ao5 WR (5.09, 4.86) Knows full ZBLL Euros 2024 4-event sweep"
               accolades_zh="4x4/5x5 现 WR,曾持 3x3 Ao5 WR,全 ZBLL,2024 欧锦 4 项全冠"
               method_en="CFOP/ZB hybrid, pioneer of 3x3 pseudoslotting"
               method_zh="CFOP/ZB 混合,推广 3x3 pseudoslotting"
@@ -1151,7 +1151,7 @@ function CuberCard({
     <div className="pred-cuber-card">
       <div className="pred-cuber-head">
         <span className="pred-cuber-name">{name}</span>
-        <span className="pred-cuber-meta">{nation} · {tr({ zh: '生', en: 'b.' })} {born}</span>
+        <span className="pred-cuber-meta">{nation}&ensp;{tr({ zh: '生', en: 'b.' })} {born}</span>
       </div>
       <div className="pred-cuber-row"><strong>{tr({ zh: '成就', en: 'Accolades' })}:</strong> {(isZh ? accolades_zh : accolades_en)}</div>
       <div className="pred-cuber-row"><strong>{tr({ zh: '方法', en: 'Method' })}:</strong> {(isZh ? method_zh : method_en)}</div>

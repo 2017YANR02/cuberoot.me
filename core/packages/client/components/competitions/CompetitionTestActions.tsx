@@ -190,12 +190,12 @@ function CreateTestDialog({ onClose }: { onClose: () => void }) {
             const direct = mode === 'self_service' && format === 'average' && autoEnter;
             const action = direct ? t('入场', 'Enter') : t('创建', 'Create');
             return <tr key={mode + format}>
-              <th scope="row">{label} · {formatLabel}</th>
+              <th scope="row">{label}&ensp;{formatLabel}</th>
               {devices.map(device => {
                 const key = `${mode}-${format}-${device}`;
                 return <td key={device}>{competitionProjectSupported(mode, format, device)
                   ? <button type="button" className={`competition-test-launch ${direct ? 'competition-primary' : 'competition-secondary'}`}
-                      aria-label={`${action} · ${label} · ${formatLabel} · ${deviceLabels[device]}`}
+                      aria-label={`${action} ${label} ${formatLabel} ${deviceLabels[device]}`}
                       onClick={() => void launch(format, mode, device)}>
                       {creating === key ? t('创建中…', 'Creating…') : action}
                     </button>
@@ -215,7 +215,7 @@ function CreateTestDialog({ onClose }: { onClose: () => void }) {
       {(admin || !!organizations?.length) && <AppLink href={WEEKLY_TEST_PATH} className="competition-secondary competition-test-weekly"
         aria-disabled={disabled || undefined} tabIndex={disabled ? -1 : undefined}
         onClick={event => { if (disabled) event.preventDefault(); }} onNavigate={close}>
-        <Trophy size={16} aria-hidden />{t('周擂台测试 · 智能三阶', 'Weekly Arena test · Smart 3×3')}
+        <Trophy size={16} aria-hidden />{t('周擂台测试，智能三阶', 'Weekly Arena test Smart 3×3')}
         <ArrowUpRight size={16} aria-hidden />
       </AppLink>}
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiUrl } from '@/lib/api-base';
 import type { CompInfo } from '@/lib/comp-wcif';
-import { competitionRetryMs, competitionWindow, readChangedCompetition, type CompetitionTiming, type CompetitionSnapshot } from '@/lib/competition-refresh';
+import { competitionRetryMs, competitionWindow, isCompetitionThrottle, readChangedCompetition, type CompetitionTiming, type CompetitionSnapshot } from '@/lib/competition-refresh';
 
 export function useCompetitionWindow(
   timing: CompetitionTiming | null, info?: Pick<CompInfo, 'start_date' | 'end_date'> | null,
@@ -34,6 +34,7 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
   { live = true, requestedSource }: { live?: boolean; requestedSource?: string } = {},
 ) {
   const { slug, source, fetchedAt, stale } = data ?? {};
+  const cooldown = useRef<{ slug: string; until: number } | null>(null);
   const acceptRef = useRef(accept);
   const blockedRef = useRef(onBlocked);
   acceptRef.current = accept;
@@ -50,8 +51,9 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     let checks = 0;
+    let staleChecks = 0;
     let stopped = false;
-    let retryAt = 0;
+    let retryAt = cooldown.current?.slug === slug ? cooldown.current.until : 0;
     const check = async () => {
       if (stopped || pending || document.visibilityState === 'hidden') return;
       if (retryAt > Date.now()) { timer = setTimeout(check, retryAt - Date.now()); return; }
@@ -63,8 +65,14 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
       pending = controller;
       let delay = 60_000;
       try {
-        const next = await readChangedCompetition<T>(path, previous, hasResults, controller.signal, requestedSource);
+        // The first expired status starts a background refresh. Checking only
+        // every minute can miss it again at the next one-minute expiry.
+        let refreshing = false;
+        const next = await readChangedCompetition<T>(path, previous, hasResults, controller.signal, requestedSource,
+          () => { refreshing = true; });
         if (controller.signal.aborted) return;
+        if (!refreshing) staleChecks = 0;
+        else if (live && staleChecks < 2) delay = 10_000 * ++staleChecks;
         if (next) acceptRef.current(next);
         failures = 0;
       } catch (error) {
@@ -73,6 +81,7 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
         if (retry === null) { stopped = true; blockedRef.current(); return; }
         delay = retry;
         retryAt = Date.now() + delay;
+        if (isCompetitionThrottle(error)) cooldown.current = { slug, until: retryAt };
       } finally {
         if (pending === controller) {
           pending = undefined;
@@ -89,7 +98,7 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
       pause();
       if (document.visibilityState === 'visible') void check();
     };
-    if (document.visibilityState === 'visible') timer = setTimeout(check, stale ? 10_000 : 60_000);
+    if (document.visibilityState === 'visible') timer = setTimeout(check, stale || (live && !hasResults) ? 10_000 : 60_000);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stopped = true;

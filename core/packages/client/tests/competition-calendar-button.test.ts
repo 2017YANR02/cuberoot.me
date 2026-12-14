@@ -45,7 +45,7 @@ it('returns to the same view after login and adds exactly once, only once dates 
   expect(mocks.add).toHaveBeenCalledTimes(1);
   expect(mocks.follow).toHaveBeenCalledExactlyOnceWith(competition.id);
   expect(mocks.add.mock.invocationCallOrder[0]).toBeLessThan(mocks.follow.mock.invocationCallOrder[0]);
-  expect(host.querySelector('a')?.getAttribute('aria-label')).toBe('已添加 · 查看日历');
+  expect(host.querySelector('a')?.getAttribute('aria-label')).toBe('已添加，查看日历');
   expect(host.querySelector('a')?.textContent).toBe('');
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/calendar?d=2026-12-06&event=42');
   await act(async () => root.unmount()); root = createRoot(host);
@@ -62,6 +62,7 @@ it('does not add on an ordinary logged-in visit and lets a failed click retry', 
   await act(async () => host.querySelector<HTMLButtonElement>('button')!.click());
   expect(mocks.add).toHaveBeenCalledTimes(2);
   expect(mocks.follow).toHaveBeenCalledExactlyOnceWith(competition.id);
+  expect(mocks.check).toHaveBeenCalledOnce();
   expect(host.querySelector('button')).toBeNull();
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/calendar?d=2026-12-06&event=42');
 });
@@ -74,7 +75,7 @@ it('shows the calendar link immediately for a previously added competition witho
   expect(host.querySelector('button')).toBeNull();
   expect(mocks.follow).not.toHaveBeenCalled();
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/calendar?d=2026-12-06&event=42');
-  expect(host.querySelector('a')?.getAttribute('aria-label')).toBe('已添加 · 查看日历');
+  expect(host.querySelector('a')?.getAttribute('aria-label')).toBe('已添加，查看日历');
 });
 
 it('allows retry when starring fails after calendar creation', async () => {

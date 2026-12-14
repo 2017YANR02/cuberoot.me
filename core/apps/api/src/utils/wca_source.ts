@@ -25,13 +25,15 @@ function retryDelay(value: string | null, now: number): number {
   return Number.isFinite(ms) && ms > 0 ? ms : 0;
 }
 
+export class WcaSizeLimitError extends Error {}
+
 // Bound decoded size too, including when the upstream is compressed or chunked.
 async function readBody(response: Response, limit: number): Promise<Blob | null> {
   if (!response.body) return null;
   const bounded = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       limit -= chunk.byteLength;
-      if (limit < 0) throw new Error('WCA response exceeds size limit');
+      if (limit < 0) throw new WcaSizeLimitError('WCA response exceeds size limit');
       controller.enqueue(chunk);
     },
   }));
@@ -189,6 +191,7 @@ export class WcaReadDeferred extends Error {
 export function requireWcaResponse(response: Response, label: string): void {
   if (response.ok) return;
   const message = `${label} HTTP ${response.status}`;
+  if (response.status === 413 && !response.headers.has('retry-after')) throw new WcaSizeLimitError(message);
   const seconds = Number(response.headers.get('retry-after'));
   if ((response.status === 429 || response.status === 503) && seconds > 0) {
     throw new WcaReadDeferred(message, seconds);

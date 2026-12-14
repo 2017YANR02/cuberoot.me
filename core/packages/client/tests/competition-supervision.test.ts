@@ -59,7 +59,7 @@ it('keeps both tables visible and discards an unsubmitted ruling when switching 
     expect(host.querySelector('form')).toBeNull();
     expect(host.querySelector('[data-listen=true]')?.getAttribute('data-table')).toBe('table-2');
     await act(async () => buttons().find(button => button.textContent === '确认成绩')!.click());
-    expect(host.querySelector('form')?.textContent).toContain('第 2 局 · B 席 · 选手 B2');
+    expect(host.querySelector('form')?.textContent).toContain('第 2 局 B 席 选手 B2');
     await act(async () => host.querySelector<HTMLButtonElement>('form button[type=submit]')!.click());
     expect(api.rule).toHaveBeenCalledExactlyOnceWith('table-2', expect.objectContaining({
       action: 'confirm', gameNumber: 2, side: 'b', revision: 'B2',

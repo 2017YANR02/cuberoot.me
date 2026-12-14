@@ -49,7 +49,7 @@ export default function CompetitionGroupAwards({ rows, isZh, personal = false, s
   return <section className={`group-awards${renderTable ? ' comp-podiums' : ''}`} aria-label={t('分组获奖', 'Category awards')}>
     {!personal && <h2>{t('分组获奖', 'Category awards')}</h2>}
     <div className="group-awards-toolbar">
-      {personal && <span><span aria-label={t('金牌', 'Gold')}>🥇</span> {medals[0]} · <span aria-label={t('银牌', 'Silver')}>🥈</span> {medals[1]} · <span aria-label={t('铜牌', 'Bronze')}>🥉</span> {medals[2]}</span>}
+      {personal && <span><span aria-label={t('金牌', 'Gold')}>🥇</span> {medals[0]}&ensp;<span aria-label={t('银牌', 'Silver')}>🥈</span> {medals[1]}&ensp;<span aria-label={t('铜牌', 'Bronze')}>🥉</span> {medals[2]}</span>}
       {events.size > 1 && <WcaEventSelector availableEvents={events} selectedEvent={event} onSelect={value => { setEvent(value); setCategory(''); }} allowAll isZh={isZh} />}
       {categories.length > 1 && <label>{t('组别', 'Category')} <select className="group-awards-category" aria-label={t('组别', 'Category')} value={category} onChange={e => setCategory(e.target.value)}>
         <option value="">{t('全部', 'All')}</option>
@@ -64,7 +64,7 @@ export default function CompetitionGroupAwards({ rows, isZh, personal = false, s
         {personal && <div className="group-awards-competition"><AppLink href={'/wca/comp/' + first.competitionId + '?view=podium#' + groupAwardAnchor(first)} prefetch={false}>
           <CompCell compId={first.competitionId} compName={first.competitionName} isZh={isZh} date={first.date} />
         </AppLink><time>{formatDateRangeIso(first.date, first.endDate)}</time></div>}
-        <h3 className={renderTable ? 'comp-podium-event' : undefined}>{!personal && <><EventIcon event={first.eventId} className={renderTable ? 'comp-podium-icon' : undefined} /> {eventDisplayName(first.eventId, isZh)} · </>}{label(first)} <small>{roundLabel}{first.provisional ? ' · ' + t('暂定', 'Provisional') : ''}</small>
+        <h3 className={renderTable ? 'comp-podium-event' : undefined}>{!personal && <><EventIcon event={first.eventId} className={renderTable ? 'comp-podium-icon' : undefined} /> {eventDisplayName(first.eventId, isZh)}&ensp;</>}{label(first)} <small>{roundLabel}{first.provisional ? ' ' + t('暂定', 'Provisional') : ''}</small>
           <a href={first.sourceUrl} target="_blank" rel="noopener noreferrer">{t('来源', 'Source')}</a></h3>
         {renderTable ? renderTable(group) : <div className="wp-records sticky-scroll"><table className="wp-bycomp-table wp-podium-table wp-podium-table--plain sticky-thead"><thead><tr>
           <th scope="col">{t('项目', 'Event')}</th><th scope="col" className="wp-th-narrow">{t('名次', 'Place')}</th>

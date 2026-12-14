@@ -958,8 +958,8 @@ describe('online competition views', () => {
       await act(async () => button('一键测试赛').click());
       expect(host.querySelector('dialog')?.open).toBe(true);
       expect(host.querySelectorAll('.competition-test-modes button')).toHaveLength(10);
-      expect(host.querySelector('.competition-test-modes button[aria-label*="线上自助赛 · 双败 · 普通魔方"]')).toBeNull();
-      expect(host.querySelector('.competition-test-modes button[aria-label*="线下合作赛 · Ao5 · 智能三阶"]')).toBeNull();
+      expect(host.querySelector('.competition-test-modes button[aria-label*="线上自助赛 双败 普通魔方"]')).toBeNull();
+      expect(host.querySelector('.competition-test-modes button[aria-label*="线下合作赛 Ao5 智能三阶"]')).toBeNull();
     }
 
     it.each([['smart', '333'], ['ordinary', '222']] as const)('creates a direct-entry test Ao5 with %s equipment', async (device, project) => {
@@ -979,7 +979,7 @@ describe('online competition views', () => {
         expect(trigger.querySelector('.compact-select-current')?.textContent).toBe('二阶');
       }
       const label = device === 'ordinary' ? '普通魔方' : '智能三阶';
-      await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="入场 · 线上自助赛 · Ao5 · ${label}"]`)!.click());
+      await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="入场 线上自助赛 Ao5 ${label}"]`)!.click());
       expect(api.createCompetitionTest).toHaveBeenCalledExactlyOnceWith({
         organizationId: 'host-a', format: 'average', supervisionMode: 'self_service', device, project, autoEnter: true,
       }, expect.any(String));
@@ -1001,7 +1001,7 @@ describe('online competition views', () => {
         select(host.querySelector('dialog option[value="host-b"]')!.closest('select')!, 'host-b');
         select(host.querySelector('dialog option[value="32"]')!.closest('select')!, '32');
       });
-      const action = `创建 · ${label} · ${type} · ${device === 'ordinary' ? '普通魔方' : '智能三阶'}`;
+      const action = `创建 ${label} ${type} ${device === 'ordinary' ? '普通魔方' : '智能三阶'}`;
       const launch = host.querySelector<HTMLButtonElement>(`button[aria-label="${action}"]`)!;
       await act(async () => { launch.click(); launch.click(); });
       expect(api.createCompetitionTest).toHaveBeenCalledExactlyOnceWith({

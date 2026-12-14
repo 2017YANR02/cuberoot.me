@@ -80,7 +80,7 @@ export function TheoryDeepDive({ isZh }: Props) {
                         </>
                       ) : (
                         <>
-                          <strong>Across metrics:</strong> HTM = {GODS_NUMBER_FACTS.htm.value} (Rokicki 2010) · QTM = {GODS_NUMBER_FACTS.qtm.value} (Rokicki & Davidson 2014; only superflip × four-spot composites need 26) · STM unsettled (16 ≤ ? ≤ 20, superflip is 16-STM-solvable).
+                          <strong>Across metrics:</strong> HTM = {GODS_NUMBER_FACTS.htm.value} (Rokicki 2010) QTM = {GODS_NUMBER_FACTS.qtm.value} (Rokicki & Davidson 2014; only superflip × four-spot composites need 26) STM unsettled (16 ≤ ? ≤ 20, superflip is 16-STM-solvable).
                           NxN asymptotic: <strong>{GODS_NUMBER_FACTS.bigCube.value}</strong> (Demaine et al. 2011, arXiv:1106.5736);
                           optimal NxN solving is <strong>NP-complete</strong> (Demaine, Eisenstat, Rudoy 2017, STACS).
                         </>

@@ -111,6 +111,9 @@ export default function ScheduleCalendar({
     const keys = mobileDayKey ? [mobileDayKey] : dayKeys;
     return { start: keys[0], end: addDaysToKey(keys[keys.length - 1], 1) };
   }, [dayKeys, mobileDayKey]);
+  const headerDate = useMemo(() => new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+  }), [tz]);
 
   return (
     <div className="sched-fc">
@@ -139,10 +142,7 @@ export default function ScheduleCalendar({
         dayHeaderContent={(arg) => {
           // arg.date is the real instant of this column's local midnight, so
           // resolve the calendar day back in the venue timezone (not UTC).
-          const key = new Intl.DateTimeFormat('en-CA', {
-            timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
-          }).format(arg.date);
-          return dayHeaderLabel(key, tz, isZh);
+          return dayHeaderLabel(headerDate.format(arg.date), tz, isZh);
         }}
         eventContent={(arg) => {
           // 轮次块标题前加项目图标(复刻默认 timegrid DOM 结构,短块 CSS 仍生效);
@@ -164,7 +164,7 @@ export default function ScheduleCalendar({
         }}
         eventDidMount={(info) => {
           const room = info.event.extendedProps.room as string | undefined;
-          info.el.title = `${info.timeText} ${info.event.title}${room ? ` · ${room}` : ''}`;
+          info.el.title = `${info.timeText} ${info.event.title}${room ? ` ${room}` : ''}`;
           // 起始时间相近的多条背景带,标签默认都贴左上会叠字(如「开场简介」压住
           // 「3x3x3 Blindfolded Check-in」)。按预算好的 lane 把标题横向分槽并排。
           const lanes = (info.event.extendedProps.lanes as number) || 1;

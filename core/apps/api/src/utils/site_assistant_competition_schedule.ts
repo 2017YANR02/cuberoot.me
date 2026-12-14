@@ -376,8 +376,8 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
         `${title}的公开${groupResult ? '分组' : '轮次'}赛程，按场馆当地时间，列出 ${slots.total} 个匹配时段中的 ${rows.length} 个。`,
         `Published ${groupResult ? 'group' : 'round'} schedule for ${title}, in venue local time. Showing ${rows.length} of ${slots.total} matching slots.`)}} : {}) });
     lines.push(status + (scheduleVerified ? ` [[${scheduleId}]]` : ''));
-    if (rows.length) out.artifacts.push({ kind: 'table', title: groupResult ? label(`${title} · 分组赛程`, `${title} · Group schedule`)
-      : label(`${title} · 赛程`, `${title} · Schedule`),
+    if (rows.length) out.artifacts.push({ kind: 'table', title: groupResult ? label(`${title} 分组赛程`, `${title} Group schedule`)
+      : label(`${title} 赛程`, `${title} Schedule`),
       columns: [label('项目', 'Event'), label('轮次', 'Round'), ...(groupResult ? [label('组别', 'Group')] : []),
         label('开始', 'Starts'), label('结束', 'Ends'), label('场馆时区', 'Venue time zone'), label('场地', 'Room')],
       rows });
@@ -455,6 +455,6 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
     event: call.event, round: call.round, rounds: call.rounds, group: call.group, rows,
     registrationCheckedAt: registration ? new Date(now).toISOString() : undefined,
     scope: 'Published schedules contain round blocks and verified group times where available. Personal assignments and acceptance require the registration account. An open window does not confirm a place.' };
-  out.factualSummary = `${title} · ${lines.join(' ')}`;
+  out.factualSummary = `${title} — ${lines.join(' ')}`;
   return out;
 }

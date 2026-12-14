@@ -40,7 +40,7 @@ export function CrossSportSection({ isZh }: Props) {
                     : (isZh ? r.sport_zh : r.sport_en)}
                 </td>
                 <td className="pred-num"><strong>{r.wr}</strong></td>
-                <td className="pred-num-small">{r.wr_holder} · {r.wr_year}</td>
+                <td className="pred-num-small">{r.wr_holder}&ensp;{r.wr_year}</td>
                 <td>{isZh ? r.theoretical_limit_zh : r.theoretical_limit_en}</td>
                 <td className="pred-num">
                   {r.ratio_pct > 0 ? (

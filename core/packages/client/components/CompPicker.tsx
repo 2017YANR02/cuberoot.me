@@ -63,8 +63,8 @@ export function CompPickerSummary({ comp, isZh }: { comp: Comp; isZh: boolean })
       <span className="comp-picker-name">{localizeCompName(comp.id, comp.name, isZh, { explicitNameZh: comp.name_zh })}</span>
       <span className="comp-picker-meta">
         <span className="comp-picker-id">{comp.id}</span>
-        {comp.city ? <> · {localizeCity(comp.city, isZh, comp.country)}</> : null}
-        {' · '}{formatDateRangeIso(comp.start_date, comp.end_date)}
+        {comp.city ? <>&ensp;{localizeCity(comp.city, isZh, comp.country)}</> : null}
+        {' '}{formatDateRangeIso(comp.start_date, comp.end_date)}
       </span>
     </span>
   </>;

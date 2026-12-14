@@ -114,7 +114,7 @@ function buildSatelliteStyle(): maplibregl.StyleSpecification {
         tiles: ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg'],
         tileSize: 256,
         maxzoom: 8,
-        attribution: 'NASA Earth Observatory · Blue Marble',
+        attribution: 'NASA Earth Observatory Blue Marble',
       },
       satellite: {
         type: 'raster',
@@ -2774,7 +2774,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
       total: cuberComps.length,
       cuberName: cuber ? displayCuberName(cuber.name, isZh) : '',
       compName: c ? localizeCompName(c.id, c.name) : '',
-      compMeta: c ? `${city}, ${country} · ${c.start_date}` : '',
+      compMeta: c ? `${city}, ${country} ${c.start_date}` : '',
     };
   }, [cuberComps, cuber, isZh, localizeCompName, nameZhMap]);
 
@@ -3213,7 +3213,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
                       <span className={`globe-search-item-tag globe-search-item-tag-${c.tag}`}>{c.tag === 'upcoming' ? tr({ zh: '近期', en: 'upcoming' }) : tr({ zh: '历史', en: 'past'
                                                 })}</span>
                     </span>
-                    <span className="globe-search-item-sub">{localizeCity(c.city, isZh, c.country)}{tr({ zh: '，', en: ', ' })}{countryName(c.country, isZh)} · {c.date}</span>
+                    <span className="globe-search-item-sub">{localizeCity(c.city, isZh, c.country)}{tr({ zh: '，', en: ', ' })}{countryName(c.country, isZh)}&ensp;{c.date}</span>
                   </button>
                 ))}
                 {personResults.length > 0 && (
@@ -3546,7 +3546,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
                     </span>
                     <span className="nearby-item-dist">{fmtDistance(km, isZh)}</span>
                   </span>
-                  <span className="nearby-item-sub">{formatDateRangeIso(c.start_date, c.end_date)} · {(nameZhMap?.get(c.id)?.city_zh && isZh) ? nameZhMap.get(c.id)!.city_zh : localizeCity(c.city, isZh, c.country)}</span>
+                  <span className="nearby-item-sub">{formatDateRangeIso(c.start_date, c.end_date)}&ensp;{(nameZhMap?.get(c.id)?.city_zh && isZh) ? nameZhMap.get(c.id)!.city_zh : localizeCity(c.city, isZh, c.country)}</span>
                 </button>
               ))}
             </div>
@@ -3572,10 +3572,10 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
             {currentComp.country_iso2 && <Flag iso2={currentComp.country_iso2} className="cuber-step-flag" />}
             <span>{localizeCompName(currentComp.id, currentComp.name)}</span>
           </div>
-          <div className="cuber-step-meta is-selectable">{(nameZhMap?.get(currentComp.id)?.city_zh && isZh) ? nameZhMap.get(currentComp.id)!.city_zh : localizeCity(currentComp.city, isZh, currentComp.country_iso2)}{tr({ zh: '，', en: ', ' })}{countryName(currentComp.country_iso2, isZh)} · {currentComp.start_date}</div>
+          <div className="cuber-step-meta is-selectable">{(nameZhMap?.get(currentComp.id)?.city_zh && isZh) ? nameZhMap.get(currentComp.id)!.city_zh : localizeCity(currentComp.city, isZh, currentComp.country_iso2)}{tr({ zh: '，', en: ', ' })}{countryName(currentComp.country_iso2, isZh)}&ensp;{currentComp.start_date}</div>
           {prevComp && (
             <div className="cuber-step-leg is-selectable">
-              {fmtDistance(legKm, isZh)} · {(isZh ? `距上场 ${legDays} 天` : `${legDays}d since prev`)}
+              {fmtDistance(legKm, isZh)}&ensp;{(isZh ? `距上场 ${legDays} 天` : `${legDays}d since prev`)}
             </div>
           )}
           {skippedComps.length > 0 && cuber && (
@@ -3710,8 +3710,8 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
             })}</span>
             <span className="globe-statusbar-attrib-tip">
               {theme === 'satellite'
-                ? <>© <a href="https://nasa.gov" target="_blank" rel="noopener noreferrer">NASA</a> Blue Marble · <a href="https://www.esri.com" target="_blank" rel="noopener noreferrer">Esri</a>, <a href="https://www.maxar.com" target="_blank" rel="noopener noreferrer">Maxar</a>, Earthstar Geographics · labels © <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors · stars © <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope</a> CC BY 4.0</>
-                : <>© <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors · stars © <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope</a> CC BY 4.0</>
+                ? <>© <a href="https://nasa.gov" target="_blank" rel="noopener noreferrer">NASA</a> Blue Marble <a href="https://www.esri.com" target="_blank" rel="noopener noreferrer">Esri</a>, <a href="https://www.maxar.com" target="_blank" rel="noopener noreferrer">Maxar</a>, Earthstar Geographics labels © <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>&ensp;<a href="https://openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors stars © <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope</a> CC BY 4.0</>
+                : <>© <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>&ensp;<a href="https://openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors stars © <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope</a> CC BY 4.0</>
               }
             </span>
           </span>
@@ -3727,14 +3727,12 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
               <span>{upcomingStats.comps} {(isZh ? (includePast ? '近期' : '比赛') : (includePast ? 'upcoming' : 'comps'))}</span>
               {includePast && (
                 <>
-                  <span className="globe-statusbar-stats-sep">·</span>
                   {pastLoading && !pastComps
                     ? <span><LoadingIndicator>{tr({ zh: '加载往期…', en: 'loading past…'
                     })}</LoadingIndicator></span>
                     : <span>{pastStats.comps} {tr({ zh: '往期', en: 'past' })}</span>}
                 </>
               )}
-              <span className="globe-statusbar-stats-sep">·</span>
               <span>{includePast ? combinedCountries : upcomingStats.countries} {tr({ zh: '国家', en: 'countries'
             })}</span>
             </span>
@@ -3770,7 +3768,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
                     </a>
                   )}
                   <div className="bin-panel-meta">
-                    {localizeCity(c.city, isZh, c.country)} · {formatDateRangeIso(c.start_date, c.end_date)}
+                    {localizeCity(c.city, isZh, c.country)}&ensp;{formatDateRangeIso(c.start_date, c.end_date)}
                   </div>
                 </div>
               ))}

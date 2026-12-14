@@ -107,7 +107,7 @@ export default function CompSourcesPage() {
           </div>
 
           <div className="comp-flow-top-right">
-            <div className="comp-lineage-when">{tr({ zh: '独立链路 · CN', en: 'Independent · CN'
+            <div className="comp-lineage-when">{tr({ zh: '独立链路 CN', en: 'Independent, CN'
             })}</div>
             <div className="comp-lineage-box comp-lineage-box-side">
               <div className="comp-lineage-box-head">
@@ -118,7 +118,7 @@ export default function CompSourcesPage() {
               </div>
               <div className="comp-lineage-server">
                 <span className="comp-lineage-server-tag">server</span>
-                <code>{tr({ zh: 'WebSocket · 4 段抓取', en: 'WebSocket · 4 phases' })}</code>
+                <code>{tr({ zh: 'WebSocket，4 段抓取', en: 'WebSocket, 4 phases' })}</code>
               </div>
             </div>
           </div>
@@ -168,7 +168,7 @@ export default function CompSourcesPage() {
                 <span className="comp-gate-rule-body">
                   {tr({ zh: '默认源:', en: 'Default: '
                 })}
-                  <code>cubing + wca</code> → <code>wca</code> · <code>wca_live + wca</code> → <code>wca_live</code> · {tr({ zh: '单源 → 该源', en: 'single → that one'
+                  <code>cubing + wca</code> → <code>wca</code>&ensp;<code>wca_live + wca</code> → <code>wca_live</code>&ensp;{tr({ zh: '单源 → 该源', en: 'single → that one'
                 })}
                 </span>
               </li>

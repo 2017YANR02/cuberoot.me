@@ -137,7 +137,7 @@ export async function sweepRecordPush(): Promise<boolean> {
         if (!allowed.length) return true;
         const publicKind = NOTIFICATION_PUSH_KINDS.find(kind => kind !== 'inbox' && kind === row.kind);
         const chatBody = row.kind === 'friend_message' ? await incomingChatBody(run, row.dedupe_key, row.user_id) : '';
-        const title = [row.actor_name, row.title].filter(Boolean).join(' · ') || 'CubeRoot';
+        const title = [row.actor_name, row.title].filter(Boolean).join(' ') || 'CubeRoot';
         const excerpt = chatBody || row.excerpt || notificationActionText(row.kind) || row.title || title;
         // Existing signed-out clients open public competition links using this payload kind.
         const kind = isMilestone && (!publicKind || row.user_id == null) ? 'comp_announcement' : publicKind ?? 'inbox';

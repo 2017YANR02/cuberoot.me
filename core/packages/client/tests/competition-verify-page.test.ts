@@ -95,18 +95,23 @@ it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('h
     expect(host.querySelector('input')).toBeNull();
     expect(fetcher.mock.calls[1][0]).toBe('/v1/competition-access/challenge?v=2');
     const options = render.mock.calls[0][1];
-    expect(options).toMatchObject({ cData: 'nonce', action: 'competition_access', appearance: 'interaction-only' });
+    expect(options).toMatchObject({ sitekey: 'site', cData: 'nonce', action: 'competition_access', appearance: 'always' });
     await act(async () => {
       if (scenario === 'script-error') options['error-callback']('error');
       else options.callback('one-use-token');
       options.callback('late');
     });
-    expect(remove).toHaveBeenCalledWith('widget');
+    expect(render).toHaveBeenCalledTimes(1);
     if (scenario !== 'script-error') expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ id: 'nonce', turnstileToken: 'one-use-token' });
     if (scenario === 'pass') {
+      // Keep Cloudflare's success state visible until navigation unmounts the page.
+      expect(remove).not.toHaveBeenCalled();
+      expect(host.contains(render.mock.calls[0][0])).toBe(true);
+      expect(host.querySelector('button')).toBeNull();
       expect(replace).toHaveBeenCalledExactlyOnceWith('/zh');
       expect(fetcher).toHaveBeenCalledTimes(4);
     } else {
+      expect(remove).toHaveBeenCalledWith('widget');
       expect(replace).not.toHaveBeenCalled();
       if (scenario === 'blocked-cookie') expect(host.textContent).toContain('Cookie');
       else {
@@ -125,4 +130,5 @@ it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('h
       }
     }
   } finally { await act(async () => root.unmount()); }
+  expect(remove).toHaveBeenCalledExactlyOnceWith('widget');
 });

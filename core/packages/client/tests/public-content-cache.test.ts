@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -64,12 +65,20 @@ it('never serves cached data when version lookup fails', async () => {
   expect((await response.json()).value).toBe(value);
 });
 
-it('does not reuse schedule-dependent notices just because the revision is unchanged', async () => {
+it('validates scheduled notices against the current body without a separate revision query', async () => {
   const app = instance('/v1/page-notices'); const first = await app.get();
+  const etag = first.headers.get('ETag')!;
+  const unchanged = await app.get({ 'If-None-Match': etag });
+  expect(unchanged.status).toBe(304);
+  expect(unchanged.headers.get('ETag')).toBe(etag);
+  expect(await unchanged.text()).toBe('');
   value = 'scheduled notice now active';
-  const response = await app.get({ 'If-None-Match': first.headers.get('ETag')! });
+  const response = await app.get({ 'If-None-Match': etag });
   expect(response.status).toBe(200);
+  expect(response.headers.get('ETag')).not.toBe(etag);
   expect((await response.json()).value).toBe(value);
+  expect(generated).toBe(3);
+  expect(query).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -91,6 +100,36 @@ it('supports weak and multiple HTTP validators', async () => {
   expect((await app.get({ 'If-None-Match': `"other", W/${first.headers.get('ETag')}` })).status).toBe(304);
 });
 
+it('preserves streamed JSON and per-response headers when revalidating a notice', async () => {
+  const app = new Hono();
+  const path = '/v1/page-notices';
+  const body = JSON.stringify([{ text: '更新' }]);
+  const etag = `"${createHash('sha256').update(body).digest('hex')}"`;
+  app.use('/v1/*', publicContentCache());
+  app.get(path, () => {
+    const bytes = new TextEncoder().encode(body);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 12));
+        controller.enqueue(bytes.slice(12));
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      headers: [['Cache-Control', 'no-store'], ['Vary', 'Origin'], ['Set-Cookie', 'a=1'], ['Set-Cookie', 'b=2']],
+    });
+  });
+  for (const conditional of [false, true]) {
+    const response = await app.request(path, conditional ? { headers: { 'If-None-Match': etag } } : {});
+    expect(response.status).toBe(conditional ? 304 : 200);
+    expect(response.headers.get('Cache-Control')).toBe('public, no-cache, must-revalidate');
+    expect(response.headers.get('ETag')).toBe(etag);
+    expect(response.headers.get('Vary')).toBe('Origin');
+    expect(response.headers.getSetCookie()).toEqual(['a=1', 'b=2']);
+    expect(await response.text()).toBe(conditional ? '' : body);
+  }
+});
+
 it('bounds cache entries and regenerates evicted data', async () => {
   const app = instance();
   for (let i = 0; i < 257; i++) await app.get(undefined, `?v=${i}`);
@@ -98,11 +137,12 @@ it('bounds cache entries and regenerates evicted data', async () => {
   expect(generated).toBe(258);
 });
 
-it('keeps empty public responses out of all caches', async () => {
+it.each(['/v1/recon/latest', '/v1/page-notices'])('keeps empty public responses at %s out of all caches', async path => {
   const app = new Hono();
   app.use('/v1/*', publicContentCache());
-  app.get('/v1/recon/latest', () => Response.json(null));
-  const response = await app.request('/v1/recon/latest');
+  app.get(path, () => Response.json(path === '/v1/page-notices' ? [] : null));
+  const response = await app.request(path);
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   expect(response.headers.get('ETag')).toBeNull();
+  expect(await response.text()).toBe(path === '/v1/page-notices' ? '[]' : 'null');
 });

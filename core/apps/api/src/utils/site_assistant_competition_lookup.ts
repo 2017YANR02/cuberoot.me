@@ -50,7 +50,7 @@ export async function weekendCompetitionAnswer(
     ? run({ tool: 'person_competitions', wcaId: viewerWcaId, view: 'latest' }) : undefined;
   const [catalog, latest] = await Promise.allSettled([run(catalogCall), readLatest]);
   const answer: AssistantAnswer = { answer: '', sources: [], artifacts: [], actions: [] };
-  const lines = [label(`${request.city} · ${period.start} 至 ${period.end}`, `${request.city} · ${period.start} to ${period.end}`)];
+  const lines = [label(`${request.city} ${period.start} 至 ${period.end}`, `${request.city} ${period.start} to ${period.end}`)];
   const add = (result: ToolResult, includeTables: boolean) => {
     answer.sources.push(...result.sources);
     if (includeTables) answer.artifacts!.push(...result.artifacts);
@@ -63,7 +63,7 @@ export async function weekendCompetitionAnswer(
   const addSchedule = (candidate: Candidate, result: ToolResult) => {
     add(result, true);
     for (const {id, title, href} of result.sources) answer.actions!.push({id, title, href});
-    lines.push(result.factualSummary?.replace(/^[^\n]+? · /, `${candidate.name} · `) ?? candidate.name);
+    lines.push(result.factualSummary?.replace(/^[^\n]+? — /, `${candidate.name} — `) ?? candidate.name);
   };
   if (catalog.status === 'fulfilled') {
     const { competitions, total } = catalog.value.evidence as { competitions: Candidate[]; total: number };
@@ -269,7 +269,7 @@ export async function upcomingEntryAnswer(request:NonNullable<ReturnType<typeof 
     const date=comp.start_date===comp.end_date ? comp.start_date : comp.start_date+' – '+comp.end_date;
     const citation=verified?.eventIds ? detail?.sources.find(s=>s.id===(request.registration?'registration:':'events:')+comp.id && s.read)?.id : undefined;
     const status=request.registration ? verified?.registrationSummary || label('暂时无法核实报名状态。','Registration status could not be verified.') : '';
-    lines.push(`${index+1}. ${verified?.name && verified.name!==comp.id ? verified.name : comp.name}（${location} · ${date}） [[comp:${comp.id}]] ${label('设项','Events')}${label('：',': ')}${events || label('尚未公布','not published')}${citation ? ' [['+citation+']]' : ''}${label('。 ','. ')}${status}`);
+    lines.push(`${index+1}. ${verified?.name && verified.name!==comp.id ? verified.name : comp.name}（${location} ${date}） [[comp:${comp.id}]] ${label('设项','Events')}${label('：',': ')}${events || label('尚未公布','not published')}${citation ? ' [['+citation+']]' : ''}${label('。 ','. ')}${status}`);
     sources.push(...(detail?.sources ?? []));
   }
   if (request.registration) lines.push(label('各场列出的是已公布的项目。单项资格、限报和剩余名额请以该场报名页为准。',
@@ -403,7 +403,7 @@ export async function listedEntryAnswer(request:NonNullable<ReturnType<typeof li
       sources.push(...result.value.sources);
       return (request.ordinal ? '' : (index+1)+'. ')+result.value.factualSummary;
     }
-    return (index+1)+'. '+request.ids[index]+' · '+label('暂时无法读取官方赛事资料。','Official competition details could not be retrieved.');
+    return (index+1)+'. '+request.ids[index]+' '+label('暂时无法读取官方赛事资料。','Official competition details could not be retrieved.');
   });
   const heading=request.positions ? label('上条回答中选定的场次','Selected competitions from the previous answer') : request.ordinal ? label(`上条回答的第 ${request.ordinal} 场`,`Competition ${request.ordinal} from the previous answer`)
     : label(`上次列出的 ${request.total} 场比赛`,`Previously listed ${request.total} competitions`);

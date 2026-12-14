@@ -23,11 +23,11 @@ export function DisplayTimeZoneSelect({ compact = false, settingsRow = false, ve
   const items: ListSelectItem[] = [{ value: '', label: device }];
   if (venue) items.push({ ...venue, hint: tr({ zh: '比赛场馆', en: 'Venue' }) });
   items.push(...(venue ? options.filter(item => item !== venue) : options));
-  const label = followsDevice && !compact ? `${device} · ${city}` : city;
+  const label = followsDevice && !compact ? `${device} ${city}` : city;
   return <ListSelect portal={settingsRow} popupClassName="settings-typography display-time-zone-popup"
     className={settingsRow ? 'display-time-zone accent-color-select-value' : 'display-time-zone'}
     items={items} value={followsDevice ? '' : zone}
-    selectedLabel={label} allLabel={title} ariaLabel={`${title} · ${label}`} clearable={false}
+    selectedLabel={label} allLabel={title} ariaLabel={`${title} ${label}`} clearable={false}
     searchable maxVisible={60} searchPlaceholder={tr({ zh: '搜索城市、国家或时区', en: 'Search city, country or time zone' })}
     onOpen={() => { setOpened(true); onOpen?.(); }} onChange={setDisplayTimeZone} />;
 }

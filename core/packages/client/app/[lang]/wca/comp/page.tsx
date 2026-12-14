@@ -1746,7 +1746,7 @@ function CalendarPageInner() {
                       })()}
                       <Flag iso2={bar.comp.country} />
                       {follows.has(bar.comp.id) && <FollowMark />}
-                      <span className="event-bar-name">{cancelled && tr({ zh: '疑似取消 · ', en: 'Possibly cancelled · ' })}{displayName}</span>
+                      <span className="event-bar-name">{cancelled && tr({ zh: '疑似取消 ', en: 'Possibly cancelled ' })}{displayName}</span>
                     </button>
                   );
                 })}
@@ -1824,7 +1824,7 @@ function CalendarPageInner() {
                           }}
                           onMouseEnter={prefetchRounds}
                           onFocus={prefetchRounds}
-                          aria-label={tile.allCancelled ? tr({ zh: `疑似取消 · ${titleText}`, en: `Possibly cancelled · ${titleText}` }) : titleText}
+                          aria-label={tile.allCancelled ? tr({ zh: `疑似取消 ${titleText}`, en: `Possibly cancelled ${titleText}` }) : titleText}
                           title={titleText}
                         >
                           <Flag iso2={c.country} />

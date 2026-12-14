@@ -23,8 +23,8 @@ export function MicroBar({ tPhys, fitL, wr, event, kind = 'single' }: Props) {
   return (
     <div className="pred-microbar" title={
       `WR ${formatVal(wr, event, kind)}` +
-      (fitL !== null ? ` · Fit L ${formatVal(fitL, event, kind)}` : '') +
-      (tPhys !== null ? ` · T_phys ${formatVal(tPhys, event, kind)}` : '')
+      (fitL !== null ? ` Fit L ${formatVal(fitL, event, kind)}` : '') +
+      (tPhys !== null ? ` T_phys ${formatVal(tPhys, event, kind)}` : '')
     }>
       <div className="pred-microbar-track" />
       {tPhys !== null && (

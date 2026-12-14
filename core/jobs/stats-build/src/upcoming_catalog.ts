@@ -28,16 +28,49 @@ export async function fetchCompetitionPages(
   throw new Error(`WCA catalog exceeded ${maxPages} pages; catalog not replaced`);
 }
 
+interface VenueFields {
+  venue_address?: string;
+  venue_details?: string;
+}
+
+interface VenueIdentity {
+  id: string;
+  city?: string;
+  country?: string;
+  start_date?: string;
+  end_date?: string;
+  latitude_degrees: number;
+  longitude_degrees: number;
+}
+
+/** Reuse the public detail already read for deadlines. Never publish the whole WCA response. */
+export function applyCatalogVenue(comp: VenueIdentity & VenueFields, data?: Record<string, unknown>): void {
+  if (!data) return;
+  delete comp.venue_address;
+  delete comp.venue_details;
+  if (data.id !== comp.id || data.cancelled_at !== null || data.city !== comp.city
+    || data.country_iso2 !== comp.country || data.start_date !== comp.start_date || data.end_date !== comp.end_date
+    || Number(data.latitude_degrees) !== comp.latitude_degrees || Number(data.longitude_degrees) !== comp.longitude_degrees) return;
+  for (const key of ['venue_address', 'venue_details'] as const) {
+    const value = data[key];
+    if (typeof value === 'string' && value.trim() && value.length <= 512) comp[key] = value;
+  }
+}
+
 /** A catalog-only refresh changes official fields but retains existing enrichment. */
-export function retainCatalogDetails<T extends {
-  id: string; latitude_degrees: number; longitude_degrees: number; elevation?: number;
-}>(fresh: T[], previous: T[]): T[] {
+export function retainCatalogDetails<T extends VenueIdentity & VenueFields & { elevation?: number }>(fresh: T[], previous: T[]): T[] {
   const byId = new Map(previous.map((comp) => [comp.id, comp]));
   return fresh.map((comp) => {
     const old = byId.get(comp.id);
     const merged = { ...old, ...comp };
     if (old && (old.latitude_degrees !== comp.latitude_degrees
       || old.longitude_degrees !== comp.longitude_degrees)) delete merged.elevation;
+    if (old && (old.latitude_degrees !== comp.latitude_degrees || old.longitude_degrees !== comp.longitude_degrees
+      || old.start_date !== comp.start_date || old.end_date !== comp.end_date
+      || old.city !== comp.city || old.country !== comp.country)) {
+      delete merged.venue_address;
+      delete merged.venue_details;
+    }
     return merged;
   });
 }

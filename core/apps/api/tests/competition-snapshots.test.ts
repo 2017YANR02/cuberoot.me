@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { query, withTransaction } from '../src/db/connection.js';
+import { query } from '../src/db/connection.js';
 import { cubingLiveRoutes, fastPrewarmOngoing, prewarmHotComps } from '../src/routes/cubing_live.js';
 import { wcaFetch } from '../src/utils/wca_source.js';
 import { beforeCompetition, competitionEnded, firstTimedRound, refreshInterval } from '../src/utils/competition_snapshot.js';
 import { collectCubingResults, fetchCubingMeta } from '../src/utils/cubing_live.js';
 import { observeRecordNotifications } from '../src/utils/record_notifications.js';
 
-vi.mock('../src/db/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn() }));
+vi.mock('../src/db/connection.js', () => ({ query: vi.fn() }));
 vi.mock('../src/utils/wca_source.js', async original => ({
   ...await original<typeof import('../src/utils/wca_source.js')>(), wcaFetch: vi.fn(),
 }));
@@ -19,6 +19,7 @@ vi.mock('../src/utils/upcoming_comps_cache.js', () => ({ getUpcomingComps: async
 
 const now = Date.parse('2026-12-12T05:17:00Z');
 const today = '2026-12-12';
+const indexWrites = () => vi.mocked(query).mock.calls.filter(([sql]) => sql.includes('INSERT INTO wca_live_person_results'));
 const first = '2026-12-12T13:35:00Z';
 const activities = [
   { activityCode: 'other-registration', startTime: '2026-12-12T04:00:00Z' },
@@ -110,7 +111,7 @@ it('answers immediately from expired Chinese results and rejects a metadata-only
   expect(wcaFetch).toHaveBeenCalledTimes(1);
   expect(fetchCubingMeta).toHaveBeenCalledWith('Cn-Local');
   expect(collectCubingResults).toHaveBeenCalledOnce();
-  expect(withTransaction).not.toHaveBeenCalled();
+  expect(indexWrites()).toHaveLength(0);
   expect(observeRecordNotifications).not.toHaveBeenCalled();
   expect(vi.mocked(query).mock.calls.some(([sql]) => sql.includes('INSERT INTO comp_snapshots'))).toBe(false);
   expect(await (await cubingLiveRoutes.request(url)).json()).toMatchObject({ stale: true, resultsByRound: previous.resultsByRound });
@@ -129,17 +130,60 @@ it('reports an upstream cooldown to a cold reader without writing an empty fallb
 it('indexes a fresh competition once with tied positions and leaves subsequent sweeps read-only', async () => {
   const payload = saved('Ties2026', 20_000, true);
   setup(payload, today);
-  const tx = vi.fn(async (_sql: string, _params?: unknown[]) => []);
-  vi.mocked(withTransaction).mockImplementation(async run => run(tx));
   await fastPrewarmOngoing();
   await fastPrewarmOngoing();
-  expect(withTransaction).toHaveBeenCalledOnce();
-  expect(tx).toHaveBeenCalledTimes(2);
-  expect(tx.mock.calls[0][0]).toContain('DELETE');
-  const params = tx.mock.calls[1][1]!;
-  expect([params[7], params[19], params[31]]).toEqual([1, 1, 3]);
+  expect(indexWrites()).toHaveLength(1);
+  const [[sql, params]] = indexWrites();
+  expect(sql).toContain('DELETE FROM wca_live_person_results');
+  expect(sql).toContain('IS DISTINCT FROM');
+  expect(params).toEqual([payload.slug, payload.name, today, 'cubing', [
+    expect.objectContaining({ wcaid: '2020TEST02', pos: 1, attempts: [700] }),
+    expect.objectContaining({ wcaid: '2020TEST03', pos: 1, attempts: [700] }),
+    expect.objectContaining({ wcaid: '2020TEST01', pos: 3, attempts: [700] }),
+  ], payload.slug]);
   expect(payload.resultsByRound['333:f']!.map(r => r.n)).toEqual([1, 2, 3]);
   expect(wcaFetch).not.toHaveBeenCalled();
+});
+
+// Opt in with the socket of a local test cluster. Only temporary tables are writable.
+it.runIf(process.env.COMPETITION_SNAPSHOTS_TEST_SOCKET)('keeps identical rows, withdraws missing rows and rolls back a failed replacement in PostgreSQL', async () => {
+  const { default: postgres } = await import('postgres');
+  const { readFile } = await import('node:fs/promises');
+  const payload = saved('Atomic2026', 20_000, true);
+  setup(payload, today);
+  await fastPrewarmOngoing();
+  const [[statement, params]] = indexWrites();
+  const db = postgres({
+    host: process.env.COMPETITION_SNAPSHOTS_TEST_SOCKET, port: Number(process.env.DB_PORT) || 5432,
+    user: process.env.DB_USER, database: 'postgres', max: 1,
+    connection: { search_path: 'pg_temp' },
+  });
+  try {
+    const schema = await readFile(new URL('../migrations/0050_wca_live_person_results.sql', import.meta.url), 'utf8');
+    await db.unsafe(schema.replace('CREATE TABLE ', 'CREATE TEMP TABLE '));
+    const rows = params![4] as { wcaid: string; format: string; attempts: number[] }[];
+    let n = 0;
+    const sql = statement.replace(/\?/g, () => '$' + ++n);
+    const apply = (values: typeof rows, id = payload.slug) =>
+      db.unsafe(sql, [id, ...params!.slice(1, 4), values, id] as never[]);
+    const read = () => db`SELECT wca_id, attempts, ctid::text AS version FROM wca_live_person_results
+                           WHERE comp_id = ${payload.slug} ORDER BY wca_id`;
+    await apply(rows);
+    await apply(rows, 'Other2026');
+    const original = await read();
+    expect(original).toHaveLength(3);
+    await apply(rows);
+    expect(await read()).toEqual(original);
+    await expect(apply([{ ...rows[0], format: 'invalid' }])).rejects.toMatchObject({ code: '22001' });
+    expect(await read()).toEqual(original);
+    await apply([rows[0], { ...rows[1], attempts: [645, -1] }]);
+    expect(await read()).toMatchObject([original[1], { wca_id: rows[1].wcaid, attempts: [645, -1] }]);
+    await apply([]);
+    expect(await read()).toHaveLength(0);
+    expect(await db`SELECT * FROM wca_live_person_results WHERE comp_id = 'Other2026'`).toHaveLength(3);
+  } finally {
+    await db.end();
+  }
 });
 
 it('skips decoding and refetching fresh future competitions on the slow sweep', async () => {
@@ -190,9 +234,16 @@ it('retains a populated round omitted from otherwise successful cubing.com metad
   });
   await fastPrewarmOngoing();
   expect(collectCubingResults).toHaveBeenCalledOnce();
-  expect(withTransaction).not.toHaveBeenCalled();
+  expect(indexWrites()).toHaveLength(0);
   expect(observeRecordNotifications).not.toHaveBeenCalled();
   expect(vi.mocked(query).mock.calls.some(([sql]) => sql.includes('INSERT INTO comp_snapshots'))).toBe(false);
   const response = await cubingLiveRoutes.request('/cubing-live/' + slug + '?v=5');
   expect(await response.json()).toMatchObject({ stale: true, resultsByRound: previous.resultsByRound });
+});
+
+it('keeps the previous week out of the 65-second live result refresh', async () => {
+  vi.mocked(query).mockResolvedValueOnce([{ id: 'PastCompetition2026', archive: true }]);
+  await fastPrewarmOngoing();
+  expect(query).toHaveBeenCalledOnce();
+  expect(wcaFetch).not.toHaveBeenCalled();
 });

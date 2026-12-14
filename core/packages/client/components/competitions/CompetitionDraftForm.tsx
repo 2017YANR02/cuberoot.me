@@ -95,7 +95,7 @@ export function CompetitionFeePreview({ baseFeeMinor, projects, interactive = fa
       const content = <>
         <span className="competition-fee-description">
           <strong><EventIcon event={row.project} aria-hidden /> {eventDisplayName(row.project, lang === 'zh')}</strong>
-          <span>{competitionDeviceName(row.device, t)} · {row.capacity == null ? t('名额待设置', 'Capacity to be set') : t(`${row.capacity} 个名额`, row.capacity === 1 ? '1 place' : `${row.capacity} places`)}</span>
+          <span>{competitionDeviceName(row.device, t)}&ensp;{row.capacity == null ? t('名额待设置', 'Capacity to be set') : t(`${row.capacity} 个名额`, row.capacity === 1 ? '1 place' : `${row.capacity} places`)}</span>
         </span>
         <span>{row.amountMinor !== null && '+'}{display(row.amountMinor)}</span>
       </>;
@@ -109,7 +109,7 @@ export function CompetitionFeePreview({ baseFeeMinor, projects, interactive = fa
       </label> : <div className="competition-fee-line" key={row.id}>{content}</div>;
     })}
     <div className="competition-fee-line competition-fee-total" aria-live="polite">
-      <span>{interactive ? t(`已选 ${selected.length} 项`, `Events selected · ${selected.length}`) : t('全部项目合计', 'Total for all events')}</span>
+      <span>{interactive ? t(`已选 ${selected.length} 项`, `Events selected ${selected.length}`) : t('全部项目合计', 'Total for all events')}</span>
       <strong>{total === 0 ? t('免费', 'Free') : display(total)}</strong>
     </div>
   </section>;
@@ -397,7 +397,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
         {scheduleFields.map(([key, label]) => <div key={key}>
           <dt>{label}</dt><dd>{validTime(dates[key]) ? competitionDateTime(competitionDateIso(dates[key])) : unset}</dd>
         </div>)}
-        {finalStep && mode === 'offline' && <div><dt>{t('场地', 'Venue')}</dt><dd>{venue.city} · {venue.address}</dd></div>}
+        {finalStep && mode === 'offline' && <div><dt>{t('场地', 'Venue')}</dt><dd>{venue.city}&ensp;{venue.address}</dd></div>}
       </dl>}
       {step > 0 && <CompetitionFeePreview baseFeeMinor={baseFeeMinor} projects={chosenProjects} interactive={step === 1} />}
     </div>

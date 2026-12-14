@@ -44,7 +44,7 @@ export function ResultPlacementReason({ change, isZh, className, linkClassName }
             ? tr({ zh: '该轮新增成绩', en: 'Result added to this round' })
             : <>{tr(cause.field === 'average' ? { zh: '平均', en: 'Average' } : { zh: '单次', en: 'Single' })}{' '}
               {formatChangeFieldValue(cause.field, cause.oldValue, event)} → {formatChangeFieldValue(cause.field, cause.newValue, event)}</>}
-        {cause.newPlace != null && <>{' · '}{tr({ zh: '名次', en: 'Place' })}{' '}
+        {cause.newPlace != null && <>{' '}{tr({ zh: '名次', en: 'Place' })}{' '}
           {cause.oldPlace != null && <>{cause.oldPlace} → </>}{cause.newPlace}</>}
       </div>;
     })}

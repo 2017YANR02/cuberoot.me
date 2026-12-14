@@ -73,9 +73,7 @@ export default function LitCitiesTab({ profile, comps, isZh }: Props) {
       {lit && (
         <div className="wp-lit-stats">
           <span><strong>{lit.countries.length}</strong> {t('个国家 / 地区', 'countries')}</span>
-          <span className="wp-text-mute">·</span>
           <span><strong>{lit.cities.length}</strong> {t('座城市', 'cities')}</span>
-          <span className="wp-text-mute">·</span>
           <span><strong>{comps.length}</strong> {t('场比赛', 'competitions')}</span>
         </div>
       )}

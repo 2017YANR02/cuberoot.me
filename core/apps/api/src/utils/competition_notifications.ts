@@ -147,7 +147,7 @@ export async function sweepCompetitionRegistrationReminders(): Promise<void> {
         const label = COMPETITION_MILESTONES[regional.kind];
         const notifyMilestone = (key: string, lang: string | null) => notify({
           recipients: [key], kind: regional.kind, actorKey: '', actorName: '', title: comp.name,
-          excerpt: localized(lang, `${label.zh} · ${when}`, `${label.en} · ${when}`),
+          excerpt: localized(lang, `${label.zh} ${when}`, `${label.en} ${when}`),
           link: `/wca/comp/${compId}`, dedupeKey: regional.key, email: false,
         });
         await notifyMilestone('@comp-' + country, null);

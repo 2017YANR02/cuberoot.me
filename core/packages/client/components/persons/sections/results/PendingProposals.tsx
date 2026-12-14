@@ -129,7 +129,7 @@ export function PendingProposals({ pending, eventId, isAdmin, onModerated }: {
                   ))}
                   <span style={metaStyle}>
                     {tr({ zh: '提议人', en: 'by' })} {c.createdBy ?? tr({ zh: '匿名', en: 'anon' })}
-                    {c.note ? ` · ${c.note}` : ''}
+                    {c.note ? ` ${c.note}` : ''}
                   </span>
                   {isAdmin && (
                     <span style={actionsStyle}>

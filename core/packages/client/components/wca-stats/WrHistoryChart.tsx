@@ -317,7 +317,7 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
         return line;
       })
       .filter(Boolean)
-      .join(' · ');
+      .join(' ');
     tipEl.textContent = html;
     tipEl.style.display = 'block';
     const tipW = tipEl.offsetWidth || 100;

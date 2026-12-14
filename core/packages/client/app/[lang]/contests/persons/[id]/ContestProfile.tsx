@@ -71,7 +71,7 @@ export default function ContestProfile() {
   const attendedIds = new Set(profileRows.map(r => r.competitionId));
   const person = profile?.person;
   const name = person ? contestPersonName(person, isZh) : '';
-  useDocumentTitle(name ? name + ' · CC 选手档案' : 'CC 选手档案', name ? name + ' · CC profile' : 'CC profile');
+  useDocumentTitle(name ? name + ' CC 选手档案' : 'CC 选手档案', name ? name + ' CC profile' : 'CC profile');
   const tabs = [
     { value: 'bests', label: t('个人最佳', 'Personal bests') },
     { value: 'records', label: t('纪录历史', 'Record history') },

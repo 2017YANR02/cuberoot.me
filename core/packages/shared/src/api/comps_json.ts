@@ -34,6 +34,9 @@ export interface UpcomingCompRecord {
   registration_close?: string | null;
   /** 项目修改截止时刻（ISO 8601 UTC，单场端点专属，列表端点不返回，由管道逐场回填）；缺为 null */
   event_change_deadline?: string | null;
+  /** Short public venue fields for the initial competition preview. */
+  venue_address?: string;
+  venue_details?: string;
   latitude_degrees: number;
   longitude_degrees: number;
   /** 场馆海拔(整数米,管道由经纬度反查 DEM,可为负);无有效坐标 / 尚未查到时缺省 */

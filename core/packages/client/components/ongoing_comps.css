@@ -17,7 +17,6 @@
 .ongoing-comps-tabbar {
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--border-default);
 }
 
 .ongoing-comps-tabs {

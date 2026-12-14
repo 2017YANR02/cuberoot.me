@@ -104,7 +104,7 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
   return (
     <div className="sor-census">
       <h2 className="wse-section-title">
-        {tr({ zh: `项目组合名次和第一（年度快照 · ${type === 'average' ? '平均' : '单次'}）`, en: `Event-combination SOR leaders (annual snapshots · ${type})` })}
+        {tr({ zh: `项目组合名次和第一（年度快照 ${type === 'average' ? '平均' : '单次'}）`, en: `Event-combination SOR leaders (annual snapshots ${type})` })}
       </h2>
         <div className="sor-census-body">
           <p className="sor-census-lead">{tr({

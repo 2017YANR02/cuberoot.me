@@ -47,7 +47,9 @@ describe('cubing.com Chinese competition metadata', () => {
     mocks.upcomingName.mockResolvedValue('Beijing Autumn Rivalry 2026');
     const fetchMock = vi.fn(async () => ({ ok: true, text: async () => modern }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(getCnCompZh('BeijingAutumnRivalry2026')).resolves.toEqual(expected);
+    const requests = Array.from({ length: 10 }, () => getCnCompZh('BeijingAutumnRivalry2026'));
+    await expect(Promise.all(requests)).resolves.toEqual(Array(10).fill(expected));
+    expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledWith('https://cubing.com/competition/Beijing-Autumn-Rivalry-2026?lang=zh',
       expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(mocks.query.mock.calls.at(-1)?.[1]).toEqual([

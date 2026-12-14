@@ -12,7 +12,7 @@ export function SolveValue({ value, penalty, format, note }: {
   if (pen > 0 && value > 0) {
     const plus = '+'.repeat(Math.max(1, Math.round(pen / 200))); // 每 2s(200cs)一个 +
     const pen2 = Math.round(pen / 100);
-    const title = note ? `+${pen2} 罚时 · ${note}` : `+${pen2} 罚时`;
+    const title = note ? `+${pen2} 罚时 ${note}` : `+${pen2} 罚时`;
     return (
       <>
         {format(value)}

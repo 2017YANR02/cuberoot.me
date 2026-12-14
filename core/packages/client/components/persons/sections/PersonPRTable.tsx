@@ -296,8 +296,8 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
   // 指标行标签后缀挂该 scope 的具体地名(洲/国),让「在哪排名」一目了然;名次本身落对齐列.
   const METRICS: { key: 'sowr' | 'socr' | 'sonr'; abbr: string; label: string }[] = [
     { key: 'sowr', abbr: 'SoWR', label: t('世界名次和', 'Sum of World Ranks') },
-    { key: 'socr', abbr: 'SoCR', label: t('洲际名次和', 'Sum of Continent Ranks') + (cont ? ` · ${continentLabel}` : '') },
-    { key: 'sonr', abbr: 'SoNR', label: t('国家名次和', 'Sum of National Ranks') + (countryIso2 ? ` · ${countryLabel}` : '') },
+    { key: 'socr', abbr: 'SoCR', label: t('洲际名次和', 'Sum of Continent Ranks') + (cont ? ` ${continentLabel}` : '') },
+    { key: 'sonr', abbr: 'SoNR', label: t('国家名次和', 'Sum of National Ranks') + (countryIso2 ? ` ${countryLabel}` : '') },
   ];
   const scopeCol = (key: 'sowr' | 'socr' | 'sonr') => key === 'sowr' ? 'world' : key === 'socr' ? 'continent' : 'country';
 

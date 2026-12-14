@@ -1,7 +1,6 @@
 import Script from 'next/script';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export interface TurnstileChallenge { id: string; sitekey: string; action: string }
 interface TurnstileApi {
@@ -17,7 +16,6 @@ export function Turnstile({ challenge, onToken, onError }: {
   const t = useT();
   const container = useRef<HTMLDivElement>(null);
   const [script, setScript] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [interactive, setInteractive] = useState(false);
   const finish = useEffectEvent((token?: string) => token ? onToken(token) : onError());
 
   useEffect(() => {
@@ -40,15 +38,11 @@ export function Turnstile({ challenge, onToken, onError }: {
         if (!api) return settle();
         widget = api.render(host, {
           sitekey: challenge.sitekey, action: challenge.action, cData: challenge.id,
-          appearance: 'interaction-only', retry: 'never', 'response-field': false,
+          appearance: 'always', retry: 'never', 'response-field': false,
           size: host.clientWidth < 300 ? 'compact' : 'normal',
           language: document.documentElement.lang.startsWith('zh') ? 'zh-cn' : 'en',
           callback: settle,
-          'before-interactive-callback': () => {
-            if (!active) return;
-            clearTimeout(timer);
-            setInteractive(true);
-          },
+          'before-interactive-callback': () => clearTimeout(timer),
           'error-callback': () => { settle(); return true; },
           'unsupported-callback': () => settle(),
           'timeout-callback': () => settle(),
@@ -66,8 +60,8 @@ export function Turnstile({ challenge, onToken, onError }: {
   return <>
     <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
       onReady={() => setScript('ready')} onError={() => setScript('failed')} />
-    <h1>{interactive ? t('请完成人机验证', 'Verify you’re human') : t('正在自动验证…', 'Verifying…')}</h1>
-    {!interactive && <LoadingIndicator>{t('验证通过后将自动返回', 'You’ll return automatically after verification')}</LoadingIndicator>}
+    <h1>{t('人机验证', 'Human verification')}</h1>
+    {script === 'loading' && <p role="status">{t('正在加载验证组件…', 'Loading verification…')}</p>}
     <div ref={container} className="competition-verification-widget" />
   </>;
 }

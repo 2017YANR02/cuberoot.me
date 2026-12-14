@@ -8,6 +8,7 @@ const count = z.number().int().nonnegative();
 const organizerCompetition = z.object({
   id,
   alias: z.string(),
+  nameZh: z.string().max(300).nullish().catch(undefined),
   wcaCompetitionId: z.string(),
   registrationStartTime: time.nullish(),
   registrationEndTime: time.nullish(),

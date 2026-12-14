@@ -318,7 +318,7 @@ export default function PredictionPage() {
           <p className="pred-subtitle">
             {(isZh
                                     ? `数据 ${data.generated_at.slice(0, 10)}  1982-2050  16 项  拟合 / 物理 / 极值理论三轨预测`
-                                    : `Data ${data.generated_at.slice(0, 10)} · 1982-2050 · 16 events · curve / physics / extreme-value tri-track forecasts`)}
+                                    : `Data ${data.generated_at.slice(0, 10)} 1982-2050 16 events curve / physics / extreme-value tri-track forecasts`)}
           </p>
 
           {/* TL;DR — finding-first */}
@@ -377,7 +377,7 @@ export default function PredictionPage() {
             <p className="pred-tldr-note">
               {(isZh
                                           ? `${eventSummaries.reduce((s, x) => s + x.progressionCount, 0)} 次 WR 改写  /  ${totalEvents} 项独立建模  /  拟合, 物理, GEV 三层并列互相校验`
-                                          : `${eventSummaries.reduce((s, x) => s + x.progressionCount, 0)} WR drops · ${totalEvents} events modeled independently · curve / physics / GEV tracks cross-checked.`)}
+                                          : `${eventSummaries.reduce((s, x) => s + x.progressionCount, 0)} WR drops ${totalEvents} events modeled independently curve / physics / GEV tracks cross-checked.`)}
             </p>
           </section>
 
@@ -488,13 +488,9 @@ export default function PredictionPage() {
                     <div className="pred-ov-foot">
                       <span>{s.progressionCount} WR{tr({ zh: ' 改写', en: ' drops'
                     })}</span>
-                      <span className="pred-ov-foot-sep"> </span>
                       <span>{s.cumCubers.toLocaleString()} {tr({ zh: '人', en: 'cubers' })}</span>
                       {lim?.current_wr_avg_holder && (
-                        <>
-                          <span className="pred-ov-foot-sep"> </span>
-                          <span className="pred-ov-foot-holder">{lim.current_wr_avg_holder.split('—')[0].trim()}</span>
-                        </>
+                        <span className="pred-ov-foot-holder">{lim.current_wr_avg_holder.split('—')[0].trim()}</span>
                       )}
                     </div>
                   </a>
@@ -586,7 +582,7 @@ export default function PredictionPage() {
           <footer className="pred-footer">
             <div>
               {(isZh ? `数据生成: ${data.generated_at}  复现见方法论 §7 末尾`
-                                              : `Data: ${data.generated_at} · Reproduce: see Methodology §7`)}
+                                              : `Data: ${data.generated_at} Reproduce: see Methodology §7`)}
             </div>
           </footer>
         </article>
@@ -810,7 +806,7 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
               <tr key={c}>
                 <td><strong>{c}</strong></td>
                 <td className="pred-num">{evs.length}</td>
-                <td className="pred-event-list">{evs.join(' · ')}</td>
+                <td className="pred-event-list">{evs.join(' ')}</td>
               </tr>
             ))}
           </tbody>

@@ -357,7 +357,7 @@ export function CompetitionRegistrationPanel({
         <div className="competition-event-heading">
           <h3 className="competition-public-form-label" id={projectTitleId}>{t('参赛项目', 'Events')}
             <small>{t(`已选 ${selected.length} 项`, `${selected.length} selected`)}
-              {!!selected.length && <span className="competition-mobile-total"> · {paidOrder ? competitionFeeText(fees.totalAmountMinor, currency) : t('免费', 'Free')}</span>}
+              {!!selected.length && <span className="competition-mobile-total">&ensp;{paidOrder ? competitionFeeText(fees.totalAmountMinor, currency) : t('免费', 'Free')}</span>}
             </small></h3>
           {reviewing && <button type="button" className="competition-public-quiet" disabled={busy} onClick={() => changeStep(false)}>
             {t('返回修改', 'Edit selection')}
@@ -441,7 +441,7 @@ export function CompetitionRegistrationPanel({
         <div><dt>{t('基础报名费', 'Base registration fee')}</dt>
           <dd>{basePaid && base > 0 ? t('已缴纳', 'Already paid') : competitionFeeText(base, currency)}</dd></div>
         {selected.map(item => <div key={item.id}>
-          <dt>{name(item)} · {competitionDeviceName(item.device, t)}</dt><dd>{projectPrice(item)}</dd>
+          <dt>{name(item)}&ensp;{competitionDeviceName(item.device, t)}</dt><dd>{projectPrice(item)}</dd>
         </div>)}
       </dl>
       {!selected.length && Number.isFinite(startingFee) && <p className="competition-muted">

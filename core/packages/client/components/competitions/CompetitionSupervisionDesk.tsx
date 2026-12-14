@@ -186,12 +186,12 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
       const score = matchRulings?.game === match.gameNumber ? matchRulings?.[person.side] : undefined;
       const result = score?.result ?? score?.claim?.result;
       const current = selected?.id === match.id && chosen?.side === person.side;
-      const text = t(`${table(match)} · ${person.side.toUpperCase()} 席 · ${person.name}`, `${table(match)} · Seat ${person.side.toUpperCase()} · ${person.name}`);
+      const text = t(`${table(match)} ${person.side.toUpperCase()} 席 ${person.name}`, `${table(match)} Seat ${person.side.toUpperCase()} ${person.name}`);
       return <section key={person.side}>
         <button type="button" className="competition-judge-camera-select" aria-pressed={current} aria-label={text} onClick={() => {
           setSeat({ matchId: match.id, side: person.side }); setConfirmation(null); onSelect(match.id);
         }}>
-          <strong>{person.side.toUpperCase()} · {participant(person)}</strong>
+          <strong>{person.side.toUpperCase()}&ensp;{participant(person)}</strong>
           <span className="competition-judge-camera-view">{video || <Camera size={25} aria-hidden />}</span>
           <span className="competition-judge-camera-status">{indicators(person)}
             {result && <strong>{formatWcaResult(attemptValue(result), match.project, 'single')}</strong>}
@@ -253,13 +253,13 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
           </div>
           {scoring && scoring.verification && scoring.game != null && scoring.game === selected.gameNumber && liveGame && chosen?.id && assigned.has(chosen.id) && currentSeat &&
             <CompetitionSeatRuling key={`${selected.id}:${scoring.game}:${chosen.side}:${currentSeat.claim?.revision ?? ''}`}
-              target={t(`${table(selected)} · 第 ${scoring.game} 局 · ${chosen.side.toUpperCase()} 席 · ${chosen.name}`,
-                `${table(selected)} · Game ${scoring.game} · Seat ${chosen.side.toUpperCase()} · ${chosen.name}`)}
+              target={t(`${table(selected)} 第 ${scoring.game} 局 ${chosen.side.toUpperCase()} 席 ${chosen.name}`,
+                `${table(selected)} Game ${scoring.game} Seat ${chosen.side.toUpperCase()} ${chosen.name}`)}
               matchId={selected.id} gameNumber={scoring.game} side={chosen.side} registrationId={chosen.id} seat={currentSeat}
               ordinary={selected.device === 'ordinary'} project={selected.project} connected={chosen.camera === true}
               onApplied={() => { setRulingRevision(value => value + 1); onRuling(); }} />}
           {liveGame && chosen?.id && !assigned.has(chosen.id) &&
-            <p className="competition-muted">{t(`${chosen.name} · 由其他裁判负责`, `${chosen.name} · Another judge is assigned`)}</p>}
+            <p className="competition-muted">{t(`${chosen.name} 由其他裁判负责`, `${chosen.name} Another judge is assigned`)}</p>}
         </div>
         {(selected.status === 'ready' || selected.status === 'in_progress') && <div className="competition-judge-controls">
           {players(selected).filter(person => person.id && assigned.has(person.id)).map(person => <div key={person.side} data-side={person.side}>
@@ -284,9 +284,9 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
               onClick={() => setConfirmation({ id: selected.id, action: 'absence' })}>{actionLabels.absence}</button>
           </div>
           {confirm && <div className="competition-judge-confirm">
-            <strong>{actionLabels[confirm.action]} · {table(selected)}
-              {confirm.game && t(` · 第 ${confirm.game} 局`, ` · Game ${confirm.game}`)}
-              {confirm.side && ` · ${confirm.side.toUpperCase()} · ${players(selected).find(person => person.side === confirm.side)?.name}`}</strong>
+            <strong>{actionLabels[confirm.action]}&ensp;{table(selected)}
+              {confirm.game && t(` 第 ${confirm.game} 局`, ` Game ${confirm.game}`)}
+              {confirm.side && ` ${confirm.side.toUpperCase()} ${players(selected).find(person => person.side === confirm.side)?.name}`}</strong>
             {confirm.action === 'replay' && <p className="competition-muted">
               {t('本局双方成绩作废，双方使用新打乱重赛。', 'Void both results and give both entrants a new scramble.')}
             </p>}

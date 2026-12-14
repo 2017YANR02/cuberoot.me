@@ -174,8 +174,8 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
           <div className="pred-event-summary-meta">
             <span>{tr({ zh: 'WR 单次', en: 'WR Single'
             })} <strong>{dispVal(lastWR?.value ?? null)}</strong></span>
-            {lastWR && <span>· {stripParen(lastWR.person_name)} ({lastWR.country_id})</span>}
-            {fitSingle && <span>· L = <strong>{formatVal(fitSingle.L, event.scale)}</strong></span>}
+            {lastWR && <span>{stripParen(lastWR.person_name)} ({lastWR.country_id})</span>}
+            {fitSingle && <span>L = <strong>{formatVal(fitSingle.L, event.scale)}</strong></span>}
             <span className="pred-event-summary-hint">{tr({ zh: '展开详情', en: 'click to expand'
             })}</span>
           </div>
@@ -190,7 +190,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
             })}
             </div>
             <div className="pred-333-inline-cta-desc">
-              {tr({ zh: '历史, 方法, 数学, 硬件, 生物力学, 训练, 顶级选手, 统计建模 — 独立路由阅读', en: 'History · methods · math · hardware · biomech · training · top cubers · stats — dedicated route'
+              {tr({ zh: '历史, 方法, 数学, 硬件, 生物力学, 训练, 顶级选手, 统计建模 — 独立路由阅读', en: 'History, methods, math, hardware, biomech, training, top cubers, stats — dedicated route'
             })}
             </div>
           </div>
@@ -205,7 +205,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
         })}</div>
           <div className="pred-card-value">{dispVal(lastWR?.value ?? null)}</div>
           <div className="pred-card-sub">
-            {lastWR ? `${stripParen(lastWR.person_name)} · ${lastWR.country_id} · ${lastWR.date}` : '–'}
+            {lastWR ? `${stripParen(lastWR.person_name)} ${lastWR.country_id} ${lastWR.date}` : '–'}
           </div>
         </div>
         <div className="pred-card">
@@ -231,7 +231,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
             <div className="pred-card-value">
               {formatVal(fitSingle.L, event.scale)}
             </div>
-            <div className="pred-card-sub">R² = {fitSingle.r2.toFixed(3)} · t½ = {fitSingle.halfLife.toFixed(1)} y</div>
+            <div className="pred-card-sub">R² = {fitSingle.r2.toFixed(3)} t½ = {fitSingle.halfLife.toFixed(1)} y</div>
           </div>
         )}
         {(() => {
@@ -249,7 +249,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
               <div className="pred-card-value pred-card-accent">
                 {formatVal(tPhys, event.scale)}
               </div>
-              <div className="pred-card-sub">M={last.M} · TPS={last.TPS.toFixed(1)} · R={last.R.toFixed(2)}s</div>
+              <div className="pred-card-sub">M={last.M} TPS={last.TPS.toFixed(1)} R={last.R.toFixed(2)}s</div>
             </div>
           );
         })()}

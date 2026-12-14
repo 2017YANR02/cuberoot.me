@@ -26,6 +26,11 @@ export interface UpcomingComp {
   end_date?: string;          // yyyy-mm-dd(赛地本地)
   registration_open?: string; // ISO datetime
   registration_close?: string; // ISO datetime
+  competitor_limit?: number;
+  event_change_deadline?: string | null;
+  /** Short public venue fields for the initial competition preview. */
+  venue_address?: string;
+  venue_details?: string;
 }
 
 let cache: { data: UpcomingComp[]; expiresAt: number } | null = null;
@@ -46,6 +51,36 @@ async function load(): Promise<UpcomingComp[]> {
   const data = (await res.json()) as UpcomingComp[];
   cache = { data, expiresAt: Date.now() + TTL_MS };
   return data;
+}
+
+// The weekly directory includes capacity for recently finished competitions.
+// Read it in the background only. Retain a small window, never the full archive.
+let recent: { byId: Map<string, UpcomingComp>; expiresAt: number } | undefined;
+export async function primeRecentCompetitions(): Promise<void> {
+  const res = await fetch('https://static.cuberoot.me/stats/all_past_comps.json', {
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error('all_past_comps.json HTTP ' + res.status);
+  const rows = await res.json() as UpcomingComp[];
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Missing competition directory');
+  const since = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
+  const until = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  const byId = new Map<string, UpcomingComp>();
+  for (const row of rows) {
+    if (!row?.end_date || row.end_date < since || !row.start_date || row.start_date > until) continue;
+    const { id, name, city, country, start_date, end_date, competitor_limit } = row;
+    byId.set(id, { id, name, city, country, start_date, end_date, competitor_limit });
+  }
+  recent = { byId, expiresAt: Date.now() + 24 * TTL_MS };
+}
+
+// Presentation only. A header read must never wait for either directory.
+export function cachedCompetitionPreview(id: string): UpcomingComp | undefined {
+  if (cache && cache.expiresAt > Date.now() && Array.isArray(cache.data)) {
+    const match = cache.data.find(comp => comp?.id === id);
+    if (match) return match;
+  }
+  if (recent && recent.expiresAt > Date.now()) return recent.byId.get(id);
 }
 
 export async function getUpcomingComps(): Promise<UpcomingComp[]> {

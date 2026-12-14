@@ -2,7 +2,7 @@
 import {
   fetchCubingCompetitions as readCompetitions, fetchCubingCompetitors as readCompetitors,
   fetchCubingJson as readJson, fetchCubingLiveRound as readRound,
-  type CubingCompetition,
+  normalizeCubingRound, type CubingCompetition,
 } from '@cuberoot/shared/cubing-live';
 
 const BASE = 'https://api.cubing.com/competitions';
@@ -127,7 +127,33 @@ export class CubingHttpCache {
   /** Interactive views retain a short polling fallback even if SSE is unavailable. */
   liveRequest: typeof fetch = (input, init) => this.cachedRequest(input, init, 5_000);
 
-  private async cachedRequest(input: Parameters<typeof fetch>[0], init?: RequestInit, maxAgeMs = Infinity): Promise<Response> {
+  /** A collector may still be waiting on other rounds or the roster when a viewer
+   * receives a correction. Resolve against the same HTTP cache at commit time,
+   * without another request or sharing mutable result objects. */
+  async collectRound(slug: string, event: string, round: number, roundType: string) {
+    let source: { key: string; entry: Entry } | undefined;
+    const snapshot = await readRound(slug, event, round, roundType, undefined, (input, init) =>
+      this.cachedRequest(input, init, Infinity, (key, entry) => { source = { key, entry }; }));
+    return () => {
+      // Compare the actual entry used, even if it was invalidated while in flight.
+      if (!source) return snapshot;
+      const next = this.entries.get(source.key);
+      if (!next || next === source.entry || next.status !== 200) return snapshot;
+      try {
+        const payload = JSON.parse(next.body);
+        const compId = snapshot.results[0]?.c ?? JSON.parse(source.entry.body).round.competitionId;
+        if (payload.round?.eventId !== event || payload.round.roundNumber !== round
+          || payload.round.competitionId !== compId) return snapshot;
+        return normalizeCubingRound(payload, roundType);
+      } catch {
+        // A failed or malformed refresh must never erase a validated round.
+        return snapshot;
+      }
+    };
+  }
+
+  private async cachedRequest(input: Parameters<typeof fetch>[0], init?: RequestInit, maxAgeMs = Infinity,
+    onRead?: (key: string, entry: Entry) => void): Promise<Response> {
     const key = input instanceof Request ? input.url : String(input);
     const url = new URL(key);
     if (url.origin !== 'https://api.cubing.com' || !url.pathname.startsWith('/competitions')) throw new Error('Invalid cubing source URL');
@@ -152,6 +178,7 @@ export class CubingHttpCache {
       entry = await job;
     }
     init?.signal?.throwIfAborted();
+    onRead?.(key, entry);
     // New Response/JSON parse for each caller: enrichers cannot mutate another consumer's cache.
     return new Response(entry.body, { status: entry.status, headers: entry.headers });
   }

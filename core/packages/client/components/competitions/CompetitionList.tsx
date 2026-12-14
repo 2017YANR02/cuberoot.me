@@ -826,12 +826,12 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
                 const isDual = c.dual_events?.includes(shortEid) ?? false;
                 const isDebutEvent = debutEventsByComp?.get(c.id)?.includes(shortEid) ?? false;
                 const { text, title } = eventCellContent(eventMetric, eid, shortEid, c, cMeta?.[shortEid], isZh);
-                const content = text !== '' ? text : (has ? '·' : '');
+                const content = text !== '' ? text : (has ? '·' : ''); // allow-middot: event offered without a published metric
                 const markClass = isDebutEvent ? 'cl-event-debut' : isDual ? 'cl-event-dual' : '';
                 const markTitle = isDebutEvent
-                  ? tr({ zh: '该项目首秀 · 在此场首次出现于 WCA 比赛', en: "Event debut · this event's first-ever WCA appearance" })
+                  ? tr({ zh: '该项目首秀，在此场首次出现于 WCA 比赛', en: "Event debut, this event's first-ever WCA appearance" })
                   : isDual
-                    ? tr({ zh: '双轮赛制 · 前两轮合并排名', en: 'Dual rounds · first two rounds combined' })
+                    ? tr({ zh: '双轮赛制，前两轮合并排名', en: 'Dual rounds, first two rounds combined' })
                     : title;
                 return (
                   <span

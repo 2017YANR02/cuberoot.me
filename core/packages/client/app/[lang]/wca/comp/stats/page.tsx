@@ -221,8 +221,8 @@ function CompetitionDistributions() {
         />
         <div className="cs-summary">
           {(isZh
-                              ? `共 ${totalComps.toLocaleString()} 场比赛 · ${years.length} 年 · ${byCountry.length >= 15 ? '15+' : byCountry.length} 个国家`
-                              : `${totalComps.toLocaleString()} comps · ${years.length} yrs · ${byCountry.length >= 15 ? '15+' : byCountry.length} countries`)}
+                              ? `共 ${totalComps.toLocaleString()} 场比赛 ${years.length} 年 ${byCountry.length >= 15 ? '15+' : byCountry.length} 个国家`
+                              : `${totalComps.toLocaleString()} comps ${years.length} yrs ${byCountry.length >= 15 ? '15+' : byCountry.length} countries`)}
         </div>
       </div>
 
@@ -274,7 +274,7 @@ function CompetitionDistributions() {
                       className={clickable ? 'cs-cell cs-cell-clickable' : 'cs-cell'}
                       onClick={onClick}
                     >
-                      <title>{`${key} · ${count}`}</title>
+                      <title>{`${key} ${count}`}</title>
                     </rect>
                   );
                 })
@@ -319,10 +319,10 @@ function CompetitionDistributions() {
       {totalComps > 0 && (
         <section className="cs-section">
           <h2 className="cs-section-title">
-            {tr({ zh: '比赛数 · 国家排名', en: 'Top countries'
+            {tr({ zh: '比赛数 国家排名', en: 'Top countries'
             })}
             <SectionPlayControls anim={countryAnim} isZh={isZh} />
-            <span className="cs-scope-tag">{scopeLabelOf(countryScope)} · {countryTotal.toLocaleString()}</span>
+            <span className="cs-scope-tag">{scopeLabelOf(countryScope)}&ensp;{countryTotal.toLocaleString()}</span>
           </h2>
           <SectionScrubber anim={countryAnim} viewIdx={barRange} series={series} granularity={granularity} />
           {byCountry.length === 0 ? (
@@ -497,7 +497,7 @@ function GeoExtremesSection({ comps, isZh }: { comps: Comp[]; isZh: boolean }) {
               </Link>
             </span>
             <span className="cs-geo-meta">
-              {[localizeCity(r.comp.city ?? '', isZh, r.comp.country), countryName(r.comp.country, isZh)].filter(Boolean).join(tr({ zh: '，', en: ', ' }))} · {formatDateRangeIso(r.comp.start_date, r.comp.end_date)}
+              {[localizeCity(r.comp.city ?? '', isZh, r.comp.country), countryName(r.comp.country, isZh)].filter(Boolean).join(tr({ zh: '，', en: ', ' }))}&ensp;{formatDateRangeIso(r.comp.start_date, r.comp.end_date)}
             </span>
             <span className="cs-geo-value">{r.value}</span>
           </div>
@@ -729,9 +729,9 @@ function LineChart({ series, granularity, isZh, view, onViewChange, onPointClick
   const pointLabel = (s: { year: number; month: number; count: number }): string => {
     if (granularity === 'month') {
       const mm = String(s.month).padStart(2, '0');
-      return (isZh ? `${s.year}-${mm} · ${s.count} 场` : `${s.year}-${mm} · ${s.count}`);
+      return (isZh ? `${s.year}-${mm} ${s.count} 场` : `${s.year}-${mm} ${s.count}`);
     }
-    return (isZh ? `${s.year} · ${s.count} 场` : `${s.year} · ${s.count}`);
+    return (isZh ? `${s.year} ${s.count} 场` : `${s.year} ${s.count}`);
   };
 
   const zoomed = view.start > 0 || view.end < 1;

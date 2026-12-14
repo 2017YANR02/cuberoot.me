@@ -134,7 +134,17 @@ async function resolveCnName(wcaId: string): Promise<string | null> {
 }
 
 /** 取中文元数据。DB 命中 = 秒;miss → scrape cubing.com + upsert。 */
-export async function getCnCompZh(wcaId: string): Promise<CnCompZh> {
+const pending = new Map<string, Promise<CnCompZh>>();
+
+export function getCnCompZh(wcaId: string): Promise<CnCompZh> {
+  const existing = pending.get(wcaId);
+  if (existing) return existing;
+  const read = loadCnCompZh(wcaId).finally(() => pending.delete(wcaId));
+  pending.set(wcaId, read);
+  return read;
+}
+
+async function loadCnCompZh(wcaId: string): Promise<CnCompZh> {
   const dbRow = await fetchFromDb(wcaId);
   if (dbRow) return dbRow;
   const compName = await resolveCnName(wcaId);

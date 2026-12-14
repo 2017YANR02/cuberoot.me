@@ -80,7 +80,7 @@ function BinDetail({ row, unit, isZh, mode }: { row: Row; unit: string; isZh: bo
       key: co.c || i,
       weight: co.n,
       color: `color-mix(in srgb, var(--accent) ${Math.round((1 - f) * 100)}%, var(--signal-success))`,
-      title: `${co.c} · ${fmtPct(co.p)} (${co.n.toLocaleString()})`,
+      title: `${co.c} ${fmtPct(co.p)} (${co.n.toLocaleString()})`,
       label: (
         <>
           {iso2
@@ -97,7 +97,7 @@ function BinDetail({ row, unit, isZh, mode }: { row: Row; unit: string; isZh: bo
       key: '__other__',
       weight: others,
       color: 'color-mix(in srgb, var(--muted-foreground) 38%, transparent)',
-      title: `${tr({ zh: '其他', en: 'Others' })} · ${fmtPct(op)}`,
+      title: `${tr({ zh: '其他', en: 'Others' })} ${fmtPct(op)}`,
       label: <span className="ns-seg-name">{tr({ zh: '其他', en: 'Others' })}</span>,
     });
   }

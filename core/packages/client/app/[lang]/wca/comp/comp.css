@@ -294,17 +294,20 @@
 .comp-info-link:hover { text-decoration: underline; }
 .comp-address-row { position: relative; max-width: 100%; }
 .comp-address-trigger {
-  display: inline-block; max-width: 100%; padding: 0; border: 0; background: none;
+  display: inline-flex; align-items: flex-start; max-width: 100%; padding: 0; border: 0; background: none;
   color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer;
   white-space: normal; overflow-wrap: anywhere;
 }
+.comp-address-train {
+  flex: none; height: 1lh; margin-inline-end: 6px; color: var(--accent);
+}
 .comp-address-icon {
-  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
-  width: 24px; height: 24px; margin-inline-start: 4px;
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 24px; height: 1lh; margin-inline-start: 4px;
 }
 .compact-select-popup.comp-address-menu {
   /* anchored-panel: clamped (usePanelClamp in CompAddress) */
-  position: absolute; top: calc(100% + 6px); bottom: auto; left: auto; right: 0;
+  position: absolute; top: calc(100% + 6px); bottom: auto; left: 0; right: auto;
   visibility: visible;
 }
 .compact-select-option.comp-address-option { display: flex; align-items: center; gap: 8px; text-decoration: none; white-space: nowrap; }

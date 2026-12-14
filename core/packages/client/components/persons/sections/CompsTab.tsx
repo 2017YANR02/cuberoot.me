@@ -113,7 +113,7 @@ export default function CompsTab({ profile, results, comps, isZh }: Props) {
         </tbody>
       </table>
       <div className="wp-table-footer">
-        {t(`共 ${total} 场`, `${total} competitions total`)} · {t('选手 WCA ID', 'WCA ID')} {profile.person.wca_id}
+        {t(`共 ${total} 场`, `${total} competitions total`)}&ensp;{t('选手 WCA ID', 'WCA ID')} {profile.person.wca_id}
       </div>
     </div>
   );

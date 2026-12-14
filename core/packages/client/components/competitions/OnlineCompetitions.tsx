@@ -1101,7 +1101,7 @@ function CompetitionDetail({ id, view }: {
         <p role="status" className="competition-muted">{t('仍有待付款名额。', 'Some reservations are awaiting payment.')}
           {duelRoster && t('待付款名额全部确认或释放后才能出签。', 'The draw will wait for all reservations to be confirmed or released.')}</p>}
       {duelRoster && bracket.brackets && !bracket.brackets.generated && now >= Date.parse(competition.registrationClosesAt) &&
-        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending · View tables')}</button>}
+        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending View tables')}</button>}
       <dl className="competition-host-kpis">
         <div><dt>{t('已报名', 'Registered')}</dt><dd>{registrations.filter(item => ['confirmed', 'attended'].includes(item.status)).length}</dd></div>
         <div><dt>{t('已检录', 'Checked in')}</dt><dd>{registrations.filter(item => item.checkedInAt).length}</dd></div>
@@ -1128,7 +1128,7 @@ function CompetitionDetail({ id, view }: {
         <p role="status" className="competition-muted">{t('仍有待付款名额。', 'Some reservations are awaiting payment.')}
           {duelRoster && t('待付款名额全部确认或释放后才能出签。', 'The draw will wait for all reservations to be confirmed or released.')}</p>}
       {duelRoster && bracket.brackets && !bracket.brackets.generated && now >= Date.parse(competition.registrationClosesAt) &&
-        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending · View tables')}</button>}{hostTab === 'roster' && entries}{hostTab === 'tables' && participation}</>}
+        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending View tables')}</button>}{hostTab === 'roster' && entries}{hostTab === 'tables' && participation}</>}
     {view === 'supervise' && competition.supervisorPool && competition.canSupervise && <CompetitionPoolQueue
       competitionId={competition.id} duel={competition.format === 'advancement'} onChange={assignment => {
         if (competition.format === 'advancement') { void setActiveMatch(assignment?.id ?? null); bracket.refresh(); }

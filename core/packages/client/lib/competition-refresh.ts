@@ -31,6 +31,11 @@ export class CompetitionReadError extends Error {
   }
 }
 
+/** A server cooldown still applies after the visitor changes rounds or a snapshot replaces the current one. */
+export function isCompetitionThrottle(error: unknown) {
+  return error instanceof CompetitionReadError && (error.retryMs > 0 || error.status === 429);
+}
+
 export async function readCompetitionJson<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await competitionFetch(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
   if (!response.ok) {
@@ -69,12 +74,14 @@ export function acceptCompetitionSnapshot<T extends CompetitionSnapshot>(current
 /** A status read must not download another roster. Older APIs may still return the complete snapshot. */
 export async function readChangedCompetition<T extends CompetitionSnapshot>(
   path: string, previous: CompetitionSnapshot, hasResults: boolean, signal: AbortSignal, requestedSource?: string,
+  onStale?: () => void,
 ): Promise<T | null> {
   const status = await readCompetitionJson<T & { hasResults?: boolean; resultsByRound?: Record<string, unknown[]> }>(
     path + '&only=status', signal,
   );
-  if (signal.aborted || status.slug !== previous.slug || status.stale || status.fetchedAt < previous.fetchedAt
+  if (signal.aborted || status.slug !== previous.slug || status.fetchedAt < previous.fetchedAt
     || (requestedSource && status.source !== requestedSource)) return null;
+  if (status.stale) { onStale?.(); return null; }
   const complete = !!status.resultsByRound;
   const nextHasResults = complete
     ? Object.values(status.resultsByRound!).some(rows => rows.length > 0)

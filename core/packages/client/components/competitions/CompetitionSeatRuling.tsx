@@ -65,7 +65,7 @@ export function CompetitionSeatRuling({ target, matchId, gameNumber, side, regis
     setFeedback(undefined);
     try {
       await ruleCompetitionDuelSeat(matchId, body, retry.current.key);
-      setFeedback({ message: t(`已记录 · ${target}`, `Recorded · ${target}`) });
+      setFeedback({ message: t(`已记录 ${target}`, `Recorded ${target}`) });
       setAction(null);
       onApplied();
     } catch (error) {
@@ -92,7 +92,7 @@ export function CompetitionSeatRuling({ target, matchId, gameNumber, side, regis
       </button>)}
     </div>}
     {action && <form className="competition-ruling-form" onSubmit={event => { event.preventDefault(); void apply(); }}>
-      <strong>{labels[action]} · {target}</strong>
+      <strong>{labels[action]}&ensp;{target}</strong>
       {action === 'correct' && <label className="competition-field">{t('核实后的原始用时（秒）', 'Verified raw time (seconds)')}
         <input className="platform-field-control" inputMode="decimal" required value={corrected} onChange={event => setCorrected(event.target.value)} />
       </label>}

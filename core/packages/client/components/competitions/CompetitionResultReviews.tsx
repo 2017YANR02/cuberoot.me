@@ -38,8 +38,8 @@ export function CompetitionDuelReviews({ competitionId, tableLabel, onSaved }: {
   const current = rows.find(item => duelKey(item) === selection) ?? rows[0];
   const target = (item: CompetitionDuelReview) => {
     const name = displayCuberName(item.name, lang === 'zh');
-    return t(`${tableLabel(item.matchId)} · 第 ${item.gameNumber} 局 · ${item.side.toUpperCase()} 席 · ${name}`,
-      `${tableLabel(item.matchId)} · Game ${item.gameNumber} · Seat ${item.side.toUpperCase()} · ${name}`);
+    return t(`${tableLabel(item.matchId)} 第 ${item.gameNumber} 局 ${item.side.toUpperCase()} 席 ${name}`,
+      `${tableLabel(item.matchId)} Game ${item.gameNumber} Seat ${item.side.toUpperCase()} ${name}`);
   };
   return <section>
     <h3>{t('双败复核', 'Duel reviews')}</h3>
@@ -70,7 +70,7 @@ export function CompetitionAo5Reviews({ entries, onSaved }: { entries: Competiti
       primary={<div>{rows.map(row => <button type="button" className="competition-queue-entry competition-review-entry" key={row.id}
         aria-pressed={row === current} onClick={() => setSelected(row.id)}>
         <strong>{displayCuberName(row.entry.displayName, lang === 'zh')}</strong>
-        <small>{t(`第 ${row.attempt.attemptNumber} 把`, `Attempt ${row.attempt.attemptNumber}`)} · {formatWcaResult(attemptValue(row.attempt), row.entry.project, 'single')}</small>
+        <small>{t(`第 ${row.attempt.attemptNumber} 把`, `Attempt ${row.attempt.attemptNumber}`)}&ensp;{formatWcaResult(attemptValue(row.attempt), row.entry.project, 'single')}</small>
       </button>)}</div>}
       secondary={<Ao5Review key={current.id} {...current} onSaved={onSaved} />} />
   </section>;
@@ -82,9 +82,9 @@ function Ao5Review({ entry, attempt, onSaved }: {
   const t = useT();
   const lang = useLang();
   const [evidence, setEvidence] = useState<string>();
-  const target = `${displayCuberName(entry.displayName, lang === 'zh')} · ${t(`第 ${attempt.attemptNumber} 把`, `Attempt ${attempt.attemptNumber}`)}`;
+  const target = `${displayCuberName(entry.displayName, lang === 'zh')} ${t(`第 ${attempt.attemptNumber} 把`, `Attempt ${attempt.attemptNumber}`)}`;
   return <div className="competition-seat-ruling">
-    <strong>{target} · {formatWcaResult(attemptValue(attempt), entry.project, 'single')}</strong>
+    <strong>{target}&ensp;{formatWcaResult(attemptValue(attempt), entry.project, 'single')}</strong>
     <CompetitionEvidenceFiles registrationId={entry.id} canUpload={false} attemptNumber={attempt.attemptNumber}
       onSelected={setEvidence} selectedId={evidence} />
     <ReviewDecision target={target} approveEnabled={attempt.centiseconds === null || !!evidence}
@@ -108,7 +108,7 @@ export function CompetitionWeeklyReviews() {
     return () => { active = false; };
   }, [revision]);
   const current = rows?.find(row => row.id === selected) ?? rows?.[0];
-  const target = (row: WeeklyArenaReview) => `${displayCuberName(row.name, lang === 'zh')} · ${row.week} · ${t(`第 ${row.attemptNumber} 把`, `Attempt ${row.attemptNumber}`)}`;
+  const target = (row: WeeklyArenaReview) => `${displayCuberName(row.name, lang === 'zh')} ${row.week} ${t(`第 ${row.attemptNumber} 把`, `Attempt ${row.attemptNumber}`)}`;
   if (error) return <p role="alert">{t('周赛复核队列暂不可用。', 'The weekly review queue is temporarily unavailable.')}</p>;
   if (!current) return <p role="status">{rows ? t('暂无待复核的周赛成绩。', 'No weekly results awaiting review.') : t('正在加载…', 'Loading…')}</p>;
   const replay = replaySolve(current.id, current.replay);
@@ -116,7 +116,7 @@ export function CompetitionWeeklyReviews() {
     primary={<div>{rows!.map(row => <button type="button" className="competition-queue-entry competition-review-entry" key={row.id}
       aria-pressed={row === current} onClick={() => setSelected(row.id)}>{target(row)}</button>)}</div>}
     secondary={<div className="competition-seat-ruling" key={current.id}>
-      <strong>{target(current)} · {formatWcaResult(current.centiseconds, current.project, 'single')}</strong>
+      <strong>{target(current)}&ensp;{formatWcaResult(current.centiseconds, current.project, 'single')}</strong>
       {replay && <CompetitionReplayButton registrationId="" number={current.attemptNumber} localReplay={{ ...replay, event: timerEventIdFromSelector(current.project) ?? '333' }}>
         {t('查看动作记录', 'Inspect move record')}
       </CompetitionReplayButton>}
@@ -153,7 +153,7 @@ function ReviewDecision({ target, approveLabel, rejectLabel, approveEnabled, req
       <button type="button" className="competition-primary" disabled={!approveEnabled} onClick={() => setDecision(true)}>{approveLabel}</button>
       <button type="button" className="competition-secondary" onClick={() => setDecision(false)}>{rejectLabel}</button>
     </div> : <form className="competition-ruling-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
-      <strong>{decision ? approveLabel : rejectLabel} · {target}</strong>
+      <strong>{decision ? approveLabel : rejectLabel}&ensp;{target}</strong>
       {requiresNote && <label htmlFor={noteId} className="competition-field">
         {decision ? t('独立核验证据及确认依据', 'Independent evidence and verification notes') : t('裁决理由', 'Ruling reason')}
         <textarea id={noteId} className="platform-field-control" required maxLength={1000} value={note} onChange={event => setNote(event.target.value)} />

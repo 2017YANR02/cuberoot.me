@@ -143,7 +143,7 @@ export function CompCard({ comp, isZh, lang, pill, registrationTiming, dimmed, f
               eventRounds ? (
                 <span key={eid} className="rc-event-item">
                   <CubingIcon icon={`event-${eid}`} className="rc-event" />
-                  <span className={`rc-event-rounds${eventRounds[eid] ? '' : ' rc-event-rounds--placeholder'}`}>{eventRounds[eid] || '·'}</span>
+                  <span className={`rc-event-rounds${eventRounds[eid] ? '' : ' rc-event-rounds--placeholder'}`}>{eventRounds[eid] || '—'}</span>
                 </span>
               ) : (
                 <CubingIcon key={eid} icon={`event-${eid}`} className="rc-event" />

@@ -59,7 +59,10 @@ export function CompetitionCalendarButton({ competition, cancelled = false }: { 
     if (!owner || (!competition.startDate && !cancelled)) { setStatus('idle'); return; }
     if (running.current === scope) return;
     setStatus('checking');
-    void fetchCalendarCompetition(competition.id).then(event => {
+    // The discarded Strict Mode mount must not request the same private entry twice.
+    void Promise.resolve().then(async () => {
+      if (request !== revision.current) return;
+      const event = await fetchCalendarCompetition(competition.id);
       if (request !== revision.current) return;
       setResult(event ? { scope, event } : null);
       setStatus(event ? 'done' : 'idle');
@@ -97,7 +100,7 @@ export function CompetitionCalendarButton({ competition, cancelled = false }: { 
     const differs = start !== competition.startDate.slice(0, 10) || end !== (competition.endDate || competition.startDate).slice(0, 10);
     const note = cancelled ? tr({ zh: `查看原日程 ${dates}`, en: `View saved event ${dates}` })
       : differs ? tr({ zh: `日期不同，查看原日程 ${dates}`, en: `Dates differ. View saved event ${dates}` }) : '';
-    const completedLabel = note || tr({ zh: '已添加 · 查看日历', en: 'Added · View calendar' });
+    const completedLabel = note || tr({ zh: '已添加，查看日历', en: 'Added, view calendar' });
     return <>
       <Tooltip content={completedLabel}>{tip => <AppLink {...tip} ref={calendarLink}
         href={`/calendar?d=${encodeURIComponent(start)}&event=${saved.id}`}

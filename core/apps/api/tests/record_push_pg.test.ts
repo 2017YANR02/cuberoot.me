@@ -253,7 +253,7 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     const { apnsPayload } = await import('../src/utils/apns');
     expect(apnsPayload(mocks.apns.mock.calls[0][2])).toMatchObject({
       kind: 'inbox', link: '/notifications', recipientUid: '1',
-      aps: { alert: { title: '王睿庆 · 南昌冬季赛2026', body: comment } },
+      aps: { alert: { title: '王睿庆 南昌冬季赛2026', body: comment } },
     });
   });
 

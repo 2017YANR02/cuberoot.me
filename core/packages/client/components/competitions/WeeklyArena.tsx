@@ -561,7 +561,7 @@ function WeeklyTestSurface() {
         <h1>{t('周擂台赛测试', 'Weekly Arena test')}</h1>
       </div>
       <div className="competition-arena-status weekly-status">
-        <span>{t('成绩不上榜，退出后清空', 'Unranked · Results clear on exit')}</span>
+        <span>{t('成绩不上榜，退出后清空', 'Unranked Results clear on exit')}</span>
       </div>
       <WeeklyHardware cube={cube} locked={locked} mayCalibrate={canResetCompetitionCube('idle', cube.phase?.kind)} />
     </header>

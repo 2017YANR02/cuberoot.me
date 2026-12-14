@@ -148,7 +148,7 @@ function EntryMeta({ entry, featured }: { entry: EntrySummary; featured: boolean
   return <p className="my-competition-meta">
     {(entry.paymentItems ?? [entry]).map(item => <span key={item.registrationId}>
       {item.project && !featured && <EventIcon event={item.project} aria-hidden />}
-      {[item.project && eventDisplayName(item.project, lang === 'zh'), item.device && competitionDeviceName(item.device, t)].filter(Boolean).join(' · ')}
+      {[item.project && eventDisplayName(item.project, lang === 'zh'), item.device && competitionDeviceName(item.device, t)].filter(Boolean).join(' ')}
     </span>)}
     {featured && entry.sessionKind && <span>{competitionModeName(entry.sessionKind, t)}</span>}
     {entry.status === 'refunded' && <span>{t('已退款', 'Refunded')}</span>}

@@ -145,12 +145,11 @@
 .globe-page .globe-statusbar-stats {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 12px;
     color: #ECEAE3;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
-.globe-page .globe-statusbar-stats-sep { opacity: 0.45; }
 .globe-page .globe-statusbar-coords {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;

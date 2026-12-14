@@ -70,6 +70,52 @@ it('reuses a complete legacy response and discards outdated or wrong-competition
   expect(request).toHaveBeenCalledTimes(3);
 });
 
+it('catches the first results shortly after opening, including a pending backend refresh', async () => {
+  const start = Date.now();
+  const seen: number[] = [];
+  request.mockImplementation(async () => {
+    const elapsed = Date.now() - start;
+    seen.push(elapsed);
+    return Response.json(elapsed < 75_000 ? { ...data, stale: true } :
+      { ...data, fetchedAt: 25, resultsByRound: { '333:1': [{}] } });
+  });
+  await act(async () => root.render(createElement(Probe)));
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(seen).toEqual([70_000, 80_000]);
+  expect(accept).toHaveBeenCalledTimes(1);
+});
+
+it('limits rapid stale retries and returns to the regular polling interval', async () => {
+  const start = Date.now();
+  const seen: number[] = [];
+  request.mockImplementation(async () => {
+    seen.push(Date.now() - start);
+    return Response.json({ ...data, stale: true });
+  });
+  await act(async () => root.render(createElement(Probe)));
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  await act(async () => vi.advanceTimersByTimeAsync(160_000));
+  expect(seen).toEqual([70_000, 80_000, 100_000, 160_000, 220_000]);
+  expect(accept).not.toHaveBeenCalled();
+});
+
+it('honors status Retry-After even when a newer snapshot changes the effect dependencies', async () => {
+  function Checking({ version }: { version: number }) {
+    useCompetitionRecheck({ ...data, fetchedAt: version, stale: true }, false, true, accept, denied);
+    return null;
+  }
+  request.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '60' } }));
+  request.mockResolvedValueOnce(Response.json({ ...data, fetchedAt: 35, resultsByRound: { '333:1': [{}] } }));
+  await act(async () => root.render(createElement(Checking, { version: 10 })));
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  await act(async () => root.render(createElement(Checking, { version: 20 })));
+  await act(async () => vi.advanceTimersByTimeAsync(59_999));
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(accept).toHaveBeenCalledWith(expect.objectContaining({ fetchedAt: 35 }));
+});
+
 const round = { eventId: '333', roundTypeId: 'f', liveId: '53' };
 const update: WcaLiveRoundUpdate = {
   ...round, snapshot: { id: '53', fetchedAt: 11, format: { id: 'a' }, finished: false, active: true,
@@ -85,10 +131,34 @@ it('preserves newcomers without WCA IDs and allocates different numbers for new 
   expect(next.rows.map(r => r.n)).toEqual([7, 8]);
   expect(next.users).toBe(first.users);
 });
-function Live({ enabled = true }: { enabled?: boolean }) {
-  const state = useWcaLiveStream({ slug, round: enabled ? round : null, onRoundUpdate: accept });
+function Live({ enabled = true, liveId = round.liveId }: { enabled?: boolean; liveId?: string }) {
+  const state = useWcaLiveStream({ slug, round: enabled ? { ...round, liveId } : null, onRoundUpdate: accept });
   return createElement('span', null, state);
 }
+it('retains the WCA cooldown across round switches and fetches just the current round', async () => {
+  request.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '50' } }));
+  request.mockResolvedValueOnce(Response.json({ ...update.snapshot, id: '54' }));
+  await act(async () => root.render(createElement(Live)));
+  await act(async () => root.render(createElement(Live, { liveId: '54' })));
+  await act(async () => vi.advanceTimersByTimeAsync(49_999));
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(accept).toHaveBeenCalledWith(expect.objectContaining({ liveId: '54' }));
+});
+it('aligns active WCA rounds with server cache expiry without speeding up inactive polls', async () => {
+  const start = Date.now();
+  const seen: number[] = [];
+  request.mockImplementation(async () => {
+    const elapsed = Date.now() - start;
+    seen.push(elapsed);
+    return Response.json({ ...update.snapshot, fetchedAt: Date.now(), active: elapsed === 0 });
+  });
+  await act(async () => root.render(createElement(Live)));
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(seen).toEqual([0, 12_500, 27_500]);
+  expect(accept).toHaveBeenCalledTimes(2);
+});
 it('uses the protected WCA round only, honors Retry-After, and stops after unmounting the active round', async () => {
   request.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '40' } }));
   request.mockResolvedValueOnce(Response.json(update.snapshot));

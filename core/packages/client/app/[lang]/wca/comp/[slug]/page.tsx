@@ -16,6 +16,10 @@
 // invocations, survives the per-deployment ISR cache reset. Same trick as
 // wca/persons/[wcaId], memo/colpi/[pair], recon/submit/[editId], forum/*.
 import { Suspense } from 'react';
+import { preload } from 'react-dom';
+import { statsUrl, usesLocalStats } from '@cuberoot/shared/stats-base';
+import { BROWSER_API_ORIGIN } from '@/lib/api-base';
+import { competitionPreload } from '@/lib/competition-preload';
 import CompDetailPage from './CompDetailPage';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -25,9 +29,16 @@ export function generateStaticParams(): { slug: string }[] {
 }
 
 export default function Page() {
+  const asset = (path: string) => usesLocalStats() ? path : statsUrl(path);
+  preload(asset('/stats/comp_countries.json'), { as: 'fetch', crossOrigin: 'anonymous' });
+  preload(asset('/stats/comp_names_zh.json'), { as: 'fetch', crossOrigin: 'anonymous' });
   return (
-    <Suspense fallback={<LoadingIndicator />}>
-      <CompDetailPage />
-    </Suspense>
+    <>
+      {/* Run only when the HTML parser receives a new document. Soft navigation uses the normal loaders. */}
+      <div hidden data-api={BROWSER_API_ORIGIN} data-cities={asset('/stats/comp_city/')} dangerouslySetInnerHTML={{ __html: `<script>${competitionPreload}</script>` }} />
+      <Suspense fallback={<LoadingIndicator />}>
+        <CompDetailPage />
+      </Suspense>
+    </>
   );
 }

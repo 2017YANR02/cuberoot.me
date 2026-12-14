@@ -121,10 +121,9 @@ export default function CompetitionVerifyPage() {
   }
   return <main className="competition-verification">
     <header><span>CubeRoot</span></header>
-    <section data-site-surface="panel">
+    <section data-site-surface={challenge && 'sitekey' in challenge && !error && !autoFailure ? undefined : 'panel'}>
       {challenge && 'sitekey' in challenge ? <>
-        {busy ? <LoadingIndicator>{t('正在确认验证结果…', 'Checking verification…')}</LoadingIndicator>
-          : error ? <>
+        {error ? <>
             <p role="alert">{error}</p>
             <button className="competition-verification-action" type="button" onClick={() => void refresh()}>{t('重试', 'Retry')}</button>
           </> : <>
@@ -133,10 +132,10 @@ export default function CompetitionVerifyPage() {
               <p role="alert">{t('请重试，或改用图片验证码。', 'Try again or use an image code.')}</p>
               {autoFailure.reference && <p className="competition-verification-note">{t('查询编号', 'Reference')} {autoFailure.reference}</p>}
             </> : <Turnstile challenge={challenge} onToken={token => void submit(token)} onError={automaticFailure} />}
-            <div className="competition-verification-options">
+            {busy ? <p role="status">{t('正在确认验证结果…', 'Checking verification…')}</p> : <div className="competition-verification-options">
               {autoFailure && <button className="competition-verification-action" type="button" onClick={() => window.location.reload()}>{t('重新自动验证', 'Retry automatic verification')}</button>}
               <button className="competition-verification-action" type="button" onClick={() => void refresh(true)}>{t('改用图片验证码', 'Use an image code instead')}</button>
-            </div>
+            </div>}
           </>}
       </> : !showImage ? <>
         <h1>{t('正在确认访问状态…', 'Checking access…')}</h1>

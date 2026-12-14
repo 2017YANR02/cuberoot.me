@@ -23,7 +23,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { X as XIcon, RefreshCw, Info, Copy, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, Sparkles } from '@app-foundation/icons/lucide';
+import { X as XIcon, RefreshCw, Info, Copy, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge';
 import { RecentRecordsList } from '@/components/RecentRecords';
@@ -41,7 +41,7 @@ import { countryFlag } from '@cuberoot/shared/record-news';
 import { eventDisplayName } from '@/lib/wca-events';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { displayCuberName } from '@/lib/cuber-name-display';
-import { countryToIso2, loadFlagData, compFlagIso2 } from '@/lib/country-flags';
+import { countryToIso2, loadCompCountries, loadFlagData, compFlagIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
 import { compMapAddress, localizeCompName, resolveCompName, resolveCompLocation, stripCompYear } from '@/lib/comp-localize';
 import { nameToCubingSlug, wcaIdToCubingSlug } from '@cuberoot/shared/cubing-slug';
@@ -50,24 +50,22 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { apiUrl } from '@/lib/api-base';
 import { statsUrl } from '@/lib/stats-base';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
-import { ASSISTANT_PAGE_DRAFT_EVENT, assistantOwner, type AssistantPageDraft } from '@/lib/assistant-conversations';
-import { canUseAssistant } from '@/lib/assistant-auth-continuation';
-import { useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { fetchAccountBasicProfile } from '@/lib/account-api';
 import { ACCOUNT_LOCATION_CHANGED, type AccountLocation } from '@/lib/account-locations';
+import type { TripPreview } from '@/components/CompetitionTripCard';
 import { tripOrigin } from '@/lib/trip-origin';
+import { warmTrip } from '@/lib/competition-trip';
 import { fetchPb, prefetchPbs, type PbByEvent } from '@/lib/wca-pb';
-import { fetchCompInfo, fetchCubingZh, type CompInfo, type CubingZhMeta } from '@/lib/comp-wcif';
-import { eventOfActivity, fetchCompSchedule } from '@/lib/comp-schedule';
+import { cachedCompInfo, cachedCubingZh, watchCompInfo, fetchCubingZh, type CompInfo, type CubingZhMeta } from '@/lib/comp-wcif';
+import { eventOfActivity, fetchCompSchedule, prefetchCompSchedule } from '@/lib/comp-schedule';
 import { loadNoScrambleIds } from '@/lib/comp-no-scrambles';
 import { fetchWcaScrambles } from '@/lib/wca-results-api';
 import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, toIsoDate, weekdayRangeLabel } from '@/lib/wca-date';
 import { localizeCity } from '@/lib/city-localize';
 import { getSimilarComps, type SeriesComp } from '@/lib/comp-series';
 import { getSameCityComps } from '@/lib/comp-city';
-import { onIdle } from '@/lib/on-idle';
 import { compLinkProps, compHref, compResultHref, parseCompResultPath, resolveCompResultPath, resolveCompRecord } from '@/lib/comp-link';
 import { calcCompetitionHref } from '@/lib/calc-link';
 import WcaEventSelector from '@/components/WcaEventSelector';
@@ -112,6 +110,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import CompetitionGroupAwards from '@/components/CompetitionGroupAwards';
 import { useGroupAwards } from '@/lib/competition-group-awards';
 
+const CompetitionTripDialog = dynamic(() => import('@/components/CompetitionTripDialog'), { ssr: false });
 const CompScramblesTab = dynamic(() => import('./CompScramblesTab'), { ssr: false });
 // 同理:赛程 tab (ScheduleView + 它的工具条)、海报布局、以及管理员改成绩的编辑器,
 // 都只在特定 tab / 权限下才渲染,不该进首屏 chunk。
@@ -812,9 +811,6 @@ function Competition({ rawSlug, pathname, resultPath }: {
   const loggedIn = user !== null;          // 任何登录用户都能在成绩弹窗里展开「提议修改」。
   const meWcaId = user?.wcaId ?? null;      // 本人页面:罚时即时生效(其余仍待审核)。
   const login = authActions.login;
-  // 成绩变更(取消 / 修正,可多次):整场比赛一次拉取,按 (wcaId|event|轮) 索引;
-  // 行内在当前值前划掉历次旧值,编辑/提议全在点成绩弹窗内做。compId 即 WCA 比赛 id(规整后 slug)。
-  const { map: changeMap, refresh: refreshChanges } = useCompRowChangeMap(slug);
   const [editTarget, setEditTarget] = useState<ResultChangeTarget | null>(null);
   // 本场逐把成绩 → 复盘 id 映射((compWcaId|event|round|solveNum) → reconId),成绩/领奖台单元据此变可点链接。
   const [reconMap, setReconMap] = useState<Map<string, number> | null>(null);
@@ -890,9 +886,8 @@ function Competition({ rawSlug, pathname, resultPath }: {
   if (bootOnlyRef.current === undefined) {
     bootOnlyRef.current = !sourceParam && explicitView === 'result' && eventParam ? eventParam : null;
   }
-  // cubingZh 实时给当天公示的 CN 比赛提供中文名(绕开 comp_names_zh.json 日更延迟);
-  // 提前声明以便标题 / 复制都能取 nameZh。fetch 在下方 effect(依赖 compInfo)。
-  const [cubingZh, setCubingZh] = useState<CubingZhMeta | null>(null);
+  // The keyed competition mounts after hydration. Reuse public header data on its first paint.
+  const [cubingZh, setCubingZh] = useState<CubingZhMeta | null>(() => isZh ? cachedCubingZh(slug) : null);
   const compNameTitle = data ? localizeCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }) : slug;
   useDocumentTitle(compNameTitle, compNameTitle);
   const { copied: nameCopied, copy: copyName } = useCopy({ scope: slug });
@@ -911,7 +906,6 @@ function Competition({ rawSlug, pathname, resultPath }: {
   // 与 compFlagIso2,用不到 person_countries.json 那 1.3MB。
   useEffect(() => { loadFlagData({ persons: false }).then(setFlagDataVer); }, []);
 
-  const [pbVer, setPbVer] = useState(0);
   type ModalState =
     | { kind: 'round'; number: number; eventId: string; roundId: string }
     | { kind: 'all'; number: number }
@@ -953,26 +947,27 @@ function Competition({ rawSlug, pathname, resultPath }: {
     const target = resolveCompRecord(data, eventParam, recordParam);
     if (target) router.replace(`${isZh ? '/zh' : ''}${compResultHref(slug, target, data.users[String(target.number)])}`, { scroll: false });
   }, [recordParam, data, slug, fullLoaded, eventParam, isZh, router]);
-  const [infoResult, setInfoResult] = useState<{ slug: string; info: CompInfo | null }>();
-  const compInfoSettled = infoResult?.slug === slug;
-  const compInfo = compInfoSettled ? infoResult.info : null;
+  const [infoResult, setInfoResult] = useState<CompInfo | null | undefined>(() => cachedCompInfo(slug) ?? undefined);
+  const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
+  const compInfo = infoResult ?? null;
+  const [countryHint, setCountryHint] = useState(() => compFlagIso2(slug));
+  const compIso2 = compInfo?.country_iso2 || countryHint || compFlagIso2(slug);
   useEffect(() => {
     if (!slug) return;
     let cancel = false;
-    fetchCompInfo(slug)
-      .catch(() => null)
-      .then(info => { if (!cancel) setInfoResult({ slug, info }); });
-    return () => { cancel = true; };
+    const stop = watchCompInfo(slug, info => setInfoResult(previous => info ?? previous ?? null));
+    void loadCompCountries().then(() => { if (!cancel) setCountryHint(compFlagIso2(slug)); });
+    return () => { cancel = true; stop(); };
   }, [slug]);
   useEffect(() => {
-    if (!slug || !isZh || compInfo?.country_iso2?.toLowerCase() !== 'cn') {
-      setCubingZh(null);
+    if (!isZh || !slug || compIso2.toLowerCase() !== 'cn') {
+      if (!isZh || compIso2) setCubingZh(null);
       return;
     }
     let cancel = false;
-    fetchCubingZh(slug).then(meta => { if (!cancel) setCubingZh(meta); }).catch(() => {});
+    void fetchCubingZh(slug).then(meta => { if (!cancel) setCubingZh(meta); });
     return () => { cancel = true; };
-  }, [slug, isZh, compInfo]);
+  }, [slug, isZh, compIso2]);
 
   // URL 用数字轮号(1,2,3,4),内部仍以 round_type_id 当 key。读时数字→round_type_id,
   // 并兼容老的字母 round_type_id 直链(?round=d 等)。
@@ -994,6 +989,13 @@ function Competition({ rawSlug, pathname, resultPath }: {
     () => !!data && Object.values(data.resultsByRound).some(arr => arr.length > 0),
     [data],
   );
+  const timing = useCompetitionWindow(data, compInfo);
+  // Skip result-only requests until the first round. The window wakes at the scheduled
+  // start and an early score always wins over the scheduled time.
+  const awaitingStart = timing.upcoming && !hasResults;
+  // 成绩变更(取消 / 修正,可多次):整场比赛一次拉取,按 (wcaId|event|轮) 索引;
+  // 行内在当前值前划掉历次旧值,编辑/提议全在点成绩弹窗内做。compId 即 WCA 比赛 id(规整后 slug)。
+  const { map: changeMap, refresh: refreshChanges } = useCompRowChangeMap(awaitingStart ? null : slug);
   useEffect(() => {
     let alive = true;
     setReconMap(null);
@@ -1029,9 +1031,11 @@ function Competition({ rawSlug, pathname, resultPath }: {
   const [similarComps, setSimilarComps] = useState<SeriesComp[]>([]);
   // 同城市(第 3 条判据:只比城市)。整取的 comp_series.json 装不下它 —— 分片成一国一文件,
   // 只拉本场所在国那份(见 lib/comp-city.ts)。已在「同系列」里出现过的场次剔掉,不重复列。
-  const [sameCityComps, setSameCityComps] = useState<SeriesComp[]>([]);
-  const compIso2 = compInfo?.country_iso2 || compFlagIso2(slug);
-  const similarIds = useMemo(() => similarComps.map(c => c.id), [similarComps]);
+  const [cityComps, setCityComps] = useState<SeriesComp[]>([]);
+  const sameCityComps = useMemo(() => {
+    const ids = new Set(similarComps.map(c => c.id));
+    return cityComps.filter(c => !ids.has(c.id));
+  }, [similarComps, cityComps]);
   const showSimilarTab = similarComps.length > 0 || sameCityComps.length > 0;
   // 领奖台:各项目决赛前三。比赛结束(所有项目末轮都有成绩)且有领奖台时默认展示。
   // 领奖台 / 纪录要看全部项目的末轮,分片数据只有一个项目 — 必须等全量到位才算,
@@ -1061,10 +1065,9 @@ function Competition({ rawSlug, pathname, resultPath }: {
       return !!last && last.s === 1;
     });
   }, [data]);
-  const timing = useCompetitionWindow(data, compInfo);
   const inProgress = !!data && !compInfo?.cancelled_at && !compFinished && !timing.past
     && (!timing.upcoming || hasResults) && (!!data.endDate || compInfoSettled);
-  const groupAwards = useGroupAwards('competitions', data ? slug : '', data?.cubingSlug, inProgress);
+  const groupAwards = useGroupAwards('competitions', data && !awaitingStart ? slug : '', data?.cubingSlug, inProgress);
   const hasPodiumTab = !!groupAwards.data?.rows.length || podiumGroups.length > 0 || compRecords.length > 0 || recordNews.length > 0;
   const beforeRegOpen = useMemo(() => {
     const t = compInfo?.registration_open ? Date.parse(compInfo.registration_open) : NaN;
@@ -1077,7 +1080,8 @@ function Competition({ rawSlug, pathname, resultPath }: {
           : (explicitView === 'similar' && showSimilarTab) ? 'similar'
             : (explicitView === 'podium' && hasPodiumTab) ? 'podium'
               : explicitView === 'result' ? 'result'
-                : (data && !hasResults) ? (beforeRegOpen ? 'schedule' : 'psych')
+                : (!data && beforeRegOpen) ? 'schedule'
+                  : (data && !hasResults) ? (beforeRegOpen ? 'schedule' : 'psych')
                   : (compFinished && podiumGroups.length > 0) ? 'podium'
                     : 'result';
   const isPsych = viewParam === 'psych';
@@ -1099,54 +1103,43 @@ function Competition({ rawSlug, pathname, resultPath }: {
   const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
   useEffect(() => {
     if (!slug || zoneMenuSlug !== slug) return;
-    let active = true;
-    void fetchCompSchedule(slug).then(schedule => {
-      if (active) setVenue({ slug, zone: schedule?.venues[0]?.timezone });
+    const request = new AbortController();
+    void fetchCompSchedule(slug, request.signal).then(schedule => {
+      if (!request.signal.aborted) setVenue({ slug, zone: schedule?.venues[0]?.timezone });
     });
-    return () => { active = false; };
+    return () => request.abort();
   }, [slug, zoneMenuSlug]);
   const [loadedSchedule, setLoadedSchedule] = useState<{ slug: string; eventIds: string[] }>();
   useEffect(() => {
-    if (!slug || !isSchedule) return;
-    let alive = true;
-    // 数据与视图代码并行加载,不再等 ScheduleView 挂载后才请求数据,
-    // 也不等数据返回后才开始下载日历。表格和海报仍不下载日历。
-    const schedule = fetchCompSchedule(slug);
-    const view = import('./ScheduleView');
-    const calendar = schedView === 'calendar' ? import('./ScheduleCalendar') : Promise.resolve();
-    void Promise.allSettled([schedule, view, calendar]).then(([result]) => {
-      if (!alive) return;
-      const activities = result.status === 'fulfilled' ? result.value?.activities : undefined;
-      setLoadedSchedule({ slug, eventIds: [...new Set(activities?.map(eventOfActivity).filter(Boolean))] });
+    if (!slug) return;
+    if (!isSchedule) {
+      // Warm only the small schedule proxy. The full WCIF fallback is for explicit views.
+      if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) void prefetchCompSchedule(slug);
+      return;
+    }
+    const request = new AbortController();
+    void fetchCompSchedule(slug, request.signal).then(schedule => {
+      if (request.signal.aborted) return;
+      setLoadedSchedule({ slug, eventIds: [...new Set(schedule?.activities.map(eventOfActivity).filter(Boolean))] });
     });
-    return () => { alive = false; };
+    void import('./ScheduleView').catch(() => {});
+    if (schedView === 'calendar') void import('./ScheduleCalendar').catch(() => {});
+    return () => request.abort();
   }, [slug, isSchedule, schedView]);
 
-  // 浏览器空闲不代表关键网络请求已结束;先让当前视图的数据/代码就绪。
-  // 相似比赛直链直接放行,避免入口可见性和请求互相等待。
-  const canLoadSimilar = explicitView === 'similar' || (
-    data?.slug === slug && compInfoSettled && (!isSchedule || loadedSchedule?.slug === slug)
-  );
+  // Neither series nor city indexes need the roster or the schedule bundle.
   useEffect(() => {
-    setSimilarComps([]);
-    if (!slug || !canLoadSimilar) return;
     let alive = true;
-    const cancelIdle = onIdle(() => {
-      getSimilarComps(slug).then(list => { if (alive) setSimilarComps(list); }).catch(() => {});
-    });
-    return () => { alive = false; cancelIdle(); };
-  }, [slug, canLoadSimilar]);
+    void getSimilarComps(slug).then(list => { if (alive && list.length) setSimilarComps(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [slug]);
   useEffect(() => {
-    setSameCityComps([]);
-    if (!slug || !compIso2 || !canLoadSimilar) return;
+    if (!compIso2) return;
     let alive = true;
-    const cancelIdle = onIdle(() => {
-      getSameCityComps(slug, compIso2, compInfo?.city, similarIds)
-        .then(list => { if (alive) setSameCityComps(list); })
-        .catch(() => {});
-    });
-    return () => { alive = false; cancelIdle(); };
-  }, [slug, compIso2, compInfo?.city, similarIds, canLoadSimilar]);
+    void getSameCityComps(slug, compIso2, compInfo?.city)
+      .then(list => { if (alive) setCityComps(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [slug, compIso2, compInfo?.city]);
   // "Show round details" lives up in the view-tab row (next to the calendar/table
   // toggle); default on so Format / Time limit / Cutoff / Proceed show like WCA.
   const [schedDetailsExpanded, setSchedDetailsExpanded] = useState(true);
@@ -1650,22 +1643,23 @@ function Competition({ rawSlug, pathname, resultPath }: {
     return members ? new Set(members) : null;
   }, [data, filterParam]);
 
-  useEffect(() => {
-    if (!data || !currentRound) return;
-    if (data.source === 'wca_db') return;
-    if (data.personalRecords) return;
-    const key = roundKey(currentRound.ev.i, currentRound.rd.i);
-    const results = data.resultsByRound[key] || [];
-    const wcaIds = results
-      .map(r => data.users[String(r.n)]?.wcaid)
-      .filter((id): id is string => !!id);
-    if (wcaIds.length === 0) return;
-    let cancelled = false;
-    prefetchPbs(wcaIds).then(() => { if (!cancelled) setPbVer(v => v + 1); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [data, currentRound]);
-
-  const [pbMap, setPbMap] = useState<Record<string, PbByEvent | null>>({});
+  const personalRecords = data?.personalRecords;
+  const [fallbackPbs, setFallbackPbs] = useState<Record<string, PbByEvent | null>>({});
+  const pbMap = useMemo(() => {
+    if (!personalRecords) return fallbackPbs;
+    const obj: Record<string, PbByEvent | null> = {};
+    for (const [wcaId, byEvent] of Object.entries(personalRecords)) {
+      const pb: PbByEvent = {};
+      for (const [ev, slot] of Object.entries(byEvent)) {
+        pb[ev] = {
+          single: slot.single ? { best: slot.single, world_rank: 0, continental_rank: 0, national_rank: 0, recordTag: slot.singleTag } : undefined,
+          average: slot.average ? { best: slot.average, world_rank: 0, continental_rank: 0, national_rank: 0, recordTag: slot.averageTag } : undefined,
+        };
+      }
+      obj[wcaId] = pb;
+    }
+    return obj;
+  }, [personalRecords, fallbackPbs]);
   const recordCounts = useMemo(() => {
     if (!data || !fullLoaded) return null;
     const counts = summarizeCompRecords(Object.values(data.resultsByRound).flat().map(result => {
@@ -1699,25 +1693,8 @@ function Competition({ rawSlug, pathname, resultPath }: {
     if (items.length > 0) void prefetchRanksForWca(items);
   }, [data, currentRound, pbMap]);
 
-  const personalRecords = data?.personalRecords;
-  // Live score patches do not change the fetched pre-competition PR baseline.
   const pbUsers = personalRecords ? undefined : data?.users;
   useEffect(() => {
-    if (personalRecords) {
-      const obj: Record<string, PbByEvent | null> = {};
-      for (const [wcaId, byEvent] of Object.entries(personalRecords)) {
-        const pb: PbByEvent = {};
-        for (const [ev, slot] of Object.entries(byEvent)) {
-          pb[ev] = {
-            single: slot.single ? { best: slot.single, world_rank: 0, continental_rank: 0, national_rank: 0, recordTag: slot.singleTag } : undefined,
-            average: slot.average ? { best: slot.average, world_rank: 0, continental_rank: 0, national_rank: 0, recordTag: slot.averageTag } : undefined,
-          };
-        }
-        obj[wcaId] = pb;
-      }
-      setPbMap(obj);
-      return;
-    }
     // 服务端没给 personalRecords 时才逐人问 WCA API(一人一请求)。必须走 prefetchPbs 的
     // 限并发队列:大比赛 1000+ 选手直接 Promise.all 会一次性打满浏览器连接池,把同页
     // 其它请求(成绩数据 / 国旗表)全挤到队尾。
@@ -1731,11 +1708,11 @@ function Competition({ rawSlug, pathname, resultPath }: {
         const obj: Record<string, PbByEvent | null> = {};
         // prefetchPbs 跑完后 fetchPb 全是缓存命中,这里只是把 map 取出来
         for (const id of ids) obj[id] = await fetchPb(id);
-        if (!cancelled) setPbMap(obj);
+        if (!cancelled) setFallbackPbs(obj);
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [personalRecords, pbUsers, pbVer]);
+  }, [pbUsers]);
 
   const onChangeRound = (value: string) => {
     const [e, r] = value.split(':');
@@ -1775,16 +1752,6 @@ function Competition({ rawSlug, pathname, resultPath }: {
     const ordered = scheduleEventIds.filter(id => cur.has(id));
     setSchedEventParam(ordered.length ? ordered.join(',') : null);
   };
-
-  useEffect(() => {
-    if (viewParam !== 'psych' || !data) return;
-    if (data.personalRecords) return;
-    const wcaIds = Object.values(data.users).map(u => u.wcaid).filter(Boolean);
-    if (wcaIds.length === 0) return;
-    let cancelled = false;
-    prefetchPbs(wcaIds).then(() => { if (!cancelled) setPbVer(v => v + 1); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [viewParam, data]);
 
   // 预排名选中的项目集合 (支持多选). 解析逗号分隔的 psychEvent 参数, 过滤到本场存在的项目,
   // 并按 comp.events 顺序去重排列. 空 = 显示报名名单 (原"全部"); 1 项 = 单项预排名; 2+ 项 = 名次和.
@@ -1857,7 +1824,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
         <PageHeading backHref="/wca/comp" titleClassName="comp-detail-title">
           <span className="comp-title-main">
             <Flag iso2={compInfo.country_iso2} className="comp-flag comp-title-flag" />
-            {localizeCompName(slug, decodeEntities(compInfo.name), isZh, { date: compInfo.start_date })}
+            {localizeCompName(slug, decodeEntities(compInfo.name), isZh, { date: compInfo.start_date, explicitNameZh: cubingZh?.nameZh })}
           </span>
           {wcaLink}
         </PageHeading>
@@ -1867,7 +1834,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
     const stepLabel = (() => {
       if (!progress) return tr({ zh: '加载中…', en: 'Loading…'
     });
-      const f = progress.filter ? ` · ${progress.filter}` : '';
+      const f = progress.filter ? ` ${progress.filter}` : '';
       const map: Record<string, string> = (isZh
               ? { 'meta': '读取比赛元数据', 'cubing.results': '加载成绩', 'cubing.filter': '加载分组成员', 'wca.fetch': '从 WCA 拉取', 'wca.transform': '解析 WCA 数据', 'wca_live.results': '从 WCA Live 拉取', 'wca_db.query': '从 WCA 数据库读取', 'wca_db.transform': '解析 WCA 数据' }
               : { 'meta': 'Reading metadata', 'cubing.results': 'Loading results', 'cubing.filter': 'Loading filters', 'wca.fetch': 'Fetching WCA data', 'wca.transform': 'Parsing WCA data', 'wca_live.results': 'Loading from WCA Live', 'wca_db.query': 'Querying WCA database', 'wca_db.transform': 'Parsing WCA data' });
@@ -1879,14 +1846,15 @@ function Competition({ rawSlug, pathname, resultPath }: {
           {publicInfo}
           {cancellation}
           {compInfo && <CompInfoPanel compId={slug} zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
-          {(compInfo || showPublicSchedule) && (
+          {(compInfo || showPublicSchedule || showSimilarTab) && (
             <div className="comp-view-tabs">
               <LiquidGlassChips ariaLabel={tr({ zh: '比赛视图', en: 'Competition view' })}
                 items={[
                   { value: 'result', label: tr({ zh: '成绩', en: 'Results' }) },
                   { value: 'psych', label: tr({ zh: '预排名', en: 'Psych Sheet' }) },
                   { value: 'schedule', label: tr({ zh: '赛程', en: 'Schedule' }) },
-                ] as const} value={showPublicSchedule ? 'schedule' : explicitView === 'result' ? 'result' : 'psych'}
+                  ...(showSimilarTab ? [{ value: 'similar' as const, label: tr({ zh: '相似比赛', en: 'Similar' }) }] : []),
+                ] as const} value={showPublicSchedule ? 'schedule' : isSimilar ? 'similar' : explicitView === 'result' ? 'result' : 'psych'}
                 onChange={onChangeView} />
               {showPublicSchedule && (
                 <ScheduleControls view={schedView} onViewChange={onChangeSchedView}
@@ -1894,7 +1862,9 @@ function Competition({ rawSlug, pathname, resultPath }: {
               )}
             </div>
           )}
-          {showPublicSchedule ? scheduleContent(compInfo?.name ?? compNameTitle) : loading || refreshing ? (
+          {isSimilar ? (
+            <SimilarCompsView series={similarComps} sameCity={sameCityComps} isZh={isZh} lang={isZh ? 'zh' : 'en'} />
+          ) : showPublicSchedule ? scheduleContent(compInfo?.name ?? compNameTitle) : loading || refreshing ? (
             <div className="comp-loading" role="status">
               <div className="comp-loading-label">{stepLabel} {progress ? `(${progress.done}/${progress.total})` : ''}</div>
               <div className="comp-loading-bar"><div className="comp-loading-bar-fill" style={{ width: `${pct}%` }} /></div>
@@ -2049,7 +2019,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
                   {!compInfo?.cancelled_at && <CompetitionCalendarButton key={slug} competition={{
                     id: slug,
                     title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
-                    startDate: compInfo?.start_date ?? '',
+                    startDate: compInfo?.provisional ? '' : compInfo?.start_date ?? '',
                     endDate: compInfo?.end_date ?? '',
                     location: resolveCompLocation(compInfo, cubingZh, isZh).text,
                   }} />}
@@ -2087,7 +2057,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
                   ? tr({ zh: '自动更新已暂停', en: 'Automatic updates paused' })
                   : data.partial && partialFailed ? tr({ zh: '仅显示部分成绩', en: 'Showing partial results' })
                     : tr({ zh: '上次更新', en: 'Last update' }))}
-                {' · '}{formatCompDateTime(data.stale ? data.fetchedAt : data.latestRoundAt ?? data.fetchedAt, zone)}
+                {' '}{formatCompDateTime(data.stale ? data.fetchedAt : data.latestRoundAt ?? data.fetchedAt, zone)}
               </span>
             )}
             {isAdmin && !isWca && !error && !blocked && !data.stale && wsStatus !== 'blocked' && (
@@ -2469,24 +2439,25 @@ function RegistrationNumber({ number, cubingSlug }: { number: number; cubingSlug
   </span>;
 }
 
-function CompAddress({ address, isZh, countryIso2, tripId }: { address: string; isZh: boolean; countryIso2: string; tripId?: string }) {
-  const aiDisabled = useInstalledGenerativeAiDisabled();
+function CompAddress({ address, isZh, countryIso2, tripId, preview }: {
+  address: string; isZh: boolean; countryIso2: string; tripId?: string; preview?: TripPreview;
+}) {
   const douyin = useDouyinToolSurface();
   const user = useAuthUser();
   const [account, setAccount] = useState<{ user: typeof user; location: AccountLocation | null } | null>(null);
-  const canPlan = !aiDisabled && !douyin && canUseAssistant(user);
+  const canPlan = !!tripId && !douyin;
+  const [itinerary, setItinerary] = useState<{ user: typeof user; id: string; origin: string } | null>(null);
   const [menu, setMenu] = useState<'closed' | 'open' | { user: typeof user; tripId: string }>('closed');
-  const planning = typeof menu === 'object' && menu.user === user && menu.tripId === tripId && canPlan;
+  const planning = canPlan && typeof menu === 'object' && menu.user === user && menu.tripId === tripId;
   const open = menu === 'open' || planning;
   const dismiss = useCallback(() => setMenu('closed'), []);
   const { copied, copy } = useCopy();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const firstOptionRef = useRef<HTMLAnchorElement>(null);
   usePanelClamp(open, panelRef, triggerRef);
   usePopoverDismiss(open, dismiss, panelRef, triggerRef);
   useEffect(() => {
-    if (open) firstOptionRef.current?.focus({ preventScroll: true });
+    if (open) panelRef.current?.querySelector<HTMLElement>('.comp-address-option')?.focus({ preventScroll: true });
   }, [open]);
   useEffect(() => {
     if (!user) return;
@@ -2512,32 +2483,33 @@ function CompAddress({ address, isZh, countryIso2, tripId }: { address: string; 
       controller = undefined;
     };
   }, [user]);
-  const location = account?.user === user ? account.location : undefined;
+  const location = !user ? null : account?.user === user ? account.location : undefined;
   const nationality = location?.countryIso2?.trim().toUpperCase() ?? '';
+  const prepared = useRef<Promise<string> | null>(null);
   useEffect(() => {
-    // Wait for the saved location before trying IP. Hand off one editable draft only.
-    if (!planning || location === undefined) return;
+    if (!open || !canPlan) return;
+    void import('@/components/CompetitionTripDialog').catch(() => {});
+    // Resolve the default once per menu, after the profile lookup. Reuse it
+    // across pointer intent and click, but never across account changes.
+    if (location === undefined) return;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2_500);
-    let cancelled = false;
-    void tripOrigin(location, isZh, controller.signal).then(city => {
-      clearTimeout(timeout);
-      const trigger = triggerRef.current;
-      if (cancelled || !trigger?.isConnected || !panelRef.current) return;
-      dismiss();
-      const draft = tr({
-        zh: `请规划参赛出行（${tripId}），结合赛程比较往返路线。${city ? `我从${city}出发。` : '我从这里出发：'}`,
-        en: `Plan my competition trip to ${tripId}. Compare round trips around the schedule. ${city ? `Departing from ${city}.` : 'Departing from: '}`,
-      });
-      window.dispatchEvent(new CustomEvent<AssistantPageDraft>(ASSISTANT_PAGE_DRAFT_EVENT, {
-        detail: { owner: assistantOwner(user), trigger, draft, origin: 'competition' },
-      }));
-    });
+    prepared.current = tripOrigin(location, isZh, controller.signal).finally(() => clearTimeout(timeout));
     return () => {
-      cancelled = true;
+      prepared.current = null;
       clearTimeout(timeout);
       controller.abort();
     };
+  }, [open, canPlan, location, isZh, user]);
+  useEffect(() => {
+    if (!planning || !tripId || !prepared.current) return;
+    let cancelled = false;
+    void prepared.current.then(city => {
+      if (cancelled || !triggerRef.current?.isConnected || !panelRef.current) return;
+      dismiss();
+      setItinerary({ user, id: tripId, origin: city });
+    });
+    return () => { cancelled = true; };
   }, [planning, tripId, location, isZh, user, dismiss]);
   const preferChineseMaps = /^[A-Z]{2}$/.test(nationality) ? nationality === 'CN' : isZh;
   // WCA 地址可能包含 Markdown 链接；复制保留完整地址，地图检索去掉室内指引。
@@ -2552,18 +2524,21 @@ function CompAddress({ address, isZh, countryIso2, tripId }: { address: string; 
   const copyLabel = tr({ zh: '复制地址', en: 'Copy address' });
   const copiedLabel = tr({ zh: '已复制', en: 'Copied' });
   const menuLabel = tr({ zh: '地址选项', en: 'Address options' });
+  const routeLabel = tr({ zh: '路线', en: 'Routes' });
   return (
     <div className="comp-address-row">
-      <Tooltip content={copied ? copiedLabel : copyLabel} disabled={open}>
+      <Tooltip content={copied ? copiedLabel : menuLabel} disabled={open}>
         {tip => (
           <button {...tip} ref={triggerRef} type="button" className="comp-address-trigger"
-            aria-label={`${text} (${copyLabel})`} aria-expanded={open} aria-haspopup="dialog"
+            aria-label={`${text} (${menuLabel} ${copyLabel})`} aria-expanded={open} aria-haspopup="dialog"
             onClick={() => {
               copy(text);
               if (open) dismiss();
               else setMenu('open');
             }}>
-            {text}<span className="comp-address-icon" aria-hidden="true">
+            {canPlan && <TrainFront size={17} className="comp-address-train" aria-hidden="true" />}
+            <span>{text}</span>
+            <span className="comp-address-icon" aria-hidden="true">
               {copied && <CopySuccessIcon />}
             </span>
           </button>
@@ -2571,7 +2546,19 @@ function CompAddress({ address, isZh, countryIso2, tripId }: { address: string; 
       </Tooltip>
       {open && <div ref={panelRef} className="compact-select-popup comp-address-menu" data-site-surface="popover" data-af-glass-optics="frosted"
         role="dialog" aria-label={menuLabel}>
-          {providers.map((provider, index) => <a key={provider} ref={index === 0 ? firstOptionRef : undefined}
+          {canPlan &&
+            <button type="button" className="compact-select-option comp-address-option"
+              onPointerEnter={() => {
+                const origin = prepared.current;
+                void origin?.then(city => {
+                  if (prepared.current === origin) warmTrip(tripId, city, isZh ? 'zh' : 'en');
+                });
+              }}
+              disabled={planning} aria-busy={planning} onClick={() => setMenu({ user, tripId })}>
+              <TrainFront size={20} aria-hidden="true" />
+              {planning ? tr({ zh: '正在获取出发城市…', en: 'Finding departure city…' }) : routeLabel}
+            </button>}
+          {providers.map(provider => <a key={provider}
             className="compact-select-option comp-address-option" href={maps[provider].url} target="_blank" rel="noopener noreferrer"
             onClick={event => {
               dismiss();
@@ -2593,13 +2580,12 @@ function CompAddress({ address, isZh, countryIso2, tripId }: { address: string; 
             <img src={'/icons/maps/' + provider + '.ico'} width={20} height={20} alt="" />
             {maps[provider].label}
           </a>)}
-          {tripId && canPlan &&
-            <button type="button" className="compact-select-option comp-address-option"
-              disabled={planning} aria-busy={planning} onClick={() => setMenu({ user, tripId })}>
-              <Sparkles size={20} aria-hidden="true" />
-              {planning ? tr({ zh: '正在获取出发城市…', en: 'Finding departure city…' }) : tr({ zh: 'AI 参赛出行', en: 'AI trip planner' })}
-            </button>}
       </div>}
+      {canPlan && itinerary && itinerary.id === tripId && itinerary.user === user &&
+        <CompetitionTripDialog compId={itinerary.id} initialOrigin={itinerary.origin} preview={preview} onClosed={() => {
+          setItinerary(null);
+          triggerRef.current?.focus({ preventScroll: true });
+        }}/>}
       <span className="sr-only" role="status">{copied ? copiedLabel : ''}</span>
     </div>
   );
@@ -2611,7 +2597,12 @@ function CompInfoPanel({
   const dateStr = info.start_date ? formatDateRangeIso(info.start_date, info.end_date) : '';
   const country = info.country_iso2 ? countryName(info.country_iso2.toUpperCase(), isZh) : '';
   const location = resolveCompLocation(info, cubingZh, isZh);
-  const tripId = info.country_iso2 === 'CN' && !info.cancelled_at && info.end_date >= formatCompDateTime(new Date().toISOString(), 'Asia/Shanghai').slice(0, 10) ? compId : undefined;
+  const tripId = !info.provisional && info.country_iso2 === 'CN' && !info.cancelled_at && info.end_date >= formatCompDateTime(new Date().toISOString(), 'Asia/Shanghai').slice(0, 10) ? compId : undefined;
+  const preview = tripId && info.city ? {
+    name: localizeCompName(compId, decodeEntities(info.name), isZh, { date: info.start_date, explicitNameZh: cubingZh?.nameZh }),
+    destination: localizeCity(info.city.split(',')[0].trim(), isZh, info.country_iso2),
+    startDate: info.start_date, endDate: info.end_date,
+  } : undefined;
   const cityStr = [info.city ? localizeCity(info.city, isZh, info.country_iso2) : '', country].filter(Boolean).join(tr({ zh: '，', en: ', ' }));
   const todayIso = formatCompDateTime(new Date().toISOString(), zone).slice(0, 10);
   const isPast = (iso: string) => !!iso && iso.slice(0, 10) < todayIso;
@@ -2659,9 +2650,9 @@ function CompInfoPanel({
     rows.push({ label: tr({ zh: '城市', en: 'City' }), value: cityStr });
   }
   if (location.hasLocalizedAddress) {
-    rows.push({ label: tr({ zh: '地点', en: 'Location' }), hideLabel: true, value: <CompAddress tripId={tripId} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
+    rows.push({ label: tr({ zh: '地点', en: 'Location' }), hideLabel: true, value: <CompAddress tripId={tripId} preview={preview} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
   } else {
-    if (location.address) rows.push({ label: tr({ zh: '地址', en: 'Address' }), value: <CompAddress tripId={tripId} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
+    if (location.address) rows.push({ label: tr({ zh: '地址', en: 'Address' }), value: <CompAddress tripId={tripId} preview={preview} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
     if (info.venue_details) rows.push({ label: tr({ zh: '详情', en: 'Details'
     }), value: renderWcaText(info.venue_details) });
   }

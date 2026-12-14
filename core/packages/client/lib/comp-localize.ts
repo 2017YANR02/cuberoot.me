@@ -26,7 +26,7 @@ export function resolveCompLocation(
   return {
     address,
     hasLocalizedAddress: !!localizedAddress,
-    text: localizedAddress ? address : [city, address].filter(Boolean).join(' · '),
+    text: localizedAddress ? address : [city, address].filter(Boolean).join(' '),
   };
 }
 

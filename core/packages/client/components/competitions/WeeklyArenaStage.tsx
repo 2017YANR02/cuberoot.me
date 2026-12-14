@@ -97,7 +97,7 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
           <span role="status" className="weekly-last-result">
             {t('上一把', 'Last solve')} <strong>{weeklyAttemptTime(previous, project)}</strong>
             {previous.invalidated && <span>{t('已剔除，未计入榜单', 'Excluded from standings')}</span>}
-            {previous.reviewRequired && <span>{t('待复核，暂未计入榜单', 'Under review · excluded from standings')}</span>}
+            {previous.reviewRequired && <span>{t('待复核，暂未计入榜单', 'Under review, excluded from standings')}</span>}
           </span>
           {completed?.enteredTop20 && after?.qualified && <span className="weekly-result-gain">
             <Check size={14} aria-hidden />{t('计入我的最快 20 把', 'Counts toward your fastest 20')}

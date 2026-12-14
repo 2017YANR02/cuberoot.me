@@ -360,7 +360,7 @@ function LuckyLimitPageInner() {
           <section className="lucky-headline">
             <div className="lucky-headline-left">
               <div className="lucky-headline-eyebrow">
-                {(isZh ? `三阶 · ${formatYear(year)} 运气预测` : `3x3 · ${formatYear(year)} luck forecast`)}
+                {(isZh ? `三阶 ${formatYear(year)} 运气预测` : `3x3 ${formatYear(year)} luck forecast`)}
               </div>
               <div className="lucky-headline-time">
                 {formatVal(row333.timeCeil, row333.ev.scale)}
@@ -376,7 +376,7 @@ function LuckyLimitPageInner() {
                 label={tr({ zh: '累积打乱数 (个)', en: 'Cumulative scrambles'
                 })}
                 value={formatBigN(row333.N)}
-                hint={(isZh ? `2003-${Math.round(year)}, 含备用` : `2003–${Math.round(year)} · incl. backups`)}
+                hint={(isZh ? `2003-${Math.round(year)}, 含备用` : `2003–${Math.round(year)} incl. backups`)}
               />
               <Stat
                 label={tr({ zh: '期望最幸运 d', en: 'Expected min depth'
@@ -526,7 +526,7 @@ function LuckyLimitPageInner() {
 
         <footer className="pred-footer">
           <div>
-            {tr({ zh: '深度分布: cube20.org / Rokicki / Korf / Pochmann / Scherphuis  比赛数: WCA results dump', en: 'Depth distributions: cube20.org / Rokicki / Korf / Pochmann / Scherphuis · Comp counts: WCA results dump'
+            {tr({ zh: '深度分布: cube20.org / Rokicki / Korf / Pochmann / Scherphuis  比赛数: WCA results dump', en: 'Depth distributions: cube20.org / Rokicki / Korf / Pochmann / Scherphuis, Comp counts: WCA results dump'
             })}
           </div>
         </footer>
