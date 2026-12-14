@@ -2,12 +2,12 @@
 
 import { parseAsString, useQueryStates } from 'nuqs';
 import DevTopbar from '../_shared/DevTopbar';
-import MoreToggle from '@/components/MoreToggle';
 import Link from '@/components/AppLink';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { useIsAdmin } from '@/lib/auth-store';
 import ReferenceCatalog from '../_shared/ReferenceCatalog';
+import ReferenceFooter from '../_shared/ReferenceFooter';
 import { tr } from '@/i18n/tr';
 import { PUBLIC_SECTIONS, PUBLIC_TOPICS } from './public-catalog';
 import {
@@ -524,6 +524,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/round/:event/:round', g: 'proof', zh: '粗饼单轮成绩刷新', en: 'Cubing China round refresh' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/stream', g: 'proof', c: 'no-store', zh: '粗饼成绩更新事件', en: 'Cubing China live result events' },
   { d: 'live', m: 'GET', p: '/v1/cubing-live-stream/:slug', g: 'proof', zh: '实时成绩流(SSE)', en: 'Live result stream (SSE)' },
+  { d: 'live', m: 'POST', p: '/v1/search/diagnostics', g: 'public', c: 'no-store', zh: '上报搜索索引加载失败', en: 'Report search index load failures' },
   { d: 'live', m: 'GET', p: '/v1/cubing-registration', g: 'public', zh: '粗饼比赛报名时间与满员状态', en: 'Cubing China registration times and capacity state' },
   { d: 'live', m: 'GET', p: '/v1/cubing-zh/:wcaId', g: 'public', zh: '国内选手中文信息', en: 'CN cuber Chinese info' },
 
@@ -1582,26 +1583,32 @@ export default function ApiCatalogPage() {
       </ReferenceCatalog>
     )}
 
-    <footer className="dev-reference-page-footer">
-      {scope === 'public' ? <>
-        <Link href="/dev/wca-rest-api">WCA REST API</Link>
-        <Link href="/dev/wcif">WCIF</Link>
-        <Link href="/dev/wca-export">{t('WST 数据导出', 'WST export')}</Link>
-        <details className="dev-reference-maintenance">
-          <MoreToggle as="summary">{t('使用说明', 'Usage notes')}</MoreToggle>
-          <p>{t(
-            '所有公开接口均挂在 https://api.cuberoot.me，无需账号登录，并已对外部网页开放无凭据跨域访问。请合理缓存响应并遵守限流与 Retry-After 提示。',
-            'All public endpoints are served from https://api.cuberoot.me without sign-in and support credential-less cross-origin browser requests. Cache responses responsibly and respect rate limits and Retry-After headers.',
-          )}</p>
-        </details>
-      </> : <>
-        <Link href="/dev/schema">{t('数据库', 'Database')}</Link>
-        <Link href="/dev/architecture">{t('系统架构', 'Architecture')}</Link>
-        <details className="dev-reference-maintenance">
-          <MoreToggle as="summary">{t('调用与维护约定', 'Calling & maintaining the API')}</MoreToggle>
-          <p>{t('前端请求通过 apiUrl() 生成地址，避免硬编码域名。公开接口无需凭据；登录和管理员接口只在对应授权下调用，凭据不放进 URL。Hono 端点以 core/apps/api/src 的挂载和处理逻辑为准。FMC 由 nginx 转发到独立求解服务。新增或修改端点时同步本目录。', 'Build client request URLs with apiUrl() instead of hardcoding the origin. Public endpoints need no credentials; authenticated and admin calls require the corresponding authorization. Keep credentials out of URLs. Hono endpoint contracts follow the mounts and handlers in core/apps/api/src. Nginx forwards FMC requests to a separate solver service. Update this catalog when endpoints change.')}</p>
-        </details>
-      </>}
-    </footer>
+    {scope === 'public' ? (
+      <ReferenceFooter
+        key="public-footer"
+        links={<>
+          <Link href="/dev/wca-rest-api">WCA REST API</Link>
+          <Link href="/dev/wcif">WCIF</Link>
+          <Link href="/dev/wca-export">{t('WST 数据导出', 'WST export')}</Link>
+        </>}
+        noteLabel={t('使用说明', 'Usage notes')}
+      >
+        <p>{t(
+          '所有公开接口均挂在 https://api.cuberoot.me，无需账号登录，并已对外部网页开放无凭据跨域访问。请合理缓存响应并遵守限流与 Retry-After 提示。',
+          'All public endpoints are served from https://api.cuberoot.me without sign-in and support credential-less cross-origin browser requests. Cache responses responsibly and respect rate limits and Retry-After headers.',
+        )}</p>
+      </ReferenceFooter>
+    ) : (
+      <ReferenceFooter
+        key="internal-footer"
+        links={<>
+          <Link href="/dev/schema">{t('数据库', 'Database')}</Link>
+          <Link href="/dev/architecture">{t('系统架构', 'Architecture')}</Link>
+        </>}
+        noteLabel={t('调用与维护约定', 'Calling & maintaining the API')}
+      >
+        <p>{t('前端请求通过 apiUrl() 生成地址，避免硬编码域名。公开接口无需凭据；登录和管理员接口只在对应授权下调用，凭据不放进 URL。Hono 端点以 core/apps/api/src 的挂载和处理逻辑为准。FMC 由 nginx 转发到独立求解服务。新增或修改端点时同步本目录。', 'Build client request URLs with apiUrl() instead of hardcoding the origin. Public endpoints need no credentials; authenticated and admin calls require the corresponding authorization. Keep credentials out of URLs. Hono endpoint contracts follow the mounts and handlers in core/apps/api/src. Nginx forwards FMC requests to a separate solver service. Update this catalog when endpoints change.')}</p>
+      </ReferenceFooter>
+    )}
   </main>;
 }

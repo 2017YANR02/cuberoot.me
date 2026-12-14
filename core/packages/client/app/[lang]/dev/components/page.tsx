@@ -2,10 +2,10 @@
 
 import DevTopbar from '../_shared/DevTopbar';
 import Link from '@/components/AppLink';
-import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import ReferenceCatalog from '../_shared/ReferenceCatalog';
+import ReferenceFooter from '../_shared/ReferenceFooter';
 import { CATALOG, CATEGORIES, EXTRA_DEMOS } from './_catalog';
 import './components_gallery.css';
 
@@ -28,11 +28,11 @@ export default function CodeComponentsPage() {
         </>;
       }}
     </ReferenceCatalog>
-    <footer className="dev-reference-page-footer"><Link href="/dev/utils">{t('Hooks 与工具函数', 'Hooks & utilities')}</Link>
-    <details className="dev-reference-maintenance">
-      <MoreToggle as="summary">{t('维护组件目录', 'Maintaining the catalog')}</MoreToggle>
+    <ReferenceFooter
+      links={<Link href="/dev/utils">{t('Hooks 与工具函数', 'Hooks & utilities')}</Link>}
+      noteLabel={t('维护组件目录', 'Maintaining the catalog')}
+    >
       <p>{t('组件登记在 _catalog.tsx。保留双语用途、导入路径和必要限制；能独立运行的组件可补充示例，需要业务数据或权限的组件保留接入说明。', 'Register components in _catalog.tsx with bilingual purposes, imports and constraints. Add demos for standalone components and integration notes for those requiring business data or permissions.')}</p>
-    </details>
-    </footer>
+    </ReferenceFooter>
   </main>;
 }

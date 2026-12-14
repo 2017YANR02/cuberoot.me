@@ -2,9 +2,9 @@
 
 import DevTopbar from '../_shared/DevTopbar';
 import Link from '@/components/AppLink';
-import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import ReferenceCatalog from '../_shared/ReferenceCatalog';
+import ReferenceFooter from '../_shared/ReferenceFooter';
 import { CATALOG, UCATS } from './_catalog';
 
 export default function CodeUtilsPage() {
@@ -21,11 +21,11 @@ export default function CodeUtilsPage() {
         {entry.usage && <><h3>{t('调用示例', 'Example')}</h3><pre><code>{entry.usage}</code></pre></>}
       </>}
     </ReferenceCatalog>
-    <footer className="dev-reference-page-footer"><Link href="/dev/components">{t('组件库', 'Component library')}</Link>
-    <details className="dev-reference-maintenance">
-      <MoreToggle as="summary">{t('维护工具目录', 'Maintaining the catalog')}</MoreToggle>
+    <ReferenceFooter
+      links={<Link href="/dev/components">{t('组件库', 'Component library')}</Link>}
+      noteLabel={t('维护工具目录', 'Maintaining the catalog')}
+    >
       <p>{t('目录由 _catalog.tsx 提供。新增或修改公共工具时，同步用途、真实类型签名与导入路径；参数约束和调用示例随条目保留。', 'The catalog comes from _catalog.tsx. Keep purposes, actual type signatures and imports in sync when public utilities change, including constraints and examples.')}</p>
-    </details>
-    </footer>
+    </ReferenceFooter>
   </main>;
 }

@@ -80,7 +80,13 @@
 .dev-reference-page-heading h1 { font-size: 26px; font-weight: 700; margin: 0; }
 .dev-reference-page-footer { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; margin: 0; font-size: 14px; }
 .dev-reference-page-footer a { color: var(--accent); }
-.dev-reference-maintenance { margin: 0; font-size: 14px; line-height: 1.75; }
+.dev-reference-page-footer--anchored { flex-direction: column; align-items: stretch; gap: 0; }
+.dev-reference-footer-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; }
+.dev-reference-maintenance-toggle { font-size: 14px; color: var(--foreground); }
+.dev-reference-maintenance-body { padding-bottom: 12px; font-size: 14px; line-height: 1.75; color: var(--muted-foreground); }
+.dev-reference-maintenance-body p { max-width: 840px; margin: 0; }
+.dev-reference-maintenance-body p + p { margin-top: 8px; }
+.dev-reference-maintenance { flex: 1 0 100%; margin: 0; font-size: 14px; line-height: 1.75; }
 .dev-reference-maintenance p { max-width: 840px; margin-top: 12px; }
 @media (max-width: 700px) { .dev-reference-page { gap: 12px; } }
 
