@@ -48,14 +48,15 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, communication, overview, desktopDevices, ci, links
+    case dashboard, workspace, communication, overview, desktopDevices, videoTools, ci, links
     var id: Self { self }
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
         case .workspace: localized("控制台", "Console")
         case .communication: localized("协作", "Collaboration")
-        case .desktopDevices: localized("桌面联动", "Desktop Devices")
+        case .videoTools: localized("视频工具", "Video Tools")
+        case .desktopDevices: localized("屏幕共享", "Screen Sharing")
         case .overview: localized("设备", "Devices")
         case .ci: "CI/CD"
         case .links: localized("网址", "Links")
@@ -66,6 +67,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .dashboard: "rectangle.3.group"
         case .workspace: "square.grid.2x2"
         case .communication: "text.bubble"
+        case .videoTools: "film"
         case .desktopDevices: "display.2"
         case .overview: "iphone"
         case .ci: "arrow.triangle.branch"
@@ -238,6 +240,37 @@ private struct CachedCommunication {
     let guest: Bool
 }
 
+private struct WindowDragButton: View {
+    @ObservedObject private var assist = WindowDragAssist.shared
+
+    private var label: String {
+        switch assist.state {
+        case .off: return localized("恢复窗口拖动", "Restore Dragging")
+        case .awaitingAccess: return localized("等待授权", "Awaiting Access")
+        case .on: return localized("关闭拖动辅助", "Stop Drag Assist")
+        }
+    }
+
+    var body: some View {
+        Button(action: assist.toggle) {
+            Label {
+                Text(label)
+                    .lineLimit(1).minimumScaleFactor(0.85)
+            } icon: {
+                Image(systemName: assist.state == .on ? "checkmark.circle" : assist.state == .awaitingAccess ? "hourglass" : "macwindow")
+                    .foregroundStyle(Color.accentColor)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(assist.state == .awaitingAccess
+              ? localized("请在「设备控制和数据访问」中允许 CubeRoot Dev。点此取消等待。", "Allow CubeRoot Dev in Accessibility. Click to cancel.")
+              : localized("标题栏拖不动时辅助移动窗口。退出 CubeRoot Dev 后自动停止。", "Helps move windows when title bar dragging stalls. Stops when you quit CubeRoot Dev."))
+    }
+}
+
 private struct WorkbenchSidebar: View {
     @ObservedObject var selection: SidebarSelection
     let open: (WorkbenchPage) -> Void
@@ -264,8 +297,10 @@ private struct WorkbenchSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .modifier(WorkbenchScrollIndicator())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
+                WindowDragButton().padding(.bottom, 12)
                 Text(localized("团队入口", "Team Resources"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color(nsColor: .secondaryLabelColor))
@@ -303,7 +338,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private var pendingAppearance: WorkbenchAppearance?
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
-    private var desktopPanel: NSHostingView<DesktopDevices>?
+    private var nativePanel: NSView?
     private var workbenchView: WKWebView?
     private static let employeeWorkspacePath = (prefersChinese ? "/zh" : "") + "/admin/team?section=hub"
     private static let workspaceProductionKey = "CubeRootEmployeeWorkspaceUsesProduction"
@@ -434,6 +469,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             origin = url
             let configuration = WKWebViewConfiguration()
             let bridge = configuration.userContentController
+            bridge.addUserScript(WorkbenchScrollIndicator.webScript)
             bridge.add(self, name: "workbenchPage")
             bridge.add(self, name: "workbenchHoursRequest")
             bridge.add(self, name: "workbenchDashboardCache")
@@ -1030,6 +1066,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         web.stopLoading()
         let controller = web.configuration.userContentController
         controller.add(self, name: "workbenchStaffSession")
+        controller.addUserScript(WorkbenchScrollIndicator.webScript)
         controller.addUserScript(disableSiteChrome)
         controller.addUserScript(WKUserScript(
             source: "window.workbenchAccountToolbar = true;",
@@ -1115,10 +1152,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             clearAppearanceTransition(applyPending: true)
         }
         updateCommunicationToolbar()
-        if page != .desktopDevices {
-            desktopPanel?.removeFromSuperview()
-            desktopPanel = nil
-        }
+        nativePanel?.removeFromSuperview()
+        nativePanel = nil
         if page != .workspace {
             if employeeWorkspace.isViewLoaded { employeeWorkspace.view.isHidden = true }
             clearWorkspaceLoading()
@@ -1129,12 +1164,14 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
-            if page == .desktopDevices {
-                let panel = desktopPanel ?? NSHostingView(rootView: DesktopDevices())
+            if page == .desktopDevices || page == .videoTools {
+                let panel: NSView = page == .videoTools
+                    ? NSHostingView(rootView: VideoFPSPanel())
+                    : NSHostingView(rootView: DesktopDevices())
                 panel.frame = container.bounds
                 panel.autoresizingMask = [.width, .height]
                 if panel.superview == nil { container.addSubview(panel, positioned: .above, relativeTo: nil) }
-                desktopPanel = panel
+                nativePanel = panel
                 workbenchView.isHidden = true
                 return
             }
@@ -1174,6 +1211,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         // The authenticated website surface receives no local developer-tool bridge.
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(self, name: "workbenchStaffSession")
+        configuration.userContentController.addUserScript(WorkbenchScrollIndicator.webScript)
         configuration.userContentController.addUserScript(disableSiteChrome)
         configuration.userContentController.addUserScript(WKUserScript(source: """
           window.workbenchAccountToolbar = true;
@@ -1439,8 +1477,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             }
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
-                if selection.page != .communication, selection.page != .workspace, selection.page != .desktopDevices,
-                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices {
+                if selection.page != .communication, selection.page != .workspace, nativePanel == nil,
+                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools {
                     selection.page = page
                 }
             } else if message.name == "workbenchHoursRequest",
@@ -1536,6 +1574,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         hoursDays = days
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(self, name: "workbenchHours")
+        configuration.userContentController.addUserScript(WorkbenchScrollIndicator.webScript)
         configuration.userContentController.addUserScript(disableSiteChrome)
         if !signIn {
             configuration.userContentController.addUserScript(WKUserScript(source: """

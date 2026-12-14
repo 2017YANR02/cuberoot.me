@@ -327,9 +327,20 @@ private struct DestinationRow:View {
     let device:DeviceFolder
     let model:Transfers
     @State private var highlighted=false
+    @ViewBuilder private var thumbnail: some View {
+#if SHARE
+        Image(systemName:"desktopcomputer").font(.title2).foregroundStyle(Color.accentColor)
+#else
+        if let item = DesktopComputer.allCases.first(where: { device.name.localizedCaseInsensitiveContains($0.name) }) {
+            ComputerPhoto(computer:item).frame(width:66, height:46)
+        } else {
+            Image(systemName:"folder").font(.title2).foregroundStyle(Color.accentColor)
+        }
+#endif
+    }
     var body:some View {
         HStack(spacing:12){
-            Image(systemName:"desktopcomputer").font(.title2).foregroundStyle(Color.accentColor)
+            thumbnail
             VStack(alignment:.leading,spacing:3){
                 Text(device.name).fontWeight(.medium)
                 Text(device.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
