@@ -495,7 +495,7 @@ function AnalyzePageInner() {
 
   return (
     <div className="analyze-page">
-      <SolveTabs puzzle="3x3" mode="solve" sub={tool} />
+      <SolveTabs puzzle="3x3" mode="solve" sub={tool} scramble={scramble} />
 
       {/* 来源切换 + 综合配置同处一条可换行的 flex 线:窄了自然折,宽了「WCA 真题 / 选源方式 /
           难度 / 最优 / 日期范围」全排一行。配置块用 display:contents 打平进这条线(见 analyze.css)。

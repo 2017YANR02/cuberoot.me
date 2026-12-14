@@ -144,9 +144,10 @@ function SolverPageContent() {
   const distributionActive = event === '333' && searchParams.get('tool') === 'distribution';
 
   if (distributionActive) {
+    const carriedScramble = searchParams.get('scramble')?.replace(/_/g, ' ').trim() || undefined;
     return (
       <div className="scramble-dist-embed scramble-dist-tab">
-        <SolveTabs puzzle="3x3" mode="solve" sub="distribution" />
+        <SolveTabs puzzle="3x3" mode="solve" sub="distribution" scramble={carriedScramble} />
         <ScrambleStatsPage embedded />
       </div>
     );

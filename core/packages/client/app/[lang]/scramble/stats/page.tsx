@@ -362,6 +362,8 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
     'event', // 共享键:不前缀,跟随顶部项目选择器(SolveTabs)切项目。
     parseAsString.withDefault('333').withOptions({ history: 'replace' }),
   );
+  const [carriedScrambleParam] = useQueryState('scramble', parseAsString);
+  const carriedScramble = carriedScrambleParam?.replace(/_/g, ' ').trim() || undefined;
   // 合并同打乱项目(?merge):filter 性质 → replace,不堆历史。
   // 默认合并(三阶族折叠成 333 一个池)——但若挂载时 URL 已显式指向某个三阶族成员
   //(333bf/oh/ft/mbf/fm,常来自顶部 SolveTabs 直接选「三盲」等),说明用户就是要看该项目本身,
@@ -1326,7 +1328,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
       </div>
       {/* SolveTabs 在 dist 模式下只剩 3×3 子标签(最优解 / 分布 / 阶段 / CFOP / DR);项目行由上面那个
           PuzzlePicker 承担,不重复渲染,故非 3×3 时它是空的 —— 直接不挂。 */}
-      {!embedded && distPuzzle === '3x3' && <SolveTabs puzzle={distPuzzle} mode="dist" sub="distribution" />}
+      {!embedded && distPuzzle === '3x3' && <SolveTabs puzzle={distPuzzle} mode="dist" sub="distribution" scramble={carriedScramble} />}
       {dataset === 'wca' && ['222', '333', '333oh', '333bf', '333mbf', '333fm', '333ft'].includes(event) && <NoBarStats event={event} isZh={isZh} />}
       {!embedded && <ExactDistributionCoverage />}
     </div>
