@@ -13,7 +13,7 @@
 // / ongoing comps (or unknown end_date) refresh on a 6h TTL. A null `data` row
 // is a "no schedule" tombstone, so we don't re-download 10MB on every view.
 import { Hono } from 'hono';
-import { CompetitionTripCache } from '@cuberoot/shared/site-assistant';
+import { CompetitionTripCache, validTripTime } from '@cuberoot/shared/site-assistant';
 import { freshTripCompetition } from '../utils/competition_info.js';
 import { getIp } from '../utils/analytics_helpers.js';
 import { checkRateLimit } from '../utils/rate_limit.js';
@@ -172,7 +172,12 @@ export async function serveCompetitionTrip(c: Context, schedule: (id: string, si
   if (!/^[a-z][a-z0-9_]{1,89}20\d{2}$/i.test(id)) return c.json({ error: 'invalid_competition' }, 400);
   const origin = /^[\p{Script=Han}a-zA-Z’' -]{2,64}$/u.test(input) && tripCity(input);
   if (!origin) return c.json({ error: 'invalid_city' }, 400);
-  const key = [id, origin, lang].join('|');
+  const arriveBy = c.req.query('arriveBy') ?? '';
+  const leaveAt = c.req.query('leaveAt') ?? '';
+  if ((arriveBy || leaveAt) && (!validTripTime(arriveBy) || !validTripTime(leaveAt))) {
+    return c.json({ error: 'invalid_time' }, 400);
+  }
+  const key = [id, origin, lang, arriveBy, leaveAt].join('|');
   const refresh = c.req.query('refresh') === '1';
   const info = freshTripCompetition(id);
   if (refresh || info?.cancelled_at) tripCache.delete(key);
@@ -199,7 +204,8 @@ export async function serveCompetitionTrip(c: Context, schedule: (id: string, si
     return JSON.parse(await limitedText(response, 1_000_000));
   };
   try {
-    const { trip, sources, answer } = await standardCompetitionTrip(id, origin, lang, read, fetch, signal, refresh);
+    const { trip, sources, answer } = await standardCompetitionTrip(id, origin, lang, read, fetch, signal, refresh,
+      arriveBy ? { arriveBy, leaveAt } : undefined);
     if (!trip) return c.json({ error: 'unavailable', message: answer }, 422);
     tripCache.set(key, { trip, sources });
     return c.json({ trip, sources });

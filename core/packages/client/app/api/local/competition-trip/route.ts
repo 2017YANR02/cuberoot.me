@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { CompetitionTripCache } from '@cuberoot/shared/site-assistant';
+import { CompetitionTripCache, validTripTime } from '@cuberoot/shared/site-assistant';
 
 export const runtime = 'nodejs';
 const exec = promisify(execFile);
@@ -25,7 +25,12 @@ export async function GET(request: Request) {
   if (!/^[a-z][a-z0-9_]{1,89}20\d{2}$/i.test(id)) return Response.json({ error: 'invalid_competition' }, { status: 400, headers });
   if (!/^[\p{Script=Han}a-zA-Z’' -]{2,64}$/u.test(origin)) return Response.json({ error: 'invalid_city' }, { status: 400, headers });
 
-  const key = [id, origin, lang].join('|');
+  const arriveBy = params.get('arriveBy') ?? '';
+  const leaveAt = params.get('leaveAt') ?? '';
+  if ((arriveBy || leaveAt) && (!validTripTime(arriveBy) || !validTripTime(leaveAt))) {
+    return Response.json({ error: 'invalid_time' }, { status: 400, headers });
+  }
+  const key = [id, origin, lang, arriveBy, leaveAt].join('|');
   if (params.get('refresh') === '1') trips.delete(key);
   const hit = trips.get(key);
   if (hit) return Response.json(hit, { headers });
@@ -39,7 +44,7 @@ export async function GET(request: Request) {
     // as the route itself. Keep this development CLI out of the web bundle.
     const { resolveWorkspacePath } = await import('../../../../../../scripts/resolve-workspace-path.mjs');
     const core = resolve(/* turbopackIgnore: true */ process.cwd(), '../..');
-    const { stdout } = await exec(process.execPath, ['--import', 'tsx', 'scripts/preview-competition-trip.ts', id, origin, lang], {
+    const { stdout } = await exec(process.execPath, ['--import', 'tsx', 'scripts/preview-competition-trip.ts', id, origin, lang, arriveBy, leaveAt], {
       cwd: resolve(core, resolveWorkspacePath('@cuberoot/server', core)),
       env: { NODE_ENV: 'development', PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
       signal: request.signal, timeout: 15_000, maxBuffer: 256 * 1024, windowsHide: true,

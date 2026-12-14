@@ -6,7 +6,7 @@ import { serveCompetitionTrip } from '../src/routes/wca_schedule.js';
 import { wcaFetch } from '../src/utils/wca_source.js';
 
 if (process.env.NODE_ENV !== 'development') throw new Error('Development only');
-const [id, origin, lang] = process.argv.slice(2);
+const [id, origin, lang, arriveBy = '', leaveAt = ''] = process.argv.slice(2);
 const app = new Hono();
 app.get('/wca/comp/:id/trip', c => serveCompetitionTrip(c, async (compId, signal) => {
   const wcif = await wcaFetch('https://www.worldcubeassociation.org/api/v0/competitions/' + compId + '/wcif/public', { signal });
@@ -16,5 +16,5 @@ app.get('/wca/comp/:id/trip', c => serveCompetitionTrip(c, async (compId, signal
 
 // Keep structured output separate from the normal source diagnostics.
 console.log = console.error;
-const response = await app.request('/wca/comp/' + encodeURIComponent(id) + '/trip?' + new URLSearchParams({ origin, lang }));
+const response = await app.request('/wca/comp/' + encodeURIComponent(id) + '/trip?' + new URLSearchParams({ origin, lang, arriveBy, leaveAt }));
 process.stdout.write(JSON.stringify({ status: response.status, body: await response.json() }));

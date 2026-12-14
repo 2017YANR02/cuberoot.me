@@ -754,14 +754,17 @@ it('renders the overnight itinerary as linked cards and keeps the copy text out 
   expect(card.textContent).toContain('东莞十年赛');
   expect(card.textContent).not.toContain('Dongguan');
   expect(document.querySelector('.site-assistant-prose')).toBeNull();
-  expect(card.querySelector('[data-risk="tight"]')?.textContent).toContain('07:24 到场仅余 6 分钟');
-  expect(card.querySelector('[data-risk="miss"]')?.textContent).toContain('不建议赶差 12 分钟');
+  expect(card.querySelector('[data-risk="tight"]')?.querySelector('.ct-verdict')?.textContent).toContain('07:24 到场');
+  expect(card.querySelector('[data-risk="tight"]')?.querySelector('.ct-badge')?.textContent).toBe('仅余 6 分钟');
+  expect(card.querySelector('[data-risk="miss"]')?.querySelector('.ct-verdict')?.textContent).toContain('不建议赶');
+  expect(card.querySelector('[data-risk="miss"]')?.querySelector('.ct-badge')?.textContent).toBe('差 12 分钟');
   expect(card.querySelectorAll('sup')).toHaveLength(2);
   expect(card.querySelector('a.ct-code')?.textContent).toBe('D931');
   expect(card.querySelector('a.ct-code')?.getAttribute('href')).toContain('train.qunar.com');
   expect([...card.querySelectorAll<HTMLAnchorElement>('.ct-rail-links a')].map(a => decodeURI(a.href))).toEqual([
     'https://kyfw.12306.cn/otn/leftTicket/init?linktypeid=dc&fs=上海虹桥,AOH&ts=虎门,IUQ&date=2026-12-19&flag=N,N,Y',
     'https://kyfw.12306.cn/otn/leftTicket/init?linktypeid=dc&fs=虎门,IUQ&ts=上海虹桥,AOH&date=2026-12-20&flag=N,N,Y',
+    'https://kyfw.12306.cn/otn/leftTicket/init?linktypeid=dc&fs=虎门,IUQ&ts=上海虹桥,AOH&date=2026-12-21&flag=N,N,Y',
   ]);
   const directions = card.querySelector('details')!;
   expect(directions.open).toBe(false);

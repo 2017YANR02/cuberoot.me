@@ -197,3 +197,62 @@ it('refreshes only station codes, deduplicates reads and retains the last valid 
   expect(stationCode('测试新站')).toBe('XYZ');
   expect(stationCode('不存在的站')).toBeUndefined();
 });
+
+it('compares multiple city stations in one fetch, avoids 04:32 defaults, and surfaces both plans plus alternatives', async () => {
+  const hzId = 'HangzhouWinter2026';
+  const hzRead = async (url: string) => {
+    if (url.endsWith('/' + hzId)) {
+      return { id: hzId, name: 'Hangzhou Winter 2026', country_iso2: 'CN', city: 'Hangzhou',
+        start_date: '2026-12-19', end_date: '2026-12-19', use_wca_registration: false,
+        external_registration_page: 'https://cubing.com/competition/Hangzhou-Winter-2026/registration' };
+    }
+    if (url.endsWith('/Hangzhou-Winter-2026')) {
+      return {
+        id: 2, alias: 'Hangzhou-Winter-2026', wcaCompetitionId: hzId, status: 'active', nameZh: '2026杭州冬季赛',
+        locations: [{ id: 1, regionIso2: 'CN', venueZh: '杭州赛场' }],
+        firstScheduleStartTime: '2026-12-19T00:00:00Z', lastScheduleEndTime: '2026-12-19T09:30:00Z',
+        i18nAttributes: [{ key: 'travel', locale: 'zh', value:
+          '<h3>杭州南站</h3><p>约 30 分钟</p><h3>杭州东站</h3><p>约 50 分钟</p><h3>杭州西站</h3><p>约 85 分钟</p>' }],
+      };
+    }
+    throw new Error('unexpected ' + url);
+  };
+  const fetched: string[] = [];
+  const hzRail = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    fetched.push(url);
+    const body = url.includes('hangzhou-to-shanghai')
+      ? row('G7320', '杭州东', '上海虹桥', '19T19:00', '19T19:45')
+        + row('D2290', '杭州南', '上海虹桥', '19T19:26', '19T20:42')
+      : url.endsWith('/2026-12-19')
+        ? row('D61', '上海松江', '杭州南', '19T04:32', '19T06:19')
+        : row('G7531', '上海虹桥', '杭州东', '18T19:30', '18T20:15')
+          + row('G7533', '上海松江', '杭州南', '18T19:10', '18T20:57');
+    return new Response('<link rel="canonical" href="' + url + '">' + body, { headers: { 'content-type': 'text/html' } });
+  });
+  const res = await standardCompetitionTrip(hzId, '上海', 'zh', hzRead, hzRail, signal);
+  // All three Hangzhou stations share one city-level fetch per date (18th, 19th, return 19th = 3 calls).
+  expect(fetched).toHaveLength(3);
+  expect(fetched.every(url => url.includes('hangzhou'))).toBe(true);
+  // Prefers night_before (G7531 via 杭州东, 45m+50m=95m) over 04:32 same-day D61 and slower 杭州南 G7533 (107m+30m=137m).
+  expect(res.trip?.rail?.defaultPlan).toBe('night_before');
+  expect(res.trip?.rail?.outbound?.code).toBe('G7531');
+  expect(res.trip?.rail?.outbound?.to).toBe('杭州东');
+  expect(res.trip?.rail?.outbound?.plan).toBe('night_before');
+  // Both plans and alternative trains are retained for one-tap switching.
+  expect(res.trip?.rail?.outboundOptions?.map(t => t.code)).toContain('D61');
+  expect(res.trip?.rail?.outboundOptions?.find(t => t.code === 'D61')?.plan).toBe('same_day');
+  expect(res.trip?.rail?.outboundOptions?.map(t => t.code)).toContain('G7533');
+  // Return also picks faster door-to-door 杭州东 G7320 and keeps 杭州南 D2290 as alternative.
+  expect(res.trip?.rail?.inbound?.code).toBe('G7320');
+  expect(res.trip?.rail?.inboundOptions?.map(t => t.code)).toContain('D2290');
+});
+
+it('reports the expected 15-day 12306 sale date when a competition is outside the timetable window', async () => {
+  vi.setSystemTime(new Date('2026-11-15T08:00:00Z'));
+  const res = await standardCompetitionTrip(id, '上海', 'zh', read, rail, signal);
+  expect(res.trip?.rail?.outboundStatus).toBe('outside_window');
+  expect(res.trip?.rail?.saleDate).toBe('2026-12-06');
+  expect(res.answer).toContain('2026-12-06');
+  expect(rail).not.toHaveBeenCalled();
+});

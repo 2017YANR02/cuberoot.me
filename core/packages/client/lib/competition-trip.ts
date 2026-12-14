@@ -1,12 +1,12 @@
-import { CompetitionTripCache, type TripResult } from '@cuberoot/shared/site-assistant';
+import { CompetitionTripCache, type TripResult, type TripTimes } from '@cuberoot/shared/site-assistant';
 import { apiUrl } from '@/lib/api-base';
 
 const trips = new CompetitionTripCache(12);
 type TripReply = TripResult | { error: string; message?: string };
 const pending = new Map<string, Promise<TripReply>>();
 
-export function tripUrl(id: string, origin: string, lang: string) {
-  const query = new URLSearchParams({ origin, lang, v: '2' });
+export function tripUrl(id: string, origin: string, lang: string, times?: TripTimes) {
+  const query = new URLSearchParams({ origin, lang, ...times, v: '3' });
   if (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_CUBEROOT_LOCAL_DB !== '1') {
     query.set('id', id);
     return '/api/local/competition-trip?' + query;

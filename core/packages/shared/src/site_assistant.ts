@@ -351,7 +351,14 @@ export function assistantOpenTarget(question:string):string|undefined {
 }
 /** Published itinerary. All timestamps are China-local YYYY-MM-DD HH:mm. */
 export { CompetitionTripCache, TRIP_CACHE_MS, type TripResult } from './competition_trip_cache';
+export type TripTimes = { arriveBy: string; leaveAt: string };
+export function validTripTime(value: string) {
+  return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+export type CompetitionTripPlanKind = 'same_day' | 'night_before';
 export interface CompetitionTripTrain {
+  seats?: { name: string; stock: string; available: boolean }[];
+  updatedAt?: string;
   code: string;
   from: string;
   to: string;
@@ -362,6 +369,14 @@ export interface CompetitionTripTrain {
   fare?: string;
   /** Minutes remaining after all buffers. A negative value misses the target. */
   marginMinutes?: number;
+  /** Timetable source page URL for this candidate train. */
+  sourceUrl?: string;
+  /** Matched destination station transfer info when comparing multiple stations. */
+  transfer?: CompetitionTransfer;
+  /** Estimated venue arrival time (YYYY-MM-DD HH:mm) for same-day outbound trains. */
+  venueArrival?: string;
+  /** Outbound arrival strategy: arrives competition day vs arrives the day before. */
+  plan?: CompetitionTripPlanKind;
 }
 export interface CompetitionTransfer { name: string; mins?: number; via?: string }
 /** A suggested search on 12306, independent of timetable availability. */
@@ -381,16 +396,26 @@ export interface CompetitionTrip {
   origin: string;
   destination: string;
   address: string;
-  schedule?: { arriveBy: string; leaveAt: string; finish: 'event' | 'day' | 'fallback' };
+  schedule?: { arriveBy: string; leaveAt: string; finish: 'event' | 'day' | 'fallback' | 'manual' };
   localDirections?: string;
   rail?: {
     hub: string;
     transfer?: CompetitionTransfer;
+    /** All verified railway stations from the organizer guide that participated in comparison. */
+    transfers?: CompetitionTransfer[];
     arriveBy?: string;
     departAfter?: string;
     venueArrival?: string;
     outbound?: CompetitionTripTrain;
     inbound?: CompetitionTripTrain;
+    /** Ranked alternative outbound candidates for independent train switching. */
+    outboundOptions?: CompetitionTripTrain[];
+    /** Ranked alternative inbound candidates for independent train switching. */
+    inboundOptions?: CompetitionTripTrain[];
+    /** Recommended default outbound plan when both same_day and night_before exist. */
+    defaultPlan?: CompetitionTripPlanKind;
+    /** Expected 12306 ticket sale start date (YYYY-MM-DD, 15 days inclusive) when outside window. */
+    saleDate?: string;
     /** Oldest successful timetable read, Unix milliseconds. */
     checkedAt?: number;
     outboundQuery?: CompetitionRailQuery;

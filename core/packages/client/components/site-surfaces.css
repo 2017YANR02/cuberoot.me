@@ -247,6 +247,8 @@ body[data-site-scenery] :is(
   .onboarding-compact *,
   .communication-draft,
   .af-hub-search > input[type='text'],
+  .ct-city-input,
+  .ct-time .ct-time-input,
   .staff-handbook-main:has(.onboarding-compact) .workspace-toolbar-select
 )) {
   background-color: var(--glass-surface-bg) !important;

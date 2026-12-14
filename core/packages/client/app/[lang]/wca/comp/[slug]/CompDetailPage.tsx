@@ -2485,6 +2485,22 @@ function CompAddress({ address, isZh, countryIso2, tripId, preview }: {
   }, [user]);
   const location = !user ? null : account?.user === user ? account.location : undefined;
   const nationality = location?.countryIso2?.trim().toUpperCase() ?? '';
+  const [tripSchedule, setTripSchedule] = useState<{ id: string; schedule: TripPreview['schedule'] }>();
+  useEffect(() => {
+    if (!open || !canPlan || !tripId) return;
+    // Reuse the competition page's cached or in-flight schedule without delaying the menu.
+    void prefetchCompSchedule(tripId).then(data => {
+      if (!data?.activities.length) return;
+      const start = Math.min(...data.activities.map(a => Date.parse(a.startTime)));
+      const end = Math.max(...data.activities.map(a => Date.parse(a.endTime)));
+      const beijing = (ms: number) => formatCompDateTime(ms, 'Asia/Shanghai');
+      if (!(end > start) || beijing(start).slice(0, 10) !== preview?.startDate ||
+        beijing(end).slice(0, 10) !== preview?.endDate) return;
+      setTripSchedule({ id: tripId, schedule: {
+        arriveBy: beijing(start - 30 * 60_000), leaveAt: beijing(end + 10 * 60_000), finish: 'day',
+      } });
+    }).catch(() => {});
+  }, [open, canPlan, tripId, preview?.startDate, preview?.endDate]);
   const prepared = useRef<Promise<string> | null>(null);
   useEffect(() => {
     if (!open || !canPlan) return;
@@ -2582,7 +2598,8 @@ function CompAddress({ address, isZh, countryIso2, tripId, preview }: {
           </a>)}
       </div>}
       {canPlan && itinerary && itinerary.id === tripId && itinerary.user === user &&
-        <CompetitionTripDialog compId={itinerary.id} initialOrigin={itinerary.origin} preview={preview} onClosed={() => {
+        <CompetitionTripDialog compId={itinerary.id} initialOrigin={itinerary.origin}
+          preview={preview && tripSchedule?.id === tripId ? { ...preview, schedule: tripSchedule.schedule } : preview} onClosed={() => {
           setItinerary(null);
           triggerRef.current?.focus({ preventScroll: true });
         }}/>}
