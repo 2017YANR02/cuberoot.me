@@ -51,7 +51,7 @@ export function sortDirectoryTags(tags: string[]) {
 
 // Some older preview records appended the teaching method to the name.
 export function catalogInstructorName(name: string, specialties: readonly string[] = []) {
-  const parts = name.trim().split(' \u00b7 ');
+  const parts = name.trim().split(' \u00b7 '); /* allow-middot: 兼容旧版已存数据的匹配值 */
   if (parts.length === 2) {
     const [person, suffix] = parts;
     if (/^(?:测试讲师|Demo Instructor) \d+$/u.test(person) || specialties.includes(suffix)) return platformDisplayText(person);

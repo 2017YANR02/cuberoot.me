@@ -44,12 +44,12 @@ export function createInstructorProfileStarter(): TeacherProfileLayout {
 
 // Match only the original stock text. Punctuation edits to other labels belong to the instructor.
 const legacySamples = new Map([
-  ['虚构奖项（演示）', '虚构奖项 \u00b7 演示'],
-  ['Fictional awards (demo)', 'Fictional awards \u00b7 Demo'],
-  ['微信咨询课程（示例）', '微信 \u00b7 课程咨询（示例）'],
-  ['Lesson enquiries via WeChat (example)', 'WeChat \u00b7 Lesson enquiries (example)'],
-  ['邮件联系合作（示例）', '邮箱 \u00b7 合作联系（示例）'],
-  ['Collaborations via email (example)', 'Email \u00b7 Collaborations (example)'],
+  ['虚构奖项（演示）', '虚构奖项 \u00b7 演示'], /* allow-middot: 兼容旧版已存数据的匹配值 */
+  ['Fictional awards (demo)', 'Fictional awards \u00b7 Demo'], /* allow-middot: 兼容旧版已存数据的匹配值 */
+  ['微信咨询课程（示例）', '微信 \u00b7 课程咨询（示例）'], /* allow-middot: 兼容旧版已存数据的匹配值 */
+  ['Lesson enquiries via WeChat (example)', 'WeChat \u00b7 Lesson enquiries (example)'], /* allow-middot: 兼容旧版已存数据的匹配值 */
+  ['邮件联系合作（示例）', '邮箱 \u00b7 合作联系（示例）'], /* allow-middot: 兼容旧版已存数据的匹配值 */
+  ['Collaborations via email (example)', 'Email \u00b7 Collaborations (example)'], /* allow-middot: 兼容旧版已存数据的匹配值 */
 ]);
 
 function matchesSampleLabel(label?: string, sample?: string) {

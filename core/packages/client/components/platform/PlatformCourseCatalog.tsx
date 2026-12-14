@@ -203,7 +203,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
         // Only remove a duplicated legacy level, never a regular word in the title.
         const originals = [course.title, course.data?.titleZh, course.data?.titleEn, course.data?.title];
         const duplicate = [zh, en].find(label => originals.some(raw =>
-          typeof raw === 'string' && raw.endsWith(` \u00b7 ${label}`) && platformDisplayText(raw) === title));
+          typeof raw === 'string' && raw.endsWith(` \u00b7 ${label}`) && platformDisplayText(raw) === title)); /* allow-middot: 兼容旧版已存数据的匹配值 */
         if (duplicate) title = title.slice(0, -duplicate.length).trimEnd() || title;
         labels.push(t(zh, en));
       }
