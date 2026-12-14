@@ -19,7 +19,7 @@ const TutorialStudio = dynamic(() => import('./studio/TutorialStudio'), { ssr: f
 export default function EditableTutorial({ course, source, defaultChapterIndex = 0 }: {
   course: StudioCourse; source: StudioDocument; defaultChapterIndex?: number;
 }) {
-  const { order, puzzle, scheme, orientation } = tutorialCubeConfig(course);
+  const { context, puzzle, orientation } = tutorialCubeConfig(course);
   const chapters = useMemo(() => courseDocumentChapters(source, undefined, course), [source, course]);
   const { location, navigate } = useLessonLocation(chapters, defaultChapterIndex, puzzle === 'fto');
   const [editing, setEditing] = useQueryState('edit', parseAsBoolean.withDefault(false));
@@ -30,7 +30,7 @@ export default function EditableTutorial({ course, source, defaultChapterIndex =
       ? <TutorialStudio key={course} course={course} source={source}
           initialSelection={{ chapterId: chapters[location.chapterIndex].id, sectionId: location.sectionId }}
           onExit={() => void setEditing(null)} />
-      : <CourseCubeProvider order={order} scheme={scheme} orientation={orientation}>
+      : <CourseCubeProvider value={context}>
           <InteractiveTutorial title={source.title} puzzle={puzzle} orientation={orientation}
             chapters={chapters} location={location} onNavigate={navigate}
             headerAction={canEdit ? <button type="button" className="course-header-edit" onClick={() => void setEditing(true)}>

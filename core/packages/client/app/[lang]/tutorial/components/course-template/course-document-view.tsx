@@ -3,7 +3,7 @@ import FtoPlayback from './FtoPlayback';
 import SectionLinks from './SectionLinks';
 import { tutorialCubeConfig } from './tutorial-cube-config';
 import type { CourseChapter } from '../InteractiveTutorial';
-import { chapterOverview, CourseOverview, Observation, Playback } from './CourseSections';
+import { chapterOverview, CourseOverview, DiagramGallery, Observation, Playback } from './CourseSections';
 import { previewDemo, sectionNavigationTitle, type StudioCourse, type StudioDocument, type StudioSelection } from './studio/studio-model';
 
 export function courseDocumentChapters(document: StudioDocument, preview?: StudioSelection & { fromScene: number; toScene?: number }, course?: StudioCourse): CourseChapter[] {
@@ -13,6 +13,9 @@ export function courseDocumentChapters(document: StudioDocument, preview?: Studi
     sections: chapter.sections.map(section => {
       const { demo, id } = section;
       const title = sectionNavigationTitle(section);
+      if (section.kind === 'gallery') {
+        return { id, title, index: () => <DiagramGallery section={section} /> };
+      }
       if (section.kind === 'reading') {
         return { id, title, content: <div className="four-reduction-reading course-copy">
           <h2><T {...demo.title} /></h2>

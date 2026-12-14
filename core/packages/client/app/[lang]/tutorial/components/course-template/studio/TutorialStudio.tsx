@@ -11,7 +11,7 @@ import { VisualCube } from '@/components/VisualCube';
 import { tr } from '@/i18n/tr';
 import { Axis } from '@cuberoot/visualcube';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
-import { CourseCubeProvider, FtoDiagram, FtoStatePreview, SceneAlg } from '../CourseSections';
+import { CourseCubeProvider, DiagramGallery, FtoDiagram, FtoStatePreview, SceneAlg } from '../CourseSections';
 import { courseDocumentChapters } from '../course-document-view';
 import InteractiveTutorial from '../../InteractiveTutorial';
 import { paintOverrides } from '../piece-focus';
@@ -22,7 +22,7 @@ import { InlineCopy, StudioIconButton, StudioProperties } from './StudioProperti
 import { exportStudioChanges } from './studio-changes';
 import { copyClipboardText } from '@/lib/clipboard';
 import { persistItem } from '@/lib/safe-storage';
-import { tutorialCubeConfig } from '../tutorial-cube-config';
+import { diagramCubeConfig, tutorialCubeConfig } from '../tutorial-cube-config';
 import { buildStageTimeline, cueAnchorAt, resolveCueTiming, segmentAtTime, stageRange, timeAtStep, type CueRange } from './studio-stage-timeline';
 import './studio.css';
 
@@ -40,7 +40,7 @@ const timelineKey = (sceneId: string | undefined, key: string) => JSON.stringify
 const Thumb = memo(function Thumb({ course, snapshot, rotation }: { course: StudioCourse; snapshot: CubeSnapshot & { focusSetup?: string }; rotation?: Demo['sceneRot'] }) {
   const { order, scheme, markers } = tutorialCubeConfig(course);
   if (order === null || !markers) return <FtoDiagram setup={snapshot.setup} alt="" size={96} />;
-  return <VisualCube puzzleSize={order} view="iso" scheme={scheme} setup={snapshot.setup}
+  return <VisualCube puzzleSize={order} view={markers.focusXray ? 'trans' : 'iso'} scheme={scheme} setup={snapshot.setup}
     viewportRotations={rotation ? [[Axis.Y, -rotation.y * degrees], [Axis.X, -rotation.x * degrees], [Axis.Z, -rotation.z * degrees]] : undefined}
     stickerColors={markers.lessonStickerColors(snapshot.focusSetup ?? snapshot.setup, snapshot.focus, snapshot.stickerPaint)} local size={96} alt="" />;
 }, (previous, next) => previous.course === next.course && previous.snapshot.setup === next.snapshot.setup && previous.snapshot.focusSetup === next.snapshot.focusSetup && previous.snapshot.focus === next.snapshot.focus && previous.snapshot.stickerPaint === next.snapshot.stickerPaint && previous.rotation === next.rotation);
@@ -50,7 +50,7 @@ type PreviewRange = { fromScene: number; toScene?: number };
 function LearnerPreview({ document, selection, range, course, close }: {
   document: StudioDocument; selection: StudioSelection; range: PreviewRange; course: StudioCourse; close: () => void;
 }) {
-  const { order, puzzle, scheme, orientation } = tutorialCubeConfig(course);
+  const { context, puzzle, orientation } = tutorialCubeConfig(course);
   const [size, setSize] = useState<'desktop' | 'portrait' | 'landscape'>('desktop');
   const [mount, setMount] = useState<HTMLElement | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -81,7 +81,7 @@ function LearnerPreview({ document, selection, range, course, close }: {
     </header>
     <div className="studio-preview-frame" data-preview-size={size}>
       <iframe ref={frame} title={tr(t('学员端预览', 'Learner preview'))} className="studio-preview-screen" onLoad={prepareFrame} srcDoc="<!doctype html><html><head></head><body></body></html>" />
-      {mount && createPortal(<CourseCubeProvider order={order} scheme={scheme} orientation={orientation}>
+      {mount && createPortal(<CourseCubeProvider value={context}>
         <InteractiveTutorial title={document.title} puzzle={puzzle} orientation={orientation} chapters={chapters}
           location={location} onNavigate={setLocation} catalogHref={`/tutorial/${course}`} practiceEnabled={false} compactLandscapeHeader />
       </CourseCubeProvider>, mount)}
@@ -122,6 +122,9 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   const document = history.present;
   const chapter = document.chapters.find(item => item.id === selection.chapterId) ?? document.chapters[0];
   const section = chapter?.sections.find(item => item.id === selection.sectionId) ?? chapter?.sections[0];
+  const [editingDiagram, setEditingDiagram] = useState<string>();
+  const diagram = section?.kind === 'gallery' ? section.diagrams?.find(item => item.id === editingDiagram) : undefined;
+  const diagramConfig = diagram && diagramCubeConfig(diagram.order);
   const openChapterId = chapter?.id === collapsedChapterId ? undefined : chapter?.id;
   const openSectionId = section?.id === collapsedSectionId ? undefined : section?.id;
   const scene = section?.kind === 'animation' ? section.scenes.find(item => item.id === selection.sceneId) ?? section.scenes[0] : undefined;
@@ -441,7 +444,11 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     else editCallout(hint.localKey, false, { timing }, undefined, hint.sceneId);
   }
 
-  const caption = stage?.summary ?? scene?.note ?? section?.demo.intro;
+  const introEditor = section && <div className="studio-intro">
+    <InlineCopy multiline label={t('小节开头说明', 'Section introduction')} value={section.demo.intro} language={language}
+      onChange={intro => editSection(item => ({ ...item, demo: { ...item.demo, intro } }))} />
+  </div>;
+  const caption = stage?.summary ?? scene?.note;
   const canvasTitle = stage?.label ?? scene?.title ?? section?.demo.title;
   return <main className="tutorial-studio">
     <header className="studio-header">
@@ -545,6 +552,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
           <h2>{tr(chapter ? t('添加第一个小节', 'Add your first section') : t('从一个章节开始', 'Start with a chapter'))}</h2>
           <button className="studio-button studio-primary" onClick={chapter ? addSection : addChapter}><Plus size={16} />
             {tr(chapter ? t('新增小节', 'Add section') : t('新增章节', 'Add chapter'))}</button>
+        </div> : section.kind === 'gallery' ? <div className="studio-gallery">
+          <DiagramGallery section={section} language={language} introEditor={introEditor} />
         </div> : section.kind === 'comparison' || section.kind === 'cards' || section.kind === 'reading' ? <div className="studio-paper studio-overview-paper">
           <InlineCopy title label={t('小节标题', 'Section title')} value={section.demo.title} language={language}
             onChange={title => editSection(item => ({ ...item, demo: { ...item.demo, title } }))} />
@@ -554,12 +563,11 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
               : <><Thumb course={course} snapshot={section.demo} /><Thumb course={course} snapshot={section.after} /></>
               : section.cards.map(card => <div className="studio-overview-card" key={card.id}><Thumb course={course} snapshot={card} /><span>{tr(card.title)}</span></div>)}
           </div>}
-          <InlineCopy multiline label={t('概览说明', 'Overview copy')} value={section.demo.intro} language={language}
-            onChange={intro => editSection(item => ({ ...item, demo: { ...item.demo, intro } }))} />
+          {introEditor}
         </div> : <div className="studio-paper">
           <div className="studio-cube" ref={cubePane}>
             <AlgPlayer key={canvasKey}
-              ref={player} puzzle={puzzle} set="" orientation={orientation} fillPane
+              focusXray={markers?.focusXray && !capture} ref={player} puzzle={puzzle} set="" orientation={orientation} fillPane
               setup={cubeSetup} startSolved={!cubeSetup.trim()} alg={sceneAlg}
               setupCuts={!capture && timelineEnabled && pauseCuts.length ? pauseCuts : undefined} sceneRot={capture?.rotation ?? (markers ? rotation : checkpoint?.rotation)}
               controlMode="none" interactionMode={capture ? 'turn' : 'view'} showHands={false}
@@ -584,15 +592,14 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
                 onPosition={position => editCallout(bubble.localKey, bubble.timed, { position }, undefined, bubble.sceneId)} />} />
           </div>
           <div className="studio-caption">
+            {introEditor}
             {canvasTitle && <InlineCopy title label={t('画布标题', 'Canvas title')} value={canvasTitle} language={language}
               onChange={title => scene
                 ? editScene(shot => shot.stageTitle ? { ...shot, stageTitle: { ...shot.stageTitle, label: title } } : { ...shot, title }, stageScene?.id)
                 : editSection(item => ({ ...item, demo: { ...item.demo, title } }))} />}
             {scene && (section.captionMode !== 'narration' || scene.showAlg) && <SceneAlg moves={scene.moves} />}
-            {caption && <InlineCopy multiline label={t('画布说明', 'Canvas copy')} value={caption} language={language}
-              onChange={note => scene
-                ? editScene(shot => shot.stageTitle?.summary ? { ...shot, stageTitle: { ...shot.stageTitle, summary: note } } : { ...shot, note }, stage?.summary ? stageScene?.id : scene.id)
-                : editSection(item => ({ ...item, demo: { ...item.demo, intro: note } }))} />}
+            {scene && caption && <InlineCopy multiline label={t('画布说明', 'Canvas copy')} value={caption} language={language}
+              onChange={note => editScene(shot => shot.stageTitle?.summary ? { ...shot, stageTitle: { ...shot.stageTitle, summary: note } } : { ...shot, note }, stage?.summary ? stageScene?.id : scene.id)} />}
           </div>
         </div>}
         {capture && <div className="studio-capture">
@@ -676,7 +683,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
             setCueId(undefined);
           }}>{tr(t('删除提示', 'Delete cue'))}</button>}
         </div>}
-        <StudioProperties isFto={puzzle === 'fto'} chapter={chapter} section={section} scene={scene} language={language}
+        <StudioProperties diagramOrder={puzzle === '4x4' ? 4 : 3} onEditDiagram={setEditingDiagram} isFto={puzzle === 'fto'} chapter={chapter} section={section} scene={scene} language={language}
           editChapter={editChapter} editSection={editSection} editScene={editScene}
           arrange={(level, direction) => {
             if (level === 'chapter' && chapter) order(level, chapter.id, document.chapters.indexOf(chapter) + direction);
@@ -687,6 +694,17 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
           onCapture={startCapture} onSaveView={saveView} captureActive={Boolean(capture)} />
       </aside>
     </div>
+    {diagram && diagramConfig && <StudioSetupDialog key={diagram.id} setup={diagram.setup} focus={diagram.focus}
+      paint={diagram.stickerPaint} rotation={HOME_SCENE_ROT} orientation={diagramConfig.orientation}
+      puzzle={diagramConfig.puzzle} moves={diagram.order === 4 ? fourByFourTurns : turns}
+      getStickering={diagramConfig.markers.lessonStickering} relocateFocus={diagramConfig.markers.relocateFocus}
+      onApply={(setup, stickerPaint) => editSection(item => ({
+        ...item, diagrams: item.diagrams?.map(entry => entry.id === diagram.id ? {
+          ...entry, setup, stickerPaint,
+          focus: diagramConfig.markers.relocateFocus(entry.focus, entry.setup, setup),
+        } : entry),
+      }))}
+      onClose={() => setEditingDiagram(undefined)} />}
     {showSetupDialog && checkpoint && markers && <StudioSetupDialog setup={checkpoint.setup} focus={setupDialogFocus ?? checkpoint.focus} paint={checkpoint.stickerPaint}
       rotation={rotation} orientation={orientation} puzzle={puzzle} moves={moveKeys} getStickering={markers.lessonStickering} relocateFocus={markers.relocateFocus}
       onApply={applyStartingState} onClose={() => setShowSetupDialog(false)} />}

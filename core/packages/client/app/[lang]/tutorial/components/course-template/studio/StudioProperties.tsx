@@ -9,7 +9,7 @@ import { Tooltip } from '@/components/Tooltip';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
 import type { CubeFace } from '@/lib/cube-colors';
 import { algOf, type Demo, type Phase, type PieceFocus, type Text } from '../lesson';
-import { allPieces, bilingual as t, makeScene, normalizeFtoMoves, normalizeMoves, sectionNavigationTitle, validSectionHref, ftoStickerPattern, type CubeSnapshot, type OverviewCard, type Scene, type StudioChapter, type StudioSection } from './studio-model';
+import { allPieces, bilingual as t, makeScene, moveItem, type ComparisonDiagram, normalizeFtoMoves, normalizeMoves, sectionNavigationTitle, validSectionHref, ftoStickerPattern, type CubeSnapshot, type OverviewCard, type Scene, type StudioChapter, type StudioSection } from './studio-model';
 
 type Language = 'zh' | 'en';
 type Level = 'chapter' | 'section' | 'scene';
@@ -166,12 +166,15 @@ function OrderActions({ level, arrange, remove }: {
 const sectionOptions = [
   ['animation', '动画演示', 'Animation'], ['observation', '静态观察', 'Observation'],
   ['comparison', '前后状态对照', 'Before and after'], ['cards', '章节入口卡片', 'Chapter cards'],
+  ['gallery', '多图对照', 'Side-by-side diagrams'],
   ['reading', '图文与链接', 'Text and links'],
 ] as const;
 
 export function StudioProperties({ chapter, section, scene, language, editChapter, editSection, editScene, arrange, remove,
-  chapterChoices, effectiveSetup, onCapture, onSaveView, captureActive, isFto }: {
+  diagramOrder, onEditDiagram, chapterChoices, effectiveSetup, onCapture, onSaveView, captureActive, isFto }: {
   isFto: boolean;
+  diagramOrder: 3 | 4;
+  onEditDiagram: (id: string) => void;
   chapter?: StudioChapter;
   section?: StudioSection;
   scene?: Scene;
@@ -195,6 +198,14 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
     ? { ...item, stageTitle: { ...item.stageTitle, ...delta } } : item);
   const changeCard = (id: string, data: Partial<OverviewCard>) => editSection(item => ({ ...item, cards: item.cards.map(card => card.id === id ? { ...card, ...data } : card) }));
   const setCue = (index: number, cue: Cue) => editScene(item => ({ ...item, beforeTurnCallouts: item.beforeTurnCallouts?.map((value, i) => i === index ? cue : value) }));
+  const newDiagram = (): ComparisonDiagram => ({
+    id: crypto.randomUUID(), title: t('新图', 'New diagram'), note: t('', ''), order: diagramOrder,
+    setup: '', focus: allPieces, opacity: diagramOrder === 3 ? .5 : 1, hideUnselected: diagramOrder === 3,
+  });
+  const updateDiagrams = (update: (items: ComparisonDiagram[]) => ComparisonDiagram[]) =>
+    editSection(item => ({ ...item, diagrams: update(item.diagrams ?? []) }));
+  const moveDiagram = (id: string, to: number) => updateDiagrams(list =>
+    moveItem(list, id, to).map((entry, i) => ({ ...entry, groupStart: list[i].groupStart })));
   const cubeOnCanvas = Boolean(section && (section.kind === 'animation' || section.kind === 'observation'));
   return <>
     <h2>{tr(scene ? t('镜头属性', 'Scene properties') : t('小节属性', 'Section properties'))}</h2>
@@ -324,9 +335,11 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
       <Field label={t('画面类型', 'Screen type')}>
         <select className="studio-input" value={section.kind} onChange={event => {
           const kind = event.target.value as StudioSection['kind'];
-          editSection(item => ({ ...item, kind, scenes: kind === 'animation' && !item.scenes.length ? [makeScene()] : item.scenes }));
+          const initial = kind === 'gallery' && !section.diagrams?.length ? [newDiagram(), newDiagram()] : undefined;
+          editSection(item => ({ ...item, kind, diagrams: initial ?? item.diagrams,
+            scenes: kind === 'animation' && !item.scenes.length ? [makeScene()] : item.scenes }));
         }}>
-          {sectionOptions.filter(([kind]) => isFto || kind !== 'reading').map(([value, zh, en]) => <option value={value} key={value}>{tr(t(zh, en))}</option>)}
+          {sectionOptions.filter(([kind]) => isFto || kind !== 'reading' || section.kind === 'reading').map(([value, zh, en]) => <option value={value} key={value}>{tr(t(zh, en))}</option>)}
         </select>
       </Field>
       <TextField label={t('小节标题', 'Section title')} value={section.demo.title} language={language} onChange={title => setDemo({ title })} />
@@ -335,7 +348,6 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
           ...item,
           navTitle: navTitle.zh.trim() || navTitle.en.trim() ? navTitle : undefined,
         }))} />
-      <TextField label={t('小节开头说明', 'Section introduction')} value={section.demo.intro} language={language} multiline onChange={intro => setDemo({ intro })} />
       {section.kind === 'animation' && <>
         {isFto && <FtoFocusField value={section.demo.ftoFocusStickers} onChange={ftoFocusStickers => setDemo({ ftoFocusStickers })} />}
         <Toggle label={t('按步骤列出公式和说明', 'List algorithms and copy by step')} checked={section.captionMode === 'steps'}
@@ -360,6 +372,77 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
         </>}
         {!isFto && <details className="studio-details"><summary>{tr(t('目标状态着色', 'Goal state coloring'))}</summary>
           <FocusFields focus={section.after.focus} update={focus => editSection(item => ({ ...item, after: { ...item.after, focus } }))} /></details>}
+      </>}
+      {section.kind === 'gallery' && <>
+        <Toggle label={t('允许旋转和放大图片', 'Allow rotating and enlarging diagrams')} checked={section.interactiveDiagrams ?? false}
+          onChange={interactiveDiagrams => editSection(item => ({ ...item, interactiveDiagrams }))} />
+        {section.diagrams?.map((diagram, index, items) => {
+          const patch = (delta: Partial<ComparisonDiagram>) => updateDiagrams(list =>
+            list.map(entry => entry.id === diagram.id ? { ...entry, ...delta } : entry));
+          return <div key={diagram.id} className="studio-cue">
+            <div className="studio-gallery-actions">
+              <strong>{tr(t('图 ' + (index + 1), 'Diagram ' + (index + 1)))}</strong>
+              <StudioIconButton label={t('上移图片', 'Move diagram up')} disabled={!index}
+                onClick={() => moveDiagram(diagram.id, index - 1)}><ArrowUp size={16} /></StudioIconButton>
+              <StudioIconButton label={t('下移图片', 'Move diagram down')} disabled={index === items.length - 1}
+                onClick={() => moveDiagram(diagram.id, index + 1)}><ArrowDown size={16} /></StudioIconButton>
+              <StudioIconButton label={t('删除图片', 'Remove diagram')} disabled={items.length <= 2}
+                onClick={() => updateDiagrams(list => {
+                  const remaining = list.filter(entry => entry.id !== diagram.id);
+                  if (diagram.groupStart && remaining[index] && !remaining[index].groupStart) {
+                    remaining[index] = { ...remaining[index], groupStart: diagram.groupStart };
+                  }
+                  return remaining;
+                })}><Trash2 size={16} /></StudioIconButton>
+            </div>
+            <Toggle label={t('从此图开始新分组', 'Start a group here')} checked={!!diagram.groupStart}
+              onChange={enabled => patch({ groupStart: enabled ? { title: t('新分组', 'New group'), tone: 'neutral' } : undefined })} />
+            {diagram.groupStart && <>
+              <TextField language={language} label={t('分组标题', 'Group title')} value={diagram.groupStart.title}
+                onChange={title => patch({ groupStart: { ...diagram.groupStart!, title } })} />
+              <Field label={t('分组样式', 'Group style')}>
+                <select className="studio-input" value={diagram.groupStart.tone} onChange={event => {
+                  const tone = event.target.value;
+                  if (tone === 'neutral' || tone === 'positive' || tone === 'negative') {
+                    patch({ groupStart: { ...diagram.groupStart!, tone } });
+                  }
+                }}>
+                  <option value="neutral">{tr(t('普通', 'Neutral'))}</option>
+                  <option value="positive">{tr(t('正确', 'Correct'))}</option>
+                  <option value="negative">{tr(t('错误', 'Incorrect'))}</option>
+                </select>
+              </Field>
+            </>}
+            <TextField language={language} label={t('图标题', 'Diagram title')} value={diagram.title} onChange={title => patch({ title })} />
+            <TextField language={language} label={t('图注', 'Caption')} value={diagram.note} multiline onChange={note => patch({ note })} />
+            <Field label={t('魔方阶数', 'Cube size')}>
+              <select className="studio-input" value={diagram.order} onChange={event => {
+                const order = event.target.value === '3' ? 3 : 4;
+                if ((diagram.setup || diagram.stickerPaint || diagram.focus.at || diagram.focus.pairedWingsFrom) && !window.confirm(tr(t(
+                  '切换阶数会重置这张图的魔方状态和涂色。继续吗？', 'Changing size resets this diagram’s position and coloring. Continue?')))) return;
+                patch({ order, setup: '', focus: { ...diagram.focus, at: undefined, pairedWingsFrom: undefined }, stickerPaint: undefined });
+              }}><option value="3">3×3</option><option value="4">4×4</option></select>
+            </Field>
+            <button className="studio-button" onClick={() => onEditDiagram(diagram.id)}><Box size={16} />{tr(t('摆放与涂色', 'Set up and paint'))}</button>
+            <Field label={t('外壳不透明度', 'Body opacity')}>
+              <input type="range" min={0} max={100} value={Math.round(diagram.opacity * 100)}
+                onChange={event => patch({ opacity: Number(event.target.value) / 100 })} />
+              <output>{Math.round(diagram.opacity * 100)}%</output>
+            </Field>
+            <Toggle label={t('隐藏未选中的贴纸', 'Hide unselected stickers')} checked={diagram.hideUnselected}
+              onChange={hideUnselected => patch({ hideUnselected })} />
+            <button className="studio-button" onClick={() => patch({
+              focus: {}, hideUnselected: true, opacity: diagram.opacity === 1 ? .5 : diagram.opacity,
+            })}>{tr(t('只显示手涂贴纸', 'Show only painted stickers'))}</button>
+            <details className="studio-details"><summary>{tr(t('选择保留原色的块', 'Pieces to keep in color'))}</summary>
+              <FocusFields focus={diagram.focus} update={focus => patch({ focus })} />
+            </details>
+          </div>;
+        })}
+        <button className="studio-button" onClick={() => {
+          const diagram = newDiagram();
+          updateDiagrams(items => [...items, diagram]);
+        }}><Plus size={16} />{tr(t('新增图片', 'Add diagram'))}</button>
       </>}
       {section.kind === 'cards' && <>
         {section.cards.map(card => <div className="studio-cue" key={card.id}>
@@ -388,7 +471,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
           id: crypto.randomUUID(), chapterId: '', title: t('新卡片', 'New card'), note: t('', ''), focus: allPieces, setup: '',
         }] }))}><Plus size={15} />{tr(t('新增卡片', 'Add card'))}</button>
       </>}
-      {!isFto && section.kind !== 'cards' && section.kind !== 'reading' && <details className="studio-details">
+      {!isFto && section.kind !== 'gallery' && section.kind !== 'cards' && section.kind !== 'reading' && <details className="studio-details">
         <summary>{tr(t('默认着色与案例切换', 'Default coloring and case transitions'))}</summary>
         <FocusFields focus={section.demo.focus} update={focus => setDemo({ focus })} />
         {section.kind === 'animation' && <>

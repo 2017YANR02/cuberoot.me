@@ -1,3 +1,4 @@
+import { edgePositionGallery } from '../3x3-cross/edge-position-gallery';
 import { PAGE_META } from '@/lib/page-meta';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
 import type { Demo, PieceFocus } from '../components/course-template/lesson';
@@ -63,6 +64,7 @@ const narrationDemo: Demo = {
 const stagesDemo: Demo = {
   ...shortDemo,
   title: stagesTitle,
+  intro: t('这里用一两句话概括各阶段的要点。', 'Summarize the stages here in one or two sentences.'),
   focus: { centers: ['w'] },
   phases: [
     { title: t('阶段一', 'Stage one'), note: caption, moves: "Lw'",
@@ -125,6 +127,7 @@ export const templateDocument: StudioDocument = {
       sectionFromDemo('comparison', { ...shortDemo, title: comparisonTitle, phases: [],
         intro: t('概览正文，用一句话说明从起始状态到本章目标。', 'Overview text that explains the chapter goal in one sentence.'),
       }, { kind: 'comparison', navTitle: comparisonTitle, after: sampleWhiteFinish }),
+      edgePositionGallery('gallery', t('多图对照', 'Side-by-side diagrams')),
       sectionFromDemo('observation', {
         ...samples[2], intro: t('这里放一条观察提示', 'One short observation prompt goes here.'), phases: [],
       }, { kind: 'observation' }),

@@ -17,27 +17,15 @@ import useTeachingFollow from '../useTeachingFollow';
 import { algOf, calloutReadingMs, centerSwapMs, cueRange, narrationFadeMs, stageTitleMs, tutorialTurnMs, observationPausesAt, visibleTeachingCues, type Demo, type Phase, type PieceFocus, type StickerPaint, type TeachingCue, type Text } from './lesson';
 import { buildStageTimeline, resolveCueTiming, sceneCallouts, type CueRange, type StageSegment } from './studio/studio-stage-timeline';
 import type { PlaybackInterval } from '@/components/AlgPlayer/AlgSimPlayer';
-import { createPieceFocus, paintOverrides } from './piece-focus';
+import { paintOverrides } from './piece-focus';
+import { diagramCubeConfig, type tutorialCubeConfig } from './tutorial-cube-config';
+import { AllFaces } from '@cuberoot/visualcube';
+import { type ComparisonDiagram, type StudioSection } from './studio/studio-model';
 import './course-template.css';
 
 const cubePuzzles = { 2: '2x2', 3: '3x3', 4: '4x4', 5: '5x5', 6: '6x6', 7: '7x7' } as const;
-type CourseCubeOrder = keyof typeof cubePuzzles;
-type NxNCourseCube = ReturnType<typeof createPieceFocus> & {
-  order: CourseCubeOrder;
-  scheme: string;
-  orientation: string;
-};
-const CourseCubeContext = createContext<NxNCourseCube | 'fto' | null>(null);
-
-export function CourseCubeProvider({ order, scheme, orientation, children }: {
-  order: CourseCubeOrder | null;
-  scheme: string;
-  orientation: string;
-  children: ReactNode;
-}) {
-  const config = useMemo(() => order === null ? 'fto' : ({ order, scheme, orientation, ...createPieceFocus(order, scheme) }), [order, scheme, orientation]);
-  return <CourseCubeContext.Provider value={config}>{children}</CourseCubeContext.Provider>;
-}
+const CourseCubeContext = createContext<ReturnType<typeof tutorialCubeConfig>['context'] | null>(null);
+export const CourseCubeProvider = CourseCubeContext.Provider;
 
 function useCourseCube() {
   const config = useContext(CourseCubeContext);
@@ -114,6 +102,44 @@ export function FtoStatePreview({ snapshot }: { snapshot: FtoSnapshot }) {
   </div>;
 }
 
+function ComparisonCube({ diagram, interactive }: { diagram: ComparisonDiagram; interactive: boolean }) {
+  const { order, title, setup, focus, stickerPaint, opacity, hideUnselected } = diagram;
+  const { markers, scheme } = diagramCubeConfig(order);
+  const colors = useMemo(() => markers.lessonStickerColors(setup, focus, stickerPaint, hideUnselected),
+    [markers, setup, focus, stickerPaint, hideUnselected]);
+  const projection = useMemo(() => ({ cubeOpacity: opacity * 100, highlightHiddenFaces: AllFaces }), [opacity]);
+  return <VisualCube puzzleSize={order} view={opacity < 1 ? 'trans' : 'iso'} scheme={scheme} setup={setup}
+    stickerColors={colors} projection={projection} local interactive={interactive} enlargeable={interactive} size={256} alt={tr(title)} />;
+}
+
+export function DiagramGallery({ section, language, introEditor }: { section: StudioSection; language?: 'zh' | 'en'; introEditor?: ReactNode }) {
+  const copy = (value: Text) => language ? value[language] : tr(value);
+  const groups: ComparisonDiagram[][] = [];
+  for (const diagram of section.diagrams ?? []) {
+    if (!groups.length || diagram.groupStart) groups.push([]);
+    groups[groups.length - 1].push(diagram);
+  }
+  return <div className="course-gallery">
+    <h2>{copy(section.demo.title)}</h2>
+    {introEditor ?? (copy(section.demo.intro) && <p>{copy(section.demo.intro)}</p>)}
+    {groups.map(diagrams => {
+      const heading = diagrams[0].groupStart;
+      return <div key={diagrams[0].id} className={heading && 'course-gallery-group'}>
+        {heading && <h3 data-tone={heading.tone}>
+          {heading.tone !== 'neutral' && <span aria-hidden>{heading.tone === 'positive' ? '✓' : '×'}</span>}
+          {copy(heading.title)}
+        </h3>}
+        <div className="course-gallery-grid" data-pair={diagrams.length === 2 || diagrams.length === 4}>
+          {diagrams.map(diagram => <figure key={diagram.id}>
+            <ComparisonCube diagram={diagram} interactive={section.interactiveDiagrams ?? false} />
+            <figcaption><strong>{copy(diagram.title)}</strong><span>{copy(diagram.note)}</span></figcaption>
+          </figure>)}
+        </div>
+      </div>;
+    })}
+  </div>;
+}
+
 function Diagram(props: Parameters<typeof NxNDiagram>[0]) {
   const puzzle = useContext(CourseCubeContext);
   if (puzzle === 'fto') return <FtoDiagram setup={props.setup} alt={tr(props.alt)} size={props.size} />;
@@ -121,9 +147,9 @@ function Diagram(props: Parameters<typeof NxNDiagram>[0]) {
 }
 
 function NxNDiagram({ alt, size, setup, focus, stickerPaint }: { alt: Text; size: number; setup: string; focus: PieceFocus; stickerPaint?: StickerPaint }) {
-  const { order, scheme, lessonStickerColors } = useCourseCube();
+  const { order, scheme, lessonStickerColors, focusXray } = useCourseCube();
   const stickerColors = useMemo(() => lessonStickerColors(setup, focus, stickerPaint), [lessonStickerColors, setup, focus, stickerPaint]);
-  return <VisualCube puzzleSize={order} view="iso" scheme={scheme} size={size} setup={setup}
+  return <VisualCube puzzleSize={order} view={focusXray ? 'trans' : 'iso'} scheme={scheme} size={size} setup={setup}
     stickerColors={stickerColors} local alt={tr(alt)} />;
 }
 
@@ -331,7 +357,7 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
   captionMode?: 'steps' | 'narration';
   showPhaseMarkers?: boolean;
 }) {
-  const { order, orientation, lessonStickering, focusedStickers } = useCourseCube();
+  const { order, orientation, lessonStickering, focusedStickers, focusXray } = useCourseCube();
   const [position, setPosition] = useState(0);
   const [interval, setInterval] = useState<PlaybackInterval | null>(null);
   const [inspectionStep, setInspectionStep] = useState<number | null>(null);
@@ -610,7 +636,7 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
   return <LessonPane layout="B" cubeColumnRef={cubeColumn} captionProps={{ ...paneProps, className: 'four-reduction-caption' }} cube={
     <div className="course-cube" data-course-cube data-ready={ready} data-drag-enabled={ready} {...playbackProps}>
       <AlgPlayer ref={player} puzzle={cubePuzzles[order]}
-        set="" orientation={orientation} sceneRot={openingRotation} fillPane autoPlay
+        focusXray={focusXray} set="" orientation={orientation} sceneRot={openingRotation} fillPane autoPlay
         setup={demo.setup} startSolved={!demo.setup} alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')}
         maxFramingEdge={CUBE_FRAMING_EDGE} stepMarkers={markers} moveDurationMs={moveDurationMs} stickeringAtStep={stickeringAtStep}
         setupCuts={setupCuts.length ? setupCuts : undefined} setupCutFadeMs={narrated ? narrationFadeMs : undefined}

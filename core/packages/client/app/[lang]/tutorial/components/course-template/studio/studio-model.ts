@@ -4,7 +4,12 @@ import { algOf, cueRange, observationPausesAt, type Demo, type Phase, type Piece
 export type StudioCourse = '3x3-cross' | '4x4-beginner' | '4x4-84' | 'fto-beginner' | 'template';
 export type CubeSnapshot = Pick<Demo, 'setup' | 'focus' | 'stickerPaint' | 'ftoFocusStickers' | 'sceneRot'>;
 export type Scene = Phase & { id: string; name?: Text };
-export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards' | 'reading';
+export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards' | 'reading' | 'gallery';
+export type DiagramGroup = { title: Text; tone: 'neutral' | 'positive' | 'negative' };
+export type ComparisonDiagram = Pick<CubeSnapshot, 'setup' | 'focus' | 'stickerPaint'> & {
+  groupStart?: DiagramGroup;
+  id: string; title: Text; note: Text; order: 3 | 4; opacity: number; hideUnselected: boolean;
+};
 export type SectionLink = { label: Text; href: string };
 export type OverviewCard = CubeSnapshot & { id: string; chapterId: string; sectionId?: string; title: Text; note: Text };
 export type StudioSection = {
@@ -16,6 +21,8 @@ export type StudioSection = {
   scenes: Scene[];
   after: CubeSnapshot;
   cards: OverviewCard[];
+  diagrams?: ComparisonDiagram[];
+  interactiveDiagrams?: boolean;
   captionMode: 'steps' | 'narration';
   showPhaseMarkers: boolean;
 };
@@ -196,7 +203,14 @@ const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value
   && optional(value.centerPreview, item => object(item) && colors(item.from) && colors(item.to) && object(item.result)
     && item.result.targetStickers !== undefined && cue(item.result));
 const section = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id)
-  && ['animation', 'observation', 'comparison', 'cards', 'reading'].includes(String(value.kind))
+  && ['animation', 'observation', 'comparison', 'cards', 'reading', 'gallery'].includes(String(value.kind))
+  && (value.kind !== 'gallery' || (Array.isArray(value.diagrams) && value.diagrams.length >= 2))
+  && optional(value.interactiveDiagrams, enabled => typeof enabled === 'boolean')
+  && optional(value.diagrams, diagrams => unique(diagrams, item => object(item) && string(item.id)
+    && text(item.title) && text(item.note) && snap(item, alg) && (item.order === 3 || item.order === 4)
+    && optional(item.groupStart, group => object(group) && text(group.title)
+      && ['neutral', 'positive', 'negative'].includes(String(group.tone)))
+    && typeof item.hideUnselected === 'boolean' && unit(item.opacity)))
   && ['steps', 'narration'].includes(String(value.captionMode)) && typeof value.showPhaseMarkers === 'boolean'
   && object(value.demo) && snap(value.demo, alg) && text(value.demo.title) && text(value.demo.intro)
   && optional(value.navTitle, text)
