@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@cuberoot/shared": "workspace:*",
-    "cheerio": "^1.0.0"
+    "cheerio": "^1.0.0",
+    "playwright-core": "1.65.1"
   },
   "devDependencies": {
     "@types/node": "^25.5.0",

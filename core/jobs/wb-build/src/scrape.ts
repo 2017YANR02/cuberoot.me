@@ -2,6 +2,9 @@
  * Scrape speedsolving.com wiki "List of Unofficial World Records"
  * → stats/world_bests.json
  *
+ * Run with desktop Chrome (Linux CI uses xvfb-run), or pass a saved HTML
+ * file as argv[2]. An optional argv[3] selects a separate baseline/output.
+ *
  * Wiki tables use rowspan on the Event column (one big table per section,
  * with each event spanning ~5 rows for single/avg5/avg12/avg50/avg100).
  * We virtualize rowspan/colspan into a 2D grid before parsing rows.
@@ -14,7 +17,7 @@ import { countryToIso2 } from './country_map.js';
 import type { WbDataset, WbRecord, WbTab, WbTabId, WbBilingual } from './types.js';
 
 const SOURCE_URL = 'https://www.speedsolving.com/wiki/index.php?title=List_of_Unofficial_World_Records';
-const OUT_PATH = resolve(fileURLToPath(import.meta.url), '../../../../../stats/world_bests.json');
+const OUT_PATH = process.argv[3] ? resolve(process.argv[3]) : resolve(fileURLToPath(import.meta.url), '../../../../../stats/world_bests.json');
 
 // ── category labels ──
 
@@ -383,19 +386,36 @@ function organize(raw: RawRecord[]): WbTab[] {
 
 // ── main ──
 
+// A successful navigation can still be an interstitial. Wait for record
+// cells before running the same completeness checks as for saved HTML.
+async function readWiki(): Promise<string> {
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ channel: 'chrome', headless: false });
+  try {
+    const page = await browser.newPage();
+    const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    try {
+      await page.locator('#mw-content-text table tr td').first().waitFor({ state: 'attached', timeout: 45_000 });
+    } catch (error) {
+      throw new Error(`No WB tables (initial HTTP ${response?.status()}, title: ${await page.title()}). Save the complete wiki page and pass its HTML file to scrape.`, { cause: error });
+    }
+    return await page.content();
+  } finally {
+    await browser.close();
+  }
+}
+
 async function main() {
   const htmlFile = process.argv[2];
-  let html: string;
-  if (htmlFile) {
-    html = readFileSync(htmlFile, 'utf8');
-  } else {
-    const res = await fetch(SOURCE_URL, { signal: AbortSignal.timeout(60_000) });
-    if (!res.ok) throw new Error(`Speedsolving Wiki returned HTTP ${res.status}`);
-    html = await res.text();
-  }
-  console.log(`Fetched ${html.length} bytes`);
+  const html = htmlFile ? readFileSync(htmlFile, 'utf8') : await readWiki();
+  console.log(`Fetched ${Buffer.byteLength(html)} bytes`);
 
   const $ = cheerio.load(html);
+  if (!$('#mw-content-text table').length) {
+    const reason = $('#challenge-form, #challenge-running, script[src*="challenge-platform"]').length
+      ? 'verification page' : 'no wiki tables';
+    throw new Error(`Incomplete source: ${reason} (title: ${$('title').text().slice(0, 100)})`);
+  }
   const raw = walk($);
   console.log(`Total record rows: ${raw.length}`);
 

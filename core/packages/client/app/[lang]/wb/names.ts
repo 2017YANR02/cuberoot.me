@@ -8,22 +8,22 @@ const wbTerms: Record<string, string> = {
   clock: EVENT_DISPLAY_ZH.clock, "rubik's clock": EVENT_DISPLAY_ZH.clock, 'square-1': 'SQ1',
   'square-0': 'SQ0', 'square-2': 'SQ2', "rubik's magic": EVENT_DISPLAY_ZH.magic, 'master magic': EVENT_DISPLAY_ZH.mmagic,
   'mirror blocks': '镜面魔方', 'mirror fisher cube': '镜面移棱魔方', 'ivy cube': '枫叶魔方',
-  'dino cube': '恐龙魔方', 'gear cube': '齿轮魔方', 'ghost cube': '鬼魔', 'void cube': '空心魔方',
-  'mastermorphix': '三阶粽子', 'pyramorphix': '二阶粽子', 'face-turning octahedron': '转面八面体',
-  'face turning octahedron': '转面八面体', 'fisher cube': '移棱魔方', 'windmill cube': '风车魔方',
+  'dino cube': '恐龙魔方（X魔方）', 'gear cube': '齿轮魔方', 'ghost cube': '鬼魔', 'void cube': '空心魔方',
+  'mastermorphix': '三阶魔粽', 'pyramorphix': '二阶金字塔（魔粽）', 'face-turning octahedron': '转面八面体',
+  'face turning octahedron': '转面八面体', 'fisher cube': '移棱魔方', 'windmill cube': '风火轮魔方',
   'with feet': '脚拧', 'with one foot': '单脚拧', 'one-handed': '单手', 'fewest moves': '最少步',
   'multi-blind': '多盲', blindfolded: '盲拧', bld: '盲拧', 'time attack': '公式速拧挑战',
   'team bld': '团队盲拧', 'team relay': '团队接力', relays: '接力', relay: '接力',
   'with socks on hands': '双手戴袜', 'with shoes on hands': '手穿鞋子', 'no memorization': '无记忆',
   'keyboard & others': '键盘及其他计时方式', stackmat: 'Stackmat 计时器', 'half turns only': '仅限半转',
-  online: '线上', 'unlimited time': '不限时', "real man's average of 5": 'Real Man’s 模式五次平均',
+  online: '线上', 'unlimited time': '不限时', "real man's average of 5": '真人五次平均',
   'master fto': '四阶 FTO', '15 puzzle': '十五数码', '8 puzzle': '八数码',
   "without 12x12 and 14x14": "不含十二阶和十四阶",
-  "minx relay": "五魔系列接力",
+  "minx relay": "三项接力",
   "multiple 3x3s": "多个三阶",
   "micro guildford challenge": "微型吉尔福德挑战",
-  "mini guildford challenge": "小型吉尔福德挑战",
-  "mini guildford": "小型吉尔福德挑战",
+  "mini guildford challenge": "迷你吉尔福德挑战",
+  "mini guildford": "迷你吉尔福德挑战",
   "mega guildford challenge": "大型吉尔福德挑战",
   "guildford challenge": "吉尔福德挑战",
   "all wca events relay": "全部 WCA 项目接力",
@@ -50,15 +50,15 @@ const wbTerms: Record<string, string> = {
   "deformed centrosphere": "变形中心球",
   "skewb ultimate": "终极斜转",
   "crazy": "疯狂",
-  "windmirror cube": "镜面风车魔方",
-  "windmill dna cube": "DNA 风车魔方",
+  "windmirror cube": "镜面风火轮魔方",
+  "windmill dna cube": "DNA 风火轮魔方",
   "axis cube": "轴魔方",
   "axis mirror": "镜面轴魔方",
   "twist cube": "扭曲魔方",
   "tower": "塔",
-  "megamorphix": "四阶粽子",
-  "gigamorphix": "五阶粽子",
-  "ivy mastermorphix": "枫叶粽子",
+  "megamorphix": "四阶魔粽",
+  "gigamorphix": "五阶魔粽",
+  "ivy mastermorphix": "枫叶魔粽",
   "penrose cube": "彭罗斯魔方",
   "4-corner hexagonal dipyramid": "四角六边双锥",
   "barrel cube": "桶形魔方",
@@ -75,9 +75,9 @@ const wbTerms: Record<string, string> = {
   "fanxin banana": "凡欣香蕉魔方",
   "2-layer pentahedron": "二层五面体",
   "3-layer pentahedron": "三层五面体",
-  "redi cube": "Redi 魔方",
+  "redi cube": "热帝魔方",
   "multi cube": "Multi 魔方",
-  "tuttminx": "足球五魔",
+  "tuttminx": "足球魔方",
   "jing's pyraminx": "晶氏金字塔",
   "void jing's pyraminx": "空心晶氏金字塔",
   "lovebird": "爱情鸟魔方",
@@ -88,22 +88,23 @@ const wbTerms: Record<string, string> = {
   "transparent ufo（seven-colour pellet）": "透明飞碟（七色珠）",
   "clover dodecahedron": "四叶草十二面体",
   "clover icosahedron d1": "四叶草二十面体 D1",
-  "latch cube": "锁扣魔方",
+  "latch cube": "插销魔方",
   "mosaic cube": "马赛克魔方",
-  "rediminx": "Redi 十二面体",
+  "rediminx": "热帝十二面体",
   "pentacle cube": "五角星魔方",
   "shengshou/qiyi triangular clock": "圣手／奇艺三角魔表",
   "shengshou/qiyi pentagram clock": "圣手／奇艺五角星魔表",
   "corner turning": "转角",
   "face turning": "转面",
   "gear cube extreme": "极限齿轮魔方",
+  "curvy copter": "花瓣直升机魔方",
   "helicopter cube": "直升机魔方",
   "corner-turning octahedron": "转角八面体",
   "mixup cube": "混元魔方",
   "transform pyraminx": "变形金字塔",
   "clover cube plus": "四叶草魔方加强版",
   "clover cube": "四叶草魔方",
-  "rex cube": "霸王魔方",
+  "rex cube": "八轴魔星",
   "skewby copter plus": "斜转直升机加强版",
   "petal pyraminx": "花瓣金字塔",
   "circle 3x3": "圈三阶",
@@ -121,7 +122,7 @@ const wbTerms: Record<string, string> = {
   "2-gen r u": "仅用 R、U",
   "melinda's": "梅琳达的",
   "moyu puppet cube v1": "魔域傀儡一代",
-  "pyraminx duo": "二层金字塔",
+  "pyraminx duo": "二重奏",
   "skewb mixup": "混元斜转",
   "maple leaf skewb": "枫叶斜转",
   "most 3x3s solved in an hour": "一小时内还原最多三阶",
@@ -172,7 +173,7 @@ const wbTerms: Record<string, string> = {
   "4bld": "四盲",
   "5bld": "五盲",
   "oh": "单手",
-  "ronnaminx": "Ronnaminx 五魔",
+  "ronnaminx": "十七阶五魔",
   "gear ball": "齿轮球",
   "with oven mitts": "戴隔热手套",
   "old": "旧版",
@@ -189,9 +190,16 @@ const escaped = [...terms.keys()].sort((a, b) => b.length - a.length)
   .map(key => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 const pattern = new RegExp(`(^|[^a-z0-9])(${escaped.join('|')})(?![a-z0-9])`, 'gi');
 
+function orderZh(size: string): string {
+  return EVENT_DISPLAY_ZH[size.repeat(3)] ?? `${size}阶`;
+}
+
 export function wbEventZh(name: string): string {
-  return name.replace(pattern, (_, prefix: string, part: string) => prefix + terms.get(part.toLowerCase())!)
-    .replace(/\b(\d+)x\1x\1\b/gi, (_, size: string) => EVENT_DISPLAY_ZH[size.repeat(3)] ?? `${size}阶`)
+  // The wiki also uses Mastermorphix for larger puzzles (e.g. 6x6 Mastermorphix).
+  return name
+    .replace(/\b(\d+)x\1 mastermorphix\b/gi, (_, size: string) => `${orderZh(size)}魔粽`)
+    .replace(pattern, (_, prefix: string, part: string) => prefix + terms.get(part.toLowerCase())!)
+    .replace(/\b(\d+)x\1x\1\b/gi, (_, size: string) => orderZh(size))
     .replace(/\b(\d+) puzzle\b/gi, '$1 数码')
     .replace(/\b(\d+)-man\b/gi, '$1 人')
     .replace(/\b(\d+)cm\b/gi, '$1 厘米');
