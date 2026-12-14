@@ -286,6 +286,7 @@ const MISC_NAME_ZH: Record<string, string> = {
   'warm-up': '热身',
   'warm up': '热身',
   'break': '休息',
+  'lucky draw': '抽奖',
   'lunch': '午餐',
   'lunch break': '午餐',
   'dinner': '晚餐',

@@ -5,60 +5,86 @@
 // activities split into side-by-side columns and short blocks size their text
 // instead of occluding neighbours. We only feed it our trimmed ScheduleData.
 import { useMemo } from 'react';
+import { ArrowUpCircle, CalendarDays, ClipboardCheck, Clock, Coffee, Gift, Megaphone, Scissors, Trophy, Utensils } from '@app-foundation/icons/lucide';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import luxonPlugin from '@fullcalendar/luxon3';
 import { eventDisplayName } from '@/lib/wca-events';
+import { tr } from '@/i18n/tr';
+import { colorHex } from '@/lib/calendar-colors';
 import { EventIcon } from '@/components/EventIcon';
 import {
-  localizeActivityName, eventOfActivity, readableTextColor, dayHeaderLabel,
+  localizeActivityName, eventOfActivity, dayHeaderLabel,
   addDaysToKey, isH2hActivity,
-  type ScheduleData,
+  advancementText, centisecondsToClock, cutoffText, roundIdOf, timeLimitText,
+  type RoundInfo, type ScheduleData,
 } from '@/lib/comp-schedule';
 import H2hMarker from './H2hMarker';
 
-// WCA's ACTIVITY_OTHER_GREY — non-event activities (check-in, lunch, ceremony).
-const OTHER_GREY = '#666666';
+// Keep each discipline recognizable across rounds, rooms and days.
+const EVENT_COLORS: Record<string, string> = {
+  '222': 'flamingo', '333': 'google:#4285f4', '444': 'sage', '555': 'tangerine',
+  '666': 'lavender', '777': 'basil', '333oh': 'grape', '333fm': 'google:#795548',
+  '333bf': 'google:#d81b60', '444bf': 'blueberry', '555bf': 'google:#ad1457',
+  '333mbf': 'google:#7cb342', clock: 'peacock', minx: 'google:#009688',
+  pyram: 'banana', skewb: 'tomato', sq1: 'google:#f09300',
+};
 
-// 背景带(签到/开幕/午餐…)的标签都贴在带子顶部,起始时间相近的两条带子标签会叠在
-// 一起(如「开场简介」压住「3x3x3 Blindfolded Check-in」)。把同一时段的背景活动按
-// 标签占用的纵向高度做区间着色,给每条分一条横向 lane,标签并排不再重叠。
-// LABEL_SPAN_MIN ≈ 一个标签竖直方向占的分钟数(标签≈20px、~2px/min)。
-const LABEL_SPAN_MIN = 12;
+const TIMED_ACTIVITIES = {
+  checkin: { color: 'google:#009688', icon: ClipboardCheck },
+  lunch: { color: 'blueberry', icon: Utensils },
+  awards: { color: 'peacock', icon: Trophy },
+  break: { color: 'google:#795548', icon: Coffee },
+  opening: { color: 'google:#9e69af', icon: Megaphone },
+  draw: { color: 'google:#ef6c00', icon: Gift },
+  other: { color: 'graphite', icon: CalendarDays },
+};
 
-function assignLabelLanes(
-  activities: ScheduleData['activities'],
-): Map<number, { lane: number; lanes: number }> {
-  const items = activities
-    .map((a) => {
-      const start = Date.parse(a.startTime) / 60000;
-      return { id: a.id, start, end: start + LABEL_SPAN_MIN };
-    })
-    .sort((x, y) => x.start - y.start);
-  const result = new Map<number, { lane: number; lanes: number }>();
-  let cluster: typeof items = [];
-  let clusterMaxEnd = -Infinity;
-  const flush = () => {
-    const laneEnds: number[] = [];
-    const laneOf = new Map<number, number>();
-    for (const it of cluster) {
-      let lane = laneEnds.findIndex((e) => e <= it.start);
-      if (lane === -1) { lane = laneEnds.length; laneEnds.push(it.end); }
-      else laneEnds[lane] = it.end;
-      laneOf.set(it.id, lane);
-    }
-    const lanes = laneEnds.length;
-    for (const it of cluster) result.set(it.id, { lane: laneOf.get(it.id)!, lanes });
-    cluster = [];
-    clusterMaxEnd = -Infinity;
-  };
-  for (const it of items) {
-    if (cluster.length && it.start >= clusterMaxEnd) flush();
-    cluster.push(it);
-    clusterMaxEnd = Math.max(clusterMaxEnd, it.end);
+function timedActivity(a: ScheduleData['activities'][number]) {
+  const key = a.activityCode.split('-')[1];
+  if (key === 'checkin' || key === 'lunch' || key === 'awards' || key === 'break') return key;
+  // WCIF also allows free-form names under other-misc.
+  const name = a.name.trim();
+  if (/签到|检录|check[ -]?in/i.test(name)) return 'checkin';
+  if (/午餐|lunch|breakfast|dinner/i.test(name)) return 'lunch';
+  if (/颁奖|awards?|prize ceremony/i.test(name)) return 'awards';
+  if (/休息|break|intermission/i.test(name)) return 'break';
+  if (/开幕|开场|opening|briefing/i.test(name)) return 'opening';
+  if (/抽奖|lucky draw/i.test(name)) return 'draw';
+  return 'other';
+}
+
+function clock(cs: number) {
+  const value = centisecondsToClock(cs).replace(/\.00$/, '');
+  return cs < 6000 ? '0:' + value.padStart(cs % 100 ? 5 : 2, '0') : value;
+}
+
+function roundDetails(round: RoundInfo, rounds: ScheduleData['rounds'], isZh: boolean) {
+  const lang = isZh ? 'zh' : 'en';
+  const { cutoff, timeLimit, advancementCondition: advance } = round;
+  const timed = round.eventId !== '333fm' && round.eventId !== '333mbf';
+  const details = [];
+  if (cutoff) {
+    const full = cutoffText(round, isZh);
+    details.push({ label: tr({ zh: '及格线', en: 'Cutoff' }, lang), full,
+      value: timed ? '<' + clock(cutoff.attemptResult) : full, icon: Scissors });
   }
-  if (cluster.length) flush();
-  return result;
+  const limit = timeLimitText(round, rounds, isZh);
+  if (limit && (!timeLimit || timeLimit.centiseconds > 0)) {
+    const cumulative = timeLimit?.cumulativeRoundIds.length
+      ? tr({ zh: '累计', en: ' total' }, lang) : '';
+    details.push({ label: tr({ zh: '时限', en: 'Time limit' }, lang), full: limit,
+      value: timeLimit ? '<' + clock(timeLimit.centiseconds) + cumulative : limit, icon: Clock });
+  }
+  if (advance) {
+    const full = advancementText(round, isZh);
+    const n = advance.level + (advance.type === 'percent' ? '%' : '');
+    const rank = tr({ zh: advance.type === 'ranking' ? `前${n}名` : `前${n}`, en: `Top ${n}` }, lang);
+    details.push({ label: tr({ zh: '晋级', en: 'Advance' }, lang), full,
+      value: advance.type === 'attemptResult' ? full : rank,
+      icon: ArrowUpCircle });
+  }
+  return details;
 }
 
 export default function ScheduleCalendar({
@@ -73,34 +99,29 @@ export default function ScheduleCalendar({
   mobileDayKey?: string;
 }) {
   const events = useMemo(
-    () => {
-      const lanes = assignLabelLanes(data.activities.filter((a) => eventOfActivity(a) === ''));
-      return data.activities.map((a) => {
-        const evId = eventOfActivity(a);
-        const isOther = evId === '';
-        const color = isOther ? OTHER_GREY : a.roomColor;
-        const ln = isOther ? lanes.get(a.id) : undefined;
-        return {
-          title: localizeActivityName(a, data.rounds, isZh, eventDisplayName),
-          start: a.startTime,
-          end: a.endTime,
-          // 非比赛活动(签到 / 午餐 / 颁奖 / 其他)退成背景带,不抢列宽:否则一段长签到
-          // 会把整天劈成两列,真正的比赛轮次被挤到半宽。蓝色实块=要参加的轮次。
-          display: isOther ? 'background' : 'auto',
-          backgroundColor: color,
-          borderColor: color,
-          textColor: readableTextColor(color),
-          extendedProps: {
-            room: a.roomName,
-            isOther,
-            eventId: evId,
-            h2h: isH2hActivity(a, data.rounds),
-            lane: ln?.lane ?? 0,
-            lanes: ln?.lanes ?? 1,
-          },
-        };
-      });
-    },
+    () => data.activities.map((a) => {
+      const evId = eventOfActivity(a);
+      const kind = evId ? undefined : timedActivity(a);
+      const key = kind ? TIMED_ACTIVITIES[kind].color : EVENT_COLORS[evId];
+      const color = `color-mix(in srgb, ${key ? colorHex(key) : a.roomColor} 42%, var(--background))`;
+      const round = data.rounds[roundIdOf(a.activityCode)];
+      const details = round ? roundDetails(round, data.rounds, isZh) : [];
+      return {
+        title: localizeActivityName(a, data.rounds, isZh, eventDisplayName),
+        start: a.startTime,
+        end: a.endTime,
+        backgroundColor: color,
+        borderColor: color,
+        textColor: 'var(--foreground)',
+        extendedProps: {
+          room: a.roomName,
+          kind,
+          eventId: evId,
+          h2h: isH2hActivity(a, data.rounds),
+          details,
+        },
+      };
+    }),
     [data, isZh],
   );
 
@@ -130,10 +151,9 @@ export default function ScheduleCalendar({
         slotLabelInterval="01:00:00"
         slotEventOverlap={false}
         expandRows={false}
-        // Blocks shorter than this render time + title on one inline line rather
-        // than stacking two lines into a box too short to show them — so a 15-min
-        // round (~31px) stays readable instead of clipping its title.
-        eventShortHeight={34}
+        eventMinHeight={17}
+        eventShortHeight={0}
+        defaultRangeSeparator="–"
         height="auto"
         slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
         eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
@@ -145,41 +165,41 @@ export default function ScheduleCalendar({
           return dayHeaderLabel(headerDate.format(arg.date), tz, isZh);
         }}
         eventContent={(arg) => {
-          // 轮次块标题前加项目图标(复刻默认 timegrid DOM 结构,短块 CSS 仍生效);
-          // 背景带(签到/午餐等)保持默认渲染。
           const evId = arg.event.extendedProps.eventId as string;
-          if (!evId || arg.event.extendedProps.isOther) return true;
+          const kind = arg.event.extendedProps.kind as keyof typeof TIMED_ACTIVITIES | undefined;
+          const Icon = kind && TIMED_ACTIVITIES[kind].icon;
+          const details = arg.event.extendedProps.details as ReturnType<typeof roundDetails>;
           return (
-            <div className="fc-event-main-frame">
-              <div className="fc-event-time">{arg.timeText}</div>
-              <div className="fc-event-title-container">
-                <div className="fc-event-title fc-sticky">
-                  <EventIcon event={evId} className="sched-block-icon" />
+            <div className="sched-content">
+              <div className="sched-summary">
+                <span className="sched-time">{arg.timeText}</span>
+                <span className="sched-title">
+                  {Icon
+                    ? <Icon className="sched-block-icon" aria-hidden="true" />
+                    : <EventIcon event={evId} className="sched-block-icon" />}
                   {arg.event.title}
                   {arg.event.extendedProps.h2h && <H2hMarker />}
-                </div>
+                </span>
               </div>
+              {details.length > 0 && (
+                <div className="sched-rules">
+                  {details.map(({ label, value, full, icon: RuleIcon }) => (
+                    <span key={label} aria-label={label + ' ' + full}>
+                      <RuleIcon aria-hidden="true" />
+                      <span className="sched-rule-label">{label}</span>
+                      {value}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           );
         }}
         eventDidMount={(info) => {
-          const room = info.event.extendedProps.room as string | undefined;
-          info.el.title = `${info.timeText} ${info.event.title}${room ? ` ${room}` : ''}`;
-          // 起始时间相近的多条背景带,标签默认都贴左上会叠字(如「开场简介」压住
-          // 「3x3x3 Blindfolded Check-in」)。按预算好的 lane 把标题横向分槽并排。
-          const lanes = (info.event.extendedProps.lanes as number) || 1;
-          if (info.event.extendedProps.isOther && lanes > 1) {
-            const lane = (info.event.extendedProps.lane as number) || 0;
-            const title = info.el.querySelector<HTMLElement>('.fc-event-title');
-            if (title) {
-              title.style.position = 'absolute';
-              title.style.top = '0';
-              title.style.left = `${(lane / lanes) * 100}%`;
-              title.style.width = `${100 / lanes}%`;
-              title.style.boxSizing = 'border-box';
-              title.classList.add('sched-bg-label-split');
-            }
-          }
+          const { room, details } = info.event.extendedProps;
+          info.el.title = [info.timeText, info.event.title, room,
+            ...details.map(({ label, full }: { label: string; full: string }) => label + ' ' + full),
+          ].filter(Boolean).join(' ');
         }}
       />
     </div>

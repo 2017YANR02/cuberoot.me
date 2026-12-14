@@ -1853,12 +1853,12 @@ td.is-pr {
 }
 .sched-fc .sched-h2h-marker { margin-left: 0.38em; }
 
-/* Mobile day switcher (calendar) */
-.sched-block-icon { width: 12px; height: 12px; flex: none; display: inline-block; vertical-align: -1px; margin-right: 3px; }
+.sched-block-icon {
+  width: 1.1em; height: 1.1em; display: inline-block; vertical-align: -0.14em; margin-right: 0.32em;
+}
 
 /* Calendar — FullCalendar timeGrid (same engine as the WCA site). Map FC's
-   CSS variables onto our theme tokens so it adapts to data-theme; event text
-   color stays the inline readable color computed from each room color. */
+   CSS variables onto our theme tokens for both light and dark backgrounds. */
 .sched-fc {
   margin-top: 12px;
   font-size: 0.8rem;
@@ -1869,7 +1869,7 @@ td.is-pr {
   --fc-small-font-size: 0.72rem;
   --fc-event-border-color: transparent;
 }
-.sched-fc .fc { color: var(--foreground); }
+.sched-fc .fc { color: var(--foreground); font-family: var(--font-sans); }
 .sched-fc .fc a { color: inherit; text-decoration: none; }
 .sched-fc .fc-col-header-cell-cushion {
   display: block; padding: 8px 4px; font-weight: 600; color: var(--foreground);
@@ -1878,41 +1878,62 @@ td.is-pr {
 .sched-fc .fc-timegrid-axis-cushion {
   color: var(--muted-foreground); font-variant-numeric: tabular-nums; font-size: 0.72rem;
 }
-/* Taller slots so even 10–20 min activities fit time + title without clipping
-   (each 15-min slot ≈ 30px); short blocks then use FC's inline single-line mode. */
-.sched-fc .fc-timegrid-slot { height: 2.4em; }
+/* Five-minute check-ins need one line, 15-minute finals need three. */
+.sched-fc .fc-timegrid-slot { height: 3.375rem; }
 .sched-fc .fc-timegrid-event { border-radius: 5px; box-shadow: none; }
-.sched-fc .fc-timegrid-event .fc-event-main { padding: 0 5px; }
-.sched-fc .fc-timegrid-event-short .fc-event-main-frame { line-height: 1.25; }
-.sched-fc .fc-event-time { font-weight: 600; font-variant-numeric: tabular-nums; }
-.sched-fc .fc-event-title { font-weight: 500; }
-/* 非比赛活动(签到 / 午餐 / 颁奖 / 其他)走 display:'background' 退成背景带,不抢
-   列宽。覆盖 FullCalendar 给整块的 0.3 opacity(会把标签也压淡),改用 token 淡调
-   承载「次要」感,标签保持可读。 */
-.sched-fc .fc-bg-event {
-  opacity: 1;
-  background-color: color-mix(in srgb, var(--foreground) 9%, transparent) !important;
+.sched-fc .fc-timegrid-event .fc-event-main {
+  padding: 0 2px;
+  container-type: size;
 }
-.sched-fc .fc-bg-event .fc-event-title {
-  font-style: normal;
+.sched-content, .sched-summary, .sched-rules, .sched-rules > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+}
+.sched-content, .sched-summary { flex-direction: column; }
+.sched-content {
+  height: 100%;
+  text-align: center;
   font-weight: 600;
-  /* FC 默认给 bg-event 标题 margin:0.5em(≈5.8px)把标签整体往下/右推,短时段带
-     (15min≈21px)里就显得"偏下"甚至溢出。清掉 margin、改用 padding 控内缩,行高收紧贴顶。 */
-  margin: 0;
-  padding: 2px 6px;
+  font-size: clamp(0.8125rem, 5cqi, 1.125rem);
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
-  color: var(--muted-foreground);
 }
-/* 起始时间相近的背景带,标题被 eventDidMount 按 lane 横向分槽(内联 left/width 定位);
-   压在窄槽里强制单行截断,免得换行又把相邻 lane 顶高重叠。 */
-.sched-fc .fc-bg-event .fc-event-title.sched-bg-label-split {
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.sched-time { font-size: 0.92em; white-space: nowrap; }
+.sched-rules {
+  gap: 0.25em 1em;
+  flex-wrap: wrap;
+  font-size: clamp(0.75rem, 4cqi, 0.875rem);
+  font-weight: 500;
 }
-/* 前景轮次默认在事件容器里左缩 2px、右缩 2.5% gutter,而背景带铺满整列 → 右边缘对不齐。
-   去掉这个 inset,让轮次块与背景带共用整列宽度,左右对齐。 */
+.sched-rules svg { width: 1em; height: 1em; flex: none; }
+@container (width < 23rem) {
+  .sched-rule-label { display: none; }
+  .sched-rules { column-gap: 0.5em; }
+}
+@container (height < 5rem) {
+  .sched-content, .sched-summary { gap: 0.1em; line-height: 1.1; }
+  .sched-content { font-size: 0.875rem; }
+  .sched-rules { font-size: 0.75rem; }
+}
+@container (height < 4rem) and (width > 19rem) {
+  .sched-summary { flex-direction: row; gap: 0.6em; }
+}
+@container (height < 3rem) or (width < 12rem) {
+  .sched-content { font-size: 0.75rem; }
+  .sched-time { font-size: inherit; }
+}
+@container (width < 12rem) and (height < 5rem) {
+  .sched-content, .sched-summary, .sched-rules { row-gap: 0; line-height: 1.05; }
+}
+@container (height < 1.9rem) {
+  .sched-summary { flex-direction: row; gap: 0.3em; white-space: nowrap; }
+}
+@container (height < 1.9rem) and (width < 11rem) {
+  .sched-block-icon { display: none; }
+  .sched-content { font-size: 0.6875rem; }
+}
 .sched-fc .fc-timegrid-col-events { margin-left: 0; margin-right: 0; }
 .sched-fc .fc-scrollgrid,
 .sched-fc .fc-theme-standard td,
