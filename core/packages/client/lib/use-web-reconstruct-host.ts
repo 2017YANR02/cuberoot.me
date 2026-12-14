@@ -1,5 +1,6 @@
 import { writeClipboardText } from '@/lib/clipboard';
 import { reviewAlg, reviewCamera } from '@cuberoot/timer-ui/reconstruct/replay-view';
+import { buildSmartCubeReconSubmitPath } from '@cuberoot/timer-ui/reconstruct/review-snapshot';
 import type { ReconstructHost } from '@cuberoot/timer-ui/reconstruct-report';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
@@ -68,6 +69,16 @@ export function useWebReconstructHost(replayPath?: string): ReconstructHost {
     onEnableGyro: () => updateSettings({ recordGyro: true }),
     BoolToggle,
   };
+  if (!communityDisabled && !douyin) {
+    host.onSubmitRecon = (solve, snapshot) => {
+      const path = buildSmartCubeReconSubmitPath(solve, snapshot, {
+        user: user ? { name: user.name, wcaId: user.wcaId } : null,
+      });
+      if (!path) return;
+      const prefix = window.location.pathname.startsWith('/zh') ? '/zh' : '';
+      window.open(`${prefix}${path}`, '_blank', 'noopener,noreferrer');
+    };
+  }
   if (!aiDisabled && !douyin && canUseAssistant(user)) {
     host.renderPracticeRetest = (target, action) => createElement(ReplayPracticeRetest, {
       key: JSON.stringify([assistantOwner(user), target.key]), target, owner: assistantOwner(user), action,

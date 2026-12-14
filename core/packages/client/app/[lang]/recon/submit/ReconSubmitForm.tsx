@@ -793,9 +793,19 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     if (rawTimeRaw) {
       const n = parseFloat(rawTimeRaw);
       if (!isNaN(n) && n > 0) {
-        setTimeInput(formatTimeInput(n));
+        const formatted = formatTimeInput(n);
+        setTimeInput(formatted);
         setTimeUserTouched(true);
+        if (seededOfficial === 'practice' && !searchParams?.get('value')) {
+          setField('value', formatted);
+          setSingleUserTouched(true);
+        }
       }
+    }
+    const valueRaw = searchParams?.get('value')?.trim();
+    if (valueRaw) {
+      setField('value', valueRaw);
+      setSingleUserTouched(true);
     }
     // 单次纪录:链接带了选手页那把的角标(PR119 / 区域纪录)→ 预填并锁住,
     // 防自动获取按「该轮最佳把」重算把它清空(点的往往不是最佳把)。
@@ -916,9 +926,15 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   useEffect(() => {
     if (isEditing || fromId) return;
     const method = searchParams?.get('method');
-    if (!method || !METHODS.includes(method)) return;
-    setForm(prev => ({ ...prev, method }));
-    setMethodUserTouched(true);
+    if (method && METHODS.includes(method)) {
+      setForm(prev => ({ ...prev, method }));
+      setMethodUserTouched(true);
+    }
+    const cube = searchParams?.get('cube')?.trim();
+    if (cube) {
+      setForm(prev => ({ ...prev, cube }));
+      setCubeUserTouched(true);
+    }
     // Match the scramble and solution handoff, which only seeds a new form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

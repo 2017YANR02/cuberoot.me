@@ -8,6 +8,7 @@ import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
 import { NotificationOpenQueue } from './notification-navigation';
 import { TimerResultsSessionBar } from '@cuberoot/timer-ui';
 import { AutoRecapDismissGesture } from '@cuberoot/shared/timer/reconstruct/recap';
+import { buildSmartCubeReconSubmitPath } from '@cuberoot/timer-ui/reconstruct/review-snapshot';
 import { useTimerLiveShare, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { captureTimerLiveAttempt, timerLiveHistory, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
 import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
@@ -4259,6 +4260,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const id = await createTimerReplayShare(solve, activeAuthSession?.token, { apiUrl: mobileApiUrl, fetcher: fetch });
       if (!communityAvailableRef.current) return null;
       return id ? base + '?share=' + id : encodeReplayUrl(solve, base);
+    } : undefined,
+    onSubmitRecon: communityAvailable ? (solve: Solve, snapshot: import('@cuberoot/shared/recon-ground-truth').ReconSnapshot | null) => {
+      const path = buildSmartCubeReconSubmitPath(solve, snapshot, {
+        user: activeAuthSession?.user ? { name: activeAuthSession.user.name, wcaId: activeAuthSession.user.wcaId } : null,
+      });
+      if (path) openToolsRoute(path);
     } : undefined,
     recordGyro: store?.settings.recordGyro ?? true,
     onEnableGyro: () => updateSettings({ recordGyro: true }),
