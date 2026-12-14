@@ -426,6 +426,11 @@ describe('hand playback and loading lifecycle', () => {
             if (R !== 'home') {
               expect(rig.prepareTwist('y', [2], 1)).toBe(true);
               for (let i = 0; i < 10; i++) rig.tick(40);
+              // Upper-grip topPush takes 200 ms plus 210 ms to clear the back edge.
+              if (R === 'up') {
+                expect(rig.prepareTwist('y', [2], 1)).toBe(true);
+                rig.tick(16);
+              }
             }
             expect(rig.prepareTwist('y', [2], 1)).toBe(false);
             const layer = cube.table.groups.y[2];
@@ -469,6 +474,11 @@ describe('hand playback and loading lifecycle', () => {
       if (R !== 'home') {
         expect(pair.rig.prepareTwist('y', [2], 1)).toBe(true);
         for (let i = 0; i < 10; i++) pair.rig.tick(40);
+        // Upper-grip topPush takes 200 ms plus 210 ms to clear the back edge.
+        if (R === 'up') {
+          expect(pair.rig.prepareTwist('y', [2], 1)).toBe(true);
+          pair.rig.tick(16);
+        }
       }
       expect(pair.rig.prepareTwist('y', [2], 1)).toBe(false);
     }
