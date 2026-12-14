@@ -35,6 +35,8 @@ export interface FrameResult {
   fittedPose?: FittedPose;
   fittingError?: string;
   pipeline?: {
+    acquireMs?: number;
+    pacingMs?: number;
     detectorStartedAtMs: number;
     detectorCompletedAtMs: number;
     fitStartedAtMs?: number;

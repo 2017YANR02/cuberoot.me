@@ -209,8 +209,8 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
   }}>
     {!fullReview && <ReviewControls {...transport} />}
     {coverage && reconstruction.status === 'failed' && <p className="video-recon-muted" role="status">
-      {t(`部分复盘 · 已识别至第 ${coverage.ordinal} 帧（${timecode(coverage.timestamp - start)}）`,
-        `Partial reconstruction · Recognized through frame ${coverage.ordinal} (${timecode(coverage.timestamp - start)})`)}
+      {t(`部分复盘 已识别至第 ${coverage.ordinal} 帧（${timecode(coverage.timestamp - start)}）`,
+        `Partial reconstruction Recognized through frame ${coverage.ordinal} (${timecode(coverage.timestamp - start)})`)}
       {pose && index >= coverage.ordinal && t('。当前显示最后一个有效状态。', '. Showing the last available cube state.')}
     </p>}
     <div className={fullReview ? 'video-recon-columns video-recon-results' : !sourceOnly && (sourceFile || hasRecording) ? 'video-recon-columns' : undefined}>

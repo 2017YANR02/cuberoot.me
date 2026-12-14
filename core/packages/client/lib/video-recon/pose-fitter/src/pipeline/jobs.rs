@@ -290,7 +290,7 @@ pub fn run(g: &Geometry, job: Job) -> serde_json::Value {
                 "continuity_source_geometry_flag_reason":continuity_source_geometry_flag_reason,
                 "final_bank_diagnostics":final_bank_diagnostics,
                 "pose_geometry_flag_reason":pose_geometry_flag_reason,
-                "bootstrap":false,"message":if recovered{"CPU pose · depth recovery"}else{"CPU pose · neighbor refinement"}})
+                "bootstrap":false,"message":if recovered{"CPU pose depth recovery"}else{"CPU pose neighbor refinement"}})
         }
     }
 }

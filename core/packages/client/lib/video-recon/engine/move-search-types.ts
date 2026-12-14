@@ -11,7 +11,26 @@ export interface MoveStep {
   cube_rotation_motion?:{rigid_degrees:number;combined_degrees:number};
   cube_rotation_budget_degrees?:number;
 }
+export interface OpeningRejection {
+  reason: 'missing_step' | 'opening_support' | 'support_gap' | 'no_turn' | 'color_conflict'
+    | 'anchor_mismatch' | 'solved_opening' | 'end_orientation';
+  from_ms?: number | null;
+  at_ms?: number | null;
+  matches?: number;
+  conflicts?: number;
+  limit_ms?: number;
+  skipped?: { held: number; geometry_flagged: number; missing_geometry: number; unconfirmed_view: number; color_conflict: number };
+}
+
 export interface MoveSearchResult {
+  problem_spans?: { from_ms: number; at_ms: number }[];
+  skipped_spans?: { from_ms: number; at_ms: number; count: number }[];
+  opening_diagnostic?: {
+    anchor_ms: number | null;
+    last_reverse_ms: number | null;
+    rejections: OpeningRejection[];
+    verifications_failed?: number;
+  };
   status:"running"|"waiting_for_frames"|"solved"|"already_solved"|"exhausted"|"state_limit";
   frames_received:number;frames_prepared:number;frames_searchable:number;blocked:number;pending:number;
   furthest_admitted_frames?:number;

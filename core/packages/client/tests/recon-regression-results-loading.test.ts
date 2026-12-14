@@ -119,7 +119,7 @@ it('includes unexported intake and deduplicates older exports without inheriting
     id: 'old-run', status: 'passed', startedAt: '2026-11-01T00:00:00Z', cases: [older], errors: [], commit: '', fingerprint: '',
   }], hasMore: false }));
   expect(host.querySelectorAll('.gt-candidate')).toHaveLength(2);
-  expect(host.querySelector('.gt-regression-summary')?.textContent).toContain('启用 0 · 待办 2');
+  expect(host.querySelector('.gt-regression-summary')?.textContent).toContain('启用 0 待办 2');
   expect(host.querySelector('.gt-candidate')?.textContent).toContain('未检查');
   expect(host.querySelector('.gt-candidate')?.textContent).toContain('待验收');
   const state = [...host.querySelectorAll('label')].find(item => item.querySelector('span')?.textContent === '样例状态')!.querySelector('select')!;

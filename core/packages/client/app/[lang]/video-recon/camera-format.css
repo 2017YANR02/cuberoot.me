@@ -85,7 +85,7 @@
 .camera-format-row .camera-format-control { position: relative; font-size: 14px; font-weight: 600; }
 .camera-format-row .camera-format-control { transition: color 160ms ease-out; }
 .camera-format-row .camera-format-control::before {
-  content: '•'; display: inline-block; width: 0; opacity: 0; overflow: hidden;
+  content: '✓'; display: inline-block; width: 0; opacity: 0; overflow: hidden;
   vertical-align: bottom; transition: width 160ms ease-out, opacity 160ms ease-out;
 }
 .camera-format-row .camera-format-control[aria-pressed=true]::before { width: .8em; opacity: 1; }

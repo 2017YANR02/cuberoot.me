@@ -112,6 +112,8 @@ pub struct Config {
     pub bidirectional: bool,
     /// Infer an opening state using only a corroborated solved video endpoint.
     pub infer_scramble: bool,
+    /// Retry unanimous gaps on a compressed clock, then verify on every source frame.
+    pub skip_failed_spans: bool,
     pub postprocess_identity_loops: bool,
     pub postprocess_color_tolerance: f64,
     pub postprocess_pose_cleanup: bool,
@@ -138,6 +140,7 @@ impl Default for Config {
             diagnostics: true,
             bidirectional: false,
             infer_scramble: false,
+            skip_failed_spans: false,
             postprocess_identity_loops: false,
             postprocess_color_tolerance: 0.02,
             postprocess_pose_cleanup: false,

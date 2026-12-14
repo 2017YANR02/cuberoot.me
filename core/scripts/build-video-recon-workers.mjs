@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -28,6 +28,16 @@ const { metafile } = await build({
   legalComments: 'eof',
   outdir: output,
 });
+
+// MediaPipe loads its WASM glue via importScripts. Keep this optional classic
+// worker and its assets out of the cube detector's startup download.
+await build({
+  absWorkingDir: client, bundle: true, minify: true, platform: 'browser', format: 'iife',
+  target: 'es2022', entryPoints: [path.join(source, 'engine/hand-skeleton.worker.ts')],
+  outfile: path.join(output, 'hand-skeleton.js'), legalComments: 'eof',
+});
+await cp(path.join(client, 'node_modules/@mediapipe/tasks-vision/wasm'),
+  path.join(assets, 'runtime/hands'), { recursive: true });
 
 const files = {
   scheduler: ['pose-fitter/runtime/buffered-pipeline.mjs'],

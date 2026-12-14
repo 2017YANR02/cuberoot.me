@@ -16,9 +16,9 @@ export function VideoReconProgress({ label, value, detail, showTrack = false, sh
   return <div className="video-recon-progress">
     <div className="video-recon-progress-heading">
       <span role="status">{label}</span>
-      {showPercentage && value !== undefined && <strong aria-hidden="true">{detail ? `${detail} · ` : ''}{value}%</strong>}
+      {showPercentage && value !== undefined && <strong aria-hidden="true">{detail ? `${detail} ` : ''}{value}%</strong>}
     </div>
-    <progress aria-label={label} aria-valuetext={value !== undefined && detail ? `${detail} · ${value}%` : undefined} max={100} value={value} />
+    <progress aria-label={label} aria-valuetext={value !== undefined && detail ? `${detail} ${value}%` : undefined} max={100} value={value} />
   </div>;
 }
 
@@ -28,7 +28,7 @@ export function VideoReconAnalysisProgress({ value, onFrame = false }: { value?:
   if (onFrame) return <VideoFrameProgressRing label={label} progress={value ?? 100}
     runner={value !== undefined &&
       // eslint-disable-next-line @next/next/no-img-element -- Preserve the animated SVG rig.
-      <img src="/deskpet/rootbeast-run.svg?v=1" width="48" height="48" alt="" draggable={false} />
+      <img src="/deskpet/rootbeast-run.svg?v=5" width="48" height="48" alt="" draggable={false} />
     } />;
   return <VideoReconProgress label={label} value={value} showTrack showPercentage={false} />;
 }

@@ -648,3 +648,41 @@
 }
 
 .video-recon-source-viewport[data-camera-overlay] { z-index: 1; pointer-events: none; }
+
+.settings-dialog:has(> .review-details-panel) {
+  width: min(100%, 760px);
+}
+
+.review-details, .review-issue-list {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-issue-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+  gap: 12px 8px;
+  margin-top: 6px;
+}
+
+.review-issue-frames button {
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  padding: 0;
+}
+
+.review-issue-frames canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 4px;
+  border-radius: 6px;
+}
+
+.review-issue-frames button:hover canvas {
+  outline: 2px solid var(--accent);
+}

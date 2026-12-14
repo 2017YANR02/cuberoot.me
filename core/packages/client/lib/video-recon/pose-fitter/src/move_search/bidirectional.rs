@@ -209,6 +209,10 @@ pub(super) struct Bidirectional {
     blind_layer: Vec<Entry>,
     blind_frame: Option<usize>,
     blind_opening_floor: Option<usize>,
+    // The final layer has at most BLIND_BEAM_WIDTH candidates. Record the
+    // first failed check for each, without retaining colour or pose data.
+    opening_rejections: Vec<serde_json::Value>,
+    last_reverse_index: Option<usize>,
 }
 
 fn root(state: Vec<u8>, depth: usize) -> Node {
@@ -453,6 +457,8 @@ impl Bidirectional {
             blind_layer: vec![],
             blind_frame: None,
             blind_opening_floor,
+            opening_rejections: vec![],
+            last_reverse_index: None,
         };
         for goal in goals {
             if c.infer_scramble && !frames[length - 1].geometries.iter().any(|g| {
@@ -628,10 +634,13 @@ impl Bidirectional {
             self.sides[1].nodes[id].expanded = true;
             if node.context.depth == 0 {
                 if self.infer_scramble {
-                    if let Some(scramble) = self.infer_opening(t, frames, id, c.fps) {
-                        self.inferred_opening = Some((id, scramble));
-                        self.backward_status = "solved";
-                        return;
+                    match self.infer_opening(t, frames, id, c.fps) {
+                        Ok(scramble) => {
+                            self.inferred_opening = Some((id, scramble));
+                            self.backward_status = "solved";
+                            return;
+                        }
+                        Err(reason) => self.opening_rejections.push(reason),
                     }
                 }
                 continue;
@@ -644,6 +653,7 @@ impl Bidirectional {
                 node.context.depth - 1
             };
             let p = &frames[index];
+            self.last_reverse_index = Some(index);
             let (sparse, mut ranked) = self.reverse_candidates(t, frames, &node);
             let flagged = p.flagged || c.expand_flagged_frames && sparse;
             let unrestricted = flagged || sparse;
@@ -795,7 +805,8 @@ impl Bidirectional {
         self.blind_layer.pop()
     }
 
-    fn infer_opening(&self, t: &Tables, frames: &[Prepared], id: usize, fps: f64) -> Option<String> {
+    fn infer_opening(&self, t: &Tables, frames: &[Prepared], id: usize, fps: f64) -> Result<String, serde_json::Value> {
+        use serde_json::json;
         let nodes = &self.sides[1].nodes;
         let mut node = &nodes[id];
         let mut moves = Vec::new();
@@ -803,49 +814,90 @@ impl Bidirectional {
         let mut opening = 0;
         let mut matches = 0;
         let mut conflicts = 0;
+        // Disjoint reasons a frame between two accepted observations did not
+        // support this candidate. Reset whenever the path is corroborated.
+        #[derive(Default, serde::Serialize)]
+        struct Unsupported {
+            held: usize,
+            geometry_flagged: usize,
+            missing_geometry: usize,
+            unconfirmed_view: usize,
+            color_conflict: usize,
+        }
+        let mut skipped = Unsupported::default();
         let mut last_support: Option<&Prepared> = None;
+        let mut gaps = Vec::new();
         let anchor = self.anchor_frame(frames);
         let max_gap = (0.5 * fps).ceil() as usize;
         while let Some(parent) = node.parent.map(|id| &nodes[id]) {
-            let step = node.step.as_ref()?;
+            let step = node.step.as_ref().ok_or_else(|| json!({"reason":"missing_step"}))?;
             let frame = &frames[node.context.depth];
             first_turn |= has_layer_turn(step.moves());
             if first_turn && opening < 2 {
-                return None;
+                return Err(json!({"reason":"opening_support","matches":opening,"at_ms":frame.timestamp_ms}));
             }
             moves.extend(step.moves());
-            if !frame.held && !frame.geometry_flagged {
-                if let Some(geometry) = step.geometry().and_then(|index| frame.geometry(index)) {
-                    let agrees = flat_agreement(t, frame, geometry, &parent.context.state, &self.color_ids);
-                    let bridge = agrees.is_none() && first_turn && frame.frame != anchor &&
-                        corroborated_stickers(t, frame, geometry, &parent.context.state, &self.color_ids);
-                    if agrees == Some(true) || bridge {
-                        if last_support.is_some_and(|previous| match (frame.timestamp_ms, previous.timestamp_ms) {
+            if frame.held {
+                skipped.held += 1;
+            } else if frame.geometry_flagged {
+                skipped.geometry_flagged += 1;
+            } else if let Some(geometry) = step.geometry().and_then(|index| frame.geometry(index)) {
+                let agrees = flat_agreement(t, frame, geometry, &parent.context.state, &self.color_ids);
+                let bridge = agrees.is_none() && first_turn && frame.frame != anchor &&
+                    corroborated_stickers(t, frame, geometry, &parent.context.state, &self.color_ids);
+                if agrees == Some(true) || bridge {
+                    if let Some(previous) = last_support {
+                        let too_far = match (frame.timestamp_ms, previous.timestamp_ms) {
                             (Some(now), Some(then)) => now.checked_sub(then).is_none_or(|gap| gap > 500),
                             _ => frame.frame - previous.frame > max_gap,
-                        }) { return None; }
-                        last_support = Some(frame);
-                        if !bridge {
-                            matches += 1;
-                            opening += usize::from(!first_turn);
+                        };
+                        if too_far {
+                            gaps.push(json!({"reason":"support_gap","from_ms":previous.timestamp_ms,
+                                "at_ms":frame.timestamp_ms,"limit_ms":500,"skipped":skipped}));
                         }
-                    } else if agrees == Some(false) {
-                        conflicts += 1;
                     }
+                    skipped = Unsupported::default();
+                    last_support = Some(frame);
+                    if !bridge {
+                        matches += 1;
+                        opening += usize::from(!first_turn);
+                    }
+                } else if agrees == Some(false) {
+                    conflicts += 1;
+                    skipped.color_conflict += 1;
+                } else {
+                    skipped.unconfirmed_view += 1;
                 }
+            } else {
+                skipped.missing_geometry += 1;
             }
             node = parent;
         }
-        if !first_turn || matches < 2 * conflicts || last_support.map(|p| p.frame) != Some(anchor) {
-            return None;
+        // Retain the first rejection for the retry policy, but report every
+        // unsupported interval even when the user has disabled retries.
+        if !gaps.is_empty() {
+            let mut first = gaps.remove(0);
+            if !gaps.is_empty() {
+                first["additional_gaps"] = serde_json::Value::Array(gaps);
+            }
+            return Err(first);
+        }
+        if !first_turn {
+            return Err(json!({"reason":"no_turn"}));
+        }
+        if matches < 2 * conflicts {
+            return Err(json!({"reason":"color_conflict","matches":matches,"conflicts":conflicts}));
+        }
+        if last_support.map(|p| p.frame) != Some(anchor) {
+            return Err(json!({"reason":"anchor_mismatch","at_ms":last_support.and_then(|p| p.timestamp_ms)}));
         }
         let colors: Vec<String> = self.color_ids.iter().map(|&id| COLORS[id].into()).collect();
         if t.solved(&nodes[id].context.state, &colors) {
-            return None;
+            return Err(json!({"reason":"solved_opening"}));
         }
-        let mut scramble = t.solved_orientation(&node.context.state)?;
+        let mut scramble = t.solved_orientation(&node.context.state).ok_or_else(|| json!({"reason":"end_orientation"}))?;
         scramble.extend(moves.into_iter().rev().map(|name| inverse_move(name)));
-        Some(scramble.join(" "))
+        Ok(scramble.join(" "))
     }
     pub(super) fn run(
         &mut self,
@@ -967,6 +1019,11 @@ impl Bidirectional {
             result["inferred_scramble"] = scramble.clone().into();
         } else if self.backward_status != "running" {
             result["inference_failure"] = "no_supported_opening".into();
+            result["opening_diagnostic"] = serde_json::json!({
+                "anchor_ms": frames[self.length - 1].timestamp_ms,
+                "last_reverse_ms": self.last_reverse_index.and_then(|i| frames[i].timestamp_ms),
+                "rejections": self.opening_rejections,
+            });
         }
         result
     }
@@ -1247,6 +1304,13 @@ mod tests {
             engine.end().unwrap();
             let result = finish(&mut engine, 16);
             assert_eq!(result["inference_failure"], failure, "{result}");
+            if failure == "no_supported_opening" {
+                let detail = &result["opening_diagnostic"];
+                assert!(detail["anchor_ms"].is_number());
+                assert!(detail["rejections"].is_array());
+            } else {
+                assert!(result.get("opening_diagnostic").is_none());
+            }
             assert!(result["inferred_scramble"].is_null());
             assert_eq!(result["steps"], serde_json::json!([]));
         }

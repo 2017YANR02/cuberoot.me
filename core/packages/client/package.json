@@ -88,6 +88,7 @@
     "@livekit/components-react": "^2.9.23",
     "@livekit/components-styles": "^1.2.0",
     "@mapbox/vector-tile": "^2.0.4",
+    "@mediapipe/tasks-vision": "0.10.32",
     "@tiptap/core": "^3.30.5",
     "@tiptap/extension-collaboration": "^3.30.5",
     "@tiptap/extension-collaboration-caret": "^3.30.5",

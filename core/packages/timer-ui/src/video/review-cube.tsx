@@ -151,7 +151,7 @@ export function ReviewCubeResult({ comparison, start, end, scramble, inferredScr
       ? {...result.solve, scramble: generated.scramble} : result.solve);
   }, [result, render, facelets, generated]);
   return <section aria-label={t('智能魔方复盘', 'Smart cube reconstruction')}>
-    <h3>{t('智能魔方复盘', 'Smart cube reconstruction')} · {comparison.capture.device.name}</h3>
+    <h3>{t('智能魔方复盘', 'Smart cube reconstruction')}&ensp;{comparison.capture.device.name}</h3>
     {result.solve ? report : <>
       <p role="status">{result.status === 'empty' ? t('这段录像没有收到蓝牙转动。', 'No Bluetooth turns were received during this recording.')
         : result.status === 'disconnected' ? t('魔方连接已中断，请重新打开视频复盘后再录制。', 'Cube disconnected. Reopen video review to record another comparison.')

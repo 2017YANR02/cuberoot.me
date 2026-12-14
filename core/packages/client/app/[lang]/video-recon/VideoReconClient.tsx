@@ -2,18 +2,21 @@
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { Camera, Film, Maximize, Timer, Upload, Video } from '@app-foundation/icons/lucide';
+import { HandSkeletonToggle } from './HandSkeletonToggle';
+import BoolToggle from '@/components/BoolToggle';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss, type VideoImageTransform } from '@/components/VideoImageTools';
 import { useVideoViewport } from '@/hooks/useVideoViewport';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
-import MoreToggle from '@/components/MoreToggle';
+import { reconstructionFailure } from './ReviewFailure';
+import { ReviewDetails } from './ReviewDetails';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
 import { createVideoWorkspace, type VideoWorkspace, type WorkspaceTab } from '@/lib/video-recon/workspace';
 import { prepareOfflineVideoRecon } from '@/lib/video-recon/offline';
-import { SEARCH_MEMORY_ERROR } from '@/lib/video-recon/pose-fitter/runtime/search-memory.mjs';
-import { RECONSTRUCTION_TIMEOUT_MESSAGE, RECONSTRUCTION_TIMEOUT_MS, type MoveSearchResult, type MoveStep } from '@/lib/video-recon/engine/move-search-types';
+import { failureReason, reviewDiagnostic, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
+import { type MoveStep } from '@/lib/video-recon/engine/move-search-types';
 import { projectedCubeAtFrame } from '@/lib/video-recon/engine/projected-cube';
 import { timecode, type SolveRange as TimeRange } from '@/lib/video-recon/engine/solve-range';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
@@ -50,39 +53,6 @@ const ignoreReplayPosition = () => {};
 const noWorkspace = () => null;
 const noSubscription = () => () => {};
 
-function reconstructionFailure(result: MoveSearchResult | undefined, error: string, t: ReturnType<typeof useT>) {
-  const timedOut = error === RECONSTRUCTION_TIMEOUT_MESSAGE;
-  if (error === SEARCH_MEMORY_ERROR) {
-    return t('动作搜索达到内存上限，已停止复盘。', 'Move search stopped at its memory limit.');
-  }
-  if (error && !timedOut) {
-    return t('处理动作时出错，请重试。', 'An error interrupted move tracking. Try again.');
-  }
-  if (result?.inference_failure === 'no_solved_end' ||
-      result?.bidirectional_fallback === 'No corroborated flat solved end frame') {
-    return t('没能从收尾画面确认已还原的魔方。请把清晰的还原画面包含在区间内。',
-      'The solved cube could not be confirmed. Include a clear view of the solved cube in the selected range.');
-  }
-  if (result?.inference_failure === 'no_supported_opening') {
-    return t('已识别还原状态，但没能从视频追溯到打乱状态。',
-      'The solved state was detected, but the moves could not be traced back to the scrambled state.');
-  }
-  if (timedOut) {
-    const seconds = RECONSTRUCTION_TIMEOUT_MS / 1000;
-    return result?.status === 'waiting_for_frames'
-      ? t(`画面分析超时（${seconds} 秒），动作搜索未能开始。`, `Frame preparation timed out after ${seconds} seconds before move search could start.`)
-      : t(`动作搜索超时（${seconds} 秒），没能验证完整还原。`, `Move search timed out after ${seconds} seconds before it could verify the complete solve.`);
-  }
-  if (result?.status === 'state_limit') {
-    return t('动作搜索达到上限，仍没能验证完整还原。',
-      'Move search reached its limit before it could verify the complete solve.');
-  }
-  if (result?.status === 'already_solved') {
-    return t('区间内没有检测到还原动作。', 'No solve moves were detected in the selected range.');
-  }
-  return t('没能根据识别到的画面验证完整还原。', 'The detected frames did not yield a verified solve.');
-}
-
 export interface VideoReconHandoff {
   file: File;
   range: TimeRange;
@@ -95,14 +65,14 @@ export interface VideoReviewSurface {
   solidFoundation: boolean;
   setSolidFoundation: (solid: boolean) => void;
   workspace: Pick<VideoWorkspace, 'setPreviewFraming' | 'readReviewPlaybackTime' | 'previewSelection' | 'requestReview'>
-    & Partial<Pick<VideoWorkspace, 'setShowWireframe' | 'drawExportWireframe'>>;
+    & Partial<Pick<VideoWorkspace, 'setShowWireframe' | 'drawExportWireframe' | 'setShowHands' | 'drawExportHands'>>;
   previewDraft?: VerifiedVideoDraft;
   verifiedDraft?: VerifiedVideoDraft;
   settings: HTMLDivElement | null;
   playerMenu?: HTMLDivElement | null;
   overlay: HTMLDivElement | null;
   view: Pick<ReturnType<VideoWorkspace['getSnapshot']>, 'videoSize' | 'duration' | 'sourceCrop' | 'trimming' | 'position' |
-    'presentedTimestamp' | 'running' | 'solveEnd' | 'solveStart' | 'sourceFps' | 'thumbnails'> & { showWireframe?: boolean };
+    'presentedTimestamp' | 'running' | 'solveEnd' | 'solveStart' | 'sourceFps' | 'thumbnails'> & { showWireframe?: boolean; handStatus?: ReturnType<VideoWorkspace['getSnapshot']>['handStatus'] };
 }
 
 export function VideoReconWorkspace({ mode, handoff, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timedCameraControls, timerSource }: {
@@ -315,7 +285,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       take.finish(file, duration);
     } catch (error) {
       take.cancel();
-      setNativeError(t('录像失败', 'Recording failed') + (error instanceof Error ? ' · ' + error.message : ''));
+      setNativeError(t('录像失败', 'Recording failed') + (error instanceof Error ? ' ' + error.message : ''));
       await workspace.camera(requestVideoCamera(cameraId, true));
     } finally {
       setNativeCapturing(false);
@@ -458,6 +428,24 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       inferredScramble: !!view.searchResult?.inferred_scramble }
     : undefined;
   const verified = notationVerdict?.id === fileReviewId ? notationVerdict?.verified : undefined;
+  const loggedReview = useRef<number | undefined>(undefined);
+  const [elapsed, setElapsed] = useState<ReviewTiming & { id: number }>();
+  useEffect(() => {
+    if (!reviewing || !view || fileReviewId === undefined || loggedReview.current === fileReviewId) return;
+    // The search can finish well before the notation and stage breakdown render.
+    if (view.cubeSolved && hasMoves && analysis && verified === undefined) return;
+    const shownAt = performance.now();
+    const timing = {
+      totalMs: Math.round(shownAt - view.fileSelectedAt),
+      processingMs: Math.round(shownAt - view.reviewStartedAt),
+      complete: view.cubeSolved && verified === true,
+    };
+    loggedReview.current = fileReviewId;
+    setElapsed({ ...timing, id: fileReviewId });
+    const detail = reviewDiagnostic(view, timing);
+    console.info('[video-recon]', JSON.stringify(detail));
+    window.dispatchEvent(new CustomEvent('cuberoot:video-recon-result', { detail }));
+  }, [reviewing, view, fileReviewId, hasMoves, analysis, verified]);
   const reaction = videoReconReaction(view, hasMoves, analysis ? verified : !submissionFile);
   const frameDecoration = loadingModel && !submissionFile
     ? <VideoFrameProgressRing progress={downloadProgress ?? 0} label={downloadProgress === undefined
@@ -527,6 +515,13 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       recording={{ fileOnly: view.cameraRecordFileOnly, error: view.cameraRecordingError }} steps={liveTake?.result?.steps ?? NO_MOVES}
       frame={Infinity} fps={liveTake?.config?.fps ?? view.clockFps} start={liveTake?.config?.requested_start_seconds ?? 0} />;
   }
+  const handFile = originalFile ?? (view?.sourceKind === 'video' ? view.sourceFile : undefined);
+  useEffect(() => {
+    // Start once per video. Progress updates and retries must respect a manual toggle.
+    if (handFile) workspace?.setShowHands(handFile, true);
+  }, [workspace, handFile]);
+  const handToggle = workspace && view && handFile && !view.cropPreview &&
+    <HandSkeletonToggle status={view.handStatus} onChange={enabled => workspace.setShowHands(handFile, enabled)} />;
   const moviePlayer = originalFile && <TimerMoviePlayer file={originalFile} workspace={workspace} playerRef={originalPlayer}
           onPosition={setPlaybackTime} onPlayingChange={setMoviePlaying} start={timerSource?.recorded || liveMovie ? 0 : view?.solveStart ?? 0}
           end={timerSource?.recorded || liveMovie ? undefined : view?.solveEnd} />;
@@ -551,6 +546,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     onKeyDown={submissionFile && !finishedTake ? event => workspace?.reviewKeydown(event.nativeEvent) : undefined}>
     {finishedTake && takeWindow && (timerSource?.cubeComparison || notifyWindow) && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
     {finishedTake && <ReviewResultPanels movie={moviePlayer} actions={<>
+      {handToggle}
       {(timerSource?.recorded || liveMovie) && <SaveRecordingButton file={finishedTake} />}
       {reviewing && <>
       <button type="button" className="btn-secondary" onClick={() => fileInput.current?.click()}><Upload size={16} aria-hidden />{t('更换', 'Replace')}</button>
@@ -689,9 +685,22 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             <button {...tip} type="button" className="video-image-tool" aria-label={fitFrameLabel} onClick={resetViewport}>
               <Maximize size={16} aria-hidden />
             </button>}</Tooltip>}
+          {(!captions || !reviewing) && handToggle}
+          {view.trimming && !view.cropPreview && !timerSource && !submitReview && !filming &&
+            <BoolToggle label={t('跳过问题帧（实验）', 'Skip problem frames (experimental)')}
+              value={view.skipFailedSpans && !view.initialScramble.trim()} disabled={!!view.initialScramble.trim()}
+              onChange={workspace.setSkipFailedSpans} />}
+          {reviewing && !submitReview && !timerSource && <ReviewDetails key={fileReviewId} view={view}
+            elapsed={elapsed?.id === fileReviewId ? elapsed : undefined} onSeek={workspace.requestReview} lastMoveTime={lastMoveTime} />}
           {!captions && restartButton}
           {switchSourceActions}
         </div>}
+        {detector && view?.trimming && !view.cropPreview && !timerSource && !submitReview &&
+          (view.initialScramble.trim() || view.skipFailedSpans) && <p className="video-recon-muted">
+            {view.initialScramble.trim()
+              ? t('已填写打乱，直接使用原片复盘。', 'With a scramble, reconstruction uses the original video directly.')
+              : t('倒推失败时，跳过连续无法确认的画面重算，再用原片逐帧复核。', 'If inference fails, retry without consecutive unconfirmed frames, then verify against the original video.')}
+          </p>}
         {!finishedTake && workspace && view?.trimming && (!filming || view.recordingReview === 'range') && <SolveRange view={view} workspace={workspace}
           showScramble={!submitReview && !timerSource} timerScramble={detector && !timerSource?.recorded ? timerSource?.availableScramble ?? timerScramble : undefined} onBegin={beginReconstruction} />}
         {nativeError && <p role="alert">{nativeError}</p>}
@@ -719,16 +728,13 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         sourceFrame={liveResult?.cube?.frame ?? Math.round(resultTime * view.clockFps)}
         sourceFps={view.sourceFps} clockFps={view.clockFps} playbackSpeed={view.running ? view.playbackSpeed : 1}
         analysis={analysis && { ...analysis, shareMovie: view.sourceFile ? { file: view.sourceFile, wireframes: () => workspace?.shareWireframes(view.sourceFile!), origin: 0, frames: view.projectedTimeline } : undefined }}>
-        {reviewing && (!view.cubeSolved || submissionFile && !hasMoves) && <div className="video-recon-muted" role="status">
-          <strong>{t('未能完成复盘', 'Reconstruction incomplete')}</strong>
-          <p>{reconstructionFailure(view.searchResult, view.searchError, t)}</p>
-          {lastMoveTime && <p>{t(`已保留候选动作，最后一步位于 ${lastMoveTime}。`,
-            `Candidate moves retained up to ${lastMoveTime}.`)}</p>}
-          {view.searchError && <details>
-            <MoreToggle as="summary">{t('技术详情', 'Technical details')}</MoreToggle>
-            {view.searchError}
-          </details>}
-        </div>}
+        {reviewing && workspace && (!view.cubeSolved || submissionFile && !hasMoves) &&
+          <div role="status" className="video-recon-muted">
+            <strong>{t('未能完成复盘', 'Reconstruction incomplete')}</strong>
+            <p>{failureReason(view.searchResult, view.searchError) === 'support_gap' && !submitReview && !timerSource
+              ? t('连续多帧无法确认魔方状态。请点开问题帧查看详情。', 'The cube state could not be confirmed across multiple frames. Open Problem frames for details.')
+              : reconstructionFailure(view.searchResult, view.searchError, t)}</p>
+          </div>}
         {reviewing && captions && <div className="video-recon-actions video-recon-caption-actions">
           <div ref={setCaptionSettings} />
           {restartButton}

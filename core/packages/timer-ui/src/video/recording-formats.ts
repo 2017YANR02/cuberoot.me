@@ -29,6 +29,6 @@ export interface RecordingPreset {
 export function recordingPresets(t: Translate, heights = recordingHeights, rates = recordingRates): RecordingPreset[] {
   return heights.flatMap(height => rates.map(rate => ({
     height, rate, resolutionLabel: recordingHeightLabel(height, t), fallbackOnly: fallbackRecordingHeight(height),
-    label: `${recordingHeightLabel(height, t)} · ${rate} fps`,
+    label: `${recordingHeightLabel(height, t)} ${rate} fps`,
   })));
 }

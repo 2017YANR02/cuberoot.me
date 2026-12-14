@@ -1,5 +1,6 @@
 import { packWireframe, strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
-import { FramePresenter } from "./engine/frame-presenter";
+import { HandSkeleton, type HandStatus } from './engine/hand-skeleton';
+import { FramePresenter, type OverlayPainter } from "./engine/frame-presenter";
 import { compactDetectionCapture } from "./engine/diagnostic-capture";
 import { DetectionRecording } from "./engine/detection-recording";
 import type { RecordingContext } from "./engine/detection-recording";
@@ -25,6 +26,7 @@ import { prepareNativeReviewPose } from './engine/native-review-pose';
 import type { RecordingCacheRequest } from "./engine/recorded-frame-observations";
 import { VideoResultCache, videoResultKey } from "./engine/video-result-cache";
 import type { SavedVideoResult } from "./engine/video-result-cache";
+import { reviewIssues, reviewProfile } from "./engine/review-diagnostic";
 import { readTimerFileReview, reviewFileDigest, saveTimerFileReview, type ReviewWireframe as Wireframe, type TimerFileReview } from './engine/timer-file-review-cache';
 import poseManifest from '../../public/vendor/video-recon/pose/pipeline.json';
 import { MoveSearch } from "./engine/move-search";
@@ -34,7 +36,7 @@ import { projectedWireframe, poseIsFlagged } from "./engine/reconstruction-view"
 import { buildColorTimeline } from "./engine/cube-colors";
 import { buildCubeReplayTimelines, measuredCubeFrame, projectedCubeAtFrame } from "./engine/projected-cube";
 import { reviewIndex, steppedTimestamp, frameArrow } from "./engine/frame-review";
-import { PLAYBACK_SPEEDS, ReviewPlaybackClock, playbackTiming } from "./engine/playback-timing";
+import { PLAYBACK_SPEEDS, ReviewPlaybackClock } from "./engine/playback-timing";
 import type { PlaybackSpeed } from "./engine/playback-timing";
 import {createSearchConfig,ADMISSION_CAPACITY,poseWorkerCount,POLICY_VERSION,MEDIA_CLOCK_HZ} from "./pose-fitter/runtime/reconstruction-policy.mjs";
 import { TimerReconstruction } from './engine/timer-reconstruction';
@@ -123,8 +125,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     roiPadding: 0.4,
     showRoi: false,
     showWireframe: true,
+    handStatus: 'off' as HandStatus,
     searchEnabled: true,
     initialScramble: "",
+    skipFailedSpans: false,
     openingHoldSeconds: 0,
     searchDiagnostics: true,
     searchBidirectional: true,
@@ -138,6 +142,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     presentedTimestamp: 0,
     videoInputComplete: false,
     fileReviewId: undefined as number | undefined,
+    fileSelectedAt: 0,
+    reviewStartedAt: 0,
     trimming: false,
     solveStart: 0,
     solveEnd: 0,
@@ -629,6 +635,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   type CameraFrame=SourceFrame&{close():void;timerReset?:boolean;timerPose?:PoseFittingOptions};
   const cameraQueue = new FrameQueue<CameraFrame|CameraEnd>();
   const presenter = new FramePresenter();
+  const hands = new HandSkeleton(status => {
+    state.handStatus = status;
+    redrawOverlay();
+  });
   let timer = 0,
     generation = 0,
     lastResultTime = 0,
@@ -721,6 +731,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       openingHoldSeconds: state.openingHoldSeconds,diagnostics:!omitDiagnostics && state.searchDiagnostics,bidirectional:state.searchBidirectional&&state.sourceKind==="video",originSeconds:state.sourceKind==="video"?searchOriginTimestamp:0,
       postprocessIdentityLoops:state.searchCleanup,postprocessColorTolerance:state.searchCleanup?state.searchCleanupTolerance:0.08,inferScramble,
       startSeconds:state.sourceKind==="video"?state.solveStart:undefined,endSeconds:state.sourceKind==="video"?state.solveEnd:undefined});
+    if (inferScramble && state.skipFailedSpans && !onReviewFile && !state.recordingReview) config.skip_failed_spans = true;
     const runId=omitDiagnostics ? undefined : recording.startRun(token,config,{policyVersion:POLICY_VERSION,appOrigin:location.origin,
       poseWorkers:poseWorkerCount(navigator.hardwareConcurrency),admissionCapacity:ADMISSION_CAPACITY,
       detector:{poseSize:size,backend,preprocessing:detectorPreprocessing,settings:settings(),models:detectorIdentity}});
@@ -850,7 +861,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     closeCrop();
     // Reopen as a new input generation: discard tracking, fitting and cached
     // results from the old crop before any new cropped frame can be admitted.
-    await openFile(file, crop, range);
+    await openFile(file, crop, range, true, state.fileSelectedAt);
   }
   let pendingPreview: { timestamp: number; direction?: -1 | 1 } | undefined;
   let previewing = false;
@@ -873,7 +884,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           checkedVideoBars = true;
           presenter.previewCrop = detectVideoBars(frame.bitmap);
         }
-        presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap)));
+        presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap)), overlays(frame.timestamp));
         state.position = frame.timestamp; state.result = undefined;
       } finally { frame.bitmap.close(); }
     } catch (cause) { if (token === generation) state.mediaError = cause instanceof Error ? cause.message : String(cause); }
@@ -918,6 +929,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   async function beginReconstruction() {
     if (state.fileReviewId !== undefined || !fileSource || !state.trimming || state.status !== "ready" || state.cropPreview || state.cropLoading) return;
     state.fileReviewId = ++fileReviewSequence;
+    state.reviewStartedAt = performance.now();
     releaseReviewFrame();
     state.cropLocked = true;
     if (state.recordingReview) {
@@ -1058,10 +1070,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       });
     }
     const overlayStart = performance.now();
-    if (completed.snapshot) presenter.presentFrame(stage, completed.snapshot, state.showRoi || displayPose()
-      ? (context, width, height) => drawOverlay(context, width, height, packet.result) : undefined, state.sourceKind === 'camera' && state.activeTab === 'record');
+    if (completed.snapshot) presenter.presentFrame(stage, completed.snapshot, overlays(completed.timestamp, packet.result), state.sourceKind === 'camera' && state.activeTab === 'record');
     const presentedAtMs = performance.now();
     packet.result.pipeline = {
+      acquireMs: completed.acquireMs, pacingMs: completed.pacingMs,
       detectorStartedAtMs: completed.sentAt,
       detectorCompletedAtMs: packet.detectorCompletedAt,
       fitStartedAtMs: packet.fitStartedAtMs, fitCompletedAtMs: packet.fitCompletedAtMs, presentedAtMs,
@@ -1261,6 +1273,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   function resetSource(keepPendingDetection: boolean) {
+    hands.reset();
+    state.handStatus = 'off';
     autoReviewFile = undefined;
     playingDuringSearch = false;
     fileIdentity = undefined; cachedReview = undefined; pendingReviewSettings = undefined;
@@ -1505,11 +1519,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     return opening;
   }
 
-  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true) {
+  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true, selectedAt = performance.now()) {
     if (!file || disposed) return;
     stopSource();
     prepareNextReviewInput();
     state.uploadedFile = file; state.sourceCrop = crop;
+    state.fileSelectedAt = selectedAt;
     state.mediaError = "";
     const token = generation;
     if (!onReviewFile && state.activeTab !== 'record') recording.setSourceFile(token,file);
@@ -1693,8 +1708,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     timer = 0;
     if (busy || !completionQueue.canAdmit || !state.running || state.status !== "ready" || disposed) return;
     busy = true;
-    // Pace from the start of the whole frame, including source acquisition and
-    // drawing. Pacing from post-draw dispatch adds those costs to every interval.
+    // Measure frame admission independently of the source timestamp.
     lastStarted = performance.now();
     pacingMs = scheduledAt ? lastStarted - scheduledAt : 0;
     scheduledAt = 0;
@@ -1790,7 +1804,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         // Completed-video playback is decoding only. An uncached frame (for
         // example after an early solution) must never restart neural inference.
         try {
-          presenter.presentFrame(stage,presenter.captureFrame(frame.bitmap, crop));
+          presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, crop), overlays(frame.timestamp));
           state.result=undefined;state.position=frame.timestamp;state.presentedTimestamp=frame.timestamp;
         } finally {frame.bitmap.close();markIdle();}
         continuePipeline();
@@ -1804,8 +1818,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     } finally { bitmap.close(); }
   }
   function presentSavedSnapshot(snapshot: OffscreenCanvas | undefined, saved: SavedVideoResult) {
-    if (snapshot) presenter.presentFrame(stage, snapshot, state.showRoi || displayPose()
-      ? (ctx, width, height) => drawOverlay(ctx, width, height, saved.result) : undefined);
+    if (snapshot) presenter.presentFrame(stage, snapshot, overlays(saved.timestamp, saved.result));
     state.result = saved.result; state.position = saved.timestamp;
     state.presentedTimestamp=saved.timestamp;
 
@@ -1823,8 +1836,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       // Use a nearby cached result for the wireframe and keep the video timestamp.
       const saved = findSavedResult(frame.timestamp, 1 / 30 + 0.001);
       const snapshot = presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap));
-      presenter.presentFrame(stage, snapshot, saved && (state.showRoi || displayPose())
-        ? (ctx, width, height) => drawOverlay(ctx, width, height, saved.result) : undefined);
+      presenter.presentFrame(stage, snapshot, overlays(frame.timestamp, saved?.result));
       state.result = saved?.result;
       state.position = state.presentedTimestamp = frame.timestamp;
     } finally {
@@ -1937,20 +1949,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       scheduleReview();
       return;
     }
-    // Camera timestamps already pace frame admission. Drain its FIFO as fast as
-    // inference/backpressure permit, so short UI stalls can be caught up.
-    // The timer plays the original movie separately. Its analysis needs only
-    // source timestamps and pipeline backpressure, even for low-frame-rate files.
-    const interval = state.sourceKind === "camera" || onReviewFile ? 0 : playbackTiming(state.sourceFps).frameIntervalMs;
+    // During analysis the decoder and the bounded fitting queue provide
+    // backpressure. Only playback above waits for the original media clock.
     scheduledAt = performance.now();
-    const remaining = interval - (scheduledAt - lastStarted);
-    if (remaining <= 0) {
-      // A completed worker message already gives the browser an asynchronous
-      // boundary. An overdue frame needs no additional zero-delay timer task.
-      void processNext();
-      return;
-    }
-    timer = window.setTimeout(() => void processNext(), Math.ceil(remaining));
+    void processNext();
   }
 
   function projectionForFrame(frame?: FrameResult): [number, number][][] {
@@ -1961,6 +1963,16 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     return projectedWireframe(frame.fittedPose, derived.reconstructionChoices.get(sourceFrame),
       staticEnd != null && sourceFrame <= staticEnd);
   }
+  function overlays(time: number, frame?: FrameResult): OverlayPainter | undefined {
+    const cube = frame && (state.showRoi || displayPose());
+    const showHands = state.sourceKind === 'video' && (state.handStatus === 'ready' || typeof state.handStatus === 'number');
+    if (!cube && !showHands) return;
+    return (ctx, width, height) => {
+      if (cube) drawOverlay(ctx, width, height, frame);
+      if (showHands) hands.paint(ctx, state.uploadedFile, time, state.sourceCrop);
+    };
+  }
+
   function drawOverlay(
     ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
     width: number,
@@ -2028,7 +2040,21 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     return true;
   }
 
+  function drawExportHands(ctx: CanvasRenderingContext2D, timestamp: number, crop?: PixelCrop) {
+    const size = state.videoSize;
+    if (!size) return;
+    hands.paint(ctx, state.uploadedFile, timestamp, crop && {
+      x: crop.x / size.width, y: crop.y / size.height,
+      width: crop.width / size.width, height: crop.height / size.height,
+    });
+  }
+
   function drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number) {
+    drawMovieCube(ctx, file, timestamp);
+    hands.paint(ctx, file, timestamp);
+  }
+
+  function drawMovieCube(ctx: CanvasRenderingContext2D, file: File, timestamp: number) {
     if (state.uploadedFile === file && state.sourceKind === 'video') {
       if (timestamp < state.solveStart || timestamp > state.solveEnd) return;
       if (drawExportWireframe(ctx, timestamp)) return;
@@ -2041,7 +2067,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   function redrawOverlay() {
-    if (state.result) presenter.redraw(stage, state.showRoi || displayPose() ? drawOverlay : undefined);
+    presenter.redraw(stage, overlays(state.trimming ? state.position : state.presentedTimestamp, state.result));
   }
   async function timerDiagnosticBlob(id: string) {
     const run = timerDiagnostics.runId(id);
@@ -2175,6 +2201,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function cleanup() {
     if (disposed) return;
     disposed = true;
+    hands.reset();
     clearTimeout(recordingReviewDeadline);
     clearCameraRecording();
     closeCrop();
@@ -2212,6 +2239,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       colors,
     };
   });
+  const readIssues = memoizeLast(reviewIssues);
+  const readProfile = memoizeLast(reviewProfile);
   const readReview = memoizeLast((kind: typeof state.sourceKind, key: string, start: number, end: number, _revision: number) =>
     kind === 'video' ? videoResults.entries(key).filter(row => row.timestamp >= start - 0.00001 && row.timestamp < end) : []);
   const projection = memoizeLast((
@@ -2339,6 +2368,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       solveStart: state.solveStart,
       solveEnd: state.solveEnd,
       initialScramble: state.initialScramble,
+      skipFailedSpans: state.skipFailedSpans,
       reconstructedScramble: reconstructedScramble(),
       cropLocked: state.cropLocked,
       cropLoading: state.cropLoading,
@@ -2346,6 +2376,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       sourceCrop: state.sourceCrop,
       videoSize: state.videoSize,
       showWireframe: state.showWireframe,
+      handStatus: state.handStatus,
       previewFraming: presenter.framing,
       presentedAspect: presenter.snapshot && stage.height ? stage.width / stage.height : undefined,
       thumbnails: state.thumbnails,
@@ -2353,6 +2384,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       stream: state.stream,
       reconstructionComplete: derived.reconstructionComplete,
       fileReviewId: state.fileReviewId,
+      fileSelectedAt: state.fileSelectedAt,
+      reviewStartedAt: state.reviewStartedAt,
+      analysisProfile: reviewing && !cachedReview ? readProfile(derived.reviewRows, state.reviewStartedAt) : undefined,
+      frameIssues: reviewing && !cachedReview ? readIssues(derived.reviewRows, state.searchResult, clockFps()) : undefined,
       videoInputComplete: state.videoInputComplete,
       liveReconstruction: liveReconstruction(),
       cubeSolved: derived.cubeSolved,
@@ -2403,7 +2438,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   return {
     selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
-    drawExportWireframe, drawTimerMovieWireframe, shareWireframes,
+    drawExportWireframe, drawExportHands, drawTimerMovieWireframe, shareWireframes,
+    setShowHands(file: File, enabled: boolean) {
+      if (!disposed) hands.toggle(file, enabled);
+    },
     setShowWireframe(value: boolean) {
       state.showWireframe = value;
       redrawOverlay();
@@ -2411,7 +2449,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     setPreviewFraming(crop: SourceCrop | null | undefined) {
       if (disposed) return;
       presenter.displayCropOverride = crop;
-      presenter.redraw(stage, state.result && (state.showRoi || displayPose()) ? drawOverlay : undefined);
+      redrawOverlay();
     },
     getTimerFrameProgress: (id: string) => timerReconstruction.frameProgress(id),
     isCapturingTimerTail: (id: string) => timerCaptureGate.capturingTail(id),
@@ -2424,6 +2462,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     recordCamera, reviewCameraRecording, cancelRecordingReview: () => stopSource(), finishCameraRecording: (shutterSettled?: Promise<void>) => finishCameraRecording(undefined, shutterSettled),
     reviewRecordedFile,
     setScramble: (value: string) => { state.initialScramble = value; },
+    setSkipFailedSpans: (enabled: boolean) => { if (state.trimming) state.skipFailedSpans = enabled; },
     setTimerBusy: (value: boolean) => { state.timerBusy = value; },
     selectTimerReplay: (id?: string) => { timerReplayCache.select(id); },
   };

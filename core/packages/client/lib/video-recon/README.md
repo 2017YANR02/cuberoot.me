@@ -22,7 +22,7 @@ identify the assets used by this integration. The CPU pipeline includes CubeRoot
 | --- | --- |
 | Cube bounding-box ONNX | `eb8735b0c9b90b6eb2c8612681ad005bbdcc003b0f8c2a2f35d632e7eef17382` |
 | Cube pose ONNX | `1a86b6967d44313662a8d4dc784fd638634f0949c724dc9fdc4830cff06d91aa` |
-| CPU pipeline WASM | `769ab8a70903bdaf90ca36264255eeb50d766fc2bd7033c4dd8688cd729a8cb9` |
+| CPU pipeline WASM | `8a9b9f6e100ed562ea4ebdd3f1a0458d599c6bd891019c77d510516ca9000e8f` |
 | OpenCV PnP WASM | `83e9da3fbae4564ded4fb316d4853892e407979ac18881bb09f1c4edc9f8d96b` |
 
 The maintainer confirmed on 2026-12-12 that permission for the source and
@@ -45,6 +45,57 @@ nginx proxy passes those Next headers through on the self-hosted line.
 The production video tool installs a route-scoped offline service worker. It
 warms the anonymous page shell and runtime, then caches each model on first use.
 Uploaded frames and camera video are processed in the browser.
+
+Each completed file review logs one `[video-recon]` JSON record and dispatches
+`cuberoot:video-recon-result` on `window`. The event detail and the diagnostic
+download share the summary in `engine/review-diagnostic.ts`. The download also
+includes individual issue timestamps, reasons and zero-based sample indices.
+These records stay local. They exclude media, filenames, raw exceptions, scrambles
+and move sequences.
+
+For `support_gap`, each entry in `opening.rejections` describes the first check
+that failed for one candidate. `from_ms` and `at_ms` bound the gap on the source
+timeline. The `skipped` counts describe intervening observations for that candidate.
+Do not sum them across candidates. An `unconfirmed_view` has a pose but lacks
+independent sticker confirmation. It does not establish a dropped video frame.
+
+The file review option `skip_failed_spans` is experimental and off by default.
+It applies to video-only scramble inference. If all rejected candidates identify
+the same support gap, retry without its interior frames (at least two), retaining
+both boundary frames. Repeat for further unanimous gaps within the original
+search budget. Only this inference pass shortens the clock. A successful retry
+must also match a bidirectional search on the full original timeline. The UI
+uses those full-frame steps and logs `skippedSpans` with original boundary times
+and counts. Other failures retain the existing sampling fallback.
+
+The details dialog is available independently of the retry setting. `problemSpans`
+includes unconfirmed intervals from the original pass, including later gaps
+after the first rejection. `issueCount` counts distinct flagged samples, including
+missing and uncertain poses. A flag alone does not imply that a frame was skipped.
+Boundary observations stay in the analysis. Use timestamps to locate samples
+in the original file because sampling is capped at 30 fps. The cap selects
+source timestamps only. During file analysis the decoder, detector and bounded
+fitting queue set the processing rate. Review playback uses the media clock.
+
+## File review benchmark
+
+Use the five MP4s in `~/Sync/test/video-recon/L连允之/` in numerical order
+(1 4.11, 2 3.61, 3 4.55, 4 4.63, 5 4.00). Keep the videos outside Git.
+Use one ready detector page, full clips, blank scramble, hand skeleton on
+and Skip problem frames on. Start immediately after selection. Replace each
+file only after the previous result appears. Record the device, browser,
+build, pipeline hash and number of passes with the local results in
+`.local-data/recon-benchmarks/lian-yunzhi/` at the repository root.
+
+Compare `elapsed.totalMs` from local file selection through the rendered
+analysis, including time spent selecting the range. `elapsed.processingMs`
+starts at the Start button. Report incomplete runs separately. Check the
+sample counts, inferred scramble, ordered moves with source timestamps and
+orientation, and flagged samples alongside speed. A solved status or matching
+move count alone cannot establish parity. Compare repeated runs on the same
+machine and report concurrent workloads if timings vary. `analysisProfile`
+sums newly processed observations only. Detector round trips include model
+calls and can overlap pose fitting. Do not add these counters to wall time.
 
 To rebuild the numerical pipeline, install the Rust
 `wasm32-unknown-unknown` target, CMake, Ninja and Emscripten 4.0.20. From the

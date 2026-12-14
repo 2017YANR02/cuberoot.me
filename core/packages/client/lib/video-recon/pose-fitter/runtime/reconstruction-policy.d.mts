@@ -14,6 +14,7 @@ export interface SearchConfig {
   diagnostics?:boolean;
   bidirectional?:boolean;
   infer_scramble?:boolean;
+  skip_failed_spans?:boolean;
   postprocess_identity_loops?:boolean;
   postprocess_color_tolerance?:number;
   postprocess_pose_cleanup?:boolean;
