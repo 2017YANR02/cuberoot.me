@@ -108,9 +108,7 @@ export function PlatformLessonCoverEditor({
         const updated = await load();
         if (updated) onCoverUpdated?.(updated.posterUrl);
       }
-      if (result.lesson?.reviewStatus === 'pending') {
-        setMessage(t('封面已提交审核，通过后更新线上版本。', 'Cover submitted for review. The live version changes after approval.'));
-      } else if (result.lesson?.reviewStatus === 'draft') {
+      if (result.lesson?.editStatus === 'draft' || result.lesson?.status === 'draft') {
         setMessage(t('封面已保存到草稿。', 'Cover saved to the draft.'));
       } else {
         setMessage(t('封面已更新。', 'Cover updated.'));

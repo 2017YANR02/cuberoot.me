@@ -1,7 +1,8 @@
 import { presentLessonTasks } from './lesson-tasks.js';
-import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH } from '@cuberoot/shared/wca-events';
+import { PLATFORM_COURSE_PUZZLES, PLATFORM_COURSE_TITLE_RULES } from '@cuberoot/shared/platform';
 import { requirePlatformActor } from '../auth.js';
-import { platformQuery, platformDb, courseEntitlementPredicate, findCourseReviewEntitlement, type PlatformDb } from '../db.js';
+import { requireLessonRead } from '../learning/lesson-access.js';
+import { platformQuery, platformDb, publicCourse, CURRENT_COURSE_GRANT_PREDICATE, courseEntitlementPredicate, findCourseReviewEntitlement, type PlatformDb } from '../db.js';
 import { badRequest, notFound } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { pagination, resourceId, positiveIntegerParam } from '../validation.js';
@@ -9,10 +10,29 @@ import { courseKey, isCoursePublisher } from './course-access.js';
 import { COURSE_PRESENTATION, COURSE_PROJECTION, LESSON_FIRST_PUBLICATION } from './course-fields.js';
 import { type Hono } from 'hono';
 
-const puzzleSearchLabels = Object.fromEntries(Object.keys(EVENT_DISPLAY_ZH).map(id => {
-  const en = EVENT_DISPLAY_EN[id] ?? '';
-  return [`puzzle:${id}`, [EVENT_DISPLAY_ZH[id], en, en.replaceAll('×', 'x')].join(' ')];
-}));
+const puzzleCatalog = {
+  rules: PLATFORM_COURSE_TITLE_RULES,
+  labels: Object.fromEntries(PLATFORM_COURSE_PUZZLES.map(({ id, names }) => [`puzzle:${id}`, names.join(' ')])),
+};
+
+// Classify only untagged titles from the live revision, before filtering or pagination.
+// The facet query uses the same tags across the full published catalog.
+function catalogTags(parameter: '$1' | '$5') {
+  return `
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN jsonb_typeof(${COURSE_PRESENTATION}->'tags')='array'
+        THEN ${COURSE_PRESENTATION}->'tags' ELSE '[]'::jsonb END AS tags
+    ) stored
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(stored.tags) tag WHERE tag LIKE 'puzzle:%')
+        THEN stored.tags ELSE stored.tags || COALESCE((
+          SELECT jsonb_build_array('puzzle:' || (rule->>'id'))
+          FROM jsonb_array_elements(${parameter}::jsonb->'rules') WITH ORDINALITY AS rules(rule, priority)
+          WHERE lower(replace(r.title_zh || ' ' || r.title_en, '×', 'x')) ~ (rule->>'pattern')
+          ORDER BY priority LIMIT 1
+        ), '[]'::jsonb) END AS tags
+    ) catalog_tags`;
+}
 
 const REVIEW_PAGE_SIZE = 10;
 const MAX_REVIEW_PAGE = 10000;
@@ -30,7 +50,7 @@ const PUBLIC_COURSE_INSTRUCTORS = `
   ) ORDER BY CASE co.role WHEN 'owner' THEN 0 ELSE 1 END, i.display_name_snapshot)
   FROM platform_course_owners co JOIN platform_instructors i ON i.id = co.instructor_id
   LEFT JOIN teacher_directory_entries t ON t.id = i.teacher_entry_id AND t.kind = 'teacher'
-  WHERE co.course_id = c.id AND co.status = 'active' AND i.status = 'active' AND co.role IN ('owner', 'co_instructor')), '[]'::jsonb) AS instructors
+  WHERE co.course_id = c.id AND co.status = 'active' AND i.status = 'active' AND i.user_id IS NOT NULL AND co.role IN ('owner', 'co_instructor')), '[]'::jsonb) AS instructors
 `;
 const PUBLIC_COURSE_LESSON_COUNT = `
   (SELECT COUNT(*)::int FROM platform_lessons l
@@ -53,7 +73,7 @@ const PUBLIC_COURSE_FALLBACK_COVER = `
 const PUBLIC_COURSE_BY_KEY = `
   FROM platform_courses c
   JOIN platform_course_revisions r ON r.course_id = c.id AND r.revision = c.current_revision
-  WHERE (c.id::text = $1 OR c.slug = $1) AND c.is_public AND c.status IN ('published', 'unlisted')
+  WHERE (c.id::text = $1 OR c.slug = $1) AND ${publicCourse('c')}
 `;
 
 async function readCourseReviewPage(db: PlatformDb, courseId: string, page: number) {
@@ -79,10 +99,11 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     const puzzle = c.req.query('puzzle')?.slice(0, 40) ?? '';
     const category = c.req.query('category')?.slice(0, 40) ?? '';
     const trialOnly = c.req.query('trial') === '1';
-    const params = [terms, puzzle, category, trialOnly, puzzleSearchLabels];
+    const params = [terms, puzzle, category, trialOnly, puzzleCatalog];
     const catalog = `
       FROM platform_courses c
       JOIN platform_course_revisions r ON r.course_id = c.id AND r.revision = c.current_revision
+      ${catalogTags('$5')}
       LEFT JOIN LATERAL (
         SELECT l.id::text AS "firstTrialLessonId"
         FROM platform_lessons l
@@ -90,23 +111,21 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         WHERE l.course_id=c.id AND l.status='published' AND l.access_scope='public'
         ORDER BY (lr.media_id IS NOT NULL) DESC, l.ordinal, l.id LIMIT 1
       ) trial ON TRUE
-      WHERE c.is_public AND c.status='published'
-        AND ($2='' OR (${COURSE_PRESENTATION}->'tags') ? ('puzzle:'||$2))
-        AND ($3='' OR (${COURSE_PRESENTATION}->'tags') ? ('topic:'||$3))
+      WHERE ${publicCourse('c', true)}
+        AND ($2='' OR catalog_tags.tags ? ('puzzle:'||$2))
+        AND ($3='' OR catalog_tags.tags ? ('topic:'||$3))
         AND (NOT $4::boolean OR trial."firstTrialLessonId" IS NOT NULL)
         AND NOT EXISTS (
           SELECT 1 FROM unnest($1::text[]) term
           WHERE strpos(lower(concat_ws(' ', r.title_zh, r.title_en, r.summary_zh, r.summary_en, r.description_zh, r.description_en,
             c.presentation_defaults->>'summaryZh', c.presentation_defaults->>'summaryEn',
-            (SELECT string_agg($5::jsonb->>tag, ' ') FROM jsonb_array_elements_text(
-              CASE WHEN jsonb_typeof(${COURSE_PRESENTATION}->'tags')='array' THEN ${COURSE_PRESENTATION}->'tags' ELSE '[]'::jsonb END
-            ) tags(tag)),
+            (SELECT string_agg($5::jsonb->'labels'->>tag, ' ') FROM jsonb_array_elements_text(catalog_tags.tags) tags(tag)),
             ${COURSE_PRESENTATION}->>'level', ${COURSE_PRESENTATION}->>'levelZh', ${COURSE_PRESENTATION}->>'levelEn',
-            ${COURSE_PRESENTATION}->>'tags',
+            catalog_tags.tags::text,
             (SELECT string_agg(concat_ws(' ', i.display_name_snapshot, t.name_zh, t.name_en), ' ')
              FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
              LEFT JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id
-             WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor') AND i.status='active')
+             WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor') AND i.status='active' AND i.user_id IS NOT NULL)
           )), lower(term))=0
         )
     `;
@@ -123,17 +142,14 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         SELECT DISTINCT tag, puzzle
         FROM platform_courses c
         JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
-        CROSS JOIN LATERAL jsonb_array_elements_text(
-          CASE WHEN jsonb_typeof(${COURSE_PRESENTATION}->'tags')='array' THEN ${COURSE_PRESENTATION}->'tags' ELSE '[]'::jsonb END
-        ) tag
+        ${catalogTags('$1')}
+        CROSS JOIN LATERAL jsonb_array_elements_text(catalog_tags.tags) tag
         LEFT JOIN LATERAL (
-          SELECT substr(value, 8) AS puzzle FROM jsonb_array_elements_text(
-            CASE WHEN jsonb_typeof(${COURSE_PRESENTATION}->'tags')='array' THEN ${COURSE_PRESENTATION}->'tags' ELSE '[]'::jsonb END
-          ) value WHERE value LIKE 'puzzle:%'
+          SELECT substr(value, 8) AS puzzle FROM jsonb_array_elements_text(catalog_tags.tags) value WHERE value LIKE 'puzzle:%'
         ) topic_puzzles ON tag LIKE 'topic:%'
-        WHERE c.is_public AND c.status='published' AND (tag LIKE 'puzzle:%' OR tag LIKE 'topic:%')
+        WHERE ${publicCourse('c', true)} AND (tag LIKE 'puzzle:%' OR tag LIKE 'topic:%')
         ORDER BY tag, puzzle
-      `) : Promise.resolve(undefined),
+      `, [puzzleCatalog]) : Promise.resolve(undefined),
     ]);
     const topicPuzzles = new Map<string, string[]>();
     for (const { tag, puzzle: matchingPuzzle } of tags ?? []) {
@@ -163,8 +179,8 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       return c.json({ course: { id: course.id, ...page } });
     }
     const actor = c.req.query('includeAccess') === '1' ? await requirePlatformActor(c) : null;
-    const rows = await platformQuery<{ id: string; lessons: CourseOutlineLesson[] } & Record<string, unknown>>(db, `
-      SELECT ${COURSE_PROJECTION},
+    const rows = await platformQuery<{ id: string; lessons: CourseOutlineLesson[]; isPublic: boolean } & Record<string, unknown>>(db, `
+      SELECT ${COURSE_PROJECTION}, ${publicCourse('c')} AS "isPublic",
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
           'id', l.id::text, 'slug', l.slug, 'ordinal', l.ordinal, 'lessonType', l.lesson_type,
           'titleZh', lr.title_zh, 'titleEn', lr.title_en, 'publishedAt', publication.first_published_at,
@@ -180,8 +196,14 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         LEFT JOIN platform_media_assets cover ON cover.id = lr.cover_media_id AND cover.status = 'ready' AND cover.mime_type IN ('image/jpeg', 'image/png', 'image/webp') AND cover.access_scope IN ('public', 'entitled')
         WHERE l.course_id = c.id AND l.status = 'published'), '[]'::jsonb) AS lessons,
         ${PUBLIC_COURSE_INSTRUCTORS}, ${PUBLIC_COURSE_LESSON_COUNT}, ${PUBLIC_COURSE_FALLBACK_COVER}
-      ${PUBLIC_COURSE_BY_KEY}
-    `, [key]);
+      FROM platform_courses c
+      JOIN platform_course_revisions r ON r.course_id = c.id AND r.revision = c.current_revision
+      WHERE (c.id::text = $1 OR c.slug = $1) AND c.status IN ('published', 'unlisted')
+        AND (${publicCourse('c')}${actor ? ` OR EXISTS (
+          SELECT 1 FROM platform_course_entitlements e
+          WHERE e.course_id=c.id AND e.user_id=$2 AND ${CURRENT_COURSE_GRANT_PREDICATE}
+        )` : ''})
+    `, actor ? [key, actor.userId] : [key]);
     if (!rows[0]) notFound('Course');
     const course = rows[0];
     const [summary, reviews, lessonAccess, reviewEntitlement, personalReview, isPublisher] = await Promise.all([
@@ -202,9 +224,9 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         FROM platform_lessons lesson
         LEFT JOIN platform_lesson_progress progress ON progress.lesson_id = lesson.id AND progress.user_id = $1
         WHERE lesson.course_id = $2::uuid AND lesson.status = 'published' AND lesson.current_revision IS NOT NULL
-          AND (lesson.access_scope = 'public' OR $3::boolean OR ${courseEntitlementPredicate('lesson.course_id', 'lesson.id')})
+          AND ((lesson.access_scope = 'public' AND $4::boolean) OR $3::boolean OR ${courseEntitlementPredicate('lesson.course_id', 'lesson.id')})
         ORDER BY (progress.status = 'in_progress') DESC NULLS LAST, progress.updated_at DESC NULLS LAST, lesson.ordinal
-      `, [actor.userId, course.id, actor.isAdmin]) : Promise.resolve(null),
+      `, [actor.userId, course.id, actor.isAdmin, course.isPublic]) : Promise.resolve(null),
       actor ? findCourseReviewEntitlement(db, actor.userId, course.id) : undefined,
       actor ? platformQuery(db, `
         SELECT id::text, rating, title, body
@@ -212,10 +234,15 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       `, [actor.userId, course.id]) : null,
       actor ? isCoursePublisher(db, course.id, actor.userId) : false,
     ]);
-    const lessons = (course.lessons ?? []).map(({ hasPoster, ...lesson }) => hasPoster
+    const lessons = (course.lessons ?? []).map(({ hasPoster, ...lesson }) => !course.isPublic
+      ? { ...lesson, accessScope: 'entitled' } : hasPoster
       ? { ...lesson, posterUrl: `/v1/platform/lessons/${encodeURIComponent(lesson.id)}/cover` }
       : lesson);
     const result: Record<string, unknown> = { ...course, lessons, ...reviews, reviewSummary: summary[0] };
+    if (!course.isPublic) {
+      result.fallbackCoverUrl = null;
+      result.reviewsHasMore = false;
+    }
     if (lessonAccess) result.lessonAccess = lessonAccess;
     if (actor) {
       result.canReview = Boolean(reviewEntitlement);
@@ -231,8 +258,8 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     const course = courseKey(c);
     const lesson = resourceId(c.req.param('lessonId'), 'lessonId');
     const db = platformDb();
-    const rows = await platformQuery<{ course_id: string; access_scope: string } & Record<string, unknown>>(db, `
-      SELECT l.course_id::text, l.access_scope,
+    const rows = await platformQuery<{ course_id: string; access_scope: string; distributed: boolean } & Record<string, unknown>>(db, `
+      SELECT l.course_id::text, l.access_scope, ${publicCourse('c')} AS distributed,
         l.id::text AS id, l.slug, l.ordinal, l.status, l.lesson_type AS "lessonType", l.access_scope AS "accessScope",
         lr.revision, lr.title_zh AS "titleZh", lr.title_en AS "titleEn",
         lr.body_zh AS "bodyZh", lr.body_en AS "bodyEn",
@@ -252,26 +279,24 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       LEFT JOIN platform_quizzes q ON q.lesson_id = l.id AND q.status = 'published'
       LEFT JOIN platform_quiz_revisions qr ON qr.quiz_id = q.id AND qr.revision = q.current_revision
       WHERE (c.id::text = $1 OR c.slug = $1) AND (l.id::text = $2 OR l.slug = $2)
-        AND c.is_public AND c.status IN ('published', 'unlisted') AND l.status = 'published'
+        AND c.status IN ('published', 'unlisted') AND l.status = 'published' AND lr.status='published'
     `, [course, lesson]);
     const row = rows[0];
     if (!row) notFound('Lesson');
-    if (row.access_scope !== 'public') {
-      const actor = await requirePlatformActor(c);
-      const { requireCourseEntitlement } = await import('../db.js');
-      await requireCourseEntitlement(db, actor, row.course_id, String(row.id));
-    }
+    await requireLessonRead(c, db, row.course_id, String(row.id), row.distributed, row.access_scope);
+    if (!row.distributed) row.accessScope = row.access_scope = 'entitled';
+    const { distributed: _distributed, ...lessonData } = row;
     // Trial access can be revoked by the instructor at any time.
     privateNoStore(c);
-    presentLessonTasks(row);
-    return c.json({ lesson: row });
+    presentLessonTasks(lessonData);
+    return c.json({ lesson: lessonData });
   });
 
   platformCatalogRoutes.get('/platform/teachers/:id/courses', async c => {
     const id = positiveIntegerParam(c.req.param('id'));
     const rows=await platformQuery(platformDb(),`SELECT ${COURSE_PROJECTION}, ${PUBLIC_COURSE_LESSON_COUNT}, ${PUBLIC_COURSE_FALLBACK_COVER}
       FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
-      WHERE c.is_public AND c.status='published' AND EXISTS(SELECT 1 FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
+      WHERE ${publicCourse('c', true)} AND EXISTS(SELECT 1 FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
         JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id AND t.kind='teacher' AND t.is_visible=TRUE
         WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor')
           AND i.status='active' AND i.user_id IS NOT NULL AND i.teacher_entry_id=$1)

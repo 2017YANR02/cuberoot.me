@@ -59,8 +59,10 @@ export default function TrainingDailyBoard({ orgSlug, assignmentId, learner = fa
     {loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : error ? <p role="alert">{error}</p> : board && <>
       <h3>{board.assignment.title}</h3><p>{board.assignment.instructions}</p>
       {!!pending && <p role="status">{t(`有 ${pending} 条训练记录尚未同步，联网后点击刷新重试；若持续失败，请联系老师核对账号和任务。`, `${pending} training records have not synced. Refresh when online; if this persists, ask your teacher to check your account and assignment.`)}</p>}
-      {!!board.goals.length && <p>{board.goals.map(goal => formatTrainingGoal(goal, isZh ? 'zh' : 'en')).join(' ')}</p>}
-      <p>{board.date}&ensp;{board.timezone}&ensp;{t(`完成 ${board.completedTotal} / ${board.total} 人，每人目标 ${board.assignment.expectedCount} 次`, `${board.completedTotal} / ${board.total} completed; ${board.assignment.expectedCount} attempts per learner`)}</p>
+      {!!board.goals.length && <p className="training-goals">{board.goals.map(goal =>
+        <span key={goal.metricKey}>{formatTrainingGoal(goal, isZh ? 'zh' : 'en')}</span>)}</p>}
+      <p className="teaching-row-meta"><time dateTime={board.date}>{board.date}</time> ({board.timezone})</p>
+      <p>{t(`完成 ${board.completedTotal} / ${board.total} 人，每人目标 ${board.assignment.expectedCount} 次`, `${board.completedTotal} / ${board.total} completed; ${board.assignment.expectedCount} attempts per learner`)}</p>
       <p className="org-help">{t('从本任务进入训练后自动记录。默认按练习次数排名；选择项目后按该项目当日最佳成绩排名，同成绩并列。均值仅包含成功还原，记录为学员自报。', 'Training started from this assignment is recorded automatically. Rank by attempt count, or select an event to rank by its daily best result, with ties. Means include successful solves only. Records are self-reported.')}</p>
       {learner && board.assignment.status === 'published' && <AppLink className="org-primary-link" href={trainingToolHref(board.templateVersion.source, orgSlug, assignmentId)} prefetch={false}>{t('开始今日训练', 'Start today’s training')}</AppLink>}
       {board.assignment.status === 'closed' && <p>{t('任务已结束，保留历史记录。', 'This assignment is closed. Historical records remain available.')}</p>}

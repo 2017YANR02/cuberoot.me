@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { AllFaces, Axis, CubeData, Face, parseAlgorithm } from '@cuberoot/visualcube';
 import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
 import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
@@ -148,7 +148,7 @@ function CaseGrid({ cases, orientation, palette, onPlay }: {
           {item.algs.map((alg, index) => <AlgFormulaReadRow key={alg} selected={index === 0}
             actions={<button type="button" className="fl-alg-play" aria-haspopup="dialog"
               aria-label={`${tr({ zh: '演示', en: 'Play' })} ${alg}`} onClick={() => onPlay(item, alg)}>
-              <Play aria-hidden="true" />
+              <VideoPlayIcon />
             </button>}>
             <code>{alg}</code>
           </AlgFormulaReadRow>)}
@@ -164,7 +164,7 @@ export function CaseIndex({ chapter, twist, orientation }: { chapter: FlChapter;
   return <div className="fl-reading fl-cases">
     <h2><T {...flSectionHeading(chapter, twist, palette, true)} /></h2>
     {flCaseGroups(chapter, twist).map(({ group, cases }) => <div className="fl-case-subgroup" key={group}>
-      {group !== 'top' && <h3>{FL_GROUPS[group].code}&ensp;<T {...FL_GROUPS[group].title} /></h3>}
+      {group !== 'top' && <h3>{FL_GROUPS[group].code} <T {...FL_GROUPS[group].title} /></h3>}
       <CaseGrid cases={cases} orientation={orientation} palette={palette} onPlay={(item, alg) => setDemo({ item, alg })} />
     </div>)}
     {demo && demoTitle && <TutorialAlgDemo puzzle="2x2" orientation={orientation} view={FL_VIEWS[demo.item.group]}
@@ -274,8 +274,8 @@ export function FirstLayerDemo({ orientation }: { orientation: string }) {
   const item = example.item;
   const twist = item && FL_TWISTS.find(entry => flSectionId(item.group, entry) === item.sectionId);
   const completion = leftPairComplete ? { zh: '左侧角对已完成', en: 'Left pair complete' }
-    : recognizing && item && twist ? { zh: `${recognitionStage.title.zh} ${FL_GROUPS[item.group].code} ${twist.symbol}`,
-      en: `${recognitionStage.title.en} ${FL_GROUPS[item.group].code} ${twist.symbol}` } : undefined;
+    : recognizing && item && twist ? { zh: `${recognitionStage.title.zh}（${FL_GROUPS[item.group].code} ${twist.symbol}）`,
+      en: `${recognitionStage.title.en} (${FL_GROUPS[item.group].code} ${twist.symbol})` } : undefined;
   const direction = item && twist && flBottomColorDirection(item.group, twist);
   const bottom = palette.color('D');
   const fourthDirection = stickerDirections[example.fourthStickerFace];

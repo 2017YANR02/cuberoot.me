@@ -64,7 +64,8 @@ beforeEach(() => {
     if (sql.includes('SELECT t.owner_key, t.owner_name')) return state.active && args[0] === 7 && args[1] === 42 ? [entry()] : [];
     if (sql.includes('FROM teacher_directory_entries t WHERE id')) return [entry()];
     if (sql.includes('FROM platform_courses c')) {
-      expect(sql).toContain("c.status='published'");
+      expect(sql).toMatch(/c\.status\s*=\s*'published'/);
+      expect(sql).toContain("uploader.status<>'active'");
       expect(sql).toContain("o.status='active'");
       expect(sql).toContain("o.role IN ('owner', 'co_instructor')");
       expect(sql).toContain("i.status='active'");

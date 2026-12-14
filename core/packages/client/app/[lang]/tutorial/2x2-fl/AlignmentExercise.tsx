@@ -253,7 +253,7 @@ function AlignmentRound({ chapter, orientation, setup, videoOpen, activeIndex, o
         <div className="course-question-actions">
           {recognizing && twist && answer === 'correct' && <button type="button" className="btn-primary course-question-action" onClick={() => onSelect(twist)}>
             <T zh={'查看 ' + twist.symbol + ' 组公式'} en={'See group ' + twist.symbol + ' algorithms'} />
-            {resultLabel ? ' ' + resultLabel : null}
+            {resultLabel ? tr({ zh: `（${resultLabel}）`, en: ` (${resultLabel})` }) : null}
           </button>}
           {placed && <button type="button" className="btn-primary course-question-action course-question-continue"
             onClick={() => {

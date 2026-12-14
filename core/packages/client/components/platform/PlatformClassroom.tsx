@@ -1,6 +1,7 @@
 'use client';
 
-import { BookOpen, Check, ChevronLeft, ChevronRight, LockKeyhole, NotebookPen, Play } from '@app-foundation/icons/lucide';
+import { BookOpen, Check, ChevronLeft, ChevronRight, LockKeyhole, NotebookPen } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import { platformLessonTasks, normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import '@app-foundation/navigation-ui/resize-divider.css';
@@ -17,7 +18,7 @@ import { loadPlatformResource, PlatformPermissionError } from '@/lib/platform-ga
 import { platformLessonTitle } from '@/lib/platform-course-catalog';
 import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { platformLearningRequest, learningTime, readGuestLessonProgress, saveGuestLessonProgress, type LearningLesson, type LearningNote, type LearningAttempt, type LessonLearningState } from '@/lib/platform-learning';
-import type { PlatformEntity } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import { ClassroomTimerTask } from './PlatformLessonTask';
 import { PlatformState } from './PlatformState';
 import { PlatformLessonThumbnail } from './PlatformLessonThumbnail';
@@ -120,7 +121,7 @@ export function PlatformClassroom(props: Props) {
           {lessons.map((item, index) => {
             const displayTitle = platformLessonTitle(item, t);
             const current = item.id === lessonId ? 'step' : undefined;
-            const Icon = item.locked ? LockKeyhole : item.hasVideo === false ? BookOpen : Play;
+            const Icon = item.locked ? LockKeyhole : item.hasVideo === false ? BookOpen : VideoPlayIcon;
             const label = <>
               <span className="platform-learning-directory-title">{displayTitle}</span>
               <span className="platform-learning-lesson-status">
@@ -145,7 +146,8 @@ export function PlatformClassroom(props: Props) {
 
 function lessonHeadingKey(title: string): string {
   // Older handouts may repeat the lesson title without its original prefix.
-  return title.replace(/^(?:引言|先导课|试听课?|正式课|Introduction|Trial(?: lessons?)?|Core lessons?)\s*(?:[·:：–—-]\s*|(?=\d))/i, '').trim() || title;
+  const display = platformDisplayText(title);
+  return display.replace(/^(?:引言|先导课|试听课?|正式课|Introduction|Trial(?: lessons?)?|Core lessons?)(?:\s*[:：–—-]\s*|\s+|(?=\d))/i, '').trim() || display;
 }
 
 function ClassroomLessonSession({ courseId, lessonId, title, locked = false, startTime, lessons, onSelectLesson, renderMedia, classroom, hasCourseDirectory, updateDirectory, drafts }: Props & {
@@ -347,7 +349,11 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
   </button> : null;
   const noteForm = user && !denied && noteOpen && <form className="platform-classroom-notepad"
     onSubmit={event => { event.preventDefault(); void saveNote(); }}>
-    <label>{t('笔记', 'Note')}{hasMedia && ` ${learningTime(draftPosition)}`}
+    <label>
+      <span className="platform-inline-facts">
+        <span>{t('笔记', 'Note')}</span>
+        {hasMedia && <span>{learningTime(draftPosition)}</span>}
+      </span>
       <textarea autoFocus autoComplete="off" className="platform-field-control platform-classroom-note-input" required maxLength={20000} rows={4}
         disabled={busy} value={draft} onChange={event => {
           const body = event.target.value;
@@ -382,7 +388,7 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
         <h3>{t('视频章节', 'Video chapters')}</h3>
         <ul>{videoChapters.map(chapter => <li key={chapter.startSeconds}>
           <button type="button" className="platform-text-button" disabled={!video} onClick={() => seek(chapter.startSeconds)}>
-            <span>{learningTime(chapter.startSeconds)}</span>{t(chapter.titleZh || chapter.titleEn, chapter.titleEn || chapter.titleZh)}
+            <span>{learningTime(chapter.startSeconds)}</span>{platformDisplayText(t(chapter.titleZh || chapter.titleEn, chapter.titleEn || chapter.titleZh))}
           </button>
         </li>)}</ul>
       </section>}
@@ -432,13 +438,32 @@ function ClassroomQuiz({data,lessonId,attempts,onSaved}:{data:Record<string,unkn
   const complete=questions.every(question=>{const answer=answers[String(question.id)];return answer!==undefined&&answer!==''&&(!Array.isArray(answer)||answer.length>0);});
   const describe=(question:Record<string,unknown>,answer:unknown):string=>{const choices=Array.isArray(question.choices)?question.choices:[];return Array.isArray(answer)?answer.map(value=>String(choices[Number(value)]??value)).join(', '):String(choices[Number(answer)]??answer??'');};
   return <section className="platform-learning-panel" data-site-surface="panel"><h3>{t('课后测验','Lesson quiz')}</h3>
-    {latest?<p>{t('上次成绩','Last score')} {latest.scoreBps/100}% {t('第','Attempt')} {latest.attemptNumber} {t('次','')}</p>:null}
-    {result?<p role="status">{result.scoreBps/100}% {result.passed?t('通过','Passed'):t('未通过','Not passed')}{result.awardedPoints?' +5':''}</p>:null}
+    {latest && <p><span className="platform-inline-facts">
+      <span>{t('上次成绩', 'Last score')} {latest.scoreBps / 100}%</span>
+      <span>{t(`第 ${latest.attemptNumber} 次`, `Attempt ${latest.attemptNumber}`)}</span>
+    </span></p>}
+    {result && <p role="status"><span className="platform-inline-facts">
+      <strong>{result.scoreBps / 100}%</strong>
+      <span>{result.passed ? t('通过', 'Passed') : t('未通过', 'Not passed')}</span>
+      {result.awardedPoints ? <span>+5</span> : null}
+    </span></p>}
     <form onSubmit={event=>{event.preventDefault();setBusy(true);setError('');void platformLearningRequest<LearningAttempt>(`/learning/lessons/${lessonId}/quiz`,{quizId:data.quizId,answers}).then(async next=>{setResult(next);await onSaved();}).catch(reason=>setError(String(reason))).finally(()=>setBusy(false));}}>
       {questions.map((question,index)=>{const id=String(question.id);const choices=Array.isArray(question.choices)?question.choices:[];const feedback=result?.feedback?.find(row=>row.questionId===id);return <fieldset key={id} disabled={busy||!!result||exhausted}><legend>{index+1}. {String(question[english?'promptEn':'promptZh']||question.promptZh||question.promptEn||'')}</legend>
       {question.type==='multiple_choice'?<div className="platform-write-actions">{choices.map((choice,i)=>{const selected=Array.isArray(answers[id])&&(answers[id] as number[]).includes(i);return <button key={i} className="platform-answer-option" type="button" aria-pressed={selected} onClick={()=>setAnswers(previous=>({...previous,[id]:selected?(previous[id] as number[]).filter(value=>value!==i):[...(Array.isArray(previous[id])?previous[id] as number[]:[]),i]}))}>{String(choice)}</button>;})}</div>:question.type==='single_choice'?<select className="platform-field-control" value={String(answers[id]??'')} onChange={event=>setAnswers(previous=>({...previous,[id]:Number(event.target.value)}))} required><option value="">{t('请选择','Choose an answer')}</option>{choices.map((choice,i)=><option key={i} value={i}>{String(choice)}</option>)}</select>:question.type==='boolean'?<select className="platform-field-control" value={String(answers[id]??'')} onChange={event=>setAnswers(previous=>({...previous,[id]:event.target.value==='true'}))} required><option value="">{t('请选择','Choose an answer')}</option><option value="true">{t('正确','True')}</option><option value="false">{t('错误','False')}</option></select>:<input autoComplete="off" className="platform-field-control" required value={String(answers[id]??'')} onChange={event=>setAnswers(previous=>({...previous,[id]:event.target.value}))}/>}
-      {feedback?<p>{feedback.correct?t('答对了','Correct'):t('答错了，正确答案：','Incorrect. Correct answer: ')+describe(question,feedback.expected)}{feedback.explanation?` ${feedback.explanation}`:''}</p>:null}</fieldset>;})}
+      {feedback && <>
+        <p>{feedback.correct ? t('答对了', 'Correct') : t('答错了，正确答案：', 'Incorrect. Correct answer: ') + describe(question, feedback.expected)}</p>
+        {feedback.explanation && <p>{feedback.explanation}</p>}
+      </>}</fieldset>;})}
       {error?<p role="alert">{error}</p>:null}<div className="platform-write-actions platform-form-actions">{result?<button type="button" className="platform-button" disabled={exhausted} onClick={()=>{setResult(null);setAnswers({});}}>{t('重新作答','Try again')}</button>:<button className="platform-button platform-button-primary" disabled={busy||!complete||exhausted}>{busy?t('提交中…','Submitting…'):exhausted?t('已用完作答次数','No attempts remaining'):t('提交答案','Submit answers')}</button>}</div>
-    </form>{attempts.length?<details><MoreToggle as="summary">{t('作答记录','Attempt history')}</MoreToggle>{attempts.map(attempt=><p key={attempt.id}>{attempt.attemptNumber}&ensp;{attempt.scoreBps/100}% {attempt.passed?t('通过','Passed'):t('未通过','Not passed')} <button type="button" className="platform-text-button" onClick={()=>setResult(attempt)}>{t('查看结果','View result')}</button></p>)}</details>:null}
+    </form>
+    {attempts.length > 0 && <details>
+      <MoreToggle as="summary">{t('作答记录', 'Attempt history')}</MoreToggle>
+      {attempts.map(attempt => <p key={attempt.id}><span className="platform-inline-facts">
+        <span>{t(`第 ${attempt.attemptNumber} 次`, `Attempt ${attempt.attemptNumber}`)}</span>
+        <strong>{attempt.scoreBps / 100}%</strong>
+        <span>{attempt.passed ? t('通过', 'Passed') : t('未通过', 'Not passed')}</span>
+        <button type="button" className="platform-text-button" onClick={() => setResult(attempt)}>{t('查看结果', 'View result')}</button>
+      </span></p>)}
+    </details>}
   </section>;
 }

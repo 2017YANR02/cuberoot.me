@@ -2,12 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { PLATFORM_TIMER_EVENTS } from '@cuberoot/shared/platform';
-import { ArrowRight } from '@app-foundation/icons/lucide';
 import WcaEventSelector from '@/components/WcaEventSelector';
-import AppLink from '@/components/AppLink';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
-import { eventDisplayName } from '@/lib/wca-events';
 import { platformLearningRequest } from '@/lib/platform-learning';
 import { persistItem } from '@/lib/safe-storage';
 
@@ -67,21 +64,4 @@ export function PracticeEventPicker({ eventId, select, saving, localOnly }: Retu
       {t('未同步，重试', 'Not synced. Retry')}
     </button>}
   </fieldset>;
-}
-
-export function EventFocus({ eventId }: { eventId: string }) {
-  const t = useT();
-  const name = eventDisplayName(eventId, useLang() === 'zh');
-  return <section className="study-event-focus">
-    <h2>{t(`${name}专项练习`, `${name} practice`)}</h2>
-    <p>{t('自由练习的成绩单独保存，不计入课时作业。', 'Free practice solves do not count toward lesson tasks.')}</p>
-    <div className="study-event-links">
-      <AppLink className="platform-button" href={`/timer?event=${encodeURIComponent(eventId)}`}>
-        {t(`${name}计时`, `Time ${name}`)}
-      </AppLink>
-      <AppLink className="platform-home-secondary" href={`/platform/courses?puzzle=${encodeURIComponent(eventId)}`}>
-        {t(`浏览${name}课程`, `Browse ${name} courses`)}<ArrowRight size={15} aria-hidden />
-      </AppLink>
-    </div>
-  </section>;
 }

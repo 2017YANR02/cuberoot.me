@@ -6,7 +6,7 @@ import { ClearButton } from '@/components/ClearButton';
 import { useT } from '@/hooks/useT';
 import { useAuthUser } from '@/lib/auth-store';
 import { quotePlatformOrder, type PlatformQuote } from '@/lib/platform-checkout';
-import type { PlatformActionId, PlatformActionResult, PlatformEntity } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformActionId, type PlatformActionResult, type PlatformEntity } from '@/lib/platform-types';
 import { commerceMoney, commerceRecord, commerceText, ticketAvailability } from './PlatformCommerceContent';
 
 type Quote = PlatformQuote;
@@ -84,7 +84,7 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
     } finally { attempt.active = false; }
   }
   return <form className="platform-domain-form" onSubmit={purchase}>{!coursePurchase && <h2>{t('确认购买','Review purchase')}</h2>}
-    <div className="platform-form-grid">{!coursePurchase && <><label><span>{t('选择规格或票种','Choose an option')}</span><select className="platform-field-control" value={selected} onChange={event=>setSelected(event.target.value)}>{options.map(item=><option key={String(item.id)} value={String(item.id)}>{commerceText(item,'title',t)}&ensp;{commerceMoney(item.amountMinor,item.currency)}</option>)}</select></label>
+    <div className="platform-form-grid">{!coursePurchase && <><label><span>{t('选择规格或票种','Choose an option')}</span><select className="platform-field-control" value={selected} onChange={event=>setSelected(event.target.value)}>{options.map(item=><option key={String(item.id)} value={String(item.id)}>{platformDisplayText(commerceText(item, 'title', t))} {commerceMoney(item.amountMinor, item.currency)}</option>)}</select></label>
       <label><span>{t('数量','Quantity')}</span><input className="platform-field-control" type="number" min={1} max={Math.min(99,stock||99)} step={1} value={quantity} onChange={event=>setQuantity(event.target.value)} required /></label></>}
       <label><span>{t('优惠码（可选）','Coupon code (optional)')}</span><div className="platform-write-actions platform-coupon-field"><input autoComplete="off" className="platform-field-control" value={coupon} maxLength={64}
         disabled={coursePurchase && !!busy}

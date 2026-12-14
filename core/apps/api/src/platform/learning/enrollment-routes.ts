@@ -1,5 +1,6 @@
 import { requirePlatformActor } from '../auth.js';
 import {
+  publicCourse,
   platformQuery,
   platformDb,
   withIdempotency,
@@ -23,7 +24,7 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
              COALESCE(NULLIF(cr.title_zh, ''), cr.title_en) AS title,
              cr.title_zh AS "titleZh", cr.title_en AS "titleEn"
       FROM platform_course_entitlements e
-      JOIN platform_courses course ON course.id = e.course_id AND course.is_public
+      JOIN platform_courses course ON course.id = e.course_id
       LEFT JOIN platform_course_revisions cr
         ON cr.course_id = course.id AND cr.revision = course.current_revision
       WHERE e.user_id = $1
@@ -40,6 +41,7 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
     const courseIds = c.req.query('courseIds')?.split(',').slice(0, 100).map(id => resourceId(id, 'courseIds')) ?? [];
     const rows = await platformQuery(platformDb(), `
       SELECT COUNT(*) OVER()::int AS "resultTotal", e.course_id::text AS id, course.slug, e.status, course.status AS "courseStatus",
+             ${publicCourse('course')} AS "isPublic",
              (${CURRENT_COURSE_GRANT_PREDICATE}) AS "hasCurrentGrant",
              COALESCE(NULLIF(cr.title_zh, ''), cr.title_en) AS title,
              cr.title_zh AS "titleZh", cr.title_en AS "titleEn", cr.presentation,
@@ -52,12 +54,12 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
                 directory.ordinal, directory.id) FILTER (WHERE directory.available))[1] AS "continueLessonId",
              COALESCE(ROUND(AVG(COALESCE(progress.progress_bps, 0)))::integer, 0) AS "progressBps"
       FROM platform_course_entitlements e
-      JOIN platform_courses course ON course.id = e.course_id AND course.is_public
+      JOIN platform_courses course ON course.id = e.course_id
       LEFT JOIN platform_course_revisions cr
         ON cr.course_id = course.id AND cr.revision = course.current_revision
       LEFT JOIN LATERAL (
         SELECT lesson.id, lesson.ordinal, course.status IN ('published','unlisted') AND lesson.current_revision IS NOT NULL
-          AND (lesson.access_scope='public' OR ${courseEntitlementPredicate('lesson.course_id', 'lesson.id')}) AS available
+          AND ((lesson.access_scope='public' AND ${publicCourse('course')}) OR ${courseEntitlementPredicate('lesson.course_id', 'lesson.id')}) AS available
         FROM platform_lessons lesson
         WHERE lesson.course_id=course.id AND lesson.status='published'
       ) directory ON TRUE
@@ -67,7 +69,7 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
       AND (cardinality($5::text[])=0 OR (
         e.course_id::text=ANY($5::text[]) AND e.status='active' AND e.valid_from<=NOW() AND (e.valid_until IS NULL OR e.valid_until>NOW())
       ))
-      GROUP BY e.id, course.slug, course.status, cr.title_zh, cr.title_en, cr.presentation
+      GROUP BY e.id, course.id, course.slug, course.status, cr.title_zh, cr.title_en, cr.presentation
       ORDER BY MAX(e.updated_at) DESC, e.course_id LIMIT $2 OFFSET $3
     `, [actor.userId,paged?pageSize:null,paged?offset:0,c.req.query('courseId')??null,courseIds]);
     privateNoStore(c);
@@ -86,8 +88,8 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
     const body = await readJsonObject(c);
     const result = await withIdempotency(c, actor, `learning.enrollment:${courseId}`, body, async (db) => {
       const courses = await platformQuery<{ enrollment_mode: string }>(db, `
-        SELECT enrollment_mode FROM platform_courses
-        WHERE id = $1::uuid AND is_public AND status IN ('published', 'unlisted') FOR SHARE
+        SELECT enrollment_mode FROM platform_courses c
+        WHERE id = $1::uuid AND ${publicCourse('c')} FOR SHARE
       `, [courseId]);
       const course = courses[0];
       if (!course) notFound('Course');

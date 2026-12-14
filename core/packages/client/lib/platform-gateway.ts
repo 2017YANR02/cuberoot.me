@@ -2,6 +2,7 @@ import { optionalSessionGet, sessionFetch } from '@/lib/session-fetch';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { apiUrl } from '@/lib/api-base';
 import { createPlatformOrder } from './platform-checkout';
+import { platformDisplayText } from './platform-types';
 import type { PlatformOrderWrite } from '@cuberoot/shared';
 import type {
   PlatformActionId,
@@ -29,7 +30,6 @@ export interface PlatformLoadOptions {
   trialOnly?: boolean;
   facets?: boolean;
   pendingOnly?: boolean;
-  reviewOnly?: boolean;
   courseIds?: string;
   days?: number;
   activitiesOnly?: boolean;
@@ -105,7 +105,6 @@ function queryString(options: PlatformLoadOptions): string {
   if (options.includeTrialHistory) query.set('trialHistory', '1');
   if (options.facets) query.set('facets', '1');
   if (options.pendingOnly) query.set('pending', '1');
-  if (options.reviewOnly) query.set('reviewOnly', '1');
   if (options.courseIds) query.set('courseIds', options.courseIds);
   const value = query.toString();
   return value ? `?${value}` : '';
@@ -116,20 +115,20 @@ function readPath(resource: PlatformResource, options: PlatformLoadOptions): str
   const id = encodedId(options);
   const rawQuery = queryString(options);
   const reviewsOnly = resource === 'courses' && id && options.reviewPage;
-  const version = resource === 'courses' ? (reviewsOnly ? 6 : !id && (options.facets || options.trialOnly || options.puzzle) ? 8 : 7)
+  const version = resource === 'courses' ? 10
     : resource === 'events' ? 4
     : ['paths', 'news', 'products', 'search'].includes(resource) ? 3
-    : resource === 'admin-courses' ? 3
-    : resource === 'instructor-courses' ? 2
-    : resource === 'account-courses' ? 3
-    : resource === 'account-progress' && options.includeTrialHistory ? 2
+    : resource === 'admin-courses' ? 6
+    : resource === 'instructor-courses' ? 4
+    : resource === 'account-courses' ? 4
+    : resource === 'account-progress' && options.includeTrialHistory ? 3
     : id && (resource === 'orders' || resource === 'admin-orders') ? 4
     : ['orders', 'admin-orders', 'admin-applications', 'instructor-students', 'instructor-earnings'].includes(resource) ? 2 : null;
   const query = version ? rawQuery + (rawQuery ? '&' : '?') + 'v=' + version : rawQuery;
   switch (resource) {
     case 'search': return `/v1/platform/search${query}`;
     case 'leaderboard': return `/v1/platform/leaderboard${query}`;
-    case 'teachers': return `/v1/teachers?v=5${id ? `&id=${id}` : ''}`;
+    case 'teachers': return `/v1/teachers?v=9${id ? `&id=${id}` : ''}`;
     case 'community': return `/v1/forum/latest?limit=30`;
     case 'community-circle': return `/v1/forum/f/${encodeURIComponent(options.params.id ?? '')}?page=1&size=30&sort=activity`;
     case 'community-post': return `/v1/forum/t/${encodeURIComponent(options.params.id ?? '')}?page=1&size=30`;
@@ -212,7 +211,7 @@ function entity(value: unknown, index: number): PlatformEntity | null {
     .map(([label, field]) => ({ label, value: String(field) }));
   return {
     id,
-    title,
+    title: platformDisplayText(title),
     summary: stringValue(item.summary) ?? stringValue(item.summaryZh) ?? stringValue(item.summaryEn)
       ?? stringValue(item.description) ?? stringValue(item.descriptionZh) ?? stringValue(item.descriptionEn),
     status: stringValue(item.status),
@@ -271,7 +270,8 @@ export function localizePlatformEntity(item: PlatformEntity, lang: string): Plat
     }
     return undefined;
   };
-  return { ...item, title: pick(['title', 'name', 'planName']) ?? item.title,
+  const title = pick(['title', 'name', 'planName']);
+  return { ...item, title: title ? platformDisplayText(title) : item.title,
     summary: pick(['summary', 'excerpt', 'description']) ?? item.summary };
 }
 
@@ -429,7 +429,7 @@ export async function uploadPlatformLessonCover(
 ): Promise<PlatformActionResult> {
   const coursesPath = scope === 'classroom' ? '/v1/platform/courses' : `/v1/platform/${scope}/courses`;
   const response = await sessionFetch(apiUrl(
-    `${coursesPath}/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/${scope === 'instructor' ? 'cover-review' : 'cover'}`,
+    `${coursesPath}/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/cover`,
   ), {
     method: 'PUT',
     headers: { ...authHeaders(false), 'Content-Type': file.type, 'Idempotency-Key': requestKey },
@@ -504,34 +504,6 @@ async function write(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', 
   return handleApi<PlatformActionResult>(response);
 }
 
-export interface TemporaryInstructorBinding {
-  instructorId: string;
-  displayName: string;
-  role: 'owner' | 'co_instructor' | null;
-  status: 'available' | 'bound' | 'blocked';
-  currentInstructors: string[];
-}
-
-export function parseTemporaryInstructorBinding(value: unknown): TemporaryInstructorBinding | null {
-  const item = asRecord(value);
-  if (!item) return null;
-  const { instructorId, displayName, role, status, currentInstructors } = item;
-  if (typeof instructorId !== 'string' || typeof displayName !== 'string' || !displayName.trim()
-    || (role !== 'owner' && role !== 'co_instructor' && role !== null)
-    || (status !== 'available' && status !== 'bound' && status !== 'blocked')
-    || !Array.isArray(currentInstructors) || !currentInstructors.every(name => typeof name === 'string')) return null;
-  return { instructorId, displayName, role, status, currentInstructors };
-}
-
-export async function bindTemporaryCourseInstructor(courseId: string, instructorId: string, role: NonNullable<TemporaryInstructorBinding['role']>) {
-  const result = await write(`/v1/platform/admin/courses/${encodeURIComponent(courseId)}/temporary-instructor-binding`, 'POST', { instructorId, role });
-  const binding = parseTemporaryInstructorBinding(asRecord(result)?.temporaryInstructorBinding);
-  if (binding?.status !== 'bound' || binding.instructorId !== instructorId || binding.role !== role) {
-    throw new Error('Could not confirm course instructor binding.');
-  }
-  return binding;
-}
-
 function requiredId(input: PlatformActionInput): string {
   if (!input.resourceId) throw new Error('A resource id is required for this action.');
   return encodeURIComponent(input.resourceId);
@@ -568,12 +540,6 @@ function courseManagementScope(route: PlatformRouteDefinition): 'admin' | 'instr
   if (route.area === 'admin') return 'admin';
   if (route.area === 'instructor') return 'instructor';
   throw new Error('This route cannot manage course content.');
-}
-
-function publicationReviewPayload(payload: Record<string, unknown>): Record<string, unknown> {
-  return payload.status === 'published' || payload.status === 'unlisted'
-    ? { ...payload, status: 'pending_review', targetStatus: 'published' }
-    : payload;
 }
 
 function adminSavePath(route: PlatformRouteDefinition, resourceId?: string): string {
@@ -658,14 +624,11 @@ export async function executePlatformAction(
     case 'link-instructor-profile': return write('/v1/platform/instructor/profile-link', 'POST', payload);
     case 'initialize-instructor-profile': return write('/v1/platform/instructor/profile', 'POST', {});
     case 'save-instructor-course': {
-      if (id) return write(`/v1/platform/instructor/courses/${encodeURIComponent(id)}`, 'PATCH', publicationReviewPayload(payload));
+      if (id) return write(`/v1/platform/instructor/courses/${encodeURIComponent(id)}`, 'PATCH', payload);
       const { requestKey, ...course } = payload;
-      return write('/v1/platform/instructor/courses', 'POST', publicationReviewPayload(course), typeof requestKey === 'string' ? requestKey : undefined);
+      return write('/v1/platform/instructor/courses', 'POST', course, typeof requestKey === 'string' ? requestKey : undefined);
     }
-    case 'approve-course-reviews': return write(`/v1/platform/admin/courses/${requiredId(input)}/content-reviews/approve-all`, 'POST', {});
     case 'hide-course-review': return write(`/v1/platform/admin/courses/${requiredId(input)}/reviews/${requiredPayloadId(payload, 'reviewId')}`, 'PATCH', withoutPayloadKeys(payload, ['reviewId']));
-    case 'decide-content-review': return write(`/v1/platform/admin/courses/${requiredId(input)}/content-reviews/${requiredPayloadId(payload, 'reviewId')}/decision`, 'POST', withoutPayloadKeys(payload, ['reviewId']));
-    case 'withdraw-content-review': return write(`/v1/platform/instructor/courses/${requiredId(input)}/content-reviews/${requiredPayloadId(payload, 'reviewId')}/withdraw`, 'POST', {});
     case 'delete-course': return write(`/v1/platform/${courseManagementScope(route)}/courses/${requiredId(input)}`, 'DELETE');
     case 'save-course-lesson': {
       const courseId = requiredId(input);
@@ -673,7 +636,7 @@ export async function executePlatformAction(
         ? encodeURIComponent(payload.lessonId.trim())
         : null;
       const request = route.area === 'instructor'
-        ? publicationReviewPayload({ ...payload, ...(payload.status === 'published' && { publishCourseWithLesson: true }) })
+        ? { ...payload, ...(payload.status === 'published' && { publishCourseWithLesson: true }) }
         : payload;
       return write(
         `/v1/platform/${courseManagementScope(route)}/courses/${courseId}/lessons${lessonId ? `/${lessonId}` : ''}`,
@@ -694,7 +657,7 @@ export async function executePlatformAction(
       return write(
         `/v1/platform/${courseManagementScope(route)}/courses/${requiredId(input)}/lessons/${lessonId}/quizzes${quizId ? `/${quizId}` : ''}`,
         quizId ? 'PATCH' : 'POST',
-        withoutPayloadKeys(route.area === 'instructor' ? publicationReviewPayload(payload) : payload, ['lessonId', 'quizId']),
+        withoutPayloadKeys(payload, ['lessonId', 'quizId']),
       );
     }
     case 'delete-course-quiz': {
@@ -768,10 +731,7 @@ export const PLATFORM_ACTION_LABELS: Record<PlatformActionId, { zh: string; en: 
   'link-instructor-profile': { zh: '关联讲师资料', en: 'Link teaching profile' },
   'initialize-instructor-profile': { zh: '创建个人主页', en: 'Create personal profile' },
   'save-instructor-course': { zh: '保存讲师课程', en: 'Save instructor course' },
-  'approve-course-reviews': { zh: '通过本课程全部待审内容', en: 'Approve all pending content' },
   'hide-course-review': { zh: '隐藏评价', en: 'Hide review' },
-  'decide-content-review': { zh: '审核发布', en: 'Review publication' },
-  'withdraw-content-review': { zh: '撤回审核', en: 'Withdraw review' },
   'delete-course': { zh: '删除课程', en: 'Delete course' },
   'save-course-lesson': { zh: '保存课时', en: 'Save lesson' },
   'delete-course-lesson': { zh: '归档课时', en: 'Archive lesson' },

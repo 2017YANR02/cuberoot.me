@@ -3,9 +3,9 @@ import { ALL_EVENT_IDS } from './event-constants';
 import { CSTIMER_SOLVABLE_IDS } from './cstimer-scramble';
 import { commerceRecord } from './platform-commerce-format';
 import { loadPlatformResource } from './platform-gateway';
-import type { PlatformEntity, PlatformResourceResult } from './platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformResourceResult } from './platform-types';
 import { eventDisplayName } from './wca-events';
-import { platformTrialLessonIds } from '@cuberoot/shared/platform';
+import { inferPlatformCoursePuzzle, platformTrialLessonIds } from '@cuberoot/shared/platform';
 
 export const COURSE_TOPICS = {
   beginner: { zh: '入门复原', en: 'Beginner solving' },
@@ -47,12 +47,17 @@ function courseCoverUrl(value: unknown): string | undefined {
   return /^(?:\/(?![/\\])|https?:\/\/)/i.test(url) ? url : undefined;
 }
 
-export function courseCatalogDetails(course: PlatformEntity) {
+export function courseCatalogDetails(course: PlatformEntity, { inferPuzzle = false } = {}) {
   const data = course.data ?? {};
   const presentation = commerceRecord(data.presentation);
   // Use the catalog's existing editable tags, with one entry per puzzle or topic.
   const tags = Array.isArray(presentation.tags) ? presentation.tags.map(nonEmptyText) : [];
   const puzzles = tags.filter(tag => tag.startsWith('puzzle:')).map(tag => tag.slice(7)).filter(id => PUZZLE_IDS.has(id));
+  // Only discovery uses guessed labels. Do not turn them into instructor edits.
+  if (inferPuzzle && !tags.some(tag => tag.startsWith('puzzle:'))) {
+    const inferred = inferPlatformCoursePuzzle(courseTitleText(course));
+    if (inferred) puzzles.push(inferred);
+  }
   const topics = COURSE_TOPIC_IDS.filter(topic => tags.includes(`topic:${topic}`));
   const coverUrl = courseCoverUrl(presentation.coverUrl);
   const mobileCoverUrl = courseCoverUrl(presentation.mobileCoverUrl);
@@ -78,6 +83,11 @@ export function courseCatalogDetails(course: PlatformEntity) {
     },
     tags,
   };
+}
+
+export function courseLevelTag(details: ReturnType<typeof courseCatalogDetails>) {
+  return COURSE_LEVEL_TAGS.find(tag => details.tags.includes(tag))
+    ?? COURSE_LEVEL_TAGS.find(tag => details.audience.zh === COURSE_LEVELS[tag].zh || details.audience.en === COURSE_LEVELS[tag].en);
 }
 
 export function matchesCourseCatalog(
@@ -117,7 +127,7 @@ export function platformLessonTitle(
 ): string {
   const zh = nonEmptyText(lesson.titleZh);
   const en = nonEmptyText(lesson.titleEn);
-  return t(zh || en, en || zh) || nonEmptyText(lesson.title) || t('未命名课时', 'Untitled lesson');
+  return platformDisplayText(t(zh || en, en || zh) || nonEmptyText(lesson.title)) || t('未命名课时', 'Untitled lesson');
 }
 
 export function courseLessonAccess(data: Record<string, unknown>) {
@@ -125,13 +135,13 @@ export function courseLessonAccess(data: Record<string, unknown>) {
   const allowed = new Set(entries.map(lesson => lesson.id));
   return {
     entries,
-    canWatch: (id: string, scope: unknown) => scope == null || scope === 'public' || allowed.has(id),
+    canWatch: (id: string, scope: unknown) => allowed.has(id) || (data.isPublic !== false && (scope == null || scope === 'public')),
   };
 }
 
 export function canCheckoutCourse(course: PlatformEntity) {
   const data = course.data;
-  if (data?.enrollmentMode !== 'purchase' || !Array.isArray(data.lessons)) return false;
+  if (data?.isPublic === false || data?.enrollmentMode !== 'purchase' || !Array.isArray(data.lessons)) return false;
   const { canWatch } = courseLessonAccess(data);
   return data.lessons.some(item => {
     const lesson = commerceRecord(item);
@@ -168,8 +178,12 @@ export async function loadLegacyCourseLessonAccess(result: PlatformResourceResul
   return { ...result, items: [{ ...course, data: { ...data, lessonAccess } }, ...result.items.slice(1)] };
 }
 
-/** Legacy untagged courses predate puzzle selection and were taught for 3×3. */
+export function courseTitleText(course: PlatformEntity) {
+  return [course.title, course.data?.titleZh, course.data?.titleEn].join(' ').toLowerCase().replaceAll('×', 'x');
+}
+
 export function matchesPracticeEvent(course: PlatformEntity, eventId: string) {
-  const { puzzles } = courseCatalogDetails(course);
+  const { puzzles } = courseCatalogDetails(course, { inferPuzzle: true });
+  // Keep the historical 3×3 fallback only when neither tags nor titles identify the event.
   return puzzles.length ? puzzles.includes(eventId) : eventId === '333';
 }

@@ -2,6 +2,7 @@
 
 import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-catalog';
 import { embeddedInspectionSec } from '../_shell/assessmentInspection';
+import { assessmentSettings, fixedAssessmentSetting } from '../_shell/assessmentSettings';
 import TimerReadout from './TimerReadout';
 import TimerDisplayModeSetting from './TimerDisplayModeSetting';
 import MoreToggle from '@/components/MoreToggle';
@@ -94,8 +95,16 @@ function SettingsSection({ category, activeCategory, title, children, headerCont
 }
 
 export default function SettingsPanel({ assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
-  const s = useSettings();
+  const preferences = useSettings();
+  const s = assessment ? assessmentSettings(preferences) : preferences;
   const fixedInspection = assessment ? embeddedInspectionSec() : undefined;
+  const renderTimingBooleanControl = (props: TimerBooleanControlProps) => {
+    const path = timerSettingFieldContract(props.settingId).storagePath;
+    if (fixedInspection !== undefined && path === 'inspectionSec') {
+      return renderBoolToggle({ ...props, value: fixedInspection > 0, disabled: true });
+    }
+    return renderBoolToggle(assessment && fixedAssessmentSetting(path) ? { ...props, disabled: true } : props);
+  };
   const douyin = useDouyinToolSurface();
   const optimalUser = useAuthUser();
   const metro = useMetronome();
@@ -251,9 +260,7 @@ export default function SettingsPanel({ assessment, layoutAction, onClose, event
           fixedHoldMs={usesStackmatPads(s) ? STACKMAT_PAD_HOLD_MS : undefined}
           localize={tr}
           onChange={updateSettings}
-          renderBooleanControl={props => renderTimingBooleanControl(
-            fixedInspection !== undefined && timerSettingFieldContract(props.settingId).storagePath === 'inspectionSec'
-              ? { ...props, value: fixedInspection > 0, disabled: true } : props)}
+          renderBooleanControl={renderTimingBooleanControl}
           value={s}
         />
         {activeCategory === 'timer' && <TimerSoloResultSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
@@ -382,7 +389,7 @@ export default function SettingsPanel({ assessment, layoutAction, onClose, event
         {activeCategory === 'appearance' && (
           <TimerSoloAppearanceSections language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
             value={s} onChange={updateSettings} renderBooleanControl={renderTimingBooleanControl}
-            renderReadout={text => <TimerReadout text={text} />} displayMode={<TimerDisplayModeSetting />}
+            renderReadout={text => <TimerReadout text={text} />} displayMode={!assessment && <TimerDisplayModeSetting />}
             rankings={<TimerRankSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} scopes={s.rankScopes} country={s.rankCountry ?? ''} accountCountry={rankAccountCountry} onScopes={rankScopes => updateSettings({ rankScopes })} onCountry={rankCountry => updateSettings({ rankCountry })} renderCountry={() => <CountryInput value={(s.rankCountry ?? '').toLowerCase()} onChange={iso2 => updateSettings({ rankCountry: iso2.toUpperCase() })} placeholder="" />} login={!user ? login : undefined} />}
           />
         )}
@@ -415,7 +422,7 @@ function settingLabel(id: TimerSettingFieldId): string {
 }
 
 /** Keeps the canonical site-wide switch DOM while shared timer-ui owns the setting row. */
-function renderTimingBooleanControl({
+function renderBoolToggle({
   disabled,
   label,
   onChange,

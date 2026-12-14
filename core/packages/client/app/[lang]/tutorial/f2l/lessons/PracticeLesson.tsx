@@ -59,7 +59,7 @@ export default function PracticeLesson({ orientation, pauseBetween, onNextChapte
               <ol className="f2l-stage-list">
                 <li><button type="button" className="f2l-stage-button" aria-current={playbackStep === 0 ? 'step' : undefined} onClick={() => seek(0)}>
                   <span className="f2l-stage-content">
-                    <span className="f2l-stage-title"><T zh="初始状态" en="Initial state" />&ensp;{lesson.name}</span>
+                    <span className="f2l-stage-title"><T zh={`初始状态（${lesson.name}）`} en={`Initial state (${lesson.name})`} /></span>
                     <span className="f2l-stage-scramble"><span><T zh="打乱:" en="Scramble:" /></span><code>{practice.setup}</code></span>
                   </span>
                 </button></li>

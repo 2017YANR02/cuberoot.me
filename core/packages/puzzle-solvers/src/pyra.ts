@@ -152,11 +152,35 @@ function getFullSolver(): GSolver {
 
 // V-shape solver (cstimer "Pyraminx V") — the target the cstimer block uses
 // is one face plus two stripes that form a V around it.
+const V_MASK = '????FF??RRR??L?L?L?DDDDD';
+const rawMap = 'RULB';
+const moveMaps = [
+  ['RULB', 'LUBR', 'BURL'],
+  ['URBL', 'LRUB', 'BRLU'],
+  ['RLBU', 'ULRB', 'BLUR'],
+  ['RBUL', 'UBLR', 'LBRU'],
+];
+
+// The same twelve orientations as solvePyraV, advanced one move at a time.
+// Comparing masks directly avoids a solver search on each timer input.
+const vGrips = moveMaps.flat();
+export function pyraVMasks(): string[] {
+  return vGrips.map(() => V_MASK);
+}
+
+export function turnPyraV(masks: readonly string[], move: string): string[] {
+  return vGrips.map((map, i) => pyraMove(masks[i], rawMap[map.indexOf(move[0])] + move.slice(1)));
+}
+
+export function pyraVComplete(masks: readonly string[]): boolean {
+  return masks.includes(V_MASK);
+}
+
 let vSolver: GSolver | null = null;
 function getVSolver(): GSolver {
   if (!vSolver) {
     vSolver = new GSolver(
-      ['????FF??RRR??L?L?L?DDDDD'],
+      [V_MASK],
       pyraMove,
       MOVES_PYRA,
     );
@@ -190,13 +214,6 @@ export function solvePyraV(scramble: string): { face: string; moves: string[] }[
   const state = applyPyraBody(body);
   const solver = getVSolver();
   const faceStr = ['D', 'L', 'R', 'F'];
-  const rawMap = 'RULB';
-  const moveMaps = [
-    ['RULB', 'LUBR', 'BURL'],
-    ['URBL', 'LRUB', 'BRLU'],
-    ['RLBU', 'ULRB', 'BLUR'],
-    ['RBUL', 'UBLR', 'LBRU'],
-  ];
   const out: { face: string; moves: string[] }[] = [];
   for (let i = 0; i < 4; i++) {
     let best: string[] | null = null;
@@ -208,7 +225,7 @@ export function solvePyraV(scramble: string): { face: string; moves: string[] }[
         const remappedBody: string[] = body.map(b => {
           return rawMap[moveMap.indexOf(b[0])] + b[1];
         });
-        let s = '????FF??RRR??L?L?L?DDDDD';
+        let s = V_MASK;
         for (const m of remappedBody) s = pyraMove(s, m);
         const sol = solver.search(s, depth, depth);
         if (sol) {

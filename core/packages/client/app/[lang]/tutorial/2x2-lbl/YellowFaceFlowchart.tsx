@@ -57,7 +57,7 @@ export default function YellowFaceFlowchart({ onSelect }: {
       <CaseNode section={fourNoTouch} area="zero" onSelect={selectCase}
         yellowCount={{ zh: '0 个黄格', en: '0 up' }} cue={{ zh: '左拇指避黄\n→ 右鱼公式', en: '→ Right Sune' }} />
       <div className="two-lbl-flow-node yellow-flow-fish">
-        <strong><T zh="1 个黄格 小鱼" en="1 up Fish" /></strong>
+        <strong><T zh="1 个黄格（小鱼）" en="1 up (Fish)" /></strong>
         <span className="two-lbl-flow-detail"><T zh="看侧面的黄鱼鳍朝哪边" en="Check the fin direction" /></span>
       </div>
       <CaseNode section={leftFish} area="left" onSelect={selectCase} cue={{ zh: '用左鱼公式', en: 'Use left Sune' }} />
@@ -65,7 +65,7 @@ export default function YellowFaceFlowchart({ onSelect }: {
       <button type="button" className="two-lbl-flow-node two-lbl-flow-finish" onClick={() => onSelect('corner-position')}>
         <VisualCube local view="oll" hideGreySides puzzleSize={2} size={48} alt="" />
         <span>
-          <strong><T zh="4 个黄格，顶面全黄" en="4 up, All yellow" /></strong>
+          <strong><T zh="4 个黄格（顶面全黄）" en="4 up (All yellow)" /></strong>
           <span className="two-lbl-flow-detail"><T zh="进入角位置" en="Corner placement" /> <ArrowRight size={14} aria-hidden="true" /></span>
         </span>
       </button>

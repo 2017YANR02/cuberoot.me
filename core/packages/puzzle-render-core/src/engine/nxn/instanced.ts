@@ -22,7 +22,7 @@ import { FACE, COLORS, STICKER_GAP_DEFAULT } from "@cuberoot/puzzle-render-core/
 import { rawMaterial, rawMaterialBasic, buildRawAttributes, attachRawAttributes, setRawCoreBorder, setRawStickerScale, type RawAttrs } from "./rawCore";
 import { mirrorTables } from "../mirror/mirrorGeometry";
 import {
-  FM_DIM, FM_DIM_WHITE, FM_FIXED_COLOR, FM_OUTLINE, FM_REGULAR, type StickeringMaskFn,
+  FM_DIM, FM_DIM_WHITE, FM_FIXED_COLOR, FM_IGNORED, FM_OUTLINE, FM_REGULAR, type StickeringMaskFn,
 } from "./stickering";
 import { injectStickerOutline, setStickerOutlineScale, type OutlineUniform } from "./stickerOutline";
 import { engineHomeSid } from "./netIndex";
@@ -525,6 +525,9 @@ export default class InstancedRenderer extends THREE.Group {
    *  黑边非出厂值时克隆再按 k 缩 XY —— 只缩面内尺寸,z 不动(贴片厚度 / _STICKER_LOW 的
    *  0.05 pop-out 是防 z-fight 的,与缝宽无关)。 */
   private stickerGeometry(base: THREE.BufferGeometry): THREE.BufferGeometry {
+    // A solid sticker has a rear cap that would be drawn again in the front
+    // pass, covering the translucent shells. Use the matching planar shape.
+    if (this.focusXray) base = this._arrow ? Cubelet._HINT_ARROW : Cubelet._HINT;
     let geo = this.stickerGeos.get(base);
     if (!geo) {
       geo = base.clone();
@@ -597,8 +600,7 @@ export default class InstancedRenderer extends THREE.Group {
     const hintGeo = this.hintGeometry(this._arrow ? Cubelet._HINT_ARROW : Cubelet._HINT);
     this.staticHint.geometry = hintGeo;
     this.movingHint.geometry = hintGeo;
-    this.backSticker.geometry = hintGeo;
-    this.movingBackSticker.geometry = hintGeo;
+    this.backSticker.geometry = this.movingBackSticker.geometry = this.focusXray ? geo : hintGeo;
     this.cube.dirty = true;
   }
   get stickerGap(): number { return 1 - this._stickerScale * (1 - STICKER_GAP_DEFAULT); }
@@ -685,6 +687,59 @@ export default class InstancedRenderer extends THREE.Group {
     this.cube.dirty = true;
   }
   get xray(): boolean { return this._xray; }
+
+  private focusXray = false;
+  get hasFocusXray(): boolean { return this.focusXray; }
+
+  /** Configure a dedicated lesson renderer before its first mask. Never change shared materials. */
+  enableFocusXray(): void {
+    this.focusXray = true;
+    const plane = this.stickerGeometry(Cubelet._HINT);
+    this.staticSticker.geometry = this.movingSticker.geometry = plane;
+    this.backSticker.geometry = this.movingBackSticker.geometry = plane;
+    injectStickerOutline([this.backStickerMaterial]).value = this.outlineColor.value;
+    this.setCoreAppearance(COLORS.Gray, COLORS.Gray);
+    this.hollow = false;
+    // Instances follow home positions, not camera depth. Keep rear shells visible
+    // behind nearer corners and omit the inset boxes to avoid double blending.
+    this.coreMaterial.depthWrite = false;
+    this.staticInner.visible = this.movingInner.visible = false;
+    this.setCoreOpacity(0.13);
+    this.xray = true;
+    // Keep the xray pass order for both resting and turning pieces. With shell
+    // depth writes off, each intervening layer shades the rear stickers.
+    this.setFocusXrayOpacity(1);
+    // White seen through the gray shells is nearly indistinguishable from the
+    // page behind them. Restore part of its contrast while retaining the shadows.
+    for (const material of [this.stickerMaterial, this.movingStickerMaterial]) {
+      material.transparent = true;
+      material.side = THREE.DoubleSide;
+      // Preserve the original winding for gl_FrontFacing in the shader.
+      material.forceSinglePass = true;
+      const compile = material.onBeforeCompile;
+      const cacheKey = material.customProgramCacheKey.bind(material);
+      material.onBeforeCompile = (shader, renderer) => {
+        compile(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          if (!gl_FrontFacing) {
+            if (min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b) < 0.8) discard;
+            outgoingLight = diffuseColor.rgb;
+            diffuseColor.a *= 0.55;
+          }
+          #include <opaque_fragment>`);
+      };
+      material.customProgramCacheKey = () => `${cacheKey()}|focus-xray`;
+      material.needsUpdate = true;
+    }
+  }
+
+  /** Fade both sticker passes without changing the shell or transparent draw order. */
+  setFocusXrayOpacity(opacity: number): void {
+    if (!this.focusXray) return;
+    this.stickerMaterial.opacity = this.movingStickerMaterial.opacity = opacity;
+    this.backStickerMaterial.opacity = opacity;
+    this.cube.dirty = true;
+  }
 
   private makeStickerMesh(count: number, moving: boolean): THREE.InstancedMesh {
     // 排除法测试: 仅 sticker geometry 改 PlaneGeometry,其它(material/frame)不动
@@ -1232,8 +1287,7 @@ export default class InstancedRenderer extends THREE.Group {
     const hintGeo = this.hintGeometry(value ? Cubelet._HINT_ARROW : Cubelet._HINT);
     this.staticHint.geometry = hintGeo;
     this.movingHint.geometry = hintGeo;
-    this.backSticker.geometry = hintGeo;
-    this.movingBackSticker.geometry = hintGeo;
+    this.backSticker.geometry = this.movingBackSticker.geometry = this.focusXray ? geo : hintGeo;
     this.cube.dirty = true;
   }
   get arrow(): boolean { return this._arrow; }
@@ -1329,6 +1383,13 @@ export default class InstancedRenderer extends THREE.Group {
         codes[i] = maskFn(slot.cubeletInitial, slot.face);
       }
       this.stickeringCodes = codes;
+    }
+    if (this.focusXray) {
+      // Both sticker passes share the same instance matrices, including during slice turns.
+      this.stickerSlots.forEach((slot, i) => {
+        const visible = this.stickeringCodes?.[i] !== FM_IGNORED;
+        if (slot.visible !== visible) this.applyStick(slot.cubeletInitial, slot.face, visible ? undefined : 'remove');
+      });
     }
     // 描边不是颜色,走 shader 的 per-instance 开关(见 stickerOutline.ts)。
     this.refreshOutlineFlags();

@@ -39,7 +39,7 @@ const solved = {
 /** Fixed, editable shots: recognize the relative pattern, transform, align, insert. */
 const scenes: NonstandardIntroScene[] = [
   {
-    caption: { zh: 'F2L，T\n标态 F2L 与公式完全一致', en: 'F2L, T\nThe standard F2L case\nmatches the algorithm exactly' },
+    caption: { zh: 'F2L T\n标态 F2L 与公式完全一致', en: 'F2L T\nThe standard F2L case\nmatches the algorithm exactly' },
     setup: t.setup, alg: '', duration: 6500, highlight: [],
     bubble: { zh: '和公式库中的状态完全一样', en: 'Exactly the same case as in the algorithm library' },
   },
@@ -216,14 +216,14 @@ export function separateSlotsTreatmentScenes(): NonstandardIntroScene[] {
           start: startingCase,
           steps: [{
             action: { zh: '先取角块', en: 'Corner first' },
-            result: { setup: `${setup} ${cornerAlg}`, label: { zh: '角在顶层、棱在槽内', en: 'Corner on top, Edge in a slot' } },
+            result: { setup: `${setup} ${cornerAlg}`, label: { zh: '角在顶层、棱在槽内', en: 'Corner on top, edge in a slot' } },
           }],
         },
         {
           start: startingCase,
           steps: [{
             action: { zh: '先取棱块', en: 'Edge first' },
-            result: { setup: `${setup} ${edgeAlg}`, label: { zh: '棱在顶层、角在槽内', en: 'Edge on top, Corner in a slot' } },
+            result: { setup: `${setup} ${edgeAlg}`, label: { zh: '棱在顶层、角在槽内', en: 'Edge on top, corner in a slot' } },
           }],
         },
       ],

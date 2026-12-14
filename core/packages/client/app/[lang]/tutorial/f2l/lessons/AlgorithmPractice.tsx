@@ -131,7 +131,7 @@ export default function AlgorithmPractice({ lesson, chapter, orientation, onPrev
     setLastRoute(undefined);
     setHistory(''); setSettledHistory(''); setSolved(false); setGuidedMove(undefined); setGeneration(value => value + 1);
   };
-  const title = <>{tr(chapter === 'classified' ? { zh: '标态公式', en: 'Standard-case algorithms' } : chapter === 4 ? { zh: '学习 F2L 公式（一）', en: 'F2L algorithms I' } : { zh: '学习 F2L 公式（二）', en: 'F2L algorithms II' })}&ensp;{lesson.name}</>;
+  const title = <>{tr(chapter === 'classified' ? { zh: '标态公式', en: 'Standard-case algorithms' } : chapter === 4 ? { zh: '学习 F2L 公式（一）', en: 'F2L algorithms I' } : { zh: '学习 F2L 公式（二）', en: 'F2L algorithms II' })} {lesson.name}</>;
   const routeControl = (
     <div className="f2l-practice-route-controls">
       <BoolToggle value={fixedRoute} label={tr({ zh: '指定路线', en: 'Fixed route' })} onChange={value => {

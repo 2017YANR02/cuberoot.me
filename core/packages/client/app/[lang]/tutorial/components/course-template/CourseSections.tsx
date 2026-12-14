@@ -1,7 +1,9 @@
 'use client';
 
 import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import SettingsDialog from '@/components/SettingsDialog';
 import { ArrowRight } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import { fadeStickerGrayAmount } from '@/components/AlgPlayer/cubelet-case-transition';
 import type { PreviewSetupCut } from '@/components/AlgPlayer/player-setup';
@@ -10,34 +12,24 @@ import { renderFtoEifSvg } from '@/lib/fto-eif-image';
 import { VisualCube } from '@/components/VisualCube';
 import { T, tr } from '@/i18n/tr';
 import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_COLOR_NAMES, CUBE_FILL } from '@/lib/cube-colors';
-import { CUBE_FRAMING_EDGE, LessonPane } from '../InteractiveTutorial';
+import { SectionDialogLinks } from './SectionDialogs';
+import { LessonPane } from '../InteractiveTutorial';
 import SharedCourseOverview from '../CourseOverview';
 import TutorialCubeCallout from '../TutorialCubeCallout';
 import useTeachingFollow from '../useTeachingFollow';
 import { algOf, calloutReadingMs, centerSwapMs, cueRange, narrationFadeMs, stageTitleMs, tutorialTurnMs, observationPausesAt, visibleTeachingCues, type Demo, type Phase, type PieceFocus, type StickerPaint, type TeachingCue, type Text } from './lesson';
-import { buildStageTimeline, resolveCueTiming, sceneCallouts, type CueRange, type StageSegment } from './studio/studio-stage-timeline';
+import { buildStageTimeline, playbackCues, resolveCueTiming, sceneCallouts, type CueRange, type StageSegment } from './studio/studio-stage-timeline';
 import type { PlaybackInterval } from '@/components/AlgPlayer/AlgSimPlayer';
-import { createPieceFocus, paintOverrides } from './piece-focus';
+import { paintOverrides } from './piece-focus';
+import { diagramCubeConfig, type tutorialCubeConfig } from './tutorial-cube-config';
+import { AllFaces } from '@cuberoot/visualcube';
+import type { StageNavigation } from './IndependentPlayback';
+import { previewDemo, type ComparisonDiagram, type StudioSection } from './studio/studio-model';
 import './course-template.css';
 
 const cubePuzzles = { 2: '2x2', 3: '3x3', 4: '4x4', 5: '5x5', 6: '6x6', 7: '7x7' } as const;
-type CourseCubeOrder = keyof typeof cubePuzzles;
-type NxNCourseCube = ReturnType<typeof createPieceFocus> & {
-  order: CourseCubeOrder;
-  scheme: string;
-  orientation: string;
-};
-const CourseCubeContext = createContext<NxNCourseCube | 'fto' | null>(null);
-
-export function CourseCubeProvider({ order, scheme, orientation, children }: {
-  order: CourseCubeOrder | null;
-  scheme: string;
-  orientation: string;
-  children: ReactNode;
-}) {
-  const config = useMemo(() => order === null ? 'fto' : ({ order, scheme, orientation, ...createPieceFocus(order, scheme) }), [order, scheme, orientation]);
-  return <CourseCubeContext.Provider value={config}>{children}</CourseCubeContext.Provider>;
-}
+const CourseCubeContext = createContext<ReturnType<typeof tutorialCubeConfig>['context'] | null>(null);
+export const CourseCubeProvider = CourseCubeContext.Provider;
 
 function useCourseCube() {
   const config = useContext(CourseCubeContext);
@@ -48,7 +40,7 @@ function useCourseCube() {
 const moveDurationMs = tutorialTurnMs;
 const calloutFadeMs = 280;
 
-function stageColorName([firstFace, secondFace]: NonNullable<NonNullable<Phase['stageTitle']>['colors']>): Text {
+export function stageColorName([firstFace, secondFace]: NonNullable<NonNullable<Phase['stageTitle']>['colors']>): Text {
   const first = CUBE_COLOR_NAMES[firstFace];
   const second = CUBE_COLOR_NAMES[secondFace];
   return { zh: first.zh + second.zh, en: first.en + '–' + second.en };
@@ -114,6 +106,45 @@ export function FtoStatePreview({ snapshot }: { snapshot: FtoSnapshot }) {
   </div>;
 }
 
+function ComparisonCube({ diagram, interactive }: { diagram: ComparisonDiagram; interactive: boolean }) {
+  const { order, title, setup, focus, stickerPaint, opacity, hideUnselected } = diagram;
+  const { markers, scheme } = diagramCubeConfig(order);
+  const colors = useMemo(() => markers.lessonStickerColors(setup, focus, stickerPaint, hideUnselected),
+    [markers, setup, focus, stickerPaint, hideUnselected]);
+  const projection = useMemo(() => ({ cubeOpacity: opacity * 100, highlightHiddenFaces: AllFaces }), [opacity]);
+  return <VisualCube puzzleSize={order} view={opacity < 1 ? 'trans' : 'iso'} scheme={scheme} setup={setup}
+    stickerColors={colors} projection={projection} local interactive={interactive} enlargeable={interactive} size={256} alt={tr(title)} />;
+}
+
+export function DiagramGallery({ section, language, introEditor }: { section: StudioSection; language?: 'zh' | 'en'; introEditor?: ReactNode }) {
+  const copy = (value: Text) => language ? value[language] : tr(value);
+  const groups: ComparisonDiagram[][] = [];
+  for (const diagram of section.diagrams ?? []) {
+    if (!groups.length || diagram.groupStart) groups.push([]);
+    groups[groups.length - 1].push(diagram);
+  }
+  return <div className="course-gallery">
+    <h2>{copy(section.demo.title)}</h2>
+    {introEditor ?? (copy(section.demo.intro) && <p>{copy(section.demo.intro)}</p>)}
+    <SectionDialogLinks />
+    {groups.map(diagrams => {
+      const heading = diagrams[0].groupStart;
+      return <div key={diagrams[0].id} className={heading && 'course-gallery-group'}>
+        {heading && <h3 data-tone={heading.tone}>
+          {heading.tone !== 'neutral' && <span aria-hidden>{heading.tone === 'positive' ? '✓' : '×'}</span>}
+          {copy(heading.title)}
+        </h3>}
+        <div className="course-gallery-grid" data-pair={diagrams.length === 2 || diagrams.length === 4}>
+          {diagrams.map(diagram => <figure key={diagram.id}>
+            <ComparisonCube diagram={diagram} interactive={section.interactiveDiagrams ?? false} />
+            <figcaption><strong>{copy(diagram.title)}</strong><span>{copy(diagram.note)}</span></figcaption>
+          </figure>)}
+        </div>
+      </div>;
+    })}
+  </div>;
+}
+
 function Diagram(props: Parameters<typeof NxNDiagram>[0]) {
   const puzzle = useContext(CourseCubeContext);
   if (puzzle === 'fto') return <FtoDiagram setup={props.setup} alt={tr(props.alt)} size={props.size} />;
@@ -121,9 +152,9 @@ function Diagram(props: Parameters<typeof NxNDiagram>[0]) {
 }
 
 function NxNDiagram({ alt, size, setup, focus, stickerPaint }: { alt: Text; size: number; setup: string; focus: PieceFocus; stickerPaint?: StickerPaint }) {
-  const { order, scheme, lessonStickerColors } = useCourseCube();
+  const { order, scheme, lessonStickerColors, focusXray } = useCourseCube();
   const stickerColors = useMemo(() => lessonStickerColors(setup, focus, stickerPaint), [lessonStickerColors, setup, focus, stickerPaint]);
-  return <VisualCube puzzleSize={order} view="iso" scheme={scheme} size={size} setup={setup}
+  return <VisualCube puzzleSize={order} view={focusXray ? 'trans' : 'iso'} scheme={scheme} size={size} setup={setup}
     stickerColors={stickerColors} local alt={tr(alt)} />;
 }
 
@@ -134,6 +165,7 @@ export function Observation({ title, note, setup, focus, stickerPaint }: { title
       <figcaption className="course-copy">
         <h2><T {...title} /></h2>
         <p><T {...note} /></p>
+        <SectionDialogLinks />
       </figcaption>
     </figure>
   </section>;
@@ -160,6 +192,7 @@ export function chapterOverview({ title, note, before, after }: {
     title: { zh: '概览', en: 'Overview' },
     index: () => <div className="four-reduction-reading four-reduction-chapter-overview">
       <h2><T {...title} /></h2>
+      <SectionDialogLinks />
       <div className="four-reduction-chapter-states">
         <div className="four-reduction-overview-cube">
           <OverviewState snapshot={before} label={{ zh: '起始状态', en: 'Starting state' }} />
@@ -261,7 +294,7 @@ function scheduledOverlays(
     }
     setup += ' ' + algOf(phase.moves);
   }
-  return { overlays, segmentsByStep, openingSteps };
+  return { overlays: playbackCues(overlays, segmentsByStep.values()), segmentsByStep, openingSteps };
 }
 
 function useScheduledOverlays(
@@ -326,12 +359,26 @@ export function SceneAlg({ moves }: Pick<Phase, 'moves'>) {
     <span className="four-reduction-button" key={index}><code>{move}</code></span>} />;
 }
 
-export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false }: {
+const OpenSupplement = createContext<((id: string) => void) | null>(null);
+
+export function SupplementButton({ scene }: { scene: Pick<Phase, 'id' | 'supplement'> }) {
+  const open = useContext(OpenSupplement);
+  const { id, supplement } = scene;
+  if (!open || !id || !supplement?.moves.trim()) return null;
+  return <button type="button" className="course-supplement-button" aria-haspopup="dialog" onClick={() => open(id)}>
+    <T {...supplement.label} /><VideoPlayIcon />
+  </button>;
+}
+
+export function Playback({ demo, section, navigation, captionMode = 'steps', showPhaseMarkers = false }: {
+  section?: StudioSection;
   demo: Demo;
   captionMode?: 'steps' | 'narration';
   showPhaseMarkers?: boolean;
+  navigation?: StageNavigation;
 }) {
-  const { order, orientation, lessonStickering, focusedStickers } = useCourseCube();
+  const { order, orientation, lessonStickering, focusedStickers, focusXray, relocateFocus } = useCourseCube();
+  const [supplement, setSupplement] = useState<Demo>();
   const [position, setPosition] = useState(0);
   const [interval, setInterval] = useState<PlaybackInterval | null>(null);
   const [inspectionStep, setInspectionStep] = useState<number | null>(null);
@@ -343,6 +390,9 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
   const [ready, setReady] = useState(false);
   const player = useRef<AlgPlayerHandle>(null);
   const cubeColumn = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ready && navigation?.initialMove !== undefined) player.current?.playMove?.(navigation.initialMove);
+  }, [ready, navigation?.initialMove]);
   const previousView = useRef<{ step: number; rotation: Demo['sceneRot'] } | null>(null);
   const { phases, setupCuts, markers, pauseSteps, titledStages, pauseAtPlaybackStartSteps, fadeInStickeringSteps, stickeringAtStep, timedCues, pauseEnds } = useMemo(() => {
     const defaultStickering = lessonStickering(demo.setup, demo.focus)();
@@ -398,10 +448,10 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
     })).sort((first, second) => first.start - second.start);
     const legacyPauseSteps = setupCuts.some(cut => cut.pauseMs === undefined) || (captionMode === 'narration' && phases.length > 1)
       ? phases.flatMap(phase => phase.setup === undefined ? [phase.start] : [phase.start - 1, phase.start])
-      : phases.filter(phase => phase.stageTitle || phase.callout || phase.beforeTurnCallouts?.length).map(phase => phase.start);
+      : phases.filter(phase => phase.stageTitle || phase.callout || phase.beforeTurnCallouts?.length || phase.openingCalloutMs).map(phase => phase.start);
     const titledStages = phases.flatMap(phase => phase.stageTitle ? [{ ...phase, stageTitle: phase.stageTitle }] : []);
     return {
-      phases, setupCuts, markers, timedCues, pauseEnds, pauseSteps: legacyPauseSteps,
+      phases, setupCuts, markers, timedCues, pauseEnds, pauseSteps: legacyPauseSteps.filter(step => !phases.some(phase => phase.start === step && phase.openingCalloutMs === 0)),
       titledStages, pauseAtPlaybackStartSteps: titledStages.map(phase => phase.start),
       fadeInStickeringSteps: phases.filter(phase => phase.focus && phase.revealFocus).map(phase => phase.start),
       stickeringAtStep: (position: number) => masks.findLast(mask => mask.step <= position)?.stickering ?? defaultStickering,
@@ -490,11 +540,13 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
   }, []);
   const pauseDuration = useCallback((step: number) => {
     const phase = phases.find(phase => phase.start === step);
-    const count = phase?.beforeTurnCallouts?.length ?? (phase?.stageTitle?.colors || phase?.callout ? 1 : 0);
+    if (phase?.openingCalloutMs === 0) return 0;
+    const count = (phase?.beforeTurnCallouts?.length ?? (phase?.stageTitle?.colors || phase?.callout ? 1 : 0))
+      || (phase?.openingCalloutMs ? 1 : 0);
     const readingMs = phase?.openingCalloutMs ?? calloutReadingMs;
     const observationMs = count * readingMs || (captionMode === 'narration' ? 1650 : 1250);
     return observationMs + (phase?.stageTitle && phase.stageTitle.showOnCube !== false ? stageTitleMs : 0)
-      + (phase?.centerPreview ? centerSwapMs + readingMs : 0);
+      + (phase?.centerPreview ? centerSwapMs + (phase.centerPreview.result ? readingMs : 0) : 0);
   }, [phases, captionMode]);
   useEffect(() => {
     if (inspectionStep !== position) return;
@@ -585,6 +637,7 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
     return () => cancelAnimationFrame(frame);
   }, [ready, position, inspection, isInspecting, shotRotation, closingView, hasCallout, beforeTurnCallouts, openingCalloutMs, titleAtBoundary]);
   const narrated = captionMode === 'narration';
+  const still = navigation && phases.length === 1 && phases[0].timelineLength === 0;
   const groupedNarration = narrated && titledStages.length > 0;
   const activeStage = titledStages.findLast(stage => stage.start <= position);
   const narration = inspection?.note ?? active.note;
@@ -607,12 +660,37 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
       <code>{move}</code>
     </button>;
 
-  return <LessonPane layout="B" cubeColumnRef={cubeColumn} captionProps={{ ...paneProps, className: 'four-reduction-caption' }} cube={
+  function openSupplement(id: string) {
+    if (!section) return;
+    const index = section.scenes.findIndex(scene => scene.id === id);
+    const extra = section.scenes[index]?.supplement;
+    if (!extra) return;
+    player.current?.seekStep?.(position);
+    const { setup, focus, sceneRot, stickerPaint } = previewDemo(section, index, index + 1, relocateFocus);
+    const { label, moves, note, pause } = extra;
+    const stop = pause?.afterMove;
+    setSupplement({
+      title: label, intro: note, setup, focus, sceneRot, stickerPaint,
+      phases: [{
+        title: label, note, moves, showAlg: true, openingCalloutMs: 1400,
+        ...(pause && stop && stop < moves.trim().split(/\s+/).length ? {
+          observationPauses: [{ beforeMove: stop, durationMs: pause.durationMs }],
+          teachingCues: [{ kind: 'callout', id: 'supplement-pause', start: stop, end: stop + 1,
+            message: pause.message, targetStickers: pause.targetStickers }],
+        } : {}),
+      }],
+    });
+  }
+
+  return <OpenSupplement.Provider value={section ? openSupplement : null}>
+  <LessonPane layout="B" cubeColumnRef={cubeColumn} captionProps={{ ...paneProps, className: 'four-reduction-caption' }} cube={
     <div className="course-cube" data-course-cube data-ready={ready} data-drag-enabled={ready} {...playbackProps}>
       <AlgPlayer ref={player} puzzle={cubePuzzles[order]}
-        set="" orientation={orientation} sceneRot={openingRotation} fillPane autoPlay
+        focusXray={focusXray}
+        set="" orientation={orientation} sceneRot={openingRotation} fillPane autoPlay={navigation?.initialMove === undefined}
+        controlMode={still ? 'none' : 'full'}
         setup={demo.setup} startSolved={!demo.setup} alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')}
-        maxFramingEdge={CUBE_FRAMING_EDGE} stepMarkers={markers} moveDurationMs={moveDurationMs} stickeringAtStep={stickeringAtStep}
+        squareStage stepMarkers={markers} moveDurationMs={moveDurationMs} stickeringAtStep={stickeringAtStep}
         setupCuts={setupCuts.length ? setupCuts : undefined} setupCutFadeMs={narrated ? narrationFadeMs : undefined}
         setupCutFadeStickers={setupCutFadeStickers}
         fadeInStickeringSteps={fadeInStickeringSteps.length ? fadeInStickeringSteps : undefined}
@@ -634,15 +712,19 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
             calloutKey={`${active.start}:${timedCallout?.id ?? (callout === beforeTurnCallout ? calloutIndex : 'phase')}`}
             paneRef={cubeColumn} player={player} />
         </>}
-        onStepChange={onStepChange} onReady={() => setReady(true)} />
+        onPlaybackEnd={navigation?.advance} onStepChange={onStepChange} onReady={() => setReady(true)} />
     </div>
   }>
     <div className="course-copy four-reduction-phases">
       {!groupedNarration && <h2><T {...(narrated ? active.title : demo.title)} /></h2>}
+      {groupedNarration && tr(demo.intro).trim() && <p className="course-stage-intro"><T {...demo.intro} /></p>}
+      {section && <SectionDialogLinks />}
       {groupedNarration ? <ol className="four-reduction-steps four-reduction-narration-stages" role="list">
+        {navigation?.before}
         {titledStages.map(stage => {
           const current = activeStage?.start === stage.start;
           const { colors, label, summary } = stage.stageTitle;
+          const note = summary ?? (current ? narration : stage.note);
           const colorName = colors && stageColorName(colors);
           return <li key={stage.start} aria-current={current ? 'step' : undefined} data-stage-summary={summary ? true : undefined}>
             <h2 className="four-reduction-stage-heading">
@@ -652,30 +734,41 @@ export function Playback({ demo, captionMode = 'steps', showPhaseMarkers = false
               </button>
             </h2>
             {(current ? active.showAlg : stage.showAlg) && <MoveGroups {...(current ? active : stage)} renderMove={moveButton} />}
-            <p aria-live={current && !summary ? 'polite' : undefined} aria-atomic={current && !summary || undefined}
-              data-course-narration={current || undefined}><T {...(summary ?? (current ? narration : stage.note))} /></p>
+            {tr(note) && <p aria-live={current && !summary ? 'polite' : undefined} aria-atomic={current && !summary || undefined}
+              data-course-narration={current || undefined}><T {...note} /></p>}
+            <SupplementButton scene={current && active.supplement ? active : stage} />
           </li>;
         })}
+        {navigation?.after}
       </ol> : narrated ? <>
         {active.showAlg && <MoveGroups {...active} renderMove={moveButton} />}
         <p aria-live="polite" aria-atomic="true" data-course-narration>
           <T {...narration} />
         </p>
+        <SupplementButton scene={active} />
       </> : <>
         <p><T {...demo.intro} /></p>
         <ol className="four-reduction-steps" role="list">
-        {phases.map(({ title, note, grouped, groups, start }) => <li key={start}
+        {navigation?.before}
+        {phases.map(({ title, note, grouped, groups, start, id, supplement }) => <li key={start}
           aria-current={active.start === start ? 'step' : undefined}>
-          {phases.length > 1 && !hasCuts && <button type="button" className="four-reduction-button four-reduction-phase-jump"
-              onClick={() => hasPauses ? seekToStage(start) : playMove(start)} disabled={!ready}><T {...title} /></button>}
+          {(navigation || (phases.length > 1 && !hasCuts)) && <button type="button" className="four-reduction-button four-reduction-phase-jump"
+              onClick={() => navigation || hasPauses ? seekToStage(start) : playMove(start)} disabled={!ready}><T {...title} /></button>}
           <MoveGroups grouped={grouped} groups={groups} renderMove={moveButton} />
           <p><T {...note} /></p>
+          <SupplementButton scene={{ id, supplement }} />
         </li>)}
+        {navigation?.after}
         </ol>
       </>}
       {!narrated && demo.result && <p className="four-reduction-note"><T {...demo.result} /></p>}
     </div>
-  </LessonPane>;
+  </LessonPane>
+  {supplement && <SettingsDialog label={tr(supplement.title)} surface="solid" panelClassName="course-supplement-dialog"
+    onClose={() => setSupplement(undefined)}>
+    <Playback demo={supplement} captionMode="narration" />
+  </SettingsDialog>}
+  </OpenSupplement.Provider>;
 }
 
 type OverviewItem = { id: string; setup: string; focus: PieceFocus; title: Text; note: Text };

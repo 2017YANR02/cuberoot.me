@@ -25,7 +25,10 @@ function FilterGroup({ group, values, onSelect }: { group: PlatformFilterGroup; 
   const t = useT();
   const [search, setSearch] = useState('');
   const query = search.trim().toLocaleLowerCase();
-  const options = availableOptions(group, values).filter(option => !query
+  const available = availableOptions(group, values);
+  if (available.length === 1 && available[0].value === group.defaultValue && values[group.id] === group.defaultValue
+    && group.options.some(option => option.dependsOn)) return null;
+  const options = available.filter(option => !query
     || `${option.label} ${option.value} ${option.searchText ?? ''}`.toLocaleLowerCase().includes(query));
   return <fieldset className="platform-filter-group">
     <legend>{group.label}</legend>
@@ -80,7 +83,7 @@ export function PlatformSearchFilter({ filters }: { filters: PlatformSearchFilte
     setDraft(next);
   };
   return <div className="platform-filter-control">
-    <button ref={trigger} type="button" className="platform-filter-trigger" aria-label={t('筛选', 'Filters') + (count ? ` ${count}` : '')}
+    <button ref={trigger} type="button" className="platform-filter-trigger" aria-label={count ? t(`筛选，已选 ${count} 项`, `Filters, ${count} selected`) : t('筛选', 'Filters')}
       aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
       data-active={count > 0 || undefined} onClick={() => { if (open) close(); else { setDraft({}); setOpen(true); } }}>
       <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />

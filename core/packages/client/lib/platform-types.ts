@@ -1,5 +1,11 @@
 export type PlatformLocaleText = Readonly<{ zh: string; en: string }>;
 
+/** Older course titles included separators. Keep the original fields for editing. */
+export function platformDisplayText(value: string): string {
+  if (!value) return '';
+  return value.split(/[\u00b7\u2022\u2027\u30fb]/u).map(part => part.trim()).filter(Boolean).join(' ');
+}
+
 export type PlatformArea =
   | 'discover'
   | 'learning'
@@ -125,10 +131,7 @@ export type PlatformActionId =
   | 'link-instructor-profile'
   | 'initialize-instructor-profile'
   | 'save-instructor-course'
-  | 'approve-course-reviews'
   | 'hide-course-review'
-  | 'decide-content-review'
-  | 'withdraw-content-review'
   | 'delete-course'
   | 'save-course-lesson'
   | 'delete-course-lesson'
@@ -196,10 +199,10 @@ export interface PlatformActionResult {
   teacherEntryId?: number;
   message?: string;
   entity?: PlatformEntity;
-  course?: { id?: string; slug?: string; reviewStatus?: string | null; unchanged?: boolean };
+  course?: { id?: string; slug?: string; status?: string; editStatus?: string; unchanged?: boolean };
   event?: { id: string };
-  lesson?: { id?: string; reviewStatus?: string | null; courseReviewId?: string | null; unchanged?: boolean };
-  quiz?: { id?: string; reviewStatus?: string | null; unchanged?: boolean };
+  lesson?: { id?: string; status?: string; editStatus?: string; unchanged?: boolean };
+  quiz?: { id?: string; status?: string; editStatus?: string; unchanged?: boolean };
   id?: string;
   entitlementId?: string | null;
   courseId?: string | null;

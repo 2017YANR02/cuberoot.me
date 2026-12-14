@@ -24,9 +24,16 @@ function signingSecret(): Buffer {
   return Buffer.from(value, 'utf8');
 }
 
-export function platformLessonCoverToken(lessonId: string, revision: number, coverId: string, preview = false): string | undefined {
+// Preview links bind the author as well as the revision. Removing a teaching
+// assignment invalidates even links issued shortly before revocation.
+export function lessonPreviewBinding(kind: 'media' | 'cover', lessonId: string, revision: number, instructorId: string | null) {
+  return `lesson-preview-${kind}:${lessonId}:${revision}:${instructorId ?? 'admin'}`;
+}
+
+export function platformLessonCoverToken(lessonId: string, revision: number, coverId: string, previewInstructor?: string): string | undefined {
   if (!configuredSigningSecret()) return undefined;
-  return createPlatformMediaToken({ mediaId: coverId, binding: `${preview ? 'lesson-review-cover' : 'lesson-cover'}:${lessonId}:${revision}` }).token;
+  const binding = previewInstructor ? lessonPreviewBinding('cover', lessonId, revision, previewInstructor) : `lesson-cover:${lessonId}:${revision}`;
+  return createPlatformMediaToken({ mediaId: coverId, binding }).token;
 }
 
 function signature(message: string): string {

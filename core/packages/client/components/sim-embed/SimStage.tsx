@@ -44,6 +44,8 @@ export interface SimStageProps {
   onResetView?: () => void;
   /** 加在最外层的类名(布局/边框由调用方定,壳自己不画装饰)。 */
   className?: string;
+  /** Fit the drawing surface and its overlays into the space left by transport controls. */
+  square?: boolean;
   /** 转圈的无障碍文案,默认「正在加载立体画板」。 */
   busyLabel?: string;
   /** 叠在画布上的额外内容(提示条、角标 …)。 */
@@ -51,7 +53,7 @@ export interface SimStageProps {
 }
 
 export default function SimStage({
-  size, mount, onReady, onResetView, className, busyLabel, children,
+  size, mount, onReady, onResetView, className, busyLabel, children, square,
 }: SimStageProps) {
   const t = useT();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ export default function SimStage({
     return () => { cancelled = true; cleanup?.(); };
   }, []);
 
-  return (
+  const stage = (
     <div className={`sim-stage${className ? ` ${className}` : ''}`}>
       {/* 暗色扩展可能在 hydration 前给 style 注入 class；仅忽略这个叶子节点的外部属性差异。 */}
       <style suppressHydrationWarning>{INLINE_CSS}</style>
@@ -109,9 +111,18 @@ export default function SimStage({
       )}
     </div>
   );
+  return square ? <div className="sim-stage-fit">{stage}</div> : stage;
 }
 
 const INLINE_CSS = `
+.sim-stage-fit {
+  flex: 1 1 0; width: 100%; min-height: 0; container-type: size;
+  display: grid; place-items: center;
+}
+.alg-sim-player.is-fill > .sim-stage-fit > .sim-stage {
+  width: min(100cqw, 100cqh); height: min(100cqw, 100cqh);
+}
+.sim-stage-fit .sim-stage-canvas > canvas { width: 100% !important; height: 100% !important; }
 .sim-stage { position: relative; line-height: 0; max-width: 100%; }
 .sim-stage-canvas {
   max-width: 100%; touch-action: none;

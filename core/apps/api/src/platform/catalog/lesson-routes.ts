@@ -6,7 +6,7 @@ import { type JsonObject, isObject, stringField, integerField, enumField, boolea
 import { courseKey, requiredParam, authorizeCourseWrite, requireUnarchivedCourse } from './course-access.js';
 import { SLUG, requireBilingualTitle, hashJson } from './course-fields.js';
 import { driveVideoNodeId, driveVideoMediaId, cleanupUnattachedCourseVideo, previewCourseUpload } from './drive-media.js';
-import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, submitDraftCourseWithLesson, publishVideoCourse, assertNoPendingContentReview, saveLessonWorkingDraft, withdrawPendingContentReview } from './content-review.js';
+import { nextContentRevision, publishLesson, requireReadyLessonVideo, saveLessonWorkingDraft, withdrawPendingContentReview } from './content-review.js';
 import { courseDriveUploadHandlers } from '../../routes/drive.js';
 import { type Context, type Hono } from 'hono';
 import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
@@ -41,7 +41,7 @@ function lessonFields(body: JsonObject, required: boolean) {
 }
 
 // Store lesson-wide video metadata in the existing structured revision body, once for both languages.
-// The same immutable body is carried through cover changes, review and approval.
+// The same immutable body is carried through cover changes and later publication.
 function lessonBodyWithVideoChapters(body: unknown, source: unknown, hasVideo: boolean, duration: number | null) {
   const content = { ...(isObject(body) ? body : {}) };
   delete content.videoChapters;
@@ -81,7 +81,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
   if (moveAfterLessonId !== undefined && (creating || move)) badRequest('Invalid lesson reorder');
   const workingDraft = body.status === 'working_draft';
   if (workingDraft && (admin || creating || move || moveAfterLessonId !== undefined)) badRequest('Invalid lesson draft intent');
-  const input = lessonFields(workingDraft ? { ...body, status: 'draft' } : contentReviewIntent(body, admin), creating);
+  const input = lessonFields(workingDraft ? { ...body, status: 'draft' } : body, creating);
   const newTitle = creating ? requireBilingualTitle(input.titleZh, input.titleEn) : undefined;
   let stagedVideo: string | undefined;
   const onStage = (nodeId: string) => { stagedVideo = nodeId; };
@@ -110,11 +110,6 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
         const start = Math.min(index, destination);
         const end = Math.max(index, destination) + 1;
         const affected = rows.slice(start, end);
-        const [pending] = await platformQuery(db, `
-          SELECT id FROM platform_content_reviews WHERE course_id=$1::uuid AND lesson_id=ANY($2::uuid[])
-            AND quiz_id IS NULL AND status='pending' LIMIT 1
-        `, [id, affected.map(row => row.id)]);
-        if (pending) conflict('Content is awaiting review; withdraw or decide the submission first');
         const reordered = [...affected];
         reordered.splice(index - start, 1);
         reordered.splice(destination - start, 0, selected);
@@ -126,12 +121,9 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       }
       return { status: 200, body: { lesson: { id: selected.id } }, resourceType: 'lesson', resourceId: selected.id };
     }
-    const submitLinkedCourse = (lessonId: string, revision: number) => !admin && input.status === 'published' && input.publishCourseWithLesson
-      ? submitDraftCourseWithLesson(db, id, actor.userId, lessonId, revision) : { courseReviewId: null };
+    const linked = !admin && !!input.publishCourseWithLesson;
     if (creating) {
-      const requestedStatus = input.status ?? 'draft';
-      const reviewRequired = requiresContentReview(admin, requestedStatus);
-      const status = reviewRequired ? 'draft' : requestedStatus;
+      const status = input.status ?? 'draft';
       const revisionStatus = status === 'published' ? 'published' : 'draft';
       const accessScope = input.accessScope ?? 'entitled';
       const ordinal = input.appendToCourse
@@ -141,6 +133,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       const bodyZh = withTimerTasks(lessonBodyWithVideoChapters(input.bodyZh, input.videoChapters,
         Boolean(input.driveVideo), input.durationSeconds ?? null), input);
       const mediaId = input.driveVideo ? await driveVideoMediaId(db, actor, input.driveVideo, onStage) : null;
+      if (status === 'published' && mediaId) await requireReadyLessonVideo(db, mediaId);
       try {
         const rows = await platformQuery<{ id: string }>(db, `
           INSERT INTO platform_lessons (course_id, slug, ordinal, status, access_scope, lesson_type, current_revision)
@@ -155,11 +148,8 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
             CASE WHEN $8::varchar = 'published' THEN $10::bigint ELSE NULL END, CASE WHEN $8::varchar = 'published' THEN NOW() ELSE NULL END)
         `, [rows[0].id, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn,
           mediaId, input.durationSeconds ?? null, revisionStatus, hashJson(revision), actor.userId]);
-        if (admin && status === 'published' && mediaId) await publishVideoCourse(db, id, actor.userId);
-        const linkedCourse = await submitLinkedCourse(rows[0].id, 1);
-        if (reviewRequired) await submitContentReview(db, { courseId: id, lessonId: rows[0].id, baseRevision: 1, candidateRevision: 1,
-          targetStatus: requestedStatus, userId: actor.userId, metadata: { slug: input.slug, ordinal, accessScope, lessonType: input.lessonType ?? null } });
-        return { status: 201, body: { lesson: { ...rows[0], status, reviewStatus: reviewRequired ? 'pending' : null, ...linkedCourse } }, resourceType: 'lesson', resourceId: rows[0].id };
+        if (status === 'published') await publishLesson(db, id, rows[0].id, 1, actor.userId, linked, !!mediaId);
+        return { status: 201, body: { lesson: { ...rows[0], status } }, resourceType: 'lesson', resourceId: rows[0].id };
       } catch (error) {
         if (isPostgresConflict(error)) conflict('Lesson slug or order conflicts with an existing lesson');
         throw error;
@@ -167,11 +157,11 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     }
     const found = await platformQuery<Record<string, unknown>>(db, `
       SELECT l.id::text AS id, l.slug, l.ordinal, l.status, l.access_scope AS "liveAccessScope", l.current_revision AS "currentRevision", l.lesson_type AS "lessonType",
-        review.status AS "editingReviewStatus",
+        review.status AS "workingDraftStatus",
         (SELECT jsonb_build_object('timerTask', live.body_zh->'timerTask', 'timerTaskVersion', live.body_zh->'timerTaskVersion',
           'timerTasks', live.body_zh->'timerTasks', 'timerTaskKey', live.body_zh->'timerTaskKey')
           FROM platform_lesson_revisions live WHERE live.lesson_id=l.id AND live.revision=l.current_revision) AS "liveTask",
-        CASE WHEN review.status IN ('draft','rejected','withdrawn') THEN review.metadata END AS "candidateMetadata",
+        review.metadata AS "candidateMetadata",
         r.title_zh AS "titleZh", r.title_en AS "titleEn", r.body_zh AS "bodyZh", r.body_en AS "bodyEn",
         r.media_id::text AS "mediaId", r.cover_media_id::text AS "coverMediaId",
         (SELECT metadata->>'driveNodeId' FROM platform_media_assets WHERE id = r.media_id) AS "driveNodeId",
@@ -180,11 +170,11 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       LEFT JOIN LATERAL (
         SELECT candidate_revision,status,metadata FROM platform_content_reviews
         WHERE lesson_id=l.id AND quiz_id IS NULL AND base_revision=l.current_revision AND l.status<>'archived'
-          AND (NOT $3::boolean OR status<>'draft')
+          AND NOT $3::boolean AND status IN ('draft','pending','rejected','withdrawn')
         ORDER BY candidate_revision DESC,submitted_at DESC,id DESC LIMIT 1
       ) review ON true
       JOIN platform_lesson_revisions r ON r.lesson_id = l.id AND r.revision =
-        CASE WHEN review.status IN ('draft','rejected','withdrawn') THEN review.candidate_revision ELSE l.current_revision END
+        COALESCE(review.candidate_revision, l.current_revision)
       WHERE l.course_id = $1::uuid AND (l.id::text = $2 OR l.slug = $2) ORDER BY (l.id::text=$2) DESC LIMIT 1 FOR UPDATE OF l
     `, [id, lessonKey, admin]);
     const old = found[0];
@@ -196,11 +186,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     if (!admin && old.status === 'archived' && input.status !== 'draft') {
       conflict('Restore the archived lesson to draft first');
     }
-    if (old.status === 'archived' && (input.status === 'draft' || input.status === 'published')) {
-      await withdrawPendingContentReview(db, id, String(old.id));
-    } else {
-      await assertNoPendingContentReview(db, id, String(old.id));
-    }
+    await withdrawPendingContentReview(db, id, String(old.id));
     const replacingVideo = Boolean(input.driveVideo && input.driveVideo !== old.driveNodeId);
     const previousChapters = isObject(old.bodyZh) ? old.bodyZh.videoChapters : undefined;
     const duration = input.durationSeconds === undefined ? (replacingVideo ? null : old.durationSeconds as number | null) : input.durationSeconds;
@@ -213,18 +199,17 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     };
     const candidate = isObject(old.candidateMetadata) ? old.candidateMetadata : {};
     const accessScope = input.accessScope ?? (candidate.accessScopeChanged === false ? old.liveAccessScope : candidate.accessScope ?? old.liveAccessScope);
-    const status = input.status ?? (old.editingReviewStatus === 'draft' ? 'draft' : String(old.status));
+    const status = input.status ?? (old.workingDraftStatus != null ? 'draft' : String(old.status));
     const keepLive = !admin && status === 'draft' && old.status === 'published';
     const slug = input.slug ?? candidate.slug ?? old.slug;
     const ordinal = input.ordinal ?? candidate.ordinal ?? old.ordinal;
     const lessonType = input.lessonType ?? candidate.lessonType ?? old.lessonType;
-    const metadata = { slug, ordinal, accessScope, accessScopeChanged: accessScope !== old.liveAccessScope, lessonType };
-    const reviewRequired = requiresContentReview(admin, status);
-    const revisionStatus = !reviewRequired && status === 'published' ? 'published' : 'draft';
+    const revisionStatus = status === 'published' ? 'published' : 'draft';
     const nextRevision = await nextContentRevision(db, id, String(old.id));
     const mediaId = input.driveVideo && input.driveVideo !== old.driveNodeId ? await driveVideoMediaId(db, actor, input.driveVideo, onStage) : old.mediaId ?? null;
     const coverMediaId = old.coverMediaId ?? null;
-    if (reviewRequired && old.status === 'published' && !replacingVideo
+    if (status === 'published' && mediaId) await requireReadyLessonVideo(db, String(mediaId));
+    if (status === 'published' && old.status === 'published' && !replacingVideo && !old.workingDraftStatus
       && slug === old.slug && ordinal === old.ordinal
       && accessScope === old.liveAccessScope && lessonType === old.lessonType) {
       const [match] = await platformQuery(db, `
@@ -235,9 +220,11 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
           AND r.media_id IS NOT DISTINCT FROM $7::uuid AND r.cover_media_id IS NOT DISTINCT FROM $8::uuid
           AND r.duration_seconds IS NOT DISTINCT FROM $9::int
       `, [old.id, old.currentRevision, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn, mediaId, coverMediaId, duration]);
-      if (match) return { status: 200, body: { lesson: { id: old.id, status, unchanged: true } }, resourceType: 'lesson', resourceId: String(old.id) };
+      if (match) {
+        if (linked) await publishLesson(db, id, String(old.id), Number(old.currentRevision), actor.userId, true, !!mediaId);
+        return { status: 200, body: { lesson: { id: old.id, status, unchanged: true } }, resourceType: 'lesson', resourceId: String(old.id) };
+      }
     }
-    const linkedCourse = await submitLinkedCourse(String(old.id), nextRevision);
     const revisionWithMedia = { ...revision, mediaId, coverMediaId };
     await platformQuery(db, `
       INSERT INTO platform_lesson_revisions (
@@ -250,24 +237,20 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       revisionStatus, hashJson(revisionWithMedia), actor.userId]);
     if (keepLive) {
       // Inherit live values that can change independently while the draft is open.
-      const draftMetadata = { slug, lessonType, accessScopeChanged: metadata.accessScopeChanged,
-        ...(metadata.accessScopeChanged && { accessScope }), ...(ordinal !== old.ordinal && { ordinal }) };
+      const accessScopeChanged = accessScope !== old.liveAccessScope;
+      const draftMetadata = { slug, lessonType, accessScopeChanged,
+        ...(accessScopeChanged && { accessScope }), ...(ordinal !== old.ordinal && { ordinal }) };
       await saveLessonWorkingDraft(db, { courseId: id, lessonId: String(old.id), baseRevision: Number(old.currentRevision),
         candidateRevision: nextRevision, userId: actor.userId, metadata: draftMetadata });
-      return { status: 200, body: { lesson: { id: old.id, status: old.status, revision: nextRevision, reviewStatus: 'draft' } }, resourceType: 'lesson', resourceId: String(old.id) };
-    }
-    if (reviewRequired) {
-      const reviewId = await submitContentReview(db, { courseId: id, lessonId: String(old.id), baseRevision: Number(old.currentRevision),
-        candidateRevision: nextRevision, targetStatus: status, userId: actor.userId, metadata });
-      return { status: 200, body: { lesson: { id: old.id, status: old.status, reviewId, reviewStatus: 'pending', ...linkedCourse } }, resourceType: 'lesson', resourceId: String(old.id) };
+      return { status: 200, body: { lesson: { id: old.id, status: old.status, revision: nextRevision, editStatus: 'draft' } }, resourceType: 'lesson', resourceId: String(old.id) };
     }
     await platformQuery(db, `
       UPDATE platform_lessons SET slug=$2, ordinal=$3, status=$4, access_scope=$5, current_revision=$6, lesson_type=$7
       WHERE id=$1::uuid
     `, [old.id, slug, ordinal, status, accessScope, nextRevision, lessonType]);
-    if (admin && status === 'published' && mediaId) await publishVideoCourse(db, id, actor.userId);
+    if (status === 'published') await publishLesson(db, id, String(old.id), nextRevision, actor.userId, linked, !!mediaId);
     return { status: 200, body: { lesson: { id: old.id, revision: nextRevision, status } }, resourceType: 'lesson', resourceId: String(old.id) };
-  }).catch(async error => {
+  }, admin ? undefined : db => authorizeCourseWrite(db, actor, courseKeyValue, true)).catch(async error => {
     if (stagedVideo) await cleanupUnattachedCourseVideo(stagedVideo).catch(cleanupError => console.error('[platform] failed to clean unattached course media', cleanupError));
     throw error;
   });
@@ -288,7 +271,7 @@ async function archiveLesson(c: Context, admin: boolean): Promise<Response> {
     `, [id, lessonKey]);
     if (!lesson) notFound('Lesson');
     return archiveLessonWrite(db, id, lesson.id);
-  });
+  }, admin ? undefined : db => authorizeCourseWrite(db, actor, courseKeyValue, true));
   return sendMutation(c, result);
 }
 

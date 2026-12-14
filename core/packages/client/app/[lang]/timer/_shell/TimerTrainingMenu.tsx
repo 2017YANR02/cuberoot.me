@@ -26,8 +26,9 @@ import { selectSessionForEvent } from '../_lib/storage/db';
 type PracticeMethod = 'train' | 'memo' | 'recognize';
 
 /** One content identity, with existing timer/trainer engines as its practice methods. */
-export default function TimerTrainingMenu({ assessment = false, currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
+export default function TimerTrainingMenu({ assessment = false, assignedContent, currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
   assessment?: boolean;
+  assignedContent?: string;
   currentEvent?: string;
   disabled?: boolean;
   showProject?: boolean;
@@ -64,7 +65,7 @@ export default function TimerTrainingMenu({ assessment = false, currentEvent, di
     ? timerEventIdFromSelector(trainingEvent) ?? selectedEvent : selectedEvent;
   const contents = useMemo(() => timerPracticeContents(event), [event]);
   const [savedType222, setType222] = use222Type();
-  const type222 = params.get('scramble222') ?? savedType222;
+  const type222 = assessment ? 'full' : params.get('scramble222') ?? savedType222;
   const content = training === 'home' ? undefined : selectedTimerPracticeContent(contents, event, type222, target);
   const settings = useSettings();
   const storePuzzle = useTrainerStore(s => s.puzzle);
@@ -257,7 +258,7 @@ export default function TimerTrainingMenu({ assessment = false, currentEvent, di
         }}
       />
     </span>}
-    content={<TimerPracticeContentPicker readOnly={assessment} entries={contents} selectedId={content?.id} label={contentLabel}
+    content={<TimerPracticeContentPicker readOnly={assessment} entries={contents} selectedId={content?.id} label={assignedContent ?? contentLabel}
       disabled={navigationDisabled} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onSelect={chooseContent} />}
     method={hasPractice && !fixedPracticeMethod && (content?.runPath || content?.recognizePath) && <TimerPracticeMethodPicker
       value={method} recall={!!content.runPath} recognize={!!content.recognizePath} disabled={navigationDisabled}

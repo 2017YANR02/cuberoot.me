@@ -189,16 +189,6 @@ export const LESSON_EDIT_FIELDS = LESSON_FIELDS.filter((item) => item.key !== 'd
 
 export const ADMIN_FORMS: Readonly<Record<string, DomainFormSpec>> = {
   'admin-event-new': { title: text('活动资料', 'Event details'), action: 'admin-save', fields: EVENT_FIELDS },
-  'admin-teacher-new': { title: text('讲师账号', 'Instructor account'), action: 'admin-save', fields: [
-    field('userId', '主站用户 ID', 'Main-site user ID', { kind: 'number', min: 1, step: 1, required: true }),
-    field('displayName', '显示名称', 'Display name', { required: true, maxLength: 200 }),
-    field('teacherEntryId', '公开讲师资料 ID', 'Public teacher profile ID', { kind: 'number', min: 1, step: 1 }),
-    field('bioZh', '简介', 'Biography', { kind: 'textarea', rows: 6, maxLength: 50000 }),
-    field('bioEn', '简介', 'Biography', { kind: 'textarea', rows: 6, maxLength: 50000 }),
-  ] },
-  'admin-teacher': { title: text('讲师资料', 'Instructor profile'), action: 'admin-save', fields: [
-    field('status', '状态', 'Status', { kind: 'select', options: [option('active', '启用', 'Active'), option('suspended', '暂停', 'Suspended'), option('archived', '归档', 'Archived')] }),
-  ] },
   'admin-news-new': { title: text('资讯正文', 'Article content'), action: 'admin-save', fields: NEWS_FIELDS },
   'admin-product-new': { title: text('商品资料', 'Product details'), action: 'admin-save', fields: PRODUCT_FIELDS },
   'admin-paths': { title: text('创建学习路径', 'Create learning path'), action: 'admin-save', fields: PATH_FIELDS },

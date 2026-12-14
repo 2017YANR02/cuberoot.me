@@ -1,3 +1,4 @@
+import { PLATFORM_INSTRUCTOR_PLEDGE_VERSION, signedInstructorPledge } from '@cuberoot/shared/platform';
 import { requirePlatformActor, requirePlatformAdmin } from '../auth.js';
 import { ownerKey } from '../../utils/account.js';
 import {
@@ -6,7 +7,6 @@ import {
   withIdempotency,
   enqueuePlatformEvent,
   sendMutation,
-  isPostgresConflict,
   requireInstructor,
   type PlatformDb,
 } from '../db.js';
@@ -193,13 +193,44 @@ async function listAdminInstructors(c: Context): Promise<Response> {
   return c.json(id ? { instructor: rows[0] } : { instructors: rows, page, pageSize, total: Number(rows[0]?.totalCount ?? 0) });
 }
 
-/** Both administrator and self-service archival revoke the same course ownership permissions. */
+// The instructor row has already been locked by the status update. Lock all
+// related courses in UUID order before changing any grants. Published revisions
+// and student entitlements remain intact, even if the instructor reapplies.
+async function revokeDistribution(db: PlatformDb, id: string) {
+  await platformQuery(db, `
+    UPDATE teacher_directory_entries SET is_visible=false
+    WHERE id=(SELECT teacher_entry_id FROM platform_instructors WHERE id=$1::uuid) AND kind='teacher'
+  `, [id]);
+  // Include courses with staged footage when taking locks. Read the current
+  // revision again in a separate statement after concurrent writes finish.
+  const mediaCourses = `
+    FROM platform_instructors i
+    JOIN platform_media_assets m ON m.owner_instructor_id=i.id OR m.owner_user_id=i.user_id
+    JOIN platform_lesson_revisions r ON r.media_id=m.id
+    JOIN platform_lessons l ON l.id=r.lesson_id
+    WHERE i.id=$1::uuid`;
+  await platformQuery(db, `
+    SELECT id FROM platform_courses WHERE id IN (
+      SELECT course_id FROM platform_course_owners WHERE instructor_id=$1::uuid AND status='active'
+      UNION SELECT l.course_id ${mediaCourses}
+    ) ORDER BY id FOR UPDATE
+  `, [id]);
+  await platformQuery(db, `
+    UPDATE platform_courses SET is_public=false WHERE is_public AND id IN (
+      SELECT course_id FROM platform_course_owners WHERE instructor_id=$1::uuid
+        AND status='active' AND role IN ('owner','co_instructor')
+      UNION SELECT l.course_id ${mediaCourses} AND l.current_revision=r.revision AND l.status='published'
+    )
+  `, [id]);
+  await platformQuery(db, `UPDATE platform_course_owners SET status='inactive' WHERE instructor_id=$1::uuid AND status='active'`, [id]);
+}
+
 async function archiveInstructor(db: PlatformDb, id: string) {
   const rows = await platformQuery<{ id: string }>(db, `
     UPDATE platform_instructors SET status='archived' WHERE id::text=$1 RETURNING id::text AS id
   `, [id]);
   if (!rows[0]) notFound('Instructor');
-  await platformQuery(db, `UPDATE platform_course_owners SET status='inactive' WHERE instructor_id=$1::uuid`, [id]);
+  await revokeDistribution(db, rows[0].id);
   return { status: 200 as const, body: { instructor: { ...rows[0], status: 'archived' } }, resourceType: 'instructor', resourceId: id };
 }
 
@@ -233,6 +264,9 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
   platformCatalogRoutes.post('/platform/instructor/applications', async (c) => {
     const actor = await requirePlatformActor(c);
     const body = await readJsonObject(c);
+    if (body.pledgeAccepted !== true || body.pledgeVersion !== PLATFORM_INSTRUCTOR_PLEDGE_VERSION) {
+      badRequest('Accept the current instructor content pledge before applying');
+    }
     const experience = stringField(body, 'experience', { required: true, max: 20_000 });
     const specialties = arrayField(body, 'specialties', { required: true, maxItems: 30 });
     const contact = stringField(body, 'contact', { required: true, max: 500 });
@@ -279,7 +313,9 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
           applicant_user_id, applicant_display_name_snapshot, application_snapshot
         ) VALUES ($1, $2, $3::jsonb)
         RETURNING id::text AS id, status
-      `, [actor.userId, applicantName, { experience, specialties, contact, ...(city ? { city } : {}), ...(teachingMode ? { teachingMode } : {}), ...(achievements ? { achievements } : {}),
+      `, [actor.userId, applicantName, {
+        pledgeAccepted: true, pledgeVersion: PLATFORM_INSTRUCTOR_PLEDGE_VERSION, pledgeAcceptedAt: new Date().toISOString(),
+        experience, specialties, contact, ...(city ? { city } : {}), ...(teachingMode ? { teachingMode } : {}), ...(achievements ? { achievements } : {}),
         ...(publicName && (publicBio || profileDeferred || homepage) ? { publicName, publicNameEn: publicNameEn ?? '', publicBio:publicBio??'', profileVisible: profileVisible ?? false } : {}),...(profileDeferred?{profileDeferred:true}:{}),...(homepage?{homepage}:{}) }]);
       await enqueuePlatformEvent(db, 'platform.instructor.application_submitted', 'instructor_application', rows[0].id,
         `instructor-application:${rows[0].id}:submitted`, { applicationId: rows[0].id });
@@ -389,6 +425,9 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
       const application = applications[0];
       if (!application) notFound('Instructor application');
       if (application.status !== 'pending') conflict('Instructor application has already been decided');
+      if (decision === 'approved' && !signedInstructorPledge(application.application_snapshot)) {
+        conflict('The applicant must sign the current pledge and resubmit');
+      }
       if (decision === 'approved' && application.applicant_user_id == null) conflict('The applicant account no longer exists');
       let instructorId: string | null = null;
       const applicant = application.applicant_user_id == null ? null : (await platformQuery<{ wca_id: string | null }>(db, 'SELECT wca_id FROM app_users WHERE id=$1 FOR UPDATE', [application.applicant_user_id]))[0];
@@ -431,37 +470,6 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
 
   platformCatalogRoutes.get('/platform/admin/instructors/:id', listAdminInstructors);
 
-  platformCatalogRoutes.post('/platform/admin/instructors', async (c) => {
-    const actor = await requirePlatformAdmin(c);
-    const body = await readJsonObject(c);
-    const userId = integerField(body, 'userId', { required: true, min: 1, max: Number.MAX_SAFE_INTEGER });
-    const displayName = stringField(body, 'displayName', { required: true, max: 200 });
-    const bioZh = stringField(body, 'bioZh', { max: 50_000, trim: false });
-    const bioEn = stringField(body, 'bioEn', { max: 50_000, trim: false });
-    const teacherEntryId = body.teacherEntryId === null ? null : integerField(body, 'teacherEntryId', { min: 1 });
-    const result = await withIdempotency(c, actor, 'platform.admin.instructor.create', body, async (db) => {
-      try {
-        const [account] = await platformQuery<{ wca_id: string | null }>(db, 'SELECT wca_id FROM app_users WHERE id=$1 FOR UPDATE', [userId]);
-        if (!account) notFound('Applicant account');
-        const existing = await platformQuery(db,'SELECT id FROM platform_instructors WHERE user_id=$1 FOR UPDATE',[userId]);
-        if (existing.length) conflict('This account already has an instructor record');
-        const profileId = await ensureApprovedProfile(db,{
-          userId: userId!, ownerKey: ownerKey(userId!,account.wca_id), wcaId:account.wca_id, accountName:displayName!,
-          selectedEntryId:teacherEntryId, updateExisting:false, draft:{publicName:displayName!.slice(0,160),publicBio:(bioZh || bioEn || '').slice(0,2000),profileVisible:false},
-        });
-        const rows = await platformQuery<{ id: string }>(db, `
-          INSERT INTO platform_instructors(user_id,teacher_entry_id,status,display_name_snapshot,bio_zh,bio_en)
-          VALUES($1,$2,'active',$3,$4,$5) RETURNING id::text AS id
-        `, [userId, profileId, displayName, bioZh ?? '', bioEn ?? '']);
-        return { status: 201, body: { instructor: rows[0] }, resourceType: 'instructor', resourceId: rows[0].id };
-      } catch (error) {
-        if (isPostgresConflict(error)) conflict('Instructor account or teacher profile is already assigned');
-        throw error;
-      }
-    });
-    return sendMutation(c, result);
-  });
-
   platformCatalogRoutes.patch('/platform/admin/instructors/:id', async (c) => {
     const actor = await requirePlatformAdmin(c);
     const id = resourceId(c.req.param('id'));
@@ -472,9 +480,10 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
     const bioEn = stringField(body, 'bioEn', { max: 50_000, trim: false });
     const teacherEntryId = body.teacherEntryId === null ? null : integerField(body, 'teacherEntryId', { min: 1 });
     const result = await withIdempotency(c, actor, `platform.admin.instructor.update:${id}`, body, async (db) => {
-      const [existing] = await platformQuery<{ user_id: number | null; teacher_entry_id: number | null; display_name_snapshot: string }>(db,
-        'SELECT user_id,teacher_entry_id,display_name_snapshot FROM platform_instructors WHERE id::text=$1 FOR UPDATE',[id]);
+      const [existing] = await platformQuery<{ user_id: number | null; teacher_entry_id: number | null; display_name_snapshot: string; status: string }>(db,
+        'SELECT user_id,teacher_entry_id,display_name_snapshot,status FROM platform_instructors WHERE id::text=$1 FOR UPDATE',[id]);
       if (!existing) notFound('Instructor');
+      if (existing.status === 'archived' && status && status !== 'archived') conflict('A new instructor application is required');
       let linked = existing.teacher_entry_id == null ? null : Number(existing.teacher_entry_id);
       if (linked != null && teacherEntryId != null && linked !== teacherEntryId) conflict('This instructor already has a canonical profile');
       if (linked == null && (teacherEntryId != null || status === 'active')) {
@@ -491,6 +500,7 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
         WHERE id::text=$1 RETURNING id::text AS id
       `, [id, status ?? null, linked == null ? displayName ?? null : null, linked == null ? bioZh ?? null : null, linked == null ? bioEn ?? null : null, linked]);
       if (!rows[0]) notFound('Instructor');
+      if (status === 'suspended' || status === 'archived') await revokeDistribution(db, rows[0].id);
       return { status: 200, body: { instructor: rows[0] }, resourceType: 'instructor', resourceId: id };
     });
     return sendMutation(c, result);

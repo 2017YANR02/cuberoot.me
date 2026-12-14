@@ -1,3 +1,4 @@
+import { PLATFORM_INSTRUCTOR_PLEDGE_VERSION } from '@cuberoot/shared/platform';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,21 +83,20 @@ const actionContracts: ActionContract[] = [
   { action: 'create-order', input: { payload: { sellableType: 'course', sellableId: 'course-1', quantity: 1 } }, method: 'POST', path: '/v1/platform/orders' },
   { action: 'start-payment', input: { resourceId: 'order id', payload: { provider: 'wechat' } }, method: 'POST', path: '/v1/platform/orders/order%20id/payment-attempts' },
   { action: 'cancel-order', input: { resourceId: 'order id' }, method: 'POST', path: '/v1/platform/orders/order%20id/cancel' },
-  { action: 'apply-instructor', input: { payload: { experience: 'Teaching', specialties: ['3x3'], contact: 'mail@example.com' } }, method: 'POST', path: '/v1/platform/instructor/applications' },
+  { action: 'apply-instructor', input: { payload: { experience: 'Teaching', specialties: ['3x3'], contact: 'mail@example.com', pledgeAccepted: true, pledgeVersion: PLATFORM_INSTRUCTOR_PLEDGE_VERSION } }, method: 'POST', path: '/v1/platform/instructor/applications' },
   { action: 'withdraw-instructor-application', route: 'teacher-apply', input: { resourceId: 'application id' }, method: 'POST', path: '/v1/platform/instructor/applications/application%20id/withdraw' },
   { action: 'archive-instructor', route: 'teacher-apply', input: {}, method: 'POST', path: '/v1/platform/instructor/archive' },
   { action: 'link-instructor-profile', route: 'instructor-profile', input: { payload: { teacherEntryId: 7 } }, method: 'POST', path: '/v1/platform/instructor/profile-link' },
   { action: 'initialize-instructor-profile', route: 'instructor-profile', input: {}, method: 'POST', path: '/v1/platform/instructor/profile' },
   { action: 'save-instructor-course', route: 'instructor-course', input: { resourceId: 'course id', payload: { titleZh: '课程' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id' },
   { action: 'save-instructor-course', route: 'instructor-courses', input: { payload: { titleZh: '课程' } }, method: 'POST', path: '/v1/platform/instructor/courses' },
-  { action: 'save-instructor-course', route: 'instructor-course', input: { resourceId: 'course id', payload: { status: 'unlisted' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id', body: { status: 'pending_review', targetStatus: 'published' } },
-  { action: 'approve-course-reviews', route: 'admin-course', input: { resourceId: 'course id' }, method: 'POST', path: '/v1/platform/admin/courses/course%20id/content-reviews/approve-all', body: {} },
+  { action: 'save-instructor-course', route: 'instructor-course', input: { resourceId: 'course id', payload: { status: 'published' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id', body: { status: 'published' } },
+  { action: 'admin-save', route: 'admin-course', input: { resourceId: 'course id', payload: { isPublic: false } }, method: 'PATCH', path: '/v1/platform/admin/courses/course%20id', body: { isPublic: false } },
+  { action: 'save-course-quiz', route: 'instructor-lesson-edit', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', quizId: 'quiz id', status: 'published' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id/quizzes/quiz%20id', body: { status: 'published' } },
   { action: 'hide-course-review', route: 'admin-course', input: { resourceId: 'course id', payload: { reviewId: 'review id', note: 'Violation' } }, method: 'PATCH', path: '/v1/platform/admin/courses/course%20id/reviews/review%20id', body: { note: 'Violation' } },
-  { action: 'decide-content-review', route: 'admin-course', input: { resourceId: 'course id', payload: { reviewId: 'review id', decision: 'approved' } }, method: 'POST', path: '/v1/platform/admin/courses/course%20id/content-reviews/review%20id/decision', body: { decision: 'approved' } },
-  { action: 'withdraw-content-review', route: 'instructor-course', input: { resourceId: 'course id', payload: { reviewId: 'review id' } }, method: 'POST', path: '/v1/platform/instructor/courses/course%20id/content-reviews/review%20id/withdraw', body: {} },
   { action: 'delete-course', route: 'instructor-course', input: { resourceId: 'course id' }, method: 'DELETE', path: '/v1/platform/instructor/courses/course%20id' },
   { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { titleZh: '课时' } }, method: 'POST', path: '/v1/platform/instructor/courses/course%20id/lessons' },
-  { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', status: 'published' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id', body: { status: 'pending_review', targetStatus: 'published', publishCourseWithLesson: true } },
+  { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', status: 'published' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id', body: { status: 'published', publishCourseWithLesson: true } },
   { action: 'save-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', status: 'working_draft' } }, method: 'PATCH', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id', body: { status: 'working_draft' } },
   { action: 'delete-course-lesson', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id' } }, method: 'DELETE', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id' },
   { action: 'save-course-quiz', route: 'instructor-course', input: { resourceId: 'course id', payload: { lessonId: 'lesson id', titleZh: '测验', questions: [] } }, method: 'POST', path: '/v1/platform/instructor/courses/course%20id/lessons/lesson%20id/quizzes' },
@@ -135,6 +135,27 @@ const actionContracts: ActionContract[] = [
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Platform route conservation', () => {
+  it('keeps uncached detail reads outside the static fallback and drops hidden course titles', async () => {
+    const course = await import('@/app/[lang]/platform/courses/[id]/page');
+    const teacher = await import('@/app/[lang]/platform/teachers/[id]/page');
+    for (const route of [course, teacher]) {
+      expect(route.dynamic).toBe('force-dynamic');
+      expect(route).not.toHaveProperty('generateStaticParams');
+    }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ course: { titleZh: '三阶入门' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', fetcher);
+    const params = Promise.resolve({ lang: 'zh', id: 'course-1' });
+    expect((await course.generateMetadata({ params })).title).toBe('三阶入门');
+    expect((await course.generateMetadata({ params })).title).toBe('课程详情');
+    expect((await course.default({ params })).props).toMatchObject({
+      definition: { id: 'course-detail' }, params: { id: 'course-1' },
+    });
+    expect((await teacher.default({ params: Promise.resolve({ lang: 'zh', id: 'apply' }) })).props)
+      .toMatchObject({ definition: { id: 'teacher-apply' } });
+  });
+
   it('resolves course creation before the instructor course detail route', () => {
     expect(matchPlatformRoute(['instructor', 'courses', 'new'])).toBeNull();
     expect(matchPlatformRoute(['instructor', 'courses', 'course-1'])?.definition.id).toBe('instructor-course');
@@ -166,7 +187,10 @@ describe('Platform route conservation', () => {
       .filter((capability) => capability.kind === 'page')
       .flatMap((capability) => capability.mappings.map(([, target]) => target));
     expect(targets).toHaveLength(95);
-    expect(new Set(targets).size).toBe(93);
+    // Both legacy instructor admission paths now use the application queue.
+    expect(new Set(targets).size).toBe(92);
+    expect(matchPlatformRoute(['admin', 'teachers', 'new'])).toBeNull();
+    expect(matchPlatformRoute(['admin', 'teacher-applications'])?.definition.id).toBe('admin-applications');
     expect(matchPlatformRoute(['admin', 'courses', 'new'])).toBeNull();
     expect(PLATFORM_ROUTES.length).toBeGreaterThanOrEqual(new Set(targets).size);
     expect(new Set(PLATFORM_ROUTES.map((route) => route.pattern)).size).toBe(PLATFORM_ROUTES.length);
@@ -343,7 +367,7 @@ describe('Platform gateway contracts', () => {
     vi.stubGlobal('fetch', fetchMock);
     const options = { params: { id: 'course-1' }, reviewPage: 2 };
     const compact = await loadPlatformResource('courses', options);
-    expect(requestPath(fetchMock.mock.calls[0][0])).toBe('/v1/platform/courses/course-1?v=6&reviewPage=2&reviewsOnly=1');
+    expect(requestPath(fetchMock.mock.calls[0][0])).toBe('/v1/platform/courses/course-1?v=10&reviewPage=2&reviewsOnly=1');
     expect(compact.items[0]?.data).toEqual(page);
     fetchMock.mockImplementation(async () => response({ course: { ...page, title: 'Course', lessons: [] } }));
     expect((await loadPlatformResource('courses', options)).items[0]?.data).toMatchObject(page);
@@ -386,7 +410,7 @@ describe('Platform gateway contracts', () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => response({ categories: ['beginner'], courses: [course], total: 61, page: 3, pageSize: 20 }));
     vi.stubGlobal('fetch', fetchMock);
     const result = await loadPlatformResource('courses', { routeId: 'courses', params: {}, page: 3, pageSize: 20, query: ' cube ', category: 'beginner', sort: 'title' });
-    expect(requestPath(fetchMock.mock.calls[0][0])).toBe('/v1/platform/courses?q=cube&sort=title&page=3&pageSize=20&category=beginner&v=7');
+    expect(requestPath(fetchMock.mock.calls[0][0])).toBe('/v1/platform/courses?q=cube&sort=title&page=3&pageSize=20&category=beginner&v=10');
     expect(result).toMatchObject({ total: 61, page: 3, pageSize: 20, categories: ['beginner'] });
     expect(localizePlatformEntity(result.items[0], 'en')).toMatchObject({ title: 'Course', summary: 'English', data: course });
     fetchMock.mockImplementation(async () => response({ items: [course], page: 1, pageSize: 20 }));

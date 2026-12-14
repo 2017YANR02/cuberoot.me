@@ -4,9 +4,27 @@ import {
   doudianEventSign,
   doudianParamJson,
   doudianSign,
+  startDouyinOrderSync,
 } from '../src/platform/douyin_order_sync.js';
+import { physicalBundleCredentialHash } from '../src/platform/physical_bundle.js';
 
-afterEach(() => vi.unstubAllGlobals());
+const database = vi.hoisted(() => ({ query: vi.fn(), revoke: vi.fn() }));
+vi.mock('../src/platform/db.js', async (original) => ({
+  ...await original<typeof import('../src/platform/db.js')>(),
+  platformQuery: database.query,
+  platformTransaction: (run: (db: object) => Promise<unknown>) => run({}),
+}));
+vi.mock('../src/platform/physical_bundle.js', async (original) => ({
+  ...await original<typeof import('../src/platform/physical_bundle.js')>(),
+  revokePhysicalBundleInvite: database.revoke,
+}));
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe('Douyin order API signing', () => {
   it('recursively sorts params and produces the stable HMAC-SHA256 signature', () => {
@@ -41,4 +59,49 @@ describe('Douyin order API signing', () => {
     expect(new URL(String(url)).searchParams.get('method')).toBe('token.create');
     expect(request?.body).toBe('{"code":"","grant_type":"authorization_self","shop_id":"123"}');
   });
+});
+
+it('revokes refunded credentials even when an unlisted course pauses new issuance', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('DOUYIN_APP_KEY', 'app-key');
+  vi.stubEnv('DOUYIN_APP_SECRET', 'secret');
+  vi.stubEnv('DOUYIN_ACCESS_TOKEN', 'token');
+  vi.stubEnv('DOUYIN_SHOP_ID', '123');
+  vi.stubEnv('DOUYIN_COURSE_PRODUCT_ID', '456');
+  const courseId = '00000000-0000-4000-8000-000000000001';
+  vi.stubEnv('DOUYIN_COURSE_ID', courseId);
+  const pausedOrder = { order_id: '101', shop_id: '123', pay_time: 1 };
+  const refundedWithCode = { ...pausedOrder, order_id: '102' };
+  const refundedWithoutCode = { ...pausedOrder, order_id: '103' };
+  const fetchMock = vi.fn(async (_url: string, request: RequestInit) => {
+    const params = JSON.parse(String(request.body));
+    const orders = params.after_sale_status_desc === 'refund_success'
+      ? [refundedWithCode, refundedWithoutCode]
+      : [pausedOrder, refundedWithCode, refundedWithoutCode];
+    return Response.json({ code: 10000, data: { total: orders.length, shop_order_list: orders } });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  database.query.mockImplementation(async (_db, statement: string, parameters: string[]) => {
+    if (statement.includes('FOR UPDATE') && parameters[0] === physicalBundleCredentialHash(refundedWithCode.order_id)) {
+      return [{ id: 'existing-invite', status: 'active' }];
+    }
+    if (statement.startsWith('SELECT id FROM platform_courses')) return [{ id: courseId }];
+    return [];
+  });
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+  startDouyinOrderSync();
+  await vi.advanceTimersByTimeAsync(30_000);
+
+  expect(database.revoke).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'existing-invite', 'Douyin refund completed', {
+    userId: null,
+    ownerKey: 'integration:douyin-order-sync',
+  });
+  const issueCalls = database.query.mock.calls.filter(([, statement]) => statement.includes('INSERT INTO platform_invite_codes'));
+  expect(issueCalls).toHaveLength(1);
+  expect(issueCalls[0]?.[1]).toContain('c.is_public');
+  expect(issueCalls[0]?.[2]?.[0]).toBe(physicalBundleCredentialHash(pausedOrder.order_id));
+  expect(log).toHaveBeenCalledWith('[douyin-order-sync] completed: created=0, revoked=1');
+  expect(error).not.toHaveBeenCalled();
 });

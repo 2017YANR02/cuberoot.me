@@ -79,6 +79,7 @@ export default function TimerShell() {
   const pathname = usePathname();
   const lessonTask = search.get('lessonTask');
   const assessing = !douyin && search.get('assess') === 'stage';
+  const practiceAssessment = !douyin && search.get('assess') === 'practice';
   const router = useRouter();
   const [training] = useQueryState('training', parseAsString.withOptions({ history: 'push' }));
   const notice = <TimerNetOutboxNotice outbox={netRecordingOutbox} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} />;
@@ -99,7 +100,7 @@ export default function TimerShell() {
   );
   // ?room=CODE 邀请链接:没带 players 也进联机模式(链接可能被裁剪只剩 room)
   const [roomParam, setRoomParam] = useQueryState('room');
-  const isNet = lessonTask === null && !assessing && !communityDisabled && !training && (playersParam === 'net' || (!!roomParam && typeof playersParam === 'number' && playersParam === 1));
+  const isNet = lessonTask === null && !assessing && !practiceAssessment && !communityDisabled && !training && (playersParam === 'net' || (!!roomParam && typeof playersParam === 'number' && playersParam === 1));
   const playerCount = typeof playersParam === 'number' ? Math.max(1, Math.min(4, playersParam)) : 1;
 
   // 联机模式下 ?event= 没有意义(项目属于房间,各人在房里各自切)—— 清掉 Solo / Battle
@@ -162,6 +163,7 @@ export default function TimerShell() {
     <p>{tr({ zh: '抖音小程序提供基础计时，此训练模式暂不提供。', en: 'Douyin offers basic timing; this training mode is unavailable.' })}</p>
     <AppLink href="/timer">{tr({ zh: '基础计时', en: 'Basic timer' })}</AppLink>
   </main>;
+  if (practiceAssessment) return <SoloView key="practice-assessment" practiceAssessment />;
   const linkedScramble = search.get('scramble')?.trim();
   if (search.get('hints') === 'true' && linkedScramble) {
     const stage = search.get('stage');

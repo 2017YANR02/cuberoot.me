@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
-import { platformLessonHasVideo } from '@/lib/platform-learning';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { commerceRecord } from '@/lib/platform-commerce-format';
-import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { CompactSelect } from '@/components/CompactSelect';
 import AppLink from '@/components/AppLink';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
@@ -15,15 +13,16 @@ import { useLang } from '@/i18n/tr';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { instructorLessonEditHref, isPlatformInstructorApplication } from '@/lib/platform-routes';
 import { loadPlatformResource, localizePlatformEntity } from '@/lib/platform-gateway';
-import type { PlatformEntity } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import { text, INSTRUCTOR_COURSE_FIELDS } from './PlatformFormDefinitions';
 import { ActionButton, DomainForm } from './PlatformForm';
 import { InstructorPublicationState, PlatformCourseContentManager, PlatformInstructorLessonEditPage } from './PlatformCourseManager';
 import { type CommonProps } from './PlatformActionTypes';
 import { PlatformInstructorApplication } from './PlatformInstructorApplication';
 import { InstructorCourseCreateDialog } from './PlatformInstructorCourseCreate';
-import { ArchivedCourseNotice, firstVideoPublicationNote, PlatformInstructorLessonCreate } from './PlatformInstructorLessonCreate';
-import { PlatformContentReview, reviewEditableEntity } from './PlatformContentReview';
+import { PlatformCourseDetail } from './PlatformCourseDetail';
+import MoreToggle from '@/components/MoreToggle';
+import { ArchivedCourseNotice, PlatformInstructorLessonCreate } from './PlatformInstructorLessonCreate';
 import './platform-authoring.css';
 
 function VideoCoursePicker({ selected, onSelect, onCourseLoaded, disabled, draftKey, definition, busy, runAction }: Pick<CommonProps, 'definition' | 'busy' | 'runAction'> & {
@@ -93,58 +92,17 @@ function VideoCoursePicker({ selected, onSelect, onCourseLoaded, disabled, draft
   </section>;
 }
 
-const COURSE_EDITOR_TABS = ['lessons', 'details', 'history'] as const;
+const COURSE_EDITOR_TABS = ['lessons', 'details'] as const;
 const COURSE_EDITOR_QUERY = {
   tab: parseAsStringEnum([...COURSE_EDITOR_TABS]).withDefault('lessons'),
   lesson: parseAsString,
   quiz: parseAsString,
 };
 
-function InstructorReviewHistory({ entity }: { entity: PlatformEntity }) {
-  const t = useT();
-  const history = Array.isArray(entity.data?.contentReviewHistory) ? entity.data.contentReviewHistory.map(commerceRecord) : [];
-  const labels: Record<string, string> = {
-    pending: t('待审核', 'Awaiting review'),
-    approved: t('已通过', 'Approved'),
-    rejected: t('已退回', 'Changes requested'),
-    withdrawn: t('已撤回', 'Withdrawn'),
-  };
-  function date(value: unknown) {
-    return typeof value === 'string' ? toLocalIsoDate(new Date(value)) : '';
-  }
-  return <section className="platform-domain-stack">
-    <h2>{t('审核记录', 'Review history')}</h2>
-    {history.length === 0 ? <p>{t('暂无审核记录。', 'No review submissions yet.')}</p> : <>
-      {history.length === 50 && <p>{t('显示最近 50 次提交。', 'Showing the latest 50 submissions.')}</p>}
-      <ol className="platform-domain-stack platform-instructor-review-history">
-        {history.map(record => {
-          const type = record.quizId ? t('测验', 'Quiz') : record.lessonId ? t('课时', 'Lesson') : t('课程资料', 'Course details');
-          const titleZh = typeof record.titleZh === 'string' ? record.titleZh : '';
-          const titleEn = typeof record.titleEn === 'string' ? record.titleEn : '';
-          const title = t(titleZh || titleEn, titleEn || titleZh);
-          const submitted = date(record.submittedAt);
-          const decided = date(record.decidedAt);
-          return <li key={String(record.id)}>
-            <div className="platform-review-heading">
-              <strong>{title ? `${type} ${title}` : type}</strong>
-              <span className="platform-status" data-review-status={String(record.status)}>{labels[String(record.status)]}</span>
-            </div>
-            <small>{submitted && t(`提交于 ${submitted}`, `Submitted ${submitted}`)}
-              {decided && ` ${t(`处理于 ${decided}`, `Decided ${decided}`)}`}</small>
-            {typeof record.note === 'string' && record.note && <p className="platform-content-review-copy">{record.note}</p>}
-            {typeof record.link === 'string' && <AppLink href={record.link} prefetch={false}>
-              {record.status === 'rejected' ? t('查看并修改', 'Review and edit') : t('查看当前内容', 'Open current content')}
-            </AppLink>}
-          </li>;
-        })}
-      </ol>
-    </>}
-  </section>;
-}
-
 function InstructorCourseManagement(props: CommonProps) {
   const { definition, params, entity, busy, runAction } = props;
   const t = useT();
+  const [showPreview, setShowPreview] = useState(false);
   const [query, setQuery] = useQueryStates(COURSE_EDITOR_QUERY, { history: 'push' });
   const router = useEntryRouter();
   const lang = useLang();
@@ -168,27 +126,20 @@ function InstructorCourseManagement(props: CommonProps) {
   if (!entity || (query.lesson && query.tab === 'lessons')) return null;
   const courseId = entity.id;
   const archived = entity.status === 'archived';
-  const review = entity.data?.reviewStatus;
-  const pending = review === 'pending';
-  const needsRevision = review === 'rejected' || review === 'withdrawn';
   const draft = entity.status === 'draft';
   const lessons = Array.isArray(entity.data?.lessons) ? entity.data.lessons.map(commerceRecord).filter(item => item.status !== 'archived') : [];
   const hasLessons = lessons.length > 0;
-  const reviewedLesson = lessons.some(item => item.status === 'published');
-  const submittedLesson = reviewedLesson || lessons.some(item => item.reviewStatus === 'pending');
-  const pendingVideo = draft && lessons.some(item => item.reviewStatus === 'pending' && platformLessonHasVideo(item));
-  const candidate = { ...entity.data, ...commerceRecord(entity.data?.reviewMetadata) };
-  const needsPaidLesson = !reviewedLesson && candidate.enrollmentMode === 'purchase' && Number(candidate.baseAmountMinor) > 0;
-  const showCourseTask = !pendingVideo && (needsRevision || review === 'draft' || (draft && !pending && submittedLesson));
+  const needsPaidLesson = !lessons.some(item => item.status === 'published')
+    && entity.data?.enrollmentMode === 'purchase' && Number(entity.data?.baseAmountMinor) > 0;
   const newLesson = <AppLink href={`/platform/instructor/courses/${encodeURIComponent(courseId)}/lessons/new`}
-    className={`platform-button${!hasLessons && !showCourseTask ? ' platform-button-primary' : ''}`} prefetch={false}>{t('新增课时', 'Add lesson')}</AppLink>;
+    className={`platform-button${!hasLessons ? ' platform-button-primary' : ''}`} prefetch={false}>{t('新增课时', 'Add lesson')}</AppLink>;
   return <div className="platform-domain-stack platform-instructor-course-management">
     <header className="platform-instructor-course-toolbar">
-      <div><h2>{entity.title}</h2>
+      <div><h2>{platformDisplayText(entity.title)}</h2>
         {!archived && <p className="platform-authoring-state">
-          {draft ? t('课程草稿', 'Course draft') : entity.status === 'published' || entity.status === 'unlisted' ? t('已发布', 'Published') : null}
-          {pending && !pendingVideo && query.tab === 'lessons' && <button type="button" className="platform-text-button"
-            onClick={() => void setQuery({ tab: 'details', lesson: null, quiz: null })}>{t('课程资料待审核', 'Course details in review')}</button>}
+          {draft ? <span>{t('课程草稿', 'Course draft')}</span> : (entity.status === 'published' || entity.status === 'unlisted') && <span>{t('已发布', 'Published')}</span>}
+          {!draft && entity.data?.isPublic === false && <span>{t('已下架', 'Taken down')}</span>}
+          {!draft && entity.data?.editStatus === 'draft' && <span>{t('有未发布的修改', 'Unpublished edits')}</span>}
         </p>}
       </div>
       {!archived && hasLessons && query.tab === 'lessons' && <div className="platform-write-actions">{newLesson}</div>}
@@ -197,47 +148,33 @@ function InstructorCourseManagement(props: CommonProps) {
       items={[
         { value: 'lessons', label: t('课时目录', 'Lessons') },
         { value: 'details', label: t('课程资料', 'Course details') },
-        { value: 'history', label: t('审核记录', 'Review history') },
       ]}
       onChange={tab => { void setQuery({ tab, lesson: null, quiz: null }); }} />
-    {archived && query.tab !== 'history' ? <ArchivedCourseNotice /> : <>
-      {query.tab === 'lessons' && pendingVideo && <p className="platform-authoring-hint">
-        {firstVideoPublicationNote(t)}
-      </p>}
-      {query.tab === 'lessons' && showCourseTask && <section className="platform-authoring-task" data-review-status={String(review ?? 'draft')}>
-        <div>
-          <strong>{review === 'rejected' ? t('课程资料已退回', 'Course details need changes')
-            : review === 'withdrawn' ? t('课程审核已撤回', 'Course review withdrawn')
-              : t('课程资料尚未送审', 'Course details not submitted')}</strong>
-          {review === 'rejected' && typeof entity.data?.reviewNote === 'string' && <p className="platform-authoring-excerpt">{entity.data.reviewNote}</p>}
-        </div>
-        <button type="button" className="platform-button platform-button-primary" onClick={() => void setQuery({ tab: 'details', lesson: null, quiz: null })}>
-          {needsRevision ? t('修改课程资料', 'Revise course details') : t('核对课程资料', 'Review course details')}
-        </button>
-      </section>}
-      {query.tab !== 'history' && needsPaidLesson && !pendingVideo && <p className="platform-authoring-hint">
-        {t('付费课程至少需要一节审核通过的课时。', 'A paid course needs at least one approved lesson.')}
+    {archived ? <ArchivedCourseNotice /> : <>
+      {needsPaidLesson && <p className="platform-authoring-hint">
+        {t('付费课程至少需要一节已发布的课时。', 'A paid course needs at least one published lesson.')}
       </p>}
       {query.tab === 'lessons' && !hasLessons && <section className="platform-authoring-task">
         <div>
           <strong>{t('添加第一节课', 'Add your first lesson')}</strong>
-          <p>{draft && !pending && !showCourseTask
-            ? t('可以上传视频或编写图文。视频审核通过后，课程会自动显示在首页。', 'Upload a video or write a text lesson. The course will appear on the homepage once a video is approved.')
-            : t('可以上传视频或编写图文，保存草稿后再送审。', 'Upload a video or write a text lesson. You can save a draft before submitting it.')}</p>
+          <p>{draft ? t('可上传视频或编写图文。发布第一节课时将同时发布课程。', 'Add a video or text lesson. Publishing the first lesson will also publish the course.')
+            : t('可以上传视频或编写图文。', 'Upload a video or write a text lesson.')}</p>
         </div>
         {newLesson}
       </section>}
       {query.tab === 'lessons' && <PlatformCourseContentManager {...props} />}
       {query.tab === 'details' && <section className="platform-instructor-course-info platform-domain-stack">
-        <PlatformContentReview entity={entity} courseId={courseId} admin={false} busy={busy} runAction={runAction} preview />
+        <details onToggle={event => setShowPreview(event.currentTarget.open)}>
+          <MoreToggle as="summary">{t('预览课程页', 'Preview course page')}</MoreToggle>
+          {showPreview && <PlatformCourseDetail preview course={entity} lessons={lessons} />}
+        </details>
         {!draft && <InstructorPublicationState entity={entity} />}
-        {!pending && <DomainForm definition={definition} entity={reviewEditableEntity(entity)} resourceId={params.id} busy={busy} runAction={runAction}
-          spec={{ title: needsRevision ? text('修改课程资料', 'Edit course details') : text('课程资料', 'Course details'), action: 'save-instructor-course', fields: INSTRUCTOR_COURSE_FIELDS }} />}
+        <DomainForm definition={definition} entity={entity} resourceId={params.id} busy={busy} runAction={runAction}
+          spec={{ title: text('课程资料', 'Course details'), action: 'save-instructor-course', fields: INSTRUCTOR_COURSE_FIELDS }} />
         <div className="platform-write-actions">
           <ActionButton action="delete-course" resourceId={courseId} secondary disabled={Boolean(busy)} busy={busy} runAction={runAction} />
         </div>
       </section>}
-      {query.tab === 'history' && <InstructorReviewHistory entity={entity} />}
     </>}
   </div>;
 }

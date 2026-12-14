@@ -755,20 +755,21 @@
           "/platform/admin/paths"
         ]
       ],
-      "strategy": "course content review in admin; course creation in instructor studio",
+      "strategy": "Administrators manage listings and learner reviews. Active instructors publish their own courses directly.",
       "canonicalOwner": "platform-catalog",
       "readApi": [
         "/v1/platform/admin/courses",
         "/v1/platform/admin/paths"
       ],
       "writeApi": [
-        "/v1/platform/admin/courses/:id/content-reviews/:reviewId/decision",
+        "/v1/platform/admin/courses/:id",
+        "/v1/platform/admin/courses/:courseId/reviews/:reviewId",
         "/v1/platform/admin/paths/*"
       ],
       "permission": "admin; instructor writes remain owner-scoped",
-      "sideEffects": "approval, publication, and feedback on returned submissions",
+      "sideEffects": "Course listing changes and learner review moderation",
       "metadata": "noindex",
-      "emptyState": "empty course review list or first path prompt",
+      "emptyState": "Empty course catalog or first path prompt",
       "tests": [
         "platform_routes_contract.test.ts"
       ],
@@ -838,7 +839,7 @@
         ],
         [
           "retired:/admin/instructors/new",
-          "/platform/admin/teachers/new"
+          "/platform/admin/teacher-applications"
         ]
       ],
       "strategy": "reuse-teacher-directory-plus-platform-ledgers",

@@ -103,7 +103,7 @@ export default function WalkthroughPane({
         </span>}
       </div>
       <section className="walkthrough-current-step" {...readingProps} ref={bindReadingPane} aria-labelledby={titleId}>
-        {stage && <p className="walkthrough-current-phase"><T {...stage.title} />&ensp;{index + 1}/{stage.steps.length}</p>}
+        {stage && <p className="walkthrough-current-phase"><T {...stage.title} /><T zh={`（${index + 1}/${stage.steps.length}）`} en={` (${index + 1}/${stage.steps.length})`} /></p>}
         <h2 id={titleId} data-current-step={activeTurn < 0 ? 'true' : undefined}><T {...(completion ?? title)} /></h2>
         {!completion && !!algGroups?.length && <AlgNotation groups={algGroups} activeTurn={activeTurn} />}
         {caption && <p className="walkthrough-current-note"><T {...caption} /></p>}

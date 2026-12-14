@@ -19,7 +19,8 @@
  * 的 `experimentalStickering` 同名,所以 `pickStickering` 一份两用。
  */
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { PlaybackSuspended } from './PlaybackSuspended';
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Lock } from '@app-foundation/icons/lucide';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { splitClockSetup } from '@/lib/clock-notation';
@@ -137,6 +138,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   orientation?: string;
   sceneRot?: { x: number; y: number; z: number };
   hintFacelets?: boolean;
+  focusXray?: boolean;
   maxFramingEdge?: number;
   startSolved?: boolean;
   autoPlay?: boolean;
@@ -167,6 +169,8 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   onSectionPauseChange?: (step: number | null) => void;
   onStepChange?: (step: number) => void;
   onReady?: () => void;
+  /** Only after continuous playback finishes, never on a manual seek or step. */
+  onPlaybackEnd?: () => void;
   stickeringAtStep?: (step: number) => import('@cuberoot/puzzle-render-core/engine/nxn/stickering').StickeringMaskFn;
   highlightDaisyAlignment?: boolean;
   daisyAlignmentFace?: 'F' | 'R';
@@ -177,9 +181,11 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   size?: number;
   /** 撑满父容器。给编辑器那种「右半屏放预览」的布局用。 */
   fillPane?: boolean;
+  squareStage?: boolean;
 }>(function AlgSimPlayer({
-  alg, puzzle, puzzleOrder, set, additionalStickering, hiddenStickers, outlinedStickers, highlightedStickers, frontFaceArrow, moveHint, moveHintRecovery = false, stickerColorOverrides, setup, orientation = '', sceneRot, startSolved = false, autoPlay = false, playRequest = 0, loop = false, resetAfterPlayback = false, controlMode = 'full', stepMarkers, hideResetView = false, interactionMode = 'view', lockView = false, wholeCubeDrag, onUserMove, onCubeletTap, orbitSnapDegrees, orbitSnapLocked, pauseAfterSteps, waitForTurnBeforeAdvance, sectionPauseMs, onSectionPauseChange, onPlaybackInterval, separatePausesAtSteps, onStepChange, onReady, stickeringAtStep, highlightDaisyAlignment = false, showHands = false, moveDurationMs, size = 260, fillPane = false,
-  stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, lockUserTurns, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation, pauseAtStart = false, pauseAtPlaybackStartSteps, setupCuts, setupCutFadeMs, setupCutFadeStickers, fadeInStickeringSteps,
+  alg, puzzle, puzzleOrder, set, additionalStickering, hiddenStickers, outlinedStickers, highlightedStickers, frontFaceArrow, moveHint, moveHintRecovery = false, stickerColorOverrides, setup, orientation = '', sceneRot, startSolved = false, autoPlay = false, playRequest = 0, loop = false, resetAfterPlayback = false, controlMode = 'full', stepMarkers, hideResetView = false, interactionMode = 'view', lockView = false, wholeCubeDrag, onUserMove, onCubeletTap, orbitSnapDegrees, orbitSnapLocked, pauseAfterSteps, waitForTurnBeforeAdvance, sectionPauseMs, onSectionPauseChange, onPlaybackInterval, separatePausesAtSteps, onStepChange, onReady, onPlaybackEnd, stickeringAtStep, highlightDaisyAlignment = false, showHands = false, moveDurationMs, size = 260, fillPane = false,
+  focusXray = false,
+  squareStage, stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, lockUserTurns, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation, pauseAtStart = false, pauseAtPlaybackStartSteps, setupCuts, setupCutFadeMs, setupCutFadeStickers, fadeInStickeringSteps,
 }, ref) {
   const t = useT();
   const [handsUnavailable, setHandsUnavailable] = useState(false);
@@ -218,10 +224,12 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     [puzzle, puzzleKind, setupAlg, moves, scenes],
   );
 
-  const timedSectionPauses = typeof sectionPauseMs === 'function'
+  const timedSectionPauses = !!onPlaybackEnd || typeof sectionPauseMs === 'function'
     || (typeof sectionPauseMs === 'number' && Number.isFinite(sectionPauseMs) && sectionPauseMs > 0);
   const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const suspended = useContext(PlaybackSuspended);
+  const [playRequested, setPlaying] = useState(false);
+  const playing = playRequested && !suspended;
   const [replayRequest, setReplayRequest] = useState(0);
   const [ready, setReady] = useState(false);
   const baseStickerColors = useRef(stickerColorOverrides);
@@ -229,6 +237,14 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   const caseFadeColors = useRef<Readonly<Record<string, string>> | undefined>(undefined);
   const sceneGrayAmount = useRef(0);
   const animationPaused = useRef(false);
+  useEffect(() => {
+    if (!suspended || !ready) return;
+    const mount = mountRef.current;
+    if (!mount || typeof mount.world.puzzleKind !== 'number') return;
+    const { twister } = mount.world.cube as Cube;
+    twister.setAnimationPaused(true);
+    return () => twister.setAnimationPaused(animationPaused.current);
+  }, [suspended, ready]);
   const playbackStartStep = useRef(0);
   const onStepChangeRef = useRef(onStepChange);
   onStepChangeRef.current = onStepChange;
@@ -605,6 +621,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     const name = puzzle === 'clock' || puzzle === 'ivy' || puzzle === 'baby_fto' ? undefined : pickStickering(puzzle, set, 'sim');
     if (order) {
       (cube as Cube).instancedRenderer.setFaceColorOverride(orientedCubeFaceColors(orientationRef.current));
+      if (focusXray) (cube as Cube).instancedRenderer.enableFocusXray();
     }
     if (order && (name || hiddenStickers?.length || outlinedStickers?.length)) {
       const mask = name ? stickeringMaskFn(order, name) ?? resolveStageMaskFn(order, name) : null;
@@ -695,7 +712,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       lastLivePosition.current = null;
       instantStepRef.current = null;
     };
-  }, [puzzleKind, puzzle, set, additionalStickering, hiddenStickers, outlinedStickers, previewTiming.frames, sceneRot, maxFramingEdge, highlightDaisyAlignment, handsEnabled, loadedHands, reportUserMove]);
+  }, [puzzleKind, puzzle, set, additionalStickering, hiddenStickers, outlinedStickers, previewTiming.frames, sceneRot, maxFramingEdge, highlightDaisyAlignment, handsEnabled, loadedHands, reportUserMove, focusXray]);
 
   const resetView = useCallback(() => resetViewRef.current?.(), []);
 
@@ -885,6 +902,13 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const controller = new AbortController();
       const fadeAtStep = (position: number, to: number) => {
+        if (renderer.hasFocusXray && !setupCutFadeStickers) {
+          return fadeStickerGrayAmount(amount => {
+            sceneGrayAmount.current = amount;
+            renderer.setFocusXrayOpacity(1 - amount);
+            m.invalidate();
+          }, sceneGrayAmount.current, to, controller.signal, setupCutFadeMs);
+        }
         const mask = stickeringAtStep(position);
         const stickers = renderer.stickerSlots
           .filter(slot => slot.visible && mask(slot.cubeletInitial, slot.face) === FM_REGULAR)
@@ -910,6 +934,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     }
     if (sceneGrayAmount.current > 0) {
       sceneGrayAmount.current = 0;
+      if (renderer?.hasFocusXray) renderer.setFocusXrayOpacity(1);
       renderer?.setStickerColorOverrides(baseStickerColors.current ?? null);
     }
     if (requestedMove !== null && moves[requestedMove]) {
@@ -1008,7 +1033,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       && (step !== playbackStartStep.current || pauseAtPlaybackStart) && pauseAfterSteps?.includes(step);
     if (step > 0) onPlaybackInterval?.({ step, kind: 'move', durationMs: previewTiming.stepMs, startedAt: performance.now() });
     if (atLastFrame && !loop && !atSectionBoundary) {
-      if (!resetAfterPlayback) {
+      if (!resetAfterPlayback && !onPlaybackEnd) {
         if (!onPlaybackInterval) { setPlaying(false); return; }
         const finish = setTimeout(() => setPlaying(false), previewTiming.stepMs);
         return () => { clearTimeout(finish); onPlaybackInterval(null); };
@@ -1020,8 +1045,9 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
           return;
         }
         resetTimer = setTimeout(() => {
-          jumpToStep(0);
+          if (resetAfterPlayback) jumpToStep(0);
           setPlaying(false);
+          onPlaybackEnd?.();
         }, 1000);
       };
       let resetTimer = setTimeout(afterFinalTurn, previewTiming.stepMs);
@@ -1039,7 +1065,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       else if (loop || resetAfterPlayback) {
         playbackStartStep.current = 0;
         jumpToStep(0);
-      } else setPlaying(false);
+      } else {
+        setPlaying(false);
+        onPlaybackEnd?.();
+      }
     };
     // Start the observation pause only after the turn has actually settled.
     // Clearing this same timer also makes pause, seek and sequence changes immediate.
@@ -1077,7 +1106,8 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
             report(openingMs ? 'opening' : 'pause', duration);
             id = setTimeout(advance, duration);
           }
-        } else setPlaying(false);
+        } else if (atLastFrame && onPlaybackEnd) advance();
+        else setPlaying(false);
         return;
       }
       const cube = mountRef.current?.world.cube as Cube | undefined;
@@ -1103,14 +1133,14 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       onPlaybackInterval?.(null);
       if (observing) onSectionPauseChange?.(null);
     };
-  }, [playing, loop, resetAfterPlayback, sequenceKey, step, moves.length, hasCustomTiming, previewTiming.stepMs, replayRequest, jumpToStep, stepForward, highlightDaisyAlignment, pauseAfterSteps, pauseAtStart, pauseAtPlaybackStartSteps, waitForTurnBeforeAdvance, sectionPauseMs, onSectionPauseChange, onPlaybackInterval, separatePausesAtSteps, observationPauses]);
+  }, [playing, loop, resetAfterPlayback, onPlaybackEnd, sequenceKey, step, moves.length, hasCustomTiming, previewTiming.stepMs, replayRequest, jumpToStep, stepForward, highlightDaisyAlignment, pauseAfterSteps, pauseAtStart, pauseAtPlaybackStartSteps, waitForTurnBeforeAdvance, sectionPauseMs, onSectionPauseChange, onPlaybackInterval, separatePausesAtSteps, observationPauses]);
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`}
       data-canvas-interactive={interactionMode === 'turn' || (interactionMode === 'view' && handlesCubeletTaps) || undefined}
       style={{ '--alg-player-size': `${size}px` } as CSSProperties}>
       {showHands && handsVisible && handsUnavailable && <small role="status">{t('手部模型加载失败', 'Could not load the hand models')}</small>}
-      <SimStage
+      <SimStage square={squareStage}
         size={size}
         mount={mount}
         onReady={() => { setReady(true); onReady?.(); }}

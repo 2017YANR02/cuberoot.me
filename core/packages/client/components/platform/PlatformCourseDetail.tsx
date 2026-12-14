@@ -1,6 +1,7 @@
 'use client';
 
-import { Check, Ellipsis, Info, ListOrdered, LockKeyhole, Play, Share2 } from '@app-foundation/icons/lucide';
+import { Check, Ellipsis, Info, ListOrdered, LockKeyhole, Share2 } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -13,11 +14,12 @@ import { useLang } from '@/i18n/tr';
 import { commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
 import { courseCatalogDetails, courseLessonAccess, platformLessonTitle } from '@/lib/platform-course-catalog';
 import { platformCourseCheckoutHref, platformCourseLessonHref } from '@/lib/platform-routes';
-import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
+import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
 import { PlatformCourseSummary } from './PlatformLearningWorkspace';
 import { PlatformFavoriteButton } from './PlatformFavoriteButton';
 import { PlatformLessonThumbnail } from './PlatformLessonThumbnail';
+import { LessonAssignments, RetryTask, useCourseHomework } from './PlatformLessonTask';
 
 export function PlatformCourseDetail({ course, lessons, preview = false, definition, actions, back, review }: {
   course: PlatformEntity; lessons: Record<string, unknown>[]; preview?: boolean; definition?: PlatformRouteDefinition;
@@ -57,8 +59,10 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
   }, [preview]);
 
   const data = course.data ?? {};
-  const details = courseCatalogDetails(course);
+  const listed = data.isPublic !== false;
+  const details = courseCatalogDetails(course, { inferPuzzle: true });
   const { entries, canWatch } = courseLessonAccess(data);
+  const homework = useCourseHomework(!preview && lessons.length ? course.id : undefined);
   const progress = new Map(entries.map(entry => [entry.id, entry.status]));
   const root = `/platform/courses/${encodeURIComponent(course.id)}`;
   const lessonHref = (id: string) => platformCourseLessonHref(course.id, id);
@@ -67,7 +71,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
     if (!id) return [];
     const title = platformLessonTitle(lesson, t);
     return [{
-      id, title, isPublic: lesson.accessScope === 'public', duration: Number(lesson.durationSeconds) || 0,
+      id, title, isPublic: listed && lesson.accessScope === 'public', duration: Number(lesson.durationSeconds) || 0,
       hasVideo: typeof lesson.hasVideo === 'boolean' ? lesson.hasVideo : lesson.mediaId !== null,
       hasQuiz: lesson.hasQuiz === true || Boolean(lesson.quizId),
       poster: typeof lesson.posterUrl === 'string' ? lesson.posterUrl : undefined,
@@ -90,18 +94,18 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
       : data.enrollmentMode === 'free'
         ? { label: t('加入课程', 'Enroll'), href: '#platform-course-access' }
         : { label: t('查看获取方式', 'How to get access'), href: '#platform-course-access' };
-  const freeEnrollment = data.enrollmentMode === 'free' && (data.canReview !== true || locked);
+  const freeEnrollment = listed && data.enrollmentMode === 'free' && (data.canReview !== true || locked);
   const completedCount = directory.filter(lesson => progress.get(lesson.id) === 'completed').length;
-  const showUnlock = locked && !freeEnrollment;
+  const showUnlock = listed && locked && !freeEnrollment;
   const studyLesson = freeEnrollment && !nextLesson?.isPublic ? undefined : nextLesson;
-  const previewOnly = locked && !directory.some(lesson => !lesson.isPublic && !lesson.locked);
+  const previewOnly = listed && locked && !directory.some(lesson => !lesson.isPublic && !lesson.locked);
   const studyLabel = continuing ? t('继续学习', 'Continue learning')
     : !unfinished ? t('复习', 'Review')
       : previewOnly ? t('免费试看', 'Free preview') : t('开始学习', 'Start learning');
   const focusStudy = !freeEnrollment && (!showUnlock || continuing || (!previewOnly && Boolean(unfinished)));
   const instructors = Array.isArray(data.instructors) ? data.instructors.map(commerceRecord) : [];
   const instructorLinks = instructors.map((instructor, index) => {
-    const name = commerceText(instructor, 'displayName', t);
+    const name = platformDisplayText(commerceText(instructor, 'displayName', t));
     const teacherId = instructor.teacherEntryId;
     const key = String(instructor.id ?? index);
     return teacherId != null
@@ -123,11 +127,11 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
       {!preview && <div className="page-heading platform-course-overview-back">
         {back}
         <div className="platform-course-overview-tools">
-          {definition && actions && <PlatformFavoriteButton definition={definition} targetType="course" entityId={course.id} iconOnly />}
-          <Tooltip content={shareLabel} placement="bottom">{tip => <button {...tip} type="button" className="platform-button platform-course-tool" aria-label={shareLabel}
+          {listed && definition && actions && <PlatformFavoriteButton definition={definition} targetType="course" entityId={course.id} iconOnly />}
+          {listed && <Tooltip content={shareLabel} placement="bottom">{tip => <button {...tip} type="button" className="platform-button platform-course-tool" aria-label={shareLabel}
             onClick={() => { void copy(new URL(`${lang === 'zh' ? '/zh' : ''}${root}`, window.location.origin).href); }}>
             {copied ? <Check size={18} aria-hidden /> : <Share2 size={18} aria-hidden />}
-          </button>}</Tooltip>
+          </button>}</Tooltip>}
           <CompactSelect unstyledTrigger triggerClassName="platform-button platform-course-tool"
             popupClassName="platform-course-action-menu" ariaLabel={t('更多课程操作', 'More course actions')}
             label={<Ellipsis size={19} aria-hidden />} items={[]} onChange={() => {}}
@@ -148,7 +152,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
             sizes={preview ? '(max-width: 680px) calc(100vw - 60px), (max-width: 860px) 237px, 300px'
               : '(max-width: 600px) 38vw, (width < 1024px) 216px, (max-width: 1200px) 31vw, 360px'} />
           <div className="platform-course-overview-details">
-            <Title>{course.title}</Title>
+            <Title>{platformDisplayText(course.title)}</Title>
             <div className="platform-course-overview-labels"><PlatformCourseLabels details={details} /></div>
             {instructorLinks.length > 0 ? <div className="platform-course-instructors">
               {instructorLinks[0]}
@@ -157,7 +161,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
                 <div>{instructorLinks.slice(1)}</div>
               </details>}
             </div> : details.instructors.length > 0 && <div className="platform-course-instructors">
-              {t(details.instructors.join('、'), details.instructorsEn.join(', '))}
+              {platformDisplayText(t(details.instructors.join('、'), details.instructorsEn.join(', ')))}
             </div>}
           </div>
         </div>
@@ -172,7 +176,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
         {!preview && <div className="platform-course-overview-actions">
           {studyLesson && <AppLink className={`platform-button platform-course-resume${focusStudy ? ' platform-button-primary' : ''}`}
             href={lessonHref(studyLesson.id)} prefetch={false}>
-            <Play size={16} aria-hidden />{studyLabel}
+            {studyLabel}<VideoPlayIcon />
             {(locked || freeEnrollment) && <span>{studyLesson.title}</span>}
           </AppLink>}
           {freeEnrollment ? actions : showUnlock && <AppLink className={`platform-button platform-course-unlock${focusStudy ? '' : ' platform-button-primary'}`}
@@ -180,11 +184,12 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
             href={unlock.href} prefetch={false}>
             {unlock.label}{price && <span className="platform-course-overview-price">{price}</span>}
           </AppLink>}
-          {review}
+          {listed && review}
         </div>}
         <div className="platform-course-overview-information" id="platform-course-information" tabIndex={preview ? undefined : -1}>
+          {!listed && !preview && <p>{t('课程已下架，仍可学习已获授权的课时。', 'This course is delisted. You can still study lessons you have access to.')}</p>}
           <PlatformCourseSummary entity={course} />
-          {data.enrollmentMode !== 'free' && data.enrollmentMode !== 'purchase' && actions}
+          {listed && data.enrollmentMode !== 'free' && data.enrollmentMode !== 'purchase' && actions}
         </div>
       </div>
     </header>
@@ -198,11 +203,13 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
         </div>
         {!preview && completedCount > 0 && <progress className="platform-directory-meter" value={completedCount}
           max={directory.length} aria-label={t('已完成课时', 'Completed lessons')} />}
+        {homework.failed && <RetryTask retry={homework.retry} />}
         {directory.length === 0 ? <p>{t('暂无课时。', 'No lessons yet.')}</p> :
           <ol id={!preview ? 'platform-course-directory-title' : undefined} tabIndex={!preview ? -1 : undefined}
             aria-label={t('课时列表', 'Lesson list')} className="platform-course-lesson-rows">
             {directory.map((lesson, index) => {
               const completed = progress.get(lesson.id) === 'completed';
+              const assignments = !lesson.locked && homework.groups.get(lesson.id);
               const row = <>
                 <PlatformLessonThumbnail poster={lesson.poster} title={lesson.title} position={index + 1}
                   video={lesson.hasVideo} duration={lesson.hasVideo ? lesson.duration : undefined} />
@@ -216,13 +223,15 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
                   </span>
                 </span>
                 <span className="platform-course-lesson-status">{!preview && (lesson.locked ? lock
-                  : completed ? <Check size={17} aria-hidden /> : lesson.hasVideo && <Play size={15} aria-hidden />)}</span>
+                  : completed ? <Check size={17} aria-hidden /> : lesson.hasVideo && <VideoPlayIcon size={15} />)}</span>
               </>;
               const rowClass = `platform-course-lesson-row${lesson.locked ? ' platform-course-lesson-locked' : ''}`;
               return <li key={lesson.id}>
-                {preview ? <span className={rowClass}>{row}</span>
+                {preview || (!listed && lesson.locked) ? <span className={rowClass}>{row}</span>
                 : <AppLink className={rowClass} href={lessonLink(lesson)}
-                  data-resume={ongoing?.id === lesson.id ? '' : undefined} prefetch={false}>{row}</AppLink>}</li>;
+                  data-resume={ongoing?.id === lesson.id ? '' : undefined} prefetch={false}>{row}</AppLink>}
+                {assignments && <LessonAssignments location="course" items={assignments} lessonId={lesson.id} />}
+              </li>;
             })}
           </ol>}
       </div>

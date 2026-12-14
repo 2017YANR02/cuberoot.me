@@ -4,6 +4,7 @@ import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useState } from 'react';
 import AppLink from '@/components/AppLink';
 import { apiUrl } from '@/lib/api-base';
+import { platformDisplayText } from '@/lib/platform-types';
 import { useT } from '@/hooks/useT';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { ArrowRight } from '@app-foundation/icons/lucide';
@@ -24,7 +25,7 @@ export function PlatformTeacherCourses({ teacherId, inline = false, initialCours
     if (!load || initialCourses) return;
     const controller = new AbortController();
     setCourses(null); setFailed(false);
-    void fetch(apiUrl(`/v1/platform/teachers/${teacherId}/courses`), { signal: controller.signal }).then(async response => {
+    void fetch(apiUrl(`/v1/platform/teachers/${teacherId}/courses?v=3`), { signal: controller.signal, cache: 'no-store' }).then(async response => {
       if (!response.ok) throw new Error('courses_unavailable');
       const data = await response.json() as { items: TeacherCourse[] };
       if (!controller.signal.aborted) setCourses(data.items);
@@ -37,7 +38,7 @@ export function PlatformTeacherCourses({ teacherId, inline = false, initialCours
       : courses === null ? <ContentSkeleton variant="list" label={t('正在加载课程…', 'Loading courses…')} />
         : courses.length === 0 ? <p>{t('尚未发布在线课程。', 'No online courses published yet.')}</p>
           : courses.map(course => {
-            const name = t(course.titleZh || course.titleEn, course.titleEn || course.titleZh);
+            const name = platformDisplayText(t(course.titleZh || course.titleEn, course.titleEn || course.titleZh));
             const href = `/platform/courses/${encodeURIComponent(course.slug || course.id)}`;
             if (!inline) return <AppLink key={course.id} href={href} prefetch={false}>{name}</AppLink>;
             const summary = t(course.summaryZh || course.summaryEn || '', course.summaryEn || course.summaryZh || '');

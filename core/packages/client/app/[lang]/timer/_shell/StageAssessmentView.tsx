@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ChartNoAxesColumn, LogOut, RotateCcw, Timer } from '@app-foundation/icons/lucide';
 import { useRouter } from 'next/navigation';
 import { TimerPenaltyActions } from '@cuberoot/timer-ui';
 import { assessmentAverage, assessmentStages, assessmentTime, isAssessmentSolve, stageFromAo5, type AssessmentSolve } from '@cuberoot/shared/timer/stage-assessment';
@@ -14,25 +15,14 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { accountLearningStage } from '@/lib/platform-stage-preference';
 import { learningStage } from '@/lib/platform-learning-path';
 import { asAssessmentStage, readStageAssessment, storeStageAssessment } from '@/lib/platform-stage-assessment';
-import { formatAo5, HomeAssessmentSlots, useStageGap } from '@/components/platform/home/StageSummary';
+import { formatAo5, useStageGap } from '@/components/platform/home/StageSummary';
 import type { Penalty, Solve } from '../_lib/types';
 import SoloView from './SoloView';
+import type { SoloSession } from './SoloSession';
 import '@cuberoot/timer-ui/timer-penalty-actions.css';
 import './timer-stage-assessment.css';
 
-export interface StageAssessmentSession {
-  solves: Solve[];
-  initialScramble?: string;
-  /** Stage scoring truncates each solve to centiseconds before trimming. */
-  ao5Label?: string;
-  onScramble(scramble: string): void;
-  onSolve(solve: Solve): void;
-  onPenalty(id: string, penalty: Penalty): void;
-  blocked: boolean;
-  onExit(): void;
-  progress: ReactNode;
-  actions: ReactNode;
-}
+export type StageAssessmentSession = SoloSession & Required<Pick<SoloSession, 'onScramble' | 'onPenalty'>>;
 
 const draftKey = 'cuberoot-stage-assessment-draft';
 type DraftSolve = AssessmentSolve & Pick<Solve, 'id' | 'ts'>;
@@ -71,6 +61,23 @@ function assessmentPenalty(penalty: Penalty): AssessmentSolve['penalty'] {
 function score(solve: AssessmentSolve) {
   const cents = assessmentTime(solve);
   return cents < 0 ? 'DNF' : formatAo5(cents * 10) + (solve.penalty === '+2' ? '+' : '');
+}
+
+function ScoreStrip({ solves, excluded }: { solves: AssessmentSolve[]; excluded?: number[] }) {
+  const t = useT();
+  return <ol className="stage-test-scores" aria-label={t('五把成绩', 'Five solves')}>
+    {Array.from({ length: 5 }, (_, index) => {
+      const solve = solves[index];
+      const dropped = excluded?.includes(index);
+      const time = solve ? score(solve) : '—';
+      return <li key={index} data-filled={!!solve || undefined} data-dropped={dropped || undefined}
+        aria-current={index === solves.length ? 'step' : undefined}>
+        <span className="sr-only">{t(`第 ${index + 1} 把`, `Solve ${index + 1}`)} </span>
+        <span>{time}</span>
+        {dropped && <span className="sr-only"> {t('不计入平均', 'Excluded from average')}</span>}
+      </li>;
+    })}
+  </ol>;
 }
 
 function Assessment({ owner, returnTo }: { owner: string; returnTo: string }) {
@@ -173,33 +180,50 @@ function Assessment({ owner, returnTo }: { owner: string; returnTo: string }) {
     ao5Label: complete ? formatAo5(ao5Ms) : undefined,
     initialScramble: attempt === 0 ? initialScramble : undefined,
     blocked, onScramble, onSolve, onPenalty, onExit,
-    progress: <div className="stage-test-progress surface-chrome" role="status">
-      <span>{t(`第 ${nextSolve} / 5 把`, `Solve ${nextSolve} of 5`)}</span>
-      <HomeAssessmentSlots scores={solves.map(score)} active={!complete} />
+    progress: <section className="course-timer-heading stage-test-progress" aria-label={t('定档测试', 'Stage test')}>
+      <div className="course-timer-line">
+        <strong><Timer size={17} aria-hidden />{t('五把定档测试', 'Five-solve stage test')}</strong>
+        <span role="status">{t(`第 ${nextSolve} / 5 把`, `Solve ${nextSolve} of 5`)}</span>
+      </div>
+      <ScoreStrip solves={solves} />
+    </section>,
+    statistics: !complete && <div className="stage-test-controls" data-no-timer>
+      {latest ? <div className="course-penalty">
+        <span>{t('上把罚时', 'Last penalty')}</span>{penalties}
+      </div> : <span className="stage-test-method"><ChartNoAxesColumn size={16} aria-hidden />
+        {t('去掉最快和最慢，取中间三把平均', 'Ao5 excludes the fastest and slowest solves.')}
+      </span>}
     </div>,
-    actions: !complete && <div className="stage-test-controls" data-no-timer>
-      {penalties}
-      <button type="button" className="stage-test-link" onClick={onExit}>{t('退出测试', 'Exit test')}</button>
-    </div>,
+    devices: !complete && <button type="button" className="course-quiet-action" onClick={onExit}>
+      <LogOut size={16} aria-hidden />{t('退出测试', 'Exit test')}
+    </button>,
   };
   return <>
     <SoloView key={attempt} assessment={session} />
-    {ui === 'exit' && <SettingsDialog label={t('退出定档测试？', 'Exit the stage test?')} heading onClose={() => setUi('ready')}>
-      <p>{t('当前测试草稿将被清除。', 'Your current draft will be cleared.')}</p>
-      <div className="stage-test-actions"><button type="button" className="stage-test-button" onClick={() => setUi('ready')}>{t('继续测试', 'Keep testing')}</button>
-        <button type="button" className="stage-test-button" data-primary onClick={leave}>{t('退出测试', 'Exit test')}</button></div>
+    {ui === 'exit' && <SettingsDialog label={t('退出定档测试？', 'Exit the stage test?')} panelClassName="course-timer-dialog" heading onClose={() => setUi('ready')}>
+      <p>{draft.solves.length ? t(`本次已测 ${draft.solves.length} 把。退出后将清除本次成绩，原阶段不变。`, 'Leaving discards the results of this test. Your stage will stay the same.')
+        : t('退出后将返回学习空间，原阶段不变。', 'Return to learning without changing your stage.')}</p>
+      <div className="stage-test-actions"><button type="button" className="stage-test-button" data-primary onClick={() => setUi('ready')}>{t('继续测试', 'Keep testing')}</button>
+        <button type="button" className="stage-test-button" onClick={leave}>{t('退出测试', 'Exit test')}</button></div>
     </SettingsDialog>}
     {complete && ui !== 'exit' && <SettingsDialog label={t('定档结果', 'Stage test results')} heading dismissDisabled mobileSheet={mobile}
-      panelClassName="stage-test-results" renderCloseButton={() => null} onClose={() => {}}>
-      <ol className="stage-test-scores">{draft.solves.map((solve, index) => <li key={index}>
-        {ranked[0]?.index === index || ranked.at(-1)?.index === index ? `(${score(solve)})` : score(solve)}
-      </li>)}</ol>
-      {penalties}
-      <div className="stage-test-average"><small>Ao5</small><strong>{formatAo5(ao5Ms)}</strong></div>
-      <p><strong>{t(name.zh, name.en)}</strong></p><p>{gap}</p>
+      surface="solid" panelClassName="course-timer-dialog stage-test-results" renderCloseButton={() => null} onClose={() => {}}>
+      <div className="stage-test-average" role="status">
+        <small>{t('五次平均（Ao5）', 'Average of 5 (Ao5)')}</small>
+        <div><strong>{session.ao5Label}</strong>{ao5Ms !== null && <span>{t('秒', 's')}</span>}</div>
+        <b>{t(name.zh, name.en)}</b>
+        <p>{gap}</p>
+      </div>
+      <div className="stage-test-breakdown">
+        <ScoreStrip solves={solves} excluded={[ranked[0].index, ranked[4].index]} />
+        <p>{t('划线的两把不计入平均', 'Crossed-out solves are excluded from the average.')}</p>
+      </div>
+      <div className="course-penalty"><span>{t('第 5 把罚时', 'Solve 5 penalty')}</span>{penalties}</div>
       <div className="stage-test-actions">
-        <button type="button" className="stage-test-button" data-primary disabled={synchronizing} onClick={() => void returnWithResult()}>{t('回到学习首页', 'Back to learning')}</button>
-        <button type="button" className="stage-test-button" disabled={synchronizing} onClick={() => { setDraft({ solves: [] }); setAttempt(value => value + 1); }}>{t('再测一次', 'Test again')}</button>
+        <button type="button" className="stage-test-button" data-primary disabled={synchronizing} onClick={() => void returnWithResult()}>
+          {synchronizing ? t('保存中…', 'Saving…') : t('回到学习首页', 'Back to learning')}<ArrowRight size={16} aria-hidden />
+        </button>
+        <button type="button" className="stage-test-button" disabled={synchronizing} onClick={() => { setDraft({ solves: [] }); setAttempt(value => value + 1); }}><RotateCcw size={15} aria-hidden />{t('再测一次', 'Test again')}</button>
       </div>
     </SettingsDialog>}
   </>;

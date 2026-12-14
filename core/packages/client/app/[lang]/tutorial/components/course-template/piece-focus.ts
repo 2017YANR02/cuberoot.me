@@ -11,7 +11,7 @@ export function paintOverrides(paint?: StickerPaint): Record<string, string> | u
   return paint && Object.fromEntries(Object.entries(paint).map(([id, color]) => [id, paintFill(color)]));
 }
 
-export function createPieceFocus(order: number, colorScheme: string) {
+export function createPieceFocus(order: number, colorScheme: string, focusXray = false) {
   const faceSlots = order * order;
   const pieces = pieceGroups('cube', order);
   const faceIndex = new Map<string, number>(VC_FACE_LETTER.map((face, index) => [face, index]));
@@ -71,13 +71,13 @@ export function createPieceFocus(order: number, colorScheme: string) {
       visible.has(engineHomeSid(piece, face, order)) ? FM_REGULAR : FM_IGNORED;
   }
 
-  function lessonStickerColors(setup: string, focus: PieceFocus, paint?: StickerPaint): string[] {
+  function lessonStickerColors(setup: string, focus: PieceFocus, paint?: StickerPaint, hideUnselected = focusXray): string[] {
     const visible = focusedStickers(setup, focus);
     return AllFaces.flatMap(face => Array.from({ length: faceSlots }, (_, index) => {
       const id = VC_FACE_LETTER[face] + index;
-      return paint?.[id] ? paintFill(paint[id]) : visible.has(id) ? scheme[face] : paintFill('gray');
+      return paint?.[id] ? paintFill(paint[id]) : visible.has(id) ? scheme[face] : hideUnselected ? 'transparent' : paintFill('gray');
     }));
   }
 
-  return { focusedStickers, lessonStickering, lessonStickerColors, relocateFocus };
+  return { focusXray, focusedStickers, lessonStickering, lessonStickerColors, relocateFocus };
 }

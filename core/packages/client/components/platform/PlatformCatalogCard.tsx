@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 
-export function PlatformCatalogCard({ href, title, heading: Heading = 'h3', cover, labels, byline, footer, badge, instructor = false }: {
+export function PlatformCatalogCard({ href, title, heading: Heading = 'h3', cover, labels, byline, footer, badge, instructor }: {
   href: string;
   title: string;
   heading?: 'h2' | 'h3';
@@ -10,9 +10,9 @@ export function PlatformCatalogCard({ href, title, heading: Heading = 'h3', cove
   byline?: ReactNode;
   footer?: ReactNode;
   badge?: ReactNode;
-  instructor?: boolean;
+  instructor?: 'directory' | 'featured';
 }) {
-  return <article className={`platform-course-card${instructor ? ' platform-catalog-instructor' : ''}`} data-site-surface={instructor ? 'panel' : undefined}>
+  return <article className={`platform-course-card${instructor ? ' platform-catalog-instructor' : ''}`} data-site-surface={instructor === 'directory' ? 'panel' : undefined}>
     {cover}
     <div className="platform-course-card-body">
       <div className="platform-course-card-title">

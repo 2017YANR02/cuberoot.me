@@ -2,9 +2,9 @@
 import { act, createElement, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { buildStageTimeline, cueAnchorAt, packCueRows, resolveCueTiming, shiftCueRange, stageRange } from '@/app/[lang]/tutorial/components/course-template/studio/studio-stage-timeline';
+import { buildStageTimeline, cueAnchorAt, packCueRows, playbackCues, resolveCueTiming, shiftCueRange, stageRange } from '@/app/[lang]/tutorial/components/course-template/studio/studio-stage-timeline';
 import StudioSetupDialog from '@/app/[lang]/tutorial/components/course-template/studio/StudioSetupDialog';
-import { blankDocument, editObservationPause, newSection, previewDemo, readStudioDocument, sceneCheckpoint, sectionFromDemo, withStartingState } from '@/app/[lang]/tutorial/components/course-template/studio/studio-model';
+import { blankDocument, dialogParent, editObservationPause, newSection, previewDemo, readStudioDocument, sceneCheckpoint, sectionFromDemo, withStartingState } from '@/app/[lang]/tutorial/components/course-template/studio/studio-model';
 import { createPieceFocus, paintFill } from '@/app/[lang]/tutorial/components/course-template/piece-focus';
 import { lessonTimeline, teachingCuesAt, visibleTeachingCues, type StickerPaint, type TeachingCue } from '@/app/[lang]/tutorial/components/course-template/lesson';
 import { tr } from '@/i18n/tr';
@@ -28,6 +28,18 @@ vi.mock('@/components/AlgPlayer/AlgPlayer', () => ({
     }, 'F5');
   },
 }));
+
+it('keeps the original screen type when a section opens as a dialog and falls back if its parent disappears', () => {
+  const parent = newSection();
+  const child = { ...newSection(), kind: 'comparison' as const, dialogParentId: parent.id };
+  const chapter = { id: 'chapter', title: parent.demo.title, sections: [child, parent] };
+  const saved = readStudioDocument(JSON.parse(JSON.stringify({ ...blankDocument(), chapters: [chapter] })))!;
+  const [restored] = saved.chapters[0].sections;
+  expect(restored.kind).toBe('comparison');
+  expect(dialogParent(restored, saved.chapters[0])?.id).toBe(parent.id);
+  expect(dialogParent(restored, { ...chapter, sections: [child] })).toBeUndefined();
+  expect(dialogParent(restored, { ...chapter, sections: [child, { ...parent, dialogParentId: child.id }] })).toBeUndefined();
+});
 
 it('commits the starting layout and color, leaving the move sequence in the lesson intact', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -180,6 +192,25 @@ it('keeps opening callouts in order after changing their shared pause length', (
     { startMs: 1300, endMs: 4300 }, { startMs: 4300, endMs: 7300 },
   ]);
   expect(timeline.positions.map(position => position.step)).toEqual([0, 0, 1, 2]);
+});
+
+it('keeps a next-stage pause cue off the previous final frame without losing spanning cues', () => {
+  const [base] = newSection().scenes;
+  const { segments } = buildStageTimeline([
+    { ...base, id: 'first', moves: "R' u' L D' R'" },
+    { ...base, id: 'second', setup: "B'", moves: 'B', observationPauses: [{ beforeMove: 0, durationMs: 15000 }] },
+  ]);
+  const first = segments.filter(s => s.sceneId === 'first');
+  const second = segments.filter(s => s.sceneId === 'second');
+  const boundary = first.at(-1)!.end;
+  expect(second.find(s => s.kind === 'pause')!.start).toBe(boundary);
+  const previous = { start: 0, end: boundary };
+  const spanning = { start: boundary - 100, end: boundary + 100 };
+  const next = { start: boundary, end: boundary + 5000 };
+  const cues = [previous, spanning, next];
+  expect(playbackCues(cues, first)).toEqual([previous, spanning]);
+  expect(playbackCues(cues, second)).toEqual([spanning, next]);
+  expect(playbackCues(cues, segments)).toEqual(cues);
 });
 
 it('round trips fractional cue endpoints across scenes and follows the same turn after removing a pause', () => {

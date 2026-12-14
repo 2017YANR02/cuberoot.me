@@ -1,6 +1,6 @@
 import { addMembershipPeriod, membershipPeriodBase } from '../membership-period.js';
 import { requirePlatformActor, requirePlatformAdmin } from '../auth.js';
-import { platformQuery, platformDb, type PlatformDb, withIdempotency, sendMutation, lockUserMemberships } from '../db.js';
+import { publicCourse, platformQuery, platformDb, type PlatformDb, withIdempotency, sendMutation, lockUserMemberships } from '../db.js';
 import { badRequest, notFound, conflict, PlatformApiError } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { physicalBundleCredentialHash, revokePhysicalBundleInvite } from '../physical_bundle.js';
@@ -107,7 +107,7 @@ export function registerInviteRoutes(platformLearningRoutes: Hono): void {
       if (typeof benefit.courseId === 'string') {
         const courseId = resourceId(benefit.courseId, 'courseId');
         redeemedCourseId = courseId;
-        const courses = await platformQuery(db, `SELECT id::text FROM platform_courses WHERE id = $1::uuid AND is_public AND status IN ('published','unlisted') FOR SHARE`, [courseId]);
+        const courses = await platformQuery(db, `SELECT id::text FROM platform_courses c WHERE id = $1::uuid AND ${publicCourse('c')} FOR SHARE`, [courseId]);
         if (!courses[0]) notFound('Course');
         const entitlements = await platformQuery<{ id: string }>(db, `
           INSERT INTO platform_course_entitlements (user_id, course_id, status, valid_from, valid_until)
@@ -230,8 +230,8 @@ export function registerInviteRoutes(platformLearningRoutes: Hono): void {
     const codeByHash = new Map(hashes.map((hash, index) => [hash, codes[index]!]));
     const result = await withIdempotency(c, actor, 'learning.admin.invite.batch', body, async (db) => {
       const courses = await platformQuery(db, `
-        SELECT id::text FROM platform_courses
-        WHERE id = $1::uuid AND is_public AND status IN ('published', 'unlisted') FOR SHARE
+        SELECT id::text FROM platform_courses c
+        WHERE id = $1::uuid AND ${publicCourse('c')} FOR SHARE
       `, [courseId]);
       if (!courses[0]) notFound('Published course');
       const rows = await platformQuery<{ id: string; code_hash: string }>(db, `

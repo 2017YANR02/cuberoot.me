@@ -21,6 +21,7 @@ vi.mock('../src/db/connection.js', () => {
     if (statement.includes('FROM platform_lessons lesson JOIN platform_courses')) {
       return [{
         course_id: COURSE,
+        distributed: true,
         current_revision: 1,
         access_scope: state.publicLesson ? 'public' : 'entitled',
         media_id: TRIAL,

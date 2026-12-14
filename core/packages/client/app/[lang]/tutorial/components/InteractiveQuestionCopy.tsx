@@ -1,5 +1,6 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
-import { Check, Play } from '@app-foundation/icons/lucide';
+import { Check } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { tr } from '@/i18n/tr';
 import './interactive-question-copy.css';
 
@@ -32,8 +33,8 @@ export function InteractiveQuestionHelpButton({ children, video = false, ...prop
   Pick<ComponentPropsWithoutRef<'button'>, 'children' | 'onClick' | 'disabled' | 'aria-label'> & { video?: boolean }) {
   return <button {...props} type="button" className="btn-secondary course-question-heading-action"
     aria-haspopup={video ? 'dialog' : undefined}>
-    {video && <Play size={15} aria-hidden="true" />}
     <span>{children}</span>
+    {video && <VideoPlayIcon />}
   </button>;
 }
 

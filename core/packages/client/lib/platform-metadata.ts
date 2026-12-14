@@ -2,6 +2,7 @@ import { teacherWidgetSource, withTeacherIdentity, withoutDuplicateTeacherAbout 
 import type { Metadata } from 'next';
 import { applyTeacherPageDefaults } from './teacher-bento-layout';
 import { apiUrl } from './api-base';
+import { platformDisplayText } from './platform-types';
 import { metadataFromEntry } from './page-meta';
 import { fillPlatformParams, matchPlatformRoute } from './platform-routes';
 import { findShopDesign } from './shop-designs';
@@ -64,7 +65,7 @@ function teacherProfileMetadata(entry: TeacherDirectoryEntry, lang: string): Met
   const name = directoryProfileNames(entry);
   const excerpt = (description: string) => Array.from(description.trim().replace(/\s+/g, ' ')).slice(0, 120).join('');
   const metadata = metadataFromEntry({
-    title: { zh: `${name.zh} 魔方讲师`, en: `${name.en} Cube Instructor` },
+    title: { zh: `${name.zh}（魔方讲师）`, en: `${name.en}, Cube Instructor` },
     ...(teacherProfileStory(entry).intro && {
       description: { zh: excerpt(entry.descriptionZh || entry.descriptionEn), en: excerpt(entry.descriptionEn || entry.descriptionZh) },
     }),
@@ -81,13 +82,14 @@ async function detailMetadata(id: string, resourceId: string | undefined) {
   const resources: Record<string, string> = { 'course-detail': 'courses', 'path-detail': 'paths', 'event-detail': 'events', 'news-detail': 'news', 'product-detail': 'products' };
   if (!resources[id] || !resourceId) return null;
   try {
-    const version = resources[id] === 'courses' ? 5 : 3;
-    const response = await fetch(apiUrl('/v1/platform/' + resources[id] + '/' + encodeURIComponent(resourceId) + '?v=' + version), { next: { revalidate: 60 }, signal: AbortSignal.timeout(4000) });
+    const course = resources[id] === 'courses';
+    const version = course ? 6 : 3;
+    const response = await fetch(apiUrl('/v1/platform/' + resources[id] + '/' + encodeURIComponent(resourceId) + '?v=' + version), { ...(course ? { cache: 'no-store' as const } : { next: { revalidate: 60 } }), signal: AbortSignal.timeout(4000) });
     if (!response.ok) return null;
     const payload = await response.json() as Record<string, unknown>;
     const record = (payload.course ?? payload.path ?? payload.event ?? payload.article ?? payload.product ?? payload.item ?? payload) as Record<string, unknown>;
-    const titleZh = typeof record.titleZh === 'string' ? record.titleZh : '';
-    const titleEn = typeof record.titleEn === 'string' ? record.titleEn : '';
+    const titleZh = typeof record.titleZh === 'string' ? platformDisplayText(record.titleZh) : '';
+    const titleEn = typeof record.titleEn === 'string' ? platformDisplayText(record.titleEn) : '';
     if (!titleZh && !titleEn) return null;
     const description = (language: 'Zh' | 'En') => {
       for (const key of ['summary', 'excerpt', 'description']) {

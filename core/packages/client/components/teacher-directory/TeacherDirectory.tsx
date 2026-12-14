@@ -20,6 +20,7 @@ import { fetchTeacherLiveScripts, type TeacherLiveScript } from '@/lib/teacher-l
 import { creatorProfileHrefForWcaId } from '@/lib/creator-profile';
 import { CONTACT_FIELDS, DIRECTORY_KINDS, URL_CONTACT_KEYS, directoryContactHref, directoryKindLabel, directoryModeLabel, directoryWebsiteLabel, localDirectoryTags, localDirectoryText } from '@/lib/teacher-directory-presentation';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { platformDisplayText } from '@/lib/platform-types';
 import { usePlatformSearchBinding } from '@/lib/platform-navigation-context';
 import './teacher-directory.css';
 
@@ -27,9 +28,9 @@ function DirectoryEntry({ entry, canEdit, isAdmin, scripts, showCourses, courses
   const lang = useLang();
   const Heading = primary ? 'h1' : 'h2';
   const name = localDirectoryText(entry.nameZh, entry.nameEn, lang);
-  const alternateName = [entry.nameZh, entry.nameEn].find((candidate) => candidate && candidate !== name);
+  const alternateName = [entry.nameZh, entry.nameEn].map(platformDisplayText).find((candidate) => candidate && candidate !== name);
   const location = localDirectoryText(entry.locationZh, entry.locationEn, lang);
-  const tags = localDirectoryTags(entry.specialtiesZh, entry.specialtiesEn, lang);
+  const tags = localDirectoryTags(entry.specialtiesZh, entry.specialtiesEn, lang).map(platformDisplayText);
   const contacts = CONTACT_FIELDS.flatMap((field) => {
     const value = entry.contacts[field.key];
     return value ? [{ ...field, value, href: directoryContactHref(field.key, value) }] : [];
@@ -180,7 +181,7 @@ function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId 
         if (key) locations.set(key, localDirectoryText(entry.locationZh.trim(), entry.locationEn.trim()));
         for (const tag of localDirectoryTags(entry.specialtiesZh, entry.specialtiesEn)) {
           const value = facetKey(tag);
-          if (value) specialties.set(value, tag.trim());
+          if (value) specialties.set(value, platformDisplayText(tag.trim()));
         }
       }
     }

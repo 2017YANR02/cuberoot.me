@@ -137,6 +137,7 @@ interface Props {
   sceneRot?: { x: number; y: number; z: number };
   /** Sim NxN: float hints for faces hidden by the current view. */
   hintFacelets?: boolean;
+  focusXray?: boolean;
   /** Sim only: cap the reference view size without shrinking the canvas. */
   maxFramingEdge?: number;
   /** 从还原态演示输入的转动。记号教学用;公式预览默认仍从公式的逆状态开始。 */
@@ -195,6 +196,8 @@ interface Props {
   onStepChange?: (step: number) => void;
   /** Sim: the embedded scene is ready to receive scripted moves. */
   onReady?: () => void;
+  /** Only after continuous playback finishes, never on a manual seek or step. */
+  onPlaybackEnd?: () => void;
   /** Sim renderer only: update piece visibility without resetting playback. */
   stickeringAtStep?: (step: number) => import('@cuberoot/puzzle-render-core/engine/nxn/stickering').StickeringMaskFn;
   /** Sim 3x3: frame each daisy petal whose side matches the center below it. */
@@ -212,6 +215,7 @@ interface Props {
   size?: number;
   /** 撑满父容器(用 ResizeObserver 把像素尺寸直接写入 player),否则用 size 固定方形 */
   fillPane?: boolean;
+  squareStage?: boolean;
   /**
    * 用哪个引擎画。已具备完整公式预览契约的拼图默认走共享引擎。
    *
@@ -249,6 +253,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         focusStickers={props.ftoFocusStickers}
         onStepChange={props.onStepChange}
         onReady={props.onReady}
+        onPlaybackEnd={props.onPlaybackEnd}
         stepMarkers={props.stepMarkers}
         pauseAfterSteps={props.pauseAfterSteps}
         pauseAtStart={props.pauseAtStart}
@@ -257,7 +262,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         maxFramingEdge={props.maxFramingEdge}
         moveDurationMs={props.moveDurationMs ?? DEFAULT_FTO_MOVE_DURATION_MS}
         size={props.size}
-        fillPane={props.fillPane}
+        fillPane={props.fillPane} squareStage={props.squareStage}
       />
     );
   }
@@ -274,6 +279,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
       moveDurationMs,
       props.size ?? 260,
       props.fillPane ?? false,
+      props.squareStage ?? false,
       props.maxFramingEdge,
       props.showHands,
       props.sceneRot?.x, props.sceneRot?.y, props.sceneRot?.z,
@@ -293,6 +299,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         orientation={props.orientation}
         sceneRot={props.sceneRot}
         hintFacelets={props.hintFacelets}
+        focusXray={props.focusXray}
         maxFramingEdge={props.maxFramingEdge}
         additionalStickering={props.additionalStickering}
         hiddenStickers={props.hiddenStickers}
@@ -304,6 +311,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         stickerColorOverrides={props.stickerColorOverrides}
         onStepChange={props.onStepChange}
         onReady={props.onReady}
+        onPlaybackEnd={props.onPlaybackEnd}
         highlightDaisyAlignment={props.highlightDaisyAlignment}
         daisyAlignmentFace={props.daisyAlignmentFace}
         showHands={props.showHands}
@@ -324,7 +332,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         onBlockedUserLayerTurn={props.onBlockedUserLayerTurn}
         orbitSnapDegrees={props.orbitSnapDegrees}
         orbitSnapLocked={props.orbitSnapLocked}
-        moveDurationMs={moveDurationMs} size={props.size ?? 260} fillPane={props.fillPane}
+        moveDurationMs={moveDurationMs} size={props.size ?? 260} fillPane={props.fillPane} squareStage={props.squareStage}
         pauseAfterSteps={props.pauseAfterSteps}
         pauseAtStart={props.pauseAtStart}
         waitForTurnBeforeAdvance={props.waitForTurnBeforeAdvance}

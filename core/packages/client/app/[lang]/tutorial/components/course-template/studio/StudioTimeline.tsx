@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { tr } from '@/i18n/tr';
 import { calloutReadingMs, type TeachingCue, type Text } from '../lesson';
+import { useTimelineSort } from './useTimelineSort';
 import { bilingual as t } from './studio-model';
 import { packCueRows, segmentAtTime, shiftCueRange, type CueRange, type StageSegment, type StageTimelineItem } from './studio-stage-timeline';
 
@@ -55,8 +56,8 @@ function timeAtPixel(segments: readonly StageSegment[], edges: readonly number[]
   return Math.round(start + (end - start) * (x - edges[index]) / (edges[index + 1] - edges[index]));
 }
 
-export default function StudioTimeline({ items, segments, startLabel, cues, step, cursor, selected, preview, onSeek, onSelect,
-  onRange, onDragPreview, onPause, onPauseSeek }: {
+export default function StudioTimeline({ items, segments, startLabel, cues, step, cursor, selected, selectedItem, preview, onSeek, onSelect,
+  onReorder, onRange, onDragPreview, onPause, onPauseSeek }: {
   items: readonly StageTimelineItem[];
   segments: readonly StageSegment[];
   startLabel?: Text;
@@ -64,9 +65,11 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
   step: number;
   cursor: number;
   selected: string | undefined;
+  selectedItem?: number;
   preview: CueDragPreview | null;
   onSeek: (step: number) => void;
   onSelect: (cue: TimelineCue, time: number) => void;
+  onReorder: (from: number, boundary: number) => void;
   onRange: (cue: TimelineCue, range: CueRange) => void;
   onDragPreview: (preview: CueDragPreview | null) => void;
   onPause: (at: number, existing: boolean, durationMs?: number) => void;
@@ -78,7 +81,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
   const formulaTrack = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<number[]>([]);
-  const [chosenPause, setChosenPause] = useState<number>();
+  const sort = useTimelineSort(formulaTrack, scroller, edges, !!startLabel, onReorder);
   const duration = segments.at(-1)?.end ?? 0;
   const columnSizes = [3.25, ...items.map(item => Math.max(3.25, (pauseDuration(item) ?? 0) / calloutReadingMs * 6))];
   const blocks = cues.map(cue => preview?.id === cue.key ? { ...cue, ...preview.range } : cue);
@@ -101,9 +104,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
     return () => observer.disconnect();
   }, [items]);
 
-  const pauseIndex = chosenPause !== undefined && (chosenPause === step || chosenPause === step - 1)
-    && pauseDuration(items[chosenPause]) !== undefined ? chosenPause
-    : items[step - 1]?.kind === 'opening-pause' || items[step]?.kind !== 'pause' ? step - 1 : step;
+  const pauseIndex = selectedItem ?? (items[step - 1]?.kind === 'opening-pause' || items[step]?.kind !== 'pause' ? step - 1 : step);
   const pause = items[pauseIndex];
   const durationMs = pauseDuration(pause);
   const minimumMs = pause?.kind === 'opening-pause' ? pause.fixedMs + pause.readings * 100 : 100;
@@ -135,7 +136,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
     let next = timeAtPixel(segments, edges, x);
     let distance = 6;
     for (const [index, part] of segments.entries()) {
-      if (part.kind !== 'move') continue;
+      if (part.kind === 'scene') continue;
       const candidates = [[edges[index], part.start], [edges[index + 1], part.end]];
       if (current.edge === 'move') {
         const length = current.range.end - current.range.start;
@@ -151,11 +152,11 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
     }
     const range = shiftCueRange(current.range, next - anchor, current.edge, duration);
     const position = current.edge === 'end' ? Math.max(range.start, range.end - 1) : range.start;
+    onSelect(cue, position);
     if (commit) {
       onDragPreview(null);
       if (range.start !== current.range.start || range.end !== current.range.end) onRange(cue, range);
     } else onDragPreview({ id: cue.key, range });
-    onSelect(cue, position);
   }
 
   function scrollWhileDragging(pointer: number, x: number, cue: TimelineCue) {
@@ -202,7 +203,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
                 } else field.value = String(durationMs / 1000);
               }} />
           </label>
-          {pause.kind === 'pause' && <button type="button" className="studio-button" onClick={() => onPause(pauseIndex, true)}>{tr(t('删除停顿', 'Remove pause'))}</button>}
+          <button type="button" className="studio-button" onClick={() => onPause(pauseIndex, true)}>{tr(t('删除停顿', 'Remove pause'))}</button>
         </> : <button type="button" className="studio-button" onClick={() => onPause(step, false, 2000)}>
           {tr(t('插入停顿', 'Insert pause'))}
         </button>}
@@ -214,30 +215,30 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
         '--timeline-track-columns': columnSizes.map(size => `minmax(${size}rem, 1fr)`).join(' '),
       } as CSSProperties}>
         <span className="studio-timeline-name">{tr(t('公式', 'Algorithm'))}</span>
-        <div className="studio-timeline-track" ref={formulaTrack}>
-          <button type="button" className="studio-timeline-step" aria-pressed={step === 0}
-            aria-label={tr(startLabel ?? stepLabel(0, items))} onClick={() => { setChosenPause(undefined); onSeek(0); }}>{tr(startLabel ?? t('起点', 'Start'))}</button>
+        <div className="studio-timeline-track" ref={formulaTrack}
+          style={sort.marker !== undefined ? { '--drop-left': `${sort.marker}px` } as CSSProperties : undefined}
+          data-sorting={sort.marker !== undefined || undefined}>
+          <button type="button" {...sort.bind(-1)} className="studio-timeline-step" aria-pressed={!selected && selectedItem === undefined && step === 0}
+            aria-label={tr(startLabel ?? stepLabel(0, items))} onClick={() => onSeek(0)}>{tr(startLabel ?? t('起点', 'Start'))}</button>
           {items.map((item, index) => {
             const ms = pauseDuration(item);
             return ms !== undefined
-            ? <button key={index} type="button" className="studio-timeline-step studio-timeline-pause"
-              aria-pressed={index === pauseIndex}
+            ? <button key={index} type="button" {...sort.bind(index)} className="studio-timeline-step studio-timeline-pause"
+              aria-pressed={!selected && index === selectedItem}
               aria-label={tr(t(`停顿 ${ms / 1000} 秒`, `Pause ${ms / 1000} s`))}
               onClick={() => {
-                setChosenPause(index);
                 onPauseSeek(item.kind === 'opening-pause' ? index + 1 : index, index);
               }}
               onKeyDown={event => {
                 if (item.kind !== 'pause' || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
                 event.preventDefault();
-                setChosenPause(index);
                 onPauseSeek(event.key === 'ArrowLeft' ? index : index + 1, index);
               }}>
               {tr(t(`停 ${ms / 1000} 秒`, `Wait ${ms / 1000} s`))}
             </button>
-            : <button key={index} type="button" className="studio-timeline-step"
-              aria-pressed={index + 1 === step} aria-label={tr(stepLabel(index + 1, items))}
-              onClick={() => { setChosenPause(undefined); onSeek(index + 1); }}>
+            : <button key={index} type="button" {...sort.bind(index)} className="studio-timeline-step"
+              aria-pressed={!selected && index === selectedItem} aria-label={tr(stepLabel(index + 1, items))}
+              onClick={() => onSeek(index + 1)}>
               {item.kind === 'move' ? item.move : item.kind === 'checkpoint' ? tr(item.label) : null}
             </button>;
           })}
@@ -261,7 +262,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
                 onPointerDown={event => beginDrag(event, cue, edge)} onKeyDown={event => nudge(event, cue, edge)} />;
               return <div key={key} className="studio-timeline-cue" data-kind={cue.kind} data-selected={isSelected}
                 data-point={start === end || undefined} style={{ gridRow: rowsByKey.get(key), gridColumn: '1 / -1',
-                  justifySelf: 'start', marginInlineStart: left, width }}
+                  justifySelf: 'start', marginInlineStart: left + sort.shift(start === duration ? segments.length - 1 : segmentAtTime(segments, start)), width }}
                 onPointerMove={event => {
                   updateDrag(event.pointerId, event.clientX, cue, false);
                   scrollWhileDragging(event.pointerId, event.clientX, cue);
@@ -276,7 +277,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
                 }}>
                 {isSelected && duration > 0 && handle('start')}
                 <button type="button" className="studio-timeline-cue-label" aria-pressed={isSelected}
-                  aria-label={`${cue.label} ${label}`} onPointerDown={event => beginDrag(event, cue, 'move')}
+                  aria-label={tr({ zh: `${cue.label}，${label}`, en: `${cue.label}, ${label}` })} onPointerDown={event => beginDrag(event, cue, 'move')}
                   onClick={event => { if (!event.detail || !suppressClick.current) onSelect(cue, cue.start); }}
                   onKeyDown={event => nudge(event, cue, 'move')}>
                   <span>{cue.label}</span><span>{label}</span>

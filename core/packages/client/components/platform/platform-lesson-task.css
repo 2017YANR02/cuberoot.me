@@ -1,18 +1,24 @@
 .platform-classroom-task, .platform-home-tasks { display: grid; gap: 8px; min-width: 0; }
 .platform-classroom-task { padding-block: 12px; border-block-end: 1px solid var(--border-default); }
 .platform-classroom-task small, .platform-classroom-task .study-task-count, .platform-task-retry { color: var(--muted-foreground); font-size: .875rem; }
-.platform-lesson-task {
+.platform-lesson-task .platform-task-row {
   display: grid;
+  text-decoration: none;
+  color: var(--foreground);
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px 14px;
   align-items: center;
   min-width: 0;
   padding-block: 13px;
 }
+.platform-lesson-task a.platform-task-row:is(:hover, :focus-visible) .platform-task-subject { color: var(--accent); }
+.platform-course-lesson-rows :is(.platform-task-heading, .platform-assignment-list) { margin-inline: 12px; }
+.platform-course-lesson-rows .platform-assignment-list { margin-block-end: 12px; }
+.platform-course-lesson-rows .platform-task-heading { margin-block-start: 6px; color: var(--muted-foreground); font-size: .875rem; }
 .platform-lesson-task + .platform-lesson-task { border-block-start: 1px solid var(--border-default); }
 .platform-task-puzzle { display: grid; font-size: 1.625rem; color: var(--accent); }
 .platform-task-copy { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
-.platform-task-copy strong { font-size: 1rem; color: var(--foreground); text-decoration: none; font-weight: 620; }
+.platform-task-copy .platform-task-subject { font-size: 1rem; color: var(--foreground); text-decoration: none; font-weight: 620; }
 
 .platform-task-copy > span, .platform-task-meter { font-size: .875rem; font-variant-numeric: tabular-nums; }
 .platform-task-meter { display: flex; gap: 10px; align-items: center; color: var(--muted-foreground); flex-wrap: wrap; }
@@ -25,7 +31,7 @@
 ol.platform-assignment-list { list-style: none; margin: 0; padding: 0; min-width: 0; }
 .platform-task-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; }
 .platform-home-tasks .study-heading { flex-wrap: wrap; gap: 4px 10px; }
-.platform-home-tasks .study-task.platform-home-lesson {
+.study-task.platform-home-lesson {
   grid-template-columns: var(--task-media-width) minmax(0, 1fr) auto;
   text-decoration: none; color: var(--foreground);
 }
@@ -33,10 +39,19 @@ ol.platform-assignment-list { list-style: none; margin: 0; padding: 0; min-width
 .platform-home-tasks .compact-select-trigger { min-height: 44px; font-size: .875rem; }
 .platform-lesson-task .platform-home-secondary { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; white-space: nowrap; }
 .platform-home-lesson-menu { max-width: min(92vw, 28rem); }
-.platform-home-lesson-menu [role=option] { white-space: normal; overflow-wrap: anywhere; }
+.platform-home-lesson-menu [role=option] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.platform-home-lesson-menu small { display: block; }
+.platform-home-lesson-menu [role=option] > span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .platform-task-retry { display: flex; align-items: center; gap: 12px; }
 @media (max-width: 540px) {
-  .platform-lesson-task { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .platform-lesson-task .platform-task-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
   .platform-task-puzzle { display: none; }
   .platform-task-meter { font-size: .8125rem; }
   .platform-task-meter progress { width: min(30%, 88px); }
@@ -44,14 +59,14 @@ ol.platform-assignment-list { list-style: none; margin: 0; padding: 0; min-width
 }
 
 .platform-task-puzzle > span { font-size: .875rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
-.platform-task-target { display: flex; align-items: baseline; gap: 1px 12px; flex-wrap: wrap; }
-.platform-task-target small { color: var(--muted-foreground); font-size: .875rem; text-wrap: balance; word-break: keep-all; }
+.platform-task-target { display: grid; min-width: 0; gap: 3px; line-height: 1.45; }
+.platform-task-target small { color: var(--muted-foreground); font-size: .875rem; font-weight: 400; }
+.platform-task-target .platform-inline-facts > span { word-break: keep-all; text-wrap: balance; }
 .platform-home-tasks .platform-task-heading .compact-select { width: max-content; align-self: center; }
-.platform-home-tasks .platform-task-heading { flex-wrap: nowrap; }
 .platform-home-tasks .study-heading { min-height: 36px; }
 .platform-assignment-list .platform-task-complete { white-space: nowrap; }
 @media (max-width: 540px) {
-  .platform-task-target { display: grid; gap: 2px; }
+  .platform-task-target { gap: 2px; }
   .platform-task-target small { font-size: .8125rem; }
   .platform-lesson-task .platform-task-copy { gap: 4px; }
   .platform-home-tasks .platform-task-heading { gap: 8px; }

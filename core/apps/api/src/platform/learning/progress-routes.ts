@@ -1,5 +1,5 @@
 import { requirePlatformActor } from '../auth.js';
-import { courseEntitlementPredicate, platformQuery, platformDb, withIdempotency, enqueuePlatformEvent, sendMutation } from '../db.js';
+import { publicCourse, courseEntitlementPredicate, platformQuery, platformDb, withIdempotency, enqueuePlatformEvent, sendMutation } from '../db.js';
 import { badRequest } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { awardLearningPoints } from '../learning_completion.js';
@@ -26,7 +26,7 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
     const rows = await platformQuery<{ trialHistory?: boolean } & Record<string, unknown>>(platformDb(), `
       ${includeTrialHistory ? trialHistory : ''}
       SELECT p.lesson_id::text AS id, p.lesson_id::text AS "lessonId",
-             lesson.course_id::text AS "courseId", p.lesson_revision AS "lessonRevision",
+             lesson.course_id::text AS "courseId", ${publicCourse('course')} AS "isPublic", p.lesson_revision AS "lessonRevision",
              p.status, p.progress_bps AS "progressBps", p.position_seconds AS "positionSeconds",
              p.started_at AS "startedAt", p.completed_at AS "completedAt", p.updated_at AS "updatedAt",
              COALESCE(NULLIF(lr.title_zh, ''), lr.title_en) AS title
@@ -40,7 +40,7 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
                    SELECT 1 FROM platform_courses course
                    JOIN platform_course_revisions revision
                      ON revision.course_id = course.id AND revision.revision = course.current_revision
-                   WHERE course.id = sc.course_id AND course.is_public AND course.status IN ('published', 'unlisted')
+                   WHERE course.id = sc.course_id AND ${publicCourse('course')}
                  ) OR NOT EXISTS (
                    SELECT 1 FROM platform_lessons lesson
                    WHERE lesson.course_id = sc.course_id AND lesson.status = 'published'
@@ -54,6 +54,7 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
                )) AS "trialHistory"` : ''}
       FROM platform_lesson_progress p
       JOIN platform_lessons lesson ON lesson.id = p.lesson_id
+      JOIN platform_courses course ON course.id=lesson.course_id
       LEFT JOIN platform_lesson_revisions lr
         ON lr.lesson_id = p.lesson_id AND lr.revision = p.lesson_revision
       WHERE p.user_id = $1

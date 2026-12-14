@@ -68,7 +68,7 @@ function machineConfig(): TimerMachineConfig {
 export function useTimer(
   onSolve?: (result: SolveResult) => void,
   onStart?: (startedAtMs: number, cubeStart?: TimerMachineState['cubeStart']) => void,
-  configOverride?: () => Partial<TimerMachineConfig>,
+  configOverride?: () => Partial<TimerMachineConfig> & { holdMs?: number },
 ): TimerHandle {
   const onSoundTransition = useTimerSoundFeedback(timerSound);
   const initial = useRef<TimerMachineState>(initialTimerMachineState());
@@ -156,7 +156,7 @@ export function useTimer(
             currentConfig(),
           );
           commitState(transition.state);
-        }, usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : getSettings().holdMs);
+        }, currentConfig().holdMs ?? (usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : getSettings().holdMs));
       } else if (effect === 'hold-cancelled') {
         stopHoldTimer();
       } else if (effect === 'run-started') {

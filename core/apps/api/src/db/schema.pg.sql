@@ -1202,7 +1202,7 @@ CREATE TABLE platform_courses (
   -- 0361_platform_course_presentation_defaults.sql
   presentation_defaults JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(presentation_defaults) = 'object'),
   is_public BOOLEAN NOT NULL DEFAULT TRUE,
-  CONSTRAINT platform_courses_listed_only CHECK (is_public AND status <> 'unlisted')
+  CONSTRAINT platform_courses_listed_only CHECK (status <> 'unlisted')
 );
 CREATE INDEX idx_platform_courses_public ON platform_courses(status, published_at DESC, id)
   WHERE status IN ('published', 'unlisted');
@@ -10367,6 +10367,18 @@ CREATE TABLE platform_timer_assignment_attempts (
 );
 CREATE INDEX idx_platform_timer_assignment_progress
   ON platform_timer_assignment_attempts(user_id, lesson_id, task_version) INCLUDE (qualified, created_at);
+
+-- A manual completion is not a solve and never changes the measured totals.
+CREATE TABLE platform_timer_manual_completions (
+  user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  lesson_id UUID NOT NULL,
+  task_version UUID NOT NULL,
+  lesson_revision INTEGER NOT NULL,
+  completed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (user_id, lesson_id, task_version),
+  FOREIGN KEY (lesson_id, lesson_revision)
+    REFERENCES platform_lesson_revisions(lesson_id, revision) ON DELETE RESTRICT
+);
 
 CREATE TABLE platform_learning_stage_preferences (
   user_id BIGINT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,

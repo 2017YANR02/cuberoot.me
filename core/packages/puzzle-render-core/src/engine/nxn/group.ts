@@ -226,7 +226,7 @@ export default class CubeGroup extends THREE.Group {
         if (this.panel.geometry !== Cubelet._PANEL) { this.panel.geometry = Cubelet._PANEL; this.panel.scale.copy(this.boxScale); }
         this.panel.material = Cubelet._PANEL_MAT;       // 深色盒,无 offset,不戳穿实心块
       }
-      this.panel.visible = true;
+      this.panel.visible = !ir.hasFocusXray;
     }
     return true;
   }

@@ -18,7 +18,7 @@
   line-height: 1.4;
   text-wrap: pretty;
 }
-.platform-main .platform-course-catalog-courses .platform-course-card-label,
+.platform-main .platform-course-catalog-courses .platform-catalog-card-labels .platform-course-card-label,
 .platform-course-overview .platform-course-overview-labels .platform-course-card-label {
   padding: 0;
   background: none;
@@ -27,6 +27,11 @@
   font-size: .8125rem;
   font-weight: 450;
   color: var(--muted-foreground);
+}
+.platform-main .platform-course-catalog-courses .platform-catalog-card-labels,
+.platform-course-overview-labels .platform-course-card-labels {
+  gap: 3px 12px;
+  flex-wrap: wrap;
 }
 .platform-main .platform-course-catalog-courses .platform-course-card-label[data-trial] {
   color: var(--accent);
@@ -46,7 +51,7 @@
     width: clamp(100px, 34vw, 144px);
     border-radius: 10px;
   }
-  .platform-main .platform-course-catalog-courses .platform-course-card-label { font-size: .75rem; }
+  .platform-main .platform-course-catalog-courses .platform-catalog-card-labels .platform-course-card-label { font-size: .75rem; }
   .platform-main .platform-course-catalog-courses .platform-course-card-body .platform-course-card-byline { font-size: .8125rem; }
 }
 
@@ -125,4 +130,18 @@
   .platform-course-toolbar .platform-filter-control { padding: 0; border: 0; }
   .platform-course-toolbar .platform-filter-trigger { min-width: 44px; min-height: 44px; }
   .platform-course-toolbar .platform-filter-panel { box-sizing: border-box; }
+}
+
+/* Short puzzle lists fit in the sheet without a second scrolling area. */
+.platform-filter-chips.platform-filter-scroll {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  max-height: none;
+}
+.platform-filter-chips.platform-filter-scroll .platform-filter-option {
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 6px;
+  gap: 4px;
+  overflow-wrap: anywhere;
 }

@@ -39,6 +39,22 @@ export const EVENT_DISPLAY_EN: Record<string, string> = {
   'funny': 'Funny',
 };
 
+// DISPLAY_EN is deliberately compact — it has to fit in chips, table headers and
+// event selectors, so 'minx' is 'Mega' and '333' is '3×3'. Those abbreviations
+// are wrong in prose and worse in a page title: nobody searches for "Mega
+// algorithms", and '×' is not the character anyone types. This table overrides
+// ONLY the ids whose written-out name differs; everything else falls through to
+// DISPLAY_EN, so there is still one place that knows how events are named.
+// Chinese needs no equivalent — EVENT_DISPLAY_ZH already carries the words people use.
+export const EVENT_PROSE_EN: Record<string, string> = {
+  '333': '3x3', '222': '2x2', '444': '4x4', '555': '5x5', '666': '6x6', '777': '7x7',
+  '333bf': '3x3 Blindfolded', '444bf': '4x4 Blindfolded', '555bf': '5x5 Blindfolded',
+  '333mbf': '3x3 Multi-Blind', '333oh': '3x3 One-Handed', '333fm': '3x3 Fewest Moves',
+  '333ft': '3x3 With Feet',
+  'minx': 'Megaminx', 'pyram': 'Pyraminx', 'clock': "Rubik's Clock", 'sq1': 'Square-1',
+  'master_tetraminx': 'Master Tetraminx',
+};
+
 // NOTE: 仓库里历史上有 3 套短名约定，全部归一化到 WCA 标准 id（333 / 222 / 333oh ...）
 //   - recon 数据：3x3 / 2x2 / 3bld / oh / mbld / pyra / mega / fmc ...
 //   - upcoming_comps：3 / 2 / 3bf / fm / py / sk / minx / mbf ...

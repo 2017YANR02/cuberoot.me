@@ -1,5 +1,5 @@
 import { type PlatformActor } from '../auth.js';
-import { type PlatformDb, platformQuery, requireCourseOwner } from '../db.js';
+import { type PlatformDb, platformQuery, publicCourse, requireInstructor, requireCourseOwner } from '../db.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { resourceId } from '../validation.js';
 import { type Context } from 'hono';
@@ -26,8 +26,10 @@ async function courseId(db: PlatformDb, key: string, lock = false): Promise<stri
 }
 
 export async function authorizeCourseWrite(db: PlatformDb, actor: PlatformActor, key: string, lock = false): Promise<string> {
+  // Revocation locks the instructor before the course and then the ownership.
+  if (lock && !actor.isAdmin) await requireInstructor(db, actor, true);
   const id = await courseId(db, key, lock);
-  if (!actor.isAdmin) await requireCourseOwner(db, actor, id);
+  if (!actor.isAdmin) await requireCourseOwner(db, actor, id, lock);
   return id;
 }
 
@@ -39,17 +41,12 @@ export async function requireUnarchivedCourse(db: PlatformDb, id: string, lock =
   if (course.status === 'archived') conflict('Deleted courses cannot be restored');
 }
 
-export async function assertCourseSlugAvailable(db: PlatformDb, slug: string, id: string | null, checkPending = true): Promise<void> {
+export async function assertCourseSlugAvailable(db: PlatformDb, slug: string, id: string | null): Promise<void> {
   await platformQuery(db, 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`platform-course-slug:${slug}`]);
   const [taken] = await platformQuery(db, `
     SELECT 1 FROM platform_courses WHERE slug=$1 AND id IS DISTINCT FROM $2::uuid
-    UNION ALL
-    SELECT 1 FROM platform_content_reviews review JOIN platform_courses course ON course.id=review.course_id
-    WHERE $3::boolean AND review.lesson_id IS NULL AND review.status='pending' AND course.status<>'archived'
-      AND review.base_revision=course.current_revision AND review.metadata->>'slug'=$1
-      AND course.id IS DISTINCT FROM $2::uuid
     LIMIT 1
-  `, [slug, id, checkPending]);
+  `, [slug, id]);
   if (taken) conflict('Course URL identifier is already in use');
 }
 
@@ -82,9 +79,10 @@ export async function isCoursePublisher(db: PlatformDb, courseId: string, userId
 }
 
 export async function authorizePublishedCourseCover(db: PlatformDb, actor: PlatformActor, key: string, lock = false): Promise<string> {
+  if (lock) await requireInstructor(db, actor, true);
   const [course] = await platformQuery<{ id: string }>(db, `
-    SELECT id::text AS id FROM platform_courses
-    WHERE (id::text = $1 OR slug = $1) AND is_public AND status IN ('published', 'unlisted')
+    SELECT c.id::text AS id FROM platform_courses c
+    WHERE (c.id::text = $1 OR c.slug = $1) AND ${publicCourse('c', true)}
     ${lock ? 'FOR UPDATE' : ''}
   `, [key]);
   if (!course) notFound('Course');

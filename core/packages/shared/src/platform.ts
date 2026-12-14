@@ -1,12 +1,22 @@
 import { platformDrills } from './platform-drills';
 export { platformDrills, type PlatformDrill } from './platform-drills';
-import { WCA_TIMED_EVENT_ORDER } from './wca_events';
+import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, EVENT_PROSE_EN, WCA_TIMED_EVENT_ORDER } from './wca_events';
 import type { AssessmentSolve } from './timer/stage-assessment';
 
 /** Shared request contracts for the main-site Platform domain. */
 export const PLATFORM_TIMER_EVENTS: readonly string[] = WCA_TIMED_EVENT_ORDER;
 
 export const PLATFORM_MAX_LESSON_TASKS = 20;
+
+// Bind a signature to the exact bilingual pledge displayed at application time.
+export const PLATFORM_INSTRUCTOR_PLEDGE_VERSION = '2026-12-13';
+
+export function signedInstructorPledge(snapshot: unknown): boolean {
+  if (!snapshot || typeof snapshot !== 'object') return false;
+  const { pledgeAccepted, pledgeVersion, pledgeAcceptedAt } = snapshot as Record<string, unknown>;
+  return pledgeAccepted === true && pledgeVersion === PLATFORM_INSTRUCTOR_PLEDGE_VERSION
+    && typeof pledgeAcceptedAt === 'string' && Number.isFinite(Date.parse(pledgeAcceptedAt));
+}
 
 export interface PlatformTimerTask {
   /** Opaque source reference for editing an existing rule, never a score. */
@@ -18,37 +28,58 @@ export interface PlatformTimerTask {
   /** Older lessons without a drill always time a full solve. */
   drill?: string;
   maxGapMs?: number;
+  /** Lower bound for speed training. Legacy slow-turn rules retain their ceiling. */
+  minTps?: number;
   maxTps?: number;
 }
 
 export interface PlatformTimerAssignment {
+  /** An existing grant may still allow private practice after delisting. */
+  isPublic?: boolean;
   courseId: string;
   courseTitleZh?: string;
   courseTitleEn?: string;
   taskIndex?: number;
   taskCount?: number;
   completedAt?: string | null;
+  completionMethod?: 'automatic' | 'manual' | null;
   lessonId: string;
   titleZh: string;
   titleEn: string;
   taskVersion: string;
-  /** Issued per learner and attempt for move-verified slow solves. */
+  /** Issued per learner and attempt for move-verified solves. */
   continuityScramble?: string;
   timerTask: PlatformTimerTask;
   attemptCount: number;
   qualifiedCount: number;
+  /** Qualifying turns assessed by the learner when sensors weren't used. */
+  selfReportedCount?: number;
   completed: boolean;
+}
+
+export function platformTraceSupported(eventId: string, drill?: string): boolean {
+  if (eventId === 'pyram') return drill === 'v';
+  return ['222', '333', '333oh', '444', '555', '666', '777'].includes(eventId);
+}
+
+/** These targets need a trace for automatic evaluation, not for ordinary timing. */
+export function platformTaskRequiresTrace(task: PlatformTimerTask) {
+  return task.minTps !== undefined || task.maxTps !== undefined || task.maxGapMs !== undefined;
 }
 
 export function isPlatformTimerTask(value: unknown): value is PlatformTimerTask {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const { eventId, targetCount, maxMs, drill = 'full', maxTps, maxGapMs } = value as PlatformTimerTask;
+  const task = value as PlatformTimerTask;
+  const { eventId, targetCount, maxMs, drill = 'full', minTps, maxTps, maxGapMs } = task;
   if (!platformDrills(eventId).some(item => item.id === drill)) return false;
-  if (drill === 'slow') {
-    if (maxMs !== null || typeof maxGapMs !== 'number' || maxGapMs < 200 || maxGapMs > 5000 || maxGapMs % 10 !== 0
-      || typeof maxTps !== 'number' || maxTps < 1 || maxTps > 8 || !Number.isInteger(maxTps * 10)
-      || maxGapMs * maxTps <= 1000) return false;
-  } else if (maxGapMs !== undefined || maxTps !== undefined) return false;
+  if (drill === 'slow' && !platformTaskRequiresTrace(task)) return false;
+  if (platformTaskRequiresTrace(task) && !platformTraceSupported(eventId, drill)) return false;
+  for (const rate of [minTps, maxTps]) {
+    if (rate !== undefined && (typeof rate !== 'number' || rate < 0.1 || rate > 30 || !Number.isInteger(rate * 10))) return false;
+  }
+  if (maxGapMs !== undefined && (!Number.isInteger(maxGapMs) || maxGapMs < 10 || maxGapMs > 60000 || maxGapMs % 10 !== 0)) return false;
+  if (maxTps !== undefined && ((minTps !== undefined && minTps > maxTps)
+    || (maxGapMs !== undefined && maxGapMs * maxTps < 1000))) return false;
   return PLATFORM_TIMER_EVENTS.includes(eventId)
     && Number.isInteger(targetCount) && targetCount >= 1 && targetCount <= 1000
     && (maxMs === null || (Number.isInteger(maxMs) && maxMs > 0 && maxMs <= 86_400_000 && maxMs % 10 === 0));
@@ -69,31 +100,40 @@ export function platformContinuityTurnValid(order: number, token: string) {
 }
 
 export interface PlatformMoveTrace {
+  /** Zero-based issued round. Absent on legacy slow-turn clients. */
+  attemptIndex?: number;
+  /** One or more intermediate turns were recovered from device history. */
+  estimatedTime?: boolean;
   moves: string[];
   moveTimesMs: number[];
   scramble: string;
 }
 
 export function platformContinuity(ms: number, times: readonly number[]) {
-  if (!Array.isArray(times) || times.length < 2 || times.length > 2000 || times[0] !== 0
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 86_400_000
+    || !Array.isArray(times) || times.length < 2 || times.length > 2000 || times[0] !== 0
     || times[times.length - 1] !== ms) return null;
   let longestGapMs = 0;
   for (let i = 1; i < times.length; i++) {
-    if (!Number.isInteger(times[i]) || times[i] <= times[i - 1]) return null;
+    if (!Number.isInteger(times[i]) || times[i] < times[i - 1]) return null;
     longestGapMs = Math.max(longestGapMs, times[i] - times[i - 1]);
   }
   return { longestGapMs, tps: (times.length - 1) * 1000 / ms };
 }
 
 /** Compare the actual elapsed time including inspection penalties, never a rounded display or average. */
-export function platformTaskQualifies(task: PlatformTimerTask, { ms, penalty }: AssessmentSolve, times?: readonly number[]): boolean {
-  if (task.drill === 'slow') {
-    const metrics = times && platformContinuity(ms, times);
-    return !!metrics && penalty === 'ok' && ms <= 86_400_000
-      && metrics.longestGapMs <= task.maxGapMs! && metrics.tps <= task.maxTps!;
-  }
+export function platformTimeQualifies(task: PlatformTimerTask, { ms, penalty }: AssessmentSolve): boolean {
   return Number.isSafeInteger(ms) && ms > 0 && ms <= 86_400_000 && (penalty === 'ok' || penalty === '+2')
     && (task.maxMs === null || ms + (penalty === '+2' ? 2000 : 0) <= task.maxMs);
+}
+
+export function platformTaskQualifies(task: PlatformTimerTask, solve: AssessmentSolve & { selfQualified?: boolean }, times?: readonly number[]): boolean {
+  if (!platformTimeQualifies(task, solve)) return false;
+  if (!times) return !platformTaskRequiresTrace(task) || solve.selfQualified === true;
+  const metrics = platformContinuity(solve.ms, times);
+  return !!metrics && (task.maxGapMs === undefined || metrics.longestGapMs <= task.maxGapMs)
+    && (task.minTps === undefined || metrics.tps >= task.minTps)
+    && (task.maxTps === undefined || metrics.tps <= task.maxTps);
 }
 
 export const PLATFORM_CURRENCIES = ['CNY', 'USD'] as const;
@@ -140,6 +180,36 @@ export function isPlatformHomepageCover(value: string): boolean {
 
 export type PlatformCurrency = typeof PLATFORM_CURRENCIES[number];
 export type PlatformCourseStatus = typeof PLATFORM_COURSE_STATUSES[number];
+
+// Only catalog-owned patterns are evaluated. Keep the syntax portable between
+// JavaScript and PostgreSQL, with specialty events ahead of their cube sizes.
+const courseAliases: Record<string, string[]> = {
+  '333oh': ['one-handed', 'one handed'], '333bf': ['三阶盲拧', '3x3x3 blindfolded'],
+  '444bf': ['四阶盲拧', '4x4x4 blindfolded'], '555bf': ['五阶盲拧', '5x5x5 blindfolded'],
+  '333mbf': ['多颗盲拧', 'multi-blind'], sq1: ['square 1', 'square1'],
+};
+
+export const PLATFORM_COURSE_PUZZLES = Object.entries(EVENT_DISPLAY_ZH).map(([id, zh]) => {
+  const names = [...new Set([zh, EVENT_DISPLAY_EN[id], EVENT_PROSE_EN[id], ...(courseAliases[id] ?? [])].filter(Boolean))];
+  const variants = names.map(name => {
+    const literal = name.toLowerCase().replaceAll('×', 'x').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return /^[a-z0-9]/.test(literal) ? `(^|[^a-z0-9])${literal}([^a-z0-9]|$)` : literal;
+  });
+  return { id, pattern: variants.join('|'), names };
+}).sort((a, b) => Number(/^\d+$/.test(a.id)) - Number(/^\d+$/.test(b.id))
+  || EVENT_DISPLAY_ZH[b.id].length - EVENT_DISPLAY_ZH[a.id].length);
+
+const techniquePattern = '(^|[^a-z])(cfop|f2l|pll|oll)([^a-z]|$)|层先法|魔方记号';
+export const PLATFORM_COURSE_TITLE_RULES = [
+  ...PLATFORM_COURSE_PUZZLES.map(({ id, pattern }) => ({ id, pattern })),
+  { id: '333', pattern: techniquePattern },
+];
+const titleMatchers = PLATFORM_COURSE_TITLE_RULES.map(({ id, pattern }) => ({ id, regex: new RegExp(pattern) }));
+
+export function inferPlatformCoursePuzzle(title: string): string | undefined {
+  const normalized = title.toLowerCase().replaceAll('×', 'x');
+  return titleMatchers.find(({ regex }) => regex.test(normalized))?.id;
+}
 
 /** Existing introduction lessons keep their distinct section and access policy. */
 export function isPlatformIntroductionLesson(lesson: Readonly<Record<string, unknown>>): boolean {

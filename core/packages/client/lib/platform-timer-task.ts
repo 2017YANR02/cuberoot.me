@@ -1,27 +1,47 @@
-import { platformDrills, type PlatformMoveTrace, isPlatformTimerTask, type PlatformTimerAssignment, type PlatformTimerTask } from '@cuberoot/shared/platform';
+import { type PlatformDrill, type PlatformMoveTrace, isPlatformTimerTask, type PlatformTimerAssignment, type PlatformTimerTask } from '@cuberoot/shared/platform';
 import type { AssessmentSolve } from '@cuberoot/shared/timer/stage-assessment';
 import { persistItem } from './safe-storage';
 import { tr } from '@/i18n/tr';
-import { eventDisplayName } from './wca-events';
 import { platformLearningRequest } from './platform-learning';
 
-export function platformTaskGoal(task: PlatformTimerTask, isZh: boolean, showDrill = true): string {
-  const event = eventDisplayName(task.eventId, isZh);
-  const count = task.targetCount;
-  const drill = platformDrills(task.eventId).find(row => row.id === task.drill);
-  const label = showDrill && drill && drill.id !== 'full' ? ' ' + tr(drill, isZh ? 'zh' : 'en') : '';
-  if (task.drill === 'slow') {
-    const gap = task.maxGapMs! / 1000;
-    return tr({
-      zh: `${event}${label} ${count} 把 停顿 ≤ ${gap} 秒 平均 ≤ ${task.maxTps} TPS`,
-      en: `${event}${label} ${count} ${count === 1 ? 'solve' : 'solves'} Gaps ≤ ${gap}s Avg ≤ ${task.maxTps} TPS`,
-    }, isZh ? 'zh' : 'en');
-  }
-  const limit = task.maxMs === null ? null : task.maxMs / 1000;
-  return tr({
-    zh: `${event}${label} ${count} 把${limit === null ? '' : ` 每把 ≤ ${limit} 秒`}`,
-    en: `${event}${label} ${count} ${count === 1 ? 'solve' : 'solves'}${limit === null ? '' : ` ≤ ${limit}s each`}`,
-  }, isZh ? 'zh' : 'en');
+export function platformTaskLimits(task: PlatformTimerTask, isZh: boolean) {
+  const { maxMs, minTps, maxTps, maxGapMs } = task;
+  const lang = isZh ? 'zh' : 'en';
+  return [
+    maxMs !== null && tr({ zh: `每把 ≤ ${maxMs / 1000} 秒`, en: `≤ ${maxMs / 1000}s each` }, lang),
+    maxGapMs !== undefined && tr({ zh: `停顿 ≤ ${maxGapMs / 1000} 秒`, en: `Gaps ≤ ${maxGapMs / 1000}s` }, lang),
+    minTps !== undefined && tr({ zh: `平均 ≥ ${minTps} TPS`, en: `Avg ≥ ${minTps} TPS` }, lang),
+    maxTps !== undefined && tr({ zh: `平均 ≤ ${maxTps} TPS`, en: `Avg ≤ ${maxTps} TPS` }, lang),
+  ].filter((limit): limit is string => typeof limit === 'string');
+}
+
+export function platformDrillName(drill: PlatformDrill, isZh: boolean) {
+  const lang = isZh ? 'zh' : 'en';
+  const label = tr(drill, lang);
+  const method = drill.method === 'Roux' ? tr({ zh: '桥式', en: 'Roux' }, lang) : drill.method;
+  return method && !label.startsWith(method) ? `${method} ${label}` : label;
+}
+
+// Invalidate instead of broadcasting account data. Each view reads its own authorized projection.
+const changed = 'cuberoot:lesson-homework';
+export function notifyHomework() {
+  window.dispatchEvent(new Event(changed));
+  persistItem(changed, String(performance.timeOrigin + performance.now()));
+}
+
+export function subscribeHomework(listener: () => void) {
+  const storage = (event: StorageEvent) => { if (event.key === changed) listener(); };
+  const restore = (event: PageTransitionEvent) => { if (event.persisted) listener(); };
+  window.addEventListener(changed, listener);
+  window.addEventListener('storage', storage);
+  window.addEventListener('pageshow', restore);
+  window.addEventListener('focus', listener);
+  return () => {
+    window.removeEventListener(changed, listener);
+    window.removeEventListener('storage', storage);
+    window.removeEventListener('pageshow', restore);
+    window.removeEventListener('focus', listener);
+  };
 }
 
 export const lastHomeworkKey = (owner: string) => `cuberoot:platform:last-task-lesson:${owner}`;
@@ -60,8 +80,16 @@ export async function loadLessonTask(lessonId: string, signal?: AbortSignal, ver
 }
 
 export async function submitLessonAttempt(lessonId: string,
-  body: AssessmentSolve & { taskVersion: string; eventId: string; solveId: string; drill?: string; trace?: PlatformMoveTrace }, signal?: AbortSignal) {
+  body: AssessmentSolve & { taskVersion: string; eventId: string; solveId: string; drill?: string; selfQualified?: boolean; trace?: PlatformMoveTrace }, signal?: AbortSignal) {
   const task = await platformLearningRequest<PlatformTimerAssignment>(
     `/learning/lessons/${encodeURIComponent(lessonId)}/timer-task`, body, 'POST', signal, body.solveId);
+  return assignment(task, lessonId);
+}
+
+export async function completeLessonTask(lessonId: string, taskVersion: string, key: string, signal: AbortSignal) {
+  const task = await platformLearningRequest<PlatformTimerAssignment>(
+    `/learning/lessons/${encodeURIComponent(lessonId)}/timer-task`,
+    { taskVersion, completionMethod: 'manual' }, 'POST', signal, key);
+  if (task.taskVersion !== taskVersion || !task.completed) throw new Error('Lesson task changed');
   return assignment(task, lessonId);
 }

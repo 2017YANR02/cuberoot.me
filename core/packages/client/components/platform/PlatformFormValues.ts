@@ -15,6 +15,7 @@ export type LessonTimerTaskDraft = {
   maxSeconds: string | null;
   drill?: string;
   maxGapSeconds?: string;
+  minTps?: string;
   maxTps?: string;
 };
 
@@ -24,17 +25,26 @@ function exactMilliseconds(value: string | undefined) {
   return ms / 1000 === seconds ? ms : NaN;
 }
 
+export function lessonTaskRateEnabled(draft: LessonTimerTaskDraft) {
+  return draft.minTps !== undefined || draft.maxTps !== undefined;
+}
+
 export function lessonTimerTaskValue(draft: LessonTimerTaskDraft): PlatformTimerTask | undefined {
+  // Undefined means the switch is off. An empty string keeps the field editable
+  // in a saved draft, but an enabled range must have at least one bound.
+  const rate = lessonTaskRateEnabled(draft);
+  if (rate && !draft.minTps && !draft.maxTps) return undefined;
+  // Retain the original slow rule (and its version) while it has move limits.
+  const drill = draft.drill === 'slow' && !rate && draft.maxGapSeconds === undefined ? 'full' : draft.drill;
   const task = {
     ...(draft.taskKey !== undefined ? { taskKey: draft.taskKey } : {}),
     eventId: draft.eventId,
     targetCount: Number(draft.targetCount),
     maxMs: draft.maxSeconds === null ? null : exactMilliseconds(draft.maxSeconds),
-    ...(draft.drill !== undefined && draft.drill !== 'full' ? { drill: draft.drill } : {}),
-    ...(draft.drill === 'slow' ? {
-      maxGapMs: exactMilliseconds(draft.maxGapSeconds),
-      maxTps: Number(draft.maxTps),
-    } : {}),
+    ...(drill && drill !== 'full' ? { drill } : {}),
+    ...(draft.maxGapSeconds !== undefined && { maxGapMs: exactMilliseconds(draft.maxGapSeconds) }),
+    ...(draft.minTps && { minTps: Number(draft.minTps) }),
+    ...(draft.maxTps && { maxTps: Number(draft.maxTps) }),
   };
   return isPlatformTimerTask(task) ? task : undefined;
 }
@@ -61,10 +71,9 @@ export function initialValue(spec: FieldSpec, entity?: PlatformEntity): string |
     taskKey: value.taskKey,
     eventId: value.eventId, targetCount: String(value.targetCount), maxSeconds: value.maxMs === null ? null : String(value.maxMs / 1000),
     drill: value.drill,
-    ...(value.drill === 'slow' ? {
-      maxGapSeconds: String(value.maxGapMs! / 1000),
-      maxTps: String(value.maxTps),
-    } : {}),
+    ...(value.maxGapMs !== undefined && { maxGapSeconds: String(value.maxGapMs / 1000) }),
+    ...(value.minTps !== undefined && { minTps: String(value.minTps) }),
+    ...(value.maxTps !== undefined && { maxTps: String(value.maxTps) }),
   } satisfies LessonTimerTaskDraft)));
   if (spec.kind === 'boolean') return Boolean(value);
   if (spec.kind === 'money') return entity?.data?.[spec.key] == null ? String(spec.defaultValue ?? '') : platformMinorToMajor(value);

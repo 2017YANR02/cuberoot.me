@@ -2,6 +2,7 @@
 
 // Ported from packages/client-vite/src/components/WcaEventSelector.tsx.
 
+import type { PopoverAvoid } from '@cuberoot/timer-ui/popover-position';
 import MoreToggle from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -18,6 +19,7 @@ import { tr } from '@/i18n/tr';
 
 interface WcaEventSelectorProps {
   presentation?: 'menu' | 'inline';
+  avoid?: PopoverAvoid;
   showTriggerLabel?: boolean;
   popupFooter?: ReactNode;
   availableEvents: Set<string>;
@@ -61,7 +63,7 @@ export default function WcaEventSelector({
   selectedEvents, onToggle, badges, topBadges, onlyAvailable, onRemove, appendEvents,
   collapsibleAppend, onExpandedChange, linkFor, searchable,
   containerClassName = 'wca-stats-event-selector',
-  presentation = 'menu', popupFooter, showTriggerLabel,
+  presentation = 'menu', popupFooter, showTriggerLabel, avoid,
 }: WcaEventSelectorProps) {
   const params = useParams();
   const prefix = params?.lang === 'zh' ? '/zh' : '';
@@ -134,6 +136,7 @@ export default function WcaEventSelector({
     return (
       <PuzzlePicker
         showTriggerLabel={showTriggerLabel}
+        avoid={avoid}
         isZh={isZh}
         selectedEvent={selectedEvent}
         selectedEvents={selectedEvents}

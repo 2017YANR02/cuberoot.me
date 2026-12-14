@@ -161,7 +161,7 @@ export default function SmartPracticePage() {
           </SettingsPopover>}
       </div>
       <div className="lbl-smart-stage-tools">
-        <CompactSelect ariaLabel={stageLabel} valueText={stageName} label={`${stageLabel} ${stageName}`}
+        <CompactSelect ariaLabel={stageLabel} valueText={stageName} label={t(`${stageLabel}（${stageName}）`, `${stageLabel} (${stageName})`)}
           value={stage} onChange={selectStage} showArrow align="end" keyboardListNavigation
           items={LBL_LESSON_STAGE_IDS.map(id => {
             const name = LBL_STEPS.find(step => step.id === id)!.title;

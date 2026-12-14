@@ -47,9 +47,10 @@ export function presentLessonTasks(lesson: JsonObject, managed = false) {
 
 function normalizeTask(value: unknown): PlatformTimerTask {
   if (!isPlatformTimerTask(value)) badRequest('Invalid lesson timer task');
-  const { eventId, targetCount, maxMs, drill, maxGapMs, maxTps } = value;
+  const { eventId, targetCount, maxMs, drill, maxGapMs, minTps, maxTps } = value;
   return { eventId, targetCount, maxMs, ...(drill && drill !== 'full' ? { drill } : {}),
-    ...(drill === 'slow' ? { maxGapMs, maxTps } : {}) };
+    ...(maxGapMs !== undefined && { maxGapMs }), ...(minTps !== undefined && { minTps }),
+    ...(maxTps !== undefined && { maxTps }) };
 }
 
 export function requestedLessonTasks(body: JsonObject): RequestedTask[] | undefined {
@@ -72,7 +73,8 @@ export function requestedLessonTasks(body: JsonObject): RequestedTask[] | undefi
 
 function sameGoal(a: PlatformTimerTask, b: PlatformTimerTask) {
   return a.eventId === b.eventId && a.targetCount === b.targetCount && a.maxMs === b.maxMs
-    && (a.drill ?? 'full') === (b.drill ?? 'full') && a.maxGapMs === b.maxGapMs && a.maxTps === b.maxTps;
+    && (a.drill ?? 'full') === (b.drill ?? 'full') && a.maxGapMs === b.maxGapMs
+    && a.minTps === b.minTps && a.maxTps === b.maxTps;
 }
 
 function resolveTasks(requested: RequestedTask[], candidates: LessonTask[], legacy = false): LessonTask[] {

@@ -4,6 +4,16 @@
   z-index: 2;
   pointer-events: none;
 }
+.sim-stage-fit .tutorial-cube-callout { font-size: clamp(12px, 4cqmin, 18px); }
+@container (max-height: 260px) {
+  .sim-stage-fit .tutorial-cube-callout > .chat-bubble { padding: .25em .55em; line-height: 1.35; }
+}
+.tutorial-cube-callout > .chat-bubble:is([data-tail='top'], [data-tail='bottom']) > .chat-bubble__tail {
+  left: var(--tutorial-tip, 50%);
+}
+.tutorial-cube-callout > .chat-bubble:is([data-tail='left'], [data-tail='right']) > .chat-bubble__tail {
+  top: var(--tutorial-tip, 50%);
+}
 .tutorial-cube-callout[data-placement='hidden'] { height: 0; overflow: clip; visibility: hidden; }
 .tutorial-cube-callout > .chat-bubble {
   width: max-content;

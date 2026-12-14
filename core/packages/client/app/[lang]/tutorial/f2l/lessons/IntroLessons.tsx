@@ -6,7 +6,7 @@ import ReadingFit from '../../components/ReadingFit';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { Alg } from 'cubing/alg';
-import { Play } from 'lucide-react';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import SettingsDialog from '@/components/SettingsDialog';
 import AlgPlayer from '@/components/AlgPlayer/AlgPlayer';
 import ProgressSlider from '@/components/ProgressSlider';
@@ -53,7 +53,7 @@ function IntroGoalDiagram({ orientation }: { orientation: string }) {
     <div className="f2l-goal-diagrams">
       <div className="f2l-goal-cube">
         <VisualCube local view="iso" size={190} faceletColors={goalDiagrams[0]} alt={tr({ zh: 'A：底十字已完成', en: 'A: solved bottom cross' })} />
-        <span><T zh="A 底十字完成" en="A, Cross solved" /></span>
+        <span>A <T zh="底十字完成" en="Cross solved" /></span>
       </div>
       <div className="f2l-goal-lbl-arrow">
         <span>LBL</span>
@@ -61,7 +61,7 @@ function IntroGoalDiagram({ orientation }: { orientation: string }) {
       </div>
       <div className="f2l-goal-cube">
         <VisualCube local view="iso" size={190} faceletColors={goalDiagrams[1]} alt={tr({ zh: 'B：底层已完成', en: 'B: solved first layer' })} />
-        <span><T zh="B 完成底层" en="B, First layer solved" /></span>
+        <span>B <T zh="完成底层" en="First layer solved" /></span>
       </div>
       <div className="f2l-goal-lbl-arrow">
         <span>LBL</span>
@@ -69,7 +69,7 @@ function IntroGoalDiagram({ orientation }: { orientation: string }) {
       </div>
       <div className="f2l-goal-cube">
         <VisualCube local view="iso" size={190} faceletColors={goalDiagrams[2]} alt={tr({ zh: 'C：前两层已完成', en: 'C: solved first two layers' })} />
-        <span><T zh="C 前两层完成" en="C, First two layers solved" /></span>
+        <span>C <T zh="前两层完成" en="First two layers solved" /></span>
       </div>
     </div>
     <div className="f2l-goal-f2l-arrow">
@@ -180,7 +180,7 @@ function IntroReading({ label, children, video, videoClassName }: {
   return <div className="f2l-intro-reading" data-tutorial-layout="E">
     <button type="button" className="btn-secondary course-question-heading-action f2l-intro-watch"
       aria-haspopup="dialog" onClick={() => setShowVideo(true)}>
-      <Play size={15} aria-hidden="true" /><T zh="观看演示" en="Watch demonstration" />
+      <T zh="观看演示" en="Watch demonstration" /><VideoPlayIcon />
     </button>
     {children}
     {showVideo && <SettingsDialog label={label} surface="dialog"

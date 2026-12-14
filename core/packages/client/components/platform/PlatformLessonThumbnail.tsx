@@ -1,6 +1,7 @@
 'use client';
 
-import { BookOpen, Play } from '@app-foundation/icons/lucide';
+import { BookOpen } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import Image from 'next/image';
 import { useState } from 'react';
 import { learningTime } from '@/lib/platform-learning';
@@ -10,9 +11,9 @@ export function PlatformLessonThumbnail({ poster, position, title, duration = 0,
 }) {
   const [failedPoster, setFailedPoster] = useState<string>();
   const src = failedPoster !== poster ? poster : undefined;
-  const Icon = video ? Play : BookOpen;
+  const Icon = video ? VideoPlayIcon : BookOpen;
   // Some legacy titles already include the lesson number.
-  const numbered = !src && position != null && !/^(?:(?:Lesson|第)\s*)?\d+(?:$|[\s·:：.、–—-]|[节课])/i.test(title ?? '');
+  const numbered = !src && position != null && !/^(?:(?:Lesson|第)\s*)?\d+(?:$|[\s\u00b7:：.、–—-]|[节课])/i.test(title ?? '');
   return <span className="platform-course-lesson-thumb" data-numbered={numbered || undefined}>
     {numbered ? <span aria-hidden>{String(position).padStart(2, '0')}</span> : <Icon size={19} aria-hidden />}
     {src && <Image key={src} src={src} alt="" fill sizes={sizes} unoptimized

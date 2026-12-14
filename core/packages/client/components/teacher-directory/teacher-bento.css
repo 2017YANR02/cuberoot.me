@@ -122,7 +122,7 @@
   position: absolute; z-index: 5; padding: 3px 8px; border-radius: 6px; pointer-events: none;
   background: var(--accent); color: var(--accent-foreground); font-size: .75rem; font-variant-numeric: tabular-nums;
 }
-.bento-resize-label { inset: auto 8px 8px auto; white-space: nowrap; }
+.bento-resize-label { display: inline-flex; gap: .75em; inset: auto 8px 8px auto; white-space: nowrap; }
 .teacher-bento-edge { --edge-width: 10px; --corner-size: 18px; position: absolute; z-index: 3; touch-action: none; user-select: none; }
 .teacher-bento-edge:is([data-edge="n"], [data-edge="s"]) { inset-inline: calc(var(--corner-size) - 2px); height: var(--edge-width); cursor: ns-resize; }
 .teacher-bento-edge:is([data-edge="e"], [data-edge="w"]) { inset-block: calc(var(--corner-size) - 2px); width: var(--edge-width); cursor: ew-resize; }

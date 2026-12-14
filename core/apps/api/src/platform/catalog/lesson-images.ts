@@ -4,7 +4,8 @@ import path from 'node:path';
 import type { Context, Hono } from 'hono';
 import { COVER_EXT, COVER_MAX_BYTES, MusicUploadError, receiveMusicFile, sniffMusicCover } from '../../utils/music_upload.js';
 import { requirePlatformActor } from '../auth.js';
-import { platformDb, platformQuery, requireCourseEntitlement, sendMutation, withIdempotency } from '../db.js';
+import { requireLessonRead } from '../learning/lesson-access.js';
+import { platformDb, platformQuery, publicCourse, sendMutation, withIdempotency } from '../db.js';
 import { badRequest, notFound } from '../errors.js';
 import { platformMediaPath, servePlatformMedia } from '../media_access.js';
 import { isObject } from '../validation.js';
@@ -32,8 +33,8 @@ async function uploadLessonImage(c: Context) {
     const sha256 = hash.digest('hex');
     const result = await withIdempotency(c, actor, `platform.lesson.image:${courseId}`,
       { sha256, sizeBytes: file.sizeBytes, mimeType: file.mime }, async db => {
-        await authorizeCourseWrite(db, actor, courseId);
-        await requireUnarchivedCourse(db, courseId, true);
+        await authorizeCourseWrite(db, actor, courseId, true);
+        await requireUnarchivedCourse(db, courseId);
         await fs.mkdir(path.dirname(finalPath), { recursive: true });
         await fs.rename(file.tempPath, finalPath);
         stored = true;
@@ -70,16 +71,16 @@ async function readLessonImage(c: Context, editor: boolean) {
     courseId = await authorizeCourseWrite(db, await requirePlatformActor(c), key);
   } else {
     const lessonKey = requiredParam(c, 'lessonId');
-    const [lesson] = await platformQuery<{ id: string; courseId: string; accessScope: string; bodyZh: unknown; bodyEn: unknown }>(db, `
-      SELECT l.id::text AS id, c.id::text AS "courseId", l.access_scope AS "accessScope", r.body_zh AS "bodyZh", r.body_en AS "bodyEn"
+    const [lesson] = await platformQuery<{ id: string; courseId: string; accessScope: string; distributed: boolean; bodyZh: unknown; bodyEn: unknown }>(db, `
+      SELECT l.id::text AS id, c.id::text AS "courseId", l.access_scope AS "accessScope", ${publicCourse('c')} AS distributed, r.body_zh AS "bodyZh", r.body_en AS "bodyEn"
       FROM platform_courses c
       JOIN platform_lessons l ON l.course_id = c.id
       JOIN platform_lesson_revisions r ON r.lesson_id = l.id AND r.revision = l.current_revision
       WHERE (c.id::text = $1 OR c.slug = $1) AND (l.id::text = $2 OR l.slug = $2)
-        AND c.is_public AND c.status IN ('published', 'unlisted') AND l.status = 'published'
+        AND c.status IN ('published', 'unlisted') AND l.status = 'published' AND r.status='published'
     `, [key, lessonKey]);
     if (!lesson) notFound('Lesson');
-    if (lesson.accessScope !== 'public') await requireCourseEntitlement(db, await requirePlatformActor(c), lesson.courseId, lesson.id);
+    await requireLessonRead(c, db, lesson.courseId, lesson.id, lesson.distributed, lesson.accessScope);
     if (!referencesImage(lesson.bodyZh, imageId) && !referencesImage(lesson.bodyEn, imageId)) notFound('Lesson image');
     courseId = lesson.courseId;
   }

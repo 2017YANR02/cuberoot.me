@@ -69,7 +69,7 @@ export default function FreePracticeLesson({ orientation, pauseBetween, onDemons
       }</Tooltip><code>{hasFormula ? exercise?.setup : ''}</code>
     </div>
     <div className="f2l-free-solution" style={hiddenFormula} aria-hidden={!hasFormula}>
-      <p className="f2l-caption"><T zh="公式" en="Algorithm" />&ensp;{exercise?.name}</p>
+      <p className="f2l-caption"><T zh="公式" en="Algorithm" /> {exercise?.name}</p>
       <code {...paneProps} className="f2l-alg f2l-player-alg tutorial-follow-pane" data-site-surface="panel">
         {sections.map((section, index) => <span key={section.start}>
           {index > 0 && ' '}
@@ -101,7 +101,7 @@ export default function FreePracticeLesson({ orientation, pauseBetween, onDemons
             en="Match your cube. Tap a corner or edge position to move the piece. Tap it again to change its orientation." /></p>
           <div className="f2l-catalog-picker-result">
             <p role="status">{hasFormula
-              ? <><T zh="已匹配" en="Matched" />&ensp;{exercise?.name}</>
+              ? <><T zh="已匹配" en="Matched" /> {exercise?.name}</>
               : exercise
               ? <T zh="棱角已归位。点选其他位置可查看对应公式。" en="The pair is solved. Select another position to see its algorithm." />
               : <T zh="暂未收录对应公式" en="No matching algorithm is available yet" />}</p>

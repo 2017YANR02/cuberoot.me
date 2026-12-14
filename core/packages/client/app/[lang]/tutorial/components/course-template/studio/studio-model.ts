@@ -4,26 +4,42 @@ import { algOf, cueRange, observationPausesAt, type Demo, type Phase, type Piece
 export type StudioCourse = '3x3-cross' | '4x4-beginner' | '4x4-84' | 'fto-beginner' | 'template';
 export type CubeSnapshot = Pick<Demo, 'setup' | 'focus' | 'stickerPaint' | 'ftoFocusStickers' | 'sceneRot'>;
 export type Scene = Phase & { id: string; name?: Text };
-export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards' | 'reading';
+export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards' | 'reading' | 'gallery';
+export type DiagramGroup = { title: Text; tone: 'neutral' | 'positive' | 'negative' };
+export type ComparisonDiagram = Pick<CubeSnapshot, 'setup' | 'focus' | 'stickerPaint'> & {
+  groupStart?: DiagramGroup;
+  id: string; title: Text; note: Text; order: 3 | 4; opacity: number; hideUnselected: boolean;
+};
 export type SectionLink = { label: Text; href: string };
 export type OverviewCard = CubeSnapshot & { id: string; chapterId: string; sectionId?: string; title: Text; note: Text };
 export type StudioSection = {
   id: string;
   kind: SectionKind;
+  /** Open this section from another standalone section in the same chapter. */
+  dialogParentId?: string;
   demo: Omit<Demo, 'phases'>;
   navTitle?: Text;
   links?: SectionLink[];
   scenes: Scene[];
   after: CubeSnapshot;
   cards: OverviewCard[];
+  diagrams?: ComparisonDiagram[];
+  interactiveDiagrams?: boolean;
   captionMode: 'steps' | 'narration';
   showPhaseMarkers: boolean;
+  independentStages?: boolean;
 };
 export type StudioChapter = { id: string; title: Text; sections: StudioSection[] };
 export type StudioDocument = { version: 1; title: Text; chapters: StudioChapter[] };
 export type StudioSelection = { chapterId?: string; sectionId?: string; sceneId?: string };
 
 export const bilingual = (zh: string, en: string): Text => ({ zh, en });
+
+export function dialogParent(section: StudioSection, chapter: StudioChapter) {
+  return section.dialogParentId
+    ? chapter.sections.find(item => item.id === section.dialogParentId && !item.dialogParentId)
+    : undefined;
+}
 
 export function sectionNavigationTitle(section: StudioSection): Text {
   const fallback = section.kind === 'comparison' ? bilingual('概览', 'Overview') : section.demo.title;
@@ -178,13 +194,17 @@ const ftoFocusStickers = (input: unknown) => list(input, item => string(item) &&
 const snap = (value: unknown, alg: (input: unknown) => boolean) => object(value) && alg(value.setup) && focus(value.focus) && optional(value.stickerPaint, stickerPaint) && optional(value.ftoFocusStickers, ftoFocusStickers) && optional(value.sceneRot, rotation);
 const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id) && text(value.title) && text(value.note)
   && (alg(value.moves) || list(value.moves, alg)) && optional(value.setup, alg)
+  && optional(value.supplement, item => object(item) && text(item.label) && text(item.note) && alg(item.moves)
+    && optional(item.pause, pause => object(pause) && cueStep(pause.afterMove) && pause.afterMove > 0
+      && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs)
+      && pause.durationMs >= 100 && pause.durationMs <= 60000 && text(pause.message) && list(pause.targetStickers, faces)))
   && optional(value.ftoFocusStickers, ftoFocusStickers)
   && optional(value.ftoPieceFocus, focus => focus === 'corners' || focus === 'edges' || focus === 'centers')
   && optional(value.stickerPaint, stickerPaint) && optional(value.name, text) && optional(value.focus, focus)
   && optional(value.sceneRotBeforeTurn, rotation) && optional(value.sceneRotAfterTurn, rotation)
   && optional(value.callout, item => object(item) && item.targetStickers !== undefined && cue(item))
   && optional(value.beforeTurnCallouts, item => list(item, cue))
-  && optional(value.openingCalloutMs, ms => typeof ms === 'number' && Number.isFinite(ms) && ms >= 100 && ms <= 60000)
+  && optional(value.openingCalloutMs, ms => typeof ms === 'number' && Number.isFinite(ms) && (ms === 0 || ms >= 100 && ms <= 60000))
   && optional(value.teachingCues, items => list(items, teachingCue))
   && optional(value.observationPauses, items => list(items, pause => object(pause) && cueStep(pause.beforeMove)
     && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs) && pause.durationMs >= 100 && pause.durationMs <= 60000))
@@ -193,12 +213,21 @@ const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value
     && optional(item.showOnCube, value => typeof value === 'boolean')
     && optional(item.colors, pair => Array.isArray(pair) && pair.length === 2 && pair.every(face => string(face) && /^[URFDLB]$/.test(face)))
     && optional(item.revealCenters, keys => list(keys, colors)))
-  && optional(value.centerPreview, item => object(item) && colors(item.from) && colors(item.to) && object(item.result)
-    && item.result.targetStickers !== undefined && cue(item.result));
+  && optional(value.centerPreview, item => object(item) && colors(item.from) && colors(item.to) && optional(item.result,
+    result => object(result) && result.targetStickers !== undefined && cue(result)));
 const section = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id)
-  && ['animation', 'observation', 'comparison', 'cards', 'reading'].includes(String(value.kind))
+  && ['animation', 'observation', 'comparison', 'cards', 'reading', 'gallery'].includes(String(value.kind))
+  && (value.kind !== 'gallery' || (Array.isArray(value.diagrams) && value.diagrams.length >= 2))
+  && optional(value.interactiveDiagrams, enabled => typeof enabled === 'boolean')
+  && optional(value.diagrams, diagrams => unique(diagrams, item => object(item) && string(item.id)
+    && text(item.title) && text(item.note) && snap(item, alg) && (item.order === 3 || item.order === 4)
+    && optional(item.groupStart, group => object(group) && text(group.title)
+      && ['neutral', 'positive', 'negative'].includes(String(group.tone)))
+    && typeof item.hideUnselected === 'boolean' && unit(item.opacity)))
   && ['steps', 'narration'].includes(String(value.captionMode)) && typeof value.showPhaseMarkers === 'boolean'
+  && optional(value.independentStages, item => typeof item === 'boolean')
   && object(value.demo) && snap(value.demo, alg) && text(value.demo.title) && text(value.demo.intro)
+  && optional(value.dialogParentId, string)
   && optional(value.navTitle, text)
   && optional(value.links, links => list(links, link => object(link) && text(link.label)
     && string(link.href) && (link.href === '' || validSectionHref(link.href))))

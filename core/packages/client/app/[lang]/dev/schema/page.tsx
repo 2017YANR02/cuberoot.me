@@ -420,6 +420,9 @@ const TABLES: Table[] = [
   { name: 'platform_learning_practice_preferences', domain: 'platform', origin: '0407', purpose: { zh: '按账号保存学习首页的主练项目，独立于三阶定档', en: 'Preferred practice event per learner, independent of 3×3 assessment' }, cols: [
     { name: 'user_id BIGINT (PK, FK app_users), event_id TEXT' },
   ] },
+  { name: 'platform_timer_manual_completions', domain: 'platform', origin: '0416', purpose: { zh: '按账号与课时作业版本保存手动完成时间，不改变计时成绩', en: 'Manual completion by learner and lesson task version, independent of timed solves' }, cols: [
+    { name: 'user_id BIGINT, lesson_id UUID, task_version UUID (PK)' }, { name: 'lesson_revision INTEGER, completed_at TIMESTAMPTZ' },
+  ] },
   { name: 'platform_timer_assignment_attempts', domain: 'platform', origin: '0407', evolved: [408], purpose: { zh: '按账号、课时和作业版本累计计时成绩，单次编号去重', en: 'Deduplicated timer attempts scoped to learner, lesson and task version' }, cols: [
     { name: 'user_id BIGINT, solve_id UUID (PK)' }, { name: 'lesson_id UUID, lesson_revision INTEGER, task_version UUID' },
     { name: 'ms INTEGER, penalty TEXT, qualified BOOLEAN, created_at TIMESTAMPTZ' },
@@ -428,7 +431,7 @@ const TABLES: Table[] = [
   { name: 'platform_learning_stage_preferences', domain: 'platform', origin: '0350', evolved: [397], purpose: { zh: '按账号保存学习推荐阶段，注销账号时级联删除；不影响课程访问权限', en: 'Account-owned learning recommendation stage, deleted with the account; does not grant course access' }, cols: [
     { name: 'user_id BIGINT (PK, FK app_users), stage TEXT, assessment JSONB' },
   ] },
-  { name: 'platform_content_reviews', domain: 'platform', origin: '0349', evolved: [362], purpose: { zh: '课程、课时与测验的版本化发布审核，保留提交、撤回与审核记录', en: 'Versioned publication reviews for courses, lessons and quizzes, retaining submissions, withdrawals and decisions' }, cols: [
+  { name: 'platform_content_reviews', domain: 'platform', origin: '0349', evolved: [362], purpose: { zh: '保留历史内容审核记录与可编辑草稿', en: 'Historical course publication records and editable drafts' }, cols: [
     { name: 'id UUID (PK), course_id, lesson_id, quiz_id' }, { name: 'base_revision, candidate_revision, target_status, metadata' }, { name: 'status, submitted_by_user_id, decided_by_user_id, decision_note, submitted_at, decided_at' },
   ] },
   { name: 'platform_homepage_settings', domain: 'platform', origin: '0343', naturalKey: true, purpose: { zh: '学习空间首页的精选内容、展示时间和自动推荐栏目顺序', en: 'Learning homepage featured content, display schedules and automatic recommendation order' }, cols: [
@@ -445,7 +448,7 @@ const TABLES: Table[] = [
     'platform_fulfillment_ledger', 'platform_course_entitlements',
     'platform_entitlement_ledger', 'platform_memberships', 'platform_membership_ledger',
     'platform_lesson_progress', 'platform_lesson_notes', 'platform_favorites', 'platform_quiz_attempts',
-    'platform_learning_practice_preferences', 'platform_timer_assignment_attempts',
+    'platform_learning_practice_preferences', 'platform_timer_assignment_attempts', 'platform_timer_manual_completions',
     'platform_learning_stage_preferences', 'platform_course_reviews', 'platform_certificates', 'platform_checkins', 'platform_point_ledger',
     'platform_achievements', 'platform_user_achievements', 'platform_instructor_revenue_ledger',
     'platform_instructor_payouts', 'platform_instructor_payout_items', 'platform_invite_codes',
@@ -676,6 +679,8 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
   { n: 414, slug: 'competition_base_fee', desc: { zh: '每位选手每场比赛只收一次基础报名费，分项费用沿用项目票价。', en: 'Charge the base fee once per competitor and competition, with separate event fees.' } },
   { n: 415, slug: 'platform_video_publication', desc: { zh: '视频审核通过后自动发布课程，保留原课时权限和学员权益。', en: 'List courses after video approval while preserving lesson access and learner entitlements.' } },
+  { n: 416, slug: 'platform_timer_manual_completions', desc: { zh: '独立保存课时作业的手动完成记录。', en: 'Record manual lesson task completions separately.' } },
+  { n: 417, slug: 'platform_course_distribution', desc: { zh: '允许下架课程时保留学习权益，撤回历史待审版本。', en: 'Delist courses without cancelling learner access and withdraw pending submissions.' } },
   { n: 418, slug: 'workspace_employee_profiles', desc: { zh: '绑定应聘记录、维护员工资料、审核收款变更，项目分配后直接开始', en: 'Link applications, maintain profiles, review payout changes and start projects upon assignment.' } },
   { n: 413, slug: 'platform_continuity_metrics', desc: { zh: '保存慢拧步数、最长停顿和轨迹摘要。', en: 'Store slow-turn move counts, longest gaps and trace digests.' } },
   { n: 412, slug: 'platform_timer_assignments', desc: { zh: '学习首页主练项目和按课时作业版本去重的计时记录。', en: 'Practice preferences and versioned, deduplicated lesson timer results.' } },

@@ -100,8 +100,8 @@ export default function SolveComparison() {
       <Choices label={{ zh: '顶层及收尾', en: 'Finish' }} options={finishOptions} value={finish}
         onChange={setFinish} optionLabel={option => finishMethod(bottom, option).label} />
     </div>
-    <p className="eg-comparison-caption"><T {...paletteDetail[palette]} />&ensp;<T zh={`${data.sampleSize} 个相同随机状态 模拟步数（HTM）`}
-      en={`Same ${data.sampleSize} random states simulated moves (HTM)`} /></p>
+    <p className="eg-comparison-caption"><T zh={`${paletteDetail[palette].zh}，用相同的 ${data.sampleSize} 个随机状态模拟步数（HTM）`}
+      en={`${paletteDetail[palette].en}, simulated moves (HTM) across the same ${data.sampleSize} random states`} /></p>
     <table className="eg-comparison-results">
       <caption className="sr-only"><T zh="当前方案与固定对照的步数、观察次数和公式量" en="Moves, looks, and algorithms for the selected method and fixed reference" /></caption>
       <thead><tr>
@@ -112,7 +112,7 @@ export default function SolveComparison() {
       </tr></thead>
       <tbody>{[selected, reference].map((item, index) => <tr key={index}>
         <th scope="row">
-          <span className="eg-comparison-caption">{index === 0 ? <T zh="当前方案" en="Selected" /> : <T zh="固定对照 六色底" en="Fixed reference, 6 colors" />}</span>
+          <span className="eg-comparison-caption">{index === 0 ? <T zh="当前方案" en="Selected" /> : <T zh="固定对照（六色底）" en="Fixed reference (6 colors)" />}</span>
           <span><T {...item.bottom} /> + <T {...item.finish} /></span>
         </th>
         <td><strong>{item.moves.toFixed(1)}</strong>
@@ -120,8 +120,8 @@ export default function SolveComparison() {
             <span style={{ width: `${100 * item.opening / moveScale}%` }} />
             <span style={{ width: `${100 * item.ending / moveScale}%` }} />
           </span>
-          <span className="eg-comparison-caption"><T zh={`底层 ${item.opening.toFixed(1)} 收尾 ${item.ending.toFixed(1)}`}
-            en={`Open ${item.opening.toFixed(1)} Finish ${item.ending.toFixed(1)}`} /></span>
+          <span className="eg-comparison-caption"><T zh={`底层 ${item.opening.toFixed(1)}，收尾 ${item.ending.toFixed(1)}`}
+            en={`Open ${item.opening.toFixed(1)}, finish ${item.ending.toFixed(1)}`} /></span>
         </td>
         <td><strong>{item.looks}</strong></td>
         <td><strong>{item.algorithms}</strong></td>

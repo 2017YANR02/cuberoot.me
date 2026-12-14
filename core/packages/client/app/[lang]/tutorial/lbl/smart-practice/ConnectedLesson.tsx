@@ -296,7 +296,7 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
     moveHint={orbitMove ?? moveHint} moveHintStyle={orbitMove ? 'orbit' : undefined}
     recovery={!gripRotation && correcting} />;
   const signalLabel = signalResumedAt === undefined ? null
-    : <T zh="姿态信号恢复，沿用上次朝向" en="Orientation signal resumed, last grip retained" />;
+    : <T zh="姿态信号已恢复，沿用上次朝向。" en="Orientation signal restored. Your previous grip is retained." />;
   const lessonHint = progressing && !repairing ? lessonFormulaHint(action, Boolean(rotation)) : null;
   const strip = screen === 'setup' ? (setupReady ? null : setupHint?.hint) : lessonHint;
   const totalMoves = strip ? strip.done.length + Number(Boolean(strip.current)) + strip.pending.length : 0;
