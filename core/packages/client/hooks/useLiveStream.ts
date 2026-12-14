@@ -2,7 +2,7 @@ import { ensureCompetitionAccess } from '@/lib/competition-access';
 import { useEffect, useRef, useState } from 'react';
 import type { fetchCubingLiveRound } from '@cuberoot/shared/cubing-live';
 import { apiUrl } from '@/lib/api-base';
-import { competitionRetryMs, readCompetitionJson } from '@/lib/competition-refresh';
+import { competitionRetryMs, isCompetitionThrottle, readCompetitionJson } from '@/lib/competition-refresh';
 
 export interface LiveResultRow {
   i: number; c: number; n: number; e: string; r: string; f: string;
@@ -95,6 +95,7 @@ export type LivePatch =
 export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: UseLiveStreamArgs) {
   const [status, setStatus] = useState<WsStatus>('idle');
   const applyRef = useRef(applyPatch);
+  const cooldown = useRef<{ slug: string; until: number } | null>(null);
   applyRef.current = applyPatch;
   const focusKey = focusRound ? JSON.stringify(focusRound) : '';
   const roundsKey = JSON.stringify(rounds ?? (focusRound ? [focusRound] : []));
@@ -119,7 +120,9 @@ export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: Us
     let stream: EventSource | undefined;
     let failures = 0;
     let connectionFailures = 0;
-    let retryAt = 0;
+    let retryAt = cooldown.current?.slug === cubingSlug ? cooldown.current.until : 0;
+    let nextFocusAt = 0;
+    let flushBy = Infinity;
     let connecting = false;
     let opened = false;
     let recovering = false;
@@ -134,47 +137,75 @@ export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: Us
     };
     const schedule = (ms: number) => {
       clearTimeout(timer);
-      if (visible()) timer = setTimeout(refresh, Math.max(ms, retryAt - Date.now()));
+      if (!visible() || pending) return;
+      const now = Date.now();
+      const due = Math.min(now + ms, flushBy, focusRef.current ? nextFocusAt : Infinity);
+      timer = setTimeout(refresh, Math.max(due, retryAt) - now);
+    };
+    // Keep the same object for dirty events, a selected round and reconnects.
+    const focused = () => {
+      const round = focusRef.current;
+      return round && (allRounds.find(target => target.eventId === round.eventId && target.roundTypeId === round.roundTypeId) ?? round);
     };
     const refresh = async () => {
       if (!visible() || pending) return;
       if (Date.now() < retryAt) { schedule(0); return; }
-      const focus = focusRef.current;
-      const targets = dirty.size ? [...dirty] : focus ? [focus] : [];
+      const focus = focused();
+      if (focus && (!dirty.size || Date.now() >= nextFocusAt)) dirty.add(focus);
+      const targets = [...dirty];
+      const selected = focus ? targets.indexOf(focus) : -1;
+      if (selected >= 3) targets.unshift(...targets.splice(selected, 1));
+      flushBy = Infinity;
       if (!targets.length) return;
       dirty.clear();
       const controller = new AbortController();
       pending = controller;
+      const refreshRound = async (target: LiveRoundRef) => {
+        try {
+          const { eventId, roundTypeId, roundNumber } = target;
+          const url = apiUrl(path + '/round/' + encodeURIComponent(eventId) + '/' + roundNumber
+            + '?roundTypeId=' + encodeURIComponent(roundTypeId) + '&v=5');
+          const snapshot = await readCompetitionJson<Awaited<ReturnType<typeof fetchCubingLiveRound>>>(url, controller.signal);
+          if (snapshot.round?.e !== eventId || snapshot.round?.i !== roundTypeId || !Array.isArray(snapshot.results) || !snapshot.users) {
+            throw new Error('Invalid live round response');
+          }
+          if (controller.signal.aborted) return;
+          if (target === focused()) nextFocusAt = Date.now() + 15_000;
+          applyRef.current({ kind: 'users', users: snapshot.users });
+          applyRef.current({ kind: 'round.update', round: snapshot.round });
+          applyRef.current({ kind: 'result.all', eventId, roundTypeId, results: snapshot.results });
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          // A visibility change can abort slower siblings before the batch settles.
+          // Remember the server's deadline as soon as this response arrives.
+          const delay = competitionRetryMs(error, failures);
+          if (delay === null) { stopped = true; close(); setStatus('blocked'); return; }
+          retryAt = Math.max(retryAt, Date.now() + delay);
+          if (isCompetitionThrottle(error)) cooldown.current = { slug: cubingSlug, until: retryAt };
+          throw error;
+        }
+      };
       try {
         for (let offset = 0; offset < targets.length; offset += 3) {
-          const batch = await Promise.allSettled(targets.slice(offset, offset + 3).map(async target => {
-            const { eventId, roundTypeId, roundNumber } = target;
-            const url = apiUrl(path + '/round/' + encodeURIComponent(eventId) + '/' + roundNumber
-              + '?roundTypeId=' + encodeURIComponent(roundTypeId) + '&v=5');
-            const snapshot = await readCompetitionJson<Awaited<ReturnType<typeof fetchCubingLiveRound>>>(url, controller.signal);
-            if (snapshot.round?.e !== eventId || snapshot.round?.i !== roundTypeId || !Array.isArray(snapshot.results) || !snapshot.users) {
-              throw new Error('Invalid live round response');
-            }
-            if (controller.signal.aborted) return;
-            applyRef.current({ kind: 'users', users: snapshot.users });
-            applyRef.current({ kind: 'round.update', round: snapshot.round });
-            applyRef.current({ kind: 'result.all', eventId, roundTypeId, results: snapshot.results });
-          }));
+          const batch = await Promise.allSettled(targets.slice(offset, offset + 3).map(refreshRound));
           if (controller.signal.aborted) return;
-          const failed = batch.find(result => result.status === 'rejected');
-          if (failed?.status === 'rejected') {
-            targets.slice(offset).forEach(target => dirty.add(target));
-            throw failed.reason;
+          // Successful siblings are already displayed. Retry only failed and
+          // unstarted reads.
+          let failed = false;
+          for (const [index, result] of batch.entries()) {
+            if (result.status !== 'rejected') continue;
+            dirty.add(targets[offset + index]);
+            failed = true;
+          }
+          if (failed) {
+            targets.slice(offset + batch.length).forEach(target => dirty.add(target));
+            failures++;
+            setStatus('error');
+            return;
           }
         }
         failures = 0;
         setStatus('open');
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        setStatus('error');
-        const delay = competitionRetryMs(error, failures++);
-        if (delay === null) { stopped = true; close(); setStatus('blocked'); return; }
-        retryAt = Date.now() + delay;
       } finally {
         if (pending === controller) {
           pending = undefined;
@@ -185,7 +216,8 @@ export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: Us
     selectRound.current = round => {
       if (!visible()) return;
       clearTimeout(timer);
-      if (round) dirty.add(allRounds.find(target => target.eventId === round.eventId && target.roundTypeId === round.roundTypeId) ?? round);
+      nextFocusAt = 0;
+      if (!round && !dirty.size) return;
       if (!pending) void refresh();
     };
 
@@ -199,6 +231,11 @@ export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: Us
     };
     const connect = async () => {
       if (connecting || stream || !visible() || typeof EventSource === 'undefined') return;
+      if (retryAt > Date.now()) {
+        clearTimeout(reconnect);
+        reconnect = setTimeout(connect, retryAt - Date.now());
+        return;
+      }
       connecting = true;
       try { await ensureCompetitionAccess(); }
       catch (error) { if (competitionRetryMs(error, 0) !== null) retryConnection(); return; }
@@ -208,12 +245,17 @@ export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: Us
       stream = source;
       const invalidate = (event: Event) => {
         if (source !== stream || !visible()) return;
+        let target: LiveRoundRef | undefined;
         try {
           const message = JSON.parse((event as MessageEvent).data);
           const round = (message.payload ?? message).round;
-          const target = allRounds.find(ref => ref.eventId === round?.eventId && ref.roundNumber === round?.roundNumber);
-          if (target) dirty.add(target);
+          target = allRounds.find(ref => ref.eventId === round?.eventId && ref.roundNumber === round?.roundNumber);
         } catch { /* A generic invalidation falls back to the selected round. */ }
+        const changed = target ?? focused();
+        if (!changed) return;
+        dirty.add(changed);
+        // A trailing-only debounce starves live scores when updates never stop.
+        flushBy = Math.min(flushBy, Date.now() + 2000);
         schedule(500);
       };
       source.onopen = () => {
@@ -248,12 +290,17 @@ export function useLiveStream({ cubingSlug, focusRound, rounds, applyPatch }: Us
         // There is no event replay. Reconcile changes missed while backgrounded
         // just as on a dropped stream, even on views with no focused round.
         recovering ||= typeof EventSource !== 'undefined';
+        flushBy = Infinity;
         close();
         return;
       }
       void connect();
       if (!recovering) void refresh();
-      else schedule(2000); // keep polling the focused round if SSE can't reopen
+      else {
+        // Give the reconnect sweep a chance to supply the overdue focused round.
+        nextFocusAt = Math.max(Date.now(), retryAt) + 2000;
+        schedule(nextFocusAt - Date.now());
+      }
     };
     setStatus('connecting');
     resume();

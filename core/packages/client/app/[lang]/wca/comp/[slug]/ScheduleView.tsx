@@ -1,17 +1,17 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { CalendarDays, Table as TableIcon, ImageDown, CalendarPlus } from '@app-foundation/icons/lucide';
 import { EventIcon } from '@/components/EventIcon';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import {
-  fetchCompSchedule, computeDayColumns, computeCalendarLayout, simpleTimeLabel,
+  fetchCompScheduleForView, getCachedCompSchedule, computeDayColumns, computeCalendarLayout, simpleTimeLabel,
   localizeActivityName, eventOfActivity, formatCell, timeLimitText, cutoffText,
   advancementText, dayHeaderLabel, fullDateLabel, roundIdOf,
-  type ScheduleData, type DayColumn,
+  type ScheduleData,
 } from '@/lib/comp-schedule';
 import { tr } from '@/i18n/tr';
 import BoolToggle from '@/components/BoolToggle';
@@ -46,25 +46,18 @@ export default function ScheduleView({ slug, tz, isZh, compName, view, detailsEx
   // (签到/用餐/颁奖等无项目归属的活动始终保留,不受筛选影响)。
   eventFilter?: ReadonlySet<string>;
 }) {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<ScheduleData | null>(null);
-  const [error, setError] = useState(false);
+  const cached = useMemo(() => getCachedCompSchedule(slug), [slug]);
+  const [result, setResult] = useState<{ slug: string; data: ScheduleData | null | undefined }>();
+  const data = cached ?? (result?.slug === slug ? result.data : undefined);
 
   useEffect(() => {
-    let cancel = false;
-    setLoading(true);
-    setError(false);
-    setData(null);
-    fetchCompSchedule(slug)
-      .then(d => {
-        if (cancel) return;
-        if (!d) setError(true);
-        else setData(d);
-      })
-      .catch(() => { if (!cancel) setError(true); })
-      .finally(() => { if (!cancel) setLoading(false); });
-    return () => { cancel = true; };
-  }, [slug]);
+    if (cached) return;
+    const controller = new AbortController();
+    void fetchCompScheduleForView(slug, controller.signal).then(next => {
+      if (!controller.signal.aborted) setResult({ slug, data: next });
+    });
+    return () => controller.abort();
+  }, [slug, cached]);
 
   const filteredData = useMemo(() => {
     if (!data || !eventFilter || eventFilter.size === 0) return data;
@@ -77,15 +70,18 @@ export default function ScheduleView({ slug, tz, isZh, compName, view, detailsEx
     };
   }, [data, eventFilter]);
 
-  const cols = useMemo(() => (filteredData ? computeDayColumns(filteredData, tz) : null), [filteredData, tz]);
-
-  if (loading) {
+  if (data === undefined) {
+    if (result?.slug === slug) return (
+      <div className="sched-empty" role="status">
+        {tr({ zh: '加载失败，请稍后重试。', en: 'Could not load data. Please try again later.' })}
+      </div>
+    );
     return (
       <ContentSkeleton variant="schedule" />
     );
   }
 
-  if (error || !data || !filteredData || !cols || cols.days.length === 0) {
+  if (!data || !filteredData?.activities.length) {
     const filtered = !!eventFilter && eventFilter.size > 0 && !!data && data.activities.length > 0;
     return (
       <div className="sched-empty">
@@ -103,7 +99,6 @@ export default function ScheduleView({ slug, tz, isZh, compName, view, detailsEx
       ) : (
         <TableView
           data={filteredData}
-          days={cols.days}
           tz={tz}
           isZh={isZh}
           compName={compName}
@@ -159,7 +154,7 @@ function ScheduleToolbar({ view, onChange }: {
 
 // On a phone the multi-day grid is cramped, so show one day at a time with a
 // pill switcher; on wider screens FullCalendar lays out every day side by side.
-function CalendarSection({ data, tz, isZh }: {
+const CalendarSection = memo(function CalendarSection({ data, tz, isZh }: {
   data: ScheduleData;
   tz: string;
   isZh: boolean;
@@ -189,16 +184,16 @@ function CalendarSection({ data, tz, isZh }: {
       />
     </>
   );
-}
+});
 
-function TableView({ data, days, tz, isZh, compName, detailsExpanded }: {
+function TableView({ data, tz, isZh, compName, detailsExpanded }: {
   data: ScheduleData;
-  days: DayColumn[];
   tz: string;
   isZh: boolean;
   compName: string;
   detailsExpanded: boolean;
 }) {
+  const days = useMemo(() => computeDayColumns(data, tz).days, [data, tz]);
   // The "Cutoff" legend section only appears when at least one round has a cutoff,
   // matching the WCA page (which links the column header to it conditionally).
   const hasCutoff = Object.values(data.rounds).some(r => r.cutoff);

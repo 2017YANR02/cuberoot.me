@@ -17,21 +17,24 @@ import { fetchCubingMeta as scrapeMeta, collectCubingResults as collectCompData 
 import { RECORD_NOTIFICATION_EVENTS } from '@cuberoot/shared/record-notifications';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import type { CompPersonalRecordSlot } from '@cuberoot/shared';
-import { query, withTransaction } from '../db/connection.js';
+import { query } from '../db/connection.js';
 import { wcaFetch, requireWcaResponse, WcaReadDeferred } from '../utils/wca_source.js';
 import { firstTimedRound, beforeCompetition, refreshInterval, competitionEnded, type CompDates } from '../utils/competition_snapshot.js';
 import { prepareFemaleRecords } from '../utils/female_records.js';
 import { findNewcomerRecords, type NewcomerRecord, type NewcomerSource } from '../utils/newcomer_records.js';
 import { enrichComp, resolvePersonIso2, emptyDayBest, foldCompIntoDayBest, judgeExternalRecord, type CompRecordsSnapshot, type DayBest, type KeatonedInfo } from '../utils/current_records.js';
 import type { OverlayEntry } from '../utils/wca_live_overlay.js';
-import { readWcaLiveRound, wcaLiveQuery, type WcaLiveRound } from '../utils/wca_live_rounds.js';
+import { readWcaLiveRound, readWcaLiveRounds, wcaLiveQuery, type WcaLiveRound } from '../utils/wca_live_rounds.js';
+import { competitionInfoHandler, warmCompetitionHeaders } from '../utils/competition_info.js';
 import { getCnCompZh } from '../utils/cn_comp_zh_cache.js';
 import { hasCompResults, trimToRounds, resolveOnlyKeys } from '../utils/comp_trim.js';
 import { hasPersonLiveResult } from '../utils/person_live_result.js';
-import { getUpcomingComps } from '../utils/upcoming_comps_cache.js';
+import { getUpcomingComps, primeRecentCompetitions } from '../utils/upcoming_comps_cache.js';
 import { wcaIdToCubingSlug, nameToCubingSlug } from '@cuberoot/shared/cubing-slug';
 
 export const cubingLiveRoutes = new Hono();
+
+cubingLiveRoutes.get('/competition-info/:slug', competitionInfoHandler);
 
 cubingLiveRoutes.get('/cubing-registration', async (c) => {
   try {
@@ -372,7 +375,7 @@ function liveResultBetter(a: LiveResult, b: LiveResult, fmt: string): number {
 }
 
 const PERSON_LIVE_RECENT_DAYS = 45;        // 比赛开始日距今超过这个就不再写入(官方早该到了)
-const PERSON_LIVE_INSERT_CHUNK = 400;      // 单条 INSERT 行数上限(12 列/行,远低于 PG 参数上限)
+
 
 async function syncPersonLiveResults(data: CompData): Promise<void> {
   const compId = data.slug;
@@ -416,38 +419,39 @@ async function syncPersonLiveResults(data: CompData): Promise<void> {
         });
       }
     }
-    const rows = [...rowMap.values()];
-
-    // Publish all chunks atomically so readers never see a partially replaced index.
-    await withTransaction(async tx => {
-      await tx(`DELETE FROM wca_live_person_results WHERE comp_id = ?`, [compId]);
-      for (let i = 0; i < rows.length; i += PERSON_LIVE_INSERT_CHUNK) {
-        const chunk = rows.slice(i, i + PERSON_LIVE_INSERT_CHUNK);
-        // 12 列:wca_id, comp_id, comp_name, comp_date, event_id, round_type_id,
-        // format_id, pos, best, average, attempts(::jsonb,第 11), source。
-        // attempts 传裸数组 —— porsager 对 ::jsonb 参数自动 JSON 编码(再 JSON.stringify = 双重编码成标量)。
-        const tuples = chunk.map(() => `(?,?,?,?,?,?,?,?,?,?,?::jsonb,?)`).join(',');
-        const params: unknown[] = [];
-        for (const r of chunk) {
-          params.push(
-            r.wcaid, compId, compName, sd,
-            r.eventId, r.roundId, r.format,
-            r.pos, r.best, r.average, r.attempts, data.source,
-          );
-        }
-        await tx(
-          `INSERT INTO wca_live_person_results
-             (wca_id, comp_id, comp_name, comp_date, event_id, round_type_id, format_id, pos, best, average, attempts, source)
-           VALUES ${tuples}
-           ON CONFLICT (wca_id, comp_id, event_id, round_type_id) DO UPDATE SET
-             comp_name = EXCLUDED.comp_name, comp_date = EXCLUDED.comp_date,
-             format_id = EXCLUDED.format_id, pos = EXCLUDED.pos,
-             best = EXCLUDED.best, average = EXCLUDED.average,
-             attempts = EXCLUDED.attempts, source = EXCLUDED.source, updated_at = NOW()`,
-          params,
-        );
-      }
-    });
+    // One statement publishes the entire index atomically. Remove withdrawals
+    // and update only changed results, including ties, attempts and source changes.
+    await query(
+      `WITH incoming AS MATERIALIZED (
+         SELECT wcaid AS wca_id, ?::varchar AS comp_id, ?::text AS comp_name, ?::date AS comp_date,
+                "eventId" AS event_id, "roundId" AS round_type_id, format AS format_id,
+                pos, best, average, attempts, ?::varchar AS source
+           FROM jsonb_to_recordset(?::jsonb) AS r(
+             wcaid varchar, "eventId" varchar, "roundId" varchar, format varchar,
+             pos int, best int, average int, attempts jsonb)
+       ), withdrawn AS (
+         DELETE FROM wca_live_person_results AS saved
+          WHERE saved.comp_id = ? AND NOT EXISTS (
+            SELECT 1 FROM incoming i
+             WHERE (i.wca_id, i.event_id, i.round_type_id)
+                 = (saved.wca_id, saved.event_id, saved.round_type_id)
+          )
+       )
+       INSERT INTO wca_live_person_results AS saved
+         (wca_id, comp_id, comp_name, comp_date, event_id, round_type_id, format_id, pos, best, average, attempts, source)
+       SELECT * FROM incoming
+       ON CONFLICT (wca_id, comp_id, event_id, round_type_id) DO UPDATE SET
+         comp_name = EXCLUDED.comp_name, comp_date = EXCLUDED.comp_date,
+         format_id = EXCLUDED.format_id, pos = EXCLUDED.pos,
+         best = EXCLUDED.best, average = EXCLUDED.average,
+         attempts = EXCLUDED.attempts, source = EXCLUDED.source, updated_at = NOW()
+       WHERE (saved.comp_name, saved.comp_date, saved.format_id, saved.pos,
+              saved.best, saved.average, saved.attempts, saved.source)
+         IS DISTINCT FROM
+             (EXCLUDED.comp_name, EXCLUDED.comp_date, EXCLUDED.format_id, EXCLUDED.pos,
+              EXCLUDED.best, EXCLUDED.average, EXCLUDED.attempts, EXCLUDED.source)`,
+      [compId, compName, sd, data.source, [...rowMap.values()], compId],
+    );
   } catch (e) {
     console.warn(`[person-live] sync failed for ${compId}:`, (e as Error).message);
     throw e;
@@ -1321,10 +1325,12 @@ async function loadFromWcaLive(wcaId: string, onProgress?: ProgressFn, prefetche
   // Fetch active rounds first. If a request fails, keep the last complete competition and
   // reuse the already validated rounds on the next refresh. Never replace a round with a failed read.
   roundLinks.sort((a, b) => Number(b.meta.active) - Number(a.meta.active));
+  const snapshots = await readWcaLiveRounds(roundLinks.map(({ meta, round }) => ({
+    key: { wcaId, compId: internalId, eventId: round.e, roundId: meta.id, format: round.f },
+    hint: meta,
+  })), done => onProgress?.({ step: 'wca_live.results', done, total: roundLinks.length }));
   for (const [i, { meta, round }] of roundLinks.entries()) {
-    const data = await readWcaLiveRound({
-      wcaId, compId: internalId, eventId: round.e, roundId: meta.id, format: round.f,
-    }, meta);
+    const data = snapshots[i];
     // Older snapshots had no livePersonId. Reuse their newcomer number by stable result ID
     // within this exact upstream round, even when the final round's display key has changed.
     const priorRound = previous?.events.find(e => e.i === round.e)?.rs.find(r => r.liveId === meta.id);
@@ -1359,7 +1365,6 @@ async function loadFromWcaLive(wcaId: string, onProgress?: ProgressFn, prefetche
     resultsByRound[`${round.e}:${round.i}`] = liveResults;
     round.rn = round.tt = liveResults.length;
     round.s = data.finished ? 1 : data.active ? 2 : 0;
-    onProgress?.({ step: 'wca_live.results', done: i + 1, total: roundLinks.length });
   }
 
   const data: CompData = {
@@ -1877,16 +1882,19 @@ export async function prewarmHotComps(): Promise<void> {
   }
 }
 
-export async function fastPrewarmOngoing(): Promise<void> {
+export async function fastPrewarmOngoing(warmHeaders = false): Promise<void> {
   if (fastPrewarming) return;
   fastPrewarming = true;
   try {
     // Include every day of a multi-day championship, even when day one was last week.
-    const rows = await query<{ id: string }>(
-      `SELECT id FROM wca_competitions
-        WHERE start_date <= CURRENT_DATE + 1 AND COALESCE(end_date, start_date) >= CURRENT_DATE - 2`,
+    const rows = await query<{ id: string; archive: boolean }>(
+      `SELECT id, COALESCE(end_date, start_date) < CURRENT_DATE - 2 AS archive
+         FROM wca_competitions
+        WHERE start_date <= CURRENT_DATE + 1 AND COALESCE(end_date, start_date) >= CURRENT_DATE - 8`,
     );
-    await warmQueue(rows.map(row => row.id), true);
+    if (warmHeaders) void warmCompetitionHeaders(rows)
+      .catch(e => console.warn('[prewarm] competition headers:', (e as Error).message));
+    await warmQueue(rows.filter(row => !row.archive).map(row => row.id), true);
   } catch (e) {
     console.warn('[fast-prewarm] sweep failed:', (e as Error).message);
   } finally {
@@ -1895,6 +1903,13 @@ export async function fastPrewarmOngoing(): Promise<void> {
 }
 
 export function startPrewarmCron(): void {
+  // Keep catalogue work off the request path. The small upcoming feed is shared
+  // with the existing monitors. The full past index is only read four times a day.
+  const prime = () => void primeRecentCompetitions()
+    .catch(e => console.warn('[prewarm] recent competition index:', (e as Error).message));
+  void getUpcomingComps().catch(() => {});
+  prime();
+  setInterval(prime, 6 * 3600_000);
   // 启动延后 90s,让 current_records / cn_comp_zh warm 跑完再上.
   setTimeout(() => {
     prewarmHotComps();
@@ -1902,8 +1917,8 @@ export function startPrewarmCron(): void {
   }, 90_000);
   // 正在进行的比赛单独高频刷,延后 100s 错开整体 prewarm 的启动峰值.
   setTimeout(() => {
-    fastPrewarmOngoing();
-    setInterval(fastPrewarmOngoing, FAST_PREWARM_INTERVAL_MS);
+    void fastPrewarmOngoing(true);
+    setInterval(() => void fastPrewarmOngoing(true), FAST_PREWARM_INTERVAL_MS);
   }, 100_000);
 }
 

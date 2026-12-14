@@ -1,12 +1,13 @@
 // WCA competition schedule (赛程) data layer.
-// The 10MB public WCIF (95% persons roster) is NEVER downloaded by the browser:
-// our cached server proxy returns the SMALL trimmed schedule (tens of KB). The
+// Prefetch only the small trimmed schedule from our server. The full WCIF
+// (~10MB on a large competition) is a last resort for an open schedule. The
 // trim + shared shapes live in @cuberoot/shared/comp-schedule so the client,
 // server proxy and backfill all agree on the exact shape.
 // All timezone conversion uses native Intl.DateTimeFormat — no luxon/date-fns.
 
 import { eventDisplayName, isWcaEvent } from './wca-events';
 import { apiUrl } from './api-base';
+import { retryDelayMs } from './competition-refresh';
 import { persistItem } from './safe-storage';
 import {
   parseActivityCode, trimWcif,
@@ -40,10 +41,22 @@ export interface DayColumn {
 // localStorage caches the trimmed object for 24h.
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const CACHE_PREFIX = 'wca-comp-schedule-v1-';
-const inflight = new Map<string, Promise<ScheduleData | null>>();
+// null is an authoritative empty schedule. undefined means temporarily unavailable.
+type ScheduleResult = ScheduleData | null | undefined;
+interface ScheduleRequest {
+  opened: boolean;
+  promise: Promise<ScheduleResult>;
+}
+const inflight = new Map<string, ScheduleRequest>();
+const cooldowns = new Map<string, { until: number; retry?: Promise<ScheduleResult> }>();
+// Speculative reads stay in memory so opening unrelated tabs doesn't fill localStorage.
+const previews = new Map<string, { t: number; v: ScheduleData }>();
 
-function cacheGet(id: string): ScheduleData | null {
+/** Synchronous first paint for the schedule tab. Reading does not write browser storage. */
+export function getCachedCompSchedule(id: string): ScheduleData | null {
   if (typeof window === 'undefined') return null;
+  const preview = previews.get(id);
+  if (preview && Date.now() - preview.t <= CACHE_TTL_MS) return preview.v;
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + id);
     if (!raw) return null;
@@ -53,54 +66,101 @@ function cacheGet(id: string): ScheduleData | null {
   } catch { return null; }
 }
 
-function cacheSet(id: string, v: ScheduleData): void {
+function cacheSet(id: string, v: ScheduleData, t = Date.now()): void {
   if (typeof window === 'undefined') return;
-  persistItem(CACHE_PREFIX + id, JSON.stringify({ t: Date.now(), v }));
+  persistItem(CACHE_PREFIX + id, JSON.stringify({ t, v }));
 }
 
-// Direct WCA WCIF + client-side trim — resilience fallback only (slow ~10MB).
-async function fetchScheduleDirect(compId: string): Promise<ScheduleData | null> {
-  const res = await fetch(
-    `https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(compId)}/wcif/public`,
-  );
-  if (!res.ok) return null;
-  return trimWcif((await res.json()) as RawWcif);
+function denied(compId: string, res: Response): boolean {
+  const delay = retryDelayMs(res.headers?.get('retry-after'));
+  if (res.status === 429 || res.status === 503 || delay > 0) {
+    cooldowns.set(compId, { until: Date.now() + (delay || 15_000) });
+    return true;
+  }
+  return res.status === 401 || res.status === 403;
 }
 
-/**
- * Lazily loads the trimmed schedule: localStorage (24h) → server proxy →
- * (on proxy failure) direct WCA. Returns null when the comp has no schedule.
- * Inflight-deduped.
- */
-export async function fetchCompSchedule(compId: string): Promise<ScheduleData | null> {
+// Only a proxy failure can trigger the interactive view's WCIF fallback.
+// Denials and cooldowns resolve normally so they never enter that catch handler.
+async function fetchTrimmed(compId: string, retry: boolean): Promise<ScheduleResult> {
+  const res = await fetch(apiUrl(`/v1/wca/comp/${encodeURIComponent(compId)}/schedule`), {
+    redirect: 'error', signal: retry ? AbortSignal.timeout(15_000) : undefined,
+  });
+  if (!res.ok) {
+    if (denied(compId, res)) return undefined;
+    throw new Error('Schedule proxy HTTP ' + res.status);
+  }
+  return ((await res.json()) as { schedule: ScheduleData | null }).schedule;
+}
+
+async function loadSchedule(compId: string, mode: 'prefetch' | 'open' | 'retry'): Promise<ScheduleResult> {
   if (!compId) return null;
-  const cached = cacheGet(compId);
+  const opened = mode !== 'prefetch';
+  const cached = getCachedCompSchedule(compId);
+  const preview = previews.get(compId);
+  if (preview && (opened || preview.v !== cached)) {
+    previews.delete(compId);
+    if (cached === preview.v) cacheSet(compId, cached, preview.t);
+  }
   if (cached) return cached;
   const existing = inflight.get(compId);
-  if (existing) return existing;
-  const p = (async () => {
-    try {
-      try {
-        const res = await fetch(apiUrl(`/v1/wca/comp/${encodeURIComponent(compId)}/schedule`));
-        // A deliberate cooldown must not be turned into a much larger upstream request.
-        if ([401, 403, 429, 503].includes(res.status)) return null;
-        if (res.ok) {
-          const data = ((await res.json()) as { schedule: ScheduleData | null }).schedule;
-          if (data) cacheSet(compId, data);
-          return data;
-        }
-      } catch { /* proxy unreachable → fall through to direct WCA */ }
-      const data = await fetchScheduleDirect(compId);
-      if (data) cacheSet(compId, data);
+  if (existing) {
+    if (opened) existing.opened = true;
+    return existing.promise;
+  }
+  if ((cooldowns.get(compId)?.until ?? 0) > Date.now()) return undefined;
+  cooldowns.delete(compId);
+  const request: ScheduleRequest = {
+    opened,
+    promise: fetchTrimmed(compId, mode === 'retry').catch(async () => {
+      // A user can open the tab while its prefetch is still running.
+      if (!request.opened || mode === 'retry') return undefined;
+      const res = await fetch(`https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(compId)}/wcif/public`);
+      if (!res.ok) { denied(compId, res); return undefined; }
+      return trimWcif((await res.json()) as RawWcif);
+    }).then(data => {
+      if (!data) return data;
+      if (request.opened) cacheSet(compId, data);
+      else {
+        if (previews.size >= 8) previews.delete(previews.keys().next().value!);
+        previews.set(compId, { t: Date.now(), v: data });
+      }
       return data;
-    } catch {
-      return null;
-    } finally {
-      inflight.delete(compId);
-    }
-  })();
-  inflight.set(compId, p);
-  return p;
+    }).catch(() => undefined).finally(() => inflight.delete(compId)),
+  };
+  inflight.set(compId, request);
+  return request.promise;
+}
+
+/** Warm the trimmed schedule only. Never start a direct WCIF read on speculation. */
+export async function prefetchCompSchedule(compId: string): Promise<ScheduleData | null> {
+  return (await loadSchedule(compId, 'prefetch')) ?? null;
+}
+
+/** Wait for one short cooldown only while the view is open. The table, calendar
+ * and filter controls share one retry, even when it fails before the next timer. */
+export async function fetchCompScheduleForView(compId: string, signal?: AbortSignal): Promise<ScheduleResult> {
+  if (signal?.aborted) return undefined;
+  const initial = await loadSchedule(compId, 'open');
+  const cooldown = cooldowns.get(compId);
+  if (initial !== undefined || !cooldown || signal?.aborted) return initial;
+  const delay = cooldown.until - Date.now();
+  if (delay > 30_000) return undefined; // Keep the full deadline, but don't hang the UI.
+  if (delay > 0) await new Promise<void>(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, delay);
+    signal?.addEventListener('abort', finish, { once: true });
+  });
+  if (signal?.aborted) return undefined;
+  return cooldown.retry ??= loadSchedule(compId, 'retry');
+}
+
+export async function fetchCompSchedule(compId: string, signal?: AbortSignal): Promise<ScheduleData | null> {
+  return (await fetchCompScheduleForView(compId, signal)) ?? null;
 }
 
 // ── Pure helpers ─────────────────────────────────────────────────────
@@ -411,6 +471,28 @@ export function advancementText(round: RoundInfo, isZh: boolean): string {
 
 // ── Timezone + timegrid math ─────────────────────────────────────────
 
+// Reuse Intl's zone rules, never the offset of a particular date. Each label
+// style keeps just its last zone per locale, even while browsing many venues.
+function formatter(locale: string, options: Intl.DateTimeFormatOptions) {
+  let previous: Intl.DateTimeFormat | undefined;
+  let zone: string;
+  return (timeZone: string) => {
+    if (!previous || timeZone !== zone) {
+      previous = new Intl.DateTimeFormat(locale, { ...options, timeZone });
+      zone = timeZone;
+    }
+    return previous;
+  };
+}
+const partsFormat = formatter('en-CA', {
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+});
+const labels = (['en-US', 'zh-CN'] as const).map(locale => ({
+  header: formatter(locale, { weekday: 'short', month: 'short', day: 'numeric' }),
+  date: formatter(locale, { weekday: locale === 'zh-CN' ? 'short' : 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+  clock: formatter(locale, { hour: 'numeric', minute: '2-digit' }),
+}));
+
 /**
  * Convert a UTC ISO string to venue-local fields using native Intl ONLY.
  */
@@ -420,11 +502,7 @@ export function localParts(utcIso: string, timeZone: string): {
   hhmm: string;        // "16:30"
 } {
   const dt = new Date(utcIso);
-  const fmt = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hour12: false,
-  });
-  const parts = fmt.formatToParts(dt);
+  const parts = partsFormat(timeZone).formatToParts(dt);
   const get = (t: string) => parts.find(p => p.type === t)?.value ?? '00';
   let hour = get('hour'); if (hour === '24') hour = '00'; // Intl quirk: midnight may be "24"
   const dateKey = `${get('year')}-${get('month')}-${get('day')}`;
@@ -587,9 +665,7 @@ export function readableTextColor(hex: string): string {
 // at UTC midnight so a viewer in any timezone sees the venue's actual calendar day.
 export function dayHeaderLabel(dateKey: string, _timeZone: string, isZh: boolean): string {
   const dt = new Date(`${dateKey}T00:00:00Z`);
-  return new Intl.DateTimeFormat(isZh ? 'zh-CN' : 'en-US', {
-    timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric',
-  }).format(dt);
+  return labels[isZh ? 1 : 0].header('UTC').format(dt);
 }
 
 // Full localized date for the WCA-style table heading "Schedule for <date>".
@@ -597,17 +673,13 @@ export function dayHeaderLabel(dateKey: string, _timeZone: string, isZh: boolean
 // 站内统一「周X」不用「星期X」)-> "2026年6月3日周三"。
 export function fullDateLabel(dateKey: string, isZh: boolean): string {
   const dt = new Date(`${dateKey}T00:00:00Z`);
-  return new Intl.DateTimeFormat(isZh ? 'zh-CN' : 'en-US', {
-    timeZone: 'UTC', weekday: isZh ? 'short' : 'long', month: 'long', day: 'numeric', year: 'numeric',
-  }).format(dt);
+  return labels[isZh ? 1 : 0].date('UTC').format(dt);
 }
 
 // Locale-aware clock label like the WCA table (luxon TIME_SIMPLE):
 // en -> "6:30 PM", zh -> "18:30".
 export function simpleTimeLabel(utcIso: string, timeZone: string, isZh: boolean): string {
-  return new Intl.DateTimeFormat(isZh ? 'zh-CN' : 'en-US', {
-    timeZone, hour: 'numeric', minute: '2-digit',
-  }).format(new Date(utcIso));
+  return labels[isZh ? 1 : 0].clock(timeZone).format(new Date(utcIso));
 }
 
 // Short format code (Ao5 / Bo2 / Mo3) — untranslated, exactly as the WCA table shows.

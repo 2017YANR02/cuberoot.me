@@ -53,6 +53,17 @@ describe('applyResultPatch', () => {
 });
 
 describe('useLiveStream REST refresh', () => {
+  class Stream extends EventTarget {
+    static instance: Stream;
+    onopen?: () => void;
+    onerror?: () => void;
+    onmessage?: (event: MessageEvent) => void;
+    close = vi.fn();
+    constructor(public url: string) { super(); Stream.instance = this; }
+    update(roundNumber = 1) {
+      this.dispatchEvent(new MessageEvent('result.updated', { data: JSON.stringify({ payload: { round: { eventId: 'clock', roundNumber } } }) }));
+    }
+  }
   let host: HTMLDivElement;
   let root: Root;
   let patches: LivePatch[];
@@ -155,15 +166,128 @@ describe('useLiveStream REST refresh', () => {
     await act(async () => vi.advanceTimersByTimeAsync(180_000));
     expect(request).toHaveBeenCalledTimes(2);
   });
+  it('coalesces continuous SSE without starving the changed round or focused polling', async () => {
+    vi.stubGlobal('EventSource', Stream);
+    const start = Date.now();
+    const updates: number[] = [];
+    const focused: number[] = [];
+    request.mockImplementation(async (url: string) => {
+      const isFirst = url.includes('roundTypeId=1');
+      (isFirst ? updates : focused).push(Date.now() - start);
+      return Response.json(snapshot(isFirst ? '1' : 'f'));
+    });
+    await act(async () => root.render(createElement(Probe, { all: true })));
+    await act(async () => {
+      Stream.instance.onopen?.();
+      for (let i = 0; i < 80; i++) {
+        Stream.instance.update();
+        await vi.advanceTimersByTimeAsync(250);
+      }
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(updates[0]).toBe(2000);
+    expect(updates.length).toBeLessThanOrEqual(11);
+    expect(updates.at(-1)).toBeGreaterThanOrEqual(19_750);
+    expect(focused).toEqual([0, 15_000]);
+  });
+  it('retries only the failed rounds and preserves the longest simultaneous Retry-After', async () => {
+    vi.stubGlobal('EventSource', Stream);
+    await act(async () => root.render(createElement(Probe, { all: true })));
+    request.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '15' } }));
+    request.mockResolvedValueOnce(Response.json({}, { status: 429, headers: { 'Retry-After': '45' } }));
+    request.mockResolvedValueOnce(Response.json(snapshot('1')));
+    request.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await act(async () => {
+      Stream.instance.update(1);
+      Stream.instance.update(3);
+      await vi.advanceTimersByTimeAsync(500 + 44_999);
+    });
+    expect(request).toHaveBeenCalledTimes(3);
+    await act(async () => vi.advanceTimersByTimeAsync(1 + 30_000));
+    expect(request).toHaveBeenCalledTimes(6);
+    expect(request.mock.calls[5][0]).toContain('roundTypeId=f');
+  });
+  it.each([429, 503])('keeps a %i cooldown if hiding the page aborts a slow sibling', async status => {
+    vi.stubGlobal('EventSource', Stream);
+    await act(async () => root.render(createElement(Probe, { all: true })));
+    const stream = Stream.instance;
+    let finish!: (value: Response) => void;
+    request.mockResolvedValueOnce(Response.json({}, { status, headers: { 'Retry-After': '60' } }));
+    request.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    await act(async () => {
+      stream.onopen?.();
+      stream.update(1);
+      stream.update(3);
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(request).toHaveBeenCalledTimes(3);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(request.mock.calls[2][1].signal.aborted).toBe(true);
+    visibility.mockReturnValue('visible');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => {
+      finish(Response.json(snapshot()));
+      await vi.advanceTimersByTimeAsync(59_999);
+    });
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(Stream.instance).toBe(stream);
+    expect(patches).toHaveLength(3);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(Stream.instance).not.toBe(stream);
+    request.mockResolvedValueOnce(Response.json(snapshot('1')));
+    await act(async () => { Stream.instance.onopen?.(); await vi.advanceTimersByTimeAsync(2000); });
+    expect(request).toHaveBeenCalledTimes(5);
+    expect(host.textContent).toBe('open');
+  });
+  it('stops immediately on a session denial while a sibling is still pending', async () => {
+    vi.stubGlobal('EventSource', Stream);
+    await act(async () => root.render(createElement(Probe, { all: true })));
+    request.mockResolvedValueOnce(Response.json({ code: 'competition_session_limited' }, { status: 429 }));
+    request.mockImplementationOnce((_: string, { signal }: RequestInit) => new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason))));
+    await act(async () => {
+      Stream.instance.update(1);
+      Stream.instance.update(3);
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(host.textContent).toBe('blocked');
+    expect(request.mock.calls[2][1].signal.aborted).toBe(true);
+    expect(Stream.instance.close).toHaveBeenCalledTimes(1);
+  });
+  it('coalesces invalidations during a cooldown and stops on a sibling session denial', async () => {
+    vi.stubGlobal('EventSource', Stream);
+    request.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '45' } }));
+    await act(async () => root.render(createElement(Probe, { all: true })));
+    request.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    request.mockResolvedValueOnce(Response.json({ code: 'competition_session_limited' }, { status: 429 }));
+    await act(async () => {
+      for (let i = 0; i < 10; i++) {
+        Stream.instance.update(1);
+        Stream.instance.update(3);
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      await vi.advanceTimersByTimeAsync(34_999);
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(host.textContent).toBe('blocked');
+    expect(Stream.instance.close).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(180_000));
+    expect(request.mock.calls.map(call => call[0].split('?')[1])).toEqual(['roundTypeId=f&v=5', 'roundTypeId=f&v=5', 'roundTypeId=1&v=5']);
+  });
+  it('keeps the server cooldown when switching between isolated rounds', async () => {
+    request.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '45' } }));
+    await act(async () => root.render(createElement(Probe)));
+    request.mockResolvedValueOnce(Response.json(snapshot('1')));
+    await act(async () => root.render(createElement(Probe, { round: '1' })));
+    await act(async () => vi.advanceTimersByTimeAsync(44_999));
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toBe('open');
+  });
   it('refreshes affected rounds on SSE, restores all rounds on reconnect, and applies deletions', async () => {
-    class Stream extends EventTarget {
-      static instance: Stream;
-      onopen?: () => void;
-      onerror?: () => void;
-      onmessage?: (event: MessageEvent) => void;
-      close = vi.fn();
-      constructor(public url: string) { super(); Stream.instance = this; }
-    }
     vi.stubGlobal('EventSource', Stream);
     request.mockImplementation(async (url: string) => ({ ok: true, json: async () => snapshot(url.includes('roundTypeId=1') ? '1' : 'f') }));
     await act(async () => root.render(createElement(Probe, { all: true })));
@@ -173,7 +297,7 @@ describe('useLiveStream REST refresh', () => {
     expect(Stream.instance.url).toBe('/v1/cubing-live/Xian-One-More-Clock-2026/stream?v=5');
     request.mockImplementation(async () => ({ ok: true, json: async () => ({ ...snapshot('1'), results: [] }) }));
     await act(async () => {
-      Stream.instance.dispatchEvent(new MessageEvent('result.updated', { data: JSON.stringify({ payload: { round: { eventId: 'clock', roundNumber: 1 } } }) }));
+      Stream.instance.update();
       await vi.advanceTimersByTimeAsync(500);
     });
     expect(request).toHaveBeenCalledTimes(2);
@@ -188,8 +312,11 @@ describe('useLiveStream REST refresh', () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     expect(stream.close).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
     visibility.mockReturnValue('visible');
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(request).toHaveBeenCalledTimes(5);
     await act(async () => { Stream.instance.onopen?.(); await vi.advanceTimersByTimeAsync(500); });
     expect(request).toHaveBeenCalledTimes(7);
     expect(request.mock.calls.slice(5).map(call => call[0])).toEqual([

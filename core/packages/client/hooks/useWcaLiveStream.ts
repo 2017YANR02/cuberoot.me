@@ -2,7 +2,7 @@
 // back to polling WCA from the browser on a busy or older deployment.
 import { useEffect, useRef, useState } from 'react';
 import { apiUrl } from '@/lib/api-base';
-import { CompetitionReadError, competitionRetryMs, readCompetitionJson } from '@/lib/competition-refresh';
+import { CompetitionReadError, competitionRetryMs, isCompetitionThrottle, readCompetitionJson } from '@/lib/competition-refresh';
 import type { LiveResultRow, WsStatus } from './useLiveStream';
 
 export type WcaLiveEnrichedRow = LiveResultRow;
@@ -88,6 +88,7 @@ interface UseWcaLiveStreamArgs {
 export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStreamArgs) {
   const [status, setStatus] = useState<WsStatus>('idle');
   const onUpdateRef = useRef(onRoundUpdate);
+  const cooldown = useRef<{ slug: string; until: number } | null>(null);
   onUpdateRef.current = onRoundUpdate;
   const { eventId, roundTypeId, liveId } = round ?? {};
 
@@ -98,7 +99,7 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pending: AbortController | undefined;
-    let retryAt = 0;
+    let retryAt = cooldown.current?.slug === slug ? cooldown.current.until : 0;
     let failures = 0;
     let lastVersion = 0;
     let fingerprint = '';
@@ -116,6 +117,9 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
         if (snapshot.id !== liveId || !Number.isFinite(snapshot.fetchedAt) || !Array.isArray(snapshot.results)) {
           throw new Error('Invalid live round response');
         }
+        // Wait past the server's 12s active-round TTL. Quiet rounds keep the
+        // regular cadence and a throttled read always follows Retry-After.
+        if (snapshot.active && !snapshot.finished) delay = 12_500;
         if (snapshot.fetchedAt > lastVersion) {
           lastVersion = snapshot.fetchedAt;
           const key = JSON.stringify([snapshot.active, snapshot.finished, snapshot.results]);
@@ -137,6 +141,7 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
         setStatus('error');
         delay = retry;
         retryAt = Date.now() + delay;
+        if (isCompetitionThrottle(error)) cooldown.current = { slug, until: retryAt };
       } finally {
         if (pending === controller) {
           pending = undefined;

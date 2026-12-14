@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchCompSchedule } from '@/lib/comp-schedule';
+import { fetchCompSchedule, getCachedCompSchedule, prefetchCompSchedule } from '@/lib/comp-schedule';
+import ScheduleView from '@/app/[lang]/wca/comp/[slug]/ScheduleView';
 
 beforeEach(() => localStorage.clear());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('competition schedule preloading', () => {
   it('shares an in-flight request with the view and reuses its cached result', async () => {
@@ -12,14 +16,89 @@ describe('competition schedule preloading', () => {
     const fetchMock = vi.fn(() => new Promise(resolve => { release = resolve; }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const preload = fetchCompSchedule('ConcurrentSchedule2026');
+    const preload = prefetchCompSchedule('ConcurrentSchedule2026');
     const view = fetchCompSchedule('ConcurrentSchedule2026');
+    const calendar = fetchCompSchedule('ConcurrentSchedule2026');
     expect(fetchMock).toHaveBeenCalledOnce();
     release({ ok: true, json: async () => ({ schedule }) });
     await expect(preload).resolves.toEqual(schedule);
     await expect(view).resolves.toEqual(schedule);
+    await expect(calendar).resolves.toEqual(schedule);
     await expect(fetchCompSchedule('ConcurrentSchedule2026')).resolves.toEqual(schedule);
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('uses the warm schedule and only persists it when opened', async () => {
+    const schedule = { venues: [], activities: [], rounds: {} };
+    const request = vi.fn(async () => Response.json({ schedule }));
+    vi.stubGlobal('fetch', request);
+    await expect(prefetchCompSchedule('WarmSchedule2026')).resolves.toEqual(schedule);
+    expect(getCachedCompSchedule('WarmSchedule2026')).toEqual(schedule);
+    expect(getCachedCompSchedule('OtherSchedule2026')).toBeNull();
+    expect(localStorage.length).toBe(0);
+    await expect(fetchCompSchedule('WarmSchedule2026')).resolves.toEqual(schedule);
+    expect(localStorage.length).toBe(1);
+    await expect(prefetchCompSchedule('WarmSchedule2026')).resolves.toEqual(schedule);
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it('does not extend the 24-hour lifetime when opening a prefetched schedule', async () => {
+    vi.useFakeTimers();
+    const schedule = { venues: [], activities: [], rounds: {} };
+    const request = vi.fn(async () => Response.json({ schedule }));
+    vi.stubGlobal('fetch', request);
+    await prefetchCompSchedule('Expiry2026');
+    vi.advanceTimersByTime(23 * 3600_000);
+    await expect(fetchCompSchedule('Expiry2026')).resolves.toEqual(schedule);
+    expect(request).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(3600_001);
+    expect(getCachedCompSchedule('Expiry2026')).toBeNull();
+    await expect(fetchCompSchedule('Expiry2026')).resolves.toEqual(schedule);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders a warmed table immediately and never shows it for another competition', async () => {
+    const schedule = { venues: [], rounds: {}, activities: [{
+      id: 1, name: 'Lunch', activityCode: 'other-lunch', roomName: 'Main Hall',
+      startTime: '2026-12-12T04:00:00Z', endTime: '2026-12-12T05:00:00Z',
+    }] };
+    const request = vi.fn().mockResolvedValueOnce(Response.json({ schedule }))
+      .mockResolvedValueOnce(Response.json({ schedule: null }));
+    vi.stubGlobal('fetch', request);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    await prefetchCompSchedule('TableSchedule2026');
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const render = (slug: string) => flushSync(() => root.render(createElement(ScheduleView, {
+      slug, tz: 'Asia/Shanghai', isZh: true, compName: slug, view: 'table', detailsExpanded: true,
+    })));
+    try {
+      await act(async () => {
+        render('TableSchedule2026');
+        expect(host.textContent).toContain('Main Hall');
+        expect(host.textContent).toContain('12:00');
+        expect(request).toHaveBeenCalledOnce();
+        render('OtherTable2026');
+        expect(host.textContent).not.toContain('Main Hall');
+      });
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('never fetches full WCIF on a failed prefetch, but allows an interactive retry', async () => {
+    const request = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json({}, { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ schedule: { startDate: '2026-01-01', numberOfDays: 1, venues: [] } }));
+    vi.stubGlobal('fetch', request);
+    await expect(prefetchCompSchedule('FallbackSchedule2026')).resolves.toBeNull();
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][0]).toContain('/v1/wca/comp/FallbackSchedule2026/schedule');
+    await expect(fetchCompSchedule('FallbackSchedule2026')).resolves.toMatchObject({ startDate: '2026-01-01' });
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(request.mock.calls[2][0]).toContain('/competitions/FallbackSchedule2026/wcif/public');
   });
 
   it('does not cache an unavailable schedule and can retry later', async () => {
@@ -30,11 +109,105 @@ describe('competition schedule preloading', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each([429, 503])('honors HTTP %i without fetching the full WCIF', async status => {
-    const fetchMock = vi.fn(async () => ({ ok: false, status }));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(fetchCompSchedule('BusySchedule2026')).resolves.toBeNull();
-    expect(fetchMock).toHaveBeenCalledOnce();
+  it.each([429, 503])('recovers an open schedule once after a prefetch HTTP %i', async status => {
+    vi.useFakeTimers();
+    const id = `BusySchedule${status}`;
+    const schedule = { venues: [], rounds: {}, activities: [{
+      id: 1, name: 'Lunch', activityCode: 'other-lunch', roomName: 'Recovered Hall',
+      startTime: '2026-12-12T04:00:00Z', endTime: '2026-12-12T05:00:00Z',
+    }] };
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({}, { status, headers: { 'Retry-After': '20' } }))
+      .mockResolvedValueOnce(Response.json({ schedule }));
+    vi.stubGlobal('fetch', request);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    await prefetchCompSchedule(id);
+    await vi.advanceTimersByTimeAsync(5000);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+      const selector = fetchCompSchedule(id);
+      await act(async () => root.render(createElement(ScheduleView, {
+        slug: id, tz: 'Asia/Shanghai', isZh: true, compName: id, view: 'table', detailsExpanded: true,
+      })));
+      await act(async () => vi.advanceTimersByTimeAsync(14_999));
+      expect(host.querySelector('.sched-empty')).toBeNull();
+      expect(request).toHaveBeenCalledOnce();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(host.textContent).toContain('Recovered Hall');
+      await expect(selector).resolves.toEqual(schedule);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request.mock.calls[1][0]).toBe(request.mock.calls[0][0]);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('does not schedule a speculative retry or retry for a closed tab', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn(async () => Response.json({}, { status: 503 }));
+    vi.stubGlobal('fetch', request);
+    await prefetchCompSchedule('PreviewOnly2026');
+    const controller = new AbortController();
+    const opened = fetchCompSchedule('ThenClosed2026', controller.signal);
+    await vi.advanceTimersByTimeAsync(1000);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(120_000);
+    await expect(opened).resolves.toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a temporary error immediately for a long cooldown without shortening it', async () => {
+    vi.useFakeTimers();
+    const slug = 'LongScheduleDelay2026';
+    const request = vi.fn(async () => Response.json({}, { status: 429, headers: { 'Retry-After': '120' } }));
+    vi.stubGlobal('fetch', request);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    await prefetchCompSchedule(slug);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(ScheduleView, {
+        slug, tz: 'Asia/Shanghai', isZh: false, compName: slug, view: 'table', detailsExpanded: true,
+      })));
+      expect(host.querySelector('.sched-empty[role="status"]')?.textContent).toMatch(/稍后重试|try again later/);
+      await act(async () => vi.advanceTimersByTimeAsync(119_999));
+      await expect(prefetchCompSchedule(slug)).resolves.toBeNull();
+      expect(request).toHaveBeenCalledOnce();
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it.each([503, 502])('stops after one shared lightweight retry even on HTTP %i', async status => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 429 }))
+      .mockResolvedValueOnce(Response.json({}, { status }));
+    vi.stubGlobal('fetch', request);
+    const id = `RetryFailure${status}`;
+    const loaded = Promise.all([fetchCompSchedule(id), fetchCompSchedule(id)]);
+    await vi.advanceTimersByTimeAsync(120_000);
+    await expect(loaded).resolves.toEqual([null, null]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1][0]).toBe(request.mock.calls[0][0]);
+  });
+
+  it.each([429, 503])('keeps HTTP %i Retry-After across a prefetch and tab switches', async status => {
+    vi.useFakeTimers();
+    const id = `PrefetchRetry${status}`;
+    const schedule = { venues: [], activities: [], rounds: {} };
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({}, { status, headers: { 'Retry-After': '60' } }))
+      .mockResolvedValueOnce(Response.json({ schedule }));
+    vi.stubGlobal('fetch', request);
+    await prefetchCompSchedule(id);
+    await expect(fetchCompSchedule(id)).resolves.toBeNull();
+    await vi.advanceTimersByTimeAsync(59_999);
+    await expect(prefetchCompSchedule(id)).resolves.toBeNull();
+    expect(request).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(fetchCompSchedule(id)).resolves.toEqual(schedule);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('keeps requests for different competitions independent', async () => {

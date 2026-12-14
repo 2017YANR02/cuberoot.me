@@ -13,6 +13,13 @@
 // / ongoing comps (or unknown end_date) refresh on a 6h TTL. A null `data` row
 // is a "no schedule" tombstone, so we don't re-download 10MB on every view.
 import { Hono } from 'hono';
+import { CompetitionTripCache } from '@cuberoot/shared/site-assistant';
+import { freshTripCompetition } from '../utils/competition_info.js';
+import { getIp } from '../utils/analytics_helpers.js';
+import { checkRateLimit } from '../utils/rate_limit.js';
+import { cubingHttp } from '../utils/cubing_source.js';
+import { limitedText } from '../utils/site_assistant_execution.js';
+import { standardCompetitionTrip, tripCity } from '../utils/site_assistant_trip.js';
 import type { Context } from 'hono';
 import { query } from '../db/connection.js';
 import { requireWcaResponse, WcaReadDeferred, wcaFetch } from '../utils/wca_source.js';
@@ -147,3 +154,56 @@ wcaScheduleRoutes.get('/wca/comp/:id/schedule', async (c) => {
   if (!result) return c.json({ error: 'WCA API unreachable' }, 502);
   return respond(c, result.data, result.endDate, todayStr, 'MISS');
 });
+
+// Only fixed, public sources are available here. The installed app never sends
+// a prompt or contacts a model, even when the organizer has no travel guide.
+const tripCache = new CompetitionTripCache(256);
+wcaScheduleRoutes.get('/wca/comp/:id/trip', c => serveCompetitionTrip(c, (id, signal) =>
+  wcaScheduleRoutes.request('/wca/comp/' + id + '/schedule', { signal })));
+
+// The development preview uses the same handler with a public, read-only
+// schedule source so a local PostgreSQL instance is not needed.
+export async function serveCompetitionTrip(c: Context, schedule: (id: string, signal: AbortSignal) => Response | Promise<Response>) {
+  c.header('Cache-Control', 'private, no-store');
+  checkRateLimit(getIp(c), { bucket: 'competition-trip' });
+  const id = c.req.param('id') ?? '';
+  const input = c.req.query('origin')?.trim() ?? '';
+  const lang = c.req.query('lang') === 'en' ? 'en' : 'zh';
+  if (!/^[a-z][a-z0-9_]{1,89}20\d{2}$/i.test(id)) return c.json({ error: 'invalid_competition' }, 400);
+  const origin = /^[\p{Script=Han}a-zA-Z’' -]{2,64}$/u.test(input) && tripCity(input);
+  if (!origin) return c.json({ error: 'invalid_city' }, 400);
+  const key = [id, origin, lang].join('|');
+  const refresh = c.req.query('refresh') === '1';
+  const info = freshTripCompetition(id);
+  if (refresh || info?.cancelled_at) tripCache.delete(key);
+  const cached = tripCache.get(key);
+  if (cached && (!info || (info.start_date === cached.trip.startDate && info.end_date === cached.trip.endDate))) {
+    return c.json(cached);
+  }
+  const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(12_000)]);
+  const read = async (url: string) => {
+    const init = { signal, redirect: 'error' as const, headers: { Accept: 'application/json' } };
+    let response: Response;
+    if (url === 'https://www.worldcubeassociation.org/api/v0/competitions/' + id) {
+      if (info && !refresh) return info;
+      response = await wcaFetch(url, init);
+    } else if (/^https:\/\/api\.cubing\.com\/competitions\/[a-z0-9-]+$/i.test(url)) {
+      response = await cubingHttp.liveRequest(url, init);
+    } else if (url === 'https://api.cuberoot.me/v1/wca/comp/' + id + '/schedule') {
+      response = await schedule(id, signal);
+    } else throw new Error('Unsupported trip source');
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('Trip source unavailable');
+    }
+    return JSON.parse(await limitedText(response, 1_000_000));
+  };
+  try {
+    const { trip, sources, answer } = await standardCompetitionTrip(id, origin, lang, read, fetch, signal, refresh);
+    if (!trip) return c.json({ error: 'unavailable', message: answer }, 422);
+    tripCache.set(key, { trip, sources });
+    return c.json({ trip, sources });
+  } catch {
+    return c.json({ error: 'unavailable' }, 503);
+  }
+}

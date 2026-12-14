@@ -1,4 +1,5 @@
 import { competitionFetch } from '@/lib/competition-access';
+import { retryDelayMs } from '@/lib/competition-refresh';
 // Fetch public WCIF for a WCA comp + competition metadata. 24h localStorage cache.
 // Ported from packages/client-vite/src/utils/comp_wcif.ts.
 
@@ -73,9 +74,12 @@ const INFO_URL = (id: string) =>
   `https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(id)}`;
 // v5: + competitor_limit
 const INFO_CACHE_PREFIX = 'wca-comp-info-v5-';
-const infoInflight = new Map<string, Promise<CompInfo | null>>();
+type InfoRead = { info: CompInfo | null; recheckMs?: number };
+const infoInflight = new Map<string, Promise<InfoRead | null>>();
 
 export interface CompInfo {
+  /** Display-only directory entry while the official details are loading. */
+  provisional?: boolean;
   name: string;
   city: string;
   country_iso2: string;
@@ -94,24 +98,74 @@ export interface CompInfo {
   competitor_limit: number | null;
 }
 
+// An open registration or cancellation is time-sensitive. Render cached
+// public details immediately, then revalidate older entries in the background.
+export function cachedCompInfo(compId: string, freshOnly = false): CompInfo | null {
+  if (!compId || typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(INFO_CACHE_PREFIX + compId);
+    if (!raw) return null;
+    const { t, v } = JSON.parse(raw) as { t: number; v: CompInfo };
+    const age = Date.now() - t;
+    if (!Number.isFinite(t) || age < 0 || !v?.name || typeof v.end_date !== 'string') return null;
+    const past = Date.now() >= Date.parse(v.end_date) + 36 * 3600_000;
+    return age <= (past ? CACHE_TTL_MS : freshOnly ? 300_000 : 3600_000) ? v : null;
+  } catch { return null; }
+}
+
 export async function fetchCompInfo(compId: string): Promise<CompInfo | null> {
+  return (await readCompInfo(compId))?.info ?? null;
+}
+
+/** At most one follow-up for a visible header while the server refreshes stale data. */
+export function watchCompInfo(compId: string, show: (info: CompInfo | null) => void): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  void readCompInfo(compId, true).then(async result => {
+    if (stopped) return;
+    show(result?.info ?? null);
+    // A directory preview is display-only. Confirm it once, preserving the same
+    // Retry-After handling as a direct lookup if that confirmation is throttled.
+    if (result?.info?.provisional && !result.recheckMs) {
+      result = await readCompInfo(compId);
+      if (stopped) return;
+      if (result?.info) show(result.info);
+    }
+    const delay = result?.recheckMs;
+    if (delay && delay <= 300_000) {
+      timer = setTimeout(async () => {
+        const next = await fetchCompInfo(compId);
+        if (!stopped && next) show(next);
+      }, delay);
+    }
+  });
+  return () => { stopped = true; clearTimeout(timer); };
+}
+
+async function readCompInfo(compId: string, preview = false): Promise<InfoRead | null> {
   if (!compId) return null;
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(INFO_CACHE_PREFIX + compId);
-      if (raw) {
-        const { t, v } = JSON.parse(raw) as { t: number; v: CompInfo };
-        if (Date.now() - t <= CACHE_TTL_MS) return v;
-      }
-    } catch { /* ignore */ }
-  }
-  const existing = infoInflight.get(compId);
+  const cached = cachedCompInfo(compId, true);
+  if (cached) return { info: cached };
+  const key = preview ? compId + ':preview' : compId;
+  const existing = infoInflight.get(key);
   if (existing) return existing;
   const p = (async () => {
     try {
-      const res = await fetch(INFO_URL(compId));
+      // Shared server cache for the public header. During a rolling release only
+      // an older API without this route may fall back to the old public lookup.
+      const endpoint = apiUrl('/v1/competition-info/' + encodeURIComponent(compId) + '?v=1' + (preview ? '&preview=1' : ''));
+      let res = await fetch(endpoint, { signal: AbortSignal.timeout(10_000) });
+      const legacy = res.status === 404 && !res.headers.get('retry-after')
+        && (await res.text()).trim() === '404 Not Found';
+      if (legacy) res = await fetch(INFO_URL(compId), { signal: AbortSignal.timeout(10_000) });
+      const retry = retryDelayMs(res.headers.get('retry-after'));
+      if (res.status === 429 || res.status === 503) return { info: null, recheckMs: retry || 60_000 };
       if (!res.ok) return null;
-      const d = await res.json() as Partial<Record<keyof CompInfo, unknown>>;
+      const payload = await res.json();
+      if (payload?.id !== compId) return null;
+      const d = (legacy ? payload : payload.info) as Partial<Record<keyof CompInfo, unknown>>;
+      const provisional = preview && !legacy && payload.provisional === true;
+      if (!d || typeof d !== 'object' || (!provisional && !('cancelled_at' in d))) return null;
       const str = (k: keyof CompInfo) => typeof d[k] === 'string' ? d[k] as string : '';
       const limit = typeof d.competitor_limit === 'number' && d.competitor_limit > 0 ? d.competitor_limit : null;
       if (!str('name')) return null;
@@ -131,17 +185,27 @@ export async function fetchCompInfo(compId: string): Promise<CompInfo | null> {
         cancelled_at: str('cancelled_at'),
         competitor_limit: limit,
       };
+      if (provisional) {
+        // A preview has no cancellation status. Keep a known cancellation visible
+        // until the official detail confirms a change.
+        const previous = cachedCompInfo(compId);
+        const display = previous?.cancelled_at ? previous : info;
+        return { info: { ...display, provisional: true }, recheckMs: retry || undefined };
+      }
+      if (res.headers.get('cache-control')?.includes('no-store')) {
+        return { info, recheckMs: legacy ? undefined : Math.max(5000, retry) };
+      }
       if (typeof window !== 'undefined') {
         persistItem(INFO_CACHE_PREFIX + compId, JSON.stringify({ t: Date.now(), v: info }));
       }
-      return info;
+      return { info };
     } catch {
       return null;
     } finally {
-      infoInflight.delete(compId);
+      infoInflight.delete(key);
     }
   })();
-  infoInflight.set(compId, p);
+  infoInflight.set(key, p);
   return p;
 }
 
@@ -240,18 +304,21 @@ function isEmptyZh(m: CubingZhMeta): boolean {
   return !m.location && !m.withdrawDeadline && !m.reopenAt && !m.nameZh;
 }
 
+export function cachedCubingZh(wcaId: string): CubingZhMeta | null {
+  if (!wcaId || typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(ZH_CACHE_PREFIX + wcaId);
+    if (!raw) return null;
+    const { t, v } = JSON.parse(raw) as { t: number; v: CubingZhMeta };
+    const ttl = isEmptyZh(v) ? ZH_EMPTY_TTL_MS : ZH_FULL_TTL_MS;
+    return Number.isFinite(t) && t <= Date.now() && Date.now() - t <= ttl ? v : null;
+  } catch { return null; }
+}
+
 export async function fetchCubingZh(wcaId: string): Promise<CubingZhMeta> {
   if (!wcaId) return EMPTY_ZH;
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(ZH_CACHE_PREFIX + wcaId);
-      if (raw) {
-        const { t, v } = JSON.parse(raw) as { t: number; v: CubingZhMeta };
-        const ttl = isEmptyZh(v) ? ZH_EMPTY_TTL_MS : ZH_FULL_TTL_MS;
-        if (Date.now() - t <= ttl) return v;
-      }
-    } catch { /* ignore */ }
-  }
+  const cached = cachedCubingZh(wcaId);
+  if (cached) return cached;
   const existing = zhInflight.get(wcaId);
   if (existing) return existing;
   const p = (async () => {

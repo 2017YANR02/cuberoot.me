@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { query } from '../src/db/connection.js';
 import { cubingLiveRoutes } from '../src/routes/cubing_live.js';
-import { readWcaLiveRound } from '../src/utils/wca_live_rounds.js';
-import { wcaFetch } from '../src/utils/wca_source.js';
+import { readWcaLiveRound, readWcaLiveRounds } from '../src/utils/wca_live_rounds.js';
+import { wcaFetch, WcaSizeLimitError } from '../src/utils/wca_source.js';
 
 vi.mock('../src/db/connection.js', () => ({ query: vi.fn() }));
 vi.mock('../src/utils/wca_source.js', async original => ({
@@ -95,6 +95,121 @@ it('shares an active request, rechecks status changes, and observes same-count c
   expect((await readWcaLiveRound(key, done)).results[0].best).toBe(650);
   expect((await readWcaLiveRound(key, cleared)).results).toEqual([]);
   expect(wcaFetch).toHaveBeenCalledTimes(4);
+});
+
+function completed(id: string, count = 1) {
+  return { key: { ...key, roundId: id }, hint: { active: false, finished: true, numEnteredResults: count } };
+}
+
+function mockCompletedRounds() {
+  const batches: string[][] = [];
+  vi.mocked(wcaFetch).mockImplementation(async (_url, init) => {
+    const { variables } = JSON.parse(String(init?.body));
+    const ids = Object.values(variables) as string[];
+    batches.push(ids);
+    const data = variables.id ? { round: round(variables.id, false, true) }
+      : Object.fromEntries(ids.map((id, i) => ['r' + i, round(id, false, true)]));
+    return Response.json({ data });
+  });
+  return batches;
+}
+
+it('keeps live reads urgent and groups at most four finished rounds without changing order', async () => {
+  const batches = mockCompletedRounds();
+  const done = Array.from({ length: 9 }, (_, i) => completed(String(5100 + i)));
+  const live = { key: { ...key, roundId: '5099' }, hint: round('5099') };
+  vi.mocked(wcaFetch).mockResolvedValueOnce(Response.json({ data: { round: live.hint } }));
+  const progress: number[] = [];
+  const reads = [live, ...done];
+  const data = await readWcaLiveRounds(reads, n => progress.push(n));
+  expect(wcaFetch).toHaveBeenNthCalledWith(1, expect.any(String), expect.any(Object), 'urgent');
+  expect(batches).toEqual([['5100', '5101', '5102', '5103'], ['5104', '5105', '5106', '5107'], ['5108']]);
+  expect(progress).toEqual([1, 5, 9, 10]);
+  expect(data.map(r => r.id)).toEqual(reads.map(r => r.key.roundId));
+  expect(data[0].active).toBe(true);
+});
+
+it('shares pending and cached rows with individual viewers and isolates large groups', async () => {
+  const batches = mockCompletedRounds();
+  const reads = [completed('5201'), completed('5202'), completed('5203', 999), completed('5204', 2)];
+  const job = readWcaLiveRounds(reads);
+  const viewer = readWcaLiveRound(reads[1].key);
+  const data = await job;
+  expect(await viewer).toBe(data[1]);
+  expect(batches).toEqual([['5201', '5202'], ['5203'], ['5204']]);
+  const mixed = await readWcaLiveRounds([reads[1], completed('5205'), reads[1]]);
+  expect(mixed.map(r => r.id)).toEqual(['5202', '5205', '5202']);
+  expect(batches.at(-1)).toEqual(['5205']);
+  expect(batches).toHaveLength(4);
+});
+
+it('publishes no partial rows after a missing or mismatched alias or a GraphQL error', async () => {
+  const reads = [completed('5301'), completed('5302')];
+  const r0 = round('5301', false, true);
+  const r1 = round('5302', false, true);
+  for (const response of [
+    { data: { r0 } }, { data: { r0, r1: r0 } },
+    { data: { r0, r1 }, errors: [{ message: 'partial' }] },
+  ]) {
+    vi.mocked(wcaFetch).mockResolvedValueOnce(Response.json(response));
+    await expect(readWcaLiveRounds(reads)).rejects.toThrow();
+  }
+  const batches = mockCompletedRounds();
+  expect(await readWcaLiveRounds(reads)).toHaveLength(2);
+  expect(batches).toEqual([['5301', '5302']]);
+});
+
+it('stops later batches on 429 and preserves the upstream cooldown for all waiters', async () => {
+  const reads = Array.from({ length: 5 }, (_, i) => completed(String(5400 + i)));
+  vi.mocked(wcaFetch).mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '87' } }));
+  const results = await Promise.allSettled([readWcaLiveRounds(reads), readWcaLiveRound(reads[3].key)]);
+  for (const result of results) expect(result).toMatchObject({ status: 'rejected', reason: { retryAfterSeconds: 87 } });
+  expect(wcaFetch).toHaveBeenCalledTimes(1);
+});
+
+it('splits only size failures and stops on further errors', async () => {
+  const reads = [completed('5501'), completed('5502')];
+  vi.mocked(wcaFetch)
+    .mockResolvedValueOnce(new Response(null, { status: 413 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503, headers: { 'Retry-After': '42' } }));
+  await expect(readWcaLiveRounds(reads)).rejects.toMatchObject({ retryAfterSeconds: 42 });
+  expect(wcaFetch).toHaveBeenCalledTimes(2);
+  vi.mocked(wcaFetch).mockRejectedValueOnce(new WcaSizeLimitError('decoded body too large'));
+  const batches = mockCompletedRounds();
+  expect((await readWcaLiveRounds(reads)).map(r => r.id)).toEqual(['5501', '5502']);
+  expect(batches).toEqual([['5501'], ['5502']]);
+});
+
+it('lets a viewer join a reopened round even with a fresh completed snapshot', async () => {
+  const done = completed('5601');
+  vi.mocked(wcaFetch).mockResolvedValueOnce(Response.json({ data: { round: round('5601', false, true) } }))
+    .mockResolvedValueOnce(Response.json({ data: { round: round('5601') } }));
+  await readWcaLiveRounds([done]);
+  const refresh = readWcaLiveRounds([{ key: done.key, hint: round('5601') }]);
+  const viewer = readWcaLiveRound(done.key);
+  expect((await viewer).active).toBe(true);
+  expect(await viewer).toBe((await refresh)[0]);
+  expect(wcaFetch).toHaveBeenCalledTimes(2);
+});
+
+it('does not roll back a live correction received while older rounds are still loading', async () => {
+  const live = { key: { ...key, roundId: '5701' }, hint: round('5701') };
+  const loadingHistory = Promise.withResolvers<void>();
+  const history = Promise.withResolvers<Response>();
+  vi.mocked(wcaFetch)
+    .mockResolvedValueOnce(Response.json({ data: { round: live.hint } }))
+    .mockImplementationOnce(() => { loadingHistory.resolve(); return history.promise; })
+    .mockResolvedValueOnce(Response.json({ data: { round: {
+      ...live.hint, results: [{ ...row, best: 680, attempts: [{ result: 680 }] }],
+    } } }));
+  const job = readWcaLiveRounds([live, completed('5702'), completed('5703')]);
+  await loadingHistory.promise;
+  vi.setSystemTime(now + 13_000);
+  const viewer = await readWcaLiveRound(live.key);
+  expect(viewer.results[0].best).toBe(680);
+  history.resolve(Response.json({ data: { r0: round('5702', false, true), r1: round('5703', false, true) } }));
+  expect((await job)[0].results[0].best).toBe(680);
+  expect(wcaFetch).toHaveBeenCalledTimes(3);
 });
 
 it('rejects wrong competition, partial GraphQL responses and truncated rows without caching them', async () => {

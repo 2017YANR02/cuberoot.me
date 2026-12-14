@@ -263,6 +263,53 @@ describe('new cubing.com live API', () => {
     expect(fetched).toHaveBeenCalledTimes(9);
   });
 
+  it('starts live rounds first and keeps three slots busy without changing the result order', async () => {
+    const wait = Promise.withResolvers<void>();
+    const requested: string[] = [];
+    let active = 0, peak = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/competitors')) return Response.json(fixture.roster);
+      const key = url.split('/live/results/')[1].replace('/', ':') as keyof typeof fixture.results;
+      requested.push(key);
+      peak = Math.max(peak, ++active);
+      if (key === 'clock:1') await wait.promise;
+      active--;
+      return Response.json(fixture.results[key]);
+    });
+    const rs = fixture.rounds.map(r => ({ ...cubingRoundMeta(r), s: r.eventId === 'funny' ? 2 : 1 }));
+    const job = collectCubingResults('Local', [{ rs }]);
+    try {
+      await vi.waitFor(() => expect(requested).toHaveLength(6), { timeout: 400 });
+      expect(requested[0]).toBe('funny:1');
+      expect(peak).toBeLessThanOrEqual(3);
+    } finally {
+      wait.resolve();
+      await job;
+    }
+    expect(Object.keys((await job).resultsByRound)).toEqual(rs.map(r => r.e + ':' + r.i));
+  });
+
+  it('does not publish partial metadata or start more upstream reads after a rate limit', async () => {
+    const wait = Promise.withResolvers<void>();
+    const fetched = vi.fn(async (url: string) => {
+      if (url.endsWith('clock/1')) return new Response(null, { status: 429, headers: { 'Retry-After': '64' } });
+      await wait.promise;
+      const key = url.split('/live/results/')[1].replace('/', ':') as keyof typeof fixture.results;
+      return Response.json(fixture.results[key]);
+    });
+    vi.stubGlobal('fetch', fetched);
+    const rs = fixture.rounds.map(r => cubingRoundMeta(r));
+    const original = structuredClone(rs);
+    try {
+      await expect(collectCubingResults('Limited', [{ rs }])).rejects.toMatchObject({ status: 429 });
+    } finally {
+      wait.resolve();
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(rs).toEqual(original);
+  });
+
   it('supports empty, unfinished rounds and preserves zero, DNF and DNS encodings', () => {
     const original = fixture.results['clock:3'];
     const empty = normalizeCubingRound({ round: { ...original.round, status: 'open' }, results: [] });

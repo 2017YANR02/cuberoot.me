@@ -1,5 +1,5 @@
 import { cubingRoundMeta, cubingUser, type CubingRound } from '@cuberoot/shared/cubing-live';
-import { fetchCubingJson, fetchCubingLiveRound, fetchCubingCompetitors } from './cubing_source.js';
+import { cubingHttp, fetchCubingJson, type fetchCubingLiveRound, fetchCubingCompetitors } from './cubing_source.js';
 
 interface Competition {
   id: number; name: string; type: string;
@@ -28,30 +28,53 @@ export async function fetchCubingMeta(slug: string) {
   return { compId: competition.id, name: competition.name, type: competition.type, events, slug };
 }
 
-export async function collectCubingResults(slug: string, events: { rs: { i: string; e: string; liveId?: string }[] }[],
+export async function collectCubingResults(slug: string, events: { rs: { i: string; e: string; s?: number; liveId?: string }[] }[],
   onProgress?: (progress: { step: 'cubing.results'; done: number; total: number }) => void) {
   const users: Record<string, ReturnType<typeof cubingUser> & { eventIds?: string[] }> = {};
   const resultsByRound: Record<string, Awaited<ReturnType<typeof fetchCubingLiveRound>>['results']> = {};
   const membersByFilter = { females: [] as number[], children: [] as number[], newcomers: [] as number[] };
   const rounds = events.flatMap(event => event.rs);
-  // Results can be entered before a round status changes; fetch even pending rounds.
-  let done = 0;
-  for (let offset = 0; offset < rounds.length; offset += 3) {
-    await Promise.all(rounds.slice(offset, offset + 3).map(async round => {
-      const snapshot = await fetchCubingLiveRound(slug, round.e, Number(round.liveId), round.i);
-      Object.assign(users, snapshot.users);
-      Object.assign(round, snapshot.round);
-      resultsByRound[`${round.e}:${round.i}`] = snapshot.results;
+  // Read live rounds first. Even pending rounds can already contain attempts.
+  // Refill each free slot without waiting for an unrelated slow round.
+  const order = rounds.map((_, i) => i).sort((a, b) => Number(rounds[b].s === 2) - Number(rounds[a].s === 2));
+  const snapshots: Awaited<ReturnType<typeof cubingHttp.collectRound>>[] = [];
+  let next = 0, done = 0;
+  let stopped = false;
+  async function worker() {
+    while (!stopped && next < order.length) {
+      const index = order[next++];
+      const round = rounds[index];
+      try {
+        snapshots[index] = await cubingHttp.collectRound(slug, round.e, Number(round.liveId), round.i);
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
+      if (stopped) return;
       try { onProgress?.({ step: 'cubing.results', done: ++done, total: rounds.length }); } catch { /* UI progress is optional. */ }
-    }));
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(3, rounds.length) }, worker));
   // The public roster supplies gender and registrations, including entrants without results.
   // It does not expose age: never infer children's membership from a podium's top three.
+  let roster: Awaited<ReturnType<typeof fetchCubingCompetitors>> | undefined;
+  let rosterError: unknown;
   try {
-    Object.assign(users, await fetchCubingCompetitors(slug));
+    roster = await fetchCubingCompetitors(slug);
   } catch (error) {
-    if (!Object.keys(users).length) throw error;
-    console.warn('[cubing-live] public roster unavailable:', (error as Error).message);
+    rosterError = error;
+  }
+  // Take the latest validated results after all reads, in schedule order.
+  for (const [index, current] of snapshots.entries()) {
+    const snapshot = current();
+    Object.assign(users, snapshot.users);
+    const round = Object.assign(rounds[index], snapshot.round);
+    resultsByRound[`${round.e}:${round.i}`] = snapshot.results;
+  }
+  if (roster) Object.assign(users, roster);
+  else {
+    if (!Object.keys(users).length) throw rosterError;
+    console.warn('[cubing-live] public roster unavailable:', (rosterError as Error).message);
   }
   for (const user of Object.values(users)) {
     if (user.gender === 'f') membersByFilter.females.push(user.number);
