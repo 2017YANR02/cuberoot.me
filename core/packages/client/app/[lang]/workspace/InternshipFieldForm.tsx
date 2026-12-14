@@ -1,5 +1,7 @@
 'use client';
 
+import { employeeDetails, payoutFields, type EmployeeProfile } from '@cuberoot/shared/workspace-contracts';
+import { ProfileField, useProfileLabels } from './EmployeeProfile';
 import { useState } from 'react';
 import { Field, Form, value } from '@app-foundation/workspace-ui';
 import { DateRangeInput } from '@/components/DateRangeInput';
@@ -7,8 +9,9 @@ import { useT } from '@/hooks/useT';
 import { WorkspaceButton as Button } from './WorkspaceControls';
 import { defaultInternshipSettlement, internshipDailyRateCents, MONTHLY_PAYMENT_TIME, validInternshipPeriod, type InternshipFields } from './contract-template-fields';
 
-export default function InternshipFieldForm({initial, title, canSave, onApply, onSave, onCancel}: {
+export default function InternshipFieldForm({initial, profile, title, canSave, onApply, onSave, onCancel}: {
   initial: InternshipFields;
+  profile?: EmployeeProfile | null;
   title: string;
   canSave: boolean;
   onApply: (fields: InternshipFields) => void;
@@ -16,6 +19,11 @@ export default function InternshipFieldForm({initial, title, canSave, onApply, o
   onCancel: () => void;
 }) {
   const t = useT();
+  const labels = useProfileLabels();
+  const [useLatest,setUseLatest] = useState(false);
+  const personal = (name:keyof EmployeeProfile) => <ProfileField key={name+String(useLatest)} name={name}
+    label={name === 'employeeName' ? t('乙方姓名','Employee name') : labels[name]}
+    initial={useLatest && profile ? profile[name] : initial[name]} />;
   const [period, setPeriod] = useState({from: initial.start, to: initial.end});
   const [settlement, setSettlement] = useState(() => defaultInternshipSettlement(initial, title));
   const storedDailyRate = internshipDailyRateCents(initial.allowance);
@@ -46,7 +54,7 @@ export default function InternshipFieldForm({initial, title, canSave, onApply, o
   }}>
     <h2>{t('合同填写项', 'Contract fields')}</h2>
     <div className="staff-form-row staff-actions">
-      {field('employeeName', t('乙方姓名', 'Employee name'), true)}
+      {personal('employeeName')}
       {field('role', t('实习岗位', 'Internship role'), true)}
     </div>
     <DateRangeInput
@@ -69,8 +77,8 @@ export default function InternshipFieldForm({initial, title, canSave, onApply, o
       {field('mentorRole', t('指导老师职位', 'Mentor’s role'))}
       <Field label={t('计酬方式', 'Pay calculation')} width="medium">
         <select name="settlement" value={settlement} onChange={event => setSettlement(event.target.value === 'project' ? 'project' : 'daily')}>
-          <option value="daily">{t('线下 · 按日薪算', 'Onsite · Daily rate')}</option>
-          <option value="project">{t('线上 · 按项目算', 'Remote · Per project')}</option>
+          <option value="daily">{t('线下 按日薪算', 'Onsite Daily rate')}</option>
+          <option value="project">{t('线上 按项目算', 'Remote Per project')}</option>
         </select>
       </Field>
       {settlement === 'daily' && <Field label={t('日薪（元）', 'Daily rate (CNY)')} width="medium">
@@ -83,22 +91,17 @@ export default function InternshipFieldForm({initial, title, canSave, onApply, o
       </div>
     </div>
     {settlement === 'project' && <p className="staff-muted">{t(
-      '开工前，双方在项目任务卡确认该项目的金额、预计交付日期、验收标准和奖金（选填）。验收通过后，项目金额和确认的奖金计入验收当月报酬。延期不会自动扣款。',
-      'Before work starts, both parties confirm the fee, expected delivery date, acceptance criteria, and any bonus on the project task card. The fee and confirmed bonus count toward pay for the month the project is accepted. Late delivery does not automatically reduce pay.',
+      '项目分配后直接开始，金额、预计交付日期、验收标准和可选奖金以项目任务卡为准。验收通过后，项目金额和确认的奖金计入验收当月报酬。延期不会自动扣款。',
+      'Work starts on assignment. The task card lists the fee, expected delivery date, acceptance criteria and optional bonus. The fee and confirmed bonus count toward pay for the month the project is accepted. Late delivery does not automatically reduce pay.',
     )}</p>}
+    {profile && !useLatest && [...employeeDetails,...payoutFields].some(k => initial[k] !== profile[k]) &&
+      <Button variant="secondary" onClick={() => {
+        if (window.confirm(t('用员工资料替换表单中的姓名、学籍、联系方式和收款信息？','Replace the personal and payout fields with the employee profile?'))) setUseLatest(true);
+      }}>{t('带入员工资料','Use employee details')}</Button>}
     <h2>{t('学籍、联系方式与收款资料', 'Education, contact and payment details')}</h2>
     <div className="staff-form-row staff-actions">
-      {field('school', t('学校及院系', 'School and department'))}
-      {field('major', t('专业', 'Major'))}
-      {field('year', t('年级和学制', 'Year and program length'))}
-      {field('studentId', t('学号', 'Student number'))}
-      {field('identity', t('身份证号码', 'Identity number'))}
-      {field('phone', t('联系电话', 'Phone'))}
-      {field('email', t('电子邮箱', 'Email'))}
-      {field('emergencyContact', t('紧急联系人及电话', 'Emergency contact and phone'))}
-      {field('bank', t('开户行', 'Bank'))}
-      {field('accountName', t('收款户名', 'Account holder'))}
-      {field('accountNumber', t('收款账号', 'Account number'))}
+      {employeeDetails.slice(1).map(personal)}
+      {payoutFields.map(personal)}
     </div>
     <div className="staff-actions contract-field-actions">
       <Button type="submit">{t('填入正文', 'Fill contract body')}</Button>

@@ -1,3 +1,4 @@
+import type { EmployeeProfile } from '@cuberoot/shared/workspace-contracts';
 import type { JSONContent } from '@tiptap/react';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { PROJECT_MAX_CENTS } from '@cuberoot/shared/workspace-planning';
@@ -36,8 +37,10 @@ const locationHeading = '实习地点与方式：';
 export const MONTHLY_PAYMENT_TIME = '次月15日';
 const dailyPrefix = '3.1 甲方按日薪计算乙方实习津贴，标准为：';
 const projectPrefix = '3.1 甲方按项目计算乙方实习津贴，标准为：';
-const projectRate = '以双方事先确认的各项目任务卡所列金额为准';
-const projectTermsText = '双方在开工前通过项目任务卡确认项目金额、预计交付日期、验收标准和验收奖金。项目通过验收后，项目金额及已确认的验收奖金计入验收通过当月的报酬，次月15日支付。交付日期如需调整，由双方确认，延期不自动扣减报酬。';
+const projectRate = '以各项目任务卡所列金额为准';
+const previousProjectRate = '以双方事先确认的各项目任务卡所列金额为准';
+const previousProjectTermsText = '双方在开工前通过项目任务卡确认项目金额、预计交付日期、验收标准和验收奖金。项目通过验收后，项目金额及已确认的验收奖金计入验收通过当月的报酬，次月15日支付。交付日期如需调整，由双方确认，延期不自动扣减报酬。';
+const projectTermsText = '甲方在项目任务卡列明项目金额、预计交付日期、验收标准和验收奖金（如有），分配后乙方即可开始工作。项目通过验收后，项目金额及已确认的验收奖金计入验收通过当月的报酬，次月15日支付。交付日期如需调整，由双方确认，延期不自动扣减报酬。';
 const legacyProjectTermsText = '另行约定的项目金额、预计交付日期、验收标准和验收奖金，以双方确认的项目任务卡为准。另行约定的项目金额及验收通过后确认的奖金，按本条约定的支付周期结算。交付日期如需调整，由双方确认，延期不自动扣减报酬。';
 const dailyTermsText = '当月实习津贴按确认的实际出勤计算。工作一天按一日津贴计，工作半天按一半日津贴计，次月15日统一支付。';
 const paymentTimeValue = (text: string) => text.replace(/前$/, '');
@@ -105,13 +108,13 @@ export function readInternshipTemplate(document: JSONContent) {
   values.end = toIso(values.end!);
   values.paymentTime = paymentTimeValue(values.paymentTime!);
   const compensation = text[slots.find(slot => slot.key === 'allowance')!.index];
-  values.settlement = values.allowance === projectRate ? 'project'
+  values.settlement = [projectRate, previousProjectRate].includes(values.allowance ?? '') ? 'project'
     : compensation.startsWith(dailyPrefix) ? 'daily' : 'scheduled';
   if (values.settlement === 'project') values.allowance = '';
   values.duties = (duties.content ?? []).map(itemText).join('\n');
   values.schedule = itemText(scheduleItems[0]);
   values.location = location ? itemText(location).slice(locationHeading.length).trim() : '';
-  const paymentTermsIndex = text.findIndex(line => [projectTermsText, legacyProjectTermsText, dailyTermsText].includes(line));
+  const paymentTermsIndex = text.findIndex(line => [projectTermsText, previousProjectTermsText, legacyProjectTermsText, dailyTermsText].includes(line));
   return {values: values as InternshipFields, slots, dutiesIndex, scheduleIndex, paymentTermsIndex};
 }
 
@@ -196,12 +199,13 @@ export function fillInternshipTemplate(document: JSONContent, values: Internship
   return {...document, content: children};
 }
 
-export function prepareInternshipDraft(document: JSONContent, employeeName: string, title: string) {
+export function prepareInternshipDraft(document: JSONContent, employeeName: string, title: string, profile?: EmployeeProfile | null) {
   const template = readInternshipTemplate(document);
   if (!template) return document;
   return fillInternshipTemplate(document, {...template.values,
     employeeName, identity:'', school:'', major:'', year:'', studentId:'', phone:'', email:'', emergencyContact:'',
     start:'', end:'', allowance:'', bank:'', accountName:'', accountNumber:'',
+    ...profile,
     settlement: defaultInternshipSettlement(template.values, title),
   });
 }

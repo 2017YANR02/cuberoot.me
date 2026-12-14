@@ -13,14 +13,13 @@ const termsInput = reference.extend({
   bonusCents: z.number().int().min(0).max(PROJECT_MAX_CENTS),
 });
 const transitions = {
-  agree: { from: 'proposed', to: 'in_progress', by: 'employee' },
   submit: { from: 'in_progress', to: 'submitted', by: 'employee' },
   return: { from: 'submitted', to: 'in_progress', by: 'superAdmin' },
   accept: { from: 'submitted', to: 'accepted', by: 'superAdmin' },
 } as const;
-const transitionInput = reference.extend({ decision: z.enum(['agree', 'submit', 'return', 'accept']) });
+const transitionInput = reference.extend({ decision: z.enum(['submit', 'return', 'accept']) });
 const columns = `p.id,p.user_id::int AS "userId",p.title,p.due_date::text AS "dueDate",p.criteria,
-  p.amount_cents AS "amountCents",p.bonus_cents AS "bonusCents",p.status,p.version`;
+  p.amount_cents AS "amountCents",p.bonus_cents AS "bonusCents",CASE WHEN p.status='proposed' THEN 'in_progress' ELSE p.status END AS status,p.version`;
 
 export function projectTasksService(q: QueryRunner, access: {
   userId: number;
@@ -66,14 +65,13 @@ export function projectTasksService(q: QueryRunner, access: {
         if (task.userId !== assignee || task.status === 'accepted' || task.status === 'submitted') {
           return fail('员工不可变更，待验收和已验收任务不可编辑 / Keep the assignee and edit only before review', 409);
         }
-        // Updated terms must be agreed by the employee again.
         await q(`UPDATE workspace_project_tasks SET title=?,due_date=?,criteria=?,amount_cents=?,bonus_cents=?,
-          status='proposed',version=version+1 WHERE id=?`, [title, dueDate, criteria, amountCents, bonusCents, id]);
+          status='in_progress',version=version+1 WHERE id=?`, [title, dueDate, criteria, amountCents, bonusCents, id]);
       } else {
         const [member] = await q(`SELECT u.id ${activeRecipients} AND u.id=?`, [assignee]);
         if (!member) return fail('员工不存在或未启用 / Employee unavailable', 400);
-        await q(`INSERT INTO workspace_project_tasks(id,user_id,title,due_date,criteria,amount_cents,bonus_cents)
-          VALUES (?,?,?,?,?,?,?)`, [id, assignee, title, dueDate, criteria, amountCents, bonusCents]);
+        await q(`INSERT INTO workspace_project_tasks(id,user_id,title,due_date,criteria,amount_cents,bonus_cents,status)
+          VALUES (?,?,?,?,?,?,?,'in_progress')`, [id, assignee, title, dueDate, criteria, amountCents, bonusCents]);
       }
       await audit('project-task.save', `${id}:${version + 1}`);
       return { id, version: version + 1 };

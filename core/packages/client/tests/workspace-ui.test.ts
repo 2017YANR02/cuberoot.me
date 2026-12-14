@@ -15,11 +15,13 @@ import Schedules from '@/app/[lang]/workspace/Schedules';
 import { WorkspaceButton, WorkspaceDialog } from '@/app/[lang]/workspace/WorkspaceControls';
 import { DateInput } from '@/components/DateInput';
 import ScheduleTimeline from '@/app/[lang]/workspace/ScheduleTimeline';
+import { ProfileShortcut } from '@/app/[lang]/workspace/EmployeeProfile';
+import ApplicationLink from '@/app/[lang]/workspace/ApplicationLink';
 import ProjectTasks from '@/app/[lang]/workspace/ProjectTasks';
 import WorkspaceMembers from '@/app/[lang]/workspace/WorkspaceMembers';
 import { fetchAdminUsers, type AdminUsersResponse } from '@/lib/account-api';
 import InternshipFieldForm from '@/app/[lang]/workspace/InternshipFieldForm';
-import { completeInternshipFields, defaultInternshipSettlement, fillInternshipTemplate, internshipDailyRateCents, MONTHLY_PAYMENT_TIME, readInternshipTemplate } from '@/app/[lang]/workspace/contract-template-fields';
+import { completeInternshipFields, defaultInternshipSettlement, fillInternshipTemplate, internshipDailyRateCents, MONTHLY_PAYMENT_TIME, prepareInternshipDraft, readInternshipTemplate } from '@/app/[lang]/workspace/contract-template-fields';
 
 vi.mock('@/hooks/useT', () => { const t = (_zh: string, en: string) => en; return { useT: () => t }; });
 vi.mock('@/lib/account-api', async importOriginal => ({ ...await importOriginal<object>(), fetchAdminUsers: vi.fn() }));
@@ -137,6 +139,48 @@ it('uses the site administrator list when workspace member permissions are from 
   expect(rows.map(row => !!row.querySelector('[aria-label="Edit administrator"]'))).toEqual([false, true, false]);
 });
 
+it('binds a selected application to the intended employee only on confirmation', async () => {
+  const id = crypto.randomUUID();
+  const api: WorkspaceHost['api'] = async <T>(action:string,body?:unknown) => {
+    if (body) calls.push({action,body});
+    return [{id,name:'Candidate',position:'Development',date:'2026-10-01',linked:false}] as T;
+  };
+  await mount(h(ApplicationLink,{member:{userId:2,name:'Employee'},reload:vi.fn()}),{...host,api});
+  await click('Link application');
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
+  expect(calls).toHaveLength(0);
+  await click('Confirm link');
+  expect(calls).toEqual([{action:'application-link',body:{userId:2,applicationId:id,previous:null}}]);
+});
+
+it('masks employee profile identifiers and preserves them during unrelated edits', async () => {
+  const fields = {employeeName:'Employee',identity:'test-12345678',bank:'Bank',accountName:'Employee',accountNumber:'0123456789',
+    school:'',major:'',year:'',studentId:'',phone:'',email:'',emergencyContact:''};
+  const api: WorkspaceHost['api'] = async <T>(action:string,body?:unknown) => {
+    if (body) calls.push({action,body});
+    return {version:2,fields,pending:null,rejected:false} as T;
+  };
+  await mount(h(ProfileShortcut),{...host,api});
+  await click('Personal details');
+  expect(container.textContent).not.toContain(fields.identity);
+  expect(container.textContent).not.toContain(fields.accountNumber);
+  await setInput(container.querySelector<HTMLInputElement>('input[name="school"]')!, 'College');
+  await click('Save');
+  expect(calls[0]).toMatchObject({action:'employee-profile',body:{version:2,school:'College',identity:fields.identity,payout:{accountNumber:fields.accountNumber}}});
+});
+
+it('allows legacy proposed project tasks to submit directly', async () => {
+  const id = crypto.randomUUID();
+  const api: WorkspaceHost['api'] = async <T>(action:string,body?:unknown) => {
+    if (body) calls.push({action,body});
+    return {viewerUserId:2,canManage:false,tasks:[{id,userId:2,status:'proposed',title:'Project',amountCents:10000,version:1}]} as T;
+  };
+  await mount(h(ProjectTasks,{canManageOwn:false}),{...host,api});
+  expect(container.textContent).toContain('In progress');
+  await click('Submit for review');
+  expect(calls).toEqual([{action:'project-task-status',body:{id,version:1,decision:'submit'}}]);
+});
+
 it('shows separate project fee and bonus and confirms the bonus through acceptance', async () => {
   let task: ProjectTask = { id: crypto.randomUUID(), userId: 2, assignee: 'Employee', title: 'Release',
     dueDate: '2026-10-15', criteria: 'Provide a preview.', amountCents: 100000, bonusCents: 15000, status: 'submitted', version: 3 };
@@ -169,6 +213,10 @@ it('uses project amounts for remote contracts and pays both calculation modes mo
     p('开户行：'), p('户名：'), p('账号：'), p('4.1 甲方（指导老师：李四，职位：负责人）负责指导'),
   ]};
   const initial = readInternshipTemplate(template)!.values;
+  const profile = {employeeName:'Employee',identity:'test-id',school:'College',major:'CS',year:'2026',studentId:'S1',
+    phone:'123',email:'employee@example.org',emergencyContact:'Contact',bank:'Bank',accountName:'Employee',accountNumber:'0123'};
+  const prepared = prepareInternshipDraft(template,'Old name','实习协议（远程）',profile);
+  expect(readInternshipTemplate(prepared)?.values).toMatchObject({...profile,settlement:'project'});
   expect(initial.paymentTime).toBe('次月 15 日');
   expect(defaultInternshipSettlement(initial, '实习协议（远程）')).toBe('project');
   expect(internshipDailyRateCents(initial.allowance)).toBe(30000);
@@ -181,7 +229,7 @@ it('uses project amounts for remote contracts and pays both calculation modes mo
   expect(onApply).toHaveBeenCalledWith(expect.objectContaining({settlement:'project', allowance:'', paymentTime:MONTHLY_PAYMENT_TIME}));
   const project = fillInternshipTemplate(template, onApply.mock.calls[0][0]);
   const paymentLine = (document: typeof project) => document.content?.[12].content?.map(run => run.text).join('');
-  expect(paymentLine(project)).toContain('以双方事先确认的各项目任务卡所列金额为准');
+  expect(paymentLine(project)).toContain('以各项目任务卡所列金额为准');
   expect(paymentLine(project)).toContain('于次月15日支付');
   expect(paymentLine(project)).not.toContain('300元');
   expect(JSON.stringify(project)).toContain('延期不自动扣减报酬');

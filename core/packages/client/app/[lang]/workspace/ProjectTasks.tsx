@@ -22,7 +22,7 @@ export default function ProjectTasks({ onAccepted, canManageOwn, embedded = fals
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const { data, loading, reload, error } = useResource<ProjectTaskList>(`project-tasks?page=${selected ? 1 : page}${selected ? '&id=' + encodeURIComponent(selected) : ''}`);
   const labels = {
-    proposed: t('待员工确认', 'Awaiting employee confirmation'),
+    proposed: t('进行中', 'In progress'),
     in_progress: t('进行中', 'In progress'),
     submitted: t('待验收', 'Awaiting review'),
     accepted: t('已验收', 'Accepted'),
@@ -46,11 +46,10 @@ export default function ProjectTasks({ onAccepted, canManageOwn, embedded = fals
         const canManageTask = data.canManage && (!own || canManageOwn);
         const canEdit = canManageTask && (task.status === 'proposed' || task.status === 'in_progress');
         const canReview = canManageTask && task.status === 'submitted';
-        const canSubmit = own && task.status === 'in_progress';
-        const canAgree = own && task.status === 'proposed';
+        const canSubmit = own && (task.status === 'in_progress' || task.status === 'proposed');
         return <article key={task.id} className="staff-panel">
           <h2>{task.title}</h2>
-          <p className="staff-muted">{data.canManage && <>{formatName(task.assignee)} · </>}{labels[task.status]}</p>
+          <p className="staff-muted">{data.canManage && <>{formatName(task.assignee)}&ensp;</>}{labels[task.status]}</p>
           <div className="staff-actions">
             <span>{t('预计交付日期', 'Expected delivery')} {task.dueDate}</span>
             <span>{t('项目金额', 'Project fee')} {formatCnyCents(task.amountCents, lang)}</span>
@@ -58,13 +57,12 @@ export default function ProjectTasks({ onAccepted, canManageOwn, embedded = fals
           </div>
           <strong>{t('验收标准', 'Acceptance criteria')}</strong>
           <p className="staff-preserve">{task.criteria}</p>
-          {(canAgree || canSubmit || canReview) && <Form key={task.version} submit={async (_, decision) => {
+          {(canSubmit || canReview) && <Form key={task.version} submit={async (_, decision) => {
             await api('project-task-status', { id: task.id, version: task.version, decision });
             if (decision === 'accept') onAccepted?.();
             reload();
           }}>
             <div className="staff-actions">
-              {canAgree && <Button type="submit" value="agree" disabled={loading}>{t('确认项目约定', 'Agree to project terms')}</Button>}
               {canSubmit && <Button type="submit" value="submit" disabled={loading}>{t('提交验收', 'Submit for review')}</Button>}
               {canReview && <>
                 <Button type="submit" value="accept" disabled={loading}>
@@ -136,7 +134,7 @@ function ProjectTaskEditor({ target, assignees, onClose, onSaved }: {
         <textarea autoComplete="off" name="criteria" required maxLength={3000} rows={4} defaultValue={task?.criteria} />
       </Field>
       <div className="staff-actions staff-form-actions">
-        <Button type="submit">{task ? t('保存', 'Save') : t('发给员工确认', 'Send for employee confirmation')}</Button>
+        <Button type="submit">{task ? t('保存', 'Save') : t('分配任务', 'Assign task')}</Button>
       </div>
     </Form>
   </WorkspaceDialog>;
