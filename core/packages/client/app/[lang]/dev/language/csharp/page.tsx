@@ -20,92 +20,92 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1996<small>·11</small></>,
+    year: <>1996<small>-11</small></>,
     zh: { title: <>Anders Hejlsberg 离开 Borland 加入 Microsoft</>, desc: <>当时 Hejlsberg 是 <strong>Turbo Pascal</strong> 与 <strong>Delphi</strong> 的总设计师, 微软用据传 ~<strong>$3M 期权 + 千万级保留奖金</strong>把他从 Borland 挖走。Borland 起诉、和解, 微软留人——这是 .NET 故事的真正第 0 章。</> },
     en: { title: <>Anders Hejlsberg jumps from Borland to Microsoft</>, desc: <>Hejlsberg, then chief designer of <strong>Turbo Pascal</strong> and <strong>Delphi</strong>, is reportedly hired with ~<strong>$3M of options plus multi-million retention</strong>. Borland sues, settles, Microsoft keeps him — the actual Chapter 0 of the .NET story.</> },
   },
   {
-    year: <>2000<small>·06·26</small></>, highlight: true,
+    year: <>2000<small>-06-26</small></>, highlight: true,
     zh: { title: <>C# 在 PDC 2000 公开</>, desc: <>Microsoft Professional Developers Conference: Hejlsberg 主导的 <strong>"Project Cool"</strong> 正式亮相, 项目内部名 <strong>"COOL" (C-like Object Oriented Language)</strong>, 改名 <strong>C#</strong>。设计目标朴素到没法再朴素: "<em>给 Windows 一门像 Java 一样的现代托管语言, 但要快、要好用、要能调 COM</em>"。</> },
     en: { title: <>C# unveiled at PDC 2000</>, desc: <>At Microsoft's Professional Developers Conference, Hejlsberg's <strong>"Project Cool"</strong> goes public. The internal name was <strong>"COOL" (C-like Object Oriented Language)</strong>, renamed <strong>C#</strong>. The design brief is unembellished: "<em>give Windows a modern managed language like Java, but make it fast, ergonomic, and able to call into COM</em>".</> },
   },
   {
-    year: <>2002<small>·02·13</small></>, highlight: true,
-    zh: { title: <>.NET Framework 1.0 + C# 1.0 GA</>, desc: <>Visual Studio .NET 同日发布。<strong>CLR (Common Language Runtime)</strong>, JIT, GC, BCL 一次性铺好——比 Java 的 JIT 晚, 但<strong>泛型不是补丁、生命周期不是手贴, 一开始就是托管语言</strong>。<em>Windows-only · 但工业级生产力</em>。</> },
-    en: { title: <>.NET Framework 1.0 + C# 1.0 GA</>, desc: <>Ships the same day as Visual Studio .NET. <strong>CLR (Common Language Runtime)</strong>, JIT, GC, BCL all show up in one slab — later than Java's JIT, but <strong>generics weren't bolted on, lifetimes weren't manual; it was a managed language from day one</strong>. <em>Windows-only · but production-grade out of the gate</em>.</> },
+    year: <>2002<small>-02-13</small></>, highlight: true,
+    zh: { title: <>.NET Framework 1.0 + C# 1.0 GA</>, desc: <>Visual Studio .NET 同日发布。<strong>CLR (Common Language Runtime)</strong>, JIT, GC, BCL 一次性铺好——比 Java 的 JIT 晚, 但<strong>泛型不是补丁、生命周期不是手贴, 一开始就是托管语言</strong>。<em>Windows-only，但工业级生产力</em>。</> },
+    en: { title: <>.NET Framework 1.0 + C# 1.0 GA</>, desc: <>Ships the same day as Visual Studio .NET. <strong>CLR (Common Language Runtime)</strong>, JIT, GC, BCL all show up in one slab — later than Java's JIT, but <strong>generics weren't bolted on, lifetimes weren't manual; it was a managed language from day one</strong>. <em>Windows-only, but production-grade out of the gate</em>.</> },
   },
   {
-    year: <>2004<small>·06·30</small></>,
+    year: <>2004<small>-06-30</small></>,
     zh: { title: <>Mono 1.0 — Linux/macOS 上的 .NET</>, desc: <>Miguel de Icaza (GNOME 创始人) 主导的 <strong>Mono 项目</strong> 1.0 发布: 在 Linux / macOS / BSD 上重写 CLR + BCL。<em>这一开口子, 让 C# 从 Windows 语言变成"理论上的跨平台"</em>; 真正落地要等 2014 微软自己接棒。</> },
     en: { title: <>Mono 1.0 — .NET on Linux/macOS</>, desc: <>Miguel de Icaza (founder of GNOME) ships <strong>Mono 1.0</strong>: a from-scratch reimplementation of CLR + BCL on Linux / macOS / BSD. <em>The crack that turned C# from a Windows language into a "cross-platform in theory" language</em>; the real cross-platform story has to wait for Microsoft itself in 2014.</> },
   },
   {
-    year: <>2005<small>·11</small></>,
+    year: <>2005<small>-11</small></>,
     zh: { title: <>C# 2.0 — 泛型 / iterator / nullable / partial</>, desc: <><strong>generics</strong> 不靠擦除 (Java 走的是擦除), CLR 层级实现, <code>List&lt;int&gt;</code> 就是真正的 <code>List&lt;int&gt;</code>; <code>yield return</code> 让 iterator 一行写完; <code>int?</code> nullable, <code>partial class</code> 让 designer 生成的 winforms 不再覆盖你的代码。</> },
     en: { title: <>C# 2.0 — generics / iterators / nullable / partial</>, desc: <><strong>Generics</strong> are reified at the CLR level (Java went with erasure); <code>List&lt;int&gt;</code> is genuinely <code>List&lt;int&gt;</code> at runtime. <code>yield return</code> turns iterators into one-liners; <code>int?</code> is nullable value types; <code>partial class</code> stops the WinForms designer from clobbering your code.</> },
   },
   {
-    year: <>2007<small>·11</small></>, highlight: true,
+    year: <>2007<small>-11</small></>, highlight: true,
     zh: { title: <>C# 3.0 / LINQ — 改变语言整张脸</>, desc: <>这是 C# 的<strong>第一次性格大改</strong>: <code>var</code>、lambda、扩展方法、对象初始化器、anonymous types、表达式树, <strong>全部为 LINQ 服务</strong>。<code>from x in xs where x &gt; 0 select x * 2</code> 直接写在语言里——SQL 在内存里, 集合代数变成日常工具。<em>10 年后 JavaScript / Java / Swift 才陆续抄齐</em>。</> },
     en: { title: <>C# 3.0 / LINQ — the personality shift</>, desc: <>The <strong>first identity rewrite</strong>: <code>var</code>, lambdas, extension methods, object initialisers, anonymous types, expression trees — <strong>all of it in service of LINQ</strong>. <code>from x in xs where x &gt; 0 select x * 2</code> sits inside the language. SQL-in-memory, set algebra as a daily tool. <em>JS, Java and Swift only caught up over the following decade</em>.</> },
   },
   {
-    year: <>2010<small>·04</small></>,
+    year: <>2010<small>-04</small></>,
     zh: { title: <>C# 4.0 — <code>dynamic</code> / 命名参数 / 协变逆变</>, desc: <><code>dynamic</code> 关键字接 DLR (Dynamic Language Runtime), 让 C# 能像 Python / Ruby 一样调动态对象; 命名参数和默认参数, 干掉了一半 method overload 样板。<em>这一版 C# 已经在 Java 前面两个版本</em>, 但还困在 Windows。</> },
     en: { title: <>C# 4.0 — <code>dynamic</code> / named args / variance</>, desc: <><code>dynamic</code> hooks into the DLR (Dynamic Language Runtime), letting C# call into Python / Ruby-style dynamic objects. Named and optional parameters wipe out half the overload boilerplate. <em>By this point C# is two versions ahead of Java</em> — but it's still stuck on Windows.</> },
   },
   {
-    year: <>2012<small>·08</small></>, highlight: true,
+    year: <>2012<small>-08</small></>, highlight: true,
     zh: { title: <>C# 5.0 — <code>async</code>/<code>await</code></>, desc: <>C# <strong>把 async/await 第一次推到主流</strong>: 用 state machine 重写 continuation-passing, 写起来跟同步代码一样。3 年后 <a href="/dev/language/ts">TypeScript</a> 抄了它, 5 年后 JavaScript ES2017 抄了它, 之后 Python / Rust / Swift 全部跟上——<em>这是 C# 留给整个工业界最大的礼物</em>。</> },
     en: { title: <>C# 5.0 — <code>async</code>/<code>await</code></>, desc: <>C# <strong>brings async/await to the mainstream</strong>: a state-machine rewrite of continuation passing that reads like synchronous code. <a href="/dev/language/ts">TypeScript</a> copies it three years later, JavaScript (ES2017) five years later, then Python, Rust, Swift all follow — <em>this is C#'s single biggest gift to the industry</em>.</> },
   },
   {
-    year: <>2014<small>·04·03</small></>, highlight: true,
+    year: <>2014<small>-04-03</small></>, highlight: true,
     zh: { title: <>Roslyn 开源 — 编译器即服务</>, desc: <>Microsoft Build 大会: <strong>整个 C# / VB.NET 编译器开源</strong> (Apache 2.0), 项目代号 Roslyn。"compiler-as-a-service" API 让 IDE、linter、code fix 第一次能复用官方语法树。<em>同一年, Satya Nadella 上任 CEO; 微软对开源的态度发生 180 度转向, 这是第一炮</em>。</> },
     en: { title: <>Roslyn open-sourced — the compiler as a service</>, desc: <>At Build 2014, <strong>the entire C# / VB.NET compiler goes open source</strong> (Apache 2.0), codenamed Roslyn. Its "compiler-as-a-service" API lets IDEs, linters and code-fixers reuse the official syntax tree for the first time. <em>The same year Satya Nadella takes over as CEO and Microsoft pivots 180 degrees on open source — this is the opening shot</em>.</> },
   },
   {
-    year: <>2014<small>·11·12</small></>, highlight: true,
+    year: <>2014<small>-11-12</small></>, highlight: true,
     zh: { title: <>.NET Core 宣布 — 跨平台 + 开源</>, desc: <>Connect(); 2014 大会: <strong>.NET Core 正式立项</strong>, MIT 许可, GitHub 公开, 目标 Windows / Linux / macOS。"Microsoft loves Linux"——Nadella 那条标语就是从这里开始的。<em>对 C# 来说: 终于不是 Windows 语言了</em>。</> },
     en: { title: <>.NET Core announced — cross-platform, open source</>, desc: <>At Connect(); 2014, <strong>.NET Core is officially launched</strong>: MIT licence, public on GitHub, targets Windows / Linux / macOS. "Microsoft loves Linux" — Nadella's slogan is born here. <em>For C# it means one thing: it is no longer a Windows language</em>.</> },
   },
   {
-    year: <>2016<small>·06·27</small></>,
+    year: <>2016<small>-06-27</small></>,
     zh: { title: <>.NET Core 1.0 GA + Xamarin 收购</>, desc: <>.NET Core 1.0 正式 release; 同年 2 月 Microsoft <strong>收购 Xamarin (Mono 的商业母公司)</strong>, Miguel de Icaza 进微软, Mono / Xamarin runtime 在公司内被吸收。<em>.NET 跨平台故事的两条线在这一年汇成一条</em>。</> },
     en: { title: <>.NET Core 1.0 GA + Xamarin acquisition</>, desc: <>.NET Core 1.0 ships. Earlier that February, Microsoft <strong>acquires Xamarin (the commercial parent of Mono)</strong>; Miguel de Icaza moves in-house, and the Mono / Xamarin runtimes are absorbed. <em>The two cross-platform tracks of .NET merge into one this year</em>.</> },
   },
   {
-    year: <>2019<small>·09</small></>,
+    year: <>2019<small>-09</small></>,
     zh: { title: <>C# 8.0 — nullable reference types + async streams</>, desc: <><strong>nullable reference types</strong> 在编译期把"NullReferenceException 之母"问题挡掉 (opt-in: <code>#nullable enable</code>); <code>IAsyncEnumerable&lt;T&gt;</code> + <code>await foreach</code> 把 async + iterator 焊在一起。<em>静态类型在工程上又往前一格</em>。</> },
     en: { title: <>C# 8.0 — nullable reference types + async streams</>, desc: <><strong>Nullable reference types</strong> catch "mother of all NullReferenceExceptions" at compile time (opt-in via <code>#nullable enable</code>); <code>IAsyncEnumerable&lt;T&gt;</code> + <code>await foreach</code> welds async to iterators. <em>Static typing takes one more practical step forward</em>.</> },
   },
   {
-    year: <>2020<small>·11·10</small></>, highlight: true,
+    year: <>2020<small>-11-10</small></>, highlight: true,
     zh: { title: <>.NET 5 — 三条线终于合并</>, desc: <>.NET Framework (Windows 经典) + .NET Core (跨平台) + Mono / Xamarin 三条线汇成<strong>一个 .NET</strong>。版本号跳过 4 (避开和 Framework 4.x 撞), 单 SDK, 单 runtime 家族。<em>这是 18 年来 .NET 的最大一次单步整合</em>。</> },
     en: { title: <>.NET 5 — three forks finally merge</>, desc: <>.NET Framework (classic Windows) + .NET Core (cross-platform) + Mono / Xamarin all collapse into <strong>a single .NET</strong>. Version 4 is skipped to avoid clashing with Framework 4.x. One SDK, one runtime family. <em>The biggest single-step consolidation .NET has had in 18 years</em>.</> },
   },
   {
-    year: <>2020<small>·11</small></>,
+    year: <>2020<small>-11</small></>,
     zh: { title: <>C# 9.0 — records / top-level / pattern matching</>, desc: <><code>record</code> 类型: 一行不可变值对象 + 自动 <code>Equals</code> / <code>GetHashCode</code>; top-level statements 让 hello world 变成两行; pattern matching 进入第二代 (<code>{'is { Prop: 1, Other: > 0 }'}</code>)。<em>C# 开始有"现代 ML 系语言"的味道</em>。</> },
     en: { title: <>C# 9.0 — records / top-level / pattern matching</>, desc: <><code>record</code> types: an immutable value object with auto <code>Equals</code> / <code>GetHashCode</code> in one line; top-level statements compress hello world to two lines; second-generation pattern matching (<code>{'is { Prop: 1, Other: > 0 }'}</code>). <em>C# starts to taste like a modern ML-flavoured language</em>.</> },
   },
   {
-    year: <>2022<small>·11</small></>,
+    year: <>2022<small>-11</small></>,
     zh: { title: <>.NET 7 — Native AOT (preview)</>, desc: <>Native AOT 把 .NET app 编译成<strong>单个 native binary</strong>, 无 JIT / 启动毫秒级 / 镜像更小——直对 Go 抢"<em>小服务 / CLI / container-first</em>"的地盘。语言不变, runtime 形态变了。</> },
     en: { title: <>.NET 7 — Native AOT (preview)</>, desc: <>Native AOT compiles a .NET app to <strong>a single native binary</strong>: no JIT, millisecond startup, smaller images — a direct play for Go's "<em>small services, CLIs, container-first</em>" territory. The language stays put; the runtime shape changes.</> },
   },
   {
-    year: <>2023<small>·11·14</small></>, highlight: true,
-    zh: { title: <>.NET 8 LTS — Native AOT GA · Blazor 全栈</>, desc: <>Native AOT 转 GA, ASP.NET Core Minimal API 完全支持; <strong>Blazor United</strong> 把 Server / WebAssembly 渲染模式合一, C# 可以从前端写到后端一条线。<em>LTS 版本, 这是过去 5 年企业大规模升级的真正基准</em>。</> },
-    en: { title: <>.NET 8 LTS — Native AOT GA · Blazor full-stack</>, desc: <>Native AOT goes GA with full support in ASP.NET Core Minimal API; <strong>Blazor United</strong> unifies Server and WebAssembly rendering modes, letting one C# code path run end-to-end. <em>LTS — the version most enterprises actually base their migrations on for the next half-decade</em>.</> },
+    year: <>2023<small>-11-14</small></>, highlight: true,
+    zh: { title: <>.NET 8 LTS — Native AOT GA，Blazor 全栈</>, desc: <>Native AOT 转 GA, ASP.NET Core Minimal API 完全支持; <strong>Blazor United</strong> 把 Server / WebAssembly 渲染模式合一, C# 可以从前端写到后端一条线。<em>LTS 版本, 这是过去 5 年企业大规模升级的真正基准</em>。</> },
+    en: { title: <>.NET 8 LTS — Native AOT GA, Blazor full-stack</>, desc: <>Native AOT goes GA with full support in ASP.NET Core Minimal API; <strong>Blazor United</strong> unifies Server and WebAssembly rendering modes, letting one C# code path run end-to-end. <em>LTS — the version most enterprises actually base their migrations on for the next half-decade</em>.</> },
   },
   {
-    year: <>2024<small>·11·12</small></>,
+    year: <>2024<small>-11-12</small></>,
     zh: { title: <>.NET 9 — params collections / Span 提速</>, desc: <><code>params ReadOnlySpan&lt;T&gt;</code>: 调可变参数函数<strong>零分配</strong>; LINQ 的若干 hot path 改写, JIT 对 SIMD / loop unroll 更激进。<em>这是 "<strong>把 .NET 调到能跟 Rust 单核打</strong>" 这条路上的标志性一步</em>。</> },
     en: { title: <>.NET 9 — params collections / Span perf</>, desc: <><code>params ReadOnlySpan&lt;T&gt;</code> makes variadic calls <strong>zero-allocation</strong>; multiple LINQ hot paths get rewritten and the JIT pushes harder on SIMD and loop unrolling. <em>Another marker on the road of "<strong>tuning .NET until single-core perf goes head-to-head with Rust</strong>"</em>.</> },
   },
   {
-    year: <>2025<small>·11·11</small></>, highlight: true,
+    year: <>2025<small>-11-11</small></>, highlight: true,
     zh: { title: <>.NET 10 LTS — 当前的稳态</>, desc: <>新 LTS, C# 14: <code>field</code> 关键字让 property 写 backing-field 不再要手写; <code>extension</code> 类型预告 (Hejlsberg 当年 LINQ 的扩展方法 v2)。<strong>Native AOT 默认开启对部分模板</strong>, 容器镜像继续缩。Unity 6.1 跟上 .NET 9 LTS。<em>2026 年企业生产线就坐在这版上</em>。</> },
     en: { title: <>.NET 10 LTS — the present steady state</>, desc: <>New LTS, C# 14: the <code>field</code> keyword removes the boilerplate of manual backing fields for properties; <code>extension</code> types preview (Hejlsberg's extension methods v2 from the LINQ era). <strong>Native AOT becomes default in several templates</strong>, container images keep shrinking. Unity 6.1 catches up to .NET 9 LTS. <em>2026 enterprise production lines sit on this</em>.</> },
   },
@@ -282,7 +282,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '$',
     zh: { title: <>赚钱的语言</>, desc: <>2026 年 C# / .NET 在<strong>北美 + 欧洲 + 印度</strong>的招聘需求里跟 Java 同档, 平均薪资在<strong>所有静态语言里只比 Rust / Go 略低</strong>。Stack Overflow 调查多年 "<em>最常用 + 最高薪</em>" 重叠区。<em>不是 hype 语言, 是工资语言</em>。</> },
     en: { title: <>A paycheck language</>, desc: <>By 2026 C# / .NET sits alongside Java in hiring demand across <strong>North America, Europe and India</strong>, with average salaries <strong>only slightly behind Rust and Go among statically-typed languages</strong>. Stack Overflow's "<em>most-used × highest-paid</em>" overlap year after year. <em>Not a hype language; a paycheck language</em>.</> },
-    code: <><span className="cl-c">// stackoverflow survey · 2024</span>{'\n'}<span className="cl-c">// C#  — top-5 most used · top-10 paid</span>{'\n'}<span className="cl-c">// .NET — top-3 web framework cohort</span></>,
+    code: <><span className="cl-c">// stackoverflow survey, 2024</span>{'\n'}<span className="cl-c">// C#  — top-5 most used, top-10 paid</span>{'\n'}<span className="cl-c">// .NET — top-3 web framework cohort</span></>,
   },
 ];
 
@@ -300,19 +300,19 @@ const PROJECTS: Project[] = [
   {
     href: 'https://unity.com', highlight: true,
     zhName: 'Unity', enName: 'Unity',
-    zhNote: '游戏引擎 #1 · C# 脚本', enNote: '#1 game engine · C# scripting',
+    zhNote: '游戏引擎 #1，C# 脚本', enNote: '#1 game engine, C# scripting',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#000"/><path d="M50 18 L82 36 L82 64 L50 82 L18 64 L18 36 Z" stroke="#fff" strokeWidth="3" fill="none"/><path d="M50 18 V46 L26 60 M50 82 V54 L74 40 M18 36 L42 50 L18 64" stroke="#fff" strokeWidth="2" fill="none"/></svg>,
   },
   {
     href: 'https://dotnet.microsoft.com', highlight: true,
     zhName: '.NET', enName: '.NET',
-    zhNote: 'Microsoft · CLR / BCL / SDK', enNote: 'Microsoft · CLR / BCL / SDK',
+    zhNote: 'Microsoft，CLR / BCL / SDK', enNote: 'Microsoft, CLR / BCL / SDK',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#512BD4"/><text x="50" y="60" textAnchor="middle" fill="#fff" fontSize="22" fontWeight="700" fontFamily="monospace">.NET</text></svg>,
   },
   {
     href: 'https://github.com/dotnet/aspnetcore', highlight: true,
     zhName: 'ASP.NET Core', enName: 'ASP.NET Core',
-    zhNote: '企业级 web · API · gRPC', enNote: 'Enterprise web · API · gRPC',
+    zhNote: '企业级 web，API，gRPC', enNote: 'Enterprise web, API, gRPC',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0826"/><circle cx="50" cy="50" r="22" fill="none" stroke="#8C66F2" strokeWidth="4"/><path d="M28 50 H72 M50 28 V72" stroke="#8C66F2" strokeWidth="3" strokeDasharray="3 3"/></svg>,
   },
   {
@@ -330,13 +330,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/microsoft/vscode',
     zhName: 'VS Code', enName: 'VS Code',
-    zhNote: 'Electron + TS · C# Dev Kit', enNote: 'Electron + TS · C# Dev Kit',
+    zhNote: 'Electron + TS，C# Dev Kit', enNote: 'Electron + TS, C# Dev Kit',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0078D4"/><path d="M68 18 L82 24 L82 76 L68 82 L30 56 L20 64 L16 60 L26 50 L16 40 L20 36 L30 44 L68 18 Z M68 32 L42 50 L68 68 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://github.com/PowerShell/PowerShell',
     zhName: 'PowerShell', enName: 'PowerShell',
-    zhNote: '跨平台 shell · C# 写的', enNote: 'Cross-platform shell · written in C#',
+    zhNote: '跨平台 shell，C# 写的', enNote: 'Cross-platform shell, written in C#',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#012456"/><text x="50" y="58" textAnchor="middle" fill="#fff" fontSize="14" fontWeight="700" fontFamily="monospace">PS &gt;_</text></svg>,
   },
   {
@@ -348,25 +348,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/JetBrains/Rider',
     zhName: 'Rider', enName: 'Rider',
-    zhNote: 'JetBrains · 跨平台 IDE', enNote: 'JetBrains · cross-platform IDE',
+    zhNote: 'JetBrains，跨平台 IDE', enNote: 'JetBrains, cross-platform IDE',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#000"/><path d="M22 22 L46 22 L46 78 L22 78 Z M52 22 L78 22 L78 50 L52 50 Z" fill="#C90F5E"/><path d="M52 56 L78 56 L78 78 L52 78 Z" fill="#FCF84A"/></svg>,
   },
   {
     href: 'https://github.com/dotnet/efcore',
     zhName: 'EF Core', enName: 'EF Core',
-    zhNote: 'ORM · LINQ → SQL', enNote: 'ORM · LINQ → SQL',
+    zhNote: 'ORM，LINQ → SQL', enNote: 'ORM, LINQ → SQL',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0826"/><ellipse cx="50" cy="32" rx="22" ry="8" fill="none" stroke="#8C66F2" strokeWidth="3"/><path d="M28 32 V58 C28 64 38 68 50 68 C62 68 72 64 72 58 V32" fill="none" stroke="#8C66F2" strokeWidth="3"/><line x1="28" y1="48" x2="72" y2="48" stroke="#8C66F2" strokeWidth="2" strokeDasharray="2 3"/></svg>,
   },
   {
     href: 'https://github.com/AvaloniaUI/Avalonia',
     zhName: 'Avalonia', enName: 'Avalonia',
-    zhNote: '社区跨平台 GUI · WPF 继承者', enNote: 'Cross-platform GUI · WPF heir',
+    zhNote: '社区跨平台 GUI，WPF 继承者', enNote: 'Cross-platform GUI, WPF heir',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F0F1A"/><path d="M50 18 L82 78 L18 78 Z" fill="none" stroke="#8C66F2" strokeWidth="4"/><circle cx="50" cy="56" r="6" fill="#8C66F2"/></svg>,
   },
   {
     href: 'https://github.com/dotnet/roslyn',
     zhName: 'Roslyn', enName: 'Roslyn',
-    zhNote: 'C# / VB 编译器 · 开源 2014', enNote: 'C# / VB compiler · OSS since 2014',
+    zhNote: 'C# / VB 编译器，开源 2014', enNote: 'C# / VB compiler, OSS since 2014',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A0E2E"/><text x="50" y="58" textAnchor="middle" fill="#8C66F2" fontSize="16" fontWeight="700" fontFamily="monospace">{`{ }`}</text></svg>,
   },
 ];
@@ -374,14 +374,14 @@ const PROJECTS: Project[] = [
 interface AdoptItem { name: string; zhDesc: string; enDesc: string }
 const ADOPT_TOOLS: AdoptItem[] = [
   { name: 'dotnet CLI',     zhDesc: '官方 build / run / test',         enDesc: 'Official build / run / test' },
-  { name: 'NuGet',          zhDesc: '包管理器 · 6M+ 包',                enDesc: 'Package manager · 6M+ pkgs' },
+  { name: 'NuGet',          zhDesc: '包管理器，6M+ 包',                enDesc: 'Package manager, 6M+ pkgs' },
   { name: 'Roslyn',         zhDesc: '官方 C# 编译器',                   enDesc: 'Official C# compiler' },
   { name: 'Native AOT',     zhDesc: '编译到 single binary',             enDesc: 'Compile to single binary' },
-  { name: 'ASP.NET Core',   zhDesc: 'Web · API · gRPC · SignalR',       enDesc: 'Web · API · gRPC · SignalR' },
+  { name: 'ASP.NET Core',   zhDesc: 'Web，API，gRPC，SignalR',       enDesc: 'Web, API, gRPC, SignalR' },
   { name: 'EF Core',        zhDesc: 'LINQ-driven ORM',                  enDesc: 'LINQ-driven ORM' },
-  { name: 'Blazor',         zhDesc: 'WASM · Server · United',           enDesc: 'WASM · Server · United' },
-  { name: 'MAUI',           zhDesc: '4-OS UI · Xamarin 继承者',         enDesc: '4-OS UI · Xamarin heir' },
-  { name: 'xUnit · NUnit',  zhDesc: '测试框架双星',                     enDesc: 'Test framework duo' },
+  { name: 'Blazor',         zhDesc: 'WASM，Server，United',           enDesc: 'WASM, Server, United' },
+  { name: 'MAUI',           zhDesc: '4-OS UI，Xamarin 继承者',         enDesc: '4-OS UI, Xamarin heir' },
+  { name: 'xUnit NUnit',  zhDesc: '测试框架双星',                     enDesc: 'Test framework duo' },
   { name: 'BenchmarkDotNet',zhDesc: '微基准事实标准',                   enDesc: 'Microbench de-facto standard' },
   { name: 'Serilog',        zhDesc: '结构化日志主力',                   enDesc: 'Structured logging mainstay' },
   { name: 'Polly',          zhDesc: 'retry / circuit-break',            enDesc: 'Retry / circuit-break' },
@@ -397,7 +397,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026+</>, hot: true, big: true,
+    tag: <>HOT 2026+</>, hot: true, big: true,
     zh: {
       title: <>Native AOT 全线 — Go / Rust 的小服务地盘</>,
       body: (<>
@@ -497,7 +497,7 @@ export default function CsharpIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2000 — 2026 · Microsoft · Anders Hejlsberg · managed code, then everywhere</div>
+            <div className="hero-tag">// 2000 — 2026, Microsoft, Anders Hejlsberg, managed code, then everywhere</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="csharp" size={44} /></div>
               <h1 className="dev-page-title">C#</h1>
@@ -600,7 +600,7 @@ export default function CsharpIntroPage() {
           <section className="section" id="hejlsberg">
             <header className="sec-head">
               <span className="sec-num">02</span>
-              <h2 className="sec-title"><L zh="Hejlsberg 谱系" en="The Hejlsberg lineage" /> <code>: 4 languages · 4 eras</code></h2>
+              <h2 className="sec-title"><L zh="Hejlsberg 谱系" en="The Hejlsberg lineage" /> <code>: 4 languages, 4 eras</code></h2>
               <p className="sec-desc"><L
                 zh={<>一个人, 40 年, 4 门语言, <strong>每一门都改写了一个时代的工具栈</strong>: Turbo Pascal 教会一代人 "<em>编译器可以快</em>", Delphi 把 RAD 推广到 Windows, C# 是这一谱系的<strong>中心</strong>, TypeScript 接管了 JavaScript 时代。<em>语言设计界没有第二个人能写出同样的履历</em>。</>}
                 en={<>One person, 40 years, four languages — and <strong>each redrew the tooling of its era</strong>. Turbo Pascal taught a generation that "<em>compilers can be fast</em>"; Delphi popularised RAD on Windows; C# is the <strong>centre</strong> of the lineage; TypeScript took over the JavaScript era. <em>No second name in language design carries a comparable resume</em>.</>}
@@ -654,7 +654,7 @@ export default function CsharpIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Anders Hejlsberg</span>
-                <span className="quote-context"><L zh="C# / TypeScript 设计师 · 多次访谈与 keynote · 综述" en="C# / TypeScript designer · paraphrased from interviews + keynotes" /></span>
+                <span className="quote-context"><L zh="C# / TypeScript 设计师，多次访谈与 keynote，综述" en="C# / TypeScript designer, paraphrased from interviews + keynotes" /></span>
               </footer>
             </blockquote>
           </section>
@@ -687,7 +687,7 @@ export default function CsharpIntroPage() {
           <section className="section" id="dotnet">
             <header className="sec-head">
               <span className="sec-num">04</span>
-              <h2 className="sec-title"><L zh=".NET 大事件版本" en=".NET version ribbon" /> <code>: Framework · Core · Unified</code></h2>
+              <h2 className="sec-title"><L zh=".NET 大事件版本" en=".NET version ribbon" /> <code>: Framework, Core, Unified</code></h2>
               <p className="sec-desc"><L
                 zh={<>C# 是语言, <strong>.NET 是它跑的家</strong>——但 .NET 自己 25 年里换了 3 张脸。下面一行一个版本, 只放<strong>真正改了游戏</strong>的那几个 (不是每个 minor release)。</>}
                 en={<>C# is the language, <strong>.NET is the runtime it lives on</strong> — and .NET has worn three different faces over 25 years. One line per version below; only the ones that <strong>actually moved the game</strong>, not every minor.</>}
@@ -696,23 +696,23 @@ export default function CsharpIntroPage() {
 
             <div className="dotnet-ribbon">
               {[
-                { name: '.NET Framework 1.0', date: '2002-02-13', tag: 'FX', note: <L zh={<>最早 GA · <code>CLR 1.0</code>, BCL · <strong>Windows only</strong></>} en={<>First GA · <code>CLR 1.0</code> + BCL · <strong>Windows only</strong></>} /> },
-                { name: '.NET Framework 2.0', date: '2005-11-07', tag: 'FX', note: <L zh={<>generics · <code>nullable</code> · <em>真正能上规模</em>的第一版</>} en={<>Generics · <code>nullable</code> · <em>first version that genuinely scaled</em></>} /> },
-                { name: '.NET Framework 3.5', date: '2007-11', tag: 'FX', highlight: true, note: <L zh={<>LINQ · WPF · WCF · <strong>大规模企业普及那一版</strong></>} en={<>LINQ · WPF · WCF · <strong>the version that took over enterprise</strong></>} /> },
-                { name: '.NET Framework 4.5', date: '2012-08-15', tag: 'FX', note: <L zh={<><code>async/await</code> 来了 · <em>这之后语言走得快, 框架走得慢</em></>} en={<><code>async/await</code> arrives · <em>language pulls ahead, framework lags</em></>} /> },
-                { name: 'Mono 1.0', date: '2004-06-30', tag: 'MN', note: <L zh={<>de Icaza 主导 · <em>Linux 上头一个能跑 C#</em></>} en={<>Led by de Icaza · <em>first place you could run C# on Linux</em></>} /> },
-                { name: 'Xamarin 1.0', date: '2013', tag: 'MN', note: <L zh={<>Mono → 移动端商业化 · <em>2016 被微软收</em></>} en={<>Mono → commercial mobile · <em>acquired by Microsoft in 2016</em></>} /> },
-                { name: '.NET Core 1.0', date: '2016-06-27', tag: 'CO', highlight: true, note: <L zh={<>MIT · GitHub 开源 · <strong>Linux / mac / Win</strong> · 第一个真跨平台</>} en={<>MIT · public GitHub · <strong>Linux / mac / Win</strong> · the first real cross-platform</>} /> },
-                { name: '.NET Core 3.1', date: '2019-12-03', tag: 'CO', note: <L zh={<>LTS · <em>很多企业从 Framework 迁出去的目标版本</em></>} en={<>LTS · <em>the target version most enterprises migrated to from Framework</em></>} /> },
-                { name: '.NET 5', date: '2020-11-10', tag: 'UN', highlight: true, note: <L zh={<>跳过 4 · <strong>Framework + Core + Mono 三条线合并</strong></>} en={<>Skips 4 · <strong>Framework + Core + Mono merge</strong></>} /> },
-                { name: '.NET 6 LTS', date: '2021-11-08', tag: 'UN', note: <L zh={<>第一个 LTS · Minimal API · <code>global using</code> · <em>2024 之前的产线主力</em></>} en={<>First LTS · Minimal API · <code>global using</code> · <em>backbone of production lines through 2024</em></>} /> },
-                { name: '.NET 7', date: '2022-11-08', tag: 'UN', note: <L zh={<>Native AOT preview · <em>开始拼 Go 的小服务地盘</em></>} en={<>Native AOT preview · <em>starts competing with Go on small services</em></>} /> },
-                { name: '.NET 8 LTS', date: '2023-11-14', tag: 'UN', highlight: true, note: <L zh={<>Native AOT GA · Blazor United · <strong>2024–2025 LTS 主力</strong></>} en={<>Native AOT GA · Blazor United · <strong>the 2024–2025 LTS backbone</strong></>} /> },
-                { name: '.NET 9', date: '2024-11-12', tag: 'UN', note: <L zh={<><code>params ReadOnlySpan</code> · LINQ 提速 · SIMD 进步</>} en={<><code>params ReadOnlySpan</code> · LINQ speedup · SIMD progress</>} /> },
-                { name: '.NET 10 LTS', date: '2025-11-11', tag: 'UN', highlight: true, note: <L zh={<>C# 14 · <code>field</code> · <code>extension</code> preview · <strong>当下产线 LTS</strong></>} en={<>C# 14 · <code>field</code> · <code>extension</code> preview · <strong>current production LTS</strong></>} /> },
+                { name: '.NET Framework 1.0', date: '2002-02-13', tag: 'FX', note: <L zh={<>最早 GA <code>CLR 1.0</code>, BCL <strong>Windows only</strong></>} en={<>First GA <code>CLR 1.0</code> + BCL <strong>Windows only</strong></>} /> },
+                { name: '.NET Framework 2.0', date: '2005-11-07', tag: 'FX', note: <L zh={<>generics <code>nullable</code>&ensp;<em>真正能上规模</em>的第一版</>} en={<>Generics <code>nullable</code>&ensp;<em>first version that genuinely scaled</em></>} /> },
+                { name: '.NET Framework 3.5', date: '2007-11', tag: 'FX', highlight: true, note: <L zh={<>LINQ WPF WCF <strong>大规模企业普及那一版</strong></>} en={<>LINQ WPF WCF <strong>the version that took over enterprise</strong></>} /> },
+                { name: '.NET Framework 4.5', date: '2012-08-15', tag: 'FX', note: <L zh={<><code>async/await</code> 来了 <em>这之后语言走得快, 框架走得慢</em></>} en={<><code>async/await</code> arrives <em>language pulls ahead, framework lags</em></>} /> },
+                { name: 'Mono 1.0', date: '2004-06-30', tag: 'MN', note: <L zh={<>de Icaza 主导 <em>Linux 上头一个能跑 C#</em></>} en={<>Led by de Icaza <em>first place you could run C# on Linux</em></>} /> },
+                { name: 'Xamarin 1.0', date: '2013', tag: 'MN', note: <L zh={<>Mono → 移动端商业化 <em>2016 被微软收</em></>} en={<>Mono → commercial mobile <em>acquired by Microsoft in 2016</em></>} /> },
+                { name: '.NET Core 1.0', date: '2016-06-27', tag: 'CO', highlight: true, note: <L zh={<>MIT GitHub 开源 <strong>Linux / mac / Win</strong> 第一个真跨平台</>} en={<>MIT public GitHub <strong>Linux / mac / Win</strong> the first real cross-platform</>} /> },
+                { name: '.NET Core 3.1', date: '2019-12-03', tag: 'CO', note: <L zh={<>LTS <em>很多企业从 Framework 迁出去的目标版本</em></>} en={<>LTS <em>the target version most enterprises migrated to from Framework</em></>} /> },
+                { name: '.NET 5', date: '2020-11-10', tag: 'UN', highlight: true, note: <L zh={<>跳过 4 <strong>Framework + Core + Mono 三条线合并</strong></>} en={<>Skips 4 <strong>Framework + Core + Mono merge</strong></>} /> },
+                { name: '.NET 6 LTS', date: '2021-11-08', tag: 'UN', note: <L zh={<>第一个 LTS Minimal API <code>global using</code>&ensp;<em>2024 之前的产线主力</em></>} en={<>First LTS Minimal API <code>global using</code>&ensp;<em>backbone of production lines through 2024</em></>} /> },
+                { name: '.NET 7', date: '2022-11-08', tag: 'UN', note: <L zh={<>Native AOT preview <em>开始拼 Go 的小服务地盘</em></>} en={<>Native AOT preview <em>starts competing with Go on small services</em></>} /> },
+                { name: '.NET 8 LTS', date: '2023-11-14', tag: 'UN', highlight: true, note: <L zh={<>Native AOT GA Blazor United <strong>2024–2025 LTS 主力</strong></>} en={<>Native AOT GA Blazor United <strong>the 2024–2025 LTS backbone</strong></>} /> },
+                { name: '.NET 9', date: '2024-11-12', tag: 'UN', note: <L zh={<><code>params ReadOnlySpan</code> LINQ 提速 SIMD 进步</>} en={<><code>params ReadOnlySpan</code> LINQ speedup SIMD progress</>} /> },
+                { name: '.NET 10 LTS', date: '2025-11-11', tag: 'UN', highlight: true, note: <L zh={<>C# 14 <code>field</code>&ensp;<code>extension</code> preview <strong>当下产线 LTS</strong></>} en={<>C# 14 <code>field</code>&ensp;<code>extension</code> preview <strong>current production LTS</strong></>} /> },
               ].map((row, i) => {
                 const tagClass = row.tag === 'FX' ? 'dn-fx' : row.tag === 'MN' ? 'dn-mono' : row.tag === 'CO' ? 'dn-core' : 'dn-unified';
-                const tagLabel = row.tag === 'FX' ? <L zh="Framework" en="Framework" /> : row.tag === 'MN' ? <L zh="Mono · 社区" en="Mono · community" /> : row.tag === 'CO' ? <L zh=".NET Core" en=".NET Core" /> : <L zh="统一 .NET" en="Unified .NET" />;
+                const tagLabel = row.tag === 'FX' ? <L zh="Framework" en="Framework" /> : row.tag === 'MN' ? <L zh="Mono，社区" en="Mono, community" /> : row.tag === 'CO' ? <L zh=".NET Core" en=".NET Core" /> : <L zh="统一 .NET" en="Unified .NET" />;
                 return (
                   <div className={`dn-row${row.highlight ? ' dn-highlight' : ''}`} key={i}>
                     <div className="dn-name">{row.name}<span className="dn-date">{row.date}</span></div>
@@ -805,7 +805,7 @@ export default function CsharpIntroPage() {
                   en={<>Unity picked C# as its scripting language in 2005 and never looked back. <strong>Near monopoly on mobile games</strong>; the default starting point for mid-tier PC, VR, AR and indie. <em>Unreal uses C++ / Blueprint, Godot uses GDScript — but C#'s "<strong>two-hour onboarding</strong>" path has no real replacement</em>.</>}
                 /></p>
                 <ul>
-                  <li>Unity 6 · 2026</li>
+                  <li>Unity 6, 2026</li>
                   <li>~70% market</li>
                   <li>scripts == hot reload</li>
                   <li>IL2CPP backend</li>
@@ -823,8 +823,8 @@ export default function CsharpIntroPage() {
                 /></p>
                 <ul>
                   <li>ASP.NET Core</li>
-                  <li>Minimal API · gRPC</li>
-                  <li>EF Core · Dapper</li>
+                  <li>Minimal API, gRPC</li>
+                  <li>EF Core, Dapper</li>
                   <li>Azure first-class</li>
                 </ul>
               </div>
@@ -833,13 +833,13 @@ export default function CsharpIntroPage() {
                   <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2"><rect x="6" y="8" width="20" height="14" rx="2" /><line x1="12" y1="26" x2="20" y2="26" /></svg>
                 </div>
                 <h3><L zh="桌面 + 跨平台 UI" en="Desktop + cross-platform UI" /></h3>
-                <div className="uni-stat"><L zh="MAUI + Avalonia · 4-OS" en="MAUI + Avalonia · 4-OS" /></div>
+                <div className="uni-stat"><L zh="MAUI + Avalonia，4-OS" en="MAUI + Avalonia, 4-OS" /></div>
                 <p><L
                   zh={<>三条线并存: <strong>WPF / WinForms</strong> (Windows 经典, 仍然有几十万企业系统在维护)、<strong>MAUI</strong> (微软官方四 OS 跨平台, 2026 终于稳定)、<strong>Avalonia</strong> (社区主导, WPF API 复刻 + 跨平台, JetBrains Rider 自己就用它)。<em>不像 web 那么时髦, 但活路一直在</em>。</>}
                   en={<>Three threads coexist: <strong>WPF / WinForms</strong> (classic Windows, hundreds of thousands of enterprise systems still maintained), <strong>MAUI</strong> (Microsoft's official four-OS cross-platform, stable in 2026), <strong>Avalonia</strong> (community-led WPF-API clone + cross-platform; JetBrains Rider itself runs on it). <em>Less fashionable than web, but the lane is still open</em>.</>}
                 /></p>
                 <ul>
-                  <li>WPF · WinForms</li>
+                  <li>WPF, WinForms</li>
                   <li>MAUI 4-OS</li>
                   <li>Avalonia OSS</li>
                   <li>Uno Platform</li>
@@ -878,7 +878,7 @@ export default function CsharpIntroPage() {
                     {'    '}xs.<span className="cl-fn">Sum</span>());{'\n\n'}
                     app.<span className="cl-fn">Run</span>();{'\n\n'}
                     <span className="cl-c"><L zh="// $ dotnet publish -c Release /p:PublishAot=true" en="// $ dotnet publish -c Release /p:PublishAot=true" /></span>{'\n'}
-                    <span className="cl-c"><L zh="// → 10 MB · 20ms cold start · 0 JIT" en="// → 10 MB · 20ms cold start · 0 JIT" /></span>
+                    <span className="cl-c"><L zh="// → 10 MB，20ms cold start，0 JIT" en="// → 10 MB, 20ms cold start, 0 JIT" /></span>
                   </code></pre>
                 </div>
               </div>
@@ -903,7 +903,7 @@ export default function CsharpIntroPage() {
               </div>
               <div className="ai-stat">
                 <div className="ai-stat-num">3<small> targets</small></div>
-                <div className="ai-stat-h"><L zh="JIT · Tiered · AOT 三种发布形态" en="JIT · Tiered · AOT — three deployment shapes" /></div>
+                <div className="ai-stat-h"><L zh="JIT，Tiered，AOT 三种发布形态" en="JIT, Tiered, AOT — three deployment shapes" /></div>
                 <p><L
                   zh={<>同一份 C# 源代码可以选择三种<strong>runtime 行为</strong>: 长寿服务用 <strong>JIT</strong>, hot 路径用 <strong>Tiered JIT</strong> 二次编译, 启动敏感的 lambda / CLI 用 <strong>Native AOT</strong>。<em>这种"<strong>同语言、三形态</strong>"的灵活度, Java / Kotlin / Go 都没有完整凑齐</em>。</>}
                   en={<>One C# source tree, three <strong>runtime behaviours</strong>: long-lived services use <strong>JIT</strong>, hot paths get re-tiered by <strong>Tiered JIT</strong>, startup-sensitive lambdas / CLIs use <strong>Native AOT</strong>. <em>That "<strong>same language, three shapes</strong>" flexibility — Java, Kotlin and Go each ship only part of it</em>.</>}
@@ -1010,48 +1010,48 @@ export default function CsharpIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    js: <>Sun · 1995</>,
-                    ts: <>Microsoft · 2000</>,
-                    sw: <>JetBrains · 2011</> },
+                    js: <>Sun, 1995</>,
+                    ts: <>Microsoft, 2000</>,
+                    sw: <>JetBrains, 2011</> },
                   { k: <L zh="设计师" en="Designer" />,
                     js: <>James Gosling</>,
                     ts: <>Anders Hejlsberg</>,
-                    sw: <L zh="Andrey Breslav · JB 团队" en="Andrey Breslav · JB team" /> },
+                    sw: <L zh="Andrey Breslav，JB 团队" en="Andrey Breslav, JB team" /> },
                   { k: <L zh="主要 runtime" en="Primary runtime" />,
                     js: <L zh="JVM (HotSpot / GraalVM)" en="JVM (HotSpot / GraalVM)" />,
                     ts: <L zh=".NET CLR (JIT / Tiered / AOT)" en=".NET CLR (JIT / Tiered / AOT)" />,
                     sw: <L zh="JVM 主 + Native / JS / WASM" en="JVM + Native / JS / WASM" /> },
                   { k: <L zh="泛型实现" en="Generics implementation" />,
-                    js: <L zh="擦除 · runtime 不可见" en="Erasure · invisible at runtime" />,
-                    ts: <L zh="具化 (reified) · CLR 层" en="Reified at the CLR" />,
-                    sw: <L zh="擦除 (兼容 JVM) · inline reified" en="Erasure (JVM compat) · inline reified" /> },
+                    js: <L zh="擦除，runtime 不可见" en="Erasure, invisible at runtime" />,
+                    ts: <L zh="具化 (reified)，CLR 层" en="Reified at the CLR" />,
+                    sw: <L zh="擦除 (兼容 JVM)，inline reified" en="Erasure (JVM compat), inline reified" /> },
                   { k: <L zh="LINQ-style 集合" en="LINQ-style collections" />,
-                    js: <L zh="Stream API (Java 8) · 晚 7 年" en="Stream API (Java 8) · 7 yrs late" />,
-                    ts: <L zh={<><strong>原创</strong> · 2007</>} en={<><strong>Originated it</strong> · 2007</>} />,
-                    sw: <L zh="Sequence + 扩展函数 · 类似" en="Sequence + extension fns · similar" /> },
+                    js: <L zh="Stream API (Java 8)，晚 7 年" en="Stream API (Java 8), 7 yrs late" />,
+                    ts: <L zh={<><strong>原创</strong> 2007</>} en={<><strong>Originated it</strong> 2007</>} />,
+                    sw: <L zh="Sequence + 扩展函数，类似" en="Sequence + extension fns, similar" /> },
                   { k: <L zh="async/await" en="async/await" />,
-                    js: <L zh="virtual threads (Java 21) · 不同模型" en="Virtual threads (Java 21) · different model" />,
-                    ts: <L zh={<><strong>原创</strong> · 2012</>} en={<><strong>Originated it</strong> · 2012</>} />,
-                    sw: <L zh="coroutines · 等价但更轻" en="Coroutines · equivalent, lighter" /> },
+                    js: <L zh="virtual threads (Java 21)，不同模型" en="Virtual threads (Java 21), different model" />,
+                    ts: <L zh={<><strong>原创</strong> 2012</>} en={<><strong>Originated it</strong> 2012</>} />,
+                    sw: <L zh="coroutines，等价但更轻" en="Coroutines, equivalent, lighter" /> },
                   { k: <L zh="nullable" en="Nullability" />,
-                    js: <L zh={<>Optional&lt;T&gt; · 不在类型系统</>} en={<>Optional&lt;T&gt; · not in type system</>} />,
-                    ts: <L zh="opt-in #nullable · 类型级" en="Opt-in #nullable · type-level" />,
+                    js: <L zh={<>Optional&lt;T&gt;，不在类型系统</>} en={<>Optional&lt;T&gt;, not in type system</>} />,
+                    ts: <L zh="opt-in #nullable，类型级" en="Opt-in #nullable, type-level" />,
                     sw: <L zh={<><code>T?</code> <strong>默认</strong></>} en={<><code>T?</code> <strong>default</strong></>} /> },
                   { k: <L zh="record / data class" en="record / data class" />,
-                    js: <L zh="record (Java 16) · 晚 5 年" en="record (Java 16) · 5 yrs late" />,
-                    ts: <L zh={<><code>record</code> · 2020</>} en={<><code>record</code> · 2020</>} />,
-                    sw: <L zh={<><code>data class</code> · 2016</>} en={<><code>data class</code> · 2016</>} /> },
+                    js: <L zh="record (Java 16)，晚 5 年" en="record (Java 16), 5 yrs late" />,
+                    ts: <L zh={<><code>record</code> 2020</>} en={<><code>record</code> 2020</>} />,
+                    sw: <L zh={<><code>data class</code> 2016</>} en={<><code>data class</code> 2016</>} /> },
                   { k: <L zh="Pattern matching" en="Pattern matching" />,
                     js: <L zh="2024 起逐步加" en="2024+ gradually added" />,
-                    ts: <L zh="switch expression · 表达式级" en="switch expression · expression-level" />,
+                    ts: <L zh="switch expression，表达式级" en="switch expression, expression-level" />,
                     sw: <L zh="when 表达式" en="when expressions" /> },
                   { k: <L zh="编译期元编程" en="Compile-time metaprogramming" />,
-                    js: <L zh="Annotation Processing · 古老" en="Annotation processing · ancient" />,
+                    js: <L zh="Annotation Processing，古老" en="Annotation processing, ancient" />,
                     ts: <L zh="Roslyn source generators (2020)" en="Roslyn source generators (2020)" />,
                     sw: <L zh="KSP (Kotlin Symbol Processing)" en="KSP (Kotlin Symbol Processing)" /> },
                   { k: <L zh="移动端" en="Mobile" />,
                     js: <L zh="Android (历史)" en="Android (legacy)" />,
-                    ts: <L zh="MAUI · Unity (游戏)" en="MAUI · Unity (games)" />,
+                    ts: <L zh="MAUI，Unity (游戏)" en="MAUI, Unity (games)" />,
                     sw: <L zh="Android 官方 + KMP iOS" en="Official Android + KMP iOS" /> },
                   { k: <L zh="跨平台 UI" en="Cross-platform UI" />,
                     js: <L zh="JavaFX (式微)" en="JavaFX (waning)" />,
@@ -1062,8 +1062,8 @@ export default function CsharpIntroPage() {
                     ts: <L zh="企业 / 游戏 / 跨平台 UI 三向" en="Enterprise / games / cross-platform UI" />,
                     sw: <L zh="Android / Server-side (Spring Boot)" en="Android / server-side (Spring Boot)" /> },
                   { k: <L zh="开源" en="Open source" />,
-                    js: <L zh="OpenJDK · GPL2 + CE" en="OpenJDK · GPL2 + CE" />,
-                    ts: <L zh="Roslyn + .NET runtime · MIT" en="Roslyn + .NET runtime · MIT" />,
+                    js: <L zh="OpenJDK，GPL2 + CE" en="OpenJDK, GPL2 + CE" />,
+                    ts: <L zh="Roslyn + .NET runtime，MIT" en="Roslyn + .NET runtime, MIT" />,
                     sw: <L zh="编译器 Apache 2.0" en="Compiler Apache 2.0" /> },
                 ].map((row, i) => (
                   <tr key={i}>
@@ -1116,7 +1116,7 @@ export default function CsharpIntroPage() {
               <h4><L zh="关键阅读" en="Key Reading" /></h4>
               <ul>
                 <li><a href="https://github.com/dotnet/roslyn" target="_blank" rel="noopener">Roslyn — compiler</a></li>
-                <li><a href="https://github.com/dotnet/csharplang" target="_blank" rel="noopener">dotnet/csharplang · LDM</a></li>
+                <li><a href="https://github.com/dotnet/csharplang" target="_blank" rel="noopener">dotnet/csharplang, LDM</a></li>
                 <li><a href="https://learn.microsoft.com/dotnet/csharp/whats-new/" target="_blank" rel="noopener"><L zh="C# 14 新特性" en="C# 14 what's new" /></a></li>
                 <li><a href="https://learn.microsoft.com/dotnet/core/deploying/native-aot/" target="_blank" rel="noopener">Native AOT</a></li>
               </ul>
@@ -1124,7 +1124,7 @@ export default function CsharpIntroPage() {
             <div className="footer-col">
               <h4><L zh="生态 / 工具" en="Ecosystem / Tools" /></h4>
               <ul>
-                <li><a href="https://www.nuget.org" target="_blank" rel="noopener">NuGet · packages</a></li>
+                <li><a href="https://www.nuget.org" target="_blank" rel="noopener">NuGet, packages</a></li>
                 <li><a href="https://github.com/dotnet/aspnetcore" target="_blank" rel="noopener">ASP.NET Core</a></li>
                 <li><a href="https://github.com/dotnet/maui" target="_blank" rel="noopener">.NET MAUI</a></li>
                 <li><a href="https://unity.com" target="_blank" rel="noopener">Unity</a></li>
@@ -1143,7 +1143,7 @@ export default function CsharpIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="csharp" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`Console.WriteLine("C#, still here.");`}</code></p>
             </div>
           </div>

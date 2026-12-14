@@ -29,7 +29,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Renamed to C++</>, desc: <>Rick Mascitti, a colleague, suggested the name — taking C's increment operator <code>++</code> as a play on "one step beyond C". The first edition of <em>The C++ Programming Language</em> shipped in 1985, kicking off the de-facto standard era.</> },
   },
   {
-    year: <>1998<small>·09</small></>,
+    year: <>1998<small>-09</small></>,
     zh: { title: <>C++98 — 第一个 ISO 标准</>, desc: <>9 月 1 日 ISO/IEC 14882:1998 通过。STL（容器 / 算法 / 迭代器三件套，作者 Alexander Stepanov）正式入标。从此 C++ 不再只是"AT&T 一家说了算"。</> },
     en: { title: <>C++98 — the first ISO standard</>, desc: <>September 1st: ISO/IEC 14882:1998 ratified. The STL — containers / algorithms / iterators, by Alexander Stepanov — became part of the standard. C++ stopped being "whatever AT&T says".</> },
   },
@@ -70,8 +70,8 @@ const HISTORY: HistoryItem[] = [
   },
   {
     year: '2025',
-    zh: { title: <>TIOBE Top 3 + Google Rust 数据</>, desc: <>TIOBE 2025 排名：Python · C++ · C 三强争霸（Java 跌出前三）。Google 同年公布数据：Android 把新代码切到 Rust 后，<strong>内存相关 bug 下降 50%+</strong>。但 C++ 在 AI / 高性能 / 游戏 / 高频交易仍稳坐主场——Rust 抢的主要是<strong>新</strong>系统编程项目。</> },
-    en: { title: <>TIOBE top 3 + Google's Rust data</>, desc: <>TIOBE 2025 ranking: Python · C++ · C round out the top three (Java drops out). Google publishes the data: after switching new Android code to Rust, <strong>memory-related bugs fell 50%+</strong>. Yet C++ retains its grip on AI / HPC / games / high-frequency trading — Rust is mainly winning <strong>new</strong> systems projects, not displacing the existing ones.</> },
+    zh: { title: <>TIOBE Top 3 + Google Rust 数据</>, desc: <>TIOBE 2025 排名：Python，C++，C 三强争霸（Java 跌出前三）。Google 同年公布数据：Android 把新代码切到 Rust 后，<strong>内存相关 bug 下降 50%+</strong>。但 C++ 在 AI / 高性能 / 游戏 / 高频交易仍稳坐主场——Rust 抢的主要是<strong>新</strong>系统编程项目。</> },
+    en: { title: <>TIOBE top 3 + Google's Rust data</>, desc: <>TIOBE 2025 ranking: Python, C++, C round out the top three (Java drops out). Google publishes the data: after switching new Android code to Rust, <strong>memory-related bugs fell 50%+</strong>. Yet C++ retains its grip on AI / HPC / games / high-frequency trading — Rust is mainly winning <strong>new</strong> systems projects, not displacing the existing ones.</> },
   },
   {
     year: '2026', highlight: true,
@@ -274,25 +274,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://pytorch.org', highlight: true,
     zhName: 'PyTorch', enName: 'PyTorch',
-    zhNote: 'libtorch 内核 · 100% C++', enNote: 'libtorch core · 100% C++',
+    zhNote: 'libtorch 内核，100% C++', enNote: 'libtorch core, 100% C++',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 8 C28 30 28 60 50 78 C72 60 72 30 50 8 Z" fill="#EE4C2C"/><circle cx="62" cy="22" r="5" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.tensorflow.org', highlight: true,
     zhName: 'TensorFlow', enName: 'TensorFlow',
-    zhNote: 'C++ runtime · XLA', enNote: 'C++ runtime · XLA',
+    zhNote: 'C++ runtime，XLA', enNote: 'C++ runtime, XLA',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 8 L88 30 V70 L50 92 L12 70 V30 Z" fill="#FF6F00"/><path d="M50 25 L74 38 V58 L50 70 V52 L60 46 V42 L50 36 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.unrealengine.com', highlight: true,
     zhName: 'Unreal Engine 5', enName: 'Unreal Engine 5',
-    zhNote: '游戏引擎 · 数百万行 C++', enNote: 'Game engine · millions of LOC',
+    zhNote: '游戏引擎，数百万行 C++', enNote: 'Game engine, millions of LOC',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#0E1128"/><path d="M50 18 C66 18 80 32 80 48 C80 66 66 80 50 80 C34 80 20 66 20 48 C20 32 34 18 50 18 Z" fill="none" stroke="#fff" strokeWidth="2"/><path d="M50 30 L62 58 H54 V70 L38 50 H46 V40 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.chromium.org',
     zhName: 'Chrome / Chromium', enName: 'Chrome / Chromium',
-    zhNote: '浏览器内核 · Blink + V8', enNote: 'Browser core · Blink + V8',
+    zhNote: '浏览器内核，Blink + V8', enNote: 'Browser core, Blink + V8',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#fff"/><circle cx="50" cy="50" r="18" fill="#1A73E8"/><path d="M50 5 L85 50 H62 L50 30 Z" fill="#EA4335"/><path d="M85 50 L62 92 L50 60 Z" fill="#FBBC04"/><path d="M50 95 L18 60 L50 50 Z" fill="#34A853"/></svg>,
   },
   {
@@ -304,13 +304,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://v8.dev',
     zhName: 'V8 (Node / Chrome)', enName: 'V8 (Node / Chrome)',
-    zhNote: 'JS 引擎 · 90 万行 C++', enNote: 'JS engine · 900K LOC C++',
+    zhNote: 'JS 引擎，90 万行 C++', enNote: 'JS engine, 900K LOC C++',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#4B8BF5"/><path d="M28 38 H42 L50 56 L58 38 H72 L52 78 H48 Z" fill="#fff"/><text x="50" y="32" textAnchor="middle" fontSize="14" fontWeight="700" fill="#fff" fontFamily="monospace">8</text></svg>,
   },
   {
     href: 'https://www.adobe.com/products/photoshop.html',
     zhName: 'Photoshop', enName: 'Photoshop',
-    zhNote: '图像处理 · 30+ 年 C++', enNote: 'Image processing · 30+ yrs C++',
+    zhNote: '图像处理，30+ 年 C++', enNote: 'Image processing, 30+ yrs C++',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="8" y="8" width="84" height="84" rx="14" fill="#001E36"/><text x="50" y="68" textAnchor="middle" fontSize="44" fontWeight="900" fill="#31A8FF" fontFamily="sans-serif">Ps</text></svg>,
   },
   {
@@ -322,25 +322,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.mongodb.com',
     zhName: 'MongoDB', enName: 'MongoDB',
-    zhNote: '数据库内核 · C++', enNote: 'Database core · C++',
+    zhNote: '数据库内核，C++', enNote: 'Database core, C++',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 8 C42 30 30 50 50 92 C70 50 58 30 50 8 Z" fill="#13AA52"/><path d="M50 92 V8" stroke="#fff" strokeWidth="1.5" opacity=".6"/></svg>,
   },
   {
     href: 'https://webkit.org',
     zhName: 'WebKit / Safari', enName: 'WebKit / Safari',
-    zhNote: '浏览器内核 · Apple', enNote: 'Browser engine · Apple',
+    zhNote: '浏览器内核，Apple', enNote: 'Browser engine, Apple',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#1E88E5"/><path d="M50 12 L60 48 L88 50 L60 52 L50 88 L40 52 L12 50 L40 48 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://developer.nvidia.com/cuda-toolkit', highlight: true,
     zhName: 'CUDA', enName: 'CUDA',
-    zhNote: 'NVIDIA GPU · C++ 扩展', enNote: 'NVIDIA GPU · C++ extension',
+    zhNote: 'NVIDIA GPU，C++ 扩展', enNote: 'NVIDIA GPU, C++ extension',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#76B900"/><path d="M28 30 L52 30 L72 50 L52 70 L28 70 L48 50 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://isocpp.org',
     zhName: 'ISO C++', enName: 'ISO C++',
-    zhNote: '标准委员会 · WG21', enNote: 'Standards committee · WG21',
+    zhNote: '标准委员会，WG21', enNote: 'Standards committee, WG21',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 8 L86 28 V72 L50 92 L14 72 V28 Z" fill="#00599C"/><path d="M50 28 c-12 0-22 10-22 22 s10 22 22 22 c8 0 15-4 18-10 l-10-6 c-2 3-5 5-8 5 c-6 0-11-5-11-11 s5-11 11-11 c3 0 6 2 8 5 l10-6 C65 32 58 28 50 28 z" fill="#fff"/><path d="M76 46 H72 V42 H68 V46 H64 V50 H68 V54 H72 V50 H76 z M88 46 H84 V42 H80 V46 H76 V50 H80 V54 H84 V50 H88 z" fill="#fff"/></svg>,
   },
 ];
@@ -349,20 +349,20 @@ interface AiTool { name: string; zhDesc: string; enDesc: string }
 const AI_TOOLS: AiTool[] = [
   { name: 'libtorch',          zhDesc: 'PyTorch 的 C++ 内核',           enDesc: "PyTorch's C++ core" },
   { name: 'TensorFlow C++',    zhDesc: 'TF runtime / XLA 全 C++',        enDesc: 'TF runtime / XLA all C++' },
-  { name: 'ONNX Runtime',      zhDesc: 'MS · 跨框架推理 · C++',          enDesc: 'MS · cross-framework inference · C++' },
+  { name: 'ONNX Runtime',      zhDesc: 'MS，跨框架推理，C++',          enDesc: 'MS, cross-framework inference, C++' },
   { name: 'CUDA / cuDNN',      zhDesc: 'NVIDIA GPU 计算栈',              enDesc: 'NVIDIA GPU compute stack' },
-  { name: 'TensorRT',          zhDesc: 'NVIDIA · 推理优化器',            enDesc: 'NVIDIA · inference optimizer' },
-  { name: 'llama.cpp',         zhDesc: '本地 LLM 推理 · 纯 C++',         enDesc: 'Local LLM inference · pure C++' },
+  { name: 'TensorRT',          zhDesc: 'NVIDIA，推理优化器',            enDesc: 'NVIDIA, inference optimizer' },
+  { name: 'llama.cpp',         zhDesc: '本地 LLM 推理，纯 C++',         enDesc: 'Local LLM inference, pure C++' },
   { name: 'ggml',              zhDesc: 'llama.cpp 张量库',               enDesc: "llama.cpp's tensor lib" },
-  { name: 'whisper.cpp',       zhDesc: 'OpenAI Whisper · C++ port',      enDesc: 'OpenAI Whisper · C++ port' },
-  { name: 'TVM',               zhDesc: '深度学习编译器 · C++',           enDesc: 'DL compiler · C++' },
-  { name: 'JAX (XLA backend)', zhDesc: 'Google · XLA = C++',             enDesc: 'Google · XLA = C++' },
-  { name: 'NCCL',              zhDesc: 'NVIDIA · 多卡通信库',            enDesc: 'NVIDIA · multi-GPU comm' },
+  { name: 'whisper.cpp',       zhDesc: 'OpenAI Whisper，C++ port',      enDesc: 'OpenAI Whisper, C++ port' },
+  { name: 'TVM',               zhDesc: '深度学习编译器，C++',           enDesc: 'DL compiler, C++' },
+  { name: 'JAX (XLA backend)', zhDesc: 'Google，XLA = C++',             enDesc: 'Google, XLA = C++' },
+  { name: 'NCCL',              zhDesc: 'NVIDIA，多卡通信库',            enDesc: 'NVIDIA, multi-GPU comm' },
   { name: 'FlashAttention',    zhDesc: 'CUDA / C++ kernel',              enDesc: 'CUDA / C++ kernel' },
-  { name: 'vLLM kernels',      zhDesc: 'LLM 推理服务 · C++ kernel',      enDesc: 'LLM serving · C++ kernel' },
-  { name: 'OpenCV',            zhDesc: '计算机视觉 · C++ 主体',          enDesc: 'CV library · C++ core' },
+  { name: 'vLLM kernels',      zhDesc: 'LLM 推理服务，C++ kernel',      enDesc: 'LLM serving, C++ kernel' },
+  { name: 'OpenCV',            zhDesc: '计算机视觉，C++ 主体',          enDesc: 'CV library, C++ core' },
   { name: 'Eigen',             zhDesc: '线性代数 header-only',           enDesc: 'Linear algebra header-only' },
-  { name: 'MLX (Apple)',       zhDesc: 'Apple Silicon · C++ + Metal',    enDesc: 'Apple Silicon · C++ + Metal' },
+  { name: 'MLX (Apple)',       zhDesc: 'Apple Silicon，C++ + Metal',    enDesc: 'Apple Silicon, C++ + Metal' },
 ];
 
 interface FutureCard {
@@ -375,7 +375,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2024-2026</>, hot: true, big: true,
+    tag: <>HOT 2024-2026</>, hot: true, big: true,
     zh: {
       title: <>C++ Profiles — 安全性反击战</>,
       body: (<>
@@ -421,8 +421,8 @@ const FUTURE_CARDS: FutureCard[] = [
   },
   {
     tag: 'TIOBE',
-    zh: { title: <>TIOBE 长期 Top 5</>, body: <><p>2025: Python · C++ · C 三强争霸；C++ 已经连续<strong>30+ 年</strong>稳坐 TIOBE 前五。GitHub 上 C++ 仓库年增量稳定在头部——比"老语言"想象中年轻得多。</p></> },
-    en: { title: <>TIOBE perennial top 5</>, body: <><p>2025: Python · C++ · C lead the TIOBE chart; C++ has held a <strong>30+ year</strong> top-five streak. New C++ repo growth on GitHub stays among the leaders — far younger than the "legacy language" stereotype suggests.</p></> },
+    zh: { title: <>TIOBE 长期 Top 5</>, body: <><p>2025: Python，C++，C 三强争霸；C++ 已经连续<strong>30+ 年</strong>稳坐 TIOBE 前五。GitHub 上 C++ 仓库年增量稳定在头部——比"老语言"想象中年轻得多。</p></> },
+    en: { title: <>TIOBE perennial top 5</>, body: <><p>2025: Python, C++, C lead the TIOBE chart; C++ has held a <strong>30+ year</strong> top-five streak. New C++ repo growth on GitHub stays among the leaders — far younger than the "legacy language" stereotype suggests.</p></> },
   },
 ];
 
@@ -470,7 +470,7 @@ export default function CppIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1979 — 2026 · Bell Labs · Bjarne Stroustrup</div>
+            <div className="hero-tag">// 1979 — 2026, Bell Labs, Bjarne Stroustrup</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="cpp" size={44} /></div>
               <h1 className="dev-page-title">C++</h1>
@@ -484,7 +484,7 @@ export default function CppIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">46<small> yr</small></span>
-                <span className="stat-label"><L zh={<>1979 — 2025<br /><em>Bell Labs · Bjarne Stroustrup</em></>} en={<>1979 — 2025<br /><em>Bell Labs · Bjarne Stroustrup</em></>} /></span>
+                <span className="stat-label"><L zh={<>1979 — 2025<br /><em>Bell Labs，Bjarne Stroustrup</em></>} en={<>1979 — 2025<br /><em>Bell Labs, Bjarne Stroustrup</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">100<small>%</small></span>
@@ -688,7 +688,7 @@ export default function CppIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Bjarne Stroustrup</span>
-                <span className="quote-context"><L zh="C++ 之父 · CppCon 2024 主题演讲" en="Creator of C++ · CppCon 2024 keynote" /></span>
+                <span className="quote-context"><L zh="C++ 之父，CppCon 2024 主题演讲" en="Creator of C++, CppCon 2024 keynote" /></span>
               </footer>
             </blockquote>
 
@@ -713,8 +713,8 @@ export default function CppIntroPage() {
                 <div className="ai-stat-num">3<small></small></div>
                 <div className="ai-stat-h"><L zh="TIOBE 长期 Top 3" en="long-term TIOBE Top 3" /></div>
                 <p><L
-                  zh={<>2025 TIOBE：Python · C++ · C 三强争霸，Java 跌出前三。GitHub 数据：C++ 仓库年增量稳定头部，<strong>新项目占比反而比 2010 年代更高</strong>。看似"老语言"，实则一直在长。</>}
-                  en={<>TIOBE 2025: Python · C++ · C take the top three; Java drops out. GitHub data: C++ repo growth holds in the leaderboard; <strong>the new-project share is actually higher than in the 2010s</strong>. Looks like a "legacy language", actually still growing.</>}
+                  zh={<>2025 TIOBE：Python C++ C 三强争霸，Java 跌出前三。GitHub 数据：C++ 仓库年增量稳定头部，<strong>新项目占比反而比 2010 年代更高</strong>。看似"老语言"，实则一直在长。</>}
+                  en={<>TIOBE 2025: Python, C++, C take the top three; Java drops out. GitHub data: C++ repo growth holds in the leaderboard; <strong>the new-project share is actually higher than in the 2010s</strong>. Looks like a "legacy language", actually still growing.</>}
                 /></p>
               </div>
             </div>
@@ -723,15 +723,15 @@ export default function CppIntroPage() {
               <div className="spotlight-tag">SPOTLIGHT</div>
               <div className="spotlight-grid">
                 <div>
-                  <h3>PyTorch <span className="spotlight-meta">— <L zh="Meta · 90% AI 研究的事实标准" en="Meta · de-facto standard for 90% of AI research" /></span></h3>
+                  <h3>PyTorch <span className="spotlight-meta">— <L zh="Meta，90% AI 研究的事实标准" en="Meta, de-facto standard for 90% of AI research" /></span></h3>
                   <p><L
                     zh={<>外界以为 PyTorch 是 Python 库——错。PyTorch 真正的本体是 <strong>libtorch</strong>，约 <strong>200 万行 C++ + CUDA</strong>。Python 这一层只是给研究员用的 wrapper，就像汽车的方向盘——好用，但不是发动机。</>}
                     en={<>People think PyTorch is a Python library — wrong. PyTorch's actual body is <strong>libtorch</strong>, roughly <strong>2M lines of C++ + CUDA</strong>. The Python layer is the steering wheel for researchers — convenient, but not the engine.</>}
                   /></p>
                   <ul className="spotlight-list">
-                    <li><strong>ATen</strong> — <L zh="张量算子库 · 纯 C++ template" en="Tensor op library — pure C++ templates" /></li>
+                    <li><strong>ATen</strong> — <L zh="张量算子库，纯 C++ template" en="Tensor op library — pure C++ templates" /></li>
                     <li><strong>c10</strong> — <L zh="核心数据结构 (Tensor / Storage / Device)" en="Core data structures (Tensor / Storage / Device)" /></li>
-                    <li><strong>CUDA kernels</strong> — <L zh="GPU 计算 · C++ 子集 + nvcc" en="GPU compute — C++ subset + nvcc" /></li>
+                    <li><strong>CUDA kernels</strong> — <L zh="GPU 计算，C++ 子集 + nvcc" en="GPU compute — C++ subset + nvcc" /></li>
                     <li><strong>JIT (TorchScript)</strong> — <L zh="C++ 写的 IR + 编译器" en="C++-written IR + compiler" /></li>
                   </ul>
                   <p><L
@@ -760,7 +760,7 @@ export default function CppIntroPage() {
             </div>
 
             <div className="ai-tools">
-              <h3 className="ai-tools-h"><L zh="AI 基础设施 · 几乎全是 C++" en="AI infrastructure · almost all C++" /></h3>
+              <h3 className="ai-tools-h"><L zh="AI 基础设施，几乎全是 C++" en="AI infrastructure, almost all C++" /></h3>
               <div className="ai-tools-grid">
                 {AI_TOOLS.map((t, i) => (
                   <div className="ai-tool" key={i}>
@@ -907,8 +907,8 @@ export default function CppIntroPage() {
             <div className="footer-col">
               <h4><L zh="关键阅读" en="Key Reading" /></h4>
               <ul>
-                <li><a href="https://www.stroustrup.com/P3466R0_safety.pdf" target="_blank" rel="noopener">Stroustrup · Safety Profiles</a></li>
-                <li><a href="https://www.whitehouse.gov/oncd/briefing-room/2024/02/26/press-release-technical-report/" target="_blank" rel="noopener">White House · Memory Safety 2024</a></li>
+                <li><a href="https://www.stroustrup.com/P3466R0_safety.pdf" target="_blank" rel="noopener">Stroustrup, Safety Profiles</a></li>
+                <li><a href="https://www.whitehouse.gov/oncd/briefing-room/2024/02/26/press-release-technical-report/" target="_blank" rel="noopener">White House, Memory Safety 2024</a></li>
                 <li><a href="https://herbsutter.com" target="_blank" rel="noopener">Herb Sutter blog</a></li>
                 <li><a href="https://www.amazon.com/dp/0321714113" target="_blank" rel="noopener">The C++ Programming Language</a></li>
                 <li><a href="https://www.amazon.com/Effective-Modern-Specific-Ways-Improve/dp/1491903996" target="_blank" rel="noopener">Effective Modern C++</a></li>
@@ -926,7 +926,7 @@ export default function CppIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="cpp" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`constexpr auto future = make_unique<Performance>();`}</code></p>
             </div>
           </div>

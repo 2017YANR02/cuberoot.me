@@ -24,22 +24,22 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Internal kick-off</>, desc: <>Anders Hejlsberg — father of Turbo Pascal, Delphi and C# — started a quiet project at Microsoft: give JavaScript a type system strong enough to carry large applications. The codename stayed secret for years; the original team was a handful of people.</> },
   },
   {
-    year: <>2012<small>·10</small></>,
+    year: <>2012<small>-10</small></>,
     zh: { title: <>0.8 公开发布</>, desc: <>10 月 1 日，TypeScript 在 GitHub 开源。第一个版本主打可选静态类型 + 类 + 模块。当时大多数 JS 圈对"强类型 JS"冷眼相待，只有 Java / C# 背景的工程师如获至宝。</> },
     en: { title: <>0.8 goes public</>, desc: <>October 1st: TypeScript ships on GitHub. The first release pitched optional static types, classes, and modules. Most of the JS community shrugged at "JS with types"; only the Java/C# crowd was thrilled.</> },
   },
   {
-    year: <>2013<small>·06</small></>,
+    year: <>2013<small>-06</small></>,
     zh: { title: <>0.9 — 引入泛型</>, desc: <>6 月 18 日。<code>&lt;T&gt;</code> 进入 TS。泛型补全后，TS 才真正开始能描述容器类（<code>Array&lt;T&gt;</code>、<code>Map&lt;K, V&gt;</code>）和函数库的复杂签名。</> },
     en: { title: <>0.9 — generics arrive</>, desc: <>June 18th. <code>&lt;T&gt;</code> lands in TS. Once generics existed, TS could finally describe container types (<code>Array&lt;T&gt;</code>, <code>Map&lt;K, V&gt;</code>) and the rich signatures of real libraries.</> },
   },
   {
-    year: <>2014<small>·04</small></>,
+    year: <>2014<small>-04</small></>,
     zh: { title: <>1.0 稳定版 + Angular 站队</>, desc: <>4 月 12 日 Build 大会发布 TS 1.0。同年 Google 决定把 Angular 2 用 TS 重写——这是 TS 第一次拿到顶级框架的生死背书。从此 TS 不再是"微软自己玩"。</> },
     en: { title: <>1.0 stable + Angular bet</>, desc: <>April 12th, at Microsoft Build, TS 1.0 ships. The same year Google decided to rewrite Angular 2 in TypeScript — TS's first major framework endorsement. After this it stopped being "a Microsoft thing."</> },
   },
   {
-    year: <>2016<small>·09</small></>,
+    year: <>2016<small>-09</small></>,
     zh: { title: <>2.0 — strict null checks</>, desc: <>9 月 22 日。<code>--strictNullChecks</code> 把 <code>null</code> 和 <code>undefined</code> 从所有类型里剥离出来——号称"消灭 Tony Hoare 那个十亿美元的错误"。这一刻起 TS 才真正"类型严肃"。</> },
     en: { title: <>2.0 — strict null checks</>, desc: <>September 22nd. <code>--strictNullChecks</code> removed <code>null</code> and <code>undefined</code> from all types — the team's pitch was killing Tony Hoare's "billion-dollar mistake." This is when TS started being type-serious.</> },
   },
@@ -49,17 +49,17 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Vue 3 rewritten in TS + tuples</>, desc: <>September: Evan You announces Vue 3 will be rewritten in TypeScript. That July, TS 3.0 shipped variadic tuples — a leap in expressive power for libraries. The React crowd was migrating en masse around the same time.</> },
   },
   {
-    year: <>2020<small>·05</small></>,
+    year: <>2020<small>-05</small></>,
     zh: { title: <>Deno 1.0 — TS 一等公民</>, desc: <>Node.js 之父 Ryan Dahl 推出 Deno，把 TypeScript 直接做成运行时一等公民，无需独立 <code>tsc</code> 编译步骤。同年 8 月 TS 4.0 发布。</> },
     en: { title: <>Deno 1.0 — TS as a first-class citizen</>, desc: <>Node's creator Ryan Dahl ships Deno, with TypeScript baked into the runtime — no separate <code>tsc</code> step. TS 4.0 followed in August.</> },
   },
   {
-    year: <>2022<small>·11</small></>,
+    year: <>2022<small>-11</small></>,
     zh: { title: <>4.9 — <code>satisfies</code> 操作符</>, desc: <>解决一个老问题：既要让对象字面量被某个类型约束，又不想丢掉它的精确字面量类型。<code>satisfies</code> 几乎一夜成为社区最爱用的关键字。</> },
     en: { title: <>4.9 — the <code>satisfies</code> operator</>, desc: <>Solves an old wart: how to constrain an object literal by a type without losing its precise literal inference. <code>satisfies</code> became the community's new favorite keyword almost overnight.</> },
   },
   {
-    year: <>2023<small>·03</small></>,
+    year: <>2023<small>-03</small></>,
     zh: { title: <>5.0 — 现代装饰器</>, desc: <>3 月 16 日。落地 Stage 3 的 ECMAScript 装饰器，告别用了 7 年的 <code>--experimentalDecorators</code>。这一年 TS 也已是 npm 上下载量最高的开发依赖之一。</> },
     en: { title: <>5.0 — modern decorators</>, desc: <>March 16th. Stage-3 ECMAScript decorators land, retiring 7 years of <code>--experimentalDecorators</code>. By this point, TS is already one of the highest-downloaded dev dependencies on npm.</> },
   },
@@ -69,7 +69,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>State of JS: 78% of devs adopted</>, desc: <>State of JS 2024: ~78% of respondents use TypeScript; over half write mostly TS, almost no plain JS. Five years of straight growth. The same year, Node.js 22+ shipped experimental type-stripping.</> },
   },
   {
-    year: <>2025<small>·03</small></>, highlight: true,
+    year: <>2025<small>-03</small></>, highlight: true,
     zh: { title: <>Project Corsa — Go 重写编译器</>, desc: <>Anders 亲自宣布把 <code>tsc</code> 用 <strong>Go</strong> 重写。VS Code 这 150 万行 TS 的编译时间从 78 秒降到 7.5 秒——10.4×。Native 版即未来的 <strong>TypeScript 7.0</strong>。</> },
     en: { title: <>Project Corsa — compiler rewrite in Go</>, desc: <>Anders himself announces a <strong>Go</strong> port of <code>tsc</code>. The 1.5M-line VS Code codebase type-checks in 7.5s instead of 78s — a 10.4× win. The native build will ship as <strong>TypeScript 7.0</strong>.</> },
   },
@@ -279,19 +279,19 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/anthropics/claude-code', highlight: true,
     zhName: 'Claude Code', enName: 'Claude Code',
-    zhNote: '512K 行 TS · React+Ink+Bun', enNote: '512K lines TS · React+Ink+Bun',
+    zhNote: '512K 行 TS，React+Ink+Bun', enNote: '512K lines TS, React+Ink+Bun',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#D97757"/><path d="M28 65 L42 30 H50 L36 65 Z M50 30 H58 L72 65 H64 Z M44 52 H56 L52 42 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://cursor.com', highlight: true,
     zhName: 'Cursor', enName: 'Cursor',
-    zhNote: 'AI IDE · TS / Electron', enNote: 'AI IDE · TS / Electron',
+    zhNote: 'AI IDE，TS / Electron', enNote: 'AI IDE, TS / Electron',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M20 25 L50 10 L80 25 V75 L50 90 L20 75 Z" fill="#000" stroke="#444" strokeWidth="1"/><path d="M50 10 V90 M20 25 L80 75 M80 25 L20 75" stroke="#666" strokeWidth="2" fill="none"/></svg>,
   },
   {
     href: 'https://sdk.vercel.ai', highlight: true,
     zhName: 'Vercel AI SDK', enName: 'Vercel AI SDK',
-    zhNote: '20M+ 月下载 · TS-only', enNote: '20M+ monthly · TS-only',
+    zhNote: '20M+ 月下载，TS-only', enNote: '20M+ monthly, TS-only',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#000"/><path d="M25 70 L50 25 L75 70 Z" fill="#fff"/></svg>,
   },
   {
@@ -339,29 +339,29 @@ const PROJECTS: Project[] = [
   {
     href: 'https://nestjs.com',
     zhName: 'NestJS', enName: 'NestJS',
-    zhNote: '企业 Node 框架 · TS-only', enNote: 'Enterprise Node framework · TS-only',
+    zhNote: '企业 Node 框架，TS-only', enNote: 'Enterprise Node framework, TS-only',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M30 18 L70 18 L82 50 L70 82 L30 82 L18 50 Z" fill="#E0234E"/><path d="M40 40 L60 40 L65 50 L60 60 L40 60 L35 50 Z" fill="#fff"/></svg>,
   },
 ];
 
 interface AiTool { name: string; zhDesc: string; enDesc: string }
 const AI_TOOLS: AiTool[] = [
-  { name: 'Claude Code',     zhDesc: 'Anthropic 终端 agent · TS', enDesc: 'Anthropic terminal agent · TS' },
-  { name: 'Cursor',          zhDesc: 'AI 优先 IDE · TS / Electron', enDesc: 'AI-first IDE · TS / Electron' },
-  { name: 'Continue',        zhDesc: 'VS Code AI 插件 · TS', enDesc: 'VS Code AI extension · TS' },
-  { name: 'Aider',           zhDesc: 'CLI 编程助手 · 部分 TS', enDesc: 'CLI coding assistant · partly TS' },
-  { name: 'v0',              zhDesc: 'Vercel UI 生成 · TS', enDesc: 'Vercel UI generator · TS' },
-  { name: 'Bolt.new',        zhDesc: '浏览器内 AI IDE · TS', enDesc: 'In-browser AI IDE · TS' },
-  { name: 'Vercel AI SDK',   zhDesc: 'AI 应用框架 · TS-only', enDesc: 'AI app framework · TS-only' },
+  { name: 'Claude Code',     zhDesc: 'Anthropic 终端 agent，TS', enDesc: 'Anthropic terminal agent, TS' },
+  { name: 'Cursor',          zhDesc: 'AI 优先 IDE，TS / Electron', enDesc: 'AI-first IDE, TS / Electron' },
+  { name: 'Continue',        zhDesc: 'VS Code AI 插件，TS', enDesc: 'VS Code AI extension, TS' },
+  { name: 'Aider',           zhDesc: 'CLI 编程助手，部分 TS', enDesc: 'CLI coding assistant, partly TS' },
+  { name: 'v0',              zhDesc: 'Vercel UI 生成，TS', enDesc: 'Vercel UI generator, TS' },
+  { name: 'Bolt.new',        zhDesc: '浏览器内 AI IDE，TS', enDesc: 'In-browser AI IDE, TS' },
+  { name: 'Vercel AI SDK',   zhDesc: 'AI 应用框架，TS-only', enDesc: 'AI app framework, TS-only' },
   { name: 'LangChain.js',    zhDesc: 'LangChain TS 版', enDesc: 'LangChain, TS port' },
-  { name: 'Mastra',          zhDesc: 'Agent / workflow · TS', enDesc: 'Agent / workflow · TS' },
-  { name: 'Genkit',          zhDesc: 'Google AI 框架 · TS', enDesc: 'Google AI framework · TS' },
-  { name: 'TypeChat',        zhDesc: '微软 · TS 类型当 prompt schema', enDesc: 'Microsoft · TS types as prompt schema' },
-  { name: 'Zod',             zhDesc: '运行时 schema 校验 · TS-first', enDesc: 'Runtime schema validation · TS-first' },
+  { name: 'Mastra',          zhDesc: 'Agent / workflow，TS', enDesc: 'Agent / workflow, TS' },
+  { name: 'Genkit',          zhDesc: 'Google AI 框架，TS', enDesc: 'Google AI framework, TS' },
+  { name: 'TypeChat',        zhDesc: '微软，TS 类型当 prompt schema', enDesc: 'Microsoft, TS types as prompt schema' },
+  { name: 'Zod',             zhDesc: '运行时 schema 校验，TS-first', enDesc: 'Runtime schema validation, TS-first' },
   { name: '@anthropic-ai/sdk', zhDesc: 'Anthropic 官方 TS SDK', enDesc: 'Official Anthropic TS SDK' },
   { name: '@google/genai',   zhDesc: 'Gemini 官方 TS SDK', enDesc: 'Official Gemini TS SDK' },
   { name: 'openai (npm)',    zhDesc: 'OpenAI 官方 TS SDK', enDesc: 'Official OpenAI TS SDK' },
-  { name: 'MCP TypeScript SDK', zhDesc: 'Model Context Protocol · TS', enDesc: 'Model Context Protocol · TS' },
+  { name: 'MCP TypeScript SDK', zhDesc: 'Model Context Protocol，TS', enDesc: 'Model Context Protocol, TS' },
 ];
 
 interface FutureCard {
@@ -374,7 +374,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2025-03</>, hot: true, big: true,
+    tag: <>HOT 2025-03</>, hot: true, big: true,
     zh: {
       title: <>Project Corsa / TypeScript 7</>,
       body: (<>
@@ -469,7 +469,7 @@ export default function TsIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2010 — 2026 · Microsoft · Anders Hejlsberg</div>
+            <div className="hero-tag">// 2010 — 2026, Microsoft, Anders Hejlsberg</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="ts" size={44} /></div>
               <h1 className="dev-page-title">TypeScript</h1>
@@ -483,7 +483,7 @@ export default function TsIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">#1<small></small></span>
-                <span className="stat-label"><L zh={<>2025 GitHub 第一语言<br /><em>超越 JS / Python · Octoverse</em></>} en={<>GitHub's top language 2025<br /><em>past JS / Python · Octoverse</em></>} /></span>
+                <span className="stat-label"><L zh={<>2025 GitHub 第一语言<br /><em>超越 JS / Python，Octoverse</em></>} en={<>GitHub's top language 2025<br /><em>past JS / Python, Octoverse</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">78<small>%</small></span>
@@ -687,7 +687,7 @@ export default function TsIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Anders Hejlsberg</span>
-                <span className="quote-context"><L zh="TypeScript 首席架构师 · GitHub Blog · 2025" en="Lead Architect, TypeScript · GitHub Blog · 2025" /></span>
+                <span className="quote-context"><L zh="TypeScript 首席架构师，GitHub Blog，2025" en="Lead Architect, TypeScript, GitHub Blog, 2025" /></span>
               </footer>
             </blockquote>
 
@@ -755,7 +755,7 @@ export default function TsIntroPage() {
             </div>
 
             <div className="ai-tools">
-              <h3 className="ai-tools-h"><L zh="AI 工具链 · 几乎一边倒地选了 TS" en="AI tool chain · overwhelmingly TS" /></h3>
+              <h3 className="ai-tools-h"><L zh="AI 工具链，几乎一边倒地选了 TS" en="AI tool chain, overwhelmingly TS" /></h3>
               <div className="ai-tools-grid">
                 {AI_TOOLS.map((t, i) => (
                   <div className="ai-tool" key={i}>
@@ -897,7 +897,7 @@ export default function TsIntroPage() {
               <h4><L zh="关键阅读" en="Key Reading" /></h4>
               <ul>
                 <li><a href="https://devblogs.microsoft.com/typescript/typescript-native-port/" target="_blank" rel="noopener">A 10× Faster TypeScript</a></li>
-                <li><a href="https://github.blog/developer-skills/programming-languages-and-frameworks/typescripts-rise-in-the-ai-era-insights-from-lead-architect-anders-hejlsberg/" target="_blank" rel="noopener">Anders · TS in the AI Era</a></li>
+                <li><a href="https://github.blog/developer-skills/programming-languages-and-frameworks/typescripts-rise-in-the-ai-era-insights-from-lead-architect-anders-hejlsberg/" target="_blank" rel="noopener">Anders, TS in the AI Era</a></li>
                 <li><a href="https://github.com/tc39/proposal-type-annotations" target="_blank" rel="noopener">TC39 Type Annotations</a></li>
                 <li><a href="https://microsoft.github.io/TypeChat/" target="_blank" rel="noopener">Microsoft TypeChat</a></li>
               </ul>
@@ -907,7 +907,7 @@ export default function TsIntroPage() {
               <ul>
                 <li><a href="https://2024.stateofjs.com" target="_blank" rel="noopener">State of JS 2024</a></li>
                 <li><a href="https://github.blog/news-insights/octoverse/" target="_blank" rel="noopener">GitHub Octoverse</a></li>
-                <li><a href="https://npmtrends.com/typescript" target="_blank" rel="noopener">npm trends · typescript</a></li>
+                <li><a href="https://npmtrends.com/typescript" target="_blank" rel="noopener">npm trends, typescript</a></li>
                 <li><a href="https://github.com/DefinitelyTyped/DefinitelyTyped" target="_blank" rel="noopener">DefinitelyTyped</a></li>
                 <li><a href="https://github.com/type-challenges/type-challenges" target="_blank" rel="noopener">Type Challenges</a></li>
               </ul>
@@ -924,7 +924,7 @@ export default function TsIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="ts" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`const future: Promise<Typed> = await ecosystem;`}</code></p>
             </div>
           </div>

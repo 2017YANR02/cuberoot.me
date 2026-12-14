@@ -19,32 +19,32 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1989<small>·12</small></>,
+    year: <>1989<small>-12</small></>,
     zh: { title: <>圣诞假期的副业</>, desc: <>Guido van Rossum 在荷兰 CWI 研究所工作，圣诞假期办公室关门，他想"找个项目消磨一周"。受教学语言 ABC 启发，开始写一门可读性优先、类型动态、带 <code>__init__</code> 之类便利特性的语言。名字取自 BBC 喜剧《Monty Python's Flying Circus》——和蛇没关系。</> },
     en: { title: <>The Christmas hobby project</>, desc: <>Guido van Rossum, at the CWI research institute in the Netherlands, wanted "a project to keep me occupied during the week around Christmas" while the office was closed. Inspired by the teaching language ABC, he started a readability-first, dynamically typed language with niceties like <code>__init__</code>. The name comes from the BBC sketch show <em>Monty Python's Flying Circus</em> — nothing to do with the snake.</> },
   },
   {
-    year: <>1991<small>·02</small></>,
+    year: <>1991<small>-02</small></>,
     zh: { title: <>0.9.0 首发于 alt.sources</>, desc: <>2 月 20 日，Guido 把第一个公开版本贴到 Usenet 新闻组 <code>alt.sources</code>。已经具备类、异常、函数、模块、字典、列表——除了缩进语法，今天看依然眼熟。</> },
     en: { title: <>0.9.0 ships on alt.sources</>, desc: <>February 20. Guido posts the first public release to the Usenet newsgroup <code>alt.sources</code>. It already has classes, exceptions, functions, modules, dictionaries, lists — modern Python, minus a few syntax sugars.</> },
   },
   {
-    year: <>2000<small>·10</small></>,
+    year: <>2000<small>-10</small></>,
     zh: { title: <>2.0 — 列表推导 + GC</>, desc: <>10 月 16 日 Python 2.0。引入<strong>列表推导</strong>（借 Haskell 的 syntax）、循环引用 GC、Unicode 支持。开发流程也彻底社区化，从此不再是"Guido 一个人写"。</> },
     en: { title: <>2.0 — list comprehensions + GC</>, desc: <>October 16, Python 2.0. Introduces <strong>list comprehensions</strong> (syntax borrowed from Haskell), a cycle-detecting garbage collector, and Unicode support. Development moves to a fully community-backed process — no longer "Guido alone."</> },
   },
   {
     year: '2005',
-    zh: { title: <>NumPy 诞生 · 科学 Python 起航</>, desc: <>Travis Oliphant 把 Numeric 和 numarray 两个早期数值库合并为 <strong>NumPy</strong>，给 Python 一个真正高效的多维数组。这一刻起，物理、生物、金融的科学计算开始集体迁移到 Python——为十年后的深度学习浪潮埋好基建。</> },
+    zh: { title: <>NumPy 诞生，科学 Python 起航</>, desc: <>Travis Oliphant 把 Numeric 和 numarray 两个早期数值库合并为 <strong>NumPy</strong>，给 Python 一个真正高效的多维数组。这一刻起，物理、生物、金融的科学计算开始集体迁移到 Python——为十年后的深度学习浪潮埋好基建。</> },
     en: { title: <>NumPy is born — scientific Python takes off</>, desc: <>Travis Oliphant merges Numeric and numarray into <strong>NumPy</strong>, giving Python a truly efficient n-dimensional array. From this moment, physics, biology, and finance researchers begin migrating to Python en masse — laying the foundation for the deep-learning wave a decade later.</> },
   },
   {
     year: '2008',
-    zh: { title: <>pandas 立项 · 数据科学开端</>, desc: <>Wes McKinney 在量化基金 AQR 受不了用 Excel + R 的折磨，开始写 <strong>pandas</strong>——一个仿 R DataFrame、跑在 NumPy 之上的表格数据库。2009 年 0.1 上 PyPI。今天全球 80% 的数据分析代码绕不开它。</> },
+    zh: { title: <>pandas 立项，数据科学开端</>, desc: <>Wes McKinney 在量化基金 AQR 受不了用 Excel + R 的折磨，开始写 <strong>pandas</strong>——一个仿 R DataFrame、跑在 NumPy 之上的表格数据库。2009 年 0.1 上 PyPI。今天全球 80% 的数据分析代码绕不开它。</> },
     en: { title: <>pandas — the data-science gateway</>, desc: <>Wes McKinney, frustrated with Excel + R at the hedge fund AQR, starts <strong>pandas</strong> — an R-style DataFrame on top of NumPy. Released to PyPI as 0.1 in 2009. Today roughly 80% of all data-analysis code on Earth touches it.</> },
   },
   {
-    year: <>2008<small>·12</small></>,
+    year: <>2008<small>-12</small></>,
     zh: { title: <>3.0 — 故意打破后向兼容</>, desc: <>12 月 3 日 Python 3.0（"Py3K"）发布。<code>print</code> 从语句改成函数、字符串默认 Unicode、整数除法 <code>/</code> 改语义——<em>故意</em>不向后兼容，为修长期的设计债。代价是社区被劈成两半，整整 12 年才汇流。</> },
     en: { title: <>3.0 — intentionally backward-incompatible</>, desc: <>December 3. Python 3.0 ("Py3K") is the first <em>deliberate</em> backward-incompatible release: <code>print</code> becomes a function, strings default to Unicode, integer division <code>/</code> changes semantics. The community splits in two; reunification takes 12 years.</> },
   },
@@ -54,7 +54,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Project Jupyter — IPython evolves</>, desc: <>The interactive shell <strong>IPython</strong>, created by Fernando Pérez during a 2001 PhD afternoon, grows a browser notebook in 2011 and forks into <strong>Project Jupyter</strong> in 2014 (the name nods to Julia / Python / R). "Code + prose + figures" as an executable paper becomes the science-world default — GitHub now hosts ~10 million <code>.ipynb</code> files.</> },
   },
   {
-    year: <>2015<small>·09</small></>,
+    year: <>2015<small>-09</small></>,
     zh: { title: <>3.5 — type hints (PEP 484)</>, desc: <>9 月 13 日。Guido 亲自推动 <strong>PEP 484</strong> 落地：<code>def f(x: int) -&gt; str:</code>。这是被很多人骂"Python 也要走 Java 老路"的争议特性，但十年后它撑起了 mypy / pyright / IDE 智能补全 / FastAPI / pydantic / LangChain——type hints 是 2015 年最被低估的决定。</> },
     en: { title: <>3.5 — type hints (PEP 484)</>, desc: <>September 13. Guido personally drives <strong>PEP 484</strong>: <code>def f(x: int) -&gt; str:</code>. Mocked at the time as "Python turning into Java," it underpins mypy, pyright, FastAPI, pydantic, and LangChain a decade later. PEP 484 is the most underrated Python decision of the 2010s.</> },
   },
@@ -64,34 +64,34 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>PyTorch / TensorFlow lock in Python</>, desc: <>Google open-sources TensorFlow in 2015; Facebook open-sources <strong>PyTorch</strong> in late 2016. Both pick Python as the primary API. Deep learning becomes synonymous with Python — researchers want NumPy-style code, not C++ templates.</> },
   },
   {
-    year: <>2018<small>·07</small></>,
+    year: <>2018<small>-07</small></>,
     zh: { title: <>Guido 卸任 BDFL</>, desc: <>7 月 12 日。PEP 572（赋值表达式 <code>:=</code>）社区争吵激烈，Guido 留了一封"我累了，不想再为一个 PEP 苦战"的告别信，正式卸任 <em>Benevolent Dictator For Life</em>。年底社区投票成立 <strong>Steering Council</strong> 五人理事会，Guido 第一年仍在席。</> },
     en: { title: <>Guido steps down as BDFL</>, desc: <>July 12. After the bruising PEP 572 fight (the walrus operator <code>:=</code>), Guido resigns as <em>Benevolent Dictator For Life</em> with a tired farewell. By December the community votes to install a five-seat <strong>Steering Council</strong>. Guido remains a member for the first year.</> },
   },
   {
-    year: <>2020<small>·01</small></>,
+    year: <>2020<small>-01</small></>,
     zh: { title: <>Python 2 EOL</>, desc: <>1 月 1 日。Python 2.7 正式停更，pythonclock.org 倒数到 0。从 3.0 发布到 2 EOL，过渡花了整整 12 年——这场分裂留下深刻教训：以后 Python 再也没敢搞过破坏性更新。</> },
     en: { title: <>Python 2 EOL</>, desc: <>January 1. Python 2.7 is officially end-of-life; the pythonclock.org countdown hits zero. From the 3.0 release to 2 EOL: 12 years. Lesson learned — Python has not attempted a breaking release since.</> },
   },
   {
     year: '2021',
-    zh: { title: <>Microsoft 雇 Guido · Faster CPython 立项</>, desc: <>Guido 退休后被微软请回，组 Mark Shannon 领衔的 <strong>Faster CPython</strong> 团队。目标：5 年内让 Python 快 5 倍。3.11（2022）落地第一波——<strong>~25% 平均提速</strong>，部分场景 60%。后续版本继续加 specializing interpreter、JIT。</> },
-    en: { title: <>Microsoft hires Guido · Faster CPython</>, desc: <>Microsoft brings Guido out of retirement to lead the <strong>Faster CPython</strong> team under Mark Shannon. Goal: 5× speedup over five releases. Python 3.11 (2022) lands the first installment — <strong>~25% average</strong>, up to 60% in some workloads.</> },
+    zh: { title: <>Microsoft 雇 Guido，Faster CPython 立项</>, desc: <>Guido 退休后被微软请回，组 Mark Shannon 领衔的 <strong>Faster CPython</strong> 团队。目标：5 年内让 Python 快 5 倍。3.11（2022）落地第一波——<strong>~25% 平均提速</strong>，部分场景 60%。后续版本继续加 specializing interpreter、JIT。</> },
+    en: { title: <>Microsoft hires Guido, Faster CPython</>, desc: <>Microsoft brings Guido out of retirement to lead the <strong>Faster CPython</strong> team under Mark Shannon. Goal: 5× speedup over five releases. Python 3.11 (2022) lands the first installment — <strong>~25% average</strong>, up to 60% in some workloads.</> },
   },
   {
-    year: <>2023<small>·07</small></>, highlight: true,
+    year: <>2023<small>-07</small></>, highlight: true,
     zh: { title: <>PEP 703 通过 — GIL 可以被关</>, desc: <>Sam Gross 提出 <strong>PEP 703</strong>：把 30 年没动过的 <em>Global Interpreter Lock</em> 变成可选。Steering Council 7 月正式接受。这是 Python 历史上最大的内部改造之一——多核时代终于看到曙光。</> },
     en: { title: <>PEP 703 accepted — GIL becomes optional</>, desc: <>Sam Gross's <strong>PEP 703</strong> proposes making the 30-year-old Global Interpreter Lock optional, via biased reference counting and fine-grained locking. The Steering Council formally accepts it in July. The biggest internal CPython refactor in its history.</> },
   },
   {
-    year: <>2024<small>·10</small></>, highlight: true,
+    year: <>2024<small>-10</small></>, highlight: true,
     zh: { title: <>3.13 — 实验性 free-threaded build</>, desc: <>10 月发布的 Python 3.13 第一次内置 <code>python3.13t</code>（带 <code>t</code> 即"threaded"），可关 GIL 跑真正的多线程并行。代价：单线程慢 ~40%。这是个 5 年大工程的起点，3.14 / 3.15 会逐步把单线程性能补回来。</> },
     en: { title: <>3.13 — experimental free-threaded build</>, desc: <>October. Python 3.13 ships with the first official <code>python3.13t</code> ("threaded") binary, GIL disabled, true multi-threaded parallelism. The cost: ~40% slower single-threaded — to be recovered in 3.14 / 3.15 over a five-year roadmap.</> },
   },
   {
     year: '2025', highlight: true,
-    zh: { title: <>SO #2 已用语言 · GitHub #2 贡献者</>, desc: <>Stack Overflow 2025 调研：Python 同比增长 <strong>+7 个百分点</strong>，五年来最猛单年涨幅；GitHub Octoverse 2025：TypeScript 以约 <strong>4.2 万贡献者</strong>之差反超 Python，但 Python 同比仍 <strong>+48%</strong>——<em>不是 Python 萎了，是 AI 时代两强并起</em>。</> },
-    en: { title: <>SO #2 used · GitHub #2 contributors</>, desc: <>Stack Overflow 2025: Python <strong>+7 percentage points</strong> year-on-year — the largest single-year jump in a decade. GitHub Octoverse 2025: TypeScript narrowly overtakes Python by ~<strong>42k contributors</strong>, with Python still up <strong>+48% YoY</strong>. <em>Python isn't shrinking — the AI era simply has two winners now.</em></> },
+    zh: { title: <>SO #2 已用语言，GitHub #2 贡献者</>, desc: <>Stack Overflow 2025 调研：Python 同比增长 <strong>+7 个百分点</strong>，五年来最猛单年涨幅；GitHub Octoverse 2025：TypeScript 以约 <strong>4.2 万贡献者</strong>之差反超 Python，但 Python 同比仍 <strong>+48%</strong>——<em>不是 Python 萎了，是 AI 时代两强并起</em>。</> },
+    en: { title: <>SO #2 used, GitHub #2 contributors</>, desc: <>Stack Overflow 2025: Python <strong>+7 percentage points</strong> year-on-year — the largest single-year jump in a decade. GitHub Octoverse 2025: TypeScript narrowly overtakes Python by ~<strong>42k contributors</strong>, with Python still up <strong>+48% YoY</strong>. <em>Python isn't shrinking — the AI era simply has two winners now.</em></> },
   },
 ];
 
@@ -196,7 +196,7 @@ const PY_CARDS: PyCard[] = [
   {
     tag: 'G',
     zh: { title: <>dataclass / 不可变</>, desc: <>3.7 起内置。不用再写一遍 <code>__init__</code> / <code>__repr__</code> / <code>__eq__</code>。</> },
-    en: { title: <>dataclasses · immutable</>, desc: <>Built in since 3.7. No more hand-writing <code>__init__</code> / <code>__repr__</code> / <code>__eq__</code>.</> },
+    en: { title: <>dataclasses, immutable</>, desc: <>Built in since 3.7. No more hand-writing <code>__init__</code> / <code>__repr__</code> / <code>__eq__</code>.</> },
     code: (
       <code>
         <span className="cl-k">from</span> <span className="cl-type">dataclasses</span> <span className="cl-k">import</span> <span className="cl-fn">dataclass</span>{'\n\n'}
@@ -262,8 +262,8 @@ const WHY_CARDS: WhyCard[] = [
   },
   {
     icon: '⌬',
-    zh: { title: <>PyPI · 60 万 + 包</>, desc: <>从 OCR 到比特币、从遗传算法到 LaTeX 渲染——你想得到的领域 PyPI 上都有人写过。<code>pip install</code> 一行就完事；<code>uv</code> 来了之后比 npm 还快。</> },
-    en: { title: <>PyPI · 600k+ packages</>, desc: <>From OCR to Bitcoin, from genetic algorithms to LaTeX rendering — whatever your domain, someone has shipped a PyPI package. <code>pip install</code> handles it; with <code>uv</code> it's now faster than npm.</> },
+    zh: { title: <>PyPI，60 万 + 包</>, desc: <>从 OCR 到比特币、从遗传算法到 LaTeX 渲染——你想得到的领域 PyPI 上都有人写过。<code>pip install</code> 一行就完事；<code>uv</code> 来了之后比 npm 还快。</> },
+    en: { title: <>PyPI, 600k+ packages</>, desc: <>From OCR to Bitcoin, from genetic algorithms to LaTeX rendering — whatever your domain, someone has shipped a PyPI package. <code>pip install</code> handles it; with <code>uv</code> it's now faster than npm.</> },
     code: <>pip install requests pandas torch{'\n'}<span className="cl-c"><L zh="# 三行装好爬虫 + 表格 + AI 框架" en="# Scraper + tables + AI in three packages" /></span></>,
   },
   {
@@ -306,7 +306,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://pytorch.org', highlight: true,
     zhName: 'PyTorch', enName: 'PyTorch',
-    zhNote: 'Meta · 63% AI 模型用它训', enNote: 'Meta · 63% of training',
+    zhNote: 'Meta，63% AI 模型用它训', enNote: 'Meta, 63% of training',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="32" r="6" fill="#EE4C2C"/><path d="M50 18 C30 18 18 38 18 58 C18 78 32 92 50 92 C68 92 82 78 82 58 C82 38 70 18 50 18 Z M50 30 C62 30 70 44 70 58 C70 70 60 80 50 80 C40 80 30 70 30 58 C30 44 38 30 50 30 Z" fill="#EE4C2C"/></svg>,
   },
   {
@@ -318,37 +318,37 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.tensorflow.org', highlight: true,
     zhName: 'TensorFlow', enName: 'TensorFlow',
-    zhNote: 'Google · DL 框架', enNote: 'Google · DL framework',
+    zhNote: 'Google，DL 框架', enNote: 'Google, DL framework',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 10 L80 28 L80 72 L50 90 L20 72 L20 28 Z" fill="#FF6F00"/><path d="M50 10 L50 90 M20 28 L80 72" stroke="#fff" strokeWidth="3" fill="none"/><text x="50" y="58" fontFamily="monospace" fontSize="22" fontWeight="bold" textAnchor="middle" fill="#fff">TF</text></svg>,
   },
   {
     href: 'https://jax.readthedocs.io', highlight: true,
     zhName: 'JAX', enName: 'JAX',
-    zhNote: 'Google · NumPy + autograd + XLA', enNote: 'Google · NumPy + autograd + XLA',
+    zhNote: 'Google，NumPy + autograd + XLA', enNote: 'Google, NumPy + autograd + XLA',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#5E97F6"/><text x="50" y="62" fontFamily="monospace" fontSize="32" fontWeight="bold" textAnchor="middle" fill="#fff">JAX</text></svg>,
   },
   {
     href: 'https://numpy.org',
     zhName: 'NumPy', enName: 'NumPy',
-    zhNote: '2005 起 · 数值数组', enNote: '2005 · numerical arrays',
+    zhNote: '2005 起，数值数组', enNote: '2005, numerical arrays',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 10 L82 28 V68 L50 86 L18 68 V28 Z" fill="#4DABCF"/><text x="50" y="60" fontFamily="monospace" fontSize="20" fontWeight="bold" textAnchor="middle" fill="#013243">NumPy</text></svg>,
   },
   {
     href: 'https://pandas.pydata.org',
     zhName: 'pandas', enName: 'pandas',
-    zhNote: 'Wes McKinney · DataFrame', enNote: 'Wes McKinney · DataFrame',
+    zhNote: 'Wes McKinney，DataFrame', enNote: 'Wes McKinney, DataFrame',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="20" y="20" width="14" height="60" fill="#130754"/><rect x="42" y="35" width="14" height="45" fill="#130754"/><rect x="64" y="20" width="14" height="60" fill="#FFCA00"/></svg>,
   },
   {
     href: 'https://jupyter.org',
     zhName: 'Jupyter', enName: 'Jupyter',
-    zhNote: '浏览器 notebook · ~10M repos', enNote: 'Browser notebooks · ~10M repos',
+    zhNote: '浏览器 notebook，~10M repos', enNote: 'Browser notebooks, ~10M repos',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="30" cy="30" r="8" fill="#F37726"/><circle cx="70" cy="30" r="8" fill="#F37726"/><circle cx="50" cy="80" r="8" fill="#F37726"/><path d="M20 55 Q50 75 80 55" stroke="#F37726" strokeWidth="6" fill="none"/></svg>,
   },
   {
     href: 'https://scikit-learn.org',
     zhName: 'scikit-learn', enName: 'scikit-learn',
-    zhNote: '经典 ML · 一行装上随机森林', enNote: 'Classical ML · one-line classifiers',
+    zhNote: '经典 ML，一行装上随机森林', enNote: 'Classical ML, one-line classifiers',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#F89939"/><text x="50" y="58" fontFamily="monospace" fontSize="14" fontWeight="bold" textAnchor="middle" fill="#3499CD">sklearn</text></svg>,
   },
   {
@@ -366,7 +366,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.langchain.com',
     zhName: 'LangChain', enName: 'LangChain',
-    zhNote: 'LLM 应用编排 · Python 原生', enNote: 'LLM orchestration · Python-native',
+    zhNote: 'LLM 应用编排，Python 原生', enNote: 'LLM orchestration, Python-native',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#1C3D2E"/><path d="M28 40 L42 40 L42 30 L58 50 L42 70 L42 60 L28 60 Z M72 60 L58 60 L58 70 L42 50 L58 30 L58 40 L72 40 Z" fill="#3CDC9D"/></svg>,
   },
   {
@@ -379,19 +379,19 @@ const PROJECTS: Project[] = [
 
 interface AiTool { name: string; zhDesc: string; enDesc: string }
 const AI_TOOLS: AiTool[] = [
-  { name: 'PyTorch',                    zhDesc: 'Meta · 训练事实标准',                  enDesc: 'Meta · de-facto training framework' },
-  { name: 'TensorFlow / Keras',         zhDesc: 'Google · 工业部署份额',               enDesc: 'Google · industrial deployment' },
-  { name: 'JAX / Flax',                 zhDesc: 'Google DeepMind · TPU 主力',          enDesc: 'Google DeepMind · TPU-native' },
+  { name: 'PyTorch',                    zhDesc: 'Meta，训练事实标准',                  enDesc: 'Meta, de-facto training framework' },
+  { name: 'TensorFlow / Keras',         zhDesc: 'Google，工业部署份额',               enDesc: 'Google, industrial deployment' },
+  { name: 'JAX / Flax',                 zhDesc: 'Google DeepMind，TPU 主力',          enDesc: 'Google DeepMind, TPU-native' },
   { name: 'Hugging Face Transformers',  zhDesc: '100 万+ 开源模型',                     enDesc: '1M+ open-source models' },
   { name: 'LangChain',                  zhDesc: 'LLM 应用编排',                         enDesc: 'LLM application orchestration' },
   { name: 'LlamaIndex',                 zhDesc: 'RAG / 知识检索',                       enDesc: 'RAG / knowledge retrieval' },
   { name: 'vLLM',                       zhDesc: '高吞吐 LLM 推理引擎',                  enDesc: 'High-throughput LLM inference' },
-  { name: 'DSPy',                       zhDesc: 'Stanford · prompt 编程框架',           enDesc: 'Stanford · prompt programming' },
-  { name: 'scikit-learn',               zhDesc: '经典 ML · 老但依然好用',                enDesc: 'Classical ML · still the workhorse' },
-  { name: 'XGBoost / LightGBM',         zhDesc: '梯度提升树 · Kaggle 神器',              enDesc: 'Gradient boosting · Kaggle weapon' },
+  { name: 'DSPy',                       zhDesc: 'Stanford，prompt 编程框架',           enDesc: 'Stanford, prompt programming' },
+  { name: 'scikit-learn',               zhDesc: '经典 ML，老但依然好用',                enDesc: 'Classical ML, still the workhorse' },
+  { name: 'XGBoost / LightGBM',         zhDesc: '梯度提升树，Kaggle 神器',              enDesc: 'Gradient boosting, Kaggle weapon' },
   { name: 'NumPy / SciPy',              zhDesc: '所有数值库的根基',                      enDesc: 'Foundation of every numerical lib' },
-  { name: 'pandas / Polars',            zhDesc: 'DataFrame · Polars 是 Rust 后端',     enDesc: 'DataFrame · Polars has Rust core' },
-  { name: 'Jupyter / IPython',          zhDesc: '交互式分析 · 论文复现',                 enDesc: 'Interactive analysis · paper repro' },
+  { name: 'pandas / Polars',            zhDesc: 'DataFrame，Polars 是 Rust 后端',     enDesc: 'DataFrame, Polars has Rust core' },
+  { name: 'Jupyter / IPython',          zhDesc: '交互式分析，论文复现',                 enDesc: 'Interactive analysis, paper repro' },
   { name: 'matplotlib / Plotly / seaborn', zhDesc: '可视化三件套',                      enDesc: 'Visualization trio' },
   { name: 'FastAPI / pydantic',         zhDesc: 'type hints 驱动的 LLM API 服务',       enDesc: 'Type-hint-driven LLM API services' },
   { name: 'openai / anthropic SDK',     zhDesc: '大模型官方 Python 客户端',              enDesc: 'Official Python clients' },
@@ -407,15 +407,15 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2024-10</>, hot: true, big: true,
+    tag: <>HOT 2024-10</>, hot: true, big: true,
     zh: {
       title: <>PEP 703 / 自由线程 Python</>,
       body: (<>
         <p>30 年的 GIL 终于看见出口。Sam Gross 的 PEP 703 把 reference counting 改成 biased、给每个 mutable 对象加细粒度锁，最终允许真正的多线程并行。<strong>3.13 实验、3.14 改进、3.15+ 默认可用</strong>——5 年级别的内部改造。</p>
         <p>代价：单线程慢 ~40%（已在快速改善中）。但对 ML 推理 / 数值并行 / 服务器多核场景是质变——以前必须 multiprocessing 复制 GB 级模型，未来一个进程就能跑满 64 核。</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label">3.12 GIL · 多线程 CPU 并行</span><span className="bar-val">×1</span></div>
-          <div className="bar bar-new"><span className="bar-label">3.13t no-GIL · 8 核加速</span><span className="bar-val">×6-8</span></div>
+          <div className="bar bar-old"><span className="bar-label">3.12 GIL，多线程 CPU 并行</span><span className="bar-val">×1</span></div>
+          <div className="bar bar-new"><span className="bar-label">3.13t no-GIL，8 核加速</span><span className="bar-val">×6-8</span></div>
         </div>
       </>),
     },
@@ -425,26 +425,26 @@ const FUTURE_CARDS: FutureCard[] = [
         <p>Three decades of GIL finally see an exit. Sam Gross's PEP 703 introduces biased reference counting and per-object fine-grained locking, enabling true multi-threaded parallelism. <strong>3.13 experimental, 3.14 maturing, 3.15+ default-capable</strong> — a five-year refactor.</p>
         <p>Cost: ~40% slower single-threaded today (improving fast). But for ML inference, numerical parallelism, and many-core servers it's a phase change — instead of multiprocessing-cloning a multi-GB model, one process can saturate 64 cores.</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label">3.12 GIL · multi-thread CPU</span><span className="bar-val">×1</span></div>
-          <div className="bar bar-new"><span className="bar-label">3.13t no-GIL · 8 cores</span><span className="bar-val">×6-8</span></div>
+          <div className="bar bar-old"><span className="bar-label">3.12 GIL, multi-thread CPU</span><span className="bar-val">×1</span></div>
+          <div className="bar bar-new"><span className="bar-label">3.13t no-GIL, 8 cores</span><span className="bar-val">×6-8</span></div>
         </div>
       </>),
     },
   },
   {
     tag: 'SPEED',
-    zh: { title: <>Faster CPython · 5 年 5×</>, body: <><p>Mark Shannon 领的 Microsoft 团队目标：3.10 → 3.15 累计提速 5×。3.11 已交付 ~25%、3.12 / 3.13 继续累加 specializing interpreter、tier-2 优化器、JIT 雏形。<em>不需要改任何用户代码</em>。</p></> },
-    en: { title: <>Faster CPython · 5× over 5 years</>, body: <><p>Mark Shannon's Microsoft team aims for cumulative 5× speedup from 3.10 to 3.15. 3.11 delivered ~25%; 3.12 / 3.13 build on the specializing interpreter, tier-2 optimizer, and a JIT prototype. <em>No code changes required from users.</em></p></> },
+    zh: { title: <>Faster CPython，5 年 5×</>, body: <><p>Mark Shannon 领的 Microsoft 团队目标：3.10 → 3.15 累计提速 5×。3.11 已交付 ~25%、3.12 / 3.13 继续累加 specializing interpreter、tier-2 优化器、JIT 雏形。<em>不需要改任何用户代码</em>。</p></> },
+    en: { title: <>Faster CPython, 5× over 5 years</>, body: <><p>Mark Shannon's Microsoft team aims for cumulative 5× speedup from 3.10 to 3.15. 3.11 delivered ~25%; 3.12 / 3.13 build on the specializing interpreter, tier-2 optimizer, and a JIT prototype. <em>No code changes required from users.</em></p></> },
   },
   {
     tag: 'RUST',
-    zh: { title: <>Astral · OpenAI 收购 · uv / ruff</>, body: <><p>2026-03 OpenAI 收购 Astral，把 <strong>uv</strong>（包管理器，比 pip 快 80×）和 <strong>ruff</strong>（linter，比 Flake8 快 100×）正式接到 Codex 团队。Python 工具链的 Rust 化基本不可逆。</p></> },
-    en: { title: <>Astral acquired by OpenAI · uv / ruff</>, body: <><p>March 2026: OpenAI acquires Astral, folding <strong>uv</strong> (80× faster than pip) and <strong>ruff</strong> (100× faster than Flake8) into the Codex team. Rustification of Python tooling is now effectively irreversible.</p></> },
+    zh: { title: <>Astral，OpenAI 收购，uv / ruff</>, body: <><p>2026-03 OpenAI 收购 Astral，把 <strong>uv</strong>（包管理器，比 pip 快 80×）和 <strong>ruff</strong>（linter，比 Flake8 快 100×）正式接到 Codex 团队。Python 工具链的 Rust 化基本不可逆。</p></> },
+    en: { title: <>Astral acquired by OpenAI, uv / ruff</>, body: <><p>March 2026: OpenAI acquires Astral, folding <strong>uv</strong> (80× faster than pip) and <strong>ruff</strong> (100× faster than Flake8) into the Codex team. Rustification of Python tooling is now effectively irreversible.</p></> },
   },
   {
     tag: 'DATA',
     zh: { title: <>Stack Overflow 2025: +7pp</>, body: <><p>2025 年 Python 单年涨 7 个百分点——五年来最大单年涨幅，由 AI 浪潮直接驱动。81% 开发者在用 AI 工具，所有 AI 工具的 SDK 都把 Python 摆在第一位。</p></> },
-    en: { title: <>SO 2025 · +7pp</>, body: <><p>Python's largest single-year jump in a decade, driven directly by the AI wave. With 81% of developers using AI tooling and every AI SDK leading with a Python client, the funnel converges on Python.</p></> },
+    en: { title: <>SO 2025, +7pp</>, body: <><p>Python's largest single-year jump in a decade, driven directly by the AI wave. With 81% of developers using AI tooling and every AI SDK leading with a Python client, the funnel converges on Python.</p></> },
   },
   {
     tag: 'AI',
@@ -502,7 +502,7 @@ export default function PythonIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1989 — 2026 · CWI / PSF · Guido van Rossum</div>
+            <div className="hero-tag">// 1989 — 2026, CWI / PSF, Guido van Rossum</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="python" size={44} /></div>
               <h1 className="dev-page-title">Python</h1>
@@ -524,11 +524,11 @@ export default function PythonIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">#2<small></small></span>
-                <span className="stat-label"><L zh={<>GitHub 贡献者排行<br /><em>TS 反超 +42k · Octoverse 2025</em></>} en={<>GitHub contributors rank<br /><em>TS overtook by +42k · Octoverse 2025</em></>} /></span>
+                <span className="stat-label"><L zh={<>GitHub 贡献者排行<br /><em>TS 反超 +42k，Octoverse 2025</em></>} en={<>GitHub contributors rank<br /><em>TS overtook by +42k, Octoverse 2025</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">PEP<small>703</small></span>
-                <span className="stat-label"><L zh={<>摆脱 GIL 锁实验启动<br /><em>3.13t · 2024-10</em></>} en={<>GIL is now optional<br /><em>3.13t · Oct 2024</em></>} /></span>
+                <span className="stat-label"><L zh={<>摆脱 GIL 锁实验启动<br /><em>3.13t，2024-10</em></>} en={<>GIL is now optional<br /><em>3.13t, Oct 2024</em></>} /></span>
               </div>
             </div>
 
@@ -593,7 +593,7 @@ export default function PythonIntroPage() {
                   <span className="cl-v">words</span> = <span className="cl-fn">open</span>(<span className="cl-s">"book.txt"</span>).<span className="cl-fn">read</span>().<span className="cl-fn">split</span>(){'\n'}
                   <span className="cl-k">for</span> <span className="cl-v">w</span>, <span className="cl-v">n</span> <span className="cl-k">in</span> <span className="cl-fn">Counter</span>(<span className="cl-v">words</span>).<span className="cl-fn">most_common</span>(<span className="cl-n">10</span>):{'\n'}
                   {'    '}<span className="cl-fn">print</span>(<span className="cl-v">w</span>, <span className="cl-v">n</span>){'\n\n'}
-                  <span className="cl-c"><L zh="# 4 行 · 直接跑 · 100MB ≈ 5s" en="# 4 lines · runs as-is · 100MB ≈ 5s" /></span>{'\n'}
+                  <span className="cl-c"><L zh="# 4 行，直接跑，100MB ≈ 5s" en="# 4 lines, runs as-is, 100MB ≈ 5s" /></span>{'\n'}
                   <span className="cl-c"><L zh="# 速度差 6×, 代码差 30×" en="# 6× slower, 30× shorter" /></span>{'\n'}
                   <span className="cl-c"><L zh="# 在 99% 的脚本场景里, Python 赢" en="# For 99% of scripts, Python wins" /></span>
                 </code></pre>
@@ -712,7 +712,7 @@ export default function PythonIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author"><L zh="— Guido van Rossum (复述)" en="— Guido van Rossum (paraphrased)" /></span>
-                <span className="quote-context"><L zh="Python 之父 · Microsoft Faster CPython · 2022" en="Python's creator · Microsoft Faster CPython · 2022" /></span>
+                <span className="quote-context"><L zh="Python 之父，Microsoft Faster CPython，2022" en="Python's creator, Microsoft Faster CPython, 2022" /></span>
               </footer>
             </blockquote>
 
@@ -747,7 +747,7 @@ export default function PythonIntroPage() {
               <div className="spotlight-tag">SPOTLIGHT</div>
               <div className="spotlight-grid">
                 <div>
-                  <h3>PyTorch <span className="spotlight-meta">— Meta · Linux Foundation</span></h3>
+                  <h3>PyTorch <span className="spotlight-meta">— Meta, Linux Foundation</span></h3>
                   <p><L
                     zh={<>2016 年底 Facebook AI Research 开源，原本是给内部研究员的"NumPy + autograd"实验。2018 后逐渐压过 TensorFlow，成为深度学习圈第一框架。2022 年捐给 Linux Foundation 独立治理。</>}
                     en={<>Open-sourced by Facebook AI Research in late 2016 as an internal "NumPy + autograd" experiment. Overtook TensorFlow in popularity by 2018; donated to the Linux Foundation in 2022 for independent governance.</>}
@@ -786,7 +786,7 @@ export default function PythonIntroPage() {
             </div>
 
             <div className="ai-tools">
-              <h3 className="ai-tools-h"><L zh="AI / 数据栈 · Python first 的事实" en="AI / data stack · Python first, by default" /></h3>
+              <h3 className="ai-tools-h"><L zh="AI / 数据栈，Python first 的事实" en="AI / data stack, Python first, by default" /></h3>
               <div className="ai-tools-grid">
                 {AI_TOOLS.map((t, i) => (
                   <div className="ai-tool" key={i}>
@@ -863,17 +863,17 @@ export default function PythonIntroPage() {
               </thead>
               <tbody>
                 {[
-                  { k: <L zh="诞生" en="Born" />,                     py: <L zh="1991 · Guido" en="1991 · Guido" />,            js: <L zh="1995 · Brendan Eich · 10 天" en="1995 · Brendan Eich · 10 days" />, r: <L zh="1993 · 奥克兰大学" en="1993 · Univ. of Auckland" /> },
+                  { k: <L zh="诞生" en="Born" />,                     py: <L zh="1991，Guido" en="1991, Guido" />,            js: <L zh="1995，Brendan Eich，10 天" en="1995, Brendan Eich, 10 days" />, r: <L zh="1993，奥克兰大学" en="1993, Univ. of Auckland" /> },
                   { k: <L zh="主战场" en="Primary domain" />,         py: <L zh="AI / 数据 / 脚本 / 后端 / 教学" en="AI / data / scripting / back-end / teaching" />, js: <L zh="浏览器 + Node 后端 + 跨端" en="Browser + Node + cross-platform" />, r: <L zh="统计 / 学术绘图" en="Statistics / academic plotting" /> },
-                  { k: <L zh="类型系统" en="Typing" />,                py: <L zh="动态 · 可选 type hints" en="Dynamic · optional type hints" />, js: <L zh="动态 · TS 提供静态层" en="Dynamic · TS adds static layer" />, r: <L zh="动态 · 极弱" en="Dynamic · very weak" /> },
-                  { k: <L zh="语法风格" en="Style" />,                  py: <L zh="缩进 · 可读如伪代码" en="Indent · pseudocode-readable" />, js: <L zh="大括号 · 灵活但坑多" en="Braces · flexible but prone to traps" />, r: <><code>&lt;-</code> <L zh="赋值 · 公式 DSL" en="assign · formula DSL" /></> },
-                  { k: <L zh="包管理" en="Package mgr" />,             py: <L zh="pip / uv · PyPI 60 万+" en="pip / uv · 600k+ on PyPI" />, js: <L zh="npm · 200 万+" en="npm · 2M+" />, r: <L zh="CRAN · 2 万+ 学术" en="CRAN · 20k+ academic" /> },
+                  { k: <L zh="类型系统" en="Typing" />,                py: <L zh="动态，可选 type hints" en="Dynamic, optional type hints" />, js: <L zh="动态，TS 提供静态层" en="Dynamic, TS adds static layer" />, r: <L zh="动态，极弱" en="Dynamic, very weak" /> },
+                  { k: <L zh="语法风格" en="Style" />,                  py: <L zh="缩进，可读如伪代码" en="Indent, pseudocode-readable" />, js: <L zh="大括号，灵活但坑多" en="Braces, flexible but prone to traps" />, r: <><code>&lt;-</code> <L zh="赋值，公式 DSL" en="assign, formula DSL" /></> },
+                  { k: <L zh="包管理" en="Package mgr" />,             py: <L zh="pip / uv，PyPI 60 万+" en="pip / uv, 600k+ on PyPI" />, js: <L zh="npm，200 万+" en="npm, 2M+" />, r: <L zh="CRAN，2 万+ 学术" en="CRAN, 20k+ academic" /> },
                   { k: <L zh="数据 / 数值" en="Numerics" />,             py: <>NumPy / pandas / Polars</>, js: <L zh="danfo.js / arquero (后起)" en="danfo.js / arquero (catching up)" />, r: <L zh={<><strong>原生</strong>，data.frame 在语言里</>} en={<><strong>Built-in</strong> — data.frame in core</>} /> },
                   { k: <L zh="深度学习" en="Deep learning" />,          py: <L zh="PyTorch / TF / JAX 全在这" en="PyTorch / TF / JAX live here" />, js: <L zh="TensorFlow.js / ONNX (推理为主)" en="TensorFlow.js / ONNX (inference)" />, r: <L zh="keras 通过 Python 桥" en="keras through a Python bridge" /> },
-                  { k: <L zh="统计建模" en="Stat modeling" />,          py: <>statsmodels / pingouin</>, js: <L zh="~无" en="~none" />, r: <L zh={<><strong>领先</strong> · ggplot / lme4 / Stan</>} en={<><strong>Lead</strong> · ggplot / lme4 / Stan</>} /> },
+                  { k: <L zh="统计建模" en="Stat modeling" />,          py: <>statsmodels / pingouin</>, js: <L zh="~无" en="~none" />, r: <L zh={<><strong>领先</strong> ggplot / lme4 / Stan</>} en={<><strong>Lead</strong> ggplot / lme4 / Stan</>} /> },
                   { k: <L zh="Notebook 文化" en="Notebook culture" />, py: <L zh="Jupyter (~10M repos)" en="Jupyter (~10M repos)" />, js: <L zh="Observable / Deno notebook" en="Observable / Deno notebooks" />, r: <>R Markdown / Quarto</> },
-                  { k: <L zh="性能" en="Performance" />,                py: <L zh="解释 · 慢 · CPython 3.13 实验关 GIL" en="Interpreted · slow · 3.13t experimental no-GIL" />, js: <L zh="V8 JIT · 单线程模型" en="V8 JIT · single-threaded model" />, r: <L zh="解释 · 慢 · 很少作热点" en="Interpreted · slow · rarely a hot path" /> },
-                  { k: <L zh="2025 排名" en="2025 ranking" />,          py: <L zh="SO 二、Octoverse 二" en="SO #2, Octoverse #2" />, js: <L zh="SO 一" en="SO #1" />, r: <L zh="下滑中, 学术围墙内还稳" en="Sliding · still strong inside academia" /> },
+                  { k: <L zh="性能" en="Performance" />,                py: <L zh="解释，慢，CPython 3.13 实验关 GIL" en="Interpreted, slow, 3.13t experimental no-GIL" />, js: <L zh="V8 JIT，单线程模型" en="V8 JIT, single-threaded model" />, r: <L zh="解释，慢，很少作热点" en="Interpreted, slow, rarely a hot path" /> },
+                  { k: <L zh="2025 排名" en="2025 ranking" />,          py: <L zh="SO 二、Octoverse 二" en="SO #2, Octoverse #2" />, js: <L zh="SO 一" en="SO #1" />, r: <L zh="下滑中, 学术围墙内还稳" en="Sliding, still strong inside academia" /> },
                   { k: <L zh="AI 时代地位" en="AI-era role" />,          py: <L zh={<><strong>研究 / 训练 / 推理母语</strong></>} en={<><strong>Native tongue of research / training / inference</strong></>} />, js: <L zh="应用层 / 前端 / Agent 工具" en="App layer / front-end / agent tools" />, r: <L zh="统计推断仍在" en="Statistical inference still relevant" /> },
                 ].map((row, i) => (
                   <tr key={i}>
@@ -925,17 +925,17 @@ export default function PythonIntroPage() {
             <div className="footer-col">
               <h4><L zh="关键阅读" en="Key reading" /></h4>
               <ul>
-                <li><a href="https://peps.python.org/pep-0008/" target="_blank" rel="noopener"><L zh="PEP 8 · 风格指南" en="PEP 8 · style guide" /></a></li>
-                <li><a href="https://peps.python.org/pep-0020/" target="_blank" rel="noopener">PEP 20 · The Zen of Python</a></li>
-                <li><a href="https://peps.python.org/pep-0484/" target="_blank" rel="noopener"><L zh="PEP 484 · Type Hints" en="PEP 484 · type hints" /></a></li>
-                <li><a href="https://peps.python.org/pep-0703/" target="_blank" rel="noopener"><L zh="PEP 703 · 关 GIL" en="PEP 703 · disabling the GIL" /></a></li>
+                <li><a href="https://peps.python.org/pep-0008/" target="_blank" rel="noopener"><L zh="PEP 8，风格指南" en="PEP 8, style guide" /></a></li>
+                <li><a href="https://peps.python.org/pep-0020/" target="_blank" rel="noopener">PEP 20, The Zen of Python</a></li>
+                <li><a href="https://peps.python.org/pep-0484/" target="_blank" rel="noopener"><L zh="PEP 484，Type Hints" en="PEP 484, type hints" /></a></li>
+                <li><a href="https://peps.python.org/pep-0703/" target="_blank" rel="noopener"><L zh="PEP 703，关 GIL" en="PEP 703, disabling the GIL" /></a></li>
                 <li><a href="https://docs.python.org/3/whatsnew/3.13.html" target="_blank" rel="noopener">What's New in 3.13</a></li>
               </ul>
             </div>
             <div className="footer-col">
               <h4><L zh="生态 / 数据" en="Ecosystem / data" /></h4>
               <ul>
-                <li><a href="https://pypi.org" target="_blank" rel="noopener"><L zh="PyPI · 包仓库" en="PyPI · package index" /></a></li>
+                <li><a href="https://pypi.org" target="_blank" rel="noopener"><L zh="PyPI，包仓库" en="PyPI, package index" /></a></li>
                 <li><a href="https://numpy.org" target="_blank" rel="noopener">NumPy</a></li>
                 <li><a href="https://pandas.pydata.org" target="_blank" rel="noopener">pandas</a></li>
                 <li><a href="https://jupyter.org" target="_blank" rel="noopener">Project Jupyter</a></li>
@@ -954,7 +954,7 @@ export default function PythonIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="python" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>import antigravity  # noqa</code></p>
             </div>
           </div>

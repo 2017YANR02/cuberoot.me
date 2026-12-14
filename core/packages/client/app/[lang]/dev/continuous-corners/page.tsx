@@ -41,11 +41,11 @@ export default function ContinuousCornersPage() {
     <main className="cc-main">
       <header className="cc-hero">
         <div className="cc-hero-copy">
-          <p className="cc-eyebrow">CONTINUOUS CORNERS · {t('设计与几何', 'DESIGN & GEOMETRY')}</p>
+          <p className="cc-eyebrow">CONTINUOUS CORNERS {t('设计与几何', 'DESIGN & GEOMETRY')}</p>
           <h1>{t('连续圆角', 'Continuous corners')}<br /><span>{t('几何与实现', 'Geometry & implementation')}</span></h1>
           <p className="cc-hero-description">{t('本文记录 continuous-corners 的实现：从 SwiftUI 导出路径，在 TypeScript 中重建控制点，再用于网页。包括数学推导、交互示例、测量结果和当前限制。', 'Implementation notes for continuous-corners: exporting SwiftUI paths, reconstructing their control points in TypeScript, and rendering them on the web. Includes the mathematics, interactive examples, measurements and known limitations.')}</p>
           <div className="cc-hero-actions"><a className="cc-button" href="#playground">{t('查看示例', 'View examples')} <span aria-hidden>↓</span></a><a className="cc-text-link" href="#mathematics">{t('数学推导', 'Mathematics')} ↗</a></div>
-          <p className="cc-caption">{t('研究记录 · 2026 年 10 月 · 非 Apple 官方项目', 'Research notes · October 2026 · Independent of Apple')}</p>
+          <p className="cc-caption">{t('研究记录，2026 年 10 月，非 Apple 官方项目', 'Research notes, October 2026, Independent of Apple')}</p>
         </div>
         <figure className="cc-hero-art">
           <svg viewBox="-44 -38 368 368" role="img" aria-label={t('三层错位的连续圆角路径示意', 'Three layered reconstructed corner paths')}>
@@ -162,13 +162,13 @@ export default function ContinuousCornersPage() {
           <article><span>B</span><h3>{t('公开导出路径', 'Public exported path')}</h3><code>.path(in:).cgPath</code><p>{t('公开接口返回的路径命令和控制点。', 'Path commands and control points returned by the public API.')}</p></article>
           <article><span>C</span><h3>{t('TypeScript 重建', 'TypeScript reconstruction')}</h3><code>continuousCorners()</code><p>{t('本库根据 B 重建动态尺寸路径，再交给 SVG 或 Canvas 绘制。', 'This library reconstructs B for dynamic dimensions, then passes it to SVG or Canvas.')}</p></article>
         </div>
-        <div className="cc-table-scroll" tabIndex={0}><table className="cc-evidence-table"><caption>{t('已保存的研究基线 · 2026-10-19', 'Saved research baseline · 2026-10-19')}</caption><thead><tr><th>{t('比较', 'Comparison')}</th><th>{t('范围', 'Scope')}</th><th>{t('结果', 'Result')}</th></tr></thead><tbody>
+        <div className="cc-table-scroll" tabIndex={0}><table className="cc-evidence-table"><caption>{t('已保存的研究基线，2026-10-19', 'Saved research baseline, 2026-10-19')}</caption><thead><tr><th>{t('比较', 'Comparison')}</th><th>{t('范围', 'Scope')}</th><th>{t('结果', 'Result')}</th></tr></thead><tbody>
           <tr><th>B ↔ C</th><td>{t('578 组统一半径，46,582 个坐标', '578 uniform-radius samples, 46,582 coordinates')}</td><td><strong>0.0000282897</strong><small>{t('最大控制点坐标绝对差，逻辑单位', 'Maximum absolute control-coordinate difference, logical units')}</small></td></tr>
           <tr><th>B ↔ C</th><td>{t('262 组独立四角', '262 independent-corner samples')}</td><td><strong>≈ 0.0000708</strong><small>{t('最大控制点坐标绝对差，逻辑单位', 'Maximum absolute control-coordinate difference, logical units')}</small></td></tr>
           <tr><th>{t('容器查询', 'Container queries')}</th><td>{t('360 个显式矩形容器查询', '360 explicit rectangular-container queries')}</td><td>{t('样本内数值相等', 'Equal values within the sample set')}</td></tr>
           <tr><th>A ↔ B</th><td><T zh={<><TeX src={"100\\times100"} />，<TeX src="r = 24" />，<TeX src={"24\\times"} /> 渲染</>} en={<><TeX src={"100\\times100"} />, <TeX src="r = 24" />, rendered at <TeX src={"24\\times"} /></>} /></td><td><strong>≈ 0.154931</strong><small>{t('选定扫描行的半强度边界最大横向差，逻辑单位', 'Maximum sampled horizontal half-intensity boundary difference, logical units')}</small></td></tr>
         </tbody></table></div>
-        <p className="cc-source-note"><a href={file('fixtures/verification.json')}>{t('统一半径数据', 'Uniform-radius data')} ↗</a> · <a href={file('fixtures/system-ios-comparison.json')}>{t('跨系统记录', 'Cross-system record')} ↗</a> · <a href={file('fixtures/native-render-comparison-macos-27.0.1.json')}>{t('渲染对照', 'Rendering comparison')} ↗</a></p>
+        <p className="cc-source-note"><a href={file('fixtures/verification.json')}>{t('统一半径数据', 'Uniform-radius data')} ↗</a>&ensp;<a href={file('fixtures/system-ios-comparison.json')}>{t('跨系统记录', 'Cross-system record')} ↗</a>&ensp;<a href={file('fixtures/native-render-comparison-macos-27.0.1.json')}>{t('渲染对照', 'Rendering comparison')} ↗</a></p>
         <details className="cc-detail"><MoreToggle as="summary">{t('控制点误差的传播', 'Propagation of control-point error')}</MoreToggle>
           <p><T zh={<>对拓扑相同、对应控制点一致配对的两段三次贝塞尔，若每个控制点的欧氏距离误差不超过 <TeX src={"\\delta"} />，利用 Bernstein 权重的非负性与和为 <TeX src="1" />，可得到同一参数 <TeX src="t" /> 下的界：</>} en={<>For two cubic segments with matching topology and paired controls, suppose every control-point Euclidean error is at most <TeX src={"\\delta"} />. Nonnegative Bernstein weights summing to one give these bounds at the same parameter <TeX src="t" />:</>} /></p>
           <Formula>{String.raw`\|B-\widetilde B\|\leq\delta,\quad \|B'-\widetilde B'\|\leq6\delta,\quad \|B''-\widetilde B''\|\leq24\delta`}</Formula>
@@ -273,7 +273,7 @@ xcrun swift tools/compare-native-render.swift
           ].map(([tag, label, href]) => <a key={href} href={href}><span>{tag}</span><strong>{label}</strong><span aria-hidden>↗</span></a>)}
         </div>
       </Chapter>
-      <footer className="cc-footer"><div><strong>Continuous Corners</strong><p>{t('TypeScript 路径库 · CubeRoot 开发记录', 'TypeScript path library · CubeRoot development notes')}</p></div><a href={REPO}>{t('查看项目', 'View project')} ↗</a></footer>
+      <footer className="cc-footer"><div><strong>Continuous Corners</strong><p>{t('TypeScript 路径库，CubeRoot 开发记录', 'TypeScript path library, CubeRoot development notes')}</p></div><a href={REPO}>{t('查看项目', 'View project')} ↗</a></footer>
     </main>
   </div>;
 }

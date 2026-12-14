@@ -128,7 +128,7 @@ export default function Sonnet5Page() {
         {/* ── Hero ── */}
         <header className="s5-hero">
           <div>
-            <div className="s5-eyebrow">{tr({ zh: '历史版本 · 2026-06-30', en: 'Archive · 2026-06-30' })}</div>
+            <div className="s5-eyebrow">{tr({ zh: '历史版本，2026-06-30', en: 'Archive, 2026-06-30' })}</div>
             <h1>{tr({ zh: '最敏捷的 Sonnet,', en: 'The most agentic Sonnet yet,' })}<br /><em>{tr({ zh: '价格只是 Opus 的零头。', en: 'at a fraction of Opus pricing.' })}</em></h1>
             <p className="s5-lede">
               {tr({
@@ -315,27 +315,27 @@ export default function Sonnet5Page() {
           <div className="s5-quote-grid">
             <blockquote className="s5-quote">
               <p>{tr({ zh: '"agent 守得住计划, 遵循我们的代码规范, 干净地完成多步改动, 而且成本可控。"', en: '“Agents stay on plan, follow our conventions, and ship clean multi-step changes, all at an efficient cost.”' })}</p>
-              <cite><strong>Sualeh Asif</strong> · Co-founder, Cursor</cite>
+              <cite><strong>Sualeh Asif</strong> Co-founder, Cursor</cite>
             </blockquote>
             <blockquote className="s5-quote">
               <p>{tr({ zh: '"把一个两段式任务交给它, 它端到端跑完了 — 这种活以前经常卡在一半。"', en: '“We handed Claude Sonnet 5 a two-part job… it finished end to end. That used to stall halfway.”' })}</p>
-              <cite><strong>Daniel Shepard</strong> · Senior Engineer, Zapier</cite>
+              <cite><strong>Daniel Shepard</strong> Senior Engineer, Zapier</cite>
             </blockquote>
             <blockquote className="s5-quote">
               <p>{tr({ zh: '"用更少步骤办成更多事, 产出质量不变, 但到达终点的路径更短。"', en: '“Gets more done with less. Same output quality, fewer steps to get there.”' })}</p>
-              <cite><strong>Fabian Hedin</strong> · Co-founder, Lovable</cite>
+              <cite><strong>Fabian Hedin</strong> Co-founder, Lovable</cite>
             </blockquote>
             <blockquote className="s5-quote">
               <p>{tr({ zh: '"在我们最棘手的一批真实 PR 上测试, 它把每一个都扛了下来。"', en: '“We ran Claude Sonnet 5 against dozens of our most challenging real pull requests, and it carried each one through.”' })}</p>
-              <cite><strong>Yusuke Kaji</strong> · GM, AI for Business, Rakuten</cite>
+              <cite><strong>Yusuke Kaji</strong> GM, AI for Business, Rakuten</cite>
             </blockquote>
             <blockquote className="s5-quote">
               <p>{tr({ zh: '"它在棕地代码上状态最好 — 竞态条件、隐藏测试, 那些没人愿意碰的部分。"', en: '“Claude Sonnet 5 is at its best on brownfield code — race conditions, hidden tests, the parts nobody wants to touch.”' })}</p>
-              <cite><strong>Dominic Elm</strong> · Founding Engineer, bolt.new</cite>
+              <cite><strong>Dominic Elm</strong> Founding Engineer, bolt.new</cite>
             </blockquote>
             <blockquote className="s5-quote">
               <p>{tr({ zh: '"推理步骤更紧凑, 让我们的用户明显更快地拿到答案。"', en: '“Claude Sonnet 5 reasons in tighter steps and gets our users to answers noticeably faster.”' })}</p>
-              <cite><strong>Ryadh Dahimene</strong> · Director PM AI/ML, ClickHouse</cite>
+              <cite><strong>Ryadh Dahimene</strong> Director PM AI/ML, ClickHouse</cite>
             </blockquote>
           </div>
         </section>

@@ -35,9 +35,9 @@ export default function DevPreview({onTicketIssued}:{onTicketIssued:(ticket:stri
     if(r.status==='ready'&&r.connected)return t('已连通，可用','Connected and available');
     if(r.status!=='provisioning'||!r.progress)return labels[r.status];
     const p=r.progress,stage=stages[p.stage??'']??t('开通','Provisioning');
-    if(p.state==='retrying')return `${stage} · ${t('遇到临时错误，等待自动重试','Temporary error; retry scheduled')}`;
-    if(p.state==='waiting_worker')return `${stage} · ${t('等待工作服务接续','Waiting for a worker to resume')}`;
-    return `${stage} · ${p.state==='waiting'?t('等待发布结果','Waiting for deployment results'):t('进行中','In progress')}`;
+    if(p.state==='retrying')return `${stage} ${t('遇到临时错误，等待自动重试','Temporary error; retry scheduled')}`;
+    if(p.state==='waiting_worker')return `${stage} ${t('等待工作服务接续','Waiting for a worker to resume')}`;
+    return `${stage} ${p.state==='waiting'?t('等待发布结果','Waiting for deployment results'):t('进行中','In progress')}`;
   };
   return <section className="staff-start-development"><h3>{t('申请开发网址','Request a development URL')}</h3>
     <p>{t('开发网址是电脑配置的必做项。提交后使用同一条完整配置指令继续；只有负责人能批准开通。','A development URL is required for computer setup. After submitting, continue with the same full setup prompt. Only the lead can approve provisioning.')}</p>
@@ -66,7 +66,7 @@ export default function DevPreview({onTicketIssued}:{onTicketIssued:(ticket:stri
       </form>}
       <ul className="staff-start-steps">{data?.requests.map(r=><li key={r.id}><div className="staff-start-device-label"><strong>{r.user_name}</strong><span className="staff-start-device-detail">dev-{r.owner_slug}-{r.device_slug}.cuberoot.me</span></div><p role="status">{statusLabel(r)}</p>
         {r.status==='provisioning'&&r.progress&&<>
-          {r.progress.jobs.map(job=><p key={job.name}>{jobs[job.name]??job.name}：{jobStates[job.state]??job.state}{job.runId&&<> · <a href={`https://github.com/2017YANR02/cuberoot.me/actions/runs/${job.runId}`} target="_blank" rel="noreferrer">{t('查看发布进度','View deployment')}</a></>}</p>)}
+          {r.progress.jobs.map(job=><p key={job.name}>{jobs[job.name]??job.name}：{jobStates[job.state]??job.state}{job.runId&&<>&ensp;<a href={`https://github.com/2017YANR02/cuberoot.me/actions/runs/${job.runId}`} target="_blank" rel="noreferrer">{t('查看发布进度','View deployment')}</a></>}</p>)}
           {r.progress.state==='retrying'&&r.progress.retryAt&&<p>{t('下一次尝试：','Next attempt: ')}<time dateTime={r.progress.retryAt}>{time(r.progress.retryAt)}</time></p>}
           {r.progress.state==='waiting_worker'&&<p>{t('负责人需保持至少一台已配置开通服务的电脑在线，系统会继续原申请。','The lead must keep at least one configured provisioning computer online. The existing request will resume.')}</p>}
           {r.progress.updatedAt&&<small>{t('进度更新于 ','Progress reported at ')}<time dateTime={r.progress.updatedAt}>{time(r.progress.updatedAt)}</time></small>}

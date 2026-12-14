@@ -21,7 +21,7 @@ export default function CfopStdSolverPage() {
 
           <header className="dev-algorithm-heading">
             <div className="algo-page-tag">
-              <L zh="自研 · 多阶段" en="Self-built · multi-stage" />
+              <L zh="自研，多阶段" en="Self-built, multi-stage" />
             </div>
             <h1 className="dev-page-title">
               <L zh="CFOP 多阶段求解器" en="CFOP multi-stage solver" />
@@ -1824,7 +1824,7 @@ x' : U→B→D→F→U`}
           </section>
 
           <footer className="algo-page-foot">
-            <Link href="/">CubeRoot</Link> · <Link href="/dev/algorithms">/dev/algorithms</Link> · <Link href="/scramble/stats">/scramble/stats</Link>
+            <Link href="/">CubeRoot</Link>&ensp;<Link href="/dev/algorithms">/dev/algorithms</Link>&ensp;<Link href="/scramble/stats">/scramble/stats</Link>
           </footer>
         </div>
       </div>

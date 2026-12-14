@@ -41,7 +41,6 @@
 }
 .wcif-hero-meta a { color: var(--accent); text-decoration: none; }
 .wcif-hero-meta a:hover { text-decoration: underline; }
-.wcif-meta-sep { color: var(--border-default); }
 
 /* ── sections ── */
 .wcif-section { margin-top: 2.5rem; }

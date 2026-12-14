@@ -273,7 +273,7 @@ function ProgressSliderDemo() {
   const [adjusting, setAdjusting] = useState(false);
   const format = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
   return <div style={{ width: 340, maxWidth: '100%', display: 'grid', gap: 12 }}>
-    <output className="cg-hint">{format(value)} / {format(90)} · {tr(adjusting
+    <output className="cg-hint">{format(value)} / {format(90)}&ensp;{tr(adjusting
       ? { zh: '调整中', en: 'Adjusting' } : { zh: '时间进度', en: 'Timeline' })}</output>
     <ProgressSlider value={value} max={90} step={0.1} keyboardStep={5} segmentEnds={[30, 60]}
       onChange={setValue} onInteractionStart={() => setAdjusting(true)} onInteractionEnd={() => setAdjusting(false)}
@@ -332,7 +332,7 @@ function StackedBarDemo() {
     ['D', 12, 'color-mix(in srgb, var(--muted-foreground) 38%, transparent)'],
   ];
   const segs: StackedSeg[] = data.map(([k, w, color]) => ({
-    key: k, weight: w, color, label: `${k} ${w}%`, title: `${k} · ${w}%`,
+    key: k, weight: w, color, label: `${k} ${w}%`, title: `${k} ${w}%`,
   }));
   return (
     <div style={{ width: 320, maxWidth: '100%' }}>
@@ -1613,6 +1613,13 @@ export const CATALOG: ComponentEntry[] = [
     en: 'Shared thumbnail timeline for seeking and adjusting the trim range in frame count and video reconstruction.',
   },
   {
+    name: 'SimAnimationPanel',
+    import: "import { SimAnimationPanel, SimPlaybackControls } from '@/app/[lang]/sim/SimAnimationPanel';",
+    category: 'input',
+    zh: '模拟器和指法搜索共用的动画面板。主画布和背面小窗同步显示，播放栏可调 TPS、切换视角和全屏。',
+    en: 'Shared animation panel for the simulator and finger trick search. The main and rear views stay in sync, with controls for TPS, view and fullscreen.',
+  },
+  {
     name: 'PlaybackBar',
     import: "import PlaybackBar from '@cuberoot/timer-ui/PlaybackBar';",
     category: 'input',
@@ -1907,7 +1914,7 @@ export const CATALOG: ComponentEntry[] = [
     category: 'input',
     zh: '动画与作图共用的项目选择器，复用 PuzzlePicker 与模拟器项目目录，保留 WCA 顺序和系列子菜单。',
     en: 'Puzzle selector shared by animation and drawing, using PuzzlePicker and the simulator catalog with stable WCA ordering and family submenus.',
-    usage: '<PuzzleTypeSelect value="nxn" onChange={setPuzzle} isZh={false} />',
+    usage: '<PuzzleTypeSelect value={3} minOrder={1} maxOrder={400} onChange={setPuzzle} isZh={false} />',
   },
   {
     name: 'AlgPuzzlePicker',
@@ -3529,6 +3536,20 @@ export const CATALOG: ComponentEntry[] = [
       zh: `刻意不放 hooks/:这是可供命令式嵌入调用的普通函数。调用方一律 await import() 本模块,three 才不会进首包。measure(host) 覆盖画布尺寸(PLL 浮层的立方体只占舞台一小块),onRendered(world) 给跟着主视图一起画的第二个渲染器(recon 的 backView 小窗)。交互式 WebGL 嵌入已统一复用本生命周期;EnginePuzzleSVG 不属于嵌入器,只调用 puzzle-render-core 的无头 SVG API。`,
       en: `Deliberately not in hooks/: this is a plain function for imperative embedders. Callers should await import() so three stays out of the initial bundle. measure(host) overrides the canvas size when the cube occupies only part of the stage, while onRendered(world) drives a second renderer such as recon's back-view inset. Interactive WebGL embedders now share this lifecycle; EnginePuzzleSVG is not an embedder and only calls the headless SVG API from puzzle-render-core.`,
     },
+  },
+  {
+    name: 'CompetitionTripCard',
+    import: "import { CompetitionTripCard } from '@/components/CompetitionTripCard';",
+    category: 'more',
+    zh: '参赛出行卡片，展示比赛时间、去返程车次、接驳余量和来源。网页助手和安装端共用。',
+    en: 'Competition trip cards with the event schedule, trains, transfer margins and sources for chat and installed apps.',
+  },
+  {
+    name: 'CompetitionTripDialog',
+    import: "import CompetitionTripDialog from '@/components/CompetitionTripDialog';",
+    category: 'more',
+    zh: '安装端比赛地址菜单的出行弹窗，按出发城市和比赛查询公开行程，不调用大模型。',
+    en: 'Trip planner for installed apps. Reads public schedules for the selected competition and city without a model call.',
   },
   {
     name: 'SiteAssistantDialog',

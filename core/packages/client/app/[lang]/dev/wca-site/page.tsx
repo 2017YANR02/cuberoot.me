@@ -49,42 +49,42 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1982<small>·06·05</small></>,
-    zh: { title: <>第一届世界锦标赛 · 布达佩斯</>, desc: <>1982 年 6 月 5 日, 首届魔方世界锦标赛在<strong>布达佩斯</strong>举行, Minh Thai 以 <strong>22.95 秒</strong>夺冠。这不是 WCA 办的, 但<em>这场比赛的成绩是今天 WCA 数据库里最早的一条</em>——cuberoot.me 的时间轴也以它为第 0 帧。</> },
-    en: { title: <>First World Championship · Budapest</>, desc: <>On 5 Jun 1982 the first Rubik's Cube World Championship was held in <strong>Budapest</strong>, won by Minh Thai in <strong>22.95 s</strong>. The WCA didn't run it — but <em>its results are the earliest rows in today's WCA database</em>, and the frame-0 of cuberoot.me's own timeline.</> },
+    year: <>1982<small>-06-05</small></>,
+    zh: { title: <>第一届世界锦标赛，布达佩斯</>, desc: <>1982 年 6 月 5 日, 首届魔方世界锦标赛在<strong>布达佩斯</strong>举行, Minh Thai 以 <strong>22.95 秒</strong>夺冠。这不是 WCA 办的, 但<em>这场比赛的成绩是今天 WCA 数据库里最早的一条</em>——cuberoot.me 的时间轴也以它为第 0 帧。</> },
+    en: { title: <>First World Championship, Budapest</>, desc: <>On 5 Jun 1982 the first Rubik's Cube World Championship was held in <strong>Budapest</strong>, won by Minh Thai in <strong>22.95 s</strong>. The WCA didn't run it — but <em>its results are the earliest rows in today's WCA database</em>, and the frame-0 of cuberoot.me's own timeline.</> },
   },
   {
-    year: <>2003<small>·08</small></>,
-    zh: { title: <>现代赛事重启 · 多伦多</>, desc: <>2003 年 8 月的<strong>多伦多世界锦标赛</strong>(Dan Gosbee 主导)让国际魔方比赛在沉寂二十年后重新启动。这轮复兴直接催生了次年成立的 WCA——<em>WCA 官方成绩即从 2003 这一届算起连续记录</em>。</> },
-    en: { title: <>Modern era restarts · Toronto</>, desc: <>The <strong>2003 World Championship in Toronto</strong> (led by Dan Gosbee) restarted international competition after two dormant decades. That revival led straight to the WCA the next year — <em>official WCA results are recorded continuously from this 2003 edition on</em>.</> },
+    year: <>2003<small>-08</small></>,
+    zh: { title: <>现代赛事重启，多伦多</>, desc: <>2003 年 8 月的<strong>多伦多世界锦标赛</strong>(Dan Gosbee 主导)让国际魔方比赛在沉寂二十年后重新启动。这轮复兴直接催生了次年成立的 WCA——<em>WCA 官方成绩即从 2003 这一届算起连续记录</em>。</> },
+    en: { title: <>Modern era restarts, Toronto</>, desc: <>The <strong>2003 World Championship in Toronto</strong> (led by Dan Gosbee) restarted international competition after two dormant decades. That revival led straight to the WCA the next year — <em>official WCA results are recorded continuously from this 2003 edition on</em>.</> },
   },
   {
-    year: <>2004<small>·10·18</small></>, highlight: true,
+    year: <>2004<small>-10-18</small></>, highlight: true,
     zh: { title: <>WCA 正式成立</>, desc: <>2004 年 10 月 18 日, <strong>Ron van Bruchem</strong>(荷兰)与 <strong>Tyson Mao</strong>(美国)共同创立<strong>世界魔方协会 (WCA)</strong>。宗旨一句话:"<em>更多国家、更多人、更多比赛、更多乐趣, 在公平平等的条件下</em>"。此后 WCA 成为速拧运动的全球治理机构与官方成绩的唯一权威。</> },
     en: { title: <>The WCA is founded</>, desc: <>On 18 Oct 2004 <strong>Ron van Bruchem</strong> (Netherlands) and <strong>Tyson Mao</strong> (USA) founded the <strong>World Cube Association</strong>. Its mission, in one line: "<em>more competitions in more countries with more people and more fun, under fair and equal conditions</em>." The WCA has been the global governing body of speedcubing and the sole authority on official results ever since.</> },
   },
   {
-    year: <>2008<small>·02·28</small></>,
+    year: <>2008<small>-02-28</small></>,
     zh: { title: <>网站仓库第一次提交</>, desc: <>代码库最早一条提交是 <strong>2008 年 2 月 28 日</strong>的 "The initial structure import"——一个 <strong>Ruby on Rails</strong> 应用。此后十八年, worldcubeassociation.org 一直是同一个 Rails 单体, 沿着 Rails 版本一路升级过来。<em>组织比代码早四年</em>。</> },
     en: { title: <>First commit to the website repo</>, desc: <>The repo's earliest commit is "The initial structure import" on <strong>28 Feb 2008</strong> — a <strong>Ruby on Rails</strong> app. For eighteen years since, worldcubeassociation.org has been the same Rails monolith, upgraded along the Rails version train. <em>The organization predates the code by four years</em>.</> },
   },
   {
     year: <>React<small>_on_rails</small></>,
-    zh: { title: <>交互 UI 进场 · React 挂进 Rails</>, desc: <>随着比赛表单、报名、成绩页越来越复杂, 团队用 <strong>react_on_rails</strong> 把 <strong>React 18 + Semantic UI</strong> 组件当"岛"嵌进 Rails 页面, 由 <strong>Shakapacker</strong>(webpack)打包。<code>app/webpacker/</code> 至今仍是大部分现役交互界面所在。<em>确切起点未在本快照里逐条考据</em>。</> },
-    en: { title: <>Interactive UI arrives · React inside Rails</>, desc: <>As forms, registration and results pages grew complex, the team mounted <strong>React 18 + Semantic UI</strong> components as islands inside Rails pages via <strong>react_on_rails</strong>, bundled by <strong>Shakapacker</strong> (webpack). <code>app/webpacker/</code> still holds most of the live interactive UI. <em>The exact start isn't pinned in this snapshot</em>.</> },
+    zh: { title: <>交互 UI 进场，React 挂进 Rails</>, desc: <>随着比赛表单、报名、成绩页越来越复杂, 团队用 <strong>react_on_rails</strong> 把 <strong>React 18 + Semantic UI</strong> 组件当"岛"嵌进 Rails 页面, 由 <strong>Shakapacker</strong>(webpack)打包。<code>app/webpacker/</code> 至今仍是大部分现役交互界面所在。<em>确切起点未在本快照里逐条考据</em>。</> },
+    en: { title: <>Interactive UI arrives, React inside Rails</>, desc: <>As forms, registration and results pages grew complex, the team mounted <strong>React 18 + Semantic UI</strong> components as islands inside Rails pages via <strong>react_on_rails</strong>, bundled by <strong>Shakapacker</strong> (webpack). <code>app/webpacker/</code> still holds most of the live interactive UI. <em>The exact start isn't pinned in this snapshot</em>.</> },
   },
   {
-    year: <>2017<small>·11·20</small></>,
+    year: <>2017<small>-11-20</small></>,
     zh: { title: <>注册为加州非营利组织</>, desc: <>WCA 于 2017 年推进法人化, <strong>2017 年 11 月 20 日</strong>在美国加利福尼亚州正式登记为<strong>非营利组织</strong>, 总部设于洛杉矶。<em>一个志愿者驱动的社区组织有了正式的法律主体</em>。</> },
     en: { title: <>Incorporated as a California non-profit</>, desc: <>The WCA moved toward incorporation in 2017 and was officially registered as a <strong>non-profit in California, USA on 20 Nov 2017</strong>, headquartered in Los Angeles. <em>A volunteer-driven community body gained a formal legal entity</em>.</> },
   },
   {
-    year: <>2025<small>·03·05</small></>,
+    year: <>2025<small>-03-05</small></>,
     zh: { title: <>Next.js 迁移开工</>, desc: <>提交 "Exploration: NextJS" (#9136) 于 <strong>2025 年 3 月 5 日</strong>落地, 仓库里多出一个独立的 <code>next-frontend/</code>——<strong>Next.js + React 19 + Chakra UI 3 + Payload CMS</strong>。它通过一份类型化 API 客户端和 Rails 后端对话。<em>十七年的单体开始把前端解耦出去</em>。</> },
     en: { title: <>The Next.js migration begins</>, desc: <>The commit "Exploration: NextJS" (#9136) landed on <strong>5 Mar 2025</strong>, adding a standalone <code>next-frontend/</code> — <strong>Next.js + React 19 + Chakra UI 3 + Payload CMS</strong>. It talks to the Rails backend through a typed API client. <em>A seventeen-year-old monolith starts decoupling its frontend</em>.</> },
   },
   {
-    year: <>2026<small>·06</small></>, highlight: true,
+    year: <>2026<small>-06</small></>, highlight: true,
     zh: { title: <>仍在高速开发, cuberoot.me 收录此页</>, desc: <>本地快照里最近一条提交是 <strong>2026 年 6 月 5 日</strong>。仓库累计 <strong>约 16,071 次提交、201 位贡献者</strong>, 由 <strong>WCA 软件组 (WST)</strong> 领衔。同月 <strong>cuberoot.me</strong> 在 <code>/dev</code> 写下这一页, 作为下游数据消费者对它的技术侧写。</> },
     en: { title: <>Still shipping fast — profiled here by cuberoot.me</>, desc: <>The latest commit in this local snapshot is <strong>5 Jun 2026</strong>. The repo has <strong>~16,071 commits from 201 contributors</strong>, led by the <strong>WCA Software Team (WST)</strong>. The same month, <strong>cuberoot.me</strong> wrote this page under <code>/dev</code> as a downstream data consumer's technical profile of it.</> },
   },
@@ -100,21 +100,21 @@ interface ArchCard {
 const ARCH_CARDS: ArchCard[] = [
   {
     tag: 'A',
-    zh: { title: <>Rails 单体 · 唯一真相源</>, desc: <>核心是一个 <strong>Ruby 3.4.6 + Rails</strong> 单体, 数据落 <strong>MySQL</strong>, 缓存 <strong>Redis</strong>, 队列 <strong>Sidekiq</strong>, 服 <strong>Puma</strong>。它渲染 ERB 视图, 也吐 <code>/api/v0</code> 与 <code>/api/v1</code> 两套 JSON。<em>所有比赛 / 成绩数据的唯一真相都在这里</em>。</> },
-    en: { title: <>Rails monolith · source of truth</>, desc: <>The core is one <strong>Ruby 3.4.6 + Rails</strong> monolith over <strong>MySQL</strong>, cached with <strong>Redis</strong>, queued on <strong>Sidekiq</strong>, served by <strong>Puma</strong>. It renders ERB views and serves the <code>/api/v0</code> and <code>/api/v1</code> JSON APIs. <em>The single source of truth for all competition / results data lives here</em>.</> },
+    zh: { title: <>Rails 单体，唯一真相源</>, desc: <>核心是一个 <strong>Ruby 3.4.6 + Rails</strong> 单体, 数据落 <strong>MySQL</strong>, 缓存 <strong>Redis</strong>, 队列 <strong>Sidekiq</strong>, 服 <strong>Puma</strong>。它渲染 ERB 视图, 也吐 <code>/api/v0</code> 与 <code>/api/v1</code> 两套 JSON。<em>所有比赛 / 成绩数据的唯一真相都在这里</em>。</> },
+    en: { title: <>Rails monolith, source of truth</>, desc: <>The core is one <strong>Ruby 3.4.6 + Rails</strong> monolith over <strong>MySQL</strong>, cached with <strong>Redis</strong>, queued on <strong>Sidekiq</strong>, served by <strong>Puma</strong>. It renders ERB views and serves the <code>/api/v0</code> and <code>/api/v1</code> JSON APIs. <em>The single source of truth for all competition / results data lives here</em>.</> },
     code: (
       <code>
         <span className="cl-c"># domain core — results are sacred</span>{'\n'}
-        <span className="cl-type">Competition</span> · <span className="cl-type">Round</span> · <span className="cl-type">Event</span>{'\n'}
-        <span className="cl-type">Result</span> · <span className="cl-type">Person</span> · <span className="cl-type">Registration</span>{'\n'}
+        <span className="cl-type">Competition</span>&ensp;<span className="cl-type">Round</span>&ensp;<span className="cl-type">Event</span>{'\n'}
+        <span className="cl-type">Result</span>&ensp;<span className="cl-type">Person</span>&ensp;<span className="cl-type">Registration</span>{'\n'}
         <span className="cl-c"># app/models/*.rb</span>
       </code>
     ),
   },
   {
     tag: 'B',
-    zh: { title: <>三套代码库 · 迁移进行时</>, desc: <>同一个仓库里住着三样东西: <strong>①Rails 后端 + ERB 遗留前端</strong>; <strong>②<code>app/webpacker/</code></strong> 的 React 18 + Semantic UI(react_on_rails 挂载); <strong>③<code>next-frontend/</code></strong> 独立 Next.js 项目。<em>后端稳如磐石, 前端正从 ②搬向 ③</em>。</> },
-    en: { title: <>Three codebases · mid-migration</>, desc: <>One repo houses three things: <strong>①the Rails backend + legacy ERB frontend</strong>; <strong>②<code>app/webpacker/</code></strong> React 18 + Semantic UI (mounted by react_on_rails); <strong>③<code>next-frontend/</code></strong>, a standalone Next.js project. <em>The backend is bedrock; the frontend is moving from ② to ③</em>.</> },
+    zh: { title: <>三套代码库，迁移进行时</>, desc: <>同一个仓库里住着三样东西: <strong>①Rails 后端 + ERB 遗留前端</strong>; <strong>②<code>app/webpacker/</code></strong> 的 React 18 + Semantic UI(react_on_rails 挂载); <strong>③<code>next-frontend/</code></strong> 独立 Next.js 项目。<em>后端稳如磐石, 前端正从 ②搬向 ③</em>。</> },
+    en: { title: <>Three codebases, mid-migration</>, desc: <>One repo houses three things: <strong>①the Rails backend + legacy ERB frontend</strong>; <strong>②<code>app/webpacker/</code></strong> React 18 + Semantic UI (mounted by react_on_rails); <strong>③<code>next-frontend/</code></strong>, a standalone Next.js project. <em>The backend is bedrock; the frontend is moving from ② to ③</em>.</> },
     code: (
       <code>
         <span className="cl-c">// 1. Rails + ERB  (source of truth)</span>{'\n'}
@@ -131,7 +131,7 @@ const ARCH_CARDS: ArchCard[] = [
       <code>
         <span className="cl-c"># 16 composable validator classes</span>{'\n'}
         <span className="cl-type">CompetitorsValidator</span>{'\n'}
-        <span className="cl-type">ResultsValidator</span> · <span className="cl-type">RecordsValidator</span>{'\n'}
+        <span className="cl-type">ResultsValidator</span>&ensp;<span className="cl-type">RecordsValidator</span>{'\n'}
         <span className="cl-c"># run on import → errors + warnings</span>
       </code>
     ),
@@ -143,9 +143,9 @@ const ARCH_CARDS: ArchCard[] = [
     code: (
       <code>
         <span className="cl-c"># lib/static_data/</span>{'\n'}
-        events.json · formats.json{'\n'}
-        countries.real.json · continents.json{'\n'}
-        round_types.json · available_locales.json
+        events.json, formats.json{'\n'}
+        countries.real.json, continents.json{'\n'}
+        round_types.json, available_locales.json
       </code>
     ),
   },
@@ -164,8 +164,8 @@ const ARCH_CARDS: ArchCard[] = [
   },
   {
     tag: 'F',
-    zh: { title: <>直播成绩 · AnyCable</>, desc: <>现场直播成绩走 <strong>AnyCable / ActionCable</strong> 的 WebSocket(<code>lib/live/</code> + <code>app/channels/</code>), 还带一套 diff 协议增量推送。<em>成绩一录入, 观众端即时更新</em>——这条实时链路是近两年的重点建设。</> },
-    en: { title: <>Live results · AnyCable</>, desc: <>Live competition results ride <strong>AnyCable / ActionCable</strong> WebSockets (<code>lib/live/</code> + <code>app/channels/</code>), with a diff protocol for incremental pushes. <em>One result entered, the audience view updates instantly</em> — this real-time link has been a focus of the last two years.</> },
+    zh: { title: <>直播成绩，AnyCable</>, desc: <>现场直播成绩走 <strong>AnyCable / ActionCable</strong> 的 WebSocket(<code>lib/live/</code> + <code>app/channels/</code>), 还带一套 diff 协议增量推送。<em>成绩一录入, 观众端即时更新</em>——这条实时链路是近两年的重点建设。</> },
+    en: { title: <>Live results, AnyCable</>, desc: <>Live competition results ride <strong>AnyCable / ActionCable</strong> WebSockets (<code>lib/live/</code> + <code>app/channels/</code>), with a diff protocol for incremental pushes. <em>One result entered, the audience view updates instantly</em> — this real-time link has been a focus of the last two years.</> },
     code: (
       <code>
         <span className="cl-c"># app/channels/*.rb</span>{'\n'}
@@ -176,13 +176,13 @@ const ARCH_CARDS: ArchCard[] = [
   },
   {
     tag: 'G',
-    zh: { title: <>角色与权限 · 组织结构建模</>, desc: <>WCA 的<strong>代表 (delegates)、团队、委员会、理事会</strong>全部建模在 <code>groups_metadata_*</code> 模型 + 一批 role concern 里, 权限判断逻辑相当庞大。<em>加权限校验前先搜现成 helper, 别自己发明</em>——这是仓库 CLAUDE.md 的原话。</> },
-    en: { title: <>Roles &amp; permissions · org modeled</>, desc: <>The WCA's <strong>delegates, teams, committees and councils</strong> are all modeled via <code>groups_metadata_*</code> models plus a set of role concerns; the permission logic is extensive. <em>Search existing role helpers before inventing a check</em> — straight from the repo's own CLAUDE.md.</> },
+    zh: { title: <>角色与权限，组织结构建模</>, desc: <>WCA 的<strong>代表 (delegates)、团队、委员会、理事会</strong>全部建模在 <code>groups_metadata_*</code> 模型 + 一批 role concern 里, 权限判断逻辑相当庞大。<em>加权限校验前先搜现成 helper, 别自己发明</em>——这是仓库 CLAUDE.md 的原话。</> },
+    en: { title: <>Roles &amp; permissions, org modeled</>, desc: <>The WCA's <strong>delegates, teams, committees and councils</strong> are all modeled via <code>groups_metadata_*</code> models plus a set of role concerns; the permission logic is extensive. <em>Search existing role helpers before inventing a check</em> — straight from the repo's own CLAUDE.md.</> },
     code: (
       <code>
-        <span className="cl-c"># delegates · teams · committees</span>{'\n'}
+        <span className="cl-c"># delegates, teams, committees</span>{'\n'}
         <span className="cl-type">GroupsMetadataDelegateRegions</span>{'\n'}
-        <span className="cl-type">GroupsMetadataCouncils</span> · role concerns
+        <span className="cl-type">GroupsMetadataCouncils</span> role concerns
       </code>
     ),
   },
@@ -218,19 +218,19 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⇄',
     zh: { title: <>整个生态都建在它的 API 上</>, desc: <>公开 <strong><code>/api/v0</code></strong>、<strong>WCIF</strong> 比赛格式、<strong>WCA OAuth</strong> 三件套, 是所有第三方工具的地基: 报名、编排、直播、统计——包括 cuberoot.me 自己。<em>WCA 定义数据形状, 别人在上面长东西</em>。</> },
     en: { title: <>The whole ecosystem builds on its API</>, desc: <>The public <strong><code>/api/v0</code></strong>, the <strong>WCIF</strong> competition format, and <strong>WCA OAuth</strong> are the foundation every third-party tool stands on: registration, scheduling, live, stats — cuberoot.me included. <em>The WCA defines the shape of the data; everyone else grows on top</em>.</> },
-    code: <><span className="cl-c">// /api/v0 · WCIF · WCA OAuth</span>{'\n'}<span className="cl-c">// the shared foundation</span></>,
+    code: <><span className="cl-c">// /api/v0, WCIF, WCA OAuth</span>{'\n'}<span className="cl-c">// the shared foundation</span></>,
   },
   {
     icon: '★',
     zh: { title: <>一支团队, 不是一个人</>, desc: <>约 <strong>16,071 次提交、201 位贡献者</strong>, 由 <strong>WCA 软件组 (WST)</strong> 主导——Jeremy Fleischman、Jonatan Kłosko、Lucas Garron、Stefan Pochmann 等长期投入。<em>和很多单人维护的社区站不同, WCA 官网没有明显的 bus factor</em>。</> },
     en: { title: <>A team, not one person</>, desc: <>About <strong>16,071 commits from 201 contributors</strong>, led by the <strong>WCA Software Team (WST)</strong> — Jeremy Fleischman, Jonatan Kłosko, Lucas Garron, Stefan Pochmann and others sustained over years. <em>Unlike many one-person community sites, the WCA site has no obvious bus factor</em>.</> },
-    code: <><span className="cl-c">// jfly · Jonatan Kłosko · lgarron</span>{'\n'}<span className="cl-c">// WST + 200 contributors</span></>,
+    code: <><span className="cl-c">// jfly, Jonatan Kłosko, lgarron</span>{'\n'}<span className="cl-c">// WST + 200 contributors</span></>,
   },
   {
     icon: '⌥',
     zh: { title: <>整站 GPL-3.0 开源</>, desc: <>"所有跑在 worldcubeassociation.org 上的代码"整套开在 <strong>GPL-3.0</strong> 下, 配 <a href="https://docs.worldcubeassociation.org/" target="_blank" rel="noopener">docs.worldcubeassociation.org</a> 讲清整个软件生态。<em>"一个全球赛事平台怎么搭"有一份公开、可跑、可学的答案</em>。</> },
     en: { title: <>The whole site is GPL-3.0</>, desc: <>"All of the code that runs on worldcubeassociation.org" is open under <strong>GPL-3.0</strong>, with <a href="https://docs.worldcubeassociation.org/" target="_blank" rel="noopener">docs.worldcubeassociation.org</a> documenting the whole software ecosystem. <em>"How do you build a global competition platform" has a public, runnable, learnable answer</em>.</> },
-    code: <><span className="cl-c">// github.com/thewca/</span>{'\n'}<span className="cl-c">//   worldcubeassociation.org · GPL-3.0</span></>,
+    code: <><span className="cl-c">// github.com/thewca/</span>{'\n'}<span className="cl-c">//   worldcubeassociation.org, GPL-3.0</span></>,
   },
   {
     icon: '§',
@@ -261,13 +261,13 @@ const ECO: EcoItem[] = [
   {
     href: 'https://www.worldcubeassociation.org', highlight: true,
     zhName: 'worldcubeassociation.org', enName: 'worldcubeassociation.org',
-    zhNote: '站点本体 · 唯一真相源', enNote: 'the site itself · source of truth',
+    zhNote: '站点本体，唯一真相源', enNote: 'the site itself, source of truth',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0051BA"/><path d="M50 20 L78 36 L50 52 L22 36 Z" fill="#FFD313"/><path d="M22 36 L50 52 L50 82 L22 66 Z" fill="#029347"/><path d="M78 36 L50 52 L50 82 L78 66 Z" fill="#C62535"/></svg>,
   },
   {
     href: 'https://github.com/thewca/worldcubeassociation.org',
     zhName: 'GitHub 仓库', enName: 'GitHub repo',
-    zhNote: 'thewca/worldcubeassociation.org · GPL-3.0', enNote: 'thewca/… · GPL-3.0',
+    zhNote: 'thewca/worldcubeassociation.org，GPL-3.0', enNote: 'thewca/…, GPL-3.0',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1B1F24"/><path d="M50 22 C34 22 22 34 22 50 c0 12 8 22 19 26 1 0 2-1 2-2v-6 c-8 2-10-3-10-3 -1-3-3-4-3-4 -3-2 0-2 0-2 3 0 4 3 4 3 3 4 7 3 9 2 0-2 1-3 2-4 -7-1-13-3-13-14 0-3 1-6 3-8 0-1-1-4 0-8 0 0 3-1 8 3 5-1 10-1 15 0 5-4 8-3 8-3 1 4 0 7 0 8 2 2 3 5 3 8 0 11-7 13-14 14 1 1 2 3 2 6v9 c0 1 1 2 2 2 11-4 19-14 19-26 0-16-12-28-28-28Z" fill="#fff"/></svg>,
   },
   {
@@ -279,31 +279,31 @@ const ECO: EcoItem[] = [
   {
     href: '/dev/wca-export', internal: true,
     zhName: 'WST 数据导出', enName: 'WST Export',
-    zhNote: '每日成绩快照 · 本站另有一页', enNote: 'daily results dump · own page here',
+    zhNote: '每日成绩快照，本站另有一页', enNote: 'daily results dump, own page here',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#2A3F66"/><ellipse cx="50" cy="34" rx="24" ry="9" fill="none" stroke="#8FB4FF" strokeWidth="4"/><path d="M26 34 v32 c0 5 11 9 24 9 s24-4 24-9 V34" fill="none" stroke="#8FB4FF" strokeWidth="4"/><path d="M26 50 c0 5 11 9 24 9 s24-4 24-9" fill="none" stroke="#8FB4FF" strokeWidth="4"/></svg>,
   },
   {
     href: '/dev/wcif', internal: true,
     zhName: 'WCIF', enName: 'WCIF',
-    zhNote: '比赛交换格式 · 本站另有一页', enNote: 'competition format · own page here',
+    zhNote: '比赛交换格式，本站另有一页', enNote: 'competition format, own page here',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#22345C"/><path d="M50 22 L74 36 L74 64 L50 78 L26 64 L26 36 Z" fill="none" stroke="#7FA8F0" strokeWidth="4" strokeLinejoin="round"/><text x="50" y="57" textAnchor="middle" fontSize="15" fontWeight="800" fontFamily="system-ui, sans-serif" fill="#7FA8F0">{ }</text></svg>,
   },
   {
     href: '/dev/wca-rest-api', internal: true,
     zhName: '非官方 REST API', enName: 'Unofficial REST API',
-    zhNote: 'Robin Ingelbrecht · 本站另有一页', enNote: 'R. Ingelbrecht · own page here',
+    zhNote: 'Robin Ingelbrecht，本站另有一页', enNote: 'R. Ingelbrecht, own page here',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#123E36"/><path d="M40 34 L26 50 L40 66" fill="none" stroke="#42C79A" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/><path d="M60 34 L74 50 L60 66" fill="none" stroke="#42C79A" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   },
   {
     href: '/dev/cubingchina', internal: true,
     zhName: '粗饼网 CubingChina', enName: 'CubingChina',
-    zhNote: '下游镜像 · 本站另有一页', enNote: 'downstream mirror · own page here',
+    zhNote: '下游镜像，本站另有一页', enNote: 'downstream mirror, own page here',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#E23B3B"/><path d="M50 18 L80 34 L50 50 L20 34 Z" fill="#fff" opacity=".95"/><path d="M20 34 L50 50 L50 82 L20 66 Z" fill="#fff" opacity=".55"/><path d="M80 34 L50 50 L50 82 L80 66 Z" fill="#fff" opacity=".78"/></svg>,
   },
   {
     href: '/dev', highlight: true, internal: true,
     zhName: 'cuberoot.me', enName: 'cuberoot.me',
-    zhNote: '本站 · 统计 / 工具 / 训练', enNote: 'this site · stats / tools / training',
+    zhNote: '本站，统计 / 工具 / 训练', enNote: 'this site, stats / tools / training',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0A0B"/><text x="50" y="47" textAnchor="middle" fontSize="30" fontWeight="800" fontFamily="Georgia, serif" fill="#FF6E68">³√</text><text x="50" y="74" textAnchor="middle" fontSize="15" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#CBB8B9">root</text></svg>,
   },
 ];
@@ -312,25 +312,25 @@ interface ToolItem { name: string; zhDesc: string; enDesc: string }
 const STACK_TOOLS: ToolItem[] = [
   { name: 'Ruby on Rails',   zhDesc: '后端单体框架',              enDesc: 'the backend monolith' },
   { name: 'Ruby 3.4.6',      zhDesc: '.ruby-version 钉死',        enDesc: 'pinned in .ruby-version' },
-  { name: 'MySQL',           zhDesc: '主数据库 · mysql2',         enDesc: 'primary DB · mysql2' },
+  { name: 'MySQL',           zhDesc: '主数据库，mysql2',         enDesc: 'primary DB, mysql2' },
   { name: 'Redis + Sidekiq', zhDesc: '缓存 + 后台任务',           enDesc: 'cache + background jobs' },
   { name: 'Puma',            zhDesc: 'app server',                enDesc: 'app server' },
-  { name: 'Devise + 2FA',    zhDesc: '账号 · TOTP 两步验证',      enDesc: 'accounts · TOTP 2FA' },
+  { name: 'Devise + 2FA',    zhDesc: '账号，TOTP 两步验证',      enDesc: 'accounts, TOTP 2FA' },
   { name: 'Doorkeeper',      zhDesc: 'OAuth + OpenID Connect 提供方', enDesc: 'OAuth + OIDC provider' },
   { name: 'react_on_rails',  zhDesc: 'React 挂进 Rails 页面',     enDesc: 'React islands in Rails' },
   { name: 'Semantic UI',     zhDesc: '遗留前端组件库',            enDesc: 'legacy front-end UI kit' },
   { name: 'Shakapacker',     zhDesc: 'webpack 打包 app/webpacker', enDesc: 'webpack for app/webpacker' },
-  { name: 'Next.js 16',      zhDesc: '新前端 · App Router',       enDesc: 'new frontend · App Router' },
+  { name: 'Next.js 16',      zhDesc: '新前端，App Router',       enDesc: 'new frontend, App Router' },
   { name: 'React 19 + Chakra 3', zhDesc: '新前端 UI',             enDesc: 'new frontend UI' },
   { name: 'Payload CMS',     zhDesc: '新前端内容管理',            enDesc: 'CMS in the new frontend' },
-  { name: 'next-auth',       zhDesc: 'Auth.js · 接 WCA OAuth',    enDesc: 'Auth.js · wraps WCA OAuth' },
+  { name: 'next-auth',       zhDesc: 'Auth.js，接 WCA OAuth',    enDesc: 'Auth.js, wraps WCA OAuth' },
   { name: 'openapi-fetch',   zhDesc: '类型化 API 客户端 (wcaCore.yaml)', enDesc: 'typed client from wcaCore.yaml' },
   { name: 'AnyCable',        zhDesc: 'WebSocket 直播成绩',         enDesc: 'WebSocket live results' },
   { name: 'Stripe',          zhDesc: '在线缴费',                  enDesc: 'online payments' },
   { name: 'AWS',             zhDesc: 'S3 / SQS / RDS / CloudFront', enDesc: 'S3 / SQS / RDS / CloudFront' },
   { name: 'HashiCorp Vault', zhDesc: '密钥管理',                  enDesc: 'secrets management' },
   { name: 'New Relic',       zhDesc: '生产监控',                  enDesc: 'production monitoring' },
-  { name: 'RSpec + Playwright', zhDesc: '测试 · 单元 + 浏览器',   enDesc: 'tests · unit + browser' },
+  { name: 'RSpec + Playwright', zhDesc: '测试，单元 + 浏览器',   enDesc: 'tests, unit + browser' },
   { name: 'Docker Compose',  zhDesc: '本地一键起全栈',            enDesc: 'one-command dev stack' },
 ];
 
@@ -344,15 +344,15 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2025→</>, hot: true, big: true,
+    tag: <>HOT 2025→</>, hot: true, big: true,
     zh: {
       title: <>把一个 2008 年的单体, 拆出一个 Next.js 前端</>,
       body: (<>
         <p>2025 年 3 月起, WCA 官网最大的工程动作就是这件事: <strong>后端 Rails 单体继续当唯一真相源, 前端逐步搬进独立的 <code>next-frontend/</code></strong>(Next.js + React 19 + Chakra UI 3 + Payload CMS)。两边通过一份从 <code>openapi/wcaCore.yaml</code> 生成的<strong>类型化 API 客户端</strong>对话——契约漂了, <code>yarn types:openapi</code> 就得重跑。</p>
         <p>这是一次<strong>典型的"绞杀者"式迁移</strong>: 不推倒重来, 而是让新前端一块块接管 <code>app/webpacker/</code> 的老 React。有意思的是, <strong>cuberoot.me 走的正是新前端同款栈</strong>(Next.js + React 19), 所以这条迁移路我们格外能共情。</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label"><L zh="遗留前端" en="Legacy frontend" /></span><span className="bar-val">app/webpacker · React 18 + SUI</span></div>
-          <div className="bar bar-new"><span className="bar-label"><L zh="新前端" en="New frontend" /></span><span className="bar-val">next-frontend · React 19 + Chakra</span></div>
+          <div className="bar bar-old"><span className="bar-label"><L zh="遗留前端" en="Legacy frontend" /></span><span className="bar-val">app/webpacker, React 18 + SUI</span></div>
+          <div className="bar bar-new"><span className="bar-label"><L zh="新前端" en="New frontend" /></span><span className="bar-val">next-frontend, React 19 + Chakra</span></div>
         </div>
       </>),
     },
@@ -362,8 +362,8 @@ const FUTURE_CARDS: FutureCard[] = [
         <p>Since March 2025 the site's biggest engineering effort is exactly this: <strong>the Rails backend stays the source of truth while the frontend moves piece by piece into a standalone <code>next-frontend/</code></strong> (Next.js + React 19 + Chakra UI 3 + Payload CMS). The two talk through a <strong>typed API client</strong> generated from <code>openapi/wcaCore.yaml</code> — drift the contract and <code>yarn types:openapi</code> has to be re-run.</p>
         <p>It's a <strong>textbook "strangler-fig" migration</strong>: not a rewrite, but the new frontend taking over <code>app/webpacker/</code>'s old React one screen at a time. Notably, <strong>cuberoot.me runs the very same stack the new frontend targets</strong> (Next.js + React 19) — so we feel this migration keenly.</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label">Legacy frontend</span><span className="bar-val">app/webpacker · React 18 + SUI</span></div>
-          <div className="bar bar-new"><span className="bar-label">New frontend</span><span className="bar-val">next-frontend · React 19 + Chakra</span></div>
+          <div className="bar bar-old"><span className="bar-label">Legacy frontend</span><span className="bar-val">app/webpacker, React 18 + SUI</span></div>
+          <div className="bar bar-new"><span className="bar-label">New frontend</span><span className="bar-val">next-frontend, React 19 + Chakra</span></div>
         </div>
       </>),
     },
@@ -429,7 +429,7 @@ export default function WcaSiteIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1982 Budapest · WCA est. 2004 · Rails since 2008 · Ruby 3.4 · GPL-3.0 · migrating to Next.js</div>
+            <div className="hero-tag">// 1982 Budapest, WCA est. 2004, Rails since 2008, Ruby 3.4, GPL-3.0, migrating to Next.js</div>
             <h1 className="hero-title dev-page-title">
               <span className="hero-name"><L zh="WCA 官网" en="WCA Website" /></span>
               <span className="hero-tech">SourceOfTruth</span>
@@ -443,7 +443,7 @@ export default function WcaSiteIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">2004<small></small></span>
-                <span className="stat-label"><L zh={<>WCA 成立<br /><em>Ron van Bruchem · Tyson Mao</em></>} en={<>WCA founded<br /><em>van Bruchem · Mao</em></>} /></span>
+                <span className="stat-label"><L zh={<>WCA 成立<br /><em>Ron van Bruchem，Tyson Mao</em></>} en={<>WCA founded<br /><em>van Bruchem, Mao</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">GPL<small>-3.0</small></span>
@@ -451,11 +451,11 @@ export default function WcaSiteIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">201<small></small></span>
-                <span className="stat-label"><L zh={<>贡献者 · WST 领衔<br /><em>非单人 bus factor</em></>} en={<>contributors · WST-led<br /><em>no bus factor</em></>} /></span>
+                <span className="stat-label"><L zh={<>贡献者，WST 领衔<br /><em>非单人 bus factor</em></>} en={<>contributors, WST-led<br /><em>no bus factor</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">Rails<small></small></span>
-                <span className="stat-label"><L zh={<>Ruby 3.4 · MySQL · Redis<br /><em>Sidekiq · 迁往 Next.js</em></>} en={<>Ruby 3.4 · MySQL · Redis<br /><em>Sidekiq · → Next.js</em></>} /></span>
+                <span className="stat-label"><L zh={<>Ruby 3.4，MySQL，Redis<br /><em>Sidekiq，迁往 Next.js</em></>} en={<>Ruby 3.4, MySQL, Redis<br /><em>Sidekiq, → Next.js</em></>} /></span>
               </div>
             </div>
             <div className="hero-cube">
@@ -473,7 +473,7 @@ export default function WcaSiteIntroPage() {
               <span className="float f9">Payload CMS</span>
               <span className="float f10">Chakra UI</span>
               <span className="float f11">react_on_rails</span>
-              <span className="float f12">RSpec · Playwright</span>
+              <span className="float f12">RSpec, Playwright</span>
             </div>
             <div className="scroll-cue">
               <span>scroll</span>
@@ -670,7 +670,7 @@ export default function WcaSiteIntroPage() {
               <div className="spotlight-tag">REPO</div>
               <div className="spotlight-grid">
                 <div>
-                  <h3>thewca/worldcubeassociation.org <span className="spotlight-meta">— <L zh="GPL-3.0 · 十八年维护" en="GPL-3.0 · eighteen years maintained" /></span></h3>
+                  <h3>thewca/worldcubeassociation.org <span className="spotlight-meta">— <L zh="GPL-3.0，十八年维护" en="GPL-3.0, eighteen years maintained" /></span></h3>
                   <p><L
                     zh={<>仓库首次提交 <strong>2008-02-28</strong>, 本地快照最近提交 <strong>2026-06-05</strong>。累计约 <strong>16,071 次提交、201 位贡献者</strong>, 默认分支 <code>main</code>, 带 <strong>Coveralls</strong> 覆盖率与 CI。<em>依赖更新高度自动化(dependabot 提交量居首), 人类提交由 WST 分担</em>。</>}
                     en={<>First commit <strong>2008-02-28</strong>, latest in this snapshot <strong>2026-06-05</strong>. About <strong>16,071 commits from 201 contributors</strong>, default branch <code>main</code>, with <strong>Coveralls</strong> coverage and CI. <em>Dependency updates are heavily automated (dependabot leads commit counts); human commits are shared across the WST</em>.</>}
@@ -678,8 +678,8 @@ export default function WcaSiteIntroPage() {
                   <ul className="spotlight-list">
                     <li><strong>Jeremy Fleischman</strong> (jfly) — <L zh="~2,011 提交" en="~2,011 commits" /></li>
                     <li><strong>Jonatan Kłosko</strong> — <L zh="~1,231 提交" en="~1,231 commits" /></li>
-                    <li><strong>Gregor Billing · Philippe Virouleau</strong> — <L zh="千级提交" en="~1k commits each" /></li>
-                    <li><strong>Lucas Garron · Stefan Pochmann</strong> — <L zh="cubing.js / BLD 名宿也在列" en="cubing.js / BLD names too" /></li>
+                    <li><strong>Gregor Billing, Philippe Virouleau</strong> — <L zh="千级提交" en="~1k commits each" /></li>
+                    <li><strong>Lucas Garron, Stefan Pochmann</strong> — <L zh="cubing.js / BLD 名宿也在列" en="cubing.js / BLD names too" /></li>
                     <li><strong>License</strong> — GPL-3.0</li>
                     <li><strong><L zh="维护方" en="Maintained by" /></strong> — <L zh="WCA 软件组 (WST)" en="WCA Software Team (WST)" /></li>
                   </ul>
@@ -729,9 +729,9 @@ export default function WcaSiteIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="技术栈" en="Stack" />,
-                    ts: <L zh="Rails · ERB · Sprockets" en="Rails · ERB · Sprockets" />,
-                    js: <L zh="React 18 · Semantic UI" en="React 18 · Semantic UI" />,
-                    sw: <L zh="Next.js 16 · React 19 · Chakra 3" en="Next.js 16 · React 19 · Chakra 3" /> },
+                    ts: <L zh="Rails，ERB，Sprockets" en="Rails, ERB, Sprockets" />,
+                    js: <L zh="React 18，Semantic UI" en="React 18, Semantic UI" />,
+                    sw: <L zh="Next.js 16，React 19，Chakra 3" en="Next.js 16, React 19, Chakra 3" /> },
                   { k: <L zh="挂载方式" en="Mount" />,
                     ts: <L zh="服务端渲染 HTML 视图" en="server-rendered HTML views" />,
                     js: <L zh={<>react_on_rails 岛嵌进 Rails 页</>} en={<>react_on_rails islands in Rails</>} />,
@@ -741,7 +741,7 @@ export default function WcaSiteIntroPage() {
                     js: <L zh={<>Shakapacker(webpack 5)</>} en={<>Shakapacker (webpack 5)</>} />,
                     sw: <L zh="Next.js 自带" en="Next.js built-in" /> },
                   { k: <L zh="样式" en="Styling" />,
-                    ts: <L zh="Bootstrap 3 · SCSS" en="Bootstrap 3 · SCSS" />,
+                    ts: <L zh="Bootstrap 3，SCSS" en="Bootstrap 3, SCSS" />,
                     js: <L zh="Semantic UI" en="Semantic UI" />,
                     sw: <L zh="Chakra UI 3" en="Chakra UI 3" /> },
                   { k: <L zh="取数据" en="Data" />,
@@ -798,21 +798,21 @@ export default function WcaSiteIntroPage() {
               <ul>
                 <li><a href="https://www.worldcubeassociation.org" target="_blank" rel="noopener">worldcubeassociation.org</a></li>
                 <li><a href="https://www.worldcubeassociation.org/about" target="_blank" rel="noopener"><L zh="关于 WCA" en="About the WCA" /></a></li>
-                <li><a href="https://docs.worldcubeassociation.org/" target="_blank" rel="noopener">docs · <L zh="软件生态" en="software ecosystem" /></a></li>
+                <li><a href="https://docs.worldcubeassociation.org/" target="_blank" rel="noopener">docs <L zh="软件生态" en="software ecosystem" /></a></li>
               </ul>
             </div>
             <div className="footer-col">
               <h4><L zh="代码" en="Code" /></h4>
               <ul>
-                <li><a href="https://github.com/thewca/worldcubeassociation.org" target="_blank" rel="noopener">GitHub · repo</a></li>
-                <li><a href="https://github.com/thewca" target="_blank" rel="noopener">GitHub · thewca org</a></li>
-                <li><a href="https://docs.worldcubeassociation.org/contributing/quickstart" target="_blank" rel="noopener">Quickstart · <L zh="本地运行" en="run locally" /></a></li>
+                <li><a href="https://github.com/thewca/worldcubeassociation.org" target="_blank" rel="noopener">GitHub, repo</a></li>
+                <li><a href="https://github.com/thewca" target="_blank" rel="noopener">GitHub, thewca org</a></li>
+                <li><a href="https://docs.worldcubeassociation.org/contributing/quickstart" target="_blank" rel="noopener">Quickstart <L zh="本地运行" en="run locally" /></a></li>
               </ul>
             </div>
             <div className="footer-col">
               <h4><L zh="接口" en="APIs" /></h4>
               <ul>
-                <li><a href="https://docs.worldcubeassociation.org/knowledge_base/v0_api.html" target="_blank" rel="noopener">v0 API · OAuth</a></li>
+                <li><a href="https://docs.worldcubeassociation.org/knowledge_base/v0_api.html" target="_blank" rel="noopener">v0 API, OAuth</a></li>
                 <li><a href="https://wca-rest-api.robiningelbrecht.be/" target="_blank" rel="noopener"><L zh="非官方 REST API" en="Unofficial REST API" /></a></li>
                 <li><a href="https://www.worldcubeassociation.org/export/results" target="_blank" rel="noopener"><L zh="成绩导出" en="Results export" /></a></li>
               </ul>
@@ -828,8 +828,8 @@ export default function WcaSiteIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><WcaLogo /></div>
-              <p className="footer-line"><L zh="中文 / English 双语 · 事实截至 2026-07 · 未考据项已标注" en="Bilingual zh / en · facts as of 2026-07 · unverified items flagged" /></p>
-              <p className="footer-line dim"><code>{'// source of truth · GPL-3.0 · Rails → Next.js'}</code></p>
+              <p className="footer-line"><L zh="中文 / English 双语，事实截至 2026-07，未考据项已标注" en="Bilingual zh / en, facts as of 2026-07, unverified items flagged" /></p>
+              <p className="footer-line dim"><code>{'// source of truth, GPL-3.0, Rails → Next.js'}</code></p>
             </div>
           </div>
         </footer>

@@ -27,12 +27,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Rasmus Lerdorf writes "Personal Home Page Tools"</>, desc: <>Rasmus Lerdorf, in Canada, builds a set of CGI binaries in C as a replacement for a stack of Perl scripts. The only goal: <strong>count how many times his online resume gets viewed</strong>. The first name is <code>PHP/FI</code> — Personal Home Page / Forms Interpreter. <em>Nobody, including the author, imagines this turning into industrial infrastructure</em>.</> },
   },
   {
-    year: <>1995<small>·06·08</small></>,
+    year: <>1995<small>-06-08</small></>,
     zh: { title: <>第一次公开发布 — PHP Tools 1.0</>, desc: <>6 月 8 日, Lerdorf 把源码发到 <code>comp.infosystems.www.authoring.cgi</code>。功能极简: 表单变量、GuestBook、用 HTML 嵌入 SQL。<em>"PHP 之父"和 PHP 的官方诞生日就是这一天</em>。</> },
     en: { title: <>First public release — PHP Tools 1.0</>, desc: <>June 8: Lerdorf posts the source to <code>comp.infosystems.www.authoring.cgi</code>. The feature set is tiny — form variables, a guestbook, SQL embedded in HTML. <em>This is the day PHP officially exists; June 8 is the language's birthday</em>.</> },
   },
   {
-    year: <>1997<small>·夏</small></>, highlight: true,
+    year: <>1997<small>年夏</small></>, highlight: true,
     zh: { title: <>Zeev Suraski + Andi Gutmans 重写解析器 → PHP 3</>, desc: <>两位以色列理工 (Technion) 学生为了一个电商作业, 觉得 PHP/FI 2 的解析器没法扩展, <strong>从零重写</strong>。Lerdorf 同意把他们的版本作为 PHP 3 正式发布。<strong>"PHP" 的含义从此改为递归缩写 <code>PHP: Hypertext Preprocessor</code></strong>。</> },
     en: { title: <>Zeev Suraski + Andi Gutmans rewrite the parser → PHP 3</>, desc: <>Two Technion (Israeli Institute of Technology) students, working on an e-commerce class project, decide PHP/FI 2's parser is unextensible and <strong>rewrite it from scratch</strong>. Lerdorf agrees to ship their rewrite as PHP 3. From this point on <strong>"PHP" is officially a recursive acronym: <code>PHP: Hypertext Preprocessor</code></strong>.</> },
   },
@@ -42,32 +42,32 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Zend Engine ships → PHP 4</>, desc: <>Suraski and Gutmans found Zend (Ze + nd), commercialising the PHP engine. PHP 4 introduces a <strong>two-phase compile-to-bytecode plus ZE1 interpreter</strong> model; performance leaps. <em>From this point PHP can actually carry the load of the LAMP era</em>.</> },
   },
   {
-    year: <>2004<small>·07·13</small></>,
+    year: <>2004<small>-07-13</small></>,
     zh: { title: <>PHP 5 — 真 OOP 来了</>, desc: <>引入<strong>新版 Zend Engine 2 (ZE2)</strong>、真正的对象模型 (引用语义, 不再是值拷贝)、<code>try/catch</code> 异常、PDO 数据库抽象。PHP 终于像一门"现代"语言。<em>WordPress 1.0 也是这年发布</em>, 两条命运从此交织。</> },
     en: { title: <>PHP 5 — real OOP arrives</>, desc: <>Brings <strong>Zend Engine 2 (ZE2)</strong>, a proper object model (reference semantics, no longer value-copy), <code>try/catch</code> exceptions, and the PDO database abstraction. PHP finally looks like a "modern" language. <em>WordPress 1.0 also ships this year</em> — the two destinies become intertwined from here.</> },
   },
   {
-    year: <>2011<small>·06</small></>,
+    year: <>2011<small>-06</small></>,
     zh: { title: <>Laravel 1.0 — Taylor Otwell 出场</>, desc: <>26 岁的 Taylor Otwell 把 CodeIgniter 不爽的地方全重做了一遍, 起名 <strong>Laravel</strong>。Eloquent ORM / Blade 模板 / Artisan CLI 的组合让"<em>Rails 风的 PHP 开发</em>"第一次可用。<strong>5 年内吃掉了 Symfony 的午餐</strong>, 成为 PHP 默认全栈框架。</> },
     en: { title: <>Laravel 1.0 — Taylor Otwell appears</>, desc: <>26-year-old Taylor Otwell redoes everything he disliked about CodeIgniter, names the result <strong>Laravel</strong>. Eloquent ORM + Blade templates + the Artisan CLI together make <em>"Rails-style PHP"</em> usable for the first time. <strong>It eats Symfony's lunch within five years</strong> and becomes the default full-stack framework for PHP.</> },
   },
   {
-    year: <>2012<small>·04·01</small></>, highlight: true,
+    year: <>2012<small>-04-01</small></>, highlight: true,
     zh: { title: <>Eevee 写下 "PHP: a fractal of bad design"</>, desc: <>4 月 1 日, 程序员 <strong>Eevee</strong> 发表那篇<strong>互联网上最被引用的语言批判文章</strong>。指出 PHP 函数命名混乱 (<code>strlen</code> vs <code>str_replace</code>)、参数顺序不一致、隐式转换坑、<code>==</code> 行为反直觉。<em>这篇文章的力量是: 它不是错的</em>——它点中的每一处, 之后十年 PHP 都在认真修。</> },
     en: { title: <>Eevee writes "PHP: a fractal of bad design"</>, desc: <>April 1: programmer <strong>Eevee</strong> publishes <strong>the most-cited language critique on the internet</strong>. It catalogues PHP's inconsistent function names (<code>strlen</code> vs <code>str_replace</code>), erratic parameter order, implicit conversion pitfalls, and counter-intuitive <code>==</code> behaviour. <em>The post's force is that it isn't wrong</em> — every single thing it lists is something PHP would spend the next decade actually fixing.</> },
   },
   {
-    year: <>2012<small>·03</small></>,
+    year: <>2012<small>-03</small></>,
     zh: { title: <>Composer 公开发布</>, desc: <>Nils Adermann + Jordi Boggiano 发布 <strong>Composer</strong>, 配合 Packagist 仓库。这是 PHP 第一次拥有<strong>类 npm 的依赖管理</strong>: <code>composer.json</code>、<code>require</code>、自动加载。<em>之后 PHP 项目结构整个变样</em>——从一堆 include 散文件变成现代包式工程。</> },
     en: { title: <>Composer goes public</>, desc: <>Nils Adermann and Jordi Boggiano ship <strong>Composer</strong>, paired with the Packagist registry. For the first time PHP has <strong>npm-style dependency management</strong>: <code>composer.json</code>, <code>require</code>, autoload. <em>The shape of every PHP project changes</em> — from a pile of include files into proper packaged engineering.</> },
   },
   {
-    year: <>2013<small>·03</small></>,
+    year: <>2013<small>-03</small></>,
     zh: { title: <>Facebook 公开 HHVM + Hack</>, desc: <>Facebook 写了一个<strong>JIT 编译 PHP 的虚拟机 HHVM</strong> (HipHop VM), 比官方 PHP 5 快 2-9 倍。同时放出自己魔改的方言 <strong>Hack</strong> — 强类型、async/await、generics。<em>第一次, PHP 团队感到外部威胁</em>: 如果不快, Facebook 就走自己的路。</> },
     en: { title: <>Facebook open-sources HHVM + Hack</>, desc: <>Facebook releases <strong>HHVM (HipHop VM)</strong>, a JIT for PHP that runs 2-9× faster than official PHP 5. Alongside it, their modified dialect <strong>Hack</strong> — strong typing, async/await, generics. <em>For the first time the PHP team feels an external threat</em>: if PHP doesn't get fast, Facebook will fork.</> },
   },
   {
-    year: <>2015<small>·12·03</small></>, highlight: true,
+    year: <>2015<small>-12-03</small></>, highlight: true,
     zh: { title: <>PHP 7 发布 — 性能火箭</>, desc: <>俄国编译器工程师 <strong>Dmitry Stogov</strong> 在 PHP 内部主导 <code>phpng</code> 分支, 把 Zend Engine 的内存结构整个重设计 — value 用 zval 紧凑表示, refcount + GC 联动, 几乎所有热路径重写。<strong>结果: 2× WordPress 性能, 同时把 HHVM 反超</strong>。<em>PHP 6 因为 Unicode 重构失败被跳过, 直接到 7</em>。</> },
     en: { title: <>PHP 7 ships — the performance rocket</>, desc: <>Russian compiler engineer <strong>Dmitry Stogov</strong> drives the internal <code>phpng</code> branch, redesigning Zend Engine's memory representation — values become compact zvals, refcount and GC interlock, virtually every hot path is rewritten. <strong>Result: 2× WordPress throughput, and PHP overtakes HHVM</strong>. <em>PHP 6 was skipped entirely after its Unicode overhaul failed — the version number jumps straight from 5 to 7</em>.</> },
   },
@@ -77,27 +77,27 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Facebook walks away from PHP — Hack splits off</>, desc: <>Facebook announces <strong>HHVM will no longer maintain PHP compatibility</strong>; Hack becomes a fully separate language. <em>On the surface PHP "lost"</em>; in reality PHP 7 is fast enough that Facebook no longer needs to do the two-way compatibility work. <strong>The PHP camp actually exhales</strong>: with Facebook's gravity gone, the language team is free to design without that constraint.</> },
   },
   {
-    year: <>2020<small>·11·26</small></>, highlight: true,
+    year: <>2020<small>-11-26</small></>, highlight: true,
     zh: { title: <>PHP 8.0 — JIT + 现代语法大爆发</>, desc: <>这是 PHP 真正变现代的版本。<strong>JIT 编译器</strong>进 Zend Engine (Stogov 又是主力); <strong>named arguments</strong>、<strong><code>match</code> 表达式</strong>、<strong>属性 (PHP 风 annotations, <code>#[...]</code>)</strong>、<strong>constructor property promotion</strong>、<strong>nullsafe operator <code>?-&gt;</code></strong>、<strong>union types</strong>。<em>一次性把 PHP 拉到 2020 年</em>。</> },
     en: { title: <>PHP 8.0 — JIT plus a modern-syntax explosion</>, desc: <>The version that genuinely makes PHP modern. <strong>JIT compiler</strong> lands in Zend Engine (Stogov again leading); <strong>named arguments</strong>; the <strong><code>match</code> expression</strong>; <strong>attributes (PHP-flavoured annotations, <code>#[...]</code>)</strong>; <strong>constructor property promotion</strong>; the <strong>nullsafe <code>?-&gt;</code> operator</strong>; <strong>union types</strong>. <em>One release drags PHP fully into the 2020s</em>.</> },
   },
   {
-    year: <>2021<small>·11</small></>,
+    year: <>2021<small>-11</small></>,
     zh: { title: <>PHP Foundation 成立</>, desc: <>Nikita Popov (PHP 内部大动作 8 年主力) 宣布转岗去做 Rust, 引发 PHP "<em>谁来养核心维护者</em>" 危机。JetBrains + Automattic + Laravel + Symfony 等公司联合成立 <strong>PHP Foundation</strong>, 第一年 60 万美元雇全职贡献者。<strong>PHP 第一次有了一个正经的财务底座</strong>。</> },
     en: { title: <>The PHP Foundation is founded</>, desc: <>Nikita Popov (8 years as a core PHP contributor and feature lead) announces he's leaving for Rust work, triggering a "<em>who funds the maintainers</em>" crisis. JetBrains, Automattic, Laravel, Symfony and others jointly stand up the <strong>PHP Foundation</strong>, raising USD 600k in year one to pay full-time contributors. <strong>For the first time PHP has a real financial backbone</strong>.</> },
   },
   {
-    year: <>2021<small>·11·25</small></>,
+    year: <>2021<small>-11-25</small></>,
     zh: { title: <>PHP 8.1 — enums / readonly / fibers</>, desc: <><strong>真 enum</strong> (终于不再用 const 假装)、<strong>readonly</strong> 属性、<strong>first-class callable syntax</strong> <code>strlen(...)</code>、<strong>纤程 Fibers</strong> (协作式并发, 给 amphp / ReactPHP 真原语)、纯交集类型。</> },
     en: { title: <>PHP 8.1 — enums / readonly / fibers</>, desc: <><strong>Real enums</strong> (no more faking with consts); <strong>readonly</strong> properties; <strong>first-class callable syntax</strong> <code>strlen(...)</code>; <strong>Fibers</strong> (cooperative concurrency — a real primitive for amphp / ReactPHP); pure intersection types.</> },
   },
   {
-    year: <>2023<small>·11·23</small></>,
+    year: <>2023<small>-11-23</small></>,
     zh: { title: <>PHP 8.3 — typed class constants</>, desc: <>类常量终于能写类型: <code>const string VERSION = '1.0'</code>。<code>json_validate()</code> 进 stdlib, 不再人肉 <code>json_decode + last_error</code>。<code>#[\\Override]</code> 属性强制声明覆盖。</> },
     en: { title: <>PHP 8.3 — typed class constants</>, desc: <>Class constants finally get types: <code>const string VERSION = '1.0'</code>. <code>json_validate()</code> enters stdlib — no more hand-rolled <code>json_decode + last_error</code> checks. The <code>#[\\Override]</code> attribute makes method-override intent explicit.</> },
   },
   {
-    year: <>2024<small>·11·21</small></>, highlight: true,
+    year: <>2024<small>-11-21</small></>, highlight: true,
     zh: { title: <>PHP 8.4 — property hooks + asymmetric visibility</>, desc: <>这是<strong>过去十年最大的语法变化</strong>之一: <strong>property hooks</strong> (类似 C# 的 get/set 直接挂在属性上, 不再写 getter/setter) + <strong>不对称可见性</strong> (<code>public private(set) string $name</code>)。<em>PHP 终于像 C# 了</em>——这话十年前没人敢说。</> },
     en: { title: <>PHP 8.4 — property hooks + asymmetric visibility</>, desc: <>The <strong>biggest syntax change in a decade</strong>: <strong>property hooks</strong> (C#-style get/set attached directly to a property — no more getter/setter pairs) and <strong>asymmetric visibility</strong> (<code>public private(set) string $name</code>). <em>PHP finally reads like C#</em> — a sentence no one would have dared write ten years ago.</> },
   },
@@ -266,13 +266,13 @@ const WHY_CARDS: WhyCard[] = [
     icon: '↗',
     zh: { title: <>PHP 7+ 的真实速度</>, desc: <>PHP 5 时代慢是真的; PHP 7 之后<strong>对于业务后端速度足够</strong>: 跑 WordPress / Laravel 应用, PHP 8.x + JIT 在<strong>多数 Web 工作负载上和 Node / Python 一档, 慢于 Go / Java 但差距比想象小</strong>。<em>"PHP 慢"是 2012 年的事实, 2026 年的迷因</em>。</> },
     en: { title: <>The real speed of PHP 7+</>, desc: <>PHP 5 was genuinely slow; PHP 7 onwards is <strong>fast enough for business backends</strong>: running WordPress / Laravel, PHP 8.x with JIT lands <strong>in the same band as Node and Python for typical web loads</strong>, behind Go and Java but by less than people remember. <em>"PHP is slow" was a fact in 2012; in 2026 it's a meme</em>.</> },
-    code: <><span className="cl-c">// WordPress · req/s · PHP 5.6 → 8.3</span>{'\n'}<span className="cl-c">// 5.6 : ~100  → 8.0 : ~280</span>{'\n'}<span className="cl-c">// 8.3 : ~340  (JIT on)</span></>,
+    code: <><span className="cl-c">// WordPress, req/s, PHP 5.6 → 8.3</span>{'\n'}<span className="cl-c">// 5.6 : ~100  → 8.0 : ~280</span>{'\n'}<span className="cl-c">// 8.3 : ~340  (JIT on)</span></>,
   },
   {
     icon: '◯',
     zh: { title: <>WordPress / Wikipedia / Drupal 的根</>, desc: <><strong>40%+ 的全球网站跑在 WordPress 上</strong>, Wikipedia 跑在 MediaWiki/PHP 上, Drupal 仍在大企业内 portal 当道。<em>不是"PHP 上有这些项目"</em>——是"<strong>这些项目就是 PHP 的灵魂</strong>"。它们决定了 PHP 不可能死。</> },
     en: { title: <>The WordPress / Wikipedia / Drupal root</>, desc: <><strong>WordPress runs 40%+ of all websites</strong>, Wikipedia rides MediaWiki/PHP, Drupal still dominates enterprise portals. <em>It isn't "these projects happen to run on PHP"</em> — it's "<strong>these projects are PHP's soul</strong>." Their existence is why PHP cannot die.</> },
-    code: <><span className="cl-c">// W3Techs (2026):</span>{'\n'}<span className="cl-c">// PHP    · 75% server-side</span>{'\n'}<span className="cl-c">// Node   · 4%</span>{'\n'}<span className="cl-c">// Python · 1.6%</span></>,
+    code: <><span className="cl-c">// W3Techs (2026):</span>{'\n'}<span className="cl-c">// PHP, 75% server-side</span>{'\n'}<span className="cl-c">// Node, 4%</span>{'\n'}<span className="cl-c">// Python, 1.6%</span></>,
   },
   {
     icon: '★',
@@ -302,7 +302,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.wikipedia.org', highlight: true,
     zhName: 'Wikipedia', enName: 'Wikipedia',
-    zhNote: 'MediaWiki · 全球第 7 流量', enNote: 'MediaWiki · 7th-largest site',
+    zhNote: 'MediaWiki，全球第 7 流量', enNote: 'MediaWiki, 7th-largest site',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#F5F5F5"/><text x="50" y="64" textAnchor="middle" fontSize="56" fontWeight="700" fontFamily="Georgia, serif" fill="#222">W</text></svg>,
   },
   {
@@ -314,7 +314,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://symfony.com', highlight: true,
     zhName: 'Symfony', enName: 'Symfony',
-    zhNote: '企业级骨架 · Drupal 8+ 底座', enNote: 'Enterprise skeleton · powers Drupal 8+',
+    zhNote: '企业级骨架，Drupal 8+ 底座', enNote: 'Enterprise skeleton, powers Drupal 8+',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#000"/><circle cx="50" cy="50" r="32" fill="none" stroke="#fff" strokeWidth="4"/><path d="M40 38 Q50 30 60 38 Q60 50 50 50 Q40 50 40 62 Q50 70 60 62" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round"/></svg>,
   },
   {
@@ -326,7 +326,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://magento.com',
     zhName: 'Magento', enName: 'Magento',
-    zhNote: 'Adobe Commerce · 电商', enNote: 'Adobe Commerce · e-commerce',
+    zhNote: 'Adobe Commerce，电商', enNote: 'Adobe Commerce, e-commerce',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#F26322"/><path d="M50 20 L76 36 L76 70 L66 70 L66 44 L50 36 L34 44 L34 70 L24 70 L24 36 Z M50 50 L58 56 L58 70 L42 70 L42 56 Z" fill="#fff"/></svg>,
   },
   {
@@ -338,53 +338,53 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.slack.com',
     zhName: 'Slack (起家)', enName: 'Slack (origin)',
-    zhNote: 'Hack/HHVM · 仍是 PHP 后代', enNote: 'Hack/HHVM · still PHP-descended',
+    zhNote: 'Hack/HHVM，仍是 PHP 后代', enNote: 'Hack/HHVM, still PHP-descended',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#4A154B"/><rect x="22" y="30" width="14" height="40" rx="7" fill="#36C5F0"/><rect x="30" y="22" width="40" height="14" rx="7" fill="#2EB67D"/><rect x="64" y="30" width="14" height="40" rx="7" fill="#ECB22E"/><rect x="30" y="64" width="40" height="14" rx="7" fill="#E01E5A"/></svg>,
   },
   {
     href: 'https://www.facebook.com',
     zhName: 'Facebook / Meta', enName: 'Facebook / Meta',
-    zhNote: '现走 Hack · PHP 仍有遗产', enNote: 'Hack now · PHP legacy remains',
+    zhNote: '现走 Hack，PHP 仍有遗产', enNote: 'Hack now, PHP legacy remains',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1877F2"/><path d="M58 84 V52 H70 L72 38 H58 V30 Q58 24 64 24 H72 V12 Q68 12 60 12 Q44 12 44 28 V38 H32 V52 H44 V84 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.shopify.com',
     zhName: 'Shopify (早期)', enName: 'Shopify (early)',
-    zhNote: 'Ruby 化前 · PHP 起家', enNote: 'PHP roots, pre-Ruby',
+    zhNote: 'Ruby 化前，PHP 起家', enNote: 'PHP roots, pre-Ruby',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#95BF47"/><path d="M50 20 Q40 22 36 32 L26 36 L34 80 L66 80 L74 36 L64 32 Q60 22 50 20 Z M50 26 Q56 28 60 36 L40 36 Q44 28 50 26 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.etsy.com',
     zhName: 'Etsy', enName: 'Etsy',
-    zhNote: '手作电商 · PHP 大户', enNote: 'Handmade e-commerce · big PHP shop',
+    zhNote: '手作电商，PHP 大户', enNote: 'Handmade e-commerce, big PHP shop',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#F1641E"/><text x="50" y="68" textAnchor="middle" fontSize="48" fontWeight="700" fontFamily="Georgia, serif" fill="#fff" fontStyle="italic">E</text></svg>,
   },
   {
     href: 'https://www.php.net',
     zhName: 'PHP Foundation', enName: 'PHP Foundation',
-    zhNote: '2021 · 维护者付费', enNote: 'Since 2021 · funds maintainers',
+    zhNote: '2021，维护者付费', enNote: 'Since 2021, funds maintainers',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#777BB4"/><ellipse cx="50" cy="50" rx="38" ry="20" fill="#4F518C"/><text x="50" y="58" textAnchor="middle" fontSize="22" fontWeight="900" fontFamily="Trebuchet MS, sans-serif" fill="#fff">php</text></svg>,
   },
 ];
 
 interface AdoptItem { name: string; zhDesc: string; enDesc: string }
 const ADOPT_TOOLS: AdoptItem[] = [
-  { name: 'Composer',     zhDesc: '包管理 · 2012',          enDesc: 'Package manager · 2012' },
+  { name: 'Composer',     zhDesc: '包管理，2012',          enDesc: 'Package manager, 2012' },
   { name: 'Packagist',    zhDesc: '40 万+ 包仓库',          enDesc: '400k+ public packages' },
-  { name: 'PHPUnit',      zhDesc: 'Sebastian Bergmann · 测试', enDesc: 'Sebastian Bergmann · testing' },
-  { name: 'Pest',         zhDesc: '新派测试 · Laravel 偏爱',  enDesc: 'Newer testing · Laravel-favoured' },
+  { name: 'PHPUnit',      zhDesc: 'Sebastian Bergmann，测试', enDesc: 'Sebastian Bergmann, testing' },
+  { name: 'Pest',         zhDesc: '新派测试，Laravel 偏爱',  enDesc: 'Newer testing, Laravel-favoured' },
   { name: 'PHPStan',      zhDesc: '静态分析 (Ondřej Mirtes)', enDesc: 'Static analysis (Ondřej Mirtes)' },
-  { name: 'Psalm',        zhDesc: 'Vimeo 出品 · 类型检查',    enDesc: 'Vimeo-built · type checker' },
-  { name: 'Rector',       zhDesc: '自动重构 · 升级 PHP 版本', enDesc: 'Automated refactor · version upgrades' },
-  { name: 'Laravel',      zhDesc: '全栈 · Otwell 2011',     enDesc: 'Full-stack · Otwell 2011' },
-  { name: 'Symfony',      zhDesc: '骨架 · Fabien Potencier', enDesc: 'Skeleton · Fabien Potencier' },
+  { name: 'Psalm',        zhDesc: 'Vimeo 出品，类型检查',    enDesc: 'Vimeo-built, type checker' },
+  { name: 'Rector',       zhDesc: '自动重构，升级 PHP 版本', enDesc: 'Automated refactor, version upgrades' },
+  { name: 'Laravel',      zhDesc: '全栈，Otwell 2011',     enDesc: 'Full-stack, Otwell 2011' },
+  { name: 'Symfony',      zhDesc: '骨架，Fabien Potencier', enDesc: 'Skeleton, Fabien Potencier' },
   { name: 'Doctrine ORM', zhDesc: 'Java JPA 风',            enDesc: 'JPA-flavoured ORM' },
-  { name: 'Carbon',       zhDesc: '日期时间库 · DateTime 包装', enDesc: 'Date/time · DateTime wrapper' },
-  { name: 'Guzzle',       zhDesc: 'HTTP client · PSR-7/18',  enDesc: 'HTTP client · PSR-7/18' },
-  { name: 'amphp · ReactPHP', zhDesc: '协程 / 异步 · 用 Fibers', enDesc: 'Coroutines / async · uses Fibers' },
+  { name: 'Carbon',       zhDesc: '日期时间库，DateTime 包装', enDesc: 'Date/time, DateTime wrapper' },
+  { name: 'Guzzle',       zhDesc: 'HTTP client，PSR-7/18',  enDesc: 'HTTP client, PSR-7/18' },
+  { name: 'amphp ReactPHP', zhDesc: '协程 / 异步，用 Fibers', enDesc: 'Coroutines / async, uses Fibers' },
   { name: 'Roadrunner',   zhDesc: 'Go 写的 PHP 长进程服务器', enDesc: 'Go-built PHP long-running server' },
   { name: 'FrankenPHP',   zhDesc: 'Caddy + PHP 嵌入',       enDesc: 'Caddy + embedded PHP' },
-  { name: 'Xdebug',       zhDesc: 'Derick Rethans · 调试器', enDesc: 'Derick Rethans · debugger' },
+  { name: 'Xdebug',       zhDesc: 'Derick Rethans，调试器', enDesc: 'Derick Rethans, debugger' },
 ];
 
 interface FutureCard {
@@ -397,7 +397,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026+</>, hot: true, big: true,
+    tag: <>HOT 2026+</>, hot: true, big: true,
     zh: {
       title: <>"成熟、无聊、赚钱" — 这就是 PHP 现在的位置</>,
       body: (<>
@@ -484,7 +484,7 @@ export default function PhpIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1994 — 2026 · Rasmus Lerdorf · Zeev Suraski · Dmitry Stogov · Taylor Otwell</div>
+            <div className="hero-tag">// 1994 — 2026, Rasmus Lerdorf, Zeev Suraski, Dmitry Stogov, Taylor Otwell</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="php" size={44} /></div>
               <h1 className="dev-page-title">PHP</h1>
@@ -498,7 +498,7 @@ export default function PhpIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1995<small></small></span>
-                <span className="stat-label"><L zh={<>6 月 8 日 首版<br /><em>Rasmus Lerdorf</em></>} en={<>First release · Jun 8<br /><em>Rasmus Lerdorf</em></>} /></span>
+                <span className="stat-label"><L zh={<>6 月 8 日 首版<br /><em>Rasmus Lerdorf</em></>} en={<>First release, Jun 8<br /><em>Rasmus Lerdorf</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">~75<small>%</small></span>
@@ -510,7 +510,7 @@ export default function PhpIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">8.4<small></small></span>
-                <span className="stat-label"><L zh={<>property hooks · 2024-11<br /><em>下一版 8.5 · 2026-11</em></>} en={<>property hooks · 2024-11<br /><em>next: 8.5 · 2026-11</em></>} /></span>
+                <span className="stat-label"><L zh={<>property hooks，2024-11<br /><em>下一版 8.5，2026-11</em></>} en={<>property hooks, 2024-11<br /><em>next: 8.5, 2026-11</em></>} /></span>
               </div>
             </div>
 
@@ -553,7 +553,7 @@ export default function PhpIntroPage() {
 
             <div className="compare">
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">legacy.php</span><span className="lang-tag js">PHP 5 · 2004</span></div>
+                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">legacy.php</span><span className="lang-tag js">PHP 5, 2004</span></div>
                 <pre className="code"><code>
                   <span className="cl-k">{'<?php'}</span>{'\n'}
                   <span className="cl-c">// the old style — global, untyped, fragile</span>{'\n'}
@@ -570,7 +570,7 @@ export default function PhpIntroPage() {
                 </code></pre>
               </div>
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">modern.php</span><span className="lang-tag ts">PHP 8.4 · 2024</span></div>
+                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">modern.php</span><span className="lang-tag ts">PHP 8.4, 2024</span></div>
                 <pre className="code"><code>
                   <span className="cl-k">{'<?php'}</span>{'\n'}
                   <span className="cl-k">declare</span>(strict_types=<span className="cl-n">1</span>);{'\n\n'}
@@ -715,7 +715,7 @@ export default function PhpIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Rasmus Lerdorf</span>
-                <span className="quote-context"><L zh="PHP 创始人 · 多次访谈口径" en="PHP creator · paraphrased across multiple interviews" /></span>
+                <span className="quote-context"><L zh="PHP 创始人，多次访谈口径" en="PHP creator, paraphrased across multiple interviews" /></span>
               </footer>
             </blockquote>
 
@@ -738,7 +738,7 @@ export default function PhpIntroPage() {
               </div>
               <div className="web-stat">
                 <div className="web-stat-num">30<small>yr</small></div>
-                <div className="web-stat-h"><L zh="语言年龄 · 不老不死" en="Language age · not dying" /></div>
+                <div className="web-stat-h"><L zh="语言年龄，不老不死" en="Language age, not dying" /></div>
                 <p><L
                   zh={<>1995 → 2025 整整<strong>30 年</strong>。Perl / Ruby / PHP / Python / JS 中, <strong>PHP 是这一组里部署最广、还在涨语言版本</strong>的。每年 11 月按 RFC 流程出新版, 5 年周期废弃旧版, 节奏稳到无聊——<em>这正是它"成熟"的证据</em>。</>}
                   en={<>1995 → 2025: a clean <strong>30 years</strong>. Among Perl / Ruby / PHP / Python / JS, <strong>PHP is the most-deployed and the only one still cranking out new language versions</strong> with conviction. November releases on the RFC clock, 5-year deprecation cycle — <em>a cadence boring enough to be evidence of maturity</em>.</>}
@@ -773,7 +773,7 @@ export default function PhpIntroPage() {
             </div>
 
             <div className="share-block">
-              <h3 className="share-block-h"><L zh="服务器端语言份额 (W3Techs · 2026)" en="Server-side language share (W3Techs · 2026)" /></h3>
+              <h3 className="share-block-h"><L zh="服务器端语言份额 (W3Techs，2026)" en="Server-side language share (W3Techs, 2026)" /></h3>
               <p className="share-block-sub"><L
                 zh={<>"<em>使用 X 作为服务器端语言的网站占已知服务器端语言网站的比例</em>"。注意: <strong>所有竞争者加起来不到 PHP 一家</strong>。WordPress 是大头, 但扣掉 WP 后 PHP 仍是第一。</>}
                 en={<>"<em>share of sites whose server-side language is X, among sites whose server-side language is detectable</em>." Note: <strong>every competitor combined still doesn't equal PHP alone</strong>. WordPress is the bulk, but even excluding it PHP stays in first place.</>}
@@ -810,8 +810,8 @@ export default function PhpIntroPage() {
                   <ul className="spotlight-list">
                     <li><strong>Eloquent ORM</strong> — <L zh="ActiveRecord 风, 学 Rails" en="ActiveRecord-flavoured, Rails-derived" /></li>
                     <li><strong>Blade</strong> — <L zh="模板 + 缓存编译" en="templates + cached compilation" /></li>
-                    <li><strong>Artisan</strong> — <L zh="CLI · php artisan make / migrate / serve" en="CLI · make / migrate / serve" /></li>
-                    <li><strong>Livewire</strong> — <L zh="SPA 体验 · 不写 React" en="SPA without React" /></li>
+                    <li><strong>Artisan</strong> — <L zh="CLI，php artisan make / migrate / serve" en="CLI, make / migrate / serve" /></li>
+                    <li><strong>Livewire</strong> — <L zh="SPA 体验，不写 React" en="SPA without React" /></li>
                     <li><strong>Filament</strong> — <L zh="后台一键 (Laravel 11+ 大热)" en="instant admin panels (huge in Laravel 11+)" /></li>
                     <li><strong>Forge / Vapor</strong> — <L zh="官方部署平台" en="official deploy platforms" /></li>
                   </ul>
@@ -879,12 +879,12 @@ export default function PhpIntroPage() {
               <div className="web-reverse-code">
                 <pre className="code"><code>
                   <span className="cl-c"><L zh="// PHP 5.6 (2014)" en="// PHP 5.6 (2014)" /></span>{'\n'}
-                  <span className="cl-c"><L zh="// zval = 56 bytes · refcount per value" en="// zval = 56 bytes · refcount per value" /></span>{'\n'}
-                  <span className="cl-c"><L zh="// hashmap heavy · GC slow" en="// hashmap heavy · GC slow" /></span>{'\n\n'}
+                  <span className="cl-c"><L zh="// zval = 56 bytes，refcount per value" en="// zval = 56 bytes, refcount per value" /></span>{'\n'}
+                  <span className="cl-c"><L zh="// hashmap heavy，GC slow" en="// hashmap heavy, GC slow" /></span>{'\n\n'}
                   <span className="cl-c"><L zh="// phpng 重设计 → PHP 7 (2015)" en="// phpng redesign → PHP 7 (2015)" /></span>{'\n'}
-                  <span className="cl-c"><L zh="// zval = 16 bytes · 紧凑 union" en="// zval = 16 bytes · compact union" /></span>{'\n'}
+                  <span className="cl-c"><L zh="// zval = 16 bytes，紧凑 union" en="// zval = 16 bytes, compact union" /></span>{'\n'}
                   <span className="cl-c"><L zh="// refcount 移到对象级" en="// refcount moves to the object" /></span>{'\n'}
-                  <span className="cl-c"><L zh="// hashmap 重写 · cache-friendly" en="// hashmap rewritten · cache-friendly" /></span>{'\n'}
+                  <span className="cl-c"><L zh="// hashmap 重写，cache-friendly" en="// hashmap rewritten, cache-friendly" /></span>{'\n'}
                   <span className="cl-c">// — Dmitry Stogov</span>{'\n\n'}
                   <span className="cl-c"><L zh="// 结果: WordPress req/s ≈ 2.0×" en="// Result: WordPress req/s ≈ 2.0×" /></span>{'\n'}
                   <span className="cl-c"><L zh="// HHVM 由领先 → 落后 → 放弃 PHP 兼容" en="// HHVM: leads → falls behind → drops PHP compat" /></span>
@@ -923,53 +923,53 @@ export default function PhpIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    ts: <>Lerdorf · 1994</>,
-                    js: <>Eich · 1995</>,
-                    sw: <>Matsumoto · 1995</> },
+                    ts: <>Lerdorf, 1994</>,
+                    js: <>Eich, 1995</>,
+                    sw: <>Matsumoto, 1995</> },
                   { k: <L zh="设计目标" en="Original goal" />,
                     ts: <L zh="嵌 HTML 跑 CGI" en="Embed in HTML, run as CGI" />,
                     js: <L zh="浏览器交互" en="Browser interactivity" />,
                     sw: <L zh="程序员开心" en="Programmer happiness" /> },
                   { k: <L zh="运行模型" en="Runtime model" />,
-                    ts: <L zh={<><strong>Shared-nothing</strong> · 每请求重启</>} en={<><strong>Shared-nothing</strong> · process-per-request</>} />,
-                    js: <L zh="单进程事件循环" en="Single process · event loop" />,
-                    sw: <L zh="Puma / Unicorn · 多进程" en="Puma / Unicorn · multi-process" /> },
+                    ts: <L zh={<><strong>Shared-nothing</strong> 每请求重启</>} en={<><strong>Shared-nothing</strong> process-per-request</>} />,
+                    js: <L zh="单进程事件循环" en="Single process, event loop" />,
+                    sw: <L zh="Puma / Unicorn，多进程" en="Puma / Unicorn, multi-process" /> },
                   { k: <L zh="部署摩擦" en="Deploy friction" />,
-                    ts: <L zh={<><strong>近零</strong> · FTP 一个文件</>} en={<><strong>Near-zero</strong> · FTP a file</>} />,
-                    js: <L zh="中 · 要 node + pm2" en="Medium · node + pm2 / docker" />,
-                    sw: <L zh="中 · ruby + bundler + puma" en="Medium · ruby + bundler + puma" /> },
+                    ts: <L zh={<><strong>近零</strong> FTP 一个文件</>} en={<><strong>Near-zero</strong> FTP a file</>} />,
+                    js: <L zh="中，要 node + pm2" en="Medium, node + pm2 / docker" />,
+                    sw: <L zh="中，ruby + bundler + puma" en="Medium, ruby + bundler + puma" /> },
                   { k: <L zh="性能 (Web 后端)" en="Performance (web backend)" />,
-                    ts: <L zh={<>PHP 8 JIT · 跟 Node 一档</>} en={<>PHP 8 JIT · same band as Node</>} />,
-                    js: <L zh="V8 · 跟 PHP 一档" en="V8 · same band as PHP" />,
-                    sw: <L zh="慢一点 · YJIT 拉近" en="A touch slower · YJIT closing gap" /> },
+                    ts: <L zh={<>PHP 8 JIT，跟 Node 一档</>} en={<>PHP 8 JIT, same band as Node</>} />,
+                    js: <L zh="V8，跟 PHP 一档" en="V8, same band as PHP" />,
+                    sw: <L zh="慢一点，YJIT 拉近" en="A touch slower, YJIT closing gap" /> },
                   { k: <L zh="类型系统" en="Type system" />,
-                    ts: <L zh={<>可选 · PHP 7+ · 8.x 现代</>} en={<>Optional · since PHP 7 · modern in 8.x</>} />,
+                    ts: <L zh={<>可选，PHP 7+，8.x 现代</>} en={<>Optional, since PHP 7, modern in 8.x</>} />,
                     js: <L zh={<>无 (TS 是另一门语言)</>} en={<>None (TS is a different language)</>} />,
-                    sw: <L zh="Sorbet · RBS · 后加" en="Sorbet · RBS · bolted on" /> },
+                    sw: <L zh="Sorbet，RBS，后加" en="Sorbet, RBS, bolted on" /> },
                   { k: <L zh="主框架" en="Main framework" />,
-                    ts: <L zh="Laravel · Symfony" en="Laravel · Symfony" />,
-                    js: <L zh="Express · NestJS · Next.js" en="Express · NestJS · Next.js" />,
+                    ts: <L zh="Laravel，Symfony" en="Laravel, Symfony" />,
+                    js: <L zh="Express，NestJS，Next.js" en="Express, NestJS, Next.js" />,
                     sw: <L zh="Rails (统治)" en="Rails (dominant)" /> },
                   { k: <L zh="包管理" en="Package manager" />,
-                    ts: <L zh={<>Composer (2012) · Packagist</>} en={<>Composer (2012) · Packagist</>} />,
+                    ts: <L zh={<>Composer (2012)，Packagist</>} en={<>Composer (2012), Packagist</>} />,
                     js: <L zh="npm / pnpm / yarn" en="npm / pnpm / yarn" />,
-                    sw: <L zh="Bundler · RubyGems" en="Bundler · RubyGems" /> },
+                    sw: <L zh="Bundler，RubyGems" en="Bundler, RubyGems" /> },
                   { k: <L zh="Web 份额 (W3Techs 2026)" en="Web share (W3Techs 2026)" />,
                     ts: <L zh={<><strong>~75%</strong></>} en={<><strong>~75%</strong></>} />,
-                    js: <L zh={<>~4% (服务端) · 100% (浏览器)</>} en={<>~4% (server) · 100% (browser)</>} />,
+                    js: <L zh={<>~4% (服务端)，100% (浏览器)</>} en={<>~4% (server), 100% (browser)</>} />,
                     sw: <L zh={<>~5%</>} en={<>~5%</>} /> },
                   { k: <L zh="代表项目" en="Flagship projects" />,
-                    ts: <L zh="WordPress · Wikipedia · Drupal" en="WordPress · Wikipedia · Drupal" />,
-                    js: <L zh="React · 服务端: Vercel / Netlify" en="React · server: Vercel / Netlify" />,
-                    sw: <L zh="GitHub · Shopify · Basecamp" en="GitHub · Shopify · Basecamp" /> },
+                    ts: <L zh="WordPress，Wikipedia，Drupal" en="WordPress, Wikipedia, Drupal" />,
+                    js: <L zh="React，服务端: Vercel / Netlify" en="React, server: Vercel / Netlify" />,
+                    sw: <L zh="GitHub，Shopify，Basecamp" en="GitHub, Shopify, Basecamp" /> },
                   { k: <L zh="并发模型" en="Concurrency model" />,
-                    ts: <L zh={<>无 (但 Fibers 8.1+ · amphp / ReactPHP)</>} en={<>None (but Fibers 8.1+ · amphp / ReactPHP)</>} />,
+                    ts: <L zh={<>无 (但 Fibers 8.1+，amphp / ReactPHP)</>} en={<>None (but Fibers 8.1+, amphp / ReactPHP)</>} />,
                     js: <L zh="原生 async / Promise" en="Native async / Promise" />,
-                    sw: <L zh="Fibers · Ractor · Async" en="Fibers · Ractor · Async" /> },
+                    sw: <L zh="Fibers，Ractor，Async" en="Fibers, Ractor, Async" /> },
                   { k: <L zh="社区氛围" en="Community vibe" />,
-                    ts: <L zh="工程实用 · 不追潮" en="Practical engineering · low hype" />,
-                    js: <L zh="变化快 · 框架轮替" en="Fast-moving · framework churn" />,
-                    sw: <L zh="DHH · Rails 统一" en="DHH · Rails-unified" /> },
+                    ts: <L zh="工程实用，不追潮" en="Practical engineering, low hype" />,
+                    js: <L zh="变化快，框架轮替" en="Fast-moving, framework churn" />,
+                    sw: <L zh="DHH，Rails 统一" en="DHH, Rails-unified" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -1012,7 +1012,7 @@ export default function PhpIntroPage() {
               <ul>
                 <li><a href="https://www.php.net" target="_blank" rel="noopener">php.net</a></li>
                 <li><a href="https://wiki.php.net" target="_blank" rel="noopener">wiki.php.net</a></li>
-                <li><a href="https://github.com/php/php-src" target="_blank" rel="noopener">GitHub · php/php-src</a></li>
+                <li><a href="https://github.com/php/php-src" target="_blank" rel="noopener">GitHub, php/php-src</a></li>
                 <li><a href="https://www.php.net/manual/en/" target="_blank" rel="noopener"><L zh="官方手册" en="Manual" /></a></li>
                 <li><a href="https://thephp.foundation" target="_blank" rel="noopener">PHP Foundation</a></li>
               </ul>
@@ -1030,10 +1030,10 @@ export default function PhpIntroPage() {
             <div className="footer-col">
               <h4><L zh="数据来源" en="Data Sources" /></h4>
               <ul>
-                <li><a href="https://w3techs.com/technologies/overview/programming_language" target="_blank" rel="noopener">W3Techs · server-side</a></li>
+                <li><a href="https://w3techs.com/technologies/overview/programming_language" target="_blank" rel="noopener">W3Techs, server-side</a></li>
                 <li><a href="https://www.tiobe.com/tiobe-index/" target="_blank" rel="noopener">TIOBE Index</a></li>
-                <li><a href="https://eev.ee/blog/2012/04/09/php-a-fractal-of-bad-design/" target="_blank" rel="noopener"><L zh={'Eevee · "fractal" 文'} en={'Eevee · "fractal" essay'} /></a></li>
-                <li><a href="https://stitcher.io/blog/php-in-2024" target="_blank" rel="noopener">stitcher.io · PHP recent</a></li>
+                <li><a href="https://eev.ee/blog/2012/04/09/php-a-fractal-of-bad-design/" target="_blank" rel="noopener"><L zh={'Eevee，"fractal" 文'} en={'Eevee, "fractal" essay'} /></a></li>
+                <li><a href="https://stitcher.io/blog/php-in-2024" target="_blank" rel="noopener">stitcher.io, PHP recent</a></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -1047,7 +1047,7 @@ export default function PhpIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="php" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'<?php echo "still here, 30 years on"; ?>'}</code></p>
             </div>
           </div>

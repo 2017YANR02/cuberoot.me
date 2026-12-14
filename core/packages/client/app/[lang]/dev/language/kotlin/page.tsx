@@ -24,37 +24,37 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>JetBrains kicks off the project</>, desc: <>The JetBrains team in St. Petersburg starts an internal project: find a language that is "<strong>better than Java</strong>" yet 100% interoperable with Java for their own million-line IntelliJ IDEA codebase. The codename is taken from <strong>Kotlin Island</strong> near St. Petersburg — echoing Java island and Scala island.</> },
   },
   {
-    year: <>2011<small>·07</small></>,
+    year: <>2011<small>-07</small></>,
     zh: { title: <>项目公开</>, desc: <>7 月 22 日，JetBrains 在 JVM Language Summit 上公开 Kotlin。第一次亮相就明确两条底线：<strong>静态类型</strong>、<strong>与 Java 互操作不打折</strong>。Java 圈反应平淡——又一个 JVM 上的"Better Java"，前面已经有 Scala / Groovy / Clojure。</> },
     en: { title: <>Public reveal</>, desc: <>July 22nd, JetBrains announces Kotlin at the JVM Language Summit. Two non-negotiables on day one: <strong>static typing</strong> and <strong>full Java interop</strong>. The Java world shrugs — yet another "Better Java" on the JVM, alongside Scala, Groovy and Clojure.</> },
   },
   {
-    year: <>2012<small>·02</small></>,
+    year: <>2012<small>-02</small></>,
     zh: { title: <>开源</>, desc: <>编译器代码以 Apache 2.0 协议放上 GitHub。这一步把 Kotlin 从"JetBrains 内部玩具"变成了一个真正的开源语言，外界可以贡献、可以审 commit。</> },
     en: { title: <>Open-sourced</>, desc: <>The compiler hits GitHub under Apache 2.0. This is the moment Kotlin stops being a JetBrains internal toy — outside contributors can read commits, file PRs, watch the language evolve in the open.</> },
   },
   {
-    year: <>2016<small>·02·15</small></>, highlight: true,
+    year: <>2016<small>-02-15</small></>, highlight: true,
     zh: { title: <>1.0 稳定版</>, desc: <>2 月 15 日，<strong>Kotlin 1.0</strong> 发布。从此向后兼容承诺生效：写 1.0 的代码，未来所有版本都能编。Andrey Breslav（首席语言设计师）的演讲主题：<em>"我们做了一门务实的语言，不是研究项目"</em>。</> },
     en: { title: <>1.0 ships stable</>, desc: <>February 15th: <strong>Kotlin 1.0</strong> arrives. Backward compatibility kicks in — code written for 1.0 will compile on every future version. Andrey Breslav (lead language designer) frames it as <em>"a pragmatic language, not a research project."</em></> },
   },
   {
-    year: <>2017<small>·05</small></>, highlight: true,
+    year: <>2017<small>-05</small></>, highlight: true,
     zh: { title: <>Google I/O — Android 一等公民</>, desc: <>5 月 17 日 Google I/O。<strong>Google 宣布 Kotlin 成为 Android 官方支持语言</strong>。这一刻 Kotlin 从"又一个 JVM 玩具"变成"地球上最大的移动平台的官方语言"。Android Studio 直接内置 Kotlin 工具链。</> },
     en: { title: <>Google I/O — first-class on Android</>, desc: <>May 17th, Google I/O. <strong>Google declares Kotlin an officially supported language for Android</strong>. Overnight, Kotlin goes from "another JVM toy" to "the official language of the largest mobile platform on Earth." Kotlin tooling is bundled into Android Studio.</> },
   },
   {
-    year: <>2018<small>·10</small></>,
+    year: <>2018<small>-10</small></>,
     zh: { title: <>1.3 — 协程稳定</>, desc: <>10 月 29 日 Kotlin 1.3 发布，<code>suspend</code> 关键字与协程库（<code>kotlinx.coroutines</code>）正式进入 stable。<strong>结构化并发</strong>这一概念被 Kotlin 团队推到主流：协程的生命周期由作用域管理，不会像 GoLang goroutine 那样泄漏。</> },
     en: { title: <>1.3 — coroutines stable</>, desc: <>October 29th, Kotlin 1.3. The <code>suspend</code> keyword and <code>kotlinx.coroutines</code> ship as stable. <strong>Structured concurrency</strong> — coroutine lifetimes scoped, no goroutine-style leaks — is popularised by the Kotlin team.</> },
   },
   {
-    year: <>2019<small>·05</small></>, highlight: true,
+    year: <>2019<small>-05</small></>, highlight: true,
     zh: { title: <>Google I/O — "Kotlin-first" for Android</>, desc: <>5 月 7 日 I/O 19。Google 正式表态：<strong>Android 开发推荐使用 Kotlin</strong>。所有官方文档、samples、教程切到 Kotlin。这是从"支持"到"主推"的质变。同年统计：50% 以上的 Android 专业开发者已用 Kotlin。</> },
     en: { title: <>Google I/O — Kotlin-first for Android</>, desc: <>May 7th, I/O 19. Google goes from "supported" to <strong>recommended</strong>: official docs, samples and tutorials all switch to Kotlin. By year-end surveys, over 50% of professional Android developers are on Kotlin.</> },
   },
   {
-    year: <>2020<small>·08</small></>,
+    year: <>2020<small>-08</small></>,
     zh: { title: <>Spring Framework 一等公民</>, desc: <>Spring 5 起为 Kotlin 提供官方扩展，2020 后整个 Spring 生态（Spring Boot / WebFlux / Data）原生支持 Kotlin DSL、null safety、协程。Kotlin 的影响力从 Android 客户端正式跨到了 JVM 服务端。</> },
     en: { title: <>Spring Framework first-class</>, desc: <>Spring 5 onwards ships official Kotlin extensions; by 2020 the whole Spring ecosystem (Boot / WebFlux / Data) supports Kotlin DSLs, null safety and coroutines natively. Kotlin's reach spreads from Android clients to JVM backends.</> },
   },
@@ -64,19 +64,19 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Compose Multiplatform alpha</>, desc: <>JetBrains ports Google's Jetpack Compose (Android's declarative UI) to Desktop and Web as <strong>Compose Multiplatform</strong>. The same <code>@Composable</code> Kotlin function targets Android, Desktop and Web.</> },
   },
   {
-    year: <>2023<small>·11</small></>, highlight: true,
+    year: <>2023<small>-11</small></>, highlight: true,
     zh: { title: <>1.9.20 — Kotlin Multiplatform 稳定</>, desc: <>11 月 1 日。<strong>KMP（Kotlin Multiplatform）</strong>正式 stable。一份 Kotlin 共享层，分别编出 JVM bytecode（Android）/ native（iOS、Linux、macOS）/ JS（Web），共享业务逻辑、各端原生 UI——业界第一次有了"<em>不强迫统一 UI</em>"的跨平台方案。</> },
     en: { title: <>1.9.20 — Kotlin Multiplatform stable</>, desc: <>November 1st. <strong>KMP (Kotlin Multiplatform)</strong> goes stable. One Kotlin shared layer compiles to JVM bytecode (Android), native (iOS, Linux, macOS) and JS (Web). Share business logic, keep native UI per platform — the first cross-platform story that <em>doesn't force one UI to rule them all</em>.</> },
   },
   {
-    year: <>2024<small>·05</small></>, highlight: true,
+    year: <>2024<small>-05</small></>, highlight: true,
     zh: { title: <>Compose Multiplatform for iOS stable + K2 编译器</>, desc: <>5 月，<strong>Compose Multiplatform for iOS</strong> 进入 stable——一份 Kotlin Compose 同时跑 Android、iOS、桌面、Web。同年 Kotlin 2.0 发布，<strong>K2 编译器</strong>正式 stable，类型推断比 K1 快 ~2×、为 KMP 与未来语法演进打基础。</> },
     en: { title: <>Compose Multiplatform for iOS stable + K2 compiler</>, desc: <>May. <strong>Compose Multiplatform for iOS</strong> hits stable — one Kotlin Compose codebase running on Android, iOS, Desktop and Web. Kotlin 2.0 ships the same year with the <strong>K2 compiler</strong> stable; type inference roughly 2× faster than K1 and the foundation for KMP plus future syntax evolution.</> },
   },
   {
     year: '2025',
-    zh: { title: <>2.x · KMP / Compose 全面铺开</>, desc: <>Kotlin 进入 2.x 时代。Cash App / Square 把核心交易共享层用 KMP；Netflix / Pinterest / Trello / Airbnb 的 Android 全 Kotlin。Spring Boot 3.x 文档把 Kotlin 与 Java 平起平坐。Compose for Web（基于 K/Wasm）落地，Kotlin 在浏览器里也开始<strong>吃 Wasm</strong>。</> },
-    en: { title: <>2.x · KMP / Compose go mainstream</>, desc: <>Kotlin is squarely in 2.x. Cash App / Square move core transaction logic to KMP; Netflix / Pinterest / Trello / Airbnb run pure-Kotlin Android. Spring Boot 3.x docs put Kotlin on equal footing with Java. Compose for Web (built on K/Wasm) lands — Kotlin starts <strong>eating WebAssembly</strong> too.</> },
+    zh: { title: <>2.x，KMP / Compose 全面铺开</>, desc: <>Kotlin 进入 2.x 时代。Cash App / Square 把核心交易共享层用 KMP；Netflix / Pinterest / Trello / Airbnb 的 Android 全 Kotlin。Spring Boot 3.x 文档把 Kotlin 与 Java 平起平坐。Compose for Web（基于 K/Wasm）落地，Kotlin 在浏览器里也开始<strong>吃 Wasm</strong>。</> },
+    en: { title: <>2.x, KMP / Compose go mainstream</>, desc: <>Kotlin is squarely in 2.x. Cash App / Square move core transaction logic to KMP; Netflix / Pinterest / Trello / Airbnb run pure-Kotlin Android. Spring Boot 3.x docs put Kotlin on equal footing with Java. Compose for Web (built on K/Wasm) lands — Kotlin starts <strong>eating WebAssembly</strong> too.</> },
   },
 ];
 
@@ -314,7 +314,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://airbnb.com',
     zhName: 'Airbnb', enName: 'Airbnb',
-    zhNote: 'Android Kotlin · Mavericks 框架', enNote: 'Android Kotlin · Mavericks framework',
+    zhNote: 'Android Kotlin，Mavericks 框架', enNote: 'Android Kotlin, Mavericks framework',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 12 C30 12 12 50 28 75 C36 88 50 90 50 75 C50 60 38 55 38 45 C38 35 43 28 50 28 C57 28 62 35 62 45 C62 55 50 60 50 75 C50 90 64 88 72 75 C88 50 70 12 50 12 Z" fill="#FF5A5F"/></svg>,
   },
   {
@@ -338,18 +338,18 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/JetBrains/kotlin',
     zhName: 'GitHub', enName: 'GitHub',
-    zhNote: 'JetBrains/kotlin · 开源主仓', enNote: 'JetBrains/kotlin · main repo',
+    zhNote: 'JetBrains/kotlin，开源主仓', enNote: 'JetBrains/kotlin, main repo',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#181717"/><path d="M50 18 C32 18 18 32 18 50 C18 64 27 76 40 80 V73 C32 75 30 70 30 70 C28 66 26 65 26 65 C23 63 26 63 26 63 C29 63 31 66 31 66 C34 71 39 70 41 69 C42 67 43 65 44 64 C36 63 28 60 28 47 C28 43 29 40 31 38 C31 37 30 33 32 28 C32 28 35 27 41 31 C44 30 47 30 50 30 C53 30 56 30 59 31 C65 27 68 28 68 28 C70 33 69 37 69 38 C71 40 72 43 72 47 C72 60 64 63 56 64 C58 65 59 67 59 70 V80 C72 76 82 64 82 50 C82 32 68 18 50 18 Z" fill="#fff"/></svg>,
   },
 ];
 
 interface AdoptItem { name: string; zhDesc: string; enDesc: string }
 const ADOPT_TOOLS: AdoptItem[] = [
-  { name: 'Cash App',        zhDesc: 'Square · KMP 共享核心交易层', enDesc: 'Square · KMP-powered core' },
+  { name: 'Cash App',        zhDesc: 'Square，KMP 共享核心交易层', enDesc: 'Square, KMP-powered core' },
   { name: 'Netflix',         zhDesc: 'Android 全 Kotlin', enDesc: 'Android, all Kotlin' },
   { name: 'Pinterest',       zhDesc: 'Android Kotlin 化迁移', enDesc: 'Migrated Android to Kotlin' },
-  { name: 'Trello',          zhDesc: 'Atlassian · 早期采用者', enDesc: 'Atlassian · early adopter' },
-  { name: 'Airbnb',          zhDesc: 'Android · Mavericks', enDesc: 'Android · Mavericks' },
+  { name: 'Trello',          zhDesc: 'Atlassian，早期采用者', enDesc: 'Atlassian, early adopter' },
+  { name: 'Airbnb',          zhDesc: 'Android，Mavericks', enDesc: 'Android, Mavericks' },
   { name: 'Uber',            zhDesc: 'Android Kotlin', enDesc: 'Android Kotlin' },
   { name: 'Slack (mobile)',  zhDesc: '客户端 Kotlin', enDesc: 'Mobile Kotlin' },
   { name: 'Gradle',          zhDesc: 'Kotlin DSL 默认构建脚本', enDesc: 'Kotlin DSL build scripts' },
@@ -359,7 +359,7 @@ const ADOPT_TOOLS: AdoptItem[] = [
   { name: 'Android Studio',  zhDesc: '官方开发工具', enDesc: 'Official IDE' },
   { name: 'Coil / Ktor / Exposed', zhDesc: 'Kotlin-first 库矩阵', enDesc: 'Kotlin-first library suite' },
   { name: 'Arrow',           zhDesc: 'Kotlin 函数式扩展', enDesc: 'FP extensions for Kotlin' },
-  { name: 'Compose for Web', zhDesc: 'K/Wasm · 浏览器原生', enDesc: 'K/Wasm · runs in the browser' },
+  { name: 'Compose for Web', zhDesc: 'K/Wasm，浏览器原生', enDesc: 'K/Wasm, runs in the browser' },
   { name: 'Touchlab Kermit', zhDesc: 'KMP 多端日志库', enDesc: 'KMP cross-platform logging' },
 ];
 
@@ -373,7 +373,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2024</>, hot: true, big: true,
+    tag: <>HOT 2024</>, hot: true, big: true,
     zh: {
       title: <>Compose Multiplatform for iOS — stable</>,
       body: (<>
@@ -468,7 +468,7 @@ export default function KotlinIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2010 — 2026 · JetBrains · St. Petersburg, Kotlin Island</div>
+            <div className="hero-tag">// 2010 — 2026, JetBrains, St. Petersburg, Kotlin Island</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="kotlin" size={44} /></div>
               <h1 className="dev-page-title">Kotlin</h1>
@@ -690,7 +690,7 @@ export default function KotlinIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Andrey Breslav</span>
-                <span className="quote-context"><L zh="Kotlin 首席语言设计师 (2010–2020) · KotlinConf" en="Kotlin Lead Language Designer (2010–2020) · KotlinConf" /></span>
+                <span className="quote-context"><L zh="Kotlin 首席语言设计师 (2010–2020)，KotlinConf" en="Kotlin Lead Language Designer (2010–2020), KotlinConf" /></span>
               </footer>
             </blockquote>
 
@@ -707,8 +707,8 @@ export default function KotlinIntroPage() {
                 <div className="ai-stat-num">4<small> targets</small></div>
                 <div className="ai-stat-h"><L zh="Compose Multiplatform 同跑端数" en="Compose Multiplatform target count" /></div>
                 <p><L
-                  zh={<>2024-05 起 stable：<strong>Android · iOS · Desktop · Web</strong>。一份 Kotlin <code>@Composable</code>，四端 UI 同时给出。iOS 端走 Kotlin/Native 编 LLVM 直出二进制——不是 RN 那种 JS 桥。</>}
-                  en={<>Stable since 2024-05: <strong>Android · iOS · Desktop · Web</strong>. One Kotlin <code>@Composable</code>, UI on all four. iOS uses Kotlin/Native compiling through LLVM to a real binary — not an RN-style JS bridge.</>}
+                  zh={<>2024-05 起 stable：<strong>Android，iOS，Desktop，Web</strong>。一份 Kotlin <code>@Composable</code>，四端 UI 同时给出。iOS 端走 Kotlin/Native 编 LLVM 直出二进制——不是 RN 那种 JS 桥。</>}
+                  en={<>Stable since 2024-05: <strong>Android, iOS, Desktop, Web</strong>. One Kotlin <code>@Composable</code>, UI on all four. iOS uses Kotlin/Native compiling through LLVM to a real binary — not an RN-style JS bridge.</>}
                 /></p>
               </div>
               <div className="ai-stat">
@@ -731,8 +731,8 @@ export default function KotlinIntroPage() {
                     en={<>JetBrains ported Google's Jetpack Compose (Android's declarative UI) to Desktop, iOS, and Web. The same Kotlin <code>@Composable</code> function compiles <strong>natively</strong> per target: Android uses JVM bytecode; iOS uses Kotlin/Native through LLVM; Desktop runs JVM; Web runs K/Wasm.</>}
                   /></p>
                   <ul className="spotlight-list">
-                    <li><strong>Kotlin/JVM</strong> — <L zh="Android · 桌面 · 服务端" en="Android · Desktop · server" /></li>
-                    <li><strong>Kotlin/Native</strong> — <L zh="iOS · macOS · Linux · Windows，编 LLVM 直出二进制" en="iOS · macOS · Linux · Windows — straight to LLVM binary" /></li>
+                    <li><strong>Kotlin/JVM</strong> — <L zh="Android，桌面，服务端" en="Android, Desktop, server" /></li>
+                    <li><strong>Kotlin/Native</strong> — <L zh="iOS，macOS，Linux，Windows，编 LLVM 直出二进制" en="iOS, macOS, Linux, Windows — straight to LLVM binary" /></li>
                     <li><strong>Kotlin/Wasm</strong> — <L zh="浏览器原生，性能近原生" en="Browser-native, near-native performance" /></li>
                     <li><strong>expect / actual</strong> — <L zh="平台差异点显式声明，编译时归位" en="Per-platform differences declared explicitly, resolved at compile time" /></li>
                   </ul>
@@ -841,12 +841,12 @@ export default function KotlinIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    js: <>Sun · 1995</>,
-                    ts: <>JetBrains · 2010</>,
-                    sw: <>Apple · 2014</> },
+                    js: <>Sun, 1995</>,
+                    ts: <>JetBrains, 2010</>,
+                    sw: <>Apple, 2014</> },
                   { k: <L zh="主要平台" en="Primary platform" />,
                     js: <L zh="JVM (服务端 / Android)" en="JVM (server / Android)" />,
-                    ts: <L zh="JVM / Android · KMP 跨端" en="JVM / Android · KMP cross-platform" />,
+                    ts: <L zh="JVM / Android，KMP 跨端" en="JVM / Android, KMP cross-platform" />,
                     sw: <L zh="iOS / macOS / Apple" en="iOS / macOS / Apple" /> },
                   { k: <L zh="Null 安全" en="Null safety" />,
                     js: <L zh="到处可能 NPE" en="NPE everywhere" />,
@@ -854,40 +854,40 @@ export default function KotlinIntroPage() {
                     sw: <><code>T?</code> / <code>T</code></> },
                   { k: <L zh="数据类" en="Value class" />,
                     js: <L zh={<>Java 14 起有 <code>record</code></>} en={<>Java 14+ has <code>record</code></>} />,
-                    ts: <><code>data class</code> · 2016 起</>,
+                    ts: <><code>data class</code> 2016 起</>,
                     sw: <><code>struct</code></> },
                   { k: <L zh="协程 / async" en="Coroutines / async" />,
                     js: <L zh={<>Java 21+ <code>virtual threads</code></>} en={<>Java 21+ virtual threads</>} />,
-                    ts: <L zh={<><code>suspend</code> / <code>Flow</code> · 结构化并发</>} en={<><code>suspend</code> / <code>Flow</code> · structured concurrency</>} />,
-                    sw: <><code>async / await</code> · <code>Task</code></> },
+                    ts: <L zh={<><code>suspend</code> / <code>Flow</code> 结构化并发</>} en={<><code>suspend</code> / <code>Flow</code> structured concurrency</>} />,
+                    sw: <><code>async / await</code>&ensp;<code>Task</code></> },
                   { k: <L zh="模式匹配" en="Pattern matching" />,
                     js: <L zh={<>Java 21+ <code>switch</code> 模式</>} en={<>Java 21+ switch patterns</>} />,
-                    ts: <><code>when</code> · sealed 穷尽</>,
-                    sw: <><code>switch</code> · enum + associated</> },
+                    ts: <><code>when</code> sealed 穷尽</>,
+                    sw: <><code>switch</code> enum + associated</> },
                   { k: <L zh="扩展函数" en="Extension methods" />,
                     js: <L zh="无（要包装类）" en="None (need wrapper classes)" />,
                     ts: <L zh={<><code>fun T.foo()</code></>} en={<><code>fun T.foo()</code></>} />,
                     sw: <L zh={<><code>extension</code></>} en={<><code>extension</code></>} /> },
                   { k: <L zh="互操作" en="Interop" />,
-                    js: <L zh="JVM 一切 · 老牌" en="Everything on JVM · the elder" />,
+                    js: <L zh="JVM 一切，老牌" en="Everything on JVM, the elder" />,
                     ts: <L zh={<>Java <strong>100%</strong> 互通</>} en={<><strong>100%</strong> Java interop</>} />,
                     sw: <L zh={<>Objective-C <strong>100%</strong>，C/C++ 需 bridging header</>} en={<>100% Objective-C; C/C++ via bridging header</>} /> },
                   { k: <L zh="跨端故事" en="Cross-platform" />,
                     js: <L zh="JVM 内即跨端" en="Cross-platform within JVM only" />,
-                    ts: <L zh="KMP · 4 端共享" en="KMP · 4 targets shared" />,
+                    ts: <L zh="KMP，4 端共享" en="KMP, 4 targets shared" />,
                     sw: <L zh="基本 Apple 内（Linux 实验）" en="Mostly Apple (Linux experimental)" /> },
                   { k: <L zh="样板代码" en="Boilerplate" />,
                     js: <L zh="多（getter/setter/equals）" en="High (getters / setters / equals)" />,
                     ts: <L zh="少（data class / val / Lambda）" en="Low (data class / val / lambdas)" />,
                     sw: <L zh="少（struct / 自动 init）" en="Low (struct / auto init)" /> },
                   { k: <L zh="UI 框架" en="UI framework" />,
-                    js: <L zh="Swing · JavaFX · Android" en="Swing · JavaFX · Android" />,
-                    ts: <L zh="Jetpack Compose · Compose MP" en="Jetpack Compose · Compose MP" />,
+                    js: <L zh="Swing，JavaFX，Android" en="Swing, JavaFX, Android" />,
+                    ts: <L zh="Jetpack Compose，Compose MP" en="Jetpack Compose, Compose MP" />,
                     sw: <L zh="SwiftUI" en="SwiftUI" /> },
                   { k: <L zh="构建工具" en="Build tool" />,
                     js: <L zh="Maven / Gradle (Groovy)" en="Maven / Gradle (Groovy)" />,
                     ts: <L zh="Gradle Kotlin DSL" en="Gradle Kotlin DSL" />,
-                    sw: <L zh="Xcode · SwiftPM" en="Xcode · SwiftPM" /> },
+                    sw: <L zh="Xcode，SwiftPM" en="Xcode, SwiftPM" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -947,7 +947,7 @@ export default function KotlinIntroPage() {
             <div className="footer-col">
               <h4><L zh="生态 / 数据" en="Ecosystem / Data" /></h4>
               <ul>
-                <li><a href="https://developer.android.com/kotlin" target="_blank" rel="noopener">Android · Kotlin</a></li>
+                <li><a href="https://developer.android.com/kotlin" target="_blank" rel="noopener">Android, Kotlin</a></li>
                 <li><a href="https://spring.io/guides/tutorials/spring-boot-kotlin" target="_blank" rel="noopener">Spring Boot + Kotlin</a></li>
                 <li><a href="https://ktor.io" target="_blank" rel="noopener">Ktor</a></li>
                 <li><a href="https://kotlinlang.org/docs/wasm-overview.html" target="_blank" rel="noopener">Kotlin/Wasm</a></li>
@@ -957,7 +957,7 @@ export default function KotlinIntroPage() {
             <div className="footer-col">
               <h4><L zh="生产案例" en="Production Cases" /></h4>
               <ul>
-                <li><a href="https://cashapp.github.io" target="_blank" rel="noopener">Cash App · KMP</a></li>
+                <li><a href="https://cashapp.github.io" target="_blank" rel="noopener">Cash App, KMP</a></li>
                 <li><a href="https://netflixtechblog.com" target="_blank" rel="noopener">Netflix Tech Blog</a></li>
                 <li><a href="https://medium.com/airbnb-engineering" target="_blank" rel="noopener">Airbnb Engineering</a></li>
                 <li><a href="https://kotlinlang.org/lp/multiplatform/case-studies/" target="_blank" rel="noopener">KMP Case Studies</a></li>
@@ -965,7 +965,7 @@ export default function KotlinIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="kotlin" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`val future: Deferred<Multiplatform> = async { ecosystem }`}</code></p>
             </div>
           </div>

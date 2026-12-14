@@ -399,7 +399,7 @@ export default function CompareAo5Page() {
 
           <div className="compare-heading">
             <div className="compare-tag">
-              <L zh="// WCA Ao5 · 17 Languages · 1 Algorithm" en="// WCA Ao5 · 17 Languages · 1 Algorithm" />
+              <L zh="// WCA Ao5，17 Languages，1 Algorithm" en="// WCA Ao5, 17 Languages, 1 Algorithm" />
             </div>
             <h1 className="dev-page-title">
               <L
@@ -515,7 +515,6 @@ export default function CompareAo5Page() {
         <footer className="compare-foot">
           <div className="compare-foot-line">
             <L zh="想看更多对比示例?" en="Want more comparison examples?" />
-            <span className="compare-meta-dot">·</span>
             <Link href="/dev/language"><L zh="回 /dev/language 主页" en="Back to /dev/language" /></Link>
           </div>
           <p className="compare-foot-note">

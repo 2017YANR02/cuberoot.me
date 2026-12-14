@@ -24,62 +24,62 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Chris Lattner submits the LLVM thesis</>, desc: <>His UIUC master's thesis: <strong>"LLVM: A Compilation Framework for Lifelong Program Analysis &amp; Transformation"</strong>. The infra it laid down became the substrate for the next two decades of Lattner's work — Clang, Swift, MLIR, and finally Mojo. <em>The origin of the whole line</em>.</> },
   },
   {
-    year: <>2014<small>·06</small></>,
+    year: <>2014<small>-06</small></>,
     zh: { title: <>WWDC: Swift 上线</>, desc: <>Lattner 在 Apple 主导的"现代替代 ObjC"项目终于公开 (<a href="/dev/swift">/dev/swift</a>)。Swift 后来成了 Apple 全栈语言。Lattner 留到 2017。<em>这是他第二门让世界改观的语言, 第三门是 Mojo</em>。</> },
     en: { title: <>WWDC: Swift ships</>, desc: <>The "modern Objective-C replacement" Lattner led inside Apple goes public (<a href="/dev/swift">/dev/swift</a>). Swift becomes Apple's full-stack language. Lattner stays through 2017. <em>It is his second language to reshape an industry; Mojo is the third</em>.</> },
   },
   {
-    year: <>2017<small>·01</small></>,
+    year: <>2017<small>-01</small></>,
     zh: { title: <>Lattner → Tesla → Google Brain</>, desc: <>1 月去 Tesla 任 Autopilot VP，半年后辞职。秋天加入 <strong>Google Brain</strong> 做 TPU 编译器基础设施——<strong>MLIR</strong> 在这里诞生。MLIR 是 Mojo 的<strong>直接技术种子</strong>: 多层 IR、可扩展方言、为异构硬件而生。</> },
     en: { title: <>Lattner → Tesla → Google Brain</>, desc: <>January: he joins Tesla as VP of Autopilot, then resigns six months later. Autumn: he lands at <strong>Google Brain</strong> on TPU compiler infrastructure — where <strong>MLIR</strong> is born. MLIR is the <strong>direct technical seed</strong> of Mojo: multi-level IR, extensible dialects, designed for heterogeneous hardware.</> },
   },
   {
-    year: <>2022<small>·01</small></>, highlight: true,
+    year: <>2022<small>-01</small></>, highlight: true,
     zh: { title: <>Modular 成立</>, desc: <>Lattner 与前 Google ML 编译器组 <strong>Tim Davis</strong> 共同创立 <strong>Modular</strong>。目标朴素到挑衅: <strong>"AI 不应该被 CUDA + Python 锁死"</strong>。第一批工程师全部从 Google / Apple / SiFive 编译器圈过来。</> },
     en: { title: <>Modular is founded</>, desc: <>Lattner and ex-Google ML-compiler lead <strong>Tim Davis</strong> co-found <strong>Modular</strong>. The mission is bluntly simple: <strong>"AI shouldn't be locked into CUDA + Python."</strong> Early engineers come from Google, Apple and SiFive's compiler crowd.</> },
   },
   {
-    year: <>2023<small>·05·02</small></>, highlight: true,
+    year: <>2023<small>-05-02</small></>, highlight: true,
     zh: { title: <>Mojo 在 Modular Keynote 上首次公开</>, desc: <>定位三句话讲完: <strong>Python 的语法 / C 的速度 / MLIR 作 IR</strong>。首场公开 demo 把朴素 Python 矩阵乘法在同一台机器上跑出 <strong>35,000×</strong> 加速 — 数字震到全场。AI 圈一夜知道这个名字。</> },
     en: { title: <>Mojo unveiled at Modular's keynote</>, desc: <>Three-line pitch: <strong>Python syntax, C-class speed, MLIR for the IR</strong>. The first demo runs a naive Python matmul <strong>35,000× faster</strong> on the same hardware — the number stuns the room. The AI world learns the name overnight.</> },
   },
   {
-    year: <>2023<small>·09</small></>,
+    year: <>2023<small>-09</small></>,
     zh: { title: <>Mojo SDK 0.1 — 第一次能下载</>, desc: <>9 月放出 0.1 SDK, <strong>仅 Linux</strong>, 注册排队拿 license。语言 surface 还在乱跳, 但<strong>第一次可以本机跑</strong>。早期玩家以 ML 工程师 + 编译器 hobbyist 为主。</> },
     en: { title: <>Mojo SDK 0.1 — first downloadable build</>, desc: <>The 0.1 SDK ships in September, <strong>Linux only</strong>, behind a license waitlist. The language surface is still volatile, but <strong>you can finally run it locally</strong>. The early crowd is ML engineers plus compiler hobbyists.</> },
   },
   {
-    year: <>2024<small>·01</small></>,
+    year: <>2024<small>-01</small></>,
     zh: { title: <>macOS 支持</>, desc: <>Mojo 落地 Apple Silicon。M 系列芯片是 LLVM/MLIR codegen 的甜蜜点; 苹果机器上能跑意味着<strong>开发者电脑数量瞬间翻倍</strong>。社区开始有非 Linux 的 issue 涌入。</> },
     en: { title: <>macOS support</>, desc: <>Mojo lands on Apple Silicon. M-series chips are sweet-spot targets for LLVM/MLIR codegen; "runs on a Mac" instantly <strong>doubles the developer hardware base</strong>. The first wave of non-Linux issues hits the tracker.</> },
   },
   {
-    year: <>2024<small>·03·29</small></>, highlight: true,
+    year: <>2024<small>-03-29</small></>, highlight: true,
     zh: { title: <>标准库开源 (Apache 2.0)</>, desc: <>3 月 29 日, Modular 把 <strong>stdlib 开源</strong>到 <code>modularml/mojo</code>。<em>编译器仍然闭源</em>——这条策略和早期 Swift 一样: 先把库交给社区改, 再考虑工具链。一周内 GitHub 有 ~100 个外部 PR。</> },
     en: { title: <>Standard library open-sourced (Apache 2.0)</>, desc: <>March 29: Modular open-sources the <strong>stdlib</strong> on <code>modularml/mojo</code>. <em>The compiler stays closed for now</em> — same playbook as early Swift: hand the library to the community first, decide on the toolchain later. ~100 outside PRs land within a week.</> },
   },
   {
-    year: <>2024<small>·08</small></>,
+    year: <>2024<small>-08</small></>,
     zh: { title: <>Mojo 24.4 — ownership 大改版</>, desc: <>把 Rust 风的所有权语义重做了一遍: <code>borrow</code> / <code>inout</code> / <code>owned</code> 作为参数注解, <strong>显式标注、不靠推断</strong>。同时 <code>Reference[T]</code> 类型整齐化。社区第一次感到"语言开始定型"。</> },
     en: { title: <>Mojo 24.4 — ownership overhaul</>, desc: <>The Rust-flavoured ownership story gets a thorough rework: <code>borrow</code> / <code>inout</code> / <code>owned</code> become parameter conventions, <strong>explicitly annotated rather than inferred</strong>. The <code>Reference[T]</code> type lines up at the same time. The community senses the language is "starting to set."</> },
   },
   {
-    year: <>2024<small>·09</small></>, highlight: true,
+    year: <>2024<small>-09</small></>, highlight: true,
     zh: { title: <>GPU kernels 上线 — H100 / A100</>, desc: <>Mojo 第一次给 NVIDIA H100 / A100 出 codegen, 路径是 <strong>MLIR → PTX</strong>。这是"<strong>不依赖 CUDA C++ 也能写 GPU 内核</strong>"的<strong>第一次真兑现</strong>; 此前的 Triton (OpenAI) 走 Python AST, 路线不同。</> },
     en: { title: <>GPU kernels land — H100 / A100</>, desc: <>The first NVIDIA H100 / A100 codegen ships, via the <strong>MLIR → PTX</strong> pipeline. This is the <strong>first real proof</strong> that you can <strong>write GPU kernels without CUDA C++</strong>. Triton (OpenAI) had been doing it via Python AST, but the route is different.</> },
   },
   {
-    year: <>2025<small>·02</small></>,
+    year: <>2025<small>-02</small></>,
     zh: { title: <>MAX 24.6 — 上生产推理</>, desc: <>Modular 自家推理引擎 <strong>MAX</strong> 把 Mojo 内核接进生产, 跑在多家 AI 创业公司的服务上 (Replit / Together AI 公开提到过)。"研究阶段语言"的标签开始撕掉。</> },
     en: { title: <>MAX 24.6 — production inference</>, desc: <>Modular's <strong>MAX</strong> inference engine wires Mojo kernels into production at multiple AI startups (Replit and Together AI have said so publicly). The "research-stage language" label starts peeling off.</> },
   },
   {
-    year: <>2025<small>·09</small></>, highlight: true,
+    year: <>2025<small>-09</small></>, highlight: true,
     zh: { title: <>AMD GPU — ROCm/MLIR 后端</>, desc: <>Mojo 加 AMD GPU 支持, 直接走 ROCm/MLIR codegen。意义重大: 这是<strong>自 OpenCL 以来第一次有可信的 CUDA 替代方案</strong>。同一份内核源, 跑到 NVIDIA / AMD 两家 GPU——CUDA 垄断的<strong>第一道真裂缝</strong>。</> },
     en: { title: <>AMD GPU support — via ROCm/MLIR</>, desc: <>Mojo gains AMD GPU support through a ROCm/MLIR backend. It matters: this is the <strong>first credible CUDA alternative since OpenCL</strong>. One kernel source, two vendors — the <strong>first real crack</strong> in the CUDA monopoly.</> },
   },
   {
-    year: <>2025<small>·11</small></>,
+    year: <>2025<small>-11</small></>,
     zh: { title: <>逼近 1.0 — package manager + stdlib 稳态</>, desc: <>新包管理器 <code>magic</code>、stdlib API 进入 <strong>"破坏性变更需要 RFC"</strong> 阶段、文档生成器站起。"还在剧烈翻修"的早期感淡去, 1.0 已经在视野里。</> },
     en: { title: <>Approaching 1.0 — package manager + stable stdlib</>, desc: <>The new <code>magic</code> package manager ships; the stdlib enters its <strong>"breaking changes need an RFC"</strong> phase; the doc generator lands. The "still being torn up" feel fades; 1.0 is in sight.</> },
   },
@@ -234,13 +234,13 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⌘',
     zh: { title: <>Lattner 履历 — 每一步都进基础设施</>, desc: <>2003 LLVM → 2007 Clang → 2014 Swift → 2017 MLIR → 2023 Mojo。Lattner 拿出来过的<strong>每一项都成了行业基础设施</strong>。Mojo 是不是, 时间会答; 但<strong>履历是开发者愿意下注的最强信号</strong>。</> },
     en: { title: <>Lattner's track record</>, desc: <>2003 LLVM → 2007 Clang → 2014 Swift → 2017 MLIR → 2023 Mojo. <strong>Every project Lattner has shipped became industry infrastructure</strong>. Whether Mojo joins them, time will tell — but <strong>the resume is the strongest signal developers bet on</strong>.</> },
-    code: <><span className="cl-c"># LLVM     · 2003 — every modern compiler</span>{'\n'}<span className="cl-c"># Clang    · 2007 — C/C++/ObjC frontend</span>{'\n'}<span className="cl-c"># Swift    · 2014 — Apple full stack</span>{'\n'}<span className="cl-c"># MLIR     · 2017 — AI compiler IR</span>{'\n'}<span className="cl-c"># Mojo     · 2023 — ?</span></>,
+    code: <><span className="cl-c"># LLVM, 2003 — every modern compiler</span>{'\n'}<span className="cl-c"># Clang, 2007 — C/C++/ObjC frontend</span>{'\n'}<span className="cl-c"># Swift, 2014 — Apple full stack</span>{'\n'}<span className="cl-c"># MLIR, 2017 — AI compiler IR</span>{'\n'}<span className="cl-c"># Mojo, 2023 — ?</span></>,
   },
   {
     icon: '⚛',
     zh: { title: <>CUDA 垄断的第一道裂缝</>, desc: <>过去 15 年 GPU 编程 = CUDA C++。Mojo + ROCm 后端是 OpenCL 之后<strong>第一个有可信进展的 CUDA 替代</strong>: 开源内核、开源 IR、开放竞争。<em>不是"打败 CUDA", 而是"<strong>给替代者一个真路径</strong>"</em>。</> },
     en: { title: <>The first credible crack in CUDA's monopoly</>, desc: <>For 15 years, GPU programming meant CUDA C++. Mojo plus its ROCm back end is the <strong>first credible CUDA challenger since OpenCL</strong>: open kernels, open IR, open competition. <em>Not "kill CUDA," but "<strong>finally give an alternative a real path</strong>"</em>.</> },
-    code: <><span className="cl-c"># single kernel source · NVIDIA + AMD</span>{'\n'}<span className="cl-c"># open IR · open stdlib · Apache 2.0</span></>,
+    code: <><span className="cl-c"># single kernel source, NVIDIA + AMD</span>{'\n'}<span className="cl-c"># open IR, open stdlib, Apache 2.0</span></>,
   },
 ];
 
@@ -258,7 +258,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.modular.com', highlight: true,
     zhName: 'Modular MAX', enName: 'Modular MAX',
-    zhNote: '自家推理引擎 · Mojo 的家', enNote: 'In-house inference engine · home of Mojo',
+    zhNote: '自家推理引擎，Mojo 的家', enNote: 'In-house inference engine, home of Mojo',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0A0A0A"/><path d="M22 70 V30 L36 56 L50 30 L64 56 L78 30 V70" stroke="#FF4B00" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   },
   {
@@ -270,7 +270,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.together.ai', highlight: true,
     zhName: 'Together AI', enName: 'Together AI',
-    zhNote: '推理云 · 用 Mojo 写内核', enNote: 'Inference cloud · Mojo-written kernels',
+    zhNote: '推理云，用 Mojo 写内核', enNote: 'Inference cloud, Mojo-written kernels',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F2A3D"/><circle cx="38" cy="50" r="14" fill="none" stroke="#5DDCAA" strokeWidth="5"/><circle cx="62" cy="50" r="14" fill="none" stroke="#FFB347" strokeWidth="5"/></svg>,
   },
   {
@@ -282,7 +282,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.modular.com/blog',
     zhName: 'AI Robotics', enName: 'AI Robotics',
-    zhNote: '边缘推理 · 实时控制', enNote: 'Edge inference · realtime control',
+    zhNote: '边缘推理，实时控制', enNote: 'Edge inference, realtime control',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#10080A"/><rect x="30" y="34" width="40" height="32" rx="6" fill="none" stroke="#FF7A33" strokeWidth="4"/><circle cx="42" cy="48" r="3" fill="#FF7A33"/><circle cx="58" cy="48" r="3" fill="#FF7A33"/><line x1="44" y1="58" x2="56" y2="58" stroke="#FF7A33" strokeWidth="3" strokeLinecap="round"/><line x1="50" y1="34" x2="50" y2="22" stroke="#FF7A33" strokeWidth="3"/></svg>,
   },
   {
@@ -294,13 +294,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.modular.com/blog',
     zhName: 'Drug Discovery', enName: 'Drug Discovery',
-    zhNote: '分子模拟 · GPU 后端', enNote: 'Molecular simulation · GPU backend',
+    zhNote: '分子模拟，GPU 后端', enNote: 'Molecular simulation, GPU backend',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#10080A"/><circle cx="35" cy="42" r="8" fill="#FF7A33"/><circle cx="62" cy="38" r="8" fill="#5DDCAA"/><circle cx="50" cy="68" r="8" fill="#FFB347"/><line x1="35" y1="42" x2="62" y2="38" stroke="#fff" strokeWidth="2"/><line x1="62" y1="38" x2="50" y2="68" stroke="#fff" strokeWidth="2"/><line x1="50" y1="68" x2="35" y2="42" stroke="#fff" strokeWidth="2"/></svg>,
   },
   {
     href: 'https://github.com/modular/mojo',
     zhName: 'Open stdlib', enName: 'Open stdlib',
-    zhNote: 'Apache 2.0 · 社区贡献', enNote: 'Apache 2.0 · community PRs',
+    zhNote: 'Apache 2.0，社区贡献', enNote: 'Apache 2.0, community PRs',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#161B22"/><path d="M50 18 C32 18 18 32 18 50 C18 64 27 76 40 80 C42 80 43 79 43 77 V70 C32 72 30 65 30 65 C28 60 26 59 26 59 C22 56 26 56 26 56 C30 56 32 60 32 60 C36 66 42 64 44 63 C44 60 46 58 47 57 C36 56 26 52 26 36 C26 32 28 28 32 25 C32 24 30 21 32 16 C32 16 36 16 43 21 C46 20 51 20 56 21 C63 16 67 16 67 16 C69 21 67 24 67 25 C71 28 73 32 73 36 C73 52 63 56 52 57 C54 58 56 61 56 65 V77 C56 79 57 80 59 80 C72 76 81 64 81 50 C81 32 67 18 50 18 Z" fill="#fff"/></svg>,
   },
   {
@@ -320,17 +320,17 @@ const PROJECTS: Project[] = [
 interface AdoptItem { name: string; zhDesc: string; enDesc: string }
 const ADOPT_TOOLS: AdoptItem[] = [
   { name: 'MAX Engine',     zhDesc: 'Modular 推理 runtime',          enDesc: 'Modular inference runtime' },
-  { name: 'Mojo stdlib',    zhDesc: '开源 Apache 2.0',                enDesc: 'Open source · Apache 2.0' },
+  { name: 'Mojo stdlib',    zhDesc: '开源 Apache 2.0',                enDesc: 'Open source, Apache 2.0' },
   { name: 'magic',          zhDesc: '官方包管理器',                   enDesc: 'Official package manager' },
-  { name: 'MLIR',           zhDesc: '底层 IR · LLVM 生态',            enDesc: 'Underlying IR · LLVM family' },
+  { name: 'MLIR',           zhDesc: '底层 IR，LLVM 生态',            enDesc: 'Underlying IR, LLVM family' },
   { name: 'Mojo Playground',zhDesc: '浏览器内试用',                   enDesc: 'In-browser sandbox' },
   { name: 'CUDA backend',   zhDesc: 'NVIDIA H100 / A100',             enDesc: 'NVIDIA H100 / A100' },
-  { name: 'ROCm backend',   zhDesc: 'AMD GPU · 2025-09',              enDesc: 'AMD GPU · 2025-09' },
+  { name: 'ROCm backend',   zhDesc: 'AMD GPU，2025-09',              enDesc: 'AMD GPU, 2025-09' },
   { name: 'Apple Silicon',  zhDesc: 'M 系列 codegen',                 enDesc: 'M-series codegen' },
   { name: 'Python interop', zhDesc: 'import 任意 PyPI 包',            enDesc: 'Import any PyPI package' },
   { name: 'PyTorch bridge', zhDesc: 'tensor 互操作',                  enDesc: 'Tensor interop' },
   { name: 'NumPy bridge',   zhDesc: 'array buffer 共享',              enDesc: 'Shared array buffers' },
-  { name: 'Triton (cmp)',   zhDesc: 'OpenAI · GPU 内核竞品',          enDesc: 'OpenAI · GPU-kernel rival' },
+  { name: 'Triton (cmp)',   zhDesc: 'OpenAI，GPU 内核竞品',          enDesc: 'OpenAI, GPU-kernel rival' },
 ];
 
 interface FutureCard {
@@ -343,7 +343,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026+</>, hot: true, big: true,
+    tag: <>HOT 2026+</>, hot: true, big: true,
     zh: {
       title: <>编译器开源 — 1.0 路上的最后一道门</>,
       body: (<>
@@ -428,7 +428,7 @@ export default function MojoIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2023 — 2026 · Modular · Chris Lattner · Python syntax / C speed / MLIR IR</div>
+            <div className="hero-tag">// 2023 — 2026, Modular, Chris Lattner, Python syntax / C speed / MLIR IR</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="mojo" size={44} /></div>
               <h1 className="dev-page-title">Mojo</h1>
@@ -446,15 +446,15 @@ export default function MojoIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">35k<small>×</small></span>
-                <span className="stat-label"><L zh={<>matmul vs Python<br /><em>首场 demo · 同硬件</em></>} en={<>matmul vs Python<br /><em>launch demo · same hw</em></>} /></span>
+                <span className="stat-label"><L zh={<>matmul vs Python<br /><em>首场 demo，同硬件</em></>} en={<>matmul vs Python<br /><em>launch demo, same hw</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">3<small> arch</small></span>
-                <span className="stat-label"><L zh={<>NVIDIA / AMD / Apple<br /><em>同源内核 · MLIR codegen</em></>} en={<>NVIDIA / AMD / Apple<br /><em>one kernel · MLIR codegen</em></>} /></span>
+                <span className="stat-label"><L zh={<>NVIDIA / AMD / Apple<br /><em>同源内核，MLIR codegen</em></>} en={<>NVIDIA / AMD / Apple<br /><em>one kernel, MLIR codegen</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">→1.0<small></small></span>
-                <span className="stat-label"><L zh={<>编译器开源前夜<br /><em>magic · stable stdlib</em></>} en={<>Pre-1.0 · pre-open<br /><em>magic · stable stdlib</em></>} /></span>
+                <span className="stat-label"><L zh={<>编译器开源前夜<br /><em>magic，stable stdlib</em></>} en={<>Pre-1.0, pre-open<br /><em>magic, stable stdlib</em></>} /></span>
               </div>
             </div>
             <div className="hero-keywords">
@@ -484,7 +484,7 @@ export default function MojoIntroPage() {
               {[
                 { h: <L zh="Python 超集 (目标)" en="Python superset (goal)" />, tag: 'syntax', p: <L zh={<>语法层面 Mojo <strong>朝 Python 超集靠</strong>: <code>def</code>、缩进、<code>import</code> 几乎一致。<em>"超集"是路线目标, 不是当下完整状态</em>——少数 Python 边角今天还跑不了。</>} en={<>Syntactically Mojo <strong>aims to be a Python superset</strong>: <code>def</code>, indentation, <code>import</code> are nearly identical. <em>"Superset" is the roadmap, not today's exact state</em> — a few Python corner cases still don't run.</>} /> },
                 { h: <L zh="MLIR 原生" en="MLIR native" />, tag: 'compiler', p: <L zh={<>编译器底层 IR 直接是 <strong>MLIR</strong>, 不是 LLVM IR。多层方言、可扩展, 同一份程序 lower 到 CPU / GPU / TPU。这是 Mojo 跟其它"加速 Python"项目最大的结构差。</>} en={<>The compiler's IR is <strong>MLIR</strong> directly — not LLVM IR. Multi-level dialects, extensible, the same program lowers to CPU / GPU / TPU. This is the deepest structural gap between Mojo and every other "speed up Python" project.</>} /> },
-                { h: <L zh="所有权 + GC 缺席" en="Ownership · no GC" />, tag: 'memory', p: <L zh={<><strong>borrow / inout / owned</strong> 三种参数语义, 没有 GC, struct 默认走值类型。Rust 的内存模型, 但<strong>不要写生命周期标注</strong>——靠注解 + 推断。</>} en={<>Three parameter conventions — <strong>borrow / inout / owned</strong> — no GC, structs default to value types. Rust's memory model <strong>without writing lifetime annotations</strong> — annotations plus inference do the work.</>} /> },
+                { h: <L zh="所有权 + GC 缺席" en="Ownership, no GC" />, tag: 'memory', p: <L zh={<><strong>borrow / inout / owned</strong> 三种参数语义, 没有 GC, struct 默认走值类型。Rust 的内存模型, 但<strong>不要写生命周期标注</strong>——靠注解 + 推断。</>} en={<>Three parameter conventions — <strong>borrow / inout / owned</strong> — no GC, structs default to value types. Rust's memory model <strong>without writing lifetime annotations</strong> — annotations plus inference do the work.</>} /> },
                 { h: <L zh="SIMD / GPU 一等" en="SIMD / GPU first-class" />, tag: 'parallel', p: <L zh={<><strong>SIMD 是类型</strong>而不是 intrinsic; GPU codegen 通过 MLIR → PTX (NVIDIA) / ROCm (AMD)。<em>没有"用 Mojo 调 CUDA"——你写的就是内核</em>。</>} en={<><strong>SIMD is a type</strong>, not an intrinsic; GPU codegen flows through MLIR → PTX (NVIDIA) / ROCm (AMD). <em>You don't "call CUDA from Mojo" — what you write IS the kernel</em>.</>} /> },
               ].map((d, i) => (
                 <div className="def-card" key={i}>
@@ -503,7 +503,7 @@ export default function MojoIntroPage() {
                   {'        '}<span className="cl-k">for</span> j <span className="cl-k">in</span> <span className="cl-fn">range</span>(n):{'\n'}
                   {'            '}<span className="cl-k">for</span> k <span className="cl-k">in</span> <span className="cl-fn">range</span>(n):{'\n'}
                   {'                '}c[i][j] += a[i][k] * b[k][j]{'\n\n'}
-                  <span className="cl-c"><L zh="# 1024×1024 矩阵 ≈ 几分钟级别" en="# 1024×1024 matrix · minutes-class runtime" /></span>{'\n'}
+                  <span className="cl-c"><L zh="# 1024×1024 矩阵 ≈ 几分钟级别" en="# 1024×1024 matrix, minutes-class runtime" /></span>{'\n'}
                   <span className="cl-c"><L zh="# 解释执行 + 引用计数 + 全部走对象路径" en="# interpreted + refcounted + everything boxed" /></span>
                 </code></pre>
               </div>
@@ -650,14 +650,14 @@ export default function MojoIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Chris Lattner</span>
-                <span className="quote-context"><L zh="Modular CEO · LLVM / Swift / MLIR / Mojo · 多次访谈与 keynote" en="Modular CEO · LLVM / Swift / MLIR / Mojo · paraphrased from interviews + keynotes" /></span>
+                <span className="quote-context"><L zh="Modular CEO，LLVM / Swift / MLIR / Mojo，多次访谈与 keynote" en="Modular CEO, LLVM / Swift / MLIR / Mojo, paraphrased from interviews + keynotes" /></span>
               </footer>
             </blockquote>
 
             <div className="ai-stats">
               <div className="ai-stat">
                 <div className="ai-stat-num">35k<small>×</small></div>
-                <div className="ai-stat-h"><L zh="matmul vs Python · 同硬件" en="matmul vs Python · same hardware" /></div>
+                <div className="ai-stat-h"><L zh="matmul vs Python，同硬件" en="matmul vs Python, same hardware" /></div>
                 <p><L
                   zh={<>Modular 首场 demo 公布的数字: <strong>1024×1024 float32 矩阵乘法</strong>, Mojo SIMD + tile + parallelize 写的内核 vs 朴素 Python 三层 for, 跑在同一台 Intel Xeon 上 ~<strong>35,000×</strong>。<em>narrowly defined: 单个内核 / 同硬件 / 解释 Python 基线</em>——这是它真实的范围。</>}
                   en={<>Modular's launch-demo number: a <strong>1024×1024 float32 matmul</strong>, Mojo with SIMD + tiling + parallelize vs three nested Python <code>for</code> loops, on the same Intel Xeon ≈ <strong>35,000×</strong>. <em>Narrowly defined: one kernel, same hardware, interpreted Python baseline</em> — those are the real bounds.</>}
@@ -703,7 +703,7 @@ export default function MojoIntroPage() {
                 </div>
                 <div className="spotlight-code">
                   <pre className="code"><code>
-                    <span className="cl-c"><L zh="# 一份内核 · 编译到 NVIDIA / AMD / CPU" en="# one kernel · NVIDIA / AMD / CPU" /></span>{'\n'}
+                    <span className="cl-c"><L zh="# 一份内核，编译到 NVIDIA / AMD / CPU" en="# one kernel, NVIDIA / AMD / CPU" /></span>{'\n'}
                     <span className="cl-k">from</span> tensor <span className="cl-k">import</span> <span className="cl-type">Tensor</span>{'\n'}
                     <span className="cl-k">from</span> algorithm <span className="cl-k">import</span> <span className="cl-fn">vectorize</span>, <span className="cl-fn">parallelize</span>{'\n\n'}
                     <span className="cl-k">fn</span> <span className="cl-fn">softmax</span>(<span className="cl-k">inout</span> x: <span className="cl-type">Tensor</span>[<span className="cl-type">DType</span>.float32]):{'\n'}
@@ -763,7 +763,7 @@ export default function MojoIntroPage() {
                   <span className="cl-k">def</span> <span className="cl-fn">attention</span>(q, k, v):{'\n'}
                   {'    '}scores = q @ k.<span className="cl-fn">T</span> / <span className="cl-fn">sqrt</span>(dim){'\n'}
                   {'    '}<span className="cl-k">return</span> <span className="cl-fn">softmax</span>(scores) @ v{'\n\n'}
-                  <span className="cl-c"><L zh="# Mojo (人手翻 · 拿到内核级速度)" en="# Mojo (human-translated · kernel-class speed)" /></span>{'\n'}
+                  <span className="cl-c"><L zh="# Mojo (人手翻，拿到内核级速度)" en="# Mojo (human-translated, kernel-class speed)" /></span>{'\n'}
                   <span className="cl-k">fn</span> <span className="cl-fn">attention</span>(<span className="cl-k">borrow</span> q: <span className="cl-type">Tensor</span>,{'\n'}
                   {'              '}<span className="cl-k">borrow</span> k: <span className="cl-type">Tensor</span>,{'\n'}
                   {'              '}<span className="cl-k">borrow</span> v: <span className="cl-type">Tensor</span>) -&gt; <span className="cl-type">Tensor</span>:{'\n'}
@@ -805,53 +805,53 @@ export default function MojoIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    js: <>Guido · 1991</>,
-                    ts: <>Modular · 2023</>,
-                    sw: <>Apple · 2014</> },
+                    js: <>Guido, 1991</>,
+                    ts: <>Modular, 2023</>,
+                    sw: <>Apple, 2014</> },
                   { k: <L zh="设计师" en="Designer" />,
                     js: <>Guido van Rossum</>,
                     ts: <>Chris Lattner</>,
                     sw: <>Chris Lattner</> },
                   { k: <L zh="主要受众" en="Primary audience" />,
-                    js: <L zh="脚本 / 数据 / AI 算法" en="Scripts · data · AI algorithms" />,
-                    ts: <L zh="AI 内核 / 编译器工程师" en="AI kernels · compiler engineers" />,
+                    js: <L zh="脚本 / 数据 / AI 算法" en="Scripts, data, AI algorithms" />,
+                    ts: <L zh="AI 内核 / 编译器工程师" en="AI kernels, compiler engineers" />,
                     sw: <L zh="iOS/macOS app 开发者" en="iOS/macOS app developers" /> },
                   { k: <L zh="语法" en="Syntax" />,
                     js: <L zh="Python 本尊" en="Python itself" />,
                     ts: <L zh={<>Python 超集 (路线)</>} en={<>Python superset (in progress)</>} />,
-                    sw: <L zh="独立语法 · ML 风" en="Own syntax · ML-flavoured" /> },
+                    sw: <L zh="独立语法，ML 风" en="Own syntax, ML-flavoured" /> },
                   { k: <L zh="性能" en="Performance" />,
                     js: <L zh="解释执行 (CPython)" en="Interpreted (CPython)" />,
-                    ts: <L zh={<>C / Rust 级 · MLIR codegen</>} en={<>C / Rust class · MLIR codegen</>} />,
-                    sw: <L zh="C 级 · LLVM" en="C-class · LLVM" /> },
+                    ts: <L zh={<>C / Rust 级，MLIR codegen</>} en={<>C / Rust class, MLIR codegen</>} />,
+                    sw: <L zh="C 级，LLVM" en="C-class, LLVM" /> },
                   { k: <L zh="内存模型" en="Memory model" />,
                     js: <L zh="GC + 引用计数" en="GC + refcount" />,
                     ts: <L zh={<><strong>borrow / inout / owned</strong></>} en={<><strong>borrow / inout / owned</strong></>} />,
                     sw: <L zh="ARC + value 类型" en="ARC + value types" /> },
                   { k: <L zh="GPU" en="GPU" />,
                     js: <L zh={<>调 CUDA C++ 走 PyTorch</>} en={<>CUDA C++ via PyTorch</>} />,
-                    ts: <L zh={<><strong>原生</strong> · NVIDIA + AMD + Apple</>} en={<><strong>Native</strong> · NVIDIA + AMD + Apple</>} />,
-                    sw: <L zh="Metal · 仅 Apple GPU" en="Metal · Apple GPU only" /> },
+                    ts: <L zh={<><strong>原生</strong> NVIDIA + AMD + Apple</>} en={<><strong>Native</strong> NVIDIA + AMD + Apple</>} />,
+                    sw: <L zh="Metal，仅 Apple GPU" en="Metal, Apple GPU only" /> },
                   { k: <L zh="SIMD" en="SIMD" />,
                     js: <L zh={<>NumPy 抽象, 不在语言层</>} en={<>NumPy abstraction, outside the language</>} />,
                     ts: <><code>SIMD[T, n]</code> <L zh="一等类型" en="first-class type" /></>,
-                    sw: <><code>SIMD[N]</code> · <L zh="标准库" en="stdlib" /></> },
+                    sw: <><code>SIMD[N]</code>&ensp;<L zh="标准库" en="stdlib" /></> },
                   { k: <L zh="编译期编程" en="Compile-time programming" />,
                     js: <L zh={<>无 (动态语言)</>} en={<>None (dynamic language)</>} />,
-                    ts: <><code>@parameter</code> · <L zh="泛型与条件编译共用" en="shared with generics" /></>,
+                    ts: <><code>@parameter</code>&ensp;<L zh="泛型与条件编译共用" en="shared with generics" /></>,
                     sw: <L zh={<>有 (associated types / macros)</>} en={<>Yes (associated types / macros)</>} /> },
                   { k: <L zh="互操作" en="Interop" />,
-                    js: <L zh={<>万物 · pip 生态</>} en={<>Everything · pip ecosystem</>} />,
-                    ts: <L zh={<>原生 import Python · GIL 跨界</>} en={<>Native Python import · across GIL</>} />,
-                    sw: <L zh="C 直接 · ObjC 桥" en="C direct · ObjC bridge" /> },
+                    js: <L zh={<>万物，pip 生态</>} en={<>Everything, pip ecosystem</>} />,
+                    ts: <L zh={<>原生 import Python，GIL 跨界</>} en={<>Native Python import, across GIL</>} />,
+                    sw: <L zh="C 直接，ObjC 桥" en="C direct, ObjC bridge" /> },
                   { k: <L zh="生态成熟度" en="Ecosystem maturity" />,
-                    js: <L zh="35 年 · 全语言最大" en="35 years · the largest of all" />,
-                    ts: <L zh={<>3 年 · 早期 (~10³ 仓库)</>} en={<>3 years · early (~10³ public repos)</>} />,
-                    sw: <L zh="11 年 · 苹果生态饱和" en="11 years · Apple-saturated" /> },
+                    js: <L zh="35 年，全语言最大" en="35 years, the largest of all" />,
+                    ts: <L zh={<>3 年，早期 (~10³ 仓库)</>} en={<>3 years, early (~10³ public repos)</>} />,
+                    sw: <L zh="11 年，苹果生态饱和" en="11 years, Apple-saturated" /> },
                   { k: <L zh="开源" en="Open source" />,
-                    js: <L zh="完全 · PSF" en="Fully · PSF" />,
-                    ts: <L zh={<>stdlib 是 · <strong>编译器闭源</strong> (1.0 前开)</>} en={<>stdlib yes · <strong>compiler closed</strong> (open before 1.0)</>} />,
-                    sw: <L zh="完全 · Apache 2.0" en="Fully · Apache 2.0" /> },
+                    js: <L zh="完全，PSF" en="Fully, PSF" />,
+                    ts: <L zh={<>stdlib 是 <strong>编译器闭源</strong> (1.0 前开)</>} en={<>stdlib yes <strong>compiler closed</strong> (open before 1.0)</>} />,
+                    sw: <L zh="完全，Apache 2.0" en="Fully, Apache 2.0" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -894,7 +894,7 @@ export default function MojoIntroPage() {
               <ul>
                 <li><a href="https://www.modular.com/mojo" target="_blank" rel="noopener">modular.com/mojo</a></li>
                 <li><a href="https://docs.modular.com/mojo/" target="_blank" rel="noopener"><L zh="官方文档" en="Documentation" /></a></li>
-                <li><a href="https://github.com/modular/mojo" target="_blank" rel="noopener">GitHub · modular/mojo</a></li>
+                <li><a href="https://github.com/modular/mojo" target="_blank" rel="noopener">GitHub, modular/mojo</a></li>
                 <li><a href="https://www.modular.com/blog" target="_blank" rel="noopener"><L zh="官方博客" en="Modular blog" /></a></li>
                 <li><a href="https://docs.modular.com/mojo/playground/" target="_blank" rel="noopener">Mojo Playground</a></li>
               </ul>
@@ -928,7 +928,7 @@ export default function MojoIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="mojo" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`fn main(): print("Mojo, the third one")`}</code></p>
             </div>
           </div>

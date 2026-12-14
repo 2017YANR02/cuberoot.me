@@ -19,27 +19,27 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>2015<small>·12</small></>,
+    year: <>2015<small>-12</small></>,
     zh: { title: <>Andrew Kelley 立项</>, desc: <>12 月，Andrew Kelley 在 GitHub 上提交了 Zig 的第一个 commit。当时他还在写嵌入式音频引擎 GenesisDAW，被 C 的 undefined behavior、宏预处理和 build system 折磨够了，决定动手做一门"配得上 C 的位置"的语言。</> },
     en: { title: <>Andrew Kelley starts Zig</>, desc: <>December: Andrew Kelley pushes the first commit of Zig to GitHub. He was building an embedded audio engine called GenesisDAW at the time and had grown tired of C's undefined behavior, the C preprocessor, and the build system tax — so he set out to design a language "worthy of replacing C."</> },
   },
   {
-    year: <>2016<small>·02</small></>,
+    year: <>2016<small>-02</small></>,
     zh: { title: <>第一次公开亮相</>, desc: <>Andrew 在 hackaday 类小型聚会上首次公开 Zig 的设计：<strong>no hidden control flow</strong>（没有 RAII、没有异常、没有运算符重载里偷偷分配内存）+ <code>comptime</code>（编译期任意 Zig 代码作元编程）。社区第一反应是"这不就是 better C 吗"——他答："对，就是要做 better C。"</> },
     en: { title: <>First public unveiling</>, desc: <>Andrew first presents Zig at small hackaday-style meetups: <strong>no hidden control flow</strong> (no RAII, no exceptions, no operator-overloaded silent allocations) plus <code>comptime</code> (arbitrary Zig code at compile time as metaprogramming). The room's reaction: "isn't this just better C?" — his answer: "Yes. That's exactly the point."</> },
   },
   {
-    year: <>2017<small>·08</small></>,
+    year: <>2017<small>-08</small></>,
     zh: { title: <>0.1.0 — 自举编译器</>, desc: <>8 月发布 0.1.0。Zig 编译器最早是 C++ 写的，到这版本基本能"自己编译自己"。同年 Andrew 开始全职做 Zig，靠 Patreon 个人赞助。</> },
     en: { title: <>0.1.0 — self-hosting begins</>, desc: <>0.1.0 ships in August. The Zig compiler started in C++; by this point it could mostly bootstrap itself. The same year Andrew starts working on Zig full-time, funded by Patreon donations from individuals.</> },
   },
   {
-    year: <>2019<small>·09</small></>,
+    year: <>2019<small>-09</small></>,
     zh: { title: <><code>zig cc</code> 出场</>, desc: <>0.5.0 把 LLVM 的 clang 直接打包进了 <code>zig</code> 二进制里：一句 <code>zig cc</code> 就是一个跨平台 C 编译器，<strong>同时还是个交叉编译工具链</strong>——能从 macOS 一行命令编出 Linux ARM64 二进制。这一招让一大批"我只是想编 C"的人入坑 Zig。</> },
     en: { title: <><code>zig cc</code> arrives</>, desc: <>0.5.0 bundles LLVM clang directly into the <code>zig</code> binary: <code>zig cc</code> is a drop-in cross-platform C compiler — <strong>and a cross-compilation toolchain by default</strong>. One command on macOS produces a Linux ARM64 binary. This single trick recruited a wave of "I just need to compile some C" users to Zig.</> },
   },
   {
-    year: <>2020<small>·06</small></>,
+    year: <>2020<small>-06</small></>,
     zh: { title: <>ZSF 成立</>, desc: <>Zig Software Foundation 注册为 501(c)(3) 非营利组织。Andrew 出任主席。从此"Zig"不再只是一个 GitHub 仓库——它有银行账户、有理事会、能接受捐款做工资。</> },
     en: { title: <>ZSF founded</>, desc: <>The Zig Software Foundation registers as a US 501(c)(3) non-profit. Andrew becomes its chair. Zig stops being "just a GitHub repo" — it now has a bank account, a board, and the ability to take grants and pay engineers.</> },
   },
@@ -49,33 +49,33 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Bun begins — a JS runtime in Zig</>, desc: <>Stripe engineer Jarred Sumner decides to write a faster Node.js alternative in Zig: Bun. Zig was at 0.8 then. His bet: "Zig's comptime plus easy C++ interop with JavaScriptCore lets a two-person team build something that competes with V8/Node."</> },
   },
   {
-    year: <>2022<small>·07</small></>,
+    year: <>2022<small>-07</small></>,
     zh: { title: <>Bun 公开 + TigerBeetle 站台</>, desc: <>7 月 Bun 0.1 公开发布——Twitter 上"<strong>用 Zig 写的 Node 替代品，启动快 3 倍</strong>"瞬间炸开。同年 TigerBeetle（金融级分布式 OLTP 数据库）公开宣布全栈用 Zig。两件事一起，把"Zig 是不是玩具"的疑问按下去了一半。</> },
     en: { title: <>Bun goes public + TigerBeetle endorsement</>, desc: <>July: Bun 0.1 ships publicly — "<strong>a Node alternative written in Zig, 3× faster cold start</strong>" goes viral on Twitter. The same year TigerBeetle (financial-grade distributed OLTP database) announces it's full-stack Zig. Together these silenced half of the "is Zig a toy?" debates.</> },
   },
   {
-    year: <>2023<small>·08</small></>,
+    year: <>2023<small>-08</small></>,
     zh: { title: <>0.11 — async 暂时拿掉</>, desc: <>0.11 决定把 <code>async</code> / <code>await</code> 关键字从语言里<strong>暂时移除</strong>——团队承认上一版的 stackless coroutine 设计有问题，宁可砍掉也不带病发 1.0。这个决定在社区引发巨大讨论："一个语言敢公开承认设计错了"。</> },
     en: { title: <>0.11 — async temporarily removed</>, desc: <>0.11 <strong>removes</strong> the <code>async</code> / <code>await</code> keywords from the language: the team admits the previous stackless-coroutine design was flawed and would rather cut it than ship it broken to 1.0. The community split — but admiration won out: "a language willing to publicly say its own design was wrong."</> },
   },
   {
-    year: <>2024<small>·09</small></>,
+    year: <>2024<small>-09</small></>,
     zh: { title: <>Ghostty 1.0 公开</>, desc: <>Mitchell Hashimoto（HashiCorp / Terraform 创始人）公开他用 Zig 默默写了三年的终端模拟器 <strong>Ghostty</strong>。原生 macOS / Linux GUI、GPU 加速、配置即代码。HN 一夜热搜。Mitchell 的话："Zig 让我可以在 macOS 用 Apple framework，同时在 Linux 用 GTK，同一个核心。"</> },
     en: { title: <>Ghostty 1.0 made public</>, desc: <>Mitchell Hashimoto (founder of HashiCorp / Terraform) reveals <strong>Ghostty</strong>, a terminal emulator he had quietly built in Zig over three years. Native macOS / Linux GUI, GPU-accelerated, config-as-code. The HN front page exploded. Mitchell: "Zig lets me share one core between Apple frameworks on macOS and GTK on Linux."</> },
   },
   {
-    year: <>2025<small>·10</small></>,
+    year: <>2025<small>-10</small></>,
     zh: { title: <>Synadia + TigerBeetle 捐 $512K</>, desc: <>Synadia（NATS 背后的公司）和 TigerBeetle 联手向 Zig Software Foundation 承诺两年 $512,000 资助。这是 ZSF 最大的一笔产业捐款——意味着 Zig 不再靠"几个人 Patreon 续命"，而是有了能撑起核心团队工资的现金流。</> },
     en: { title: <>Synadia + TigerBeetle pledge $512K</>, desc: <>Synadia (the company behind NATS) and TigerBeetle jointly pledge $512,000 to the Zig Software Foundation over two years. The largest industry donation ZSF has ever received — signaling Zig isn't surviving on individual Patreon any more; it has cash flow to pay a real core team.</> },
   },
   {
-    year: <>2025<small>·11</small></>, highlight: true,
+    year: <>2025<small>-11</small></>, highlight: true,
     zh: { title: <>Bun 被 Anthropic 收购</>, desc: <>Anthropic 收购 Bun。Jarred Sumner 加入 Anthropic，Bun 在 Claude Code 这条线里继续投入。这是 Zig 写出来的项目第一次成为大型 AI 公司的核心基础设施。</> },
     en: { title: <>Anthropic acquires Bun</>, desc: <>Anthropic acquires Bun. Jarred Sumner joins Anthropic; Bun continues development as part of the Claude Code stack. The first time a Zig-built project becomes core infrastructure inside a major AI company.</> },
   },
   {
-    year: <>2026<small>·04</small></>, highlight: true,
-    zh: { title: <>0.16 发布 · 仍未 1.0</>, desc: <>4 月 14 日发布 0.16.0。Zig 仍处于 pre-1.0：依然每个版本都允许 breaking change，但语言核心已经趋稳。1.0 路线图明确：先把新 IO 模型 / async 重做 / 包管理器 / self-hosted backend 这几件大事做完——团队宁可慢，也不要带病发 1.0。</> },
+    year: <>2026<small>-04</small></>, highlight: true,
+    zh: { title: <>0.16 发布，仍未 1.0</>, desc: <>4 月 14 日发布 0.16.0。Zig 仍处于 pre-1.0：依然每个版本都允许 breaking change，但语言核心已经趋稳。1.0 路线图明确：先把新 IO 模型 / async 重做 / 包管理器 / self-hosted backend 这几件大事做完——团队宁可慢，也不要带病发 1.0。</> },
     en: { title: <>0.16 ships — still pre-1.0</>, desc: <>April 14: 0.16.0 ships. Zig remains pre-1.0: breaking changes allowed every release, but the core language has stabilized. The 1.0 roadmap is now explicit — finish the new IO model, the async rework, the package manager, and the self-hosted backend first. The team would rather be late than ship a flawed 1.0.</> },
   },
 ];
@@ -274,25 +274,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://bun.com', highlight: true,
     zhName: 'Bun', enName: 'Bun',
-    zhNote: 'JS runtime · 全 Zig · Anthropic', enNote: 'JS runtime · all Zig · Anthropic',
+    zhNote: 'JS runtime，全 Zig，Anthropic', enNote: 'JS runtime, all Zig, Anthropic',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#FBF0DF"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#F9E5C0"/><circle cx="40" cy="48" r="3" fill="#000"/><circle cx="60" cy="48" r="3" fill="#000"/><path d="M40 62 Q50 70 60 62" stroke="#000" strokeWidth="2" fill="none"/></svg>,
   },
   {
     href: 'https://tigerbeetle.com', highlight: true,
     zhName: 'TigerBeetle', enName: 'TigerBeetle',
-    zhNote: '金融级 OLTP DB · 全 Zig', enNote: 'Financial OLTP DB · all Zig',
+    zhNote: '金融级 OLTP DB，全 Zig', enNote: 'Financial OLTP DB, all Zig',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="20" width="80" height="60" rx="6" fill="#F7A41D"/><path d="M20 30 L30 30 M40 30 L60 30 M70 30 L80 30 M20 50 L80 50 M20 70 L40 70 M50 70 L80 70" stroke="#000" strokeWidth="3"/></svg>,
   },
   {
     href: 'https://ghostty.org', highlight: true,
     zhName: 'Ghostty', enName: 'Ghostty',
-    zhNote: '跨平台终端 · Mitchell Hashimoto', enNote: 'Cross-platform terminal · M. Hashimoto',
+    zhNote: '跨平台终端，Mitchell Hashimoto', enNote: 'Cross-platform terminal, M. Hashimoto',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M20 20 H80 V70 L70 80 L60 70 L50 80 L40 70 L30 80 L20 70 Z" fill="#fff"/><circle cx="40" cy="42" r="4" fill="#000"/><circle cx="60" cy="42" r="4" fill="#000"/></svg>,
   },
   {
     href: 'https://github.com/roc-lang/roc',
     zhName: 'Roc', enName: 'Roc',
-    zhNote: '函数式语言 · 编译器用 Zig', enNote: 'Functional lang · compiler in Zig',
+    zhNote: '函数式语言，编译器用 Zig', enNote: 'Functional lang, compiler in Zig',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#7C59DC"/><path d="M30 70 Q50 30 70 70 Z" fill="#fff"/></svg>,
   },
   {
@@ -311,7 +311,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/tursodatabase/limbo',
     zhName: 'Turso / Limbo', enName: 'Turso / Limbo',
-    zhNote: 'SQLite 兼容 DB · Rust+Zig', enNote: 'SQLite-compat DB · Rust+Zig',
+    zhNote: 'SQLite 兼容 DB，Rust+Zig', enNote: 'SQLite-compat DB, Rust+Zig',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#1ABC9C"/><path d="M30 50 Q50 30 70 50 Q50 70 30 50 Z" fill="#fff"/></svg>,
   },
   {
@@ -323,13 +323,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.synadia.com',
     zhName: 'Synadia / NATS', enName: 'Synadia / NATS',
-    zhNote: '消息系统 · ZSF 大金主', enNote: 'Messaging · top ZSF donor',
+    zhNote: '消息系统，ZSF 大金主', enNote: 'Messaging, top ZSF donor',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#27AAE1"/><circle cx="50" cy="50" r="20" fill="#fff"/><circle cx="50" cy="50" r="6" fill="#27AAE1"/></svg>,
   },
   {
     href: 'https://ziglang.org',
     zhName: 'Zig (self-host)', enName: 'Zig (self-host)',
-    zhNote: 'Zig 编译器 · Zig 写的', enNote: 'The Zig compiler, in Zig',
+    zhNote: 'Zig 编译器，Zig 写的', enNote: 'The Zig compiler, in Zig',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="12" fill="#121212"/><path d="M18 28h26v8l-14 22h14v8H14v-8l14-22h-10zm30 0h10v40h-10zm14 0h26v8h-14l14 22v8H62v-8h14l-14-22z" fill="#F7A41D"/></svg>,
   },
   {
@@ -348,18 +348,18 @@ const PROJECTS: Project[] = [
 
 interface NotableUser { name: string; zhDesc: string; enDesc: string }
 const NOTABLE_USERS: NotableUser[] = [
-  { name: 'Bun',            zhDesc: 'JS/TS runtime · ~770k 行 Zig', enDesc: 'JS/TS runtime · ~770k LoC Zig' },
-  { name: 'TigerBeetle',    zhDesc: '金融 OLTP DB · 全 Zig', enDesc: 'Financial OLTP DB · 100% Zig' },
+  { name: 'Bun',            zhDesc: 'JS/TS runtime，~770k 行 Zig', enDesc: 'JS/TS runtime, ~770k LoC Zig' },
+  { name: 'TigerBeetle',    zhDesc: '金融 OLTP DB，全 Zig', enDesc: 'Financial OLTP DB, 100% Zig' },
   { name: 'Ghostty',        zhDesc: 'Mitchell H. 终端模拟器', enDesc: 'M. Hashimoto terminal emulator' },
-  { name: 'Roc',            zhDesc: '函数式语言 · 编译器 Zig', enDesc: 'Functional lang · compiler in Zig' },
+  { name: 'Roc',            zhDesc: '函数式语言，编译器 Zig', enDesc: 'Functional lang, compiler in Zig' },
   { name: 'mach',           zhDesc: 'Zig 游戏 / GPU 框架', enDesc: 'Zig game / GPU framework' },
   { name: 'Limbo (Turso)',  zhDesc: 'SQLite 兼容引擎重写', enDesc: 'SQLite-compatible rewrite' },
-  { name: 'pg_turso',       zhDesc: 'Postgres extension · Zig', enDesc: 'Postgres extension · Zig' },
+  { name: 'pg_turso',       zhDesc: 'Postgres extension，Zig', enDesc: 'Postgres extension, Zig' },
   { name: 'http.zig',       zhDesc: '社区高性能 HTTP 库', enDesc: 'High-perf community HTTP lib' },
   { name: 'zls',            zhDesc: 'Zig Language Server', enDesc: 'Zig Language Server' },
   { name: 'Uber',           zhDesc: '用 zig cc 替代 GCC 跨编', enDesc: 'Uses zig cc as cross-toolchain' },
-  { name: 'River',          zhDesc: 'Wayland tile compositor · Zig', enDesc: 'Wayland tile compositor · Zig' },
-  { name: 'Buzz',           zhDesc: '动态语言 · VM 用 Zig', enDesc: 'Dynamic lang · VM in Zig' },
+  { name: 'River',          zhDesc: 'Wayland tile compositor，Zig', enDesc: 'Wayland tile compositor, Zig' },
+  { name: 'Buzz',           zhDesc: '动态语言，VM 用 Zig', enDesc: 'Dynamic lang, VM in Zig' },
   { name: 'Capy',           zhDesc: 'Zig 跨平台 GUI 库', enDesc: 'Zig cross-platform GUI lib' },
   { name: 'zigly',          zhDesc: 'Fastly Compute@Edge SDK', enDesc: 'Fastly Compute@Edge SDK' },
   { name: 'TLS in Zig',     zhDesc: 'Bun 自实现 TLS 栈', enDesc: 'Bun rolls its own TLS stack' },
@@ -376,7 +376,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026-04</>, hot: true, big: true,
+    tag: <>HOT 2026-04</>, hot: true, big: true,
     zh: {
       title: <>0.16 后的 1.0 路线</>,
       body: (<>
@@ -412,8 +412,8 @@ const FUTURE_CARDS: FutureCard[] = [
   },
   {
     tag: 'BUN',
-    zh: { title: <>Bun · Anthropic 之后</>, body: <><p>2025-11 Bun 被 Anthropic 收购。Jarred Sumner 加入。Bun 在 Claude Code 这条线上继续投入——也就是说，<strong>Anthropic 的 AI 工具栈底层跑的是 Zig</strong>。同时 Bun 团队公开了一份 Zig→Rust 实验性 port，但 Jarred 的话："还远没决定，我们只是在试。"</p></> },
-    en: { title: <>Bun · post-Anthropic</>, body: <><p>November 2025: Anthropic acquires Bun. Jarred Sumner joins. Bun keeps shipping inside Claude Code's stack — meaning <strong>Anthropic's AI tool chain has Zig in the basement</strong>. The Bun team also pushed an experimental Zig→Rust port; Jarred's line: "we haven't decided. We're just trying."</p></> },
+    zh: { title: <>Bun，Anthropic 之后</>, body: <><p>2025-11 Bun 被 Anthropic 收购。Jarred Sumner 加入。Bun 在 Claude Code 这条线上继续投入——也就是说，<strong>Anthropic 的 AI 工具栈底层跑的是 Zig</strong>。同时 Bun 团队公开了一份 Zig→Rust 实验性 port，但 Jarred 的话："还远没决定，我们只是在试。"</p></> },
+    en: { title: <>Bun, post-Anthropic</>, body: <><p>November 2025: Anthropic acquires Bun. Jarred Sumner joins. Bun keeps shipping inside Claude Code's stack — meaning <strong>Anthropic's AI tool chain has Zig in the basement</strong>. The Bun team also pushed an experimental Zig→Rust port; Jarred's line: "we haven't decided. We're just trying."</p></> },
   },
   {
     tag: 'FUNDING',
@@ -471,7 +471,7 @@ export default function ZigIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2015 — 2026 · Andrew Kelley · Zig Software Foundation</div>
+            <div className="hero-tag">// 2015 — 2026, Andrew Kelley, Zig Software Foundation</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="zig" size={44} /></div>
               <h1 className="dev-page-title">Zig</h1>
@@ -485,15 +485,15 @@ export default function ZigIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">0.16<small></small></span>
-                <span className="stat-label"><L zh={<>2026-04 最新版<br /><em>仍未 1.0 · 发布即承诺</em></>} en={<>latest, April 2026<br /><em>still pre-1.0 · ship-when-ready</em></>} /></span>
+                <span className="stat-label"><L zh={<>2026-04 最新版<br /><em>仍未 1.0，发布即承诺</em></>} en={<>latest, April 2026<br /><em>still pre-1.0, ship-when-ready</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">100k<small>+</small></span>
-                <span className="stat-label"><L zh={<>Bun GitHub stars<br /><em>JS runtime · 全 Zig 写</em></>} en={<>Bun GitHub stars<br /><em>JS runtime · written in Zig</em></>} /></span>
+                <span className="stat-label"><L zh={<>Bun GitHub stars<br /><em>JS runtime，全 Zig 写</em></>} en={<>Bun GitHub stars<br /><em>JS runtime, written in Zig</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">$512K<small></small></span>
-                <span className="stat-label"><L zh={<>Synadia + TigerBeetle<br /><em>对 ZSF 两年捐款 · 2025-10</em></>} en={<>Synadia + TigerBeetle<br /><em>2-year ZSF pledge · 2025-10</em></>} /></span>
+                <span className="stat-label"><L zh={<>Synadia + TigerBeetle<br /><em>对 ZSF 两年捐款，2025-10</em></>} en={<>Synadia + TigerBeetle<br /><em>2-year ZSF pledge, 2025-10</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">0<small></small></span>
@@ -677,7 +677,7 @@ export default function ZigIntroPage() {
           <section className="section section-ai" id="ai">
             <header className="sec-head">
               <span className="sec-num ai-num">06</span>
-              <h2 className="sec-title"><L zh="Bun / TigerBeetle / Ghostty 时代" en="The Bun · TigerBeetle · Ghostty Era" /> <code>: <L zh="Zig 在生产" en="Zig in Prod" /></code></h2>
+              <h2 className="sec-title"><L zh="Bun / TigerBeetle / Ghostty 时代" en="The Bun, TigerBeetle, Ghostty Era" /> <code>: <L zh="Zig 在生产" en="Zig in Prod" /></code></h2>
               <p className="sec-desc"><L
                 zh={<>2010 年代说"Zig"是 Hacker News 上小众极客的玩具。2025 年风向反过来：Anthropic 收购 Bun、TigerBeetle 撑住金融数据、Ghostty 一夜成为开发者最爱终端——<strong>Zig 写出来的项目第一次进入 AI 公司的核心栈</strong>。</>}
                 en={<>In the 2010s "Zig" was something only HN fringe nerds wrote. The wind flipped in 2025: Anthropic bought Bun, TigerBeetle is running financial data, Ghostty became developers' favorite terminal overnight — <strong>Zig-built projects entered the core stack of an AI company for the first time</strong>.</>}
@@ -692,7 +692,7 @@ export default function ZigIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Andrew Kelley</span>
-                <span className="quote-context"><L zh="Zig 创始人 / ZSF 主席 · 多次公开访谈" en="Creator of Zig / Chair of ZSF · paraphrased from interviews" /></span>
+                <span className="quote-context"><L zh="Zig 创始人 / ZSF 主席，多次公开访谈" en="Creator of Zig / Chair of ZSF, paraphrased from interviews" /></span>
               </footer>
             </blockquote>
 
@@ -733,9 +733,9 @@ export default function ZigIntroPage() {
                     en={<>Stripe engineer <strong>Jarred Sumner</strong> started Bun as a one-person project in 2021 — picking Zig for "comptime plus C++ interop with JavaScriptCore." Acquired by <strong>Anthropic</strong> in November 2025. Today Bun powers parts of the Cursor / Midjourney / Claude Code generation of AI tools.</>}
                   /></p>
                   <ul className="spotlight-list">
-                    <li><strong>~770k</strong> <L zh="行 Zig · 1600 个文件" en="lines of Zig · 1,600 files" /></li>
-                    <li><strong>3×</strong> <L zh="Node 启动速度 · 自实现 TLS / DNS / HTTP" en="Node's cold-start · custom TLS / DNS / HTTP" /></li>
-                    <li><strong>89k+</strong> <L zh="GitHub stars · npm 上 Node 替代品的事实标准" en="GitHub stars · de-facto Node alternative on npm" /></li>
+                    <li><strong>~770k</strong> <L zh="行 Zig，1600 个文件" en="lines of Zig, 1,600 files" /></li>
+                    <li><strong>3×</strong> <L zh="Node 启动速度，自实现 TLS / DNS / HTTP" en="Node's cold-start, custom TLS / DNS / HTTP" /></li>
+                    <li><strong>89k+</strong> <L zh="GitHub stars，npm 上 Node 替代品的事实标准" en="GitHub stars, de-facto Node alternative on npm" /></li>
                   </ul>
                   <p><L
                     zh={<>有趣的脚注：2026 Bun 团队公开了一份 Zig→Rust 的实验性 port 计划。Jarred 自己说："还远没决定，我们只是在试。<strong>这一段代码大概率全部丢掉</strong>。"</>}
@@ -778,7 +778,7 @@ export default function ZigIntroPage() {
             <div className="ai-reverse">
               <div className="ai-reverse-text">
                 <div className="ai-reverse-tag">SPOTLIGHT 2</div>
-                <h3><L zh="Ghostty · Mitchell Hashimoto" en="Ghostty · Mitchell Hashimoto" /></h3>
+                <h3><L zh="Ghostty，Mitchell Hashimoto" en="Ghostty, Mitchell Hashimoto" /></h3>
                 <p><L
                   zh={<>HashiCorp / Terraform 创始人 Mitchell Hashimoto 默默用 Zig 写了三年的<strong>跨平台 GPU 加速终端模拟器</strong>，2024 公开后一夜霸榜 HN。Ghostty 选 Zig 的理由是："我需要一份核心代码同时跑 macOS 的 AppKit 和 Linux 的 GTK——Zig 的 C 互操作让这件事变可能。"</>}
                   en={<>HashiCorp / Terraform founder Mitchell Hashimoto quietly built a <strong>cross-platform, GPU-accelerated terminal emulator</strong> in Zig over three years; the 2024 unveiling owned HN's front page. Mitchell on picking Zig: "I needed one core to drive both macOS AppKit and Linux GTK — Zig's C interop made that possible."</>}
@@ -804,7 +804,7 @@ export default function ZigIntroPage() {
                   {'  '}<span className="cl-c"><L zh="// 同一份业务逻辑" en="// same logic across platforms" /></span>{'\n'}
                   {'  '}<span className="cl-k">try</span> <span className="cl-v">s</span>.<span className="cl-fn">renderer</span>().<span className="cl-fn">flush</span>();{'\n'}
                   {'}'}{'\n\n'}
-                  <span className="cl-c"><L zh="// comptime switch · 0 运行时开销" en="// comptime switch · zero runtime cost" /></span>
+                  <span className="cl-c"><L zh="// comptime switch，0 运行时开销" en="// comptime switch, zero runtime cost" /></span>
                 </code></pre>
               </div>
             </div>
@@ -876,13 +876,13 @@ export default function ZigIntroPage() {
                     rust: <L zh="2015 起飞" en="Took off in 2015" />,
                     zig:  <L zh="还没 1.0" en="Pre-1.0" /> },
                   { k: <L zh="LLM 友好度" en="LLM-friendliness" />,
-                    c:    <L zh="坑多 · 模型容易出 UB" en="UB-prone · models easily slip" />,
+                    c:    <L zh="坑多，模型容易出 UB" en="UB-prone, models easily slip" />,
                     rust: <L zh="编译器严但提示丰富" en="Strict compiler, rich diagnostics" />,
                     zig:  <L zh="无隐藏 → 模型读得懂" en="No hidden flow → models read it cleanly" /> },
                   { k: <L zh="学习曲线" en="Learning curve" />,
-                    c:    <L zh="一周入门 · 一辈子踩坑" en="A week to start, a lifetime of footguns" />,
-                    rust: <L zh="陡 · 一两个月" en="Steep, a month or two" />,
-                    zig:  <L zh="平缓 · 一晚上看完手册" en="Gentle — read the reference in one evening" /> },
+                    c:    <L zh="一周入门，一辈子踩坑" en="A week to start, a lifetime of footguns" />,
+                    rust: <L zh="陡，一两个月" en="Steep, a month or two" />,
+                    zig:  <L zh="平缓，一晚上看完手册" en="Gentle — read the reference in one evening" /> },
                   { k: <L zh="设计哲学" en="Design philosophy" />,
                     c:    <L zh="给程序员极致自由" en="Maximum freedom" />,
                     rust: <L zh="类型系统当护栏" en="Type system as guardrail" />,
@@ -931,15 +931,15 @@ export default function ZigIntroPage() {
                 <li><a href="https://ziglang.org/learn/" target="_blank" rel="noopener"><L zh="官方学习路径" en="Learn Zig" /></a></li>
                 <li><a href="https://ziglang.org/documentation/master/" target="_blank" rel="noopener"><L zh="语言手册" en="Language Reference" /></a></li>
                 <li><a href="https://ziglang.org/devlog/2026/" target="_blank" rel="noopener"><L zh="2026 Devlog" en="2026 Devlog" /></a></li>
-                <li><a href="https://codeberg.org/ziglang/zig" target="_blank" rel="noopener">Source · Codeberg</a></li>
+                <li><a href="https://codeberg.org/ziglang/zig" target="_blank" rel="noopener">Source, Codeberg</a></li>
               </ul>
             </div>
             <div className="footer-col">
               <h4><L zh="关键阅读" en="Key Reading" /></h4>
               <ul>
                 <li><a href="https://ziglang.org/news/0.16.0-release-notes/" target="_blank" rel="noopener">Zig 0.16 Release Notes</a></li>
-                <li><a href="https://kristoff.it/" target="_blank" rel="noopener">kristoff.it · Loris on Zig</a></li>
-                <li><a href="https://www.openmymind.net/learning_zig/" target="_blank" rel="noopener">Karl Seguin · Learning Zig</a></li>
+                <li><a href="https://kristoff.it/" target="_blank" rel="noopener">kristoff.it, Loris on Zig</a></li>
+                <li><a href="https://www.openmymind.net/learning_zig/" target="_blank" rel="noopener">Karl Seguin, Learning Zig</a></li>
                 <li><a href="https://zig.guide/" target="_blank" rel="noopener">zig.guide</a></li>
                 <li><a href="https://ziglearn.org" target="_blank" rel="noopener">Ziglearn</a></li>
               </ul>
@@ -966,7 +966,7 @@ export default function ZigIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="zig" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`const future: !Stable = try roadmap.toOne();`}</code></p>
             </div>
           </div>

@@ -89,7 +89,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>C17 — maintenance release</>, desc: <>ISO/IEC 9899:2018. No new features, only defect-report fixes against C11. Known as "C17"; <code>-std=c17</code> targets it. Mostly there to give C20 / C23 a clean baseline to build on.</> },
   },
   {
-    year: <>2024<small>·02</small></>, highlight: true,
+    year: <>2024<small>-02</small></>, highlight: true,
     zh: { title: <>C23 — 53 年后还在前进</>, desc: <>ISO/IEC 9899:2024，2 月 22 日发布。引入 <code>nullptr</code>、<code>true</code>/<code>false</code> 关键字、<code>typeof</code>、<code>auto</code>（C++ 风格类型推断）、二进制字面量 <code>0b</code>、属性 <code>[[nodiscard]]</code>、UTF-8 字符串。一门 53 岁的语言，仍然在认真演化。</> },
     en: { title: <>C23 — still moving at 53</>, desc: <>ISO/IEC 9899:2024, published February 22nd. Brings <code>nullptr</code>, real <code>true</code>/<code>false</code> keywords, <code>typeof</code>, <code>auto</code> (C++-style type inference), binary literals <code>0b</code>, attributes like <code>[[nodiscard]]</code>, UTF-8 strings. A 53-year-old language still evolving in earnest.</> },
   },
@@ -199,8 +199,8 @@ const C_CARDS: CCard[] = [
   },
   {
     tag: 'G',
-    zh: { title: <>链接 · extern · static</>, desc: <>每个 <code>.c</code> 单独编译成 <code>.o</code>，链接器用名字把符号拼起来。<code>extern</code> = "在别处定义"；<code>static</code> = "本文件私有"。这套五十年没变的契约让 C 至今能给所有语言当 ABI。</> },
-    en: { title: <>Linking · extern · static</>, desc: <>Each <code>.c</code> compiles to its own <code>.o</code>; the linker stitches symbols together by name. <code>extern</code> = "defined elsewhere"; <code>static</code> = "private to this file." This 50-year-old contract is why C is still the universal ABI for every other language.</> },
+    zh: { title: <>链接，extern，static</>, desc: <>每个 <code>.c</code> 单独编译成 <code>.o</code>，链接器用名字把符号拼起来。<code>extern</code> = "在别处定义"；<code>static</code> = "本文件私有"。这套五十年没变的契约让 C 至今能给所有语言当 ABI。</> },
+    en: { title: <>Linking, extern, static</>, desc: <>Each <code>.c</code> compiles to its own <code>.o</code>; the linker stitches symbols together by name. <code>extern</code> = "defined elsewhere"; <code>static</code> = "private to this file." This 50-year-old contract is why C is still the universal ABI for every other language.</> },
     code: (
       <code>
         <span className="cl-c">// math.c</span>{'\n'}
@@ -292,67 +292,67 @@ const PROJECTS: Project[] = [
   {
     href: 'https://kernel.org', highlight: true,
     zhName: 'Linux Kernel', enName: 'Linux Kernel',
-    zhNote: '3300 万行 C · Linus 1991', enNote: '33M lines of C · Linus 1991',
+    zhNote: '3300 万行 C，Linus 1991', enNote: '33M lines of C, Linus 1991',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="55" r="35" fill="#000"/><ellipse cx="42" cy="48" rx="6" ry="9" fill="#fff"/><ellipse cx="58" cy="48" rx="6" ry="9" fill="#fff"/><circle cx="42" cy="50" r="3" fill="#000"/><circle cx="58" cy="50" r="3" fill="#000"/><path d="M40 25 Q50 12 60 25 L55 30 Q50 22 45 30 Z" fill="#FCC624"/><path d="M40 70 Q50 78 60 70" stroke="#FCC624" strokeWidth="2" fill="none"/></svg>,
   },
   {
     href: 'https://www.postgresql.org', highlight: true,
     zhName: 'PostgreSQL', enName: 'PostgreSQL',
-    zhNote: '1.4M 行 C · 关系型数据库黄金标准', enNote: '1.4M lines of C · gold-standard RDBMS',
+    zhNote: '1.4M 行 C，关系型数据库黄金标准', enNote: '1.4M lines of C, gold-standard RDBMS',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><ellipse cx="50" cy="50" rx="40" ry="38" fill="#336791"/><path d="M30 35 Q50 20 70 35 Q72 60 60 75 Q50 80 40 75 Q28 60 30 35 Z" fill="none" stroke="#fff" strokeWidth="2.5"/><circle cx="42" cy="44" r="3" fill="#fff"/><circle cx="58" cy="44" r="3" fill="#fff"/><path d="M40 60 Q50 68 60 60" stroke="#fff" strokeWidth="2" fill="none"/></svg>,
   },
   {
     href: 'https://redis.io', highlight: true,
     zhName: 'Redis', enName: 'Redis',
-    zhNote: '内存数据库 · ~200K 行 C', enNote: 'In-memory store · ~200K lines C',
+    zhNote: '内存数据库，~200K 行 C', enNote: 'In-memory store, ~200K lines C',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M15 35 L50 18 L85 35 L85 65 L50 82 L15 65 Z" fill="#DC382D"/><path d="M15 35 L50 52 L85 35" stroke="#fff" strokeWidth="2" fill="none"/><path d="M15 50 L50 67 L85 50" stroke="#fff" strokeWidth="2" fill="none" opacity=".7"/></svg>,
   },
   {
     href: 'https://www.sqlite.org',
     zhName: 'SQLite', enName: 'SQLite',
-    zhNote: '~150K 行 C · 跑在地球上每一台设备', enNote: '~150K lines C · on every device on Earth',
+    zhNote: '~150K 行 C，跑在地球上每一台设备', enNote: '~150K lines C, on every device on Earth',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M20 28 L70 28 Q80 28 80 38 L80 78 Q80 88 70 88 L20 88 Q10 88 10 78 L10 38 Q10 28 20 28 Z" fill="#003B57"/><path d="M28 42 Q40 38 55 42 Q70 47 75 60 Q60 55 45 60 Q30 65 28 42 Z" fill="#fff"/><circle cx="35" cy="50" r="2" fill="#003B57"/></svg>,
   },
   {
     href: 'https://www.python.org', highlight: true,
     zhName: 'CPython', enName: 'CPython',
-    zhNote: 'Python 官方实现 · ~600K 行 C', enNote: 'Official Python · ~600K lines C',
+    zhNote: 'Python 官方实现，~600K 行 C', enNote: 'Official Python, ~600K lines C',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 12 Q35 12 30 22 L30 38 L52 38 L52 42 L22 42 Q12 42 12 56 L12 68 Q12 78 22 78 L32 78 L32 65 Q32 58 40 58 L62 58 Q72 58 72 48 L72 22 Q72 12 50 12 Z" fill="#3776AB"/><path d="M50 88 Q65 88 70 78 L70 62 L48 62 L48 58 L78 58 Q88 58 88 44 L88 32 Q88 22 78 22 L68 22 L68 35 Q68 42 60 42 L38 42 Q28 42 28 52 L28 78 Q28 88 50 88 Z" fill="#FFD43B"/><circle cx="40" cy="22" r="3" fill="#fff"/><circle cx="60" cy="78" r="3" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.ffmpeg.org', highlight: true,
     zhName: 'FFmpeg', enName: 'FFmpeg',
-    zhNote: '视频解码 · ~1M 行 C · AI 训练流水线必备', enNote: 'Video codec · ~1M lines C · AI training pipeline staple',
+    zhNote: '视频解码，~1M 行 C，AI 训练流水线必备', enNote: 'Video codec, ~1M lines C, AI training pipeline staple',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="8" y="20" width="84" height="60" rx="4" fill="#5cb85c"/><path d="M30 35 L30 65 L60 50 Z" fill="#fff"/><circle cx="78" cy="35" r="4" fill="#fff"/></svg>,
   },
   {
     href: 'https://nginx.org',
     zhName: 'Nginx', enName: 'Nginx',
-    zhNote: '~150K 行 C · 半个互联网的 Web 入口', enNote: '~150K lines C · half the internet\'s edge',
+    zhNote: '~150K 行 C，半个互联网的 Web 入口', enNote: '~150K lines C, half the internet\'s edge',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 8 L88 30 L88 70 L50 92 L12 70 L12 30 Z" fill="#009639"/><path d="M30 32 L30 68 L36 68 L36 44 L62 68 L70 68 L70 32 L64 32 L64 56 L38 32 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://git-scm.com',
     zhName: 'Git', enName: 'Git',
-    zhNote: '~250K 行 C · Linus 2005 用 C 写的 VCS', enNote: '~250K lines C · Linus\' VCS, 2005',
+    zhNote: '~250K 行 C，Linus 2005 用 C 写的 VCS', enNote: '~250K lines C, Linus\' VCS, 2005',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 10 L90 50 L50 90 L10 50 Z" fill="#F05032"/><circle cx="32" cy="50" r="6" fill="#fff"/><circle cx="50" cy="32" r="6" fill="#fff"/><circle cx="68" cy="50" r="6" fill="#fff"/><path d="M32 50 L50 32 L68 50 L50 68 Z" stroke="#fff" strokeWidth="2" fill="none"/></svg>,
   },
   {
     href: 'https://developer.nvidia.com/cuda-toolkit', highlight: true,
     zhName: 'CUDA', enName: 'CUDA',
-    zhNote: 'GPU 计算栈 · driver/runtime/cuBLAS/cuDNN', enNote: 'GPU stack · driver/runtime/cuBLAS/cuDNN',
+    zhNote: 'GPU 计算栈，driver/runtime/cuBLAS/cuDNN', enNote: 'GPU stack, driver/runtime/cuBLAS/cuDNN',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M30 18 L70 18 L82 50 L70 82 L30 82 L18 50 Z" fill="#76B900"/><path d="M40 35 L60 35 L65 50 L60 65 L40 65 L35 50 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.openbsd.org',
     zhName: 'OpenBSD / FreeBSD', enName: 'OpenBSD / FreeBSD',
-    zhNote: 'BSD Unix 全家 · 纯 C', enNote: 'BSD Unix family · pure C',
+    zhNote: 'BSD Unix 全家，纯 C', enNote: 'BSD Unix family, pure C',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="42" fill="#AB2B28"/><path d="M30 30 Q50 18 70 30 Q72 50 60 65 Q50 70 40 65 Q28 50 30 30 Z" fill="#fff"/><circle cx="42" cy="40" r="3" fill="#000"/><circle cx="58" cy="40" r="3" fill="#000"/><path d="M40 55 Q50 60 60 55" stroke="#000" strokeWidth="2" fill="none"/></svg>,
   },
   {
     href: 'https://www.gnu.org/software/gcc/',
     zhName: 'GCC', enName: 'GCC',
-    zhNote: '~15M 行 · C 自身的编译器', enNote: '~15M lines · C\'s own compiler',
+    zhNote: '~15M 行，C 自身的编译器', enNote: '~15M lines, C\'s own compiler',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="42" fill="#A42E2B"/><text x="50" y="62" textAnchor="middle" fontSize="32" fontWeight="700" fontFamily="monospace" fill="#fff">GCC</text></svg>,
   },
   {
@@ -365,18 +365,18 @@ const PROJECTS: Project[] = [
 
 interface CTool { name: string; zhDesc: string; enDesc: string }
 const C_TOOLS: CTool[] = [
-  { name: 'GCC',           zhDesc: 'GNU 编译器 · 跨百种架构', enDesc: 'GNU Compiler · 100+ archs' },
+  { name: 'GCC',           zhDesc: 'GNU 编译器，跨百种架构', enDesc: 'GNU Compiler, 100+ archs' },
   { name: 'Clang / LLVM',  zhDesc: 'Apple/LLVM 系编译器', enDesc: 'Apple/LLVM compiler' },
   { name: 'MSVC',          zhDesc: '微软 Visual C 编译器', enDesc: 'Microsoft Visual C' },
-  { name: 'TCC',           zhDesc: '小型快速 C 编译器', enDesc: 'Tiny C Compiler · fast' },
-  { name: 'GDB',           zhDesc: 'GNU 调试器 · C 源调试事实标准', enDesc: 'GNU debugger · de-facto C debugger' },
-  { name: 'LLDB',          zhDesc: 'LLVM 系调试器 · macOS 默认', enDesc: 'LLVM debugger · macOS default' },
+  { name: 'TCC',           zhDesc: '小型快速 C 编译器', enDesc: 'Tiny C Compiler, fast' },
+  { name: 'GDB',           zhDesc: 'GNU 调试器，C 源调试事实标准', enDesc: 'GNU debugger, de-facto C debugger' },
+  { name: 'LLDB',          zhDesc: 'LLVM 系调试器，macOS 默认', enDesc: 'LLVM debugger, macOS default' },
   { name: 'Valgrind',      zhDesc: '内存错误 / 泄漏检测', enDesc: 'Memory error / leak detection' },
   { name: 'AddressSanitizer', zhDesc: 'Clang/GCC -fsanitize=address', enDesc: 'Clang/GCC -fsanitize=address' },
   { name: 'Make',          zhDesc: '1976 Unix 经典 build 工具', enDesc: 'Classic 1976 Unix build tool' },
   { name: 'CMake',         zhDesc: '跨平台构建系统生成器', enDesc: 'Cross-platform build generator' },
   { name: 'Meson / Ninja', zhDesc: '现代快速构建系统', enDesc: 'Modern fast build systems' },
-  { name: 'cppcheck',      zhDesc: '静态分析 · C/C++', enDesc: 'Static analyzer · C/C++' },
+  { name: 'cppcheck',      zhDesc: '静态分析，C/C++', enDesc: 'Static analyzer, C/C++' },
   { name: 'clang-format',  zhDesc: '官方代码格式化', enDesc: 'Official formatter' },
   { name: 'clang-tidy',    zhDesc: 'lint + 现代化重写', enDesc: 'Linter + modernization' },
   { name: 'glibc / musl',  zhDesc: 'C 标准库的两大实现', enDesc: 'Two major C stdlib implementations' },
@@ -393,7 +393,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>2024-02 · ISO/IEC 9899:2024</>, hot: true, big: true,
+    tag: <>2024-02 ISO/IEC 9899:2024</>, hot: true, big: true,
     zh: {
       title: <>C23 — 53 年的一门语言还在长进</>,
       body: (<>
@@ -438,7 +438,7 @@ const FUTURE_CARDS: FutureCard[] = [
     en: { title: <>TIOBE: trading #1 / #2</>, body: <><p>2024-2025: Python and C swap the top two slots repeatedly on TIOBE. For a 53-year-old language this is roughly the <strong>best chart you can ask for</strong>.</p><p>Read it correctly: C isn't fading — it's so foundational it gets overlooked because "it's just running."</p></> },
   },
   {
-    tag: 'AI · 反向',
+    tag: 'AI 反向',
     zh: { title: <>LLM 写 C 越来越靠谱</>, body: <><p>C 公开代码量极大（Linux + glibc + 数千开源项目），LLM 训练数据足够。再加上 C 标准很稳——给 AI 写"C89/C99 的 driver"比写小众语言准确得多。</p><p>底层 + AI 时代的组合：人类越来越少手写 C，但<strong>AI 帮你写 C</strong> 的能力反而越来越强。</p></> },
     en: { title: <>LLMs writing C, surprisingly well</>, body: <><p>C has a vast public code corpus (Linux + glibc + thousands of OSS projects); LLMs have ample training data. Plus the standard barely moves — asking AI for "a C89/C99 driver" is far more accurate than for niche languages.</p><p>The combination: humans hand-write less and less C, while <strong>AI's ability to write C for you</strong> keeps improving.</p></> },
   },
@@ -488,7 +488,7 @@ export default function CIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1972 — 2026 · Bell Labs · Dennis Ritchie (1941—2011)</div>
+            <div className="hero-tag">// 1972 — 2026, Bell Labs, Dennis Ritchie (1941—2011)</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="c" size={44} /></div>
               <h1 className="dev-page-title">C</h1>
@@ -506,7 +506,7 @@ export default function CIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">33<small>M</small></span>
-                <span className="stat-label"><L zh={<>Linux 内核 C 行数<br /><em>kernel.org · 2025</em></>} en={<>lines of C in Linux<br /><em>kernel.org · 2025</em></>} /></span>
+                <span className="stat-label"><L zh={<>Linux 内核 C 行数<br /><em>kernel.org，2025</em></>} en={<>lines of C in Linux<br /><em>kernel.org, 2025</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">#1<small>~2</small></span>
@@ -749,11 +749,11 @@ export default function CIntroPage() {
                     en={<>Linus Torvalds started writing it in C from a dorm in Helsinki, 1991. Today <strong>~33M lines of C</strong>, 70-80K commits a year, thousands of contributors. It runs Android, ChromeOS, SteamDeck, almost every Linux VM on AWS / GCP / Azure, and most embedded devices — every "thing that runs Linux" you can name.</>}
                   /></p>
                   <ul className="spotlight-list">
-                    <li><strong>kernel/</strong> — <L zh="调度 / 中断 / 同步原语 · 全 C" en="scheduling / interrupts / sync primitives — all C" /></li>
-                    <li><strong>mm/</strong> — <L zh="内存管理 · 全 C" en="memory management — all C" /></li>
-                    <li><strong>fs/</strong> — <L zh="文件系统 · ext4 / btrfs / xfs 全 C" en="filesystems — ext4 / btrfs / xfs all C" /></li>
-                    <li><strong>drivers/</strong> — <L zh="占内核 60%+ 行数 · 几乎全 C" en="60%+ of kernel LOC — almost entirely C" /></li>
-                    <li><strong>rust/</strong> — <L zh="新增 Rust 抽象层 · &lt; 2% · 还在试水" en="new Rust abstractions — under 2%, still experimental" /></li>
+                    <li><strong>kernel/</strong> — <L zh="调度 / 中断 / 同步原语，全 C" en="scheduling / interrupts / sync primitives — all C" /></li>
+                    <li><strong>mm/</strong> — <L zh="内存管理，全 C" en="memory management — all C" /></li>
+                    <li><strong>fs/</strong> — <L zh="文件系统，ext4 / btrfs / xfs 全 C" en="filesystems — ext4 / btrfs / xfs all C" /></li>
+                    <li><strong>drivers/</strong> — <L zh="占内核 60%+ 行数，几乎全 C" en="60%+ of kernel LOC — almost entirely C" /></li>
+                    <li><strong>rust/</strong> — <L zh="新增 Rust 抽象层，&lt; 2%，还在试水" en="new Rust abstractions — under 2%, still experimental" /></li>
                   </ul>
                   <p><L
                     zh={<>换句话说：<strong>你这台设备上的"操作系统"，本质上是一段 53 年没断过的 C 代码</strong>。</>}
@@ -784,7 +784,7 @@ export default function CIntroPage() {
             </div>
 
             <div className="ai-tools">
-              <h3 className="ai-tools-h"><L zh="C 工具链 · 工业级稳定" en="C toolchain · industrial-grade and stable" /></h3>
+              <h3 className="ai-tools-h"><L zh="C 工具链，工业级稳定" en="C toolchain, industrial-grade and stable" /></h3>
               <div className="ai-tools-grid">
                 {C_TOOLS.map((t, i) => (
                   <div className="ai-tool" key={i}>
@@ -862,12 +862,12 @@ export default function CIntroPage() {
                   { k: <L zh="设计目标" en="Design goal" />, c: <L zh="写 OS" en="Write an OS" />, cpp: <L zh="C + 类 + 模板" en="C + classes + templates" />, r: <L zh="安全 + 系统级" en="Safety + systems" /> },
                   { k: <L zh="内存管理" en="Memory" />, c: <L zh="手动 malloc/free" en="manual malloc/free" />, cpp: <L zh="手动 / RAII / smart ptr" en="manual / RAII / smart ptrs" />, r: <L zh="编译期 borrow checker" en="compile-time borrow checker" /> },
                   { k: <L zh="内存安全" en="Memory safety" />, c: <L zh="无 — 全靠程序员" en="None — programmer's job" />, cpp: <L zh="部分 — 智能指针 / RAII" en="Partial — smart ptrs / RAII" />, r: <L zh="编译期保证" en="Compile-time guaranteed" /> },
-                  { k: <L zh="抽象层级" en="Abstraction level" />, c: <L zh="极低 · 32 关键字" en="Very low · 32 keywords" />, cpp: <L zh="高 · OOP + 模板 + concepts" en="High · OOP + templates + concepts" />, r: <L zh="中高 · trait + generics" en="Medium-high · traits + generics" /> },
-                  { k: <L zh="编译速度" en="Build speed" />, c: <L zh="极快" en="Very fast" />, cpp: <L zh="慢 · 模板拖累" en="Slow · template bloat" />, r: <L zh="慢 · 借用检查 + LLVM" en="Slow · borrow check + LLVM" /> },
-                  { k: <L zh="学习曲线" en="Learning curve" />, c: <L zh="语法易, 用对难" en="Easy syntax, hard to use right" />, cpp: <L zh="陡 · 几十年的特性堆叠" en="Steep · decades of features" />, r: <L zh="陡 · 借用检查初期挫败" en="Steep · borrow checker frustration" /> },
-                  { k: <L zh="OS 内核 / 驱动" en="OS kernel / drivers" />, c: <L zh="事实标准" en="De facto standard" />, cpp: <L zh="少 · 内核多禁用" en="Rare · banned in many kernels" />, r: <L zh="Linux 6.1 起接受" en="Linux 6.1+ accepts it" /> },
+                  { k: <L zh="抽象层级" en="Abstraction level" />, c: <L zh="极低，32 关键字" en="Very low, 32 keywords" />, cpp: <L zh="高，OOP + 模板 + concepts" en="High, OOP + templates + concepts" />, r: <L zh="中高，trait + generics" en="Medium-high, traits + generics" /> },
+                  { k: <L zh="编译速度" en="Build speed" />, c: <L zh="极快" en="Very fast" />, cpp: <L zh="慢，模板拖累" en="Slow, template bloat" />, r: <L zh="慢，借用检查 + LLVM" en="Slow, borrow check + LLVM" /> },
+                  { k: <L zh="学习曲线" en="Learning curve" />, c: <L zh="语法易, 用对难" en="Easy syntax, hard to use right" />, cpp: <L zh="陡，几十年的特性堆叠" en="Steep, decades of features" />, r: <L zh="陡，借用检查初期挫败" en="Steep, borrow checker frustration" /> },
+                  { k: <L zh="OS 内核 / 驱动" en="OS kernel / drivers" />, c: <L zh="事实标准" en="De facto standard" />, cpp: <L zh="少，内核多禁用" en="Rare, banned in many kernels" />, r: <L zh="Linux 6.1 起接受" en="Linux 6.1+ accepts it" /> },
                   { k: <L zh="嵌入式 / MCU" en="Embedded / MCU" />, c: <L zh="95%+" en="95%+" />, cpp: <L zh="部分 (RTOS / 汽车)" en="Some (RTOS / automotive)" />, r: <L zh="增长中, 还小" en="Growing, still small" /> },
-                  { k: <L zh="ABI 通用性" en="ABI universality" />, c: <L zh="所有语言互通的事实标准" en="Lingua franca for all languages" />, cpp: <L zh="差 · name mangling 各异" en="Poor · name mangling varies" />, r: <L zh={<>需 <code>extern "C"</code></>} en={<>Needs <code>extern "C"</code></>} /> },
+                  { k: <L zh="ABI 通用性" en="ABI universality" />, c: <L zh="所有语言互通的事实标准" en="Lingua franca for all languages" />, cpp: <L zh="差，name mangling 各异" en="Poor, name mangling varies" />, r: <L zh={<>需 <code>extern "C"</code></>} en={<>Needs <code>extern "C"</code></>} /> },
                   { k: <L zh="主要风险" en="Main risk" />, c: <L zh="UB / 内存错误" en="UB / memory errors" />, cpp: <L zh="C 的风险 + 复杂度爆炸" en="All C risks + complexity blowup" />, r: <L zh="编译器与你斗智斗勇" en="Fighting the compiler" /> },
                   { k: <L zh="2026 现状" en="2026 status" />, c: <L zh="不可替代的地基" en="Irreplaceable foundation" />, cpp: <L zh="游戏 / 浏览器 / 高频交易" en="Games / browsers / HFT" />, r: <L zh="新写系统级时的首选" en="Default for new systems work" /> },
                 ].map((row, i) => (
@@ -914,23 +914,23 @@ export default function CIntroPage() {
                 <li><a href="https://www.open-std.org/jtc1/sc22/wg14/" target="_blank" rel="noopener">WG14 — C 标准委员会</a></li>
                 <li><a href="https://gcc.gnu.org" target="_blank" rel="noopener">GCC</a></li>
                 <li><a href="https://clang.llvm.org" target="_blank" rel="noopener">Clang / LLVM</a></li>
-                <li><a href="https://en.cppreference.com/w/c" target="_blank" rel="noopener">cppreference · C</a></li>
+                <li><a href="https://en.cppreference.com/w/c" target="_blank" rel="noopener">cppreference, C</a></li>
               </ul>
             </div>
             <div className="footer-col">
               <h4><L zh="经典阅读" en="Key Reading" /></h4>
               <ul>
-                <li><a href="https://www.nokia.com/bell-labs/about/dennis-m-ritchie/chist.pdf" target="_blank" rel="noopener">Ritchie · Development of C</a></li>
-                <li><a href="https://en.wikipedia.org/wiki/The_C_Programming_Language" target="_blank" rel="noopener">K&R · The C Programming Language</a></li>
-                <li><a href="https://en.wikipedia.org/wiki/Dennis_Ritchie" target="_blank" rel="noopener">Dennis Ritchie · Wikipedia</a></li>
-                <li><a href="https://en.wikipedia.org/wiki/C_(programming_language)" target="_blank" rel="noopener">C · Wikipedia</a></li>
+                <li><a href="https://www.nokia.com/bell-labs/about/dennis-m-ritchie/chist.pdf" target="_blank" rel="noopener">Ritchie, Development of C</a></li>
+                <li><a href="https://en.wikipedia.org/wiki/The_C_Programming_Language" target="_blank" rel="noopener">K&R, The C Programming Language</a></li>
+                <li><a href="https://en.wikipedia.org/wiki/Dennis_Ritchie" target="_blank" rel="noopener">Dennis Ritchie, Wikipedia</a></li>
+                <li><a href="https://en.wikipedia.org/wiki/C_(programming_language)" target="_blank" rel="noopener">C, Wikipedia</a></li>
                 <li><a href="https://blog.regehr.org/archives/213" target="_blank" rel="noopener">A Guide to Undefined Behavior</a></li>
               </ul>
             </div>
             <div className="footer-col">
               <h4><L zh="生态 / 数据" en="Ecosystem / Data" /></h4>
               <ul>
-                <li><a href="https://www.tiobe.com/tiobe-index/c/" target="_blank" rel="noopener">TIOBE · C</a></li>
+                <li><a href="https://www.tiobe.com/tiobe-index/c/" target="_blank" rel="noopener">TIOBE, C</a></li>
                 <li><a href="https://www.kernel.org" target="_blank" rel="noopener">kernel.org</a></li>
                 <li><a href="https://www.postgresql.org" target="_blank" rel="noopener">PostgreSQL</a></li>
                 <li><a href="https://redis.io" target="_blank" rel="noopener">Redis</a></li>
@@ -949,7 +949,7 @@ export default function CIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="c" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`int main(void) { return 0; }`}</code></p>
             </div>
           </div>

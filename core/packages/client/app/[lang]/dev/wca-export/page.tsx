@@ -56,8 +56,7 @@ export default function WcaExportPage() {
           })}
           </p>
           <div className="wcif-hero-meta">
-            <span>{tr({ zh: '每日更新 · MySQL dump', en: 'Daily · MySQL dump' })}</span>
-            <span className="wcif-meta-sep">·</span>
+            <span>{tr({ zh: '每日更新，MySQL dump', en: 'Daily, MySQL dump' })}</span>
             <a href="https://www.worldcubeassociation.org/export/developer" target="_blank" rel="noopener noreferrer">
               {tr({ zh: '官方导出页', en: 'Official export page'
               })} ↗
@@ -68,7 +67,7 @@ export default function WcaExportPage() {
           {['persons', 'competitions', 'results'].map(table => <div key={table}>
             <code>{table}</code><i /><i /><i />
           </div>)}
-          <time dateTime="2026-06">2026-06 · .sql.zip</time>
+          <time dateTime="2026-06">2026-06, .sql.zip</time>
         </div>
       </header>
 
@@ -243,13 +242,10 @@ WHERE ce.competition_id = ? AND r.linked_round_id IS NOT NULL;`}</code></pre>
       <footer className="wcif-foot">
         <a href="https://www.worldcubeassociation.org/export/developer" target="_blank" rel="noopener noreferrer">{tr({ zh: '官方导出页 ↗', en: 'Official export page ↗'
         })}</a>
-        <span className="wcif-meta-sep">·</span>
         <AppLink href="/dev/wcif">{tr({ zh: 'WCIF（未来比赛实时格式）', en: 'WCIF (live upcoming format)'
         })}</AppLink>
-        <span className="wcif-meta-sep">·</span>
         <AppLink href="/dev/wca-rest-api">{tr({ zh: 'WCA REST API（同源的现成接口）', en: 'WCA REST API (off-the-shelf over the same data)'
         })}</AppLink>
-        <span className="wcif-meta-sep">·</span>
         <span>{tr({ zh: '数据归 WCA，遵守其使用条款', en: 'Data © WCA, used under their terms'
         })}</span>
       </footer>

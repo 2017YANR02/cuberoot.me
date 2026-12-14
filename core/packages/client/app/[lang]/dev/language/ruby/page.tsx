@@ -24,12 +24,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Yukihiro "Matz" Matsumoto starts hacking</>, desc: <>February, in Tsukuba, Japan: over lunch with a colleague <strong>Yukihiro "Matz" Matsumoto</strong> mused that there should be an <em>object-oriented scripting language</em> aimed at programmers. He didn't like Perl's ugliness or what he saw as Python's over-restraint, so he started writing one. <em>The name comes from a colleague's birthstone</em>.</> },
   },
   {
-    year: <>1995<small>·12·21</small></>, highlight: true,
+    year: <>1995<small>-12-21</small></>, highlight: true,
     zh: { title: <>Ruby 0.95 — 第一次公开发布</>, desc: <>12 月 21 日, Matz 把 Ruby 0.95 贴到 fj.sources Usenet 组。早期完全是日本社区驱动, <strong>文档英文几乎没有, 邮件列表全日文</strong>。这种"<em>语言诞生在非英语世界</em>"的事情在 PL 史上极少见。</> },
     en: { title: <>Ruby 0.95 — first public release</>, desc: <>December 21: Matz drops Ruby 0.95 on the fj.sources Usenet group. Early development is entirely Japanese: <strong>almost no English docs, mailing lists entirely in Japanese</strong>. A language born outside the anglosphere is exceedingly rare in PL history.</> },
   },
   {
-    year: <>1999<small>·10</small></>,
+    year: <>1999<small>-10</small></>,
     zh: { title: <>《オブジェクト指向スクリプト言語 Ruby》</>, desc: <>Matz 与石塚圭树合著的<strong>第一本 Ruby 书</strong>出版, 仍是日语。Ruby 在日本已有数千用户; 海外几乎没人听说过——这种<strong>"日本国民语言"</strong>状态会持续到 2000 年代初。</> },
     en: { title: <>The first Ruby book, in Japanese</>, desc: <>Matz and Keiju Ishitsuka publish "Object-Oriented Scripting Language Ruby." Ruby has thousands of users in Japan; abroad nobody has heard of it. The <strong>"Japan-only language"</strong> phase holds well into the early 2000s.</> },
   },
@@ -44,17 +44,17 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Ruby 1.8 — the long-lived stable line</>, desc: <>1.8 becomes the <strong>de-facto standard</strong> for the next several years. M17N (multi-byte strings) hasn't landed yet, and Unicode handling stays a sore spot in early Ruby — that wait runs to 1.9 in 2007.</> },
   },
   {
-    year: <>2004<small>·07·24</small></>, highlight: true,
+    year: <>2004<small>-07-24</small></>, highlight: true,
     zh: { title: <>DHH 发布 Rails 第一版</>, desc: <>丹麦人 <strong>David Heinemeier Hansson</strong> (DHH) 从他在 37signals 写的 Basecamp 项目里<strong>抽出 Ruby on Rails</strong> 0.5, 7 月 24 日开源。这是 Ruby 命运的转折点——<em>但当时谁都不知道</em>。</> },
     en: { title: <>DHH releases Ruby on Rails</>, desc: <>Danish developer <strong>David Heinemeier Hansson</strong> (DHH) <strong>extracts Ruby on Rails</strong> 0.5 from the Basecamp app he wrote inside 37signals and open-sources it on July 24. This is the inflection point for Ruby — <em>though nobody knew it at the time</em>.</> },
   },
   {
-    year: <>2005<small>·07</small></>,
+    year: <>2005<small>-07</small></>,
     zh: { title: <>"15-minute blog" 视频</>, desc: <>DHH 录的<strong>"15 分钟做完一个博客"</strong>视频在网上疯传, 跟当时 Java/Struts 那种 30 个 XML 配置文件形成视觉冲击。<em>Convention over configuration</em> 一夜成口号; Ruby 下载量翻番。</> },
     en: { title: <>The "Blog in 15 minutes" screencast</>, desc: <>DHH's <strong>"build a blog in 15 minutes"</strong> screencast spreads everywhere; the contrast with Java/Struts' 30-XML-file ceremony lands hard. <em>Convention over configuration</em> goes viral overnight; Ruby downloads double.</> },
   },
   {
-    year: <>2005<small>·12·13</small></>, highlight: true,
+    year: <>2005<small>-12-13</small></>, highlight: true,
     zh: { title: <>Rails 1.0 发布</>, desc: <>12 月 13 日 Rails 1.0。RJS、ActiveRecord、generators、acts_as_* DSL 全套到位。<strong>2005–2010 整整五年, Rails 是 startup 默认 stack</strong>: Twitter、GitHub、Shopify、Airbnb、Hulu、Groupon、SoundCloud、Kickstarter——全部从 Rails 起家。</> },
     en: { title: <>Rails 1.0 ships</>, desc: <>December 13, Rails 1.0. RJS, ActiveRecord, generators, the <code>acts_as_*</code> DSL cluster — all in. <strong>For the next five years Rails is the default startup stack</strong>: Twitter, GitHub, Shopify, Airbnb, Hulu, Groupon, SoundCloud, Kickstarter — all built on Rails first.</> },
   },
@@ -64,12 +64,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Ruby 1.9 — the YARV bytecode VM</>, desc: <>Koichi Sasada's <strong>YARV</strong> bytecode VM replaces 1.8's AST walker. Big speedup, plus <strong>M17N</strong> (per-string encodings) — the Unicode pain ends. <em>But 1.9 breaks compatibility enough that the 1.8 → 1.9 migration drags on in the community for years</em>.</> },
   },
   {
-    year: <>2008<small>·05</small></>,
+    year: <>2008<small>-05</small></>,
     zh: { title: <>Twitter 的 Ruby 危机</>, desc: <>Twitter 的 Rails 单体在 World Cup / 选举夜被流量打挂, "<strong>fail whale</strong>" 成了互联网梗。<em>Ruby/Rails 扩不了大流量</em>的说法从这里开始, 后来被严重夸大——真相是<strong>当时 Ruby GC + 单进程模型 + 早期 ORM 不适合 fan-out 写</strong>, 跟语言关系小。</> },
     en: { title: <>The Twitter scaling crisis</>, desc: <>Twitter's Rails monolith collapses under World Cup / election-night load; the <strong>"fail whale"</strong> becomes an internet meme. The "<em>Ruby/Rails can't scale</em>" narrative starts here — heavily overblown later. The real cause was <strong>Ruby's GC + single-process model + early-ORM patterns being wrong for fan-out write workloads</strong>, not the language.</> },
   },
   {
-    year: <>2011<small>·04</small></>,
+    year: <>2011<small>-04</small></>,
     zh: { title: <>Twitter 迁出 Ruby (部分)</>, desc: <>Twitter 把搜索后端从 Ruby/Rails 重写为 <strong>Scala + JVM</strong> (Finagle / Storm 一套)。前端长期仍是 Rails——这一段历史在媒体上被压缩成<strong>"Twitter 放弃了 Ruby"</strong>, 其实是分层迁移, 整整持续了 5 年。</> },
     en: { title: <>Twitter migrates off Ruby (partially)</>, desc: <>Twitter rewrites its search back end from Ruby/Rails to <strong>Scala on the JVM</strong> (Finagle / Storm). The front end stays Rails for years afterwards. Media compresses this into <strong>"Twitter abandoned Ruby,"</strong> but it was a layered migration that took five full years.</> },
   },
@@ -89,37 +89,37 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>GitHub still on Rails; Shopify picks up the torch</>, desc: <>GitHub's product is still a Rails monolith; Shopify makes Ruby/Rails core strategy and starts hiring Ruby committers en masse. <strong>Shopify takes over as Ruby's principal corporate patron</strong> — a role it still holds in 2026.</> },
   },
   {
-    year: <>2018<small>·12·25</small></>,
+    year: <>2018<small>-12-25</small></>,
     zh: { title: <>Ruby 2.6 — JIT 进 stdlib (MJIT)</>, desc: <>圣诞节惯例 release: Matz 每年 12 月 25 日 ship 一个 Ruby (一种文化仪式)。2.6 把 <strong>MJIT</strong> (Vladimir Makarov 写的 method-based JIT) 合进主干, 第一次"<em>Ruby 能 JIT</em>"。但纯 Ruby 工作负载提升有限——为下一代 YJIT 铺路。</> },
     en: { title: <>Ruby 2.6 — MJIT lands in stdlib</>, desc: <>The Christmas-release ritual: every December 25, Matz ships a Ruby. 2.6 merges <strong>MJIT</strong> (Vladimir Makarov's method-based JIT) into the trunk — the first time <em>"Ruby can JIT"</em>. The speedup on pure-Ruby workloads is modest, but it lays the groundwork for the next JIT.</> },
   },
   {
-    year: <>2020<small>·12·25</small></>, highlight: true,
+    year: <>2020<small>-12-25</small></>, highlight: true,
     zh: { title: <>Ruby 3.0 — "3x3" 兑现</>, desc: <>Ruby 3.0 圣诞 ship。Matz 2015 年公开放出的目标 <strong>"Ruby 3 比 Ruby 2.0 快 3 倍"</strong>在 optcarrot 等 benchmark 上达成。同时引入 <strong>Ractor</strong> (无 GIL 并发 actor) 和 <strong>Fiber.scheduler</strong>。</> },
     en: { title: <>Ruby 3.0 — the "3x3" goal delivered</>, desc: <>Christmas 2020. The <strong>"Ruby 3 should be 3× faster than Ruby 2.0"</strong> target Matz set publicly in 2015 is met on benchmarks like optcarrot. <strong>Ractor</strong> (GIL-free actor concurrency) and <strong>Fiber.scheduler</strong> arrive in the same release.</> },
   },
   {
-    year: <>2021<small>·12·25</small></>, highlight: true,
+    year: <>2021<small>-12-25</small></>, highlight: true,
     zh: { title: <>YJIT 上线 — Shopify 出手</>, desc: <>Shopify 的 <strong>Maxime Chevalier-Boisvert</strong> (前蒙特利尔大学 Basilisk JIT) 写的 <strong>YJIT</strong> 进 Ruby 3.1。Basic block versioning 路线, <strong>Rails 工作负载快约 2×</strong>。 Ruby 历史上第一次性能跟 V8 / PyPy 同台被认真讨论。</> },
     en: { title: <>YJIT lands — Shopify steps up</>, desc: <><strong>Maxime Chevalier-Boisvert</strong> (formerly Université de Montréal, Basilisk JIT) joins Shopify and ships <strong>YJIT</strong> in Ruby 3.1. Basic-block versioning approach; <strong>~2× faster on Rails workloads</strong>. It's the first time Ruby's perf gets seriously compared to V8 / PyPy in the same room.</> },
   },
   {
-    year: <>2022<small>·12·25</small></>,
+    year: <>2022<small>-12-25</small></>,
     zh: { title: <>Ruby 3.2 — YJIT 改 Rust + 默认开启</>, desc: <>YJIT 整个 backend 用 <strong>Rust 重写</strong> (Ruby 史上第一次主线代码引入 Rust), 同时默认开启。Shopify 内部把 YJIT 推到 100% 生产流量, 公开<strong>~9% CPU 节省</strong>——按他们的规模就是每年几千万美元。</> },
     en: { title: <>Ruby 3.2 — YJIT rewritten in Rust, on by default</>, desc: <>YJIT's whole back end gets <strong>rewritten in Rust</strong> (Rust enters Ruby's mainline for the first time), and is on by default. Shopify rolls YJIT to 100% production and reports <strong>~9% CPU savings</strong> — at their scale, tens of millions of dollars a year.</> },
   },
   {
-    year: <>2023<small>·12·25</small></>,
+    year: <>2023<small>-12-25</small></>,
     zh: { title: <>Ruby 3.3 — YJIT 又快一截 / Prism parser</>, desc: <>YJIT 继续优化 (Lazy basic block + side-exits 改进), Rails 上多 15%。<strong>Prism</strong> parser 替代 25 年的老 parse.y, 给 LSP / 代码分析工具补上现代化前端。</> },
     en: { title: <>Ruby 3.3 — YJIT faster again, Prism parser</>, desc: <>More YJIT optimisations (lazy basic blocks, better side exits): another ~15% on Rails. <strong>Prism</strong> replaces the 25-year-old parse.y, finally giving LSPs and analysis tools a modern front end.</> },
   },
   {
-    year: <>2024<small>·11·08</small></>, highlight: true,
+    year: <>2024<small>-11-08</small></>, highlight: true,
     zh: { title: <>Rails 8 — "No PaaS Required"</>, desc: <>11 月 8 日 DHH 在 Rails World 发布 <strong>Rails 8</strong>: <strong>Solid Queue / Solid Cache / Solid Cable</strong>——用 Postgres 替代 Redis / Sidekiq / ActionCable Redis 依赖。理念明白: <strong>"<em>反碎片化</em>", 一个 Postgres 起步, 不再下载 5 个外部服务</strong>。Kamal 2 把部署也吃了。</> },
     en: { title: <>Rails 8 — "No PaaS Required"</>, desc: <>November 8, Rails World: DHH ships <strong>Rails 8</strong>. The headline is <strong>Solid Queue / Solid Cache / Solid Cable</strong> — Postgres replaces Redis / Sidekiq / Redis-backed ActionCable. The message is unmistakable: <strong>anti-fragmentation, one Postgres to start, no five-service shopping list</strong>. Kamal 2 swallows deployment too.</> },
   },
   {
-    year: <>2024<small>·12·25</small></>,
+    year: <>2024<small>-12-25</small></>,
     zh: { title: <>Ruby 3.4 — YJIT 默认 + namespace 实验</>, desc: <>YJIT 现在<strong>所有人开机就开</strong>, 不再是 opt-in。实验性 <code>Namespace</code> 模块进 trunk——这是 Ruby 第一次有"<em>真正模块隔离</em>", 解决大型应用 monkey-patch 冲突。</> },
     en: { title: <>Ruby 3.4 — YJIT default, Namespace experiment</>, desc: <>YJIT is now <strong>on for everyone by default</strong>, no longer opt-in. The experimental <code>Namespace</code> module lands on trunk — Ruby's first try at <em>real module isolation</em>, aimed at the monkey-patch collisions in big apps.</> },
   },
@@ -294,13 +294,13 @@ const WHY_CARDS: WhyCard[] = [
     icon: '◊',
     zh: { title: <>The Majestic Monolith — 反碎片化</>, desc: <>DHH 公开反对微服务: <strong>"小团队跑 micro-services 是自找麻烦"</strong>。GitHub 是 Rails 单体, Shopify 是 Rails 单体, Basecamp 是 Rails 单体——<em>三家年营收 $1B+ 都跑在"被嘲笑了 10 年"的单体上</em>。Rails 8 的 Solid Queue/Cache 把"<strong>Postgres 起步, 不下载 Redis</strong>"做成默认。</> },
     en: { title: <>The Majestic Monolith — anti-fragmentation</>, desc: <>DHH publicly opposes microservices: <strong>"small teams running micro-services are courting pain."</strong> GitHub is a Rails monolith. Shopify is a Rails monolith. Basecamp is a Rails monolith — <em>three $1B+ companies running on the architecture HN has been mocking for ten years</em>. Rails 8's Solid Queue / Cache makes <strong>"start with Postgres, don't install Redis"</strong> the default.</> },
-    code: <><span className="cl-c"># Rails 8 defaults — no Redis</span>{'\n'}<span className="cl-c"># Solid Queue · DB-backed jobs</span>{'\n'}<span className="cl-c"># Solid Cache · DB-backed cache</span>{'\n'}<span className="cl-c"># Solid Cable · DB-backed pubsub</span></>,
+    code: <><span className="cl-c"># Rails 8 defaults — no Redis</span>{'\n'}<span className="cl-c"># Solid Queue, DB-backed jobs</span>{'\n'}<span className="cl-c"># Solid Cache, DB-backed cache</span>{'\n'}<span className="cl-c"># Solid Cable, DB-backed pubsub</span></>,
   },
   {
     icon: '◆',
     zh: { title: <>Shopify 接过编译器</>, desc: <>2015 起 Shopify 把 Ruby/Rails 当核心战略, 现在有<strong>~1500 个 Ruby 工程师</strong>, 资助 <strong>YJIT、TruffleRuby、Sorbet、Tapioca</strong>。Maxime Chevalier-Boisvert (YJIT) 全职在 Shopify。<em>Ruby 是少数"<strong>有一家上市公司认真供养</strong>"的脚本语言</em>——Python 没有, JS 也只有 Node 基金会。</> },
     en: { title: <>Shopify carries the compiler</>, desc: <>Since 2015 Shopify has made Ruby/Rails core strategy and now employs <strong>~1500 Ruby engineers</strong>, sponsoring <strong>YJIT, TruffleRuby, Sorbet and Tapioca</strong>. Maxime Chevalier-Boisvert (YJIT) works on it full-time at Shopify. <em>Ruby is one of the few scripting languages with a <strong>seriously committed public-company patron</strong></em> — Python doesn't, JS only has the Node foundation.</> },
-    code: <><span className="cl-c"># Shopify-backed projects:</span>{'\n'}<span className="cl-c"># · YJIT          (the JIT)</span>{'\n'}<span className="cl-c"># · Sorbet        (gradual types)</span>{'\n'}<span className="cl-c"># · Tapioca       (RBI generator)</span>{'\n'}<span className="cl-c"># · TruffleRuby   (GraalVM-based)</span></>,
+    code: <><span className="cl-c"># Shopify-backed projects:</span>{'\n'}<span className="cl-c">#, YJIT          (the JIT)</span>{'\n'}<span className="cl-c">#, Sorbet        (gradual types)</span>{'\n'}<span className="cl-c">#, Tapioca       (RBI generator)</span>{'\n'}<span className="cl-c">#, TruffleRuby   (GraalVM-based)</span></>,
   },
   {
     icon: '◐',
@@ -324,13 +324,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com', highlight: true,
     zhName: 'GitHub', enName: 'GitHub',
-    zhNote: '17 年 Rails 单体 · 至今', enNote: '17-year Rails monolith · still',
+    zhNote: '17 年 Rails 单体，至今', enNote: '17-year Rails monolith, still',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0D1117"/><path d="M50 18 C32 18 18 32 18 50 C18 64 27 76 40 80 C42 80 43 79 43 77 V70 C32 72 30 65 30 65 C28 60 26 59 26 59 C22 56 26 56 26 56 C30 56 32 60 32 60 C36 66 42 64 44 63 C44 60 46 58 47 57 C36 56 26 52 26 36 C26 32 28 28 32 25 C32 24 30 21 32 16 C32 16 36 16 43 21 C46 20 51 20 56 21 C63 16 67 16 67 16 C69 21 67 24 67 25 C71 28 73 32 73 36 C73 52 63 56 52 57 C54 58 56 61 56 65 V77 C56 79 57 80 59 80 C72 76 81 64 81 50 C81 32 67 18 50 18 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://shopify.com', highlight: true,
     zhName: 'Shopify', enName: 'Shopify',
-    zhNote: 'Rails · YJIT 出资方', enNote: 'Rails · YJIT sponsor',
+    zhNote: 'Rails，YJIT 出资方', enNote: 'Rails, YJIT sponsor',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#95BF47"/><path d="M68 30 C66 27 62 26 60 26 L58 22 C56 18 52 18 50 20 L48 22 C46 22 44 22 42 24 L30 30 L34 80 L70 76 L68 30 Z M50 26 C52 26 54 28 54 30 L50 32 V26 Z" fill="#fff"/><text x="50" y="62" textAnchor="middle" fill="#5E8E3E" fontSize="18" fontWeight="700" fontFamily="serif">S</text></svg>,
   },
   {
@@ -342,19 +342,19 @@ const PROJECTS: Project[] = [
   {
     href: 'https://basecamp.com', highlight: true,
     zhName: '37signals', enName: '37signals',
-    zhNote: 'Rails 的家 · Basecamp / Hey', enNote: 'Home of Rails · Basecamp / Hey',
+    zhNote: 'Rails 的家，Basecamp / Hey', enNote: 'Home of Rails, Basecamp / Hey',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1C1C1C"/><text x="50" y="60" textAnchor="middle" fill="#F5D90A" fontSize="32" fontWeight="700" fontFamily="serif">37</text></svg>,
   },
   {
     href: 'https://airbnb.com',
     zhName: 'Airbnb', enName: 'Airbnb',
-    zhNote: 'Rails 起家 · 部分迁出', enNote: 'Rails-born · partial exit',
+    zhNote: 'Rails 起家，部分迁出', enNote: 'Rails-born, partial exit',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#FF5A5F"/><path d="M50 22 C42 36 28 60 28 70 C28 78 35 82 42 78 C46 76 48 72 50 68 C52 72 54 76 58 78 C65 82 72 78 72 70 C72 60 58 36 50 22 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://gitlab.com',
     zhName: 'GitLab', enName: 'GitLab',
-    zhNote: 'Rails 单体 · 自托管', enNote: 'Rails monolith · self-hostable',
+    zhNote: 'Rails 单体，自托管', enNote: 'Rails monolith, self-hostable',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#FC6D26"/><path d="M50 78 L30 50 L36 30 L42 48 H58 L64 30 L70 50 Z" fill="#fff"/></svg>,
   },
   {
@@ -372,7 +372,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://instacart.com',
     zhName: 'Instacart', enName: 'Instacart',
-    zhNote: 'Rails 单体 · 上市公司', enNote: 'Rails monolith · public co.',
+    zhNote: 'Rails 单体，上市公司', enNote: 'Rails monolith, public co.',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0AAD0A"/><path d="M30 26 H70 L62 64 H38 Z" fill="#fff"/><circle cx="40" cy="76" r="6" fill="#fff"/><circle cx="62" cy="76" r="6" fill="#fff"/></svg>,
   },
   {
@@ -383,14 +383,14 @@ const PROJECTS: Project[] = [
   },
   {
     href: 'https://hey.com',
-    zhName: 'Hey · Email', enName: 'Hey · Email',
-    zhNote: '37signals 邮件 · Hotwire 全栈', enNote: '37signals mail · Hotwire-driven',
+    zhName: 'Hey，Email', enName: 'Hey, Email',
+    zhNote: '37signals 邮件，Hotwire 全栈', enNote: '37signals mail, Hotwire-driven',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#5522FA"/><text x="50" y="64" textAnchor="middle" fill="#fff" fontSize="28" fontWeight="700" fontFamily="sans-serif">HEY</text></svg>,
   },
   {
     href: 'https://rubygems.org',
     zhName: 'RubyGems', enName: 'RubyGems',
-    zhNote: '17 万个 gem · ~200B 下载', enNote: '170k gems · ~200B downloads',
+    zhNote: '17 万个 gem，~200B 下载', enNote: '170k gems, ~200B downloads',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A0A0D"/><polygon points="50,20 78,40 50,80 22,40" fill="#CC342D" stroke="#FFB5A7" strokeWidth="1.5"/><polygon points="50,20 78,40 22,40" fill="#E84B3F" opacity=".7"/></svg>,
   },
 ];
@@ -405,7 +405,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026+</>, hot: true, big: true,
+    tag: <>HOT 2026+</>, hot: true, big: true,
     zh: {
       title: <>YJIT 与 Rails 8 的并行红利</>,
       body: (<>
@@ -498,7 +498,7 @@ export default function RubyIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1993 — 2026 · Matz (Yukihiro Matsumoto) · Rails · Shopify · YJIT</div>
+            <div className="hero-tag">// 1993 — 2026, Matz (Yukihiro Matsumoto), Rails, Shopify, YJIT</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="ruby" size={44} /></div>
               <h1 className="dev-page-title">Ruby</h1>
@@ -512,7 +512,7 @@ export default function RubyIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1995<small></small></span>
-                <span className="stat-label"><L zh={<>12 月 21 日 首次公开<br /><em>0.95 · fj.sources</em></>} en={<>0.95 released Dec 21<br /><em>fj.sources, Japan</em></>} /></span>
+                <span className="stat-label"><L zh={<>12 月 21 日 首次公开<br /><em>0.95，fj.sources</em></>} en={<>0.95 released Dec 21<br /><em>fj.sources, Japan</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">170k<small> gems</small></span>
@@ -554,9 +554,9 @@ export default function RubyIntroPage() {
             <div className="def-grid">
               {[
                 { h: <L zh="纯面向对象" en="Pure object-oriented" />, tag: 'paradigm', p: <L zh={<>比 Java / Python <strong>更彻底</strong>: <code>1</code>、<code>nil</code>、<code>true</code>、class 本体全是对象。没有 primitive 跟 object 的二分——<strong>nothing escapes object model</strong>。</>} en={<><strong>More radical</strong> than Java or Python: <code>1</code>, <code>nil</code>, <code>true</code>, and classes themselves are all objects. There is no primitive/object split — <strong>nothing escapes the object model</strong>.</>} /> },
-                { h: <L zh="动态类型 · 鸭子" en="Dynamic / duck-typed" />, tag: 'types', p: <L zh={<><strong>编译期完全不查类型</strong>; <em>"会叫就当鸭"</em>。Sorbet / RBS 是<strong>可选</strong>的旁路标注, 不进语言核心——Matz 多次声明类型永远 optional。</>} en={<><strong>No type-check at compile time</strong>; <em>"if it quacks, it's a duck."</em> Sorbet / RBS provide optional side-loaded annotations, but never enter the language proper — Matz keeps saying types stay optional.</>} /> },
+                { h: <L zh="动态类型，鸭子" en="Dynamic / duck-typed" />, tag: 'types', p: <L zh={<><strong>编译期完全不查类型</strong>; <em>"会叫就当鸭"</em>。Sorbet / RBS 是<strong>可选</strong>的旁路标注, 不进语言核心——Matz 多次声明类型永远 optional。</>} en={<><strong>No type-check at compile time</strong>; <em>"if it quacks, it's a duck."</em> Sorbet / RBS provide optional side-loaded annotations, but never enter the language proper — Matz keeps saying types stay optional.</>} /> },
                 { h: <L zh="Block 是核心" en="Blocks at the core" />, tag: 'control', p: <L zh={<><code>{`5.times { ... }`}</code>、<code>{`File.open(...) do |f| ... end`}</code>——<strong>方法接 block 是 Ruby 控制流的主轴</strong>。其它语言要 closure / lambda 多写几行, Ruby 一笔带过。</>} en={<><code>{`5.times { ... }`}</code>, <code>{`File.open(...) do |f| ... end`}</code> — <strong>methods taking a block is the spine of Ruby's control flow</strong>. Where other languages need explicit closures or lambdas, Ruby gets it in one stroke.</>} /> },
-                { h: <L zh="MRI · YARV · YJIT" en="MRI · YARV · YJIT" />, tag: 'runtime', p: <L zh={<>官方实现 <strong>MRI</strong> (Matz's Ruby Interpreter) → 2007 改 <strong>YARV</strong> bytecode VM → 2021 加 <strong>YJIT</strong> (Shopify 写的 in-process JIT)。<em>3.4 起 YJIT 默认开</em>, 2026 年 Ruby 不再"<strong>慢</strong>"。</>} en={<>The official implementation is <strong>MRI</strong> (Matz's Ruby Interpreter) → <strong>YARV</strong> bytecode VM (2007) → <strong>YJIT</strong> (Shopify's in-process JIT, 2021). <em>Default-on from 3.4</em> — in 2026 Ruby is no longer <strong>"the slow one."</strong></>} /> },
+                { h: <L zh="MRI，YARV，YJIT" en="MRI, YARV, YJIT" />, tag: 'runtime', p: <L zh={<>官方实现 <strong>MRI</strong> (Matz's Ruby Interpreter) → 2007 改 <strong>YARV</strong> bytecode VM → 2021 加 <strong>YJIT</strong> (Shopify 写的 in-process JIT)。<em>3.4 起 YJIT 默认开</em>, 2026 年 Ruby 不再"<strong>慢</strong>"。</>} en={<>The official implementation is <strong>MRI</strong> (Matz's Ruby Interpreter) → <strong>YARV</strong> bytecode VM (2007) → <strong>YJIT</strong> (Shopify's in-process JIT, 2021). <em>Default-on from 3.4</em> — in 2026 Ruby is no longer <strong>"the slow one."</strong></>} /> },
               ].map((d, i) => (
                 <div className="def-card" key={i}>
                   <div className="def-card-h">{d.h} <span className="def-card-tag">{d.tag}</span></div>
@@ -575,7 +575,7 @@ export default function RubyIntroPage() {
                   {'        '}emails.<span className="cl-fn">add</span>(u.<span className="cl-fn">getEmail</span>().<span className="cl-fn">toLowerCase</span>());{'\n'}
                   {'    '}{'}'}{'\n'}
                   {'}'}{'\n\n'}
-                  <span className="cl-c"><L zh="// 7 行 · 类型样板 · null check 自己来" en="// 7 lines · typing ceremony · null checks on you" /></span>
+                  <span className="cl-c"><L zh="// 7 行，类型样板，null check 自己来" en="// 7 lines, typing ceremony, null checks on you" /></span>
                 </code></pre>
               </div>
               <div className="compare-col">
@@ -584,7 +584,7 @@ export default function RubyIntroPage() {
                   emails = users.<span className="cl-fn">select</span>(&:<span className="cl-fn">active?</span>){'\n'}
                   {'              '}.<span className="cl-fn">map</span>(&:<span className="cl-fn">email</span>){'\n'}
                   {'              '}.<span className="cl-fn">map</span>(&:<span className="cl-fn">downcase</span>){'\n\n'}
-                  <span className="cl-c"><L zh="# 3 行 · 链式可读 · 没样板" en="# 3 lines · fluent · zero ceremony" /></span>{'\n'}
+                  <span className="cl-c"><L zh="# 3 行，链式可读，没样板" en="# 3 lines, fluent, zero ceremony" /></span>{'\n'}
                   <span className="cl-c"><L zh="# &:method 是 symbol-to-proc, Ruby 招牌" en="# &:method is symbol-to-proc, signature Ruby" /></span>
                 </code></pre>
               </div>
@@ -714,7 +714,7 @@ export default function RubyIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— David Heinemeier Hansson (DHH)</span>
-                <span className="quote-context"><L zh="37signals 联合创始人 · Rails 作者 · 多次访谈合成" en="Co-founder, 37signals · creator of Rails · paraphrased from interviews" /></span>
+                <span className="quote-context"><L zh="37signals 联合创始人，Rails 作者，多次访谈合成" en="Co-founder, 37signals, creator of Rails, paraphrased from interviews" /></span>
               </footer>
             </blockquote>
 
@@ -747,7 +747,7 @@ export default function RubyIntroPage() {
 
             {/* DHH stack diagram */}
             <div className="spotlight">
-              <div className="spotlight-tag">37SIGNALS STACK · 2026</div>
+              <div className="spotlight-tag">37SIGNALS STACK, 2026</div>
               <div className="spotlight-grid">
                 <div>
                   <h3><L zh="37signals 在用 / 不在用" en="What 37signals uses / refuses" /></h3>
@@ -763,11 +763,11 @@ export default function RubyIntroPage() {
                 <div className="stack" style={{ margin: 0 }}>
                   <div className="stack-row kept">
                     <div className="stack-label"><span className="stack-bullet">+</span>Rails 8</div>
-                    <div className="stack-content"><L zh="单体 · 服务端渲染" en="Monolith · server-rendered" /></div>
+                    <div className="stack-content"><L zh="单体，服务端渲染" en="Monolith, server-rendered" /></div>
                   </div>
                   <div className="stack-row kept">
                     <div className="stack-label"><span className="stack-bullet">+</span>Postgres</div>
-                    <div className="stack-content"><L zh="一切数据 · 含 cache / queue" en="All data · incl. cache / queue" /></div>
+                    <div className="stack-content"><L zh="一切数据，含 cache / queue" en="All data, incl. cache / queue" /></div>
                   </div>
                   <div className="stack-row kept">
                     <div className="stack-label"><span className="stack-bullet">+</span>Hotwire</div>
@@ -775,7 +775,7 @@ export default function RubyIntroPage() {
                   </div>
                   <div className="stack-row kept">
                     <div className="stack-label"><span className="stack-bullet">+</span>Kamal 2</div>
-                    <div className="stack-content"><L zh="裸 Docker 部署 · 取代 Heroku 类" en="Bare Docker · replaces PaaS" /></div>
+                    <div className="stack-content"><L zh="裸 Docker 部署，取代 Heroku 类" en="Bare Docker, replaces PaaS" /></div>
                   </div>
                   <div className="stack-row killed">
                     <div className="stack-label"><span className="stack-bullet">−</span>Redis</div>
@@ -783,19 +783,19 @@ export default function RubyIntroPage() {
                   </div>
                   <div className="stack-row killed">
                     <div className="stack-label"><span className="stack-bullet">−</span>TypeScript</div>
-                    <div className="stack-content"><L zh="2025 撤掉 · 改用测试 + RuboCop" en="Removed 2025 · tests + RuboCop instead" /></div>
+                    <div className="stack-content"><L zh="2025 撤掉，改用测试 + RuboCop" en="Removed 2025, tests + RuboCop instead" /></div>
                   </div>
                   <div className="stack-row killed">
                     <div className="stack-label"><span className="stack-bullet">−</span>React / SPA</div>
-                    <div className="stack-content"><L zh="从未引入 · Hotwire 替代" en="Never adopted · Hotwire instead" /></div>
+                    <div className="stack-content"><L zh="从未引入，Hotwire 替代" en="Never adopted, Hotwire instead" /></div>
                   </div>
                   <div className="stack-row killed">
                     <div className="stack-label"><span className="stack-bullet">−</span>K8s</div>
-                    <div className="stack-content"><L zh="从未引入 · Kamal 已够" en="Never adopted · Kamal suffices" /></div>
+                    <div className="stack-content"><L zh="从未引入，Kamal 已够" en="Never adopted, Kamal suffices" /></div>
                   </div>
                   <div className="stack-row killed">
                     <div className="stack-label"><span className="stack-bullet">−</span>Microservices</div>
-                    <div className="stack-content"><L zh="DHH 公开反对 · 单体" en="DHH publicly opposes · monolith" /></div>
+                    <div className="stack-content"><L zh="DHH 公开反对，单体" en="DHH publicly opposes, monolith" /></div>
                   </div>
                 </div>
               </div>
@@ -867,57 +867,57 @@ export default function RubyIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    js: <>Guido · 1991</>,
-                    ts: <>Matz · 1995-12-21 · 日本 / Japan</>,
-                    sw: <>Eich · 1995-05 · 10 days</> },
+                    js: <>Guido, 1991</>,
+                    ts: <>Matz，1995-12-21，日本 / Japan</>,
+                    sw: <>Eich, 1995-05, 10 days</> },
                   { k: <L zh="设计哲学" en="Design ethos" />,
                     js: <L zh={<>"应有一种明显的方式" (Zen)</>} en={<>"One obvious way" (Zen)</>} />,
                     ts: <L zh={<><strong>程序员幸福</strong> (Matz)</>} en={<><strong>Programmer happiness</strong> (Matz)</>} />,
                     sw: <L zh={<>"刚好够用就 ship" (10 天)</>} en={<>"Ship the thing in 10 days"</>} /> },
                   { k: <L zh="语法风格" en="Syntax flavour" />,
-                    js: <L zh="强缩进 · 单种风格" en="Strict indent · one style" />,
-                    ts: <L zh={<>极少标点 · 多种 idiom 共存</>} en={<>Minimal punctuation · multiple idioms allowed</>} />,
+                    js: <L zh="强缩进，单种风格" en="Strict indent, one style" />,
+                    ts: <L zh={<>极少标点，多种 idiom 共存</>} en={<>Minimal punctuation, multiple idioms allowed</>} />,
                     sw: <L zh="C 系花括号" en="C-family braces" /> },
                   { k: <L zh="块 / 闭包" en="Blocks / closures" />,
-                    js: <L zh={<>有 lambda / def · 但<em>不是核心</em></>} en={<>Has lambdas / def — but <em>not central</em></>} />,
-                    ts: <L zh={<><strong>block 是核心</strong> · do...end / {`{}`}</>} en={<><strong>Blocks are central</strong> · do...end / {`{}`}</>} />,
-                    sw: <L zh={<><code>{`() => {}`}</code> · 一等公民</>} en={<><code>{`() => {}`}</code> · first-class</>} /> },
+                    js: <L zh={<>有 lambda / def，但<em>不是核心</em></>} en={<>Has lambdas / def — but <em>not central</em></>} />,
+                    ts: <L zh={<><strong>block 是核心</strong> do...end / {`{}`}</>} en={<><strong>Blocks are central</strong> do...end / {`{}`}</>} />,
+                    sw: <L zh={<><code>{`() => {}`}</code> 一等公民</>} en={<><code>{`() => {}`}</code> first-class</>} /> },
                   { k: <L zh="一切是对象" en="Everything is an object" />,
-                    js: <L zh={<>差不多 · 但 <code>int</code> 是 C 级 box</>} en={<>Mostly · but ints are C-boxed</>} />,
-                    ts: <L zh={<><strong>纯</strong> · 1.times / nil.to_s</>} en={<><strong>Purely</strong> · 1.times / nil.to_s</>} />,
+                    js: <L zh={<>差不多，但 <code>int</code> 是 C 级 box</>} en={<>Mostly, but ints are C-boxed</>} />,
+                    ts: <L zh={<><strong>纯</strong> 1.times / nil.to_s</>} en={<><strong>Purely</strong> 1.times / nil.to_s</>} />,
                     sw: <L zh="原始值 vs Object 分离" en="Primitives vs Objects split" /> },
                   { k: <L zh="元编程" en="Metaprogramming" />,
-                    js: <L zh="较弱 · decorator + descriptor" en="Modest · decorators + descriptors" />,
-                    ts: <L zh={<><strong>极强</strong> · method_missing / define_method / open classes</>} en={<><strong>Extreme</strong> · method_missing / define_method / open classes</>} />,
-                    sw: <L zh="Proxy · prototype 修改" en="Proxy · prototype mutation" /> },
+                    js: <L zh="较弱，decorator + descriptor" en="Modest, decorators + descriptors" />,
+                    ts: <L zh={<><strong>极强</strong> method_missing / define_method / open classes</>} en={<><strong>Extreme</strong> method_missing / define_method / open classes</>} />,
+                    sw: <L zh="Proxy，prototype 修改" en="Proxy, prototype mutation" /> },
                   { k: <L zh="并发" en="Concurrency" />,
-                    js: <L zh={<>GIL · multiprocessing 多 · asyncio</>} en={<>GIL · multiprocessing · asyncio</>} />,
-                    ts: <L zh={<><strong>GVL</strong> · 多进程 + Fiber · Ractor 实验</>} en={<><strong>GVL</strong> · multi-process + Fibers · experimental Ractor</>} />,
-                    sw: <L zh="单线程事件循环 · worker_threads" en="Single-thread event loop · worker_threads" /> },
+                    js: <L zh={<>GIL，multiprocessing 多，asyncio</>} en={<>GIL, multiprocessing, asyncio</>} />,
+                    ts: <L zh={<><strong>GVL</strong> 多进程 + Fiber Ractor 实验</>} en={<><strong>GVL</strong> multi-process + Fibers experimental Ractor</>} />,
+                    sw: <L zh="单线程事件循环，worker_threads" en="Single-thread event loop, worker_threads" /> },
                   { k: <L zh="性能 (2026)" en="Performance (2026)" />,
-                    js: <L zh={<>CPython 慢 · 3.13 free-threaded 实验</>} en={<>CPython slow · 3.13 free-threaded experiment</>} />,
-                    ts: <L zh={<>YJIT 默认 · <strong>~2.5× vs Ruby 2.7</strong></>} en={<>YJIT default · <strong>~2.5× vs Ruby 2.7</strong></>} />,
-                    sw: <L zh="V8 JIT · 长期领先" en="V8 JIT · perennial leader" /> },
+                    js: <L zh={<>CPython 慢，3.13 free-threaded 实验</>} en={<>CPython slow, 3.13 free-threaded experiment</>} />,
+                    ts: <L zh={<>YJIT 默认 <strong>~2.5× vs Ruby 2.7</strong></>} en={<>YJIT default <strong>~2.5× vs Ruby 2.7</strong></>} />,
+                    sw: <L zh="V8 JIT，长期领先" en="V8 JIT, perennial leader" /> },
                   { k: <L zh="Web 框架" en="Web framework" />,
-                    js: <L zh="Django · Flask · FastAPI" en="Django · Flask · FastAPI" />,
-                    ts: <L zh={<><strong>Rails 8</strong> (霸主) · Sinatra · Hanami</>} en={<><strong>Rails 8</strong> (dominant) · Sinatra · Hanami</>} />,
-                    sw: <L zh="Express · Next · Hono · Remix" en="Express · Next · Hono · Remix" /> },
+                    js: <L zh="Django，Flask，FastAPI" en="Django, Flask, FastAPI" />,
+                    ts: <L zh={<><strong>Rails 8</strong> (霸主)，Sinatra，Hanami</>} en={<><strong>Rails 8</strong> (dominant), Sinatra, Hanami</>} />,
+                    sw: <L zh="Express，Next，Hono，Remix" en="Express, Next, Hono, Remix" /> },
                   { k: <L zh="包管理" en="Package manager" />,
                     js: <L zh="pip + venv + poetry" en="pip + venv + poetry" />,
-                    ts: <L zh={<><strong>Bundler</strong> (自带 · 标杆)</>} en={<><strong>Bundler</strong> (built-in, canonical)</>} />,
+                    ts: <L zh={<><strong>Bundler</strong> (自带，标杆)</>} en={<><strong>Bundler</strong> (built-in, canonical)</>} />,
                     sw: <L zh="npm / pnpm / yarn / bun" en="npm / pnpm / yarn / bun" /> },
                   { k: <L zh="类型系统" en="Type system" />,
-                    js: <L zh={<>mypy / Pyright · optional</>} en={<>mypy / Pyright · optional</>} />,
-                    ts: <L zh={<>Sorbet / RBS · optional · <em>永不进语言</em></>} en={<>Sorbet / RBS · optional · <em>never in core</em></>} />,
-                    sw: <L zh="TypeScript · 准必装" en="TypeScript · near-mandatory" /> },
+                    js: <L zh={<>mypy / Pyright，optional</>} en={<>mypy / Pyright, optional</>} />,
+                    ts: <L zh={<>Sorbet / RBS optional <em>永不进语言</em></>} en={<>Sorbet / RBS optional <em>never in core</em></>} />,
+                    sw: <L zh="TypeScript，准必装" en="TypeScript, near-mandatory" /> },
                   { k: <L zh="主要受众" en="Primary audience" />,
-                    js: <L zh="数据 · ML · 脚本 · DevOps" en="Data · ML · scripts · DevOps" />,
+                    js: <L zh="数据，ML，脚本，DevOps" en="Data, ML, scripts, DevOps" />,
                     ts: <L zh={<><strong>中型业务 web 后端</strong></>} en={<><strong>Mid-sized business web back end</strong></>} />,
-                    sw: <L zh="前端 · 全栈 · serverless" en="Frontend · full-stack · serverless" /> },
+                    sw: <L zh="前端，全栈，serverless" en="Frontend, full-stack, serverless" /> },
                   { k: <L zh="开源治理" en="Governance" />,
-                    js: <L zh="PSF · BDFL 退休 · 委员会" en="PSF · ex-BDFL · steering council" />,
+                    js: <L zh="PSF，BDFL 退休，委员会" en="PSF, ex-BDFL, steering council" />,
                     ts: <L zh={<>Matz BDFL + ruby-core + Shopify $</>} en={<>Matz BDFL + ruby-core + Shopify $</>} />,
-                    sw: <L zh="TC39 委员会 · 多方厂商" en="TC39 committee · multi-vendor" /> },
+                    sw: <L zh="TC39 委员会，多方厂商" en="TC39 committee, multi-vendor" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -960,8 +960,8 @@ export default function RubyIntroPage() {
               <ul>
                 <li><a href="https://www.ruby-lang.org" target="_blank" rel="noopener">ruby-lang.org</a></li>
                 <li><a href="https://rubyonrails.org" target="_blank" rel="noopener">rubyonrails.org</a></li>
-                <li><a href="https://github.com/ruby/ruby" target="_blank" rel="noopener">GitHub · ruby/ruby</a></li>
-                <li><a href="https://github.com/rails/rails" target="_blank" rel="noopener">GitHub · rails/rails</a></li>
+                <li><a href="https://github.com/ruby/ruby" target="_blank" rel="noopener">GitHub, ruby/ruby</a></li>
+                <li><a href="https://github.com/rails/rails" target="_blank" rel="noopener">GitHub, rails/rails</a></li>
                 <li><a href="https://rubygems.org" target="_blank" rel="noopener">RubyGems</a></li>
                 <li><a href="https://docs.ruby-lang.org" target="_blank" rel="noopener"><L zh="官方文档" en="Documentation" /></a></li>
               </ul>
@@ -969,7 +969,7 @@ export default function RubyIntroPage() {
             <div className="footer-col">
               <h4><L zh="关键阅读" en="Key Reading" /></h4>
               <ul>
-                <li><a href="https://world.hey.com/dhh" target="_blank" rel="noopener">DHH · world.hey.com</a></li>
+                <li><a href="https://world.hey.com/dhh" target="_blank" rel="noopener">DHH, world.hey.com</a></li>
                 <li><a href="https://rubyonrails.org/doctrine" target="_blank" rel="noopener"><L zh="Rails Doctrine" en="The Rails Doctrine" /></a></li>
                 <li><a href="https://pragprog.com/titles/ruby5/programming-ruby-3-3-5e/" target="_blank" rel="noopener">Programming Ruby (Pickaxe)</a></li>
                 <li><a href="https://en.wikipedia.org/wiki/Yukihiro_Matsumoto" target="_blank" rel="noopener"><L zh="Matz 维基词条" en="Matz on Wikipedia" /></a></li>
@@ -999,7 +999,7 @@ export default function RubyIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="ruby" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`puts "Hello, programmer happiness"`}</code></p>
             </div>
           </div>

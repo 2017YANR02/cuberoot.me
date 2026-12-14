@@ -29,7 +29,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Mozilla sponsors the project</>, desc: <>Mozilla makes Rust an official research project and assigns a team. The eventual goal: a new language for the next-generation browser engine, <strong>Servo</strong>. Early Rust looked nothing like today's — it had a GC and green threads.</> },
   },
   {
-    year: <>2012<small>·01</small></>,
+    year: <>2012<small>-01</small></>,
     zh: { title: <>0.1 公开发布</>, desc: <>第一个有版本号的编译器发布。语法离今天还有距离——但<strong>所有权 + 借用</strong>这条核心思路已经成型。GC 被逐步剥离，2013 年彻底废除，内存管理全部交给所有权系统。</> },
     en: { title: <>0.1 released</>, desc: <>The first numbered compiler ships. Syntax is far from final, but the core idea — <strong>ownership and borrowing</strong> — is taking shape. The GC is incrementally removed, finally dropped in 2013, with all memory management handed to the ownership system.</> },
   },
@@ -39,52 +39,52 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Graydon steps down — type system overhaul</>, desc: <>Hoare leaves Rust leadership. From 2012 to 2015 the type system is essentially rebuilt: ownership generalised, lifetimes made explicit, green threads removed — all to slim the language down for 1.0.</> },
   },
   {
-    year: <>2015<small>·04</small></>,
+    year: <>2015<small>-04</small></>,
     zh: { title: <>Aaron Turon: 《Fearless Concurrency》</>, desc: <>1.0 发布前一个月，核心成员 Aaron Turon 发布博客《Fearless Concurrency with Rust》。"无所畏惧的并发"成了 Rust 最响亮的标语之一——所有权机制不只防内存错误，也顺手防住了数据竞争。</> },
     en: { title: <>Aaron Turon's "Fearless Concurrency"</>, desc: <>One month before 1.0, core team member Aaron Turon publishes <em>Fearless Concurrency with Rust</em>. The phrase becomes a defining slogan: ownership doesn't just stop memory bugs, it also rules out data races by construction.</> },
   },
   {
-    year: <>2015<small>·05·15</small></>, highlight: true,
+    year: <>2015<small>-05-15</small></>, highlight: true,
     zh: { title: <>1.0 稳定版</>, desc: <>Rust 团队官方宣布 <strong>Rust 1.0</strong>。从此以后所有发到 stable 的特性都进入"向后兼容承诺"。这一天被 Rust 社区当作生日——2025 年 Rust 庆祝 10 周年。Edition 2015 同步落地。</> },
     en: { title: <>1.0 stable</>, desc: <>The Rust team ships <strong>Rust 1.0</strong>. Every feature on stable is now under a backwards-compatibility promise. The Rust community treats this date as the language's birthday — celebrated as the 10-year anniversary in 2025. Edition 2015 lands alongside.</> },
   },
   {
-    year: <>2018<small>·12</small></>,
+    year: <>2018<small>-12</small></>,
     zh: { title: <>Edition 2018 + 模块系统大改</>, desc: <>Rust 1.31。第一次启用 Edition 机制：把"会破坏旧代码"的语法改进装在 Edition 里，旧 crate 留在 2015 不动，新 crate 升 2018，二者可以混链。模块路径、<code>async</code> 关键字预留，全在这一波。</> },
     en: { title: <>Edition 2018 + module system rework</>, desc: <>Rust 1.31. The Edition mechanism debuts: breaking syntax improvements ship in editions, old crates stay on 2015, new crates opt into 2018, and they link together cleanly. New module paths and the <code>async</code> keyword reservation arrive here.</> },
   },
   {
-    year: <>2019<small>·11</small></>, highlight: true,
+    year: <>2019<small>-11</small></>, highlight: true,
     zh: { title: <>1.39 — async/await 稳定</>, desc: <>11 月 7 日。<code>async fn</code> / <code>.await</code> 进入 stable Rust。运行时（tokio / async-std）由社区自由实现，标准库只定 <code>Future</code> trait。一夜之间 Rust 拿到了写高性能异步服务端的入场券。</> },
     en: { title: <>1.39 — async/await stabilised</>, desc: <>November 7. <code>async fn</code> / <code>.await</code> hit stable Rust. Runtimes (tokio, async-std) live in the ecosystem, while only the <code>Future</code> trait is in std. Overnight Rust becomes a viable choice for high-performance async server work.</> },
   },
   {
-    year: <>2021<small>·02</small></>,
+    year: <>2021<small>-02</small></>,
     zh: { title: <>Rust Foundation 成立</>, desc: <>2 月 8 日。Mozilla 2020 年裁员后，Rust 项目正式从 Mozilla 独立出来，成立 <strong>Rust Foundation</strong>。创始成员：AWS、Google、Microsoft、Mozilla、Huawei。从此 Rust 的命运不再和单一公司绑定。</> },
     en: { title: <>Rust Foundation founded</>, desc: <>February 8. After Mozilla's 2020 layoffs, Rust formally moves out of Mozilla into a new independent non-profit, the <strong>Rust Foundation</strong>. Founding corporate members: AWS, Google, Microsoft, Mozilla, Huawei. The language is no longer tied to a single company.</> },
   },
   {
-    year: <>2021<small>·10</small></>,
+    year: <>2021<small>-10</small></>,
     zh: { title: <>Edition 2021</>, desc: <>Rust 1.56。闭包按字段捕获、<code>IntoIterator</code> for arrays、<code>panic</code> 宏一致化等一打改进。Edition 节奏稳定为三年一次。</> },
     en: { title: <>Edition 2021</>, desc: <>Rust 1.56. Disjoint closure capture, <code>IntoIterator</code> for arrays, panic macro consistency, and a dozen smaller adjustments. The three-year edition cadence is now established.</> },
   },
   {
-    year: <>2022<small>·12</small></>, highlight: true,
+    year: <>2022<small>-12</small></>, highlight: true,
     zh: { title: <>Linux 内核 6.1 接受 Rust</>, desc: <>12 月 11 日。Linus Torvalds 把初始 Rust 基础设施合进 mainline。<strong>这是 Linux 内核三十多年来第一次接受 C 之外的语言</strong>。后续版本陆续加入更多子系统抽象和驱动。</> },
     en: { title: <>Linux kernel 6.1 accepts Rust</>, desc: <>December 11. Linus Torvalds merges initial Rust infrastructure into mainline. <strong>The Linux kernel admits a second language for the first time in three decades</strong>. Subsequent releases steadily add more subsystem abstractions and drivers.</> },
   },
   {
-    year: <>2023<small>·08</small></>, highlight: true,
+    year: <>2023<small>-08</small></>, highlight: true,
     zh: { title: <>Discord：从 Go 切到 Rust</>, desc: <>Discord 公开博客：他们的 Read States 服务从 Go 重写为 Rust，因为 Go GC 导致的<strong>每两分钟一次延迟尖刺</strong>无法解决。Rust 版本上线后 P99 延迟稳定在微秒级。这篇博客成了"Rust 替换 Go"最有名的实战参照。</> },
     en: { title: <>Discord rewrites Read States: Go → Rust</>, desc: <>Discord publishes a now-famous engineering blog: their Read States service moved from Go to Rust because Go's GC caused <strong>regular two-minute latency spikes</strong> they couldn't engineer away. After the Rust rewrite, P99 stays in microseconds. The post becomes the canonical "Rust replacing Go" reference.</> },
   },
   {
-    year: <>2024<small>·02</small></>,
+    year: <>2024<small>-02</small></>,
     zh: { title: <>Microsoft Azure CTO：禁止新 C/C++ 项目</>, desc: <>Mark Russinovich 公开宣布："新项目应该用 Rust 而不是 C/C++"。Windows 内核已有 <strong>DirectWriteCore（15 万行）+ Win32k/GDI</strong> 用 Rust 重写并随系统出货。"内存错误占 Microsoft 漏洞的 70%"是这条路线的依据。</> },
     en: { title: <>Microsoft Azure CTO bans new C/C++</>, desc: <>Mark Russinovich publicly states new projects should use Rust, not C/C++. Windows kernel ships with <strong>DirectWriteCore (~150K lines) plus Win32k/GDI Region</strong> rewritten in Rust. The driver: "memory errors account for ~70% of Microsoft security vulnerabilities."</> },
   },
   {
-    year: <>2025<small>·02</small></>, highlight: true,
+    year: <>2025<small>-02</small></>, highlight: true,
     zh: { title: <>Rust 1.85 + Edition 2024</>, desc: <>2 月发布。最大一次 Edition 改动——异步闭包、<code>let chains</code>、新版 lifetime 捕获规则。同年 5 月 Rust 庆祝 1.0 十周年。Stack Overflow 调研：连续 <strong>第 9 年</strong>登顶"最受推崇语言"。</> },
     en: { title: <>Rust 1.85 + Edition 2024</>, desc: <>February release. The largest Edition delta yet — async closures, <code>let</code> chains, new lifetime capture rules. May 2025 marks the 10-year anniversary of 1.0. Stack Overflow's 2024 survey: Rust takes the most-admired crown for a <strong>9th consecutive year</strong>.</> },
   },
@@ -309,25 +309,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.kernel.org',
     zhName: 'Linux Kernel', enName: 'Linux Kernel',
-    zhNote: '6.1+ 接受 Rust · 2022-12', enNote: 'Rust merged in 6.1 · Dec 2022',
+    zhNote: '6.1+ 接受 Rust，2022-12', enNote: 'Rust merged in 6.1, Dec 2022',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#000"/><ellipse cx="50" cy="55" rx="22" ry="28" fill="#fff"/><circle cx="42" cy="45" r="5" fill="#000"/><circle cx="58" cy="45" r="5" fill="#000"/><polygon points="44,60 56,60 50,72" fill="#FAA61A"/></svg>,
   },
   {
     href: 'https://www.microsoft.com/windows',
     zhName: 'Windows Kernel', enName: 'Windows Kernel',
-    zhNote: 'DirectWriteCore · 15 万行 Rust', enNote: 'DirectWriteCore · ~150K LOC',
+    zhNote: 'DirectWriteCore，15 万行 Rust', enNote: 'DirectWriteCore, ~150K LOC',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="10" width="38" height="38" fill="#F35325"/><rect x="52" y="10" width="38" height="38" fill="#81BC06"/><rect x="10" y="52" width="38" height="38" fill="#05A6F0"/><rect x="52" y="52" width="38" height="38" fill="#FFBA08"/></svg>,
   },
   {
     href: 'https://www.cloudflare.com',
     zhName: 'Cloudflare Pingora', enName: 'Cloudflare Pingora',
-    zhNote: '每日 1T+ 请求 · CPU -70%', enNote: '1T+ req/day · -70% CPU',
+    zhNote: '每日 1T+ 请求，CPU -70%', enNote: '1T+ req/day, -70% CPU',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#F38020"/><path d="M30 65 Q30 55 40 55 H70 Q80 55 80 45 Q80 35 70 35 H45 Q35 35 35 45" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round"/></svg>,
   },
   {
     href: 'https://discord.com/blog/why-discord-is-switching-from-go-to-rust',
     zhName: 'Discord', enName: 'Discord',
-    zhNote: 'Read States · Go → Rust', enNote: 'Read States · Go → Rust',
+    zhNote: 'Read States，Go → Rust', enNote: 'Read States, Go → Rust',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#5865F2"/><ellipse cx="38" cy="52" rx="6" ry="8" fill="#fff"/><ellipse cx="62" cy="52" rx="6" ry="8" fill="#fff"/></svg>,
   },
   {
@@ -339,37 +339,37 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.mozilla.org/firefox/',
     zhName: 'Firefox / Servo', enName: 'Firefox / Servo',
-    zhNote: 'CSS 引擎 Quantum · 2017', enNote: 'CSS engine · Quantum 2017',
+    zhNote: 'CSS 引擎 Quantum，2017', enNote: 'CSS engine, Quantum 2017',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#FF7139"/><path d="M30 35 Q50 20 70 35 Q75 50 60 65 Q40 75 25 60 Q22 45 30 35" fill="#FFD735"/><circle cx="50" cy="50" r="14" fill="#FF7139"/></svg>,
   },
   {
     href: 'https://github.com/astral-sh/uv', highlight: true,
     zhName: 'uv (Astral)', enName: 'uv (Astral)',
-    zhNote: 'Python 包管 · vs pip 100×', enNote: 'Python pkg mgr · 100× pip',
+    zhNote: 'Python 包管，vs pip 100×', enNote: 'Python pkg mgr, 100× pip',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#261230"/><path d="M28 35 V60 Q28 75 42 75 Q56 75 56 60 V35 M62 35 L74 75" stroke="#DE5FE9" strokeWidth="6" fill="none" strokeLinecap="round"/></svg>,
   },
   {
     href: 'https://github.com/astral-sh/ruff', highlight: true,
     zhName: 'Ruff (Astral)', enName: 'Ruff (Astral)',
-    zhNote: 'Python lint · vs flake8 150×', enNote: 'Python lint · 150× flake8',
+    zhNote: 'Python lint，vs flake8 150×', enNote: 'Python lint, 150× flake8',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#261230"/><path d="M28 28 H50 Q66 28 66 42 Q66 54 52 56 L66 75 H56 L42 56 H38 V75 H28 Z" fill="#D7FF64"/></svg>,
   },
   {
     href: 'https://biomejs.dev', highlight: true,
     zhName: 'Biome', enName: 'Biome',
-    zhNote: 'JS/TS 格式化 · vs Prettier 35×', enNote: 'JS/TS fmt · 35× Prettier',
+    zhNote: 'JS/TS 格式化，vs Prettier 35×', enNote: 'JS/TS fmt, 35× Prettier',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#60A5FA"/><path d="M50 22 Q70 35 70 55 Q70 75 50 80 Q30 75 30 55 Q30 35 50 22 Z" fill="#fff"/><circle cx="50" cy="55" r="10" fill="#60A5FA"/></svg>,
   },
   {
     href: 'https://pola.rs', highlight: true,
     zhName: 'Polars', enName: 'Polars',
-    zhNote: 'DataFrame · vs Pandas 30×', enNote: 'DataFrame · 30× Pandas',
+    zhNote: 'DataFrame，vs Pandas 30×', enNote: 'DataFrame, 30× Pandas',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#0075FF"/><circle cx="50" cy="50" r="22" fill="#FFD43B"/><rect x="30" y="48" width="40" height="4" fill="#0075FF"/><rect x="48" y="30" width="4" height="40" fill="#0075FF"/></svg>,
   },
   {
     href: 'https://github.com/BurntSushi/ripgrep',
     zhName: 'ripgrep', enName: 'ripgrep',
-    zhNote: 'grep 替代 · 现代 CLI 标杆', enNote: 'grep replacement · CLI archetype',
+    zhNote: 'grep 替代，现代 CLI 标杆', enNote: 'grep replacement, CLI archetype',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="42" cy="42" r="22" fill="none" stroke="#FF6B35" strokeWidth="6"/><line x1="58" y1="58" x2="80" y2="80" stroke="#FF6B35" strokeWidth="8" strokeLinecap="round"/><text x="42" y="48" textAnchor="middle" fill="#FF6B35" fontFamily="monospace" fontSize="14" fontWeight="700">rg</text></svg>,
   },
   {
@@ -382,30 +382,30 @@ const PROJECTS: Project[] = [
 
 interface RustTool { name: string; zhDesc: string; enDesc: string }
 const RUST_TOOLS: RustTool[] = [
-  { name: 'uv',        zhDesc: 'Python 包管 · vs pip 100×',     enDesc: 'Python pkg mgr · 100× pip' },
-  { name: 'Ruff',      zhDesc: 'Python lint · vs flake8 150×',  enDesc: 'Python lint · 150× flake8' },
+  { name: 'uv',        zhDesc: 'Python 包管，vs pip 100×',     enDesc: 'Python pkg mgr, 100× pip' },
+  { name: 'Ruff',      zhDesc: 'Python lint，vs flake8 150×',  enDesc: 'Python lint, 150× flake8' },
   { name: 'ty',        zhDesc: 'Astral Python 类型检查器',       enDesc: 'Astral Python type checker' },
-  { name: 'Polars',    zhDesc: 'DataFrame · vs Pandas 30×',     enDesc: 'DataFrame · 30× Pandas' },
-  { name: 'Biome',     zhDesc: 'JS/TS lint+fmt · vs ESLint 35×', enDesc: 'JS/TS lint+fmt · 35× ESLint' },
-  { name: 'Oxc',       zhDesc: 'JS 解析器 · 给 Rolldown 用',     enDesc: 'JS parser · powers Rolldown' },
-  { name: 'Rolldown',  zhDesc: 'Rollup Rust 重写 · Vite 8 默认', enDesc: 'Rollup successor · default in Vite 8' },
-  { name: 'Turbopack', zhDesc: 'Vercel · Next.js bundler',       enDesc: 'Vercel · Next.js bundler' },
-  { name: 'Rspack',    zhDesc: '字节 · webpack Rust 重写',       enDesc: 'ByteDance · webpack rewrite' },
-  { name: 'SWC',       zhDesc: 'JS 编译 · Babel Rust 替代',      enDesc: 'JS compiler · Babel replacement' },
-  { name: 'Pingora',   zhDesc: 'Cloudflare · 反向代理',          enDesc: 'Cloudflare reverse-proxy framework' },
+  { name: 'Polars',    zhDesc: 'DataFrame，vs Pandas 30×',     enDesc: 'DataFrame, 30× Pandas' },
+  { name: 'Biome',     zhDesc: 'JS/TS lint+fmt，vs ESLint 35×', enDesc: 'JS/TS lint+fmt, 35× ESLint' },
+  { name: 'Oxc',       zhDesc: 'JS 解析器，给 Rolldown 用',     enDesc: 'JS parser, powers Rolldown' },
+  { name: 'Rolldown',  zhDesc: 'Rollup Rust 重写，Vite 8 默认', enDesc: 'Rollup successor, default in Vite 8' },
+  { name: 'Turbopack', zhDesc: 'Vercel，Next.js bundler',       enDesc: 'Vercel, Next.js bundler' },
+  { name: 'Rspack',    zhDesc: '字节，webpack Rust 重写',       enDesc: 'ByteDance, webpack rewrite' },
+  { name: 'SWC',       zhDesc: 'JS 编译，Babel Rust 替代',      enDesc: 'JS compiler, Babel replacement' },
+  { name: 'Pingora',   zhDesc: 'Cloudflare，反向代理',          enDesc: 'Cloudflare reverse-proxy framework' },
   { name: 'tokio',     zhDesc: 'Rust 异步运行时事实标准',         enDesc: 'de-facto async runtime' },
-  { name: 'ripgrep',   zhDesc: 'grep 替代 · CLI 标杆',           enDesc: 'grep replacement · CLI standard' },
-  { name: 'fd',        zhDesc: 'find 替代 · 默认尊重 .gitignore', enDesc: 'find replacement · gitignore-aware' },
-  { name: 'bat',       zhDesc: 'cat 替代 · 语法高亮',            enDesc: 'cat with syntax highlighting' },
-  { name: 'eza',       zhDesc: 'ls 替代 · 带 git 状态',          enDesc: 'ls with git status' },
-  { name: 'zoxide',    zhDesc: 'cd 替代 · 学习常去目录',         enDesc: 'cd that learns frequent paths' },
-  { name: 'starship',  zhDesc: '跨 shell prompt · 极速启动',     enDesc: 'cross-shell prompt · instant startup' },
-  { name: 'Tauri',     zhDesc: 'Electron 替代 · 二进制 10MB',    enDesc: 'Electron alternative · 10MB binary' },
-  { name: 'Bevy',      zhDesc: '游戏引擎 · ECS 架构',            enDesc: 'Game engine · ECS architecture' },
-  { name: 'Deno',      zhDesc: 'JS 运行时 · 100% Rust 写',       enDesc: 'JS runtime written in Rust' },
+  { name: 'ripgrep',   zhDesc: 'grep 替代，CLI 标杆',           enDesc: 'grep replacement, CLI standard' },
+  { name: 'fd',        zhDesc: 'find 替代，默认尊重 .gitignore', enDesc: 'find replacement, gitignore-aware' },
+  { name: 'bat',       zhDesc: 'cat 替代，语法高亮',            enDesc: 'cat with syntax highlighting' },
+  { name: 'eza',       zhDesc: 'ls 替代，带 git 状态',          enDesc: 'ls with git status' },
+  { name: 'zoxide',    zhDesc: 'cd 替代，学习常去目录',         enDesc: 'cd that learns frequent paths' },
+  { name: 'starship',  zhDesc: '跨 shell prompt，极速启动',     enDesc: 'cross-shell prompt, instant startup' },
+  { name: 'Tauri',     zhDesc: 'Electron 替代，二进制 10MB',    enDesc: 'Electron alternative, 10MB binary' },
+  { name: 'Bevy',      zhDesc: '游戏引擎，ECS 架构',            enDesc: 'Game engine, ECS architecture' },
+  { name: 'Deno',      zhDesc: 'JS 运行时，100% Rust 写',       enDesc: 'JS runtime written in Rust' },
   { name: 'Wasmer',    zhDesc: '独立 WASM 运行时',               enDesc: 'Standalone WASM runtime' },
   { name: 'Pingap',    zhDesc: '基于 Pingora 的反代',            enDesc: 'Pingora-based reverse proxy' },
-  { name: 'candle',    zhDesc: 'Hugging Face · ML 推理',         enDesc: 'Hugging Face · ML inference' },
+  { name: 'candle',    zhDesc: 'Hugging Face，ML 推理',         enDesc: 'Hugging Face, ML inference' },
 ];
 
 interface FutureCard {
@@ -418,7 +418,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2025-02</>, hot: true, big: true,
+    tag: <>HOT 2025-02</>, hot: true, big: true,
     zh: {
       title: <>Edition 2024 + Rust 1.85</>,
       body: (<>
@@ -513,7 +513,7 @@ export default function RustIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2006 — 2026 · Graydon Hoare · Mozilla → Rust Foundation</div>
+            <div className="hero-tag">// 2006 — 2026, Graydon Hoare, Mozilla → Rust Foundation</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="rust" size={44} /></div>
               <h1 className="dev-page-title">Rust</h1>
@@ -736,7 +736,7 @@ export default function RustIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Mark Russinovich</span>
-                <span className="quote-context"><L zh="Microsoft Azure CTO · 2023-09 · 2024 多次重申" en="Microsoft Azure CTO · 2023-09 · reaffirmed throughout 2024" /></span>
+                <span className="quote-context"><L zh="Microsoft Azure CTO，2023-09，2024 多次重申" en="Microsoft Azure CTO, 2023-09, reaffirmed throughout 2024" /></span>
               </footer>
             </blockquote>
 
@@ -771,7 +771,7 @@ export default function RustIntroPage() {
               <div className="spotlight-tag">SPOTLIGHT</div>
               <div className="spotlight-grid">
                 <div>
-                  <h3>uv <span className="spotlight-meta">— <L zh="Astral 出品 · Python 包管 Rust 重写" en="Astral · Python package manager rewritten in Rust" /></span></h3>
+                  <h3>uv <span className="spotlight-meta">— <L zh="Astral 出品，Python 包管 Rust 重写" en="Astral, Python package manager rewritten in Rust" /></span></h3>
                   <p><L
                     zh={<>2024 年初 Astral（Ruff 团队）发布 <strong>uv</strong>。它做的事和 pip 没区别——装包、解依赖、建 venv——但因为是 Rust 写的、并行下载、aggressive 缓存：</>}
                     en={<>In early 2024, Astral (the Ruff team) released <strong>uv</strong>. Functionally identical to pip — install packages, resolve dependencies, manage venvs — but written in Rust, with parallel downloads and aggressive caching:</>}
@@ -807,7 +807,7 @@ export default function RustIntroPage() {
             </div>
 
             <div className="ai-tools">
-              <h3 className="ai-tools-h"><L zh="Rust 重写工具链 · 当下最热的几十个项目" en="The Rust rewrite roster · two dozen tools currently reshaping their domains" /></h3>
+              <h3 className="ai-tools-h"><L zh="Rust 重写工具链，当下最热的几十个项目" en="The Rust rewrite roster, two dozen tools currently reshaping their domains" /></h3>
               <div className="ai-tools-grid">
                 {RUST_TOOLS.map((t, i) => (
                   <div className="ai-tool" key={i}>
@@ -896,7 +896,7 @@ export default function RustIntroPage() {
                   { k: <L zh="包管理" en="Package mgmt" />, cpp: <L zh="无统一标准（CMake/vcpkg/Conan）" en="No standard (CMake/vcpkg/Conan)" />, go: <><code>go mod</code> <L zh="内置" en="built-in" /></>, ts: <><code>cargo</code> + crates.io <L zh="内置" en="built-in" /></> },
                   { k: <L zh="学习曲线" en="Learning curve" />, cpp: <L zh="陡 + 长（30 年遗产）" en="Steep + long (30 yrs of legacy)" />, go: <L zh="非常平" en="Very gentle" />, ts: <L zh="陡（前 2 周）+ 中（生命周期）" en="Steep at first; lifetimes settle in" /> },
                   { k: <L zh="典型领域" en="Typical domains" />, cpp: <L zh="游戏引擎 / 金融 / 编译器" en="Game engines / finance / compilers" />, go: <L zh="云后端 / DevOps / CLI" en="Cloud backends / DevOps / CLI" />, ts: <L zh="系统 / 浏览器 / 工具链 / WASM" en="Systems / browsers / tooling / WASM" /> },
-                  { k: <L zh="2026 招聘量" en="2026 hiring" />, cpp: <L zh="稳定但减" en="Steady, slowly shrinking" />, go: <L zh="稳定" en="Steady" />, ts: <L zh="持续上升 · 工资中位数高" en="Rising · median salary high" /> },
+                  { k: <L zh="2026 招聘量" en="2026 hiring" />, cpp: <L zh="稳定但减" en="Steady, slowly shrinking" />, go: <L zh="稳定" en="Steady" />, ts: <L zh="持续上升，工资中位数高" en="Rising, median salary high" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -948,10 +948,10 @@ export default function RustIntroPage() {
               <h4><L zh="关键阅读" en="Key reads" /></h4>
               <ul>
                 <li><a href="https://blog.rust-lang.org/2015/05/15/Rust-1.0/" target="_blank" rel="noopener">Announcing Rust 1.0</a></li>
-                <li><a href="https://blog.rust-lang.org/2015/04/10/Fearless-Concurrency/" target="_blank" rel="noopener">Fearless Concurrency · Aaron Turon</a></li>
-                <li><a href="https://discord.com/blog/why-discord-is-switching-from-go-to-rust" target="_blank" rel="noopener">Discord · Go → Rust</a></li>
+                <li><a href="https://blog.rust-lang.org/2015/04/10/Fearless-Concurrency/" target="_blank" rel="noopener">Fearless Concurrency, Aaron Turon</a></li>
+                <li><a href="https://discord.com/blog/why-discord-is-switching-from-go-to-rust" target="_blank" rel="noopener">Discord, Go → Rust</a></li>
                 <li><a href="https://blog.cloudflare.com/how-we-built-pingora-the-proxy-that-connects-cloudflare-to-the-internet/" target="_blank" rel="noopener">Cloudflare Pingora</a></li>
-                <li><a href="https://astral.sh/blog/uv" target="_blank" rel="noopener"><L zh="Astral · uv 发布" en="Astral · launching uv" /></a></li>
+                <li><a href="https://astral.sh/blog/uv" target="_blank" rel="noopener"><L zh="Astral，uv 发布" en="Astral, launching uv" /></a></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -976,7 +976,7 @@ export default function RustIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="rust" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文导览 · 资料截至 2026-05" en="Single-page bilingual tour · current as of 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文导览，资料截至 2026-05" en="Single-page bilingual tour, current as of 2026-05" /></p>
               <p className="footer-line dim"><code>{'let future: Result<Safe, !> = systems.rewrite()?;'}</code></p>
             </div>
           </div>

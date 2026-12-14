@@ -56,9 +56,8 @@ export default function WcifPage() {
           })}
           </p>
           <div className="wcif-hero-meta">
-            <span>{tr({ zh: '版本 1.1 · 稳定', en: 'v1.1 · Stable'
+            <span>{tr({ zh: '版本 1.1，稳定', en: 'v1.1, Stable'
           })}</span>
-            <span className="wcif-meta-sep">·</span>
             <a href="https://github.com/thewca/wcif/blob/stable/specification.md" target="_blank" rel="noopener noreferrer">
               {tr({ zh: '官方规范', en: 'Official spec'
               })} ↗
@@ -100,7 +99,7 @@ GET https://www.worldcubeassociation.org/api/v0/competitions/{compId}/wcif`}</co
 
       {/* ── 顶层 ── */}
       <section className="wcif-section">
-        <h2>{tr({ zh: '顶层结构 · Competition', en: 'Top level · Competition'
+        <h2>{tr({ zh: '顶层结构，Competition', en: 'Top level, Competition'
         })}</h2>
         <p>{tr({ zh: '根对象，整份 WCIF 就是它。', en: 'The root object — the whole WCIF is one Competition.'
         })}</p>
@@ -128,7 +127,7 @@ GET https://www.worldcubeassociation.org/api/v0/competitions/{compId}/wcif`}</co
 
       {/* ── Person / Registration ── */}
       <section className="wcif-section">
-        <h2>{tr({ zh: 'Person · Registration', en: 'Person · Registration' })}</h2>
+        <h2>{tr({ zh: 'Person，Registration', en: 'Person, Registration' })}</h2>
         <p>
           {tr({
             zh: 'persons 是 WCIF 的核心。每个 Person 的 registration 子对象记录这个人报了哪些项目、状态如何 —— CubeRoot 的「每个项目报名人数」就是把所有 accepted 选手的 registration.eventIds 累加出来的。',
@@ -170,7 +169,7 @@ for (const p of wcif.persons) {
 
       {/* ── Event / Round ── */}
       <section className="wcif-section">
-        <h2>{tr({ zh: 'Event · Round', en: 'Event · Round' })}</h2>
+        <h2>{tr({ zh: 'Event，Round', en: 'Event, Round' })}</h2>
         <h3>Event</h3>
         <Table>
           <Field k="id" type="String">{tr({ zh: 'WCA 项目码，如 333 / 444bf / 333mbf。', en: 'WCA event id, e.g. 333 / 444bf / 333mbf.'
@@ -243,7 +242,7 @@ for (const p of wcif.persons) {
 
       {/* ── Result / Attempt ── */}
       <section className="wcif-section">
-        <h2>{tr({ zh: 'Result · Attempt', en: 'Result · Attempt' })}</h2>
+        <h2>{tr({ zh: 'Result，Attempt', en: 'Result, Attempt' })}</h2>
         <Table>
           <Field k="Result.personId" type="Integer">{tr({ zh: '对应 Person.registrantId。', en: 'Maps to Person.registrantId.'
         })}</Field>
@@ -262,7 +261,7 @@ for (const p of wcif.persons) {
 
       {/* ── Schedule / Extension ── */}
       <section className="wcif-section">
-        <h2>{tr({ zh: 'Schedule · Extension', en: 'Schedule · Extension' })}</h2>
+        <h2>{tr({ zh: 'Schedule，Extension', en: 'Schedule, Extension' })}</h2>
         <p>
           {tr({
             zh: 'schedule 是三层嵌套：Venue（场馆，含时区）→ Room（房间）→ Activity（活动，带起止时间，activityCode 形如 333-r1-g2 关联到具体轮次/分组）。CubeRoot 的比赛赛程 tab 就是把这棵树拍平后渲染。',
@@ -295,12 +294,10 @@ for (const p of wcif.persons) {
 
       <footer className="wcif-foot">
         <a href="https://github.com/thewca/wcif" target="_blank" rel="noopener noreferrer">thewca/wcif ↗</a>
-        <span className="wcif-meta-sep">·</span>
         <a href="https://github.com/thewca/worldcubeassociation.org/blob/main/lib/static_data/events.json" target="_blank" rel="noopener noreferrer">
           {tr({ zh: 'WCA 项目码', en: 'WCA event ids'
         })} ↗
         </a>
-        <span className="wcif-meta-sep">·</span>
         <AppLink href="/dev">/dev</AppLink>
       </footer>
     </div>

@@ -35,7 +35,7 @@ const DETECTIONS = [
 
 const CLEANUP_STEPS = [
   {
-    signal: 'TypeScript · noUnusedLocals',
+    signal: 'TypeScript, noUnusedLocals',
     title: { zh: '清掉遗留导入', en: 'Remove the stale import' },
     artifact: "import { exportCsv } from './export-csv';",
     description: {
@@ -44,7 +44,7 @@ const CLEANUP_STEPS = [
     },
   },
   {
-    signal: 'Knip · files',
+    signal: 'Knip files',
     title: { zh: '检查导出模块还有没有入口', en: 'Check whether the export module is reachable' },
     artifact: 'export-csv.ts',
     description: {
@@ -53,7 +53,7 @@ const CLEANUP_STEPS = [
     },
   },
   {
-    signal: 'Knip · dependencies',
+    signal: 'Knip dependencies',
     title: { zh: '复查模块留下的依赖', en: 'Check for leftover dependencies' },
     artifact: 'package.json → csv-writer',
     description: {

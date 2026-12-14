@@ -179,7 +179,7 @@ export default function FablePage() {
         {/* ── Hero ── */}
         <header className="fable-hero">
           <div>
-            <div className="fable-eyebrow">{tr({ zh: '历史版本 · 2026-06-09', en: 'Archive · 2026-06-09'
+            <div className="fable-eyebrow">{tr({ zh: '历史版本，2026-06-09', en: 'Archive, 2026-06-09'
             })}</div>
             <h1>{tr({ zh: '迄今最强的 Claude,', en: 'The most capable Claude yet,'
             })}<br /><em>{tr({ zh: '首次面向所有人。', en: 'now for everyone.' })}</em></h1>
@@ -587,17 +587,17 @@ export default function FablePage() {
             <blockquote className="fable-quote">
               <p>{tr({ zh: '"打开了一类此前模型够不着的长程问题。"', en: '“Opened up a class of long-horizon problems that were out of reach for earlier models.”'
             })}</p>
-              <cite>Michael Truell · Cursor CEO</cite>
+              <cite>Michael Truell, Cursor CEO</cite>
             </blockquote>
             <blockquote className="fable-quote">
               <p>{tr({ zh: '"长程推理出色,对陌生工具开箱即用地泛化。"', en: '“Excels at long-horizon reasoning and generalizes to unfamiliar tools out of the box.”'
             })}</p>
-              <cite>Scott Wu · Cognition CEO</cite>
+              <cite>Scott Wu, Cognition CEO</cite>
             </blockquote>
             <blockquote className="fable-quote">
               <p>{tr({ zh: '"开发者可以把越来越有野心的工作交给智能体,并信任贯穿软件生命周期的结果。"', en: '“Developers can hand increasingly ambitious work to agents and trust the results across the software lifecycle.”'
             })}</p>
-              <cite>Mario Rodriguez · GitHub CPO</cite>
+              <cite>Mario Rodriguez, GitHub CPO</cite>
             </blockquote>
           </div>
         </section>

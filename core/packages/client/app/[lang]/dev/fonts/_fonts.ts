@@ -74,7 +74,7 @@ export const FONT_GROUPS: FontGroup[] = [
         family: 'SF Pro SC',
         fallback: 'sans-serif',
         cssVar: '--font-sans',
-        specimen: '魔方 · 复盘 · 训练 · 打乱统计',
+        specimen: '魔方，复盘，训练，打乱统计',
         weights: '300 / 400 / 500 / 600',
         coverage: { zh: '简体中文；缺失字形回退系统字体', en: 'Simplified Chinese; missing glyphs fall back to system fonts' },
         files: [
@@ -83,7 +83,7 @@ export const FONT_GROUPS: FontGroup[] = [
           { name: 'PingFangSC-Medium.woff2', weight: '500', kb: 654 },
           { name: 'PingFangSC-Semibold.woff2', weight: '600', kb: 651 },
         ],
-        source: 'Apple · PingFang SC',
+        source: 'Apple PingFang SC',
         license: 'Apple proprietary',
         roleZh: '中文正文苹方',
         roleEn: 'PingFang Chinese body text',
@@ -204,7 +204,7 @@ export const FONT_GROUPS: FontGroup[] = [
         family: 'NotoSans',
         fallback: 'sans-serif',
         cssVar: '',
-        specimen: '3x3x3 · Round 1 · Ao5',
+        specimen: '3x3x3, Round 1, Ao5',
         weights: '400',
         coverage: { zh: '仅拉丁', en: 'Latin only' },
         files: [
@@ -221,7 +221,7 @@ export const FONT_GROUPS: FontGroup[] = [
         family: 'WQYMicroHei',
         fallback: 'sans-serif',
         cssVar: '',
-        specimen: '三阶 · 第1轮 · Ao5',
+        specimen: '三阶，第1轮，Ao5',
         weights: '400',
         coverage: { zh: '中文 + 拉丁', en: 'CJK + Latin' },
         files: [

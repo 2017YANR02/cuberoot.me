@@ -78,7 +78,7 @@ function FontCard({ f, lang }: { f: FontSpec; lang: 'zh' | 'en' }) {
           <div className="fn-meta-row">
             <dt>{tr({ zh: '来源', en: 'Source'
             })}</dt>
-            <dd>{f.source} · <span className="fn-license">{f.license}</span></dd>
+            <dd>{f.source}&ensp;<span className="fn-license">{f.license}</span></dd>
           </div>
         </dl>
       </div>
@@ -145,9 +145,7 @@ export default function CodeFontsPage() {
       <footer className="fn-foot">
         <div className="fn-foot-line">
           <Link href="/dev/tokens">/tokens</Link>
-          <span>·</span>
           <Link href="/dev">/dev</Link>
-          <span>·</span>
           <Link href="/">CubeRoot</Link>
         </div>
       </footer>

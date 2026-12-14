@@ -81,7 +81,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>AMS-LaTeX 1.0 — the official math extensions</>, desc: <>The American Mathematical Society releases <strong>amsmath / amssymb / amsthm</strong>. Virtually every multi-line environment in modern papers (<code>align</code>, <code>aligned</code>, <code>gather</code>, <code>cases</code>) comes from here. <em>"LaTeX math without amsmath is crippled"</em> — still true today.</> },
   },
   {
-    year: <>1994<small>·06</small></>, highlight: true,
+    year: <>1994<small>-06</small></>, highlight: true,
     zh: { title: <>LaTeX2e — 至今 (32 年) 仍是当前版本</>, desc: <>LaTeX3 项目从 1989 启动, 没法在合理时间内做完。LaTeX 团队决定先发一个<em>"过渡版"</em> <strong>LaTeX2e</strong>, 统一 LaTeX 2.09 和实验性 LaTeX3 的命名。<strong>32 年过去, LaTeX2e 仍是当前版本</strong>; <em>"LaTeX3 还有 10 年"</em>是 LaTeX 界的 in-joke。</> },
     en: { title: <>LaTeX2e — still the current version, 32 years on</>, desc: <>The LaTeX3 project began in 1989 but couldn't ship in a reasonable timeframe. The LaTeX team released a <em>"transitional"</em> <strong>LaTeX2e</strong> to unify LaTeX 2.09 and experimental LaTeX3 naming. <strong>Thirty-two years later it's still the current version</strong>. <em>"LaTeX3 in another ten years"</em> is the community in-joke.</> },
   },
@@ -345,7 +345,7 @@ interface EngineCard {
 const ENGINES: EngineCard[] = [
   {
     name: 'pdflatex',
-    sub: <>since 1995 · 8-bit · default</>,
+    sub: <>since 1995, 8-bit, default</>,
     rows: [
       { k: 'Speed',   zh: <>最快 (~2-5s/论文)</>, en: <>Fastest (~2-5 s per paper)</> },
       { k: 'Fonts',   zh: <>仅 8-bit Type 1 字体</>, en: <>8-bit Type 1 fonts only</> },
@@ -357,7 +357,7 @@ const ENGINES: EngineCard[] = [
   },
   {
     name: 'xelatex',
-    sub: <>since 2004 · Unicode · system fonts</>,
+    sub: <>since 2004, Unicode, system fonts</>,
     rows: [
       { k: 'Speed',   zh: <>中 (~5-15s/论文)</>, en: <>Mid (~5-15 s per paper)</> },
       { k: 'Fonts',   zh: <>fontspec + OpenType 系统字体</>, en: <>fontspec + OpenType system fonts</> },
@@ -369,7 +369,7 @@ const ENGINES: EngineCard[] = [
   },
   {
     name: 'lualatex',
-    sub: <>since 2007 · Lua scripting · default</>,
+    sub: <>since 2007, Lua scripting, default</>,
     rows: [
       { k: 'Speed',   zh: <>慢 (~10-30s/论文)</>, en: <>Slowest (~10-30 s per paper)</> },
       { k: 'Fonts',   zh: <>fontspec + OpenType</>, en: <>fontspec + OpenType</> },
@@ -381,12 +381,12 @@ const ENGINES: EngineCard[] = [
   },
   {
     name: 'tectonic',
-    sub: <>since 2015 · Rust · auto-fetch</>,
+    sub: <>since 2015, Rust, auto-fetch</>,
     rows: [
       { k: 'Speed',   zh: <>快 (单 binary, cache)</>, en: <>Fast (single binary, cache)</> },
       { k: 'Fonts',   zh: <>fontspec + OpenType</>, en: <>fontspec + OpenType</> },
       { k: 'Unicode', zh: <>原生</>, en: <>Native</> },
-      { k: 'Output',  zh: <>PDF · 一次跑完所有 pass</>, en: <>PDF · one-shot, all passes</> },
+      { k: 'Output',  zh: <>PDF，一次跑完所有 pass</>, en: <>PDF, one-shot, all passes</> },
     ],
     zhPick: <>选用: <strong>CI 流水线 / 不想装 7GB TeX Live</strong>; 自动下缺失包, 离线打不开。</>,
     enPick: <>Pick when: <strong>CI pipelines / don't want a 7 GB TeX Live</strong>; auto-fetches missing packages, needs network.</>,
@@ -407,13 +407,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://tug.org/', highlight: true,
     zhName: 'TUG', enName: 'TUG',
-    zhNote: 'TeX Users Group · 母组织', enNote: 'TeX Users Group · steward',
+    zhNote: 'TeX Users Group，母组织', enNote: 'TeX Users Group, steward',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><text x="50" y="62" textAnchor="middle" fill="#2AB5A8" fontSize="26" fontWeight="700" fontFamily="Georgia, serif" fontStyle="italic">TUG</text></svg>,
   },
   {
     href: 'https://ctan.org/', highlight: true,
     zhName: 'CTAN', enName: 'CTAN',
-    zhNote: '~6000 个包 · 4GB', enNote: '~6000 packages · 4 GB',
+    zhNote: '~6000 个包，4GB', enNote: '~6000 packages, 4 GB',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><circle cx="50" cy="50" r="22" fill="none" stroke="#2AB5A8" strokeWidth="3"/><circle cx="50" cy="50" r="6" fill="#2AB5A8"/><line x1="50" y1="20" x2="50" y2="40" stroke="#2AB5A8" strokeWidth="2"/><line x1="50" y1="60" x2="50" y2="80" stroke="#2AB5A8" strokeWidth="2"/><line x1="20" y1="50" x2="40" y2="50" stroke="#2AB5A8" strokeWidth="2"/><line x1="60" y1="50" x2="80" y2="50" stroke="#2AB5A8" strokeWidth="2"/></svg>,
   },
   {
@@ -425,37 +425,37 @@ const PROJECTS: Project[] = [
   {
     href: 'https://miktex.org/',
     zhName: 'MiKTeX', enName: 'MiKTeX',
-    zhNote: 'Windows · 按需取包', enNote: 'Windows · on-demand packages',
+    zhNote: 'Windows，按需取包', enNote: 'Windows, on-demand packages',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><text x="50" y="58" textAnchor="middle" fill="#C7956D" fontSize="20" fontWeight="700" fontFamily="Georgia, serif" fontStyle="italic">MiK</text><text x="50" y="78" textAnchor="middle" fill="#C7956D" fontSize="16" fontWeight="700" fontFamily="Georgia, serif" fontStyle="italic">TeX</text></svg>,
   },
   {
     href: 'https://www.overleaf.com/', highlight: true,
     zhName: 'Overleaf', enName: 'Overleaf',
-    zhNote: '浏览器协作 · ~12M 用户', enNote: 'Browser collab · ~12 M users',
+    zhNote: '浏览器协作，~12M 用户', enNote: 'Browser collab, ~12 M users',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#138A07"/><path d="M50 22 L80 50 L50 78 L20 50 Z M50 36 L66 50 L50 64 L34 50 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://tectonic-typesetting.github.io/',
     zhName: 'Tectonic', enName: 'Tectonic',
-    zhNote: 'Rust · 单 binary · auto-fetch', enNote: 'Rust · single binary · auto-fetch',
+    zhNote: 'Rust，单 binary，auto-fetch', enNote: 'Rust, single binary, auto-fetch',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><path d="M30 30 L70 30 L70 50 L60 50 L60 70 L40 70 L40 50 L30 50 Z" fill="none" stroke="#C7956D" strokeWidth="4" strokeLinejoin="round"/></svg>,
   },
   {
     href: '/dev/language/katex', highlight: true,
     zhName: 'KaTeX', enName: 'KaTeX',
-    zhNote: '浏览器数学 · 同源详解', enNote: 'In-browser math · sibling guide',
+    zhNote: '浏览器数学，同源详解', enNote: 'In-browser math, sibling guide',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><text x="50" y="64" textAnchor="middle" fill="#329F76" fontSize="22" fontWeight="700" fontFamily="Georgia, serif" fontStyle="italic">KaTeX</text></svg>,
   },
   {
     href: 'https://www.mathjax.org/',
     zhName: 'MathJax', enName: 'MathJax',
-    zhNote: '浏览器数学 · 完整 LaTeX', enNote: 'Browser math · full LaTeX',
+    zhNote: '浏览器数学，完整 LaTeX', enNote: 'Browser math, full LaTeX',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><text x="50" y="64" textAnchor="middle" fill="#1E7BAA" fontSize="34" fontWeight="700" fontFamily="Georgia, serif">∫</text></svg>,
   },
   {
     href: 'https://tikz.dev/',
     zhName: 'TikZ', enName: 'TikZ',
-    zhNote: '矢量图王 · Till Tantau', enNote: 'Vector-graphics king · Till Tantau',
+    zhNote: '矢量图王，Till Tantau', enNote: 'Vector-graphics king, Till Tantau',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><circle cx="34" cy="56" r="10" fill="none" stroke="#C7956D" strokeWidth="3"/><circle cx="68" cy="38" r="10" fill="none" stroke="#C7956D" strokeWidth="3"/><line x1="42" y1="50" x2="62" y2="42" stroke="#C7956D" strokeWidth="2.5"/><circle cx="68" cy="74" r="8" fill="none" stroke="#C7956D" strokeWidth="3"/><line x1="58" y1="68" x2="44" y2="60" stroke="#C7956D" strokeWidth="2.5"/></svg>,
   },
   {
@@ -467,13 +467,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.gnu.org/software/auctex/',
     zhName: 'AUCTeX', enName: 'AUCTeX',
-    zhNote: 'Emacs · 老派经典编辑', enNote: 'Emacs · old-school editor',
+    zhNote: 'Emacs，老派经典编辑', enNote: 'Emacs, old-school editor',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><circle cx="50" cy="50" r="22" fill="none" stroke="#7F5AB6" strokeWidth="3"/><text x="50" y="58" textAnchor="middle" fill="#7F5AB6" fontSize="16" fontWeight="700" fontFamily="monospace">M-x</text></svg>,
   },
   {
     href: 'https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop',
     zhName: 'LaTeX Workshop', enName: 'LaTeX Workshop',
-    zhNote: 'VS Code · 2026 现代默认', enNote: 'VS Code · 2026 modern default',
+    zhNote: 'VS Code，2026 现代默认', enNote: 'VS Code, 2026 modern default',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0078D4"/><path d="M22 30 L42 50 L22 70 L36 78 L60 50 L36 22 Z M62 26 L78 26 L78 74 L62 74 Z" fill="#fff"/></svg>,
   },
   {
@@ -485,25 +485,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://typst.app/',
     zhName: 'Typst', enName: 'Typst',
-    zhNote: '"新一代 LaTeX" · 兴起', enNote: '"Next-gen LaTeX" · rising',
+    zhNote: '"新一代 LaTeX"，兴起', enNote: '"Next-gen LaTeX", rising',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#239DAD"/><text x="50" y="68" textAnchor="middle" fill="#fff" fontSize="38" fontWeight="700" fontFamily="Georgia, serif" fontStyle="italic">t</text></svg>,
   },
   {
     href: 'https://arxiv.org/', highlight: true,
     zhName: 'arXiv', enName: 'arXiv',
-    zhNote: '论文预印 · LaTeX 90%+', enNote: 'Preprints · 90 %+ LaTeX',
+    zhNote: '论文预印，LaTeX 90%+', enNote: 'Preprints, 90 %+ LaTeX',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#B31B1B"/><text x="50" y="58" textAnchor="middle" fill="#fff" fontSize="18" fontWeight="700" fontFamily="Georgia, serif" fontStyle="italic">arXiv</text><text x="50" y="78" textAnchor="middle" fill="#fff" fontSize="10" fontFamily="monospace">.org</text></svg>,
   },
   {
     href: 'https://tex.stackexchange.com/',
     zhName: 'tex.stackexchange', enName: 'tex.stackexchange',
-    zhNote: '问答中心 · 25 万问题', enNote: 'Q&A central · 250 K questions',
-    svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><text x="50" y="50" textAnchor="middle" fill="#C7956D" fontSize="22" fontWeight="700" fontFamily="Georgia, serif">TeX</text><text x="50" y="74" textAnchor="middle" fill="#C7956D" fontSize="14" fontFamily="monospace">·SE</text></svg>,
+    zhNote: '问答中心，25 万问题', enNote: 'Q&A central, 250 K questions',
+    svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><text x="50" y="50" textAnchor="middle" fill="#C7956D" fontSize="22" fontWeight="700" fontFamily="Georgia, serif">TeX</text><text x="50" y="74" textAnchor="middle" fill="#C7956D" fontSize="14" fontFamily="monospace">SE</text></svg>,
   },
   {
     href: 'https://www.ctan.org/pkg/biblatex',
     zhName: 'biblatex', enName: 'biblatex',
-    zhNote: '参考文献 · 后端 biber', enNote: 'Bibliography · biber backend',
+    zhNote: '参考文献，后端 biber', enNote: 'Bibliography, biber backend',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1614"/><path d="M28 26 L72 26 L72 74 L50 80 L28 74 Z" fill="none" stroke="#2AB5A8" strokeWidth="3" strokeLinejoin="round"/><line x1="50" y1="26" x2="50" y2="80" stroke="#2AB5A8" strokeWidth="2"/></svg>,
   },
   {
@@ -524,7 +524,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2024+</>, hot: true, big: true,
+    tag: <>HOT 2024+</>, hot: true, big: true,
     zh: {
       title: <>AI 写 LaTeX — 学习曲线被压平</>,
       body: (<>
@@ -685,7 +685,7 @@ export default function LatexIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1978 — 2026 · Donald Knuth · Leslie Lamport · LaTeX2e · TeX 3.141592653 · π</div>
+            <div className="hero-tag">// 1978 — 2026, Donald Knuth, Leslie Lamport, LaTeX2e, TeX 3.141592653 ≈ π</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="latex" size={44} /></div>
               <h1 className="dev-page-title">LaTeX</h1>
@@ -706,12 +706,12 @@ export default function LatexIntroPage() {
                 <span className="stat-label"><L zh={<>Lamport 发布 LaTeX<br /><em>TeX 之上的人话宏</em></>} en={<>Lamport ships LaTeX<br /><em>human macros over TeX</em></>} /></span>
               </div>
               <div className="stat">
-                <span className="stat-num">1994<small>·06</small></span>
+                <span className="stat-num">1994<small>-06</small></span>
                 <span className="stat-label"><L zh={<>LaTeX2e<br /><em>32 年来仍是当前版本</em></>} en={<>LaTeX2e<br /><em>still current after 32 years</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">6000<small>+</small></span>
-                <span className="stat-label"><L zh={<>CTAN 包数<br /><em>~4GB · 数学界的 npm</em></>} en={<>CTAN packages<br /><em>~4 GB · the math-world npm</em></>} /></span>
+                <span className="stat-label"><L zh={<>CTAN 包数<br /><em>~4GB，数学界的 npm</em></>} en={<>CTAN packages<br /><em>~4 GB, the math-world npm</em></>} /></span>
               </div>
             </div>
 
@@ -794,8 +794,8 @@ export default function LatexIntroPage() {
               <span className="sec-num">02</span>
               <h2 className="sec-title"><L zh="来路" en="History" /> <code>: 1978 → 2026</code></h2>
               <p className="sec-desc"><L
-                zh={<>LaTeX 的故事是 4 段叙事: <strong>TeX 诞生</strong> (1968-1985 · Knuth) → <strong>LaTeX 套人话 + 学术界扩散</strong> (1985-2000) → <strong>引擎多元 + Web 化</strong> (2000-2020 · XeTeX / Lua / pdfTeX / KaTeX / Overleaf) → <strong>AI 时代 + Typst 挑战</strong> (2020-2026)。</>}
-                en={<>LaTeX's story breaks into four arcs: <strong>TeX is born</strong> (1968-1985 · Knuth) → <strong>LaTeX adds human macros + spreads through academia</strong> (1985-2000) → <strong>engines diversify + web era</strong> (2000-2020 · XeTeX / Lua / pdfTeX / KaTeX / Overleaf) → <strong>AI era + Typst challenge</strong> (2020-2026).</>}
+                zh={<>LaTeX 的故事是 4 段叙事: <strong>TeX 诞生</strong> (1968-1985，Knuth) → <strong>LaTeX 套人话 + 学术界扩散</strong> (1985-2000) → <strong>引擎多元 + Web 化</strong> (2000-2020，XeTeX / Lua / pdfTeX / KaTeX / Overleaf) → <strong>AI 时代 + Typst 挑战</strong> (2020-2026)。</>}
+                en={<>LaTeX's story breaks into four arcs: <strong>TeX is born</strong> (1968-1985, Knuth) → <strong>LaTeX adds human macros + spreads through academia</strong> (1985-2000) → <strong>engines diversify + web era</strong> (2000-2020, XeTeX / Lua / pdfTeX / KaTeX / Overleaf) → <strong>AI era + Typst challenge</strong> (2020-2026).</>}
               /></p>
             </header>
 
@@ -849,7 +849,7 @@ export default function LatexIntroPage() {
                 <span className="cl-cmd">{'\\end'}</span><span className="cl-arg">{'{document}'}</span>
               </code></pre>
               <div className="preamble-notes">
-                <div className="preamble-note"><b>\documentclass</b><L zh={<>主体类型 · 大小 · 纸张 · 列数。换成 <code>book</code>/<code>report</code>/<code>beamer</code> 整篇换风格。</>} en={<>Body type · size · paper · columns. Swap for <code>book</code>/<code>report</code>/<code>beamer</code> and the whole doc reflows.</>} /></div>
+                <div className="preamble-note"><b>\documentclass</b><L zh={<>主体类型，大小，纸张，列数。换成 <code>book</code>/<code>report</code>/<code>beamer</code> 整篇换风格。</>} en={<>Body type, size, paper, columns. Swap for <code>book</code>/<code>report</code>/<code>beamer</code> and the whole doc reflows.</>} /></div>
                 <div className="preamble-note"><b>fontenc + lmodern</b><L zh={<>T1 字符编码 + Latin Modern 字体 (CM 现代衍生)。<em>跨语言抓 ä é è ñ 不烂</em>。</>} en={<>T1 encoding + Latin Modern font (CM-derived). <em>Multi-lingual ä é è ñ won't break</em>.</>} /></div>
                 <div className="preamble-note"><b>microtype</b><L zh={<>Hàn Thế Thành 的 protrusion + expansion。<em>段落瞬间紧实</em>; 一行进口即看到。</>} en={<>Hàn Thế Thành's protrusion + expansion. <em>Paragraphs feel tighter instantly</em> — one-line import you'll see immediately.</>} /></div>
                 <div className="preamble-note"><b>amsmath / amssymb / amsthm</b><L zh={<>AMS 数学扩展三件套。<code>align</code>, <code>cases</code>, <code>\mathbb</code>, 定理环境。</>} en={<>AMS math trio. <code>align</code>, <code>cases</code>, <code>\mathbb</code>, theorem environments.</>} /></div>
@@ -1019,14 +1019,14 @@ export default function LatexIntroPage() {
                     ts: <L zh="Knuth 1978 + Lamport 1985" en="Knuth 1978 + Lamport 1985" />,
                     js: <L zh="Microsoft 1983" en="Microsoft 1983" />,
                     md: <L zh="Gruber 2004" en="Gruber 2004" />,
-                    sw: <L zh="Mädje + Haug · ETH 2019" en="Mädje + Haug · ETH 2019" /> },
+                    sw: <L zh="Mädje + Haug，ETH 2019" en="Mädje + Haug, ETH 2019" /> },
                   { k: <L zh="纯文本源?" en="Plain-text source?" />,
                     ts: <L zh={<>是 (git 友好)</>} en={<>Yes (git-friendly)</>} />,
                     js: <L zh={<>否 (.docx zip)</>} en={<>No (.docx zip)</>} />,
                     md: <L zh="是" en="Yes" />,
                     sw: <L zh="是" en="Yes" /> },
                   { k: <L zh="编译速度" en="Compile speed" />,
-                    ts: <L zh="慢 (多 pass · 5-30s)" en="Slow (multi-pass · 5-30 s)" />,
+                    ts: <L zh="慢 (多 pass，5-30s)" en="Slow (multi-pass, 5-30 s)" />,
                     js: <L zh="实时 (WYSIWYG)" en="Real-time (WYSIWYG)" />,
                     md: <L zh={<>实时 (pandoc 1s)</>} en={<>Real-time (pandoc ~1 s)</>} />,
                     sw: <L zh="~100ms" en="~100 ms" /> },
@@ -1098,7 +1098,7 @@ export default function LatexIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Donald Knuth</span>
-                <span className="quote-context"><L zh="Stanford · TeX / METAFONT 作者 · 1974 Turing Award · 多次访谈综合" en="Stanford · author of TeX / METAFONT · 1974 Turing Award · composite from interviews" /></span>
+                <span className="quote-context"><L zh="Stanford，TeX / METAFONT 作者，1974 Turing Award，多次访谈综合" en="Stanford, author of TeX / METAFONT, 1974 Turing Award, composite from interviews" /></span>
               </footer>
             </blockquote>
 
@@ -1214,7 +1214,7 @@ export default function LatexIntroPage() {
               <ul>
                 <li><a href="https://www-cs-faculty.stanford.edu/~knuth/abcde.html" target="_blank" rel="noopener"><L zh="Knuth 个人主页" en="Knuth's home page" /></a></li>
                 <li><a href="https://www.lamport.org/" target="_blank" rel="noopener"><L zh="Lamport 个人主页" en="Lamport's home page" /></a></li>
-                <li><a href="https://en.wikibooks.org/wiki/LaTeX" target="_blank" rel="noopener">Wikibooks · LaTeX</a></li>
+                <li><a href="https://en.wikibooks.org/wiki/LaTeX" target="_blank" rel="noopener">Wikibooks, LaTeX</a></li>
                 <li><a href="https://en.wikipedia.org/wiki/The_TeXbook" target="_blank" rel="noopener"><L zh="The TeXbook (Knuth)" en="The TeXbook (Knuth)" /></a></li>
               </ul>
             </div>
@@ -1239,7 +1239,7 @@ export default function LatexIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="latex" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'\\documentclass{article} % typography that won\'t die'}</code></p>
             </div>
           </div>

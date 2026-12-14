@@ -19,62 +19,62 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1995<small>·05</small></>,
+    year: <>1995<small>-05</small></>,
     zh: { title: <>10 天的"Mocha"</>, desc: <>Brendan Eich 在 Netscape 用 10 天写出原型，代号 Mocha，本意是给浏览器嵌 Java applet 用——结果在 Netscape 的市场策略下被推成了独立语言。原型短到几乎没设计：原型链、<code>this</code> 规则、自动类型转换的怪癖都来自这 10 天。</> },
     en: { title: <>10 days of "Mocha"</>, desc: <>Brendan Eich prototyped it in 10 days at Netscape under the codename Mocha, originally meant to embed Java applets in the browser. Marketing pushed it as a standalone language. The prototype was so rushed that the prototype chain, <code>this</code> rules, and coercion quirks all date to those 10 days.</> },
   },
   {
-    year: <>1995<small>·12</small></>,
+    year: <>1995<small>-12</small></>,
     zh: { title: <>更名 JavaScript</>, desc: <>12 月 4 日，Netscape 与 Sun 联合发布会改名为 JavaScript——纯粹的市场行为，蹭 Java 当时的热度。这个名字后来被 30 年的开发者反复抱怨："它和 Java 的关系，只是名字。"</> },
     en: { title: <>Renamed to JavaScript</>, desc: <>December 4th: Netscape and Sun co-announced the rename — pure marketing, riding Java's hype. Thirty years of developers have complained ever since: "Java is to JavaScript as ham is to hamster."</> },
   },
   {
-    year: <>1996<small>·08</small></>,
+    year: <>1996<small>-08</small></>,
     zh: { title: <>JScript / 浏览器战争</>, desc: <>微软在 IE 3.0 里塞进了反向工程的克隆——JScript。两家实现差异巨大，前端开发被迫为每个浏览器写一份代码。这是<strong>跨浏览器兼容</strong>这个词的起点。</> },
     en: { title: <>JScript / browser wars</>, desc: <>Microsoft shipped a reverse-engineered clone in IE 3.0 — JScript. The two implementations diverged wildly; web devs had to write a different code path for each browser. The phrase <strong>cross-browser compatibility</strong> was born here.</> },
   },
   {
-    year: <>1997<small>·06</small></>,
+    year: <>1997<small>-06</small></>,
     zh: { title: <>ECMA-262 第一版</>, desc: <>为了平息浏览器战争，规范交给 ECMA 标准化，正式名 <code>ECMAScript</code>。"JS" 这个名字被 Netscape 注册了，所以语言本身在标准里叫别的——这件事直到今天还让初学者迷惑。</> },
     en: { title: <>ECMA-262 1st edition</>, desc: <>To stop the browser wars, the spec moved to ECMA — standard name <code>ECMAScript</code>. "JavaScript" was a Netscape trademark, so the spec uses a different name. This still confuses newcomers thirty years later.</> },
   },
   {
-    year: <>1999<small>·12</small></>,
+    year: <>1999<small>-12</small></>,
     zh: { title: <>ES3 — 十年沉淀期</>, desc: <>正则表达式、<code>try/catch</code>、更严格的相等。ES3 之后语言进入<strong>10 年停滞</strong>——ES4 的雄心计划被否，社区在等一个能动的标准委员会。这十年语言没动，但浏览器引擎在偷偷长大。</> },
     en: { title: <>ES3 — a decade of stillness</>, desc: <>Regex, <code>try/catch</code>, stricter equality. After ES3 the language sat for <strong>ten years</strong> — ES4's ambitions were vetoed, and the spec committee deadlocked. The language froze; meanwhile, browser engines quietly grew up underneath.</> },
   },
   {
-    year: <>2005<small>·02</small></>,
+    year: <>2005<small>-02</small></>,
     zh: { title: <>"Ajax" 一词诞生</>, desc: <>Jesse James Garrett 给 Gmail / Google Maps 那种"不刷新页面也能交互"的玩法起了个名字：<strong>Ajax</strong>。前端从"渲染静态页面"突然变成了"承载完整应用"——JS 第一次被严肃对待。</> },
     en: { title: <>"Ajax" coined</>, desc: <>Jesse James Garrett named the trick that powered Gmail and Google Maps — pages that update without reloading: <strong>Ajax</strong>. The frontend suddenly stopped being static rendering and started carrying full apps. JS finally got taken seriously.</> },
   },
   {
-    year: <>2006<small>·08</small></>,
+    year: <>2006<small>-08</small></>,
     zh: { title: <>jQuery 横扫</>, desc: <>John Resig 发布 jQuery，把 IE6/7/8/9 那一堆奇形怪状的 DOM API 封装成 <code>$(...)</code>。它统治了将近 10 年，巅峰时 80% 的网站靠它跑。"先 jQuery 再说"是当年所有前端开发者的口头禅。</> },
     en: { title: <>jQuery takes over</>, desc: <>John Resig shipped jQuery, wrapping the maze of IE6/7/8/9 DOM APIs behind <code>$(...)</code>. It ruled for nearly a decade — at peak it sat on 80% of all websites. "Reach for jQuery first" was every frontend dev's reflex.</> },
   },
   {
-    year: <>2008<small>·09</small></>,
+    year: <>2008<small>-09</small></>,
     zh: { title: <>V8 + Chrome — JIT 革命</>, desc: <>Google 发布 V8 引擎和 Chrome。把 JS 从"解释器跑"变成"JIT 编译跑"，性能上了一个数量级。这一刻起，"JS 慢"不再是默认假设——它是一个可以被工程化解决的问题。</> },
     en: { title: <>V8 + Chrome — the JIT revolution</>, desc: <>Google launched V8 and Chrome. JavaScript moved from interpreter to JIT compiler — order-of-magnitude faster. From that moment "JS is slow" stopped being a default assumption and became a tractable engineering problem.</> },
   },
   {
-    year: <>2009<small>·05</small></>,
+    year: <>2009<small>-05</small></>,
     zh: { title: <>Node.js — 服务器端 JS</>, desc: <>Ryan Dahl 把 V8 抽出来塞到服务器端，加上事件循环和非阻塞 IO，就有了 Node.js。"JavaScript everywhere" 从一句口号变成了一份产品路线图。npm 这个包管理器一年后到来。</> },
     en: { title: <>Node.js — JS on the server</>, desc: <>Ryan Dahl wrapped V8 with an event loop and non-blocking IO — Node.js. "JavaScript everywhere" stopped being a slogan and became a roadmap. The npm package manager arrived a year later.</> },
   },
   {
-    year: <>2009<small>·12</small></>,
+    year: <>2009<small>-12</small></>,
     zh: { title: <>ES5 解冻</>, desc: <><code>strict mode</code>、<code>JSON.parse</code>、<code>Array</code> 上的 <code>map / filter / reduce</code>、<code>Object.keys</code>。10 年僵局打破，TC39 委员会重新动起来。这是现代 JS 的第一块地基。</> },
     en: { title: <>ES5 thaws the ice</>, desc: <><code>strict mode</code>, <code>JSON.parse</code>, <code>map / filter / reduce</code> on arrays, <code>Object.keys</code>. The decade-long deadlock broke; TC39 started moving again. This is modern JS's first foundation slab.</> },
   },
   {
-    year: <>2015<small>·06</small></>, highlight: true,
+    year: <>2015<small>-06</small></>, highlight: true,
     zh: { title: <>ES6 / ES2015 — 史上最大跳跃</>, desc: <><code>let / const</code>、箭头函数、<code>class</code>、<code>import / export</code>、<code>Promise</code>、生成器、解构、模板字面量、扩展运算符——一次塞进语言。<strong>这是 JS 历史上最大的一次升级</strong>，它真正让"现代 JS"和"古代 JS"分了家。</> },
     en: { title: <>ES6 / ES2015 — the biggest leap</>, desc: <><code>let / const</code>, arrow functions, <code>class</code>, <code>import / export</code>, <code>Promise</code>, generators, destructuring, template literals, the spread operator — all in one shot. <strong>The single biggest upgrade in the language's history.</strong> "Modern JS" and "ancient JS" parted ways here.</> },
   },
   {
-    year: <>2017<small>·06</small></>,
+    year: <>2017<small>-06</small></>,
     zh: { title: <>async / await</>, desc: <>ES2017 引入 <code>async / await</code>。"回调地狱"这个名词正式退役。从此异步代码读起来像同步代码，初学者第一次能轻松上手网络请求。</> },
     en: { title: <>async / await</>, desc: <>ES2017 ships <code>async / await</code>. "Callback hell" is formally retired. Async code finally reads like sync code; for the first time, a beginner can write a network request without a tutorial detour.</> },
   },
@@ -276,7 +276,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⏚',
     zh: { title: <>跨越所有平台</>, desc: <>桌面（Electron / Tauri）、移动（React Native / Capacitor）、终端（Ink）、嵌入式（Espruino）、操作系统（KaiOS）、字体编辑器（FontForge），甚至太空船仪表盘——只要那里能跑 JS，那里就有人写 JS。</> },
     en: { title: <>Reaches every platform</>, desc: <>Desktop (Electron / Tauri), mobile (React Native / Capacitor), terminal (Ink), embedded (Espruino), an entire phone OS (KaiOS), font editors (FontForge), even spacecraft dashboards. Wherever JS can run, someone is writing JS.</> },
-    code: <><span className="cl-c">{'// same language, all platforms'}</span>{'\n'}<span className="cl-c">{'// VS Code · WhatsApp Desktop'}</span>{'\n'}<span className="cl-c">{'// NASA Mars rover dashboard'}</span></>,
+    code: <><span className="cl-c">{'// same language, all platforms'}</span>{'\n'}<span className="cl-c">{'// VS Code, WhatsApp Desktop'}</span>{'\n'}<span className="cl-c">{'// NASA Mars rover dashboard'}</span></>,
   },
   {
     icon: '⚐',
@@ -312,13 +312,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/anthropics/claude-code', highlight: true,
     zhName: 'Claude Code', enName: 'Claude Code',
-    zhNote: 'AI 终端 agent · Bun + TS', enNote: 'AI terminal agent · Bun + TS',
+    zhNote: 'AI 终端 agent，Bun + TS', enNote: 'AI terminal agent, Bun + TS',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#D97757"/><path d="M28 65 L42 30 H50 L36 65 Z M50 30 H58 L72 65 H64 Z M44 52 H56 L52 42 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://dev.visualstudio.com',
     zhName: 'VS Code', enName: 'VS Code',
-    zhNote: 'Electron · 1.5M 行 JS/TS', enNote: 'Electron · 1.5M lines JS/TS',
+    zhNote: 'Electron，1.5M 行 JS/TS', enNote: 'Electron, 1.5M lines JS/TS',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M75 5 L40 40 L20 25 L10 30 L25 50 L10 70 L20 75 L40 60 L75 95 L90 88 V12 Z" fill="#0098FF"/></svg>,
   },
   {
@@ -360,7 +360,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://vercel.com', highlight: true,
     zhName: 'Vercel', enName: 'Vercel',
-    zhNote: 'Next.js 母公司 · Edge JS 推手', enNote: 'Next.js maker, edge JS evangelist',
+    zhNote: 'Next.js 母公司，Edge JS 推手', enNote: 'Next.js maker, edge JS evangelist',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M10 80 L50 15 L90 80 Z" fill="#fff"/></svg>,
   },
   {
@@ -373,22 +373,22 @@ const PROJECTS: Project[] = [
 
 interface AiTool { name: string; zhDesc: string; enDesc: string }
 const AI_TOOLS: AiTool[] = [
-  { name: 'Claude Code',     zhDesc: 'Anthropic 终端 agent · TS / Bun', enDesc: 'Anthropic terminal agent · TS / Bun' },
-  { name: 'Cursor',          zhDesc: 'AI IDE · Electron / TS', enDesc: 'AI IDE · Electron / TS' },
-  { name: 'GitHub Copilot',  zhDesc: 'VS Code 编辑器集成 · TS', enDesc: 'VS Code editor extension · TS' },
-  { name: 'v0',              zhDesc: 'Vercel UI 生成 · 输出 React/JS', enDesc: 'Vercel UI generator · emits React/JS' },
-  { name: 'Bolt.new',        zhDesc: '浏览器内 AI IDE · WebContainer', enDesc: 'In-browser AI IDE · WebContainer' },
+  { name: 'Claude Code',     zhDesc: 'Anthropic 终端 agent，TS / Bun', enDesc: 'Anthropic terminal agent, TS / Bun' },
+  { name: 'Cursor',          zhDesc: 'AI IDE，Electron / TS', enDesc: 'AI IDE, Electron / TS' },
+  { name: 'GitHub Copilot',  zhDesc: 'VS Code 编辑器集成，TS', enDesc: 'VS Code editor extension, TS' },
+  { name: 'v0',              zhDesc: 'Vercel UI 生成，输出 React/JS', enDesc: 'Vercel UI generator, emits React/JS' },
+  { name: 'Bolt.new',        zhDesc: '浏览器内 AI IDE，WebContainer', enDesc: 'In-browser AI IDE, WebContainer' },
   { name: 'Lovable',         zhDesc: '自然语言生 React 应用', enDesc: 'Natural-language to React apps' },
-  { name: 'Vercel AI SDK',   zhDesc: 'AI 应用框架 · TS-only', enDesc: 'AI app framework · TS-only' },
+  { name: 'Vercel AI SDK',   zhDesc: 'AI 应用框架，TS-only', enDesc: 'AI app framework, TS-only' },
   { name: 'LangChain.js',    zhDesc: 'LangChain 的 JS 实现', enDesc: 'LangChain, JS implementation' },
-  { name: 'Mastra',          zhDesc: 'Agent / workflow · TS', enDesc: 'Agent / workflow · TS' },
-  { name: 'Replit Agent',    zhDesc: '云端 AI 编码 · Node 运行', enDesc: 'Cloud AI coding · runs on Node' },
+  { name: 'Mastra',          zhDesc: 'Agent / workflow，TS', enDesc: 'Agent / workflow, TS' },
+  { name: 'Replit Agent',    zhDesc: '云端 AI 编码，Node 运行', enDesc: 'Cloud AI coding, runs on Node' },
   { name: 'Continue',        zhDesc: 'VS Code 开源 AI 助手', enDesc: 'Open-source VS Code AI helper' },
   { name: 'Aider',           zhDesc: '终端 AI 编码', enDesc: 'Terminal AI pair-programmer' },
-  { name: 'Zod',             zhDesc: 'Schema 校验 · 半个 AI 生态依赖它', enDesc: 'Schema validation · half of AI uses it' },
+  { name: 'Zod',             zhDesc: 'Schema 校验，半个 AI 生态依赖它', enDesc: 'Schema validation, half of AI uses it' },
   { name: '@anthropic-ai/sdk', zhDesc: 'Anthropic 官方 JS SDK', enDesc: 'Official Anthropic JS SDK' },
   { name: 'openai (npm)',    zhDesc: 'OpenAI 官方 JS SDK', enDesc: 'Official OpenAI JS SDK' },
-  { name: 'MCP TS SDK',      zhDesc: 'Model Context Protocol · TS', enDesc: 'Model Context Protocol · TS' },
+  { name: 'MCP TS SDK',      zhDesc: 'Model Context Protocol，TS', enDesc: 'Model Context Protocol, TS' },
 ];
 
 interface FutureCard {
@@ -401,7 +401,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · POST-NODE</>, hot: true, big: true,
+    tag: <>HOT POST-NODE</>, hot: true, big: true,
     zh: {
       title: <>"Post-Node" 时代的运行时</>,
       body: (<>
@@ -496,7 +496,7 @@ export default function JavaScriptIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1995 — 2026 · Brendan Eich · ECMA TC39</div>
+            <div className="hero-tag">// 1995 — 2026, Brendan Eich, ECMA TC39</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="javascript" size={44} /></div>
               <h1 className="dev-page-title">JavaScript</h1>
@@ -522,7 +522,7 @@ export default function JavaScriptIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">10<small>d</small></span>
-                <span className="stat-label"><L zh={<>原型设计周期<br /><em>1995 · Brendan Eich</em></>} en={<>days to prototype<br /><em>1995 · Brendan Eich</em></>} /></span>
+                <span className="stat-label"><L zh={<>原型设计周期<br /><em>1995 Brendan Eich</em></>} en={<>days to prototype<br /><em>1995 Brendan Eich</em></>} /></span>
               </div>
             </div>
             <div className="hero-keywords">
@@ -564,7 +564,7 @@ export default function JavaScriptIntroPage() {
 
             <div className="compare">
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">old.js · 1996</span><span className="lang-tag js-old">ES3</span></div>
+                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">old.js, 1996</span><span className="lang-tag js-old">ES3</span></div>
                 <pre className="code"><code>
                   <span className="cl-k">var</span> <span className="cl-v">user</span> = {'{ '}<span className="cl-prop">name</span>: <span className="cl-s">"Brendan"</span>, <span className="cl-prop">age</span>: <span className="cl-n">35</span>{' };'}{'\n\n'}
                   <span className="cl-k">function</span> <span className="cl-fn">greet</span>(<span className="cl-v">u</span>) {'{'}{'\n'}
@@ -579,7 +579,7 @@ export default function JavaScriptIntroPage() {
                 </code></pre>
               </div>
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">modern.js · 2026</span><span className="lang-tag js">ES2026</span></div>
+                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">modern.js, 2026</span><span className="lang-tag js">ES2026</span></div>
                 <pre className="code"><code>
                   <span className="cl-k">const</span> <span className="cl-v">user</span> = {'{ '}<span className="cl-prop">name</span>: <span className="cl-s">"Brendan"</span>, <span className="cl-prop">age</span>: <span className="cl-n">35</span>{' };'}{'\n\n'}
                   <span className="cl-k">const</span> <span className="cl-fn">greet</span> = (<span className="cl-v">u</span>) =&gt; <span className="cl-s">{'`Hi, ${u.name}`'}</span>;{'\n\n'}
@@ -717,7 +717,7 @@ export default function JavaScriptIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— <L zh="开发者社区共识" en="Developer community consensus" /></span>
-                <span className="quote-context"><L zh="2025 · 多家 LLM 编码评测" en="2025 · across multiple LLM coding benchmarks" /></span>
+                <span className="quote-context"><L zh="2025，多家 LLM 编码评测" en="2025, across multiple LLM coding benchmarks" /></span>
               </footer>
             </blockquote>
 
@@ -769,7 +769,7 @@ export default function JavaScriptIntroPage() {
                 </div>
                 <div className="spotlight-code">
                   <pre className="code"><code>
-                    <span className="cl-c"><L zh="// AI SDK · 一行调 LLM 拿结构化输出" en="// AI SDK · one call, structured output" /></span>{'\n'}
+                    <span className="cl-c"><L zh="// AI SDK，一行调 LLM 拿结构化输出" en="// AI SDK, one call, structured output" /></span>{'\n'}
                     <span className="cl-k">import</span> {'{ '}<span className="cl-v">generateObject</span> {'}'} <span className="cl-k">from</span> <span className="cl-s">"ai"</span>;{'\n'}
                     <span className="cl-k">import</span> {'{ '}<span className="cl-v">anthropic</span> {'}'} <span className="cl-k">from</span> <span className="cl-s">"@ai-sdk/anthropic"</span>;{'\n'}
                     <span className="cl-k">import</span> {'{ '}<span className="cl-v">z</span> {'}'} <span className="cl-k">from</span> <span className="cl-s">"zod"</span>;{'\n\n'}
@@ -787,7 +787,7 @@ export default function JavaScriptIntroPage() {
             </div>
 
             <div className="ai-tools">
-              <h3 className="ai-tools-h"><L zh="AI 工具链 · 几乎全用 JS / TS" en="AI tool chain · almost entirely JS / TS" /></h3>
+              <h3 className="ai-tools-h"><L zh="AI 工具链，几乎全用 JS / TS" en="AI tool chain, almost entirely JS / TS" /></h3>
               <div className="ai-tools-grid">
                 {AI_TOOLS.map((t, i) => (
                   <div className="ai-tool" key={i}>
@@ -817,7 +817,7 @@ export default function JavaScriptIntroPage() {
               </div>
               <div className="ai-reverse-code">
                 <pre className="code"><code>
-                  <span className="cl-c"><L zh="// public-code 语料估算 · 2025" en="// public-code corpus estimate · 2025" /></span>{'\n'}
+                  <span className="cl-c"><L zh="// public-code 语料估算，2025" en="// public-code corpus estimate, 2025" /></span>{'\n'}
                   <span className="cl-k">const</span> <span className="cl-v">corpus</span> = {'{'}{'\n'}
                   {'  '}<span className="cl-prop">javascript</span>: <span className="cl-s">"~24%"</span>,{'\n'}
                   {'  '}<span className="cl-prop">python</span>:     <span className="cl-s">"~17%"</span>,{'\n'}
@@ -825,7 +825,7 @@ export default function JavaScriptIntroPage() {
                   {'  '}<span className="cl-prop">java</span>:       <span className="cl-s">" ~9%"</span>,{'\n'}
                   {'  '}<span className="cl-prop">other</span>:      <span className="cl-s">"~40%"</span>{'\n'}
                   {'};'}{'\n\n'}
-                  <span className="cl-c"><L zh="// JS + TS ≈ 34% · 远超任何单一语言" en="// JS + TS ≈ 34% · more than any single rival" /></span>{'\n'}
+                  <span className="cl-c"><L zh="// JS + TS ≈ 34%，远超任何单一语言" en="// JS + TS ≈ 34%, more than any single rival" /></span>{'\n'}
                   <span className="cl-c"><L zh="// 模型对 JS 的把握 = 它见过的 JS 量" en="// model fluency in JS = how much JS it has seen" /></span>
                 </code></pre>
               </div>
@@ -911,8 +911,8 @@ export default function JavaScriptIntroPage() {
             <div className="footer-col">
               <h4><L zh="官方资源" en="Official" /></h4>
               <ul>
-                <li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript" target="_blank" rel="noopener">MDN · JavaScript</a></li>
-                <li><a href="https://tc39.es" target="_blank" rel="noopener">TC39 · ECMAScript</a></li>
+                <li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript" target="_blank" rel="noopener">MDN, JavaScript</a></li>
+                <li><a href="https://tc39.es" target="_blank" rel="noopener">TC39, ECMAScript</a></li>
                 <li><a href="https://tc39.es/ecma262/" target="_blank" rel="noopener"><L zh="ECMA-262 规范" en="ECMA-262 spec" /></a></li>
                 <li><a href="https://github.com/tc39/proposals" target="_blank" rel="noopener"><L zh="TC39 提案列表" en="TC39 proposals" /></a></li>
               </ul>
@@ -949,7 +949,7 @@ export default function JavaScriptIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="javascript" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`// "Always bet on JavaScript." — Brendan Eich`}</code></p>
             </div>
           </div>

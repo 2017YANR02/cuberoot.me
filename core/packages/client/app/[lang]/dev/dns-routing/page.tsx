@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight, Globe2, Network, Server, Monitor } from 'lucide-react';
+import { ArrowUpRight, Bot, FileCode2, Globe2, Monitor, Network, RefreshCw, Server } from 'lucide-react';
 import AppLink from '@/components/AppLink';
 import JsonLd, { articleJsonLd } from '@/components/JsonLd';
 import MoreToggle from '@/components/MoreToggle';
@@ -39,7 +39,7 @@ export default function DnsRoutingPage() {
         <header className="dns-hero dev-illustrated-heading">
           <div>
             <h1 className="dev-page-title">{t('域名与路由', 'DNS and routing')}</h1>
-            <p>{t('同一个域名的 DNS 查询，可能因查询来源而得到不同的服务器地址。访问者看到的仍然是 cuberoot.me。', 'DNS queries for the same domain can return different server addresses depending on where they come from. Visitors still see cuberoot.me.')}</p>
+            <p>{t('访问和分享都用 cuberoot.me。根据 DNS 查询的来源，浏览器可能连到阿里云，也可能连到 Vercel。', 'Use cuberoot.me to visit or share the site. Depending on where the DNS query comes from, your browser may connect to Alibaba Cloud or Vercel.')}</p>
           </div>
           <svg className="dns-orbit" viewBox="0 0 224 100" aria-hidden="true" focusable="false">
             <g className="dns-globe">
@@ -66,6 +66,41 @@ export default function DnsRoutingPage() {
           </figure>
         </section>
 
+        <section className="dns-section" id="origins" aria-labelledby="dns-origins-title">
+          <h2 id="dns-origins-title">{t('为什么要保留 next.cuberoot.me？', 'Why keep next.cuberoot.me?')}</h2>
+          <p className="dns-copy">{t('它直连主站在阿里云上的生产服务。两条线路各有一套页面和缓存，后台有时需要指定访问哪一条。', 'This domain reaches the production site on Alibaba Cloud directly. Each route has its own build and cache, so some requests need a specific destination.')}</p>
+          <DevWorkflow label={t('选择直连域名的使用场景', 'Choose a use for direct domains')} options={[
+            {
+              id: 'cache', icon: RefreshCw, label: t('刷新缓存', 'Cache'),
+              content: <>
+                <DevFlow steps={[
+                  { icon: RefreshCw, title: t('保存一条复盘', 'Save a reconstruction'), description: t('保存后，后台分别通知两条线路更新页面缓存。', 'After saving, the API asks both deployments to refresh their cached pages.') },
+                ]} branches={[
+                  { icon: Server, title: 'next.cuberoot.me', description: t('刷新阿里云上的副本。', 'Refresh the copy on Alibaba Cloud.') },
+                  { icon: Globe2, title: 'google-api.cuberoot.me', description: t('刷新 Vercel 上的副本。', 'Refresh the copy on Vercel.') },
+                ]} />
+                <p>{t('如果两次都通知 cuberoot.me，可能都发到同一条线路，另一条仍显示旧内容。', 'Sending both requests to cuberoot.me could update the same cache twice and leave the other one stale.')}</p>
+              </>,
+            },
+            {
+              id: 'assets', icon: FileCode2, label: t('加载脚本', 'Scripts'),
+              content: <DevFlow steps={[
+                { icon: Monitor, title: t('浏览器', 'Browser'), description: t('阿里云生成的页面引用了带 /_origin/ 前缀的脚本。', 'A page built on Alibaba Cloud references a script under /_origin/.') },
+                { icon: Globe2, title: 'Vercel', description: t('如果脚本请求走到 Vercel，它会按路径转发请求。', 'If the script request reaches Vercel, a rewrite forwards it to Alibaba Cloud.') },
+                { icon: Server, title: 'next.cuberoot.me', description: t('返回与这份页面匹配的脚本，浏览器地址保持不变。', 'The original build serves the matching script. The browser stays on cuberoot.me.') },
+              ]} />,
+            },
+            {
+              id: 'assistant', icon: Bot, label: t('AI 助手', 'Assistant'),
+              content: <DevFlow steps={[
+                { icon: Bot, title: t('站内 AI 助手', 'Site assistant'), description: t('回答站内问题时，助手先查找相关页面。', 'The assistant looks up pages related to the question.') },
+                { icon: Server, title: 'next.cuberoot.me', description: t('通过固定域名读取已发布的索引和页面，避免跨线路混用版本。', 'It reads the published index and pages from one deployment to keep versions consistent.') },
+                { icon: FileCode2, title: t('页面原文', 'Page content'), description: t('助手根据查到的内容回答问题，并给出主站链接。', 'The assistant uses the page content to answer and links to the main site.') },
+              ]} />,
+            },
+          ]} />
+        </section>
+
         <section className="dns-section" id="redirect" aria-labelledby="dns-redirect-title">
           <h2 id="dns-redirect-title">{t('怎么判断有没有跳转？', 'How can you tell if the site redirected?')}</h2>
           <dl className="dns-comparison">
@@ -75,14 +110,14 @@ export default function DnsRoutingPage() {
             </div>
             <div>
               <dt>{t('网页跳转', 'HTTP redirect')}</dt>
-              <dd>{t('服务器让浏览器访问另一个网址，例如从 cuberoot.me 跳到 global.cuberoot.me。', 'The server sends the browser to another address, such as global.cuberoot.me.')}</dd>
+              <dd>{t('访问 www.cuberoot.me 时，服务器让浏览器跳转到 cuberoot.me，地址栏随之改变。', 'When you visit www.cuberoot.me, the server redirects you to cuberoot.me. The address bar changes too.')}</dd>
             </div>
           </dl>
         </section>
 
         <section className="dns-section" aria-labelledby="dns-cache-title">
           <h2 id="dns-cache-title">{t('换了网络，为什么还走原线路？', 'Why can the old route persist after switching networks?')}</h2>
-          <p className="dns-cache-copy">{t('一次页面刷新未必会触发新的 DNS 查询。解析器可以在记录的有效期（TTL）内复用上次的应答，浏览器也可能继续使用已建立的连接。下一次重新解析时，查询来源才有机会影响返回的地址。', 'Refreshing a page does not always trigger a DNS lookup. A resolver can reuse an answer during its time to live (TTL), and the browser may reuse an open connection. The source of the query can affect the address returned on the next lookup.')}</p>
+          <p className="dns-copy">{t('刷新页面时，解析器可能在记录的有效期（TTL）内复用上次的 DNS 应答，浏览器也可能沿用现有连接。等到下次重新解析，查询来源才有机会影响线路。', 'A resolver can reuse a DNS answer during its time to live (TTL), and the browser may reuse an open connection. Switching networks can change the route the next time the domain is resolved.')}</p>
         </section>
 
         <details className="dns-details" id="cloudflare">

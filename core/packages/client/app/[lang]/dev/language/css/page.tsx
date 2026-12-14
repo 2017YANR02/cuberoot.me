@@ -20,27 +20,27 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1994<small>·10·10</small></>, highlight: true,
+    year: <>1994<small>-10-10</small></>, highlight: true,
     zh: { title: <>Håkon Wium Lie 在 CERN 发起提议</>, desc: <>10 月 10 日, 在 CERN 工作的挪威人 <strong>Håkon Wium Lie</strong> 发出一封邮件, 题为 <strong>"Cascading HTML Style Sheets — a proposal"</strong>。当时的 Web 完全没有样式分层概念——HTML 自己控制外观、各浏览器各画各的。Lie 提出的<em>"层叠"</em>核心就是: <strong>页面作者、用户、浏览器</strong>各自定义样式, 再按优先级合并。<em>这是 CSS 整个语义模型的源头</em>。</> },
     en: { title: <>Håkon Wium Lie's proposal at CERN</>, desc: <>October 10. From CERN, Norwegian engineer <strong>Håkon Wium Lie</strong> sends out an email titled <strong>"Cascading HTML Style Sheets — a proposal"</strong>. The Web at the time had no notion of separated styling — HTML controlled its own look, browsers each painted differently. Lie's <em>"cascade"</em> idea was simple: <strong>author, user, browser</strong> each declare styles, merged by priority. <em>The semantic model of CSS as we know it starts here</em>.</> },
   },
   {
-    year: <>1996<small>·12·17</small></>, highlight: true,
+    year: <>1996<small>-12-17</small></>, highlight: true,
     zh: { title: <>CSS Level 1 — W3C 推荐标准</>, desc: <>1996 年底 W3C 把 CSS 1 推为正式 Recommendation。范围保守: <strong>字体、颜色、对齐、margin/padding、简单选择器</strong>。但<strong>关键一步迈出去了</strong>——样式跟结构正式分家。同期 Netscape 推 <em>JSSS (JavaScript Style Sheets)</em> 想另搞一套, 没成。</> },
     en: { title: <>CSS Level 1 — W3C Recommendation</>, desc: <>Late 1996: W3C ratifies CSS 1 as an official Recommendation. The scope is conservative: <strong>fonts, colours, alignment, margin/padding, simple selectors</strong>. But the structural break is done — <strong>style is separated from markup</strong>. Netscape briefly pushes <em>JSSS (JavaScript Style Sheets)</em> as a rival; it does not survive.</> },
   },
   {
-    year: <>1998<small>·05</small></>,
+    year: <>1998<small>-05</small></>,
     zh: { title: <>CSS 2 — 定位与媒体</>, desc: <>CSS 2 引入<strong>定位 (<code>position: absolute / relative / fixed</code>)、媒体类型 (<code>@media print</code>)、z-index、generated content (<code>::before / ::after</code>)</strong>。理论上漂亮——实际上<em>浏览器实现差到没法用</em>。这<strong>开启了"用 table 做布局"的黑暗 10 年</strong>: 嵌套 <code>&lt;table&gt;</code> + 1×1 透明 GIF 撑格子。</> },
     en: { title: <>CSS 2 — positioning and media</>, desc: <>CSS 2 brings <strong>positioning (<code>position: absolute / relative / fixed</code>), media types (<code>@media print</code>), z-index, generated content (<code>::before / ::after</code>)</strong>. Beautiful on paper — <em>but browser implementations were too broken to rely on</em>. This kicks off the <strong>dark decade of "table-based layout"</strong>: nested <code>&lt;table&gt;</code> + 1×1 transparent-GIF spacers.</> },
   },
   {
-    year: <>2001<small>·08</small></>, highlight: true,
+    year: <>2001<small>-08</small></>, highlight: true,
     zh: { title: <>IE 6 发布 — CSS 黑暗时代开启</>, desc: <>IE6 把<strong>broken box model</strong>带入主流, 自带专属 hack: <code>* html</code> 选择器只 IE6 看到、<code>_property</code> 下划线前缀也只 IE6 解析。前端工程师开始随身带"<em>conditional comments</em>" <code>&lt;!--[if lte IE 6]&gt;</code> 和一沓 hack 备忘录。<strong>这一段持续到 2010 年前后</strong>——MS 用了将近 10 年才认真升级 IE。</> },
     en: { title: <>IE 6 ships — the CSS dark age begins</>, desc: <>IE6 ships the <strong>broken box model</strong> as a mainstream default, plus its own proprietary hacks: <code>* html</code> selectors only IE6 sees, <code>_property</code> underscore-prefix only IE6 parses. Front-end engineers learn to carry <em>conditional comments</em> <code>&lt;!--[if lte IE 6]&gt;</code> and a thick pile of hack cheatsheets. <strong>This era runs until roughly 2010</strong> — Microsoft took nearly a decade to seriously update IE.</> },
   },
   {
-    year: <>2003<small>·05</small></>,
+    year: <>2003<small>-05</small></>,
     zh: { title: <>CSS Zen Garden 上线</>, desc: <>Dave Shea 做的 <strong>CSS Zen Garden</strong>: 同一份 HTML, 不同 CSS, <strong>外观天差地别</strong>。这个站点比任何文档都有说服力地证明了"<em>样式可以完全独立于结构</em>"。一代前端是看着 Zen Garden 学的 CSS。</> },
     en: { title: <>CSS Zen Garden launches</>, desc: <>Dave Shea's <strong>CSS Zen Garden</strong>: identical HTML, different CSS, <strong>radically different looks</strong>. The site argued more convincingly than any spec that "<em>style can be fully independent of structure</em>." A generation of front-end developers learns CSS by studying its submissions.</> },
   },
@@ -50,7 +50,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>CSS 3 modularised — no more "single CSS3 spec"</>, desc: <>W3C abandons the "single CSS 3 document" plan and breaks the language into <strong>independent modules</strong>: Selectors L3, Color L3, Media Queries L3, Backgrounds &amp; Borders L3, and on. Each module ships its own Candidate / Recommendation. <em>"CSS 3" becomes a marketing label, not a spec</em>. This is what lets CSS evolve continuously for the next 15 years without log-jamming.</> },
   },
   {
-    year: <>2009<small>·06</small></>,
+    year: <>2009<small>-06</small></>,
     zh: { title: <>Media Queries Level 3</>, desc: <>响应式设计的<strong>技术起点</strong>: <code>@media (max-width: 768px)</code> 进 Recommendation。<strong>Ethan Marcotte 2010 年</strong>写《Responsive Web Design》一文把它推向主流。<em>"移动版网站"从单独域名 (m.example.com) 走向"同一份 HTML+CSS 自适应"</em>。</> },
     en: { title: <>Media Queries Level 3</>, desc: <>The <strong>technical seed of responsive design</strong>: <code>@media (max-width: 768px)</code> becomes a Recommendation. <strong>Ethan Marcotte's 2010 article "Responsive Web Design"</strong> takes it mainstream. <em>"Mobile sites" stop meaning a separate m.example.com domain and start meaning "one HTML + CSS that adapts."</em></> },
   },
@@ -60,22 +60,22 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>The preprocessor era — Sass / Less / Stylus</>, desc: <>CSS itself had no variables, no nesting, no mixins since 1996 — so the community <strong>built its own</strong>. <strong>Sass (2007)</strong>, <strong>Less (2009)</strong>, <strong>Stylus (2010)</strong> compile down to CSS. Around 2015, <code>node-sass</code> + <code>gulp</code> + <code>grunt</code> was the standard front-end pipeline. This era shaped what CSS itself later prioritised — <code>--var</code>, <code>@nest</code>, the lot.</> },
   },
   {
-    year: <>2012<small>·09</small></>,
+    year: <>2012<small>-09</small></>,
     zh: { title: <>Flexbox 规范稳定</>, desc: <>Flexbox CR (Candidate Rec) 落地, 浏览器实现从 2013 (Chrome) → 2015 (Safari + IE 11) 陆续完成。<strong>"用 flex 写布局"</strong>从此可行——告别 <code>float</code> + <code>clearfix</code> 的祖传组合, 告别 <code>vertical-align: middle</code> 玄学。<em>这是布局第一次"<strong>语义对了</strong>"</em>。</> },
     en: { title: <>Flexbox stabilises</>, desc: <>Flexbox reaches Candidate Recommendation; browser support lands progressively from 2013 (Chrome) → 2015 (Safari + IE 11). <strong>"Layout with flex"</strong> is now possible — goodbye <code>float</code> + <code>clearfix</code>, goodbye <code>vertical-align: middle</code> astrology. <em>The first time layout has <strong>the right semantics</strong></em>.</> },
   },
   {
-    year: <>2016<small>·09</small></>,
+    year: <>2016<small>-09</small></>,
     zh: { title: <>CSS Custom Properties — 原生变量</>, desc: <>Chrome 49 (2016 春) → Firefox 31 → Safari 9.1, <strong>原生 CSS 变量</strong> <code>--var</code> + <code>var()</code> 落地。<strong>关键: 它们是真正的 runtime 值, 可以 JS 改、可以 <code>@media</code> 切</strong>——Sass 的编译期变量做不到这一点。从这一年开始, "Sass 还需要吗"的讨论开始升温。</> },
     en: { title: <>CSS Custom Properties — native variables</>, desc: <>Chrome 49 (early 2016) → Firefox 31 → Safari 9.1: <strong>native CSS variables</strong> with <code>--var</code> + <code>var()</code>. <strong>The key thing: these are real runtime values</strong>, mutable from JS, swappable inside <code>@media</code> — Sass's compile-time variables cannot do this. From here on, "do we still need Sass?" begins to be a fair question.</> },
   },
   {
-    year: <>2017<small>·03</small></>, highlight: true,
+    year: <>2017<small>-03</small></>, highlight: true,
     zh: { title: <>CSS Grid 同年四家浏览器全上 — "布局终于对了"</>, desc: <>2017 年 3 月: <strong>Firefox 52 → Chrome 57 → Safari 10.1 → Edge 16</strong>, 四家主流浏览器在<strong>同一个春天</strong>上线 Grid Layout。<em>这是 CSS 史上最齐整的一次集体出货</em>。<strong>"二维布局"第一次有了原生语义</strong>——之前所有"分栏"都是 hack。<em>Jen Simmons 那场"Everything You Know About Web Design Just Changed"演讲是节点</em>。</> },
     en: { title: <>CSS Grid lands in every browser the same year — "layout finally worked"</>, desc: <>March 2017: <strong>Firefox 52 → Chrome 57 → Safari 10.1 → Edge 16</strong>, all four major browsers shipping Grid Layout <strong>in the same spring</strong>. <em>The most synchronised release in CSS history</em>. <strong>Two-dimensional layout finally has native semantics</strong> — every "multi-column" layout before this was a hack. <em>Jen Simmons's "Everything You Know About Web Design Just Changed" talk marks the moment</em>.</> },
   },
   {
-    year: <>2017<small>·11</small></>,
+    year: <>2017<small>-11</small></>,
     zh: { title: <>Tailwind CSS — 实用优先派</>, desc: <>Adam Wathan 发布 Tailwind: <strong>"用类名当样式"</strong>。一时间引战——OOCSS / BEM 派觉得是回到 90 年代; 实用派觉得"<em>设计系统 = CSS 文件</em>"是终极答案。无论立场, Tailwind 把"<strong>工具优先</strong>"的 mindset 带回主流, 也直接影响了后面 CSS Modules / CSS-in-JS 的辩论走向。</> },
     en: { title: <>Tailwind CSS — utility-first</>, desc: <>Adam Wathan ships Tailwind: <strong>"use class names as styles"</strong>. Instantly polarising — OOCSS / BEM purists call it a regression to the 90s; the utility-first camp calls it the endgame: "<em>design system in your CSS file</em>." Whichever side, Tailwind drags the <strong>utility-first mindset</strong> back into the mainstream and directly shapes the later CSS Modules / CSS-in-JS debate.</> },
   },
@@ -85,32 +85,32 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>The rise and fall of CSS-in-JS — the platform caught up</>, desc: <>styled-components (2016) and Emotion (2017) put CSS inside JS, and trend hard for a few years. Post-2020 the trade-offs surface: <strong>runtime cost, SSR pain, weak tree-shaking</strong>. Around 2024, Tailwind + CSS Modules + plain CSS reclaim the mainstream. <em>"<strong>The platform caught up</strong>" is the defining 2023-2025 narrative</em>: <code>:has()</code>, container queries, nesting, <code>color-mix</code>, scroll-driven animations — everything that used to need JS now runs in CSS.</> },
   },
   {
-    year: <>2023<small>·02—08</small></>, highlight: true,
+    year: <>2023<small>-02—08</small></>, highlight: true,
     zh: { title: <>容器查询 / <code>:has()</code> / 嵌套 — 同年三件大事</>, desc: <><strong>Container queries</strong> (Chrome 105 2022-08, Firefox 110 2023-02, Safari 16 2022-09): 元素自己根据<em>父容器</em>宽度调整, 而不是全局视口——<strong>等了 10 年的功能</strong>。<strong><code>:has()</code></strong> (Safari 15.4 2022-03, Chrome 105, Firefox 121 2023-12): <em>"父选择器"</em>, 一直被认为不可能实现, 终于上了。<strong>CSS Nesting</strong>: Sass 嵌套语法直接进原生 CSS。<em>这三件中任一件单独都是大事</em>, 2023 年它们一起来了。</> },
     en: { title: <>Container queries / <code>:has()</code> / nesting — three landmarks in one year</>, desc: <><strong>Container queries</strong> (Chrome 105 2022-08, Firefox 110 2023-02, Safari 16 2022-09): elements size themselves to a <em>parent container</em>, not the global viewport — <strong>a feature requested for a decade</strong>. <strong><code>:has()</code></strong> (Safari 15.4 2022-03, Chrome 105, Firefox 121 2023-12): <em>the "parent selector"</em>, long deemed unimplementable, finally ships. <strong>CSS Nesting</strong>: Sass-style nesting becomes native. <em>Any of these alone would be a landmark</em>; 2023 ships them together.</> },
   },
   {
-    year: <>2024<small>·03</small></>,
+    year: <>2024<small>-03</small></>,
     zh: { title: <>Scroll-driven animations — 不靠 JS 的滚动动画</>, desc: <>Chrome 115 (2023-07) → Firefox 127 (2024-06): <code>animation-timeline: scroll()</code> + <code>view-timeline</code>。<strong>滚动驱动 / 视图进入驱动的动画完全用 CSS 写</strong>, 不再依赖 IntersectionObserver + RAF。这条线还在演进, Safari 还没全跟上, 但路径已经清楚——<em>"动画 = 时间线 + 关键帧 + 触发器"</em>, 滚动只是其中一种触发器。</> },
     en: { title: <>Scroll-driven animations — no JS required</>, desc: <>Chrome 115 (2023-07) → Firefox 127 (2024-06): <code>animation-timeline: scroll()</code> and <code>view-timeline</code>. <strong>Scroll- and viewport-driven animations now run entirely in CSS</strong>, no IntersectionObserver + RAF needed. The work continues — Safari is still catching up — but the model is clear: <em>"animation = timeline + keyframes + trigger"</em>, and scroll is just one possible trigger.</> },
   },
   {
-    year: <>2024<small>·09</small></>,
+    year: <>2024<small>-09</small></>,
     zh: { title: <>View Transitions API — 跨页面动画原生化</>, desc: <>Chrome 111 (2023) 上 same-document, 2024 加 <strong>cross-document view transitions</strong>: 整页跳转也能有 SwiftUI 风的元素插值动画, <strong>不写一行 JS</strong>。Safari/Firefox 跟进中。这是"<em>CSS 抢回 SPA 框架地盘</em>"的明显信号——以前必须 React/Vue 才能做的 layout animation, 浏览器原生开始接管。</> },
     en: { title: <>View Transitions API — cross-page animation, natively</>, desc: <>Chrome 111 (2023) introduced same-document transitions; 2024 adds <strong>cross-document view transitions</strong>: a full-page navigation can now interpolate elements SwiftUI-style with <strong>not a line of JS</strong>. Safari and Firefox are following. A clear signal of "<em>CSS reclaiming SPA-framework territory</em>" — layout animations that used to require React / Vue are now a browser primitive.</> },
   },
   {
-    year: <>2024<small>·12</small></>,
+    year: <>2024<small>-12</small></>,
     zh: { title: <>Anchor Positioning — 元素互定位</>, desc: <>Chrome 125 上线 <code>anchor-name</code> + <code>position-anchor</code>: <strong>tooltip、popover、context menu 终于不用 JS 算坐标</strong>了。一个元素声明自己是 anchor, 另一个元素直接相对它定位, 浏览器处理滚动、缩放、视口边界检查。<em>"为什么要等 30 年才有这个" 的功能</em>。</> },
     en: { title: <>Anchor Positioning — elements positioned relative to each other</>, desc: <>Chrome 125 ships <code>anchor-name</code> + <code>position-anchor</code>: <strong>tooltips, popovers and context menus no longer need JS to compute coordinates</strong>. One element declares itself an anchor; another positions itself relative to it, with the browser handling scroll, zoom and viewport-edge clipping. <em>The kind of feature you wonder how the Web went 30 years without</em>.</> },
   },
   {
-    year: <>2025<small>·06</small></>,
+    year: <>2025<small>-06</small></>,
     zh: { title: <><code>@scope</code> 进入主流 — 局部样式不再靠工具链</>, desc: <>Chrome 118 (2023) 早就上了 <code>@scope</code>, 2025 年 Firefox/Safari 跟齐。<strong>样式作用域</strong>不再依赖 CSS Modules 编译 hash 或 BEM 命名规范——原生写 <code>@scope (.card) {'{'}…{'}'}</code> 就行。<em>这又是一个 "<strong>过去靠工具链, 现在原生</strong>" 的样本</em>。</> },
     en: { title: <><code>@scope</code> reaches mainstream — local styles without tooling</>, desc: <>Chrome 118 (2023) shipped <code>@scope</code> early; by 2025 Firefox and Safari are in line. <strong>Style scoping</strong> no longer depends on CSS-Modules hash compilation or BEM naming discipline — write <code>@scope (.card) {'{'}…{'}'}</code> directly. <em>Another textbook "<strong>was tooling, now native</strong>" case</em>.</> },
   },
   {
-    year: <>2026<small>·now</small></>,
+    year: <>2026<small>–now</small></>,
     zh: { title: <>30 岁的 CSS — 平台追上来了</>, desc: <>2026 的 CSS: <strong>变量、嵌套、容器查询、:has、scope、view transitions、scroll-driven animations、anchor positioning, OKLCH 色彩</strong>都是原生。Sass / styled-components 现在是<em>可选, 不再是必需</em>。Tailwind 仍因 DX 流行, 但<strong>底层平台已经够强</strong>。这一页是用 CSS 写的——它会画出 grid、container query、:has() 的实时 demo, 这<em>本身就是答案</em>。</> },
     en: { title: <>CSS at 30 — the platform caught up</>, desc: <>CSS in 2026: <strong>variables, nesting, container queries, :has, scope, view transitions, scroll-driven animations, anchor positioning, OKLCH colour</strong> — all native. Sass and styled-components are <em>optional, no longer required</em>. Tailwind stays popular for DX, but <strong>the underlying platform is finally strong enough on its own</strong>. This very page is written in CSS — its live grid / container-query / <code>:has()</code> demos are themselves the answer.</> },
   },
@@ -146,7 +146,7 @@ const CSS_CARDS: CssCard[] = [
         <span className="cl-sel">*, *::before, *::after</span> {'{'}{'\n'}
         {'  '}<span className="cl-prop">box-sizing</span>: <span className="cl-v">border-box</span>;{'\n'}
         {'}'}{'\n\n'}
-        <span className="cl-c">/* width 360px = total · not content */</span>
+        <span className="cl-c">/* width 360px = total, not content */</span>
       </code>
     ),
   },
@@ -252,7 +252,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '◇',
     zh: { title: <>性能由浏览器优化, 不靠手写</>, desc: <>排版 → 绘制 → 合成<strong>三阶段</strong>都由浏览器 GPU 加速。一句 <code>transform: translateZ(0)</code>就把元素丢到 GPU 层。比起 React/Canvas 手写虚拟 DOM diff, <strong>CSS 是性能杠杆</strong>——前提是<em>用对属性</em> (改 <code>transform</code> 而不是 <code>top</code>)。</> },
     en: { title: <>Performance is the browser's job, not yours</>, desc: <>The <strong>three-stage</strong> pipeline — layout, paint, composite — is all GPU-accelerated by the browser. A single <code>transform: translateZ(0)</code> hoists an element onto its own GPU layer. Compared to hand-rolled React/Canvas diffs, <strong>CSS is a performance lever</strong> — provided you <em>pick the right property</em> (mutate <code>transform</code>, not <code>top</code>).</>},
-    code: <><span className="cl-c">/* GPU-composited */</span>{'\n'}<span className="cl-sel">.fly</span> {'{'} <span className="cl-prop">transform</span>: <span className="cl-fn">translateY</span>(<span className="cl-n">-10px</span>); {'}'}{'\n\n'}<span className="cl-c">/* relayout · slow */</span>{'\n'}<span className="cl-sel">.bad</span> {'{'} <span className="cl-prop">top</span>: <span className="cl-n">-10px</span>; {'}'}</>,
+    code: <><span className="cl-c">/* GPU-composited */</span>{'\n'}<span className="cl-sel">.fly</span> {'{'} <span className="cl-prop">transform</span>: <span className="cl-fn">translateY</span>(<span className="cl-n">-10px</span>); {'}'}{'\n\n'}<span className="cl-c">/* relayout, slow */</span>{'\n'}<span className="cl-sel">.bad</span> {'{'} <span className="cl-prop">top</span>: <span className="cl-n">-10px</span>; {'}'}</>,
   },
   {
     icon: '◈',
@@ -270,7 +270,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '◉',
     zh: { title: <>30 年向后兼容</>, desc: <>1996 写的 CSS 1 代码<strong>今天仍能跑</strong>——浏览器不抛弃任何老规范。<em>这是 Web 平台的"超能力"</em>: 你的旧代码不需要维护就一直能用, 新代码 progressive enhancement 叠加。比任何"现代"语言更稳。</>},
     en: { title: <>30 years of backward compatibility</>, desc: <>CSS 1 code written in 1996 <strong>still runs today</strong> — no browser drops old specs. <em>This is the Web platform's superpower</em>: old code keeps working without maintenance, new features stack on through progressive enhancement. More stable than any "modern" language.</>},
-    code: <><span className="cl-c">/* CSS 1 (1996) · still valid */</span>{'\n'}<span className="cl-sel">body</span> {'{'}{'\n'}  <span className="cl-prop">font-family</span>: <span className="cl-v">serif</span>;{'\n'}  <span className="cl-prop">color</span>: <span className="cl-n">#333</span>;{'\n'}{'}'}</>,
+    code: <><span className="cl-c">/* CSS 1 (1996), still valid */</span>{'\n'}<span className="cl-sel">body</span> {'{'}{'\n'}  <span className="cl-prop">font-family</span>: <span className="cl-v">serif</span>;{'\n'}  <span className="cl-prop">color</span>: <span className="cl-n">#333</span>;{'\n'}{'}'}</>,
   },
 ];
 
@@ -288,49 +288,49 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.w3.org/Style/CSS/', highlight: true,
     zhName: 'W3C CSSWG', enName: 'W3C CSSWG',
-    zhNote: 'CSS 工作组 · 1997 起', enNote: 'CSS Working Group · since 1997',
+    zhNote: 'CSS 工作组，1997 起', enNote: 'CSS Working Group, since 1997',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#005A9C"/><text x="50" y="42" textAnchor="middle" fill="#fff" fontSize="20" fontWeight="700" fontFamily="sans-serif">W3C</text><text x="50" y="68" textAnchor="middle" fill="#FFC857" fontSize="14" fontWeight="600" fontFamily="monospace">CSSWG</text></svg>,
   },
   {
     href: 'https://developer.mozilla.org/en-US/docs/Web/CSS', highlight: true,
     zhName: 'MDN', enName: 'MDN',
-    zhNote: 'Mozilla 文档 · CSS 参考', enNote: 'Mozilla Docs · CSS reference',
+    zhNote: 'Mozilla 文档，CSS 参考', enNote: 'Mozilla Docs, CSS reference',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#000"/><path d="M16 72 L16 28 L30 28 L40 50 L50 28 L60 50 L70 28 L84 28 L84 72 L70 72 L70 46 L60 70 L50 46 L40 70 L30 46 L30 72 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://web.dev/css/', highlight: true,
     zhName: 'web.dev', enName: 'web.dev',
-    zhNote: 'Google · 现代 CSS 教学', enNote: 'Google · modern CSS curriculum',
+    zhNote: 'Google，现代 CSS 教学', enNote: 'Google, modern CSS curriculum',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A73E8"/><circle cx="50" cy="50" r="20" fill="none" stroke="#fff" strokeWidth="4"/><line x1="30" y1="50" x2="70" y2="50" stroke="#fff" strokeWidth="4"/><path d="M50 30 Q60 50 50 70 Q40 50 50 30" stroke="#fff" strokeWidth="3" fill="none"/></svg>,
   },
   {
     href: 'https://tailwindcss.com', highlight: true,
     zhName: 'Tailwind', enName: 'Tailwind',
-    zhNote: '实用优先 · 2017 起', enNote: 'Utility-first · since 2017',
+    zhNote: '实用优先，2017 起', enNote: 'Utility-first, since 2017',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0A1A2A"/><path d="M28 56 C30 44 38 38 50 38 C56 38 60 42 64 46 C66 48 70 50 74 50 C72 62 64 68 52 68 C46 68 42 64 38 60 C36 58 32 56 28 56 Z" fill="#38BDF8"/><path d="M16 76 C18 64 26 58 38 58 C44 58 48 62 52 66 C54 68 58 70 62 70 C60 82 52 88 40 88 C34 88 30 84 26 80 C24 78 20 76 16 76 Z" fill="#38BDF8" opacity=".75"/></svg>,
   },
   {
     href: 'https://sass-lang.com',
     zhName: 'Sass', enName: 'Sass',
-    zhNote: '预处理器 · 2007', enNote: 'Preprocessor · 2007',
+    zhNote: '预处理器，2007', enNote: 'Preprocessor, 2007',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#CD6799"/><text x="50" y="62" textAnchor="middle" fill="#fff" fontSize="38" fontWeight="700" fontFamily="serif" fontStyle="italic">Sass</text></svg>,
   },
   {
     href: 'https://lesscss.org',
     zhName: 'Less', enName: 'Less',
-    zhNote: '预处理器 · 2009', enNote: 'Preprocessor · 2009',
+    zhNote: '预处理器，2009', enNote: 'Preprocessor, 2009',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1D365D"/><text x="50" y="62" textAnchor="middle" fill="#fff" fontSize="32" fontWeight="700" fontFamily="sans-serif">Less</text></svg>,
   },
   {
     href: 'https://postcss.org',
     zhName: 'PostCSS', enName: 'PostCSS',
-    zhNote: 'CSS AST · plugin 生态', enNote: 'CSS AST · plugin ecosystem',
+    zhNote: 'CSS AST，plugin 生态', enNote: 'CSS AST, plugin ecosystem',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#DD3A0A"/><path d="M50 18 L78 38 L68 70 L32 70 L22 38 Z" fill="none" stroke="#fff" strokeWidth="4"/><circle cx="50" cy="46" r="6" fill="#fff"/></svg>,
   },
   {
     href: 'https://styled-components.com',
     zhName: 'styled-components', enName: 'styled-components',
-    zhNote: 'CSS-in-JS · 2016', enNote: 'CSS-in-JS · 2016',
+    zhNote: 'CSS-in-JS，2016', enNote: 'CSS-in-JS, 2016',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F1115"/><polygon points="20,30 80,30 70,80 30,80" fill="none" stroke="#DB7093" strokeWidth="4"/><polygon points="35,42 65,42 60,68 40,68" fill="#DB7093"/></svg>,
   },
   {
@@ -342,19 +342,19 @@ const PROJECTS: Project[] = [
   {
     href: 'https://csszengarden.com',
     zhName: 'Zen Garden', enName: 'Zen Garden',
-    zhNote: 'Dave Shea · 2003 经典', enNote: 'Dave Shea · 2003 classic',
+    zhNote: 'Dave Shea，2003 经典', enNote: 'Dave Shea, 2003 classic',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#3D5A40"/><circle cx="50" cy="64" r="12" fill="#FFB347"/><path d="M30 64 Q50 30 70 64" fill="none" stroke="#fff" strokeWidth="3"/><line x1="20" y1="80" x2="80" y2="80" stroke="#fff" strokeWidth="2"/></svg>,
   },
   {
     href: 'https://csswizardry.com',
     zhName: 'CSS Wizardry', enName: 'CSS Wizardry',
-    zhNote: 'Harry Roberts · 性能博客', enNote: 'Harry Roberts · perf blog',
+    zhNote: 'Harry Roberts，性能博客', enNote: 'Harry Roberts, perf blog',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0B0B0F"/><path d="M30 28 L70 28 L60 56 L70 72 L50 88 L30 72 L40 56 Z" fill="none" stroke="#33A9DC" strokeWidth="3"/></svg>,
   },
   {
     href: 'https://every-layout.dev',
     zhName: 'Every Layout', enName: 'Every Layout',
-    zhNote: 'Andy Bell · 内禀布局', enNote: 'Andy Bell · intrinsic layout',
+    zhNote: 'Andy Bell，内禀布局', enNote: 'Andy Bell, intrinsic layout',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#FFCC00"/><rect x="20" y="20" width="60" height="20" rx="3" fill="#0B0B0F"/><rect x="20" y="48" width="28" height="32" rx="3" fill="#0B0B0F"/><rect x="52" y="48" width="28" height="32" rx="3" fill="#0B0B0F"/></svg>,
   },
 ];
@@ -369,7 +369,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026+</>, hot: true, big: true,
+    tag: <>HOT 2026+</>, hot: true, big: true,
     zh: {
       title: <>Scroll-driven animations + View Transitions — SPA 框架的功能被原生收回</>,
       body: (<>
@@ -529,7 +529,7 @@ export default function CssIntroPage() {
           {'  '}<span className="cl-prop">display</span>: <span className="cl-v">grid</span>;{'\n'}
           {'  '}<span className="cl-prop">place-items</span>: <span className="cl-v">center</span>;{'\n'}
           {'}'}{'\n\n'}
-          <span className="cl-c">/* any size · any content · two lines */</span>
+          <span className="cl-c">/* any size, any content, two lines */</span>
         </code>
       )},
     },
@@ -566,7 +566,7 @@ export default function CssIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1994 CERN proposal · CSS 1 1996 · CSS Grid 2017 · :has() 2023 · OKLCH 2024 · view transitions 2024</div>
+            <div className="hero-tag">// 1994 CERN proposal, CSS 1 1996, CSS Grid 2017, :has() 2023, OKLCH 2024, view transitions 2024</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="css" size={44} /></div>
               <h1 className="dev-page-title">CSS</h1>
@@ -580,7 +580,7 @@ export default function CssIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1994<small></small></span>
-                <span className="stat-label"><L zh={<>10 月 10 日 CERN 提案<br /><em>Håkon Wium Lie</em></>} en={<>Oct 10 · CERN proposal<br /><em>Håkon Wium Lie</em></>} /></span>
+                <span className="stat-label"><L zh={<>10 月 10 日 CERN 提案<br /><em>Håkon Wium Lie</em></>} en={<>Oct 10, CERN proposal<br /><em>Håkon Wium Lie</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">1996<small></small></span>
@@ -592,7 +592,7 @@ export default function CssIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">30<small> yrs</small></span>
-                <span className="stat-label"><L zh={<>仍在演进<br /><em>:has · @container · OKLCH</em></>} en={<>Still evolving<br /><em>:has · @container · OKLCH</em></>} /></span>
+                <span className="stat-label"><L zh={<>仍在演进<br /><em>:has，@container，OKLCH</em></>} en={<>Still evolving<br /><em>:has, @container, OKLCH</em></>} /></span>
               </div>
             </div>
             <div className="hero-keywords">
@@ -657,8 +657,8 @@ export default function CssIntroPage() {
                   {'  '}<span className="cl-prop">gap</span>: <span className="cl-n">12px</span>;{'\n'}
                   {'}'}{'\n'}
                   <span className="cl-sel">.row &gt; *</span> {'{'} <span className="cl-prop">flex</span>: <span className="cl-n">1</span>; {'}'}{'\n\n'}
-                  <span className="cl-c"><L zh="/* resize 自适应, accessibility 自动" en="/* responsive · accessible · GPU-composited" /></span>{'\n'}
-                  <span className="cl-c"><L zh="   GPU 合成 · 浏览器全包 */" en="   the browser handles it all */" /></span>
+                  <span className="cl-c"><L zh="/* resize 自适应, accessibility 自动" en="/* responsive, accessible, GPU-composited" /></span>{'\n'}
+                  <span className="cl-c"><L zh="   GPU 合成，浏览器全包 */" en="   the browser handles it all */" /></span>
                 </code></pre>
               </div>
             </div>
@@ -855,7 +855,7 @@ export default function CssIntroPage() {
                   </div>
                 </div>
                 <pre className="demo-code">
-                  <span className="cl-c">/* perceptually uniform · OKLCH */</span>{'\n'}
+                  <span className="cl-c">/* perceptually uniform, OKLCH */</span>{'\n'}
                   <span className="cl-sel">.s50</span> {'{'} <span className="cl-prop">background</span>: <span className="cl-fn">oklch</span>(<span className="cl-n">50%</span> <span className="cl-n">0.20</span> <span className="cl-n">250</span>); {'}'}{'\n'}
                   <span className="cl-sel">.s60</span> {'{'} <span className="cl-prop">background</span>: <span className="cl-fn">oklch</span>(<span className="cl-n">60%</span> <span className="cl-n">0.20</span> <span className="cl-n">250</span>); {'}'}{'\n'}
                   <span className="cl-c">/* +10% L = perceptual +10% lightness */</span>
@@ -907,7 +907,7 @@ export default function CssIntroPage() {
               <div className="spec-num hot">1</div><div className="spec-num zero">0</div><div className="spec-num zero">0</div><div className="spec-num zero">0</div>
 
               <div className="spec-sel"><code>!important</code> <L zh="覆盖一切" en="overrides all" /></div>
-              <div className="spec-num hot" style={{ gridColumn: 'span 4' }}><L zh="(独立维度 · 不在四元组内)" en="(separate axis · not part of the tuple)" /></div>
+              <div className="spec-num hot" style={{ gridColumn: 'span 4' }}><L zh="(独立维度，不在四元组内)" en="(separate axis, not part of the tuple)" /></div>
             </div>
           </section>
 
@@ -992,7 +992,7 @@ export default function CssIntroPage() {
             </header>
 
             <div className="turing-block">
-              <span className="turing-tag">TURING · RULE 110</span>
+              <span className="turing-tag">TURING, RULE 110</span>
               <h3><L zh="HTML + CSS 可以模拟 Rule 110" en="HTML + CSS can simulate Rule 110" /></h3>
               <p><L
                 zh={<>2011 年 <strong>Eli Fox-Epstein</strong> 给出 HTML+CSS 模拟 <em>Rule 110</em>元胞自动机的构造。<strong>Rule 110 在 2004 年被 Matthew Cook 证明图灵完备</strong>, 因此 HTML+CSS 也是图灵完备的。</>}
@@ -1054,21 +1054,21 @@ export default function CssIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    h: <>Tim Berners-Lee · 1991</>,
-                    c: <>Håkon Wium Lie · 1994</>,
-                    j: <>Brendan Eich · 1995</> },
+                    h: <>Tim Berners-Lee, 1991</>,
+                    c: <>Håkon Wium Lie, 1994</>,
+                    j: <>Brendan Eich, 1995</> },
                   { k: <L zh="范式" en="Paradigm" />,
                     h: <L zh="结构标记" en="Structural markup" />,
                     c: <L zh="声明式样式" en="Declarative styling" />,
                     j: <L zh="命令式 / 多范式" en="Imperative / multi-paradigm" /> },
                   { k: <L zh="图灵完备" en="Turing-complete" />,
                     h: <L zh="否 (纯标记)" en="No (pure markup)" />,
-                    c: <L zh={<>是 (与 HTML 组合 · Rule 110)</>} en={<>Yes (combined with HTML · Rule 110)</>} />,
+                    c: <L zh={<>是 (与 HTML 组合，Rule 110)</>} en={<>Yes (combined with HTML, Rule 110)</>} />,
                     j: <L zh="是 (通用编程语言)" en="Yes (general-purpose)" /> },
                   { k: <L zh="演进节奏" en="Evolution pace" />,
-                    h: <L zh="慢 · WHATWG living" en="Slow · WHATWG living standard" />,
-                    c: <L zh={<>中 · 模块化 (Color L5, Selectors L4...)</>} en={<>Medium · modular (Color L5, Selectors L4...)</>} />,
-                    j: <L zh="快 · TC39 一年一版" en="Fast · TC39 yearly" /> },
+                    h: <L zh="慢，WHATWG living" en="Slow, WHATWG living standard" />,
+                    c: <L zh={<>中，模块化 (Color L5, Selectors L4...)</>} en={<>Medium, modular (Color L5, Selectors L4...)</>} />,
+                    j: <L zh="快，TC39 一年一版" en="Fast, TC39 yearly" /> },
                   { k: <L zh="可变状态" en="Mutable state" />,
                     h: <L zh="无" en="None" />,
                     c: <L zh={<>无 (用户态: <code>:hover</code> / <code>:checked</code>)</>} en={<>None (user-driven: <code>:hover</code> / <code>:checked</code>)</>} />,
@@ -1086,13 +1086,13 @@ export default function CssIntroPage() {
                     c: <L zh={<>原生 (<code>transform</code> / <code>filter</code>)</>} en={<>Native (<code>transform</code> / <code>filter</code>)</>} />,
                     j: <L zh="需手动 (canvas / WebGL / WebGPU)" en="Manual (canvas / WebGL / WebGPU)" /> },
                   { k: <L zh="无障碍 hook" en="Accessibility hooks" />,
-                    h: <L zh="语义元素 · ARIA" en="Semantic elements + ARIA" />,
+                    h: <L zh="语义元素，ARIA" en="Semantic elements + ARIA" />,
                     c: <L zh={<><code>prefers-*</code> 媒体查询</>} en={<><code>prefers-*</code> media queries</>} />,
                     j: <L zh={<>需手写 (focus / live regions)</>} en={<>Manual (focus / live regions)</>} /> },
                   { k: <L zh="文件大小" en="File size" />,
-                    h: <L zh="小 · 直接 gzip" en="Small · direct gzip" />,
-                    c: <L zh="中 · gzip 后通常 &lt; 100KB" en="Medium · &lt; 100KB gzipped typical" />,
-                    j: <L zh="大 · 框架可几 MB" en="Large · frameworks reach MB" /> },
+                    h: <L zh="小，直接 gzip" en="Small, direct gzip" />,
+                    c: <L zh="中，gzip 后通常 &lt; 100KB" en="Medium, &lt; 100KB gzipped typical" />,
+                    j: <L zh="大，框架可几 MB" en="Large, frameworks reach MB" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -1142,8 +1142,8 @@ export default function CssIntroPage() {
             <div className="footer-col">
               <h4><L zh="教学 / 参考" en="Learning / Reference" /></h4>
               <ul>
-                <li><a href="https://developer.mozilla.org/en-US/docs/Web/CSS" target="_blank" rel="noopener">MDN · CSS</a></li>
-                <li><a href="https://web.dev/css/" target="_blank" rel="noopener">web.dev · CSS</a></li>
+                <li><a href="https://developer.mozilla.org/en-US/docs/Web/CSS" target="_blank" rel="noopener">MDN, CSS</a></li>
+                <li><a href="https://web.dev/css/" target="_blank" rel="noopener">web.dev, CSS</a></li>
                 <li><a href="https://web.dev/learn/css/" target="_blank" rel="noopener">Learn CSS</a></li>
                 <li><a href="https://css-tricks.com" target="_blank" rel="noopener">css-tricks.com</a></li>
                 <li><a href="https://every-layout.dev" target="_blank" rel="noopener">Every Layout</a></li>
@@ -1170,7 +1170,7 @@ export default function CssIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="css" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`.body { animation: thirty-years 30s linear infinite; }`}</code></p>
             </div>
           </div>

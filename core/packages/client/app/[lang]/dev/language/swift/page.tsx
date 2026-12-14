@@ -24,57 +24,57 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Chris Lattner kicks off inside Apple</>, desc: <>LLVM/Clang architect <strong>Chris Lattner</strong> begins a secret project at Apple: a replacement for the long-criticised Objective-C. He writes alone for the first year; the team grows to a handful only six months in.</> },
   },
   {
-    year: <>2014<small>·06</small></>,
+    year: <>2014<small>-06</small></>,
     zh: { title: <>WWDC 公开发布 Swift 1.0</>, desc: <>6 月 2 日，WWDC keynote 上苹果突然公布 Swift。从内部立项到公开整整四年，外界毫无消息。同期发布了 Playgrounds 互动环境，号称"<strong>Objective-C without the C</strong>"。</> },
     en: { title: <>WWDC public unveiling — Swift 1.0</>, desc: <>June 2nd. Apple drops Swift on the WWDC keynote stage with zero prior leaks — four years of secrecy, broken in one demo. Playgrounds ship the same day. The pitch: <strong>"Objective-C without the C."</strong></> },
   },
   {
-    year: <>2015<small>·12</small></>,
+    year: <>2015<small>-12</small></>,
     zh: { title: <>开源 + 跨平台</>, desc: <>12 月 3 日，Swift 在 swift.org 开源（Apache 2.0），同时发布 Linux 版编译器。这是苹果第一次让自己的核心语言走出 Apple 生态——Swift 从此不再只属于 macOS / iOS。</> },
     en: { title: <>Open-sourced + Linux port</>, desc: <>December 3rd. Swift goes open source on swift.org under Apache 2.0, with a Linux toolchain on day one. The first time Apple let one of its core languages out of the Apple-platform sandbox.</> },
   },
   {
-    year: <>2017<small>·01</small></>,
+    year: <>2017<small>-01</small></>,
     zh: { title: <>Lattner 离开苹果 → Tesla</>, desc: <>1 月 10 日，Lattner 宣布离开苹果加入 Tesla 任 Autopilot 副总裁，半年后又离职。Swift 进入"创始人离去 + 委员会治理"阶段，由 Ted Kremenek 接任语言项目负责人。</> },
     en: { title: <>Lattner leaves Apple for Tesla</>, desc: <>January 10th. Lattner announces his move to Tesla as VP of Autopilot — and resigns six months later. Swift enters its "founder gone + committee governance" era, with Ted Kremenek leading the language.</> },
   },
   {
-    year: <>2019<small>·03</small></>,
+    year: <>2019<small>-03</small></>,
     zh: { title: <>5.0 — ABI 稳定</>, desc: <>3 月 25 日。Swift 5.0 把<strong>应用二进制接口</strong>稳定下来。从此 Swift 标准库可以打包进 macOS / iOS 系统镜像，App 不再需要每个都带一份 runtime——单 App 包减小 5MB+，启动速度也涨。</> },
     en: { title: <>5.0 — ABI stability</>, desc: <>March 25th. Swift 5.0 stabilises the <strong>application binary interface</strong>. The standard library can now ship as part of macOS / iOS — apps no longer bundle their own runtime. Per-app size drops 5MB+, launch speeds up.</> },
   },
   {
-    year: <>2019<small>·06</small></>,
+    year: <>2019<small>-06</small></>,
     zh: { title: <>SwiftUI 横空出世</>, desc: <>WWDC 19。基于<strong>结果构建器（result builders）</strong>的声明式 UI 框架登场，一夜把"全宇宙都用 storyboard 拖控件"的 UIKit 时代翻篇。SwiftUI 是 Swift 语言级别功能（不是普通库）的第一次大规模秀肌肉。</> },
     en: { title: <>SwiftUI debuts</>, desc: <>WWDC 19. A declarative UI framework built atop <strong>result builders</strong> ships overnight, ending the era of UIKit's storyboard-and-drag UI. SwiftUI is the first time a Swift <em>language feature</em> (not a library) was the headliner.</> },
   },
   {
-    year: <>2021<small>·09</small></>,
+    year: <>2021<small>-09</small></>,
     zh: { title: <>5.5 — async / await + actors</>, desc: <>9 月 20 日。Swift 5.5 把<strong>并发模型</strong>整体落地：<code>async</code> / <code>await</code>、<code>Task</code>、<code>actor</code> 关键字、结构化并发——一次性补齐这一层。actor 直接在语言层面提供"不会跨线程数据竞争"的承诺。</> },
     en: { title: <>5.5 — async/await + actors</>, desc: <>September 20th. Swift 5.5 lands an entire <strong>concurrency model</strong> at once: <code>async</code> / <code>await</code>, <code>Task</code>, the <code>actor</code> keyword, and structured concurrency. Actors guarantee "no cross-thread data races" at the language level.</> },
   },
   {
-    year: <>2022<small>·01</small></>,
+    year: <>2022<small>-01</small></>,
     zh: { title: <>Lattner 创立 Modular，做 Mojo</>, desc: <>离开 Tesla 后 Lattner 去了 Google Brain 主导 MLIR；2022 年自己创立 <strong>Modular</strong>，2023 推出 <strong>Mojo</strong>——一门语法像 Python、运行性能逼近 C 的 AI 语言，被业内视作"Swift 的下一代"。</> },
     en: { title: <>Lattner founds Modular — Mojo</>, desc: <>After Tesla and a stint at Google Brain on MLIR, Lattner founds <strong>Modular</strong> in 2022 and unveils <strong>Mojo</strong> in 2023 — a Python-syntax language with C-class performance, widely read as the spiritual successor to Swift.</> },
   },
   {
-    year: <>2023<small>·09</small></>,
+    year: <>2023<small>-09</small></>,
     zh: { title: <>5.9 — macros + ownership</>, desc: <>同一个版本里塞了两个大件：<strong>macros</strong>（编译期代码生成、由独立编译器进程执行）和<strong>ownership</strong>（<code>~Copyable</code>、<code>borrowing</code>、<code>consuming</code>，向 Rust 看齐）。Swift 从"Apple 生态语言"开始正式向"系统级语言"靠拢。</> },
     en: { title: <>5.9 — macros + ownership</>, desc: <>Two big features in one release: <strong>macros</strong> (compile-time code generation run in a separate compiler process) and <strong>ownership</strong> (<code>~Copyable</code>, <code>borrowing</code>, <code>consuming</code> — Rust-flavoured). Swift starts pivoting from "Apple's app language" to a serious systems language.</> },
   },
   {
-    year: <>2024<small>·02</small></>,
+    year: <>2024<small>-02</small></>,
     zh: { title: <>visionOS / Vision Pro 出货</>, desc: <>2 月 2 日 Vision Pro 发售。visionOS 把 Swift / SwiftUI / RealityKit 钦定为<strong>唯一官方应用栈</strong>——这是苹果第一次推出一个"<em>从底层到 UI 全部 Swift</em>"的平台。空间计算时代，Swift 是入场券。</> },
     en: { title: <>visionOS / Vision Pro launches</>, desc: <>February 2nd. Vision Pro ships, with visionOS pinning Swift / SwiftUI / RealityKit as the <strong>sole official app stack</strong>. Apple's first platform that's "<em>Swift top to bottom</em>" — in spatial computing, Swift is the entry ticket.</> },
   },
   {
-    year: <>2024<small>·09</small></>,
+    year: <>2024<small>-09</small></>,
     zh: { title: <>Swift 6.0 — 严格并发</>, desc: <>9 月 16 日。Swift 6 语言模式正式开关。编译器现在<strong>静态拒绝</strong>跨 actor 的数据竞争——你写完代码就拿到"无数据竞争"承诺，不需要靠运行时检测。同期：<strong>Foundation 用 Swift 重写</strong>，跨平台一份代码。</> },
     en: { title: <>Swift 6.0 — strict concurrency</>, desc: <>September 16th. Swift 6's language mode flips on. The compiler <strong>statically rejects</strong> cross-actor data races — you ship code with a "race-free" guarantee at compile time, not at runtime. Same year: <strong>Foundation rewritten in Swift</strong>, one codebase across platforms.</> },
   },
   {
-    year: <>2025<small>·09</small></>, highlight: true,
+    year: <>2025<small>-09</small></>, highlight: true,
     zh: { title: <>6.2 — Embedded Swift + 可移植并发</>, desc: <>9 月 15 日。Swift 6.2 进一步把语言推向"<strong>非 Apple</strong>"领域：Embedded Swift 子集允许在裸金属（无 OS、无堆分配）上跑——目标是嵌入式、物联网、内核模块。同时 Approachable Concurrency 让普通业务代码不用再写一堆 <code>@Sendable</code>。Swift 从一门"App 语言"长成"全栈语言"。</> },
     en: { title: <>6.2 — Embedded Swift + portable concurrency</>, desc: <>September 15th. Swift 6.2 pushes the language further into the <strong>non-Apple</strong> world: Embedded Swift subset runs on bare metal (no OS, no heap) — targeting embedded, IoT, kernel modules. Approachable Concurrency removes the <code>@Sendable</code> tax on everyday code. Swift grows from "the app language" into a full-stack one.</> },
   },
@@ -90,8 +90,8 @@ interface SwCard {
 const SWIFT_CARDS: SwCard[] = [
   {
     tag: 'A',
-    zh: { title: <>Optional · <code>?</code> 与 <code>!</code></>, desc: <>把"可能没有值"做进类型。<code>String?</code> ≠ <code>String</code>，编译器逼你解开。<strong>消灭 nil 异常</strong>从这一步开始。</> },
-    en: { title: <>Optionals · <code>?</code> and <code>!</code></>, desc: <>"Maybe a value, maybe not" baked into the type. <code>String?</code> ≠ <code>String</code>; the compiler forces you to unwrap. <strong>Goodbye nil crashes.</strong></> },
+    zh: { title: <>Optional <code>?</code> 与 <code>!</code></>, desc: <>把"可能没有值"做进类型。<code>String?</code> ≠ <code>String</code>，编译器逼你解开。<strong>消灭 nil 异常</strong>从这一步开始。</> },
+    en: { title: <>Optionals <code>?</code> and <code>!</code></>, desc: <>"Maybe a value, maybe not" baked into the type. <code>String?</code> ≠ <code>String</code>; the compiler forces you to unwrap. <strong>Goodbye nil crashes.</strong></> },
     code: (
       <code>
         <span className="cl-k">let</span> <span className="cl-v">name</span>: <span className="cl-type">String</span>? = <span className="cl-fn">readLine</span>(){'\n\n'}
@@ -216,7 +216,7 @@ const WHY_CARDS: WhyCard[] = [
   },
   {
     icon: '⛯',
-    zh: { title: <>SwiftUI · 一份 UI 代码全平台</>, desc: <>iOS / iPadOS / macOS / watchOS / tvOS / visionOS——同一份 SwiftUI 描述，按平台特性自动适配。再也不需要"每个平台一份 UIKit"。</> },
+    zh: { title: <>SwiftUI，一份 UI 代码全平台</>, desc: <>iOS / iPadOS / macOS / watchOS / tvOS / visionOS——同一份 SwiftUI 描述，按平台特性自动适配。再也不需要"每个平台一份 UIKit"。</> },
     en: { title: <>SwiftUI — one UI codebase, every platform</>, desc: <>iOS, iPadOS, macOS, watchOS, tvOS, visionOS — one SwiftUI description, platform-specific adaptation automatic. The "one UIKit per platform" era is over.</> },
     code: <><span className="cl-type">Text</span>(<span className="cl-s">"Hello"</span>){'\n'}{'  '}.<span className="cl-fn">font</span>(.<span className="cl-prop">title</span>){'\n'}{'  '}.<span className="cl-fn">foregroundStyle</span>(.<span className="cl-prop">orange</span>){'\n'}<span className="cl-c">{'// 同一行在 6 个平台都跑'}</span></>,
   },
@@ -252,7 +252,7 @@ const WHY_CARDS: WhyCard[] = [
   },
   {
     icon: '⚐',
-    zh: { title: <>开源 + 跨平台</>, desc: <>swift.org · Apache 2.0。Linux / Windows / WASM 全有官方 toolchain——再不是只能写 macOS / iOS app 的"苹果方言"。</> },
+    zh: { title: <>开源 + 跨平台</>, desc: <>swift.org，Apache 2.0。Linux / Windows / WASM 全有官方 toolchain——再不是只能写 macOS / iOS app 的"苹果方言"。</> },
     en: { title: <>Open source + cross-platform</>, desc: <>swift.org under Apache 2.0. Official toolchains for Linux, Windows, WebAssembly — no longer "Apple's dialect."</> },
     code: <><span className="cl-c">{'// macOS / iOS / iPadOS'}</span>{'\n'}<span className="cl-c">{'// watchOS / tvOS / visionOS'}</span>{'\n'}<span className="cl-c">{'// Linux / Windows / WASM'}</span>{'\n'}<span className="cl-c">{'// → 一份代码, 全平台编译'}</span></>,
   },
@@ -272,7 +272,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.apple.com/apple-vision-pro/', highlight: true,
     zhName: 'visionOS', enName: 'visionOS',
-    zhNote: 'Vision Pro · Swift 钦定语言', enNote: 'Vision Pro · Swift-only stack',
+    zhNote: 'Vision Pro，Swift 钦定语言', enNote: 'Vision Pro, Swift-only stack',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><defs><linearGradient id="vp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1A1A1A"/><stop offset="1" stopColor="#444"/></linearGradient></defs><ellipse cx="50" cy="50" rx="42" ry="26" fill="url(#vp)"/><ellipse cx="35" cy="50" rx="14" ry="12" fill="#0A0A0A"/><ellipse cx="65" cy="50" rx="14" ry="12" fill="#0A0A0A"/><ellipse cx="33" cy="46" rx="3" ry="2" fill="#5BA8FF"/><ellipse cx="67" cy="46" rx="3" ry="2" fill="#5BA8FF"/></svg>,
   },
   {
@@ -296,7 +296,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://developer.apple.com/macos/',
     zhName: 'macOS apps', enName: 'macOS apps',
-    zhNote: 'Final Cut · Logic · Pages …', enNote: 'Final Cut · Logic · Pages …',
+    zhNote: 'Final Cut，Logic，Pages …', enNote: 'Final Cut, Logic, Pages …',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="20" width="80" height="55" rx="6" fill="#1A1A1A"/><rect x="14" y="24" width="72" height="44" rx="3" fill="#0A0A0A"/><rect x="40" y="75" width="20" height="6" fill="#1A1A1A"/><rect x="32" y="80" width="36" height="4" rx="2" fill="#444"/><circle cx="50" cy="46" r="10" fill="none" stroke="#F05138" strokeWidth="2.5"/></svg>,
   },
   {
@@ -308,13 +308,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://hummingbird.codes',
     zhName: 'Hummingbird', enName: 'Hummingbird',
-    zhNote: 'AWS Lambda 友好 · 极简框架', enNote: 'AWS Lambda-friendly · minimal',
+    zhNote: 'AWS Lambda 友好，极简框架', enNote: 'AWS Lambda-friendly, minimal',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="45" fill="#1A2E3A"/><path d="M30 60 Q40 40 55 45 Q70 50 75 35 Q72 60 55 60 Q40 65 30 60 Z" fill="#5BD8C8"/><circle cx="68" cy="40" r="2.5" fill="#0A0A0A"/></svg>,
   },
   {
     href: 'https://developer.apple.com/machine-learning/core-ml/',
     zhName: 'Core ML', enName: 'Core ML',
-    zhNote: 'Apple 端上 ML · Swift 推理 API', enNote: 'On-device ML · Swift inference API',
+    zhNote: 'Apple 端上 ML，Swift 推理 API', enNote: 'On-device ML, Swift inference API',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="10" width="80" height="80" rx="18" fill="#0A0A0A"/><path d="M30 50 Q40 30 50 50 Q60 70 70 50" stroke="#F05138" strokeWidth="3" fill="none"/><circle cx="30" cy="50" r="4" fill="#FA8072"/><circle cx="50" cy="50" r="4" fill="#FA8072"/><circle cx="70" cy="50" r="4" fill="#FA8072"/></svg>,
   },
   {
@@ -326,13 +326,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/apple/swift-foundation',
     zhName: 'Swift Foundation', enName: 'Swift Foundation',
-    zhNote: '2024 用 Swift 重写 · 跨平台', enNote: 'Rewritten in Swift, 2024 · cross-platform',
+    zhNote: '2024 用 Swift 重写，跨平台', enNote: 'Rewritten in Swift, 2024, cross-platform',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="10" width="80" height="80" rx="18" fill="#0F1A2E"/><path d="M50 22 L75 38 V62 L50 78 L25 62 V38 Z" fill="none" stroke="#F05138" strokeWidth="3"/><circle cx="50" cy="50" r="8" fill="#F05138"/></svg>,
   },
   {
     href: 'https://github.com/apple/swift',
     zhName: 'swift.org', enName: 'swift.org',
-    zhNote: 'Apache 2.0 · Linux / Windows / WASM', enNote: 'Apache 2.0 · Linux / Windows / WASM',
+    zhNote: 'Apache 2.0，Linux / Windows / WASM', enNote: 'Apache 2.0, Linux / Windows / WASM',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="10" width="80" height="80" rx="18" fill="#F05138"/><path d="M28 32 Q50 22 70 50 Q58 40 48 50 Q58 65 75 70 Q50 75 28 60 Z" fill="#fff"/></svg>,
   },
   {
@@ -345,18 +345,18 @@ const PROJECTS: Project[] = [
 
 interface AiTool { name: string; zhDesc: string; enDesc: string }
 const APPLE_TOOLS: AiTool[] = [
-  { name: 'Xcode',                  zhDesc: 'Apple 官方 IDE · Swift 主战场', enDesc: 'Official Apple IDE · Swift home turf' },
-  { name: 'SwiftUI',                zhDesc: '声明式 UI · 6 平台共享', enDesc: 'Declarative UI · 6 platforms' },
+  { name: 'Xcode',                  zhDesc: 'Apple 官方 IDE，Swift 主战场', enDesc: 'Official Apple IDE, Swift home turf' },
+  { name: 'SwiftUI',                zhDesc: '声明式 UI，6 平台共享', enDesc: 'Declarative UI, 6 platforms' },
   { name: 'RealityKit',             zhDesc: 'AR / visionOS 渲染', enDesc: 'AR / visionOS renderer' },
   { name: 'Combine',                zhDesc: '响应式数据流', enDesc: 'Reactive streams' },
-  { name: 'Core Data / SwiftData',  zhDesc: '本地持久化 · ORM', enDesc: 'Local persistence · ORM' },
+  { name: 'Core Data / SwiftData',  zhDesc: '本地持久化，ORM', enDesc: 'Local persistence, ORM' },
   { name: 'Core ML',                zhDesc: '端上 ML 推理 API', enDesc: 'On-device ML inference API' },
-  { name: 'Metal',                  zhDesc: '低级 GPU API · MLX 基底', enDesc: 'Low-level GPU API · MLX backbone' },
+  { name: 'Metal',                  zhDesc: '低级 GPU API，MLX 基底', enDesc: 'Low-level GPU API, MLX backbone' },
   { name: 'Vapor',                  zhDesc: '服务端 Swift Web 框架', enDesc: 'Server-side Swift web framework' },
-  { name: 'Hummingbird',            zhDesc: 'AWS Lambda · 极简服务器', enDesc: 'AWS Lambda · minimal server' },
+  { name: 'Hummingbird',            zhDesc: 'AWS Lambda，极简服务器', enDesc: 'AWS Lambda, minimal server' },
   { name: 'SwiftNIO',               zhDesc: 'Apple 异步网络库', enDesc: "Apple's async networking lib" },
   { name: 'AsyncHTTPClient',        zhDesc: 'NIO 之上的 HTTP 客户端', enDesc: 'HTTP client atop NIO' },
-  { name: 'swift-package-manager', zhDesc: 'Apple 官方 · 内置依赖管理', enDesc: 'Built-in package manager' },
+  { name: 'swift-package-manager', zhDesc: 'Apple 官方，内置依赖管理', enDesc: 'Built-in package manager' },
   { name: 'Swift Playgrounds',      zhDesc: 'iPad / Mac 教学环境', enDesc: 'iPad / Mac learning environment' },
   { name: 'XCTest',                 zhDesc: '官方单元测试', enDesc: 'Official unit testing' },
   { name: 'Swift Testing',          zhDesc: '2024 全新 macros 测试框架', enDesc: 'New macro-based testing, 2024' },
@@ -373,7 +373,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2025-09</>, hot: true, big: true,
+    tag: <>HOT 2025-09</>, hot: true, big: true,
     zh: {
       title: <>Embedded Swift / Swift 6.2</>,
       body: (<>
@@ -404,8 +404,8 @@ const FUTURE_CARDS: FutureCard[] = [
   },
   {
     tag: 'WASM',
-    zh: { title: <>WebAssembly · Swift on Web</>, body: <><p>SwiftWasm 项目把 Swift 编到 WebAssembly。结合 SwiftUI 描述层，未来的目标是<strong>一份 Swift 代码同时跑 iOS / 桌面 / 浏览器</strong>。Swift 6.2 起 WASM 是一等支持目标。</p></> },
-    en: { title: <>WebAssembly · Swift on the web</>, body: <><p>SwiftWasm compiles Swift to WebAssembly. Combined with SwiftUI's description layer, the goal is <strong>one Swift codebase across iOS, desktop and the browser</strong>. WASM is a first-class target since Swift 6.2.</p></> },
+    zh: { title: <>WebAssembly，Swift on Web</>, body: <><p>SwiftWasm 项目把 Swift 编到 WebAssembly。结合 SwiftUI 描述层，未来的目标是<strong>一份 Swift 代码同时跑 iOS / 桌面 / 浏览器</strong>。Swift 6.2 起 WASM 是一等支持目标。</p></> },
+    en: { title: <>WebAssembly, Swift on the web</>, body: <><p>SwiftWasm compiles Swift to WebAssembly. Combined with SwiftUI's description layer, the goal is <strong>one Swift codebase across iOS, desktop and the browser</strong>. WASM is a first-class target since Swift 6.2.</p></> },
   },
   {
     tag: 'ML',
@@ -468,7 +468,7 @@ export default function SwiftIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2010 — 2026 · Apple · Chris Lattner</div>
+            <div className="hero-tag">// 2010 — 2026, Apple, Chris Lattner</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="swift" size={44} /></div>
               <h1 className="dev-page-title">Swift</h1>
@@ -482,19 +482,19 @@ export default function SwiftIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">2014<small></small></span>
-                <span className="stat-label"><L zh={<>WWDC 公开 · 11 年<br /><em>Lattner 内部立项 2010</em></>} en={<>WWDC unveil · 11 years on<br /><em>Lattner internal start 2010</em></>} /></span>
+                <span className="stat-label"><L zh={<>WWDC 公开，11 年<br /><em>Lattner 内部立项 2010</em></>} en={<>WWDC unveil, 11 years on<br /><em>Lattner internal start 2010</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">5.9<small></small></span>
-                <span className="stat-label"><L zh={<>引入 ownership · 2023<br /><em>~Copyable · borrowing · consuming</em></>} en={<>Ownership lands · 2023<br /><em>~Copyable · borrowing · consuming</em></>} /></span>
+                <span className="stat-label"><L zh={<>引入 ownership，2023<br /><em>~Copyable，borrowing，consuming</em></>} en={<>Ownership lands, 2023<br /><em>~Copyable, borrowing, consuming</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">→ Mojo<small></small></span>
-                <span className="stat-label"><L zh={<>Lattner 离开后做的下一代<br /><em>Modular · Python 语法 · C 性能</em></>} en={<>Lattner's next-gen after leaving<br /><em>Modular · Python-syntax · C-class perf</em></>} /></span>
+                <span className="stat-label"><L zh={<>Lattner 离开后做的下一代<br /><em>Modular，Python 语法，C 性能</em></>} en={<>Lattner's next-gen after leaving<br /><em>Modular, Python-syntax, C-class perf</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">visionOS<small></small></span>
-                <span className="stat-label"><L zh={<>空间计算钦定语言<br /><em>Vision Pro · Swift-only stack</em></>} en={<>Spatial-computing native tongue<br /><em>Vision Pro · Swift-only stack</em></>} /></span>
+                <span className="stat-label"><L zh={<>空间计算钦定语言<br /><em>Vision Pro，Swift-only stack</em></>} en={<>Spatial-computing native tongue<br /><em>Vision Pro, Swift-only stack</em></>} /></span>
               </div>
             </div>
             <div className="hero-keywords">
@@ -691,7 +691,7 @@ export default function SwiftIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Chris Lattner</span>
-                <span className="quote-context"><L zh="Swift 之父 · 后任 Modular CEO · 2023" en="Swift's creator · later Modular CEO · 2023" /></span>
+                <span className="quote-context"><L zh="Swift 之父，后任 Modular CEO，2023" en="Swift's creator, later Modular CEO, 2023" /></span>
               </footer>
             </blockquote>
 
@@ -846,12 +846,12 @@ export default function SwiftIntroPage() {
                 {[
                   { k: <L zh="发布年" en="First release" />,            oc: '1984',                                                  sw: '2014',                                       kt: '2011' },
                   { k: <L zh="主导厂商" en="Steward" />,                  oc: <L zh="NeXT / Apple" en="NeXT / Apple" />,                sw: 'Apple',                                       kt: 'JetBrains / Google' },
-                  { k: <L zh="主战场" en="Primary platform" />,           oc: <L zh="老 macOS / iOS · 已淘汰" en="Legacy macOS / iOS · phasing out" />, sw: <L zh="Apple 全栈 + 服务端 + 嵌入式" en="Apple full stack + server + embedded" />, kt: <L zh="Android + 服务端 + 多平台" en="Android + server + multiplatform" /> },
+                  { k: <L zh="主战场" en="Primary platform" />,           oc: <L zh="老 macOS / iOS，已淘汰" en="Legacy macOS / iOS, phasing out" />, sw: <L zh="Apple 全栈 + 服务端 + 嵌入式" en="Apple full stack + server + embedded" />, kt: <L zh="Android + 服务端 + 多平台" en="Android + server + multiplatform" /> },
                   { k: <L zh="类型系统" en="Type system" />,               oc: <L zh="动态 + C 静态" en="Dynamic + C static" />,         sw: <L zh="静态 + 类型推断 + Optional" en="Static + inference + Optionals" />, kt: <L zh="静态 + 类型推断 + nullable" en="Static + inference + nullables" /> },
                   { k: <L zh="内存管理" en="Memory" />,                    oc: <L zh="ARC（手动期约束多）" en="ARC (lots of manual care)" />, sw: <L zh="ARC + 静态借用" en="ARC + static borrowing" />, kt: <L zh="JVM GC（KMP 走 ARC）" en="JVM GC (KMP uses ARC)" /> },
                   { k: <L zh="nil 处理" en="nil handling" />,              oc: <L zh="发消息给 nil 静默成功" en="Sending msg to nil is silent" />, sw: <code>String?</code>,                       kt: <code>String?</code> },
-                  { k: <L zh="并发模型" en="Concurrency" />,                oc: <L zh="GCD · 回调地狱" en="GCD · callback hell" />,        sw: <L zh="async/await + actor (语言级)" en="async/await + actor (language-level)" />, kt: <L zh="协程 (库)" en="Coroutines (library)" /> },
-                  { k: <L zh="UI 框架" en="UI" />,                         oc: <L zh="UIKit / AppKit (命令式)" en="UIKit / AppKit (imperative)" />, sw: <L zh="SwiftUI (声明式 · 6 平台)" en="SwiftUI (declarative · 6 platforms)" />, kt: <L zh="Jetpack Compose (声明式)" en="Jetpack Compose (declarative)" /> },
+                  { k: <L zh="并发模型" en="Concurrency" />,                oc: <L zh="GCD，回调地狱" en="GCD, callback hell" />,        sw: <L zh="async/await + actor (语言级)" en="async/await + actor (language-level)" />, kt: <L zh="协程 (库)" en="Coroutines (library)" /> },
+                  { k: <L zh="UI 框架" en="UI" />,                         oc: <L zh="UIKit / AppKit (命令式)" en="UIKit / AppKit (imperative)" />, sw: <L zh="SwiftUI (声明式，6 平台)" en="SwiftUI (declarative, 6 platforms)" />, kt: <L zh="Jetpack Compose (声明式)" en="Jetpack Compose (declarative)" /> },
                   { k: <L zh="可读性" en="Readability" />,                  oc: <L zh="方括号 + 长选择子" en="Brackets + long selectors" />, sw: <L zh="紧凑、像 Python / Rust 中间路线" en="Compact, between Python and Rust" />, kt: <L zh="紧凑、Java 后辈" en="Compact, Java's successor" /> },
                   { k: <L zh="性能档位" en="Performance" />,                oc: <L zh="C 级（手动调优后）" en="C-class (after manual tuning)" />, sw: <L zh="近 C，LLVM 后端" en="Near-C, LLVM backend" />, kt: <L zh="JVM 级（KMP/Native 接近 C）" en="JVM-class (KMP/Native near C)" /> },
                   { k: <L zh="跨平台" en="Cross-platform" />,                oc: <L zh="只 Apple" en="Apple only" />,                      sw: <L zh="Apple 全栈 + Linux / Windows / WASM" en="Apple stack + Linux / Windows / WASM" />, kt: <L zh="JVM + KMP (iOS / Android / 桌面)" en="JVM + KMP (iOS / Android / desktop)" /> },
@@ -898,7 +898,7 @@ export default function SwiftIntroPage() {
               <ul>
                 <li><a href="https://www.swift.org" target="_blank" rel="noopener">swift.org</a></li>
                 <li><a href="https://docs.swift.org/swift-book/" target="_blank" rel="noopener"><L zh="官方语言指南" en="The Swift Book" /></a></li>
-                <li><a href="https://github.com/apple/swift" target="_blank" rel="noopener">apple/swift · GitHub</a></li>
+                <li><a href="https://github.com/apple/swift" target="_blank" rel="noopener">apple/swift, GitHub</a></li>
                 <li><a href="https://developer.apple.com/swift/" target="_blank" rel="noopener">developer.apple.com / swift</a></li>
                 <li><a href="https://www.swift.org/blog/" target="_blank" rel="noopener"><L zh="Swift 官方博客" en="Swift blog" /></a></li>
               </ul>
@@ -908,7 +908,7 @@ export default function SwiftIntroPage() {
               <ul>
                 <li><a href="https://github.com/swiftlang/swift-evolution" target="_blank" rel="noopener">Swift Evolution Proposals</a></li>
                 <li><a href="https://www.swift.org/documentation/articles/embedded-swift.html" target="_blank" rel="noopener">Embedded Swift</a></li>
-                <li><a href="https://developer.apple.com/wwdc24/" target="_blank" rel="noopener">WWDC 2024 · Swift 6</a></li>
+                <li><a href="https://developer.apple.com/wwdc24/" target="_blank" rel="noopener">WWDC 2024, Swift 6</a></li>
                 <li><a href="https://swiftpackageindex.com" target="_blank" rel="noopener">Swift Package Index</a></li>
               </ul>
             </div>
@@ -934,7 +934,7 @@ export default function SwiftIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="swift" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`let future: some FullStack = await ecosystem`}</code></p>
             </div>
           </div>

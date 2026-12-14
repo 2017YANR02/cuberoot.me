@@ -303,7 +303,7 @@ export default function DevIndexPage() {
                   <p className="dev-net-inspector-desc">
                     {t('六个面全部摊开在一屏里。悬停任意色块查看说明，点击直达页面。', 'All six faces unfolded at once. Hover any tile for details, click to open.')}
                   </p>
-                  <span className="dev-net-inspector-slug">WCA · U / L F R B / D</span>
+                  <span className="dev-net-inspector-slug">WCA, U / L F R B / D</span>
                 </>
               )}
             </div>

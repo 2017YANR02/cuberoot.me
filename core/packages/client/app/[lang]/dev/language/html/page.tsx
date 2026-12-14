@@ -20,12 +20,12 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1989<small>·03</small></>, highlight: true,
+    year: <>1989<small>-03</small></>, highlight: true,
     zh: { title: <>Tim Berners-Lee 在 CERN 提交提案</>, desc: <><strong>"Information Management: A Proposal"</strong>——一张图、几页字, 把"超文本系统应该长什么样"讲清楚。这就是 web 的起点; 当时还没 HTML 这个名字, 但<em>所有后来的东西都从这页纸往下长</em>。</> },
     en: { title: <>Tim Berners-Lee submits the proposal at CERN</>, desc: <><strong>"Information Management: A Proposal"</strong> — a single diagram and a few pages of prose laying out what a hypertext system should look like. This is the seed of the web; HTML doesn't exist by name yet, but <em>everything that follows grows out of this page</em>.</> },
   },
   {
-    year: <>1991<small>·08·06</small></>, highlight: true,
+    year: <>1991<small>-08-06</small></>, highlight: true,
     zh: { title: <>第一个网站上线 — info.cern.ch</>, desc: <>TBL 把第一个网站部署到 CERN 一台 NeXT 工作站。<strong>22 个标签</strong>: <code>&lt;a&gt;</code>、<code>&lt;p&gt;</code>、<code>&lt;h1&gt;</code>~<code>&lt;h6&gt;</code>、<code>&lt;ul&gt;</code>……没有 CSS、没有 JS, 没有图片。<em>纯结构</em>。</> },
     en: { title: <>The first website goes live — info.cern.ch</>, desc: <>TBL deploys the first website on a NeXT workstation at CERN. <strong>22 tags</strong>: <code>&lt;a&gt;</code>, <code>&lt;p&gt;</code>, <code>&lt;h1&gt;</code>–<code>&lt;h6&gt;</code>, <code>&lt;ul&gt;</code>… No CSS, no JavaScript, no images. <em>Pure structure</em>.</> },
   },
@@ -45,12 +45,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>HTML 2.0 — first formal spec</>, desc: <>IETF RFC 1866 codifies the de-facto usage of 1993–95 as the <strong>first formal HTML standard</strong>: forms (<code>&lt;form&gt;</code>), images, links, tables (added soon after). Also in 1995: JavaScript (Brendan Eich, in 10 days), IE 1.0, PHP — <em>every pillar of the web platform arrives in one year</em>.</> },
   },
   {
-    year: <>1997<small>·01</small></>,
+    year: <>1997<small>-01</small></>,
     zh: { title: <>HTML 3.2 — W3C 接手 + 表格布局</>, desc: <>W3C 发布第一版自家规范: 表格 (<code>&lt;table&gt;</code>)、applet、字体标签、frames。<em>"用 table 排版"</em>从这里开始, 走了整整十年——也是后来 CSS 革命要纠正的对象。</> },
     en: { title: <>HTML 3.2 — W3C takes over + table layouts</>, desc: <>W3C ships its first own spec: tables (<code>&lt;table&gt;</code>), applets, font tags, frames. The era of <em>"layout with &lt;table&gt;"</em> begins here and runs a full decade — exactly what the later CSS revolution sets out to undo.</> },
   },
   {
-    year: <>1999<small>·12</small></>,
+    year: <>1999<small>-12</small></>,
     zh: { title: <>HTML 4.01 — 老 HTML 的终点</>, desc: <>结构 / 表现分离的第一步: <strong>推荐用 CSS 替代 <code>&lt;font&gt;</code> / <code>bgcolor</code></strong>。引入 <code>&lt;abbr&gt;</code>、<code>&lt;q&gt;</code>、<code>&lt;label&gt;</code> 等语义标签。<em>之后 10 年 HTML 主线停滞</em>——W3C 全力去做 XHTML 了。</> },
     en: { title: <>HTML 4.01 — the end of old HTML</>, desc: <>The first step toward separating structure from presentation: <strong>CSS recommended instead of <code>&lt;font&gt;</code> / <code>bgcolor</code></strong>. Semantic tags arrive: <code>&lt;abbr&gt;</code>, <code>&lt;q&gt;</code>, <code>&lt;label&gt;</code>. For the <em>next decade the HTML mainline stalls</em> while W3C bets everything on XHTML.</> },
   },
@@ -65,22 +65,22 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>The XHTML detour — XML strictness as a failed bet</>, desc: <>W3C bets on <strong>XHTML 2.0</strong>: strict XML parsing — one unclosed <code>&lt;br&gt;</code> breaks the whole page. Elegant on paper, but real-world content is too messy and strict parsing <em>shatters everything</em>. <strong>W3C formally abandons XHTML 2.0 in 2009</strong>.</> },
   },
   {
-    year: <>2004<small>·06</small></>, highlight: true,
+    year: <>2004<small>-06</small></>, highlight: true,
     zh: { title: <>WHATWG 成立 — Apple/Mozilla/Opera 分裂</>, desc: <>W3C 拒绝继续演进 HTML, Apple / Mozilla / Opera 三家在 W3C 工作组会议上当场组建 <strong>WHATWG</strong> (Web Hypertext Application Technology Working Group), <strong>就地接手 HTML 演进</strong>。这是<em>开源标准从 W3C 实质性出走</em>的一刻。</> },
     en: { title: <>WHATWG forms — Apple/Mozilla/Opera break away</>, desc: <>W3C refuses to keep evolving HTML, so Apple, Mozilla and Opera form <strong>WHATWG</strong> (Web Hypertext Application Technology Working Group) on the spot at a W3C meeting and <strong>start evolving HTML themselves</strong>. The moment the open-standards body effectively <em>walks out on W3C</em>.</> },
   },
   {
-    year: <>2004<small>·11</small></>,
+    year: <>2004<small>-11</small></>,
     zh: { title: <>Firefox 1.0 — IE 第一个真挑战者</>, desc: <>Mozilla 从 Netscape 灰烬里重生, Firefox 1.0 4 年内拿到 ~30% 份额。<em>3 年内浏览器市场不再是单极</em>; 但 IE6 仍未死, 兼容性地狱要再过 5 年。</> },
     en: { title: <>Firefox 1.0 — IE's first real challenger</>, desc: <>Rebuilt from Netscape's ashes, Mozilla ships Firefox 1.0; within four years it holds ~30% share. <em>The browser market becomes multipolar for the first time</em> — but IE6 isn't dead and the compat hell will last five more years.</> },
   },
   {
-    year: <>2004<small>·09</small></>,
+    year: <>2004<small>-09</small></>,
     zh: { title: <><code>&lt;canvas&gt;</code> — Apple 在 Safari 偷偷加的</>, desc: <>Apple 给 Safari 2 加了 <code>&lt;canvas&gt;</code>, 给 macOS Dashboard widget 用——<strong>不告知, 不开会, 直接发</strong>。Mozilla 一个月内跟进。<em>HTML5 的第一块拼图: WHATWG 路线"先实现, 再标准化"</em>。</> },
     en: { title: <><code>&lt;canvas&gt;</code> — Apple ships it quietly in Safari</>, desc: <>Apple drops <code>&lt;canvas&gt;</code> into Safari 2 to power Dashboard widgets — <strong>no notice, no committee, just shipped</strong>. Mozilla follows within a month. <em>The first piece of HTML5: WHATWG's "implement first, standardise after" approach in action</em>.</> },
   },
   {
-    year: <>2008<small>·09</small></>, highlight: true,
+    year: <>2008<small>-09</small></>, highlight: true,
     zh: { title: <>Chrome 1.0 — 闸口被冲开</>, desc: <>Google 用 V8 + 多进程架构发布 Chrome。<em>性能比 IE6 / Firefox 高一个量级</em>, 一年内涨到 15% 份额, 4 年后超过 IE 成第一。<strong>IE 垄断的 8 年僵局至此真正结束</strong>。HTML5 的快车道也是从这里开始。</> },
     en: { title: <>Chrome 1.0 — the dam breaks</>, desc: <>Google ships Chrome with V8 and a multi-process architecture. <em>An order of magnitude faster than IE6 / Firefox</em>; within a year it holds 15% share, four years on it passes IE for #1. <strong>The 8-year IE monopoly stalemate is over</strong>. HTML5's fast lane starts here.</> },
   },
@@ -95,7 +95,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>WebKit consolidation — Safari / Chrome share an engine</>, desc: <>Both Chrome and Safari render with WebKit. The year sees <code>&lt;details&gt;</code> / <code>&lt;summary&gt;</code>, early CSS Grid, hardware-accelerated compositing. <em>The "is WebKit the new IE?" debate begins</em>; Google forks Blink out of WebKit in 2013 and the split becomes real.</> },
   },
   {
-    year: <>2014<small>·10·28</small></>, highlight: true,
+    year: <>2014<small>-10-28</small></>, highlight: true,
     zh: { title: <>HTML5 — 历经 6 年终于"完成"</>, desc: <>W3C 把 HTML5 标为 Recommendation。一长串新东西落地: <code>&lt;section&gt;</code> / <code>&lt;article&gt;</code> / <code>&lt;nav&gt;</code> / <code>&lt;header&gt;</code> / <code>&lt;footer&gt;</code> / <code>&lt;canvas&gt;</code> / <code>&lt;video&gt;</code> / <code>localStorage</code> / <code>WebSocket</code> / <code>Web Workers</code>。<strong>web 平台从"文档"正式变"应用"</strong>。</> },
     en: { title: <>HTML5 — finally "done" after six years</>, desc: <>W3C marks HTML5 as a Recommendation. A long list lands: <code>&lt;section&gt;</code> / <code>&lt;article&gt;</code> / <code>&lt;nav&gt;</code> / <code>&lt;header&gt;</code> / <code>&lt;footer&gt;</code> / <code>&lt;canvas&gt;</code> / <code>&lt;video&gt;</code> / <code>localStorage</code> / <code>WebSocket</code> / <code>Web Workers</code>. <strong>The web platform officially shifts from "documents" to "applications"</strong>.</> },
   },
@@ -105,12 +105,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Web Components + <code>&lt;picture&gt;</code> / srcset</>, desc: <>The same year: <strong>Custom Elements</strong> + Shadow DOM + HTML Templates ship in Chrome — <em>defining your own elements without a framework</em>; <code>&lt;picture&gt;</code> + <code>srcset</code> standardise responsive images. Two quiet through-lines for the next decade of the web.</> },
   },
   {
-    year: <>2019<small>·05·28</small></>, highlight: true,
+    year: <>2019<small>-05-28</small></>, highlight: true,
     zh: { title: <>W3C 投降 — WHATWG 接管 HTML</>, desc: <>15 年对峙以这一天结束: W3C 和 WHATWG 联合公告, <strong>HTML 规范以 WHATWG 的 "Living Standard" 为<em>唯一</em>权威版本</strong>; W3C 不再独立维护 HTML 标准。<em>WHATWG 当年的"先实现再标准化"路线胜出</em>。</> },
     en: { title: <>W3C surrenders — WHATWG takes the HTML spec</>, desc: <>Fifteen years of standoff end on this date: W3C and WHATWG issue a joint statement — <strong>WHATWG's "Living Standard" is now the <em>sole</em> authoritative HTML spec</strong>; W3C no longer maintains a separate HTML standard. <em>WHATWG's "implement first, standardise after" approach wins</em>.</> },
   },
   {
-    year: <>2020<small>·08</small></>,
+    year: <>2020<small>-08</small></>,
     zh: { title: <>IE 11 EOL — 一个时代正式落幕</>, desc: <>微软宣布 365 系列 2021 停止支持 IE 11, Edge Legacy 2021 EOL。<strong>Edge Chromium</strong> 取而代之, 底层换成 Blink——IE 渲染引擎的 25 年走到头。<em>"IE 兼容性"从前端字典里消失</em>。</> },
     en: { title: <>IE 11 EOL — an era officially closes</>, desc: <>Microsoft announces Microsoft 365 will drop IE 11 in 2021 and ends Edge Legacy in 2021. <strong>Edge Chromium</strong> takes its place, now built on Blink. The IE rendering engine's 25-year run ends. <em>"IE compatibility" disappears from the front-end vocabulary</em>.</> },
   },
@@ -130,7 +130,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Declarative Shadow DOM + View Transitions</>, desc: <>Two big ones: <strong>Declarative Shadow DOM</strong> (server-rendering Web Components finally works) + <strong>View Transitions API</strong> (page-transition fades / morphs as a single CSS property — no router framework needed). Both are <em>"give it back to HTML, not yet another framework"</em>.</> },
   },
   {
-    year: <>2024<small>·04</small></>, highlight: true,
+    year: <>2024<small>-04</small></>, highlight: true,
     zh: { title: <>Popover API — 全平台落地</>, desc: <><code>popover</code> 属性 + <code>popovertarget</code> 让<strong>原生气泡 / 菜单 / tooltip</strong>不用 JS、不用 z-index 战斗、自动 top-layer。Chrome 114 + Safari 17 + Firefox 125 同步支持。<em>这是 2024 年最大的"HTML 反吞 JS"的胜利</em>。</> },
     en: { title: <>Popover API — cross-browser</>, desc: <>The <code>popover</code> attribute + <code>popovertarget</code> give you <strong>native popups / menus / tooltips</strong> without JS, without z-index battles, with automatic top-layer. Chrome 114, Safari 17 and Firefox 125 ship in sync. <em>The biggest "HTML re-absorbs JS" win of 2024</em>.</> },
   },
@@ -317,16 +317,16 @@ interface BrowserShareRow {
 // (Apr-of-year). Numbers normalised to 100 with an "other" bucket.
 const SHARE: BrowserShareRow[] = [
   { year: '1996', segs: [{ cls: 'ns', pct: 80, label: 'NN' }, { cls: 'ie', pct: 12, label: 'IE' }, { cls: 'ot', pct: 8, label: 'other' }] },
-  { year: '1999', segs: [{ cls: 'ns', pct: 35, label: 'NN' }, { cls: 'ie', pct: 60, label: 'IE5' }, { cls: 'ot', pct: 5, label: '·' }] },
-  { year: '2002', segs: [{ cls: 'ie', pct: 92, label: 'IE6' }, { cls: 'ns', pct: 4, label: 'NN' }, { cls: 'ot', pct: 4, label: '·' }] },
+  { year: '1999', segs: [{ cls: 'ns', pct: 35, label: 'NN' }, { cls: 'ie', pct: 60, label: 'IE5' }, { cls: 'ot', pct: 5, label: '' }] },
+  { year: '2002', segs: [{ cls: 'ie', pct: 92, label: 'IE6' }, { cls: 'ns', pct: 4, label: 'NN' }, { cls: 'ot', pct: 4, label: '' }] },
   { year: '2005', segs: [{ cls: 'ie', pct: 85, label: 'IE6' }, { cls: 'ff', pct: 11, label: 'FF' }, { cls: 'ot', pct: 4, label: 'op/sf' }] },
-  { year: '2008', segs: [{ cls: 'ie', pct: 68, label: 'IE' }, { cls: 'ff', pct: 25, label: 'Firefox' }, { cls: 'sf', pct: 4, label: 'Safari' }, { cls: 'ot', pct: 3, label: '·' }] },
-  { year: '2010', segs: [{ cls: 'ie', pct: 51, label: 'IE' }, { cls: 'ff', pct: 31, label: 'FF' }, { cls: 'cr', pct: 13, label: 'Chrome' }, { cls: 'sf', pct: 4, label: 'Safari' }, { cls: 'ot', pct: 1, label: '·' }] },
-  { year: '2013', segs: [{ cls: 'cr', pct: 42, label: 'Chrome' }, { cls: 'ie', pct: 27, label: 'IE' }, { cls: 'ff', pct: 20, label: 'FF' }, { cls: 'sf', pct: 8, label: 'Safari' }, { cls: 'ot', pct: 3, label: '·' }] },
-  { year: '2016', segs: [{ cls: 'cr', pct: 56, label: 'Chrome' }, { cls: 'ie', pct: 13, label: 'IE/Edge' }, { cls: 'ff', pct: 14, label: 'FF' }, { cls: 'sf', pct: 13, label: 'Safari' }, { cls: 'ot', pct: 4, label: '·' }] },
-  { year: '2020', segs: [{ cls: 'cr', pct: 65, label: 'Chrome' }, { cls: 'sf', pct: 17, label: 'Safari' }, { cls: 'ff', pct: 8, label: 'FF' }, { cls: 'ed', pct: 5, label: 'Edge' }, { cls: 'ot', pct: 5, label: '·' }] },
-  { year: '2023', segs: [{ cls: 'cr', pct: 64, label: 'Chrome' }, { cls: 'sf', pct: 19, label: 'Safari' }, { cls: 'ed', pct: 5, label: 'Edge' }, { cls: 'ff', pct: 3, label: 'FF' }, { cls: 'ot', pct: 9, label: '·' }] },
-  { year: '2026', segs: [{ cls: 'cr', pct: 65, label: 'Chrome' }, { cls: 'sf', pct: 18, label: 'Safari' }, { cls: 'ed', pct: 5, label: 'Edge' }, { cls: 'ff', pct: 2, label: 'FF' }, { cls: 'ot', pct: 10, label: '·' }] },
+  { year: '2008', segs: [{ cls: 'ie', pct: 68, label: 'IE' }, { cls: 'ff', pct: 25, label: 'Firefox' }, { cls: 'sf', pct: 4, label: 'Safari' }, { cls: 'ot', pct: 3, label: '' }] },
+  { year: '2010', segs: [{ cls: 'ie', pct: 51, label: 'IE' }, { cls: 'ff', pct: 31, label: 'FF' }, { cls: 'cr', pct: 13, label: 'Chrome' }, { cls: 'sf', pct: 4, label: 'Safari' }, { cls: 'ot', pct: 1, label: '' }] },
+  { year: '2013', segs: [{ cls: 'cr', pct: 42, label: 'Chrome' }, { cls: 'ie', pct: 27, label: 'IE' }, { cls: 'ff', pct: 20, label: 'FF' }, { cls: 'sf', pct: 8, label: 'Safari' }, { cls: 'ot', pct: 3, label: '' }] },
+  { year: '2016', segs: [{ cls: 'cr', pct: 56, label: 'Chrome' }, { cls: 'ie', pct: 13, label: 'IE/Edge' }, { cls: 'ff', pct: 14, label: 'FF' }, { cls: 'sf', pct: 13, label: 'Safari' }, { cls: 'ot', pct: 4, label: '' }] },
+  { year: '2020', segs: [{ cls: 'cr', pct: 65, label: 'Chrome' }, { cls: 'sf', pct: 17, label: 'Safari' }, { cls: 'ff', pct: 8, label: 'FF' }, { cls: 'ed', pct: 5, label: 'Edge' }, { cls: 'ot', pct: 5, label: '' }] },
+  { year: '2023', segs: [{ cls: 'cr', pct: 64, label: 'Chrome' }, { cls: 'sf', pct: 19, label: 'Safari' }, { cls: 'ed', pct: 5, label: 'Edge' }, { cls: 'ff', pct: 3, label: 'FF' }, { cls: 'ot', pct: 9, label: '' }] },
+  { year: '2026', segs: [{ cls: 'cr', pct: 65, label: 'Chrome' }, { cls: 'sf', pct: 18, label: 'Safari' }, { cls: 'ed', pct: 5, label: 'Edge' }, { cls: 'ff', pct: 2, label: 'FF' }, { cls: 'ot', pct: 10, label: '' }] },
 ];
 
 const DEMO_SEMANTIC: DemoBlock = {
@@ -488,13 +488,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://web.dev/',
     zhName: 'web.dev', enName: 'web.dev',
-    zhNote: 'Google · 现代 web 最佳实践', enNote: 'Google · modern web playbook',
+    zhNote: 'Google，现代 web 最佳实践', enNote: 'Google, modern web playbook',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A73E8"/><path d="M18 36 L30 70 L40 50 L50 70 L60 50 L70 70 L82 36" stroke="#fff" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   },
   {
     href: 'https://caniuse.com/',
     zhName: 'caniuse', enName: 'caniuse',
-    zhNote: '兼容性矩阵 · 每天查', enNote: 'Compat matrix · daily lookup',
+    zhNote: '兼容性矩阵，每天查', enNote: 'Compat matrix, daily lookup',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#222"/><text x="50" y="62" textAnchor="middle" fill="#5DDCAA" fontSize="38" fontWeight="700" fontFamily="monospace">?</text></svg>,
   },
   {
@@ -518,13 +518,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://webkit.org/',
     zhName: 'WebKit', enName: 'WebKit',
-    zhNote: 'Safari · Apple 渲染引擎', enNote: 'Safari · Apple engine',
+    zhNote: 'Safari，Apple 渲染引擎', enNote: 'Safari, Apple engine',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0703"/><circle cx="50" cy="50" r="22" fill="none" stroke="#46AFE3" strokeWidth="4"/><path d="M50 28 A22 22 0 0 1 72 50" stroke="#46AFE3" strokeWidth="4" fill="none"/></svg>,
   },
   {
     href: 'https://hg.mozilla.org/mozilla-central/',
     zhName: 'Gecko', enName: 'Gecko',
-    zhNote: 'Firefox · Mozilla 引擎', enNote: 'Firefox · Mozilla engine',
+    zhNote: 'Firefox，Mozilla 引擎', enNote: 'Firefox, Mozilla engine',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0703"/><path d="M50 22 C70 30 76 60 50 78 C24 60 30 30 50 22 Z" fill="none" stroke="#FF7A52" strokeWidth="4" strokeLinejoin="round"/></svg>,
   },
   {
@@ -551,7 +551,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2024+</>, hot: true, big: true,
+    tag: <>HOT 2024+</>, hot: true, big: true,
     zh: {
       title: <>HTML 反吞 JS — 平台主旋律</>,
       body: (<>
@@ -631,7 +631,7 @@ export default function HtmlIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1989 — 2026 · WHATWG Living Standard · Tim Berners-Lee · markup, not a programming language</div>
+            <div className="hero-tag">// 1989 — 2026, WHATWG Living Standard, Tim Berners-Lee, markup, not a programming language</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="html" size={44} /></div>
               <h1 className="dev-page-title">HTML</h1>
@@ -648,12 +648,12 @@ export default function HtmlIntroPage() {
                 <span className="stat-label"><L zh={<>TBL CERN 提案<br /><em>Information Management</em></>} en={<>TBL's CERN proposal<br /><em>Information Management</em></>} /></span>
               </div>
               <div className="stat">
-                <span className="stat-num">1991<small>·08·06</small></span>
-                <span className="stat-label"><L zh={<>第一个网站<br /><em>info.cern.ch · 22 个标签</em></>} en={<>First website<br /><em>info.cern.ch · 22 tags</em></>} /></span>
+                <span className="stat-num">1991<small>-08-06</small></span>
+                <span className="stat-label"><L zh={<>第一个网站<br /><em>info.cern.ch，22 个标签</em></>} en={<>First website<br /><em>info.cern.ch, 22 tags</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">2019<small></small></span>
-                <span className="stat-label"><L zh={<>WHATWG 接管 HTML<br /><em>W3C 投降 · Living Standard</em></>} en={<>WHATWG takes HTML<br /><em>W3C surrenders · Living Standard</em></>} /></span>
+                <span className="stat-label"><L zh={<>WHATWG 接管 HTML<br /><em>W3C 投降，Living Standard</em></>} en={<>WHATWG takes HTML<br /><em>W3C surrenders, Living Standard</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">5B<small>+</small></span>
@@ -709,7 +709,7 @@ export default function HtmlIntroPage() {
                   hypermedia<span className="cl-tag">&lt;/A&gt;</span> information retrieval{'\n'}
                   initiative aiming to give universal{'\n'}
                   access to a large universe of documents.{'\n\n'}
-                  <span className="cl-c"><L zh="# 22 个标签 · 大写 · 无 CSS · 无 JS" en="# 22 tags · uppercase · no CSS · no JS" /></span>{'\n'}
+                  <span className="cl-c"><L zh="# 22 个标签，大写，无 CSS，无 JS" en="# 22 tags, uppercase, no CSS, no JS" /></span>{'\n'}
                   <span className="cl-c"><L zh="# 2026 Chrome 打开仍然能渲染" en="# still renders in 2026 Chrome" /></span>
                 </code></pre>
               </div>
@@ -864,7 +864,7 @@ export default function HtmlIntroPage() {
             </header>
 
             <div className="bwars">
-              <h3 className="bwars-h"><L zh="桌面浏览器份额 (估算 · StatCounter / Wikipedia 综合)" en="Desktop browser share (estimated · StatCounter / Wikipedia composite)" /></h3>
+              <h3 className="bwars-h"><L zh="桌面浏览器份额 (估算，StatCounter / Wikipedia 综合)" en="Desktop browser share (estimated, StatCounter / Wikipedia composite)" /></h3>
               <p className="bwars-sub"><L zh="每条 = 当年 4 月全球桌面份额快照; 横轴 0—100%" en="One row = April global desktop share snapshot; x-axis 0–100%" /></p>
               {SHARE.map((row) => (
                 <div className="bwars-row" key={row.year}>
@@ -903,7 +903,7 @@ export default function HtmlIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Tim Berners-Lee</span>
-                <span className="quote-context"><L zh="CERN · MIT · W3C 创始人 · 2017 Turing Award · 多次访谈综合" en="CERN · MIT · founder of W3C · 2017 Turing Award · composite from interviews" /></span>
+                <span className="quote-context"><L zh="CERN，MIT，W3C 创始人，2017 Turing Award，多次访谈综合" en="CERN, MIT, founder of W3C, 2017 Turing Award, composite from interviews" /></span>
               </footer>
             </blockquote>
 
@@ -991,15 +991,15 @@ export default function HtmlIntroPage() {
                     js: <L zh={<>"<strong>怎么样</strong>"</>} en={<><strong>How</strong> it looks</>} />,
                     sw: <L zh={<>"<strong>怎么动</strong>"</>} en={<><strong>How</strong> it behaves</>} /> },
                   { k: <L zh="出身" en="Origin" />,
-                    ts: <L zh="TBL · 1989 CERN" en="TBL · 1989 CERN" />,
-                    js: <L zh="Håkon Wium Lie · 1996" en="Håkon Wium Lie · 1996" />,
-                    sw: <L zh="Brendan Eich · 1995 (10 天)" en="Brendan Eich · 1995 (10 days)" /> },
+                    ts: <L zh="TBL，1989 CERN" en="TBL, 1989 CERN" />,
+                    js: <L zh="Håkon Wium Lie，1996" en="Håkon Wium Lie, 1996" />,
+                    sw: <L zh="Brendan Eich，1995 (10 天)" en="Brendan Eich, 1995 (10 days)" /> },
                   { k: <L zh="图灵完备?" en="Turing-complete?" />,
                     ts: <L zh="否" en="No" />,
                     js: <L zh={<>否 (理论上有 CSS3 Rule 110 trick, 但不是)</>} en={<>No (CSS3 Rule 110 hacks exist; doesn't count)</>} />,
                     sw: <L zh="是" en="Yes" /> },
                   { k: <L zh="解析模型" en="Parsing" />,
-                    ts: <L zh={<>容错 HTML parser · <em>烂代码也渲染</em></>} en={<>Forgiving HTML parser · <em>broken markup still renders</em></>} />,
+                    ts: <L zh={<>容错 HTML parser <em>烂代码也渲染</em></>} en={<>Forgiving HTML parser <em>broken markup still renders</em></>} />,
                     js: <L zh="级联 + 特异度" en="Cascade + specificity" />,
                     sw: <L zh="ECMAScript spec parser" en="ECMAScript spec parser" /> },
                   { k: <L zh="标准机构" en="Standards body" />,
@@ -1019,12 +1019,12 @@ export default function HtmlIntroPage() {
                     js: <L zh="Sass / PostCSS / Tailwind" en="Sass / PostCSS / Tailwind" />,
                     sw: <L zh="esbuild / Vite / Webpack / TS" en="esbuild / Vite / Webpack / TS" /> },
                   { k: <L zh="2024+ 趋势" en="2024+ direction" />,
-                    ts: <L zh={<>反吞 JS · popover / dialog / view transitions</>} en={<>Re-absorbing JS · popover / dialog / view transitions</>} />,
-                    js: <L zh="container queries · :has · nesting" en="Container queries · :has · nesting" />,
-                    sw: <L zh={<>稳态 ES · 类型化 (TypeScript)</>} en={<>Stable ES · types via TypeScript</>} /> },
+                    ts: <L zh={<>反吞 JS，popover / dialog / view transitions</>} en={<>Re-absorbing JS, popover / dialog / view transitions</>} />,
+                    js: <L zh="container queries，:has，nesting" en="Container queries, :has, nesting" />,
+                    sw: <L zh={<>稳态 ES，类型化 (TypeScript)</>} en={<>Stable ES, types via TypeScript</>} /> },
                   { k: <L zh="替代品 / 子集" en="Substitutes / subsets" />,
-                    ts: <L zh="Markdown · MDX · JSX (编译目标)" en="Markdown · MDX · JSX (compile target)" />,
-                    js: <L zh="无替代 · Tailwind 是工具不是替代" en="None · Tailwind is tooling not replacement" />,
+                    ts: <L zh="Markdown，MDX，JSX (编译目标)" en="Markdown, MDX, JSX (compile target)" />,
+                    js: <L zh="无替代，Tailwind 是工具不是替代" en="None, Tailwind is tooling not replacement" />,
                     sw: <L zh="TS / WASM / Dart" en="TS / WASM / Dart" /> },
                 ].map((row, i) => (
                   <tr key={i}>
@@ -1069,7 +1069,7 @@ export default function HtmlIntroPage() {
                 <li><a href="https://html.spec.whatwg.org/" target="_blank" rel="noopener">html.spec.whatwg.org</a></li>
                 <li><a href="https://whatwg.org/" target="_blank" rel="noopener">whatwg.org</a></li>
                 <li><a href="https://www.w3.org/TR/html52/" target="_blank" rel="noopener">w3.org/TR/html52</a></li>
-                <li><a href="https://developer.mozilla.org/en-US/docs/Web/HTML" target="_blank" rel="noopener">MDN · HTML</a></li>
+                <li><a href="https://developer.mozilla.org/en-US/docs/Web/HTML" target="_blank" rel="noopener">MDN, HTML</a></li>
                 <li><a href="https://github.com/whatwg/html" target="_blank" rel="noopener">whatwg/html (GitHub)</a></li>
               </ul>
             </div>
@@ -1103,7 +1103,7 @@ export default function HtmlIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="html" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'<html lang="en"> <!-- not a programming language --> </html>'}</code></p>
             </div>
           </div>

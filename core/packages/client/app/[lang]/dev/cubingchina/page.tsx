@@ -38,22 +38,22 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>2010<small>·08·01</small></>,
+    year: <>2010<small>-08-01</small></>,
     zh: { title: <>前身 CCA — 中国魔方协会</>, desc: <>据 Speedsolving Wiki 记述, 一个更早的组织 <strong>Chinese Cube Association (CCA)</strong> 于 2010 年 8 月在长春的一场 WCA 比赛上宣告成立, 存续到 2014 年。<em>后来的 Cubing China "似乎承接了" 这一脉</em>——措辞是社区记述里的原话, 并非官方定论。</> },
     en: { title: <>Predecessor: the CCA</>, desc: <>Per the Speedsolving Wiki, an earlier body — the <strong>Chinese Cube Association (CCA)</strong> — was announced at a WCA competition in Changchun in August 2010 and ran until 2014. <em>Cubing China "appears to have absorbed" that lineage</em> — the hedge is the community record's own wording, not an official statement.</> },
   },
   {
-    year: <>2014<small>·04·04</small></>,
+    year: <>2014<small>-04-04</small></>,
     zh: { title: <>cubingchina.com 域名注册</>, desc: <>主域名 <code>cubingchina.com</code> 于 2014 年 4 月 4 日注册; 互联网档案馆最早的抓取是 2014 年 6 月 9 日。<em>站点从这里开始有了地址</em>。</> },
     en: { title: <>cubingchina.com registered</>, desc: <>The primary domain <code>cubingchina.com</code> was registered on 4 Apr 2014; the earliest Wayback capture is 9 Jun 2014. <em>This is where the site first had an address</em>.</> },
   },
   {
-    year: <>2014<small>·07·18</small></>,
+    year: <>2014<small>-07-18</small></>,
     zh: { title: <>GitHub 仓库建立, 开发起步</>, desc: <><code>CubingChina/cubingchina</code> 仓库于 2014 年 7 月 18 日创建——比组织正式成立早约半年, 正好对上"经过约六个月开发与测试"的记述。<em>第一行代码从这天算</em>。</> },
     en: { title: <>GitHub repo created — development begins</>, desc: <>The <code>CubingChina/cubingchina</code> repository was created on 18 Jul 2014 — about six months before the organization's formal establishment, matching the "~6 months of development and testing" account. <em>The first commit dates from here</em>.</> },
   },
   {
-    year: <>2014<small>·12·31</small></>, highlight: true,
+    year: <>2014<small>-12-31</small></>, highlight: true,
     zh: { title: <>Cubing China 组织正式成立</>, desc: <>2014 年 12 月 31 日, <strong>Cubing China(粗饼)</strong> 正式成立, 官方全名"<strong>粗饼·中国魔方赛事网</strong>"。此后它被视为 <strong>WCA 认可的中国区官方魔方组织</strong>, 承担全国 WCA 比赛的在线报名与本地化成绩。</> },
     en: { title: <>Cubing China formally established</>, desc: <>On 31 Dec 2014, <strong>Cubing China (粗饼)</strong> was formally established, official full name "<strong>粗饼·中国魔方赛事网</strong>." It is since regarded as the <strong>WCA-recognized national cubing organization for China</strong>, carrying online registration and localized results for the country's WCA competitions.</> },
   },
@@ -68,7 +68,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>ICP filing (Beijing)</>, desc: <>The footer carries ICP filing <strong>京ICP备2021016168号</strong> — the "京" prefix marks a Beijing registration, and the 2021 in the number is the filing year. <em>A public trace of the site operating in compliance within mainland China</em>.</> },
   },
   {
-    year: <>2026<small>·07</small></>, highlight: true,
+    year: <>2026<small>-07</small></>, highlight: true,
     zh: { title: <>仍在活跃, cuberoot.me 收录此页</>, desc: <>仓库最近一次提交在 <strong>2026 年 7 月 16 日</strong>——立项十二年后, 单一 PHP 代码库仍在持续维护。同月 <strong>cuberoot.me</strong> 在 <code>/dev</code> 里写下这一页, 作为同域姊妹站对它的技术侧写。</> },
     en: { title: <>Still active — profiled here by cuberoot.me</>, desc: <>The repo's most recent commit is <strong>16 Jul 2026</strong> — twelve years in, the single PHP codebase is still maintained. The same month, <strong>cuberoot.me</strong> wrote this page under <code>/dev</code> as a sibling site's technical profile of it.</> },
   },
@@ -89,8 +89,8 @@ interface ArchCard {
 const ARCH_CARDS: ArchCard[] = [
   {
     tag: 'A',
-    zh: { title: <>Yii 1.1.20 · 老而稳的 MVC</>, desc: <>不是 Yii2——是 <strong>Yii 1.1.20</strong>(PHP 7.0+, 实测跑在 8.1)。框架本体在仓库<strong>外</strong>的兄弟目录 <code>../framework</code>。<code>protected/</code> 是应用代码, <code>public/</code> 是 web 根。配置四段级联: <code>bootstrap → main → &lt;env&gt; → console</code>。</> },
-    en: { title: <>Yii 1.1.20 · the old, stable MVC</>, desc: <>Not Yii2 — <strong>Yii 1.1.20</strong> (PHP 7.0+, running on 8.1 in practice). The framework itself lives <strong>outside</strong> the repo at a sibling <code>../framework</code>. <code>protected/</code> is app code, <code>public/</code> the web root. Config cascades in four stages: <code>bootstrap → main → &lt;env&gt; → console</code>.</> },
+    zh: { title: <>Yii 1.1.20，老而稳的 MVC</>, desc: <>不是 Yii2——是 <strong>Yii 1.1.20</strong>(PHP 7.0+, 实测跑在 8.1)。框架本体在仓库<strong>外</strong>的兄弟目录 <code>../framework</code>。<code>protected/</code> 是应用代码, <code>public/</code> 是 web 根。配置四段级联: <code>bootstrap → main → &lt;env&gt; → console</code>。</> },
+    en: { title: <>Yii 1.1.20, the old, stable MVC</>, desc: <>Not Yii2 — <strong>Yii 1.1.20</strong> (PHP 7.0+, running on 8.1 in practice). The framework itself lives <strong>outside</strong> the repo at a sibling <code>../framework</code>. <code>protected/</code> is app code, <code>public/</code> the web root. Config cascades in four stages: <code>bootstrap → main → &lt;env&gt; → console</code>.</> },
     code: (
       <code>
         <span className="cl-c">// controllers extend the right base</span>{'\n'}
@@ -116,8 +116,8 @@ const ARCH_CARDS: ArchCard[] = [
   },
   {
     tag: 'C',
-    zh: { title: <>直播成绩 · Ratchet WebSocket</>, desc: <>比赛直播靠一个 <strong>Ratchet WebSocket 服务</strong>(<code>protected/websocket/</code>, 用 <code>./yiic websocket</code> 起, 反代在 <code>/ws</code>)。<code>LiveResultCommand</code> 摄入成绩, <code>LiveController</code> 推给现场页面。<em>成绩录一条, 观众端即时刷新</em>。</> },
-    en: { title: <>Live results · Ratchet WebSocket</>, desc: <>Competition live-streaming rides a <strong>Ratchet WebSocket server</strong> (<code>protected/websocket/</code>, started with <code>./yiic websocket</code>, reverse-proxied at <code>/ws</code>). <code>LiveResultCommand</code> ingests, <code>LiveController</code> pushes to the venue page. <em>One result entered, the audience view updates instantly</em>.</> },
+    zh: { title: <>直播成绩，Ratchet WebSocket</>, desc: <>比赛直播靠一个 <strong>Ratchet WebSocket 服务</strong>(<code>protected/websocket/</code>, 用 <code>./yiic websocket</code> 起, 反代在 <code>/ws</code>)。<code>LiveResultCommand</code> 摄入成绩, <code>LiveController</code> 推给现场页面。<em>成绩录一条, 观众端即时刷新</em>。</> },
+    en: { title: <>Live results, Ratchet WebSocket</>, desc: <>Competition live-streaming rides a <strong>Ratchet WebSocket server</strong> (<code>protected/websocket/</code>, started with <code>./yiic websocket</code>, reverse-proxied at <code>/ws</code>). <code>LiveResultCommand</code> ingests, <code>LiveController</code> pushes to the venue page. <em>One result entered, the audience view updates instantly</em>.</> },
     code: (
       <code>
         <span className="cl-v">$ </span><span className="cl-fn">./yiic</span> websocket{'\n'}
@@ -128,8 +128,8 @@ const ARCH_CARDS: ArchCard[] = [
   },
   {
     tag: 'D',
-    zh: { title: <>三语 i18n · 繁体现算</>, desc: <>三种语言 <code>en</code> / <code>zh_cn</code> / <code>zh_tw</code>。中文内容存在 <code>_zh</code> 列, <code>getAttributeValue()</code> 在语言以 <code>zh</code> 开头时自动补 <code>_zh</code>。<strong><code>zh_tw</code> 没有独立数据</strong>——渲染时把 <code>zh_cn</code> 过一遍 <code>ZhConversion.php</code> 现场转出繁体。</> },
-    en: { title: <>Three-language i18n · trad on the fly</>, desc: <>Three languages: <code>en</code> / <code>zh_cn</code> / <code>zh_tw</code>. Chinese content lives in <code>_zh</code> columns; <code>getAttributeValue()</code> appends <code>_zh</code> when the language starts with <code>zh</code>. <strong><code>zh_tw</code> has no stored data</strong> — it's generated at render time by running <code>zh_cn</code> through <code>ZhConversion.php</code>.</> },
+    zh: { title: <>三语 i18n，繁体现算</>, desc: <>三种语言 <code>en</code> / <code>zh_cn</code> / <code>zh_tw</code>。中文内容存在 <code>_zh</code> 列, <code>getAttributeValue()</code> 在语言以 <code>zh</code> 开头时自动补 <code>_zh</code>。<strong><code>zh_tw</code> 没有独立数据</strong>——渲染时把 <code>zh_cn</code> 过一遍 <code>ZhConversion.php</code> 现场转出繁体。</> },
+    en: { title: <>Three-language i18n, trad on the fly</>, desc: <>Three languages: <code>en</code> / <code>zh_cn</code> / <code>zh_tw</code>. Chinese content lives in <code>_zh</code> columns; <code>getAttributeValue()</code> appends <code>_zh</code> when the language starts with <code>zh</code>. <strong><code>zh_tw</code> has no stored data</strong> — it's generated at render time by running <code>zh_cn</code> through <code>ZhConversion.php</code>.</> },
     code: (
       <code>
         <span className="cl-c">// zh_tw = zh_cn → ZhConversion</span>{'\n'}
@@ -158,7 +158,7 @@ const ARCH_CARDS: ArchCard[] = [
     code: (
       <code>
         <span className="cl-c">// params.payments (sandbox in dev)</span>{'\n'}
-        <span className="cl-c">// Alipay / 网银 · WeChat in code</span>{'\n'}
+        <span className="cl-c">// Alipay / 网银，WeChat in code</span>{'\n'}
         <span className="cl-c">// login: own accounts + WeChat OAuth</span>
       </code>
     ),
@@ -171,14 +171,14 @@ const ARCH_CARDS: ArchCard[] = [
       <code>
         <span className="cl-v">$ </span><span className="cl-fn">cd</span> public/f && npm run build{'\n'}
         <span className="cl-c">// → assets-map.json (hashed bundles)</span>{'\n'}
-        <span className="cl-c">// Redis: cache · database 1</span>
+        <span className="cl-c">// Redis: cache, database 1</span>
       </code>
     ),
   },
   {
     tag: 'H',
-    zh: { title: <>Shared-nothing · php-fpm</>, desc: <>跟所有 PHP 站一样, 每个请求在 <strong>php-fpm</strong> 里干净启动、跑完即死——<em>横向扩展极简</em>。部署一条 <code>deploy.sh</code> 串起 <code>git pull → composer install → yiic migrate → npm build</code>; DB 变更全走 <code>protected/migrations/</code>。</> },
-    en: { title: <>Shared-nothing · php-fpm</>, desc: <>Like every PHP site, each request boots clean in <strong>php-fpm</strong> and dies on completion — <em>horizontal scaling stays trivial</em>. One <code>deploy.sh</code> chains <code>git pull → composer install → yiic migrate → npm build</code>; DB changes all go through <code>protected/migrations/</code>.</> },
+    zh: { title: <>Shared-nothing，php-fpm</>, desc: <>跟所有 PHP 站一样, 每个请求在 <strong>php-fpm</strong> 里干净启动、跑完即死——<em>横向扩展极简</em>。部署一条 <code>deploy.sh</code> 串起 <code>git pull → composer install → yiic migrate → npm build</code>; DB 变更全走 <code>protected/migrations/</code>。</> },
+    en: { title: <>Shared-nothing, php-fpm</>, desc: <>Like every PHP site, each request boots clean in <strong>php-fpm</strong> and dies on completion — <em>horizontal scaling stays trivial</em>. One <code>deploy.sh</code> chains <code>git pull → composer install → yiic migrate → npm build</code>; DB changes all go through <code>protected/migrations/</code>.</> },
     code: (
       <code>
         <span className="cl-v">$ </span><span className="cl-fn">./yiic</span> migrate{'\n'}
@@ -207,7 +207,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⛁',
     zh: { title: <>WCA 成绩的本地镜像</>, desc: <>官方 WCA 每日导出被同步进本地库, 于是<strong>选手 / 比赛 / 排名 / 纪录 / 统计</strong>都能用中文、按中国视角查询。<em>不是重新计算成绩, 而是把权威数据搬到离用户更近、更本地化的一层</em>。</> },
     en: { title: <>A local mirror of WCA results</>, desc: <>The official daily WCA export is synced into local DBs, so <strong>persons / competitions / rankings / records / statistics</strong> are all queryable in Chinese and from a China-first view. <em>It doesn't recompute results — it brings the authoritative data to a closer, localized layer</em>.</> },
-    code: <><span className="cl-c">// 成绩: 选手·比赛·排名·纪录·统计</span>{'\n'}<span className="cl-c">// mirror, not recompute</span></>,
+    code: <><span className="cl-c">// 成绩: 选手、比赛、排名、纪录、统计</span>{'\n'}<span className="cl-c">// mirror, not recompute</span></>,
   },
   {
     icon: '◉',
@@ -219,19 +219,19 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⌥',
     zh: { title: <>整套代码 GPL-2.0 开源</>, desc: <>一个运营全国赛事的平台, <strong>把源码整套放在 GPL-2.0 下</strong>(README 中英双语)。任何人能读、能学、能自建。<em>"国家级魔方平台是怎么搭的"这个问题, 有公开答案</em>。</> },
     en: { title: <>The whole codebase is GPL-2.0</>, desc: <>A platform that runs a nation's competitions <strong>ships its entire source under GPL-2.0</strong> (bilingual README). Anyone can read, learn from, or self-host it. <em>"How is a national cubing platform actually built" has a public answer</em>.</> },
-    code: <><span className="cl-c">// github.com/CubingChina/cubingchina</span>{'\n'}<span className="cl-c">// LICENSE: GPL-2.0 · README: en/zh</span></>,
+    code: <><span className="cl-c">// github.com/CubingChina/cubingchina</span>{'\n'}<span className="cl-c">// LICENSE: GPL-2.0, README: en/zh</span></>,
   },
   {
     icon: '★',
     zh: { title: <>十二年, 主要靠一个人</>, desc: <>约 <strong>2,626 次提交里, ~94% 出自主力开发者 董百强(Baiqiang)</strong>——WCA ID 2008DONG06, 2008 年就开始比赛, 也是 WCA 代表 / 组织者。<em>诚实地说, 这既是它的巧劲, 也是它的 bus factor</em>。</> },
     en: { title: <>Twelve years, largely one person</>, desc: <>Of roughly <strong>2,626 commits, ~94% come from lead developer Baiqiang Dong (董百强)</strong> — WCA ID 2008DONG06, competing since 2008, and a WCA delegate / organizer. <em>Honestly, that's both its efficiency and its bus factor</em>.</> },
-    code: <><span className="cl-c">// Baiqiang        2,472</span>{'\n'}<span className="cl-c">// 2016WUJI01        130</span>{'\n'}<span className="cl-c">// oyyq99999 · guojia99 · …</span></>,
+    code: <><span className="cl-c">// Baiqiang        2,472</span>{'\n'}<span className="cl-c">// 2016WUJI01        130</span>{'\n'}<span className="cl-c">// oyyq99999, guojia99, …</span></>,
   },
   {
     icon: '∞',
     zh: { title: <>稳定压过新潮</>, desc: <>它跑在 <strong>Yii 1.1</strong>——一个上游早已 EOL 的框架——却把一个国家级平台稳稳带了十来年。<em>这跟 PHP 本身的故事一样: 不追时髦, 够用、能打钱、不出事, 就是最强的位置</em>。</> },
     en: { title: <>Stability over fashion</>, desc: <>It runs on <strong>Yii 1.1</strong> — a framework whose upstream is long EOL — yet has carried a national platform steadily for over a decade. <em>Same lesson as PHP itself: not chasing trends, just good-enough, revenue-earning, and boring is the strongest position there is</em>.</> },
-    code: <><span className="cl-c">// Yii 1.1.20 · upstream EOL</span>{'\n'}<span className="cl-c">// still running a nation's comps</span></>,
+    code: <><span className="cl-c">// Yii 1.1.20, upstream EOL</span>{'\n'}<span className="cl-c">// still running a nation's comps</span></>,
   },
 ];
 
@@ -249,7 +249,7 @@ const ECO: EcoItem[] = [
   {
     href: 'https://cubing.com', highlight: true,
     zhName: 'cubing.com', enName: 'cubing.com',
-    zhNote: '站点本体 · 粗饼网', enNote: 'the site itself',
+    zhNote: '站点本体，粗饼网', enNote: 'the site itself',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#E23B3B"/><path d="M50 18 L80 34 L50 50 L20 34 Z" fill="#fff" opacity=".95"/><path d="M20 34 L50 50 L50 82 L20 66 Z" fill="#fff" opacity=".55"/><path d="M80 34 L50 50 L50 82 L80 66 Z" fill="#fff" opacity=".78"/></svg>,
   },
   {
@@ -261,13 +261,13 @@ const ECO: EcoItem[] = [
   {
     href: 'https://github.com/CubingChina/cubingchina',
     zhName: 'GitHub 仓库', enName: 'GitHub repo',
-    zhNote: 'CubingChina/cubingchina · GPL-2.0', enNote: 'CubingChina/cubingchina · GPL-2.0',
+    zhNote: 'CubingChina/cubingchina，GPL-2.0', enNote: 'CubingChina/cubingchina, GPL-2.0',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1B1F24"/><path d="M50 22 C34 22 22 34 22 50 c0 12 8 22 19 26 1 0 2-1 2-2v-6 c-8 2-10-3-10-3 -1-3-3-4-3-4 -3-2 0-2 0-2 3 0 4 3 4 3 3 4 7 3 9 2 0-2 1-3 2-4 -7-1-13-3-13-14 0-3 1-6 3-8 0-1-1-4 0-8 0 0 3-1 8 3 5-1 10-1 15 0 5-4 8-3 8-3 1 4 0 7 0 8 2 2 3 5 3 8 0 11-7 13-14 14 1 1 2 3 2 6v9 c0 1 1 2 2 2 11-4 19-14 19-26 0-16-12-28-28-28Z" fill="#fff"/></svg>,
   },
   {
     href: '/dev', highlight: true,
     zhName: 'cuberoot.me', enName: 'cuberoot.me',
-    zhNote: '同域姊妹站 · 统计 / 工具 / 训练', enNote: 'sibling site · stats / tools / training',
+    zhNote: '同域姊妹站，统计 / 工具 / 训练', enNote: 'sibling site, stats / tools / training',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0A0B"/><text x="50" y="47" textAnchor="middle" fontSize="30" fontWeight="800" fontFamily="Georgia, serif" fill="#FF6E68">³√</text><text x="50" y="74" textAnchor="middle" fontSize="15" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#CBB8B9">root</text></svg>,
   },
   {
@@ -279,25 +279,25 @@ const ECO: EcoItem[] = [
   {
     href: 'https://github.com/CubingChina',
     zhName: 'cubecomps-checker', enName: 'cubecomps-checker',
-    zhNote: '同组织的成绩核对小工具', enNote: 'org side-tool · results checker',
+    zhNote: '同组织的成绩核对小工具', enNote: 'org side-tool, results checker',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#3A2F2A"/><path d="M28 52 L44 68 L74 34" fill="none" stroke="#FF6E68" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   },
 ];
 
 interface ToolItem { name: string; zhDesc: string; enDesc: string }
 const STACK_TOOLS: ToolItem[] = [
-  { name: 'Yii 1.1.20',    zhDesc: 'PHP MVC 框架 · 本体在仓库外', enDesc: 'PHP MVC · framework sits outside repo' },
+  { name: 'Yii 1.1.20',    zhDesc: 'PHP MVC 框架，本体在仓库外', enDesc: 'PHP MVC, framework sits outside repo' },
   { name: 'PHP 7.0+',      zhDesc: '实测跑 8.1',                enDesc: 'runs on 8.1 in practice' },
-  { name: 'MySQL 5.1+',    zhDesc: 'utf8mb4 · 自有库 + WCA 镜像', enDesc: 'utf8mb4 · own DB + WCA mirror' },
-  { name: 'Redis',         zhDesc: '缓存 · database 1',         enDesc: 'cache · database 1' },
+  { name: 'MySQL 5.1+',    zhDesc: 'utf8mb4，自有库 + WCA 镜像', enDesc: 'utf8mb4, own DB + WCA mirror' },
+  { name: 'Redis',         zhDesc: '缓存，database 1',         enDesc: 'cache, database 1' },
   { name: 'Ratchet',       zhDesc: 'WebSocket 直播服务',         enDesc: 'WebSocket live-results server' },
-  { name: 'Composer',      zhDesc: 'PHP 依赖 · protected/',      enDesc: 'PHP deps · protected/' },
+  { name: 'Composer',      zhDesc: 'PHP 依赖，protected/',      enDesc: 'PHP deps, protected/' },
   { name: 'Vue 2',         zhDesc: '前端交互',                  enDesc: 'front-end interactivity' },
   { name: 'jQuery',        zhDesc: '老派 DOM 层',               enDesc: 'the legacy DOM layer' },
   { name: 'Bootstrap 3',   zhDesc: 'UI 栅格 / 组件',            enDesc: 'UI grid / components' },
   { name: 'LESS',          zhDesc: 'CSS 预处理',                enDesc: 'CSS preprocessor' },
   { name: 'webpack',       zhDesc: 'public/f 打包 → assets-map', enDesc: 'bundles public/f → assets-map' },
-  { name: 'Nginx · php-fpm', zhDesc: 'Unix socket · try_files',  enDesc: 'Unix socket · try_files' },
+  { name: 'Nginx php-fpm', zhDesc: 'Unix socket，try_files',  enDesc: 'Unix socket, try_files' },
   { name: 'lftp',          zhDesc: 'WCA 导出下载(同步脚本)',     enDesc: 'fetches the WCA export (sync)' },
   { name: 'Node / npm',    zhDesc: '仅用于前端构建',            enDesc: 'front-end build only' },
 ];
@@ -312,15 +312,15 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026</>, hot: true, big: true,
+    tag: <>HOT 2026</>, hot: true, big: true,
     zh: {
       title: <>"成熟、无聊、还在提交" — 粗饼网的当下位置</>,
       body: (<>
         <p>2026 年的粗饼网可以一句话概括: <strong>一个跑在 EOL 框架(Yii 1.1)上的国家级赛事平台, 主要由一个人维护, 十二年从没真正停过</strong>。它不追时髦、不换栈, 但赛事照办、成绩照镜像、直播照推。仓库最近一次提交是 <strong>2026 年 7 月 16 日</strong>——就在我们写这页的前一天。</p>
         <p>这跟 <a href="/dev/language/php">PHP 自己的故事</a> 惊人地像: <strong>被唱衰的技术, 靠"够用 + 稳定 + 解决真问题"活成基础设施</strong>。它最大的变量不是技术, 而是 <em>bus factor</em>——一个平台的健康压在一个人的持续投入上。</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label"><L zh="上游框架状态" en="Upstream framework" /></span><span className="bar-val">Yii 1.1 · EOL</span></div>
-          <div className="bar bar-new"><span className="bar-label"><L zh="平台实际运行" en="Platform in reality" /></span><span className="bar-val"><L zh="十二年 · 仍活跃" en="12 yrs · active" /></span></div>
+          <div className="bar bar-old"><span className="bar-label"><L zh="上游框架状态" en="Upstream framework" /></span><span className="bar-val">Yii 1.1, EOL</span></div>
+          <div className="bar bar-new"><span className="bar-label"><L zh="平台实际运行" en="Platform in reality" /></span><span className="bar-val"><L zh="十二年，仍活跃" en="12 yrs, active" /></span></div>
         </div>
       </>),
     },
@@ -330,8 +330,8 @@ const FUTURE_CARDS: FutureCard[] = [
         <p>Cubing China in 2026, in one line: <strong>a national competition platform on an EOL framework (Yii 1.1), maintained largely by one person, that hasn't truly stopped in twelve years</strong>. It doesn't chase fashion or re-platform, but comps run, results mirror, streams push. The repo's latest commit is <strong>16 Jul 2026</strong> — the day before this page was written.</p>
         <p>It rhymes with <a href="/dev/language/php">PHP's own story</a>: <strong>written-off tech that survives into infrastructure by being good-enough, stable, and solving a real problem</strong>. Its biggest variable isn't technical — it's <em>bus factor</em>: a platform's health resting on one person's continued effort.</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label">Upstream framework</span><span className="bar-val">Yii 1.1 · EOL</span></div>
-          <div className="bar bar-new"><span className="bar-label">Platform in reality</span><span className="bar-val">12 yrs · active</span></div>
+          <div className="bar bar-old"><span className="bar-label">Upstream framework</span><span className="bar-val">Yii 1.1, EOL</span></div>
+          <div className="bar bar-new"><span className="bar-label">Platform in reality</span><span className="bar-val">12 yrs, active</span></div>
         </div>
       </>),
     },
@@ -412,7 +412,7 @@ export default function CubingChinaIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">2014<small></small></span>
-                <span className="stat-label"><L zh={<>组织成立 · 12·31<br /><em>域名 04·04 注册</em></>} en={<>Org founded · Dec 31<br /><em>domain reg. Apr 4</em></>} /></span>
+                <span className="stat-label"><L zh={<>组织成立，12-31<br /><em>域名 04-04 注册</em></>} en={<>Org founded, Dec 31<br /><em>domain reg. Apr 4</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">GPL<small>-2.0</small></span>
@@ -688,18 +688,18 @@ export default function CubingChinaIntroPage() {
               <div className="spotlight-tag">REPO</div>
               <div className="spotlight-grid">
                 <div>
-                  <h3>CubingChina/cubingchina <span className="spotlight-meta">— <L zh="GPL-2.0 · 十二年维护" en="GPL-2.0 · twelve years maintained" /></span></h3>
+                  <h3>CubingChina/cubingchina <span className="spotlight-meta">— <L zh="GPL-2.0，十二年维护" en="GPL-2.0, twelve years maintained" /></span></h3>
                   <p><L
                     zh={<>仓库 <strong>2014-07-18 建立</strong>, 最近提交 <strong>2026-07-16</strong>——立项十二年仍在动。约 <strong>2,626 次提交</strong>、<strong>39 星 / 14 fork</strong>、24 个开放 issue, 默认分支 <code>master</code>。<em>提交高度集中: 一个人写了绝大部分</em>。</>}
                     en={<>Repo <strong>created 2014-07-18</strong>, latest commit <strong>2026-07-16</strong> — twelve years in and still moving. About <strong>2,626 commits</strong>, <strong>39 stars / 14 forks</strong>, 24 open issues, default branch <code>master</code>. <em>Commits are highly concentrated: one person wrote the vast majority</em>.</>}
                   /></p>
                   <ul className="spotlight-list">
-                    <li><strong>Baiqiang</strong> — <L zh="董百强 · 2,472 提交 (~94%)" en="董百强 · 2,472 commits (~94%)" /></li>
+                    <li><strong>Baiqiang</strong> — <L zh="董百强，2,472 提交 (~94%)" en="董百强，2,472 commits (~94%)" /></li>
                     <li><strong>2016WUJI01</strong> — <L zh="130 提交" en="130 commits" /></li>
-                    <li><strong>oyyq99999 · guojia99</strong> — <L zh="个位数提交" en="single-digit commits" /></li>
+                    <li><strong>oyyq99999, guojia99</strong> — <L zh="个位数提交" en="single-digit commits" /></li>
                     <li><strong>License</strong> — GPL-2.0</li>
-                    <li><strong><L zh="语言(字节)" en="Language (bytes)" /></strong> — JS 66% · PHP 29%</li>
-                    <li><strong><L zh="同组织" en="Same org" /></strong> — cubecomps-checker · cubing-files</li>
+                    <li><strong><L zh="语言(字节)" en="Language (bytes)" /></strong> — JS 66%, PHP 29%</li>
+                    <li><strong><L zh="同组织" en="Same org" /></strong> — cubecomps-checker, cubing-files</li>
                   </ul>
                   <p><L
                     zh={<><strong>为什么标成 JavaScript?</strong> GitHub 按代码字节数猜主语言, 而前端打包产物(Vue 2 + jQuery + 各种 JS)体量大, 把统计压过了后端。<em>但应用的核心——控制器、模型、命令、迁移——是 PHP + Yii 1.1</em>。所以"用 PHP 写的"对后端成立, GitHub 的标签只是字节数的错觉。</>}
@@ -757,25 +757,25 @@ export default function CubingChinaIntroPage() {
                     js: <L zh="一手(比赛录入)" en="First-party (comp entry)" />,
                     sw: <L zh={<>WCA 每日导出(离线构建)</>} en={<>WCA daily export (offline build)</>} /> },
                   { k: <L zh="报名 / 直播" en="Registration / live" />,
-                    ts: <L zh={<><strong>是</strong> · 中国比赛入口 + WS 直播</>} en={<><strong>Yes</strong> · China entry + WS live</>} />,
-                    js: <L zh="报名框架 · 官方直播另议" en="Registration framework" />,
-                    sw: <L zh="否 · 不办赛" en="No · doesn't run comps" /> },
+                    ts: <L zh={<><strong>是</strong> 中国比赛入口 + WS 直播</>} en={<><strong>Yes</strong> China entry + WS live</>} />,
+                    js: <L zh="报名框架，官方直播另议" en="Registration framework" />,
+                    sw: <L zh="否，不办赛" en="No, doesn't run comps" /> },
                   { k: <L zh="账号 / 鉴权" en="Accounts / auth" />,
                     ts: <L zh={<>自有账号 + 微信 OAuth</>} en={<>Own accounts + WeChat OAuth</>} />,
                     js: <L zh={<>WCA 账号(OAuth 提供方)</>} en={<>WCA account (OAuth provider)</>} />,
                     sw: <L zh="WCA OAuth 登录" en="WCA OAuth login" /> },
                   { k: <L zh="技术栈" en="Stack" />,
-                    ts: <L zh="Yii 1.1 · PHP · MySQL · Redis" en="Yii 1.1 · PHP · MySQL · Redis" />,
+                    ts: <L zh="Yii 1.1，PHP，MySQL，Redis" en="Yii 1.1, PHP, MySQL, Redis" />,
                     js: <L zh="Ruby on Rails" en="Ruby on Rails" />,
-                    sw: <L zh="Next 16 · React · Hono · PG 13" en="Next 16 · React · Hono · PG 13" /> },
+                    sw: <L zh="Next 16，React，Hono，PG 13" en="Next 16, React, Hono, PG 13" /> },
                   { k: <L zh="开源" en="Open source" />,
-                    ts: <L zh={<><strong>GPL-2.0</strong> · 全套</>} en={<><strong>GPL-2.0</strong> · whole app</>} />,
-                    js: <L zh="是 · GPL" en="Yes · GPL" />,
+                    ts: <L zh={<><strong>GPL-2.0</strong> 全套</>} en={<><strong>GPL-2.0</strong> whole app</>} />,
+                    js: <L zh="是，GPL" en="Yes, GPL" />,
                     sw: <L zh="自有代码库" en="Own codebase" /> },
                   { k: <L zh="语言" en="Languages" />,
-                    ts: <L zh={<>en · zh_cn · zh_tw(现算)</>} en={<>en · zh_cn · zh_tw (generated)</>} />,
+                    ts: <L zh={<>en，zh_cn，zh_tw(现算)</>} en={<>en, zh_cn, zh_tw (generated)</>} />,
                     js: <L zh="多语社区翻译" en="Many, community-translated" />,
-                    sw: <L zh="en · zh-Hans" en="en · zh-Hans" /> },
+                    sw: <L zh="en，zh-Hans" en="en, zh-Hans" /> },
                   { k: <L zh="主维护" en="Maintainers" />,
                     ts: <L zh={<>~94% 一人(董百强)</>} en={<>~94% one person (Baiqiang)</>} />,
                     js: <L zh="WCA 软件组 (WST)" en="WCA Software Team (WST)" />,
@@ -822,14 +822,14 @@ export default function CubingChinaIntroPage() {
               <ul>
                 <li><a href="https://cubing.com" target="_blank" rel="noopener">cubing.com</a></li>
                 <li><a href="https://cubingchina.com" target="_blank" rel="noopener">cubingchina.com</a></li>
-                <li><a href="https://cubing.com/faq" target="_blank" rel="noopener"><L zh="FAQ · 报名说明" en="FAQ · registration" /></a></li>
+                <li><a href="https://cubing.com/faq" target="_blank" rel="noopener"><L zh="FAQ，报名说明" en="FAQ, registration" /></a></li>
               </ul>
             </div>
             <div className="footer-col">
               <h4><L zh="代码" en="Code" /></h4>
               <ul>
-                <li><a href="https://github.com/CubingChina/cubingchina" target="_blank" rel="noopener">GitHub · repo</a></li>
-                <li><a href="https://github.com/CubingChina" target="_blank" rel="noopener">GitHub · org</a></li>
+                <li><a href="https://github.com/CubingChina/cubingchina" target="_blank" rel="noopener">GitHub, repo</a></li>
+                <li><a href="https://github.com/CubingChina" target="_blank" rel="noopener">GitHub, org</a></li>
                 <li><a href="https://github.com/CubingChina/cubingchina/blob/master/README.md" target="_blank" rel="noopener">README (en / zh)</a></li>
               </ul>
             </div>
@@ -838,7 +838,7 @@ export default function CubingChinaIntroPage() {
               <ul>
                 <li><a href="https://www.speedsolving.com/wiki/index.php?title=Cubing_China" target="_blank" rel="noopener">Speedsolving Wiki</a></li>
                 <li><a href="https://www.worldcubeassociation.org" target="_blank" rel="noopener">worldcubeassociation.org</a></li>
-                <li><a href="https://www.worldcubeassociation.org/persons/2008DONG06" target="_blank" rel="noopener">WCA · 2008DONG06</a></li>
+                <li><a href="https://www.worldcubeassociation.org/persons/2008DONG06" target="_blank" rel="noopener">WCA, 2008DONG06</a></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -853,7 +853,7 @@ export default function CubingChinaIntroPage() {
             <div className="footer-col footer-sig">
               <div className="footer-logo"><CCLogo /></div>
               <p className="footer-line"><T zh="中文 / English 双语。新版核对于 2026-09-16；旧版档案保留 2026-07 快照。" en="Bilingual zh / en. New site checked on 2026-09-16; legacy profile preserved as a July 2026 snapshot." /></p>
-              <p className="footer-line dim"><code>{'// 粗饼 = cubing · 谐音 · 社区通用'}</code></p>
+              <p className="footer-line dim"><code>{'// 粗饼 = cubing，谐音，社区通用'}</code></p>
             </div>
           </div>
         </footer>

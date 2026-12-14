@@ -615,7 +615,7 @@ export default function IdaStarPage() {
           })}
 
           <footer className="algo-page-foot">
-            <Link href="/">CubeRoot</Link> · <Link href="/dev/algorithms">/dev/algorithms</Link>
+            <Link href="/">CubeRoot</Link>&ensp;<Link href="/dev/algorithms">/dev/algorithms</Link>
           </footer>
         </div>
       </div>

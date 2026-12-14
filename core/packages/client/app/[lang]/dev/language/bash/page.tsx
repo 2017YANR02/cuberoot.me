@@ -40,7 +40,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Korn shell (ksh) — a refined Bourne superset</>, desc: <>David Korn at AT&amp;T ships <strong>ksh</strong>: fully Bourne-compatible, but adds arrays, associative arrays, floats, regex, coprocesses. <strong>The long-time default shell on commercial Unixes (Solaris / AIX / HP-UX)</strong>. ksh93 is still genuinely in production today for some finance / telecom backends.</> },
   },
   {
-    year: <>1989<small>·06·08</small></>, highlight: true,
+    year: <>1989<small>-06-08</small></>, highlight: true,
     zh: { title: <>Bash 1.0 — Brian Fox 给 GNU 写的</>, desc: <>1989 年 6 月 8 日 Brian Fox 在 FSF 发布 <strong>Bash 1.0</strong> ("<strong>Bourne again shell</strong>" — Stallman 的双关)。目标: 给 GNU 一个 sh 兼容、不被 AT&amp;T 许可证绑的 shell。bash 之后成为 Linux 几乎所有发行版的默认。Chet Ramey 1992 接手维护到今天。</> },
     en: { title: <>Bash 1.0 — Brian Fox writes it for GNU</>, desc: <>On 8 June 1989 Brian Fox releases <strong>Bash 1.0</strong> at the FSF — the name is Stallman's pun, "<strong>Bourne again shell</strong>". The goal: give GNU a Bourne-compatible shell free of AT&amp;T's licence. Bash becomes the default on nearly every Linux distribution. Chet Ramey takes over maintenance in 1992 and is still doing it today.</> },
   },
@@ -60,7 +60,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>fish (friendly interactive shell)</>, desc: <>Axel Liljencrantz releases <strong>fish</strong>: <strong>deliberately POSIX-incompatible</strong> for a cleaner language — <code>(...)</code> instead of <code>$(...)</code>, no surprise word-splitting, autosuggestions out of the box. Cost: copy-pasted bash one-liners just don't run. <em>"We accept this is the price of breaking back-compat — but shell needed modernising"</em>.</> },
   },
   {
-    year: <>2006<small>·11</small></>,
+    year: <>2006<small>-11</small></>,
     zh: { title: <>PowerShell 1.0 — 微软的对照实验</>, desc: <>Jeffrey Snover 设计的 <strong>PowerShell</strong> 公开 1.0。<strong>不传文本, 传对象</strong> — 管道传的是 .NET 对象。<em>"如果 shell 从头设计、有类型, 会是什么样"</em> 的现实样本。2016 开源后跨平台, 今天在 Windows 自动化上仍是默认。</> },
     en: { title: <>PowerShell 1.0 — Microsoft's counter-experiment</>, desc: <>Jeffrey Snover's <strong>PowerShell</strong> ships 1.0. The pitch: <strong>pipe objects, not text</strong> — pipelines carry .NET objects end-to-end. The real-world answer to <em>"what if shell were designed from scratch, with a type system"</em>. Open-sourced and cross-platform in 2016, still the default for Windows automation today.</> },
   },
@@ -70,7 +70,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>DevOps era — shell as CI/CD glue</>, desc: <>Containers + cloud bring shell roaring <strong>back into the spotlight</strong>: Dockerfile <code>RUN</code> lines, GitHub Actions <code>run:</code> blocks, K8s init containers, Ansible tasks, the Homebrew installer one-liner (<code>/bin/bash -c "$(curl ...)"</code>). <strong>No newer language has displaced shell because none of them is pre-installed everywhere</strong>.</> },
   },
   {
-    year: <>2014<small>·09·24</small></>, highlight: true,
+    year: <>2014<small>-09-24</small></>, highlight: true,
     zh: { title: <>Shellshock — 25 年的洞</>, desc: <>9 月 24 日 Stéphane Chazelas 披露 <strong>CVE-2014-6271</strong>: bash 解析环境变量函数定义时<strong>会继续执行尾部代码</strong>。攻击面巨大 — 任何把用户输入塞进 env 再调 bash 的服务都中招 (CGI、DHCP、git over ssh)。<em>这条洞从 1989 年的代码起就存在 — 25 年没人发现</em>。同年 Heartbleed 一道击穿"开源即安全"叙事。</> },
     en: { title: <>Shellshock — a 25-year-old hole</>, desc: <>On 24 September Stéphane Chazelas discloses <strong>CVE-2014-6271</strong>: bash parses environment-variable function definitions and <strong>keeps executing the trailing code</strong>. The attack surface is huge — any service that pushes user input into env then invokes bash is exposed (CGI, DHCP, git-over-ssh). <em>The bug had been in the code since 1989 — undetected for 25 years</em>. Together with Heartbleed the same year, it cracked the "open source = secure" story.</> },
   },
@@ -80,7 +80,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>PowerShell open-sourced, cross-platform</>, desc: <>Microsoft open-sources PowerShell and ships Linux / macOS builds. <em>It moves from "the strange Windows-only option" to "a cross-platform contender"</em>. Today, choosing bash or pwsh for ops automation is a real decision rather than a function of which OS you booted into.</> },
   },
   {
-    year: <>2019<small>·10</small></>, highlight: true,
+    year: <>2019<small>-10</small></>, highlight: true,
     zh: { title: <>macOS Catalina — 默认 shell 从 bash 切 zsh</>, desc: <>苹果不是技术问题切的, 是<strong>许可证问题</strong>: 苹果不愿升级 bash 4+ (GPLv3), 长期把 macOS 锁在 <strong>bash 3.2 (2007, GPLv2)</strong>。2019 年 10 月 Catalina 索性<strong>默认换 zsh</strong> (BSD-style 许可)。<em>象征性时刻: 全世界最有钱的公司不要 GPLv3, 也不要 bash</em>。</> },
     en: { title: <>macOS Catalina — default shell flips from bash to zsh</>, desc: <>Apple didn't switch for technical reasons — it switched for <strong>licensing</strong>. Apple wouldn't ship bash 4+ (GPLv3), so it pinned macOS to <strong>bash 3.2 (2007, GPLv2)</strong> for over a decade. In October 2019 Catalina cuts the cord and ships <strong>zsh as the default</strong> (BSD-style licence). <em>A symbolic moment: the world's richest company opts out of GPLv3 — and out of bash</em>.</> },
   },
@@ -242,7 +242,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '>',
     zh: { title: <>胶水稳定性 — 30 年不破</>, desc: <>1989 写的 bash 脚本今天<strong>大概率还能跑</strong>。Python 2 → 3 砸了无数代码、Node 几乎每年 break api、Ruby 早期生态消失了一半 — <em>shell 没有这种事</em>。"无聊"是它最大的优点。</> },
     en: { title: <>Glue stability — 30 years unbroken</>, desc: <>A bash script written in 1989 <strong>probably still runs</strong>. Python 2 → 3 shattered tons of code, Node breaks APIs nearly every year, half of early Ruby's ecosystem is gone — <em>shell doesn't have this problem</em>. "Boring" is its greatest virtue.</> },
-    code: <><span className="cl-c"># 1989 syntax · still works in 2026</span>{'\n'}<span className="cl-k">for</span> f <span className="cl-k">in</span> *.txt; <span className="cl-k">do</span>{'\n'}{'  '}<span className="cl-fn">mv</span> <span className="cl-s">"$f"</span> <span className="cl-s">"${'${f%.txt}'}.bak"</span>{'\n'}<span className="cl-k">done</span></>,
+    code: <><span className="cl-c"># 1989 syntax, still works in 2026</span>{'\n'}<span className="cl-k">for</span> f <span className="cl-k">in</span> *.txt; <span className="cl-k">do</span>{'\n'}{'  '}<span className="cl-fn">mv</span> <span className="cl-s">"$f"</span> <span className="cl-s">"${'${f%.txt}'}.bak"</span>{'\n'}<span className="cl-k">done</span></>,
   },
   {
     icon: '~',
@@ -320,73 +320,73 @@ const SHELLS: ShellLogo[] = [
   {
     href: 'https://www.gnu.org/software/bash/', highlight: true,
     zhName: 'Bash', enName: 'Bash',
-    zhNote: 'GNU · 1989 · Linux 默认', enNote: 'GNU · 1989 · Linux default',
+    zhNote: 'GNU，1989，Linux 默认', enNote: 'GNU, 1989, Linux default',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#060A08"/><rect x="0" y="0" width="100" height="18" fill="#121814"/><circle cx="12" cy="9" r="3" fill="#FF5F56"/><circle cx="22" cy="9" r="3" fill="#FFBD2E"/><circle cx="32" cy="9" r="3" fill="#27C93F"/><text x="14" y="68" fontFamily="monospace" fontWeight="700" fontSize="36" fill="#4EAA25">$_</text></svg>,
   },
   {
     href: 'https://zsh.sourceforge.io/', highlight: true,
     zhName: 'Zsh', enName: 'Zsh',
-    zhNote: '1990 · Mac 默认 · oh-my-zsh', enNote: '1990 · macOS default · oh-my-zsh',
+    zhNote: '1990，Mac 默认，oh-my-zsh', enNote: '1990, macOS default, oh-my-zsh',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1A2A"/><text x="50" y="65" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="44" fill="#C8E68A">%</text></svg>,
   },
   {
     href: 'https://fishshell.com/', highlight: true,
     zhName: 'Fish', enName: 'Fish',
-    zhNote: '2005 · 反 POSIX · 友好交互', enNote: '2005 · anti-POSIX · friendly',
+    zhNote: '2005，反 POSIX，友好交互', enNote: '2005, anti-POSIX, friendly',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F2030"/><path d="M20 50 Q40 25, 65 50 Q40 75, 20 50 Z M62 50 L82 35 L82 65 Z" fill="#4EAA25"/><circle cx="33" cy="48" r="2.5" fill="#fff"/></svg>,
   },
   {
     href: 'https://learn.microsoft.com/powershell/',
     zhName: 'PowerShell', enName: 'PowerShell',
-    zhNote: '2006 · 对象管道 · Windows 默认', enNote: '2006 · object pipeline · Windows',
+    zhNote: '2006，对象管道，Windows 默认', enNote: '2006, object pipeline, Windows',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#012456"/><text x="50" y="64" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="32" fill="#fff">{'>_'}</text></svg>,
   },
   {
     href: 'https://www.nushell.sh/',
     zhName: 'Nushell', enName: 'Nushell',
-    zhNote: '2019 · Rust · 结构化数据', enNote: '2019 · Rust · structured data',
+    zhNote: '2019，Rust，结构化数据', enNote: '2019, Rust, structured data',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1F2A1F"/><text x="50" y="65" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="44" fill="#4EAA25">nu</text></svg>,
   },
   {
     href: 'https://www.kornshell.com/',
     zhName: 'Ksh (ksh93)', enName: 'Ksh (ksh93)',
-    zhNote: '1983 · Bourne 超集 · 商业 Unix', enNote: '1983 · Bourne superset · commercial Unix',
+    zhNote: '1983，Bourne 超集，商业 Unix', enNote: '1983, Bourne superset, commercial Unix',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#241C0A"/><text x="50" y="65" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="32" fill="#C8E68A">ksh</text></svg>,
   },
   {
     href: 'https://www.tcsh.org/',
     zhName: 'Tcsh', enName: 'Tcsh',
-    zhNote: 'csh + readline · BSD 历史默认', enNote: 'csh + readline · historic BSD default',
+    zhNote: 'csh + readline，BSD 历史默认', enNote: 'csh + readline, historic BSD default',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#2A1A1A"/><text x="50" y="65" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="38" fill="#FFD060">{'%>'}</text></svg>,
   },
   {
     href: 'https://www.oilshell.org/',
     zhName: 'YSH / Oil', enName: 'YSH / Oil',
-    zhNote: '2020+ · bash 升级路径', enNote: '2020+ · upgrade path from bash',
+    zhNote: '2020+，bash 升级路径', enNote: '2020+, upgrade path from bash',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A2218"/><text x="50" y="65" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="38" fill="#7BD934">ysh</text></svg>,
   },
   {
     href: 'https://www.shellcheck.net/',
     zhName: 'ShellCheck', enName: 'ShellCheck',
-    zhNote: 'Vidar Holen · 静态分析器', enNote: 'Vidar Holen · static analyser',
+    zhNote: 'Vidar Holen，静态分析器', enNote: 'Vidar Holen, static analyser',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0B0F0C"/><path d="M28 52 L44 68 L74 32" fill="none" stroke="#7BD934" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   },
   {
     href: 'https://ohmyz.sh/',
     zhName: 'oh-my-zsh', enName: 'oh-my-zsh',
-    zhNote: '2009 · 把 zsh 推上桌面', enNote: '2009 · put zsh on every Mac',
+    zhNote: '2009，把 zsh 推上桌面', enNote: '2009, put zsh on every Mac',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#101820"/><text x="50" y="65" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="32" fill="#C8E68A">omz</text></svg>,
   },
   {
     href: 'https://docs.docker.com/reference/dockerfile/',
     zhName: 'Dockerfile', enName: 'Dockerfile',
-    zhNote: 'RUN 行 · 默认 /bin/sh', enNote: 'RUN lines · default /bin/sh',
+    zhNote: 'RUN 行，默认 /bin/sh', enNote: 'RUN lines, default /bin/sh',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0DB7ED"/><rect x="22" y="40" width="14" height="14" fill="#fff"/><rect x="38" y="40" width="14" height="14" fill="#fff"/><rect x="54" y="40" width="14" height="14" fill="#fff"/><rect x="30" y="24" width="14" height="14" fill="#fff"/><rect x="46" y="24" width="14" height="14" fill="#fff"/><path d="M16 60 Q20 70 30 72 H76 Q88 72 88 60" fill="#fff" opacity=".9"/></svg>,
   },
   {
     href: 'https://docs.github.com/en/actions',
     zhName: 'GitHub Actions', enName: 'GitHub Actions',
-    zhNote: 'run: · 全平台默认 bash', enNote: 'run: · bash by default',
+    zhNote: 'run: 全平台默认 bash', enNote: 'run: bash by default',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#161B22"/><circle cx="50" cy="50" r="22" fill="none" stroke="#7BD934" strokeWidth="4"/><path d="M50 38 L62 50 L50 62 L44 56 L50 50 L44 44 Z" fill="#7BD934"/></svg>,
   },
 ];
@@ -401,7 +401,7 @@ interface PitfallCard {
 
 const PITFALLS: PitfallCard[] = [
   {
-    tag: <>HOT · <L zh="最常见" en="most common" /></>, hot: true, big: true,
+    tag: <>HOT <L zh="最常见" en="most common" /></>, hot: true, big: true,
     zh: {
       title: <>Word splitting — 没引号的变量会爆炸</>,
       body: (<>
@@ -491,7 +491,7 @@ export default function BashIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1989 — 2026 · Brian Fox · GNU · Bourne-again shell · #!/usr/bin/env bash</div>
+            <div className="hero-tag">// 1989 — 2026, Brian Fox, GNU, Bourne-again shell, #!/usr/bin/env bash</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="bash" size={44} /></div>
               <h1 className="dev-page-title">Bash</h1>
@@ -505,7 +505,7 @@ export default function BashIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1989<small></small></span>
-                <span className="stat-label"><L zh={<>6 月 8 日 Bash 1.0<br /><em>Brian Fox · GNU / FSF</em></>} en={<>Bash 1.0 · 8 Jun<br /><em>Brian Fox · GNU / FSF</em></>} /></span>
+                <span className="stat-label"><L zh={<>6 月 8 日 Bash 1.0<br /><em>Brian Fox，GNU / FSF</em></>} en={<>Bash 1.0, 8 Jun<br /><em>Brian Fox, GNU / FSF</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">37<small> yr</small></span>
@@ -577,7 +577,7 @@ export default function BashIntroPage() {
 
             <div className="compare">
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">deploy.py</span><span className="lang-tag js">Python · the heavy way</span></div>
+                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">deploy.py</span><span className="lang-tag js">Python, the heavy way</span></div>
                 <pre className="code"><code>
                   <span className="cl-k">import</span> subprocess, pathlib, shutil{'\n'}
                   <span className="cl-k">from</span> contextlib <span className="cl-k">import</span> contextmanager{'\n\n'}
@@ -590,11 +590,11 @@ export default function BashIntroPage() {
                   <span className="cl-k">with</span> <span className="cl-fn">tmpdir</span>() <span className="cl-k">as</span> d:{'\n'}
                   {'    '}subprocess.<span className="cl-fn">run</span>([<span className="cl-s">"tar"</span>,<span className="cl-s">"xf"</span>,...], check=<span className="cl-k">True</span>){'\n'}
                   {'    '}subprocess.<span className="cl-fn">run</span>([<span className="cl-s">"make"</span>], cwd=d, check=<span className="cl-k">True</span>){'\n\n'}
-                  <span className="cl-c"># 12 lines · subprocess everywhere · still calling shell tools</span>
+                  <span className="cl-c"># 12 lines, subprocess everywhere, still calling shell tools</span>
                 </code></pre>
               </div>
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">deploy.sh</span><span className="lang-tag ts">bash · the native way</span></div>
+                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">deploy.sh</span><span className="lang-tag ts">bash, the native way</span></div>
                 <pre className="code"><code>
                   <span className="cl-c">#!/usr/bin/env bash</span>{'\n'}
                   <span className="cl-k">set</span> <span className="cl-flag">-euo pipefail</span>{'\n\n'}
@@ -602,8 +602,8 @@ export default function BashIntroPage() {
                   <span className="cl-k">trap</span> <span className="cl-s">'rm -rf "$TMP"'</span> EXIT{'\n\n'}
                   <span className="cl-fn">tar</span> <span className="cl-flag">-xf</span> release.tgz <span className="cl-flag">-C</span> <span className="cl-s">"$TMP"</span>{'\n'}
                   <span className="cl-fn">make</span> <span className="cl-flag">-C</span> <span className="cl-s">"$TMP"</span>{'\n\n'}
-                  <span className="cl-c"># 6 lines · cleanup guaranteed · no FFI</span>{'\n'}
-                  <span className="cl-c"># runs on any POSIX box · no pip install</span>
+                  <span className="cl-c"># 6 lines, cleanup guaranteed, no FFI</span>{'\n'}
+                  <span className="cl-c"># runs on any POSIX box, no pip install</span>
                 </code></pre>
               </div>
             </div>
@@ -633,17 +633,17 @@ export default function BashIntroPage() {
                 {/* Bourne main line */}
                 <div className="tree-cell lineage-bourne">
                   <span className="tree-name">sh</span>
-                  <span className="tree-year">1977 · Bourne</span>
+                  <span className="tree-year">1977 Bourne</span>
                   <span className="tree-note"><L zh="if / for / case" en="if / for / case" /></span>
                 </div>
                 <div className="tree-cell lineage-bourne">
                   <span className="tree-name">ksh</span>
-                  <span className="tree-year">1983 · Korn</span>
+                  <span className="tree-year">1983 Korn</span>
                   <span className="tree-note"><L zh="数组 / 协程" en="arrays / coprocs" /></span>
                 </div>
                 <div className="tree-cell lineage-bourne">
                   <span className="tree-name bash">bash</span>
-                  <span className="tree-year">1989 · Fox</span>
+                  <span className="tree-year">1989 Fox</span>
                   <span className="tree-note"><L zh="GNU 旗舰" en="GNU flagship" /></span>
                 </div>
                 <div className="tree-cell empty"></div>
@@ -656,17 +656,17 @@ export default function BashIntroPage() {
                 <div className="tree-cell empty"></div>
                 <div className="tree-cell lineage-bourne">
                   <span className="tree-name">zsh</span>
-                  <span className="tree-year">1990 · Falstad</span>
+                  <span className="tree-year">1990 Falstad</span>
                   <span className="tree-note"><L zh="ksh ∪ bash ∪ tcsh" en="ksh ∪ bash ∪ tcsh" /></span>
                 </div>
                 <div className="tree-cell lineage-bourne">
                   <span className="tree-name">oh-my-zsh</span>
-                  <span className="tree-year">2009 · Russell</span>
+                  <span className="tree-year">2009 Russell</span>
                   <span className="tree-note"><L zh="桌面爆款" en="desktop hit" /></span>
                 </div>
                 <div className="tree-cell lineage-bourne">
                   <span className="tree-name">zsh = macOS</span>
-                  <span className="tree-year">2019 · Catalina</span>
+                  <span className="tree-year">2019 Catalina</span>
                   <span className="tree-note"><L zh="苹果改默认" en="Apple flips default" /></span>
                 </div>
                 <div className="tree-cell empty"></div>
@@ -675,7 +675,7 @@ export default function BashIntroPage() {
                 {/* csh / tcsh */}
                 <div className="tree-cell lineage-csh">
                   <span className="tree-name">csh</span>
-                  <span className="tree-year">1979 · Joy</span>
+                  <span className="tree-year">1979 Joy</span>
                   <span className="tree-note"><L zh="C 风语法" en="C-flavoured" /></span>
                 </div>
                 <div className="tree-cell lineage-csh">
@@ -695,17 +695,17 @@ export default function BashIntroPage() {
                 <div className="tree-cell empty"></div>
                 <div className="tree-cell lineage-modern">
                   <span className="tree-name">fish</span>
-                  <span className="tree-year">2005 · Liljencrantz</span>
+                  <span className="tree-year">2005 Liljencrantz</span>
                   <span className="tree-note"><L zh="反 POSIX" en="anti-POSIX" /></span>
                 </div>
                 <div className="tree-cell lineage-modern">
                   <span className="tree-name">nushell</span>
-                  <span className="tree-year">2019 · Turner</span>
-                  <span className="tree-note"><L zh="Rust · 结构化" en="Rust · structured" /></span>
+                  <span className="tree-year">2019 Turner</span>
+                  <span className="tree-note"><L zh="Rust，结构化" en="Rust, structured" /></span>
                 </div>
                 <div className="tree-cell lineage-modern">
                   <span className="tree-name">YSH / Oil</span>
-                  <span className="tree-year">2020+ · Chu</span>
+                  <span className="tree-year">2020+, Chu</span>
                   <span className="tree-note"><L zh="升级路径" en="upgrade path" /></span>
                 </div>
                 <div className="tree-cell"><L zh="现代实验" en="Modern experiments" /></div>
@@ -716,12 +716,12 @@ export default function BashIntroPage() {
                 <div className="tree-cell empty"></div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name">PowerShell 1.0</span>
-                  <span className="tree-year">2006 · Snover</span>
+                  <span className="tree-year">2006 Snover</span>
                   <span className="tree-note"><L zh="对象管道" en="object pipeline" /></span>
                 </div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name">pwsh OSS</span>
-                  <span className="tree-year">2016 · cross-platform</span>
+                  <span className="tree-year">2016 cross-platform</span>
                   <span className="tree-note"><L zh="Linux / macOS" en="Linux / macOS" /></span>
                 </div>
                 <div className="tree-cell empty"></div>
@@ -886,10 +886,10 @@ export default function BashIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    sh: <>Brian Fox · 1989</>,
-                    py: <>Guido · 1991</>,
-                    ps: <>Snover / MS · 2006</>,
-                    nu: <>Turner · 2019</> },
+                    sh: <>Brian Fox, 1989</>,
+                    py: <>Guido, 1991</>,
+                    ps: <>Snover / MS, 2006</>,
+                    nu: <>Turner, 2019</> },
                   { k: <L zh="管道载荷" en="Pipe payload" />,
                     sh: <L zh="纯文本流" en="Text streams" />,
                     py: <L zh={<>无 (函数调用)</>} en={<>None (function calls)</>} />,
@@ -897,13 +897,13 @@ export default function BashIntroPage() {
                     nu: <L zh="结构化表 / 列" en="Structured tables / cols" /> },
                   { k: <L zh="类型" en="Types" />,
                     sh: <L zh={<>无 (全字符串)</>} en={<>None (all strings)</>} />,
-                    py: <L zh="动态 · 可选 typing" en="Dynamic · optional typing" />,
+                    py: <L zh="动态，可选 typing" en="Dynamic, optional typing" />,
                     ps: <L zh=".NET 类型系统" en=".NET type system" />,
                     nu: <L zh="结构化值类型" en="Structured value types" /> },
                   { k: <L zh="预装情况" en="Pre-installed" />,
                     sh: <L zh={<><strong>所有 Linux / macOS / WSL</strong></>} en={<><strong>every Linux / macOS / WSL</strong></>} />,
-                    py: <L zh={<>多数 Linux 有 · 版本不齐</>} en={<>most Linux · version chaos</>} />,
-                    ps: <L zh="Windows 默认 · 其它要装" en="Windows default · elsewhere installable" />,
+                    py: <L zh={<>多数 Linux 有，版本不齐</>} en={<>most Linux, version chaos</>} />,
+                    ps: <L zh="Windows 默认，其它要装" en="Windows default, elsewhere installable" />,
                     nu: <L zh={<>要装</>} en={<>Install required</>} /> },
                   { k: <L zh="交互 vs 脚本" en="Interactive vs script" />,
                     sh: <L zh={<><strong>同一种语法</strong></>} en={<><strong>same syntax</strong></>} />,
@@ -911,27 +911,27 @@ export default function BashIntroPage() {
                     ps: <L zh={<><strong>同一种语法</strong></>} en={<><strong>same syntax</strong></>} />,
                     nu: <L zh={<><strong>同一种语法</strong></>} en={<><strong>same syntax</strong></>} /> },
                   { k: <L zh="错误处理" en="Error handling" />,
-                    sh: <L zh={<><code>set -euo pipefail</code> · 边角多</>} en={<><code>set -euo pipefail</code> · corner cases</>} />,
-                    py: <L zh="try / except · 一等" en="try / except · first-class" />,
-                    ps: <L zh="try / catch · ErrorRecord" en="try / catch · ErrorRecord" />,
-                    nu: <L zh={<>try { '{ ... }'} · 结构化错误</>} en={<>try { '{ ... }'} · structured errors</>} /> },
+                    sh: <L zh={<><code>set -euo pipefail</code> 边角多</>} en={<><code>set -euo pipefail</code> corner cases</>} />,
+                    py: <L zh="try / except，一等" en="try / except, first-class" />,
+                    ps: <L zh="try / catch，ErrorRecord" en="try / catch, ErrorRecord" />,
+                    nu: <L zh={<>try { '{ ... }'} 结构化错误</>} en={<>try { '{ ... }'} structured errors</>} /> },
                   { k: <L zh="字符串 quoting" en="String quoting" />,
-                    sh: <L zh={<><strong>6 层</strong> · word splitting 陷阱</>} en={<><strong>six layers</strong> · word-split traps</>} />,
+                    sh: <L zh={<><strong>6 层</strong> word splitting 陷阱</>} en={<><strong>six layers</strong> word-split traps</>} />,
                     py: <L zh="字符串就是字符串" en="A string is a string" />,
-                    ps: <L zh={<>2 种 · 干净</>} en={<>two flavours · clean</>} />,
-                    nu: <L zh={<>2 种 · 干净</>} en={<>two flavours · clean</>} /> },
+                    ps: <L zh={<>2 种，干净</>} en={<>two flavours, clean</>} />,
+                    nu: <L zh={<>2 种，干净</>} en={<>two flavours, clean</>} /> },
                   { k: <L zh="生态规模" en="Ecosystem size" />,
                     sh: <L zh={<>每个 *nix 工具 (find/sed/awk/...)</>} en={<>every *nix tool (find/sed/awk/...)</>} />,
-                    py: <L zh="PyPI · 50 万包" en="PyPI · ~500k packages" />,
+                    py: <L zh="PyPI，50 万包" en="PyPI, ~500k packages" />,
                     ps: <L zh="PowerShell Gallery" en="PowerShell Gallery" />,
-                    nu: <L zh="小 · 早期" en="Small · early" /> },
+                    nu: <L zh="小，早期" en="Small, early" /> },
                   { k: <L zh="典型场景" en="Typical use" />,
                     sh: <L zh={<>CI / 部署 / Dockerfile / 一次性脚本</>} en={<>CI / deploy / Dockerfile / one-off</>} />,
                     py: <L zh="数据 / Web / AI / 业务" en="Data / web / AI / business" />,
                     ps: <L zh="Windows 自动化 / AD / Exchange" en="Windows automation / AD / Exchange" />,
                     nu: <L zh="数据探索 / 个人 shell" en="Data exploration / personal shell" /> },
                   { k: <L zh="何时切走" en="When to leave it" />,
-                    sh: <L zh={<>≥ 100 行, 真错误处理, JSON / SQL 复杂逻辑</>} en={<>≥ 100 lines · real error handling · complex JSON/SQL</>} />,
+                    sh: <L zh={<>≥ 100 行, 真错误处理, JSON / SQL 复杂逻辑</>} en={<>≥ 100 lines, real error handling, complex JSON/SQL</>} />,
                     py: <L zh="不切" en="Don't" />,
                     ps: <L zh="跨平台部署" en="Cross-platform deploy" />,
                     nu: <L zh="任何要部署给别人的脚本" en="Any script you ship" /> },
@@ -967,7 +967,7 @@ export default function BashIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Chet Ramey</span>
-                <span className="quote-context"><L zh="Bash 维护者 1992 至今 · 多次访谈摘述" en="Bash maintainer 1992 → present · paraphrased from interviews" /></span>
+                <span className="quote-context"><L zh="Bash 维护者 1992 至今，多次访谈摘述" en="Bash maintainer 1992 → present, paraphrased from interviews" /></span>
               </footer>
             </blockquote>
 
@@ -1033,7 +1033,7 @@ export default function BashIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="bash" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`#!/usr/bin/env bash`}</code></p>
               <p className="footer-line dim"><code>{`set -euo pipefail`}</code></p>
             </div>

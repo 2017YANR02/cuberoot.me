@@ -73,7 +73,7 @@ export default function WcaRestApiPage() {
 
       <header className="wcif-hero">
         <h1 className="dev-page-title">WCA REST API</h1>
-        <p className="wcif-hero-sub">{tr({ zh: '非官方 WCA 公共 API · Robin Ingelbrecht', en: 'Unofficial WCA Public API · by Robin Ingelbrecht' })}</p>
+        <p className="wcif-hero-sub">{tr({ zh: '非官方 WCA 公共 API，Robin Ingelbrecht', en: 'Unofficial WCA Public API, by Robin Ingelbrecht' })}</p>
         <p className="wcif-hero-tagline">
           {tr({
             zh: '一个把 WCA 官方结果导出「预烘焙」成只读静态 JSON 的非官方 REST API。每个选手、每场比赛、每条排名都是 GitHub 上一个 .json 文件,通过 CDN 分发,无需数据库、无需鉴权、无需服务端。想拿 WCA 数据又不想自己架 MySQL 跑导出管道时,这是最省事的一条路。本页给人也给 AI:端点全集、真实响应、值编码,以及它跟 CubeRoot 的关系。',
@@ -81,10 +81,8 @@ export default function WcaRestApiPage() {
           })}
         </p>
         <div className="wcif-hero-meta">
-          <span>{tr({ zh: '静态 JSON · 每日更新 · MIT', en: 'Static JSON · daily · MIT' })}</span>
-          <span className="wcif-meta-sep">·</span>
+          <span>{tr({ zh: '静态 JSON，每日更新，MIT', en: 'Static JSON, daily, MIT' })}</span>
           <a href={BASE} target="_blank" rel="noopener noreferrer">{tr({ zh: '官方文档', en: 'Docs' })} ↗</a>
-          <span className="wcif-meta-sep">·</span>
           <a href="https://github.com/robiningelbrecht/wca-rest-api" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </div>
       </header>
@@ -228,7 +226,7 @@ curl ${BASE}/version.json`}</code></pre>
   "information": "..."
 }`}</code></pre>
 
-        <h3>rank/{'{region}'}/{'{single|average}'}/{'{eventId}'}.json &nbsp;·&nbsp; results/{'{compId}'}.json</h3>
+        <h3>rank/{'{region}'}/{'{single|average}'}/{'{eventId}'}.json &ensp; results/{'{compId}'}.json</h3>
         <pre className="wcif-code"><code>{`// rank/CN/single/333.json
 { "items": [ { "rankType": "single", "personId": "2023GENG02", "eventId": "333",
                "best": 280, "rank": { "world": 2, "continent": 1, "country": 1 } }, ... ],
@@ -334,13 +332,9 @@ curl ${BASE}/version.json`}</code></pre>
 
       <footer className="wcif-foot">
         <a href={BASE} target="_blank" rel="noopener noreferrer">{tr({ zh: '官方文档 ↗', en: 'Docs ↗' })}</a>
-        <span className="wcif-meta-sep">·</span>
         <a href="https://github.com/robiningelbrecht/wca-rest-api" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        <span className="wcif-meta-sep">·</span>
         <AppLink href="/dev/wca-export">{tr({ zh: 'WST 导出(本站数据源)', en: 'WST Export (the source)' })}</AppLink>
-        <span className="wcif-meta-sep">·</span>
         <AppLink href="/dev/wcif">{tr({ zh: 'WCIF(未来比赛实时格式)', en: 'WCIF (live upcoming)' })}</AppLink>
-        <span className="wcif-meta-sep">·</span>
         <span>{tr({ zh: '数据归 WCA,遵守其使用条款', en: 'Data © WCA, used under their terms' })}</span>
       </footer>
     </div>

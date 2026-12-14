@@ -226,7 +226,6 @@
   color: var(--text-dim);
   font-size: .92em;
 }
-.compare-meta-dot { opacity: .5; }
 
 /* ============ Responsive ============ */
 @media (max-width: 1060px) {

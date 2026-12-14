@@ -491,7 +491,7 @@ for (length1 = 0; length1 < solLen; length1++) {
             <p>
               <L
                 zh={<>另外两层增量:<strong>3 个轴 × 正反向</strong>。<code>urfCubieCube[0..5]</code> 存的是同一个魔方在 6 个 URF 共轭+反向下的视图;phase1 在每个视图独立跑,等价于 Algorithm.md 说的"换 3 个 G1 子群目标 + 同时解反向状态"。<strong>Pre-moves</strong> 是 (Phase1 * Phase2 * PreMoves = Scramble⁻¹) 这种重写,让 phase1 起点不必是原始 scramble——同样多给一倍候选。<code>conjMask</code> 用 selfSym 的位图把 6 个 urfIdx 里已被对称等价覆盖的剔掉,不重复搜。</>}
-                en={<>Two more multipliers: <strong>3 axes × forward/inverse</strong>. <code>urfCubieCube[0..5]</code> stores the same cube viewed through six URF-conjugates and inverses; phase 1 runs once on each — matching Algorithm.md's "try three G1 targets + the inverse state". <strong>Pre-moves</strong> rewrite Phase1 · Phase2 · PreMoves = Scramble⁻¹, letting phase 1 not start at the literal scramble — another factor of candidates. <code>conjMask</code> uses the selfSym bitmap to skip urfIdx values already covered by a symmetry equivalence.</>}
+                en={<>Two more multipliers: <strong>3 axes × forward/inverse</strong>. <code>urfCubieCube[0..5]</code> stores the same cube viewed through six URF-conjugates and inverses; phase 1 runs once on each — matching Algorithm.md's "try three G1 targets + the inverse state". <strong>Pre-moves</strong> rewrite Phase1, Phase2, PreMoves = Scramble⁻¹, letting phase 1 not start at the literal scramble — another factor of candidates. <code>conjMask</code> uses the selfSym bitmap to skip urfIdx values already covered by a symmetry equivalence.</>}
               />
             </p>
             <div className="algo-callout">
@@ -648,7 +648,7 @@ for (length1 = 0; length1 < solLen; length1++) {
           </section>
 
           <footer className="algo-page-foot">
-            <Link href="/">CubeRoot</Link> · <Link href="/dev/algorithms">/dev/algorithms</Link>
+            <Link href="/">CubeRoot</Link>&ensp;<Link href="/dev/algorithms">/dev/algorithms</Link>
           </footer>
         </div>
       </div>

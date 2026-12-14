@@ -19,7 +19,7 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>2007<small>·09</small></>,
+    year: <>2007<small>-09</small></>,
     zh: { title: <>白板对话</>, desc: <>Google 山景城。Rob Pike 等一个 C++ 程序编译完，跟 Robert Griesemer 抱怨；Ken Thompson 正好坐隔壁。三人决定动手做一门"能让你五分钟内开始写、五年后还想用"的新语言。代号 Go。</> },
     en: { title: <>Whiteboard conversation</>, desc: <>Google's Mountain View campus. Rob Pike, waiting on a slow C++ build, complained to Robert Griesemer; Ken Thompson happened to be in the office next door. The three decided to design a language "you can pick up in five minutes and still want to use in five years". Codename: Go.</> },
   },
@@ -29,52 +29,52 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Ken Thompson writes the first compiler</>, desc: <>Ken (Unix / B / C) starts a Go compiler that initially emits C, then compiles that. By mid-year the design is largely settled and full work on the compiler and runtime begins.</> },
   },
   {
-    year: <>2009<small>·11</small></>,
+    year: <>2009<small>-11</small></>,
     zh: { title: <>11 月 10 日开源公开</>, desc: <>BSD 协议，最初支持 Linux 与 Mac OS。同时发布的还有 Renée French（Rob Pike 之妻）画的<strong>蓝色 Gopher 吉祥物</strong>，1994 年她为电台筹款 T-shirt 画的鼩鼱被改造成了 Go 的脸。</> },
     en: { title: <>Open-sourced, November 10</>, desc: <>BSD-licensed, initially Linux and macOS only. Released alongside <strong>the blue Gopher mascot</strong> drawn by Renée French (Rob Pike's wife): a 1994 rodent illustration she had originally made for a WFMU radio fundraiser T-shirt, repurposed as the face of Go.</> },
   },
   {
-    year: <>2012<small>·03</small></>,
+    year: <>2012<small>-03</small></>,
     zh: { title: <>1.0 + 兼容性承诺</>, desc: <>3 月 28 日发布 Go 1.0。同时发布"<strong>Go 1 Compatibility Promise</strong>"：1.x 版本写的代码，未来所有 1.x 都能继续编译运行。这条承诺 14 年没破，是 Go 在企业里站稳脚跟的关键信任票。</> },
     en: { title: <>1.0 + the compatibility promise</>, desc: <>March 28: Go 1.0 ships, along with the <strong>Go 1 Compatibility Promise</strong>: code written against any 1.x release will keep building and running on every future 1.x. Fourteen years on, that promise has held — a critical trust signal for enterprise adoption.</> },
   },
   {
-    year: <>2013<small>·03</small></>,
+    year: <>2013<small>-03</small></>,
     zh: { title: <>Docker 开源 — Go 第一张王牌</>, desc: <>3 月，Solomon Hykes 在 PyCon 演示 Docker。Docker 的整个 daemon、CLI、容器 runtime 全用 Go 写。<code>docker run</code> 能一秒启起一个隔离环境，Go 静态二进制 + 跨平台编译让分发变得像扔个文件那么简单。</> },
     en: { title: <>Docker — Go's first big break</>, desc: <>Solomon Hykes demos Docker at PyCon. Docker's daemon, CLI, and container runtime are all Go. <code>docker run</code> spinning up an isolated environment in a second, plus Go's static binaries and easy cross-compile, made software distribution trivial.</> },
   },
   {
-    year: <>2014<small>·06</small></>,
+    year: <>2014<small>-06</small></>,
     zh: { title: <>Kubernetes 第一个 commit</>, desc: <>Google 内部的 Borg 是 C++，但他们决定 K8s 用 Go 重写——理由：Go 简单、并发友好、社区年轻。<strong>K8s 第一个 commit 47,501 行 Go</strong>。云原生黄金十年由此开启。</> },
     en: { title: <>Kubernetes' first commit</>, desc: <>Google's internal Borg was C++, but the team chose Go for the open-source rewrite — citing simplicity, easy concurrency, and a younger community. <strong>The first K8s commit was 47,501 lines of Go</strong>. The cloud-native decade had begun.</> },
   },
   {
-    year: <>2016<small>·08</small></>,
+    year: <>2016<small>-08</small></>,
     zh: { title: <>1.7 — <code>context</code> 进入标准库</>, desc: <>8 月发布。<code>context.Context</code> 成为 Go 服务端代码的事实必备：跨 goroutine 传 deadline / cancel / 请求级 value。今天每一个 Go HTTP handler 第一个参数都是它。</> },
     en: { title: <>1.7 — <code>context</code> in the standard library</>, desc: <>Released in August. <code>context.Context</code> becomes the de-facto first parameter of every Go server-side function: deadlines, cancellation signals, and request-scoped values, propagated across goroutine boundaries.</> },
   },
   {
-    year: <>2018<small>·08</small></>,
+    year: <>2018<small>-08</small></>,
     zh: { title: <>1.11 — Go Modules</>, desc: <>告别七年的 <code>$GOPATH</code> 时代。<code>go mod init</code> + <code>go.mod</code> 文件让依赖管理终于正常起来：版本锁、最小版本选择、不再需要 vendor 拷代码。这是 Go 第二大架构改造，仅次于 1.5 自举。</> },
     en: { title: <>1.11 — Go Modules</>, desc: <>Goodbye to seven years of <code>$GOPATH</code> pain. <code>go mod init</code> + <code>go.mod</code> bring proper dependency management: version pins, minimum-version selection, no more vendoring third-party code by hand. The biggest architectural change after 1.5's self-hosting.</> },
   },
   {
-    year: <>2022<small>·03</small></>,
+    year: <>2022<small>-03</small></>,
     zh: { title: <>1.18 — 终于有泛型</>, desc: <>3 月 15 日。Go 用了 13 年才把泛型加进来。<code>func Map[T, U any](s []T, f func(T) U) []U</code> 终于能写了。之前社区一直在调侃"copy-paste programming"，现在标准库的 <code>slices</code> / <code>maps</code> 包已经是泛型实现。</> },
     en: { title: <>1.18 — generics, finally</>, desc: <>March 15. Go took 13 years to land generics. <code>func Map[T, U any](s []T, f func(T) U) []U</code> finally compiles. The community had been joking about "copy-paste programming"; today the standard <code>slices</code> and <code>maps</code> packages are written using the new generic types.</> },
   },
   {
-    year: <>2024<small>·02</small></>,
+    year: <>2024<small>-02</small></>,
     zh: { title: <>1.22 — <code>{`for i := range 10`}</code></>, desc: <>2 月发布。<code>range</code> 终于能直接遍历整数。同时把困扰 Go 用户多年的 loop variable capture 坑修了——<code>{`for i := range xs { go func() { use(i) }() }`}</code> 现在每个 goroutine 拿到的是不同的 <code>i</code>，不是被共享的同一个变量。</> },
     en: { title: <>1.22 — <code>{`for i := range 10`}</code></>, desc: <>February. <code>range</code> can now iterate over an integer. The same release fixes the long-standing loop-variable capture pitfall — <code>{`for i := range xs { go func() { use(i) }() }`}</code> now gives each goroutine its own <code>i</code>, not a shared one.</> },
   },
   {
-    year: <>2024<small>·08</small></>,
+    year: <>2024<small>-08</small></>,
     zh: { title: <>1.23 — range over function</>, desc: <>用户自定义迭代器进语言。<code>for v := range myIter</code> 可以让任意函数变成可遍历对象。这是 Go 在表达力上的一次明显加码——配合泛型，标准库 <code>iter</code> 包正在长出来。</> },
     en: { title: <>1.23 — range over function</>, desc: <>User-defined iterators land in the language. <code>for v := range myIter</code> turns any function into a rangeable. Combined with generics, the standard <code>iter</code> package is starting to grow.</> },
   },
   {
-    year: <>2025<small>·03</small></>, highlight: true,
+    year: <>2025<small>-03</small></>, highlight: true,
     zh: { title: <>Project Corsa — Microsoft 用 Go 重写 tsc</>, desc: <>Anders Hejlsberg（TypeScript 之父、当年 Turbo Pascal / C# 设计师）亲自宣布把整个 TypeScript 编译器用 <strong>Go</strong> 重写。VS Code 仓库 type-check 时间 <strong>78 秒 → 7.5 秒</strong>，10×。这可能是 Go 史上最大牌的背书：JS 圈的核心工具链从此跑在 Go 上。</> },
     en: { title: <>Project Corsa — Microsoft rewrites tsc in Go</>, desc: <>Anders Hejlsberg (creator of TypeScript and, before that, Turbo Pascal and C#) personally announces porting the entire TypeScript compiler to <strong>Go</strong>. Type-checking the VS Code repo drops from <strong>78 seconds to 7.5</strong> — a 10× speedup. Probably the biggest external endorsement Go has ever received: the JS world's core toolchain now runs on Go.</> },
   },
@@ -302,19 +302,19 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.docker.com', highlight: true,
     zhName: 'Docker', enName: 'Docker',
-    zhNote: '2013 · 容器化革命', enNote: '2013 · containerization',
+    zhNote: '2013，容器化革命', enNote: '2013, containerization',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="50" width="14" height="14" fill="#2496ED"/><rect x="26" y="50" width="14" height="14" fill="#2496ED"/><rect x="42" y="50" width="14" height="14" fill="#2496ED"/><rect x="58" y="50" width="14" height="14" fill="#2496ED"/><rect x="26" y="34" width="14" height="14" fill="#2496ED"/><rect x="42" y="34" width="14" height="14" fill="#2496ED"/><rect x="58" y="34" width="14" height="14" fill="#2496ED"/><rect x="42" y="18" width="14" height="14" fill="#2496ED"/><path d="M76 52 Q88 48 90 60 Q86 70 74 66" fill="#2496ED"/></svg>,
   },
   {
     href: 'https://kubernetes.io', highlight: true,
     zhName: 'Kubernetes', enName: 'Kubernetes',
-    zhNote: '2014 · 容器编排标准', enNote: '2014 · orchestration',
+    zhNote: '2014，容器编排标准', enNote: '2014, orchestration',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><polygon points="50,10 85,30 85,70 50,90 15,70 15,30" fill="#326CE5"/><polygon points="50,25 72,38 72,62 50,75 28,62 28,38" fill="none" stroke="#fff" strokeWidth="2.5"/><circle cx="50" cy="50" r="6" fill="#fff"/><line x1="50" y1="25" x2="50" y2="44" stroke="#fff" strokeWidth="2"/><line x1="72" y1="38" x2="55" y2="48" stroke="#fff" strokeWidth="2"/><line x1="72" y1="62" x2="55" y2="52" stroke="#fff" strokeWidth="2"/><line x1="50" y1="75" x2="50" y2="56" stroke="#fff" strokeWidth="2"/><line x1="28" y1="62" x2="45" y2="52" stroke="#fff" strokeWidth="2"/><line x1="28" y1="38" x2="45" y2="48" stroke="#fff" strokeWidth="2"/></svg>,
   },
   {
     href: 'https://www.terraform.io', highlight: true,
     zhName: 'Terraform', enName: 'Terraform',
-    zhNote: 'HashiCorp · IaC 标杆', enNote: 'HashiCorp · IaC standard',
+    zhNote: 'HashiCorp，IaC 标杆', enNote: 'HashiCorp, IaC standard',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><polygon points="20,30 50,12 50,40 20,58" fill="#7B42BC"/><polygon points="50,12 80,30 80,58 50,40" fill="#623CE4"/><polygon points="20,62 50,44 50,72 20,90" fill="#5C4EE5"/><polygon points="50,44 80,62 80,90 50,72" fill="#4040B2"/></svg>,
   },
   {
@@ -326,19 +326,19 @@ const PROJECTS: Project[] = [
   {
     href: 'https://prometheus.io',
     zhName: 'Prometheus', enName: 'Prometheus',
-    zhNote: '监控告警 · CNCF 毕业', enNote: 'monitoring · CNCF graduated',
+    zhNote: '监控告警，CNCF 毕业', enNote: 'monitoring, CNCF graduated',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="55" r="38" fill="#E6522C"/><path d="M50 18 L62 32 L50 26 L38 32 Z" fill="#E6522C"/><rect x="32" y="62" width="36" height="6" fill="#fff"/><circle cx="50" cy="55" r="4" fill="#fff"/></svg>,
   },
   {
     href: 'https://grafana.com',
     zhName: 'Grafana', enName: 'Grafana',
-    zhNote: '可视化面板 · Go 后端', enNote: 'dashboards · Go backend',
+    zhNote: '可视化面板，Go 后端', enNote: 'dashboards, Go backend',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M50 12 L72 26 V58 L50 72 L28 58 V26 Z" fill="#F46800"/><circle cx="50" cy="42" r="14" fill="#FFA800"/><circle cx="50" cy="42" r="6" fill="#F46800"/></svg>,
   },
   {
     href: 'https://www.cockroachlabs.com',
     zhName: 'CockroachDB', enName: 'CockroachDB',
-    zhNote: '分布式 SQL · Go 写', enNote: 'distributed SQL · Go',
+    zhNote: '分布式 SQL，Go 写', enNote: 'distributed SQL, Go',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="42" fill="#6933FF"/><path d="M30 60 Q50 30 70 60 M40 55 L40 75 M60 55 L60 75 M50 50 L50 80" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round"/></svg>,
   },
   {
@@ -356,7 +356,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://etcd.io',
     zhName: 'etcd', enName: 'etcd',
-    zhNote: 'K8s 状态存储 · Raft', enNote: 'K8s state store · Raft',
+    zhNote: 'K8s 状态存储，Raft', enNote: 'K8s state store, Raft',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="42" fill="#419EDA"/><path d="M30 38 H70 V44 H30 Z M30 48 H70 V54 H30 Z M30 58 H70 V64 H30 Z" fill="#fff"/></svg>,
   },
   {
@@ -368,18 +368,18 @@ const PROJECTS: Project[] = [
   {
     href: 'https://github.com/microsoft/typescript-go',
     zhName: 'tsgo', enName: 'tsgo',
-    zhNote: '2025 · TS 7 编译器 (Go)', enNote: '2025 · TS 7 compiler (Go)',
+    zhNote: '2025，TS 7 编译器 (Go)', enNote: '2025, TS 7 compiler (Go)',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#3178C6"/><path fill="#fff" d="M22 45v5h11v32h6V50h11v-5zm46 30c-3 0-6-1-8-3l4-3c1 2 3 2 5 2s3-1 3-3c0-1-1-2-4-3-5-2-8-4-8-9 0-5 4-8 9-8 4 0 6 1 8 4l-4 3c-1-2-3-2-4-2-2 0-3 1-3 2 0 2 1 2 4 4 5 1 8 4 8 8 0 5-4 8-10 8z"/><path d="M76 70 L92 86 M88 86 H92 V82" stroke="#FDDD00" strokeWidth="3" fill="none"/></svg>,
   },
 ];
 
 interface InfraTool { name: string; zhDesc: string; enDesc: string }
 const INFRA_TOOLS: InfraTool[] = [
-  { name: 'Docker',       zhDesc: '容器引擎 · 2013',       enDesc: 'container engine · 2013' },
-  { name: 'Kubernetes',   zhDesc: '容器编排 · 2014',       enDesc: 'orchestration · 2014' },
-  { name: 'Terraform',    zhDesc: 'HashiCorp · IaC',       enDesc: 'HashiCorp · IaC' },
-  { name: 'Prometheus',   zhDesc: '监控告警 · CNCF',       enDesc: 'monitoring · CNCF' },
-  { name: 'Grafana',      zhDesc: '可视化 · Go 后端',      enDesc: 'dashboards · Go backend' },
+  { name: 'Docker',       zhDesc: '容器引擎，2013',       enDesc: 'container engine, 2013' },
+  { name: 'Kubernetes',   zhDesc: '容器编排，2014',       enDesc: 'orchestration, 2014' },
+  { name: 'Terraform',    zhDesc: 'HashiCorp，IaC',       enDesc: 'HashiCorp, IaC' },
+  { name: 'Prometheus',   zhDesc: '监控告警，CNCF',       enDesc: 'monitoring, CNCF' },
+  { name: 'Grafana',      zhDesc: '可视化，Go 后端',      enDesc: 'dashboards, Go backend' },
   { name: 'etcd',         zhDesc: 'K8s 状态存储',          enDesc: 'K8s state store' },
   { name: 'Containerd',   zhDesc: '容器 runtime',          enDesc: 'container runtime' },
   { name: 'Helm',         zhDesc: 'K8s 包管理',            enDesc: 'K8s package manager' },
@@ -411,15 +411,15 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2025-03</>, hot: true, big: true,
+    tag: <>HOT 2025-03</>, hot: true, big: true,
     zh: {
       title: <>Project Corsa / TypeScript 7</>,
       body: (<>
         <p>Anders Hejlsberg 团队把整个 <code>tsc</code> 用 Go 重写。VS Code 仓库 type-check 时间：<strong>78 秒 → 7.5 秒</strong>。内存降 ~3×。靠的是 Go 原生编译 + goroutine 让<strong>跨模块并行 type-check</strong>变得直接。</p>
         <p>更深的意义：JS 生态长期被"语言自举"绑架——编译器自己用 JS 写、自己慢慢编译自己。换 Go 之后启动慢、内存高一并解决。同时这是 Go 在<strong>"系统编程而不是云原生"</strong>这层的一次硬证明：连写编译器它都行。</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label">tsc (TS 5.x · JS)</span><span className="bar-val">78s</span></div>
-          <div className="bar bar-new"><span className="bar-label">tsgo (TS 7 · Go)</span><span className="bar-val">7.5s</span></div>
+          <div className="bar bar-old"><span className="bar-label">tsc (TS 5.x, JS)</span><span className="bar-val">78s</span></div>
+          <div className="bar bar-new"><span className="bar-label">tsgo (TS 7, Go)</span><span className="bar-val">7.5s</span></div>
         </div>
       </>),
     },
@@ -429,8 +429,8 @@ const FUTURE_CARDS: FutureCard[] = [
         <p>The Anders Hejlsberg team rewrote <code>tsc</code> entirely in Go. Type-checking the VS Code codebase: <strong>78s → 7.5s</strong>; memory ~3× lower. Parallel cross-module type-checking via goroutines is what unlocks the gain.</p>
         <p>The bigger story: the JavaScript ecosystem's "language self-hosts its compiler" tradition was broken by a more systems-friendly language. The slow startup and high memory inherent to JS-hosted tooling are fixed in one move. Go has now proven itself <strong>not only as a cloud-native language but as a language for writing other languages' tooling</strong>.</p>
         <div className="bar-compare">
-          <div className="bar bar-old"><span className="bar-label">tsc (TS 5.x · JS)</span><span className="bar-val">78s</span></div>
-          <div className="bar bar-new"><span className="bar-label">tsgo (TS 7 · Go)</span><span className="bar-val">7.5s</span></div>
+          <div className="bar bar-old"><span className="bar-label">tsc (TS 5.x, JS)</span><span className="bar-val">78s</span></div>
+          <div className="bar bar-new"><span className="bar-label">tsgo (TS 7, Go)</span><span className="bar-val">7.5s</span></div>
         </div>
       </>),
     },
@@ -457,8 +457,8 @@ const FUTURE_CARDS: FutureCard[] = [
   },
   {
     tag: 'VERSION',
-    zh: { title: <>Go 1.26 · 2026-02 发布</>, body: <p>2026 年 2 月发布。每个版本 6 个月一发，<strong>Go 1 兼容性承诺</strong>从 2012 年保到现在没破——你 14 年前写的 Go 代码在 1.26 里不改一行直接编译。这是企业 long-term bet 的最大底气。</p> },
-    en: { title: <>Go 1.26 · February 2026</>, body: <p>Released in February 2026 on the usual six-month cycle. The <strong>Go 1 compatibility promise</strong> from 2012 still holds — your 14-year-old Go code compiles unchanged on 1.26. That's why long-term enterprise bets are comfortable with Go.</p> },
+    zh: { title: <>Go 1.26，2026-02 发布</>, body: <p>2026 年 2 月发布。每个版本 6 个月一发，<strong>Go 1 兼容性承诺</strong>从 2012 年保到现在没破——你 14 年前写的 Go 代码在 1.26 里不改一行直接编译。这是企业 long-term bet 的最大底气。</p> },
+    en: { title: <>Go 1.26, February 2026</>, body: <p>Released in February 2026 on the usual six-month cycle. The <strong>Go 1 compatibility promise</strong> from 2012 still holds — your 14-year-old Go code compiles unchanged on 1.26. That's why long-term enterprise bets are comfortable with Go.</p> },
   },
 ];
 
@@ -506,7 +506,7 @@ export default function GoIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2007 — 2026 · Google · Griesemer + Pike + Thompson</div>
+            <div className="hero-tag">// 2007 — 2026, Google, Griesemer + Pike + Thompson</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="go" size={44} /></div>
               <h1 className="dev-page-title">Go</h1>
@@ -532,7 +532,7 @@ export default function GoIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">10<small>×</small></span>
-                <span className="stat-label"><L zh={<>2025 重写 TS 编译器<br /><em>Project Corsa · tsgo</em></>} en={<>2025: rewrites the TS compiler<br /><em>Project Corsa · tsgo</em></>} /></span>
+                <span className="stat-label"><L zh={<>2025 重写 TS 编译器<br /><em>Project Corsa，tsgo</em></>} en={<>2025: rewrites the TS compiler<br /><em>Project Corsa, tsgo</em></>} /></span>
               </div>
             </div>
 
@@ -731,7 +731,7 @@ export default function GoIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Rob Pike</span>
-                <span className="quote-context"><L zh={'Go 共同设计者 · "Less is exponentially more" · 2012'} en={'co-designer of Go · "Less is exponentially more" · 2012'} /></span>
+                <span className="quote-context"><L zh={'Go 共同设计者，"Less is exponentially more"，2012'} en={'co-designer of Go, "Less is exponentially more", 2012'} /></span>
               </footer>
             </blockquote>
 
@@ -763,7 +763,7 @@ export default function GoIntroPage() {
             </div>
 
             <div className="spotlight">
-              <div className="spotlight-tag">SPOTLIGHT · 2025</div>
+              <div className="spotlight-tag">SPOTLIGHT, 2025</div>
               <div className="spotlight-grid">
                 <div>
                   <h3>Project Corsa <span className="spotlight-meta">— <L zh="TypeScript 7 用 Go 重写" en="TypeScript 7 rewritten in Go" /></span></h3>
@@ -815,7 +815,7 @@ export default function GoIntroPage() {
             </div>
 
             <div className="ai-tools">
-              <h3 className="ai-tools-h"><L zh="云原生 / 基础设施 · 几乎一边倒地选了 Go" en="Cloud-native and infra · almost universally Go" /></h3>
+              <h3 className="ai-tools-h"><L zh="云原生 / 基础设施，几乎一边倒地选了 Go" en="Cloud-native and infra, almost universally Go" /></h3>
               <div className="ai-tools-grid">
                 {INFRA_TOOLS.map((t, i) => (
                   <div className="ai-tool" key={i}>
@@ -898,18 +898,18 @@ export default function GoIntroPage() {
               </thead>
               <tbody>
                 {[
-                  { k: <L zh="类型系统" en="Type system" />,           go: <L zh="静态 · 结构化 interface · 推断" en="Static · structural interface · inferred" />,        java: <L zh="静态 · 名义类型 · 继承" en="Static · nominal · inheritance" />,            node: <L zh="动态（TS 加静态层）" en="Dynamic (TS adds a static layer)" /> },
+                  { k: <L zh="类型系统" en="Type system" />,           go: <L zh="静态，结构化 interface，推断" en="Static, structural interface, inferred" />,        java: <L zh="静态，名义类型，继承" en="Static, nominal, inheritance" />,            node: <L zh="动态（TS 加静态层）" en="Dynamic (TS adds a static layer)" /> },
                   { k: <L zh="启动时间" en="Startup time" />,           go: <L zh="毫秒" en="milliseconds" />,                                            java: <L zh="秒级（GraalVM 原生镜像可降到毫秒）" en="seconds (GraalVM native-image: ms)" />, node: <L zh="百毫秒" en="~hundreds of ms" /> },
-                  { k: <L zh="并发模型" en="Concurrency" />,             go: <L zh="goroutine + channel · CSP" en="goroutines + channels · CSP" />,         java: <L zh="线程 + 虚拟线程（JDK 21+）" en="threads + virtual threads (JDK 21+)" />,    node: <L zh="单线程事件循环 · 异步 I/O" en="single-threaded event loop · async I/O" /> },
-                  { k: <L zh="10 万并发连接" en="100k connections" />,    go: <L zh="~ 200MB 内存（goroutine 2KB）" en="~ 200MB RAM (goroutines, 2KB)" />,         java: <L zh="~ 100GB（OS 线程 1MB / 个）" en="~ 100GB (OS threads, 1MB each)" />,        node: <L zh="事件循环不阻塞 · 但 CPU 密集卡" en="event loop fine · CPU-bound stalls" /> },
-                  { k: <L zh="部署" en="Deployment" />,                  go: <L zh={<>单静态二进制 · <code>FROM scratch</code> 5MB</>} en={<>single static binary · <code>FROM scratch</code> ~5MB</>} />, java: <L zh="JAR + JVM · ~ 200MB 镜像" en="JAR + JVM · ~ 200MB image" />,                node: <L zh="node_modules + Node · ~ 300MB" en="node_modules + Node · ~ 300MB" /> },
-                  { k: <L zh="泛型" en="Generics" />,                    go: <L zh="2022 才加（1.18）· 用得克制" en="since 2022 (1.18) · used sparingly" />,        java: <L zh="2004 起 · 类型擦除" en="since 2004 · type erasure" />,                     node: <L zh="TS 才有 · JS 没有" en="only in TS · not in JS itself" /> },
-                  { k: <L zh="错误处理" en="Error handling" />,           go: <L zh={<>返回值 <code>err != nil</code></>} en={<>return value <code>err != nil</code></>} />,                                  java: <L zh="异常 try/catch · checked exception" en="exceptions · checked exceptions" />,  node: <L zh="异常 + Promise.catch" en="exceptions + Promise.catch" /> },
-                  { k: <L zh="包管理" en="Package management" />,         go: <L zh={<><code>go mod</code> · 内置</>} en={<><code>go mod</code> · built-in</>} />,                                       java: <L zh="Maven / Gradle · 配置重" en="Maven / Gradle · heavy config" />,            node: <L zh="npm / pnpm · 生态最大但 lockfile 痛" en="npm / pnpm · biggest ecosystem, lockfile pain" /> },
-                  { k: <L zh="云原生场景" en="Cloud-native" />,           go: <L zh="事实标准 · K8s / Docker / Terraform" en="de-facto standard · K8s / Docker / Terraform" />,           java: <L zh="Spring Cloud / Quarkus 强" en="Spring Cloud / Quarkus" />,                  node: <L zh="主要在边缘 / API 网关" en="edge / API gateways" /> },
-                  { k: <L zh="语言规范长度" en="Spec size" />,            go: <L zh="极短 · 25 关键字" en="tiny · 25 keywords" />,                              java: <L zh="巨长 · 50+ 关键字 + JEP 持续加" en="large · 50+ keywords + ongoing JEPs" />,    node: <L zh="JS 标准本身就大" en="JS spec itself is large" /> },
+                  { k: <L zh="并发模型" en="Concurrency" />,             go: <L zh="goroutine + channel，CSP" en="goroutines + channels, CSP" />,         java: <L zh="线程 + 虚拟线程（JDK 21+）" en="threads + virtual threads (JDK 21+)" />,    node: <L zh="单线程事件循环，异步 I/O" en="single-threaded event loop, async I/O" /> },
+                  { k: <L zh="10 万并发连接" en="100k connections" />,    go: <L zh="~ 200MB 内存（goroutine 2KB）" en="~ 200MB RAM (goroutines, 2KB)" />,         java: <L zh="~ 100GB（OS 线程 1MB / 个）" en="~ 100GB (OS threads, 1MB each)" />,        node: <L zh="事件循环不阻塞，但 CPU 密集卡" en="event loop fine, CPU-bound stalls" /> },
+                  { k: <L zh="部署" en="Deployment" />,                  go: <L zh={<>单静态二进制 <code>FROM scratch</code> 5MB</>} en={<>single static binary <code>FROM scratch</code> ~5MB</>} />, java: <L zh="JAR + JVM，~ 200MB 镜像" en="JAR + JVM, ~ 200MB image" />,                node: <L zh="node_modules + Node，~ 300MB" en="node_modules + Node, ~ 300MB" /> },
+                  { k: <L zh="泛型" en="Generics" />,                    go: <L zh="2022 才加（1.18），用得克制" en="since 2022 (1.18), used sparingly" />,        java: <L zh="2004 起，类型擦除" en="since 2004, type erasure" />,                     node: <L zh="TS 才有，JS 没有" en="only in TS, not in JS itself" /> },
+                  { k: <L zh="错误处理" en="Error handling" />,           go: <L zh={<>返回值 <code>err != nil</code></>} en={<>return value <code>err != nil</code></>} />,                                  java: <L zh="异常 try/catch，checked exception" en="exceptions, checked exceptions" />,  node: <L zh="异常 + Promise.catch" en="exceptions + Promise.catch" /> },
+                  { k: <L zh="包管理" en="Package management" />,         go: <L zh={<><code>go mod</code> 内置</>} en={<><code>go mod</code> built-in</>} />,                                       java: <L zh="Maven / Gradle，配置重" en="Maven / Gradle, heavy config" />,            node: <L zh="npm / pnpm，生态最大但 lockfile 痛" en="npm / pnpm, biggest ecosystem, lockfile pain" /> },
+                  { k: <L zh="云原生场景" en="Cloud-native" />,           go: <L zh="事实标准，K8s / Docker / Terraform" en="de-facto standard, K8s / Docker / Terraform" />,           java: <L zh="Spring Cloud / Quarkus 强" en="Spring Cloud / Quarkus" />,                  node: <L zh="主要在边缘 / API 网关" en="edge / API gateways" /> },
+                  { k: <L zh="语言规范长度" en="Spec size" />,            go: <L zh="极短，25 关键字" en="tiny, 25 keywords" />,                              java: <L zh="巨长，50+ 关键字 + JEP 持续加" en="large, 50+ keywords + ongoing JEPs" />,    node: <L zh="JS 标准本身就大" en="JS spec itself is large" /> },
                   { k: <L zh="团队 onboard" en="Onboarding" />,           go: <L zh="~ 1 周" en="~ 1 week" />,                                                java: <L zh="~ 1 月" en="~ 1 month" />,                                                  node: <L zh="~ 2 周（含 TS 学习）" en="~ 2 weeks (incl. TS)" /> },
-                  { k: <L zh="成熟生态" en="Mature ecosystem" />,         go: <L zh="云原生 / DevOps / CLI 强" en="cloud-native / DevOps / CLIs" />,             java: <L zh="企业级 / 金融 / Hadoop 强" en="enterprise / finance / Hadoop" />,           node: <L zh="前后端共享 · npm 最大" en="full-stack JS · npm" /> },
+                  { k: <L zh="成熟生态" en="Mature ecosystem" />,         go: <L zh="云原生 / DevOps / CLI 强" en="cloud-native / DevOps / CLIs" />,             java: <L zh="企业级 / 金融 / Hadoop 强" en="enterprise / finance / Hadoop" />,           node: <L zh="前后端共享，npm 最大" en="full-stack JS, npm" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -960,7 +960,7 @@ export default function GoIntroPage() {
             <div className="footer-col">
               <h4><L zh="关键阅读" en="Key reading" /></h4>
               <ul>
-                <li><a href="https://go.dev/talks/2012/splash.article" target="_blank" rel="noopener">Pike · "Less is exponentially more"</a></li>
+                <li><a href="https://go.dev/talks/2012/splash.article" target="_blank" rel="noopener">Pike, "Less is exponentially more"</a></li>
                 <li><a href="https://devblogs.microsoft.com/typescript/typescript-native-port/" target="_blank" rel="noopener">A 10× Faster TypeScript</a></li>
                 <li><a href="https://go.dev/blog/gopher" target="_blank" rel="noopener"><L zh="Gopher 吉祥物的故事" en="The Gopher mascot story" /></a></li>
                 <li><a href="https://go.dev/doc/go1compat" target="_blank" rel="noopener">Go 1 Compatibility Promise</a></li>
@@ -987,7 +987,7 @@ export default function GoIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="go" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文导览 · 资料截至 2026-05" en="A single-page guided tour · current as of 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文导览，资料截至 2026-05" en="A single-page guided tour, current as of 2026-05" /></p>
               <p className="footer-line dim"><code>{`go func() { fmt.Println("simplicity") }()`}</code></p>
             </div>
           </div>

@@ -21,14 +21,14 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1970<small>·06</small></>, highlight: true,
+    year: <>1970<small>-06</small></>, highlight: true,
     zh: { title: <>Codd 发表关系模型论文</>, desc: <>Edgar F. Codd 在 IBM San Jose 写出 <strong>"A Relational Model of Data for Large Shared Data Banks"</strong> (CACM 1970-06)。一篇 11 页论文把数据从层次/网状模型拉到关系代数。<em>SQL 之前还没有 SQL, 但这就是它的种子</em>。</> },
     en: { title: <>Codd publishes the relational model</>, desc: <>At IBM San Jose, Edgar F. Codd publishes <strong>"A Relational Model of Data for Large Shared Data Banks"</strong> (CACM, June 1970). Eleven pages lift data from hierarchical / network models into relational algebra. <em>No SQL yet — but this is its seed</em>.</> },
   },
   {
     year: <>1973<small>—74</small></>,
-    zh: { title: <>System R · SEQUEL 被设计</>, desc: <>IBM <strong>System R</strong> 项目中, <strong>Donald Chamberlin</strong> 与 <strong>Raymond Boyce</strong> 设计 <strong>SEQUEL</strong> (Structured English Query Language)——一门给"非数学家也能查关系数据库"的语言。后来因商标冲突改名 <strong>SQL</strong>。Boyce 1974 年早逝, 35 岁。</> },
-    en: { title: <>System R · SEQUEL is designed</>, desc: <>Inside IBM's <strong>System R</strong> project, <strong>Donald Chamberlin</strong> and <strong>Raymond Boyce</strong> design <strong>SEQUEL</strong> (Structured English Query Language) — a language to let non-mathematicians query relational data. Renamed <strong>SQL</strong> over a trademark clash. Boyce dies in 1974 at age 35.</> },
+    zh: { title: <>System R，SEQUEL 被设计</>, desc: <>IBM <strong>System R</strong> 项目中, <strong>Donald Chamberlin</strong> 与 <strong>Raymond Boyce</strong> 设计 <strong>SEQUEL</strong> (Structured English Query Language)——一门给"非数学家也能查关系数据库"的语言。后来因商标冲突改名 <strong>SQL</strong>。Boyce 1974 年早逝, 35 岁。</> },
+    en: { title: <>System R, SEQUEL is designed</>, desc: <>Inside IBM's <strong>System R</strong> project, <strong>Donald Chamberlin</strong> and <strong>Raymond Boyce</strong> design <strong>SEQUEL</strong> (Structured English Query Language) — a language to let non-mathematicians query relational data. Renamed <strong>SQL</strong> over a trademark clash. Boyce dies in 1974 at age 35.</> },
   },
   {
     year: '1979', highlight: true,
@@ -51,7 +51,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>SQL-92 — the baseline most people still learn</>, desc: <><strong>SQL-92</strong> is the most consequential version in history: explicit <code>JOIN</code> syntax (INNER / LEFT / RIGHT / FULL), <code>VARCHAR</code>, <code>DATETIME</code>, three-valued <code>NULL</code> logic all settle here. <em>Even in 2026, most textbooks still teach this version</em>.</> },
   },
   {
-    year: <>1996<small>·07</small></>, highlight: true,
+    year: <>1996<small>-07</small></>, highlight: true,
     zh: { title: <>PostgreSQL 1.0</>, desc: <>UC Berkeley 的 <strong>POSTGRES</strong> (Michael Stonebraker, 1986) 在 1995 年加上 SQL 接口、改名 <strong>Postgres95</strong>, 1996 年 7 月再改名 <strong>PostgreSQL</strong> 1.0。开源, BSD-style 协议。<em>30 年后, 它是开源 SQL 的事实之王</em>。</> },
     en: { title: <>PostgreSQL 1.0</>, desc: <>Michael Stonebraker's <strong>POSTGRES</strong> project at UC Berkeley (1986) gains a SQL frontend in 1995 — renamed <strong>Postgres95</strong> — and ships as <strong>PostgreSQL</strong> 1.0 in July 1996. Open source, BSD-style licence. <em>Thirty years later it is the de-facto king of open-source SQL</em>.</> },
   },
@@ -66,7 +66,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>SQL:1999 — CTEs, triggers, OLAP, regex</>, desc: <>A big version: <strong>recursive CTEs</strong>, triggers, OLAP aggregates (<code>ROLLUP</code> / <code>CUBE</code>), regex, object types. <em>Vendors had most of it; the standard merely caught up</em>. But <strong>recursive CTE</strong> was a genuine novelty and defined a whole shape of query.</> },
   },
   {
-    year: <>2000<small>·08</small></>, highlight: true,
+    year: <>2000<small>-08</small></>, highlight: true,
     zh: { title: <>SQLite 1.0 (D. Richard Hipp)</>, desc: <>D. Richard Hipp 在 <strong>Hwaci</strong> 公司给美军 DDG-79 战舰写嵌入式 SQL。<em>没有服务器, 整库一个文件, 公共领域协议</em>。后来变成<strong>地球上部署量最大的数据库</strong>: 每台手机、每个浏览器、每架飞机的电控里都有。</> },
     en: { title: <>SQLite 1.0 (D. Richard Hipp)</>, desc: <>D. Richard Hipp at <strong>Hwaci</strong> writes an embedded SQL engine for the US Navy's DDG-79 destroyer. <em>No server, one file per database, public-domain licence</em>. It quietly becomes the <strong>most-deployed database on Earth</strong> — every phone, every browser, every aircraft avionics box.</> },
   },
@@ -78,7 +78,7 @@ const HISTORY: HistoryItem[] = [
   {
     year: '2008',
     zh: { title: <>Sun 收购 MySQL / NoSQL 起浪</>, desc: <>Sun 以 <strong>10 亿美金</strong>收 MySQL AB。两年后 Oracle 又收 Sun。Monty 看不下去, fork 出 <strong>MariaDB</strong> (2009)。同期 <strong>NoSQL</strong> 浪起来了: MongoDB / Cassandra / Couchbase / Redis—— "<em>Schemas are dead</em>"。</> },
-    en: { title: <>Sun acquires MySQL · the NoSQL wave</>, desc: <>Sun buys MySQL AB for <strong>$1B</strong>. Two years later Oracle buys Sun. Monty walks and forks <strong>MariaDB</strong> (2009). Meanwhile <strong>NoSQL</strong> takes off: MongoDB / Cassandra / Couchbase / Redis — "<em>Schemas are dead</em>" was the slogan.</> },
+    en: { title: <>Sun acquires MySQL, the NoSQL wave</>, desc: <>Sun buys MySQL AB for <strong>$1B</strong>. Two years later Oracle buys Sun. Monty walks and forks <strong>MariaDB</strong> (2009). Meanwhile <strong>NoSQL</strong> takes off: MongoDB / Cassandra / Couchbase / Redis — "<em>Schemas are dead</em>" was the slogan.</> },
   },
   {
     year: '2012',
@@ -267,7 +267,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⊜',
     zh: { title: <>一份语言, N 个引擎</>, desc: <><strong>同一句 SELECT</strong> 在 PostgreSQL (行存 OLTP) / ClickHouse (列存 OLAP) / SQLite (嵌入) / Spanner (分布) 跑都能出结果——<em>引擎换了, SQL 没变</em>。这是 SQL 作为"通用接口"的真力量。<strong>切引擎不用重写应用代码</strong>。</> },
     en: { title: <>One language, N engines</>, desc: <>The <strong>same SELECT</strong> runs against PostgreSQL (row-store OLTP) / ClickHouse (column-store OLAP) / SQLite (embedded) / Spanner (distributed) — <em>the engine changes, the SQL doesn't</em>. This is SQL's real power as a universal interface: <strong>swap engines without rewriting application code</strong>.</> },
-    code: <><span className="cl-c">-- portable across:</span>{'\n'}<span className="cl-c">-- · PostgreSQL  (row OLTP)</span>{'\n'}<span className="cl-c">-- · ClickHouse  (column OLAP)</span>{'\n'}<span className="cl-c">-- · SQLite      (embedded)</span>{'\n'}<span className="cl-c">-- · DuckDB      (analytical)</span>{'\n'}<span className="cl-c">-- · BigQuery    (cloud DW)</span></>,
+    code: <><span className="cl-c">-- portable across:</span>{'\n'}<span className="cl-c">--, PostgreSQL  (row OLTP)</span>{'\n'}<span className="cl-c">--, ClickHouse  (column OLAP)</span>{'\n'}<span className="cl-c">--, SQLite      (embedded)</span>{'\n'}<span className="cl-c">--, DuckDB      (analytical)</span>{'\n'}<span className="cl-c">--, BigQuery    (cloud DW)</span></>,
   },
   {
     icon: '⊛',
@@ -279,7 +279,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⊠',
     zh: { title: <>"ORM 替代 SQL" → "SQL 替代 ORM"</>, desc: <>2010s 大家试 Hibernate / ActiveRecord / Django ORM / Eloquent——"<em>不用写 SQL 啦</em>"。2020s 大家又开始写原生 SQL: <strong>sqlc</strong> (Go), <strong>sqlx</strong> (Rust), <strong>Drizzle</strong> (TS), <strong>jOOQ</strong> (Java)。<em>潮水退两次, SQL 还在那</em>。</> },
     en: { title: <>"ORMs will replace SQL" → "SQL replaced the ORM"</>, desc: <>In the 2010s everyone tried Hibernate / ActiveRecord / Django ORM / Eloquent — "<em>finally no more SQL</em>". In the 2020s everyone is writing raw SQL again, just type-checked: <strong>sqlc</strong> (Go), <strong>sqlx</strong> (Rust), <strong>Drizzle</strong> (TS), <strong>jOOQ</strong> (Java). <em>The tide came in twice; the SQL was still there</em>.</> },
-    code: <><span className="cl-c">-- 2014 (Hibernate):</span>{'\n'}<span className="cl-c">session.createCriteria(User.class)...</span>{'\n\n'}<span className="cl-c">-- 2026 (Drizzle / sqlc):</span>{'\n'}<span className="cl-c">-- write the SQL · get typed rows</span>{'\n'}<span className="cl-k">SELECT</span> id, name <span className="cl-k">FROM</span> users <span className="cl-k">WHERE</span> ...</>,
+    code: <><span className="cl-c">-- 2014 (Hibernate):</span>{'\n'}<span className="cl-c">session.createCriteria(User.class)...</span>{'\n\n'}<span className="cl-c">-- 2026 (Drizzle / sqlc):</span>{'\n'}<span className="cl-c">-- write the SQL, get typed rows</span>{'\n'}<span className="cl-k">SELECT</span> id, name <span className="cl-k">FROM</span> users <span className="cl-k">WHERE</span> ...</>,
   },
 ];
 
@@ -297,19 +297,19 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.postgresql.org', highlight: true,
     zhName: 'PostgreSQL', enName: 'PostgreSQL',
-    zhNote: '开源 SQL 之王 · 1996—', enNote: 'King of open-source SQL · 1996—',
+    zhNote: '开源 SQL 之王，1996—', enNote: 'King of open-source SQL, 1996—',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0A1014"/><ellipse cx="50" cy="36" rx="28" ry="8" fill="none" stroke="#336791" strokeWidth="4"/><path d="M22 36 V64 Q22 76 50 76 Q78 76 78 64 V36" fill="none" stroke="#336791" strokeWidth="4"/></svg>,
   },
   {
     href: 'https://www.mysql.com', highlight: true,
     zhName: 'MySQL', enName: 'MySQL',
-    zhNote: 'LAMP 时代的 M · Oracle 持有', enNote: 'The M in LAMP · owned by Oracle',
+    zhNote: 'LAMP 时代的 M，Oracle 持有', enNote: 'The M in LAMP, owned by Oracle',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#00758F"/><path d="M22 64 Q34 38 50 50 Q60 58 70 38 Q80 30 86 36" stroke="#fff" strokeWidth="4" fill="none" strokeLinecap="round"/><circle cx="48" cy="52" r="3" fill="#F29111"/></svg>,
   },
   {
     href: 'https://mariadb.org',
     zhName: 'MariaDB', enName: 'MariaDB',
-    zhNote: 'Monty fork · 2009—', enNote: 'Monty fork · 2009—',
+    zhNote: 'Monty fork，2009—', enNote: 'Monty fork, 2009—',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1F305F"/><path d="M22 70 Q30 30 50 32 Q72 34 78 70" stroke="#C9A55C" strokeWidth="4" fill="none"/><circle cx="50" cy="48" r="6" fill="#C9A55C"/></svg>,
   },
   {
@@ -321,7 +321,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.microsoft.com/sql-server',
     zhName: 'MS SQL Server', enName: 'MS SQL Server',
-    zhNote: '企业 SQL · 1989—', enNote: 'Enterprise SQL · 1989—',
+    zhNote: '企业 SQL，1989—', enNote: 'Enterprise SQL, 1989—',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#A91D22"/><text x="50" y="60" textAnchor="middle" fill="#fff" fontSize="22" fontWeight="700" fontFamily="monospace">MS</text></svg>,
   },
   {
@@ -333,25 +333,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.snowflake.com', highlight: true,
     zhName: 'Snowflake', enName: 'Snowflake',
-    zhNote: '云数仓 · 2014—', enNote: 'Cloud DW · 2014—',
+    zhNote: '云数仓，2014—', enNote: 'Cloud DW, 2014—',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0A1014"/><g stroke="#29B5E8" strokeWidth="3" strokeLinecap="round"><line x1="50" y1="18" x2="50" y2="82"/><line x1="22" y1="50" x2="78" y2="50"/><line x1="30" y1="30" x2="70" y2="70"/><line x1="70" y1="30" x2="30" y2="70"/></g></svg>,
   },
   {
     href: 'https://cloud.google.com/bigquery',
     zhName: 'BigQuery', enName: 'BigQuery',
-    zhNote: 'Google · 无服务器仓库', enNote: 'Google · serverless warehouse',
+    zhNote: 'Google，无服务器仓库', enNote: 'Google, serverless warehouse',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0A1014"/><circle cx="50" cy="50" r="22" fill="none" stroke="#4285F4" strokeWidth="4"/><line x1="66" y1="66" x2="80" y2="80" stroke="#4285F4" strokeWidth="4" strokeLinecap="round"/></svg>,
   },
   {
     href: 'https://clickhouse.com', highlight: true,
     zhName: 'ClickHouse', enName: 'ClickHouse',
-    zhNote: '列存 OLAP · Yandex', enNote: 'Columnar OLAP · Yandex',
+    zhNote: '列存 OLAP，Yandex', enNote: 'Columnar OLAP, Yandex',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#FFCC00"/><g fill="#0A1014"><rect x="26" y="26" width="10" height="48"/><rect x="42" y="26" width="10" height="48"/><rect x="58" y="26" width="10" height="48"/><rect x="74" y="42" width="10" height="16"/></g></svg>,
   },
   {
     href: 'https://duckdb.org', highlight: true,
     zhName: 'DuckDB', enName: 'DuckDB',
-    zhNote: '嵌入分析 · pandas killer', enNote: 'Embedded analytical · pandas killer',
+    zhNote: '嵌入分析，pandas killer', enNote: 'Embedded analytical, pandas killer',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#FFF000"/><circle cx="44" cy="44" r="20" fill="#0A1014"/><circle cx="50" cy="40" r="4" fill="#FFF000"/><path d="M58 44 Q72 48 70 60 Q66 70 50 70 L40 70 Q34 70 34 64" fill="none" stroke="#0A1014" strokeWidth="5" strokeLinecap="round"/></svg>,
   },
 ];
@@ -361,12 +361,12 @@ const ADOPT_TOOLS: AdoptItem[] = [
   { name: 'psql',         zhDesc: 'PostgreSQL CLI',                enDesc: 'PostgreSQL CLI' },
   { name: 'pgAdmin',      zhDesc: 'PG GUI',                        enDesc: 'PG GUI' },
   { name: 'DBeaver',      zhDesc: '多引擎 GUI',                    enDesc: 'Multi-engine GUI' },
-  { name: 'DataGrip',     zhDesc: 'JetBrains · 商业',              enDesc: 'JetBrains · commercial' },
+  { name: 'DataGrip',     zhDesc: 'JetBrains，商业',              enDesc: 'JetBrains, commercial' },
   { name: 'dbt',          zhDesc: '数据转换框架',                  enDesc: 'Data transform framework' },
   { name: 'Hex / Mode',   zhDesc: 'SQL notebook BI',               enDesc: 'SQL notebook BI' },
   { name: 'sqlfluff',     zhDesc: 'SQL linter / formatter',        enDesc: 'SQL linter / formatter' },
   { name: 'pgBench',      zhDesc: 'PG 基准压测',                   enDesc: 'PG benchmark' },
-  { name: 'Drizzle ORM',  zhDesc: 'TS · SQL-shaped',               enDesc: 'TS · SQL-shaped' },
+  { name: 'Drizzle ORM',  zhDesc: 'TS，SQL-shaped',               enDesc: 'TS, SQL-shaped' },
   { name: 'sqlx (Rust)',  zhDesc: '编译期 SQL 校验',               enDesc: 'Compile-time SQL check' },
   { name: 'sqlc (Go)',    zhDesc: 'SQL → typed Go',                enDesc: 'SQL → typed Go' },
   { name: 'PostgREST',    zhDesc: 'PG → REST 自动',                enDesc: 'PG → REST auto-API' },
@@ -382,7 +382,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026+</>, hot: true, big: true,
+    tag: <>HOT 2026+</>, hot: true, big: true,
     zh: {
       title: <>LLM 直写 SQL — 还在等"真上线"</>,
       body: (<>
@@ -463,7 +463,7 @@ export default function SqlIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1970 — 2026 · Codd · Chamberlin · Boyce · the relational lineage</div>
+            <div className="hero-tag">// 1970 — 2026, Codd, Chamberlin, Boyce, the relational lineage</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="sql" size={44} /></div>
               <h1 className="dev-page-title">SQL</h1>
@@ -477,7 +477,7 @@ export default function SqlIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1970<small></small></span>
-                <span className="stat-label"><L zh={<>Codd 论文<br /><em>关系模型 · CACM</em></>} en={<>Codd's paper<br /><em>relational model · CACM</em></>} /></span>
+                <span className="stat-label"><L zh={<>Codd 论文<br /><em>关系模型，CACM</em></>} en={<>Codd's paper<br /><em>relational model, CACM</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">56<small> yr</small></span>
@@ -489,7 +489,7 @@ export default function SqlIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">#1<small></small></span>
-                <span className="stat-label"><L zh={<>地球部署量数据库<br /><em>SQLite · 每台手机 / 浏览器</em></>} en={<>Most-deployed DB on Earth<br /><em>SQLite · every phone / browser</em></>} /></span>
+                <span className="stat-label"><L zh={<>地球部署量数据库<br /><em>SQLite，每台手机 / 浏览器</em></>} en={<>Most-deployed DB on Earth<br /><em>SQLite, every phone / browser</em></>} /></span>
               </div>
             </div>
 
@@ -518,7 +518,7 @@ export default function SqlIntroPage() {
 
             <div className="def-grid">
               {[
-                { h: <L zh="声明式 · 不是命令式" en="Declarative · not imperative" />, tag: 'paradigm', p: <L zh={<>你说<strong>要什么</strong> (<code>SELECT</code> ... <code>WHERE</code>), <strong>不写</strong>怎么遍历 / 用哪个索引 / join 顺序。查询优化器替你赌——50 年研究都堆在这一步。</>} en={<>You state <strong>what</strong> (<code>SELECT</code> ... <code>WHERE</code>), you <strong>don't write</strong> the iteration, the index choice, or join order. The optimiser bets for you — fifty years of database research live in that translation.</>} /> },
+                { h: <L zh="声明式，不是命令式" en="Declarative, not imperative" />, tag: 'paradigm', p: <L zh={<>你说<strong>要什么</strong> (<code>SELECT</code> ... <code>WHERE</code>), <strong>不写</strong>怎么遍历 / 用哪个索引 / join 顺序。查询优化器替你赌——50 年研究都堆在这一步。</>} en={<>You state <strong>what</strong> (<code>SELECT</code> ... <code>WHERE</code>), you <strong>don't write</strong> the iteration, the index choice, or join order. The optimiser bets for you — fifty years of database research live in that translation.</>} /> },
                 { h: <L zh="关系代数底子" en="Relational algebra under the hood" />, tag: 'model', p: <L zh={<>底层模型来自 1970 Codd 论文: <strong>关系</strong> (表) + <strong>元组</strong> (行) + <strong>投影 / 选择 / 连接 / 笛卡儿积</strong> 五种代数操作。SQL 是这套代数的<em>糖</em>。</>} en={<>The underlying model comes from Codd's 1970 paper: <strong>relations</strong> (tables), <strong>tuples</strong> (rows), and five algebraic operations — <strong>projection / selection / join / union / Cartesian product</strong>. SQL is <em>syntactic sugar</em> over that algebra.</>} /> },
                 { h: <L zh="标准 vs 方言" en="Standard vs dialect" />, tag: 'spec', p: <L zh={<>ANSI / ISO 标准从 SQL-86 一路到 SQL:2023, 但<strong>没有一家引擎 100% 实现</strong>。<code>WITH</code> / 窗口函数 / JSON / 数组——各家进度不一, 这是<em>SQL 工程的真痛点</em>。</>} en={<>The ANSI / ISO standard runs from SQL-86 to SQL:2023, but <strong>no engine implements 100% of any version</strong>. CTEs, window functions, JSON, arrays — each vendor moves at its own pace. <em>This is the real day-to-day pain of SQL engineering</em>.</>} /> },
                 { h: <L zh="不是通用语言" en="Not a general-purpose language" />, tag: 'scope', p: <L zh={<>SQL 本身不能写网页 / 控制硬件 / 跑 ML 训练。它和 <a href="/dev/bash">Bash</a> 同列在"<em>script / query</em>"——专门干一类活, 干 50 年没换。<strong>站着不动也是一种本事</strong>。</>} en={<>SQL itself doesn't write web pages, drive hardware, or train ML. It sits beside <a href="/dev/bash">Bash</a> in the "<em>script / query</em>" bucket — single-purpose, 50 years steady. <strong>Staying perfectly still for half a century is its own kind of skill</strong>.</>} /> },
@@ -539,7 +539,7 @@ export default function SqlIntroPage() {
                 {'\n              '}<span className="cl-k">WHERE</span> event_id = <span className="cl-s">'333'</span> <span className="cl-k">AND</span> single <span className="cl-k">IS NOT NULL</span>
                 {'\n              '}<span className="cl-k">ORDER BY</span> single <span className="cl-k">LIMIT</span> <span className="cl-n">5</span>;
               </pre>
-              <div className="qres-meta"><code>Time: 4.218 ms</code>  ·  <L zh="索引扫描 · idx_results_event_single" en="Index Scan · idx_results_event_single" /></div>
+              <div className="qres-meta"><code>Time: 4.218 ms</code>&ensp;<L zh="索引扫描，idx_results_event_single" en="Index Scan, idx_results_event_single" /></div>
               <div className="qres-table-wrap">
                 <table className="qres-table">
                   <thead><tr><th>name</th><th>country</th><th>single</th></tr></thead>
@@ -834,8 +834,8 @@ export default function SqlIntroPage() {
                   /></p>
                   <ul className="spotlight-list">
                     <li><code>ROW_NUMBER()</code> — <L zh="行内序号, 同值也不同" en="row index, ties get different numbers" /></li>
-                    <li><code>RANK()</code> — <L zh="同值同名次 · 名次跳" en="ties get same rank, with gaps" /></li>
-                    <li><code>DENSE_RANK()</code> — <L zh="同值同名次 · 名次不跳" en="ties get same rank, no gaps" /></li>
+                    <li><code>RANK()</code> — <L zh="同值同名次，名次跳" en="ties get same rank, with gaps" /></li>
+                    <li><code>DENSE_RANK()</code> — <L zh="同值同名次，名次不跳" en="ties get same rank, no gaps" /></li>
                     <li><code>LAG / LEAD</code> — <L zh="前一行 / 后一行" en="previous / next row" /></li>
                     <li><code>SUM() OVER (...)</code> — <L zh="累积 / 移动平均" en="running totals / moving averages" /></li>
                     <li><code>FIRST_VALUE / LAST_VALUE</code> — <L zh="窗口边界值" en="window-edge values" /></li>
@@ -923,15 +923,15 @@ export default function SqlIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="范式" en="Paradigm" />,
-                    ts: <L zh="声明式 · 关系" en="Declarative · relational" />,
-                    js: <L zh="命令式 · 数据帧" en="Imperative · dataframes" />,
+                    ts: <L zh="声明式，关系" en="Declarative, relational" />,
+                    js: <L zh="命令式，数据帧" en="Imperative, dataframes" />,
                     sw: <L zh="文档 + Aggregation Pipeline" en="Document + Aggregation Pipeline" /> },
                   { k: <L zh="出身" en="Origin" />,
-                    ts: <>IBM · 1974</>,
-                    js: <>Wes McKinney · 2008</>,
-                    sw: <>10gen / MongoDB Inc · 2009</> },
+                    ts: <>IBM, 1974</>,
+                    js: <>Wes McKinney, 2008</>,
+                    sw: <>10gen / MongoDB Inc, 2009</> },
                   { k: <L zh="数据结构" en="Data structure" />,
-                    ts: <L zh="表 (行 · 列 · 类型)" en="Tables (row × column × type)" />,
+                    ts: <L zh="表 (行，列，类型)" en="Tables (row × column × type)" />,
                     js: <code>DataFrame</code>,
                     sw: <L zh="BSON 文档 (类 JSON)" en="BSON documents (JSON-like)" /> },
                   { k: <L zh="schema" en="Schema" />,
@@ -939,9 +939,9 @@ export default function SqlIntroPage() {
                     js: <L zh="动态推断" en="Inferred dynamically" />,
                     sw: <L zh="无 / 可选" en="Optional / weak" /> },
                   { k: <L zh="JOIN" en="JOIN" />,
-                    ts: <L zh="一等 · 4 种语义" en="First-class · 4 semantics" />,
+                    ts: <L zh="一等，4 种语义" en="First-class, 4 semantics" />,
                     js: <code>merge()</code>,
-                    sw: <L zh="$lookup (晚加 · 慢)" en="$lookup (added late · slow)" /> },
+                    sw: <L zh="$lookup (晚加，慢)" en="$lookup (added late, slow)" /> },
                   { k: <L zh="聚合" en="Aggregation" />,
                     ts: <><code>GROUP BY</code> + <code>HAVING</code></>,
                     js: <code>groupby().agg()</code>,
@@ -953,7 +953,7 @@ export default function SqlIntroPage() {
                   { k: <L zh="数据规模" en="Data scale" />,
                     ts: <L zh="byte → 多 TB" en="bytes → many TB" />,
                     js: <L zh="RAM (~10⁸ 行)" en="RAM-bound (~10⁸ rows)" />,
-                    sw: <L zh="GB → TB · 分片可扩" en="GB → TB · shardable" /> },
+                    sw: <L zh="GB → TB，分片可扩" en="GB → TB, shardable" /> },
                   { k: <L zh="互操作" en="Interop" />,
                     ts: <L zh="所有语言都有 client" en="Every language has a client" />,
                     js: <L zh="Python 生态深嵌" en="Deep in Python ecosystem" />,
@@ -963,9 +963,9 @@ export default function SqlIntroPage() {
                     js: <L zh="数据科学探索" en="Data-science exploration" />,
                     sw: <L zh="日志 / IoT / 配置 / cache" en="Logs / IoT / config / cache" /> },
                   { k: <L zh="趋势" en="Trend" />,
-                    ts: <L zh={<><strong>稳</strong> · 50 年默认</>} en={<><strong>Steady</strong> · 50-year default</>} />,
+                    ts: <L zh={<><strong>稳</strong> 50 年默认</>} en={<><strong>Steady</strong> 50-year default</>} />,
                     js: <L zh={<>↘ <strong>DuckDB 蚕食</strong></>} en={<>↘ <strong>DuckDB eating into it</strong></>} />,
-                    sw: <L zh={<>稳 · 加了 SQL-ish 接口</>} en={<>Steady · added SQL-ish interface</>} /> },
+                    sw: <L zh={<>稳，加了 SQL-ish 接口</>} en={<>Steady, added SQL-ish interface</>} /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -1014,9 +1014,9 @@ export default function SqlIntroPage() {
               <h4><L zh="标准 / 参考" en="Standards / Reference" /></h4>
               <ul>
                 <li><a href="https://en.wikipedia.org/wiki/SQL" target="_blank" rel="noopener"><L zh="Wikipedia: SQL (历史)" en="Wikipedia: SQL (history)" /></a></li>
-                <li><a href="https://www.iso.org/standard/76583.html" target="_blank" rel="noopener">ISO · SQL:2016</a></li>
+                <li><a href="https://www.iso.org/standard/76583.html" target="_blank" rel="noopener">ISO, SQL:2016</a></li>
                 <li><a href="https://en.wikipedia.org/wiki/Edgar_F._Codd" target="_blank" rel="noopener">Codd 1970 (relational model)</a></li>
-                <li><a href="https://en.wikipedia.org/wiki/Donald_D._Chamberlin" target="_blank" rel="noopener">Chamberlin · Boyce · SEQUEL</a></li>
+                <li><a href="https://en.wikipedia.org/wiki/Donald_D._Chamberlin" target="_blank" rel="noopener">Chamberlin, Boyce, SEQUEL</a></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -1042,7 +1042,7 @@ export default function SqlIntroPage() {
               <h4><L zh="深入阅读" en="Deep Reading" /></h4>
               <ul>
                 <li><a href="https://www.databass.dev/" target="_blank" rel="noopener">Database Internals (Petrov)</a></li>
-                <li><a href="http://db.cs.berkeley.edu/papers/fntdb07-architecture.pdf" target="_blank" rel="noopener">Hellerstein · DB architecture</a></li>
+                <li><a href="http://db.cs.berkeley.edu/papers/fntdb07-architecture.pdf" target="_blank" rel="noopener">Hellerstein, DB architecture</a></li>
                 <li><a href="https://www.seas.upenn.edu/~zives/03f/cis550/codd.pdf" target="_blank" rel="noopener">Codd 1970 (PDF)</a></li>
                 <li><a href="/dev/python"><L zh="Python — pandas 对照" en="Python — pandas counterpoint" /></a></li>
                 <li><a href="/dev/javascript"><L zh="JavaScript — Drizzle / Prisma" en="JavaScript — Drizzle / Prisma" /></a></li>
@@ -1052,7 +1052,7 @@ export default function SqlIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="sql" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`SELECT 'still here' FROM sql_history;`}</code></p>
             </div>
           </div>

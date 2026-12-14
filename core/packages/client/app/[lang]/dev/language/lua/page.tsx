@@ -19,7 +19,7 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>1993<small>·07</small></>, highlight: true,
+    year: <>1993<small>-07</small></>, highlight: true,
     zh: { title: <>诞生于 PUC-Rio</>, desc: <>巴西里约热内卢的<strong>天主教大学 (PUC-Rio)</strong>, Roberto Ierusalimschy、Luiz Henrique de Figueiredo、Waldemar Celes 三人组在 Tecgraf 实验室造出 <strong>Lua 1.0</strong>。背景: 80 年代巴西<strong>禁止进口商业软件</strong>, 高校自己写工具——Lua 是这条限制的副产品。<em>moon in Portuguese</em>。</> },
     en: { title: <>Born at PUC-Rio</>, desc: <>At the <strong>Pontifical Catholic University of Rio de Janeiro</strong>'s Tecgraf lab, Roberto Ierusalimschy, Luiz Henrique de Figueiredo and Waldemar Celes ship <strong>Lua 1.0</strong>. Context: Brazil's 80s <strong>ban on imported commercial software</strong> forced universities to write their own tooling — Lua is a byproduct of that restriction. <em>"Lua" is Portuguese for moon</em>.</> },
   },
@@ -29,7 +29,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Lua 2.0 — design philosophy locks in</>, desc: <>The "<strong>language as a library</strong>" principle crystallises: Lua <em>doesn't try to own your program</em> — it's a <code>.a</code> file inside your C application. Config files, scripted hooks, embedded evaluators: these use cases are baked into Lua's DNA from here onward.</> },
   },
   {
-    year: <>1996<small>·12</small></>,
+    year: <>1996<small>-12</small></>,
     zh: { title: <>Dr. Dobb's 文章 — 走出巴西</>, desc: <>Ierusalimschy 等人在 <strong>Dr. Dobb's Journal</strong> 发文介绍 Lua, 英语圈第一次知道这门小语言。游戏开发者很快读到——这是 LucasArts / Bioware 等把 Lua 嵌进引擎的<strong>种子时刻</strong>。</> },
     en: { title: <>Dr. Dobb's article — Lua leaves Brazil</>, desc: <>The team publishes Lua in <strong>Dr. Dobb's Journal</strong>, the English-speaking world's first proper look at it. Game developers read it almost immediately — the <strong>seed moment</strong> for LucasArts, Bioware and others embedding Lua into their engines.</> },
   },
@@ -39,12 +39,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Lua 5.0 — the start of modern Lua</>, desc: <>This release brings <strong>lexically-scoped closures</strong>, <strong>coroutines</strong>, and a <strong>truly functional metatable model</strong>. After 5.0 the language is "shaped" — the next 20 years touch the corners, not the core. <em>Many older Lua books are still describing 5.0</em>.</> },
   },
   {
-    year: <>2004<small>·11</small></>, highlight: true,
+    year: <>2004<small>-11</small></>, highlight: true,
     zh: { title: <>World of Warcraft 上线 — Lua 进千万人客户端</>, desc: <>Blizzard 把 <strong>Lua 嵌进 WoW 客户端</strong>, 整个 UI + addon 系统用 Lua 写。<strong>WoW addon</strong> 一夜让 Lua 成为<strong>世界上间接用户最多的脚本语言之一</strong>: 几千万玩家 + 几万开发者。</> },
     en: { title: <>World of Warcraft ships — Lua reaches tens of millions</>, desc: <>Blizzard embeds <strong>Lua inside the WoW client</strong>; the entire UI + addon system runs on it. <strong>WoW addons</strong> turn Lua overnight into <strong>one of the world's most-indirectly-used scripting languages</strong>: tens of millions of players, tens of thousands of addon authors.</> },
   },
   {
-    year: <>2005<small>·05</small></>, highlight: true,
+    year: <>2005<small>-05</small></>, highlight: true,
     zh: { title: <>LuaJIT 上线 — Mike Pall 一人作品</>, desc: <>奥地利程序员 <strong>Mike Pall</strong> 发布 <strong>LuaJIT 1.0</strong>: 给 Lua 加 trace-based JIT, 性能跨数量级提升。后续 LuaJIT 2 在数值循环上<strong>能跑赢 V8 / JVM</strong>——<em>这在脚本语言里是异常稀有的</em>。Lua 5.1 兼容这条线由此锁死。</> },
     en: { title: <>LuaJIT lands — a one-man project</>, desc: <>Austrian programmer <strong>Mike Pall</strong> releases <strong>LuaJIT 1.0</strong>: a trace-based JIT for Lua, jumping performance by orders of magnitude. LuaJIT 2 later <strong>matches or beats V8 / JVM on numeric loops</strong> — <em>extraordinarily rare for a scripting language</em>. From here on, the "Lua 5.1 compat" line is locked.</> },
   },
@@ -64,12 +64,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Lua 5.2 — the fork begins</>, desc: <>5.2 reworks <code>setfenv</code>, adds <code>goto</code>, changes <code>__pairs</code>. The community <strong>splits</strong>: LuaJIT stays on 5.1, mainline moves to 5.2. From this point on, "<em>Lua 5.x</em>" is no longer a single label — which line you pick determines your library ecosystem.</> },
   },
   {
-    year: <>2011<small>·11</small></>, highlight: true,
+    year: <>2011<small>-11</small></>, highlight: true,
     zh: { title: <>OpenResty 1.0 — agentzh 把 Nginx 变成 Lua 平台</>, desc: <>章亦春 (<strong>agentzh</strong>) 发布 <strong>OpenResty</strong>: Nginx + LuaJIT, 在 worker 里跑 Lua 协程。<strong>Cloudflare 边缘多年跑这一套</strong>; 国内淘宝 / B 站 / 知乎 早期网关也是。<em>Lua 第一次进"互联网基础设施"层</em>。</> },
     en: { title: <>OpenResty 1.0 — agentzh turns Nginx into a Lua platform</>, desc: <>Yichun Zhang (<strong>agentzh</strong>) releases <strong>OpenResty</strong>: Nginx plus LuaJIT, running Lua coroutines inside worker processes. <strong>Cloudflare ran this stack at the edge for years</strong>; many large Chinese sites' early gateways did too. <em>Lua's first move into "internet infrastructure"</em>.</> },
   },
   {
-    year: <>2012<small>·06</small></>, highlight: true,
+    year: <>2012<small>-06</small></>, highlight: true,
     zh: { title: <>Redis 2.6 — <code>EVAL</code> 让 Lua 跑进世界最大缓存</>, desc: <>antirez (Salvatore Sanfilippo) 在 Redis 2.6 加 <code>EVAL</code>, <strong>Lua 成了 Redis 内嵌的脚本语言</strong>。原子化复合操作的口子从此打开——亿万 web 后端默默调过 <code>redis.call</code>。<em>Lua 选中的原因? 嵌入轻、零依赖、行为确定</em>。</> },
     en: { title: <>Redis 2.6 — <code>EVAL</code> puts Lua inside the world's most-used cache</>, desc: <>antirez (Salvatore Sanfilippo) adds <code>EVAL</code> in Redis 2.6, making <strong>Lua the embedded scripting language of Redis</strong>. This is the open door for atomic compound operations — hundreds of millions of web back ends quietly call <code>redis.call</code>. <em>Why Lua? Tiny to embed, zero deps, deterministic</em>.</> },
   },
@@ -89,32 +89,32 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Defold / Love2D consolidate the indie-game position</>, desc: <>King open-sources its internal engine <strong>Defold</strong> (Lua-scripted); <strong>Love2D</strong> stays a fixture of indie game dev. Together with <strong>Garry's Mod</strong> and <strong>Factorio</strong> mods, "<em>Lua = de-facto game-scripting language</em>" is nailed down.</> },
   },
   {
-    year: <>2019<small>·02</small></>, highlight: true,
+    year: <>2019<small>-02</small></>, highlight: true,
     zh: { title: <>Roblox 公开 Luau — Lua 的 typed fork</>, desc: <>Roblox 把内部 Lua fork 改名 <strong>Luau</strong> 并<strong>开源</strong>: 加渐进类型、加沙盒、移除 <code>loadstring</code> 等危险操作。<strong>Roblox 日活 ~7000 万玩家, 数百万开发者</strong>——Luau 是<strong>世界上活跃用户数最大的 Lua 方言</strong>。</> },
     en: { title: <>Roblox open-sources Luau — typed Lua fork</>, desc: <>Roblox renames its internal Lua fork to <strong>Luau</strong> and <strong>open-sources it</strong>: gradual typing, sandboxing, removal of dangerous features like <code>loadstring</code>. <strong>Roblox has ~70M daily players and millions of developers</strong> — Luau is the <strong>most-active Lua dialect on Earth by user count</strong>.</> },
   },
   {
-    year: <>2019<small>·11</small></>, highlight: true,
+    year: <>2019<small>-11</small></>, highlight: true,
     zh: { title: <>Neovim 0.4 — Lua 成一等公民</>, desc: <>Neovim (Vim 的 2014 fork) 在 0.4 放出 <strong>嵌入 Lua 5.1</strong>。Bram Moolenaar 都承认过 "<em>VimL 设计糟</em>"; Neovim 团队用 LuaJIT 把这页翻过去。从此 <strong>nvim 配置 / 插件首选 Lua</strong>, VimL → Lua 的迁移浪潮启动。</> },
     en: { title: <>Neovim 0.4 — Lua becomes first-class</>, desc: <>Neovim (the 2014 Vim fork) ships <strong>embedded Lua 5.1</strong> in 0.4. Even Bram Moolenaar admitted "<em>VimL was a bad design</em>"; the Neovim team uses LuaJIT to turn the page. From here on <strong>nvim configs and plugins prefer Lua</strong>, and the VimL → Lua migration takes off.</> },
   },
   {
-    year: <>2020<small>·06</small></>,
+    year: <>2020<small>-06</small></>,
     zh: { title: <>Lua 5.4 — to-be-closed 变量</>, desc: <>5.4 加 <strong><code>&lt;close&gt;</code> 属性</strong> (RAII 风作用域结束自动 close)、改 GC 为分代式。语言层第一次有"<em>资源管理</em>"语义。但 LuaJIT <strong>仍然</strong>只跟 5.1——分裂继续。</> },
     en: { title: <>Lua 5.4 — to-be-closed variables</>, desc: <>5.4 adds <strong><code>&lt;close&gt;</code> attributes</strong> (RAII-style auto-close at scope end) and switches to a generational GC. The first time Lua has language-level <em>resource management</em> semantics. But LuaJIT <strong>still</strong> stays on 5.1 — the split continues.</> },
   },
   {
-    year: <>2020<small>·07</small></>,
+    year: <>2020<small>-07</small></>,
     zh: { title: <>Neovim 0.5 + lua-first 插件浪潮</>, desc: <>0.5 放出完整 <code>vim.api</code> Lua 表面, <strong>telescope.nvim</strong> / <strong>nvim-treesitter</strong> / <strong>lazy.nvim</strong> 这一批 Lua-only 插件冒出来。两年内 Neovim 插件主流变成<strong>纯 Lua</strong>。</> },
     en: { title: <>Neovim 0.5 + the lua-first plugin wave</>, desc: <>0.5 ships the full <code>vim.api</code> Lua surface. <strong>telescope.nvim</strong>, <strong>nvim-treesitter</strong>, <strong>lazy.nvim</strong> — a wave of Lua-only plugins emerges. Within two years, mainstream Neovim plugins are <strong>pure Lua</strong>.</> },
   },
   {
-    year: <>2022<small>·04</small></>,
+    year: <>2022<small>-04</small></>,
     zh: { title: <>Redis 7.0 — Functions 上线, EVAL 被边缘化讨论</>, desc: <>Redis 加 <strong>Functions</strong> (持久化 Lua 函数), 一度有讨论"<em>EVAL 何时弃用</em>"。社区反弹强烈——Lua 早已嵌进无数生产代码。最终 <strong>Redis 7.4 把 Lua 重新定位为一等公民</strong>, 跟 Functions 并存。</> },
     en: { title: <>Redis 7.0 — Functions land, EVAL deprecation chatter</>, desc: <>Redis adds <strong>Functions</strong> (persistent Lua functions); there's brief discussion of "<em>when does EVAL get deprecated</em>." Community pushback is strong — Lua is already embedded in countless production codebases. <strong>Redis 7.4 ends up restoring Lua to first-class status</strong>, side by side with Functions.</> },
   },
   {
-    year: <>2023<small>·05</small></>,
+    year: <>2023<small>-05</small></>,
     zh: { title: <>Lua 5.4.6 + LuaJIT 2.1 final release candidates</>, desc: <>主线 Lua 进入 <strong>"<em>小修小补</em>"</strong> 稳态; LuaJIT 2.1 终于打出正式 RC, 性能微调。Lua 在 2023 年是<strong>"成熟到边边都收拾完"</strong>的状态——这是嵌入式语言<strong>最幸福的形态</strong>。</> },
     en: { title: <>Lua 5.4.6 + LuaJIT 2.1 final RCs</>, desc: <>Mainline Lua enters its <strong>"<em>small polishing</em>"</strong> steady state; LuaJIT 2.1 finally cuts an official RC with performance fine-tuning. In 2023, Lua is in a <strong>"so mature even the corners are tidied"</strong> shape — the <strong>happiest possible state</strong> for an embedded language.</> },
   },
@@ -273,7 +273,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⌬',
     zh: { title: <>零依赖 — 任何 C 编译器都能编</>, desc: <>Lua 严格用 <strong>ANSI C89</strong>, <strong>不依赖 POSIX、不依赖 libc 高级功能</strong>。从 mainframe 到嵌入式 RTOS, 只要能跑 C 就能跑 Lua。<em>这是"language as a library"的硬条件</em>。</> },
     en: { title: <>Zero deps — builds on any C compiler</>, desc: <>Lua uses strict <strong>ANSI C89</strong>, with <strong>no POSIX requirement</strong> and no fancy libc dependencies. From mainframe to embedded RTOS, anywhere C runs, Lua runs. <em>This is the hard precondition behind "language as a library"</em>.</> },
-    code: <><span className="cl-c">// embed in 3 lines</span>{'\n'}<span className="cl-c">// no autoconf · no cmake</span>{'\n'}<span className="cl-c">// gcc *.c -o lua</span></>,
+    code: <><span className="cl-c">// embed in 3 lines</span>{'\n'}<span className="cl-c">// no autoconf, no cmake</span>{'\n'}<span className="cl-c">// gcc *.c -o lua</span></>,
   },
   {
     icon: '◐',
@@ -285,13 +285,13 @@ const WHY_CARDS: WhyCard[] = [
     icon: '◑',
     zh: { title: <>LuaJIT — 一人作品 vs V8</>, desc: <>Mike Pall 写的 <strong>LuaJIT</strong> 在数值循环上能<strong>跑赢 V8 / JVM</strong>——脚本语言里这是异常稀有现象。trace-based JIT + 极简 IR + 死磕底层。<em>一个奥地利人, 几年, 把 JS 工业军团比下去</em>。</> },
     en: { title: <>LuaJIT — one person vs V8</>, desc: <>Mike Pall's <strong>LuaJIT</strong> beats V8 / JVM on numeric loops — vanishingly rare for a scripting language. Trace-based JIT, minimal IR, obsessive low-level work. <em>One Austrian developer, a few years, outdoing the JS industrial complex</em>.</> },
-    code: <><span className="cl-c">-- LuaJIT 2.1 (5.1 compat)</span>{'\n'}<span className="cl-c">-- trace JIT · loop hot-path</span>{'\n'}<span className="cl-c">-- C FFI for zero-cost interop</span></>,
+    code: <><span className="cl-c">-- LuaJIT 2.1 (5.1 compat)</span>{'\n'}<span className="cl-c">-- trace JIT, loop hot-path</span>{'\n'}<span className="cl-c">-- C FFI for zero-cost interop</span></>,
   },
   {
     icon: '◯',
     zh: { title: <>"5.1 永生" — 兼容性的祝福与诅咒</>, desc: <>LuaJIT 钉 5.1, 整个嵌入式 / 网关 / 游戏圈跟着钉 5.1。<strong>10 年前的脚本现在还能跑</strong>——这是<strong>祝福</strong>。但 5.3 整数、5.4 RAII 在这条线上<strong>永远拿不到</strong>——这是<strong>诅咒</strong>。Lua 社区两线并行已成事实, 不再期待统一。</> },
     en: { title: <>"5.1 lives forever" — compatibility's blessing and curse</>, desc: <>LuaJIT freezes 5.1, so the embedded / gateway / game world freezes 5.1 too. <strong>Ten-year-old scripts still run</strong> — the <strong>blessing</strong>. But 5.3 integers and 5.4 RAII <strong>never reach this line</strong> — the <strong>curse</strong>. The Lua community accepts the two-track reality; nobody expects reunification anymore.</> },
-    code: <><span className="cl-c">-- 5.1 line · OpenResty · WoW · Redis</span>{'\n'}<span className="cl-c">-- 5.4 line · neovim host · mainline embed</span>{'\n'}<span className="cl-c">-- both alive · both maintained</span></>,
+    code: <><span className="cl-c">-- 5.1 line, OpenResty, WoW, Redis</span>{'\n'}<span className="cl-c">-- 5.4 line, neovim host, mainline embed</span>{'\n'}<span className="cl-c">-- both alive, both maintained</span></>,
   },
 ];
 
@@ -308,8 +308,8 @@ interface Project {
 const PROJECTS: Project[] = [
   {
     href: 'https://www.roblox.com', highlight: true,
-    zhName: 'Roblox · Luau', enName: 'Roblox · Luau',
-    zhNote: '~7000 万日活 · Lua 方言', enNote: '~70M DAU · Lua dialect',
+    zhName: 'Roblox，Luau', enName: 'Roblox, Luau',
+    zhNote: '~7000 万日活，Lua 方言', enNote: '~70M DAU, Lua dialect',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F1318"/><rect x="22" y="22" width="56" height="56" rx="6" fill="#fff" transform="rotate(10 50 50)"/><rect x="40" y="40" width="20" height="20" fill="#0F1318" transform="rotate(10 50 50)"/></svg>,
   },
   {
@@ -321,61 +321,61 @@ const PROJECTS: Project[] = [
   {
     href: 'https://redis.io', highlight: true,
     zhName: 'Redis', enName: 'Redis',
-    zhNote: 'EVAL · 内嵌脚本', enNote: 'EVAL · embedded scripts',
+    zhNote: 'EVAL，内嵌脚本', enNote: 'EVAL, embedded scripts',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F0F0F"/><path d="M22 36 L50 26 L78 36 L50 46 Z M22 50 L50 40 L78 50 L50 60 Z M22 64 L50 54 L78 64 L50 74 Z" fill="#DC382C"/></svg>,
   },
   {
     href: 'https://neovim.io', highlight: true,
     zhName: 'Neovim', enName: 'Neovim',
-    zhNote: 'Lua 一等 · 插件首选', enNote: 'Lua-first · preferred for plugins',
+    zhNote: 'Lua 一等，插件首选', enNote: 'Lua-first, preferred for plugins',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F1419"/><path d="M28 22 L28 78 L40 78 L40 44 L60 78 L72 78 L72 22 L60 22 L60 56 L40 22 Z" fill="#7BD0A8"/></svg>,
   },
   {
     href: 'https://openresty.org', highlight: true,
     zhName: 'OpenResty', enName: 'OpenResty',
-    zhNote: 'Nginx + LuaJIT · 边缘网关', enNote: 'Nginx + LuaJIT · edge gateway',
+    zhNote: 'Nginx + LuaJIT，边缘网关', enNote: 'Nginx + LuaJIT, edge gateway',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0A1A12"/><circle cx="50" cy="50" r="26" fill="none" stroke="#5BC979" strokeWidth="4"/><path d="M50 30 L50 70 M30 50 L70 50" stroke="#5BC979" strokeWidth="3"/></svg>,
   },
   {
     href: 'https://luajit.org',
     zhName: 'LuaJIT', enName: 'LuaJIT',
-    zhNote: 'Mike Pall · 跨界性能怪兽', enNote: 'Mike Pall · cross-class perf beast',
+    zhNote: 'Mike Pall，跨界性能怪兽', enNote: 'Mike Pall, cross-class perf beast',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A0E22"/><text x="50" y="60" textAnchor="middle" fill="#F4ECC8" fontSize="22" fontWeight="700" fontFamily="monospace">JIT</text></svg>,
   },
   {
     href: 'https://www.adobe.com/products/photoshop-lightroom.html',
     zhName: 'Adobe Lightroom', enName: 'Adobe Lightroom',
-    zhNote: 'UI 大半 Lua · SDK 是 Lua', enNote: 'UI mostly Lua · SDK is Lua',
+    zhNote: 'UI 大半 Lua，SDK 是 Lua', enNote: 'UI mostly Lua, SDK is Lua',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#001E36"/><text x="50" y="62" textAnchor="middle" fill="#31A8FF" fontSize="28" fontWeight="800" fontFamily="sans-serif">Lr</text></svg>,
   },
   {
     href: 'https://www.factorio.com',
     zhName: 'Factorio', enName: 'Factorio',
-    zhNote: '整套 mod API · Lua', enNote: 'Full mod API · Lua',
+    zhNote: '整套 mod API，Lua', enNote: 'Full mod API, Lua',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1410"/><rect x="22" y="42" width="56" height="16" fill="#E89A4A"/><circle cx="32" cy="50" r="5" fill="#1A1410"/><circle cx="50" cy="50" r="5" fill="#1A1410"/><circle cx="68" cy="50" r="5" fill="#1A1410"/></svg>,
   },
   {
     href: 'https://gmod.facepunch.com',
     zhName: "Garry's Mod", enName: "Garry's Mod",
-    zhNote: '所有 game mode · Lua', enNote: 'Every gamemode · Lua',
+    zhNote: '所有 game mode，Lua', enNote: 'Every gamemode, Lua',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1F2A35"/><circle cx="50" cy="50" r="24" fill="none" stroke="#F4ECC8" strokeWidth="4"/><text x="50" y="58" textAnchor="middle" fill="#F4ECC8" fontSize="20" fontWeight="700" fontFamily="monospace">gm</text></svg>,
   },
   {
     href: 'https://defold.com',
     zhName: 'Defold', enName: 'Defold',
-    zhNote: '免费 2D 引擎 · King', enNote: 'Free 2D engine · King',
+    zhNote: '免费 2D 引擎，King', enNote: 'Free 2D engine, King',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#101820"/><polygon points="30,30 70,30 70,70 50,82 30,70" fill="none" stroke="#5BC9D6" strokeWidth="3" strokeLinejoin="round"/></svg>,
   },
   {
     href: 'https://love2d.org',
     zhName: 'Love2D', enName: 'Love2D',
-    zhNote: '独立游戏 · Lua framework', enNote: 'Indie games · Lua framework',
+    zhNote: '独立游戏，Lua framework', enNote: 'Indie games, Lua framework',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#E64980"/><path d="M30 42 C30 32 40 28 50 38 C60 28 70 32 70 42 C70 56 50 72 50 72 C50 72 30 56 30 42 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.wireshark.org',
     zhName: 'Wireshark', enName: 'Wireshark',
-    zhNote: '协议解析器 · Lua dissector', enNote: 'Protocol dissectors · Lua',
+    zhNote: '协议解析器，Lua dissector', enNote: 'Protocol dissectors, Lua',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A3A5C"/><path d="M20 60 L30 50 L40 60 L50 40 L60 60 L70 50 L80 60" stroke="#5BC9D6" strokeWidth="4" fill="none" strokeLinejoin="round" strokeLinecap="round"/></svg>,
   },
 ];
@@ -383,9 +383,9 @@ const PROJECTS: Project[] = [
 interface AdoptItem { name: string; zhDesc: string; enDesc: string }
 const EMBED_TOOLS: AdoptItem[] = [
   { name: 'LuaRocks',     zhDesc: '社区包管理器',          enDesc: 'Community package manager' },
-  { name: 'LuaJIT 2.1',   zhDesc: '5.1 兼容 · trace JIT',  enDesc: '5.1 compat · trace JIT' },
-  { name: 'OpenResty',    zhDesc: 'Nginx + Lua · 网关',    enDesc: 'Nginx + Lua · gateway' },
-  { name: 'Luau',         zhDesc: 'Roblox · 渐进类型',     enDesc: 'Roblox · gradual typing' },
+  { name: 'LuaJIT 2.1',   zhDesc: '5.1 兼容，trace JIT',  enDesc: '5.1 compat, trace JIT' },
+  { name: 'OpenResty',    zhDesc: 'Nginx + Lua，网关',    enDesc: 'Nginx + Lua, gateway' },
+  { name: 'Luau',         zhDesc: 'Roblox，渐进类型',     enDesc: 'Roblox, gradual typing' },
   { name: 'Fennel',       zhDesc: 'Lisp 风方言 → Lua',     enDesc: 'Lisp-flavoured dialect → Lua' },
   { name: 'Teal',         zhDesc: '静态类型 Lua',          enDesc: 'Statically-typed Lua' },
   { name: 'Moonscript',   zhDesc: 'CoffeeScript 风 → Lua', enDesc: 'CoffeeScript-style → Lua' },
@@ -393,7 +393,7 @@ const EMBED_TOOLS: AdoptItem[] = [
   { name: 'Penlight',     zhDesc: '通用工具库 (stdlib+)',  enDesc: 'General utility library' },
   { name: 'busted',       zhDesc: '测试框架',              enDesc: 'Testing framework' },
   { name: 'lapis',        zhDesc: 'Web 框架 (OpenResty)',  enDesc: 'Web framework (OpenResty)' },
-  { name: 'TIC-80 / PICO-8', zhDesc: '幻想 console · Lua', enDesc: 'Fantasy consoles · Lua' },
+  { name: 'TIC-80 / PICO-8', zhDesc: '幻想 console，Lua', enDesc: 'Fantasy consoles, Lua' },
 ];
 
 interface FutureCard {
@@ -406,7 +406,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026+</>, hot: true, big: true,
+    tag: <>HOT 2026+</>, hot: true, big: true,
     zh: {
       title: <>Luau 的崛起 — 类型化 Lua 是不是未来?</>,
       body: (<>
@@ -492,7 +492,7 @@ export default function LuaIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1993 — 2026 · PUC-Rio · Roberto Ierusalimschy · "moon" in Portuguese</div>
+            <div className="hero-tag">// 1993 — 2026, PUC-Rio, Roberto Ierusalimschy, "moon" in Portuguese</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="lua" size={44} /></div>
               <h1 className="dev-page-title">Lua</h1>
@@ -506,7 +506,7 @@ export default function LuaIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1993<small></small></span>
-                <span className="stat-label"><L zh={<>PUC-Rio · 巴西<br /><em>软件进口禁令的副产物</em></>} en={<>PUC-Rio · Brazil<br /><em>byproduct of an import ban</em></>} /></span>
+                <span className="stat-label"><L zh={<>PUC-Rio，巴西<br /><em>软件进口禁令的副产物</em></>} en={<>PUC-Rio, Brazil<br /><em>byproduct of an import ban</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">200<small>KB</small></span>
@@ -514,7 +514,7 @@ export default function LuaIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">8<small> types</small></span>
-                <span className="stat-label"><L zh={<>全部值类型 · 就这 8 个<br /><em>nil / bool / num / str / fn / userdata / thread / table</em></>} en={<>all value types · just 8<br /><em>nil / bool / num / str / fn / userdata / thread / table</em></>} /></span>
+                <span className="stat-label"><L zh={<>全部值类型，就这 8 个<br /><em>nil / bool / num / str / fn / userdata / thread / table</em></>} en={<>all value types, just 8<br /><em>nil / bool / num / str / fn / userdata / thread / table</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">70M<small> DAU</small></span>
@@ -548,7 +548,7 @@ export default function LuaIntroPage() {
             <div className="def-grid">
               {[
                 { h: <L zh="语言即库" en="Language as a library" />, tag: 'philosophy', p: <L zh={<>Lua 是个 <strong>.a 静态库</strong>, 你的 C 程序 link 进去就能跑脚本。<em>不是"Lua 调你"; 是"你嵌 Lua"</em>。这条 1993 年的设计哲学决定了它 30 年的命运。</>} en={<>Lua is a <strong>.a static library</strong> you link into your C program to get scripting. <em>Not "Lua calls you"; you embed Lua</em>. This 1993 design philosophy shaped 30 years of where it ended up.</>} /> },
-                { h: <L zh="动态类型 · 8 种值" en="Dynamic · 8 value types" />, tag: 'types', p: <L zh={<>动态类型, 值类型仅 8 种: <code>nil / boolean / number / string / function / userdata / thread / table</code>。<strong>table 一个顶七个</strong>——数组、字典、对象、namespace、module 全是它。</>} en={<>Dynamically typed, exactly 8 value types: <code>nil / boolean / number / string / function / userdata / thread / table</code>. <strong>table does the work of seven</strong> — arrays, dicts, objects, namespaces, modules all collapse into it.</>} /> },
+                { h: <L zh="动态类型，8 种值" en="Dynamic, 8 value types" />, tag: 'types', p: <L zh={<>动态类型, 值类型仅 8 种: <code>nil / boolean / number / string / function / userdata / thread / table</code>。<strong>table 一个顶七个</strong>——数组、字典、对象、namespace、module 全是它。</>} en={<>Dynamically typed, exactly 8 value types: <code>nil / boolean / number / string / function / userdata / thread / table</code>. <strong>table does the work of seven</strong> — arrays, dicts, objects, namespaces, modules all collapse into it.</>} /> },
                 { h: <L zh="GC + 协程" en="GC + coroutines" />, tag: 'runtime', p: <L zh={<>增量 GC (5.4 起分代式), <strong>1993 年就有的协程</strong> (<code>yield / resume</code>)。<em>无 OS 线程开销的并发原语</em>——OpenResty 整个并发模型站在这上面。</>} en={<>Incremental GC (generational since 5.4), <strong>coroutines since 1993</strong> (<code>yield / resume</code>). <em>Concurrency primitives without OS-thread cost</em> — OpenResty's entire concurrency model sits on these.</>} /> },
                 { h: <L zh="ANSI C89 编译" en="Builds with ANSI C89" />, tag: 'portable', p: <L zh={<>整个解释器 ~30 个 <code>.c</code> 文件, 严格 <strong>ANSI C89</strong>, 不依赖 POSIX。<em>能跑 C 的地方就能跑 Lua</em>——这是它能进 PS3 / 路由器 / ESP32 的基础。</>} en={<>The whole interpreter is ~30 <code>.c</code> files, strict <strong>ANSI C89</strong>, no POSIX dependency. <em>Anywhere C runs, Lua runs</em> — the precondition for it landing on PS3s, routers, ESP32s.</>} /> },
               ].map((d, i) => (
@@ -565,19 +565,19 @@ export default function LuaIntroPage() {
                 <pre className="code"><code>
                   <span className="cl-c">// C side</span>{'\n'}
                   <span className="cl-c">// link libpython3 (~30 MB)</span>{'\n'}
-                  <span className="cl-c">// + libffi · + libssl · + libz · ...</span>{'\n\n'}
+                  <span className="cl-c">// + libffi, + libssl, + libz, ...</span>{'\n\n'}
                   <span className="cl-fn">Py_Initialize</span>();{'\n'}
                   <span className="cl-fn">PyRun_SimpleString</span>(<span className="cl-s">"print('hi')"</span>);{'\n'}
                   <span className="cl-fn">Py_Finalize</span>();{'\n\n'}
                   <span className="cl-c">// runtime: ~10-30 MB resident</span>{'\n'}
                   <span className="cl-c">// startup: hundreds of ms</span>{'\n'}
-                  <span className="cl-c">// 不适合塞进游戏 frame · 路由器 · MCU</span>
+                  <span className="cl-c">// 不适合塞进游戏 frame，路由器，MCU</span>
                 </code></pre>
               </div>
               <div className="compare-col">
                 <div className="compare-h"><span className="dot dot-ok" /><span className="filename">embed.c</span><span className="lang-tag ts">Lua embed</span></div>
                 <pre className="code"><code>
-                  <span className="cl-c">// C side · 5 行就完事</span>{'\n'}
+                  <span className="cl-c">// C side，5 行就完事</span>{'\n'}
                   <span className="cl-c">// link liblua (~200 KB)</span>{'\n'}
                   <span className="cl-c">// 0 外部依赖</span>{'\n\n'}
                   <span className="cl-type">lua_State</span> *<span className="cl-v">L</span> = <span className="cl-fn">luaL_newstate</span>();{'\n'}
@@ -586,7 +586,7 @@ export default function LuaIntroPage() {
                   <span className="cl-fn">lua_close</span>(<span className="cl-v">L</span>);{'\n\n'}
                   <span className="cl-c">// runtime: ~200 KB resident</span>{'\n'}
                   <span className="cl-c">// startup: microseconds</span>{'\n'}
-                  <span className="cl-c">// WoW client · Redis · Nginx · ESP32 都靠这套</span>
+                  <span className="cl-c">// WoW client，Redis，Nginx，ESP32 都靠这套</span>
                 </code></pre>
               </div>
             </div>
@@ -715,14 +715,14 @@ export default function LuaIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Roberto Ierusalimschy</span>
-                <span className="quote-context"><L zh="Lua 主设计师 · PUC-Rio · 多次访谈 paraphrase" en="Lua's lead designer · PUC-Rio · paraphrased from many interviews" /></span>
+                <span className="quote-context"><L zh="Lua 主设计师，PUC-Rio，多次访谈 paraphrase" en="Lua's lead designer, PUC-Rio, paraphrased from many interviews" /></span>
               </footer>
             </blockquote>
 
             {/* The signature visualization — interpreter size comparison */}
             <div className="size-bars">
               <h3 className="size-bars-h"><L zh="解释器尺寸对比 — 200 KB vs 一切" en="Interpreter size: 200 KB vs the rest" /></h3>
-              <p className="size-bars-sub"><L zh="// 嵌入式构建 · 核心解释器 + 基础 stdlib" en="// embedded build · core interpreter + minimal stdlib" /></p>
+              <p className="size-bars-sub"><L zh="// 嵌入式构建，核心解释器 + 基础 stdlib" en="// embedded build, core interpreter + minimal stdlib" /></p>
               {[
                 { name: 'Lua 5.4',       val: 200,     label: '~200 KB',   lua: true },
                 { name: 'LuaJIT 2.1',    val: 500,     label: '~500 KB' },
@@ -772,7 +772,7 @@ export default function LuaIntroPage() {
 
             {/* LuaJIT dedicated callout */}
             <div className="jit-card">
-              <h3>LuaJIT — <L zh="脚本语言里的异常值" en="the scripting-language outlier" /><small><L zh="// Mike Pall · 一人作品" en="// Mike Pall · solo project" /></small></h3>
+              <h3>LuaJIT — <L zh="脚本语言里的异常值" en="the scripting-language outlier" /><small><L zh="// Mike Pall，一人作品" en="// Mike Pall, solo project" /></small></h3>
               <p><L
                 zh={<>2005 年, 奥地利程序员 <strong>Mike Pall</strong> 一个人写出 <strong>LuaJIT</strong>: trace-based JIT + 极简 IR + 高度手工调优。<em>这是 Lua 故事里最反常的一段</em>——一个工业级 JIT, 整个由一个人写出来, 性能在数值循环上<strong>能跑赢 Google 几百人写的 V8</strong>。</>}
                 en={<>In 2005, Austrian developer <strong>Mike Pall</strong> single-handedly built <strong>LuaJIT</strong>: a trace-based JIT, a minimal IR, hand-tuned to the metal. <em>The most extraordinary part of the Lua story</em> — an industrial-grade JIT, end-to-end written by one person, that <strong>beats Google's hundred-engineer V8 on numeric loops</strong>.</>}
@@ -800,7 +800,7 @@ export default function LuaIntroPage() {
                     <li><strong>atomicity</strong> — <L zh="一个 EVAL 是一次 Redis 原子操作" en="one EVAL is one atomic Redis op" /></li>
                     <li><strong>200 KB embed</strong> — <L zh="Redis 二进制几乎没变胖" en="Redis binary barely grew" /></li>
                     <li><strong>deterministic</strong> — <L zh="同输入 → 同输出, 适合 replication" en="same input → same output, replication-safe" /></li>
-                    <li><strong>Functions (7.0)</strong> — <L zh="持久化版 EVAL · Lua 仍是底层" en="persistent EVAL · still Lua underneath" /></li>
+                    <li><strong>Functions (7.0)</strong> — <L zh="持久化版 EVAL，Lua 仍是底层" en="persistent EVAL, still Lua underneath" /></li>
                   </ul>
                   <p><L
                     zh={<>2022 年 Redis 7.0 一度讨论"<em>EVAL 是否弃用</em>", 社区反弹强烈; <strong>Redis 7.4 把 Lua 重新定位为一等公民</strong>, 跟 Functions 并存。<em>嵌入式语言的位置一旦坐稳, 几乎拔不掉</em>。</>}
@@ -809,7 +809,7 @@ export default function LuaIntroPage() {
                 </div>
                 <div className="spotlight-code">
                   <pre className="code"><code>
-                    <span className="cl-c">-- Redis EVAL · atomic compare-and-set</span>{'\n'}
+                    <span className="cl-c">-- Redis EVAL, atomic compare-and-set</span>{'\n'}
                     <span className="cl-k">local</span> <span className="cl-v">cur</span> = <span className="cl-fn">redis.call</span>(<span className="cl-s">"GET"</span>, <span className="cl-v">KEYS</span>[<span className="cl-n">1</span>]){'\n'}
                     <span className="cl-k">if</span> <span className="cl-v">cur</span> == <span className="cl-v">ARGV</span>[<span className="cl-n">1</span>] <span className="cl-k">then</span>{'\n'}
                     {'    '}<span className="cl-fn">redis.call</span>(<span className="cl-s">"SET"</span>, <span className="cl-v">KEYS</span>[<span className="cl-n">1</span>], <span className="cl-v">ARGV</span>[<span className="cl-n">2</span>]){'\n'}
@@ -905,21 +905,21 @@ export default function LuaIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    js: <>Guido · 1991</>,
-                    ts: <>PUC-Rio · 1993</>,
-                    sw: <>Brendan Eich · 1995</> },
+                    js: <>Guido, 1991</>,
+                    ts: <>PUC-Rio, 1993</>,
+                    sw: <>Brendan Eich, 1995</> },
                   { k: <L zh="设计师" en="Designer" />,
                     js: <>Guido van Rossum</>,
                     ts: <>R. Ierusalimschy + 2</>,
                     sw: <>Brendan Eich</> },
                   { k: <L zh="设计目标" en="Design goal" />,
-                    js: <L zh="可读 · 通用脚本" en="Readability · general scripting" />,
-                    ts: <L zh="嵌进 C · 小 · 可移植" en="Embed in C · small · portable" />,
+                    js: <L zh="可读，通用脚本" en="Readability, general scripting" />,
+                    ts: <L zh="嵌进 C，小，可移植" en="Embed in C, small, portable" />,
                     sw: <L zh="浏览器表单胶水" en="Browser form glue" /> },
                   { k: <L zh="核心大小" en="Core size" />,
                     js: <L zh={<>嵌入式 ~10-30 MB</>} en={<>Embeddable ~10-30 MB</>} />,
                     ts: <L zh={<><strong>~200 KB</strong></>} en={<><strong>~200 KB</strong></>} />,
-                    sw: <L zh={<>V8 ~50+ MB · QuickJS ~1 MB</>} en={<>V8 ~50+ MB · QuickJS ~1 MB</>} /> },
+                    sw: <L zh={<>V8 ~50+ MB，QuickJS ~1 MB</>} en={<>V8 ~50+ MB, QuickJS ~1 MB</>} /> },
                   { k: <L zh="关键字数" en="Keyword count" />,
                     js: <>~35</>,
                     ts: <strong>22</strong>,
@@ -930,28 +930,28 @@ export default function LuaIntroPage() {
                     sw: <L zh="Array / Object / Map / Set / ..." en="Array / Object / Map / Set / ..." /> },
                   { k: <L zh="OOP" en="OOP" />,
                     js: <L zh="class 关键字" en="class keyword" />,
-                    ts: <L zh={<>metatable 拼出来 · 无关键字</>} en={<>built from metatables · no keyword</>} />,
+                    ts: <L zh={<>metatable 拼出来，无关键字</>} en={<>built from metatables, no keyword</>} />,
                     sw: <L zh="class (ES6) + prototype" en="class (ES6) + prototype" /> },
                   { k: <L zh="协程" en="Coroutines" />,
-                    js: <L zh={<>asyncio (后加) · generators</>} en={<>asyncio (retrofitted) · generators</>} />,
+                    js: <L zh={<>asyncio (后加)，generators</>} en={<>asyncio (retrofitted), generators</>} />,
                     ts: <L zh={<><strong>1993 起一等公民</strong></>} en={<><strong>first-class since 1993</strong></>} />,
                     sw: <L zh="async/await (ES2017)" en="async/await (ES2017)" /> },
                   { k: <L zh="性能 (typed loop)" en="Performance (typed loop)" />,
-                    js: <L zh={<>CPython 慢 · PyPy 中等</>} en={<>CPython slow · PyPy mid</>} />,
+                    js: <L zh={<>CPython 慢，PyPy 中等</>} en={<>CPython slow, PyPy mid</>} />,
                     ts: <L zh={<><strong>LuaJIT 跟 V8 同档</strong></>} en={<><strong>LuaJIT on par with V8</strong></>} />,
-                    sw: <L zh="V8 · 最强 JIT 之一" en="V8 · one of the best JITs" /> },
+                    sw: <L zh="V8，最强 JIT 之一" en="V8, one of the best JITs" /> },
                   { k: <L zh="嵌入易度" en="Embedding ease" />,
-                    js: <L zh={<>难 · libpython 巨大</>} en={<>Hard · libpython is huge</>} />,
-                    ts: <L zh={<><strong>5 行 C 搞定 · 200 KB</strong></>} en={<><strong>5 lines of C · 200 KB</strong></>} />,
-                    sw: <L zh="QuickJS 可以 · V8 不可能" en="QuickJS yes · V8 no way" /> },
+                    js: <L zh={<>难，libpython 巨大</>} en={<>Hard, libpython is huge</>} />,
+                    ts: <L zh={<><strong>5 行 C 搞定，200 KB</strong></>} en={<><strong>5 lines of C, 200 KB</strong></>} />,
+                    sw: <L zh="QuickJS 可以，V8 不可能" en="QuickJS yes, V8 no way" /> },
                   { k: <L zh="生态规模" en="Ecosystem size" />,
                     js: <L zh="PyPI ~50 万包" en="PyPI ~500k packages" />,
-                    ts: <L zh={<>LuaRocks ~5000 · vendor 居多</>} en={<>LuaRocks ~5k · vendoring is common</>} />,
+                    ts: <L zh={<>LuaRocks ~5000，vendor 居多</>} en={<>LuaRocks ~5k, vendoring is common</>} />,
                     sw: <L zh="npm ~250 万包" en="npm ~2.5M packages" /> },
                   { k: <L zh="典型场景" en="Typical use" />,
-                    js: <L zh="数据 · ML · web · 脚本" en="Data · ML · web · scripts" />,
-                    ts: <L zh={<><strong>游戏脚本 · 配置 · 嵌入</strong></>} en={<><strong>Game scripts · config · embedded</strong></>} />,
-                    sw: <L zh="浏览器 · Node · 全栈" en="Browsers · Node · full-stack" /> },
+                    js: <L zh="数据，ML，web，脚本" en="Data, ML, web, scripts" />,
+                    ts: <L zh={<><strong>游戏脚本，配置，嵌入</strong></>} en={<><strong>Game scripts, config, embedded</strong></>} />,
+                    sw: <L zh="浏览器，Node，全栈" en="Browsers, Node, full-stack" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -995,7 +995,7 @@ export default function LuaIntroPage() {
                 <li><a href="https://www.lua.org" target="_blank" rel="noopener">lua.org</a></li>
                 <li><a href="https://www.lua.org/pil/" target="_blank" rel="noopener">Programming in Lua</a></li>
                 <li><a href="https://www.lua.org/manual/5.4/" target="_blank" rel="noopener">Reference Manual 5.4</a></li>
-                <li><a href="https://github.com/lua/lua" target="_blank" rel="noopener">GitHub · lua/lua</a></li>
+                <li><a href="https://github.com/lua/lua" target="_blank" rel="noopener">GitHub, lua/lua</a></li>
                 <li><a href="https://www.lua.org/wshop.html" target="_blank" rel="noopener">Lua Workshop</a></li>
               </ul>
             </div>
@@ -1003,10 +1003,10 @@ export default function LuaIntroPage() {
               <h4><L zh="LuaJIT / 方言" en="LuaJIT / Dialects" /></h4>
               <ul>
                 <li><a href="https://luajit.org" target="_blank" rel="noopener">luajit.org</a></li>
-                <li><a href="https://github.com/LuaJIT/LuaJIT" target="_blank" rel="noopener">github · LuaJIT/LuaJIT</a></li>
+                <li><a href="https://github.com/LuaJIT/LuaJIT" target="_blank" rel="noopener">github, LuaJIT/LuaJIT</a></li>
                 <li><a href="https://github.com/openresty/luajit2" target="_blank" rel="noopener">openresty/luajit2</a></li>
                 <li><a href="https://luau.org" target="_blank" rel="noopener">luau.org (Roblox)</a></li>
-                <li><a href="https://github.com/luau-lang/luau" target="_blank" rel="noopener">github · luau-lang/luau</a></li>
+                <li><a href="https://github.com/luau-lang/luau" target="_blank" rel="noopener">github, luau-lang/luau</a></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -1030,7 +1030,7 @@ export default function LuaIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="lua" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`-- "lua" is Portuguese for moon`}</code></p>
             </div>
           </div>

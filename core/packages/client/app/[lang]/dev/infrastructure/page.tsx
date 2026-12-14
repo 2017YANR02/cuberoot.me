@@ -150,7 +150,7 @@ export default function InfrastructurePage() {
                   <pre><code><span className="ia-code-muted">{'// '}{t('给计时器加一个按钮', 'Add a timer button')}{'\n'}</span><span className="ia-code-keyword">{'export function '}</span>{'TimerButton() {\n  return (\n    '}<span className="ia-code-tag">{'<button'}</span>{' onClick={start}'}<span className="ia-code-tag">{'>'}</span>{'\n      '}{t('开始计时', 'Start timer')}{'\n    '}<span className="ia-code-tag">{'</button>'}</span>{'\n  );\n}'}</code></pre>
                 </div>}
                 {stage === 1 && <div className="ia-artifacts">
-                  <div className="ia-build-engine"><div className="ia-engine-mark"><Box size={42} strokeWidth={1.2} aria-hidden="true" /></div><strong>Next.js</strong><span>{t('编译 · 打包 · 预渲染', 'Compile · Bundle · Prerender')}</span></div>
+                  <div className="ia-build-engine"><div className="ia-engine-mark"><Box size={42} strokeWidth={1.2} aria-hidden="true" /></div><strong>Next.js</strong><span>{t('编译，打包，预渲染', 'Compile, Bundle, Prerender')}</span></div>
                   <ArrowRight className="ia-artifact-arrow" size={22} aria-hidden="true" />
                   <div className="ia-output-files">
                     <div><span>JavaScript<small>{t('交互行为', 'Interactions')}</small></span></div>
@@ -177,12 +177,12 @@ export default function InfrastructurePage() {
             <div className="ia-network-path">
               <div className="ia-network-node"><Monitor size={30} strokeWidth={1.4} aria-hidden="true" /><strong>{t('浏览器', 'Browser')}</strong></div>
               <div className="ia-network-edge"><span>HTTPS</span><ArrowRight size={21} aria-hidden="true" /></div>
-              <div className="ia-network-node ia-network-entry"><Network size={30} strokeWidth={1.4} aria-hidden="true" /><strong>{t('网站入口', 'Site entry')}</strong><span>{t('路由 · 缓存', 'Routing · Cache')}</span></div>
+              <div className="ia-network-node ia-network-entry"><Network size={30} strokeWidth={1.4} aria-hidden="true" /><strong>{t('网站入口', 'Site entry')}</strong><span>{t('路由 缓存', 'Routing Cache')}</span></div>
               <div className="ia-network-edge"><ArrowRight size={21} aria-hidden="true" /></div>
               <div className="ia-network-destinations">
                 <div><span><strong>{t('网页', 'Web pages')}<small>Next.js</small></strong><span>{t('呈现页面与交互', 'Interface and interactions')}</span></span></div>
                 <div><span><strong>{t('数据接口', 'Data API')}<small>Hono</small></strong><span>{t('处理登录与查询', 'Sign-in and queries')}</span></span><ArrowRight size={16} aria-hidden="true" /><span className="ia-database-name">PostgreSQL</span></div>
-                <div><span><strong>{t('静态资源', 'Static assets')}</strong><span>{t('图片 · 字体 · 大型数据文件', 'Images · Fonts · Large datasets')}</span></span></div>
+                <div><span><strong>{t('静态资源', 'Static assets')}</strong><span>{t('图片，字体，大型数据文件', 'Images, Fonts, Large datasets')}</span></span></div>
               </div>
             </div>
             <p className="ia-network-note">{t('网页与 API 独立构建和运行。命中缓存时可直接返回响应。', 'The web app and API are built and run independently. Cache hits can return a response directly.')}</p>

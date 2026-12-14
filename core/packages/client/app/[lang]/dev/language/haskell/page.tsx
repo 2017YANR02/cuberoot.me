@@ -26,7 +26,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Miranda ships — the pre-history</>, desc: <>David Turner at Kent ships <strong>Miranda</strong>: lazy, pure, ML-style type inference. The 1980s had <em>too many</em> research languages of this shape (Miranda / Lazy ML / Orwell / Ponder / Alfl). They cross-pollinated heavily but <strong>could not share code</strong>. Academia realises it needs one standard <strong>pure-lazy functional language</strong> to teach, paper-share, and build on.</> },
   },
   {
-    year: <>1987<small>·09</small></>, highlight: true,
+    year: <>1987<small>-09</small></>, highlight: true,
     zh: { title: <>FPCA Portland — 委员会成立</>, desc: <>在 Portland 召开的 <strong>Functional Programming Languages &amp; Computer Architecture</strong> 会议上, 一群研究者 (Peyton Jones, Wadler, Hudak, Hammond, Augustsson...) 当场组了委员会, 任务: <strong>设计一门统一的开源纯惰性函数语言</strong>。命名以 <strong>Haskell Curry</strong> (组合逻辑奠基人, 1900-1982) 致敬。<em>历史上少有的"由委员会设计且没毁掉"的语言</em>。</> },
     en: { title: <>FPCA Portland — a committee is formed</>, desc: <>At the <strong>Functional Programming Languages &amp; Computer Architecture</strong> conference in Portland, a group of researchers (Peyton Jones, Wadler, Hudak, Hammond, Augustsson...) form a committee on the spot. The mission: <strong>design one unified, open, pure-lazy functional language</strong>. They name it after <strong>Haskell Curry</strong> (combinatory-logic founder, 1900-1982). <em>One of the rare "designed by committee" languages that didn't end in disaster</em>.</> },
   },
@@ -52,11 +52,11 @@ const HISTORY: HistoryItem[] = [
   },
   {
     year: '2003',
-    zh: { title: <>Pandoc · Xmonad — 走出学界</>, desc: <>三个项目让 Haskell 从纯学术语言变成"<strong>有人用它做真东西</strong>": John MacFarlane 写的 <strong>Pandoc</strong> (通用文档转换器, 后来成行业标配)、<strong>Xmonad</strong> (tiling 窗口管理器, &lt;1000 行)、<strong>Darcs</strong> (分布式 VCS)。从这里 Haskell 开始有"<em>能写出小而精的工具</em>"的口碑。</> },
-    en: { title: <>Pandoc · Xmonad — out of academia</>, desc: <>Three projects move Haskell from pure-academic to "<strong>someone is actually shipping with this</strong>": John MacFarlane's <strong>Pandoc</strong> (universal document converter, soon an industry default), <strong>Xmonad</strong> (a tiling WM in &lt;1000 lines), and <strong>Darcs</strong> (a distributed VCS). The reputation as "<em>a language for small, precise tools</em>" starts here.</> },
+    zh: { title: <>Pandoc，Xmonad — 走出学界</>, desc: <>三个项目让 Haskell 从纯学术语言变成"<strong>有人用它做真东西</strong>": John MacFarlane 写的 <strong>Pandoc</strong> (通用文档转换器, 后来成行业标配)、<strong>Xmonad</strong> (tiling 窗口管理器, &lt;1000 行)、<strong>Darcs</strong> (分布式 VCS)。从这里 Haskell 开始有"<em>能写出小而精的工具</em>"的口碑。</> },
+    en: { title: <>Pandoc, Xmonad — out of academia</>, desc: <>Three projects move Haskell from pure-academic to "<strong>someone is actually shipping with this</strong>": John MacFarlane's <strong>Pandoc</strong> (universal document converter, soon an industry default), <strong>Xmonad</strong> (a tiling WM in &lt;1000 lines), and <strong>Darcs</strong> (a distributed VCS). The reputation as "<em>a language for small, precise tools</em>" starts here.</> },
   },
   {
-    year: <>2007<small>·04</small></>, highlight: true,
+    year: <>2007<small>-04</small></>, highlight: true,
     zh: { title: <>SPJ: "Avoid success at all costs"</>, desc: <>Simon Peyton Jones 在演讲里说了那句被反复引用、又被反复误读的名言: <strong>"<em>Avoid success at all costs</em>"</strong>。它的原意不是"别成功", 而是<strong>"别为了流行而牺牲研究目标"</strong>——保留破坏性变更的自由、保留语言演化的实验空间。<em>整门语言的气质由这一句确立</em>。</> },
     en: { title: <>SPJ: "Avoid success at all costs"</>, desc: <>Simon Peyton Jones drops the quote that gets repeated and misread forever: <strong>"<em>Avoid success at all costs</em>"</strong>. The real meaning is not "shun success" — it is <strong>"don't sacrifice the research agenda for popularity"</strong>: keep the freedom to break things, keep the space to experiment with the language. <em>That single line shapes the personality of the whole project</em>.</> },
   },
@@ -250,7 +250,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '∇',
     zh: { title: <>GHC — 一个研究编译器, 同时是工业编译器</>, desc: <>GHC 30 年里既是类型系统研究的<strong>实验台</strong> (linear types / type families / GADTs / dependent-types 前驱), 又能编译 Pandoc / Cardano 这类生产代码。<em>很少有语言能在两边都站住</em>。</> },
     en: { title: <>GHC — research compiler and industrial compiler</>, desc: <>GHC has been both <strong>a 30-year type-system research lab</strong> (linear types, type families, GADTs, dependent-type precursors) and the production compiler behind Pandoc / Cardano. <em>Few languages stand on both legs</em>.</> },
-    code: <><span className="cl-c">-- the same compiler runs:</span>{'\n'}<span className="cl-c">-- · a dependent-typed PhD thesis</span>{'\n'}<span className="cl-c">-- · Standard Chartered's exotic derivatives book</span></>,
+    code: <><span className="cl-c">-- the same compiler runs:</span>{'\n'}<span className="cl-c">--, a dependent-typed PhD thesis</span>{'\n'}<span className="cl-c">--, Standard Chartered's exotic derivatives book</span></>,
   },
 ];
 
@@ -268,73 +268,73 @@ const PROJECTS: Project[] = [
   {
     href: 'https://pandoc.org', highlight: true,
     zhName: 'Pandoc', enName: 'Pandoc',
-    zhNote: '通用文档转换器 · John MacFarlane', enNote: 'Universal doc converter · John MacFarlane',
+    zhNote: '通用文档转换器，John MacFarlane', enNote: 'Universal doc converter, John MacFarlane',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#3D3258"/><path d="M30 24 H58 L74 40 V76 H30 Z" fill="none" stroke="#E0C8FF" strokeWidth="4" strokeLinejoin="round"/><path d="M58 24 V40 H74" fill="none" stroke="#E0C8FF" strokeWidth="4"/><text x="50" y="68" textAnchor="middle" fill="#9D88D9" fontSize="14" fontWeight="700" fontFamily="monospace">P</text></svg>,
   },
   {
     href: 'https://cardano.org', highlight: true,
     zhName: 'Cardano', enName: 'Cardano',
-    zhNote: '区块链 · 数百万行 Haskell · IOHK', enNote: 'Blockchain · millions of LOC · IOHK',
+    zhNote: '区块链，数百万行 Haskell，IOHK', enNote: 'Blockchain, millions of LOC, IOHK',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0033AD"/><g fill="#fff"><circle cx="50" cy="22" r="3"/><circle cx="50" cy="78" r="3"/><circle cx="28" cy="35" r="3"/><circle cx="72" cy="35" r="3"/><circle cx="28" cy="65" r="3"/><circle cx="72" cy="65" r="3"/><circle cx="20" cy="50" r="3"/><circle cx="80" cy="50" r="3"/><circle cx="50" cy="50" r="4"/></g></svg>,
   },
   {
     href: 'https://xmonad.org',
     zhName: 'Xmonad', enName: 'Xmonad',
-    zhNote: 'Tiling 窗口管理器 · <1000 行', enNote: 'Tiling WM · <1000 LOC',
+    zhNote: 'Tiling 窗口管理器 <1000 行', enNote: 'Tiling WM <1000 LOC',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1530"/><rect x="20" y="20" width="26" height="26" fill="none" stroke="#9D88D9" strokeWidth="3"/><rect x="54" y="20" width="26" height="26" fill="none" stroke="#9D88D9" strokeWidth="3"/><rect x="20" y="54" width="26" height="26" fill="none" stroke="#9D88D9" strokeWidth="3"/><rect x="54" y="54" width="26" height="26" fill="#9D88D9"/></svg>,
   },
   {
     href: 'https://github.com/facebook/Haxl',
-    zhName: 'Haxl · Meta Sigma', enName: 'Haxl · Meta Sigma',
-    zhNote: '反垃圾邮件 · Meta 生产用', enNote: 'Anti-abuse · Meta production',
+    zhName: 'Haxl，Meta Sigma', enName: 'Haxl, Meta Sigma',
+    zhNote: '反垃圾邮件，Meta 生产用', enNote: 'Anti-abuse, Meta production',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1877F2"/><text x="50" y="60" textAnchor="middle" fill="#fff" fontSize="36" fontWeight="700" fontFamily="serif">f</text></svg>,
   },
   {
     href: 'https://github.com/github/semantic',
     zhName: 'GitHub Semantic', enName: 'GitHub Semantic',
-    zhNote: '代码语法分析 · 多语言 parser', enNote: 'Code analysis · multi-lang parsers',
+    zhNote: '代码语法分析，多语言 parser', enNote: 'Code analysis, multi-lang parsers',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#161B22"/><path d="M50 18 C32 18 18 32 18 50 C18 64 27 76 40 80 C42 80 43 79 43 77 V70 C32 72 30 65 30 65 C28 60 26 59 26 59 C22 56 26 56 26 56 C30 56 32 60 32 60 C36 66 42 64 44 63 C44 60 46 58 47 57 C36 56 26 52 26 36 C26 32 28 28 32 25 C32 24 30 21 32 16 C32 16 36 16 43 21 C46 20 51 20 56 21 C63 16 67 16 67 16 C69 21 67 24 67 25 C71 28 73 32 73 36 C73 52 63 56 52 57 C54 58 56 61 56 65 V77 C56 79 57 80 59 80 C72 76 81 64 81 50 C81 32 67 18 50 18 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://www.sc.com',
     zhName: 'Standard Chartered', enName: 'Standard Chartered',
-    zhNote: 'Mu · 异国衍生品 · 几百万行', enNote: 'Mu · exotic derivatives · millions LOC',
+    zhNote: 'Mu，异国衍生品，几百万行', enNote: 'Mu, exotic derivatives, millions LOC',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0473EA"/><path d="M20 50 H80" stroke="#fff" strokeWidth="5"/><path d="M30 35 L70 35" stroke="#fff" strokeWidth="3"/><path d="M30 65 L70 65" stroke="#fff" strokeWidth="3"/></svg>,
   },
   {
     href: 'https://mercury.com',
     zhName: 'Mercury (banking)', enName: 'Mercury (banking)',
-    zhNote: '初创银行 · 后端 Haskell', enNote: 'Startup banking · Haskell backend',
+    zhNote: '初创银行，后端 Haskell', enNote: 'Startup banking, Haskell backend',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E1116"/><circle cx="50" cy="50" r="22" fill="none" stroke="#5DDCAA" strokeWidth="4"/><line x1="50" y1="28" x2="50" y2="72" stroke="#5DDCAA" strokeWidth="3"/></svg>,
   },
   {
     href: 'https://tweag.io',
     zhName: 'Tweag', enName: 'Tweag',
-    zhNote: 'Modus Create · 工程顾问 · Linear Haskell', enNote: 'Engineering consultancy · Linear Haskell',
+    zhNote: 'Modus Create，工程顾问，Linear Haskell', enNote: 'Engineering consultancy, Linear Haskell',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1F1147"/><path d="M25 30 L50 75 L75 30" fill="none" stroke="#FFB347" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"/></svg>,
   },
   {
     href: 'https://www.haskell.org',
     zhName: 'Mercury (ad tech)', enName: 'Mercury (ad tech)',
-    zhNote: '澳大利亚 ad 平台 · 老 Haskell shop', enNote: 'Australian ad platform · early adopter',
+    zhNote: '澳大利亚 ad 平台，老 Haskell shop', enNote: 'Australian ad platform, early adopter',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#10141E"/><polyline points="20,72 40,40 60,55 80,28" stroke="#FFB347" strokeWidth="4" fill="none" strokeLinecap="round"/></svg>,
   },
   {
     href: 'https://hasura.io',
     zhName: 'Hasura', enName: 'Hasura',
-    zhNote: 'GraphQL engine · 主要用 Haskell', enNote: 'GraphQL engine · mostly Haskell',
+    zhNote: 'GraphQL engine，主要用 Haskell', enNote: 'GraphQL engine, mostly Haskell',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1EB4D4"/><path d="M30 30 L70 30 L60 50 L70 70 L30 70 L40 50 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://galois.com',
     zhName: 'Galois Inc.', enName: 'Galois Inc.',
-    zhNote: '形式化验证 · 政府/国防合同', enNote: 'Formal verification · gov/defence',
+    zhNote: '形式化验证，政府/国防合同', enNote: 'Formal verification, gov/defence',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F1E2D"/><circle cx="50" cy="50" r="22" fill="none" stroke="#9D88D9" strokeWidth="3"/><path d="M50 28 L50 50 L66 60" stroke="#9D88D9" strokeWidth="3" fill="none" strokeLinecap="round"/></svg>,
   },
   {
     href: 'https://www.haskell.org',
     zhName: 'hackage.haskell.org', enName: 'hackage.haskell.org',
-    zhNote: '官方包仓库 · 20000+ 包', enNote: 'Canonical package archive · 20000+ pkgs',
+    zhNote: '官方包仓库，20000+ 包', enNote: 'Canonical package archive, 20000+ pkgs',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1530"/><text x="50" y="62" textAnchor="middle" fill="#9D88D9" fontSize="44" fontWeight="700" fontFamily="serif">λ</text></svg>,
   },
 ];
@@ -342,18 +342,18 @@ const PROJECTS: Project[] = [
 interface AdoptItem { name: string; zhDesc: string; enDesc: string }
 const TOOLS: AdoptItem[] = [
   { name: 'GHC',              zhDesc: 'Glasgow Haskell Compiler', enDesc: 'Glasgow Haskell Compiler' },
-  { name: 'GHCup',            zhDesc: '版本管理 · 装 GHC/cabal', enDesc: 'Toolchain installer' },
+  { name: 'GHCup',            zhDesc: '版本管理，装 GHC/cabal', enDesc: 'Toolchain installer' },
   { name: 'cabal-install',    zhDesc: '官方包管理',                enDesc: 'Official package manager' },
-  { name: 'Stack',            zhDesc: 'Stackage 上层 · 整合构建',  enDesc: 'Curated build over Stackage' },
+  { name: 'Stack',            zhDesc: 'Stackage 上层，整合构建',  enDesc: 'Curated build over Stackage' },
   { name: 'Stackage',         zhDesc: '同时间编译验证的包集',      enDesc: 'Coherent package snapshots' },
   { name: 'HLS',              zhDesc: 'Haskell Language Server',  enDesc: 'Haskell Language Server' },
   { name: 'hlint',            zhDesc: 'Lint 工具',                 enDesc: 'Linter' },
   { name: 'ormolu',           zhDesc: '官方格式化',                enDesc: 'Standard formatter' },
-  { name: 'QuickCheck',       zhDesc: '随机属性测试 · 始祖',       enDesc: 'Property-based testing · original' },
+  { name: 'QuickCheck',       zhDesc: '随机属性测试，始祖',       enDesc: 'Property-based testing, original' },
   { name: 'hspec / tasty',    zhDesc: '测试框架',                  enDesc: 'Test frameworks' },
   { name: 'megaparsec',       zhDesc: 'Parser combinator 现代版',  enDesc: 'Modern parser combinators' },
   { name: 'optparse-app',     zhDesc: 'CLI 参数解析 (Applicative)', enDesc: 'Applicative-style CLI args' },
-  { name: 'aeson',            zhDesc: 'JSON · 性能最高',           enDesc: 'Fastest JSON library' },
+  { name: 'aeson',            zhDesc: 'JSON，性能最高',           enDesc: 'Fastest JSON library' },
   { name: 'text / bytestring',zhDesc: '高效字符串',                enDesc: 'Efficient string types' },
   { name: 'lens',             zhDesc: 'Record / 数据访问 DSL',      enDesc: 'Record / data access DSL' },
   { name: 'servant',          zhDesc: '类型层 HTTP API DSL',        enDesc: 'Type-level HTTP API DSL' },
@@ -377,20 +377,20 @@ const INFLUENCED: InfluenceNode[] = [
   { name: 'TypeScript',   zhTag: 'HKT 讨论', enTag: 'HKT discussions',
     zhDesc: 'fp-ts 把 monad / functor 搬给 TS', enDesc: 'fp-ts ports monad/functor to TS' },
   { name: 'F#',           zhTag: 'ML/Haskell 混血', enTag: 'ML/Haskell hybrid',
-    zhDesc: '.NET 上的函数式 · workflow = monad', enDesc: 'functional on .NET · workflow = monad' },
+    zhDesc: '.NET 上的函数式，workflow = monad', enDesc: 'functional on .NET, workflow = monad' },
   { name: 'OCaml',        zhTag: 'mutual', enTag: 'mutual',
-    zhDesc: '同代 ML 后裔 · 互相影响', enDesc: 'sibling ML descendant · mutual exchange' },
+    zhDesc: '同代 ML 后裔，互相影响', enDesc: 'sibling ML descendant, mutual exchange' },
   { name: 'PureScript',   zhTag: '直接子代', enTag: 'direct descendant',
-    zhDesc: 'Haskell 语法 · 编到 JS · 严格求值', enDesc: 'Haskell syntax · compiles to JS · strict' },
+    zhDesc: 'Haskell 语法，编到 JS，严格求值', enDesc: 'Haskell syntax, compiles to JS, strict' },
   { name: 'Elm',          zhTag: 'Haskell 简化版', enTag: 'simplified Haskell',
-    zhDesc: '前端 FP · Redux 心智模型源头', enDesc: 'FP for web · ancestor of Redux mental model' },
+    zhDesc: '前端 FP，Redux 心智模型源头', enDesc: 'FP for web, ancestor of Redux mental model' },
   { name: 'React / Redux', zhTag: '心智模型', enTag: 'mental model',
     zhDesc: 'useState / reducer = pure function', enDesc: 'useState / reducer = pure function' },
   { name: 'Java 8+',      zhTag: 'lambda + Stream', enTag: 'lambda + Stream',
     zhDesc: 'Wadler 同时参与 GJ → Java 泛型', enDesc: 'Wadler also designed GJ → Java generics' },
   { name: 'Idris / Agda', zhTag: '依赖类型后继', enTag: 'dependent-type successors',
     zhDesc: '把 Haskell 的类型推到极限', enDesc: 'pushing Haskell types to the limit' },
-  { name: 'Verse (Epic)', zhTag: '2023 · SPJ', enTag: '2023 · SPJ',
+  { name: 'Verse (Epic)', zhTag: '2023，SPJ', enTag: '2023, SPJ',
     zhDesc: 'SPJ 自己说: "Haskell 学到的全部"', enDesc: 'SPJ\'s own phrasing: "everything I learned from Haskell"' },
 ];
 
@@ -404,7 +404,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>OPEN · 2026+</>, hot: true, big: true,
+    tag: <>OPEN 2026+</>, hot: true, big: true,
     zh: {
       title: <>Dependent types — 走没走到, 走到哪一步</>,
       body: (<>
@@ -490,7 +490,7 @@ export default function HaskellIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1987 — 2026 · Haskell Curry · Peyton Jones · Wadler · GHC · pure · lazy · type-classed</div>
+            <div className="hero-tag">// 1987 — 2026, Haskell Curry, Peyton Jones, Wadler, GHC, pure, lazy, type-classed</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="haskell" size={44} /></div>
               <h1 className="dev-page-title">Haskell</h1>
@@ -504,7 +504,7 @@ export default function HaskellIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1987<small></small></span>
-                <span className="stat-label"><L zh={<>Portland · FPCA<br /><em>委员会立项</em></>} en={<>Portland · FPCA<br /><em>committee formed</em></>} /></span>
+                <span className="stat-label"><L zh={<>Portland，FPCA<br /><em>委员会立项</em></>} en={<>Portland, FPCA<br /><em>committee formed</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">36<small> yrs</small></span>
@@ -516,7 +516,7 @@ export default function HaskellIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">12<small></small></span>
-                <span className="stat-label"><L zh={<>它<em>影响过</em>的语言<br /><em>Rust · Swift · Scala · TS · F#...</em></>} en={<>languages it <em>influenced</em><br /><em>Rust · Swift · Scala · TS · F#...</em></>} /></span>
+                <span className="stat-label"><L zh={<>它<em>影响过</em>的语言<br /><em>Rust，Swift，Scala，TS，F#...</em></>} en={<>languages it <em>influenced</em><br /><em>Rust, Swift, Scala, TS, F#...</em></>} /></span>
               </div>
             </div>
             <div className="hero-keywords">
@@ -577,7 +577,7 @@ export default function HaskellIntroPage() {
                   {'    '}<span className="cl-k">for</span> x <span className="cl-k">in</span> xs:{'\n'}
                   {'        '}s += x{'\n'}
                   {'    '}<span className="cl-k">return</span> s{'\n\n'}
-                  <span className="cl-c"><L zh="# 命令式 · 没类型 · null 随便混进来" en="# imperative · untyped · null can sneak in" /></span>
+                  <span className="cl-c"><L zh="# 命令式，没类型，null 随便混进来" en="# imperative, untyped, null can sneak in" /></span>
                 </code></pre>
               </div>
               <div className="compare-col">
@@ -585,7 +585,7 @@ export default function HaskellIntroPage() {
                 <pre className="code"><code>
                   <span className="cl-fn">total</span> :: <span className="cl-type">Num</span> a =&gt; [a] -&gt; a{'\n'}
                   <span className="cl-fn">total</span> = <span className="cl-fn">foldr</span> (+) <span className="cl-n">0</span>{'\n\n'}
-                  <span className="cl-c"><L zh="-- 一行 · 类型层禁止 null · 自动多态" en="-- one line · null forbidden by types · auto-polymorphic" /></span>{'\n'}
+                  <span className="cl-c"><L zh="-- 一行，类型层禁止 null，自动多态" en="-- one line, null forbidden by types, auto-polymorphic" /></span>{'\n'}
                   <span className="cl-c"><L zh="-- 上面的 Num 是 type class 约束" en="-- the Num is a type class constraint" /></span>
                 </code></pre>
               </div>
@@ -723,7 +723,7 @@ export default function HaskellIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Simon Peyton Jones</span>
-                <span className="quote-context"><L zh="GHC lead 30+ 年 · Microsoft Research Cambridge · 现在 Epic Games / Verse · 多次访谈复述" en="GHC lead for 30+ years · MSR Cambridge · now Epic Games / Verse · paraphrased from interviews" /></span>
+                <span className="quote-context"><L zh="GHC lead 30+ 年，Microsoft Research Cambridge，现在 Epic Games / Verse，多次访谈复述" en="GHC lead for 30+ years, MSR Cambridge, now Epic Games / Verse, paraphrased from interviews" /></span>
               </footer>
             </blockquote>
 
@@ -846,48 +846,48 @@ export default function HaskellIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    h: <>FPCA committee · 1987</>,
-                    o: <>INRIA · 1996 (Caml 1985)</>,
-                    f: <>Microsoft · 2005</> },
+                    h: <>FPCA committee, 1987</>,
+                    o: <>INRIA, 1996 (Caml 1985)</>,
+                    f: <>Microsoft, 2005</> },
                   { k: <L zh="求值策略" en="Evaluation" />,
                     h: <L zh={<><strong>默认惰性</strong></>} en={<><strong>Lazy by default</strong></>} />,
                     o: <L zh="严格 (按需用 lazy)" en="Strict (opt-in lazy)" />,
                     f: <L zh="严格" en="Strict" /> },
                   { k: <L zh="纯度" en="Purity" />,
-                    h: <L zh={<><strong>强制纯</strong> · IO 在类型里</>} en={<><strong>Pure-by-force</strong> · IO in types</>} />,
+                    h: <L zh={<><strong>强制纯</strong> IO 在类型里</>} en={<><strong>Pure-by-force</strong> IO in types</>} />,
                     o: <L zh="允许副作用混在表达式里" en="side effects mixed in expressions" />,
                     f: <L zh="允许副作用" en="side effects allowed" /> },
                   { k: <L zh="多态机制" en="Polymorphism" />,
-                    h: <><strong>type classes</strong> · ad-hoc + parametric</>,
-                    o: <L zh={<>parametric · modules / functors 替代</>} en={<>parametric · modules/functors as substitute</>} />,
+                    h: <><strong>type classes</strong> ad-hoc + parametric</>,
+                    o: <L zh={<>parametric，modules / functors 替代</>} en={<>parametric, modules/functors as substitute</>} />,
                     f: <L zh={<>type classes (部分) + .NET interfaces</>} en={<>type classes (partial) + .NET interfaces</>} /> },
                   { k: <L zh="主要使用者" en="Primary users" />,
-                    h: <L zh={<>Pandoc · Cardano · Standard Chartered · Meta · Mercury</>} en={<>Pandoc · Cardano · Standard Chartered · Meta · Mercury</>} />,
-                    o: <L zh={<><strong>Jane Street</strong> · MirageOS · Coq · Rust 编译器最初</>} en={<><strong>Jane Street</strong> · MirageOS · Coq · early Rust compiler</>} />,
-                    f: <L zh={<>金融 · .NET 后端 · 数据科学</>} en={<>Finance · .NET back ends · data science</>} /> },
+                    h: <L zh={<>Pandoc，Cardano，Standard Chartered，Meta，Mercury</>} en={<>Pandoc, Cardano, Standard Chartered, Meta, Mercury</>} />,
+                    o: <L zh={<><strong>Jane Street</strong> MirageOS Coq Rust 编译器最初</>} en={<><strong>Jane Street</strong> MirageOS Coq early Rust compiler</>} />,
+                    f: <L zh={<>金融，.NET 后端，数据科学</>} en={<>Finance, .NET back ends, data science</>} /> },
                   { k: <L zh="编译器" en="Compiler" />,
                     h: <>GHC <L zh="(几乎垄断)" en="(near-monopoly)" /></>,
                     o: <>ocamlopt</>,
-                    f: <L zh="dotnet · F# 项目" en="dotnet · F# project" /> },
+                    f: <L zh="dotnet，F# 项目" en="dotnet, F# project" /> },
                   { k: <L zh="类型推断" en="Type inference" />,
-                    h: <L zh={<>全局 HM · 写不写都行</>} en={<>Full HM · optional annotations</>} />,
-                    o: <L zh={<>全局 HM · 模块边界要写</>} en={<>Full HM · module signatures required</>} />,
-                    f: <L zh={<>HM · .NET 互操作处需 hint</>} en={<>HM · hints near .NET interop</>} /> },
+                    h: <L zh={<>全局 HM，写不写都行</>} en={<>Full HM, optional annotations</>} />,
+                    o: <L zh={<>全局 HM，模块边界要写</>} en={<>Full HM, module signatures required</>} />,
+                    f: <L zh={<>HM，.NET 互操作处需 hint</>} en={<>HM, hints near .NET interop</>} /> },
                   { k: <L zh="并发模型" en="Concurrency" />,
-                    h: <L zh={<>STM · async · GHC RTS</>} en={<>STM · async · GHC RTS</>} />,
-                    o: <L zh={<>Domains (OCaml 5) · effect handlers</>} en={<>Domains (OCaml 5) · effect handlers</>} />,
-                    f: <L zh={<>async · MailboxProcessor</>} en={<>async · MailboxProcessor</>} /> },
+                    h: <L zh={<>STM，async，GHC RTS</>} en={<>STM, async, GHC RTS</>} />,
+                    o: <L zh={<>Domains (OCaml 5)，effect handlers</>} en={<>Domains (OCaml 5), effect handlers</>} />,
+                    f: <L zh={<>async，MailboxProcessor</>} en={<>async, MailboxProcessor</>} /> },
                   { k: <L zh="工具链" en="Toolchain" />,
-                    h: <>GHCup · cabal · stack · HLS</>,
-                    o: <>opam · dune · merlin</>,
-                    f: <>dotnet · paket · Ionide</> },
+                    h: <>GHCup, cabal, stack, HLS</>,
+                    o: <>opam, dune, merlin</>,
+                    f: <>dotnet, paket, Ionide</> },
                   { k: <L zh="语法风格" en="Syntax" />,
-                    h: <L zh={<>缩进 + offside · 极简</>} en={<>Indent + offside · minimal</>} />,
-                    o: <L zh={<>关键字 (let/in/end) · 重</>} en={<>Keyword-heavy (let/in/end)</>} />,
-                    f: <L zh={<>缩进 · ML + .NET 风</>} en={<>Indent · ML + .NET flavour</>} /> },
+                    h: <L zh={<>缩进 + offside，极简</>} en={<>Indent + offside, minimal</>} />,
+                    o: <L zh={<>关键字 (let/in/end)，重</>} en={<>Keyword-heavy (let/in/end)</>} />,
+                    f: <L zh={<>缩进，ML + .NET 风</>} en={<>Indent, ML + .NET flavour</>} /> },
                   { k: <L zh="社区气质" en="Community" />,
-                    h: <L zh={<>研究 + 工业混合 · 论文味重</>} en={<>Research + industry · paper-heavy</>} />,
-                    o: <L zh={<>务实工业向 · Jane Street 文化</>} en={<>Pragmatic industry · Jane Street culture</>} />,
+                    h: <L zh={<>研究 + 工业混合，论文味重</>} en={<>Research + industry, paper-heavy</>} />,
+                    o: <L zh={<>务实工业向，Jane Street 文化</>} en={<>Pragmatic industry, Jane Street culture</>} />,
                     f: <L zh={<>.NET 主流外的 alt 选择</>} en={<>The .NET-mainstream alternative</>} /> },
                 ].map((row, i) => (
                   <tr key={i}>
@@ -939,7 +939,7 @@ export default function HaskellIntroPage() {
             <div className="footer-col">
               <h4><L zh="GHC / 编译器" en="GHC / Compiler" /></h4>
               <ul>
-                <li><a href="https://gitlab.haskell.org/ghc/ghc" target="_blank" rel="noopener">gitlab · ghc/ghc</a></li>
+                <li><a href="https://gitlab.haskell.org/ghc/ghc" target="_blank" rel="noopener">gitlab, ghc/ghc</a></li>
                 <li><a href="https://www.haskell.org/cabal/" target="_blank" rel="noopener">cabal-install</a></li>
                 <li><a href="https://haskellstack.org" target="_blank" rel="noopener">Stack</a></li>
                 <li><a href="https://haskell-language-server.readthedocs.io" target="_blank" rel="noopener">HLS</a></li>
@@ -967,7 +967,7 @@ export default function HaskellIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="haskell" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`main = putStrLn "λ → trait → protocol → useState"`}</code></p>
             </div>
           </div>

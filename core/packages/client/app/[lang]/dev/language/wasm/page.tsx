@@ -19,7 +19,7 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>2011<small>·08</small></>,
+    year: <>2011<small>-08</small></>,
     zh: { title: <>Emscripten 出场</>, desc: <>Mozilla 的 Alon Zakai 发布 <strong>Emscripten</strong>——把 LLVM IR 编成 JavaScript 子集（后来叫 asm.js）。这是"把 C/C++ 跑在浏览器里"第一次工程化落地，也是 WebAssembly 真正的起点。</> },
     en: { title: <>Emscripten arrives</>, desc: <>Mozilla's Alon Zakai releases <strong>Emscripten</strong> — an LLVM IR-to-JavaScript backend (the JS subset later named asm.js). This is the first engineered "compile C/C++ to run in the browser" pipeline, and the true origin point of WebAssembly.</> },
   },
@@ -29,32 +29,32 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>asm.js goes public</>, desc: <>Mozilla publishes the asm.js spec — a <strong>typed subset of JS</strong> that engines can AOT-compile. SpiderMonkey hits "~50% of native" speed, proving "browser as a native-code platform" is viable. But V8 and WebKit find asm.js too ugly to commit to.</> },
   },
   {
-    year: <>2015<small>·04</small></>,
+    year: <>2015<small>-04</small></>,
     zh: { title: <>W3C 社区组成立</>, desc: <>4 月，W3C 正式成立 <strong>WebAssembly Community Group</strong>。四大引擎（V8 / SpiderMonkey / JSC / Chakra）的人坐到一张桌子上，目标是设计一个能被四家一起实现的二进制格式——不再是 Mozilla 一家硬推。</> },
     en: { title: <>W3C Community Group formed</>, desc: <>April: the <strong>W3C WebAssembly Community Group</strong> is chartered. Engineers from all four browser engines (V8, SpiderMonkey, JSC, Chakra) sit at one table to design a binary format that all four can implement — no longer Mozilla pushing alone.</> },
   },
   {
-    year: <>2015<small>·06</small></>,
+    year: <>2015<small>-06</small></>,
     zh: { title: <>四家公开背书</>, desc: <>Brendan Eich 在博客上公开宣布"四家浏览器一起做 WebAssembly"，配合 Mozilla / Google / Microsoft / Apple 的同步声明。<strong>这是 Web 平台史上第一次四家在同一个新格式上达成共识</strong>。</> },
     en: { title: <>All four vendors endorse</>, desc: <>Brendan Eich blogs the public announcement: all four browsers are committing to WebAssembly, paired with simultaneous statements from Mozilla, Google, Microsoft, and Apple. <strong>The first time in Web-platform history that all four vendors agreed on a new format up front.</strong></> },
   },
   {
-    year: <>2017<small>·03</small></>,
+    year: <>2017<small>-03</small></>,
     zh: { title: <>MVP 1.0 — 同月四家齐发</>, desc: <>3 月 Firefox 52 首发 wasm 默认开启；几个月内 Chrome 57、Safari 11、Edge 16 全部跟上。<strong>四个引擎在同一年发布同一规范实现</strong>——Web 历史上没有先例。</> },
     en: { title: <>1.0 MVP — all four ship in months</>, desc: <>March: Firefox 52 ships wasm on by default. Within months Chrome 57, Safari 11, and Edge 16 all follow. <strong>Four engines shipping the same spec in the same year</strong> — unprecedented in Web history.</> },
   },
   {
-    year: <>2018<small>·03</small></>,
-    zh: { title: <>WASI · Solomon Hykes 那条推</>, desc: <>Mozilla 的 Lin Clark + Till Schneidereit 公开 <strong>WASI</strong>（WebAssembly System Interface）——把 wasm 抽出浏览器、在任何主机上跑。Docker 创始人 <strong>Solomon Hykes</strong> 当天发推："如果 2008 年 WASI + WASM 存在，我们就不需要 Docker。" 这条推让 wasm 第一次进入 server 圈子的视野。</> },
-    en: { title: <>WASI · Solomon Hykes's tweet</>, desc: <>Mozilla's Lin Clark and Till Schneidereit announce <strong>WASI</strong> (WebAssembly System Interface) — extracting wasm from the browser to run on any host. The same day, Docker founder <strong>Solomon Hykes</strong> tweeted "If WASM+WASI existed in 2008 we wouldn't have needed to create Docker." That single tweet pulled wasm into server-side awareness for the first time.</> },
+    year: <>2018<small>-03</small></>,
+    zh: { title: <>WASI，Solomon Hykes 那条推</>, desc: <>Mozilla 的 Lin Clark + Till Schneidereit 公开 <strong>WASI</strong>（WebAssembly System Interface）——把 wasm 抽出浏览器、在任何主机上跑。Docker 创始人 <strong>Solomon Hykes</strong> 当天发推："如果 2008 年 WASI + WASM 存在，我们就不需要 Docker。" 这条推让 wasm 第一次进入 server 圈子的视野。</> },
+    en: { title: <>WASI, Solomon Hykes's tweet</>, desc: <>Mozilla's Lin Clark and Till Schneidereit announce <strong>WASI</strong> (WebAssembly System Interface) — extracting wasm from the browser to run on any host. The same day, Docker founder <strong>Solomon Hykes</strong> tweeted "If WASM+WASI existed in 2008 we wouldn't have needed to create Docker." That single tweet pulled wasm into server-side awareness for the first time.</> },
   },
   {
-    year: <>2019<small>·11</small></>,
+    year: <>2019<small>-11</small></>,
     zh: { title: <>Bytecode Alliance 成立</>, desc: <>Mozilla / Fastly / Intel / Red Hat 联合成立 <strong>Bytecode Alliance</strong>——非营利组织，托管 <code>wasmtime</code>、<code>wasm-tools</code>、WASI 等核心项目。Wasm 第一次有了"机构化中立托管"，不再只是 W3C 规范 + 各家自己造轮子。</> },
     en: { title: <>Bytecode Alliance founded</>, desc: <>Mozilla, Fastly, Intel, and Red Hat jointly form the <strong>Bytecode Alliance</strong> — a non-profit hosting <code>wasmtime</code>, <code>wasm-tools</code>, and WASI. Wasm gains its first institutionally-neutral home, instead of being only a W3C spec with every vendor reinventing tooling.</> },
   },
   {
-    year: <>2019<small>·12</small></>,
+    year: <>2019<small>-12</small></>,
     zh: { title: <>W3C Recommendation</>, desc: <>12 月 5 日 WebAssembly Core Spec 1.0 正式成为 <strong>W3C Recommendation</strong>——和 HTML / CSS / DOM 平级的 Web 标准。从 2015 的 CG 到这一刻，刚好 4.5 年。</> },
     en: { title: <>W3C Recommendation</>, desc: <>December 5: WebAssembly Core Spec 1.0 is published as a <strong>W3C Recommendation</strong>, putting it on par with HTML, CSS, and the DOM. Exactly 4.5 years from the 2015 CG charter.</> },
   },
@@ -79,7 +79,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>GC proposal ships</>, desc: <>V8 and SpiderMonkey both ship <strong>WasmGC</strong> — wasm gets native GC types for the first time. Overnight <strong>Kotlin/Wasm, Dart/Wasm, OCaml/Wasm, and the Java teleport-VM</strong> shift from proof-of-concept to production-credible. GC languages no longer need to bundle a full runtime into the bytecode.</> },
   },
   {
-    year: <>2024<small>·12</small></>,
+    year: <>2024<small>-12</small></>,
     zh: { title: <>WASI Preview 2 + Component Model</>, desc: <>12 月 <strong>WASI Preview 2</strong> 正式发布——基于 Component Model，所有系统接口（IO / 文件 / HTTP / sockets / clocks）改用 WIT 描述。从此 wasm 模块之间、模块和宿主之间，<strong>都有了第一份正式的类型化接口标准</strong>。</> },
     en: { title: <>WASI Preview 2 + Component Model</>, desc: <>December: <strong>WASI Preview 2</strong> ships, built on the Component Model — every system interface (IO, files, HTTP, sockets, clocks) is now described in WIT. For the first time wasm modules talk to each other and to the host through <strong>a real typed interface standard</strong>.</> },
   },
@@ -89,9 +89,9 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Component Model 1.0 stabilizes</>, desc: <><strong>Component Model 1.0</strong> goes stable. Figma, Photoshop Web, and Google Earth (web) are all running entirely on wasm; Cloudflare Workers publicly reports <strong>3M+ wasm applications</strong> on its platform. This year wasm stops being "the future" — it's underneath nearly every web app you open.</> },
   },
   {
-    year: <>2026<small>·05</small></>, highlight: true,
-    zh: { title: <>WASI Preview 3 · async + io</>, desc: <>2026 上半年 <strong>WASI Preview 3</strong> 推进中——把 async / 结构化 IO 直接进规范层（Promise-like、取消、超时全部标准化）。同期 Component Model 2.0 草案讨论开始：让 wasm 模块像真正的<strong>类型化软件组件</strong>那样被发布、版本管理、组合。</> },
-    en: { title: <>WASI Preview 3 · async + io</>, desc: <>First half of 2026: <strong>WASI Preview 3</strong> is in flight — pulling async and structured IO directly into the spec layer (Promise-like, cancellation, timeouts standardized). At the same time, Component Model 2.0 drafts begin: wasm modules will be published, versioned, and composed as <strong>real typed software components</strong>.</> },
+    year: <>2026<small>-05</small></>, highlight: true,
+    zh: { title: <>WASI Preview 3，async + io</>, desc: <>2026 上半年 <strong>WASI Preview 3</strong> 推进中——把 async / 结构化 IO 直接进规范层（Promise-like、取消、超时全部标准化）。同期 Component Model 2.0 草案讨论开始：让 wasm 模块像真正的<strong>类型化软件组件</strong>那样被发布、版本管理、组合。</> },
+    en: { title: <>WASI Preview 3, async + io</>, desc: <>First half of 2026: <strong>WASI Preview 3</strong> is in flight — pulling async and structured IO directly into the spec layer (Promise-like, cancellation, timeouts standardized). At the same time, Component Model 2.0 drafts begin: wasm modules will be published, versioned, and composed as <strong>real typed software components</strong>.</> },
   },
 ];
 
@@ -281,7 +281,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⌗',
     zh: { title: <>天生的插件底座</>, desc: <>Shopify Functions、Figma 插件、Envoy filter、eBPF 风格扩展、Postgres 扩展、数据库 UDF——只要需要"<strong>跑用户代码 + 不能信任</strong>"，wasm 就是答案。</> },
     en: { title: <>The natural plugin substrate</>, desc: <>Shopify Functions, Figma plugins, Envoy filters, eBPF-style extensions, Postgres extensions, database UDFs — anywhere you need "<strong>run user code, do not trust it</strong>," wasm is the answer.</> },
-    code: <><span className="cl-c">// Shopify Function · Rust → wasm</span>{'\n'}<span className="cl-k">fn</span> <span className="cl-fn">discount</span>(<span className="cl-v">cart</span>: <span className="cl-type">Cart</span>) {'->'} <span className="cl-type">Discount</span> {'{ ... }'}</>,
+    code: <><span className="cl-c">// Shopify Function, Rust → wasm</span>{'\n'}<span className="cl-k">fn</span> <span className="cl-fn">discount</span>(<span className="cl-v">cart</span>: <span className="cl-type">Cart</span>) {'->'} <span className="cl-type">Discount</span> {'{ ... }'}</>,
   },
   {
     icon: '⏚',
@@ -293,7 +293,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⚐',
     zh: { title: <>四家共同设计</>, desc: <>WebAssembly 不是单一厂商的"开源给你用"，是四个浏览器引擎 + W3C 一起从 2015 年开始公开设计。<strong>没有一个 owner 能单方面改死它</strong>——这是 wasm 长期可信的根。</> },
     en: { title: <>Designed by four vendors together</>, desc: <>WebAssembly isn't a single-vendor "we open-sourced it for you" project. It's been co-designed in the open by four browser engines + W3C since 2015. <strong>No single owner can unilaterally break it</strong> — the root of wasm's long-term trustworthiness.</> },
-    code: <><span className="cl-c">// W3C WG members shipping wasm:</span>{'\n'}<span className="cl-c">//   Google (V8) · Mozilla (SM)</span>{'\n'}<span className="cl-c">//   Apple (JSC) · Microsoft</span></>,
+    code: <><span className="cl-c">// W3C WG members shipping wasm:</span>{'\n'}<span className="cl-c">//   Google (V8), Mozilla (SM)</span>{'\n'}<span className="cl-c">//   Apple (JSC), Microsoft</span></>,
   },
 ];
 
@@ -311,7 +311,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.figma.com', highlight: true,
     zhName: 'Figma', enName: 'Figma',
-    zhNote: 'C++ 设计画布 · 全 wasm', enNote: 'C++ design canvas · all wasm',
+    zhNote: 'C++ 设计画布，全 wasm', enNote: 'C++ design canvas, all wasm',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="35" cy="20" r="12" fill="#F24E1E"/><circle cx="65" cy="20" r="12" fill="#FF7262"/><circle cx="35" cy="50" r="12" fill="#A259FF"/><circle cx="65" cy="50" r="12" fill="#1ABCFE"/><circle cx="35" cy="80" r="12" fill="#0ACF83"/></svg>,
   },
   {
@@ -323,7 +323,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://workers.cloudflare.com', highlight: true,
     zhName: 'Cloudflare Workers', enName: 'Cloudflare Workers',
-    zhNote: '边缘 wasm · 3M+ apps', enNote: 'Edge wasm · 3M+ apps',
+    zhNote: '边缘 wasm，3M+ apps', enNote: 'Edge wasm, 3M+ apps',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><path d="M20 60 Q20 40 40 38 Q42 25 58 25 Q78 25 82 45 Q92 47 92 60 Z" fill="#F38020"/><path d="M22 62 L88 62 L84 70 L26 70 Z" fill="#FAAD3F"/></svg>,
   },
   {
@@ -341,7 +341,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://earth.google.com',
     zhName: 'Google Earth Web', enName: 'Google Earth Web',
-    zhNote: '原 C++ 客户端 · 编到 wasm', enNote: 'C++ client ported to wasm',
+    zhNote: '原 C++ 客户端，编到 wasm', enNote: 'C++ client ported to wasm',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#1A73E8"/><path d="M22 50 Q40 30 50 50 Q60 70 78 50" stroke="#34A853" strokeWidth="6" fill="none"/><path d="M30 60 Q50 80 70 60" stroke="#FBBC04" strokeWidth="4" fill="none"/></svg>,
   },
   {
@@ -353,25 +353,25 @@ const PROJECTS: Project[] = [
   {
     href: 'https://1password.com',
     zhName: '1Password', enName: '1Password',
-    zhNote: 'wasm 共享核心 · 跨端', enNote: 'wasm shared core · cross-platform',
+    zhNote: 'wasm 共享核心，跨端', enNote: 'wasm shared core, cross-platform',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#0572EC"/><circle cx="50" cy="50" r="22" stroke="#fff" strokeWidth="6" fill="none"/><circle cx="50" cy="50" r="6" fill="#fff"/><rect x="48" y="50" width="4" height="20" fill="#fff"/></svg>,
   },
   {
     href: 'https://disneyplus.com',
     zhName: 'Disney+', enName: 'Disney+',
-    zhNote: '客户端视频管线用 wasm', enNote: 'Client video pipeline · wasm',
+    zhNote: '客户端视频管线用 wasm', enNote: 'Client video pipeline, wasm',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="10" y="20" width="80" height="60" rx="10" fill="#0E1F5C"/><text x="50" y="58" fontFamily="Georgia, serif" fontSize="24" fontStyle="italic" fontWeight="700" textAnchor="middle" fill="#fff">D+</text></svg>,
   },
   {
     href: 'https://bytecodealliance.org',
     zhName: 'Bytecode Alliance', enName: 'Bytecode Alliance',
-    zhNote: 'wasmtime · WASI 托管方', enNote: 'wasmtime · WASI host',
+    zhNote: 'wasmtime，WASI 托管方', enNote: 'wasmtime, WASI host',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><polygon points="50,10 90,32 90,68 50,90 10,68 10,32" fill="#654FF0"/><polygon points="50,28 72,40 72,60 50,72 28,60 28,40" fill="#fff"/></svg>,
   },
   {
     href: 'https://wasmedge.org',
     zhName: 'WasmEdge', enName: 'WasmEdge',
-    zhNote: 'CNCF · 沙箱 runtime', enNote: 'CNCF · sandbox runtime',
+    zhNote: 'CNCF，沙箱 runtime', enNote: 'CNCF, sandbox runtime',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#1F1F26"/><path d="M28 40 L40 60 L50 44 L60 60 L72 40" stroke="#8B7BFF" strokeWidth="5" fill="none" strokeLinejoin="round"/></svg>,
   },
   {
@@ -395,27 +395,27 @@ const PROJECTS: Project[] = [
   {
     href: 'https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor', highlight: true,
     zhName: 'Blazor', enName: 'Blazor',
-    zhNote: '.NET 浏览器内运行 · wasm', enNote: '.NET in the browser · wasm',
+    zhNote: '.NET 浏览器内运行，wasm', enNote: '.NET in the browser, wasm',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><circle cx="50" cy="50" r="40" fill="#512BD4"/><path d="M30 70 L40 30 H50 L60 70 H50 L48 60 H42 L40 70 Z M44 50 H46 L45 42 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://github.com/cs0x7f/cubeopt', highlight: true,
     zhName: 'cubeopt-wasm', enName: 'cubeopt-wasm',
-    zhNote: '本站 /scramble/solver · cs0x7f', enNote: 'Used in /scramble/solver · cs0x7f',
+    zhNote: '本站 /scramble/solver，cs0x7f', enNote: 'Used in /scramble/solver, cs0x7f',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect x="14" y="14" width="22" height="22" fill="#FFFFFF" stroke="#0E0A1C" strokeWidth="2"/><rect x="38" y="14" width="22" height="22" fill="#654FF0" stroke="#0E0A1C" strokeWidth="2"/><rect x="62" y="14" width="22" height="22" fill="#8B7BFF" stroke="#0E0A1C" strokeWidth="2"/><rect x="14" y="38" width="22" height="22" fill="#8B7BFF" stroke="#0E0A1C" strokeWidth="2"/><rect x="38" y="38" width="22" height="22" fill="#FFFFFF" stroke="#0E0A1C" strokeWidth="2"/><rect x="62" y="38" width="22" height="22" fill="#654FF0" stroke="#0E0A1C" strokeWidth="2"/><rect x="14" y="62" width="22" height="22" fill="#654FF0" stroke="#0E0A1C" strokeWidth="2"/><rect x="38" y="62" width="22" height="22" fill="#8B7BFF" stroke="#0E0A1C" strokeWidth="2"/><rect x="62" y="62" width="22" height="22" fill="#FFFFFF" stroke="#0E0A1C" strokeWidth="2"/></svg>,
   },
 ];
 
 interface NotableUser { name: string; zhDesc: string; enDesc: string }
 const NOTABLE_USERS: NotableUser[] = [
-  { name: 'Figma',           zhDesc: 'C++ 设计画布 · 浏览器全 wasm', enDesc: 'C++ design canvas · all-wasm in-browser' },
-  { name: 'Photoshop Web',   zhDesc: 'Adobe 全栈移植 · 2021', enDesc: 'Full Adobe port · 2021' },
-  { name: 'Google Earth',    zhDesc: 'C++ 客户端 · 编到 wasm', enDesc: 'C++ client compiled to wasm' },
-  { name: 'AutoCAD Web',     zhDesc: 'Autodesk · 工程级 CAD', enDesc: 'Autodesk · production CAD' },
-  { name: '1Password',       zhDesc: 'wasm 共享核心 · 跨端', enDesc: 'wasm core shared cross-platform' },
-  { name: 'Cloudflare',      zhDesc: '边缘 · 3M+ Workers', enDesc: 'Edge · 3M+ Workers apps' },
+  { name: 'Figma',           zhDesc: 'C++ 设计画布，浏览器全 wasm', enDesc: 'C++ design canvas, all-wasm in-browser' },
+  { name: 'Photoshop Web',   zhDesc: 'Adobe 全栈移植，2021', enDesc: 'Full Adobe port, 2021' },
+  { name: 'Google Earth',    zhDesc: 'C++ 客户端，编到 wasm', enDesc: 'C++ client compiled to wasm' },
+  { name: 'AutoCAD Web',     zhDesc: 'Autodesk，工程级 CAD', enDesc: 'Autodesk, production CAD' },
+  { name: '1Password',       zhDesc: 'wasm 共享核心，跨端', enDesc: 'wasm core shared cross-platform' },
+  { name: 'Cloudflare',      zhDesc: '边缘，3M+ Workers', enDesc: 'Edge, 3M+ Workers apps' },
   { name: 'Fastly',          zhDesc: 'wasmtime 跑生产边缘', enDesc: 'wasmtime in production edge' },
-  { name: 'Shopify',         zhDesc: '结账插件全 wasm', enDesc: 'Checkout extensions · wasm' },
+  { name: 'Shopify',         zhDesc: '结账插件全 wasm', enDesc: 'Checkout extensions, wasm' },
   { name: 'Disney+',         zhDesc: '视频客户端管线', enDesc: 'Video client pipeline' },
   { name: 'Adobe Express',   zhDesc: 'wasm imaging 核心', enDesc: 'wasm imaging core' },
   { name: 'WasmEdge',        zhDesc: 'CNCF sandbox runtime', enDesc: 'CNCF sandbox runtime' },
@@ -436,7 +436,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2026</>, hot: true, big: true,
+    tag: <>HOT 2026</>, hot: true, big: true,
     zh: {
       title: <>Component Model 1.0 + WASI Preview 3</>,
       body: (<>
@@ -531,7 +531,7 @@ export default function WasmIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2015 — 2026 · W3C Community Group · Bytecode Alliance</div>
+            <div className="hero-tag">// 2015 — 2026, W3C Community Group, Bytecode Alliance</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="wasm" size={44} /></div>
               <h1 className="dev-page-title">WebAssembly</h1>
@@ -549,11 +549,11 @@ export default function WasmIntroPage() {
               </div>
               <div className="stat">
                 <span className="stat-num">4<small></small></span>
-                <span className="stat-label"><L zh={<>引擎首发数<br /><em>V8 · SpiderMonkey · JSC · Chakra</em></>} en={<>engines on day-one<br /><em>V8 · SpiderMonkey · JSC · Chakra</em></>} /></span>
+                <span className="stat-label"><L zh={<>引擎首发数<br /><em>V8，SpiderMonkey，JSC，Chakra</em></>} en={<>engines on day-one<br /><em>V8, SpiderMonkey, JSC, Chakra</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">CM<small> 1.0</small></span>
-                <span className="stat-label"><L zh={<>Component Model 稳定<br /><em>2025 · 类型化模块组合</em></>} en={<>Component Model stable<br /><em>2025 · typed module composition</em></>} /></span>
+                <span className="stat-label"><L zh={<>Component Model 稳定<br /><em>2025 类型化模块组合</em></>} en={<>Component Model stable<br /><em>2025 typed module composition</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">0<small></small></span>
@@ -624,7 +624,7 @@ export default function WasmIntroPage() {
                   {'    '}<span className="cl-fn">i32.add</span>){'\n'}
                   {'  '}(<span className="cl-k">export</span> <span className="cl-s">"add"</span>{'\n'}
                   {'    '}(<span className="cl-k">func</span> <span className="cl-fn">$add</span>))){'\n\n'}
-                  <span className="cl-c">;; <L zh="静态类型 · AOT 编译 · 无 import = 0 能力" en="static types · AOT-compiled · no imports = 0 capabilities" /></span>
+                  <span className="cl-c">;; <L zh="静态类型，AOT 编译，无 import = 0 能力" en="static types, AOT-compiled, no imports = 0 capabilities" /></span>
                 </code></pre>
               </div>
             </div>
@@ -753,7 +753,7 @@ export default function WasmIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Lin Clark</span>
-                <span className="quote-context"><L zh="WebAssembly / WASI 共同设计者 · 多次公开演讲整理" en="WebAssembly / WASI co-designer · paraphrased from talks" /></span>
+                <span className="quote-context"><L zh="WebAssembly / WASI 共同设计者，多次公开演讲整理" en="WebAssembly / WASI co-designer, paraphrased from talks" /></span>
               </footer>
             </blockquote>
 
@@ -790,13 +790,13 @@ export default function WasmIntroPage() {
                 <div>
                   <h3>cubeopt-wasm <span className="spotlight-meta">— <L zh="cs0x7f 的多线程 3x3 最优解" en="cs0x7f's multithreaded 3x3 optimal solver" /></span></h3>
                   <p><L
-                    zh={<>本站 <code>/scramble/solver</code> 跑的是 <strong>cs0x7f</strong>（csTimer 作者）写的 <code>cubeopt-wasm</code>——纯 C 写的 3x3 最优解算器编到 wasm，配 <code>public/cubeopt/wasm-worker.js</code> 在 worker 里跑。<strong>多线程 · 需要 SharedArrayBuffer</strong>。</>}
+                    zh={<>本站 <code>/scramble/solver</code> 跑的是 <strong>cs0x7f</strong>（csTimer 作者）写的 <code>cubeopt-wasm</code>——纯 C 写的 3x3 最优解算器编到 wasm，配 <code>public/cubeopt/wasm-worker.js</code> 在 worker 里跑。<strong>多线程，需要 SharedArrayBuffer</strong>。</>}
                     en={<>The engine behind <code>/scramble/solver</code> is <strong>cs0x7f</strong>'s (author of csTimer) <code>cubeopt-wasm</code> — a 3x3 optimal solver written in C, compiled to wasm, driven by <code>public/cubeopt/wasm-worker.js</code> in a worker. <strong>Multithreaded; requires SharedArrayBuffer.</strong></>}
                   /></p>
                   <ul className="spotlight-list">
                     <li><strong>SAB</strong> <L zh="需要 cross-origin isolated context" en="needs cross-origin isolated context" /></li>
-                    <li><strong>COOP</strong> <L zh="same-origin · 主框架隔离" en="same-origin · main-frame isolation" /></li>
-                    <li><strong>COEP</strong> <L zh="require-corp · 拒绝跨源资源" en="require-corp · refuses cross-origin assets" /></li>
+                    <li><strong>COOP</strong> <L zh="same-origin，主框架隔离" en="same-origin, main-frame isolation" /></li>
+                    <li><strong>COEP</strong> <L zh="require-corp，拒绝跨源资源" en="require-corp, refuses cross-origin assets" /></li>
                     <li><strong>map $request_uri</strong> <L zh="只对 solver/analyzer 发头" en="only emits headers on solver/analyzer" /></li>
                   </ul>
                   <p><L
@@ -806,7 +806,7 @@ export default function WasmIntroPage() {
                 </div>
                 <div className="spotlight-code">
                   <pre className="code"><code>
-                    <span className="cl-c"><L zh="# nginx · COOP/COEP 只发给 solver/analyzer" en="# nginx · COOP/COEP only for solver/analyzer" /></span>{'\n'}
+                    <span className="cl-c"><L zh="# nginx，COOP/COEP 只发给 solver/analyzer" en="# nginx, COOP/COEP only for solver/analyzer" /></span>{'\n'}
                     <span className="cl-k">map</span> <span className="cl-v">$request_uri</span> <span className="cl-v">$coop</span> {'{'}{'\n'}
                     {'  '}<span className="cl-s">~^/scramble/(solver|analyzer)</span>{'\n'}
                     {'    '}<span className="cl-s">"same-origin"</span>;{'\n'}
@@ -819,7 +819,7 @@ export default function WasmIntroPage() {
                     {'}'}{'\n\n'}
                     <span className="cl-fn">add_header</span> Cross-Origin-Opener-Policy <span className="cl-v">$coop</span>;{'\n'}
                     <span className="cl-fn">add_header</span> Cross-Origin-Embedder-Policy <span className="cl-v">$coep</span>;{'\n\n'}
-                    <span className="cl-c"><L zh="# /me · 登录回调 · 完全不动" en="# /me · login callback · untouched" /></span>
+                    <span className="cl-c"><L zh="# /me，登录回调，完全不动" en="# /me, login callback, untouched" /></span>
                   </code></pre>
                 </div>
               </div>
@@ -840,7 +840,7 @@ export default function WasmIntroPage() {
             <div className="ai-reverse">
               <div className="ai-reverse-text">
                 <div className="ai-reverse-tag">SPOTLIGHT 2</div>
-                <h3><L zh="analyzer · 同 worker 四模块" en="analyzer · four modules, one worker" /></h3>
+                <h3><L zh="analyzer，同 worker 四模块" en="analyzer, four modules, one worker" /></h3>
                 <p><L
                   zh={<><code>/scramble/analyzer</code> 在<strong>同一个 worker</strong>里要顺序加载四个 emscripten 编译的 wasm 模块——cross / pseudo-cross / EOCross / F2L Pairing。这是 wasm 工程上最常见的坑之一：每个模块都<strong>用 emscripten 默认 glue</strong>，要在全局挂 <code>Module</code> / <code>HEAPU8</code> / <code>wasmExports</code> / <code>_malloc</code>。同一个 worker 里第二个模块加载时直接覆盖前一个的全局。</>}
                   en={<><code>/scramble/analyzer</code> loads four emscripten-built wasm modules in a row <strong>inside the same worker</strong> — cross / pseudo-cross / EOCross / F2L-Pairing. This is one of the most common wasm engineering pitfalls: each module ships with <strong>emscripten's default glue</strong> that hangs <code>Module</code> / <code>HEAPU8</code> / <code>wasmExports</code> / <code>_malloc</code> on the global object. The second module to load simply overwrites the first.</>}
@@ -856,7 +856,7 @@ export default function WasmIntroPage() {
               </div>
               <div className="ai-reverse-code">
                 <pre className="code"><code>
-                  <span className="cl-c">// <L zh="analyzer worker · 全局清扫" en="analyzer worker · global cleanup" /></span>{'\n'}
+                  <span className="cl-c">// <L zh="analyzer worker，全局清扫" en="analyzer worker, global cleanup" /></span>{'\n'}
                   <span className="cl-k">async function</span> <span className="cl-fn">callModule</span>({'\n'}
                   {'  '}<span className="cl-v">url</span>: <span className="cl-type">string</span>,{'\n'}
                   {'  '}<span className="cl-v">scramble</span>: <span className="cl-type">string</span>,{'\n'}
@@ -905,17 +905,17 @@ export default function WasmIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="格式" en="Format" />,
-                    js:     <L zh="源码文本 · 动态" en="Source text · dynamic" />,
+                    js:     <L zh="源码文本，动态" en="Source text, dynamic" />,
                     native: <L zh="JS 子集 / 私有插件" en="JS subset / proprietary plugin" />,
-                    wasm:   <L zh="二进制 · 静态可证明" en="Binary · statically verifiable" /> },
+                    wasm:   <L zh="二进制，静态可证明" en="Binary, statically verifiable" /> },
                   { k: <L zh="解析速度" en="Parse speed" />,
                     js:     <L zh="文本解析 + 类型推断" en="Text parse + type inference" />,
                     native: <L zh="文本解析（asm.js）" en="Text parse (asm.js)" />,
                     wasm:   <L zh={<><strong>二进制 + 流式</strong></>} en={<><strong>Binary + streaming</strong></>} /> },
                   { k: <L zh="启动时延" en="Startup latency" />,
-                    js:     <L zh="JIT 起跳 · 热路径慢" en="JIT warmup · slow hot path" />,
-                    native: <L zh="原生 · 但要安装" en="Native · but requires install" />,
-                    wasm:   <L zh="毫秒级 · AOT" en="Milliseconds · AOT" /> },
+                    js:     <L zh="JIT 起跳，热路径慢" en="JIT warmup, slow hot path" />,
+                    native: <L zh="原生，但要安装" en="Native, but requires install" />,
+                    wasm:   <L zh="毫秒级，AOT" en="Milliseconds, AOT" /> },
                   { k: <L zh="执行速度" en="Execution speed" />,
                     js:     <L zh="~50% native（顺风）" en="~50% native (best case)" />,
                     native: <L zh="100%" en="100%" />,
@@ -925,13 +925,13 @@ export default function WasmIntroPage() {
                     native: <L zh="NaCl SFI / asm.js 跟 JS 一致" en="NaCl SFI / asm.js = JS" />,
                     wasm:   <L zh={<><strong>验证 + 线性内存 + 无 import 无能力</strong></>} en={<><strong>Validation + linear mem + no-import-no-cap</strong></>} /> },
                   { k: <L zh="支持厂商" en="Vendor support" />,
-                    js:     <L zh="四家 · 但语言层各家方言" en="All four · but dialect drift" />,
-                    native: <L zh="NaCl 只 Chrome · 已弃" en="NaCl Chrome-only · deprecated" />,
+                    js:     <L zh="四家，但语言层各家方言" en="All four, but dialect drift" />,
+                    native: <L zh="NaCl 只 Chrome，已弃" en="NaCl Chrome-only, deprecated" />,
                     wasm:   <L zh={<><strong>四家从规范阶段共同设计</strong></>} en={<><strong>All four since spec-design phase</strong></>} /> },
                   { k: <L zh="可移植性" en="Portability" />,
                     js:     <L zh="浏览器 + Node + 边缘" en="Browser + Node + edge" />,
-                    native: <L zh="平台绑定 · 重发布" en="Platform-bound · repackage" />,
-                    wasm:   <L zh="浏览器 + 边缘 + 插件 · 同一字节" en="Browser + edge + plugin · same bytes" /> },
+                    native: <L zh="平台绑定，重发布" en="Platform-bound, repackage" />,
+                    wasm:   <L zh="浏览器 + 边缘 + 插件，同一字节" en="Browser + edge + plugin, same bytes" /> },
                   { k: <L zh="语言来源" en="Source languages" />,
                     js:     <L zh="JS / TS（编出来还是 JS）" en="JS / TS (still JS)" />,
                     native: <L zh="C/C++ 经 emscripten" en="C/C++ via emscripten" />,
@@ -949,9 +949,9 @@ export default function WasmIntroPage() {
                     native: <L zh={<>NaCl / 插件 <strong>要</strong></>} en={<>NaCl / plugin <strong>yes</strong></>} />,
                     wasm:   <L zh="否" en="No" /> },
                   { k: <L zh="工具链体验" en="Tooling UX" />,
-                    js:     <L zh="顶级 · 30 年" en="Best-in-class · 30 yrs" />,
+                    js:     <L zh="顶级，30 年" en="Best-in-class, 30 yrs" />,
                     native: <L zh="C 工具链" en="C toolchain" />,
-                    wasm:   <L zh="wabt / wasm-tools / wasm-opt · 成熟" en="wabt / wasm-tools / wasm-opt · mature" /> },
+                    wasm:   <L zh="wabt / wasm-tools / wasm-opt，成熟" en="wabt / wasm-tools / wasm-opt, mature" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -1012,8 +1012,8 @@ export default function WasmIntroPage() {
             <div className="footer-col">
               <h4><L zh="工具链" en="Toolchain" /></h4>
               <ul>
-                <li><a href="https://github.com/WebAssembly/wabt" target="_blank" rel="noopener">wabt · wat2wasm</a></li>
-                <li><a href="https://github.com/WebAssembly/binaryen" target="_blank" rel="noopener">binaryen · wasm-opt</a></li>
+                <li><a href="https://github.com/WebAssembly/wabt" target="_blank" rel="noopener">wabt, wat2wasm</a></li>
+                <li><a href="https://github.com/WebAssembly/binaryen" target="_blank" rel="noopener">binaryen, wasm-opt</a></li>
                 <li><a href="https://emscripten.org" target="_blank" rel="noopener">Emscripten</a></li>
                 <li><a href="https://rustwasm.github.io/wasm-pack/" target="_blank" rel="noopener">wasm-pack</a></li>
                 <li><a href="https://github.com/bytecodealliance/wit-bindgen" target="_blank" rel="noopener">wit-bindgen</a></li>
@@ -1022,16 +1022,16 @@ export default function WasmIntroPage() {
             <div className="footer-col">
               <h4><L zh="生产实测" en="In Production" /></h4>
               <ul>
-                <li><a href="https://madebyevan.com/figma/building-a-professional-design-tool-on-the-web/" target="_blank" rel="noopener">Figma · Evan Wallace</a></li>
+                <li><a href="https://madebyevan.com/figma/building-a-professional-design-tool-on-the-web/" target="_blank" rel="noopener">Figma, Evan Wallace</a></li>
                 <li><a href="https://web.dev/articles/ps-on-the-web" target="_blank" rel="noopener">Photoshop on the Web</a></li>
-                <li><a href="https://blog.cloudflare.com/tag/webassembly/" target="_blank" rel="noopener">Cloudflare · wasm blog</a></li>
+                <li><a href="https://blog.cloudflare.com/tag/webassembly/" target="_blank" rel="noopener">Cloudflare, wasm blog</a></li>
                 <li><a href="https://shopify.dev/docs/api/functions" target="_blank" rel="noopener">Shopify Functions</a></li>
-                <li><a href="https://v8.dev/blog/tags/webassembly" target="_blank" rel="noopener">V8 blog · wasm</a></li>
+                <li><a href="https://v8.dev/blog/tags/webassembly" target="_blank" rel="noopener">V8 blog, wasm</a></li>
               </ul>
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="wasm" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`(module (export "future" (func $next9yrs)))`}</code></p>
             </div>
           </div>

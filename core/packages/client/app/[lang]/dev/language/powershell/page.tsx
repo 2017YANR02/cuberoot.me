@@ -20,12 +20,12 @@ interface HistoryItem {
 
 const HISTORY: HistoryItem[] = [
   {
-    year: <>2002<small>·08</small></>,
+    year: <>2002<small>-08</small></>,
     zh: { title: <>Monad Manifesto — Jeffrey Snover 的草案</>, desc: <>2002 年 8 月 Jeffrey Snover 在微软内部发布 <strong>"Monad Manifesto"</strong>: 一份 17 页的备忘录, 直陈 cmd.exe 与 Unix shell 都已经撑不起当时的 Windows 管理需求, <em>需要一个建立在 .NET 之上的新管理 shell</em>。<strong>核心论断: 管道里跑对象, 不跑文本</strong> — 这是后来 PowerShell 与所有传统 shell 的分水岭。</> },
     en: { title: <>Monad Manifesto — Snover's white paper</>, desc: <>August 2002. Jeffrey Snover publishes the <strong>"Monad Manifesto"</strong> inside Microsoft — a 17-page memo arguing that cmd.exe and the Unix shells cannot meet Windows administration's needs and that <em>a new management shell built on .NET is required</em>. <strong>The thesis: pipe objects, not text</strong> — the line that separates PowerShell from every traditional shell that followed.</> },
   },
   {
-    year: <>2006<small>·11·14</small></>, highlight: true,
+    year: <>2006<small>-11-14</small></>, highlight: true,
     zh: { title: <>PowerShell 1.0 GA</>, desc: <>2006 年 11 月 14 日 <strong>PowerShell 1.0 正式发布</strong>, 项目代号 Monad。Windows XP / Vista / Server 2003 全部支持。第一版就提供 <strong>cmdlet (Verb-Noun)</strong>、<strong>对象管道</strong>、<strong>PSDrive</strong> (把注册表、环境变量、证书都当文件系统挂载)。<em>Windows 管理脚本世界的"BC / AD"分界线</em>。</> },
     en: { title: <>PowerShell 1.0 GA</>, desc: <>14 November 2006: <strong>PowerShell 1.0</strong> ships under the project name Monad, supporting Windows XP, Vista and Server 2003. Day-one features include <strong>cmdlets (Verb-Noun)</strong>, the <strong>object pipeline</strong>, and <strong>PSDrives</strong> that mount the registry, env vars and certificate store as filesystems. <em>The BC/AD line for Windows management scripting</em>.</> },
   },
@@ -45,12 +45,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>PowerShell 5.1 — built into Windows 10</>, desc: <>Win10 / Server 2016 ship with <strong>PowerShell 5.1</strong>: real <code>class</code> support (a gift to DSC module authors), beefed-up enums, PSReadLine integrated by default, and <strong>PackageManagement</strong> (OneGet). <em>The final release of "Windows PowerShell"</em> — everything beyond it goes into PowerShell Core / 7.x.</> },
   },
   {
-    year: <>2016<small>·08·18</small></>, highlight: true,
+    year: <>2016<small>-08-18</small></>, highlight: true,
     zh: { title: <>PowerShell 开源 + 跨平台</>, desc: <>2016 年 8 月 18 日, 微软在 GitHub 把 <strong>PowerShell Core 开源 (MIT 协议)</strong>, 同日发出第一个 <strong>Linux / macOS</strong> 的 alpha 包。底座从 .NET Framework 切换到 <strong>.NET Core</strong>。从这天起, 选 bash 还是 pwsh 不再是"用什么操作系统决定的", 是真的<em>语言选择</em>。</> },
     en: { title: <>PowerShell open-sourced, cross-platform</>, desc: <>18 August 2016. Microsoft <strong>open-sources PowerShell Core under MIT</strong> on GitHub and ships the first <strong>Linux and macOS</strong> alpha the same day. The runtime moves from .NET Framework to <strong>.NET Core</strong>. From this date forward, choosing bash or pwsh is no longer "whichever OS you booted into" — it's a real <em>language choice</em>.</> },
   },
   {
-    year: <>2020<small>·03·04</small></>, highlight: true,
+    year: <>2020<small>-03-04</small></>, highlight: true,
     zh: { title: <>PowerShell 7.0 GA — 一统支线</>, desc: <>2020 年 3 月 4 日 <strong>PowerShell 7.0</strong> GA, 基于 <strong>.NET Core 3.1</strong>。<em>"Windows PowerShell 5.1" 与 "PowerShell Core 6.x" 在此合流</em>。新增 <code>&amp;&amp;</code> / <code>||</code> 管道链运算符 (bash 一样的语义)、三元运算 <code>$x ? a : b</code>、null 合并 <code>??</code>、null 条件 <code>?.</code>、并行 <code>ForEach-Object -Parallel</code>。<strong>这是"现代 PowerShell"的零里程碑</strong>。</> },
     en: { title: <>PowerShell 7.0 GA — the branches reunite</>, desc: <>4 March 2020. <strong>PowerShell 7.0</strong> GA, built on <strong>.NET Core 3.1</strong>. <em>This is where "Windows PowerShell 5.1" and "PowerShell Core 6.x" merge back together</em>. New: <code>&amp;&amp;</code> / <code>||</code> pipeline chain operators (bash semantics), the ternary <code>$x ? a : b</code>, null-coalescing <code>??</code>, null-conditional <code>?.</code>, and <code>ForEach-Object -Parallel</code>. <strong>The mile-zero release of "modern PowerShell"</strong>.</> },
   },
@@ -305,13 +305,13 @@ const ECOSYSTEM: ShellLogo[] = [
   {
     href: 'https://learn.microsoft.com/powershell/', highlight: true,
     zhName: 'PowerShell 7', enName: 'PowerShell 7',
-    zhNote: 'pwsh 7.5 · MIT · 跨平台', enNote: 'pwsh 7.5 · MIT · cross-platform',
+    zhNote: 'pwsh 7.5，MIT，跨平台', enNote: 'pwsh 7.5, MIT, cross-platform',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#012456"/><text x="50" y="66" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="34" fill="#8EBBFF">{'>_'}</text></svg>,
   },
   {
     href: 'https://learn.microsoft.com/powershell/scripting/windows-powershell/what-is-windows-powershell', highlight: true,
     zhName: 'Windows PowerShell 5.1', enName: 'Windows PowerShell 5.1',
-    zhNote: '2016 · 老世代 · 每台 Win10/11', enNote: '2016 · legacy · on every Win10/11',
+    zhNote: '2016，老世代，每台 Win10/11', enNote: '2016, legacy, on every Win10/11',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0B1428"/><text x="50" y="66" textAnchor="middle" fontFamily="monospace" fontWeight="700" fontSize="32" fill="#5391FE">PS</text></svg>,
   },
   {
@@ -329,19 +329,19 @@ const ECOSYSTEM: ShellLogo[] = [
   {
     href: 'https://github.com/PowerShell/PSReadLine',
     zhName: 'PSReadLine', enName: 'PSReadLine',
-    zhNote: '历史预测 · 语法高亮 · 默认装', enNote: 'Predictive history · highlighting · bundled',
+    zhNote: '历史预测，语法高亮，默认装', enNote: 'Predictive history, highlighting, bundled',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0F2030"/><rect x="20" y="42" width="40" height="3" fill="#5391FE"/><rect x="20" y="52" width="60" height="3" fill="#6680A8"/><rect x="20" y="62" width="30" height="3" fill="#6680A8"/></svg>,
   },
   {
     href: 'https://learn.microsoft.com/powershell/utility-modules/psresourceget/',
     zhName: 'PSResourceGet', enName: 'PSResourceGet',
-    zhNote: '2024+ · 取代 PowerShellGet', enNote: '2024+ · replaces PowerShellGet',
+    zhNote: '2024+，取代 PowerShellGet', enNote: '2024+, replaces PowerShellGet',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#162845"/><rect x="32" y="30" width="36" height="36" fill="none" stroke="#8EBBFF" strokeWidth="3"/><rect x="42" y="60" width="16" height="14" fill="#8EBBFF"/></svg>,
   },
   {
     href: 'https://pester.dev/',
     zhName: 'Pester', enName: 'Pester',
-    zhNote: 'pwsh 测试框架 · BDD', enNote: 'pwsh test framework · BDD',
+    zhNote: 'pwsh 测试框架，BDD', enNote: 'pwsh test framework, BDD',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#1A1A2A"/><path d="M30 50 L46 66 L72 32" fill="none" stroke="#8EBBFF" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   },
   {
@@ -371,7 +371,7 @@ const ECOSYSTEM: ShellLogo[] = [
   {
     href: 'https://github.com/PowerShell/PowerShell',
     zhName: 'GitHub Actions', enName: 'GitHub Actions',
-    zhNote: 'shell: pwsh · Win runner 默认', enNote: 'shell: pwsh · default on Win runners',
+    zhNote: 'shell: pwsh，Win runner 默认', enNote: 'shell: pwsh, default on Win runners',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#161B22"/><circle cx="50" cy="50" r="22" fill="none" stroke="#5391FE" strokeWidth="4"/><path d="M50 38 L62 50 L50 62 L44 56 L50 50 L44 44 Z" fill="#5391FE"/></svg>,
   },
 ];
@@ -386,7 +386,7 @@ interface PitfallCard {
 
 const PITFALLS: PitfallCard[] = [
   {
-    tag: <>HOT · <L zh="最常见" en="most common" /></>, hot: true, big: true,
+    tag: <>HOT <L zh="最常见" en="most common" /></>, hot: true, big: true,
     zh: {
       title: <>Execution Policy — "无法加载脚本"</>,
       body: (<>
@@ -474,7 +474,7 @@ export default function PowershellIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2006 — 2026 · Jeffrey Snover · Microsoft · object pipeline · #!/usr/bin/env pwsh</div>
+            <div className="hero-tag">// 2006 — 2026, Jeffrey Snover, Microsoft, object pipeline, #!/usr/bin/env pwsh</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="powershell" size={44} /></div>
               <h1 className="dev-page-title">PowerShell</h1>
@@ -488,15 +488,15 @@ export default function PowershellIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">2006<small></small></span>
-                <span className="stat-label"><L zh={<>11 月 14 日 PowerShell 1.0<br /><em>Jeffrey Snover · Microsoft</em></>} en={<>PowerShell 1.0 · 14 Nov<br /><em>Jeffrey Snover · Microsoft</em></>} /></span>
+                <span className="stat-label"><L zh={<>11 月 14 日 PowerShell 1.0<br /><em>Jeffrey Snover，Microsoft</em></>} en={<>PowerShell 1.0, 14 Nov<br /><em>Jeffrey Snover, Microsoft</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">2016<small></small></span>
-                <span className="stat-label"><L zh={<>开源 + 跨平台<br /><em>MIT · Linux / macOS</em></>} en={<>Open-sourced + cross-platform<br /><em>MIT · Linux / macOS</em></>} /></span>
+                <span className="stat-label"><L zh={<>开源 + 跨平台<br /><em>MIT，Linux / macOS</em></>} en={<>Open-sourced + cross-platform<br /><em>MIT, Linux / macOS</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">7.5<small></small></span>
-                <span className="stat-label"><L zh={<>2025 LTS 候选<br /><em>.NET 9 · 性能再上一档</em></>} en={<>2025 LTS-bound<br /><em>.NET 9 · another perf tier</em></>} /></span>
+                <span className="stat-label"><L zh={<>2025 LTS 候选<br /><em>.NET 9，性能再上一档</em></>} en={<>2025 LTS-bound<br /><em>.NET 9, another perf tier</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">.NET<small></small></span>
@@ -560,7 +560,7 @@ export default function PowershellIntroPage() {
 
             <div className="compare">
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">top5cpu.sh</span><span className="lang-tag js">bash · text pipeline</span></div>
+                <div className="compare-h"><span className="dot dot-warn" /><span className="filename">top5cpu.sh</span><span className="lang-tag js">bash, text pipeline</span></div>
                 <pre className="code"><code>
                   <span className="cl-c">#!/usr/bin/env bash</span>{'\n'}
                   <span className="cl-k">set</span> <span className="cl-flag">-euo pipefail</span>{'\n\n'}
@@ -572,7 +572,7 @@ export default function PowershellIntroPage() {
                 </code></pre>
               </div>
               <div className="compare-col">
-                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">top5cpu.ps1</span><span className="lang-tag ts">pwsh · object pipeline</span></div>
+                <div className="compare-h"><span className="dot dot-ok" /><span className="filename">top5cpu.ps1</span><span className="lang-tag ts">pwsh, object pipeline</span></div>
                 <pre className="code"><code>
                   <span className="cl-c">#!/usr/bin/env pwsh</span>{'\n'}
                   <span className="cl-v">$ErrorActionPreference</span> = <span className="cl-s">'Stop'</span>{'\n\n'}
@@ -612,27 +612,27 @@ export default function PowershellIntroPage() {
                 <div className="tree-cell empty"></div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name">Monad Manifesto</span>
-                  <span className="tree-year">2002 · Snover</span>
+                  <span className="tree-year">2002 Snover</span>
                   <span className="tree-note"><L zh="17 页内部文档" en="17-page memo" /></span>
                 </div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name pwsh">PowerShell 1.0</span>
-                  <span className="tree-year">2006 · GA</span>
+                  <span className="tree-year">2006 GA</span>
                   <span className="tree-note"><L zh="对象管道首航" en="object pipeline ships" /></span>
                 </div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name">PS Core 6.0</span>
-                  <span className="tree-year">2016 · OSS</span>
-                  <span className="tree-note"><L zh="MIT · Linux / Mac" en="MIT · Linux / Mac" /></span>
+                  <span className="tree-year">2016 OSS</span>
+                  <span className="tree-note"><L zh="MIT，Linux / Mac" en="MIT, Linux / Mac" /></span>
                 </div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name">pwsh 7.0</span>
-                  <span className="tree-year">2020 · 合流</span>
+                  <span className="tree-year">2020 合流</span>
                   <span className="tree-note"><L zh=".NET Core 3.1" en=".NET Core 3.1" /></span>
                 </div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name">pwsh 7.5</span>
-                  <span className="tree-year">2025 · .NET 9</span>
+                  <span className="tree-year">2025 .NET 9</span>
                   <span className="tree-note"><L zh="性能再上一档" en="another perf tier" /></span>
                 </div>
                 <div className="tree-cell"><L zh="PowerShell 主线" en="PowerShell main line" /></div>
@@ -640,7 +640,7 @@ export default function PowershellIntroPage() {
                 {/* .NET / DSL parent */}
                 <div className="tree-cell lineage-net">
                   <span className="tree-name">.NET Framework</span>
-                  <span className="tree-year">2002 · CLR</span>
+                  <span className="tree-year">2002 CLR</span>
                   <span className="tree-note"><L zh="对象 / 类型系统" en="object / type system" /></span>
                 </div>
                 <div className="tree-cell empty"></div>
@@ -665,7 +665,7 @@ export default function PowershellIntroPage() {
                 {/* Windows CLI ancestors */}
                 <div className="tree-cell lineage-cli">
                   <span className="tree-name">cmd.exe</span>
-                  <span className="tree-year">1990s · NT</span>
+                  <span className="tree-year">1990s, NT</span>
                   <span className="tree-note"><L zh="批处理 .bat" en="batch .bat" /></span>
                 </div>
                 <div className="tree-cell lineage-cli">
@@ -682,7 +682,7 @@ export default function PowershellIntroPage() {
                 {/* Unix shell counterpart */}
                 <div className="tree-cell lineage-shell">
                   <span className="tree-name">bash</span>
-                  <span className="tree-year">1989 · Fox</span>
+                  <span className="tree-year">1989 Fox</span>
                   <span className="tree-note"><L zh="文本管道阵营" en="text-pipeline camp" /></span>
                 </div>
                 <div className="tree-cell lineage-shell">
@@ -694,8 +694,8 @@ export default function PowershellIntroPage() {
                 <div className="tree-cell empty"></div>
                 <div className="tree-cell lineage-shell">
                   <span className="tree-name">nushell</span>
-                  <span className="tree-year">2019 · Turner</span>
-                  <span className="tree-note"><L zh="结构化 · 取经 pwsh" en="structured · pwsh-inspired" /></span>
+                  <span className="tree-year">2019 Turner</span>
+                  <span className="tree-note"><L zh="结构化，取经 pwsh" en="structured, pwsh-inspired" /></span>
                 </div>
                 <div className="tree-cell empty"></div>
                 <div className="tree-cell"><L zh="Unix shell 对照组" en="Unix-shell counterpart" /></div>
@@ -859,10 +859,10 @@ export default function PowershellIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    ps: <>Snover / MS · 2006</>,
-                    sh: <>Brian Fox · 1989</>,
-                    py: <>Guido · 1991</>,
-                    nu: <>Turner · 2019</> },
+                    ps: <>Snover / MS, 2006</>,
+                    sh: <>Brian Fox, 1989</>,
+                    py: <>Guido, 1991</>,
+                    nu: <>Turner, 2019</> },
                   { k: <L zh="管道载荷" en="Pipe payload" />,
                     ps: <L zh=".NET 对象" en=".NET objects" />,
                     sh: <L zh="纯文本流" en="Text streams" />,
@@ -871,12 +871,12 @@ export default function PowershellIntroPage() {
                   { k: <L zh="类型" en="Types" />,
                     ps: <L zh=".NET 类型系统" en=".NET type system" />,
                     sh: <L zh={<>无 (全字符串)</>} en={<>None (all strings)</>} />,
-                    py: <L zh="动态 · 可选 typing" en="Dynamic · optional typing" />,
+                    py: <L zh="动态，可选 typing" en="Dynamic, optional typing" />,
                     nu: <L zh="结构化值类型" en="Structured value types" /> },
                   { k: <L zh="预装情况" en="Pre-installed" />,
-                    ps: <L zh={<><strong>Win7+ · 默认</strong> · Linux/Mac 要装</>} en={<><strong>Win7+ · default</strong> · install on Linux/Mac</>} />,
+                    ps: <L zh={<><strong>Win7+，默认</strong> Linux/Mac 要装</>} en={<><strong>Win7+, default</strong> install on Linux/Mac</>} />,
                     sh: <L zh={<><strong>所有 Linux / macOS / WSL</strong></>} en={<><strong>every Linux / macOS / WSL</strong></>} />,
-                    py: <L zh="多数 Linux 有 · 版本不齐" en="most Linux · version chaos" />,
+                    py: <L zh="多数 Linux 有，版本不齐" en="most Linux, version chaos" />,
                     nu: <L zh="要装" en="install required" /> },
                   { k: <L zh="交互 vs 脚本" en="Interactive vs script" />,
                     ps: <L zh={<><strong>同一种语法</strong></>} en={<><strong>same syntax</strong></>} />,
@@ -884,33 +884,33 @@ export default function PowershellIntroPage() {
                     py: <L zh="REPL ≠ .py 写法" en="REPL ≠ .py form" />,
                     nu: <L zh={<><strong>同一种语法</strong></>} en={<><strong>same syntax</strong></>} /> },
                   { k: <L zh="错误处理" en="Error handling" />,
-                    ps: <L zh={<>try / catch · 需 <code>-ErrorAction Stop</code></>} en={<>try / catch · needs <code>-ErrorAction Stop</code></>} />,
-                    sh: <L zh={<><code>set -euo pipefail</code> · 边角多</>} en={<><code>set -euo pipefail</code> · corner cases</>} />,
-                    py: <L zh="try / except · 一等" en="try / except · first-class" />,
+                    ps: <L zh={<>try / catch，需 <code>-ErrorAction Stop</code></>} en={<>try / catch, needs <code>-ErrorAction Stop</code></>} />,
+                    sh: <L zh={<><code>set -euo pipefail</code> 边角多</>} en={<><code>set -euo pipefail</code> corner cases</>} />,
+                    py: <L zh="try / except，一等" en="try / except, first-class" />,
                     nu: <L zh="try / 结构化错误" en="try / structured errors" /> },
                   { k: <L zh="字符串 quoting" en="String quoting" />,
-                    ps: <L zh={<>2 种 · 干净</>} en={<>two flavours · clean</>} />,
-                    sh: <L zh={<><strong>6 层</strong> · word splitting 陷阱</>} en={<><strong>six layers</strong> · word-split traps</>} />,
+                    ps: <L zh={<>2 种，干净</>} en={<>two flavours, clean</>} />,
+                    sh: <L zh={<><strong>6 层</strong> word splitting 陷阱</>} en={<><strong>six layers</strong> word-split traps</>} />,
                     py: <L zh="字符串就是字符串" en="A string is a string" />,
-                    nu: <L zh={<>2 种 · 干净</>} en={<>two flavours · clean</>} /> },
+                    nu: <L zh={<>2 种，干净</>} en={<>two flavours, clean</>} /> },
                   { k: <L zh="生态规模" en="Ecosystem size" />,
-                    ps: <L zh="PowerShell Gallery · 整个 .NET BCL" en="PowerShell Gallery · all of .NET BCL" />,
+                    ps: <L zh="PowerShell Gallery，整个 .NET BCL" en="PowerShell Gallery, all of .NET BCL" />,
                     sh: <L zh={<>每个 *nix 工具 (find/sed/awk/...)</>} en={<>every *nix tool (find/sed/awk/...)</>} />,
-                    py: <L zh="PyPI · 50 万包" en="PyPI · ~500k packages" />,
-                    nu: <L zh="小 · 早期" en="Small · early" /> },
+                    py: <L zh="PyPI，50 万包" en="PyPI, ~500k packages" />,
+                    nu: <L zh="小，早期" en="Small, early" /> },
                   { k: <L zh="典型场景" en="Typical use" />,
-                    ps: <L zh="Win 自动化 · Azure / M365 · AD / Exchange" en="Win automation · Azure / M365 · AD / Exchange" />,
+                    ps: <L zh="Win 自动化，Azure / M365，AD / Exchange" en="Win automation, Azure / M365, AD / Exchange" />,
                     sh: <L zh={<>CI / 部署 / Dockerfile / 一次性脚本</>} en={<>CI / deploy / Dockerfile / one-off</>} />,
                     py: <L zh="数据 / Web / AI / 业务" en="Data / web / AI / business" />,
                     nu: <L zh="数据探索 / 个人 shell" en="Data exploration / personal shell" /> },
                   { k: <L zh="启动开销" en="Startup cost" />,
                     ps: <L zh={<>~300ms 冷 / 100ms 暖</>} en={<>~300ms cold / ~100ms warm</>} />,
-                    sh: <L zh="~5ms · 极轻" en="~5ms · ultralight" />,
+                    sh: <L zh="~5ms，极轻" en="~5ms, ultralight" />,
                     py: <L zh="~50ms" en="~50ms" />,
                     nu: <L zh="~50ms" en="~50ms" /> },
                   { k: <L zh="何时切走" en="When to leave it" />,
-                    ps: <L zh={<>大型业务逻辑 / 工程化 · 切 C# 或 Python</>} en={<>Heavy business logic · move to C# or Python</>} />,
-                    sh: <L zh={<>≥ 100 行 · 真错误处理 · 复杂数据</>} en={<>≥ 100 lines · real errors · complex data</>} />,
+                    ps: <L zh={<>大型业务逻辑 / 工程化，切 C# 或 Python</>} en={<>Heavy business logic, move to C# or Python</>} />,
+                    sh: <L zh={<>≥ 100 行，真错误处理，复杂数据</>} en={<>≥ 100 lines, real errors, complex data</>} />,
                     py: <L zh="不切" en="Don't" />,
                     nu: <L zh="任何要部署给别人的脚本" en="Any script you ship to someone else" /> },
                 ].map((row, i) => (
@@ -945,7 +945,7 @@ export default function PowershellIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Jeffrey Snover</span>
-                <span className="quote-context"><L zh="Monad Manifesto 作者 · 多次访谈摘述 · PowerShell 原始首席架构师" en="Author of the Monad Manifesto · paraphrased from interviews · original PowerShell lead architect" /></span>
+                <span className="quote-context"><L zh="Monad Manifesto 作者，多次访谈摘述，PowerShell 原始首席架构师" en="Author of the Monad Manifesto, paraphrased from interviews, original PowerShell lead architect" /></span>
               </footer>
             </blockquote>
 
@@ -1008,7 +1008,7 @@ export default function PowershellIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="powershell" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`#!/usr/bin/env pwsh`}</code></p>
               <p className="footer-line dim"><code>{`$ErrorActionPreference = 'Stop'`}</code></p>
             </div>

@@ -23,7 +23,7 @@ const RECIPES: { code: string; zh: string; en: string }[] = [
 ];
 
 const STRATEGY: { mode: string; zh: string; en: string; pages: string }[] = [
-  { mode: 'site-theme', zh: '继承全站主题、系统明暗与配色', en: 'Inherits site appearance, system light/dark mode, and palettes', pages: '/dev · /wca · /timer · /recon' },
+  { mode: 'site-theme', zh: '继承全站主题、系统明暗与配色', en: 'Inherits site appearance, system light/dark mode, and palettes', pages: '/dev, /wca, /timer, /recon' },
   { mode: 'light-locked', zh: '锁 light,page-scope color-scheme: light', en: 'Locked light via page-scoped color-scheme', pages: '/calc' },
 ];
 
@@ -103,7 +103,7 @@ export default function CodeTokensPage() {
           zh: '另有配对前景色随上面成套使用:',
           en: 'Paired foreground tokens travel with the set above: '
         })}
-        <code>--card-foreground</code> · <code>--popover-foreground</code> · <code>--primary</code> / <code>--primary-foreground</code> · <code>--secondary</code> / <code>--secondary-foreground</code> · <code>--accent-foreground</code> · <code>--destructive-foreground</code>
+        <code>--card-foreground</code>&ensp;<code>--popover-foreground</code>&ensp;<code>--primary</code> / <code>--primary-foreground</code>&ensp;<code>--secondary</code> / <code>--secondary-foreground</code>&ensp;<code>--accent-foreground</code>&ensp;<code>--destructive-foreground</code>
       </p>
 
       <section className="tk-cat" style={{ marginTop: 52 }}>
@@ -163,9 +163,7 @@ export default function CodeTokensPage() {
       <footer className="tk-foot">
         <div className="tk-foot-line">
           <Link href="/dev/components">/components</Link>
-          <span>·</span>
           <Link href="/dev">/dev</Link>
-          <span>·</span>
           <Link href="/">CubeRoot</Link>
         </div>
       </footer>

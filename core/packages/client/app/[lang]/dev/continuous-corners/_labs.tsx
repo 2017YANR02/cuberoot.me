@@ -59,7 +59,7 @@ export function CornerLab() {
         <option value="path">{t('仅路径重建', 'Reconstructed path')}</option>
         <option value="circle">{t('仅圆弧', 'Circular only')}</option>
       </select></label>
-      <p className="cc-caption">{t('有效半径', 'Effective radius')} = {shape.effectiveRadius} · {t('逻辑单位', 'logical units')}</p>
+      <p className="cc-caption">{t('有效半径', 'Effective radius')} = {shape.effectiveRadius}&ensp;{t('逻辑单位', 'logical units')}</p>
       <code className="cc-inline-code">{code}</code>
       <button className="cc-button cc-button-secondary" onClick={copySvg}>{t('复制当前 SVG', 'Copy SVG')}</button>
       <span className="cc-feedback" role="status">{message}</span>

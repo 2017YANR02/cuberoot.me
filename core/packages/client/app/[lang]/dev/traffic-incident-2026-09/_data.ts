@@ -11,12 +11,12 @@ export const TIMELINE = [
 ] as const;
 
 export const FIREWALL_SNAPSHOTS = [
-  { window: '09.24 · ≈ 09:13–09:23 PDT', allowed: 7100, denied: 2000, challenged: 8300, approximate: true },
-  { window: '09.25 · ≈ 01:44 PDT / 10 min', allowed: 781, denied: 6, challenged: 153, approximate: false },
+  { window: '09.24, ≈ 09:13–09:23 PDT', allowed: 7100, denied: 2000, challenged: 8300, approximate: true },
+  { window: '09.25, ≈ 01:44 PDT / 10 min', allowed: 781, denied: 6, challenged: 153, approximate: false },
 ] as const;
 
 export const SELF_HOSTED_SNAPSHOT = {
-  window: '09.25 · 08:34–08:44 UTC',
+  window: '09.25, 08:34–08:44 UTC',
   siteRequests: 1503,
   staticRequests: 1125,
   apiRequests: 1541,

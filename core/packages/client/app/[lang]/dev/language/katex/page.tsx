@@ -47,7 +47,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>jsMath — the first browser TeX</>, desc: <>Davide Cervone (Union College) writes <strong>jsMath</strong> — the first serious attempt to put LaTeX math in the browser. <em>GIF fallbacks, Adobe AFM fonts converted to TrueType</em> — slow and ugly, but it <strong>opens the road for "math in the browser"</strong>.</> },
   },
   {
-    year: <>2009<small>·08</small></>,
+    year: <>2009<small>-08</small></>,
     zh: { title: <>MathJax 1.0 — 浏览器数学的金标</>, desc: <>Davide Cervone 联合 <strong>AMS / Design Science / SIAM</strong>, 推出 MathJax。<em>JS 全平台、HTML+CSS / SVG / MathML 三套输出、字体自动加载</em>。从此 7 年, 学术 web 上每条公式几乎都是它渲的。<strong>重</strong>: 默认包 ~1.6MB, 解析 + 渲染异步, 长页面布局抖动。</> },
     en: { title: <>MathJax 1.0 — the gold standard</>, desc: <>Davide Cervone teams up with <strong>AMS / Design Science / SIAM</strong> and ships MathJax. <em>Pure-JS, cross-browser, HTML+CSS / SVG / MathML output, auto font loading</em>. For seven years almost every equation on the academic web is MathJax. But <strong>heavy</strong>: ~1.6MB default bundle, async parse + render, layout shift on long pages.</> },
   },
@@ -57,12 +57,12 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Khan Academy takes off — math video on the web</>, desc: <>Sal Khan's <em>thousands of math problems</em> from YouTube migrate into a web app. Early KA renders math via <strong>pre-rendered images or MathJax</strong> — a single practice page can carry hundreds of equations, and <em>MathJax render time becomes student wait time</em>. The pain that begets KaTeX gets buried here.</> },
   },
   {
-    year: <>2013<small>·09</small></>, highlight: true,
+    year: <>2013<small>-09</small></>, highlight: true,
     zh: { title: <>KaTeX 在 Khan Academy 内部诞生</>, desc: <><strong>Emily Eisenberg + Sophie Alpert</strong> (Sophie 后来去 Facebook 进 React core 团队) 在 KA 内部立项。目标毫不掩饰: <em>"render math 100× faster than MathJax"</em>。关键洞察: <strong>把字体度量预计算并打包</strong>, 不在 runtime 测量。</> },
     en: { title: <>KaTeX is born inside Khan Academy</>, desc: <><strong>Emily Eisenberg + Sophie Alpert</strong> (Sophie later joined Facebook's React core team) start it inside KA. The stated goal is blunt: <em>"render math 100× faster than MathJax"</em>. The key insight: <strong>precompute font metrics at build time</strong>, never measure at runtime.</> },
   },
   {
-    year: <>2014<small>·09</small></>, highlight: true,
+    year: <>2014<small>-09</small></>, highlight: true,
     zh: { title: <>开源发布 + Pre-Stash 技术</>, desc: <>KaTeX 在 GitHub 上以 <strong>MIT 许可证</strong>开源。"<em>Pre-Stash</em>" 一词成了核心工程隐喻——字体度量 ~30KB JSON 嵌在 bundle, <strong>同步渲染、~1ms / 公式、无 FOUC 无 layout shift</strong>。第一次有"快到能在长页面上爽快用"的数学渲染器。</> },
     en: { title: <>Open-sourced + the Pre-Stash technique</>, desc: <>KaTeX hits GitHub under <strong>MIT</strong>. "<em>Pre-Stash</em>" becomes the project's engineering shorthand — a ~30KB font-metric JSON ships inside the bundle so rendering is <strong>synchronous, ~1ms per equation, no FOUC, no layout shift</strong>. The first math renderer fast enough to be enjoyable on a long page.</> },
   },
@@ -412,7 +412,7 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.mathjax.org/', highlight: true,
     zhName: 'MathJax', enName: 'MathJax',
-    zhNote: '对手 · a11y 优先', enNote: 'Rival · a11y-first',
+    zhNote: '对手，a11y 优先', enNote: 'Rival, a11y-first',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0703"/><text x="50" y="62" textAnchor="middle" fill="#E66000" fontSize="22" fontWeight="700" fontFamily="serif">MJ</text></svg>,
   },
   {
@@ -460,13 +460,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://obsidian.md/',
     zhName: 'Obsidian', enName: 'Obsidian',
-    zhNote: '笔记 app · 内置 KaTeX', enNote: 'Notes app · KaTeX built-in',
+    zhNote: '笔记 app，内置 KaTeX', enNote: 'Notes app, KaTeX built-in',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E1B2A"/><path d="M50 18 L80 36 L80 64 L50 82 L20 64 L20 36 Z" stroke="#7B7BFF" strokeWidth="3" fill="rgba(123,123,255,0.18)" strokeLinejoin="round"/></svg>,
   },
   {
     href: 'https://www.latex-project.org/',
     zhName: 'LaTeX project', enName: 'LaTeX project',
-    zhNote: '上游 LaTeX · 见 /dev/language/latex', enNote: 'Upstream LaTeX · see /dev/language/latex',
+    zhNote: '上游 LaTeX，见 /dev/language/latex', enNote: 'Upstream LaTeX, see /dev/language/latex',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0E0703"/><text x="50" y="62" textAnchor="middle" fill="#fff" fontSize="20" fontWeight="700" fontFamily="serif">LaTeX</text></svg>,
   },
 ];
@@ -481,7 +481,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2024+</>, hot: true, big: true,
+    tag: <>HOT 2024+</>, hot: true, big: true,
     zh: {
       title: <>LLM 输出 LaTeX → KaTeX 渲 — 静默的 KaTeX 复兴</>,
       body: (<>
@@ -604,7 +604,7 @@ export default function KatexIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 2013 — 2026 · Khan Academy · Emily Eisenberg + Sophie Alpert · MIT · math in the browser at 100× MathJax speed</div>
+            <div className="hero-tag">// 2013 — 2026, Khan Academy, Emily Eisenberg + Sophie Alpert, MIT, math in the browser at 100× MathJax speed</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="katex" size={44} /></div>
               <h1 className="dev-page-title">KaTeX</h1>
@@ -907,7 +907,7 @@ export default function KatexIntroPage() {
 
             <div className="bwars">
               <h3 className="bwars-h"><L zh="单条公式渲染时间 (越短越好)" en="Per-equation render time (lower is better)" /></h3>
-              <p className="bwars-sub"><L zh="横轴对齐到最大值 ~50ms · 数据综合公开 benchmark" en="x-axis normalised against ~50ms max · sourced from public benchmarks" /></p>
+              <p className="bwars-sub"><L zh="横轴对齐到最大值 ~50ms，数据综合公开 benchmark" en="x-axis normalised against ~50ms max, sourced from public benchmarks" /></p>
               {BENCH_TIME.map((row, i) => (
                 <div className="bwars-row" key={i}>
                   <div className="bwars-yr">{tr(row)}</div>
@@ -936,7 +936,7 @@ export default function KatexIntroPage() {
 
             <div className="bwars">
               <h3 className="bwars-h"><L zh="Bundle 大小 (越小越好)" en="Bundle size (lower is better)" /></h3>
-              <p className="bwars-sub"><L zh="gzip 后总大小 · 横轴 100% = ~1.6MB MathJax 默认包" en="gzipped total · x-axis 100% = ~1.6MB MathJax default bundle" /></p>
+              <p className="bwars-sub"><L zh="gzip 后总大小，横轴 100% = ~1.6MB MathJax 默认包" en="gzipped total, x-axis 100% = ~1.6MB MathJax default bundle" /></p>
               {BENCH_BYTES.map((row, i) => (
                 <div className="bwars-row" key={i}>
                   <div className="bwars-yr">{tr(row)}</div>
@@ -970,7 +970,7 @@ export default function KatexIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— Emily Eisenberg <L zh="(KaTeX 联合作者, Khan Academy)" en="(KaTeX co-author, Khan Academy)" /></span>
-                <span className="quote-context"><L zh="2014 KaTeX 发布博客综合 / GitHub README · 措辞精炼" en="composite from the 2014 launch blog + GitHub README · paraphrased" /></span>
+                <span className="quote-context"><L zh="2014 KaTeX 发布博客综合 / GitHub README，措辞精炼" en="composite from the 2014 launch blog + GitHub README, paraphrased" /></span>
               </footer>
             </blockquote>
 
@@ -1129,7 +1129,7 @@ export default function KatexIntroPage() {
                     js: <L zh={<><strong>学术</strong>: arXiv / 出版社 / 期刊 / a11y-first</>} en={<><strong>Academic</strong>: arXiv / publishers / journals / a11y-first</>} />,
                     sw: <L zh="不同生态位" en="Different niches" /> },
                   { k: <L zh="2026 趋势" en="2026 direction" />,
-                    ts: <L zh="AI chat UI 标配 · 稳态" en="AI chat UI default · steady" />,
+                    ts: <L zh="AI chat UI 标配，稳态" en="AI chat UI default, steady" />,
                     js: <L zh="学术 / a11y 守土" en="Holding academia / a11y" />,
                     sw: <L zh="不再正面竞争" en="No longer competing" /> },
                 ].map((row, i) => (
@@ -1181,7 +1181,7 @@ export default function KatexIntroPage() {
             <div className="future-grid">
               {FOOTGUNS.map((c, i) => (
                 <div className={`future-card${i === 0 ? ' big' : ''}`} key={i}>
-                  <div className="future-tag">PITFALL · {String(i + 1).padStart(2, '0')}</div>
+                  <div className="future-tag">PITFALL {String(i + 1).padStart(2, '0')}</div>
                   <h3>{lang === 'zh' ? c.zh.title : c.en.title}</h3>
                   {lang === 'zh' ? c.zh.body : c.en.body}
                 </div>
@@ -1256,7 +1256,7 @@ export default function KatexIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="katex" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'katex.renderToString(src) // returns string, instantly'}</code></p>
             </div>
           </div>

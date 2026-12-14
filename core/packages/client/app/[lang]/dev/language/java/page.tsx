@@ -24,83 +24,83 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>Sun's "Green Project" begins</>, desc: <>Inside Sun Microsystems, James Gosling leads the "Green Team" to build a language for smart appliances (set-top boxes, interactive TV) that <strong>runs across heterogeneous hardware</strong>. The codename is <code>Oak</code> — after the tree outside Gosling's window. The smart-TV product is stillborn; the language survives.</> },
   },
   {
-    year: <>1994<small>·08</small></>,
+    year: <>1994<small>-08</small></>,
     zh: { title: <>SunWorld 首次公开演示</>, desc: <>方向从机顶盒拐到 Web。Oak 这个名字被另一家公司注册了，Sun 团队在咖啡馆里想新名字——<strong>Java</strong>，印尼盛产咖啡的爪哇岛。"咖啡 + 跨硬件 + 网络"的故事开始有了形状。</> },
     en: { title: <>First public demo at SunWorld</>, desc: <>The pivot from set-top boxes to the Web. The name "Oak" was already trademarked, so the team brainstormed in a coffee shop and landed on <strong>Java</strong> — Indonesia's coffee island. "Coffee + cross-hardware + the network" starts to gel as a story.</> },
   },
   {
-    year: <>1995<small>·05·23</small></>, highlight: true,
+    year: <>1995<small>-05-23</small></>, highlight: true,
     zh: { title: <>Java 正式发布 + HotJava 浏览器</>, desc: <>5 月 23 日，Sun 正式宣布 Java。同时给出 <strong>HotJava</strong> 浏览器：网页里的 applet 可在客户端跑——"<strong>Write Once, Run Anywhere</strong>"成为标语。Netscape 当年就内置 Java applet 支持。</> },
     en: { title: <>Java officially launched + HotJava browser</>, desc: <>May 23rd, Sun unveils Java. Alongside it ships the <strong>HotJava</strong> browser, where in-page applets run client-side. "<strong>Write Once, Run Anywhere</strong>" becomes the slogan. Netscape bundles applet support that same year.</> },
   },
   {
-    year: <>1996<small>·01</small></>,
+    year: <>1996<small>-01</small></>,
     zh: { title: <>JDK 1.0</>, desc: <>第一个公开 JDK 发布。AWT、IO、网络栈、applet runtime 一起到位。当年的 Java 拼的是<strong>"用一份字节码跨平台跑"</strong>这个新鲜的承诺——彼时 PC 还在 Win3.1 / Win95 / Mac / 各种 Unix 之间撕扯。</> },
     en: { title: <>JDK 1.0</>, desc: <>The first public JDK ships with AWT, IO, networking and the applet runtime. The pitch is <strong>"one bytecode running everywhere"</strong> — a fresh promise at a time when PCs were splintered across Win 3.1 / Win 95 / Mac / various Unixes.</> },
   },
   {
-    year: <>1998<small>·12</small></>,
+    year: <>1998<small>-12</small></>,
     zh: { title: <>J2SE 1.2 — Swing + Collections</>, desc: <>Java 史上第一个"大版本"。<strong>Swing</strong> GUI 工具包替换粗糙的 AWT；<strong>Collections framework</strong>（<code>List</code> / <code>Map</code> / <code>Set</code> + 算法）——后来被几乎所有静态语言抄走的设计。"Java 2"品牌在此立起来。</> },
     en: { title: <>J2SE 1.2 — Swing + Collections</>, desc: <>Java's first "big" release. <strong>Swing</strong> replaces the crude AWT GUI toolkit; the <strong>Collections framework</strong> (<code>List</code> / <code>Map</code> / <code>Set</code> with algorithms) lands — a design later borrowed by nearly every statically-typed language. The "Java 2" brand is born.</> },
   },
   {
-    year: <>2004<small>·09</small></>, highlight: true,
+    year: <>2004<small>-09</small></>, highlight: true,
     zh: { title: <>J2SE 5.0 — 现代 Java 的基线</>, desc: <>一次性塞进<strong>泛型</strong>、<strong>autoboxing</strong>、<strong>枚举</strong>、<strong>注解</strong>、<strong>varargs</strong>、增强 <code>for</code>。Java 一夜从"啰嗦的 90 年代语言"跳到"工程主流"。日后 Spring / Hibernate / JUnit 都建立在这个基线之上。</> },
     en: { title: <>J2SE 5.0 — the modern Java baseline</>, desc: <>One release dropped <strong>generics</strong>, <strong>autoboxing</strong>, <strong>enums</strong>, <strong>annotations</strong>, <strong>varargs</strong> and the enhanced <code>for</code>. Java leapt from "verbose 90s language" to "engineering mainstream" overnight. Spring, Hibernate and JUnit are all built on top of this baseline.</> },
   },
   {
-    year: <>2006<small>·11</small></>,
+    year: <>2006<small>-11</small></>,
     zh: { title: <>开源 OpenJDK</>, desc: <>11 月，Sun 把 Java 编译器、HotSpot VM、类库以 GPL 协议放出，<strong>OpenJDK</strong> 项目成立。Java 从"Sun 的私产"变成开源资产，社区可以审 commit、贡献补丁——也为后来的 Linux 发行版自带 OpenJDK 铺路。</> },
     en: { title: <>Open-sourced as OpenJDK</>, desc: <>November. Sun releases the compiler, HotSpot VM and class libraries under GPL — the <strong>OpenJDK</strong> project is born. Java goes from "Sun's private asset" to an open one; the community can audit commits, file patches, and Linux distros can ship OpenJDK by default.</> },
   },
   {
-    year: <>2008<small>·09</small></>,
+    year: <>2008<small>-09</small></>,
     zh: { title: <>Android 1.0 — Java 进入手机</>, desc: <>Google 发布 Android 1.0。语法用 <strong>Java</strong>，但跑在自家 Dalvik VM 上、不直接走 JVM 字节码。这一刻 Java 跨进了移动平台——之后 ~10 年是 Android 的事实主语言（直到 2017 Kotlin 上位，详见 <a href="/dev/kotlin">/dev/kotlin</a>）。</> },
     en: { title: <>Android 1.0 — Java reaches mobile</>, desc: <>Google ships Android 1.0. The syntax is <strong>Java</strong>, but it runs on Dalvik VM rather than the JVM directly. This is the moment Java steps onto mobile — and stays the de-facto language of Android for ~10 years, until Kotlin's rise in 2017 (see <a href="/dev/kotlin">/dev/kotlin</a>).</> },
   },
   {
-    year: <>2010<small>·01</small></>,
+    year: <>2010<small>-01</small></>,
     zh: { title: <>Oracle 收购 Sun</>, desc: <>74 亿美元。Java 团队、HotSpot、Solaris 一起易主。同年 Oracle 起诉 Google，控告 Android 中 Java API 的使用——这场<strong>持续 10 年的官司</strong>最终在 2021 年由美国最高法院判 Google 合理使用。Java 治理风格从"Sun 学院派"变"Oracle 法务派"。</> },
     en: { title: <>Oracle acquires Sun</>, desc: <>$7.4 billion. The Java team, HotSpot and Solaris all change hands. Oracle promptly sues Google over Java API use in Android — a <strong>decade-long lawsuit</strong> the U.S. Supreme Court ultimately resolves in Google's favor (fair use) in 2021. Java governance turns from "Sun academic" to "Oracle legal."</> },
   },
   {
-    year: <>2014<small>·03</small></>, highlight: true,
+    year: <>2014<small>-03</small></>, highlight: true,
     zh: { title: <>Java 8 — Lambda + Streams + Optional</>, desc: <>3 月 18 日。<strong>函数式范式</strong>正式入语言：<code>(x) -&gt; x*2</code> lambda、<code>Stream</code> 管道、<code>Optional</code>、接口默认方法、新的 <code>java.time</code>。这是 Java 史上<strong>语言层面最大的一次现代化</strong>，规模相当于 JS 的 ES6。后来好多年 Java 8 是"事实标准"，今天还有大量企业代码停在这。</> },
     en: { title: <>Java 8 — lambdas, Streams, Optional</>, desc: <>March 18th. <strong>Functional-style</strong> lands in the language: <code>(x) -&gt; x*2</code> lambdas, <code>Stream</code> pipelines, <code>Optional</code>, default methods on interfaces, the new <code>java.time</code> API. This is the <strong>single biggest language-level modernisation</strong> in Java's history — comparable in scale to JS's ES6. Java 8 becomes the de-facto standard for years; plenty of enterprise code still sits on it today.</> },
   },
   {
-    year: <>2017<small>·09</small></>,
+    year: <>2017<small>-09</small></>,
     zh: { title: <>Java 9 — 模块系统 + 6 月节奏</>, desc: <>Project Jigsaw 落地，<strong>module-info.java</strong> 正式上线，JDK 自身被切成 ~70 个模块。同时改成<strong>每 6 个月一个新版本</strong>——当年争议很大（"小版本太多"），现在被证明是对的：语言演进节奏比 Sun 时代快得多。</> },
     en: { title: <>Java 9 — modules + 6-month cadence</>, desc: <>Project Jigsaw ships: <strong>module-info.java</strong> goes live, the JDK itself is sliced into ~70 modules. Simultaneously the cadence flips to <strong>a new release every six months</strong> — controversial then ("too many minor versions"), vindicated since: language evolution moves much faster than under Sun.</> },
   },
   {
-    year: <>2018<small>·09</small></>,
+    year: <>2018<small>-09</small></>,
     zh: { title: <>Java 11 LTS — <code>var</code> 上线</>, desc: <>第一个 LTS（长期支持）版本，企业大规模迁移目标。带来局部变量推断 <code>var</code>（不是 JS 那种 var）、HTTP/2 客户端、ZGC 实验态。<em>"Oracle JDK 商用付费、OpenJDK 免费"</em> 的格局也从这里开始。</> },
     en: { title: <>Java 11 LTS — <code>var</code> arrives</>, desc: <>The first LTS (Long-Term Support) release that enterprises migrate to en masse. Brings local-variable type inference <code>var</code> (not JS's var), an HTTP/2 client, and ZGC in preview. The split <em>"Oracle JDK paid, OpenJDK free"</em> begins here.</> },
   },
   {
-    year: <>2017<small>·05</small></>,
+    year: <>2017<small>-05</small></>,
     zh: { title: <>Google I/O — Kotlin first-class on Android</>, desc: <>Android 圈地震：Google 把 Kotlin 列为一等公民。Java 在 Android 上的份额开始让位。<em>这条线后来在 /dev/kotlin 接着讲</em>。Java 在服务端、企业级反而更稳——一刀两段的故事。</> },
     en: { title: <>Google I/O — Kotlin first-class on Android</>, desc: <>An Android-world earthquake: Google promotes Kotlin to first-class status. Java's mobile share starts shrinking. <em>That thread continues over at /dev/kotlin</em>. On the server / enterprise side, meanwhile, Java actually consolidates — a tale of two halves.</> },
   },
   {
-    year: <>2021<small>·09</small></>, highlight: true,
+    year: <>2021<small>-09</small></>, highlight: true,
     zh: { title: <>Java 17 LTS — 现代 Java 体感</>, desc: <>第二个广泛迁移的 LTS。带来 <strong>records</strong>（一行 data class）、<strong>sealed classes</strong>（密封继承）、<code>instanceof</code> 的<strong>模式匹配</strong>、文本块 <code>"""</code>。Java 第一次让人感觉"<em>写起来不那么憋了</em>"——很多 2014 来的 Kotlin / Scala 优势被搬回主线。</> },
     en: { title: <>Java 17 LTS — modern Java starts feeling ergonomic</>, desc: <>The second widely-adopted LTS. Brings <strong>records</strong> (one-line value classes), <strong>sealed classes</strong>, <strong>pattern matching for <code>instanceof</code></strong>, and text blocks <code>"""</code>. For the first time Java <em>doesn't feel cramped</em>; many wins that Kotlin / Scala had since 2014 land back in mainline Java.</> },
   },
   {
-    year: <>2023<small>·09</small></>, highlight: true,
+    year: <>2023<small>-09</small></>, highlight: true,
     zh: { title: <>Java 21 LTS — 虚拟线程 (Project Loom)</>, desc: <>21 LTS 是过去 10 年最重磅的一次更新。<strong>Virtual Threads</strong>（Project Loom）：JVM 自带 M:N 协程式线程，写同步代码、跑得像异步——<strong>不用 async/await、不污染函数颜色</strong>。叠加 switch 模式匹配、sequenced collections。Java 在高并发服务端拿回了被 Go 抢去的地盘。</> },
     en: { title: <>Java 21 LTS — virtual threads (Project Loom)</>, desc: <>The biggest single upgrade in a decade. <strong>Virtual threads</strong> (Project Loom): the JVM ships M:N coroutine-style threads — write synchronous code, run it asynchronously — <strong>no async/await, no function colouring</strong>. Plus pattern matching for <code>switch</code> and sequenced collections. Java wins back high-concurrency server territory previously ceded to Go.</> },
   },
   {
-    year: <>2024<small>·09</small></>,
+    year: <>2024<small>-09</small></>,
     zh: { title: <>Java 23 — 模式 / GC / FFM 持续推进</>, desc: <><strong>原始类型模式匹配</strong>稳定（<code>switch (x) {'{ case int i -> ... }'}</code>）；<strong>ZGC 默认走分代模式</strong>大幅降低大堆延迟；FFI（Project Panama 的 Foreign Function &amp; Memory API）正式 stable——替代 30 年的 JNI。<em>6 月节奏继续每年两个版本，工程上越来越像 Rust / Go 的小步快跑</em>。</> },
     en: { title: <>Java 23 — patterns, GC, FFM keep advancing</>, desc: <><strong>Primitive type patterns</strong> stable (<code>switch (x) {'{ case int i -> ... }'}</code>); <strong>ZGC's generational mode</strong> becomes default and slashes large-heap latency; the FFI (Project Panama's Foreign Function &amp; Memory API) ships stable, retiring 30 years of JNI. <em>Two releases a year continues; engineering feels increasingly like Rust / Go's incremental march</em>.</> },
   },
   {
     year: '2026',
-    zh: { title: <>30 岁 · 仍在 Top 3</>, desc: <>TIOBE / RedMonk 排行榜 Java 长期位居<strong>前三</strong>。Spring Boot 是企业级 Java 的事实框架。JVM 是<strong>地球上被调优最多次的运行时</strong>——几十种 GC 选项、数十年 JIT 智慧。AI 代码生成对 Java 极其熟练，因为公开训练语料里 Java 占比巨大（GitHub 历年第 2 / 3 名语言）。</> },
+    zh: { title: <>30 岁，仍在 Top 3</>, desc: <>TIOBE / RedMonk 排行榜 Java 长期位居<strong>前三</strong>。Spring Boot 是企业级 Java 的事实框架。JVM 是<strong>地球上被调优最多次的运行时</strong>——几十种 GC 选项、数十年 JIT 智慧。AI 代码生成对 Java 极其熟练，因为公开训练语料里 Java 占比巨大（GitHub 历年第 2 / 3 名语言）。</> },
     en: { title: <>30 years old, still top 3</>, desc: <>Java sits firmly in the <strong>top three</strong> on TIOBE / RedMonk year after year. Spring Boot is the de-facto enterprise Java framework. The JVM is <strong>the most-tuned runtime on the planet</strong> — dozens of GC choices, decades of JIT wisdom. AI code generation is fluent in Java because public training corpora are saturated with it (Java has been #2 or #3 on GitHub for years).</> },
   },
 ];
@@ -212,7 +212,7 @@ const JA_CARDS: JaCard[] = [
   },
   {
     tag: 'H',
-    zh: { title: <>JVM · GC · JIT</>, desc: <>Java 的真正护城河是<strong>运行时</strong>。HotSpot JIT 跑久了能逼近 C++；<strong>GC 选项 7+ 种</strong>（G1 / ZGC / Shenandoah / Parallel ...）；现成的火焰图、JFR、async-profiler 工具链。<em>地球上被调优最多次的运行时</em>。</> },
+    zh: { title: <>JVM，GC，JIT</>, desc: <>Java 的真正护城河是<strong>运行时</strong>。HotSpot JIT 跑久了能逼近 C++；<strong>GC 选项 7+ 种</strong>（G1 / ZGC / Shenandoah / Parallel ...）；现成的火焰图、JFR、async-profiler 工具链。<em>地球上被调优最多次的运行时</em>。</> },
     en: { title: <>The JVM (HotSpot, GC, JIT)</>, desc: <>Java's real moat is the <strong>runtime</strong>. HotSpot's JIT, given enough time, approaches C++ throughput; <strong>seven-plus GCs</strong> to choose from (G1 / ZGC / Shenandoah / Parallel ...); flame graphs, JFR, async-profiler all out of the box. <em>The most-tuned runtime on the planet</em>.</> },
     code: (
       <code>
@@ -296,13 +296,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.linkedin.com',
     zhName: 'LinkedIn', enName: 'LinkedIn',
-    zhNote: 'Voldemort · Kafka 起源地', enNote: 'Voldemort · birthplace of Kafka',
+    zhNote: 'Voldemort，Kafka 起源地', enNote: 'Voldemort, birthplace of Kafka',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#0A66C2"/><rect x="22" y="40" width="14" height="40" fill="#fff"/><circle cx="29" cy="28" r="7" fill="#fff"/><path d="M44 40 H58 V46 Q64 38 74 40 Q80 42 80 54 V80 H66 V58 Q66 50 60 50 Q54 50 54 58 V80 H44 Z" fill="#fff"/></svg>,
   },
   {
     href: 'https://twitter.com',
     zhName: 'Twitter / X', enName: 'Twitter / X',
-    zhNote: '早期 Java · Finagle', enNote: 'Early Java · Finagle',
+    zhNote: '早期 Java，Finagle', enNote: 'Early Java, Finagle',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#000"/><path d="M22 22 L46 56 L22 78 H32 L51 62 L65 78 H80 L54 46 L77 22 H68 L50 40 L36 22 Z" fill="#fff"/></svg>,
   },
   {
@@ -332,13 +332,13 @@ const PROJECTS: Project[] = [
   {
     href: 'https://www.goldmansachs.com', highlight: true,
     zhName: 'Goldman Sachs', enName: 'Goldman Sachs',
-    zhNote: 'SecDB · Slang 跑在 JVM 上', enNote: 'SecDB · Slang on the JVM',
+    zhNote: 'SecDB，Slang 跑在 JVM 上', enNote: 'SecDB, Slang on the JVM',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="14" fill="#7399C6"/><text x="50" y="44" textAnchor="middle" fill="#fff" fontSize="14" fontWeight="700" fontFamily="serif">Goldman</text><text x="50" y="62" textAnchor="middle" fill="#fff" fontSize="14" fontWeight="700" fontFamily="serif">Sachs</text></svg>,
   },
   {
     href: 'https://www.minecraft.net', highlight: true,
     zhName: 'Minecraft', enName: 'Minecraft',
-    zhNote: 'Java Edition · 原版游戏', enNote: 'Java Edition · the original',
+    zhNote: 'Java Edition，原版游戏', enNote: 'Java Edition, the original',
     svg: <svg viewBox="0 0 100 100" className="logo-svg"><rect width="100" height="100" rx="6" fill="#3B7B3B"/><rect x="20" y="20" width="20" height="20" fill="#5BAA5B"/><rect x="60" y="20" width="20" height="20" fill="#7AC97A"/><rect x="20" y="60" width="20" height="20" fill="#7AC97A"/><rect x="60" y="60" width="20" height="20" fill="#5BAA5B"/><rect x="40" y="40" width="20" height="20" fill="#8B5A2B"/></svg>,
   },
   {
@@ -352,19 +352,19 @@ const PROJECTS: Project[] = [
 interface AdoptItem { name: string; zhDesc: string; enDesc: string }
 const ADOPT_TOOLS: AdoptItem[] = [
   { name: 'Spring Boot',     zhDesc: '企业 Java 的事实框架', enDesc: 'De-facto enterprise framework' },
-  { name: 'Apache Kafka',    zhDesc: 'LinkedIn 起源 · 流处理之王', enDesc: 'Born at LinkedIn · stream king' },
-  { name: 'Apache Spark',    zhDesc: 'Scala/Java · 大数据计算', enDesc: 'Scala/Java · big-data compute' },
+  { name: 'Apache Kafka',    zhDesc: 'LinkedIn 起源，流处理之王', enDesc: 'Born at LinkedIn, stream king' },
+  { name: 'Apache Spark',    zhDesc: 'Scala/Java，大数据计算', enDesc: 'Scala/Java, big-data compute' },
   { name: 'Hadoop',          zhDesc: '分布式存储 + MapReduce', enDesc: 'HDFS + MapReduce' },
-  { name: 'Cassandra',       zhDesc: 'Facebook 起源 · 宽列存储', enDesc: 'Born at FB · wide-column store' },
-  { name: 'Elasticsearch',   zhDesc: '搜索引擎 · Lucene 之上', enDesc: 'Search engine · on Lucene' },
-  { name: 'IntelliJ IDEA',   zhDesc: 'JetBrains · 顶配 IDE', enDesc: 'JetBrains · best-in-class IDE' },
+  { name: 'Cassandra',       zhDesc: 'Facebook 起源，宽列存储', enDesc: 'Born at FB, wide-column store' },
+  { name: 'Elasticsearch',   zhDesc: '搜索引擎，Lucene 之上', enDesc: 'Search engine, on Lucene' },
+  { name: 'IntelliJ IDEA',   zhDesc: 'JetBrains，顶配 IDE', enDesc: 'JetBrains, best-in-class IDE' },
   { name: 'Eclipse',         zhDesc: '老牌开源 IDE', enDesc: 'Veteran open-source IDE' },
   { name: 'Maven',           zhDesc: '20+ 年 build 标杆', enDesc: '20+ years of build tooling' },
   { name: 'Gradle',          zhDesc: '现代构建系统', enDesc: 'Modern JVM build system' },
   { name: 'JUnit',           zhDesc: 'xUnit 家族鼻祖', enDesc: 'Original xUnit framework' },
-  { name: 'Hibernate',       zhDesc: 'JPA · ORM 之王', enDesc: 'JPA · the ORM standard' },
+  { name: 'Hibernate',       zhDesc: 'JPA，ORM 之王', enDesc: 'JPA, the ORM standard' },
   { name: 'GraalVM',         zhDesc: 'AOT native image', enDesc: 'AOT native image' },
-  { name: 'Quarkus',         zhDesc: '云原生 Java · 快启动', enDesc: 'Cloud-native fast-start Java' },
+  { name: 'Quarkus',         zhDesc: '云原生 Java，快启动', enDesc: 'Cloud-native fast-start Java' },
   { name: 'Micronaut',       zhDesc: 'AOT 编译期 DI', enDesc: 'Compile-time DI' },
   { name: 'LangChain4j',     zhDesc: 'Java 的 LLM 编排', enDesc: 'LLM orchestration for Java' },
 ];
@@ -379,7 +379,7 @@ interface FutureCard {
 
 const FUTURE_CARDS: FutureCard[] = [
   {
-    tag: <>HOT · 2023+</>, hot: true, big: true,
+    tag: <>HOT 2023+</>, hot: true, big: true,
     zh: {
       title: <>Project Loom 成熟 — 虚拟线程 + 结构化并发</>,
       body: (<>
@@ -464,7 +464,7 @@ export default function JavaIntroPage() {
         <main id="top">
           {/* Hero */}
           <section className="hero">
-            <div className="hero-tag">// 1991 — 2026 · Sun → Oracle · "Write Once, Run Anywhere"</div>
+            <div className="hero-tag">// 1991 — 2026, Sun → Oracle, "Write Once, Run Anywhere"</div>
             <div className="hero-heading">
               <div className="hero-brand"><LanguageMark slug="java" size={44} /></div>
               <h1 className="dev-page-title">Java</h1>
@@ -478,11 +478,11 @@ export default function JavaIntroPage() {
             <div className="hero-stats">
               <div className="stat">
                 <span className="stat-num">1995<small></small></span>
-                <span className="stat-label"><L zh={<>5 月 23 日 公开发布<br /><em>Sun · HotJava · WORA</em></>} en={<>Public launch May 23<br /><em>Sun · HotJava · WORA</em></>} /></span>
+                <span className="stat-label"><L zh={<>5 月 23 日 公开发布<br /><em>Sun，HotJava，WORA</em></>} en={<>Public launch May 23<br /><em>Sun, HotJava, WORA</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">21<small></small></span>
-                <span className="stat-label"><L zh={<>当前 LTS · 2023-09<br /><em>Loom · pattern · sequenced</em></>} en={<>Current LTS · 2023-09<br /><em>Loom · pattern · sequenced</em></>} /></span>
+                <span className="stat-label"><L zh={<>当前 LTS，2023-09<br /><em>Loom，pattern，sequenced</em></>} en={<>Current LTS, 2023-09<br /><em>Loom, pattern, sequenced</em></>} /></span>
               </div>
               <div className="stat">
                 <span className="stat-num">~10<small>M</small></span>
@@ -689,7 +689,7 @@ export default function JavaIntroPage() {
               /></p>
               <footer className="quote-footer">
                 <span className="quote-author">— James Gosling</span>
-                <span className="quote-context"><L zh="Java 之父 (Sun, 1991–2010) · 多次 keynote" en="Java's creator (Sun, 1991–2010) · paraphrased keynote" /></span>
+                <span className="quote-context"><L zh="Java 之父 (Sun, 1991–2010)，多次 keynote" en="Java's creator (Sun, 1991–2010), paraphrased keynote" /></span>
               </footer>
             </blockquote>
 
@@ -724,7 +724,7 @@ export default function JavaIntroPage() {
               <div className="spotlight-tag">SPOTLIGHT</div>
               <div className="spotlight-grid">
                 <div>
-                  <h3>Virtual Threads <span className="spotlight-meta">— <L zh="Java 21 · 高并发翻盘" en="Java 21 · the concurrency comeback" /></span></h3>
+                  <h3>Virtual Threads <span className="spotlight-meta">— <L zh="Java 21，高并发翻盘" en="Java 21, the concurrency comeback" /></span></h3>
                   <p><L
                     zh={<>Project Loom 把<strong>线程从 OS 资源变成 JVM 资源</strong>：原来一台机器万把个线程到顶，现在百万级。语义不变——还是写同步代码、阻塞 IO 自然写——但底层 JVM 会在阻塞点 unmount 虚拟线程，把 OS 线程让给别人。</>}
                     en={<>Project Loom <strong>decouples threads from OS resources</strong>: where machines used to top out at ~10k threads, they now scale to millions. Semantics don't change — still synchronous code with natural blocking IO — but under the hood the JVM unmounts a virtual thread on every blocking call, returning the OS thread to the pool.</>}
@@ -789,7 +789,7 @@ export default function JavaIntroPage() {
               </div>
               <div className="ai-reverse-code">
                 <pre className="code"><code>
-                  <span className="cl-c"><L zh="// Spring AI · 一段调 LLM 的 Java" en="// Spring AI · calling an LLM from Java" /></span>{'\n'}
+                  <span className="cl-c"><L zh="// Spring AI，一段调 LLM 的 Java" en="// Spring AI, calling an LLM from Java" /></span>{'\n'}
                   <span className="cl-k">@Service</span>{'\n'}
                   <span className="cl-k">class</span> <span className="cl-type">ChatService</span> {'{'}{'\n'}
                   {'  '}<span className="cl-k">private final</span> <span className="cl-type">ChatClient</span> <span className="cl-v">ai</span>;{'\n\n'}
@@ -836,53 +836,53 @@ export default function JavaIntroPage() {
               <tbody>
                 {[
                   { k: <L zh="出身" en="Origin" />,
-                    js: <>Sun · 1995</>,
-                    ts: <>JetBrains · 2010</>,
-                    sw: <>Google · 2009</> },
+                    js: <>Sun, 1995</>,
+                    ts: <>JetBrains, 2010</>,
+                    sw: <>Google, 2009</> },
                   { k: <L zh="主要平台" en="Primary platform" />,
-                    js: <L zh="JVM · 服务端 / 大数据 / Android(老)" en="JVM · server / big data / legacy Android" />,
-                    ts: <L zh="JVM / Android · KMP 跨端" en="JVM / Android · KMP cross-platform" />,
-                    sw: <L zh="本地二进制 · 服务端 / CLI" en="Native binary · server / CLI" /> },
+                    js: <L zh="JVM，服务端 / 大数据 / Android(老)" en="JVM, server / big data / legacy Android" />,
+                    ts: <L zh="JVM / Android，KMP 跨端" en="JVM / Android, KMP cross-platform" />,
+                    sw: <L zh="本地二进制，服务端 / CLI" en="Native binary, server / CLI" /> },
                   { k: <L zh="语法繁简" en="Syntax weight" />,
                     js: <L zh="历史样板多, 21+ 已大幅瘦身" en="Lots of legacy boilerplate; much trimmed in 21+" />,
                     ts: <L zh="精简, 删 Java 样板" en="Concise; Java boilerplate removed" />,
-                    sw: <L zh="刻意简单 · 几乎没语法糖" en="Deliberately minimal · almost no sugar" /> },
+                    sw: <L zh="刻意简单，几乎没语法糖" en="Deliberately minimal, almost no sugar" /> },
                   { k: <L zh="Null 安全" en="Null safety" />,
                     js: <L zh={<>有 <code>Optional</code>, 字段仍可 null</>} en={<><code>Optional</code> at API; fields can still be null</>} />,
                     ts: <><code>T?</code> / <code>T</code></>,
                     sw: <L zh={<>无 — 用 zero value / <code>error</code></>} en={<>None — zero values + <code>error</code></>} /> },
                   { k: <L zh="数据类" en="Value type" />,
-                    js: <><code>record</code> · 2020 起</>,
-                    ts: <><code>data class</code> · 2016 起</>,
+                    js: <><code>record</code> 2020 起</>,
+                    ts: <><code>data class</code> 2016 起</>,
                     sw: <><code>struct</code></> },
                   { k: <L zh="并发模型" en="Concurrency" />,
-                    js: <L zh={<><strong>Virtual threads</strong> · 21+ · M:N</>} en={<><strong>Virtual threads</strong> · 21+ · M:N</>} />,
-                    ts: <L zh={<><code>suspend</code> / <code>Flow</code> · 结构化</>} en={<><code>suspend</code> / <code>Flow</code> · structured</>} />,
-                    sw: <L zh="goroutine + channel · M:N" en="goroutines + channels · M:N" /> },
+                    js: <L zh={<><strong>Virtual threads</strong> 21+ M:N</>} en={<><strong>Virtual threads</strong> 21+ M:N</>} />,
+                    ts: <L zh={<><code>suspend</code> / <code>Flow</code> 结构化</>} en={<><code>suspend</code> / <code>Flow</code> structured</>} />,
+                    sw: <L zh="goroutine + channel，M:N" en="goroutines + channels, M:N" /> },
                   { k: <L zh="模式匹配" en="Pattern matching" />,
-                    js: <L zh={<><code>switch</code> 模式 · 17+</>} en={<>Switch patterns · 17+</>} />,
-                    ts: <><code>when</code> · sealed 穷尽</>,
-                    sw: <L zh={<><code>switch</code> · 简单形态</>} en={<><code>switch</code> · simple form</>} /> },
+                    js: <L zh={<><code>switch</code> 模式，17+</>} en={<>Switch patterns, 17+</>} />,
+                    ts: <><code>when</code> sealed 穷尽</>,
+                    sw: <L zh={<><code>switch</code> 简单形态</>} en={<><code>switch</code> simple form</>} /> },
                   { k: <L zh="泛型" en="Generics" />,
                     js: <L zh="类型擦除 (兼容代价)" en="Type erasure (compat trade-off)" />,
-                    ts: <L zh="JVM 上同擦除 · reified 救场" en="Same erasure on JVM · reified to escape" />,
-                    sw: <L zh={<>1.18+ 才加 · <code>any</code> / 泛型</>} en={<>Added in 1.18 · <code>any</code> / generics</>} /> },
+                    ts: <L zh="JVM 上同擦除，reified 救场" en="Same erasure on JVM, reified to escape" />,
+                    sw: <L zh={<>1.18+ 才加 <code>any</code> / 泛型</>} en={<>Added in 1.18 <code>any</code> / generics</>} /> },
                   { k: <L zh="启动速度" en="Startup" />,
-                    js: <L zh="JVM 慢 · GraalVM Native 救场" en="Slow JVM · GraalVM Native fixes it" />,
+                    js: <L zh="JVM 慢，GraalVM Native 救场" en="Slow JVM, GraalVM Native fixes it" />,
                     ts: <L zh="同 JVM, 同样靠 native image" en="Same JVM; same native-image story" />,
-                    sw: <L zh="即时启动 · 静态二进制" en="Instant · static binary" /> },
+                    sw: <L zh="即时启动，静态二进制" en="Instant, static binary" /> },
                   { k: <L zh="GC" en="GC" />,
                     js: <L zh={<><strong>7+ 种可选</strong> (G1/ZGC/...)</>} en={<><strong>7+ choices</strong> (G1/ZGC/...)</>} />,
                     ts: <L zh="同 JVM (共用)" en="JVM (shared)" />,
-                    sw: <L zh="单一 GC · 低延迟优先" en="Single GC · low-latency tuned" /> },
+                    sw: <L zh="单一 GC，低延迟优先" en="Single GC, low-latency tuned" /> },
                   { k: <L zh="互操作" en="Interop" />,
                     js: <L zh="JNI / Panama FFM (新)" en="JNI / Panama FFM (new)" />,
                     ts: <L zh={<>Java <strong>100%</strong></>} en={<><strong>100%</strong> Java interop</>} />,
-                    sw: <L zh="cgo · 有开销" en="cgo · with overhead" /> },
+                    sw: <L zh="cgo，有开销" en="cgo, with overhead" /> },
                   { k: <L zh="生态深度" en="Ecosystem depth" />,
-                    js: <L zh="30 年最深 · Spring/Hadoop/Kafka" en="30 years deep · Spring/Hadoop/Kafka" />,
+                    js: <L zh="30 年最深，Spring/Hadoop/Kafka" en="30 years deep, Spring/Hadoop/Kafka" />,
                     ts: <L zh="JVM 全继承 + 自家 KMP" en="Inherits JVM + has KMP on top" />,
-                    sw: <L zh="云原生主场 · k8s/docker" en="Cloud-native home · k8s/docker" /> },
+                    sw: <L zh="云原生主场，k8s/docker" en="Cloud-native home, k8s/docker" /> },
                 ].map((row, i) => (
                   <tr key={i}>
                     <td>{row.k}</td>
@@ -926,8 +926,8 @@ export default function JavaIntroPage() {
                 <li><a href="https://www.java.com" target="_blank" rel="noopener">java.com</a></li>
                 <li><a href="https://openjdk.org" target="_blank" rel="noopener">OpenJDK</a></li>
                 <li><a href="https://docs.oracle.com/en/java/" target="_blank" rel="noopener"><L zh="官方文档" en="Documentation" /></a></li>
-                <li><a href="https://github.com/openjdk/jdk" target="_blank" rel="noopener">GitHub · openjdk/jdk</a></li>
-                <li><a href="https://inside.java" target="_blank" rel="noopener"><L zh="官方博客 inside.java" en="Blog · inside.java" /></a></li>
+                <li><a href="https://github.com/openjdk/jdk" target="_blank" rel="noopener">GitHub, openjdk/jdk</a></li>
+                <li><a href="https://inside.java" target="_blank" rel="noopener"><L zh="官方博客 inside.java" en="Blog, inside.java" /></a></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -960,7 +960,7 @@ export default function JavaIntroPage() {
             </div>
             <div className="footer-col footer-sig">
               <div className="footer-logo"><LanguageMark slug="java" size={28} /></div>
-              <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
+              <p className="footer-line"><L zh="单页中文 / English 双语，资料截至 2026-05" en="Single-page guide, zh / en, last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`public static void main(String[] args) { /* still here */ }`}</code></p>
             </div>
           </div>

@@ -282,9 +282,7 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
 
         <footer className="stack-foot dev-width">
           <Link href={base}>{base}</Link>
-          <span>·</span>
           <Link href="/dev">/dev</Link>
-          <span>·</span>
           <Link href="/">CubeRoot</Link>
         </footer>
       </div>
