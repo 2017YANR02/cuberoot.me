@@ -1,6 +1,7 @@
 'use client';
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { PlaybackSuspended } from './PlaybackSuspended';
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Mesh, MeshPhongMaterial, type Material } from 'three';
 import { ftoEifPieceMask, type FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
@@ -57,6 +58,8 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   onUserMove?: (move: string) => void;
   onStepChange?: (step: number) => void;
   onReady?: () => void;
+  /** Only after continuous playback finishes, never on a manual seek or step. */
+  onPlaybackEnd?: () => void;
   stepMarkers?: readonly number[];
   pauseAfterSteps?: readonly number[];
   pauseAtStart?: boolean;
@@ -82,6 +85,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   interactionMode = 'view',
   onUserMove,
   onStepChange,
+  onPlaybackEnd,
   onReady,
   stepMarkers,
   pauseAfterSteps,
@@ -118,7 +122,9 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   );
   const previewTiming = resolvePreviewTiming(moveDurationMs);
   const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const suspended = useContext(PlaybackSuspended);
+  const [playRequested, setPlaying] = useState(false);
+  const playing = playRequested && !suspended;
   const [replayRequest, setReplayRequest] = useState(0);
   const [readyMount, setReadyMount] = useState<SimMount | null>(null);
   const ready = readyMount !== null;
@@ -304,7 +310,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   useEffect(() => {
     if (!playing) return;
     const atEnd = step >= moves.length;
-    if (atEnd && !loop) {
+    if (atEnd && !loop && !onPlaybackEnd) {
       setPlaying(false);
       return;
     }
@@ -318,11 +324,18 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
       ? typeof sectionPauseMs === 'function' ? sectionPauseMs(step) : sectionPauseMs ?? 0
       : 0;
     const timer = setTimeout(
-      () => atEnd ? jumpToStep(0) : stepForward(),
+      () => {
+        if (!atEnd) stepForward();
+        else if (loop) jumpToStep(0);
+        else {
+          setPlaying(false);
+          onPlaybackEnd?.();
+        }
+      },
       delay + readingPause,
     );
     return () => clearTimeout(timer);
-  }, [jumpToStep, loop, moves, pauseAfterSteps, pauseAtStart, playing, previewTiming.stepMs, replayRequest, sectionPauseMs, step, stepForward]);
+  }, [jumpToStep, loop, onPlaybackEnd, moves, pauseAfterSteps, pauseAtStart, playing, previewTiming.stepMs, replayRequest, sectionPauseMs, step, stepForward]);
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`} style={{ '--alg-player-size': `${size}px` } as CSSProperties}>
@@ -352,10 +365,10 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
           count={moves.length}
           playing={playing}
           stepMarkers={stepMarkers}
-          onScrub={jumpToStep}
-          onStepBack={stepBack}
+          onScrub={next => { if (onPlaybackEnd) setPlaying(false); jumpToStep(next); }}
+          onStepBack={() => { if (onPlaybackEnd) setPlaying(false); stepBack(); }}
           onTogglePlay={togglePlayback}
-          onStepForward={stepForward}
+          onStepForward={() => { if (onPlaybackEnd) setPlaying(false); stepForward(); }}
           onResetView={resetView}
         />
       ) : null}

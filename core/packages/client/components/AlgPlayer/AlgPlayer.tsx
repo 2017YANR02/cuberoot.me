@@ -196,6 +196,8 @@ interface Props {
   onStepChange?: (step: number) => void;
   /** Sim: the embedded scene is ready to receive scripted moves. */
   onReady?: () => void;
+  /** Only after continuous playback finishes, never on a manual seek or step. */
+  onPlaybackEnd?: () => void;
   /** Sim renderer only: update piece visibility without resetting playback. */
   stickeringAtStep?: (step: number) => import('@cuberoot/puzzle-render-core/engine/nxn/stickering').StickeringMaskFn;
   /** Sim 3x3: frame each daisy petal whose side matches the center below it. */
@@ -251,6 +253,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         focusStickers={props.ftoFocusStickers}
         onStepChange={props.onStepChange}
         onReady={props.onReady}
+        onPlaybackEnd={props.onPlaybackEnd}
         stepMarkers={props.stepMarkers}
         pauseAfterSteps={props.pauseAfterSteps}
         pauseAtStart={props.pauseAtStart}
@@ -308,6 +311,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         stickerColorOverrides={props.stickerColorOverrides}
         onStepChange={props.onStepChange}
         onReady={props.onReady}
+        onPlaybackEnd={props.onPlaybackEnd}
         highlightDaisyAlignment={props.highlightDaisyAlignment}
         daisyAlignmentFace={props.daisyAlignmentFace}
         showHands={props.showHands}
