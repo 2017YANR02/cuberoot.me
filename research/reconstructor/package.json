@@ -1,0 +1,23 @@
+{
+  "name": "cube-reconstructor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reconstruct a Rubik's cube solve's move sequence from video frames.",
+  "scripts": {
+    "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "analyze-moves": "tsx src/cli/analyze-moves.ts",
+    "recon": "tsx src/cli/recon.ts",
+    "parse-all": "tsx src/cli/parse-all.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pngjs": "^6.0.5",
+    "tsx": "^4.23.0",
+    "typescript": "^5.7.2"
+  }
+}

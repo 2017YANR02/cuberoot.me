@@ -1,5 +1,7 @@
 # Python → TypeScript / Rust 迁移跟踪
 
+2026-12-13 从 Windows 迁入[早期视频实验](../../research/reconstructor/README.md)。`extract_hand_mask_video.py`、`extract_hand_mask.py` 和 `detect_cube.py` 保留原有 MediaPipe Hands、OpenCV 和 NumPy 离线实验，以便用同一视频复核骨架、手部遮罩和网格定位。魔方状态、动作评分和解析用 TypeScript。网站不依赖这套 Python 环境。
+
 2026-12-11 的 [视频复盘合成数据](../../core/packages/client/scripts/video-recon-data/README.md) 将 `render.py` 和 `models.py` 限于离线 Blender Python 环境，直接调用 `bpy`、Magic Stew 的场景和 Cryptomatte 遮挡计算。`camera_train.py` 仅在独立的 Ultralytics 训练环境中通过 Python 回调接入 PyTorch 数据加载器，用 OpenCV 同步变换实例图对应的色块与类别。命令编排、拼图几何、转动和评分来自 TypeScript，不接入浏览器运行时。更换渲染器或训练框架时复核这些宿主依赖。
 
 更新：2026-09-23。目标：新的一般业务代码、离线统计和自动化优先 TypeScript；求解器与高性能表生成优先 Rust。只有宿主 API 或成熟科研工具链确实要求 Python 时才保留，并在此写明原因。迁移必须以相同输入的输出核对后切换调用方，不能只改扩展名。仓库的旧文档、外部引文和历史实验不等于当前生产入口。
