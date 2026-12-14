@@ -105,9 +105,9 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
 }
 
 describe('ReconSubmitForm required indicators', () => {
-  it('shows the top required legend and badges on solver, event, and solution', async () => {
+  it('shows red asterisk indicators on solver, event, and solution without a top legend', async () => {
     await render();
-    expect(host.querySelector('.submit-required-legend')).not.toBeNull();
+    expect(host.querySelector('.submit-required-legend')).toBeNull();
 
     const solverField = host.querySelector('.submit-solver-pill')!.closest('.submit-field')!;
     expect(solverField.querySelector('[data-required-badge="true"]')).not.toBeNull();
@@ -179,16 +179,5 @@ describe('ReconSubmitForm required indicators', () => {
     expect(reasonField?.querySelector('[data-required-badge="true"]')).not.toBeNull();
     expect(reasonField?.classList.contains('submit-field--invalid')).toBe(true);
     expect(addRecon).not.toHaveBeenCalled();
-  });
-
-  it('hides the required legend when viewing a read-only reconstruction', async () => {
-    fixture.user = { uid: 99, wcaId: '', name: 'Viewer' };
-    vi.mocked(getRecon).mockResolvedValue({
-      id: 2795, official: 'practice', event: '3x3', person: 'Example',
-      solution: "R U R'", scramble: "R U'", addedById: 'u7',
-    } as Awaited<ReturnType<typeof getRecon>>);
-    await render('2795');
-
-    expect(host.querySelector('.submit-required-legend')).toBeNull();
   });
 });

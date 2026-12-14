@@ -19,7 +19,7 @@ import { useAuthUser, authActions } from '@/lib/auth-store';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import ReconPlayerPane from '@/components/ReconPlayerPane';
 import ReconSolutionField from '@/components/ReconSolutionField';
-import { SubmitRequiredBadge, SubmitRequiredLegend } from '../../submit/SubmitRequiredMark';
+import { SubmitRequiredBadge } from '../../submit/SubmitRequiredMark';
 import { syncReconPlayerCursorFromText } from '@/lib/recon-alg-utils';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import '../../recon.css';
@@ -152,9 +152,6 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
 
         <div className="submit-form-pane">
           <div className="submit-form alt-submit-form">
-            <div className="submit-form-top">
-              <SubmitRequiredLegend />
-            </div>
             <label className="submit-field">
               <span className="submit-label">{t('recon.scramble')}</span>
               <textarea

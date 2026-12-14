@@ -559,28 +559,6 @@
   letter-spacing: 0.03em;
 }
 
-.submit-form-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 12px;
-}
-
-.submit-form-top .submit-reuse-btn {
-  margin-bottom: 0;
-}
-
-.submit-required-legend {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.8rem;
-  line-height: 1.4;
-  color: var(--muted-foreground);
-}
-
 .submit-required-mark {
   display: inline-flex;
   align-items: center;
@@ -858,12 +836,14 @@
 }
 .submit-dup-reason-head svg { flex: none; margin-top: 2px; }
 
-/* —— 可见性下拉 —— */
-.submit-visibility { display: flex; flex-direction: column; gap: 8px; }
-.submit-visibility-select {
-  align-self: flex-start;
-  width: fit-content;
-  max-width: 100%;
+.submit-meta-row > .submit-field {
+  min-width: min(150px, 100%);
+}
+.submit-meta-row .submit-solver-pill {
+  align-self: stretch;
+}
+.submit-meta-row .submit-solver-name {
+  flex: 1;
 }
 
 /* --- 解法 label 后的 STM/TPS 内联显示 --- */

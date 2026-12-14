@@ -53,7 +53,7 @@ import ReconPlayerPane from '@/components/ReconPlayerPane';
 import ReconSolutionField, { type ReconSolutionFieldHandle } from '@/components/ReconSolutionField';
 import ReconReuseModal from './ReconReuseModal';
 import GroupScramblePicker from './GroupScramblePicker';
-import { SubmitRequiredBadge, SubmitRequiredLegend } from './SubmitRequiredMark';
+import { SubmitRequiredBadge } from './SubmitRequiredMark';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { ownerKey } from '@cuberoot/shared/account';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -2183,16 +2183,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
         <div className="submit-form-pane">
           {readOnly && <p className="submit-readonly-notice">{tr({ zh: '仅查看 · 只有添加者和管理员可以修改', en: 'Read only · Only the submitter and administrators can edit' })}</p>}
           <fieldset className="submit-form" disabled={readOnly || saving} aria-label={tr({ zh: '复盘内容', en: 'Reconstruction content' })}>
-            {!readOnly && (
-              <div className="submit-form-top">
-                {!isEditing && !fromId && authUser && (
-                  <button type="button" className="submit-reuse-btn" onClick={() => setReuseOpen(true)}>
-                    <History size={14} />
-                    {tr({ zh: '复用以前的填写', en: 'Reuse a previous entry' })}
-                  </button>
-                )}
-                <SubmitRequiredLegend />
-              </div>
+            {!isEditing && !fromId && authUser && (
+              <button type="button" className="submit-reuse-btn" onClick={() => setReuseOpen(true)}>
+                <History size={14} />
+                {tr({ zh: '复用以前的填写', en: 'Reuse a previous entry' })}
+              </button>
             )}
             {reuseOpen && authUser && (
               <ReconReuseModal
@@ -2937,7 +2932,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                 </div>
               </div>
 
-              <div className="submit-row">
+              <div className="submit-row submit-meta-row">
                 <label className={`submit-field${reusedCls('method')}`}>
                   <span className="submit-label">{t('recon.method')}</span>
                   <input
@@ -2981,8 +2976,8 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                 </label>
               </div>
 
-              <div className="submit-row">
-                <div className={`submit-field ${form.reconerId ? 'submit-field-shrink' : ''}${reusedCls('reconer')}`}>
+              <div className="submit-row submit-meta-row">
+                <div className={`submit-field${reusedCls('reconer')}`}>
                   <span className="submit-label">{t('recon.reconstructor')}</span>
                   {form.reconerId ? (
                     <div className="submit-solver-pill">
@@ -3007,23 +3002,21 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   <span className="submit-label">{t('recon.reconDate')}</span>
                   <DateInput value={form.reconDate || ''} onChange={(value) => setField('reconDate', value)} />
                 </label>
+                <label className="submit-field submit-field-wide">
+                  <span className="submit-label">{tr({ zh: '可见性', en: 'Visibility' })}</span>
+                  <select
+                    className="submit-field-select"
+                    disabled={communityDisabled}
+                    value={communityDisabled ? 'private' : form.visibility ?? 'public'}
+                    onChange={e => setField('visibility', e.target.value as ReconSolve['visibility'])}
+                  >
+                    {VISIBILITY_OPTIONS.filter(opt => !communityDisabled || opt.value === 'private').map(opt => (
+                      <option key={opt.value} value={opt.value}>{tr(opt.title)}</option>
+                    ))}
+                  </select>
+                  <span className="submit-hint">{tr(activeVisibility.desc)}</span>
+                </label>
               </div>
-
-            {/* 可见性:下拉选择,只展示当前选项的说明。 */}
-            <label className="submit-field submit-block submit-visibility">
-              <span className="submit-label">{tr({ zh: '可见性', en: 'Visibility' })}</span>
-              <select
-                className="submit-field-select submit-visibility-select"
-                disabled={communityDisabled}
-                value={communityDisabled ? 'private' : form.visibility ?? 'public'}
-                onChange={e => setField('visibility', e.target.value as ReconSolve['visibility'])}
-              >
-                {VISIBILITY_OPTIONS.filter(opt => !communityDisabled || opt.value === 'private').map(opt => (
-                  <option key={opt.value} value={opt.value}>{tr(opt.title)}</option>
-                ))}
-              </select>
-              <span className="submit-hint">{tr(activeVisibility.desc)}</span>
-            </label>
 
             {/* Submit buttons */}
             {renderSubmitError('submit')}

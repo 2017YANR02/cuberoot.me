@@ -14,15 +14,3 @@ export function SubmitRequiredBadge() {
     </span>
   );
 }
-
-export function SubmitRequiredLegend({ hint }: { hint?: { zh: string; en: string } }) {
-  return (
-    <p className="submit-required-legend">
-      <span className="submit-required-star" aria-hidden="true">*</span>
-      <span>{tr(hint ?? {
-        zh: '为必填项，其余选填',
-        en: 'Required; all other fields are optional',
-      })}</span>
-    </p>
-  );
-}
