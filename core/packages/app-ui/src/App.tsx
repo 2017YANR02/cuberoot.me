@@ -1,7 +1,7 @@
 import { StageSolverNativeMenuContext } from '@cuberoot/timer-ui/puzzle-picker';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
-import { timerEventNxnSize } from '@cuberoot/shared/timer';
+import { isTimerCustomCube, timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
@@ -5358,6 +5358,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         combineScrambleTypes
                         dataNoTimer
                         disabled={timer.machine.phase === 'running' || (timerContextMutationBusy && pendingMenuEvent === null)}
+                        customOrderLanguage={language}
                         groups={eventPickerGroups}
                         onOpenChange={handleTimerOverlayOpenChange}
                         onSelect={id => {
@@ -5600,7 +5601,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         solver={solverHintPanel}
         narrowRecap={!wideLayout ? liveSolutionPanel : undefined}
         timing={{
-className: targetFeedbackClass,
+className: isTimerCustomCube(activeEvent) ? `timing-surface--high-order ${targetFeedbackClass ?? ''}` : targetFeedbackClass,
 ariaLabel: copy.timer,
 colorClass: `${timerColorClass} tf-${store!.settings.timerFont}`,
 fontScale: store!.settings.timerFontScale,
@@ -6515,7 +6516,7 @@ children: <>
       </TimerWorkspace>
 
       {replayImportOpen && <TimerReplayImportModal language={language} onClose={() => setReplayImportOpen(false)}
-        load={(input, signal) => readTimerReplay(input, Object.values(store!.database.dataBySession[store!.database.activeSessionId] ?? {}).flat(), { apiUrl: mobileApiUrl, fetcher: fetch }, signal)}
+        load={(input, signal) => readTimerReplay(input, Object.values(store!.database.dataBySession[store!.database.activeSessionId] ?? {}).flatMap(solves => solves ?? []), { apiUrl: mobileApiUrl, fetcher: fetch }, signal)}
         onOpen={setReplaySolve} />}
       {replaySolve && <Suspense fallback={null}><ReconstructModal solve={replaySolve} history={store!.database.dataBySession[store!.database.activeSessionId]?.[replaySolve.event] ?? []}
         host={reconstructionHost} isZh={language === 'zh'} onUseScramble={useReconstructionScramble}

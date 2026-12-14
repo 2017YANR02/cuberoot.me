@@ -33,3 +33,54 @@
 .scroll-panel::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--foreground) 32%, transparent);
 }
+
+/* Keep the mask off the scroller: its glass cards and sticky header need the
+   live backdrop. Both edges follow the same native horizontal scroll range. */
+.scroll-panel-edges {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  timeline-scope: --panel-x;
+}
+
+.scroll-panel-edges > :only-child {
+  scroll-timeline: --panel-x x;
+}
+
+@keyframes panel-edge-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@supports (timeline-scope: --panel-x) and (animation-timeline: --panel-x) {
+  .scroll-panel-edges::before,
+  .scroll-panel-edges::after {
+    content: "";
+    position: absolute;
+    --edge-bleed: 8px;
+    inset-block: calc(-1 * var(--edge-bleed));
+    width: calc(min(3rem, 12%) + var(--edge-bleed));
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    -webkit-backdrop-filter: var(--home-glass-blur, var(--af-glass-frost));
+    backdrop-filter: var(--home-glass-blur, var(--af-glass-frost));
+    mask-image:
+      linear-gradient(var(--edge-direction), transparent, black calc(100% - var(--edge-bleed)), transparent),
+      linear-gradient(transparent, black var(--edge-bleed) calc(100% - var(--edge-bleed)), transparent);
+    mask-composite: intersect;
+    animation: panel-edge-reveal linear both;
+    animation-timeline: --panel-x;
+  }
+  .scroll-panel-edges::before {
+    left: calc(-1 * var(--edge-bleed));
+    --edge-direction: to left;
+    animation-range: 0px 2rem;
+  }
+  .scroll-panel-edges::after {
+    right: calc(-1 * var(--edge-bleed));
+    --edge-direction: to right;
+    animation-direction: reverse;
+    animation-range: calc(100% - 2rem) 100%;
+  }
+}

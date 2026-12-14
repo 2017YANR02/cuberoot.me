@@ -36,18 +36,36 @@ export default function StickyScrollGuard() {
       }
     });
     const seen = new WeakSet<Element>();
-    const scan = () => {
-      if (mobile.matches) return;
-      for (const host of document.querySelectorAll('.sticky-scroll')) {
-        if (!seen.has(host)) { seen.add(host); ro.observe(host); }
-        // 子元素(表格)也要观察:数据加载后内容宽度才定,容器自身 box 不一定变
-        for (const child of host.children) {
-          if (!seen.has(child)) { seen.add(child); ro.observe(child); }
-        }
-        check(host);
+    const watch = (host: Element) => {
+      if (!seen.has(host)) { seen.add(host); ro.observe(host); }
+      // 子元素(表格)也要观察:数据加载后内容宽度才定,容器自身 box 不一定变
+      for (const child of host.children) {
+        if (!seen.has(child)) { seen.add(child); ro.observe(child); }
       }
+      check(host);
     };
-    const mo = new MutationObserver(scan);
+    const mo = new MutationObserver(records => {
+      if (mobile.matches) return;
+      // Updating one score or an unrelated overlay must not measure every table.
+      const affected = new Set<Element>();
+      for (const { target, addedNodes } of records) {
+        if (!(target instanceof Element) || !target.isConnected) continue;
+        // Both insertions and removals can change the overflow of nested hosts.
+        let host = target.closest('.sticky-scroll');
+        while (host) {
+          affected.add(host);
+          host = host.parentElement?.closest('.sticky-scroll') ?? null;
+        }
+        for (const node of addedNodes) {
+          if (!(node instanceof Element) || !node.isConnected) continue;
+          if (node.classList.contains('sticky-scroll')) affected.add(node);
+          if (node.childElementCount) {
+            for (const added of node.getElementsByClassName('sticky-scroll')) affected.add(added);
+          }
+        }
+      }
+      affected.forEach(watch);
+    });
     const syncViewport = () => {
       mo.disconnect();
       if (frame) cancelAnimationFrame(frame);
@@ -57,7 +75,7 @@ export default function StickyScrollGuard() {
         for (const host of document.querySelectorAll('.sticky-scroll.stk-overflow')) host.classList.remove('stk-overflow');
       } else {
         mo.observe(document.body, { childList: true, subtree: true });
-        scan();
+        document.querySelectorAll('.sticky-scroll').forEach(watch);
       }
     };
     syncViewport();

@@ -159,7 +159,7 @@ export function ListSelect({ portal = false, popupClassName = 'wca-relation-filt
   const searching = !!(searchable && query.trim());
   const activeGroup = shown.find(item => item.group && expandedGroups[item.group.value])?.group;
   const renderItem = (item: ListSelectItem) => {
-    const button = <button type="button" disabled={item.disabled} title={item.hideLabel ? item.label : undefined}
+    const button = <button type="button" aria-pressed={value === item.value} disabled={item.disabled} title={item.hideLabel ? item.label : undefined}
       className={`list-select-item${item.group ? ' list-select-item--child' : ''}${value === item.value ? ' list-select-item--active' : ''}${item.disabled ? ' list-select-item--disabled' : ''}`}
       onClick={() => { if (!item.disabled) select(item.value); }}>
       {item.country && <Flag iso2={item.country} className="list-select-flag" />}

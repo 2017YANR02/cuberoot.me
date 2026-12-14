@@ -27,7 +27,7 @@ export function ChatStickerImage({ client, id, label, retryLabel, interactive = 
   const current = result?.client === client && result.id === id ? result : null;
   return <span ref={host} className="friend-chat-sticker-image">
     {current?.url ? <img src={current.url} alt={label} onError={() => setResult({ client, id, failed: true })} />
-      : current?.failed ? <span role="status">{label} · {retryLabel}</span> : <span aria-label={label}>…</span>}
+      : current?.failed ? <span role="status">{label}&ensp;{retryLabel}</span> : <span aria-label={label}>…</span>}
     {current?.failed && interactive && <button type="button" className="friend-chat-action" onClick={(event) => { event.stopPropagation(); setAttempt((n) => n + 1); }}>{retryLabel}</button>}
   </span>;
 }

@@ -108,15 +108,16 @@ export function AppearanceBackgroundControl({ language, choice, scheme, assetRoo
 }) {
   const active = resolveHomeBackground(choice, scheme);
   return <div className="site-background-control" role="group" aria-label={{ zh: '全站背景', en: 'Site background' }[language]}>
-    <div className="site-background-grid">
+    {/* Keep the last preview across the gutters between rows and columns. */}
+    <div className="site-background-grid" onPointerLeave={() => onPreview?.(null)}>
       {dynamicOptions}
       {dynamicOptions && <strong className="site-background-category">{{ zh: '静态', en: 'Static' }[language]}</strong>}
       {HOME_BACKGROUNDS.map(item => <button key={item.id} type="button"
       aria-pressed={active?.id === item.id} className="site-background-option"
       onPointerEnter={event => { if (event.pointerType !== 'touch') onPreview?.(item.id); }}
-      onPointerLeave={() => onPreview?.(null)} onFocus={() => onPreview?.(item.id)} onBlur={() => onPreview?.(null)}
+      onFocus={() => onPreview?.(item.id)} onBlur={() => onPreview?.(null)}
       onClick={() => onChange(item.id)}>
-      <img src={`${assetRoot}/${item.id}-thumb.webp`} alt="" width={128} height={72} />
+      <img src={`${assetRoot}/${item.id}.webp`} alt="" width={1672} height={941} loading="lazy" decoding="async" />
       <span className="site-background-caption"><span>{item[language]}</span>
         <span className="site-background-check">{active?.id === item.id && <Check size={13} />}</span></span>
     </button>)}</div>

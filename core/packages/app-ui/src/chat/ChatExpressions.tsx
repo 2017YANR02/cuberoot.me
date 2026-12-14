@@ -121,7 +121,7 @@ export function ChatExpressions({ input, sendButton, voiceControl, recentKey, on
             <p className="friend-chat-expression-label">{query ? t('搜索结果', 'Search results') : t('所有表情', 'All expressions')}</p>{grid(visibleItems)}
             {query && !visibleItems.length && <p className="friend-chat-muted">{t('没有匹配的表情', 'No matching expressions')}</p>}
           </> : <>
-            <div className="friend-chat-tools"><button type="button" className="friend-chat-action" disabled={busy || disabled} onClick={() => fileInput.current?.click()}><Plus size={18} />{busy ? t('处理中…', 'Working…') : t('添加表情包', 'Add sticker')}</button><span className="friend-chat-muted">GIF · PNG · JPG · WebP · ≤2 MB</span></div>
+            <div className="friend-chat-tools"><button type="button" className="friend-chat-action" disabled={busy || disabled} onClick={() => fileInput.current?.click()}><Plus size={18} />{busy ? t('处理中…', 'Working…') : t('添加表情包', 'Add sticker')}</button><span className="friend-chat-muted">GIF PNG JPG WebP ≤2 MB</span></div>
             {(failure || error) && <p className="friend-chat-error" role="alert">{failure || error}<button type="button" className="friend-chat-action" onClick={onReload}>{t('重试', 'Retry')}</button></p>}
             {loading && <p className="friend-chat-muted" role="status">{t('加载中…', 'Loading…')}</p>}
             {!loading && !items.length && !selected && !error && <p className="friend-chat-muted">{t('添加喜欢的图片或 GIF，下次直接从这里发送。', 'Add an image or GIF, then send it from here whenever you like.')}</p>}

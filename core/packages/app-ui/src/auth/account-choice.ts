@@ -15,5 +15,5 @@ export function accountChoiceCopy(provider: PendingIdentity['provider'], t: Acco
 }
 
 export function accountLinkTarget(name: string | undefined, uid: number) {
-  return name ? `${name} · ID ${uid}` : `ID ${uid}`;
+  return name ? `${name} ID ${uid}` : `ID ${uid}`;
 }

@@ -34,6 +34,7 @@ export function AppearanceBackground({ choice, scheme, assetRoot = HOME_BACKGROU
   if (!active || !source) return null;
   return <div className="site-scenery" aria-hidden="true"
     style={{ '--site-scene-position': scene.position } as CSSProperties}>
-    <img data-glisse-backdrop="" key={source} src={source} alt="" onError={() => setFailedSource(source)} />
+    {/* Reuse the image so the previous frame can stay visible while the next source loads. */}
+    <img data-glisse-backdrop="" src={source} alt="" onError={() => setFailedSource(source)} />
   </div>;
 }

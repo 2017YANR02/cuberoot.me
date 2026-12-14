@@ -239,7 +239,7 @@ export function CodeFlow({ channel, mode, onDone, identifier }: {
         </>
       ) : (
         <>
-          <label className="auth-label">{t('验证码', 'Verification code')} · {target}</label>
+          <label className="auth-label">{t('验证码', 'Verification code')}&ensp;{target}</label>
           <CodeCells value={code} onChange={setCode} disabled={busy} />
           {error && <p className="auth-error">{error}</p>}
           <button className="auth-primary" disabled={code.length !== CODE_LEN || busy} onClick={() => void verify()}>

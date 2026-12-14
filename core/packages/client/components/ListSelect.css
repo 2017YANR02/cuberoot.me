@@ -155,18 +155,16 @@ img.list-select-flag { object-fit: cover; }
   padding: 7px 10px;
   background: none;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
   text-align: left;
   font-family: inherit;
   color: var(--foreground);
   transition: background 0.12s;
 }
-.list-select-item:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 .list-select-columns .list-select-item[aria-expanded="true"] {
   background-color: var(--lg-selection, color-mix(in srgb, var(--foreground) 14%, transparent));
 }
-.list-select-item--active { background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .list-select-item--disabled {
   color: var(--muted-foreground);
   opacity: 0.5;

@@ -1,0 +1,141 @@
+/* Website menus, including portals. Do not change the site accent itself:
+   swatches, flags, result badges and destructive actions carry their own color. */
+:root, body {
+  --menu-row-hover: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --menu-row-pressed: color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+
+body :is(.list-select-popup, .region-picker-popup, .record-select-popup, .display-time-zone-popup,
+  .gen-count-combo-list, .tfp-popup, .more-menu-panel) {
+  border-radius: 20px;
+  padding: 6px;
+  box-sizing: border-box;
+}
+body :is(.list-select-item, .region-picker-item, .record-select-item, .gen-count-combo-option) {
+  border-radius: 7px;
+}
+body .record-select-item { color: var(--foreground); }
+
+/* Keep the check column stable across rows, even for multiline labels and
+   the hidden copies used to measure nested menus. Skip action-only popups,
+   fixed grids and the appearance picker, which already has this column. */
+body :is(
+  .compact-select-popup:not(.accent-color-menu, .cube-orientation-grid, .deskpet-character-menu,
+    .hl-moves-menu, .stsv-solution-menu, .stsv-half-piece-menu)
+    :is(.compact-select-option[aria-selected], .compact-select-option[aria-pressed], .account-location-option),
+  .list-select-item, .region-picker-item, .record-select-item, .gen-count-combo-option, .more-menu-item,
+  .pp-item, .pp-width-item, .country-input-item, .tfp-item, .tsession-name-btn,
+  .timer-scramble-source-option, .timer-scramble-source-width, .stsv-slotsel-opt
+) {
+  position: relative;
+  padding-inline-start: 2.25em;
+
+  &:is([aria-pressed=true], [aria-current=page], [aria-current=true], [aria-checked=true], [aria-selected=true],
+    .country-input-item--active, .account-location-option.active:not([aria-expanded])) {
+    & :is(.pp-item-check, .country-input-check, .recon-filter-option > svg) {
+      position: absolute;
+      inset-inline-start: .75em;
+      top: 50%;
+      transform: translateY(-50%);
+      margin: 0;
+      color: currentColor;
+    }
+
+    &:not(:has(.pp-item-check, .country-input-check, .recon-filter-option > svg))::before {
+      content: "";
+      position: absolute;
+      inset-inline-start: .95em;
+      top: 50%;
+      width: .42em;
+      height: .82em;
+      border: solid currentColor;
+      border-width: 0 .13em .13em 0;
+      transform: translateY(-62%) rotate(45deg);
+      pointer-events: none;
+    }
+  }
+}
+
+/* CompactSelect is shared with native hosts. Apply the web treatment here
+   so that the native host can keep its own selection feedback. */
+body :is(.compact-select-option.active, .pp-item--active, .country-input-item--active,
+  .timer-scramble-source-option.active, .tfp-item.is-active, .stsv-slotsel-opt.is-active,
+  .tsession-item--active, .lang-menu-item.is-active, .gen-count-combo-option.is-active,
+  .more-menu-item.active:not(.danger)),
+body .timer-glisse-panel :is(.pp-item--active, .compact-select-option.active,
+  .timer-scramble-source-option.active, .country-input-item--active) {
+  background-color: transparent;
+  color: var(--foreground);
+  font-weight: inherit;
+}
+body :is(.tfp-item.is-active .tfp-name, .pp-item--active .pp-item-icon, .pp-trigger--active,
+  .more-menu-item.active:not(.danger) .more-menu-icon, .date-input__calendar-today,
+  .tsession-add-btn, .tsession-item--active .tsession-name-btn, .comp-round-modal-footer .lang-menu-item.is-active,
+  .timer-history-quick-item.active:not(.danger) .timer-history-quick-icon,
+  .site-background-option[aria-pressed=true], .site-background-option:hover,
+  .comp-picker-id, .comp-picker-item--preset:hover .comp-picker-preset-icon, .cuber-search-item-id, .cuber-search-chip-id,
+  .fc-suggest-row.active .fc-suggest-label, .fc-suggest-row.active .fc-suggest-arrow,
+  .fc-suggest-frame, .fc-suggest-formula b, .fc-suggest-formula-sub b) {
+  color: var(--foreground);
+}
+
+/* Current selection and pointer / keyboard focus are independent. */
+body :is(.compact-select-option, .list-select-item, .region-picker-item, .record-select-item,
+  .pp-item, .country-input-item, .tfp-item, .timer-scramble-source-option, .stsv-slotsel-opt,
+  .tsession-name-btn, .tsession-add-btn, .lang-menu-item, .wp-att-menu-action, .chx-axis-menu-btn,
+  .platform-course-action-menu a, .gen-count-combo-option, .more-menu-item:not(.danger),
+  .deskpet-chat-action):is(:hover, :focus-visible, [aria-expanded=true]):not(:disabled) {
+  background-color: var(--menu-row-hover);
+  color: var(--foreground);
+}
+body .fc-suggest-row.active {
+  background: var(--menu-row-hover);
+  border-color: transparent;
+}
+/* The history menu also uses inline styles for its comparison command. */
+body [role=menuitem][aria-pressed] {
+  --accent: var(--foreground);
+  --accent-soft: var(--menu-row-pressed);
+}
+
+/* Compact grids and chips have no room for a leading check. */
+body :is(.cube-orientation-grid, .deskpet-character-menu, .hl-moves-menu,
+  .stsv-solution-menu, .stsv-half-piece-menu) .compact-select-option.active,
+body :is(.vkb-marks-popup .vkb-popup-item[aria-pressed=true], .trainer-cube-view-option.is-active,
+  .colpi-langpicker-item.on, .timer-history-tag-filter-option[aria-pressed=true],
+  .timer-history-quick-item.active:not(.danger), .subset-agg-item.is-active,
+  .platform-filter-chips .platform-filter-option[aria-pressed=true],
+  .platform-course-tag-options .platform-filter-option[aria-pressed=true],
+  .settings-row-control .rank-scope-option[aria-pressed=true], .pp-favorite[aria-pressed=true]) {
+  background-color: var(--menu-row-pressed);
+  border-color: var(--border-strong);
+  color: var(--foreground);
+  box-shadow: none;
+}
+body .site-assistant-settings-option.compact-select-option {
+  justify-content: flex-start;
+  gap: .75em;
+}
+body .site-assistant-settings-option > svg { order: -1; flex: none; }
+body .cuber-search-chip { border-color: var(--border-strong); }
+body .subset-swatch.is-active { outline-color: var(--foreground); }
+body .country-input-chip { background-color: var(--menu-row-pressed); }
+body .platform-filter-option .platform-filter-radio,
+body .platform-filter-option[aria-pressed=true] .platform-filter-radio {
+  color: var(--foreground);
+  border-color: transparent;
+  background: transparent;
+}
+
+body :is(.cal-page, .lbl-page, .admin-navigation, .deskpet-navigation).af-navigation,
+body :is(.cal-page, .lbl-page) .af-navigation {
+  --af-nav-active: var(--foreground);
+  --af-nav-selected: var(--menu-row-pressed);
+  --af-nav-hover: var(--menu-row-hover);
+}
+body :is(.platform-context-nav, .platform-workspace-nav) a[aria-current],
+body .platform-shell :is(.platform-context-nav, .platform-workspace-nav) a[aria-current],
+body .course-section-picker .tutorial-section-popover > [aria-current] {
+  color: var(--foreground);
+  background-color: var(--menu-row-pressed);
+}

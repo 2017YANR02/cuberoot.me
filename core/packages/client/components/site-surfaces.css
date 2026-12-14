@@ -32,27 +32,9 @@ body[data-site-scenery] :is(.alg-card, .alg-case, .alg-case-detail-ori-algs) .al
   background: transparent;
 }
 
-/* Keep pet selection and hover accents on the shared glass. */
-body[data-site-scenery] .pets-roster-option[aria-pressed='true'] {
-  background: var(--accent-soft);
-}
-
-body[data-site-scenery] .pets-roster-option:is([aria-pressed='true'], :hover) {
-  border-color: var(--accent);
-}
-
 /* Transparent gallery artwork stays frameless over site scenery. */
 body[data-site-scenery] .deskpet-gallery section .deskpet-gallery-media {
   background: transparent;
-}
-
-body[data-site-scenery] .pet-home-scene {
-  background: radial-gradient(ellipse at 50% 48%, var(--accent-soft), transparent 72%);
-}
-
-body[data-site-scenery] .pet-home-care-action {
-  background: var(--glass-surface-bg);
-  border-color: var(--glass-border);
 }
 
 /* The calendar's glass shell supplies the day grid's material. */
@@ -137,7 +119,6 @@ body[data-site-scenery] :is(
   .event-select-popup,
   .info-tooltip-pop,
   .info-modal,
-  .landing-search-plus-menu,
   .landing-search-panel:not(:where(.landing-search-results-surface > .landing-search-panel)),
   .list-select-popup,
   .wp-member-dialog,
@@ -180,11 +161,11 @@ body[data-site-scenery] .globe-page :is(.globe-search-empty, .globe-search-group
   color: var(--muted-foreground);
 }
 body[data-site-scenery] .globe-page .globe-search-item:hover {
-  background: var(--accent-soft);
+  background: var(--menu-row-hover);
 }
 body[data-site-scenery] .fc-export-menu-item:hover {
   color: var(--foreground);
-  background: var(--accent-soft);
+  background: var(--menu-row-hover);
 }
 body[data-site-scenery] .vkb-popup::after {
   border-top-color: var(--glass-popover-bg);
@@ -320,84 +301,54 @@ body[data-site-scenery] :is(
   backdrop-filter: var(--glass-filter);
 }
 
-/* Connect the Foundation surface to CubeRoot's scenery and theme tokens.
-   The results scroller stays outside the backdrop-root chain. */
-:is(.landing-search-input, .landing-search-item, .landing-search-plus-menu).af-glass-surface {
+/* The host owns layout and scrolling. Glisse owns the tint, frost and rim. */
+.site-glass-layer.lg-glass {
+  z-index: -1;
+  pointer-events: none;
+}
+
+.site-glass-layer.lg-modal-card.lg-dialog-card.lg-glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: inherit;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-glass-layer.lg-glass { background: var(--popover); }
+}
+body[data-site-scenery-failed] .site-glass-layer.lg-glass {
+  background: var(--popover);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.landing-search-input.af-glass-surface {
   --af-glass-content: none;
 }
 
-.landing-search-results-surface {
-  --af-glass-width: 0px;
-}
-
-body[data-site-scenery] :is(
-  .landing-search-input:where(:not(.agent-composer-surface)):not(.is-drag-over),
-  .landing-search-results-surface .landing-search-item
-) {
+body[data-site-scenery] .landing-search-input:where(:not(.agent-composer-surface)):not(.is-drag-over) {
   --af-glass-content: '';
+  --af-glass-width: 0px;
   --af-glass-fill: var(--card);
-  --af-glass-tint: var(--glass-surface-bg);
+  --af-glass-tint: var(--lg-field-glass, var(--glass-surface-bg));
   --af-glass-edge: var(--glass-edge);
   --af-glass-filter: var(--af-studio-filter, var(--glass-filter));
   isolation: isolate;
   background: transparent;
 }
 
-body[data-site-scenery] .landing-search-input:where(:not(.agent-composer-surface)):not(.is-drag-over) {
-  --af-glass-width: 0px;
-}
-
-body[data-site-scenery] .landing-search-results-surface .landing-search-item {
-  --af-glass-width: 1px;
-  border-color: transparent;
-  position: relative;
-}
-
-body[data-site-scenery] .landing-search-results-surface .landing-search-item:hover {
-  --af-glass-fill: color-mix(in srgb, var(--accent) 12%, var(--card));
-  --af-glass-tint: var(--accent-soft);
-  --af-glass-edge: var(--accent);
-  --af-glass-rim: linear-gradient(var(--accent), var(--accent));
-}
-
 /* Both Agent inputs float over changing content, even on a plain theme. */
 .af-glass-surface.agent-composer-surface:not(.is-drag-over) {
   --af-glass-content: '';
   --af-glass-width: 1px;
-  --af-glass-tint: var(--glass-surface-bg);
+  --af-glass-tint: var(--lg-field-glass, var(--glass-surface-bg));
   --landing-search-lavender: #b9a0ea;
   --af-glass-edge: color-mix(in srgb, var(--landing-search-lavender) 72%, var(--border-default));
   background: transparent;
   border-color: transparent;
-}
-
-body[data-site-scenery] .landing-search-plus-menu.af-glass-surface[data-site-surface='popover'] {
-  --af-glass-content: '';
-  background: transparent;
-  border-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-/* Paint glass behind the controls. Filtering the dialog itself composites
-   sharp message text beneath the dock's blur in Chromium. */
-body[data-site-scenery] .site-assistant-dialog[data-site-surface="panel"] {
-  isolation: isolate;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-body[data-site-scenery] .site-assistant-dialog[data-site-surface="panel"]::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--glass-surface-bg);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
 }
 
 /* Composite controls paint their visual surface on a sibling or parent layer. */

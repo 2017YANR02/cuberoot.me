@@ -211,6 +211,7 @@ export function RegionPicker(props: RegionPickerProps) {
   const renderCountry = (iso: string) => (
     <div key={iso} className="country-pin-row">
       <button type="button"
+        aria-pressed={isCountryActive(iso)}
         className={`region-picker-item${isCountryActive(iso) ? ' active' : ''}`}
         onClick={isMulti ? () => toggleMultiCountry(iso) : () => selectSingle(iso)}>
         <Flag iso2={iso} spanClassName="country-flag" imgClassName="country-flag-ct" />
@@ -270,6 +271,7 @@ export function RegionPicker(props: RegionPickerProps) {
             )}
             {showWorld && (
               <button
+                aria-pressed={isWorldActive}
                 className={`region-picker-item${isWorldActive ? ' active' : ''}`}
                 onClick={clearAll}
               >{allText}</button>
@@ -280,6 +282,7 @@ export function RegionPicker(props: RegionPickerProps) {
             {continentsFiltered.map(c => (
               <button
                 key={c.slug}
+                aria-pressed={isContinentActive(c)}
                 className={`region-picker-item${isContinentActive(c) ? ' active' : ''}`}
                 onClick={isMulti ? () => toggleMultiContinent(c.code) : () => selectSingle(c.slug)}
               >

@@ -5,8 +5,6 @@
 
 .region-picker {
   --rp-bg: color-mix(in srgb, var(--foreground) 4%, transparent);
-  --rp-bg-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --rp-bg-active: var(--accent-soft);
   --rp-text: var(--foreground);
   --rp-text-sub: var(--muted-foreground);
   --rp-border: color-mix(in srgb, var(--foreground) 12%, transparent);
@@ -93,12 +91,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.region-picker-item:hover { background: var(--rp-bg-hover); }
-.region-picker-item.active {
-  background: var(--rp-bg-active);
-  color: var(--rp-text);
-  font-weight: 600;
-}
 .region-picker-selected .region-picker-remove {
   margin-left: auto;
   flex-shrink: 0;
@@ -106,7 +98,7 @@
 }
 .region-picker-selected:hover .region-picker-remove {
   opacity: 1;
-  color: var(--accent);
+  color: var(--foreground);
 }
 .region-picker-search {
   display: flex;
@@ -115,7 +107,7 @@
   padding: 8px 12px;
   border-bottom: 1px solid var(--rp-border);
   color: var(--rp-text-sub);
-  background: var(--rp-bg-hover);
+  background: var(--menu-row-hover);
 }
 .region-picker-search .region-picker-search-input {
   flex: 1;

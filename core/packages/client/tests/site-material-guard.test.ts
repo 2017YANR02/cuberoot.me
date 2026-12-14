@@ -146,11 +146,15 @@ describe('site materials have one definition and shared scenery tokens', () => {
     expect(scanSiteMaterial('.page { --glass-filter: none; --glass-background: var(--card); }', 'app/[lang]/home-background.css')).toEqual([]);
   });
 
-  it('keeps the homepage search results fallback out of the glass layout', () => {
-    const layout = readFileSync(join(ROOT, 'app/landing.css'), 'utf8');
+  it('uses the Glisse menu surface behind the search scroller without a second tint', () => {
+    const layout = readFileSync(join(ROOT, 'components/landing_search.css'), 'utf8');
     const component = readFileSync(join(ROOT, 'components/LandingSearch.tsx'), 'utf8');
+    const layer = readFileSync(join(ROOT, 'components/SiteGlassLayer.tsx'), 'utf8');
     expect(layout).not.toMatch(/\.landing-search-results-surface\s*(?:,[^{}]*)?\{[^{}]*\bbackground(?:-[\w-]+)?\s*:/);
-    expect(component).toMatch(/className="af-glass-surface landing-search-results-surface" data-af-glass-role="popover" data-af-glass-optics="frosted"/);
+    expect(component).toMatch(/className="landing-search-results-surface">\s*<SiteGlassLayer kind="menu" \/>\s*\{searchResults\}/);
+    expect(layer).toContain("menu: 'lg-menu-surface'");
+    expect(layer).toContain('<Glass ');
+    expect(component).not.toContain('af-glass-surface landing-search-item');
   });
 
   it('leaves icon-only calendar navigation frameless and gives homepage cards a single glass layer', () => {

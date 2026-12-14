@@ -122,12 +122,8 @@
   flex-shrink: 0;
 }
 
-.site-background-option:hover {
-  background: var(--muted);
-}
-
+.site-background-option:hover,
 .site-background-option[aria-pressed='true'] {
-  background: var(--accent-soft);
   color: var(--accent);
 }
 

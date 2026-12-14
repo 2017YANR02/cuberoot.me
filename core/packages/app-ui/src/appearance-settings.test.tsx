@@ -34,7 +34,7 @@ it('edits only the current scheme background and keeps the selected thumbnail ac
     effectiveTheme="dark" onChange={change} backgroundAssetRoot="https://cuberoot.me/assets/home-backgrounds/v1" />));
   const buttons = host.querySelectorAll('.site-background-option');
   expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
-  expect(buttons[0].querySelector('img')?.src).toBe('https://cuberoot.me/assets/home-backgrounds/v1/01-thumb.webp');
+  expect(buttons[0].querySelector('img')?.src).toBe('https://cuberoot.me/assets/home-backgrounds/v1/01.webp');
   await click(buttons[0]);
   expect(change).toHaveBeenLastCalledWith({ darkBackground: '01' });
   const select = host.querySelector('select')!;

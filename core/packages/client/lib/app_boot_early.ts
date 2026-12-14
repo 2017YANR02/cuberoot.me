@@ -111,6 +111,8 @@ declare global {
 }
 
 const REPORT_COPY = {
+  resourceFailed: { zh: '页面所需的文件加载失败，请重试。', en: 'A required file failed to load. Please retry.' },
+  reportDisabled: { zh: '当前环境未启用错误上报。需要帮助时，请复制诊断信息。', en: 'Error reporting is disabled in this environment. Copy the diagnostic information if you need help.' },
   reporting: { zh: '正在记录错误…', en: 'Recording the error…' },
   reported: { zh: '错误已自动记录，无需发送诊断信息。', en: 'The error has been recorded automatically. You do not need to send diagnostic information.' },
   reportFailed: { zh: '未能确认错误已记录。如需帮助，请复制诊断信息并发给管理员。', en: 'We could not confirm that the error was recorded. For help, copy the diagnostic information and send it to an administrator.' },
@@ -244,6 +246,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
   var stopped = false;
   var rendered = false;
   var renderQueued = false;
+  var retriedScripts = {};
   var timer = 0;
   var graceTimer = 0;
   try { window.sessionStorage.setItem('${EARLY_STORAGE_KEY}', '[]'); } catch (_) {}
@@ -466,16 +469,46 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
       renderFailure();
     }, 0);
   }
+  // Turbopack waits for scripts in the initial HTML to register. Its dynamic
+  // import retry does not re-fetch these scripts. Keep the original chunk URL.
+  function retryInitialScript(script, item) {
+    if (script.tagName !== 'SCRIPT' || script.parentNode !== document.head ||
+        !script.hasAttribute('async') || script.type === 'module' ||
+        document.readyState === 'complete' || navigator.onLine === false ||
+        !item.url || item.url.indexOf(window.location.origin + '/_next/static/chunks/') !== 0 ||
+        !/\\.js$/i.test(item.url) || retriedScripts[item.url]) return false;
+    retriedScripts[item.url] = true;
+    try {
+      var retry = document.createElement('script');
+      retry.async = true;
+      if (script.nonce) retry.nonce = script.nonce;
+      if (script.integrity) retry.integrity = script.integrity;
+      if (script.crossOrigin !== null) retry.crossOrigin = script.crossOrigin;
+      retry.referrerPolicy = script.referrerPolicy;
+      retry.src = script.src;
+      var deadline = window.setTimeout(function () {
+        if (!stopped) remember(item);
+      }, 8000);
+      retry.onload = retry.onerror = function () { window.clearTimeout(deadline); };
+      document.head.replaceChild(retry, script);
+      return true;
+    } catch (_) {
+      window.clearTimeout(deadline);
+      return false;
+    }
+  }
   function onError(event) {
     var target = event.target || {};
     var error = event.error || null;
     var url = safeUrl(event.filename || target.src || target.href || '');
-    remember({
+    var item = {
       source: 'error',
       name: compact((error && error.name) || (url ? 'ResourceError' : 'Error')),
       message: compact((error && error.message) || event.message || (url ? 'A startup resource failed to load.' : 'A startup error event was captured.')),
       url: url || undefined
-    });
+    };
+    if (!error && !event.filename && retryInitialScript(target, item)) return;
+    remember(item);
   }
   function onRejection(event) {
     var reason = event.reason;
@@ -640,7 +673,14 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     if (isTimer) root.setAttribute('data-timer-bootstrap', 'error');
     root.setAttribute('role', 'alert');
     append('h1', 'app-startup-title', label('title'));
-    append('p', 'app-startup-message', label(messageKey(report)));
+    var resourceFailed = kind === 'chunk' && last && last.name === 'ResourceError' && last.url;
+    append('p', 'app-startup-message', label(resourceFailed ? 'resourceFailed' : messageKey(report)));
+    if (resourceFailed && !reporting) {
+      var file = append('p', 'app-startup-diagnostic', '');
+      var filename = document.createElement('code');
+      filename.textContent = last.url.split('/').pop();
+      file.appendChild(filename);
+    }
     var reportStatus = append('p', 'app-startup-message', label('reporting'));
     reportStatus.setAttribute('role', 'status');
     var diagnostic = append('p', 'app-startup-diagnostic', '');
@@ -667,7 +707,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
       });
     };
     reportBootDiagnostic(report, function (recorded) {
-      reportStatus.textContent = label(recorded ? 'reported' : 'reportFailed');
+      reportStatus.textContent = label(!reporting ? 'reportDisabled' : recorded ? 'reported' : 'reportFailed');
       if (!recorded && !copyButton.parentNode) actions.appendChild(copyButton);
     });
   }

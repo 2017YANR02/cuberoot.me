@@ -84,15 +84,8 @@ html:root .landing-page.landing-page--navigation {
   }
 
   .settings-panel-page > .settings-panel-nav {
-    grid-template-columns: repeat(3, var(--compact-header-control-size));
     justify-content: end;
-    gap: var(--compact-header-gap);
     padding: max(4px, var(--account-header-top-inset)) max(16px, var(--account-header-right-inset)) 4px 0;
-  }
-
-  .settings-panel-page > .settings-panel-nav .settings-panel-nav-item svg {
-    width: var(--compact-header-icon-size);
-    height: var(--compact-header-icon-size);
   }
 
   :root:is([data-installed-account-frame], [data-native-account-frame]) .settings-panel-page {
@@ -109,7 +102,6 @@ html:root .landing-page.landing-page--navigation {
   :root:is([data-installed-account-frame], [data-native-account-frame])
     .settings-panel-page:not(:has(> .settings-panel-header)) > .settings-panel-nav {
     grid-column: 1 / -1;
-    grid-template-columns: repeat(2, var(--compact-header-control-size));
     justify-content: center;
     padding-inline: 16px;
   }
