@@ -203,7 +203,7 @@ export interface TokenizeResult {
 
 /**
  * 把一串招式切成 token。**不展开 `(...)N`** —— 先调 `expandGroups`。
- * 输入应当已经剥净注释 / 标签 / 换握记号(见 `cubeOnly`)。
+ * 输入应当已经剥净注释 / 标签 / 换手记号(见 `cubeOnly`)。
  */
 export function tokenizeMoves(alg: string): TokenizeResult {
   const moves: ParsedMove[] = [];
@@ -284,7 +284,7 @@ export function findGripMarks(text: string): GripMark[] {
 }
 
 /**
- * 换握记号 `↑ ↓ ·` → **一个空格**,不是空串。
+ * 换手记号 `↑ ↓ ·` → **一个空格**,不是空串。
  *
  * FINGERTRICKS §7.3 白纸黑字:「换成空格……禁粘连」。剥成空串会把 `R·U` 黏成 `RU`,
  * 而 `new Alg("RU")` **不报错** —— cubing.js 把它当成一个 family 叫 `RU` 的招式静默吃掉。
@@ -329,7 +329,7 @@ export function stripUpstreamMarks(s: string): string {
 
 /**
  * FINGERTRICKS §7.3 的规范剥离链:invert / mirror / 反推打乱 / recon 手递前统一走它。
- * 顺序有讲究 —— 先剥注解块(里面可能含 `p` 和记号),再剥换握,最后剥推法糖。
+ * 顺序有讲究 —— 先剥注解块(里面可能含 `p` 和记号),再剥换手,最后剥推法糖。
  */
 export function cubeOnly(s: string): string {
   return stripPushMarks(stripGripMarks(stripUpstreamMarks(stripFtnBlocks(stripComments(s)))))
@@ -556,7 +556,7 @@ export function rewriteLeadingYRotationAsAuf(alg: string): string {
 
 /**
  * 剥掉起手 AUF。**token 感知**,不是正则 —— 表里的 `^U2'?|^U'|^U` 会把 `U3 …` 咬成 `3 …`,
- * 也会把 `Uw …` 咬成 `w …`。其余字符**一个不动**(换握记号周边的空格有语义)。
+ * 也会把 `Uw …` 咬成 `w …`。其余字符**一个不动**(换手记号周边的空格有语义)。
  */
 export function deleteAuf(alg: string): string {
   const m = MOVE_RE.exec(alg.trimStart());

@@ -88,7 +88,7 @@ function trickLabel({ driver, move, trick }: Shot, t: Translate) {
   const extra = trick === 'under' ? t('下握', 'low grip') : trick === 'nail' ? t('指甲', 'nail')
     : trick === 'push' ? t('推', 'push') : trick === 'auto' && (move === 'F' || move === "F'") ? t('中握', 'home grip') : '';
   return (driver.hand === 'L' ? left : right) + digit[driver.finger]
-    + (driver.finger2 ? ' + ' + digit[driver.finger2] : '') + (extra ? ' · ' + extra : '');
+    + (driver.finger2 ? ' + ' + digit[driver.finger2] : '') + (extra ? ' ' + extra : '');
 }
 
 const moveItems = recordingMoves.map(value => ({ value, label: value }));
@@ -115,7 +115,7 @@ export function ShotSelect({ planner }: { planner: Planner }) {
       {take.move === take.recording
         ? t(`左右翻转即可复用，不用再拍 ${take.mirror}。`, `Flip left to right to reuse for ${take.mirror}.`)
         : <button onClick={() => select(take.recording, take.trick)}>
-          {t(`镜像预览 · 切到 ${take.recording} 拍摄`, `Mirrored view · Film ${take.recording}`)}
+          {t(`镜像预览 切到 ${take.recording} 拍摄`, `Mirrored view Film ${take.recording}`)}
         </button>}
     </div>}
   </div>;
@@ -152,7 +152,7 @@ function Monitor({ planner, index }: { planner: Planner; index: number }) {
     return () => button.removeEventListener('wheel', wheel);
   }, []);
   const direction = slot === 'A' && planner.mirror ? t('实物和倒影', 'Cube + reflection') : directionLabel(placement, t);
-  const name = slot + ' · ' + devices[index] + ' · ' + direction;
+  const name = slot + ' ' + devices[index] + ' ' + direction;
   return <button ref={view} data-monitor={slot} className="hl-monitor" aria-label={name} aria-pressed={main}
     onClick={e => { if (!e.detail || !drag.current.moved) choose(slot); }}
     onPointerDown={e => {
@@ -211,7 +211,7 @@ function directionLabel(p: Placement, t: Translate) {
   const side = bearing(p[0], t);
   const pitch = elevation >= 20 ? t('斜向下拍', 'aim down')
     : elevation <= -20 ? t('斜向上拍', 'aim up') : t('平拍', 'level');
-  return side[0].toUpperCase() + side.slice(1) + ' · ' + pitch;
+  return side[0].toUpperCase() + side.slice(1) + ' ' + pitch;
 }
 
 // Top view of the same optical path as the preview. Keep letter badges
@@ -229,7 +229,7 @@ function PlacementMap({ planner }: { planner: Planner }) {
     ? t(`俯视图，镜子放在魔方${bearing(mirror.bearing, t)}，把魔方反射到 A`,
       `Top view. Place the mirror at the ${bearing(mirror.bearing, t)} to reflect the cube into A.`) : title}>
     <text x="-132" y="-60" textAnchor="start">{title}</text>
-    <text y="76" textAnchor="middle">{t('F · 你这侧', 'F · You')}</text>
+    <text y="76" textAnchor="middle">{t('F 你这侧', 'F You')}</text>
     <circle r="53" stroke="var(--border-strong)" strokeDasharray="2 4" fill="none" />
     {markers.map(({ x, y }, i) => <g key={i} data-slot={slots[i]}>
       <path d={`M0 ${Math.hypot(x, y)}L-10 0H10Z`} transform={`rotate(${Math.atan2(-x, y) * 180 / Math.PI})`} fill="currentColor" opacity=".15" />

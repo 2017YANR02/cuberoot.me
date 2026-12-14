@@ -9,6 +9,8 @@
  * reduce) for corner-turn puzzles; together they keep the shared sim files free of
  * per-puzzle wiring.
  */
+import type { MaglevSettings, SpeedCubeOptions } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import type { MaglevDials } from './maglevDials';
 import type { SimPuzzle } from './PlayerControls';
 import { supportsSpeedCube } from './engine/define';
 import { supportsRoomCube } from './room-themes';
@@ -20,8 +22,14 @@ export type SimRenderer = typeof SIM_RENDERERS[number];
 export interface SpeedCubeView {
   finish: 'uv' | 'matte';
   spread: number;
+  maglev?: MaglevSettings;
+  uncap?: boolean;
+  part?: SpeedCubeOptions['part'];
 }
 export interface SpeedCubeControls extends SpeedCubeView {
+  dials?: MaglevDials;
+  onPartChange?: (part: SpeedCubeOptions['part']) => void;
+  onMaglevChange?: (settings: MaglevSettings, uncap?: boolean, spread?: number) => void;
   onSpreadChange: (spread: number) => void;
 }
 
@@ -171,6 +179,7 @@ export interface ControlSupport {
   thickness: boolean;
   hollow: boolean;
   holdPartialTurn: boolean;
+  turnSound: boolean;
   structureColor: boolean;
   coreColor: boolean;
   /** 内核不透明度:所有 3D 渲染器都支持;魔表把外壳视作内核。 */
@@ -222,7 +231,7 @@ export interface ResolvedCaps {
 }
 
 /** Capabilities resolved against the active renderer. */
-export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = false): ResolvedCaps {
+export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = false, uncap = false): ResolvedCaps {
   const c = puzzleCaps(kind);
   const hasModel = supportsSpeedCube(kind);
   const speedCube = hasModel && renderer === 'speed';
@@ -264,6 +273,7 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
       thickness: engineActive,
       hollow: engineActive,
       holdPartialTurn: engineActive,
+      turnSound: engineActive && isNxN && kind > 1,
       structureColor: engineActive,
       // 内核色 / 原核: NxN sets frame材质, engine-body puzzles paint raw bodies — both need
       // the in-house engine; cubing.js has no equivalent. Mirror (engine='always') 走 grooves.
@@ -300,9 +310,10 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
         coreOpacity: false, coreFinish: false, arrow: false, pictureCube: false, roomCube: false,
       }),
       // These overlays and the hand rig are fitted to an assembled cube.
-      ...(exploded && {
-        logo: false, hint: false, faceLabels: false, hands: false, handsSkeleton: false, dragEmpty: false,
+      ...(speedCube && (separated || uncap) && {
+        logo: kind === 3 && !uncap, hint: false, faceLabels: false, hands: false, handsSkeleton: false,
       }),
+      ...(exploded && { dragEmpty: false }),
     },
   };
 }

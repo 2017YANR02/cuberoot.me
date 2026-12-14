@@ -1,3 +1,4 @@
+import { regrips, type Regrips } from './regrips';
 import { createParser, createSerializer, parseAsFloat, parseAsInteger, parseAsString, parseAsStringEnum, type inferParserType } from 'nuqs';
 import { hasFingerMarks, playbackFingerAnnotations } from '@/lib/alg-finger-marks';
 import { simFingerMarkSource } from '../alg-manipulation';
@@ -20,17 +21,17 @@ const pins = createParser<Locks>({
   eq: (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(i => a[+i] === b[+i]),
 });
 export const params = {
-  alg: parseAsString.withDefault(sampleAlg), left: grip, right: grip, pins: pins.withDefault({}),
+  rg: regrips.withDefault({}), alg: parseAsString.withDefault(sampleAlg), left: grip, right: grip, pins: pins.withDefault({}),
   pick: parseAsInteger.withDefault(1), step: parseAsFloat.withDefault(0),
 };
 export type Selection = inferParserType<typeof params>;
 export const link = createSerializer(params);
 
-export function resolvePlans(alg: string, start: Start, locks: Locks) {
+export function resolvePlans(alg: string, start: Start, locks: Locks, rg: Regrips = {}) {
   try {
     const moves = readMoves(alg);
-    if (Object.keys(locks).some(i => +i >= moves.length)) return 'pins';
-    const plans = findPlans(moves, start, locks);
+    if (Object.keys({ ...locks, ...rg }).some(i => +i >= moves.length)) return 'pins';
+    const plans = findPlans(moves, start, locks, rg);
     return plans.length ? { moves, plans } : 'pins';
   } catch { return 'input'; }
 }
@@ -60,7 +61,8 @@ export function loadSaved(): Selection[] {
     if (!Array.isArray(data)) return [];
     return data.filter(row => row && typeof row.alg === 'string' && typeof row.pins === 'object' && row.pins &&
       grip.parse(row.left) && grip.parse(row.right) && Number.isInteger(row.pick) && Number.isFinite(row.step)
-      && pins.parse(pins.serialize(row.pins)));
+      && pins.parse(pins.serialize(row.pins)) && regrips.parse(regrips.serialize(row.rg ?? {})))
+      .map(row => ({ ...row, rg: regrips.parse(regrips.serialize(row.rg ?? {}))! }));
   } catch { return []; }
 }
 

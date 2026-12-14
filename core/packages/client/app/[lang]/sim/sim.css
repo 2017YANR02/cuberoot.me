@@ -532,20 +532,20 @@
  * 'auto' = 纯色跟随页面主题 (var --background)。其余 4 个是 art-directed 的
  * 固定背景(故意与明暗主题无关 —— 用户显式选择,像 /calc 钉色),所以这里直接
  * 用主题调色板的字面色值而非会翻转的 token。 */
-.sim-page[data-board-bg="auto"] .sim-canvas-wrap { background-color: var(--background); }
-.sim-page[data-board-bg="white"] .sim-canvas-wrap { background-color: #ffffff; }
-.sim-page[data-board-bg="dark"] .sim-canvas-wrap { background-color: #1c1917; }
+.sim-stage[data-board-bg="auto"] .sim-canvas-wrap { background-color: var(--background); }
+.sim-stage[data-board-bg="white"] .sim-canvas-wrap { background-color: #ffffff; }
+.sim-stage[data-board-bg="dark"] .sim-canvas-wrap { background-color: #1c1917; }
 
-.sim-page[data-board-bg="checkerDark"] .sim-canvas-wrap {
+.sim-stage[data-board-bg="checkerDark"] .sim-canvas-wrap {
   --sim-grid: color-mix(in srgb, #f0ebe3 10%, transparent);
   background-color: #1c1917;
 }
-.sim-page[data-board-bg="checkerLight"] .sim-canvas-wrap {
+.sim-stage[data-board-bg="checkerLight"] .sim-canvas-wrap {
   --sim-grid: color-mix(in srgb, #181716 7%, transparent);
   background-color: #ffffff;
 }
-.sim-page[data-board-bg="checkerDark"] .sim-canvas-wrap,
-.sim-page[data-board-bg="checkerLight"] .sim-canvas-wrap {
+.sim-stage[data-board-bg="checkerDark"] .sim-canvas-wrap,
+.sim-stage[data-board-bg="checkerLight"] .sim-canvas-wrap {
   background-image:
     linear-gradient(45deg, var(--sim-grid) 25%, transparent 25%, transparent 75%, var(--sim-grid) 75%),
     linear-gradient(45deg, var(--sim-grid) 25%, transparent 25%, transparent 75%, var(--sim-grid) 75%);
@@ -784,27 +784,20 @@ body:has(.sim-page:not([hidden])) {
 .sim-image-workspace > .fto-image-generator { width: 100%; }
 
 /* Both workspaces share their project context and panel styling. */
-.sim-project-controls,
-.sim-order-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.sim-project-controls { min-width: 0; flex-wrap: wrap; }
-.sim-project-controls .pp-trigger--active { color: var(--foreground); }
-.sim-order-label { flex-shrink: 0; white-space: nowrap; font-size: 13px; color: var(--muted-foreground); }
-.nxn-order-input.sim-order-input {
-  height: 32px;
-  box-sizing: border-box;
-  width: 58px;
-  padding: 6px;
-  border: 0;
-  border-bottom: 1px solid var(--input);
-  border-radius: 0;
+.sim-project-controls { position: relative; display: flex; align-items: center; min-width: 0; }
+.sim-project-controls[data-custom-order]::after {
+  content: attr(data-custom-order);
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: var(--background);
   color: var(--foreground);
-  background: transparent;
-  font: inherit;
+  font: 700 10px/1 system-ui;
+  pointer-events: none;
 }
+.sim-project-controls .pp-trigger--active { color: var(--foreground); }
 .sim-panel-toggle {
   display: none;
   height: 32px;
@@ -1032,4 +1025,45 @@ body:has(.sim-page:not([hidden])) {
   .sim-page--panel-expanded .sim-backview-swap,
   .sim-page--panel-expanded .sim-float-close--backview,
   .sim-page--panel-expanded .sim-bg-overlay { visibility: visible; }
+}
+
+.sim-ges {
+  font-size: 13px;
+  container-type: inline-size;
+}
+.sim-ges > summary { font-weight: 600; cursor: pointer; padding-block: 5px; }
+.sim-ges-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(124px, 1.25fr);
+  align-items: center;
+  column-gap: 16px;
+  margin-block: 8px 12px;
+}
+.sim-ges-dial {
+  width: min(100%, 176px);
+  justify-self: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-family: system-ui, sans-serif;
+}
+.sim-ges-dial:active { cursor: grabbing; }
+.sim-ges-scales { display: grid; gap: 14px; min-width: 0; }
+.sim-ges-scales .sim-slider { gap: 3px; min-width: 0; }
+.sim-ges-scales .sim-slider-row { align-items: baseline; flex-wrap: wrap; gap: 4px; }
+.sim-ges-scales strong { font-variant-numeric: tabular-nums; }
+.sim-ges .sim-slider input[type=range] { margin: 0; }
+.sim-ges small { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
+.sim-ges-row, .sim-ges-row label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+.sim-ges-row { margin-block: 6px; min-height: 32px; }
+.sim-ges-row .sim-toggle > .bool-toggle { gap: 10px; }
+@container (max-width: 315px) {
+  .sim-ges-row > :is(label, .sim-toggle), .sim-ges-row .bool-toggle { width: 100%; justify-content: space-between; }
+  .sim-ges-grid { gap: 8px; }
 }

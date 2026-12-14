@@ -30,11 +30,10 @@ import { trackFeatureUse } from '@/lib/analytics-signal';
  *    random-move (cheap, no solver needed).
  */
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useT } from '@/hooks/useT';
-import { SettingsPopover } from '@/components/TrainingSettings';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { FlipHorizontal2, FlipVertical2, Eraser, Link2, Keyboard, Grid3x3, PencilLine } from '@app-foundation/icons/lucide';
 import { Alg, Commutator, Conjugate, Grouping, Move, Pause } from 'cubing/alg';
@@ -55,6 +54,7 @@ import { TwistAction } from './engine/nxn/twister';
 import { timing } from './engine/tweenTiming';
 import Cube from './engine/nxn/cube';
 import tweener, { tweenClock } from './engine/tweener';
+import { useTurnSound } from './useTurnSound';
 import { parseSq1Scramble, type Sq1Move } from './engine/sq1/sq1State';
 import { SQUARE_FAMILY_SPECS, formatSquareFamilyAlg, invertSquareFamilyMoves, randomSquareFamilyScramble, simplifySquareFamilyAlg, squareFamilyMovesToString, tryParseSquareFamilyMoves, type SquareFamilyKind, type SquareFamilyMove, type SquareFamilyNotationFormat } from './engine/squareFamily/squareFamilyState';
 import { parseIvyMoves } from './engine/ivy/IvyTwister';
@@ -113,7 +113,7 @@ import { toWca as toWcaSkewb, type SkewbNotation } from '@cuberoot/shared/skewb-
 import FingerNotationGuide, { type LessonTransport } from './FingerNotationGuide';
 import type { GripDemoMount } from './grips/gripDemo';
 import SkewbNotationGuide from './SkewbNotationGuide';
-import { Slider, Toggle, KeymapModal, resetWorldView, mapFrames, DEFAULT_SETTINGS, type SimSettings, type SliderUnit } from './SettingDrawer';
+import { Toggle, KeymapModal, resetWorldView, mapFrames, DEFAULT_SETTINGS, type SimSettings } from './SettingDrawer';
 
 import { invertPocketAlg, pocketKeyboardMove, layerInvalidSpans } from './pocketMoves';
 import { KEYBOARD_ROWS, keyLabel, displayMove, type KeyMove } from './keymap';
@@ -134,11 +134,10 @@ import { flattenAlg, stm, stripGripMarks, GRIP_MARK_SPLIT, parseGripMark, findGr
 import { canonicalFtoEifAlgorithm, invertFtoEifAlgorithm, reduceFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
 import { stripFtnBlocks } from './engine/hands/ftn';
 export { SIM_FIXED_PUZZLE_OPTIONS } from './puzzleOptions';
-import { formulaTurnTicks, elapsedMsToSimTicks, SIM_TICKS_PER_SECOND, simSpeedToTps, simTpsToSpeed, uniformSimTimeline } from '@/lib/sim_timing';
+import { formulaTurnTicks, elapsedMsToSimTicks, SIM_TICKS_PER_SECOND, simSpeedToTps, uniformSimTimeline } from '@/lib/sim_timing';
 import SimAlgEditor, { type SimAlgHighlightSpan } from './SimAlgEditor';
 import ReconAutofill from '@/components/ReconAutofill';
-import PlaybackBar from '@/components/PlaybackBar';
-import { CompactSelect } from '@/components/CompactSelect';
+import { SimPlaybackControls } from './SimAnimationPanel';
 import { createTwistyPlayback, EMPTY_TWISTY_PLAYBACK_STATE, type TwistyPlaybackPlayer, type TwistyPlaybackState } from '@/lib/twisty-playback';
 
 import './player-controls.css';
@@ -171,17 +170,17 @@ function parseScramblePreview(text: string): Alg {
 }
 
 /**
- * 换握记号(仅 NxN 解法框):↑ 上手(拇指起手在 U 面)、↓ 下手(D 面)、· 回 home 握。
- * 记号是播放步(占一步、驱动手部换握动画),对魔方状态零作用;手没开时照常跳过。
+ * 换手记号(仅 NxN 解法框):↑ 上手(拇指起手在 U 面)、↓ 下手(D 面)、· 回 home 握。
+ * 记号是播放步(占一步、驱动手部换手动画),对魔方状态零作用;手没开时照常跳过。
  * 手别由空白定(FINGERTRICKS §2,2026-07-10 用户规格):记号**紧贴**后续字符
- * (`↑U`)= 右手;后随空白/串尾(`↑ U`)= 左手。↑↑ / ↓↓ = 相反绕行的半转握;↑｜↑ = 右、左依次换握。
+ * (`↑U`)= 右手;后随空白/串尾(`↑ U`)= 左手。↑↑ / ↓↓ = 相反绕行的半转握;↑｜↑ = 右、左依次换手。
  */
 
 /** 指法后缀 `p`(推法,FINGERTRICKS.md §2):空白分隔的单招 token 尾接 p,如
  *  `U'p` = 右食指推 U'。喂 cubing.js / 变换工具前必须剥(Alg 解析不了)。 */
 const stripPushMarks = (s: string): string =>
   s.split(/(\s+)/).map((tok) => { const m = PUSH_TOKEN.exec(tok); return m ? m[1] : tok; }).join('');
-/** 变换/导出前剥全部手部记号(FTN 注解块 + 换握 ↑↓· + 推法 p 后缀;块先剥,
+/** 变换/导出前剥全部手部记号(FTN 注解块 + 换手 ↑↓· + 推法 p 后缀;块先剥,
  *  `U'p[…]` 先塌成 `U'p` 再剥 p)。 */
 export const stripHandMarks = (s: string): string => stripPushMarks(stripGripMarks(stripFtnBlocks(s)));
 
@@ -921,16 +920,6 @@ interface Props {
   onCustomRestChange?: (v: CustomTreatment) => void;
 }
 
-// Match the compact playback rules in player-controls.css; keep hydration deterministic.
-const COMPACT_PLAYBACK = '(pointer: coarse) and (max-width: 767px), (pointer: coarse) and (orientation: landscape) and (min-width: 600px) and (max-height: 600px)';
-const subscribeCompactPlayback = (notify: () => void) => {
-  const media = window.matchMedia(COMPACT_PLAYBACK);
-  media.addEventListener('change', notify);
-  return () => media.removeEventListener('change', notify);
-};
-const compactPlaybackSnapshot = () => window.matchMedia(COMPACT_PLAYBACK).matches;
-const compactPlaybackServerSnapshot = () => false;
-
 export default function PlayerControls({
   active = true,
   idPrefix,
@@ -954,7 +943,7 @@ export default function PlayerControls({
   customRest = 'ignored', onCustomRestChange,
   onCustomUndo, onCustomRedo, canCustomUndo, canCustomRedo,
 }: Props) {
-  const caps = resolveCaps(puzzleKind, renderer, !!speedCube?.spread);
+  const caps = resolveCaps(puzzleKind, renderer, !!(speedCube?.spread || speedCube?.part), speedCube?.uncap);
   const handsOn = caps.supports.hands && settings.hands;
   const isSq1 = puzzleKind === 'sq1';
   const squareFamilyKind: SquareFamilyKind | null = puzzleKind === 'sq2' || puzzleKind === 'sq4'
@@ -982,6 +971,11 @@ export default function PlayerControls({
   const isTwistyMode = (isTwistyPuzzle(puzzleKind) || isPgMode) && !isEngineTwisty;
   const engineReady = !isTwistyMode && !!world
     && world.puzzleKind === puzzleKind && world.cube === activeCube;
+  const soundInstant = useTurnSound(
+    active && !showLesson && engineReady && settings.turnSound && !speedCube?.part
+      && caps.supports.turnSound && activeCube instanceof Cube ? activeCube : null,
+    speedCube?.maglev,
+  );
   // Corner/edge-turn engine puzzle descriptor (Dino/Redi/Rex/Heli/Skewb/Pyraminx), or
   // null for everything else. One mapping line per puzzle; every player branch below
   // keys off `corner` instead of a per-puzzle boolean chain.
@@ -1038,7 +1032,7 @@ export default function PlayerControls({
   // "Derive scramble from solution" (cubedb-style) is 3x3-only — the solver is.
   const is3x3 = !isSquarePuzzle && !isIvy && !corner && !isTwistyMode && order === 3;
   const tr = useT();
-  const compactPlayback = useSyncExternalStore(subscribeCompactPlayback, compactPlaybackSnapshot, compactPlaybackServerSnapshot);
+
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const t = (zh: string, en: string) => (isZh ? zh : en);
@@ -1376,7 +1370,7 @@ export default function PlayerControls({
     return () => ro.disconnect();
   }, []);
 
-  // NxN 播放项 = move + 换握记号(↑/↓/·,占一步驱动手部,不动魔方)。
+  // NxN 播放项 = move + 换手记号(↑/↓/·,占一步驱动手部,不动魔方)。
   const pocket = puzzleKind === 2;
   const checkedOrder = puzzleKind === 2 || puzzleKind === 4 ? puzzleKind : null;
   const invertCubeAlg = checkedOrder ? invertPocketAlg : invertAlg;
@@ -1914,7 +1908,7 @@ export default function PlayerControls({
       const it = nxnItems[i];
       if (it.kind === 'move') cube.twister.twist(it.action, true, true);
     }
-    // 手部握姿:静态推演前 target 项(weld 提交烘入 + 换握记号),瞬时摆到位 ——
+    // 手部握姿:静态推演前 target 项(weld 提交烘入 + 换手记号),瞬时摆到位 ——
     // 与逐步 live 播放的落点一致(跳步是瞬切,rig 轮询不到层角,不会自己烘)。
     restoreHandGrips(world, cube, nxnItems, target, strokes);
     if (pinchHand) world.hands?.bindCornerPinch(cube, target, pinchHand);
@@ -2186,7 +2180,7 @@ export default function PlayerControls({
     const before = text.slice(0, caretIndex);
     if (!isSquarePuzzle && !isIvy && !corner) {
       // NxN 直接喂原文(parseNxnItems 自己剥注释):extractAlgFromText 会把
-      // ↑/↓/· 当装饰剥掉,经它一遍换握步就数丢了。
+      // ↑/↓/· 当装饰剥掉,经它一遍换手步就数丢了。
       try { return parseNxnItems(before).length; } catch { return null; }
     }
     const algBefore = extractAlgFromText(before);
@@ -2272,8 +2266,10 @@ export default function PlayerControls({
       setStep(nextStep);
       return;
     }
+    const move = nxnItems[step];
+    if (!animate && move?.kind === 'move') soundInstant(paired?.action ?? move.action);
     jumpToStep(nextStep);
-  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, strokes, followingItem, playGripMark, canHoldAfterPair, pinchHand, resumePreview]);
+  }, [soundInstant, activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, strokes, followingItem, playGripMark, canHoldAfterPair, pinchHand, resumePreview]);
 
   const stepBack = useCallback(() => {
     if (pendingHandStep === 'forward') {
@@ -2312,7 +2308,7 @@ export default function PlayerControls({
         playedPairs.current.delete(step);
       } else if (it.kind === 'grip') {
         if (cube.busy || world.hands?.waitForRegrip()) return;
-        // 回退换握:前一握姿是任意累积四元数(可能含 weld 烘入),静态推演后瞬时摆回。
+        // 回退换手:前一握姿是任意累积四元数(可能含 weld 烘入),静态推演后瞬时摆回。
         restoreHandGrips(world, cube, nxnItems, previousStep, strokes);
       } else {
         // Going back restores the cube and grip state. A nail push cannot be
@@ -2351,8 +2347,10 @@ export default function PlayerControls({
       setStep(previousStep);
       return;
     }
+    const move = nxnItems[step - 1];
+    if (!animate && move?.kind === 'move') soundInstant(paired?.action ?? move.action);
     jumpToStep(previousStep);
-  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, pendingHandStep, strokes, pinchHand]);
+  }, [soundInstant, activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, pendingHandStep, strokes, pinchHand]);
 
   // A single step may need several frames of finger preparation.
   useEffect(() => {
@@ -2426,7 +2424,10 @@ export default function PlayerControls({
         } else {
           const it = nxnItems[s];
           const cube = world.cube as import('./engine/nxn/cube').default;
-          if (it.kind === 'move') cube.twister.twist(paired?.action ?? it.action, true, true);
+          if (it.kind === 'move') {
+            const action = paired?.action ?? it.action;
+            if (cube.twister.twist(action, true, true)) soundInstant(action);
+          }
           if (pinchHand) {
             restoreHandGrips(world, cube, nxnItems, nextStep, strokes);
             world.hands?.bindCornerPinch(cube, nextStep, pinchHand);
@@ -2458,7 +2459,7 @@ export default function PlayerControls({
         }
       } else {
         const cube = world.cube as import('./engine/nxn/cube').default;
-        // 换握动画播完才接下一步(镜像「转动动画完成才接下一步」的节拍约定)。
+        // 换手动画播完才接下一步(镜像「转动动画完成才接下一步」的节拍约定)。
         if (world.hands?.isRegripping || world.hands?.layerPairReturning) return;
         const it = nxnItems[s];
         if (it.kind === 'grip') {
@@ -2559,7 +2560,7 @@ export default function PlayerControls({
       world?.hands?.cancelOppositePushPreparation();
       timing.frames = mapFrames(settings.speed);
     };
-  }, [active, showLesson, activeCube, engineReady, puzzleKind, playing, nxnItems, squareActions, ivyActions, cornerActions, corner, world, clearFrozen, playbackFrames, isSquarePuzzle, isIvy, settings.animatePlayback, settings.hands, settings.speed, strokes, followingItem, playGripMark, canHoldAfterPair, pinchHand]);
+  }, [soundInstant, active, showLesson, activeCube, engineReady, puzzleKind, playing, nxnItems, squareActions, ivyActions, cornerActions, corner, world, clearFrozen, playbackFrames, isSquarePuzzle, isIvy, settings.animatePlayback, settings.hands, settings.speed, strokes, followingItem, playGripMark, canHoldAfterPair, pinchHand]);
 
   const replaceDrafts = async (nextSetup: string, nextAlg: string, restoreStep = 0) => {
     await restoreScramblePreview();
@@ -2611,7 +2612,7 @@ export default function PlayerControls({
       // 宽层输出统一小写记号(Rw→r、3Rw→3r、2-3Uw→2-3u);大小写两种写法输入都解析。
       return r.replace(/([RLUDFB])w/g, (_, c: string) => c.toLowerCase());
     };
-    // 换握记号是分段边界:各段独立消步(跨记号抵消 = 手都换了,不该并),记号原位保留。
+    // 换手记号是分段边界:各段独立消步(跨记号抵消 = 手都换了,不该并),记号原位保留。
     if (GRIP_MARK_SPLIT.test(s)) {
       return s.split(GRIP_MARK_SPLIT)
         .map((seg) => {
@@ -2689,6 +2690,7 @@ export default function PlayerControls({
       restoreScramblePreview();
       return algDraftRef.current;
     }
+    if (settings.animatePlayback === false && typeof action !== 'string') soundInstant(action);
     let moveText = typeof action === 'string' ? action : action.value;
     if (typeof action !== 'string' && !isSquarePuzzle && !isTwistyMode && world && world.cube.order === 1) {
       const norm = normalizeTo1x1(action);
@@ -2790,7 +2792,7 @@ export default function PlayerControls({
     // The native player uses the exact editor spelling to recognize its later
     // URL echo, including a batch of turns or a live-reduction setting change.
     return next;
-  }, [commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, resumeFto, playbackMode, restoreScramblePreview]);
+  }, [soundInstant, settings.animatePlayback, commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, resumeFto, playbackMode, restoreScramblePreview]);
 
   useEffect(() => {
     if (!userMoveRef) return;
@@ -2827,7 +2829,8 @@ export default function PlayerControls({
     if (world) {
       const cube = world.cube as import('./engine/nxn/cube').default;
       // 「动画」关 → fast=true 瞬切(键盘 / 屏幕键转动也无动画),与拖层一致。
-      cube.twister.twist(action, settings.animatePlayback === false, true);
+      const instant = settings.animatePlayback === false;
+      if (cube.twister.twist(action, instant, true) && instant) soundInstant(action);
     }
     const algEl = algElRef.current;
     if (!algEl) return;
@@ -2839,7 +2842,7 @@ export default function PlayerControls({
     appliedDraftRef.current = { text: next };
     setAlgDraft(next);
     onAlgChange(next);
-  }, [world, clearFrozen, isSquarePuzzle, isIvy, corner, isTwistyMode, onAlgChange, settings.animatePlayback, appendUserMove]);
+  }, [soundInstant, world, clearFrozen, isSquarePuzzle, isIvy, corner, isTwistyMode, onAlgChange, settings.animatePlayback, appendUserMove]);
 
   // QWERTY 键盘展开时,实体按键按 keymap 走(捕获阶段,连解法框聚焦时也接管);
   // 打乱框聚焦时放行(让字符正常落进打乱框)。capture + stopPropagation 同时挡掉
@@ -3177,31 +3180,6 @@ export default function PlayerControls({
 
   const cancelOptimalScramble = useCallback(() => { optimalScrambleAbortRef.current?.abort(); }, []);
 
-  // Anchor (twizzle "Setup Anchor" — cubing.js experimentalSetupAnchor 'start'/'end'):
-  // 'moves' anchors the scramble box at the timeline start (alg plays forward from it);
-  // 'algorithm' anchors it at the end (alg plays backward INTO it, i.e. the scramble box
-  // reads as the target/solved state the moves resolve to). Shared by both render paths
-  // below — the engine path also shows step/play controls, twisty mode (cubing.js
-  // TwistyPlayer) has its own native scrubber and only needs this anchor toggle.
-  const anchorSelect = <div className="sim-toggle sim-anchor-setting">
-    <span>{t('锚定', 'Anchor')}</span>
-    <CompactSelect
-      value={playbackMode}
-      label={playbackMode === 'algorithm' ? t('终点', 'End') : t('起点', 'Start')}
-      items={[
-        { value: 'moves', label: t('起点', 'Start') },
-        { value: 'algorithm', label: t('终点', 'End') },
-      ]}
-      disabled={corner?.endAnchor === false}
-      ariaLabel={t('锚定起点或终点', 'Anchor: keep the scramble start or the solve end fixed')}
-      triggerTooltip={t('选择将公式的起点或终点固定为指定状态', 'Keep the start or end of the algorithm at the specified state')}
-      triggerClassName="sim-anchor-trigger"
-      popupClassName="sim-anchor-menu"
-      showArrow
-      onChange={playbackMode => onSettingsChange({ ...settings, playbackMode })}
-    />
-  </div>;
-
   // 按阶段展示色块(twizzle edit 同款,issue #27)— 播放条最左。支持面走 simCaps
   // (NxN 引擎 ≥2 阶 / cubing.js megaminx·fto),不支持的拼图整个隐藏。
   const stickeringSelect = caps.supports.stickering && onStickeringChange
@@ -3290,69 +3268,35 @@ export default function PlayerControls({
   </>;
 
   function renderPlaybackBar(lessonTransport?: LessonTransport) {
-    const viewTools = (
-      <div className="sim-view-tools" role="toolbar" aria-label={t('画布工具', 'Canvas tools')}>
-        {backViewButton}
-        {!resolveCaps(puzzleKind, renderer).flat && <Tooltip content={t('恢复默认视角和缩放', 'Restore the default view and zoom')}>{tip => <button {...tip} type="button" className="playback-bar-btn" onClick={onResetView ?? (() => {
-          const { scale, viewAngle, viewGradient } = DEFAULT_SETTINGS;
-          const next = { ...settings, scale, viewAngle, viewGradient };
-          onSettingsChange(next);
-          getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
-          if (world) resetWorldView(world, next);
-        })}>{t('重置视角', 'Reset view')}</button>}</Tooltip>}
-        {canvasTools}
-      </div>
-    );
-    const speedControl = <div className="sim-playback-speed">
-      <Slider label="TPS" value={settings.speed} onChange={speed => onSettingsChange({ ...settings, speed })} unit={UNIT_TPS} title={t('每秒转动步数', 'Turns per second')} />
-    </div>;
+    const resetView = onResetView ?? (() => {
+      const { scale, viewAngle, viewGradient } = DEFAULT_SETTINGS;
+      const next = { ...settings, scale, viewAngle, viewGradient };
+      onSettingsChange(next);
+      getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
+      if (world) resetWorldView(world, next);
+    });
     const waitForHandStep = (pocket || puzzleKind === 4 || pinchHand || leftHandedA) && handsOn && settings.animatePlayback !== false;
     const playbackBar = (
-      <div className="sim-stage-controls">
-        <PlaybackBar layout={compactPlayback ? 'wide' : 'balanced'}
-          continuous={continuous && !lessonTransport}
-          disabled={!isTwistyMode && (!engineReady || replayPending && scrubPosition === null)}
-          step={isTwistyMode ? (totalSteps > 0 ? twistyPlayback.step : 0) : scrubPosition ?? step}
-          total={totalSteps}
-          playing={isTwistyMode ? totalSteps > 0 && twistyPlayback.playing : playing}
-          onScrub={scrub}
-          onSkipStart={() => { setCaretChar(null); jumpToStep(0); }}
-          onStepBack={waitForHandStep || (strokes.ends.has(step) && settings.animatePlayback !== false)
-            ? () => setPendingHandStep('back') : stepBack}
-          onTogglePlay={handleTogglePlay}
-          onStepForward={waitForHandStep || is3x3 && handsOn && settings.animatePlayback !== false
-            ? () => setPendingHandStep('forward') : stepForward}
-          onSkipEnd={() => { setCaretChar(null); jumpToStep(totalSteps); }}
-          {...(lessonTransport ?? {})}
-          leading={compactPlayback ? undefined : speedControl}
-          trailing={lessonTransport && !compactPlayback ? fullscreenButton : <SettingsPopover
-            label={t('播放设置', 'Playback settings')}
-            className="sim-playback-settings"
-            panelClassName="sim-playback-settings-panel"
-            align="end"
-            triggerRef={playbackSettingsButtonRef}
-            triggerSuffix={fullscreenButton}
-            iconSize={14}
-            modal={compactPlayback}
-          >
-            {compactPlayback && speedControl}
-            {!lessonTransport && viewTools}
-            {!lessonTransport && <div className="sim-playback-options">
-              {anchorSelect}
-              <Toggle tooltip={t('切换逐步转动动画', 'Toggle animated turns during playback')} label={t('动画', 'Animation')} value={settings.animatePlayback !== false} onChange={animatePlayback => onSettingsChange({ ...settings, animatePlayback })} />
-            </div>}
-          </SettingsPopover>}
-          labels={{
-            skipStart: t('回到起点', 'Skip to start'),
-            stepBack: t('上一步', 'Step back'),
-            play: t('播放', 'Play'),
-            pause: t('暂停', 'Pause'),
-            stepForward: t('下一步', 'Step forward'),
-            skipEnd: t('跳到末尾', 'Skip to end'),
-            scrub: t('拖动播放进度', 'Scrub playback'),
-          }}
-        />
-      </div>
+      <SimPlaybackControls settings={settings} onSettingsChange={onSettingsChange}
+        onResetView={resolveCaps(puzzleKind, renderer).flat ? undefined : resetView}
+        backViewButton={backViewButton} canvasTools={canvasTools}
+        fullscreenButton={fullscreenButton} settingsButtonRef={playbackSettingsButtonRef}
+        lesson={!!lessonTransport} endAnchor={corner?.endAnchor !== false}
+        continuous={continuous && !lessonTransport}
+        disabled={!isTwistyMode && (!engineReady || replayPending && scrubPosition === null)}
+        step={isTwistyMode ? (totalSteps > 0 ? twistyPlayback.step : 0) : scrubPosition ?? step}
+        total={totalSteps}
+        playing={isTwistyMode ? totalSteps > 0 && twistyPlayback.playing : playing}
+        onScrub={scrub}
+        onSkipStart={() => { setCaretChar(null); jumpToStep(0); }}
+        onStepBack={waitForHandStep || (strokes.ends.has(step) && settings.animatePlayback !== false)
+          ? () => setPendingHandStep('back') : stepBack}
+        onTogglePlay={handleTogglePlay}
+        onStepForward={waitForHandStep || is3x3 && handsOn && settings.animatePlayback !== false
+          ? () => setPendingHandStep('forward') : stepForward}
+        onSkipEnd={() => { setCaretChar(null); jumpToStep(totalSteps); }}
+        {...lessonTransport}
+      />
     );
     return playbackSlot ? createPortal(playbackBar, playbackSlot) : playbackBar;
   }
@@ -3632,8 +3576,8 @@ export default function PlayerControls({
               <Toggle label={t('指甲', 'Nails')} value={nailsVisible} disabled={skeletonVisible} onChange={(v) => onSettingsChange({ ...settings, showNails: v })} />
               {nailsVisible && <NailColorSelect color={settings.nailColor} t={t}
                 onChange={nailColor => onSettingsChange({ ...settings, nailColor })} />}
-              {puzzleKind === 3 && <Toggle label={t('全身人物', 'Full body')} value={settings.fullBody === true} onChange={(v) => onSettingsChange({ ...settings, fullBody: v })} />}
-              {caps.supports.handsSkeleton && <Toggle label={t('骨架线条', 'Skeleton overlay')} value={settings.handsSkeleton} onChange={(v) => onSettingsChange({ ...settings, handsSkeleton: v })} />}
+              {puzzleKind === 3 && <Toggle label={t('人物', 'Full body')} value={settings.fullBody === true} onChange={(v) => onSettingsChange({ ...settings, fullBody: v })} />}
+              {caps.supports.handsSkeleton && <Toggle label={t('骨架', 'Skeleton overlay')} value={settings.handsSkeleton} onChange={(v) => onSettingsChange({ ...settings, handsSkeleton: v })} />}
             </>}
           </>}
         </div>
@@ -3799,5 +3743,3 @@ function SimQwertyKeypad({
     </div>
   );
 }
-
-const UNIT_TPS: SliderUnit = { to: simSpeedToTps, from: simTpsToSpeed, min: 0.5, max: 6, step: 0.1, decimals: 1 };

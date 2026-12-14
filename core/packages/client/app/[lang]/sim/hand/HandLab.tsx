@@ -246,12 +246,12 @@ export default function HandLab() {
             </Tooltip>
           </div>
           <div className="hl-hint">
-            <Move3d size={15} />{t('拖动旋转 · Shift 拖动平移', 'Drag to orbit · Shift-drag to pan')}
+            <Move3d size={15} />{t('拖动旋转，Shift 拖动平移', 'Drag to orbit Shift-drag to pan')}
             <ZoomIn size={15} />{t('滚轮或双指缩放', 'Scroll or pinch to zoom')}
           </div>
         </>}
         {shoot && !focus && <div className="hl-hint">
-          <Move3d size={15} />{t('点击切换主画面 · 拖动调整机位', 'Click to select · Drag to orbit')}
+          <Move3d size={15} />{t('点击切换主画面，拖动调整机位', 'Click to select Drag to orbit')}
           <ZoomIn size={15} />{t('滚轮或双指调整距离', 'Scroll or pinch to adjust distance')}
         </div>}
       </div>

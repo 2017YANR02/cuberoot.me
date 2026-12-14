@@ -17,14 +17,14 @@
  * 握姿持久化:x 轴单层 weld(R/L)提交(层角走满 ±90° 倍数后 drop)把该旋转
  * 烘进 per-hand 的 grip 基座 —— 手停在转完的位置,不自动回家(真实指法如此)。
  * 整体转体随层等角度抱转，提交后右手先回握、左手支撑，再交换。
- * 整体转动不写入 grip。回 home / 换握由解法框记号驱动:↑ 上手
+ * 整体转动不写入 grip。回 home / 换手由解法框记号驱动:↑ 上手
  * (拇指起手在 U 面)、↓ 下手(D 面)、· 回 home 握;手别由空白定(FINGERTRICKS
  * §2:记号紧贴后续字符 = 右手,后随空白/串尾 = 左手),见 regrip() / simulateGrips()。
  *
  * 穿模禁令(用户规格:任何时刻手指不得嵌入魔方,含转动途中)三机制:
  *  1. 静置贴面 = 肉面标定(handPoses,蒙皮顶点距体表 0.7~0.8U 相切);
  *  2. 转层避让随层角只驱动手指关节。
- *  3. 换握沿原握姿的旋转弧行进，靠张指让开棱角。
+ *  3. 换手沿原握姿的旋转弧行进，靠张指让开棱角。
  */
 import * as THREE from "three";
 import { PairedLayerMotion, pairGripAllows } from './pairedLayerMotion';
@@ -350,6 +350,15 @@ function isHomePushStyle(style?: FlickStyle | null): boolean {
   return style === 'upPush' || style === 'lowerPush' || style === 'lowerRingNail';
 }
 
+// The free ring finger can push D/D' while the opposite wrist holds its R or L' landing.
+export function pushForGrip(order: number, cls: LayerClass, dir: 1 | -1, grips: HandGripNames) {
+  if (!isPushOrder(order)) return;
+  const rule = pushRules.find(r => r.layer === cls && r.dir === dir);
+  if (!rule || grips[rule.hand] !== 'home') return;
+  const support = grips[rule.hand === 'L' ? 'R' : 'L'];
+  if (support === 'home' || (order === 3 && cls === 'low' && support === 'up')) return rule;
+}
+
 /**
  * (轴, 层类别, 转向, 握姿, 提示) → 手势。dir = sign(group.angle)(angle 绕 AXIS_VEC)。
  * 权威规格表在 FINGERTRICKS.md(改指法先改那里);直觉映射(标准配色正视 F 绿 U 白):
@@ -384,8 +393,8 @@ export function classifyHandGesture(
   if (axis === "y") {
     if (order === 3 && cls === 'mid' && singleLayer && hint?.nail)
       return { kind: 'flick', hand: dir < 0 ? 'R' : 'L', finger: 'index', style: 'equatorNail' };
-    if (isPushOrder(order) && singleLayer && !double && bothHome && hint?.push) {
-      const rule = pushRules.find(r => r.layer === cls && r.dir === dir);
+    if (singleLayer && !double && hint?.push) {
+      const rule = pushForGrip(order, cls, dir, grips);
       if (rule) return { kind: 'flick', hand: rule.hand, finger: rule.finger, style: rule.layer === 'low' ? 'lowerPush' : 'upPush' };
     }
     if (cls === "high") {
@@ -670,7 +679,7 @@ const FOUR_RIGHT_UPPER_PAD = [
 
 const HALF_PI = Math.PI / 2;
 
-/** 换握目标 */
+/** 换手目标 */
 export type GripName = "home" | "up" | "down" | "half" | "halfDown";
 
 export interface LessonEntry extends Record<HandSide, GripName> {
@@ -705,7 +714,7 @@ function needsLessonGrip(entry: LessonEntry, side: HandSide, grips: HandGripName
 }
 
 /**
- * 换握基座四元数:up=上手(拇指起手在 U 面,恰等于 home 被 R/L' 提交后的腕姿),
+ * 换手基座四元数:up=上手(拇指起手在 U 面,恰等于 home 被 R/L' 提交后的腕姿),
  * down=下手(D 面)。两手同为绕 x 轴 ±90°(绕 x 的旋转在 x=0 镜像下不变,左右共用)。
  */
 export function gripQuat(name: GripName): THREE.Quaternion {
@@ -769,7 +778,7 @@ export type GripSimStep =
   | { axis: Axis; layers: number[]; quarters: number; writtenArc?: boolean };
 
 /**
- * 静态推演一串(转动 / 换握记号)后的两手握姿基座 — 跳步 / 拖进度条用,
+ * 静态推演一串(转动 / 换手记号)后的两手握姿基座 — 跳步 / 拖进度条用,
  * 结果与逐步 live 播放的 weld 烘入一致(flick 不改握,weld 按层转烘入)。
  */
 export function simulateGrips(steps: GripSimStep[], order: number, initial?: { R: THREE.Quaternion; L: THREE.Quaternion; wristAngles: Record<HandSide, number> }) {
@@ -916,9 +925,11 @@ function advanceFrontIndexReach(progress: number, elapsed: number): number {
 // Spread the extra approach time over the lift and the start of the sweep.
 // Integrating a linearly decreasing delay gives the same speed on both
 // sides of the join. Invert that clock for forward and cancelled reaches.
-function advanceFrontApproach(progress: number, elapsed: number): number {
-  const join = .38, extraMs = 90;
-  const duration = FRONT_INDEX_LIFT_MS + (1 - TOP_PUSH.liftIn) * REACH_MS;
+function advanceIndexApproach(progress: number, elapsed: number, upper: boolean): number {
+  // The upper-grip index has to travel over the entire back edge. Its lift
+  // would otherwise fit in just 24 ms at the ordinary linear reach rate.
+  const join = .38, extraMs = upper ? 210 : 90;
+  const duration = upper ? REACH_MS + extraMs : FRONT_INDEX_LIFT_MS + (1 - TOP_PUSH.liftIn) * REACH_MS;
   const sweepMs = duration - extraMs;
   const remaining = Math.max(0, 1 - progress / join);
   const time = progress * sweepMs + extraMs * (1 - remaining * remaining) + elapsed;
@@ -1425,7 +1436,7 @@ interface HandState {
   appliedArmWeight: number;
   regripArmWeight: number;
   wristBend: number;
-  /** 持久握姿基座(weld 提交烘入 / 换握记号设定);identity = home 握。 */
+  /** 持久握姿基座(weld 提交烘入 / 换手记号设定);identity = home 握。 */
   grip: THREE.Quaternion;
   gripAngle: number;
   recoverWristAngle: number;
@@ -3848,7 +3859,7 @@ export default class HandsRig extends THREE.Group {
   }
 
   /**
-   * 换握(动画):手 slerp 到指定握姿基座 —— 解法框记号 ↑/↓/· 驱动。
+   * 换手(动画):手 slerp 到指定握姿基座 —— 解法框记号 ↑/↓/· 驱动。
    * side 缺省 = 双手;单手记号(FINGERTRICKS §2 空格规则)只动指定手。
    * 把「当前显示偏移 ∘ 旧 grip」折算成相对新 grip 的回位余量,切换瞬间画面连续。
    */
@@ -4215,7 +4226,7 @@ export default class HandsRig extends THREE.Group {
     this.emitDiagnostic('grip-set');
   }
 
-  /** 换握动画进行中(播放循环用它闸住下一步;普通 weld 回位不算)。 */
+  /** 换手动画进行中(播放循环用它闸住下一步;普通 weld 回位不算)。 */
   get isRegripping(): boolean {
     return this.enabled && this.regripFlag;
   }
@@ -4884,9 +4895,8 @@ export default class HandsRig extends THREE.Group {
       return true;
     }
     const nail = annotation?.contact === 'nail' && !annotation.finger;
-    const readyPush = push && axis === 'y' && isPushOrder(cube.order) && layers.length === 1 && quarters === 1
-      && grips.R === 'home' && grips.L === 'home'
-      && pushRules.some(rule => rule.layer === cls && rule.dir === dir);
+    const readyPush = push && axis === 'y' && layers.length === 1 && quarters === 1
+      && !!pushForGrip(cube.order, cls, dir, grips);
     if ((push && (!readyPush || explicitPath || pin || annotation?.finger || annotation?.contact))
       || (explicitPath && (!pin || grips[pin.hand] !== 'home' || annotation?.finger || annotation?.contact))) {
       this.pendingHint = null;
@@ -6257,7 +6267,9 @@ export default class HandsRig extends THREE.Group {
         const sliceReturn = !reaching && h.flickStyle === 'topPush' && h.flickAxis === 'z' && h.flickLayer === 'mid'
           && (cube?.order === 4 || cube?.order === 3 && !h.flickFinger2) && Math.abs(h.flickAmount) >= HALF_PI - .001;
         let progress = h.reachT + elapsed / (sideApproach || sliceReturn ? 380 : REACH_MS);
-        if (frontApproach && !withdrawingFront) progress = advanceFrontApproach(h.reachT, elapsed);
+        const upperApproach = reaching && !!h.upperIndexRoll;
+        if (upperApproach || (frontApproach && !withdrawingFront))
+          progress = advanceIndexApproach(h.reachT, elapsed, upperApproach);
         if (upperDoubleReturn) progress = advanceFrontIndexReach(h.reachT, elapsed);
         h.reachT = reaching ? Math.min(h.reachTarget, progress) : Math.max(h.reachTarget, progress);
         animating = true;
@@ -7454,7 +7466,7 @@ export default class HandsRig extends THREE.Group {
 
     // 待机微动:极轻的呼吸浮动(位移 ±1.0,相位左右手错开)。禁走 z —— 那是
     // B/F 接触法向,肉面标定间隙只 ~0.8U,呼吸会周期性吃穿;改沿本侧外向 x
-    // (掌与 R/L 面之间本就留 ~97U 空腔,纯切向安全)。换握回位途中(recoverT<1)
+    // (掌与 R/L 面之间本就留 ~97U 空腔,纯切向安全)。换手回位途中(recoverT<1)
     // 禁全部;y 呼吸只在 home 握走 —— up/down 握下 y 变成拇指/指列的 U/D 接触
     // 法向(L 拇指间隙只 1.25U,旧 ±2.64U 呼吸周期性吃穿 1.4U,oracle 2026-07-07
     // 现形,存量 bug);外向 x 在任意绕 x 握姿下都切向安全,保留。指弹进行中
@@ -8308,7 +8320,7 @@ export default class HandsRig extends THREE.Group {
           splay += (side === "R" ? -1 : 1) * vy * 0.45 * Math.abs(share);
         }
       }
-      // 换握张手:行程中段把弯曲压掉大半(见 regripOpen 注释),指尖伸展
+      // 换手张手:行程中段把弯曲压掉大半(见 regripOpen 注释),指尖伸展
       // 离开抓握半径;splay 不动(横向散开会互相打架)。
       // The thumb and a support finger take the intermediate hold. Free fingers
       // remain clear while the opposite hand passes around that corner.

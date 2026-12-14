@@ -83,7 +83,7 @@ export function CaseAlgOptions({ puzzle, set, c, selected, onPick, frontRightOnl
   return <div className="sim-alg-options">{caseAlgRows(puzzle, set, c, frontRightOnly).map(row => {
     const orientation = c.oriNames?.[row.orientation];
     const label = row.kind === 'standard' ? t('标准公式', 'Standard algorithm') : row.kind === 'coep' ? 'COEP'
-      : [orientation && shortOriName(orientation), t(`变体 ${row.number}`, `Variant ${row.number}`)].filter(Boolean).join(' · ');
+      : [orientation && shortOriName(orientation), t(`变体 ${row.number}`, `Variant ${row.number}`)].filter(Boolean).join(' ');
     return <button type="button" key={row.ref} aria-pressed={row.ref === selected} disabled={!!caseAlgIssue(row.entry)}
       onClick={() => onPick(row)}>
       <span>{row.ref === selected && '✓ '}{label}</span>

@@ -1,7 +1,9 @@
+import type { Regrips } from './regrips';
+import { canonicalize3x3WideMoves } from '@cuberoot/shared/alg-notation';
 import { cleanAlgText } from '@/lib/alg-autospace';
 import { atlasCatalog } from '../grips/catalog';
 import { choices, shot, type Shot, type Technique } from '../hand/cameraPlan';
-import { gestureForLayers, planHomeStroke, settledGripName, simulateGrips,
+import { classifyLayers, gestureForLayers, planHomeStroke, pushForGrip, settledGripName, simulateGrips,
   type GripName, type HandGesture, type HandSide } from '../engine/hands/handsRig';
 import { parseNxnItems } from '../nxnPlayItems';
 
@@ -12,6 +14,7 @@ export type Start = Record<HandSide, GripName | 'auto'>;
 export type Locks = Record<number, string>;
 export type Stroke = {
   take: Shot;
+  notation: string;
   before: Pose;
   entry: Pose;
   after: Pose;
@@ -81,7 +84,9 @@ function stroke(before: Pose, input: Move, trick: Technique): Stroke {
   // studio. A wrist that already supports the stroke stays in place.
   if (trick === 'under') entry[hand] = 'down';
   else if (trick === 'middle') entry[hand] = 'home';
-  else if (trick !== 'auto') {
+  else if (trick === 'push') {
+    if (!pushForGrip(3, classifyLayers(layers, 3), dir, entry)) Object.assign(entry, home);
+  } else if (trick !== 'auto') {
     Object.assign(entry, home);
     if (trick === 'thumb' && input.move[0] === 'B') entry[hand] = 'up';
   }
@@ -112,7 +117,7 @@ function stroke(before: Pose, input: Move, trick: Technique): Stroke {
   }
   const code = lanes.join('') + (pushes ? 'p' : technique === 'nail' ? 'n' : technique === 'under' ? 'd' : '');
   return { take, before, entry, after: landing(entry, take, driver), driver, lanes, changes: sides.filter(s => before[s] !== entry[s]),
-    code, push: pushes, technique };
+    notation: canonicalize3x3WideMoves(take.move), code, push: pushes, technique };
 }
 
 export function optionsFor(input: Move, pose: Pose) {
@@ -127,6 +132,12 @@ export function optionsFor(input: Move, pose: Pose) {
 
 // These weights are for ranking and relative playback rhythm, not recorded
 // human speeds. Charge a recovery only when the same digit is needed again.
+// The hand rig takes 300ms to reseat, 400ms to switch half-turn branches.
+// Keep this playback clock separate from the ranking cost for wrist travel.
+export function regripMs(step: Stroke, side: HandSide) {
+  return Math.abs(angle[step.before[side]] - angle[step.entry[side]]) === 4 ? 400 : 300;
+}
+
 function append(plan: Plan, stroke: Stroke): Plan {
   const { take, driver, changes, lanes, entry, after, technique } = stroke;
   const last = plan.steps.at(-1);
@@ -134,12 +145,12 @@ function append(plan: Plan, stroke: Stroke): Plan {
     && last.lanes.some(lane => lanes.includes(lane));
   const pause = repeated && !changes.length ? 170 : 0;
   const travel = changes.reduce((n, s) => n + Math.abs(angle[entry[s]] - angle[stroke.before[s]]), 0);
-  const prep = 105 + travel * 185 + pause;
+  const prep = 105 + changes.reduce((sum, side) => sum + regripMs(stroke, side), 0) + pause;
   const turn = (driver.kind === 'weld' ? 445 : 400) + (take.quarters - 1) * 240
     + (stroke.push ? 55 : technique === 'middle' ? 70 : technique === 'nail' ? 105 : technique === 'thumb' ? 80 : 0);
   const twist = sides.reduce((cost, side) => cost + 14 * angle[after[side]] ** 2, 0);
   return { start: plan.start, end: after, steps: [...plan.steps, { ...stroke, prep, turn, pause }],
-    changes: plan.changes + changes.length, pauses: plan.pauses + Number(!!pause), score: plan.score + prep + turn + twist };
+    changes: plan.changes + changes.length, pauses: plan.pauses + Number(!!pause), score: plan.score + 105 + travel * 185 + pause + turn + twist };
 }
 
 const starts = (start: Start[HandSide]): GripName[] => start === 'auto' ? ['home', 'up', 'down'] : [start];
@@ -148,7 +159,7 @@ const limit = 8;
 
 // Only the wrist pair and the previous stroke affect the next cost. Retain
 // multiple paths per state so two endings can share the same early moves.
-export function findPlans(inputs: Move[], start: Start, locks: Locks = {}) {
+export function findPlans(inputs: Move[], start: Start, locks: Locks = {}, edits: Regrips = {}) {
   let paths: Plan[] = [];
   for (const L of starts(start.L)) for (const R of starts(start.R)) {
     const pose = { L, R, ...inputs[0].grips };
@@ -159,10 +170,28 @@ export function findPlans(inputs: Move[], start: Start, locks: Locks = {}) {
   inputs.forEach((input, i) => {
     const groups = new Map<string, Plan[]>();
     for (const plan of paths) {
-      const key = [input.move, input.push, input.grips.L, input.grips.R, plan.end.L, plan.end.R].join('/');
-      const options = cache.get(key) ?? optionsFor(input, plan.end);
+      // A manual change must produce a real event. A removal must also
+      // suppress automatic reseating, including a grip from the input text.
+      const edit = edits[i];
+      let move = input;
+      if (edit) {
+        const grips = { ...input.grips };
+        for (const side of sides) {
+          const request = edit[side];
+          if (request) grips[side] = request === 'hold' ? plan.end[side] : request;
+        }
+        move = { ...input, grips };
+      }
+      const key = [move.move, move.push, move.grips.L, move.grips.R, plan.end.L, plan.end.R].join('/');
+      const options = cache.get(key) ?? optionsFor(move, plan.end);
       cache.set(key, options);
       for (const option of options) {
+        if (edit && sides.some(side => {
+          const request = edit[side];
+          if (!request) return false;
+          if (request === 'hold') return option.changes.includes(side);
+          return option.entry[side] !== request || !option.changes.includes(side);
+        })) continue;
         if (locks[i] && locks[i] !== option.code) continue;
         const state = [option.after.L, option.after.R, option.code].join('/');
         const group = groups.get(state) ?? [];

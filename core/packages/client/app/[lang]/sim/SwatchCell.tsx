@@ -1,3 +1,5 @@
+import type { SimBoardBg } from './SettingDrawer';
+import { useT } from '@/hooks/useT';
 import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
 import { Tooltip } from '@/components/Tooltip';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -89,4 +91,36 @@ export default function SwatchCell({
       {boxEl}
     </button>}</Tooltip>
   );
+}
+
+export function SimBackground({ value: background, onChange }: {
+  value: SimBoardBg; onChange(value: SimBoardBg): void;
+}) {
+  const t = useT();
+  return <div className="sim-bg-overlay-inner">
+    <SwatchPopup
+      title={t('背景', 'Background')}
+      trigger={<span className={`sim-swatch-box sim-bg-box--${background}`} />}
+    >
+      {(close) =>
+        ([
+          ['auto', t('跟随主题', 'Theme')],
+          ['white', t('纯白', 'White')],
+          ['dark', t('深灰', 'Dark')],
+          ['checkerDark', t('深色棋盘', 'Dark grid')],
+          ['checkerLight', t('浅色棋盘', 'Light grid')],
+        ] as [SimBoardBg, string][]).map(([value, label]) => (
+          <Tooltip key={value} content={label}>{tip => <button {...tip}
+            type="button"
+            className={'sim-swatch' + (background === value ? ' active' : '')}
+            aria-label={label}
+            aria-pressed={background === value}
+            onClick={() => { onChange(value); close(); }}
+          >
+            <span className={`sim-swatch-box sim-bg-box--${value}`} />
+          </button>}</Tooltip>
+        ))
+      }
+    </SwatchPopup>
+  </div>;
 }

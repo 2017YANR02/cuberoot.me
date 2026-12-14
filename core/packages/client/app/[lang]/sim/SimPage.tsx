@@ -24,7 +24,6 @@ import dynamic from 'next/dynamic';
 import { useQueryStates, parseAsInteger, parseAsString, parseAsStringEnum, type inferParserType } from 'nuqs';
 import CollapsibleSection from './CollapsibleSection';
 import PageHeading from '@/components/PageHeading';
-import NxNOrderInput from '@/components/NxNOrderInput';
 import { useTranslation } from 'react-i18next';
 import SimMenuSelect from './SimMenuSelect';
 import { PuzzleTypeSelect } from './PuzzleTypeSelect';
@@ -36,7 +35,7 @@ import { NXN_ORDER_DEFAULT, NXN_ORDER_MAX, NXN_ORDER_MIN } from '@/lib/nxn-order
 // inside the world-init effect so the ~1.2MB three bundle doesn't ship with
 // pyraminx/skewb/megaminx (which use cubing.js TwistyPlayer, not THREE).
 import type * as THREE from 'three';
-import { BookOpen, Maximize2, Minimize2, ArrowLeftRight, ArrowRight, X } from '@app-foundation/icons/lucide';
+import { BookOpen, ArrowLeftRight, ArrowRight } from '@app-foundation/icons/lucide';
 import World, { type PuzzleKind } from './engine/world';
 import type { GripDemoMount } from './grips/gripDemo';
 import { attachInteraction } from './worldInteraction';
@@ -44,7 +43,8 @@ import HandsRig from './engine/hands/handsRig';
 import { loadSmplxFullBody } from './engine/hands/handModelMano';
 import { bspSceneAudit, exportSimSvgBsp } from './sim_svg_export_bsp';
 import { exportSimSvg, simSceneSignature, type SimSvgView } from './sim_svg_export';
-import { setSpeedCube, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { MaglevDials } from './maglevDials';
+import { setSpeedCube, previewMaglevDials, MAGLEV_DEFAULT, maglevSettings, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { RoomCube } from './room-cube';
 import { lightRoomCube } from './room-lighting';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
@@ -98,8 +98,8 @@ import {
   TRANS_CORE, withCustomLogoAccess, withTransCore,
   DEFAULT_SETTINGS, mapOrbitK, mapTurnDragFactor, resetWorldView, type SimSettings,
 } from './SettingDrawer';
-import { PlaybackBackViewButton, resolveBackViewOptions, useBackViewMotion } from '@/components/PlaybackBar';
-import { runPlayerFullscreenTransition } from '@/lib/view-transition';
+import { resolveBackViewOptions, useBackViewMotion } from '@/components/PlaybackBar';
+import { SimAnimationPanel, SimBackViewButton, SimFullscreenButton, layoutSimOverlay, swapSimView } from './SimAnimationPanel';
 import PlayerControls, { stripHandMarks, type SimPuzzle } from './PlayerControls';
 import AppLink from '@/components/AppLink';
 import { toCubingFtoFaceAliases } from './engine/fto/ftoState';
@@ -299,6 +299,12 @@ const SIM_QUERY_PARSERS = {
   renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
   finish: parseAsStringEnum(['uv', 'matte'] as const),
   spread: parseAsInteger,
+  travel: parseAsInteger,
+  tension: parseAsInteger,
+  magnet: parseAsInteger,
+  repulsion: parseAsStringEnum(['0'] as const),
+  uncap: parseAsStringEnum(['1'] as const),
+  part: parseAsStringEnum(['corner', 'edge', 'center', 'core'] as const),
   // 按阶段展示色块(twizzle edit 的 Stickering,issue #27)。默认 'full' 省略;
   // 值 = cubing.js 阶段名(OLL/Cross/CMLL…),NxN 走引擎遮罩,megaminx/fto 走
   // cubing.js 原生。不支持的拼图忽略(下拉也隐藏)。
@@ -437,8 +443,19 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const speedCube = useMemo<SpeedCubeView | null>(() => speedActive ? {
     finish: query.finish ?? 'uv',
     spread: Math.max(0, Math.min(100, query.spread ?? 0)),
-  } : null, [speedActive, query.finish, query.spread]);
-  const exploded = !!speedCube?.spread;
+    ...(puzzleParam === 3 && {
+      maglev: maglevSettings({
+        travel: query.travel ?? undefined, tension: query.tension ?? undefined,
+        magnet: query.magnet ?? undefined, repulsion: query.repulsion !== '0',
+      }),
+      uncap: query.uncap === '1',
+      part: query.part ?? undefined,
+    }),
+  } : null, [speedActive, puzzleParam, query.finish, query.spread, query.travel, query.tension, query.magnet, query.repulsion, query.uncap, query.part]);
+  const [dials] = useState(() => new MaglevDials(speedCube?.maglev ?? MAGLEV_DEFAULT));
+  const exploded = !!(speedCube?.spread || speedCube?.part);
+  const inspecting = exploded || !!speedCube?.uncap;
+  const lidVisible = puzzleParam === 3 && !speedCube?.part && !speedCube?.uncap;
 
   // Force the puzzle id into the URL on mount (clearOnDefault:false keeps it there):
   // a bare /sim becomes /sim?puzzle=3 so the project is always explicit and never
@@ -504,7 +521,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   // 「去复盘」头部链接:把当前打乱 / 解法交给 /recon/submit,与 recon 表单的「去模拟器」互为往返。
   // 引擎版 skewb/pyra/mega 的自有记号尚未贯通 /recon；FTO 在交接时换算模拟器与 EIF 的面名。
-  // 解法先剥手部记号(FTN / 换握 / 推法),否则 recon 的 alg 解析会被这些注解噎住。
+  // 解法先剥手部记号(FTN / 换手 / 推法),否则 recon 的 alg 解析会被这些注解噎住。
   const reconHref = useMemo(() => {
     const ev = useEngine && puzzleParam !== 'fto' ? null : reconEventForSim(puzzleParam);
     if (!ev) return null;
@@ -811,9 +828,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       ...(speedActive && {
         coreStyle: 'normal' as const, roomTheme: 'off' as const, pictureCube: false, pictureBaseColors: false,
       }),
-      ...(exploded && { dragEmpty: 'view' as const, pointerTurns: false, faceLabels: false }),
+      ...(inspecting && { faceLabels: false, hands: false, handsSkeleton: false, showSmplxBody: false, hint: false, logo: lidVisible ? current.logo : 'none' as const }),
+      ...(exploded && { dragEmpty: 'view' as const, pointerTurns: false }),
     };
-  }, [settings, isMember, transCore, animationMode, speedActive, exploded]);
+  }, [settings, isMember, transCore, animationMode, speedActive, exploded, inspecting, lidVisible]);
   const renderSettingsRef = useRef(renderSettings);
   useEffect(() => { renderSettingsRef.current = renderSettings; }, [renderSettings]);
 
@@ -823,13 +841,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const layoutBackView = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
-    const W = container.clientWidth;
-    const H = container.clientHeight;
-    const size = Math.round(Math.min(184, Math.max(104, Math.min(W, H) * 0.3)));
-    // 两个浮层(左上图像 / 右上背面小窗)必须同尺寸,所以尺寸只从这里出一次,
-    // 落成画布上的 CSS 变量,两个框各自 width/height 取它 —— 图像浮层是按需挂载的,
-    // 走变量就不用关心它和这次 layout 的先后。
-    container.style.setProperty('--sim-float-size', `${size}px`);
+    const size = layoutSimOverlay(container);
     if (backSizeRef.current !== size) {
       backSizeRef.current = size;
       backViewRef.current?.setSize(size);
@@ -893,6 +905,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       () => world.disposeSphereCube(),
       () => world.hands?.dispose(),
       () => world.controller?.stop(),
+      () => {
+        if (swapTweenRef.current) tweener.cancel(swapTweenRef.current);
+        swapTweenRef.current = null;
+      },
     );
     const handRecorder = diagnosticsModule ? new diagnosticsModule.UContactRecorder(() =>
       (world.puzzleKind === 2 || world.puzzleKind === 3 || world.puzzleKind === 4) ? world.cube as import('./engine/nxn/cube').default : null) : null;
@@ -1548,7 +1564,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (hintsAnimating) world.dirty = true;
       // Scrubbed poses are evaluated synchronously. Keep visibility fades
       // working while inspecting a frame or toggling the hand model.
-      if (world.hands && (world.controller.releasePlaybackFrame ? world.hands.tickFade(dt) : world.tickHands(dt, now))) {
+      // The formula clock also advances turns when no hand rig has been loaded.
+      if (world.controller.releasePlaybackFrame ? world.hands?.tickFade(dt) : world.tickHands(dt, now)) {
         world.dirty = true;
       }
       if (world.dirty || world.cube.dirty) {
@@ -1774,9 +1791,15 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   useEffect(() => {
     const world = worldRef.current;
     if (!speedCube || !world || world.puzzleKind !== puzzleParam) return;
-    setSpeedCube(world.cube as SpeedPuzzle, { finish: speedCube.finish, spread: speedCube.spread / 100 });
+    const cube = world.cube as SpeedPuzzle;
+    setSpeedCube(cube, { ...speedCube, spread: speedCube.spread / 100 });
     world.dirty = true;
-  }, [speedCube, puzzleParam, worldTick]);
+    const { maglev } = speedCube;
+    if (!maglev) return;
+    dials.sync(maglev);
+    return dials.bind('model', pose => previewMaglevDials(cube, { ...maglev, ...pose }));
+  }, [speedCube, puzzleParam, worldTick, dials]);
+  useEffect(() => () => dials.dispose(), [dials]);
 
   // Re-layout the back-view window and force a
   // repaint when the toggle flips, the puzzle engine changes, or the world is
@@ -1830,47 +1853,31 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const handleSwapView = useCallback(() => {
     const world = worldRef.current;
     if (!world) return;
-    if (swapTweenRef.current) {
-      tweener.finish(swapTweenRef.current);
-      swapTweenRef.current = null;
-    }
-    const begin = world.scene.rotation.y;
-    const end = begin + Math.PI;
-    swapTweenRef.current = tweener.tween(begin, end, 16, (v) => {
-      const w = worldRef.current;
-      if (!w) { swapTweenRef.current = null; return true; }
-      w.scene.rotation.y = v;
-      w.scene.updateMatrix();
-      w.dirty = true;
-      if (v >= end) {
-        swapTweenRef.current = null;
-        // 'orbit' mode folds any ±90° view excess into real y moves as the user
-        // drags past it (foldViewIntoTurns, via onOrbit) — a swap's 180° flip is no
-        // different, so fold it here too instead of leaving scene.rotation.y
-        // sitting out of range: otherwise the *next* background drag, however
-        // tiny, would silently absorb this whole leftover swing into a spurious
-        // recorded move the user never actually dragged. Instant (fast=true)
-        // compensating twists keep the view visually unchanged — same trick
-        // onOrbit already relies on mid-drag. 'rotate' mode never reads
-        // scene.rotation (it derives whole-cube turns from raw pixel deltas), so
-        // it needs no reconciliation; 'view' mode never commits moves at all.
-        const cube = asNxN(w);
-        if (cube && renderSettingsRef.current.dragEmpty === 'orbit') {
-          foldViewIntoTurns(w, {
-            y: {
-              quantum: Math.PI / 2,
-              commit: (positive) => {
-                w.controller.clearFrozen();
-                const action = new TwistAction('y', positive, 1);
-                cube.twister.twist(action, true, true);
-                userMoveRef.current?.(action);
-              },
+    swapSimView(world, swapTweenRef, w => {
+      // 'orbit' mode folds any ±90° view excess into real y moves as the user
+      // drags past it (foldViewIntoTurns, via onOrbit) — a swap's 180° flip is no
+      // different, so fold it here too instead of leaving scene.rotation.y
+      // sitting out of range: otherwise the *next* background drag, however
+      // tiny, would silently absorb this whole leftover swing into a spurious
+      // recorded move the user never actually dragged. Instant (fast=true)
+      // compensating twists keep the view visually unchanged — same trick
+      // onOrbit already relies on mid-drag. 'rotate' mode never reads
+      // scene.rotation (it derives whole-cube turns from raw pixel deltas), so
+      // it needs no reconciliation; 'view' mode never commits moves at all.
+      const cube = asNxN(w);
+      if (cube && renderSettingsRef.current.dragEmpty === 'orbit') {
+        foldViewIntoTurns(w, {
+          y: {
+            quantum: Math.PI / 2,
+            commit: (positive) => {
+              w.controller.clearFrozen();
+              const action = new TwistAction('y', positive, 1);
+              cube.twister.twist(action, true, true);
+              userMoveRef.current?.(action);
             },
-          });
-        }
-        return true;
+          },
+        });
       }
-      return false;
     });
   }, []);
 
@@ -2284,7 +2291,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           // Sample the last rendered frame so the probe itself cannot keep the
           // scene signature changing while the cube is at rest.
           if (!speedCube) world.scene.updateMatrixWorld(true);
-          const surface = speedCube ? `speed|${speedCube.finish}|${speedCube.spread}` : `rooms|${settings.roomTheme}`;
+          const surface = speedCube ? `speed|${JSON.stringify(speedCube)}` : `rooms|${settings.roomTheme}`;
           const sig = `${surface}|${simSceneSignature(world)}`;
           if (sig !== lastSig) { lastSig = sig; stable = 0; return; }
           if (stable < 1) { stable++; return; }
@@ -2598,26 +2605,16 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     <div ref={pageRef} hidden={!active} className={`sim-page${fullscreen && animationMode ? ' sim-page--fullscreen' : ''}${panelExpanded ? ' sim-page--panel-expanded' : ''}`} data-finger-lesson={showLesson || undefined} data-board-bg={settings.boardBg} data-workspace={animationMode ? 'sim' : 'draw'} data-draw-source={captureMode ? 'state' : undefined}>
       <header className="sim-header">
         <PageHeading titleClassName="sim-title">{t('模拟', 'Sim')}</PageHeading>
-        <div className="sim-project-controls">
+        <div className="sim-project-controls"
+          data-custom-order={typeof selectedPuzzle === 'number' && (selectedPuzzle < 2 || selectedPuzzle > 7) ? selectedPuzzle : undefined}>
           <PuzzleTypeSelect
-            value={typeof selectedPuzzle === 'number' ? 'nxn' : selectedPuzzle}
+            value={selectedPuzzle}
             isZh={i18n.language.startsWith('zh')}
             allowedValues={drawMode ? DRAW_PUZZLES : undefined}
-            onChange={(value) => selectPuzzle(value === 'nxn' ? (drawMode ? drawOrder : order) : value as SimPuzzle)}
+            minOrder={drawMode ? 2 : NXN_ORDER_MIN}
+            maxOrder={drawMode ? 20 : NXN_ORDER_MAX}
+            onChange={selectPuzzle}
           />
-          {typeof selectedPuzzle === 'number' && (
-            <label className="sim-order-label">
-              <span>{t('阶数', 'Order')}</span>
-              <NxNOrderInput
-                className="sim-order-input"
-                value={selectedPuzzle}
-                min={drawMode ? 2 : NXN_ORDER_MIN}
-                max={drawMode ? 20 : NXN_ORDER_MAX}
-                onCommit={selectPuzzle}
-                aria-label={t('阶数', 'Order')}
-              />
-            </label>
-          )}
         </div>
         {active && <SimMenuSelect
           ariaLabel={t('工作模式', 'Workspace mode')}
@@ -2643,6 +2640,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         {animationMode && (puzzleKind === 2 || puzzleKind === 3 || puzzleKind === 4) && <AppLink href={puzzleKind === 3 ? '/sim/grips' : '/sim/grips?order=' + puzzleKind} prefetch={false} className="sim-open-recon">
           {t('起手与手法', 'Grip & turn atlas')}
         </AppLink>}
+        {animationMode && resolveCaps(puzzleKind, selectedRenderer, exploded, speedCube?.uncap).supports.hands && (
+          <AppLink className="sim-open-recon" href={`/sim/hand?tone=${settings.skinTone}`} prefetch={false} target="_blank" rel="noopener">
+            {t('手部调试', 'Hand Studio')}
+          </AppLink>
+        )}
         <div className="sim-spacer" />
         {reconLink}
       </header>
@@ -2656,39 +2658,45 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       )}
 
       <div className="sim-body" style={{ display: drawMode ? 'none' : undefined }} aria-hidden={drawMode}>
-        <div className="sim-stage" data-player-fullscreen-surface={active && animationMode ? '' : undefined}>
-        {/* ResizeDivider also uses label as its native title. Name it via aria-labelledby. */}
-        <span hidden id={resizeLabelId}>{resizeLabel}</span>
-        <Tooltip content={resizeLabel}>{tip => <ResizeDivider {...tip} className="sim-pane-divider" direction={-1}
-          label="" aria-labelledby={resizeLabelId}
-          getSize={element => element.closest('.sim-body')?.querySelector('.sim-side')?.getBoundingClientRect().width ?? 0}
-          onResize={(element, requested) => {
-            const body = element.closest<HTMLElement>('.sim-body');
-            if (!body) return;
-            const width = Math.max(280, Math.min(requested, body.clientWidth - 240));
-            body.style.setProperty('--sim-side-width', `${width / body.clientWidth * 100}%`);
-            return width;
-          }} />}</Tooltip>
-        {roomsActive && <div className="sim-room-toolbar">
-          <SimMenuSelect
-            ariaLabel={t('立体房间主题', '3D room theme')}
-            value={settings.roomTheme}
-            items={[
-              ...ROOM_THEMES.map(theme => ({ value: theme.id, label: t(theme.zh, theme.en) })),
-              { value: 'off', label: t('普通色块', 'Classic colors') },
-            ]}
-            onChange={value => handleSettingsChange({ ...settings, roomTheme: normalizeRoomTheme(value) })}
-          />
-        </div>}
-        <div
-          // puzzle-art:柔和度的统一钩子(见 globals.css)。挂在 wrap 而不是 3D canvas
-          // 或 SimCubeNet 上 —— 它把两者都包住,一层 filter 就够,不会叠加两次。
-          className={`sim-canvas-wrap puzzle-art${flatMode ? ' sim-canvas-wrap--net' : ''}${imgSwapActive ? ' sim-canvas-wrap--imgswap' : ''}`}
-          ref={containerRef}
+        <SimAnimationPanel
+          active={active && animationMode} containerRef={containerRef} boardBg={settings.boardBg}
+          flat={flatMode} imageSwapped={imgSwapActive} playbackRef={setPlaybackSlot}
           onMouseDownCapture={(event) => {
             if (event.detail === 1) firstBlankPress.current = isBlankCanvasPress(event);
           }}
           onDoubleClick={resetOnBlankDoubleClick}
+          backFrameRef={twisty ? undefined : backFrameRef}
+          showFrame={showBackViewFrame && !showLesson} backView={settings.backView}
+          onSwap={handleSwapView} onHide={() => setSettings(prev => ({ ...prev, backView: false }))}
+          belowCanvas={!animationMode && <div className="sim-canvas-tools">
+            <div className="sim-bg-overlay" ref={setBgSlot} />
+            <div className="sim-capture-stage-slot" ref={setCaptureStickeringSlot} />
+          </div>}
+          beforeCanvas={<>
+            {/* ResizeDivider also uses label as its native title. Name it via aria-labelledby. */}
+            <span hidden id={resizeLabelId}>{resizeLabel}</span>
+            <Tooltip content={resizeLabel}>{tip => <ResizeDivider {...tip} className="sim-pane-divider" direction={-1}
+              label="" aria-labelledby={resizeLabelId}
+              getSize={element => element.closest('.sim-body')?.querySelector('.sim-side')?.getBoundingClientRect().width ?? 0}
+              onResize={(element, requested) => {
+                const body = element.closest<HTMLElement>('.sim-body');
+                if (!body) return;
+                const width = Math.max(280, Math.min(requested, body.clientWidth - 240));
+                body.style.setProperty('--sim-side-width', `${width / body.clientWidth * 100}%`);
+                return width;
+              }} />}</Tooltip>
+            {roomsActive && <div className="sim-room-toolbar">
+              <SimMenuSelect
+                ariaLabel={t('立体房间主题', '3D room theme')}
+                value={settings.roomTheme}
+                items={[
+                  ...ROOM_THEMES.map(theme => ({ value: theme.id, label: t(theme.zh, theme.en) })),
+                  { value: 'off', label: t('普通色块', 'Classic colors') },
+                ]}
+                onChange={value => handleSettingsChange({ ...settings, roomTheme: normalizeRoomTheme(value) })}
+              />
+            </div>}
+          </>}
         >
           <div className="sim-finger-lesson-slot" ref={setLessonSlot} />
           {engineFailed && !twisty && !drawMode && <AppFailure onRetry={() => setEngineAttempt(attempt => attempt + 1)} />}
@@ -2779,51 +2787,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
               </button>}</Tooltip>
             )}
           </div>
-          {/* Back-view window for the cuber engine (NxN / SQ1). Always mounted
-              while the cuber engine is active so the second renderer's canvas
-              stays attached across toggles; visibility flips with the setting.
-              Twisty puzzles use cubing.js native backView instead. */}
-          {!twisty && (
-            <div
-              ref={backFrameRef}
-              className="sim-backview"
-              style={{ display: showBackViewFrame && !showLesson ? 'block' : 'none', visibility: settings.backView ? undefined : 'hidden' }}
-              aria-hidden
-            />
-          )}
-          {/* Swap main view ↔ back-view mini window. Only while the cuber engine
-              back-view is on (NxN / SQ1); twisty puzzles use cubing.js native
-              back-view and aren't covered here. */}
-          {animationMode && !showLesson && !twisty && !flatMode && settings.backView && (
-            <Tooltip placement="bottom" content={t('交换主视图与背面视图', 'Swap main / back view')}>{tip => <button {...tip}
-              type="button"
-              className="sim-backview-swap"
-              onClick={handleSwapView}
-              aria-label={t('交换主视图与背面视图', 'Swap main / back view')}
-            >
-              <ArrowLeftRight size={14} />
-            </button>}</Tooltip>
-          )}
-          {/* 背面小窗的关闭钮 —— 与图像浮层那个同款,钉在小窗右上内角。小窗自身
-              pointer-events:none,按钮在 .sim-float-close 里自带 auto。 */}
-          {animationMode && !showLesson && !twisty && !flatMode && settings.backView && (
-            <Tooltip content={t('关闭背面视图', 'Hide back view')}>{tip => <button {...tip}
-              type="button"
-              className="sim-float-close sim-float-close--backview"
-              onClick={() => setSettings((prev) => ({ ...prev, backView: false }))}
-              aria-label={t('关闭背面视图', 'Hide back view')}
-            >
-              <X size={12} />
-            </button>}</Tooltip>
-          )}
-        </div>
-          {/* Shared adjustment row below the canvas. */}
-          {!animationMode && <div className="sim-canvas-tools">
-            <div className="sim-bg-overlay" ref={setBgSlot} />
-            <div className="sim-capture-stage-slot" ref={setCaptureStickeringSlot} />
-          </div>}
-        <div className="sim-playback-under" ref={setPlaybackSlot} />
-        </div>
+        </SimAnimationPanel>
 
         <aside className="sim-side" data-site-surface="panel" id={panelId}>
           {puzzleParam === 'custom' && (
@@ -2866,7 +2830,21 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             onKilominxNotationChange={setKilominxNotation}
             onCopyLink={copySimLink}
             renderer={selectedRenderer}
-            speedCube={speedCube && { ...speedCube, onSpreadChange: spread => { void setQuery({ spread }); } }}
+            speedCube={speedCube && {
+              ...speedCube, dials,
+              onSpreadChange: spread => { void setQuery({ spread }); },
+              onPartChange: part => { void setQuery({ part: part ?? null }); },
+              onMaglevChange: (settings, uncap, spread) => {
+                void setQuery({
+                  travel: settings.travel === MAGLEV_DEFAULT.travel ? null : settings.travel,
+                  tension: settings.tension === MAGLEV_DEFAULT.tension ? null : settings.tension,
+                  magnet: settings.magnet === MAGLEV_DEFAULT.magnet ? null : settings.magnet,
+                  repulsion: settings.repulsion ? null : '0',
+                  ...(uncap !== undefined && { uncap: uncap ? '1' as const : null }),
+                  ...(spread !== undefined && { spread: spread || null, part: null }),
+                });
+              },
+            }}
             onRendererChange={handleRendererChange}
             showLesson={showLesson}
             onLessonActive={setShowLesson}
@@ -2882,21 +2860,9 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             appearanceOpen={openPanel === 'appearance'}
             onAppearanceToggle={() => setOpenPanel(panel => panel === 'appearance' ? null : 'appearance')}
             bgSlot={bgSlot}
-            fullscreenButton={
-              <Tooltip content={fullscreen ? t('退出全屏', 'Exit fullscreen') : t('全屏魔方', 'Fullscreen cube')}>{tip => <button {...tip}
-                type="button"
-                className="playback-bar-btn"
-                onClick={() => runPlayerFullscreenTransition(() => setFullscreen(value => !value))}
-                aria-label={fullscreen ? t('退出全屏', 'Exit fullscreen') : t('全屏魔方', 'Fullscreen cube')}
-              >
-                {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              </button>}</Tooltip>
-            }
-            backViewButton={!flatMode ? (
-              <PlaybackBackViewButton buttonRef={backViewButtonRef} visible={settings.backView} toggle
-                onClick={() => setSettings(prev => resolveBackViewOptions({ ...prev, backView: !prev.backView }))}
-                showLabel={t('显示背面视图', 'Show back view')} hideLabel={t('关闭背面视图', 'Hide back view')} />
-            ) : null}
+            fullscreenButton={<SimFullscreenButton fullscreen={fullscreen} setFullscreen={setFullscreen} />}
+            backViewButton={!flatMode && <SimBackViewButton buttonRef={backViewButtonRef}
+              settings={settings} onSettingsChange={setSettings} />}
             stickering={query.stickering}
             onStickeringChange={onStickeringChange}
             stickeringRot={query.stickeringRot}

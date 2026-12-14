@@ -290,7 +290,7 @@
 .sim-puzzle-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px;
 }
 .sim-puzzle-section-grow {
@@ -1560,20 +1560,21 @@
 .sim-view-tools .playback-bar-btn,
 .sim-view-tools .compact-select-trigger.sim-player-mode { font-size: 14px; }
 
+.sim-stage-controls[data-compact] .playback-bar-controls {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) max-content;
+  gap: 2px;
+}
+.sim-stage-controls[data-compact] .playback-bar-controls > .playback-bar-btn { min-width: 0; }
+.sim-playback-settings-panel .sim-playback-speed { width: 100%; }
+
 /* Touch phones: secondary view/speed controls live in the existing settings
    popover, leaving one aligned transport row and a larger canvas. */
 @media (pointer: coarse) and (max-width: 767px),
        (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-height: 600px) {
   .sim-playback-under { padding: 4px 8px; }
-  .sim-stage-controls .playback-bar-controls {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) max-content;
-    gap: 2px;
-  }
   .sim-stage-controls .playback-bar-btn,
   .sim-playback-settings > button { min-width: 44px; min-height: 44px; padding-inline: 6px; }
-  .sim-playback-settings-panel .sim-playback-speed { width: 100%; }
-  .sim-stage-controls .playback-bar-controls > .playback-bar-btn { min-width: 0; }
   .sim-playback-settings-panel .sim-view-tools .playback-bar-btn,
   .sim-playback-settings-panel .sim-color-select-trigger,
   .sim-playback-settings-panel .compact-select-trigger { min-width: 44px; min-height: 44px; }

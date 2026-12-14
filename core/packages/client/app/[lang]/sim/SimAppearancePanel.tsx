@@ -1,10 +1,10 @@
 'use client';
 
+import MaglevControls from './MaglevControls';
 import SimMenuSelect from './SimMenuSelect';
 import { Tooltip } from '@/components/Tooltip';
 import MoreToggle from '@/components/MoreToggle';
-import { ArrowUpRight, SlidersHorizontal } from '@app-foundation/icons/lucide';
-import AppLink from '@/components/AppLink';
+import { SlidersHorizontal } from '@app-foundation/icons/lucide';
 import CollapsibleSection from './CollapsibleSection';
 import SimAppearancePresets from './SimAppearancePresets';
 import PictureCubeEditor, { PictureFaceMiniNet } from './PictureCubeEditor';
@@ -16,7 +16,7 @@ import type HandsRig from './engine/hands/handsRig';
 import type { HandsLoadState } from './engine/hands/handsRig';
 import { SKIN_TONES, type SkinTone } from './engine/hands/skinTone';
 import { GHOST_DEFAULT_FACE_COLORS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
-import { Slider, ValueField, OrbitPad, Toggle, resetWorldView, DEFAULT_FACE_COLORS, MIRROR_DEFAULT_COLOR, persistPictureFaces, saveSettings, cuberLightingActive, type SimSettings, type SimBoardBg, type SliderUnit } from './SettingDrawer';
+import { Slider, ValueField, OrbitPad, Toggle, resetWorldView, DEFAULT_FACE_COLORS, MIRROR_DEFAULT_COLOR, persistPictureFaces, saveSettings, cuberLightingActive, type SimSettings, type SliderUnit } from './SettingDrawer';
 import { CUBER_APPEARANCE } from './engine/define';
 import { useRequireMembership } from '@/hooks/useRequireMembership';
 import { useAuthUser } from '@/lib/auth-store';
@@ -24,7 +24,7 @@ import { defaultPlatonicColorSchemes } from '@/lib/puzzle-geometry/colors';
 import { fileToLogoDataUrl } from './engine/nxn/logo';
 import { countPictureFaces, fileToPictureFaceDataUrl, type PictureFaces } from './engine/nxn/pictureCube';
 import { resolveCaps, type SimRenderer, type SimRendererChange, type SpeedCubeControls } from './simCaps';
-import SwatchCell, { SwatchPopup } from './SwatchCell';
+import SwatchCell, { SimBackground, SwatchPopup } from './SwatchCell';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
 import type { SimPuzzle } from './puzzleOptions';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -348,8 +348,8 @@ export default function SimAppearancePanel({
 }) {
   // Both workspaces share this panel. simCaps decides which controls are supported
   // by the current puzzle and renderer; unsupported controls stay out of the UI.
-  const exploded = !!speedCube?.spread;
-  const caps = resolveCaps(puzzleKind, renderer, exploded);
+  const exploded = !!(speedCube?.spread || speedCube?.part);
+  const caps = resolveCaps(puzzleKind, renderer, exploded, speedCube?.uncap);
   const handsEnabled = caps.supports.hands && settings.hands === true;
   const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
   const nailsVisible = !skeletonVisible && settings.showNails !== false;
@@ -527,45 +527,12 @@ export default function SimAppearancePanel({
     }
   };
 
-  // 背景(BG)选择器:复用内核色那套弹出色块选择器(SwatchPopup),trigger 显当前
-  // 背景,点开弹 5 档可视色块。原先埋在设置面板开关行,现 portal 到画布左下角浮层
-  // (.sim-bg-overlay),贴着大图 —— 背景是画布属性,控件搬到画布上更直觉。
-  // 只留色块,不带文字标签 —— 色块本身就说明是什么(title 兜 a11y / 悬停提示)。
-  const bgSelector = (
-    <>
-      <SwatchPopup
-        title={t('背景', 'Background')}
-        trigger={<span className={`sim-swatch-box sim-bg-box--${settings.boardBg}`} />}
-      >
-        {(close) =>
-          ([
-            ['auto', t('跟随主题', 'Theme')],
-            ['white', t('纯白', 'White')],
-            ['dark', t('深灰', 'Dark')],
-            ['checkerDark', t('深色棋盘', 'Dark grid')],
-            ['checkerLight', t('浅色棋盘', 'Light grid')],
-          ] as [SimBoardBg, string][]).map(([value, label]) => (
-            <Tooltip key={value} content={label}>{tip => <button {...tip}
-              type="button"
-              className={'sim-swatch' + (settings.boardBg === value ? ' active' : '')}
-              aria-label={label}
-              aria-pressed={settings.boardBg === value}
-              onClick={() => { set('boardBg', value); close(); }}
-            >
-              <span className={`sim-swatch-box sim-bg-box--${value}`} />
-            </button>}</Tooltip>
-          ))
-        }
-      </SwatchPopup>
-    </>
-  );
-
   return (
     <CollapsibleSection className="sim-settings-section" open={open} onToggle={onToggle} icon={SlidersHorizontal} label={t('外观与操作', 'Appearance & interaction')} keepMounted>
       <section className="sim-puzzle">
       {/* 背景选择器浮层 —— portal 到画布左下角(SimPage 的 .sim-bg-overlay)。slot 未
           挂载(SimPage 恒提供)前不渲染。 */}
-      {bgSlot && createPortal(<div className="sim-bg-overlay-inner">{bgSelector}</div>, bgSlot)}
+      {bgSlot && createPortal(<SimBackground value={settings.boardBg} onChange={value => set('boardBg', value)} />, bgSlot)}
         <div className="sim-puzzle-body">
           <div className="sim-puzzle-row">
             {caps.hasRendererChoice && onRendererChange && (
@@ -597,11 +564,20 @@ export default function SimAppearancePanel({
                 )}
               </div>
             )}
+            {caps.supports.turnSound && !speedCube?.part && (
+              <Toggle label={t('转动声', 'Turn sounds')} value={settings.turnSound}
+                onChange={enabled => set('turnSound', enabled)}
+                tooltip={t('手拧、按键或播放公式时发出转动声', 'Play sounds when dragging a layer, using the keyboard or playing an algorithm')} />
+            )}
           </div>
 
+          {speedCube?.maglev && <MaglevControls controls={speedCube}
+            holdPartial={settings.holdPartialTurn} onHoldChange={enabled => set('holdPartialTurn', enabled)}
+            pointerTurns={settings.pointerTurns !== false} onEnableTurns={() => set('pointerTurns', true)}
+          />}
           <div className="sim-view-settings" data-speed-cube={speedCube ? true : undefined}>
           <div className="sim-puzzle-sliders">
-            {speedCube && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}
+            {speedCube && speedCube.part !== 'core' && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}
               onChange={speedCube.onSpreadChange} unit={UNIT_SPREAD}
               title={t('拆开查看内部结构', 'Separate the pieces to inspect the mechanism')} />}
             {caps.supports.sensitivity && (<Slider label={t('灵敏度', 'Sensitivity')} value={settings.sensitivity} onChange={(v) => set('sensitivity', v)} disabled={!caps.supports.sensitivity} unit={UNIT_SENS}
@@ -631,7 +607,9 @@ export default function SimAppearancePanel({
             <small>{t('点按针脚，拖动四角拨轮。', 'Tap a pin and drag a corner wheel.')}</small>
           )}
           {exploded && <div className="sim-spread-tools">
-            <small role="status">{puzzleKind === 'clock'
+            <small role="status">{speedCube?.part
+              ? t('拖动可旋转零件。', 'Drag to rotate the part.')
+              : puzzleKind === 'clock'
               ? t('拖动可转动视角，播放公式可查看齿轮联动。', 'Drag to orbit. Play an algorithm to see the gears move.')
               : t('拆解时拖动只转视角，仍可用键盘和公式转动魔方。', 'Drag to orbit. Use the keyboard or play an algorithm to turn the cube.')}
             </small>
@@ -673,11 +651,10 @@ export default function SimAppearancePanel({
                 : hint(caps.supports.faceLabels) ?? (puzzleKind === 'sphere'
                   ? t('三阶逻辑面的辅助方位提示', 'Auxiliary labels for the logical 3×3 faces') : undefined)}
             />)}
-            {/* 背景(BG)选择器已移到画布左下角浮层(见本组件顶部 bgSelector + SimPage
-                的 .sim-bg-overlay),不再占开关行。 */}
-            {/* 顶面 U 中心 logo:无 / 网站 / 自定义上传。仅 NxN 奇数阶有正中心块时实际显示
+
+            {/* 顶面 U 中心 logo:无 / 网站 / GAN / 自定义上传。仅 NxN 奇数阶有正中心块时实际显示
                 (偶数阶 / 非 NxN 引擎里 setLogo 自动隐藏)。选「自定义」开文件选择器。 */}
-            {caps.supports.logo && (<div className="sim-logo-setting">
+            {caps.supports.logo && !speedCube?.part && (<div className="sim-logo-setting">
               <div className="sim-toggle">
                 <span>logo</span>
                 <SimMenuSelect
@@ -685,6 +662,7 @@ export default function SimAppearancePanel({
                   items={[
                     { value: 'none', label: t('无', 'None') },
                     { value: 'site', label: t('魔方根', 'CubeRoot') },
+                    { value: 'gan', label: 'GAN' },
                     { value: 'custom', label: canUseCustomLogo ? t('自定义', 'Custom') : t('自定义（会员）', 'Custom (members)') },
                   ]}
                   value={settings.logo === 'custom' && !canUseCustomLogo ? 'none' : settings.logo}
@@ -804,12 +782,7 @@ export default function SimAppearancePanel({
           <details className="sim-puzzle-debug">
             <MoreToggle as="summary">{t('结构与调试', 'Structure & diagnostics')}</MoreToggle>
             <div className="sim-puzzle-debug-toggles">
-              {caps.supports.hands && (
-                <AppLink className="sim-toggle" href={`/sim/hand?tone=${settings.skinTone}`} prefetch={false} target="_blank" rel="noopener">
-                  <span>{t('手部调试', 'Hand Studio')}</span><ArrowUpRight size={16} />
-                </AppLink>
-              )}
-              {caps.supports.holdPartialTurn && (<Toggle label={t('半转停', 'Hold partial turn')} value={settings.holdPartialTurn} onChange={(v) => set('holdPartialTurn', v)} disabled={!caps.supports.holdPartialTurn} title={hint(caps.supports.holdPartialTurn)} />)}
+              {caps.supports.holdPartialTurn && !speedCube?.maglev && (<Toggle label={t('半转停', 'Hold partial turn')} value={settings.holdPartialTurn} onChange={(v) => set('holdPartialTurn', v)} disabled={!caps.supports.holdPartialTurn} title={hint(caps.supports.holdPartialTurn)} />)}
               {caps.supports.structureColor && (<Toggle label={t('结构着色', 'Structure colors')} value={settings.debugStructureColor} onChange={(v) => set('debugStructureColor', v)} disabled={!caps.supports.structureColor} title={hint(caps.supports.structureColor)} />)}
               {/* SMPL-X 全身:藏拼图与手,只看原版 SMPL-X neutral T-pose 人体(手/臂比例上游真值)。
                   资产逐机转换(convert-mano.py),缺失时开了也无效果 —— 不灰,调试自担。

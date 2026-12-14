@@ -1,7 +1,7 @@
 /**
  * logo — 顶面 U 中心 logo 贴图 for the NxN cube。
  *
- * 仅奇数阶有正中心块 → 在 U 面中心块顶面贴一张透明贴图(本站 logo 或用户上传)。
+ * 仅奇数阶有正中心块 → 在 U 面中心块顶面贴一张透明贴图(预设或用户上传)。
  * 偶数阶 / 非 NxN 无中心 → 不显示(caller 传 null 或 setLogo 内部按奇偶 gate)。
  *
  * 贴图按 src 缓存(同一来源只 load 一次);load 完成回调 onReady() 触发 world 重渲染。
@@ -11,9 +11,11 @@ import * as THREE from 'three';
 /** 本站 logo 资源(public/icons/CubeRoot.png,∛ + 红蓝 3×3 格,透明底深色符号,贴白色中心块清晰)。 */
 export const SITE_LOGO_SRC = '/icons/CubeRoot.png?v=r21';
 
+export const GAN_LOGO_SRC = '/images/brands/gan-color.png';
+
 const _cache = new Map<string, THREE.Texture>();
 
-/** 取(并缓存)logo 贴图。src = SITE_LOGO_SRC 或上传图的 data URL。
+/** 取(并缓存)logo 贴图。src 为预设图片路径或上传图的 data URL。
  *  贴图立即返回(图片异步 decode),decode 完调 onReady()(→ world.dirty 重渲染)。 */
 export function loadLogoTexture(src: string, onReady: () => void): THREE.Texture {
   const cached = _cache.get(src);

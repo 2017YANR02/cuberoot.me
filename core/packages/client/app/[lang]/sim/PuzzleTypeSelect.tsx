@@ -1,26 +1,43 @@
 'use client';
 
+import { NxNOrderInputRow } from '@/components/NxNOrderInput';
+import { eventIconClass } from '@/components/EventIcon/EventIcon';
+import { eventDisplayName } from '@/lib/wca-events';
 import { tr } from '@/i18n/tr';
 import PuzzlePicker, { type PuzzlePickerGroup, type PuzzlePickerItem } from '@/components/PuzzlePicker/PuzzlePicker';
-import { groupSimPuzzleOptions, type SimPuzzleTypeOption } from './puzzleOptions';
+import { groupSimPuzzleOptions, type SimPuzzle, type SimPuzzleTypeOption } from './puzzleOptions';
 
-export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, showName = false }: {
-  value: string;
-  onChange: (v: string) => void;
+const presets = [2, 3, 4, 5, 6, 7];
+
+export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, minOrder, maxOrder, showName = false }: {
+  value: SimPuzzle;
+  onChange: (v: SimPuzzle) => void;
   isZh: boolean;
-  /** Optional subset for another /sim tool that shares this selector. */
   allowedValues?: readonly string[];
+  minOrder: number;
+  maxOrder: number;
   showName?: boolean;
 }) {
   const catalog = groupSimPuzzleOptions(allowedValues);
   const options = catalog.flatMap(group => group.options);
-  const current = options.find((option) => option.value === value) ?? options[0];
+  const orderItem = (n: number) => {
+    const event = presets.includes(n) ? String(n).repeat(3) : `nxn${n}`;
+    return {
+      id: String(n), parentId: 'nxn', label: eventDisplayName(event, isZh),
+      iconClass: eventIconClass(event),
+      searchText: `${eventDisplayName(event, true)} ${eventDisplayName(event, false)} ${n}x${n}`,
+    };
+  };
+  const resolveOrder = (id: string) => {
+    const n = Number(id);
+    if (/^\d+$/.test(id) && n >= minOrder && n <= maxOrder) return orderItem(n);
+  };
   const toItem = (option: SimPuzzleTypeOption): PuzzlePickerItem => ({
-      id: option.value,
-      searchText: `${option.labelEn} ${option.labelZh} ${option.value}`,
-      label: [option.labelEn, option.labelZh][Number(isZh)],
-      iconClass: option.iconClass,
-      textLabel: option.textLabel,
+    id: option.value,
+    searchText: `${option.labelEn} ${option.labelZh} ${option.value}`,
+    label: [option.labelEn, option.labelZh][Number(isZh)],
+    iconClass: option.iconClass,
+    textLabel: option.textLabel,
   });
   const groups: PuzzlePickerGroup[] = [];
   const wca = catalog.find(group => group.id === 'wca');
@@ -32,7 +49,9 @@ export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, showNam
     const pinned = shortcut ? [...wca.options, fto] : wca.options;
     const label = shortcut ? tr({ zh: 'WCA 项目与 FTO', en: 'WCA events & FTO' })
       : [wca.labelEn, wca.labelZh][Number(isZh)];
-    groups.push({ id: wca.id, label, items: pinned.map(toItem) });
+    groups.push({ id: wca.id, label, items: pinned.map(option => option.value === 'nxn'
+      ? { ...toItem(option), children: presets.map(orderItem) }
+      : toItem(option)) });
   }
   const families = catalog.filter(group => group.submenu
     && !(wca && group.options.length === 1 && group.options[0] === fto));
@@ -52,6 +71,7 @@ export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, showNam
   return (
     <PuzzlePicker
       discovery={{
+        resolveItem: options.some(option => option.value === 'nxn') ? resolveOrder : undefined,
         storageKey: 'sim.puzzle-shortcuts',
         searchLabel: tr({ zh: '搜索项目名称 / 阶数', en: 'Search name / order' }),
         clearLabel: tr({ zh: '清除搜索', en: 'Clear search' }),
@@ -63,10 +83,15 @@ export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, showNam
         unfavoriteLabel: tr({ zh: '取消收藏当前项目', en: 'Unfavorite current puzzle' }),
       }}
       isZh={isZh}
-      selectedEvent={current?.value}
+      selectedEvent={String(value)}
       groups={groups}
       openSubmenuOnHover
-      onSelect={onChange}
+      showSubmenuHeading={false}
+      submenuFooter={(id, choose) => id === 'nxn' && (
+        <NxNOrderInputRow language={isZh ? 'zh' : 'en'} initial={typeof value === 'number' && !presets.includes(value) ? value : 8}
+          min={minOrder} max={maxOrder} choose={choose} />
+      )}
+      onSelect={id => onChange(/^\d+$/.test(id) ? Number(id) : id as SimPuzzle)}
       showTriggerIcon={!showName}
     />
   );

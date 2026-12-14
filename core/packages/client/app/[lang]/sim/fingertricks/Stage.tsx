@@ -6,6 +6,7 @@ import { useT } from '@/hooks/useT';
 import { CompactSelect } from '@/components/CompactSelect';
 import { handScene } from '../hand/handScene';
 import type { HandsLoadState } from '../engine/hands/handsRig';
+import type { StickeringMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import type { Plan } from './search';
 import { sequence } from './sequence';
 
@@ -16,7 +17,7 @@ const views = {
 } as const;
 type Angle = keyof typeof views;
 
-function mount(canvas: HTMLCanvasElement, report: (phase: Phase) => void) {
+function mount(canvas: HTMLCanvasElement, report: (phase: Phase) => void, initialAlg?: string) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   const camera = new PerspectiveCamera(31, 1, 1, 12000);
   const controls = new OrbitControls(camera, canvas);
@@ -25,7 +26,7 @@ function mount(canvas: HTMLCanvasElement, report: (phase: Phase) => void) {
   controls.minDistance = 165;
   controls.maxDistance = 5800;
   const { scene, rig, cube, prepare, shading, light } = handScene(camera);
-  const player = sequence(cube, rig);
+  const player = sequence(cube, rig, initialAlg);
   shading.isolated.value = false;
   shading.padWarmth.value = .35;
   light(0);
@@ -39,11 +40,25 @@ function mount(canvas: HTMLCanvasElement, report: (phase: Phase) => void) {
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function pose(plan: Plan, position: number) {
+    if (ready && current?.plan === plan && current.position === position) return;
     current = { plan, position };
     if (!ready) return;
     const ok = player.sample(plan, position);
     report(ok ? 'ready' : 'unavailable');
     invalidate();
+  }
+  function advance(dt: number) {
+    if (!current || !ready) return;
+    const position = player.advance(current.plan, current.position, dt);
+    if (position === null) {
+      report('unavailable');
+      return;
+    }
+    current.position = position;
+    // A hand can still be in motion while the playhead waits at a layer boundary.
+    if (frame) cancelAnimationFrame(frame);
+    draw();
+    return position;
   }
   function reset(view: Angle) {
     controls.target.set(0, 0, 0);
@@ -77,10 +92,15 @@ function mount(canvas: HTMLCanvasElement, report: (phase: Phase) => void) {
     report(phase);
     if (phase !== 'ready') return;
     prepare();
+    if (current && !player.sample(current.plan, current.position)) report('unavailable');
     ready = true;
-    if (current) pose(current.plan, current.position);
+    invalidate();
   });
-  return { pose, reset, dispose() {
+  return { pose, advance, reset, appearance(hint: boolean, mask: StickeringMaskFn | null) {
+    cube.instancedRenderer.hint = hint;
+    cube.instancedRenderer.setStickering(mask);
+    invalidate();
+  }, dispose() {
     unsubscribe();
     observer.disconnect();
     controls.dispose();
@@ -92,7 +112,15 @@ function mount(canvas: HTMLCanvasElement, report: (phase: Phase) => void) {
   } };
 }
 
-export function Stage({ plan, position, onReady }: { plan: Plan; position: number; onReady(ready: boolean): void }) {
+export function Stage({ plan, position, speed, onAdvance, onReady, initialAlg, hint = false, mask = null, playbackRun }: {
+  initialAlg?: string;
+  hint?: boolean;
+  mask?: StickeringMaskFn | null;
+  playbackRun?: number;
+  plan: Plan; position: number; speed: number;
+  onAdvance(position: number, playing: boolean): void;
+  onReady?(ready: boolean): void;
+}) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<ReturnType<typeof mount> | null>(null);
@@ -100,12 +128,36 @@ export function Stage({ plan, position, onReady }: { plan: Plan; position: numbe
   const [phase, setPhase] = useState<Phase>('loading');
   const [attempt, retry] = useState(0);
   useEffect(() => {
-    try { viewer.current = mount(canvas.current!, setPhase); }
+    try { viewer.current = mount(canvas.current!, setPhase, initialAlg); }
     catch { setPhase('webgl'); }
     return () => { viewer.current?.dispose(); viewer.current = null; };
-  }, [attempt]);
-  useEffect(() => { viewer.current?.pose(plan, position); }, [plan, position, attempt]);
-  useEffect(() => { onReady(phase === 'ready'); }, [phase, onReady]);
+  }, [attempt, initialAlg]);
+  useEffect(() => {
+    if (initialAlg !== undefined) viewer.current?.appearance(hint, mask);
+  }, [hint, mask, attempt, initialAlg]);
+  const cursor = useRef({ position, onAdvance });
+  useEffect(() => {
+    cursor.current = { position, onAdvance };
+    if (!speed) viewer.current?.pose(plan, position);
+  }, [plan, position, speed, onAdvance, attempt, initialAlg]);
+  useEffect(() => {
+    if (!speed || phase !== 'ready') return;
+    const stage = viewer.current!;
+    stage.pose(plan, cursor.current.position);
+    let frame = 0, previous = performance.now();
+    function tick(now: number) {
+      const dt = Math.max(0, Math.min(now - previous, 32)) * speed;
+      previous = now;
+      const pos = stage.advance(dt);
+      if (pos === undefined) return;
+      const playing = pos < plan.steps.length;
+      cursor.current.onAdvance(pos, playing);
+      if (playing) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [plan, speed, phase, attempt, initialAlg, playbackRun]);
+  useEffect(() => { onReady?.(phase === 'ready'); }, [phase, onReady]);
   const names = {
     perspective: t('右前方', 'Front right'), left: t('左侧', 'Left'), top: t('俯视', 'Top'),
     front: t('正面', 'Front'), right: t('右侧', 'Right'), back: t('背面', 'Back'),

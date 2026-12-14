@@ -39,7 +39,7 @@ export function oppositePushDirection(upper: NxnPlayItem, lower?: NxnPlayItem): 
   if ((upper.action.value === "U'" || upper.action.value === "U2'") && lower.action.value === 'D') return -1;
 }
 
-/** NxN 解法串 → 播放项(move + 换握记号)。坏 token 由 Alg 抛错,调用方 catch。
+/** NxN 解法串 → 播放项(move + 换手记号)。坏 token 由 Alg 抛错,调用方 catch。
  *  注释先剥(cleanForPlayer 在记号切分之后才跑,注释里的 ↑/↓/· 不能算步)。 */
 export function parseNxnItems(text: string): NxnPlayItem[] {
   const noComments = text.replace(/[′‘＇’]/g, "'")

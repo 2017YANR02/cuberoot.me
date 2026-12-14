@@ -6,7 +6,7 @@ import type { PinSpec } from "./handsRig";
  * 其余 clause 静默忽略(§7.4:写错的注解剥离后招式照播)。
  */
 
-/** 喂 cubing.js / 变换工具前整块剥除(先于换握/推法剥取,`U'p[…]` 先塌成 `U'p`)。 */
+/** 喂 cubing.js / 变换工具前整块剥除(先于换手/推法剥取,`U'p[…]` 先塌成 `U'p`)。 */
 export const stripFtnBlocks = (s: string): string => s.replace(/\[[^\]]*\]/g, "");
 
 /** FTN 注解 token:招式尾紧贴 `[...]`(块内暂不支持空白 —— 空白分隔的解析

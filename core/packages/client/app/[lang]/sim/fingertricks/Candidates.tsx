@@ -2,11 +2,13 @@ import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Check, LockKeyhole } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
 import { useT } from '@/hooks/useT';
-import { colorSide, label, gripLabel } from './labels';
+import { events, eventPosition } from './events';
+import { grips } from '../grips/catalog';
+import { colorSide, label, gripLabel, strokeInfo, face, regripCode, strokeCode } from './labels';
 import type { Plan, Locks } from './search';
 
-export const Candidates = memo(function Candidates({ plans, selected, locks, index, choose }: {
-  plans: Plan[]; selected: number; locks: Locks; index: number; choose(rank: number, index?: number): void;
+export const Candidates = memo(function Candidates({ yubi, activeSide, plans, selected, locks, index, choose }: {
+  yubi: boolean; activeSide?: string; plans: Plan[]; selected: number; locks: Locks; index: number; choose(rank: number, index?: number, target?: number): void;
 }) {
   const t = useT();
   const [highlight, toggle] = useState(true);
@@ -21,8 +23,8 @@ export const Candidates = memo(function Candidates({ plans, selected, locks, ind
   return <>
     <div className="ft-compare">
       <BoolToggle value={highlight} onChange={toggle} label={t('突出与首选的差异', 'Highlight differences')}/>
-      <span title={t('相对首选，按换握、转腕和手指恢复估算，不代表实测用时', 'Relative to the top pick. Estimated from regrips, wrist rotation and finger recovery.')}>
-        {t(`${plans.length} 套 · 估算代价 ↓`, `${plans.length} plan${plans.length === 1 ? '' : 's'} · Est. cost ↓`)}
+      <span title={t('相对首选，按换手、转腕和手指恢复估算，不代表实测用时', 'Relative to the top pick. Estimated from regrips, wrist rotation and finger recovery.')}>
+        {t(`${plans.length} 套 估算代价 ↓`, `${plans.length} plan${plans.length === 1 ? '' : 's'} Est. cost ↓`)}
       </span>
     </div>
     <div className="ft-results" ref={list}>
@@ -35,22 +37,32 @@ export const Candidates = memo(function Candidates({ plans, selected, locks, ind
           <button className="ft-rank" aria-pressed={selectedPlan} aria-label={title} onClick={() => choose(n)}>
             <b>{n + 1}</b>
             <strong>{n === 0 ? t('首选', 'Top pick') : t(`${changes} 步不同`, `${changes} different`)}</strong>
-            <span>{t(`${plan.changes} 次换握`, `${plan.changes} regrip${plan.changes === 1 ? '' : 's'}`)} · {t(`${plan.pauses} 次停顿`, `${plan.pauses} pause${plan.pauses === 1 ? '' : 's'}`)}</span>
+            <span>{t(`${plan.changes} 次换手`, `${plan.changes} regrip${plan.changes === 1 ? '' : 's'}`)}&ensp;{t(`${plan.pauses} 次停顿`, `${plan.pauses} pause${plan.pauses === 1 ? '' : 's'}`)}</span>
             {selectedPlan && <Check size={15}/>}
             <output>{!n ? t('基准', 'Base') : plan.score === first.score ? t('持平', 'Tie')
               : '+' + ((plan.score / first.score - 1) * 100).toFixed(1) + '%'}</output>
           </button>
           <div className="ft-steps">
-            {plan.steps.map((step, i) => {
+            {events(plan).map(column => {
+              const { step, index: i, side } = column;
+              const active = selectedPlan && i === index && activeSide === side;
+              if (side) {
+                const info = t('换手', 'Regrip') + ' ' + side + ' ' + face[step.before[side]] + ' → ' + face[step.entry[side]];
+                return <button key={i + side} data-side={side} title={info} aria-label={info}
+                  aria-current={active ? 'step' : undefined} onClick={() => choose(n, i, eventPosition(column))}>
+                  <b>{yubi ? '↻' : grips[step.entry[side]][2]}</b>
+                  <span>{yubi ? regripCode(side) : side === 'R' ? t('右换手', 'R RG') : t('左换手', 'L RG')}</span>
+                </button>;
+              }
               const different = n > 0 && first.steps[i].code !== step.code;
               const name = label(step, t);
-              const move = step.take.move;
-              return <button key={i} data-side={colorSide(step)} title={move + ' · ' + name}
-                aria-label={title + ' · ' + (i + 1) + ' · ' + move + ' · ' + name}
+              const move = step.notation;
+              return <button key={i} data-side={colorSide(step)} title={strokeInfo(step, t)}
+                aria-label={title + ' ' + (i + 1) + ' ' + move + ' ' + name}
                 data-dim={highlight && n > 0 && !different && !selectedPlan || undefined}
-                data-diff={highlight && different || undefined} aria-current={selectedPlan && i === index ? 'step' : undefined}
+                data-diff={highlight && different || undefined} aria-current={active ? 'step' : undefined}
                 onClick={() => choose(n, i)}>
-                <b>{move}{locks[i] && <LockKeyhole size={10}/>}</b><span>{label(step, t, true)}</span>
+                <b>{move}{locks[i] && <LockKeyhole size={10}/>}</b><span>{yubi ? strokeCode(step) : label(step, t, true)}</span>
               </button>;
             })}
           </div>

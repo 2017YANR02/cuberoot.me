@@ -67,7 +67,7 @@ export function EditPanel({ state, update, digits, studio, reading, undo, redo }
         items={HAND_DIGITS} getLabel={d => digits[d]} onChange={finger => update({ finger, joint: 'mid' })} />
       {state.tool === 'pole' ? <div className="hl-row hl-pole">
         {nudge('pole', -1)}
-        <span>{t('绕指根和落点旋转', 'Swivel around contact')} · 1°</span>
+        <span>{t('绕指根和落点旋转', 'Swivel around contact')} 1°</span>
         {nudge('pole', 1)}
       </div> : <LiquidGlassChips className="hl-joint" ariaLabel={t('选择关节', 'Select joint')} value={state.joint}
         items={joints} getLabel={j => jointNames[j]} onChange={joint => update({ joint })} />}

@@ -352,7 +352,7 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
   const nailChoices = choices.filter(choice => choice.nailOverlay);
   const columns = [
     { label: t('可直接做', 'Direct'), items: movesBySetup(false) },
-    { label: t('需换握', 'Regrip first'), items: movesBySetup(true) },
+    { label: t('需换手', 'Regrip first'), items: movesBySetup(true) },
     { label: t('叠加指甲', 'With fingernail'), items: nailChoices },
   ].filter(column => column.items.length);
   const groupByLayer = choices.length > 8;

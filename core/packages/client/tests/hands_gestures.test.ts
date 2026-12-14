@@ -500,7 +500,7 @@ describe('simulateGrips(握姿持久化静态推演,quarters 符号 = 引擎 con
     }
   });
 
-  it('flick(U/M)不改握;换握记号覆盖两手', () => {
+  it('flick(U/M)不改握;换手记号覆盖两手', () => {
     const g = simulateGrips([
       { axis: 'y', layers: [2], quarters: 1 },  // U → flick
       { axis: 'x', layers: [1], quarters: -1 }, // M → flick
