@@ -73,9 +73,12 @@ it('swipes once, ignores inputs and vertical scrolling, and cancels a drag when 
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); setHostViewportLayout(null); vi.unstubAllGlobals(); });
 
-it('keeps one solver while docking/fullscreen, persists collapse, and does not reopen after browser Back', async () => {
+it('starts collapsed on first desktop visit, keeps one solver while docking/fullscreen, persists collapse, and does not reopen after browser Back', async () => {
   await act(async () => root.render(createElement(Harness)));
+  expect(document.querySelector('.solver-panel-body')).toBeNull(); expect(fixture.mounts).toBe(0);
+  await click('.solver-panel-head');
   expect(document.querySelector('.solver-panel-body')).not.toBeNull(); expect(fixture.mounts).toBe(1);
+  expect(localStorage.getItem('timer.solverHints.panelOpen')).toBe('1');
   await click('[aria-label="View solutions fullscreen"]');
   expect(document.querySelector('.solver-panel-body')).toBeNull(); expect(fixture.mounts).toBe(1);
   expect(document.querySelector('[data-solver-body]')?.getAttribute('data-solver-body')).toBe('wide');
@@ -88,6 +91,7 @@ it('keeps one solver while docking/fullscreen, persists collapse, and does not r
 });
 
 it('switches solution views from the title and preserves the choice across fullscreen and close', async () => {
+  localStorage.setItem('timer.solverHints.panelOpen', '1');
   await act(async () => root.render(createElement(Harness)));
   const chooseView = async (view: string) => {
     if (document.querySelector('.solver-view-select')?.getAttribute('aria-expanded') !== 'true') await click('.solver-view-select');
@@ -208,6 +212,7 @@ it('restores an open phone sheet to the left dock when unfolded, without changin
 });
 
 it('docks reconstruction on the right alongside solutions on Duo landscape, then releases it in portrait', async () => {
+  localStorage.setItem('timer.solverHints.panelOpen', '1');
   width = 951; height = 600;
   await act(async () => root.render(createElement(TimerWorkspace, {
     recap: createElement('section', { 'aria-label': 'Solve reconstruction' }, 'Recorded moves'),
@@ -236,6 +241,7 @@ it('keeps exactly one live recap and one solver while native content folds below
       content: { x: 0, y: 0, width: contentWidth, height: contentHeight } });
   });
   await content(1200, 600);
+  localStorage.setItem('timer.solverHints.panelOpen', '1');
   await act(async () => root.render(createElement(NativeHarness)));
   for (const [contentWidth, contentHeight, wide] of [[1200, 600, true], [1200, 500, true], [740, 600, true], [380, 600, false]] as const) {
     await content(contentWidth, contentHeight);
