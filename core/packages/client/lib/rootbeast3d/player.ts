@@ -1,7 +1,7 @@
 import { PCFShadowMap, WebGLRenderer, ImageLoader, SRGBColorSpace } from 'three';
 import { buildScene, defaultPitch, studioGeometry } from './scene';
 import { paint } from './rig';
-import coat from './coat.png';
+import coat from '../../public/deskpet/rootbeast/coat.png';
 
 export const ready = new ImageLoader().loadAsync(coat.src).then(image => {
   paint.colorSpace = SRGBColorSpace;

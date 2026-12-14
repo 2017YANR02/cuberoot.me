@@ -30,7 +30,7 @@ for (let face = 0; face < 6; face++) {
     }
   }
 }
-await sharp(data, { raw: {width, height, channels:3} }).png({ palette:true, colours:128, dither:0 }).toFile(output('coat.png'));
+await sharp(data, { raw: {width, height, channels:3} }).png({ palette:true, colours:128, dither:0 }).toFile(fileURLToPath(new URL('../../public/deskpet/rootbeast/coat.png', import.meta.url)));
 
 // Preserve the two original cubic outlines, including the superscript 3.
 const tail = [...source('parts/tail.svg').matchAll(/d="M(.*?)Z .*?translate\(([^,]+),([^)]+)\)/g)].map(([, d, x, y]) => {
