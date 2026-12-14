@@ -20,8 +20,6 @@
 - 充分使用用户已经授予且实际可用的仓库写入权限，不擅自扩大账号权限。没有写入权限的贡献者仍通过 PR 交付。需要用户亲自操作或缺少必要信息时，说明具体原因和所需的一步。
 - 推送、合并会按当前 workflow 和 Vercel 路径规则触发构建与部署；先核对实际范围，完成后据实报告。纯文档等未触发应用构建的变更不要求手动制造部署。
 - 云工作区的终端 `git push` 缺凭据时，先核对已授权 GitHub 连接器的实际写入能力；可用则按团队直推政策或用户指定的 PR 流程继续。流程见 [GitHub 提交通道](../operations/troubleshooting.md#github-提交通道)。新会话重新核对能力，分别报告终端认证、远端提交和正式部署状态。
-- 主域 DNS 分线路:一路自有服务器 nginx→127.0.0.1:3002(systemd `cuberoot-next`;vhost `ops/nginx/`,改 nginx 走 `deploy_nginx.yml`);一路 Vercel(push 自动 build)。
-- `static.cuberoot.me`:服 `{tools,stats}/`,CORS:*。`next.cuberoot.me`:同一自有 Next 服务的直连别名,同 :3002,不是独立预发布实例。
 - Next standalone:`deploy_next.yml`(push client/shared/visualcube 触发)CI build→同一提交的 `Web checks`→scp→原子换+健康检查+失败回滚;unit `ops/systemd/cuberoot-next.service`。门槛范围及 Vercel 独立配置见 [CI 实现说明](../../core/scripts/ci/README.md#production-release-boundary)。
 - Vercel 用 `VERCEL=1` gate 跳过 standalone;`app/{stats,tools}/[...slug]/route.ts` 在 Vercel fallback 拉 static.cuberoot.me。
 - Vercel 日志优先使用已授权连接器；使用 `vercel logs https://www.cuberoot.me` 前核对当前机器的 CLI 安装和登录状态，不沿用旧机器的登录结论。控制台要求两步验证时由用户在浏览器完成，不传递验证码或复制令牌。
@@ -29,6 +27,18 @@
 - 后端 Hono 服 api.cuberoot.me(nginx→127.0.0.1:3001)。
 - DB 迁移随 push 自动跑(`deploy_core.yml` reload 前 `apply_migrations.sh`),禁说要手动 ssh。
 - 主域 `/blog` redirect → blog.cuberoot.me(独立 repo)。
+
+### 生产域名与直连线路
+
+日常访问和分享使用 `cuberoot.me`。主域通过 DNS 分流到阿里云自有服务器或 Vercel，两条生产线路独立构建和缓存。`next.cuberoot.me` 直连阿里云，与主域的阿里云线路共用 `cuberoot-next`（Nginx → `127.0.0.1:3002`）。它承载生产请求，不能当作闲置预览域名删除或整站跳转到主域。图解见站内 `/dev/dns-routing#origins`。
+
+变更前核对三处依赖。若要下线直连域名，先迁移并验证这些请求。
+
+- **页面资源**。Vercel 按 [Next 重写规则](../../core/packages/client/next.config.ts) 将 `/_origin/_next/static/*` 转到 `next.cuberoot.me/_next/static/*`。直连域名只查自有构建，缺失时返回 404，避免两条线路循环回源。[双线路设计与验收](../operations/history/homepage-loading-2026-11-08.md)
+- **缓存刷新**。API 通过 `RECON_REVALIDATE_URLS` 分别通知 `next.cuberoot.me`（阿里云）和 `google-api.cuberoot.me`（Vercel）。两次都请求主域可能只更新同一份缓存。首页、复盘、论坛和公式共用[刷新逻辑](../../core/apps/api/src/utils/recon_revalidate.ts)。
+- **站内 AI 助手**。[内容读取](../../core/apps/api/src/utils/site_assistant.ts)和[知识索引任务](../../core/apps/api/src/tools/index_assistant_knowledge.ts)通过直连域名读取已发布的页面和 `/assistant/pages.json`。
+
+共享工具和统计文件由 `static.cuberoot.me` 分发，公开资源支持跨域。排查 Worker、WASM 等同源资源 404 时，对照[直连配置](../../ops/nginx/next.cuberoot.me.conf)和[主域配置](../../ops/nginx/www.cuberoot.me.conf)中的 `/tools/`、`/stats/`。Nginx 配置通过 [deploy_nginx.yml](../../.github/workflows/deploy_nginx.yml) 发布，Vercel 由推送自动触发构建。
 
 ## 发布验证范围
 
