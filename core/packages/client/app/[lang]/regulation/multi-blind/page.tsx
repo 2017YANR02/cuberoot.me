@@ -92,7 +92,7 @@ export default function MultiBlindChapter() {
                 '尝试前必须先向组织方报出要挑战的魔方数,且不少于 2 个;报数之后不得更改。',
                 'Before the attempt the competitor must submit the number of cubes to the organization team, and it must be at least 2; the number cannot be changed once submitted.'
               )}{' '}
-              <span className="mb-tag">H1a · H1a1</span>
+              <span className="mb-tag">H1a H1a1</span>
             </span>,
             <span key="tie">
               <Clock size={16} className="mb-li-icon" />

@@ -147,14 +147,14 @@ export default function KernelPage() {
           <h2><span className="kn-num">2</span>{t('两条路:PG 与置换', 'Two engines: PG and permutation')}</h2>
           <div className="kn-two">
             <div className="kn-card">
-              <div className="kn-card-h"><Cpu size={16} />{t('第一条路 · PuzzleGeometry', 'Path 1 · PuzzleGeometry')}</div>
+              <div className="kn-card-h"><Cpu size={16} />{t('第一条路，PuzzleGeometry', 'Path 1, PuzzleGeometry')}</div>
               <p>{t('cubing.js 的 PuzzleGeometry 是一个"多面体 + 平面切割"的编译器:告诉它一个立方体/十二面体/八面体/四面体,再给几刀对称的平面切割,它就吐出这个魔方的块、转法和群,并用 Schreier-Sims 精确数出 |G|。',
                 'cubing.js\'s PuzzleGeometry is a compiler for "a polytope plus symmetric plane cuts": hand it a cube / dodecahedron / octahedron / tetrahedron and a few symmetric slicing planes, and it produces the pieces, moves and group — counting |G| exactly via Schreier-Sims.')}</p>
               <p className="kn-card-note">{t('二阶到七阶、金字塔、斜转、Dino、五魔、直升机、FTO,以及 Redi(= Compy 魔方)全走这条路 —— 基本是"接线到 cubing.js"。',
                 '2×2 through 7×7, Pyraminx, Skewb, Dino, Megaminx, Helicopter, FTO, and Redi (= the Compy cube) all ride this — essentially "wire it to cubing.js".')}</p>
             </div>
             <div className="kn-card">
-              <div className="kn-card-h"><Boxes size={16} />{t('第二条路 · 置换内核', 'Path 2 · Permutation backbone')}</div>
+              <div className="kn-card-h"><Boxes size={16} />{t('第二条路 置换内核', 'Path 2, Permutation backbone')}</div>
               <p>{t('有些魔方 PG 表示不了。枫叶(Ivy)只有 4 个角能转,是正四面体子集 —— 破坏了立方体的对称,不是一刀平面切。Rex 的 6 个中心带着看不见的 4 重朝向,PG 会把它当作八面体(FTO)重新贴标签、把状态数多算好几个数量级。',
                 'Some puzzles PG cannot express. The Ivy turns only 4 corners (a tetrahedral subset) — it breaks the cube\'s symmetry, so it is not a symmetric plane cut. The Rex\'s 6 centres carry an invisible 4-fold orientation, so PG would model it as an octahedron (FTO), relabel the pieces, and over-count the states by orders of magnitude.')}</p>
               <p className="kn-card-note">{t('这些魔方我们直接从引擎自己的转法表把群"抬"出来:每个转法读成一个置换,喂进我们自建的置换群内核。不依赖 cubing.js 的几何模型。',
@@ -182,7 +182,7 @@ export default function KernelPage() {
         <section className="kn-sec">
           <h2><span className="kn-num">4</span>{t('绑定之后,白得的能力', 'What you get for free once bound')}</h2>
           <div className="kn-caps">
-            <div className="kn-cap"><Wand2 size={15} /><b>{t('真·随机态打乱', 'True random-state scramble')}</b><span>{t('在群上均匀采样一个状态,而不是"随机转 N 步"(后者有偏、够不到均匀分布)。',
+            <div className="kn-cap"><Wand2 size={15} /><b>{t('均匀随机态打乱', 'True random-state scramble')}</b><span>{t('在群上均匀采样一个状态,而不是"随机转 N 步"(后者有偏、够不到均匀分布)。',
               'Sample a state uniformly from the group — not "N random turns", which is biased and cannot reach a uniform distribution.')}</span></div>
             <div className="kn-cap"><Sparkles size={15} /><b>{t('构造性求解', 'Constructive solve')}</b><span>{t('把当前状态的逆分解成转法。免费,不用逐题写解法。',
               'Factor the inverse of the current state into moves. Free — no per-puzzle solver to write.')}</span></div>
@@ -276,7 +276,7 @@ export default function KernelPage() {
                                 {f.orbits.map((o) => (
                                   <span key={o.name} className="kn-orbit">
                                     <b>{o.name}</b> {o.pieces}{t(' 块', ' pcs')}
-                                    <span className="kn-dim"> · {o.oriMod > 1 ? <>{t('取向', 'orient')} ℤ{sub(o.oriMod)}</> : t('无取向', 'no orient')}</span>
+                                    <span className="kn-dim">&ensp;{o.oriMod > 1 ? <>{t('取向', 'orient')} ℤ{sub(o.oriMod)}</> : t('无取向', 'no orient')}</span>
                                   </span>
                                 ))}
                               </div>

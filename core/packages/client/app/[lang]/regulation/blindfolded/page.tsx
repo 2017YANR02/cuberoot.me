@@ -63,7 +63,7 @@ export default function BlindfoldedChapter() {
           </figcaption>
         </figure>
 
-        <RegQuote num="B1 · B1a">
+        <RegQuote num="B1 B1a">
           {t(
             '盲拧沿用速拧的标准流程,只在下列各条上另作规定。其中:盲拧没有检查时间 —— 还原与计时同时开始。',
             'Blindfolded follows the standard Speed Solving procedure, except where the rules below supersede it. In particular: there is no inspection period — the solve starts at the same time as the attempt.'
@@ -105,7 +105,7 @@ export default function BlindfoldedChapter() {
                 '选手戴上眼罩进入蒙眼阶段;只要还没对魔方落下第一步,都可以摘下眼罩回到记忆阶段再看。一旦动了第一步,就不能再回头。',
                 'Donning the blindfold starts the blindfolded phase; until the first move is applied to the puzzle, the competitor may remove the blindfold and return to memorizing. After the first move, there is no going back.'
               )}{' '}
-              <span className="bld-tag">B4a · B4a1</span>
+              <span className="bld-tag">B4a B4a1</span>
             </span>,
             <span key="nolook">
               <Ban size={16} className="bld-li-icon" />
@@ -114,7 +114,7 @@ export default function BlindfoldedChapter() {
                 '从第一步到还原结束,选手在任何时刻都不得看到魔方。违者 DNF。三阶盲拧可以靠手摸来确认允许的 Logo 朝向,但这不算“看”。',
                 'From the first move to the end of the solve, the competitor must not look at the puzzle at any point. Otherwise: DNF. (For 3×3×3 BLD, feeling for a permitted logo by touch is allowed — that is not “looking”.)'
               )}{' '}
-              <span className="bld-tag">B4d · B4d+</span>
+              <span className="bld-tag">B4d B4d+</span>
             </span>,
             <span key="blocker">
               <Hand size={16} className="bld-li-icon" />
@@ -123,7 +123,7 @@ export default function BlindfoldedChapter() {
                 '若裁判忘了举挡板而 WCA 代表也不怀疑选手违规偷看,原成绩可保留;反过来,挡板的摆位必须满足“即使没戴眼罩视线也被挡住”。',
                 'If the judge forgot the sight blocker and the WCA Delegate has no reason to suspect a violation, the original attempt may stand; conversely, the sight blocker must be placed so the view would be clearly blocked even with no blindfold.'
               )}{' '}
-              <span className="bld-tag">B4c · B4c2</span>
+              <span className="bld-tag">B4c B4c2</span>
             </span>,
           ]}
         />

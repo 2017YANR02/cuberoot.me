@@ -30,7 +30,7 @@ export default function TheoryNotes() {
           String.raw`\(\pi(x)\) 是不超过 \(x\) 的素数个数。上式的精确含义是，存在一个固定常数 \(C\)，使得对每个足够大的 \(x\)，计数误差的绝对值都不超过 \(C\sqrt{x}\log x\)。素数定理已知相对误差趋于零。这个更精细的误差界与经典黎曼猜想等价。黎曼的显式公式把素数计数围绕平滑估计的起伏与 \(\zeta\) 函数的零点直接联系起来。`,
           String.raw`Here \(\pi(x)\) counts the primes up to \(x\). The formula says that a single constant \(C\) bounds the absolute error by \(C\sqrt{x}\log x\) for every sufficiently large \(x\). The prime number theorem already tells us the relative error tends to zero. This sharper bound is equivalent to the classical Riemann Hypothesis. Riemann’s explicit formula explains the connection by expressing fluctuations in prime counts in terms of the zeros of \(\zeta\).`,
         )}</MathProse> <a href="https://www.claymath.org/wp-content/uploads/2022/05/riemann.pdf#page=4">{t('Bombieri 的说明，第 4 页', 'Bombieri’s account, p. 4')}</a>
-          {' · '}<a href="https://www.claymath.org/collections/riemanns-1859-manuscript/">{t('黎曼 1859 年手稿', 'Riemann’s 1859 manuscript')}</a></p>
+          {' '}<a href="https://www.claymath.org/collections/riemanns-1859-manuscript/">{t('黎曼 1859 年手稿', 'Riemann’s 1859 manuscript')}</a></p>
       </section>
 
       <section className={styles.section} id="grh-theory" aria-labelledby="grh-theory-title">

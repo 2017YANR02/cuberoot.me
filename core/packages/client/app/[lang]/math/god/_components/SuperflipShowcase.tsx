@@ -28,7 +28,7 @@ const FAMOUS_ANTIPODES: Antipode[] = [
   {
     name: { zh: 'Superflip', en: 'Superflip' },
     alg: SUPERFLIP_HTM_20,
-    note: { zh: '12 棱全翻;8 角不动 · 1995 年首个被证 d=20 的状态', en: 'all 12 edges flipped; 8 corners fixed · first proven d=20 state, 1995'
+    note: { zh: '12 棱全翻;8 角不动，1995 年首个被证 d=20 的状态', en: 'all 12 edges flipped; 8 corners fixed, first proven d=20 state, 1995'
     },
   },
   {
@@ -38,13 +38,13 @@ const FAMOUS_ANTIPODES: Antipode[] = [
     },
   },
   {
-    name: { zh: 'Superflip · U-twist', en: 'Superflip · U corners twisted' },
+    name: { zh: 'Superflip，U-twist', en: 'Superflip, U corners twisted' },
     alg: "R U2 R U R' U' R U R' U' R U' R' U2 F' U F U' F' U F",
     note: { zh: '加 4 角块朝向交换', en: 'plus 4 corner-twist permutation'
     },
   },
   {
-    name: { zh: 'Superflip · six-spot', en: 'Superflip · six-spot' },
+    name: { zh: 'Superflip，six-spot', en: 'Superflip, six-spot' },
     alg: "L F U' D R L F2 B2 R B' L F U D R2 F R' U2 D2",
     note: { zh: 'superflip 与 6-spot 复合', en: 'superflip composed with six-spot'
     },

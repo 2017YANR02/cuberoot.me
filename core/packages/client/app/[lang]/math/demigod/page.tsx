@@ -95,7 +95,7 @@ export default function DemigodPage() {
             </span>
           </h1>
           <div className="dg-paper-meta">
-            <span>Arturo Merino · Bernardo Subercaseaux</span>
+            <span>Arturo Merino, Bernardo Subercaseaux</span>
             <a href="https://arxiv.org/abs/2501.00144" target="_blank" rel="noopener noreferrer">
               <FileText size={13} /> arXiv:2501.00144
             </a>

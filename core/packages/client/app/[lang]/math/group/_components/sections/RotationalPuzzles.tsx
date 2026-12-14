@@ -59,8 +59,8 @@ function XYZClassifier() {
           const py = cy - 20 + i * 18;
           return <circle key={`s${i}`} cx={cx} cy={py} r={9} fill="var(--gold)" stroke="var(--ink)" strokeWidth={1} />;
         })}
-        <text x={cx - 38} y={cy + r + 18} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent)">{lang === 'zh' ? `面 1 · ${f1} 子` : `face 1 · ${f1}`}</text>
-        <text x={cx + 38} y={cy + r + 18} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent-2)">{lang === 'zh' ? `面 2 · ${f2} 子` : `face 2 · ${f2}`}</text>
+        <text x={cx - 38} y={cy + r + 18} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent)">{lang === 'zh' ? `面 1 ${f1} 子` : `face 1 ${f1}`}</text>
+        <text x={cx + 38} y={cy + r + 18} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent-2)">{lang === 'zh' ? `面 2 ${f2} 子` : `face 2 ${f2}`}</text>
       </svg>
       <div className="gt-xyz-verdict">
         <div className="gt-xyz-verdict-label">{tr({ zh: '生成的群', en: 'group generated' })}</div>
@@ -173,8 +173,8 @@ function TwoFaceTurner() {
       <svg width="340" height="260" viewBox="0 0 340 260" className="gt-rot-turner-svg">
         <circle cx={cx1} cy={cyC} r={R} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="3 3" />
         <circle cx={cx2} cy={cyC} r={R} fill="none" stroke="var(--accent-2)" strokeWidth={1.5} strokeDasharray="3 3" />
-        <text x={cx1} y={cyC - R - 8} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent)">L · {f1}</text>
-        <text x={cx2} y={cyC - R - 8} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent-2)">R · {f2}</text>
+        <text x={cx1} y={cyC - R - 8} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent)">L {f1}</text>
+        <text x={cx2} y={cyC - R - 8} textAnchor="middle" fontSize={11} fontFamily="var(--mono)" fill="var(--accent-2)">R {f2}</text>
         {pieces.map(p => {
           // p.id is the slot; perm[slot] is the piece currently sitting there
           const pieceAt = perm[p.id];

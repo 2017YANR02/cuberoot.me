@@ -153,12 +153,12 @@ export const MECHANISMS: Record<string, LocalizedText> = {
 };
 export const PERIODS = [
   { id: 'all', from: 1974, to: 2026, label: { zh: '所有年代', en: 'All years' } },
-  { id: 'origins', from: 1974, to: 2005, label: { zh: '1974–2005 · 起源', en: '1974–2005 · Origins' } },
-  { id: 'diy', from: 2006, to: 2012, label: { zh: '2006–2012 · DIY 与结构', en: '2006–2012 · DIY & geometry' } },
-  { id: 'speed', from: 2013, to: 2016, label: { zh: '2013–2016 · 速拧竞争', en: '2013–2016 · Speed' } },
-  { id: 'magnetic', from: 2017, to: 2020, label: { zh: '2017–2020 · 磁力与智能', en: '2017–2020 · Magnets & connectivity' } },
-  { id: 'core', from: 2021, to: 2023, label: { zh: '2021–2023 · 球轴与磁悬浮', en: '2021–2023 · Cores & MagLev' } },
-  { id: 'recent', from: 2024, to: 2026, label: { zh: '2024–2026 · 最新迭代', en: '2024–2026 · Recent generations' } },
+  { id: 'origins', from: 1974, to: 2005, label: { zh: '1974–2005 起源', en: '1974–2005 Origins' } },
+  { id: 'diy', from: 2006, to: 2012, label: { zh: '2006–2012 DIY 与结构', en: '2006–2012 DIY & geometry' } },
+  { id: 'speed', from: 2013, to: 2016, label: { zh: '2013–2016 速拧竞争', en: '2013–2016 Speed' } },
+  { id: 'magnetic', from: 2017, to: 2020, label: { zh: '2017–2020 磁力与智能', en: '2017–2020 Magnets & connectivity' } },
+  { id: 'core', from: 2021, to: 2023, label: { zh: '2021–2023 球轴与磁悬浮', en: '2021–2023 Cores & MagLev' } },
+  { id: 'recent', from: 2024, to: 2026, label: { zh: '2024–2026 最新迭代', en: '2024–2026 Recent generations' } },
   { id: 'unknown', from: 0, to: 0, label: { zh: '年份待核', en: 'Year unverified' } },
 ];
 export const METHODOLOGY: { title: LocalizedText; text: LocalizedText }[] = [

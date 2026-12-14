@@ -41,11 +41,11 @@ export default function StatisticsOverview({ pll, data, selected, onSelect }: {
     {data.error && <p role="alert">{t('单层题库加载失败，双底统计仍可查看。', 'Single-layer data failed to load; double ZBLL statistics remain available.')} <button onClick={data.retry}>{t('重试', 'Retry')}</button></p>}
     {data.running && <p role="status">{data.cases.length ? `${t('csTimer 样本生成中', 'Generating csTimer samples')}: ${data.progress} / ${data.cases.length}` : <LoadingIndicator>{t('正在加载单层题库…', 'Loading the single-layer corpus…')}</LoadingIndicator>}</p>}
     <table className="report-table dz-summary-table">
-      <thead><tr><th scope="col">{t('模式', 'Mode')}</th><th scope="col" className="report-number">{t('平均', 'Mean')} · {unit}</th><th scope="col" className="report-number">{t('范围', 'Range')}</th></tr></thead>
+      <thead><tr><th scope="col">{t('模式', 'Mode')}</th><th scope="col" className="report-number">{t('平均', 'Mean')}&ensp;{unit}</th><th scope="col" className="report-number">{t('范围', 'Range')}</th></tr></thead>
       <tbody>{groups.map(group => <tr key={group.mode}>
         <th scope="row"><button type="button" className="dz-mode-link" onClick={() => onSelect(group.mode)}>{label(group.mode)}</button>
           {group.fallback > 0 && <span className="dz-summary-status">{t('回退逆 case', 'Inverse-case fallbacks')}: {group.fallback}</span>}
-          {group.mode === 'cstimer' && group.ready && <span className="dz-summary-status">{t('成功样本', 'Successful samples')}: {group.count} / {data.cases.length}{data.failed > 0 && <> · {t('失败', 'Failed')}: {data.failed}</>}</span>}
+          {group.mode === 'cstimer' && group.ready && <span className="dz-summary-status">{t('成功样本', 'Successful samples')}: {group.count} / {data.cases.length}{data.failed > 0 && <>&ensp;{t('失败', 'Failed')}: {data.failed}</>}</span>}
         </th>
         <td className="report-number">{group.ready && group.count > 0 ? group.mean.toFixed(2) : '—'}</td>
         <td className="report-number">{group.ready && group.count > 0 ? group.min + '–' + group.max : '—'}</td>
@@ -56,16 +56,16 @@ export default function StatisticsOverview({ pll, data, selected, onSelect }: {
     <p>{t('双底按有序配对等权，单层按 case 等权；不额外添加 AUF，训练中的随机 AUF 及相邻步合并可能改变长度。', 'Ordered pairs have equal weight for double ZBLL; individual cases for single-layer modes. Extra AUF is excluded; random AUF and move merging during training can change lengths.')}</p>
     <div className="dz-chart-grid">
       {groups.map(group => <button type="button" className="dz-mode-chart" data-site-surface="panel" key={group.mode} aria-pressed={selected === group.mode} onClick={() => onSelect(group.mode)}>
-        <span className="dz-mode-heading"><strong>{label(group.mode)}</strong><span>{group.mode === 'double-zbll' ? t('双层 · 完整题库', 'Two layers · full corpus') : group.mode === 'cstimer' ? t('单层 · 样本', 'Single layer · sample') : t('单层 · 题库', 'Single layer · corpus')}</span></span>
+        <span className="dz-mode-heading"><strong>{label(group.mode)}</strong><span>{group.mode === 'double-zbll' ? t('双层 完整题库', 'Two layers full corpus') : group.mode === 'cstimer' ? t('单层 样本', 'Single layer, sample') : t('单层 题库', 'Single layer, corpus')}</span></span>
         {group.ready && group.count > 0 ? <>
-          <span className="dz-mode-mean">{group.mean.toFixed(2)} <small>{unit} · {t('平均', 'mean')}</small></span>
+          <span className="dz-mode-mean">{group.mean.toFixed(2)} <small>{unit}&ensp;{t('平均', 'mean')}</small></span>
           <svg viewBox="0 0 360 145" role="img" aria-label={`${label(group.mode)} ${t('分布', 'distribution')}: ${group.min}–${group.max} ${unit}`}>
             {[0, .5, 1].map(f => <g key={f}><line x1="34" x2="352" y1={112 - f * 94} y2={112 - f * 94} className="dz-chart-gridline" /><text x="29" y={116 - f * 94} textAnchor="end">{Math.round(peak * f * 100)}%</text></g>)}
             {group.histogram.map((n, moves) => n ? <rect key={moves} x={34 + moves / (limit + 1) * 318} y={112 - n / group.count / peak * 94} width={Math.max(2, 318 / (limit + 1) - 1)} height={n / group.count / peak * 94} rx="1"><title>{`${moves} ${unit}: ${n.toLocaleString('en-US')} (${(n / group.count * 100).toFixed(2)}%)`}</title></rect> : null)}
             {Array.from({ length: Math.floor(limit / 5) + 1 }, (_, i) => i * 5).map(n => <text key={n} x={34 + (n + .5) / (limit + 1) * 318} y="132" textAnchor="middle">{n}</text>)}
           </svg>
           <span className="dz-mode-facts"><span>{t('范围', 'Range')} <b>{group.min}–{group.max}</b></span><span>{t('中位数', 'Median')} <b>{group.median}</b></span><span>P90 <b>{group.p90}</b></span></span>
-          <span className="dz-mode-note">{group.count.toLocaleString('en-US')} {group.mode === 'double-zbll' ? t('个配对', 'pairs') : t('个 case', 'cases')} · {t('回退', 'Fallback')}: {group.fallback}{group.mode === 'cstimer' ? ` · ${t('失败', 'Failed')}: ${data.failed}` : ''}</span>
+          <span className="dz-mode-note">{group.count.toLocaleString('en-US')} {group.mode === 'double-zbll' ? t('个配对', 'pairs') : t('个 case', 'cases')}&ensp;{t('回退', 'Fallback')}: {group.fallback}{group.mode === 'cstimer' ? ` ${t('失败', 'Failed')}: ${data.failed}` : ''}</span>
         </> : <span className="dz-chart-placeholder">{data.error ? t('数据暂不可用', 'Data unavailable') : group.ready ? t('没有成功样本', 'No successful samples') : t('正在准备分布…', 'Preparing distribution…')}</span>}
         <span className="dz-mode-link">{t('查看明细与极端情况', 'Details and extremes')} ↓</span>
       </button>)}

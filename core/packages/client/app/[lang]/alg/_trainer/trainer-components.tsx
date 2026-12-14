@@ -124,7 +124,7 @@ export function CaseThumbAction({
 export function DoubleZbllThumb({ top, bottom, scramble, size = 112, compact = false, onShowCase }: { top: AlgCase; bottom: AlgCase; scramble: string; size?: number; compact?: boolean; onShowCase?: (c: AlgCase) => void }) {
   return <div className={`trainer-double-thumbs${compact ? ' is-compact' : ''}`}>
     {[{ c: top, setup: scramble, label: tr({ zh: '顶层', en: 'Top' }) },
-      { c: bottom, setup: `${scramble} x2`, label: tr({ zh: '底层 · 翻转后', en: 'Bottom · after flipping' }) }].map(({ c, setup, label }) => (
+      { c: bottom, setup: `${scramble} x2`, label: tr({ zh: '底层 翻转后', en: 'Bottom, after flipping' }) }].map(({ c, setup, label }) => (
       <figure key={label}>
         {/* Full-state plan view: a single-layer LL mask would hide all bottom pieces after x2. */}
         {onShowCase && !compact ? (

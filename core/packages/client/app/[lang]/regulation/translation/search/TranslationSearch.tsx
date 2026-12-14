@@ -30,7 +30,7 @@ export default function TranslationSearch() {
         {loading && t('查询中…', 'Searching…')}
         {failed && t('暂时无法查询，请到 Weblate 查看。', 'Search is unavailable. Please check Weblate.')}
         {data && !matches.length && t('未找到匹配译文。', 'No matching translations.')}
-        {data && matches.length > 0 && `${t('显示', 'Showing')} ${matches.length} ${t('条匹配', 'matches')}${matches.length === 10 ? t(' · 最多 10 条', ' · Up to 10') : ''}`}
+        {data && matches.length > 0 && `${t('显示', 'Showing')} ${matches.length} ${t('条匹配', 'matches')}${matches.length === 10 ? t(' 最多 10 条', ' Up to 10') : ''}`}
       </div>
       {data?.stale && <p className="translation-search-note">{t('同步数据较旧，请核对官方最新译文。', 'This snapshot is older. Check the latest official translation.')}</p>}
       {matches.length > 0 && <div className="translation-search-results">

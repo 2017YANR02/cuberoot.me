@@ -102,7 +102,7 @@ export default function OpenProblems({ isZh }: Props) {
               <span className="god-open-metric">{p.metric}</span>
             </div>
           </header>
-          <div className="god-open-states"><MathText>{`|G| = ${p.states}`}</MathText> · {t('鸿沟', 'gap')} = <b>{p.upper - p.lower}</b> {t('步', 'moves')}</div>
+          <div className="god-open-states"><MathText>{`|G| = ${p.states}`}</MathText>&ensp;{t('鸿沟', 'gap')} = <b>{p.upper - p.lower}</b> {t('步', 'moves')}</div>
 
           <div className="god-open-row">
             <div className="god-open-row-label">{t('为何难', 'Why it\'s hard')}</div>

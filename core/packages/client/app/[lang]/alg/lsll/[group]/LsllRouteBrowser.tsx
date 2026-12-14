@@ -101,7 +101,7 @@ export default function LsllRouteBrowser({ family }: { family: string }) {
               <div className="lsll-route-head-name">{zblsName(valid.code)}</div>
               <div className="lsll-note">
                 {tr({ zh: `顶层翻棱 ${valid.eoBad}`, en: `${valid.eoBad} bad edges` })}
-                {valid.stab > 1 && ` · ${tr({ zh: `pre-AUF ${valid.stab} 重对称`, en: `${valid.stab}-fold pre-AUF symmetry` })}`}
+                {valid.stab > 1 && ` ${tr({ zh: `pre-AUF ${valid.stab} 重对称`, en: `${valid.stab}-fold pre-AUF symmetry` })}`}
               </div>
               {(zblsLibRefs(valid.id) ?? []).map((r) => (
                 <Link key={r.slug || r.name} href={`/alg/3x3/zbls/${r.slug}`} prefetch={false} className="lsll-route-liblink">

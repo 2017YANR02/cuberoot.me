@@ -57,7 +57,7 @@ export default function AlgStepper({ from, solution, size = 180, isZh, doneLabel
       <div className="god-tp-cubebox">
         <VisualCube algorithm="" setup={setupAlg} view="iso" puzzleSize={3} size={size} alt={solved ? 'solved' : `step ${step}`} />
         <div className={`god-tp-phase-badge ${solved ? 'is-done' : 'is-p2'}`}>
-          {solved ? t(doneLabel.zh, doneLabel.en) : <>{t(progressLabel.zh, progressLabel.en)} <span>· {step}/{total}</span></>}
+          {solved ? t(doneLabel.zh, doneLabel.en) : <>{t(progressLabel.zh, progressLabel.en)} <span>{step}/{total}</span></>}
         </div>
       </div>
 

@@ -14,7 +14,7 @@ export const MILESTONES: Milestone[] = [
       "en": "Independent face turns in a connected object"
     },
     "description": {
-      "zh": "厄尔诺·鲁比克做出三阶原型：各层能相对转动，小块仍连接成一个整体。",
+      "zh": "厄尔诺 鲁比克做出三阶原型：各层能相对转动，小块仍连接成一个整体。",
       "en": "Ernő Rubik built a 3×3 prototype whose layers could turn while its pieces remained connected."
     },
     "sourceIds": [

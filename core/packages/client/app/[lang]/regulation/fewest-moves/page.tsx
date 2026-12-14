@@ -42,7 +42,7 @@ export default function FewestMovesChapter() {
         {/* the solution-sheet mockup */}
         <figure className="fm-sheet">
           <div className="fm-sheet-head">
-            <span className="fm-sheet-title">{t('三阶最少步 · 答题纸', '3×3×3 Fewest Moves · Solution sheet')}</span>
+            <span className="fm-sheet-title">{t('三阶最少步 答题纸', '3×3×3 Fewest Moves Solution sheet')}</span>
             <span className="fm-sheet-id">{t('选手 / WCA ID', 'Name / WCA ID')}</span>
           </div>
 
@@ -57,7 +57,7 @@ export default function FewestMovesChapter() {
           </div>
 
           <div className="fm-sheet-foot">
-            <span className="fm-sheet-metric">{t('步数 · OBTM', 'Moves · OBTM')}</span>
+            <span className="fm-sheet-metric">{t('步数 OBTM', 'Moves OBTM')}</span>
             <span className="fm-counter">
               <b className="fm-counter-n">{FM_COUNT}</b>
               <span className="fm-counter-sep">/</span>
@@ -76,7 +76,7 @@ export default function FewestMovesChapter() {
           )}
         </figcaption>
 
-        <RegQuote num="E2d · E2d1">
+        <RegQuote num="E2d E2d1">
           {t(
             '选手的成绩是其解法的步数,按 Outer Block Turn Metric 计算;解法按 Execution Turn Metric(含整体旋转)计不得超过 80 步,否则取消该次资格(DNF)。',
             'The result is the number of moves in the solution, counted in Outer Block Turn Metric; the solution must not exceed 80 moves (including rotations) when counted in Execution Turn Metric, or the attempt is disqualified (DNF).'
@@ -224,7 +224,7 @@ export default function FewestMovesChapter() {
               <span className="fm-tag">E2e</span></span>,
             <span key="tools"><strong>{t('用了违规物品或交流。', 'Banned tools or communication.')}</strong>{' '}
               {t('使用 E3 清单以外的物品,或向他人寻求求解帮助(E3 / E5)。', 'Using anything outside the E3 list, or getting solving help from others (E3 / E5).')}{' '}
-              <span className="fm-tag">E3 · E5</span></span>,
+              <span className="fm-tag">E3 E5</span></span>,
           ]}
         />
       </RegSection>

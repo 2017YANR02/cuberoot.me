@@ -2201,7 +2201,7 @@
           "sourceId": "myj-tc-moyu-weilong-wr-m-2021-lite-3x3",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -2700,7 +2700,7 @@
           "sourceId": "myj-tc-moyu-weilong-gts3-m-le",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -2821,7 +2821,7 @@
           "sourceId": "myj-tc-moyu-weilong-gts3-lm",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -3208,7 +3208,7 @@
           "sourceId": "moyu-gts3-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -3322,7 +3322,7 @@
           "sourceId": "myj-tc-moyu-weilong-gts2-m-le",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -3429,7 +3429,7 @@
           "sourceId": "moyu-gts2m-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -3542,7 +3542,7 @@
           "sourceId": "myj-tc-moyu-aolong-v2-le",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -3644,7 +3644,7 @@
           "sourceId": "myj-tc-mini-moyu-weilong-v2-54-5mm",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -3747,7 +3747,7 @@
           "sourceId": "myj-tc-mini-moyu-aolong-54-5mm",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -8688,7 +8688,7 @@
           "sourceId": "myj-tc-yj-mgc-evo-ii-3x3-uv-coated",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -9618,7 +9618,7 @@
           "sourceId": "myj-tc-moyu-super-weilong-3x3-lite-20-core-magnetic-maglev",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -9743,7 +9743,7 @@
           "sourceId": "myj-tc-moyu-super-weilong-3x3-lite-8-core-magnetic-maglev",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -9856,7 +9856,7 @@
           "sourceId": "myj-tc-moyu-super-weilong-3x3-lite-8-core-magnetic-spring-tension",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -10198,7 +10198,7 @@
           "sourceId": "myj-tc-moyu-super-weilong-3x3-8-core-magnetic-spring-tension",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -12091,7 +12091,7 @@
           "sourceId": "yj-mgcelitev2-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -12614,7 +12614,7 @@
       "id": "mfjs-black-crystal-diamond",
       "brand": "MoFangJiaoShi",
       "name": {
-        "zh": "Black Crystal 黑晶三阶 · 菱形",
+        "zh": "Black Crystal 黑晶三阶 菱形",
         "en": "Black Crystal 3x3 - Diamond"
       },
       "year": null,
@@ -12675,7 +12675,7 @@
         "url": "https://store.tribox.com/upload/save_image/12011636_5c0239fd464c7.png",
         "sourceId": "r3-myj-tribox-2547",
         "alt": {
-          "zh": "Black Crystal 黑晶三阶 · 菱形实物图",
+          "zh": "Black Crystal 黑晶三阶 菱形实物图",
           "en": "Black Crystal 3x3 - Diamond product photograph"
         },
         "match": "exact",
@@ -12690,7 +12690,7 @@
       "id": "mfjs-black-crystal-clover",
       "brand": "MoFangJiaoShi",
       "name": {
-        "zh": "Black Crystal 黑晶三阶 · 四叶草",
+        "zh": "Black Crystal 黑晶三阶 四叶草",
         "en": "Black Crystal 3x3 - Clover"
       },
       "year": null,
@@ -12753,7 +12753,7 @@
         "url": "https://store.tribox.com/upload/save_image/12011634_5c02398a2c330.png",
         "sourceId": "r3-myj-tribox-2546",
         "alt": {
-          "zh": "Black Crystal 黑晶三阶 · 四叶草实物图",
+          "zh": "Black Crystal 黑晶三阶 四叶草实物图",
           "en": "Black Crystal 3x3 - Clover product photograph"
         },
         "match": "exact",
@@ -12768,7 +12768,7 @@
       "id": "mfjs-black-crystal-apple",
       "brand": "MoFangJiaoShi",
       "name": {
-        "zh": "Black Crystal 黑晶三阶 · 苹果",
+        "zh": "Black Crystal 黑晶三阶 苹果",
         "en": "Black Crystal 3x3 - Apple"
       },
       "year": null,
@@ -12829,7 +12829,7 @@
         "url": "https://store.tribox.com/upload/save_image/12011618_5c0235c850fa8.png",
         "sourceId": "r3-myj-tribox-2544",
         "alt": {
-          "zh": "Black Crystal 黑晶三阶 · 苹果实物图",
+          "zh": "Black Crystal 黑晶三阶 苹果实物图",
           "en": "Black Crystal 3x3 - Apple product photograph"
         },
         "match": "exact",
@@ -12925,7 +12925,7 @@
       "id": "moyu-teaching-sandwich",
       "brand": "MoYu",
       "name": {
-        "zh": "教学三阶 · 三明治",
+        "zh": "教学三阶 三明治",
         "en": "Teaching 3x3 - Sandwich"
       },
       "year": null,
@@ -12986,7 +12986,7 @@
         "url": "https://store.tribox.com/upload/save_image/05192124_5ec3d010c5376.png",
         "sourceId": "r3-myj-tribox-2941",
         "alt": {
-          "zh": "教学三阶 · 三明治实物图",
+          "zh": "教学三阶 三明治实物图",
           "en": "Teaching 3x3 - Sandwich product photograph"
         },
         "match": "exact",
@@ -13001,7 +13001,7 @@
       "id": "moyu-teaching-fries",
       "brand": "MoYu",
       "name": {
-        "zh": "教学三阶 · 薯条",
+        "zh": "教学三阶 薯条",
         "en": "Teaching 3x3 - Fries"
       },
       "year": null,
@@ -13062,7 +13062,7 @@
         "url": "https://store.tribox.com/upload/save_image/05192132_5ec3d1f37eec8.png",
         "sourceId": "r3-myj-tribox-2942",
         "alt": {
-          "zh": "教学三阶 · 薯条实物图",
+          "zh": "教学三阶 薯条实物图",
           "en": "Teaching 3x3 - Fries product photograph"
         },
         "match": "exact",
@@ -13077,7 +13077,7 @@
       "id": "moyu-teaching-red-riding-hood",
       "brand": "MoYu",
       "name": {
-        "zh": "教学三阶 · 小红帽",
+        "zh": "教学三阶 小红帽",
         "en": "Teaching 3x3 - Red Riding Hood"
       },
       "year": null,
@@ -13138,7 +13138,7 @@
         "url": "https://store.tribox.com/upload/save_image/05192134_5ec3d25308d78.png",
         "sourceId": "r3-myj-tribox-2943",
         "alt": {
-          "zh": "教学三阶 · 小红帽实物图",
+          "zh": "教学三阶 小红帽实物图",
           "en": "Teaching 3x3 - Red Riding Hood product photograph"
         },
         "match": "exact",
@@ -13153,7 +13153,7 @@
       "id": "moyu-teaching-unicorn",
       "brand": "MoYu",
       "name": {
-        "zh": "教学三阶 · 独角兽",
+        "zh": "教学三阶 独角兽",
         "en": "Teaching 3x3 - Unicorn"
       },
       "year": null,
@@ -13214,7 +13214,7 @@
         "url": "https://store.tribox.com/upload/save_image/05192137_5ec3d2f1db90c.png",
         "sourceId": "r3-myj-tribox-2944",
         "alt": {
-          "zh": "教学三阶 · 独角兽实物图",
+          "zh": "教学三阶 独角兽实物图",
           "en": "Teaching 3x3 - Unicorn product photograph"
         },
         "match": "exact",

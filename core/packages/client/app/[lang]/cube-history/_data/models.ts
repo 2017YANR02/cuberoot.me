@@ -25,7 +25,7 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
   ] },
   { id: "giiker-i3s", name: { zh: "计客 i3S", en: "GiiKER i3S" }, variants: [
     ["giiker-i3s", "i3S", "i3S"],
-    ["giiker-i3se", "i3SE · 特别版", "i3SE · Special Edition"],
+    ["giiker-i3se", "i3SE 特别版", "i3SE Special Edition"],
     ["giiker-i3s-light", "i3S Light / Lite", "i3S Light / Lite"],
   ] },
   { id: "archive-newisland-lightning-v2", name: { zh: "Newisland 闪电 V2", en: "Newisland Lightning V2" }, variants: [
@@ -42,8 +42,8 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
   ] },
   { id: "cube4you-tile-matte", name: { zh: "Cube4You 色片三阶", en: "Cube4You Tile Cube" }, variants: [
     ["cube4you-tile-matte", "哑光色片", "Matte tiles"],
-    ["cube4you-maze-colored-tiles", "白底彩色迷宫", "Maze · White body / Colored tiles"],
-    ["cube4you-maze-white-tiles", "黑底白色迷宫", "Maze · Black body / White tiles"],
+    ["cube4you-maze-colored-tiles", "白底彩色迷宫", "Maze White body / Colored tiles"],
+    ["cube4you-maze-white-tiles", "黑底白色迷宫", "Maze Black body / White tiles"],
     ["cube4you-tile-glossy", "亮光色片", "Glossy tiles"],
   ] },
   { id: "v-cube-3", name: { zh: "V-CUBE 3", en: "V-CUBE 3" }, variants: [
@@ -85,8 +85,8 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
   { id: "cyclone-metallic-m", name: { zh: "旋风小子电镀三阶", en: "Cyclone Boys Metallic" }, variants: [
     ["cyclone-metallic-m", "电镀磁力版", "Metallic magnetic"],
     ["archive-cyclone-boys-metallic-3x3", "电镀版", "Metallic"],
-    ["archive-cyclone-boys-metallic-3x3-m-macaron", "电镀磁力 · 马卡龙", "Metallic magnetic · Macaron"],
-    ["archive-cyclone-boys-metallic-3x3-m-gradient", "电镀磁力 · 渐变", "Metallic magnetic · Gradient"],
+    ["archive-cyclone-boys-metallic-3x3-m-macaron", "电镀磁力 马卡龙", "Metallic magnetic Macaron"],
+    ["archive-cyclone-boys-metallic-3x3-m-gradient", "电镀磁力 渐变", "Metallic magnetic Gradient"],
   ] },
   { id: "archive-maru-vx-3", name: { zh: "Maru VX-3", en: "Maru VX-3" }, variants: [
     ["archive-maru-vx-3", "原版", "Original"],
@@ -205,7 +205,7 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
     ["gan356-m-uv", "UV", "UV"],
   ] },
   { id: "gan11-m-pro", name: { zh: "GAN11", en: "GAN11" }, variants: [
-    ["gan11-m-pro", "M Pro · 雾面原色内核", "M Pro · Frosted / Primary Internals"],
+    ["gan11-m-pro", "M Pro 雾面原色内核", "M Pro Frosted / Primary Internals"],
     ["gan11-m-pro-soft", "M Pro 软触涂层", "M Pro Soft Texture"],
     ["gan11-m-pro-uv", "M Pro UV", "M Pro UV"],
     ["gan11-m-pro-kun", "M Pro Kun 有鱼限定", "M Pro Kun Winter Edition"],
@@ -214,7 +214,7 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
     ["gan11-m-pro-chaser", "M Pro Chaser 夏日限定", "M Pro Chaser Summer Edition"],
     ["gan11-m-pro-glimmer", "M Pro Glimmer 夏日限定", "M Pro Glimmer Summer Edition"],
     ["gan11-m-pro-zenith", "M Pro Zenith 夏日限定", "M Pro Zenith Summer Edition"],
-    ["gan11-air", "Air · 无磁", "Air · Non-magnetic"],
+    ["gan11-air", "Air 无磁", "Air Non-magnetic"],
     ["gan11-m", "M", "M"],
     ["gan11-m-pro-frosted-black", "M Pro 雾面黑色内核", "M Pro Frosted / Black Internals"],
     ["gan11-m-pro-stickered-black", "M Pro 黑色贴纸版", "M Pro Black / Stickered"],
@@ -310,10 +310,10 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
   ] },
   { id: "monstergo-3x3", name: { zh: "Monster Go 三阶", en: "Monster Go 3×3" }, variants: [
     ["monstergo-3x3", "六色磁力版", "Six-color magnetic"],
-    ["monstergo-cloud", "Cloud · 云顶教学", "Cloud"],
-    ["monstergo-rainbow", "Rainbow · 彩虹教学", "Rainbow"],
-    ["monstergo-traditional", "Traditional · 无磁", "Traditional · Non-magnetic"],
-    ["monstergo-ut", "UT · 教学", "UT"],
+    ["monstergo-cloud", "Cloud 云顶教学", "Cloud"],
+    ["monstergo-rainbow", "Rainbow 彩虹教学", "Rainbow"],
+    ["monstergo-traditional", "Traditional 无磁", "Traditional Non-magnetic"],
+    ["monstergo-ut", "UT 教学", "UT"],
   ] },
   { id: "monstergo-m-edu", name: { zh: "Monster Go M EDU 磁力教学版", en: "Monster Go M EDU" }, variants: [
     ["monstergo-m-edu", "磁力版", "Magnetic"],
@@ -423,11 +423,11 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
     ["yj-mgc3-elite-v2-3x3", "磁力版", "Magnetic"],
   ] },
   { id: "guoguan-yuexiao-edm", name: { zh: "月晓 E", en: "YueXiao E" }, variants: [
-    ["guoguan-yuexiao-edm", "EDM · 磁力", "EDM · Magnetic"],
+    ["guoguan-yuexiao-edm", "EDM 磁力", "EDM Magnetic"],
     ["guoguan-yuexiao-e", "E", "E"],
   ] },
   { id: "moyu-weilong-wrm", name: { zh: "威龙 WR", en: "WeiLong WR" }, variants: [
-    ["moyu-weilong-wrm", "WR M · 磁力", "WR M · Magnetic"],
+    ["moyu-weilong-wrm", "WR M 磁力", "WR M Magnetic"],
     ["moyu-weilong-wr", "WR", "WR"],
   ] },
   { id: "mfjs-mf3rs3", name: { zh: "MF3RS3", en: "MF3RS3" }, variants: [
@@ -726,7 +726,7 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
   ] },
   { id: "diansheng-3x3-m", name: { zh: "点盛三阶", en: "DianSheng 3×3" }, variants: [
     ["diansheng-3x3-m", "磁力版", "Magnetic"],
-    ["diansheng-3x3-m-uv-coated", "磁力 · UV", "Magnetic · UV"],
+    ["diansheng-3x3-m-uv-coated", "磁力 UV", "Magnetic UV"],
     ["diansheng-3x3-metal-cube", "Metal Cube", "Metal Cube"],
   ] },
   { id: "yuxin-little-magic-v2-m", name: { zh: "裕鑫小魔法 V2 M", en: "Little Magic V2 M" }, variants: [

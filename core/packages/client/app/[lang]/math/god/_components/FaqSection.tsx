@@ -99,7 +99,7 @@ const GLOSSARY: { term: string; def: { zh: string; en: string
  } }[] = [
   {
     term: '群 (Group)',
-    def: { zh: '一个集合 G + 二元运算 · 满足封闭、结合、单位元、逆元四公理。三阶魔方所有状态在"乘法 = 操作复合"下构成群。', en: 'A set G with operation · satisfying closure, associativity, identity, inverses. 3×3 states under "multiplication = compose moves" form a group.'
+    def: { zh: '一个集合 G + 二元运算，满足封闭、结合、单位元、逆元四公理。三阶魔方所有状态在"乘法 = 操作复合"下构成群。', en: 'A set G with operation satisfying closure, associativity, identity, inverses. 3×3 states under "multiplication = compose moves" form a group.'
     },
   },
   {

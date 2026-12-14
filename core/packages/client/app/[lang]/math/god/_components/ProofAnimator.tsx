@@ -238,13 +238,13 @@ const PROOFS: Record<ProofId, { name: { zh: string; en: string
   reid: {
     name: { zh: 'Reid 1995 — 下界 = 20', en: 'Reid 1995 — lower bound = 20' },
     frames: REID,
-    meta: { zh: '4 帧 · 90 CPU-小时 (SGI Indigo 1995)', en: '4 frames · 90 CPU-hours (SGI Indigo, 1995)'
+    meta: { zh: '4 帧，90 CPU-小时 (SGI Indigo 1995)', en: '4 frames, 90 CPU-hours (SGI Indigo, 1995)'
     },
   },
   rokicki: {
     name: { zh: 'Rokicki 2008→2010 — 上界 = 20', en: 'Rokicki 2008→2010 — upper bound = 20' },
     frames: ROKICKI,
-    meta: { zh: '7 帧 · 35 CPU-年 (Google 集群 2010)', en: '7 frames · 35 CPU-years (Google cluster, 2010)'
+    meta: { zh: '7 帧，35 CPU-年 (Google 集群 2010)', en: '7 frames, 35 CPU-years (Google cluster, 2010)'
     },
   },
 };

@@ -113,7 +113,7 @@ export default function RegulationFull() {
         <header className="reg-hero">
           <div className="reg-eyebrow">
             <img src="/icons/wca.svg" alt="WCA" />
-            {t('官方规则全文 · 中英对照', 'Official full text')}
+            {t('官方规则全文，中英对照', 'Official full text')}
           </div>
           <h1 className="reg-title">
             WCA <span className="reg-code">{t('竞赛规则', 'Regulations')}</span>

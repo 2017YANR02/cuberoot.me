@@ -4496,10 +4496,6 @@ html[data-theme=dark] .gt-coset-cell { --coset-l: 40%; }
   font-size: 17px;
   letter-spacing: 1px;
 }
-.gt-s6-syn-dot {
-  color: var(--ink-dim);
-  margin-left: 3px;
-}
 .gt-s6-syn-card-foot {
   margin-top: 8px;
   font-size: 12px;

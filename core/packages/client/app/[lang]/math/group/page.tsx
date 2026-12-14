@@ -129,9 +129,9 @@ function IndexStatsStrip() {
       </div>
       <div className="gt-index-stat">
         <div className="gt-index-stat-val">31 + 45</div>
-        <div className="gt-index-stat-label">{tr({ zh: '小节 · 互动面板', en: 'sections · interactive panels'
+        <div className="gt-index-stat-label">{tr({ zh: '小节，互动面板', en: 'sections, interactive panels'
         })}</div>
-        <div className="gt-index-stat-cap">{tr({ zh: 'KaTeX 公式 · cubing.js 动画', en: 'KaTeX formulas · cubing.js animations'
+        <div className="gt-index-stat-cap">{tr({ zh: 'KaTeX 公式，cubing.js 动画', en: 'KaTeX formulas, cubing.js animations'
         })}</div>
       </div>
     </div>
@@ -141,7 +141,7 @@ function IndexStatsStrip() {
 function IndexOrderBlock() {
   return (
     <div className="gt-index-order">
-      <div className="gt-index-section-head">{tr({ zh: '本文核心定理 · |G| 的封闭式', en: "core theorem · closed form for |G|"
+      <div className="gt-index-section-head">{tr({ zh: '本文核心定理，|G| 的封闭式', en: "core theorem, closed form for |G|"
     })}</div>
       <div className="gt-index-order-eq">
         <TeXBlock src={`|G| \\;=\\; \\frac{8!\\,\\cdot\\,3^{7}\\,\\cdot\\,12!\\,\\cdot\\,2^{11}}{2} \\;=\\; 43{,}252{,}003{,}274{,}489{,}856{,}000`} />
@@ -174,7 +174,7 @@ function IndexFeaturedCube() {
   const SUPERFLIP = "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2";
   return (
     <div className="gt-index-featured">
-      <div className="gt-index-featured-meta">{tr({ zh: '特写 · SUPERFLIP', en: 'feature · SUPERFLIP'
+      <div className="gt-index-featured-meta">{tr({ zh: '特写，SUPERFLIP', en: 'feature, SUPERFLIP'
     })}</div>
       <div className="gt-index-featured-body">
         <div className="gt-index-featured-cube">
@@ -212,8 +212,8 @@ function IndexHighlightCards() {
     {
       id: 'what-is-a-group', num: '§1',
       titleZh: '四条公理', titleEn: 'Four axioms',
-      teaserZh: '封闭 · 结合 · 单位 · 逆 — 为什么魔方"就是"一个群',
-      teaserEn: 'Closure · associativity · identity · inverse — why the cube literally is a group',
+      teaserZh: '封闭，结合，单位，逆 — 为什么魔方"就是"一个群',
+      teaserEn: 'Closure, associativity, identity, inverse — why the cube literally is a group',
       formula: `G_1 \\;G_2 \\;G_3 \\;G_4`
     },
     {
@@ -236,14 +236,14 @@ function IndexHighlightCards() {
       id: 'cayley', num: '§14',
       titleZh: 'Cayley 图',
       titleEn: 'Cayley graph',
-      teaserZh: '顶点 = 状态 · 边 = 转面 · 直径 = 上帝之数 · BFS = 最优解',
-      teaserEn: 'Vertices = states · edges = face turns · diameter = God\'s number · BFS = optimal solver',
+      teaserZh: '顶点 = 状态、边 = 转面、直径 = 上帝之数、BFS = 最优解',
+      teaserEn: 'Vertices = states, edges = face turns, diameter = God\'s number, BFS = optimal solver',
       formula: `\\Gamma(G,\\, S)`
     },
   ];
   return (
     <div className="gt-index-cards">
-      <div className="gt-index-section-head">{tr({ zh: '亮点 · 四个关键概念', en: 'highlights · four pivotal ideas'
+      <div className="gt-index-section-head">{tr({ zh: '亮点，四个关键概念', en: 'highlights, four pivotal ideas'
     })}</div>
       <div className="gt-index-cards-grid">
         {cards.map(c => (
@@ -266,7 +266,7 @@ function IndexThemedTOC() {
   const byId = useMemo(() => new Map(TOC.map(t => [t.id, t])), []);
   return (
     <nav className="gt-index-toc" aria-label="Table of contents">
-      <div className="gt-index-section-head">{tr({ zh: '目录 · 62 节按主题分组', en: 'contents · 62 sections, grouped by theme'
+      <div className="gt-index-section-head">{tr({ zh: '目录，62 节按主题分组', en: 'contents, 62 sections, grouped by theme'
     })}</div>
       <div className="gt-index-toc-themes">
         {TOC_THEMES.map(theme => (
@@ -297,7 +297,7 @@ function IndexThemedTOC() {
             <span className="gt-index-theme-range">REF</span>
             <span className="gt-index-theme-name">{tr({ zh: '参考文献', en: 'References'
             })}</span>
-            <span className="gt-index-theme-desc">{tr({ zh: '12 条 · 教材 · 论文 · 网络资源', en: '12 entries · textbooks · papers · web resources'
+            <span className="gt-index-theme-desc">{tr({ zh: '12 条，教材，论文，网络资源', en: '12 entries, textbooks, papers, web resources'
             })}</span>
           </div>
           <ul className="gt-index-theme-list">
@@ -336,7 +336,7 @@ export default function GroupTheoryPage() {
 
       {isIndex && (
       <header className="gt-hero">
-        <div className="gt-hero-meta">{tr({ zh: '理论 · GROUP THEORY', en: 'THEORY · GROUP THEORY'
+        <div className="gt-hero-meta">{tr({ zh: '理论，GROUP THEORY', en: 'THEORY, GROUP THEORY'
         })}</div>
         <h1 className="gt-hero-title">
           {lang === 'zh'
@@ -348,7 +348,7 @@ export default function GroupTheoryPage() {
         })}
         </p>
         <div className="gt-hero-byline">
-          {tr({ zh: 'cuberoot · 2026 · 62 节 · 100+ 互动 & 视觉面板 · 数学公式 KaTeX 渲染', en: 'cuberoot · 2026 · 62 sections · 100+ interactive & visual panels · KaTeX-rendered math'
+          {tr({ zh: 'cuberoot，2026，62 节，100+ 互动 & 视觉面板，数学公式 KaTeX 渲染', en: 'cuberoot, 2026, 62 sections, 100+ interactive & visual panels, KaTeX-rendered math'
         })}
         </div>
       </header>
@@ -392,8 +392,8 @@ export default function GroupTheoryPage() {
 
       <div className="gt-end-mark">∎</div>
 
-      <div className="gt-foot">cuberoot.me · {tr({ zh: '魔方与群论', en: 'Rubik\'s Cube as a Group'
-    })} · 2026</div>
+      <div className="gt-foot">cuberoot.me {tr({ zh: '魔方与群论', en: 'Rubik\'s Cube as a Group'
+    })} 2026</div>
     </div>
     </SlugContext.Provider>
   );

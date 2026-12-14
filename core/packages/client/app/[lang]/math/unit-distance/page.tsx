@@ -686,7 +686,7 @@ export default function UnitDistancePage() {
           <ul className="ud-refs">
             <li>
               OpenAI 2026-05-20. <em>{t('平面单位距离点集', 'Planar Point Sets with Many Unit Distances')}</em>.{' '}
-              <a href="https://openai.com/index/model-disproves-discrete-geometry-conjecture/" target="_blank" rel="noopener noreferrer">{t('博客', 'Blog')} <ExternalLink size={11} /></a>{' '}·{' '}
+              <a href="https://openai.com/index/model-disproves-discrete-geometry-conjecture/" target="_blank" rel="noopener noreferrer">{t('博客', 'Blog')} <ExternalLink size={11} /></a>{' '}
               <a href="https://cdn.openai.com/pdf/74c24085-19b0-4534-9c90-465b8e29ad73/unit-distance-proof.pdf" target="_blank" rel="noopener noreferrer">PDF <ExternalLink size={11} /></a>
             </li>
             <li>

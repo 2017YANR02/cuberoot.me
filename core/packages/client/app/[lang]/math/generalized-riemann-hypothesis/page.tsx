@@ -48,7 +48,7 @@ export default function GrhPage() {
     : data.stage === 'completed' ? t('本次验证已通过', 'Verification passed')
     : data.stage === 'failed' ? t('本次验证已中断', 'Verification stopped')
     : stale ? t('进度更新已延迟', 'Progress updates delayed')
-    : error ? t('连接中断，显示上次进度', 'Disconnected · last known progress')
+    : error ? t('连接中断，显示上次进度', 'Disconnected, last known progress')
     : active >= 0 ? phaseLabels[phases[active]] : t('准备验证', 'Preparing the run');
   const tone = data?.stage === 'failed' ? 'failed' : stale || error ? 'warning' : data ? 'current' : 'pending';
   const compiling = data?.stage === 'main-build';
@@ -82,7 +82,7 @@ export default function GrhPage() {
 
       <section id="live" className={styles.progressPanel} data-site-surface="panel" aria-labelledby="grh-progress-title">
         <div className={styles.sectionHead}>
-          <h2 id="grh-progress-title">{data?.stage === 'completed' ? t('原版 · 经典黎曼猜想通过本机核验', 'Original proof · local verification of the Riemann hypothesis passed') : replaying ? t('内核重检进度', 'Kernel replay progress') : t('编译进度', 'Compilation progress')}</h2>
+          <h2 id="grh-progress-title">{data?.stage === 'completed' ? t('原版，经典黎曼猜想通过本机核验', 'Original proof, local verification of the Riemann hypothesis passed') : replaying ? t('内核重检进度', 'Kernel replay progress') : t('编译进度', 'Compilation progress')}</h2>
           <div className={styles.status} data-tone={tone} role="status">{status}</div>
         </div>
         <p>{t(

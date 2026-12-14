@@ -35,7 +35,7 @@ export function AlgsetView({ post }: AlgsetViewProps) {
             }
             onClick={() => setActiveGroup('all')}
           >
-            {tr({ zh: '全部', en: 'All' })} · {post.cases.length}
+            {tr({ zh: '全部', en: 'All' })}&ensp;{post.cases.length}
           </button>
           {post.groups.map(g => (
             <button
@@ -45,7 +45,7 @@ export function AlgsetView({ post }: AlgsetViewProps) {
               }
               onClick={() => setActiveGroup(g.id)}
             >
-              {g.label} · {g.count}
+              {g.label}&ensp;{g.count}
             </button>
           ))}
         </div>

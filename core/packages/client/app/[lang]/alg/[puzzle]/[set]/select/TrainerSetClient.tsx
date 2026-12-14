@@ -266,8 +266,8 @@ export default function TrainerSetClient() {
     <div className="trainer-root trainer-select">
       <div className="trainer-topbar">
         {(!trainingHost || scopeSlug) && <span>
-          {!trainingHost && `${puzzle} · ${tr(meta)}`}
-          {scopeSlug && `${trainingHost ? '' : ' · '}${setSlug === 'zbll' ? displayZbllToken(scopeSlug) : scopeSlug.toUpperCase()}`}
+          {!trainingHost && `${puzzle} ${tr(meta)}`}
+          {scopeSlug && `${trainingHost ? '' : ' '}${setSlug === 'zbll' ? displayZbllToken(scopeSlug) : scopeSlug.toUpperCase()}`}
         </span>}
         {/* 记忆模式按整套排期,不依赖勾选 —— 真 <a>,中键可新开标签页 */}
         {!trainingHost && <Link

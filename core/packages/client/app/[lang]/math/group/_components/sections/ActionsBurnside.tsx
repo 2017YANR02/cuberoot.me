@@ -323,8 +323,8 @@ function CubeSymmetryAxes() {
     const [ax, ay] = project(a); const [bx, by] = project(b);
     return <line x1={ax} y1={ay} x2={bx} y2={by} className={`gt-symgroup-axis ${cls}`} />;
   };
-  const counts = { C4: '3 axes · 6 rotations + 3 σ_h mirrors', C3: '4 axes · 8 rotations + 8 S6', C2: '6 axes · 6 rotations + 6 σ_d mirrors' };
-  const countsZh = { C4: '3 轴 · 6 旋转 + 3 σ_h 镜面', C3: '4 轴 · 8 旋转 + 8 S6 反演', C2: '6 轴 · 6 旋转 + 6 σ_d 镜面' };
+  const counts = { C4: '3 axes, 6 rotations + 3 σ_h mirrors', C3: '4 axes, 8 rotations + 8 S6', C2: '6 axes, 6 rotations + 6 σ_d mirrors' };
+  const countsZh = { C4: '3 轴，6 旋转 + 3 σ_h 镜面', C3: '4 轴，8 旋转 + 8 S6 反演', C2: '6 轴，6 旋转 + 6 σ_d 镜面' };
   return (
     <div className="gt-panel">
       <div className="gt-panel-title">{tr({ zh: '可视 § 立方体对称轴', en: 'Visual § Cube symmetry axes'

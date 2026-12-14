@@ -89,9 +89,9 @@ export default function DoubleZbllAbout() {
       </div>
       <p className="dz-about-muted">{t('跟随上方「统计包含 PLL」开关。', 'Follows the “Include PLL in statistics” switch above.')}</p>
       <div className="dz-about-counts">
-        <article data-site-surface="panel"><span>01 · {t('原始组合', 'Raw combinations')}</span><strong>{number(raw)}</strong><code>{cases}² × 16²</code></article>
-        <article data-site-surface="panel"><span>02 · {t('不同状态', 'Distinct states')}</span><strong>{number(unique)}</strong><code>{number(states)}²</code></article>
-        <article data-site-surface="panel" className="dz-about-result"><span>03 · {t('需要求解', 'Representatives to solve')}</span><strong>{number(orbits)}</strong><code>{t('比原始组合减少', 'Fewer than the raw count:')} {(100 * (1 - orbits / raw)).toFixed(2)}%</code></article>
+        <article data-site-surface="panel"><span>01 {t('原始组合', 'Raw combinations')}</span><strong>{number(raw)}</strong><code>{cases}² × 16²</code></article>
+        <article data-site-surface="panel"><span>02 {t('不同状态', 'Distinct states')}</span><strong>{number(unique)}</strong><code>{number(states)}²</code></article>
+        <article data-site-surface="panel" className="dz-about-result"><span>03 {t('需要求解', 'Representatives to solve')}</span><strong>{number(orbits)}</strong><code>{t('比原始组合减少', 'Fewer than the raw count:')} {(100 * (1 - orbits / raw)).toFixed(2)}%</code></article>
       </div>
     </section>
 

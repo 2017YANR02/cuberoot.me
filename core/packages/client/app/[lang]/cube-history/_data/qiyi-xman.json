@@ -1913,7 +1913,7 @@
           "sourceId": "xman-tornado-v2-retail",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -2331,7 +2331,7 @@
           "sourceId": "qo-product-qiyi-m-pro-3x3-maglev",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -3935,7 +3935,7 @@
           "sourceId": "xman-tornado-retail",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -6823,7 +6823,7 @@
           "sourceId": "qo-product-qiyi-m-pro-3x3-elite",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -7328,7 +7328,7 @@
           "sourceId": "qo-product-qiyi-m-pro-3x3-elite-uv-coated",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -7521,7 +7521,7 @@
           "sourceId": "qo-product-x-man-tornado-v3-m-magnetic-core-maglev",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -8914,7 +8914,7 @@
           "sourceId": "qo-product-x-man-tornado-v2-le-infinity-stone",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -10093,7 +10093,7 @@
           "sourceId": "qo-product-qiyi-m-pro-3x3-ball-core-uv",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],

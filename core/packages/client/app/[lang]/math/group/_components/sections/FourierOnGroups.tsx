@@ -385,7 +385,7 @@ function DftExplorer() {
 
       {/* Reconstruction overlay */}
       <p style={{ fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--ink-dim)', margin: '8px 0 2px' }}>
-        <L zh={`|f̂(k)| (频谱)  ·  橙点 = 取前 m=${mClamped} 个频率重建`} en={`|f̂(k)| (spectrum)  ·  orange dots = reconstruct from top m=${mClamped} freqs`} />
+        <L zh={`|f̂(k)| (频谱) 橙点 = 取前 m=${mClamped} 个频率重建`} en={`|f̂(k)| (spectrum) orange dots = reconstruct from top m=${mClamped} freqs`} />
       </p>
       <svg viewBox="0 0 320 140" width="100%" style={{ display: 'block', maxWidth: 320 }}>
         {/* mag bars */}

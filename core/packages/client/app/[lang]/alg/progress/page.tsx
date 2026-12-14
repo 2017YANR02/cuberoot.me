@@ -179,7 +179,7 @@ function Heatmap({ daily }: { daily: SrsDaily }) {
             key={`${w}-${d}`}
             className={`alg-prog-heat-cell${cell ? ` lv${level(cell.n)}` : ' is-future'}`}
             style={{ gridColumn: w + 1, gridRow: d + 2 }}
-            title={cell ? `${cell.day} · ${cell.n} ${tr({ zh: '次复习', en: 'reviews' })}` : ''}
+            title={cell ? `${cell.day} ${cell.n} ${tr({ zh: '次复习', en: 'reviews' })}` : ''}
           />
         )))}
       </div>
@@ -214,7 +214,7 @@ function DueForecast({ recs }: { recs: Record<string, SrsRecs> }) {
   return (
     <div className="alg-prog-forecast">
       {buckets.map((n, i) => (
-        <div key={i} className="alg-prog-fc-col" title={`${dayLabel(i)} · ${n}`}>
+        <div key={i} className="alg-prog-fc-col" title={`${dayLabel(i)} ${n}`}>
           <span className="alg-prog-fc-num">{n > 0 ? n : ''}</span>
           <span
             className={`alg-prog-fc-bar${i === 0 ? ' is-today' : ''}`}
@@ -426,8 +426,8 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
                 className="alg-prog-weak"
                 prefetch={false}
                 title={tr({
-                  zh: `${w.set.toUpperCase()} ${label} · 忘过 ${w.lapses} 次`,
-                  en: `${w.set.toUpperCase()} ${label} · ${w.lapses} lapses`,
+                  zh: `${w.set.toUpperCase()} ${label} 忘过 ${w.lapses} 次`,
+                  en: `${w.set.toUpperCase()} ${label} ${w.lapses} lapses`,
                 })}
               >
                 {c ? (

@@ -101,7 +101,7 @@ function PuzzleCard({ p }: { p: PuzzleEntry }) {
             <span>{tr(p.name)}</span>
           </div>
           <div className="god-card-states"><TeX src={`|G| = ${sciToTex(p.states.sci)}`} />{p.states.pretty && (
-            <span className="god-card-states-extra"> · {tr(p.states.pretty)}</span>
+            <span className="god-card-states-extra">&ensp;{tr(p.states.pretty)}</span>
           )}</div>
         </div>
         <div className="god-card-d-block">
@@ -146,7 +146,7 @@ const MILESTONES: Milestone[] = [
 },
   { year: 2008, zh: <>Tomas Rokicki 用 Sun 的 8GB 集群把上界一路压到 22 步 —— Reid 1995 的目标终于达到,但还没合拢。</>, en: <>Tomas Rokicki uses Sun's 8-GB cluster to drop the upper bound to 22 — finally reaching Reid's 1995 target, but the gap is not closed.</>
 },
-  { year: 2010, zh: <>Rokicki · Kociemba · Davidson · Dethridge 在 Google 跑 35 CPU-年,把 22 亿陪集用对称压到 5588 万,再用集合覆盖压到 ~80 个 super-cosets。每个 super-coset 实际求解,无反例。2010-07-13 宣布:3×3 HTM 直径 = 20。</>, en: <>Rokicki · Kociemba · Davidson · Dethridge spend 35 CPU-years on Google: symmetry compresses 2.2B cosets to 55.88M, set-cover absorbs neighbours into ~80 super-cosets, each actually solved. No counterexample. 2010-07-13: 3×3 HTM diameter = 20.</>, cls: 'is-major'
+  { year: 2010, zh: <>Rokicki，Kociemba，Davidson，Dethridge 在 Google 跑 35 CPU-年,把 22 亿陪集用对称压到 5588 万,再用集合覆盖压到 ~80 个 super-cosets。每个 super-coset 实际求解,无反例。2010-07-13 宣布:3×3 HTM 直径 = 20。</>, en: <>Rokicki, Kociemba, Davidson, Dethridge spend 35 CPU-years on Google: symmetry compresses 2.2B cosets to 55.88M, set-cover absorbs neighbours into ~80 super-cosets, each actually solved. No counterexample. 2010-07-13: 3×3 HTM diameter = 20.</>, cls: 'is-major'
 },
   { year: 2011, zh: <>Erik Demaine 等人 (arXiv:1106.5736 "Algorithms for Solving Rubik's Cubes") 证 <TeX src="N \times N" /> 魔方上帝之数 = <TeX src="\Theta(N^{2}/\log N)" />,通过并行子算法 + cubie 对易类划分。这是 <TeX src="N \times N" /> 渐近的严格证明。</>, en: <>Erik Demaine et al. (arXiv:1106.5736 "Algorithms for Solving Rubik's Cubes") prove <TeX src="N \times N" /> God's number is <TeX src="\Theta(N^{2}/\log N)" /> via parallel sub-algorithms + cubie commuting-class partitioning. The rigorous <TeX src="N \times N" /> asymptotic.</>
 },
@@ -237,7 +237,7 @@ export default function GodNumberPage() {
           <div className="god-hl-card">
             <div className="god-hl-num">35 CPU·yr</div>
             <div className="god-hl-cap">{t('Google 集群跑掉的算力', 'Google compute spent on the proof')}</div>
-            <div className="god-hl-sub">55.88M cosets · <TeX src="4.3 \times 10^{19}" /> states</div>
+            <div className="god-hl-sub">55.88M cosets <TeX src="4.3 \times 10^{19}" /> states</div>
           </div>
           <div className="god-hl-card">
             <div className="god-hl-num"><TeX src="\Theta(N^{2}/\log N)" /></div>

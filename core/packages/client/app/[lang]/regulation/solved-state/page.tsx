@@ -79,7 +79,7 @@ export default function SolvedStateChapter() {
           'A judge does not ask “how many turns would fix it”, nor watch the scramble of your hands. The one thing judged is the resting state the puzzle settles into after the timer stops. What matters is how far adjacent layers are rotated apart — and for NxN cubes that line is drawn at 45°.'
         )}
       >
-        <RegQuote num="10b · 10c">
+        <RegQuote num="10b, 10c">
           {t(
             '只考虑计时停止后魔方静止下来的状态;结束时魔方处于任何朝向都可以。',
             'Only the resting state of the puzzle, after the timer has stopped, is considered. The puzzle may be in any orientation at the end of the solve.'
@@ -107,12 +107,12 @@ export default function SolvedStateChapter() {
           <AngleFigure
             deg={30}
             tone="ok"
-            cap={<>{t('错位 ≤ 45° · 判定还原,不罚', '≤45° off · solved, no penalty')}</>}
+            cap={<>{t('错位 ≤ 45°，判定还原,不罚', '≤45° off solved, no penalty')}</>}
           />
           <AngleFigure
             deg={62}
             tone="warn"
-            cap={<>{t('错位 > 45° · 差一步 → +2', '>45° off · one move away → +2')}</>}
+            cap={<>{t('错位 > 45° 差一步 → +2', '>45° off one move away → +2')}</>}
           />
         </div>
 
@@ -200,7 +200,7 @@ export default function SolvedStateChapter() {
           <div className="reg-pen-card dnf">
             <div className="reg-pen-head">
               <Ban size={19} />
-              {t('DNF · 该把无效', 'DNF · attempt void')}
+              {t('DNF 该把无效', 'DNF attempt void')}
             </div>
             <ul className="reg-pen-list">
               <li>{t('检查超过 17 秒', 'Inspection over 17 s')}</li>

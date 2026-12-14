@@ -9,7 +9,7 @@ const XC_URL = 'https://apps.apple.com/cn/app/id6758835520';
 // error highlighter can panic when truncating long lines containing UTF-8 text.
 const COMPETITORS = [
   {
-    name: { zh: 'GAN · 魔方星球', en: 'GAN · CubeStation' },
+    name: { zh: 'GAN，魔方星球', en: 'GAN, CubeStation' },
     mark: 'GAN',
     url: 'https://apps.apple.com/cn/app/id1524781423',
     focus: {
@@ -22,7 +22,7 @@ const COMPETITORS = [
     },
   },
   {
-    name: { zh: '魔域 · WCU CUBE', en: 'MoYu · WCU CUBE' },
+    name: { zh: '魔域，WCU CUBE', en: 'MoYu, WCU CUBE' },
     mark: 'WCU',
     url: 'https://wcucube.club/app',
     focus: {
@@ -35,7 +35,7 @@ const COMPETITORS = [
     },
   },
   {
-    name: { zh: '奇艺魔方格 · Smart Player Pro', en: 'QiYi MoFangGe · Smart Player Pro' },
+    name: { zh: '奇艺魔方格，Smart Player Pro', en: 'QiYi MoFangGe, Smart Player Pro' },
     mark: 'QY',
     url: 'https://apps.apple.com/us/app/smart-player-pro/id6444227033',
     focus: {

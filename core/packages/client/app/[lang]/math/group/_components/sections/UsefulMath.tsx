@@ -635,7 +635,7 @@ function CommutatorComputer() {
         })}</span>}
       </div>
       <div className="gt-comm-comp-meta">
-        ord([A,B]) = {permOrder(comm)} · sgn([A,B]) = +1 ({tr({ zh: '换位子始终是偶置换', en: 'commutators are always even'
+        ord([A,B]) = {permOrder(comm)}&ensp;sgn([A,B]) = +1 ({tr({ zh: '换位子始终是偶置换', en: 'commutators are always even'
         })})
       </div>
     </div>

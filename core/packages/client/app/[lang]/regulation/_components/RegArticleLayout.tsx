@@ -114,9 +114,9 @@ export default function RegArticleLayout({ slug, children }: { slug: string; chi
           </p>
           <p style={{ marginTop: 12 }}>
             <PageBackLink fallback="/regulation/rules" />
-            {' · '}
+            {' '}
             <a href={WCA_REG_FULL} target="_blank" rel="noopener noreferrer">{t('官方规则全文', 'Official Regulations (full)')}</a>
-            {' · '}
+            {' '}
             <a href={WCA_REG_ZH} target="_blank" rel="noopener noreferrer">{t('官方中文翻译', 'Official Chinese translation')}</a>
           </p>
         </footer>

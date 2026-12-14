@@ -198,7 +198,7 @@ export default function DistanceDistribution({ isZh }: Props) {
               {r.kind === 'exact' && <>{fmt(r.raw)} {t('个状态', 'states')}</>}
               {r.kind === 'approx' && <>≈ {fmt(r.raw)} {t('个状态(估算)', 'states (estimated)')}</>}
               {r.kind === 'atLeast' && <>≥ {fmt(r.raw)} {t('个状态(已找到这么多)', 'states found so far')}</>}
-              {' · '}
+              {' '}
               {pct < 0.001 ? `< 0.001%` : `${pct.toFixed(3)}%`}
               {r.kind === 'exact' && t(' (✓ 穷举精确, cube20.org)', ' (✓ exact, cube20.org)')}
               {r.kind === 'approx' && t(' (cube20.org 只给两位有效数字)', ' (cube20.org gives two significant digits)')}

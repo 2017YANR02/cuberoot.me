@@ -25,9 +25,9 @@ export default function BusinessExpansion() {
       <h2 id="bp-events-title">{tr({ zh: '每月四场，\n让训练有一个共同目标。', en: 'Four events a month.\nA shared goal for practice.' })}</h2>
       <p className="overview-intro">{tr({ zh: '赛事业务聚焦线上，以定期比赛连接日常训练。参赛方案涵盖普通魔方与智能魔方，兼顾不同设备用户的参与需求。', en: 'The event business focuses on online competition, connecting regular events with daily practice. The format covers conventional and smart cubes to accommodate users with different devices.' })}</p>
       <div className="bp-event-inputs">{[
-        [ONLINE_EVENT_PLAN.eventsPerMonth, { zh: '场 / 月 · 运营目标', en: 'events / month · target' }, CalendarDays],
-        [ONLINE_EVENT_PLAN.entriesPerEvent, { zh: '人 / 场 · 招募目标', en: 'entrants / event · target' }, Users],
-        [ONLINE_EVENT_PLAN.feeCny, { zh: '元 / 人 / 场 · 测算单价', en: 'CNY / entrant / event · scenario fee' }, Trophy],
+        [ONLINE_EVENT_PLAN.eventsPerMonth, { zh: '场 / 月，运营目标', en: 'events / month, target' }, CalendarDays],
+        [ONLINE_EVENT_PLAN.entriesPerEvent, { zh: '人 / 场，招募目标', en: 'entrants / event, target' }, Users],
+        [ONLINE_EVENT_PLAN.feeCny, { zh: '元 / 人 / 场，测算单价', en: 'CNY / entrant / event, scenario fee' }, Trophy],
       ].map(([value, label, Icon]) => { const MetricIcon = Icon as typeof Users; return <article key={String(value)} data-site-surface="panel"><MetricIcon size={24} aria-hidden /><strong>{String(value)}</strong><span>{tr(label as { zh: string; en: string })}</span></article>; })}</div>
       <div className="bp-event-calculation" data-site-surface="panel"><div><span>{tr({ zh: '达到上述参与规模时', en: 'IF THE PARTICIPATION TARGET IS MET' })}</span><h3>{tr({ zh: '月报名费收入测算', en: 'Monthly gross entry fees' })}</h3><p>{ONLINE_EVENT_PLAN.eventsPerMonth} × {ONLINE_EVENT_PLAN.entriesPerEvent} × ¥{ONLINE_EVENT_PLAN.feeCny}</p></div><strong>¥{EVENT_GROSS_PER_MONTH.toLocaleString('en-US')}</strong><p>{tr({ zh: `单场 ¥${EVENT_GROSS_PER_EVENT.toLocaleString('en-US')}；每月合计 ${ONLINE_EVENT_PLAN.eventsPerMonth * ONLINE_EVENT_PLAN.entriesPerEvent} 参赛人次。`, en: `CNY ${EVENT_GROSS_PER_EVENT.toLocaleString('en-US')} per event; ${ONLINE_EVENT_PLAN.eventsPerMonth * ONLINE_EVENT_PLAN.entriesPerEvent} entries per month.` })}</p></div>
       <p className="overview-small">{tr({ zh: '按目标规模测算的报名费毛收入，未扣除退款、支付、奖品、审核与运营成本。', en: 'Gross entry fees at the target scale, before refunds, payment fees, prizes, review and operating costs.' })}</p>

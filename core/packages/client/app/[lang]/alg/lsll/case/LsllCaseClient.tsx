@@ -219,7 +219,7 @@ export default function LsllCaseClient() {
         {opt.kind === 'ok' && (
           <>
             <div className="lsll-opt-head">
-              {opt.data.htm} HTM · {opt.data.qtm} QTM
+              {opt.data.htm} HTM {opt.data.qtm} QTM
             </div>
             <div className="lsll-opt-algs">
               {opt.data.algs.map((a) => (
@@ -299,8 +299,8 @@ export default function LsllCaseClient() {
           <>
             <div className="lsll-verify-ok">
               ✓ {tr({ zh: '解掉了', en: 'Solved' })}
-              {' · '}{getSTM(tryAlg, true)} STM
-              {tryMcc !== null && <> · MCC {tryMcc}</>}
+              {' '}{getSTM(tryAlg, true)} STM
+              {tryMcc !== null && <> MCC {tryMcc}</>}
             </div>
             {tryMirrored && mirror && !mirror.self && (
               <div className="lsll-note">

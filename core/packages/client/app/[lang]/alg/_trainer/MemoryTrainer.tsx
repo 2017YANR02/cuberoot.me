@@ -473,7 +473,7 @@ export default function MemoryTrainer({
             {phase === 'new' ? tr({ zh: '没练过', en: 'Never studied' })
               : phase === 'relearn' ? tr({ zh: '重学中', en: 'Relearning' })
               : phase === 'young' ? tr({ zh: `间隔 ${rec!.iv} 天`, en: `${rec!.iv}d interval` })
-              : tr({ zh: `已巩固 ${rec!.iv} 天`, en: `mature · ${rec!.iv}d` })}
+              : tr({ zh: `已巩固 ${rec!.iv} 天`, en: `mature ${rec!.iv}d` })}
           </span>
           {rec && rec.n > 0 && (
             <>

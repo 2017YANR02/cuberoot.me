@@ -165,7 +165,7 @@ export default function SubgroupChain({ isZh }: Props) {
                   {t('陪集数', 'Coset count')} <TeX src={`\\bigl|G_{${parentIdx}}/G_{${selfIdx}}\\bigr| = ${l.cosetsToParent.replace(/,/g, '{,}')}`} />
                   {l.maxMoves != null && (
                     <span className="god-chain-layer-mv">
-                      · {t('阶段最大', 'phase max')}: <b>{l.maxMoves}</b> HTM
+                      {t('阶段最大', 'phase max')}: <b>{l.maxMoves}</b> HTM
                     </span>
                   )}
                 </div>

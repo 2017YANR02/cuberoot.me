@@ -185,7 +185,7 @@ export default function LiveSampler({ isZh, onSamples }: Props) {
         <div style={{ marginTop: '0.8rem', fontSize: '0.84rem', fontFamily: 'var(--dg-mono)' }}>
           <span style={{ color: 'var(--dg-text-mute)' }}>{t('最新样本: ', 'Latest: ')}</span>
           <span style={{ color: 'var(--dg-text)' }}>d = {latest.d}</span>
-          {' · '}
+          {' '}
           <span style={{ color: 'var(--dg-text-sub)', wordBreak: 'break-all' }}>{latest.scramble}</span>
         </div>
       )}

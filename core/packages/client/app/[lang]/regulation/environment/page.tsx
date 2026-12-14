@@ -47,9 +47,9 @@ export default function EnvironmentChapter() {
             <path d="M138 80 q22 -16 44 0" className="env-cover" />
             {/* labels */}
             <g className="env-lbl">
-              <text x="160" y="32" textAnchor="middle">{t('桌面 7f1d', 'Surface · 7f1d')}</text>
-              <text x="160" y="64" textAnchor="middle">{t('计时垫 7f1b', 'Mat · 7f1b')}</text>
-              <text x="160" y="156" textAnchor="middle">{t('计时器靠近选手一侧 7f2', 'Timer nearest the competitor · 7f2')}</text>
+              <text x="160" y="32" textAnchor="middle">{t('桌面 7f1d', 'Surface 7f1d')}</text>
+              <text x="160" y="64" textAnchor="middle">{t('计时垫 7f1b', 'Mat 7f1b')}</text>
+              <text x="160" y="156" textAnchor="middle">{t('计时器靠近选手一侧 7f2', 'Timer nearest the competitor 7f2')}</text>
             </g>
             {/* competitor side marker */}
             <text x="160" y="190" textAnchor="middle" className="env-side">
@@ -160,7 +160,7 @@ export default function EnvironmentChapter() {
                 '计时器应加固以耐用(规则 7f3);比赛区严禁吸烟(规则 7e)。',
                 'Timers should be reinforced for robustness (Regulation 7f3); the competition area must be smoke-free (Regulation 7e).'
               )}{' '}
-              <span className="env-tag">7e · 7f3</span>
+              <span className="env-tag">7e, 7f3</span>
             </span>,
             <span key="seat">
               <Armchair size={16} className="env-li-icon" />

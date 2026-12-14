@@ -138,7 +138,7 @@ export default function BeyondTheCube() {
           <div className="gt-beyond-scale-row">
             <span className="gt-beyond-scale-name">{lang === 'zh' ? 'Megaminx' : 'Megaminx'}</span>
             <span className="gt-beyond-scale-val">1.01 × 10<sup>68</sup></span>
-            <span className="gt-beyond-scale-cmp">{tr({ zh: '12 面 · 30 棱 · 20 角', en: '12 faces · 30 edges · 20 corners'
+            <span className="gt-beyond-scale-cmp">{tr({ zh: '12 面，30 棱，20 角', en: '12 faces, 30 edges, 20 corners'
             })}</span>
           </div>
           <div className="gt-beyond-scale-row">

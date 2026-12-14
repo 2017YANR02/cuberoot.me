@@ -1202,7 +1202,7 @@ function CayleyReferences() {
                     {r.link
                       ? <a href={r.link} target="_blank" rel="noopener noreferrer">{r.title}</a>
                       : <span>{r.title}</span>}
-                    <span className="gt-refs-venue"> · {r.venue}</span>
+                    <span className="gt-refs-venue">&ensp;{r.venue}</span>
                   </div>
                   {(r.noteZh || r.noteEn) && (
                     <div className="gt-refs-note">{lang === 'zh' ? r.noteZh : r.noteEn}</div>

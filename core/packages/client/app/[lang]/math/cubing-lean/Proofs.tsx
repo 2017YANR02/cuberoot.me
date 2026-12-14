@@ -163,7 +163,7 @@ export default function Proofs({ revision }: {revision: string}) {
           <p>{t('允许至多 k 步时，可以直接判定无解，或构造阶数至多为 4k+7 的小魔方，保留相同的判定答案。', 'For a budget of k moves, the reduction rejects the instance or produces an equivalent cube of side at most 4k+7.')}</p>
           <aside className={s.paperEntry}>
             <h3 lang="en"><AppLink href={kernelPaper.href}>{kernelPaper.title}</AppLink></h3>
-            <p>{kernelPaper.author} · {t('英文审阅稿，优先权待核实', 'English working manuscript, priority under review')}</p>
+            <p>{kernelPaper.author}&ensp;{t('英文审阅稿，优先权待核实', 'English working manuscript, priority under review')}</p>
             <div className={s.rowActions}>
               <AppLink className={s.primary} href="/math/cubing-lean/short-solutions"><Boxes size={16}/>{t('试着缩小魔方', 'Try the cube reduction')}</AppLink>
               <AppLink href={kernelPaper.href}><BookOpen size={16}/>{t('在线阅读论文', 'Read paper online')}</AppLink>
@@ -177,7 +177,7 @@ export default function Proofs({ revision }: {revision: string}) {
           <div className={s.record}><CheckCheck size={20} /><b>{t('内核重检通过', 'Kernel replay passed')}</b><span>Lean 4.35.0</span><time dateTime="2026-11-26">2026-11-26</time></div>
           <p>{t('在已安装 elan 的环境中，从仓库根目录运行以下命令，重新构建证明并检查公理依赖。', 'With elan installed, run these commands from the repository root to rebuild the proofs and audit their axiom dependencies.')}</p>
           <CodeBlock title={t('终端', 'Terminal')} text={commands} />
-          <p>{t('主定理的传递公理', 'Transitive axioms of the main theorems')}　<code>propext</code> · <code>Classical.choice</code> · <code>Quot.sound</code></p>
+          <p>{t('主定理的传递公理', 'Transitive axioms of the main theorems')}　<code>propext</code>&ensp;<code>Classical.choice</code>&ensp;<code>Quot.sound</code></p>
           <div className={s.sourceLinks}><a href={`${project}/Audit.lean`}>{t('公理审计源码', 'Axiom audit source')}<ArrowUpRight /></a><a href={`${repo}/actions/workflows/cubing_lean.yml`}>{t('GitHub 检查记录', 'GitHub verification runs')}<ArrowUpRight /></a></div>
         </section>
         <section id="contribute" className={s.section}>

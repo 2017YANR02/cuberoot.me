@@ -1393,8 +1393,8 @@
           },
           "sourceId": "gan-iii",
           "qualifier": {
-            "zh": "深色彩色款 · 已售罄列示价",
-            "en": "Stickerless dark · sold-out listing price"
+            "zh": "深色彩色款，已售罄列示价",
+            "en": "Stickerless dark, sold-out listing price"
           }
         }
       ],
@@ -1607,8 +1607,8 @@
           },
           "sourceId": "gan-audit-gans-356s",
           "qualifier": {
-            "zh": "黑色款 · 已售罄列示价",
-            "en": "Black · sold-out listing price"
+            "zh": "黑色款，已售罄列示价",
+            "en": "Black, sold-out listing price"
           }
         }
       ],
@@ -2029,8 +2029,8 @@
           },
           "sourceId": "gan-air-um",
           "qualifier": {
-            "zh": "黑色款 · 已售罄列示价",
-            "en": "Black · sold-out listing price"
+            "zh": "黑色款，已售罄列示价",
+            "en": "Black, sold-out listing price"
           }
         }
       ],
@@ -6224,8 +6224,8 @@
           },
           "sourceId": "gan-audit-gans-356-master-unstickered",
           "qualifier": {
-            "zh": "透明紫未贴纸款 · 已售罄列示价",
-            "en": "Transparent purple, unstickered · sold-out listing price"
+            "zh": "透明紫未贴纸款，已售罄列示价",
+            "en": "Transparent purple, unstickered, sold-out listing price"
           }
         }
       ],

@@ -34,10 +34,10 @@ const VIEW_OPTIONS: { id: View; label: LocalizedText; Icon: typeof History }[] =
 const brandKeys = sortBrandKeys(CUBES.map(cube => cube.brand));
 const modelCount = groupCubesByModel(CUBES).length;
 const BRAND_FEATURES: Record<string, { model: string; label: LocalizedText; related: string[] }> = {
-  GAN: { model: 'gan17', label: { zh: 'GAN 17 · 历代旗舰与入门型号', en: 'GAN 17 · Flagships & entry models' }, related: ['Monster Go', 'Swift Block'] },
-  MoYu: { model: 'moyu-weilong-v11', label: { zh: '威龙 · 傲龙 · RS3 M', en: 'WeiLong · AoLong · RS3 M' }, related: ['MoFangJiaoShi', 'GuoGuan', 'HuaMeng'] },
-  QiYi: { model: 'qiyi-m-pro-v2', label: { zh: 'M Pro · Valk · 奇航', en: 'M Pro · Valk · QiHang' }, related: ['X-Man Design'] },
-  YJ: { model: 'yj-mgc3-beta', label: { zh: 'MGC · 御龙 · 冠龙', en: 'MGC · YuLong · GuanLong' }, related: [] },
+  GAN: { model: 'gan17', label: { zh: 'GAN 17，历代旗舰与入门型号', en: 'GAN 17, Flagships & entry models' }, related: ['Monster Go', 'Swift Block'] },
+  MoYu: { model: 'moyu-weilong-v11', label: { zh: '威龙，傲龙，RS3 M', en: 'WeiLong, AoLong, RS3 M' }, related: ['MoFangJiaoShi', 'GuoGuan', 'HuaMeng'] },
+  QiYi: { model: 'qiyi-m-pro-v2', label: { zh: 'M Pro，Valk，奇航', en: 'M Pro, Valk, QiHang' }, related: ['X-Man Design'] },
+  YJ: { model: 'yj-mgc3-beta', label: { zh: 'MGC，御龙，冠龙', en: 'MGC, YuLong, GuanLong' }, related: [] },
 };
 const FEATURED_MODELS = new Map(CUBES.filter(cube => Object.values(BRAND_FEATURES).some(feature => feature.model === cube.id)).map(cube => [cube.id, cube]));
 const ADVANCED_FILTERS = ['period', 'family', 'technology', 'evidence'] as const;
@@ -89,7 +89,7 @@ function Hero() {
     </header>
     <div className="ch-intro"><section className="ch-hero" aria-labelledby="ch-title">
       <div className="ch-hero-copy">
-        <p className="ch-eyebrow">1974 — 2026 <span> / </span>{tr({ zh: '三阶 · 中国品牌为主', en: '3×3 · A focus on Chinese brands' })}</p>
+        <p className="ch-eyebrow">1974 — 2026 <span> / </span>{tr({ zh: '三阶，中国品牌为主', en: '3×3, A focus on Chinese brands' })}</p>
         <h1 id="ch-title">{tr({ zh: '三阶魔方发展史', en: 'A history of the 3×3 cube' })}</h1>
       </div>
     </section>
@@ -142,7 +142,7 @@ function PriceQuote({ price, compact = false }: { price: CubePrice; compact?: bo
       <span className={`ch-badge ch-price-kind ch-price-kind--${price.kind}`}>{tr(priceLabel(price))}</span>
       <ReferenceLinks ids={[price.sourceId]} />
     </span>
-    <small>{tr(PRICE_MARKETS[price.region])}{price.asOf && <> · {tr(price.kind === 'current' ? { zh: '采集', en: 'Observed' } : { zh: '公布', en: 'Announced' })} <time dateTime={price.asOf}>{price.asOf}</time></>}</small>
+    <small>{tr(PRICE_MARKETS[price.region])}{price.asOf && <>&ensp;{tr(price.kind === 'current' ? { zh: '采集', en: 'Observed' } : { zh: '公布', en: 'Announced' })} <time dateTime={price.asOf}>{price.asOf}</time></>}</small>
     {price.qualifier && <small className="ch-price-condition">{tr(price.qualifier)}</small>}
     {!compact && price.variant && <small>{specText(price.variant)}</small>}
     {!compact && <p>{tr(price.note)}</p>}
@@ -157,7 +157,7 @@ function PrimaryPrice({ cube }: { cube: Cube }) {
 function MerchantRating({ cube }: { cube: Cube }) {
   const rating = cube.rating;
   if (!rating) return <p className="ch-muted">{tr({ zh: '暂未核到该商品页的评分和评论数。', en: 'A product-page rating with a review count has not been verified.' })}</p>;
-  return <div><p><strong>{rating.value.toFixed(2)} / {rating.scale}</strong> · {tr({ zh: `${rating.count} 条商家页评价`, en: `${rating.count} merchant-page reviews` })} <ReferenceLinks ids={[rating.sourceId]} /></p><small>{rating.asOf}</small><p className="ch-muted">{tr(rating.note)}</p></div>;
+  return <div><p><strong>{rating.value.toFixed(2)} / {rating.scale}</strong>&ensp;{tr({ zh: `${rating.count} 条商家页评价`, en: `${rating.count} merchant-page reviews` })} <ReferenceLinks ids={[rating.sourceId]} /></p><small>{rating.asOf}</small><p className="ch-muted">{tr(rating.note)}</p></div>;
 }
 
 function AddToCompare({ cube, selected, full, onToggle }: { cube: Cube; selected: boolean; full: boolean; onToggle: (id: string) => void }) {
@@ -237,7 +237,7 @@ function CubeDetails({ cube, selected, full, onToggle, onClose, onOpen }: {
   }, [cube.id]);
   return <article className="ch-detail" data-site-surface="panel" aria-labelledby="ch-detail-title">
     <div className="ch-detail-heading">
-      <div><p className="ch-eyebrow">{brandName(cube.brand)} · {tr(CATEGORIES[cube.category])}</p><h2 id="ch-detail-title" ref={heading} tabIndex={-1}>{tr(cube.name)}</h2></div>
+      <div><p className="ch-eyebrow">{brandName(cube.brand)}&ensp;{tr(CATEGORIES[cube.category])}</p><h2 id="ch-detail-title" ref={heading} tabIndex={-1}>{tr(cube.name)}</h2></div>
       <ClearButton variant="standalone" onClick={onClose} ariaLabel={tr({ zh: '关闭型号资料', en: 'Close model record' })} />
     </div>
     <div className="ch-detail-actions"><span className={`ch-status ch-status--${cube.status}`}>{tr(STATUS_LABELS[cube.status])}</span>
@@ -259,7 +259,7 @@ function CubeDetails({ cube, selected, full, onToggle, onClose, onOpen }: {
         <dl className="ch-spec-list">
           <div><dt>{tr({ zh: '尺寸', en: 'Size' })}</dt><dd>{specText(cube.specs.size)}</dd></div>
           <div><dt>{tr({ zh: '本体净重', en: 'Item weight' })}</dt><dd>{specText(cube.specs.weight)}</dd></div>
-          <div><dt>{tr({ zh: '机制', en: 'Mechanism' })}</dt><dd>{cube.specs.mechanism.length ? cube.specs.mechanism.map(value => tr(MECHANISMS[value] ?? { zh: value, en: value })).join(' · ') : tr(UNKNOWN)}</dd></div>
+          <div><dt>{tr({ zh: '机制', en: 'Mechanism' })}</dt><dd>{cube.specs.mechanism.length ? cube.specs.mechanism.map(value => tr(MECHANISMS[value] ?? { zh: value, en: value })).join(' ') : tr(UNKNOWN)}</dd></div>
           <div><dt>{tr({ zh: '调节', en: 'Adjustment' })}</dt><dd>{cube.specs.adjustment ? tr(cube.specs.adjustment) : tr(UNKNOWN)}</dd></div>
         </dl><ReferenceLinks ids={cube.sourceIds} />
       </section>
@@ -295,7 +295,7 @@ function Comparison({ cubes, onToggle, onBrowse }: { cubes: Cube[]; onToggle: (i
     { label: { zh: '中国首发价', en: 'China launch price' }, render: cube => cube.prices.some(price => price.kind === 'launch') ? sortedPrices(cube.prices).filter(price => price.kind === 'launch').map((price, index) => <PriceQuote key={index} price={price} compact />) : '—' },
     { label: { zh: '当前参考价', en: 'Current reference price' }, render: cube => cube.prices.some(price => price.kind === 'current') ? sortedPrices(cube.prices).filter(price => price.kind === 'current').map((price, index) => <PriceQuote key={index} price={price} compact />) : '—' },
     { label: { zh: '尺寸 / 净重', en: 'Size / item weight' }, render: cube => <>{specText(cube.specs.size)}<small>{specText(cube.specs.weight)}</small></> },
-    { label: { zh: '机制', en: 'Mechanism' }, render: cube => cube.specs.mechanism.length ? cube.specs.mechanism.map(value => tr(MECHANISMS[value] ?? { zh: value, en: value })).join(' · ') : tr(UNKNOWN) },
+    { label: { zh: '机制', en: 'Mechanism' }, render: cube => cube.specs.mechanism.length ? cube.specs.mechanism.map(value => tr(MECHANISMS[value] ?? { zh: value, en: value })).join(' ') : tr(UNKNOWN) },
     { label: { zh: '调节', en: 'Adjustment' }, render: cube => cube.specs.adjustment ? tr(cube.specs.adjustment) : tr(UNKNOWN) },
     { label: { zh: '亮点', en: 'Highlights' }, render: cube => <ul>{cube.highlights.map((item, index) => <li key={index}>{tr(item)}</li>)}</ul> },
     { label: { zh: '评价', en: 'Assessment' }, render: cube => <><span className="ch-badge">{tr(cube.assessment.basis === 'review' ? { zh: '亲历评价', en: 'First-hand' } : { zh: '编辑分析' , en: 'Editorial' })}</span><p>{tr(cube.assessment.summary)}</p><p>{tr(cube.assessment.tradeoffs)}</p><ReferenceLinks ids={cube.assessment.sourceIds} /></> },
@@ -333,10 +333,10 @@ function AnnualLineup({ brand, onYear, onOpen }: { brand: string; onYear: (year:
   const years = knownYears.length ? Array.from({ length: snapshotYear - Math.min(...knownYears) + 1 }, (_, index) => snapshotYear - index) : [];
   const modelList = (items: Cube[]) => items.length ? <ul className="ch-lineup-models">{sortCubes(items, 'name').map(cube => <li key={cube.id}><button type="button" className="ch-text-button" onClick={() => onOpen(cube.id)}>{tr(cube.name)}</button></li>)}</ul> : <span className="ch-muted">{tr({ zh: '暂未核到记录', en: 'No verified record yet' })}</span>;
   return <details className="ch-annual" data-site-surface="panel">
-    <MoreToggle as="summary" className="ch-annual-summary">{tr({ zh: '按年核对产品线', en: 'Explore the annual lineup' })}{brand !== 'all' && <> · {brandName(brand)}</>}</MoreToggle>
+    <MoreToggle as="summary" className="ch-annual-summary">{tr({ zh: '按年核对产品线', en: 'Explore the annual lineup' })}{brand !== 'all' && <>&ensp;{brandName(brand)}</>}</MoreToggle>
     {brand === 'all' ? <p className="ch-muted">{tr({ zh: '先在上方选择品牌，就能逐年查看旗舰、其他型号与定位待核的记录。', en: 'Choose a brand above to see its flagships, other models and unclassified entries year by year.' })}</p> : <>
       <p className="ch-muted">{tr({ zh: '年份沿用各记录注明的日期证据；商家收录年份不等于全球首发。空白表示资料缺口，不能据此断言厂商当年没有新品。定位是基于来源的编辑归类。', en: 'Years retain each record’s evidence basis; a retailer listing year is not necessarily a worldwide launch. An empty cell is an evidence gap, not proof that a brand released nothing. Positioning is a source-informed editorial classification.' })}</p>
-      <div className="sticky-scroll ch-table-wrap"><table className="sticky-thead ch-table ch-lineup"><caption>{brandName(brand)} · {tr({ zh: '按资料年份列出的型号与独立版本', en: 'Models and distinct versions by documented year' })}</caption><thead><tr><th scope="col">{tr({ zh: '年份', en: 'Year' })}</th><th scope="col">{tr({ zh: '旗舰', en: 'Flagships' })}</th><th scope="col">{tr({ zh: '主流、入门及专门用途', en: 'Mainstream, budget & specialty' })}</th><th scope="col">{tr({ zh: '定位待核', en: 'Unclassified' })}</th></tr></thead><tbody>{years.map(year => {
+      <div className="sticky-scroll ch-table-wrap"><table className="sticky-thead ch-table ch-lineup"><caption>{brandName(brand)}&ensp;{tr({ zh: '按资料年份列出的型号与独立版本', en: 'Models and distinct versions by documented year' })}</caption><thead><tr><th scope="col">{tr({ zh: '年份', en: 'Year' })}</th><th scope="col">{tr({ zh: '旗舰', en: 'Flagships' })}</th><th scope="col">{tr({ zh: '主流、入门及专门用途', en: 'Mainstream, budget & specialty' })}</th><th scope="col">{tr({ zh: '定位待核', en: 'Unclassified' })}</th></tr></thead><tbody>{years.map(year => {
         const entries = models.filter(cube => cube.year === year);
         return <tr key={year}><th scope="row"><button type="button" className="ch-text-button" onClick={() => onYear(String(year))}>{year}</button></th><td>{modelList(entries.filter(cube => cube.tier === 'flagship'))}</td><td>{modelList(entries.filter(cube => cube.tier && cube.tier !== 'flagship' && cube.tier !== 'unknown'))}</td><td>{modelList(entries.filter(cube => !cube.tier || cube.tier === 'unknown'))}</td></tr>;
       })}{models.some(cube => cube.year === null) && <tr><th scope="row"><button type="button" className="ch-text-button" onClick={() => onYear('unknown')}>{tr({ zh: '年份待核', en: 'Year unknown' })}</button></th><td colSpan={3}>{modelList(models.filter(cube => cube.year === null))}</td></tr>}</tbody></table></div>
@@ -357,14 +357,14 @@ function SourcesView() {
     { label: { zh: '暂无明确净重', en: 'Without item weight' }, value: CUBES.filter(cube => !cube.specs.weight).length },
     { label: { zh: '预告 / 预售型号', en: 'Announced / preorder entries' }, value: CUBES.filter(cube => cube.status === 'announced').length },
   ];
-  return <section><h2>{tr({ zh: '来源与口径', en: 'Sources & method' })}</h2><p className="ch-snapshot">{tr({ zh: '型号资料', en: 'Model research' })} <time dateTime={SNAPSHOT_DATE}>{SNAPSHOT_DATE}</time> · {tr({ zh: '价格采集', en: 'Price observations' })} <time dateTime={PRICE_SNAPSHOT_DATE}>{PRICE_SNAPSHOT_DATE}</time></p><dl className="ch-metrics ch-quality">{missing.map(item => <div key={item.label.en}><dt>{tr(item.label)}</dt><dd>{item.value}</dd></div>)}</dl><div className="ch-method-grid">{METHODOLOGY.map(item => <article key={item.title.en} data-site-surface="panel"><h3>{tr(item.title)}</h3><p>{tr(item.text)}</p></article>)}</div>
+  return <section><h2>{tr({ zh: '来源与口径', en: 'Sources & method' })}</h2><p className="ch-snapshot">{tr({ zh: '型号资料', en: 'Model research' })} <time dateTime={SNAPSHOT_DATE}>{SNAPSHOT_DATE}</time>&ensp;{tr({ zh: '价格采集', en: 'Price observations' })} <time dateTime={PRICE_SNAPSHOT_DATE}>{PRICE_SNAPSHOT_DATE}</time></p><dl className="ch-metrics ch-quality">{missing.map(item => <div key={item.label.en}><dt>{tr(item.label)}</dt><dd>{item.value}</dd></div>)}</dl><div className="ch-method-grid">{METHODOLOGY.map(item => <article key={item.title.en} data-site-surface="panel"><h3>{tr(item.title)}</h3><p>{tr(item.text)}</p></article>)}</div>
     <details className="ch-annual" data-site-surface="panel"><MoreToggle as="summary" className="ch-annual-summary">{tr({ zh: '各品牌的图片与日期覆盖', en: 'Photo and date coverage by brand' })}</MoreToggle><p className="ch-muted">{tr({ zh: '统计只反映当前收录记录的资料情况，不作为全球产品已收齐的证明。', en: 'These counts describe evidence in the current archive; they do not prove that every worldwide product has been recovered.' })}</p><div className="sticky-scroll ch-table-wrap"><table className="sticky-thead ch-table"><thead><tr>{[{ zh: '品牌', en: 'Brand' }, { zh: '记录', en: 'Entries' }, { zh: '附图片', en: 'With photos' }, { zh: '其中共用图', en: 'Shared photos' }, { zh: '官方日期', en: 'Official dates' }, { zh: '年份待核', en: 'Unknown years' }].map(label => <th scope="col" key={label.en}>{tr(label)}</th>)}</tr></thead><tbody>{brandKeys.map(brand => { const entries = CUBES.filter(cube => cube.brand === brand); return <tr key={brand}><th scope="row">{brandName(brand)}</th><td>{entries.length}</td><td>{entries.filter(cube => cube.image).length}</td><td>{entries.filter(cube => cube.image?.match === 'family').length}</td><td>{entries.filter(cube => cube.release.basis === 'official').length}</td><td>{entries.filter(cube => cube.year === null).length}</td></tr>; })}</tbody></table></div></details>
     <div className="ch-section-heading"><h3>{tr({ zh: '原始资料索引', en: 'Source index' })}</h3><span>{sources.length} / {SOURCES.length}</span></div>
     <div className="ch-source-controls"><SearchInput value={query} onChange={setQuery} placeholder={tr({ zh: '查来源、品牌或网站', en: 'Find a source, brand or website' })} className="ch-search" />
       <CompactSelect label={kind === 'all' ? tr({ zh: '全部来源', en: 'All sources' }) : tr(SOURCE_LABELS[kind])} valueText={kind === 'all' ? tr({ zh: '全部来源', en: 'All sources' }) : tr(SOURCE_LABELS[kind])} value={kind} onChange={setKind} ariaLabel={tr({ zh: '来源类型', en: 'Source type' })} items={[{ value: 'all', label: tr({ zh: '全部来源', en: 'All sources' }) }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label: tr(label) }))]} />
     </div>
     <ol className="ch-source-list">{sources.map(source => <li key={source.id} value={SOURCE_BY_ID.get(source.id)?.number}>
-      <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<ArrowUpRight size={14} /></a><small>{source.publisher} · {tr(SOURCE_LABELS[source.kind])}</small>
+      <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<ArrowUpRight size={14} /></a><small>{source.publisher}&ensp;{tr(SOURCE_LABELS[source.kind])}</small>
     </li>)}</ol>
     {!sources.length && <p className="ch-empty">{tr({ zh: '没有匹配的来源。', en: 'No matching sources.' })}</p>}
   </section>;
@@ -498,7 +498,7 @@ function Explorer() {
     {view === 'catalog' && <section aria-labelledby="ch-catalog-heading">
       <div className="ch-section-heading"><h2 id="ch-catalog-heading">{tr({ zh: '型号图鉴', en: 'Model catalog' })}</h2><div className="ch-catalog-actions"><button type="button" className="ch-button" onClick={download}><Download size={15} />{tr({ zh: '下载当前资料', en: 'Export results' })}</button><button type="button" className="ch-button" onClick={() => copy(window.location.href)}>{copied ? <CopySuccessIcon size={15} /> : <Link2 size={15} />}{tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '分享筛选', en: 'Share filters' })}</button></div></div>
       <div className="ch-filter-panel" data-site-surface="panel" ref={searchArea}>
-        <div className="ch-search-heading"><strong>{tr({ zh: '找到你想了解的那一款', en: 'Find the model you have in mind' })}</strong><span>{tr({ zh: '中文 · 英文 · 型号别名', en: 'Chinese · English · Model aliases' })}</span></div>
+        <div className="ch-search-heading"><strong>{tr({ zh: '找到你想了解的那一款', en: 'Find the model you have in mind' })}</strong><span>{tr({ zh: '中文，英文，型号别名', en: 'Chinese, English, Model aliases' })}</span></div>
         <div className="ch-search-field"><Search size={21} aria-hidden="true" /><SearchInput value={filters.q} onChange={value => setFilter('q', value)} debounceMs={150} maxLength={160} type="search" ariaLabel={tr({ zh: '搜索魔方型号、品牌或别名', en: 'Search cube models, brands or aliases' })} placeholder={tr({ zh: '搜索型号、品牌或别名', en: 'Search a model, brand or alias' })} className="ch-search" inputClassName="ch-model-search-input" autoComplete="off" spellCheck={false} /></div>
         <div className="ch-search-examples"><span>{tr({ zh: '试试', en: 'Try' })}</span>{[{ zh: 'GAN 12 UV', en: 'GAN 12 UV' }, { zh: '威龙 V11', en: 'WeiLong V11' }, { zh: '风四代', en: 'Tornado V4' }].map(example => <button type="button" key={example.en} className="ch-text-button" onClick={() => { void setFilters({ ...EMPTY_FILTERS, q: tr(example) }); void setOrder('relevance'); }}>{tr(example)}<ArrowUpRight size={11} /></button>)}</div>
         <BoolToggle
@@ -528,7 +528,7 @@ function Explorer() {
         {activeEntries.length > 0 && <div className="ch-active-filters" aria-label={tr({ zh: '正在使用的筛选', en: 'Active filters' })}>{activeEntries.map(([key, value]) => <span className="ch-active-filter" key={key}><span title={filterLabel(key, value)}>{filterLabel(key, value)}</span><ClearButton variant="standalone" onClick={() => setFilter(key, EMPTY_FILTERS[key])} ariaLabel={tr({ zh: `移除筛选：${filterLabel(key, value)}`, en: `Remove filter: ${filterLabel(key, value)}` })} /></span>)}<span className="ch-clear-all"><span>{tr({ zh: '清除全部', en: 'Clear all' })}</span><ClearButton variant="standalone" onClick={() => { void setFilters(EMPTY_FILTERS); }} ariaLabel={tr({ zh: '清除全部筛选', en: 'Clear all filters' })} /></span></div>}
       </div>
       <AnnualLineup brand={filters.brand} onYear={year => setFilter('year', year)} onOpen={openModel} />
-      <div className="ch-result-bar"><p role="status" aria-live="polite"><strong>{groups.length}</strong> {tr({ zh: '个型号', en: 'models' })}<span>{tr({ zh: `${filtered.length} 个匹配版本 · 已显示 ${visible.length} 个型号`, en: `${filtered.length} matching versions · ${visible.length} models shown` })}</span></p><div><CompactSelect label={sortLabel} valueText={sortLabel} value={order} onChange={value => { void setOrder(value as typeof order); }} ariaLabel={tr({ zh: '排序方式', en: 'Sort order' })} items={[
+      <div className="ch-result-bar"><p role="status" aria-live="polite"><strong>{groups.length}</strong> {tr({ zh: '个型号', en: 'models' })}<span>{tr({ zh: `${filtered.length} 个匹配版本 已显示 ${visible.length} 个型号`, en: `${filtered.length} matching versions ${visible.length} models shown` })}</span></p><div><CompactSelect label={sortLabel} valueText={sortLabel} value={order} onChange={value => { void setOrder(value as typeof order); }} ariaLabel={tr({ zh: '排序方式', en: 'Sort order' })} items={[
         { value: 'relevance', label: relevanceLabel }, { value: 'newest', label: tr(SORT_LABELS.newest) }, { value: 'oldest', label: tr(SORT_LABELS.oldest) }, { value: 'latest-version', label: tr(SORT_LABELS['latest-version']) }, { value: 'name', label: tr(SORT_LABELS.name) },
       ]} /><select className="ch-filter-select" value={table ? 'table' : 'cards'} onChange={event => { void setTable(event.target.value === 'table'); }} aria-label={tr({ zh: '图鉴布局', en: 'Catalog layout' })}><option value="cards">{tr({ zh: '卡片', en: 'Cards' })}</option><option value="table">{tr({ zh: '表格', en: 'Table' })}</option></select></div></div>
       {!filtered.length ? <div className="ch-empty" data-site-surface="panel"><Search size={32} /><h3>{tr({ zh: '没有找到匹配型号', en: 'No matching models' })}</h3><p>{tr(unrestrictedCount > 0 ? { zh: `全部档案中有 ${unrestrictedCount} 条符合这个关键词的记录，可移除其他筛选继续查看。`, en: `${unrestrictedCount} records across the archive match this search. Remove the other filters to see them.` } : { zh: '试试更短的型号名称、中英文别名，或减少筛选条件。', en: 'Try a shorter model name, a Chinese or English alias, or fewer filters.' })}</p><div className="ch-empty-actions">{hasFacetFilters && <button type="button" className="ch-button ch-button--primary" onClick={() => { void setFilters({ ...EMPTY_FILTERS, q: filters.q }); }}>{tr({ zh: '移除其他筛选', en: 'Remove other filters' })}</button>}<button type="button" className="ch-button" onClick={focusSearch}>{tr({ zh: '修改搜索词', en: 'Edit search' })}</button></div></div>
@@ -539,7 +539,7 @@ function Explorer() {
     {view === 'compare' && <Comparison cubes={chosen} onToggle={toggleCompare} onBrowse={() => navigateView('catalog')} />}
     {view === 'sources' && <SourcesView />}
     {chosen.length > 0 && view !== 'compare' && <aside className="ch-comparison-bar" data-site-surface="popover" aria-label={tr({ zh: '已选对比型号', en: 'Selected comparison models' })}>
-      <div><strong>{tr({ zh: `已选 ${chosen.length} / 4`, en: `Selected ${chosen.length} / 4` })}</strong><span>{chosen.map(cube => tr(cube.name)).join(' · ')}</span></div><button type="button" className="ch-button ch-button--primary" onClick={() => navigateView('compare')}><Columns3 size={16} />{tr({ zh: '开始对比', en: 'Compare' })}</button><ClearButton variant="standalone" onClick={() => { void setCompareIds([]); }} ariaLabel={tr({ zh: '清空对比', en: 'Clear comparison' })} />
+      <div><strong>{tr({ zh: `已选 ${chosen.length} / 4`, en: `Selected ${chosen.length} / 4` })}</strong><span>{chosen.map(cube => tr(cube.name)).join(' ')}</span></div><button type="button" className="ch-button ch-button--primary" onClick={() => navigateView('compare')}><Columns3 size={16} />{tr({ zh: '开始对比', en: 'Compare' })}</button><ClearButton variant="standalone" onClick={() => { void setCompareIds([]); }} ariaLabel={tr({ zh: '清空对比', en: 'Clear comparison' })} />
     </aside>}
   </div>;
 }
@@ -547,6 +547,6 @@ function Explorer() {
 export default function CubeHistoryPage() {
   useLang();
   return <main className="ch-page"><Hero /><Suspense fallback={<p className="ch-loading" role="status"><LoadingIndicator>{tr({ zh: '正在加载交互图鉴…', en: 'Loading the interactive archive…' })}</LoadingIndicator></p>}><Explorer /></Suspense>
-    <footer className="ch-footer"><p>CubeRoot · {tr({ zh: '三阶魔方硬件档案', en: '3×3 hardware archive' })}</p><p>{tr({ zh: '发现缺失型号或更好的原始资料？欢迎带着来源补充。', en: 'Found a missing model or a better original source? Contributions with evidence are welcome.' })}</p><div><AppLink href="/wiki" prefetch={false}>{tr({ zh: '速拧术语表', en: 'Cubing glossary' })}</AppLink><AppLink href="/forum" prefetch={false}>{tr({ zh: '交流与补充', en: 'Discuss and contribute' })}</AppLink></div></footer>
+    <footer className="ch-footer"><p>CubeRoot {tr({ zh: '三阶魔方硬件档案', en: '3×3 hardware archive' })}</p><p>{tr({ zh: '发现缺失型号或更好的原始资料？欢迎带着来源补充。', en: 'Found a missing model or a better original source? Contributions with evidence are welcome.' })}</p><div><AppLink href="/wiki" prefetch={false}>{tr({ zh: '速拧术语表', en: 'Cubing glossary' })}</AppLink><AppLink href="/forum" prefetch={false}>{tr({ zh: '交流与补充', en: 'Discuss and contribute' })}</AppLink></div></footer>
   </main>;
 }

@@ -352,9 +352,9 @@ export default function IdaStarTree({ isZh }: Props) {
           return (
             <>
               <strong>{t('节点', 'Node')} #{n.id}:</strong>{' '}
-              <TeX src={`g = ${n.depth}`} />{' · '}
-              <TeX src={`h = ${h}`} />{' · '}
-              <TeX src={`f = g + h = ${f}`} />{' · '}
+              <TeX src={`g = ${n.depth}`} />{' '}
+              <TeX src={`h = ${h}`} />{' '}
+              <TeX src={`f = g + h = ${f}`} />{' '}
               {n.solved ? <span style={{ color: 'var(--god-wca)' }}>{t('✓ 解', '✓ solution')}</span> :
                isLive ? <span style={{ color: 'var(--god-accent)' }}>{t('已访问', 'expanded')}</span> :
                         <span style={{ color: 'var(--god-text-mute)' }}>{t('剪枝 (f > limit)', 'pruned (f > limit)')}</span>}

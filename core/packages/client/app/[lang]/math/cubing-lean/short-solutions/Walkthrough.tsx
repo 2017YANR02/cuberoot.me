@@ -30,7 +30,7 @@ function FrontFace({ step }: { step: number }) {
   // Keep each original sticker mounted as the gaps close, so the stripe can be followed by eye.
   const rank = (i: number) => small.kept.filter(v => v < i).length;
   return <figure className={s.front}>
-    <figcaption>{t(`${n} 阶魔方正面`, `${n} × ${n} cube · front face`)}</figcaption>
+    <figcaption>{t(`${n} 阶魔方正面`, `${n} × ${n} cube front face`)}</figcaption>
     <svg width="100%" style={{maxWidth: 340}} viewBox="-48 -5 279 240" role="img"
       aria-label={t(`从底面数第 ${row} 层，${step === 3 ? '正面全绿' : '这一排变成了红色'}`, `Layer ${row} from the bottom. ${step === 3 ? 'The front is all green.' : 'This row is red.'}`)}>
       {example.original[front].map((colour, i) => {

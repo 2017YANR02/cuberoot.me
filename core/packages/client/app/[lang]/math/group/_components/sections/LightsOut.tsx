@@ -245,7 +245,7 @@ function QuietPatternViewer() {
         </button>
       </div>
       <div className="gt-quiet-side">
-        <div className="gt-quiet-label">Q₁ <span style={{ color: p1 === 0 ? 'var(--green)' : 'var(--accent)' }}>· p·Q₁ = {p1}</span></div>
+        <div className="gt-quiet-label">Q₁ <span style={{ color: p1 === 0 ? 'var(--green)' : 'var(--accent)' }}>p·Q₁ = {p1}</span></div>
         <div className="gt-quiet-grid">
           {LIGHTS5_Q1.map((cell, i) => (
             <div key={i} className={`gt-quiet-mark ${cell ? 'on' : 'off'} ${board[i] && cell ? 'pair' : ''}`} />
@@ -253,7 +253,7 @@ function QuietPatternViewer() {
         </div>
       </div>
       <div className="gt-quiet-side">
-        <div className="gt-quiet-label">Q₂ <span style={{ color: p2 === 0 ? 'var(--green)' : 'var(--accent)' }}>· p·Q₂ = {p2}</span></div>
+        <div className="gt-quiet-label">Q₂ <span style={{ color: p2 === 0 ? 'var(--green)' : 'var(--accent)' }}>p·Q₂ = {p2}</span></div>
         <div className="gt-quiet-grid">
           {LIGHTS5_Q2.map((cell, i) => (
             <div key={i} className={`gt-quiet-mark ${cell ? 'on' : 'off'} ${board[i] && cell ? 'pair' : ''}`} />
@@ -316,12 +316,12 @@ function LineLightsSlider() {
       <div className="gt-line-lights-status">
         {lang === 'zh' ? (
           <>核维度 dim ker A = <strong style={{ color: isBad ? 'var(--accent)' : 'var(--green)' }}>{data.kernelDim}</strong>
-          {isBad ? <>· n ≡ 2 (mod 3),存在安静图案 <strong>11 0 11 0 11 …</strong> — 一半图案不可解</>
-                : <>· n ≢ 2 (mod 3),任意图案都可解</>}</>
+          {isBad ? <>n ≡ 2 (mod 3),存在安静图案 <strong>11 0 11 0 11 …</strong> — 一半图案不可解</>
+                : <>n ≢ 2 (mod 3),任意图案都可解</>}</>
         ) : (
           <>kernel dim ker A = <strong style={{ color: isBad ? 'var(--accent)' : 'var(--green)' }}>{data.kernelDim}</strong>
-          {isBad ? <> · n ≡ 2 (mod 3): quiet pattern <strong>11 0 11 0 11 …</strong> exists — half of patterns unreachable</>
-                : <> · n ≢ 2 (mod 3): every pattern solvable</>}</>
+          {isBad ? <> n ≡ 2 (mod 3): quiet pattern <strong>11 0 11 0 11 …</strong> exists — half of patterns unreachable</>
+                : <> n ≢ 2 (mod 3): every pattern solvable</>}</>
         )}
       </div>
     </div>
@@ -386,13 +386,13 @@ function GaussianEliminationStepper() {
           {snap.pivotRow >= 0 && (
             <span className="gt-lights-gauss-hint">
               {lang === 'zh'
-                ? <>主元 <strong>r{snap.pivotRow}, c{snap.pivotCol}</strong> · 消去 {snap.eliminating.length} 行</>
-                : <>pivot <strong>r{snap.pivotRow}, c{snap.pivotCol}</strong> · clearing {snap.eliminating.length} rows</>}
+                ? <>主元 <strong>r{snap.pivotRow}, c{snap.pivotCol}</strong> 消去 {snap.eliminating.length} 行</>
+                : <>pivot <strong>r{snap.pivotRow}, c{snap.pivotCol}</strong> clearing {snap.eliminating.length} rows</>}
             </span>
           )}
           {done && (
             <span className="gt-lights-gauss-hint">
-              {tr({ zh: '完全约简 · 解 x 在最右列', en: 'fully reduced · solution x in last column'
+              {tr({ zh: '完全约简，解 x 在最右列', en: 'fully reduced, solution x in last column'
             })}
             </span>
           )}
@@ -625,9 +625,9 @@ function KernelDimTable() {
         {hover && (
           <span>
             {tr({ zh: '尺寸', en: 'size' })} <strong>{hover.m + 1} × {hover.n + 1}</strong>
-            {' · '}
+            {' '}
             dim ker = <strong>{dims[hover.m][hover.n]}</strong>
-            {' · '}
+            {' '}
             {tr({ zh: '可解图案占比', en: 'solvable fraction'
             })} = <strong>1 / {1 << dims[hover.m][hover.n]}</strong>
           </span>
@@ -892,13 +892,13 @@ export default function LightsOut() {
         </p>
         <div className="gt-panel">
           <div className="gt-panel-title">3 × 3</div>
-          <div className="gt-panel-sub">{tr({ zh: '满秩 · 任何图案可解 · 直径 9', en: 'full rank · every pattern solvable · diameter 9'
+          <div className="gt-panel-sub">{tr({ zh: '满秩，任何图案可解，直径 9', en: 'full rank, every pattern solvable, diameter 9'
         })}</div>
           <LightsOutBoard size={3} />
         </div>
         <div className="gt-panel">
           <div className="gt-panel-title">5 × 5</div>
-          <div className="gt-panel-sub">{tr({ zh: '秩 23 · 2 个安静图案 · 每个可解图案 4 种解 · 直径 15', en: 'rank 23 · 2 quiet patterns · 4 solutions per solvable · diameter 15'
+          <div className="gt-panel-sub">{tr({ zh: '秩 23，2 个安静图案，每个可解图案 4 种解，直径 15', en: 'rank 23, 2 quiet patterns, 4 solutions per solvable, diameter 15'
         })}</div>
           <LightsOutBoard size={5} />
         </div>
@@ -946,7 +946,7 @@ export default function LightsOut() {
         </p>
         <div className="gt-panel">
           <div className="gt-panel-title">{tr({ zh: '3 × 3 高斯消元逐步演示', en: '3 × 3 Gaussian elimination, step by step' })}</div>
-          <div className="gt-panel-sub">{tr({ zh: '增广矩阵 [A | b]  — 9 列 A + 1 列 b · 高亮主元行与正在消去的行', en: 'augmented matrix [A | b] — 9 cols of A + 1 col of b · pivot row and eliminating rows highlighted'
+          <div className="gt-panel-sub">{tr({ zh: '增广矩阵 [A | b]  — 9 列 A + 1 列 b，高亮主元行与正在消去的行', en: 'augmented matrix [A | b] — 9 cols of A + 1 col of b, pivot row and eliminating rows highlighted'
         })}</div>
           <GaussianEliminationStepper />
         </div>
@@ -1003,7 +1003,7 @@ export default function LightsOut() {
           <li><L zh={<>n = 3, 4, 6, 7, 9, …: 任意图案可解。</>} en={<>n = 3, 4, 6, 7, 9, …: every pattern solvable.</>} /></li>
         </ul>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: 'n 滑动 · 高亮安静图案', en: 'slide n · highlight quiet pattern'
+          <div className="gt-panel-title">{tr({ zh: 'n 滑动，高亮安静图案', en: 'slide n, highlight quiet pattern'
         })}</div>
           <LineLightsSlider />
         </div>
@@ -1104,9 +1104,9 @@ export default function LightsOut() {
           />
         </p>
         <div className="gt-panel">
-          <div className="gt-panel-title">σ⁺ {tr({ zh: '游戏 · 5 个预设小图', en: 'game · 5 preset small graphs'
+          <div className="gt-panel-title">σ⁺ {tr({ zh: '游戏，5 个预设小图', en: 'game, 5 preset small graphs'
         })}</div>
-          <div className="gt-panel-sub">{tr({ zh: '点顶点 = 按按钮 · 看灯阵实时反应 · 也可让程序展示 Sutner 解', en: 'click vertex = press button · live lit-state · or auto-show the Sutner solution'
+          <div className="gt-panel-sub">{tr({ zh: '点顶点 = 按按钮，看灯阵实时反应，也可让程序展示 Sutner 解', en: 'click vertex = press button, live lit-state, or auto-show the Sutner solution'
         })}</div>
           <SigmaGameOnGraph />
         </div>
@@ -1223,7 +1223,7 @@ export default function LightsOut() {
           />
         </p>
         <ul style={{ paddingLeft: 26, lineHeight: 1.9 }}>
-          <li><L zh={<>编码矩阵 = A · 编码长度 25 · 信息长度 23 ( = rank A) · 冗余 2 ( = dim ker A)。</>} en={<>Encoding matrix = A · code length 25 · message length 23 ( = rank A) · 2 parity bits ( = dim ker A).</>} /></li>
+          <li><L zh={<>编码矩阵 = A，编码长度 25，信息长度 23 ( = rank A)，冗余 2 ( = dim ker A)。</>} en={<>Encoding matrix = A, code length 25, message length 23 ( = rank A), 2 parity bits ( = dim ker A).</>} /></li>
           <li><L zh={<>「可解判据 = p ⊥ ker A」 是经典 <strong>校验子解码</strong>: 拿 ker A 的基当 「校验矩阵」 H, 看 <TeX src="Hp = 0" /> 是否成立。</>} en={<>"Solvable iff p ⊥ ker A" is classic <strong>syndrome decoding</strong>: use a basis of ker A as a parity-check matrix H, test <TeX src="Hp = 0" />.</>} /></li>
           <li><L zh={<>「最短解」 = <strong>最小汉明权陪集代表</strong> = 「最近码字」 — 一般 NP-hard (Berlekamp–McEliece–Tilborg 1978), 但 25 × 25 的实例小到能枚举 ker A 的 4 个余类。</>} en={<>"Minimum-length solve" = <strong>minimum-Hamming-weight coset representative</strong> = "nearest codeword" — NP-hard in general (Berlekamp–McEliece–Tilborg 1978), but the 25 × 25 instance is small enough to enumerate the 4 cosets of ker A.</>} /></li>
         </ul>

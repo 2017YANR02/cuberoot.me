@@ -60,7 +60,7 @@ export default function ScramblingChapter() {
       >
         <div className="scr-flow">
           <div className="scr-flow-step">
-            <div className="scr-flow-cap">{t('1 · 抽一个随机状态', '1 · Pick a random state')}</div>
+            <div className="scr-flow-cap">{t('1 抽一个随机状态', '1 Pick a random state')}</div>
             <p className="scr-flow-text">
               {t(
                 '从全部状态中等概率随机选一个目标状态 —— 每个状态被选中的机会完全相同,没有偏向。',
@@ -70,7 +70,7 @@ export default function ScramblingChapter() {
           </div>
           <div className="scr-flow-arrow" aria-hidden>→</div>
           <div className="scr-flow-step">
-            <div className="scr-flow-cap">{t('2 · 反算出打乱序列', '2 · Solve back to a sequence')}</div>
+            <div className="scr-flow-cap">{t('2 反算出打乱序列', '2 Solve back to a sequence')}</div>
             <p className="scr-flow-text">
               {t(
                 '程序计算一条转动序列,把已复原的魔方变成那个目标状态。这条序列就是发到成绩单上的官方打乱。',
@@ -228,7 +228,7 @@ export default function ScramblingChapter() {
                 '由打乱员照打乱公式把已复原的魔方拧乱。每个选手都可能被叫去当打乱员,无正当理由不得推辞。',
                 'Scramblers apply the published sequence to a solved puzzle. Every competitor may be called to scramble and can be excused only for a legitimate reason.'
               )}{' '}
-              <span className="scr-tag">4a · 1f2</span>
+              <span className="scr-tag">4a, 1f2</span>
             </span>,
             <span key="verify">
               <ShieldCheck size={16} className="scr-li-icon" />
@@ -237,7 +237,7 @@ export default function ScramblingChapter() {
                 '打乱后打乱员必须核对魔方是否乱对了,错了就改正;可再交给第二名打乱员复核,两人都在成绩单上签名。冠军赛决赛建议一律二次核对。',
                 'After scrambling, the scrambler must verify the state is correct and fix it if not. A second scrambler may re-verify, with both signing the scorecard. Championship finals should always be double-checked.'
               )}{' '}
-              <span className="scr-tag">4g · 4g3</span>
+              <span className="scr-tag">4g, 4g3</span>
             </span>,
           ]}
         />

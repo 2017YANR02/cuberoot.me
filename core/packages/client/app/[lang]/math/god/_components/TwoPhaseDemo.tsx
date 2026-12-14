@@ -190,8 +190,8 @@ export default function TwoPhaseDemo({ isZh }: Props) {
               {solved
                 ? t('已解!', 'Solved!')
                 : currentPhase === 1
-                  ? <>{t('阶段 1 / Phase 1', 'Phase 1')} <span>· {step}/{phase1Tokens.length}</span></>
-                  : <>{t('阶段 2 / Phase 2', 'Phase 2')} <span>· {step - phase1Tokens.length}/{phase2Tokens.length}</span></>}
+                  ? <>{t('阶段 1 / Phase 1', 'Phase 1')} <span>{step}/{phase1Tokens.length}</span></>
+                  : <>{t('阶段 2 / Phase 2', 'Phase 2')} <span>{step - phase1Tokens.length}/{phase2Tokens.length}</span></>}
             </div>
           </div>
 
@@ -222,7 +222,7 @@ export default function TwoPhaseDemo({ isZh }: Props) {
           <div className="god-tp-step-readout">
             <span>{t('步数', 'Step')}: <b>{step}</b> / {totalSteps}</span>
             <span style={{ color: 'var(--god-text-mute)' }}>
-              · {t('总长', 'Total')}: {phase1Tokens.length} + {phase2Tokens.length} = <b style={{ color: 'var(--god-text)' }}>{totalSteps}</b> HTM
+              {t('总长', 'Total')}: {phase1Tokens.length} + {phase2Tokens.length} = <b style={{ color: 'var(--god-text)' }}>{totalSteps}</b> HTM
             </span>
           </div>
         </div>

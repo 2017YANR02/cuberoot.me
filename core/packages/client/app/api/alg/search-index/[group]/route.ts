@@ -1,9 +1,7 @@
-import { gunzip } from 'node:zlib';
-import { promisify } from 'node:util';
 import { ALG_CATALOG, ALG_PUZZLES, CFOP_SET_SLUGS, type AlgFile, type AlgPuzzle } from '@cuberoot/shared/alg';
 import { buildCaseSlugMap } from '@cuberoot/shared/recon/alg-case-link';
 import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
-import { loadCompressedAlgSnapshot } from '@/lib/alg-snapshot-server';
+import { loadAlgSnapshotJson } from '@/lib/alg-snapshot-server';
 import { displayCaseAlg, shortOriName } from '@/lib/alg_display';
 import type { FormulaSearchSet } from '@/lib/formula-search';
 
@@ -14,11 +12,9 @@ export function generateStaticParams() {
   return [{ group: 'cfop' }, { group: 'other' }];
 }
 
-const decompress = promisify(gunzip);
-
 async function indexSet(puzzle: AlgPuzzle, set: string): Promise<FormulaSearchSet> {
-  const data = await loadCompressedAlgSnapshot(puzzle, set);
-  const file: AlgFile = JSON.parse((await decompress(Buffer.from(data, 'base64'))).toString());
+  const data = await loadAlgSnapshotJson(puzzle, set);
+  const file: AlgFile = JSON.parse(data);
   const { byId } = buildCaseSlugMap(file.cases, set);
   const cases: FormulaSearchSet['cases'] = [];
   for (const c of file.cases) {

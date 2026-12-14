@@ -11,33 +11,33 @@
 export const TOC_THEMES: { id: string; zh: string; en: string; descZh: string; descEn: string; range: string; secs: string[]
  }[] = [
   { id: 'foundations', zh: '基础', en: 'Foundations',
-    descZh: '公理 · 生成元 · 状态向量 · |G| · 守恒律 · 结构定理',
-    descEn: 'axioms · generators · state vector · order · invariants · structure theorem',
+    descZh: '公理、生成元、状态向量、|G|、守恒律、结构定理',
+    descEn: 'axioms, generators, state vector, order, invariants, structure theorem',
     range: '§1 – §6', secs: ['what-is-a-group','cube-group','state-vector','order','invariants','structure']
 },
   { id: 'core', zh: '群论核心', en: 'Core group theory',
-    descZh: '元素的阶 · 共轭 · 换位子 · 子群链 · 上帝之数',
-    descEn: 'element order · conjugation · commutators · Thistlethwaite chain · God\'s number',
+    descZh: '元素的阶、共轭、换位子、子群链、上帝之数',
+    descEn: 'element order, conjugation, commutators, Thistlethwaite chain, God\'s number',
     range: '§7 – §11', secs: ['order-of-element','conjugation','commutators','thistlethwaite','gods-number']
 },
-  { id: 'visual', zh: '拓展 · 几何与图案', en: 'Extensions · geometry & patterns',
-    descZh: '走得更远 · 图案画廊 · Cayley 图 · 其它拼图 · 未解问题',
-    descEn: 'beyond · pattern gallery · Cayley graph · other puzzles · open problems',
+  { id: 'visual', zh: '拓展，几何与图案', en: 'Extensions, geometry & patterns',
+    descZh: '走得更远、图案画廊、Cayley 图、其它拼图、未解问题',
+    descEn: 'beyond, pattern gallery, Cayley graph, other puzzles, open problems',
     range: '§12 – §16', secs: ['beyond','patterns','cayley','other-puzzles','open-problems']
 },
   { id: 'advanced', zh: '进阶代数', en: 'Advanced algebra',
-    descZh: '同态 · 群作用 + Burnside · Lagrange + 陪集 · 商群 · 对称群与交错群',
-    descEn: 'homomorphisms · actions + Burnside · Lagrange + cosets · quotients · S_n / A_n',
+    descZh: '同态，群作用 + Burnside，Lagrange + 陪集，商群，对称群与交错群',
+    descEn: 'homomorphisms, actions + Burnside, Lagrange + cosets, quotients, S_n / A_n',
     range: '§17 – §21', secs: ['homomorphisms','actions-burnside','lagrange','quotient','permutation-groups']
 },
-  { id: 'computation', zh: '计算 · 算法 · 表示', en: 'Computation · algorithms · representation',
-    descZh: '解法算法 · 距离分布 · 随机游走 · BSGS · 表示论一瞥',
-    descEn: 'solving algorithms · distance distribution · random walks · BSGS · representation theory',
+  { id: 'computation', zh: '计算，算法，表示', en: 'Computation, algorithms, representation',
+    descZh: '解法算法、距离分布、随机游走、BSGS、表示论一瞥',
+    descEn: 'solving algorithms, distance distribution, random walks, BSGS, representation theory',
     range: '§22 – §26', secs: ['algorithms','distance','random-walks','computational','representations']
 },
-  { id: 'puzzles', zh: '拼图数学 · jaapsch.net', en: 'Puzzle mathematics · jaapsch.net',
-    descZh: 'Lights Out · 孔明棋 · Hamilton · PGL₂(𝔽₅) · 图旋转拼图 · 有用数学',
-    descEn: 'Lights Out · peg solitaire · Hamilton · PGL₂(𝔽₅) · rotational graph puzzles · useful math',
+  { id: 'puzzles', zh: '拼图数学，jaapsch.net', en: 'Puzzle mathematics, jaapsch.net',
+    descZh: 'Lights Out、孔明棋、Hamilton、PGL₂(𝔽₅)、图旋转拼图、有用数学',
+    descEn: 'Lights Out, peg solitaire, Hamilton, PGL₂(𝔽₅), rotational graph puzzles, useful math',
     range: '§27 – §32', secs: ['lights-out','peg-solitaire','hamiltonian','two-face-pgl','rotational-puzzles','useful-math']
 },
   { id: 'structure', zh: '群的结构', en: 'Structure of groups',
@@ -113,17 +113,17 @@ export const TOC: { id: string; num: string; zh: string; en: string
 },
   { id: 'representations',    num: '26', zh: '表示论一瞥',                en: 'A glimpse of representation theory'
 },
-  { id: 'lights-out',         num: '27', zh: 'Lights Out 与 𝔽₂ 线性代数',  en: 'Lights Out · linear algebra over 𝔽₂'
+  { id: 'lights-out',         num: '27', zh: 'Lights Out 与 𝔽₂ 线性代数',  en: 'Lights Out, linear algebra over 𝔽₂'
 },
-  { id: 'peg-solitaire',      num: '28', zh: '孔明棋 · 三染色不变量',       en: 'Peg solitaire · 3-colouring invariant'
+  { id: 'peg-solitaire',      num: '28', zh: '孔明棋，三染色不变量',       en: 'Peg solitaire 3-colouring invariant'
 },
   { id: 'hamiltonian',        num: '29', zh: 'Hamilton 路径 + Gray 码',     en: 'Hamiltonian paths + Gray codes'
 },
   { id: 'two-face-pgl',       num: '30', zh: '两面 6 角 ≅ PGL₂(𝔽₅) ≅ S₅',  en: 'Two-face corners ≅ PGL₂(𝔽₅) ≅ S₅'
 },
-  { id: 'rotational-puzzles', num: '31', zh: '图上的旋转拼图 · (x,y,z)',    en: 'Rotational puzzles on graphs · (x,y,z)'
+  { id: 'rotational-puzzles', num: '31', zh: '图上的旋转拼图 (x,y,z)',    en: 'Rotational puzzles on graphs (x,y,z)'
 },
-  { id: 'useful-math',        num: '32', zh: '有用数学 · 排列可视化',         en: 'Useful mathematics · permutation visualiser'
+  { id: 'useful-math',        num: '32', zh: '有用数学，排列可视化',         en: 'Useful mathematics, permutation visualiser'
 },
   { id: 'wreath-product',      num: '33', zh: '圈积 Wreath',                en: 'Wreath products'
 },

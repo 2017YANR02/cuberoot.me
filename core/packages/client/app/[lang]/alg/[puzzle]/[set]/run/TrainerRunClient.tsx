@@ -1585,7 +1585,7 @@ function StandardTrainer() {
           {tr({ zh: '选择情况', en: 'Choose cases' })}
         </Link>}
         {!trainingHost && <span style={{ fontSize: '1rem', color: 'var(--muted-foreground)' }}>
-          {trainingHost ? scopeSuffix : `${puzzle} · ${tr(meta)}${scopeSuffix ? ` · ${scopeSuffix}` : ''}`}
+          {trainingHost ? scopeSuffix : `${puzzle} ${tr(meta)}${scopeSuffix ? ` ${scopeSuffix}` : ''}`}
         </span>}
         {/* The timer hosts one settings entry; progress stays beside this stage. */}
         <SettingsPopover
@@ -2142,12 +2142,12 @@ function StandardTrainer() {
               <div className="trainer-opts-help">
                 {multi
                   ? tr({
-                      zh: '1 不熟 · 2 掌握（上一组末题）',
-                      en: '1 Shaky · 2 Mastered (last of previous 3)',
+                      zh: '1 不熟，2 掌握（上一组末题）',
+                      en: '1 Shaky, 2 Mastered (last of previous 3)',
                     })
                   : tr({
-                      zh: '1 不熟 · 2 掌握（上一题）',
-                      en: '1 Shaky · 2 Mastered (previous case)',
+                      zh: '1 不熟，2 掌握（上一题）',
+                      en: '1 Shaky, 2 Mastered (previous case)',
                     })}
               </div>
         </SettingsPopover>
@@ -2403,7 +2403,7 @@ function StandardTrainer() {
       )}
 
       {resultSolve && !metaCase && (
-        <TrainerResultDialog title={`${tr({ zh: '成绩', en: 'Result' })} #${resultSolve.i + 1} · ${formatSolveTime(resultSolve)}`} onClose={closeResult}>
+        <TrainerResultDialog title={`${tr({ zh: '成绩', en: 'Result' })} #${resultSolve.i + 1} ${formatSolveTime(resultSolve)}`} onClose={closeResult}>
           <SolveCard
             puzzle={puzzle}
             set={setSlug}

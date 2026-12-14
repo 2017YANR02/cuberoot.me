@@ -26,7 +26,7 @@ function HomomorphismPanel() {
     { gv: 'R', hv: 'U', label: 'R · U' },
     { gv: "R U R' U'", hv: 'F R U R\' U\' F\'', label: 'two even algs' },
     { gv: 'R', hv: 'R', label: 'R · R = R²' },
-    { gv: "R U R' U R U2 R'", hv: "F R U' R' U' R U R' F'", label: 'Sune · OLL26' },
+    { gv: "R U R' U R U2 R'", hv: "F R U' R' U' R U R' F'", label: 'Sune (OLL26)' },
   ];
 
   return (

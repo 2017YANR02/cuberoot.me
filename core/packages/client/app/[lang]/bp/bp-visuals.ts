@@ -30,10 +30,10 @@ export const CHAPTER_VISUALS: Record<string, {
   'bp-roadmap': {
     style: 'timeline',
     captions: [
-      { zh: '订阅交付 · 课程 · 赛事运营', en: 'Subscriptions · courses · event operations' },
-      { zh: '课程迭代 · 机构交付 · 线上比赛', en: 'Courses · educators · online events' },
-      { zh: '续费模型 · 服务标准 · 成本核算', en: 'Renewal · standards · cost accounting' },
-      { zh: '双语内容 · 多端体验 · 合作网络', en: 'Bilingual content · platforms · partnerships' },
+      { zh: '订阅交付，课程，赛事运营', en: 'Subscriptions, courses, event operations' },
+      { zh: '课程迭代，机构交付，线上比赛', en: 'Courses, educators, online events' },
+      { zh: '续费模型，服务标准，成本核算', en: 'Renewal, standards, cost accounting' },
+      { zh: '双语内容，多端体验，合作网络', en: 'Bilingual content, platforms, partnerships' },
     ],
     tags: [{ zh: '首个季度', en: 'First quarter' }, { zh: '后续季度', en: 'Next quarters' }, { zh: '一年内', en: 'Within a year' }, { zh: '长期', en: 'Long term' }],
   },
@@ -50,10 +50,10 @@ export const CHAPTER_VISUALS: Record<string, {
   'bp-metrics': {
     style: 'metrics',
     captions: [
-      { zh: '练习天数 · 复练 · 核心功能', en: 'Practice days · repeat use · core tasks' },
-      { zh: '权益使用 · 服务完成 · 续费', en: 'Benefits used · delivery · renewal' },
-      { zh: '老师与学员 · 教学流程 · 续约', en: 'Teachers & learners · workflow · renewal' },
-      { zh: '实际回款 · 直接成本 · 单位贡献', en: 'Receipts · direct costs · contribution' },
+      { zh: '练习天数，复练，核心功能', en: 'Practice days, repeat use, core tasks' },
+      { zh: '权益使用，服务完成，续费', en: 'Benefits used, delivery, renewal' },
+      { zh: '老师与学员，教学流程，续约', en: 'Teachers & learners, workflow, renewal' },
+      { zh: '实际回款，直接成本，单位贡献', en: 'Receipts, direct costs, contribution' },
     ],
     tags: [{ zh: '使用', en: 'Usage' }, { zh: '会员', en: 'Members' }, { zh: '企业', en: 'Enterprise' }, { zh: '经营', en: 'Operations' }],
   },
@@ -63,7 +63,7 @@ export const CHAPTER_VISUALS: Record<string, {
       { zh: '个人会员 × 订阅周期', en: 'Individual members × subscription period' },
       { zh: '企业订阅 + 明确范围的服务', en: 'Enterprise subscriptions + scoped services' },
       { zh: '课程订单 − 教学交付成本', en: 'Course orders − teaching costs' },
-      { zh: '4 场 × 200 人 × ¥20 · 目标规模毛收入测算', en: '4 events × 200 entrants × CNY 20 · gross-fee scenario at target scale' },
+      { zh: '4 场 × 200 人 × ¥20，目标规模毛收入测算', en: '4 events × 200 entrants × CNY 20, gross-fee scenario at target scale' },
     ],
     tags: [{ zh: '收入来源 01', en: 'Revenue 01' }, { zh: '收入来源 02', en: 'Revenue 02' }, { zh: '收入来源 03', en: 'Revenue 03' }, { zh: '收入来源 04', en: 'Revenue 04' }],
   },

@@ -90,7 +90,7 @@ function MobiusPlayground() {
             ))
           )}
         </div>
-        <div className="gt-mobius-det">det = {det} {invertible ? <span style={{ color: 'var(--green)' }}>· ∈ GL₂(𝔽₅)</span> : <span style={{ color: 'var(--accent)' }}>· 退化 / singular</span>}</div>
+        <div className="gt-mobius-det">det = {det} {invertible ? <span style={{ color: 'var(--green)' }}>∈ GL₂(𝔽₅)</span> : <span style={{ color: 'var(--accent)' }}>退化 / singular</span>}</div>
         <div className="gt-mobius-presets">
           {presets.map(p => (
             <button key={p.label} type="button" className="gt-chip" onClick={() => { setA(p.vals[0]); setB(p.vals[1]); setC(p.vals[2]); setD(p.vals[3]); }}>
@@ -322,8 +322,8 @@ function CrossRatioCalc() {
         <div className="gt-pgl-cross-mob-det">
           det = {detM}{' '}
           {detM === 0
-            ? <span style={{ color: 'var(--accent)' }}>· {tr({ zh: '退化', en: 'singular' })}</span>
-            : <span style={{ color: 'var(--green)' }}>· ∈ PGL₂(𝔽₅)</span>}
+            ? <span style={{ color: 'var(--accent)' }}>{tr({ zh: '退化', en: 'singular' })}</span>
+            : <span style={{ color: 'var(--green)' }}>∈ PGL₂(𝔽₅)</span>}
         </div>
         <div className="gt-pgl-cross-result">
           <div>
@@ -477,7 +477,7 @@ function SynthemeTotalsViewer() {
                 <div key={si} className="gt-s6-syn-line">
                   {s.map(([x, y], ei) => (
                     <span key={ei} className="gt-s6-duad">
-                      {x}{y}{ei < 2 ? <span className="gt-s6-syn-dot">·</span> : null}
+                      {x}{y}
                     </span>
                   ))}
                 </div>
@@ -984,7 +984,7 @@ export default function TwoFacePGL() {
           />
         </p>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: 'Möbius 游乐场 · 在 ℙ¹(𝔽₅) 上', en: 'Möbius playground · on ℙ¹(𝔽₅)'
+          <div className="gt-panel-title">{tr({ zh: 'Möbius 游乐场，在 ℙ¹(𝔽₅) 上', en: 'Möbius playground, on ℙ¹(𝔽₅)'
         })}</div>
           <div className="gt-panel-sub">{tr({ zh: '调整 2×2 矩阵的 4 个 0..4 元素; 实时看 6 点置换 + 循环分解', en: 'tweak the 2×2 mod-5 matrix; live 6-point action + cycle decomposition'
         })}</div>

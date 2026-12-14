@@ -96,7 +96,7 @@ function PeriodExplorer() {
           ["F R B' L F'", '63'],
         ].map(([s, n]) => (
           <span key={s} className="gt-chip" onClick={() => { setAlg(s); stop(); }}>
-            {s} <span style={{ opacity: .5 }}>· {n}</span>
+            {s} <span style={{ opacity: .5 }}>{n}</span>
           </span>
         ))}
       </div>

@@ -411,11 +411,10 @@ function DecomposeTab({
                     </div>
                 </div>
 
-                <div style={{ marginTop: 14, fontSize: '0.82rem', color: 'var(--cmt-text-mute)' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px', marginTop: 14, fontSize: '0.82rem', color: 'var(--cmt-text-mute)' }}>
                     {t('试试: ', 'Try: ')}
-                    {PRESETS.map((p, i) => (
+                    {PRESETS.map(p => (
                         <span key={p}>
-                            {i > 0 && <span style={{ margin: '0 6px' }}>·</span>}
                             <button
                                 type="button"
                                 style={{ background: 'transparent', border: 'none', color: 'var(--cmt-accent)', cursor: 'pointer', fontFamily: 'var(--cmt-mono)', padding: 0, fontSize: 'inherit' }}

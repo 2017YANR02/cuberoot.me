@@ -219,7 +219,7 @@ export default function EventsChapter() {
         <div className="evt-family">
           <h3 className="evt-family-title">
             <Trophy size={17} />
-            {t('NxN 与其它常规项目 · 取 5 次平均', 'NxN and other standard events · Average of 5')}
+            {t('NxN 与其它常规项目，取 5 次平均', 'NxN and other standard events Average of 5')}
           </h3>
           <p className="evt-family-lede">
             {t(
@@ -233,7 +233,7 @@ export default function EventsChapter() {
         <div className="evt-family">
           <h3 className="evt-family-title">
             <Sigma size={17} />
-            {t('大魔方 · 取 3 次均值', 'Big cubes · Mean of 3')}
+            {t('大魔方，取 3 次均值', 'Big cubes Mean of 3')}
           </h3>
           <p className="evt-family-lede">
             {t(
@@ -247,7 +247,7 @@ export default function EventsChapter() {
         <div className="evt-family">
           <h3 className="evt-family-title">
             <ListChecks size={17} />
-            {t('三阶变体 · 单手与最少步', '3×3×3 variants · One-Handed & Fewest Moves')}
+            {t('三阶变体，单手与最少步', '3×3×3 variants One-Handed & Fewest Moves')}
           </h3>
           <p className="evt-family-lede">
             {t(
@@ -261,7 +261,7 @@ export default function EventsChapter() {
         <div className="evt-family">
           <h3 className="evt-family-title">
             <EventIcon event="333bf" className="evt-family-evticon" />
-            {t('盲拧家族 · 取最优', 'Blindfolded family · Best of X')}
+            {t('盲拧家族 取最优', 'Blindfolded family Best of X')}
           </h3>
           <p className="evt-family-lede">
             {t(
@@ -294,7 +294,7 @@ export default function EventsChapter() {
       {/* ── 2. Round formats: which attempt counts ──────────────── */}
       <RegSection
         eyebrow={t('算哪一把', 'Which attempt counts')}
-        title={t('赛制:Bo · Ao · Mo 到底怎么算', 'Formats: how Bo, Ao and Mo work')}
+        title={t('赛制:Bo，Ao，Mo 到底怎么算', 'Formats: how Bo, Ao and Mo work')}
         lede={t(
           '一轮里你拧固定次数(称作一次“尝试”),结果按下面三种方式之一汇总。看懂这三个缩写,成绩单就全看明白了。',
           'In a round you make a fixed number of attempts (a “solve”), and the results are combined in one of three ways. Learn these three abbreviations and any scorecard becomes readable.'
@@ -304,7 +304,7 @@ export default function EventsChapter() {
           <div className="evt-fmt-card">
             <div className="evt-fmt-head">
               <span className="evt-fmt-abbr">Bo1 / Bo3 / Bo5</span>
-              <span className="evt-fmt-name">{t('取最优 · Best of X', 'Best of X')}</span>
+              <span className="evt-fmt-name">{t('取最优，Best of X', 'Best of X')}</span>
             </div>
             <p className="evt-fmt-text">
               {t(
@@ -318,7 +318,7 @@ export default function EventsChapter() {
           <div className="evt-fmt-card">
             <div className="evt-fmt-head">
               <span className="evt-fmt-abbr">Mo3</span>
-              <span className="evt-fmt-name">{t('取均值 · Mean of 3', 'Mean of 3')}</span>
+              <span className="evt-fmt-name">{t('取均值，Mean of 3', 'Mean of 3')}</span>
             </div>
             <p className="evt-fmt-text">
               {t(
@@ -332,7 +332,7 @@ export default function EventsChapter() {
           <div className="evt-fmt-card evt-fmt-card-wide">
             <div className="evt-fmt-head">
               <span className="evt-fmt-abbr">Ao5</span>
-              <span className="evt-fmt-name">{t('取平均 · Average of 5', 'Average of 5')}</span>
+              <span className="evt-fmt-name">{t('取平均，Average of 5', 'Average of 5')}</span>
             </div>
             <p className="evt-fmt-text">
               {t(
@@ -351,7 +351,7 @@ export default function EventsChapter() {
           )}
         </Callout>
 
-        <RegQuote num="9f8 · 9f10">
+        <RegQuote num="9f8, 9f10">
           {t(
             '取 5 次平均:拧 5 把,去掉最优与最差,以其余 3 把的算术平均决定排名。取 3 次均值:拧 3 把,以三把的算术平均决定排名。',
             'Average of 5: of five attempts the best and worst are removed, and the arithmetic mean of the remaining three determines ranking. Mean of 3: the arithmetic mean of the three attempts determines ranking.'
@@ -367,7 +367,7 @@ export default function EventsChapter() {
                 '单次成绩向下截断(不四舍五入):10 分钟以内截到百分之一秒,10 分钟及以上、以及全部多盲成绩截到整秒。而平均、去尾平均(Mo3 / Ao5)则是四舍五入:10 分钟以内取到百分之一秒,超过 10 分钟取到整秒。',
                 'A single result is truncated (rounded down), not rounded: under 10 minutes to the hundredth of a second, and at 10 minutes or more — plus all Multi-Blind results — to whole seconds. Averages and means (Mo3 / Ao5), by contrast, are rounded to the nearest unit: to the hundredth under 10 minutes, and to the whole second above 10 minutes.'
               )}{' '}
-              <span className="evt-tag">9f1 · 9f2</span>
+              <span className="evt-tag">9f1, 9f2</span>
             </span>,
             <span key="dnf">
               <strong>DNF（{t('未完成', 'Did Not Finish')}）。</strong>{' '}
@@ -375,7 +375,7 @@ export default function EventsChapter() {
                 '尝试被取消、超时被叫停、或没在限定内还原 —— 都记 DNF。在取最优里 DNF 是“最差”的结果。',
                 'An attempt that is disqualified, stopped at the time limit, or left unsolved is a DNF. Under Best of X a DNF is the worst possible result.'
               )}{' '}
-              <span className="evt-tag">9f4 · 9f7</span>
+              <span className="evt-tag">9f4, 9f7</span>
             </span>,
             <span key="dns">
               <strong>DNS（{t('未开始', 'Did Not Start')}）。</strong>{' '}

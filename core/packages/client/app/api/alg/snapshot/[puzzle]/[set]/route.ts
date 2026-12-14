@@ -1,5 +1,5 @@
 import { ALG_CATALOG, type AlgPuzzle } from '@cuberoot/shared/alg';
-import { loadCompressedAlgSnapshot } from '@/lib/alg-snapshot-server';
+import { loadAlgSnapshotJson } from '@/lib/alg-snapshot-server';
 
 // Public PG-derived snapshots are built with the site and served from its CDN.
 // The library always checks the live API in the background; this is a cold-start
@@ -17,8 +17,8 @@ export async function GET(_request: Request, context: { params: Promise<{ puzzle
   if (!ALG_CATALOG[puzzle as AlgPuzzle] || !/^[a-z0-9][a-z0-9+-]*$/.test(set)) {
     return Response.json({ error: 'Unknown set' }, { status: 404 });
   }
-  const body = await loadCompressedAlgSnapshot(puzzle, set);
-  return new Response(new Uint8Array(Buffer.from(body, 'base64')), {
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip' },
+  const body = await loadAlgSnapshotJson(puzzle, set);
+  return new Response(body, {
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
   });
 }

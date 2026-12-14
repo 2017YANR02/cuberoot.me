@@ -57,7 +57,7 @@ export default function References() {
             M. Thistlethwaite, <em>The 45 move algorithm</em>, unpublished, 1981. Reproduced in Jaap's puzzle page: <a href="https://www.jaapsch.net/puzzles/thistle.htm" target="_blank" rel="noopener noreferrer">jaapsch.net/puzzles/thistle.htm</a>
           </li>
           <li id="ref-rokicki">
-            T. Rokicki, H. Kociemba, M. Davidson, J. Dethridge, <em>The diameter of the Rubik's cube group is twenty</em>, SIAM J. Discrete Math. 27(2):1082–1105, 2013. <a href="https://tomas.rokicki.com/rubik20.pdf" target="_blank" rel="noopener noreferrer">tomas.rokicki.com/rubik20.pdf</a> · <a href="https://www.cube20.org/" target="_blank" rel="noopener noreferrer">cube20.org</a>
+            T. Rokicki, H. Kociemba, M. Davidson, J. Dethridge, <em>The diameter of the Rubik's cube group is twenty</em>, SIAM J. Discrete Math. 27(2):1082–1105, 2013. <a href="https://tomas.rokicki.com/rubik20.pdf" target="_blank" rel="noopener noreferrer">tomas.rokicki.com/rubik20.pdf</a>&ensp;<a href="https://www.cube20.org/" target="_blank" rel="noopener noreferrer">cube20.org</a>
           </li>
           <li id="ref-kociemba">
             H. Kociemba, <em>The two-phase algorithm</em>, technical notes, 1992–present. <a href="https://kociemba.org/" target="_blank" rel="noopener noreferrer">kociemba.org</a>

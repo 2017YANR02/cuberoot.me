@@ -2077,7 +2077,7 @@
           "sourceId": "moyu-wrm2021-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -2953,7 +2953,7 @@
           "sourceId": "yj-mgcelite-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -5259,7 +5259,7 @@
           "sourceId": "moyu-weilong-v2-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -5376,7 +5376,7 @@
           "sourceId": "myj-tc-moyu-weilong-gts3",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -5480,7 +5480,7 @@
           "sourceId": "myj-tc-moyu-weilong-gts2",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -5583,7 +5583,7 @@
           "sourceId": "myj-tc-moyu-weilong-gts",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -5793,7 +5793,7 @@
           "sourceId": "myj-tc-moyu-tanglong",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -6255,7 +6255,7 @@
           "sourceId": "moyu-aolong-v2-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -6373,7 +6373,7 @@
           "sourceId": "moyu-aolong-gt-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -6492,7 +6492,7 @@
           "sourceId": "moyu-aolong-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -9936,7 +9936,7 @@
           "sourceId": "moyu-super-wl-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -10668,7 +10668,7 @@
           "sourceId": "yj-evo2-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -11104,7 +11104,7 @@
           "sourceId": "yj-evo-tc",
           "qualifier": {
             "zh": "已售罄列示价",
-            "en": "Listed price · sold out"
+            "en": "Listed price, sold out"
           }
         }
       ],
@@ -11839,7 +11839,7 @@
       "id": "moyu-teaching-aotu",
       "brand": "MoYu",
       "name": {
-        "zh": "教学三阶 · 凹凸",
+        "zh": "教学三阶 凹凸",
         "en": "Teaching 3x3 - Aotu"
       },
       "year": null,
@@ -11900,7 +11900,7 @@
         "url": "https://store.tribox.com/upload/save_image/05192111_5ec3cd01e4f75.png",
         "sourceId": "r3-myj-tribox-2940",
         "alt": {
-          "zh": "教学三阶 · 凹凸实物图",
+          "zh": "教学三阶 凹凸实物图",
           "en": "Teaching 3x3 - Aotu product photograph"
         },
         "match": "exact",

@@ -155,11 +155,11 @@ export default function GrowthChart({ isZh }: Props) {
           <>
             <strong>{hovered.n}×{hovered.n}:</strong>{' '}
             {t('状态 ≈', '|G| ≈')} <TeX src={`10^{${hovered.states.toFixed(1)}}`} />
-            {' · '}
+            {' '}
             {hovered.knownD != null
               ? <>{t('上帝之数', 'God\'s number')} = <span style={{ color: 'var(--god-accent)' }}>{hovered.knownD}</span> HTM</>
               : <><TeX src={`D \\in [${hovered.lowerD},\\, ${hovered.upperD}]`} /></>}
-            {' · '}{t('Demaine 渐近', 'Demaine asymptotic')} ≈ {hovered.demaineLow.toFixed(0)}~{hovered.demaineHigh.toFixed(0)}
+            {' '}{t('Demaine 渐近', 'Demaine asymptotic')} ≈ {hovered.demaineLow.toFixed(0)}~{hovered.demaineHigh.toFixed(0)}
           </>
         ) : (
           <span className="god-growth-hint">

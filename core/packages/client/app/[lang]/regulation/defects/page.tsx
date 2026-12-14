@@ -98,7 +98,7 @@ export default function DefectsChapter() {
     <RegArticleLayout slug="defects">
       {/* ── A) Article 5 basics ─────────────────────────────────────── */}
       <RegSection
-        eyebrow={t('第 5 章 · 概览', 'Article 5 · Overview')}
+        eyebrow={t('第 5 章 概览', 'Article 5 Overview')}
         title={t('掉块、解体、错位:基本原则', 'Pops, breakage, misalignment: the basics')}
         lede={t(
           '还原过程中魔方出了状况 —— 弹片、解体、某块卡住或翻转 —— 怎么办?第 5 章给出了一套连贯的处理办法,核心只有几条。',
@@ -121,7 +121,7 @@ export default function DefectsChapter() {
 
       {/* ── B) Deep dive: Regulation 5b5f ───────────────────────────── */}
       <section className="reg-sec reg-sec-major">
-        <div className="reg-sec-eyebrow">{t('深度解读 · 5b5f 视觉指南', 'Deep dive · 5b5f Visual Guide')}</div>
+        <div className="reg-sec-eyebrow">{t('深度解读，5b5f 视觉指南', 'Deep dive 5b5f Visual Guide')}</div>
         <h2 className="reg-sec-title">
           {t('规则 5b5f:拼装缺陷怎么判', 'Regulation 5b5f: judging assembly defects')}
         </h2>

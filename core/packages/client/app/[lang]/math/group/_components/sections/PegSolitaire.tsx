@@ -123,7 +123,7 @@ function PegSolitaireBoard() {
           <div><span className="gt-peg-label">{tr({ zh: '剩余棋子', en: 'pegs'
         })}</span> <strong>{pegCount}</strong></div>
           <div><span className="gt-peg-label">{tr({ zh: '已走步', en: 'moves' })}</span> <strong>{moveCount}</strong></div>
-          {isWin && <div style={{ color: 'var(--green)' }}>★ {tr({ zh: '通关 · 1 子留中央', en: 'solved · 1 peg in centre'
+          {isWin && <div style={{ color: 'var(--green)' }}>★ {tr({ zh: '通关，1 子留中央', en: 'solved, 1 peg in centre'
         })}</div>}
         </div>
         {showColoring !== 'none' && (
@@ -513,7 +513,7 @@ function PagodaCalculator() {
           <div><span className="gt-peg-label">∑ f</span> <strong>{sum}</strong></div>
           {verified && (
             verified.ok
-              ? <div style={{ color: 'var(--green)' }}>✓ {tr({ zh: '有效 pagoda · 任意跳均不增和', en: 'valid pagoda — sum is non-increasing' })}</div>
+              ? <div style={{ color: 'var(--green)' }}>✓ {tr({ zh: '有效 pagoda，任意跳均不增和', en: 'valid pagoda — sum is non-increasing' })}</div>
               : <div style={{ color: '#C84A4A' }}>✗ {lang === 'zh' ? `${verified.bad.length} 个三元组违反 f(b) ≤ f(a) + f(c)` : `${verified.bad.length} triples violate f(b) ≤ f(a) + f(c)`}</div>
           )}
         </div>
@@ -567,10 +567,10 @@ function GF4ColouringDisplay() {
         })}
       </div>
       <div className="gt-peg-gf4-legend">
-        <div><span className="gf4-swatch gf4-1"  /> 1  · {tr({ zh: '偶行偶列', en: 'even,even' })} · {counts['1']}</div>
-        <div><span className="gf4-swatch gf4-a"  /> a  · {tr({ zh: '奇行偶列', en: 'odd,even' })}  · {counts['a']}</div>
-        <div><span className="gf4-swatch gf4-b"  /> b  · {tr({ zh: '偶行奇列', en: 'even,odd' })}  · {counts['b']}</div>
-        <div><span className="gf4-swatch gf4-ab" /> ab · {tr({ zh: '奇行奇列', en: 'odd,odd' })}   · {counts['ab']}</div>
+        <div><span className="gf4-swatch gf4-1"  /> 1 {tr({ zh: '偶行偶列', en: 'even,even' })}&ensp;{counts['1']}</div>
+        <div><span className="gf4-swatch gf4-a"  /> a {tr({ zh: '奇行偶列', en: 'odd,even' })}&ensp;{counts['a']}</div>
+        <div><span className="gf4-swatch gf4-b"  /> b {tr({ zh: '偶行奇列', en: 'even,odd' })}&ensp;{counts['b']}</div>
+        <div><span className="gf4-swatch gf4-ab" /> ab {tr({ zh: '奇行奇列', en: 'odd,odd' })}&ensp;{counts['ab']}</div>
         <div className="gt-peg-gf4-claim">
           {lang === 'zh'
             ? <>每次合法跳跃 a → b 跨 c 都满足 a + b + c = 0 ∈ GF(4); 因此整盘的 GF(4)-和守恒。</>
@@ -805,9 +805,9 @@ export default function PegSolitaire() {
           </div>
         </div>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: '四种盘 · 自由探索', en: 'Four boards · free play'
+          <div className="gt-panel-title">{tr({ zh: '四种盘，自由探索', en: 'Four boards, free play'
         })}</div>
-          <div className="gt-panel-sub">{tr({ zh: '英式 33 / 欧式 37 / 三角 15 / 菱形 25 · 点棋子选起点, 再点空格跳', en: 'English 33 / European 37 / Triangle 15 / Diamond 25 · click a peg, then click an empty cell to jump'
+          <div className="gt-panel-sub">{tr({ zh: '英式 33 / 欧式 37 / 三角 15 / 菱形 25，点棋子选起点, 再点空格跳', en: 'English 33 / European 37 / Triangle 15 / Diamond 25, click a peg, then click an empty cell to jump'
         })}</div>
           <PegBoardChoose />
         </div>
@@ -847,7 +847,7 @@ export default function PegSolitaire() {
           <div className="gt-proof-end">∎</div>
         </div>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: '英式 33 · 三染色叠加', en: 'English 33 · with 3-colouring overlay'
+          <div className="gt-panel-title">{tr({ zh: '英式 33，三染色叠加', en: 'English 33, with 3-colouring overlay'
         })}</div>
           <div className="gt-panel-sub">{tr({ zh: '点棋子选起点, 再点空格跳。 「↗ 着色」「↘ 着色」打开后, R / B / Y 实时显示三色计数', en: 'click peg → destination to jump. Toggle ↗ / ↘ to overlay the colourings; live counts update.'
         })}</div>
@@ -925,7 +925,7 @@ export default function PegSolitaire() {
           />
         </p>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: 'Pagoda 验证器 · 7 × 7 数值表', en: 'Pagoda calculator · 7 × 7 numeric grid'
+          <div className="gt-panel-title">{tr({ zh: 'Pagoda 验证器，7 × 7 数值表', en: 'Pagoda calculator, 7 × 7 numeric grid'
         })}</div>
           <div className="gt-panel-sub">{tr({ zh: '点格子改数。 「验证 pagoda」检查每个共线三元组 (a, c, b) 是否满足 f(b) ≤ f(a) + f(c); 违反的格高亮红色', en: 'edit any cell. "verify pagoda" checks every collinear triple (a, c, b) for f(b) ≤ f(a) + f(c); violating cells turn red'
         })}</div>
@@ -970,7 +970,7 @@ export default function PegSolitaire() {
           />
         </p>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: 'Conway GF(4) 着色 · 静态显示', en: 'Conway GF(4) labelling · static display'
+          <div className="gt-panel-title">{tr({ zh: 'Conway GF(4) 着色，静态显示', en: 'Conway GF(4) labelling, static display'
         })}</div>
           <div className="gt-panel-sub">{tr({ zh: '每格按 (r mod 2, c mod 2) 标记 1, a, b, ab; 任何合法跳跃保持 GF(4) 加权和', en: 'each cell labelled (r mod 2, c mod 2) ∈ {1, a, b, ab}; every legal jump preserves the GF(4) sum'
         })}</div>
@@ -1002,7 +1002,7 @@ export default function PegSolitaire() {
           />
         </p>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: 'Bergholt 18 步扫局 · 回放', en: 'Bergholt 18-move sweep · replay'
+          <div className="gt-panel-title">{tr({ zh: 'Bergholt 18 步扫局，回放', en: 'Bergholt 18-move sweep, replay'
         })}</div>
           <div className="gt-panel-sub">{tr({ zh: '18 个 macro-move, 标准 a1..g7 坐标; multi-jump 链按 1 步计', en: '18 macro-moves in standard a1..g7 coordinates; multi-jump chains count as one'
         })}</div>
@@ -1026,7 +1026,7 @@ export default function PegSolitaire() {
           />
         </p>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: '15 棋三角 · 实时 SAX', en: '15-peg triangle · live SAX'
+          <div className="gt-panel-title">{tr({ zh: '15 棋三角，实时 SAX', en: '15-peg triangle, live SAX'
         })}</div>
           <div className="gt-panel-sub">{tr({ zh: '中心 3 格高亮; 注意 S + A − X 永远只减不增 (含斜跳)', en: 'central 3 cells highlighted; watch S + A − X be non-increasing (diagonal jumps included)'
         })}</div>
@@ -1034,7 +1034,7 @@ export default function PegSolitaire() {
         </div>
 
         <h3 style={{ fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 600, marginTop: 36, marginBottom: 12, color: 'var(--ink)' }}>
-          <L zh="28.8  欧式 37 格盘 · 中央 → 中央不可解" en="28.8  European 37-cell board · centre-to-centre impossibility" />
+          <L zh="28.8  欧式 37 格盘，中央 → 中央不可解" en="28.8  European 37-cell board, centre-to-centre impossibility" />
         </h3>
         <p>
           <L
@@ -1058,7 +1058,7 @@ export default function PegSolitaire() {
           </div>
         </div>
         <div className="gt-panel">
-          <div className="gt-panel-title">{tr({ zh: '欧式 37 · Zantema 配色', en: 'European 37 · Zantema labelling'
+          <div className="gt-panel-title">{tr({ zh: '欧式 37，Zantema 配色', en: 'European 37, Zantema labelling'
         })}</div>
           <div className="gt-panel-sub">{tr({ zh: '数字 = (r + c) mod 3 三染色; 加粗格 = 「偶位壳」', en: 'numbers = (r + c) mod 3 colouring; bold cells = "even shell"'
         })}</div>
@@ -1066,7 +1066,7 @@ export default function PegSolitaire() {
         </div>
 
         <h3 style={{ fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 600, marginTop: 36, marginBottom: 12, color: 'var(--ink)' }}>
-          <L zh="28.9  图上的孔明棋 · 沙堆与切焰" en="28.9  Peg solitaire on graphs · sandpiles and chip-firing" />
+          <L zh="28.9  图上的孔明棋，沙堆与切焰" en="28.9  Peg solitaire on graphs, sandpiles and chip-firing" />
         </h3>
         <p>
           <L
@@ -1082,7 +1082,7 @@ export default function PegSolitaire() {
         </p>
 
         <h3 style={{ fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 600, marginTop: 36, marginBottom: 12, color: 'var(--ink)' }}>
-          <L zh="28.10  穷举搜索 · 已解盘与极值记录" en="28.10  Computer searches · solved boards and extremal records" />
+          <L zh="28.10  穷举搜索，已解盘与极值记录" en="28.10  Computer searches, solved boards and extremal records" />
         </h3>
         <p>
           <L
@@ -1128,7 +1128,7 @@ export default function PegSolitaire() {
         </p>
 
         <h3 style={{ fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 600, marginTop: 36, marginBottom: 12, color: 'var(--ink)' }}>
-          <L zh="28.11  小结 · 不变量的等级" en="28.11  Summary · hierarchy of invariants" />
+          <L zh="28.11  小结，不变量的等级" en="28.11  Summary, hierarchy of invariants" />
         </h3>
         <p>
           <L
