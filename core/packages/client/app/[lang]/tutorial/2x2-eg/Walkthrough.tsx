@@ -133,7 +133,7 @@ function makeTimeline(example: EgWalkthrough, orientation: string) {
     ...(align ? [add({ zh: '摆到公式起手状态', en: 'Set up the algorithm' }, align,
       { zh: '转顶层，对齐起手状态', en: 'Turn the top layer into the starting position' })] : []),
   ];
-  const recognizeTop = add({ zh: `识别顶层 · ${caseName.zh}`, en: `Recognize the top · ${caseName.en}` }, '',
+  const recognizeTop = add({ zh: `识别顶层 ${caseName.zh}`, en: `Recognize the top ${caseName.en}` }, '',
     undefined, {
       duration: topObservationMs,
       view: caseView(focus),

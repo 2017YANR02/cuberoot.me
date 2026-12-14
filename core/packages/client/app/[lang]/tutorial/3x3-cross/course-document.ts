@@ -13,8 +13,8 @@ const techniques = t('十字技巧', 'Cross techniques');
 const execution = t('顺手的解法', 'Smooth execution');
 const inspection = t('15 秒观察', '15-second inspection');
 
-const feliks = t('Feliks Zemdegs · Odd Day in Sydney 2019', 'Feliks Zemdegs · Odd Day in Sydney 2019');
-const yiheng = t('王艺衡 · 2025 WCA 世界魔方锦标赛', 'Yiheng Wang · Rubik’s WCA World Championship 2025');
+const feliks = t('Feliks Zemdegs Odd Day in Sydney 2019', 'Feliks Zemdegs Odd Day in Sydney 2019');
+const yiheng = t('王艺衡，2025 WCA 世界魔方锦标赛', 'Yiheng Wang Rubik’s WCA World Championship 2025');
 
 // SloMo Cubing: https://www.speedsolving.com/threads/the-reconstruction-thread.29123/page-71
 const yellowScramble = "R2 F' U2 L D' L' D' R D2 U2 F2 L' D2 L' D' B' U'";

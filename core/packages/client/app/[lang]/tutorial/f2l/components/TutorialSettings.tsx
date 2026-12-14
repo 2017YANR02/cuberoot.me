@@ -24,8 +24,8 @@ export default function TutorialSettings({ orientation, pauseBetween, flowTeachi
   const colorName = (face: CubeFace) => tr(CUBE_COLOR_NAMES[face]);
   const colorLetter = (face: CubeFace) => CUBE_COLOR_LETTER_FOR_FACE[face];
   const slotName = (front: CubeFace, right: CubeFace) => tr({
-    zh: '前：' + colorName(front) + ' · 右：' + colorName(right),
-    en: 'Front: ' + colorName(front) + ' · Right: ' + colorName(right),
+    zh: '前：' + colorName(front) + ' 右：' + colorName(right),
+    en: 'Front: ' + colorName(front) + ' Right: ' + colorName(right),
   });
   return <SettingsPopover className="f2l-header-toggles" iconSize={20} label={tr({ zh: '教程设置', en: 'Tutorial settings' })}>
     <div className="f2l-settings-content">

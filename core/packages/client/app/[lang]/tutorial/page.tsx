@@ -1,6 +1,7 @@
 'use client';
 
 import MoreToggle from '@/components/MoreToggle';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BackHome from '@/components/BackHome';
 import AlgCard from '@/components/AlgCard';
 import { VisualCube } from '@/components/VisualCube';
@@ -16,13 +17,16 @@ import { Axis, buildSimpleOptions } from '@cuberoot/visualcube';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import { useParams } from 'next/navigation';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
-import { Suspense, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
+import { useHashHighlight } from '@/hooks/useHashHighlight';
 import '../alg/alg.css';
 import './tutorial.css';
 
 const AlgPlayer = dynamic(() => import('@/components/AlgPlayer/AlgPlayer'));
-const Ivy3YGuide = dynamic(() => import('./_Ivy3YGuide'));
+// Load just the selected lesson without next/dynamic's stale script preloads in dev.
+const Ivy3YGuide = lazy(() => import('./_Ivy3YGuide'));
+const Ivy63Guide = lazy(() => import('./_Ivy63Guide'));
 
 const FOUR_CENTER_SETUP = "D' B' D B L' R' L R";
 // Solved, white up and green front. Show the centers, bottom cross and FR pair.
@@ -122,11 +126,32 @@ function FourCenterGuide() {
   );
 }
 
+// Resolve cross-lesson fragments after the selected article has mounted.
+function IvyLesson({ method }: { method: '3y' | '63' }) {
+  useHashHighlight({ block: 'start' });
+  return method === '63' ? <Ivy63Guide /> : <Ivy3YGuide />;
+}
+
 function IvyTutorial() {
+  const [method, setMethod] = useQueryState('method',
+    parseAsStringEnum<'3y' | '63'>(['3y', '63']).withDefault('3y').withOptions({ history: 'push' }));
   const [showBasics, setShowBasics] = useState(false);
   return (
     <>
-      <Ivy3YGuide />
+      <div className="tutorial-ivy-method">
+        <LiquidGlassChips<'3y' | '63'>
+          ariaLabel={tr({ zh: '枫叶解法', en: 'Ivy Cube method' })}
+          value={method}
+          onChange={value => void setMethod(value)}
+          items={[
+            { value: '3y', label: tr({ zh: '3Y 法', en: '3Y method' }) },
+            { value: '63', label: tr({ zh: '63 法', en: '63 method' }) },
+          ]}
+        />
+      </div>
+      <Suspense fallback={<ContentSkeleton />}>
+        <IvyLesson key={method} method={method} />
+      </Suspense>
       <details className="tutorial-article tutorial-basics" onToggle={event => setShowBasics(event.currentTarget.open)}>
         <MoreToggle as="summary"><T zh="入门复原与其他方法" en="Beginner solving and other methods" /></MoreToggle>
         {showBasics && <div className="tutorial-basics-content">
@@ -242,16 +267,6 @@ function IvyTutorial() {
         </p>
       </section>
 
-      <section>
-        <h2><T zh="63 法：目前公开到哪里" en="63 method: what is public" /></h2>
-        <p>
-          <T
-            zh="63 法确实存在，但不是邻心法的另一个名字。作者把它描述为完全自研、仍在深度打磨的独家枫叶提速体系，公开页面没有完整步骤、判断规则或公式表。因此本站只能准确记录它的定位，不能把普通入门公式或邻心法改名成 63 法。等作者公开或授权完整资料后，再补成可验证的动画教程。"
-            en="The 63 method does exist, but it is not another name for the neighboring-center method. Its creator describes it as a proprietary Ivy speedsolving system that is still under active development; the public page provides no complete step order, recognition rules, or algorithm set. This page therefore records its status accurately instead of relabeling beginner algorithms or the neighboring-center method as 63. An animated, verifiable guide can be added if full material is published or authorized."
-          />
-        </p>
-      </section>
-
       <footer className="tutorial-sources">
         <span><T zh="调查来源" en="Research sources" /></span>
         <a href="https://ramkrishna-js.github.io/learn-cube/puzzles/ivy-cube/" target="_blank" rel="noreferrer">Learn Cube</a>
@@ -259,7 +274,6 @@ function IvyTutorial() {
         <a href="https://cube.pinpincuber.com/%E5%A5%87%E8%97%9D%E9%AD%94%E6%96%B9%E6%A0%BC%E6%A5%93%E8%91%89%E8%A7%A3%E6%B3%95%E6%95%99%E5%AD%B8/" target="_blank" rel="noreferrer"><T zh="中心结构图解" en="Center patterns" /></a>
         <a href="https://www.bilibili.com/video/BV1iwbrzPEi6/" target="_blank" rel="noreferrer"><T zh="四心换识别" en="Four-center recognition" /></a>
         <a href="https://www.bilibili.com/video/BV1oFy7BHEtR/" target="_blank" rel="noreferrer"><T zh="邻心法公开视频" en="Neighboring-center video" /></a>
-        <a href="https://www.bilibili.com/video/BV13bAFz5E3s/" target="_blank" rel="noreferrer"><T zh="63 法公开介绍" en="Public 63 overview" /></a>
       </footer>
         </div>}
       </details>

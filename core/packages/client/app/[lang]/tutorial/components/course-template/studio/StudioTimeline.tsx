@@ -276,7 +276,7 @@ export default function StudioTimeline({ items, segments, startLabel, cues, step
                 }}>
                 {isSelected && duration > 0 && handle('start')}
                 <button type="button" className="studio-timeline-cue-label" aria-pressed={isSelected}
-                  aria-label={`${cue.label} · ${label}`} onPointerDown={event => beginDrag(event, cue, 'move')}
+                  aria-label={`${cue.label} ${label}`} onPointerDown={event => beginDrag(event, cue, 'move')}
                   onClick={event => { if (!event.detail || !suppressClick.current) onSelect(cue, cue.start); }}
                   onKeyDown={event => nudge(event, cue, 'move')}>
                   <span>{cue.label}</span><span>{label}</span>

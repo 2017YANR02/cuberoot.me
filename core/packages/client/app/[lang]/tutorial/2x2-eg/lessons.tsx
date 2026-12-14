@@ -86,7 +86,7 @@ function EgAlgDialog({ entry, solution, onClose }: { entry: EgCase; solution: Eg
   const scrambleOrientation = { zh: `${top.zh}顶${front.zh}前`, en: `${top.en} up, ${front.en} front` };
   const name = EG_SETS.find(set => set.id === entry.set)!.name;
   const caseName = egCaseName(entry.id);
-  const title = { zh: `${name} · ${caseName.zh}`, en: `${name} · ${caseName.en}` };
+  const title = { zh: `${name} ${caseName.zh}`, en: `${name} ${caseName.en}` };
   const algGroups = solution.groups.map(({ turns, bracketed }) => ({ moveCount: turns.length, bracketed }));
   const steps: { notation: string; cue?: { zh: string; en: string } }[] =
     solution.alg.split(' ').map(notation => ({ notation }));

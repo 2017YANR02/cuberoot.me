@@ -2,6 +2,14 @@
   column-gap: 16px;
 }
 
+.tutorial-ivy-method {
+  max-width: 1040px;
+  margin-inline: auto;
+  padding-inline: 24px;
+  display: flex;
+  justify-content: center;
+}
+
 .tutorial-methods { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; }
 
 .tutorial-article {

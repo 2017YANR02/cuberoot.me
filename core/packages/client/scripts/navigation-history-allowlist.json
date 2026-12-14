@@ -15,6 +15,11 @@
     "reason": "预览其他学习阶段时使用浏览器历史返回实际阶段"
   },
   {
+    "path": "app/[lang]/tutorial/page.tsx",
+    "call": "useQueryState('method') history='push'",
+    "reason": "枫叶的 3Y 法与 63 法为两篇独立教程，切换后可返回上一篇"
+  },
+  {
     "path": "app/[lang]/tutorial/2x2-lbl/page.tsx",
     "call": "setLocation({step,section}) history=chapterChanged ? 'push' : 'replace'",
     "reason": "二阶 LBL 大章导航进入历史记录；同章小节、播放跟随和练习切换替换当前地址"

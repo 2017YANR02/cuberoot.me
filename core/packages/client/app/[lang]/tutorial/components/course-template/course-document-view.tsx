@@ -1,5 +1,5 @@
 import { T } from '@/i18n/tr';
-import FtoPlayback from './FtoPlayback';
+import PuzzlePlayback from './PuzzlePlayback';
 import SectionLinks from './SectionLinks';
 import { tutorialCubeConfig } from './tutorial-cube-config';
 import type { CourseChapter } from '../InteractiveTutorial';
@@ -41,7 +41,7 @@ export function courseDocumentChapters(document: StudioDocument, preview?: Studi
       const playback = start > 0 || range?.toScene !== undefined
         ? previewDemo(section, start, range?.toScene, relocateFocus) : { ...demo, phases: section.scenes };
       if (course === 'fto-beginner') return { id, title, stage: () =>
-        <FtoPlayback key={chapter.id + '/' + id} demo={playback} captionMode={section.captionMode} showPhaseMarkers={section.showPhaseMarkers} links={section.links} /> };
+        <PuzzlePlayback puzzle="fto" key={chapter.id + '/' + id} demo={playback} captionMode={section.captionMode} showPhaseMarkers={section.showPhaseMarkers} links={section.links} /> };
       return { id, title, stage: () => <Playback key={id} demo={playback} captionMode={section.captionMode}
         showPhaseMarkers={section.showPhaseMarkers} /> };
     }),

@@ -11,7 +11,8 @@ import { algOf, type Demo } from './lesson';
 import SectionLinks from './SectionLinks';
 import type { StudioSection } from './studio/studio-model';
 
-export default function FtoPlayback({ demo, captionMode, showPhaseMarkers, links }: {
+export default function PuzzlePlayback({ puzzle, demo, captionMode, showPhaseMarkers, links }: {
+  puzzle: 'fto' | 'ivy';
   demo: Demo;
 } & Pick<StudioSection, 'captionMode' | 'showPhaseMarkers' | 'links'>) {
   const [observationIndex, setObservationIndex] = useState(0);
@@ -61,7 +62,7 @@ export default function FtoPlayback({ demo, captionMode, showPhaseMarkers, links
 
   return <LessonPane layout="B" captionProps={{ ...paneProps, className: 'four-reduction-caption' }} cube={
     <div className="course-cube" data-course-cube data-ready={ready} data-drag-enabled={ready} {...playbackProps}>
-      <AlgPlayer ref={player} puzzle="fto" set="" setup={demo.setup} startSolved={!demo.setup}
+      <AlgPlayer ref={player} puzzle={puzzle} set="" setup={demo.setup} startSolved={!demo.setup}
         setupCuts={setupCuts.length ? setupCuts : undefined}
         alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')} sceneRot={demo.sceneRot}
         ftoPieceFocus={active.ftoPieceFocus} ftoFocusStickers={active.ftoFocusStickers ?? demo.ftoFocusStickers}

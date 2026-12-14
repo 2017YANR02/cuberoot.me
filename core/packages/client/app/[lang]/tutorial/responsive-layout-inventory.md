@@ -189,6 +189,10 @@ A、B、C 共用[视口及紧凑横屏切换规则](./responsive-design.md#2-尺
 
 四阶教程的中英文教学气泡默认省略末尾句号，保留句内标点和问号。
 
+## 枫叶魔方
+
+同一页面通过解法选择器切换 [3Y 法](./_Ivy3YGuide.tsx) 和 [63 法](./_Ivy63Guide.tsx)。63 法的[观察、同打乱对比与自测](./_Ivy63Lessons.tsx)、收尾对照图和三心换速查表沿用 E 类阅读排版。[双轴收尾查询](./_IvyFinishFinder.tsx) 复用枫叶教程的情况选择和展开图，窄屏按图、选项、答案顺序排列。五次复盘共用 [B 类教学播放器](./components/course-template/PuzzlePlayback.tsx)，每例为一个阶段，切换时载入对应打乱。
+
 ## 转面八面体（FTO）入门
 
 | 画面 | 类别 | 响应式实现 |

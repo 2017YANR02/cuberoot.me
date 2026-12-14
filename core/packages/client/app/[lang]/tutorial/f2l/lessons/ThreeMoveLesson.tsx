@@ -49,7 +49,7 @@ function ThreeMoveFilm({ lesson, orientation, pauseBetween, alignment }: {
     <section {...paneProps} className={`f2l-guidance${alignment ? '' : ' tutorial-follow-pane'}`}><ReadingFit pane>
       {alignment ? <figure className="f2l-merged-reference">
         <VisualCube local view="iso" size={200} faceletColors={f2lDiagramFacelets(setup, orientation)} alt={lesson.name} />
-        <figcaption><T zh="教材图形" en="Reference pattern" /> · {lesson.name}</figcaption>
+        <figcaption><T zh="教材图形" en="Reference pattern" />&ensp;{lesson.name}</figcaption>
       </figure> : <ol className="f2l-stage-list">
         {lesson.stageTitles.map((title, index) => <li key={index}>
           <button type="button" className="f2l-stage-button" aria-current={current === index ? 'step' : undefined}
@@ -101,7 +101,7 @@ function AlignmentExercise({ lesson, orientation, adjustment, onRestart }: {
     <section className="f2l-guidance"><ReadingFit pane>
       <figure className="f2l-merged-reference">
         <VisualCube local view="iso" size={200} faceletColors={reference} alt={lesson.name} />
-        <figcaption><T zh="对齐这个图形" en="Match this pattern" /> · {lesson.name}</figcaption>
+        <figcaption><T zh="对齐这个图形" en="Match this pattern" />&ensp;{lesson.name}</figcaption>
       </figure>
       <p><T zh={"保持底色和前面不变，只调整顶层\n也可以拿手中的魔方一起练习"} en="Keep the bottom and front fixed; adjust only the top. You can also practise on your own cube." /></p>
       <p className="f2l-stage-scramble"><span><T zh="打乱:" en="Scramble:" /></span><code>{practice.setup}</code></p>

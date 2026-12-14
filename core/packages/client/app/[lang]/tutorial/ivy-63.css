@@ -1,0 +1,49 @@
+#ivy63-play { scroll-margin-top: min(100px, 10dvh); }
+.ivy-63-article .course-stage {
+  height: clamp(260px, 72dvh, 470px);
+  margin-top: 16px;
+}
+
+.ivy-63-article .course-caption { overscroll-behavior-y: auto; }
+.ivy-63-article .four-reduction-steps > li { margin-top: 0; }
+.ivy-63-article .ivy-63-index { padding-left: 22px; margin-top: 12px; }
+.ivy-63-index li > * { display: inline-block; margin-inline-end: 16px; }
+.ivy-63-comparison { margin-top: 20px; }
+.ivy-63-comparison + h3 { margin-top: 36px; }
+.ivy-63-comparison .ivy-3y-case-diagram { margin: 18px auto; }
+.ivy-63-article .puzzle-art { max-width: 100%; }
+.ivy-63-article .ivy-3y-case-layout,
+.ivy-63-methods,
+.ivy-63-result { margin-block: 22px; }
+.ivy-63-article :is(p, ol, div) + h4 { margin-top: 24px; }
+.ivy-63-article p + p { margin-top: 10px; }
+.ivy-63-article code { overflow-wrap: anywhere; }
+.ivy-63-choices .ivy-3y-select-label {
+  margin: 10px 0;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 370px;
+  gap: 4px;
+}
+.ivy-63-choices select { min-width: 112px; }
+.ivy-63-result { text-align: center; }
+.ivy-63-result code { font-size: 1.05rem; }
+.ivy-63-cycles { border-collapse: collapse; width: 100%; margin-block: 16px 24px; }
+.ivy-63-cycles :is(td, th) { padding: 6px 4px; text-align: start; }
+.ivy-63-cycles th[scope="row"] { white-space: nowrap; }
+.ivy-63-cycles tbody tr { border-top: 1px solid var(--border-default); }
+.ivy-63-cycles a { display: block; text-decoration: none; }
+.ivy-63-pairs caption { text-align: start; padding-bottom: 10px; }
+.ivy-63-pairs strong { display: inline-block; min-width: 4ch; color: var(--foreground); }
+.ivy-63-pairs a { padding-block: 4px; }
+.ivy-63-pairs code { white-space: nowrap; }
+
+@media (width <= 760px) and (orientation: portrait) {
+  .ivy-63-article .course-stage { height: min(80dvh, 620px); }
+}
+@media (width <= 500px) {
+  .ivy-63-cycles { font-size: .875rem; line-height: 1.55; }
+  .ivy-63-pairs strong { display: block; }
+  .ivy-63-index li > * { margin-inline-end: 8px; }
+}
