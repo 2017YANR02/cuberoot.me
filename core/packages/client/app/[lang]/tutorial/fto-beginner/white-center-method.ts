@@ -16,7 +16,7 @@ function whiteCenterStep(
       title, note, moves: alg, showAlg: true,
       setup: index > 0 && scene === 0 ? example.setup : undefined,
       stageTitle: {
-        label: scene === 0 ? t(`例 ${index + 1} · ${title.zh}`, `Example ${index + 1} · ${title.en}`) : title,
+        label: scene === 0 ? t(`例 ${index + 1} ${title.zh}`, `Example ${index + 1} ${title.en}`) : title,
         showOnCube: false,
       },
     }))),

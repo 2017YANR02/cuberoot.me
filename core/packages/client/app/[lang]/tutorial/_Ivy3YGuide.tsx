@@ -17,7 +17,7 @@ import './ivy-3y.css';
 
 function VideoMoment({ source, seconds }: { source: Ivy3YSource; seconds: number }) {
   return <a className="ivy-3y-source-link" href={ivyVideoUrl(source, seconds)} target="_blank" rel="noreferrer">
-    {tr(IVY_3Y_SOURCES[source].title)} · {ivyTimestamp(seconds)}
+    {tr(IVY_3Y_SOURCES[source].title)}<T zh={`（${ivyTimestamp(seconds)}）`} en={` (${ivyTimestamp(seconds)})`} />
   </a>;
 }
 
@@ -37,7 +37,7 @@ function CenterPractice() {
     <div className="ivy-3y-case-layout">
       <div className="ivy-3y-case-diagram" role="img" aria-label={tr(selected.recognition)}>
         <ScramblePreview2D event="ivy" scramble={selected.setup} size={130} />
-        <p><T zh="初始状态 · 上 U、右 R、前 F、后 B、左 L、下 D" en="Starting state · U up, R right, F front, B back, L left, D down" /></p>
+        <p><T zh="初始状态（上 U、右 R、前 F、后 B、左 L、下 D）" en="Starting state (U up, R right, F front, B back, L left, D down)" /></p>
       </div>
       <div className="ivy-3y-case-copy">
         <h4>{tr(selected.title)}</h4><p>{tr(selected.recognition)}</p>
@@ -138,7 +138,7 @@ export default function Ivy3YGuide() {
       </ol>
       <div className="ivy-3y-cancellation">
         <h4><T zh="120° 转动的消步" en="Cancellations for 120° turns" /></h4>
-        <p><code>q q = q&apos;</code><span> · </span><code>q q&apos; = 0</code><span> · </span><code>q q q = 0</code></p>
+        <p className="ivy-3y-identities"><code>q q = q&apos;</code> <code>q q&apos; = 0</code> <code>q q q = 0</code></p>
         <p><T zh="这里 q 代表同一个转轴上的一次正向转动，0 表示不用转。实例一中，前段与公式首步的两个同向动作可以合成一次反向动作；中间若换了转轴或转体，必须重新核对。" en="Here q is one turn about the same axis, and 0 means no move. In the first example, two same-direction turns at the join become one inverse turn. Recheck the axis if the holding orientation changes." /></p>
         <VideoMoment source="examples" seconds={94} />
       </div>
@@ -158,7 +158,7 @@ export default function Ivy3YGuide() {
       <details className="ivy-3y-details">
         <MoreToggle as="summary"><T zh="2Y 连色与眼睛：逐例定位" en="2Y blocks and paired stickers: case-by-case index" /></MoreToggle>
         <p><T zh="方位以视频当时的持握为准。“眼睛”指作者用来识别的成对角贴片。相同的简短连色标签可能有不同朝向和其他块的区别，需结合原片完整状态判断。" en="Directions refer to the video's current holding orientation. The author's “eyes” are paired corner-sticker recognition patterns. Similar short labels can hide different orientations or other pieces; inspect the full case in the video." /></p>
-        <ol className="ivy-3y-case-index">{IVY_2Y_RECOGNITION_INDEX.map(item => <li key={item.seconds}><a href={ivyVideoUrl('algorithms', item.seconds)} target="_blank" rel="noreferrer">{ivyTimestamp(item.seconds)} · {tr(item.label)}</a></li>)}</ol>
+        <ol className="ivy-3y-case-index">{IVY_2Y_RECOGNITION_INDEX.map(item => <li key={item.seconds}><a href={ivyVideoUrl('algorithms', item.seconds)} target="_blank" rel="noreferrer">{ivyTimestamp(item.seconds)} {tr(item.label)}</a></li>)}</ol>
       </details>
     </section>
     <SupplementCase />
@@ -193,7 +193,7 @@ export default function Ivy3YGuide() {
       <p><T zh="本页依据蛋小泽的四段公开视频整理。作者在思路视频中将 1Y 思路归于高凯阳老师，并提到在青岛营听杜宇生老师提出“一面后接公式”的思路，后续公式由作者整理；3Y 规划也受到他学习二阶 EG 法的启发。" en="This guide follows four public videos by 蛋小泽. In the overview, the author credits Gao Kaiyang for 1Y, recalls Du Yusheng's one-face-then-algorithm idea at a Qingdao camp, and says he compiled the subsequent algorithms. His 3Y planning was also inspired by learning 2×2 EG." /></p>
       <p><VideoMoment source="method" seconds={35} /><VideoMoment source="method" seconds={129} /><VideoMoment source="method" seconds={321} /></p>
       <ol>{(Object.keys(IVY_3Y_SOURCES) as Ivy3YSource[]).map(source => <li key={source}>
-        <a href={ivyVideoUrl(source)} target="_blank" rel="noreferrer">{tr(IVY_3Y_SOURCES[source].title)}</a><span className="ivy-3y-muted"> · {IVY_3Y_SOURCES[source].duration}</span><p>{tr(IVY_3Y_SOURCES[source].description)}</p>
+        <a href={ivyVideoUrl(source)} target="_blank" rel="noreferrer">{tr(IVY_3Y_SOURCES[source].title)}</a><span className="ivy-3y-muted"><T zh={`（${IVY_3Y_SOURCES[source].duration}）`} en={` (${IVY_3Y_SOURCES[source].duration})`} /></span><p>{tr(IVY_3Y_SOURCES[source].description)}</p>
       </li>)}</ol>
     </section>
   </article>;

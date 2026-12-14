@@ -13,6 +13,7 @@
 .ivy-3y-method { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 20px; }
 .ivy-3y-method-name { font-size: 1.6rem; line-height: 1.3; }
 .ivy-3y-article .ivy-3y-method p + p { margin-top: 6px; }
+.ivy-3y-identities { display: flex; flex-wrap: wrap; gap: .5em 1.5em; }
 .ivy-3y-muted { color: var(--muted-foreground); font-size: .92rem; }
 .ivy-3y-source-link { display: inline-block; margin-top: 6px; margin-right: 16px; font-size: .85rem; text-decoration: none; }
 .ivy-3y-note { margin-top: 22px !important; color: var(--muted-foreground); }

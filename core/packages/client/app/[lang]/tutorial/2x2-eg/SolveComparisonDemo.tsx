@@ -60,15 +60,15 @@ function ExamplePlayback({ setup, path, faceOnly }: { setup: string; path: strin
     </div>
     <div className="eg-comparison-demo-info" {...paneProps} tabIndex={path ? 0 : undefined}>
       {path && <>
-        <p><T zh={`底色${colors[color].zh} · ${moves} 步`} en={`${colors[color].en} bottom · ${moves} moves`} /></p>
+        <p><T zh={`${colors[color].zh}底（${moves} 步）`} en={`${colors[color].en} bottom (${moves} moves)`} /></p>
         <ol className="eg-comparison-demo-stages">
           {stages.map(stage => <li key={stage.from} aria-current={step >= stage.from && step < stage.to ? 'step' : undefined}>
             <strong><T {...stage.title} /></strong>
             <code>{stage.alg}</code>
           </li>)}
         </ol>
-        <p className="eg-comparison-caption"><T zh="分段模拟 · 转体不计步" en="Stage simulation · Rotations are free" />
-          {step >= end && <> · <T zh="已复原" en="Solved" /></>}
+        <p className="eg-comparison-caption"><T zh="分段模拟，转体不计步。" en="Stage simulation. Rotations are free." />
+          {step >= end && <><T zh="已复原。" en=" Solved." /></>}
         </p>
       </>}
     </div>

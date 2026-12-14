@@ -233,7 +233,7 @@ function CyclingLesson({ mode }: { mode: 'notation' | 'triggers' | 'j' }) {
           </div>
           <p className="lbl-notation-description">{notation[0] === 'd'
             ? <T zh="底下两层一起转" en="Turn the bottom two layers together" />
-            : <>{tr(faces[notation[0]])} · {tr(variants[turnVariant])}</>}</p>
+            : <T zh={faces[notation[0]].zh + variants[turnVariant].zh} en={`${faces[notation[0]].en} (${variants[turnVariant].en})`} />}</p>
         </div>
         <NotationPicker notation={notation} select={select} />
         <p className="lbl-notation-guide"><AppLink href="/notation" prefetch={false}><T zh="查看完整转动记号" en="View the full move notation guide" /></AppLink></p>

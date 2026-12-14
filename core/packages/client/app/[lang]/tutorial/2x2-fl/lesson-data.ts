@@ -66,8 +66,8 @@ export function flBottomColorDirection(group: FlGroup, twist: FlTwist) {
 export function flSectionHeading(group: FlGroup, twist: FlTwist, palette: FlPalette, includeCorner = false) {
   const direction = flBottomColorDirection(group, twist);
   const bottom = palette.color('D');
-  return text(`${twist.symbol} · ${includeCorner ? palette.reference.zh + '的' : ''}${bottom.zh}格${direction.zh}`,
-    `${twist.symbol} · ${capitalize(bottom.en)} faces ${direction.en}${includeCorner ? ' on the ' + palette.reference.en : ''}`);
+  return text(`${twist.symbol}（${includeCorner ? palette.reference.zh + '的' : ''}${bottom.zh}格${direction.zh}）`,
+    `${twist.symbol} (${capitalize(bottom.en)} faces ${direction.en}${includeCorner ? ' on the ' + palette.reference.en : ''})`);
 }
 
 const capitalize = (word: string) => word[0].toUpperCase() + word.slice(1);
@@ -135,8 +135,8 @@ export function flCaseGroups(chapter: FlChapter, twist: FlTwist) {
 
 export function flCaseLabel({ position, face, group }: FlCase, palette: FlPalette) {
   const color = palette.color(face);
-  return text(`${position.zh} · ${color.zh}格朝${group === 'bottom' ? '下' : '上'}`,
-    `${position.en} · ${capitalize(color.en)} ${group === 'bottom' ? 'down' : 'up'}`);
+  return text(`${position.zh}（${color.zh}格朝${group === 'bottom' ? '下' : '上'}）`,
+    `${position.en} (${capitalize(color.en)} ${group === 'bottom' ? 'down' : 'up'})`);
 }
 
 export const FL_WRG_HOME = 5;

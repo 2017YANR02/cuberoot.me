@@ -90,7 +90,7 @@ export default function FreePracticeGuide({ table, orientation, onClose }: {
           <p className="f2l-free-guide-scramble"><Tooltip content={tr({ zh: '打乱', en: 'Scramble' })}>{tip =>
             <span {...tip} className="f2l-teaching-alg-icon" tabIndex={0} role="img" aria-label={tr({ zh: '打乱', en: 'Scramble' })}><Shuffle size={19} aria-hidden="true" /></span>
           }</Tooltip><code>{exercise.setup}</code></p>
-          <p><T zh="公式" en="Algorithm" /> · {exercise.name}</p><code>{exercise.alg}</code>
+          <p><T zh="公式" en="Algorithm" /> {exercise.name}</p><code>{exercise.alg}</code>
         </div>}
         </ReadingFit></div>
         <button type="button" className="f2l-restart" onClick={onClose}><T zh="开始练习" en="Start practicing" /></button>

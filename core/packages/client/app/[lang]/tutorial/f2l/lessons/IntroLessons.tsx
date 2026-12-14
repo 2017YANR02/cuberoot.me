@@ -53,7 +53,7 @@ function IntroGoalDiagram({ orientation }: { orientation: string }) {
     <div className="f2l-goal-diagrams">
       <div className="f2l-goal-cube">
         <VisualCube local view="iso" size={190} faceletColors={goalDiagrams[0]} alt={tr({ zh: 'A：底十字已完成', en: 'A: solved bottom cross' })} />
-        <span><T zh="A · 底十字完成" en="A · Cross solved" /></span>
+        <span>A <T zh="底十字完成" en="Cross solved" /></span>
       </div>
       <div className="f2l-goal-lbl-arrow">
         <span>LBL</span>
@@ -61,7 +61,7 @@ function IntroGoalDiagram({ orientation }: { orientation: string }) {
       </div>
       <div className="f2l-goal-cube">
         <VisualCube local view="iso" size={190} faceletColors={goalDiagrams[1]} alt={tr({ zh: 'B：底层已完成', en: 'B: solved first layer' })} />
-        <span><T zh="B · 完成底层" en="B · First layer solved" /></span>
+        <span>B <T zh="完成底层" en="First layer solved" /></span>
       </div>
       <div className="f2l-goal-lbl-arrow">
         <span>LBL</span>
@@ -69,7 +69,7 @@ function IntroGoalDiagram({ orientation }: { orientation: string }) {
       </div>
       <div className="f2l-goal-cube">
         <VisualCube local view="iso" size={190} faceletColors={goalDiagrams[2]} alt={tr({ zh: 'C：前两层已完成', en: 'C: solved first two layers' })} />
-        <span><T zh="C · 前两层完成" en="C · First two layers solved" /></span>
+        <span>C <T zh="前两层完成" en="First two layers solved" /></span>
       </div>
     </div>
     <div className="f2l-goal-f2l-arrow">

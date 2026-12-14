@@ -62,7 +62,7 @@ export default function SegmentedInstructions({ step, alg, instruction, exampleI
     rows.push({ text: phrases[0], moves: groups[0].map(move => move.index + 1), note: '' });
     groups.slice(1).forEach((group, index) => {
       const label = tr(jSegmentLabels[index]);
-      rows.push({ text: index === 0 ? `${phrases[1]} · ${label}` : label, moves: group.map(move => move.index + 1), note: '' });
+      rows.push({ text: index === 0 ? tr({ zh: `${phrases[1]}（${label}）`, en: `${phrases[1]} (${label})` }) : label, moves: group.map(move => move.index + 1), note: '' });
     });
   } else if ((step === 'middle' || step === 'sune-learning') && phrases.length === groups.length && phrases.length > 1) {
     phrases.forEach((text, index) => rows.push({ text, moves: groups[index].map(move => move.index + 1), note: '' }));

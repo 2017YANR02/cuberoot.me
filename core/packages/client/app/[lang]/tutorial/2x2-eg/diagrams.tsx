@@ -28,7 +28,7 @@ export function BottomDiagram({ setup, corner = 0, size = 160, decorative = fals
   const { sticker } = egPalette(orientation);
   const rows = decorative ? [] : egBottomRows(setup);
   const alt = decorative ? '' : rows.map((row, index) =>
-    `${tr(EG_DIRECTIONS[index])} ${colorNames([...row].map(color => sticker(color as CubeColorLetter)).join(''))}`).join(' · ');
+    `${tr(EG_DIRECTIONS[index])} ${colorNames([...row].map(color => sticker(color as CubeColorLetter)).join(''))}`).join(tr({ zh: '，', en: ', ' }));
   return <VisualCube local puzzleSize={2} size={size} view="iso" scheme={visualCubeSchemeForOrientation(orientation)} setup={setup} alt={alt}
     viewportRotations={[[Axis.Y, 35 + corner * 90], [Axis.X, pitch]]} />;
 }
@@ -57,7 +57,7 @@ export function TopDiagram({ setup, size = 144, topOnly = false, lazy = false, d
     `${tr({ zh: '顶面', en: 'Top' })} ${colorNames(facelets[Face.U])}`,
     ...[Face.F, Face.R, Face.B, Face.L].map((face, index) =>
       `${tr(EG_DIRECTIONS[index])} ${colorNames(facelets[face].slice(0, 2))}`),
-  ].join(' · ') : '';
+  ].join(tr({ zh: '，', en: ', ' })) : '';
   return <VisualCube local puzzleSize={2} size={size} view={topOnly ? 'oll' : 'pll'}
     scheme={visualCubeSchemeForOrientation(orientation, topOnly)} setup={setup} alt={alt} loading={lazy ? 'lazy' : undefined}
     faceletColors={visibleFacelets && facelets ? facelets.join('') : undefined}

@@ -156,7 +156,7 @@ function OverviewDiagram({ step, tilted, pressed, onHover, onToggle }: {
   }, [tilted]);
 
   return <button type="button" className="course-overview-diagram" aria-pressed={pressed}
-    aria-label={t(`${step.title.zh} · 查看底面`, `${step.title.en} · Show underside`)}
+    aria-label={t(`查看${step.title.zh}的底面`, `Show underside (${step.title.en})`)}
     onPointerEnter={event => {
       if (event.pointerType === 'mouse' && window.matchMedia(mouseHoverQuery).matches) onHover(true);
     }}
