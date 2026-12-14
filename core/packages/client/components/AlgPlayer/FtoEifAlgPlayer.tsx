@@ -66,6 +66,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   moveDurationMs?: number;
   size?: number;
   fillPane?: boolean;
+  squareStage?: boolean;
   stageOverlay?: ReactNode;
   pieceFocus?: FtoPieceFocus;
   focusStickers?: readonly FtoEifStickerKey[];
@@ -90,7 +91,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   maxFramingEdge,
   moveDurationMs = 320,
   size = 260,
-  fillPane = false,
+  fillPane = false, squareStage,
   stageOverlay,
   pieceFocus,
   focusStickers,
@@ -325,14 +326,14 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`} style={{ '--alg-player-size': `${size}px` } as CSSProperties}>
-      <SimStage
+      <SimStage square={squareStage}
         size={size}
         mount={mount}
         onReady={() => { setReadyMount(mountRef.current); onReady?.(); }}
         onResetView={controlMode === 'none' ? resetView : undefined}
         busyLabel={t('正在加载 FTO', 'Loading the FTO')}
-      />
-      {stageOverlay}
+      >{squareStage && stageOverlay}</SimStage>
+      {!squareStage && stageOverlay}
       {invalid.length > 0 && (
         <p className="fto-eif-player-error" role="alert">
           {t('不支持的 EIF 记号', 'Unsupported EIF notation')}: {invalid.join(' ')}
