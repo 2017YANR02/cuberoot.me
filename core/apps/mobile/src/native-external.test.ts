@@ -58,6 +58,26 @@ it('opens the matching iPhone update in the native App Store', async () => {
   }
 });
 
+it.each([['ios', 'cn.12306://'], ['android', 'com.MobileTicket']])('opens 12306 only on request on %s and keeps the search as fallback', async (os, target) => {
+  const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue(os);
+  const search = encodeURI('https://kyfw.12306.cn/otn/leftTicket/init?linktypeid=dc&fs=上海虹桥,AOH&ts=郑州,ZZF&date=2026-12-25&flag=N,N,Y');
+  const app = search + '#open-railway-app';
+  try {
+    await openNativeExternal(app);
+    expect(ports.launcher).toHaveBeenCalledExactlyOnceWith({ url: target });
+    expect(ports.browser).not.toHaveBeenCalled();
+    ports.launcher.mockResolvedValueOnce({ completed: false });
+    await openNativeExternal(app);
+    expect(ports.browser).toHaveBeenCalledExactlyOnceWith({ url: search });
+    await openNativeExternal(search);
+    await openNativeExternal(app.replace('kyfw.12306.cn', 'example.org'));
+    expect(ports.launcher).toHaveBeenCalledTimes(2);
+    expect(ports.browser).toHaveBeenCalledTimes(3);
+  } finally {
+    platform.mockRestore();
+  }
+});
+
 const venue = encodeURIComponent('广东省东莞市 A&B + 2号');
 it.each([
   [`https://uri.amap.com/search?keyword=${venue}&src=cuberoot&callnative=1`, `iosamap://poi?sourceApplication=cuberoot&name=${venue}&dev=0`],

@@ -3,7 +3,7 @@ import { GOOGLE_PLAY_APP_URL } from '@cuberoot/shared/android-release';
 import { Capacitor } from '@capacitor/core';
 import { AppLauncher } from '@capacitor/app-launcher';
 import { Browser } from '@capacitor/browser';
-import { isMobileEmbedExternalHref } from '@cuberoot/shared/mobile-embed';
+import { isMobileEmbedExternalHref, RAILWAY_APP_FRAGMENT, RAILWAY_SEARCH_URL } from '@cuberoot/shared/mobile-embed';
 
 // The embedded page forwards HTTPS links before the address menu's click handler runs.
 // Only translate known search endpoints and rebuild the scheme from the address alone.
@@ -30,6 +30,18 @@ function iosMapUrl(url: URL): string | undefined {
 export async function openNativeExternal(href: string): Promise<void> {
   if (!isMobileEmbedExternalHref(href)) throw new Error('Unsupported external URL');
   const url = new URL(href);
+  if (url.origin + url.pathname === RAILWAY_SEARCH_URL && !url.username && !url.password
+    && url.hash === RAILWAY_APP_FRAGMENT) {
+    // 12306 only exposes station/date prefill on the web. Launch the app
+    // solely on explicit request, with a fixed target and no forwarded data.
+    url.hash = '';
+    const platform = Capacitor.getPlatform();
+    const target = platform === 'ios' ? 'cn.12306://' : platform === 'android' ? 'com.MobileTicket' : null;
+    if (target) {
+      const result = await AppLauncher.openUrl({ url: target }).catch(() => null);
+      if (result?.completed) return;
+    }
+  }
   if (Capacitor.getPlatform() === 'ios') {
     const target = isAppleStoreUrl(href, 'ios') ? href.replace('https:', 'itms-apps:') : iosMapUrl(url);
     if (target) {

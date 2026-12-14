@@ -258,6 +258,11 @@ export function mobileEmbedExternalMessage(
   return { href, surface, type: 'cuberoot:mobile:external' };
 }
 
+// The optional fragment requests an app launch. Older shells still have a
+// working HTTPS search URL and no custom scheme crosses the frame boundary.
+export const RAILWAY_SEARCH_URL = 'https://kyfw.12306.cn/otn/leftTicket/init';
+export const RAILWAY_APP_FRAGMENT = '#open-railway-app';
+
 export function isMobileEmbedExternalHref(href: string): boolean {
   if (href.length > 2_048) return false;
   try {
