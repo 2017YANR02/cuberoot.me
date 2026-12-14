@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { AllFaces, Axis, CubeData, Face, parseAlgorithm } from '@cuberoot/visualcube';
 import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
 import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
@@ -148,7 +148,7 @@ function CaseGrid({ cases, orientation, palette, onPlay }: {
           {item.algs.map((alg, index) => <AlgFormulaReadRow key={alg} selected={index === 0}
             actions={<button type="button" className="fl-alg-play" aria-haspopup="dialog"
               aria-label={`${tr({ zh: '演示', en: 'Play' })} ${alg}`} onClick={() => onPlay(item, alg)}>
-              <Play aria-hidden="true" />
+              <VideoPlayIcon />
             </button>}>
             <code>{alg}</code>
           </AlgFormulaReadRow>)}

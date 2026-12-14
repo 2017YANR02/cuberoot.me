@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import VideoProgress from '../components/VideoProgress';
 import ReadingFit from '../components/ReadingFit';
-import { Play } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import SettingsDialog from '@/components/SettingsDialog';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import TrainingFeedbackOverlay from '@/components/TrainingFeedbackOverlay';
@@ -234,8 +234,8 @@ export default function CrossOverview() {
   const daisy = <StageImage stage="daisy" size={280} brightCenters />;
   const cross = <StageImage stage="cross" size={280} />;
   const trigger = <button type="button" className="lbl-term-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-    <Play size="0.8em" aria-hidden="true" />
     <T zh="中心对齐" en="matching their side centers" />
+    <VideoPlayIcon />
   </button>;
   return <ReadingFit>
     <div className="lbl-content lbl-content-reading" data-tutorial-layout="E">

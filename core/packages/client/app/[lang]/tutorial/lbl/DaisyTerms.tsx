@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Play } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import SettingsDialog from '@/components/SettingsDialog';
 import { VisualCube } from '@/components/VisualCube';
@@ -42,8 +42,8 @@ export function DaisySummary() {
   const [open, setOpen] = useState(false);
   const name = { zh: '小花', en: 'daisy' };
   const trigger = <button type="button" className="lbl-term-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-    <Play size="0.8em" aria-hidden="true" />
     <T {...name} />
+    <VideoPlayIcon />
   </button>;
   return <>
     <p className="lbl-lead"><T

@@ -456,7 +456,9 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
     expect([...host.querySelectorAll('.platform-learning-directory-title')].map(el => el.textContent)).toEqual(lessons.map(lesson => lesson.titleZh));
     expect(host.querySelector('[aria-current="step"]')?.textContent).toContain('课时 1');
     expect(host.querySelector('.platform-learning-classroom > :first-child')?.className).toBe('platform-learning-stage');
-    expect(host.querySelector('.platform-learning-directory-scroll [aria-current="step"] svg.lucide-play')).not.toBeNull();
+    const videoIcon = host.querySelector('.platform-learning-directory-scroll [aria-current="step"] .platform-learning-lesson-status svg');
+    expect(videoIcon?.querySelector('circle')).toBeTruthy();
+    expect(videoIcon?.querySelector('path[fill="currentColor"]')).toBeTruthy();
     expect(host.querySelectorAll('.platform-learning-directory-scroll button:disabled svg.lucide-lock-keyhole')).toHaveLength(19);
     expect(host.querySelectorAll('.platform-learning-directory-scroll > li')).toHaveLength(23);
     expect(host.querySelector('.platform-learning-directory-scroll summary')).toBeNull();

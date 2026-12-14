@@ -1,6 +1,7 @@
 import { Alg } from 'cubing/alg';
 import { Axis } from '@cuberoot/visualcube';
-import { Play, GitBranch } from '@app-foundation/icons/lucide';
+import { GitBranch } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { FM_FIXED_COLOR, FM_IGNORED, FM_REGULAR, stickeringMaskFn, mergeStickeringMaskFns } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import { resolveStageMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/vcStageMask';
 import { VisualCube } from '@/components/VisualCube';
@@ -30,7 +31,7 @@ export default function LessonThumbnail({ chapter, lesson, size = 52, viewportRo
   if (lesson.id === 'white-edge') return <VisualCube local size={size} view="iso" setup={lesson.example?.setup}
     stickerColors={stageStickerColors(3, whiteEdgeMask, scheme)} stickerMaskColor={ignored} alt="" />;
   if (lesson.kind === 'notation' || (chapter.id === 'cross' && lesson.example?.title.en === 'Complete demonstration')) {
-    return <span className="lbl-thumbnail"><VisualCube local size={size} view="iso" algorithm={lesson.example?.alg ?? ''} setup={lesson.example?.setup} alt="" /><Play className="lbl-thumbnail-play" size={26} /></span>;
+    return <span className="lbl-thumbnail"><VisualCube local size={size} view="iso" algorithm={lesson.example?.alg ?? ''} setup={lesson.example?.setup} alt="" /><VideoPlayIcon className="lbl-thumbnail-play" size={26} /></span>;
   }
   if (lesson.kind === 'terms') return chapter.id === 'daisy' ? <DaisyFace size={size} />
     : chapter.id === 'middle' ? <MiddleCaseDiagram size={size} /> : <LastLayerTermDiagram size={size} wall={chapter.id === 'edge-position'} />;
@@ -44,7 +45,7 @@ export default function LessonThumbnail({ chapter, lesson, size = 52, viewportRo
     return <VisualCube local size={size} view="iso" stickerColors={colors} stickerMaskColor={ignored} setup={guide?.setup ?? ''} alt="" />;
   }
   const example = lesson.example;
-  if (!example) return <span className="lbl-thumbnail"><StageImage stage={chapter.id} size={size} />{lesson.kind === 'complete' && <Play className="lbl-thumbnail-play" size={26} />}</span>;
+  if (!example) return <span className="lbl-thumbnail"><StageImage stage={chapter.id} size={size} />{lesson.kind === 'complete' && <VideoPlayIcon className="lbl-thumbnail-play" size={26} />}</span>;
   const index = Number(lesson.id.replace('case-', ''));
   const lastLayer = LBL_STEPS.findIndex(item => item.id === chapter.id) >= 5;
   const name = pickStickering('3x3', lesson.mask ?? LESSON_STICKERING[chapter.id] ?? '', 'sim');

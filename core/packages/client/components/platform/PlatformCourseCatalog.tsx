@@ -1,7 +1,8 @@
 'use client';
 
 import Image from 'next/image';
-import { BookOpen, Check, GraduationCap, Play } from '@app-foundation/icons/lucide';
+import { BookOpen, Check, GraduationCap } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { useState, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -238,7 +239,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
           {'actionLabel' in state && <AppLink className="platform-catalog-card-actions"
             data-action="learn" href={continueHref} prefetch={false}
             aria-label={`${state.actionLabel} ${title}`}>
-            <Play size={12} fill="currentColor" aria-hidden /><span>{state.actionLabel}</span>
+            <span>{state.actionLabel}</span><VideoPlayIcon />
           </AppLink>}
         </>}
       />;

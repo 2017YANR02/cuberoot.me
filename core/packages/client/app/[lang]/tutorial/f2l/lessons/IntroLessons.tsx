@@ -6,7 +6,7 @@ import ReadingFit from '../../components/ReadingFit';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { Alg } from 'cubing/alg';
-import { Play } from 'lucide-react';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import SettingsDialog from '@/components/SettingsDialog';
 import AlgPlayer from '@/components/AlgPlayer/AlgPlayer';
 import ProgressSlider from '@/components/ProgressSlider';
@@ -180,7 +180,7 @@ function IntroReading({ label, children, video, videoClassName }: {
   return <div className="f2l-intro-reading" data-tutorial-layout="E">
     <button type="button" className="btn-secondary course-question-heading-action f2l-intro-watch"
       aria-haspopup="dialog" onClick={() => setShowVideo(true)}>
-      <Play size={15} aria-hidden="true" /><T zh="观看演示" en="Watch demonstration" />
+      <T zh="观看演示" en="Watch demonstration" /><VideoPlayIcon />
     </button>
     {children}
     {showVideo && <SettingsDialog label={label} surface="dialog"

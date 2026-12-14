@@ -1,6 +1,7 @@
 'use client';
 
-import { BookOpen, Check, ChevronLeft, ChevronRight, LockKeyhole, NotebookPen, Play } from '@app-foundation/icons/lucide';
+import { BookOpen, Check, ChevronLeft, ChevronRight, LockKeyhole, NotebookPen } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import { platformLessonTasks, normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import '@app-foundation/navigation-ui/resize-divider.css';
@@ -120,7 +121,7 @@ export function PlatformClassroom(props: Props) {
           {lessons.map((item, index) => {
             const displayTitle = platformLessonTitle(item, t);
             const current = item.id === lessonId ? 'step' : undefined;
-            const Icon = item.locked ? LockKeyhole : item.hasVideo === false ? BookOpen : Play;
+            const Icon = item.locked ? LockKeyhole : item.hasVideo === false ? BookOpen : VideoPlayIcon;
             const label = <>
               <span className="platform-learning-directory-title">{displayTitle}</span>
               <span className="platform-learning-lesson-status">

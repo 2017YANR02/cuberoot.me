@@ -1,6 +1,7 @@
 'use client';
 
-import { Check, Ellipsis, Info, ListOrdered, LockKeyhole, Play, Share2 } from '@app-foundation/icons/lucide';
+import { Check, Ellipsis, Info, ListOrdered, LockKeyhole, Share2 } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -175,7 +176,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
         {!preview && <div className="platform-course-overview-actions">
           {studyLesson && <AppLink className={`platform-button platform-course-resume${focusStudy ? ' platform-button-primary' : ''}`}
             href={lessonHref(studyLesson.id)} prefetch={false}>
-            <Play size={16} aria-hidden />{studyLabel}
+            {studyLabel}<VideoPlayIcon />
             {(locked || freeEnrollment) && <span>{studyLesson.title}</span>}
           </AppLink>}
           {freeEnrollment ? actions : showUnlock && <AppLink className={`platform-button platform-course-unlock${focusStudy ? '' : ' platform-button-primary'}`}
@@ -222,7 +223,7 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
                   </span>
                 </span>
                 <span className="platform-course-lesson-status">{!preview && (lesson.locked ? lock
-                  : completed ? <Check size={17} aria-hidden /> : lesson.hasVideo && <Play size={15} aria-hidden />)}</span>
+                  : completed ? <Check size={17} aria-hidden /> : lesson.hasVideo && <VideoPlayIcon size={15} />)}</span>
               </>;
               const rowClass = `platform-course-lesson-row${lesson.locked ? ' platform-course-lesson-locked' : ''}`;
               return <li key={lesson.id}>

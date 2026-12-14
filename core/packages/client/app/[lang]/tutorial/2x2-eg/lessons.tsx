@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, useState } from 'react';
-import { ArrowDown, Play, Shuffle } from '@app-foundation/icons/lucide';
+import { ArrowDown, Shuffle } from '@app-foundation/icons/lucide';
+import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
 import { Tooltip } from '@/components/Tooltip';
 import { T, tr } from '@/i18n/tr';
@@ -204,7 +205,7 @@ export function CaseIndex({ set, shape, solutions }: { set: EgSet; shape: EgShap
             <TopDiagram setup={entry.setup} size={104} lazy decorative /><span><T {...egCaseName(entry.id)} /></span>
           </button>
           <AlgFormulaReadRow selected actions={solution && <button type="button" className="eg-play eg-control" aria-haspopup="dialog"
-            aria-label={`${tr({ zh: '演示', en: 'Play' })} ${tr(egCaseName(entry.id))}`} onClick={() => setDemo(entry)}><Play size="1em" aria-hidden /></button>}>
+            aria-label={`${tr({ zh: '演示', en: 'Play' })} ${tr(egCaseName(entry.id))}`} onClick={() => setDemo(entry)}><VideoPlayIcon size="1em" /></button>}>
             {solution ? <code>{solution.groups.map(({ turns, bracketed }, index) => <Fragment key={index}>
               {index > 0 && ' '}{bracketed ? <span className="eg-case-alg-group">({turns.join(' ')})</span> : turns.join(' ')}
             </Fragment>)}</code> : <T zh="公式暂不可用" en="Algorithm unavailable" />}
