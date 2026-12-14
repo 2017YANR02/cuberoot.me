@@ -83,14 +83,14 @@ describe('assistant account access', () => {
     expect(reserve).not.toHaveBeenCalled();
     expect(answer).not.toHaveBeenCalled();
   });
-  it('rejects an unlinked account even if the cached session and submitted viewer claim a WCA ID', async () => {
+  it('allows an unlinked logged-in account without trusting cached session or client WCA claims', async () => {
     vi.mocked(getUserById).mockResolvedValue({ ...linked, wca_id: null });
     const { ask, reserve, answer } = setup();
     const response = await ask();
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'wca_link_required' });
-    expect(reserve).not.toHaveBeenCalled();
-    expect(answer).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer.mock.calls[0][6]).toBeUndefined();
   });
   it('rejects deleted or merged accounts and suspended sessions', async () => {
     const { ask, reserve } = setup();
@@ -108,10 +108,11 @@ describe('assistant account access', () => {
     expect((await ask()).status).toBe(200);
     expect(answer.mock.calls[0][6]).toBe('2017YANR02');
     expect(getUserById).toHaveBeenCalledWith(42);
-    // The same still-valid session loses access on its next question after unlinking.
+    // After unlinking, the same session keeps AI access but drops the unlinked WCA identity.
     vi.mocked(getUserById).mockResolvedValue({ ...linked, wca_id: null });
-    expect((await ask()).status).toBe(403);
-    expect(answer).toHaveBeenCalledTimes(1);
+    expect((await ask()).status).toBe(200);
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(answer.mock.calls[1][6]).toBeUndefined();
   });
   it('retains the account burst limit even when IP addresses change', async () => {
     const { ask, answer } = setup();

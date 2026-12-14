@@ -40,13 +40,16 @@ describe('assistant sign-in continuation', () => {
     store.save({ ...input, text: '' });
     expect(store.read()).toBeNull();
   });
-  it('keeps WCA binding required and re-arms only an explicit binding-and-send action', () => {
+  it('allows signed-in accounts without a WCA ID while keeping guests out until sign-in', () => {
     const { store } = fixture();
     store.save(input, true);
     store.complete(input.returnTo, 10);
     const returned = store.takeReturn(input.returnTo, 10)!;
+    expect(canUseAssistant(null)).toBe(false);
     expect(canUseAssistant({ wcaId: '' })).toBe(false);
     expect(canUseAssistant({ wcaId: 'bad' })).toBe(false);
+    expect(canUseAssistant({ uid: 10, wcaId: '' })).toBe(true);
+    expect(canUseAssistant({ uid: 10, wcaId: null })).toBe(true);
     expect(canUseAssistant({ wcaId: '2020TEST01' })).toBe(true);
     store.save({ ...returned, uid: 10 }, true);
     expect(store.complete(input.returnTo, 11)).toBe(false);

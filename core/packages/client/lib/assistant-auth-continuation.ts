@@ -74,4 +74,5 @@ export function createAssistantAuthContinuation(storage: () => StorageAccess, no
 
 export const assistantAuthContinuation = createAssistantAuthContinuation(() => window.sessionStorage);
 export const assistantReturnPath = () => window.location.pathname + window.location.search + window.location.hash;
-export const canUseAssistant = (user: { wcaId?: string | null } | null) => !!user && /^\d{4}[A-Z]{4}\d{2}$/.test(user.wcaId ?? '');
+export const canUseAssistant = (user: { uid?: number | null; wcaId?: string | null } | null) =>
+  !!user && ((Number.isSafeInteger(user.uid) && (user.uid ?? 0) > 0) || /^\d{4}[A-Z]{4}\d{2}$/.test(user.wcaId ?? ''));

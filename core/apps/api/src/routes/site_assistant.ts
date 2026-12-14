@@ -27,7 +27,7 @@ import { withAssistantProgress } from '../utils/site_assistant_progress.js';
 import { assistantRunStore, watchAssistantRun } from '../utils/site_assistant_runs.js';
 import { SITE_ASSISTANT_REFERENCE_MAX_LENGTH } from '@cuberoot/shared/site-assistant';
 
-export async function requireAssistantUser(c: Context): Promise<{ uid: number; wcaId: string }> {
+export async function requireAssistantUser(c: Context): Promise<{ uid: number; wcaId?: string }> {
   // Paid AI requires a current CubeRoot session. Do not enter the legacy raw-WCA
   // token fallback (network lookup and indefinite cache) for missing/expired JWTs.
   const authorization = c.req.header('Authorization');
@@ -42,12 +42,12 @@ export async function requireAssistantUser(c: Context): Promise<{ uid: number; w
     throw error;
   }
   // Re-read canonical state: neither an old JWT claim nor a cached raw WCA token
-  // can retain AI access after unlinking, merging or deleting the account.
+  // can retain AI access after deleting/merging the account, or retain an unlinked WCA ID.
   const account = user.uid == null ? null : await getUserById(user.uid);
   if (!account || account.id !== user.uid) throw new AssistantFailure('login_required');
-  if (!account.wca_id || !/^\d{4}[A-Z]{4}\d{2}$/.test(account.wca_id)) throw new AssistantFailure('wca_link_required');
-  if (BANNED_WCA_IDS.includes(account.wca_id)) throw new AssistantFailure('account_forbidden');
-  return { uid: account.id, wcaId: account.wca_id };
+  const wcaId = account.wca_id && /^\d{4}[A-Z]{4}\d{2}$/.test(account.wca_id) ? account.wca_id : undefined;
+  if (wcaId && BANNED_WCA_IDS.includes(wcaId)) throw new AssistantFailure('account_forbidden');
+  return { uid: account.id, wcaId };
 }
 
 const imagesSchema = z.array(assistantImageSchema).max(SITE_ASSISTANT_MAX_IMAGES);

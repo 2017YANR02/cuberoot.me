@@ -68,7 +68,7 @@ function HomeAssistant({ close, lang, cards }: { close: () => void; lang: 'zh' |
         {conversation && <AssistantConversationView owner={owner} conversation={conversation} active lang={lang} cards={cards} />}
       </> : <div className="platform-home-assistant-intro">
         <p>{t('查询魔方知识、分析成绩，获取个人训练建议。绑定 WCA 后可关联官方成绩。', 'Explore cubing knowledge, analyse results and get training suggestions. Link WCA to connect official results.')}</p>
-        <AppLink className="platform-button platform-button-primary" href="/account" onClick={close} prefetch={false}>{user ? t('前往个人中心绑定 WCA', 'Link WCA in account settings') : t('登录账号', 'Sign in')}</AppLink>
+        <AppLink className="platform-button platform-button-primary" href="/account" onClick={close} prefetch={false}>{t('登录账号', 'Sign in')}</AppLink>
       </div>}
     </div>
   </dialog>;
