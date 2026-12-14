@@ -87,4 +87,3 @@ export function maglevResponse(settings: MaglevSettings) {
     },
   };
 }
-

@@ -16,7 +16,7 @@
 .hand-lab[data-shoot] .hl-turn .hl-slider { flex: 1; min-width: 0; grid-template-columns: 1fr 3.5em; }
 .hand-lab[data-shoot] .hl-turn .hl-slider span:first-child { display: none; }
 .hand-lab[data-shoot] .hl-presets { margin-top: 0; }
-.hand-lab[data-shoot] .hl-presets button { padding-block: 5px; }
+.hand-lab[data-shoot] .hl-presets [data-hl-button] { padding-block: 5px; }
 .hl-shot-pick { display: grid; grid-template-columns: minmax(74px, 1fr) minmax(0, 2.6fr); gap: 10px; }
 .hl-shot-pick > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .hl-shot-pick > div > span { color: var(--muted-foreground); font-size: .8rem; }
@@ -49,19 +49,19 @@
 .hl-floor .hl-glass { color: var(--signal-success); }
 .hl-floor .hl-glass text { fill: currentColor; font-weight: 600; }
 .hl-positions { display: grid; gap: 2px; }
-.hl-positions button {
+.hl-positions [data-hl-button] {
   display: flex;
   gap: 10px;
   font-size: .88rem;
   align-items: center;
   min-height: 30px;
 }
-.hl-positions button b { width: 1.3em; font-weight: 600; }
-.hl-positions button span { color: var(--muted-foreground); }
-.hl-positions button:is([aria-pressed=true], :hover, :focus-visible) span { color: var(--foreground); }
+.hl-positions [data-hl-button] b { width: 1.3em; font-weight: 600; }
+.hl-positions [data-hl-button] span { color: var(--muted-foreground); }
+.hl-positions [data-hl-button]:is([aria-pressed=true], :hover, :focus-visible) span { color: var(--foreground); }
 .hl-cameras p { color: var(--muted-foreground); font-size: .86rem; line-height: 1.6; }
 .hl-plan-notes, .hl-tuning > summary { font-size: .8rem; color: var(--muted-foreground); }
-.hl-plan-notes button { color: var(--accent); }
+.hl-plan-notes [data-hl-button] { color: var(--accent); }
 .hl-tuning { border-top: 1px solid var(--border-default); padding-top: 12px; }
 .hl-tuning > summary { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
 .hl-tuning > summary:hover { color: var(--foreground); }
@@ -152,11 +152,11 @@
   .hand-lab[data-shoot] .hl-panel { gap: 10px; }
   .hand-lab[data-shoot] .hl-panel section + section { padding-top: 8px; }
   .hl-positions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .hl-positions button { gap: 4px; font-size: .8rem; line-height: 1.25; }
+  .hl-positions [data-hl-button] { gap: 4px; font-size: .8rem; line-height: 1.25; }
 }
 .hl-shot-pick .hl-mirror-note {
   grid-column: 1 / -1;
   color: var(--muted-foreground);
   font-size: .81rem;
 }
-.hl-mirror-note button { color: var(--accent); text-align: start; }
+.hl-mirror-note [data-hl-button] { color: var(--accent); text-align: start; }

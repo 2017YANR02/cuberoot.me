@@ -1,4 +1,5 @@
 'use client';
+import { persistItem } from '@/lib/safe-storage';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -54,7 +55,7 @@ function Player({ yubi, change, plan, moves, position, playing, setPlaying, seek
       <CompactSelect value={step.code} ariaLabel={t('更换并锁定指法', 'Choose and pin finger trick')} label={name}
         disabled={options.length < 2} items={options.map(value => ({ value: value.code, label: label(value, t) }))}
         onChange={code => pin({ ...locks, [index]: code })} />
-      <button aria-pressed={locked} onClick={() => {
+      <button data-ft-button aria-pressed={locked} onClick={() => {
         const next = { ...locks };
         if (locked) delete next[index];
         else next[index] = step.code;
@@ -80,7 +81,7 @@ export default function Workspace() {
   }, []);
   function notation(value: boolean) {
     setYubi(value);
-    try { localStorage.setItem('sim.fingertricks.notation', value ? 'yubi' : 'site'); } catch { /* session only */ }
+    persistItem('sim.fingertricks.notation', value ? 'yubi' : 'site');
   }
   const imported = useMemo(() => {
     if (!algHtml) return query.pins;
@@ -214,7 +215,7 @@ export default function Workspace() {
   });
   function save(list: Selection[]) {
     try {
-      localStorage.setItem(savedKey, JSON.stringify(list));
+      if (!persistItem(savedKey, JSON.stringify(list))) throw new Error('Storage unavailable');
       setSaved(list);
       setError('');
     } catch { setError(t('本机保存失败，请复制链接。', 'Local storage unavailable. Copy the link instead.')); }
@@ -250,21 +251,21 @@ export default function Workspace() {
           setHasInput(false);
           setError('');
         }}/>}
-        <button type="submit" className="ft-submit"><Search size={16}/>{t('搜索', 'Search')}</button>
+        <button data-ft-button type="submit" className="ft-submit"><Search size={16}/>{t('搜索', 'Search')}</button>
       </form>
       <div className="ft-actions">
-        <button title={saveLabel} aria-label={saveLabel} aria-pressed={savedIndex >= 0} disabled={!plan} onClick={() => {
+        <button data-ft-button title={saveLabel} aria-label={saveLabel} aria-pressed={savedIndex >= 0} disabled={!plan} onClick={() => {
           if (savedIndex < 0) save([snapshot, ...saved]);
           else setTab('saved');
         }}>{savedIndex < 0 ? <Bookmark size={17}/> : <BookmarkCheck size={17}/>}<span>{saveLabel}</span></button>
-        <button title={shareLabel} aria-label={shareLabel} disabled={!plan} onClick={() => void copy(link(window.location.origin + window.location.pathname, snapshot))}>
+        <button data-ft-button title={shareLabel} aria-label={shareLabel} disabled={!plan} onClick={() => void copy(link(window.location.origin + window.location.pathname, snapshot))}>
           {copied ? <Check size={17}/> : <Link2 size={17}/>}<span>{shareLabel}</span>
         </button>
       </div>
     </header>
     {message && <div className="ft-message" role="alert">{message}
-      {result === 'marks' ? <button onClick={() => void setQuery({ algHtml: null })}>
-        {t('只导入转动', 'Import moves only')}</button> : !valid && <button onClick={() => result === 'pins' ? pin({}, {}) : search(sampleAlg)}>
+      {result === 'marks' ? <button data-ft-button onClick={() => void setQuery({ algHtml: null })}>
+        {t('只导入转动', 'Import moves only')}</button> : !valid && <button data-ft-button onClick={() => result === 'pins' ? pin({}, {}) : search(sampleAlg)}>
         {result === 'pins' ? t('清除约束', 'Clear edits') : t('示例', 'Example')}</button>}
     </div>}
     <div className="ft-main">
@@ -295,11 +296,11 @@ export default function Workspace() {
         {tab === 'saved' && <div className="ft-results">
           {!saved.length && <p>{t('点击顶部的保存，就能在本机找回这套指法。', 'Save a plan to keep it on this device.')}</p>}
           {saved.map((record, i) => <div className="ft-saved" key={i}>
-            <button onClick={() => restore(record)}>
+            <button data-ft-button onClick={() => restore(record)}>
               <b>{canonicalize3x3WideMoves(record.alg)}</b><span>{t(`方案 ${record.pick}`, `Plan ${record.pick}`)}&ensp;{t('锁定', 'Pinned')} {Object.keys(record.pins).length}
               {Object.keys(record.rg).length > 0 && <>&ensp;{t('换手编辑', 'Grip edits')} {Object.keys(record.rg).length}</>}</span>
             </button>
-            <button onClick={() => save(saved.filter((_, n) => n !== i))} title={t('移除', 'Remove')}><Trash2 size={15}/></button>
+            <button data-ft-button onClick={() => save(saved.filter((_, n) => n !== i))} title={t('移除', 'Remove')}><Trash2 size={15}/></button>
           </div>)}
         </div>}
       </aside>

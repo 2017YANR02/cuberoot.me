@@ -34,7 +34,7 @@ export const Candidates = memo(function Candidates({ yubi, activeSide, plans, se
         const { start: { L, R } } = plan;
         const title = t(`方案 ${n + 1}`, `Plan ${n + 1}`);
         return <article key={n} data-chosen={selectedPlan || undefined}>
-          <button className="ft-rank" aria-pressed={selectedPlan} aria-label={title} onClick={() => choose(n)}>
+          <button data-ft-button className="ft-rank" aria-pressed={selectedPlan} aria-label={title} onClick={() => choose(n)}>
             <b>{n + 1}</b>
             <strong>{n === 0 ? t('首选', 'Top pick') : t(`${changes} 步不同`, `${changes} different`)}</strong>
             <span>{t(`${plan.changes} 次换手`, `${plan.changes} regrip${plan.changes === 1 ? '' : 's'}`)}&ensp;{t(`${plan.pauses} 次停顿`, `${plan.pauses} pause${plan.pauses === 1 ? '' : 's'}`)}</span>
@@ -48,7 +48,7 @@ export const Candidates = memo(function Candidates({ yubi, activeSide, plans, se
               const active = selectedPlan && i === index && activeSide === side;
               if (side) {
                 const info = t('换手', 'Regrip') + ' ' + side + ' ' + face[step.before[side]] + ' → ' + face[step.entry[side]];
-                return <button key={i + side} data-side={side} title={info} aria-label={info}
+                return <button data-ft-button key={i + side} data-side={side} title={info} aria-label={info}
                   aria-current={active ? 'step' : undefined} onClick={() => choose(n, i, eventPosition(column))}>
                   <b>{yubi ? '↻' : grips[step.entry[side]][2]}</b>
                   <span>{yubi ? regripCode(side) : side === 'R' ? t('右换手', 'R RG') : t('左换手', 'L RG')}</span>
@@ -57,7 +57,7 @@ export const Candidates = memo(function Candidates({ yubi, activeSide, plans, se
               const different = n > 0 && first.steps[i].code !== step.code;
               const name = label(step, t);
               const move = step.notation;
-              return <button key={i} data-side={colorSide(step)} title={strokeInfo(step, t)}
+              return <button data-ft-button key={i} data-side={colorSide(step)} title={strokeInfo(step, t)}
                 aria-label={title + ' ' + (i + 1) + ' ' + move + ' ' + name}
                 data-dim={highlight && n > 0 && !different && !selectedPlan || undefined}
                 data-diff={highlight && different || undefined} aria-current={active ? 'step' : undefined}
@@ -66,7 +66,7 @@ export const Candidates = memo(function Candidates({ yubi, activeSide, plans, se
               </button>;
             })}
           </div>
-          <button className="ft-start" onClick={() => choose(n)}>
+          <button data-ft-button className="ft-start" onClick={() => choose(n)}>
             <span data-side="L">{t('左', 'L')}</span> {gripLabel(L, t)}
             <span data-side="R">{t('右', 'R')}</span> {gripLabel(R, t)}
           </button>

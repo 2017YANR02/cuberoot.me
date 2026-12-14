@@ -172,7 +172,7 @@ export default function HandLab() {
     <section>
       <div className="hl-row">
         <h2><Sun size={17} />{t('光照与材质', 'Lighting & surface')}</h2>
-        <button className="hl-reset" onClick={() => update({ light: studyParsers.light.defaultValue, warmth: studyParsers.warmth.defaultValue, tone: studyParsers.tone.defaultValue, material: 'skin' })}>
+        <button data-hl-button className="hl-reset" onClick={() => update({ light: studyParsers.light.defaultValue, warmth: studyParsers.warmth.defaultValue, tone: studyParsers.tone.defaultValue, material: 'skin' })}>
           {t('重置', 'Reset')}
         </button>
       </div>
@@ -182,7 +182,7 @@ export default function HandLab() {
         <Slider label={t('指腹红润', 'Blush')} value={query.warmth} onChange={warmth => update({ warmth })} />
         <div className="hl-row hl-tones" role="group" aria-label={t('肤色', 'Skin tone')}>
           <span>{t('肤色', 'Skin tone')}</span>
-          {tones.map(tone => <button key={tone} title={names[tone]} aria-label={names[tone]} aria-pressed={tone === query.tone}
+          {tones.map(tone => <button data-hl-button key={tone} title={names[tone]} aria-label={names[tone]} aria-pressed={tone === query.tone}
             style={{ backgroundColor: SKIN_TONES[tone] }} onClick={() => update({ tone })} />)}
         </div>
       </>}
@@ -204,14 +204,14 @@ export default function HandLab() {
       <header className="hl-header">
         <PageBackLink fallback="/sim" />
         <h1><Fingerprint size={28} />{t('手部调试', 'Hand Studio')}</h1>
-        {!shoot && <button className="hl-action hl-edit-toggle" aria-pressed={query.edit} onClick={() => update({ edit: !query.edit })}>
+        {!shoot && <button data-hl-button className="hl-action hl-edit-toggle" aria-pressed={query.edit} onClick={() => update({ edit: !query.edit })}>
           <Pencil size={16} />{query.edit ? t('退出编辑', 'Exit edit') : t('编辑', 'Edit')}
         </button>}
-        <button className="hl-action hl-share" onClick={share} aria-live="polite">
+        <button data-hl-button className="hl-action hl-share" onClick={share} aria-live="polite">
           {copied ? <Check size={17} /> : <Link2 size={17} />}
           {copied ? t('已复制', 'Copied') : feedback ? t('复制失败', 'Copy failed') : shoot ? t('复制机位链接', 'Share plan') : editing ? t('复制调整链接', 'Share edits') : t('复制链接', 'Copy link')}
         </button>
-        <button className="hl-action" title={hide} aria-label={hide} onClick={() => setFocus(v => !v)}>
+        <button data-hl-button className="hl-action" title={hide} aria-label={hide} onClick={() => setFocus(v => !v)}>
           {focus ? <Minimize size={17} /> : <Maximize size={17} />}
         </button>
       </header>
@@ -226,7 +226,7 @@ export default function HandLab() {
         {!ready && <div role="status" className="hl-status">
           {phase === 'error' || phase === 'webgl' ? <>
             <span>{phase === 'error' ? t('手部模型加载失败', 'Could not load the hand model') : t('无法启动 3D 预览', '3D preview unavailable')}</span>
-            <button className="hl-action" onClick={() => { setPhase('loading'); setAttempt(v => v + 1); }}>{t('重试', 'Retry')}</button>
+            <button data-hl-button className="hl-action" onClick={() => { setPhase('loading'); setAttempt(v => v + 1); }}>{t('重试', 'Retry')}</button>
           </> : phase === 'texturing' ? t('正在生成皮肤纹理…', 'Preparing skin textures…') : t('正在加载手部模型…', 'Loading hands…')}
         </div>}
         {!focus && !shoot && <>
@@ -238,11 +238,11 @@ export default function HandLab() {
                   return { value, label: <><Icon size={15} />{label}</> };
                 })} onChange={tool => update({ tool, ...(tool === 'pole' ? { joint: 'mid' } : {}) })} />
               <Tooltip content={zoom}>{tip =>
-                <button {...tip} className="hl-icon" aria-label={zoom} onClick={() => studio.current?.focusFinger()}><Focus size={17} /></button>}
+                <button data-hl-button {...tip} className="hl-icon" aria-label={zoom} onClick={() => studio.current?.focusFinger()}><Focus size={17} /></button>}
               </Tooltip>
             </> : materialControl}
             <Tooltip content={reset}>{tip =>
-              <button {...tip} className="hl-icon" aria-label={reset} onClick={() => studio.current?.resetView()}><RotateCcw size={17} /></button>}
+              <button data-hl-button {...tip} className="hl-icon" aria-label={reset} onClick={() => studio.current?.resetView()}><RotateCcw size={17} /></button>}
             </Tooltip>
           </div>
           <div className="hl-hint">
@@ -278,7 +278,7 @@ export default function HandLab() {
           </div>}
           {turn || shoot ? <div className="hl-turn">
             <div className="hl-row">
-              <button disabled={!ready || unavailable} className="hl-play" onClick={() => running ? update({ progress }) : setPlaying(progress === 100 ? 0 : progress)}
+              <button data-hl-button disabled={!ready || unavailable} className="hl-play" onClick={() => running ? update({ progress }) : setPlaying(progress === 100 ? 0 : progress)}
                 title={motion} aria-label={motion}>{running ? <Pause size={18} /> : <Play size={18} />}</button>
               {shoot ? <Slider label={t('进度', 'Progress')} step={.1} value={progress} onChange={value => update({ progress: value })} /> : <>
                 <strong>{query.side === 'L' ? "F'" : 'F'} &nbsp;{+(progress * .9).toFixed(2)}°</strong>
@@ -287,11 +287,11 @@ export default function HandLab() {
             </div>
             {!shoot && <Slider label={t('进度', 'Progress')} step={.1} value={progress} onChange={value => update({ progress: value })} />}
             {editing && samples.length > 0 && <div className="hl-keys" aria-label={t('本指关键帧', 'Finger keyframes')}>
-              {samples.map(k => <button key={k.time} aria-pressed={k.time === Math.round(progress * 10)}
+              {samples.map(k => <button data-hl-button key={k.time} aria-pressed={k.time === Math.round(progress * 10)}
                 onClick={() => update({ progress: k.time / 10 })}><Diamond size={11} fill="currentColor" />{k.time / 10}%</button>)}
             </div>}
             <div className="hl-presets">{(shoot ? [0, 50, 100] : [0, 50, 98.5, 100]).map((p, i) =>
-              <button key={p} aria-pressed={progress === p} onClick={() => update({ progress: p })}>
+              <button data-hl-button key={p} aria-pressed={progress === p} onClick={() => update({ progress: p })}>
                 {shoot ? [t('起手', 'Start'), t('转到一半', 'Halfway'), t('结束', 'End')][i] : p + '%'}
               </button>)}</div>
             {turn && <BoolToggle label={t('显示魔方', 'Show cube')} value={query.cube} onChange={cube => update({ cube })} />}
@@ -299,7 +299,7 @@ export default function HandLab() {
             {HAND_DIGITS.map(d => <Slider key={d} label={digits[d]} value={query[d]} onChange={v => update({ [d]: v })} />)}
             <div className="hl-presets">
               {(Object.keys(poses) as (keyof typeof poses)[]).map(pose => (
-                <button key={pose} aria-pressed={HAND_DIGITS.every(d => query[d] === poses[pose][d])} onClick={() => update(poses[pose])}>
+                <button data-hl-button key={pose} aria-pressed={HAND_DIGITS.every(d => query[d] === poses[pose][d])} onClick={() => update(poses[pose])}>
                   <PoseIcon pose={pose} />{labels[pose]}
                 </button>
               ))}

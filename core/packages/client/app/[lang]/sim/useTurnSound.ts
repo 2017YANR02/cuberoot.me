@@ -52,4 +52,3 @@ export function useTurnSound(cube: Cube | null, tuning?: MaglevSettings) {
     if (cube && !document.hidden) voice.current?.instant(cube, action);
   }, [cube]);
 }
-

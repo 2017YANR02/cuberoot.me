@@ -246,7 +246,7 @@ export function PlanAnimation({ plan, position, playing, seek, setPlaying, child
         {failed ? t('无法加载三维手模', 'Could not load the hands') : phase === 'unavailable'
           ? t('该起手无法演示这一步，请切换指法', 'Cannot preview this stroke. Try another finger trick.')
           : t('正在加载双手…', 'Loading hands…')}
-        {failed && <button onClick={() => { setPhase('loading'); retry(n => n + 1); }}>{t('重试', 'Retry')}</button>}
+        {failed && <button data-ft-button onClick={() => { setPhase('loading'); retry(n => n + 1); }}>{t('重试', 'Retry')}</button>}
       </div>}
     </SimAnimationPanel>
     {children}

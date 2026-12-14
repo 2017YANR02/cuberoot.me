@@ -77,7 +77,7 @@ export function StepMenu({ anchor, step, close, moves, locks, edits, update, yub
   }, [close]);
 
   function branch(p: Page, text: string) {
-    return <button aria-expanded={page === p || p === 'insert' && !!sub}
+    return <button data-ft-button aria-expanded={page === p || p === 'insert' && !!sub}
       onPointerEnter={e => { if (e.pointerType === 'mouse' && window.innerWidth > 640) open(p, false); }}
       onClick={() => open(p)}>{text}<ChevronRight size={15}/></button>;
   }
@@ -98,21 +98,21 @@ export function StepMenu({ anchor, step, close, moves, locks, edits, update, yub
     <div>
       {branch('trick', t('更换指法', 'Change finger trick'))}
       {branch('insert', t('在此步前插入换手', 'Insert regrip before move'))}
-      {step.changes.map(side => <button key={side} onClick={() => change(editGrip(edits, i, side, 'hold'))}>
+      {step.changes.map(side => <button data-ft-button key={side} onClick={() => change(editGrip(edits, i, side, 'hold'))}>
         {t('移除换手', 'Remove regrip')} {hand(side)} → {face[step.entry[side]]}
       </button>)}
-      {edit && <button onClick={() => {
+      {edit && <button data-ft-button onClick={() => {
         const next = { ...edits };
         delete next[i];
         change(next);
       }}>{t('恢复本步自动规划', 'Reset grip edits')}<RotateCcw size={14}/></button>}
-      <button onClick={() => choose(lock ? undefined : step.code)}>
+      <button data-ft-button onClick={() => choose(lock ? undefined : step.code)}>
         {lock ? t('解锁指法', 'Unpin finger trick') : t('锁定指法', 'Pin finger trick')}
         {lock ? <LockKeyholeOpen size={14}/> : <LockKeyhole size={14}/>}
       </button>
     </div>
     {page === 'trick' && <div>
-      {options.map(option => <button key={option.code} onClick={() => choose(option.code)}
+      {options.map(option => <button data-ft-button key={option.code} onClick={() => choose(option.code)}
         aria-pressed={step.code === option.code} title={label(option, t)}>
         <b>{yubi ? strokeCode(option) : label(option, t, true)}</b>
         {describe(option, t)}{option.code === step.code && <Check size={15}/>}
@@ -122,7 +122,7 @@ export function StepMenu({ anchor, step, close, moves, locks, edits, update, yub
       {(['R', 'L'] as const).map(side => <div key={side}>{branch(side, hand(side))}</div>)}
     </div>}
     {sub && <div>
-      {gripNames.map(grip => <button key={grip} disabled={step.before[sub] === grip}
+      {gripNames.map(grip => <button data-ft-button key={grip} disabled={step.before[sub] === grip}
         aria-pressed={step.entry[sub] === grip} onClick={() => change(editGrip(edits, i, sub, grip), sub)}>
         <b>{yubi ? regripCode(sub) : grips[grip][2]}</b>
         {face[step.before[sub]]} → {face[grip]}　{gripLabel(grip, t)}

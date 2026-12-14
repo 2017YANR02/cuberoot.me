@@ -32,9 +32,9 @@
   background: color-mix(in srgb, var(--background) 72%, transparent);
 }
 .hl-action.hl-share { padding: 0 16px; }
-.hand-lab button:enabled { cursor: pointer; }
+.hand-lab [data-hl-button]:enabled { cursor: pointer; }
 .hand-lab :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.hl-action:hover, .hl-icon:hover, .hl-presets button:hover { background: var(--muted); }
+.hl-action:hover, .hl-icon:hover, .hl-presets [data-hl-button]:hover { background: var(--muted); }
 .hl-edit-toggle[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
 .hl-stage canvas.hl-guides { pointer-events: none; }
 .hand-lab .hl-divider {
@@ -106,7 +106,7 @@
 .hl-slider input[type=range] { width: 100%; min-width: 0; height: 26px; }
 .hl-slider span:last-child { font-variant-numeric: tabular-nums; text-align: right; font-size: .855rem; color: var(--muted-foreground); }
 .hl-presets { display: flex; gap: 4px; margin-top: 6px; }
-.hl-presets button {
+.hl-presets [data-hl-button] {
   flex: 1;
   display: grid;
   place-items: center;
@@ -116,12 +116,12 @@
   color: var(--muted-foreground);
   font-size: .79rem;
 }
-.hl-presets button[aria-pressed=true] { background: var(--accent-soft); color: var(--foreground); }
-.hl-presets button[aria-pressed=true] svg { color: var(--accent); }
+.hl-presets [data-hl-button][aria-pressed=true] { background: var(--accent-soft); color: var(--foreground); }
+.hl-presets [data-hl-button][aria-pressed=true] svg { color: var(--accent); }
 .hl-tones { padding: 6px 2px 0 0; gap: clamp(9px, 1vw, 16px); }
 .hl-tones span { margin-right: auto; }
-.hl-tones button { width: 1.7rem; height: 1.7rem; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--border-default); }
-.hl-tones button[aria-pressed=true] { outline: 2px solid var(--foreground); outline-offset: 3px; }
+.hl-tones [data-hl-button] { width: 1.7rem; height: 1.7rem; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--border-default); }
+.hl-tones [data-hl-button][aria-pressed=true] { outline: 2px solid var(--foreground); outline-offset: 3px; }
 .hl-turn { display: grid; gap: 12px; }
 .hl-turn .hl-row { margin: 12px 0; font-variant-numeric: tabular-nums; }
 .hl-turn strong { font-size: 1.3rem; margin-right: auto; }
@@ -134,22 +134,22 @@
 .hand-lab[data-edit] .hl-panel section { gap: 7px; }
 .hand-lab[data-edit] .hl-panel section + section { padding-top: 12px; }
 .hl-panel section, .hl-turn { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.hl-ed-actions, .hl-keys, .hl-keys button, .hl-inline, .hl-readout, .hl-readout div, .hl-readout div span {
+.hl-ed-actions, .hl-keys, .hl-keys [data-hl-button], .hl-inline, .hl-readout, .hl-readout div, .hl-readout div span {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.hl-inline, .hl-keys button { min-height: 30px; font-size: .83rem; color: var(--muted-foreground); justify-content: center; }
-.hl-inline:hover, .hl-keys button:hover { color: var(--foreground); }
-.hl-key, .hl-keys button[aria-pressed=true] { color: var(--accent); }
+.hl-inline, .hl-keys [data-hl-button] { min-height: 30px; font-size: .83rem; color: var(--muted-foreground); justify-content: center; }
+.hl-inline:hover, .hl-keys [data-hl-button]:hover { color: var(--foreground); }
+.hl-key, .hl-keys [data-hl-button][aria-pressed=true] { color: var(--accent); }
 .hl-keys { overflow-x: auto; scrollbar-width: thin; gap: 14px; }
-.hl-keys button { flex: none; font-variant-numeric: tabular-nums; }
-.hl-ed-actions button:disabled, .hl-readout button:disabled { opacity: .4; cursor: default; background: transparent; }
+.hl-keys [data-hl-button] { flex: none; font-variant-numeric: tabular-nums; }
+.hl-ed-actions [data-hl-button]:disabled, .hl-readout [data-hl-button]:disabled { opacity: .4; cursor: default; background: transparent; }
 .hand-lab[data-edit] .hl-tools { gap: 3px; }
 .hand-lab[data-edit] .hl-tools .lg-segmented { --lg-tab-width: 76px; }
 .hand-lab[data-edit] .hl-tools .hl-icon { width: 30px; }
 .hand-lab[data-edit] .hl-panel .hl-turn .hl-play { width: 31px; height: 31px; }
-.hand-lab[data-edit] .hl-presets button { padding-block: 5px; }
+.hand-lab[data-edit] .hl-presets [data-hl-button] { padding-block: 5px; }
 .hand-lab[data-edit] .hl-hint { bottom: 14px; }
 .hl-digit .lg-segmented { --lg-tab-width: 100px; }
 .hl-joint .lg-segmented, .hl-tool-select .lg-segmented { --lg-tab-width: 160px; }

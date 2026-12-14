@@ -1,3 +1,4 @@
+import { persistItem } from '@/lib/safe-storage';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -55,7 +56,7 @@ export function useCameraPlan(query: StudyState, patch: Change, update: Change) 
   function save(next: CameraPlan) {
     const value = take.move === source.move ? next : reflectPlan(next);
     try {
-      localStorage.setItem(storageKey(source.key), cams.serialize(value));
+      if (!persistItem(storageKey(source.key), cams.serialize(value))) throw new Error('Storage unavailable');
       setWrite({ key: source.key, plan: value, failed: false });
     } catch {
       setWrite({ key: source.key, plan: value, failed: true });
@@ -114,7 +115,7 @@ export function ShotSelect({ planner }: { planner: Planner }) {
     {take.move !== take.mirror && <div className="hl-mirror-note">
       {take.move === take.recording
         ? t(`左右翻转即可复用，不用再拍 ${take.mirror}。`, `Flip left to right to reuse for ${take.mirror}.`)
-        : <button onClick={() => select(take.recording, take.trick)}>
+        : <button data-hl-button onClick={() => select(take.recording, take.trick)}>
           {t(`镜像预览 切到 ${take.recording} 拍摄`, `Mirrored view Film ${take.recording}`)}
         </button>}
     </div>}
@@ -153,7 +154,7 @@ function Monitor({ planner, index }: { planner: Planner; index: number }) {
   }, []);
   const direction = slot === 'A' && planner.mirror ? t('实物和倒影', 'Cube + reflection') : directionLabel(placement, t);
   const name = slot + ' ' + devices[index] + ' ' + direction;
-  return <button ref={view} data-monitor={slot} className="hl-monitor" aria-label={name} aria-pressed={main}
+  return <button data-hl-button ref={view} data-monitor={slot} className="hl-monitor" aria-label={name} aria-pressed={main}
     onClick={e => { if (!e.detail || !drag.current.moved) choose(slot); }}
     onPointerDown={e => {
       if (e.button || points.current.size >= 2) return;
@@ -274,10 +275,10 @@ export function CameraGuide({ planner }: { planner: Planner }) {
   return <section className="hl-cameras">
     <div className="hl-row">
       <h2>{t('两台手机', 'Two phones')}</h2>
-      <button className="hl-reset" onClick={() => save(initialPlan(planner.take))}>{t('恢复推荐', 'Reset layout')}</button>
+      <button data-hl-button className="hl-reset" onClick={() => save(initialPlan(planner.take))}>{t('恢复推荐', 'Reset layout')}</button>
     </div>
     <div className="hl-positions">
-      {slots.map((slot, i) => <button key={slot} data-slot={slot} aria-pressed={slot === active} onClick={() => planner.choose(slot)}>
+      {slots.map((slot, i) => <button data-hl-button key={slot} data-slot={slot} aria-pressed={slot === active} onClick={() => planner.choose(slot)}>
         <b>{slot}</b><span>{directionLabel(plan[i], t)}</span>
       </button>)}
     </div>
@@ -287,7 +288,7 @@ export function CameraGuide({ planner }: { planner: Planner }) {
         `Stand a flat mirror at the ${bearing(mirror.bearing, t)} of the cube. Turn it toward A until A sees both the cube and its reflection.`)
       : t('先试转一次。看不清手指接触点再加镜子。', 'Try one turn. Add a mirror if the contact point is hidden.')}</p>
     {status !== 'preset' && <div className="hl-plan-notes">
-      {status === 'import' ? <button onClick={() => save(plan)}>{t('保存到本机', 'Save on this device')}</button>
+      {status === 'import' ? <button data-hl-button onClick={() => save(plan)}>{t('保存到本机', 'Save on this device')}</button>
         : status === 'temporary' ? t('无法保存到本机，请复制链接', 'Storage unavailable. Copy the link to keep this plan.')
           : t('本指法的机位已保存在本机', 'Camera plan saved on this device')}
     </div>}

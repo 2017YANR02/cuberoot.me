@@ -172,13 +172,13 @@ export function Stage({ plan, position, speed, onAdvance, onReady, initialAlg, h
     <div className="ft-view">
       <CompactSelect ariaLabel={t('视角', 'View')} label={names[view]} value={view} onChange={changeView}
         items={(Object.keys(names) as Angle[]).map(value => ({ value, label: names[value] }))} />
-      <button onClick={() => changeView('perspective')} title={t('重置视角', 'Reset view')}><RotateCcw size={16}/></button>
+      <button data-ft-button onClick={() => changeView('perspective')} title={t('重置视角', 'Reset view')}><RotateCcw size={16}/></button>
     </div>
     {phase !== 'ready' && <div className="ft-loading" role="status">
       {failed ? t('无法加载三维手模', 'Could not load the hands') : phase === 'unavailable'
         ? t('该起手无法演示这一步，请切换指法', 'Cannot preview this stroke. Try another finger trick.')
         : t('正在加载双手…', 'Loading hands…')}
-      {failed && <button onClick={() => retry(n => n + 1)}>{t('重试', 'Retry')}</button>}
+      {failed && <button data-ft-button onClick={() => retry(n => n + 1)}>{t('重试', 'Retry')}</button>}
     </div>}
   </div>;
 }

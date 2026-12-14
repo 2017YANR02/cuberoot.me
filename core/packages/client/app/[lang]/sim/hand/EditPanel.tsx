@@ -41,7 +41,7 @@ export function EditPanel({ state, update, digits, studio, reading, undo, redo }
     const amount = angle ? 1 : .5;
     const label = name + ' ' + (sign > 0 ? '+' : '−') + amount + (angle ? '°' : ' mm');
     return <Tooltip content={label}>{tip =>
-      <button {...tip} className="hl-icon" aria-label={label} disabled={axis !== 'pole' && fixed}
+      <button data-hl-button {...tip} className="hl-icon" aria-label={label} disabled={axis !== 'pole' && fixed}
         onClick={() => studio?.nudge(axis, sign * amount)}><Icon size={14} /></button>}
     </Tooltip>;
   }
@@ -51,12 +51,12 @@ export function EditPanel({ state, update, digits, studio, reading, undo, redo }
         <h2>{t('调整手指', 'Edit finger')}</h2>
         <div className="hl-ed-actions">
           <Tooltip content={t('撤销', 'Undo')}>{tip =>
-            <button {...tip} className="hl-icon" disabled={!undo} aria-label={t('撤销', 'Undo')} onClick={undo}><Undo2 size={17} /></button>}
+            <button data-hl-button {...tip} className="hl-icon" disabled={!undo} aria-label={t('撤销', 'Undo')} onClick={undo}><Undo2 size={17} /></button>}
           </Tooltip>
           <Tooltip content={t('重做', 'Redo')}>{tip =>
-            <button {...tip} className="hl-icon" disabled={!redo} aria-label={t('重做', 'Redo')} onClick={redo}><Redo2 size={17} /></button>}
+            <button data-hl-button {...tip} className="hl-icon" disabled={!redo} aria-label={t('重做', 'Redo')} onClick={redo}><Redo2 size={17} /></button>}
           </Tooltip>
-          <button className="hl-reset" disabled={!edited}
+          <button data-hl-button className="hl-reset" disabled={!edited}
             onClick={() => update({ frames: state.frames.filter(k => k.track !== track) })}>{t('重置本指', 'Reset finger')}</button>
         </div>
       </div>
@@ -96,14 +96,14 @@ export function EditPanel({ state, update, digits, studio, reading, undo, redo }
                 : t('拖关节点试摆，拖空白处旋转视角', 'Drag a joint to pose. Drag empty space to orbit.')}
       </p>
       <BoolToggle label={locked} value={state.pin} onChange={pin => update({ pin })} />
-      {turn && <button className="hl-inline hl-key" onClick={() => keyed ? update({ frames: setFrame(state, null) }) : studio?.key()}>
+      {turn && <button data-hl-button className="hl-inline hl-key" onClick={() => keyed ? update({ frames: setFrame(state, null) }) : studio?.key()}>
         <Diamond size={14} fill={keyed ? 'currentColor' : 'none'} />{keyed ? t('删除当前关键帧', 'Remove keyframe') : t('添加关键帧', 'Add keyframe')}
       </button>}
     </section>
     <section className="hl-editor">
       <BoolToggle label={t('原姿势虚影', 'Original pose')} value={state.ghost} onChange={ghost => update({ ghost })} />
       <BoolToggle label={t('淡化其他手指', 'Fade other fingers')} value={state.dim} onChange={dim => update({ dim })} />
-      <button className="hl-inline" onClick={() => {
+      <button data-hl-button className="hl-inline" onClick={() => {
         const snapshot = studio?.snapshot();
         if (snapshot) void copy(JSON.stringify({ ...snapshot, mode: state.mode, move: turn ? (state.side === 'L' ? "F'" : "F") : null,
           progress: state.progress, locked: state.pin, view: studio?.currentView() }, (_, v) => typeof v === 'number' ? +v.toFixed(6) : v, 2));
