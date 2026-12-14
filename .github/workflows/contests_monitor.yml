@@ -1,0 +1,113 @@
+name: Contests monitor
+
+on:
+  workflow_call:
+    inputs:
+      started:
+        type: string
+        required: true
+      failed_stage:
+        type: string
+        required: true
+    secrets:
+      DEPLOY_HOST: { required: true }
+      DEPLOY_USER: { required: true }
+      DEPLOY_SSH_KEY: { required: true }
+      ALERT_SSH_KEY: { required: true }
+      ALERT_KNOWN_HOSTS: { required: true }
+      ALERT_SSH_TARGET: { required: true }
+      BARK_KEY: { required: true }
+  # Independent of the daily import, including days when it never started.
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .node-version
+            ops/ci
+            ops/contests
+            ops/notifications
+          persist-credentials: false
+
+      - name: Check upstream jobs
+        env:
+          FAILED_STAGE: ${{ inputs.failed_stage }}
+        run: |
+          if [[ -n "$FAILED_STAGE" ]]; then
+            echo "::error::Contests workflow failed during $FAILED_STAGE"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Verify the committed sync marker and contest count
+        id: database
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          EXPECTED: ${{ inputs.started }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 10 -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i "$key" -o BatchMode=yes -o ConnectTimeout=15 "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE' | node ops/contests/check-release.mts sync "$EXPECTED"
+          set -eu
+          . /etc/contests-next.env
+          export PGPASSWORD="$DB_PASSWORD"
+          export PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=120000"
+          psql -X -w -At -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" <<'SQL'
+          SELECT json_build_object(
+            'started', value::jsonb->>'started',
+            'public_contests', (value::jsonb->>'public_contests')::integer,
+            'imported', (SELECT count(*) FROM record_ranks.contests WHERE organization_id = 'default')
+          ) FROM record_ranks.settings WHERE organization_id = 'default' AND key = 'cuberoot-live-sync';
+          SQL
+          REMOTE
+
+      - name: Verify public contest pages, personal rankings and fun statistics
+        id: public
+        run: node ops/contests/check-release.mts public
+
+      - name: Notify CubeRoot admins and Bark
+        if: failure()
+        env:
+          STAGE: ${{ inputs.failed_stage || steps.database.outcome == 'failure' && 'database' || steps.public.outcome == 'failure' && 'public' || 'monitor' }}
+          ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
+          ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+          ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
+          BARK_KEY: ${{ secrets.BARK_KEY }}
+        run: |
+          case "$STAGE" in
+            prepare) reason="公开比赛数据准备失败" ;;
+            sync) reason="每日数据导入失败" ;;
+            deploy) reason="RecordRanks 构建或部署失败" ;;
+            database) reason="数据库检查失败，请核对同步时间（36 小时内）和比赛数量" ;;
+            public) reason="比赛页面、个人排名或趣味统计验收失败" ;;
+            *) reason="未能完成比赛监控检查" ;;
+          esac
+          title="CubeRoot 非官方比赛异常"
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          set -o pipefail
+          ops/notifications/remote-alert.sh "$title" "$reason。$link" || echo "::error::CubeRoot inbox enqueue failed"
+          test -n "$BARK_KEY" || { echo "::error::Bark key unavailable"; exit 1; }
+          curl -fsS -m 15 -X POST "https://api.day.app/$BARK_KEY" \
+            --data-urlencode "title=$title" --data-urlencode "body=$reason" \
+            --data-urlencode "group=cuberoot-monitor" --data-urlencode "url=$link" |
+            jq -e '.code == 200' >/dev/null

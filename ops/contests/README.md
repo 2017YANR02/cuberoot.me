@@ -25,13 +25,30 @@ The importer sets the instance name, description and website separately
 from imported event/result data. Missing contact email is omitted in the fork;
 no address is fabricated.
 
-Release order for the first integration release (local development is not a release):
+## Publishing a compatible release
 
 1. Validate and publish the changes in the `2017YANR02/RecordRanks` fork, whose
    default Mac checkout is `/Users/eula/Developer/RecordRanks`. Pin that published
-   commit in `recordranks-ref.txt`; the old pin lacks `/api/default/cuberoot`.
+   commit in `recordranks-ref.txt`. An unpublished local commit cannot be deployed.
 2. Deploy Contests with the new pin and verify the public adapter.
 3. Publish the main repository changes and confirm the API and Next deployments.
+
+With `core.hooksPath=.githooks`, [pre-push](../../.githooks/pre-push) checks the outgoing
+commit when the pin changes. It reads the public fork on GitHub. If the check fails,
+verify the fork was published and the network is available. Run
+`node ops/contests/check-release.mts pin "$(cat ops/contests/recordranks-ref.txt)"`
+from the repository root to check a proposed pin. [Deploy Contests](../../.github/workflows/deploy_contests.yml)
+also checks the exact checkout and runs the adapter tests before deployment.
+
+After each release and daily import, [Contests monitor](../../.github/workflows/contests_monitor.yml)
+checks that the committed database marker matches the prepared archive and the public
+contest count. It verifies the main site's two contest pages, personal rankings and
+four leaderboards. The same workflow runs independently every six hours and can be
+run manually without importing data. The 36-hour limit uses the live collection time
+stored in the import transaction. The upstream export date can be much older.
+Failures go to the CubeRoot admin inbox and Bark with the failing run link.
+After a failure check the run, fix its cause, and verify the next successful import.
+Post-release monitoring does not revert an already committed data import.
 
 For local validation, use the fork's PGlite-backed tests; do not connect a dev
 RecordRanks process to the production DB (its instrumentation can seed data).

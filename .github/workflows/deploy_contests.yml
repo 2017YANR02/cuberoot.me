@@ -12,6 +12,7 @@ on:
       - 'ops/ci/probe-https.sh'
       - 'ops/systemd/contests-next.service'
       - '.github/workflows/deploy_contests.yml'
+      - '.github/workflows/contests_monitor.yml'
 
 permissions:
   contents: read
@@ -23,6 +24,9 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      started: ${{ steps.marker.outputs.started }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +39,13 @@ jobs:
             cc-data-v1-${{ hashFiles('ops/contests/prepare-live-data.py') }}-
       - name: Prepare complete public contest data
         run: ops/contests/prepare-public-bundle.sh "$RUNNER_TEMP/cc-cache" "$RUNNER_TEMP/cc-public.zip"
+      - name: Read expected import marker
+        id: marker
+        run: |
+          set -eo pipefail
+          started=$(unzip -p "$RUNNER_TEMP/cc-public.zip" live-sync.json | jq -er .started)
+          [[ "$started" =~ ^[0-9T:.+-]+$ ]]
+          echo "started=$started" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: cc-public
@@ -45,6 +56,7 @@ jobs:
     if: github.event_name == 'schedule'
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -81,6 +93,7 @@ jobs:
     if: github.event_name != 'schedule'
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Check out CubeRoot deployment files
         uses: actions/checkout@v4
@@ -106,12 +119,6 @@ jobs:
           ref: ${{ steps.recordranks.outputs.sha }}
           path: recordranks
 
-      - name: Verify CubeRoot public adapter in pinned fork
-        run: |
-          test -f recordranks/client/app/api/default/cuberoot/route.ts
-          grep -q 'person-bests' recordranks/client/app/api/default/cuberoot/route.ts
-          test -f recordranks/client/helpers/current-records.ts
-
       - uses: pnpm/action-setup@v4
         with:
           version: 10.32.1
@@ -122,9 +129,24 @@ jobs:
           cache: pnpm
           cache-dependency-path: recordranks/client/pnpm-lock.yaml
 
+      - name: Verify checked-out commit and required public views
+        run: |
+          node --test ops/contests/check-release.test.mts
+          node ops/contests/check-release.mts pin "${{ steps.recordranks.outputs.sha }}" recordranks
+
       - name: Install dependencies
         working-directory: recordranks/client
         run: pnpm install --frozen-lockfile
+
+      - name: Test the pinned public adapter with the in-memory database
+        working-directory: recordranks/client
+        env:
+          NEXT_PUBLIC_AUTH_PROVIDERS: credential
+          NEXT_PUBLIC_BASE_URL: https://contests.cuberoot.me
+          NEXT_PUBLIC_MULTITENANCY_ENABLED: 'false'
+          NEXT_PUBLIC_PROJECT_NAME: CubeRoot Contests
+          BETTER_AUTH_URL: https://contests.cuberoot.me
+        run: pnpm exec vitest run app/api/default/cuberoot/route.test.ts
 
       - uses: actions/download-artifact@v4
         with:
@@ -327,3 +349,24 @@ jobs:
           fi
           exit 1
           REMOTE
+
+  verify:
+    needs: [prepare, sync, deploy]
+    # Exactly one of sync/deploy is skipped. Still notify if any required job failed.
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/contests_monitor.yml
+    with:
+      started: ${{ needs.prepare.outputs.started }}
+      failed_stage: >-
+        ${{ (needs.prepare.result != 'success' || !needs.prepare.outputs.started) && 'prepare'
+          || github.event_name == 'schedule' && needs.sync.result != 'success' && 'sync'
+          || github.event_name != 'schedule' && needs.deploy.result != 'success' && 'deploy'
+          || '' }}
+    secrets:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
+      ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+      ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
+      BARK_KEY: ${{ secrets.BARK_KEY }}

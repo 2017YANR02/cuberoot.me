@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+set -eu
+# Inspect the outgoing commit, never the index or uncommitted edits.
+pin=ops/contests/recordranks-ref.txt
+zero=0000000000000000000000000000000000000000
+while read -r local_ref head remote_ref base; do
+  case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+  [ "$head" != "$zero" ] || continue
+  if [ "$base" = "$zero" ]; then
+    git cat-file -e "$head:$pin" 2>/dev/null || continue
+  elif git diff --quiet "$base" "$head" -- "$pin"; then
+    continue
+  fi
+  revision=$(git show "$head:$pin") || { echo "Missing RecordRanks pin in $head" >&2; exit 1; }
+  node ops/contests/check-release.mts pin "$revision" </dev/null
+done
