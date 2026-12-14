@@ -247,6 +247,54 @@
   border-radius: 0 8px 8px 0;
   background: var(--accent-soft);
 }
+.course-copy > p.course-stage-intro { margin-block-end: 14px; }
+.course-supplement-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.course-supplement-button:hover { text-decoration: underline; }
+.course-supplement-button svg { flex: none; }
+.course-dialog-links { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-block-end: 10px; }
+.course-gallery .course-dialog-links { justify-content: center; }
+.settings-dialog:has(> .course-section-dialog) { width: min(100%, 960px); }
+.settings-dialog .settings-dialog-panel.course-section-dialog {
+  align-items: stretch;
+  padding: 8px 12px 12px;
+  gap: 0;
+}
+.course-section-dialog > :is(.course-stage, .course-reading) {
+  height: min(560px, calc(100dvh - 100px));
+  flex: none;
+}
+@media (max-width: 520px) and (orientation: portrait) {
+  .course-section-dialog > .course-stage { height: min(660px, calc(100dvh - 100px)); }
+}
+.settings-dialog:has(> .course-supplement-dialog) { width: min(100%, 860px); }
+.settings-dialog .settings-dialog-panel.course-supplement-dialog {
+  align-items: stretch;
+  gap: 0;
+  padding: clamp(8px, 2dvh, 16px);
+}
+.course-supplement-dialog > .course-stage {
+  height: min(470px, calc(100dvh - 100px));
+  flex: none;
+}
+.course-supplement-dialog .course-copy { text-align: center; }
+.course-supplement-dialog .four-reduction-moves { justify-content: center; margin-block: 10px; }
+@media (max-width: 520px) and (orientation: portrait) {
+  .course-supplement-dialog > .course-stage { height: min(600px, calc(100dvh - 100px)); }
+}
 .four-reduction-narration-stages { margin-block-start: 0; }
 .four-reduction-narration-stages > li { position: relative; }
 .four-reduction-narration-stages .four-reduction-stage-heading {

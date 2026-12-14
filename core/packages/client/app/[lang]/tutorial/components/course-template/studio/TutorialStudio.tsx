@@ -17,7 +17,7 @@ import InteractiveTutorial from '../../InteractiveTutorial';
 import { paintOverrides } from '../piece-focus';
 import { cueRange, observationPausesAt, teachingCuesAt, type CalloutPosition, type CueTiming, type StickerPaint, type Demo, type TeachingCue, type Text } from '../lesson';
 import { allPieces, bilingual as t, blankDocument, editObservationPause, makeScene, moveItem, newSection, readStudioDocument,
-  sceneCheckpoint, sectionNavigationTitle, withStartingState, type StudioCourse, type CubeSnapshot, type Scene, type StudioChapter, type StudioDocument, type StudioSection, type StudioSelection } from './studio-model';
+  dialogParent, sceneCheckpoint, sectionNavigationTitle, withStartingState, type StudioCourse, type CubeSnapshot, type Scene, type StudioChapter, type StudioDocument, type StudioSection, type StudioSelection } from './studio-model';
 import { InlineCopy, StudioIconButton, StudioProperties } from './StudioProperties';
 import { exportStudioChanges } from './studio-changes';
 import { copyClipboardText } from '@/lib/clipboard';
@@ -56,7 +56,10 @@ function LearnerPreview({ document, selection, range, course, close }: {
   const frame = useRef<HTMLIFrameElement>(null);
   const chapters = useMemo(() => courseDocumentChapters(document, { ...selection, ...range }, course), [document, selection, range, course]);
   const chapterIndex = Math.max(0, chapters.findIndex(chapter => chapter.id === selection.chapterId));
-  const initial = chapters[chapterIndex].sections.find(section => section.id === selection.sectionId);
+  const sourceChapter = document.chapters.find(item => item.id === selection.chapterId);
+  const selected = sourceChapter?.sections.find(item => item.id === selection.sectionId);
+  const parent = selected && sourceChapter && dialogParent(selected, sourceChapter);
+  const initial = chapters[chapterIndex].sections.find(section => section.id === (parent?.id ?? selection.sectionId));
   const [location, setLocation] = useState({ chapterIndex, sectionId: initial?.id ?? chapters[chapterIndex].sections[0].id });
   function prepareFrame() {
     const viewport = frame.current?.contentDocument;
@@ -239,7 +242,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   }
   function remove(level: Level) {
     if (level === 'chapter') change(current => ({ ...current, chapters: current.chapters.filter(item => item.id !== chapter?.id) }));
-    if (level === 'section') editChapter(current => ({ ...current, sections: current.sections.filter(item => item.id !== section?.id) }));
+    if (level === 'section') editChapter(current => ({ ...current, sections: current.sections.filter(item => item.id !== section?.id)
+      .map(item => item.dialogParentId === section?.id ? { ...item, dialogParentId: undefined } : item) }));
     if (level === 'scene') editSection(current => ({ ...current, scenes: current.scenes.filter(item => item.id !== scene?.id) }));
     choose({ chapterId: level === 'chapter' ? undefined : chapter?.id, sectionId: level === 'scene' ? section?.id : undefined });
   }
@@ -499,7 +503,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
                 }
                 choose({ chapterId: item.id, sectionId: part.id });
               }}>
-              {part.kind === 'animation' && <ChevronDown className="studio-outline-chevron" size={15} aria-hidden="true" />}{tr(sectionNavigationTitle(part))}</button>
+              {part.kind === 'animation' && <ChevronDown className="studio-outline-chevron" size={15} aria-hidden="true" />}{tr(sectionNavigationTitle(part))}{dialogParent(part, item) && tr(t('（弹窗）', ' (dialog)'))}</button>
             {openSectionId === part.id && part.kind === 'animation' && part.scenes.map((shot, index) => {
               const renderShot = (entry: Scene, sceneIndex: number) => {
                 const state = sceneCheckpoint(part, sceneIndex);

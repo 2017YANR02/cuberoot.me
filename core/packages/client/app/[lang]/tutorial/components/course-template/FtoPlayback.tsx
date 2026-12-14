@@ -8,6 +8,7 @@ import { CUBE_FRAMING_EDGE, LessonPane } from '../InteractiveTutorial';
 import useTeachingFollow from '../useTeachingFollow';
 import { groupPhaseMoves, MoveGroups } from './CourseSections';
 import { algOf, type Demo } from './lesson';
+import { SectionDialogLinks } from './SectionDialogs';
 import SectionLinks from './SectionLinks';
 import type { StudioSection } from './studio/studio-model';
 
@@ -75,6 +76,7 @@ export default function FtoPlayback({ demo, captionMode, showPhaseMarkers, links
     <div className="course-copy four-reduction-phases" data-current-step={captionMode === 'narration' && !stages.length || undefined}>
       {(titled || hasIntro) && showTitle && <h2><T {...demo.title} /></h2>}
       {hasIntro && <p><T {...demo.intro} /></p>}
+      <SectionDialogLinks />
       {titled ? <ol className="four-reduction-steps four-reduction-narration-stages" role="list">
           {(captionMode === 'steps' ? phases : stages).map((phase, index) => {
             const current = phase === (captionMode === 'steps' ? active : currentStage);

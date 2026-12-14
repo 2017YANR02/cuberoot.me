@@ -74,7 +74,16 @@ export function lessonTimeline(moves: readonly string[], pauses?: readonly Obser
   return items;
 }
 
+/** Optional alternative from this scene's starting position. */
+export type Supplement = {
+  label: Text;
+  moves: string;
+  note: Text;
+  pause?: { afterMove: number; durationMs: number; message: Text; targetStickers: string[] };
+};
+
 export type Phase = {
+  supplement?: Supplement;
   id?: string;
   /** Start a new scene at this state before playing its first move. */
   setup?: string;

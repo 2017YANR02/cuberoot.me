@@ -69,6 +69,12 @@ const stagesDemo: Demo = {
   phases: [
     { title: t('阶段一', 'Stage one'), note: caption, moves: "Lw'",
       beforeTurnCallouts: shortDemo.phases[0].beforeTurnCallouts,
+      supplement: {
+        label: t('查看补充演示', 'Watch supplementary demo'), moves: "Lw' Uw",
+        note: t('从第一阶段的起点连续演示前两步。', 'Watch the first two moves from the start of stage one.'),
+        pause: { afterMove: 1, durationMs: 3000, targetStickers: ['D9', 'D5'],
+          message: t('观察第一步后两块白色中心块的位置。', 'Look at the two white center pieces after the first move.') },
+      },
       stageTitle: { label: t('阶段一', 'Stage one'), colors: ['U', 'B'],
         summary: t('这里放第一阶段的说明', 'Add the first stage description here.') } },
     { title: t('阶段二', 'Stage two'), note: caption, moves: 'Uw',

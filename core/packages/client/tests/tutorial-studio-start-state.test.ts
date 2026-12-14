@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { buildStageTimeline, cueAnchorAt, packCueRows, resolveCueTiming, shiftCueRange, stageRange } from '@/app/[lang]/tutorial/components/course-template/studio/studio-stage-timeline';
 import StudioSetupDialog from '@/app/[lang]/tutorial/components/course-template/studio/StudioSetupDialog';
-import { blankDocument, editObservationPause, newSection, previewDemo, readStudioDocument, sceneCheckpoint, sectionFromDemo, withStartingState } from '@/app/[lang]/tutorial/components/course-template/studio/studio-model';
+import { blankDocument, dialogParent, editObservationPause, newSection, previewDemo, readStudioDocument, sceneCheckpoint, sectionFromDemo, withStartingState } from '@/app/[lang]/tutorial/components/course-template/studio/studio-model';
 import { createPieceFocus, paintFill } from '@/app/[lang]/tutorial/components/course-template/piece-focus';
 import { lessonTimeline, teachingCuesAt, visibleTeachingCues, type StickerPaint, type TeachingCue } from '@/app/[lang]/tutorial/components/course-template/lesson';
 import { tr } from '@/i18n/tr';
@@ -28,6 +28,18 @@ vi.mock('@/components/AlgPlayer/AlgPlayer', () => ({
     }, 'F5');
   },
 }));
+
+it('keeps the original screen type when a section opens as a dialog and falls back if its parent disappears', () => {
+  const parent = newSection();
+  const child = { ...newSection(), kind: 'comparison' as const, dialogParentId: parent.id };
+  const chapter = { id: 'chapter', title: parent.demo.title, sections: [child, parent] };
+  const saved = readStudioDocument(JSON.parse(JSON.stringify({ ...blankDocument(), chapters: [chapter] })))!;
+  const [restored] = saved.chapters[0].sections;
+  expect(restored.kind).toBe('comparison');
+  expect(dialogParent(restored, saved.chapters[0])?.id).toBe(parent.id);
+  expect(dialogParent(restored, { ...chapter, sections: [child] })).toBeUndefined();
+  expect(dialogParent(restored, { ...chapter, sections: [child, { ...parent, dialogParentId: child.id }] })).toBeUndefined();
+});
 
 it('commits the starting layout and color, leaving the move sequence in the lesson intact', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

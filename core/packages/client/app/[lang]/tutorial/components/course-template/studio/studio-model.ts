@@ -15,6 +15,8 @@ export type OverviewCard = CubeSnapshot & { id: string; chapterId: string; secti
 export type StudioSection = {
   id: string;
   kind: SectionKind;
+  /** Open this section from another standalone section in the same chapter. */
+  dialogParentId?: string;
   demo: Omit<Demo, 'phases'>;
   navTitle?: Text;
   links?: SectionLink[];
@@ -31,6 +33,12 @@ export type StudioDocument = { version: 1; title: Text; chapters: StudioChapter[
 export type StudioSelection = { chapterId?: string; sectionId?: string; sceneId?: string };
 
 export const bilingual = (zh: string, en: string): Text => ({ zh, en });
+
+export function dialogParent(section: StudioSection, chapter: StudioChapter) {
+  return section.dialogParentId
+    ? chapter.sections.find(item => item.id === section.dialogParentId && !item.dialogParentId)
+    : undefined;
+}
 
 export function sectionNavigationTitle(section: StudioSection): Text {
   const fallback = section.kind === 'comparison' ? bilingual('概览', 'Overview') : section.demo.title;
@@ -185,6 +193,10 @@ const ftoFocusStickers = (input: unknown) => list(input, item => string(item) &&
 const snap = (value: unknown, alg: (input: unknown) => boolean) => object(value) && alg(value.setup) && focus(value.focus) && optional(value.stickerPaint, stickerPaint) && optional(value.ftoFocusStickers, ftoFocusStickers) && optional(value.sceneRot, rotation);
 const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id) && text(value.title) && text(value.note)
   && (alg(value.moves) || list(value.moves, alg)) && optional(value.setup, alg)
+  && optional(value.supplement, item => object(item) && text(item.label) && text(item.note) && alg(item.moves)
+    && optional(item.pause, pause => object(pause) && cueStep(pause.afterMove) && pause.afterMove > 0
+      && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs)
+      && pause.durationMs >= 100 && pause.durationMs <= 60000 && text(pause.message) && list(pause.targetStickers, faces)))
   && optional(value.ftoFocusStickers, ftoFocusStickers)
   && optional(value.ftoPieceFocus, focus => focus === 'corners' || focus === 'edges' || focus === 'centers')
   && optional(value.stickerPaint, stickerPaint) && optional(value.name, text) && optional(value.focus, focus)
@@ -213,6 +225,7 @@ const section = (value: unknown, alg: (input: unknown) => boolean) => object(val
     && typeof item.hideUnselected === 'boolean' && unit(item.opacity)))
   && ['steps', 'narration'].includes(String(value.captionMode)) && typeof value.showPhaseMarkers === 'boolean'
   && object(value.demo) && snap(value.demo, alg) && text(value.demo.title) && text(value.demo.intro)
+  && optional(value.dialogParentId, string)
   && optional(value.navTitle, text)
   && optional(value.links, links => list(links, link => object(link) && text(link.label)
     && string(link.href) && (link.href === '' || validSectionHref(link.href))))
