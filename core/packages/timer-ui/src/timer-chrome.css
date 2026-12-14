@@ -304,6 +304,15 @@
   background: var(--shell-hover);
 }
 
+.shell-stat-session {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  line-height: 1.4;
+}
+
 .shell-stat {
   display: grid;
   grid-template-columns: var(--solo-stat-label-width, 34px) minmax(var(--solo-stat-value-width, 48px), 1fr);

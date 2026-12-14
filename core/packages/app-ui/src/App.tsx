@@ -5592,6 +5592,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           statistics: <TimerStatRail
                   disabled={timer.machine.phase === 'running' || timerContextMutationBusy}
                   language={language}
+                  sessionName={activePrintSessionName}
                   summary={stats}
                   trainingSummaries={trainingStatistics}
                   ariaExpanded={showHistoryPanel}
