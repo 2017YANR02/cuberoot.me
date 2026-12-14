@@ -226,11 +226,8 @@ async function loadRegulations(): Promise<RegulationDataset> {
   if (regCache && regCache.expiresAt > Date.now()) return regCache.data;
   if (regInflight) return regInflight;
   regInflight = (async () => {
-    const candidates = [
-      path.resolve(HERE, '../../../../packages/client/public/regulation/wca-regulations-bilingual.md'),
-      path.resolve(HERE, '../../../packages/client/public/regulation/wca-regulations-bilingual.md'),
-      path.resolve(HERE, '../../../../core/packages/client/public/regulation/wca-regulations-bilingual.md'),
-    ];
+    // An offline replica can provide the same markdown without a web checkout.
+    const candidates = process.env.WCA_REGULATIONS_FILE ? [process.env.WCA_REGULATIONS_FILE] : [];
     const md = await fetchTextWithFallback(
       candidates,
       'https://www.cuberoot.me/regulation/wca-regulations-bilingual.md',

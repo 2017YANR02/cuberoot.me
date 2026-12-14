@@ -241,7 +241,7 @@ describe('/dev/schema migration ledger drift', () => {
 });
 
 import { PUBLIC_ENDPOINTS, PUBLIC_SECTIONS, PUBLIC_TOPICS } from '../app/[lang]/dev/api/public-catalog';
-import { isPublicPostApiPath, isPublicReadApiPath } from '../../../apps/api/src/api_cors';
+import { isPublicPostApiPath, isPublicReadApiPath } from '@cuberoot/shared/public-api-paths';
 
 describe('/dev/api endpoint catalog drift', () => {
   it('keeps every curated public endpoint backed by a real public route and public CORS', () => {

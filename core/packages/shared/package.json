@@ -53,6 +53,7 @@
       "./weekly-arena": "runtime-neutral",
       "./googlebot": "node",
       "./dev-preview": "runtime-neutral",
+      "./public-api-paths": "runtime-neutral",
       "./remote-access": "runtime-neutral",
       "./timer/reconstruct/recap": "runtime-neutral",
       "./timer/replay-decode": "runtime-neutral",
@@ -481,6 +482,10 @@
     "./dev-preview": {
       "node": "./dist/dev-preview.js",
       "default": "./src/dev-preview.ts"
+    },
+    "./public-api-paths": {
+      "node": "./dist/public-api-paths.js",
+      "default": "./src/public-api-paths.ts"
     },
     "./timer/reconstruct/recap": {
       "node": "./dist/timer/reconstruct/recap.js",
