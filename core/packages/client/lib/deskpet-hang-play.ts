@@ -128,8 +128,8 @@ function hangCss(loop: HangLoop) {
 }
 type Css = ReturnType<typeof hangCss>;
 const pawCss = (paw: Paw, c: Css): M => paw === 'L'
-  ? mul(mul(T(-201 + c.hbc * 21, -58 + c.hbc * -8), R(c.hbc * 18 + c.hl1 * 5)), S(1 + c.hbc * -.08, 1))
-  : mul(mul(T(40 + c.hbc * 110, -50 + c.hbc * -4), R(c.hbc * -16 + c.hl1 * 5)), S(1.1 + c.hbc * -.18, 1));
+  ? mul(mul(T(-175 + c.hbc * -5, -50 + c.hbc * -16), R(c.hbc * 18 + c.hl1 * 5)), S(1 + c.hbc * -.08, 1))
+  : mul(mul(T(-5 + c.hbc * 155, -50 + c.hbc * -4), R(c.hbc * -16 + c.hl1 * 5)), S(1 + c.hbc * -.08, 1));
 /** Body space (inside the tilt layer) → rig space. */
 const bodyMatrix = (c: Css, swing: number, tilt: number): M =>
   mul(mul(mul(about(JOINT[0], JOINT[1], R(c.hbar)), about(JOINT[0], JOINT[1], R(swing))),

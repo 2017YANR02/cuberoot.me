@@ -14,6 +14,7 @@ import { registerSnowOnsen } from './story-snow-onsen.mjs';
 import { registerCoralClockDandelion } from './stories-coral-clock-dandelion.mjs';
 import { registerVinylCampFan } from './stories-vinyl-camp-fan.mjs';
 import { registerPotteryHoneyBottle } from './stories-pottery-honey-bottle.mjs';
+import { registerArcadeOcean } from './stories-arcade-ocean.mjs';
 import { registerCubeRecital } from './story-cube-recital.mjs';
 import { STORY_DETAILS } from './story-details.mjs';
 
@@ -280,9 +281,10 @@ registerCoralClockDandelion(storyTools);
 registerVinylCampFan(storyTools);
 registerPotteryHoneyBottle(storyTools);
 registerCubeRecital(storyTools);
+registerArcadeOcean(storyTools);
 
 const xml = (s) => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-if (scenes.length !== 50 || new Set(scenes.map(s=>s.id)).size !== 50) throw new Error('Exactly 50 unique stories are required');
+if (scenes.length !== 53 || new Set(scenes.map(s=>s.id)).size !== 53) throw new Error('Exactly 53 unique stories are required');
 const files = new Map();
 const manifest = scenes.map(({id,zh,en,description,descriptionEn,draw,poster},i)=>{
   const file = `${String(i+1).padStart(2,'0')}-${id}.svg`;

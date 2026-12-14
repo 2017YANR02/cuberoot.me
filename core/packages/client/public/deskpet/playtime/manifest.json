@@ -728,5 +728,32 @@
         "en": "Lights brighten along the stand, stars form an arc overhead, and Clawd gives a little closing bow."
       }
     ]
+  },
+  {
+    "file": "51-claw-machine.svg",
+    "zh": "夹到自己",
+    "en": "The claw chooses me",
+    "description": "瞄准小皇冠，爪子却把自己提了起来。还好，落地时戴上了。",
+    "descriptionEn": "The claw picks up the operator. At least the crown lands on the right head.",
+    "duration": 8,
+    "poster": 0.48
+  },
+  {
+    "file": "52-whale.svg",
+    "zh": "鲸背上的月台",
+    "en": "The midnight whale",
+    "description": "搭上鲸鱼末班车，喷水孔把小螃蟹送到星星旁。",
+    "descriptionEn": "A midnight ride on a whale, with a surprise lift to the stars.",
+    "duration": 8,
+    "poster": 0.52
+  },
+  {
+    "file": "53-moon-egg.svg",
+    "zh": "煎个月亮",
+    "en": "Sunny side of the moon",
+    "description": "把满月颠进锅里，翻面，变成一颗会笑的荷包蛋。",
+    "descriptionEn": "Flip a full moon in a skillet and catch a smiling fried egg.",
+    "duration": 8,
+    "poster": 0.56
   }
 ]

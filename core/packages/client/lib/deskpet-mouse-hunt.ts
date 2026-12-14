@@ -13,6 +13,8 @@
 // Nothing here listens to the DOM, captures the pointer, prevents default
 // or moves the system cursor: the host feeds samples and decides gates.
 
+import { restingFeet, pawContour, rearContour, pawAnchor, anchorLimit, wristY } from './deskpet-rootbeast-feet';
+
 export type Point = readonly [number, number];
 export type Joint = [number, number, number, number, number];
 export type Bone = 'L' | 'R' | 'HL' | 'HR';
@@ -44,8 +46,7 @@ export const PX = 320, PY = 520, PS = 0.73;
 // Base poses copied from character.mjs (same numbers, same names).
 const base: BodyPose = {
   yaw: 28, b: [0, 0, 0, 1, 1],
-  L: [-201, -58, 0, 1, 1], R: [40, -50, 0, 1.1, 1],
-  HL: [-116, -70, 0, .8, .8], HR: [213, -84, 0, .9, 1.1],
+  ...restingFeet,
   T: [145, -355, 0, 1, 1], rx: 0, ry: 0, spin: 0, zoom: 1,
 };
 const clone = (p: BodyPose): BodyPose => ({
@@ -92,8 +93,6 @@ const bounds = (points: [number, number][]) => ({
   left: Math.min(...points.map(p => p[0])), right: Math.max(...points.map(p => p[0])),
   top: Math.min(...points.map(p => p[1])), bottom: Math.max(...points.map(p => p[1])),
 });
-// Samples of the traced paw outline used by character.mjs for eye clearance.
-const PAW_CONTOUR: Point[] = [[23.9,-7.2],[36.4,-4.9],[46.3,3],[51.2,14.8],[50.4,27.2],[46.3,39.3],[39.4,50.3],[33.8,60.9],[28.9,72.6],[19,80.9],[6.9,84.7],[-5.6,85.9],[-18.4,85.9],[-30.9,84.3],[-42.2,78.7],[-49.8,68.5],[-50.9,56],[-46.8,43.9],[-39.2,33.7],[-29.4,25.3],[-18.8,18.5],[-7.8,11.7],[2.4,4.2],[11.5,-4.5]];
 
 // Port of character.mjs resolvePose(): paws stay attached to the lower shell
 // band and front paws keep clear of the eyes. Mutates and returns `state`.
@@ -104,10 +103,9 @@ export function resolveBody(state: BodyPose): BodyPose {
     const front = bone === 'L' || bone === 'R';
     const [px, py, rotation, scaleX, rawScaleY] = state[bone];
     const scaleY = Math.min(rawScaleY, 1);
-    const wrist = rotate(front ? 28 * scaleX : 0, front ? 9 * scaleY : 0, rotation);
+    const wrist = rotate(0, front ? wristY * scaleY : 0, rotation);
     const local = rotate(px + wrist[0] - bx, py + wrist[1] + 190 - by, -angle);
-    const localX = Math.max(-v.width / 2 + 30, Math.min(v.width / 2 - 30, local[0] / sx));
-    const localY = Math.max(100, Math.min(155, local[1] / sy));
+    const [localX, localY] = pawAnchor(v.width, front, local[0] / sx, local[1] / sy);
     const anchor = rotate(localX * sx, localY * sy, angle);
     state[bone] = [anchor[0] + bx - wrist[0], anchor[1] + by - 190 - wrist[1], rotation, scaleX, scaleY];
   }
@@ -118,7 +116,7 @@ export function resolveBody(state: BodyPose): BodyPose {
   }))));
   for (const bone of ['L', 'R'] as const) {
     const [px, py, rotation, scaleX, scaleY] = state[bone];
-    const paw = bounds(PAW_CONTOUR.map(([x, y]) => {
+    const paw = bounds(pawContour.map(([x, y]) => {
       const [rx, ry] = rotate(x * scaleX, y * scaleY, rotation);
       return [px + rx, py + ry] as [number, number];
     }));
@@ -134,7 +132,7 @@ export function eyeOverlap(state: BodyPose, bone: 'L' | 'R') {
   if (!v.face) return 0;
   const [bx, by, angle, sx, sy] = state.b;
   const [px, py, rotation, scaleX, scaleY] = state[bone];
-  const paw = bounds(PAW_CONTOUR.map(([x, y]) => { const [rx, ry] = rotate(x * scaleX, y * scaleY, rotation); return [px + rx, py + ry] as [number, number]; }));
+  const paw = bounds(pawContour.map(([x, y]) => { const [rx, ry] = rotate(x * scaleX, y * scaleY, rotation); return [px + rx, py + ry] as [number, number]; }));
   let need = 0;
   for (const eyeX of [-192, 45]) {
     const eye = bounds([-37, 37].flatMap(dx => [-40, 40].map(dy => {
@@ -152,20 +150,15 @@ export function attachLocal(state: BodyPose, bone: Bone, px: number, py: number)
   const v = view(state.yaw, state.sideMin);
   const [bx, by, angle, sx, sy] = state.b;
   const front = bone === 'L' || bone === 'R';
-  const [, , rotation, scaleX, rawScaleY] = state[bone];
-  const wrist = rotate(front ? 28 * scaleX : 0, front ? 9 * Math.min(rawScaleY, 1) : 0, rotation);
+  const [, , rotation, , rawScaleY] = state[bone];
+  const wrist = rotate(0, front ? wristY * Math.min(rawScaleY, 1) : 0, rotation);
   const local = rotate(px + wrist[0] - bx, py + wrist[1] + 190 - by, -angle);
-  return { x: local[0] / sx, y: local[1] / sy, halfWidth: v.width / 2 - 30 };
+  return { x: local[0] / sx, y: local[1] / sy, halfWidth: anchorLimit(v.width, front) };
 }
 
 // ------------------------------------------------------------------ paw outlines
-// <generated-geometry> by work/build-rig.mjs — stroked outer outlines in limb space.
-const OUTLINE_PAW: readonly Point[] = [[-53.01,60.04],[-51.87,52.27],[-48.95,44.95],[-44.99,38.14],[-39.86,32.17],[-33.97,26.93],[-27.66,22.2],[-21.26,17.6],[-14.86,12.99],[-8.46,8.39],[-2.05,3.78],[4.35,-0.83],[10.79,-5.37],[18.12,-8.16],[25.98,-8.65],[33.76,-7.52],[40.9,-4.25],[46.84,0.9],[50.98,7.58],[52.82,15.2],[52.49,23.07],[51.06,30.82],[48.52,38.28],[45.03,45.35],[41.42,52.36],[37.81,59.37],[34.2,66.38],[30.43,73.3],[25.1,79.07],[18.33,83.06],[10.84,85.5],[3.08,86.87],[-4.77,87.62],[-12.66,87.76],[-20.54,87.5],[-28.35,86.46],[-35.89,84.19],[-42.74,80.33],[-48.4,74.86],[-51.81,67.81]];
-const OUTLINE_PAWR: readonly Point[] = [[-54.03,60.43],[-52.87,52.51],[-49.89,45.06],[-45.86,38.12],[-40.63,32.03],[-34.62,26.69],[-28.19,21.87],[-21.67,17.18],[-15.14,12.48],[-8.62,7.79],[-2.09,3.09],[4.43,-1.6],[11,-6.23],[18.47,-9.07],[26.48,-9.58],[34.41,-8.42],[41.69,-5.09],[47.74,0.16],[51.96,6.97],[53.84,14.73],[53.5,22.76],[52.04,30.65],[49.45,38.25],[45.89,45.46],[42.21,52.61],[38.54,59.75],[34.86,66.9],[31.01,73.95],[25.59,79.84],[18.68,83.9],[11.05,86.38],[3.13,87.78],[-4.86,88.54],[-12.9,88.69],[-20.93,88.42],[-28.89,87.36],[-36.58,85.05],[-43.56,81.11],[-49.33,75.55],[-52.81,68.35]];
-const OUTLINE_REAR: readonly Point[] = [[-46.91,23.2],[-46.02,17.95],[-43.62,12.89],[-39.93,8.16],[-35.21,3.82],[-29.85,-0.21],[-23.78,-3.8],[-17.05,-6.86],[-9.46,-8.92],[-1.28,-8.82],[5.92,-6.28],[11.79,-2.57],[16.73,1.67],[21.2,6.13],[25.27,10.74],[29.06,15.44],[32.26,20.32],[34.92,25.33],[37.57,30.34],[40.21,35.36],[42.86,40.37],[45.43,45.4],[46.85,50.61],[46.37,55.87],[42.81,60.61],[36.26,63.75],[28.54,65.62],[20.41,66.57],[12.15,66.71],[3.94,66.12],[-4.07,64.82],[-11.71,62.82],[-18.73,60.03],[-24.94,56.54],[-30.34,52.53],[-35.12,48.22],[-39.12,43.59],[-42.28,38.7],[-44.8,33.66],[-46.5,28.49]];
-const OUTLINE_REARR: readonly Point[] = [[-48.09,24.02],[-47.17,18.64],[-44.71,13.45],[-40.92,8.6],[-36.09,4.15],[-30.59,0.03],[-24.37,-3.65],[-17.47,-6.8],[-9.69,-8.9],[-1.32,-8.8],[6.07,-6.2],[12.08,-2.39],[17.15,1.96],[21.73,6.52],[25.9,11.24],[29.79,16.06],[33.06,21.07],[35.79,26.2],[38.51,31.34],[41.22,36.48],[43.93,41.62],[46.57,46.78],[48.02,52.11],[47.53,57.51],[43.88,62.36],[37.16,65.58],[29.25,67.5],[20.92,68.48],[12.46,68.61],[4.04,68.01],[-4.17,66.68],[-12.01,64.63],[-19.2,61.77],[-25.56,58.19],[-31.1,54.08],[-36,49.66],[-40.1,44.92],[-43.34,39.91],[-45.92,34.74],[-47.66,29.44]];
-// </generated-geometry>
-const outlineOf = (bone: Bone) => bone === 'L' ? OUTLINE_PAW : bone === 'R' ? OUTLINE_PAWR : bone === 'HL' ? OUTLINE_REAR : OUTLINE_REARR;
+const OUTLINE_REARR: Point[] = rearContour.map(([x,y]) => [x * 123 / 120, (y + 12.9) * 123 / 120 - 12.9]);
+const outlineOf = (bone: Bone) => bone === 'HL' ? rearContour : bone === 'HR' ? OUTLINE_REARR : pawContour;
 /** Offset from a limb joint to its painted lowest point for a rotation/scale. */
 export function lowestPoint(bone: Bone, angle: number, sx: number, sy: number) {
   const r = angle * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
@@ -336,10 +329,13 @@ export function mulberry32(seed: number) {
 // lowest point, which differs per paw because the ground has depth.
 interface FootHome { x: number; a: number; sx: number; sy: number; g: number }
 interface Stance { yaw: number; b: Joint; T: Joint; feet: Record<Bone, FootHome> }
+function planted(bone: Bone) {
+  const [x, y, a, sx, sy] = base[bone];
+  return { x, a, sx, sy, g: y + lowestPoint(bone, a, sx, sy).dy };
+}
 const STANCE_REST: Stance = {
   yaw: 28, b: [0, 0, 0, 1, 1], T: [145, -355, 0, 1, 1],
-  feet: { L: { x: -201, a: 0, sx: 1, sy: 1, g: 30 }, R: { x: 40, a: 0, sx: 1.1, sy: 1, g: 39 },
-    HL: { x: -116, a: 0, sx: .8, sy: .8, g: -17 }, HR: { x: 213, a: 0, sx: .9, sy: 1, g: -15 } },
+  feet: { L: planted('L'), R: planted('R'), HL: planted('HL'), HR: planted('HR') },
 };
 const STANCE_LEFT: Stance = {
   yaw: 52, b: [0, -3, -2, 1, .98], T: [188, -318, 24, 1, 1],

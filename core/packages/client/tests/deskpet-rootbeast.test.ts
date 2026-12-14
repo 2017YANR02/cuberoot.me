@@ -4,10 +4,28 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PET_GALLERY } from '@/lib/deskpet-gallery';
+import { lowestPoint, resolveBody, restPose, view } from '@/lib/deskpet-mouse-hunt';
 import { getDeskPetScene, PLAYTIME_SCENES } from '@/lib/deskpet-playtime';
 import { getRootBeastScene, ROOTBEAST_AUTO, ROOTBEAST_COLLECTIONS, ROOTBEAST_FILES, ROOTBEAST_MINI_FILES, ROOTBEAST_RANDOM_SCENES, ROOTBEAST_SCENES, ROOTBEAST_VERSION } from '@/lib/deskpet-rootbeast';
 
 describe('Root Beast animation integration', () => {
+  it('plants matching front paws under the face in both the gallery and the live pet', async () => {
+    const { resolvePose } = await import(pathToFileURL(resolve('scripts/deskpet-rootbeast/character.mjs')).href);
+    const pet = resolveBody(restPose());
+    const idle = resolvePose('rest');
+    for (const bone of ['L', 'R', 'HL', 'HR'] as const) expect(pet[bone]).toEqual(idle[bone]);
+    const floor = (bone: 'L' | 'R') => {
+      const [, y, a, sx, sy] = pet[bone];
+      return y + lowestPoint(bone, a, sx, sy).dy;
+    };
+    expect(floor('L')).toBeCloseTo(floor('R'));
+    expect(pet.L.slice(2)).toEqual(pet.R.slice(2));
+    const { f, tx } = view(pet.yaw);
+    const eyeMidpoint = (-192 + 45) / 2 * f + tx;
+    expect(Math.abs((pet.L[0] + pet.R[0]) / 2 - eyeMidpoint)).toBeLessThan(7);
+    expect(eyeMidpoint - pet.L[0]).toBeLessThan(105);
+  });
+
   it('keeps every gesture on short paws without adding arm or leg connectors', async () => {
     type Pose = { b: number[]; L: number[]; R: number[]; HL: number[]; HR: number[] };
     const { resolvePose } = await import(pathToFileURL(resolve('scripts/deskpet-rootbeast/character.mjs')).href) as {
@@ -42,7 +60,7 @@ describe('Root Beast animation integration', () => {
   });
 
   it('exposes independent loops through the same gallery and pet manifest', () => {
-    expect(ROOTBEAST_SCENES).toHaveLength(51);
+    expect(ROOTBEAST_SCENES).toHaveLength(54);
     expect(new Set(ROOTBEAST_SCENES.map(scene => scene.state)).size).toBe(ROOTBEAST_SCENES.length);
     expect(PET_GALLERY.find(group => group.id === 'rootbeast')?.anims).toEqual(ROOTBEAST_SCENES);
     expect(readdirSync(resolve('public/deskpet/rootbeast')).filter(file => file.endsWith('.svg'))).toHaveLength(ROOTBEAST_SCENES.length);
@@ -105,7 +123,7 @@ describe('Root Beast animation integration', () => {
     expect(ROOTBEAST_COLLECTIONS.map(item => item.id)).toEqual(['daily', 'adventures', 'candidates']);
     const releases = ROOTBEAST_COLLECTIONS.filter(item => item.id !== 'candidates');
     for (const release of releases) expect(release.sceneIds, release.id).toHaveLength(24);
-    expect(ROOTBEAST_COLLECTIONS.find(item => item.id === 'candidates')?.sceneIds).toEqual(['idle', 'walk', 'stretch']);
+    expect(ROOTBEAST_COLLECTIONS.find(item => item.id === 'candidates')?.sceneIds).toEqual(['idle', 'walk', 'stretch', 'aurora', 'sakura', 'airmail']);
     const ids = ROOTBEAST_COLLECTIONS.flatMap(item => item.sceneIds);
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual(ROOTBEAST_SCENES.map(scene => scene.id).sort());
@@ -113,7 +131,7 @@ describe('Root Beast animation integration', () => {
   });
 
   it('ships real turning layers and detached edge pieces wherever a puzzle appears', () => {
-    for (const id of ['inspection', 'cubing', 'pop', 'teaching', 'cube-pop']) {
+    for (const id of ['inspection', 'cubing', 'pop', 'teaching', 'cube-pop', 'aurora']) {
       const scene = getRootBeastScene(`rootbeast:${id}`)!;
       const svg = readFileSync(resolve('public/deskpet/rootbeast', scene.file), 'utf8');
       expect(svg, id).toContain('data-turning-cube="U"');

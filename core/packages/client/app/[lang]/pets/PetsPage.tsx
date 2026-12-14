@@ -5,17 +5,20 @@ import { installedPetAvailable } from '@/lib/installed-content';
 import { useEffect, useState } from 'react';
 import { useQueryState, parseAsString } from 'nuqs';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Heart, Sparkles, Share2, Check, Lock, ArrowUpRight } from '@app-foundation/icons/lucide';
+import { Share2, ArrowUpRight } from '@app-foundation/icons/lucide';
+import { CompactSelect } from '@/components/CompactSelect';
 import AppLink from '@/components/AppLink';
 import PageBackLink from '@/components/PageBackLink';
 import DeskPetHome from '@/components/DeskPetHome';
+import RootBeast3D from '@/components/RootBeast3D';
+import { getRootBeastScene } from '@/lib/deskpet-rootbeast';
 import DeskPetGallery from '@/components/DeskPetGallery';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { getDeskPetCatalog } from '@/lib/deskpet-api';
 import { THEMES, THEME_IDS, type ThemeId } from '@/lib/deskpet-themes';
 import { resolveDeskPets, type DeskPetCatalog } from '@cuberoot/shared/deskpet';
-import { getDeskPetScene } from '@/lib/deskpet-playtime';
+import { galleryItem } from '@/lib/deskpet-gallery';
 import { tr, useLang } from '@/i18n/tr';
 import './pets.css';
 
@@ -48,40 +51,65 @@ export default function PetsPage({ gallery = false }: { gallery?: boolean }) {
   const pet=choices.find(p=>p.id===petId) ?? choices[0];
   const route=gallery?'/pets/gallery':'/pets';
   const query=new URLSearchParams({pet:pet?.id ?? 'rootbeast'});
-  const sharedScene=getDeskPetScene(scene);
-  if(gallery && sharedScene?.character===pet?.id && scene)query.set('scene',scene);
+  const sharedScene = gallery && pet && scene ? galleryItem(pet.id, scene) : undefined;
+  if(sharedScene && scene)query.set('scene',scene);
   if(gallery && collection!=='all')query.set('collection',collection);
   const shareUrl=`https://cuberoot.me${lang==='zh'?'/zh':''}${route}?${query}`;
   const share=async()=>{
     try {
-      if(navigator.share)await navigator.share({title:gallery && sharedScene?.character===pet?.id && sharedScene ? tr(sharedScene) : tr({zh:'来认识我的小伙伴',en:'Meet my little companion'}),url:shareUrl});
+      if(navigator.share)await navigator.share({title:sharedScene ? tr(sharedScene) : tr({zh:'来认识我的小伙伴',en:'Meet my little companion'}),url:shareUrl});
       else setShareFailed(!await copy(shareUrl));
     } catch(error){if(!(error instanceof DOMException && error.name==='AbortError'))setShareFailed(true);}
   };
   useEffect(()=>{setShareFailed(false);},[petId,scene,collection]);
+  const changePet = (id: ThemeId) => {
+    if (id === pet?.id) return;
+    void setPetId(id);
+    void setCollection('all');
+    if (scene) void setScene(null, { history: 'replace' });
+  };
+  const picker = (owned?: string[]) => pet && (
+    <h1 className="pets-name">
+      <CompactSelect<ThemeId> unstyledTrigger showArrow align="center" keyboardListNavigation
+        popupClassName="pets-roster" ariaLabel={tr({ zh: '切换伙伴', en: 'Switch companion' })}
+        valueText={tr(pet.label)} label={tr(pet.label)} value={pet.id} onChange={changePet}
+        items={choices.map(choice => {
+          const status = choice.locked ? tr({zh:'未开放', en:'Preview only'})
+            : owned?.includes(choice.id) ? tr({zh:'已领养', en:'Adopted'})
+            : !gallery && owned ? tr({zh:'可领养', en:'Available'}) : '';
+          return { value: choice.id, label: <span className="pets-choice">
+            {choice.id === 'rootbeast' ? <span className="pets-rootbeast-thumb"><RootBeast3D still clip={getRootBeastScene('rootbeast:idle')!}/></span>
+              : <img alt="" src={choice.thumb} style={{ transform: `scale(${choice.thumbScale ?? 1})` }}/>}
+            {tr(choice.label)}{status && <small>{status}</small>}
+          </span> };
+        })}
+        footer={close => <AppLink className="pets-account" href="/account" onClick={close} prefetch={false}>
+          {tr({zh:'我的账号',en:'My account'})}<ArrowUpRight size={14}/>
+        </AppLink>}
+      />
+    </h1>
+  );
+  const shareButton = <button className="pets-share" type="button" onClick={() => void share()} disabled={!pet}>
+    {copied ? <CopySuccessIcon size={17}/> : <Share2 size={17}/>}
+    <span role="status">{copied ? tr({zh:'已复制',en:'Copied'}) : tr({zh:'分享',en:'Share'})}</span>
+  </button>;
   return <main className="pets-page">
-    <header className="pets-header">
+    {!sharedScene && <header className="pets-header">
       <PageBackLink />
       <nav aria-label={tr({zh:'宠物导航',en:'Pet navigation'})}>
-        <AppLink className="pets-nav-action" href={`/pets?pet=${pet?.id ?? 'rootbeast'}`} prefetch={false} aria-current={!gallery?'page':undefined}><Heart size={15}/>{tr({zh:'领养与陪伴',en:'Adopt & care'})}</AppLink>
-        <AppLink className="pets-nav-action" href={`/pets/gallery?pet=${pet?.id ?? 'rootbeast'}`} prefetch={false} aria-current={gallery?'page':undefined}><Sparkles size={15}/>{tr({zh:'宠物图鉴',en:'Gallery'})}</AppLink>
-        <button className="pets-nav-action" type="button" aria-label={tr({zh:'分享',en:'Share'})} onClick={()=>void share()} disabled={!pet}>{copied?<CopySuccessIcon size={16} />:<Share2 size={16}/>}<span role="status">{copied?tr({zh:'已复制',en:'Copied'}):tr({zh:'分享',en:'Share'})}</span></button>
+        <AppLink href={`/pets?pet=${pet?.id ?? petId}`} prefetch={false} aria-current={!gallery?'page':undefined}>{tr({zh:'陪伴',en:'Companion'})}</AppLink>
+        <AppLink href={`/pets/gallery?pet=${pet?.id ?? petId}`} prefetch={false} aria-current={gallery?'page':undefined}>{tr({zh:'图鉴',en:'Gallery'})}</AppLink>
       </nav>
-    </header>
-    <div className="pets-heading"><span>{gallery?tr({zh:'每个小动作，都值得收藏',en:'THE LITTLE THINGS'}):tr({zh:'陪伴，是每天的小事',en:'A FRIEND, EVERY DAY'})}</span><h1>{gallery?tr({zh:'每一个小表情，都有故事。',en:'A little expression. A little story.'}):tr({zh:'让日常，多一点陪伴。',en:'A little friend for everyday life.'})}</h1>
-      <p>{gallery?tr({zh:'挑一段喜欢的，送给今天想起的人。',en:'Find a favorite moment. Share it with someone on your mind.'}):tr({zh:'领养、互动、一起长大。',en:'Adopt. Play. Grow together.'})}</p></div>
+      {shareButton}
+    </header>}
     {shareFailed && <label className="pets-share-fallback">{tr({zh:'复制这个链接分享',en:'Copy this link to share'})}<input className="pets-share-url" readOnly value={shareUrl} onFocus={e=>e.currentTarget.select()}/></label>}
     {failed && !catalog ? <div className="pets-empty" role="alert"><p>{tr({zh:'宠物加载失败，请重试。',en:'Could not load the pets. Please try again.'})}</p><button className="pet-primary pets-retry-action" onClick={()=>setRetry(v=>v+1)} type="button">{tr({zh:'再试一次',en:'Try again'})}</button></div>
       : !catalog ? <div className="pets-loading" role="status"><Spinner/>{tr({zh:'正在加载宠物…',en:'Loading pets…'})}</div>
       : !pet ? <p className="pets-empty">{tr({zh:'新的小伙伴还在准备中。',en:'New companions are on their way.'})}</p>
-      : <>
-        {gallery && <div className="pets-roster" aria-label={tr({zh:'选择宠物',en:'Choose a pet'})}>{choices.map(p=><button className="pets-roster-option" type="button" key={p.id} aria-pressed={p.id===pet.id} onClick={()=>{void setPetId(p.id);void setScene(null);void setCollection('all');}}><span className="pets-roster-art"><img src={p.thumb} alt="" style={{transform:`scale(${p.thumbScale??1})`}}/></span><span>{tr(p.label)}</span>{p.locked&&<Lock size={13}/>}</button>)}</div>}
-        {gallery ? <DeskPetGallery character={pet.id} characters={choices} selected={scene} setSelected={value=>void setScene(value)} collectionId={collection} setCollectionId={value=>void setCollection(value)}/>
-          : <DeskPetHome key={pet.id} character={pet.id} label={pet.label} locked={pet.locked}/>}
-        {!gallery && <section className="pets-meet"><div className="pets-section-title"><h2>{tr({zh:'认识小伙伴',en:'Meet the companions'})}</h2><AppLink href="/pets/gallery" prefetch={false}>{tr({zh:'探索图鉴',en:'Explore the gallery'})}<ArrowUpRight size={14}/></AppLink></div>
-          <div className="pets-roster" aria-label={tr({zh:'选择宠物',en:'Choose a pet'})}>{choices.map(p=><button className="pets-roster-option" type="button" key={p.id} aria-pressed={p.id===pet.id} onClick={()=>void setPetId(p.id)}><span className="pets-roster-art"><img src={p.thumb} alt="" style={{transform:`scale(${p.thumbScale??1})`}}/></span><span>{tr(p.label)}</span>{p.locked?<Lock size={13}/>:p.id===pet.id?<Check size={14}/>:<Heart size={14}/>}</button>)}</div>
-        </section>}
-      </>}
-    <footer className="pets-footer"><span>CubeRoot companions</span><AppLink href="/account" prefetch={false}>{tr({zh:'我的账号',en:'My account'})}<ArrowUpRight size={12}/></AppLink></footer>
+      : gallery ? <DeskPetGallery character={pet.id} characters={choices} selected={scene}
+          picker={picker()} shareButton={shareButton} locked={pet.locked}
+          setSelected={value => void setScene(value, scene ? { history: 'replace' } : undefined)}
+          collectionId={collection} setCollectionId={value => void setCollection(value)}/>
+        : <DeskPetHome key={pet.id} character={pet.id} label={pet.label} locked={pet.locked} picker={picker}/>}
   </main>;
 }

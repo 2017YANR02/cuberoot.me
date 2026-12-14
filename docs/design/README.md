@@ -15,6 +15,7 @@
 ## 文档与登记
 
 - [网站主导航与子页面接入](site-navigation.md)
+- [根号兽形象与动作规范](rootbeast-character.md)
 
 - [BP generated artwork](bp-generated-artwork.md)
 - [CubeRoot 连续圆角接入跟踪](continuous-corners.md)

@@ -1,0 +1,74 @@
+.deskpet-gallery{position:relative;width:100%;
+  background:transparent;padding:0;}
+/* anchored-panel: clamped (CompactSelect body portal and visualViewport bounds) */
+.deskpet-gallery-collection-menu{z-index:100050;}
+.deskpet-gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));
+  gap:24px 18px;}
+.deskpet-gallery figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:0;padding:0;}
+/* square media cell; clips per-group scale (sprites are authored small with motion
+   headroom) so a zoomed figure can't bleed onto its caption or neighbours. */
+.deskpet-gallery-media{position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;display:flex;}
+.deskpet-gallery-media img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;}
+.deskpet-gallery section[data-pixel=false] img{image-rendering:auto;}
+/* A faint silhouette edge keeps dark paws and tails readable without a backdrop. */
+.deskpet-gallery section[data-light=true] .deskpet-gallery-media img{
+  filter:drop-shadow(0 0 .5px var(--foreground));}
+/* color-scheme:normal stops the object inheriting the page color-scheme (light dark);
+   otherwise Chrome paints the embedded SVG doc an opaque white canvas on OS-light
+   machines (visible as white tiles behind the clouds in dark mode). */
+.deskpet-gallery-media object{width:100%;height:100%;pointer-events:none;color-scheme:normal;}
+.deskpet-gallery figcaption{font-size:14px;color:var(--muted-foreground);text-align:center;line-height:1.2;
+  margin-top:4px;}
+.deskpet-gallery-tile{display:flex;flex-direction:column;width:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;cursor:pointer;color:inherit;font:inherit;}
+.deskpet-gallery-tile figure{width:100%;}
+.deskpet-gallery-tile figcaption{width:100%;padding:0;text-align:center;line-height:1.5;}
+.deskpet-gallery-scene-name{display:block;font-weight:500;color:var(--foreground);}
+.deskpet-gallery-tile:hover .deskpet-gallery-scene-name{color:var(--accent);}
+
+.deskpet-story{max-width:520px;margin:0 auto;text-align:center;}
+.deskpet-story-art{position:relative;display:block;width:100%;height:min(47svh,94vw,455px);touch-action:pan-y pinch-zoom;color-scheme:normal;}
+.deskpet-story-art object{width:100%;height:100%;pointer-events:none;}
+/* Keep the controllable SVG visible while a real image supplies the native save menu. */
+.deskpet-gallery .deskpet-save-image{position:absolute;inset:0;width:100%;height:100%;opacity:0;object-fit:contain;}
+.deskpet-gallery .deskpet-story h1{font-size:1.2rem;color:var(--foreground);margin:12px 0 8px;}
+.deskpet-story p{font-size:.88rem;line-height:1.6;color:var(--muted-foreground);margin:0 0 12px;}
+.deskpet-story-details{margin:22px 0 0;}
+.deskpet-story-details h4{margin:0 0 8px;font-size:14px;font-weight:500;color:var(--foreground);}
+.deskpet-story-details ul{margin:0;padding-left:1.2em;display:grid;gap:7px;font-size:14px;line-height:1.6;color:var(--muted-foreground);}
+.deskpet-story-details li::marker{color:var(--accent);}
+.deskpet-story input{width:100%;accent-color:var(--accent);cursor:pointer;}
+.deskpet-story-controls{display:flex;justify-content:center;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:14px 0;}
+.deskpet-story-controls button,.deskpet-story-controls a{display:inline-flex;align-items:center;gap:6px;padding:8px 0;min-height:44px;border:0;background:transparent;
+  color:var(--foreground);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap;text-decoration:none;}
+.deskpet-story-controls button:hover{color:var(--accent);}
+.deskpet-story-controls button:disabled{opacity:.4;cursor:default;}
+.deskpet-story-controls.deskpet-story-playback{gap:8px;}
+.deskpet-story-playback button{justify-content:center;min-width:44px;min-height:44px;}
+.deskpet-story-controls .deskpet-download{align-self:center;}
+.deskpet-download .compact-select-current{display:inline-flex;align-items:center;gap:6px;}
+.deskpet-story-controls .deskpet-story-perform{color:var(--accent);font-weight:600;}
+@media (max-width:480px){
+  .deskpet-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(126px,1fr));}
+  .deskpet-gallery{padding:0;}
+}
+
+.deskpet-gallery-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:clamp(16px,4svh,40px) 0 18px;}
+.deskpet-gallery-filters .compact-select{align-self:center;}
+.deskpet-gallery-filters>.compact-select{color:var(--muted-foreground);font-size:14px;}
+.deskpet-gallery-tile:focus-visible .deskpet-gallery-scene-name{color:var(--accent);}
+.deskpet-gallery .deskpet-story-back {display:flex;align-items:center;justify-content:center;width:44px;height:44px;background:none;border:0;color:var(--foreground);cursor:pointer;}
+.deskpet-story .deskpet-story-art>img:not(.deskpet-save-image){width:100%;height:100%;object-fit:contain;}
+.deskpet-story .deskpet-story-controls{margin:6px 0;gap:clamp(12px,4vw,30px);}
+.deskpet-story .deskpet-story-controls button,.deskpet-story .deskpet-story-controls a{font-size:14px;min-width:44px;}
+.deskpet-story .deskpet-story-details{text-align:left;}
+.deskpet-story input[type=range]{height:24px;margin:0;}
+.deskpet-story .deskpet-story-actions{display:flex;justify-content:center;gap:24px;}
+.deskpet-story-actions .compact-select-current{display:inline-flex;align-items:center;gap:6px;}
+.deskpet-story .deskpet-story-caption{font-size:14px;line-height:1.6;min-height:3.2em;text-wrap:balance;margin:0 0 5px;}
+@media(max-width:480px){.deskpet-gallery-grid{gap:18px 12px;}.deskpet-gallery-filters{margin-top:16px}}
+
+.deskpet-story .deskpet-view-reset {
+  display:block;margin:0 auto 10px;padding:6px;background:none;border:0;
+  color:var(--muted-foreground);font:inherit;font-size:.8rem;cursor:pointer;
+}
+.deskpet-story .deskpet-view-reset:hover { color:var(--foreground); }

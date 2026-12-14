@@ -508,5 +508,35 @@
     "descriptionEn": "An edge pops out after two turns. Catch it and give you a sheepish look.",
     "duration": 3.4,
     "poster": 0.6
+  },
+  {
+    "id": "aurora",
+    "file": "52-aurora.svg",
+    "zh": "拧亮极光",
+    "en": "Northern lights",
+    "description": "拧好最后一层，山谷上空亮起了极光。",
+    "descriptionEn": "The last turn lights up the sky above a snowy valley.",
+    "duration": 4.6,
+    "poster": 0.62
+  },
+  {
+    "id": "sakura",
+    "file": "53-sakura.svg",
+    "zh": "花粉喷嚏",
+    "en": "Petal sneeze",
+    "description": "一片花瓣在鼻尖挠痒。阿嚏！满树樱花都飞了起来。",
+    "descriptionEn": "A petal tickles a nose. One sneeze sets the whole tree dancing.",
+    "duration": 4.2,
+    "poster": 0.68
+  },
+  {
+    "id": "airmail",
+    "file": "54-airmail.svg",
+    "zh": "星际邮差",
+    "en": "Star mail",
+    "description": "趴上长翅膀的信封，绕过土星，把一颗心送给你。",
+    "descriptionEn": "A winged envelope loops past Saturn with a heart for you.",
+    "duration": 4.8,
+    "poster": 0.55
   }
 ]

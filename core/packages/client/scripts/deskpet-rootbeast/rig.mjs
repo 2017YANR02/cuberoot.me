@@ -16,12 +16,15 @@ export const defs = Object.entries(meta.parts).map(([name, size]) => {
   const source = readFileSync(join(here, 'parts', `${name}.svg`), 'utf8');
   const inner = source.match(/<svg\b[^>]*>([\s\S]*)<\/svg>/)?.[1];
   if (!inner || /<(?:image|script|foreignObject)\b/.test(inner)) throw Error(`Invalid traced part: ${name}`);
-  const symbol = (id, art) => `<symbol id="rb-${id}" viewBox="0 0 ${size.width} ${size.height}">${art}</symbol>`;
+  const symbol = (id, art) => `<symbol id="rb-${id}"${id === 'rear' ? ' overflow="visible"' : ''} viewBox="0 0 ${size.width} ${size.height}">${art}</symbol>`;
   // Detach the original smile and the eye silhouette from the actual traced
   // paths. Neither gaze nor expression is baked into the shell any longer.
   if (name === 'body') {
     const paths = [...inner.matchAll(/<path\b[^>]*\/>/g)].map(match => match[0]);
-    return symbol(name, inner) + symbol('shell', paths.filter((_, i) => i !== 15).join(''));
+    const inkFill = `fill="${ink}"`.toLowerCase();
+    const shell = paths.filter(path => !path.toLowerCase().includes(inkFill));
+    if (paths.length - shell.length !== 1) throw Error('Only the smile should use ink in the Root Beast body');
+    return symbol(name, inner) + symbol('shell', shell.join(''));
   }
   if (name === 'eye') {
     const outline = inner.match(/<path\b[^>]*\/>/)[0];

@@ -15,7 +15,7 @@ vi.mock('@/components/AppLink', () => ({ default: () => null }));
 vi.mock('@/components/HomeLink', () => ({ default: () => null }));
 vi.mock('@/components/DeskPetHome', () => ({ default: () => null }));
 vi.mock('@/components/Spinner/Spinner', () => ({ Spinner: () => null }));
-vi.mock('@/components/DeskPetGallery', () => ({ default: ({ character }: { character: string }) => createElement('div', { 'data-gallery': character }) }));
+vi.mock('@/components/DeskPetGallery', () => ({ default: ({ character, picker }: { character: string; picker: import('react').ReactNode }) => createElement('div', { 'data-gallery': character }, picker) }));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -78,7 +78,10 @@ it('retains loaded content after a failed background refresh and accepts newer v
   getCatalog.mockResolvedValueOnce({ revision: 2, entries: [{ id: 'rootbeast', removed: true, locked: false }] });
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(host.querySelector('[data-gallery]')?.getAttribute('data-gallery')).toBe('clawd');
-  expect(host.querySelector('.pets-roster')?.textContent).not.toContain('Root Beast');
+  await act(async () => host.querySelector<HTMLButtonElement>('.pets-name button')!.click());
+  const choices = document.querySelector('.pets-roster')!;
+  expect(choices.textContent).toContain('Clawd');
+  expect(choices.textContent).not.toContain('Root Beast');
 });
 
 it('ignores responses after unmount and removes polling and focus listeners', async () => {

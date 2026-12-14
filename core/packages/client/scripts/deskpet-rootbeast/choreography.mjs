@@ -31,7 +31,24 @@ const runPoses = Array.from({ length: 4 * gallop.length + 1 }, (_, index) => {
     T: [193, -304 + beat.pitch, beat.tail, 1, 1],
   }, 'linear'];
 });
+const holdPuzzle = { yaw: 12, L:[-142,-54,-24,1,1], R:[86,-54,26,1,1] };
 export const choreography = {
+  aurora: plan([
+    [0,'sit',holdPuzzle],[13,'sit',{...holdPuzzle,L:[-166,-75,-49,1,1]}],[23,'sit',holdPuzzle],
+    [34,'sit',{...holdPuzzle,R:[106,-78,53,1,1]}],[42,'sit',holdPuzzle],[52,'sit',{...holdPuzzle,yaw:18,b:[0,6,6,.94,1]}],
+    [73,'sit',{...holdPuzzle,yaw:5,b:[0,8,-5,.94,1]}],[91,'sit',holdPuzzle],
+  ],faces([0,'focus'],[43,'surprise'],[66,'happy'],[89,'focus']),[[0,0,8],[42,1,7],[48,10,-12],[70,-10,-10],[90,0,8]]),
+  sakura: plan([
+    [0,'rest'],[21,'rest',{yaw:33,spin:-3}],[38,'rest'],[46,'rest',{b:[0,-12,2,1,1.03]}],
+    [51,'low',{yaw:24}],[57,'air',{ry:-21}],[66,'low'],[76,'rest'],[89,'rest',{yaw:24}],
+  ],faces([0,'neutral'],[32,'focus'],[43,'worried'],[49,'sleep'],[53,'surprise'],[68,'laugh'],[86,'wink'],[95,'neutral']),
+    [[0,-4,-7],[22,-10,-7],[38,0,7],[55,0,1],[69,8,-9],[89,-7,-7],[100,-4,-7]]),
+  airmail: plan([
+    [0,'rest',{yaw:16}],[28,'rest',{yaw:32,T:[145,-355,21,1,1]}],
+    [41,'rest',{yaw:23,L:[-205,-89,70,1,1]}],[51,'rest',{yaw:18,L:[-183,-66,37,1,1]}],
+    [62,'rest',{yaw:18,L:[-205,-89,71,1,1]}],[77,'rest',{yaw:21}],[95,'rest',{yaw:16}],
+  ],faces([0,'happy'],[19,'neutral'],[38,'wink'],[50,'happy'],[74,'laugh'],[87,'happy']),
+    [[0,0,2],[19,-10,-10],[42,-7,3],[60,-4,-6],[84,4,2],[100,0,2]]),
   run: plan(runPoses, faces([0,'happy']), [[0,-8,0],[100,-8,0]]),
   'cube-pop': plan([
     [0,'sit',{yaw:18,L:[-117,-47,-45,1,1],R:[110,-47,45,1,1]}],
@@ -86,7 +103,7 @@ export const choreography = {
   teaching: plan([[0,'stand',{yaw:32}],[24,'stand',{yaw:55,L:reachLeft}],[45,'stand',{yaw:2,R:[181,-61,-85,1,1]}],[65,'stand',{yaw:50,L:[-181,-61,85,.95,1.1]}],[85,'bow']],faces([0,'happy'],[20,'focus'],[46,'wink'],[67,'happy'],[100,'happy']),[[0,-9,-9],[33,-10,-6],[48,0,0],[68,-10,-8],[90,0,0]]),
   "bubblegum": plan([[0,"sit"],[20,"sit",{"b":[0,19,-3,0.96,0.97]}],[50,"sit",{"b":[0,21,-4,0.98,0.95]}],[56,"sit",{"b":[0,21,-4,0.98,0.95]},"linear"],[61,"sit",{"b":[0,10,7,0.94,1],"L":[-176,-161,-60,1,1],"R":[154,-164,60,1,1]},"ease-out"],[71,"sit",{"b":[0,23,-2,0.94,0.97]}],[83,"sit"],[100,"sit"]],faces([0,"happy"],[15,"focus"],[57,"surprise"],[70,"shy"],[82,"laugh"],[94,"happy"]),[[0,0,5],[27,-2,6],[55,-2,6],[59,0,0],[80,0,0],[100,0,5]],"鼓起泡泡，啪的一声缩缩肩，愣一下，再害羞地笑起来。","Blow a bubble, flinch at the pop, pause in surprise, then giggle."),
   "fishing": plan([[0,"sit",{"yaw":38,"L":[-170,-147,-47,1,1]}],[20,"sit",{"yaw":38,"b":[10,18,4,0.94,0.97],"L":[-170,-157,-42,1,1]}],[34,"sit",{"yaw":38,"b":[12,20,7,0.94,0.97],"L":[-170,-157,-42,1,1]}],[43,"sit",{"yaw":38,"b":[-7,8,-9,0.94,1],"L":[-173,-193,15,1,1]}],[55,"sit",{"yaw":38,"b":[-4,14,-5,0.94,0.98],"L":[-173,-193,15,1,1]}],[77,"sit",{"yaw":38,"L":[-173,-183,10,1,1]}],[91,"sit",{"yaw":38,"L":[-170,-147,-47,1,1]}]],faces([0,"focus"],[38,"surprise"],[56,"worried"],[69,"laugh"],[88,"happy"],[100,"focus"]),[[0,-8,7],[30,-8,7],[45,-8,-5],[68,-7,-4],[90,-8,7],[100,-8,7]],"耐心等一会，轻轻提竿，发现钓到小虫后忍不住笑。","Wait patiently, lift the rod, and smile at the little bug on the line."),
-  skateboard: plan([[0,0],[20,-6],[45,-6],[65,6],[84,6],[100,0]].map(([at,lean])=>[at,'stand',{yaw:28,b:[lean,-35,lean,.93,1],HL:[-94,-53,0,.98,1.18],HR:[106,-53,0,.98,1.18],L:[-185,-203,78+lean,.94,1],R:[179,-201,-78+lean,.94,1],T:[145,-343,-lean*2,.9,.9]}]),faces([0,'happy'],[28,'proud'],[76,'happy'],[100,'happy']),[[0,-8,0],[23,-10,-2],[56,7,-2],[83,0,0],[100,-8,0]],'双脚站稳滑板，前爪张开保持平衡，身体和尾巴跟着转弯轻摆。','Keep both feet planted on the board, spread the front paws for balance, and lean gently through each turn.'),
+  skateboard: plan([[0,0],[20,-6],[45,-6],[65,6],[84,6],[100,0]].map(([at,lean])=>[at,'stand',{yaw:28,b:[lean,-12,lean,.93,1],HL:[-94,-61,0,.98,1],HR:[106,-64,0,.98,1],L:[-185,-203,78+lean,.94,1],R:[179,-201,-78+lean,.94,1],T:[145,-343,-lean*2,.9,.9]}]),faces([0,'happy'],[28,'proud'],[76,'happy'],[100,'happy']),[[0,-8,0],[23,-10,-2],[56,7,-2],[83,0,0],[100,-8,0]],'双脚站稳滑板，前爪张开保持平衡，身体和尾巴跟着转弯轻摆。','Keep both feet planted on the board, spread the front paws for balance, and lean gently through each turn.'),
   box: plan([[0,'curl'],[24,'low',{ry:50,zoom:.85}],[43,'stand',{L:[-183,-35,80,1,1],R:[169,-34,-80,1,1]}],[59,'stand',{yaw:8}],[76,'stand',{yaw:45}],[90,'curl']],faces([0,'sleep'],[32,'surprise'],[54,'worried'],[77,'wink'],[100,'sleep']),[[0,0,0],[44,-10,0],[60,10,0],[78,0,0],[100,0,0]]),
   soda: plan([[0,'sit'],[24,'sit',{yaw:45,b:[13,10,12,.92,1],L:[-167,-147,-81,1,1]}],[40,'sit',{b:[0,20,0,1.05,.95]}],[50,'air',{ry:-38,L:[-170,-173,-72,1,1],R:[140,-175,71,1,1]}],[66,'sit',{b:[0,20,-7,.94,.97]}],[82,'sit',{L:[-173,-133,-85,1,1]}]],faces([0,'happy'],[24,'surprise'],[49,'surprise'],[68,'shy'],[88,'laugh'],[100,'happy']),[[0,-10,8],[27,-10,3],[48,0,-5,.8],[70,8,0],[89,0,0],[100,-10,8]]),
   'paper-plane': plan([[0,'kneel'],[20,'stand',{yaw:48,L:[-181,-61,55,1,1]}],[35,'stand',{yaw:45,L:reachLeft}],[51,'stand',{yaw:8,b:[0,-66,-12,.84,1]}],[67,'back',{yaw:152}],[81,'side',{yaw:69}],[93,'sit']],faces([0,'focus'],[25,'happy'],[49,'surprise'],[82,'wink'],[100,'focus']),[[0,-10,0],[28,-11,-9],[43,0,-12],[58,11,-9],[77,9,2],[100,-10,0]]),

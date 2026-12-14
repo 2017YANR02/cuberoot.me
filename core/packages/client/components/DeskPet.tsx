@@ -2293,7 +2293,7 @@ export default function DeskPet() {
           className="clawd-deskpet-hit"
           ref={hitRef}
           aria-hidden
-          title={petOnly ? t('打开宠物页 / 拖动', 'Open pet page · drag') : t('点我搜索 / 拖动', 'click to search · drag')}
+          title={petOnly ? t('打开宠物页 / 拖动', 'Open pet page, drag') : t('点我搜索 / 拖动', 'click to search, drag')}
           onPointerEnter={petOnly ? undefined : warmDeskPetSearch}
           onContextMenu={(e) => e.preventDefault()}
         />

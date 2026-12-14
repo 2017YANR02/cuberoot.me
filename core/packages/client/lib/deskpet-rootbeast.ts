@@ -3,7 +3,7 @@ import motionManifest from '../public/deskpet/rootbeast-motion/manifest.json';
 
 // One generated manifest supplies the theme, gallery, and story durations.
 export const ROOTBEAST_BASE = '/deskpet/rootbeast/';
-export const ROOTBEAST_VERSION = '15';
+export const ROOTBEAST_VERSION = '21';
 export const ROOTBEAST_SCENES = manifest.map(scene => ({
   ...scene,
   character: 'rootbeast' as const,
@@ -30,7 +30,7 @@ export const ROOTBEAST_COLLECTIONS = [
       'skateboard', 'paper-plane', 'puddle', 'balloon', 'butterfly', 'paper-boat', 'portal', 'cube-pop',
     ],
   },
-  { id: 'candidates', zh: '候选', en: 'Candidates', sceneIds: ['idle', 'walk', 'stretch'] },
+  { id: 'candidates', zh: '候选', en: 'Candidates', sceneIds: ['idle', 'walk', 'stretch', 'aurora', 'sakura', 'airmail'] },
 ];
 
 export function getRootBeastScene(state: unknown) {
@@ -72,7 +72,7 @@ export const ROOTBEAST_RANDOM_SCENES = ROOTBEAST_SCENES.filter(scene => !interac
 // One-shot transitions (edge cling, exits, entrance). They are not gallery
 // scenes; each plays once and holds its last frame until the pet moves on.
 export const ROOTBEAST_MOTION_BASE = '/deskpet/rootbeast-motion/';
-export const ROOTBEAST_MOTION_VERSION = '9';
+export const ROOTBEAST_MOTION_VERSION = '15';
 export const ROOTBEAST_MOTION = motionManifest.map(clip => ({
   ...clip,
   src: `${ROOTBEAST_MOTION_BASE}${clip.file}?v=${ROOTBEAST_MOTION_VERSION}`,

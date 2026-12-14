@@ -1,10 +1,12 @@
 // The approved VTracer outlines are the skin; this rig owns articulation.
 // Turns continuously deform the complete traced shell. No
 // bitmap frames, perspective-flattened screenshot, or runtime script is used.
+import { restingFeet, pawContour, pawAnchor, wristY } from '../../lib/deskpet-rootbeast-feet.ts';
+
 const base = {
   yaw: 28, b: [0, 0, 0, 1, 1],
-  L: [-201, -58, 0, 1, 1], R: [40, -50, 0, 1.1, 1],
-  HL: [-116, -70, 0, .8, .8], HR: [213, -84, 0, .9, 1.1],
+  // Centre the planted pair on the projected face, not on the whole shell.
+  ...restingFeet,
   T: [145, -355, 0, 1, 1], rx: 0, ry: 0, spin: 0, zoom: 1,
 };
 export const poses = {
@@ -48,11 +50,6 @@ const rotate = (x, y, angle) => {
   const radians = angle * Math.PI / 180;
   return [x * Math.cos(radians) - y * Math.sin(radians), x * Math.sin(radians) + y * Math.cos(radians)];
 };
-// Samples of the approved traced paw outline in its 104×109 use viewport.
-// Rotating an empty rectangular viewport exaggerated eye collisions and
-// pushed the real paw away from its body, especially in curled poses.
-const pawContour = [[23.9,-7.2],[36.4,-4.9],[46.3,3],[51.2,14.8],[50.4,27.2],[46.3,39.3],[39.4,50.3],[33.8,60.9],[28.9,72.6],[19,80.9],[6.9,84.7],[-5.6,85.9],[-18.4,85.9],[-30.9,84.3],[-42.2,78.7],[-49.8,68.5],[-50.9,56],[-46.8,43.9],[-39.2,33.7],[-29.4,25.3],[-18.8,18.5],[-7.8,11.7],[2.4,4.2],[11.5,-4.5]];
-
 // Resolve the same pose for paws, connectors and props. Keep the full eye
 // region clear even while blinking; expression changes must not move a hand.
 export function resolvePose(name, change = {}) {
@@ -66,10 +63,9 @@ export function resolvePose(name, change = {}) {
     const front = bone === 'L' || bone === 'R';
     const [px, py, rotation, scaleX, rawScaleY] = state[bone];
     const scaleY = Math.min(rawScaleY, 1);
-    const wrist = rotate(front ? 28 * scaleX : 0, front ? 9 * scaleY : 0, rotation);
+    const wrist = rotate(0, front ? wristY * scaleY : 0, rotation);
     const local = rotate(px + wrist[0] - bx, py + wrist[1] + 190 - by, -angle);
-    const localX = Math.max(-v.width / 2 + 30, Math.min(v.width / 2 - 30, local[0] / sx));
-    const localY = Math.max(100, Math.min(155, local[1] / sy));
+    const [localX, localY] = pawAnchor(v.width, front, local[0] / sx, local[1] / sy);
     const anchor = rotate(localX * sx, localY * sy, angle);
     state[bone] = [anchor[0] + bx - wrist[0], anchor[1] + by - 190 - wrist[1], rotation, scaleX, scaleY];
   }
@@ -121,9 +117,9 @@ export function animateCharacter({ a, part, at, t, plan, options, id, duration, 
     previousAngle = direction;
     return t(cx, cy, direction, Math.hypot(dx, dy) / 100, 1);
   }));
-  const limb = (name, bone, w, h) => `<g data-rig-part="${bone}">${a(`<g transform="scale(1 ${name === 'rear' ? .64 : 1})">${part(name, -w / 2, -15, w, h)}</g>`, frames(s => joint(s[bone])))}</g>`;
+  const limb = (name, bone, w, h) => `<g data-rig-part="${bone}">${a(`<g transform="scale(1 ${name === 'rear' ? .86 : 1})">${part(name, -w / 2, -15, w, h)}</g>`, frames(s => joint(s[bone])))}</g>`;
   const hind = limb('rear', 'HL', 100, 120) + limb('rear', 'HR', 106, 123);
-  const arms = limb('paw', 'L', 104, 109) + limb('paw', 'R', 106, 109);
+  const arms = limb('paw', 'L', 104, 109) + limb('paw', 'R', 104, 109);
   // A shared projection keeps every part of the original outline. Adjacent
   // strips meet at the same animated coordinate, including between keyframes.
   // Blend the front/side scales smoothly instead of cutting the roof and flank

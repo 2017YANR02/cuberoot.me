@@ -15,6 +15,7 @@
 // Nothing here listens to the DOM or owns timers: the host calls step(dtMs),
 // forwards interactions, and acts on the events.
 
+import { pawAnchor, wristY } from './deskpet-rootbeast-feet';
 import { BONES, createHuntRenderer, idlePoseAt, mulberry32, neutralFace, resolveBody, restPose, view } from './deskpet-mouse-hunt';
 import type { BodyPose, FacePose, HuntPose, Joint } from './deskpet-mouse-hunt';
 
@@ -181,10 +182,9 @@ function attachOnly(state: BodyPose, joint: Joint, front: boolean): Joint {
   const [bx, by, angle, sx, sy] = state.b;
   const [px, py, rotation, scaleX, rawScaleY] = joint;
   const scaleY = Math.min(rawScaleY, 1);
-  const wrist = rotate(front ? 28 * scaleX : 0, front ? 9 * scaleY : 0, rotation);
+  const wrist = rotate(0, front ? wristY * scaleY : 0, rotation);
   const local = rotate(px + wrist[0] - bx, py + wrist[1] + 190 - by, -angle);
-  const localX = clamp(local[0] / sx, -v.width / 2 + 30, v.width / 2 - 30);
-  const localY = clamp(local[1] / sy, 100, 155);
+  const [localX, localY] = pawAnchor(v.width, front, local[0] / sx, local[1] / sy);
   const anchor = rotate(localX * sx, localY * sy, angle);
   return [anchor[0] + bx - wrist[0], anchor[1] + by - 190 - wrist[1], rotation, scaleX, scaleY];
 }

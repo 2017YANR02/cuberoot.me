@@ -24,7 +24,7 @@ export interface PetGalleryGroup {
   anims: PetAnim[];
   // SVGs whose animation is driven by an embedded <script> (cloudling). Scripts
   // don't run inside <img>, so these must render via <object> or they show a
-  // blank/initial frame. CSS-keyframe SVGs (cubing/clawd) and .png animate in <img>.
+  // blank/initial frame. CSS-keyframe SVGs (Clawd) and .png animate in <img>.
   scripted?: boolean;
   // Cache-buster appended as ?v= to each file URL. /deskpet/* ships a 1-year
   // immutable Cache-Control (next.config.ts), so regenerated files MUST bump
@@ -49,111 +49,6 @@ export const PET_GALLERY: PetGalleryGroup[] = [
   {
     id: 'rootbeast', zh: '根号兽', en: 'Root Beast',
     base: ROOTBEAST_BASE, v: ROOTBEAST_VERSION, anims: ROOTBEAST_SCENES,
-  },
-  {
-    id: 'cubing', zh: '魔方秀 Cube Show', en: 'Cube Show', base: '/deskpet/cubing/', v: '3', scale: 1.85, scaleOrigin: 'center 82%',
-    anims: [
-      { file: 'a01-iso-sexy-solve.svg', zh: '等距解魔方', en: 'Sexy-move solve' },
-      { file: 'a01-iso-crank-solve.svg', zh: '转角解魔方', en: 'Corner crank'
-    },
-      { file: 'a01-front-turn-solve.svg', zh: '正面拧魔方', en: 'Front turn'
-    },
-      { file: 'a02-faceturn-showcase.svg', zh: '转体展示', en: 'Y-axis showcase'
-    },
-      { file: 'a02-spin-snap.svg', zh: '棘轮快转', en: 'Ratchet spin'
-    },
-      { file: 'a02-spin-lean.svg', zh: '炫耀慢转', en: 'Proud spin'
-    },
-      { file: 'a03-lcd-spin.svg', zh: '转方块', en: 'LCD spin'
-    },
-      { file: 'a03-frame-solve.svg', zh: '拼方块', en: 'Frame solve'
-    },
-      { file: 'a03-lcd-twist.svg', zh: '转一层', en: 'U-layer twist'
-    },
-      { file: 'a04-one-claw-r-turn.svg', zh: '单钳拧右层', en: 'One-claw R-turn'
-    },
-      { file: 'a04-show-off-spin.svg', zh: '炫技转体', en: 'Show-off spin'
-    },
-      { file: 'a04-snap-frames.svg', zh: '咔嗒定帧', en: 'Snap frames'
-    },
-      { file: 'a05-fidget-twist.svg', zh: '拧一下', en: 'Idle twist'
-    },
-      { file: 'a05-fidget-roll.svg', zh: '转一转', en: 'Lazy roll'
-    },
-      { file: 'a05-fidget-flip.svg', zh: '翻一翻', en: 'Idle flip' },
-      { file: 'a06-01-layer-solve.svg', zh: '分层复原', en: 'Layer solve'
-    },
-      { file: 'a06-02-slide-shuffle.svg', zh: '滑块洗乱', en: 'Slide shuffle'
-    },
-      { file: 'a06-03-flicker-reveal.svg', zh: '闪烁复原', en: 'Flicker reveal'
-    },
-      { file: 'a07-speedsolve-pb.svg', zh: '破纪录速拧', en: 'Speedsolve PB'
-    },
-      { file: 'a07-two-face-spin.svg', zh: '双面转体', en: 'Two-face spin'
-    },
-      { file: 'a07-lcd-speedstack.svg', zh: '掌机速解', en: 'LCD speedstack'
-    },
-      { file: 'a08-top-u-turn.svg', zh: '俯视拧U面', en: 'Top-down U-turn'
-    },
-      { file: 'a08-side-roll.svg', zh: '翻滚过桌', en: 'Side roll'
-    },
-      { file: 'a08-turntable-spin.svg', zh: '转盘旋转', en: 'Turntable spin'
-    },
-      { file: 'a09-peek-double-take.svg', zh: '偷看变脸', en: 'Peek double-take'
-    },
-      { file: 'a09-startle-spin-peek.svg', zh: '惊吓转面', en: 'Startle spin'
-    },
-      { file: 'a09-shy-peek-frames.svg', zh: '害羞偷看', en: 'Shy peek' },
-      { file: 'a10-victory-jump.svg', zh: '胜利跳跃', en: 'Victory jump'
-    },
-      { file: 'a10-cube-raise-cheer.svg', zh: '举杯欢呼', en: 'Cube raise'
-    },
-      { file: 'a10-pb-sparkle-dance.svg', zh: '新纪录舞', en: 'PB dance'
-    },
-    ],
-  },
-  {
-    // Notation demo sheet: every WCA face turn + slice in all four variants,
-    // performed by Clawd on a solved cube (each loops seamlessly back to solved).
-    id: 'moves', zh: '转动记号演示', en: 'Move Notation', base: '/deskpet/cubing/moves/', v: '2', scale: 1.85, scaleOrigin: 'center 82%',
-    anims: [
-      { file: 'u.svg', zh: 'U', en: 'U' },
-      { file: 'u-prime.svg', zh: "U'", en: "U'" },
-      { file: 'u2.svg', zh: 'U2', en: 'U2' },
-      { file: 'u2-prime.svg', zh: "U2'", en: "U2'" },
-      { file: 'd.svg', zh: 'D', en: 'D' },
-      { file: 'd-prime.svg', zh: "D'", en: "D'" },
-      { file: 'd2.svg', zh: 'D2', en: 'D2' },
-      { file: 'd2-prime.svg', zh: "D2'", en: "D2'" },
-      { file: 'l.svg', zh: 'L', en: 'L' },
-      { file: 'l-prime.svg', zh: "L'", en: "L'" },
-      { file: 'l2.svg', zh: 'L2', en: 'L2' },
-      { file: 'l2-prime.svg', zh: "L2'", en: "L2'" },
-      { file: 'r.svg', zh: 'R', en: 'R' },
-      { file: 'r-prime.svg', zh: "R'", en: "R'" },
-      { file: 'r2.svg', zh: 'R2', en: 'R2' },
-      { file: 'r2-prime.svg', zh: "R2'", en: "R2'" },
-      { file: 'f.svg', zh: 'F', en: 'F' },
-      { file: 'f-prime.svg', zh: "F'", en: "F'" },
-      { file: 'f2.svg', zh: 'F2', en: 'F2' },
-      { file: 'f2-prime.svg', zh: "F2'", en: "F2'" },
-      { file: 'b.svg', zh: 'B', en: 'B' },
-      { file: 'b-prime.svg', zh: "B'", en: "B'" },
-      { file: 'b2.svg', zh: 'B2', en: 'B2' },
-      { file: 'b2-prime.svg', zh: "B2'", en: "B2'" },
-      { file: 'e.svg', zh: 'E (随D)', en: 'E (as D)' },
-      { file: 'e-prime.svg', zh: "E'", en: "E'" },
-      { file: 'e2.svg', zh: 'E2', en: 'E2' },
-      { file: 'e2-prime.svg', zh: "E2'", en: "E2'" },
-      { file: 'm.svg', zh: 'M (随L)', en: 'M (as L)' },
-      { file: 'm-prime.svg', zh: "M'", en: "M'" },
-      { file: 'm2.svg', zh: 'M2', en: 'M2' },
-      { file: 'm2-prime.svg', zh: "M2'", en: "M2'" },
-      { file: 's.svg', zh: 'S (随F)', en: 'S (as F)' },
-      { file: 's-prime.svg', zh: "S'", en: "S'" },
-      { file: 's2.svg', zh: 'S2', en: 'S2' },
-      { file: 's2-prime.svg', zh: "S2'", en: "S2'" },
-    ],
   },
   {
     id: 'clawd', zh: '螃蟹 Clawd', en: 'Clawd', base: '/deskpet/', scale: 1.85, scaleOrigin: 'center 82%',
@@ -218,3 +113,25 @@ export const PET_GALLERY: PetGalleryGroup[] = [
     ]
 },
 ];
+
+// Only catalogue entries can be addressed. Legacy images get stable IDs without
+// adding new states to the desktop pet engine.
+export function galleryGroups(character: string) {
+  return PET_GALLERY.filter(group => group.id === character);
+}
+
+export function galleryMedia(group: PetGalleryGroup, anim: PetAnim) {
+  return {
+    ...anim,
+    state: anim.state ?? `art:${group.id}:${anim.file}`,
+    src: anim.src ?? group.base + anim.file + (group.v ? `?v=${group.v}` : ''),
+    scripted: group.scripted,
+  };
+}
+
+export function galleryItem(character: string, state: string) {
+  for (const group of galleryGroups(character)) {
+    const item = group.anims.find(anim => (anim.state ?? `art:${group.id}:${anim.file}`) === state);
+    if (item) return galleryMedia(group, item);
+  }
+}

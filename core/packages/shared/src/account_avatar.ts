@@ -34,7 +34,15 @@ export const ACCOUNT_AVATAR_PRESETS = /* @__PURE__ */ (() => [
 ])();
 export type ClawdAvatarPresetId = string;
 export function getAccountAvatarPreset(id: string | null | undefined) {
-  return ACCOUNT_AVATAR_PRESETS.find(p => p.id === id);
+  if (!id) return;
+  const active = ACCOUNT_AVATAR_PRESETS.find(p => p.id === id);
+  if (active) return active;
+  // Retired Clawd animations can still be displayed by their saved preset ID.
+  const archived = galleryAvatarImages[galleryPresetIds.indexOf(id)];
+  if (archived?.[1]) {
+    const [src] = archived;
+    return { id, petId: 'clawd', src, sourceSrc: src, zh: '螃蟹', en: 'Clawd' };
+  }
 }
 export const DEFAULT_CLAWD_AVATAR_PRESET: ClawdAvatarPresetId = 'idle';
 
