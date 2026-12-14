@@ -249,6 +249,8 @@ const STATS_PATHS = [
 const TEST_PATHS = [
   repoPath('.node-version'),
   repoPath('.githooks', 'pre-commit'),
+  repoPath('.githooks', 'post-commit'),
+  repoPath('.githooks', 'pre-push'),
   repoPath('.codex', 'hooks', 'recon-ground-truth-gate.mts'),
   repoPath('.codex', 'hooks.json'),
   corePath('**'),
@@ -465,6 +467,19 @@ describe('deployment workflow path contracts', () => {
       'core/packages/client/tests/fixtures/recon-workbook/new-record.json']) {
       expect(workflowTriggers(testPushPaths, [path]), path).toBe(true);
       expect(workflowTriggers(clientPaths, [path]), path).toBe(true);
+    }
+  });
+
+  it('keeps a pending web release verifiable across a later non-deploying push', () => {
+    const apple = ['core/scripts/apple-review.mjs'];
+    expect(workflowTriggers(testPushPaths, apple)).toBe(true);
+    expect(workflowTriggers(nextPaths, apple)).toBe(false);
+    const concurrency = readWorkflow('test.yml').split('\nconcurrency:\n')[1].split('\njobs:')[0];
+    expect(concurrency).toContain("github.event_name == 'push' && github.run_id || github.ref");
+    expect(concurrency).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
+    for (const hook of ['.githooks/post-commit', '.githooks/pre-push']) {
+      expect(workflowTriggers(testPushPaths, [hook])).toBe(true);
+      expect(workflowTriggers(affectedPaths.client, [hook])).toBe(true);
     }
   });
 

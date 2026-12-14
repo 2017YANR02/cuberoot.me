@@ -2,6 +2,16 @@
 
 The workflow remains in **shadow mode**: each selected shard runs its complete inventory. The first shard also runs the isolated Cross tests. Formula geometry runs in Chromium for relevant inputs and during full checks. A candidate selection is evidence, not permission to skip tests. Do not enable narrowed execution until real CI reports cover the business groups and shared/structural changes without missed failures or missing results.
 
+## Local push checks
+
+Run `pnpm check:push --dry-run` from `core/` to inspect the plan. With the existing `core.hooksPath=.githooks`, a main commit starts background verification after a three-second pause. The main push hook takes both revisions from Git, waits for an in-flight check, or runs it in the foreground. A failed background run creates no success receipt and a foreground retry prints the errors. These hooks never commit, push or modify a remote.
+
+A successful clean check can be reused for 15 minutes for the same two commits, Node version, OS, architecture and dependency installation timestamp. Changed inputs or partial CLI flags cannot create a reusable receipt. Uncommitted changes overlapping outgoing files block verification. Unrelated edits remain in place and disable reuse. Normal type checks and tests read the current checkout, so CI still has to verify a clean checkout. Temporary receipts live in `.tmp/cache/check-push/`.
+
+The planner shares Web, API and mini program patterns with CI. It adds file-reading contracts to import tracing, checks top-level Next directives, rebuilds changed workspace dependencies before consumers and runs Knip on script moves. A changed test file is itself a target. Filename matches intentionally over-select in ambiguous cases. Dynamically constructed paths and runtime-only dependencies can still escape detection. Keep full CI shards and separate slow and browser jobs.
+
+After cheap checks pass, changes to build configuration, dependency pins, top-level layouts or shared source structure also run the production build from a Git archive of the commit. The archive has its own offline frozen install in `.tmp/scratch/` and is discarded after the check. The running dev server and its build outputs are untouched. A missing offline dependency requires restoring the pinned dependencies in the normal checkout.
+
 ## Single sources
 
 - Workspace dependencies come from existing package manifests and `resolve-workspace-path.mjs`.
@@ -26,6 +36,8 @@ Reconstruction regressions still block on a failed test. If publishing their his
 Before enforcing selection, review representative CI artifacts for each group, exercise shared/config/new/deleted paths and compare the union of full shards. Keep weekly full execution, conservative fallbacks and explicit run/skip reasons after enforcement. A successful small local fixture is not evidence that the entire library is safe to narrow.
 
 ## Production release boundary
+
+Each main push gets an independent Test run. A later push may only affect an Apple script and have no replacement Web deployment. PR checks on the same ref still supersede each other. Deploy Next keeps its serial queue and never interrupts a running server swap. GitHub API timeouts and transient HTTP failures get up to two retries within the existing deadline. Failed checks are final for that attempt. The deploy log links to the failed prerequisite and client shard summaries include focused Vitest commands.
 
 `Web checks` aggregates core integration, the selected client shards and the affected analyzer. The shadow comparison is advisory and runs when both shards are available. Mobile and desktop jobs are outside this gate. Only a push to `main` publishes this check name. PR, scheduled and manual runs use `Web audit`: Vercel keys GitHub checks by name, so a later live-data audit must neither block nor approve the same commit's release. The audit still reports its real result; a manual `scope: core` run still skips this incomplete web verification.
 

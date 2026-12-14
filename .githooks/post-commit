@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# Only warm the local checks. A commit never uploads or releases anything.
+[ -z "${CI:-}" ] && [ "${CUBEROOT_SKIP_PUSH_CHECKS:-}" != 1 ] || exit 0
+[ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || exit 0
+base=$(git rev-parse --verify -q refs/remotes/origin/main) || exit 0
+head=$(git rev-parse --verify HEAD) || exit 0
+node core/scripts/ci/push-gate.mts "$base" "$head" --start </dev/null

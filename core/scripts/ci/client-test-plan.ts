@@ -181,6 +181,14 @@ function main() {
     const comparison = comparePlan(plan, { testResults: reports.flatMap(report => report.testResults) });
     if (values.output) save(values.output, comparison);
     summary(`### Client shadow selection comparison${values.partial ? ' (partial shard)' : ''}\n\n${values.partial ? 'This shard alone does not prove complete-suite coverage. ' : ''}Observed failing files: ${comparison.failedTests.length}; failures selection would miss: ${comparison.missedFailures.length}; ${values.partial ? 'files awaiting other shards' : 'missing results'}: ${comparison.missingResults.length}; unexpected results: ${comparison.unexpectedResults.length}.\n\n${comparison.missedFailures.map(path => `- Missed failure: \`${path}\``).join('\n')}`);
+    if (comparison.failedTests.length) {
+      // Only emit copyable commands for literal test paths. Never evaluate test output.
+      const retry = comparison.failedTests.filter(path => path.startsWith(CLIENT))
+        .map(path => path.slice(CLIENT.length))
+        .filter(path => /^(tests|lib)\/[a-zA-Z0-9_./-]+\.test\.ts$/.test(path));
+      if (retry.length) summary('### Reproduce failing tests from core/\n\n```sh\npnpm --filter @cuberoot/client exec vitest run ' +
+        retry.join(' ') + '\n```');
+    }
     if (comparison.missedFailures.length || (!values.partial && comparison.missingResults.length) || comparison.unexpectedResults.length) process.exitCode = 1;
   } else throw new Error('Usage: client-test-plan.ts plan|compare [options]');
 }

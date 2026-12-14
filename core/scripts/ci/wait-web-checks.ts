@@ -7,7 +7,8 @@ type Run = {
   id: number; run_attempt: number; head_sha: string; head_branch: string;
   event: string; path: string; status: string;
 };
-type Job = { name: string; status: string; conclusion: string | null; completed_at?: string | null };
+type Job = { id?: number; name: string; status: string; conclusion: string | null; completed_at?: string | null;
+  steps?: { name: string; conclusion: string | null }[] };
 type Gate = { state: 'wait' | 'success' | 'failure'; reason: string };
 
 /** Never accept a similarly named check from another workflow, SHA or attempt. */
@@ -26,7 +27,7 @@ export function assessWebCheck(run: Run | undefined, jobs: Job[]): Gate {
   if (concluded) {
     return check.conclusion === 'success'
       ? { state: 'success', reason: `Test run ${run.id}, attempt ${run.run_attempt}: Web checks passed` }
-      : { state: 'failure', reason: `Web checks concluded ${check.conclusion ?? 'unknown'}` };
+      : { state: 'failure', reason: `Web checks concluded ${check.conclusion ?? 'unknown'} in Test run ${run.id}, attempt ${run.run_attempt}` };
   }
   if (run.status === 'completed') {
     return { state: 'failure', reason: 'Test run completed without successful Web checks' };
@@ -49,13 +50,26 @@ export async function waitForWebChecks(options: {
   const log = options.log ?? console.log;
   const deadline = now() + (options.timeoutMs ?? 30 * 60_000);
   async function get<T>(path: string): Promise<T> {
-    const response = await request(`https://api.github.com/repos/${repository}/${path}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28' },
-      signal: AbortSignal.timeout(Math.max(1, Math.min(15_000, deadline - now()))),
-    });
-    if (!response.ok) throw new Error(`Cannot verify Web checks: GitHub returned HTTP ${response.status}`);
-    return await response.json() as T;
+    for (let attempt = 0; ; attempt++) {
+      const delay = 1000 * 2 ** attempt;
+      try {
+        const response = await request(`https://api.github.com/repos/${repository}/${path}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28' },
+          signal: AbortSignal.timeout(Math.max(1, Math.min(15_000, deadline - now()))),
+        });
+        if (response.ok) return await response.json() as T;
+        const message = `Cannot verify Web checks: GitHub returned HTTP ${response.status}`;
+        if ([408, 500, 502, 503, 504].includes(response.status)) throw new TransientError(message);
+        throw new Error(message);
+      } catch (error) {
+        if (attempt >= 2 || now() + delay >= deadline ||
+            !(error instanceof TransientError || error instanceof TypeError ||
+              (error instanceof Error && error.name === 'TimeoutError'))) throw error;
+        log(`Transient GitHub request failure, retrying in ${delay}ms`);
+        await sleep(delay);
+      }
+    }
   }
   let previousReason = '';
   while (now() < deadline) {
@@ -74,20 +88,36 @@ export async function waitForWebChecks(options: {
         const data = await get<{ jobs: Job[]; total_count: number }>(
           `actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100&page=${page}`,
         );
+        if (!Number.isSafeInteger(data.total_count) || jobs.length + data.jobs.length > data.total_count) {
+          throw new Error('Invalid job inventory; cannot verify Web checks');
+        }
         jobs.push(...data.jobs);
-        if (jobs.length >= data.total_count) break;
+        if (jobs.length === data.total_count) break;
         if (data.jobs.length === 0) throw new Error('Incomplete job list; cannot verify Web checks');
       }
     }
     const result = assessWebCheck(run, jobs);
     if (result.reason !== previousReason) log(result.reason);
     previousReason = result.reason;
-    if (result.state === 'failure') throw new Error(result.reason);
+    if (result.state === 'failure') {
+      if (!run) throw new Error(result.reason);
+      const link = `https://github.com/${repository}/actions/runs/${run.id}`;
+      log(`Inspect prerequisites: ${link}/attempts/${run.run_attempt}`);
+      for (const job of jobs) {
+        if (!/^(Detect affected jobs|test|Client tests \(\d+\/\d+\)|analyzer-worker)$/.test(job.name)
+          || !['failure', 'cancelled', 'timed_out'].includes(job.conclusion ?? '')) continue;
+        const failed = job.steps?.filter(s => s.conclusion === 'failure').map(s => s.name);
+        log(`${job.name} (${job.conclusion}): ${failed?.join(', ') || 'inspect job'} ${link}/job/${job.id}`);
+      }
+      throw new Error(result.reason);
+    }
     if (result.state === 'success') return;
     await sleep(Math.min(options.pollMs ?? 10_000, Math.max(0, deadline - now())));
   }
   throw new Error(`Timed out waiting for successful Web checks on ${sha}; deployment blocked`);
 }
+
+class TransientError extends Error {}
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await waitForWebChecks({ repository: process.env.GITHUB_REPOSITORY ?? '',

@@ -22,6 +22,8 @@ on:
     paths:
       - '.node-version'
       - '.githooks/pre-commit'
+      - '.githooks/post-commit'
+      - '.githooks/pre-push'
       - '.codex/hooks/recon-ground-truth-gate.mts'
       - '.codex/hooks.json'
       - 'core/**'
@@ -57,8 +59,10 @@ on:
       - '.github/workflows/update_upcoming.yml'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A push can trigger Test without triggering Deploy Next. Never cancel another
+  # commit's production prerequisite (even a pending run must have its own group).
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   app-release-contract:
@@ -260,6 +264,8 @@ jobs:
             # 必须检出整个 workflow 目录，否则 sparse CI 会把“未检出”误报为“文件缺失”。
             /.github/workflows/
             /.githooks/pre-commit
+            /.githooks/post-commit
+            /.githooks/pre-push
             /solver/333opt/inject.mjs
             /solver/333opt/data_paths.mjs
           filter: blob:none
@@ -582,6 +588,8 @@ jobs:
             /.codex/banned-words.json
             /.github/workflows/
             /.githooks/pre-commit
+            /.githooks/post-commit
+            /.githooks/pre-push
             /solver/333opt/inject.mjs
             /solver/333opt/data_paths.mjs
           filter: blob:none

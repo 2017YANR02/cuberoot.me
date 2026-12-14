@@ -3,6 +3,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { gate } from './push-gate.mts';
+import { parseGitChanges } from './client-test-plan.ts';
+import { affected, checkDirectives, fileContracts, needsStandalone } from './push-inputs.mts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const CORE_ROOT = resolve(SCRIPT_DIR, '../..');
@@ -15,6 +18,7 @@ const EXTRA_STATIC_GUARDS = new Set([
   'dev-catalog-sync.test.ts',
   'dev-guards-drift.test.ts',
   'dev-schema-api-drift.test.ts',
+  'no-stray-images.test.ts',
   'no-raw-checkbox.test.ts',
   'no-raw-localstorage-setitem.test.ts',
   'url-state-no-raw-history.test.ts',
@@ -39,6 +43,7 @@ export interface PlanOptions {
   knip?: boolean;
   noTypecheck?: boolean;
   noRelated?: boolean;
+  committedOnly?: boolean;
 }
 
 export interface PushCheckPlan {
@@ -97,37 +102,23 @@ export function collectChangedFiles(
   const files = new Set<string>();
   const addedOrMoved = new Set<string>();
 
-  const collectDiff = (args: string[]) => {
-    const out = runGit(args);
-    if (!out) return;
-    for (const line of out.split(/\r?\n/)) {
-      if (!line.trim()) continue;
-      const parts = line.split('\t');
-      const status = parts[0] ?? '';
-      const paths = parts.slice(1).map(normalizePath).filter(Boolean);
-      for (const p of paths) {
-        files.add(p);
-        if (/^[ADR]/.test(status)) addedOrMoved.add(p);
-      }
+  // A missing base or a truncated diff must never turn into "nothing to check".
+  const git = (...args: string[]) => execFileSync('git', args, {
+    cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+  });
+  const collectDiff = (...args: string[]) => {
+    for (const { status, path } of parseGitChanges(git('diff', '--no-renames', '--name-status', '-z', ...args, '--'))) {
+      files.add(path);
+      if (status !== 'M') addedOrMoved.add(path);
     }
   };
-
-  if (base) {
-    collectDiff(['diff', '--name-status', `${base}...HEAD`]);
-  }
+  if (base) collectDiff(`${base}...HEAD`);
   if (!options.committedOnly) {
-    collectDiff(['diff', '--name-status']);
-    collectDiff(['diff', '--cached', '--name-status']);
-
-    const untracked = runGit(['ls-files', '--others', '--exclude-standard']);
-    if (untracked) {
-      for (const line of untracked.split(/\r?\n/)) {
-        const p = normalizePath(line.trim());
-        if (p) {
-          files.add(p);
-          addedOrMoved.add(p);
-        }
-      }
+    collectDiff();
+    collectDiff('--cached');
+    for (const path of git('ls-files', '-z', '--others', '--exclude-standard').split('\0').filter(Boolean)) {
+      files.add(path);
+      addedOrMoved.add(path);
     }
   }
 
@@ -158,32 +149,13 @@ export function buildPushCheckPlan(
   const hasPrefix = (prefixes: string[]) =>
     files.some((f) => prefixes.some((prefix) => f.startsWith(prefix)));
 
-  const touchesClient =
-    all ||
-    hasPrefix([
-      'core/packages/client/',
-      'core/packages/shared/',
-      'core/packages/app-ui/',
-      'core/packages/visualcube/',
-      'core/packages/timer-ui/',
-      'core/packages/event-icon/',
-      'core/packages/puzzle-solvers/',
-      'core/packages/puzzle-render-core/',
-    ]);
-
-  const touchesServer =
-    all ||
-    hasPrefix([
-      'core/apps/api/',
-      'core/packages/shared/',
-      'core/packages/visualcube/',
-      'core/packages/puzzle-solvers/',
-    ]);
-
-  const touchesGuardsScope =
-    touchesClient ||
-    touchesServer ||
-    hasPrefix(['.github/workflows/', '.codex/', 'core/scripts/', 'core/package.json', 'core/knip.json']);
+  const touchesClient = all || affected(files, 'client');
+  const touchesServer = all || affected(files, 'server');
+  const touchesMini = affected(files, 'miniprogram');
+  const touchesAppUi = hasPrefix(['core/packages/app-ui/', 'core/packages/timer-ui/', 'core/packages/shared/']);
+  const touchesGuardsScope = touchesClient || touchesServer || touchesMini ||
+    hasPrefix(['.github/workflows/', '.codex/', 'core/knip.json']) ||
+    files.some(path => /^core\/.*\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(path));
 
   const touchesDevPreview =
     hasPrefix([
@@ -196,7 +168,7 @@ export function buildPushCheckPlan(
       '.github/workflows/dev_preview.yml',
     ]);
 
-  const touchesCiScripts = hasPrefix(['core/scripts/ci/']);
+  const touchesCiScripts = hasPrefix(['core/scripts/ci/', '.githooks/', '.github/workflows/test.yml', '.github/workflows/deploy_next.yml']);
 
   const touchesBoundaries =
     Boolean(options.boundaries) ||
@@ -209,6 +181,11 @@ export function buildPushCheckPlan(
         f === 'core/package.json',
     ) ||
     structural.some((f) => f.startsWith('core/scripts/') || f.startsWith('core/apps/') || f.startsWith('core/packages/'));
+
+  if (files.some(file => /^core\/packages\/(shared|visualcube|vendor-sr-puzzlegen|puzzle-render-core|puzzle-solvers)\//.test(file))) {
+    tasks.push({ id: 'deps', label: 'Workspace dependency build', command: pnpm,
+      args: ['--filter', '@cuberoot/client', 'build:deps'], cwd: CORE_ROOT });
+  }
 
   if (!options.noTypecheck && touchesClient) {
     tasks.push({
@@ -230,21 +207,36 @@ export function buildPushCheckPlan(
     });
   }
 
-  if (touchesGuardsScope && guardTests.length > 0) {
-    tasks.push({
+  if (touchesGuardsScope) {
+    const contracts = options.noRelated ? [] : fileContracts(files, 'packages/client', ['tests']);
+    const targets = [...new Set([...guardTests, ...contracts])];
+    if (targets.length) tasks.push({
       id: 'client-guards',
-      label: `Static guards (${guardTests.length} files)`,
+      label: `Client guards and source contracts (${targets.length} files)`,
       command: pnpm,
-      args: ['--filter', '@cuberoot/client', 'exec', 'vitest', 'run', ...guardTests],
+      args: ['--filter', '@cuberoot/client', 'exec', 'vitest', 'run', ...targets],
       cwd: CORE_ROOT,
     });
   }
 
+  if (touchesMini) tasks.push({ id: 'miniprogram', label: 'Mini Program verification and builds',
+    command: pnpm, args: ['--filter', '@cuberoot/miniprogram', 'check:all'], cwd: CORE_ROOT });
+
+  if (touchesAppUi) {
+    if (!options.noTypecheck) tasks.push({ id: 'app-ui-typecheck', label: 'Shared app UI typecheck',
+      command: pnpm, args: ['--filter', '@cuberoot/app-ui', 'typecheck'], cwd: CORE_ROOT });
+    if (!options.noRelated) {
+      const targets = fileContracts(files, 'packages/app-ui', ['src', 'tests']);
+      if (targets.length) tasks.push({ id: 'app-ui-contracts', label: 'Shared app UI source contracts',
+        command: pnpm, args: ['--filter', '@cuberoot/app-ui', 'exec', 'vitest', 'run', ...targets], cwd: CORE_ROOT });
+    }
+  }
+
   if (!options.noRelated) {
     const clientCodeFiles = files
-      .filter((f) => f.startsWith('core/packages/client/') && /\.(ts|tsx|mts|mjs|cjs|js|css)$/.test(f))
-      .map((f) => f.slice('core/packages/client/'.length))
-      .filter((f) => existsSync(resolve(CORE_ROOT, 'packages/client', f)));
+      .filter(f => /^core\/packages\/(?!platform\/).*\.(?:[cm]?[jt]sx?|css)$/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter(f => existsSync(resolve(REPO_ROOT, f)))
+      .map(f => normalizePath(relative(resolve(CORE_ROOT, 'packages/client'), resolve(REPO_ROOT, f))));
 
     if (clientCodeFiles.length > 0) {
       tasks.push({
@@ -357,7 +349,8 @@ export function buildPushCheckPlan(
     });
   }
 
-  if (options.knip) {
+  const scriptChanges = structural.some(f => /^core\/scripts\/.*\.[cm]?[jt]s$/.test(f));
+  if (options.knip || scriptChanges) {
     tasks.push({
       id: 'knip',
       label: 'Knip dead-code guard',
@@ -367,14 +360,10 @@ export function buildPushCheckPlan(
     });
   }
 
-  if (hasPrefix(['core/packages/shared/src/'])) {
-    notes.push('Detected changes in core/packages/shared/src/: run `pnpm --filter @cuberoot/shared build` before committing if dist/ is stale.');
-  }
-  if (hasPrefix(['core/apps/miniprogram/src/'])) {
-    notes.push('Detected changes in core/apps/miniprogram/src/: run `pnpm --filter @cuberoot/miniprogram build` to refresh dist/.');
-  }
-  if (!options.knip && structural.some((f) => /^core\/scripts\/.*\.(ts|mts|js|mjs|cjs)$/.test(f))) {
-    notes.push('Added or moved script under core/scripts/: verify core/knip.json entry points (or run `pnpm check:push --knip`).');
+  if (needsStandalone(files, structural)) {
+    if (options.committedOnly) tasks.push({ id: 'standalone', label: 'Isolated Next production build',
+      command: process.execPath, args: ['scripts/ci/build-snapshot.mts'], cwd: CORE_ROOT });
+    else notes.push('High-risk Web inputs: the push hook will build the committed snapshot separately.');
   }
 
   return { tasks, notes };
@@ -450,7 +439,7 @@ Options:
   --committed-only   Only inspect committed changes pending push (ignore unstaged/untracked files)
   --all              Run client + server typecheck, static guards, and boundaries regardless of diff
   --boundaries       Also run architecture boundary scanner
-  --knip             Also run Knip dead-code guard
+  --knip             Force Knip even without added, deleted or moved scripts
   --no-typecheck     Skip typecheck steps
   --no-related       Skip Vitest --related steps
   --dry-run          Print planned checks without executing them
@@ -487,8 +476,16 @@ async function main() {
     return;
   }
 
+  // A normal check on a clean, committed main revision shares the hook's receipt.
+  // Diagnostic flags, partial plans and checks on loose files cannot create one.
+  if (process.argv.length === 2 && files.length && base && runGit(['symbolic-ref', '-q', 'HEAD']) === 'refs/heads/main' &&
+      runGit(['status', '--porcelain=v1', '-z']) === '') {
+    await gate(runGit(['rev-parse', base])!, runGit(['rev-parse', 'HEAD'])!);
+    return;
+  }
   const effectiveAll = values.all || files.length === 0;
   const plan = buildPushCheckPlan(files, addedOrMoved, {
+    committedOnly,
     all: effectiveAll,
     boundaries: values.boundaries,
     knip: values.knip,
@@ -519,14 +516,24 @@ async function main() {
     return;
   }
 
+  checkDirectives(files);
   const startedAt = Date.now();
   console.log(`[check:push] Running ${plan.tasks.length} check(s)...`);
-  const results = await runWithConcurrency(plan.tasks, 3);
+  // Build dist/ before consumers, and reserve the isolated production build for
+  // snapshots that passed all cheaper checks.
+  const results = await runWithConcurrency(plan.tasks.filter(task => task.id === 'deps'), 1);
+  if (results.every(result => result.code === 0)) {
+    results.push(...await runWithConcurrency(plan.tasks.filter(task => !['deps', 'standalone'].includes(task.id)), 3));
+  }
+  if (results.every(result => result.code === 0)) {
+    results.push(...await runWithConcurrency(plan.tasks.filter(task => task.id === 'standalone'), 1));
+  }
   const failed = results.filter((r) => r.code !== 0);
 
   for (const res of failed) {
     console.error(`\n================ FAILED: ${res.task.label} ================`);
     console.error(res.output.trim());
+    console.error('Failed command arguments:', JSON.stringify([res.task.command, ...res.task.args]));
   }
 
   for (const note of plan.notes) {

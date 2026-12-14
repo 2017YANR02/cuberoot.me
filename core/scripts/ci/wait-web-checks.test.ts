@@ -64,3 +64,25 @@ test('fails closed on API errors and timeout', async () => {
     fetch: (async () => Response.json({ workflow_runs: [] })) as typeof fetch,
   }), /Timed out.*deployment blocked/);
 });
+
+test('retries only transient reads, never a failed web result or an incomplete inventory', async () => {
+  const delays: number[] = [];
+  const messages: string[] = [];
+  const common = { repository: 'owner/repo', sha, token: 'test-only', log: (s: string) => messages.push(s),
+    sleep: async (ms: number) => { delays.push(ms); } };
+  const responses = [new Response('', { status: 503 }), Response.json({ workflow_runs: [run] }),
+    Response.json({ jobs: [passed], total_count: 1 })];
+  await waitForWebChecks({ ...common, fetch: async () => responses.shift()! });
+  assert.deepEqual(delays, [1000]);
+  await assert.rejects(waitForWebChecks({ ...common, fetch: async () => { throw new TypeError('fetch failed'); } }), /fetch failed/);
+  assert.deepEqual(delays, [1000, 1000, 2000]);
+  const query = (jobs: unknown[], total_count: number) => waitForWebChecks({ ...common,
+    fetch: async url => Response.json(String(url).includes('/jobs?') ? { jobs, total_count } : { workflow_runs: [run] }) });
+  await assert.rejects(query([passed], 0), /Invalid job inventory/);
+  await assert.rejects(query([{ ...passed, conclusion: 'failure' }, {
+    id: 23, name: 'Client tests (2/2)', conclusion: 'failure',
+    steps: [{ name: 'Test client shard', conclusion: 'failure' }],
+  }], 2), /Web checks concluded failure/);
+  assert.ok(messages.some(line => line.includes('Test client shard') && line.includes('/actions/runs/1/job/23')));
+  assert.equal(delays.length, 3);
+});

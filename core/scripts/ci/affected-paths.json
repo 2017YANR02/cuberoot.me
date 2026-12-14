@@ -7,6 +7,8 @@
   ],
   "client": [
     ".githooks/pre-commit",
+    ".githooks/post-commit",
+    ".githooks/pre-push",
     ".codex/hooks/recon-ground-truth-gate.mts",
     ".codex/hooks.json",
     ".node-version",
