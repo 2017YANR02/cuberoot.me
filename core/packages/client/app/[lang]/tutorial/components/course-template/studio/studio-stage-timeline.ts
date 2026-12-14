@@ -8,6 +8,18 @@ export type StageSegment = Omit<CueAnchor, 'fraction'> & { localStep: number; st
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
+// Preview timings use the whole section's clock. A cue starting exactly at
+// the end of this playback belongs to the next player, even on the last frame.
+export function playbackCues<T extends CueRange>(cues: readonly T[], segments: Iterable<StageSegment>) {
+  let start = Infinity;
+  let end = -Infinity;
+  for (const segment of segments) {
+    start = Math.min(start, segment.start);
+    end = Math.max(end, segment.end);
+  }
+  return cues.filter(cue => cue.start < end && cue.end > start);
+}
+
 export function packCueRows(ranges: readonly { key: string; start: number; end: number }[]) {
   const rowEnds: number[] = [];
   const rowsByKey = new Map<string, number>();
@@ -30,7 +42,8 @@ function openingTiming(scene: Phase | undefined) {
   const titleMs = scene?.stageTitle && scene.stageTitle.showOnCube !== false ? stageTitleMs : 0;
   const staticCallout = Boolean(scene?.callout && !algOf(scene.moves).trim()
     && scene.beforeTurnCallouts === undefined && !(titleMs && scene.stageTitle?.colors));
-  const count = scene?.beforeTurnCallouts?.length ?? ((titleMs && scene?.stageTitle?.colors) || staticCallout ? 1 : 0);
+  const count = scene?.openingCalloutMs === 0 ? 0 : (scene?.beforeTurnCallouts?.length
+    ?? ((titleMs && scene?.stageTitle?.colors) || staticCallout ? 1 : 0)) || (scene?.openingCalloutMs ? 1 : 0);
   const swapMs = count && scene?.centerPreview ? centerSwapMs : 0;
   return { titleMs, count, swapMs, staticCallout, readingMs: scene?.openingCalloutMs ?? calloutReadingMs };
 }
@@ -45,7 +58,7 @@ export function sceneCallouts(scene: Phase | undefined) {
     })),
     ...(scene?.callout ? [{ key: 'move', cue: scene.callout, label: t('动作提示气泡', 'Move callout'),
       opening: staticCallout ? windowAt(titleMs) : undefined }] : []),
-    ...(scene?.centerPreview ? [{ key: 'result', cue: scene.centerPreview.result,
+    ...(scene?.centerPreview?.result ? [{ key: 'result', cue: scene.centerPreview.result,
       label: t('切换后的气泡', 'Callout after the change'),
       opening: count ? windowAt(titleMs + count * readingMs + swapMs) : undefined }] : []),
   ];
@@ -75,7 +88,7 @@ export function buildStageTimeline<Scene extends Phase & { id: string }>(scenes:
       segment(scene.id, 'scene', 0, 0, 0);
     }
     if (count) {
-      const readings = count + (swapMs ? 1 : 0);
+      const readings = count + (swapMs && scene.centerPreview?.result ? 1 : 0);
       const fixedMs = titleMs + swapMs;
       positions[items.length] ??= { sceneId: scene.id, step: 0 };
       items.push({ kind: 'opening-pause', sceneId: scene.id, readings, fixedMs, durationMs: fixedMs + readings * readingMs });

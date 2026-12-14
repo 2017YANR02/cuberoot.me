@@ -362,8 +362,10 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
             {'wygrbo'.split('').map(color => <option key={color} value={color}>{color}</option>)}
           </select>
         </Field>)}
-        <CueFields cue={scene.centerPreview.result} language={language}
+        {scene.centerPreview.result ? <CueFields cue={scene.centerPreview.result} language={language}
           update={result => { if ('targetStickers' in result) setScene({ centerPreview: { ...scene.centerPreview!, result } }); }} />
+          : <button type="button" className="studio-button" onClick={() => setScene({ centerPreview: { ...scene.centerPreview!, result: newCue() } })}>
+            {tr(t('添加切换后的气泡', 'Add a callout after the change'))}</button>}
       </div>}</>}
       <OrderActions level="scene" {...action} />
     </details>}
@@ -409,6 +411,8 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
         {isFto && <FtoFocusField value={section.demo.ftoFocusStickers} onChange={ftoFocusStickers => setDemo({ ftoFocusStickers })} />}
         <Toggle label={t('按步骤列出公式和说明', 'List algorithms and copy by step')} checked={section.captionMode === 'steps'}
           onChange={checked => editSection(item => ({ ...item, captionMode: checked ? 'steps' : 'narration' }))} />
+        <Toggle label={t('每个阶段使用独立进度条', 'Separate progress bar for each stage')} checked={!!section.independentStages}
+          onChange={independentStages => editSection(item => ({ ...item, independentStages }))} />
         <Toggle label={t('每个镜头都在进度条打点', 'Mark every scene on the progress bar')} checked={section.showPhaseMarkers}
           onChange={showPhaseMarkers => editSection(item => ({ ...item, showPhaseMarkers }))} />
         <Toggle label={t('添加结束说明', 'Add a closing note')} checked={!!section.demo.result}

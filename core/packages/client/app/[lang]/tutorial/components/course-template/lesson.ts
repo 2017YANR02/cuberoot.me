@@ -101,7 +101,7 @@ export type Phase = {
   /** Reading time of each opening callout, including the center preview result. */
   openingCalloutMs?: number;
   stageTitle?: { label: Text; colors?: readonly [CubeFace, CubeFace]; summary?: Text; revealCenters?: readonly string[]; showOnCube?: boolean };
-  centerPreview?: { from: string; to: string; result: StickerCallout };
+  centerPreview?: { from: string; to: string; result?: StickerCallout };
   sceneRotBeforeTurn?: SceneRotation;
   sceneRotAfterTurn?: SceneRotation;
   inspection?: { from: SceneRotation; note: Text };

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import type { PreviewSetupCut } from '@/components/AlgPlayer/player-setup';
 import { T, tr } from '@/i18n/tr';
@@ -10,15 +10,20 @@ import { groupPhaseMoves, MoveGroups } from './CourseSections';
 import { algOf, type Demo } from './lesson';
 import { SectionDialogLinks } from './SectionDialogs';
 import SectionLinks from './SectionLinks';
+import type { StageNavigation } from './IndependentPlayback';
 import type { StudioSection } from './studio/studio-model';
 
-export default function FtoPlayback({ demo, captionMode, showPhaseMarkers, links }: {
+export default function FtoPlayback({ demo, navigation, captionMode, showPhaseMarkers, links }: {
   demo: Demo;
+  navigation?: StageNavigation;
 } & Pick<StudioSection, 'captionMode' | 'showPhaseMarkers' | 'links'>) {
   const [observationIndex, setObservationIndex] = useState(0);
   const [position, setPosition] = useState(0);
   const [ready, setReady] = useState(false);
   const player = useRef<AlgPlayerHandle>(null);
+  useEffect(() => {
+    if (ready && navigation?.initialMove !== undefined) player.current?.playMove?.(navigation.initialMove);
+  }, [ready, navigation?.initialMove]);
   const { paneProps, playbackProps } = useTeachingFollow(position, demo.title.en);
   const { phases, setupCuts } = useMemo(() => {
     const setupCuts: PreviewSetupCut[] = [];
@@ -66,6 +71,7 @@ export default function FtoPlayback({ demo, captionMode, showPhaseMarkers, links
         setupCuts={setupCuts.length ? setupCuts : undefined}
         alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')} sceneRot={demo.sceneRot}
         ftoPieceFocus={active.ftoPieceFocus} ftoFocusStickers={active.ftoFocusStickers ?? demo.ftoFocusStickers}
+        autoPlay={!!navigation && navigation.initialMove === undefined} onPlaybackEnd={navigation?.advance}
         fillPane controlMode={total ? 'full' : 'none'} maxFramingEdge={CUBE_FRAMING_EDGE}
         stepMarkers={markers}
         pauseAfterSteps={pauses} pauseAtStart sectionPauseMs={2200} moveDurationMs={550}
@@ -78,6 +84,7 @@ export default function FtoPlayback({ demo, captionMode, showPhaseMarkers, links
       {hasIntro && <p><T {...demo.intro} /></p>}
       <SectionDialogLinks />
       {titled ? <ol className="four-reduction-steps four-reduction-narration-stages" role="list">
+          {navigation?.before}
           {(captionMode === 'steps' ? phases : stages).map((phase, index) => {
             const current = phase === (captionMode === 'steps' ? active : currentStage);
             const shown = current ? active : phase;
@@ -96,6 +103,7 @@ export default function FtoPlayback({ demo, captionMode, showPhaseMarkers, links
               </p>
             </li>;
           })}
+          {navigation?.after}
         </ol> : <>
         <h2><T {...active.title} /></h2>
         {active.end > active.start && active.showAlg && <MoveGroups {...active} renderMove={moveButton} />}

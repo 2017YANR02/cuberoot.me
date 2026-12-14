@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import ReadingFit from '../ReadingFit';
 import { SectionDialogs, SectionDialogLinks, type DialogEntry } from './SectionDialogs';
+import IndependentPlayback from './IndependentPlayback';
 import { T } from '@/i18n/tr';
 import FtoPlayback from './FtoPlayback';
 import SectionLinks from './SectionLinks';
@@ -57,6 +58,9 @@ export function courseDocumentChapters(document: StudioDocument, preview?: Studi
       }
       const range = chapter.id === preview?.chapterId && id === preview.sectionId ? preview : undefined;
       const start = range?.fromScene ?? 0;
+      if (section.independentStages) return { id, title, stage: () =>
+        <IndependentPlayback key={chapter.id + '/' + id + '/' + start} section={section} course={course}
+          from={start} to={range?.toScene ?? section.scenes.length} /> };
       const playback = start > 0 || range?.toScene !== undefined
         ? previewDemo(section, start, range?.toScene, relocateFocus) : { ...demo, phases: section.scenes };
       if (course === 'fto-beginner') return { id, title, stage: () =>

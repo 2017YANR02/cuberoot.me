@@ -27,6 +27,7 @@ export type StudioSection = {
   interactiveDiagrams?: boolean;
   captionMode: 'steps' | 'narration';
   showPhaseMarkers: boolean;
+  independentStages?: boolean;
 };
 export type StudioChapter = { id: string; title: Text; sections: StudioSection[] };
 export type StudioDocument = { version: 1; title: Text; chapters: StudioChapter[] };
@@ -203,7 +204,7 @@ const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value
   && optional(value.sceneRotBeforeTurn, rotation) && optional(value.sceneRotAfterTurn, rotation)
   && optional(value.callout, item => object(item) && item.targetStickers !== undefined && cue(item))
   && optional(value.beforeTurnCallouts, item => list(item, cue))
-  && optional(value.openingCalloutMs, ms => typeof ms === 'number' && Number.isFinite(ms) && ms >= 100 && ms <= 60000)
+  && optional(value.openingCalloutMs, ms => typeof ms === 'number' && Number.isFinite(ms) && (ms === 0 || ms >= 100 && ms <= 60000))
   && optional(value.teachingCues, items => list(items, teachingCue))
   && optional(value.observationPauses, items => list(items, pause => object(pause) && cueStep(pause.beforeMove)
     && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs) && pause.durationMs >= 100 && pause.durationMs <= 60000))
@@ -212,8 +213,8 @@ const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value
     && optional(item.showOnCube, value => typeof value === 'boolean')
     && optional(item.colors, pair => Array.isArray(pair) && pair.length === 2 && pair.every(face => string(face) && /^[URFDLB]$/.test(face)))
     && optional(item.revealCenters, keys => list(keys, colors)))
-  && optional(value.centerPreview, item => object(item) && colors(item.from) && colors(item.to) && object(item.result)
-    && item.result.targetStickers !== undefined && cue(item.result));
+  && optional(value.centerPreview, item => object(item) && colors(item.from) && colors(item.to) && optional(item.result,
+    result => object(result) && result.targetStickers !== undefined && cue(result)));
 const section = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id)
   && ['animation', 'observation', 'comparison', 'cards', 'reading', 'gallery'].includes(String(value.kind))
   && (value.kind !== 'gallery' || (Array.isArray(value.diagrams) && value.diagrams.length >= 2))
@@ -224,6 +225,7 @@ const section = (value: unknown, alg: (input: unknown) => boolean) => object(val
       && ['neutral', 'positive', 'negative'].includes(String(group.tone)))
     && typeof item.hideUnselected === 'boolean' && unit(item.opacity)))
   && ['steps', 'narration'].includes(String(value.captionMode)) && typeof value.showPhaseMarkers === 'boolean'
+  && optional(value.independentStages, item => typeof item === 'boolean')
   && object(value.demo) && snap(value.demo, alg) && text(value.demo.title) && text(value.demo.intro)
   && optional(value.dialogParentId, string)
   && optional(value.navTitle, text)

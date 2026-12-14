@@ -432,7 +432,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
     }
     editScene(shot => {
       if (key === 'move' && shot.callout) return { ...shot, callout: { ...shot.callout, ...delta } };
-      if (key === 'result' && shot.centerPreview) {
+      if (key === 'result' && shot.centerPreview?.result) {
         return { ...shot, centerPreview: { ...shot.centerPreview, result: { ...shot.centerPreview.result, ...delta } } };
       }
       return { ...shot, beforeTurnCallouts: shot.beforeTurnCallouts?.map((cue, index) => String(index) === key ? { ...cue, ...delta } : cue) };
