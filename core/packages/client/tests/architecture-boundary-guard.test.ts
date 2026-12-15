@@ -285,11 +285,12 @@ describe('architecture boundary guard', () => {
 
   it('derives every active workspace role and library export runtime from package metadata', () => {
     const packages = activePackages();
-    expect(packages).toHaveLength(20);
+    expect(packages).toHaveLength(21);
+    expect(packages.find((pkg: { name: string }) => pkg.name === '@cuberoot/trail-film')?.cuberoot.kind).toBe('job');
     expect(packages.reduce((counts: Record<string, number>, pkg: { cuberoot: { kind: string } }) => {
       counts[pkg.cuberoot.kind] = (counts[pkg.cuberoot.kind] ?? 0) + 1;
       return counts;
-    }, {})).toEqual({ app: 6, job: 4, library: 10 });
+    }, {})).toEqual({ app: 6, job: 5, library: 10 });
     expect(validatePackageMetadata(packages)).toEqual([]);
     expect(validateRuntimeNeutralExports(packages)).toEqual([]);
   });

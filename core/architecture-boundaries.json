@@ -21,6 +21,62 @@
   },
   "manualContracts": [
     {
+      "id": "personal-trail-film-renderer",
+      "from": "jobs/trail-film",
+      "to": "Pinned local renderer and macOS resource counters",
+      "phase": "subprocess-native",
+      "mechanism": "Extract a digest-pinned archive with the local Python interpreter, apply its fixed patch and run one background process group. Read fixed sysctl, vm_stat, ioreg and ps counters.",
+      "owner": "personal competition films",
+      "rationale": "The Metal renderer and VideoToolbox encoder must run on the Mini with local load monitoring and a cancellable process group.",
+      "replacement": "Keep rendering and telemetry on the designated host until an equivalent isolated renderer is available.",
+      "subprocessCalls": [
+        {"file":"jobs/trail-film/engine.mts","mechanism":"execFileSync","target":"<dynamic>","count":1},
+        {"file":"jobs/trail-film/engine.mts","mechanism":"execFileSync","target":"/usr/bin/patch","count":1},
+        {"file":"jobs/trail-film/render.mts","mechanism":"spawn","target":"/usr/sbin/taskpolicy","count":1},
+        {"file":"jobs/trail-film/resources.mts","mechanism":"execFileSync","target":"<dynamic>","count":1}
+      ],
+      "evidence": [
+        {"file":"core/jobs/trail-film/engine.mts","contains":"hash.digest('hex') !== archiveHash"},
+        {"file":"core/jobs/trail-film/render.mts","contains":"spawn('/usr/sbin/taskpolicy'"},
+        {"file":"core/jobs/trail-film/resources.mts","contains":"kern.memorystatus_vm_pressure_level"}
+      ]
+    },
+    {
+      "id": "personal-trail-film-launch-agent",
+      "from": "jobs/trail-film/install-service.mts",
+      "to": "Local Git, Node 24 and the logged-in macOS user's launchd domain",
+      "phase": "subprocess-native",
+      "mechanism": "Read a fixed list of committed files, verify the installed worker, validate the property list and bootstrap one user agent.",
+      "owner": "personal competition films",
+      "rationale": "The node waits for the matching server deployment without running an editable checkout or embedding credentials in the agent.",
+      "replacement": "Retain explicit host setup until a packaged renderer supplies the same launch and isolation controls.",
+      "subprocessCalls": [
+        {"file":"jobs/trail-film/install-service.mts","mechanism":"execFileSync","target":"git","count":1},
+        {"file":"jobs/trail-film/install-service.mts","mechanism":"execFileSync","target":"<dynamic>","count":1},
+        {"file":"jobs/trail-film/install-service.mts","mechanism":"execFileSync","target":"/usr/bin/plutil","count":2},
+        {"file":"jobs/trail-film/install-service.mts","mechanism":"execFileSync","target":"/bin/launchctl","count":2}
+      ],
+      "evidence": [
+        {"file":"core/jobs/trail-film/install-service.mts","contains":"const node = '/opt/homebrew/opt/node@24/bin/node'"},
+        {"file":"core/jobs/trail-film/install-service.mts","contains":"git('show', revision + ':core/jobs/trail-film/' + name)"},
+        {"file":"core/jobs/trail-film/install-service.mts","contains":"['bootstrap', domain, file]"}
+      ]
+    },
+    {
+      "id": "personal-trail-film-loopback-test",
+      "from": "apps/api/tests/trail_films.test.ts",
+      "to": "@cuberoot/trail-film test fixture and worker CLI",
+      "phase": "test-contract",
+      "mechanism": "Resolve only the loopback fixture entry and offline CLI through the workspace test helper.",
+      "owner": "personal competition films",
+      "rationale": "Verify the real relay protocol and byte ranges using an isolated database, offline sample and local socket.",
+      "replacement": "Keep these entry points isolated to integration tests.",
+      "evidence": [
+        {"file":"core/apps/api/tests/trail_films.test.ts","contains":"workspaceFixturePath('@cuberoot/trail-film', 'test-fixture.mts')"},
+        {"file":"core/jobs/trail-film/test-fixture.mts","contains":"queue(origin, key, true, media)"}
+      ]
+    },
+    {
       "id": "local-competition-trip-preview",
       "from": "packages/client/app/api/local/competition-trip/route.ts",
       "to": "apps/api/scripts/preview-competition-trip.ts",

@@ -8,7 +8,8 @@ import { createNodeWebSocket } from '@hono/node-ws';
 import { serve } from '@hono/node-server';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { workspaceFixturePath } from './workspace-fixture-path';
 import { promisify } from 'node:util';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -199,11 +200,9 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
     const meta = JSON.parse(await readFile(join(dirname(file), 'metrics.json'), 'utf8'));
     expect([meta.id, meta.profile, meta.fromSnapshot]).toEqual(['1982THAI01', '1080p60', true]);
     // Test-only imports. The production API does not depend on the Mac job package.
-    const load = (name: string) => import(/* @vite-ignore */ new URL('../../../jobs/trail-film/' + name + '.mts', import.meta.url).href);
-    const { miniMedia } = await load('mini-media');
-    const { queue } = await load('queue');
+    const fixture = workspaceFixturePath('@cuberoot/trail-film', 'test-fixture.mts');
+    const { relayFixture } = await import(/* @vite-ignore */ pathToFileURL(fixture).href);
     const dir = join(store, 'mini');
-    const media = await miniMedia(dir);
     const diskFiles = () => readdir(join(store, 'trail-films')).catch(() => []);
     const before = await diskFiles();
     process.env.TRAIL_FILM_STORAGE = 'mini';
@@ -222,7 +221,7 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
       expect((await (await self(2, 'POST')).json()).state).toBe('offline');
       expect((await app.request(endpoint + '/node/connect', { method: 'POST' })).status).toBe(404);
       expect((await app.request(endpoint + '/relay')).status).toBe(404);
-      const worker = queue(origin, key, true, media);
+      const { worker, sweep } = await relayFixture(origin, key, dir);
       let full = true;
       relay = await worker.connect(() => full);
       expect(await available()).toBe(true);
@@ -280,7 +279,7 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
       expect((await app.request(fresh.playback)).status).toBe(503);
       const expired = new Date(Date.now() - 7 * 86400_000);
       await utimes(stored, expired, expired);
-      await media.sweep();
+      await sweep();
       expect(await readdir(dir)).toEqual([]);
     } finally {
       relay?.close();
@@ -296,7 +295,7 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
       await once(server, 'listening');
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
-      const worker = fileURLToPath(new URL('../../../jobs/trail-film/worker.mts', import.meta.url));
+      const worker = workspaceFixturePath('@cuberoot/trail-film', 'worker.mts');
       async function run(interrupt = false) {
         for (let i = 0; i < 10; i++) {
           const workerRun = promisify(execFile)(process.execPath, [worker, '--once', '--fixture'], {
