@@ -1223,9 +1223,6 @@ export default function Cube3Solver() {
 
 const INLINE_CSS = `
 .cubeopt-page {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 1.25rem 1rem 3rem;
   color: var(--foreground);
   /* overflow-x: hidden 会把 overflow-y 隐式改算成 auto(CSS 组合规则),
      裁掉往上弹的 event-btn tooltip(第一排图标离容器顶部太近);clip 无此副作用。 */
@@ -1385,7 +1382,6 @@ const INLINE_CSS = `
   max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 @media (max-width: 480px) {
-  .cubeopt-page { padding: 0.75rem 0.5rem 2rem; }
   .cubeopt-page .cubeopt-header h1 { font-size: 1.2rem; flex: 1; min-width: 0; }
   .cubeopt-page .lbl { font-size: 0.78rem; }
   .cubeopt-page .ctl, .cubeopt-page .ctl-sm { font-size: 0.8rem; padding: 0.25rem 0.35rem; }
@@ -1396,7 +1392,7 @@ const INLINE_CSS = `
 }
 
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
-  .cubeopt-page { padding: 8px 12px 20px; display: flex; flex-direction: column; }
+  .cubeopt-page { display: flex; flex-direction: column; }
   .cubeopt-page > .cubeopt-card { order: 1; }
   .cubeopt-page > :is(.cubeopt-info, .cubeopt-warn) { order: 2; }
   .cubeopt-page > .cubeopt-foot { order: 3; }

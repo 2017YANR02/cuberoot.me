@@ -1,3 +1,25 @@
+/* 三阶各标签共用外层尺寸，分布内容懒加载期间也保持相同位置。 */
+:is(.cubeopt-page, .scramble-dist-tab, .analyze-page) {
+  box-sizing: border-box;
+  max-width: 1024px;
+  margin: 0 auto;
+  padding: 16px 20px 3rem;
+}
+:is(.cubeopt-page, .scramble-dist-tab, .analyze-page) > .solve-tabs {
+  margin: 8px 0 16px;
+  min-height: 38px;
+  gap: 8px;
+}
+@media (max-width: 480px), (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
+  :is(.cubeopt-page, .scramble-dist-tab, .analyze-page) {
+    padding: 8px 12px 2rem;
+  }
+  :is(.cubeopt-page, .scramble-dist-tab, .analyze-page) > .solve-tabs {
+    margin: 4px 0 12px;
+    gap: 4px;
+  }
+}
+
 /* 统一「求解」中心标签导航。项目选择器与 3×3 子标签同排,下划线式,不加外框。 */
 .solve-tabs {
   display: flex;

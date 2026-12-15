@@ -898,7 +898,7 @@ a.scramble-timeline-scramble:hover {
  * ========================================================================== */
 /* 嵌入区自身是一条居中列(求解区也是居中列,二者上下堆叠都居中 → 视觉连贯);
    求解区与分布区之间一条上分隔线点明分段。 */
-.scramble-dist-embed {
+.scramble-dist-embed:not(.scramble-dist-tab) {
   max-width: 1100px;
   margin: 2rem auto 0;
   padding: 0 1rem;
@@ -918,16 +918,11 @@ a.scramble-timeline-scramble:hover {
 .scramble-dist-embed .scramble-stats-header {
   margin-bottom: 1rem;
 }
-.scramble-dist-tab {
-  margin-top: 0;
-  border-top: 0;
-}
 .scramble-dist-tab .scramble-stats-page {
   padding-top: 0;
 }
 @media (max-width: 480px) {
-  .scramble-dist-embed { padding: 0 0.75rem; margin-top: 1.5rem; }
-  .scramble-dist-tab { margin-top: 0; }
+  .scramble-dist-embed:not(.scramble-dist-tab) { padding: 0 0.75rem; margin-top: 1.5rem; }
 }
 /* 「分布」小标题:点明下半区是分布,克制不抢眼。 */
 .scramble-stats-embed-title {
