@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { watchStageSolverAssets } from '../../scripts/copy-stage-solver-assets.mjs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -6,6 +7,13 @@ export default defineConfig(({ command, mode }) => ({
   define: command === 'serve' && mode !== 'test'
     ? { __CUBEROOT_DEV_API_ORIGIN__: 'window.location.origin' }
     : {},
+  resolve: {
+    alias: { '@cuberoot/timer-ui/typography.css': createRequire(import.meta.url).resolve(
+      (process.env.TAURI_ENV_PLATFORM ?? process.platform) === 'darwin'
+      ? '@cuberoot/timer-ui/typography-system.css'
+      : '@cuberoot/timer-ui/typography-compact.css',
+    ) },
+  },
   clearScreen: false,
   plugins: [react(), {
     name: 'stage-solver-assets',
