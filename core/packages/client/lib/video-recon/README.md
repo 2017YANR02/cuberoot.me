@@ -22,7 +22,7 @@ identify the assets used by this integration. The CPU pipeline includes CubeRoot
 | --- | --- |
 | Cube bounding-box ONNX | `eb8735b0c9b90b6eb2c8612681ad005bbdcc003b0f8c2a2f35d632e7eef17382` |
 | Cube pose ONNX | `1a86b6967d44313662a8d4dc784fd638634f0949c724dc9fdc4830cff06d91aa` |
-| CPU pipeline WASM | `0c1f7c03a42a440fb4e3286a178e0e37e5692456d6cc1c5ea7ad01a308082dbe` |
+| CPU pipeline WASM | `1722e5f422a93231102db19950d686c558038ac540950951199d6d45cfae1d45` |
 | OpenCV PnP WASM | `83e9da3fbae4564ded4fb316d4853892e407979ac18881bb09f1c4edc9f8d96b` |
 
 The maintainer confirmed on 2026-12-12 that permission for the source and
@@ -66,7 +66,9 @@ independent sticker confirmation. It does not establish a dropped video frame.
 When the dense search reports a support gap, a retry can combine partial
 views during a turn. It requires at least three consecutive clear samples
 within 120 ms, eight unambiguous matches per sample and twelve distinct
-physical stickers in total. The opening and finish checks stay unchanged.
+physical stickers in total. The 500 ms limit applies between confirmed
+intervals. Each interval begins at the first sample of the shortest qualifying
+sequence and ends at its last sample. The opening and finish checks stay unchanged.
 The inferred moves must also match an independent bidirectional search
 over the complete original timeline.
 

@@ -331,16 +331,29 @@ fn corroborated_stickers(t: &Tables, frame: &Prepared, selected: &prepared::Geom
 struct StickerWindow(std::collections::VecDeque<(u64, u64)>);
 
 impl StickerWindow {
-    fn observe(&mut self, time: u64, stickers: u64) -> bool {
+    // The witness covers the shortest qualifying suffix, including the
+    // observations before the last sticker became visible. Return its start
+    // and how many earlier views now belong to this witness.
+    fn observe(&mut self, time: u64, stickers: u64) -> Option<(u64, usize)> {
+        if self.0.back().is_some_and(|&(last, _)| time <= last) {
+            self.0.clear();
+        }
         if stickers.count_ones() < 8 {
             self.0.clear();
-            return false;
+            return None;
         }
-        while self.0.front().is_some_and(|&(start, _)| time.saturating_sub(start) > 120) {
+        while self.0.front().is_some_and(|&(start, _)| time - start > 120) {
             self.0.pop_front();
         }
         self.0.push_back((time, stickers));
-        self.0.len() >= 3 && self.0.iter().fold(0u64, |mask, (_, seen)| mask | seen).count_ones() >= 12
+        let mut mask = 0u64;
+        for (earlier, &(start, seen)) in self.0.iter().rev().enumerate() {
+            mask |= seen;
+            if earlier >= 2 && mask.count_ones() >= 12 {
+                return Some((start, earlier));
+            }
+        }
+        None
     }
 }
 
@@ -885,34 +898,40 @@ impl Bidirectional {
                 return Err(json!({"reason":"opening_support","matches":opening,"at_ms":frame.timestamp_ms}));
             }
             moves.extend(step.moves());
-            if frame.held || frame.geometry_flagged || frame.flagged || step.geometry().is_none() {
+            let view = step.geometry().and_then(|index| frame.geometry(index));
+            if frame.held || frame.geometry_flagged || view.is_none() {
                 recent.0.clear();
             }
             if frame.held {
                 skipped.held += 1;
             } else if frame.geometry_flagged {
                 skipped.geometry_flagged += 1;
-            } else if let Some(geometry) = step.geometry().and_then(|index| frame.geometry(index)) {
+            } else if let Some(geometry) = view {
                 let agrees = flat_agreement(t, frame, geometry, &parent.context.state, &self.color_ids);
                 let interior = agrees.is_none() && first_turn && frame.frame != anchor;
-                let combined = if self.multi_frame_evidence && interior && !frame.flagged {
-                    frame.timestamp_ms.is_some_and(|ms| recent.observe(ms,
-                        exact_stickers(t, geometry, &parent.context.state, &self.color_ids)))
-                } else {
-                    recent.0.clear();
-                    false
+                let combined = match frame.timestamp_ms {
+                    Some(ms) if self.multi_frame_evidence && interior && !frame.flagged =>
+                        recent.observe(ms, exact_stickers(t, geometry, &parent.context.state, &self.color_ids)),
+                    _ => {
+                        recent.0.clear();
+                        None
+                    }
                 };
-                let bridge = combined || interior &&
+                let bridge = combined.is_some() || interior &&
                     corroborated_stickers(t, frame, geometry, &parent.context.state, &self.color_ids);
                 if agrees == Some(true) || bridge {
                     if let Some(previous) = last_support {
-                        let too_far = match (frame.timestamp_ms, previous.timestamp_ms) {
-                            (Some(now), Some(then)) => now.checked_sub(then).is_none_or(|gap| gap > 500),
+                        let start = combined.map(|(start, _)| start).or(frame.timestamp_ms);
+                        let too_far = match (frame.timestamp_ms, previous.timestamp_ms, start) {
+                            (Some(now), Some(then), Some(first)) => now < then || first.saturating_sub(then) > 500,
                             _ => frame.frame - previous.frame > max_gap,
                         };
                         if too_far {
+                            if let Some((_, earlier)) = combined {
+                                skipped.unconfirmed_view = skipped.unconfirmed_view.saturating_sub(earlier);
+                            }
                             gaps.push(json!({"reason":"support_gap","from_ms":previous.timestamp_ms,
-                                "at_ms":frame.timestamp_ms,"limit_ms":500,"skipped":skipped}));
+                                "at_ms":start,"limit_ms":500,"skipped":skipped}));
                         }
                     }
                     skipped = Unsupported::default();
@@ -1251,13 +1270,24 @@ mod tests {
         let mut window = StickerWindow::default();
         let face = (1 << 9) - 1;
         for ms in [0, 33, 67, 100] {
-            assert!(!window.observe(ms, face));
+            assert_eq!(window.observe(ms, face), None);
         }
-        assert!(window.observe(133, face << 3));
-        assert!(!window.observe(167, 0)); // Conflicting or ambiguous color resets the window.
-        assert!(!window.observe(200, face));
-        assert!(!window.observe(233, face << 3));
-        assert!(!window.observe(400, face << 3));
+        assert_eq!(window.observe(133, face << 3), Some((67, 2)));
+        assert_eq!(window.observe(167, 0), None); // A conflicting or ambiguous color resets the window.
+        assert_eq!(window.observe(200, face), None);
+        assert_eq!(window.observe(233, face << 3), None);
+        assert_eq!(window.observe(400, face << 3), None);
+    }
+
+    #[test]
+    fn partial_confirmation_covers_the_contributing_samples_only() {
+        let mut window = StickerWindow::default();
+        let face = (1 << 9) - 1;
+        for ms in [9807, 9840, 9873] {
+            assert_eq!(window.observe(ms, face), None);
+        }
+        assert_eq!(window.observe(9907, face << 5), Some((9840, 2)));
+        assert_eq!(window.observe(9907, face), None); // Repeated timestamps cannot add evidence.
     }
 
     #[test]

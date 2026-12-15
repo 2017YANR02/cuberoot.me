@@ -434,9 +434,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                     case .success(let text): presentation["text"] = text; call.resolve(presentation)
                     case .failure(let error):
                         let code = (error as? ReviewLimit)?.rawValue ?? error.localizedDescription
-                        // Capacitor iOS merges rejection fields at the top level. Match Android's exception.data.
-                        let data = presentation["diagnostic"].map { ["data": $0] }
-                        call.reject(code, code, nil, data)
+                        // CAPPluginCallError wraps this dictionary in error.data, as Android does.
+                        call.reject(code, code, nil, presentation["diagnostic"] as? [String: Any])
                     }
                 }
             }
