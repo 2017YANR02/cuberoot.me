@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { build, transform } from 'esbuild';
 import { normalizedRelativePath } from './build-state.mjs';
@@ -15,7 +15,9 @@ export async function buildWechatBundle({ subpackageRoot, ...options }) {
     sourcemap: options.sourcemap ? 'inline' : false,
   });
   const outputs = result.metafile.outputs;
-  const workdir = options.absWorkingDir;
+  // esbuild resolves the working directory before emitting metafile keys,
+  // while outputFiles can keep the original /var symlink on macOS.
+  const workdir = await realpath(options.absWorkingDir);
   const packageDirectory = subpackageRoot && resolve(options.outdir, subpackageRoot);
   const mainOutputs = new Set();
   if (packageDirectory) {
@@ -40,6 +42,7 @@ export async function buildWechatBundle({ subpackageRoot, ...options }) {
   }));
   const writtenOutputs = await Promise.all(result.outputFiles.map(async (file) => {
     const key = normalizedRelativePath(workdir, file.path);
+    if (!outputs[key]) throw new Error(`Missing esbuild metadata for ${file.path}`);
     const destination = outputPaths.get(key);
     let source = file.text;
     for (const item of outputs[key].imports) {
