@@ -2,6 +2,12 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
+2026-12-14 16:20（洛杉矶时间），CubeRoot iOS 1.0.8（构建 15，含 Apple Watch 伴侣）已正式送审。[Apple 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/9a763ad3-0c7c-44d2-ac49-5b493faa0c50)及版本均已回读为 `WAITING_FOR_REVIEW`，发布模式为 `AFTER_APPROVAL`。保留 148 个在售地区，含中国大陆和美国。工作台已分别保存并回读送审、待审核和待核验上线节点。审核通过后核对中美公开版本。
+
+构建基于 `c06acc32d4` 和本地 iOS、Watch 及 Mobile 包的版本号调整。Xcode 云签名、IPA 签名与字体、Mobile 类型检查和 8 项针对性测试通过。Apple 已处理为 `VALID`，IPA 送审预检零阻塞。非阻塞提示为两款订阅缺少推广图及关键词与副标题重复。构建 15 未安装到真机。
+
+2026-12-14（洛杉矶时间），App Store Connect 回读 iOS 1.0.7（构建 14）审核单为 `COMPLETE`，版本为 `READY_FOR_DISTRIBUTION`，发布模式为 `AFTER_APPROVAL`。中国大陆与美国公开商店均显示 1.0.7，发布时间为 12 月 9 日 21:13（洛杉矶时间）。工作台的审核与发布节点已分别更新并回读。[商店记录](../../compliance/filing-and-identity.md)
+
 2026-12-12（北京时间），小米、OPPO、vivo [五份 AI 盖章底稿](../../compliance/china-android-distribution.md#小米oppovivo-盖章底稿2026-12-12北京时间)和预览已备，论坛作者声明、图片和视频上传提示、服务端独立核验已通过本地联调，中英文隐私政策已补充附件核验、结果保存及公开提示，中英文用户服务协议已补充 AI 标识条款，论坛图片、缩略图和视频传播标识写入已在本地验证，工作台版本 154 已回读。生产环境待 0410、0411 迁移、API 与网页部署，再重建官网包和华为包，核对协议和隐私链接，按渠道明确要求取证。6 组对照样本仅供内部使用，不作为送审门槛。待正式包替换调试证据、百炼和公安材料核准及承诺事项复核后签章。未送审。
 
 2026-12-12（北京时间），Android 推送 SDK 中英文披露和五店申报底稿已备，待网页发布后核对链接及最终包检测结果。华为真机测试暂缓。[材料与核对范围](../../compliance/china-android-distribution.md#android-推送-sdk-申报材料2026-12-12北京时间)。

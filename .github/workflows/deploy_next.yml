@@ -90,7 +90,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: core
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Cache Next build
         uses: actions/cache@v4
@@ -110,7 +110,23 @@ jobs:
         env:
           NODE_ENV: production
           NODE_OPTIONS: --max-old-space-size=8192
-        run: pnpm --filter @cuberoot/client build:profile
+        run: |
+          # Sample the entire hosted runner, including native compilers and
+          # workers. Exclude reclaimable memory via Linux MemAvailable.
+          (
+            while true; do
+              awk '/^MemTotal:/ {total=$2} /^MemAvailable:/ {print int((total-$2)/1024)}' /proc/meminfo
+              sleep 2
+            done
+          ) > "$RUNNER_TEMP/next-memory-mib" &
+          sampler=$!
+          report_memory() {
+            kill "$sampler" 2>/dev/null || true
+            wait "$sampler" || true
+            awk 'NR==1 {start=$1} $1>peak {peak=$1} END {if(NR) print "Runner memory during standalone build (2s samples): start " start " MiB, peak " peak " MiB"}' "$RUNNER_TEMP/next-memory-mib" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          trap report_memory EXIT
+          pnpm --filter @cuberoot/client build:profile
 
       # standalone output layout follows the current workspace root under core/.
       #   .next/standalone/node_modules/... (hoisted shared deps)
@@ -158,6 +174,11 @@ jobs:
             echo "- Regular files: $(find .next/standalone -type f | wc -l)"
             echo "- Symlinks: $(find .next/standalone -type l | wc -l)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test isolated standalone server and image processor
+        working-directory: core/${{ steps.workspace.outputs.web }}
+        timeout-minutes: 3
+        run: bash scripts/smoke-standalone.sh
 
       # Building can overlap CI, but no upload or live mutation is permitted
       # until this exact commit passes the Test workflow's web-specific gate.
@@ -267,7 +288,7 @@ jobs:
           RECONCILE_SECONDS=$((SECONDS - RECONCILE_START))
           # unit file is tiny — plain scp is fine
           timeout --kill-after=5s 30s scp -i ~/.ssh/id -o BatchMode=yes -o ConnectTimeout=15 ops/systemd/cuberoot-next.service \
-            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/cuberoot-next.service"
+            "$DEPLOY_USER@$DEPLOY_HOST:/www/wwwroot/toolkit-next.new/.next-unit"
 
       # Server side: atomic-ish swap.
       # 1. validate the fully transferred staging dir
@@ -280,12 +301,20 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          ssh -i ~/.ssh/id "$DEPLOY_USER@$DEPLOY_HOST" bash -s <<'REMOTE'
-          set -e
+          ssh -i ~/.ssh/id "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$GITHUB_SHA" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" <<'REMOTE'
+          set -eu
           LIVE=/www/wwwroot/toolkit-next
           STAGE=/www/wwwroot/toolkit-next.new
-          TS=$(date +%s)
-          BACKUP=/www/wwwroot/toolkit-next.bak-$TS
+          BACKUP=/www/wwwroot/toolkit-next.bak-$2
+          UNIT_FILE=/etc/systemd/system/cuberoot-next.service
+          UNIT_BACKUP="$UNIT_FILE.previous-$2"
+          [[ "$1" =~ ^[a-f0-9]{40}$ && "$2" =~ ^[0-9]+-[0-9]+$ ]]
+          [[ -f "$STAGE/.deploy-sha" && "$(<"$STAGE/.deploy-sha")" == "$1" ]] || {
+            echo 'Staged revision does not match this workflow. Keeping the current site.'
+            exit 1
+          }
+          [[ -s "$STAGE/.next-unit" && ! -L "$STAGE/.next-unit" ]]
+          [[ ! -e "$BACKUP" && ! -e "$UNIT_BACKUP" ]]
 
           if [ ! -x "$STAGE/start.sh" ]; then
             echo "ERROR: $STAGE/start.sh missing — bundle malformed"
@@ -293,52 +322,73 @@ jobs:
             exit 1
           fi
 
-          # Keep the previous bundle only until this deployment passes health.
+          healthy() {
+            local deadline=$((SECONDS + 15)) body
+            while (( SECONDS < deadline )); do
+              # Loopback header matches nginx. Probe a rendered route, not the
+              # root language redirect or an external CAPTCHA.
+              if body=$(curl -fsS --max-time 3 -w '%{http_code}' -H "X-Cuberoot-CN-Exempt: 1" http://127.0.0.1:3002/en/ 2>/dev/null) &&
+                [[ "$body" == *"<html"*200 ]] && systemctl is-active --quiet cuberoot-next; then
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          # set -e also exits on a failed move, daemon-reload or restart.
+          # Arm recovery before the first rename and disarm only after health.
+          recover() {
+            status=$?
+            trap - EXIT
+            if [ -d "$BACKUP" ]; then
+              echo 'Restoring previous release and service definition'
+              if [ -e "$LIVE" ]; then
+                # Preserve the candidate for inspection and the next rsync.
+                [[ ! -e "$STAGE" ]] || exit 1
+                mv "$LIVE" "$STAGE"
+              fi
+              mv "$BACKUP" "$LIVE"
+              if [ -f "$UNIT_BACKUP" ]; then
+                mv -f "$UNIT_BACKUP" "$UNIT_FILE"
+                systemctl daemon-reload
+              fi
+              systemctl restart cuberoot-next
+              healthy || { echo 'Recovery health check failed'; exit 1; }
+              echo 'Previous release restored and healthy'
+            fi
+            exit "$status"
+          }
           if [ -d "$LIVE" ]; then
-            find /www/wwwroot -maxdepth 1 -name 'toolkit-next.bak-*' -exec rm -rf {} +
+            test -f "$UNIT_FILE"
+            trap recover EXIT
             mv "$LIVE" "$BACKUP"
           fi
           mv "$STAGE" "$LIVE"
 
           # Update systemd unit if changed (idempotent — only daemon-reload when needed)
-          UNIT_FILE=/etc/systemd/system/cuberoot-next.service
-          if ! cmp -s /tmp/cuberoot-next.service "$UNIT_FILE"; then
-            cp /tmp/cuberoot-next.service "$UNIT_FILE"
+          if ! cmp -s "$LIVE/.next-unit" "$UNIT_FILE"; then
+            if [ -d "$BACKUP" ]; then
+              cp -p "$UNIT_FILE" "$UNIT_BACKUP.partial"
+              mv "$UNIT_BACKUP.partial" "$UNIT_BACKUP"
+            fi
+            install -m 0644 "$LIVE/.next-unit" "$UNIT_FILE"
             systemctl daemon-reload
             echo "systemd unit updated"
           fi
-          rm -f /tmp/cuberoot-next.service
+          rm -f "$LIVE/.next-unit"
 
           systemctl restart cuberoot-next
 
-          # Health check: wait up to 15s for port 3002 to respond AND serve
-          # an actual rendered HTML page (not just any 2xx — Next can return
-          # 200 while route handlers crash, so verify the landing markup).
-          # The loopback health probe uses the same trusted exemption header as nginx,
-          # so it still checks the landing page rather than following the CAPTCHA.
-          # Hit /en/ directly because root `/` 308-redirects via proxy.ts
-          # middleware to /en or /zh (plain-text body, no `<html` marker).
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-            BODY=$(curl -fsSL -H "X-Cuberoot-CN-Exempt: 1" http://127.0.0.1:3002/en/ 2>/dev/null || true)
-            if echo "$BODY" | grep -q "<html"; then
-              echo "OK: cuberoot-next responding on :3002 with html marker"
-              rm -rf --one-file-system -- "$BACKUP"
-              echo "OK: previous Next bundle removed after healthy deployment"
-              if systemctl cat cuberoot-assistant-knowledge.service >/dev/null 2>&1; then
-                systemctl start --no-block cuberoot-assistant-knowledge.service || echo "Knowledge index refresh deferred to its timer"
-              fi
-              exit 0
-            fi
-            sleep 1
-          done
-
-          echo "ERROR: cuberoot-next did not serve html on :3002/en/ within 15s"
-          journalctl -u cuberoot-next --no-pager -n 30 || true
-          if [ -d "$BACKUP" ]; then
-            echo "rolling back..."
-            rm -rf "$LIVE"
-            mv "$BACKUP" "$LIVE"
-            systemctl restart cuberoot-next
+          if ! healthy; then
+            echo "ERROR: cuberoot-next did not serve HTML on :3002/en/"
+            journalctl -u cuberoot-next --no-pager -n 30 || true
+            exit 1
           fi
-          exit 1
+          trap - EXIT
+          echo "OK: cuberoot-next responding on :3002 with html marker"
+          rm -f -- "$UNIT_BACKUP"
+          rm -rf --one-file-system -- "$BACKUP"
+          if systemctl cat cuberoot-assistant-knowledge.service >/dev/null 2>&1; then
+            systemctl start --no-block cuberoot-assistant-knowledge.service || echo "Knowledge index refresh deferred to its timer"
+          fi
           REMOTE

@@ -1,0 +1,142 @@
+name: Auth regression
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/auth-regression.yml'
+      - '.node-version'
+      - 'core/*.json'
+      - 'core/*.yaml'
+      - 'core/scripts/auth-*'
+      - 'core/scripts/auth-device/**'
+      - 'core/apps/api/**'
+      - 'core/apps/mobile/**'
+      - 'core/apps/desktop/**'
+      - 'core/apps/harmony/**'
+      - 'core/apps/miniprogram/**'
+      - 'core/packages/client/**'
+      - 'core/packages/shared/**'
+      - 'core/packages/app-ui/**'
+      - 'core/packages/timer-ui/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/auth-regression.yml'
+      - '.node-version'
+      - 'core/*.json'
+      - 'core/*.yaml'
+      - 'core/scripts/auth-*'
+      - 'core/scripts/auth-device/**'
+      - 'core/apps/api/**'
+      - 'core/apps/mobile/**'
+      - 'core/apps/desktop/**'
+      - 'core/apps/harmony/**'
+      - 'core/apps/miniprogram/**'
+      - 'core/packages/client/**'
+      - 'core/packages/shared/**'
+      - 'core/packages/app-ui/**'
+      - 'core/packages/timer-ui/**'
+  schedule:
+    # Daily at 09:17 in China. No remote devices or production accounts.
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Test selection
+        type: choice
+        options: [all, quick, native, web, device-check, chromium, webkit, firefox]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-regression-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      SCOPE: ${{ inputs.scope || 'all' }}
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: core/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: core/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @cuberoot/client build:deps
+      - name: Locate isolated PostgreSQL tools
+        if: env.SCOPE != 'quick'
+        run: |
+          pg_bin="$(pg_config --bindir)"
+          test -x "$pg_bin/initdb" && test -x "$pg_bin/pg_ctl" || exit 1
+          echo "$pg_bin" >> "$GITHUB_PATH"
+      - name: Install browser engines
+        if: env.SCOPE != 'native' && env.SCOPE != 'quick'
+        run: |
+          case "$SCOPE" in
+            all|web) engines=(chromium webkit firefox) ;;
+            device-check) engines=(webkit) ;;
+            chromium|webkit|firefox) engines=("$SCOPE") ;;
+            *) exit 2 ;;
+          esac
+          pnpm --filter @cuberoot/client exec playwright install --with-deps "${engines[@]}"
+      - name: Run isolated registration and sign-in checks
+        id: regression
+        run: |
+          if [[ "$SCOPE" == all ]]; then pnpm test:auth
+          else pnpm test:auth "$SCOPE"
+          fi
+      - name: Restore pinned Qwen weights
+        if: ${{ !cancelled() && steps.regression.outputs.directory != '' }}
+        uses: actions/cache@v4
+        with:
+          key: auth-qwen3-1.7b-3d0b790534fe4b79
+          path: .tmp/cache/auth-check/qwen3-1.7b.gguf
+      - name: Analyze results locally on this runner
+        if: ${{ !cancelled() && steps.regression.outputs.directory != '' }}
+        id: ai
+        env:
+          REPORT_DIR: ${{ steps.regression.outputs.directory }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 --max-time 120 -o llama.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b8170/llama-b8170-bin-ubuntu-x64.tar.gz
+          echo 'f89e8b2e8eade3dccc4f595bb872d8833e5c3fbf85fd40d9a272687535908392  llama.tar.gz' | sha256sum --check
+          tar -xzf llama.tar.gz
+          export PATH="$RUNNER_TEMP/llama-b8170:$PATH"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/llama-b8170"
+          cd "$GITHUB_WORKSPACE/core"
+          node scripts/auth-ai.mts "$REPORT_DIR"
+      - name: Publish check summary
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_DIR: ${{ steps.regression.outputs.directory }}
+          AI_STATUS: ${{ steps.ai.outcome }}
+        run: |
+          if [[ -z "$REPORT_DIR" ]]; then
+            echo '未生成登录测试报告，请查看依赖安装和运行日志。' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          sed '/^## 登录页截图$/,/^## AI 复查建议$/{ /^## AI 复查建议$/!d; }' "$REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$AI_STATUS" != success ]]; then echo 'AI 分析未完成。原始检查结果保留在附件中。' >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Keep reports and anonymous screenshots
+        if: ${{ !cancelled() && steps.regression.outputs.directory != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.regression.outputs.directory }}/
+          if-no-files-found: error
+          retention-days: 7

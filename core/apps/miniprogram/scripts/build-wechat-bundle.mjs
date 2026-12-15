@@ -50,6 +50,7 @@ export async function buildWechatBundle({ subpackageRoot, ...options }) {
   }));
   const writtenOutputs = await Promise.all(result.outputFiles.map(async (file) => {
     const key = normalizedRelativePath(outputBase, file.path);
+    if (!outputs[key]) throw new Error(`Missing esbuild metadata for ${file.path}`);
     const destination = outputPaths.get(key);
     let source = file.text;
     for (const item of outputs[key].imports) {

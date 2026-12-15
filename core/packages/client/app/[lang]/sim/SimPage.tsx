@@ -44,7 +44,7 @@ import { loadSmplxFullBody } from './engine/hands/handModelMano';
 import { bspSceneAudit, exportSimSvgBsp } from './sim_svg_export_bsp';
 import { exportSimSvg, simSceneSignature, type SimSvgView } from './sim_svg_export';
 import { MaglevDials } from './maglevDials';
-import { setSpeedCube, previewMaglevDials, MAGLEV_DEFAULT, maglevSettings, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { setSpeedCube, previewMaglevDials, AOLONG_DEFAULT, MAGLEV_DEFAULT, maglevSettings, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { RoomCube } from './room-cube';
 import { lightRoomCube } from './room-lighting';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
@@ -297,6 +297,7 @@ const SIM_QUERY_PARSERS = {
   // links degrade to the engine view (treated as 'group' everywhere), no longer in the UI.
   // 'speed' changes the physical model and keeps the active puzzle engine.
   renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
+  hardware: parseAsStringEnum(['aolong-v6'] as const),
   finish: parseAsStringEnum(['uv', 'matte'] as const),
   spread: parseAsInteger,
   travel: parseAsInteger,
@@ -445,14 +446,21 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     spread: Math.max(0, Math.min(100, query.spread ?? 0)),
     ...(puzzleParam === 3 && {
       maglev: maglevSettings({
+        model: query.hardware ?? undefined,
         travel: query.travel ?? undefined, tension: query.tension ?? undefined,
         magnet: query.magnet ?? undefined, repulsion: query.repulsion !== '0',
       }),
       uncap: query.uncap === '1',
       part: query.part ?? undefined,
     }),
-  } : null, [speedActive, puzzleParam, query.finish, query.spread, query.travel, query.tension, query.magnet, query.repulsion, query.uncap, query.part]);
-  const [dials] = useState(() => new MaglevDials(speedCube?.maglev ?? MAGLEV_DEFAULT));
+  } : null, [speedActive, puzzleParam, query.hardware, query.finish, query.spread, query.travel, query.tension, query.magnet, query.repulsion, query.uncap, query.part]);
+  // Independent unwrapped angles keep a model switch from turning one
+  // manufacturer's gear through the other manufacturer's detents.
+  const [controllers] = useState(() => ({
+    gan: new MaglevDials(query.hardware ? MAGLEV_DEFAULT : speedCube?.maglev ?? MAGLEV_DEFAULT),
+    moyu: new MaglevDials(query.hardware ? speedCube?.maglev ?? AOLONG_DEFAULT : AOLONG_DEFAULT),
+  }));
+  const dials = query.hardware ? controllers.moyu : controllers.gan;
   const exploded = !!(speedCube?.spread || speedCube?.part);
   const inspecting = exploded || !!speedCube?.uncap;
   const lidVisible = puzzleParam === 3 && !speedCube?.part && !speedCube?.uncap;
@@ -2835,9 +2843,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
               onSpreadChange: spread => { void setQuery({ spread }); },
               onPartChange: part => { void setQuery({ part: part ?? null }); },
               onMaglevChange: (settings, uncap, spread) => {
+                const defaults = settings.model === 'aolong-v6' ? AOLONG_DEFAULT : MAGLEV_DEFAULT;
                 void setQuery({
-                  travel: settings.travel === MAGLEV_DEFAULT.travel ? null : settings.travel,
-                  tension: settings.tension === MAGLEV_DEFAULT.tension ? null : settings.tension,
+                  hardware: settings.model ?? null,
+                  travel: settings.travel === defaults.travel ? null : settings.travel,
+                  tension: settings.tension === defaults.tension ? null : settings.tension,
                   magnet: settings.magnet === MAGLEV_DEFAULT.magnet ? null : settings.magnet,
                   repulsion: settings.repulsion ? null : '0',
                   ...(uncap !== undefined && { uncap: uncap ? '1' as const : null }),

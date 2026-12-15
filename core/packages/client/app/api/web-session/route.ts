@@ -28,7 +28,7 @@ export async function GET(request: Request): Promise<Response> {
   const stored = readSessionCookie(request);
   if (!stored || request.headers.get('X-Web-Session') !== stored.generation) return error(401);
   try {
-    const session = await prepareDurableSession(stored.token, request.signal);
+    const session = await prepareDurableSession(stored.token, request.signal, request.headers.get('user-agent'));
     const headers = new Headers(PRIVATE_SESSION_HEADERS);
     if (session.durableToken !== stored.token || needsCompetitionSessionSeal(request, stored)) {
       writeSessionCookies(request, headers, { token: session.durableToken, generation: stored.generation }, session.sessionExpiresAt);

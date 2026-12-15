@@ -13,12 +13,13 @@
  *    棱),于是规范化到了错的面,末层指纹全查不中、标签退化成泛 `// OLL`。
  *    这里对着那个真局面钉死正确答案。
  *
- * 末层的精确 case 名(`OLL-P+` / `PLL-T`)要查公式库,而公式库在 API 上 ——
- * 拉不到就跳过那一条并吼一声,拉得到就必须是精确名,不接受泛标签。
+ * 两次生成共用同一份公式库快照，避免 API 在两次调用之间恢复导致标签变化。
  *
  * 用的是和 `f2l_slots.test.ts` / `f2l_slot_reference.test.ts` 同一条真解法。
  */
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { configureAlgFileLoader, type AlgFile } from '@cuberoot/shared/alg';
 
 import { decodeGyroTrack } from '@/app/[lang]/timer/_lib/bluetooth/gyro_track';
 import { buildCoreTrack } from '@/app/[lang]/timer/_lib/reconstruct/core_track';
@@ -76,15 +77,12 @@ function buildWithRotations(events: Array<{ tMs: number; token: string; angleRad
   return buildReconText({ scramble: SCRAMBLE, moves, totalMs, segs, metrics, slots, core: { events } });
 }
 
-/** 公式库在 API 上。拉不到(离线 / API 挂了)就跳过依赖它的那一条,并吼一声。 */
-async function algDbUp(): Promise<boolean> {
-  try {
-    await Promise.all([warmupOllTable(), warmupPllTable()]);
-    return true;
-  } catch {
-    return false;
-  }
-}
+beforeAll(async () => {
+  const libraries = JSON.parse(readFileSync(new URL('./fixtures/recon-workbook/libraries.json', import.meta.url), 'utf8')) as Record<string, AlgFile>;
+  configureAlgFileLoader(async (_, set) => libraries[set]);
+  await Promise.all([warmupOllTable(), warmupPllTable()]);
+});
+afterAll(() => configureAlgFileLoader(null));
 
 describe('buildReconText', () => {
   it('七行:十字 + 四对 + OLL + PLL,顺序就是拧的顺序', async () => {
@@ -134,10 +132,6 @@ describe('buildReconText', () => {
   });
 
   it('末层给精确 case 名,不是泛 OLL / PLL', async () => {
-    if (!await algDbUp()) {
-      console.warn('[recon_text] 公式库拉不到,跳过末层 case 名这一条');
-      return;
-    }
     const r = await build();
     expect(r.lines.find(l => l.key === 'oll')?.label).toBe('OLL-P+');
     expect(r.lines.find(l => l.key === 'pll')?.label).toBe('PLL-T');

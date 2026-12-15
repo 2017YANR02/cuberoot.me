@@ -39,19 +39,30 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
     const fit = () => {
       const minimum = Math.ceil(Math.max(...labels.map(label => label.offsetWidth))) + 12;
       const preferred = Math.max(nativeWidth, minimum);
-      host.style.width = `${preferred * labels.length}px`;
-      if (!host.clientWidth) return;
-      const slot = Math.max(minimum, Math.min(preferred, host.clientWidth / labels.length));
+      const width = `${preferred * labels.length}px`;
+      if (host.style.width !== width) host.style.width = width;
+      const available = host.clientWidth;
+      if (!available) return;
+      const slot = Math.max(minimum, Math.min(preferred, available / labels.length));
       if (slot === nativeWidth) bar.style.removeProperty('--lg-tab-width');
       else bar.style.setProperty('--lg-tab-width', `${slot}px`);
-      host.toggleAttribute('data-overflow', minimum * labels.length > host.clientWidth);
+      host.toggleAttribute('data-overflow', minimum * labels.length > available);
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    // Font changes can resize both the labels and their observed parent.
+    // Keep the first layout synchronous, then batch later writes outside observer delivery.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        fit();
+      });
+    });
     observer.observe(host);
     labels.forEach(label => observer.observe(label));
     return () => {
       observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
       host.style.removeProperty('width');
       host.removeAttribute('data-overflow');
       bar.style.removeProperty('--lg-tab-width');

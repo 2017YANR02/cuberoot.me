@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCnProvince } from '@/lib/city-localize';
-import { isCancelledComp, competitionMatchesQuery, loadComps, searchComps, type Comp } from '@/lib/comp-search';
+import { isCancelledComp, competitionMatchesQuery, loadComps, loadLandingComps, searchComps, type Comp } from '@/lib/comp-search';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -116,4 +116,27 @@ it('only suspects cancellation for an explicitly empty historical event list pas
   expect(isCancelledComp({ ...COMPS[0], events: ['3'] }, cutoff)).toBe(false);
   expect(isCancelledComp({ ...COMPS[0], events: [] }, '2013-09-22')).toBe(false);
   expect(isCancelledComp({ ...COMPS[0], events: [] }, cutoff)).toBe(true);
+});
+
+it('keeps actual results on overlap and distinguishes plans from results while waiting', async () => {
+  const upcoming = COMPS.map(c => ({ ...c, events: ['3'], rounds: { '3': 3 }, registered: 170, event_regs: { '3': 165 } }));
+  const past = [
+    { ...COMPS[0], events: ['3'], competitors: 161, rounds: { '3': 2 }, event_regs: { '3': 155 } },
+    { ...COMPS[1], events: ['4'], planned_rounds: { '4': 1 } },
+    { ...COMPS[2], events: [], competitor_limit: 180 },
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    return Response.json(url.includes('recent_past_comps') ? past : url.includes('all_upcoming_comps') ? upcoming.slice(0, 2) : {});
+  }));
+  const rows = await loadLandingComps();
+  expect(rows[0]).toEqual(past[0]);
+  expect(rows[1]).toMatchObject({
+    events: ['4', '3'], planned_rounds: { '3': 3, '4': 1 },
+    registered: 170, registered_by_event: { '3': 165 },
+  });
+  expect(rows[1]).not.toHaveProperty('competitors');
+  expect(rows[1]).not.toHaveProperty('rounds');
+  expect(rows[1]).not.toHaveProperty('event_regs');
+  expect(rows[2]).toEqual(past[2]);
 });

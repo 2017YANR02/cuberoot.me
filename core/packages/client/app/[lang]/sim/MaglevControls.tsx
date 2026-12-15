@@ -1,11 +1,12 @@
 'use client';
 
 import { useId, useLayoutEffect, useRef, type PointerEvent } from 'react';
-import { MAGLEV_DEFAULT, maglevClearance, type MaglevSettings } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { AOLONG_DEFAULT, MAGLEV_DEFAULT, maglevClearance, type MaglevSettings } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { useT } from '@/hooks/useT';
 import { Toggle } from './SettingDrawer';
 import type { SpeedCubeControls } from './simCaps';
-import { degrees, detents, type Dial, type MaglevDials } from './maglevDials';
+import type { Dial, MaglevDials } from './maglevDials';
+import AoLongDial, { type DialRings } from './AoLongDial';
 
 function angle(e: PointerEvent<SVGSVGElement>) {
   const { x, y, width, height } = e.currentTarget.getBoundingClientRect();
@@ -13,28 +14,28 @@ function angle(e: PointerEvent<SVGSVGElement>) {
   return { radius: Math.hypot(dx, dy), a: Math.atan2(dx, -dy) * 180 / Math.PI };
 }
 
-/** Enlarged top view, using the same dial orientation and index positions as
- * the mould. A tap clicks clockwise. A drag follows the chosen ring across 0°. */
+/** Enlarged top view with the same orientation and indices as the mould. */
 function DialView({ dials, onChange }: {
   dials: MaglevDials; onChange: (value: Partial<MaglevSettings>) => void;
 }) {
-  const t = useT();
-  const uid = useId();
+  const { aolong, degrees } = dials;
   const drag = useRef<{ id: number; dial: Dial; last: number; delta: number; moved: boolean; start: number } | null>(null);
   const travelRing = useRef<SVGGElement>(null);
   const tensionRing = useRef<SVGGElement>(null);
   useLayoutEffect(() => {
     const unbind = dials.bind('view', ({ travel, tension }) => {
-      travelRing.current?.setAttribute('transform', `rotate(${travel * degrees.travel})`);
-      tensionRing.current?.setAttribute('transform', `rotate(${(tension + 4) * degrees.tension})`);
+      const travelAngle = travel * degrees.travel;
+      const offset = aolong ? travelAngle : 4 * degrees.tension;
+      travelRing.current?.setAttribute('transform', `rotate(${travelAngle})`);
+      tensionRing.current?.setAttribute('transform', `rotate(${offset + tension * degrees.tension})`);
     });
     return () => { unbind(); dials.release(); };
-  }, [dials]);
+  }, [dials, aolong, degrees]);
   const down = (e: PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0 || !e.isPrimary) return;
     const { radius, a } = angle(e);
     if (radius < .105 || radius > .51) return;
-    const dial = radius < .287 ? 'travel' : 'tension';
+    const dial = (aolong ? radius >= .3 : radius < .287) ? 'travel' : 'tension';
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, dial, last: a, delta: 0, moved: false, start: 0 };
   };
@@ -46,13 +47,25 @@ function DialView({ dials, onChange }: {
       d.delta += (a - d.last + 540) % 360 - 180;
       d.last = a;
     }
-    if (!d.moved && Math.abs(d.delta) >= 4) {
+    // AoLong has a single two-way clutch. Whichever ring was pressed,
+    // clockwise carries both rings and counterclockwise moves the cup alone.
+    const reversing = aolong && d.delta * degrees[d.dial] < 0;
+    if ((!d.moved || reversing) && Math.abs(d.delta) >= 4) {
+      if (d.moved) dials.release();
+      if (aolong) d.dial = d.delta > 0 ? 'travel' : 'tension';
       d.moved = true;
       d.start = dials.position(d.dial);
     }
     if (d.moved) {
-      const value = dials.follow(d.dial, d.start + d.delta / degrees[d.dial]);
-      if (value != null) onChange({ [d.dial]: value });
+      const clicks = d.delta / degrees[d.dial];
+      if (!aolong || clicks > 0) {
+        const value = dials.follow(d.dial, d.start + clicks);
+        if (value != null) onChange({ [d.dial]: value });
+        if (aolong) {
+          d.start += clicks;
+          d.delta = 0;
+        }
+      }
     } else if (released) {
       onChange({ [d.dial]: dials.next(d.dial) });
     }
@@ -61,10 +74,19 @@ function DialView({ dials, onChange }: {
       dials.release();
     }
   };
-  const rim = `url(#${uid}-rim)`;
+  const Drawing = aolong ? AoLongDial : GanDial;
   return <svg className="sim-ges-dial" viewBox="-100 -100 200 200" aria-hidden="true"
     onPointerDown={down} onPointerMove={e => rotate(e)} onPointerUp={e => rotate(e, true)}
     onLostPointerCapture={() => { drag.current = null; dials.release(); }}>
+    <Drawing travelRing={travelRing} tensionRing={tensionRing}/>
+  </svg>;
+}
+
+function GanDial({ travelRing, tensionRing }: DialRings) {
+  const t = useT();
+  const uid = useId();
+  const rim = `url(#${uid}-rim)`;
+  return <>
     <title>{t('点按进一档，沿内圈调轴距，沿外圈调弹力', 'Tap for one click or drag the inner travel or outer tension dial')}</title>
     <defs>
       <linearGradient id={uid + '-rim'} x2=".35" y2="1">
@@ -100,7 +122,7 @@ function DialView({ dials, onChange }: {
       <path d="M-5 -13H5L0 -25Z" fill="#26251e"/>
       <path transform="rotate(120)" d="M-7 -96H7L0 -82Z"/>
     </g>
-  </svg>;
+  </>;
 }
 
 export default function MaglevControls({ controls, holdPartial, onHoldChange, pointerTurns, onEnableTurns }: {
@@ -113,6 +135,7 @@ export default function MaglevControls({ controls, holdPartial, onHoldChange, po
   const t = useT();
   const { maglev, dials, onMaglevChange, uncap, spread, part, onPartChange } = controls;
   if (!maglev || !dials || !onMaglevChange) return null;
+  const { aolong, detents } = dials;
   const limits = maglevClearance(maglev);
   const change = (patch: Partial<MaglevSettings>) => {
     dials.sync(patch, true);
@@ -127,15 +150,29 @@ export default function MaglevControls({ controls, holdPartial, onHoldChange, po
     </label>;
 
   return <details className="sim-ges" open>
-    <summary>GAN16 Maglev MAX {t('调校', 'Tuning')}</summary>
+    <summary>{t('魔方调校', 'Cube tuning')}</summary>
+    <div className="sim-ges-row">
+      <label>{t('型号', 'Model')}
+        <select className="sim-puzzle-select" value={maglev.model ?? 'gan16'}
+          onChange={e => onMaglevChange(e.target.value === 'aolong-v6' ? AOLONG_DEFAULT : MAGLEV_DEFAULT)}>
+          <option value="gan16">GAN16 Maglev MAX</option>
+          <option value="aolong-v6">{t('魔域 傲龙 V6', 'MoYu AoLong V6')}</option>
+        </select>
+      </label>
+      {aolong && <small>{t('20 磁球轴磁悬浮版，磁力固定', 'MagLev with a 20-magnet ball core and fixed magnets')}</small>}
+    </div>
     <div className="sim-ges-grid">
-      <DialView dials={dials} onChange={change}/>
+      <DialView key={maglev.model} dials={dials} onChange={change}/>
       <div className="sim-ges-scales">
-        {slider('travel', t('轴距', 'Center travel'), t('内圈，1 紧，6 松', 'Inner 1 tight, 6 loose'))}
-        {slider('tension', t('弹力', 'Tension'), t('外圈，1 松，12 紧', 'Outer 1 loose, 12 tight'))}
+        {slider('travel', t('轴距', 'Center travel'), aolong
+          ? t('顺时针，1 松，8 紧', 'Clockwise, 1 loose, 8 tight')
+          : t('内圈，1 紧，6 松', 'Inner 1 tight, 6 loose'))}
+        {slider('tension', aolong ? t('弹力', 'Elasticity') : t('弹力', 'Tension'), aolong
+          ? t('逆时针，1 软，8 硬', 'Counterclockwise, 1 soft, 8 firm')
+          : t('外圈，1 松，12 紧', 'Outer 1 loose, 12 tight'))}
       </div>
     </div>
-    <div className="sim-ges-row">
+    {!aolong && <div className="sim-ges-row">
       <label>{t('角轴磁力', 'Corner magnets')}
         <select className="sim-puzzle-select" value={maglev.magnet} aria-label={t('角轴磁力', 'Corner magnets')}
           onChange={e => change({ magnet: Number(e.target.value) })}>
@@ -145,7 +182,7 @@ export default function MaglevControls({ controls, holdPartial, onHoldChange, po
         </select>
       </label>
       <Toggle label={t('棱脚斥力棒', 'Edge rods')} value={maglev.repulsion} onChange={repulsion => change({ repulsion })}/>
-    </div>
+    </div>}
     <div className="sim-ges-row">
       <label>{t('查看零件', 'Inspect')}
         <select className="sim-puzzle-select" aria-label={t('查看零件', 'Inspect')} value={part ?? ''}
@@ -163,9 +200,11 @@ export default function MaglevControls({ controls, holdPartial, onHoldChange, po
       {(!!spread || uncap || part) && <button type="button" onClick={() => onMaglevChange(maglev, false, 0)}>
         {t('装回魔方', 'Reassemble')}
       </button>}
-      <button type="button" onClick={() => change(MAGLEV_DEFAULT)}>{t('重置调校', 'Reset tuning')}</button>
+      <button type="button" onClick={() => change(aolong ? AOLONG_DEFAULT : MAGLEV_DEFAULT)}>{t('重置调校', 'Reset tuning')}</button>
     </div>
-    <small>{t('点按或拖动齿盘，全套同步调校。', 'Tap or drag a dial to adjust all pieces together.')}</small>
+    <small>{aolong
+      ? t('拖动齿盘，或轻点橙圈调轴距、绿圈调弹力。六面同步。', 'Drag the dial or tap orange for travel and green for elasticity. All six faces adjust together.')
+      : t('点按或拖动齿盘，全套同步调校。', 'Tap or drag a dial to adjust all pieces together.')}</small>
     <div className="sim-ges-row">
       <small>{t('模拟正容错约', 'Forward cut ≈')} {Math.round(limits.forward)}°&ensp;{t('逆容错约', 'Reverse cut ≈')} {Math.round(limits.reverse)}°</small>
       {pointerTurns && <Toggle label={t('半转停', 'Hold partial turn')} value={holdPartial} onChange={onHoldChange}/>}

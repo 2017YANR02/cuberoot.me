@@ -105,6 +105,15 @@ describe('verified email and phone use the canonical choice UI', () => {
     await act(async () => reject(new AccountChoiceRequired({ ticket, provider, expiresInSeconds: 900 })));
     expect(getIdentityChoice()).toBeNull(); expect(mocks.applySession).not.toHaveBeenCalled();
   });
+  it('does not reopen registration if the user leaves while the choice is being stored', async () => {
+    let resolve!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(done => { resolve = done; })));
+    mocks.verifyEmailCode.mockRejectedValue(new AccountChoiceRequired({ ticket, provider: 'email', expiresInSeconds: 900 }));
+    await render(); await enterCredential('email');
+    await act(async () => root.render(null));
+    await act(async () => resolve(Response.json({ handle: identityHandle })));
+    expect(getIdentityChoice()).toBeNull();
+  });
   it('keeps email password recovery existing-only and does not offer registration', async () => {
     mocks.verifyEmailCode.mockRejectedValue(new Error('account not found'));
     await render();

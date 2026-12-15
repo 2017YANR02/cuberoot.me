@@ -31,7 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fetchCubingCompetitions, fetchCubingCompetitors } from '@cuberoot/shared/cubing-live';
 import { localizeCity } from '@cuberoot/shared/city-localize';
 import { enrichCompElevations } from '../elevation.js';
-import { applyCatalogVenue, fetchCompetitionPages, mergeSavedCatalog } from '../upcoming_catalog.js';
+import { archivedCompetitionIds, applyCatalogVenue, fetchCompetitionPages, mergeSavedCatalog } from '../upcoming_catalog.js';
 import { IncrementalJson, type JsonReply } from '../incremental_json.js';
 import { mergeCompetitionNames } from '@cuberoot/shared/cubing-competitions';
 import { fetchMycsaRegistrations, type ExternalRoster } from '../mycsa_registrations.js';
@@ -863,7 +863,7 @@ async function fetchWcif(compId: string): Promise<WcifEntry | Record<string, nev
     }
     const rs = ev.rounds ?? [];
     const short = (EVENT_ORDER_MAP[eid] ?? [999, eid])[1] as string;
-    rounds[short] = rs.length;
+    if (rs.length) rounds[short] = rs.length;
     if (rs.some((r) => r.format === 'h')) h2hEvents.push(short);
     // round-1 配置 + event 级 qualification → 紧凑 meta
     const r1 = rs[0];
@@ -1046,7 +1046,7 @@ async function buildAllUpcomingComps(): Promise<AllComp[] | null> {
       changedCatalogIds.add(comp.id);
     }
   }
-  const archived = new Set(readSaved<{ id: string }[]>('all_past_comps.json', []).map((comp) => comp.id));
+  const archived = archivedCompetitionIds(readSaved('all_past_comps.json', []), previousCatalog);
   const seen = new Set(result.map((comp) => comp.id));
   const cancelled = new Set<string>();
   for (const old of previousCatalog) {
@@ -1172,9 +1172,14 @@ async function main(): Promise<void> {
     for (const c of allComps) {
       if (cnRegById.has(c.id)) c.registered = cnRegById.get(c.id);
       if (!wcifMap[c.id]) continue;
-      c.rounds = wcifMap[c.id]?.rounds ?? {};
-      c.event_regs = wcifMap[c.id]?.eventRegs ?? {};
-      c.registered = regOf(c.id);
+      // External rosters disappear after closing. Empty WCIF data must not erase the last snapshot.
+      const ended = c.end_date < utcDate(Date.now());
+      const entry = wcifMap[c.id]!;
+      c.rounds = ended ? { ...c.rounds, ...entry.rounds } : entry.rounds;
+      if (!ended || regOf(c.id) || !c.registered) {
+        c.event_regs = entry.eventRegs;
+        c.registered = regOf(c.id);
+      }
       c.round_meta = wcifMap[c.id]?.roundMeta ?? {};
       const de = dualEventsOf(wcifMap[c.id], c.start_date);
       if (de.length) c.dual_events = de; else delete c.dual_events;

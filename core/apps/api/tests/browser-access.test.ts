@@ -75,6 +75,14 @@ describe('browser access session bounds', () => {
     expect(mocks.getUserById).not.toHaveBeenCalled();
   });
 
+  it('keeps transient account lookup failures retryable', async () => {
+    const headers = { Authorization: `Bearer ${signSession({ uid: 42 })}` };
+    mocks.getUserById.mockRejectedValueOnce(new Error('temporarily unavailable'));
+    const response = await authRoutes.request('/auth/browser-access', { method: 'POST', headers });
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+  });
+
   it('refuses a deleted or merged account when exchanging a valid durable session', async () => {
     const durable = signSession({ uid: 42 });
     for (const user of [null, { id: 99 }]) {

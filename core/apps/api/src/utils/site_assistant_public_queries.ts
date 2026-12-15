@@ -144,6 +144,24 @@ function datedRecord(question:string,today:string) {
 
 // Recognize only a fully consumed global request. Unknown qualifiers, proper names,
 // event names, explicit years and compound questions stay with the planner.
+/** Only carry the event through adjacent metric switches, never a dated or regional record. */
+export function currentTimedRecord(question:string,history:History) {
+  const metricOnly=/^(?:那|换成|改看)?(平均|单次)呢?$/;
+  let metric:string|undefined;
+  for(const message of [{role:'user',content:question},...history.slice().reverse()]){
+    if(message.role!=='user')continue;
+    const q=message.content.normalize('NFKC').replace(/\s/g,'').replace(/[。?!]+$/,'');
+    const follow=metricOnly.exec(q);
+    if(follow){metric??=follow[1];continue;}
+    const match=/^(?:目前|现在|当前)?([二三四五六七]阶)(?:魔方)?的?(单次|平均)世界[纪记]录(?:是多少|多少秒|是多少秒)$/.exec(q);
+    if(!match)return;
+    const event=eventForLabel(match[1]);
+    if(!event)return;
+    const kind=metric??match[2];
+    return {event,metric:kind==='平均'?'average' as const:'single' as const,title:match[1]+kind+'世界纪录'};
+  }
+}
+
 export function publicLeaderboard(question: string, previous?:string): 'fourths'|'annual'|undefined {
   const q = question.normalize('NFKC').toLowerCase()
     .replace(/(?:只留|列到)第(?=[一二三四五六七八九十])/g,'前')
@@ -162,6 +180,7 @@ export function publicLeaderboard(question: string, previous?:string): 'fourths'
   const annual = /单年|同一(?:个)?(?:自然)?年|自然年|每人参赛最多的一年|单个自然年|一个自然年|一年(?:之内|内)|single (?:calendar )?year|one[- ](?:calendar )?year/.test(q);
   if (fourth === annual || !/最多|榜|most|leader|top|排名|biggest|排前|前[一二两三四五六七八九十]/.test(q)) return;
   const remaining = q
+    .replace(/(?:直接)?(?:读取?|查阅)(?=本站|站内|统计榜)|英文(?=姓名|名字)/g,'')
     .replace(/(?:前|列到第)(\d{1,2}|[一二两三四五六七八九十]+)(?:位|名|人)/g,'')
     .replace(/每人参赛最多的一年|同一(?=单年)|拿来比|峰值|对应|哪[一二两三四五六七八九十]+位|我想查|都写上|各人只出现一次|各人|最多的一年|单人|只要第一位|再加到[一二两三四五六七八九十]+位|\bboth\b|\btotals\b/g,'')
     .replace(/每人只取最好的一年|各人只出现一次|多列一人|历史上|历史|他们/g,'')

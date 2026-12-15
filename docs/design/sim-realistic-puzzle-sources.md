@@ -1,8 +1,14 @@
 # 模拟器拟真魔方的参考资料与资源来源
 
-`REFERENCE` · 2026-12-13 核对 · 15 款模型
+`REFERENCE`  2026-12-14 核对，共 16 款模型，含两款标准三阶
 
 在 `/sim` 的「外观与操作 → 渲染」选择 **cuberoot.js**，右侧的「亮面 UV」和「磨砂」共用下列结构。「原版」沿用原有模型。调高「拆解程度」可以对照零件，超出画面时点「完整显示」。入口见 [SimAppearancePanel.tsx](../../core/packages/client/app/%5Blang%5D/sim/SimAppearancePanel.tsx)，支持范围以 [supportsSpeedCube](../../core/packages/puzzle-render-core/src/engine/define.ts) 和 [simCaps.ts](../../core/packages/client/app/%5Blang%5D/sim/simCaps.ts) 为准。
+
+## 本机离线资料库
+
+从项目根目录打开 `.local-data/cube-mechanics/index.html`，按型号查原件、专利附图、评测片段和渲染对照。原有 15 款的目录及缺失项见[归档说明](../../core/packages/puzzle-render-core/docs/legacy-sources.md)。傲龙的来源、规格和估算分别见库内 `aolong-v6/sources.json` 与 `aolong-v6/settings.json`。在资料库根目录运行 `shasum -a 256 -c SHA256SUMS` 校验整个快照。
+
+本页和模型源码可随仓库管理。第三方原件和视听资料只留本机，目录受 Git 忽略。移机需单独复制整份资料库。新增模型时同步更新本页、离线入口、型号下的来源清单和总校验值。已知缺失保留原链接与恢复情况，注明同族专利和补查图片的区别。
 
 ## 按模型查找
 
@@ -12,6 +18,7 @@
 | --- | --- | --- | --- |
 | [二阶](#二阶) | GAN251 M 系列 | 51 | [speedCube2.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedCube2.ts) |
 | [三阶](#三阶) | GAN16 Maglev MAX | 56 | [外壳与卡脚](../../core/packages/puzzle-render-core/src/engine/nxn/speedCubeGeometry.ts)、[磁悬浮调节组件](../../core/packages/puzzle-render-core/src/engine/nxn/gan16.ts) |
+| [三阶傲龙 V6](#三阶傲龙-v6) | 魔域 AoLong V6 20 磁球轴磁悬浮版 | 55.5 | [球轴与中心](../../core/packages/puzzle-render-core/src/engine/nxn/aolong.ts)、[角棱脚](../../core/packages/puzzle-render-core/src/engine/nxn/aolongFeet.ts) |
 | [四阶](#四阶) | GAN460 M V2 | 60 | [speedCube4.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedCube4.ts) |
 | [五阶](#五阶) | GAN562 M | 62 | [speedBig.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedBig.ts) |
 | [六阶](#六阶) | 魔域傲世 AoShi V4 | 61.5 | [speedBig.ts](../../core/packages/puzzle-render-core/src/engine/nxn/speedBig.ts) |
@@ -50,6 +57,16 @@
 - **实现边界**　[调校面板](../../core/packages/client/app/%5Blang%5D/sim/MaglevControls.tsx)统一调整六个中心、八根角棒或十二根棱棒。「查看零件」复用整机网格，可单独旋转观察。外壳以 56 mm 为基准，轴距改变装配间隙。角脚沿体对角线布置细颈，三瓣薄托盘带贯通开口。三条弧形轨道位于棱脚。内部尺寸、拆解行程与[手拧阻力和回正模型](../../core/packages/puzzle-render-core/src/engine/nxn/maglev.ts)为视觉和交互估算。本站起始轴距 3、弹力 6，说明书只明确标注白棒为默认配置。公式和键盘播放按原时间轴执行。
 - **正逆容错**　[MCubes 的商品说明](https://themcubes.com/shop/mcubes-gan16-maglev-max-uv-3x3-cube-magnetic/)给出正向 55°、逆向 30°。模拟器把这对角度用作最松档的参考上限，其他档位按轴距和弹力估算，缺少逐档实测。角轴磁力和棱脚斥力会改变起转、惯性和回正表现。「半转停」允许将一层留在偏角上，再试拧相邻层。
 - **转动声**　[实机评测录音](https://www.youtube.com/watch?v=EAQOSw3D0-E&t=69s)中 69–79 秒和 293–308 秒的转动片段用于估算频带与衰减。分别比较慢拧、快拧的 800 Hz 至 11 kHz 相对频谱，以及碰撞峰值前 24 毫秒至后 75 毫秒的包络，调整滑轨摩擦、落位冲击和尾音。[网页音效](../../core/packages/client/app/%5Blang%5D/sim/turnSound.ts)随转角、速度和调校参数实时合成滑动与归位声。录音未打包进应用，缺少同一台实物在各档位的对照录音。
+
+### 三阶傲龙 V6
+
+三阶拟真渲染下，从「魔方调校」的「型号」选择「魔域 傲龙 V6」。`hardware=aolong-v6` 配合 `renderer=speed` 选择该款，旧链接默认 GAN16。仅实现两款 20 磁球轴磁悬浮版，`finish=uv` 为魔衣，`finish=matte` 对应纳米肤感。
+
+- **版本与参数**　[产品图册](https://globalcube.store/product/moyu-aolong-v6-3x3-magnetic-cube-carbon-fiber-core/)图 08、14、18、19、21 分别核对磁路、调节栈、角块、龙鳞与储油槽、五版规格。使用图 21 的 55.5 mm 和 67 g。[小丸號](https://store.maru.tw/index.php?product_id=3438&route=product%2Fproduct)标注 55.6 mm、67 g 和固定磁力。三阶共用 56 单位外廓，傲龙每单位按 55.5/56 mm 换算。球壳半径 9.15 单位，磁面距轴心 9.67 单位，两者按照片估算。
+- **结构与实物**　[拆件实拍](https://store.maru.tw/image/cache/catalog/Cube_Moyu/3x3/moyu_3x3_aolong_V6_20corem_malgev_UV_3-1100x1100.jpg)用于确认乳白塑料、橙盘、绿色弹力仓、蓝角磁座和绿棱磁座。[评测拆解](https://www.youtube.com/watch?v=AthFMd02_Gw&t=122s)约 122、126、171–175 秒用于核对长腰和棱脚双耳。[版本对比](https://dailypuzzles.com.au/products/moyu-aolong-v6-3x3)核对角棱侧磁 48 颗、球轴 20 颗、角棱脚共 20 颗、六组反向磁环 12 枚，合计 100。未开放更换磁力棒或拆除斥力棒。
+- **双调**　[CN220276263U](https://patents.google.com/patent/CN220276263U/zh)权利要求 1、PDF 第 6 页实施例 1 第 0048、0053–0054 段及图 1–4 描述壳体、罗盘、弹力仓和限位盖。顺时针联动调轴距，逆时针单调弹力。[威龙 V10 说明书](https://www.rubik.bg/img/moyu-weilong-wrm-v10-booklet-en.pdf#page=3)仅供同厂同类机构对照。未取得傲龙 V6 的独立说明书。轴距和弹力各 8 档有产品图佐证。每档 22.5°、档位由松到紧、两圈联动方式、初始 4/4、每档 0.06 和 0.084 单位升程为模拟设定，未获厂家逐档确认。
+- **相关专利**　[CN116850572B](https://patents.google.com/patent/CN116850572B/zh)图 2–3 用于核对轴臂与壳体的关系。[CN117065315B](https://patents.google.com/patent/CN117065315B/zh)图 1 用于理解角块内伸部和磁座。两者涉及的调磁结构未作为本款量产配置。
+- **动态与声音**　[齿盘联动](../../core/packages/puzzle-render-core/src/engine/nxn/maglevMechanism.ts)、[回弹与容错](../../core/packages/puzzle-render-core/src/engine/nxn/maglev.ts)和[声音](../../core/packages/client/app/%5Blang%5D/sim/turnSound.ts)均按型号分开。[转动声参考](https://www.youtube.com/watch?v=AthFMd02_Gw&t=273s)取 273.17–278.27 秒，片中有背景音乐。模型合成摩擦与落位声。磁力、衰减、角度和频带均为近似。
 
 ### 四阶
 

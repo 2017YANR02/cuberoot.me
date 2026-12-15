@@ -7,6 +7,8 @@
  * 未登录就在设置内渲染登录表单,登录后按 next 回到来处。一次性绑定令牌只从
  * fragment 续接,不能进入 query、服务端日志或 Referer。
  */
+import dynamic from 'next/dynamic';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
@@ -14,10 +16,6 @@ import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
 import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
-import FollowedComps from '@/components/FollowedComps';
-import AlgValidationAlert from '@/components/AlgValidationAlert';
-import AdminSubmissionsPanel from '@/components/AdminSubmissionsPanel';
-import PageNoticesAdmin from '@/components/PageNoticesAdmin';
 import { UserIdLabel } from '@/components/UserIdLabel';
 import { Flag } from '@/components/Flag';
 import { CountryInput } from '@/components/CountryInput/CountryInput';
@@ -64,18 +62,23 @@ import { localizeCity } from '@/lib/city-localize';
 import { ACCOUNT_LOCATION_CHANGED, fetchAccountRegions, type AccountRegion } from '@/lib/account-locations';
 import { prepareImageUpload, uploadImageBlob } from '@/lib/image-upload';
 import { toLocalIsoDate } from '@/lib/iso-date';
-import { applySession, hasAdminAccess, safeNext, takePostLoginRedirect, takeWcaLinkPrompt, useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
+import { applySession, hasAdminAccess, safeNext, takePostLoginRedirect, takeWcaLinkPrompt, useAuthUser, authActions, getAuthUser, getSessionToken, ensureFreshToken, isAuthStorageEvent } from '@/lib/auth-store';
 import { isMiniProgramCommerceRestricted, notifyMiniProgramLogout } from '@/lib/miniprogram-bridge';
 import { useInstalledAccountDetailNavigation, useInstalledShellSurface } from '@/lib/installed-shell-navigation';
 import { tr, useLang } from '@/i18n/tr';
 import PetAccountCard from '@/components/PetAccountCard';
-import AccountCardGrid from './AccountCardGrid';
-import TrailFilmCard from './TrailFilmCard';
 import { useAccountCardAccess } from './useAccountCardAccess';
-import AdminAccountDelete from './AdminAccountDelete';
 import './account.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
+
+const FollowedComps = dynamic(() => import('@/components/FollowedComps'));
+const AlgValidationAlert = dynamic(() => import('@/components/AlgValidationAlert'));
+const AdminSubmissionsPanel = dynamic(() => import('@/components/AdminSubmissionsPanel'));
+const PageNoticesAdmin = dynamic(() => import('@/components/PageNoticesAdmin'));
+const AccountCardGrid = dynamic(() => import('./AccountCardGrid'));
+const TrailFilmCard = dynamic(() => import('./TrailFilmCard'));
+const AdminAccountDelete = dynamic(() => import('./AdminAccountDelete'));
 
 function AccountName({ name, wcaId }: { name: string; wcaId?: string | null }) {
   const t = useT();
@@ -783,8 +786,23 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
   const pendingIdentity = appDetail ? null : identityChoice;
   // The App owns sign-in for its detail screens. Wait for the handed-off
   // identity in this document without mounting the stand-alone login flow.
+  // Logout in another tab or rejection of a cached session must also unmount
+  // any account editor. Keep a local recovery form alive until its own onDone.
   const mode = appDetail ? (user ? 'me' : 'wait')
-    : accountFrame && standaloneMode !== 'wait' ? (user ? 'me' : 'login') : standaloneMode;
+    : standaloneMode === 'wait' ? 'wait'
+    : !user ? 'login' : accountFrame ? 'me' : standaloneMode;
+  if (mode === 'login' && standaloneMode !== 'login') setMode('login');
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (!isAuthStorageEvent(event)) return;
+      const incoming = getAuthUser();
+      // A profile refresh in a second tab must not dismiss password recovery.
+      if (incoming && user && incoming.uid === user.uid) return;
+      setMode(incoming ? 'me' : 'login');
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [user]);
   const [mobileAuth, setMobileAuth] = useState(false);
   const [mobileAuthProvider, setMobileAuthProvider] = useState<MobileAuthProvider | null>(null);
   const [commerceRestricted, setCommerceRestricted] = useState(true);
@@ -854,38 +872,48 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
     setMobileAuthProvider(isMobileAuth && isMobileAuthProvider(provider) ? provider : null);
     const fragmentNext = new URLSearchParams(window.location.hash.slice(1)).get('next');
     next.current = safeNext(fragmentNext) ?? safeNext(search.get('next'));
-    const u = getAuthUser();
-    if (!u) { setMode('login'); return; }
-    const postLoginRedirect = takePostLoginRedirect();
-    // The system Browser can already hold a canonical website session (for example after
-    // returning from WCA/social OAuth). Continue to /auth/mobile immediately so that page
-    // can mint the PKCE-bound one-time ticket and deep-link back to the native App.
-    if (isMobileAuth && next.current && !getIdentityChoice()) {
-      router.replace(next.current);
-      return;
-    }
-    // 三方(微信/QQ/支付宝)注册那条路:授权是整页跳走再回来的,回来时人已不在 LoginForm 里,
-    // 拿不到 onDone —— 靠回调页留下的标记把同一步引导接上。
-    if (!isMobileAuth && !getIdentityChoice() && assistantAuthContinuation.complete(next.current, u.uid)) {
-      takeWcaLinkPrompt();
-      leave(); return;
-    }
-    if (takeWcaLinkPrompt() && !u.wcaId) {
-      setMode('onboard');
-      return;
-    }
-    if (postLoginRedirect && next.current && !getIdentityChoice()) {
-      leave();
-      return;
-    }
-    setMode('me');
+    // Storage quota can leave a valid session marker without a cached profile.
+    // Join the global restore. Only the active effect consumes one-shot flags.
+    let active = true;
+    const initialize = async () => {
+      if (!getAuthUser() && getSessionToken()) await ensureFreshToken();
+      else await Promise.resolve();
+      if (!active) return;
+      const u = getAuthUser();
+      if (!u) { setMode('login'); return; }
+      const postLoginRedirect = takePostLoginRedirect();
+      // The system Browser can already hold a canonical website session (for example after
+      // returning from WCA/social OAuth). Continue to /auth/mobile immediately so that page
+      // can mint the PKCE-bound one-time ticket and deep-link back to the native App.
+      if (isMobileAuth && next.current && !getIdentityChoice()) {
+        router.replace(next.current);
+        return;
+      }
+      // 三方(微信/QQ/支付宝)注册那条路:授权是整页跳走再回来的,回来时人已不在 LoginForm 里,
+      // 拿不到 onDone —— 靠回调页留下的标记把同一步引导接上。
+      if (!isMobileAuth && !getIdentityChoice() && assistantAuthContinuation.complete(next.current, u.uid)) {
+        takeWcaLinkPrompt();
+        leave(); return;
+      }
+      if (takeWcaLinkPrompt() && !u.wcaId) {
+        setMode('onboard');
+        return;
+      }
+      if (postLoginRedirect && next.current && !getIdentityChoice()) {
+        leave();
+        return;
+      }
+      setMode('me');
+    };
+    void initialize();
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const isAdmin = hasAdminAccess(user);
   const cardAccess = useAccountCardAccess(mode === 'me' && view === 'main' && !pendingIdentity ? user : null);
 
-  if (mode === 'wait') return <div className="account-page" />;
+  if (mode === 'wait') return <ClientLoadStatus />;
 
   // 我的公开页入口 —— 只有绑了 WCA 的账号才有;学习进度是本地公式标记,人人都有。
   // 没绑的人在原位看到「绑定 WCA 账号」:注册那步跳过了、或后来才拿到 WCA ID,都从这里回来。
@@ -1081,10 +1109,10 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
               ]} />
 
               {/* 公式库校验汇总 —— 组件自己判 admin,非管理员什么都不渲染、也不扫 */}
-              <AlgValidationAlert />
+              {isAdmin && <AlgValidationAlert />}
 
               {/* 全站页面通知总览(哪些页挂着维护中 / WIP 条)—— 同样自己判 admin */}
-              <PageNoticesAdmin />
+              {isAdmin && <PageNoticesAdmin />}
 
               <FollowedComps isZh={uiLang === 'zh'} lang={uiLang} />
             </>

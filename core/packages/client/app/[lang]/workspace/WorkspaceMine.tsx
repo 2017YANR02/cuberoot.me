@@ -240,7 +240,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
         </div>
         <div className="mine-identity-meta">
           {userId != null && <span>CubeRoot ID {userId}</span>}
-          {wcaId && <span>WCA {wcaId}</span>}
+          {wcaId && <span>{wcaId}</span>}
           <button type="button" className="mine-meta-action" onClick={() => setGitDialogOpen(true)}>
             <GitBranch size={14} aria-hidden="true" />
             {data?.git.boundAuthor

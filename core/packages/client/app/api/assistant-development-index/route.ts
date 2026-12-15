@@ -1,3 +1,4 @@
+import timeline from '../../[lang]/dev/architecture/timeline_commits.json';
 import { createHash } from 'node:crypto';
 import { metadataDestinations, platformDestinations, solverDestinations } from '../../../lib/assistant-destinations';
 import sitemap from '../../sitemap';
@@ -16,7 +17,7 @@ export function GET(request: Request) {
     return (['zh','en'] as const).map(lang => ({lang, href:'/' + route, title:meta?.title[lang] ?? route.split('/').join(' '), text:''}));
   });
   const destinations = [...metadataDestinations(routes), ...platformDestinations(), ...solverDestinations()];
-  const body = JSON.stringify({version:3, onDemand:true, updated, pages, destinations});
+  const body = JSON.stringify({version:3,updates:timeline.slice(-3), onDemand:true, updated, pages, destinations});
   const etag = '"' + createHash('sha256').update(body).digest('hex') + '"';
   const headers = {'Cache-Control':'no-cache', ETag:etag, 'Content-Type':'application/json'};
   return request.headers.get('if-none-match') === etag

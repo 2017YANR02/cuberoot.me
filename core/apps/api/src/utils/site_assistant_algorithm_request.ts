@@ -36,7 +36,7 @@ function ordinal(text:string) {
 /** Read the shared assistantAnswerHistory format, not arbitrary prose or user
  * messages. References select public library records; they are never evidence
  * for moves/stickers, which are always fetched again. */
-function displayed(history:AssistantMessage[]) {
+export function displayed(history:AssistantMessage[]) {
   for(let index=history.length-1;index>=0;index--) {
     const message=history[index];
     if(message.role!=='assistant')continue;

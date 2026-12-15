@@ -1,7 +1,6 @@
 'use client';
 
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { parseAsStringEnum, useQueryStates } from 'nuqs';
 import { Settings, Sun, ShieldCheck, UserRound, X } from '@app-foundation/icons/lucide';
 import { Glass } from '@cuberoot/app-ui/appearance';
@@ -18,9 +17,9 @@ type SettingsCategory = 'general' | 'space' | 'security';
 
 const SettingsBackground = lazy(() => import('@/components/HomeBackground'));
 
-// Account forms depend on the browser session and render an empty shell on the
-// server. Load them after hydration instead of preloading their admin-only graph.
-const AccountSettings = dynamic(() => import('./AccountSettings'), { ssr: false, loading: () => <ClientLoadStatus /> });
+// Keep SSR session-neutral. React.lazy uses the same chunk loader as the
+// client, avoiding stale preload URLs for nested dynamic modules in dev.
+const AccountSettings = lazy(() => import('./AccountSettings'));
 
 /** One settings surface for the account URL and the chat's modal entry. */
 export default function SettingsPanel({ embedded = false, onClose }: { embedded?: boolean; onClose?: () => void }) {
@@ -109,7 +108,9 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
         ))}
       </section>}
       {general && delegateSettings && <button type="button" className="settings-panel-appearance" data-mobile-open-settings="appearance"><Sun size={18} aria-hidden="true" /><span>{t('外观', 'Appearance')}</span></button>}
-      {(accountVisited || !general) && <div hidden={general}><AccountSettings embedded={embedded} /></div>}
+      {(accountVisited || !general) && <div hidden={general}>
+        <Suspense fallback={<ClientLoadStatus />}><AccountSettings embedded={embedded} /></Suspense>
+      </div>}
     </div>
   </section>;
 }

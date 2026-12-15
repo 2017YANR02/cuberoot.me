@@ -20,11 +20,11 @@ import type Cube from './cube';
 import {
   makeSpeedGeometry, speedBasis, speedDirection, speedKind, type SpeedMold, type SpeedPart,
 } from './speedCubeGeometry';
-import { camLevel, gan16Mechanism } from './gan16';
+import { camLevel, maglevMechanism } from './maglevMechanism';
 import { maglevResponse, maglevSettings, type MaglevSettings } from './maglev';
-export { MAGLEV_DEFAULT, maglevClearance, maglevSettings, type MaglevSettings } from './maglev';
+export { AOLONG_DEFAULT, MAGLEV_DEFAULT, maglevClearance, maglevSettings, type MaglevSettings } from './maglev';
 import { speedDimensions } from './speedMold';
-import { abs, BodyTexture, gan16Abs, speedMaterial } from './speedCubeMaterial';
+import { abs, aolongAbs, BodyTexture, gan16Abs, speedMaterial } from './speedCubeMaterial';
 
 export interface SpeedCubeOptions {
   finish: 'uv' | 'matte';
@@ -80,7 +80,7 @@ type Batch = {
   mesh: InstancedMesh;
   bindings: ReturnType<typeof binding>[];
   colors: InstancedBufferAttribute[];
-  adjust?: ReturnType<typeof gan16Mechanism>;
+  adjust?: ReturnType<typeof maglevMechanism>;
 };
 
 // Keep the existing NxN state machine authoritative, including queued and
@@ -113,7 +113,7 @@ class SpeedCube extends Group {
   private stickerVersion = -1;
   private outlineVersion = -1;
 
-  constructor(private readonly cube: Cube, private readonly order: SpeedOrder) {
+  constructor(private readonly cube: Cube, private readonly order: SpeedOrder, readonly aolong = false) {
     super();
     this.name = 'SpeedCube';
     const { half, cut } = speedDimensions[order];
@@ -125,7 +125,7 @@ class SpeedCube extends Group {
       .map((i, id) => binding(cube, order, i, id));
     this.neighbors = surface.map(() => new Matrix4());
     if (order > 4) this.nearby = new BodyTexture(surface.length);
-    this.material = speedMaterial(this.neighbors, order, this.nearby);
+    this.material = speedMaterial(this.neighbors, order, this.nearby, aolong);
     if (order === 3) {
       // Draw only the spindle assembly after the opaque pieces. Reuse the
       // same shader inputs so the two passes stay in sync during turns.
@@ -153,7 +153,7 @@ class SpeedCube extends Group {
     }
     this.batches = Array.from(families, ([key, bindings]) => {
       const kind: SpeedMold = key === 'guide' ? 'guide' : bindings[0].kind;
-      const geometry = makeSpeedGeometry(kind, order, bindings[0].localCenter);
+      const geometry = makeSpeedGeometry(kind, order, bindings[0].localCenter, aolong);
       geometry.setAttribute('bodyInfo', new InstancedBufferAttribute(
         Float32Array.from(bindings.flatMap(b => [...b.localCenter.toArray(), b.bodyId])), 4));
       const colors = paint.map(name => {
@@ -169,7 +169,8 @@ class SpeedCube extends Group {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       this.add(mesh);
-      const adjust = order === 3 && kind !== 'core' ? gan16Mechanism(geometry, kind) : undefined;
+      const adjust = order === 3 && kind !== 'core' && (!aolong || kind === 'center')
+        ? maglevMechanism(geometry, kind) : undefined;
       return { kind, mesh, bindings, colors, adjust };
     });
     const r = cube.instancedRenderer;
@@ -225,7 +226,9 @@ class SpeedCube extends Group {
   // must not change turn physics or invalidate the other moulds.
   poseDials(settings: MaglevSettings) {
     if (this.order !== 3) return;
-    this.clearance = camLevel(settings.travel, 6) * .09;
+    this.clearance = this.aolong
+      ? (7 - camLevel(settings.travel, 8)) * .06
+      : camLevel(settings.travel, 6) * .09;
     this.cube.instancedRenderer.centerCapOffset = this.unit.y * (
       this.clearance + this.travel * this.spread + this.material.uniforms.lidLift.value + .055
     );
@@ -258,8 +261,9 @@ class SpeedCube extends Group {
       const up = new Vector3(-1, corner ? -1 : 0, -1).normalize();
       const side = new Vector3(1, 0, -1).normalize();
       m.makeBasis(side, up, side.clone().cross(up)).transpose();
-      mid.copy(up).multiplyScalar(corner ? -28.7 + 5.6 * spread : -24.3 + 3.4 * spread);
-      scale = 39 / (corner ? 20.2 + 5.6 * spread : 18.5 + 3.4 * spread);
+      const extraction = this.aolong ? 0 : (corner ? 5.6 : 3.4) * spread;
+      mid.copy(up).multiplyScalar((corner ? -28.7 : -24.3) + extraction);
+      scale = 39 / ((corner ? 20.2 : 18.5) + extraction);
     }
     m.scale(this.unit.clone().multiplyScalar(scale));
     m.setPosition(mid.negate().applyMatrix4(m));
@@ -274,7 +278,7 @@ class SpeedCube extends Group {
 
   private syncPaint({ colors, bindings }: Batch) {
     const r = this.cube.instancedRenderer;
-    const pigments = this.order === 3 ? gan16Abs : abs;
+    const pigments = this.aolong ? aolongAbs : this.order === 3 ? gan16Abs : abs;
     for (let i = 0; i < bindings.length; i++) {
       for (let j = 0; j < 3; j++) {
         const slot = bindings[i].slots[j];
@@ -491,6 +495,11 @@ export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null
     enabled.delete(cube);
     return;
   }
+  const aolong = !('puzzleType' in cube) && cube.order === 3 && options.maglev?.model === 'aolong-v6';
+  if (model instanceof SpeedCube && model.aolong !== aolong) {
+    model.dispose();
+    model = undefined;
+  }
   if (!model) {
     if ('puzzleType' in cube && cube.puzzleType === 'clock') {
       model = new SpeedClock(cube);
@@ -502,7 +511,7 @@ export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null
       model = new SpeedMirror(cube);
     } else {
       if (!supportsSpeedOrder(cube.order) || cube.isSphere) return;
-      model = new SpeedCube(cube, cube.order);
+      model = new SpeedCube(cube, cube.order, aolong);
     }
     enabled.set(cube, model);
   }

@@ -3,6 +3,7 @@
 //   - all_upcoming_comps.json ← stats-build/src/bin/fetch_upcoming_comps.ts 的 buildAllUpcomingComps()
 //   - all_past_comps.json     ← core/jobs/stats-build/src/bin/gen_all_comps.ts
 
+import type { PendingCompetitionDetails } from '../competition_index';
 import { statsUrl } from './stats-base';
 
 /**
@@ -56,7 +57,7 @@ export interface UpcomingCompRecord {
   h2h_events?: string[];
 }
 
-export interface PastCompRecord {
+export interface PastCompRecord extends PendingCompetitionDetails {
   id: string;
   name: string;
   city: string;

@@ -6,6 +6,9 @@ import { persistItem } from './safe-storage';
 
 export const WEB_SESSION_MARKER_KEY = 'cuberoot_web_session_marker';
 const PREFIX = 'web-session:';
+// The bridge may run two sequential 8s upstream calls. Bound the browser
+// request too, so a dropped connection cannot hold the shared queue forever.
+const SESSION_TIMEOUT_MS = 20_000;
 export const webSessionEndpoint = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_LOCAL_WORKSPACE === '1'
   ? '/api/local-employee-workspace/session' : '/api/web-session';
 let revision = 0;
@@ -112,7 +115,7 @@ export async function establishWebSession(token: string, isCurrent: () => boolea
   const promise = enqueue(async () => {
     if (expectedRevision !== revision || markerFromStorage() !== marker) throw new Error('Session changed.');
     const response = await fetch(webSessionEndpoint, {
-      method: rotate ? 'PATCH' : 'POST', credentials: 'same-origin', cache: 'no-store',
+      method: rotate ? 'PATCH' : 'POST', signal: AbortSignal.timeout(SESSION_TIMEOUT_MS), credentials: 'same-origin', cache: 'no-store',
       headers: { ...embeddedSessionHeader(), 'Content-Type': 'application/json', 'X-Web-Session': (rotate ? previousMarker : marker).slice(PREFIX.length) },
       body: JSON.stringify({ token, generation: marker.slice(PREFIX.length) }),
     });
@@ -153,7 +156,7 @@ export async function getWebAccessToken(token: string): Promise<string> {
   const request = () => {
     if (expectedRevision !== revision || markerFromStorage() !== token) throw new Error('Session changed.');
     return fetch(webSessionEndpoint, {
-      method: oldToken ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
+      method: oldToken ? 'POST' : 'GET', signal: AbortSignal.timeout(SESSION_TIMEOUT_MS), credentials: 'same-origin', cache: 'no-store',
       headers: { ...embeddedSessionHeader(), 'X-Web-Session': token.slice(PREFIX.length), ...(oldToken ? { 'Content-Type': 'application/json' } : {}) },
       ...(oldToken ? { body: JSON.stringify({ token: oldToken, generation: token.slice(PREFIX.length) }) } : {}),
     });
@@ -178,7 +181,7 @@ export function clearWebSession(): Promise<void> {
   forgetLocalWebSession();
   return enqueue(async () => {
     const response = await fetch(webSessionEndpoint, {
-      method: 'DELETE', credentials: 'same-origin', cache: 'no-store', keepalive: true,
+      method: 'DELETE', signal: AbortSignal.timeout(SESSION_TIMEOUT_MS), credentials: 'same-origin', cache: 'no-store', keepalive: true,
       headers,
     });
     if (!response.ok) throw new Error('Could not clear the session cookie.');

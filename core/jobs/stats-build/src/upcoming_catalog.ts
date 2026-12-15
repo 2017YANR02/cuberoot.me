@@ -1,3 +1,26 @@
+import type { PastCompRecord, UpcomingCompRecord } from '@cuberoot/shared/wca-competition-data';
+
+type CatalogSnapshot = Pick<UpcomingCompRecord, 'id' | 'end_date' | 'events' | 'registered' | 'rounds' | 'event_regs'>;
+type HistorySnapshot = Pick<PastCompRecord, 'id' | 'end_date' | 'events' | 'registered' | 'competitors' | 'planned_rounds' | 'registered_by_event'>;
+
+/** A previous release may contain only the competition identity. Wait for a durable handoff. */
+export function archivedCompetitionIds(history: HistorySnapshot[], catalog: CatalogSnapshot[]): Set<string> {
+  const saved = new Map(catalog.map(c => [c.id, c]));
+  const archived = new Set<string>();
+  for (const past of history) {
+    const old = saved.get(past.id);
+    if (old && old.end_date !== past.end_date) continue;
+    if (past.competitors == null) {
+      if (!past.events.length || old?.events.some(event => !past.events.includes(event))) continue;
+      if (old?.registered && past.registered !== old.registered) continue;
+      if (Object.entries(old?.rounds ?? {}).some(([event, count]) => count > 0 && past.planned_rounds?.[event] !== count)) continue;
+      if (Object.entries(old?.event_regs ?? {}).some(([event, count]) => past.registered_by_event?.[event] !== count)) continue;
+    }
+    archived.add(past.id);
+  }
+  return archived;
+}
+
 /** Never return a partial catalog: callers may only publish after the last page. */
 export async function fetchCompetitionPages(
   fetchPage: (page: number) => Promise<unknown>,
@@ -58,11 +81,12 @@ export function applyCatalogVenue(comp: VenueIdentity & VenueFields, data?: Reco
 }
 
 /** A catalog-only refresh changes official fields but retains existing enrichment. */
-export function retainCatalogDetails<T extends VenueIdentity & VenueFields & { elevation?: number }>(fresh: T[], previous: T[]): T[] {
+export function retainCatalogDetails<T extends VenueIdentity & VenueFields & { elevation?: number; events?: string[] }>(fresh: T[], previous: T[]): T[] {
   const byId = new Map(previous.map((comp) => [comp.id, comp]));
   return fresh.map((comp) => {
     const old = byId.get(comp.id);
     const merged = { ...old, ...comp };
+    if (old?.events?.length && !comp.events?.length) merged.events = old.events;
     if (old && (old.latitude_degrees !== comp.latitude_degrees
       || old.longitude_degrees !== comp.longitude_degrees)) delete merged.elevation;
     if (old && (old.latitude_degrees !== comp.latitude_degrees || old.longitude_degrees !== comp.longitude_degrees
@@ -78,7 +102,7 @@ export function retainCatalogDetails<T extends VenueIdentity & VenueFields & { e
 /** Absence is not cancellation. Retire only after explicit cancellation or history handoff. */
 export function mergeSavedCatalog<T extends {
   id: string; latitude_degrees: number; longitude_degrees: number; elevation?: number;
-  start_date: string; end_date: string;
+  start_date: string; end_date: string; events?: string[];
 }>(fresh: T[], previous: T[], archived: Set<string>, cancelled: Set<string>, today: string): T[] {
   const seen = new Set(fresh.map((comp) => comp.id));
   return [

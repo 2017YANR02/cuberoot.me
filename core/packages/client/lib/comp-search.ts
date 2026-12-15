@@ -3,6 +3,8 @@ import type { UpcomingCompRecord } from '@cuberoot/shared/wca-competition-data';
 import {
   CompetitionIndexContractError,
   mergeCompetitionIndexes,
+  pendingCompetitionDetails,
+  type PendingCompetitionDetails,
 } from '@cuberoot/shared/competition-index';
 import { WCA_COUNTRY_TO_ISO2 } from '@cuberoot/shared/country-flag';
 import { countryName } from './country-name';
@@ -11,9 +13,10 @@ import { resolveCompName } from './comp-localize';
 import { localizeCity, resolveCnProvince } from './city-localize';
 import { statsUrl } from './stats-base';
 
-export interface Comp extends Pick<UpcomingCompRecord,
-  'event_change_deadline' | 'round_meta' | 'event_regs' | 'registered' | 'dual_events' | 'h2h_events'
+export interface Comp extends PendingCompetitionDetails, Pick<UpcomingCompRecord,
+  'event_change_deadline' | 'round_meta' | 'event_regs' | 'dual_events' | 'h2h_events'
 > {
+  competitors?: number;
   id: string;
   name: string;
   /** Source-provided Chinese name, including non-WCA competitions. */
@@ -66,6 +69,13 @@ function normalizeCountry(raw: string): string {
   return countryToIso2(raw);
 }
 
+function mergeOverlap(past: Comp, upcoming: Comp): Comp {
+  if (past.end_date !== upcoming.end_date) return upcoming;
+  if (past.competitors != null) return past;
+  const { rounds: _rounds, event_regs: _registrations, ...catalog } = upcoming;
+  return { ...past, ...catalog, ...pendingCompetitionDetails(past, upcoming) };
+}
+
 export async function loadComps(): Promise<Comp[]> {
   if (cache) return cache;
   if (!inflight) {
@@ -92,6 +102,7 @@ export async function loadComps(): Promise<Comp[]> {
       cache = mergeCompetitionIndexes(past.rows, upcoming.rows, {
         past: 'all_past_comps.json',
         upcoming: 'all_upcoming_comps.json',
+        overlap: mergeOverlap,
       }).map(norm);
       return cache;
     })().catch((error) => {
@@ -126,6 +137,7 @@ export async function loadLandingComps(): Promise<Comp[]> {
       landingCache = mergeCompetitionIndexes(past, upcoming, {
         past: 'recent_past_comps.json',
         upcoming: 'all_upcoming_comps.json',
+        overlap: mergeOverlap,
       }).map((c) => ({ ...c, country: normalizeCountry(c.country) }));
       return landingCache;
     }).catch((error: unknown) => {

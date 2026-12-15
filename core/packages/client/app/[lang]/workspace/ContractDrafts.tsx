@@ -7,6 +7,7 @@ import { useT } from '@/hooks/useT';
 import AppLink from '@/components/AppLink';
 import { contractDraftHref } from '@/lib/contract-reader-route';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
+import { employeeProjects, readInternshipTemplate, withProjectFees } from './contract-template-fields';
 import ContractDraftDownload, { draftEditorContent, type Draft } from './ContractDraftDownload';
 
 type Member = { userId: number; name: string };
@@ -41,7 +42,9 @@ export default function ContractDrafts({members, onUpload}: {members: Member[]; 
           <ContractDraftDownload snapshot={async () => {
             const saved = await api<Draft>(`contract-draft?id=${encodeURIComponent(draft.id)}`);
             const employee = members.find(member => member.userId === saved.userId);
-            return {title: saved.title, content: draftEditorContent(saved, employee?.name)};
+            const content = draftEditorContent(saved, employee?.name);
+            const project = readInternshipTemplate(content)?.values.settlement === 'project';
+            return {title: saved.title, content: project ? withProjectFees(content, await employeeProjects(api, saved.userId)) : content};
           }} />
           <AppLink href={contractDraftHref(draft.id)} prefetch={false} className="btn btn-secondary workspace-action">{t('继续编辑', 'Continue editing')}</AppLink>
         </div>

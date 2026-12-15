@@ -397,9 +397,13 @@ authRoutes.post('/auth/browser-access', async (c) => {
   try {
     const payload = verifySession(header.slice(7));
     if (payload.browserAccess || !payload.uid) return c.json({ error: 'unauthorized' }, 401);
-    const user = await getUserById(payload.uid);
+    // A 401 makes the web client discard this session. A database outage
+    // shouldn't sign out everyone who reloads while it is unavailable.
+    const user = await getUserById(payload.uid).catch(() => undefined);
+    if (user === undefined) return c.json({ error: 'session unavailable' }, 503);
     if (!user || user.id !== payload.uid) return c.json({ error: 'unauthorized' }, 401);
     const token = signBrowserAccessSession({ ...payload, wcaId: user.wca_id ?? undefined, name: user.display_name });
+    if (c.req.header('X-Web-Session-Restore') === '1') await captureAccountDevice(user.id, c.req.header('User-Agent'));
     return c.json({ token, user: publicUser(user), sessionExpiresAt: payload.exp! * 1000 });
   } catch { return c.json({ error: 'unauthorized' }, 401); }
 });
